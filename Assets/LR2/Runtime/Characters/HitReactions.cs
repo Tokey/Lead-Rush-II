@@ -37,12 +37,28 @@ namespace LR2.Characters
         /// <summary>Current flinch of the head (world rotation to pre-multiply); identity when calm.</summary>
         public Quaternion HeadFlinch { get; private set; } = Quaternion.identity;
 
+        /// <summary>
+        /// B182: flinch strength on Kinemation's robot (set by the soldier builder). The robot's gun hangs from its head, so the
+        /// chest flinch turns the gun by the same angle; at 28 deg / 16 deg per 25 damage a frontal hit pitched the gun ~18 deg
+        /// up and a burst of hits up to 28 deg, which the AI-view killcam showed as the bot yanking its gun up on every hit.
+        /// </summary>
+        public const float RobotMaxAngle = 8f, RobotDegreesPer25Damage = 5f;
+
         public void Configure(Transform spineBone, Transform headBone, bool bendHeadBone = true)
         {
             spine = spineBone;
             head = headBone;
             bendHead = bendHeadBone;
         }
+
+        /// <summary>Largest flinch (deg) and degrees per 25 damage.</summary>
+        public void SetStrength(float maxAngleDeg, float degreesPer25)
+        {
+            maxAngle = Mathf.Clamp(maxAngleDeg, 0f, 45f);
+            degreesPer25Damage = Mathf.Max(0f, degreesPer25);
+        }
+
+        public string Describe() => $"max {maxAngle:0.#} deg, {degreesPer25Damage:0.#} deg per 25 damage, bendHead {bendHead}";
 
         private void Awake()
         {

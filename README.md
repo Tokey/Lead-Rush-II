@@ -6,8 +6,15 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 
 ![Lead Rush II — Main Menu & Tactical Recon](Docs/Media/main_menu_hero.png)
 
-**Latest (11.27.26.1, 2026-11-27): ADS is two to three times as fast.**
-- Every gun's ADS time is about 30 % shorter (AK-12 0.21 to 0.15 s), the gun and the zoom move at full speed from the moment you press (and again when you let go), the aiming wobble ends with the ADS, and stopping no longer throws the sight off. Measured sight-on-target times: 111-170 ms standing (was 236-478 ms; the AK-12 131 ms, was 339-371 ms), 131-295 ms out of a sprint (was 591-662 ms).
+**Latest (`11.29.26.1`, 2026-11-29): the rear sight stays clear of the camera, bots stop jerking their guns in the killcam, AI vs AI gets a bot debug HUD, and the human bot learns from the developer's play.** Details: [What's new on 2026-11-29](Docs/Updates/2026-11-29.md). Statuses are from the [board](AGENT_COORDINATION.md) rows B180-B184.
+- Rear iron sight (B180): it no longer clips while strafing or backing up and firing. Measured in the editor on every gun and sight, standing, strafing, backing up, ADAD and going into ADS: 0 cut frames in 25 gun/sight sets (before: the AK-12 iron sight was cut in 1180 of 1544 frames). Eye points moved back, most of Kinemation's walk bob is gone in ADS, and the camera's near plane is 15 mm (was 30). Verified by Gemini from the code, the logs and the screenshots.
+- AI-view killcam (B182): the robot's hit flinch turned the gun up to 17° per hit; now about 5° (in-run A/B). Verified by Gemini.
+- Bot debug HUD for AI vs AI (B181, Gemini): `F3` cycles Off, Followed bot and All bots; it shows the bot's thinking, timers, path, view cone, sightlines and aim error. Off costs nothing (0 bytes, 0.000 ms in Gemini's `LR2BotHudAudit`, 10 of 10 checks). Verified by Claude's re-review. How to use it: [Tooling](Docs/TOOLING.md#bot-debug-hud-ai-vs-ai-b181).
+- The human bot fitted to one session of the developer's play (B183, Claude and Gemini): still hands, stop to shoot, ADS just before the shot, long sprays, plus better logs (61 tick columns). Gemini fixed all of Claude's review findings, but its own bench then showed the human-fit bots hitting only 3-5 % of their shots (the developer hits 15-18 %), so B183 is back with Gemini for that fix. Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
+
+**11.27.26.1 (2026-11-27): ADS is two to three times as fast.** The bug fixes found along the way (second bullet) came later that day and ship with `11.29.26.1`.
+- Every gun's ADS time is about 30 % shorter (AK-12 0.21 to 0.15 s), the gun and the zoom move at full speed from the moment you press (and again when you let go), the aiming wobble ends with the ADS, and stopping no longer throws the sight off. Measured sight-on-target times: 112-171 ms standing (was 236-478 ms; the AK-12 131 ms, was 339-371 ms), 126-290 ms out of a sprint (was 591-662 ms).
+- Respawning no longer pops the gun (it jumped 36-59° in the first frames, and a soldier who died aiming came back at the sight). The prone crawl starts smoothly, ADS out of a crawl no longer whips, changing sight while aiming slides instead of snapping 5.8 cm, leaving ADS no longer swings the gun past the hip, and sprint stops no longer lurch. A scripted run through every stance now shows no pops at all.
 - (11.26.26.2) Strafing: tracers stay with the gun, shots leave from where you are this frame, and in ADS they follow the sight's sway.
 
 **11.26.26.1 (2026-11-26): a QA pass over the 11-24 work, measured in the editor.**
@@ -17,36 +24,38 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 - The optic no longer slides into your eye while firing, bots take the same recoil as you, and a scripted run through every stance (sprint, crouch, prone, jump, slide, deaths and respawns) shows no pops or state leaks.
 - Kinemation's own code is back to the vendor version (plus four small, documented patches), the menu and calm music got a warmer, hand-played "focus" layer, and the LLM bots got reliability fixes. See [Weapon IK](Docs/Animation/weapon-ik-report.standalone.html) and the [board](AGENT_COORDINATION.md) rows B161-B170.
 
-> **Built by 4 AI agents.** One developer directs; **Claude Code** (`claude-opus-5-5`), **Antigravity ("Gemini")** (`gemini-4-hydrogen` / `orchestrator-neon` / `argon`), **GitHub Copilot** (`gpt-5.6-luna`), and **OpenAI Codex** (`gpt-6`) write the code, verify metrics, and cross-review through a shared board. The full story — with prompts, token usage rankings (`B150`), live LLM bot benchmarks (`B149`), and data-driven human-likeness research (`B152–B158`):
+> **Built by 4 AI agents.** One developer directs; **Claude Code** (`claude-opus-5-5`), **Antigravity ("Gemini")** (`gemini-4-hydrogen` / `orchestrator-neon` / `gemini-4-neon-high` / `argon`), **GitHub Copilot** (`gpt-5.6-luna`), and **OpenAI Codex** (`gpt-6`) write the code, verify metrics, and cross-review through a shared board. The full story — with prompts, token usage rankings (`B150`), live LLM bot benchmarks (`B149`), and data-driven human-likeness research (`B152–B158`):
 >
 > - **[How AI agents are building Lead Rush II](Docs/AI_Collaboration/README.md)** (includes per-model token usage ranking charts!)
-> - **[Human-Likeness Evaluation, Heatmaps & Equation Fitting (`11.24.26.1`)](Docs/Research/HUMAN_LIKENESS_EVALUATION.md)** (Composite HLI, 5-fold C2ST Turing test & `C1–C3` 20 Hz heatmaps)
+> - **[Human-Likeness Evaluation, Heatmaps & Equation Fitting](Docs/Research/HUMAN_LIKENESS_EVALUATION.md)** (Composite HLI, 5-fold C2ST Turing test & `C1–C3` 20 Hz heatmaps from `11.24.26.1`; the 11-29 fit to the developer's play in section 6)
 > - **[Experimental `Data/` Folder & Zero-Stutter CSV Column Schema](Docs/Research/DATA_COLUMNS.md)** (`InvasionFramerate`-modeled `SessionState` / `SessionInfo` / `SessionLog` / `Ticks` / `Flicks` / `Recoil`)
 > - **[Interactive LLM Architecture, 9 Tactical Maneuvers & 20 Hz Heatmap Lab](Docs/Bot/llm-architecture.html)** (plain-English guide, 9 live key-pulsing animations & C1–C3 heatmaps)
 > - **[Who decided what: the developer's and the AI's decisions, feature by feature](Docs/AI_Collaboration/DECISION_PROVENANCE.md)**
 > - **[LLM Squad AI Study (`M1–M8` Live Groq Benchmark & Humanization Roadmap)](Docs/AI_Collaboration/LLM_BOT_STUDY.md)** (read its 11-26 note first: rate limits and unequal teams limit what it shows)
 > - **[How the LLM Bot Was Implemented (C# & Groq API Guide)](Docs/Guides/LLM_BOT_IMPLEMENTATION.md)**
 > - **[How the AI agents test Lead Rush II (QA process & pose/aim telemetry)](Docs/AI_Collaboration/QA_PROCESS.md)**
+> - **[LR2 Bot Lab](Docs/Bot/bot-lab.html)** (interactive; also a [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)) and the **[Bot explainer with GIFs](Docs/LR2_Bot_Explainer.md)**
 >
 > Project documentation:
 >
 > - [Project history](Docs/PROJECT_HISTORY.md)
-> - [Tooling](Docs/TOOLING.md)
+> - [Tooling](Docs/TOOLING.md) (builds, QA, `aim-audit`, the bot debug HUD, command-line switches)
+> - [Weapon IK report](Docs/Animation/weapon-ik-report.standalone.html) (how the gun is held and aimed, with measurements)
 > - [P3 + HDRP 17.5 Upscaler Benchmark Report](Docs/AI_Collaboration/specs/P3_Report.md)
 
 ### By the numbers
 
-Through **`11.24.26.1` (`2026-11-24`)**. Prompts are counted from [PROMPTS.md](Docs/AI_Collaboration/PROMPTS.md), tasks and defects
-from the [ledgers](Docs/AI_Collaboration/data), board items from [AGENT_COORDINATION.md](AGENT_COORDINATION.md).
+Tasks and defects through **`2026-11-29`**, from the [ledgers](Docs/AI_Collaboration/data); prompts and features through `2026-11-24`
+([PROMPTS.md](Docs/AI_Collaboration/PROMPTS.md), [features.csv](Docs/AI_Collaboration/data/features.csv)); board items from [AGENT_COORDINATION.md](AGENT_COORDINATION.md).
 
 | Developer prompts | Tasks delivered | Defects logged | Features traced | Commits |
 |---:|---:|---:|---:|---:|
-| **319** (`329` archive sections) | **237** (`238` rows) | **106** | **287** | **165+** |
+| **319** (`329` archive sections) | **255** (`256` rows) | **153** | **287** | **170** |
 
-- **Tasks by agent:** Claude `113`, Gemini `71`, Copilot `35`, Codex `19`. **Defects:** `106` logged; `50` developer-reported, `56` caught by AI reviews/QA/pre-push checks.
-- **Scope:** 9 calendar days (`2026-11-16` to `11-24`), 4 AI agents, 4 combat maps, dual-tab Skirmish/Experiments lobby with 4 bot archetypes (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`), `20–60 Hz` zero-stutter telemetry, and live Groq LLM benchmarks (`38,405` exact API tokens across `M1–M8` + `C3`).
+- **Tasks by agent:** Claude `128`, Gemini `74`, Copilot `35`, Codex `19`. **Defects:** `153` logged; `60` developer-reported, `93` caught by AI reviews, QA and pre-push checks.
+- **Scope:** 14 calendar days (`2026-11-16` to `11-29`), 4 AI agents, 4 combat maps, dual-tab Skirmish/Experiments lobby with 4 bot archetypes (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`), `20–60 Hz` zero-stutter telemetry, and live Groq LLM benchmarks (`38,405` exact API tokens across `M1–M8` + `C3`).
 
-What changed recently: **[What's new on 2026-11-24 (`11.24.26.1`)](Docs/Updates/2026-11-24.md)** (Dual-tab `SKIRMISH` | `EXPERIMENTS` lobby + `AI VS AI` moved `B153`, `InvasionFramerate`-modeled `Data/` zero-stutter telemetry + Saving overlay `B155`, K/D-matched `DumbRobotic` + solo 1v1/FFA LLM `B154`, 5-pillar HLI / C2ST / 20 Hz heatmaps & `HumanFitted` profile loader `B152`/`B156`/`B157`, 9-maneuver animated + heatmap HTML lab `B158`) · earlier: [2026-11-23 (`11.23.26.1`)](Docs/Updates/2026-11-23.md), [2026-11-22](Docs/Updates/2026-11-22.md), [2026-11-20](Docs/Updates/2026-11-20.md), [2026-11-19](Docs/Updates/2026-11-19.md).
+What changed recently: **[What's new on 2026-11-29](Docs/Updates/2026-11-29.md)** (rear sight clearance `B180`, bot debug HUD `B181`, killcam gun jerk `B182`, human bot fitted to the developer's play `B183`) · **[2026-11-24 (`11.24.26.1`)](Docs/Updates/2026-11-24.md)** (Dual-tab `SKIRMISH` | `EXPERIMENTS` lobby + `AI VS AI` moved `B153`, `InvasionFramerate`-modeled `Data/` zero-stutter telemetry + Saving overlay `B155`, K/D-matched `DumbRobotic` + solo 1v1/FFA LLM `B154`, 5-pillar HLI / C2ST / 20 Hz heatmaps & `HumanFitted` profile loader `B152`/`B156`/`B157`, 9-maneuver animated + heatmap HTML lab `B158`) · earlier: [2026-11-23 (`11.23.26.1`)](Docs/Updates/2026-11-23.md), [2026-11-22](Docs/Updates/2026-11-22.md), [2026-11-20](Docs/Updates/2026-11-20.md), [2026-11-19](Docs/Updates/2026-11-19.md).
 
 ### Who built what
 
@@ -70,7 +79,7 @@ the developer's goal (`28.9 %`), an AI's own idea (`12.2 %`), the developer's bu
 - **79.6 %** of finished features were kept as built. All four reverts were AI design decisions.
 
 The full study, with case studies and an evaluation using published research methods: **[Who decided what](Docs/AI_Collaboration/DECISION_PROVENANCE.md)**.
-Every feature in one table, with the developer's words and the AI's decisions: **[Atomic feature table](Docs/AI_Collaboration/FEATURES_TABLE.md)** (snapshot from `11-20`, raw dataset updated to `281` rows in `data/features.csv`).
+Every feature in one table, with the developer's words and the AI's decisions: **[Atomic feature table](Docs/AI_Collaboration/FEATURES_TABLE.md)** (snapshot from `11-20`; the raw dataset `data/features.csv` has `287` rows through `11-24`).
 
 ---
 
@@ -156,7 +165,7 @@ In-game captures, 1920 x 1080, build **`11.22.26.1` (`2026-11-22`)**.
 | ![Bot armour breaks, it hunts, then walks to an ammo station](Docs/Media/bot/lab-6-armour-break-and-resupply.gif) | ![Bot leaves the lane and flanks a player who camps](Docs/Media/bot/lab-4-flank-a-camper.gif) |
 
 Eight scenarios run on a compact copy of the game's bot brain in the interactive **[LR2 Bot Lab](Docs/Bot/bot-lab.html)**
-(also a [Claude artifact](https://claude.ai/artifact/Mj3oVBaf6NpdgRJSsxicPo)). Since 11-18 it also holds the former Bot Brain page, in three parts: the bot
+(also a [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs), updated 11-29; its section 13.1 "Playing like the developer" shows the 11-29 fit). Since 11-18 it also holds the former Bot Brain page, in three parts: the bot
 (detection and sightlines, the priority waterfall, pathfinding, Fitts flicks and the human miss pattern, strafe tracking,
 recoil, armour and resupply, presets and adaptive skill, the LLM hook), game modes (rotating CTF, chat orders) and how it
 was built (agent ledgers, protocol results, research specs). All eight scenarios as GIFs:
@@ -186,7 +195,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 - **Dual-Tab Lobby (`SKIRMISH` | `EXPERIMENTS`) & Spectator Bench (`Assets/LR2/Runtime/UI/SkirmishLobby.cs`, `ExperimentsTabView.cs`, `Game/ExperimentSession.cs`, `SpectatorCamera.cs`):** The main menu **PLAY** tile opens a two-tab lobby: **`SKIRMISH`** configures quick 2/3/4-way, Duel, or FFA matches with up to 20 bots (`TYPE`: `HUMAN` / `DUMB` / `LLM` / `FITTED`, `DIFF`, `TEAM`), while **`EXPERIMENTS`** hosts **`AI VS AI`** plus customizable N-match experimental protocols (Blind Mode, Order Randomization, `20/30/60 Hz` telemetry, JSON presets in `Data/Presets/`, and post-match 0–100% Turing ratings). The menu background cuts to slow-motion shots per screen (`World/MenuCinematic.cs`).
 - **`InvasionFramerate`-Modeled Zero-Stutter Telemetry & Equation Fitting (`ExperimentPaths.cs`, `ExperimentTelemetryRecorder.cs`, `Tools/analyze_experiment_session.py`):** Logs continuous `20–60 Hz` player + bot kinematics (`Ticks_*.csv`, `Events_*.csv`, `Flicks_*.csv`, `Recoil_*.csv`, `Summary_*.csv`, `Meta_*.json` with `frameDelivery` stats) into `<project|exe>/Data/Logs/<sessionId>_<runId>/` using pre-allocated buffers flushed off-thread behind `SAVING EXPERIMENT TELEMETRY`. `Tools/analyze_experiment_session.py` scores bots against humans on a **0–100% Human-Likeness Index (`HLI`)** + 5-fold C2ST Turing test and exports fitted equations to `Data/Profiles/human_behavior_fit.json` (`HumanBehaviorProfile.cs` -> `HumanFitted` clones).
 - **LLM Integration Depths (`Assets/LR2/Runtime/AI/LLM/`):** Supports `Commander` [Macro], `TacticalMicro` (stance/peek/burst/utility + `>= 3.2 s` reactive interrupts), and `AvatarPilot` [60 Hz Action Chunks] across **both team squads and solo 1v1 Duel / FFA matches** via **SETTINGS -> GAMEPLAY** or CLI flags (`-lr2LlmTeams`, `-lr2LlmMode`). Fog-of-war safe state (`LLMCommander.BuildState`); Groq API key resolves safely from `-lr2GroqKeyFile`, `GROQ_API_KEY`, or persistent `groq_api_key.txt` and is never logged or committed.
-- **Tactical Bot AI (`Assets/LR2/Runtime/AI/`):** Staggered line-of-sight & noise perception (`BotPerception.cs`), 4 Hz utility brain with cover retreat, disengaged-only `AmmoCrate` ammo/armour resupply (`B74b`), stealth/flank goals, hunting & squad following (`TacticalBotBrain.cs`), NavMesh locomotion with unstuck mantling, Fitts/ESTA/CSKnow/Aim Lab biomechanical aiming (`BotController.cs`), skill-matched **`DumbRobotic`** mechanical control bots (`B154`), **`HumanFitted`** data-driven clones (`B157`), Adaptive difficulty (`AdaptiveDifficultyTracker.cs`), and external commander hooks (`IBotDirectiveProvider`). Explore the interactive **[LLM Architecture, 9 Maneuvers & Heatmap Lab](Docs/Bot/llm-architecture.html)**, **[LR2 Bot Lab](Docs/Bot/bot-lab.html)**, or the **[Bot explainer with animated GIFs](Docs/LR2_Bot_Explainer.md)**.
+- **Tactical Bot AI (`Assets/LR2/Runtime/AI/`):** Staggered line-of-sight & noise perception (`BotPerception.cs`), 4 Hz utility brain with cover retreat, disengaged-only `AmmoCrate` ammo/armour resupply (`B74b`), stealth/flank goals, hunting & squad following (`TacticalBotBrain.cs`), NavMesh locomotion with unstuck mantling, Fitts/ESTA/CSKnow/Aim Lab biomechanical aiming (`BotController.cs`), skill-matched **`DumbRobotic`** mechanical control bots (`B154`), **`HumanFitted`** data-driven clones (`B157`), `HumanLike` and `HumanFitted` defaults fitted to the developer's own play (`B183`), an `F3` bot debug HUD for AI vs AI (`B181`), Adaptive difficulty (`AdaptiveDifficultyTracker.cs`), and external commander hooks (`IBotDirectiveProvider`). Explore the interactive **[LLM Architecture, 9 Maneuvers & Heatmap Lab](Docs/Bot/llm-architecture.html)**, **[LR2 Bot Lab](Docs/Bot/bot-lab.html)**, or the **[Bot explainer with animated GIFs](Docs/LR2_Bot_Explainer.md)**.
 
 ---
 
@@ -211,6 +220,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 | `F` | — | Interact (Ammo Crates) |
 | `Tab` | — | Scoreboard |
 | `Esc` | — | Pause / Back |
+| `F3` (AI vs AI) | — | Bot debug HUD: Off / Followed bot / All bots (also **AI DEBUG HUD** under **SETTINGS > GAMEPLAY**; `B181`) |
 | `T`, type, `Enter` | - | Squad orders by chat (team modes, no LLM needed): **flank left** / **flank right**, **hold**, **push** / **flag**, **regroup** / **on me**. Every teammate bot obeys for 12 s. |
 
 *(Toggle Aim, Toggle Sprint, Auto Sprint Forward, and full keybind remapping live under **SETTINGS > CONTROLS** and **KEYBINDS**.)*
@@ -247,18 +257,19 @@ Assets/LR2/
 │   ├── Core/       # GameEvents, LR2Settings, LR2Layers
 │   ├── FX/         # GunBloodFX, MuzzleFlash, Tracer, ShellEjector
 │   ├── Game/       # MatchManager, MatchSettings (LR2Session), ExperimentSession, ExperimentPaths, GameModeRules
-│   ├── UI/         # MainMenuController, SkirmishLobby, ExperimentsTabView, SettingsPanel, HUDController, HitFeedbackHUD, CombatPostFX
+│   ├── UI/         # MainMenuController, SkirmishLobby, ExperimentsTabView, SettingsPanel, HUDController, HitFeedbackHUD, CombatPostFX, AIBotDebugHUD
 │   ├── Weapons/    # LR2Firearm, WeaponDefinition, LR2Item
 │   └── World/      # KillcamDirector, ExperimentTelemetryRecorder, MediaDirector, WeatherSystem, FoliageSway, PlaytestRobot
 └── Scenes/         # LR2_MainMenu + Saltworks, Deadsector, Foundry, TestRange + baked NavMeshes
 Data/               # External runtime telemetry & fitted profiles (Presets/, Profiles/, git-ignored Logs/ + SessionState.csv)
 Docs/
 ├── AI_Collaboration/  # How the AI agents build the game: story, prompts, protocol, research log, token rankings, LLM study
-├── Bot/               # llm-architecture.html (9 maneuvers + 20 Hz heatmaps), bot-lab.html
+├── Animation/         # weapon-ik-report.html (source) + .standalone.html (Weapon IK report)
+├── Bot/               # llm-architecture.html (9 maneuvers + 20 Hz heatmaps), bot-lab.html (Bot Lab; src/ holds the artifact sources), bot-brain.html (redirect)
 ├── Guides/            # LLM_BOT_IMPLEMENTATION.md
 ├── Media/             # README screenshots, lobby tabs, LLM charts & experiments/ 20 Hz heatmaps
 ├── Research/          # HUMAN_LIKENESS_EVALUATION.md & DATA_COLUMNS.md
-├── Updates/           # Daily release notes (2026-11-19 .. 2026-11-24)
+├── Updates/           # Daily release notes (2026-11-19 .. 2026-11-29)
 └── LR2_Bot_Explainer.md
 Tools/
 └── analyze_experiment_session.py  # Offline 20-60 Hz heatmap, 5-fold C2ST, HLI scorer & equation fitter

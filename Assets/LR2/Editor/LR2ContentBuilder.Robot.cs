@@ -671,7 +671,10 @@ namespace LR2.EditorTools
                 ragdoll.SetBones(rbones);
                 var chest = LR2Bones.Get(anim, HumanBodyBones.Chest) ?? LR2Bones.Get(anim, HumanBodyBones.Spine);
                 var head = LR2Bones.Get(anim, HumanBodyBones.Head);
-                go.AddComponent<HitReactions>().Configure(chest, null, false);
+                var flinch = go.AddComponent<HitReactions>();
+                flinch.Configure(chest, null, false);
+                // B182: on the robot the gun hangs from the head, so the chest flinch swings the gun by the full flinch angle
+                flinch.SetStrength(HitReactions.RobotMaxAngle, HitReactions.RobotDegreesPer25Damage);
                 go.AddComponent<SoldierFoley>();
                 var visuals = go.AddComponent<SoldierVisuals>();
                 visuals.FriendlyMarkerMaterial = markerMat;
@@ -713,7 +716,11 @@ namespace LR2.EditorTools
                     hd.stopNaNs = true;
                     hd.dithering = true;
                     cam.fieldOfView = 90f;
-                    cam.nearClipPlane = 0.03f;
+                    // B180: 15 mm (was 30). In ADS the rail under a red dot sits 40-45 mm away at the bottom of the view whatever
+                    // the eye relief (sight height over the rail / tan of half the FOV) and recoil while backing up brought the
+                    // FAL's to 24 mm, so a 30 mm plane cut it. The closest surface in any gun, sight and motion is now >= 24 mm
+                    // (aim-audit clip); the head is hidden with shadows-only renderers, so nothing else appears this close.
+                    cam.nearClipPlane = 0.015f;
                     if (player)
                     {
                         cam.gameObject.tag = "MainCamera";

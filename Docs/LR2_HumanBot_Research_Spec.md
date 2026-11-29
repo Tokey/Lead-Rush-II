@@ -2,6 +2,8 @@
 
 *Engineering & Academic Reference Prepared for Claude Artifact Generation*
 
+*[OWNERSHIP] Claude for Gemini, 11-29: the "Implemented in" links pointed at one machine's local files (`file:///h:/...`); they now point at the files in this repo, without line numbers, because the code has moved since.*
+
 ---
 
 ## 1. Biomechanical Mouse Aiming & Motor Control (`BotController.cs`)
@@ -15,7 +17,7 @@ $$ID = \log_2\left(1 + \frac{D}{W}\right)$$
 
 $$MT = \operatorname{clamp}\Big((0.065 + 0.042 \cdot ID) \cdot \text{skillScale},\; 0.085\,\text{s},\; 0.38\,\text{s}\Big), \quad \text{skillScale} = \operatorname{clamp}\left(\frac{7.5}{\max(2.5, \omega_{\text{aim}})},\; 0.62,\; 1.55\right)$$
 
-*Implemented in:* [BotController.cs](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/BotController.cs#L480-L501) (`_flickDuration`).
+*Implemented in:* [BotController.cs](../Assets/LR2/Runtime/AI/BotController.cs) (`_flickDuration`).
 
 ### 1.2 Minimum-Jerk Saccadic Trajectory (Flash & Hogan 1985; Todorov 2004)
 Unconstrained human ballistic aiming movements minimize integrated squared jerk $\int_0^{MT} \left(\frac{d^3\theta}{dt^3}\right)^2 dt$, yielding the canonical quintic position profile with zero boundary velocity/acceleration and a bell-shaped speed curve:
@@ -24,14 +26,14 @@ $$s(u) = 10u^3 - 15u^4 + 6u^5, \quad u = \operatorname{clamp}\left(\frac{t - t_0
 
 During `_flickActive` (triggered for angular jumps $D > 10.5^\circ$),yaw/pitch deltas track $s(u)$ toward `_flickGoalYaw` / `_flickGoalPitch`, and instantaneous velocities `_yawVel`, `_pitchVel` stay synchronized (`stepDeg / dt`) so the handoff into closed-loop tracking has zero jerk discontinuity.
 
-*Implemented in:* [BotController.cs](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/BotController.cs#L503-L520).
+*Implemented in:* [BotController.cs](../Assets/LR2/Runtime/AI/BotController.cs).
 
 ### 1.3 Meyer's Stochastic Optimized Submovement Model (Meyer et al. 1988)
 Rapid human flicks decompose into two stages:
 1. **Open-loop primary ballistic submovement** aimed near the target center, subject to signal-dependent endpoint variance ($\sigma_{\text{SDN}} = \operatorname{clamp}(D \cdot (0.045 + 0.045 \cdot \text{combatStress}) \cdot \text{skillScale},\; 0.35^\circ,\; 6.5^\circ)$).
 2. **Closed-loop visual feedback refractory delay (`110–165 ms`, `_nextFlickAllowedAt`)** followed by **secondary corrective submovements** driven by critically/under-damped spring tracking ($\omega = \text{aimSpeed}$, $\zeta = 0.80$ in combat) until error stabilizes on target.
 
-*Implemented in:* [BotController.cs](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/BotController.cs#L494-L535).
+*Implemented in:* [BotController.cs](../Assets/LR2/Runtime/AI/BotController.cs).
 
 ### 1.4 Harris–Wolpert Signal-Dependent Motor Noise (Harris & Wolpert 1998)
 Rather than injecting constant artificial spread, neuromuscular control tremor scales proportionally with the instantaneous rotational control command magnitude ($\text{cmdMag} = \sqrt{e_\psi^2 + e_\theta^2}$) and `_combatStress`:
@@ -40,14 +42,14 @@ $$A_{\text{SDN}} = \min\big(1.6^\circ,\; \text{cmdMag} \cdot 0.032 \cdot (0.55 +
 
 Slow fine tracking carries near-zero tremor; large violent turns induce proportional motor jitter and corrective re-centering.
 
-*Implemented in:* [BotController.cs](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/BotController.cs#L537-L543).
+*Implemented in:* [BotController.cs](../Assets/LR2/Runtime/AI/BotController.cs).
 
 ### 1.5 Human Mouse Recoil Pull-Down Physics
 - `SoldierController` applies upward weapon kick directly to camera pitch (`Pitch < 0`), shared identically by players and bots.
 - On `OnGunFired()` burst onset (`_sprayHeat < 0.08`), `_recoilReactAt = t + U(0.065, 0.135)` enforces a **65–135 ms human perceptual-motor reaction delay** during which vertical pull-down is attenuated (`0.12x`), preventing robotic frame-0 recoil cancellation.
 - After reaction delay, pull-down strength scales smoothly with skill (`clamp(aimSpeed / 10.5, 0.55, 0.92)`) and degrades under sustained spray heat (`1 - 0.22 * _sprayHeat`), movement speed, and combat stress (`_combatStress`).
 
-*Implemented in:* [BotController.cs](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/BotController.cs#L525-L535) and [`OnGunFired`](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/BotController.cs#L644-L660).
+*Implemented in:* [BotController.cs](../Assets/LR2/Runtime/AI/BotController.cs) and [`OnGunFired`](../Assets/LR2/Runtime/AI/BotController.cs).
 
 ---
 
@@ -65,7 +67,7 @@ When `LR2Settings.BotDifficulty == 4` (`"ADAPTIVE"`), bots refresh a dynamic run
 - Tracks `PlayerAccuracy01` as an EMA ($\alpha = 0.15$) of hits/max(`8`, shots), `PlayerHeadshotRate01` as bounded cumulative headshots/hits with a minimum denominator of `4`, `PlayerRushTendency01` ($\text{dist} < 15\,\text{m}$, EMA $\alpha = 0.25$), `PlayerCrouchRate01` (EMA $\alpha = 0.25$), and rolling win/loss streak (`Skill01` $\in [0.12, 0.96]$).
 - Counter-adapts playstyle: aggressive CQB rushers face stronger crossfires/cover anchoring while passive campers face tighter anti-camp flank windows (`4.0–7.2 s` in `TacticalBotBrain`).
 
-*Implemented in:* [AdaptiveDifficultyTracker.cs](file:///h:/Unity%20Projects/GitHub%20Repos/LeadRush%202/Assets/LR2/Runtime/AI/AdaptiveDifficultyTracker.cs).
+*Implemented in:* [AdaptiveDifficultyTracker.cs](../Assets/LR2/Runtime/AI/AdaptiveDifficultyTracker.cs).
 
 ---
 

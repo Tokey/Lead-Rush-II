@@ -7,6 +7,7 @@ using System.Reflection;
 using Demo.Scripts.Runtime.AttachmentSystem;
 using KINEMATION.FPSAnimationFramework.Runtime.Camera;
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdditiveLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdsLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Playables;
 using KINEMATION.FPSAnimationFramework.Runtime.Recoil;
@@ -73,6 +74,10 @@ namespace LR2.Weapons
         [SerializeField] private bool kinemationAttachments;
         [Tooltip("B125 wall-tuck gate: at full ADS only 12 % of Kinemation's collision tuck is left. Kinemation itself tucks fully.")]
         [SerializeField] private bool gateWallTuckInAds = true;
+        [Tooltip("B180: share of Kinemation's walk-cycle weapon bob (Additive layer adsScalar) kept while aiming. The walk clips carry " +
+                 "the gun about 2 cm back, so the full demo value pulled the rear sight 5-10 mm toward the eye on every step and " +
+                 "through the camera's near clip plane when backing up or strafing while firing. 1 = Kinemation's demo value.")]
+        [SerializeField, Range(0f, 1f)] private float adsWalkBobScale = 0.25f;
 
         [Header("LR2 Unified Scopes & Iron Sights")]
         [SerializeField] private SkinnedMeshRenderer primaryBodyRenderer;
@@ -100,8 +105,15 @@ namespace LR2.Weapons
         public event Action DryFired;
 
         public WeaponDefinition Definition => definition;
-        /// <summary>Authoritative ADS in/out duration (s) shared by 3D weapon ADS layer, camera FOV zoom, and spread blend.</summary>
+        /// <summary>The gun's ADS time (s): how long ADS in or out takes from a normal hip or crouched pose.</summary>
         public float EffectiveAdsTime => definition != null ? Mathf.Max(0.05f, definition.adsTime) : 0.15f;
+        /// <summary>
+        /// Duration of the ADS move in progress (s), shared by Kinemation's ADS layer, the camera zoom, LR2's AimBlend and the
+        /// aiming motion. It is the gun's ADS time unless the gun has a big swing to make (see AdsTransitionTimeFor).
+        /// </summary>
+        public float AdsTransitionTime { get; private set; } = 0.15f;
+        /// <summary>How far the gun had to turn (deg) for the last ADS press; read by QA tests.</summary>
+        public float LastAdsSwingDeg { get; private set; }
         public int AmmoInMagazine { get; private set; }
         public int ReserveAmmo { get; private set; }
         public int MagazineSize => definition != null ? definition.magazineSize : 30;
@@ -232,11 +244,25 @@ namespace LR2.Weapons
 
         private FPSAnimatorProfile _runtimeProfile;
         private AdsLayerSettings _runtimeAdsSettings;
+        private AdditiveLayerSettings _runtimeAdditiveSettings;
+        private ScriptableObject _runtimeCollisionSettings;
         // The curve Kinemation's ADS layer applies to its linear aiming weight (see SetAdsCurve): which way it was built
         // and the point (weight, eased value) it starts from.
         private bool _adsCurveIn = true;
         private float _adsCurveFromW, _adsCurveFromE;
         private const float AdsCurveEpsilon = 0.001f;
+        // 11-27: the fastest the gun may turn while coming up into the sight or dropping out of it, applied only while prone.
+        // Out of a prone crawl the gun is carried 100-115 deg (with its roll) off the sight, and at the plain ADS time it whipped
+        // in at up to 15 deg per frame. Standing, crouched and out of a sprint (30-65 deg) the gun keeps its ADS time.
+        private const float MaxAdsSwingDegPerSecond = 600f;
+        // Swing assumed when ADS is released while the arms follow a body animation (prone crawl carry).
+        private const float CarryPoseSwingDegrees = 110f;
+        private float _hipSwingDeg;
+        // B173: frame after which Kinemation's ADS speed goes back to normal once SnapAdsToHip has zeroed its weight.
+        private int _adsSnapRestoreFrame;
+        private const float AdsSnapSpeed = 10000f;
+        // Sight swap while aiming: the ADS layer slides the eye from the old sight to the new one over this time.
+        private const float AimPointSwapSeconds = 0.2f;
 
         // Reload
         private float _reloadStart;
@@ -373,7 +399,7 @@ namespace LR2.Weapons
             if (_recoilAnimation != null) _recoilAnimation.Init(RecoilDataFor(Owner), Rpm, _fireMode);
             if (_recoilPattern != null) _recoilPattern.Init(RuntimePattern());
             // B125: the owner's own copy of the motion (its curves are evaluated on animation worker threads)
-            if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.OwnMotion(equipMotion) : equipMotion);
+            if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.OwnMotion(equipMotion, true) : equipMotion);
 
             _equipReadyAt = Time.time + (definition != null ? definition.equipTime : 0.5f);
             _triggerHeld = false;
@@ -457,7 +483,11 @@ namespace LR2.Weapons
 
             if (_entity != null && chosenAim != null)
                 _entity.defaultAimPoint = chosenAim;
-            if (_boneController != null && _entity != null)
+            // UpdateEntity jumps Kinemation's ADS layer to the new sight in one frame: a 5.8 cm camera snap when the sight
+            // changed while aiming (11-27). While aiming the layer slides there itself (aimPointSpeed); at the hip the jump
+            // cannot be seen and sets the new sight at once.
+            bool aiming = Owner != null && (Owner.IsAiming || Owner.AimBlend > 0.01f);
+            if (_boneController != null && _entity != null && !aiming)
                 _boneController.UpdateEntity(_entity);
 
             UpdateScopeCameras();
@@ -676,6 +706,9 @@ namespace LR2.Weapons
                             _adsCurveIn = true;
                             _adsCurveFromW = _adsCurveFromE = 0f;
                             _runtimeAdsSettings.aimingEaseMode = new EaseMode { easeFunc = EEaseFunc.Custom, curve = BuildAdsCurve(true, 0f, 0f) };
+                            // The demo profiles slide the eye to a new sight over 0.33 s (AK) to 1 s (FAL, pistol), some linearly.
+                            _runtimeAdsSettings.aimPointSpeed = 1f / AimPointSwapSeconds;
+                            _runtimeAdsSettings.aimPointEaseMode = new EaseMode { easeFunc = EEaseFunc.Sine };
                             _runtimeProfile.settings[i] = _runtimeAdsSettings;
                         }
                         else if (gateWallTuckInAds && _runtimeProfile.settings[i] is KINEMATION.FPSAnimationFramework.Runtime.Layers.CollisionLayer.CollisionLayerSettings origCol)
@@ -692,11 +725,27 @@ namespace LR2.Weapons
                             blends.Add(new CurveBlend { name = FPSANames.AimingWeight, mode = ECurveBlendMode.Mask, clampMin = 0f, source = ECurveSource.Input });
                             col.curveBlending = blends;
                             _runtimeProfile.settings[i] = col;
+                            _runtimeCollisionSettings = col;
+                        }
+                        else if (_runtimeAdditiveSettings == null && _runtimeProfile.settings[i] is AdditiveLayerSettings origAdd)
+                        {
+                            // B180: while aiming, Kinemation still applies adsScalar (0.2-0.3) of the walk cycle's weapon-bone bob,
+                            // in root space and after the ADS layer has put the sight on the eye. The bob carries the gun toward
+                            // the eye, so the AK-12's rear sight went through the near clip plane when strafing or backing up.
+                            // The recoil in this layer is not scaled by adsScalar and stays as it is.
+                            var add = Instantiate(origAdd);
+                            add.name = $"{origAdd.name}_{name}_Runtime";
+                            add.hideFlags = HideFlags.HideAndDontSave;
+                            add.adsScalar = origAdd.adsScalar * adsWalkBobScale;
+                            _runtimeProfile.settings[i] = add;
+                            _runtimeAdditiveSettings = add;
                         }
                     }
                 }
                 _entity.animatorProfile = _runtimeProfile;
             }
+            AdsTransitionTime = EffectiveAdsTime;
+            _adsSnapRestoreFrame = 0;
             if (_runtimeAdsSettings != null) _runtimeAdsSettings.aimingSpeed = targetSpeed;
         }
 
@@ -720,7 +769,7 @@ namespace LR2.Weapons
             {
                 // FPSCameraController advances its FOV curve by deltaTime * fovSpeed, restarting from the current FOV.
                 // Match both zoom-in and zoom-out (including mid-ADS reversals) to the weapon's 3D ADS rate and curve.
-                float adsDuration = EffectiveAdsTime;
+                float adsDuration = AdsTransitionTime;
                 float fullDelta = Mathf.Abs(hipFovV - adsFovV);
                 float remFrac = 1f;
                 if (viewCam != null && fullDelta > 0.5f)
@@ -766,6 +815,48 @@ namespace LR2.Weapons
             _adsCurveFromW = w;
             _adsCurveFromE = e;
             _runtimeAdsSettings.aimingEaseMode = new EaseMode { easeFunc = EEaseFunc.Custom, curve = BuildAdsCurve(aiming, w, e) };
+            AdsTransitionTime = AdsTransitionTimeFor(aiming, w, e);
+            _runtimeAdsSettings.aimingSpeed = 1f / AdsTransitionTime;
+            _adsSnapRestoreFrame = 0;
+        }
+
+        /// <summary>
+        /// The ADS time, stretched while prone when the gun would otherwise turn faster than MaxAdsSwingDegPerSecond. The curve
+        /// starts at twice its average speed, so the peak is 2 * swing / (remaining part of the move * time). The swing into
+        /// the sight is measured (the sight's rotation against the camera's, which is zero in ADS); the swing back out is the
+        /// one measured at the press, scaled by how far in the gun is, or the crawl carry when the arms follow the body.
+        /// </summary>
+        private float AdsTransitionTimeFor(bool aiming, float w, float e)
+        {
+            float baseTime = EffectiveAdsTime;
+            var cam = Owner != null ? Owner.ViewCamera : null;
+            var ap = ActiveAimPointTransform;
+            if (aiming)
+            {
+                LastAdsSwingDeg = cam != null && ap != null ? Quaternion.Angle(ap.rotation, cam.transform.rotation) : 0f;
+                _hipSwingDeg = LastAdsSwingDeg / Mathf.Max(0.05f, 1f - e);
+            }
+            if (Owner == null || !Owner.IsProning) return baseTime;
+            float swing = aiming ? LastAdsSwingDeg : Mathf.Max(_hipSwingDeg * e, Owner.FullBodyWeightEffective * CarryPoseSwingDegrees);
+            float remaining = aiming ? 1f - w : w;
+            if (remaining < 0.05f) return baseTime;
+            return Mathf.Max(baseTime, 2f * swing / (MaxAdsSwingDegPerSecond * remaining));
+        }
+
+        /// <summary>
+        /// B173: called on respawn. Kinemation's ADS layer moves its weight toward IsAiming at aimingSpeed per second; for a
+        /// soldier who died aiming the weight was frozen near 1. One frame at a huge speed takes it to 0 (the hip); Tick puts
+        /// the normal speed back on the next frame, and a press does so at once.
+        /// </summary>
+        public void SnapAdsToHip()
+        {
+            if (_runtimeAdsSettings == null) return;
+            _adsCurveIn = false;
+            _adsCurveFromW = _adsCurveFromE = 0f;
+            _runtimeAdsSettings.aimingEaseMode = new EaseMode { easeFunc = EEaseFunc.Custom, curve = BuildAdsCurve(false, 0f, 0f) };
+            _runtimeAdsSettings.aimingSpeed = AdsSnapSpeed;
+            AdsTransitionTime = EffectiveAdsTime;
+            _adsSnapRestoreFrame = Time.frameCount + 1;
         }
 
         /// <summary>The eased ADS value the current curve gives for aiming weight <paramref name="w"/> (same shape as BuildAdsCurve).</summary>
@@ -943,6 +1034,11 @@ namespace LR2.Weapons
 
         public override void Tick(float deltaTime)
         {
+            if (_adsSnapRestoreFrame > 0 && Time.frameCount >= _adsSnapRestoreFrame && _runtimeAdsSettings != null)
+            {
+                _adsSnapRestoreFrame = 0;
+                _runtimeAdsSettings.aimingSpeed = 1f / AdsTransitionTime;
+            }
             UpdateScopeCameras();
             if (definition != null) _bloom = Mathf.Max(0f, _bloom - definition.bloomRecovery * deltaTime);
             // B47: hold the climb for 0.10 s after the last shot, then recover at the pattern's own rate (damping 5: 80 % in ~0.32 s)
@@ -1414,6 +1510,8 @@ namespace LR2.Weapons
             if (_barrelSmokeMaterial != null) Destroy(_barrelSmokeMaterial);
             if (_barrelGlowMat != null) Destroy(_barrelGlowMat);
             if (_runtimeAdsSettings != null) Destroy(_runtimeAdsSettings);
+            if (_runtimeAdditiveSettings != null) Destroy(_runtimeAdditiveSettings);
+            if (_runtimeCollisionSettings != null) Destroy(_runtimeCollisionSettings);
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
         }

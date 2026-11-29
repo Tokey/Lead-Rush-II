@@ -80,6 +80,10 @@ namespace LR2.EditorTools
             Application.logMessageReceived += OnLog;
             EditorApplication.playModeStateChanged -= OnPlayMode;
             EditorApplication.playModeStateChanged += OnPlayMode;
+            // The project pauses play mode while Unity is not the focused window (runInBackground off), but the duration below
+            // counts real time: an unfocused run paused after ~20 s and then exited with no results (11-29, B183 bench). Keep
+            // harness runs playing behind other windows; the project setting is restored when play mode ends (OnPlayMode).
+            Application.runInBackground = true;
             EditorApplication.isPlaying = true;
         }
 
@@ -117,6 +121,7 @@ namespace LR2.EditorTools
             if (!done && !active) return;
 
             int errors = SessionState.GetInt(KeyErrors, 0);
+            Application.runInBackground = PlayerSettings.runInBackground;
             SessionState.SetBool(KeyActive, false);
             // bridge run finished: clear overrides + robot flag so normal Play is not hijacked
             SessionState.EraseFloat(KeyDuration);

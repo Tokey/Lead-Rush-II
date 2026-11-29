@@ -32,8 +32,21 @@ namespace LR2.AI
         private Vector3 _followOffset;
         private float _followRepickAt;
         private float _lastUtilityDirectiveUntil = -1f;
+        private float _holdPhaseUntil;
+        private bool _holdShuffling;
+        private Vector3 _holdShufflePos;
 
         public BotGoal CurrentGoal => _goal;
+        public string CurrentReason { get; private set; } = "";
+        public float GoalSinceTime => _goalSince;
+        public bool IsRetreating => _retreating;
+        public float RetreatUntilTime => _retreatUntil;
+        public float FlankUntilTime => _flankUntil;
+        public float NextFlankAllowedTime => _nextFlankAllowed;
+        public float PatrolRepickAtTime => _patrolRepickAt;
+        public float FollowRepickAtTime => _followRepickAt;
+        public Vector3 FlankDestination => _flankDest;
+        public CoverPoint CurrentCover => _cover;
 
         public void Initialize(BotController bot)
         {
@@ -50,6 +63,9 @@ namespace LR2.AI
             _patrolRepickAt = 0f;
             _flankUntil = 0f;
             _followRepickAt = 0f;
+            _holdPhaseUntil = 0f;
+            _holdShuffling = false;
+            _holdShufflePos = Vector3.zero;
         }
 
         public BotIntent Think(BotBlackboard bb, float deltaTime)
@@ -62,27 +78,32 @@ namespace LR2.AI
             if (_bot != null && _bot.Archetype == BotArchetype.DumbRobotic)
                 return ThinkDumb(bb, intent, now);
 
-            // ---------------------------------------------------------- 1. retreat to regenerate health
-            float retreatAt = d != null ? d.retreatHealth : 0.38f;
+            var fit = HumanBehaviorProfileLoader.Current;
+            float prefRange = fit != null ? Mathf.Clamp(fit.preferredRangeMeters, 8f, 35f) : 20f;
+            intent.desiredRange = prefRange * Mathf.Lerp(1.08f, 0.85f, aggression);
+
+            // ---------------------------------------------------------- 1. retreat only at critical HP (B183 P2.9: keep fighting at low HP)
+            float retreatAt = Mathf.Min(d != null ? d.retreatHealth : 0.38f, bb.targetVisible ? 0.22f : 0.32f);
             if (!_retreating && bb.health01 < retreatAt && (bb.recentlyDamaged || bb.underFire) && bb.target != null)
             {
                 _retreating = true;
-                _retreatUntil = now + 7f;
-                PickCover(bb, bb.targetLastKnown, 22f);
+                _retreatUntil = now + 5.5f;
+                PickCover(bb, bb.targetLastKnown, 20f);
             }
             if (_retreating)
             {
-                if (bb.health01 > 0.85f || now > _retreatUntil) _retreating = false;
+                if (bb.health01 > 0.72f || now > _retreatUntil) _retreating = false;
                 else
                 {
                     SetGoal(BotGoal.Retreat, now);
+                    CurrentReason = "Critical HP retreat";
                     intent.goal = BotGoal.Retreat;
                     intent.hasDestination = true;
                     intent.destination = _cover != null ? _cover.transform.position : AwayFrom(bb.position, bb.targetLastKnown, 12f);
                     intent.allowSprint = !bb.targetVisible;
-                    intent.crouch = _cover != null && _cover.crouchCover && Vector3.Distance(bb.position, _cover.transform.position) < 1.2f;
+                    intent.crouch = false;
                     intent.target = bb.target;
-                    intent.allowFire = bb.targetVisible && bb.targetDistance < 15f; // fight back when cornered
+                    intent.allowFire = bb.targetVisible && bb.targetDistance < 28f; // keep shooting back while repositioning
                     LookAtThreat(ref intent, bb);
                     return intent;
                 }
@@ -94,8 +115,9 @@ namespace LR2.AI
                 var dir = bb.directive;
                 intent.peekStyle = dir.peek;
                 intent.burstStyle = dir.burst;
-                if (dir.stance == BotStanceOrder.Crouch) intent.crouch = true;
-                else if (dir.stance == BotStanceOrder.Prone) intent.prone = true;
+                // B183 P2.8: never carry LLM Crouch orders into MoveTo / Flank (eliminates 63-69% crouch-walking).
+                if (dir.stance == BotStanceOrder.Crouch && dir.order == BotOrder.HoldPosition) intent.crouch = true;
+                else if (dir.stance == BotStanceOrder.Prone && dir.order == BotOrder.HoldPosition) intent.prone = true;
 
                 if (dir.utility == BotUtilityAction.ThrowFrag && !Mathf.Approximately(_lastUtilityDirectiveUntil, bb.directiveUntil))
                 {
@@ -121,11 +143,39 @@ namespace LR2.AI
                             return eng;
                         }
                         SetGoal(BotGoal.HoldPosition, now);
+                        CurrentReason = "Directive: HoldPosition (shuffle/re-peek)";
                         intent.goal = BotGoal.HoldPosition;
-                        intent.hasDestination = Vector3.Distance(bb.position, dir.position) > 1.5f;
-                        intent.destination = dir.position;
-                        intent.forceAds = dir.peek == BotPeekStyle.HoldAngle;
-                        LookAtThreat(ref intent, bb);
+                        // B183 P2.8: cap idle/freeze bouts (<= 3 s, median ~0.64 s) with small shuffles & angle re-peeks.
+                        if (now >= _holdPhaseUntil)
+                        {
+                            _holdShuffling = !_holdShuffling;
+                            if (_holdShuffling)
+                            {
+                                Vector2 off = Random.insideUnitCircle.normalized * Random.Range(1.4f, 3.0f);
+                                Vector3 cand = dir.position + new Vector3(off.x, 0f, off.y);
+                                _holdShufflePos = NavMesh.SamplePosition(cand, out var nh, 2.5f, NavMesh.AllAreas) ? nh.position : dir.position;
+                                _holdPhaseUntil = now + Random.Range(0.7f, 1.5f);
+                            }
+                            else
+                            {
+                                float med = fit != null ? Mathf.Max(0.25f, fit.idleBoutMedianSec) : 0.64f;
+                                float cap = fit != null ? Mathf.Max(0.8f, fit.idleBoutMaxSec) : 3.0f;
+                                float holdDur = Mathf.Clamp(med * Mathf.Exp(0.65f * SampleGauss()), 0.35f, cap);
+                                _holdPhaseUntil = now + holdDur;
+                            }
+                        }
+                        if (_holdShuffling)
+                        {
+                            intent.hasDestination = Vector3.Distance(bb.position, _holdShufflePos) > 0.6f;
+                            intent.destination = _holdShufflePos;
+                        }
+                        else
+                        {
+                            intent.hasDestination = Vector3.Distance(bb.position, dir.position) > 3.2f;
+                            intent.destination = dir.position;
+                        }
+                        intent.forceAds = false;
+                        TrySetWatchLookPoint(ref intent, bb, bb.target != null ? bb.targetLastKnown : dir.position);
                         return intent;
                     case BotOrder.MoveTo:
                         if (bb.targetVisible && (bb.targetDistance < 25f || dir.aggression > 0.2f))
@@ -135,6 +185,7 @@ namespace LR2.AI
                             return eng;
                         }
                         SetGoal(BotGoal.MoveTo, now);
+                        CurrentReason = "Directive: MoveTo";
                         intent.goal = BotGoal.MoveTo;
                         intent.hasDestination = true;
                         intent.destination = dir.position;
@@ -150,6 +201,7 @@ namespace LR2.AI
                                 return eng;
                             }
                             SetGoal(BotGoal.Hunt, now);
+                            CurrentReason = "Directive: Attack";
                             intent.goal = BotGoal.Hunt;
                             intent.hasDestination = true;
                             intent.destination = dir.target.Position;
@@ -160,6 +212,7 @@ namespace LR2.AI
                         break;
                     case BotOrder.Retreat:
                         SetGoal(BotGoal.Retreat, now);
+                        CurrentReason = "Directive: Retreat";
                         intent.goal = BotGoal.Retreat;
                         intent.hasDestination = true;
                         intent.destination = dir.position != Vector3.zero ? dir.position : AwayFrom(bb.position, bb.targetLastKnown, 15f);
@@ -192,6 +245,7 @@ namespace LR2.AI
                     && ((_goal == BotGoal.TakeCover && _cover != null && _cover.gameObject.activeInHierarchy) || PickCover(bb, bb.targetLastKnown, 10f)))
                 {
                     SetGoal(BotGoal.TakeCover, now);
+                    CurrentReason = "Reloading -> take cover";
                     intent.goal = BotGoal.TakeCover;
                     intent.hasDestination = true;
                     intent.destination = _cover.transform.position;
@@ -239,10 +293,11 @@ namespace LR2.AI
                 // D65: an aggressive bot hunting a reloading or hurt target rushes it instead of slicing the corner slowly
                 bool pressing = aggression >= 0.68f && TargetIsVulnerable(bb);
                 bool slicingCorner = !pressing && huntDist < 10f && huntDist > 2.5f && bb.TimeSinceSeen > 0.9f && bb.TimeSinceSeen < 4.5f;
+                CurrentReason = pressing ? "Hunt (press vulnerable)" : (slicingCorner ? "Hunt (slice corner)" : "Hunt last known");
                 intent.hasDestination = !slicingCorner || (huntDist > 4.2f);
                 intent.destination = bb.targetLastKnown;
                 intent.allowSprint = (huntDist > 16f && aggression > 0.5f) || (pressing && huntDist > 9f);
-                intent.crouch = slicingCorner && (Mathf.FloorToInt(now * 0.9f) % 3 == 0);
+                intent.crouch = false;
                 intent.hasLookPoint = true;
                 intent.lookPoint = bb.targetLastKnown + Vector3.up * 1.42f; // pre-aim angle while slicing corner
                 return intent;
@@ -252,6 +307,7 @@ namespace LR2.AI
             if (bb.hasNoise && now - bb.noiseTime < 8f)
             {
                 SetGoal(BotGoal.Investigate, now);
+                CurrentReason = "Investigate noise";
                 intent.goal = BotGoal.Investigate;
                 intent.hasDestination = true;
                 intent.destination = bb.noisePosition;
@@ -280,6 +336,7 @@ namespace LR2.AI
         private BotIntent ObjectiveFlag(BotBlackboard bb, BotIntent intent, LR2.Game.FlagZoneController flag, Combatant self, float now, bool urgent)
         {
             SetGoal(BotGoal.MoveTo, now);
+            CurrentReason = urgent ? "Urgent flag contest" : "Flag objective";
             intent.goal = BotGoal.MoveTo;
             Vector3 fPos = flag.ActiveFlagPosition;
             float distToFlag = Vector3.Distance(bb.position, fPos);
@@ -325,7 +382,7 @@ namespace LR2.AI
             intent.hasDestination = Vector3.Distance(bb.position, desired) > 1.3f;
             intent.destination = desired;
             intent.allowSprint = urgent ? (distToFlag > flag.CoreRadius + 2f) : (distToFlag > flag.ActiveRadius + 3.5f);
-            intent.crouch = distToFlag <= flag.CoreRadius + 1.2f && hostilesInZone == 0 && _cover != null && _cover.crouchCover;
+            intent.crouch = false;
             intent.target = bb.target;
             intent.allowFire = true;
             return intent;
@@ -334,29 +391,27 @@ namespace LR2.AI
         private BotIntent Engage(BotBlackboard bb, BotIntent intent, float now, bool allowMove)
         {
             SetGoal(BotGoal.Engage, now);
+            CurrentReason = "Engage target";
             intent.goal = BotGoal.Engage;
             intent.target = bb.target;
             intent.allowFire = true;
             float dist = bb.targetDistance;
             if (allowMove)
             {
-                // D61: aggressive bots press an advantage instead of trading from range: the target is reloading, hurt, or
-                // clearly weaker (user 11-18: "engage more aggressively", "it rarely wins against me"). D65 (Gemini review
-                // 19:39): this test has to come first; below the range/sight branch it never saw an out-of-sight target, so
-                // the sprint could not fire.
-                bool press = dist > 4.5f && bb.target != null && bb.difficulty != null && bb.difficulty.aggression >= 0.68f && TargetIsVulnerable(bb);
+                bool press = dist > 6.5f && bb.target != null && bb.difficulty != null && bb.difficulty.aggression >= 0.72f && TargetIsVulnerable(bb);
                 if (press)
                 {
+                    CurrentReason = "Engage (press vulnerable)";
                     intent.hasDestination = true;
                     intent.destination = bb.targetLastKnown;
-                    intent.allowSprint = !bb.targetVisible && dist > 9f;
+                    intent.allowSprint = !bb.targetVisible && dist > 11f;
                 }
-                else if (dist > intent.desiredRange * 1.35f || !bb.targetVisible)
+                else if (dist > intent.desiredRange * 1.15f || !bb.targetVisible)
                 {
                     intent.hasDestination = true;
                     intent.destination = bb.targetLastKnown;
                 }
-                else if (dist < 5f && bb.difficulty != null && bb.difficulty.aggression < 0.5f)
+                else if (dist < 4.5f && bb.difficulty != null && bb.difficulty.aggression < 0.5f)
                 {
                     intent.hasDestination = true;
                     intent.destination = AwayFrom(bb.position, bb.targetLastKnown, 4f);
@@ -377,7 +432,7 @@ namespace LR2.AI
                     }
                 }
             }
-            intent.crouch = _cover != null && _cover.crouchCover && Vector3.Distance(bb.position, _cover.transform.position) < 1.2f;
+            intent.crouch = false;
             return intent;
         }
 
@@ -394,6 +449,7 @@ namespace LR2.AI
         private BotIntent Flank(BotBlackboard bb, BotIntent intent, float now)
         {
             SetGoal(BotGoal.Flank, now);
+            CurrentReason = "Flank in progress";
             intent.goal = BotGoal.Flank;
             intent.target = bb.target;
             intent.hasDestination = true;
@@ -409,6 +465,7 @@ namespace LR2.AI
         {
             var leader = bb.squadLeader;
             SetGoal(BotGoal.FollowLeader, now);
+            CurrentReason = "Follow squad leader";
             intent.goal = BotGoal.FollowLeader;
             if (now >= _followRepickAt || _followOffset == Vector3.zero)
             {
@@ -434,9 +491,10 @@ namespace LR2.AI
             return intent;
         }
 
-        private BotIntent Patrol(BotBlackboard bb, BotIntent intent, float now)
+        private BotIntent Patrol(BotBlackboard bb, BotIntent intent, float now, bool allowWatch = true)
         {
             SetGoal(BotGoal.Patrol, now);
+            CurrentReason = "Patrol";
             intent.goal = BotGoal.Patrol;
             bool arrived = Vector3.Distance(bb.position, _patrolDest) < 2f;
             if (_patrolDest == Vector3.zero || arrived || now > _patrolRepickAt)
@@ -447,8 +505,58 @@ namespace LR2.AI
             }
             intent.hasDestination = true;
             intent.destination = _patrolDest;
-            intent.allowSprint = Vector3.Distance(bb.position, _patrolDest) > 14f && (bb.difficulty == null || bb.difficulty.aggression > 0.45f);
+            intent.allowSprint = Vector3.Distance(bb.position, _patrolDest) > 10.5f && (bb.difficulty == null || bb.difficulty.aggression > 0.40f);
+            if (allowWatch) TrySetWatchLookPoint(ref intent, bb, _patrolDest);
             return intent;
+        }
+
+        private static float SampleGauss()
+        {
+            float u1 = Mathf.Max(1e-6f, Random.value), u2 = Random.value;
+            return Mathf.Sqrt(-2f * Mathf.Log(u1)) * Mathf.Cos(2f * Mathf.PI * u2);
+        }
+
+        /// <summary>B183 P2.7: Pre-aim likely enemy entry points (last known threat or clear forward tactical sightlines) rather than staring down walk corners.</summary>
+        private static void TrySetWatchLookPoint(ref BotIntent intent, BotBlackboard bb, Vector3 moveTarget)
+        {
+            if (bb.target != null && bb.TimeSinceSeen < 14f)
+            {
+                Vector3 toLkp = bb.targetLastKnown - bb.position;
+                toLkp.y = 0f;
+                if (toLkp.sqrMagnitude > 9f && toLkp.sqrMagnitude < 1600f)
+                {
+                    intent.hasLookPoint = true;
+                    intent.lookPoint = bb.targetLastKnown + Vector3.up * 1.35f;
+                    return;
+                }
+            }
+            Vector3 moveDir = moveTarget - bb.position;
+            moveDir.y = 0f;
+            if (moveDir.sqrMagnitude < 0.25f) moveDir = Vector3.forward;
+            else moveDir.Normalize();
+            TacticalPoint bestPt = null;
+            float bestScore = float.MinValue;
+            Vector3 eye = bb.position + Vector3.up * 1.55f;
+            for (int i = 0; i < TacticalPoint.All.Count; i++)
+            {
+                var tp = TacticalPoint.All[i];
+                if (tp == null) continue;
+                Vector3 toTp = tp.transform.position - bb.position;
+                toTp.y = 0f;
+                float d = toTp.magnitude;
+                if (d < 8f || d > 36f) continue;
+                float ang = Vector3.Angle(moveDir, toTp);
+                if (ang > 95f) continue;
+                Vector3 aimPt = tp.transform.position + Vector3.up * 1.35f;
+                if (Physics.Linecast(eye, aimPt, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) continue;
+                float score = tp.weight * 8f - ang * 0.15f - Mathf.Abs(d - 20f) * 0.2f;
+                if (score > bestScore) { bestScore = score; bestPt = tp; }
+            }
+            if (bestPt != null)
+            {
+                intent.hasLookPoint = true;
+                intent.lookPoint = bestPt.transform.position + Vector3.up * 1.35f;
+            }
         }
 
         private void PickPatrol(BotBlackboard bb)
@@ -575,6 +683,7 @@ namespace LR2.AI
             if (bb.target != null && bb.targetVisible)
             {
                 SetGoal(BotGoal.Engage, now);
+                CurrentReason = "Dumb: engage";
                 intent.goal = BotGoal.Engage;
                 intent.target = bb.target;
                 intent.allowFire = true;
@@ -587,6 +696,7 @@ namespace LR2.AI
             if (bb.target != null && bb.TimeSinceSeen < 8f)
             {
                 SetGoal(BotGoal.Hunt, now);
+                CurrentReason = "Dumb: hunt";
                 intent.goal = BotGoal.Hunt;
                 intent.target = bb.target;
                 intent.hasDestination = true;
@@ -598,13 +708,15 @@ namespace LR2.AI
             if (flag != null)
             {
                 SetGoal(BotGoal.MoveTo, now);
+                CurrentReason = "Dumb: flag";
                 intent.goal = BotGoal.MoveTo;
                 intent.hasDestination = Vector3.Distance(bb.position, flag.ActiveFlagPosition) > 2f;
                 intent.destination = flag.ActiveFlagPosition;
                 intent.allowSprint = false;
                 return intent;
             }
-            var pat = Patrol(bb, intent, now);
+            var pat = Patrol(bb, intent, now, allowWatch: false);
+            CurrentReason = "Dumb: patrol";
             pat.allowSprint = false;
             return pat;
         }

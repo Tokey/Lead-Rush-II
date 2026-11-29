@@ -55,6 +55,18 @@ namespace LR2.AI
         public Vector3 LastDamageDirection { get; private set; }
         public int KnownEnemyCount { get; private set; }
         public IEnumerable<ThreatRecord> Threats => _threats.Values;
+        public float NextVisionTime => _nextVision;
+        public float VisionIntervalSeconds => VisionInterval;
+        public float NoiseMemorySeconds => 10f;
+
+        /// <summary>Populates <paramref name="destination"/> with active threat records without enumerator boxing.</summary>
+        public void CopyThreatsNonAlloc(List<ThreatRecord> destination)
+        {
+            if (destination == null) return;
+            destination.Clear();
+            foreach (var kv in _threats)
+                if (kv.Value != null) destination.Add(kv.Value);
+        }
 
         public BotPerception(BotController bot)
         {

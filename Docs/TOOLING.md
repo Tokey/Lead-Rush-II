@@ -14,7 +14,8 @@ Run commands from the Unity project root unless a command explicitly names a pro
 | LR2 prop & spawn audit | Audits thin geometry, squashed pack props (>2.2x), prop overlap, floating props (>8 cm) & spawn capsule clearance | Unity menu `LR2 > Prop Audit` / `LR2.EditorTools.LR2PropAudit.RunBatch` | `Logs/LR2_PropAudit/report.txt` |
 | LR2 glass builder | Creates clean, dirty and cracked HDRP glass materials | Unity menu `LR2 > Build Glass Materials` | `M_LR2_Glass_*` materials and mask textures |
 | README/media builders | Creates and refreshes in-game screenshots, previews, dual-tab lobby captures & 24-frame combat GIFs (`-lr2GifDir`) | `LR2MapPreviewCapture` (`CaptureLobbyTabsBatch`) and `LR2ReadmeMediaRunner` | `Docs/Media`, `lobby_*_tab.png`, `Temp/GifFrames` / `-lr2GifDir`, and map preview PNGs |
-| Offline experiment analyzer | Mines `Data/Logs/<id>_<runId>/`, computes 5-pillar HLI + 5-fold C2ST AUC + Sliced Wasserstein EMDs, plots 4 heatmaps & fits `human_behavior_fit.json` | `python Tools/analyze_experiment_session.py --session <dir> --out <dir>` | `report.md`, `human_behavior_fit.json`, `artifact_heatmaps.json`, 4 PNGs |
+| Offline experiment analyzer | Mines `Data/Logs/<id>_<runId>/`, computes 5-pillar HLI + 5-fold C2ST AUC + Sliced Wasserstein EMDs (same-map normalized, 55° FOV filter, signed recoil lag/gain, `dt` strafe flips, true burst len `max(shot_idx)`), plots 4 heatmaps & fits `human_behavior_fit.json` + `Ratings_*.csv` | `python Tools/analyze_experiment_session.py --session <dir> --out <dir>` | `report.md`, `human_behavior_fit.json`, `artifact_heatmaps.json`, 4 PNGs |
+| Bot debug HUD audit (`B181`) | Exercises `AIBotDebugHUD` (`Off` -> `Followed` -> `All` -> `Eye View` -> `Pause`/`Killcam`) in live AI vs AI `Saltworks` match; asserts zero Off alloc/active pool, nav path match, strict `Blackboard.targetVisible` LOS color parity, < 0.30 ms avg / < 0.45 ms p95 budget & captures 4 PNGs | `LR2.EditorTools.LR2BotHudAudit.RunBatch [-lr2Scene ...]` | `Logs/LR2_BotHudAudit/report.txt`, `b181_01..04.png` |
 
 ## QA and smoke tests
 
@@ -25,6 +26,55 @@ Run commands from the Unity project root unless a command explicitly names a pro
 | LR2 smoke test | Runs a timed visible or batch play session and records runtime errors | `LR2.EditorTools.LR2SmokeTest.RunBatch` | `Logs/LR2_SmokeTest.txt` plus captured scene state |
 | First-person pose check | Samples reload, idle, ADS, gait, hand and rig alignment | `LR2SmokeTest` `-lr2PoseCheck` flags | `Logs/LR2_PoseCheck` reports and screenshots |
 | HDRP fidelity screenshot runner | Captures separated lighting, texture and VFX views | `LR2.EditorTools.LR2FidelityScreenshotRunner` when available | PNG captures and scene diagnostics |
+
+## Measuring aim, sight clearance and bot guns (aim-audit)
+
+`LR2AimGripAudit` plays `LR2_TestRange` in the editor, drives the player (and a bot) through scripted phases with every gun and
+sight, and writes `Logs/LR2_AimGrip/<tag>/report.txt`, `metrics.csv` and screenshots. Nothing is pushed into place before measuring.
+
+| How | Command |
+|---|---|
+| Open editor (agent bridge) | Write `aim-audit <tag> [force] [motion] [strafe] [adstime] [clip] [botjerk]` to `Temp/LR2_AgentCommand.txt`. Modes come after the tag; list several to combine them. |
+| Batch (visible editor, no `-quit`) | `-executeMethod LR2.EditorTools.LR2AimGripAudit.RunBatch -lr2AimGripTag <tag> -lr2AimGripMode clip+botjerk` (combine modes with `+`). Exits with code 2 if the audit cannot start. |
+| Batch after a builder change | `-executeMethod LR2.EditorTools.LR2AimGripAudit.RebuildCharactersThenRunBatch` with the same flags. It rebuilds weapons and soldiers (not maps) and the military visual mirror first, then runs the audit. Exits with code 1 if a rebuild step fails. Use it when a fix lives in the weapon or soldier builders (eye points, flinch strength). |
+
+| Mode | What it measures |
+|---|---|
+| (none) | Sight vs bullet at 25 m, hand slip between hip and ADS, visible vs robot fingers, thumb position |
+| `motion` | Per-frame stance run (walk, sprint, crouch, prone, jump, slide, ADS, fire, reload, deaths, respawns) |
+| `strafe` | Tracer and shot-origin lag while strafing |
+| `adstime` | ADS in and out timing per gun, standing, out of a sprint and out of a prone crawl (`ads_trace.csv`) |
+| `clip` | The closest gun surface inside the view against the camera's near clip plane, every frame, for every gun and sight: standing, strafing, backing up, ADAD and going into ADS, each firing and not firing. Per phase: nearest distance and part, and frames where the near plane cut the gun. The summary lists rest / worst ADS / hip distance per gun and sight (`clip_trace.csv`). Pass: 0 cut frames. |
+| `botjerk` | A bot fires, takes hits from the front, and both, at the hip and in ADS. Reports the gun's pitch over the bot's own aim line (what the AI-view killcam shows) and jerks over 5 deg within 0.15 s. Runs once as built and once with the old flinch (28 deg max, 16 deg per 25 damage) for an in-run A/B (`botjerk_trace.csv`). |
+
+Knobs the `clip` mode checks (B180, 11-29). Re-run `aim-audit <tag> clip` after changing any of them:
+- **Player camera near plane:** 0.015 m (was 0.03), set in `LR2ContentBuilder` and `LR2ContentBuilder.Robot`. A rail under a red dot
+  sits 40-45 mm from the eye whatever the eye relief, so the plane must stay well below that.
+- **`LR2Firearm.adsWalkBobScale`** (Inspector, default 0.25): the share of Kinemation's walk-cycle weapon bob (Additive layer) kept
+  while aiming, applied to each gun's runtime copy. 1 = Kinemation's demo value, which pulled the gun 5-10 mm toward the eye per step.
+- **Eye points:** `LR2ScopeBuilder` (AK-12 iron z -0.228, AK-74N iron z -0.226, red dot `eyeReliefBehindRear` 0.160).
+
+Measured on 11-29: 0 cut frames in all 25 gun/sight sets, smallest clearance 26.4 mm (`Logs/LR2_AimGrip/clip_after_v3`); bot gun
+pitch on frontal hits 15.7-16.9 deg with the old flinch, 5.2-5.4 deg now (`Logs/LR2_AimGrip/clip_after`).
+
+## Bot debug HUD (AI vs AI, `B181`)
+
+*[OWNERSHIP] Claude for Gemini, 11-29: this part was written by Claude from Gemini's code and audit report while Gemini was idle.*
+
+`AIBotDebugHUD` shows what a bot sees and thinks. It works when you watch bots: AI vs AI, or a skirmish where you spectate.
+It hides while the game is paused, after the match ends and during the killcam.
+
+- **`F3`** cycles **Off** (default), **Followed bot** (panels for the bot the camera follows: goal and reason, aim error,
+  senses, threats, timers, goal timeline) and **All bots** (paths, view cones, sightlines and a badge over every bot).
+- **Setting:** **SETTINGS > GAMEPLAY > AI DEBUG HUD [F3]** (OFF / FOLLOWED BOT / ALL BOTS). The game saves it.
+- **`-lr2BotDebugHud [0|1|2]`:** starts with that mode (`0` Off, `1` Followed, `2` All; the flag alone means `1`) and also
+  allows the HUD in any match. It lasts for that session only and does not change the saved setting.
+- **Audit:** `-executeMethod LR2.EditorTools.LR2BotHudAudit.RunBatch` plays an AI vs AI match on Saltworks and writes
+  `Logs/LR2_BotHudAudit/report.txt` and four screenshots. Gemini's 11-29 run passed 10 of 10 checks: 0 bytes and 0.000 ms when
+  Off, the drawn path matches the bot's NavMesh path (36 of 36), the sightline colour matches the bot's own "target visible" flag
+  (55 of 55), 0.236 ms per frame on average (p95 0.395 ms), hidden on pause and in the killcam, 0 runtime errors.
+
+Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai-vs-ai-live-bot-debug-hud-b181).
 
 ## Bot explainer manual and media
 
@@ -90,7 +140,8 @@ Run commands from the Unity project root unless a command explicitly names a pro
 | `-lr2SharedIkMotions`, `-lr2NoItemReset` | Restore the old behaviour (shared motion assets, no gun-pose reset) for A/B tests |
 | `-lr2LlmTeams Alpha,Bravo`, `-lr2LlmMode Commander\|TacticalMicro\|AvatarPilot`, `-lr2LlmModel <name>`, `-lr2LlmInterval <s>`, `-lr2GroqKeyFile <path>` | LLM integration depth & model/interval switches; key reads from `GROQ_API_KEY`, `-lr2GroqKeyFile`, or fallback `groq_api_key.txt` |
 | `-lr2BenchArchetypes Alpha=DumbRobotic,Bravo=HumanLike`, `-lr2AlphaDiff 0..3`, `-lr2BravoDiff 0..3` | Assigns per-team `BotArchetype` (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`) and difficulty tier during `-lr2AimBench` |
-| `-lr2RecordTelemetry`, `-lr2TelemetryOut <dir>` | Enables zero-stutter 20/30/60 Hz telemetry recording (`Ticks_*.csv`, `Events_*.csv`, `Flicks_*.csv`, `Recoil_*.csv`, `Summary_*.csv`, `Meta_*.json`) outside the Experiments tab or redirects output directory |
+| `-lr2RecordTelemetry`, `-lr2TelemetryOut <dir>` | Enables zero-stutter 20/30/60 Hz `schemaVersion=3` (61-column `Ticks_*.csv`, symmetric FOV gate, discrete `DAMAGE_TAKEN`/`DEATH`/`RELOAD_END`/`JUMP` events, `Meta_*.json` w/ `measuredSampleHz` & `inputSettings`) telemetry recording outside the Experiments tab or redirects output directory |
+| `-lr2BotDebugHud [0\|1\|2]` | Session-only override (`BotDebugHudCliOverride`, not saved) for the bot debug HUD: `0` Off, `1` Followed bot (also the flag alone), `2` All bots with overhead badges; `F3` or **SETTINGS > GAMEPLAY > AI DEBUG HUD** still cycle it. See [Bot debug HUD](#bot-debug-hud-ai-vs-ai-b181) |
 
 ## Tuning ADS sway (Kinemation animator layers)
 

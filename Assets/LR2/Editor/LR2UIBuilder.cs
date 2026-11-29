@@ -489,7 +489,8 @@ namespace LR2.EditorTools
             float y = startY;
             SelectorColRow(playTab, "HITMARKER PALETTE", leftCol, y, out s.colorBlindPrev, out s.colorBlindNext, out s.colorBlindValue); y -= step;
             s.laserSight = ToggleColRow(playTab, "LASER SIGHT [L]", leftCol, y); y -= step;
-            s.minimapBottom = ToggleColRow(playTab, "MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)", leftCol, y); // B96
+            s.minimapBottom = ToggleColRow(playTab, "MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)", leftCol, y); y -= step; // B96
+            SelectorColRow(playTab, "AI DEBUG HUD [F3]", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue);
             AddSectionHeader(playTab, "PlayRight", "MATCH & LLM BOT OPTIONS", rightCol);
             var matchHint = Txt("MatchHint", playTab, "Match mode, map, bot tiers, score & time limits live in SKIRMISH. Configure optional Groq LLM squad control below:", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f),
                 new Vector2(rightCol, startY + 14f), new Vector2(620f, 84f), false, dim);

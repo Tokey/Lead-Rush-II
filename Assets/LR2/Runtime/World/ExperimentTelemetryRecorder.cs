@@ -13,6 +13,7 @@ using LR2.Game;
 using LR2.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -88,6 +89,16 @@ namespace LR2.World
             public BotGoal botGoal;
             public BotOrder botOrder;
             public bool isFlicking;
+            // B183 Part E3 P1 appended columns (52-61)
+            public bool hasLos360;
+            public int visibleEnemyCount;
+            public int targetId;
+            public bool targetInFov;
+            public bool isGrounded;
+            public bool isSliding;
+            public Vector2 rawWasd;
+            public float incomingHitRelYaw;
+            public float incomingHitAgeS;
         }
 
         private struct TelemetryEvent
@@ -175,7 +186,13 @@ namespace LR2.World
 
             public float prevYaw, prevPitch;
             public bool prevAim, prevCrouch, prevSprint, prevReload, prevAlive = true, prevTargetVis;
+            public bool prevGrounded = true, prevSliding;
+            public int reloadStartAmmo;
+            public string prevWeapon = "";
+            public float lastIncomingHitTime = -999f;
+            public float lastIncomingHitRelYaw;
             public Combatant prevTarget;
+            public float prevTargetDist;
             public float targetAcquiredAt = -999f;
             public bool loggedFirstShotForAcquire;
 
@@ -216,6 +233,7 @@ namespace LR2.World
         private int _sampleHz = 20;
         private float _sampleInterval = 0.05f;
         private float _nextSampleAt;
+        private float _lastSampleTime = -1f;
         private float _matchStartTime = -1f;
         private float _mapMinX = -50f, _mapMaxX = 50f, _mapMinZ = -50f, _mapMaxZ = 50f;
         private Vector2 _lastGoalErr;
@@ -290,6 +308,7 @@ namespace LR2.World
             if (e.current == MatchState.Playing && _matchStartTime < 0f)
             {
                 _matchStartTime = Time.time;
+                _lastSampleTime = Time.time;
                 _nextSampleAt = Time.time;
                 RefreshParticipants();
             }
@@ -359,8 +378,12 @@ namespace LR2.World
 
             if (Time.time >= _nextSampleAt)
             {
-                float interval = Mathf.Max(_sampleInterval, Time.time - (_nextSampleAt - _sampleInterval));
-                _nextSampleAt = Time.time + _sampleInterval;
+                float prevT = _lastSampleTime >= 0f ? _lastSampleTime : _matchStartTime;
+                float interval = Mathf.Max(0.001f, Time.time - prevT);
+                _lastSampleTime = Time.time;
+                _nextSampleAt += _sampleInterval;
+                if (_nextSampleAt < Time.time - _sampleInterval)
+                    _nextSampleAt = Time.time + _sampleInterval;
                 SampleTick(Time.time - _matchStartTime, interval);
             }
         }
@@ -386,37 +409,46 @@ namespace LR2.World
                 tr.prevYaw = curYaw;
                 tr.prevPitch = curPitch;
 
-                // Find nearest hostile + compute crosshair relative error (identical math for Human & Bot!)
-                Combatant nearest = null;
-                float minDist = 999f;
-                bool anyVis = false;
-                float errYaw = 0f, errPitch = 0f, errTotal = 0f, enemyLatVel = 0f;
+                // Find nearest hostile with FOV gating + 360-deg LOS + visible count (B183 E3 P1)
+                Combatant nearestInFov = null, nearestLos = null, nearestAny = null;
+                float distFov = 999f, distLos = 999f, distAny = 999f;
+                int visibleCount = 0;
+                float vertFovDeg = LR2Settings.VerticalFov(LR2Settings.FieldOfView, LR2Settings.FovReferenceAspect);
+                float aspect = Screen.height > 0 ? Screen.width / (float)Screen.height : LR2Settings.FovReferenceAspect;
+                float fovHalfHoriz = Mathf.Clamp(Camera.VerticalToHorizontalFieldOfView(vertFovDeg, aspect) * 0.5f, 35f, 75f);
+                float fovHalfVert = Mathf.Clamp(vertFovDeg * 0.5f, 22f, 45f);
 
-                if (tr.bot != null && tr.bot.Blackboard.target != null && tr.bot.Blackboard.targetVisible)
+                for (int j = 0; j < _trackerList.Count; j++)
                 {
-                    nearest = tr.bot.Blackboard.target;
-                    minDist = Vector3.Distance(sc.AimOrigin, nearest.ChestPosition);
-                    anyVis = true;
-                }
-                else
-                {
-                    for (int j = 0; j < _trackerList.Count; j++)
+                    if (j == i) continue;
+                    var other = _trackerList[j].combatant;
+                    if (other == null || !other.IsAlive || !c.IsHostileTo(other)) continue;
+                    float d = Vector3.Distance(sc.AimOrigin, other.ChestPosition);
+                    if (d < distAny) { distAny = d; nearestAny = other; }
+                    if (d >= 85f) continue;
+
+                    bool los = !Physics.Linecast(sc.AimOrigin, other.ChestPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)
+                            || !Physics.Linecast(sc.AimOrigin, other.HeadPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+                    if (!los) continue;
+
+                    if (d < distLos) { distLos = d; nearestLos = other; }
+                    Vector2 typ = LR2Math.DirectionToYawPitch(other.ChestPosition - sc.AimOrigin);
+                    bool inFov = Mathf.Abs(Mathf.DeltaAngle(curYaw, typ.x)) <= fovHalfHoriz && Mathf.Abs(typ.y - curPitch) <= fovHalfVert;
+                    if (inFov)
                     {
-                        if (j == i) continue;
-                        var other = _trackerList[j].combatant;
-                        if (other == null || !other.IsAlive || !c.IsHostileTo(other)) continue;
-                        float d = Vector3.Distance(sc.AimOrigin, other.ChestPosition);
-                        if (d < minDist)
-                        {
-                            minDist = d;
-                            nearest = other;
-                        }
+                        visibleCount++;
+                        if (d < distFov) { distFov = d; nearestInFov = other; }
                     }
-                    if (nearest != null && minDist < 85f)
-                        anyVis = !Physics.Linecast(sc.AimOrigin, nearest.ChestPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)
-                              || !Physics.Linecast(sc.AimOrigin, nearest.HeadPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
                 }
 
+                bool hasLos360 = nearestLos != null;
+                Combatant nearest = nearestInFov ?? nearestLos ?? nearestAny;
+                float minDist = nearestInFov != null ? distFov : (nearestLos != null ? distLos : distAny);
+                bool targetInFov = nearestInFov != null;
+                bool anyVis = nearestInFov != null;
+
+                float errYaw = 0f, errPitch = 0f, errTotal = 0f, enemyLatVel = 0f;
+                Vector3 vel = sc.Movement != null ? sc.Movement.Velocity : c.Velocity;
                 if (nearest != null)
                 {
                     Vector3 aimPt = nearest.ChestPosition;
@@ -427,9 +459,13 @@ namespace LR2.World
                     errPitch = targetYawPitch.y - curPitch;
                     Vector3 fwd = Quaternion.Euler(curPitch, curYaw, 0f) * Vector3.forward;
                     errTotal = Vector3.Angle(fwd, dir);
-                    Vector3 nDir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.forward;
-                    Vector3 lat = Vector3.ProjectOnPlane(nearest.Velocity, nDir);
-                    enemyLatVel = lat.magnitude;
+                    // Fix B183: signed lateral screen-plane target velocity relative to shooter velocity
+                    Vector3 hDir = new Vector3(dir.x, 0f, dir.z);
+                    if (hDir.sqrMagnitude > 0.001f)
+                    {
+                        Vector3 screenRight = Vector3.Cross(Vector3.up, hDir.normalized).normalized;
+                        enemyLatVel = Vector3.Dot(nearest.Velocity - vel, screenRight);
+                    }
                 }
 
                 if (anyVis && nearest != null)
@@ -439,16 +475,52 @@ namespace LR2.World
                         tr.targetAcquiredAt = Time.time;
                         tr.loggedFirstShotForAcquire = false;
                         tr.prevTarget = nearest;
+                        tr.prevTargetDist = minDist;
                         AddEvent(matchTime, "TARGET_ACQUIRED", tr.id, TargetIdOf(nearest), c.Position, curYaw, curPitch, minDist, errTotal, 0f, HitZone.UpperTorso, "", "");
                     }
+                    else
+                    {
+                        tr.prevTarget = nearest;
+                        tr.prevTargetDist = minDist;
+                    }
+                }
+                else if (nearest != null)
+                {
+                    tr.prevTargetDist = minDist;
                 }
                 tr.prevTargetVis = anyVis;
 
-                // Transitions
+                // Transitions (incl. RELOAD_END / RELOAD_CANCEL / WEAPON_SWITCH / JUMP / SLIDE_IN)
+                bool grounded = sc.Movement == null || sc.Movement.IsGrounded;
+                bool sliding = sc.Movement != null && sc.Movement.State == SoldierMoveState.Sliding;
+                string curWeapon = tr.ItemName(sc.ActiveItem);
+                if (alive && !string.IsNullOrEmpty(curWeapon))
+                {
+                    if (!string.IsNullOrEmpty(tr.prevWeapon) && curWeapon != tr.prevWeapon)
+                        AddEvent(matchTime, "WEAPON_SWITCH", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, tr.prevWeapon);
+                    tr.prevWeapon = curWeapon;
+                }
                 if (sc.IsAiming != tr.prevAim) { AddEvent(matchTime, sc.IsAiming ? "ADS_IN" : "ADS_OUT", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, "", ""); tr.prevAim = sc.IsAiming; }
                 if (sc.IsCrouching != tr.prevCrouch) { AddEvent(matchTime, sc.IsCrouching ? "CROUCH_IN" : "CROUCH_OUT", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, "", ""); tr.prevCrouch = sc.IsCrouching; }
                 if (sc.IsSprinting != tr.prevSprint) { AddEvent(matchTime, sc.IsSprinting ? "SPRINT_IN" : "SPRINT_OUT", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, "", ""); tr.prevSprint = sc.IsSprinting; }
-                if (sc.IsReloading && !tr.prevReload) { AddEvent(matchTime, "RELOAD_START", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, sc.ActiveItem != null ? sc.ActiveItem.name : "", $"{sc.ActiveFirearm?.AmmoInMagazine ?? 0}"); }
+                if (alive && tr.prevGrounded && !grounded && vel.y > 2.2f)
+                    AddEvent(matchTime, "JUMP", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, "");
+                tr.prevGrounded = grounded;
+                if (alive && !tr.prevSliding && sliding)
+                    AddEvent(matchTime, "SLIDE_IN", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, "");
+                tr.prevSliding = sliding;
+
+                int ammoNow = sc.ActiveFirearm != null ? sc.ActiveFirearm.AmmoInMagazine : 0;
+                if (sc.IsReloading && !tr.prevReload)
+                {
+                    tr.reloadStartAmmo = ammoNow;
+                    AddEvent(matchTime, "RELOAD_START", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, $"{ammoNow}");
+                }
+                else if (!sc.IsReloading && tr.prevReload && alive)
+                {
+                    string rEv = ammoNow > tr.reloadStartAmmo ? "RELOAD_END" : "RELOAD_CANCEL";
+                    AddEvent(matchTime, rEv, tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, $"{ammoNow}");
+                }
                 tr.prevReload = sc.IsReloading;
 
                 // Online Flick Segmentation (identical for Human & all Bots!)
@@ -464,8 +536,10 @@ namespace LR2.World
                     if (dc < nearCover) nearCover = dc;
                 }
 
-                Vector3 vel = sc.Movement != null ? sc.Movement.Velocity : c.Velocity;
                 float spd = new Vector2(vel.x, vel.z).magnitude;
+                Vector2 rawWasd = sc.LastMoveInput;
+                float leanVal = sc.LastLeanInput;
+                float hitAge = tr.lastIncomingHitTime >= 0f ? (Time.time - tr.lastIncomingHitTime) : -1f;
 
                 if (alive)
                 {
@@ -509,11 +583,11 @@ namespace LR2.World
                     proning = sc.IsProning,
                     aiming = sc.IsAiming,
                     aimBlend = sc.AimBlend,
-                    lean = sc.LastLeanInput,
+                    lean = leanVal,
                     firing = tr.accFire,
                     reloading = sc.IsReloading,
-                    weapon = tr.ItemName(sc.ActiveItem),
-                    ammoMag = sc.ActiveFirearm != null ? sc.ActiveFirearm.AmmoInMagazine : 0,
+                    weapon = curWeapon,
+                    ammoMag = ammoNow,
                     hp = c.Health != null ? c.Health.Current : 0f,
                     armor = c.Health != null ? c.Health.Armor : 0f,
                     hasVisibleEnemy = anyVis,
@@ -525,7 +599,16 @@ namespace LR2.World
                     nearCoverDist = nearCover,
                     botGoal = tr.bot != null ? tr.bot.Intent.goal : BotGoal.Idle,
                     botOrder = tr.bot != null && tr.bot.Blackboard.hasDirective ? tr.bot.Blackboard.directive.order : BotOrder.None,
-                    isFlicking = tr.inFlick || (tr.bot != null && tr.bot.IsFlickingNow)
+                    isFlicking = tr.inFlick || (tr.bot != null && tr.bot.IsFlickingNow),
+                    hasLos360 = hasLos360,
+                    visibleEnemyCount = visibleCount,
+                    targetId = TargetIdOf(nearest),
+                    targetInFov = targetInFov,
+                    isGrounded = grounded,
+                    isSliding = sliding,
+                    rawWasd = rawWasd,
+                    incomingHitRelYaw = tr.lastIncomingHitRelYaw,
+                    incomingHitAgeS = hitAge
                 });
 
                 tr.accRawLook = Vector2.zero;
@@ -620,7 +703,8 @@ namespace LR2.World
                 tr.loggedFirstShotForAcquire = true;
                 float rLat = Time.time - tr.targetAcquiredAt;
                 if (rLat >= 0.04f && rLat <= 2.5f) { tr.reactSum += rLat; tr.reactCount++; }
-                AddEvent(matchTime, "FIRST_SHOT_ON_TARGET", tr.id, TargetIdOf(tr.prevTarget), e.origin, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, 0f, rLat, 0f, HitZone.UpperTorso, e.weaponName ?? "", "");
+                float fstDist = tr.prevTarget != null && tr.soldier != null ? Vector3.Distance(tr.soldier.AimOrigin, tr.prevTarget.ChestPosition) : tr.prevTargetDist;
+                AddEvent(matchTime, "FIRST_SHOT_ON_TARGET", tr.id, TargetIdOf(tr.prevTarget), e.origin, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, fstDist, rLat, 0f, HitZone.UpperTorso, e.weaponName ?? "", "");
             }
 
             if (Time.time - tr.lastShotTime > 0.36f)
@@ -676,18 +760,32 @@ namespace LR2.World
 
         private void OnHit(HitEvent e)
         {
-            if (_isSaving || e.attacker == null || e.victim == e.attacker || !_trackers.TryGetValue(e.attacker, out var tr)) return;
-            tr.hits++;
-            if (e.zone == HitZone.Head) tr.headshots++;
-            if (tr.lastRecoilRecordIndex >= 0 && tr.lastRecoilRecordIndex < _recoils.Count && Time.time - tr.shotFiredAt < 0.35f)
-            {
-                var rec = _recoils[tr.lastRecoilRecordIndex];
-                rec.hitTarget = true;
-                _recoils[tr.lastRecoilRecordIndex] = rec;
-            }
+            if (_isSaving || e.attacker == null || e.victim == e.attacker) return;
             float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
             float dist = Vector3.Distance(e.attacker.Position, e.victim != null ? e.victim.Position : e.point);
-            AddEvent(matchTime, "HIT", tr.id, TargetIdOf(e.victim), e.point, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, dist, 0f, e.damage, e.zone, "", e.armorBroken ? "armor_break" : "");
+            if (_trackers.TryGetValue(e.attacker, out var tr))
+            {
+                tr.hits++;
+                if (e.zone == HitZone.Head) tr.headshots++;
+                if (tr.lastRecoilRecordIndex >= 0 && tr.lastRecoilRecordIndex < _recoils.Count && Time.time - tr.shotFiredAt < 0.35f)
+                {
+                    var rec = _recoils[tr.lastRecoilRecordIndex];
+                    rec.hitTarget = true;
+                    _recoils[tr.lastRecoilRecordIndex] = rec;
+                }
+                AddEvent(matchTime, "HIT", tr.id, TargetIdOf(e.victim), e.point, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, dist, 0f, e.damage, e.zone, "", e.armorBroken ? "armor_break" : "");
+            }
+            if (e.victim != null && _trackers.TryGetValue(e.victim, out var vtr))
+            {
+                float vy = vtr.soldier != null ? vtr.soldier.Yaw : 0f;
+                float vp = vtr.soldier != null ? vtr.soldier.Pitch : 0f;
+                float attYaw = LR2Math.DirectionToYawPitch(e.attacker.Position - e.victim.Position).x;
+                float relYaw = Mathf.DeltaAngle(vy, attYaw);
+                vtr.lastIncomingHitTime = Time.time;
+                vtr.lastIncomingHitRelYaw = relYaw;
+                float hpLeft = e.victim.Health != null ? Mathf.Max(0f, e.victim.Health.Current) : 0f;
+                AddEvent(matchTime, "DAMAGE_TAKEN", vtr.id, TargetIdOf(e.attacker), e.victim.Position, vy, vp, dist, relYaw, e.damage, e.zone, "", $"{hpLeft:0}");
+            }
         }
 
         private void OnKilled(KillEvent e)
@@ -696,6 +794,8 @@ namespace LR2.World
             float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
             int aid = TargetIdOf(e.killer), vid = TargetIdOf(e.victim);
             AddEvent(matchTime, "KILL", aid, vid, e.victimPosition, 0f, 0f, e.distance, 0f, 0f, e.headshot ? HitZone.Head : HitZone.UpperTorso, e.weaponName ?? "", e.headshot ? "hs" : "");
+            if (vid > 0)
+                AddEvent(matchTime, "DEATH", vid, aid, e.victimPosition, 0f, 0f, e.distance, 0f, 0f, e.headshot ? HitZone.Head : HitZone.UpperTorso, e.weaponName ?? "", e.headshot ? "hs" : "");
         }
 
         private int TargetIdOf(Combatant c) => c != null && _trackers.TryGetValue(c, out var tr) ? tr.id : 0;
@@ -782,6 +882,11 @@ namespace LR2.World
             bool blind = SkirmishSetup.BlindMode;
             float durationS = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
             float minX = _mapMinX, maxX = _mapMaxX, minZ = _mapMinZ, maxZ = _mapMaxZ;
+            float setMouseSens = LR2Settings.MouseSensitivity;
+            float setAdsMult = LR2Settings.AdsSensitivityMultiplier;
+            float setFov = LR2Settings.FieldOfView;
+            bool setInvertY = LR2Settings.InvertY;
+            float measuredHz = durationS > 0.25f && actorsSnap.Count > 0 ? (ticksSnap.Count / (float)actorsSnap.Count) / durationS : _sampleHz;
 
             Task.Run(() =>
             {
@@ -816,6 +921,7 @@ namespace LR2.World
                     ComputeFrameStats(frameSnap, out int fCount, out float fAvg, out float fP95, out float fP99, out int slow33);
                     WriteSummaryAndMeta(pSum, pMeta, actorsSnap, ticksSnap.Count, eventsSnap.Count, flicksSnap.Count, recoilSnap.Count,
                                         sessNumId, runId, matchIdx, condTag, mapName, modeName, matchLabel, llmModeStr, blind, durationS,
+                                        measuredHz, setMouseSens, setAdsMult, setFov, setInvertY,
                                         minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, sessionLogPath, inv);
 
                     _saveProgress = 1f;
@@ -890,12 +996,12 @@ namespace LR2.World
             string sCond = SafeCsv(condTag);
             string sRun = SafeCsv(runId);
             using var w = new StreamWriter(path, false, new UTF8Encoding(false), 65536);
-            w.WriteLine("session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,raw_look_dx,raw_look_dy,recoil_dx,recoil_dy,ang_vel_yaw,ang_vel_pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,aim_blend,lean,is_firing,is_reloading,weapon,ammo_mag,hp,armor,has_visible_enemy,nearest_enemy_dist,err_yaw_deg,err_pitch_deg,err_total_deg,enemy_vel_lat,near_cover_dist,bot_goal,bot_order,is_flicking");
+            w.WriteLine("session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,raw_look_dx,raw_look_dy,recoil_dx,recoil_dy,ang_vel_yaw,ang_vel_pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,aim_blend,lean,is_firing,is_reloading,weapon,ammo_mag,hp,armor,has_visible_enemy,nearest_enemy_dist,err_yaw_deg,err_pitch_deg,err_total_deg,enemy_vel_lat,near_cover_dist,bot_goal,bot_order,is_flicking,has_los_360,visible_enemy_count,target_id,target_in_fov,is_grounded,is_sliding,raw_wasd_x,raw_wasd_y,incoming_hit_rel_yaw,incoming_hit_age_s");
             for (int i = 0; i < rows.Count; i++)
             {
                 var r = rows[i];
                 w.WriteLine(string.Format(inv,
-                    "{0},{1},{2},{3},{4:0.000},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.000},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.000},{19:0.00},{20:0.00},{21:0.0000},{22:0.0000},{23:0.0000},{24:0.0000},{25:0.00},{26:0.00},{27:0.000},{28:0.000},{29},{30},{31},{32},{33:0.000},{34:0.00},{35},{36},{37},{38},{39:0.0},{40:0.0},{41},{42:0.00},{43:0.00},{44:0.00},{45:0.00},{46:0.00},{47:0.00},{48},{49},{50}",
+                    "{0},{1},{2},{3},{4:0.000},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.000},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.000},{19:0.00},{20:0.00},{21:0.0000},{22:0.0000},{23:0.0000},{24:0.0000},{25:0.00},{26:0.00},{27:0.000},{28:0.000},{29},{30},{31},{32},{33:0.000},{34:0.00},{35},{36},{37},{38},{39:0.0},{40:0.0},{41},{42:0.00},{43:0.00},{44:0.00},{45:0.00},{46:0.00},{47:0.00},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57:0.00},{58:0.00},{59:0.0},{60:0.000}",
                     sessId, sRun, matchIdx, sCond,
                     r.matchTime, r.id, SafeCsv(r.name), r.isHuman ? 1 : 0, r.archetype, r.difficulty, r.team, r.alive ? 1 : 0,
                     r.pos.x, r.pos.y, r.pos.z, r.vel.x, r.vel.y, r.vel.z, r.speed, r.yaw, r.pitch,
@@ -903,7 +1009,9 @@ namespace LR2.World
                     r.moveInput.x, r.moveInput.y, r.sprinting ? 1 : 0, r.crouching ? 1 : 0, r.proning ? 1 : 0,
                     r.aiming ? 1 : 0, r.aimBlend, r.lean, r.firing ? 1 : 0, r.reloading ? 1 : 0, SafeCsv(r.weapon),
                     r.ammoMag, r.hp, r.armor, r.hasVisibleEnemy ? 1 : 0, r.nearestEnemyDist, r.errYawDeg, r.errPitchDeg,
-                    r.errTotalDeg, r.enemyVelLat, r.nearCoverDist, r.botGoal, r.botOrder, r.isFlicking ? 1 : 0));
+                    r.errTotalDeg, r.enemyVelLat, r.nearCoverDist, r.botGoal, r.botOrder, r.isFlicking ? 1 : 0,
+                    r.hasLos360 ? 1 : 0, r.visibleEnemyCount, r.targetId, r.targetInFov ? 1 : 0,
+                    r.isGrounded ? 1 : 0, r.isSliding ? 1 : 0, r.rawWasd.x, r.rawWasd.y, r.incomingHitRelYaw, r.incomingHitAgeS));
             }
         }
 
@@ -961,6 +1069,7 @@ namespace LR2.World
                                          int nTicks, int nEvents, int nFlicks, int nRecoils,
                                          int sessId, string runId, int matchIdx, string condTag,
                                          string mapName, string modeName, string matchLabel, string llmMode, bool blind, float durationS,
+                                         float measuredHz, float mouseSens, float adsSensMult, float fovDeg, bool invertY,
                                          float minX, float maxX, float minZ, float maxZ,
                                          int fCount, float fAvg, float fP95, float fP99, int slow33, string sessionLogPath,
                                          CultureInfo inv)
@@ -995,7 +1104,7 @@ namespace LR2.World
             }
 
             string meta = "{\n" +
-                $"  \"schemaVersion\": 2,\n" +
+                $"  \"schemaVersion\": 3,\n" +
                 $"  \"sessionId\": {sessId},\n" +
                 $"  \"runId\": \"{SafeJson(runId)}\",\n" +
                 $"  \"matchIndex\": {matchIdx},\n" +
@@ -1007,6 +1116,8 @@ namespace LR2.World
                 $"  \"blind\": {(blind ? "true" : "false")},\n" +
                 $"  \"durationSeconds\": {durationS.ToString("0.00", inv)},\n" +
                 $"  \"sampleHz\": {_sampleHz},\n" +
+                $"  \"measuredSampleHz\": {measuredHz.ToString("0.00", inv)},\n" +
+                $"  \"inputSettings\": {{\"mouseSensitivity\": {mouseSens.ToString("0.###", inv)}, \"adsSensitivityMult\": {adsSensMult.ToString("0.###", inv)}, \"fov\": {fovDeg.ToString("0.#", inv)}, \"invertY\": {(invertY ? "true" : "false")}}},\n" +
                 $"  \"bounds\": {{\"minX\": {minX.ToString("0.0", inv)}, \"maxX\": {maxX.ToString("0.0", inv)}, \"minZ\": {minZ.ToString("0.0", inv)}, \"maxZ\": {maxZ.ToString("0.0", inv)}}},\n" +
                 $"  \"frameDelivery\": {{\"frameCount\": {fCount}, \"avgFrameMs\": {fAvg.ToString("0.000", inv)}, \"p95FrameMs\": {fP95.ToString("0.000", inv)}, \"p99FrameMs\": {fP99.ToString("0.000", inv)}, \"slowFrames33ms\": {slow33}}},\n" +
                 $"  \"counts\": {{\"ticks\": {nTicks}, \"events\": {nEvents}, \"flicks\": {nFlicks}, \"recoilShots\": {nRecoils}}}\n" +

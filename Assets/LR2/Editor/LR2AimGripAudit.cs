@@ -28,8 +28,10 @@ namespace LR2.EditorTools
     /// measuring. A second ADS pass runs with WeaponAntiClip switched off, so Kinemation's own alignment can be compared.
     /// Screenshots (ADS with screen-centre / bullet / sight marks, hip, and side close-ups of the hands) go next to the report.
     /// Batch:  -executeMethod LR2.EditorTools.LR2AimGripAudit.RunBatch [-lr2AimGripTag before]
-    /// Editor: LR2AgentBridge command "aim-audit [tag] [force] [motion|strafe|adstime]"; the editor stays open and returns to the scene it had.
+    /// Editor: LR2AgentBridge command "aim-audit [tag] [force] [motion|strafe|adstime|clip]"; the editor stays open and returns to the scene it had.
     /// "adstime" times ADS in and out per gun (standing and out of a sprint) and writes ads_trace.csv.
+    /// "clip" measures how close the gun comes to the eye (near clip plane) while strafing, backing up and firing; clip_trace.csv.
+    /// Batch mode picks the same modes with -lr2AimGripMode motion|strafe|adstime|clip.
     /// </summary>
     [InitializeOnLoad]
     public static class LR2AimGripAudit
@@ -37,6 +39,7 @@ namespace LR2.EditorTools
         private const string KeyActive = "LR2AimGrip.Active", KeyDone = "LR2AimGrip.Done", KeyTag = "LR2AimGrip.Tag";
         private const string KeyExit = "LR2AimGrip.Exit", KeyCode = "LR2AimGrip.Code", KeyPrevScene = "LR2AimGrip.PrevScene";
         private const string KeyMotion = "LR2AimGrip.Motion", KeyStrafe = "LR2AimGrip.Strafe", KeyAdsTiming = "LR2AimGrip.AdsTiming";
+        private const string KeyClearance = "LR2AimGrip.Clearance", KeyBotJerk = "LR2AimGrip.BotJerk";
         private const string Scene = "Assets/LR2/Scenes/LR2_TestRange.unity";
         private static bool _hosted;
 
@@ -48,25 +51,77 @@ namespace LR2.EditorTools
 
         public static void RunBatch()
         {
-            string tag = "batch";
+            string tag = "batch", mode = "";
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
+            {
                 if (args[i] == "-lr2AimGripTag") tag = args[i + 1];
-            Begin(tag, true);
+                if (args[i] == "-lr2AimGripMode") mode = args[i + 1];
+            }
+            // modes can be combined with '+', e.g. -lr2AimGripMode clip+botjerk
+            var modes = new HashSet<string>(mode.Split('+'));
+            // A batch run owns its editor: scene changes left by a rebuild are discarded (11-29: a rebuild marked the open scene
+            // dirty, Begin refused to switch scenes and the editor sat idle with nothing running).
+            string error = Begin(tag, true, true, modes.Contains("motion"), modes.Contains("strafe"), modes.Contains("adstime"), modes.Contains("clip"),
+                                 modes.Contains("botjerk"));
+            if (error != null)
+            {
+                Debug.LogError($"[LR2AimGrip] audit not started: {error}");
+                EditorApplication.Exit(2);
+            }
+        }
+
+        /// <summary>
+        /// Batch entry (visible editor, no -quit): rebuilds weapons and soldiers (no maps), then runs the audit like RunBatch.
+        /// Used when a fix lives in the weapon or soldier builders (eye points, flinch strength).
+        /// </summary>
+        public static void RebuildCharactersThenRunBatch()
+        {
+            bool ok = true;
+            ok &= RebuildStep("Weapons", LR2ContentBuilder.BuildWeapons);
+            ok &= RebuildStep("Soldiers", LR2ContentBuilder.BuildSoldiers);
+            ok &= RebuildStep("Military visual mirror", LR2MilitaryVisualBuilder.ApplyToSoldiers);
+            AssetDatabase.SaveAssets();
+            EditorUtility.ClearProgressBar();
+            Debug.Log($"[LR2AimGrip] characters rebuilt: {(ok ? "SUCCESS" : "FAILED")}");
+            if (!ok)
+            {
+                EditorApplication.Exit(1);
+                return;
+            }
+            RunBatch();
+        }
+
+        private static bool RebuildStep(string label, Action step)
+        {
+            try
+            {
+                step();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[LR2AimGrip] rebuild step '{label}' failed: {e}");
+                return false;
+            }
         }
 
         /// <summary>
         /// Started by LR2AgentBridge in the developer's open editor. Returns an error text, or null when started.
         /// <paramref name="discardSceneChanges"/> lets an agent proceed when its own rebuild marked the open scene dirty.
         /// </summary>
-        public static string RunFromBridge(string tag, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false) =>
-            Begin(string.IsNullOrEmpty(tag) ? "editor" : tag, false, discardSceneChanges, motion, strafe, adsTiming);
+        public static string RunFromBridge(string tag, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false,
+                                           bool clearance = false, bool botJerk = false) =>
+            Begin(string.IsNullOrEmpty(tag) ? "editor" : tag, false, discardSceneChanges, motion, strafe, adsTiming, clearance, botJerk);
 
-        private static string Begin(string tag, bool exitWhenDone, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false)
+        private static string Begin(string tag, bool exitWhenDone, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false,
+                                    bool clearance = false, bool botJerk = false)
         {
             SessionState.SetBool(KeyMotion, motion);
             SessionState.SetBool(KeyStrafe, strafe);
             SessionState.SetBool(KeyAdsTiming, adsTiming);
+            SessionState.SetBool(KeyClearance, clearance);
+            SessionState.SetBool(KeyBotJerk, botJerk);
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "already in play mode";
             for (int i = 0; i < SceneManager.sceneCount && !discardSceneChanges; i++)
                 if (SceneManager.GetSceneAt(i).isDirty)
@@ -101,6 +156,8 @@ namespace LR2.EditorTools
             runner.MotionOnly = SessionState.GetBool(KeyMotion, false);
             runner.StrafeOnly = SessionState.GetBool(KeyStrafe, false);
             runner.AdsTimingOnly = SessionState.GetBool(KeyAdsTiming, false);
+            runner.ClearanceOnly = SessionState.GetBool(KeyClearance, false);
+            runner.BotJerkOnly = SessionState.GetBool(KeyBotJerk, false);
         }
 
         private static void OnPlayModeChanged(PlayModeStateChange state)
@@ -152,7 +209,7 @@ namespace LR2.EditorTools
         private sealed class Runner : MonoBehaviour
         {
             public string Tag;
-            public bool MotionOnly, StrafeOnly, AdsTimingOnly;
+            public bool MotionOnly, StrafeOnly, AdsTimingOnly, ClearanceOnly, BotJerkOnly;
             private const float RangeM = 25f;
             private static readonly string[] Prefabs =
             {
@@ -207,8 +264,11 @@ namespace LR2.EditorTools
                 _atLateUpdate = null;
                 action?.Invoke();
                 if (_sampling) SampleStability();
+                if (_respawnTraceFrames > 0) SampleRespawnTrace();
                 if (_strafeSampling) SampleStrafe();
                 if (_adsSampling) SampleAds();
+                if (_clipSampling) SampleClearance();
+                if (_jerkSampling) SampleBotJerk();
             }
 
             /// <summary>Runs <paramref name="action"/> at the end of this frame's LateUpdate chain and waits for it.</summary>
@@ -290,6 +350,15 @@ namespace LR2.EditorTools
                 Transform weaponBone = _player.ActiveItem.transform.parent;
                 Line($"weapon parent bone = {weaponBone.name}");
 
+                if (ClearanceOnly || BotJerkOnly)
+                {
+                    if (ClearanceOnly) yield return ClearanceCheck(items, equip, weaponBone);
+                    if (BotJerkOnly) yield return BotJerkCheck();
+                    Line($"Runtime errors during audit: {_errors}");
+                    Finish(_clipCutPhases > 0 ? 1 : 0);
+                    yield break;
+                }
+
                 if (StrafeOnly)
                 {
                     yield return StrafeFireCheck();
@@ -351,6 +420,7 @@ namespace LR2.EditorTools
                 public float stepAt, aimAt;                  // seconds into the phase of the biggest gun step / gun-vs-aim angle
                 public string stepState, aimState;
                 public int popDetails;
+                public float stepSeverity;                   // biggest step against the pop thresholds (1 = 12 deg or 4 cm per 10 ms)
             }
 
             private float _phaseStart, _respawnedAt = -100f;
@@ -367,7 +437,7 @@ namespace LR2.EditorTools
             private bool _sampling, _haveLast;
             private Vector3 _lastGunPos;
             private Quaternion _lastGunRot;
-            private float _lastCamRoll, _yaw;
+            private float _lastCamRoll, _yaw, _lastSampleTime;
             private int _motionFailures;
 
             // Phases where the gun legitimately leaves the aim line or the hands leave it (sprint carry, reload, prone, slide).
@@ -405,31 +475,40 @@ namespace LR2.EditorTools
                 }
                 var rh = LR2Bones.Get(_anim, HumanBodyBones.RightHand);
                 var lh = LR2Bones.Get(_anim, HumanBodyBones.LeftHand);
-                if (rh != null && _ikR != null) s.ikGapR = Mathf.Max(s.ikGapR, Vector3.Distance(rh.position, _ikR.position) * 1000f);
-                if (lh != null && _ikL != null) s.ikGapL = Mathf.Max(s.ikGapL, Vector3.Distance(lh.position, _ikL.position) * 1000f);
+                // With FullBodyWeight up the body animation drives the arms (sprint carry, prone crawl: the crawl clip plants the
+                // left hand on the ground), so the IK targets do not apply.
+                bool armsUnderIk = _player.FullBodyWeightEffective < 0.5f;
+                if (armsUnderIk && rh != null && _ikR != null) s.ikGapR = Mathf.Max(s.ikGapR, Vector3.Distance(rh.position, _ikR.position) * 1000f);
+                if (armsUnderIk && lh != null && _ikL != null) s.ikGapL = Mathf.Max(s.ikGapL, Vector3.Distance(lh.position, _ikL.position) * 1000f);
                 if (_mirror != null) s.wristErr = Mathf.Max(s.wristErr, Mathf.Max(_mirror.HandErrorLeft, _mirror.HandErrorRight) * 1000f);
                 if (_haveLast)
                 {
-                    float rotStep = Quaternion.Angle(_lastGunRot, gunRot);
-                    if (rotStep > s.gunRotStep) { s.stepAt = Time.time - _phaseStart; s.stepState = SoldierState(); }
-                    if (rotStep > 12f && s.popDetails < 3)
+                    // a step measured over a long frame (a screenshot hitch) is scaled to a 10 ms frame
+                    float frameScale = Mathf.Min(1f, 0.010f / Mathf.Max(0.0001f, Time.time - _lastSampleTime));
+                    float frameDt = Time.time - _lastSampleTime;
+                    float rotStep = Quaternion.Angle(_lastGunRot, gunRot) * frameScale;
+                    float posStepCm = (gunPos - _lastGunPos).magnitude * 100f * frameScale;
+                    float severity = Mathf.Max(rotStep / 12f, posStepCm / 4f);
+                    if (severity > s.stepSeverity) { s.stepSeverity = severity; s.stepAt = Time.time - _phaseStart; s.stepState = SoldierState(); }
+                    if ((rotStep > 12f || posStepCm > 4f) && s.popDetails < 3)
                     {
                         s.popDetails++;
                         var clips = _anim != null ? _anim.GetCurrentAnimatorClipInfo(0) : null;
                         var st = _anim != null ? _anim.GetCurrentAnimatorStateInfo(0) : default;
                         var ikWeapon = item.transform.parent;
                         Line($"      POP {s.name} +{Time.time - _phaseStart:0.00}s ({Time.time - _respawnedAt:0.00}s after respawn): step {rotStep:0.0}deg " +
-                             $"{(gunPos - _lastGunPos).magnitude * 100f:0.0}cm | clip={(clips != null && clips.Length > 0 ? clips[0].clip.name : "-")} t={st.normalizedTime:0.00} " +
+                             $"{posStepCm:0.0}cm per 10 ms (frame {frameDt * 1000f:0} ms) | clip={(clips != null && clips.Length > 0 ? clips[0].clip.name : "-")} t={st.normalizedTime:0.00} " +
                              $"inTransition={(_anim != null && _anim.IsInTransition(0))} | ikWeaponLocal={(ikWeapon != null ? ikWeapon.localPosition.ToString("F3") : "-")} " +
                              $"itemLocal={item.transform.localPosition.ToString("F3")} | {SoldierState()}");
                     }
                     s.gunRotStep = Mathf.Max(s.gunRotStep, rotStep);
-                    s.gunPosStep = Mathf.Max(s.gunPosStep, (gunPos - _lastGunPos).magnitude * 100f);
+                    s.gunPosStep = Mathf.Max(s.gunPosStep, posStepCm);
                     s.camRollStep = Mathf.Max(s.camRollStep, Mathf.Abs(Mathf.DeltaAngle(_lastCamRoll, camRoll)));
                 }
                 _lastGunPos = gunPos;
                 _lastGunRot = gunRot;
                 _lastCamRoll = camRoll;
+                _lastSampleTime = Time.time;
                 _haveLast = true;
             }
 
@@ -452,7 +531,8 @@ namespace LR2.EditorTools
             {
                 _current = new PhaseStats { name = name };
                 _phases.Add(_current);
-                _haveLast = false;
+                // _haveLast is kept: the step across the phase boundary (a toggle pressed between phases, a sight changed just
+                // before one) is measured as this phase's first step. Death and respawn still reset it (SampleStability).
                 _cmd = cmd;
                 _phaseStart = Time.time;
                 float start = Time.time, yaw0 = cmd.aimYaw;
@@ -604,9 +684,11 @@ namespace LR2.EditorTools
             }
 
             /// <summary>The yaw with the most free space ahead and behind (chest-height raycasts in 16 directions).</summary>
-            private float MostOpenYaw()
+            private float MostOpenYaw() => MostOpenYaw(_player.transform.position);
+
+            private float MostOpenYaw(Vector3 from)
             {
-                Vector3 chest = _player.transform.position + Vector3.up * 1.2f;
+                Vector3 chest = from + Vector3.up * 1.2f;
                 float best = _player.Yaw, bestRoom = -1f;
                 for (int i = 0; i < 16; i++)
                 {
@@ -620,6 +702,668 @@ namespace LR2.EditorTools
                 return best;
             }
 
+            // ------------------------------------------------------------------ sight clearance (11-29)
+            // In ADS the rear sight sits a few cm in front of the eye. Whatever moves the gun toward the eye (recoil, move sway,
+            // the walk cycle) can push it through the camera's near clip plane, which then cuts the sight open on screen
+            // (user 11-29: "it still clips, while strafing or going back and shooting"). Every frame this finds the closest gun
+            // surface inside the view: each triangle near the eye point is clipped to the view pyramid and its nearest point is
+            // compared with the near plane.
+            private sealed class ClipStats
+            {
+                public string gun, sight, name;
+                public int frames, cut;
+                public float nearest = float.MaxValue, nearestAt;          // mm, closest gun surface inside the view
+                public string nearestPart = "-";
+                public Vector3 nearestInGun;                               // that point in the gun's frame (mm)
+                public float eyeMin = float.MaxValue, eyeMax = float.MinValue; // aim point depth in camera space (mm)
+                public float towardEye;                                    // largest move of the gun toward the eye vs its ADS rest pose (mm)
+                public Vector3 recoilMin, recoilMax;                       // Kinemation recoil translation (OutLoc, weapon bone space, mm)
+                public float speed;
+            }
+
+            private sealed class ClipPart
+            {
+                public Mesh source;     // the mesh the cache was built from (the gun body swaps meshes when the sight changes)
+                public bool skinned;
+                public int bakeSpace;   // which matrix puts the baked vertices back in the world (see BakedToWorld)
+                public Vector3[] local; // rigid parts: vertices in the renderer's space
+                public int[] tris;      // triangles near the eye point only
+                public int[] used;      // the vertices those triangles use
+                public string how;      // how the vertices were read
+            }
+
+            private bool _clipSampling, _clipRestPhase, _clipHaveRest;
+            private ClipStats _clip;
+            private readonly List<ClipStats> _clipPhases = new List<ClipStats>();
+            private readonly Dictionary<Renderer, ClipPart> _clipParts = new Dictionary<Renderer, ClipPart>();
+            private readonly List<Vector3> _clipVerts = new List<Vector3>();
+            private readonly StringBuilder _clipTrace = new StringBuilder();
+            private readonly Vector3[] _polyA = new Vector3[16], _polyB = new Vector3[16];
+            private Vector3[] _clipCam = new Vector3[0];
+            private Mesh _clipBake;
+            private Vector3 _clipRestGun, _clipRestSum;
+            private int _clipRestN, _clipCutPhases, _clipShots;
+
+            private IEnumerator ClearanceCheck(List<LR2Item> items, MethodInfo equip, Transform weaponBone)
+            {
+                var cam = _player.ViewCamera;
+                Line($"--- sight clearance: closest gun surface inside the view vs the near clip plane ({cam.nearClipPlane * 1000f:0.0} mm), " +
+                     $"vertical FOV {cam.fieldOfView:0.0}; cut = frames where the near plane cut into the gun on screen ---");
+                _clipTrace.AppendLine("gun,sight,phase,t_ms,nearest_mm,part,pt_gun_x_mm,pt_gun_y_mm,pt_gun_z_mm,eye_z_mm,gun_x_mm,gun_y_mm,gun_z_mm," +
+                                      "cam_root_x_mm,cam_root_y_mm,cam_root_z_mm,recoil_x_mm,recoil_y_mm,recoil_z_mm,aim_blend,fov,near_mm,speed,shot");
+                float open = MostOpenYaw();
+                foreach (string path in Prefabs)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    if (prefab == null) { Line($"missing {path}"); continue; }
+                    var go = Instantiate(prefab, weaponBone, false);
+                    go.transform.localPosition = Vector3.zero;
+                    go.transform.localRotation = Quaternion.identity;
+                    go.SetActive(false);
+                    var gun = go.GetComponent<LR2Firearm>();
+                    if (gun == null) { Destroy(go); continue; }
+                    items.Insert(0, gun);
+                    equip.Invoke(_player, new object[] { 0 });
+                    yield return Wait(0.9f);
+                    string gunName = Path.GetFileNameWithoutExtension(path).Replace("LR2_", "");
+                    // iron sights get the full set of moves; each optic gets the short set
+                    int[] sights = gun.HasUnifiedScopes ? new[] { 0, 1, 2, 3, 4, 5 } : new[] { -1 };
+                    foreach (int sc in sights)
+                    {
+                        if (sc >= 0) gun.ApplyScopeChoice(sc);
+                        string sight = sc >= 0 ? LR2Session.ScopeNames[sc].Split(' ')[0] : "IRON";
+                        _clipParts.Clear();
+                        yield return ClearanceTrials(gunName, sight, open, sc <= 0);
+                    }
+                    if (gun.HasUnifiedScopes) gun.ApplyScopeChoice(0);
+                    items.RemoveAt(0);
+                    Destroy(go);
+                    equip.Invoke(_player, new object[] { 0 });
+                    yield return Wait(0.3f);
+                }
+                File.WriteAllText(Path.Combine(_outDir, "clip_trace.csv"), _clipTrace.ToString());
+
+                Line("--- clearance summary: closest gun surface in view (mm) at ADS rest / worst while moving or firing in ADS, frames cut ---");
+                var seen = new HashSet<string>();
+                foreach (var p in _clipPhases)
+                {
+                    string key = p.gun + "|" + p.sight;
+                    if (!seen.Add(key)) continue;
+                    float rest = float.MaxValue, worst = float.MaxValue, hipWorst = float.MaxValue;
+                    int cut = 0, frames = 0;
+                    string worstPhase = "-";
+                    foreach (var q in _clipPhases)
+                    {
+                        if (q.gun != p.gun || q.sight != p.sight) continue;
+                        cut += q.cut;
+                        frames += q.frames;
+                        if (q.name == "ads_still") rest = q.nearest;
+                        else if (q.name.StartsWith("hip")) hipWorst = Mathf.Min(hipWorst, q.nearest);
+                        else if (q.nearest < worst) { worst = q.nearest; worstPhase = q.name; }
+                    }
+                    Line($"  {p.gun,-5} {p.sight,-6} rest {Mm(rest),6}  worst ADS {Mm(worst),6} ({worstPhase})  hip {Mm(hipWorst),6}  cut {cut}/{frames}");
+                }
+                Line($"Phases where the near plane cut into the gun: {_clipCutPhases}");
+            }
+
+            private static string Mm(float v) => v < float.MaxValue ? v.ToString("0.0", CultureInfo.InvariantCulture) : "-";
+
+            private IEnumerator ClearanceTrials(string gunName, string sight, float open, bool full)
+            {
+                // Strafes and back/forward moves all travel along the most open direction, so no wall gets close (Kinemation's
+                // collision layer pulls the gun back near walls, which is a different case).
+                float strafeYaw = open - 90f, backYaw = open + 180f;
+                SoldierInput C(float yaw, Vector2 move, bool aim, bool fire)
+                {
+                    var c = Cmd(move, aim: aim, fire: fire);
+                    c.aimYaw = yaw;
+                    return c;
+                }
+                _cmd = C(strafeYaw, Vector2.zero, true, false);
+                float limit = Time.time + 3f;
+                while (_player.AimBlend < 0.999f && Time.time < limit) yield return null;
+                yield return Wait(1.0f);
+                _clipHaveRest = false;
+                yield return ClipPhase(gunName, sight, "ads_still", 0.8f, C(strafeYaw, Vector2.zero, true, false), true);
+                yield return ClipPhase(gunName, sight, "ads_still_fire", 1.0f, C(strafeYaw, Vector2.zero, true, true));
+                yield return ClipPhase(gunName, sight, "ads_right_fire", 1.4f, C(strafeYaw, Vector2.right, true, true));
+                yield return ClipPhase(gunName, sight, "ads_left_fire", 1.4f, C(strafeYaw, Vector2.left, true, true));
+                if (full)
+                {
+                    yield return ClipPhase(gunName, sight, "ads_right_nofire", 1.2f, C(strafeYaw, Vector2.right, true, false));
+                    yield return ClipPhase(gunName, sight, "ads_left_nofire", 1.2f, C(strafeYaw, Vector2.left, true, false));
+                    // quick left-right strafing while firing (direction flips every 0.35 s)
+                    if (_player.ActiveFirearm != null) _player.ActiveFirearm.RefillAmmo();
+                    StartClipPhase(gunName, sight, "ads_adad_fire");
+                    while (Time.time - _phaseStart < 2.1f)
+                    {
+                        int k = Mathf.FloorToInt((Time.time - _phaseStart) / 0.35f);
+                        _cmd = C(strafeYaw, k % 2 == 0 ? Vector2.right : Vector2.left, true, true);
+                        yield return null;
+                    }
+                    EndClipPhase();
+                    _cmd = C(strafeYaw, Vector2.zero, false, false);
+                    yield return Wait(0.6f);
+                    // going into ADS: Kinemation's aiming motion pushes the gun along the barrel as it comes up
+                    yield return ClipPhase(gunName, sight, "adsin_still", 0.6f, C(strafeYaw, Vector2.zero, true, false));
+                    _cmd = C(strafeYaw, Vector2.zero, false, false);
+                    yield return Wait(0.6f);
+                    yield return ClipPhase(gunName, sight, "hip_right_fire", 1.0f, C(strafeYaw, Vector2.right, false, true));
+                    yield return ClipPhase(gunName, sight, "hip_left_fire", 1.0f, C(strafeYaw, Vector2.left, false, true));
+                }
+                // turn so that backing up runs along the open direction, then settle in ADS again
+                _cmd = C(backYaw, Vector2.zero, true, false);
+                yield return Wait(1.4f);
+                yield return ClipPhase(gunName, sight, "ads_back_fire", 1.4f, C(backYaw, Vector2.down, true, true));
+                yield return ClipPhase(gunName, sight, "ads_fwd_fire", 1.4f, C(backYaw, Vector2.up, true, true));
+                if (full)
+                {
+                    yield return ClipPhase(gunName, sight, "ads_back_nofire", 1.2f, C(backYaw, Vector2.down, true, false));
+                    yield return ClipPhase(gunName, sight, "ads_fwd_nofire", 1.2f, C(backYaw, Vector2.up, true, false));
+                    Vector2 diag = new Vector2(1f, -1f).normalized;
+                    yield return ClipPhase(gunName, sight, "ads_backright_fire", 1.2f, C(backYaw, diag, true, true));
+                    yield return ClipPhase(gunName, sight, "ads_fwdleft_fire", 1.2f, C(backYaw, -diag, true, true));
+                    _cmd = C(backYaw, Vector2.zero, false, false);
+                    yield return Wait(0.6f);
+                    yield return ClipPhase(gunName, sight, "hip_back_fire", 1.0f, C(backYaw, Vector2.down, false, true));
+                    yield return ClipPhase(gunName, sight, "hip_fwd_fire", 1.0f, C(backYaw, Vector2.up, false, true));
+                    // into ADS while backing up and firing from the hip, then the same walking forward (back to the start)
+                    if (_player.ActiveFirearm != null) _player.ActiveFirearm.RefillAmmo();
+                    _cmd = C(backYaw, Vector2.down, false, true);
+                    yield return Wait(0.35f);
+                    yield return ClipPhase(gunName, sight, "adsin_back_fire", 0.8f, C(backYaw, Vector2.down, true, true));
+                    _cmd = C(backYaw, Vector2.up, false, true);
+                    yield return Wait(0.5f);
+                    yield return ClipPhase(gunName, sight, "adsin_fwd_fire", 0.8f, C(backYaw, Vector2.up, true, true));
+                }
+                _cmd = C(backYaw, Vector2.zero, false, false);
+                _yaw = backYaw;
+                yield return Wait(0.5f);
+            }
+
+            private void StartClipPhase(string gunName, string sight, string name)
+            {
+                _clip = new ClipStats { gun = gunName, sight = sight, name = name };
+                _clipPhases.Add(_clip);
+                _phaseStart = Time.time;
+                _clipSampling = true;
+            }
+
+            private void EndClipPhase()
+            {
+                _clipSampling = false;
+                var s = _clip;
+                if (s.cut > 0) _clipCutPhases++;
+                string eye = s.eyeMin < float.MaxValue ? $"{s.eyeMin:0.0}..{s.eyeMax:0.0}" : "-";
+                Line($"  {s.gun,-5} {s.sight,-6} {s.name,-18} nearest {Mm(s.nearest),6} mm (+{s.nearestAt:0.00}s {s.nearestPart} at " +
+                     $"{s.nearestInGun.ToString("F0")} mm in gun)  cut {s.cut}/{s.frames}  eye z {eye} mm  gun toward eye {s.towardEye:0.0} mm  " +
+                     $"recoil z {s.recoilMin.z:0.0}..{s.recoilMax.z:0.0} mm  speed {s.speed:0.0}");
+            }
+
+            private IEnumerator ClipPhase(string gunName, string sight, string name, float seconds, SoldierInput cmd, bool rest = false)
+            {
+                if (_player.ActiveFirearm != null) _player.ActiveFirearm.RefillAmmo();
+                _cmd = cmd;
+                _clipRestPhase = rest;
+                _clipRestSum = Vector3.zero;
+                _clipRestN = 0;
+                StartClipPhase(gunName, sight, name);
+                while (Time.time - _phaseStart < seconds) yield return null;
+                EndClipPhase();
+                _clipRestPhase = false;
+                if (rest && _clipRestN > 0)
+                {
+                    _clipRestGun = _clipRestSum / _clipRestN;
+                    _clipHaveRest = true;
+                }
+            }
+
+            private void SampleClearance()
+            {
+                var s = _clip;
+                var gun = _player.ActiveFirearm;
+                var cam = _player.ViewCamera;
+                if (s == null || gun == null || cam == null || _player.IsDead) return;
+                var item = gun.transform;
+                var ap = gun.ActiveAimPointTransform;
+                var camT = cam.transform;
+                float nearest = NearestGunSurface(cam, item, ap, out string part, out Vector3 ptCam);
+                Vector3 gunCam = camT.InverseTransformPoint(item.position);
+                float eyeZ = ap != null ? camT.InverseTransformPoint(ap.position).z * 1000f : float.NaN;
+                Vector3 camRoot = _player.transform.InverseTransformPoint(camT.position);
+                Vector3 recoil = _player.RecoilAnimation != null ? _player.RecoilAnimation.OutLoc * 1000f : Vector3.zero;
+                bool shot = gun.AmmoInMagazine != _lastAmmoSeen;
+                _lastAmmoSeen = gun.AmmoInMagazine;
+                float speed = _player.Movement.Velocity.magnitude;
+                Vector3 ptGun = Vector3.zero;
+
+                if (s.frames == 0) { s.recoilMin = recoil; s.recoilMax = recoil; }
+                s.frames++;
+                s.speed = Mathf.Max(s.speed, speed);
+                if (nearest < float.MaxValue)
+                {
+                    ptGun = item.InverseTransformPoint(camT.TransformPoint(ptCam)) * 1000f;
+                    float mm = nearest * 1000f;
+                    if (mm < s.nearest)
+                    {
+                        s.nearest = mm;
+                        s.nearestAt = Time.time - _phaseStart;
+                        s.nearestPart = part;
+                        s.nearestInGun = ptGun;
+                    }
+                    if (nearest < cam.nearClipPlane)
+                    {
+                        s.cut++;
+                        if (s.cut == 1 && _clipShots < 30)
+                        {
+                            _clipShots++;
+                            Capture(cam, $"clip_{s.gun}_{s.sight}_{s.name}", null);
+                        }
+                    }
+                }
+                if (s.name == "ads_still" && s.frames == 10) Capture(cam, $"clip_{s.gun}_{s.sight}_rest", null);
+                if (_player.AimBlend > 0.95f && !float.IsNaN(eyeZ))
+                {
+                    s.eyeMin = Mathf.Min(s.eyeMin, eyeZ);
+                    s.eyeMax = Mathf.Max(s.eyeMax, eyeZ);
+                }
+                if (_clipRestPhase) { _clipRestSum += gunCam; _clipRestN++; }
+                else if (_clipHaveRest && _player.AimBlend > 0.95f) s.towardEye = Mathf.Max(s.towardEye, (_clipRestGun.z - gunCam.z) * 1000f);
+                s.recoilMin = Vector3.Min(s.recoilMin, recoil);
+                s.recoilMax = Vector3.Max(s.recoilMax, recoil);
+
+                var c = CultureInfo.InvariantCulture;
+                _clipTrace.AppendLine(string.Join(",", s.gun, s.sight, s.name, ((Time.time - _phaseStart) * 1000f).ToString("0", c),
+                    nearest < float.MaxValue ? (nearest * 1000f).ToString("0.0", c) : "", part,
+                    ptGun.x.ToString("0.0", c), ptGun.y.ToString("0.0", c), ptGun.z.ToString("0.0", c),
+                    float.IsNaN(eyeZ) ? "" : eyeZ.ToString("0.0", c),
+                    (gunCam.x * 1000f).ToString("0.0", c), (gunCam.y * 1000f).ToString("0.0", c), (gunCam.z * 1000f).ToString("0.0", c),
+                    (camRoot.x * 1000f).ToString("0.0", c), (camRoot.y * 1000f).ToString("0.0", c), (camRoot.z * 1000f).ToString("0.0", c),
+                    recoil.x.ToString("0.0", c), recoil.y.ToString("0.0", c), recoil.z.ToString("0.0", c),
+                    _player.AimBlend.ToString("0.000", c), cam.fieldOfView.ToString("0.0", c), (cam.nearClipPlane * 1000f).ToString("0.0", c),
+                    speed.ToString("0.00", c), shot ? "1" : "0"));
+            }
+
+            /// <summary>Depth (m) of the closest gun surface inside the camera's view pyramid, or float.MaxValue.</summary>
+            private float NearestGunSurface(Camera cam, Transform item, Transform ap, out string part, out Vector3 ptCam)
+            {
+                part = "-";
+                ptCam = Vector3.zero;
+                float tanV = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad), tanH = tanV * cam.aspect;
+                Matrix4x4 worldToCam = cam.transform.worldToLocalMatrix;
+                float best = float.MaxValue;
+                foreach (var r in item.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (!r.enabled || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+                    if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly || (cam.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
+                    var p = ClipPartFor(r, item, ap);
+                    if (p == null || p.tris.Length == 0) continue;
+                    Matrix4x4 toCam;
+                    int count;
+                    if (p.skinned)
+                    {
+                        var smr = (SkinnedMeshRenderer)r;
+                        smr.BakeMesh(_clipBake, true);
+                        _clipBake.GetVertices(_clipVerts);
+                        count = _clipVerts.Count;
+                        toCam = worldToCam * BakedToWorld(smr, p.bakeSpace);
+                    }
+                    else
+                    {
+                        count = p.local.Length;
+                        toCam = worldToCam * r.localToWorldMatrix;
+                    }
+                    if (_clipCam.Length < count) _clipCam = new Vector3[count];
+                    foreach (int i in p.used)
+                        if (i < count) _clipCam[i] = toCam.MultiplyPoint3x4(p.skinned ? _clipVerts[i] : p.local[i]);
+                    for (int t = 0; t + 2 < p.tris.Length; t += 3)
+                    {
+                        if (p.tris[t] >= count || p.tris[t + 1] >= count || p.tris[t + 2] >= count) continue;
+                        float z = ClipMinZ(_clipCam[p.tris[t]], _clipCam[p.tris[t + 1]], _clipCam[p.tris[t + 2]], tanH, tanV, out Vector3 at);
+                        if (z < best) { best = z; part = r.name; ptCam = at; }
+                    }
+                }
+                return best;
+            }
+
+            /// <summary>Caches the triangles of <paramref name="r"/> within reach of the eye point (rebuilt when the renderer swaps mesh).</summary>
+            private ClipPart ClipPartFor(Renderer r, Transform item, Transform ap)
+            {
+                var mf = r is SkinnedMeshRenderer ? null : r.GetComponent<MeshFilter>();
+                Mesh source = r is SkinnedMeshRenderer smr0 ? smr0.sharedMesh : (mf != null ? mf.sharedMesh : null);
+                if (source == null) return null;
+                if (_clipParts.TryGetValue(r, out var cached) && cached.source == source) return cached;
+                if (_clipBake == null) _clipBake = new Mesh { name = "LR2AimGrip_ClipBake" };
+                var p = new ClipPart { source = source, skinned = r is SkinnedMeshRenderer, tris = new int[0], used = new int[0] };
+                _clipParts[r] = p;
+                Vector3[] verts;
+                int[] tris;
+                Matrix4x4 toItem;
+                if (p.skinned)
+                {
+                    var smr = (SkinnedMeshRenderer)r;
+                    smr.BakeMesh(_clipBake, true);
+                    verts = _clipBake.vertices;
+                    tris = _clipBake.triangles;
+                    p.bakeSpace = PickBakeSpace(smr, verts, out float boundsErr);
+                    toItem = item.worldToLocalMatrix * BakedToWorld(smr, p.bakeSpace);
+                    p.how = $"baked each frame, space {p.bakeSpace}, bounds off by {boundsErr * 1000f:0} mm";
+                }
+                else
+                {
+                    if (!ReadRigid(source, out verts, out tris, out p.how))
+                    {
+                        Line($"    part {r.name}: cannot read its mesh ({p.how}); not measured");
+                        return p;
+                    }
+                    p.local = verts;
+                    toItem = item.worldToLocalMatrix * r.localToWorldMatrix;
+                }
+                // keep triangles near the eye point: 5 cm behind it to 25 cm in front, 8 cm either side and up/down
+                Vector3 eye = ap != null ? item.InverseTransformPoint(ap.position) : Vector3.zero;
+                var keep = new List<int>();
+                var used = new HashSet<int>();
+                for (int t = 0; t + 2 < tris.Length; t += 3)
+                {
+                    bool near = false;
+                    for (int k = 0; k < 3 && !near; k++)
+                    {
+                        Vector3 v = toItem.MultiplyPoint3x4(verts[tris[t + k]]) - eye;
+                        near = v.z > -0.05f && v.z < 0.25f && Mathf.Abs(v.x) < 0.08f && Mathf.Abs(v.y) < 0.08f;
+                    }
+                    if (!near) continue;
+                    for (int k = 0; k < 3; k++) { keep.Add(tris[t + k]); used.Add(tris[t + k]); }
+                }
+                p.tris = keep.ToArray();
+                p.used = new List<int>(used).ToArray();
+                Line($"    part {r.name} ({p.how}): {p.tris.Length / 3} of {tris.Length / 3} triangles within reach of the eye point");
+                return p;
+            }
+
+            /// <summary>
+            /// Matrix from BakeMesh output to world. Whether the renderer's Transform scale is in the baked vertices depends on
+            /// the case (the MK18, AK-74N, FAL and MK23 bodies hang on 100x-scaled transforms, the AK-12 on 1x), so the space is
+            /// picked once per part by matching the renderer's world bounds (PickBakeSpace).
+            /// </summary>
+            private static Matrix4x4 BakedToWorld(SkinnedMeshRenderer smr, int space)
+            {
+                var t = smr.transform;
+                if (space == 1) return t.localToWorldMatrix;
+                if (space == 2)
+                {
+                    Vector3 s = t.lossyScale;
+                    return Matrix4x4.TRS(t.position, t.rotation, new Vector3(1f / s.x, 1f / s.y, 1f / s.z));
+                }
+                return Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+            }
+
+            private static int PickBakeSpace(SkinnedMeshRenderer smr, Vector3[] verts, out float error)
+            {
+                Bounds target = smr.bounds;
+                int best = 0;
+                error = float.MaxValue;
+                if (verts == null || verts.Length == 0) return best;
+                for (int space = 0; space < 3; space++)
+                {
+                    var m = BakedToWorld(smr, space);
+                    var b = new Bounds(m.MultiplyPoint3x4(verts[0]), Vector3.zero);
+                    for (int i = 1; i < verts.Length; i += 5) b.Encapsulate(m.MultiplyPoint3x4(verts[i]));
+                    float err = (b.center - target.center).magnitude + (b.size - target.size).magnitude;
+                    if (err < error) { error = err; best = space; }
+                }
+                return best;
+            }
+
+            /// <summary>
+            /// Vertices and triangles of a rigid part. Play mode refuses scripts direct access to a mesh that is not Read/Write
+            /// enabled, but a skinned renderer bakes any mesh (the pose check bakes the gun bodies the same way), so the part is
+            /// baked through a temporary one.
+            /// </summary>
+            private static bool ReadRigid(Mesh mesh, out Vector3[] verts, out int[] tris, out string how)
+            {
+                verts = null;
+                tris = null;
+                if (mesh.isReadable)
+                {
+                    verts = mesh.vertices;
+                    tris = mesh.triangles;
+                    how = "readable";
+                    return true;
+                }
+                how = "baked once";
+                var go = new GameObject("LR2AimGrip_RigidBake") { hideFlags = HideFlags.HideAndDontSave };
+                var copy = new Mesh();
+                try
+                {
+                    var smr = go.AddComponent<SkinnedMeshRenderer>();
+                    smr.sharedMesh = mesh;
+                    smr.BakeMesh(copy, false);
+                    if (copy.vertexCount > 0 && copy.isReadable)
+                    {
+                        verts = copy.vertices;
+                        tris = copy.triangles;
+                    }
+                    else how = "bake returned no vertices";
+                }
+                catch (Exception e) { how = "bake failed: " + e.Message; }
+                finally
+                {
+                    UnityEngine.Object.Destroy(copy);
+                    UnityEngine.Object.Destroy(go);
+                }
+                return verts != null && verts.Length > 0;
+            }
+
+            /// <summary>Clips a camera-space triangle to the view pyramid and returns the depth of its nearest remaining point.</summary>
+            private float ClipMinZ(Vector3 a, Vector3 b, Vector3 c, float tanH, float tanV, out Vector3 at)
+            {
+                at = default;
+                var src = _polyA;
+                var dst = _polyB;
+                src[0] = a; src[1] = b; src[2] = c;
+                int n = 3;
+                for (int plane = 0; plane < 4 && n > 0; plane++)
+                {
+                    int m = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        Vector3 p = src[i], q = src[i + 1 == n ? 0 : i + 1];
+                        float dp = PyramidSide(p, plane, tanH, tanV), dq = PyramidSide(q, plane, tanH, tanV);
+                        if (dp >= 0f) dst[m++] = p;
+                        if ((dp >= 0f) != (dq >= 0f)) dst[m++] = p + (q - p) * (dp / (dp - dq));
+                    }
+                    n = m;
+                    var swap = src; src = dst; dst = swap;
+                }
+                float best = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                    if (src[i].z < best) { best = src[i].z; at = src[i]; }
+                return best;
+            }
+
+            private static float PyramidSide(Vector3 p, int plane, float tanH, float tanV)
+            {
+                switch (plane)
+                {
+                    case 0: return p.z * tanH - p.x;
+                    case 1: return p.z * tanH + p.x;
+                    case 2: return p.z * tanV - p.y;
+                    default: return p.z * tanV + p.y;
+                }
+            }
+
+            // ------------------------------------------------------------------ bot gun jerk (B182, 11-29)
+            // The AI-view killcam looks through the killing bot's eyes: the camera keeps the bot's aim angles while the gun replays
+            // its recorded pose (KillcamDirector). This measures, on a live bot, how far its gun points off that aim line while it
+            // fires and while it is hit from the front (HitReactions bends the robot's chest away from the hit; the gun hangs from
+            // the head, so it turns with the chest). Pass 1 uses the soldier as built, pass 2 the flinch strength before B182.
+            private sealed class BotDriver : ISoldierInputSource
+            {
+                public SoldierInput cmd;
+                public void GetInput(SoldierController s, ref SoldierInput input) => input = cmd;
+            }
+
+            private SoldierController _jerkBot;
+            private BotDriver _jerkDriver;
+            private bool _jerkSampling, _jerkCollectBase, _jerkInRise;
+            private string _jerkPass = "", _jerkPhase = "";
+            private float _jerkBaseHip, _jerkBaseAds, _jerkBaseSum, _jerkMax, _jerkMaxAt, _jerkFlinchMax, _jerkLastHit = -10f;
+            private int _jerkBaseN, _jerkEvents, _jerkAmmo = -1;
+            private readonly List<Vector2> _jerkRecent = new List<Vector2>(); // (time, pitch) over the last 0.15 s
+            private readonly StringBuilder _jerkTrace = new StringBuilder();
+
+            private IEnumerator BotJerkCheck()
+            {
+                Line("--- bot gun vs its own aim line (what the AI-view killcam shows): firing, hit from the front, both ---");
+                foreach (var b in FindObjectsByType<BotController>())
+                {
+                    var s = b.GetComponent<SoldierController>();
+                    if (s != null && !s.IsDead && s.ActiveFirearm != null) { _jerkBot = s; break; }
+                }
+                if (_jerkBot == null)
+                {
+                    Line("FAIL: no armed bot in the scene");
+                    _errors++;
+                    yield break;
+                }
+                _jerkDriver = new BotDriver();
+                _jerkBot.InputSource = _jerkDriver;
+                float yaw = MostOpenYaw(_jerkBot.transform.position);
+                var flinch = _jerkBot.GetComponent<HitReactions>();
+                _jerkTrace.AppendLine("pass,phase,t_ms,pitch_up_deg,yaw_off_deg,flinch_deg,aim_blend,hit,shot");
+                Line($"bot={_jerkBot.name} gun={_jerkBot.ActiveFirearm.name} flinch as built: {(flinch != null ? flinch.Describe() : "none")}");
+                yield return JerkPasses("as built", yaw);
+                if (flinch != null)
+                {
+                    flinch.SetStrength(28f, 16f); // the values before B182
+                    Line($"  flinch set to the pre-B182 values for comparison: {flinch.Describe()}");
+                    yield return JerkPasses("pre-B182 flinch", yaw);
+                    flinch.SetStrength(HitReactions.RobotMaxAngle, HitReactions.RobotDegreesPer25Damage);
+                }
+                File.WriteAllText(Path.Combine(_outDir, "botjerk_trace.csv"), _jerkTrace.ToString());
+            }
+
+            private IEnumerator JerkPasses(string pass, float yaw)
+            {
+                SoldierInput B(bool aim, bool fire)
+                {
+                    var c = SoldierInput.Empty;
+                    c.absoluteLook = true;
+                    c.aimYaw = yaw;
+                    c.aimPitch = 0f;
+                    c.aim = aim;
+                    c.fire = fire;
+                    return c;
+                }
+                _jerkDriver.cmd = B(false, false);
+                yield return Wait(1.0f);
+                yield return JerkPhase(pass, "hip_still", 0.8f, B(false, false), 0f, true);
+                yield return JerkPhase(pass, "hip_fire", 1.5f, B(false, true), 0f);
+                _jerkDriver.cmd = B(false, false);
+                yield return Wait(0.8f);
+                yield return JerkPhase(pass, "hip_hits", 2.0f, B(false, false), 0.35f);
+                _jerkDriver.cmd = B(true, false);
+                yield return Wait(0.9f);
+                yield return JerkPhase(pass, "ads_still", 0.8f, B(true, false), 0f, true);
+                yield return JerkPhase(pass, "ads_fire", 1.5f, B(true, true), 0f);
+                _jerkDriver.cmd = B(true, false);
+                yield return Wait(0.8f);
+                yield return JerkPhase(pass, "ads_hits", 2.0f, B(true, false), 0.35f);
+                yield return JerkPhase(pass, "ads_fire_hits", 2.0f, B(true, true), 0.35f);
+                _jerkDriver.cmd = B(false, false);
+                yield return Wait(0.6f);
+            }
+
+            private IEnumerator JerkPhase(string pass, string name, float seconds, SoldierInput cmd, float hitEvery, bool baseline = false)
+            {
+                if (_jerkBot.ActiveFirearm != null) _jerkBot.ActiveFirearm.RefillAmmo();
+                _jerkDriver.cmd = cmd;
+                _jerkPass = pass;
+                _jerkPhase = name;
+                _jerkMax = float.MinValue;
+                _jerkMaxAt = 0f;
+                _jerkFlinchMax = 0f;
+                _jerkEvents = 0;
+                _jerkInRise = false;
+                _jerkRecent.Clear();
+                _jerkCollectBase = baseline;
+                _jerkBaseSum = 0f;
+                _jerkBaseN = 0;
+                _phaseStart = Time.time;
+                _jerkSampling = true;
+                float nextHit = hitEvery > 0f ? Time.time + 0.1f : float.MaxValue;
+                while (Time.time - _phaseStart < seconds)
+                {
+                    if (Time.time >= nextHit && !_jerkBot.IsDead)
+                    {
+                        nextHit += hitEvery;
+                        HitFromFront(_jerkBot, 30f);
+                    }
+                    yield return null;
+                }
+                _jerkSampling = false;
+                if (baseline && _jerkBaseN > 0)
+                {
+                    float b = _jerkBaseSum / _jerkBaseN;
+                    if (name.StartsWith("ads")) _jerkBaseAds = b; else _jerkBaseHip = b;
+                    Line($"  [{pass}] {name,-14} gun pitch over the aim line at rest: {b:+0.0;-0.0} deg");
+                    yield break;
+                }
+                Line($"  [{pass}] {name,-14} gun up to {(_jerkMax > float.MinValue ? _jerkMax : 0f):+0.0;-0.0} deg over its rest pitch (+{_jerkMaxAt:0.00}s), " +
+                     $"jerks (> 5 deg up within 0.15 s): {_jerkEvents}, chest flinch max {_jerkFlinchMax:0.0} deg");
+            }
+
+            /// <summary>A 30-damage rifle round into the chest from straight ahead; the bot is healed right after.</summary>
+            private void HitFromFront(SoldierController bot, float damage)
+            {
+                var info = new DamageInfo
+                {
+                    amount = damage,
+                    type = DamageType.Bullet,
+                    zone = HitZone.UpperTorso,
+                    attacker = _player != null ? _player.GetComponent<Combatant>() : null,
+                    point = bot.transform.position + Vector3.up * 1.35f,
+                    direction = -bot.transform.forward, // the round travels from the bot's front toward its back
+                    distance = 15f,
+                };
+                bot.Health.ApplyDamage(ref info);
+                bot.Health.Heal(damage);
+                _jerkLastHit = Time.time;
+            }
+
+            private void SampleBotJerk()
+            {
+                var s = _jerkBot;
+                if (s == null || s.IsDead || s.ActiveFirearm == null) return;
+                Quaternion aim = Quaternion.Euler(s.Pitch, s.Yaw, 0f);
+                Vector3 local = Quaternion.Inverse(aim) * s.ActiveFirearm.transform.forward;
+                float pitchUp = Mathf.Asin(Mathf.Clamp(local.y, -1f, 1f)) * Mathf.Rad2Deg;
+                float yawOff = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                var hr = s.GetComponent<HitReactions>();
+                float flinch = hr != null ? Quaternion.Angle(Quaternion.identity, hr.SpineFlinch) : 0f;
+                float t = Time.time;
+                bool shot = s.ActiveFirearm.AmmoInMagazine != _jerkAmmo;
+                _jerkAmmo = s.ActiveFirearm.AmmoInMagazine;
+                if (_jerkCollectBase) { _jerkBaseSum += pitchUp; _jerkBaseN++; }
+                else
+                {
+                    float rel = pitchUp - (_jerkPhase.StartsWith("ads") ? _jerkBaseAds : _jerkBaseHip);
+                    if (rel > _jerkMax) { _jerkMax = rel; _jerkMaxAt = t - _phaseStart; }
+                }
+                _jerkFlinchMax = Mathf.Max(_jerkFlinchMax, flinch);
+                // a jerk: the gun rises more than 5 deg within 0.15 s (counted once per rise)
+                _jerkRecent.Add(new Vector2(t, pitchUp));
+                while (_jerkRecent.Count > 0 && t - _jerkRecent[0].x > 0.15f) _jerkRecent.RemoveAt(0);
+                float low = pitchUp;
+                foreach (var v in _jerkRecent) low = Mathf.Min(low, v.y);
+                bool rising = pitchUp - low > 5f;
+                if (rising && !_jerkInRise && !_jerkCollectBase) _jerkEvents++;
+                _jerkInRise = rising;
+                var c = CultureInfo.InvariantCulture;
+                _jerkTrace.AppendLine(string.Join(",", _jerkPass, _jerkPhase, ((t - _phaseStart) * 1000f).ToString("0", c), pitchUp.ToString("0.00", c),
+                    yawOff.ToString("0.00", c), flinch.ToString("0.00", c), s.AimBlend.ToString("0.00", c), t - _jerkLastHit < 0.02f ? "1" : "0", shot ? "1" : "0"));
+            }
+
             // ------------------------------------------------------------------ ADS timing (11-26)
             private struct AdsSample
             {
@@ -631,6 +1375,7 @@ namespace LR2.EditorTools
                 public Vector3 gunPos;    // item in camera space (m)
                 public Quaternion gunRot;
                 public Vector3 camRoot, gunRoot; // camera and item in the soldier's root space (m): which of the two is moving
+                public float sightVsCamDeg;      // full rotation between the active sight and the camera (0 in ADS)
             }
 
             private readonly List<AdsSample> _adsSamples = new List<AdsSample>();
@@ -680,6 +1425,28 @@ namespace LR2.EditorTools
                     yield return AdsTrial(gunName, "IRON", true, trial++, false);
                     yield return AdsTrial(gunName, "IRON", true, trial++, true);
                     yield return AdsReversalTrial(gunName);
+                    items.RemoveAt(0);
+                    Destroy(go);
+                    equip.Invoke(_player, new object[] { 0 });
+                    yield return Wait(0.3f);
+                }
+                // Prone crawl trials last, so going prone and standing up never changes the idle state the other guns'
+                // standing trials start from.
+                foreach (string path in Prefabs)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    if (prefab == null) continue;
+                    var go = Instantiate(prefab, weaponBone, false);
+                    go.transform.localPosition = Vector3.zero;
+                    go.transform.localRotation = Quaternion.identity;
+                    go.SetActive(false);
+                    var gun = go.GetComponent<LR2Firearm>();
+                    if (gun == null) { Destroy(go); continue; }
+                    items.Insert(0, gun);
+                    equip.Invoke(_player, new object[] { 0 });
+                    yield return Wait(0.9f);
+                    if (gun.HasUnifiedScopes) gun.ApplyScopeChoice(0);
+                    yield return AdsCrawlTrial(Path.GetFileNameWithoutExtension(path).Replace("LR2_", ""));
                     items.RemoveAt(0);
                     Destroy(go);
                     equip.Invoke(_player, new object[] { 0 });
@@ -751,6 +1518,55 @@ namespace LR2.EditorTools
             }
 
             /// <summary>
+            /// Prone, crawl forward for a second, then aim while stopping: the gun comes up from the crawl carry (60-80 deg off
+            /// the sight). Reports how long it takes and how fast the gun turns (it whipped in at up to 15 deg per frame).
+            /// </summary>
+            private IEnumerator AdsCrawlTrial(string gunName)
+            {
+                float yaw = _yaw;
+                SoldierInput Still(bool aim) { var c = Cmd(aim: aim); c.aimYaw = yaw; return c; }
+                _cmd = Still(false);
+                bool turned = float.IsNaN(_lastTrialYaw) || Mathf.Abs(Mathf.DeltaAngle(_lastTrialYaw, yaw)) > 1f;
+                _lastTrialYaw = yaw;
+                yield return Wait(turned ? 2.2f : 0.8f);
+                var down = Still(false); down.prone = true;
+                _cmd = down;
+                yield return null;
+                _cmd = Still(false);
+                yield return Wait(1.5f);
+                if (!_player.IsProning) { Line($"  {gunName} crawl trial: the soldier did not go prone"); yield break; }
+                var crawl = Cmd(Vector2.up);
+                crawl.aimYaw = yaw;
+                _cmd = crawl;
+                yield return Wait(1.0f);
+                float fov0 = _player.ViewCamera.fieldOfView;
+
+                _adsSamples.Clear();
+                _cmd = Still(true);
+                _adsT0 = Time.time;
+                _adsSampling = true;
+                yield return Wait(1.0f);
+                _adsSampling = false;
+                var inSamples = new List<AdsSample>(_adsSamples);
+                _adsSamples.Clear();
+                _cmd = Still(false);
+                _adsT0 = Time.time;
+                _adsSampling = true;
+                yield return Wait(0.8f);
+                _adsSampling = false;
+                var outSamples = new List<AdsSample>(_adsSamples);
+                Vector3 restPos = outSamples.Count > 0 ? outSamples[outSamples.Count - 1].gunPos : default;
+                Quaternion restRot = outSamples.Count > 0 ? outSamples[outSamples.Count - 1].gunRot : Quaternion.identity;
+                ReportAdsTrial(gunName, "IRON", "crawl", inSamples, outSamples, restPos, restRot, fov0);
+
+                var up = Still(false); up.prone = true;
+                _cmd = up;
+                yield return null;
+                _cmd = Still(false);
+                yield return Wait(1.8f);
+            }
+
+            /// <summary>
             /// Presses and releases ADS half way through each transition (in, then out) and compares the gun's top speed with
             /// a plain hip-to-ADS move. LR2Firearm.SetAdsCurve rebuilds Kinemation's ADS curve through the current point on
             /// every press and release; a jump there would show as a speed spike far above the plain move.
@@ -818,6 +1634,7 @@ namespace LR2.EditorTools
                     gunRot = Quaternion.Inverse(camT.rotation) * _player.ActiveItem.transform.rotation,
                     camRoot = _player.transform.InverseTransformPoint(camT.position),
                     gunRoot = _player.transform.InverseTransformPoint(_player.ActiveItem.transform.position),
+                    sightVsCamDeg = Quaternion.Angle(ap.rotation, camT.rotation),
                 });
             }
 
@@ -863,6 +1680,11 @@ namespace LR2.EditorTools
                         (s.farPx - restFar).magnitude.ToString("0.0", c), (s.nearPx - restNear).magnitude.ToString("0.0", c),
                         s.fov.ToString("0.00", c), s.blend.ToString("0.000", c), s.kinW.ToString("0.000", c), s.aiming ? "1" : "0", s.canFire ? "1" : "0", RootCols(s, c)));
                 }
+                AdsPeakSpeed(inS, out float peakMm, out float peakDeg);
+                float restAngle = 0f;
+                foreach (var s in inS) if (s.t >= 0.75f) restAngle += s.sightVsCamDeg;
+                restAngle /= n;
+                var gunNow = _player.ActiveFirearm;
                 // stays10: the first frame after the last one that was more than 10 px off
                 float stays10 = -1f;
                 foreach (var s in inS) if (s.t > lastOver10) { stays10 = s.t; break; }
@@ -876,10 +1698,15 @@ namespace LR2.EditorTools
                     at.Append($" {probe * 1000f:0}:{Err(best):0}");
                 }
 
-                // out: back to the hip pose (within 6 mm and 1 deg of it) and the hip zoom
-                float hipBack = -1f, fovBack = -1f;
+                // out: back to the hip pose (within 6 mm and 1 deg of it) and the hip zoom; overshoot = how far the gun goes past
+                // the hip pose along its way out
+                float hipBack = -1f, fovBack = -1f, overshoot = 0f;
+                Vector3 outDir = outS.Count > 0 ? outS[0].gunPos - hipPos : Vector3.zero;
+                float outLen = outDir.magnitude;
+                if (outLen > 0.001f) outDir /= outLen;
                 foreach (var s in outS)
                 {
+                    if (outLen > 0.001f) overshoot = Mathf.Max(overshoot, -Vector3.Dot(s.gunPos - hipPos, outDir) * 1000f);
                     if (hipBack < 0f && (s.gunPos - hipPos).magnitude <= 0.006f && Quaternion.Angle(s.gunRot, hipRot) <= 1f) hipBack = s.t;
                     if (fovBack < 0f && Mathf.Abs(s.fov - hipFov) <= 0.05f * Mathf.Max(0.5f, fovSpan)) fovBack = s.t;
                     _adsTrace.AppendLine(string.Join(",", gunName, sight, trialName, "out", (s.t * 1000f).ToString("0", c),
@@ -889,12 +1716,64 @@ namespace LR2.EditorTools
                 string Ms(float v) => v < 0f ? "never" : $"{v * 1000f:0}";
                 Line($"  {gunName,-6} {sight,-5} {trialName,-7} IN aim {Ms(aimFlag),4} canFire {Ms(canFire),4} onTarget {Ms(onTarget),4} stays10 {Ms(stays10),4} " +
                      $"fov95 {Ms(fov95),4} blend {Ms(blendDone),4} kin {Ms(kinDone),4} rebound {rebound,4:0.0}px maxFrame {maxFrame * 1000f,3:0}ms{(maxFrame > 0.03f ? " HITCH" : "")} " +
-                     $"| OUT hip {Ms(hipBack),4} fov {Ms(fovBack),4} | err px at ms:{at}");
+                     $"peak {peakDeg,4:0}deg/s {peakMm,5:0}mm/s swing {(gunNow != null ? gunNow.LastAdsSwingDeg : 0f),3:0}deg T {(gunNow != null ? gunNow.AdsTransitionTime * 1000f : 0f),3:0}ms restAngle {restAngle,3:0.0} " +
+                     $"| OUT hip {Ms(hipBack),4} fov {Ms(fovBack),4} overshoot {overshoot,4:0.0}mm | err px at ms:{at}");
+            }
+
+            // Per-frame trace of the first frames of a new life: what the gun does right after Respawn (the gun used to pop
+            // 36-59 deg a few frames in, and a soldier who died aiming kept Kinemation's ADS weight).
+            private int _respawnTraceFrames, _respawnTraceIndex;
+            private bool _rtHave;
+            private Vector3 _rtLastPos;
+            private Quaternion _rtLastRot;
+            private float _rtStart, _rtLastT;
+            private float _respawnMaxRotStep, _respawnMaxPosStep;
+
+            private void OnPlayerRespawned(SoldierController s)
+            {
+                _respawnTraceFrames = 25;
+                _respawnTraceIndex = 0;
+                _rtHave = false;
+                _rtStart = _rtLastT = Time.time;
+                _respawnMaxRotStep = _respawnMaxPosStep = 0f;
+                Line($"    respawn trace (frame {Time.frameCount}): f, ms after Respawn, frame ms, gun step deg/cm (camera space), gun vs aim, " +
+                     "Kinemation AimingWeight, AimBlend, last IK motion @ its age, stance, FullBodyWeight");
+            }
+
+            private void SampleRespawnTrace()
+            {
+                _respawnTraceFrames--;
+                var item = _player.ActiveItem;
+                var cam = _player.ViewCamera != null ? _player.ViewCamera.transform : null;
+                if (item == null || cam == null || _player.IsDead) return;
+                Vector3 pos = cam.InverseTransformPoint(item.transform.position);
+                Quaternion rot = Quaternion.Inverse(cam.rotation) * item.transform.rotation;
+                float rotStep = _rtHave ? Quaternion.Angle(_rtLastRot, rot) : 0f;
+                float posStep = _rtHave ? (pos - _rtLastPos).magnitude * 100f : 0f;
+                if (_respawnTraceIndex > 0) { _respawnMaxRotStep = Mathf.Max(_respawnMaxRotStep, rotStep); _respawnMaxPosStep = Mathf.Max(_respawnMaxPosStep, posStep); }
+                float kin = _player.UserInput != null ? _player.UserInput.GetValue<float>(KINEMATION.FPSAnimationFramework.Runtime.Core.FPSANames.AimingWeight) : -1f;
+                Line($"      f{_respawnTraceIndex,-2} +{(Time.time - _rtStart) * 1000f,4:0}ms dt {(Time.time - _rtLastT) * 1000f,3:0} step {rotStep,5:0.0}deg {posStep,5:0.0}cm " +
+                     $"gunVsAim {Vector3.Angle(item.transform.forward, _player.AimDirection),5:0.0} kinAim {kin:0.00} aimBlend {_player.AimBlend:0.00} " +
+                     $"motion {_player.LastIkMotion}@{(Time.time - _player.LastIkMotionTime) * 1000f:0}ms stance {_player.Movement.Stance} fbw {_player.FullBodyWeightEffective:0.00}");
+                _rtLastPos = pos;
+                _rtLastRot = rot;
+                _rtLastT = Time.time;
+                _rtHave = true;
+                _respawnTraceIndex++;
+                if (_respawnTraceFrames == 0)
+                {
+                    bool pop = _respawnMaxRotStep > 12f || _respawnMaxPosStep > 4f;
+                    if (pop) _motionFailures++;
+                    Line($"    respawn trace max step after the first frame: {_respawnMaxRotStep:0.0}deg / {_respawnMaxPosStep:0.0}cm {(pop ? "POP" : "ok")}");
+                }
             }
 
             private IEnumerator MotionCheck()
             {
-                Line("--- motion / stance stability (per-frame maxima; flags: FLIP gun > 50 deg off the aim line, POP > 12 deg or 4 cm in one frame, HANDS hand > 15 mm off its IK target) ---");
+                _player.Respawned -= OnPlayerRespawned;
+                _player.Respawned += OnPlayerRespawned;
+                Line("--- motion / stance stability (per-frame maxima; flags: FLIP gun > 50 deg off the aim line, POP > 12 deg or 4 cm per 10 ms frame " +
+                     "(longer frames scaled down, so a hitch alone is not a pop), HANDS hand > 15 mm off its IK target while the arms are under IK) ---");
                 _yaw = MostOpenYaw();
                 Line($"  heading {_yaw:0} deg (most open direction; walls make Kinemation tuck the gun, which is not what this test is about)");
                 var up = Vector2.up;
@@ -984,8 +1863,8 @@ namespace LR2.EditorTools
 
                 foreach (var p in _phases)
                 {
-                    bool flip = p.muzzleAim > 50f && !GunMayLeaveAim(p.name) && !p.name.StartsWith("respawn");
-                    bool pop = (p.gunRotStep > 12f || p.gunPosStep > 4f) && !p.name.StartsWith("respawn");
+                    bool flip = p.muzzleAim > 50f && !GunMayLeaveAim(p.name);
+                    bool pop = p.gunRotStep > 12f || p.gunPosStep > 4f;
                     bool hands = (p.ikGapR > 15f || p.ikGapL > 15f) && !p.name.StartsWith("reload");
                     if (flip || pop || hands || p.nan > 0) _motionFailures++;
                     bool intoEye = p.sightDepthMin < -15f;

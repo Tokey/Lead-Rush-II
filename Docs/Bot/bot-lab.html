@@ -16,6 +16,7 @@
   --bg: #eef0e9; --panel: #fbfcf8; --raised: #d6dbd1; --line: #b9c2b5; --grid: #e2e6dd;
   --ink: #141b17; --muted: #56625a; --accent: #c4501b; --bot: #2a6cab; --good: #2c8540;
   --bad: #c2352b; --warn: #946805; --zone: #74499f;
+  --fit1: #257de0; --fit2: #f47230; --fit3: #00b894; /* 13.1 bot types, validated categorical order (blue, orange, aqua) */
   --r1: #86b6ef; --r2: #5598e7; --r3: #2a78d6; --r4: #184f95;
   --purple: #74499f; --ink-2: #56625a; --panel-2: #eff1ea; --label: var(--display);
   --display: "Saira Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
@@ -27,7 +28,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0f1311; --panel: #161c19; --raised: #2b3530; --line: #36443c; --grid: #1c2420;
     --ink: #e3e9e2; --muted: #95a39a; --accent: #ff7d3b; --bot: #6eaee6; --good: #5cc46a;
-    --bad: #ff6b60; --warn: #e2b54a; --zone: #b388ff;
+    --bad: #ff6b60; --warn: #e2b54a; --zone: #b388ff; --fit1: #338ced; --fit2: #e76624; --fit3: #00a888;
     --r1: #256abf; --r2: #3987e5; --r3: #6da7ec; --r4: #b7d3f6;
     --purple: #b388ff; --ink-2: #95a39a; --panel-2: #1d2521; color-scheme: dark;
   }
@@ -35,7 +36,7 @@
 :root[data-theme="dark"] {
   --bg: #0f1311; --panel: #161c19; --raised: #2b3530; --line: #36443c; --grid: #1c2420;
   --ink: #e3e9e2; --muted: #95a39a; --accent: #ff7d3b; --bot: #6eaee6; --good: #5cc46a;
-  --bad: #ff6b60; --warn: #e2b54a; --zone: #b388ff;
+  --bad: #ff6b60; --warn: #e2b54a; --zone: #b388ff; --fit1: #338ced; --fit2: #e76624; --fit3: #00a888;
   --r1: #256abf; --r2: #3987e5; --r3: #6da7ec; --r4: #b7d3f6;
     --purple: #b388ff; --ink-2: #95a39a; --panel-2: #1d2521; color-scheme: dark;
 }
@@ -245,6 +246,20 @@ body.gifmode .wrap { display: none; }
 .pipe .step.hot { border-color: var(--accent); }
 .hold-wrap, .bench-wrap, .dmg-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; overflow-x: auto; }
 .hold-svg, .bench-svg, .dmg-svg, .fall-svg { width: 100%; height: auto; display: block; }
+/* 13.1 fitted to you: dodged dot plot, ratio to the developer on a log axis */
+.fit-wrap { position: relative; overflow-x: auto; }
+.fit-svg { width: 100%; height: auto; display: block; min-width: 600px; }
+.fit-svg text { font-family: var(--mono); font-size: 12px; fill: var(--ink); }
+.fit-svg .dim { fill: var(--muted); }
+.fit-svg .hit { fill: transparent; cursor: default; }
+.fit-tip { position: absolute; pointer-events: none; background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 6px 9px; font: 12.5px/1.45 var(--mono); max-width: 280px; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+.fit-legend i { width: 11px; height: 11px; display: inline-block; vertical-align: -1px; }
+.fit-legend i.sq { border-radius: 1px; } .fit-legend i.ci { border-radius: 50%; }
+.fit-legend i.tr { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid var(--fit3); background: none; }
+.fit-changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.fit-changes > div { min-width: 0; }
+.fit-changes b { font-family: var(--display); font-size: 16px; letter-spacing: .02em; display: block; }
 .hold-svg { min-width: 560px; } .bench-svg { min-width: 520px; } .fall-svg { min-width: 520px; }
 .hold-svg text, .bench-svg text, .dmg-svg text, .fall-svg text { font-family: var(--mono); font-size: 12px; fill: var(--ink); }
 .hold-svg .dim, .bench-svg .dim, .dmg-svg .dim, .fall-svg .dim { fill: var(--muted); }
@@ -273,15 +288,19 @@ tr.sel-gun td { background: var(--panel-2); }
   </div>
   <nav class="toc" aria-label="Sections">
     <div class="toc-part"><b>New</b><a href="#news">What changed on 11-19</a></div>
-    <div class="toc-part"><b>1 · The bot</b><a href="#theater">01 Scenarios</a><a href="#components">02 Six parts</a><a href="#clock">02.1 Clock</a><a href="#react">02.2 React</a><a href="#senses">03 Detection</a><a href="#see">04 Sightlines</a><a href="#decide">05 Priorities</a><a href="#nav">06 Pathfinding</a><a href="#flick">07 Reaction and flick</a><a href="#strafe">08 Tracking a strafer</a><a href="#miss">09 Miss patterns</a><a href="#recoil">10 Recoil</a><a href="#hold">10.1 Holding the gun</a><a href="#armour">11 Armour and resupply</a><a href="#damage">11.1 Damage and guns</a><a href="#skill">12 Presets</a><a href="#bench">12.1 Measured</a><a href="#adapt">13 Adaptive</a><a href="#llm">14 LLM hook</a></div>
+    <div class="toc-part"><b>1 · The bot</b><a href="#theater">01 Scenarios</a><a href="#components">02 Six parts</a><a href="#clock">02.1 Clock</a><a href="#react">02.2 React</a><a href="#senses">03 Detection</a><a href="#see">04 Sightlines</a><a href="#decide">05 Priorities</a><a href="#nav">06 Pathfinding</a><a href="#flick">07 Reaction and flick</a><a href="#strafe">08 Tracking a strafer</a><a href="#miss">09 Miss patterns</a><a href="#recoil">10 Recoil</a><a href="#hold">10.1 Holding the gun</a><a href="#armour">11 Armour and resupply</a><a href="#damage">11.1 Damage and guns</a><a href="#skill">12 Presets</a><a href="#bench">12.1 Measured</a><a href="#adapt">13 Adaptive</a><a href="#you">13.1 Fitted to you</a><a href="#llm">14 LLM hook</a></div>
     <div class="toc-part"><b>2 · Game modes</b><a href="#modes">15 Modes</a><a href="#ctf">16 Capture the flag</a><a href="#chat">17 Chat</a></div>
     <div class="toc-part"><b>3 · How it was built</b><a href="#ai-story">18 Agents</a><a href="#ai-quality">19 Quality</a><a href="#ai-research">20 Research</a><a href="#sources">21 Sources</a></div>
   </nav>
 </header>
 
 <aside class="panel news" id="news" aria-labelledby="h-news">
-  <div class="head"><span class="num">WHAT CHANGED · 2026-11-19</span><h2 id="h-news">Latest bot and combat updates</h2></div>
+  <div class="head"><span class="num">WHAT CHANGED · 2026-11-29</span><h2 id="h-news">Latest bot and combat updates</h2></div>
   <ul class="news-list">
+    <li><code>B183</code><div><b>Fitted to the developer's own play.</b> Five matches of his logged at 50 Hz show what gives the bots away: they never hold the mouse still (3 % of frames vs his 35 %), their crosshair copies the target's motion (r 0.92 vs 0.46), they shoot on the move (1.7 vs 0.6 m/s), raise ADS 0.8 s early (he does it 0.15 s before the shot) and fire bursts of 5 (his are 14). The human bots now take his numbers as their defaults (in review). <a href="#you">See 13.1</a>.</div></li>
+    <li><code>B182</code><div><b>No more gun yank on a hit.</b> In the killcam seen through a bot's eyes, every hit threw its rifle up 16 to 28&deg;: the robot's flinch bends the chest, and its gun hangs from the head. The flinch is now 5&deg; per 25 damage, at most 8&deg; (measured: 16.9&deg; to 5.4&deg; per hit).</div></li>
+    <li><code>B180</code><div><b>Sights never cut by the camera.</b> The AK-12's rear aperture sat 28.5 mm from the eye, inside the camera's 30 mm near clip plane, and moving or firing pulled the gun 5 to 17 mm closer. New eye points, less walk bob in ADS and a 15 mm near plane: 0 cut frames over every gun and sight.</div></li>
+    <li><code>B181</code><div><b>See what a bot thinks.</b> In AI vs AI, F3 toggles a debug HUD on the followed bot or all of them: goal and reason, timers, path, view cone, sightlines and aim error (in review).</div></li>
     <li><code>B125</code><div><b>The gun stays in the hands.</b> In AI vs AI a bot's rifle could snap up and spin for a frame. A flip detector timed it (0.6 to 7 % of frames, up to 13,000°/s), ruled out the finger edits, the wall tuck and the hand bone, and a guard now turns the gun back after the animation runs. See <a href="#hold">10.1</a>.</div></li>
     <li><code>B123</code><div><b>Evenly spaced presets.</b> Veteran was far ahead of Hardened in a fight. One skill dial now runs from Recruit (a little less helpless) to Veteran (trimmed a little: detection 1.9&times;, 28 % headshots), and Regular and Hardened sit where every step wins about the same share of duels (~91 % in a model of these formulas, was 96 / 94 / 92 %). <a href="#skill">Presets in 12</a>.</div></li>
     <li><code>B118</code><div><b>Looks around like a person.</b> Casual looks now follow 4,636 real mouse movements: speed peaks a third of the way, the path bows (at most 2°, mostly sideways: a bigger upward bow swung the gun up), the first move stops about 8 % short and corrects after a short pause, and glances come at uneven, human gaps. An enemy in sight ends a glance at once, so reactions are unchanged.</div></li>
@@ -730,6 +749,113 @@ tr.sel-gun td { background: var(--panel-2); }
         </div>
       </div>
     </section>
+<section id="you" class="bb" aria-labelledby="h-you">
+  <div class="head"><span class="num">13.1 &middot; FITTED</span><h2 id="h-you">Playing like the developer</h2><span class="src">specs/B183.md &middot; session 2_bqnq &middot; Tools/analyze_experiment_session.py</span>
+    <p>On 2026-11-29 the developer played five free-for-all matches against three bot sets and rated how human each felt: HumanLike on Deadsector <b>68</b>, LLM-enhanced on TestRange, Deadsector and Foundry <b>65, 68, 61</b>, DumbRobotic on Saltworks <b>0</b>. Every player and bot was logged at about 50 Hz. Two Claude analysts and Gemini's analyzer measured where each bot type sits against him. Each mark below is a bot type's value divided by the developer's, so <b>1&times; plays like him</b>; hover a mark for the numbers.</p></div>
+  <div class="fit-wrap" id="fit-wrap">
+    <svg class="fit-svg" id="fit-svg" role="img" aria-label="Twelve measures; each bot type's value as a ratio to the developer's, on a log scale from one sixteenth to 32 times"></svg>
+    <div class="fit-tip" id="fit-tip" hidden></div>
+  </div>
+  <div class="viz-legend fit-legend" style="margin-left:0">
+    <span><i class="ci" style="background:var(--fit1)"></i>HumanLike (rated 68)</span>
+    <span><i class="sq" style="background:var(--fit2)"></i>LLM-enhanced (61 to 68)</span>
+    <span><i class="tr"></i>DumbRobotic (rated 0)</span>
+    <span><i class="bar"></i>the developer (1&times;)</span>
+  </div>
+  <div class="table-wrap panel">
+    <table id="fit-table">
+      <thead><tr><th>Measure</th><th>Unit</th><th class="num">Developer</th><th class="num">HumanLike</th><th class="num">LLM</th><th class="num">DumbRobotic</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="fit-changes">
+    <div class="panel"><b>Still hands</b><span class="note">When the error is under about 0.4&deg;, the human bot leaves the mouse alone for a moment (median 60 ms, a few up to 250 ms), as he does on a third of all frames.</span></div>
+    <div class="panel"><b>Corrections, not a spring</b><span class="note">It re-aims every 0.15 to 0.25 s toward where the target was about 0.2 s earlier, in small quick nudges, so its crosshair follows a strafer about half as tightly as before.</span></div>
+    <div class="panel"><b>Stops to shoot</b><span class="note">In about 55 % of bursts it lets go of the keys 0.2 to 0.3 s before the first shot; he fires at a median 0.6 m/s.</span></div>
+    <div class="panel"><b>ADS just in time</b><span class="note">ADS comes up about 0.15 s before the shot instead of 0.8 s; up close it fires from the hip (half the bursts aim at 5.5 m).</span></div>
+    <div class="panel"><b>Long sprays</b><span class="note">About 14 rounds in ADS and 10 from the hip, with 0.8 s pauses; it waits a median 0.15 s after the crosshair arrives and pre-fires a corner about a quarter of the time.</span></div>
+    <div class="panel"><b>A human reaction floor</b><span class="note">Never under 0.15 s (some LLM-bot reactions were under 0.12 s); median 0.37 s, as measured on him.</span></div>
+  </div>
+  <p class="note">Status: Gemini built these behaviours into the human bots and the logging; Claude's review reopened them for six fixes before they ship (board B183). One session of five 2 to 3 minute matches and one rating per match: the ratings rank the bot types but cannot single out a measure. Sample sizes and source columns for every number are in <code>specs/B183_aim.md</code> and <code>specs/B183_move.md</code>; no DumbRobotic tracking or ADS-lead value was measured (too few samples).</p>
+  <script>
+  (() => {
+    const ROWS = [
+      ['Mouse held exactly still', 'share of alive frames', 0.35, 0.03, 0.03, 0.00, v => Math.round(v * 100) + ' %'],
+      ['Shots per burst', 'mean', 13.8, 4.9, 5.2, 5.3, v => v.toFixed(1)],
+      ['Pause between bursts', 's, median', 0.83, 0.36, 0.34, 0.21, v => v.toFixed(2) + ' s'],
+      ['Crosshair copies target motion', 'velocity correlation', 0.46, 0.93, 0.91, null, v => v.toFixed(2)],
+      ['Speed when the shot leaves', 'm/s, median', 0.57, 1.72, 1.66, 2.03, v => v.toFixed(2) + ' m/s'],
+      ['ADS before the first shot', 's, median', 0.15, 0.86, 0.82, null, v => v.toFixed(2) + ' s'],
+      ['Trigger delay on target', 's, median', 0.147, 0.026, 0.069, 0.200, v => v.toFixed(3) + ' s'],
+      ['Enemy appears off the crosshair', 'deg, median', 20.3, 43.0, 37.4, 32.7, v => v.toFixed(1) + '°'],
+      ['Reaction to a new enemy', 's, median', 0.42, 0.29, 0.28, 0.73, v => v.toFixed(2) + ' s'],
+      ['Fight distance', 'm, median', 20.0, 13.3, 15.8, 11.0, v => v.toFixed(1) + ' m'],
+      ['Standing-still bout', 's, median', 0.64, 0.37, 1.90, 0.26, v => v.toFixed(2) + ' s'],
+      ['Crouched', 'share of alive time', 0.009, 0.017, 0.236, 0.0, v => (v * 100).toFixed(1) + ' %'],
+    ];
+    const SERIES = [
+      { name: 'HumanLike', color: 'var(--fit1)', shape: 'circle' },
+      { name: 'LLM-enhanced', color: 'var(--fit2)', shape: 'square' },
+      { name: 'DumbRobotic', color: 'var(--fit3)', shape: 'triangle' },
+    ];
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.getElementById('fit-svg'), tip = document.getElementById('fit-tip'), wrap = document.getElementById('fit-wrap');
+    const W = 760, LABEL_W = 236, X0 = 252, X1 = 744, TOP = 40, ROW = 30, H = TOP + ROWS.length * ROW + 10;
+    const LMIN = -4, LMAX = 5; // 1/16x .. 32x on a log2 axis
+    const x = r => X0 + (Math.log2(r) - LMIN) / (LMAX - LMIN) * (X1 - X0);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const el = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+    ROWS.forEach((r, i) => { if (i % 2 === 0) el('rect', { x: 0, y: TOP + i * ROW, width: W, height: ROW, fill: 'var(--grid)' }); });
+    [[1 / 16, '1/16×'], [1 / 4, '1/4×'], [1, '1×'], [4, '4×'], [16, '16×']].forEach(([r, label]) => {
+      el('line', { x1: x(r), x2: x(r), y1: TOP - 6, y2: H - 10, stroke: r === 1 ? 'var(--ink)' : 'var(--line)', 'stroke-width': r === 1 ? 2 : 1, 'stroke-dasharray': r === 1 ? '5 4' : '' });
+      const t = el('text', { x: x(r), y: TOP - 12, 'text-anchor': 'middle', class: r === 1 ? '' : 'dim' }); t.textContent = r === 1 ? '1× = the developer' : label;
+    });
+    const t0 = el('text', { x: X0, y: 14, class: 'dim' }); t0.textContent = 'fewer, lower or shorter than him';
+    const t1 = el('text', { x: X1, y: 14, class: 'dim', 'text-anchor': 'end' }); t1.textContent = 'more, higher or longer than him';
+    const fmtRatio = q => q >= 10 ? q.toFixed(0) + '×' : q >= 1 ? q.toFixed(1) + '×' : q.toFixed(2) + '×';
+    const show = (evt, html) => {
+      tip.innerHTML = html; tip.hidden = false;
+      const b = wrap.getBoundingClientRect(), p = evt.touches ? evt.touches[0] : evt;
+      const px = (p.clientX || b.left + 40) - b.left + wrap.scrollLeft, py = (p.clientY || b.top + 40) - b.top;
+      tip.style.left = Math.min(px + 14, wrap.scrollLeft + b.width - tip.offsetWidth - 4) + 'px';
+      tip.style.top = Math.max(4, py - tip.offsetHeight - 10) + 'px';
+    };
+    const hide = () => { tip.hidden = true; };
+    ROWS.forEach((r, i) => {
+      const yc = TOP + i * ROW + ROW / 2;
+      const lab = el('text', { x: 8, y: yc + 4 }); lab.textContent = r[0];
+      SERIES.forEach((s, k) => {
+        const v = r[3 + k];
+        if (v === null) return;
+        const ratio = v / r[2], zero = v === 0;
+        const cx = zero ? X0 : Math.min(x(ratio), X1), cy = yc + (k - 1) * 7;
+        let m;
+        if (s.shape === 'circle') m = el('circle', { cx, cy, r: 5 });
+        else if (s.shape === 'square') m = el('rect', { x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, rx: 1 });
+        else m = el('polygon', { points: `${cx},${cy - 6} ${cx - 5.5},${cy + 4} ${cx + 5.5},${cy + 4}` });
+        m.setAttribute('fill', zero ? 'var(--panel)' : s.color);
+        m.setAttribute('stroke', zero ? s.color : 'var(--panel)');
+        m.setAttribute('stroke-width', 2);
+        if (zero) { const z = el('text', { x: cx + 9, y: cy + 4, class: 'dim' }); z.textContent = '0'; }
+        const hit = el('circle', { cx, cy, r: 11, class: 'hit', tabindex: 0 });
+        const html = `<b>${s.name}</b> &middot; ${r[0]}<br>${r[6](v)} vs the developer's ${r[6](r[2])}<br>${zero ? 'none at all' : fmtRatio(ratio) + ' his value'}`;
+        hit.addEventListener('mouseenter', e => show(e, html));
+        hit.addEventListener('mousemove', e => show(e, html));
+        hit.addEventListener('focus', e => show(e, html));
+        hit.addEventListener('mouseleave', hide);
+        hit.addEventListener('blur', hide);
+      });
+    });
+    const tb = document.querySelector('#fit-table tbody');
+    ROWS.forEach(r => {
+      const tr = document.createElement('tr');
+      const cells = [r[0], r[1], r[6](r[2]), ...[r[3], r[4], r[5]].map(v => v === null ? 'not measured' : r[6](v))];
+      cells.forEach((c, j) => { const td = document.createElement('td'); td.textContent = c; if (j >= 2) td.className = 'num'; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  })();
+  </script>
+</section>
 <section id="llm" class="bb" aria-labelledby="h-llm">
       <div class="head"><span class="num">14 · COMMAND</span><h2 id="h-llm">The blackboard and the LLM hook</h2><span class="src">BotTypes.cs · IBotDirectiveProvider</span>
         <p>Verified against <code>BotBlackboard.ToJson()</code> in <code>BotTypes.cs:94-131</code>: the external LLM / tactical commander reads a compact <b>flat</b> JSON snapshot (no nested target object) and emits a <code>BotDirective</code> every 1.5 s (or instantly from player HUD chat commands).</p></div>
@@ -979,7 +1105,7 @@ tr.sel-gun td { background: var(--panel-2); }
     </section>
 <section id="sources" aria-labelledby="h-sources">
   <div class="head"><span class="num">21 · WHERE THE NUMBERS COME FROM</span><h2 id="h-sources">Human data behind the model</h2>
-    <p>Lead Rush II uses these as calibration targets. The constants are hand-tuned to match the published behaviour; they are not fitted to a dataset inside this project.</p></div>
+    <p>Lead Rush II uses these as calibration targets. The constants are hand-tuned to match the published behaviour. Since 2026-11-29 the human bots also take the developer's own logged play as their defaults (<a href="#you">13.1</a>).</p></div>
   <ul class="srcs panel">
     <li><b>Fitts (1954), J. Exp. Psychology 47(6)</b><span>Movement time grows with log2(distance / target width + 1): the flick duration and why heads take longer to hit.</span></li>
     <li><b>Meyer, Abrams, Kornblum, Wright and Smith (1988), Psychological Review 95(3)</b><span>A fast primary movement plus corrective submovements: the flick, the 110 to 165 ms pause, then the correction.</span></li>

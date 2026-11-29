@@ -167,3 +167,11 @@ InitTestScene*.unity*
 /Assets/LR2/Data/Weapons/*.anim.meta
 # Study participant logs (raw human-subject data) stay local
 /Data/Logs/
+
+# Python bytecode from Tools/*.py
+__pycache__/
+*.pyc
+
+# Unity Performance Testing run files (generated)
+Assets/Resources/PerformanceTestRun*.json
+Assets/Resources/PerformanceTestRun*.json.meta

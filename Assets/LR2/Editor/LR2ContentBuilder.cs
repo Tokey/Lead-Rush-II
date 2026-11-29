@@ -2807,7 +2807,7 @@ namespace LR2.EditorTools
                     hd.stopNaNs = true;
                     hd.dithering = true;
                     cam.fieldOfView = 90f;
-                    cam.nearClipPlane = 0.03f;
+                    cam.nearClipPlane = 0.015f; // B180: same as the robot soldier (LR2ContentBuilder.Robot)
                     if (player)
                     {
                         cam.gameObject.tag = "MainCamera";

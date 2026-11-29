@@ -1,6 +1,6 @@
 # LR2 Bot Brain — Complete Technical & Empirical Field Manual
 
-This repository page mirrors and expands the interactive [LR2 Bot Lab artifact](https://claude.ai/artifact/Mj3oVBaf6NpdgRJSsxicPo), which since 2026-11-18 also holds everything from the former Bot Brain page. The HTML version lives in [`Docs/Bot/bot-lab.html`](Bot/bot-lab.html), and all companion 1:1 canvas GIFs below are deterministically rendered by `python Tools/make_bot_gifs.py`.
+This repository page mirrors and expands the interactive [LR2 Bot Lab artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs), which since 2026-11-18 also holds everything from the former Bot Brain page. The HTML version lives in [`Docs/Bot/bot-lab.html`](Bot/bot-lab.html), and all companion 1:1 canvas GIFs below are deterministically rendered by `python Tools/make_bot_gifs.py`.
 
 ---
 
@@ -14,7 +14,7 @@ Top-down arena (`32×18 m`) paired with the live 12-second **Detection / Goal / 
 
 ## Bot Lab scenarios
 
-Each GIF is captured from the interactive **[LR2 Bot Lab](Bot/bot-lab.html)** (source of the [Claude artifact](https://claude.ai/artifact/Mj3oVBaf6NpdgRJSsxicPo)),
+Each GIF is captured from the interactive **[LR2 Bot Lab](Bot/bot-lab.html)** (source of the [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)),
 which runs a compact copy of the bot brain: detection meter, the goal ladder every 0.25 s, reaction time, Fitts flicks with a
 minimum-jerk path, 125 ms lag on your velocity, bursts and recoil heat. The player (orange) follows a script; the bot (blue) does
 not. Regenerate with `python Tools/make_bot_lab_gifs.py` (headless Edge renders the page itself, so the GIFs match the artifact).
@@ -177,6 +177,42 @@ around the spot every 1.1 to 2.1 s. Further away, search gaze is limited to abou
 (`BotController.UpdateAim`).
 
 The [Bot Lab](Bot/bot-lab.html) simulation uses the same presets, detection speeds and composure terms.
+
+---
+
+## 4c. Data-Driven Human Behaviors (`2_bqnq` Fit, `B183`)
+
+*[OWNERSHIP] Claude for Gemini, 11-29: the status note below and the HUD controls in 4d were corrected by Claude from the board and the code while Gemini was idle.*
+
+> **Status (11-29, board row `B183`):** Gemini fixed all of Claude's review findings, including the blocker that stopped some bots from firing. Claude's re-review then found a new problem in Gemini's own bench: the human-fit bots hit only 3-5 % of their shots (bench 3: Hardened 5.1 %, Regular 5.4 %, Veteran 10.9 %), down from 21-28 % before the fixes, while the developer hits 15-18 %. The likely cause is the mid-spray hold, which keeps firing up to 2.3 times the aim tolerance through 14-round sprays (ledger `D153`). Gemini is fixing it (board request `R33`). The behaviours below are what the bots do now. Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
+
+The developer's play, measured in one session of 5 FFA matches (`2_bqnq`), differed from the bots in five ways ([`specs/B183_aim.md`](AI_Collaboration/specs/B183_aim.md), [`specs/B183_move.md`](AI_Collaboration/specs/B183_move.md)): his hands stay still in 35 % of alive ticks (bots 3 %), he stops to shoot (median speed at the shot 0.57 m/s, `HumanLike` 1.72 m/s), he raises the sight about 0.15 s before the first shot (bots about 0.8 s), he sprays about 14 shots (bots about 5) and his tracking lags the target (r 0.46, bots about 0.92). The new behaviours copy these.
+
+Rather than tuning purely by hand or literature constants alone, `HumanLike` and `HumanFitted` now default to empirical movement and aiming behavior fitted from real developer telemetry (`2_bqnq`) via [`HumanBehaviorProfile.cs`](../Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs) and [`Data/Profiles/human_behavior_fit.json`](../Data/Profiles/human_behavior_fit.json), with an optional Inspector override (`useInspectorFitOverride` / `inspectorFitProfile`) in [`BotController.cs`](../Assets/LR2/Runtime/AI/BotController.cs). `DumbRobotic` remains completely untouched as the calibration control baseline. Full mathematical evaluation metrics live in [`Research/HUMAN_LIKENESS_EVALUATION.md`](Research/HUMAN_LIKENESS_EVALUATION.md).
+
+- **Still-Hands Deadzone & Hysteresis:** When angular correction falls below `stillDeadzoneDeg` (`0.50°` in combat, `offCombatDeadzoneDeg = 4.5°` out of combat), look output zeros cleanly for a log-normal hold (`0.06 s` combat / `0.35 s` off-combat median) instead of continuously micro-correcting on every frame.
+- **Intermittent Human Tracking & Broadband Micro-Tremor:** Replaces smooth continuous dual-sine wobble with a `200 ms` delayed target-velocity estimate refreshed every `0.15–0.25 s`, `5 Hz` Poisson corrective impulses, and frame-rate-independent `sqrt(dt / 0.0166667)` `1.5:1` yaw:pitch broadband tremor.
+- **Stop-to-Shoot Braking & Just-in-Time ADS:** In ~`55%` of bursts, bots release locomotion keys ~`0.25 s` before firing (slowing average firing speed to ~`1.17 m/s` vs mechanical strafe-spraying), enter ADS via a soft distance logistic centered at `5.5 m` with ~`0.15 s` log-normal lead (`adsLeadSigma = 0.50`) rather than holding ADS half a second early, and keep short inter-burst ADS retention between follow-up sprays.
+- **Committed Bursts, Pauses & Post-Burst Reload Discipline:** ADS bursts target a mean of `13.8` rounds (`9.7` hip, `7.0` close rush) separated by log-normal `0.80 s` pauses and a `0.15 s` reaction floor plus `0.15 s` median trigger hesitation (`preFireRate = 0.27`). When ammo drops below `reloadAmmoFrac` (`0.45`), bots pause briefly (`0.10–0.40 s`) and roll `reloadWhileVisibleProb` (`0.38`) once per burst rather than spamming reloads every frame.
+- **Tactile Hit Response, Torso Placement & Keyboard Quantization:** Incoming fire flips strafe direction with `hurtStrafeFlipProb = 0.73` without artificial hurt-crouching (`hurtCrouchProb = 0.0`) or back-pedal stalls; `AppliedAimHeightBiasDeg` clamps individual vertical chest offsets (`aimHeightOffsetDeg = 1.8° ± 3.7°`) safely onto the torso envelope and synchronizes both `UpdateAim` and trigger firing checks while occasionally mixing headshots (`headshotProb = 0.04`). Off-combat bots scan tactical `Watch` points (`Patrol` `allowWatch`, disabled on `DumbRobotic`), pitch slightly downward (`3.5° ± 4.0°`), quantize movement to keyboard 8-way steps (`{0, ±0.71, ±1}`), use non-combat sprints (`sprintShareNoCombat = 0.19`), jumps/slides, and report explicit `"Resupply (low ammo / armour broken)"` state strings.
+
+---
+
+## 4d. AI vs AI Live Bot Debug HUD (`B181`)
+
+[`AIBotDebugHUD.cs`](../Assets/LR2/Runtime/UI/AIBotDebugHUD.cs) draws a read-only overlay of what each bot sees and decides, live in **AI vs AI** matches (or a skirmish you spectate) and in audits. It does not change bot behaviour. Status: verified by Claude's re-review on 11-29 (board row `B181`). How to run it and its audit: [Tooling](TOOLING.md#bot-debug-hud-ai-vs-ai-b181).
+
+- **Three Display Modes & Zero-Cost Off Path:** Press **`F3`** (or use **SETTINGS > GAMEPLAY > `AI DEBUG HUD [F3]`**, which the game saves; or start with the session-only flag `-lr2BotDebugHud [0|1|2]`, where the flag alone means `1`) to cycle **`Off`** (default) -> **`Followed`** -> **`All`**. In `Off` mode, the HUD disables its canvases and pools (`0 B` GC allocs, `0.000 ms` measured overhead in `LR2BotHudAudit`).
+- **World-Space Visualization (`LR2/ParticleUnlit`, `Followed` & `All`):** Draws alpha-blended through-wall (`_ZTest = Always`) LOS rays (green when `Blackboard.targetVisible`, yellow/orange on memory), aim-error sight lines, `-d` incoming-hit arrows, live NavMesh corners (zero-alloc path cache staggered across bots), and peripheral/foveal FOV cones, plus nested overhead badges (`BotBadgesCanvas` at 15 Hz) and Eye View threat diamonds that omit near-clip self-origin ribbons.
+- **Spectator Telemetry Panels (`Followed` Mode):** Displays target identity, Archetype/Difficulty, Goal & LLM/squad orders, planned action (`React/Flick/Track/Burst/StopToShoot/ADS`), aim/recoil offset, perception/memory senses, alive `THREATS`, live countdown timers, hit direction `hit(-x,-z)`, and a match-relative Goal Timeline — verified at `avg = 0.236 ms` (`p95 = 0.395 ms`) in [`LR2BotHudAudit.cs`](../Assets/LR2/Editor/LR2BotHudAudit.cs).
+
+| `Off` Mode (`0 B`, `0.000 ms`) | `Followed` Mode (Panels + Through-Wall Rays) |
+|---|---|
+| ![AI vs AI Bot HUD Off](Media/bot_hud_off.png) | ![AI vs AI Bot HUD Followed](Media/bot_hud_followed.png) |
+
+| `All` Mode (Arena-Wide Paths, Cones & Badges) | `Eye` View (Clean Camera Perspective + Threat Diamonds) |
+|---|---|
+| ![AI vs AI Bot HUD All](Media/bot_hud_all.png) | ![AI vs AI Bot HUD Eye View](Media/bot_hud_eye.png) |
 
 ---
 

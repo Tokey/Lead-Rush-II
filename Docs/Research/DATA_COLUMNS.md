@@ -1,4 +1,4 @@
-# Lead Rush II — Experimental Data Layout & Telemetry Column Schema (`11.24.26.1`)
+# Lead Rush II — Experimental Data Layout & Telemetry Column Schema (`11.29.26`)
 
 Modeled on the **InvasionFramerate** study logging architecture (`ExperimentPaths.cs`, `ExperimentSession.cs`, `ExperimentTelemetryRecorder.cs`), **Lead Rush II** writes all experimental presets, fitted behavior profiles, and zero-stutter match logs into a self-contained external `Data/` folder right beside the launched executable (or `<project root>/Data/` in the Unity Editor), rather than hiding files inside OS `AppData`.
 
@@ -15,19 +15,19 @@ Modeled on the **InvasionFramerate** study logging architecture (`ExperimentPath
     ├── Presets/
     │   └── <session_slug>.json                 # Shareable JSON ExperimentSessionConfig presets exported from Experiments tab
     ├── Profiles/
-    │   └── human_behavior_fit.json             # Offline fitted human parameters loaded at runtime by BotArchetype.HumanFitted
+    │   └── human_behavior_fit.json             # Offline fitted human parameters loaded by HumanBehaviorProfileLoader (shared across HumanLike & HumanFitted)
     └── Logs/                                   # Git-ignored participant telemetry storage (or -lr2TelemetryOut dir)
-        └── <sessionId>_<runId>/                # e.g. 1_Ab21/ (collision-safe 4-char Base58 runId; aborted runs never overwrite)
+        └── <sessionId>_<runId>/                # e.g. 2_bqnq/ (collision-safe 4-char Base58 runId; aborted runs never overwrite)
             ├── SessionInfo_<sessionId>_<runId>.csv   # Hardware, OS, display, input device, LR2Settings & config SHA-256
             ├── SessionLog_<sessionId>_<runId>.csv    # One summary row appended per completed match + frame delivery stats
             ├── Ratings_<sessionId>_<runId>.csv       # Optional 0–100 subjective Blind Turing ratings & notes
             └── match_01_<condition_tag>/             # e.g. match_01_player_h2_d0_l1_f0/
-                ├── Ticks_<matchTag>.csv              # 20 / 30 / 60 Hz continuous kinematics, mouse/recoil deltas & gaze error
-                ├── Events_<matchTag>.csv             # Discrete transitions (ACQUIRE, FIRST_SHOT_ON_TARGET, SHOT, HIT, KILL, RELOAD)
+                ├── Ticks_<matchTag>.csv              # 20 / 30 / 60 Hz continuous kinematics, mouse/recoil deltas & gaze error (61 cols)
+                ├── Events_<matchTag>.csv             # Discrete transitions (TARGET_ACQUIRED, FIRST_SHOT_ON_TARGET, SHOT, HIT, DAMAGE_TAKEN, KILL, DEATH, RELOAD_*, WEAPON_SWITCH, JUMP, SLIDE_IN)
                 ├── Flicks_<matchTag>.csv             # Segmented ballistic saccades & casual eye scans (time-to-peak, overshoot)
                 ├── Recoil_<matchTag>.csv             # Per-shot burst spray compensation, yaw weave & post-flight hit outcome
                 ├── Summary_<matchTag>.csv            # Per-participant K/D, accuracy, headshot %, strafe flips, duty ratios
-                └── Meta_<matchTag>.json              # Schema v2 match metadata, arena bounds, counts & frameDelivery audit
+                └── Meta_<matchTag>.json              # Schema v3 match metadata, measuredSampleHz, inputSettings, arena bounds & frameDelivery audit
 ```
 
 ### Collision & Abandonment Safety
@@ -52,7 +52,7 @@ Key-value hardware and configuration audit written once at session start:
 - `system.os`, `system.cpu`, `system.cpuCount`, `system.memoryMB`, `system.gpu`, `system.gpuApi`, `system.gpuMemoryMB`
 - `display.width`, `display.height`, `display.fullScreenMode`, `display.refreshHz`, `display.dpi`, `quality.level`, `quality.vSyncCount`
 - `input.mouse`, `input.keyboard`
-- `lr2.playerName`, `lr2.mouseSensitivity`, `lr2.adsSensitivityMult`, `lr2.fov`, `lr2.upscalerMode`, `lr2.recordTelemetry`
+- `lr2.playerName`, `lr2.mouseSensitivity`, `lr2.adsSensitivityMult`, `lr2.fov`, `lr2.invertY`, `lr2.upscalerMode`, `lr2.recordTelemetry`
 - `config.sessionSha256`, `config.sessionBytes` (SHA-256 digest of `ExperimentSessionConfig` JSON for exact protocol verification)
 
 ### `SessionLog_<sessionId>_<runId>.csv`
@@ -62,14 +62,15 @@ One row appended atomically at the end of each match (`21` columns):
 ### `Ratings_<sessionId>_<runId>.csv`
 Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` columns):
 `session_id`, `run_id`, `queue_idx`, `match_idx`, `label`, `condition`, `rating_0_100`, `note`
+*(Note: `queue_idx` is execution order matching `match_0N_*` folders; `match_idx` & `label` reflect the blinded schedule.)*
 
 ---
 
 ## 3. Per-Match Telemetry Tables (`ExperimentTelemetryRecorder.cs`)
 
-> **Sampling Cadence:** Selectable **`20 Hz`** (default), **`30 Hz`**, or **`60 Hz`** in the Experiments tab. Between ticks, `SoldierController` reports lossless per-frame voluntary look deltas (`raw_look_dx/dy`) vs. procedural recoil kick (`recoil_dx/dy`) into per-actor accumulators so nothing is lost if the match renders faster than the log cadence.
+> **Sampling Cadence:** Selectable **`20 Hz`** (default), **`30 Hz`**, or **`60 Hz`** in the Experiments tab. `ExperimentTelemetryRecorder` uses cumulative deadline stepping (`_nextSampleAt += _sampleInterval`) to prevent frame-tail drift and exports the true observed cadence in `Meta_*.json` (`measuredSampleHz`). Between ticks, `SoldierController` reports lossless per-frame voluntary look deltas (`raw_look_dx/dy`) vs. procedural recoil kick (`recoil_dx/dy`).
 
-### A. `Ticks_*.csv` (`51` Columns)
+### A. `Ticks_*.csv` (`61` Columns — B183 appends `52–61` backwards-compatibly)
 | # | Column | Unit / Values | Meaning |
 |---:|---|---|---|
 | 1–4 | `session_id, run_id, match_index, condition_tag` | string/int | Session identity & condition descriptor (`player_h2_d0_l1_f0`) |
@@ -79,40 +80,47 @@ Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` col
 | 12 | `alive` | `0\|1` | Whether combatant is alive on this sample |
 | 13–15 | `pos_x, pos_y, pos_z` | `m` | World position in active arena |
 | 16–19 | `vel_x, vel_y, vel_z, speed` | `m/s` | Instantaneous world velocity components & horizontal/3D speed |
-| 20–21 | `yaw, pitch` | `deg` | View orientation (camera pitch clamped negative = looking up) |
-| 22–23 | `raw_look_dx, raw_look_dy` | `deg` | Summed voluntary mouse / bot-input rotation deltas since last tick (`+dy` = upward aim input, negative = downward pull) |
-| 24–25 | `recoil_dx, recoil_dy` | `deg` | Summed weapon recoil kick injected into view orientation since last tick |
-| 26–27 | `ang_vel_yaw, ang_vel_pitch` | `deg/s` | Instantaneous angular velocity of view orientation |
-| 28–29 | `move_x, move_y` | `-1..+1` | Strafe (`move_x` `L/R`) and forward/back (`move_y`) locomotion inputs |
+| 20–21 | `yaw, pitch` | `deg` | View orientation (camera pitch grows downward: `+pitch` = looking down, negative = looking up) |
+| 22–23 | `raw_look_dx, raw_look_dy` | `deg` | Summed voluntary mouse / bot-input rotation deltas since last tick (`+dx` = turn right; **`+raw_look_dy` = downward look step**, matching `pitch` sign and opposite negative recoil kick) |
+| 24–25 | `recoil_dx, recoil_dy` | `deg` | Summed weapon recoil kick injected into view orientation since last tick (`recoil_dy < 0` = upward climb) |
+| 26–27 | `ang_vel_yaw, ang_vel_pitch` | `deg/s` | Instantaneous angular velocity of view orientation over actual sample `dt` |
+| 28–29 | `move_x, move_y` | `-1..+1` | Strafe (`move_x` `L/R`) and forward/back (`move_y`) smoothed locomotion inputs |
 | 30–34 | `is_sprinting, is_crouching, is_proning, is_aiming, aim_blend` | `0\|1`, `0..1` | Movement stance, ADS active bit, and continuous ADS blend weight |
-| 35–38 | `lean, is_firing, is_reloading, weapon` | `deg/unit`, `0\|1`, str | Procedural lean, trigger state, reload active state, equipped gun ID |
+| 35–38 | `lean, is_firing, is_reloading, weapon` | `deg/unit`, `0\|1`, str | Procedural lean (`-1..+1`), trigger state, reload active state, equipped gun ID |
 | 39–41 | `ammo_mag, hp, armor` | int, pts, pts | Current magazine rounds, health, and body armour |
-| 42 | `has_visible_enemy` | `0\|1` | `1` if any hostile has unobstructed line-of-sight inside torso/eye cone |
-| 43 | `nearest_enemy_dist` | `m` | Euclidean distance to nearest visible (or tracked) hostile |
-| 44–46 | `err_yaw_deg, err_pitch_deg, err_total_deg` | `deg` | Crosshair angular offset from nearest visible enemy head/chest (`err_yaw > 0` right of target, `err_pitch > 0` above target; corrected 11-26, the code has always used this sign) |
-| 47 | `enemy_vel_lat` | `m/s` | Signed lateral screen-plane speed of target relative to shooter gaze |
+| 42 | `has_visible_enemy` | `0\|1` | `1` if any hostile has unobstructed line-of-sight **inside front-hemisphere FOV** (and matches bot perception when engaging) |
+| 43 | `nearest_enemy_dist` | `m` | Euclidean distance to nearest in-FOV visible (or tracked) hostile |
+| 44–46 | `err_yaw_deg, err_pitch_deg, err_total_deg` | `deg` | Crosshair angular offset measured to **target `ChestPosition`** (`err_yaw > 0` right of chest, `err_pitch > 0` above chest) |
+| 47 | `enemy_vel_lat` | `m/s` | Signed horizontal screen-plane velocity of target relative to shooter velocity (`+` = moving right across crosshair) |
 | 48 | `near_cover_dist` | `m` | Distance to nearest tagged `CoverPoint` (`2.5 m` cover-proximity threshold) |
 | 49–50 | `bot_goal, bot_order` | enum | `TacticalBotBrain` active goal (`Engage`, `SeekCover`, `Flank`, `Resupply`, …) and active LLM `BotOrder` |
 | 51 | `is_flicking` | `0\|1` | `1` while ballistic saccade detector is inside an active flick |
+| 52 | `has_los_360` | `0\|1` | `1` if any hostile has unobstructed 360-degree line-of-sight regardless of view FOV |
+| 53 | `visible_enemy_count` | `int` | Number of alive hostiles with unobstructed in-FOV line-of-sight |
+| 54 | `target_id` | `int` | `participant_id` of `nearest` hostile whose `err_*` is logged on this tick (`0` if none) |
+| 55 | `target_in_fov` | `0\|1` | `1` if `target_id` is both unobstructed and inside camera/bot FOV cone |
+| 56–57 | `is_grounded, is_sliding` | `0\|1` | Authoritative `SoldierMovement.IsGrounded` and active slide state |
+| 58–59 | `raw_wasd_x, raw_wasd_y` | `-1..+1` | Raw unsmoothed keyboard `A/D` and `S/W` press state (bots log quantized `moveInput`) |
+| 60–61 | `incoming_hit_rel_yaw, incoming_hit_age_s` | `deg, s` | Relative yaw (`±180°`) to last attacker hit on this combatant and seconds elapsed (`-1` if unhit) |
 
 ### B. `Events_*.csv` (`19` Columns)
 `session_id, run_id, match_index, condition_tag, match_time, event_type, actor_id, target_id, pos_x, pos_y, pos_z, yaw, pitch, dist_m, err_deg, damage, zone, weapon, extra`
-- **Core `event_type` values:** `TARGET_ACQUIRED` (new visible enemy locks timestamp), `FIRST_SHOT_ON_TARGET` (`err_deg` stores reaction latency in seconds `dt` from `TARGET_ACQUIRED`), `SHOT`, `HIT`, `KILL`, `DEATH`, `RELOAD_START`, `RELOAD_END`.
+- **Core `event_type` values:** `TARGET_ACQUIRED` (new FOV-visible enemy locks timestamp), `FIRST_SHOT_ON_TARGET` (`err_deg` = reaction latency `dt`, `dist_m` = range to target chest), `SHOT`, `HIT` (attacker side), `DAMAGE_TAKEN` (victim side: `target_id` = attacker, `err_deg` = signed relative incoming yaw `±180°`, `extra` = HP remaining), `KILL`, `DEATH`, `ADS_IN`/`ADS_OUT`, `CROUCH_IN`/`CROUCH_OUT`, `SPRINT_IN`/`SPRINT_OUT`, `JUMP`, `SLIDE_IN`, `WEAPON_SWITCH`, `RELOAD_START`, `RELOAD_END` (mag increased), `RELOAD_CANCEL` (aborted before mag fill), `RESPAWN`.
 
 ### C. `Flicks_*.csv` (`20` Columns)
 `session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, start_t, end_t, duration_s, start_ang_deg, peak_ang_vel, time_to_peak_frac, path_len_deg, straightness_ratio, overshoot_deg, final_err_deg, reaction_latency_s, is_combat`
-- **`time_to_peak_frac`:** Fraction $\in [0, 1]$ of total flick duration at which `peak_ang_vel` occurred (`~0.34` skewed human `Beta(2.0, 3.3)` vs. symmetric `0.50` linear/PID vs. constant slew).
+- **`time_to_peak_frac`:** Fraction $\in [0, 1]$ of total flick duration at which `peak_ang_vel` occurred (`~0.35` human `2_bqnq` `Beta(1.25, 2.40)`).
 - **`straightness_ratio`:** Chord angle `start_ang_deg / path_len_deg` quantifying curved wrist-bow vs. straight robotic interpolation.
 
 ### D. `Recoil_*.csv` (`20` Columns)
 `session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, burst_id, shot_idx, weapon, is_ads, dt_since_burst_start, recoil_kick_pitch, raw_pulldown_pitch, net_pitch_drift, yaw_weave, err_yaw_deg, err_pitch_deg, hit_target`
-- **`raw_pulldown_pitch`:** Positive (`+deg`) values denote downward mouse compensation opposing upward weapon kick (`ExperimentTelemetryRecorder` accumulates downward mouse delta during the inter-shot interval; `analyze_experiment_session.py` also chronologically cross-matches `SHOT -> HIT` up to `+0.25 s` so longer-range ballistic flight times register `hit_target=1`).
+- **`raw_pulldown_pitch`:** Positive (`+deg`) values denote downward mouse compensation opposing upward (`-deg`) weapon kick (`ExperimentTelemetryRecorder` accumulates downward mouse delta during the inter-shot interval; `analyze_experiment_session.py` also chronologically cross-matches `SHOT -> HIT` up to `+0.25 s` so longer-range ballistic flight times register `hit_target=1`).
 
 ### E. `Summary_*.csv` (`26` Columns)
 `session_id, run_id, match_index, condition_tag, participant_id, display_name, is_human, archetype, difficulty, team, kills, deaths, assists, score, kd, shots, hits, acc_pct, headshots, hs_pct, avg_flick_s, avg_react_s, strafe_flips, crouch_duty, ads_duty, sprint_duty`
 
-### F. `Meta_*.json` (`schemaVersion: 2`)
-Records match identity (`sessionId, runId, matchIndex, conditionTag, scene, mode, label, llmMode, blind, durationSeconds, sampleHz`), active arena spatial bounds (`bounds: {minX, maxX, minZ, maxZ}`), exact row counts (`counts: {ticks, events, flicks, recoilShots}`), and `InvasionFramerate`-style `frameDelivery`:
+### F. `Meta_*.json` (`schemaVersion: 3`)
+Records match identity (`sessionId, runId, matchIndex, conditionTag, scene, mode, label, llmMode, blind, durationSeconds`), configured vs real sample rate (`sampleHz, measuredSampleHz`), player `inputSettings` (`mouseSensitivity, adsSensitivityMult, fov, invertY`), active arena spatial bounds (`bounds: {minX, maxX, minZ, maxZ}`), exact row counts (`counts: {ticks, events, flicks, recoilShots}`), and `InvasionFramerate`-style `frameDelivery`:
 ```json
 "frameDelivery": {
   "frameCount": 6414,

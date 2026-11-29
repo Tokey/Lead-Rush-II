@@ -72,7 +72,11 @@ namespace LR2.EditorTools
                 railTopY = 0.0445f,
                 scopeZRange = new Vector2(-0.08f, 0.22f),
                 mountZ = 0.015f,
-                ironAimPos = new Vector3(0f, 0.0570f, -0.183f),
+                // B180: the eye sat 28.5 mm behind the rear aperture (z -0.183), inside the camera's 30 mm near clip plane, so the
+                // plane cut the aperture in every ADS frame and deeper when strafing, backing up or firing (measured with
+                // aim-audit clip). At -0.213 the nearest surface (the receiver's rear end) was 47 mm away at rest but 32 mm going
+                // into ADS while backing up and firing; at -0.228 it keeps 30 mm (near plane) + the worst motion + margin.
+                ironAimPos = new Vector3(0f, 0.0570f, -0.228f),
                 removeHalfX = 0.022f,
                 frontZMin = 0.275f, frontZMax = 0.355f, frontYCut = 0.0435f,
                 rearZMin = -0.175f, rearZMax = -0.090f, rearYCut = 0.0438f,
@@ -85,7 +89,9 @@ namespace LR2.EditorTools
                 railTopY = 0.0455f,
                 scopeZRange = new Vector2(-0.16f, 0.14f),
                 mountZ = -0.020f,
-                ironAimPos = new Vector3(0f, 0.0520f, -0.190f),
+                // B180: the receiver's rear top (z -0.168, 9 mm under the sight line) was 22 mm from the eye at -0.190, inside
+                // the 30 mm near clip plane in every ADS frame (hidden before by the clearance audit's bake-scale bug)
+                ironAimPos = new Vector3(0f, 0.0520f, -0.226f),
                 removeHalfX = 0.022f,
                 frontZMin = 0.430f, frontZMax = 0.515f, frontYCut = 0.0260f,
                 rearZMin = 0.020f, rearZMax = 0.170f, rearYCut = 0.0440f,
@@ -137,7 +143,9 @@ namespace LR2.EditorTools
                 key = "RedDot",
                 prefabPath = "Assets/KinemationDemo/Meshes/Attachments/Reddot/RedDot.prefab",
                 zOffset = 0.015f, ySink = 0.0028f, xOffset = 0f,
-                eyeReliefBehindRear = 0.130f, fovZoom = 0.82f, sensitivity = 0.88f,
+                // B180: +30 mm; at 0.130 the rail behind the sight came within 21-32 mm of the eye when backing up and firing
+                // (the FAL's tall mount swings its rear 24 mm toward the eye when the muzzle kicks up)
+                eyeReliefBehindRear = 0.160f, fovZoom = 0.82f, sensitivity = 0.88f,
                 isDovetail1P29 = false, isPip = false
             },
             new OpticTemplateSpec
@@ -489,7 +497,12 @@ namespace LR2.EditorTools
                             apTf.SetParent(inst.transform, false);
                             sa.aimPoint = apTf;
                         }
-                        float apZ = Mathf.Clamp(scopeRearZ - os.eyeReliefBehindRear, -0.32f, -0.10f);
+                        // B180: the red dot's eye never sits further forward than 13.5 cm behind the gun root (was 10 cm: three of
+                        // the four red dots were clamped there with the rail behind the sight 40-45 mm from the eye, and backing up
+                        // while firing brought it to 21-32 mm, through or right at the 30 mm near clip plane). The other optics keep
+                        // their eye points (57-121 mm from the nearest surface in the same audit).
+                        float apZMax = os.key == "RedDot" ? -0.135f : -0.10f;
+                        float apZ = Mathf.Clamp(scopeRearZ - os.eyeReliefBehindRear, -0.32f, apZMax);
                         apTf.position = new Vector3(winCenter.x, winCenter.y, apZ);
                         apTf.rotation = Quaternion.identity;
 

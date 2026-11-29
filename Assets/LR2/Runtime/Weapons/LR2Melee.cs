@@ -49,7 +49,7 @@ namespace LR2.Weapons
             if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorProfile(gameObject);
             _hitAt = -1f;
             if (equipClip != null && _playables != null) _playables.PlayAnimation(equipClip);
-            else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.OwnMotion(equipMotion));
+            else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.OwnMotion(equipMotion, true));
             _nextAttack = Time.time + Mathf.Max(meleeAttackDelay, 0.25f);
         }
 

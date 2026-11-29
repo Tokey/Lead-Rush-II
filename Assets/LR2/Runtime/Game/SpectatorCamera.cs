@@ -23,6 +23,8 @@ namespace LR2.Game
         /// <summary>The followed soldier (null in free cam): the HUD binds to it.</summary>
         public static Combatant Target => Instance != null && Instance._mode != ViewMode.Free ? Instance._target : null;
         public static bool HideCrosshair => Instance != null && Instance._mode != ViewMode.Eye;
+        public ViewMode CurrentView => _mode;
+        public Camera Cam => _cam;
 
         private Camera _cam;
         private Combatant _target;
@@ -282,7 +284,7 @@ namespace LR2.Game
             }
 
             GUI.Label(new Rect(0f, 1080f - 40f, w, 24f),
-                "LMB / RMB  switch soldier     V  chase / eye / free     SPACE  auto director     SCROLL  zoom     ESC  menu", _hint);
+                "LMB / RMB  switch soldier     V  chase / eye / free     SPACE  auto director     F3  AI HUD     SCROLL  zoom     ESC  menu", _hint);
         }
     }
 }

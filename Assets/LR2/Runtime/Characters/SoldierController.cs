@@ -132,6 +132,12 @@ namespace LR2.Characters
         private const float SprintWeightTau = 0.06f; // ~95 % in 0.18 s
         private float _lookWeight = 1f, _stabWeight = 1f, _playablesWeight = 1f;
         private float _lookTarget = 1f, _stabTarget = 1f;
+        private float _playablesWeightVelocity;
+        private const float PlayablesSmoothTime = 0.07f; // ~95 % in 0.17 s, like SprintWeightTau, from rest
+
+        /// <summary>The IK motion most recently linked for this soldier (equip, aim, stop, lean...) and when; read by QA traces.</summary>
+        public string LastIkMotion { get; private set; } = "";
+        public float LastIkMotionTime { get; private set; }
 
         /// <summary>FullBodyWeight as LR2 applies it (D57): the Animator curve, but only while sprinting, prone or sliding.</summary>
         public float FullBodyWeightEffective { get; private set; }
@@ -156,7 +162,7 @@ namespace LR2.Characters
         private int _sensIndex = -1;
         private bool _initialized;
         private float _nextHurtVoiceAt;
-        private IkMotionLayerSettings _runtimeAimingMotion;
+        private IkMotionLayerSettings _runtimeAimingMotion, _runtimeAimingMotionOut;
         // B136: Kinemation demo features
         private bool _editingAttachments;
         private bool _throwing, _grenadeReleased;
@@ -197,6 +203,7 @@ namespace LR2.Characters
         };
         /// <summary>Seconds for the FullBodyWeight / ProneWeight gates to open or close (D57).</summary>
         private const float CurveGateSeconds = 0.25f;
+        private const float ProneFullBodySeconds = 0.3f;
 
         // ------------------------------------------------------------------ lifecycle
         private void Awake()
@@ -243,6 +250,7 @@ namespace LR2.Characters
             ClearHeldGrenade();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
             if (_runtimeAimingMotion != null) Destroy(_runtimeAimingMotion);
+            if (_runtimeAimingMotionOut != null) Destroy(_runtimeAimingMotionOut);
             foreach (var m in _ownMotions.Values) if (m != null) Destroy(m);
             _ownMotions.Clear();
         }
@@ -474,6 +482,12 @@ namespace LR2.Characters
                 _input.look = look;
             }
 
+            if (_deferredMotion != null && Time.frameCount - _lifeStartFrame >= 2)
+            {
+                var motion = _deferredMotion;
+                _deferredMotion = null;
+                PlayTransitionMotion(motion);
+            }
             UpdateLook();
             UpdateAim(); // before the gun ticks: a shot fired this frame must use this frame's look, not last frame's
             UpdateActions();
@@ -484,7 +498,10 @@ namespace LR2.Characters
             float fullBody = FullBodyWeightEffective;
             float playablesTarget = IsSprinting ? Mathf.Max(0.78f, 1f - fullBody * 0.22f) : (1f - fullBody);
             float ease = 1f - Mathf.Exp(-Time.deltaTime / SprintWeightTau);
-            _playablesWeight = Mathf.Lerp(_playablesWeight, playablesTarget, ease);
+            // 11-27: when a sprint ends the target drops from 0.78 to about 0 while the sprint pose fades, then climbs back to
+            // 1. An exponential ease starts that drop at full speed, so the gun lurched 4 cm in the first frame of every sprint
+            // stop. A critically damped spring follows the same target in about the same time but starts from rest.
+            _playablesWeight = Mathf.SmoothDamp(_playablesWeight, playablesTarget, ref _playablesWeightVelocity, PlayablesSmoothTime);
             _lookWeight = Mathf.Lerp(_lookWeight, _lookTarget, ease);
             _stabWeight = Mathf.Lerp(_stabWeight, _stabTarget, ease);
             if (UserInput != null)
@@ -494,7 +511,7 @@ namespace LR2.Characters
                 UserInput.SetValue(FPSANames.StabilizationWeight, _stabWeight);
             }
 
-            float adsTime = ActiveFirearm != null ? ActiveFirearm.EffectiveAdsTime : 0.15f;
+            float adsTime = ActiveFirearm != null ? ActiveFirearm.AdsTransitionTime : 0.15f;
             AimBlend = Mathf.MoveTowards(AimBlend, _isAiming ? 1f : 0f, Time.deltaTime / adsTime);
             Movement.IsAimingSlowdown = _isAiming;
 
@@ -714,9 +731,13 @@ namespace LR2.Characters
 
         // ADS settle (11-27). Kinemation's aiming motion tips and rolls the gun by up to 2.7 deg as it comes up. Played at the
         // old rate it ran 2.2x as long as the ADS itself, so the sight was still swinging 10-17 px on screen 0.2 s after
-        // the gun had arrived. It now finishes within 1.5x the ADS time, at 60 % of its size.
+        // the gun had arrived. It now finishes within 1.5x the ADS time at 60 % of its size. Going out, its 6 cm push along
+        // the barrel is cut to 25 %: with the faster ADS-out it carried the gun up to 3 cm past its hip pose. Going in the
+        // push stays, because it settles the sight as it arrives (without it the AK-12's red dot overshot by 12 px).
         private const float AimingMotionAdsMultiple = 1.5f;
-        private const float AimingMotionScale = 0.6f;
+        private const float AimingMotionRotationScale = 0.6f;
+        private const float AimingMotionTranslationScale = 0.6f;
+        private const float AimingMotionOutTranslationScale = 0.25f;
         private const float AimingMotionBlendSeconds = 0.04f;
 
         /// <summary>Kinemation's aiming IK motion, sped up to settle with the gun's ADS time (see AimingMotionAdsMultiple).</summary>
@@ -728,22 +749,35 @@ namespace LR2.Characters
             {
                 _runtimeAimingMotion = Instantiate(ikSrc);
                 _runtimeAimingMotion.hideFlags = HideFlags.HideAndDontSave;
-                ScaleMotion(_runtimeAimingMotion, AimingMotionScale);
+                ScaleMotion(_runtimeAimingMotion, AimingMotionRotationScale, AimingMotionTranslationScale);
+                _runtimeAimingMotionOut = Instantiate(ikSrc);
+                _runtimeAimingMotionOut.name = ikSrc.name + "_Out";
+                _runtimeAimingMotionOut.hideFlags = HideFlags.HideAndDontSave;
+                ScaleMotion(_runtimeAimingMotionOut, AimingMotionRotationScale, AimingMotionOutTranslationScale);
             }
-            float adsTime = ActiveFirearm != null ? ActiveFirearm.EffectiveAdsTime : 0.15f;
+            var motion = _isAiming ? _runtimeAimingMotion : _runtimeAimingMotionOut;
+            float adsTime = ActiveFirearm != null ? ActiveFirearm.AdsTransitionTime : 0.15f;
             // the curves run over playback 0..1, so the motion lasts 1 / playRate seconds
             float targetRate = Mathf.Clamp(1f / (adsTime * AimingMotionAdsMultiple), 2f, 8f);
-            _runtimeAimingMotion.playRate = targetRate;
-            // blendTime is in playback units too: blend from the previous motion over the same time at every rate
-            _runtimeAimingMotion.blendTime = Mathf.Clamp(AimingMotionBlendSeconds * targetRate, 0.05f, 0.3f);
-            PlayTransitionMotion(_runtimeAimingMotion);
+            motion.playRate = targetRate;
+            // blendTime is in playback units too: blend from the previous motion over the same time at every rate. While the
+            // equip motion is still raising the gun (up to 36 deg and 23 cm off), a 40 ms blend swung it into place in four
+            // frames (ADS right after a weapon switch or a respawn, 11-27); blend over the ADS time then.
+            float blendSeconds = Time.time < _raiseUntil ? Mathf.Max(AimingMotionBlendSeconds, adsTime) : AimingMotionBlendSeconds;
+            motion.blendTime = Mathf.Clamp(blendSeconds * targetRate, 0.05f, 1f);
+            PlayTransitionMotion(motion);
         }
 
         /// <summary>Scales a motion's rotation and translation curves (keys and tangents). For this soldier's own copy only.</summary>
-        private static void ScaleMotion(IkMotionLayerSettings motion, float scale)
+        private static void ScaleMotion(IkMotionLayerSettings motion, float rotationScale, float translationScale)
         {
-            foreach (var curve in new[] { motion.rotationCurves.x, motion.rotationCurves.y, motion.rotationCurves.z,
-                                          motion.translationCurves.x, motion.translationCurves.y, motion.translationCurves.z })
+            ScaleCurves(rotationScale, motion.rotationCurves.x, motion.rotationCurves.y, motion.rotationCurves.z);
+            ScaleCurves(translationScale, motion.translationCurves.x, motion.translationCurves.y, motion.translationCurves.z);
+        }
+
+        private static void ScaleCurves(float scale, params AnimationCurve[] curves)
+        {
+            foreach (var curve in curves)
             {
                 if (curve == null) continue;
                 var keys = curve.keys;
@@ -940,7 +974,23 @@ namespace LR2.Characters
         private void PlayTransitionMotion(FPSAnimatorLayerSettings layerSettings)
         {
             if (layerSettings == null || FPSAnimator == null) return;
+            // 11-27: a motion linked blends from the result Kinemation's motion layer last read back from its job. In the first
+            // two frames of a new life that is still the result from before death, so ADS held through a respawn swapped the
+            // equip motion for the aiming motion with a 36 deg / 23 cm jump. Such a motion waits until the equip motion has
+            // been drawn once (see Update).
+            if (Time.frameCount - _lifeStartFrame < 2) { _deferredMotion = layerSettings; return; }
             FPSAnimator.LinkAnimatorLayer(layerSettings is IkMotionLayerSettings ik ? OwnMotion(ik) : layerSettings);
+        }
+
+        private int _lifeStartFrame = -10;
+        private FPSAnimatorLayerSettings _deferredMotion;
+        private float _raiseUntil;
+
+        /// <summary>How long an IK motion plays (its curves run over playback 0..length at playRate per second).</summary>
+        private static float MotionSeconds(IkMotionLayerSettings motion)
+        {
+            float length = Mathf.Max(motion.rotationCurves.GetCurveLength(), motion.translationCurves.GetCurveLength());
+            return length / Mathf.Max(0.1f, motion.playRate);
         }
 
         /// <summary>
@@ -960,8 +1010,22 @@ namespace LR2.Characters
         /// bench showed exactly that: the gun's rotation relative to the head jumping for one frame and back, mostly in combat.
         /// Each soldier now plays its own copy of every motion (own curve objects), so a curve is only ever read by one job.
         /// </summary>
-        public IkMotionLayerSettings OwnMotion(IkMotionLayerSettings shared)
+        public IkMotionLayerSettings OwnMotion(IkMotionLayerSettings shared) => OwnMotion(shared, false);
+
+        /// <summary>
+        /// <paramref name="isRaise"/>: the equip motion that brings the gun up from below (items pass true when they are
+        /// equipped). PlayAimingMotion blends more slowly while it is still playing.
+        /// </summary>
+        public IkMotionLayerSettings OwnMotion(IkMotionLayerSettings shared, bool isRaise)
         {
+            if (shared != null)
+            {
+                LastIkMotion = shared.name;
+                LastIkMotionTime = Time.time;
+                _raiseUntil = isRaise ? Time.time + MotionSeconds(shared) : 0f;
+                // a motion linked now (equip, unequip) is newer than one still waiting out the first frames of a life
+                _deferredMotion = null;
+            }
             if (shared == null || !PerSoldierIkMotions) return shared;
             if (_ownMotions.TryGetValue(shared, out var own) && own != null) return own;
             if (shared.hideFlags == HideFlags.HideAndDontSave) return shared; // already a runtime copy (the ADS-rate aiming motion)
@@ -1059,7 +1123,12 @@ namespace LR2.Characters
             float step = Time.deltaTime / CurveGateSeconds;
             _fullBodyGate = Mathf.MoveTowards(_fullBodyGate, armsFollowBody ? 1f : 0f, step);
             _proneGate = Mathf.MoveTowards(_proneGate, proneMotion ? 1f : 0f, step);
-            FullBodyWeightEffective = Mathf.Clamp01(rawFullBody) * _fullBodyGate;
+            float fullBody = Mathf.Clamp01(rawFullBody) * _fullBodyGate;
+            // 11-27: prone, the crawl clip takes FullBodyWeight from 0 to 1 in about 7 frames, which swung the gun from the aim
+            // line into the crawl carry (77 deg) at 10 deg and 5.5 cm per frame. Prone changes ease over ProneFullBodySeconds.
+            FullBodyWeightEffective = proneMotion
+                ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / ProneFullBodySeconds)
+                : fullBody;
             ProneWeightEffective = Mathf.Clamp01(rawProne) * _proneGate;
             if (_lr2Playables != null)
             {
@@ -1077,6 +1146,7 @@ namespace LR2.Characters
         private void ResetAnimationState()
         {
             _lookWeight = _lookTarget = _stabWeight = _stabTarget = _playablesWeight = 1f; // a new life starts settled
+            _playablesWeightVelocity = 0f;
             _lastLean = 0f;
             if (UserInput != null)
             {
@@ -1285,6 +1355,27 @@ namespace LR2.Characters
             Movement.Teleport(position);
         }
 
+        /// <summary>
+        /// B173 and the respawn pop (11-27). Kinemation's layer jobs stay frozen while the soldier is dead (FPSAnimator is
+        /// disabled), and the respawn frame was drawn with the data they had at death: a soldier who died aiming came back at
+        /// the sight (ADS weight 0.9) and dropped over 0.15 s, and the equip motion's lowered start pose appeared one frame
+        /// late, a 36 deg / 23 cm jump. This snaps the ADS weight to the hip and updates every layer once, so the first frame
+        /// of the new life already shows the equip motion from its start. If FPSAnimator's own Update also runs this frame,
+        /// the layers simply advance one extra frame.
+        /// </summary>
+        private void RefreshKinemationForNewLife()
+        {
+            // Every gun, not only the one equipped now: a soldier who died aiming another slot (the pistol) comes back with
+            // the rifle, and the respawn frame is still drawn by the old gun's layers, which the rifle's profile then blends
+            // from. A gun's normal ADS speed is set again when it is next equipped.
+            foreach (var item in _items)
+                if (item is LR2Firearm gun) gun.SnapAdsToHip();
+            var bones = GetComponent<FPSBoneController>();
+            if (bones != null && FPSAnimator != null && FPSAnimator.isActiveAndEnabled) bones.UpdateController();
+            _lifeStartFrame = Time.frameCount;
+            _deferredMotion = null;
+        }
+
         /// <summary>Revives the soldier at a spawn: health, ammo, pose, controls, camera.</summary>
         public void Respawn(Vector3 position, float yaw)
         {
@@ -1325,6 +1416,7 @@ namespace LR2.Characters
             EquipImmediate(0);
             ForceResetAimState();
             ResetAnimationState();
+            RefreshKinemationForNewLife();
             if (Combatant != null) Combatant.SpawnTime = Time.time;
             ConfigureRole();
             Respawned?.Invoke(this);

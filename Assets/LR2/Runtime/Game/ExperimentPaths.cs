@@ -194,6 +194,7 @@ namespace LR2.Game
                 Add("lr2.mouseSensitivity", LR2Settings.MouseSensitivity.ToString("0.###", inv));
                 Add("lr2.adsSensitivityMult", LR2Settings.AdsSensitivityMultiplier.ToString("0.###", inv));
                 Add("lr2.fov", LR2Settings.FieldOfView.ToString("0.#", inv));
+                Add("lr2.invertY", LR2Settings.InvertY);
                 Add("lr2.upscalerMode", LR2Settings.UpscalerMode);
                 Add("lr2.recordTelemetry", LR2Settings.RecordTelemetry);
 

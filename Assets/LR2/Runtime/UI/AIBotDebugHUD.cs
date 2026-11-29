@@ -1,0 +1,1276 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using LR2.AI;
+using LR2.AI.LLM;
+using LR2.Combat;
+using LR2.Core;
+using LR2.FX;
+using LR2.Game;
+using LR2.World;
+using TMPro;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace LR2.UI
+{
+    /// <summary>
+    /// B181: Comprehensive toggleable AI vs AI debug HUD ("see what the bot sees and thinks").
+    /// Cycles Off -> Followed Bot -> All Bots via F3 (or Settings -> AI DEBUG HUD) when spectating
+    /// or when <c>-lr2BotDebugHud</c> is passed. Strictly read-only on bot logic, zero per-frame GC,
+    /// and hides automatically during killcams, pauses, and end screens.
+    /// </summary>
+    [DefaultExecutionOrder(650)]
+    public class AIBotDebugHUD : MonoBehaviour
+    {
+        public static AIBotDebugHUD Instance { get; private set; }
+        public static readonly bool DevFlagRequested = HasCliFlag("-lr2BotDebugHud");
+
+        private const int ConeSegments = 20;
+        private const int MaxBadgePool = 20;
+        private const int MaxPathCorners = 64;
+        private const int GoalTimelineMax = 8;
+        private const float PanelRefreshInterval = 1f / 15f; // 15 Hz panel text refresh; world lines update every frame
+        private const float MaxOtherBadgeDist = 75f;
+
+        // Public read-only metrics for LR2BotHudAudit verification
+        public float LastFrameCostMs { get; private set; }
+        public long LastOffAllocBytes { get; private set; }
+        public int ActiveLineCount { get; private set; }
+        public int ActiveBadgeCount { get; private set; }
+        public bool IsOverlayVisible { get; private set; }
+        public bool IsCanvasEnabled => _canvas != null && _canvas.enabled;
+        public int ActiveLinePoolEnabledCount { get { int n = 0; for (int i = 0; i < _linePool.Count; i++) if (_linePool[i] != null && _linePool[i].gameObject.activeSelf) n++; return n; } }
+        public int ActiveBadgePoolEnabledCount { get { int n = 0; for (int i = 0; i < _badgePool.Count; i++) if (_badgePool[i].root != null && _badgePool[i].root.activeSelf) n++; return n; } }
+        public BotController LastFollowedBot { get; private set; }
+        public Color LastFollowedTargetLosColor { get; private set; }
+        public bool LastFollowedTargetVisible { get; private set; }
+        public bool LastFollowedTargetIsBbTarget { get; private set; }
+        public bool LastFollowedHasTargetThreat { get; private set; }
+        public int LastPathCornerCount { get; private set; }
+        public Vector3 LastPathEnd { get; private set; }
+        public string LastLeftText => _leftText != null ? _leftText.text : "";
+        public string LastRightText => _rightText != null ? _rightText.text : "";
+
+        private Canvas _canvas;
+        private Canvas _badgeCanvas;
+        private CanvasGroup _canvasGroup;
+        private RectTransform _panelRt;
+        private Image _accentStripe;
+        private TMP_Text _headerText;
+        private TMP_Text _leftText;
+        private TMP_Text _rightText;
+        private UITheme _theme;
+        private GameMenuController _menu;
+        private bool _menuLookedUp;
+        private bool _lastMinimapBottom = true;
+
+        private Material _lineMaterial;
+        private Material _lineThroughWallMaterial;
+        private Material _coneMaterial;
+        private Mesh _coneMesh;
+        private GameObject _coneObject;
+        private MeshRenderer _coneRenderer;
+        private readonly Vector3[] _coneVerts = new Vector3[ConeSegments + 2];
+        private readonly Color32[] _coneColors = new Color32[ConeSegments + 2];
+        private readonly int[] _coneTris = new int[ConeSegments * 3];
+
+        private sealed class BadgeSlot
+        {
+            public GameObject root;
+            public RectTransform rt;
+            public TMP_Text txt;
+            public BotController lastBot;
+        }
+
+        private sealed class CachedPathEntry
+        {
+            public readonly NavMeshPath path = new NavMeshPath();
+            public readonly Vector3[] corners = new Vector3[MaxPathCorners];
+            public int count;
+            public Vector3 lastDest;
+            public float nextRefreshAt;
+        }
+
+        private readonly List<LineRenderer> _linePool = new List<LineRenderer>(64);
+        private readonly List<BadgeSlot> _badgePool = new List<BadgeSlot>(MaxBadgePool);
+        private readonly Dictionary<EntityId, CachedPathEntry> _cachedPaths = new Dictionary<EntityId, CachedPathEntry>(24);
+        private readonly Dictionary<EntityId, BotController> _botCompCache = new Dictionary<EntityId, BotController>(24);
+        private readonly Dictionary<EntityId, string> _name14Cache = new Dictionary<EntityId, string>(32);
+        private readonly Dictionary<EntityId, string> _name18Cache = new Dictionary<EntityId, string>(32);
+        private readonly Dictionary<EntityId, string> _name22Cache = new Dictionary<EntityId, string>(32);
+        private readonly Dictionary<EntityId, string> _diffTagCache = new Dictionary<EntityId, string>(8);
+        private int _usedLines;
+        private int _prevUsedLines;
+        private int _usedBadges;
+        private int _prevUsedBadges;
+        private int _pathRefreshStagger;
+        private int _pathCalcsThisFrame;
+
+        private readonly Vector3[] _ringVerts = new Vector3[17];
+        private readonly Vector3[] _workPts = new Vector3[MaxPathCorners];
+        private readonly List<ThreatRecord> _threatScratch = new List<ThreatRecord>(16);
+        private readonly List<BotController> _botsScratch = new List<BotController>(24);
+        private readonly StringBuilder _sbHeader = new StringBuilder(160);
+        private readonly StringBuilder _sbLeft = new StringBuilder(2048);
+        private readonly StringBuilder _sbRight = new StringBuilder(2048);
+        private readonly StringBuilder _sbBadge = new StringBuilder(96);
+        private readonly Stopwatch _sw = new Stopwatch();
+        private float _nextPanelRefresh;
+        private float _nextBadgeRefresh;
+        private bool _refreshBadgesThisFrame;
+        private float _matchStartTime = -1f;
+        private bool _hiddenState = true;
+        private static bool _cliInitApplied;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Instance = null;
+            _cliInitApplied = false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Boot()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            TryCreate();
+        }
+
+        private static void OnSceneLoaded(Scene s, LoadSceneMode m) => TryCreate();
+
+        private static void TryCreate()
+        {
+            if (SceneManager.GetActiveScene().name == LR2Session.MenuScene) return;
+            if (FindAnyObjectByType<AIBotDebugHUD>() != null) return;
+            var go = new GameObject("[LR2 AIBotDebugHUD]");
+            go.AddComponent<AIBotDebugHUD>();
+        }
+
+        private static bool HasCliFlag(string flag)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        private static int ParseCliMode()
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (!string.Equals(args[i], "-lr2BotDebugHud", StringComparison.OrdinalIgnoreCase)) continue;
+                if (i + 1 < args.Length && int.TryParse(args[i + 1], out int parsed))
+                    return Mathf.Clamp(parsed, 0, 2);
+                return 1;
+            }
+            return -1;
+        }
+
+        public static void SetModeForAudit(int mode) => LR2Settings.BotDebugHudCliOverride = mode < 0 ? -1 : Mathf.Clamp(mode, 0, 2);
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            Instance = this;
+            if (!_cliInitApplied)
+            {
+                _cliInitApplied = true;
+                int cliMode = ParseCliMode();
+                if (cliMode >= 0) LR2Settings.BotDebugHudCliOverride = cliMode;
+            }
+            SceneManager.sceneLoaded -= OnInstanceSceneLoaded;
+            SceneManager.sceneLoaded += OnInstanceSceneLoaded;
+            _theme = Resources.Load<UITheme>("LR2/UITheme");
+            BuildPanel();
+            BuildMaterialsAndCone();
+            HideAll(force: true);
+        }
+
+        private void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= OnInstanceSceneLoaded;
+            if (Instance == this) Instance = null;
+            if (_coneMesh != null) Destroy(_coneMesh);
+            if (_lineMaterial != null) Destroy(_lineMaterial);
+            if (_lineThroughWallMaterial != null) Destroy(_lineThroughWallMaterial);
+            if (_coneMaterial != null) Destroy(_coneMaterial);
+        }
+
+        private void OnInstanceSceneLoaded(Scene s, LoadSceneMode m)
+        {
+            _menu = null;
+            _menuLookedUp = false;
+            _cachedPaths.Clear();
+            _botCompCache.Clear();
+            _name14Cache.Clear();
+            _name18Cache.Clear();
+            _name22Cache.Clear();
+            _diffTagCache.Clear();
+            _matchStartTime = -1f;
+        }
+
+        private bool IsAllowedInScene()
+        {
+            if (MatchManager.Instance == null) return false;
+            return DevFlagRequested || SpectatorCamera.Instance != null || (SkirmishSetup.Active && SkirmishSetup.PlayerSpectates);
+        }
+
+        private void LateUpdate()
+        {
+            long allocStart = GC.GetAllocatedBytesForCurrentThread();
+            bool f3Pressed = Keyboard.current != null && Keyboard.current.f3Key.wasPressedThisFrame;
+            int mode = LR2Settings.BotDebugHudMode;
+
+            if (mode <= 0 && !f3Pressed)
+            {
+                if (!_hiddenState) HideAll(force: false);
+                LastFrameCostMs = 0f;
+                LastOffAllocBytes = GC.GetAllocatedBytesForCurrentThread() - allocStart;
+                return;
+            }
+
+            if (!_menuLookedUp)
+            {
+                _menuLookedUp = true;
+                _menu = FindAnyObjectByType<GameMenuController>();
+            }
+            bool paused = _menu != null && _menu.IsPaused;
+            var mm = MatchManager.Instance;
+            bool ended = mm != null && mm.State == MatchState.Ended;
+            bool allowed = IsAllowedInScene();
+
+            if (allowed && !paused && !ended && f3Pressed)
+            {
+                LR2Settings.BotDebugHudMode = (mode + 1) % 3;
+                mode = LR2Settings.BotDebugHudMode;
+            }
+
+            if (mode <= 0 || !allowed || paused || ended || KillcamDirector.IsPlaying)
+            {
+                HideAll(force: false);
+                LastFrameCostMs = 0f;
+                LastOffAllocBytes = GC.GetAllocatedBytesForCurrentThread() - allocStart;
+                return;
+            }
+
+            _sw.Restart();
+            _usedLines = 0;
+            _usedBadges = 0;
+            IsOverlayVisible = true;
+            _hiddenState = false;
+            if (_canvas != null && !_canvas.enabled) _canvas.enabled = true;
+            if (_badgeCanvas != null)
+            {
+                bool needBadgeCanvas = mode >= 2;
+                if (_badgeCanvas.enabled != needBadgeCanvas) _badgeCanvas.enabled = needBadgeCanvas;
+            }
+            if (_canvasGroup != null) _canvasGroup.alpha = 1f;
+
+            if (_matchStartTime < 0f && mm != null && mm.State == MatchState.Playing)
+            {
+                float elapsed = mm.Settings != null ? Mathf.Max(0f, mm.Settings.timeLimitSeconds - mm.TimeRemaining) : 0f;
+                _matchStartTime = Time.time - elapsed;
+            }
+
+            ApplyDockPosition();
+            CollectBots(_botsScratch);
+            BotController followed = ResolveFollowedBot(_botsScratch);
+            LastFollowedBot = followed;
+            LastFollowedHasTargetThreat = false;
+            LastFollowedTargetIsBbTarget = false;
+            LastFollowedTargetVisible = false;
+            LastFollowedTargetLosColor = Color.clear;
+            LastPathCornerCount = 0;
+
+            float unscaledNow = Time.unscaledTime;
+            _refreshBadgesThisFrame = mode >= 2 && unscaledNow >= _nextBadgeRefresh;
+            if (_refreshBadgesThisFrame) _nextBadgeRefresh = unscaledNow + PanelRefreshInterval;
+            _pathCalcsThisFrame = 0;
+
+            Camera cam = ResolveCamera();
+            if (followed != null)
+            {
+                DrawFollowedBotWorld(followed);
+                if (mode >= 2)
+                    DrawOtherBots(_botsScratch, followed, cam);
+                if (unscaledNow >= _nextPanelRefresh)
+                {
+                    _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
+                    RefreshPanelText(followed, mode);
+                }
+            }
+            else
+            {
+                if (_coneObject != null && _coneObject.activeSelf) _coneObject.SetActive(false);
+                if (mode >= 2)
+                    DrawOtherBots(_botsScratch, null, cam);
+                if (unscaledNow >= _nextPanelRefresh)
+                {
+                    _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
+                    RefreshNoBotPanel(mode, _botsScratch.Count);
+                }
+            }
+
+            HideUnusedPooledVisuals();
+            ActiveLineCount = _usedLines;
+            ActiveBadgeCount = _usedBadges;
+            _sw.Stop();
+            LastFrameCostMs = (float)_sw.Elapsed.TotalMilliseconds;
+            LastOffAllocBytes = 0;
+        }
+
+        private void HideAll(bool force)
+        {
+            if (_hiddenState && !force) return;
+            _hiddenState = true;
+            IsOverlayVisible = false;
+            ActiveLineCount = 0;
+            ActiveBadgeCount = 0;
+            if (_canvas != null) _canvas.enabled = false;
+            if (_badgeCanvas != null) _badgeCanvas.enabled = false;
+            if (_canvasGroup != null) _canvasGroup.alpha = 0f;
+            if (_coneObject != null) _coneObject.SetActive(false);
+            for (int i = 0; i < _linePool.Count; i++)
+                if (_linePool[i] != null && _linePool[i].gameObject.activeSelf) _linePool[i].gameObject.SetActive(false);
+            for (int i = 0; i < _badgePool.Count; i++)
+                if (_badgePool[i].root != null && _badgePool[i].root.activeSelf) _badgePool[i].root.SetActive(false);
+            _prevUsedLines = 0;
+            _prevUsedBadges = 0;
+        }
+
+        private void HideUnusedPooledVisuals()
+        {
+            for (int i = _usedLines; i < _prevUsedLines && i < _linePool.Count; i++)
+                if (_linePool[i] != null) _linePool[i].gameObject.SetActive(false);
+            _prevUsedLines = _usedLines;
+
+            for (int i = _usedBadges; i < _prevUsedBadges && i < _badgePool.Count; i++)
+            {
+                if (_badgePool[i].root != null) _badgePool[i].root.SetActive(false);
+                _badgePool[i].lastBot = null;
+            }
+            _prevUsedBadges = _usedBadges;
+        }
+
+        private static Camera ResolveCamera()
+        {
+            if (SpectatorCamera.Instance != null && SpectatorCamera.Instance.Cam != null)
+                return SpectatorCamera.Instance.Cam;
+            return Camera.main;
+        }
+
+        private void CollectBots(List<BotController> dst)
+        {
+            dst.Clear();
+            var all = Combatant.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var c = all[i];
+                if (c == null || !c.isActiveAndEnabled || !c.IsBot) continue;
+                EntityId cid = c.GetEntityId();
+                if (!_botCompCache.TryGetValue(cid, out var bot))
+                {
+                    bot = c.GetComponent<BotController>();
+                    _botCompCache[cid] = bot;
+                }
+                if (bot != null) dst.Add(bot);
+            }
+        }
+
+        private BotController ResolveFollowedBot(List<BotController> bots)
+        {
+            var specTarget = SpectatorCamera.Target;
+            if (specTarget != null)
+            {
+                var bc = specTarget.GetComponent<BotController>();
+                if (bc != null) return bc;
+            }
+            if (LastFollowedBot != null && LastFollowedBot.isActiveAndEnabled && LastFollowedBot.Soldier != null && !LastFollowedBot.Soldier.IsDead)
+                return LastFollowedBot;
+            for (int i = 0; i < bots.Count; i++)
+                if (bots[i].Soldier != null && !bots[i].Soldier.IsDead) return bots[i];
+            return bots.Count > 0 ? bots[0] : null;
+        }
+
+        // ------------------------------------------------------------------ world overlays
+        private void DrawFollowedBotWorld(BotController bot)
+        {
+            _threatScratch.Clear();
+            var soldier = bot.Soldier;
+            if (soldier == null || soldier.IsDead)
+            {
+                if (_coneObject != null && _coneObject.activeSelf) _coneObject.SetActive(false);
+                return;
+            }
+
+            var bb = bot.Blackboard;
+            var intent = bot.Intent;
+            Vector3 eye = soldier.EyeTransform != null ? soldier.EyeTransform.position : bot.transform.position + Vector3.up * 1.62f;
+            bool inEyeView = SpectatorCamera.Instance != null && SpectatorCamera.Instance.CurrentView == SpectatorCamera.ViewMode.Eye;
+
+            // 1. NavMesh Path + destination marker (zero-alloc cached path refreshed at 5 Hz, live corner 0)
+            if (TryGetBotPathCorners(bot, isFollowed: true, out var pathPts, out int count))
+            {
+                LastPathCornerCount = count;
+                LastPathEnd = pathPts[count - 1];
+                for (int i = 0; i < count; i++)
+                    _workPts[i] = pathPts[i] + Vector3.up * 0.08f;
+                DrawPolyline(_workPts, count, new Color(0.18f, 0.90f, 1.0f, 0.90f), 0.042f);
+                DrawGroundRing(LastPathEnd + Vector3.up * 0.08f, 0.42f, new Color(0.18f, 0.90f, 1.0f, 0.95f), 0.032f);
+            }
+            if (intent.hasDestination)
+            {
+                Vector3 dest = intent.destination + Vector3.up * 0.07f;
+                DrawGroundRing(dest, 0.28f, new Color(0.32f, 1.0f, 0.48f, 0.92f), 0.028f);
+                DrawSegment(dest, dest + Vector3.up * 0.95f, new Color(0.32f, 1.0f, 0.48f, 0.72f), 0.025f);
+            }
+
+            // 2. View cone on the ground
+            DrawViewCone(bot, bb);
+
+            // 3. Lines of sight to all known threats (green=visible, red=engaging, amber=remembered; skip self-eye lines in Eye view to avoid near-clip quads)
+            if (bot.Perception != null)
+            {
+                bot.Perception.CopyThreatsNonAlloc(_threatScratch);
+                for (int i = 0; i < _threatScratch.Count; i++)
+                {
+                    var tr = _threatScratch[i];
+                    if (tr == null || tr.combatant == null || !tr.combatant.IsAlive) continue;
+                    bool engagingThis = tr.visible && tr.combatant == bb.target && intent.allowFire;
+                    Color losCol = engagingThis ? new Color(1.0f, 0.22f, 0.20f, 0.96f)
+                                 : tr.visible     ? new Color(0.20f, 0.98f, 0.42f, 0.92f)
+                                                  : new Color(1.0f, 0.70f, 0.14f, 0.85f);
+                    Vector3 dstPt = tr.visible ? tr.combatant.ChestPosition : tr.lastKnownPosition + Vector3.up * 1.25f;
+                    if (!inEyeView)
+                        DrawSegment(eye, dstPt, losCol, engagingThis ? 0.036f : 0.026f, throughWall: true);
+                    if (!tr.visible || inEyeView)
+                        DrawDiamond(tr.visible ? dstPt : tr.lastKnownPosition + Vector3.up * 1.15f, 0.30f, losCol, 0.024f, throughWall: true);
+                    if (tr.combatant == bb.target)
+                    {
+                        LastFollowedHasTargetThreat = true;
+                        LastFollowedTargetIsBbTarget = true;
+                        LastFollowedTargetVisible = tr.visible;
+                        LastFollowedTargetLosColor = losCol;
+                    }
+                    else if (!LastFollowedHasTargetThreat)
+                    {
+                        LastFollowedHasTargetThreat = true;
+                        LastFollowedTargetIsBbTarget = false;
+                        LastFollowedTargetVisible = tr.visible;
+                        LastFollowedTargetLosColor = losCol;
+                    }
+                }
+            }
+
+            // 4. Muzzle aim ray, current aim point vs true target position (uncapped range), error segment, and look point
+            var gun = soldier.ActiveFirearm;
+            Vector3 muzzleStart = gun != null && gun.Muzzle != null ? gun.Muzzle.position : soldier.AimOrigin;
+            bool hasLiveTarget = bb.target != null && bb.targetVisible && bb.target.IsAlive;
+            Vector3 truePt = hasLiveTarget ? (bot.DebugAimingAtHead ? bb.target.HeadPosition : bb.target.ChestPosition) : Vector3.zero;
+            float rayLen = hasLiveTarget
+                ? Mathf.Max(2f, Vector3.Distance(soldier.AimOrigin, truePt))
+                : (bb.target != null && bb.targetDistance > 1f ? Mathf.Max(2f, bb.targetDistance) : 18f);
+            Vector3 aimDir = soldier.AimDirection.sqrMagnitude > 0.01f ? soldier.AimDirection.normalized : bot.transform.forward;
+            Vector3 aimPointAtDist = soldier.AimOrigin + aimDir * rayLen;
+            if (!inEyeView)
+            {
+                Color rayCol = bot.LastInputFire ? new Color(1.0f, 0.42f, 0.25f, 0.92f) : new Color(0.95f, 0.97f, 1.0f, 0.75f);
+                DrawSegment(muzzleStart, aimPointAtDist, rayCol, 0.018f);
+            }
+            if (hasLiveTarget)
+            {
+                DrawCross3D(aimPointAtDist, 0.18f, new Color(0.35f, 0.95f, 1.0f, 0.96f), 0.022f, throughWall: true);
+                DrawDiamond(truePt, 0.20f, new Color(1.0f, 0.24f, 0.28f, 0.96f), 0.024f, throughWall: true);
+                DrawSegment(aimPointAtDist, truePt, new Color(1.0f, 0.85f, 0.30f, 0.85f), 0.016f, throughWall: true);
+            }
+            if (bot.DebugHasLookPoint)
+            {
+                Color lookCol = new Color(0.55f, 0.78f, 1.0f, 0.78f);
+                DrawDiamond(bot.DebugLookPoint, 0.18f, lookCol, 0.018f);
+                if (!inEyeView) DrawSegment(eye, bot.DebugLookPoint, new Color(0.55f, 0.78f, 1.0f, 0.35f), 0.012f);
+            }
+
+            // 5. Fading noise marker + under-fire damage direction
+            if (bb.hasNoise)
+            {
+                float age = Time.time - bb.noiseTime;
+                float fade = Mathf.Clamp01(1f - age / 8f);
+                if (fade > 0.02f)
+                {
+                    Color nCol = new Color(1.0f, 0.58f, 0.15f, fade * 0.90f);
+                    float r = Mathf.Lerp(0.55f, 1.45f, 1f - fade);
+                    DrawGroundRing(bb.noisePosition + Vector3.up * 0.08f, r, nCol, 0.028f);
+                    DrawSegment(bb.noisePosition + Vector3.up * 0.08f, bb.noisePosition + Vector3.up * 0.85f, nCol, 0.022f);
+                }
+            }
+            if (!inEyeView && (bb.recentlyDamaged || bb.underFire) && bb.lastDamageDirection.sqrMagnitude > 0.001f)
+            {
+                Vector3 chest = bot.transform.position + Vector3.up * 1.32f;
+                Vector3 d = bb.lastDamageDirection.normalized;
+                DrawSegment(chest, chest - d * 1.4f, new Color(1.0f, 0.14f, 0.18f, 0.95f), 0.036f, throughWall: true);
+            }
+        }
+
+        private void DrawViewCone(BotController bot, BotBlackboard bb)
+        {
+            if (_coneObject == null || _coneMesh == null) return;
+            _coneObject.SetActive(true);
+            float fov = bb.difficulty != null ? bb.difficulty.fieldOfView : 110f;
+            float halfRad = fov * 0.5f * Mathf.Deg2Rad;
+            float range = Mathf.Min(bb.difficulty != null ? bb.difficulty.visionRange : 70f, 22f);
+            Vector3 basePos = bot.transform.position + Vector3.up * 0.06f;
+            Vector3 fwd = bot.Combatant != null && bot.Combatant.ViewDirection.sqrMagnitude > 0.01f
+                ? bot.Combatant.ViewDirection : bot.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward;
+            fwd.Normalize();
+            float baseYaw = Mathf.Atan2(fwd.x, fwd.z);
+
+            _coneVerts[0] = basePos;
+            for (int i = 0; i <= ConeSegments; i++)
+            {
+                float t = (float)i / ConeSegments;
+                float a = baseYaw + Mathf.Lerp(-halfRad, halfRad, t);
+                Vector3 edge = basePos + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * range;
+                _coneVerts[i + 1] = edge;
+                _workPts[i] = edge;
+            }
+            _coneMesh.vertices = _coneVerts;
+            _coneMesh.RecalculateBounds();
+
+            Color edgeCol = new Color(1.0f, 0.88f, 0.35f, 0.62f);
+            DrawSegment(basePos, _coneVerts[1], edgeCol, 0.022f);
+            DrawSegment(basePos, _coneVerts[ConeSegments + 1], edgeCol, 0.022f);
+            DrawPolyline(_workPts, ConeSegments + 1, new Color(1.0f, 0.88f, 0.35f, 0.42f), 0.020f);
+        }
+
+        private bool TryGetBotPathCorners(BotController bot, bool isFollowed, out Vector3[] corners, out int count)
+        {
+            corners = null;
+            count = 0;
+            var agent = bot != null ? bot.Agent : null;
+            if (agent == null || !agent.isActiveAndEnabled || !agent.isOnNavMesh || !agent.hasPath)
+                return false;
+
+            EntityId id = bot.GetEntityId();
+            if (!_cachedPaths.TryGetValue(id, out var entry))
+            {
+                entry = new CachedPathEntry();
+                _cachedPaths[id] = entry;
+            }
+
+            Vector3 dest = agent.pathEndPosition;
+            float now = Time.unscaledTime;
+            bool destChanged = (dest - entry.lastDest).sqrMagnitude > (isFollowed ? 0.25f : 0.50f);
+            if ((entry.count < 2 || destChanged || now >= entry.nextRefreshAt) &&
+                !(agent.pathPending && entry.count >= 2) &&
+                (isFollowed || entry.count < 2 || _pathCalcsThisFrame == 0))
+            {
+                _pathCalcsThisFrame++;
+                entry.lastDest = dest;
+                entry.nextRefreshAt = now + (isFollowed ? 0.40f : 0.70f) + ((_pathRefreshStagger++) % 5) * 0.03f;
+                if (agent.CalculatePath(dest, entry.path) && entry.path.status != NavMeshPathStatus.PathInvalid)
+                    entry.count = entry.path.GetCornersNonAlloc(entry.corners);
+                else
+                    entry.count = 0;
+            }
+
+            if (entry.count < 2) return false;
+            entry.corners[0] = agent.nextPosition;
+            while (entry.count > 2 && (entry.corners[1] - entry.corners[0]).sqrMagnitude < 0.64f)
+            {
+                for (int i = 1; i < entry.count - 1; i++) entry.corners[i] = entry.corners[i + 1];
+                entry.count--;
+            }
+            corners = entry.corners;
+            count = entry.count;
+            return true;
+        }
+
+        private void DrawOtherBots(List<BotController> bots, BotController followed, Camera cam)
+        {
+            for (int i = 0; i < bots.Count; i++)
+            {
+                var b = bots[i];
+                if (b == null || b == followed || b.Soldier == null || b.Soldier.IsDead) continue;
+
+                Color teamCol = b.Combatant != null ? TeamUtil.TeamColor(b.Combatant.Team) : Color.white;
+                if (TryGetBotPathCorners(b, isFollowed: false, out var pathPts, out int n))
+                {
+                    for (int k = 0; k < n; k++) _workPts[k] = pathPts[k] + Vector3.up * 0.06f;
+                    DrawPolyline(_workPts, n, new Color(teamCol.r, teamCol.g, teamCol.b, 0.42f), 0.022f);
+                }
+
+                var bb = b.Blackboard;
+                if (bb.target != null && bb.target.IsAlive)
+                {
+                    Vector3 eye = b.Soldier.EyeTransform != null ? b.Soldier.EyeTransform.position : b.transform.position + Vector3.up * 1.6f;
+                    bool engaging = bb.targetVisible && b.Intent.allowFire;
+                    Color lc = engaging ? new Color(1f, 0.25f, 0.22f, 0.65f)
+                             : bb.targetVisible ? new Color(0.24f, 0.95f, 0.44f, 0.60f)
+                             : new Color(1f, 0.72f, 0.20f, 0.45f);
+                    Vector3 dst = bb.targetVisible ? bb.target.ChestPosition : bb.targetLastKnown + Vector3.up * 1.25f;
+                    DrawSegment(eye, dst, lc, 0.018f, throughWall: true);
+                }
+
+                if (cam != null && _usedBadges < MaxBadgePool)
+                    DrawBotBadge(b, cam, teamCol);
+            }
+        }
+
+        private void DrawBotBadge(BotController bot, Camera cam, Color teamCol)
+        {
+            Vector3 world = bot.transform.position + Vector3.up * 2.15f;
+            Vector3 vp = cam.WorldToViewportPoint(world);
+            if (vp.z <= 0.5f || vp.z > MaxOtherBadgeDist || vp.x < 0.02f || vp.x > 0.98f || vp.y < 0.02f || vp.y > 0.98f)
+                return;
+
+            var slot = AcquireBadge();
+            slot.rt.anchorMin = slot.rt.anchorMax = new Vector2(vp.x, vp.y);
+            slot.rt.anchoredPosition = Vector2.zero;
+            if (!_refreshBadgesThisFrame && slot.lastBot == bot) return;
+            slot.lastBot = bot;
+
+            var txt = slot.txt;
+            var bb = bot.Blackboard;
+            _sbBadge.Clear();
+            string dName = CachedBotName(bot, 18);
+            _sbBadge.Append(dName).Append(" · ").Append(GoalTag(bot.Intent.goal))
+                .Append("\nHP ").Append(Mathf.CeilToInt(bb.health01 * 100f));
+            if (bb.targetVisible) _sbBadge.Append(bot.Intent.allowFire ? " · ENG" : " · VIS");
+            else if (bb.target != null && bb.TimeSinceSeen < 10f) _sbBadge.Append(" · MEM");
+
+            txt.color = new Color(Mathf.Lerp(teamCol.r, 1f, 0.35f), Mathf.Lerp(teamCol.g, 1f, 0.35f), Mathf.Lerp(teamCol.b, 1f, 0.35f), 0.95f);
+            txt.SetText(_sbBadge);
+        }
+
+        // ------------------------------------------------------------------ screen panel text
+        private void RefreshPanelText(BotController bot, int mode)
+        {
+            var c = bot.Combatant;
+            var s = bot.Soldier;
+            var bb = bot.Blackboard;
+            var intent = bot.Intent;
+            var gun = s != null ? s.ActiveFirearm : null;
+            float hp = s != null && s.Health != null ? Mathf.CeilToInt(s.Health.Current) : 100;
+            float arm = s != null && s.Health != null ? Mathf.CeilToInt(s.Health.Armor) : 0;
+            int mag = gun != null ? gun.AmmoInMagazine : 0;
+            int res = gun != null ? gun.ReserveAmmo : 0;
+            Color teamCol = c != null ? TeamUtil.TeamColor(c.Team) : Color.white;
+            if (_accentStripe != null) _accentStripe.color = teamCol;
+
+            string viewStr = SpectatorCamera.Instance != null ? ViewModeTag(SpectatorCamera.Instance.CurrentView) : "DEV";
+            string archTag = bot.Archetype == BotArchetype.DumbRobotic ? "DUMB"
+                           : bot.Archetype == BotArchetype.LlmEnhanced ? "LLM"
+                           : bot.Archetype == BotArchetype.HumanFitted ? "FIT"
+                           : "HUMAN";
+            string diffTag = CachedDiffTag(bot.ActiveDifficulty);
+            _sbHeader.Clear();
+            _sbHeader.Append(mode == 1 ? "[F3: FOLLOW] " : "[F3: ALL] ");
+            _sbHeader.Append(CachedBotName(bot, 22));
+            _sbHeader.Append(" · ").Append(c != null && c.Team != TeamId.None ? TeamTag(c.Team) : "FFA");
+            _sbHeader.Append(' ').Append(archTag).Append('/').Append(diffTag);
+            _sbHeader.Append(" · ").Append(viewStr);
+            _sbHeader.Append("  HP ").Append((int)hp).Append(" ARM ").Append((int)arm).Append(" AMMO ").Append(mag).Append('/').Append(res);
+            if (_headerText != null) _headerText.SetText(_sbHeader);
+
+            _sbLeft.Clear();
+            _sbLeft.Append("<color=#FFD166><b>GOAL:</b> ").Append(GoalTag(intent.goal)).Append("</color>  —  ").Append(bot.CurrentReason).Append('\n');
+            if (bb.hasDirective)
+            {
+                _sbLeft.Append("<b>ORDER:</b> ").Append(OrderTag(bb.directive.order)).Append(" (");
+                AppendF1(_sbLeft, bot.DirectiveTimeLeft);
+                _sbLeft.Append("s)");
+                if (!string.IsNullOrEmpty(bb.directive.rationale))
+                    _sbLeft.Append(" · ").AppendTruncated(bb.directive.rationale, 36);
+                _sbLeft.Append('\n');
+            }
+            var llm = FindLlmFor(bot);
+            if (llm != null)
+            {
+                _sbLeft.Append("<color=#80E5FF><b>LLM:</b> ").Append(LlmModeTag(llm.Mode)).Append(" · ").AppendTruncated(llm.Model, 18)
+                       .Append(" · poll ");
+                AppendF1(_sbLeft, llm.NextCallTimeLeft);
+                _sbLeft.Append("s</color>\n");
+            }
+            if (bot.ActiveMicroAction != BotMicroActionKind.None)
+            {
+                _sbLeft.Append("<b>MICRO:</b> ").Append(MicroTag(bot.ActiveMicroAction)).Append(" (");
+                AppendF1(_sbLeft, bot.MicroStepTimeLeft);
+                _sbLeft.Append("s)\n");
+            }
+            _sbLeft.Append("<b>INTENT:</b> ")
+                .Append(intent.allowFire ? (bot.LastInputFire ? "<color=#FF5C5C>FIRE*</color>" : "FIRE") : "<color=#888>HOLD</color>")
+                .Append("  ADS:").Append((intent.forceAds || bot.LastInputAim) ? "Y" : "n")
+                .Append("  SPR:").Append(bot.LastInputSprint ? "Y" : (intent.allowSprint ? "ok" : "n"))
+                .Append("  ST:").Append(s != null && s.IsProning ? "PRN" : (s != null && s.IsCrouching ? "CRC" : "STD"))
+                .Append("  ").Append(PeekTag(intent.peekStyle)).Append('/').Append(BurstTag(intent.burstStyle)).Append('\n');
+
+            _sbLeft.Append("<b>AIM:</b> err ");
+            AppendF1(_sbLeft, bot.DebugAimErrorDeg);
+            _sbLeft.Append("° -> ").Append(bot.DebugAimingAtHead ? "HEAD" : "CHEST")
+                .Append(" · ").Append(bot.IsFlickActive ? (bot.IsFlickOvershoot ? "FLK(OVR)" : (bot.IsFlickPreFire ? "FLK(PRE)" : "FLICK")) : "TRACK")
+                .Append(" · sprd ");
+            AppendF1(_sbLeft, bot.CurrentAimSpreadError);
+            _sbLeft.Append("°  heat ");
+            AppendF2(_sbLeft, bot.SprayHeat);
+            _sbLeft.Append('\n');
+
+            _sbLeft.Append("<b>SENSES:</b> ");
+            if (bb.hasNoise)
+            {
+                _sbLeft.Append("Noise ");
+                AppendF1(_sbLeft, Vector3.Distance(bot.transform.position, bb.noisePosition));
+                _sbLeft.Append("m (");
+                AppendF1(_sbLeft, Time.time - bb.noiseTime);
+                _sbLeft.Append("s)");
+            }
+            else _sbLeft.Append("Noise none");
+            _sbLeft.Append(bb.underFire ? " · <color=#FF6B6B>UNDER FIRE</color>" : " · calm");
+            if (bb.recentlyDamaged && bb.lastDamageDirection.sqrMagnitude > 0.01f)
+            {
+                _sbLeft.Append(" hit(");
+                AppendF1(_sbLeft, -bb.lastDamageDirection.x);
+                _sbLeft.Append(',');
+                AppendF1(_sbLeft, -bb.lastDamageDirection.z);
+                _sbLeft.Append(')');
+            }
+            _sbLeft.Append('\n');
+
+            int aliveThreats = 0;
+            for (int i = 0; i < _threatScratch.Count; i++)
+            {
+                var tr = _threatScratch[i];
+                if (tr != null && tr.combatant != null && tr.combatant.IsAlive) aliveThreats++;
+            }
+            _sbLeft.Append("<b>THREATS (").Append(aliveThreats).Append("):</b>\n");
+            int shownThreats = 0;
+            for (int i = 0; i < _threatScratch.Count && shownThreats < 4; i++)
+            {
+                var tr = _threatScratch[i];
+                if (tr == null || tr.combatant == null || !tr.combatant.IsAlive) continue;
+                shownThreats++;
+                bool eng = tr.visible && tr.combatant == bb.target && intent.allowFire;
+                _sbLeft.Append(eng ? " <color=#FF5C5C>[ENG]</color> " : (tr.visible ? " <color=#4CE870>[VIS]</color> " : " <color=#FFB833>[MEM]</color> "));
+                _sbLeft.Append(CachedCombatantName(tr.combatant, 14)).Append(' ');
+                float dist = Vector3.Distance(bot.transform.position, tr.visible ? tr.combatant.Position : tr.lastKnownPosition);
+                _sbLeft.Append((int)dist).Append("m  ");
+                _sbLeft.Append(Mathf.RoundToInt(Mathf.Clamp01(tr.detection) * 100f)).Append("%  ");
+                if (tr.visible) _sbLeft.Append("now");
+                else { AppendF1(_sbLeft, Time.time - tr.LastInfoTime); _sbLeft.Append("s"); }
+                if (tr.attackedMe) _sbLeft.Append(" HIT");
+                _sbLeft.Append('\n');
+            }
+            if (shownThreats == 0) _sbLeft.Append(" <color=#889>none known</color>\n");
+            if (_leftText != null) _leftText.SetText(_sbLeft);
+
+            // Right column: Timers + Goal Timeline (last 8 transitions)
+            _sbRight.Clear();
+            _sbRight.Append("<b>TIMERS</b>\n");
+            AppendTimerPair(_sbRight, "React", bot.ReactionTimeLeft, "Vision", bot.VisionTimeLeft);
+            AppendTimerPair(_sbRight, "BurstP", bot.BurstPauseLeft, "Think", bot.ThinkTimeLeft);
+            AppendTimerPair(_sbRight, "Reload", bot.ReloadTimeLeft, "Dir", bot.DirectiveTimeLeft);
+            float seenAgo = bb.target != null ? Mathf.Min(99.9f, Mathf.Max(0f, bb.TimeSinceSeen)) : -1f;
+            AppendTimerPair(_sbRight, "Seen", seenAgo, "Recoil", bot.RecoilReactLeft);
+            AppendTimerPair(_sbRight, "Invest", bot.InvestigateTimeLeft, "Flank", bot.FlankTimeLeft);
+            AppendTimerPair(_sbRight, "Retreat", bot.RetreatTimeLeft, "Repath", bot.RepathLeft);
+            AppendTimerPair(_sbRight, "Flick", bot.NextFlickAllowedLeft, "Strafe", bot.StrafeSwitchLeft);
+
+            _sbRight.Append("<b>GOAL TIMELINE (").Append(bot.GoalHistoryCount).Append("/8)</b>\n");
+            for (int i = 0; i < bot.GoalHistoryCount && i < GoalTimelineMax; i++)
+            {
+                var h = bot.GetGoalHistory(i);
+                float relTime = _matchStartTime >= 0f ? Mathf.Max(0f, h.time - _matchStartTime) : Mathf.Max(0f, h.time);
+                int secTotal = Mathf.FloorToInt(relTime);
+                int mm = secTotal / 60;
+                int ss = secTotal % 60;
+                int tenth = Mathf.FloorToInt((relTime - secTotal) * 10f) % 10;
+                _sbRight.Append(' ');
+                if (mm < 10) _sbRight.Append('0');
+                _sbRight.Append(mm).Append(':');
+                if (ss < 10) _sbRight.Append('0');
+                _sbRight.Append(ss).Append('.').Append(tenth).Append("  ");
+                _sbRight.Append(GoalTag(h.goal)).Append(" · ").AppendTruncated(h.reason, 22).Append('\n');
+            }
+            _sbRight.Append("<color=#889>Overlay: ").Append(_usedLines).Append(" lines · ");
+            AppendF2(_sbRight, LastFrameCostMs);
+            _sbRight.Append(" ms</color>");
+            if (_rightText != null) _rightText.SetText(_sbRight);
+        }
+
+        private void RefreshNoBotPanel(int mode, int totalBots)
+        {
+            _sbHeader.Clear();
+            _sbHeader.Append(mode == 1 ? "[F3: FOLLOWED]  " : "[F3: ALL BOTS]  ").Append("NO ACTIVE BOT TARGET");
+            if (_headerText != null) _headerText.SetText(_sbHeader);
+            _sbLeft.Clear();
+            _sbLeft.Append("Spectator camera is in Free Cam or waiting for bot spawn.\nActive bots: ").Append(totalBots);
+            if (_leftText != null) _leftText.SetText(_sbLeft);
+            _sbRight.Clear();
+            _sbRight.Append("Press F3 to cycle Off / Followed / All Bots.\nPress LMB/RMB or V to follow a soldier.");
+            if (_rightText != null) _rightText.SetText(_sbRight);
+        }
+
+        private static LLMCommander FindLlmFor(BotController bot)
+        {
+            var list = LLMCommander.All;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && list[i].Controls(bot)) return list[i];
+            return null;
+        }
+
+        // ------------------------------------------------------------------ UI & pool builders
+        private void BuildPanel()
+        {
+            var cGo = new GameObject("AIBotDebugCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            cGo.transform.SetParent(transform, false);
+            _canvas = cGo.GetComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 18;
+            var scaler = cGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            _canvasGroup = cGo.AddComponent<CanvasGroup>();
+            _canvasGroup.interactable = false;
+            _canvasGroup.blocksRaycasts = false;
+
+            var bcGo = new GameObject("BotBadgesCanvas", typeof(RectTransform), typeof(Canvas));
+            bcGo.transform.SetParent(cGo.transform, false);
+            var bcRt = (RectTransform)bcGo.transform;
+            bcRt.anchorMin = Vector2.zero;
+            bcRt.anchorMax = Vector2.one;
+            bcRt.offsetMin = Vector2.zero;
+            bcRt.offsetMax = Vector2.zero;
+            _badgeCanvas = bcGo.GetComponent<Canvas>();
+            _badgeCanvas.enabled = false;
+
+            var pGo = new GameObject("ThinkingPanel", typeof(RectTransform), typeof(Image));
+            pGo.transform.SetParent(cGo.transform, false);
+            _panelRt = (RectTransform)pGo.transform;
+            _panelRt.anchorMin = _panelRt.anchorMax = new Vector2(0f, 1f);
+            _panelRt.pivot = new Vector2(0f, 1f);
+            _panelRt.anchoredPosition = new Vector2(22f, -156f);
+            _panelRt.sizeDelta = new Vector2(612f, 322f);
+            var bg = pGo.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.raycastTarget = false;
+
+            var sGo = new GameObject("TeamStripe", typeof(RectTransform), typeof(Image));
+            sGo.transform.SetParent(_panelRt, false);
+            var sRt = (RectTransform)sGo.transform;
+            sRt.anchorMin = new Vector2(0f, 0f);
+            sRt.anchorMax = new Vector2(0f, 1f);
+            sRt.pivot = new Vector2(0f, 0.5f);
+            sRt.anchoredPosition = Vector2.zero;
+            sRt.sizeDelta = new Vector2(4f, 0f);
+            _accentStripe = sGo.GetComponent<Image>();
+            _accentStripe.raycastTarget = false;
+
+            _headerText = MakeTmp("Header", _panelRt, new Vector2(14f, -8f), new Vector2(588f, 24f), 13.2f, true);
+            _headerText.enableAutoSizing = true;
+            _headerText.fontSizeMin = 10.5f;
+            _headerText.fontSizeMax = 13.2f;
+            _headerText.textWrappingMode = TextWrappingModes.NoWrap;
+            _leftText = MakeTmp("Thinking", _panelRt, new Vector2(14f, -36f), new Vector2(316f, 278f), 12.6f, false);
+            _rightText = MakeTmp("TimersAndTimeline", _panelRt, new Vector2(336f, -36f), new Vector2(266f, 278f), 12.2f, false);
+        }
+
+        private TMP_Text MakeTmp(string objName, Transform parent, Vector2 topLeftPos, Vector2 size, float fontSize, bool heading)
+        {
+            var go = new GameObject(objName, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = topLeftPos;
+            rt.sizeDelta = size;
+            var t = go.GetComponent<TextMeshProUGUI>();
+            if (_theme != null) t.font = heading && _theme.headingFont != null ? _theme.headingFont : _theme.bodyFont;
+            t.fontSize = fontSize;
+            t.color = new Color(0.92f, 0.94f, 0.96f, 0.96f);
+            t.alignment = TextAlignmentOptions.TopLeft;
+            t.richText = true;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Truncate;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        private void ApplyDockPosition()
+        {
+            bool bottom = LR2Settings.MinimapBottom;
+            if (_panelRt == null || bottom == _lastMinimapBottom) return;
+            _lastMinimapBottom = bottom;
+            _panelRt.anchoredPosition = bottom ? new Vector2(22f, -156f) : new Vector2(352f, -156f);
+            _panelRt.sizeDelta = bottom ? new Vector2(612f, 322f) : new Vector2(536f, 322f);
+        }
+
+        private void BuildMaterialsAndCone()
+        {
+            Shader shader = null;
+            var fx = LR2FxLibrary.Instance;
+            if (fx != null && fx.embers != null) shader = fx.embers.shader;
+            else if (fx != null && fx.fire != null) shader = fx.fire.shader;
+            if (shader == null) shader = Shader.Find("LR2/ParticleUnlit") ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("Sprites/Default");
+
+            _lineMaterial = MakeOverlayMat(shader, 1.15f, UnityEngine.Rendering.CompareFunction.LessEqual);
+            _lineThroughWallMaterial = MakeOverlayMat(shader, 1.15f, UnityEngine.Rendering.CompareFunction.Always);
+            _coneMaterial = MakeOverlayMat(shader, 0.85f, UnityEngine.Rendering.CompareFunction.LessEqual);
+
+            _coneMesh = new Mesh { name = "AIBotViewConeMesh" };
+            _coneMesh.MarkDynamic();
+            _coneColors[0] = new Color32(255, 225, 110, 56);
+            for (int i = 0; i <= ConeSegments; i++)
+                _coneColors[i + 1] = new Color32(255, 225, 110, 12);
+            for (int i = 0; i < ConeSegments; i++)
+            {
+                _coneTris[i * 3 + 0] = 0;
+                _coneTris[i * 3 + 1] = i + 1;
+                _coneTris[i * 3 + 2] = i + 2;
+            }
+            _coneMesh.vertices = _coneVerts;
+            _coneMesh.colors32 = _coneColors;
+            _coneMesh.triangles = _coneTris;
+
+            _coneObject = new GameObject("ViewConeFill", typeof(MeshFilter), typeof(MeshRenderer));
+            _coneObject.transform.SetParent(transform, false);
+            _coneObject.GetComponent<MeshFilter>().sharedMesh = _coneMesh;
+            _coneRenderer = _coneObject.GetComponent<MeshRenderer>();
+            _coneRenderer.sharedMaterial = _coneMaterial;
+            _coneRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _coneRenderer.receiveShadows = false;
+            _coneObject.SetActive(false);
+
+            // Prewarm line/badge pools in Awake so Mode 2 switches never spike LateUpdate frame budget.
+            for (int i = 0; i < 48; i++) AcquireLine();
+            for (int i = 0; i < 8; i++) AcquireBadge();
+            _usedLines = 0;
+            _usedBadges = 0;
+        }
+
+        private static Material MakeOverlayMat(Shader s, float intensity, UnityEngine.Rendering.CompareFunction zTest)
+        {
+            var m = new Material(s) { hideFlags = HideFlags.HideAndDontSave };
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            if (m.HasProperty("_Intensity")) m.SetFloat("_Intensity", intensity);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZTest")) m.SetFloat("_ZTest", (float)zTest);
+            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            if (m.HasProperty("_SoftFade")) m.SetFloat("_SoftFade", 0f);
+            if (m.HasProperty("_LuminanceToAlpha")) m.SetFloat("_LuminanceToAlpha", 0f);
+            if (m.HasProperty("_PremultiplyAlpha")) m.SetFloat("_PremultiplyAlpha", 0f);
+            m.renderQueue = 3100;
+            return m;
+        }
+
+        private LineRenderer AcquireLine(bool throughWall = false)
+        {
+            Material mat = throughWall ? _lineThroughWallMaterial : _lineMaterial;
+            if (_usedLines < _linePool.Count)
+            {
+                var lr = _linePool[_usedLines++];
+                if (lr.sharedMaterial != mat) lr.sharedMaterial = mat;
+                if (!lr.gameObject.activeSelf) lr.gameObject.SetActive(true);
+                return lr;
+            }
+            var go = new GameObject("HudLine_" + _linePool.Count, typeof(LineRenderer));
+            go.transform.SetParent(transform, false);
+            var n = go.GetComponent<LineRenderer>();
+            n.useWorldSpace = true;
+            n.sharedMaterial = mat;
+            n.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            n.receiveShadows = false;
+            n.numCapVertices = 0;
+            n.numCornerVertices = 0;
+            _linePool.Add(n);
+            _usedLines++;
+            return n;
+        }
+
+        private BadgeSlot AcquireBadge()
+        {
+            if (_usedBadges < _badgePool.Count)
+            {
+                var b = _badgePool[_usedBadges++];
+                if (b.root != null && !b.root.activeSelf) b.root.SetActive(true);
+                return b;
+            }
+            var parent = _badgeCanvas != null ? _badgeCanvas.transform : _canvas.transform;
+            var go = new GameObject("BotBadge_" + _badgePool.Count, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(188f, 34f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.74f);
+            bg.raycastTarget = false;
+
+            var tGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            tGo.transform.SetParent(rt, false);
+            var trt = (RectTransform)tGo.transform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(6f, 2f);
+            trt.offsetMax = new Vector2(-6f, -2f);
+            var txt = tGo.GetComponent<TextMeshProUGUI>();
+            if (_theme != null && _theme.bodyFont != null) txt.font = _theme.bodyFont;
+            txt.fontSize = 11.5f;
+            txt.fontStyle = FontStyles.Bold;
+            txt.alignment = TextAlignmentOptions.Center;
+            txt.richText = false;
+            txt.textWrappingMode = TextWrappingModes.NoWrap;
+            txt.overflowMode = TextOverflowModes.Truncate;
+            txt.raycastTarget = false;
+
+            var slot = new BadgeSlot { root = go, rt = rt, txt = txt };
+            _badgePool.Add(slot);
+            _usedBadges++;
+            return slot;
+        }
+
+        private void DrawSegment(Vector3 a, Vector3 b, Color col, float width, bool throughWall = false)
+        {
+            var lr = AcquireLine(throughWall);
+            lr.loop = false;
+            lr.positionCount = 2;
+            lr.startWidth = width;
+            lr.endWidth = width;
+            lr.startColor = col;
+            lr.endColor = col;
+            lr.SetPosition(0, a);
+            lr.SetPosition(1, b);
+        }
+
+        private void DrawPolyline(Vector3[] pts, int count, Color col, float width)
+        {
+            if (count < 2) return;
+            var lr = AcquireLine(throughWall: false);
+            lr.loop = false;
+            lr.positionCount = count;
+            lr.startWidth = width;
+            lr.endWidth = width;
+            lr.startColor = col;
+            lr.endColor = col;
+            lr.SetPositions(pts);
+        }
+
+        private void DrawGroundRing(Vector3 center, float radius, Color col, float width)
+        {
+            const int segs = 16;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = (float)i / segs * Mathf.PI * 2f;
+                _ringVerts[i] = center + new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
+            }
+            DrawPolyline(_ringVerts, segs + 1, col, width);
+        }
+
+        private void DrawDiamond(Vector3 c, float r, Color col, float width, bool throughWall = false)
+        {
+            DrawSegment(c + Vector3.left * r, c + Vector3.up * r, col, width, throughWall);
+            DrawSegment(c + Vector3.up * r, c + Vector3.right * r, col, width, throughWall);
+            DrawSegment(c + Vector3.right * r, c + Vector3.down * r, col, width, throughWall);
+            DrawSegment(c + Vector3.down * r, c + Vector3.left * r, col, width, throughWall);
+        }
+
+        private void DrawCross3D(Vector3 c, float r, Color col, float width, bool throughWall = false)
+        {
+            DrawSegment(c - Vector3.right * r, c + Vector3.right * r, col, width, throughWall);
+            DrawSegment(c - Vector3.up * r, c + Vector3.up * r, col, width, throughWall);
+            DrawSegment(c - Vector3.forward * r, c + Vector3.forward * r, col, width, throughWall);
+        }
+
+        // ------------------------------------------------------------------ zero-alloc formatting & cached string helpers
+        private string CachedBotName(BotController bot, int maxLen)
+        {
+            if (bot == null) return "-";
+            if (bot.Combatant != null) return CachedCombatantName(bot.Combatant, maxLen);
+            EntityId id = bot.GetEntityId();
+            var cache = maxLen <= 14 ? _name14Cache : (maxLen <= 18 ? _name18Cache : _name22Cache);
+            if (!cache.TryGetValue(id, out string s))
+            {
+                s = TruncateString(bot.name, maxLen);
+                cache[id] = s;
+            }
+            return s;
+        }
+
+        private string CachedCombatantName(Combatant c, int maxLen)
+        {
+            if (c == null) return "-";
+            EntityId id = c.GetEntityId();
+            var cache = maxLen <= 14 ? _name14Cache : (maxLen <= 18 ? _name18Cache : _name22Cache);
+            if (!cache.TryGetValue(id, out string s))
+            {
+                s = TruncateString(c.DisplayName, maxLen);
+                cache[id] = s;
+            }
+            return s;
+        }
+
+        private string CachedDiffTag(BotDifficulty diff)
+        {
+            if (diff == null) return "REG";
+            EntityId id = diff.GetEntityId();
+            if (!_diffTagCache.TryGetValue(id, out string tag))
+            {
+                string full = string.IsNullOrEmpty(diff.displayName) ? "REG" : diff.displayName;
+                tag = (full.Length > 3 ? full.Substring(0, 3) : full).ToUpperInvariant();
+                _diffTagCache[id] = tag;
+            }
+            return tag;
+        }
+
+        private static string TruncateString(string s, int maxLen)
+        {
+            if (string.IsNullOrEmpty(s)) return "-";
+            return s.Length > maxLen ? s.Substring(0, maxLen) + "\u2026" : s;
+        }
+
+        private static string ViewModeTag(SpectatorCamera.ViewMode m) => m switch
+        {
+            SpectatorCamera.ViewMode.Chase => "CHASE",
+            SpectatorCamera.ViewMode.Eye => "EYE",
+            SpectatorCamera.ViewMode.Free => "FREE",
+            _ => "DEV",
+        };
+
+        private static string TeamTag(TeamId t) => t switch
+        {
+            TeamId.None => "FFA",
+            TeamId.Alpha => "ALPHA",
+            TeamId.Bravo => "BRAVO",
+            TeamId.Hostile => "HOSTILE",
+            TeamId.Charlie => "CHARLIE",
+            TeamId.Delta => "DELTA",
+            _ => "TEAM",
+        };
+
+        private static string GoalTag(BotGoal g) => g switch
+        {
+            BotGoal.Idle => "Idle",
+            BotGoal.Patrol => "Patrol",
+            BotGoal.Investigate => "Investigate",
+            BotGoal.Hunt => "Hunt",
+            BotGoal.Engage => "Engage",
+            BotGoal.TakeCover => "TakeCover",
+            BotGoal.Retreat => "Retreat",
+            BotGoal.Flank => "Flank",
+            BotGoal.FollowLeader => "FollowLeader",
+            BotGoal.HoldPosition => "HoldPosition",
+            BotGoal.MoveTo => "MoveTo",
+            BotGoal.Resupply => "Resupply",
+            _ => "Idle",
+        };
+
+        private static string OrderTag(BotOrder o) => o switch
+        {
+            BotOrder.None => "None",
+            BotOrder.FreeRoam => "FreeRoam",
+            BotOrder.HoldPosition => "HoldPosition",
+            BotOrder.MoveTo => "MoveTo",
+            BotOrder.Attack => "Attack",
+            BotOrder.FollowLeader => "FollowLeader",
+            BotOrder.Flank => "Flank",
+            BotOrder.Retreat => "Retreat",
+            _ => "None",
+        };
+
+        private static string LlmModeTag(LlmIntegrationMode m) => m switch
+        {
+            LlmIntegrationMode.Off => "Off",
+            LlmIntegrationMode.Commander => "Commander",
+            LlmIntegrationMode.TacticalMicro => "TacticalMicro",
+            LlmIntegrationMode.AvatarPilot => "AvatarPilot",
+            _ => "Off",
+        };
+
+        private static string MicroTag(BotMicroActionKind k) => k switch
+        {
+            BotMicroActionKind.None => "None",
+            BotMicroActionKind.SprintTo => "SprintTo",
+            BotMicroActionKind.StrafeFire => "StrafeFire",
+            BotMicroActionKind.CrouchPeek => "CrouchPeek",
+            BotMicroActionKind.HoldAngle => "HoldAngle",
+            BotMicroActionKind.ThrowFrag => "ThrowFrag",
+            BotMicroActionKind.FallBackReload => "FallBackReload",
+            BotMicroActionKind.ProneAmbush => "ProneAmbush",
+            _ => "None",
+        };
+
+        private static string PeekTag(BotPeekStyle p) => p switch
+        {
+            BotPeekStyle.Auto => "Auto",
+            BotPeekStyle.HoldAngle => "HoldAngle",
+            BotPeekStyle.Jiggle => "Jiggle",
+            BotPeekStyle.WideSwing => "WideSwing",
+            _ => "Auto",
+        };
+
+        private static string BurstTag(BotBurstStyle b) => b switch
+        {
+            BotBurstStyle.Auto => "Auto",
+            BotBurstStyle.Tap => "Tap",
+            BotBurstStyle.Burst => "Burst",
+            BotBurstStyle.FullAuto => "FullAuto",
+            _ => "Auto",
+        };
+        private static void AppendTimerPair(StringBuilder sb, string labelA, float secA, string labelB, float secB)
+        {
+            sb.Append(labelA).Append(": ");
+            AppendSec(sb, secA);
+            sb.Append("<pos=136>").Append(labelB).Append(": ");
+            AppendSec(sb, secB);
+            sb.Append('\n');
+        }
+
+        private static void AppendSec(StringBuilder sb, float sec)
+        {
+            if (sec < -0.5f) { sb.Append('-'); return; }
+            if (sec <= 0.01f) { sb.Append("<color=#7C8794>0.0s</color>"); return; }
+            sb.Append("<color=#FFE082>");
+            AppendF1(sb, sec);
+            sb.Append("s</color>");
+        }
+
+        private static void AppendF1(StringBuilder sb, float v)
+        {
+            if (v < 0f) { sb.Append('-'); v = -v; }
+            int t = Mathf.RoundToInt(v * 10f);
+            sb.Append(t / 10).Append('.').Append(t % 10);
+        }
+
+        private static void AppendF2(StringBuilder sb, float v)
+        {
+            if (v < 0f) { sb.Append('-'); v = -v; }
+            int t = Mathf.RoundToInt(v * 100f);
+            int frac = t % 100;
+            sb.Append(t / 100).Append('.');
+            if (frac < 10) sb.Append('0');
+            sb.Append(frac);
+        }
+    }
+
+    internal static class StringBuilderB181Ext
+    {
+        public static StringBuilder AppendTruncated(this StringBuilder sb, string s, int maxLen)
+        {
+            if (string.IsNullOrEmpty(s)) return sb;
+            int n = Mathf.Min(s.Length, maxLen);
+            for (int i = 0; i < n; i++) sb.Append(s[i]);
+            if (s.Length > maxLen) sb.Append('\u2026');
+            return sb;
+        }
+    }
+}

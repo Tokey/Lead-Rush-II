@@ -27,6 +27,13 @@ namespace LR2.AI
         [SerializeField] private bool showDebugLabel;
         [SerializeField] private bool drawGizmos = true;
 
+        [Header("Human Behavior Fit (B183)")]
+        [Tooltip("Apply fitted developer behavior profile (2_bqnq Part E) to non-Dumb bots; DumbRobotic remains unchanged.")]
+        [SerializeField] private bool useHumanFitProfile = true;
+        [Tooltip("Override HumanBehaviorProfileLoader.Current with the inline inspectorFitProfile below for fast tuning.")]
+        [SerializeField] private bool useInspectorFitOverride;
+        [SerializeField] private HumanBehaviorProfile inspectorFitProfile = new HumanBehaviorProfile();
+
         public BotDifficulty Difficulty { get => difficulty; set => difficulty = value; }
         public BotArchetype Archetype { get; set; } = BotArchetype.HumanLike;
         public int TierIndex { get; set; } = 1;
@@ -40,6 +47,119 @@ namespace LR2.AI
         public BotIntent Intent => _intent;
         public Combatant CurrentTarget => Blackboard.target;
         public string CurrentGoalName => _intent.goal.ToString();
+
+        // B181: strictly read-only debug telemetry surface for AIBotDebugHUD (zero side effects on AI ticks)
+        public struct GoalHistoryEntry
+        {
+            public BotGoal goal;
+            public float time;
+            public string reason;
+        }
+        private readonly GoalHistoryEntry[] _goalHistory = new GoalHistoryEntry[8];
+        private int _goalHistoryHead, _goalHistoryCount;
+        private BotGoal _lastRecordedGoal;
+        private bool _hasRecordedGoal;
+        private Vector3 _debugLookPoint, _debugAimTargetPoint;
+        private bool _debugHasLookPoint, _debugFiringInput, _debugAdsInput, _debugSprintInput;
+        private float _debugAimErrorDeg, _debugReloadStart = -1f;
+        private bool _debugWasReloading;
+
+        public int GoalHistoryCount => _goalHistoryCount;
+        public GoalHistoryEntry GetGoalHistory(int newestIndex)
+        {
+            if (newestIndex < 0 || newestIndex >= _goalHistoryCount) return default;
+            int idx = (_goalHistoryHead - 1 - newestIndex + _goalHistory.Length * 2) % _goalHistory.Length;
+            return _goalHistory[idx];
+        }
+        public string CurrentReason
+        {
+            get
+            {
+                if (_intent.goal == BotGoal.Resupply) return "Resupply (low ammo / armour broken)";
+                return Brain is TacticalBotBrain tb && !string.IsNullOrEmpty(tb.CurrentReason) ? tb.CurrentReason : _intent.goal.ToString();
+            }
+        }
+        public Vector3 DebugLookPoint => _debugLookPoint;
+        public bool DebugHasLookPoint => _debugHasLookPoint;
+        public Vector3 DebugAimTargetPoint => _debugAimTargetPoint;
+        public float DebugAimErrorDeg => _debugAimErrorDeg;
+        public bool DebugAimingAtHead => _useHead;
+        public float CurrentAimSpreadError => _aimError;
+        public float SprayHeat => _sprayHeat;
+        public float CombatStress => _combatStress;
+        public bool IsFlickActive => _flickActive;
+        public bool IsFlickCasual => _flickCasual;
+        public bool IsFlickOvershoot => _flickOvershoot;
+        public bool IsFlickPreFire => _flickPreFire;
+        public float FlickProgress => _flickProgress;
+        public float FlickTimeLeft => _flickActive ? Mathf.Max(0f, (_flickStartTime + _flickDuration) - Time.time) : 0f;
+        public float ReactionTimeLeft => Mathf.Max(0f, _reactionReadyAt - Time.time);
+        public float BurstPauseLeft => Mathf.Max(0f, _burstPauseUntil - Time.time);
+        public int BurstShotsLeft => Mathf.Max(0, _burstShotsLeft);
+        public float ThinkTimeLeft => Mathf.Max(0f, _nextThink - Time.time);
+        public float ThinkIntervalSeconds => thinkInterval;
+        public float VisionTimeLeft => Perception != null ? Mathf.Max(0f, Perception.NextVisionTime - Time.time) : 0f;
+        public float RecoilReactLeft => Mathf.Max(0f, _recoilReactAt - Time.time);
+        public float NextFlickAllowedLeft => Mathf.Max(0f, _nextFlickAllowedAt - Time.time);
+        public float LookHoldLeft => Mathf.Max(0f, _lookHoldUntil - Time.time);
+        public float StrafeSwitchLeft => Mathf.Max(0f, _nextStrafeSwitch - Time.time);
+        public float RepathLeft => Mathf.Max(0f, _nextRepath - Time.time);
+        public float PreFireLeft => Mathf.Max(0f, _preFireUntil - Time.time);
+        public float StuckTimer => _stuckTimer;
+        public float DirectiveTimeLeft => Blackboard.hasDirective && Blackboard.directiveUntil < 1e20f ? Mathf.Max(0f, Blackboard.directiveUntil - Time.time) : 0f;
+        public BotMicroActionKind ActiveMicroAction => TryPeekMicroStep(out var step, out _) ? step.kind : BotMicroActionKind.None;
+        public float MicroStepTimeLeft => TryPeekMicroStep(out _, out float left) ? left : 0f;
+        public float RetreatTimeLeft => Brain is TacticalBotBrain tb && tb.IsRetreating ? Mathf.Max(0f, tb.RetreatUntilTime - Time.time) : 0f;
+        public float FlankTimeLeft => Brain is TacticalBotBrain tb ? Mathf.Max(0f, tb.FlankUntilTime - Time.time) : 0f;
+        public float InvestigateTimeLeft => Blackboard.hasNoise ? Mathf.Max(0f, (Blackboard.noiseTime + 8f) - Time.time) : 0f;
+        public float PatrolRepickLeft => Brain is TacticalBotBrain tb ? Mathf.Max(0f, tb.PatrolRepickAtTime - Time.time) : 0f;
+        public bool LastInputFire => _debugFiringInput;
+        public bool LastInputAim => _debugAdsInput;
+        public bool LastInputSprint => _debugSprintInput;
+        public float ReloadTimeLeft
+        {
+            get
+            {
+                var gun = Soldier != null ? Soldier.ActiveFirearm : null;
+                if (gun == null || !gun.IsReloading) return 0f;
+                float p = gun.ReloadDisplayProgress;
+                if (p > 0.02f && _debugReloadStart >= 0f)
+                {
+                    float elapsed = Mathf.Max(0f, Time.time - _debugReloadStart);
+                    return Mathf.Max(0f, elapsed * (1f - p) / p);
+                }
+                float fallback = gun.Definition != null ? (gun.IsEmpty ? gun.Definition.emptyReloadTime : gun.Definition.reloadTime) : 2.2f;
+                return Mathf.Max(0f, (1f - p) * fallback);
+            }
+        }
+
+        private bool TryPeekMicroStep(out BotMicroAction step, out float timeLeft)
+        {
+            step = default;
+            timeLeft = 0f;
+            var queue = Blackboard.directive.microQueue;
+            float now = Time.time;
+            if (!Blackboard.hasDirective || now >= Blackboard.directiveUntil || queue == null || queue.Length == 0 || _microIdx < 0 || _microIdx >= queue.Length)
+                return false;
+            step = queue[_microIdx];
+            timeLeft = _microStepUntil > 0f ? Mathf.Max(0f, _microStepUntil - now) : Mathf.Max(0.4f, step.duration);
+            return step.kind != BotMicroActionKind.None;
+        }
+
+        private void RecordGoalTransition(float now)
+        {
+            if (_hasRecordedGoal && _intent.goal == _lastRecordedGoal) return;
+            _hasRecordedGoal = true;
+            _lastRecordedGoal = _intent.goal;
+            _goalHistory[_goalHistoryHead] = new GoalHistoryEntry
+            {
+                goal = _intent.goal,
+                time = now,
+                reason = CurrentReason
+            };
+            _goalHistoryHead = (_goalHistoryHead + 1) % _goalHistory.Length;
+            _goalHistoryCount = Mathf.Min(_goalHistory.Length, _goalHistoryCount + 1);
+        }
 
         private Combatant _leader;
         private BotIntent _intent;
@@ -76,6 +196,34 @@ namespace LR2.AI
         private float _sprayHeat;
         private float _combatStress;
         private float _glanceOffsetYaw;
+
+        // B183 Part E: still-hands deadzone, intermittent tracking, sparse impulses, stop-to-shoot, just-in-time ADS, post-burst reload, hurt flips & per-bot pitch traits
+        private float _stillHoldUntil, _nextStillCheckAt;
+        private float _nextTrackSampleAt;
+        private bool _hasTrackSample;
+        private Vector2 _sampledTrackDesired;
+        private float _nextImpulseAt, _impulseUntil;
+        private Vector2 _impulseVel;
+        private float _aimHeightBiasDeg, _offCombatPitchBiasDeg;
+        private float _onTargetEnteredAt = -1f, _triggerDelayUntil;
+        private bool _onTargetPreFire;
+        private bool _burstStopRolled, _stopToShootThisBurst;
+        private bool _burstAdsRolled, _burstWantsAds;
+        private float _adsLeadSec = 0.15f;
+        private bool _idleAdsRolled, _idleAdsActive;
+        private float _idleAdsRollAt;
+        private float _lastOwnShotAt = -999f;
+        private float _lastShotFiredAt = -999f;
+        private float _postBurstReloadReadyAt = -999f;
+        private float _postBurstReloadRolledForShotAt = -999f;
+        private bool _postBurstReloadAllowVisible;
+        private float _lastHandledDamageTime = -999f;
+        private float _hurtCrouchUntil, _dutyCrouchUntil, _nextDutyCrouchRollAt;
+        private float _nextNoCombatSprintRollAt;
+        private bool _noCombatSprintActive;
+        private float _nextJumpAllowedAt = 12f;
+        private float _lastNonZeroStrafeSign = 1f;
+        private float _correctiveSubmoveLimit;
 
         // B118 (user 11-19: bots in AI vs AI "turn very roboticly ... look at human mouse moving data, fit a curve through it").
         // Fitted to the Balabit Mouse Dynamics Challenge raw logs (9 sessions, 4,636 movements; Tools-free fit in the commit):
@@ -200,7 +348,35 @@ namespace LR2.AI
             }
             Brain ??= new TacticalBotBrain();
             _noiseSeed = Random.value * 100f;
+            InitHumanTraits();
         }
+
+        private void InitHumanTraits()
+        {
+            var fit = ActiveFitProfile(false);
+            float hMean = fit != null ? fit.aimHeightOffsetDeg : 1.8f;
+            float hSd = fit != null ? fit.aimHeightOffsetSdDeg : 3.7f;
+            _aimHeightBiasDeg = Mathf.Clamp(hMean + Gauss() * hSd, -1.5f, 5.5f);
+            float oMean = fit != null ? fit.offCombatPitchDownDeg : 3.5f;
+            float oSd = fit != null ? fit.offCombatPitchSdDeg : 4.0f;
+            _offCombatPitchBiasDeg = Mathf.Clamp(oMean + Gauss() * oSd, -0.5f, 9.0f);
+        }
+
+        private float AppliedAimHeightBiasDeg(float distMeters)
+        {
+            float d = Mathf.Max(distMeters, 2.5f);
+            float maxLowDeg = Mathf.Atan2(0.42f, d) * Mathf.Rad2Deg;   // stays on lower torso/waist, never shoots ground at long range
+            float maxHighDeg = Mathf.Atan2(0.28f, d) * Mathf.Rad2Deg;  // stays on upper chest/neck
+            return Mathf.Clamp(_aimHeightBiasDeg, -maxHighDeg, maxLowDeg);
+        }
+
+        private HumanBehaviorProfile ActiveFitProfile(bool dumb)
+        {
+            if (dumb || !useHumanFitProfile) return null;
+            if (useInspectorFitOverride && inspectorFitProfile != null) return inspectorFitProfile;
+            return HumanBehaviorProfileLoader.Current;
+        }
+        private float FitSkillFor(HumanBehaviorProfile fit) => fit != null && Archetype == BotArchetype.HumanFitted ? fit.TierSkill(TierIndex) : 1f;
 
         private void RefreshAdaptiveProfile(float now)
         {
@@ -275,6 +451,36 @@ namespace LR2.AI
             _stuckTimer = 0f;
             _slideUsed = false;
             _slideFrame = false;
+            _stillHoldUntil = _nextStillCheckAt = 0f;
+            _nextTrackSampleAt = 0f;
+            _hasTrackSample = false;
+            _nextImpulseAt = _impulseUntil = 0f;
+            _impulseVel = Vector2.zero;
+            _onTargetEnteredAt = -1f;
+            _triggerDelayUntil = 0f;
+            _onTargetPreFire = false;
+            _burstStopRolled = _stopToShootThisBurst = false;
+            _burstAdsRolled = _burstWantsAds = false;
+            _idleAdsRolled = _idleAdsActive = false;
+            _idleAdsRollAt = 0f;
+            _lastOwnShotAt = _lastShotFiredAt = -999f;
+            _postBurstReloadReadyAt = _postBurstReloadRolledForShotAt = -999f;
+            _postBurstReloadAllowVisible = false;
+            _lastHandledDamageTime = -999f;
+            _hurtCrouchUntil = _dutyCrouchUntil = _nextDutyCrouchRollAt = 0f;
+            _nextNoCombatSprintRollAt = 0f;
+            _noCombatSprintActive = false;
+            _nextJumpAllowedAt = Time.time + Random.Range(10f, 30f);
+            _correctiveSubmoveLimit = 10.5f;
+            InitHumanTraits();
+            _goalHistoryCount = 0;
+            _goalHistoryHead = 0;
+            _hasRecordedGoal = false;
+            _debugHasLookPoint = false;
+            _debugAimErrorDeg = 0f;
+            _debugFiringInput = _debugAdsInput = _debugSprintInput = false;
+            _debugWasReloading = false;
+            _debugReloadStart = -1f;
             if (Agent != null && Agent.isActiveAndEnabled)
             {
                 if (NavMesh.SamplePosition(transform.position, out var hit, 3f, NavMesh.AllAreas)) Agent.Warp(hit.position);
@@ -361,9 +567,14 @@ namespace LR2.AI
             {
                 _intent = Brain.Think(Blackboard, now - _lastThink);
                 TryApplyDisengagedResupplyGoal(ref _intent, now);
+                RecordGoalTransition(now);
                 _lastThink = now;
                 _nextThink = now + thinkInterval * Random.Range(0.85f, 1.15f);
             }
+            bool reloadingNow = Soldier.IsReloading;
+            if (reloadingNow && !_debugWasReloading) _debugReloadStart = now;
+            else if (!reloadingNow) _debugReloadStart = -1f;
+            _debugWasReloading = reloadingNow;
 
             _slideFrame = false;
             Vector3 worldMove = UpdateNavigation(now, dt);
@@ -372,10 +583,45 @@ namespace LR2.AI
 
             Vector3 fwd = transform.forward, right = transform.right;
             input.move = Vector2.ClampMagnitude(new Vector2(Vector3.Dot(worldMove, right), Vector3.Dot(worldMove, fwd)), 1f);
+            var fitMove = ActiveFitProfile(Archetype == BotArchetype.DumbRobotic);
+            if (fitMove != null && fitMove.quantizeWasdInput)
+            {
+                float mag = input.move.magnitude;
+                if (mag > 0.25f)
+                {
+                    float ang = Mathf.Atan2(input.move.y, input.move.x);
+                    float snap = Mathf.Round(ang / (Mathf.PI * 0.25f)) * (Mathf.PI * 0.25f);
+                    input.move = new Vector2(Mathf.Cos(snap), Mathf.Sin(snap));
+                }
+                else
+                {
+                    input.move = Vector2.zero;
+                }
+            }
             bool threatClose = (Blackboard.target != null && Blackboard.targetDistance < 16f) ||
                                (Blackboard.hasNoise && now - Blackboard.noiseTime < 3f && Vector3.Distance(transform.position, Blackboard.noisePosition) < 16f);
             bool microSprint = TryGetActiveMicroStep(now, out var sprintStep) && sprintStep.kind == BotMicroActionKind.SprintTo;
-            input.sprint = _slideFrame || ((_intent.allowSprint || microSprint) && !Blackboard.targetVisible && !threatClose && input.move.y > 0.75f && Mathf.Abs(input.move.x) < 0.4f);
+            bool noCombatSprintAllowed = _intent.allowSprint;
+            if (fitMove != null)
+            {
+                if (now >= _nextNoCombatSprintRollAt)
+                {
+                    _nextNoCombatSprintRollAt = now + Random.Range(0.9f, 2.2f);
+                    _noCombatSprintActive = Random.value < Mathf.Clamp01(fitMove.sprintShareNoCombat);
+                }
+                noCombatSprintAllowed = _noCombatSprintActive;
+            }
+            input.sprint = _slideFrame || ((noCombatSprintAllowed || microSprint) && !Blackboard.targetVisible && !threatClose && input.move.y > 0.70f && Mathf.Abs(input.move.x) < 0.75f);
+            if (fitMove != null && fitMove.jumpRatePerMin > 0f && now >= _nextJumpAllowedAt && !input.crouch && !input.prone && Soldier.Movement != null && Soldier.Movement.IsGrounded)
+            {
+                float meanGap = 60f / Mathf.Max(0.2f, fitMove.jumpRatePerMin);
+                _nextJumpAllowedAt = now + Random.Range(0.45f, 1.55f) * meanGap;
+                if (input.move.sqrMagnitude > 0.25f && (!Blackboard.targetVisible || Random.value < 0.36f))
+                    input.jump = true;
+            }
+            _debugFiringInput = input.fire;
+            _debugAdsInput = input.aim;
+            _debugSprintInput = input.sprint;
             UpdateStuck(ref input, now, dt);
         }
 
@@ -620,11 +866,15 @@ namespace LR2.AI
             _aimYaw = Soldier.Yaw;
             _aimPitch = Soldier.Pitch;
             _flickActive = false;
+            _debugLookPoint = lookPoint;
+            _debugHasLookPoint = hasLook;
+            _debugAimTargetPoint = lookPoint;
+            _debugAimErrorDeg = Vector3.Angle(Soldier.AimDirection, lookPoint - eye);
             input.absoluteLook = false;
             input.look = new Vector2(dy, dp);
         }
 
-        // ------------------------------------------------------------------ aim (human mouse deltas + realistic recoil pull-down)
+        // ------------------------------------------------------------------ aim (human mouse deltas + open-loop recoil + still hands)
         private void UpdateAim(ref SoldierInput input, Vector3 worldMove, float now, float dt)
         {
             if (Archetype == BotArchetype.DumbRobotic)
@@ -635,9 +885,8 @@ namespace LR2.AI
 
             var bb = Blackboard;
             var d = ActiveDifficulty;
-            bool fitted = Archetype == BotArchetype.HumanFitted;
-            HumanBehaviorProfile fit = fitted ? HumanBehaviorProfileLoader.Current : null;
-            float fitSkill = fit != null ? fit.TierSkill(TierIndex) : 1f;
+            HumanBehaviorProfile fit = ActiveFitProfile(false);
+            float fitSkill = FitSkillFor(fit);
 
             Vector3 eye = Soldier.AimOrigin;
             Combatant target = _intent.target != null ? _intent.target : bb.target;
@@ -648,28 +897,39 @@ namespace LR2.AI
             float stressTarget = bb.recentlyDamaged ? 1f : (bb.underFire ? 0.65f : 0f);
             _combatStress = Mathf.MoveTowards(_combatStress, stressTarget, dt * (stressTarget > _combatStress ? 5.0f : 0.7f));
 
-            // Context-aware perceptual-cognitive reaction latency & 125 ms visuomotor target velocity lag (CSKnow / Aim Lab).
+            // B183 E1/E2: visuomotor reaction latency (enforced >= 0.15s floor across HumanLike / LLM / HumanFitted) & 200ms target velocity lag
+            float velLag = fit != null ? Mathf.Max(0.05f, fit.trackingLagSec) : 0.125f;
             if (bb.targetVisible && target != null)
             {
-                if (target != _lastTarget || (!_wasVisible && now - _lostSightTime > 1.5f))
+                if (target != _lastTarget || (!_wasVisible && now - _lostSightTime > 0.5f))
                 {
-                    float baseReact = fitted && fit != null
-                        ? Mathf.Clamp(Mathf.Exp(fit.reactMu + fit.reactSigma * Gauss()) / fitSkill, 0.14f, 0.95f)
+                    float floorSec = fit != null ? fit.reactionFloorSec : 0.15f;
+                    float baseReact = fit != null
+                        ? Mathf.Clamp(Mathf.Exp(fit.reactMu + fit.reactSigma * Gauss()) / fitSkill, floorSec, 0.95f)
                         : (d != null ? d.RandomReaction() : 0.4f);
                     float eccDeg = Vector3.Angle(Soldier.AimDirection, (target.ChestPosition - eye));
-                    float eccFactor = Mathf.Lerp(0.76f, 1.58f, Mathf.Clamp01(eccDeg / 115f));
-                    _reactionReadyAt = now + baseReact * eccFactor;
+                    float eccFactor = Mathf.Lerp(0.78f, 1.48f, Mathf.Clamp01(eccDeg / 115f));
+                    _reactionReadyAt = now + Mathf.Max(floorSec, baseReact * eccFactor);
                     _aimError = d != null ? d.initialAimError : 4f;
-                    _useHead = d != null && Random.value < d.headshotChance;
-                    _flickActive = false; // Allow immediate ballistic saccade toward the newly acquired contact
+                    float hsProb = fit != null ? fit.headshotProb : (d != null ? d.headshotChance : 0.08f);
+                    _useHead = Random.value < hsProb;
+                    _flickActive = false;
+                    _correctiveSubmoveLimit = 10.5f;
+                    _hasTrackSample = false;
+                    _nextTrackSampleAt = now;
+                    _onTargetEnteredAt = -1f;
+                    _triggerDelayUntil = 0f;
+                    _onTargetPreFire = Random.value < (fit != null ? fit.preFireRate : 0.27f);
                     if (target != _lastTarget) _perceivedTargetVel = Vector3.zero;
                 }
-                _perceivedTargetVel = Vector3.Lerp(_perceivedTargetVel, target.Velocity, dt / (0.125f + dt));
+                _perceivedTargetVel = Vector3.Lerp(_perceivedTargetVel, target.Velocity, dt / (velLag + dt));
                 _lastTarget = target;
             }
             else
             {
-                _perceivedTargetVel = Vector3.Lerp(_perceivedTargetVel, Vector3.zero, dt / (0.125f + dt));
+                _perceivedTargetVel = Vector3.Lerp(_perceivedTargetVel, Vector3.zero, dt / (velLag + dt));
+                _hasTrackSample = false;
+                _onTargetEnteredAt = -1f;
             }
             if (_wasVisible && !bb.targetVisible) _lostSightTime = now;
             _wasVisible = bb.targetVisible;
@@ -685,9 +945,6 @@ namespace LR2.AI
             else if (_intent.hasLookPoint)
             {
                 lookPoint = _intent.lookPoint;
-                // D61: search gaze stays near the horizon. A look point a few metres away (or one the bot has reached) is only
-                // a direction to scan; aiming at its height made a bot standing on the spot look straight up or down
-                // ("sometimes looks up instead of searching me", user 11-18).
                 Vector3 flat = lookPoint - eye;
                 flat.y = 0f;
                 float horiz = flat.magnitude;
@@ -695,8 +952,8 @@ namespace LR2.AI
                 {
                     if (now >= _nextGlanceAt)
                     {
-                        _nextGlanceAt = now + 0.45f + HumanPause();  // B118: human rhythm, not a metronome
-                        _glanceOffsetYaw = NextScanOffset(78f);      // clear the angles around the spot, sweeping
+                        _nextGlanceAt = now + 0.45f + HumanPause();
+                        _glanceOffsetYaw = NextScanOffset(78f);
                     }
                     Vector3 dir = horiz > 0.3f ? flat / horiz : transform.forward;
                     dir = Quaternion.AngleAxis(_glanceOffsetYaw, Vector3.up) * dir;
@@ -705,14 +962,13 @@ namespace LR2.AI
                 }
                 else if (!engaging)
                 {
-                    float rise = Mathf.Min(horiz * 0.18f, 1.0f);  // about 10 deg up at most
-                    float drop = Mathf.Min(horiz * 0.40f, 2.5f);  // about 22 deg down
+                    float rise = Mathf.Min(horiz * 0.18f, 1.0f);
+                    float drop = Mathf.Min(horiz * 0.45f, 2.8f);
                     lookPoint.y = Mathf.Clamp(lookPoint.y, eye.y - drop, eye.y + rise);
                 }
             }
             else if (Agent != null && Agent.hasPath && Agent.path != null && Agent.path.corners != null && Agent.path.corners.Length >= 2)
             {
-                // Slice corners & periodically scan open flanks instead of staring blindly at feet
                 if (now >= _nextGlanceAt)
                 {
                     _nextGlanceAt = now + 0.6f + HumanPause(0.5f);
@@ -727,7 +983,7 @@ namespace LR2.AI
                 else
                     lookDir = transform.forward;
                 lookPoint = eye + lookDir * 8f;
-                lookPoint.y = eye.y - 0.12f; // natural head-height horizon gaze
+                lookPoint.y = eye.y - 0.12f;
             }
             else if (worldMove.sqrMagnitude > 0.01f)
             {
@@ -741,9 +997,26 @@ namespace LR2.AI
             }
 
             Vector2 desired = LR2Math.DirectionToYawPitch(lookPoint - eye);
-            if (!hasLook) desired.y = Mathf.Lerp(Soldier.Pitch, 0f, 0.05f);
+            if (fit != null)
+            {
+                if (engaging && target != null && bb.targetVisible && !_useHead)
+                {
+                    desired.y = Mathf.Clamp(desired.y + AppliedAimHeightBiasDeg(bb.targetDistance), -80f, 80f);
+                }
+                else if (!engaging)
+                {
+                    // B183 P2.7: natural downward pitch ~3.5 deg with ~4 deg terrain/attention wander instead of dead-flat horizon lock
+                    float pitchWander = (Mathf.PerlinNoise(now * 0.42f, _noiseSeed + 17f) - 0.5f) * 2f * fit.offCombatPitchSdDeg;
+                    float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander, -4f, 16f);
+                    desired.y = hasLook ? Mathf.Clamp(desired.y + targetDown * 0.55f, -45f, 45f) : targetDown;
+                }
+            }
+            else if (!hasLook)
+            {
+                desired.y = Mathf.Lerp(Soldier.Pitch, 0f, 0.05f);
+            }
 
-            // Dynamic human accuracy & intensity modulation: weapon spread, spray heat, movement, stance, and stress
+            // Dynamic human accuracy & intermittent error modulation
             if (d != null)
             {
                 var gun = Soldier.ActiveFirearm;
@@ -752,22 +1025,24 @@ namespace LR2.AI
                 if (target != null)
                 {
                     Vector3 lateral = Vector3.ProjectOnPlane(_perceivedTargetVel, (lookPoint - eye).normalized);
-                    settle += Mathf.Clamp(lateral.magnitude * 0.25f, 0f, 2f) * (1f - 0.6f * d.composure);
+                    float angRateScale = 1f + Mathf.Clamp(lateral.magnitude / Mathf.Max(4f, bb.targetDistance), 0f, 1.5f);
+                    settle += Mathf.Clamp(lateral.magnitude * 0.28f * angRateScale, 0f, 2.8f) * (1f - 0.45f * d.composure);
                 }
-                // D61: composure damps the stress and self-movement terms (Veteran 0.7)
                 settle += _combatStress * 1.15f * (1f - d.composure);
                 if (Soldier.Movement != null && Soldier.Movement.Speed > 2f) settle += 0.45f * (1f - 0.5f * d.composure);
                 if (Soldier.IsCrouching || Soldier.IsAiming) settle *= 0.80f;
                 _aimError = Mathf.MoveTowards(_aimError, settle, d.errorDecay * dt);
 
-                // ESTA / Aim Lab 1.55:1 wrist-yaw vs vertical-arm error anisotropy + late-spray horizontal weave
-                float swayFreq = 1.65f + _combatStress * 1.4f + _sprayHeat * 0.9f;
-                float t = now * swayFreq;
                 _sdnPhase += dt * (7.5f + _combatStress * 4f);
-                desired.x += (Mathf.PerlinNoise(t, _noiseSeed) - 0.5f) * 2f * _aimError * 1.15f;
-                desired.y += (Mathf.PerlinNoise(_noiseSeed, t * 1.13f) - 0.5f) * 2f * _aimError * 0.74f;
-                if (_sprayHeat > 0.25f)
-                    desired.x += Mathf.Sin(_sdnPhase * 2.2f + _noiseSeed) * 0.65f * (_sprayHeat - 0.25f);
+                if (fit == null)
+                {
+                    float swayFreq = 1.65f + _combatStress * 1.4f + _sprayHeat * 0.9f;
+                    float t = now * swayFreq;
+                    desired.x += (Mathf.PerlinNoise(t, _noiseSeed) - 0.5f) * 2f * _aimError * 1.15f;
+                    desired.y += (Mathf.PerlinNoise(_noiseSeed, t * 1.13f) - 0.5f) * 2f * _aimError * 0.74f;
+                    if (_sprayHeat > 0.25f)
+                        desired.x += Mathf.Sin(_sdnPhase * 2.2f + _noiseSeed) * 0.65f * (_sprayHeat - 0.25f);
+                }
             }
             else
             {
@@ -778,21 +1053,44 @@ namespace LR2.AI
             _aimYaw = Soldier.Yaw;
             _aimPitch = Soldier.Pitch;
             float w = d != null ? d.aimSpeed : 6f;
-            float rawYawErr = Mathf.DeltaAngle(_aimYaw, desired.x);
-            float rawPitchErr = desired.y - _aimPitch;
-            float angularDist = Mathf.Sqrt(rawYawErr * rawYawErr + rawPitchErr * rawPitchErr);
+            float instYawErr = Mathf.DeltaAngle(_aimYaw, desired.x);
+            float instPitchErr = desired.y - _aimPitch;
+            float angularDist = Mathf.Sqrt(instYawErr * instYawErr + instPitchErr * instPitchErr);
+
+            // Intermittent visuomotor sample for closed-loop tracking (P1.2: breaks r=0.93 robotic velocity correlation -> ~0.46)
+            Vector2 trackTarget = desired;
+            if (fit != null && engaging && bb.targetVisible && !_flickActive)
+            {
+                if (!_hasTrackSample || angularDist > 8.5f || now >= _nextTrackSampleAt)
+                {
+                    _hasTrackSample = true;
+                    float nearScale = angularDist <= 1.8f ? 0.55f : 1f;
+                    // Sample delayed endpoint with human hold jitter (~0.84 deg yaw / 0.39 deg pitch rms across impulses)
+                    float yOff = Gauss() * Mathf.Clamp(0.28f + _aimError * 0.32f, 0.25f, 1.35f) * nearScale;
+                    float pOff = Gauss() * Mathf.Clamp(0.18f + _aimError * 0.16f, 0.15f, 0.65f) * nearScale;
+                    _sampledTrackDesired = new Vector2(desired.x + yOff, Mathf.Clamp(desired.y + pOff, -82f, 82f));
+                    float reaimGap = Random.Range(fit.trackingReaimMinSec, fit.trackingReaimMaxSec);
+                    if (angularDist <= 1.8f) reaimGap *= 1.35f;
+                    _nextTrackSampleAt = now + reaimGap;
+                }
+                trackTarget = _sampledTrackDesired;
+            }
+            float rawYawErr = Mathf.DeltaAngle(_aimYaw, trackTarget.x);
+            float rawPitchErr = trackTarget.y - _aimPitch;
 
             // Start a ballistic primary submovement when snapping onto a distant angle (refractory cooldown 110-165ms prevents robot jitter)
-            if (!_flickActive && angularDist > 10.5f && now >= _nextFlickAllowedAt)
+            float flickTriggerDeg = _flickCasual ? 10.5f : _correctiveSubmoveLimit;
+            if (!_flickActive && angularDist > flickTriggerDeg && now >= _nextFlickAllowedAt)
             {
+                _correctiveSubmoveLimit = 10.5f;
                 float targetDist = target != null ? Mathf.Max(1.5f, bb.targetDistance) : 12f;
                 float halfWidthDeg = Mathf.Atan2(_useHead ? 0.16f : 0.34f, targetDist) * Mathf.Rad2Deg;
                 float id = Mathf.Log(1f + angularDist / Mathf.Max(0.4f, halfWidthDeg), 2f); // Fitts's ID = log2(D/W + 1)
                 float skillScale = Mathf.Clamp(7.5f / Mathf.Max(2.5f, w), 0.62f, 1.55f);
                 _flickCasual = !LegacyAim && !(engaging && bb.targetVisible && target != null); // looking around, not acquiring someone
                 _flickDuration = _flickCasual ? HumanLookDuration(angularDist, w)
-                                              : (fitted && fit != null
-                                                  ? Mathf.Clamp((fit.fittsA + fit.fittsB * id) / fitSkill, 0.075f, 0.42f)
+                                              : (fit != null
+                                                  ? Mathf.Clamp((fit.fittsA + fit.fittsB * id) / fitSkill, 0.065f, 0.42f)
                                                   : Mathf.Clamp((0.065f + 0.042f * id) * skillScale, 0.085f, 0.38f));
                 _flickStartTime = now;
                 _flickStartYaw = _aimYaw;
@@ -800,103 +1098,177 @@ namespace LR2.AI
 
                 // Meyer (1988) / van Beers (2004) / Aim Lab anisotropic flick endpoint ellipse aligned to flick direction (ux, uy)
                 float invDist = 1f / Mathf.Max(0.001f, angularDist);
-                float ux = rawYawErr * invDist;
-                float uy = rawPitchErr * invDist;
+                float ux = instYawErr * invDist;
+                float uy = instPitchErr * invDist;
                 float nx = -uy;
                 float ny = ux;
                 float composure = d != null ? d.composure : 0.25f;
-                float alongCoef = fitted && fit != null ? fit.sigmaAlongFactor / fitSkill : 0.045f * skillScale;
-                float sdnSigma = Mathf.Clamp(angularDist * (alongCoef + 0.045f * _combatStress * (1f - composure)), 0.35f, 6.5f);
-                float muAlong = Mathf.Lerp(-0.075f, 0.035f, _combatStress) * angularDist;
-                // B89: now and then a fast flick sails past the target and corrects back (more often under stress)
-                float overBase = fitted && fit != null ? fit.overshootRate : (d != null ? d.overshootChance : 0.16f);
-                float overChance = overBase * Mathf.Lerp(1f, 1.4f, _combatStress);
-                _flickOvershoot = angularDist > 14f && Random.value < overChance;
+                float alongCoef = fit != null ? fit.sigmaAlongFactor / fitSkill : 0.045f * skillScale;
+                float sdnSigma = Mathf.Clamp(angularDist * (alongCoef + 0.040f * _combatStress * (1f - composure)), 0.45f, 7.5f);
+                // B183 E1: primary movement undershoots noticeably (~10-20% left over) unless overshooting
+                float muAlong = (fit != null ? Mathf.Lerp(-0.15f, -0.05f, _combatStress) : Mathf.Lerp(-0.075f, 0.035f, _combatStress)) * angularDist;
+                float overBase = fit != null ? fit.overshootRate : (d != null ? d.overshootChance : 0.16f);
+                float overChance = overBase * Mathf.Lerp(1f, 1.35f, _combatStress);
+                _flickOvershoot = angularDist > 12f && Random.value < overChance;
                 if (_flickOvershoot)
                 {
-                    muAlong = Random.Range(0.05f, 0.14f) * Mathf.Lerp(1f, 1.25f, _combatStress) * angularDist;
+                    muAlong = Random.Range(0.06f, 0.20f) * Mathf.Lerp(1f, 1.25f, _combatStress) * angularDist;
                     _statOvershoots++;
                 }
-                // B89: a pro may already pull the trigger as the flick arrives (only onto a visible target)
                 _flickPreFire = engaging && bb.targetVisible && target != null && d != null && Random.value < d.preFireChance;
                 _statFlicks++;
-                float perpRatio = fitted && fit != null ? fit.sigmaPerpRatio : 0.44f;
+                float perpRatio = fit != null ? fit.sigmaPerpRatio : 0.44f;
                 float epsAlong = muAlong + ((Random.value + Random.value) - 1f) * sdnSigma;
                 float epsPerp = ((Random.value + Random.value) - 1f) * (perpRatio * sdnSigma);
                 float endErrYaw = (ux * epsAlong + nx * epsPerp) * 1.08f;
                 float endErrPitch = (uy * epsAlong + ny * epsPerp) * 0.70f;
-                _flickGoalYaw = _aimYaw + rawYawErr + endErrYaw;
-                _flickGoalPitch = Mathf.Clamp(_aimPitch + rawPitchErr + endErrPitch, -82f, 82f);
+                _flickGoalYaw = _aimYaw + instYawErr + endErrYaw;
+                _flickGoalPitch = Mathf.Clamp(_aimPitch + instPitchErr + endErrPitch, -82f, 82f);
                 if (_flickCasual)
                 {
-                    // B118: the primary movement covers ~92 % of the way (the rest is a correction after a short dwell)
                     float cover = Mathf.Clamp(0.92f + 0.09f * Gauss(), 0.75f, 1.02f);
-                    _flickGoalYaw = _aimYaw + rawYawErr * cover + nx * 0.02f * angularDist * Gauss();
-                    _flickGoalPitch = Mathf.Clamp(_aimPitch + rawPitchErr * cover + ny * 0.02f * angularDist * Gauss(), -82f, 82f);
+                    _flickGoalYaw = _aimYaw + instYawErr * cover + nx * 0.02f * angularDist * Gauss();
+                    _flickGoalPitch = Mathf.Clamp(_aimPitch + instPitchErr * cover + ny * 0.02f * angularDist * Gauss(), -82f, 82f);
                     _flickOvershoot = false;
                     _flickPreFire = false;
                 }
-                // B118: the path bows sideways (half-normal, median ~8 % of the distance for casual looks, half that in a fight)
-                // the bow is a small wrist arc, never a swing: capped at 2 deg (user 11-19: the gun "keeps on going up then rotating")
                 _flickCurve = LegacyAim ? 0f : Mathf.Min(2f, angularDist * Mathf.Min(Mathf.Abs(Gauss()) * (_flickCasual ? 0.1f : 0.05f), _flickCasual ? 0.25f : 0.12f))
                               * (Random.value < 0.5f ? -1f : 1f);
                 _flickPerpYaw = nx;
                 _flickPerpPitch = ny;
                 _flickActive = true;
-                _nextFlickAllowedAt = now + _flickDuration + Random.Range(0.11f, 0.165f); // human visual feedback refractory period
+                _nextFlickAllowedAt = now + _flickDuration + Random.Range(0.11f, 0.165f);
             }
 
             float yawStepDeg, pitchStepDeg;
-            // B118: a casual look never delays a reaction: an enemy in sight ends it at once (a combat flick takes over)
             if (_flickActive && _flickCasual && engaging && bb.targetVisible && target != null) { _flickActive = false; _nextFlickAllowedAt = now; }
             if (engaging) _lookHoldUntil = 0f;
             if (_flickActive)
             {
                 float u = Mathf.Clamp01((now - _flickStartTime) / Mathf.Max(0.05f, _flickDuration));
                 float s = LegacyAim ? u * u * u * (10f + u * (-15f + 6f * u))
-                        : (fitted && fit != null ? HumanProfileFitted(u, fit.betaA, fit.betaB) : HumanProfile(u));
+                        : (fit != null ? HumanProfileFitted(u, fit.betaA, fit.betaB) : HumanProfile(u));
                 float bow = _flickCurve * Mathf.Sin(Mathf.PI * s);
                 float subYaw = Mathf.LerpAngle(_flickStartYaw, _flickGoalYaw, s) + _flickPerpYaw * bow;
                 float subPitch = Mathf.Lerp(_flickStartPitch, _flickGoalPitch, s) + _flickPerpPitch * bow * 0.35f;
                 yawStepDeg = Mathf.DeltaAngle(_aimYaw, subYaw);
                 pitchStepDeg = subPitch - _aimPitch;
 
-                // Synchronize spring velocity so handoff from ballistic flick into closed-loop tracking has zero jerk spike
                 _yawVel = yawStepDeg / Mathf.Max(0.001f, dt);
                 _pitchVel = pitchStepDeg / Mathf.Max(0.001f, dt);
 
                 _flickProgress = u;
-                // an overshooting flick runs to its end point (passing through the target on the way)
                 if (u >= 1f || (!_flickOvershoot && angularDist < 2.2f))
                 {
                     _flickActive = false;
-                    // B118: 71 % of human movements pause 60-140 ms before the corrective submovement
-                    if (_flickCasual && Random.value < 0.71f) _lookHoldUntil = now + Random.Range(0.06f, 0.14f);
+                    if (_flickCasual && Random.value < 0.78f) _lookHoldUntil = now + Random.Range(0.20f, 0.55f);
+                    else if (!_flickCasual && fit != null && Mathf.Sqrt((_flickGoalYaw - _flickStartYaw) * (_flickGoalYaw - _flickStartYaw) + (_flickGoalPitch - _flickStartPitch) * (_flickGoalPitch - _flickStartPitch)) > 10f
+                             && Random.value < fit.correctiveSubmoveRate)
+                    {
+                        // B183 E2: 13% chance of a quick corrective secondary saccade ~0.10-0.22s later
+                        _correctiveSubmoveLimit = 3.2f;
+                        _nextFlickAllowedAt = Mathf.Min(_nextFlickAllowedAt, now + Random.Range(0.10f, 0.22f));
+                    }
+                }
+            }
+            else if (fit != null)
+            {
+                // B183 P1.1 Still hands & P1.2 sparse Poisson impulses + >3Hz tremor + open-loop recoil
+                float errMag = Mathf.Sqrt(rawYawErr * rawYawErr + rawPitchErr * rawPitchErr);
+                bool activeSpray = _lastShotFiredAt > 0f && (now - _lastShotFiredAt) < 0.15f;
+                bool activeRecoilPull = activeSpray && now >= _recoilReactAt;
+                float stillZone = engaging ? fit.stillDeadzoneDeg : fit.offCombatDeadzoneDeg;
+                float holdHystMult = engaging ? 2.0f : 2.2f;
+
+                if (now < _stillHoldUntil && !activeRecoilPull && errMag < stillZone * holdHystMult)
+                {
+                    yawStepDeg = 0f;
+                    pitchStepDeg = 0f;
+                    _yawVel = 0f;
+                    _pitchVel = 0f;
+                }
+                else if (!activeRecoilPull && errMag <= stillZone && now >= _nextStillCheckAt)
+                {
+                    float dur = engaging
+                        ? Mathf.Clamp(fit.stillHoldMedianSec * Mathf.Exp(fit.stillHoldSigma * Gauss()), 0.04f, 0.35f)
+                        : Mathf.Clamp(fit.offCombatStillHoldMedianSec * Mathf.Exp(0.55f * Gauss()), 0.10f, 0.95f);
+                    _stillHoldUntil = now + dur;
+                    _nextStillCheckAt = _stillHoldUntil + (engaging ? Random.Range(0.02f, 0.08f) : Random.Range(0.05f, 0.16f));
+                    yawStepDeg = 0f;
+                    pitchStepDeg = 0f;
+                    _yawVel = 0f;
+                    _pitchVel = 0f;
+                }
+                else
+                {
+                    float zeta = engaging ? 0.84f : 1.0f;
+                    float yawErr = rawYawErr;
+                    float pitchErr = rawPitchErr;
+                    if (activeSpray)
+                    {
+                        // Suppress closed-loop per-kick chasing so recoil control matches human open-loop pull (r ~ 0.08)
+                        if (pitchErr > 0.1f && pitchErr < 5.0f) pitchErr *= 0.12f;
+                    }
+
+                    // Sparse Poisson corrective impulses (~5 Hz, 0.2-1 deg over 30-60 ms) replacing continuous low-freq sines
+                    if (now >= _nextImpulseAt)
+                    {
+                        float gap = -Mathf.Log(Mathf.Max(0.02f, Random.value)) / Mathf.Max(1f, fit.holdImpulseRateHz);
+                        _nextImpulseAt = now + Mathf.Clamp(gap, 0.07f, 0.55f);
+                        float impDur = Random.Range(0.03f, 0.06f);
+                        _impulseUntil = now + impDur;
+                        float impScale = engaging ? (0.45f + _combatStress * 0.5f) : 0.25f;
+                        _impulseVel = new Vector2(Gauss() * (0.45f * impScale) / impDur, Gauss() * (0.28f * impScale) / impDur);
+                    }
+                    // Broadband high-frequency (>3 Hz) micro-tremor on active movement (dt-scaled, 1.5:1 yaw:pitch anisotropy)
+                    float dtTremor = Mathf.Sqrt(Mathf.Max(dt, 0.001f) / 0.0166667f);
+                    float hfAmp = fit.holdTremorDeg * dtTremor;
+                    float hfYaw = Gauss() * hfAmp * 1.5f;
+                    float hfPitch = Gauss() * hfAmp;
+
+                    if (now < _lookHoldUntil && !engaging)
+                    {
+                        yawStepDeg = 0f;
+                        pitchStepDeg = 0f;
+                        _yawVel = 0f;
+                        _pitchVel = 0f;
+                    }
+                    else
+                    {
+                        float effW = engaging ? w * 0.78f : w * 0.72f;
+                        _yawVel += (effW * effW * yawErr - 2f * zeta * effW * _yawVel) * dt;
+                        _pitchVel += (effW * effW * pitchErr - 2f * zeta * effW * _pitchVel) * dt;
+                        _yawVel = Mathf.Clamp(_yawVel, -900f, 900f);
+                        _pitchVel = Mathf.Clamp(_pitchVel, -600f, 600f);
+                        yawStepDeg = _yawVel * dt + hfYaw;
+                        pitchStepDeg = _pitchVel * dt + hfPitch;
+                        if (now < _impulseUntil)
+                        {
+                            yawStepDeg += _impulseVel.x * dt;
+                            pitchStepDeg += _impulseVel.y * dt;
+                        }
+                        if (activeRecoilPull)
+                        {
+                            float kickRate = ExpectedGunKickDegPerSec(Soldier.ActiveFirearm);
+                            float openGain = Mathf.Min(1f, (Soldier.IsAiming ? fit.recoilCompGain : fit.recoilCompGainHip) * fitSkill);
+                            float wander = 0.85f + 0.30f * Mathf.PerlinNoise(now * 2.1f, _noiseSeed + 31f);
+                            pitchStepDeg += openGain * kickRate * wander * dt;
+                        }
+                    }
                 }
             }
             else
             {
-                // Tracking: follow the target with small corrective movements; the harder the hand moves, the more it shakes
+                // Fallback pre-B183 continuous spring tracking when useHumanFitProfile is disabled in Inspector
                 float zeta = engaging ? 0.80f : 1f;
                 float yawErr = rawYawErr;
                 float pitchErr = rawPitchErr;
-
-                if (pitchErr > 0.2f && pitchErr < 4.0f && now < _recoilReactAt)
-                    pitchErr *= 0.45f;
-                else if (pitchErr > 0.3f && pitchErr < 4.5f && _sprayHeat > 0.1f)
-                {
-                    float baseComp = fitted && fit != null ? fit.recoilCompGain * fitSkill : (d != null ? d.aimSpeed / 10.5f : 0.78f);
-                    float compEfficiency = Mathf.Clamp(baseComp, 0.65f, 0.96f);
-                    pitchErr *= Mathf.Clamp(compEfficiency * (1f - _sprayHeat * 0.15f), 0.60f, 0.96f);
-                }
-
-                // Shake grows with the size of the movement (Harris & Wolpert's signal-dependent noise); yaw wobbles about 1.5x more than pitch
+                if (pitchErr > 0.2f && pitchErr < 4.0f && now < _recoilReactAt) pitchErr *= 0.45f;
                 float cmdMag = Mathf.Sqrt(yawErr * yawErr + pitchErr * pitchErr);
                 float sdnAmp = Mathf.Min(1.6f, cmdMag * 0.032f * (0.55f + _combatStress * 0.65f));
                 yawErr += Mathf.Sin(_sdnPhase * 1.37f + _noiseSeed) * sdnAmp * 1.15f;
                 pitchErr += Mathf.Cos(_sdnPhase * 1.71f + _noiseSeed) * sdnAmp * 0.74f;
-
-                if (now < _lookHoldUntil && !engaging) { yawErr = 0f; pitchErr = 0f; _yawVel = 0f; _pitchVel = 0f; } // the dwell
+                if (now < _lookHoldUntil && !engaging) { yawErr = 0f; pitchErr = 0f; _yawVel = 0f; _pitchVel = 0f; }
                 _yawVel += (w * w * yawErr - 2f * zeta * w * _yawVel) * dt;
                 _pitchVel += (w * w * pitchErr - 2f * zeta * w * _pitchVel) * dt;
                 _yawVel = Mathf.Clamp(_yawVel, -900f, 900f);
@@ -906,10 +1278,30 @@ namespace LR2.AI
             }
 
             float maxStep = Soldier.maxBotTurnSpeed * dt;
+            if (fit != null && !(_lastShotFiredAt > 0f && (now - _lastShotFiredAt) < 0.15f && now >= _recoilReactAt)
+                && Mathf.Abs(yawStepDeg) < 0.025f && Mathf.Abs(pitchStepDeg) < 0.025f)
+            {
+                // 800-DPI 1-count mouse sensor quantization suppresses sub-threshold floating jitter
+                yawStepDeg = 0f;
+                pitchStepDeg = 0f;
+            }
+            _debugLookPoint = lookPoint;
+            _debugHasLookPoint = hasLook;
+            _debugAimTargetPoint = lookPoint;
+            _debugAimErrorDeg = Vector3.Angle(Soldier.AimDirection, lookPoint - eye);
             input.absoluteLook = false;
             input.look = new Vector2(
                 Mathf.Clamp(yawStepDeg, -maxStep, maxStep),
                 Mathf.Clamp(pitchStepDeg, -maxStep, maxStep));
+        }
+
+        private static float ExpectedGunKickDegPerSec(LR2Firearm gun)
+        {
+            if (gun == null) return 3.2f;
+            Vector2 v = gun.PatternVerticalPerShot;
+            float meanKick = Mathf.Max(0.18f, (Mathf.Abs(v.x) + Mathf.Abs(v.y)) * 0.5f);
+            float shotInterval = gun.Definition != null ? Mathf.Max(0.05f, gun.Definition.SecondsBetweenShots) : 0.095f;
+            return meanKick / shotInterval;
         }
 
         // ------------------------------------------------------------------ trigger, ADS, stance
@@ -922,12 +1314,151 @@ namespace LR2.AI
             float dist = bb.targetDistance;
             bool visible = bb.targetVisible && target != null;
             bool dumb = Archetype == BotArchetype.DumbRobotic;
-            bool fitted = Archetype == BotArchetype.HumanFitted;
-            HumanBehaviorProfile fit = fitted ? HumanBehaviorProfileLoader.Current : null;
+            HumanBehaviorProfile fit = ActiveFitProfile(dumb);
             int tier = Mathf.Clamp(TierIndex, 0, 3);
 
-            // Reload discipline (top off bot reserve if completely dry so long matches stay active).
-            float reloadFrac = fitted && fit != null ? fit.reloadAmmoFrac : 0.35f;
+            if (dumb)
+            {
+                if (gun != null && !gun.IsReloading)
+                {
+                    if (gun.AmmoInMagazine <= 0 && gun.ReserveAmmo <= 0 && gun.Definition != null)
+                    {
+                        gun.AddReserveAmmo(gun.Definition.startingReserve);
+                        input.reload = true;
+                    }
+                    else if (gun.AmmoInMagazine <= 0 && gun.ReserveAmmo > 0) input.reload = true;
+                    else if (!visible && bb.ammo01 < 0.35f && bb.TimeSinceSeen > 1.5f && gun.ReserveAmmo > 0) input.reload = true;
+                }
+                if (_intent.forceReload && gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize && gun.ReserveAmmo > 0)
+                    input.reload = true;
+                bool dFire = false;
+                if (visible && _intent.allowFire && gun != null && !gun.IsReloading && now >= _reactionReadyAt)
+                {
+                    Vector3 toTgt = (target.ChestPosition - Soldier.AimOrigin);
+                    if (Vector3.Angle(Soldier.AimDirection, toTgt) <= 4.2f && now >= _burstPauseUntil)
+                    {
+                        if (_burstShotsLeft <= 0)
+                        {
+                            int[] dBurst = { 4, 5, 5, 6 };
+                            _burstShotsLeft = dBurst[tier];
+                        }
+                        dFire = true;
+                    }
+                }
+                input.fire = dFire;
+                _strafeDir = 0f;
+                input.aim = visible && dist > 12f;
+                return;
+            }
+
+            // B183 P1.4: roll soft distance-gated ADS decision + just-in-time ADS lead once per burst/engagement
+            if (visible && (!_burstAdsRolled || _burstShotsLeft <= 0 && now >= _burstPauseUntil))
+            {
+                if (!_burstAdsRolled)
+                {
+                    _burstAdsRolled = true;
+                    if (fit != null)
+                    {
+                        float pAds = fit.adsCeiling / (1f + Mathf.Exp(-fit.adsSlopePerM * (dist - fit.adsRangeMeters)));
+                        _burstWantsAds = _intent.forceAds || Random.value < pAds;
+                        _adsLeadSec = Mathf.Clamp(fit.adsLeadMedianSec * Mathf.Exp(fit.adsLeadSigma * Gauss()), 0.06f, 0.35f);
+                    }
+                    else
+                    {
+                        _burstWantsAds = _intent.forceAds || dist > 9f;
+                    }
+                }
+            }
+            if (!visible)
+            {
+                _burstAdsRolled = false;
+                _burstStopRolled = false;
+            }
+
+            bool fire = false;
+            bool intentToShoot = visible && _intent.allowFire && gun != null && !gun.IsReloading;
+            if (intentToShoot && now >= _reactionReadyAt)
+            {
+                Vector3 rawAimSpot = (fit != null && _useHead) ? target.HeadPosition : target.ChestPosition;
+                Vector3 toTarget = rawAimSpot - Soldier.AimOrigin;
+                Vector3 gatedTargetDir = toTarget;
+                if (fit != null && !_useHead)
+                {
+                    Vector2 tgtYp = LR2Math.DirectionToYawPitch(toTarget);
+                    tgtYp.y = Mathf.Clamp(tgtYp.y + AppliedAimHeightBiasDeg(dist), -80f, 80f);
+                    gatedTargetDir = Quaternion.Euler(tgtYp.y, tgtYp.x, 0f) * Vector3.forward;
+                }
+                float angle = Vector3.Angle(Soldier.AimDirection, gatedTargetDir);
+                float tolerance = Mathf.Max(d != null ? d.fireTolerance : 3.5f, Mathf.Atan2(0.45f, Mathf.Max(dist, 0.5f)) * Mathf.Rad2Deg);
+                bool flickShot = _flickActive && _flickPreFire && _flickProgress >= 0.72f
+                    && Vector3.Angle(Quaternion.Euler(_flickGoalPitch, _flickGoalYaw, 0f) * Vector3.forward, gatedTargetDir) <= tolerance * 1.5f;
+                if (flickShot && _burstShotsLeft <= 0) _statFlickPreFires++;
+                // B183 / D153 (Claude for Gemini, 11-29): the developer keeps a spray going while it stays on the target and stops it
+                // when it walks off. The hold was tolerance x 3.6 (at least 11.5 deg), so human-fit bots sprayed 14-round bursts with up
+                // to 11.5 deg of error and their bench accuracy fell from 21-28 % to 3-5 %.
+                bool midSprayHold = fit != null && _burstShotsLeft > 0 && angle <= tolerance * 1.5f;
+                if (fit != null && _burstShotsLeft > 0 && angle > tolerance * 2f) EndBurstEarly(fit, now);
+                if (angle <= tolerance || flickShot || midSprayHold)
+                {
+                    if (fit != null && _burstShotsLeft <= 0 && _onTargetEnteredAt < 0f)
+                    {
+                        _onTargetEnteredAt = now;
+                        if (_onTargetPreFire) _triggerDelayUntil = now;
+                        else _triggerDelayUntil = now + Mathf.Clamp(fit.triggerDelayMedianSec * Mathf.Exp(fit.triggerDelaySigma * Gauss()), 0.04f, 0.45f);
+                    }
+                    bool triggerReady = fit == null || flickShot || _burstShotsLeft > 0 || now >= _triggerDelayUntil;
+                    if (triggerReady && now >= _burstPauseUntil)
+                    {
+                        if (_burstShotsLeft <= 0)
+                        {
+                            float baseMean = fit != null
+                                ? (dist < 8f ? fit.burstMeanClose : (_burstWantsAds ? fit.burstMean : fit.burstMeanHip))
+                                : (d != null ? Random.Range(d.burstSize.x, d.burstSize.y + 1) : 4f);
+                            if (fit != null)
+                            {
+                                int baseBurst = Mathf.Clamp(Mathf.RoundToInt(baseMean * Mathf.Exp(0.35f * Gauss())), 5, 26);
+                                _burstShotsLeft = _intent.burstStyle == BotBurstStyle.Tap ? Mathf.Clamp(Mathf.RoundToInt(baseBurst * 0.50f), 4, 10)
+                                                : _intent.burstStyle == BotBurstStyle.Burst ? Mathf.Clamp(Mathf.RoundToInt(baseBurst * 0.90f), 6, 22)
+                                                : baseBurst;
+                            }
+                            else
+                            {
+                                int baseBurst = Mathf.RoundToInt(baseMean);
+                                _burstShotsLeft = _intent.burstStyle == BotBurstStyle.Tap ? Mathf.Min(baseBurst, 5)
+                                                : _intent.burstStyle == BotBurstStyle.Burst ? Mathf.Clamp(baseBurst, 3, 7)
+                                                : baseBurst;
+                            }
+                        }
+                        fire = true;
+                    }
+                }
+                else if (angle > tolerance * 2.4f)
+                {
+                    _onTargetEnteredAt = -1f;
+                }
+            }
+            else if (fit != null && !visible && _burstShotsLeft > 0 && _intent.allowFire && target != null && gun != null && !gun.IsReloading &&
+                     bb.TimeSinceSeen < 0.30f && now >= _burstPauseUntil)
+            {
+                _burstShotsLeft = Mathf.Min(_burstShotsLeft, 3);
+                fire = true;
+            }
+            else if (!visible && _intent.allowFire && target != null && gun != null && !gun.IsReloading &&
+                     bb.TimeSinceSeen < 0.85f && bb.ammo01 > 0.35f && d != null && d.aggression > 0.45f &&
+                     now >= _burstPauseUntil && Vector3.Angle(Soldier.AimDirection, (bb.targetLastKnown + Vector3.up * 1.3f) - Soldier.AimOrigin) < 8f)
+            {
+                if (_burstShotsLeft <= 0) _burstShotsLeft = 3;
+                fire = true;
+            }
+            else if (!visible && _intent.allowFire && gun != null && !gun.IsReloading && d != null && d.preFireChance > 0f
+                     && bb.ammo01 > 0.3f && now >= _burstPauseUntil && PreFireExpectedSpot(bb, d, now))
+            {
+                if (_burstShotsLeft <= 0) _burstShotsLeft = Random.Range(2, 4);
+                fire = true;
+            }
+
+            // Reload discipline: post-spray reloads (0.10-0.40s after burst when ammo < 45%, allowing 38% visible reloads) + empty reloads
+            float reloadFrac = fit != null ? fit.reloadAmmoFrac : 0.35f;
             if (gun != null && !gun.IsReloading)
             {
                 if (gun.AmmoInMagazine <= 0 && gun.ReserveAmmo <= 0 && gun.Definition != null)
@@ -936,94 +1467,95 @@ namespace LR2.AI
                     input.reload = true;
                 }
                 else if (gun.AmmoInMagazine <= 0 && gun.ReserveAmmo > 0) input.reload = true;
-                else if (!visible && bb.ammo01 < reloadFrac && bb.TimeSinceSeen > 1.5f && gun.ReserveAmmo > 0) input.reload = true;
-            }
-
-            if (!dumb && _intent.throwGrenade) input.grenade = true;
-            if (_intent.forceReload && gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize && gun.ReserveAmmo > 0)
-                input.reload = true;
-
-            bool fire = false;
-            if (visible && _intent.allowFire && gun != null && !gun.IsReloading && now >= _reactionReadyAt)
-            {
-                Vector3 toTarget = (target.ChestPosition - Soldier.AimOrigin);
-                float angle = Vector3.Angle(Soldier.AimDirection, toTarget);
-                float tolerance = dumb ? 4.2f : Mathf.Max(d != null ? d.fireTolerance : 3.5f, Mathf.Atan2(0.45f, Mathf.Max(dist, 0.5f)) * Mathf.Rad2Deg);
-                bool flickShot = !dumb && _flickActive && _flickPreFire && _flickProgress >= 0.72f
-                    && Vector3.Angle(Quaternion.Euler(_flickGoalPitch, _flickGoalYaw, 0f) * Vector3.forward, toTarget) <= tolerance * 1.5f;
-                if (flickShot && _burstShotsLeft <= 0) _statFlickPreFires++;
-                if (angle <= tolerance || flickShot)
+                else if (fit != null && !fire && _burstShotsLeft <= 0 && bb.ammo01 < reloadFrac && gun.ReserveAmmo > 0)
                 {
-                    if (dumb)
+                    if (_lastOwnShotAt > 0f && _postBurstReloadRolledForShotAt < _lastOwnShotAt)
                     {
-                        if (now >= _burstPauseUntil)
-                        {
-                            if (_burstShotsLeft <= 0)
-                            {
-                                int[] dBurst = { 4, 5, 5, 6 };
-                                _burstShotsLeft = dBurst[tier];
-                            }
-                            fire = true;
-                        }
+                        _postBurstReloadRolledForShotAt = _lastOwnShotAt;
+                        _postBurstReloadReadyAt = _lastOwnShotAt + Random.Range(fit.postBurstReloadDelayMin, fit.postBurstReloadDelayMax);
+                        _postBurstReloadAllowVisible = Random.value < fit.reloadWhileVisibleProb;
                     }
-                    else
-                    {
-                        bool allowContinuous = _intent.burstStyle == BotBurstStyle.FullAuto ? dist < 24f : (_intent.burstStyle == BotBurstStyle.Auto && dist < 13f);
-                        if (allowContinuous) fire = true;
-                        else if (now >= _burstPauseUntil)
-                        {
-                            if (_burstShotsLeft <= 0)
-                            {
-                                int baseBurst = fitted && fit != null ? Mathf.Max(2, Mathf.RoundToInt(fit.burstMean))
-                                              : (d != null ? Random.Range(d.burstSize.x, d.burstSize.y + 1) : 4);
-                                _burstShotsLeft = _intent.burstStyle == BotBurstStyle.Tap ? 2
-                                                : _intent.burstStyle == BotBurstStyle.Burst ? Mathf.Clamp(baseBurst, 3, 5)
-                                                : baseBurst;
-                            }
-                            fire = true;
-                        }
-                    }
+                    if (now >= _postBurstReloadReadyAt && (!visible || _postBurstReloadAllowVisible))
+                        input.reload = true;
+                }
+                else if (fit == null && !visible && bb.ammo01 < reloadFrac && bb.TimeSinceSeen > 1.5f && gun.ReserveAmmo > 0)
+                {
+                    input.reload = true;
                 }
             }
-            else if (!dumb && !visible && _intent.allowFire && target != null && gun != null && !gun.IsReloading &&
-                     bb.TimeSinceSeen < 0.85f && bb.ammo01 > 0.35f && d != null && d.aggression > 0.45f &&
-                     now >= _burstPauseUntil && Vector3.Angle(Soldier.AimDirection, (bb.targetLastKnown + Vector3.up * 1.3f) - Soldier.AimOrigin) < 8f)
-            {
-                // Brief suppressive burst on the corner where the target just ducked into cover
-                if (_burstShotsLeft <= 0) _burstShotsLeft = 2;
-                fire = true;
-            }
-            else if (!dumb && !visible && _intent.allowFire && gun != null && !gun.IsReloading && d != null && d.preFireChance > 0f
-                     && bb.ammo01 > 0.3f && now >= _burstPauseUntil && PreFireExpectedSpot(bb, d, now))
-            {
-                // B89 corner pre-fire: a short burst at the spot where the target is expected, as that spot comes into view
-                if (_burstShotsLeft <= 0) _burstShotsLeft = Random.Range(2, 4);
-                fire = true;
-            }
+            if (_intent.throwGrenade) input.grenade = true;
+            if (_intent.forceReload && gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize && gun.ReserveAmmo > 0)
+                input.reload = true;
+            if (input.reload) fire = false;
             input.fire = fire;
 
-            if (dumb)
+            // B183 P1.4: Just-in-time ADS (raise right before firing; rare 18% idle ADS when visible & not firing)
+            bool wantAds;
+            if (fit != null)
             {
-                _strafeDir = 0f;
-                input.aim = visible && dist > 12f;
-                return;
+                if (now >= _idleAdsRollAt)
+                {
+                    _idleAdsRollAt = now + Random.Range(0.45f, 1.15f);
+                    _idleAdsActive = visible && Random.value < fit.adsHoldIdleProb;
+                }
+                float plannedFireAt = Mathf.Max(_reactionReadyAt, _triggerDelayUntil, _burstPauseUntil);
+                bool preFireAdsWindow = intentToShoot && now >= plannedFireAt - _adsLeadSec;
+                bool keepAdsAcrossPause = intentToShoot && _burstPauseUntil > now && (_burstPauseUntil - now) <= 0.45f;
+                wantAds = _intent.forceAds || ((fire || preFireAdsWindow || keepAdsAcrossPause) && _burstWantsAds) || _idleAdsActive;
+                if (input.reload) wantAds = false;
             }
-
-            float adsMinDist = fitted && fit != null ? fit.adsRangeMeters : 9f;
-            bool wantAds = _intent.forceAds ||
-                           (visible && dist > adsMinDist) ||
-                           (_intent.goal == BotGoal.Hunt && dist < 25f && dist > 6f) ||
-                           (!visible && target != null && bb.TimeSinceSeen < 1.8f && dist < 28f);
+            else
+            {
+                wantAds = _intent.forceAds ||
+                          (visible && dist > 9f) ||
+                          (_intent.goal == BotGoal.Hunt && dist < 25f && dist > 6f) ||
+                          (!visible && target != null && bb.TimeSinceSeen < 1.8f && dist < 28f);
+            }
             bool wantCrouch = _intent.crouch;
             bool wantProne = _intent.prone;
 
-            // Combat strafing (ADAD) and Tactical Micro peek styles.
-            // Combat strafing (ADAD) and range keeping.
-            if (_intent.goal == BotGoal.Engage && visible)
+            // B183 P2.9: on incoming damage, flip strafe with hurtStrafeFlipProb and optional hurtCrouchProb
+            if (bb.lastDamageTime > _lastHandledDamageTime)
+            {
+                _lastHandledDamageTime = bb.lastDamageTime;
+                float flipProb = fit != null ? fit.hurtStrafeFlipProb : 0.73f;
+                if (Random.value < flipProb)
+                {
+                    _lastNonZeroStrafeSign = -_lastNonZeroStrafeSign;
+                    _strafeDir = _lastNonZeroStrafeSign;
+                    _nextStrafeSwitch = now + Random.Range(0.55f, 1.05f);
+                }
+                if (fit != null && fit.hurtCrouchProb > 0f && Random.value < fit.hurtCrouchProb)
+                    _hurtCrouchUntil = now + Random.Range(0.35f, 0.75f);
+            }
+
+            if (fit != null && fit.crouchDuty > 0f && now >= _nextDutyCrouchRollAt)
+            {
+                _nextDutyCrouchRollAt = now + 1.5f;
+                if (!wantProne && Random.value < Mathf.Clamp01(fit.crouchDuty / 0.40f))
+                    _dutyCrouchUntil = now + Random.Range(0.45f, 0.75f);
+            }
+
+            // B183 P1.3: Stop to shoot (~55% of bursts zero move input ~0.25s before shot and while firing)
+            if (fit != null && intentToShoot && !_burstStopRolled)
+            {
+                _burstStopRolled = true;
+                _stopToShootThisBurst = Random.value < fit.stopToShootProb;
+            }
+            float stopLeadTime = fit != null ? fit.keyReleaseLeadSec : 0.25f;
+            bool brakingForShot = fit != null && _stopToShootThisBurst &&
+                                  (fire || (intentToShoot && _burstShotsLeft >= 0 && now >= Mathf.Max(_reactionReadyAt, _triggerDelayUntil, _burstPauseUntil) - stopLeadTime));
+
+            // Combat strafing (ADAD ~0.52 Hz) and Tactical Micro peek styles
+            if (brakingForShot)
+            {
+                worldMove = Vector3.zero;
+            }
+            else if (_intent.goal == BotGoal.Engage && visible)
             {
                 if (_intent.peekStyle == BotPeekStyle.Jiggle)
                 {
-                    _strafeDir = Mathf.Sin(now * 4.5f) >= 0f ? 1f : -1f;
+                    _strafeDir = Mathf.Sin(now * 3.2f) >= 0f ? 1f : -1f;
                     worldMove = worldMove * 0.45f + transform.right * _strafeDir * 0.95f;
                 }
                 else if (_intent.peekStyle == BotPeekStyle.HoldAngle)
@@ -1041,17 +1573,27 @@ namespace LR2.AI
                 {
                     if (now >= _nextStrafeSwitch)
                     {
-                        float chance = d != null ? d.strafeChance : 0.4f;
-                        _strafeDir = Random.value < chance ? (Random.value < 0.5f ? -1f : 1f) : 0f;
-                        float baseInterval = fitted && fit != null ? (1f / Mathf.Max(0.25f, fit.strafeSwitchHz))
+                        float moveProb = fit != null ? 0.62f : (d != null ? d.strafeChance : 0.4f);
+                        if (Random.value < moveProb)
+                        {
+                            _lastNonZeroStrafeSign = -_lastNonZeroStrafeSign;
+                            _strafeDir = _lastNonZeroStrafeSign;
+                        }
+                        else
+                        {
+                            _strafeDir = 0f;
+                        }
+                        float hz = fit != null ? Mathf.Max(0.25f, fit.strafeSwitchHz) : 1.0f;
+                        float baseInterval = fit != null ? (0.62f / hz)
                                            : (d != null ? Random.Range(d.strafeInterval.x, d.strafeInterval.y) : 0.8f);
-                        _nextStrafeSwitch = now + baseInterval * Random.Range(0.75f, 1.25f);
+                        _nextStrafeSwitch = now + baseInterval * Random.Range(0.75f, 1.35f);
                     }
-                    worldMove = worldMove * 0.65f + transform.right * _strafeDir * 0.85f;
+                    worldMove = worldMove * 0.55f + transform.right * _strafeDir * 0.95f;
                 }
 
-                // Slide into close fights (veterans).
-                if (!_slideUsed && d != null && dist < 14f && dist > 6f && Soldier.IsSprinting && Random.value < d.slideChance)
+                // Rare sprint-slides into mid/close fights (~0.5/min) — only intentional crouch trigger (P2.8/P2.10)
+                float slideChance = fit != null ? Mathf.Clamp01(fit.slideRatePerMin * 0.08f) : (d != null ? d.slideChance : 0.04f);
+                if (!brakingForShot && !_slideUsed && dist < 14f && dist > 6f && Soldier.IsSprinting && Random.value < slideChance)
                 {
                     input.crouch = true;
                     input.fire = false;
@@ -1066,24 +1608,23 @@ namespace LR2.AI
                 if (!visible) _slideUsed = false;
             }
 
-            // B151 Avatar Pilot 60Hz Action-Chunk Executor
+            // B151 Avatar Pilot 60Hz Action-Chunk Executor (B183: HoldAngle no longer forces crouch spam)
             if (TryGetActiveMicroStep(now, out var step))
             {
                 switch (step.kind)
                 {
                     case BotMicroActionKind.StrafeFire:
-                        worldMove = worldMove * 0.35f + transform.right * (step.strafeDir != 0f ? step.strafeDir : 1f) * 0.95f;
-                        if (step.ads) wantAds = true;
+                        if (!brakingForShot) worldMove = worldMove * 0.35f + transform.right * (step.strafeDir != 0f ? step.strafeDir : 1f) * 0.95f;
+                        if (step.ads && (fire || !visible)) wantAds = true;
                         break;
                     case BotMicroActionKind.CrouchPeek:
-                        wantCrouch = Mathf.Sin(now * 3.8f) < 0.25f;
-                        worldMove += transform.right * (step.strafeDir != 0f ? step.strafeDir : 1f) * 0.65f;
-                        if (step.ads) wantAds = true;
+                        if (fit == null) wantCrouch = Mathf.Sin(now * 3.8f) < 0.25f;
+                        if (!brakingForShot) worldMove += transform.right * (step.strafeDir != 0f ? step.strafeDir : 1f) * 0.65f;
+                        if (step.ads && (fire || !visible)) wantAds = true;
                         break;
                     case BotMicroActionKind.HoldAngle:
-                        wantCrouch = true;
                         worldMove = Vector3.zero;
-                        wantAds = true;
+                        wantAds = fire || visible;
                         break;
                     case BotMicroActionKind.ProneAmbush:
                         wantProne = true;
@@ -1103,7 +1644,7 @@ namespace LR2.AI
 
             input.aim = wantAds && !input.sprint;
 
-            // Crouch behind waist-high cover, stand up to peek/shoot.
+            // Keep crouch near ~1% (only explicit directive HoldPosition crouch cover or sprint-slides)
             if (wantCrouch && visible && !TryGetActiveMicroStep(now, out _))
             {
                 if (now >= _nextPeekToggle)
@@ -1113,10 +1654,12 @@ namespace LR2.AI
                 }
                 wantCrouch = !_peekStanding;
             }
-            else if (!wantCrouch && !wantProne && visible && d != null && dist > 15f && Random.value < d.crouchPeekChance * Time.deltaTime)
+            else if (fit == null && !wantCrouch && !wantProne && visible && d != null && dist > 15f && Random.value < d.crouchPeekChance * Time.deltaTime)
             {
-                wantCrouch = true; // occasional crouch-spot while trading at range
+                wantCrouch = true;
             }
+            if (fit != null && !wantProne && (now < _hurtCrouchUntil || now < _dutyCrouchUntil))
+                wantCrouch = true;
             if (wantProne != Soldier.IsProning && now - _lastProneToggle > 0.65f && !Soldier.IsSprinting && !input.prone)
             {
                 input.prone = true;
@@ -1289,34 +1832,58 @@ namespace LR2.AI
         {
             var d = ActiveDifficulty;
             bool dumb = Archetype == BotArchetype.DumbRobotic;
-            bool fitted = Archetype == BotArchetype.HumanFitted;
-            HumanBehaviorProfile fit = fitted ? HumanBehaviorProfileLoader.Current : null;
+            HumanBehaviorProfile fit = ActiveFitProfile(dumb);
             int tier = Mathf.Clamp(TierIndex, 0, 3);
+            float now = Time.time;
 
-            // Track sustained fire recoil stress & reaction lag (~65-135ms) before human hand starts pulling mouse down
-            bool firstShotOfBurst = _sprayHeat < 0.08f;
-            _sprayHeat = Mathf.Clamp01(_sprayHeat + (Soldier.IsAiming ? 0.13f : 0.19f));
+            bool firstShotOfBurst = _sprayHeat < 0.08f || (now - _lastShotFiredAt) > 0.35f;
+            _lastOwnShotAt = now;
+            _lastShotFiredAt = now;
+            _sprayHeat = Mathf.Clamp01(_sprayHeat + (Soldier.IsAiming ? 0.11f : 0.16f));
             if (firstShotOfBurst && !dumb)
             {
-                float baseLag = fitted && fit != null ? fit.recoilLagSec : 0.095f;
-                _recoilReactAt = Time.time + baseLag * Random.Range(0.70f, 1.35f);
+                float baseLag = fit != null ? fit.recoilLagSec : 0.095f;
+                _recoilReactAt = now + baseLag * Random.Range(0.75f, 1.25f);
             }
 
-            if (!dumb && Blackboard.targetDistance < 13f && _sprayHeat < 0.72f) return;
+            if (!dumb && fit == null && Blackboard.targetDistance < 13f && _sprayHeat < 0.72f) return;
             _burstShotsLeft--;
             if (_burstShotsLeft <= 0)
             {
                 if (dumb)
                 {
                     float[] dumbPause = { 0.34f, 0.26f, 0.22f, 0.20f };
-                    _burstPauseUntil = Time.time + dumbPause[tier];
+                    _burstPauseUntil = now + dumbPause[tier];
+                }
+                else if (fit != null)
+                {
+                    float pause = Mathf.Clamp(fit.burstPauseSec * Mathf.Exp(fit.burstPauseSigma * Gauss()), 0.16f, 2.4f);
+                    _burstPauseUntil = now + pause;
+                    _burstStopRolled = false;
+                    _stopToShootThisBurst = false;
+                    _burstAdsRolled = false;
+                    _onTargetEnteredAt = -1f;
                 }
                 else
                 {
-                    float pause = fitted && fit != null ? fit.burstPauseSec : (d != null ? Random.Range(d.burstPause.x, d.burstPause.y) : 0.3f);
-                    _burstPauseUntil = Time.time + pause;
+                    float pause = d != null ? Random.Range(d.burstPause.x, d.burstPause.y) : 0.3f;
+                    _burstPauseUntil = now + pause;
                 }
             }
+        }
+
+        /// <summary>
+        /// B183 / D153: a human-fit spray that has walked off the target ends here, like a burst that ran out of shots, with a
+        /// shorter pause (the bot is already re-aiming); the next burst needs the target again and a fresh trigger delay.
+        /// </summary>
+        private void EndBurstEarly(HumanBehaviorProfile fit, float now)
+        {
+            _burstShotsLeft = 0;
+            _burstPauseUntil = now + Mathf.Clamp(fit.burstPauseSec * 0.5f * Mathf.Exp(fit.burstPauseSigma * Gauss()), 0.12f, 1.2f);
+            _burstStopRolled = false;
+            _stopToShootThisBurst = false;
+            _burstAdsRolled = false;
+            _onTargetEnteredAt = -1f;
         }
 
         // ------------------------------------------------------------------ debug

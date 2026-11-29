@@ -47,8 +47,20 @@ namespace LR2.Core
         public static bool ShowFps { get => GetB("ShowFps", false); set => SetB("ShowFps", value); }
         public static bool MotionBlur { get => GetB("v2.MotionBlur", false); set => SetB("v2.MotionBlur", value); }
         public static bool FilmGrain { get => GetB("FilmGrain", true); set => SetB("FilmGrain", value); }
+        private static int _botDebugHudCliOverride = -1;
+        private static int? _cachedBotDebugHudMode;
+        private static bool? _cachedMinimapBottom;
+
         /// <summary>B96 (user 11-19 00:13): BF6-style minimap at the bottom-left above the health bar (default); off = top-left.</summary>
-        public static bool MinimapBottom { get => GetB("v5.MinimapBottom", true); set => SetB("v5.MinimapBottom", value); }
+        public static bool MinimapBottom
+        {
+            get => _cachedMinimapBottom ??= GetB("v5.MinimapBottom", true);
+            set
+            {
+                _cachedMinimapBottom = value;
+                SetB("v5.MinimapBottom", value);
+            }
+        }
         public static bool RayTracing { get => GetB("RayTracing", false); set => SetB("RayTracing", value); }
         public static bool HitmarkerSound { get => GetB("HitmarkerSound", true); set => SetB("HitmarkerSound", value); }
         /// <summary>Weapon laser sight. Lasers are enabled for every firearm by default; L or the settings toggle can disable them.</summary>
@@ -71,6 +83,38 @@ namespace LR2.Core
         public static float LlmIntervalSeconds => LlmIntervalIndex == 0 ? 5f : LlmIntervalIndex == 1 ? 8f : LlmIntervalIndex == 2 ? 12f : 18f;
         /// <summary>B155: Zero-stutter in-RAM telemetry CSV recording for human &amp; bots.</summary>
         public static bool RecordTelemetry { get => GetB("v7.RecordTelemetry", true); set => SetB("v7.RecordTelemetry", value); }
+        /// <summary>B181: Non-persisted session override from -botDebugHud CLI flag or automated audits (-1 = unused).</summary>
+        public static int BotDebugHudCliOverride
+        {
+            get => _botDebugHudCliOverride;
+            set
+            {
+                int clamped = value < 0 ? -1 : Mathf.Clamp(value, 0, 2);
+                if (_botDebugHudCliOverride == clamped) return;
+                _botDebugHudCliOverride = clamped;
+                Notify();
+            }
+        }
+
+        /// <summary>B181: AI vs AI bot debug HUD mode (0 = Off default, 1 = Followed bot, 2 = All bots).</summary>
+        public static int BotDebugHudMode
+        {
+            get => _botDebugHudCliOverride >= 0 ? _botDebugHudCliOverride : (_cachedBotDebugHudMode ??= Mathf.Clamp(GetI("BotDebugHudMode", 0), 0, 2));
+            set
+            {
+                int clamped = Mathf.Clamp(value, 0, 2);
+                if (_botDebugHudCliOverride >= 0)
+                {
+                    if (_botDebugHudCliOverride == clamped) return;
+                    _botDebugHudCliOverride = clamped;
+                    Notify();
+                    return;
+                }
+                if (_cachedBotDebugHudMode == clamped) return;
+                _cachedBotDebugHudMode = clamped;
+                SetI("BotDebugHudMode", clamped);
+            }
+        }
         /// <summary>Bodycam camera motion (head bob, inertia sway, handheld shake). On by default (user asked for visible bodycam motion);
         /// new v3 key so an old saved 0 from the v2 default doesn't keep it off.</summary>
         public static float BodycamMotion { get => GetF("v3.BodycamMotion", 1f); set => SetF("v3.BodycamMotion", Mathf.Clamp(value, 0f, 1.5f)); }
@@ -94,9 +138,12 @@ namespace LR2.Core
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
-                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry",
+                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion" })
                 PlayerPrefs.DeleteKey(Prefix + key);
+            _cachedBotDebugHudMode = null;
+            _cachedMinimapBottom = null;
+            _botDebugHudCliOverride = -1;
             Notify();
         }
 
@@ -106,11 +153,17 @@ namespace LR2.Core
         private static int GetI(string k, int d) => PlayerPrefs.GetInt(Prefix + k, d);
         private static bool GetB(string k, bool d) => PlayerPrefs.GetInt(Prefix + k, d ? 1 : 0) != 0;
         private static void SetF(string k, float v) { PlayerPrefs.SetFloat(Prefix + k, v); Notify(); }
-        private static void SetI(string k, int v) { PlayerPrefs.SetInt(Prefix + k, v); Notify(); }
-        private static void SetB(string k, bool v) { PlayerPrefs.SetInt(Prefix + k, v ? 1 : 0); Notify(); }
+        private static void SetI(string k, int v) { if (k == "BotDebugHudMode") _cachedBotDebugHudMode = v; PlayerPrefs.SetInt(Prefix + k, v); Notify(); }
+        private static void SetB(string k, bool v) { if (k == "v5.MinimapBottom") _cachedMinimapBottom = v; PlayerPrefs.SetInt(Prefix + k, v ? 1 : 0); Notify(); }
         private static void Notify() => Changed?.Invoke();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Changed = null;
+        private static void ResetStatics()
+        {
+            Changed = null;
+            _botDebugHudCliOverride = -1;
+            _cachedBotDebugHudMode = null;
+            _cachedMinimapBottom = null;
+        }
     }
 }

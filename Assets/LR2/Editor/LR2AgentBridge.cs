@@ -13,8 +13,9 @@ namespace LR2.EditorTools
     ///   rebuild-all                       full content + all maps (LR2 > Build Everything)
     ///   rebuild-chars                     FX, audio, weapons, soldiers only (fast)
     ///   play [scenePath] [seconds]        robot playtest in the editor, screenshots + Logs/LR2_SmokeTest.txt
-    ///   aim-audit [tag] [force] [motion|strafe|adstime] ADS sight vs bullet, hand slip and thumb check per gun and sight (LR2AimGripAudit);
-    ///                                     "adstime" measures how long ADS in/out really takes per gun
+    ///   aim-audit [tag] [force] [motion|strafe|adstime|clip|botjerk] ADS sight vs bullet, hand slip and thumb check per gun and sight (LR2AimGripAudit);
+    ///                                     "adstime" measures how long ADS in/out really takes per gun; "clip" the closest gun surface in view
+    ///                                     vs the near clip plane (B180); "botjerk" a bot's gun vs its aim line when firing and hit (B182)
     ///                                     "force" discards unsaved scene changes (use only after the agent's own rebuild)
     ///   build-fx / build-music            rebuild only the FX prefabs (tracers) / only the music stems
     ///   stop                              leave play mode
@@ -99,7 +100,9 @@ namespace LR2.EditorTools
                         bool motion = Array.LastIndexOf(parts, "motion") >= 2; // options come after the tag
                         bool strafe = Array.LastIndexOf(parts, "strafe") >= 2;
                         bool adsTiming = Array.LastIndexOf(parts, "adstime") >= 2;
-                        string auditError = LR2AimGripAudit.RunFromBridge(parts.Length > 1 ? parts[1] : "editor", force, motion, strafe, adsTiming);
+                        bool clearance = Array.LastIndexOf(parts, "clip") >= 2;
+                        bool botJerk = Array.LastIndexOf(parts, "botjerk") >= 2;
+                        string auditError = LR2AimGripAudit.RunFromBridge(parts.Length > 1 ? parts[1] : "editor", force, motion, strafe, adsTiming, clearance, botJerk);
                         Result(auditError == null ? "aim-audit started (report -> Logs/LR2_AimGrip/<tag>/report.txt)" : "aim-audit not started: " + auditError);
                         break;
                     case "build-fx":

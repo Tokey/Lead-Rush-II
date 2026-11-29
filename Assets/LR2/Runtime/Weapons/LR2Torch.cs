@@ -42,7 +42,7 @@ namespace LR2.Weapons
             if (owner.FPSAnimator != null)
             {
                 owner.FPSAnimator.LinkAnimatorProfile(gameObject);
-                owner.FPSAnimator.LinkAnimatorLayer(owner.OwnMotion(equipMotion));
+                owner.FPSAnimator.LinkAnimatorLayer(owner.OwnMotion(equipMotion, true));
             }
             ApplyLit();
         }

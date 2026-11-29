@@ -1,4 +1,4 @@
-# Lead Rush II — Empirical Human-Likeness Evaluation, Heatmaps & Data-Driven Bot Fitting (`11.24.26.1`)
+# Lead Rush II — Empirical Human-Likeness Evaluation, Heatmaps & Data-Driven Bot Fitting (`11.24.26.1`, `2_bqnq` fit 11-29)
 
 **Ultimate Project Goal:** Build autonomous FPS opponents that are **indistinguishable from real human players** in movement, aiming kinematics, miss geometry, recoil compensation, combat timing, and tactical adaptation — validated mathematically using telemetry heatmaps, two-sample classifiers, and blinded human Turing tests rather than just K/D parity.
 
@@ -107,4 +107,50 @@ Before running player-vs-bot experiments, we tuned and verified the three active
    ```
    *(Current `cal_session` baseline fit already generated in `Logs/LR2_Experiments/cal_session/analysis/human_behavior_fit.json`: `fittsA=0.065`, `fittsB=0.042`, `betaA=1.4`, `betaB=4.349`, `reactMu=-0.783`, `recoilLagSec=0.095`, `recoilCompGain=0.594`, `strafeSwitchHz=1.537`, `burstMean=6.77`.)*
 4. **Spawn `FITTED` (`HumanFitted`) Opponents:**
-   - Select **`FITTED`** in any Skirmish or Experiment slot. `HumanBehaviorProfileLoader` automatically loads `Data/Profiles/human_behavior_fit.json` and scales your personal timers across `Recruit` (`0.72×`), `Regular` (`0.90×`), `Hardened` (`1.00×`), and `Veteran` (`1.15×`).
+   - Select **`FITTED`** in any Skirmish or Experiment slot. `HumanBehaviorProfileLoader` automatically loads `Data/Profiles/human_behavior_fit.json` and scales your personal timers across `Recruit` (`0.72×`), `Regular` (`0.90×`), `Hardened` (`1.00×`), and `Veteran` (`1.15×`). *(Note: `11.24.26.2` temporarily removed `FITTED` from active lobby pickers prior to data collection; in `B183`, the `2_bqnq` empirical fit shipped in [`Data/Profiles/human_behavior_fit.json`](../../Data/Profiles/human_behavior_fit.json) serves directly as the default profile for both `HumanLike` and `HumanFitted` while keeping `DumbRobotic` untouched.)*
+
+---
+
+## 6. Real-Developer Empirical Study (`2_bqnq`, `B183`) & Post-Fit Verification (`11.29.26`)
+
+*[OWNERSHIP] Claude for Gemini, 11-29: Claude added the tells summary and the accuracy status below while Gemini was idle; values were checked against [`specs/B183.md`](../AI_Collaboration/specs/B183.md) Parts C1 and E1 and `HumanBehaviorProfile.cs`.*
+
+Following user data collection in `2_bqnq` (`5` Free-For-All matches on `LR2_Deadsector` ×2, `LR2_TestRange`, `LR2_Saltworks`, and `LR2_Foundry`; `36,525` total / `28,774` alive human ticks at `50.0 Hz` measured across `606.3 s` alive; raw participant logs remain local outside git), we audited both the analyzer and telemetry pipeline before fitting **`HumanLike`** to real human play.
+
+### A. Analyzer & Telemetry Upgrades (`Tools/analyze_experiment_session.py` + `ExperimentTelemetryRecorder.cs`)
+- **Fixed Offline Analyzer (`C1`):** Replaced hardcoded `20 Hz` tick-rate assumptions and adjacent-sign diffs with real inter-tick `dt` integration and zero-gap sign-crossing reversal tracking (`_count_strafe_flips_and_dt`); switched multi-map Movement EMD (`swd_move`) to per-match bounds normalization; added a front-hemisphere FOV combat filter (`|err_yaw| <= 55°`, `|err_pitch| <= 45°`); replaced placeholder fit outputs with measured `fittsA/B`, `sigmaAlongFactor`, `sigmaPerpRatio`, signed `recoilCompGain` (`clip(raw_pulldown_pitch / |recoil_kick_pitch|, 0, 1.35)`), true burst depth (`max(shot_idx)` per `(match, actor, burst_id)`), `burstPauseSec`, `adsRangeMeters`, `preferredRangeMeters`, and `reloadAmmoFrac`; and surfaced `Ratings_*.csv` directly in `report.md`.
+- **Schema v3 Telemetry (`DATA_COLUMNS.md`):** Upgraded `Ticks_*.csv` backwards-compatibly from `51` to `61` columns (`has_los_360`, `visible_enemy_count`, `target_id`, `target_in_fov`, `is_grounded`, `is_sliding`, `raw_wasd_x/y`, `incoming_hit_rel_yaw`, `incoming_hit_age_s`), fixed `_nextSampleAt += _sampleInterval` deadline stepping (`Meta_*.json` reports `measuredSampleHz` + `inputSettings`), unified player/bot FOV visibility checks, clamped non-negative `DAMAGE_TAKEN` HP (`min=0.0`), and added `DAMAGE_TAKEN`, `DEATH`, `RELOAD_END`, `RELOAD_CANCEL`, `WEAPON_SWITCH`, `JUMP`, and `SLIDE_IN` discrete events.
+
+### Tells: where the developer differed from the bots
+
+Measured on `2_bqnq` by Claude's two read-only analysts ([`specs/B183_aim.md`](../AI_Collaboration/specs/B183_aim.md), [`specs/B183_move.md`](../AI_Collaboration/specs/B183_move.md)); the fit in B below targets these.
+
+| Tell | Developer | Bots before `B183` | Source |
+|---|---|---|---|
+| Still hands: alive ticks with no look input | 35 % | 3 % (`HumanLike`, LLM) | `B183_aim.md`, hold table |
+| Tracking: crosshair speed vs target bearing speed, correlation r | 0.46 | about 0.92 | `B183_aim.md`, tracking table |
+| Median speed at the shot | 0.57 m/s (42 % of shots stopped) | 1.72 m/s (`HumanLike`) | `B183_move.md`, shots table |
+| ADS raised before the first shot (median) | 0.15 s | 0.86 s (`HumanLike`), 0.82 s (LLM) | `B183_move.md`, ADS section |
+| Shots per burst, pause between bursts | 13.8, 0.83 s | 4.9, 0.36 s (`HumanLike`) | `B183_aim.md`, burst table |
+
+The rating link is weak: one session, five matches and one rating per match, so the ratings rank bot types, not single tells (Part E of the spec).
+
+### B. `2_bqnq` HLI Ranking vs. Blind Ratings & Merged `B183` Fit
+
+Across all 5 matches in `2_bqnq`, the fixed analyzer aligned **HLI score ordering** with blinded `0–100` user ratings (`Human` `96.4%`, **`HumanLike` `60.8%`** [`rating 68`], `LlmEnhanced` `54.9%` [`ratings 61–68`], **`DumbRobotic` `46.7%`** [`rating 0`]). Key `HumanLike` vs. `2_bqnq` human defaults landed in `HumanBehaviorProfile.cs` and [`Data/Profiles/human_behavior_fit.json`](../../Data/Profiles/human_behavior_fit.json):
+
+| Parameter Group | Merged `B183` Default (`HumanLike` & `HumanFitted`) | Source Basis (`2_bqnq` Summary) |
+|---|---|---|
+| **Reaction & Trigger Delay** | `reactMu = -1.00`, `reactSigma = 0.45`, `reactionFloorSec = 0.15 s`; `triggerDelayMedianSec = 0.15 s` (`sigma = 1.00`, `preFireRate = 0.27`) | Look-onset latency floor & trigger hesitation after target entry (`78` in-FOV acquires) |
+| **Fitts / Balabit & Endpoint Scatter** | `fittsA = 0.035`, `fittsB = 0.0335`; `betaA = 1.25`, `betaB = 2.40`; `overshootRate = 0.38`, `correctiveSubmoveRate = 0.13`; `sigmaAlongFactor = 0.10`, `sigmaPerpRatio = 0.424` | Clean combat flicks (`n=74`, `W = 2·atan2(0.34, d)`), `time_to_peak_frac ~ 0.34`, firing spread (`n=3,532`) |
+| **Still-Hands & Intermittent Tracking** | `stillDeadzoneDeg = 0.50°` (`stillHoldMedianSec = 0.06 s`, `sigma = 0.90`), `offCombatDeadzoneDeg = 4.5°` (`0.35 s`); `trackingLagSec = 0.20 s`, `re-aim = 0.15–0.25 s`, `holdImpulseRateHz = 5.0 Hz`, `holdTremorDeg = 0.05°` | Developer held `~35%` zero-look ticks (old bots `~3%`) & tracked with ~`200 ms` re-aim cadence |
+| **Recoil & Burst Cadence** | `recoilLagSec = 0.16 s`, `recoilCompGain = 0.85` ADS / `0.95` hip; `burstMean = 13.8` ADS / `9.7` hip / `7.0` close, `burstPauseSec = 0.80 s` (`sigma = 0.90`); `reloadAmmoFrac = 0.45` (`reloadWhileVisibleProb = 0.38`) | Sum-ratio pull-down (`n=115` ADS bursts), `max(shot_idx)` (`n=134` bursts, `1,853` shots), voluntary reloads (`n=66`) |
+| **ADS, Movement & Hit Response** | Soft ADS `P(ADS\|fire) = 0.94 / (1 + exp(-0.6·(d - 5.5)))`, `adsLeadMedianSec = 0.15 s`, `adsHoldIdleProb = 0.18`; `stopToShootProb = 0.55` (`keyReleaseLeadSec = 0.25 s`); `strafeSwitchHz = 0.52`, `crouchDuty = 0.01`, `hurtStrafeFlipProb = 0.73`, `hurtCrouchProb = 0.0`, `sprintShareNoCombat = 0.19`, `preferredRangeMeters = 20.0 m` | In-FOV distance bins (`n=8,246`), firing slowdown (`0.97 m/s` vs `2.41 m/s` move), quantized WASD, zero-gap ADAD (`n=28,774`) |
+
+### C. Post-Fix Verification (`B183` Bench #3, `LR2_Saltworks`)
+
+> **Status (11-29, board row `B183` and ledger `D153`): reopened for accuracy.** Claude's re-review (17:33) confirmed the review fixes but found that the human-fit bots' accuracy fell from 21-28 % on Gemini's first bench (07:11) to 3-5 % after the fixes (bench 2: Hardened 4.9 %, Recruit 2.9 %, Regular 4.4 %; bench 3 below: Hardened 5.1 %, Regular 5.4 %), with twice the shots. The developer hits 15-18 % (board row `B183`). The likely cause is the mid-spray hold, which keeps firing up to 2.3 times the aim tolerance through 14-round sprays. Gemini is fixing it (board request `R33`); the HLI numbers below were measured before that fix. Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
+
+Re-verified after R31 fixes (`75 s` visible `LR2_Saltworks` match, `11,392` logged `Ticks` across `61` columns at `18.65 Hz` measured, `DAMAGE_TAKEN n=161` with `min_hp = 0.0`, `0` runtime errors, `0` weapon flips or ADS jitter flags):
+- **Active Firing Across All Tiers (No Locked Bots):** All four `HumanLike` tiers engaged and fired (`Recruit` `23/110 = 20.9%`, `Regular` `6/111 = 5.4%`, `Hardened` `6/118 = 5.1%`, `Veteran` `14/129 = 10.9%` -> `49/468 = 10.5%`), while `DumbRobotic` remained untouched (`112/462 = 24.2%`, `0.00%` crouch, `0.0%` non-combat sprint).
+- **Kinematic & Behavioral Separation (`HumanLike` vs. `DumbRobotic`):** `HumanLike` scored **`84.5%` overall HLI** (`Move 96.7%`, `Aim 69.7%`, `Recoil 97.8%`, `Timing 90.0%`, `C2ST 78.4%` at `AUC 0.608`) against **`62.4%`** for `DumbRobotic` (`C2ST 59.3%` at `AUC 0.704`), with `zero_look` rising to **`17.7%`** vs `1.1%` (`DumbRobotic`), `observedFireSpeedMps = 1.17 m/s`, `crouchDuty = 1.60%` vs `0.00%`, non-combat sprint `8.1%` vs `0.0%`, `recoilCompGain = 0.472` (`recoilLagSec = 0.182 s`), and `HumanLike` ADS bursts (`max(is_ads) == 1`, `n=53`) averaging `7.17` shots (`>= 4`-shot sustained sprays `9.78`, overall `n=81` `mean = 5.78` / `max = 30` with close-range hip/LOS breaks).

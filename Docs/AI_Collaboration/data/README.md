@@ -14,9 +14,9 @@ developer's prompts, the board archive and git; their `source` says so.
 | `agent` | Board name: Claude, Gemini, Copilot, Codex |
 | `model` | Exact model id, or the developer's name for it (e.g. `argon`), or `unknown` |
 | `title` | What was built or fixed |
-| `kind` | feature, fix, tune, tooling, docs, review |
+| `kind` | feature, fix, tune, tooling, docs, review; a few rows use bug, test, release, refactor, verify, optimize or coordination |
 | `board_id` | Tracker ID (B.., P..) if any |
-| `outcome` | verified, reopened, ready-for-review, open, in-progress, partial, delivered (pre-tracker work that shipped without review) |
+| `outcome` | verified, reopened, ready-for-review, open, in-progress, partial, delivered (work that shipped without a review row), compiled, generated |
 | `source` | Where the row comes from (board row, log time, prompt time, reconstruction) |
 | `difficulty` | `small`, `standard`, `hard`, or `unrated` |
 | `difficulty_timing` | `retrospective-peer-consensus` for the audited historic rows; `pre-work-peer-consensus` for future ratings made before implementation |
@@ -36,14 +36,14 @@ One row per existing task, with the three independent reviewers' scope, uncertai
 |---|---|
 | `id` | Unique ID |
 | `found` | Local time it was reported |
-| `found_by` | user, qa-bot, claude-review, copilot-review, gemini-review, codex-review, push-check, claude-self |
+| `found_by` | user, qa-bot, runtime-check, claude-review, copilot-review, gemini-review, codex-review, push-check, claude-self, gemini-self, agent (an agent's QA pass over earlier work, 11-26) |
 | `found_by_agent`, `found_by_model` | Who gets the credit for finding it (empty when the developer found it) |
 | `stage` | **escaped** (found after delivery), **review** (caught by another agent before the developer saw it), **pre-push** (broken build stopped before a push) |
 | `description` | Short description |
 | `caused_by_task` | `id` from tasks.csv |
 | `caused_by_agent`, `caused_by_model` | Copied from that task |
 | `confidence` | high, medium, low: how sure the attribution is |
-| `status` | open, fixed |
+| `status` | open, fixed, reopened |
 
 ## suggestions.csv
 
@@ -72,7 +72,7 @@ If the source task or cause is not established, leave its cause fields blank and
 
 ## features.csv (decision provenance)
 
-One row per atomic feature or fix (270 rows), coded for [`../DECISION_PROVENANCE.md`](../DECISION_PROVENANCE.md) and rendered as
+One row per atomic feature or fix (287 rows through 2026-11-24; the first study used the 270 rows through 11-20), coded for [`../DECISION_PROVENANCE.md`](../DECISION_PROVENANCE.md) and rendered as
 [`../FEATURES_TABLE.md`](../FEATURES_TABLE.md) by [`../analysis/provenance.py`](../analysis/provenance.py).
 
 | Column | Meaning |

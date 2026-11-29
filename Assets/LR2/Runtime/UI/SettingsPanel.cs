@@ -53,6 +53,8 @@ namespace LR2.UI
         public TMP_Text botDifficultyValue;
         public Button botTeamModePrev, botTeamModeNext;
         public TMP_Text botTeamModeValue;
+        public Button botDebugHudPrev, botDebugHudNext;
+        public TMP_Text botDebugHudValue;
         public Button colorBlindPrev, colorBlindNext;
         public TMP_Text colorBlindValue;
         public Toggle laserSight;
@@ -99,6 +101,7 @@ namespace LR2.UI
         private static readonly string[] UpscalerLabels = { "NATIVE", "STP", "TAAU", "FSR 1.0", "DLSS", "FSR 2" };
         private static readonly string[] ColorBlindLabels = { "STANDARD", "COLOR-BLIND SAFE" };
         private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "ADAPTIVE" };
+        private static readonly string[] BotDebugHudLabels = { "OFF", "FOLLOWED BOT", "ALL BOTS" };
         private static readonly string[] LlmModeLabels = { "OFF (RULES)", "COMMANDER (MACRO)", "TACTICAL MICRO", "AVATAR PILOT" };
         private static readonly string[] LlmTeamLabels = { "NONE", "ALPHA TEAM", "BRAVO TEAM", "BOTH TEAMS" };
         private static readonly string[] LlmIntervalLabels = { "5s (FAST)", "8s (TACTICAL)", "12s (MACRO)", "18s (LIGHT)" };
@@ -118,7 +121,9 @@ namespace LR2.UI
 
         private void OnSettingsChanged()
         {
-            if (!_loading) UpdateUpscalerNote();
+            if (_loading) return;
+            UpdateUpscalerNote();
+            UpdateLabels();
         }
 
         public void Load()
@@ -215,6 +220,8 @@ namespace LR2.UI
                 () => DifficultyLabels.Length, i => LR2Settings.BotDifficulty = i);
             HookStep(botTeamModePrev, botTeamModeNext, () => Mathf.Clamp(LR2Settings.BotTeamMode, 0, LR2Session.BotTeamModeLabels.Length - 1),
                 () => LR2Session.BotTeamModeLabels.Length, i => LR2Settings.BotTeamMode = i);
+            HookStep(botDebugHudPrev, botDebugHudNext, () => Mathf.Clamp(LR2Settings.BotDebugHudMode, 0, BotDebugHudLabels.Length - 1),
+                () => BotDebugHudLabels.Length, i => LR2Settings.BotDebugHudMode = i);
             HookStep(llmModePrev, llmModeNext, () => Mathf.Clamp(LR2Settings.LlmMode, 0, LlmModeLabels.Length - 1),
                 () => LlmModeLabels.Length, i => LR2Settings.LlmMode = i);
             HookStep(llmTeamsPrev, llmTeamsNext, () => Mathf.Clamp(LR2Settings.LlmTeams, 0, LlmTeamLabels.Length - 1),
@@ -377,6 +384,8 @@ namespace LR2.UI
                 botDifficultyValue.text = DifficultyLabels[Mathf.Clamp(LR2Settings.BotDifficulty, 0, DifficultyLabels.Length - 1)];
             if (botTeamModeValue != null)
                 botTeamModeValue.text = LR2Session.BotTeamModeLabels[Mathf.Clamp(LR2Settings.BotTeamMode, 0, LR2Session.BotTeamModeLabels.Length - 1)];
+            if (botDebugHudValue != null)
+                botDebugHudValue.text = BotDebugHudLabels[Mathf.Clamp(LR2Settings.BotDebugHudMode, 0, BotDebugHudLabels.Length - 1)];
             if (llmModeValue != null)
                 llmModeValue.text = LlmModeLabels[Mathf.Clamp(LR2Settings.LlmMode, 0, LlmModeLabels.Length - 1)];
             if (llmTeamsValue != null)

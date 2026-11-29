@@ -325,6 +325,9 @@ namespace LR2.Characters
             _velocity = Vector3.zero;
             MoveVector = Vector3.zero;
             _inputDirection = Vector2.zero;
+            // 11-27: dying on the move left this true, so the first frame of the next life fired onStopMoving and the
+            // stop lurch replaced the equip motion (the gun swung 58 deg off the aim line right after respawn).
+            _wasMoving = false;
             _sprintRequested = false;
             _airborneTime = 0f;
             _proneTransitionUntil = 0f;

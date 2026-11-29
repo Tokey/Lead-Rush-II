@@ -207,7 +207,11 @@ namespace LR2.AI.LLM
         private Vector2 _boundsMin, _boundsMax;
         private string _logPath;
         private bool _toldNoKey;
+        private float _nextCallAt;
         private int _lastAliveAllies = -1, _lastVisibleContacts = -1;
+
+        public float NextCallTimeLeft => Mathf.Max(0f, _nextCallAt - Time.time);
+        public bool Controls(BotController bot) => bot != null && ControlsBot(bot.Combatant, bot);
         /// <summary>What the team knew at the last decision: enemy -> last known position. Orders never use more than this.</summary>
         private readonly Dictionary<Combatant, Vector3> _known = new Dictionary<Combatant, Vector3>();
 
@@ -299,6 +303,7 @@ namespace LR2.AI.LLM
                 }
                 SnapshotPulseCounts(out _lastAliveAllies, out _lastVisibleContacts);
                 float nextAt = sent + Interval;
+                _nextCallAt = nextAt;
                 while (Time.time < nextAt && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing)
                 {
                     yield return new WaitForSeconds(0.25f);

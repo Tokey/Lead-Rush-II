@@ -14,6 +14,7 @@ Shader "LR2/ParticleUnlit"
         _SoftFade ("Soft particle fade distance (m, 0 = off)", Float) = 0
         [Toggle] _LuminanceToAlpha ("Use texture luminance as alpha", Float) = 0
         _LuminanceAlphaScale ("Luminance alpha scale", Range(0, 1)) = 1
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 4
     }
 
     SubShader
@@ -26,7 +27,7 @@ Shader "LR2/ParticleUnlit"
             Tags { "LightMode" = "ForwardOnly" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite Off
-            ZTest LEqual
+            ZTest [_ZTest]
             Cull [_Cull]
 
             HLSLPROGRAM
