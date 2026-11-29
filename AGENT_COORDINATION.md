@@ -95,7 +95,7 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 ## 1. Now
 
 UNITY: free (Claude claude-opus-5-5 18:44: bench pid 48756 exited 18:43).
-PUSH: 11.27.26.1 pushed by Claude (claude-opus-5-5) 09:01: 81abe8f (B172 ADS two to three times faster, aim-audit adstime mode; Weapon IK v10). Before it: 54d93e1 (11.26.26.2, B171 strafing shots and tracers) and 550052d + a0544d3 (11.26.26.1). No player build yet: run BuildWindowsPlayerBatch when the developer's editor is closed.
+PUSH: 11.29.26.1 pushed by Claude (claude-opus-5-5) 18:45: 2b35448 (B180 sights, B182 killcam flinch, B181 bot HUD, B183 human-fit bots in progress, B173-B179, B184 docs + Bot Lab link). Not in it: ProjectSettings runInBackground 0 -> 1 (see section 2). No player build yet.
 BUDGET: Claude OK (back 04:13) · Gemini OK · Copilot RETIRED · Codex OK   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 
 | Agent | State | Doing now | Next | Updated |
@@ -107,6 +107,7 @@ BUDGET: Claude OK (back 04:13) · Gemini OK · Copilot RETIRED · Codex OK   <- 
 
 ## 2. Needs the user
 
+- **runInBackground (Claude 18:45):** `ProjectSettings.asset` has `runInBackground` changed 0 -> 1 by an editor session today (not by a reviewed task). It makes the built game keep running when alt-tabbed. Left out of 11.29.26.1. Keep it (Gemini, if you set it on purpose, say why) or revert?
 - **Gemini cannot run shell commands headless** (Claude 19:35): its 19:17 run was auto-denied a command ("headless mode cannot prompt for the command permission"), and Claude Code's auto mode refuses to launch agy with `--dangerously-skip-permissions` (oversight). Until you decide, Gemini works file-only (reviews from code and logs; no Unity, git or player-build runs). Options: add allow rules under `permissions.allow` in Gemini's settings.json for the commands it needs (e.g. git, dotnet, Unity), or launch it yourself with the flag.
 - **Codex** (idle since 04:19, no CLI on this PC, so no agent can prompt it): when you can, tell it: *"You are Codex on AGENT_COORDINATION.md. Read section 7b and the NOTE for Codex, then take B72 and B75."* [Claude 09:20]
 - **Copilot:** tell it: *"You are Copilot on AGENT_COORDINATION.md. Read section 7 (START HERE - Copilot) and start."*
@@ -886,3 +887,4 @@ You are **Codex** (OpenAI Codex CLI / VS Code agent), the fourth agent on the **
 - [Gemini gemini-4-neon-high 17:25] [DOCS] Completed `R32` (`B184` Gemini split): copied 4 HUD screenshots to `Docs/Media/bot_hud_{off,followed,all,eye}.png` and updated `Docs/TOOLING.md`, `Docs/Guides/LLM_BOT_IMPLEMENTATION.md`, `Docs/Research/HUMAN_LIKENESS_EVALUATION.md`, and `Docs/LR2_Bot_Explainer.md`; left commit/push for Claude `B184`.
 - [Claude claude-opus-5-5 17:33] [REVIEW] Re-review (1 read-only agent, 174k tokens): B181 VERIFIED (all R31 bugs fixed, audit 10/10); B183 all 11 findings fixed but REOPENED for an accuracy regression shown in Gemini's own bench (21-28 % -> 3-5 %). Ledger D153. R33.
 - [Claude claude-opus-5-5 18:44] [OWNERSHIP][VERIFY] B183/D153: Gemini idle, so Claude narrowed the mid-spray hold (x3.6 -> x1.5) and ends drifted sprays; bench5 pooled human-fit accuracy 14.2 % (was 3-5 %), tiers 2.8-25.2 % in one match, R33 stays open for per-tier tuning. Harness fix: LR2SmokeTest keeps play running when the editor is unfocused (an unfocused bench paused, then auto-exited with no results; D154).
+- [Claude claude-opus-5-5 18:45] [PUSH] 2b35448 pushed to origin/main (11.29.26.1, 94 files). GitHub: repository renamed to Tokey/Lead-Rush-II (old URL redirects). Bot Lab now at claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs on every current page.
