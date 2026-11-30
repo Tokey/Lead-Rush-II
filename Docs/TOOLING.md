@@ -64,15 +64,14 @@ pitch on frontal hits 15.7-16.9 deg with the old flinch, 5.2-5.4 deg now (`Logs/
 `AIBotDebugHUD` shows what a bot sees and thinks. It works when you watch bots: AI vs AI, or a skirmish where you spectate.
 It hides while the game is paused, after the match ends and during the killcam.
 
-- **`F3`** cycles **Off** (default), **Followed bot** (panels for the bot the camera follows: goal and reason, aim error,
-  senses, threats, timers, goal timeline) and **All bots** (paths, view cones, sightlines and a badge over every bot).
-- **Setting:** **SETTINGS > GAMEPLAY > AI DEBUG HUD [F3]** (OFF / FOLLOWED BOT / ALL BOTS). The game saves it.
+- **`F3`** cycles **Followed bot** (default in `B185` via `v8.BotDebugHudMode = 1`: panels for the bot the camera follows — goal and reason, aim error,
+  senses, threats, timers, goal timeline, bottom-center **15-keycap virtual inputs + `LOOK`/`STILL HANDS` delta**, and right-side **LLM Wire `↑ SENT`/`↓ RECV` JSON + timestamps & call history** or Non-LLM Rule AI summary), **All bots** (paths, view cones, sightlines and a badge over every bot), and **Off**.
+- **Setting:** **SETTINGS > GAMEPLAY > AI DEBUG HUD [F3]** (OFF / FOLLOWED BOT / ALL BOTS). The game saves it (`Followed bot` default in `B185`).
 - **`-lr2BotDebugHud [0|1|2]`:** starts with that mode (`0` Off, `1` Followed, `2` All; the flag alone means `1`) and also
   allows the HUD in any match. It lasts for that session only and does not change the saved setting.
-- **Audit:** `-executeMethod LR2.EditorTools.LR2BotHudAudit.RunBatch` plays an AI vs AI match on Saltworks and writes
-  `Logs/LR2_BotHudAudit/report.txt` and four screenshots. Gemini's 11-29 run passed 10 of 10 checks: 0 bytes and 0.000 ms when
-  Off, the drawn path matches the bot's NavMesh path (36 of 36), the sightline colour matches the bot's own "target visible" flag
-  (55 of 55), 0.236 ms per frame on average (p95 0.395 ms), hidden on pause and in the killcam, 0 runtime errors.
+- **Audit:** `-executeMethod LR2.EditorTools.LR2BotHudAudit.RunBatch` (or `bot-hud-audit` via `LR2AgentBridge`) plays an AI vs AI match on Saltworks and writes
+  `Logs/LR2_BotHudAudit/report.txt` and four screenshots. The `11-30` `B185` run passed **11 of 11** checks (`Failures: 0`): `0` bytes and `0.000 ms` when
+  Off (`inVis=False`, `wireVis=False`), virtual inputs + wire panel populated (`keyMask=513`, `sawNonZeroKey=True`), the drawn path matches the bot's NavMesh path (`168` of `168`), the sightline colour matches `targetVisible` (`15` of `15`), `0.154 ms` per frame on average (`p95 0.227 ms`), hidden on pause and in the killcam, `0` runtime errors.
 
 Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai-vs-ai-live-bot-debug-hud-b181).
 
@@ -112,7 +111,7 @@ Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai
 |---|---|---|
 | Agent board | Single shared state for ownership, tracker status, requests and logs | `AGENT_COORDINATION.md` |
 | Agent bridge | Lets an open Unity editor execute agent commands without acquiring a second process | `Temp/LR2_AgentCommand.txt`; results in `Temp/LR2_AgentResult.txt` |
-| Agent bridge commands | Refresh, rebuild weapons/characters/maps, build Windows player, play or stop | `refresh`, `build-weapons`, `rebuild-chars`, `rebuild-all`, `build-player`, `play <scene> <seconds>`, `stop` |
+| Agent bridge commands | Refresh, rebuild weapons/characters/maps, build Windows player, HUD audit, play or stop | `refresh`, `build-weapons`, `rebuild-chars`, `rebuild-all`, `build-player`, `bot-hud-audit`, `play <scene> <seconds>`, `stop` |
 | Copilot prompt | Continue Copilot in VS Code agent mode | `code chat -m agent -r -a AGENT_COORDINATION.md '<prompt>'` |
 | Gemini prompt | Continue or start the Gemini/Antigravity work conversation | `agy --continue --mode auto -p '<prompt>'` or the Hydrogen model command from the board |
 

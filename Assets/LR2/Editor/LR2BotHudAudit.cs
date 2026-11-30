@@ -31,6 +31,7 @@ namespace LR2.EditorTools
         private const string KeyActive = "LR2BotHudAudit.Active";
         private const string KeyDone = "LR2BotHudAudit.Done";
         private const string KeyExitCode = "LR2BotHudAudit.ExitCode";
+        private const string KeyPrevRunInBg = "LR2BotHudAudit.PrevRunInBg";
         private const string DefaultScene = "Assets/LR2/Scenes/LR2_Saltworks.unity";
 
         static LR2BotHudAudit()
@@ -41,6 +42,15 @@ namespace LR2.EditorTools
 
         [MenuItem("LR2/QA/Run AI HUD Audit (B181)", priority = 285)]
         public static void RunMenu() => Start(defaultScene: DefaultScene, exitWhenDone: false);
+
+        public static string RunFromBridge()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return "editor already in Play Mode";
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                if (SceneManager.GetSceneAt(i).isDirty) return "open scene has unsaved changes";
+            Start(defaultScene: DefaultScene, exitWhenDone: false);
+            return null;
+        }
 
         public static void RunBatch()
         {
@@ -70,6 +80,7 @@ namespace LR2.EditorTools
             SessionState.SetBool(KeyActive, true);
             SessionState.SetBool(KeyDone, false);
             SessionState.SetInt(KeyExitCode, exitWhenDone ? 0 : -1);
+            SessionState.SetBool(KeyPrevRunInBg, PlayerSettings.runInBackground);
             EditorSceneManager.playModeStartScene = null;
             EditorSceneManager.OpenScene(defaultScene, OpenSceneMode.Single);
             EditorApplication.isPlaying = true;
@@ -98,7 +109,7 @@ namespace LR2.EditorTools
             int exitCode = SessionState.GetInt(KeyExitCode, -1);
             SessionState.SetBool(KeyActive, false);
             SessionState.SetBool(KeyDone, false);
-            Application.runInBackground = PlayerSettings.runInBackground;
+            Application.runInBackground = SessionState.GetBool(KeyPrevRunInBg, false);
             SkirmishSetup.Active = false;
             SkirmishSetup.PlayerSpectates = false;
 
@@ -195,13 +206,14 @@ namespace LR2.EditorTools
                     if (hud.LastOffAllocBytes > maxOffAlloc) maxOffAlloc = hud.LastOffAllocBytes;
                     if (hud.LastFrameCostMs > maxOffMs) maxOffMs = hud.LastFrameCostMs;
                     if (hud.IsOverlayVisible || hud.IsCanvasEnabled ||
+                        hud.IsInputsPanelVisible || hud.IsWirePanelVisible ||
                         hud.ActiveLineCount != 0 || hud.ActiveBadgeCount != 0 ||
                         hud.ActiveLinePoolEnabledCount != 0 || hud.ActiveBadgePoolEnabledCount != 0)
                         anyOffActive = true;
                 }
                 Check(!anyOffActive && maxOffAlloc == 0 && maxOffMs <= 0.05f,
                     "HUD.OffZeroCost",
-                    $"anyActive={anyOffActive} canvas={hud.IsCanvasEnabled} allocB={maxOffAlloc} poolL={hud.ActiveLinePoolEnabledCount} poolB={hud.ActiveBadgePoolEnabledCount} costMs={maxOffMs.ToString("0.000", CultureInfo.InvariantCulture)}");
+                    $"anyActive={anyOffActive} canvas={hud.IsCanvasEnabled} inVis={hud.IsInputsPanelVisible} wireVis={hud.IsWirePanelVisible} allocB={maxOffAlloc} poolL={hud.ActiveLinePoolEnabledCount} poolB={hud.ActiveBadgePoolEnabledCount} costMs={maxOffMs.ToString("0.000", CultureInfo.InvariantCulture)}");
                 yield return Capture(outDir, "b181_01_off.png");
 
                 // 2. Mode 1: FOLLOWED BOT -> sample live combat/path/LOS/timers + capture b181_02_followed.png
@@ -212,6 +224,7 @@ namespace LR2.EditorTools
                 int timerTicks = 0;
                 float prevThink = -1f, prevVision = -1f;
                 bool sawFollowedCombatOrMove = false;
+                bool sawKeyMaskNonZero = false;
                 float moveStartDist = -1f;
                 Vector3 botStartPos = Vector3.zero;
                 BotController trackedBot = null;
@@ -277,8 +290,9 @@ namespace LR2.EditorTools
                     prevThink = bot.ThinkTimeLeft;
                     prevVision = bot.VisionTimeLeft;
 
+                    if (hud.ActiveKeycapMask != 0) sawKeyMaskNonZero = true;
                     if (bot.GoalHistoryCount >= 1) sawFollowedCombatOrMove = true;
-                    if (frame >= 90 && pathMatches >= 10 && timerTicks >= 10 && losSamples >= 15) break;
+                    if (frame >= 90 && pathMatches >= 10 && timerTicks >= 10 && losSamples >= 15 && sawKeyMaskNonZero) break;
                 }
 
                 bool leftPopulated = hud.LastLeftText.Contains("GOAL:") && hud.LastLeftText.Contains("THREATS");
@@ -286,6 +300,12 @@ namespace LR2.EditorTools
                 Check(hud.IsOverlayVisible && leftPopulated && rightPopulated && sawFollowedCombatOrMove,
                     "HUD.FollowedPanelPopulated",
                     $"visible={hud.IsOverlayVisible} left={leftPopulated} right={rightPopulated} lines={hud.ActiveLineCount}");
+
+                bool inputsOk = hud.IsInputsPanelVisible && hud.LastInputsText.Contains("INPUTS:") && sawKeyMaskNonZero;
+                bool wireOk = hud.IsWirePanelVisible && (hud.LastWireText.Contains("POLL:") || hud.LastWireText.Contains("4 Hz C# rules"));
+                Check(inputsOk && wireOk,
+                    "HUD.InputsAndWirePopulated",
+                    $"inVis={hud.IsInputsPanelVisible} keyMask={hud.ActiveKeycapMask} sawNonZeroKey={sawKeyMaskNonZero} wireVis={hud.IsWirePanelVisible}");
 
                 Check(pathChecks > 0 && pathMatches == pathChecks && moveStartDist > 0.1f,
                     "HUD.PathMatchesWalk",

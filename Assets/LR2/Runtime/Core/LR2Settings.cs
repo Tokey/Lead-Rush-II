@@ -96,10 +96,10 @@ namespace LR2.Core
             }
         }
 
-        /// <summary>B181: AI vs AI bot debug HUD mode (0 = Off default, 1 = Followed bot, 2 = All bots).</summary>
+        /// <summary>B181/B185: AI vs AI bot debug HUD mode (0 = Off, 1 = Followed bot default, 2 = All bots).</summary>
         public static int BotDebugHudMode
         {
-            get => _botDebugHudCliOverride >= 0 ? _botDebugHudCliOverride : (_cachedBotDebugHudMode ??= Mathf.Clamp(GetI("BotDebugHudMode", 0), 0, 2));
+            get => _botDebugHudCliOverride >= 0 ? _botDebugHudCliOverride : (_cachedBotDebugHudMode ??= Mathf.Clamp(GetI("v8.BotDebugHudMode", 1), 0, 2));
             set
             {
                 int clamped = Mathf.Clamp(value, 0, 2);
@@ -112,7 +112,7 @@ namespace LR2.Core
                 }
                 if (_cachedBotDebugHudMode == clamped) return;
                 _cachedBotDebugHudMode = clamped;
-                SetI("BotDebugHudMode", clamped);
+                SetI("v8.BotDebugHudMode", clamped);
             }
         }
         /// <summary>Bodycam camera motion (head bob, inertia sway, handheld shake). On by default (user asked for visible bodycam motion);
@@ -138,7 +138,7 @@ namespace LR2.Core
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
-                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode",
+                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode", "v8.BotDebugHudMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
@@ -153,7 +153,7 @@ namespace LR2.Core
         private static int GetI(string k, int d) => PlayerPrefs.GetInt(Prefix + k, d);
         private static bool GetB(string k, bool d) => PlayerPrefs.GetInt(Prefix + k, d ? 1 : 0) != 0;
         private static void SetF(string k, float v) { PlayerPrefs.SetFloat(Prefix + k, v); Notify(); }
-        private static void SetI(string k, int v) { if (k == "BotDebugHudMode") _cachedBotDebugHudMode = v; PlayerPrefs.SetInt(Prefix + k, v); Notify(); }
+        private static void SetI(string k, int v) { if (k == "v8.BotDebugHudMode" || k == "BotDebugHudMode") _cachedBotDebugHudMode = v; PlayerPrefs.SetInt(Prefix + k, v); Notify(); }
         private static void SetB(string k, bool v) { if (k == "v5.MinimapBottom") _cachedMinimapBottom = v; PlayerPrefs.SetInt(Prefix + k, v ? 1 : 0); Notify(); }
         private static void Notify() => Changed?.Invoke();
 

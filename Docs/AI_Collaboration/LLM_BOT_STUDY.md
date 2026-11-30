@@ -30,16 +30,37 @@ Running a cloud LLM on every 60 Hz frame is physically impossible: real `2_bqnq`
 - **System 2 ("Coach on a Radio" — `LLMCommander.cs` + `GroqClient.cs`):** Every few seconds (plus reactive interrupts in deeper modes), inspects **fair-play team sight intel only** (`BuildState()`, teammates' HP/armour/ammo + enemies spotted within the last `20 s` — zero wallhacks), asks Groq for a JSON tactical directive, validates every order on the NavMesh (`Issue()` — unknown enemy targets downgrade to `MoveTo lastKnown`), and posts the directive (`valid for 1.6 × interval`) onto the bot's blackboard.
 - **System 1 ("60 FPS Soldier" — `TacticalBotBrain.cs` + `BotController.cs`):** Never blocks waiting for Groq. Executes Fitts/Balabit aiming, recoil control, ADAD strafing, cover retreats, and emergency self-heal overrides (`< 38% HP`) every frame — seamlessly falling back to pure C# utility rules on timeouts or HTTP `429` backoffs.
 
-### Watch All 3 LLM Integration Modes Command & Respond Side-by-Side
+### Watch Non-LLM Rule AI vs All 3 LLM Integration Modes (`↑ SENT` → `↓ RECV` → 60 Hz Reaction)
 
-![3-Mode LLM Groq Commands and Bot Responses Animation](../Media/llm/llm_3modes_commands_response.gif)
+![Non-LLM Rule AI vs 3-Mode LLM Groq Commands and Bot Responses Animation](../Media/llm/llm_3modes_commands_response.gif)
 
-| Mode | Real `2_bqnq` JSON Command Pattern (Abbreviated Examples) | What Changes Inside `TacticalBotBrain` & `BotController` | What Happened in `2_bqnq` |
+#### What Unity Actually Sends to Groq (`LLMCommander.BuildState()`, ~450–680 tokens)
+Every Groq request carries the exact fair-play fog-of-war snapshot serialized by `BuildState()`:
+
+```json
+{
+  "map": "Deadsector", "mode": "FFA", "timeLeft": 48,
+  "score": { "us": 5, "bestEnemy": 7, "limit": 30 },
+  "bounds": { "minX": -40, "maxX": 40, "minZ": -40, "maxZ": 40 },
+  "squad": [
+    { "id": "A1", "x": 4, "z": -6, "hp": 88, "armor": 45, "ammo": 73,
+      "doing": "Engage", "sees": "E1", "dist": 16 }
+  ],
+  "enemies": [
+    { "id": "E1", "x": 22, "z": -10, "seenAgo": 0.0, "by": "A1" },
+    { "id": "E2", "x": 12, "z": -30, "seenAgo": 1.4, "by": "A2" }
+  ]
+}
+```
+
+#### Why `0 · Non-LLM (Rule AI)` Behaves Differently From Modes `1–3`
+
+| Mode | Input / Wire Data (`↑ SENT` & `↓ RECV`) | What Changes Inside `TacticalBotBrain` & `BotController` | Why It Differs in `2_bqnq` |
 |---|---|---|---|
-| **0 · Off** | *(No Groq JSON)* — Pure `TacticalBotBrain` 4 Hz utility | Patrol → Spot → Flank / Engage / Resupply at 60 Hz | Pre-`B183` `HumanLike` baseline (`m01`, Blind Rating `68`, HLI `60.8%`) |
-| **1 · Commander `[Macro]`** | `{"plan":"Flank the enemy and engage","orders":[{"bot":"A1","order":"flank","x":12,"z":-30,"target":"E2"}]}` *(or `"order":"hold"`)* | Picks **destination & intent only** (`hold`, `move`, `attack`, `flank`, `retreat`, `regroup`, `free`). Stance, peek, bursts & frags stay 100% local C#. | `m05` Foundry (`48/60` OK, `0.33 s` RTT, Blind `61`). `hold:20` orders caused long corner waits (**`37.3%` idle**; `0.6%` crouch). |
-| **2 · Tactical Micro** | `{"plan":"Pin E1 & flush cover","orders":[{"bot":"A1","order":"attack","target":"E1","stance":"crouch","peek":"jiggle","burst":"burst","utility":"frag","aggression":0.5}]}` | Adds **per-duel posture** (`stance`, `peek`, `burst`, `utility`, `aggression`) **+ reactive interrupts** (`>= 3.2 s` on ally death, new contact, HP `<35%` under fire). | `m04` Deadsector (`46/66` OK, `0.40 s` RTT, Blind `68`). Prompt compliance spiked **`28.2%` crouch** and **`21` frags** (`37` orders in prefix). |
-| **3 · Avatar Pilot `[Chunks]`** | `{"plan":"flank and engage E2","orders":[{"bot":"A1","order":"flank","x":20,"z":18,"actions":[{"cmd":"sprint_to","x":20,"dur":1.8},{"cmd":"crouch_peek","dir":1,"dur":1.6,"ads":true}]}]}` | Adds **2–4 sequential timed motor chunks** replayed step-by-step at 60 Hz via `TryGetActiveMicroStep()` (`sprint_to`, `crouch_peek`, `hold_angle`, `strafe_fire`, etc.). Local C# still handles frame-level aim & recoil! | `m02` TestRange (`47/66` OK, `0.45 s` RTT, Blind `65`). Emitted `36 crouch_peek` + `25 hold_angle` + `24 sprint_to` chunks → **`40.6%` crouch**! |
+| **0 · Non-LLM (`Off`)** | *(No HTTP, 0 ms local `BotBlackboard`: `hp01`, `ammo01`, `target`, `anchorSec`)* — skips `Step 2` LLM block completely | Pure C# priority waterfall: `Step 1` critical HP retreat (`< 22%`), `Step 2.5` CTF flag, `Step 3` upright ADAD `Engage()` + late flank after `>= 6 s` anchor timer. Ignores team score, shared ally callouts, and tactical crouch/frag cues. | `HumanLike` (`m01`, Blind `68`, HLI `60.8%`): fast rotation (`2.55 m/s`), `11.4%` idle, `1.7%` crouch, `0` prompt frags. |
+| **1 · Commander `[Macro]`** | **↑ SENT:** `squad` + ally-spotted `enemies` (e.g. `E2 by A2`). **↓ RECV:** `{"plan":"Flank E2","orders":[{"bot":"A1","order":"flank","x":12,"z":-30,"target":"E2"}]}` | Picks **destination & intent only** (`hold`, `move`, `attack`, `flank`, `retreat`, `regroup`, `free`) — immediate squad-sight flanks even on enemies spotted by teammates. Stance, peek, bursts & frags stay 100% local C#. | `m05` Foundry (`48/60` OK, `0.33 s` RTT, Blind `61`). `hold:20` orders drove **`37.3%` idle camping**; crouch stayed **`0.6%`**. |
+| **2 · Tactical Micro** | **↑ SENT:** Same `BuildState()`, re-triggered early (`>= 3.2 s`) on new LOS / ally death / `<35%` HP. **↓ RECV:** adds `"stance":"crouch","peek":"jiggle","burst":"burst","utility":"frag","aggression":0.5` | Copies per-duel posture (`stance`, `peek`, `burst`, `utility`, `aggression`) onto `BotDirective` while Fitts aim & movement stay local 60 Hz C#. | `m04` Deadsector (`46/66` OK, `0.40 s` RTT, Blind `68`). Prompt compliance spiked **`28.2%` crouch** and **`21` frags**. |
+| **3 · Avatar Pilot `[Chunks]`** | **↑ SENT:** Fast `<= 5.5 s` + interrupt snapshot. **↓ RECV:** adds 2–4 timed motor steps `"actions":[{"cmd":"sprint_to","x":20,"dur":1.8},{"cmd":"crouch_peek","dir":1,"dur":1.6,"ads":true}]` | Replays sequential motor chunks at 60 Hz via `TryGetActiveMicroStep()` (`sprint_to`, `crouch_peek`, `hold_angle`, `strafe_fire`). System 1 still steers continuous aim & recoil. | `m02` TestRange (`47/66` OK, `0.45 s` RTT, Blind `65`). Emitted `36 crouch_peek` + `25 hold_angle` chunks → **`40.6%` crouch**. |
 
 ### Fair-Play Fog-of-War Rule & Key Storage
 - **No Wallhacks:** `LLMCommander.BuildState()` serializes only team HP/armour/ammo/actions, NavMesh bounds, active CTF `flagZone`, and enemies actively seen or spotted within the last `20 s` (`seenAgo`, `by`).

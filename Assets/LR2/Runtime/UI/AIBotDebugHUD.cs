@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using LR2.AI;
 using LR2.AI.LLM;
+using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.FX;
@@ -19,7 +20,7 @@ using UnityEngine.UI;
 namespace LR2.UI
 {
     /// <summary>
-    /// B181: Comprehensive toggleable AI vs AI debug HUD ("see what the bot sees and thinks").
+    /// B181/B185: Toggleable AI vs AI debug HUD ("see what the bot sees, thinks, presses, and exchanges with Groq").
     /// Cycles Off -> Followed Bot -> All Bots via F3 (or Settings -> AI DEBUG HUD) when spectating
     /// or when <c>-lr2BotDebugHud</c> is passed. Strictly read-only on bot logic, zero per-frame GC,
     /// and hides automatically during killcams, pauses, and end screens.
@@ -34,8 +35,23 @@ namespace LR2.UI
         private const int MaxBadgePool = 20;
         private const int MaxPathCorners = 64;
         private const int GoalTimelineMax = 8;
+        private const int KeycapCount = 15;
         private const float PanelRefreshInterval = 1f / 15f; // 15 Hz panel text refresh; world lines update every frame
         private const float MaxOtherBadgeDist = 75f;
+
+        private static readonly string[] KeycapLabels =
+        {
+            "W", "A", "S", "D", "Q", "E", "SHF", "CTR", "X", "SPC", "SLD", "R", "G", "RMB", "LMB"
+        };
+        private static readonly float[] KeycapWidths =
+        {
+            34f, 34f, 34f, 34f, 34f, 34f, 44f, 44f, 32f, 44f, 44f, 32f, 32f, 46f, 46f
+        };
+        private static readonly Color KeyBgIdle = new Color(0.10f, 0.13f, 0.18f, 0.92f);
+        private static readonly Color KeyBgMoveActive = new Color(0.95f, 0.48f, 0.14f, 0.98f);
+        private static readonly Color KeyBgCombatActive = new Color(0.92f, 0.25f, 0.26f, 0.98f);
+        private static readonly Color KeyTxtIdle = new Color(0.60f, 0.67f, 0.76f, 0.92f);
+        private static readonly Color KeyTxtActive = new Color(0.04f, 0.06f, 0.09f, 1.0f);
 
         // Public read-only metrics for LR2BotHudAudit verification
         public float LastFrameCostMs { get; private set; }
@@ -44,6 +60,11 @@ namespace LR2.UI
         public int ActiveBadgeCount { get; private set; }
         public bool IsOverlayVisible { get; private set; }
         public bool IsCanvasEnabled => _canvas != null && _canvas.enabled;
+        public bool IsInputsPanelVisible => _inputsPanelGo != null && _inputsPanelGo.activeSelf && IsCanvasEnabled;
+        public bool IsWirePanelVisible => _wirePanelGo != null && _wirePanelGo.activeSelf && IsCanvasEnabled;
+        public int ActiveKeycapMask { get; private set; }
+        public string LastInputsText => _inputsReadoutText != null ? _inputsReadoutText.text : "";
+        public string LastWireText => _wireBodyText != null ? _wireBodyText.text : "";
         public int ActiveLinePoolEnabledCount { get { int n = 0; for (int i = 0; i < _linePool.Count; i++) if (_linePool[i] != null && _linePool[i].gameObject.activeSelf) n++; return n; } }
         public int ActiveBadgePoolEnabledCount { get { int n = 0; for (int i = 0; i < _badgePool.Count; i++) if (_badgePool[i].root != null && _badgePool[i].root.activeSelf) n++; return n; } }
         public BotController LastFollowedBot { get; private set; }
@@ -64,9 +85,21 @@ namespace LR2.UI
         private TMP_Text _headerText;
         private TMP_Text _leftText;
         private TMP_Text _rightText;
+        private GameObject _inputsPanelGo;
+        private RectTransform _inputsPanelRt;
+        private TMP_Text _inputsReadoutText;
+        private readonly Image[] _keyBg = new Image[KeycapCount];
+        private readonly TMP_Text[] _keyTxt = new TMP_Text[KeycapCount];
+        private int _appliedKeyMask = -1;
+        private GameObject _wirePanelGo;
+        private RectTransform _wirePanelRt;
+        private Image _wireStripe;
+        private TMP_Text _wireHeaderText;
+        private TMP_Text _wireBodyText;
+        private int _wireCompactState = -1;
         private UITheme _theme;
         private GameMenuController _menu;
-        private bool _menuLookedUp;
+        private float _nextMenuLookupAt;
         private bool _lastMinimapBottom = true;
 
         private Material _lineMaterial;
@@ -119,6 +152,8 @@ namespace LR2.UI
         private readonly StringBuilder _sbLeft = new StringBuilder(2048);
         private readonly StringBuilder _sbRight = new StringBuilder(2048);
         private readonly StringBuilder _sbBadge = new StringBuilder(96);
+        private readonly StringBuilder _sbInputs = new StringBuilder(256);
+        private readonly StringBuilder _sbWire = new StringBuilder(1536);
         private readonly Stopwatch _sw = new Stopwatch();
         private float _nextPanelRefresh;
         private float _nextBadgeRefresh;
@@ -207,7 +242,7 @@ namespace LR2.UI
         private void OnInstanceSceneLoaded(Scene s, LoadSceneMode m)
         {
             _menu = null;
-            _menuLookedUp = false;
+            _nextMenuLookupAt = 0f;
             _cachedPaths.Clear();
             _botCompCache.Clear();
             _name14Cache.Clear();
@@ -237,23 +272,31 @@ namespace LR2.UI
                 return;
             }
 
-            if (!_menuLookedUp)
+            bool allowed = IsAllowedInScene();
+            if (!allowed)
             {
-                _menuLookedUp = true;
+                if (!_hiddenState) HideAll(force: false);
+                LastFrameCostMs = 0f;
+                LastOffAllocBytes = GC.GetAllocatedBytesForCurrentThread() - allocStart;
+                return;
+            }
+
+            if (_menu == null && Time.unscaledTime >= _nextMenuLookupAt)
+            {
+                _nextMenuLookupAt = Time.unscaledTime + 1.0f;
                 _menu = FindAnyObjectByType<GameMenuController>();
             }
             bool paused = _menu != null && _menu.IsPaused;
             var mm = MatchManager.Instance;
             bool ended = mm != null && mm.State == MatchState.Ended;
-            bool allowed = IsAllowedInScene();
 
-            if (allowed && !paused && !ended && f3Pressed)
+            if (!paused && !ended && f3Pressed)
             {
                 LR2Settings.BotDebugHudMode = (mode + 1) % 3;
                 mode = LR2Settings.BotDebugHudMode;
             }
 
-            if (mode <= 0 || !allowed || paused || ended || KillcamDirector.IsPlaying)
+            if (mode <= 0 || paused || ended || KillcamDirector.IsPlaying)
             {
                 HideAll(force: false);
                 LastFrameCostMs = 0f;
@@ -296,15 +339,21 @@ namespace LR2.UI
             _pathCalcsThisFrame = 0;
 
             Camera cam = ResolveCamera();
+            bool panelTick = unscaledNow >= _nextPanelRefresh;
+            if (panelTick) _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
+
             if (followed != null)
             {
                 DrawFollowedBotWorld(followed);
                 if (mode >= 2)
                     DrawOtherBots(_botsScratch, followed, cam);
-                if (unscaledNow >= _nextPanelRefresh)
+                if (_inputsPanelGo != null && !_inputsPanelGo.activeSelf) _inputsPanelGo.SetActive(true);
+                if (_wirePanelGo != null && !_wirePanelGo.activeSelf) _wirePanelGo.SetActive(true);
+                UpdateInputKeycaps(followed, panelTick);
+                if (panelTick)
                 {
-                    _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
                     RefreshPanelText(followed, mode);
+                    RefreshWirePanel(followed);
                 }
             }
             else
@@ -312,11 +361,11 @@ namespace LR2.UI
                 if (_coneObject != null && _coneObject.activeSelf) _coneObject.SetActive(false);
                 if (mode >= 2)
                     DrawOtherBots(_botsScratch, null, cam);
-                if (unscaledNow >= _nextPanelRefresh)
-                {
-                    _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
+                if (_inputsPanelGo != null && _inputsPanelGo.activeSelf) _inputsPanelGo.SetActive(false);
+                if (_wirePanelGo != null && _wirePanelGo.activeSelf) _wirePanelGo.SetActive(false);
+                ClearInputKeycaps();
+                if (panelTick)
                     RefreshNoBotPanel(mode, _botsScratch.Count);
-                }
             }
 
             HideUnusedPooledVisuals();
@@ -334,6 +383,9 @@ namespace LR2.UI
             IsOverlayVisible = false;
             ActiveLineCount = 0;
             ActiveBadgeCount = 0;
+            if (_inputsPanelGo != null && _inputsPanelGo.activeSelf) _inputsPanelGo.SetActive(false);
+            if (_wirePanelGo != null && _wirePanelGo.activeSelf) _wirePanelGo.SetActive(false);
+            ClearInputKeycaps();
             if (_canvas != null) _canvas.enabled = false;
             if (_badgeCanvas != null) _badgeCanvas.enabled = false;
             if (_canvasGroup != null) _canvasGroup.alpha = 0f;
@@ -570,9 +622,9 @@ namespace LR2.UI
             Vector3 dest = agent.pathEndPosition;
             float now = Time.unscaledTime;
             bool destChanged = (dest - entry.lastDest).sqrMagnitude > (isFollowed ? 0.25f : 0.50f);
-            if ((entry.count < 2 || destChanged || now >= entry.nextRefreshAt) &&
-                !(agent.pathPending && entry.count >= 2) &&
-                (isFollowed || entry.count < 2 || _pathCalcsThisFrame == 0))
+            bool needRecalc = entry.count < 2 || destChanged || (now >= entry.nextRefreshAt && !agent.pathPending);
+            bool budgetOk = (isFollowed && (entry.count < 2 || destChanged)) || _pathCalcsThisFrame == 0;
+            if (budgetOk && needRecalc && !(agent.pathPending && !isFollowed && entry.count >= 2))
             {
                 _pathCalcsThisFrame++;
                 entry.lastDest = dest;
@@ -788,17 +840,9 @@ namespace LR2.UI
             for (int i = 0; i < bot.GoalHistoryCount && i < GoalTimelineMax; i++)
             {
                 var h = bot.GetGoalHistory(i);
-                float relTime = _matchStartTime >= 0f ? Mathf.Max(0f, h.time - _matchStartTime) : Mathf.Max(0f, h.time);
-                int secTotal = Mathf.FloorToInt(relTime);
-                int mm = secTotal / 60;
-                int ss = secTotal % 60;
-                int tenth = Mathf.FloorToInt((relTime - secTotal) * 10f) % 10;
                 _sbRight.Append(' ');
-                if (mm < 10) _sbRight.Append('0');
-                _sbRight.Append(mm).Append(':');
-                if (ss < 10) _sbRight.Append('0');
-                _sbRight.Append(ss).Append('.').Append(tenth).Append("  ");
-                _sbRight.Append(GoalTag(h.goal)).Append(" · ").AppendTruncated(h.reason, 22).Append('\n');
+                AppendRelClock(_sbRight, h.time);
+                _sbRight.Append("  ").Append(GoalTag(h.goal)).Append(" · ").AppendTruncated(h.reason, 22).Append('\n');
             }
             _sbRight.Append("<color=#889>Overlay: ").Append(_usedLines).Append(" lines · ");
             AppendF2(_sbRight, LastFrameCostMs);
@@ -882,6 +926,308 @@ namespace LR2.UI
             _headerText.textWrappingMode = TextWrappingModes.NoWrap;
             _leftText = MakeTmp("Thinking", _panelRt, new Vector2(14f, -36f), new Vector2(316f, 278f), 12.6f, false);
             _rightText = MakeTmp("TimersAndTimeline", _panelRt, new Vector2(336f, -36f), new Vector2(266f, 278f), 12.2f, false);
+
+            BuildInputsPanel(cGo.transform);
+            BuildWirePanel(cGo.transform);
+        }
+
+        private void BuildInputsPanel(Transform canvasParent)
+        {
+            var go = new GameObject("InputsPanel", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvasParent, false);
+            _inputsPanelGo = go;
+            _inputsPanelRt = (RectTransform)go.transform;
+            _inputsPanelRt.anchorMin = _inputsPanelRt.anchorMax = new Vector2(0.5f, 0f);
+            _inputsPanelRt.pivot = new Vector2(0.5f, 0f);
+            _inputsPanelRt.anchoredPosition = new Vector2(0f, 48f);
+            _inputsPanelRt.sizeDelta = new Vector2(720f, 66f);
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.raycastTarget = false;
+
+            _inputsReadoutText = MakeTmp("InputsReadout", _inputsPanelRt, new Vector2(14f, -6f), new Vector2(692f, 20f), 11.8f, true);
+            _inputsReadoutText.enableAutoSizing = true;
+            _inputsReadoutText.fontSizeMin = 9.5f;
+            _inputsReadoutText.fontSizeMax = 11.8f;
+
+            float x = 29f;
+            for (int i = 0; i < KeycapCount; i++)
+            {
+                float w = KeycapWidths[i];
+                var kGo = new GameObject("Key_" + KeycapLabels[i], typeof(RectTransform), typeof(Image));
+                kGo.transform.SetParent(_inputsPanelRt, false);
+                var kRt = (RectTransform)kGo.transform;
+                kRt.anchorMin = kRt.anchorMax = new Vector2(0f, 1f);
+                kRt.pivot = new Vector2(0f, 1f);
+                kRt.anchoredPosition = new Vector2(x, -30f);
+                kRt.sizeDelta = new Vector2(w, 28f);
+                var kBg = kGo.GetComponent<Image>();
+                kBg.color = KeyBgIdle;
+                kBg.raycastTarget = false;
+                _keyBg[i] = kBg;
+
+                var lGo = new GameObject("Txt", typeof(RectTransform), typeof(TextMeshProUGUI));
+                lGo.transform.SetParent(kRt, false);
+                var lRt = (RectTransform)lGo.transform;
+                lRt.anchorMin = Vector2.zero;
+                lRt.anchorMax = Vector2.one;
+                lRt.offsetMin = new Vector2(2f, 1f);
+                lRt.offsetMax = new Vector2(-2f, -1f);
+                var lTxt = lGo.GetComponent<TextMeshProUGUI>();
+                if (_theme != null) lTxt.font = _theme.headingFont != null ? _theme.headingFont : _theme.bodyFont;
+                lTxt.fontSize = 11.2f;
+                lTxt.fontStyle = FontStyles.Bold;
+                lTxt.alignment = TextAlignmentOptions.Center;
+                lTxt.richText = false;
+                lTxt.textWrappingMode = TextWrappingModes.NoWrap;
+                lTxt.raycastTarget = false;
+                lTxt.color = KeyTxtIdle;
+                lTxt.text = KeycapLabels[i];
+                _keyTxt[i] = lTxt;
+
+                x += w + 5f;
+                if (i == 3 || i == 5 || i == 10 || i == 12) x += 6f;
+            }
+            _appliedKeyMask = 0;
+        }
+
+        private void BuildWirePanel(Transform canvasParent)
+        {
+            var go = new GameObject("LlmWirePanel", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvasParent, false);
+            _wirePanelGo = go;
+            _wirePanelRt = (RectTransform)go.transform;
+            _wirePanelRt.anchorMin = _wirePanelRt.anchorMax = new Vector2(1f, 1f);
+            _wirePanelRt.pivot = new Vector2(1f, 1f);
+            _wirePanelRt.anchoredPosition = new Vector2(-20f, -492f);
+            _wirePanelRt.sizeDelta = new Vector2(468f, 324f);
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.raycastTarget = false;
+
+            var sGo = new GameObject("WireStripe", typeof(RectTransform), typeof(Image));
+            sGo.transform.SetParent(_wirePanelRt, false);
+            var sRt = (RectTransform)sGo.transform;
+            sRt.anchorMin = new Vector2(0f, 0f);
+            sRt.anchorMax = new Vector2(0f, 1f);
+            sRt.pivot = new Vector2(0f, 0.5f);
+            sRt.anchoredPosition = Vector2.zero;
+            sRt.sizeDelta = new Vector2(4f, 0f);
+            _wireStripe = sGo.GetComponent<Image>();
+            _wireStripe.raycastTarget = false;
+
+            _wireHeaderText = MakeTmp("WireHeader", _wirePanelRt, new Vector2(12f, -7f), new Vector2(446f, 22f), 12.6f, true);
+            _wireHeaderText.enableAutoSizing = true;
+            _wireHeaderText.fontSizeMin = 9.8f;
+            _wireHeaderText.fontSizeMax = 12.6f;
+
+            _wireBodyText = MakeTmp("WireBody", _wirePanelRt, new Vector2(12f, -32f), new Vector2(446f, 284f), 10.9f, false);
+            _wireBodyText.textWrappingMode = TextWrappingModes.Normal;
+        }
+
+        private void UpdateInputKeycaps(BotController bot, bool refreshText)
+        {
+            if (bot == null) { ClearInputKeycaps(); return; }
+            var s = bot.Soldier;
+            Vector2 move = s != null ? s.LastMoveInput : Vector2.zero;
+            float lean = s != null ? s.LastLeanInput : 0f;
+            Vector2 look = s != null ? s.LastRawLookDelta : Vector2.zero;
+            bool inAir = s != null && s.Movement != null && s.Movement.State == SoldierMoveState.InAir;
+            bool sliding = s != null && s.Movement != null && s.Movement.State == SoldierMoveState.Sliding;
+
+            int mask = 0;
+            if (move.y > 0.25f) mask |= 1 << 0;
+            if (move.x < -0.25f) mask |= 1 << 1;
+            if (move.y < -0.25f) mask |= 1 << 2;
+            if (move.x > 0.25f) mask |= 1 << 3;
+            if (lean < -0.15f) mask |= 1 << 4;
+            if (lean > 0.15f) mask |= 1 << 5;
+            if (bot.LastInputSprint || (s != null && s.IsSprinting)) mask |= 1 << 6;
+            if (s != null && s.IsCrouching) mask |= 1 << 7;
+            if (s != null && s.IsProning) mask |= 1 << 8;
+            if (inAir) mask |= 1 << 9;
+            if (sliding) mask |= 1 << 10;
+            if (s != null && s.IsReloading) mask |= 1 << 11;
+            if (s != null && s.IsThrowingGrenade) mask |= 1 << 12;
+            if (bot.LastInputAim || (s != null && s.IsAiming)) mask |= 1 << 13;
+            if (bot.LastInputFire || (s != null && s.LastFireInput)) mask |= 1 << 14;
+
+            bool maskChanged = mask != _appliedKeyMask;
+            ApplyKeyMaskVisuals(mask);
+            if (!refreshText && !maskChanged)
+                return;
+
+            _sbInputs.Clear();
+            _sbInputs.Append("<b>INPUTS:</b> ");
+            if (mask == 0) _sbInputs.Append("<color=#7C8794>none</color>");
+            else
+            {
+                bool any = false;
+                for (int i = 0; i < KeycapCount; i++)
+                {
+                    if ((mask & (1 << i)) == 0) continue;
+                    if (any) _sbInputs.Append('+');
+                    any = true;
+                    _sbInputs.Append(i >= 12 ? "<color=#FF7878>" : "<color=#FFB366>").Append(KeycapLabels[i]).Append("</color>");
+                }
+            }
+            _sbInputs.Append("  ·  ");
+            if (look.sqrMagnitude < 0.0001f)
+                _sbInputs.Append("<color=#88B8D8>STILL HANDS</color>");
+            else
+            {
+                _sbInputs.Append("<color=#FFE082>LOOK dY:");
+                AppendSignedF1(_sbInputs, look.x);
+                _sbInputs.Append(" dP:");
+                AppendSignedF1(_sbInputs, look.y);
+                _sbInputs.Append("</color>");
+            }
+            _sbInputs.Append("  ·  ").Append(GoalTag(bot.Intent.goal));
+            if (bot.ActiveMicroAction != BotMicroActionKind.None)
+                _sbInputs.Append(" [").Append(MicroTag(bot.ActiveMicroAction)).Append(']');
+            if (_inputsReadoutText != null) _inputsReadoutText.SetText(_sbInputs);
+        }
+
+        private void ClearInputKeycaps()
+        {
+            ActiveKeycapMask = 0;
+            ApplyKeyMaskVisuals(0);
+        }
+
+        private void ApplyKeyMaskVisuals(int mask)
+        {
+            ActiveKeycapMask = mask;
+            if (_appliedKeyMask == mask) return;
+            int changed = _appliedKeyMask < 0 ? ~0 : (_appliedKeyMask ^ mask);
+            _appliedKeyMask = mask;
+            for (int i = 0; i < KeycapCount; i++)
+            {
+                if (((changed >> i) & 1) == 0) continue;
+                bool on = ((mask >> i) & 1) != 0;
+                if (_keyBg[i] != null)
+                    _keyBg[i].color = on ? (i >= 12 ? KeyBgCombatActive : KeyBgMoveActive) : KeyBgIdle;
+                if (_keyTxt[i] != null)
+                    _keyTxt[i].color = on ? KeyTxtActive : KeyTxtIdle;
+            }
+        }
+
+        private void RefreshWirePanel(BotController followed)
+        {
+            if (_wirePanelRt == null) return;
+            LLMCommander llm = FindLlmFor(followed);
+            if (llm == null)
+            {
+                if (_wireCompactState != 1)
+                {
+                    _wireCompactState = 1;
+                    _wirePanelRt.sizeDelta = new Vector2(468f, 98f);
+                }
+                if (_wireStripe != null) _wireStripe.color = new Color(0.35f, 0.65f, 0.95f, 0.95f);
+                _sbWire.Clear();
+                _sbWire.Append("NON-LLM RULE AI · LlmMode = Off (0 ms Local)");
+                if (_wireHeaderText != null) _wireHeaderText.SetText(_sbWire);
+
+                _sbWire.Clear();
+                _sbWire.Append("No cloud calls — pure 4 Hz C# rules + 60 Hz motor.\n");
+                _sbWire.Append("Active: <b>").Append(GoalTag(followed.Intent.goal)).Append("</b> — ");
+                AppendSanitizedJson(_sbWire, followed.CurrentReason, 44);
+                _sbWire.Append('\n');
+                if (LLMCommander.All.Count > 0)
+                    _sbWire.Append("<color=#80E5FF>Tip: Spectate an LLM bot to inspect live Groq JSON wire.</color>");
+                else
+                    _sbWire.Append("<color=#9AA6B2>Diff vs LLM: no squad-sight flank, no prompt crouch/frag chunks.</color>");
+                if (_wireBodyText != null) _wireBodyText.SetText(_sbWire);
+                return;
+            }
+
+            if (_wireCompactState != 0)
+            {
+                _wireCompactState = 0;
+                _wirePanelRt.sizeDelta = new Vector2(468f, 324f);
+            }
+            if (_wireStripe != null)
+                _wireStripe.color = llm.RequestInFlight ? new Color(1f, 0.72f, 0.22f, 1f)
+                                  : (llm.LastCallOk ? new Color(0.50f, 0.90f, 1f, 1f) : new Color(0.95f, 0.36f, 0.36f, 1f));
+
+            _sbWire.Clear();
+            _sbWire.Append("LLM WIRE · ").Append(LlmModeTag(llm.Mode)).Append(" · ").AppendTruncated(llm.Model, 20);
+            if (llm.RequestInFlight)
+            {
+                _sbWire.Append(" · <color=#FFD166>IN-FLIGHT ");
+                AppendF1(_sbWire, Mathf.Max(0f, Time.time - llm.RequestStartedAt));
+                _sbWire.Append("s</color>");
+            }
+            if (_wireHeaderText != null) _wireHeaderText.SetText(_sbWire);
+
+            _sbWire.Clear();
+            _sbWire.Append("<b>POLL:</b> ");
+            AppendF1(_sbWire, llm.NextCallTimeLeft);
+            _sbWire.Append("s  ·  Calls ").Append(llm.Decisions - llm.Failures).Append('/').Append(llm.Decisions)
+                   .Append(" OK (429: ").Append(llm.RateLimitCount).Append(" · IRQ: ").Append(llm.InterruptsTriggered).Append(")\n");
+
+            if (!GroqClient.HasKey)
+            {
+                _sbWire.Append("<color=#FF7878>No Groq API key found — bots running local Rule AI fallback.</color>\n");
+                if (_wireBodyText != null) _wireBodyText.SetText(_sbWire);
+                return;
+            }
+
+            if (llm.LastSentTime < 0f)
+            {
+                _sbWire.Append("<color=#889>Waiting for first Groq request (starts in ");
+                AppendF1(_sbWire, llm.NextCallTimeLeft);
+                _sbWire.Append("s)...</color>\n");
+                if (_wireBodyText != null) _wireBodyText.SetText(_sbWire);
+                return;
+            }
+
+            _sbWire.Append("<b><color=#7CD4FF>↑ SENT @ ");
+            AppendRelClock(_sbWire, llm.LastSentTime);
+            _sbWire.Append("</color></b> (").Append(llm.LastTriggerReason).Append(")\n");
+            AppendSentPreview(_sbWire, llm.LastSentJson);
+            _sbWire.Append('\n');
+
+            if (llm.RequestInFlight && llm.LastReceivedTime < llm.LastSentTime)
+            {
+                _sbWire.Append("<b><color=#FFD166>↓ WAIT RECV...</color></b> (elapsed ");
+                AppendF1(_sbWire, Mathf.Max(0f, Time.time - llm.RequestStartedAt));
+                _sbWire.Append("s)\n");
+            }
+            else if (llm.LastReceivedTime >= 0f)
+            {
+                _sbWire.Append(llm.LastCallOk ? "<b><color=#C996FF>↓ RECV @ " : "<b><color=#FF7878>↓ ERR @ ");
+                AppendRelClock(_sbWire, llm.LastReceivedTime);
+                _sbWire.Append("</color></b> (HTTP ").Append(llm.LastStatusCode).Append(" · ");
+                AppendF2(_sbWire, llm.LastRttSeconds);
+                _sbWire.Append("s · +").Append(llm.LastIssuedCount).Append('/').Append(llm.LastRejectedCount).Append(" rej)\n");
+                AppendSanitizedJson(_sbWire, llm.LastReplyJson, 180);
+                _sbWire.Append('\n');
+            }
+
+            if (llm.ExchangeHistoryCount > 0)
+            {
+                _sbWire.Append("<b>RECENT (").Append(llm.ExchangeHistoryCount).Append("/").Append(LLMCommander.ExchangeHistoryCapacity).Append("):</b>\n");
+                int maxRows = Mathf.Min(3, llm.ExchangeHistoryCount);
+                for (int i = 0; i < maxRows; i++)
+                {
+                    var ex = llm.GetExchangeHistory(i);
+                    _sbWire.Append(' ');
+                    AppendRelClock(_sbWire, ex.sentAt);
+                    _sbWire.Append(ex.ok ? " <color=#4CE870>OK</color> " : " <color=#FF7878>ERR</color>");
+                    _sbWire.Append(ex.statusCode).Append(' ');
+                    AppendF2(_sbWire, ex.rttSeconds);
+                    _sbWire.Append("s ");
+                    if (ex.ok)
+                    {
+                        _sbWire.Append("iss:").Append(ex.issued).Append(" · ");
+                        AppendSanitizedJson(_sbWire, string.IsNullOrEmpty(ex.plan) ? ex.replyJson : ex.plan, 28);
+                    }
+                    else
+                        AppendSanitizedJson(_sbWire, ex.error, 34);
+                    if (i < maxRows - 1) _sbWire.Append('\n');
+                }
+            }
+            if (_wireBodyText != null) _wireBodyText.SetText(_sbWire);
         }
 
         private TMP_Text MakeTmp(string objName, Transform parent, Vector2 topLeftPos, Vector2 size, float fontSize, bool heading)
@@ -1242,6 +1588,69 @@ namespace LR2.UI
             sb.Append("<color=#FFE082>");
             AppendF1(sb, sec);
             sb.Append("s</color>");
+        }
+
+        private void AppendRelClock(StringBuilder sb, float absTime)
+        {
+            float relTime = _matchStartTime >= 0f ? Mathf.Max(0f, absTime - _matchStartTime) : Mathf.Max(0f, absTime);
+            int secTotal = Mathf.FloorToInt(relTime);
+            int mm = secTotal / 60;
+            int ss = secTotal % 60;
+            int tenth = Mathf.FloorToInt((relTime - secTotal) * 10f) % 10;
+            if (mm < 10) sb.Append('0');
+            sb.Append(mm).Append(':');
+            if (ss < 10) sb.Append('0');
+            sb.Append(ss).Append('.').Append(tenth);
+        }
+
+        private static void AppendSignedF1(StringBuilder sb, float v)
+        {
+            if (v >= 0f) sb.Append('+');
+            AppendF1(sb, v);
+        }
+
+        private static void AppendSanitizedJson(StringBuilder sb, string s, int maxLen)
+        {
+            if (string.IsNullOrEmpty(s)) { sb.Append("{}"); return; }
+            AppendRangeSanitized(sb, s, 0, maxLen);
+        }
+
+        private static void AppendSentPreview(StringBuilder sb, string sentJson)
+        {
+            if (string.IsNullOrEmpty(sentJson)) { sb.Append("{}"); return; }
+            int sqIdx = sentJson.IndexOf("\"squad\":[", StringComparison.Ordinal);
+            if (sqIdx < 0)
+            {
+                AppendSanitizedJson(sb, sentJson, 175);
+                return;
+            }
+            int enIdx = sentJson.IndexOf("\"enemies\":[", StringComparison.Ordinal);
+            // Keep compact header before bounds + squad + enemies so Bounds coordinates never eat the whole preview.
+            int hdrEnd = Mathf.Min(sqIdx, 48);
+            AppendSanitizedJson(sb, sentJson, hdrEnd);
+            if (hdrEnd < sqIdx) sb.Append(".. ");
+            int sqLen = Mathf.Min(82, (enIdx > sqIdx ? enIdx : sentJson.Length) - sqIdx);
+            AppendRangeSanitized(sb, sentJson, sqIdx, sqLen);
+            if (enIdx >= 0)
+            {
+                sb.Append(' ');
+                AppendRangeSanitized(sb, sentJson, enIdx, Mathf.Min(78, sentJson.Length - enIdx));
+            }
+        }
+
+        private static void AppendRangeSanitized(StringBuilder sb, string s, int start, int len)
+        {
+            if (string.IsNullOrEmpty(s) || start < 0 || start >= s.Length || len <= 0) return;
+            int end = Mathf.Min(s.Length, start + len);
+            for (int i = start; i < end; i++)
+            {
+                char ch = s[i];
+                if (ch == '<') sb.Append('(');
+                else if (ch == '>') sb.Append(')');
+                else if (ch == '\r' || ch == '\n') sb.Append(' ');
+                else sb.Append(ch);
+            }
+            if (end < s.Length) sb.Append('\u2026');
         }
 
         private static void AppendF1(StringBuilder sb, float v)

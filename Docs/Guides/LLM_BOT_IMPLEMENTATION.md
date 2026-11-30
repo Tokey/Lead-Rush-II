@@ -32,13 +32,15 @@ flowchart TB
     end
 ```
 
-### What Groq Actually Sends & How Each Mode Responds (`2_bqnq` Real Payloads)
+### What Unity Sends to Groq, What Comes Back & How Non-LLM Differs (`2_bqnq`)
 
-![3-Mode LLM Groq Commands and Bot Responses Animation](../Media/llm/llm_3modes_commands_response.gif)
+![Non-LLM Rule AI vs 3-Mode LLM Groq Commands and Bot Responses Animation](../Media/llm/llm_3modes_commands_response.gif)
 
-1. **`1 · Commander [Macro]`:** Groq returns only macro navigation intent (`{"plan":"Flank E2","orders":[{"bot":"A1","order":"flank","x":12,"z":-30,"target":"E2"}]}`); aiming, stance (`0.6%` crouch in `m05`), peeks, and bursts remain 100% local C#.
-2. **`2 · Tactical Micro`:** Adds combat styling & interrupts (`"stance":"crouch","peek":"jiggle","burst":"burst","utility":"frag"`), triggering `21` frags and `28.2%` crouch in `m04`.
-3. **`3 · Avatar Pilot [Chunks]`:** Adds timed `actions` arrays (`sprint_to` → `crouch_peek` / `hold_angle`), sequenced frame-by-frame via `TryGetActiveMicroStep()` while `BotController` continues continuous aim tracking and recoil control (`40.6%` crouch in `m02`).
+- **↑ SENT (`LLMCommander.BuildState()`):** Every call sends a compact fair-play snapshot (`~450–680` tokens): `{"map":"Deadsector","score":{"us":5,"bestEnemy":7,"limit":30},"timeLeft":48,"squad":[{"id":"A1","x":4,"z":-6,"hp":88,"ammo":73,"doing":"Engage","sees":"E1"}],"enemies":[{"id":"E1","x":22,"z":-10,"seenAgo":0.0,"by":"A1"},{"id":"E2","x":12,"z":-30,"seenAgo":1.4,"by":"A2"}]}`.
+- **0 · Non-LLM (`LlmIntegrationMode.Off`) Divergence:** Never calls Groq (`0 ms` local `BotBlackboard`). `TacticalBotBrain.Think()` skips Step 2 directives completely, only flanks after a local `>= 6 s` anchor stall, ignores ally-only callouts/team score, and fights mostly upright (`1.7%` crouch, `0` prompt frags in `m01`).
+1. **`1 · Commander [Macro]`:** `↓ RECV` returns only macro navigation intent (`{"plan":"Flank E2","orders":[{"bot":"A1","order":"flank","x":12,"z":-30,"target":"E2"}]}`), triggering immediate squad-sight flanks while aiming, stance (`0.6%` crouch in `m05`), peeks, and bursts stay 100% local C#.
+2. **`2 · Tactical Micro`:** `↑ SENT` fires early on new-LOS / ally-death / low-HP interrupts (`>= 3.2 s`), and `↓ RECV` adds per-duel combat styling (`"stance":"crouch","peek":"jiggle","burst":"burst","utility":"frag"`), triggering `21` frags and `28.2%` crouch in `m04`.
+3. **`3 · Avatar Pilot [Chunks]`:** `↓ RECV` adds timed `actions` arrays (`sprint_to` → `crouch_peek` / `hold_angle`), sequenced frame-by-frame via `TryGetActiveMicroStep()` while `BotController` continues continuous aim tracking and recoil control (`40.6%` crouch in `m02`).
 
 ---
 

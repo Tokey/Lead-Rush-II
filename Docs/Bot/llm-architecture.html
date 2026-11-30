@@ -55,13 +55,13 @@ h3 { font-size: 18px; }
 .chip b { color: var(--ink); }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 15px; }
 .lead { color: var(--muted); margin: 6px 0 14px; max-width: 82ch; }
-.grid2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
-.grid2eq { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.grid2eq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .man-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
-.theater-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
-@media (max-width: 920px) { .grid2, .grid2eq, .grid3 { grid-template-columns: 1fr; } }
+.theater-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 920px) { .grid2, .grid2eq, .grid3, .theater-4 { grid-template-columns: minmax(0, 1fr); } }
 .controls { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 12px; }
 button {
   font: 600 12.5px/1.2 var(--body); background: var(--panel); color: var(--ink); border: 1px solid var(--line);
@@ -112,9 +112,17 @@ tr.clickrow:hover { background: var(--grid); }
 .toc-pill { font: 600 11.5px/1.2 var(--mono); padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
 .toc-pill:hover { border-color: var(--accent); color: var(--accent); }
 .tip-box { font-size: 12.5px; padding: 10px 12px; background: var(--raised); border-radius: 6px; border: 1px solid var(--line); color: var(--ink); }
-.json-box { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 11.5px/1.45 var(--mono); overflow-x: auto; }
-.json-line { padding: 1px 5px; border-radius: 3px; white-space: pre; }
+.json-box { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: 11px/1.42 var(--mono); overflow-x: auto; }
+.json-line { padding: 1px 5px; border-radius: 3px; white-space: pre-wrap; word-break: break-word; }
 .json-line.active { background: var(--panel); border-left: 3px solid var(--accent); font-weight: 600; color: var(--ink); }
+.stage-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.stage-pill { font: 600 10.5px/1.15 var(--mono); text-align: center; padding: 5px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); transition: .12s; }
+.stage-pill.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.io-hdr { font: 600 10.5px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.io-box { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: var(--raised); display: grid; gap: 3px; }
+.io-box.sent { border-left: 3px solid var(--bot); }
+.io-box.recv { border-left: 3px solid var(--purple); }
+.io-box.local { border-left: 3px solid var(--good); }
 .step-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 7px; margin-bottom: 12px; }
 .step-pill { text-align: left; padding: 8px 10px; font-size: 12px; display: grid; gap: 2px; }
 .step-pill small { font-family: var(--mono); font-size: 10.5px; opacity: 0.78; }
@@ -146,7 +154,7 @@ tr.clickrow:hover { background: var(--grid); }
       <nav class="toc-row" aria-label="Page sections">
         <a class="toc-pill" href="#sec-overview">00 Overview</a>
         <a class="toc-pill" href="#sec-loop">01 5-Step Turn Loop</a>
-        <a class="toc-pill" href="#sec-theater">02 3-Mode Command Theater</a>
+        <a class="toc-pill" href="#sec-theater">02 Non-LLM vs 3 LLM Modes</a>
         <a class="toc-pill" href="#sec-maneuvers">03 9 Maneuvers</a>
         <a class="toc-pill" href="#sec-hli">04 How HLI Works + Examples</a>
         <a class="toc-pill" href="#sec-bqnq">05 Your 2_bqnq vs All Bots</a>
@@ -228,21 +236,62 @@ tr.clickrow:hover { background: var(--grid); }
     </div>
   </section>
 
-  <!-- SECTION 02: LIVE 3-MODE COMMAND & RESPONSE THEATER -->
+  <!-- SECTION 02: LIVE 4-PANEL NON-LLM VS 3-MODE COMMAND & RESPONSE THEATER -->
   <section id="sec-theater">
-    <div class="eyebrow">02 · Live 3-Mode Command &amp; Bot Response Theater</div>
-    <h2>Watch What Groq Commands &amp; How Each Mode Responds (Real <code>2_bqnq</code> Payloads)</h2>
-    <p class="lead">Same combat setup across all three integrations (<code>1 · Commander</code>, <code>2 · TacticalMicro</code>, <code>3 · AvatarPilot</code>). Watch the active JSON key light up on top while the animated bot, vision/ADS cone, frag arc, virtual keys (<code>W/A/S/D/Shift/Ctrl/G/RMB/LMB</code>), and chunk timer respond at 60 FPS below.</p>
+    <div class="eyebrow">02 · Live Data Flow &amp; Response Theater (Sent JSON &rarr; Groq Reply &rarr; 60 Hz Reaction vs. Non-LLM)</div>
+    <h2>What Unity Sends to Groq, What Comes Back &amp; How Non-LLM Differs</h2>
+    <p class="lead">Compare the pure local C# rule bot (<code>0 · Non-LLM</code>) directly against all three LLM depths (<code>1 · Commander</code>, <code>2 · TacticalMicro</code>, <code>3 · AvatarPilot</code>) on the <b>same cover fight</b>. Every card traces what goes <b>UP</b> in <code>BuildState()</code> (fair-play fog-of-war only), what comes <b>BACK</b> from Groq, and how the 60 Hz body reacts differently (and why).</p>
     <div class="controls">
-      <button type="button" class="th-view-btn" data-view="all" aria-pressed="true">Compare All 3 Modes Side-by-Side</button>
-      <button type="button" class="th-view-btn" data-view="1" aria-pressed="false">Focus: Commander (m05)</button>
-      <button type="button" class="th-view-btn" data-view="2" aria-pressed="false">Focus: TacticalMicro (m04)</button>
-      <button type="button" class="th-view-btn" data-view="3" aria-pressed="false">Focus: AvatarPilot (m02)</button>
+      <button type="button" class="th-view-btn" data-view="all" aria-pressed="true">Compare All 4 (Non-LLM + 3 LLM)</button>
+      <button type="button" class="th-view-btn" data-view="0,1" aria-pressed="false">Non-LLM vs Commander (m05)</button>
+      <button type="button" class="th-view-btn" data-view="0,2" aria-pressed="false">Non-LLM vs TacticalMicro (m04)</button>
+      <button type="button" class="th-view-btn" data-view="0,3" aria-pressed="false">Non-LLM vs AvatarPilot (m02)</button>
       <button type="button" id="thPlayBtn" aria-pressed="true">Pause Theater</button>
-      <button type="button" class="th-spd-btn" data-spd="0.5" aria-pressed="false">0.5× Slow-Mo</button>
-      <button type="button" class="th-spd-btn" data-spd="1.0" aria-pressed="true">1.0× Live</button>
+      <button type="button" class="th-spd-btn" data-spd="0.5" aria-pressed="false">0.5&times; Slow-Mo</button>
+      <button type="button" class="th-spd-btn" data-spd="1.0" aria-pressed="true">1.0&times; Live</button>
     </div>
-    <div class="theater-3" id="theaterContainer"></div>
+    <div class="theater-4" id="theaterContainer"></div>
+
+    <div class="panel" style="margin-top:14px;">
+      <div class="eyebrow" style="margin-bottom:4px;">Direct Comparison</div>
+      <h3 style="margin-bottom:8px;">How &amp; Why Non-LLM Differs From Each LLM Mode</h3>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th><code>0 &middot; Non-LLM</code> (Rule AI)</th>
+              <th><code>1 &middot; Commander</code> (Macro)</th>
+              <th><code>2 &middot; TacticalMicro</code> (+Style)</th>
+              <th><code>3 &middot; AvatarPilot</code> (Chunks)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>What Data Drives It</b></td>
+              <td>Local <code>BotBlackboard</code> only (HP, ammo, 1 visible target, <code>PickCover</code>). <b>Zero JSON</b>, 0 ms RTT.</td>
+              <td>Squad JSON (<code>score</code>, <code>bounds</code>, <code>flagZone</code>, all allies + enemies seen &le;20 s) every 8–12 s.</td>
+              <td>Same squad JSON <b>plus</b> &ge;3.2 s interrupts (ally death, new LOS, HP&lt;35% under fire).</td>
+              <td>Same interrupted snapshot at faster &le;5.5 s cadence (8B model prioritized).</td>
+            </tr>
+            <tr>
+              <td><b>Decision Path in C#</b></td>
+              <td><code>TacticalBotBrain.Think()</code> skips Step 2 completely &rarr; jumps straight to <code>Engage()</code>.</td>
+              <td>Step 2 sets macro <code>BotOrder</code> (<code>flank / hold / attack</code>) &amp; <code>(x, z)</code> target.</td>
+              <td>Step 2 sets macro order <b>plus</b> <code>stance</code>, <code>peek</code>, <code>burst</code>, <code>utility</code>, <code>aggression</code>.</td>
+              <td><code>TryGetActiveMicroStep()</code> plays 2–4 sequential <code>actions[]</code> steps at 60 Hz.</td>
+            </tr>
+            <tr>
+              <td><b>Why Behavior Differs (and <code>2_bqnq</code> Proof)</b></td>
+              <td>Fights upright head-on first; only flanks after target anchors &gt;6 s; <b>never throws proactive frags</b> (<code>1.7%</code> crouch, <code>11.4%</code> idle).</td>
+              <td>Sends unengaged or exposed bots onto wide map flanks or corner anchors (<code>hold:20</code> &rarr; <b><code>37.3%</code> idle</b>, <code>0.6%</code> crouch).</td>
+              <td>Groq forces close-duel posture &amp; grenades (<code>frag:21</code>, <code>jiggle:21</code>, <code>crouch:24</code> &rarr; <b><code>28.2%</code> crouch</b>, <code>0.738</code> vs Non-LLM on Deadsector).</td>
+              <td>Explicit <code>sprint_to &rarr; crouch_peek</code> chunks eliminate stall between API calls (<code>36 crouch_peek</code> &rarr; <b><code>40.6%</code> crouch</b>, <code>0.890</code> vs Commander).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <!-- SECTION 03: 9 INDIVIDUAL TACTICAL MANEUVER GLOSSARY -->
@@ -267,7 +316,7 @@ tr.clickrow:hover { background: var(--grid); }
     </p>
     <div class="formula-box">
       <b>HLI(Q &#x2225; P)</b> = <b>0.20</b>&middot;S<sub>move</sub> + <b>0.25</b>&middot;S<sub>aim</sub> + <b>0.15</b>&middot;S<sub>recoil</sub> + <b>0.15</b>&middot;S<sub>timing</sub> + <b>0.25</b>&middot;S<sub>C2ST</sub>
-      <span style="display:block;color:var(--muted);font-size:12px;margin-top:4px;">Every pillar runs 0–100% (100% = indistinguishable from the Human reference). For Human itself, LR2 scores odd vs even half-ticks as the noisy upper ceiling (<b>96.4%</b>).</span>
+      <span style="display:block;color:var(--muted);font-size:12px;margin-top:4px;">Every pillar runs 0–100%. From your real <code>2_bqnq</code> telemetry: analyzer split-half ceiling is <b>96.4%</b> (pure-data odd-vs-even without self-jitter constants is <b>92.6%</b>; true match-to-match same-map ceiling on Deadsector <code>m01 vs m04</code> is <b>68.8%</b>).</span>
     </div>
 
     <div class="grid4" style="margin-top:12px;">
@@ -298,7 +347,8 @@ tr.clickrow:hover { background: var(--grid); }
         <div class="eyebrow" style="margin-bottom:4px;">Worked 2_bqnq Arithmetic Walkthrough</div>
         <h3 style="margin-bottom:8px;">Click Any Group to Trace the Exact Math</h3>
         <div class="controls" id="hliExBtns" style="margin-bottom:10px;">
-          <button type="button" class="hli-ex-btn" data-grp="Human" aria-pressed="false">Human Ceiling (96.4%)</button>
+          <button type="button" class="hli-ex-btn" data-grp="Human" aria-pressed="false">Analyzer Ceiling (96.4%)</button>
+          <button type="button" class="hli-ex-btn" data-grp="SelfSameMap" aria-pressed="false">Your Same-Map Self (68.8%)</button>
           <button type="button" class="hli-ex-btn" data-grp="HumanLike" aria-pressed="true">HumanLike (60.8%)</button>
           <button type="button" class="hli-ex-btn" data-grp="LlmEnhanced" aria-pressed="false">LlmEnhanced (54.9%)</button>
           <button type="button" class="hli-ex-btn" data-grp="DumbRobotic" aria-pressed="false">DumbRobotic (46.7%)</button>
@@ -310,7 +360,9 @@ tr.clickrow:hover { background: var(--grid); }
         <div class="eyebrow" style="margin-bottom:4px;">Interactive "What-If" HLI Calculator</div>
         <h3 style="margin-bottom:8px;">Drag Inputs to See How Each Behavior Moves HLI</h3>
         <div class="controls" id="hliCalcPresets" style="margin-bottom:8px;">
-          <button type="button" class="hc-pre-btn" data-p="human">Human Ceiling</button>
+          <button type="button" class="hc-pre-btn" data-p="ideal">Theoretical 100%</button>
+          <button type="button" class="hc-pre-btn" data-p="human">Analyzer Ceiling (96.4%)</button>
+          <button type="button" class="hc-pre-btn" data-p="selfmap">Same-Map Self (68.8%)</button>
           <button type="button" class="hc-pre-btn" data-p="hl">2_bqnq HumanLike</button>
           <button type="button" class="hc-pre-btn" data-p="llm">2_bqnq LlmEnhanced</button>
           <button type="button" class="hc-pre-btn" data-p="dumb">2_bqnq DumbRobotic</button>
@@ -4251,41 +4303,202 @@ document.getElementById("rateLimitBtn").onclick = () => {
   document.getElementById("rateLimitBtn").setAttribute("aria-pressed", sim429);
 };
 
-// ---------------- SECTION 02: 3-MODE COMMAND & RESPONSE THEATER ----------------
+// ---------------- SECTION 02: 4-PANEL NON-LLM VS 3-MODE COMMAND & RESPONSE THEATER ----------------
 const THEATER_PRESETS = {
+  0: [
+    {
+      label: "Scenario A · Cover Fight (Rules)",
+      why: "Pure C# skips Step 2 completely: `TacticalBotBrain.Think()` jumps into upright ADAD strafing (`1.7%` crouch in `2_bqnq`), waits >6 s of target anchoring before considering a flank, and throws zero proactive grenades.",
+      stages: ["1. Blackboard", "2. Think() 4Hz", "3. Engage()", "4. 60 Hz Act"],
+      topTitle: "📥 LOCAL INPUTS · BotBlackboard (0 ms RTT, No Cloud)",
+      topCls: "local",
+      sent: [
+        'hp01: 0.84, ammo01: 0.73, underFire: false',
+        'target: E1 (visible=true, dist=16.0m)',
+        'targetAnchorSec: 1.2s (flank needs > 6.0s)',
+        'score/teammates: IGNORED (local view only)'
+      ],
+      botTitle: "⚙️ C# DECISION · TacticalBotBrain.Think()",
+      botCls: "local",
+      json: [
+        'Step 1: Retreat? hp(0.84) >= 0.22 -> NO',
+        'Step 2: LLM Directive? -> SKIPPED (Off)',
+        'Step 3: Engage(E1) -> Stand ADAD + Burst',
+        'Tip: No proactive frag or crouch order'
+      ],
+      keys: ["A","D","RMB","LMB"],
+      kind: "nonllm_duel"
+    },
+    {
+      label: "Scenario B · Quiet Lane / Hurt",
+      why: "Without Groq macro orders (`HoldPosition` or `retreat`), the rule bot keeps fighting head-on down to `22% HP` (`0.22` threshold) or sweeps `Patrol` waypoints continuously (`11.4%` idle vs Commander `37.3%` idle).",
+      stages: ["1. Blackboard", "2. Think() 4Hz", "3. HealthCheck", "4. 60 Hz Act"],
+      topTitle: "📥 LOCAL INPUTS · BotBlackboard (0 ms RTT, No Cloud)",
+      topCls: "local",
+      sent: [
+        'hp01: 0.30, ammo01: 0.45, underFire: true',
+        'target: E1 (visible=true, dist=14.0m)',
+        'PickCover(): Crate 4.5m left (unused >22% HP)',
+        'deadAllies / teamIntel: IGNORED (0 cloud calls)'
+      ],
+      botTitle: "⚙️ C# DECISION · TacticalBotBrain.Think()",
+      botCls: "local",
+      json: [
+        'Step 1: hp(0.30) >= 0.22 -> NO early retreat',
+        'Step 2: LLM Directive? -> SKIPPED (Off)',
+        'Step 3: Keep trading upright until HP < 0.22',
+        'Step 4: Only then SprintTo PickCover() & Reload'
+      ],
+      keys: ["A","D","S","Shift","R","RMB","LMB"],
+      kind: "nonllm_lowhp"
+    }
+  ],
   1: [
-    { label: "m05 · Flank E2 Side Lane", why: "Commander picks only map route (`flank (12,-30) target E2`). `BotController` decides standing vs crouch (~0.6% crouch) and aims locally.",
-      json: ['{"plan":"Flank enemy E2 side lane",', ' "orders":[{"bot":"A1","order":"flank",', '   "x":12,"z":-30,"target":"E2"}]}'],
-      keys: ["W","A","D","Shift","RMB","LMB"], kind: "cmd_flank" },
-    { label: "m05 · Hold Perimeter Angle", why: "`HoldPosition` anchors behind cover waiting for contact — explaining why Commander spent `37.3%` of ticks idle in `2_bqnq`.",
-      json: ['{"plan":"Hold & watch perimeter",', ' "orders":[{"bot":"A1","order":"hold",', '   "x":0,"z":0}]}'],
-      keys: ["W","A","D","Shift","RMB","LMB"], kind: "cmd_hold" }
+    {
+      label: "m05 · Flank E2 Side Lane",
+      why: "Differs from Non-LLM: Groq sees the whole `squad[]` + spotted `enemies[]` (`by:A2`) and forces an immediate `flank` arc before E2 anchors for 6 s. Aim, stance (`0.6%` crouch) & recoil stay 100% local C#.",
+      stages: ["1. ↑ SENT JSON", "2. ⚡ GROQ", "3. ↓ RECV JSON", "4. ▶ 60Hz ACT"],
+      topTitle: "↑ SENT TO GROQ · BuildState() Fair-Play JSON",
+      topCls: "sent",
+      sent: [
+        '{"map":"Foundry","score":{"us":6,"bestEnemy":8},',
+        ' "squad":[{"id":"A1","hp":92,"ammo":80,"doing":"Patrol"}],',
+        ' "enemies":[{"id":"E2","x":12,"z":-30,"seenAgo":1.4,"by":"A2"}]}'
+      ],
+      botTitle: "↓ RECEIVED FROM GROQ · Parsed -> BotDirective",
+      botCls: "recv",
+      json: [
+        '{"plan":"Flank enemy E2 side lane",',
+        ' "orders":[{"bot":"A1","order":"flank",',
+        '   "x":12,"z":-30,"target":"E2"}]}'
+      ],
+      keys: ["W","A","D","Shift","RMB","LMB"],
+      kind: "cmd_flank"
+    },
+    {
+      label: "m05 · Hold Perimeter Angle",
+      why: "Differs from Non-LLM: `order:hold` overrides `Patrol` and anchors `A1` behind cover (`37.3%` idle in `m05` vs `11.4%` in `HumanLike`) watching the lane where `E2` was spotted `2.8 s` ago.",
+      stages: ["1. ↑ SENT JSON", "2. ⚡ GROQ", "3. ↓ RECV JSON", "4. ▶ 60Hz ACT"],
+      topTitle: "↑ SENT TO GROQ · BuildState() Fair-Play JSON",
+      topCls: "sent",
+      sent: [
+        '{"map":"Foundry","score":{"us":9,"bestEnemy":8},',
+        ' "squad":[{"id":"A1","hp":100,"ammo":100,"doing":"Patrol"}],',
+        ' "enemies":[{"id":"E2","x":4,"z":12,"seenAgo":2.8,"by":"A1"}]}'
+      ],
+      botTitle: "↓ RECEIVED FROM GROQ · Parsed -> BotDirective",
+      botCls: "recv",
+      json: [
+        '{"plan":"Hold & watch perimeter",',
+        ' "orders":[{"bot":"A1","order":"hold",',
+        '   "x":0,"z":0}]}'
+      ],
+      keys: ["W","A","D","Shift","RMB","LMB"],
+      kind: "cmd_hold"
+    }
   ],
   2: [
-    { label: "m04 · Crouch + Jiggle + Frag", why: "TacticalMicro sets `stance:crouch`, `peek:jiggle`, `burst:burst`, `utility:frag` (`21` frags + `28.2%` crouch logged in `m04`).",
-      json: ['{"plan":"Pin E1 & flush cover",', ' "orders":[{"bot":"A1","order":"attack","target":"E1",', '   "stance":"crouch","peek":"jiggle",', '   "burst":"burst","utility":"frag","aggression":0.5}]}'],
-      keys: ["A","D","Ctrl","G","RMB","LMB"], kind: "micro_frag" },
-    { label: "m04 · Low-HP Retreat Order", why: "`order:retreat` + `stance:auto` triggers cover sprint away from E1 once health/shield drops.",
-      json: ['{"plan":"Break contact & stabilize",', ' "orders":[{"bot":"A1","order":"retreat",', '   "stance":"stand","peek":"hold",', '   "utility":"reload","aggression":-0.6}]}'],
-      keys: ["S","Ctrl","R","G","RMB","LMB"], kind: "micro_retreat" }
+    {
+      label: "m04 · Crouch + Jiggle + Frag",
+      why: "Differs from Non-LLM: New LOS interrupt wakes Groq (`>=3.2s` cooldown); Groq emits explicit `utility:frag` (`21` throws in `m04` vs `0` unprompted) + `stance:crouch` (`28.2%` vs `1.7%`) + `peek:jiggle`.",
+      stages: ["1. ↑ SENT + INTR", "2. ⚡ GROQ", "3. ↓ RECV JSON", "4. ▶ 60Hz ACT"],
+      topTitle: "↑ SENT TO GROQ · BuildState() + New-LOS Interrupt",
+      topCls: "sent",
+      sent: [
+        '{"map":"Deadsector","score":{"us":5,"bestEnemy":7},',
+        ' "squad":[{"id":"A1","hp":88,"ammo":75,"sees":"E1","dist":14}],',
+        ' "enemies":[{"id":"E1","x":22,"z":-10,"seenAgo":0.0,"by":"A1"}]}'
+      ],
+      botTitle: "↓ RECEIVED FROM GROQ · Parsed -> BotDirective + Micro",
+      botCls: "recv",
+      json: [
+        '{"plan":"Pin E1 & flush cover",',
+        ' "orders":[{"bot":"A1","order":"attack","target":"E1",',
+        '   "stance":"crouch","peek":"jiggle",',
+        '   "burst":"burst","utility":"frag","aggression":0.5}]}'
+      ],
+      keys: ["A","D","Ctrl","G","RMB","LMB"],
+      kind: "micro_frag"
+    },
+    {
+      label: "m04 · Low-HP Retreat Order",
+      why: "Differs from Non-LLM: `CheckReactiveInterrupt()` triggers early at `HP 30% < 35%` under fire; Groq sends `retreat + reload` (`A1` disengages cleanly), whereas Non-LLM keeps fighting down to `22% HP`.",
+      stages: ["1. ↑ SENT (HP<35%)", "2. ⚡ GROQ", "3. ↓ RECV JSON", "4. ▶ 60Hz ACT"],
+      topTitle: "↑ SENT TO GROQ · BuildState() + HP<35% Interrupt",
+      topCls: "sent",
+      sent: [
+        '{"map":"Deadsector","score":{"us":7,"bestEnemy":8},',
+        ' "squad":[{"id":"A1","hp":30,"ammo":38,"doing":"Engage"}],',
+        ' "enemies":[{"id":"E1","x":18,"z":-6,"seenAgo":0.2,"by":"A1"}]}'
+      ],
+      botTitle: "↓ RECEIVED FROM GROQ · Parsed -> BotDirective + Micro",
+      botCls: "recv",
+      json: [
+        '{"plan":"Break contact & stabilize",',
+        ' "orders":[{"bot":"A1","order":"retreat",',
+        '   "stance":"stand","peek":"hold",',
+        '   "utility":"reload","aggression":-0.6}]}'
+      ],
+      keys: ["S","Ctrl","R","G","RMB","LMB"],
+      kind: "micro_retreat"
+    }
   ],
   3: [
-    { label: "m02 · Sprint -> Crouch Peek Chunks", why: "2 sequential motor chunks in `TryGetActiveMicroStep`: Step 1 sprints hip-up to `(20,18)`; Step 2 drops crouched into ADS (`40.6%` crouch in `m02`).",
-      json: ['{"plan":"flank and engage E2",', ' "orders":[{"bot":"A1","order":"flank","x":20,"z":18,', '   "actions":[', '     {"cmd":"sprint_to","x":20,"dur":1.8,"ads":false},', '     {"cmd":"crouch_peek","dir":1,"dur":1.6,"ads":true}', '   ]}]}'],
-      keys: ["W","D","Shift","Ctrl","RMB","LMB"], kind: "pilot_sprint_peek" },
-    { label: "m02 · Hold Angle 4s Chunk", why: "`hold_angle` chunk clamps speed to `0` (`worldMove=0`) with sight raised while waiting for E2 to cross.",
-      json: ['{"plan":"hold",', ' "orders":[{"bot":"A1","order":"hold","stance":"crouch",', '   "actions":[{"cmd":"hold_angle","dur":4.0,"ads":true}]}]}'],
-      keys: ["A","D","Shift","Ctrl","RMB","LMB"], kind: "pilot_hold" }
+    {
+      label: "m02 · Sprint -> Crouch Peek Chunks",
+      why: "Differs from Non-LLM: Groq scripts a timed multi-step maneuver (`actions[0..1]`), played by `TryGetActiveMicroStep()` at 60 Hz between API replies — causing `36 crouch_peek` bursts & `40.6%` crouch in `m02`.",
+      stages: ["1. ↑ SENT JSON", "2. ⚡ GROQ 8B", "3. ↓ RECV CHUNKS", "4. ▶ 60Hz STEP"],
+      topTitle: "↑ SENT TO GROQ · BuildState() (5.5 s Fast Loop)",
+      topCls: "sent",
+      sent: [
+        '{"map":"TestRange","score":{"us":6,"bestEnemy":6},',
+        ' "squad":[{"id":"A1","hp":96,"ammo":90,"doing":"MoveTo"}],',
+        ' "enemies":[{"id":"E2","x":24,"z":14,"seenAgo":1.1,"by":"A1"}]}'
+      ],
+      botTitle: "↓ RECEIVED FROM GROQ · 60 Hz Timed microQueue[]",
+      botCls: "recv",
+      json: [
+        '{"plan":"flank and engage E2",',
+        ' "orders":[{"bot":"A1","order":"flank","x":20,"z":18,',
+        '   "actions":[',
+        '     {"cmd":"sprint_to","x":20,"dur":1.8,"ads":false},',
+        '     {"cmd":"crouch_peek","dir":1,"dur":1.6,"ads":true}]}]}'
+      ],
+      keys: ["W","D","Shift","Ctrl","RMB","LMB"],
+      kind: "pilot_sprint_peek"
+    },
+    {
+      label: "m02 · Hold Angle 4s Chunk",
+      why: "Differs from Non-LLM: `hold_angle` overrides `Engage` velocity to `0.0 m/s` crouched in ADS for 4.0 s waiting for `E2` to cross, whereas Non-LLM rule AI keeps stepping in open lanes.",
+      stages: ["1. ↑ SENT JSON", "2. ⚡ GROQ 8B", "3. ↓ RECV CHUNKS", "4. ▶ 60Hz STEP"],
+      topTitle: "↑ SENT TO GROQ · BuildState() (5.5 s Fast Loop)",
+      topCls: "sent",
+      sent: [
+        '{"map":"TestRange","score":{"us":10,"bestEnemy":9},',
+        ' "squad":[{"id":"A1","hp":100,"ammo":85,"doing":"HoldPosition"}],',
+        ' "enemies":[{"id":"E2","x":26,"z":6,"seenAgo":2.2,"by":"A1"}]}'
+      ],
+      botTitle: "↓ RECEIVED FROM GROQ · 60 Hz Timed microQueue[]",
+      botCls: "recv",
+      json: [
+        '{"plan":"hold",',
+        ' "orders":[{"bot":"A1","order":"hold","stance":"crouch",',
+        '   "actions":[{"cmd":"hold_angle","dur":4.0,"ads":true}]}]}'
+      ],
+      keys: ["A","D","Shift","Ctrl","RMB","LMB"],
+      kind: "pilot_hold"
+    }
   ]
 };
 
 let theaterView = "all", thPlaying = true, thSpeed = 1.0, thT = 0;
-let thChoice = { 1: 0, 2: 0, 3: 0 };
+let thChoice = { 0: 0, 1: 0, 2: 0, 3: 0 };
 
 function renderTheaterCards(){
-  const modesToShow = theaterView === "all" ? [1, 2, 3] : [+theaterView];
-  const titles = { 1: "Mode 1 · Commander [Macro]", 2: "Mode 2 · Tactical Micro", 3: "Mode 3 · Avatar Pilot [Chunks]" };
-  const colorVars = { 1: "--purple", 2: "--pink", 3: "--amber" };
+  const modesToShow = theaterView === "all" ? [0, 1, 2, 3] : theaterView.split(",").map(Number);
+  const titles = { 0: "Mode 0 · Non-LLM [Pure C# Rule AI]", 1: "Mode 1 · Commander [Macro]", 2: "Mode 2 · Tactical Micro", 3: "Mode 3 · Avatar Pilot [Chunks]" };
+  const subs   = { 0: "0 ms Local", 1: "2_bqnq m05", 2: "2_bqnq m04", 3: "2_bqnq m02" };
+  const colorVars = { 0: "--bot", 1: "--purple", 2: "--pink", 3: "--amber" };
   const box = document.getElementById("theaterContainer");
   box.innerHTML = modesToShow.map(m => {
     const pIdx = thChoice[m] || 0;
@@ -4293,14 +4506,24 @@ function renderTheaterCards(){
     const btns = THEATER_PRESETS[m].map((pr, idx) =>
       `<button type="button" class="th-pre-btn" data-m="${m}" data-idx="${idx}" aria-pressed="${idx===pIdx}">${pr.label}</button>`
     ).join("");
+    const stages = pre.stages.map((st, si) => `<span class="stage-pill" id="th_sp_${m}_${si}">${st}</span>`).join("");
+    const slines = pre.sent.map((ln, li) => `<div class="json-line" id="th_sent_${m}_${li}">${ln.replace(/</g,"&lt;")}</div>`).join("");
     const jlines = pre.json.map((ln, li) => `<div class="json-line" id="th_jl_${m}_${li}">${ln.replace(/</g,"&lt;")}</div>`).join("");
     const kcaps = pre.keys.map(k => `<span class="keycap" id="th_k_${m}_${k}">[${k}]</span>`).join("");
     return `<div class="theater-card">
-      <div class="man-hdr"><h3 style="color:var(${colorVars[m]})">${titles[m]}</h3><span class="man-sub">2_bqnq Logged Payload</span></div>
-      <div class="controls" style="margin-bottom:4px;">${btns}</div>
-      <div class="json-box">${jlines}</div>
-      <canvas id="th_cv_${m}" width="360" height="205"></canvas>
-      <div class="key-row">${kcaps}</div>
+      <div class="man-hdr"><h3 style="color:var(${colorVars[m]})">${titles[m]}</h3><span class="man-sub">${subs[m]}</span></div>
+      <div class="controls" style="margin-bottom:2px;">${btns}</div>
+      <div class="stage-row">${stages}</div>
+      <div class="io-box ${pre.topCls}">
+        <div class="io-hdr"><span>${pre.topTitle}</span></div>
+        <div class="json-box" style="padding:5px 7px;">${slines}</div>
+      </div>
+      <div class="io-box ${pre.botCls}">
+        <div class="io-hdr"><span>${pre.botTitle}</span></div>
+        <div class="json-box" style="padding:5px 7px;">${jlines}</div>
+      </div>
+      <canvas id="th_cv_${m}" width="380" height="190"></canvas>
+      <div class="key-row" style="margin:2px 0;">${kcaps}</div>
       <div>
         <div class="mono" id="th_st_${m}" style="color:var(--ink);">Active step...</div>
         <div class="prog-track"><div class="prog-fill" id="th_pf_${m}" style="background:var(${colorVars[m]})"></div></div>
@@ -4334,7 +4557,7 @@ function drawTheaterFrame(m, t){
   if (!cv) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
   const pre = THEATER_PRESETS[m][thChoice[m] || 0];
-  const colorVar = m===1 ? "--purple" : (m===2 ? "--pink" : "--amber");
+  const colorVar = m===0 ? "--bot" : (m===1 ? "--purple" : (m===2 ? "--pink" : "--amber"));
   const acc = css(colorVar);
   const cyc = (t % 3.6) / 3.6;
 
@@ -4343,64 +4566,103 @@ function drawTheaterFrame(m, t){
   for(let x=0; x<W; x+=32){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
   for(let y=0; y<H; y+=32){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
 
-  // Cover block
   ctx.fillStyle = css("--raised"); ctx.strokeStyle = css("--line"); ctx.lineWidth = 1.5;
-  ctx.fillRect(142, 66, 48, 72); ctx.strokeRect(142, 66, 48, 72);
-  ctx.fillStyle = css("--muted"); ctx.font = "10px 'IBM Plex Mono', monospace"; ctx.fillText("COVER", 151, 106);
+  ctx.fillRect(150, 58, 48, 70); ctx.strokeRect(150, 58, 48, 70);
+  ctx.fillStyle = css("--muted"); ctx.font = "10px 'IBM Plex Mono', monospace"; ctx.fillText("COVER", 159, 97);
 
-  let bx=62, by=124, ex=296, ey=102 + Math.sin(cyc*Math.PI*2)*10, crouch=false, ads=false, fire=false, sprint=false, keys={}, hi=0, stepTxt="";
+  let bx=66, by=118, ex=312, ey=96 + Math.sin(cyc*Math.PI*2)*10, crouch=false, ads=false, fire=false, sprint=false, keys={}, hi=0, shi=-1, stage=0, stepTxt="";
   let frag=null, blast=0;
 
-  if (pre.kind === "cmd_flank") {
+  if (pre.kind === "nonllm_duel") {
+    stage = cyc < 0.25 ? 0 : (cyc < 0.45 ? 1 : (cyc < 0.65 ? 2 : 3));
+    shi = cyc < 0.28 ? 1 : -1;
+    hi = cyc < 0.28 ? 1 : 2;
+    bx = 98 + Math.sin(cyc*16)*4; by = 52 + Math.sin(cyc*12)*28;
+    ads = true; fire = (cyc*12 % 1) < 0.60;
+    keys = { A: Math.cos(cyc*12)<0, D: Math.cos(cyc*12)>=0, RMB:true, LMB:fire };
+    stepTxt = "Rule AI: Upright ADAD Engage (no crouch, no frag, anchor 1.2s)";
+  } else if (pre.kind === "nonllm_lowhp") {
+    stage = cyc < 0.25 ? 0 : (cyc < 0.45 ? 1 : (cyc < 0.72 ? 2 : 3));
+    shi = cyc < 0.28 ? 0 : -1;
+    if (cyc < 0.72) {
+      hi = 2; bx = 112; by = 52 + Math.sin(cyc*14)*24; ads = true; fire = (cyc*10 % 1) < 0.55;
+      keys = { A: Math.cos(cyc*14)<0, D: Math.cos(cyc*14)>=0, RMB:true, LMB:fire };
+      stepTxt = "HP 30% >= 22%: Keeps shooting head-on (unlike Micro retreat!)";
+    } else {
+      const k = (cyc - 0.72)/0.28; hi = 3;
+      bx = 112 - k*58; by = 78 + k*44; sprint = true;
+      keys = { S:true, Shift:true, R:k>0.4 };
+      stepTxt = "HP < 22%: Emergency C# retreat to cover & reload";
+    }
+  } else if (pre.kind === "cmd_flank") {
+    stage = cyc < 0.18 ? 0 : (cyc < 0.28 ? 1 : (cyc < 0.42 ? 2 : 3));
+    shi = cyc < 0.28 ? 2 : -1;
     ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.setLineDash([5,4]);
-    ctx.beginPath(); ctx.ellipse(158, 102, 104, 66, 0, Math.PI, 1.88*Math.PI); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.ellipse(166, 94, 108, 62, 0, Math.PI, 1.88*Math.PI); ctx.stroke(); ctx.setLineDash([]);
     if (cyc < 0.66) {
       const k = cyc / 0.66, ang = Math.PI + k * 2.25;
-      bx = 158 + Math.cos(ang)*104; by = 102 + Math.sin(ang)*66; sprint = true; hi = 1;
-      keys = { W:true, Shift:true }; stepTxt = "System 1: BotGoal.Flank sprint side route";
+      bx = 166 + Math.cos(ang)*108; by = 94 + Math.sin(ang)*62; sprint = true; hi = 1;
+      keys = { W:true, Shift:true }; stepTxt = cyc < 0.28 ? "Sending BuildState() -> Groq" : "System 1: BotGoal.Flank sprint side route";
     } else {
-      bx = 248; by = 52 + Math.sin((cyc-0.66)*18)*8; ads = true; fire = (cyc*10 % 1) < 0.65; hi = 2;
-      keys = { D:true, RMB:true, LMB:fire }; stepTxt = "System 1: Engage locally (Aim + ADAD + ADS)";
+      bx = 258; by = 48 + Math.sin((cyc-0.66)*18)*8; ads = true; fire = (cyc*10 % 1) < 0.65; hi = 2;
+      keys = { D:true, RMB:true, LMB:fire }; stepTxt = "System 1: Engage at flank (Aim + ADAD + ADS)";
     }
   } else if (pre.kind === "cmd_hold") {
-    bx = 114; by = 54; ads = true; hi = 1;
-    ey = 158 - Math.max(0, (cyc - 0.35)/0.65)*108;
+    stage = cyc < 0.18 ? 0 : (cyc < 0.28 ? 1 : (cyc < 0.42 ? 2 : 3));
+    shi = cyc < 0.28 ? 2 : -1;
+    bx = 122; by = 48; ads = true; hi = 1;
+    ey = 152 - Math.max(0, (cyc - 0.35)/0.65)*102;
     fire = cyc > 0.72 && cyc < 0.90;
-    keys = { RMB:true, LMB:fire }; stepTxt = "HoldPosition: stationary anchor (0 speed, 37.3% idle in m05)";
+    keys = { RMB:true, LMB:fire }; stepTxt = "HoldPosition: anchored (37.3% idle in m05 vs Non-LLM 11.4%)";
   } else if (pre.kind === "micro_frag") {
+    stage = cyc < 0.18 ? 0 : (cyc < 0.28 ? 1 : (cyc < 0.40 ? 2 : 3));
+    shi = cyc < 0.28 ? 1 : -1;
     crouch = true;
-    if (cyc < 0.35) {
-      bx = 116; by = 112 - (cyc/0.35)*30; hi = 3; keys = { Ctrl:true, G:true, A:true }; stepTxt = "utility=frag + stance=crouch (throws frag over crate)";
+    if (cyc < 0.36) {
+      bx = 124; by = 104 - (cyc/0.36)*26; hi = 3; keys = { Ctrl:true, G:true, A:true }; stepTxt = "utility=frag + stance=crouch (throws frag over crate)";
     } else {
-      const j = Math.sin((cyc-0.35)*22);
-      bx = 118 + Math.max(0,j)*24; by = 54 - Math.max(0,j)*14; ads = true; fire = j > 0.25; hi = 2;
+      const j = Math.sin((cyc-0.36)*22);
+      bx = 126 + Math.max(0,j)*24; by = 48 - Math.max(0,j)*14; ads = true; fire = j > 0.25; hi = 2;
       keys = { Ctrl:true, RMB:true, D:j>0, A:j<=0, LMB:fire }; stepTxt = "peek=jiggle + burst=burst + stance=crouch";
     }
     if (cyc > 0.16 && cyc < 0.56) {
-      const fu = (cyc - 0.16)/0.40; frag = { x: 118 + fu*172, y: 98 - Math.sin(fu*Math.PI)*46 };
+      const fu = (cyc - 0.16)/0.40; frag = { x: 126 + fu*180, y: 90 - Math.sin(fu*Math.PI)*46 };
     } else if (cyc >= 0.56 && cyc < 0.74) blast = (cyc - 0.56)/0.18;
   } else if (pre.kind === "micro_retreat") {
+    stage = cyc < 0.18 ? 0 : (cyc < 0.28 ? 1 : (cyc < 0.40 ? 2 : 3));
+    shi = cyc < 0.28 ? 1 : -1;
     const k = Math.min(1, cyc*1.25);
-    bx = 132 - k*78; by = 62 + k*64; ads = false; hi = 1; keys = { S:k<0.85, R:cyc>0.55 }; stepTxt = "order=retreat + utility=reload behind cover";
+    bx = 140 - k*82; by = 56 + k*62; ads = false; hi = k < 0.6 ? 1 : 3; keys = { S:k<0.85, R:cyc>0.55 }; stepTxt = "HP 30% interrupt -> Groq retreat + reload (before 22%!)";
   } else if (pre.kind === "pilot_sprint_peek") {
-    ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(60, 146); ctx.lineTo(156, 52); ctx.stroke();
+    stage = cyc < 0.16 ? 0 : (cyc < 0.25 ? 1 : (cyc < 0.36 ? 2 : 3));
+    shi = cyc < 0.25 ? 2 : -1;
+    ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(64, 138); ctx.lineTo(164, 48); ctx.stroke();
     if (cyc < 0.50) {
-      const k = cyc/0.50; bx = 60 + k*96; by = 146 - k*94; sprint = true; hi = 3;
+      const k = cyc/0.50; bx = 64 + k*100; by = 138 - k*90; sprint = true; hi = 3;
       keys = { W:true, Shift:true }; stepTxt = "CHUNK 1/2: sprint_to(x:20, dur:1.8, ads:false)";
     } else {
-      const k = (cyc-0.50)/0.50; bx = 156 + k*56; by = 52; crouch = true; ads = true; fire = k > 0.30; hi = 4;
+      const k = (cyc-0.50)/0.50; bx = 164 + k*56; by = 48; crouch = true; ads = true; fire = k > 0.30; hi = 4;
       keys = { D:true, Ctrl:true, RMB:true, LMB:fire }; stepTxt = "CHUNK 2/2: crouch_peek(dir:+1, dur:1.6, ads:true)";
     }
   } else {
-    bx = 122; by = 54; crouch = true; ads = true; fire = cyc > 0.65 && cyc < 0.88; hi = 2;
-    ey = 150 - cyc*96;
+    stage = cyc < 0.16 ? 0 : (cyc < 0.25 ? 1 : (cyc < 0.36 ? 2 : 3));
+    shi = cyc < 0.25 ? 2 : -1;
+    bx = 128; by = 48; crouch = true; ads = true; fire = cyc > 0.65 && cyc < 0.88; hi = 2;
+    ey = 144 - cyc*92;
     keys = { Ctrl:true, RMB:true, LMB:fire }; stepTxt = "CHUNK 1/1: hold_angle(dur:4.0, ads:true) · stance:crouch";
   }
 
-  // Highlight active JSON line & keycaps & progress
+  pre.stages.forEach((_, si) => {
+    const el = document.getElementById(`th_sp_${m}_${si}`);
+    if (el) el.classList.toggle("on", si === stage);
+  });
+  pre.sent.forEach((_, li) => {
+    const el = document.getElementById(`th_sent_${m}_${li}`);
+    if (el) el.classList.toggle("active", li === shi);
+  });
   pre.json.forEach((_, li) => {
     const el = document.getElementById(`th_jl_${m}_${li}`);
-    if (el) el.classList.toggle("active", li === hi);
+    if (el) el.classList.toggle("active", li === hi && shi < 0);
   });
   pre.keys.forEach(k => {
     const el = document.getElementById(`th_k_${m}_${k}`);
@@ -4430,7 +4692,7 @@ function drawTheaterFrame(m, t){
   if (crouch) { ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1.5; ctx.stroke(); }
   ctx.fillStyle = css("--bad"); ctx.beginPath(); ctx.arc(ex, ey, 10, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = css("--muted"); ctx.font = "10px 'IBM Plex Mono', monospace";
-  ctx.fillText(`A1 [${crouch?"CROUCH ":""}${sprint?"SPRINT":ads?"ADS":"HIP"}]`, Math.max(8, bx-26), by + 21);
+  ctx.fillText(`A1 [${crouch?"CROUCH ":""}${sprint?"SPRINT":ads?"ADS":"HIP"}]`, Math.max(8, bx-26), by + 20);
   ctx.fillText("ENEMY", ex - 16, ey - 14);
 }
 
@@ -4861,13 +5123,22 @@ function renderGroqAndLegacyTables(){
 // ---------------- SECTION 04: HLI WORKED EXAMPLES & CALCULATOR ----------------
 const HLI_WORKED = {
   Human: {
-    label: "Human (Your Split-Half Ceiling)", rating: "Reference Baseline", color: "--good",
+    label: "Analyzer Split-Half Ceiling (96.4% · 2_bqnq)", rating: "Reference Sanity Check", color: "--good",
     swdMove: 0.0002, jsdSpd: 0.0001, sMove: 99.9,
     swdAim: 0.0059, dTtp: 0.0300, spreadPen: 0.0000, spreadDeg: 11.79, sAim: 93.0,
     pull: 0.3419, jsdBurst: 0.0500, sRecoil: 97.8,
     w1React: 0.0400, adsAll: 0.2550, crAll: 0.0072, sTiming: 90.0,
     auc: 0.446, sC2st: 100.0, total: 96.4,
-    why: "Your odd-numbered ticks vs even-numbered ticks give the natural noise ceiling (~96.4%, not 100%, because finite matches still have small sampling ripple on reaction times and bursts)."
+    why: "Your odd-vs-even ticks give Move 99.9%, Aim SWD 0.0059, and C2ST 100.0% (AUC 0.446), while `analyze_experiment_session.py` uses three fixed self-jitter terms (dTTP=0.03, JSD_b=0.05, W1=0.04) totaling ~3.6% variance. With zero hardcoded constants, your pure-data odd-vs-even score is `92.6%` (`Timing 73.1%`), and your true match-to-match self ceiling on the same map (`m01` vs `m04` Deadsector) is `68.8%`."
+  },
+  SelfSameMap: {
+    label: "You (m01) vs You (m04) — Same-Map Self (Pure Data)", rating: "True Match-to-Match Ceiling", color: "--good",
+    swdMove: 0.0818, jsdSpd: 0.0566, sMove: 75.8,
+    swdAim: 0.2863, dTtp: 0.0681, spreadPen: 0.0221, spreadDeg: 11.79, sAim: 56.2,
+    pull: 0.3125, jsdBurst: 0.0015, sRecoil: 89.8,
+    w1React: 0.2942, adsAll: 0.2860, crAll: 0.0004, sTiming: 52.7,
+    auc: 0.635, sC2st: 72.9, total: 68.8,
+    why: "Comparing two completely separate matches you played on the exact same map (`LR2_Deadsector` `m01` vs `m04`, `64 vs 80` windows, zero hardcoded constants): even you only match yourself `68.8%` across rounds because spawn lanes, duel ranges, and reaction times naturally shift game-to-game — showing how hard `60.8%` HumanLike really is relative to a real human's inter-match floor!"
   },
   HumanLike: {
     label: "HumanLike (Rule AI, Pre-B183 Fit)", rating: "Blind Rating: 68 / 100", color: "--bot",
@@ -4876,7 +5147,7 @@ const HLI_WORKED = {
     pull: 0.3409, jsdBurst: 0.0638, sRecoil: 96.9,
     w1React: 0.1184, adsAll: 0.3198, crAll: 0.0149, sTiming: 63.3,
     auc: 0.805, sC2st: 39.0, total: 60.8,
-    why: "Passes the 50% BotPrize bar cleanly (60.8%) and nearly matched your recoil pull-down (0.3409 vs 0.3419 deg -> 96.9%), but lost points on front-FOV aim cloud spread (49.2%) and 10-feature C2ST separability (AUC 0.805 -> 39.0%)."
+    why: "Passes the 50% BotPrize bar cleanly (60.8%) and nearly matched your recoil pull-down (0.3409 vs 0.3419 deg -> 96.9%), losing points on front-FOV aim cloud spread (49.2%) and 10-feature C2ST separability (AUC 0.805 -> 39.0%)."
   },
   LlmEnhanced: {
     label: "LlmEnhanced (All 3 Groq Modes Combined)", rating: "Blind Rating: 61–68 / 100", color: "--purple",
@@ -4903,15 +5174,19 @@ function renderHliWorkedExample(){
   const d = HLI_WORKED[selectedHliEx];
   const pass = d.total >= 50.0;
   const wMove = 0.20 * d.sMove, wAim = 0.25 * d.sAim, wRec = 0.15 * d.sRecoil, wTim = 0.15 * d.sTiming, wC2 = 0.25 * d.sC2st;
+  const pullMath = selectedHliEx === "SelfSameMap"
+    ? `55·e^(-0.0509/0.25) + 45·(1-0.0015)`
+    : `55·e^(-|${d.pull.toFixed(4)}-0.3419|/0.25) + 45·(1-${d.jsdBurst.toFixed(4)})`;
+  const timingMath = selectedHliEx === "SelfSameMap"
+    ? `50·e^(-0.2942/0.18) + 50·e^(-0.0378/0.25)`
+    : `50·e^(-${d.w1React.toFixed(4)}/0.18) + 50·e^(-(|${(d.adsAll*100).toFixed(1)}%-25.5%|+|${(d.crAll*100).toFixed(1)}%-0.7%|)/25%)`;
   const rows = [
     { n:"1 · Move", w:"20%", col:"--bot", sc:d.sMove, pts:wMove,
       math:`60·e^(-${d.swdMove.toFixed(4)}/0.18) + 40·(1-${d.jsdSpd.toFixed(4)})` },
     { n:"2 · Aim & Flick", w:"25%", col:"--accent", sc:d.sAim, pts:wAim,
       math:`45·e^(-${d.swdAim.toFixed(4)}/0.25) + 35·e^(-${d.dTtp.toFixed(4)}/0.16) + 20·e^(-${d.spreadPen.toFixed(4)}/0.45)` },
-    { n:"3 · Recoil", w:"15%", col:"--good", sc:d.sRecoil, pts:wRec,
-      math:`55·e^(-|${d.pull.toFixed(4)}-0.3419|/0.25) + 45·(1-${d.jsdBurst.toFixed(4)})` },
-    { n:"4 · Timing", w:"15%", col:"--pink", sc:d.sTiming, pts:wTim,
-      math:`50·e^(-${d.w1React.toFixed(4)}/0.18) + 50·e^(-(|${(d.adsAll*100).toFixed(1)}%-25.5%|+|${(d.crAll*100).toFixed(1)}%-0.7%|)/25%)` },
+    { n:"3 · Recoil", w:"15%", col:"--good", sc:d.sRecoil, pts:wRec, math:pullMath },
+    { n:"4 · Timing", w:"15%", col:"--pink", sc:d.sTiming, pts:wTim, math:timingMath },
     { n:"5 · C2ST (10f)", w:"25%", col:"--purple", sc:d.sC2st, pts:wC2,
       math:`100·max(0, 1 - 2·max(0, ${d.auc.toFixed(3)} - 0.500))` }
   ];
@@ -4948,12 +5223,15 @@ document.querySelectorAll(".hli-ex-btn").forEach(b => b.onclick = () => {
 });
 
 const HLI_CALC_SEC = {
-  human: { move:0.0002, aim:0.0059, rec:0.0000, tim:0.0000, auc:0.446, jsdSpd:0.0001, dTtp:0.0300, spPen:0.0000, jsdB:0.0500, w1:0.0400 },
-  hl:    { move:0.0841, aim:0.2516, rec:0.0010, tim:0.0725, auc:0.805, jsdSpd:0.1044, dTtp:0.1089, spPen:0.1277, jsdB:0.0638, w1:0.1184 },
-  llm:   { move:0.0601, aim:0.2373, rec:0.0229, tim:0.3174, auc:0.878, jsdSpd:0.0968, dTtp:0.0896, spPen:0.1363, jsdB:0.0634, w1:0.1147 },
-  dumb:  { move:0.0462, aim:0.2678, rec:0.3884, tim:0.2040, auc:0.850, jsdSpd:0.2192, dTtp:0.2400, spPen:0.1981, jsdB:0.1151, w1:0.1318 },
-  aimbot:{ move:0.2200, aim:0.4200, rec:0.3400, tim:0.3000, auc:0.990, jsdSpd:0.3200, dTtp:0.2800, spPen:0.7500, jsdB:0.3500, w1:0.2800 }
+  ideal:   { move:0.0000, aim:0.0000, rec:0.0000, tim:0.0000, auc:0.500, jsdSpd:0.0000, dTtp:0.0000, spPen:0.0000, jsdB:0.0000, w1:0.0000 },
+  human:   { move:0.0002, aim:0.0059, rec:0.0000, tim:0.0000, auc:0.446, jsdSpd:0.0001, dTtp:0.0300, spPen:0.0000, jsdB:0.0500, w1:0.0400 },
+  selfmap: { move:0.0818, aim:0.2863, rec:0.0509, tim:0.0378, auc:0.635, jsdSpd:0.0566, dTtp:0.0681, spPen:0.0221, jsdB:0.0015, w1:0.2942 },
+  hl:      { move:0.0841, aim:0.2516, rec:0.0010, tim:0.0725, auc:0.805, jsdSpd:0.1044, dTtp:0.1089, spPen:0.1277, jsdB:0.0638, w1:0.1184 },
+  llm:     { move:0.0601, aim:0.2373, rec:0.0229, tim:0.3174, auc:0.878, jsdSpd:0.0968, dTtp:0.0896, spPen:0.1363, jsdB:0.0634, w1:0.1147 },
+  dumb:    { move:0.0462, aim:0.2678, rec:0.3884, tim:0.2040, auc:0.850, jsdSpd:0.2192, dTtp:0.2400, spPen:0.1981, jsdB:0.1151, w1:0.1318 },
+  aimbot:  { move:0.2200, aim:0.4200, rec:0.3400, tim:0.3000, auc:0.990, jsdSpd:0.3200, dTtp:0.2800, spPen:0.7500, jsdB:0.3500, w1:0.2800 }
 };
+let calcPresetBase = Object.assign({}, HLI_CALC_SEC.hl);
 let calcSec = Object.assign({}, HLI_CALC_SEC.hl);
 
 function renderHliCalculator(){
@@ -4987,13 +5265,40 @@ function renderHliCalculator(){
     <div class="hli-stack">${segs.map(s=>`<div class="hli-seg" style="width:${s.v.toFixed(2)}%;background:var(${s.c})"></div>`).join("")}</div>
     <div class="mono" style="margin-top:8px;color:var(--muted);">
       Move ${sMove.toFixed(1)}% (+${(0.20*sMove).toFixed(1)}) · Aim ${sAim.toFixed(1)}% (+${(0.25*sAim).toFixed(1)}) · Recoil ${sRec.toFixed(1)}% (+${(0.15*sRec).toFixed(1)}) · Timing ${sTim.toFixed(1)}% (+${(0.15*sTim).toFixed(1)}) · C2ST ${sC2st.toFixed(1)}% (+${(0.25*sC2st).toFixed(1)})
+    </div>
+    <div class="mono" style="margin-top:4px;font-size:11px;color:var(--muted);">
+      Secondary terms: JSD_spd=${calcSec.jsdSpd.toFixed(3)}, dTTP=${calcSec.dTtp.toFixed(3)}, SpreadPen=${calcSec.spPen.toFixed(3)}, JSD_burst=${calcSec.jsdB.toFixed(3)}, W1_react=${calcSec.w1.toFixed(3)}s
     </div>`;
 }
-["hcInMove","hcInAim","hcInRec","hcInTim","hcInAuc"].forEach(id => {
-  document.getElementById(id).oninput = renderHliCalculator;
-});
+document.getElementById("hcInMove").oninput = e => {
+  const v = +e.target.value;
+  const r = calcPresetBase.move > 0 ? Math.min(2, v / calcPresetBase.move) : (v > 0 ? Math.min(1, v / 0.15) : 0);
+  calcSec.jsdSpd = (calcPresetBase.jsdSpd || 0.10) * Math.min(1, r);
+  renderHliCalculator();
+};
+document.getElementById("hcInAim").oninput = e => {
+  const v = +e.target.value;
+  const r = calcPresetBase.aim > 0 ? Math.min(2, v / calcPresetBase.aim) : (v > 0 ? Math.min(1, v / 0.25) : 0);
+  calcSec.dTtp = (calcPresetBase.dTtp || 0.11) * Math.min(1, r);
+  calcSec.spPen = (calcPresetBase.spPen || 0.13) * Math.min(1, r);
+  renderHliCalculator();
+};
+document.getElementById("hcInRec").oninput = e => {
+  const v = +e.target.value;
+  const r = calcPresetBase.rec > 0 ? Math.min(2, v / calcPresetBase.rec) : (v > 0 ? Math.min(1, v / 0.25) : 0);
+  calcSec.jsdB = (calcPresetBase.jsdB || 0.06) * Math.min(1, r);
+  renderHliCalculator();
+};
+document.getElementById("hcInTim").oninput = e => {
+  const v = +e.target.value;
+  const r = calcPresetBase.tim > 0 ? Math.min(2, v / calcPresetBase.tim) : (v > 0 ? Math.min(1, v / 0.15) : 0);
+  calcSec.w1 = (calcPresetBase.w1 || 0.12) * Math.min(1, r);
+  renderHliCalculator();
+};
+document.getElementById("hcInAuc").oninput = renderHliCalculator;
 document.querySelectorAll(".hc-pre-btn").forEach(b => b.onclick = () => {
   const p = HLI_CALC_SEC[b.dataset.p];
+  calcPresetBase = Object.assign({}, p);
   calcSec = Object.assign({}, p);
   document.getElementById("hcInMove").value = p.move;
   document.getElementById("hcInAim").value  = p.aim;
@@ -5077,7 +5382,7 @@ function tick(ts){
     pctx.fillStyle="#ffffff"; pctx.font="11px 'IBM Plex Mono', monospace"; pctx.fillText(lbl, x0+8, 331);
   }
 
-  [1, 2, 3].forEach(m => drawTheaterFrame(m, thT));
+  (theaterView === "all" ? [0, 1, 2, 3] : theaterView.split(",").map(Number)).forEach(m => drawTheaterFrame(m, thT));
   MANEUVERS.forEach(m => drawManeuverFrame(m, simT));
   requestAnimationFrame(tick);
 }

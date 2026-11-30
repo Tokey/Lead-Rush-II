@@ -192,6 +192,53 @@ namespace LR2.AI.LLM
         public int MicroChunksIssued { get; private set; }
         public int UtilityOrdersIssued { get; private set; }
         public int PromptTokens { get; private set; }
+        public struct LlmExchangeEntry
+        {
+            public float sentAt;
+            public float receivedAt;
+            public float rttSeconds;
+            public int statusCode;
+            public bool ok;
+            public int issued;
+            public int rejected;
+            public int promptTokens;
+            public int completionTokens;
+            public string model;
+            public string triggerReason;
+            public string sentJson;
+            public string replyJson;
+            public string plan;
+            public string error;
+        }
+
+        public const int ExchangeHistoryCapacity = 6;
+        private readonly LlmExchangeEntry[] _exchangeHistory = new LlmExchangeEntry[ExchangeHistoryCapacity];
+        private int _exchangeHead;
+
+        public int ExchangeHistoryCount { get; private set; }
+        public int ExchangeSerial { get; private set; }
+        public bool RequestInFlight { get; private set; }
+        public float RequestStartedAt { get; private set; }
+        public string PendingTriggerReason { get; private set; } = "periodic";
+        public float LastSentTime { get; private set; } = -1f;
+        public float LastReceivedTime { get; private set; } = -1f;
+        public float LastRttSeconds { get; private set; }
+        public int LastStatusCode { get; private set; }
+        public bool LastCallOk { get; private set; }
+        public int LastIssuedCount { get; private set; }
+        public int LastRejectedCount { get; private set; }
+        public int RateLimitCount { get; private set; }
+        public string LastTriggerReason { get; private set; } = "-";
+        public string LastSentJson { get; private set; } = "";
+        public string LastReplyJson { get; private set; } = "";
+
+        public LlmExchangeEntry GetExchangeHistory(int index)
+        {
+            if (index < 0 || index >= ExchangeHistoryCount) return default;
+            int slot = (_exchangeHead - 1 - index + ExchangeHistoryCapacity * 2) % ExchangeHistoryCapacity;
+            return _exchangeHistory[slot];
+        }
+
         public int CompletionTokens { get; private set; }
         public float TotalLatency { get; private set; }
         public string LastPlan { get; private set; } = "";
@@ -251,15 +298,21 @@ namespace LR2.AI.LLM
             StartCoroutine(Loop());
         }
 
-        private void OnDestroy() => All.Remove(this);
+        private void OnDestroy()
+        {
+            RequestInFlight = false;
+            All.Remove(this);
+        }
 
         private IEnumerator Loop()
         {
             yield return new WaitForSeconds(UnityEngine.Random.Range(0.2f, 1.5f)); // two commanders do not fire together
+            string nextTrigger = "init";
             while (MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing)
             {
                 if (!GroqClient.HasKey)
                 {
+                    RequestInFlight = false;
                     LastError = "no Groq API key";
                     if (!_toldNoKey)
                     {
@@ -275,9 +328,26 @@ namespace LR2.AI.LLM
                 string state = BuildState();
                 GroqClient.Result result = null;
                 float sent = Time.time;
-                yield return GroqClient.Chat(Model, SystemPrompt(), state, 700, 0.4f, true, r => result = r);
+                string usedModel = Model;
+                RequestInFlight = true;
+                RequestStartedAt = sent;
+                PendingTriggerReason = nextTrigger;
+                LastSentTime = sent;
+                LastSentJson = state;
+                LastTriggerReason = nextTrigger;
+
+                yield return GroqClient.Chat(usedModel, SystemPrompt(), state, 700, 0.4f, true, r => result = r);
+
+                RequestInFlight = false;
+                float receivedAt = Time.time;
                 Decisions++;
-                if (result != null && result.ok)
+                LastReceivedTime = receivedAt;
+                LastRttSeconds = result != null ? result.seconds : Mathf.Max(0f, receivedAt - sent);
+                LastStatusCode = result != null ? (int)result.status : 0;
+                LastCallOk = result != null && result.ok;
+                if (LastStatusCode == 429) RateLimitCount++;
+
+                if (LastCallOk)
                 {
                     TotalLatency += result.seconds;
                     PromptTokens += result.promptTokens;
@@ -285,35 +355,72 @@ namespace LR2.AI.LLM
                     var (issued, rejected, plan, note) = Apply(result.content);
                     OrdersIssued += issued;
                     OrdersRejected += rejected;
+                    LastIssuedCount = issued;
+                    LastRejectedCount = rejected;
+                    LastReplyJson = result.content ?? "";
                     if (!string.IsNullOrWhiteSpace(plan)) { LastPlan = plan; Say(plan); }
                     LastError = note ?? "";
+                    RecordExchange(sent, receivedAt, usedModel, nextTrigger, state, result, issued, rejected, plan ?? "", LastError);
                     Log(sent, state, result, issued, rejected, note);
                 }
                 else
                 {
                     Failures++;
+                    LastIssuedCount = 0;
+                    LastRejectedCount = 0;
                     LastError = result != null ? result.error : "no result";
+                    LastReplyJson = result != null && !string.IsNullOrEmpty(result.content) ? result.content : LastError;
+                    RecordExchange(sent, receivedAt, usedModel, nextTrigger, state, result, 0, 0, "", LastError);
                     Log(sent, state, result, 0, 0, LastError);
                     if (result != null && result.modelRejected && _modelIndex < _models.Length - 1)
                     {
                         Debug.LogWarning($"[LR2] LLM commander {Team}: model {Model} rejected ({result.error}); trying {_models[_modelIndex + 1]}");
                         _modelIndex++;
+                        nextTrigger = "retry_model";
                         continue;
                     }
                 }
                 SnapshotPulseCounts(out _lastAliveAllies, out _lastVisibleContacts);
                 float nextAt = sent + Interval;
                 _nextCallAt = nextAt;
+                nextTrigger = "periodic";
                 while (Time.time < nextAt && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing)
                 {
                     yield return new WaitForSeconds(0.25f);
-                    if (Mode != LlmIntegrationMode.Commander && Time.time - sent >= 3.2f && GroqClient.CanSendNow && CheckReactiveInterrupt())
+                    if (Mode != LlmIntegrationMode.Commander && Time.time - sent >= 3.2f && GroqClient.CanSendNow && CheckReactiveInterrupt(out string irqReason))
                     {
                         InterruptsTriggered++;
+                        nextTrigger = irqReason;
                         break;
                     }
                 }
             }
+            RequestInFlight = false;
+        }
+
+        private void RecordExchange(float sentAt, float receivedAt, string usedModel, string triggerReason, string stateJson, GroqClient.Result r, int issued, int rejected, string plan, string error)
+        {
+            _exchangeHistory[_exchangeHead] = new LlmExchangeEntry
+            {
+                sentAt = sentAt,
+                receivedAt = receivedAt,
+                rttSeconds = r != null ? r.seconds : Mathf.Max(0f, receivedAt - sentAt),
+                statusCode = r != null ? (int)r.status : 0,
+                ok = r != null && r.ok,
+                issued = issued,
+                rejected = rejected,
+                promptTokens = r != null ? r.promptTokens : 0,
+                completionTokens = r != null ? r.completionTokens : 0,
+                model = usedModel ?? "",
+                triggerReason = triggerReason ?? "periodic",
+                sentJson = stateJson ?? "",
+                replyJson = r != null && !string.IsNullOrEmpty(r.content) ? r.content : (error ?? ""),
+                plan = plan ?? "",
+                error = error ?? ""
+            };
+            _exchangeHead = (_exchangeHead + 1) % ExchangeHistoryCapacity;
+            if (ExchangeHistoryCount < ExchangeHistoryCapacity) ExchangeHistoryCount++;
+            ExchangeSerial++;
         }
 
         private bool ControlsBot(Combatant c, BotController bot)
@@ -338,7 +445,7 @@ namespace LR2.AI.LLM
             }
         }
 
-        private bool CheckReactiveInterrupt()
+        private bool CheckReactiveInterrupt(out string reason)
         {
             int alive = 0, vis = 0;
             bool urgentHurt = false;
@@ -354,10 +461,15 @@ namespace LR2.AI.LLM
                     if (bot.Blackboard.health01 < 0.35f && bot.Blackboard.underFire) urgentHurt = true;
                 }
             }
-            bool trigger = (_lastAliveAllies > 0 && alive < _lastAliveAllies) || (vis > _lastVisibleContacts) || urgentHurt;
+            bool allyDown = _lastAliveAllies > 0 && alive < _lastAliveAllies;
+            bool newLos = vis > _lastVisibleContacts;
             _lastAliveAllies = alive;
             _lastVisibleContacts = vis;
-            return trigger;
+            if (allyDown) { reason = "irq_ally_down"; return true; }
+            if (newLos) { reason = "irq_new_los"; return true; }
+            if (urgentHurt) { reason = "irq_low_hp"; return true; }
+            reason = "periodic";
+            return false;
         }
 
         // ------------------------------------------------------------------ the prompt

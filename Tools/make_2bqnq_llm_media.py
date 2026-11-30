@@ -705,63 +705,106 @@ def _font(size, bold=False, mono=False):
 
 
 def make_3modes_command_response_gif():
-    """Render a crisp 1200x540 54-frame animated GIF comparing how the exact 3 LLM modes
-    send commands from Groq and how System 1 responds at 60 Hz."""
-    W, H = 1200, 540
+    """Render a crisp 1280x740 54-frame 2x2 animated GIF comparing Non-LLM Rule AI vs
+    all 3 Groq LLM integration modes: Sent BuildState -> Received JSON -> 60 Hz Reaction."""
+    W, H = 1280, 740
     n_frames = 54
     f_hdr = _font(20, bold=True)
     f_sub = _font(13, bold=False)
-    f_title = _font(16, bold=True)
-    f_mono = _font(12, bold=False, mono=True)
-    f_monob = _font(12, bold=True, mono=True)
+    f_title = _font(15, bold=True)
     f_sm = _font(11, bold=False, mono=True)
+    f_smb = _font(11, bold=True, mono=True)
+    f_xs = _font(10, bold=False, mono=True)
 
     frames = []
-    pad_top = 68
-    col_w = 374
-    col_gap = 18
-    x0s = [21, 21 + col_w + col_gap, 21 + 2 * (col_w + col_gap)]
+    pad_top = 64
+    pw, ph = 616, 324
+    gx, gy = 16, 14
+    slots = [
+        (16, pad_top),
+        (16 + pw + gx, pad_top),
+        (16, pad_top + ph + gy),
+        (16 + pw + gx, pad_top + ph + gy),
+    ]
 
-    modes_cfg = [
+    panels = [
         {
-            "name": "MODE 1 · COMMANDER (Macro)",
-            "sub": "Route + Target only · Aim & Stance stay 100% Rule AI",
+            "name": "0 · NON-LLM (Pure C# Rule AI · Baseline)",
+            "badge": "0 ms RTT · No Cloud",
+            "accent": (59, 130, 246),
+            "top_hdr": "LOCAL INPUTS · BotBlackboard",
+            "bot_hdr": "C# WATERFALL · TacticalBotBrain.Think()",
+            "top_lines": [
+                "hp01: 0.84, ammo01: 0.73",
+                "target: E1 (vis=true, dist=16m)",
+                "anchorSec: 1.2s (<6s flank threshold)",
+                "teamScore / allyLOS: IGNORED",
+            ],
+            "bot_lines": [
+                "Step 1: hp>=0.22 -> NO retreat",
+                "Step 2: LLM Directive -> SKIPPED",
+                "Step 3: Engage() Stand ADAD + Burst",
+                "Diff: 1.7% crouch, 0 frags, late flank",
+            ],
+            "keys": ["A", "D", "RMB", "LMB"],
+        },
+        {
+            "name": "1 · COMMANDER [Macro] (m05 Foundry · 0.33s RTT)",
+            "badge": "8–12 s Loop",
             "accent": (168, 85, 247),
-            "json": [
-                '{"plan": "Flank E2 side lane",',
-                ' "orders": [{',
-                '   "bot": "A1", "order": "flank",',
-                '   "x": 12, "z": -30, "target": "E2"',
-                ' }]}',
-                '',
+            "top_hdr": "^ SENT TO GROQ · BuildState() JSON",
+            "bot_hdr": "v RECV FROM GROQ -> BotDirective",
+            "top_lines": [
+                '{"map":"Foundry","score":{"us":6,"them":8},',
+                ' "squad":[{"id":"A1","hp":92,"doing":"Patrol"}],',
+                ' "enemies":[{"id":"E2","x":12,"z":-30,',
+                '   "seenAgo":1.4,"by":"A2"}]}',
+            ],
+            "bot_lines": [
+                '{"plan":"Flank E2 side lane",',
+                ' "orders":[{"bot":"A1","order":"flank",',
+                '   "x":12,"z":-30,"target":"E2"}]}',
+                "vs Rule AI: Instant squad-sight flank",
             ],
             "keys": ["W", "A", "D", "Shift", "RMB", "LMB"],
         },
         {
-            "name": "MODE 2 · TACTICAL MICRO (+Style)",
-            "sub": "Adds Stance + Peek + Burst + Frag Utility (3.2s intr.)",
+            "name": "2 · TACTICAL MICRO (+Style · m04 · 0.40s RTT)",
+            "badge": ">=3.2s Intr.",
             "accent": (236, 72, 153),
-            "json": [
-                '{"plan": "Pin E1 & flush cover",',
-                ' "orders": [{ "bot": "A1", "order": "attack",',
-                '   "target": "E1", "stance": "crouch",',
-                '   "peek": "jiggle", "burst": "burst",',
-                '   "utility": "frag", "aggression": 0.5 }]}',
-                '',
+            "top_hdr": "^ SENT + NEW-LOS INTERRUPT · BuildState()",
+            "bot_hdr": "v RECV FROM GROQ -> Directive + MicroStyle",
+            "top_lines": [
+                '{"map":"Deadsector","score":{"us":5,"them":7},',
+                ' "squad":[{"id":"A1","hp":88,"sees":"E1"}],',
+                ' "enemies":[{"id":"E1","x":22,"z":-10,',
+                '   "seenAgo":0.0,"by":"A1"}]}',
+            ],
+            "bot_lines": [
+                '{"orders":[{"bot":"A1","order":"attack",',
+                ' "stance":"crouch","peek":"jiggle",',
+                ' "burst":"burst","utility":"frag"}]}',
+                "vs Rule AI: 21 frags + 28.2% crouch",
             ],
             "keys": ["A", "D", "Ctrl", "G", "RMB", "LMB"],
         },
         {
-            "name": "MODE 3 · AVATAR PILOT (60Hz Chunks)",
-            "sub": "Chains 2–4 Timed Motor Steps (Sprint -> Crouch Peek)",
+            "name": "3 · AVATAR PILOT [Chunks] (m02 · 0.45s RTT)",
+            "badge": "60 Hz Steps",
             "accent": (245, 158, 11),
-            "json": [
-                '{"plan":"Rush crate then peek right",',
-                ' "orders":[{"bot":"A1","order":"flank",',
-                '  "actions":[',
-                '   {"cmd":"sprint_to","x":20,"dur":1.8},',
-                '   {"cmd":"crouch_peek","dir":1,"ads":true}',
-                '  ]}]}',
+            "top_hdr": "^ SENT FAST SNAPSHOT (<=5.5s) · BuildState()",
+            "bot_hdr": "v RECV CHUNKS -> TryGetActiveMicroStep()",
+            "top_lines": [
+                '{"map":"TestRange","score":{"us":6,"them":6},',
+                ' "squad":[{"id":"A1","hp":96,"doing":"MoveTo"}],',
+                ' "enemies":[{"id":"E2","x":24,"z":14,',
+                '   "seenAgo":1.1,"by":"A1"}]}',
+            ],
+            "bot_lines": [
+                '{"orders":[{"bot":"A1","order":"flank",',
+                ' "actions":[{"cmd":"sprint_to","dur":1.8},',
+                '  {"cmd":"crouch_peek","dir":1,"ads":true}]}]}',
+                "vs Rule AI: 36 crouch_peek (40.6% crouch)",
             ],
             "keys": ["W", "D", "Shift", "Ctrl", "RMB", "LMB"],
         },
@@ -769,155 +812,147 @@ def make_3modes_command_response_gif():
 
     for fi in range(n_frames):
         u = fi / float(n_frames)
-        im = Image.new("RGB", (W, H), (14, 19, 17))
+        im = Image.new("RGB", (W, H), (13, 18, 16))
         dr = ImageDraw.Draw(im)
 
-        # Header
-        dr.text((22, 14), "How Groq LLM Commands Control LR2 Bots Across All 3 Integration Modes", font=f_hdr, fill=(242, 246, 242))
-        dr.text((22, 41), "Same 3.6 s encounter — top: real 2_bqnq Groq JSON reply | middle: 60 Hz bot movement & fire | bottom: System 1 keys & timeline", font=f_sub, fill=(154, 176, 162))
+        dr.text((18, 12), "What Unity Sends Groq, What Comes Back & How Non-LLM Differs (2_bqnq)", font=f_hdr, fill=(242, 246, 242))
+        dr.text((18, 39), "Same cover fight: local Blackboard vs Sent BuildState() JSON -> Groq Reply JSON -> 60 Hz arena movement, keycaps & behavioral difference", font=f_sub, fill=(154, 176, 162))
 
-        for mi, mc in enumerate(modes_cfg):
-            cx = x0s[mi]
-            cy = pad_top
-            ch = H - pad_top - 16
+        for mi, mc in enumerate(panels):
+            px, py = slots[mi]
             acc = mc["accent"]
-
-            # Outer card
-            dr.rounded_rectangle([cx, cy, cx + col_w, cy + ch], radius=10, fill=(22, 29, 26), outline=(48, 62, 54), width=2)
+            dr.rounded_rectangle([px, py, px + pw, py + ph], radius=9, fill=(21, 28, 25), outline=(48, 62, 54), width=2)
             # Title strip
-            dr.rounded_rectangle([cx + 8, cy + 8, cx + col_w - 8, cy + 52], radius=6, fill=(29, 39, 34))
-            dr.text((cx + 16, cy + 12), mc["name"], font=f_title, fill=acc)
-            dr.text((cx + 16, cy + 32), mc["sub"], font=f_sm, fill=(174, 187, 178))
+            dr.rounded_rectangle([px + 8, py + 6, px + pw - 8, py + 36], radius=6, fill=(28, 38, 33))
+            dr.text((px + 15, py + 12), mc["name"], font=f_title, fill=acc)
+            dr.text((px + pw - 135, py + 14), mc["badge"], font=f_sm, fill=(176, 192, 182))
 
-            # JSON box
-            jy = cy + 60
-            jh = 104
-            dr.rounded_rectangle([cx + 10, jy, cx + col_w - 10, jy + jh], radius=6, fill=(15, 20, 18), outline=(42, 54, 47))
-            # Determine which JSON line pulses actively
-            hi_line = -1
-            if mi == 0:
-                hi_line = 2 if u < 0.7 else 3
-            elif mi == 1:
-                hi_line = 2 if u < 0.35 else (4 if u < 0.65 else 3)
-            else:
-                hi_line = 3 if u < 0.50 else 4
-            for li, jline in enumerate(mc["json"]):
-                if not jline:
-                    continue
-                ly = jy + 7 + li * 15
-                is_hi = (li == hi_line)
-                if is_hi:
-                    dr.rectangle([cx + 12, ly - 1, cx + col_w - 12, ly + 13], fill=(42, 52, 46))
-                dr.text((cx + 16, ly), jline, font=f_monob if is_hi else f_mono, fill=(255, 235, 190) if is_hi else (184, 198, 188))
+            lx = px + 10
+            lw = 318
+            # Top box (Sent / Local)
+            ty1 = py + 44
+            th1 = 94
+            dr.rounded_rectangle([lx, ty1, lx + lw, ty1 + th1], radius=6, fill=(15, 20, 18), outline=(44, 82, 128) if mi > 0 else (46, 110, 74))
+            dr.text((lx + 8, ty1 + 5), mc["top_hdr"], font=f_xs, fill=(147, 197, 253) if mi > 0 else (110, 231, 183))
+            top_hi = (1 if u < 0.28 else -1) if mi == 0 else (2 if u < 0.28 else -1)
+            for li, line in enumerate(mc["top_lines"]):
+                ly = ty1 + 21 + li * 16
+                if li == top_hi:
+                    dr.rectangle([lx + 4, ly - 1, lx + lw - 4, ly + 13], fill=(35, 50, 62))
+                dr.text((lx + 8, ly), line, font=f_smb if li == top_hi else f_sm, fill=(255, 240, 195) if li == top_hi else (182, 196, 188))
 
-            # Arena canvas box
-            ay = jy + jh + 8
-            ah = 200
-            dr.rounded_rectangle([cx + 10, ay, cx + col_w - 10, ay + ah], radius=6, fill=(17, 23, 20), outline=(42, 54, 47))
-            # Subtle grid
-            for gx in range(cx + 30, cx + col_w - 15, 32):
-                dr.line([(gx, ay + 4), (gx, ay + ah - 4)], fill=(25, 34, 29), width=1)
-            for gy in range(ay + 24, ay + ah - 8, 32):
-                dr.line([(cx + 14, gy), (cx + col_w - 14, gy)], fill=(25, 34, 29), width=1)
+            # Bot box (Recv / C# decision)
+            ty2 = ty1 + th1 + 8
+            th2 = 104
+            dr.rounded_rectangle([lx, ty2, lx + lw, ty2 + th2], radius=6, fill=(15, 20, 18), outline=(92, 62, 130) if mi > 0 else (46, 110, 74))
+            dr.text((lx + 8, ty2 + 5), mc["bot_hdr"], font=f_xs, fill=(216, 180, 254) if mi > 0 else (110, 231, 183))
+            bot_hi = -1 if u < 0.28 else (2 if (mi in (0, 2, 3) and u > 0.50) else 1)
+            for li, line in enumerate(mc["bot_lines"]):
+                ly = ty2 + 22 + li * 18
+                is_diff = (li == 3)
+                if li == bot_hi and not is_diff:
+                    dr.rectangle([lx + 4, ly - 1, lx + lw - 4, ly + 14], fill=(44, 48, 56))
+                col = acc if is_diff else ((255, 236, 185) if li == bot_hi else (184, 198, 189))
+                dr.text((lx + 8, ly), line, font=f_smb if (li == bot_hi or is_diff) else f_sm, fill=col)
 
-            # Cover wall & Enemy position
-            wall_x1, wall_y1, wall_x2, wall_y2 = cx + 145, ay + 66, cx + 195, ay + 138
-            dr.rectangle([wall_x1, wall_y1, wall_x2, wall_y2], fill=(56, 68, 61), outline=(92, 110, 99), width=2)
-            dr.text((wall_x1 + 8, wall_y1 + 29), "COVER", font=f_sm, fill=(175, 188, 180))
+            # Live step bar under left boxes
+            dr.rounded_rectangle([lx, ty2 + th2 + 8, lx + lw, py + ph - 10], radius=6, fill=(26, 34, 30))
 
-            ex, ey = cx + 312, ay + 102 + math.sin(u * math.pi * 2) * 10
-            dr.ellipse([ex - 11, ey - 11, ex + 11, ey + 11], fill=(239, 68, 68), outline=(254, 202, 202), width=2)
-            dr.text((ex - 18, ey - 24), "ENEMY", font=f_sm, fill=(248, 113, 113))
+            # Arena canvas (Right side)
+            ax, ay, aw, ah = px + 338, py + 44, 268, 206
+            dr.rounded_rectangle([ax, ay, ax + aw, ay + ah], radius=6, fill=(17, 23, 20), outline=(44, 56, 49))
+            for gx_i in range(ax + 24, ax + aw - 12, 32):
+                dr.line([(gx_i, ay + 4), (gx_i, ay + ah - 4)], fill=(25, 34, 29), width=1)
+            for gy_i in range(ay + 24, ay + ah - 8, 32):
+                dr.line([(ax + 4, gy_i), (ax + aw - 4, gy_i)], fill=(25, 34, 29), width=1)
 
-            # Bot motion per mode + keys + timeline label
-            bx, by = float(cx + 58), float(ay + 124)
-            crouch = False
-            ads = False
-            firing = False
-            sprint = False
-            frag_pt = None
-            frag_blast = 0.0
+            wx1, wy1, wx2, wy2 = ax + 104, ay + 68, ax + 138, ay + 136
+            dr.rectangle([wx1, wy1, wx2, wy2], fill=(56, 68, 61), outline=(92, 110, 99), width=2)
+            dr.text((wx1 + 3, wy1 + 28), "COVER", font=f_xs, fill=(175, 188, 180))
+
+            ex, ey = ax + 224, ay + 102 + math.sin(u * math.pi * 2) * 10
+            dr.ellipse([ex - 9, ey - 9, ex + 9, ey + 9], fill=(239, 68, 68), outline=(254, 202, 202), width=2)
+            dr.text((ex - 16, ey - 22), "ENEMY", font=f_xs, fill=(248, 113, 113))
+
+            bx, by = float(ax + 44), float(ay + 124)
+            crouch, ads, firing, sprint = False, False, False, False
+            frag_pt, frag_blast = None, 0.0
             active_keys = set()
             timeline_txt = ""
-            prog = u
 
             if mi == 0:
-                # Commander: arcs top side lane around cover
-                dr.arc([cx + 42, ay + 18, cx + 275, ay + 150], start=185, end=330, fill=acc, width=2)
-                if u < 0.68:
-                    k = u / 0.68
-                    ang_arc = math.radians(185 + k * 125)
-                    bx = cx + 158 + math.cos(ang_arc) * 108
-                    by = ay + 104 + math.sin(ang_arc) * 66
+                bx = ax + 72 + math.sin(u * 14.0) * 4
+                by = ay + 52 + math.sin(u * 11.0) * 26
+                ads = True
+                firing = (fi % 6) < 4
+                active_keys = {"A" if math.cos(u * 11.0) < 0 else "D", "RMB"}
+                if firing:
+                    active_keys.add("LMB")
+                timeline_txt = "0ms Local: Upright ADAD (No crouch/frag)"
+            elif mi == 1:
+                dr.arc([ax + 30, ay + 16, ax + 200, ay + 148], start=185, end=330, fill=acc, width=2)
+                if u < 0.66:
+                    k = u / 0.66
+                    ang = math.radians(185 + k * 125)
+                    bx = ax + 115 + math.cos(ang) * 78
+                    by = ay + 102 + math.sin(ang) * 60
                     sprint = k < 0.85
                     active_keys = {"W", "Shift"} if sprint else {"W", "D"}
-                    timeline_txt = "BotGoal.Flank -> Sprint side lane to (12,-30)"
+                    timeline_txt = "^ Sent -> Flank order (standing)"
                 else:
-                    bx = cx + 252
-                    by = ay + 52 + math.sin((u - 0.68) * 18) * 8
+                    bx = ax + 186
+                    by = ay + 50 + math.sin((u - 0.66) * 18) * 6
                     ads = True
-                    firing = ((fi % 6) < 4)
+                    firing = (fi % 6) < 4
                     active_keys = {"D", "RMB", "LMB"} if firing else {"A", "RMB"}
-                    timeline_txt = "System 1 Engage (standing/ADS): aim + fire"
-            elif mi == 1:
-                # TacticalMicro: drop crouch, toss frag over cover, jiggle peek & burst
+                    timeline_txt = "System 1 Engage at flank"
+            elif mi == 2:
                 crouch = True
                 active_keys.add("Ctrl")
-                if u < 0.34:
-                    bx = cx + 118
-                    by = ay + 104 - (u / 0.34) * 26
+                if u < 0.36:
+                    bx = ax + 82
+                    by = ay + 102 - (u / 0.36) * 24
                     active_keys.update({"A", "G"})
-                    timeline_txt = "utility=frag + stance=crouch"
-                elif u < 0.70:
-                    j = math.sin((u - 0.34) * 22.0)
-                    bx = cx + 120 + max(0.0, j) * 24
-                    by = ay + 54 - max(0.0, j) * 16
+                    timeline_txt = "Intr -> Frag + Crouch stance"
+                else:
+                    j = math.sin((u - 0.36) * 22.0)
+                    bx = ax + 84 + max(0.0, j) * 20
+                    by = ay + 52 - max(0.0, j) * 14
                     ads = True
                     firing = j > 0.25 and (fi % 4 < 3)
                     active_keys.update({"D" if j > 0 else "A", "RMB"})
                     if firing:
                         active_keys.add("LMB")
-                    timeline_txt = "peek=jiggle + burst=burst + stance=crouch"
-                else:
-                    bx = cx + 124
-                    by = ay + 48
-                    ads = True
-                    firing = (fi % 5 < 3)
-                    active_keys.update({"A", "RMB"})
-                    if firing:
-                        active_keys.add("LMB")
-                    timeline_txt = "Trigger reset between short crouch bursts"
+                    timeline_txt = "Jiggle peek + Burst + Crouch"
                 if 0.16 <= u <= 0.56:
                     fu = (u - 0.16) / 0.40
-                    frag_pt = (cx + 118 + fu * 184, ay + 96 - math.sin(fu * math.pi) * 48)
+                    frag_pt = (ax + 82 + fu * 136, ay + 94 - math.sin(fu * math.pi) * 42)
                 elif 0.56 < u <= 0.72:
                     frag_blast = (u - 0.56) / 0.16
             else:
-                # AvatarPilot: chunk 1 sprint_to -> chunk 2 crouch_peek
-                dr.line([(cx + 58, ay + 140), (cx + 152, ay + 50)], fill=acc, width=2)
+                dr.line([(ax + 42, ay + 136), (ax + 112, ay + 50)], fill=acc, width=2)
                 if u < 0.50:
                     k = u / 0.50
-                    bx = cx + 58 + k * 94
-                    by = ay + 140 - k * 90
+                    bx = ax + 42 + k * 70
+                    by = ay + 136 - k * 86
                     sprint = True
-                    ads = False
                     active_keys = {"W", "Shift"}
-                    timeline_txt = "CHUNK 1/2: sprint_to (1.8s, ads=false)"
+                    timeline_txt = "CHUNK 1/2: sprint_to(1.8s)"
                 else:
                     k = (u - 0.50) / 0.50
-                    bx = cx + 152 + k * 58
-                    by = ay + 50 - min(1.0, k * 1.6) * 8
+                    bx = ax + 112 + k * 44
+                    by = ay + 50 - min(1.0, k * 1.5) * 6
                     crouch = True
                     ads = True
                     firing = k > 0.30 and (fi % 5 < 3)
                     active_keys = {"D", "Ctrl", "RMB"}
                     if firing:
                         active_keys.add("LMB")
-                    timeline_txt = "CHUNK 2/2: crouch_peek dir=+1 (1.6s, ads=true)"
+                    timeline_txt = "CHUNK 2/2: crouch_peek(1.6s, ads)"
 
             aim_ang = math.atan2(ey - by, ex - bx)
             cone_span = 0.14 if ads else 0.28
-            cone_len = 135 if ads else 95
+            cone_len = 98 if ads else 72
             cone_pts = [(bx, by)]
             for s in range(9):
                 ca = aim_ang - cone_span + 2.0 * cone_span * (s / 8.0)
@@ -926,41 +961,37 @@ def make_3modes_command_response_gif():
 
             if frag_pt:
                 fx, fy = frag_pt
-                dr.ellipse([fx - 5, fy - 5, fx + 5, fy + 5], fill=(52, 211, 153), outline=(255, 255, 255))
+                dr.ellipse([fx - 4, fy - 4, fx + 4, fy + 4], fill=(52, 211, 153), outline=(255, 255, 255))
             if frag_blast > 0:
-                rad = 10 + frag_blast * 28
+                rad = 8 + frag_blast * 22
                 dr.ellipse([ex - rad, ey - rad, ex + rad, ey + rad], outline=(251, 146, 60), width=3)
-
             if firing:
-                dr.line([(bx + math.cos(aim_ang) * 10, by + math.sin(aim_ang) * 10), (ex - 8, ey)], fill=(250, 204, 21), width=2)
+                dr.line([(bx + math.cos(aim_ang) * 9, by + math.sin(aim_ang) * 9), (ex - 6, ey)], fill=(250, 204, 21), width=2)
 
-            r_bot = 8 if crouch else 11
+            r_bot = 7 if crouch else 10
             dr.ellipse([bx - r_bot, by - r_bot, bx + r_bot, by + r_bot], fill=(59, 130, 246), outline=(255, 255, 255) if crouch else (191, 219, 254), width=2)
-            state_lbl = ("CROUCH " if crouch else "") + ("SPRINT" if sprint else ("ADS" if ads else "HIP"))
-            dr.text((bx - 22, by + r_bot + 3), f"A1 [{state_lbl}]", font=f_sm, fill=(147, 197, 253))
+            state_lbl = ("CR " if crouch else "") + ("SPR" if sprint else ("ADS" if ads else "HIP"))
+            dr.text((max(ax + 4, bx - 18), by + r_bot + 3), f"A1[{state_lbl}]", font=f_xs, fill=(147, 197, 253))
 
-            # Keycaps strip
-            ky = ay + ah + 10
-            kx = cx + 12
+            # Timeline status & bar inside bottom-left card strip
+            dr.text((lx + 10, ty2 + th2 + 16), timeline_txt, font=f_sm, fill=(224, 234, 226))
+            bx_bar, by_bar, bw = lx + 10, py + ph - 22, lw - 20
+            dr.rounded_rectangle([bx_bar, by_bar, bx_bar + bw, by_bar + 7], radius=3, fill=(16, 22, 19))
+            dr.rounded_rectangle([bx_bar, by_bar, bx_bar + max(8, int(bw * u)), by_bar + 7], radius=3, fill=acc)
+
+            # Keycaps under arena canvas (right column)
+            ky = ay + ah + 12
+            kx = ax
             for kname in mc["keys"]:
-                kw = 38 if len(kname) <= 3 else 48
+                kw = 33 if len(kname) <= 3 else 42
                 on = kname in active_keys
                 fill_k = acc if on else (30, 38, 34)
                 txt_k = (12, 16, 14) if on else (150, 165, 156)
-                dr.rounded_rectangle([kx, ky, kx + kw, ky + 24], radius=4, fill=fill_k, outline=(70, 86, 77))
-                dr.text((kx + 6, ky + 5), kname, font=f_monob if on else f_sm, fill=txt_k)
-                kx += kw + 6
-
-            # Timeline progress bar
-            ty = ky + 32
-            dr.text((cx + 12, ty), timeline_txt, font=f_sm, fill=(212, 224, 216))
-            by_bar = ty + 18
-            bw = col_w - 24
-            dr.rounded_rectangle([cx + 12, by_bar, cx + 12 + bw, by_bar + 10], radius=4, fill=(32, 41, 36))
-            if mi == 2:
-                dr.rectangle([cx + 12 + bw // 2, by_bar, cx + 14 + bw // 2, by_bar + 10], fill=(220, 220, 220))
-            fill_w = max(8, int(bw * prog))
-            dr.rounded_rectangle([cx + 12, by_bar, cx + 12 + fill_w, by_bar + 10], radius=4, fill=acc)
+                dr.rounded_rectangle([kx, ky, kx + kw, ky + 23], radius=4, fill=fill_k, outline=(70, 86, 77))
+                dr.text((kx + 5, ky + 5), kname, font=f_smb if on else f_xs, fill=txt_k)
+                kx += kw + 4
+            phase_lbl = "PHASE 1: Input / Sent" if u < 0.28 else ("PHASE 2: Decision / Groq" if u < 0.50 else "PHASE 3: 60Hz Act")
+            dr.text((ax, ky + 32), phase_lbl, font=f_xs, fill=acc)
 
         frames.append(im.convert("P", palette=Image.Palette.ADAPTIVE, colors=220))
 
@@ -1013,4 +1044,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--gif-only" in sys.argv:
+        make_3modes_command_response_gif()
+    else:
+        main()

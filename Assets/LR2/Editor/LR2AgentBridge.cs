@@ -18,6 +18,7 @@ namespace LR2.EditorTools
     ///                                     vs the near clip plane (B180); "botjerk" a bot's gun vs its aim line when firing and hit (B182)
     ///                                     "force" discards unsaved scene changes (use only after the agent's own rebuild)
     ///   build-fx / build-music            rebuild only the FX prefabs (tracers) / only the music stems
+    ///   bot-hud-audit                     run LR2BotHudAudit visibly in the open editor (report -> Logs/LR2_BotHudAudit/report.txt)
     ///   stop                              leave play mode
     ///   refresh                           AssetDatabase.Refresh + script compile (no user focus needed)
     /// </summary>
@@ -115,6 +116,10 @@ namespace LR2.EditorTools
                     case "build-music":
                         LR2MusicGenerator.EnsureGenerated(true);
                         Result("build-music OK -> " + LR2MusicGenerator.OutputDir);
+                        break;
+                    case "bot-hud-audit":
+                        string hudErr = LR2BotHudAudit.RunFromBridge();
+                        Result(hudErr == null ? "bot-hud-audit started (report -> Logs/LR2_BotHudAudit/report.txt)" : "bot-hud-audit not started: " + hudErr);
                         break;
                     case "refresh":
                         // pick up script/asset edits without the user having to click into the editor
