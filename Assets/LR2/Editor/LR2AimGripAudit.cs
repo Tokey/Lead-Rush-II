@@ -40,6 +40,7 @@ namespace LR2.EditorTools
         private const string KeyExit = "LR2AimGrip.Exit", KeyCode = "LR2AimGrip.Code", KeyPrevScene = "LR2AimGrip.PrevScene";
         private const string KeyMotion = "LR2AimGrip.Motion", KeyStrafe = "LR2AimGrip.Strafe", KeyAdsTiming = "LR2AimGrip.AdsTiming";
         private const string KeyClearance = "LR2AimGrip.Clearance", KeyBotJerk = "LR2AimGrip.BotJerk";
+        private const string KeyRunInBgSaved = "LR2AimGrip.RunInBgSaved", KeyRunInBgWas = "LR2AimGrip.RunInBgWas";
         private const string Scene = "Assets/LR2/Scenes/LR2_TestRange.unity";
         private static bool _hosted;
 
@@ -147,7 +148,13 @@ namespace LR2.EditorTools
             _hosted = true;
             EditorApplication.update -= WaitForPlay;
             // The project pauses play mode while Unity is not the focused window (runInBackground off). Keep this
-            // audit running behind the developer's other windows; the editor default is restored when play mode ends.
+            // audit running behind the developer's other windows. In the editor this writes the project's Player setting,
+            // so the value from before the audit is kept and restored when play mode ends.
+            if (!SessionState.GetBool(KeyRunInBgSaved, false))
+            {
+                SessionState.SetBool(KeyRunInBgSaved, true);
+                SessionState.SetBool(KeyRunInBgWas, Application.runInBackground);
+            }
             Application.runInBackground = true;
             var host = new GameObject("LR2AimGripAudit");
             UnityEngine.Object.DontDestroyOnLoad(host);
@@ -164,7 +171,13 @@ namespace LR2.EditorTools
         {
             if (state != PlayModeStateChange.EnteredEditMode || !SessionState.GetBool(KeyActive, false)) return;
             SessionState.SetBool(KeyActive, false);
-            Application.runInBackground = PlayerSettings.runInBackground;
+            // Application.runInBackground IS the Player setting in the editor: restoring "from PlayerSettings" was a no-op and
+            // left Run In Background on in ProjectSettings (11-29). Restore the value saved before the audit.
+            if (SessionState.GetBool(KeyRunInBgSaved, false))
+            {
+                Application.runInBackground = SessionState.GetBool(KeyRunInBgWas, false);
+                SessionState.EraseBool(KeyRunInBgSaved);
+            }
             bool done = SessionState.GetBool(KeyDone, false);
             int code = SessionState.GetInt(KeyCode, 0);
             if (SessionState.GetBool(KeyExit, false))

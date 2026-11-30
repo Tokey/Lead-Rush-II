@@ -24,6 +24,7 @@ namespace LR2.EditorTools
         private static readonly List<string> Messages = new List<string>();
 
         private const string KeyDuration = "LR2Smoke.Duration", KeyScene = "LR2Smoke.Scene";
+        private const string KeyRunInBgSaved = "LR2Smoke.RunInBgSaved", KeyRunInBgWas = "LR2Smoke.RunInBgWas";
 
         /// <summary>Started by LR2AgentBridge inside the user's open editor (robot flag file is already written).</summary>
         public static void RunFromBridge(string scenePath, float seconds)
@@ -82,7 +83,13 @@ namespace LR2.EditorTools
             EditorApplication.playModeStateChanged += OnPlayMode;
             // The project pauses play mode while Unity is not the focused window (runInBackground off), but the duration below
             // counts real time: an unfocused run paused after ~20 s and then exited with no results (11-29, B183 bench). Keep
-            // harness runs playing behind other windows; the project setting is restored when play mode ends (OnPlayMode).
+            // harness runs playing behind other windows. In the editor this writes the project's Player setting, so the value
+            // from before the run is kept in SessionState and restored when play mode ends (OnPlayMode).
+            if (!SessionState.GetBool(KeyRunInBgSaved, false))
+            {
+                SessionState.SetBool(KeyRunInBgSaved, true);
+                SessionState.SetBool(KeyRunInBgWas, Application.runInBackground);
+            }
             Application.runInBackground = true;
             EditorApplication.isPlaying = true;
         }
@@ -121,7 +128,13 @@ namespace LR2.EditorTools
             if (!done && !active) return;
 
             int errors = SessionState.GetInt(KeyErrors, 0);
-            Application.runInBackground = PlayerSettings.runInBackground;
+            // Application.runInBackground IS the Player setting in the editor, so restoring "from PlayerSettings" was a no-op and
+            // left Run In Background on in ProjectSettings (11-29); restore the value saved before the run.
+            if (SessionState.GetBool(KeyRunInBgSaved, false))
+            {
+                Application.runInBackground = SessionState.GetBool(KeyRunInBgWas, false);
+                SessionState.EraseBool(KeyRunInBgSaved);
+            }
             SessionState.SetBool(KeyActive, false);
             // bridge run finished: clear overrides + robot flag so normal Play is not hijacked
             SessionState.EraseFloat(KeyDuration);
