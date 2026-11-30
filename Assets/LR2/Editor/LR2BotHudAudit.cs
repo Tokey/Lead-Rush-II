@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using LR2.AI;
+using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
@@ -343,12 +344,43 @@ namespace LR2.EditorTools
 
                 yield return Capture(outDir, "b181_03_all.png");
 
-                // 4. Eye view mode + followed HUD screenshot
+                // 4. Eye view mode + followed HUD screenshot + B186 identical human/bot FP camera contract
                 spec.SetView(1);
                 AIBotDebugHUD.SetModeForAudit(1);
                 yield return new WaitForSecondsRealtime(1.0f);
+                yield return new WaitForEndOfFrame();
+                var eyeBot = hud.LastFollowedBot;
+                if (eyeBot == null || eyeBot.Soldier == null || eyeBot.Soldier.IsDead)
+                {
+                    foreach (var cand in Combatant.All)
+                    {
+                        if (cand != null && cand.IsBot && cand.IsAlive && cand.GetComponent<BotController>() != null)
+                        {
+                            spec.SetTarget(cand);
+                            yield return new WaitForSecondsRealtime(0.25f);
+                            yield return new WaitForEndOfFrame();
+                            eyeBot = cand.GetComponent<BotController>();
+                            break;
+                        }
+                    }
+                }
+                var esc = eyeBot != null ? eyeBot.Soldier : null;
+                bool eyePipeOk = esc != null && !esc.IsDead && esc.ViewCamera != null && esc.CameraController != null &&
+                                 esc.ViewCamera.gameObject.activeInHierarchy && !esc.ViewCamera.enabled &&
+                                 esc.ViewCamera.GetComponent<BodycamRig>() != null && esc.IsViewedFirstPerson && esc.IsHeadHidden;
+                float posErr = eyePipeOk ? Vector3.Distance(spec.Cam.transform.position, esc.ViewCamera.transform.position) : 99f;
+                float rotErr = eyePipeOk ? Quaternion.Angle(spec.Cam.transform.rotation, esc.ViewCamera.transform.rotation) : 99f;
+                float fovErr = eyePipeOk ? Mathf.Abs(spec.Cam.fieldOfView - esc.ViewCamera.fieldOfView) : 99f;
+                float nearErr = Mathf.Abs(spec.Cam.nearClipPlane - 0.015f);
+                bool shakeOk = CameraShake.Instance != null && CameraShake.Instance.ActiveViewerSoldier == esc && CameraShake.Instance.ActiveViewerCamera == spec.Cam;
                 yield return Capture(outDir, "b181_04_eye.png");
                 spec.SetView(0);
+                yield return null;
+                yield return null;
+                bool headRestored = esc == null || !esc.IsHeadHidden;
+                Check(eyePipeOk && posErr <= 0.005f && rotErr <= 0.5f && fovErr <= 0.1f && nearErr <= 0.001f && shakeOk && headRestored,
+                    "HUD.EyeCamMatchesHumanPipeline",
+                    $"pipe={eyePipeOk} posErr={posErr.ToString("0.0000", CultureInfo.InvariantCulture)} rotErr={rotErr.ToString("0.00", CultureInfo.InvariantCulture)} fovErr={fovErr.ToString("0.00", CultureInfo.InvariantCulture)} nearErr={nearErr.ToString("0.0000", CultureInfo.InvariantCulture)} shake={shakeOk} headRestored={headRestored}");
 
                 // 5. Killcam and pause hide contracts (yield WaitForEndOfFrame so AIBotDebugHUD.LateUpdate order 650 runs first)
                 bool pauseHidden = false;

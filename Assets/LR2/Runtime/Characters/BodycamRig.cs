@@ -105,7 +105,7 @@ namespace LR2.Characters
 
         private void LateUpdate()
         {
-            if (!_ready || _soldier.IsDead || !_soldier.IsLocalPlayer) return;
+            if (!_ready || _soldier.IsDead) return;
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             float adsT = Mathf.SmoothStep(0f, 1f, _soldier.AimBlend);

@@ -40,8 +40,8 @@ One row per existing task, with the three independent reviewers' scope, uncertai
 | `found_by_agent`, `found_by_model` | Who gets the credit for finding it (empty when the developer found it) |
 | `stage` | **escaped** (found after delivery), **review** (caught by another agent before the developer saw it), **pre-push** (broken build stopped before a push) |
 | `description` | Short description |
-| `caused_by_task` | `id` from tasks.csv |
-| `caused_by_agent`, `caused_by_model` | Copied from that task |
+| `caused_by_task` | `id` from `tasks.csv` |
+| `caused_by_agent`, `caused_by_model` | Single primary owner copied from that task (no bundled multi-agent names) |
 | `confidence` | high, medium, low: how sure the attribution is |
 | `status` | open, fixed, reopened |
 
@@ -68,7 +68,7 @@ suggestion, +1 per pending suggestion, +1 per verified task, +0.5 per task ready
 
 Only the finder (or the reviewer) writes a defect's `found_by`, `stage` and attribution. The agent that caused it may add context in its log entry but must not change those fields; disagreements go to the reviewer or the developer. (Added 2026-11-18 after an agent re-filed a defect the developer had seen as its own pre-push catch.)
 
-If the source task or cause is not established, leave its cause fields blank and explain the uncertainty in `description`. `analysis.py` skips the unknown-cause penalty instead of inventing a blank-agent score row; a named finder can still receive review credit when the review stage is known.
+If the source task or cause is not established, leave its cause fields blank rather than guessing. Assign each defect a single primary `caused_by_agent` / `caused_by_model` rather than bundling two agents into one bar (`analysis/analyze.py` also splits any `+`-joined entries across individual rows). and explain the uncertainty in `description`. `analysis.py` skips the unknown-cause penalty instead of inventing a blank-agent score row; a named finder can still receive review credit when the review stage is known.
 
 ## features.csv (decision provenance)
 

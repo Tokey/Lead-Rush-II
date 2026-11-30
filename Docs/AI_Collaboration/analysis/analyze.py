@@ -93,14 +93,19 @@ def compute():
         # Findings with an unknown cause must not create a phantom blank-agent row
         # or be charged as an escaped/review/pre-push defect to an invented owner.
         if cause_agent:
-            r = row(key(cause_agent, cause_model or "unknown"))
-            if stage == "escaped":
-                r["escaped"] += WEIGHT.get(b["confidence"].strip(), 0.3)
-                r["escaped_n"] += 1
-            elif stage == "review":
-                r["review"] += 1
-            elif stage == "pre-push":
-                r["prepush"] += 1
+            agents = [a.strip() for a in cause_agent.split("+") if a.strip()]
+            models = [m.strip() for m in cause_model.split("/")] if cause_model else []
+            share = 1.0 / max(1, len(agents))
+            for idx, ag in enumerate(agents):
+                mdl = models[idx] if idx < len(models) else (models[-1] if models else "unknown")
+                r = row(key(ag, mdl or "unknown"))
+                if stage == "escaped":
+                    r["escaped"] += WEIGHT.get(b["confidence"].strip(), 0.3) * share
+                    r["escaped_n"] += share
+                elif stage == "review":
+                    r["review"] += share
+                elif stage == "pre-push":
+                    r["prepush"] += share
         finder = (b.get("found_by_agent") or "").strip()
         if finder and stage in ("review", "pre-push"):
             f = row(key(finder, (b.get("found_by_model") or "unknown").strip()))

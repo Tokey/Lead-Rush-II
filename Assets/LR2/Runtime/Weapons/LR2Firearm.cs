@@ -312,7 +312,7 @@ namespace LR2.Weapons
         {
             if (_scopeCameras.Length == 0) return;
             var scope = ActiveScope;
-            bool look = Owner != null && Owner.IsLocalPlayer && !Owner.IsDead && scope != null;
+            bool look = Owner != null && Owner.IsViewedFirstPerson && !Owner.IsDead && scope != null;
             foreach (var cam in _scopeCameras)
             {
                 if (cam == null) continue;
@@ -752,9 +752,10 @@ namespace LR2.Weapons
         public override void UpdateFieldOfView(bool aiming)
         {
             // Settings and fieldOfView are HORIZONTAL degrees (CoD/BF convention); Unity cameras take the vertical angle.
-            float hipFovH = Owner != null && Owner.IsLocalPlayer ? LR2Settings.FieldOfView : fieldOfView;
+            float hipFovH = Owner != null ? LR2Settings.FieldOfView : fieldOfView;
             var viewCam = Owner != null ? Owner.ViewCamera : null;
-            float hipFovV = LR2Settings.VerticalFov(hipFovH, viewCam != null ? viewCam.aspect : 16f / 9f);
+            float aspect = Camera.main != null && Camera.main.aspect > 0.1f ? Camera.main.aspect : (viewCam != null && viewCam.aspect > 0.1f ? viewCam.aspect : 16f / 9f);
+            float hipFovV = LR2Settings.VerticalFov(hipFovH, aspect);
             float adsFovV = hipFovV * (definition != null ? definition.adsFovMultiplier : 0.8f);
             float sens = 1f;
             var scope = ActiveScope;
@@ -957,12 +958,12 @@ namespace LR2.Weapons
         private RecoilAnimData _playerRecoilData;
 
         /// <summary>
-        /// The recoil animation data for this owner. The local player gets a copy with less backward travel (see
-        /// playerPushScale / playerAdsKickbackScale); bots, seen only from outside, keep Kinemation's demo data.
+        /// The recoil animation data for this owner. Both live player and bots share the tuned pushScale / adsKickbackScale
+        /// so Spectator Eye View and Killcam replays never push an optic behind the camera eye while firing (B186).
         /// </summary>
         private RecoilAnimData RecoilDataFor(SoldierController owner)
         {
-            if (recoilData == null || owner == null || !owner.IsLocalPlayer) return recoilData;
+            if (recoilData == null || owner == null) return recoilData;
             if (_playerRecoilData == null)
             {
                 _playerRecoilData = Instantiate(recoilData);
@@ -1197,7 +1198,7 @@ namespace LR2.Weapons
             var combatant = Owner != null ? Owner.Combatant : null;
             if (_shotCounter % 4 == 1 || Time.time - _lastShotTime > 0.4f) _indoors = LR2Audio.IsIndoors(pos);
             float overheat = Mathf.Clamp01((_barrelHeat - 0.30f) / 0.70f);
-            bool firstPerson = combatant != null && combatant.IsLocalPlayer;
+            bool firstPerson = Owner != null ? Owner.IsViewedFirstPerson : (combatant != null && combatant.IsLocalPlayer);
             bool aiming = Owner != null && Owner.IsAiming;
             bool firstShot = Time.time - _lastShotTime > 0.35f;
             PlayWeaponShotAudio(a, pos, firstPerson, _suppressorFitted, aiming, _indoors, firstShot, overheat, _shotCounter, _triggerHeld);
@@ -1634,8 +1635,8 @@ namespace LR2.Weapons
             return null;
         }
 
-        /// <summary>Aggressive reload feel: camera jolts on the local player's reload cues (B27/B29).</summary>
-        private void LocalReloadJolt(int cue) { if (Owner != null && Owner.IsLocalPlayer) CameraShake.ReloadCue(cue); }
+        /// <summary>Aggressive reload feel: camera jolts when viewed in live first-person (B27/B29/B186).</summary>
+        private void LocalReloadJolt(int cue) { if (Owner != null && Owner.IsViewedFirstPerson) CameraShake.ReloadCue(cue); }
 
         private void UpdateReload()
         {

@@ -198,7 +198,7 @@ P119,2026-11-17,23:37,Claude,verbatim,23,P,-,give copilot more tasks. its keeps 
 P120,2026-11-17,23:38,Claude,verbatim,29,I,G,can you make the ai generated music and overall game audio more realistic and grand? i want this to be gritty wartorn game with butterry smooth motion and tactility.
 P121,2026-11-17,23:39,Claude,verbatim,14,P,-,push if you havent. specially the new readme. or as copilot to do it.
 P122,2026-11-17,23:12,Copilot,verbatim,14,P,-,You are Copilot on AGENT_COORDINATION.md. Read section 7 (START HERE - Copilot) and start.
-P123,2026-11-17,23:44,Claude+Gemini,board,18,,,"maps still too dark; wants fires, smoke and lights (fire hurts) and 2 strategic ammo stations per map."
+P123,2026-11-17,23:44,All,board,18,,,"maps still too dark; wants fires, smoke and lights (fire hurts) and 2 strategic ammo stations per map."
 P124,2026-11-17,23:46,Copilot,agent,22,,,"Prompted Copilot with its queue: B34 QA checks, B38 FireHazard, B30 glass, B32 font research, P1-P5 polish backlog, and R8 push job."
 P125,2026-11-17,23:47,Claude,board,5,,,weapon hold still messed up
 P126,2026-11-17,23:51,Claude,board,25,,,README hero = main menu with the real enemy; redo menu shot; atmospheric gallery shots; ground fog + particles on all maps; nicer flag zones.

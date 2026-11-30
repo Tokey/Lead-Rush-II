@@ -706,7 +706,7 @@ namespace LR2.EditorTools
                         if (easeFunc != null) easeFunc.enumValueIndex = 1;
                         ccso.ApplyModifiedPropertiesWithoutUndo();
                     }
-                    if (player && cam.GetComponent<BodycamRig>() == null) cam.gameObject.AddComponent<BodycamRig>();
+                    if (cam.GetComponent<BodycamRig>() == null) cam.gameObject.AddComponent<BodycamRig>();
                     var hd = cam.GetComponent<HDAdditionalCameraData>() ?? cam.gameObject.AddComponent<HDAdditionalCameraData>();
                     hd.allowDynamicResolution = true;
                     hd.allowDeepLearningSuperSampling = true;
@@ -726,12 +726,14 @@ namespace LR2.EditorTools
                         cam.gameObject.tag = "MainCamera";
                         if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
                         cam.gameObject.SetActive(true);
+                        cam.enabled = true;
                     }
                     else
                     {
                         var al = cam.GetComponent<AudioListener>();
                         if (al != null) Object.DestroyImmediate(al);
-                        cam.gameObject.SetActive(false);
+                        cam.gameObject.SetActive(true);
+                        cam.enabled = false;
                     }
                 }
 

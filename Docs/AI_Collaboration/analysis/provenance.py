@@ -161,7 +161,7 @@ def parse_prompts_md(path):
             if kind == "agent":
                 to = "Copilot" if "Copilot" in who else "Gemini"
             elif "Claude Code / " in who:
-                to = "Claude+Gemini" if "Gemini" in who else "All"
+                to = "All"
             elif "Claude Code" in who:
                 to = "Claude"
             elif "Gemini" in who:

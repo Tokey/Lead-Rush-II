@@ -5,11 +5,13 @@ make the calls. Nearly everything else, from gameplay code and procedural maps t
 written by AI coding agents that work in the same repository **at the same time**. The agents never talk to each other directly.
 They coordinate through one Markdown file in the repo, [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md) (the "board").
 
-> **Updated (`2026-11-29`, pushed as `11.29.26.1`):** Step 10 below covers 11-19 to 11-29: solo stretches, then Claude and Gemini working in parallel again on a sight fix, a bot debug HUD and a bot fitted to the developer's own play ([what's new on 11-29](../Updates/2026-11-29.md)). The ledger counts and charts are regenerated through 11-29.
+> **Updated (`2026-11-30`):** Covers `11-30` (`B185` default `Followed` HUD with 15-keycap virtual inputs & live `LLMCommander` wire monitor, `B186` identical bot/human FP camera parity across Spectator Eye View & Killcams at `12/12 PASS`, pure-data `2_bqnq` HLI ceilings + 100% slider scaling + Non-LLM vs 3-LLM animated visuals, and unbundled single-agent defect attribution with zero paired bars). Ledger counts and charts are regenerated through `2026-11-30`.
+>
+> **Earlier (`11.29.26.1`, 2026-11-29):** Step 10 below covers 11-19 to 11-29: solo stretches, then Claude and Gemini working in parallel again on a sight fix, a bot debug HUD and a bot fitted to the developer's own play ([what's new on 11-29](../Updates/2026-11-29.md)).
 >
 > **Earlier (`11.24.26.1`):** Now includes **Data-Driven Human-Likeness Research (`B152–B158`)** — **[Human-Likeness Evaluation, HLI Worked Examples & 20 Hz Heatmaps](../Research/HUMAN_LIKENESS_EVALUATION.md)** and **[External `Data/` Column Schema](../Research/DATA_COLUMNS.md)** — alongside **Per-Model Token Usage Ranking & Estimation (`B150`)**, **[Who decided what](DECISION_PROVENANCE.md)**, **[LLM Squad AI Study (`2_bqnq` + `M1–M8` + `C1–C3`)](LLM_BOT_STUDY.md)**, **[LLM Bot C# Guide](../Guides/LLM_BOT_IMPLEMENTATION.md)**, and **[Rendered Interactive LLM, 3-Mode Theater, HLI & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)). All **287** traced features (`319` developer prompts / `329` archive sections, `106` bugs) live in [`data/`](data/).
 
-This page tells that story with the real prompts, the real messages the agents left each other, and the numbers through **`2026-11-29`** (steps 1-9 cover the Nov 16-18 multi-agent protocol ramp in detail; step 10 summarises Nov 19-29).
+This page tells that story with the real prompts, the real messages the agents left each other, and the numbers through **`2026-11-30`** (steps 1-9 cover the Nov 16-18 multi-agent protocol ramp in detail; step 10 summarises Nov 19-30).
 
 | | |
 |---|---|
@@ -18,7 +20,7 @@ This page tells that story with the real prompts, the real messages the agents l
 | **Prompt archive** | **319** developer prompts (**329** total sections `P001–P329` in [`PROMPTS.md`](PROMPTS.md)); Codex direct user requests are not recorded there |
 | **Board** | v1 archived verbatim; v2 (`23:25`); v3 (`00:05+`) with compile gate, Check-the-Check & ledger integrity |
 | **Handoffs & Limit Stops** | 6 documented Claude Code usage-limit / token-cap handoffs (`11-16` afternoon; `11-17 14:55`, `15:07`, `18:13`, `23:14` sub-agent cap; `11-18 00:44` reset wait) + Copilot monthly cap (`11-18 02:40`) |
-| **Tracked work items** | `B1–B184` (incl. `B60a–B60g` & `B60.1–B60.10` HyperMotion subtasks, `B136a–u`, `B137–B158`) + research specs `P1–P5` |
+| **Tracked work items** | `B1–B186` (incl. `B60a–B60g` & `B60.1–B60.10` HyperMotion subtasks, `B136a–u`, `B137–B158`) + research specs `P1–P5` |
 
 ## The team
 
@@ -35,7 +37,7 @@ flowchart LR
     X["OpenAI Codex<br/>gpt-6<br/>B56 token audit, B57 QA & cross-review"]
     B[("AGENT_COORDINATION.md<br/>Protocol v3 board")]
     U["Unity 6000.5.0f1<br/>1 lock + ParallelWorker"]
-    GH[("GitHub<br/>Tokey/Lead-Rush-2")]
+    GH[("GitHub<br/>Tokey/Lead-Rush-II")]
     Dev -- prompts --> C
     Dev -- prompts --> G
     Dev -- prompts --> P
@@ -256,7 +258,7 @@ walking), which located the cause in minutes (`specs/reload_diag.md`). The morni
 started a build in its *parallel worker* copy 12 seconds before Claude started a pose check; separate projects, but the
 worker writes into the shared Assets folder, and Claude's process check only looked for the main project.
 
-### 10. Solo stretches, then two agents again (2026-11-19 to 11-29)
+### 10. Solo stretches, then two agents again (2026-11-19 to 11-30)
 
 After 11-18 the team shrank. On 11-19 the developer wrote that all other models were down, so Claude did every row, and Copilot
 was retired that day with its open rows moved to Claude. Claude's work on [11-19](../Updates/2026-11-19.md) and
@@ -284,7 +286,7 @@ into one design ([`specs/B183.md`](specs/B183.md) Part E) and Gemini built it. E
 before anyone relied on its numbers (`D145`, `D146`). Gemini fixed the findings (board request `R31`) and verified `B180` from
 the clearance report and screenshots. Claude's re-review verified `B181` and confirmed the `B183` fixes, but Gemini's own bench
 now showed the human-fit bots hitting 3-5 % of their shots against the developer's 15-18 % (`D153`), so `B183` went back to
-Gemini once more (`R33`) before the push (`11.29.26.1`). Process notes and token counts are in the [research log](RESEARCH_LOG.md). Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
+Gemini once more (`R33`) before the push (`11.29.26.1`). Process notes and token counts are in the [research log](RESEARCH_LOG.md). Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress. On 11-30 while Claude was down, Gemini delivered `B185` (live 15-keycap inputs and `LLMCommander` wire HUD), `B186` (identical bot/human FP camera parity across Eye View & Killcams, `12/12 PASS` in `LR2BotHudAudit`), `2_bqnq` real-data HLI ceilings & Non-LLM vs 3-LLM visuals, and unbundled single-agent ledgers and charts across the READMEs.
 
 ## Who did what
 
@@ -296,7 +298,7 @@ Gemini once more (`R33`) before the push (`11.29.26.1`). Process notes and token
 | Antigravity | `gemini-4-hydrogen` | 11-17 13:30 to 22:28 | Hit feedback, map fixes, README and pushes, QA bot, music, weather, loading screen, build-crash fix |
 | Antigravity | "argon" | 11-17 22:51 onwards | CTF mode, tactical chat, lighting and HDRI skies, human-like bot aiming |
 | Antigravity | `orchestrator-neon` | 11-22 to 11-24 | Lead: Kinemation robot rig (`B136`), SWAT mirror, clouds, Lead Rush II rename, live Groq study, research lobby, telemetry and the human-likeness index (`B137`-`B160`) |
-| Antigravity | `gemini-4-neon-high` | 11-29 | Bot debug HUD (`B181`), analyzer fixes, bot behaviours and log v3 for the developer fit (`B183`), HUD screenshots and its own docs pages (`B184`), reviews of `B161`-`B169`, `B180` and `B182` |
+| Antigravity | `gemini-4-neon-high` | 11-29 to 11-30 | Bot debug HUD (`B181`, `B185`), bot/human FP camera parity (`B186`), analyzer fixes, bot behaviours and log v3 for the developer fit (`B183`), `2_bqnq` HLI lab/visuals, HUD screenshots, unbundled ledgers/charts and README updates (`B184`), reviews of `B161`-`B169`, `B180` and `B182` |
 | GitHub Copilot | `gpt-5.6-luna` | 11-17 23:12 to 11-18 02:40 | Pain/death voices (`B12`), weapon laser (`B13`), bot research write-up (`B24`), project history & tooling docs (`B45`), glass materials (`B30`), specs (`B42`/`B44`/`B46`/`B47`/`B48`/`B60`/`P1–P5`), per-gun pose runs, review catches |
 | OpenAI Codex | `gpt-6` | 11-18 01:54 onwards | 4-agent token/limit telemetry (`B56`), independent known-bad QA assertions (`B57`), 390-leaf realism backlog (`B61`), pre-rated task difficulty rubric (`B66a`), heat-haze/laser/TDM/ADS-FOV fixes (`B67a`/`B68a`/`B69`/`B70`), Kinemation ADS / smoke / weapon-cadence tuning (`B87`/`B91`/`B107`), `D39` review catch |
 
@@ -338,22 +340,20 @@ another agent stopped it first.
 <!-- generated by analysis/analyze.py from data/*.csv; do not edit by hand -->
 | Agent / model | Raw score | Difficulty-adjusted score | Task rows (counted including reopened / pending / reopened) | Peer-rated tasks (retro / pre-work) | Weighted task credit | Bugs found (others / own) | Suggestions (adopted / pending) | Escaped defects, weighted (count) | Escaped per 10 tasks | Review defects in owned work | Pre-push defects in owned work |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude · claude-opus-5-5 | 184.2 | **185.3** | 128 / 0 / 0 | 35 (21 / 0) | 41.62 | 40 / 25 | 10 / 2 | 19.4 (24) | 1.5 | 23 | 8 |
-| Copilot · gpt-5.6-luna | 32.5 | **31.5** | 35 / 0 / 3 | 35 (35 / 0) | 20.50 | 6 / 0 | 0 / 0 | 2.0 (2) | 0.6 | 6 | 0 |
-| Codex · gpt-6 | 21.0 | **21.1** | 19 / 0 / 2 | 7 (7 / 0) | 10.12 | 4 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 2 | 0 |
-| Gemini · gemini-4-hydrogen-high | 14.0 | **14.0** | 10 / 0 / 0 | 0 (0 / 0) | 4.50 | 0 / 6 | 0 / 0 | 0.0 (0) | 0.0 | 5 | 0 |
-| Gemini · orchestrator-neon | 2.8 | **3.6** | 22 / 0 / 0 | 4 (0 / 4) | 18.75 | 2 / 0 | 0 / 0 | 7.6 (8) | 3.5 | 12 | 0 |
+| Claude · claude-opus-5-5 | 192.4 | **193.6** | 130 / 0 / 0 | 37 (21 / 0) | 42.75 | 44 / 25 | 10 / 2 | 21.8 (28.0) | 1.7 | 23.0 | 8.0 |
+| Copilot · gpt-5.6-luna | 32.5 | **31.5** | 35 / 0 / 3 | 35 (35 / 0) | 20.50 | 6 / 0 | 0 / 0 | 2.0 (2.0) | 0.6 | 6.0 | 0 |
+| Codex · gpt-6 | 21.0 | **21.1** | 19 / 0 / 2 | 7 (7 / 0) | 10.12 | 4 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 2.0 | 0 |
+| Gemini · gemini-4-hydrogen-high | 14.0 | **14.0** | 10 / 0 / 0 | 0 (0 / 0) | 4.50 | 0 / 6 | 0 / 0 | 0.0 (0) | 0.0 | 5.0 | 0 |
 | Gemini · claude-opus-5-5-high | 3.0 | **3.0** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 1 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
-| Gemini · gemini-4-hydrogen | 0.5 | **2.6** | 31 / 1 / 0 | 30 (30 / 0) | 14.62 | 1 / 0 | 0 / 0 | 5.5 (8) | 1.8 | 8 | 0 |
-| Gemini · gemini-4-neon-high | 1.0 | **1.1** | 4 / 0 / 0 | 1 (0 / 1) | 1.12 | 1 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 6 | 0 |
-| unknown · unknown | -0.5 | **-0.5** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 1 | 0 |
-| Gemini · argon/hydrogen | -1.2 | **-1.2** | 1 / 0 / 0 | 1 (1 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.6 (1) | 6.0 | 0 | 0 |
-| Gemini+Claude · orchestrator-neon/claude-opus-5-5 | -1.2 | **-1.2** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.6 (1) | 6.0 | 0 | 0 |
-| Gemini · argon | -3.2 | **-3.0** | 3 / 0 / 0 | 3 (3 / 0) | 1.25 | 0 / 1 | 1 / 0 | 3.6 (4) | 12.0 | 2 | 1 |
-| Claude+Gemini · claude-opus-5-5/orchestrator-neon | -4.8 | **-4.8** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 0 / 0 | 2.4 (4) | 24.0 | 0 | 0 |
+| Gemini · gemini-4-neon-high | 2.0 | **2.8** | 12 / 0 / 0 | 9 (0 / 5) | 4.25 | 1 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 9.0 | 0 |
+| Gemini · gemini-4-hydrogen | 0.5 | **2.6** | 31 / 1 / 0 | 30 (30 / 0) | 14.62 | 1 / 0 | 0 / 0 | 5.5 (8.0) | 1.8 | 8.0 | 0 |
+| Gemini · orchestrator-neon | 1.6 | **2.4** | 22 / 0 / 0 | 4 (0 / 4) | 18.75 | 2 / 0 | 0 / 0 | 8.2 (9.0) | 3.7 | 12.0 | 0 |
+| Gemini · argon/hydrogen | 0.0 | **0.0** | 1 / 0 / 0 | 1 (1 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
+| unknown · unknown | -0.5 | **-0.5** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 1.0 | 0 |
+| Gemini · argon | -4.4 | **-4.2** | 3 / 0 / 0 | 3 (3 / 0) | 1.25 | 0 / 1 | 1 / 0 | 4.2 (5.0) | 14.0 | 2.0 | 1.0 |
 
-**Read these numbers with care** (regenerated from the ledgers through `2026-11-29` with `python Docs/AI_Collaboration/analysis/analyze.py`):
-- **Parsing gaps on 11-29.** Row `C128` (Claude, `B180`) was first appended onto the `G71` line in `tasks.csv`; the line break is restored and the charts count it. Defects filed with two causing agents (for example `D143` and `D144`) appear as the combined `Gemini+Claude` / `Claude+Gemini` rows, and `D114` (11-26, a bug older than 11-22) is filed with the cause `unknown`.
+**Read these numbers with care** (regenerated from the ledgers through `2026-11-30` with `python Docs/AI_Collaboration/analysis/analyze.py`):
+- **Unbundled single-owner defect attribution.** All defect causes (including `D115`, `D125`, `D126`, `D143`, `D144`) map to a single primary causing agent and model rather than bundled multi-agent bars; `analysis/analyze.py` also splits any `+`-delimited cause defensively across individual rows. Row `C128` line-break restoration stays intact, and `D114` (11-26, a bug older than 11-22) remains filed as `unknown`.
 - **Role bias.** Claude Code is the coordinator and lead reviewer, so its role produces most process suggestions and review finds;
   Gemini worked solo for hours with nobody reviewing it, so its defects surfaced later, in the developer's playtests.
 - **Small samples.** Some model groups have 1-3 tasks, so one defect moves their rate a lot. Every label shows n.
@@ -400,13 +400,13 @@ Because IDE coding agents (Claude Code, Antigravity/Gemini, GitHub Copilot, Open
 
 | Agent / tool | Reported model(s) | First → last recorded activity | Limit / context evidence and prompt sections | Ledger work proxies | Token visibility |
 |---|---|---|---|---|---|
-| **Claude** (Claude Code) | claude-opus-5-5 | 11-16 11:19 → 11-29 (ET; no Claude ledger rows 11-21 to 11-25) | 6 documented limit/stop events + the 11-21 to 11-25 gap; exact context-reset count not recorded. | 128 task rows; 24 attributed escaped defects (plus shared ones); 40 others / 25 own finds | Estimated (~176.2M tok) in `token_estimates.csv` |
-| **Gemini** (Antigravity) | argon; argon/hydrogen; gemini-4-hydrogen; gemini-4-hydrogen-high; gemini-4-neon-high; orchestrator-neon; claude-opus-5-5-high | 11-16 23:44 → 11-29 17:25 (ET) | 2 documented quota events (`02:24` & `09:20`); `9,586+` transcript steps logged locally. | 72 task rows (71 non-open, 1 open `G13`); 21 attributed escaped defects (plus shared ones); 4 others / 7 own finds | Estimated (~173.9M tok across variants) in `token_estimates.csv` |
+| **Claude** (Claude Code) | claude-opus-5-5 | 11-16 11:19 → 11-29 18:44 (ET; no Claude ledger rows 11-21 to 11-25) | 6 documented limit/stop events + the 11-21 to 11-25 gap; exact context-reset count not recorded. | 130 task rows; 28 attributed escaped defects; 44 others / 25 own finds | Estimated (~176.2M tok) in `token_estimates.csv` |
+| **Gemini** (Antigravity) | argon; argon/hydrogen; gemini-4-hydrogen; gemini-4-hydrogen-high; gemini-4-neon-high; orchestrator-neon; claude-opus-5-5-high | 11-16 23:44 → 11-30 14:20 (ET) | 2 documented quota events (`02:24` & `09:20`); `9,586+` transcript steps logged locally. | 80 task rows (79 counted, 1 pending `G13`); 22 attributed escaped defects; 4 others / 7 own finds | Estimated (~173.9M tok across variants) in `token_estimates.csv` |
 | **Copilot** (GitHub Copilot Chat) | gpt-5.6-luna | 11-17 23:12 → 11-18 02:40 (ET; retired) | 1 user-reported monthly limit stop at 02:40; exact context-reset count not recorded. | 35 task rows (35 non-open; 3 reopened; 1 partial); 2 attributed escaped defects; 6 review finds (6 others / 0 own) | Estimated (~30.6M tok) in `token_estimates.csv` |
-| **Codex** (OpenAI Codex) | gpt-6 | 11-18 01:54 → 11-22 14:43 (ET) | No limit-stop event recorded in the available sources; exact context-reset count not recorded. | 19 task rows (19 counted; 2 reopened); 0 attributed escaped defects; 4 review finds (4 others / 0 own) | Estimated (~21.8M tok) in `token_estimates.csv` |
+| **Codex** (OpenAI Codex) | gpt-6 | 11-18 01:54 → 11-22 14:43 (ET) | No limit-stop event recorded in the available sources; exact context-reset count not recorded. | 19 task rows (19 non-open; 2 reopened); 0 attributed escaped defects; 4 review finds (4 others / 0 own) | Estimated (~21.8M tok) in `token_estimates.csv` |
 | **Groq Runtime Bots** | `openai/gpt-oss-20b` | 11-23 live `M1–M8` + 11-24 `C3` (`Lead Rush II.exe`) | Hit `8,000 TPM` free-tier cap in `M7`/`M8` (`14×429`, `llama-3.1-8b-instant` 404 fallback). | 35 HTTP 200 replies across 100 attempts (`93` orders, `30` interrupts) | **Exact JSONL:** `20,382` in + `18,023` out = **`38,405`** |
 
-**Ledger scope (`2026-11-29`, from `figures/summary.md` as regenerated at 18:45):** **256 task rows** (`255` non-open, `1` open) and **153 bug rows** (`66` escaped, `78` review, `9` pre-push; `60` developer-reported, `93` AI/QA caught). For the full live Groq experiment, 20 Hz heatmaps, and implementation walkthrough, see **[`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md)**, **[`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md)**, **[`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md)**, **[`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md)**, and **[`llm-architecture.html`](../Bot/llm-architecture.html)**.
+**Ledger scope (`2026-11-30`, from `figures/summary.md` and `data/*.csv`):** **264 task rows** (`259` counted excluding `5` reopened, `263` non-open + `1` open `G13`) and **156 bug rows** (`66` escaped, `80` review, `10` pre-push; `60` developer-reported, `96` AI/QA/pre-push caught). For the full live Groq experiment, 20 Hz heatmaps, and implementation walkthrough, see **[`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md)**, **[`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md)**, **[`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md)**, **[`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md)**, and **[`llm-architecture.html`](../Bot/llm-architecture.html)**.
 
 ## Complete Task Log with Source (`tasks.csv`)
 
@@ -440,7 +440,7 @@ Every recorded task in [data/tasks.csv](data/tasks.csv) now carries an explicit 
 | `C19` | 2026-11-18 00:35 | Claude · `claude-opus-5-5` | B35 | fix | ready-for-review | Reload muzzle pitch/yaw limits (keep the cant) | ReloadMotionBridge |
 | `C18` | 2026-11-18 00:29 | Claude · `claude-opus-5-5` | B26 | fix | ready-for-review | Rifle grip offsets (right hand onto the pistol grip, left hand lower) | RetargetProxy |
 | `C17` | 2026-11-18 00:21 | Claude · `claude-opus-5-5` | B26 | fix | ready-for-review | Weapon-hold fingers: authored shapes + snug bias, soft thumb limits (FingerMode A/B) | RetargetProxy + pose check A/B |
-| `P26–P30`, `P01–P25`, `G01–G21`, `C01–C16` | `2026-11-16` → `2026-11-18` | `Claude` / `Gemini` / `Copilot` | `P1–P5`, `B1–B53` | mixed | archived/verified | All 67 earlier historical rows with full `source` metadata | See full 92-row table in [figures/tasks_log.md](figures/tasks_log.md) and [data/tasks.csv](data/tasks.csv) |
+| `P26–P30`, `P01–P25`, `G01–G21`, `C01–C16` | `2026-11-16` → `2026-11-18` | `Claude` / `Gemini` / `Copilot` | `P1–P5`, `B1–B53` | mixed | archived/verified | All 67 earlier historical rows with full `source` metadata | See full 264-row table in [figures/tasks_log.md](figures/tasks_log.md) and [data/tasks.csv](data/tasks.csv) |
 
 **Key takeaway from multi-agent token behavior:** Parallel fan-outs of 8–9 sub-agents quickly exhausted Claude Code's rolling window (`18:13`, `23:14`), whereas **single-stream compaction + Plan/Execute separation** (`Antigravity`) and **targeted file/diff review + R8 gate batching** (`Copilot` / `Codex`) sustained continuous multi-hour throughput when handoffs stayed serialized in `AGENT_COORDINATION.md`.
 
@@ -463,7 +463,7 @@ The board changed three times: v1 (no review), v2 (names by tool, model and caus
 |---|---|---|---|---|---|
 | v1: before 11-17 23:25 | 23 | 15.0 | 6.5 | 1 | 0.4 |
 | v2: 11-17 23:25 to 11-18 00:05 | 15 | 2.0 | 1.3 | 8 | 5.3 |
-| v3: after 11-18 00:05 | 215 | 34.1 | 1.6 | 77 | 3.6 |
+| v3: after 11-18 00:05 | 225 | 34.1 | 1.5 | 81 | 3.6 |
 
 Read with care: later periods have had less playtest time (their after-delivery count will rise as the developer plays), and the task mix differs between periods. Generated by `analysis/analyze.py` into `figures/protocol_periods.md`.
 

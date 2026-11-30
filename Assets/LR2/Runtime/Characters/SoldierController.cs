@@ -97,6 +97,14 @@ namespace LR2.Characters
         public bool IsReloading => ActiveFirearm != null && ActiveFirearm.IsReloading;
         public bool IsDead => Health != null && !Health.IsAlive;
         public bool IsLocalPlayer => Combatant != null && Combatant.IsLocalPlayer;
+        /// <summary>B186: True when viewed in live first-person (local player or AI vs AI Spectator Eye View).</summary>
+        public bool IsViewedFirstPerson =>
+            !IsDead && !LR2.World.KillcamDirector.IsPlaying &&
+            (IsLocalPlayer || (LR2.Game.SpectatorCamera.Instance != null &&
+                               LR2.Game.SpectatorCamera.Instance.CurrentView == LR2.Game.SpectatorCamera.ViewMode.Eye &&
+                               LR2.Game.SpectatorCamera.Target == Combatant));
+        public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
+            firstPersonHidden[0] != null && firstPersonHidden[0].shadowCastingMode == ShadowCastingMode.ShadowsOnly;
         public bool IsSwitchingWeapon => _switching;
         /// <summary>B136: the gun is held up in Kinemation's inspect pose; 1/2/3 cycle barrel / grip / sight.</summary>
         public bool IsEditingAttachments => _editingAttachments;
@@ -257,14 +265,18 @@ namespace LR2.Characters
 
         private void OnSettingsChanged()
         {
-            if (!_initialized || !IsLocalPlayer) return;
+            if (!_initialized) return;
             if (ActiveItem != null) ActiveItem.UpdateFieldOfView(_isAiming);
         }
+
+        private float ActiveViewportAspect =>
+            Camera.main != null && Camera.main.aspect > 0.1f ? Camera.main.aspect
+            : (ViewCamera != null && ViewCamera.aspect > 0.1f ? ViewCamera.aspect : 16f / 9f);
 
         private void Start()
         {
             ConfigureRole();
-            if (ViewCamera != null && IsLocalPlayer) ViewCamera.fieldOfView = LR2Settings.VerticalFov(LR2Settings.FieldOfView, ViewCamera.aspect);
+            if (ViewCamera != null) ViewCamera.fieldOfView = LR2Settings.VerticalFov(LR2Settings.FieldOfView, ActiveViewportAspect);
             if (FPSAnimator != null) FPSAnimator.Initialize();
             CameraController = ViewCamera != null && ViewCamera.gameObject.activeInHierarchy ? ViewCamera.GetComponent<FPSCameraController>() : null;
             if (CameraController != null)
@@ -277,7 +289,7 @@ namespace LR2.Characters
                 }
             }
             if (GetComponent<WeaponAntiClip>() == null) gameObject.AddComponent<WeaponAntiClip>();
-            if (IsLocalPlayer) LR2Settings.Changed += OnSettingsChanged;
+            LR2Settings.Changed += OnSettingsChanged;
 
             var rig = GetComponentInChildren<KRigComponent>();
             if (rig != null && settings != null) _weaponBone = rig.GetRigTransform(settings.weaponBone);
@@ -313,19 +325,22 @@ namespace LR2.Characters
                 if (r != null) r.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
         }
 
-        /// <summary>First person (local player) vs third person (bots): camera, listener, head visibility.</summary>
+        /// <summary>First person (local player) vs third person (bots): keep ViewCamera GO active so Kinemation drives FP view on bots too (B186).</summary>
         private void ConfigureRole()
         {
             bool local = IsLocalPlayer;
             if (ViewCamera != null)
             {
-                ViewCamera.gameObject.SetActive(local);
+                ViewCamera.gameObject.SetActive(true);
+                ViewCamera.enabled = local;
+                if (!local && ViewCamera.CompareTag("MainCamera")) ViewCamera.tag = "Untagged";
+                ViewCamera.nearClipPlane = 0.015f;
                 var listener = ViewCamera.GetComponent<AudioListener>();
                 if (listener != null) listener.enabled = local;
+                if (ViewCamera.GetComponent<BodycamRig>() == null) ViewCamera.gameObject.AddComponent<BodycamRig>();
             }
 
-            foreach (var r in firstPersonHidden)
-                if (r != null) r.shadowCastingMode = local ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            SetHeadHidden(local || IsViewedFirstPerson);
 
             if (local)
             {
@@ -370,7 +385,7 @@ namespace LR2.Characters
             {
                 var s = LR2CommonSounds.Instance;
                 if (s != null && speed > 4f) LR2Audio.PlayAt(s.land, transform.position, Mathf.Clamp01(speed / 12f));
-                if (IsLocalPlayer && speed > 6f) AddViewKick(new Vector2(0f, Mathf.Min(speed * 0.25f, 3f)));
+                if ((IsLocalPlayer || IsViewedFirstPerson) && speed > 6f) AddViewKick(new Vector2(0f, Mathf.Min(speed * 0.25f, 3f)));
             };
         }
 
@@ -726,7 +741,7 @@ namespace LR2.Characters
             }
             PlayAimingMotion();
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(aim ? s.adsIn : s.adsOut, transform.position, IsLocalPlayer ? 1f : 0.6f);
+            if (s != null) LR2Audio.PlayAt(aim ? s.adsIn : s.adsOut, transform.position, IsViewedFirstPerson ? 1f : 0.6f);
         }
 
         // ADS settle (11-27). Kinemation's aiming motion tips and rolls the gun by up to 2.7 deg as it comes up. Played at the
@@ -833,7 +848,7 @@ namespace LR2.Characters
             _throwRelease = _throwStart + Mathf.Clamp(item.GrenadeReleaseDelay(grenadeReleaseAt), 0.12f, dur * 0.85f);
             SpawnHeldGrenade();
             var cs = LR2CommonSounds.Instance;
-            if (cs != null && IsLocalPlayer) LR2Audio.PlayAt(cs.weaponSwap, transform.position, 0.65f, 0f, true, 1.35f);
+            if (cs != null && IsViewedFirstPerson) LR2Audio.PlayAt(cs.weaponSwap, transform.position, 0.65f, 0f, true, 1.35f);
         }
 
         private void SpawnHeldGrenade()
@@ -930,7 +945,7 @@ namespace LR2.Characters
             _pendingIndex = index;
             _switchAt = Time.time + (settings != null ? settings.equipDelay : 0.3f);
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsLocalPlayer ? 1f : 0.6f);
+            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsViewedFirstPerson ? 1f : 0.6f);
         }
 
         private void UpdateWeaponSwitch()
@@ -1082,10 +1097,7 @@ namespace LR2.Characters
                 RecoilAnimation.Stop();
             }
             if (ViewCamera != null && Movement != null)
-            {
-                float hipFovH = IsLocalPlayer ? LR2Settings.FieldOfView : 90f;
-                ViewCamera.fieldOfView = LR2Settings.VerticalFov(hipFovH, ViewCamera.aspect);
-            }
+                ViewCamera.fieldOfView = LR2Settings.VerticalFov(LR2Settings.FieldOfView, ActiveViewportAspect);
         }
 
         /// <summary>D57: put <see cref="LR2PlayablesController"/> (gated FullBodyWeight/ProneWeight) in place of Kinemation's
@@ -1206,11 +1218,9 @@ namespace LR2.Characters
             }
 
             if (CameraController != null) CameraController.enabled = false;
+            SetHeadHidden(false);
             if (IsLocalPlayer)
-            {
-                SetHeadHidden(false);
                 BeginDeathCam();
-            }
             if (FPSAnimator != null) FPSAnimator.enabled = false;
             if (_ragdoll != null) _ragdoll.Activate(info);
             else if (Animator != null) Animator.enabled = false;
@@ -1386,6 +1396,12 @@ namespace LR2.Characters
             if (_ragdoll != null) _ragdoll.Deactivate();
             // Re-parent ViewCamera under Head BEFORE Animator.Rebind() and RebuildPlayables() so Kinemation binds Head/Camera stream handles cleanly.
             EndDeathCam();
+            if (!IsLocalPlayer)
+            {
+                ClearCameraPlayback(CameraController);
+                var bodycam = ViewCamera != null ? ViewCamera.GetComponent<BodycamRig>() : null;
+                if (bodycam != null) bodycam.ResetState();
+            }
             if (Animator != null)
             {
                 Animator.enabled = true;

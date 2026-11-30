@@ -66,6 +66,7 @@ namespace LR2.World
             public float yaw;
             public float aimBlend;
             public bool localPlayer;
+            public bool hasDrivenCam;
             public Vector3 visEyePos; // the SWAT model's own eye estimate (for the first-person body alignment)
         }
 
@@ -91,6 +92,8 @@ namespace LR2.World
             public Combatant victim;
             public Vector3 point;
             public Vector3 direction;
+            public Vector3 attackerPos;
+            public float damage;
             public bool headshot;
             public bool killed;
             public bool armorHit;
@@ -150,13 +153,14 @@ namespace LR2.World
         private readonly List<RecordedShot> _replayShots = new List<RecordedShot>(32);
         private readonly List<RecordedHit> _hitLog = new List<RecordedHit>(128);
         private readonly List<RecordedHit> _replayHits = new List<RecordedHit>(32);
+        private readonly List<RecordedHit> _replayKillerDamaged = new List<RecordedHit>(16);
         private Vector3 _victimDeathDir = Vector3.forward;
 
         private SoldierController _killer;
         private SoldierController _victim;
         private KillEvent _event;
         private bool _pending, _playing;
-        private float _startAt, _endAt, _killTime, _replayStartTime, _replayEndTime, _savedFov;
+        private float _startAt, _endAt, _killTime, _replayStartTime, _replayEndTime, _savedFov, _savedNearClip;
         private Vector3 _killerSavedPos;
         private Quaternion _killerSavedRot;
         private bool _killerPoseSaved, _killerAgentWasEnabled;
@@ -252,6 +256,8 @@ namespace LR2.World
                 victim = e.victim,
                 point = e.point,
                 direction = e.direction,
+                attackerPos = e.attacker != null ? e.attacker.transform.position : e.point - e.direction,
+                damage = e.damage,
                 headshot = e.zone == HitZone.Head,
                 killed = e.killed,
                 armorHit = e.armorDamage > 0f,
@@ -303,16 +309,17 @@ namespace LR2.World
                 }
                 var proxy = sc.GetComponent<RetargetProxy>();
                 var gMirror = sc.GetComponent<GenericBoneMirror>();
-                bool hasLiveCam = sc.ViewCamera != null && sc.ViewCamera.isActiveAndEnabled;
-                // The camera transform is a child of the driver's Head bone for every soldier (inactive on bots, but it still
-                // follows the head): it is the exact eye socket the live player looks through and Kinemation aims the sights at.
+                bool hasDrivenCam = sc.ViewCamera != null && sc.ViewCamera.gameObject.activeInHierarchy && sc.CameraController != null;
+                // The camera transform is a child of the driver's Head bone for every soldier (driven by FPSCameraController +
+                // BodycamRig on both bots and players in B186): exact eye socket & Kinemation sight-aligned view.
                 Vector3 visEye = proxy != null ? proxy.VisualEyePosition : (gMirror != null ? gMirror.VisualEyePosition : (sc.ViewTransform != null ? sc.ViewTransform.position : c.HeadPosition));
                 Vector3 eye = sc.ViewCamera != null ? sc.ViewCamera.transform.position : visEye;
-                Quaternion eyeRot = hasLiveCam
+                Quaternion eyeRot = hasDrivenCam
                     ? sc.ViewCamera.transform.rotation
                     : Quaternion.Euler(sc.Pitch, sc.Yaw, 0f);
-                float baseFov = LR2Settings.VerticalFov(LR2Settings.FieldOfView, Camera.main != null ? Camera.main.aspect : 16f / 9f);
-                float fov = hasLiveCam
+                float aspect = Camera.main != null && Camera.main.aspect > 0.1f ? Camera.main.aspect : 16f / 9f;
+                float baseFov = LR2Settings.VerticalFov(LR2Settings.FieldOfView, aspect);
+                float fov = hasDrivenCam && sc.ViewCamera.fieldOfView > 1f
                     ? sc.ViewCamera.fieldOfView
                     : Mathf.Lerp(baseFov, baseFov * 0.78f, sc.AimBlend);
                 list.Add(new Snapshot
@@ -327,6 +334,7 @@ namespace LR2.World
                     yaw = sc.Yaw,
                     aimBlend = sc.AimBlend,
                     localPlayer = sc.IsLocalPlayer,
+                    hasDrivenCam = hasDrivenCam,
                     visEyePos = visEye
                 });
                 while (list.Count > MaxSamplesPerSoldier || (list.Count > 0 && list[0].time < cutoff))
@@ -544,7 +552,8 @@ namespace LR2.World
                     pitch = sc.Pitch,
                     yaw = sc.Yaw,
                     aimBlend = sc.AimBlend,
-                    localPlayer = sc.IsLocalPlayer
+                    localPlayer = sc.IsLocalPlayer,
+                    hasDrivenCam = sc.ViewCamera != null && sc.ViewCamera.gameObject.activeInHierarchy && sc.CameraController != null
                 });
             }
         }
@@ -592,16 +601,25 @@ namespace LR2.World
                 if (!kSnap.localPlayer) AlignKillerToLens(kSnap);
                 LockKillerHandsToWeapon();
 
-                // Lens: the recorded driver eye socket, stabilised aim (it already holds the real per-shot view kick and the
-                // killer's own pull-down), plus the live Kinemation camera shake on each replayed shot.
-                UpdateReplayShake(Time.deltaTime);
-                Quaternion aim = kSnap.localPlayer ? kSnap.eyeRot : Quaternion.Euler(kSnap.pitch, kSnap.yaw, 0f);
-                Quaternion camRot = aim * Quaternion.Euler(_shake);
+                // Lens: if the killer's own driven ViewCamera (FPSCameraController + BodycamRig + Kinemation shake) was recorded,
+                // replay it directly; only fall back to procedural UpdateReplayShake for legacy undriven snapshots.
+                Quaternion camRot;
+                if (kSnap.hasDrivenCam)
+                {
+                    camRot = kSnap.eyeRot;
+                }
+                else
+                {
+                    UpdateReplayShake(Time.deltaTime);
+                    camRot = Quaternion.Euler(kSnap.pitch, kSnap.yaw, 0f) * Quaternion.Euler(_shake);
+                }
                 var fpCam = _victim.ViewCamera;
                 fpCam.transform.SetPositionAndRotation(kSnap.eyePos, camRot);
-                fpCam.fieldOfView = kSnap.localPlayer && kSnap.fov > 10f ? kSnap.fov : ReplayFov(fpCam.aspect, kSnap.aimBlend);
-                ReplayShots(sampleTime, camRot, kSnap.aimBlend);
+                fpCam.fieldOfView = kSnap.hasDrivenCam && kSnap.fov > 10f ? kSnap.fov : ReplayFov(fpCam.aspect, kSnap.aimBlend);
+                fpCam.nearClipPlane = 0.015f;
+                ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
+                ReplayKillerDamagedHits(sampleTime, fpCam.transform);
                 if (hsCam) ApplyBulletCam(fpCam);
                 if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
                 return;
@@ -885,7 +903,7 @@ namespace LR2.World
             GUI.DrawTexture(new Rect(0f, Screen.height - h, Screen.width, h), _hsBlack);
         }
 
-        private void ReplayShots(float sampleTime, Quaternion aimRot, float aimBlend = 0f)
+        private void ReplayShots(float sampleTime, Quaternion aimRot, float aimBlend = 0f, bool playLegacyKinemationShake = true)
         {
             for (int i = 0; i < _replayShots.Count; i++)
             {
@@ -894,9 +912,8 @@ namespace LR2.World
                 s.played = true;
                 _replayShots[i] = s;
 
-                // The gun's recoil animation and the view kick are already in the recording (Kinemation RecoilAnimation runs
-                // on bots, AddViewKick feeds their pitch/yaw). Add only what the live player's camera gets on top.
-                PlayReplayShake();
+                // Driven snapshots already hold Kinemation weapon/camera shake; only add legacy shake when undriven.
+                if (playLegacyKinemationShake) PlayReplayShake();
                 CameraShake.ReplayShot(_killerGunDef, aimBlend > 0.5f);
 
                 Vector3 muzzle = _puppetMuzzle != null ? _puppetMuzzle.position : s.origin + aimRot * new Vector3(0.15f, -0.10f, 0.55f);
@@ -931,6 +948,18 @@ namespace LR2.World
                 h.played = true;
                 _replayHits[i] = h;
                 HUDController.ShowReplayHit(h.headshot, h.killed, h.point, h.armorHit, h.armorBroken);
+            }
+        }
+
+        private void ReplayKillerDamagedHits(float sampleTime, Transform camTf)
+        {
+            for (int i = 0; i < _replayKillerDamaged.Count; i++)
+            {
+                var h = _replayKillerDamaged[i];
+                if (h.played || sampleTime < h.time) continue;
+                h.played = true;
+                _replayKillerDamaged[i] = h;
+                CameraShake.ReplayHitTaken(h.damage, h.headshot, h.attackerPos, camTf);
             }
         }
 
@@ -1301,6 +1330,7 @@ namespace LR2.World
                         yaw = Mathf.LerpAngle(a.yaw, b.yaw, t),
                         aimBlend = Mathf.Lerp(a.aimBlend, b.aimBlend, t),
                         localPlayer = a.localPlayer,
+                        hasDrivenCam = a.hasDrivenCam && b.hasDrivenCam,
                         visEyePos = Vector3.Lerp(a.visEyePos, b.visEyePos, t)
                     };
                 }
@@ -1314,6 +1344,7 @@ namespace LR2.World
             _playing = true;
             _endAt = Time.time + duration;
             _savedFov = _victim.ViewCamera.fieldOfView;
+            _savedNearClip = _victim.ViewCamera.nearClipPlane;
             _shake = _shakeTarget = Vector3.zero;
             _shakePlayback = 0f;
 
@@ -1321,6 +1352,17 @@ namespace LR2.World
             CopyWindow(_victim, _replayStartTime, _replayEndTime, _victimReplay);
             CopyPoseWindow(_killer, _replayStartTime, _replayEndTime, _killerPoseReplay);
             CopyPoseWindow(_victim, _replayStartTime, _replayEndTime, _victimPoseReplay);
+
+            _replayKillerDamaged.Clear();
+            for (int i = 0; i < _hitLog.Count; i++)
+            {
+                var h = _hitLog[i];
+                if (h.victim == _event.killer && h.time >= _replayStartTime && h.time <= _replayEndTime)
+                {
+                    h.played = false;
+                    _replayKillerDamaged.Add(h);
+                }
+            }
 
             // B132 (user 11-20: "while showing the replay, the bots bullets are going totally in the wrong direction"):
             // the log holds every soldier's shots and each replayed one is drawn from the killer's muzzle, so other bots'
@@ -1376,7 +1418,11 @@ namespace LR2.World
             }
             _killerPoseSaved = false;
             _killerAgent = null;
-            if (_victim != null && _victim.ViewCamera != null) _victim.ViewCamera.fieldOfView = _savedFov;
+            if (_victim != null && _victim.ViewCamera != null)
+            {
+                _victim.ViewCamera.fieldOfView = _savedFov;
+                if (_savedNearClip > 0f) _victim.ViewCamera.nearClipPlane = _savedNearClip;
+            }
             if (_canvas != null) _canvas.enabled = false;
         }
 

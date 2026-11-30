@@ -70,8 +70,8 @@ It hides while the game is paused, after the match ends and during the killcam.
 - **`-lr2BotDebugHud [0|1|2]`:** starts with that mode (`0` Off, `1` Followed, `2` All; the flag alone means `1`) and also
   allows the HUD in any match. It lasts for that session only and does not change the saved setting.
 - **Audit:** `-executeMethod LR2.EditorTools.LR2BotHudAudit.RunBatch` (or `bot-hud-audit` via `LR2AgentBridge`) plays an AI vs AI match on Saltworks and writes
-  `Logs/LR2_BotHudAudit/report.txt` and four screenshots. The `11-30` `B185` run passed **11 of 11** checks (`Failures: 0`): `0` bytes and `0.000 ms` when
-  Off (`inVis=False`, `wireVis=False`), virtual inputs + wire panel populated (`keyMask=513`, `sawNonZeroKey=True`), the drawn path matches the bot's NavMesh path (`168` of `168`), the sightline colour matches `targetVisible` (`15` of `15`), `0.154 ms` per frame on average (`p95 0.227 ms`), hidden on pause and in the killcam, `0` runtime errors.
+  `Logs/LR2_BotHudAudit/report.txt` and four screenshots. The `11-30` `B186` run passed **12 of 12** checks (`Failures: 0`): `0` bytes and `0.000 ms` when
+  Off (`inVis=False`, `wireVis=False`), virtual inputs + wire panel populated (`keyMask=8`, `sawNonZeroKey=True`, `wireVis=True`), the drawn path matches the bot's NavMesh path (`38` of `38`), the sightline colour matches `targetVisible` (`53` of `53`), `HUD.EyeCamMatchesHumanPipeline` (`pipe=True`, `posErr=0.0000`, `rotErr=0.00`, `fovErr=0.00`, `nearErr=0.0000`, `shake=True`, `headRestored=True`), `0.189 ms` per frame on average (`p95 0.332 ms`), hidden on pause and in the killcam, `0` runtime errors.
 
 Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai-vs-ai-live-bot-debug-hud-b181).
 

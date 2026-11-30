@@ -21,6 +21,9 @@ namespace LR2.Characters
         public static CameraShake Instance { get; private set; }
         /// <summary>Current trauma 0..1 (QA reads this; no reflection needed).</summary>
         public float Trauma => _trauma;
+        /// <summary>B186: Soldier and camera currently driven by CameraShake (local player or active Spectator Eye target).</summary>
+        public SoldierController ActiveViewerSoldier { get; private set; }
+        public Camera ActiveViewerCamera { get; private set; }
 
         [Header("Trauma shake")]
         [Tooltip("Trauma lost per second.")] public float decayPerSecond = 1.8f;
@@ -123,14 +126,37 @@ namespace LR2.Characters
         }
 
         // ------------------------------------------------------------------ sources
-        private bool IsLocal(Combatant c) => c != null && c.IsLocalPlayer;
+        private bool ResolveActiveViewer(out SoldierController soldier, out Camera cam)
+        {
+            var spec = LR2.Game.SpectatorCamera.Instance;
+            if (spec != null && spec.CurrentView == LR2.Game.SpectatorCamera.ViewMode.Eye &&
+                LR2.Game.SpectatorCamera.Target != null && !LR2.World.KillcamDirector.IsPlaying)
+            {
+                soldier = LR2.Game.SpectatorCamera.Target.GetComponent<SoldierController>();
+                cam = spec.Cam;
+            }
+            else
+            {
+                soldier = FindLocal();
+                cam = soldier != null ? soldier.ViewCamera : null;
+            }
+            if (soldier != ActiveViewerSoldier)
+            {
+                ActiveViewerSoldier = soldier;
+                _trauma = 0f;
+                _jolt = _joltVel = Vector3.zero;
+                _havePrevY = false;
+            }
+            ActiveViewerCamera = cam;
+            return soldier != null && cam != null;
+        }
 
         private void OnShot(ShotEvent e)
         {
-            if (!IsLocal(e.shooter)) return;
-            var soldier = FindLocal();
-            var gun = soldier != null ? soldier.ActiveFirearm : null;
-            AddTrauma(ShotTrauma(gun != null ? gun.Definition : null, soldier != null && soldier.IsAiming, e.suppressed));
+            if (LR2.World.KillcamDirector.IsPlaying) return;
+            if (!ResolveActiveViewer(out var soldier, out _) || e.shooter == null || soldier.Combatant != e.shooter) return;
+            var gun = soldier.ActiveFirearm;
+            AddTrauma(ShotTrauma(gun != null ? gun.Definition : null, soldier.IsAiming, e.suppressed));
         }
 
         /// <summary>Per-shot trauma the live player gets; the killcam calls it for replayed shots so both feel the same.</summary>
@@ -151,27 +177,40 @@ namespace LR2.Characters
             AddTrauma(Instance.ShotTrauma(def, aiming, def != null && def.suppressed));
         }
 
-        private void OnHit(HitEvent e)
+        /// <summary>Killcam: replayed damage trauma and flinch jolt matching live play (B186).</summary>
+        public static void ReplayHitTaken(float damage, bool headshot, Vector3 attackerPos, Transform camTf)
         {
-            if (!IsLocal(e.victim) || e.damage <= 0f) return;
-            float t = hitTakenBase + e.damage * hitTakenPerDamage + (e.zone == HitZone.Head ? headshotTakenExtra : 0f);
+            if (Instance == null || damage <= 0f) return;
+            Instance.ApplyHitFlinchTrauma(damage, headshot, attackerPos, camTf);
+        }
+
+        private void ApplyHitFlinchTrauma(float damage, bool headshot, Vector3 attackerPos, Transform camTf)
+        {
+            float t = hitTakenBase + damage * hitTakenPerDamage + (headshot ? headshotTakenExtra : 0f);
             AddTrauma(t);
 
-            // Flinch away from the shooter: the head snaps up and turns away from the incoming side.
-            var cam = FindLocal() != null ? _local.ViewCamera : null;
             float side = 0f;
-            if (cam != null && e.attacker != null)
+            if (camTf != null)
             {
-                Vector3 local = cam.transform.InverseTransformDirection(e.attacker.transform.position - cam.transform.position);
+                Vector3 local = camTf.InverseTransformDirection(attackerPos - camTf.position);
                 side = local.x >= 0f ? -1f : 1f;
             }
-            float k = Mathf.Clamp01(0.45f + e.damage / 60f);
+            float k = Mathf.Clamp01(0.45f + damage / 60f);
             AddJolt(new Vector3(-0.8f, 0.6f * side, 0.9f * side) * hitFlinchJolt * k);
+        }
+
+        private void OnHit(HitEvent e)
+        {
+            if (LR2.World.KillcamDirector.IsPlaying || e.damage <= 0f) return;
+            if (!ResolveActiveViewer(out var soldier, out var cam) || soldier.Combatant != e.victim) return;
+            Vector3 srcPos = e.attacker != null ? e.attacker.transform.position : (cam != null ? cam.transform.position - e.direction : Vector3.zero);
+            ApplyHitFlinchTrauma(e.damage, e.zone == HitZone.Head, srcPos, cam != null ? cam.transform : null);
         }
 
         private void OnNearMiss(NearMissEvent e)
         {
-            if (!IsLocal(e.listener)) return;
+            if (LR2.World.KillcamDirector.IsPlaying) return;
+            if (!ResolveActiveViewer(out var soldier, out _) || soldier.Combatant != e.listener) return;
             AddTrauma(nearMiss * Mathf.Clamp01(1.5f - e.distance));
         }
 
@@ -203,9 +242,7 @@ namespace LR2.Characters
             }
 
             // landing: the view camera's fall speed drops to ~0 within a frame (ignores teleports and respawns)
-            var soldier = FindLocal();
-            var cam = soldier != null ? soldier.ViewCamera : null;
-            if (cam != null)
+            if (ResolveActiveViewer(out _, out var cam) && cam != null)
             {
                 float y = cam.transform.position.y;
                 if (_havePrevY)
@@ -222,7 +259,8 @@ namespace LR2.Characters
 
         private void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
-            if (_applied != null || _local == null || cam != _local.ViewCamera) return;
+            ResolveActiveViewer(out _, out var activeCam);
+            if (_applied != null || activeCam == null || cam != activeCam) return;
             float shake = _trauma * _trauma;
             if (shake < 1e-4f && _jolt.sqrMagnitude < 1e-4f) return;
             float t = Time.time * frequency;

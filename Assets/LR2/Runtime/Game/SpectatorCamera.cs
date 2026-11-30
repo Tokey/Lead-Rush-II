@@ -15,6 +15,7 @@ namespace LR2.Game
     /// Controls: LMB / RMB next / previous soldier, V cycles chase / eye / free, SPACE auto director, scroll zoom,
     /// free cam WASD + Q/E, SHIFT fast.
     /// </summary>
+    [DefaultExecutionOrder(580)]
     public class SpectatorCamera : MonoBehaviour
     {
         public enum ViewMode { Chase, Eye, Free }
@@ -33,6 +34,7 @@ namespace LR2.Game
         private Vector3 _pos, _vel;
         private bool _auto = true;
         private float _nextAutoCut, _targetDiedAt = -1f;
+        private SoldierController _eyeHiddenSoldier;
         private LR2.UI.GameMenuController _menu;
         private GUIStyle _box, _head, _row, _hint;
         private Texture2D _bg;
@@ -52,18 +54,36 @@ namespace LR2.Game
             Instance = this;
             _cam = gameObject.AddComponent<Camera>();
             _cam.fieldOfView = 68f;
-            _cam.nearClipPlane = 0.05f;
+            _cam.nearClipPlane = 0.015f;
             _cam.farClipPlane = 1500f;
-            gameObject.AddComponent<HDAdditionalCameraData>();
+            var hd = gameObject.AddComponent<HDAdditionalCameraData>();
+            hd.allowDynamicResolution = true;
+            hd.allowDeepLearningSuperSampling = true;
+            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
+            hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
+            hd.taaSharpenStrength = 0.3f;
+            hd.stopNaNs = true;
+            hd.dithering = true;
             gameObject.AddComponent<AudioListener>();
             GameEvents.Killed += OnKilled;
         }
 
         private void OnDestroy()
         {
+            SyncEyeHeadHidden(null);
             GameEvents.Killed -= OnKilled;
             if (Instance == this) Instance = null;
             if (_bg != null) Destroy(_bg);
+        }
+
+        private void SyncEyeHeadHidden(SoldierController next)
+        {
+            if (_eyeHiddenSoldier == next) return;
+            if (_eyeHiddenSoldier != null && !_eyeHiddenSoldier.IsLocalPlayer)
+                _eyeHiddenSoldier.SetHeadHidden(false);
+            _eyeHiddenSoldier = next;
+            if (_eyeHiddenSoldier != null && !_eyeHiddenSoldier.IsLocalPlayer)
+                _eyeHiddenSoldier.SetHeadHidden(true);
         }
 
         private void Start()
@@ -147,6 +167,8 @@ namespace LR2.Game
 
             if (_mode == ViewMode.Free || _target == null)
             {
+                SyncEyeHeadHidden(null);
+                _cam.nearClipPlane = 0.05f;
                 Vector3 move = Vector3.zero;
                 if (input && kb != null)
                 {
@@ -168,17 +190,30 @@ namespace LR2.Game
             if (_mode == ViewMode.Eye)
             {
                 var sc = _target.GetComponent<SoldierController>();
-                Transform eye = sc != null ? sc.EyeTransform : null;
-                Quaternion look = sc != null ? Quaternion.Euler(sc.Pitch, sc.Yaw, 0f) : _target.transform.rotation;
-                Vector3 p = (eye != null ? eye.position : Pivot(_target)) + look * new Vector3(0f, 0.02f, 0.14f);
-                transform.SetPositionAndRotation(p, Quaternion.Slerp(transform.rotation, look, 1f - Mathf.Exp(-dt * 30f)));
-                _pos = p;
-                _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, sc != null && sc.AimBlend > 0.5f ? 50f : 70f, 1f - Mathf.Exp(-dt * 10f));
-                _cam.nearClipPlane = 0.08f;
+                if (sc != null && !sc.IsDead && sc.ViewCamera != null)
+                {
+                    SyncEyeHeadHidden(sc);
+                    Transform camTf = sc.ViewCamera.transform;
+                    transform.SetPositionAndRotation(camTf.position, camTf.rotation);
+                    _pos = camTf.position;
+                    _cam.fieldOfView = sc.ViewCamera.fieldOfView > 1f
+                        ? sc.ViewCamera.fieldOfView
+                        : LR2Settings.VerticalFov(LR2Settings.FieldOfView, _cam.aspect);
+                    _cam.nearClipPlane = 0.015f;
+                    return;
+                }
+                SyncEyeHeadHidden(null);
+                _cam.nearClipPlane = 0.05f;
+                Vector3 deathFocus = _target.transform.position + Vector3.up * 0.6f;
+                Vector3 deathCamPos = deathFocus - Quaternion.Euler(22f, _yaw, 0f) * Vector3.forward * 2.8f;
+                transform.SetPositionAndRotation(deathCamPos, Quaternion.LookRotation((deathFocus - deathCamPos).normalized));
+                _pos = deathCamPos;
+                _cam.fieldOfView = 68f;
                 return;
             }
 
             // chase: orbit behind the soldier's shoulder, pushed in by walls
+            SyncEyeHeadHidden(null);
             _cam.nearClipPlane = 0.05f;
             Vector3 pivot = Pivot(_target);
             Quaternion rot = Quaternion.Euler(_pitch, _yaw, 0f);

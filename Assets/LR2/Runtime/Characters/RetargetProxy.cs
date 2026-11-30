@@ -242,8 +242,7 @@ namespace LR2.Characters
             _visualHandler?.Dispose();
         }
 
-        private bool IsFirstPerson =>
-            _soldier != null && _soldier.IsLocalPlayer && _soldier.ViewCamera != null && _soldier.ViewCamera.isActiveAndEnabled;
+        private bool IsFirstPerson => _soldier != null && _soldier.IsViewedFirstPerson;
 
         /// <summary>Forces an immediate pose synchronization (used during startup preload so frame 0 renders cleanly).</summary>
         /// <summary>Reload bridge of this soldier (QA reads its angles).</summary>

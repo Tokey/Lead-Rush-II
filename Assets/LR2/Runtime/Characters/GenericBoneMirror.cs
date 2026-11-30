@@ -158,9 +158,7 @@ namespace LR2.Characters
             bool dead = (_ragdoll != null && _ragdoll.IsActive) || (_soldier != null && _soldier.IsDead);
             if (dead) return;
 
-            bool firstPerson = _soldier != null && _soldier.IsLocalPlayer &&
-                               _soldier.ViewCamera != null && _soldier.ViewCamera.isActiveAndEnabled &&
-                               !LR2.World.KillcamDirector.IsPlaying;
+            bool firstPerson = _soldier != null && _soldier.IsViewedFirstPerson;
             if (firstPerson && firstPersonBodyBack > 0f)
                 visualHips.position -= transform.forward * firstPersonBodyBack;
 

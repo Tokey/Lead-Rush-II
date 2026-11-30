@@ -114,7 +114,7 @@ namespace LR2.Characters
 
         private void LateUpdate()
         {
-            if (_soldier != null && _soldier.IsLocalPlayer && _soldier.AimBlend > 0.25f) return;
+            if (_soldier != null && (_soldier.IsViewedFirstPerson || (_soldier.IsLocalPlayer && _soldier.AimBlend > 0.25f))) return;
             if (_proxy != null && _proxy.isActiveAndEnabled) return; // the proxy bends the visible body (B125)
             if (_health != null && !_health.IsAlive) return;
             if (spine != null) spine.rotation = SpineFlinch * spine.rotation;
