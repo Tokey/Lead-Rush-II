@@ -1,6 +1,6 @@
 # LR2 Bot Brain — Complete Technical & Empirical Field Manual
 
-This repository page mirrors and expands the interactive [LR2 Bot Lab artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs), which since 2026-11-18 also holds everything from the former Bot Brain page. The HTML version lives in [`Docs/Bot/bot-lab.html`](Bot/bot-lab.html), and all companion 1:1 canvas GIFs below are deterministically rendered by `python Tools/make_bot_gifs.py`.
+This repository page mirrors and expands the interactive **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](Bot/bot-lab.html) · [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)), which since 2026-11-18 also holds everything from the former Bot Brain page, plus the interactive **[Rendered LLM Architecture & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([source](Bot/llm-architecture.html)). All companion 1:1 canvas GIFs below are deterministically rendered by `python Tools/make_bot_gifs.py`.
 
 ---
 
@@ -14,7 +14,7 @@ Top-down arena (`32×18 m`) paired with the live 12-second **Detection / Goal / 
 
 ## Bot Lab scenarios
 
-Each GIF is captured from the interactive **[LR2 Bot Lab](Bot/bot-lab.html)** (source of the [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)),
+Each GIF is captured from the interactive **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](Bot/bot-lab.html) · [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)),
 which runs a compact copy of the bot brain: detection meter, the goal ladder every 0.25 s, reaction time, Fitts flicks with a
 minimum-jerk path, 125 ms lag on your velocity, bursts and recoil heat. The player (orange) follows a script; the bot (blue) does
 not. Regenerate with `python Tools/make_bot_lab_gifs.py` (headless Edge renders the page itself, so the GIFs match the artifact).
@@ -176,7 +176,7 @@ high and, once it reached the spot, straight up. Noise positions are now snapped
 around the spot every 1.1 to 2.1 s. Further away, search gaze is limited to about 10° up and 22° down
 (`BotController.UpdateAim`).
 
-The [Bot Lab](Bot/bot-lab.html) simulation uses the same presets, detection speeds and composure terms.
+The **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([source](Bot/bot-lab.html)) simulation uses the same presets, detection speeds and composure terms.
 
 ---
 
@@ -236,7 +236,7 @@ Rather than tuning purely by hand or literature constants alone, `HumanLike` and
 
 ![How Claude, Gemini, Copilot, and Codex collaborate through AGENT_COORDINATION.md](Media/bot/ai-4agent-workflow.gif)
 
-See the full documented multi-agent engineering story, model quality ledger charts, and research spec index in [`Docs/AI_Collaboration/README.md`](AI_Collaboration/README.md) and interactively in part 3 of [`Docs/Bot/bot-lab.html`](Bot/bot-lab.html#part-built).
+See the full documented multi-agent engineering story, model quality ledger charts, and research spec index in [`Docs/AI_Collaboration/README.md`](AI_Collaboration/README.md) and interactively in part 3 of **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([source](Bot/bot-lab.html)).
 
 ---
 

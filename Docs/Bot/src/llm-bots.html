@@ -58,12 +58,12 @@ footer { color: var(--muted); font-size: 13px; }
 
 <div class="wrap">
   <header style="display:grid;gap:10px">
-    <div class="eyebrow">Lead Rush II · build 11.26.26.1 · read from the code, not from earlier docs</div>
+    <div class="eyebrow">Lead Rush II · build 11.26.26.1 &amp; session 2_bqnq (11-29) · read from code &amp; logs</div>
     <h1>How the LLM bots work, and what the logs say about them</h1>
-    <p class="lede">The bots always aim, move and shoot with LR2's own code, every frame. The LLM is a squad leader on a radio: every few seconds it reads what the team has seen and sends orders back. This page describes that loop as the code runs it, the failure rates measured in real logs, what changed on 11-26, and which study numbers to trust.</p>
+    <p class="lede">The bots always aim, move and shoot with LR2's own code, every frame. The LLM is a squad leader on a radio: every few seconds it reads what the team has seen and sends orders back. This page describes that loop as the code runs it, the failure rates measured across real logs (including the 192-call <code>2_bqnq</code> player session), how each mode diverges, and how HLI scores them.</p>
     <div class="chips">
       <span class="chip">Groq free tier</span><span class="chip">openai/gpt-oss-20b first</span><span class="chip">orders every 5 to 18 s</span>
-      <span class="chip ok">fair play: team-seen info only</span><span class="chip bad">43 % of calls rate-limited (11-24)</span>
+      <span class="chip ok">fair play: team-seen info only</span><span class="chip warn">11-29 (2_bqnq): 73.4% OK · 25.0% 429</span>
     </div>
   </header>
 
@@ -100,10 +100,40 @@ footer { color: var(--muted); font-size: 13px; }
     <h2>What the request logs showed</h2>
     <div class="legend"><span><i style="background:var(--ok)"></i>answered</span><span><i style="background:var(--warn)"></i>HTTP 429 rate limit</span><span><i style="background:var(--bad)"></i>other failure (bad JSON, refused model)</span></div>
     <div class="bars">
+      <div class="bar"><span>Player session 2_bqnq, 11-29 (3 LLM modes, FFA)</span><span class="track"><span class="seg ok" style="width:73.4%"></span><span class="seg warn" style="width:25.0%"></span><span class="seg bad" style="width:1.6%"></span></span><span class="n">192 calls</span></div>
       <div class="bar"><span>Developer session, 11-24 18:40-18:56 (3 LLM bots, FFA)</span><span class="track"><span class="seg ok" style="width:51.7%"></span><span class="seg warn" style="width:42.6%"></span><span class="seg bad" style="width:5.7%"></span></span><span class="n">176 calls</span></div>
       <div class="bar"><span>Bench M1-M8, 11-23 (Commander, 4v4)</span><span class="track"><span class="seg ok" style="width:34.8%"></span><span class="seg warn" style="width:15.2%"></span><span class="seg bad" style="width:50.0%"></span></span><span class="n">92 calls</span></div>
     </div>
-    <p>In the developer's session 91 calls were answered, 75 hit the free tier's tokens-per-minute limit and 10 failed otherwise. In the bench, 45 of the 92 calls came back as cut-off JSON: gpt-oss reasons before it answers, and at its default effort the reasoning used up the 700-token budget. Sources: the <code>llm_*.jsonl</code> request logs in the player data folder and the bench logs.</p>
+    <p>In <code>2_bqnq</code> (11-29), <b>141 of 192 calls (73.4%)</b> succeeded after <code>reasoning_effort:"low"</code> stopped <code>gpt-oss-20b</code> CoT truncation, up from 51.7% (11-24) and 34.8% (11-23). However, <b>48 calls (25.0%) still hit HTTP 429</b> on Groq's free tier across fast TacticalMicro/AvatarPilot polling (only 3 other errors in <code>m02</code>). Sources: local <code>llm_*.jsonl</code> logs.</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Session 2_bqnq (2026-11-29)</div>
+    <h2>Player vs All Bots, 3-Mode Divergence &amp; How HLI Scores Them</h2>
+    <p class="lede">5 Free-For-All matches (28,774 alive human ticks at 50 Hz) pitted the developer against pre-<code>B183</code> <code>HumanLike</code> (<code>m01</code> Deadsector), <code>LLM:AvatarPilot</code> (<code>m02</code> TestRange), <code>DumbRobotic</code> (<code>m03</code> Saltworks), <code>LLM:TacticalMicro</code> (<code>m04</code> Deadsector), and <code>LLM:Commander</code> (<code>m05</code> Foundry):</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Class (Map)</th><th>Rating</th><th>K/D</th><th>Acc %</th><th>Still Hands</th><th>Fire Spd</th><th>Crouch %</th><th>Idle %</th><th>HLI (10f C2ST)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Human (Developer)</b><br><span class="mono">5 maps</span></td><td class="num">Ref</td><td class="num">1.57</td><td class="num">17.8%</td><td class="num"><b>35.2%</b></td><td class="num">0.59 m/s</td><td class="num">0.9%</td><td class="num">21.0%</td><td class="num"><b>96.4%</b> (0.446)</td></tr>
+        <tr><td><b>HumanLike</b><br><span class="mono">Deadsector m01</span></td><td class="num">68</td><td class="num">0.97</td><td class="num">24.8%</td><td class="num">2.8%</td><td class="num">1.72 m/s</td><td class="num">1.7%</td><td class="num">11.4%</td><td class="num"><b>60.8%</b> (0.805)</td></tr>
+        <tr><td><b>LLM:Commander</b><br><span class="mono">Foundry m05</span></td><td class="num">61</td><td class="num">0.81</td><td class="num">19.7%</td><td class="num">2.9%</td><td class="num">1.54 m/s</td><td class="num">0.6%</td><td class="num"><b>37.3%</b></td><td class="num" rowspan="3" style="vertical-align:middle;"><b>54.9%</b> combined<br>(0.878)<br><span style="color:var(--muted);font-size:12px;">Timing 40.5%</span></td></tr>
+        <tr><td><b>LLM:TacticalMicro</b><br><span class="mono">Deadsector m04</span></td><td class="num">68</td><td class="num">0.73</td><td class="num">21.0%</td><td class="num">2.7%</td><td class="num">1.71 m/s</td><td class="num"><b>28.2%</b></td><td class="num">29.7%</td></tr>
+        <tr><td><b>LLM:AvatarPilot</b><br><span class="mono">TestRange m02</span></td><td class="num">65</td><td class="num">0.72</td><td class="num">20.0%</td><td class="num">2.6%</td><td class="num">1.72 m/s</td><td class="num"><b>40.6%</b></td><td class="num">22.6%</td></tr>
+        <tr><td><b>DumbRobotic</b><br><span class="mono">Saltworks m03</span></td><td class="num"><b>0</b></td><td class="num"><b>1.10</b></td><td class="num"><b>41.3%</b></td><td class="num">0.3%</td><td class="num">2.03 m/s</td><td class="num">0.0%</td><td class="num">5.1%</td><td class="num"><b>46.7%</b> (0.850)</td></tr>
+      </tbody>
+    </table></div>
+    <div class="cols">
+      <div class="card"><h3>Why every mode played differently</h3><ul>
+        <li><b>You vs all pre-fix bots (13-feature AUC 0.997–0.999):</b> you rested the mouse on 35.2% of alive ticks (bots 0.3–2.9%), braked to shoot (0.59 vs 1.54–2.03 m/s), and sprayed 13.8 shots (bots 4.9–5.7). <code>B183</code> fixes these System 1 tells.</li>
+        <li><b>Same-map Deadsector proof (m01 vs m04, AUC 0.738):</b> TacticalMicro cut speed and jumped crouch from 1.7% to 28.2% while emitting 21 <code>frag</code> utilities.</li>
+        <li><b>Commander vs AvatarPilot (AUC 0.890):</b> Commander camped corners via <code>HoldPosition</code> (37.3% idle, 0.6% crouch); AvatarPilot emitted 36 <code>crouch_peek</code> chunks (40.6% crouch).</li>
+      </ul></div>
+      <div class="card"><h3>How HLI caught DumbRobotic (46.7%) &amp; LLM crouch</h3><ul>
+        <li><b>Formula:</b> <code>0.20·Move + 0.25·Aim + 0.15·Recoil + 0.15·Timing + 0.25·C2ST</code> (50% = BotPrize Turing bar).</li>
+        <li><b>DumbRobotic failed despite 1.10 K/D:</b> linear slew hurt flick dynamics (Aim 36.1%), instant 0.730° recoil snap halved Recoil (51.5%), and zero crouch / 5.8% ADS lowered Timing (46.2%) &rarr; <b>46.7% FAIL</b>.</li>
+        <li><b>LlmEnhanced scored 54.9% (below HumanLike 60.8%):</b> stronger Move (79.1%) and Aim (52.2%) were offset by Groq copying crouch prompts (20.7% all-tick crouch vs Human 0.7%), dropping Timing to <b>40.5%</b>.</li>
+      </ul></div>
+    </div>
   </section>
 
   <section>
@@ -144,5 +174,5 @@ footer { color: var(--muted); font-size: 13px; }
     </ul>
   </section>
 
-  <footer>Code: <code>Assets/LR2/Runtime/AI/LLM/LLMCommander.cs</code>, <code>GroqClient.cs</code>; settings in <code>LR2Settings.cs</code>. Board rows B127, B149, B151, B168. The older animated page (<code>Docs/Bot/llm-architecture.html</code>) shows the maneuvers well but repeats the study claims above.</footer>
+  <footer>Code: <code>Assets/LR2/Runtime/AI/LLM/LLMCommander.cs</code>, <code>GroqClient.cs</code>; settings in <code>LR2Settings.cs</code>. Board rows B127, B149, B151, B168, B183, B184. For live synchronized 3-mode command/response animations, <code>2_bqnq</code> pairwise C2ST matrices, and interactive HLI worked examples see <a href="llm-architecture.html">Docs/Bot/llm-architecture.html</a>.</footer>
 </div>

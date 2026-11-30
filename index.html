@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lead Rush II — Interactive Labs &amp; Research Reports</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Saira+Condensed:wght@600;700&display=swap">
+<style>
+:root {
+  --bg: #eef0e9; --panel: #fbfcf8; --raised: #dde2d7; --line: #b9c2b5; --ink: #141b17;
+  --muted: #505c54; --accent: #c4501b; --bot: #2563eb; --good: #1f7a3d;
+  --display: "Saira Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c100e; --panel: #141a17; --raised: #1c2420; --line: #2f3b34; --ink: #e5ebe4;
+    --muted: #98a69d; --accent: #ff8c3b; --bot: #60a5fa; --good: #4ade80; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c100e; --panel: #141a17; --raised: #1c2420; --line: #2f3b34; --ink: #e5ebe4;
+  --muted: #98a69d; --accent: #ff8c3b; --bot: #60a5fa; --good: #4ade80; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: hidden; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); padding: 28px 16px 56px; }
+.wrap { max-width: 1060px; margin: 0 auto; display: grid; gap: 26px; }
+.hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.12; }
+h1 { font-size: clamp(28px, 4.4vw, 44px); }
+h2 { font-size: 24px; }
+.eyebrow { font: 600 11.5px/1.2 var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.lead { color: var(--muted); max-width: 76ch; margin: 6px 0 0; }
+button { font: 600 12.5px var(--body); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 10px; align-content: space-between; }
+.card h3 { font-size: 21px; }
+.card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.tag { display: inline-block; font: 600 11px/1 var(--mono); padding: 4px 8px; border-radius: 999px; background: var(--raised); color: var(--ink); text-transform: uppercase; margin-bottom: 6px; }
+.cta { display: inline-block; text-decoration: none; font: 600 13px var(--body); padding: 8px 13px; border-radius: 6px; background: var(--accent); color: var(--bg); }
+.cta-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sublink { font: 500 12px var(--mono); color: var(--bot); text-decoration: none; }
+.sublink:hover { text-decoration: underline; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+ul.links { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+ul.links a { color: var(--bot); text-decoration: none; font-weight: 500; }
+ul.links a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hdr">
+    <div>
+      <div class="eyebrow">Lead Rush II · Unity 6 HDRP · Interactive Web Labs &amp; Reports</div>
+      <h1>Lead Rush II — Interactive Artifact &amp; Research Hub</h1>
+      <p class="lead">Open any interactive simulator, live 3-mode LLM bot theater, HLI calculator, or weapon rig field report directly in your browser.</p>
+    </div>
+    <button id="themeBtn" type="button">Toggle Light / Dark</button>
+  </header>
+
+  <section>
+    <div class="eyebrow">Interactive HTML Labs</div>
+    <div class="grid">
+      <article class="card">
+        <div>
+          <span class="tag" style="color:var(--accent)">Featured · 2_bqnq + 3-Mode Theater + HLI</span>
+          <h3>LLM Bots &amp; Session <code>2_bqnq</code> Lab</h3>
+          <p style="margin-top:6px;">Plain-English dual-brain guide, synchronized 60 FPS animations of Groq commands &amp; bot responses across Commander / TacticalMicro / AvatarPilot, step-by-step HLI worked examples + calculator, and player vs all-bot 6&times;6 divergence matrices.</p>
+        </div>
+        <div class="cta-row">
+          <a class="cta" href="Docs/Bot/llm-architecture.html">Open Interactive Lab</a>
+          <a class="sublink" href="Docs/AI_Collaboration/LLM_BOT_STUDY.md">Study Doc</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="tag">Code-Grounded Wire Audit</span>
+          <h3>LR2 LLM Bots (Code &amp; Logs)</h3>
+          <p style="margin-top:6px;">Compact code walkthrough of <code>LLMCommander</code> + <code>GroqClient</code>, stacked request outcome bars across 11-23, 11-24, and 11-29 (<code>2_bqnq</code> 73.4% OK), and caveats for M1–M8.</p>
+        </div>
+        <div class="cta-row">
+          <a class="cta" href="Docs/Bot/llm-bots.standalone.html">Open LLM Bots Audit</a>
+          <a class="sublink" href="Docs/Guides/LLM_BOT_IMPLEMENTATION.md">C# Guide</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="tag" style="color:var(--good)">8 Playable Scenarios + Dev Fit</span>
+          <h3>LR2 Bot Lab</h3>
+          <p style="margin-top:6px;">Interactive sandbox running a compact copy of LR2's 60 Hz bot brain (detection meter, Fitts flicks, 125 ms velocity lag, ADAD strafing, CTF, agent ledger, and 11-29 developer fit).</p>
+        </div>
+        <div class="cta-row">
+          <a class="cta" href="Docs/Bot/bot-lab.html">Open LR2 Bot Lab</a>
+          <a class="sublink" href="Docs/LR2_Bot_Explainer.md">GIF Explainer</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <span class="tag" style="color:var(--bot)">Procedural Animation &amp; Sights</span>
+          <h3>LR2 Weapon IK Report</h3>
+          <p style="margin-top:6px;">Step-by-step procedural rig pipeline, 11-27 ADS timing curves, scope-in-eye &amp; rear iron sight clearance telemetry, and B125/B180 measurements.</p>
+        </div>
+        <div class="cta-row">
+          <a class="cta" href="Docs/Animation/weapon-ik-report.standalone.html">Open Weapon IK Report</a>
+          <a class="sublink" href="Docs/Research/HUMAN_LIKENESS_EVALUATION.md">HLI Research</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="eyebrow">Markdown Reports &amp; Repository</div>
+    <h2>Key Research &amp; Coordination Pages</h2>
+    <ul class="links">
+      <li><a href="README.md">README — Project Overview, Numbers &amp; Media</a></li>
+      <li><a href="Docs/AI_Collaboration/LLM_BOT_STUDY.md">LLM Bot Study — How Groq Bots Work + 2_bqnq Comparison + M1–M8</a></li>
+      <li><a href="Docs/Research/HUMAN_LIKENESS_EVALUATION.md">Human-Likeness Evaluation — HLI Formula, Worked Examples &amp; B183 Fit</a></li>
+      <li><a href="Docs/Guides/LLM_BOT_IMPLEMENTATION.md">LLM Bot Implementation — C#, GroqClient &amp; CLI Reference</a></li>
+      <li><a href="Docs/AI_Collaboration/ARTIFACTS.md">Artifacts Index — Live Rendered Links &amp; Rebuild Steps</a></li>
+    </ul>
+  </section>
+</div>
+<script>
+document.getElementById("themeBtn").onclick = () => {
+  const r = document.documentElement;
+  const dark = r.getAttribute("data-theme")==="dark" || (!r.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-theme", dark ? "light" : "dark");
+};
+</script>
+</body>
+</html>

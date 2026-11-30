@@ -6,7 +6,7 @@
 - **Telemetry Schema & `Data/` Layout:** [`DATA_COLUMNS.md`](DATA_COLUMNS.md)
 - **Offline Analyzer & Curve Fitter:** [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experiment_session.py)
 - **Data-Driven Bot Profile Loader:** [`HumanBehaviorProfile.cs`](../../Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs)
-- **Interactive Visualization Lab (Maneuvers + Heatmaps):** [`Docs/Bot/llm-architecture.html`](../Bot/llm-architecture.html)
+- **Interactive Visualization Lab (Live 3-Mode Animations + HLI Worked Examples & Calculator + `2_bqnq` Matrix):** **[Open Live Rendered `llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)) · **[Live Rendered `llm-bots.standalone.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([source](../Bot/llm-bots.standalone.html))
 
 ---
 
@@ -35,17 +35,48 @@ Simply matching **K/D ratio (`~1.0`) and shot accuracy (`~22%`)** does **not** p
 
 ---
 
-## 3. Composite Human-Likeness Index (`HLI`, 0–100%)
+## 3. Composite Human-Likeness Index (`HLI`, 0–100%) — How It Works With Worked `2_bqnq` Examples
 
-[`Tools/analyze_experiment_session.py`](../../Tools/analyze_experiment_session.py) evaluates any candidate bot distribution $Q$ against a reference class $P$ (`Human` player telemetry when present; split-half `HumanLike` during headless calibration) using five pillars:
+### Why K/D & Accuracy Alone Lie
+In `2_bqnq`, the negative-control bot **`DumbRobotic`** achieved a higher kill-death ratio (`1.10 K/D`) and higher shot accuracy (`41.3%`) than `HumanLike` (`0.97 K/D`, `24.8%` acc) and every `LLM` variant (`0.72–0.81 K/D`), **yet you rated `DumbRobotic` `0/100` in blind tests while rating `HumanLike` `68/100`**. Scoreboard K/D only measures *outcomes*, not *how* a player moves, aims, compensates recoil, or pauses between bursts.
+
+[`Tools/analyze_experiment_session.py`](../../Tools/analyze_experiment_session.py) evaluates any candidate bot distribution $Q$ against a reference class $P$ (`Human` player telemetry when present; split-half `HumanLike` during headless AI-vs-AI calibration) across five weighted pillars, benchmarked against the **2K BotPrize 50% Turing Bar**:
 
 $$\text{HLI}(Q \parallel P) = 0.20\,S_{\text{move}} + 0.25\,S_{\text{aim}} + 0.15\,S_{\text{recoil}} + 0.15\,S_{\text{timing}} + 0.25\,S_{\text{C2ST}}$$
 
-- **$S_{\text{move}}$ (`20%`):** 2D spatial occupancy **Sliced Wasserstein Distance (36 projections)** over active arena $(X, Z)$ coordinates + locomotion speed histogram **Jensen–Shannon Divergence (JSD)**.
-- **$S_{\text{aim}}$ (`25%`):** 2D target-relative crosshair error `(err_yaw_deg, err_pitch_deg)` Sliced Wasserstein Distance + flick `time_to_peak_frac` Wasserstein alignment + angular error spread parity.
-- **$S_{\text{recoil}}$ (`15%`):** Mean voluntary downward compensation (`raw_pulldown_pitch`) parity across burst shots + shot-per-burst depth distribution JSD.
-- **$S_{\text{timing}}$ (`15%`):** First-shot visuomotor reaction time Wasserstein-1 distance (`TARGET_ACQUIRED -> FIRST_SHOT_ON_TARGET`) + combat ADS and crouch duty differences.
-- **$S_{\text{C2ST}}$ (`25%`):** **5-fold stratified L2-regularized Logistic Regression Classifier Two-Sample Test** trained over non-overlapping `2.0 s` windows (`mean_speed, strafe_flip_hz, crouch_duty, mean_ang_vel, p95_ang_vel, ang_jerk, aim_err_std, ads_duty, fire_duty, dist_to_cover`), mapped via $100 \cdot \max(0, 1 - 2\max(0, \text{AUC}_{\text{CV}} - 0.5))$. A classifier stuck at chance (`AUC = 0.50`) yields **`100%` indistinguishable**.
+### Plain-English Guide + Exact Code Equations (`analyze_experiment_session.py`)
+
+| Pillar (Weight) | Plain-English Intuition | Exact Code Equation & Inputs |
+|---|---|---|
+| **$S_{\text{move}}$ (`20%`)** | *"Did the bot walk the same lanes at similar speed?"* Picture your arena coordinates as a pile of sand: **SWD** (Sliced Wasserstein over `36` compass slices) measures the minimum normalized effort to reshape the bot's spatial pile into yours; **JSD** measures mismatch across 16 speed bins (`0–8 m/s`). | $60\,e^{-\text{SWD}_{\text{move}} / 0.18} + 40\,(1 - \min(1, \text{JSD}_{\text{spd}}))$ *(SWD computed per same map & normalized by arena span)* |
+| **$S_{\text{aim}}$ (`25%`)** | *"Does the bot's crosshair scatter and flick speed curve look human?"* Checks 2D front-FOV aim error cloud `(err_yaw_deg, err_pitch_deg)` (`|yaw|<=55°`, `|pitch|<=45°`), flick asymmetry (`time_to_peak_frac` — humans peak fast around `~0.34`, Balabit), and spread width ($\sigma_{\text{ref}} = 11.79^\circ$). `DumbRobotic` linear slew floors `dTTP >= 0.24`. | $45\,e^{-\text{SWD}_{\text{aim}} / 0.25} + 35\,e^{-\Delta\text{TTP} / 0.16} + 20\,e^{-\text{SpreadPen} / 0.45}$ where $\text{SWD}_{\text{aim}} = \text{SWD}_{2\text{D}} / 10^\circ$, $\text{SpreadPen} = |\sigma_Q - \sigma_P| / \max(1, \sigma_P)$ |
+| **$S_{\text{recoil}}$ (`15%`)** | *"Does it pull down smoothly on shots 2+ and hold similar spray lengths?"* Compares downward pitch pull-down `raw_pulldown_pitch` (`Human = 0.3419°/shot`) and shot-index depth histogram (`1..15`). | $55\,e^{-|\text{pull}_Q - \text{pull}_P| / 0.25} + 45\,(1 - \min(1, \text{JSD}_{\text{burst}}))$ |
+| **$S_{\text{timing}}$ (`15%`)** | *"Does it react on a human curve and match ADS/crouch habits?"* Compares reaction time $W_1$ (`TARGET_ACQUIRED -> FIRST_SHOT_ON_TARGET`, `0.04–2.5 s`) plus total-tick ADS & crouch duty fractions (`Human`: `25.5%` ADS, `0.7%` crouch across all ticks; alive-only is `32.4% / 0.9%`). | $50\,e^{-W_1(\text{react}) / 0.18} + 50\,e^{-(|\text{ADS}_Q - \text{ADS}_P| + |\text{Crouch}_Q - \text{Crouch}_P|) / 0.25}$ |
+| **$S_{\text{C2ST}}$ (`25%`)** | *"Can a 5-fold machine-learning referee tell 2-second clips apart?"* Trains an L2 Logistic Regression classifier over **10 kinematics** (`mean_speed, strafe_flip_hz, crouch_duty, mean_ang_vel, p95_ang_vel, ang_jerk, aim_err_std, ads_duty, fire_duty, dist_to_cover`). Coin-flip `AUC = 0.50` = `100%` fooled; `0.75` = `50%`; `1.00` = `0%`. | $100 \cdot \max(0,\, 1 - 2\max(0,\, \text{AUC}_{5\text{fold}} - 0.50))$ |
+
+### Worked Numerical Examples From Your Real `2_bqnq` Telemetry (`--reference Human`)
+
+Plugging the exact measured distributions from all 5 matches of `2_bqnq` into the formulas above gives:
+
+| Class (Blind Rating) | Move (`×0.20`) | Aim & Flick (`×0.25`) | Recoil (`×0.15`) | Timing (`×0.15`) | C2ST `10f` (`×0.25`) | **Final HLI** |
+|---|---:|---:|---:|---:|---:|---:|
+| **`Human`** *(Split-half odd vs even ticks)* | `SWD 0.0002`, `JSD 0.0001` → **`99.9%`** (`+19.99`) | `SWD 0.0059`, `dTTP 0.030`, `Pen 0.0` (`11.79°`) → **`93.0%`** (`+23.24`) | `0.3419°`, `JSD 0.050` → **`97.8%`** (`+14.66`) | `W1 0.040`, `25.5% / 0.7%` → **`90.0%`** (`+13.51`) | `AUC 0.446` (`n=334`) → **`100.0%`** (`+25.00`) | **`96.4%`** *(Noise ceiling)* |
+| **`HumanLike`** *(Blind `68/100`)* | `SWD 0.0841`, `JSD 0.1044` → **`73.4%`** (`+14.68`) | `SWD 0.2516`, `dTTP 0.1089`, `Pen 0.1277` (`13.29°`) → **`49.2%`** (`+12.31`) | `0.3409°`, `JSD 0.0638` → **`96.9%`** (`+14.54`) | `W1 0.1184`, `32.0% / 1.5%` → **`63.3%`** (`+9.50`) | `AUC 0.805` (`n=232`) → **`39.0%`** (`+9.75`) | **`60.8%`** *(PASS ≥ 50%)* |
+| **`LlmEnhanced`** *(Blind `61–68/100`)* | `SWD 0.0601`, `JSD 0.0968` → **`79.1%`** (`+15.82`) | `SWD 0.2373`, `dTTP 0.0896`, `Pen 0.1363` (`13.39°`) → **`52.2%`** (`+13.05`) | `0.3648°`, `JSD 0.0634` → **`92.3%`** (`+13.85`) | `W1 0.1147`, `37.3% / 20.7%` → **`40.5%`** (`+6.08`) | `AUC 0.878` (`n=741`) → **`24.5%`** (`+6.13`) | **`54.9%`** *(PASS ≥ 50%)* |
+| **`DumbRobotic`** *(Blind `0/100`, **`1.10 K/D`**)* | `SWD 0.0462`, `JSD 0.2192` → **`77.6%`** (`+15.52`) | `SWD 0.2678`, `dTTP 0.2400`, `Pen 0.1981` (`14.12°`) → **`36.1%`** (`+9.03`) | `0.7303°`, `JSD 0.1151` → **`51.5%`** (`+7.73`) | `W1 0.1318`, `5.8% / 0.0%` → **`46.2%`** (`+6.93`) | `AUC 0.850` (`n=166`) → **`30.0%`** (`+7.50`) | **`46.7%`** *(FAIL < 50%)* |
+
+**Step-by-step worked trace on two contrasting examples:**
+1. **Why `DumbRobotic` failed (`46.7%` despite `1.10 K/D` & `41.3%` accuracy):**
+   - $S_{\text{move}} = 60\,e^{-0.0462/0.18} + 40(1-0.2192) = 46.42 + 31.23 = \mathbf{77.6\%} \times 0.20 = \mathbf{15.52\text{ pts}}$.
+   - $S_{\text{aim}} = 45\,e^{-0.2678/0.25} + 35\,e^{-0.24/0.16} + 20\,e^{-0.1981/0.45} = 15.41 + 7.81 + 12.88 = \mathbf{36.1\%} \times 0.25 = \mathbf{9.03\text{ pts}}$ (constant-speed slew triggered the `dTTP >= 0.24` non-saccadic floor!).
+   - $S_{\text{recoil}} = 55\,e^{-|0.7303 - 0.3419|/0.25} + 45(1-0.1151) = 11.64 + 39.82 = \mathbf{51.5\%} \times 0.15 = \mathbf{7.73\text{ pts}}$ (instant mechanical pitch snap).
+   - $S_{\text{timing}} = 50\,e^{-0.1318/0.18} + 50\,e^{-(|0.0582-0.2550|+|0.0-0.0072|)/0.25} = 24.04 + 22.21 = \mathbf{46.2\%} \times 0.15 = \mathbf{6.93\text{ pts}}$ (hip-fires everywhere: `5.8%` ADS vs `25.5%`, `0.0%` crouch).
+   - $S_{\text{C2ST}} = 100(1 - 2(0.850 - 0.500)) = \mathbf{30.0\%} \times 0.25 = \mathbf{7.50\text{ pts}}$.
+   - **Sum:** $15.52 + 9.03 + 7.73 + 6.93 + 7.50 = \mathbf{46.7\%}$ → **Caught by math, matching your `0/100` blind rating.**
+2. **Why `LlmEnhanced` (`54.9%`) scored *below* `HumanLike` (`60.8%`):**
+   - `LlmEnhanced` actually beat `HumanLike` on Movement (`79.1%` vs `73.4%`) and Aim (`52.2%` vs `49.2%`), **but** Groq copied prompt examples (`"stance":"crouch"`, `crouch_peek`) verbatim, inflating total crouch duty to `20.7%` (vs your `0.7%`) and early ADS to `37.3%` (vs `25.5%`). That single gap (`|0.373-0.255| + |0.207-0.007| = 0.317`) cut Timing to $50\,e^{-0.1147/0.18} + 50\,e^{-0.317/0.25} = 26.44 + 14.07 = \mathbf{40.5\%}$ (vs `HumanLike`'s `63.3%`) and gave the 10-feature C2ST classifier an easy tell (`AUC 0.878` vs `0.805`).
+
+> **Note — 10-Feature HLI C2ST vs 13-Feature Diagnostic C2ST:** Standard HLI above uses the **10 general kinematics** (`AUC 0.805–0.878`) so the index reflects broad movement/aim/recoil/timing parity. When Section 6 & `LLM_BOT_STUDY.md` add the three newly discovered `B183` tells (`zero_look_frac`, `idle_frac`, `off_combat_pitch_std`), the **13-feature Diagnostic Pairwise C2ST** separates your pre-`B183` opponents cleanly at **`AUC 0.997–0.999`**. Interact with all four worked examples + a live HLI calculator in **[Rendered `llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)**.
 
 ---
 
@@ -135,9 +166,28 @@ Measured on `2_bqnq` by Claude's two read-only analysts ([`specs/B183_aim.md`](.
 
 The rating link is weak: one session, five matches and one rating per match, so the ratings rank bot types, not single tells (Part E of the spec).
 
-### B. `2_bqnq` HLI Ranking vs. Blind Ratings & Merged `B183` Fit
+### B. `2_bqnq` HLI Ranking vs. Blind Ratings, 6-Group Player Comparison & Merged `B183` Fit
 
-Across all 5 matches in `2_bqnq`, the fixed analyzer aligned **HLI score ordering** with blinded `0–100` user ratings (`Human` `96.4%`, **`HumanLike` `60.8%`** [`rating 68`], `LlmEnhanced` `54.9%` [`ratings 61–68`], **`DumbRobotic` `46.7%`** [`rating 0`]). Key `HumanLike` vs. `2_bqnq` human defaults landed in `HumanBehaviorProfile.cs` and [`Data/Profiles/human_behavior_fit.json`](../../Data/Profiles/human_behavior_fit.json):
+Across all 5 matches in `2_bqnq`, the fixed analyzer aligned **HLI score ordering** with blinded `0–100` user ratings (`Human` `96.4%`, **`HumanLike` `60.8%`** [`rating 68`], `LlmEnhanced` `54.9%` [`ratings 61–68`], **`DumbRobotic` `46.7%`** [`rating 0`]). Splitting `LlmEnhanced` into its 3 individual matches (`Commander` `m05`, `TacticalMicro` `m04`, `AvatarPilot` `m02`) shows **both** the shared pre-`B183` System 1 gap (`0.997–0.999` 13-feature AUC against `Human`) and how each LLM integration mode altered combat behavior (`0.700–0.890` between modes; full breakdown + animated 3-mode comparison in [`LLM_BOT_STUDY.md`](../AI_Collaboration/LLM_BOT_STUDY.md) Section 2):
+
+| Class (Match / Map) | Blind Rating | K/D (K/D raw) | Acc % (HS %) | Alive Speed / Fire Med | Zero Look % | Crouch % (Alive) | Idle % (<0.3 m/s) | Burst Mean | Off-Combat Pitch SD | 13f AUC vs Human |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`Human` (Player, 5 maps)** | Ref | **1.57** (`58/37`) | 17.8% (1.2%) | `2.41 / 0.59 m/s` | **35.2%** | 0.9% | 21.0% | **13.8** | `4.22°` | `0.500` (Ref) |
+| **`HumanLike` (`m01` Deadsector)** | **68** | 0.97 (`32/33`) | 24.8% (11.8%) | `2.55 / 1.72 m/s` | 2.8% | 1.7% | 11.4% | 4.9 | `1.14°` | **`0.997`** (`d=-2.86`) |
+| **`LLM:Commander` (`m05` Foundry)** | 61 | 0.81 (`25/31`) | 19.7% (4.9%) | `1.59 / 1.54 m/s` | 2.9% | 0.6% | **37.3%** | 5.0 | `1.69°` | **`0.997`** (`d=-2.83`) |
+| **`LLM:TacticalMicro` (`m04` Deadsector)** | **68** | 0.73 (`22/30`) | 21.0% (3.6%) | `1.65 / 1.71 m/s` | 2.7% | **28.2%** | 29.7% | 5.0 | `1.15°` | **`0.998`** (`d=-2.86`) |
+| **`LLM:AvatarPilot` (`m02` TestRange)** | 65 | 0.72 (`23/32`) | 20.0% (13.1%) | `1.97 / 1.72 m/s` | 2.6% | **40.6%** | 22.6% | 5.7 | `1.10°` | **`0.998`** (`d=-2.87`) |
+| **`DumbRobotic` (`m03` Saltworks)** | **0** | 1.10 (`23/21`) | **41.3%** (11.3%) | `2.95 / 2.03 m/s` | 0.3% | 0.0% | 5.1% | 5.3 | **`8.64°`** | **`0.999`** (`d=-3.15`) |
+
+| `2_bqnq` Player vs All Bots Summary | `6 × 6` Pairwise C2ST Divergence Matrix |
+|---|---|
+| ![2_bqnq Player vs All Bots Summary](../Media/experiments/bqnq_player_vs_all_bots_summary.png) | ![6x6 Pairwise C2ST Matrix](../Media/experiments/bqnq_pairwise_divergence_matrix.png) |
+
+| `2_bqnq` Movement Heatmaps | `2_bqnq` Aim & Flick Heatmaps | `2_bqnq` Recoil Pull-Down | `2_bqnq` HLI Scorecard |
+|---|---|---|---|
+| ![2_bqnq Movement Heatmaps](../Media/experiments/bqnq_heatmap_movement_comparison.png) | ![2_bqnq Aim and Flicks](../Media/experiments/bqnq_heatmap_aim_and_flicks.png) | ![2_bqnq Recoil](../Media/experiments/bqnq_heatmap_recoil_pulldown.png) | ![2_bqnq HLI Scorecard](../Media/experiments/bqnq_human_likeness_scorecard.png) |
+
+Key `HumanLike` vs. `2_bqnq` human defaults landed in `HumanBehaviorProfile.cs` and [`Data/Profiles/human_behavior_fit.json`](../../Data/Profiles/human_behavior_fit.json):
 
 | Parameter Group | Merged `B183` Default (`HumanLike` & `HumanFitted`) | Source Basis (`2_bqnq` Summary) |
 |---|---|---|
@@ -147,10 +197,12 @@ Across all 5 matches in `2_bqnq`, the fixed analyzer aligned **HLI score orderin
 | **Recoil & Burst Cadence** | `recoilLagSec = 0.16 s`, `recoilCompGain = 0.85` ADS / `0.95` hip; `burstMean = 13.8` ADS / `9.7` hip / `7.0` close, `burstPauseSec = 0.80 s` (`sigma = 0.90`); `reloadAmmoFrac = 0.45` (`reloadWhileVisibleProb = 0.38`) | Sum-ratio pull-down (`n=115` ADS bursts), `max(shot_idx)` (`n=134` bursts, `1,853` shots), voluntary reloads (`n=66`) |
 | **ADS, Movement & Hit Response** | Soft ADS `P(ADS\|fire) = 0.94 / (1 + exp(-0.6·(d - 5.5)))`, `adsLeadMedianSec = 0.15 s`, `adsHoldIdleProb = 0.18`; `stopToShootProb = 0.55` (`keyReleaseLeadSec = 0.25 s`); `strafeSwitchHz = 0.52`, `crouchDuty = 0.01`, `hurtStrafeFlipProb = 0.73`, `hurtCrouchProb = 0.0`, `sprintShareNoCombat = 0.19`, `preferredRangeMeters = 20.0 m` | In-FOV distance bins (`n=8,246`), firing slowdown (`0.97 m/s` vs `2.41 m/s` move), quantized WASD, zero-gap ADAD (`n=28,774`) |
 
-### C. Post-Fix Verification (`B183` Bench #3, `LR2_Saltworks`)
+### C. Post-Fix Verification (`B183` 3×120 s Validation Benches, `LR2_Saltworks`)
 
-> **Status (11-29, board row `B183` and ledger `D153`): reopened for accuracy.** Claude's re-review (17:33) confirmed the review fixes but found that the human-fit bots' accuracy fell from 21-28 % on Gemini's first bench (07:11) to 3-5 % after the fixes (bench 2: Hardened 4.9 %, Recruit 2.9 %, Regular 4.4 %; bench 3 below: Hardened 5.1 %, Regular 5.4 %), with twice the shots. The developer hits 15-18 % (board row `B183`). The likely cause is the mid-spray hold, which keeps firing up to 2.3 times the aim tolerance through 14-round sprays. Gemini is fixing it (board request `R33`); the HLI numbers below were measured before that fix. Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
+> **Status (11-30, board row `B183`, ledger `G74`): `READY FOR REVIEW`.** After resolving the `D153` accuracy regression (Claude's `11.29.26.1` mid-spray hold narrowing `3.6x -> 1.5x` and `EndBurstEarly`) and Gemini's `R33`/`R34` fixes in `BotController.cs` (stop-to-shoot brake & hurt-strafe unfreeze, `flickShot` current-aim check, implicit Euler spring, velocity-extrapolated intermittent tracking, moderate CQB scatter clamp `6.2/3.6`, `fitTol <= 10.0`, `burstPause` `0.50/0.28`, tightened match-start `_aimHeightBiasDeg` `0.45 ± 0.30` / `0.08 m` clamp, and monotonic per-tier `REC/REG/HRD/VET` scatter/capsule tuning), three consecutive 120 s visible `LR2_Saltworks` benches passed all `12–25%` tier accuracy, team-parity, zero-error, recoil, and HLI separation gates with `DumbRobotic` untouched.
 
-Re-verified after R31 fixes (`75 s` visible `LR2_Saltworks` match, `11,392` logged `Ticks` across `61` columns at `18.65 Hz` measured, `DAMAGE_TAKEN n=161` with `min_hp = 0.0`, `0` runtime errors, `0` weapon flips or ADS jitter flags):
-- **Active Firing Across All Tiers (No Locked Bots):** All four `HumanLike` tiers engaged and fired (`Recruit` `23/110 = 20.9%`, `Regular` `6/111 = 5.4%`, `Hardened` `6/118 = 5.1%`, `Veteran` `14/129 = 10.9%` -> `49/468 = 10.5%`), while `DumbRobotic` remained untouched (`112/462 = 24.2%`, `0.00%` crouch, `0.0%` non-combat sprint).
-- **Kinematic & Behavioral Separation (`HumanLike` vs. `DumbRobotic`):** `HumanLike` scored **`84.5%` overall HLI** (`Move 96.7%`, `Aim 69.7%`, `Recoil 97.8%`, `Timing 90.0%`, `C2ST 78.4%` at `AUC 0.608`) against **`62.4%`** for `DumbRobotic` (`C2ST 59.3%` at `AUC 0.704`), with `zero_look` rising to **`17.7%`** vs `1.1%` (`DumbRobotic`), `observedFireSpeedMps = 1.17 m/s`, `crouchDuty = 1.60%` vs `0.00%`, non-combat sprint `8.1%` vs `0.0%`, `recoilCompGain = 0.472` (`recoilLagSec = 0.182 s`), and `HumanLike` ADS bursts (`max(is_ads) == 1`, `n=53`) averaging `7.17` shots (`>= 4`-shot sustained sprays `9.78`, overall `n=81` `mean = 5.78` / `max = 30` with close-range hip/LOS breaks).
+| Bench Run | Bravo Archetype | `REC` (`hits/shots`) | `REG` (`hits/shots`) | `HRD` (`hits/shots`) | `VET` (`hits/shots`) | Team Score (`Alpha–Bravo`) | Bravo ADS Recoil `comp_ratio` | `zero_look` (Bravo vs Dumb) | HLI / C2ST AUC (Bravo vs Dumb) | Runtime Errors & Flip Audit |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `LR2_B183_bench35` | `HumanLike` | `19.5%` (`25/128`) | `16.9%` (`36/213`) | `20.2%` (`34/168`) | `24.9%` (`46/185`) | `32 – 28` | `+0.749` (`n=623`) | `15.9%` vs `0.6%` | **`91.1%`** (`0.526`) vs `59.0%` (`0.768`) | `0` err; `spikes1f=0`, `sustainedJumps=0`, `relinks=0`, `maxCalibDrift=0.0deg`, `adsJitter=0` |
+| `LR2_B183_bench36` | `HumanLike` | `23.3%` (`34/146`) | `21.2%` (`33/156`) | `18.8%` (`33/176`) | `22.1%` (`33/149`) | `31 – 27` | `+0.767` (`n=553`) | `16.1%` vs `0.7%` | **`92.9%`** (`0.453`) vs `59.4%` (`0.765`) | `0` err; `spikes1f=0`, `sustainedJumps=0`, `relinks=0`, `maxCalibDrift=0.0deg`, `adsJitter=1` |
+| `LR2_B183_bench37` | `HumanFitted` | `14.4%` (`25/174`) | `22.9%` (`52/227`) | `20.4%` (`46/226`) | `14.1%` (`36/256`) | `30 – 30` | `+0.810` (`n=827`) | `11.2%` vs `0.9%` | **`92.7%`** (`0.522`) vs `56.9%` (`0.824`) | `0` err; `spikes1f=0`, `sustainedJumps=0`, `relinks=0`, `maxCalibDrift=0.0deg`, `adsJitter=7/9632` (`0.073%`, max `16deg` during `p99=96.8ms` hitches) |

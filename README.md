@@ -22,25 +22,32 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 - Bullets land on the sight: Kinemation's own ADS centres every sight within 4 px at 1080p, and shots use the current frame's aim.
 - Iron sights work on every gun (the FAL had none, the MK18 had no rear sight); the AK-12 is the default rifle.
 - The optic no longer slides into your eye while firing, bots take the same recoil as you, and a scripted run through every stance (sprint, crouch, prone, jump, slide, deaths and respawns) shows no pops or state leaks.
-- Kinemation's own code is back to the vendor version (plus four small, documented patches), the menu and calm music got a warmer, hand-played "focus" layer, and the LLM bots got reliability fixes. See [Weapon IK](Docs/Animation/weapon-ik-report.standalone.html) and the [board](AGENT_COORDINATION.md) rows B161-B170.
+- Kinemation's own code is back to the vendor version (plus four small, documented patches), the menu and calm music got a warmer, hand-played "focus" layer, and the LLM bots got reliability fixes. See **[Rendered Weapon IK](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html)** ([source](Docs/Animation/weapon-ik-report.standalone.html)) and the [board](AGENT_COORDINATION.md) rows B161-B170.
+
+> **Interactive Web Labs & Artifacts (Open Rendered Webpages Directly, Not Raw HTML):**
+> - **[LLM Architecture, 3-Mode Command Theater, HLI Calculator & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([source](Docs/Bot/llm-architecture.html))
+> - **[LR2 LLM Bots Audit (Code, 11-23 / 11-24 / 11-29 Wire Logs & `2_bqnq`)](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([source](Docs/Bot/llm-bots.standalone.html) · [Claude artifact](https://claude.ai/artifact/HhDwuywk5baY69hsUqXs9P))
+> - **[LR2 Bot Lab (8 Playable Scenarios + 11-29 Dev Fit)](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([source](Docs/Bot/bot-lab.html) · [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs))
+> - **[Weapon IK Report](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html)** ([source](Docs/Animation/weapon-ik-report.standalone.html) · [Claude artifact](https://claude.ai/artifact/A9w3NHWzNKcb5VJghzQhrg))
+> - *Root GitHub Pages Hub (`index.html` + `.nojekyll`) is included at repo root if GitHub Pages (`Settings -> Pages -> main / root`) is enabled.*
 
 > **Built by 4 AI agents.** One developer directs; **Claude Code** (`claude-opus-5-5`), **Antigravity ("Gemini")** (`gemini-4-hydrogen` / `orchestrator-neon` / `gemini-4-neon-high` / `argon`), **GitHub Copilot** (`gpt-5.6-luna`), and **OpenAI Codex** (`gpt-6`) write the code, verify metrics, and cross-review through a shared board. The full story — with prompts, token usage rankings (`B150`), live LLM bot benchmarks (`B149`), and data-driven human-likeness research (`B152–B158`):
 >
 > - **[How AI agents are building Lead Rush II](Docs/AI_Collaboration/README.md)** (includes per-model token usage ranking charts!)
-> - **[Human-Likeness Evaluation, Heatmaps & Equation Fitting](Docs/Research/HUMAN_LIKENESS_EVALUATION.md)** (Composite HLI, 5-fold C2ST Turing test & `C1–C3` 20 Hz heatmaps from `11.24.26.1`; the 11-29 fit to the developer's play in section 6)
+> - **[Human-Likeness Evaluation, HLI Worked Examples, Heatmaps & Equation Fitting](Docs/Research/HUMAN_LIKENESS_EVALUATION.md)** (how Composite HLI works with step-by-step `2_bqnq` examples, 5-fold C2ST Turing test & `B183` dev fit)
 > - **[Experimental `Data/` Folder & Zero-Stutter CSV Column Schema](Docs/Research/DATA_COLUMNS.md)** (`InvasionFramerate`-modeled `SessionState` / `SessionInfo` / `SessionLog` / `Ticks` / `Flicks` / `Recoil`)
-> - **[Interactive LLM Architecture, 9 Tactical Maneuvers & 20 Hz Heatmap Lab](Docs/Bot/llm-architecture.html)** (plain-English guide, 9 live key-pulsing animations & C1–C3 heatmaps)
+> - **[Interactive LLM Architecture, 3-Mode Theater, HLI & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](Docs/Bot/llm-architecture.html)) & **[LR2 LLM Bots Audit](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([HTML source](Docs/Bot/llm-bots.standalone.html))
 > - **[Who decided what: the developer's and the AI's decisions, feature by feature](Docs/AI_Collaboration/DECISION_PROVENANCE.md)**
-> - **[LLM Squad AI Study (`M1–M8` Live Groq Benchmark & Humanization Roadmap)](Docs/AI_Collaboration/LLM_BOT_STUDY.md)** (read its 11-26 note first: rate limits and unequal teams limit what it shows)
+> - **[LLM Squad AI Study (`2_bqnq` Player vs All Bots + 3-Mode Animations + `M1–M8`)](Docs/AI_Collaboration/LLM_BOT_STUDY.md)** (includes live Groq call breakdown & `6 × 6` C2ST root causes; read its 11-26 note before quoting `M1–M8`)
 > - **[How the LLM Bot Was Implemented (C# & Groq API Guide)](Docs/Guides/LLM_BOT_IMPLEMENTATION.md)**
 > - **[How the AI agents test Lead Rush II (QA process & pose/aim telemetry)](Docs/AI_Collaboration/QA_PROCESS.md)**
-> - **[LR2 Bot Lab](Docs/Bot/bot-lab.html)** (interactive; also a [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)) and the **[Bot explainer with GIFs](Docs/LR2_Bot_Explainer.md)**
+> - **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](Docs/Bot/bot-lab.html); also a [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)) and the **[Bot explainer with GIFs](Docs/LR2_Bot_Explainer.md)**
 >
 > Project documentation:
 >
 > - [Project history](Docs/PROJECT_HISTORY.md)
 > - [Tooling](Docs/TOOLING.md) (builds, QA, `aim-audit`, the bot debug HUD, command-line switches)
-> - [Weapon IK report](Docs/Animation/weapon-ik-report.standalone.html) (how the gun is held and aimed, with measurements)
+> - **[Rendered Weapon IK report](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html)** ([HTML source](Docs/Animation/weapon-ik-report.standalone.html) — how the gun is held and aimed, with measurements)
 > - [P3 + HDRP 17.5 Upscaler Benchmark Report](Docs/AI_Collaboration/specs/P3_Report.md)
 
 ### By the numbers
@@ -148,15 +155,17 @@ In-game captures, 1920 x 1080, build **`11.22.26.1` (`2026-11-22`)**.
 |---|---|
 | ![Deploy screen with loadout, map and bot team mode](Docs/Media/menu_deploy.png) | ![Graphics & HDRP upscaler settings page](Docs/Media/settings_graphics_v2.png) |
 
-### Dual-Tab Lobby & `11.24.26.1` 20 Hz Bot Research (`HumanLike` vs `LlmEnhanced` vs `DumbRobotic`)
+### Dual-Tab Lobby, `2_bqnq` Player-vs-All-Bots & 3-Mode LLM Command Research
 
 | `SKIRMISH` Tab (Casual Play + Type Steppers) | `EXPERIMENTS` Tab (N-Match Designer + `AI VS AI`) |
 |---|---|
 | ![Skirmish Lobby Tab](Docs/Media/lobby_skirmish_tab.png) | ![Experiments Lobby Tab](Docs/Media/lobby_experiments_tab.png) |
 
-| 20 Hz Spatial Occupancy Heatmaps | Composite Human-Likeness Index (`HLI`) Scorecard |
+| `2_bqnq` Player vs All Bots Summary (`HumanLike` / `LLM` / `DumbRobotic`) | Live 3-Mode Groq Commands & Bot Responses (`Commander` / `Micro` / `Pilot`) |
 |---|---|
-| ![Movement Heatmaps](Docs/Media/experiments/heatmap_movement_comparison.png) | ![HLI Scorecard](Docs/Media/experiments/human_likeness_scorecard.png) |
+| ![2_bqnq Player vs All Bots Summary](Docs/Media/experiments/bqnq_player_vs_all_bots_summary.png) | ![3-Mode LLM Commands and Bot Responses](Docs/Media/llm/llm_3modes_commands_response.gif) |
+
+*Deep dives:* **[HLI Formula & Worked `2_bqnq` Examples](Docs/Research/HUMAN_LIKENESS_EVALUATION.md)** · **[LLM Study (`2_bqnq` `6×6` C2ST + `M1–M8`)](Docs/AI_Collaboration/LLM_BOT_STUDY.md)** · **[Open Interactive LLM & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)**.
 
 ### How the bots behave
 
@@ -164,8 +173,8 @@ In-game captures, 1920 x 1080, build **`11.22.26.1` (`2026-11-22`)**.
 |---|---|
 | ![Bot armour breaks, it hunts, then walks to an ammo station](Docs/Media/bot/lab-6-armour-break-and-resupply.gif) | ![Bot leaves the lane and flanks a player who camps](Docs/Media/bot/lab-4-flank-a-camper.gif) |
 
-Eight scenarios run on a compact copy of the game's bot brain in the interactive **[LR2 Bot Lab](Docs/Bot/bot-lab.html)**
-(also a [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs), updated 11-29; its section 13.1 "Playing like the developer" shows the 11-29 fit). Since 11-18 it also holds the former Bot Brain page, in three parts: the bot
+Eight scenarios run on a compact copy of the game's bot brain in the interactive **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](Docs/Bot/bot-lab.html),
+also a [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs), updated 11-29; its section 13.1 "Playing like the developer" shows the 11-29 fit). Since 11-18 it also holds the former Bot Brain page, in three parts: the bot
 (detection and sightlines, the priority waterfall, pathfinding, Fitts flicks and the human miss pattern, strafe tracking,
 recoil, armour and resupply, presets and adaptive skill, the LLM hook), game modes (rotating CTF, chat orders) and how it
 was built (agent ledgers, protocol results, research specs). All eight scenarios as GIFs:
@@ -195,7 +204,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 - **Dual-Tab Lobby (`SKIRMISH` | `EXPERIMENTS`) & Spectator Bench (`Assets/LR2/Runtime/UI/SkirmishLobby.cs`, `ExperimentsTabView.cs`, `Game/ExperimentSession.cs`, `SpectatorCamera.cs`):** The main menu **PLAY** tile opens a two-tab lobby: **`SKIRMISH`** configures quick 2/3/4-way, Duel, or FFA matches with up to 20 bots (`TYPE`: `HUMAN` / `DUMB` / `LLM` / `FITTED`, `DIFF`, `TEAM`), while **`EXPERIMENTS`** hosts **`AI VS AI`** plus customizable N-match experimental protocols (Blind Mode, Order Randomization, `20/30/60 Hz` telemetry, JSON presets in `Data/Presets/`, and post-match 0–100% Turing ratings). The menu background cuts to slow-motion shots per screen (`World/MenuCinematic.cs`).
 - **`InvasionFramerate`-Modeled Zero-Stutter Telemetry & Equation Fitting (`ExperimentPaths.cs`, `ExperimentTelemetryRecorder.cs`, `Tools/analyze_experiment_session.py`):** Logs continuous `20–60 Hz` player + bot kinematics (`Ticks_*.csv`, `Events_*.csv`, `Flicks_*.csv`, `Recoil_*.csv`, `Summary_*.csv`, `Meta_*.json` with `frameDelivery` stats) into `<project|exe>/Data/Logs/<sessionId>_<runId>/` using pre-allocated buffers flushed off-thread behind `SAVING EXPERIMENT TELEMETRY`. `Tools/analyze_experiment_session.py` scores bots against humans on a **0–100% Human-Likeness Index (`HLI`)** + 5-fold C2ST Turing test and exports fitted equations to `Data/Profiles/human_behavior_fit.json` (`HumanBehaviorProfile.cs` -> `HumanFitted` clones).
 - **LLM Integration Depths (`Assets/LR2/Runtime/AI/LLM/`):** Supports `Commander` [Macro], `TacticalMicro` (stance/peek/burst/utility + `>= 3.2 s` reactive interrupts), and `AvatarPilot` [60 Hz Action Chunks] across **both team squads and solo 1v1 Duel / FFA matches** via **SETTINGS -> GAMEPLAY** or CLI flags (`-lr2LlmTeams`, `-lr2LlmMode`). Fog-of-war safe state (`LLMCommander.BuildState`); Groq API key resolves safely from `-lr2GroqKeyFile`, `GROQ_API_KEY`, or persistent `groq_api_key.txt` and is never logged or committed.
-- **Tactical Bot AI (`Assets/LR2/Runtime/AI/`):** Staggered line-of-sight & noise perception (`BotPerception.cs`), 4 Hz utility brain with cover retreat, disengaged-only `AmmoCrate` ammo/armour resupply (`B74b`), stealth/flank goals, hunting & squad following (`TacticalBotBrain.cs`), NavMesh locomotion with unstuck mantling, Fitts/ESTA/CSKnow/Aim Lab biomechanical aiming (`BotController.cs`), skill-matched **`DumbRobotic`** mechanical control bots (`B154`), **`HumanFitted`** data-driven clones (`B157`), `HumanLike` and `HumanFitted` defaults fitted to the developer's own play (`B183`), an `F3` bot debug HUD for AI vs AI (`B181`), Adaptive difficulty (`AdaptiveDifficultyTracker.cs`), and external commander hooks (`IBotDirectiveProvider`). Explore the interactive **[LLM Architecture, 9 Maneuvers & Heatmap Lab](Docs/Bot/llm-architecture.html)**, **[LR2 Bot Lab](Docs/Bot/bot-lab.html)**, or the **[Bot explainer with animated GIFs](Docs/LR2_Bot_Explainer.md)**.
+- **Tactical Bot AI (`Assets/LR2/Runtime/AI/`):** Staggered line-of-sight & noise perception (`BotPerception.cs`), 4 Hz utility brain with cover retreat, disengaged-only `AmmoCrate` ammo/armour resupply (`B74b`), stealth/flank goals, hunting & squad following (`TacticalBotBrain.cs`), NavMesh locomotion with unstuck mantling, Fitts/ESTA/CSKnow/Aim Lab biomechanical aiming (`BotController.cs`), skill-matched **`DumbRobotic`** mechanical control bots (`B154`), **`HumanFitted`** data-driven clones (`B157`), `HumanLike` and `HumanFitted` defaults fitted to the developer's own play (`B183`), an `F3` bot debug HUD for AI vs AI (`B181`), Adaptive difficulty (`AdaptiveDifficultyTracker.cs`), and external commander hooks (`IBotDirectiveProvider`). Explore the interactive **[Rendered LLM Architecture, 3-Mode Theater, HLI & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([source](Docs/Bot/llm-architecture.html)), **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([source](Docs/Bot/bot-lab.html)), or the **[Bot explainer with animated GIFs](Docs/LR2_Bot_Explainer.md)**.
 
 ---
 
@@ -265,7 +274,7 @@ Data/               # External runtime telemetry & fitted profiles (Presets/, Pr
 Docs/
 ├── AI_Collaboration/  # How the AI agents build the game: story, prompts, protocol, research log, token rankings, LLM study
 ├── Animation/         # weapon-ik-report.html (source) + .standalone.html (Weapon IK report)
-├── Bot/               # llm-architecture.html (9 maneuvers + 20 Hz heatmaps), bot-lab.html (Bot Lab; src/ holds the artifact sources), bot-brain.html (redirect)
+├── Bot/               # llm-architecture.html (LLM 3-mode theater, HLI lab, 2_bqnq), llm-bots.standalone.html, bot-lab.html (src/ holds the artifact sources), bot-brain.html (redirect)
 ├── Guides/            # LLM_BOT_IMPLEMENTATION.md
 ├── Media/             # README screenshots, lobby tabs, LLM charts & experiments/ 20 Hz heatmaps
 ├── Research/          # HUMAN_LIKENESS_EVALUATION.md & DATA_COLUMNS.md

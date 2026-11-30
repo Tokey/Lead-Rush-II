@@ -7,7 +7,7 @@ They coordinate through one Markdown file in the repo, [`AGENT_COORDINATION.md`]
 
 > **Updated (`2026-11-29`, pushed as `11.29.26.1`):** Step 10 below covers 11-19 to 11-29: solo stretches, then Claude and Gemini working in parallel again on a sight fix, a bot debug HUD and a bot fitted to the developer's own play ([what's new on 11-29](../Updates/2026-11-29.md)). The ledger counts and charts are regenerated through 11-29.
 >
-> **Earlier (`11.24.26.1`):** Now includes **Data-Driven Human-Likeness Research (`B152–B158`)** — **[Human-Likeness Evaluation & 20 Hz Heatmaps](../Research/HUMAN_LIKENESS_EVALUATION.md)** and **[External `Data/` Column Schema](../Research/DATA_COLUMNS.md)** — alongside **Per-Model Token Usage Ranking & Estimation (`B150`)**, **[Who decided what](DECISION_PROVENANCE.md)**, **[LLM Squad AI Study (`M1–M8` + `C1–C3`)](LLM_BOT_STUDY.md)**, **[LLM Bot C# Guide](../Guides/LLM_BOT_IMPLEMENTATION.md)**, and **[Interactive LLM, 9 Maneuvers & Heatmap Lab](../Bot/llm-architecture.html)**. All **287** traced features (`319` developer prompts / `329` archive sections, `106` bugs) live in [`data/`](data/).
+> **Earlier (`11.24.26.1`):** Now includes **Data-Driven Human-Likeness Research (`B152–B158`)** — **[Human-Likeness Evaluation, HLI Worked Examples & 20 Hz Heatmaps](../Research/HUMAN_LIKENESS_EVALUATION.md)** and **[External `Data/` Column Schema](../Research/DATA_COLUMNS.md)** — alongside **Per-Model Token Usage Ranking & Estimation (`B150`)**, **[Who decided what](DECISION_PROVENANCE.md)**, **[LLM Squad AI Study (`2_bqnq` + `M1–M8` + `C1–C3`)](LLM_BOT_STUDY.md)**, **[LLM Bot C# Guide](../Guides/LLM_BOT_IMPLEMENTATION.md)**, and **[Rendered Interactive LLM, 3-Mode Theater, HLI & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)). All **287** traced features (`319` developer prompts / `329` archive sections, `106` bugs) live in [`data/`](data/).
 
 This page tells that story with the real prompts, the real messages the agents left each other, and the numbers through **`2026-11-29`** (steps 1-9 cover the Nov 16-18 multi-agent protocol ramp in detail; step 10 summarises Nov 19-29).
 
@@ -24,7 +24,7 @@ This page tells that story with the real prompts, the real messages the agents l
 
 ![How AI agents collaborate through AGENT_COORDINATION.md](../Media/bot/ai-4agent-workflow.gif)
 
-> **Interactive Lab:** Open [`Docs/Bot/bot-lab.html`](../Bot/bot-lab.html#part-built) (part 3: *How it was built*) for the animated coordination graph, live Protocol v1 -> v2 -> v3 timeline, interactive ledger chart, and filterable research spec explorer.
+> **Interactive Lab:** Open **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](../Bot/bot-lab.html), switch to part 3: *How it was built*) for the animated coordination graph, live Protocol v1 -> v2 -> v3 timeline, interactive ledger chart, and filterable research spec explorer.
 
 ```mermaid
 flowchart LR

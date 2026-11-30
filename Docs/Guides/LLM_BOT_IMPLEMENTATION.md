@@ -1,5 +1,7 @@
 # How the LLM Bot Was Implemented — Lead Rush II Architecture Guide
 
+> **Interactive Rendered Companions (Open in Browser):** **[Live LLM Architecture, 3-Mode Command Theater, HLI Calculator & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)) · **[Live LR2 LLM Bots Audit](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([HTML source](../Bot/llm-bots.standalone.html)) · Full Empirical Comparison: [`LLM_BOT_STUDY.md`](../AI_Collaboration/LLM_BOT_STUDY.md).
+
 This tutorial walks through every C# layer that connects the **Groq Chat Completions API** to **Lead Rush II**'s utility AI, combat micro-behaviors, 60 Hz locomotion/aim controller, Settings UI, and repeatable Windows benchmark harness.
 
 ```mermaid
@@ -29,6 +31,14 @@ flowchart TB
         BC -.->|"BotBlackboard snapshots"| CMD
     end
 ```
+
+### What Groq Actually Sends & How Each Mode Responds (`2_bqnq` Real Payloads)
+
+![3-Mode LLM Groq Commands and Bot Responses Animation](../Media/llm/llm_3modes_commands_response.gif)
+
+1. **`1 · Commander [Macro]`:** Groq returns only macro navigation intent (`{"plan":"Flank E2","orders":[{"bot":"A1","order":"flank","x":12,"z":-30,"target":"E2"}]}`); aiming, stance (`0.6%` crouch in `m05`), peeks, and bursts remain 100% local C#.
+2. **`2 · Tactical Micro`:** Adds combat styling & interrupts (`"stance":"crouch","peek":"jiggle","burst":"burst","utility":"frag"`), triggering `21` frags and `28.2%` crouch in `m04`.
+3. **`3 · Avatar Pilot [Chunks]`:** Adds timed `actions` arrays (`sprint_to` → `crouch_peek` / `hold_angle`), sequenced frame-by-frame via `TryGetActiveMicroStep()` while `BotController` continues continuous aim tracking and recoil control (`40.6%` crouch in `m02`).
 
 ---
 
