@@ -6,6 +6,7 @@
 - **Telemetry Schema & `Data/` Layout:** [`DATA_COLUMNS.md`](DATA_COLUMNS.md)
 - **Offline Analyzer & Curve Fitter:** [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experiment_session.py)
 - **Data-Driven Bot Profile Loader:** [`HumanBehaviorProfile.cs`](../../Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs)
+- **Dedicated Interactive HLI GitHub Page (Formula, Decay Curves, 10-Input Simulator, v1 Code Audit & v2 Roadmap):** **[Open Live Rendered `human-likeness-index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html)** ([HTML source](human-likeness-index.html))
 - **Interactive Visualization Lab (Live 3-Mode Animations + HLI Worked Examples & Calculator + `2_bqnq` Matrix):** **[Open Live Rendered `llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)) · **[Live Rendered `llm-bots.standalone.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([source](../Bot/llm-bots.standalone.html))
 
 ---
@@ -211,3 +212,23 @@ Key `HumanLike` vs. `2_bqnq` human defaults landed in `HumanBehaviorProfile.cs` 
 | `LR2_B183_bench35` | `HumanLike` | `19.5%` (`25/128`) | `16.9%` (`36/213`) | `20.2%` (`34/168`) | `24.9%` (`46/185`) | `32 – 28` | `+0.749` (`n=623`) | `15.9%` vs `0.6%` | **`91.1%`** (`0.526`) vs `59.0%` (`0.768`) | `0` err; `spikes1f=0`, `sustainedJumps=0`, `relinks=0`, `maxCalibDrift=0.0deg`, `adsJitter=0` |
 | `LR2_B183_bench36` | `HumanLike` | `23.3%` (`34/146`) | `21.2%` (`33/156`) | `18.8%` (`33/176`) | `22.1%` (`33/149`) | `31 – 27` | `+0.767` (`n=553`) | `16.1%` vs `0.7%` | **`92.9%`** (`0.453`) vs `59.4%` (`0.765`) | `0` err; `spikes1f=0`, `sustainedJumps=0`, `relinks=0`, `maxCalibDrift=0.0deg`, `adsJitter=1` |
 | `LR2_B183_bench37` | `HumanFitted` | `14.4%` (`25/174`) | `22.9%` (`52/227`) | `20.4%` (`46/226`) | `14.1%` (`36/256`) | `30 – 30` | `+0.810` (`n=827`) | `11.2%` vs `0.9%` | **`92.7%`** (`0.522`) vs `56.9%` (`0.824`) | `0` err; `spikes1f=0`, `sustainedJumps=0`, `relinks=0`, `maxCalibDrift=0.0deg`, `adsJitter=7/9632` (`0.073%`, max `16deg` during `p99=96.8ms` hitches) |
+
+---
+
+## 7. Known HLI v1 Limitations & Roadmap to HLI v2
+
+An audit of [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experiment_session.py) lines `132–485` identifies six real flaws in HLI v1 and sets the upgrade plan for HLI v2 (full interactive breakdown and curves on **[`human-likeness-index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html)**):
+
+1. **Class-name hardcoding (`L459, L463–464`):** `if grp == "DumbRobotic": ttp_diff = max(ttp_diff, 0.24)` peeks at the bot's label rather than testing flick velocity linearity purely from kinematics.
+2. **Hardcoded self-jitter constants (`L459, L472, L480`):** Split-half self checks insert fixed constants (`dTTP=0.03`, `jsd_b=0.05`, `W1=0.04`), yielding `96.4%` instead of empirical odd-vs-even (`92.6%`) and match-to-match (`68.8%`) human ceilings.
+3. **Dead ticks inside `S_timing` (`L476–479`):** `ADS` (`25.5%` all-tick vs `32.4%` alive) and `crouch` omit an `alive == "1"` gate, confounding timing parity with survival rate.
+4. **Quadratic burst double-counting (`L414, L425, L472`):** `JSD_burst` histograms every shot's `shot_idx` rather than unique burst `max(shot_idx)` (which `fit_human_equations` at `L838` already computes properly).
+5. **C2ST temporal leakage & linear limit (`L190, L206–244`):** Random window-level 5-fold permutation leaks adjacent `2 s` fight windows across train/test splits; linear L2 Logistic Regression misses conditional tells (`zero_look_frac`, `speed_while_firing`, `ads_lead_sec`); `err_std = 0.0` conflates non-combat windows with zero error; and `n_min < 8` silently returns `0.75`.
+6. **Scalar aim spread & cross-map pooling (`L460–462, L429`):** Scalar `np.std(aim)` loses the `1.55:1` horizontal/vertical ellipse, and only `SWD_move` stratifies per map.
+
+**Five-Phase HLI v2 Roadmap (`human-likeness-index.html#sec-roadmap`):**
+- **P0 — Fix the v1 ruler:** Remove class-name rules & jitter constants, filter `S_timing` by `alive == 1`, score unique burst lengths, use 2D `(yaw, pitch)` covariance distance, switch C2ST to **GroupKFold by `(match, life)`**, and attach block-bootstrap **95% CIs** plus ceiling-normalized ratios.
+- **P1 — Upgrade C2ST:** Include the `B183` tells + combat mask in a combined **GBDT + 1D-CNN/GRU** sequence judge with top-3 SHAP/permutation diagnostics.
+- **P2 — Multi-player reference pool:** Replace `n = 1` (`2_bqnq`) with `N >= 25` human players bucketed by skill and stratified by map and weapon.
+- **P3 — Learned weights:** Fit weights and decay scales to `N >= 30` blind human Turing sessions (`Ratings_*.csv`) via cross-validated Spearman/ordinal regression.
+- **P4 — Contextual `S_tactics` & anti-Goodhart checks:** Use schema v4 signals (`incoming_hit_rel_yaw`, `near_cover_dist`, `has_los_360`, `RELOAD_START`) to measure hit-turn & reload-in-cover context, backed by unseen-map evaluation and periodic blind ratings.

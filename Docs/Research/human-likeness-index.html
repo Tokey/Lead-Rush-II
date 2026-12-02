@@ -1,0 +1,1661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lead Rush II — Human-Likeness Index (HLI): Formula, Audit &amp; v2 Roadmap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Saira+Condensed:wght@600;700&display=swap">
+<style>
+:root {
+  --bg: #eef0e9;
+  --panel: #fbfcf8;
+  --raised: #dde2d7;
+  --line: #b9c2b5;
+  --grid: #e3e7de;
+  --ink: #141b17;
+  --muted: #505c54;
+  --accent: #c4501b;
+  --bot: #2563eb;
+  --good: #1f7a3d;
+  --bad: #c2352b;
+  --warn: #946805;
+  --purple: #7e22ce;
+  --pink: #be185d;
+  --display: "Saira Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c100e;
+    --panel: #141a17;
+    --raised: #1c2420;
+    --line: #2f3b34;
+    --grid: #1b241f;
+    --ink: #e5ebe4;
+    --muted: #98a69d;
+    --accent: #ff8c3b;
+    --bot: #60a5fa;
+    --good: #4ade80;
+    --bad: #f87171;
+    --warn: #facc15;
+    --purple: #c084fc;
+    --pink: #f472b6;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c100e;
+  --panel: #141a17;
+  --raised: #1c2420;
+  --line: #2f3b34;
+  --grid: #1b241f;
+  --ink: #e5ebe4;
+  --muted: #98a69d;
+  --accent: #ff8c3b;
+  --bot: #60a5fa;
+  --good: #4ade80;
+  --bad: #f87171;
+  --warn: #facc15;
+  --purple: #c084fc;
+  --pink: #f472b6;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: clip; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14.5px/1.58 var(--body);
+  padding-top: max(18px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(56px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+}
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 34px;
+  min-width: 0;
+}
+.wrap > *, section, .panel, .card, .hdr, .formula-hero, .grid2 > *, .grid2w > *, .grid3 > *, .grid4 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+h1, h2, h3, h4 {
+  font-family: var(--display);
+  margin: 0;
+  line-height: 1.08;
+  letter-spacing: .015em;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(30px, 4.6vw, 50px); }
+h2 { font-size: clamp(23px, 3.1vw, 32px); margin-top: 2px; }
+h3 { font-size: 19px; }
+p { margin: 0 0 10px; }
+a { color: var(--bot); }
+.eyebrow {
+  font: 600 11.5px/1.2 var(--mono);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.navlinks { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.navlink {
+  font: 500 12px/1.2 var(--mono);
+  color: var(--bot);
+  text-decoration: none;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.navlink:hover { border-color: var(--accent); color: var(--accent); }
+.hdr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.lead { color: var(--muted); max-width: 84ch; margin: 6px 0 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  font: 500 11.5px/1.3 var(--mono);
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--panel);
+  max-width: 100%;
+}
+.chip b { color: var(--ink); }
+.toc-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.toc-pill {
+  font: 600 11.5px/1.2 var(--mono);
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+}
+.toc-pill:hover { border-color: var(--accent); color: var(--accent); }
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+}
+.formula-hero {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.formula-eq {
+  font-family: var(--mono);
+  font-size: clamp(12.5px, 1.8vw, 17px);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-x: auto;
+  white-space: nowrap;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+@media (max-width: 720px) {
+  .formula-eq { white-space: normal; word-break: break-word; }
+}
+.weight-bar {
+  display: flex;
+  height: 28px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  font: 600 clamp(9.5px, 1.5vw, 11px)/28px var(--mono);
+  color: #fff;
+}
+.weight-seg {
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0 4px;
+}
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.grid2w { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.grid5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+@media (max-width: 900px) {
+  .grid2, .grid2w, .grid3 { grid-template-columns: minmax(0, 1fr); }
+}
+.controls { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 12px; }
+button {
+  font: 600 12.5px/1.2 var(--body);
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 11px;
+  cursor: pointer;
+  transition: border-color .12s, background-color .12s;
+}
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 520px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+th {
+  font: 600 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+td.num, th.num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mono { font-family: var(--mono); font-size: 12px; }
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--raised);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.card-tag {
+  display: inline-block;
+  font: 600 10.5px/1 var(--mono);
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--ink);
+  margin-bottom: 7px;
+  text-transform: uppercase;
+}
+.badge {
+  display: inline-block;
+  font: 600 11px/1 var(--mono);
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.win { color: var(--good); border-color: var(--good); }
+.loss { color: var(--bad); border-color: var(--bad); }
+.warn-b { color: var(--warn); border-color: var(--warn); }
+.note-box {
+  font-size: 13px;
+  padding: 11px 13px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 7px;
+}
+.note-box.warn { border-left-color: var(--bad); }
+.note-box.good { border-left-color: var(--good); }
+.eq-box {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.hli-stack {
+  display: flex;
+  height: 20px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--grid);
+  border: 1px solid var(--line);
+}
+.hli-seg { height: 100%; transition: width .15s; }
+.bar-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 78px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  margin: 6px 0;
+}
+.bar-track {
+  height: 11px;
+  background: var(--grid);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.bar-fill { height: 100%; border-radius: 999px; }
+@media (max-width: 560px) {
+  .bar-row { grid-template-columns: 1fr; gap: 3px; }
+}
+canvas {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+svg.flow {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.ctl-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--raised);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ctl-group-hdr {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font: 600 11.5px/1.2 var(--mono);
+  text-transform: uppercase;
+}
+label.ctl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+label.ctl .ctl-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+label.ctl output {
+  font-family: var(--mono);
+  color: var(--ink);
+  font-weight: 600;
+}
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+.gallery-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  cursor: pointer;
+}
+.gallery-card:hover { border-color: var(--accent); }
+.gallery-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--grid);
+  background: #fbfcf8;
+}
+.gallery-cap { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.audit-card, .road-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  align-content: start;
+}
+.audit-card { border-top: 3px solid var(--bad); }
+.road-card { border-top: 3px solid var(--bot); }
+.road-card[data-cat="p0"] { border-top-color: var(--bad); }
+.road-card[data-cat="p1"] { border-top-color: var(--purple); }
+.road-card[data-cat="p2"] { border-top-color: var(--bot); }
+.road-card[data-cat="p3"] { border-top-color: var(--accent); }
+.road-card[data-cat="p4"] { border-top-color: var(--good); }
+.pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.pill {
+  font: 600 10.5px/1.1 var(--mono);
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+}
+.pill b { color: var(--ink); }
+.ceiling-wrap {
+  position: relative;
+  height: 36px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 12px 0 8px;
+}
+.ceiling-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(31, 122, 61, 0.18);
+  border-left: 1px dashed var(--good);
+  border-right: 1px dashed var(--good);
+}
+.ceiling-bar50 {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: var(--accent);
+}
+.ceiling-dot-pin {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 2px solid var(--panel);
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(12, 16, 14, 0.88);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.lightbox.open { display: flex; }
+.lightbox-inner {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  max-width: min(1100px, 95vw);
+  max-height: 92vh;
+  display: grid;
+  gap: 8px;
+}
+.lightbox-inner img {
+  max-width: 100%;
+  max-height: 76vh;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #fbfcf8;
+}
+.footer {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="top">
+
+  <nav class="topbar" aria-label="Repository navigation">
+    <div class="navlinks">
+      <a class="navlink" href="../../index.html">&larr; Interactive Hub</a>
+      <a class="navlink" href="HUMAN_LIKENESS_EVALUATION.md">HLI Research Doc</a>
+      <a class="navlink" href="../Bot/llm-architecture.html">LLM &amp; 2_bqnq Lab</a>
+      <a class="navlink" href="../../Tools/analyze_experiment_session.py">analyze_experiment_session.py</a>
+    </div>
+    <button id="themeBtn" type="button">Toggle Light / Dark</button>
+  </nav>
+
+  <header class="hdr">
+    <div class="eyebrow">Lead Rush II &middot; Human-Likeness Research Note</div>
+    <h1>Human-Likeness Index (<code>HLI</code>): How It Is Calculated &amp; How We Improve It Next</h1>
+    <p class="lead">
+      K/D and shot accuracy tell you who won a duel, not who played like a person. Inside <code>Lead Rush II</code>, we evaluate bots across movement paths, flick curves, recoil control, timing, and a two-sample classifier against recorded human play. Here is the exact code-level math inside <a href="../../Tools/analyze_experiment_session.py">Tools/analyze_experiment_session.py</a>, worked numbers from session <code>2_bqnq</code>, an honest audit of six bugs in v1, and our concrete plan for HLI v2.
+    </p>
+    <div class="chips">
+      <span class="chip">Turing Bar: <b>50% (2K BotPrize)</b></span>
+      <span class="chip">5 Pillars: <b>Move &middot; Aim &middot; Recoil &middot; Timing &middot; C2ST</b></span>
+      <span class="chip">Empirical Reference: <b>2_bqnq (28,774 alive human ticks, 50 Hz)</b></span>
+      <span class="chip">Real Human Floor: <b>68.8% match-to-match &ndash; 92.6% odd/even</b></span>
+    </div>
+
+    <div class="formula-hero">
+      <div class="formula-eq">HLI(Q &#x2225; P) = 0.20&middot;S<sub>move</sub> + 0.25&middot;S<sub>aim</sub> + 0.15&middot;S<sub>recoil</sub> + 0.15&middot;S<sub>timing</sub> + 0.25&middot;S<sub>C2ST</sub></div>
+      <div class="weight-bar" aria-label="HLI Pillar Weights">
+        <div class="weight-seg" style="width:20%;background:var(--bot)">Move 20%</div>
+        <div class="weight-seg" style="width:25%;background:var(--accent)">Aim 25%</div>
+        <div class="weight-seg" style="width:15%;background:var(--good)">Rec 15%</div>
+        <div class="weight-seg" style="width:15%;background:var(--pink)">Tim 15%</div>
+        <div class="weight-seg" style="width:25%;background:var(--purple)">C2ST 25%</div>
+      </div>
+      <div class="mono" style="color:var(--muted);">
+        <code>P</code> = Reference player distribution (<code>Human</code> in player-vs-bot sessions, or split-half <code>HumanLike</code> in headless bot benches) &middot; <code>Q</code> = Candidate bot distribution &middot; Output scale = <code>0&ndash;100%</code>.
+      </div>
+    </div>
+
+    <nav class="toc-row" aria-label="Page sections">
+      <a class="toc-pill" href="#sec-why">01 Why K/D Lies</a>
+      <a class="toc-pill" href="#sec-pipeline">02 Telemetry Pipeline</a>
+      <a class="toc-pill" href="#sec-pillars">03 5 Pillars &amp; Curves</a>
+      <a class="toc-pill" href="#sec-worked">04 Worked 2_bqnq &amp; B183</a>
+      <a class="toc-pill" href="#sec-calc">05 Live 10-Input Simulator</a>
+      <a class="toc-pill" href="#sec-audit">06 6 Flaws in v1 Code</a>
+      <a class="toc-pill" href="#sec-roadmap">07 HLI v2 Roadmap</a>
+    </nav>
+  </header>
+
+  <!-- SECTION 01: WHY K/D LIES -->
+  <section id="sec-why">
+    <div class="eyebrow">01 &middot; Why Scoreboard Metrics Fail</div>
+    <h2>K/D Rewarded the Dumb Bot — Blind Human Ratings and HLI Exposed It</h2>
+    <p class="lead">
+      We put a skill-matched negative control called <code>DumbRobotic</code> into session <code>2_bqnq</code> (<code>5</code> FFA matches at <code>50.0 Hz</code>): constant angular slew (<code>145&ndash;260 &deg;/s</code>), fixed reaction timer, instant downward recoil snap, and zero crouching or sprinting. On the scoreboard it out-fragged every bot class. To a real eye &mdash; and to HLI &mdash; it looked completely synthetic.
+    </p>
+    <div class="grid2">
+      <div class="panel">
+        <div class="controls" id="whyMetricBtns">
+          <button type="button" class="why-btn" data-m="hli" aria-pressed="true">HLI Score (0&ndash;100%)</button>
+          <button type="button" class="why-btn" data-m="blind" aria-pressed="false">Blind Human Rating</button>
+          <button type="button" class="why-btn" data-m="kd" aria-pressed="false">Kill/Death Ratio</button>
+          <button type="button" class="why-btn" data-m="acc" aria-pressed="false">Shot Accuracy %</button>
+        </div>
+        <h3 id="whyChartTitle" style="margin-bottom:8px;">Composite HLI vs 50% BotPrize Turing Bar</h3>
+        <div id="whyBarsBox"></div>
+        <div class="note-box" id="whyNote" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="panel">
+        <span class="card-tag">Five Literature Anchors Behind HLI</span>
+        <div class="scroll">
+          <table style="min-width:420px;">
+            <thead>
+              <tr><th>Benchmark / Paper</th><th>What It Measures</th><th>Where It Lands in HLI</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>2K BotPrize / UT&sup2;</b><br><span class="mono">Hingston '09; Schrum '12</span></td>
+                <td>Pass human-likeness only once spectators mistake bots for humans &ge; 50% of the time.</td>
+                <td>Defines our <code>50% HLI</code> Turing cutoff line.</td>
+              </tr>
+              <tr>
+                <td><b>Pearce &amp; Zhu (2022)</b><br><span class="mono">CS:GO Heatmaps</span></td>
+                <td>Earth Mover's Distance (Wasserstein) between spatial player traces instead of bin heuristics.</td>
+                <td>Drives <code>SWD_move</code> (36 projections per map) inside <code>S_move</code>.</td>
+              </tr>
+              <tr>
+                <td><b>Devlin et al. (2021)</b><br><span class="mono">Nav Turing Test</span></td>
+                <td>Evaluating navigation behavior from first-person trajectories rather than shortest-path timing.</td>
+                <td>Shapes speed histograms + trajectory windows.</td>
+              </tr>
+              <tr>
+                <td><b>Balabit / ESTA / Aim Lab</b><br><span class="mono">Mouse Kinematics</span></td>
+                <td>Fast initial saccade acceleration peaking early (~<code>0.34</code> of duration) with anisotropic miss clouds.</td>
+                <td>Drives <code>dTTP</code> against <code>time_to_peak_frac</code> + <code>SWD_aim</code>.</td>
+              </tr>
+              <tr>
+                <td><b>Lopez-Paz &amp; Oquab (2017)</b><br><span class="mono">C2ST</span></td>
+                <td>Train a classifier to separate real vs generated windows; coin-flip <code>AUC = 0.50</code> means indistinguishable.</td>
+                <td>Drives <code>S_C2ST</code> (5-fold L2 Logistic Regression over 2 s clips).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 02: PIPELINE -->
+  <section id="sec-pipeline">
+    <div class="eyebrow">02 &middot; End-to-End Telemetry &amp; Evaluation Pipeline</div>
+    <h2>From 20&ndash;60 Hz Unity Logs to HLI Scorecards</h2>
+    <p class="lead">
+      In <code>Lead Rush II</code>, all match telemetry buffers in memory and serializes off-thread behind the post-match overlay so disk writes never inject frame spikes (<code>19,614</code> calibration frames held <code>11.00&ndash;11.76 ms</code> mean, <code>p99 &le; 18.83 ms</code>). Schema v3/v4 routes <code>Skirmish</code>, <code>Experiments</code>, and <code>AIvsAI</code> logs cleanly for <code>analyze_experiment_session.py</code>.
+    </p>
+    <svg class="flow" viewBox="0 0 1100 220" role="img" aria-label="HLI Calculation Pipeline Flowchart">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <rect x="14" y="24" width="195" height="170" rx="10" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="26" y="48" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="var(--accent)">1. UNITY LOGGER</text>
+      <text x="26" y="72" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="var(--ink)">Ticks / Flicks / Recoil</text>
+      <text x="26" y="94" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; 20 / 30 / 60 Hz sample</text>
+      <text x="26" y="112" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; Ticks_*.csv (61+ cols)</text>
+      <text x="26" y="130" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; Flicks_*.csv (saccades)</text>
+      <text x="26" y="148" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; Recoil_*.csv (bursts)</text>
+      <text x="26" y="166" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; Events_*.csv &amp; Meta</text>
+      <line x1="209" y1="109" x2="253" y2="109" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="257" y="24" width="215" height="170" rx="10" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="269" y="48" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="var(--accent)">2. FILTERS &amp; SPLIT</text>
+      <text x="269" y="72" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="var(--ink)">Reference P vs Candidate Q</text>
+      <text x="269" y="94" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; alive == 1 for pos/spd</text>
+      <text x="269" y="112" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; FOV |yaw|&le;55&deg;, |pit|&le;45&deg;</text>
+      <text x="269" y="130" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; React 0.04 &le; dt &le; 2.5 s</text>
+      <text x="269" y="148" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; Recoil shot_idx &ge; 2</text>
+      <text x="269" y="166" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; 2.0 s alive windows (&ge;10)</text>
+      <line x1="472" y1="109" x2="516" y2="109" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="520" y="24" width="290" height="170" rx="10" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="532" y="48" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="var(--accent)">3. FIVE BEHAVIORAL PILLARS</text>
+      <text x="532" y="72" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--bot)">S_move   (20%): Map SWD + Speed JSD</text>
+      <text x="532" y="94" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--accent)">S_aim    (25%): Aim SWD + dTTP + Spread</text>
+      <text x="532" y="116" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--good)">S_recoil (15%): Pull-down + Burst JSD</text>
+      <text x="532" y="138" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--pink)">S_timing (15%): React W1 + ADS/Crouch</text>
+      <text x="532" y="160" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--purple)">S_C2ST   (25%): 5-fold 10-feature AUC</text>
+      <line x1="810" y1="109" x2="854" y2="109" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="858" y="24" width="228" height="170" rx="10" fill="none" stroke="var(--accent)" stroke-width="2"/>
+      <text x="870" y="48" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="var(--accent)">4. OUTPUTS</text>
+      <text x="870" y="72" font-family="IBM Plex Sans, sans-serif" font-size="14" font-weight="700" fill="var(--ink)">HLI Score (0&ndash;100%)</text>
+      <text x="870" y="96" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; report.md &amp; scorecard</text>
+      <text x="870" y="114" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; 4 comparison PNG heatmaps</text>
+      <text x="870" y="132" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; human_behavior_fit.json</text>
+      <text x="870" y="150" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--muted)">&bull; artifact_heatmaps.json</text>
+      <text x="870" y="172" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--good)">&ge; 50% passes Turing Bar</text>
+    </svg>
+
+    <div class="scroll" style="margin-top:12px;">
+      <table>
+        <thead>
+          <tr><th>Telemetry File</th><th>Exact Columns Read by HLI</th><th>Filtering &amp; Edge Handling in <code>analyze_experiment_session.py</code></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Ticks_*.csv</code></td>
+            <td><code>match_time</code>, <code>alive</code>, <code>pos_x</code>, <code>pos_z</code>, <code>speed</code>, <code>move_x</code>, <code>ang_vel_yaw</code>, <code>ang_vel_pitch</code>, <code>has_visible_enemy</code>, <code>err_yaw_deg</code>, <code>err_pitch_deg</code>, <code>err_total_deg</code>, <code>is_aiming</code>, <code>is_crouching</code>, <code>is_firing</code>, <code>near_cover_dist</code></td>
+            <td>Spatial &amp; speed require <code>alive == "1"</code>; aim error requires front hemisphere (<code>|err_yaw_deg| &le; 55&deg;</code>, <code>|err_pitch_deg| &le; 45&deg;</code>); <code>compute_window_features</code> requires <code>&ge; 10</code> alive ticks per <code>2.0 s</code> bin.</td>
+          </tr>
+          <tr>
+            <td><code>Flicks_*.csv</code></td>
+            <td><code>is_combat</code>, <code>time_to_peak_frac</code></td>
+            <td>Only <code>is_combat == "1"</code> flicks enter <code>dTTP</code>; if either group has <code>&lt; 4</code> combat flicks (or equals reference), falls back to hardcoded constants (<code>0.28</code> for <code>DumbRobotic</code>, else <code>0.03</code>).</td>
+          </tr>
+          <tr>
+            <td><code>Recoil_*.csv</code></td>
+            <td><code>shot_idx</code>, <code>raw_pulldown_pitch</code></td>
+            <td>Pull-down mean filters <code>int(shot_idx) &ge; 2</code> and clamps <code>max(0.0, raw_pulldown_pitch)</code>; burst JSD histograms all rows' <code>shot_idx</code> over bins <code>1..15</code>.</td>
+          </tr>
+          <tr>
+            <td><code>Events_*.csv</code></td>
+            <td><code>actor_id</code>, <code>event_type</code>, <code>match_time</code>, <code>err_deg</code></td>
+            <td>Keeps <code>FIRST_SHOT_ON_TARGET</code> delays where <code>0.04 &le; dt &le; 2.5 s</code> and prior <code>TARGET_ACQUIRED</code> error was <code>&le; 55.0&deg;</code>.</td>
+          </tr>
+          <tr>
+            <td><code>Meta_*.json</code></td>
+            <td><code>arenaBounds</code> (<code>minX..maxZ</code>), <code>sceneName</code>, <code>weaponMaxMag</code></td>
+            <td>Computes per-match arena span <code>0.5 &middot; (max(5, spanX) + max(5, spanZ))</code> so multi-map sessions compare spatial distributions on the same map first.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 03: FIVE PILLARS & INTERACTIVE CURVES -->
+  <section id="sec-pillars">
+    <div class="eyebrow">03 &middot; Exact Code Equations &amp; Transfer Curves</div>
+    <h2>Inside Each of the 5 HLI Pillars</h2>
+    <p class="lead">
+      Every pillar converts distributional distances (Sliced Wasserstein, 1D Wasserstein, Jensen-Shannon, or Classifier AUC) into a <code>0&ndash;100%</code> sub-score. Click a pillar below to inspect its exact Python implementation, line numbers, edge fallbacks, and real <code>2_bqnq</code> points plotted directly on its decay curve.
+    </p>
+    <div class="controls" id="pillarTabBtns">
+      <button type="button" class="pil-btn" data-pil="move" aria-pressed="true">1 &middot; S_move (20%)</button>
+      <button type="button" class="pil-btn" data-pil="aim" aria-pressed="false">2 &middot; S_aim (25%)</button>
+      <button type="button" class="pil-btn" data-pil="recoil" aria-pressed="false">3 &middot; S_recoil (15%)</button>
+      <button type="button" class="pil-btn" data-pil="timing" aria-pressed="false">4 &middot; S_timing (15%)</button>
+      <button type="button" class="pil-btn" data-pil="c2st" aria-pressed="false">5 &middot; S_C2ST (25%)</button>
+    </div>
+
+    <div class="grid2w">
+      <div class="panel" id="pillarDetailBox"></div>
+      <div class="panel">
+        <div class="eyebrow" style="margin-bottom:4px;">Interactive Exponential / Linear Transfer Curve</div>
+        <h3 id="pillarPlotTitle" style="margin-bottom:8px;">Decay Curve</h3>
+        <canvas id="pillarCanvas" width="540" height="330"></canvas>
+        <p class="mono" id="pillarPlotCap" style="color:var(--muted);margin:8px 0 0;"></p>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px;">
+      <div class="eyebrow" style="margin-bottom:4px;">Inside <code>_window_vec</code> (Lines 180&ndash;203)</div>
+      <h3 style="margin-bottom:6px;">The 10 Behavioral Features Used by the <code>S_C2ST</code> Classifier</h3>
+      <p class="lead" style="margin:0 0 10px;font-size:13.5px;">
+        For every alive actor in every match, <code>compute_window_features</code> chunks <code>Ticks_*.csv</code> into non-overlapping <code>2.0 s</code> windows (requiring <code>&ge; 10</code> alive samples). Each window becomes one 10-dimensional vector trained in <code>c2st_auc_scipy</code> (lines 206&ndash;244: balanced downsampling up to <code>2 &times; n_min</code>, 5-fold stratified split, per-train-fold z-score standardization, L2 Logistic Regression with <code>reg = 0.08</code> and <code>BFGS maxiter = 60</code>).
+      </p>
+      <div class="pill-row">
+        <span class="pill"><b>1.</b> <code>mean(speed)</code></span>
+        <span class="pill"><b>2.</b> <code>strafe_flip_hz</code></span>
+        <span class="pill"><b>3.</b> <code>crouch_duty</code></span>
+        <span class="pill"><b>4.</b> <code>mean(ang_vel)</code></span>
+        <span class="pill"><b>5.</b> <code>p95(ang_vel)</code></span>
+        <span class="pill"><b>6.</b> <code>mean(ang_jerk)</code></span>
+        <span class="pill"><b>7.</b> <code>err_std</code> (in-FOV)</span>
+        <span class="pill"><b>8.</b> <code>ads_duty</code></span>
+        <span class="pill"><b>9.</b> <code>fire_duty</code></span>
+        <span class="pill"><b>10.</b> <code>mean(near_cover_dist)</code></span>
+      </div>
+    </div>
+
+    <div class="scroll" style="margin-top:14px;">
+      <table>
+        <thead>
+          <tr><th>Pillar (Weight)</th><th>Exact Formula in <code>Tools/analyze_experiment_session.py</code></th><th>Code Lines</th><th>Units &amp; Constants</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b style="color:var(--bot)">S_move (0.20)</b></td>
+            <td class="mono">60&middot;exp(-SWD_move / 0.18) + 40&middot;(1 - min(1, JSD_spd))</td>
+            <td class="mono">L428&ndash;452</td>
+            <td><code>36</code> compass slices on <code>(x,z)</code>, normalized per map span; <code>16</code> speed bins <code>[0..8 m/s]</code>.</td>
+          </tr>
+          <tr>
+            <td><b style="color:var(--accent)">S_aim (0.25)</b></td>
+            <td class="mono">45&middot;exp(-SWD_aim / 0.25) + 35&middot;exp(-dTTP / 0.16) + 20&middot;exp(-SpreadPen / 0.45)</td>
+            <td class="mono">L444&ndash;465</td>
+            <td><code>SWD_aim = SWD_2D / 10&deg;</code>; FOV gate <code>&plusmn;55&deg; / &plusmn;45&deg;</code>; <code>DumbRobotic</code> floors <code>dTTP &ge; 0.24</code>.</td>
+          </tr>
+          <tr>
+            <td><b style="color:var(--good)">S_recoil (0.15)</b></td>
+            <td class="mono">55&middot;exp(-|pull_Q - pull_P| / 0.25) + 45&middot;(1 - min(1, JSD_burst))</td>
+            <td class="mono">L468&ndash;473</td>
+            <td>Downward pitch on <code>shot_idx &ge; 2</code>; <code>14</code> burst histogram bins <code>[1..15]</code>.</td>
+          </tr>
+          <tr>
+            <td><b style="color:var(--pink)">S_timing (0.15)</b></td>
+            <td class="mono">50&middot;exp(-W1_react / 0.18) + 50&middot;exp(-(|dADS| + |dCrouch|) / 0.25)</td>
+            <td class="mono">L476&ndash;481</td>
+            <td>1D Wasserstein on reaction <code>0.04..2.5 s</code> + all-tick ADS/crouch mean diffs.</td>
+          </tr>
+          <tr>
+            <td><b style="color:var(--purple)">S_C2ST (0.25)</b></td>
+            <td class="mono">100&middot;max(0, 1 - 2&middot;max(0, AUC_5fold - 0.50))</td>
+            <td class="mono">L206&ndash;244, L483</td>
+            <td><code>AUC = 0.50 &rarr; 100%</code>; <code>0.75 &rarr; 50%</code>; <code>1.00 &rarr; 0%</code>; fallback <code>0.75</code> if <code>n_min &lt; 8</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 04: WORKED EXAMPLES & CEILINGS -->
+  <section id="sec-worked">
+    <div class="eyebrow">04 &middot; Real Empirical Validation (2_bqnq, cal_session &amp; B183)</div>
+    <h2>Worked Math, Human Noise Ceilings &amp; Generated Telemetry Heatmaps</h2>
+    <p class="lead">
+      Testing an evaluation metric means testing it on itself first. On <code>2_bqnq</code>, the script's split-half check scores <b>96.4%</b>, pure zero-constant odd-vs-even scores <b>92.6%</b>, and your own match 1 vs match 4 on Deadsector scores <b>68.8%</b>. That bounds realistic human parity to roughly <b>68&ndash;93%</b> rather than an abstract 100%.
+    </p>
+
+    <div class="panel">
+      <div class="eyebrow" style="margin-bottom:4px;">Empirical Reference Scale (0&ndash;100% HLI on 2_bqnq)</div>
+      <h3>Where Each Bot Sits Relative to Real Human Noise</h3>
+      <div class="ceiling-wrap" aria-label="HLI Noise Ceiling Scale">
+        <div class="ceiling-band" style="left:68.8%;width:23.8%;" title="Real human match-to-match through odd-even range (68.8% - 92.6%)"></div>
+        <div class="ceiling-bar50" style="left:50%;" title="BotPrize 50% Turing Bar"></div>
+        <div class="ceiling-dot-pin" style="left:46.7%;background:var(--bad);" title="DumbRobotic 46.7%"></div>
+        <div class="ceiling-dot-pin" style="left:54.9%;background:var(--purple);" title="LlmEnhanced 54.9%"></div>
+        <div class="ceiling-dot-pin" style="left:60.8%;background:var(--bot);" title="HumanLike 60.8%"></div>
+        <div class="ceiling-dot-pin" style="left:68.8%;background:var(--good);" title="Self m01 vs m04 68.8%"></div>
+        <div class="ceiling-dot-pin" style="left:92.6%;background:var(--good);" title="Pure Odd-Even 92.6%"></div>
+        <div class="ceiling-dot-pin" style="left:96.4%;background:var(--muted);" title="Script Split-Half 96.4%"></div>
+      </div>
+      <div class="pill-row" style="margin-bottom:10px;">
+        <span class="pill" style="color:var(--bad)"><b>DumbRobotic:</b> 46.7%</span>
+        <span class="pill" style="color:var(--accent)"><b>Turing Bar:</b> 50.0%</span>
+        <span class="pill" style="color:var(--purple)"><b>LlmEnhanced:</b> 54.9%</span>
+        <span class="pill" style="color:var(--bot)"><b>HumanLike:</b> 60.8%</span>
+        <span class="pill" style="color:var(--good)"><b>Same-Map Self (m01v04):</b> 68.8%</span>
+        <span class="pill" style="color:var(--good)"><b>Odd/Even Zero-Const:</b> 92.6%</span>
+        <span class="pill"><b>Script Split-Half:</b> 96.4%</span>
+      </div>
+      <div class="controls" id="workedBtns" style="margin-top:10px;">
+        <button type="button" class="wk-btn" data-grp="Human" aria-pressed="false">Script Split-Half (96.4%)</button>
+        <button type="button" class="wk-btn" data-grp="PureOddEven" aria-pressed="false">Pure Odd-Even (92.6%)</button>
+        <button type="button" class="wk-btn" data-grp="SelfSameMap" aria-pressed="false">Same-Map Self m01 vs m04 (68.8%)</button>
+        <button type="button" class="wk-btn" data-grp="HumanLike" aria-pressed="true">HumanLike (60.8%)</button>
+        <button type="button" class="wk-btn" data-grp="LlmEnhanced" aria-pressed="false">LlmEnhanced (54.9%)</button>
+        <button type="button" class="wk-btn" data-grp="DumbRobotic" aria-pressed="false">DumbRobotic (46.7%)</button>
+      </div>
+      <div id="workedDetailBox"></div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px;">
+      <div class="panel">
+        <div class="eyebrow" style="margin-bottom:4px;">Two C2ST Numbers &mdash; Why Both Are True</div>
+        <h3>10-Feature HLI C2ST vs 13-Feature Diagnostic C2ST</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          Standard <code>S_C2ST</code> trains on <b>10 broad kinematics</b>, giving <code>AUC 0.805&ndash;0.878</code> against pre-<code>B183</code> bots. Adding three fine-grained tells discovered during the <code>B183</code> analysis pushed the <b>13-feature Diagnostic C2ST</b> to <code>AUC 0.997&ndash;0.999</code>:
+        </p>
+        <div class="scroll">
+          <table style="min-width:420px;">
+            <thead>
+              <tr><th>Behavioral Tell</th><th>You (2_bqnq)</th><th>Pre-B183 Bots</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><b>Still hands</b> (zero mouse input)</td><td class="num"><b>35.2%</b></td><td class="num">0.3 &ndash; 2.9%</td></tr>
+              <tr><td><b>Tracking correlation r</b></td><td class="num"><b>0.46</b></td><td class="num">~0.92</td></tr>
+              <tr><td><b>Median speed while firing</b></td><td class="num"><b>0.57 m/s</b></td><td class="num">1.72 &ndash; 2.03 m/s</td></tr>
+              <tr><td><b>Median ADS lead before shot</b></td><td class="num"><b>0.15 s</b></td><td class="num">0.82 &ndash; 0.86 s</td></tr>
+              <tr><td><b>Mean shots per burst / pause</b></td><td class="num"><b>13.8 / 0.83 s</b></td><td class="num">4.9 / 0.36 s</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="eyebrow" style="margin-bottom:4px;">Reference Pool Caveat (cal_session &amp; B183)</div>
+        <h3>Do Not Confuse Self-Reference HLI With Human-Reference HLI</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          In headless AI-vs-AI runs without a live human player, <code>analyze_experiment_session.py</code> sets <code>ref_group = "HumanLike"</code> (lines 362):
+        </p>
+        <ul style="margin:6px 0 8px;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:5px;">
+          <li><b><code>cal_session</code> (20 Hz):</b> <code>HumanLike 93.0%</code> (split-half ref) vs <code>LlmEnhanced 65.1%</code> vs <code>DumbRobotic 47.6%</code>.</li>
+          <li><b><code>B183 bench35&ndash;37</code> (post-fit, ref=HumanLike):</b> <code>HumanLike 91.1&ndash;92.9%</code> &amp; <code>HumanFitted 92.7%</code> vs <code>DumbRobotic 56.9&ndash;59.4%</code>.</li>
+          <li><b>Dec 2 <code>B183 R35</code> 42 s bench:</b> <code>HumanLike 90.2%</code> (<code>0.62</code> K/D) vs <code>DumbRobotic 54.2%</code> (<code>1.60</code> K/D).</li>
+        </ul>
+        <div class="note-box warn">
+          <b>Honest caveat:</b> Those <code>90&ndash;93%</code> post-<code>B183</code> scores prove high internal consistency and separation from <code>DumbRobotic</code>, <b>not</b> <code>92%</code> against an unseen human player. A fresh human-vs-<code>HumanFitted</code> blind session is still owed.
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px;">
+      <div class="eyebrow" style="margin-bottom:4px;">Generated 2_bqnq Evidence Plots (Click Any Plot to Enlarge)</div>
+      <h3 style="margin-bottom:10px;">Spatial Heatmaps, Flick Profiles, Recoil Curves &amp; Scorecard</h3>
+      <div class="grid3">
+        <figure class="gallery-card" style="margin:0;" data-src="../Media/experiments/bqnq_human_likeness_scorecard.png" data-cap="2_bqnq Composite HLI Scorecard &amp; 5-Pillar Breakdown (Human 96.4%, HumanLike 60.8%, LlmEnhanced 54.9%, DumbRobotic 46.7%).">
+          <img src="../Media/experiments/bqnq_human_likeness_scorecard.png" alt="2_bqnq HLI Scorecard">
+          <figcaption class="gallery-cap"><b>HLI Scorecard:</b> Composite HLI vs 50% Turing Bar and per-pillar bars.</figcaption>
+        </figure>
+        <figure class="gallery-card" style="margin:0;" data-src="../Media/experiments/bqnq_player_vs_all_bots_summary.png" data-cap="Player (2_bqnq) vs All 5 Bot Variants: still-hands zero-look %, firing speed, crouch duty, blind rating &amp; 13f AUC.">
+          <img src="../Media/experiments/bqnq_player_vs_all_bots_summary.png" alt="Player vs All Bots Summary">
+          <figcaption class="gallery-cap"><b>Player vs All Bots:</b> Where every archetype diverged from real play.</figcaption>
+        </figure>
+        <figure class="gallery-card" style="margin:0;" data-src="../Media/experiments/bqnq_pairwise_divergence_matrix.png" data-cap="6x6 Pairwise 13-feature Diagnostic C2ST AUC Matrix across Human, HumanLike, LLM Commander, LLM TacticalMicro, LLM AvatarPilot, and DumbRobotic.">
+          <img src="../Media/experiments/bqnq_pairwise_divergence_matrix.png" alt="6x6 Pairwise Divergence Matrix">
+          <figcaption class="gallery-cap"><b>6&times;6 Diagnostic C2ST Matrix:</b> Same-map comparisons isolate LLM mode shifts from System 1 tells.</figcaption>
+        </figure>
+        <figure class="gallery-card" style="margin:0;" data-src="../Media/experiments/bqnq_heatmap_movement_comparison.png" data-cap="Normalized per-map top-down movement occupancy heatmaps and S_move SWD.">
+          <img src="../Media/experiments/bqnq_heatmap_movement_comparison.png" alt="2_bqnq Movement Occupancy Heatmaps">
+          <figcaption class="gallery-cap"><b>Movement EMD Heatmaps:</b> Normalized spatial occupancy across 5 FFA matches.</figcaption>
+        </figure>
+        <figure class="gallery-card" style="margin:0;" data-src="../Media/experiments/bqnq_heatmap_aim_and_flicks.png" data-cap="Front-FOV aim error heatmaps, miss scatter offsets, Balabit Beta(2.0, 3.3) time-to-peak curves, and Fitts duration scatter.">
+          <img src="../Media/experiments/bqnq_heatmap_aim_and_flicks.png" alt="2_bqnq Aim and Flicks">
+          <figcaption class="gallery-cap"><b>Aim &amp; Flick Kinematics:</b> 2D crosshair error cloud + Balabit speed asymmetry.</figcaption>
+        </figure>
+        <figure class="gallery-card" style="margin:0;" data-src="../Media/experiments/bqnq_heatmap_recoil_pulldown.png" data-cap="Voluntary downward pitch pull-down (deg) and hit probability by shot index inside bursts.">
+          <img src="../Media/experiments/bqnq_heatmap_recoil_pulldown.png" alt="2_bqnq Recoil Pulldown">
+          <figcaption class="gallery-cap"><b>Recoil Pull-Down:</b> Shot-by-shot downward mouse compensation vs mechanical snap.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 05: LIVE 10-INPUT SIMULATOR -->
+  <section id="sec-calc">
+    <div class="eyebrow">05 &middot; Full 10-Input Interactive HLI Calculator</div>
+    <h2>Exact Equation Sandbox (Every Term Exposed)</h2>
+    <p class="lead">
+      Unlike simplified widgets that scale secondary terms behind the scenes, every one of the <b>10 mathematical inputs</b> from <code>Tools/analyze_experiment_session.py</code> (lines 452&ndash;484) is directly editable here. Load a verified <code>2_bqnq</code> preset or drag any divergence term to watch its weighted contribution and ceiling-normalized ratio move in real time.
+    </p>
+    <div class="panel">
+      <div class="controls" id="calcPresetBtns">
+        <button type="button" class="cp-btn" data-p="ideal">Theoretical 100.0%</button>
+        <button type="button" class="cp-btn" data-p="human">Analyzer Split-Half (96.4%)</button>
+        <button type="button" class="cp-btn" data-p="selfmap">Same-Map Self m01v04 (68.8%)</button>
+        <button type="button" class="cp-btn" data-p="hl" aria-pressed="true">2_bqnq HumanLike (60.8%)</button>
+        <button type="button" class="cp-btn" data-p="llm">2_bqnq LlmEnhanced (54.9%)</button>
+        <button type="button" class="cp-btn" data-p="dumb">2_bqnq DumbRobotic (46.7%)</button>
+        <button type="button" class="cp-btn" data-p="aimbot">Laser Aimbot</button>
+      </div>
+
+      <div class="grid2w">
+        <div style="display:grid;gap:10px;">
+          <div class="ctl-group">
+            <div class="ctl-group-hdr" style="color:var(--bot)"><span>1 &middot; Movement (20%)</span><span id="cgMove">73.4% (+14.68)</span></div>
+            <label class="ctl"><span class="ctl-top"><span><code>SWD_move</code> (normalized map pile effort)</span><output id="oSwdM">0.0841</output></span>
+              <input id="inSwdM" type="range" min="0" max="0.50" step="0.0001" value="0.0841">
+            </label>
+            <label class="ctl"><span class="ctl-top"><span><code>JSD_spd</code> (speed histogram mismatch, 0&ndash;1)</span><output id="oJsdS">0.1044</output></span>
+              <input id="inJsdS" type="range" min="0" max="1.00" step="0.0001" value="0.1044">
+            </label>
+          </div>
+
+          <div class="ctl-group">
+            <div class="ctl-group-hdr" style="color:var(--accent)"><span>2 &middot; Aim &amp; Flick (25%)</span><span id="cgAim">49.2% (+12.31)</span></div>
+            <label class="ctl"><span class="ctl-top"><span><code>SWD_aim</code> (crosshair cloud EMD / 10&deg;)</span><output id="oSwdA">0.2516</output></span>
+              <input id="inSwdA" type="range" min="0" max="0.60" step="0.0001" value="0.2516">
+            </label>
+            <label class="ctl"><span class="ctl-top"><span><code>dTTP</code> (flick peak-time W1 distance)</span><output id="oDTtp">0.1089</output></span>
+              <input id="inDTtp" type="range" min="0" max="0.50" step="0.0001" value="0.1089">
+            </label>
+            <label class="ctl"><span class="ctl-top"><span><code>SpreadPen</code> (relative cone width error)</span><output id="oSpPen">0.1277</output></span>
+              <input id="inSpPen" type="range" min="0" max="1.20" step="0.0001" value="0.1277">
+            </label>
+          </div>
+
+          <div class="ctl-group">
+            <div class="ctl-group-hdr" style="color:var(--good)"><span>3 &middot; Recoil &amp; Burst (15%)</span><span id="cgRec">96.9% (+14.54)</span></div>
+            <label class="ctl"><span class="ctl-top"><span><code>|&Delta;pull|</code> (shot &ge;2 pull-down diff, deg)</span><output id="oDPull">0.0010&deg;</output></span>
+              <input id="inDPull" type="range" min="0" max="0.80" step="0.0001" value="0.0010">
+            </label>
+            <label class="ctl"><span class="ctl-top"><span><code>JSD_burst</code> (burst length histogram JSD)</span><output id="oJsdB">0.0638</output></span>
+              <input id="inJsdB" type="range" min="0" max="1.00" step="0.0001" value="0.0638">
+            </label>
+          </div>
+
+          <div class="ctl-group">
+            <div class="ctl-group-hdr" style="color:var(--pink)"><span>4 &middot; Timing &amp; Stance (15%)</span><span id="cgTim">63.3% (+9.50)</span></div>
+            <label class="ctl"><span class="ctl-top"><span><code>W1_react</code> (reaction latency W1, s)</span><output id="oW1R">0.1184 s</output></span>
+              <input id="inW1R" type="range" min="0" max="0.60" step="0.0001" value="0.1184">
+            </label>
+            <label class="ctl"><span class="ctl-top"><span><code>|&Delta;ADS| + |&Delta;Crouch|</code> (all-tick duty diff)</span><output id="oDSt">0.0725</output></span>
+              <input id="inDSt" type="range" min="0" max="0.80" step="0.0001" value="0.0725">
+            </label>
+          </div>
+
+          <div class="ctl-group">
+            <div class="ctl-group-hdr" style="color:var(--purple)"><span>5 &middot; C2ST Turing Judge (25%)</span><span id="cgC2">39.0% (+9.75)</span></div>
+            <label class="ctl"><span class="ctl-top"><span><code>AUC_5fold</code> (5-fold 10-feature L2 Logistic AUC)</span><output id="oAuc">0.805</output></span>
+              <input id="inAuc" type="range" min="0.45" max="1.00" step="0.001" value="0.805">
+            </label>
+          </div>
+        </div>
+
+        <div id="calcOutputPanel" style="display:grid;gap:12px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 06: AUDIT OF HLI V1 -->
+  <section id="sec-audit">
+    <div class="eyebrow">06 &middot; Honest Code Audit of HLI v1</div>
+    <h2>Six Real Bugs &amp; Weaknesses Inside <code>analyze_experiment_session.py</code></h2>
+    <p class="lead">
+      HLI v1 worked well enough to rank <code>HumanLike</code>, <code>LlmEnhanced</code>, and <code>DumbRobotic</code> in the same order as our blind human ratings in <code>2_bqnq</code>. Reading lines <code>132&ndash;485</code> side-by-side with <code>fit_human_equations</code> (lines <code>716&ndash;899</code>) shows six structural defects that need fixing before running multi-player studies.
+    </p>
+    <div class="grid3">
+      <article class="audit-card">
+        <div class="pill-row"><span class="pill"><b>Defect 1</b></span><span class="pill">Lines <code>L459, L463&ndash;464</code></span></div>
+        <h3>Archetype Name Hardcoding in Aim</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          <code>if grp == "DumbRobotic": ttp_diff = max(ttp_diff, 0.24)</code> inspects the bot's label string instead of strictly measuring its flick velocity curve. Even if a future dumb bot gets lucky on a tiny flick count (<code>len(ttp_g) &lt; 4</code> fallback sets <code>0.28</code>), the evaluator guesses from the class name.
+        </p>
+        <div class="eq-box" style="margin:0;font-size:11.5px;">if grp == "DumbRobotic":<br>&nbsp;&nbsp;ttp_diff = max(ttp_diff, 0.24)</div>
+      </article>
+
+      <article class="audit-card">
+        <div class="pill-row"><span class="pill"><b>Defect 2</b></span><span class="pill">Lines <code>L459, L472, L480</code></span></div>
+        <h3>Hardcoded Human Self-Jitter Constants</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          When <code>grp == ref_group</code>, the script skips real data and substitutes <code>dTTP = 0.03</code>, <code>jsd_b = 0.05</code>, and <code>W1_react = 0.04</code>. That creates the artificial <code>96.4%</code> split-half number instead of measuring real odd-vs-even (<code>92.6%</code>) or match-to-match (<code>68.8%</code>) human variance.
+        </p>
+      </article>
+
+      <article class="audit-card">
+        <div class="pill-row"><span class="pill"><b>Defect 3</b></span><span class="pill">Lines <code>L476&ndash;479</code></span></div>
+        <h3>Dead Ticks Pollute ADS &amp; Crouch Duty</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          Unlike Movement (<code>alive == "1"</code>), <code>S_timing</code> averages <code>is_aiming</code> and <code>is_crouching</code> over <b>every tick</b> including spawn/dead frames (diluting Human ADS from <code>32.4%</code> alive down to <code>25.5%</code>). A bot that dies less spends more fraction alive and artificially shifts Timing.
+        </p>
+      </article>
+
+      <article class="audit-card">
+        <div class="pill-row"><span class="pill"><b>Defect 4</b></span><span class="pill">Lines <code>L414, L425, L472</code></span></div>
+        <h3>Per-Shot Counting Inflates Long Bursts</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          <code>JSD_burst</code> puts every row's <code>shot_idx</code> into bins <code>1..15</code>. A single 14-shot spray contributes shots <code>1, 2, ..., 14</code> instead of one burst of length <code>14</code>, overweighting long sprays quadratically &mdash; even though <code>fit_human_equations</code> (<code>L838</code>) already computes true per-burst <code>max(shot_idx)</code>.
+        </p>
+      </article>
+
+      <article class="audit-card">
+        <div class="pill-row"><span class="pill"><b>Defect 5</b></span><span class="pill">Lines <code>L190, L206&ndash;244</code></span></div>
+        <h3>Window Leakage &amp; Linear C2ST Ceiling</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          <code>c2st_auc_scipy</code> shuffles consecutive <code>2.0 s</code> windows randomly across train and test folds, leaking autocorrelation from the same duel and map. Linear L2 Logistic Regression misses interaction tells (stopping <em>only while firing</em>), <code>err_std = 0.0</code> mixes zero combat with laser aim, and the 10-feature vector omits <code>zero_look_frac</code> and <code>speed_while_firing</code>.
+        </p>
+      </article>
+
+      <article class="audit-card">
+        <div class="pill-row"><span class="pill"><b>Defect 6</b></span><span class="pill">Lines <code>L460&ndash;462, L429</code></span></div>
+        <h3>Scalar Aim Spread &amp; Map Confounding</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          <code>np.std(aim_g)</code> collapses horizontal yaw and vertical pitch into one radius, hiding the <code>1.55:1</code> horizontal/vertical human ellipse. Meanwhile, only <code>SWD_move</code> stratifies by map; Aim, Recoil, Timing, and C2ST pool across maps, mixing Saltworks vs Deadsector geometry with bot skill.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <!-- SECTION 07: HLI V2 ROADMAP -->
+  <section id="sec-roadmap">
+    <div class="eyebrow">07 &middot; How HLI Can Be Improved Later</div>
+    <h2>Roadmap to HLI v2: Calibration, Sequence C2ST &amp; Context Tactics</h2>
+    <p class="lead">
+      Turning HLI from an internal bot-tuning ruler into a publishable, game-agnostic benchmark means fixing the v1 ruler bugs first, then adding nonlinear/sequence discriminators, a multi-player human reference pool, empirical blind-rating weights, and schema v4 tactical awareness.
+    </p>
+
+    <div class="formula-hero" style="border-left-color:var(--good);margin-bottom:14px;">
+      <div class="eyebrow" style="color:var(--good)">Proposed HLI v2 Target Formulation</div>
+      <div class="formula-eq">HLI<sub>v2</sub>(Q &#x2225; P<sub>pool</sub>) = [ &Sigma;<sub>k=1..6</sub> w<sub>k</sub><sup>*</sup> &middot; S<sub>k</sub>(Q &#x2225; P<sub>pool</sub>) ] / HLI<sub>v2</sub>(P<sub>matchA</sub> &#x2225; P<sub>matchB</sub>) &nbsp;(&plusmn; 95% block-bootstrap CI)</div>
+      <div class="mono" style="color:var(--muted);">
+        Calibrated weights <code>w_k*</code> learned from blind human ratings &middot; Multi-player pool <code>P_pool</code> (<code>N &ge; 25</code>) &middot; Normalized by real human inter-match self-parity &middot; Includes 6th pillar <code>S_tactics</code>.
+      </div>
+    </div>
+
+    <div class="scroll" style="margin-bottom:16px;">
+      <table>
+        <thead>
+          <tr><th>Dimension</th><th>HLI v1 (Current in Code)</th><th>HLI v2 (Planned Upgrade)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Self &amp; Control Rules</b></td>
+            <td>Hardcoded <code>DumbRobotic</code> floor; 3 fixed self-jitter constants (<code>96.4%</code> ceiling); raw unnormalized scale.</td>
+            <td>Zero label peeking; pure match-to-match &amp; split-half baselines; report score relative to real human floor (<code>0&ndash;100% of human consistency</code>).</td>
+          </tr>
+          <tr>
+            <td><b>Statistical Hygiene</b></td>
+            <td>Dead ticks inside <code>S_timing</code>; per-shot burst counts; random 2 s C2ST CV split; point estimates only.</td>
+            <td><code>alive == 1</code> across all tick stats; true per-burst <code>max(shot_idx)</code>; <b>GroupKFold by match/life</b> + <code>2 s</code> guard gap + block-bootstrap <b>95% CIs</b>.</td>
+          </tr>
+          <tr>
+            <td><b>C2ST Judge</b></td>
+            <td>Linear L2 Logistic Regression over 10 summary features (<code>AUC 0.805&ndash;0.878</code>); no combat mask on <code>err_std</code>.</td>
+            <td><b>GBDT + 1D-CNN/GRU</b> over raw <code>50&ndash;60 Hz</code> windows + <code>B183</code> tells (<code>zero_look_frac</code>, <code>fire_speed</code>, <code>ads_lead</code>, <code>tracking_r</code>) + automatic SHAP top-3 tell printout.</td>
+          </tr>
+          <tr>
+            <td><b>Reference Data &amp; Weights</b></td>
+            <td><code>n = 1</code> developer (<code>2_bqnq</code>); hand-picked weights (<code>20/25/15/15/25</code>) and decay scales (<code>0.18..0.45</code>).</td>
+            <td><code>N &ge; 25</code> IRB human pool across skill brackets; map &amp; weapon stratification on all pillars; weights learned via Spearman/ordinal regression against blind Turing scores.</td>
+          </tr>
+          <tr>
+            <td><b>Tactical Context &amp; Safety</b></td>
+            <td>Static marginal averages only (spatial pile, unconditional crouch/ADS); Goodhart risk on self-bench (<code>92.9%</code>).</td>
+            <td><b>6th pillar <code>S_tactics</code></b> using schema v4 signals (hit-turn reflex, reload-in-cover, corner pre-aim, objective play) + unseen-map cross-eval &amp; blind spot-checks.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="controls" id="roadFilterBtns">
+      <button type="button" class="rd-btn" data-cat="all" aria-pressed="true">All Improvements (5 Phases)</button>
+      <button type="button" class="rd-btn" data-cat="p0" aria-pressed="false">P0 Ruler Bug Fixes</button>
+      <button type="button" class="rd-btn" data-cat="p1" aria-pressed="false">P1 Sequence C2ST</button>
+      <button type="button" class="rd-btn" data-cat="p2" aria-pressed="false">P2 Multi-Human Pool</button>
+      <button type="button" class="rd-btn" data-cat="p3" aria-pressed="false">P3 Learned Weights</button>
+      <button type="button" class="rd-btn" data-cat="p4" aria-pressed="false">P4 Tactics &amp; Anti-Goodhart</button>
+    </div>
+
+    <div class="grid2" id="roadGrid">
+      <article class="road-card" data-cat="p0">
+        <div class="pill-row"><span class="pill" style="color:var(--bad)"><b>P0 &middot; Immediate</b></span><span class="pill">Cost: ~150 LoC Python</span></div>
+        <h3>1. Fix v1 Ruler Bugs &amp; Add Confidence Intervals</h3>
+        <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
+          <li>Delete <code>if grp == "DumbRobotic"</code>; test saccade linearity directly using velocity peak asymmetry and peak-to-mean speed ratio.</li>
+          <li>Remove the 3 fixed self-jitter constants; always compute split-half and match-vs-match self baselines from real player data.</li>
+          <li>Gate <code>is_aiming</code> and <code>is_crouching</code> by <code>alive == 1</code>, compute burst histograms over unique burst lengths, and replace scalar aim SD with 2D covariance distance (<code>&sigma;_yaw</code>, <code>&sigma;_pitch</code>).</li>
+          <li>Switch <code>c2st_auc_scipy</code> from random window permutation to <b>GroupKFold by (match, life)</b> and attach <code>&plusmn; 95%</code> block-bootstrap CIs plus effective <code>n</code> counts.</li>
+        </ul>
+      </article>
+
+      <article class="road-card" data-cat="p1">
+        <div class="pill-row"><span class="pill" style="color:var(--purple)"><b>P1 &middot; High Impact</b></span><span class="pill">Feature &amp; Model Upgrade</span></div>
+        <h3>2. Upgrade C2ST From Linear 10f to Sequence + GBDT Judge</h3>
+        <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
+          <li>Promote the <code>B183</code> tells directly into the standard classifier: <code>zero_look_frac</code>, <code>speed_while_firing</code>, <code>ads_lead_sec</code>, <code>tracking_corr_r</code>, <code>off_combat_pitch_std</code>, <code>burst_pause_sec</code>, and a <code>has_combat</code> indicator.</li>
+          <li>Run a lightweight tabular <b>GBDT / Random Forest</b> alongside Logistic Regression to catch joint rules (e.g., <i>running fast + zero pitch jitter + firing</i>).</li>
+          <li>Add a temporal <b>1D-CNN or GRU</b> on raw <code>50&ndash;60 Hz</code> sliding frames so micro-frame acceleration curves and recoil reaction lags are tested without hand-built summaries.</li>
+          <li>Print top-3 SHAP or permutation feature drivers beside <code>S_C2ST</code> so the metric acts as an automatic debugging list for bot authors.</li>
+        </ul>
+      </article>
+
+      <article class="road-card" data-cat="p2">
+        <div class="pill-row"><span class="pill" style="color:var(--bot)"><b>P2 &middot; Statistical Validity</b></span><span class="pill">User Study Ready</span></div>
+        <h3>3. Multi-Player Human Pool &amp; Per-Map / Weapon Stratification</h3>
+        <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
+          <li>Replace single-player <code>2_bqnq</code> (<code>n = 1</code>) with a pooled reference distribution across <code>N &ge; 25</code> human participants (e.g., a WPI / Slottr study) bucketed into casual, intermediate, and competitive skill tiers.</li>
+          <li>Match distributions against the multi-player human mixture or nearest human quantile instead of forcing every bot to copy one developer's exact crouch or burst habits.</li>
+          <li>Stratify <b>Aim</b>, <b>Recoil</b>, <b>Timing</b>, and <b>C2ST</b> by map and weapon class (<code>AK-12</code> vs <code>Mk23</code> vs <code>FAL</code>), matching what <code>SWD_move</code> already does for spatial coordinates.</li>
+        </ul>
+      </article>
+
+      <article class="road-card" data-cat="p3">
+        <div class="pill-row"><span class="pill" style="color:var(--accent)"><b>P3 &middot; Empirical Calibration</b></span><span class="pill">Blind Rating Fit</span></div>
+        <h3>4. Learn Weights &amp; Decay Scales From Blind Turing Ratings</h3>
+        <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
+          <li>Current weights (<code>0.20 / 0.25 / 0.15 / 0.15 / 0.25</code>) and decay constants (<code>0.18, 0.25, 0.16, 0.45</code>) were hand-chosen from intuition rather than human perception data.</li>
+          <li>Once <code>N &ge; 30</code> blind match ratings accumulate in <code>Ratings_*.csv</code> across all archetypes, fit regularized ordinal regression (maximizing cross-validated Spearman <code>&rho;</code> and Kendall <code>&tau;</code>) to discover which behavioral errors humans spot quickest.</li>
+          <li>Require a clear orthogonality check: a valid weight set must show near-zero partial correlation with raw K/D and accuracy once true human-likeness is held fixed.</li>
+        </ul>
+      </article>
+
+      <article class="road-card" data-cat="p4" style="grid-column: 1 / -1;">
+        <div class="pill-row"><span class="pill" style="color:var(--good)"><b>P4 &middot; Schema v4 &amp; Red-Teaming</b></span><span class="pill">Context + Anti-Goodhart</span></div>
+        <h3>5. Add Contextual <code>S_tactics</code> (6th Pillar) &amp; Guard Against Metric Gaming</h3>
+        <div class="grid2" style="gap:12px;">
+          <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
+            <li><b>What marginal v1 misses:</b> Two players can hit identical <code>mean_crouch</code> and <code>near_cover_dist</code> even if one hides during reloads and peeks corners cleanly while the other crouches in the open while being shot.</li>
+            <li><b>Schema v4 inputs already exist:</b> <code>DATA_COLUMNS.md</code> now logs <code>incoming_hit_rel_yaw</code>, <code>incoming_hit_age_s</code>, <code>has_los_360</code>, <code>visible_enemy_count</code>, <code>near_cover_dist</code>, and <code>RELOAD_START</code> &mdash; letting v2 score hit-turn reflexes, reload-under-cover rates, and combat-vs-roaming stance conditioning.</li>
+          </ul>
+          <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
+            <li><b>Goodhart safeguard:</b> Once <code>HumanFitted</code> fits the exact equations HLI checks, its self-score hits <code>92.7&ndash;92.9%</code> on old features. Every bot build must be evaluated on a <b>freshly retrained C2ST judge</b> (never static weights) and on held-out maps/weapons unseen during parameter fitting.</li>
+            <li><b>Final ground truth:</b> Automated HLI guides fast iteration between builds, while periodic blinded human spectator evaluations in the <code>EXPERIMENTS</code> tab stay the final arbiter.</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Lead Rush II &middot; HLI Research Note &middot; Source: <a href="../../Tools/analyze_experiment_session.py">Tools/analyze_experiment_session.py</a> &amp; <a href="HUMAN_LIKENESS_EVALUATION.md">HUMAN_LIKENESS_EVALUATION.md</a></span>
+    <span><a href="#top">Back to top &uarr;</a></span>
+  </footer>
+</div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Enlarged experiment chart">
+  <div class="lightbox-inner">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <span class="mono" id="lbCap">Chart</span>
+      <button type="button" id="lbClose">Close &times;</button>
+    </div>
+    <img id="lbImg" src="" alt="Enlarged chart preview">
+  </div>
+</div>
+
+<script>
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// ---------------- SECTION 01: K/D VS HLI BAR EXPLORER ----------------
+const WHY_DATA = [
+  { name: "Human (Player)", key: "Human", col: "--good", hli: 96.4, blind: null, blindLbl: "Ref Baseline", kd: 1.57, acc: 17.8 },
+  { name: "HumanLike Bot", key: "HumanLike", col: "--bot", hli: 60.8, blind: 68, blindLbl: "68 / 100", kd: 0.97, acc: 24.8 },
+  { name: "LLM Bot (3 Modes)", key: "LlmEnhanced", col: "--purple", hli: 54.9, blind: 64.7, blindLbl: "61-68 / 100 (64.7 avg)", kd: 0.75, acc: 20.2 },
+  { name: "DumbRobotic Bot", key: "DumbRobotic", col: "--bad", hli: 46.7, blind: 0, blindLbl: "0 / 100!", kd: 1.10, acc: 41.3 }
+];
+const WHY_META = {
+  hli: {
+    title: "Composite HLI vs 50% BotPrize Turing Bar",
+    max: 100,
+    fmt: d => d.hli.toFixed(1) + "%",
+    val: d => d.hli,
+    note: "<b>Matches blind human perception:</b> HumanLike (60.8%) and LlmEnhanced (54.9%) clear the 50% BotPrize bar; DumbRobotic drops to 46.7%."
+  },
+  blind: {
+    title: "Blind Post-Match Human Rating (2_bqnq, 0-100)",
+    max: 100,
+    fmt: d => d.blindLbl,
+    val: d => d.blind === null ? 100 : d.blind,
+    note: "<b>Human perception agrees with HLI:</b> Playing blind, the developer scored HumanLike 68/100 and DumbRobotic 0/100."
+  },
+  kd: {
+    title: "Kill/Death Ratio (Why Scoreboards Mislead)",
+    max: 1.8,
+    fmt: d => d.kd.toFixed(2) + " K/D",
+    val: d => d.kd,
+    note: "<b>Scoreboard illusion:</b> DumbRobotic finished 1.10 K/D (ahead of both HumanLike 0.97 and LLM 0.75), proving equal lethality hides fake mechanics."
+  },
+  acc: {
+    title: "Shot Accuracy % (Mechanical Aim Inflation)",
+    max: 48,
+    fmt: d => d.acc.toFixed(1) + "%",
+    val: d => d.acc,
+    note: "<b>Straight-line tracking inflates hits:</b> DumbRobotic landed 41.3% of shots (more than double the player's 17.8%), yet felt completely artificial."
+  }
+};
+let selectedWhy = "hli";
+function renderWhyChart() {
+  const m = WHY_META[selectedWhy];
+  document.getElementById("whyChartTitle").textContent = m.title;
+  document.getElementById("whyNote").innerHTML = m.note;
+  document.getElementById("whyBarsBox").innerHTML = WHY_DATA.map(d => {
+    const pct = Math.min(100, Math.max(2, (m.val(d) / m.max) * 100));
+    return `<div class="bar-row">
+      <span><b style="color:var(${d.col})">${d.name}</b></span>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:var(${d.col});${d.blind === null && selectedWhy === "blind" ? "opacity:0.45;" : ""}"></div></div>
+      <span class="num mono">${m.fmt(d)}</span>
+    </div>`;
+  }).join("");
+}
+document.querySelectorAll(".why-btn").forEach(b => b.onclick = () => {
+  selectedWhy = b.dataset.m;
+  document.querySelectorAll(".why-btn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderWhyChart();
+});
+
+// ---------------- SECTION 03: PILLAR TABS & TRANSFER CURVE CANVAS ----------------
+const PILLARS = {
+  move: {
+    tag: "Pillar 1 · Weight 20% · Lines L428–452",
+    title: "S_move: Same-Map Spatial Occupancy + Speed Mix",
+    eq: "S_move = clip(60 * exp(-SWD_move / 0.18) + 40 * (1 - min(1, JSD_spd)), 0, 100)",
+    intuition: "Picture every alive (pos_x, pos_z) sample on a map as grains of sand. Sliced Wasserstein Distance (36 uniform angles, normalized by that map's arena span) computes how much work it takes to reshape the bot's lanes into yours without mixing Deadsector and Saltworks coordinates. JSD checks 16 speed bins (0 to 8 m/s).",
+    edge: "Fallbacks: sliced_wasserstein_2d returns 1.0 if < 5 points; jsd_hist returns 1.0 if < 3 samples; global span scale_xz used only if per-map overlap < 20 ticks.",
+    plotTitle: "60·exp(-SWD_move / 0.18) Component vs Normalized Spatial SWD",
+    plotCap: "X-axis: same-map normalized SWD_move (lower = closer lane coverage). Y-axis: spatial points out of 60 max (before +40 speed JSD term).",
+    xMax: 0.35, yMax: 65, xLabel: "SWD_move (normalized map effort)", yLabel: "Spatial Score Term (0-60)",
+    curve: x => 60 * Math.exp(-x / 0.18),
+    pts: [
+      { lbl: "Human (0.0002)", x: 0.0002, y: 60 * Math.exp(-0.0002 / 0.18), col: "--good", dx: 10, dy: -4, al: "left" },
+      { lbl: "Dumb (0.0462)", x: 0.0462, y: 60 * Math.exp(-0.0462 / 0.18), col: "--bad", dx: -10, dy: 12, al: "right" },
+      { lbl: "LLM (0.0601)", x: 0.0601, y: 60 * Math.exp(-0.0601 / 0.18), col: "--purple", dx: 10, dy: -12, al: "left" },
+      { lbl: "Self m01v04 (0.0818)", x: 0.0818, y: 60 * Math.exp(-0.0818 / 0.18), col: "--warn", dx: -10, dy: 18, al: "right" },
+      { lbl: "HumanLike (0.0841)", x: 0.0841, y: 60 * Math.exp(-0.0841 / 0.18), col: "--bot", dx: 12, dy: 6, al: "left" }
+    ]
+  },
+  aim: {
+    tag: "Pillar 2 · Weight 25% · Lines L444–465",
+    title: "S_aim: Crosshair Cloud + Flick Peak Asymmetry + Cone Width",
+    eq: "S_aim = 45*exp(-SWD_aim/0.25) + 35*exp(-dTTP/0.16) + 20*exp(-SpreadPen/0.45)",
+    intuition: "Filters to front-hemisphere combat ticks (|err_yaw| <= 55 deg, |err_pitch| <= 45 deg), normalizes 2D yaw/pitch Sliced Wasserstein by 10 deg, compares flick acceleration symmetry (human time_to_peak_frac clusters around ~0.34, Balabit), and penalizes relative spread error |sigma_Q - sigma_P| / max(1, sigma_P).",
+    edge: "Note: line 463 forces dTTP >= 0.24 whenever grp == 'DumbRobotic' because linear slew lacks a saccade speed hump. Self-check defaults dTTP = 0.03.",
+    plotTitle: "45·exp(-SWD_aim / 0.25) Component vs Aim Cloud SWD (deg/10)",
+    plotCap: "X-axis: SWD_aim = 2D aim cloud EMD / 10 deg. Y-axis: cloud points out of 45 max.",
+    xMax: 0.50, yMax: 48, xLabel: "SWD_aim (SWD_2D / 10 deg)", yLabel: "Aim Cloud Term (0-45)",
+    curve: x => 45 * Math.exp(-x / 0.25),
+    pts: [
+      { lbl: "Human (0.0059)", x: 0.0059, y: 45 * Math.exp(-0.0059 / 0.25), col: "--good", dx: 10, dy: 0, al: "left" },
+      { lbl: "LLM (0.2373)", x: 0.2373, y: 45 * Math.exp(-0.2373 / 0.25), col: "--purple", dx: 10, dy: -16, al: "left" },
+      { lbl: "HumanLike (0.2516)", x: 0.2516, y: 45 * Math.exp(-0.2516 / 0.25), col: "--bot", dx: -12, dy: 12, al: "right" },
+      { lbl: "Dumb (0.2678)", x: 0.2678, y: 45 * Math.exp(-0.2678 / 0.25), col: "--bad", dx: 12, dy: -2, al: "left" },
+      { lbl: "Self m01v04 (0.2863)", x: 0.2863, y: 45 * Math.exp(-0.2863 / 0.25), col: "--warn", dx: -12, dy: 28, al: "right" }
+    ]
+  },
+  recoil: {
+    tag: "Pillar 3 · Weight 15% · Lines L468–473",
+    title: "S_recoil: Voluntary Downward Pull-Down + Spray Depth",
+    eq: "S_recoil = 55*exp(-|pull_Q - pull_P|/0.25) + 45*(1 - min(1, JSD_burst))",
+    intuition: "Checks shot_idx >= 2 inside recoil bursts using positive downward pitch compensation (raw_pulldown_pitch). In 2_bqnq you pulled down 0.3419 deg/shot (HumanLike matched at 0.3409 deg); DumbRobotic snapped mechanically at 0.7303 deg/shot.",
+    edge: "Self-comparison sets JSD_burst = 0.05 if fewer than 5 recoil rows or grp == ref_group. Uses per-shot histogram bins np.arange(1, 16).",
+    plotTitle: "55·exp(-|dPull| / 0.25) Component vs Pull-Down Difference (deg)",
+    plotCap: "X-axis: |pull_Q - pull_P| (deg/shot). HumanLike nearly matched 0.001 deg while DumbRobotic snapped +0.388 deg off.",
+    xMax: 0.55, yMax: 60, xLabel: "|pull_Q - pull_P| (deg/shot)", yLabel: "Pull-Down Term (0-55)",
+    curve: x => 55 * Math.exp(-x / 0.25),
+    pts: [
+      { lbl: "Human (0.000)", x: 0.0000, y: 55, col: "--good", dx: 10, dy: -6, al: "left" },
+      { lbl: "HumanLike (0.001)", x: 0.0010, y: 55 * Math.exp(-0.0010 / 0.25), col: "--bot", dx: 10, dy: 12, al: "left" },
+      { lbl: "LLM (0.0229)", x: 0.0229, y: 55 * Math.exp(-0.0229 / 0.25), col: "--purple", dx: 12, dy: 14, al: "left" },
+      { lbl: "Dumb (0.3884)", x: 0.3884, y: 55 * Math.exp(-0.3884 / 0.25), col: "--bad", dx: -10, dy: -12, al: "right" }
+    ]
+  },
+  timing: {
+    tag: "Pillar 4 · Weight 15% · Lines L476–481",
+    title: "S_timing: Reaction Time W1 + ADS & Crouch Discipline",
+    eq: "S_timing = 50*exp(-W1_react/0.18) + 50*exp(-(|dADS| + |dCrouch|)/0.25)",
+    intuition: "Pairs front-FOV reaction latency distribution W1 (TARGET_ACQUIRED <= 55 deg to FIRST_SHOT_ON_TARGET in 0.04..2.5 s) with mean all-tick ADS and crouch fractions. This single term is why LlmEnhanced (20.7% crouch vs your 0.7%) dropped 5.9 HLI points below HumanLike.",
+    edge: "Self-comparison hardcodes W1_react = 0.04 s; both ADS and crouch duties currently include dead ticks (all rows, not alive-only).",
+    plotTitle: "50·exp(-( |dADS| + |dCrouch| ) / 0.25) Component vs Stance Gap",
+    plotCap: "X-axis: |dADS| + |dCrouch| total duty diff. Groq prompt copying shifted LLM stance diff to 0.3174.",
+    xMax: 0.45, yMax: 55, xLabel: "|dADS| + |dCrouch| (duty diff)", yLabel: "Stance Duty Term (0-50)",
+    curve: x => 50 * Math.exp(-x / 0.25),
+    pts: [
+      { lbl: "Self m01v04 (0.0378)", x: 0.0378, y: 50 * Math.exp(-0.0378 / 0.25), col: "--warn", dx: 10, dy: -8, al: "left" },
+      { lbl: "HumanLike (0.0725)", x: 0.0725, y: 50 * Math.exp(-0.0725 / 0.25), col: "--bot", dx: 10, dy: 12, al: "left" },
+      { lbl: "Dumb (0.2040)", x: 0.2040, y: 50 * Math.exp(-0.2040 / 0.25), col: "--bad", dx: 10, dy: -10, al: "left" },
+      { lbl: "LLM (0.3174)", x: 0.3174, y: 50 * Math.exp(-0.3174 / 0.25), col: "--purple", dx: -10, dy: -12, al: "right" }
+    ]
+  },
+  c2st: {
+    tag: "Pillar 5 · Weight 25% · Lines L206–244 & L483",
+    title: "S_C2ST: 5-Fold Two-Sample Turing Classifier (10 Kinematics)",
+    eq: "S_C2ST = clip(100 * (1 - 2 * max(0, AUC_5fold - 0.50)), 0, 100)",
+    intuition: "Trains an L2 Logistic Regression referee (reg = 0.08, BFGS) over 2.0 s alive windows. If the referee cannot tell bot windows from yours (AUC <= 0.50), the bot scores 100%. Every +0.05 AUC above 0.50 costs -10% score until AUC = 1.00 hits 0%.",
+    edge: "Downsamples majority class to min(len, 2*n_min) with seed=42; returns 0.75 (50% score) if n_min < 8 windows.",
+    plotTitle: "Linear Hinge Mapping: S_C2ST vs 5-Fold Classifier AUC",
+    plotCap: "X-axis: 5-fold ROC AUC. Human split-half (0.446) clips to 100%; DumbRobotic (0.850) drops to 30.0%; LLM (0.878) drops to 24.5%.",
+    xMin: 0.40, xMax: 1.00, yMax: 108, xLabel: "5-Fold 10-Feature Classifier ROC AUC", yLabel: "S_C2ST (%)",
+    curve: x => Math.max(0, Math.min(100, 100 * (1 - 2 * Math.max(0, x - 0.5)))),
+    pts: [
+      { lbl: "Human (0.446)", x: 0.446, y: 100, col: "--good", dx: 10, dy: 12, al: "left" },
+      { lbl: "Self m01v04 (0.635)", x: 0.635, y: 72.9, col: "--warn", dx: 10, dy: -10, al: "left" },
+      { lbl: "HumanLike (0.805)", x: 0.805, y: 39.0, col: "--bot", dx: -10, dy: -12, al: "right" },
+      { lbl: "Dumb (0.850)", x: 0.850, y: 30.0, col: "--bad", dx: 10, dy: -10, al: "left" },
+      { lbl: "LLM (0.878)", x: 0.878, y: 24.5, col: "--purple", dx: -10, dy: 14, al: "right" }
+    ]
+  }
+};
+let selectedPillar = "move";
+function renderPillarTab() {
+  const p = PILLARS[selectedPillar];
+  document.getElementById("pillarDetailBox").innerHTML = `
+    <span class="card-tag">${p.tag}</span>
+    <h3>${p.title}</h3>
+    <div class="eq-box">${p.eq}</div>
+    <p style="font-size:13.5px;margin-bottom:8px;">${p.intuition}</p>
+    <div class="note-box" style="font-size:12.5px;"><b>Code &amp; Fallback Details:</b> ${p.edge}</div>`;
+  document.getElementById("pillarPlotTitle").textContent = p.plotTitle;
+  document.getElementById("pillarPlotCap").textContent = p.plotCap;
+
+  const cv = document.getElementById("pillarCanvas");
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"),
+        grid = cssVar("--grid"), panel = cssVar("--panel"), accent = cssVar("--accent");
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = panel;
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = { l: 54, r: 22, t: 20, b: 44 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const xMin = p.xMin || 0, xMax = p.xMax, yMax = p.yMax;
+  const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+  const sy = y => pad.t + ph - (y / yMax) * ph;
+
+  ctx.strokeStyle = grid;
+  ctx.lineWidth = 1;
+  ctx.font = "500 10.5px IBM Plex Mono, monospace";
+  ctx.fillStyle = muted;
+  for (let i = 0; i <= 4; i++) {
+    const yv = (yMax * i) / 4;
+    const yy = sy(yv);
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(W - pad.r, yy); ctx.stroke();
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(yv.toFixed(0), pad.l - 7, yy);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const xv = xMin + ((xMax - xMin) * i) / 5;
+    const xx = sx(xv);
+    ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, H - pad.b); ctx.stroke();
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(xv.toFixed(2), xx, H - pad.b + 6);
+  }
+
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H - pad.b); ctx.lineTo(W - pad.r, H - pad.b);
+  ctx.stroke();
+
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  const N = 120;
+  for (let i = 0; i <= N; i++) {
+    const x = xMin + ((xMax - xMin) * i) / N;
+    const y = p.curve(x);
+    if (i === 0) ctx.moveTo(sx(x), sy(y));
+    else ctx.lineTo(sx(x), sy(y));
+  }
+  ctx.stroke();
+
+  p.pts.forEach((pt, idx) => {
+    const cx = sx(pt.x), cy = sy(pt.y);
+    const col = cssVar(pt.col);
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = panel; ctx.lineWidth = 1.5; ctx.stroke();
+    const al = pt.al || (cx > W - 140 ? "right" : "left");
+    const dx = pt.dx !== undefined ? pt.dx : (al === "right" ? -10 : 10);
+    const dy = pt.dy !== undefined ? pt.dy : (idx % 2 === 0 ? -12 : 14);
+    ctx.fillStyle = ink;
+    ctx.font = "600 10.5px IBM Plex Mono, monospace";
+    ctx.textAlign = al;
+    ctx.textBaseline = "middle";
+    const tx = Math.min(W - pad.r - 4, Math.max(pad.l + 4, cx + dx));
+    const ty = Math.min(H - pad.b - 10, Math.max(pad.t + 10, cy + dy));
+    ctx.fillText(pt.lbl, tx, ty);
+  });
+
+  ctx.fillStyle = muted;
+  ctx.font = "600 11px IBM Plex Sans, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(p.xLabel, pad.l + pw / 2, H - 10);
+}
+document.querySelectorAll(".pil-btn").forEach(b => b.onclick = () => {
+  selectedPillar = b.dataset.pil;
+  document.querySelectorAll(".pil-btn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderPillarTab();
+});
+
+// ---------------- SECTION 04: WORKED 2_BQNQ ARITHMETIC EXPLORER ----------------
+const WORKED = {
+  Human: {
+    label: "Human (Analyzer Split-Half Ceiling)", rating: "Reference Sanity Check", col: "--good", total: 96.4,
+    rows: [
+      ["1 · Move (20%)", 99.9, 19.99, "60·exp(-0.0002/0.18) + 40·(1 - 0.0001)"],
+      ["2 · Aim & Flick (25%)", 93.0, 23.24, "45·exp(-0.0059/0.25) + 35·exp(-0.0300/0.16) + 20·exp(-0/0.45)"],
+      ["3 · Recoil (15%)", 97.8, 14.66, "55·exp(-0/0.25) + 45·(1 - 0.0500) [fixed 0.05 self JSD]"],
+      ["4 · Timing (15%)", 90.0, 13.51, "50·exp(-0.0400/0.18) + 50·exp(-0/0.25) [fixed 0.04 self W1]"],
+      ["5 · C2ST 10f (25%)", 100.0, 25.00, "100·max(0, 1 - 2·max(0, 0.446 - 0.500))"]
+    ],
+    why: "Odd ticks vs even ticks match almost identically in Movement (99.9%) and 10-feature C2ST (AUC 0.446 -> 100%). The -3.6% gap below 100% comes strictly from three hardcoded self-jitter terms in analyze_experiment_session.py (dTTP=0.03, JSD_b=0.05, W1=0.04)."
+  },
+  PureOddEven: {
+    label: "Human (Pure Odd-vs-Even Data, Zero Constants)", rating: "Zero Hardcoded Jitter", col: "--good", total: 92.6,
+    rows: [
+      ["1 · Move (20%)", 99.9, 19.98, "Real odd-vs-even spatial SWD + 16-bin speed JSD"],
+      ["2 · Aim & Flick (25%)", 91.4, 22.85, "Real split-half aim SWD + odd/even flick dTTP + spread"],
+      ["3 · Recoil (15%)", 91.7, 13.76, "Real odd/even pull-down + burst depth JSD"],
+      ["4 · Timing (15%)", 73.1, 10.97, "True odd/even reaction W1 across 126 split pairs + stance"],
+      ["5 · C2ST 10f (25%)", 100.0, 25.00, "100·max(0, 1 - 2·max(0, 0.446 - 0.500))"]
+    ],
+    why: "Removing all three hardcoded constants drops the split-half human ceiling from 96.4% to 92.6%, mainly because halving 50 Hz samples splits continuous reaction events and knocks Timing to 73.1%."
+  },
+  SelfSameMap: {
+    label: "Human m01 vs Human m04 (Deadsector Match-to-Match)", rating: "Real Inter-Match Floor", col: "--good", total: 68.8,
+    rows: [
+      ["1 · Move (20%)", 75.8, 15.16, "60·exp(-0.0818/0.18) + 40·(1 - 0.0566)"],
+      ["2 · Aim & Flick (25%)", 56.2, 14.05, "45·exp(-0.2863/0.25) + 35·exp(-0.0681/0.16) + 20·exp(-0.0221/0.45)"],
+      ["3 · Recoil (15%)", 89.8, 13.47, "55·exp(-0.0509/0.25) + 45·(1 - 0.0015)"],
+      ["4 · Timing (15%)", 52.7, 7.91, "50·exp(-0.2942/0.18) + 50·exp(-0.0378/0.25)"],
+      ["5 · C2ST 10f (25%)", 72.9, 18.23, "100·max(0, 1 - 2·max(0, 0.635 - 0.500)) [64 vs 80 win]"]
+    ],
+    why: "Comparing two real matches played by the exact same human on the exact same map (LR2_Deadsector m01 vs m04, zero constants) produces 68.8%. Spawn routes, duel engagement ranges, and reaction times shift naturally between matches — meaning 60.8% HumanLike is already ~88% of your same-map human self-consistency!"
+  },
+  HumanLike: {
+    label: "HumanLike (Rule AI, 2_bqnq Pre-B183)", rating: "Blind Rating: 68 / 100", col: "--bot", total: 60.8,
+    rows: [
+      ["1 · Move (20%)", 73.4, 14.68, "60·exp(-0.0841/0.18) + 40·(1 - 0.1044)"],
+      ["2 · Aim & Flick (25%)", 49.2, 12.31, "45·exp(-0.2516/0.25) + 35·exp(-0.1089/0.16) + 20·exp(-0.1277/0.45)"],
+      ["3 · Recoil (15%)", 96.9, 14.54, "55·exp(-|0.3409 - 0.3419|/0.25) + 45·(1 - 0.0638)"],
+      ["4 · Timing (15%)", 63.3, 9.50, "50·exp(-0.1184/0.18) + 50·exp(-(|0.3198-0.2550|+|0.0149-0.0072|)/0.25)"],
+      ["5 · C2ST 10f (25%)", 39.0, 9.75, "100·max(0, 1 - 2·max(0, 0.805 - 0.500)) [n=232]"]
+    ],
+    why: "Clears the 50% BotPrize Turing Bar cleanly (60.8%) and nearly matched human recoil pull-down (0.3409 vs 0.3419 deg -> 96.9%), losing points on front-FOV aim scatter and 10-feature C2ST AUC (0.805)."
+  },
+  LlmEnhanced: {
+    label: "LlmEnhanced (All 3 Groq Modes Combined)", rating: "Blind Rating: 61-68 / 100", col: "--purple", total: 54.9,
+    rows: [
+      ["1 · Move (20%)", 79.1, 15.82, "60·exp(-0.0601/0.18) + 40·(1 - 0.0968)"],
+      ["2 · Aim & Flick (25%)", 52.2, 13.05, "45·exp(-0.2373/0.25) + 35·exp(-0.0896/0.16) + 20·exp(-0.1363/0.45)"],
+      ["3 · Recoil (15%)", 92.3, 13.85, "55·exp(-|0.3648 - 0.3419|/0.25) + 45·(1 - 0.0634)"],
+      ["4 · Timing (15%)", 40.5, 6.08, "50·exp(-0.1147/0.18) + 50·exp(-(|0.3731-0.2550|+|0.2065-0.0072|)/0.25)"],
+      ["5 · C2ST 10f (25%)", 24.5, 6.13, "100·max(0, 1 - 2·max(0, 0.878 - 0.500)) [n=741]"]
+    ],
+    why: "LlmEnhanced actually beat HumanLike in Move (79.1% vs 73.4%) and Aim (52.2% vs 49.2%), yet scored 5.9 HLI points lower because Groq copied prompt examples ('crouch_peek', 'stance:crouch'), blowing all-tick crouch duty to 20.7% (vs your 0.7%) and ADS to 37.3%, tanking Timing to 40.5% and raising C2ST AUC to 0.878."
+  },
+  DumbRobotic: {
+    label: "DumbRobotic (Score-Matched Negative Control)", rating: "Blind Rating: 0 / 100 (1.10 K/D)", col: "--bad", total: 46.7,
+    rows: [
+      ["1 · Move (20%)", 77.6, 15.52, "60·exp(-0.0462/0.18) + 40·(1 - 0.2192)"],
+      ["2 · Aim & Flick (25%)", 36.1, 9.03, "45·exp(-0.2678/0.25) + 35·exp(-0.2400/0.16) + 20·exp(-0.1981/0.45)"],
+      ["3 · Recoil (15%)", 51.5, 7.73, "55·exp(-|0.7303 - 0.3419|/0.25) + 45·(1 - 0.1151)"],
+      ["4 · Timing (15%)", 46.2, 6.93, "50·exp(-0.1318/0.18) + 50·exp(-(|0.0582-0.2550|+|0.0000-0.0072|)/0.25)"],
+      ["5 · C2ST 10f (25%)", 30.0, 7.50, "100·max(0, 1 - 2·max(0, 0.850 - 0.500)) [n=166]"]
+    ],
+    why: "Even at 1.10 K/D and 41.3% accuracy, linear slew trips the 0.24 dTTP non-saccadic floor (Aim 36.1%), instant mechanical recoil pull halves Recoil (51.5%), and 5.8% ADS / 0% crouch tanks Timing (46.2%). Sum = 46.7%, failing the 50% Turing bar and matching your 0/100 blind rating."
+  }
+};
+let selectedWorked = "HumanLike";
+const SEG_COLS = ["--bot", "--accent", "--good", "--pink", "--purple"];
+function renderWorked() {
+  const d = WORKED[selectedWorked];
+  const pass = d.total >= 50.0;
+  document.getElementById("workedDetailBox").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+      <h3 style="color:var(${d.col})">${d.label}</h3>
+      <span class="badge ${pass ? "win" : "loss"}">${d.rating} &middot; ${pass ? "PASS >= 50%" : "FAIL < 50%"}</span>
+    </div>
+    <div style="font-family:var(--display);font-size:36px;font-weight:700;line-height:1.1;margin-bottom:8px;">
+      ${d.total.toFixed(1)}%
+      <span class="mono" style="color:var(--muted);font-weight:500;"> = ${d.rows.map(r => r[2].toFixed(2)).join(" + ")}</span>
+    </div>
+    <div class="hli-stack">${d.rows.map((r, i) => `<div class="hli-seg" style="width:${r[2].toFixed(2)}%;background:var(${SEG_COLS[i]})"></div>`).join("")}</div>
+    <div class="scroll" style="margin:12px 0;">
+      <table>
+        <thead><tr><th>Pillar</th><th class="num">Sub-Score</th><th class="num">Weighted Pts</th><th>Exact Arithmetic Substituted</th></tr></thead>
+        <tbody>
+          ${d.rows.map((r, i) => `<tr>
+            <td><b style="color:var(${SEG_COLS[i]})">${r[0]}</b></td>
+            <td class="num">${r[1].toFixed(1)}%</td>
+            <td class="num"><b>+${r[2].toFixed(2)}</b></td>
+            <td class="mono">${r[3]}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="note-box">${d.why}</div>`;
+}
+document.querySelectorAll(".wk-btn").forEach(b => b.onclick = () => {
+  selectedWorked = b.dataset.grp;
+  document.querySelectorAll(".wk-btn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderWorked();
+});
+
+// ---------------- SECTION 05: EXACT 10-INPUT HLI SIMULATOR ----------------
+const PRESETS = {
+  ideal:   { swdM:0.0000, jsdS:0.0000, swdA:0.0000, dTtp:0.0000, spPen:0.0000, dPull:0.0000, jsdB:0.0000, w1R:0.0000, dSt:0.0000, auc:0.500 },
+  human:   { swdM:0.0002, jsdS:0.0001, swdA:0.0059, dTtp:0.0300, spPen:0.0000, dPull:0.0000, jsdB:0.0500, w1R:0.0400, dSt:0.0000, auc:0.446 },
+  selfmap: { swdM:0.0818, jsdS:0.0566, swdA:0.2863, dTtp:0.0681, spPen:0.0221, dPull:0.0509, jsdB:0.0015, w1R:0.2942, dSt:0.0378, auc:0.635 },
+  hl:      { swdM:0.0841, jsdS:0.1044, swdA:0.2516, dTtp:0.1089, spPen:0.1277, dPull:0.0010, jsdB:0.0638, w1R:0.1184, dSt:0.0725, auc:0.805 },
+  llm:     { swdM:0.0601, jsdS:0.0968, swdA:0.2373, dTtp:0.0896, spPen:0.1363, dPull:0.0229, jsdB:0.0634, w1R:0.1147, dSt:0.3174, auc:0.878 },
+  dumb:    { swdM:0.0462, jsdS:0.2192, swdA:0.2678, dTtp:0.2400, spPen:0.1981, dPull:0.3884, jsdB:0.1151, w1R:0.1318, dSt:0.2040, auc:0.850 },
+  aimbot:  { swdM:0.2200, jsdS:0.3200, swdA:0.4200, dTtp:0.2800, spPen:0.7500, dPull:0.3400, jsdB:0.3500, w1R:0.2800, dSt:0.3000, auc:0.990 }
+};
+const IN_IDS = ["inSwdM","inJsdS","inSwdA","inDTtp","inSpPen","inDPull","inJsdB","inW1R","inDSt","inAuc"];
+function clip(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+function renderSimulator() {
+  const swdM = +document.getElementById("inSwdM").value;
+  const jsdS = +document.getElementById("inJsdS").value;
+  const swdA = +document.getElementById("inSwdA").value;
+  const dTtp = +document.getElementById("inDTtp").value;
+  const spPen = +document.getElementById("inSpPen").value;
+  const dPull = +document.getElementById("inDPull").value;
+  const jsdB = +document.getElementById("inJsdB").value;
+  const w1R = +document.getElementById("inW1R").value;
+  const dSt = +document.getElementById("inDSt").value;
+  const auc = +document.getElementById("inAuc").value;
+
+  document.getElementById("oSwdM").textContent = swdM.toFixed(4);
+  document.getElementById("oJsdS").textContent = jsdS.toFixed(4);
+  document.getElementById("oSwdA").textContent = swdA.toFixed(4);
+  document.getElementById("oDTtp").textContent = dTtp.toFixed(4);
+  document.getElementById("oSpPen").textContent = spPen.toFixed(4);
+  document.getElementById("oDPull").textContent = dPull.toFixed(4) + "\u00b0";
+  document.getElementById("oJsdB").textContent = jsdB.toFixed(4);
+  document.getElementById("oW1R").textContent = w1R.toFixed(4) + " s";
+  document.getElementById("oDSt").textContent = dSt.toFixed(4);
+  document.getElementById("oAuc").textContent = auc.toFixed(3);
+
+  const sMove = clip(60 * Math.exp(-swdM / 0.18) + 40 * (1 - Math.min(1, jsdS)), 0, 100);
+  const sAim  = clip(45 * Math.exp(-swdA / 0.25) + 35 * Math.exp(-dTtp / 0.16) + 20 * Math.exp(-spPen / 0.45), 0, 100);
+  const sRec  = clip(55 * Math.exp(-dPull / 0.25) + 45 * (1 - Math.min(1, jsdB)), 0, 100);
+  const sTim  = clip(50 * Math.exp(-w1R / 0.18) + 50 * Math.exp(-dSt / 0.25), 0, 100);
+  const sC2st = clip(100 * (1 - 2 * Math.max(0, auc - 0.5)), 0, 100);
+
+  const pMove = 0.20 * sMove, pAim = 0.25 * sAim, pRec = 0.15 * sRec, pTim = 0.15 * sTim, pC2 = 0.25 * sC2st;
+  const hli = pMove + pAim + pRec + pTim + pC2;
+  const pass = hli >= 50.0;
+  const normSelf = Math.min(100, (hli / 68.8) * 100);
+  const normOdd = Math.min(100, (hli / 92.6) * 100);
+
+  document.getElementById("cgMove").textContent = `${sMove.toFixed(1)}% (+${pMove.toFixed(2)})`;
+  document.getElementById("cgAim").textContent = `${sAim.toFixed(1)}% (+${pAim.toFixed(2)})`;
+  document.getElementById("cgRec").textContent = `${sRec.toFixed(1)}% (+${pRec.toFixed(2)})`;
+  document.getElementById("cgTim").textContent = `${sTim.toFixed(1)}% (+${pTim.toFixed(2)})`;
+  document.getElementById("cgC2").textContent = `${sC2st.toFixed(1)}% (+${pC2.toFixed(2)})`;
+
+  const segs = [
+    { name: "Move (20%)", s: sMove, p: pMove, col: "--bot" },
+    { name: "Aim (25%)", s: sAim, p: pAim, col: "--accent" },
+    { name: "Recoil (15%)", s: sRec, p: pRec, col: "--good" },
+    { name: "Timing (15%)", s: sTim, p: pTim, col: "--pink" },
+    { name: "C2ST (25%)", s: sC2st, p: pC2, col: "--purple" }
+  ];
+
+  document.getElementById("calcOutputPanel").innerHTML = `
+    <div style="border:1px solid var(--line);border-radius:9px;padding:14px;background:var(--raised);">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+        <div style="font-family:var(--display);font-size:44px;font-weight:700;line-height:1;">
+          HLI = <span style="color:var(${pass ? "--good" : "--bad"})">${hli.toFixed(1)}%</span>
+        </div>
+        <span class="badge ${pass ? "win" : "loss"}">${pass ? "PASSES 50% Turing Bar" : "FAILS 50% Turing Bar"}</span>
+      </div>
+      <div class="hli-stack" style="margin:10px 0;">
+        ${segs.map(g => `<div class="hli-seg" style="width:${g.p.toFixed(2)}%;background:var(${g.col})"></div>`).join("")}
+      </div>
+      <div class="mono" style="color:var(--muted);">
+        HLI = ${pMove.toFixed(2)} + ${pAim.toFixed(2)} + ${pRec.toFixed(2)} + ${pTim.toFixed(2)} + ${pC2.toFixed(2)} = <b>${hli.toFixed(2)}%</b>
+      </div>
+    </div>
+
+    <div class="grid2" style="gap:10px;">
+      <div class="panel" style="padding:12px;">
+        <div class="eyebrow" style="color:var(--bot)">Normalized vs Same-Map Self (68.8%)</div>
+        <div style="font-family:var(--display);font-size:28px;font-weight:700;">${normSelf.toFixed(1)}% <span class="mono" style="font-size:11.5px;color:var(--muted);">capped @100%</span></div>
+        <p style="font-size:12px;color:var(--muted);margin:2px 0 0;">How HLI v2 ceiling normalization scales this score relative to a real player's match-to-match consistency.</p>
+      </div>
+      <div class="panel" style="padding:12px;">
+        <div class="eyebrow" style="color:var(--good)">Normalized vs Odd-Even Ceiling (92.6%)</div>
+        <div style="font-family:var(--display);font-size:28px;font-weight:700;">${normOdd.toFixed(1)}% <span class="mono" style="font-size:11.5px;color:var(--muted);">capped @100%</span></div>
+        <p style="font-size:12px;color:var(--muted);margin:2px 0 0;">Ratio against pure zero-constant half-tick parity on <code>2_bqnq</code> (<code>92.6%</code>).</p>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <table style="min-width:360px;">
+        <thead><tr><th>Pillar</th><th class="num">Sub-Score</th><th class="num">Contribution</th></tr></thead>
+        <tbody>
+          ${segs.map(g => `<tr><td><b style="color:var(${g.col})">${g.name}</b></td><td class="num">${g.s.toFixed(1)}%</td><td class="num"><b>+${g.p.toFixed(2)} pts</b></td></tr>`).join("")}
+        </tbody>
+      </table>
+    </div>`;
+}
+IN_IDS.forEach(id => document.getElementById(id).oninput = () => {
+  document.querySelectorAll(".cp-btn").forEach(x => x.setAttribute("aria-pressed", "false"));
+  renderSimulator();
+});
+document.querySelectorAll(".cp-btn").forEach(b => b.onclick = () => {
+  const p = PRESETS[b.dataset.p];
+  document.getElementById("inSwdM").value = p.swdM;
+  document.getElementById("inJsdS").value = p.jsdS;
+  document.getElementById("inSwdA").value = p.swdA;
+  document.getElementById("inDTtp").value = p.dTtp;
+  document.getElementById("inSpPen").value = p.spPen;
+  document.getElementById("inDPull").value = p.dPull;
+  document.getElementById("inJsdB").value = p.jsdB;
+  document.getElementById("inW1R").value = p.w1R;
+  document.getElementById("inDSt").value = p.dSt;
+  document.getElementById("inAuc").value = p.auc;
+  document.querySelectorAll(".cp-btn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderSimulator();
+});
+
+// ---------------- SECTION 07: ROADMAP FILTER ----------------
+document.querySelectorAll(".rd-btn").forEach(b => b.onclick = () => {
+  const cat = b.dataset.cat;
+  document.querySelectorAll(".rd-btn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  document.querySelectorAll("#roadGrid .road-card").forEach(card => {
+    card.style.display = (cat === "all" || card.dataset.cat === cat) ? "grid" : "none";
+  });
+});
+
+// ---------------- LIGHTBOX & THEME ----------------
+const lb = document.getElementById("lightbox");
+document.querySelectorAll(".gallery-card").forEach(card => card.onclick = () => {
+  document.getElementById("lbImg").src = card.dataset.src;
+  document.getElementById("lbCap").textContent = card.dataset.cap;
+  lb.classList.add("open");
+});
+document.getElementById("lbClose").onclick = () => lb.classList.remove("open");
+lb.onclick = e => { if (e.target === lb) lb.classList.remove("open"); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") lb.classList.remove("open"); });
+
+document.getElementById("themeBtn").onclick = () => {
+  const r = document.documentElement;
+  const dark = r.getAttribute("data-theme") === "dark" || (!r.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-theme", dark ? "light" : "dark");
+  renderPillarTab();
+};
+window.addEventListener("resize", () => renderPillarTab());
+
+renderWhyChart();
+renderPillarTab();
+renderWorked();
+renderSimulator();
+</script>
+</body>
+</html>
