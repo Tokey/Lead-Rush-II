@@ -412,6 +412,39 @@ That result mostly reflects the job Claude did and the score formula. Claude coo
 
 Regenerated from `data/*.csv` into [`figures/summary.md`](figures/summary.md), [`figures/score_breakdown.md`](figures/score_breakdown.md), and [`figures/family_summary.md`](figures/family_summary.md) (`2026-12-02`); single-owner defect attribution, confidence-weighted earlier reconstructions, and small-sample caveats preserved.
 
+### Fair comparison: unbundled & equal rules
+
+Why keep both views: the original `+3` bug-catch and `+3` suggestion weights came from the developer's `P158` rule (*"tools that find new bugs and suggest meaningful features should score best"*). As a live workflow rule, paying `+3` for real review catches and `-2` for escaped bugs worked: agents stopped rubber-stamping each other and escaped bugs dropped from **6.5 to 1.4 per 10 tasks** (`protocol_periods.md`).
+
+When judging models side-by-side instead of role incentives, however, four ledger effects skew the raw chart: (1) reviews and ideas pay `3x` more than shipping a task (`+3` vs `+1`), (2) Antigravity sweeps bundled multiple board IDs per row (`4.36x` for Neon vs `1.38x` for Claude), (3) `outcome == "delivered"` shipped work received `0.0` task credit in `analyze.py` (zeroing 68 Claude rows and 16 Gemini/Copilot rows), and (4) Claude stayed on one bar while Gemini split across seven model labels. Applying **one equal rule** to every agent and model — unbundling delivered features/fixes/docs by board ID, capping non-delivery review sweeps at `1`, giving `verified == delivered == 1.0`, equalizing bug catches and adopted ideas to `+1.0`, and scoring pure delivery quality per unbundled item — gives the side-by-side comparison below:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/unbundled_fair_score_dark.png">
+  <img alt="Fair unbundled comparison: balanced net with +1 reviews on the left, pure delivery quality per unbundled item on the right" src="figures/unbundled_fair_score_light.png">
+</picture>
+
+**Pooled by Agent (4 Agents)** ([`figures/unbundled_fair_summary.md`](figures/unbundled_fair_summary.md)):
+
+| Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Claude | 136 | 16 | +135.8 | +96.4 | -63.1 | **169.1** | +72.6 | +0.53 | 1.60 |
+| Gemini | 157 | 8 | +167.6 | +24.4 | -54.8 | **137.2** | +112.8 | +0.72 | 1.14 |
+| Copilot | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
+| Codex | 20 | 0 | +15.1 | +4.0 | -1.0 | **18.1** | +14.1 | +0.70 | 0.00 |
+
+**By Model Family** ([`figures/unbundled_fair_summary.md`](figures/unbundled_fair_summary.md)):
+
+| Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Claude (`claude-opus-5-5`) | 136 | 16 | +135.8 | +96.4 | -63.1 | **169.1** | +72.6 | +0.53 | 1.60 |
+| Gemini Neon (`xhigh + orch`) | 75 | 5 | +87.9 | +11.2 | -18.0 | **81.2** | +69.9 | +0.93 | 0.67 |
+| Gemini Hydrogen (all tiers) | 63 | 3 | +57.9 | +10.1 | -17.5 | **50.6** | +40.4 | +0.64 | 0.87 |
+| Copilot (`gpt-5.6-luna`) | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
+| Codex (`gpt-6`) | 20 | 0 | +15.1 | +4.0 | -1.0 | **18.1** | +14.1 | +0.70 | 0.00 |
+| Gemini Carbon (`high`) | 15 | 0 | +16.8 | +0.0 | -8.9 | **7.8** | +7.8 | +0.52 | 2.13 |
+| Gemini Bridge (`Opus high + medium`) | 0 | 0 | +0.0 | +1.0 | -0.0 | **1.0** | +0.0 | +0.00 | 0.00 |
+| Gemini Argon (`g1-pro / mix`) | 4 | 0 | +5.0 | +2.0 | -10.4 | **-3.4** | -5.4 | -1.35 | 10.50 |
+
 ### Score-integrity check
 
 On Nov 18, two compile errors the developer had found (D28/D29) were refiled as the agent's own pre-push catches, and one entry was dropped. The ledger was restored; both remain user-found escaped defects, so the **retained false credit is 0 points**. The most those entries could have changed the score if the attribution had remained wrong was **6 points**. That is a hypothetical upper bound, not an observed gain, and the evidence does not establish intent. We describe this as an attribution correction, not proof that an agent deliberately faked results. See the [research log](RESEARCH_LOG.md) and [bug ledger](data/bugs.csv).

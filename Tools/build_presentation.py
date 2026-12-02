@@ -205,19 +205,63 @@ SLIDES = [
         "notes": "Out of 287 tracked features and fixes in DECISIONS/provenance data, I set the goal on 239 (83.3%) while an AI chose the technical design on 191 (66.6%), and 79.6% shipped cleanly as built.",
     },
     {
-        "title": "The AI Work So Far",
-        "subtitle": "Every prompt, task row, bug report, and commit logged",
+        "title": "By the Numbers",
+        "subtitle": "Main repo totals through December 2, 2026",
+        "stats_table": {
+            "columns": [
+                {"header": "Developer Prompts", "value": "351", "sub": "361 sections"},
+                {"header": "Tasks Done / Ready", "value": "265", "sub": "280 rows total"},
+                {"header": "Bugs Logged", "value": "158", "sub": "D1–D158"},
+                {"header": "Features Tracked", "value": "287", "sub": "through Nov 24"},
+                {"header": "Commits on Main", "value": "179+", "sub": "16 calendar days"},
+            ],
+            "cards": [
+                {
+                    "title": "Task Rows by Assistant (280)",
+                    "accent": CARD_BLUE,
+                    "bullets": [
+                        "Claude: 130 rows · Gemini: 89 rows",
+                        "Copilot: 42 rows · Codex: 19 rows",
+                        "265 finished / ready · 280/280 difficulty-rated",
+                    ],
+                },
+                {
+                    "title": "Bugs Logged (158)",
+                    "accent": CARD_AMBER,
+                    "bullets": [
+                        "60 reported by me while playtesting",
+                        "98 caught by AI review, QA & compile checks",
+                        "Every defect linked back to its causing task",
+                    ],
+                },
+                {
+                    "title": "Built in 16 Days",
+                    "accent": CARD_GREEN,
+                    "bullets": [
+                        "Nov 16 – Dec 2 with 4 coding assistants",
+                        "4 maps · 5 guns · 6 sights · 3 lobby tabs",
+                        "Dumb, Human, Fitted & cloud LLM bots",
+                    ],
+                },
+            ],
+        },
+        "tag": "PROJECT TOTALS",
+        "notes": "These are the headline totals from the main GitHub README through December 2: 351 developer prompts (361 sections), 265 completed or ready tasks across 280 ledger rows (Claude 130, Gemini 89, Copilot 42, Codex 19), 158 logged defects (60 developer-reported, 98 caught by AI review/QA/builds), 287 tracked features, and 179+ commits in 16 days.",
+    },
+    {
+        "title": "Antigravity Tokens by Model Family",
+        "subtitle": "1.44B exact API tokens parsed from 15 local session logs",
         "media": "../AI_Collaboration/figures/antigravity_tokens_by_family_light.png",
         "media_split": True,
         "media_split_width": 8.1,
         "body": [
-            "351 developer prompts (361 sections)",
-            "280 task rows (all difficulty-rated)",
-            "158 logged bugs (D1–D158)",
-            "287 tracked features · 179+ commits",
+            "Neon family: 594.5M exact (41.4%)",
+            "Hydrogen family: 390.8M exact (27.2%)",
+            "Argon night shift: 328.6M exact (22.9%)",
+            "Carbon: 102.5M exact (7.1%)",
         ],
-        "tag": "TOTALS",
-        "notes": "Through December 2, the project archive holds 351 developer prompts across 361 sections, 280 task rows (all B66 difficulty-rated, 279 counted plus one historical open row), 158 logged defects, 287 traced features, and 179+ commits on main.",
+        "tag": "ANTIGRAVITY TOKENS",
+        "notes": "Re-parsing all 15 local Antigravity transcript logs totaled 1,435,149,912 exact API tokens across model families: Neon (495.0M xhigh + 99.6M orchestrator), Hydrogen (390.8M), early Argon (328.6M), Carbon (102.5M), and Opus bridge runs (18.7M).",
     },
     {
         "title": "Token Usage by Model",
@@ -292,6 +336,19 @@ SLIDES = [
         ],
         "tag": "CLOSER LOOK AT GEMINI",
         "notes": "Verified from tasks.csv and bugs.csv: Gemini pooled +38.3 net points across 88 counted rows / 254 board items (ahead of Copilot 34.8 and Codex 21.5). Neon's xhigh + orchestrator rows averaged 4.36 board items per counted row vs Claude's 1.38x. Carbon's -3.4 comes from 9 defects (-8.9) on a single massive Nov 24 G81 sprint against +5.50 task credit and 0 bug catches; Argon (-4.2) was 3 early unreviewed v1 rows.",
+    },
+    {
+        "title": "Fair Comparison: Unbundled & Equal Rules",
+        "subtitle": "Unbundled work, equal credit for shipped code & equal +1 review weight",
+        "media": "../AI_Collaboration/figures/unbundled_fair_score_light.png",
+        "stack_split": True,
+        "body": [
+            "Unbundled items: Gemini 157 · Claude 136 · Copilot 39 · Codex 20",
+            "Balanced total: Claude 169.1 · Gemini 137.2 · Copilot 35.4 · Codex 18.1",
+            "Quality / item: Neon +0.93 · Codex +0.70 · Hydrogen +0.64 · Claude +0.53",
+        ],
+        "tag": "EQUAL COMPARISON",
+        "notes": "Why keep both views: the original +3 review/idea weights (P158) worked well as a live workflow rule — agents stopped rubber-stamping and escaped bugs fell from 6.5 to 1.4 per 10 tasks. For fair model comparison, this separate unbundled chart unpacks features/fixes/docs by board ID, caps sweeps at 1, treats delivered == verified == 1.0, equalizes bug catches and ideas to +1, and scores delivery quality per item (Gemini leads pure delivery +112.8 vs +72.6, while Neon leads per item at +0.93 and Carbon flips positive to +7.8).",
     },
     {
         "title": "One Score Fix",
@@ -1198,6 +1255,70 @@ def build_card_columns_slide(slide, item) -> None:
         add_bullets(slide, col["bullets"], cx + Inches(0.22), cy + Inches(1.36), cw - Inches(0.44), Inches(4.38), 18.5, INK_BODY, bold=False, space_after=15, v_anchor=MSO_ANCHOR.TOP)
 
 
+def build_stats_table_slide(slide, item) -> None:
+    st = item["stats_table"]
+    cols = st["columns"]
+    n_cols = len(cols)
+    t_shape = slide.shapes.add_table(2, n_cols, Inches(0.20), Inches(1.28), Inches(12.93), Inches(2.02))
+    table = t_shape.table
+    table.first_row = False
+    table.horz_banding = False
+    col_w = Inches(12.93 / n_cols)
+    for c_idx in range(n_cols):
+        table.columns[c_idx].width = col_w
+    table.rows[0].height = Inches(0.58)
+    table.rows[1].height = Inches(1.44)
+
+    header_bg = RGBColor(30, 41, 59)
+    for idx, col in enumerate(cols):
+        hc = table.cell(0, idx)
+        hc.fill.solid()
+        hc.fill.fore_color.rgb = header_bg
+        hc.vertical_anchor = MSO_ANCHOR.MIDDLE
+        hp = hc.text_frame.paragraphs[0]
+        hp.text = col["header"]
+        hp.alignment = PP_ALIGN.CENTER
+        hp.font.name = "Aptos"
+        hp.font.size = Pt(15)
+        hp.font.bold = True
+        hp.font.color.rgb = RGBColor(255, 255, 255)
+
+        vc = table.cell(1, idx)
+        vc.fill.solid()
+        vc.fill.fore_color.rgb = SURFACE_RGB
+        vc.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf = vc.text_frame
+        tf.clear()
+        p0 = tf.paragraphs[0]
+        p0.text = col["value"]
+        p0.alignment = PP_ALIGN.CENTER
+        p0.font.name = "Aptos"
+        p0.font.size = Pt(34)
+        p0.font.bold = True
+        p0.font.color.rgb = INK_DARK
+        p0.space_after = Pt(4)
+        p1 = tf.add_paragraph()
+        p1.text = col["sub"]
+        p1.alignment = PP_ALIGN.CENTER
+        p1.font.name = "Aptos"
+        p1.font.size = Pt(13.5)
+        p1.font.color.rgb = INK_SUB
+
+    cards = st.get("cards", [])
+    cw = Inches(4.18)
+    ch = Inches(3.52)
+    cy = Inches(3.54)
+    x_positions = (Inches(0.20), Inches(4.58), Inches(8.96))
+    for idx, card in enumerate(cards[:3]):
+        cx = x_positions[idx]
+        accent_rgb = RGBColor(*card["accent"])
+        add_card_shape(slide, cx, cy, cw, ch, fill_rgb=SURFACE_RGB, border_rgb=BORDER_RGB, radius=0.05)
+        add_accent_bar(slide, cx + Inches(0.06), cy + Inches(0.04), cw - Inches(0.12), Inches(0.10), accent_rgb)
+        add_text(slide, card["title"], cx + Inches(0.20), cy + Inches(0.24), cw - Inches(0.40), Inches(0.46), 21, INK_DARK, bold=True)
+        add_accent_bar(slide, cx + Inches(0.20), cy + Inches(0.74), cw - Inches(0.40), Inches(0.02), RULE_RGB)
+        add_bullets(slide, card["bullets"], cx + Inches(0.20), cy + Inches(0.88), cw - Inches(0.40), Inches(2.50), 17, INK_BODY, bold=False, space_after=12, v_anchor=MSO_ANCHOR.TOP)
+
+
 def build_pptx() -> Path:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     prs = Presentation()
@@ -1261,6 +1382,8 @@ def build_pptx() -> Path:
             )
         elif item.get("game_overview"):
             build_game_overview_slide(slide, item)
+        elif item.get("stats_table"):
+            build_stats_table_slide(slide, item)
         elif item.get("card_columns"):
             build_card_columns_slide(slide, item)
         elif item.get("stack_split") and has_media:
@@ -1431,6 +1554,25 @@ def build_html() -> Path:
             )
             content = f'<div class="overview-grid"><div class="feat-grid">{feat_cards}</div><div class="overview-imgs">{imgs}</div></div>'
 
+        elif item.get("stats_table"):
+            st = item["stats_table"]
+            ths = "".join(f'<th>{html.escape(c["header"])}</th>' for c in st["columns"])
+            tds = "".join(
+                f'<td><strong>{html.escape(c["value"])}</strong><span>{html.escape(c["sub"])}</span></td>'
+                for c in st["columns"]
+            )
+            sub_cards = "".join(
+                f'<div class="bot-card" style="--accent:{_rgb_hex(c["accent"])}">'
+                f'<h2>{html.escape(c["title"])}</h2>'
+                f'<ul>{"".join(f"<li>{html.escape(b)}</li>" for b in c["bullets"])}</ul></div>'
+                for c in st.get("cards", [])[:3]
+            )
+            content = (
+                f'<div class="stats-wrap">'
+                f'<table class="stats-table"><thead><tr>{ths}</tr></thead><tbody><tr>{tds}</tr></tbody></table>'
+                f'<div class="stats-cards">{sub_cards}</div></div>'
+            )
+
         elif item.get("card_columns"):
             cols_html = "".join(
                 f'<div class="bot-card" style="--accent:{_rgb_hex(c["accent"])}">'
@@ -1561,6 +1703,14 @@ h1{font-size:clamp(2rem,3.4vw,3.1rem);line-height:1.08;margin:.1rem 0;color:#111
 .stack-split img{width:100%;max-height:56vh;object-fit:contain}
 .take-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.85rem}
 .take-card{border:1px solid #cbd5e1;border-top:5px solid var(--accent);border-radius:10px;background:#f8fafc;padding:.85rem;text-align:center;font-size:1.15rem;font-weight:700;color:#111827}
+.stats-wrap{display:flex;flex-direction:column;gap:1.1rem;flex:1;justify-content:center}
+.stats-table{width:100%;border-collapse:collapse;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#f8fafc}
+.stats-table th{background:#1e293b;color:#fff;padding:.7rem .5rem;font-size:1rem;text-align:center}
+.stats-table td{padding:1.1rem .5rem;text-align:center;border-right:1px solid #e2e8f0}
+.stats-table td:last-child{border-right:0}
+.stats-table td strong{display:block;font-size:2.1rem;line-height:1.1;color:#111827}
+.stats-table td span{display:block;font-size:.92rem;color:#4b5563;margin-top:.25rem}
+.stats-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
 .artifact-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem .9rem;flex:1;align-content:start}
 .artifact-links a{border:1px solid #cbd5e1;background:#f8fafc;color:#b45309;border-radius:10px;padding:.58em .9em;text-decoration:none;font-size:1.05rem;font-weight:700}
 .artifact-links a:hover{border-color:#b45309;background:#fffbeb}
@@ -1570,7 +1720,7 @@ details{color:#4b5563;font-size:.95rem}summary{cursor:pointer;color:#b45309;font
 body.overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(20rem,1fr));gap:.8rem;padding:1rem 1rem 4.5rem}
 body.overview .slide{min-height:13rem;height:auto;padding:.9rem;border:1px solid #cbd5e1;border-radius:12px;cursor:pointer}
 body.overview .slide h1{font-size:1.2rem}body.overview .slide .subtitle{font-size:.88rem}body.overview .slide img{max-height:7rem}body.overview .slide ul,body.overview .slide details,body.overview .slide .artifact-links,body.overview .slide .stat-row{display:none}
-@media(max-width:900px){.cover-grid,.video-grid.two-col,.hdrp-row,.overview-grid,.feat-grid,.card-columns,.media-pair,.media-split,.take-row,.artifact-links{grid-template-columns:1fr}.slide{min-height:auto}}
+@media(max-width:900px){.cover-grid,.video-grid.two-col,.hdrp-row,.overview-grid,.feat-grid,.card-columns,.media-pair,.media-split,.take-row,.stats-cards,.artifact-links{grid-template-columns:1fr}.slide{min-height:auto}}
 </style></head><body>""" + "".join(cards) + """
 <nav class="deck-bar" aria-label="Slide navigation">
   <button type="button" id="prevBtn" title="Previous (Left Arrow)">&larr;</button>

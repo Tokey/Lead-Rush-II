@@ -512,6 +512,214 @@ def family_and_score_charts(tasks, stats):
         f.write("\n".join(slines) + "\n")
 
 
+DELIV_KINDS = {"feature", "fix", "bug", "tune", "tooling", "docs", "refactor", "optimize"}
+
+
+def unbundled_fair_charts(tasks, bugs, suggs):
+    """Generate a separate equal-footing plot with unbundled delivery items and +1/+1 review rules."""
+    def collect(group_fn):
+        g = OrderedDict()
+
+        def ensure(k):
+            if k not in g:
+                g[k] = dict(rows=0, deliv_items=0, sweep_rows=0, deliv_cred=0.0, sweep_cred=0.0,
+                            esc=0.0, review=0.0, prepush=0.0, finds_others=0, finds_own=0, sugg_yes=0, sugg_pending=0)
+            return g[k]
+
+        for t in tasks:
+            outcome = (t.get("outcome") or "").strip()
+            if outcome in ("open", "in-progress"):
+                continue
+            k = group_fn(t.get("agent"), t.get("model"))
+            r = ensure(k)
+            r["rows"] += 1
+            kind = (t.get("kind") or "").strip().lower()
+            diff = (t.get("difficulty") or "unrated").strip().lower()
+            mult = DIFFICULTY_WEIGHT.get(diff, 1.0)
+            # Symmetric credit: any shipped work (verified or delivered) receives 1.0 before difficulty weighting.
+            eq_c = 1.0 if outcome in ("verified", "delivered") else (
+                0.75 if outcome == "ready-for-review" else (0.5 if outcome in ("partial", "compiled", "generated") else 0.0)
+            )
+            if kind in DELIV_KINDS:
+                bi = count_board_items(t.get("board_id"))
+                r["deliv_items"] += bi
+                r["deliv_cred"] += eq_c * mult * bi
+            else:
+                r["sweep_rows"] += 1
+                r["sweep_cred"] += eq_c * mult
+
+        for b in bugs:
+            ca = (b.get("caused_by_agent") or "").strip()
+            cm = (b.get("caused_by_model") or "").strip()
+            st = (b.get("stage") or "").strip()
+            if ca:
+                ags = [x.strip() for x in ca.split("+") if x.strip()]
+                mds = [x.strip() for x in cm.split("/")] if cm else []
+                sh = 1.0 / max(1, len(ags))
+                for idx, ag in enumerate(ags):
+                    md = mds[idx] if idx < len(mds) else (mds[-1] if mds else "unknown")
+                    r = ensure(group_fn(ag, md or "unknown"))
+                    if st == "escaped":
+                        r["esc"] += WEIGHT.get((b.get("confidence") or "").strip(), 0.3) * sh
+                    elif st == "review":
+                        r["review"] += sh
+                    elif st == "pre-push":
+                        r["prepush"] += sh
+            fn = (b.get("found_by_agent") or "").strip()
+            if fn and st in ("review", "pre-push"):
+                rf = ensure(group_fn(fn, (b.get("found_by_model") or "unknown").strip()))
+                if ca and fn == ca:
+                    rf["finds_own"] += 1
+                else:
+                    rf["finds_others"] += 1
+
+        for sg in suggs:
+            r = ensure(group_fn(sg.get("agent"), sg.get("model")))
+            ad = (sg.get("adopted") or "").strip()
+            r["sugg_yes"] += ad == "yes"
+            r["sugg_pending"] += ad == "pending"
+
+        out = OrderedDict()
+        for k, v in g.items():
+            if v["rows"] == 0 and (v["finds_others"] + v["finds_own"] + v["sugg_yes"]) == 0:
+                continue
+            pen = 2.0 * v["esc"] + 1.0 * v["prepush"] + 0.5 * v["review"]
+            rev_bonus = 1.0 * (v["finds_others"] + v["finds_own"]) + 1.0 * v["sugg_yes"] + 0.5 * v["sugg_pending"] + v["sweep_cred"]
+            balanced_net = v["deliv_cred"] + rev_bonus - pen
+            deliv_net = v["deliv_cred"] - pen
+            per_item = deliv_net / max(1, v["deliv_items"]) if v["deliv_items"] > 0 else 0.0
+            esc10 = 10.0 * v["esc"] / max(1, v["deliv_items"]) if v["deliv_items"] > 0 else 0.0
+            out[k] = dict(v, pen=pen, rev_bonus=rev_bonus, balanced_net=balanced_net,
+                          deliv_net=deliv_net, per_item=per_item, esc10=esc10)
+        return out
+
+    by_agent = collect(lambda ag, _m: (ag or "unknown").strip())
+    by_family = collect(model_family)
+
+    # Render 2-panel equal-footing chart by model family
+    left_items = sorted(by_family.items(), key=lambda kv: kv[1]["balanced_net"])
+    right_items = sorted(
+        ((k, v) for k, v in by_family.items() if v["deliv_items"] > 0),
+        key=lambda kv: kv[1]["per_item"],
+    )
+
+    l_names = [f"{k}  (n={v['deliv_items']})" for k, v in left_items]
+    l_deliv = [v["deliv_cred"] for _, v in left_items]
+    l_rev = [v["rev_bonus"] for _, v in left_items]
+    l_pen = [-v["pen"] for _, v in left_items]
+    l_net = [v["balanced_net"] for _, v in left_items]
+    pos_max = max([l_deliv[i] + l_rev[i] for i in range(len(left_items))] + [1.0])
+    neg_min = min(l_pen + [0.0])
+
+    r_names = [f"{k}  (n={v['deliv_items']})" for k, v in right_items]
+    r_vals = [v["per_item"] for _, v in right_items]
+    r_min = min(r_vals + [0.0])
+    r_max = max(r_vals + [0.5])
+
+    ag_sub = " · ".join(
+        f"{ag} {by_agent[ag]['balanced_net']:.1f}"
+        for ag in ("Claude", "Gemini", "Copilot", "Codex")
+        if ag in by_agent
+    )
+
+    for theme, c in THEMES.items():
+        col_deliv = c["bar"]
+        col_rev = "#1baf7a" if theme == "light" else "#199e70"
+        col_pen = "#eb6834" if theme == "light" else "#ff5e47"
+
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.2, 6.2), dpi=160)
+        fig.patch.set_facecolor(c["surface"])
+
+        # Panel 1: Balanced net with unbundled delivery items & equal +1 reviews/ideas
+        ax1.set_facecolor(c["surface"])
+        h_del = ax1.barh(l_names, l_deliv, height=0.54, color=col_deliv, label="Unbundled delivery (+) [verified=delivered=1]")
+        h_rev = ax1.barh(l_names, l_rev, left=l_deliv, height=0.54, color=col_rev, label="Equal review, idea & sweep (+1 each)")
+        h_pen = ax1.barh(l_names, l_pen, height=0.54, color=col_pen, label="Defect penalties (-2 escaped, -1 pre-push, -0.5 review)")
+        for i in range(len(left_items)):
+            ptot = l_deliv[i] + l_rev[i]
+            ax1.text(ptot + pos_max * 0.025, i, f"{l_net[i]:.1f}", va="center", ha="left",
+                     color=c["ink"], fontsize=9.2, fontweight="bold")
+        ax1.axvline(0, color=c["ink2"], linewidth=0.9)
+        ax1.set_xlim(neg_min * 1.32 - 8, pos_max * 1.22)
+        ax1.set_title("Unbundled Balanced Score (Equal +1 Rules)", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=10)
+        ax1.set_xlabel("Net points (unbundled delivery + equal reviews - defects)", color=c["ink2"], fontsize=9)
+
+        # Panel 2: Pure delivery quality per unbundled item (removes bundling & total volume)
+        ax2.set_facecolor(c["surface"])
+        r_cols = [col_deliv if v >= 0 else col_pen for v in r_vals]
+        ax2.barh(r_names, r_vals, height=0.54, color=r_cols)
+        for i, v in enumerate(r_vals):
+            if v >= 0:
+                ax2.text(v + 0.035, i, f"+{v:.2f}", va="center", ha="left", color=c["ink"], fontsize=9.2, fontweight="bold")
+            else:
+                ax2.text(0.035, i, f"{v:.2f}", va="center", ha="left", color=col_pen, fontsize=9.2, fontweight="bold")
+        ax2.axvline(0, color=c["ink2"], linewidth=0.9)
+        ax2.set_xlim(min(-1.6, r_min * 1.25), max(1.22, r_max * 1.28))
+        ax2.set_title("Pure Delivery Quality per Unbundled Item", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=10)
+        ax2.set_xlabel("Points per delivered item: (delivery credit - penalties) / items", color=c["ink2"], fontsize=9)
+
+        for ax in (ax1, ax2):
+            ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
+            ax.set_axisbelow(True)
+            for s in ("top", "right", "left"):
+                ax.spines[s].set_visible(False)
+            ax.spines["bottom"].set_color(c["grid"])
+            ax.tick_params(colors=c["ink2"], labelsize=9, length=0)
+            for lbl in ax.get_yticklabels():
+                lbl.set_color(c["ink"])
+
+        fig.suptitle(
+            "Fair Comparison: Unbundled Work & Equal Rules (All Models Judged Equally)",
+            x=0.02, y=0.98, ha="left", color=c["ink"], fontsize=13.5, fontweight="bold",
+        )
+        fig.text(
+            0.02, 0.915,
+            f"Unbundled features/fixes/docs, sweeps capped at 1, verified=delivered=1.0, reviews/ideas=+1 | Pooled balanced net: {ag_sub}",
+            ha="left", color=c["ink2"], fontsize=9.0,
+        )
+        fig.legend(
+            [h_del, h_rev, h_pen],
+            [
+                "Unbundled delivery (+) [verified = delivered = 1]",
+                "Equal review, sweep & idea (+1 each)",
+                "Defect penalties (-2 escaped, -1 pre-push, -0.5 review)",
+            ],
+            loc="upper left",
+            bbox_to_anchor=(0.018, 0.89),
+            ncol=3,
+            frameon=True,
+            facecolor=c["surface"],
+            edgecolor=c["grid"],
+            labelcolor=c["ink"],
+            fontsize=8.6,
+        )
+        fig.subplots_adjust(left=0.22, right=0.985, top=0.74, bottom=0.11, wspace=0.58)
+        fig.savefig(os.path.join(FIG, f"unbundled_fair_score_{theme}.png"),
+                    facecolor=c["surface"], bbox_inches="tight", pad_inches=0.22)
+        plt.close(fig)
+
+    # Write markdown tables to figures/unbundled_fair_summary.md
+    md = ["<!-- generated by analysis/analyze.py from data/*.csv; do not edit by hand -->", ""]
+    for heading, table_dict, sort_key in (
+        ("### Pooled by Agent (4 Agents)", by_agent, "balanced_net"),
+        ("### By Model Family", by_family, "balanced_net"),
+    ):
+        md.extend([
+            heading,
+            "",
+            "| Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+        for k, v in sorted(table_dict.items(), key=lambda kv: -kv[1][sort_key]):
+            md.append(
+                f"| {k} | {v['deliv_items']} | {v['sweep_rows']} | +{v['deliv_cred']:.1f} | +{v['rev_bonus']:.1f} | "
+                f"-{v['pen']:.1f} | **{v['balanced_net']:.1f}** | {v['deliv_net']:+.1f} | {v['per_item']:+.2f} | {v['esc10']:.2f} |"
+            )
+        md.append("")
+    with open(os.path.join(FIG, "unbundled_fair_summary.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(md))
+
+
 def main():
     os.makedirs(FIG, exist_ok=True)
     tasks = read("tasks.csv")
@@ -545,6 +753,7 @@ def main():
               "Counts rows whose outcome is neither open nor in progress; n is the counted task rows for each agent and model.",
               "counted task rows", "tasks_delivered", fmt="{:.0f}")
     family_and_score_charts(tasks, stats)
+    unbundled_fair_charts(tasks, read("bugs.csv"), read("suggestions.csv"))
     table = summary(stats)
     with open(os.path.join(FIG, "summary.md"), "w", encoding="utf-8") as f:
         f.write("<!-- generated by analysis/analyze.py from data/*.csv; do not edit by hand -->\n" + table + "\n")
