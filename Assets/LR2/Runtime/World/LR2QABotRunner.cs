@@ -15,6 +15,7 @@ using LR2.FX;
 using LR2.Game;
 using LR2.UI;
 using LR2.Weapons;
+using TMPro;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
@@ -301,6 +302,8 @@ namespace LR2.World
             Check(string.Equals(Application.version, "11.24.26.3", StringComparison.Ordinal), "Build.VersionStamped",
                 $"version={Application.version}");
 
+            yield return AuditMenuLayout(outDir);
+
             // Capture main-menu visual screenshot + close-up Ghost mask / NATO olive uniform verification frame
             var cam = Camera.main;
             if (cam != null)
@@ -337,6 +340,204 @@ namespace LR2.World
                     if (mc != null) mc.enabled = prevMc;
                 }
             }
+        }
+
+        private IEnumerator AuditMenuLayout(string outDir)
+        {
+            yield return CaptureMenuScreenshot(outDir, "LR2_MainMenu_ui.png");
+            AuditMenuControlTextOverlap("MainMenu");
+
+            var controller = FindAnyObjectByType<MainMenuController>();
+            var lobby = FindAnyObjectByType<SkirmishLobby>();
+            if (controller == null || controller.mainPanel == null || lobby == null || lobby.Group == null)
+            {
+                Check(false, "MenuLayout.LobbyAvailable",
+                    $"controller={controller != null} mainPanel={controller != null && controller.mainPanel != null} lobby={lobby != null}");
+                yield break;
+            }
+
+            float mainAlpha = controller.mainPanel.alpha;
+            bool mainInteractable = controller.mainPanel.interactable;
+            bool mainBlocksRaycasts = controller.mainPanel.blocksRaycasts;
+            float lobbyAlpha = lobby.Group.alpha;
+            bool lobbyInteractable = lobby.Group.interactable;
+            bool lobbyBlocksRaycasts = lobby.Group.blocksRaycasts;
+            bool wasSpectating = SkirmishSetup.PlayerSpectates;
+            TeamId previousTeam = SkirmishSetup.PlayerTeam;
+
+            controller.mainPanel.alpha = 0f;
+            controller.mainPanel.interactable = false;
+            controller.mainPanel.blocksRaycasts = false;
+            lobby.Group.alpha = 1f;
+            lobby.Group.interactable = true;
+            lobby.Group.blocksRaycasts = true;
+
+            string[] sections = { "Skirmish", "Spectate", "Experiments" };
+            for (int section = 0; section < sections.Length; section++)
+            {
+                lobby.SwitchSection(section);
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+                yield return null;
+                AuditMenuControlTextOverlap(sections[section]);
+                yield return CaptureMenuScreenshot(outDir, $"LR2_Lobby_{sections[section]}_ui.png");
+            }
+
+            lobby.SwitchSection(wasSpectating ? 1 : 0);
+            SkirmishSetup.PlayerSpectates = wasSpectating;
+            SkirmishSetup.PlayerTeam = previousTeam;
+            lobby.Group.alpha = lobbyAlpha;
+            lobby.Group.interactable = lobbyInteractable;
+            lobby.Group.blocksRaycasts = lobbyBlocksRaycasts;
+            controller.mainPanel.alpha = mainAlpha;
+            controller.mainPanel.interactable = mainInteractable;
+            controller.mainPanel.blocksRaycasts = mainBlocksRaycasts;
+        }
+
+        private IEnumerator CaptureMenuScreenshot(string outDir, string fileName)
+        {
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            yield return null;
+            var texture = ScreenCapture.CaptureScreenshotAsTexture();
+            if (texture == null)
+            {
+                Check(false, $"MenuScreenshot.{Path.GetFileNameWithoutExtension(fileName)}", "capture returned null");
+                yield break;
+            }
+
+            string path = Path.Combine(outDir, fileName);
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            Check(File.Exists(path) && new FileInfo(path).Length > 0,
+                $"MenuScreenshot.{Path.GetFileNameWithoutExtension(fileName)}", $"path={path}");
+            Destroy(texture);
+        }
+
+        private void AuditMenuControlTextOverlap(string section)
+        {
+            var controls = new List<(Selectable element, Rect bounds)>();
+            foreach (var control in FindObjectsByType<Selectable>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (control == null || !control.isActiveAndEnabled || !IsVisibleMenuElement(control.transform)) continue;
+                var rect = control.transform as RectTransform;
+                if (rect == null) continue;
+                Rect bounds = GetMenuScreenRect(rect);
+                if (bounds.width > 0f && bounds.height > 0f) controls.Add((control, bounds));
+            }
+
+            int controlOverlaps = 0;
+            int textOverlaps = 0;
+            var examples = new List<string>();
+            for (int i = 0; i < controls.Count; i++)
+            for (int j = i + 1; j < controls.Count; j++)
+            {
+                var a = controls[i];
+                var b = controls[j];
+                if (a.element.transform.IsChildOf(b.element.transform) || b.element.transform.IsChildOf(a.element.transform)) continue;
+                if (!a.bounds.Overlaps(b.bounds)) continue;
+                controlOverlaps++;
+                if (examples.Count < 4) examples.Add($"{a.element.name}/{b.element.name}");
+            }
+
+            int visibleText = 0;
+            var texts = FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            foreach (var text in texts)
+            {
+                if (text == null || !text.isActiveAndEnabled || text.color.a <= 0.01f ||
+                    string.IsNullOrWhiteSpace(text.text) || !IsVisibleMenuElement(text.transform) ||
+                    !TryGetRenderedTextScreenRect(text, out Rect textBounds))
+                    continue;
+
+                visibleText++;
+                foreach (var control in controls)
+                {
+                    if (text.transform.IsChildOf(control.element.transform) ||
+                        control.element.transform.IsChildOf(text.transform) ||
+                        !textBounds.Overlaps(control.bounds))
+                        continue;
+
+                    textOverlaps++;
+                    if (examples.Count < 4) examples.Add($"{text.name}/{control.element.name}");
+                }
+            }
+
+            Check(controls.Count > 0 && visibleText > 0 && controlOverlaps == 0 && textOverlaps == 0,
+                $"MenuLayout.NoButtonTextOverlap.{section}",
+                $"controls={controls.Count} texts={visibleText} controlPairs={controlOverlaps} textControlPairs={textOverlaps}" +
+                (examples.Count > 0 ? $" examples={string.Join(", ", examples)}" : ""));
+        }
+
+        private static bool IsVisibleMenuElement(Transform element)
+        {
+            if (element == null || !element.gameObject.activeInHierarchy) return false;
+            var canvas = element.GetComponentInParent<Canvas>();
+            if (canvas == null || !canvas.isActiveAndEnabled) return false;
+
+            for (var current = element; current != null; current = current.parent)
+            {
+                var group = current.GetComponent<CanvasGroup>();
+                if (group != null && group.alpha <= 0.01f) return false;
+            }
+            return true;
+        }
+
+        private static Rect GetMenuScreenRect(RectTransform rectTransform)
+        {
+            var canvas = rectTransform.GetComponentInParent<Canvas>();
+            Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            var corners = new Vector3[4];
+            rectTransform.GetWorldCorners(corners);
+            Vector2 min = RectTransformUtility.WorldToScreenPoint(camera, corners[0]);
+            Vector2 max = min;
+            for (int i = 1; i < corners.Length; i++)
+            {
+                Vector2 point = RectTransformUtility.WorldToScreenPoint(camera, corners[i]);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
+        private static bool TryGetRenderedTextScreenRect(TMP_Text text, out Rect bounds)
+        {
+            text.ForceMeshUpdate();
+            var info = text.textInfo;
+            bool found = false;
+            Vector2 min = Vector2.zero;
+            Vector2 max = Vector2.zero;
+            var canvas = text.GetComponentInParent<Canvas>();
+            Camera camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+
+            for (int i = 0; i < info.characterCount; i++)
+            {
+                var character = info.characterInfo[i];
+                if (!character.isVisible) continue;
+
+                Vector3[] glyphCorners =
+                {
+                    character.bottomLeft,
+                    character.topLeft,
+                    character.topRight,
+                    character.bottomRight
+                };
+                foreach (Vector3 glyphCorner in glyphCorners)
+                {
+                    Vector2 point = RectTransformUtility.WorldToScreenPoint(camera, text.transform.TransformPoint(glyphCorner));
+                    if (!found)
+                    {
+                        min = max = point;
+                        found = true;
+                    }
+                    else
+                    {
+                        min = Vector2.Min(min, point);
+                        max = Vector2.Max(max, point);
+                    }
+                }
+            }
+
+            bounds = found ? Rect.MinMaxRect(min.x, min.y, max.x, max.y) : default;
+            return found;
         }
 
         private IEnumerator AuditVolumeAndVisibility(SoldierController player, string outDir, string sceneName)

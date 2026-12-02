@@ -83,6 +83,8 @@ namespace LR2.Core
         public static float LlmIntervalSeconds => LlmIntervalIndex == 0 ? 5f : LlmIntervalIndex == 1 ? 8f : LlmIntervalIndex == 2 ? 12f : 18f;
         /// <summary>B155: Zero-stutter in-RAM telemetry CSV recording for human &amp; bots.</summary>
         public static bool RecordTelemetry { get => GetB("v7.RecordTelemetry", true); set => SetB("v7.RecordTelemetry", value); }
+        /// <summary>B190: preferred camera when watching an AI vs AI match (0 chase, 1 eye, 2 free).</summary>
+        public static int SpectatorViewMode { get => Mathf.Clamp(GetI("v9.SpectatorViewMode", 0), 0, 2); set => SetI("v9.SpectatorViewMode", Mathf.Clamp(value, 0, 2)); }
         /// <summary>B181: Non-persisted session override from -botDebugHud CLI flag or automated audits (-1 = unused).</summary>
         public static int BotDebugHudCliOverride
         {
@@ -138,7 +140,7 @@ namespace LR2.Core
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
-                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode", "v8.BotDebugHudMode",
+                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;

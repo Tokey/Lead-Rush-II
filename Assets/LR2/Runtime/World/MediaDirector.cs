@@ -173,10 +173,10 @@ namespace LR2.World
             if (SpectatorCamera.Instance == null) { Note("no spectator camera after START"); yield break; }
             yield return new WaitForSecondsRealtime(9f); // countdown and the first contact
             yield return Frames("aivsai_chase", 30, 0.15f);
-            SpectatorCamera.Instance.SetView(1);
+            SpectatorCamera.Instance.SetViewTransient(1);
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Frames("aivsai_eye", 18, 0.15f);
-            SpectatorCamera.Instance.SetView(0);
+            SpectatorCamera.Instance.SetViewTransient(0);
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("aivsai_bench");
         }
@@ -393,9 +393,9 @@ namespace LR2.World
                 if (holdShots < 2 && Time.time - t0 > 15f + 25f * holdShots && SpectatorCamera.Instance != null)
                 {
                     // normal holds for the visual check of any weapon-bone change (chase view, then eye view)
-                    SpectatorCamera.Instance.SetView(holdShots);
+                    SpectatorCamera.Instance.SetViewTransient(holdShots);
                     yield return Frames($"hold{holdShots}", 8, 0.35f);
-                    SpectatorCamera.Instance.SetView(0);
+                    SpectatorCamera.Instance.SetViewTransient(0);
                     holdShots++;
                 }
                 Combatant burstOn = null; float burstDev = 0f;
@@ -492,7 +492,7 @@ namespace LR2.World
                     bursts++;
                     flipLog.AppendLine(FormattableString.Invariant($"   -> burst flip{bursts} on {burstOn.DisplayName} dev={burstDev:0}"));
                     SpectatorCamera.Instance.SetTarget(burstOn);
-                    SpectatorCamera.Instance.SetView(0);
+                    SpectatorCamera.Instance.SetViewTransient(0);
                     yield return Frames($"flip{bursts}", 10, 0.06f);
                     continue;
                 }

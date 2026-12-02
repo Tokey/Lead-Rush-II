@@ -21,6 +21,7 @@ namespace LR2.UI
     public class SkirmishLobby : MonoBehaviour
     {
         public CanvasGroup Group { get; private set; }
+        public bool IsSpectating => _activeSection == 1;
         public Action OnBack, OnOptions, OnRules;
         public Action<GameModeType> OnStart;
         public Action<ExperimentSessionConfig> OnStartExperiment;
@@ -30,8 +31,10 @@ namespace LR2.UI
         private UITheme _theme;
         private GameObject _skirmishRoot;
         private ExperimentsTabView _experimentsView;
-        private Button _skirmishTabBtn, _experimentsTabBtn;
-        private bool _inExperiments;
+        private Button _skirmishTabBtn, _spectateTabBtn, _experimentsTabBtn;
+        private Button _spectatorPresetButton;
+        private TMP_Text _lobbyTitle, _lobbySubtitle, _matchHeader, _startLabel;
+        private int _activeSection;
         private RectTransform _content;
         private ScrollRect _scroll;
         private TMP_Text _countLabel, _summary;
@@ -97,17 +100,18 @@ namespace LR2.UI
             var band = Img(root, "ShadeBand", new Color(0.015f, 0.02f, 0.025f, 0.16f));
             Anchor(band.rectTransform, 0.12f, 0f, 0.88f, 1f);
 
-            var title = Label(root, "COMBAT LOBBY", 56, Text, true);
-            title.overflowMode = TextOverflowModes.Overflow;
-            Anchor(title.rectTransform, 0.135f, 0.89f, 0.44f, 0.965f);
-            var sub = Label(root, "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY", 16, Dim);
-            Anchor(sub.rectTransform, 0.136f, 0.854f, 0.865f, 0.888f);
+            _lobbyTitle = Label(root, "COMBAT LOBBY", 56, Text, true);
+            _lobbyTitle.overflowMode = TextOverflowModes.Overflow;
+            Anchor(_lobbyTitle.rectTransform, 0.135f, 0.89f, 0.44f, 0.965f);
+            _lobbySubtitle = Label(root, "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY", 16, Dim);
+            Anchor(_lobbySubtitle.rectTransform, 0.136f, 0.854f, 0.865f, 0.888f);
 
-            // B153 Dual Tab Switcher ([ SKIRMISH ] | [ EXPERIMENTS ])
-            _skirmishTabBtn = IconBtn(root, "tdm", "SKIRMISH", 22, () => SwitchTab(false), ButtonBg, Accent);
-            Anchor((RectTransform)_skirmishTabBtn.transform, 0.48f, 0.892f, 0.668f, 0.962f);
-            _experimentsTabBtn = IconBtn(root, "flask", "EXPERIMENTS", 22, () => SwitchTab(true), ButtonBg, Accent);
-            Anchor((RectTransform)_experimentsTabBtn.transform, 0.677f, 0.892f, 0.865f, 0.962f);
+            _skirmishTabBtn = IconBtn(root, "tdm", "SKIRMISH", 18, () => SwitchSection(0), ButtonBg, Accent);
+            Anchor((RectTransform)_skirmishTabBtn.transform, 0.39f, 0.892f, 0.545f, 0.962f);
+            _spectateTabBtn = IconBtn(root, "spectate", "SPECTATE", 18, () => SwitchSection(1), ButtonBg, Accent);
+            Anchor((RectTransform)_spectateTabBtn.transform, 0.55f, 0.892f, 0.705f, 0.962f);
+            _experimentsTabBtn = IconBtn(root, "flask", "EXPERIMENTS", 18, () => SwitchSection(2), ButtonBg, Accent);
+            Anchor((RectTransform)_experimentsTabBtn.transform, 0.71f, 0.892f, 0.865f, 0.962f);
 
             _skirmishRoot = Rect(root, "SkirmishTab");
             var sr = _skirmishRoot.rectTransform();
@@ -121,9 +125,27 @@ namespace LR2.UI
             for (int i = 0; i < SkirmishSetup.Presets.Length; i++)
             {
                 string preset = SkirmishSetup.Presets[i];
-                IconBtn(presets.transform, PresetIcons[i], preset, 22, () => { SkirmishSetup.ApplyPreset(preset); SkirmishSetup.PlayerSpectates = false; LoadRules(); Rebuild(); OnModeChanged?.Invoke(SkirmishSetup.Mode); },
+                IconBtn(presets.transform, PresetIcons[i], preset, 22, () =>
+                {
+                    SkirmishSetup.ApplyPreset(preset);
+                    SkirmishSetup.PlayerSpectates = _activeSection == 1;
+                    if (SkirmishSetup.PlayerSpectates) SkirmishSetup.PlayerTeam = TeamId.None;
+                    LoadRules();
+                    Rebuild();
+                    OnModeChanged?.Invoke(SkirmishSetup.Mode);
+                },
                         ButtonBg, Accent);
             }
+            _spectatorPresetButton = IconBtn(presets.transform, "spectate", "AI VS AI", 22, () =>
+            {
+                SkirmishSetup.ApplyPreset("AI VS AI");
+                SkirmishSetup.PlayerSpectates = true;
+                SkirmishSetup.PlayerTeam = TeamId.None;
+                LoadRules();
+                Rebuild();
+                OnModeChanged?.Invoke(SkirmishSetup.Mode);
+            }, ButtonBg, Accent);
+            _spectatorPresetButton.gameObject.SetActive(false);
 
             BuildRoster(sr);
             BuildMatchColumn(sr);
@@ -132,7 +154,8 @@ namespace LR2.UI
             Anchor((RectTransform)back.transform, 0.135f, 0.035f, 0.245f, 0.1f);
             _startButton = IconBtn(sr, "play", "START", 36, Start_, new Color(Accent.r, Accent.g, Accent.b, 0.9f), new Color(0.05f, 0.05f, 0.05f));
             Anchor((RectTransform)_startButton.transform, 0.665f, 0.03f, 0.865f, 0.11f);
-            _startButton.GetComponentInChildren<TMP_Text>().color = new Color(0.05f, 0.05f, 0.05f);
+            _startLabel = _startButton.GetComponentInChildren<TMP_Text>();
+            _startLabel.color = new Color(0.05f, 0.05f, 0.05f);
             _summary = Label(sr, "", 19, Dim);
             _summary.alignment = TextAlignmentOptions.MidlineRight;
             Anchor(_summary.rectTransform, 0.255f, 0.035f, 0.655f, 0.1f);
@@ -141,7 +164,7 @@ namespace LR2.UI
             _experimentsView.OnBack = () => OnBack?.Invoke();
             _experimentsView.OnStartExperiment = cfg => OnStartExperiment?.Invoke(cfg);
             _experimentsView.OnModeChanged = m => OnModeChanged?.Invoke(m);
-            SwitchTab(false);
+            SwitchSection(0);
 
             Rebuild();
             RefreshCanvasText();
@@ -150,11 +173,38 @@ namespace LR2.UI
 
         public void SwitchTab(bool experiments)
         {
-            _inExperiments = experiments;
-            if (_skirmishRoot != null) _skirmishRoot.SetActive(!experiments);
-            if (_experimentsView != null) _experimentsView.gameObject.SetActive(experiments);
-            StyleTabBtn(_skirmishTabBtn, !experiments);
-            StyleTabBtn(_experimentsTabBtn, experiments);
+            SwitchSection(experiments ? 2 : 0);
+        }
+
+        internal void SwitchSection(int section)
+        {
+            bool wasSpectating = _activeSection == 1;
+            _activeSection = Mathf.Clamp(section, 0, 2);
+            bool spectating = _activeSection == 1;
+            if (_skirmishRoot != null) _skirmishRoot.SetActive(_activeSection < 2);
+            if (_experimentsView != null) _experimentsView.gameObject.SetActive(_activeSection == 2);
+            if (_spectatorPresetButton != null) _spectatorPresetButton.gameObject.SetActive(spectating);
+            SkirmishSetup.PlayerSpectates = spectating;
+            if (spectating) SkirmishSetup.PlayerTeam = TeamId.None;
+            else if (_activeSection == 0 && TeamsMatter) SkirmishSetup.PlayerTeam = TeamId.Alpha;
+            if (_activeSection == 1)
+            {
+                _lobbyTitle.text = "SPECTATE A MATCH";
+                _lobbySubtitle.text = "BUILD THE SAME MATCH AS SKIRMISH  ·  SET THE ROSTER, MODE, MAP & RULES";
+                _matchHeader.text = "SPECTATE MATCH";
+                _startLabel.text = "WATCH MATCH";
+            }
+            else
+            {
+                _lobbyTitle.text = "COMBAT LOBBY";
+                _lobbySubtitle.text = "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY";
+                _matchHeader.text = "MATCH";
+                _startLabel.text = "START";
+            }
+            if (wasSpectating != spectating && _content != null) Rebuild();
+            StyleTabBtn(_skirmishTabBtn, _activeSection == 0);
+            StyleTabBtn(_spectateTabBtn, _activeSection == 1);
+            StyleTabBtn(_experimentsTabBtn, _activeSection == 2);
             RefreshCanvasText();
         }
 
@@ -286,25 +336,34 @@ namespace LR2.UI
             Anchor(panel.rectTransform, 0.577f, 0.125f, 0.865f, 0.76f);
             var pr = panel.rectTransform;
             Icon(pr, "mode", Accent, 0.04f, 0.915f, 0.12f, 0.985f);
-            var t = Label(pr, "MATCH", 25, Text, true);
-            Anchor(t.rectTransform, 0.14f, 0.912f, 0.9f, 0.988f);
+            _matchHeader = Label(pr, "MATCH", 25, Text, true);
+            Anchor(_matchHeader.rectTransform, 0.14f, 0.912f, 0.9f, 0.988f);
 
             float y = 0.905f;
-            void Row(string icon, string label, Func<string> value, Action<int> step, Func<string> valueIcon = null)
+            void Row(Func<string> icon, Func<string> label, Func<string> value, Action<int> step, Func<string> valueIcon = null)
             {
                 y -= 0.085f;
-                Icon(pr, icon, Dim, 0.05f, y + 0.052f, 0.1f, y + 0.082f);
-                var l = Label(pr, label, 16, Dim);
+                var rowIcon = Icon(pr, icon(), Dim, 0.05f, y + 0.052f, 0.1f, y + 0.082f);
+                var l = Label(pr, label(), 16, Dim);
                 Anchor(l.rectTransform, 0.115f, y + 0.050f, 0.95f, y + 0.084f);
+                _refresh.Add(() =>
+                {
+                    if (l != null) l.text = label();
+                    if (rowIcon != null)
+                    {
+                        rowIcon.sprite = LR2Icons.Get(icon());
+                        rowIcon.enabled = rowIcon.sprite != null;
+                    }
+                });
                 Stepper(pr, 0.045f, y, 0.955f, y + 0.050f, value, step, null, valueIcon);
             }
-            Row("mode", "MODE", () => SkirmishSetup.ModeNames[ModeIndex()], d =>
+            Row(() => "mode", () => "MODE", () => SkirmishSetup.ModeNames[ModeIndex()], d =>
             {
                 int i = (ModeIndex() + d + SkirmishSetup.Modes.Length) % SkirmishSetup.Modes.Length;
                 SkirmishSetup.Mode = SkirmishSetup.Modes[i];
                 LoadRules(); Rebuild(); OnModeChanged?.Invoke(SkirmishSetup.Mode);
             }, () => ModeIcons[ModeIndex()]);
-            Row("map", "MAP", () => LR2Session.MapDisplayNames[LR2Session.SelectedMapIndex].ToUpperInvariant(), d =>
+            Row(() => "map", () => "MAP", () => LR2Session.MapDisplayNames[LR2Session.SelectedMapIndex].ToUpperInvariant(), d =>
             {
                 int n = LR2Session.MapDisplayNames.Length;
                 LR2Session.SelectedMapIndex = (LR2Session.SelectedMapIndex + d + n) % n;
@@ -314,22 +373,50 @@ namespace LR2.UI
             _preview = Img(pr, "MapPreview", Color.white);
             _preview.preserveAspect = false;
             Anchor(_preview.rectTransform, 0.05f, y + 0.008f, 0.95f, y + 0.120f);
-            Row("score", "SCORE LIMIT", () => $"{_rules.scoreLimit}", d => { _rules.scoreLimit += d * (_rules.scoreLimit < 10 ? 1 : 5); SaveRules(); });
-            Row("clock", "TIME LIMIT", () => _rules.timeLimitSeconds <= 0f ? "NONE" : $"{Mathf.RoundToInt(_rules.timeLimitSeconds / 60f)} MIN",
+            Row(() => "score", () => "SCORE LIMIT", () => $"{_rules.scoreLimit}", d => { _rules.scoreLimit += d * (_rules.scoreLimit < 10 ? 1 : 5); SaveRules(); });
+            Row(() => "clock", () => "TIME LIMIT", () => _rules.timeLimitSeconds <= 0f ? "NONE" : $"{Mathf.RoundToInt(_rules.timeLimitSeconds / 60f)} MIN",
                 d => { _rules.timeLimitSeconds = Mathf.Max(60f, _rules.timeLimitSeconds + d * 60f); SaveRules(); });
-            Row("respawn", "RESPAWN", () => $"{_rules.respawnDelay:0.0} S", d => { _rules.respawnDelay = Mathf.Max(0.5f, _rules.respawnDelay + d * 0.5f); SaveRules(); });
-            Row("drone", "SEEKER DRONES", () => _rules.spawnOrbs ? "ON" : "OFF", d => { _rules.spawnOrbs = !_rules.spawnOrbs; SaveRules(); });
-            Row("gun", "YOUR WEAPON", () => LR2Session.PrimaryWeaponNames[LR2Session.SelectedPrimaryWeapon], d =>
+            Row(() => "respawn", () => "RESPAWN", () => $"{_rules.respawnDelay:0.0} S", d => { _rules.respawnDelay = Mathf.Max(0.5f, _rules.respawnDelay + d * 0.5f); SaveRules(); });
+            Row(
+                () => _activeSection == 1 ? "rules" : "drone",
+                () => _activeSection == 1 ? "RECORD TELEMETRY" : "SEEKER DRONES",
+                () => _activeSection == 1 ? (LR2Settings.RecordTelemetry ? "ON" : "OFF") : (_rules.spawnOrbs ? "ON" : "OFF"),
+                d =>
+                {
+                    if (_activeSection == 1) LR2Settings.RecordTelemetry = !LR2Settings.RecordTelemetry;
+                    else { _rules.spawnOrbs = !_rules.spawnOrbs; SaveRules(); }
+                });
+            Row(
+                () => _activeSection == 1 ? "brain" : "gun",
+                () => _activeSection == 1 ? "BOT DEBUG HUD" : "YOUR WEAPON",
+                () => _activeSection == 1
+                    ? HudModeName(LR2Settings.BotDebugHudMode)
+                    : LR2Session.PrimaryWeaponNames[LR2Session.SelectedPrimaryWeapon],
+                d =>
             {
-                int n = LR2Session.PrimaryWeaponNames.Length;
-                LR2Session.SelectedPrimaryWeapon = (LR2Session.SelectedPrimaryWeapon + d + n) % n;
-                Rebuild();
+                if (_activeSection == 1) LR2Settings.BotDebugHudMode = (LR2Settings.BotDebugHudMode + d + 3) % 3;
+                else
+                {
+                    int n = LR2Session.PrimaryWeaponNames.Length;
+                    LR2Session.SelectedPrimaryWeapon = (LR2Session.SelectedPrimaryWeapon + d + n) % n;
+                    Rebuild();
+                }
             });
-            Row("mode", "YOUR SCOPE", () => LR2Session.ScopeNames[LR2Session.SelectedPrimaryScope], d =>
+            Row(
+                () => _activeSection == 1 ? "spectate" : "mode",
+                () => _activeSection == 1 ? "SPECTATOR CAMERA" : "YOUR SCOPE",
+                () => _activeSection == 1
+                    ? CameraModeName(LR2Settings.SpectatorViewMode)
+                    : LR2Session.ScopeNames[LR2Session.SelectedPrimaryScope],
+                d =>
             {
-                int n = LR2Session.ScopeNames.Length;
-                LR2Session.SelectedPrimaryScope = (LR2Session.SelectedPrimaryScope + d + n) % n;
-                Rebuild();
+                if (_activeSection == 1) LR2Settings.SpectatorViewMode = (LR2Settings.SpectatorViewMode + d + 3) % 3;
+                else
+                {
+                    int n = LR2Session.ScopeNames.Length;
+                    LR2Session.SelectedPrimaryScope = (LR2Session.SelectedPrimaryScope + d + n) % n;
+                    Rebuild();
+                }
             });
 
             var opt = IconBtn(pr, "gear", "OPTIONS", 21, () => OnOptions?.Invoke(), ButtonBg, Text);
@@ -354,25 +441,30 @@ namespace LR2.UI
                 Destroy(old);
             }
             _buildingRows = true;
-            SkirmishSetup.PlayerSpectates = false;
+            bool spectating = _activeSection == 1;
+            SkirmishSetup.PlayerSpectates = spectating;
             SkirmishSetup.BlindMode = false;
-            PlayerRow();
+            if (!spectating) PlayerRow();
             for (int i = 0; i < SkirmishSetup.Bots.Count; i++) BotRow(i);
             _buildingRows = false;
             foreach (var r in _refresh) r();
             int n = SkirmishSetup.Bots.Count;
-            _countLabel.text = $"PLAYERS  <color=#{Hex(Accent)}>{n + 1}</color><size=70%> / {SkirmishSetup.MaxBots + 1}</size>";
+            _countLabel.text = spectating
+                ? $"BOTS  <color=#{Hex(Accent)}>{n}</color><size=70%> / {SkirmishSetup.MaxBots}</size>"
+                : $"PLAYERS  <color=#{Hex(Accent)}>{n + 1}</color><size=70%> / {SkirmishSetup.MaxBots + 1}</size>";
             var sprite = Resources.Load<Sprite>(LR2Session.PreviewResourcePath(LR2Session.SelectedMapIndex));
             _preview.sprite = sprite;
             _preview.color = sprite != null ? Color.white : new Color(1f, 1f, 1f, 0.05f);
-            bool ok = n >= 1;
+            bool ok = n >= (spectating ? 2 : 1);
             _startButton.interactable = ok;
-            _summary.text = ok ? Summary() : "ADD AT LEAST ONE BOT";
+            if (_startLabel != null) _startLabel.text = spectating ? "WATCH MATCH" : "START";
+            _summary.text = ok ? Summary() : spectating ? "ADD AT LEAST TWO BOTS" : "ADD AT LEAST ONE BOT";
         }
 
         private string Summary()
         {
             int bots = SkirmishSetup.Bots.Count;
+            if (_activeSection == 1) return $"SPECTATING  ·  {SkirmishSetup.ModeNames[ModeIndex()]}  ·  {bots} BOTS";
             if (!SkirmishSetup.IsTeamGame) return $"YOU  ·  FREE FOR ALL  ·  {bots} BOTS";
             int teams = SkirmishSetup.TeamCount;
             string kind = teams >= 4 ? "4-WAY" : teams == 3 ? "3-WAY" : teams == 2 ? "2 TEAMS" : "1 TEAM";
@@ -393,7 +485,7 @@ namespace LR2.UI
 
         private void PlayerRow()
         {
-            // B153: AI VS AI moved exclusively to the Experiments tab; Skirmish always spawns you in the match.
+            // Skirmish includes the player; the Spectate section uses the same roster without a player slot.
             var r = Row(TeamUtil.FriendlyColor);
             Icon(r, "player", TeamUtil.FriendlyColor, 0.025f, 0.2f, 0.068f, 0.8f);
             var name = Label(r, $"YOU  <color=#{Hex(Dim)}><size=72%>{LR2Settings.PlayerName}</size></color>", 26, Text, true);
@@ -515,6 +607,20 @@ namespace LR2.UI
 
         private int ModeIndex() => Mathf.Max(0, Array.IndexOf(SkirmishSetup.Modes, SkirmishSetup.Mode));
 
+        private static string HudModeName(int mode) => mode switch
+        {
+            0 => "OFF",
+            2 => "ALL BOTS",
+            _ => "FOLLOWED"
+        };
+
+        private static string CameraModeName(int mode) => mode switch
+        {
+            1 => "EYE VIEW",
+            2 => "FREE",
+            _ => "CHASE"
+        };
+
         // ------------------------------------------------------------------ rules
         private void LoadRules()
         {
@@ -541,9 +647,11 @@ namespace LR2.UI
         {
             if (!_startButton.interactable) return;
             ExperimentSessionRunner.ClearSessionState();
-            SkirmishSetup.PlayerSpectates = false;
+            SkirmishSetup.PlayerSpectates = _activeSection == 1;
             SkirmishSetup.BlindMode = false;
+            SkirmishSetup.PlayerTeam = SkirmishSetup.PlayerSpectates || !TeamsMatter ? TeamId.None : TeamId.Alpha;
             SaveRules();
+            LR2Settings.Save();
             SkirmishSetup.Save();
             SkirmishSetup.Active = true;
             OnStart?.Invoke(SkirmishSetup.Mode);

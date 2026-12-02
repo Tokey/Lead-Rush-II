@@ -102,7 +102,7 @@ namespace LR2.UI
         {
             try
             {
-                string dir = ExperimentPaths.LogsRoot.Replace('/', '\\');
+                string dir = ExperimentPaths.CategoryLogsRoot(ExperimentLogCategory.Experiments).Replace('/', '\\');
                 System.IO.Directory.CreateDirectory(dir);
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
                 _toastText = $"LOGS: {dir}";
@@ -265,9 +265,9 @@ namespace LR2.UI
             _rosterTitle = Label(pr, "MATCH CONFIG", 22, Text, true);
             Anchor(_rosterTitle.rectTransform, 0.08f, 0.915f, 0.56f, 0.985f);
 
-            // Role toggle (YOU PLAY vs AI VS AI SPECTATE moves cleanly here!)
+            // Experiments can still run either with the player or in Spectate mode.
             Stepper(pr, 0.57f, 0.92f, 0.975f, 0.98f,
-                () => CurrentMatch() != null && CurrentMatch().aiVsAi ? "AI VS AI (SPECTATE)" : "YOU PLAY",
+                () => CurrentMatch() != null && CurrentMatch().aiVsAi ? "SPECTATE" : "YOU PLAY",
                 d =>
                 {
                     var m = CurrentMatch(); if (m == null) return;

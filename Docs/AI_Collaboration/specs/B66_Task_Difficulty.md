@@ -30,6 +30,10 @@ At the developer's request on 2026-11-18, three independent reviewers rated all 
 
 These are retrospective estimates of requested scope, not measurements of actual effort or a claim that the work was difficult for a particular model. They intentionally change the historical difficulty-adjusted score; the raw score remains alongside it for comparison. For future work, record the independent rating **before implementation** and set `difficulty_timing` to `pre-work-peer-consensus`. Use `retrospective-peer-consensus` for this audited historical batch. Missing or `unrated` values remain neutral at 1x.
 
+### Expanded ledger coverage (2026-12-02)
+
+The ledger now contains 274 rated task rows. This later backfill is not 175 additional sets of three independent reviews: the audit script generated deterministic A/C scores and any B score without a Copilot source row from task titles and board IDs. Copilot separately rated 145 tasks with this rubric; those dimension scores and their basis are preserved in [`../data/copilot_difficulty_ratings.csv`](../data/copilot_difficulty_ratings.csv) and merged as peer B. These new ratings are retrospective because the tasks had already started or finished. The review CSV keeps the numeric votes and consensus, but the independent-review claim applies only to the original 99-row batch and Copilot's 145 separately supplied ratings.
+
 ## Score integration
 
 Apply difficulty only to the existing task-completion credit:
@@ -50,4 +54,4 @@ The completion base remains `+1` for verified work and `+0.5` for work ready for
 - Small/standard/hard rows use `0.75/1.00/1.25` only for verified/ready task credit.
 - Bug, suggestion, escaped-defect, review, and pre-push terms remain unchanged.
 - Generated charts and tables say whether higher or lower is better, disclose the rated-task count, and distinguish retrospective from pre-work ratings.
-- The audit CSV preserves all three individual votes, consensus bands, and under-specification flags so the retrospective decision can be reviewed.
+- The audit CSV preserves all three stored votes, consensus bands, and under-specification flags; it identifies the Copilot-supplied scores separately and does not present deterministic helper votes as independent reviews.

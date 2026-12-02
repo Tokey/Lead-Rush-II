@@ -19,16 +19,16 @@ developer's prompts, the board archive and git; their `source` says so.
 | `outcome` | verified, reopened, ready-for-review, open, in-progress, partial, delivered (work that shipped without a review row), compiled, generated |
 | `source` | Where the row comes from (board row, log time, prompt time, reconstruction) |
 | `difficulty` | `small`, `standard`, `hard`, or `unrated` |
-| `difficulty_timing` | `retrospective-peer-consensus` for the audited historic rows; `pre-work-peer-consensus` for future ratings made before implementation |
-| `difficulty_basis` | Consensus score and short evidence note based on scope/integration, uncertainty, and verification burden |
+| `difficulty_timing` | `retrospective-peer-consensus` when rated after work began; `pre-work-peer-consensus` when rated before implementation |
+| `difficulty_basis` | Consensus score and evidence note; for Copilot-reviewed rows, also names the separate peer-B source |
 
 `open` and `in-progress` rows are pending and excluded from delivered-task counts and completion credit. `partial` records work that shipped only in part; it remains a counted task row but earns no completion credit until it reaches a completed outcome.
 
-Difficulty ratings use the rubric in [`../specs/B66_Task_Difficulty.md`](../specs/B66_Task_Difficulty.md). At the developer's request, three independent peer reviews rated the existing task definitions retrospectively; the median total sets the band. [`task_difficulty_reviews.csv`](task_difficulty_reviews.csv) preserves their dimension scores and consensus. These ratings estimate requested scope, not actual effort. Future tasks should be rated before implementation. Any missing or `unrated` value receives the standard 1x multiplier.
+Difficulty ratings use the rubric in [`../specs/B66_Task_Difficulty.md`](../specs/B66_Task_Difficulty.md). The ledger now covers **274 / 274 tasks**, with no unrated rows. The original task batch used three independent reviews. For the later backfill, peer A/C and peer B values without a Copilot source row come from deterministic title/board rules in `audit_and_rate_ledgers.py`; they are not independent reviews. Copilot supplied separate rubric ratings for **145 tasks**, kept in [`copilot_difficulty_ratings.csv`](copilot_difficulty_ratings.csv) and merged into peer B. These are estimates of requested scope, not actual effort. Some tasks have genuine pre-work ratings; the new Copilot batch is retrospective. Missing or `unrated` values receive the standard 1x multiplier.
 
 ## task_difficulty_reviews.csv
 
-One row per existing task, with the three independent reviewers' scope, uncertainty, and verification scores; their total/band; and the median-total consensus used by `tasks.csv`. `underspecified_votes` records how many reviewers flagged the surviving task request as incomplete. Reviewer labels A/B/C do not identify implementers.
+One row per task, with peer A/B/C scope, uncertainty, and verification scores; their total/band; and the median-total consensus used by `tasks.csv`. The A/B/C columns represent three independent reviewers only for the original task batch; later backfilled A/C scores and unsourced B scores are deterministic helper outputs. Copilot's 145 separately supplied peer-B scores are recorded in `copilot_difficulty_ratings.csv`. `underspecified_votes` records how many stored votes flagged the task request as incomplete. Reviewer labels A/B/C do not identify implementers.
 
 ## bugs.csv
 
@@ -101,6 +101,9 @@ Every developer prompt parsed from [`../PROMPTS.md`](../PROMPTS.md): `pid` (orde
 - `autonomy_ticks.csv`: Claude Code's self-prompting coordinator ticks per hour (from its session log).
 - `provenance_validation.csv`: a blind, stratified sample of 40 features for the developer to label (`developer_label`); the script then reports Cohen's kappa against the coder.
 - `provenance_stats.json`: every number on the provenance page, machine-readable.
-- `token_estimates.csv`: transparent coding-model token usage estimates paired with exact Groq Cloud API `llm_*.jsonl` totals (`agent,model,source_type,phase,work_units,input_tokens,output_tokens,total_tokens,basis`), charted by `analyze.py` (`token_charts`).
-- Gameplay research telemetry outputs (human + bot matches) live outside git in `<project|exe>/Data/` and are documented separately in [`../../Research/DATA_COLUMNS.md`](../../Research/DATA_COLUMNS.md).
+- `antigravity_usage.csv`: exact per-session, per-model token totals extracted directly from local Antigravity `transcript.jsonl` logs (`fresh_input_tokens`, `cache_read_tokens`, `output_tokens`, `total_tokens`), attributing Plan/Execute executor calls back to the active planner model (`antigravity_usage.py`).
+- `gemini_difficulty_ratings.csv`: 175 persisted B66 rubric dimension rows (`scope`, `uncertainty`, `verification`, `band`, `basis`). The final review ledger also includes deterministic helper votes; do not treat all three review columns as independent.
+- `copilot_difficulty_ratings.csv`: Copilot's separate B66 rubric ratings for 145 task IDs, including dimension scores and short basis notes; these were merged as peer B and recalculated into the consensus.
+- `token_estimates.csv`: exact Antigravity transcript API totals (`source_type=exact_session_log`), coding CLI estimates (`estimated` for Claude Code / Copilot / Codex), and exact Groq Cloud API `llm_*.jsonl` totals (`exact_api_log`), charted by `analyze.py` (`token_charts`).
+- Gameplay research telemetry outputs (human + bot matches) live outside git in `<project|exe>/Data/` across `Logs/Skirmish/`, `Logs/Experiments/`, and `Logs/AIvsAI/` and are documented separately in [`../../LOGGING_AND_TELEMETRY.md`](../../LOGGING_AND_TELEMETRY.md) and [`../../Research/DATA_COLUMNS.md`](../../Research/DATA_COLUMNS.md).
 

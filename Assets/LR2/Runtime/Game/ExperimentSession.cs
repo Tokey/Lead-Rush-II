@@ -380,8 +380,9 @@ namespace LR2.Game
             SessionNumId = ExperimentPaths.PeekNextSessionId();
             RunId = ExperimentPaths.NewRunId();
             SessionId = $"{SessionNumId}_{RunId}";
-            SessionDirPath = ExperimentPaths.SessionLogDir(SessionNumId, RunId);
-            ExperimentPaths.WriteSessionInfoCsv(SessionDirPath, SessionNumId, RunId, JsonUtility.ToJson(ActiveConfig, false));
+            SessionDirPath = ExperimentPaths.SessionLogDir(SessionNumId, RunId, ExperimentLogCategory.Experiments);
+            ExperimentPaths.WriteSessionInfoCsv(SessionDirPath, SessionNumId, RunId, JsonUtility.ToJson(ActiveConfig, false),
+                ExperimentLogCategory.Experiments);
             SessionLogPath = ExperimentPaths.EnsureSessionLogFile(SessionDirPath, SessionId);
             CurrentQueueIndex = 0;
             IsSessionActive = true;

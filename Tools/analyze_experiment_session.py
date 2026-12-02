@@ -119,14 +119,14 @@ def find_match_file(mdir: Path, *patterns):
 
 
 def discover_matches(root: Path):
-    matches = []
+    if not root.is_dir():
+        return []
+    matches = set()
     if find_match_file(root, "Ticks_*.csv", "ticks.csv") is not None:
-        matches.append(root)
-    else:
-        for p in sorted(root.iterdir()):
-            if p.is_dir() and find_match_file(p, "Ticks_*.csv", "ticks.csv") is not None:
-                matches.append(p)
-    return matches
+        matches.add(root)
+    for pattern in ("Ticks_*.csv", "ticks.csv"):
+        matches.update(path.parent for path in root.rglob(pattern) if path.is_file())
+    return sorted(matches, key=lambda path: str(path))
 
 
 def sliced_wasserstein_2d(pts_a: np.ndarray, pts_b: np.ndarray, n_proj: int = 36) -> float:

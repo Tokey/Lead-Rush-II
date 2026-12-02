@@ -10,6 +10,8 @@ using UnityEngine.InputSystem;
 
 namespace LR2.Game
 {
+    public enum ExperimentLogCategory { Skirmish, Experiments, AIvsAI }
+
     /// <summary>
     /// Resolves Lead Rush II's external <c>Data/</c> research root beside the launched application
     /// (<c>&lt;project&gt;/Data/</c> in the Editor, <c>&lt;exe dir&gt;/Data/</c> in standalone builds — never buried in AppData),
@@ -45,6 +47,13 @@ namespace LR2.Game
                 Directory.CreateDirectory(d);
                 return d;
             }
+        }
+
+        public static string CategoryLogsRoot(ExperimentLogCategory category)
+        {
+            string d = Path.Combine(LogsRoot, category.ToString());
+            Directory.CreateDirectory(d);
+            return d;
         }
 
         public static string PresetsRoot
@@ -121,16 +130,16 @@ namespace LR2.Game
             return new string(chars);
         }
 
-        public static string SessionLogDir(int sessionId, string runId)
+        public static string SessionLogDir(int sessionId, string runId, ExperimentLogCategory category = ExperimentLogCategory.Skirmish)
         {
-            string dir = Path.Combine(LogsRoot, $"{sessionId}_{runId}");
+            string dir = Path.Combine(CategoryLogsRoot(category), $"{sessionId}_{runId}");
             Directory.CreateDirectory(dir);
             return dir;
         }
 
-        public static string AdHocLogDir(string runId)
+        public static string AdHocLogDir(string runId, ExperimentLogCategory category = ExperimentLogCategory.Skirmish)
         {
-            string dir = Path.Combine(LogsRoot, $"adhoc_{DateTime.Now:yyyyMMdd_HHmmss}_{runId}");
+            string dir = Path.Combine(CategoryLogsRoot(category), $"adhoc_{DateTime.Now:yyyyMMdd_HHmmss}_{runId}");
             Directory.CreateDirectory(dir);
             return dir;
         }
@@ -151,7 +160,8 @@ namespace LR2.Game
         }
 
         /// <summary>Writes hardware, OS, display, input hardware, LR2 settings, and active experiment config SHA-256 to <c>SessionInfo_&lt;id&gt;_&lt;runId&gt;.csv</c>.</summary>
-        public static void WriteSessionInfoCsv(string dir, int sessionId, string runId, string sessionConfigJson = "")
+        public static void WriteSessionInfoCsv(string dir, int sessionId, string runId, string sessionConfigJson = "",
+                                               ExperimentLogCategory category = ExperimentLogCategory.Skirmish)
         {
             try
             {
@@ -162,6 +172,9 @@ namespace LR2.Game
                 Add("session.sessionId", sessionId);
                 Add("session.runId", runId);
                 Add("session.writtenIso", DateTime.Now.ToString("o", inv));
+                Add("logCategory", category);
+                Add("debugHudSettings",
+                    $"{{\"botDebugHudMode\":{LR2Settings.BotDebugHudMode},\"spectatorViewMode\":{LR2Settings.SpectatorViewMode},\"recordTelemetry\":{(LR2Settings.RecordTelemetry ? "true" : "false")}}}");
 
                 Add("app.productName", Application.productName);
                 Add("app.version", Application.version);

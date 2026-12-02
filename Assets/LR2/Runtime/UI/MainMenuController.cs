@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
 using TMPro;
@@ -213,7 +214,7 @@ namespace LR2.UI
             _lobby.OnBack = () => { SwitchLayer(mainPanel, -1f); OnMenuShot?.Invoke(-1); };
             _lobby.OnOptions = () => { _settingsReturn = _lobby.Group; SwitchLayer(settingsPanel, 1f); OnMenuShot?.Invoke(LR2.World.MenuCinematic.OptionsShot); };
             _lobby.OnRules = () => { _rulesFromLobby = true; OpenModeRules(SkirmishSetup.Mode); };
-            _lobby.OnStart = mode => Play(SettingsFor(mode) ?? duelSettings);
+            _lobby.OnStart = mode => StartSkirmishMatch(mode, _lobby.IsSpectating);
             _lobby.OnStartExperiment = cfg => ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
             _lobby.OnModeChanged = mode => OnMenuShot?.Invoke((int)mode);
             duelButton.onClick.AddListener(() => { SwitchLayer(_lobby.Group, 1f); _lobby.PlayIntro(); OnMenuShot?.Invoke((int)SkirmishSetup.Mode); });
@@ -1089,6 +1090,18 @@ namespace LR2.UI
         }
 
         // ------------------------------------------------------------------ launch
+        private void StartSkirmishMatch(GameModeType mode, bool spectating)
+        {
+            Play(SettingsFor(mode) ?? duelSettings);
+            if (!spectating) return;
+
+            SkirmishSetup.Mode = mode;
+            SkirmishSetup.PlayerSpectates = true;
+            SkirmishSetup.PlayerTeam = TeamId.None;
+            SkirmishSetup.Active = true;
+            SkirmishSetup.Save();
+        }
+
         public void Play(MatchSettings settings)
         {
             if (_isLoading) return;

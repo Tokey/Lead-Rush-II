@@ -16,18 +16,21 @@ Modeled on the **InvasionFramerate** study logging architecture (`ExperimentPath
     │   └── <session_slug>.json                 # Shareable JSON ExperimentSessionConfig presets exported from Experiments tab
     ├── Profiles/
     │   └── human_behavior_fit.json             # Offline fitted human parameters loaded by HumanBehaviorProfileLoader (shared across HumanLike & HumanFitted)
-    └── Logs/                                   # Git-ignored participant telemetry storage (or -lr2TelemetryOut dir)
-        └── <sessionId>_<runId>/                # e.g. 2_bqnq/ (collision-safe 4-char Base58 runId; aborted runs never overwrite)
+    └── Logs/                                   # Git-ignored participant telemetry, grouped by run category
+        ├── Skirmish/adhoc_<timestamp>_<runId>/
+        ├── Experiments/<sessionId>_<runId>/
+        └── AIvsAI/adhoc_<timestamp>_<runId>/
             ├── SessionInfo_<sessionId>_<runId>.csv   # Hardware, OS, display, input device, LR2Settings & config SHA-256
             ├── SessionLog_<sessionId>_<runId>.csv    # One summary row appended per completed match + frame delivery stats
             ├── Ratings_<sessionId>_<runId>.csv       # Optional 0–100 subjective Blind Turing ratings & notes
             └── match_01_<condition_tag>/             # e.g. match_01_player_h2_d0_l1_f0/
-                ├── Ticks_<matchTag>.csv              # 20 / 30 / 60 Hz continuous kinematics, mouse/recoil deltas & gaze error (61 cols)
+                ├── Ticks_<matchTag>.csv              # 20 / 30 / 60 Hz continuous kinematics, mouse/recoil deltas & gaze error (68 cols)
                 ├── Events_<matchTag>.csv             # Discrete transitions (TARGET_ACQUIRED, FIRST_SHOT_ON_TARGET, SHOT, HIT, DAMAGE_TAKEN, KILL, DEATH, RELOAD_*, WEAPON_SWITCH, JUMP, SLIDE_IN)
                 ├── Flicks_<matchTag>.csv             # Segmented ballistic saccades & casual eye scans (time-to-peak, overshoot)
                 ├── Recoil_<matchTag>.csv             # Per-shot burst spray compensation, yaw weave & post-flight hit outcome
-                ├── Summary_<matchTag>.csv            # Per-participant K/D, accuracy, headshot %, strafe flips, duty ratios
-                └── Meta_<matchTag>.json              # Schema v3 match metadata, measuredSampleHz, inputSettings, arena bounds & frameDelivery audit
+                ├── Summary_<matchTag>.csv            # Per-participant K/D, damage, reloads, LLM orders and category
+                ├── Meta_<matchTag>.json              # Schema v4 metadata, category, debug HUD settings and frameDelivery audit
+                └── LlmCalls_<matchTag>.jsonl         # Optional LLM request/response trace; excludes API keys
 ```
 
 ### Collision & Abandonment Safety
@@ -70,7 +73,7 @@ Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` col
 
 > **Sampling Cadence:** Selectable **`20 Hz`** (default), **`30 Hz`**, or **`60 Hz`** in the Experiments tab. `ExperimentTelemetryRecorder` uses cumulative deadline stepping (`_nextSampleAt += _sampleInterval`) to prevent frame-tail drift and exports the true observed cadence in `Meta_*.json` (`measuredSampleHz`). Between ticks, `SoldierController` reports lossless per-frame voluntary look deltas (`raw_look_dx/dy`) vs. procedural recoil kick (`recoil_dx/dy`).
 
-### A. `Ticks_*.csv` (`61` Columns — B183 appends `52–61` backwards-compatibly)
+### A. `Ticks_*.csv` (`68` Columns — schema 4 appends seven fields to schema 3)
 | # | Column | Unit / Values | Meaning |
 |---:|---|---|---|
 | 1–4 | `session_id, run_id, match_index, condition_tag` | string/int | Session identity & condition descriptor (`player_h2_d0_l1_f0`) |
@@ -102,6 +105,11 @@ Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` col
 | 56–57 | `is_grounded, is_sliding` | `0\|1` | Authoritative `SoldierMovement.IsGrounded` and active slide state |
 | 58–59 | `raw_wasd_x, raw_wasd_y` | `-1..+1` | Raw unsmoothed keyboard `A/D` and `S/W` press state (bots log quantized `moveInput`) |
 | 60–61 | `incoming_hit_rel_yaw, incoming_hit_age_s` | `deg, s` | Relative yaw (`±180°`) to last attacker hit on this combatant and seconds elapsed (`-1` if unhit) |
+| 62 | `optic` | string | Active scope name, `Iron` for iron sights, or empty when no firearm is held |
+| 63 | `virtual_keymask` | bit mask | Bot input state using the same bit assignments as the debug HUD input keycaps |
+| 64 | `bot_planned_action` | string | Current bot goal and active micro-action, separated by `/` |
+| 65–66 | `llm_mode, llm_last_rtt_s` | enum, `s` | Configured LLM integration mode and most recent response time for the controlling commander |
+| 67–68 | `kills, deaths` | count | Cumulative combatant kill and death totals at this sample |
 
 ### B. `Events_*.csv` (`19` Columns)
 `session_id, run_id, match_index, condition_tag, match_time, event_type, actor_id, target_id, pos_x, pos_y, pos_z, yaw, pitch, dist_m, err_deg, damage, zone, weapon, extra`
@@ -116,11 +124,11 @@ Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` col
 `session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, burst_id, shot_idx, weapon, is_ads, dt_since_burst_start, recoil_kick_pitch, raw_pulldown_pitch, net_pitch_drift, yaw_weave, err_yaw_deg, err_pitch_deg, hit_target`
 - **`raw_pulldown_pitch`:** Positive (`+deg`) values denote downward mouse compensation opposing upward (`-deg`) weapon kick (`ExperimentTelemetryRecorder` accumulates downward mouse delta during the inter-shot interval; `analyze_experiment_session.py` also chronologically cross-matches `SHOT -> HIT` up to `+0.25 s` so longer-range ballistic flight times register `hit_target=1`).
 
-### E. `Summary_*.csv` (`26` Columns)
-`session_id, run_id, match_index, condition_tag, participant_id, display_name, is_human, archetype, difficulty, team, kills, deaths, assists, score, kd, shots, hits, acc_pct, headshots, hs_pct, avg_flick_s, avg_react_s, strafe_flips, crouch_duty, ads_duty, sprint_duty`
+### E. `Summary_*.csv` (`31` Columns — schema 4 appends five fields)
+`session_id, run_id, match_index, condition_tag, participant_id, display_name, is_human, archetype, difficulty, team, kills, deaths, assists, score, kd, shots, hits, acc_pct, headshots, hs_pct, avg_flick_s, avg_react_s, strafe_flips, crouch_duty, ads_duty, sprint_duty, damage_dealt, damage_taken, reloads, llm_orders_received, log_category`
 
-### F. `Meta_*.json` (`schemaVersion: 3`)
-Records match identity (`sessionId, runId, matchIndex, conditionTag, scene, mode, label, llmMode, blind, durationSeconds`), configured vs real sample rate (`sampleHz, measuredSampleHz`), player `inputSettings` (`mouseSensitivity, adsSensitivityMult, fov, invertY`), active arena spatial bounds (`bounds: {minX, maxX, minZ, maxZ}`), exact row counts (`counts: {ticks, events, flicks, recoilShots}`), and `InvasionFramerate`-style `frameDelivery`:
+### F. `Meta_*.json` (`schemaVersion: 4`)
+Records match identity, `logCategory`, object-valued `debugHudSettings`, configured vs real sample rate (`sampleHz, measuredSampleHz`), player `inputSettings`, active arena bounds, exact row counts, and `frameDelivery`:
 ```json
 "frameDelivery": {
   "frameCount": 6414,

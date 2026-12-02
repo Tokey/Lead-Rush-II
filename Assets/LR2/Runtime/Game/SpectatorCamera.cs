@@ -40,7 +40,18 @@ namespace LR2.Game
         private Texture2D _bg;
 
         /// <summary>0 chase, 1 eye, 2 free (media capture and UI).</summary>
-        public void SetView(int mode) => _mode = (ViewMode)Mathf.Clamp(mode, 0, 2);
+        public void SetView(int mode)
+        {
+            SetView(mode, true);
+        }
+
+        public void SetViewTransient(int mode) => SetView(mode, false);
+
+        private void SetView(int mode, bool persist)
+        {
+            _mode = (ViewMode)Mathf.Clamp(mode, 0, 2);
+            if (persist) LR2Settings.SpectatorViewMode = (int)_mode;
+        }
 
         public static void Ensure()
         {
@@ -89,6 +100,7 @@ namespace LR2.Game
         private void Start()
         {
             _menu = FindAnyObjectByType<LR2.UI.GameMenuController>();
+            _mode = (ViewMode)LR2Settings.SpectatorViewMode;
             Cycle(1);
             if (_target != null) { _yaw = _target.transform.eulerAngles.y; _pos = Pivot(_target) - Quaternion.Euler(_pitch, _yaw, 0f) * Vector3.forward * _dist; }
             transform.position = _pos;
@@ -154,8 +166,8 @@ namespace LR2.Game
                 }
                 if (kb != null)
                 {
-                    if (kb.vKey.wasPressedThisFrame) _mode = (ViewMode)(((int)_mode + 1) % 3);
-                    if (kb.fKey.wasPressedThisFrame) _mode = _mode == ViewMode.Free ? ViewMode.Chase : ViewMode.Free;
+                    if (kb.vKey.wasPressedThisFrame) SetView(((int)_mode + 1) % 3);
+                    if (kb.fKey.wasPressedThisFrame) SetView(_mode == ViewMode.Free ? (int)ViewMode.Chase : (int)ViewMode.Free);
                     if (kb.spaceKey.wasPressedThisFrame) _auto = !_auto;
                     if (kb.rightArrowKey.wasPressedThisFrame) { _auto = false; Cycle(1); }
                     if (kb.leftArrowKey.wasPressedThisFrame) { _auto = false; Cycle(-1); }

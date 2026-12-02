@@ -34,6 +34,8 @@ namespace LR2.EditorTools
             SessionState.SetBool(KeyActive, true);
             SessionState.SetBool(KeyDone, false);
             SessionState.SetInt(KeyExitCode, 0);
+            EditorApplication.ExecuteMenuItem("Window/General/Game");
+            Debug.Log($"[LR2 QABot] Starting visible QA for {scenePath}");
             EditorSceneManager.playModeStartScene = null; // QA bot targets specific scenes directly
             EditorSceneManager.OpenScene(scenePath);
             EditorApplication.isPlaying = true;

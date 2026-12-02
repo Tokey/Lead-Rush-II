@@ -99,6 +99,13 @@ namespace LR2.World
             public Vector2 rawWasd;
             public float incomingHitRelYaw;
             public float incomingHitAgeS;
+            public string optic;
+            public int virtualKeyMask;
+            public string botPlannedAction;
+            public string llmMode;
+            public float llmLastRttS;
+            public int kills;
+            public int deaths;
         }
 
         private struct TelemetryEvent
@@ -218,6 +225,9 @@ namespace LR2.World
             public int shots;
             public int hits;
             public int headshots;
+            public float damageDealt;
+            public float damageTaken;
+            public int reloads;
             public float flickDurSum;
             public int flickCount;
             public float reactSum;
@@ -255,6 +265,43 @@ namespace LR2.World
         private TMP_Text _overlayStatusText;
         private TMP_Text _overlaySubText;
         private float _overlayShownAt;
+        private static readonly object LlmLogSync = new object();
+        private static ulong _adHocSceneHandle = ulong.MaxValue;
+        private static string _adHocRunId = "";
+        private static string _adHocSessionDir = "";
+        private static string _adHocSessionLogPath = "";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOutputState()
+        {
+            _adHocSceneHandle = ulong.MaxValue;
+            _adHocRunId = "";
+            _adHocSessionDir = "";
+            _adHocSessionLogPath = "";
+            CliOutputRoot = "";
+        }
+
+        public static ExperimentLogCategory CurrentLogCategory =>
+            ExperimentSessionRunner.IsSessionActive
+                ? ExperimentLogCategory.Experiments
+                : (SkirmishSetup.Active && SkirmishSetup.PlayerSpectates ? ExperimentLogCategory.AIvsAI : ExperimentLogCategory.Skirmish);
+
+        public static void AppendLlmCallLog(string jsonLine)
+        {
+            if (string.IsNullOrWhiteSpace(jsonLine)) return;
+            try
+            {
+                string outputDir = ResolveCurrentMatchOutputDir(out _, out string idTag, out _, out _);
+                Directory.CreateDirectory(outputDir);
+                string path = Path.Combine(outputDir, $"LlmCalls_{idTag}.jsonl");
+                lock (LlmLogSync)
+                    File.AppendAllText(path, jsonLine + "\n", new UTF8Encoding(false));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"[LR2] Could not append co-located LLM call log: {ex.Message}");
+            }
+        }
 
         public static void EnsureForMatch()
         {
@@ -519,6 +566,7 @@ namespace LR2.World
                 else if (!sc.IsReloading && tr.prevReload && alive)
                 {
                     string rEv = ammoNow > tr.reloadStartAmmo ? "RELOAD_END" : "RELOAD_CANCEL";
+                    if (rEv == "RELOAD_END") tr.reloads++;
                     AddEvent(matchTime, rEv, tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, $"{ammoNow}");
                 }
                 tr.prevReload = sc.IsReloading;
@@ -608,7 +656,18 @@ namespace LR2.World
                     isSliding = sliding,
                     rawWasd = rawWasd,
                     incomingHitRelYaw = tr.lastIncomingHitRelYaw,
-                    incomingHitAgeS = hitAge
+                    incomingHitAgeS = hitAge,
+                    optic = sc.ActiveFirearm != null
+                        ? (sc.ActiveFirearm.ActiveScope != null ? sc.ActiveFirearm.ActiveScope.name : "Iron")
+                        : "",
+                    virtualKeyMask = VirtualKeyMask(tr.bot, sc),
+                    botPlannedAction = tr.bot != null
+                        ? (tr.bot.Intent.goal + "/" + tr.bot.ActiveMicroAction)
+                        : "",
+                    llmMode = LLMCommanderConfig.Mode().ToString(),
+                    llmLastRttS = LastLlmRttFor(tr.bot),
+                    kills = c.stats.kills,
+                    deaths = c.stats.deaths
                 });
 
                 tr.accRawLook = Vector2.zero;
@@ -766,6 +825,7 @@ namespace LR2.World
             if (_trackers.TryGetValue(e.attacker, out var tr))
             {
                 tr.hits++;
+                tr.damageDealt += Mathf.Max(0f, e.damage);
                 if (e.zone == HitZone.Head) tr.headshots++;
                 if (tr.lastRecoilRecordIndex >= 0 && tr.lastRecoilRecordIndex < _recoils.Count && Time.time - tr.shotFiredAt < 0.35f)
                 {
@@ -777,6 +837,7 @@ namespace LR2.World
             }
             if (e.victim != null && _trackers.TryGetValue(e.victim, out var vtr))
             {
+                vtr.damageTaken += Mathf.Max(0f, e.damage);
                 float vy = vtr.soldier != null ? vtr.soldier.Yaw : 0f;
                 float vp = vtr.soldier != null ? vtr.soldier.Pitch : 0f;
                 float attYaw = LR2Math.DirectionToYawPitch(e.attacker.Position - e.victim.Position).x;
@@ -799,6 +860,45 @@ namespace LR2.World
         }
 
         private int TargetIdOf(Combatant c) => c != null && _trackers.TryGetValue(c, out var tr) ? tr.id : 0;
+
+        private static int VirtualKeyMask(BotController bot, SoldierController soldier)
+        {
+            Vector2 move = soldier != null ? soldier.LastMoveInput : Vector2.zero;
+            int mask = 0;
+            if (soldier != null)
+            {
+                if (move.y > 0.25f) mask |= 1 << 0;
+                if (move.x < -0.25f) mask |= 1 << 1;
+                if (move.y < -0.25f) mask |= 1 << 2;
+                if (move.x > 0.25f) mask |= 1 << 3;
+                if (soldier.LastLeanInput < -0.15f) mask |= 1 << 4;
+                if (soldier.LastLeanInput > 0.15f) mask |= 1 << 5;
+                if (soldier.IsSprinting) mask |= 1 << 6;
+                if (soldier.IsCrouching) mask |= 1 << 7;
+                if (soldier.IsProning) mask |= 1 << 8;
+                if (soldier.Movement != null && soldier.Movement.State == SoldierMoveState.InAir) mask |= 1 << 9;
+                if (soldier.Movement != null && soldier.Movement.State == SoldierMoveState.Sliding) mask |= 1 << 10;
+                if (soldier.IsReloading) mask |= 1 << 11;
+                if (soldier.IsThrowingGrenade) mask |= 1 << 12;
+                if (soldier.IsAiming) mask |= 1 << 13;
+                if (soldier.LastFireInput) mask |= 1 << 14;
+            }
+            if (bot != null && bot.LastInputSprint) mask |= 1 << 6;
+            if (bot != null && bot.LastInputAim) mask |= 1 << 13;
+            if (bot != null && bot.LastInputFire) mask |= 1 << 14;
+            return mask;
+        }
+
+        private static float LastLlmRttFor(BotController bot)
+        {
+            if (bot == null) return 0f;
+            for (int i = 0; i < LLMCommander.All.Count; i++)
+            {
+                var commander = LLMCommander.All[i];
+                if (commander != null && commander.Controls(bot)) return commander.LastRttSeconds;
+            }
+            return 0f;
+        }
 
         private void AddEvent(float t, string type, int actor, int target, Vector3 pos, float yaw, float pitch, float dist, float err, float dmg, HitZone zone, string weapon, string extra)
         {
@@ -846,23 +946,24 @@ namespace LR2.World
 
             // Resolve session identity & InvasionFramerate-style Data/ output directory
             bool isSess = ExperimentSessionRunner.IsSessionActive;
-            bool isCli = !string.IsNullOrEmpty(CliOutputRoot);
             int sessNumId = isSess ? ExperimentSessionRunner.SessionNumId : 0;
-            string runId = isSess && !string.IsNullOrEmpty(ExperimentSessionRunner.RunId) ? ExperimentSessionRunner.RunId : ExperimentPaths.NewRunId();
             int matchIdx = isSess ? (ExperimentSessionRunner.CurrentQueueIndex + 1) : 1;
             var expSpec = ExperimentSessionRunner.CurrentMatchSpec;
             string condTag = expSpec != null ? ExperimentSessionRunner.ConditionTagOf(expSpec) : (SkirmishSetup.Active ? "skirmish" : "quickplay");
-            string idTag = isCli ? $"cli_m{matchIdx:00}" : $"{sessNumId}_{runId}_m{matchIdx:00}";
 
-            string outDir, sessionLogPath;
+            string outDir, sessionLogPath, idTag, runId;
+            ExperimentLogCategory logCategory;
             try
             {
-                outDir = ResolveMatchOutputDir(runId, out sessionLogPath);
+                outDir = ResolveCurrentMatchOutputDir(out sessionLogPath, out idTag, out runId, out logCategory);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 // Read-only install folder or a full disk: keep the data in the user's profile instead.
-                outDir = Path.Combine(Application.persistentDataPath, "Data", "Logs", $"adhoc_{runId}", "match_01_adhoc");
+                runId = ExperimentPaths.NewRunId();
+                logCategory = CurrentLogCategory;
+                idTag = $"{sessNumId}_{runId}_m{matchIdx:00}";
+                outDir = Path.Combine(Application.persistentDataPath, "Data", "Logs", logCategory.ToString(), $"adhoc_{runId}", "match_01_adhoc");
                 sessionLogPath = "";
                 Debug.LogWarning($"[LR2] Telemetry folder not writable ({ex.Message}); saving to {outDir}");
             }
@@ -922,7 +1023,8 @@ namespace LR2.World
                     WriteSummaryAndMeta(pSum, pMeta, actorsSnap, ticksSnap.Count, eventsSnap.Count, flicksSnap.Count, recoilSnap.Count,
                                         sessNumId, runId, matchIdx, condTag, mapName, modeName, matchLabel, llmModeStr, blind, durationS,
                                         measuredHz, setMouseSens, setAdsMult, setFov, setInvertY,
-                                        minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, sessionLogPath, inv);
+                                        minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, sessionLogPath,
+                                        logCategory.ToString(), inv);
 
                     _saveProgress = 1f;
                     _saveStage = "COMPLETE";
@@ -950,14 +1052,20 @@ namespace LR2.World
             }
         }
 
-        private string ResolveMatchOutputDir(string runId, out string sessionLogPath)
+        private static string ResolveCurrentMatchOutputDir(out string sessionLogPath, out string idTag,
+                                                            out string runId, out ExperimentLogCategory category)
         {
             sessionLogPath = "";
             if (!string.IsNullOrEmpty(CliOutputRoot))
             {
+                category = CurrentLogCategory;
+                runId = "cli";
+                int cliMatchIndex = ExperimentSessionRunner.IsSessionActive ? ExperimentSessionRunner.CurrentQueueIndex + 1 : 1;
+                idTag = $"cli_m{cliMatchIndex:00}";
                 string parent = Path.GetDirectoryName(CliOutputRoot.TrimEnd('\\', '/'));
                 if (!string.IsNullOrEmpty(parent))
                     sessionLogPath = ExperimentPaths.EnsureSessionLogFile(parent, "cli");
+                Directory.CreateDirectory(CliOutputRoot);
                 return CliOutputRoot;
             }
             if (ExperimentSessionRunner.IsSessionActive && !string.IsNullOrEmpty(ExperimentSessionRunner.SessionDirPath))
@@ -965,12 +1073,26 @@ namespace LR2.World
                 int num = ExperimentSessionRunner.CurrentQueueIndex + 1;
                 string tag = ExperimentSessionRunner.ConditionTagOf(ExperimentSessionRunner.CurrentMatchSpec);
                 sessionLogPath = ExperimentSessionRunner.SessionLogPath;
+                runId = ExperimentSessionRunner.RunId;
+                idTag = $"{ExperimentSessionRunner.SessionId}_m{num:00}";
+                category = ExperimentLogCategory.Experiments;
                 return Path.Combine(ExperimentSessionRunner.SessionDirPath, $"match_{num:00}_{tag}");
             }
-            string adHocDir = ExperimentPaths.AdHocLogDir(runId);
-            ExperimentPaths.WriteSessionInfoCsv(adHocDir, 0, runId, "");
-            sessionLogPath = ExperimentPaths.EnsureSessionLogFile(adHocDir, $"0_{runId}");
-            return Path.Combine(adHocDir, "match_01_adhoc");
+
+            category = CurrentLogCategory;
+            ulong sceneHandle = SceneManager.GetActiveScene().handle.GetRawData();
+            if (_adHocSceneHandle != sceneHandle || string.IsNullOrEmpty(_adHocSessionDir))
+            {
+                _adHocSceneHandle = sceneHandle;
+                _adHocRunId = ExperimentPaths.NewRunId();
+                _adHocSessionDir = ExperimentPaths.AdHocLogDir(_adHocRunId, category);
+                ExperimentPaths.WriteSessionInfoCsv(_adHocSessionDir, 0, _adHocRunId, "", category);
+                _adHocSessionLogPath = ExperimentPaths.EnsureSessionLogFile(_adHocSessionDir, $"0_{_adHocRunId}");
+            }
+            runId = _adHocRunId;
+            idTag = $"0_{runId}_m01";
+            sessionLogPath = _adHocSessionLogPath;
+            return Path.Combine(_adHocSessionDir, "match_01_adhoc");
         }
 
         private static void ComputeFrameStats(List<float> ms, out int count, out float avgMs, out float p95Ms, out float p99Ms, out int slow33)
@@ -996,12 +1118,12 @@ namespace LR2.World
             string sCond = SafeCsv(condTag);
             string sRun = SafeCsv(runId);
             using var w = new StreamWriter(path, false, new UTF8Encoding(false), 65536);
-            w.WriteLine("session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,raw_look_dx,raw_look_dy,recoil_dx,recoil_dy,ang_vel_yaw,ang_vel_pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,aim_blend,lean,is_firing,is_reloading,weapon,ammo_mag,hp,armor,has_visible_enemy,nearest_enemy_dist,err_yaw_deg,err_pitch_deg,err_total_deg,enemy_vel_lat,near_cover_dist,bot_goal,bot_order,is_flicking,has_los_360,visible_enemy_count,target_id,target_in_fov,is_grounded,is_sliding,raw_wasd_x,raw_wasd_y,incoming_hit_rel_yaw,incoming_hit_age_s");
+            w.WriteLine("session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,raw_look_dx,raw_look_dy,recoil_dx,recoil_dy,ang_vel_yaw,ang_vel_pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,aim_blend,lean,is_firing,is_reloading,weapon,ammo_mag,hp,armor,has_visible_enemy,nearest_enemy_dist,err_yaw_deg,err_pitch_deg,err_total_deg,enemy_vel_lat,near_cover_dist,bot_goal,bot_order,is_flicking,has_los_360,visible_enemy_count,target_id,target_in_fov,is_grounded,is_sliding,raw_wasd_x,raw_wasd_y,incoming_hit_rel_yaw,incoming_hit_age_s,optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths");
             for (int i = 0; i < rows.Count; i++)
             {
                 var r = rows[i];
                 w.WriteLine(string.Format(inv,
-                    "{0},{1},{2},{3},{4:0.000},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.000},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.000},{19:0.00},{20:0.00},{21:0.0000},{22:0.0000},{23:0.0000},{24:0.0000},{25:0.00},{26:0.00},{27:0.000},{28:0.000},{29},{30},{31},{32},{33:0.000},{34:0.00},{35},{36},{37},{38},{39:0.0},{40:0.0},{41},{42:0.00},{43:0.00},{44:0.00},{45:0.00},{46:0.00},{47:0.00},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57:0.00},{58:0.00},{59:0.0},{60:0.000}",
+                    "{0},{1},{2},{3},{4:0.000},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.000},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.000},{19:0.00},{20:0.00},{21:0.0000},{22:0.0000},{23:0.0000},{24:0.0000},{25:0.00},{26:0.00},{27:0.000},{28:0.000},{29},{30},{31},{32},{33:0.000},{34:0.00},{35},{36},{37},{38},{39:0.0},{40:0.0},{41},{42:0.00},{43:0.00},{44:0.00},{45:0.00},{46:0.00},{47:0.00},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57:0.00},{58:0.00},{59:0.0},{60:0.000},{61},{62},{63},{64},{65:0.000},{66},{67}",
                     sessId, sRun, matchIdx, sCond,
                     r.matchTime, r.id, SafeCsv(r.name), r.isHuman ? 1 : 0, r.archetype, r.difficulty, r.team, r.alive ? 1 : 0,
                     r.pos.x, r.pos.y, r.pos.z, r.vel.x, r.vel.y, r.vel.z, r.speed, r.yaw, r.pitch,
@@ -1011,7 +1133,8 @@ namespace LR2.World
                     r.ammoMag, r.hp, r.armor, r.hasVisibleEnemy ? 1 : 0, r.nearestEnemyDist, r.errYawDeg, r.errPitchDeg,
                     r.errTotalDeg, r.enemyVelLat, r.nearCoverDist, r.botGoal, r.botOrder, r.isFlicking ? 1 : 0,
                     r.hasLos360 ? 1 : 0, r.visibleEnemyCount, r.targetId, r.targetInFov ? 1 : 0,
-                    r.isGrounded ? 1 : 0, r.isSliding ? 1 : 0, r.rawWasd.x, r.rawWasd.y, r.incomingHitRelYaw, r.incomingHitAgeS));
+                    r.isGrounded ? 1 : 0, r.isSliding ? 1 : 0, r.rawWasd.x, r.rawWasd.y, r.incomingHitRelYaw, r.incomingHitAgeS,
+                    SafeCsv(r.optic), r.virtualKeyMask, SafeCsv(r.botPlannedAction), r.llmMode, r.llmLastRttS, r.kills, r.deaths));
             }
         }
 
@@ -1072,14 +1195,14 @@ namespace LR2.World
                                          float measuredHz, float mouseSens, float adsSensMult, float fovDeg, bool invertY,
                                          float minX, float maxX, float minZ, float maxZ,
                                          int fCount, float fAvg, float fP95, float fP99, int slow33, string sessionLogPath,
-                                         CultureInfo inv)
+                                         string logCategory, CultureInfo inv)
         {
             int alphaKills = 0, bravoKills = 0, hKills = 0, hDeaths = 0, hShots = 0, hHits = 0, hHs = 0;
             string sCond = SafeCsv(condTag);
             string sRun = SafeCsv(runId);
             using (var w = new StreamWriter(summaryPath, false, new UTF8Encoding(false)))
             {
-                w.WriteLine("session_id,run_id,match_index,condition_tag,participant_id,display_name,is_human,archetype,difficulty,team,kills,deaths,assists,score,kd,shots,hits,acc_pct,headshots,hs_pct,avg_flick_s,avg_react_s,strafe_flips,crouch_duty,ads_duty,sprint_duty");
+                w.WriteLine("session_id,run_id,match_index,condition_tag,participant_id,display_name,is_human,archetype,difficulty,team,kills,deaths,assists,score,kd,shots,hits,acc_pct,headshots,hs_pct,avg_flick_s,avg_react_s,strafe_flips,crouch_duty,ads_duty,sprint_duty,damage_dealt,damage_taken,reloads,llm_orders_received,log_category");
                 foreach (var tr in actors)
                 {
                     if (tr.combatant == null) continue;
@@ -1095,18 +1218,21 @@ namespace LR2.World
                     float avgReact = tr.reactCount > 0 ? tr.reactSum / tr.reactCount : 0f;
                     float n = Mathf.Max(1, tr.sampleCount);
                     w.WriteLine(string.Format(inv,
-                        "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14:0.00},{15},{16},{17:0.00},{18},{19:0.00},{20:0.000},{21:0.000},{22},{23:0.000},{24:0.000},{25:0.000}",
+                        "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14:0.00},{15},{16},{17:0.00},{18},{19:0.00},{20:0.000},{21:0.000},{22},{23:0.000},{24:0.000},{25:0.000},{26:0.0},{27:0.0},{28},{29},{30}",
                         sessId, sRun, matchIdx, sCond,
                         tr.id, SafeCsv(tr.displayName), tr.isHuman ? 1 : 0, tr.archetype, tr.difficulty, tr.team,
                         st.kills, st.deaths, st.assists, st.score, kd, tr.shots, tr.hits, acc, tr.headshots, hs,
-                        avgFlick, avgReact, tr.strafeFlips, tr.crouchSamples / n, tr.adsSamples / n, tr.sprintSamples / n));
+                        avgFlick, avgReact, tr.strafeFlips, tr.crouchSamples / n, tr.adsSamples / n, tr.sprintSamples / n,
+                        tr.damageDealt, tr.damageTaken, tr.reloads, LlmOrdersReceived(tr.bot), SafeCsv(logCategory)));
                 }
             }
 
             string meta = "{\n" +
-                $"  \"schemaVersion\": 3,\n" +
+                $"  \"schemaVersion\": 4,\n" +
                 $"  \"sessionId\": {sessId},\n" +
                 $"  \"runId\": \"{SafeJson(runId)}\",\n" +
+                $"  \"logCategory\": \"{SafeJson(logCategory)}\",\n" +
+                $"  \"debugHudSettings\": {{\"botDebugHudMode\": {LR2Settings.BotDebugHudMode}, \"spectatorViewMode\": {LR2Settings.SpectatorViewMode}, \"recordTelemetry\": {(LR2Settings.RecordTelemetry ? "true" : "false")}}},\n" +
                 $"  \"matchIndex\": {matchIdx},\n" +
                 $"  \"conditionTag\": \"{SafeJson(condTag)}\",\n" +
                 $"  \"scene\": \"{mapName}\",\n" +
@@ -1128,6 +1254,18 @@ namespace LR2.World
             float hHsPct = hHits > 0 ? 100f * hHs / hHits : 0f;
             ExperimentPaths.AppendSessionLogRow(sessionLogPath, sessId, runId, matchIdx, condTag, matchLabel, mapName, modeName,
                 blind, durationS, alphaKills, bravoKills, hKills, hDeaths, hAccPct, hHsPct, fCount, fAvg, fP95, fP99, slow33);
+        }
+
+        private static int LlmOrdersReceived(BotController bot)
+        {
+            if (bot == null) return 0;
+            int count = 0;
+            for (int i = 0; i < LLMCommander.All.Count; i++)
+            {
+                var commander = LLMCommander.All[i];
+                if (commander != null && commander.Controls(bot)) count += commander.OrdersReceivedBy(bot);
+            }
+            return count;
         }
 
         private void EnsureSavingOverlay()

@@ -250,6 +250,7 @@ namespace LR2.AI.LLM
         private HashSet<BotController> _subsetBots;
         private readonly Dictionary<Combatant, string> _ids = new Dictionary<Combatant, string>();
         private readonly Dictionary<string, Combatant> _byId = new Dictionary<string, Combatant>();
+        private readonly Dictionary<BotController, int> _ordersReceivedByBot = new Dictionary<BotController, int>();
         private int _allyN, _enemyN;
         private Vector2 _boundsMin, _boundsMax;
         private string _logPath;
@@ -259,6 +260,16 @@ namespace LR2.AI.LLM
 
         public float NextCallTimeLeft => Mathf.Max(0f, _nextCallAt - Time.time);
         public bool Controls(BotController bot) => bot != null && ControlsBot(bot.Combatant, bot);
+        public int OrdersReceivedBy(BotController bot) =>
+            bot != null && _ordersReceivedByBot.TryGetValue(bot, out int count) ? count : 0;
+
+        private void IssueDirective(BotController bot, BotDirective directive)
+        {
+            bot.IssueDirective(directive);
+            _ordersReceivedByBot.TryGetValue(bot, out int count);
+            _ordersReceivedByBot[bot] = count + 1;
+        }
+
         /// <summary>What the team knew at the last decision: enemy -> last known position. Orders never use more than this.</summary>
         private readonly Dictionary<Combatant, Vector3> _known = new Dictionary<Combatant, Vector3>();
 
@@ -659,7 +670,7 @@ namespace LR2.AI.LLM
                     Vector3 p = c.Position;
                     if (hasXZ && Sample(new Vector3(o.x, c.Position.y, o.z), out var h) && Vector3.Distance(h, c.Position) < 15f) p = h;
                     d.order = BotOrder.HoldPosition; d.position = p;
-                    bot.IssueDirective(d);
+                    IssueDirective(bot, d);
                     return null;
                 }
                 case "move": case "push": case "advance":
@@ -667,7 +678,7 @@ namespace LR2.AI.LLM
                     if (!hasXZ) return "move without x,z";
                     if (!Sample(new Vector3(o.x, c.Position.y, o.z), out var p)) return "x,z off the map";
                     d.order = BotOrder.MoveTo; d.position = p;
-                    bot.IssueDirective(d);
+                    IssueDirective(bot, d);
                     return null;
                 }
                 case "attack": case "hunt": case "engage":
@@ -678,13 +689,13 @@ namespace LR2.AI.LLM
                         && Sample(seenAt, out var at))
                     {
                         d.order = BotOrder.MoveTo; d.position = at; d.target = target; d.rationale = reason + " " + o.target;
-                        bot.IssueDirective(d);
+                        IssueDirective(bot, d);
                         return null;
                     }
                     if (hasXZ && Sample(new Vector3(o.x, c.Position.y, o.z), out var p))
                     {
                         d.order = BotOrder.MoveTo; d.position = p;
-                        bot.IssueDirective(d);
+                        IssueDirective(bot, d);
                         return null;
                     }
                     return "attack without a known enemy";
@@ -702,7 +713,7 @@ namespace LR2.AI.LLM
                     }
                     else return "flank without x,z or target";
                     d.order = BotOrder.Flank; d.position = goal;
-                    bot.IssueDirective(d);
+                    IssueDirective(bot, d);
                     return null;
                 }
                 case "retreat": case "fall back": case "fallback":
@@ -710,7 +721,7 @@ namespace LR2.AI.LLM
                     Vector3 p = Vector3.zero;
                     if (hasXZ && Sample(new Vector3(o.x, c.Position.y, o.z), out var h)) p = h;
                     d.order = BotOrder.Retreat; d.position = p;
-                    bot.IssueDirective(d);
+                    IssueDirective(bot, d);
                     return null;
                 }
                 case "regroup": case "follow":
@@ -719,12 +730,12 @@ namespace LR2.AI.LLM
                     Vector3 off = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward * 2.2f;
                     if (!Sample(target.Position + off, out var p)) p = target.Position;
                     d.order = BotOrder.MoveTo; d.position = p; d.duration = Mathf.Min(dur, 8f);
-                    bot.IssueDirective(d);
+                    IssueDirective(bot, d);
                     return null;
                 }
                 case "free": case "none":
                     d.order = BotOrder.FreeRoam; d.duration = 0.1f;
-                    bot.IssueDirective(d);
+                    IssueDirective(bot, d);
                     return null;
                 default:
                     return "unknown order " + rawOrder;
@@ -868,22 +879,25 @@ namespace LR2.AI.LLM
 
         private void Log(float sentAt, string state, GroqClient.Result r, int issued, int rejected, string note)
         {
-            if (string.IsNullOrEmpty(_logPath)) return;
-            try
+            var inv = CultureInfo.InvariantCulture;
+            // The whole reply goes into the log (the study counts orders from it); Clean() is the 140-char chat version.
+            string reply = r != null && r.content != null ? JsonText(r.content, 4000) : "";
+            string line = "{\"t\":" + sentAt.ToString("0.0", inv) + ",\"team\":\"" + Team + "\",\"model\":\"" + Model +
+                          "\",\"status\":" + (r != null ? r.status : 0) + ",\"ok\":" + (r != null && r.ok ? "true" : "false") +
+                          ",\"seconds\":" + (r != null ? r.seconds.ToString("0.00", inv) : "0") +
+                          ",\"promptTokens\":" + (r != null ? r.promptTokens : 0) + ",\"completionTokens\":" + (r != null ? r.completionTokens : 0) +
+                          ",\"remainingRequests\":\"" + (r?.remainingRequests ?? "") + "\",\"remainingTokens\":\"" + (r?.remainingTokens ?? "") +
+                          "\",\"issued\":" + issued + ",\"rejected\":" + rejected + ",\"note\":\"" + JsonText(note, 1000) +
+                          "\",\"reply\":\"" + reply + "\",\"state\":" + state + "}";
+            if (!string.IsNullOrEmpty(_logPath))
             {
-                var inv = CultureInfo.InvariantCulture;
-                // The whole reply goes into the log (the study counts orders from it); Clean() is the 140-char chat version.
-                string reply = r != null && r.content != null ? JsonText(r.content, 4000) : "";
-                string line = "{\"t\":" + sentAt.ToString("0.0", inv) + ",\"team\":\"" + Team + "\",\"model\":\"" + Model +
-                              "\",\"status\":" + (r != null ? r.status : 0) + ",\"ok\":" + (r != null && r.ok ? "true" : "false") +
-                              ",\"seconds\":" + (r != null ? r.seconds.ToString("0.00", inv) : "0") +
-                              ",\"promptTokens\":" + (r != null ? r.promptTokens : 0) + ",\"completionTokens\":" + (r != null ? r.completionTokens : 0) +
-                              ",\"remainingRequests\":\"" + (r?.remainingRequests ?? "") + "\",\"remainingTokens\":\"" + (r?.remainingTokens ?? "") +
-                              "\",\"issued\":" + issued + ",\"rejected\":" + rejected + ",\"note\":\"" + JsonText(note, 1000) +
-                              "\",\"reply\":\"" + reply + "\",\"state\":" + state + "}";
-                File.AppendAllText(_logPath, line + "\n");
+                try { File.AppendAllText(_logPath, line + "\n"); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Debug.LogWarning($"[LR2] Could not append LLM call log: {ex.Message}");
+                }
             }
-            catch (Exception) { }
+            LR2.World.ExperimentTelemetryRecorder.AppendLlmCallLog(line);
         }
     }
 }

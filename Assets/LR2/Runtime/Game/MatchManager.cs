@@ -170,7 +170,13 @@ namespace LR2.Game
                 return;
             }
 
-            if (SkirmishSetup.Active) { _botsThisMatch = SkirmishSetup.Bots.Count; SpawnSkirmish(); return; }
+            if (SkirmishSetup.Active || SkirmishSetup.PlayerSpectates)
+            {
+                SkirmishSetup.Active = true;
+                _botsThisMatch = SkirmishSetup.Bots.Count;
+                SpawnSkirmish();
+                return;
+            }
             _botsThisMatch = Settings.mode == GameModeType.Duel ? 1 : Mathf.Max(1, Settings.enemyBots) + Mathf.Max(0, Settings.friendlyBots);
 
             BotTeamAlignment align = Settings.EffectiveBotTeamAlignment;
