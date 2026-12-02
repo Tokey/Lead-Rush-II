@@ -95,14 +95,14 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 ## 1. Now
 
 UNITY: FREE - C22 visible Main Menu QA completed; no Unity process remains. Main Menu, Skirmish, Spectate, and Experiments layout checks and all four UI screenshot captures pass. The report has one failure: UnityEditor.Search.SearchDatabase.EnumerateAll throws ArgumentOutOfRangeException during editor startup. Actual match launch is still unverified. Report: `Logs/LR2_QABot_Menu_C22/qa_LR2_MainMenu.txt`.
-PUSH: Current main/origin base is `dbd5961`; the 12-02 handoff work is still uncommitted and unpushed. Exclude the unrelated Unity-mutated font/HDRP assets and unreferenced `Docs/Media/legacy/lead_rush_hdrp.png`; review the full intended diff before pushing.
+PUSH: 12-02 handoff work is committed and pushed to `origin/main` as `eab961d2caf7c3f9e97134ef0915360cd7ffc4c6`; verified remote `main` matches local `HEAD`. Independent post-push review found no significant issues. Unrelated Unity-mutated font/HDRP assets and unreferenced `Docs/Media/legacy/lead_rush_hdrp.png` remain unstaged and uncommitted.
 BUDGET: Claude OK (back 04:13) · Gemini RETIRED (user handoff) · Copilot ACTIVE · Codex OK   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 
 | Agent | State | Doing now | Next | Updated |
 |---|---|---|---|---|
 | Claude | WORKING | B180 VERIFIED-ready (0 cuts); B182 ready; B181/B183 reopened to Gemini (R31). | B184 docs, Bot Lab, AI status page, then push after Gemini's fixes | 11-29 07:30 |
 | Gemini (LEAD) | RETIRED | User handed `B187` and `B190–B193` to Copilot; Gemini's completed work and original ledger attribution are preserved. | None | 12-02 04:57 |
-| Copilot | IN PROGRESS | B183 R35 code builds, visual benches remain unverified; B187 charts and README updates complete; B188/B189 delivered; B190 Spectate launch guard + schema 4/category code built; B192 style guide checked against supplied papers; B193 ratings complete; B191 46-slide deck, prompt archive, GIFs, and screenshots updated. C22 verified no menu text/control overlap in all four screens; fresh screenshots are embedded in the Spectate slide. QA has one external Unity SearchDatabase exception; actual match launch remains unverified. | Review intended diff, commit and push, then request independent post-push review. Board ownership handed to Copilot by user 12-02. | 12-02 06:41 |
+| Copilot | COMPLETE | B183 R35 code builds, visual benches remain unverified; B187 charts and README updates complete; B188/B189 delivered; B190 Spectate launch guard + schema 4/category code built; B192 style guide checked against supplied papers; B193 ratings complete; B191 46-slide deck, prompt archive, GIFs, and screenshots updated. C22 verified no menu text/control overlap in all four screens; fresh screenshots are embedded in the Spectate slide. QA has one external Unity SearchDatabase exception; actual match launch remains unverified. Commit `eab961d` is pushed and independently reviewed with no significant issues. | No further assigned handoff work; actual match launch remains unverified and the Unity startup exception is documented. | 12-02 post-push |
 
 ## ASSIGNMENT FOR GITHUB COPILOT (2026-12-02 03:49 — `B193` Peer Task Difficulty Ratings; `B188` & `B189` received!)
 
