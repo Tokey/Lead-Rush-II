@@ -192,17 +192,26 @@ SLIDES = [
     },
     {
         "title": "Who Chose What",
-        "subtitle": "I chose the goals; the AIs picked most technical designs",
+        "subtitle": "Share of all 287 tracked features: what came from me vs purely from AI",
+        "prov_split": True,
         "media": "../AI_Collaboration/figures/prov_growth.gif",
-        "media_split": True,
-        "media_split_width": 8.0,
-        "body": [
-            "My goal: 239 of 287 features (83.3%)",
-            "AI design choice: 191 of 287 (66.6%)",
-            "Kept without rework: 79.6%",
+        "media_right": "../AI_Collaboration/figures/prov_by_area_light.png",
+        "stat_cards": [
+            {
+                "value": "83.3%",
+                "title": "From Me (239 / 287)",
+                "sub": "33.4% direct prompt · 28.9% my goal · 20.9% my bug reports",
+                "accent": CARD_BLUE,
+            },
+            {
+                "value": "16.7%",
+                "title": "From AI (48 / 287)",
+                "sub": "12.2% AI ideas · 4.5% AI QA test finds",
+                "accent": CARD_GREEN,
+            },
         ],
         "tag": "DECISIONS",
-        "notes": "Out of 287 tracked features and fixes in DECISIONS/provenance data, I set the goal on 239 (83.3%) while an AI chose the technical design on 191 (66.6%), and 79.6% shipped cleanly as built.",
+        "notes": "Clean 100% split across all 287 features: 83.3% (239) came from me (33.4% direct from my prompts, 28.9% AI-designed for my goals, 20.9% from my bug reports) and 16.7% (48) came purely from AI (12.2% AI-initiated ideas + 4.5% AI QA finds). Right chart breaks that split down by game area.",
     },
     {
         "title": "By the Numbers",
@@ -1255,6 +1264,30 @@ def build_card_columns_slide(slide, item) -> None:
         add_bullets(slide, col["bullets"], cx + Inches(0.22), cy + Inches(1.36), cw - Inches(0.44), Inches(4.38), 18.5, INK_BODY, bold=False, space_after=15, v_anchor=MSO_ANCHOR.TOP)
 
 
+def build_prov_split_slide(slide, item) -> None:
+    left_media = MEDIA / item["media"]
+    right_media = MEDIA / item["media_right"]
+    if left_media.exists():
+        fit_picture(slide, left_media, Inches(0.20), Inches(1.22), Inches(6.20), Inches(2.54))
+    if right_media.exists():
+        fit_picture(slide, right_media, Inches(6.56), Inches(1.22), Inches(6.57), Inches(5.90))
+
+    cards = item.get("stat_cards", [])
+    cw = Inches(3.02)
+    ch = Inches(3.20)
+    cy = Inches(3.92)
+    x_positions = (Inches(0.20), Inches(3.38))
+    for idx, card in enumerate(cards[:2]):
+        cx = x_positions[idx]
+        accent_rgb = RGBColor(*card["accent"])
+        add_card_shape(slide, cx, cy, cw, ch, fill_rgb=SURFACE_RGB, border_rgb=BORDER_RGB, radius=0.05)
+        add_accent_bar(slide, cx + Inches(0.06), cy + Inches(0.04), cw - Inches(0.12), Inches(0.11), accent_rgb)
+        add_text(slide, card["value"], cx + Inches(0.16), cy + Inches(0.28), cw - Inches(0.32), Inches(0.85), 40, accent_rgb, bold=True, align=PP_ALIGN.CENTER)
+        add_text(slide, card["title"], cx + Inches(0.16), cy + Inches(1.18), cw - Inches(0.32), Inches(0.50), 17, INK_DARK, bold=True, align=PP_ALIGN.CENTER)
+        add_accent_bar(slide, cx + Inches(0.24), cy + Inches(1.74), cw - Inches(0.48), Inches(0.02), RULE_RGB)
+        add_text(slide, card["sub"], cx + Inches(0.18), cy + Inches(1.90), cw - Inches(0.36), Inches(1.14), 14, INK_SUB, bold=False, align=PP_ALIGN.CENTER, v_anchor=MSO_ANCHOR.TOP)
+
+
 def build_stats_table_slide(slide, item) -> None:
     st = item["stats_table"]
     cols = st["columns"]
@@ -1382,6 +1415,8 @@ def build_pptx() -> Path:
             )
         elif item.get("game_overview"):
             build_game_overview_slide(slide, item)
+        elif item.get("prov_split"):
+            build_prov_split_slide(slide, item)
         elif item.get("stats_table"):
             build_stats_table_slide(slide, item)
         elif item.get("card_columns"):
@@ -1554,6 +1589,24 @@ def build_html() -> Path:
             )
             content = f'<div class="overview-grid"><div class="feat-grid">{feat_cards}</div><div class="overview-imgs">{imgs}</div></div>'
 
+        elif item.get("prov_split"):
+            l_rel = (Path("..") / "Media" / Path(item["media"])).as_posix()
+            r_rel = (Path("..") / "Media" / Path(item["media_right"])).as_posix()
+            sc_html = "".join(
+                f'<div class="prov-card" style="--accent:{_rgb_hex(c["accent"])}">'
+                f'<div class="prov-val">{html.escape(c["value"])}</div>'
+                f'<strong>{html.escape(c["title"])}</strong>'
+                f'<span>{html.escape(c["sub"])}</span></div>'
+                for c in item.get("stat_cards", [])[:2]
+            )
+            content = (
+                f'<div class="prov-grid">'
+                f'<div class="prov-left"><img src="{html.escape(l_rel)}" alt="{title_attr}">'
+                f'<div class="prov-cards">{sc_html}</div></div>'
+                f'<div class="prov-right"><img src="{html.escape(r_rel)}" alt="{title_attr}"></div>'
+                f'</div>'
+            )
+
         elif item.get("stats_table"):
             st = item["stats_table"]
             ths = "".join(f'<th>{html.escape(c["header"])}</th>' for c in st["columns"])
@@ -1711,6 +1764,12 @@ h1{font-size:clamp(2rem,3.4vw,3.1rem);line-height:1.08;margin:.1rem 0;color:#111
 .stats-table td strong{display:block;font-size:2.1rem;line-height:1.1;color:#111827}
 .stats-table td span{display:block;font-size:.92rem;color:#4b5563;margin-top:.25rem}
 .stats-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.prov-grid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:1.1rem;align-items:center;flex:1}
+.prov-left{display:flex;flex-direction:column;gap:.85rem}.prov-left img,.prov-right img{width:100%;max-height:70vh}
+.prov-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.prov-card{border:1px solid #cbd5e1;border-top:6px solid var(--accent);border-radius:12px;background:#f8fafc;padding:1rem .9rem;text-align:center;display:flex;flex-direction:column;gap:.35rem}
+.prov-val{font-size:2.4rem;font-weight:800;line-height:1.05;color:var(--accent)}
+.prov-card strong{font-size:1.1rem;color:#111827}.prov-card span{font-size:.92rem;color:#4b5563}
 .artifact-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem .9rem;flex:1;align-content:start}
 .artifact-links a{border:1px solid #cbd5e1;background:#f8fafc;color:#b45309;border-radius:10px;padding:.58em .9em;text-decoration:none;font-size:1.05rem;font-weight:700}
 .artifact-links a:hover{border-color:#b45309;background:#fffbeb}
@@ -1720,7 +1779,7 @@ details{color:#4b5563;font-size:.95rem}summary{cursor:pointer;color:#b45309;font
 body.overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(20rem,1fr));gap:.8rem;padding:1rem 1rem 4.5rem}
 body.overview .slide{min-height:13rem;height:auto;padding:.9rem;border:1px solid #cbd5e1;border-radius:12px;cursor:pointer}
 body.overview .slide h1{font-size:1.2rem}body.overview .slide .subtitle{font-size:.88rem}body.overview .slide img{max-height:7rem}body.overview .slide ul,body.overview .slide details,body.overview .slide .artifact-links,body.overview .slide .stat-row{display:none}
-@media(max-width:900px){.cover-grid,.video-grid.two-col,.hdrp-row,.overview-grid,.feat-grid,.card-columns,.media-pair,.media-split,.take-row,.stats-cards,.artifact-links{grid-template-columns:1fr}.slide{min-height:auto}}
+@media(max-width:900px){.cover-grid,.video-grid.two-col,.hdrp-row,.overview-grid,.feat-grid,.card-columns,.media-pair,.media-split,.take-row,.stats-cards,.prov-grid,.prov-cards,.artifact-links{grid-template-columns:1fr}.slide{min-height:auto}}
 </style></head><body>""" + "".join(cards) + """
 <nav class="deck-bar" aria-label="Slide navigation">
   <button type="button" id="prevBtn" title="Previous (Left Arrow)">&larr;</button>
