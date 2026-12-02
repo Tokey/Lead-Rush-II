@@ -7,6 +7,7 @@ using LR2.AI;
 using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 
@@ -664,7 +665,7 @@ namespace LR2.Characters
         private bool _clipRecording;
 
         /// <summary>Saves the game view (HUD included) about <paramref name="fps"/> times a second into gif_&lt;name&gt;/.</summary>
-        private IEnumerator RecordClip(string name, float seconds, float fps = 12f)
+        private IEnumerator RecordClip(string name, float seconds, float fps = 20f)
         {
             string dir = Path.Combine(_outDir, "gif_" + name);
             Directory.CreateDirectory(dir);
@@ -704,11 +705,16 @@ namespace LR2.Characters
                 if (sc != null && !sc.IsDead && _soldier.Combatant != null && TeamUtil.AreHostile(c, _soldier.Combatant)) { bot = sc; break; }
             }
             var brain = bot != null ? bot.GetComponent<BotController>() : null;
-            float yaw = OpenYaw();
+            // Use the open Test Range media angle; spawn-side baffles put the player against a wall.
+            Vector3 captureOrigin = new Vector3(-8f, 0.05f, -14f);
+            Vector3 captureEye = captureOrigin + Vector3.up * 1.6f;
+            Vector3 captureLook = new Vector3(0f, 1.5f, 4f) - captureEye;
+            float yaw = Mathf.Atan2(captureLook.x, captureLook.z) * Mathf.Rad2Deg;
+            float pitch = -Mathf.Atan2(captureLook.y, new Vector2(captureLook.x, captureLook.z).magnitude) * Mathf.Rad2Deg;
 
             // 1. tactical reload in first person
-            _soldier.Teleport(new Vector3(24f, 0.05f, 0f), yaw);
-            _cmd = SoldierInput.Empty; _cmd.absoluteLook = true; _cmd.aimYaw = yaw;
+            _soldier.Teleport(captureOrigin, yaw);
+            _cmd = SoldierInput.Empty; _cmd.absoluteLook = true; _cmd.aimYaw = yaw; _cmd.aimPitch = pitch;
             yield return Wait(0.6f);
             _cmd.fire = true; yield return Wait(0.35f); _cmd.fire = false;
             yield return Wait(0.3f);
@@ -731,15 +737,27 @@ namespace LR2.Characters
             if (bot == null || brain == null) { Note("GIF gunfight skipped: no hostile bot"); yield break; }
 
             // 3. gunfight against the real bot AI (bigger health pools so it lasts the clip)
-            _soldier.Teleport(new Vector3(24f, 0.05f, 0f), yaw);
+            _soldier.Teleport(captureOrigin, yaw);
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            bot.Teleport(_soldier.transform.position + fwd * 16f, yaw + 180f);
+            Vector3 desiredBotPosition = _soldier.transform.position + fwd * 8f;
+            if (!NavMesh.SamplePosition(desiredBotPosition, out var botNavHit, 4f, NavMesh.AllAreas))
+            {
+                Note("GIF gunfight skipped: no NavMesh near the staged bot position");
+                yield break;
+            }
+            bot.Teleport(botNavHit.position, yaw + 180f);
+            brain.enabled = true; bot.ControlsEnabled = true;
+            if (brain.Agent != null && !brain.Agent.Warp(botNavHit.position))
+            {
+                brain.enabled = false;
+                bot.ControlsEnabled = false;
+                Note("GIF gunfight skipped: the bot agent could not warp to the sampled NavMesh position");
+                yield break;
+            }
             var ph = _soldier.Health; var bh = bot.Health;
             float pMax = ph != null ? ph.MaxHealth : 100f, bMax = bh != null ? bh.MaxHealth : 100f;
             if (ph != null) { ph.MaxHealth = 600f; ph.Heal(600f); }
             if (bh != null) { bh.MaxHealth = 450f; bh.Heal(450f); }
-            brain.enabled = true; bot.ControlsEnabled = true;
-            if (brain.Agent != null && brain.Agent.isOnNavMesh) brain.Agent.Warp(bot.transform.position);
             _cmd = SoldierInput.Empty; _cmd.absoluteLook = true;
             AimAt(bot, 0f);
             _cmd.fire = true; yield return Wait(0.2f); _cmd.fire = false;   // opening burst: the bot knows who shot

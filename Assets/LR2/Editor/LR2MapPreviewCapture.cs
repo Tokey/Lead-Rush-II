@@ -935,7 +935,10 @@ namespace LR2.EditorTools
             if (!lobbyOnly)
             {
                 Directory.CreateDirectory(GifDir);
-                foreach (string old in Directory.GetFiles(GifDir, "*.png")) File.Delete(old);
+                foreach (string pattern in new[] { "*.png", "*.jpg" })
+                    foreach (string old in Directory.GetFiles(GifDir, pattern)) File.Delete(old);
+                string timingPath = Path.Combine(GifDir, "gameplay_combat_timing_ms.txt");
+                if (File.Exists(timingPath)) File.Delete(timingPath);
             }
 
             _savedBotTeam = LR2Settings.BotTeamMode;
@@ -1243,6 +1246,7 @@ namespace LR2.EditorTools
                     yield return new WaitForSecondsRealtime(0.15f);
                     yield return SaveScreenPng(Path.Combine(MediaDir, "gameplay_saltworks.png"));
 
+                    var combatFrameTimes = new System.Collections.Generic.List<double>(24);
                     for (int gf = 0; gf < 24; gf++)
                     {
                         _cmd.aim = gf >= 8 && gf < 18;
@@ -1251,7 +1255,21 @@ namespace LR2.EditorTools
                         if (soldier.ActiveFirearm != null && soldier.ActiveFirearm.AmmoInMagazine < 6)
                             soldier.ActiveFirearm.RefillAmmo();
                         yield return new WaitForSecondsRealtime(0.055f);
-                        yield return SaveScreenPng(Path.Combine(GifDir, $"frame_{gf:00}.png"));
+                        yield return SaveScreenJpg(Path.Combine(GifDir, $"frame_{gf:00}.jpg"));
+                        combatFrameTimes.Add(Time.realtimeSinceStartupAsDouble);
+                    }
+                    var combatFrameDurationsMs = new System.Collections.Generic.List<double>(combatFrameTimes.Count);
+                    for (int i = 0; i < combatFrameTimes.Count - 1; i++)
+                        combatFrameDurationsMs.Add((combatFrameTimes[i + 1] - combatFrameTimes[i]) * 1000d);
+                    if (combatFrameDurationsMs.Count > 0)
+                    {
+                        var sortedFrameDurationsMs = new System.Collections.Generic.List<double>(combatFrameDurationsMs);
+                        sortedFrameDurationsMs.Sort();
+                        combatFrameDurationsMs.Add(sortedFrameDurationsMs[sortedFrameDurationsMs.Count / 2]);
+                        var timingLines = new string[combatFrameDurationsMs.Count];
+                        for (int i = 0; i < timingLines.Length; i++)
+                            timingLines[i] = combatFrameDurationsMs[i].ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                        File.WriteAllLines(Path.Combine(GifDir, "gameplay_combat_timing_ms.txt"), timingLines);
                     }
                     _cmd.fire = false;
                     _cmd.aim = false;
@@ -1504,6 +1522,17 @@ namespace LR2.EditorTools
                 if (tex != null)
                 {
                     File.WriteAllBytes(path, tex.EncodeToPNG());
+                    Object.Destroy(tex);
+                }
+            }
+
+            private static System.Collections.IEnumerator SaveScreenJpg(string path)
+            {
+                yield return new WaitForEndOfFrame();
+                Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+                if (tex != null)
+                {
+                    File.WriteAllBytes(path, tex.EncodeToJPG(85));
                     Object.Destroy(tex);
                 }
             }

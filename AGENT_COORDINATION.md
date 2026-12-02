@@ -94,15 +94,15 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 
 ## 1. Now
 
-UNITY: BUSY — visible QA Editor PID 47080 is stuck at “Recovering Scene Backups”; no QA report or menu screenshots were produced (checked 12-02 05:14). Do not launch another Unity instance. Computer Use is unavailable while this chat is unattended; user can turn it on with `/computer on`.
-PUSH: Last push was 11.29.26.1 by Claude (claude-opus-5-5), commit 2b35448. The 12-02 handoff work is not committed or pushed; exclude the unrelated Unity-mutated font/HDRP assets and review the full intended diff before pushing.
+UNITY: FREE - C22 visible Main Menu QA completed; no Unity process remains. Main Menu, Skirmish, Spectate, and Experiments layout checks and all four UI screenshot captures pass. The report has one failure: UnityEditor.Search.SearchDatabase.EnumerateAll throws ArgumentOutOfRangeException during editor startup. Actual match launch is still unverified. Report: `Logs/LR2_QABot_Menu_C22/qa_LR2_MainMenu.txt`.
+PUSH: Current main/origin base is `dbd5961`; the 12-02 handoff work is still uncommitted and unpushed. Exclude the unrelated Unity-mutated font/HDRP assets and unreferenced `Docs/Media/legacy/lead_rush_hdrp.png`; review the full intended diff before pushing.
 BUDGET: Claude OK (back 04:13) · Gemini RETIRED (user handoff) · Copilot ACTIVE · Codex OK   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 
 | Agent | State | Doing now | Next | Updated |
 |---|---|---|---|---|
 | Claude | WORKING | B180 VERIFIED-ready (0 cuts); B182 ready; B181/B183 reopened to Gemini (R31). | B184 docs, Bot Lab, AI status page, then push after Gemini's fixes | 11-29 07:30 |
 | Gemini (LEAD) | RETIRED | User handed `B187` and `B190–B193` to Copilot; Gemini's completed work and original ledger attribution are preserved. | None | 12-02 04:57 |
-| Copilot | IN PROGRESS | B183 R35 code builds, visual benches still blocked; B187 audit/charts/README ready; B188/B189 delivered; B190 Spectate launch guard + schema 4/category code built; B192 style guide checked against the supplied papers; B193 ratings complete; B191 30-slide deck built. Found the Lead Rush playlist and verified its gameplay upload. The menu QA audit compiles, but Unity recovery has blocked the visible run before any report or screenshot. | Resume visible menu/Spectate QA after the Editor recovery is resolved; finish the deck placeholders, request independent review, then commit and push. Board ownership handed to Copilot by user 12-02. | 12-02 05:14 |
+| Copilot | IN PROGRESS | B183 R35 code builds, visual benches remain unverified; B187 charts and README updates complete; B188/B189 delivered; B190 Spectate launch guard + schema 4/category code built; B192 style guide checked against supplied papers; B193 ratings complete; B191 46-slide deck, prompt archive, GIFs, and screenshots updated. C22 verified no menu text/control overlap in all four screens; fresh screenshots are embedded in the Spectate slide. QA has one external Unity SearchDatabase exception; actual match launch remains unverified. | Review intended diff, commit and push, then request independent post-push review. Board ownership handed to Copilot by user 12-02. | 12-02 06:41 |
 
 ## ASSIGNMENT FOR GITHUB COPILOT (2026-12-02 03:49 — `B193` Peer Task Difficulty Ratings; `B188` & `B189` received!)
 

@@ -6,7 +6,7 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 
 ![Lead Rush II — Main Menu & Tactical Recon](Docs/Media/main_menu_hero.png)
 
-**Latest (`2026-12-02`):** Spectate uses the full match setup and a dedicated AI-vs-AI launch path; Experiments keeps its Spectate option. Match logs are split into `Skirmish`, `Experiments`, and `AIvsAI` folders with schema 4 metadata; see the [logging guide](Docs/LOGGING_AND_TELEMETRY.md) and [column reference](Docs/Research/DATA_COLUMNS.md). The [AI collaboration page](Docs/AI_Collaboration/README.md) has the audited records: Neon `467,036,339` tokens plus `99,571,136` under the separate `orchestrator-neon` label, Carbon `102,492,051`, refreshed charts, and an explanation of Claude's project-score lead. The 30-slide [presentation is still being finished](Docs/Presentation/index.html) ([PPTX](Docs/Presentation/Lead_Rush_II_Presentation.pptx)); it has speaker notes and placeholders for captures still needed from Unity.
+**Latest (`2026-12-02`):** Spectate's launch path now uses the full match setup; Experiments keeps its Spectate option. The menu layout audit now passes for Main Menu, Skirmish, Spectate, and Experiments, with fresh lobby screenshots; an actual match launch still needs gameplay verification. The visible Unity QA also logged one editor-side SearchDatabase exception. Match logs are split into `Skirmish`, `Experiments`, and `AIvsAI` folders with schema 4 metadata; see the [logging guide](Docs/LOGGING_AND_TELEMETRY.md) and [column reference](Docs/Research/DATA_COLUMNS.md). The [AI collaboration page](Docs/AI_Collaboration/README.md) has refreshed charts, audited Neon/Carbon records, Copilot session usage, and an evidence-qualified explanation of the score differences and D28/D29 attribution correction. Fresh gameplay GIFs and menu screenshots were captured on Dec 2. The [46-slide presentation](Docs/Presentation/index.html) ([PPTX](Docs/Presentation/Lead_Rush_II_Presentation.pptx)) now has larger fresh media, topic dividers, clickable artifact links, speaker notes, and one YouTube placeholder for the full LR2 video.
 
 **Earlier (`2026-11-30`):** Bot first-person camera parity across Spectator Eye View (`V`), replays, and Killcams (`B186`), live 15-keycap virtual inputs + `LLMCommander` `SENT`/`RECV` wire HUD (`B185`, default `Followed` via `F3`), `2_bqnq` real-data HLI self-ceilings + 100% slider scaling + Non-LLM vs 3-LLM animated theater ([Interactive Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)), and unbundled single-agent attribution across [AI Collaboration](Docs/AI_Collaboration/README.md) ledgers and charts.
 - Bot first-person camera parity (`B186`, Gemini `[OWNERSHIP]`): watching any bot in Spectator **Eye View (`V`)**, Killcams, or replays now runs the exact human `ViewCamera` pipeline — identical gun pose (removed the `+0.14 m` Eye offset), weapon recoil/kickback, `FPSCameraController` + `CameraShake` trauma/jolts + `BodycamRig`, vertical FOV/ADS zoom, `0.015 m` near clip, `ShadowsOnly` head hiding, and PiP scopes — without altering bot ballistics. Verified in the open Unity Editor via `LR2BotHudAudit`: **12/12 PASS** (`Failures: 0`, `EyeCamMatchesHumanPipeline posErr=0.0000 rotErr=0.00 fovErr=0.00 nearErr=0.0000 shake=True headRestored=True`, `0` runtime errors).
@@ -60,14 +60,14 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 
 ### By the numbers
 
-Tasks and defects through **`2026-11-30`**, from the [ledgers](Docs/AI_Collaboration/data); prompts and features through `2026-11-24`
+Tasks, defects, and prompts through **`2026-12-02`**, from the [ledgers](Docs/AI_Collaboration/data); features through `2026-11-24`
 ([PROMPTS.md](Docs/AI_Collaboration/PROMPTS.md), [features.csv](Docs/AI_Collaboration/data/features.csv)); board items from [AGENT_COORDINATION.md](AGENT_COORDINATION.md).
 
 | Developer prompts | Tasks delivered | Defects logged | Features traced | Commits |
 |---:|---:|---:|---:|---:|
-| **319** (`329` rows) | **259** (`264` rows) | **156** | **287** | **175+** |
+| **351** (`361` rows) | **266** (`274` rows) | **156** | **287** | **178+** |
 
-- **Tasks by agent:** Claude `130`, Gemini `80`, Copilot `35`, Codex `19` (`259` non-reopened / `264` rows total). **Defects:** `156` logged; `60` developer-reported, `96` caught by AI reviews, QA and pre-push checks.
+- **Tasks by agent:** Claude `130`, Gemini `84`, Copilot `35`, Codex `17` (`266` delivered outcomes / `274` rows; 3 pending and 5 reopened). **Defects:** `156` logged; `60` developer-reported and `96` found by AI review, QA, runtime checks, or push checks.
 - **Scope:** 15 calendar days (`2026-11-16` to `11-30`), 4 AI agents, 4 combat maps, dual-tab Skirmish/Experiments lobby with 4 bot archetypes (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`), `20–60 Hz` zero-stutter telemetry, and live Groq LLM benchmarks (`38,405` exact API tokens across `M1–M8` + `C3`).
 
 What changed recently: **[What's new on 2026-11-29](Docs/Updates/2026-11-29.md)** (rear sight clearance `B180`, bot debug HUD `B181`, killcam gun jerk `B182`, human bot fitted to the developer's play `B183`) · **[2026-11-24 (`11.24.26.1`)](Docs/Updates/2026-11-24.md)** (Dual-tab `SKIRMISH` | `EXPERIMENTS` lobby + `AI VS AI` moved `B153`, `InvasionFramerate`-modeled `Data/` zero-stutter telemetry + Saving overlay `B155`, K/D-matched `DumbRobotic` + solo 1v1/FFA LLM `B154`, 5-pillar HLI / C2ST / 20 Hz heatmaps & `HumanFitted` profile loader `B152`/`B156`/`B157`, 9-maneuver animated + heatmap HTML lab `B158`) · earlier: [2026-11-23 (`11.23.26.1`)](Docs/Updates/2026-11-23.md), [2026-11-22](Docs/Updates/2026-11-22.md), [2026-11-20](Docs/Updates/2026-11-20.md), [2026-11-19](Docs/Updates/2026-11-19.md).
@@ -82,6 +82,8 @@ What changed recently: **[What's new on 2026-11-29](Docs/Updates/2026-11-29.md)*
 Contribution score per agent and model, from the task and defect ledgers in `Docs/AI_Collaboration/data` (tasks delivered and
 verified, bugs found in other agents' work, adopted suggestions, minus defects that reached the developer). Method, token rankings
 and the protocol experiments: [How AI agents are building Lead Rush II](Docs/AI_Collaboration/README.md#quality-which-model-produced-what-quality-of-work).
+
+Neon's `566.6M` family tokens are recorded across 34 rows referencing 152 board items; the score rewards bug finds and suggestions, not tokens or runtime. The D28/D29 correction leaves zero false credit in the ledger (the six-point figure is only a hypothetical upper bound; intent is unproven). See the [score and integrity notes](Docs/AI_Collaboration/README.md#score-integrity-check).
 
 ### Who decided what
 

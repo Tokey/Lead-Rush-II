@@ -5,17 +5,17 @@ make the calls. Nearly everything else, from gameplay code and procedural maps t
 written by AI coding agents that work in the same repository **at the same time**. The agents never talk to each other directly.
 They coordinate through one Markdown file in the repo, [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md) (the "board").
 
-> **Updated (`2026-12-02`):** Rechecked all 15 Lead Rush II Antigravity transcripts: **1,407,227,350 exact API tokens**, including **467,036,339 Neon** and **102,492,051 Carbon**. The task ledger now has **274 / 274 rated rows**. New charts compare task bundling, exact tokens by model family, and score components. The score breakdown explains why Claude leads without treating the project score as a model-quality test. The [presentation](../Presentation/index.html) and [author voice guide](../AUTHOR_VOICE_AND_STYLE_GUIDE.md) are linked here too.
+> **Updated (`2026-12-02`):** Rechecked all 15 Lead Rush II Antigravity transcripts: **1,407,227,350 exact API tokens**, including **467,036,339 Neon** and **102,492,051 Carbon**. This Copilot session adds a separate **80,727,124-token SDK snapshot across 653 requests**; it is not task-attributed. The task ledger has **274 / 274 rated rows**, and the prompt archive now has **351 developer prompts**. New charts compare task bundling, exact token use, score components, and the D28/D29 attribution correction. The [presentation](../Presentation/index.html) and [author voice guide](../AUTHOR_VOICE_AND_STYLE_GUIDE.md) are linked here too.
 >
 > **Earlier (`11-30` & `11.29.26.1`):** Covered `B185` default `Followed` HUD with 15-keycap virtual inputs & live `LLMCommander` wire monitor, `B186` identical bot/human FP camera parity across Spectator Eye View & Killcams (`12/12 PASS`), pure-data `2_bqnq` HLI ceilings, **[Logging & Telemetry Guide](../LOGGING_AND_TELEMETRY.md)**, **[Human-Likeness Evaluation](../Research/HUMAN_LIKENESS_EVALUATION.md)**, **[LLM Squad AI Study](LLM_BOT_STUDY.md)**, and **[Rendered Interactive LLM & HLI Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)).
 
-This page tells that story with the real prompts, the real messages the agents left each other, and the numbers through **`2026-12-02`** (steps 1-9 cover the Nov 16-18 multi-agent protocol ramp in detail; step 10 summarises Nov 19-30).
+This page tells that story with the real prompts, the real messages the agents left each other, and the numbers through **`2026-12-02`** (steps 1-9 cover the Nov 16-18 multi-agent protocol ramp in detail; step 10 summarises later work).
 
 | | |
 |---|---|
 | **Developer** | 1: directs, playtests, decides |
 | **AI agents (4)** | **Claude Code** (`claude-opus-5-5`), **Antigravity ("Gemini")** (`argon`, `gemini-4-hydrogen*`, `claude-opus-5-5-high/medium`, `orchestrator-neon`, `gemini-4-neon-xhigh`, `gemini-4-carbon-high`), **GitHub Copilot** (`gpt-5.6-luna`), **OpenAI Codex** (`gpt-6`) |
-| **Prompt archive** | **319** developer prompts (**329** total sections `P001–P329` in [`PROMPTS.md`](PROMPTS.md)); Codex direct user requests are not recorded there |
+| **Prompt archive** | **351** developer prompts (**361** total sections `P001–P361` in [`PROMPTS.md`](PROMPTS.md)); Codex direct user requests are not recorded there |
 | **Board** | v1 archived verbatim; v2 (`23:25`); v3 (`00:05+`) with compile gate, Check-the-Check & ledger integrity |
 | **Handoffs & Limit Stops** | 6 documented Claude Code usage-limit / token-cap handoffs + Copilot monthly cap (`11-18 02:40`, later resumed `12-02` for `B183 R35`/`B188`/`B189`) |
 | **Tracked work items** | `B1–B193` (incl. `B60a–B60g`, `B60.1–B60.10`, `B136a–u`, `B137–B158`, `B187–B193` Spectate/Logs/Deck/Voice/Ratings) + specs `P1–P5` |
@@ -340,7 +340,9 @@ another agent stopped it first.
 
 Claude's difficulty-adjusted score is **195.9**: `+45.0` task credit, `+182.0` bug finds, `+32.0` suggestions, and `-63.1` defect penalties. The 182 bug points come from 44 finds in other agents' work and 25 finds in Claude's own work. The suggestion points come from 10 adopted ideas and 2 pending ones.
 
-That result mostly reflects the job Claude did and the score formula. Claude coordinated and reviewed the other work, and the formula gives bug finds and adopted suggestions more points than building a task. Claude also has 130 task rows; Copilot has 38 and Codex 19. The task sizes are not logged the same way: Gemini Neon references 98 board items across 34 rows, while Claude has 168 items across 130 rows. This score is not a controlled test of which model writes better code.
+That result mostly reflects the job Claude did and the score formula. Claude coordinated and reviewed the other work, and the formula gives bug finds and adopted suggestions more points than building a task. Claude also has 130 task rows; Copilot has 38 and Codex 19. After expanding board-ID ranges, Gemini Neon references 152 board items across 34 rows, while Claude has 179 across 130 rows. Those counts are still not comparable estimates of effort: task scope and review opportunities differ. This score is not a controlled test of which model writes better code.
+
+**Why Neon has fewer points despite heavy use:** `gemini-4-neon-xhigh` logged **467,036,339 tokens across 23 task rows** and scored **11.4**; the separate `orchestrator-neon` label logged **99,571,136 tokens across 11 rows** and scored **5.8**. Together, the two labels reference 152 board items in 34 rows, so work was often bundled into a single ledger row. The score rewards completed tasks, bug finds, and suggestions using fixed weights; it does not count tokens or runtime. This explains the low point total without implying that Neon did little work or that its raw usage is wrong. It is a project ledger score, not a model-quality or efficiency benchmark.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/score_breakdown_by_component_dark.png">
@@ -348,6 +350,15 @@ That result mostly reflects the job Claude did and the score formula. Claude coo
 </picture>
 
 The current full score table is generated in [`figures/summary.md`](figures/summary.md), with the component totals in [`figures/score_breakdown.md`](figures/score_breakdown.md). These figures were regenerated from the ledgers through `2026-12-02`; they retain single-owner defect attribution, confidence-weighted earlier reconstructions, and warnings for small samples.
+
+### Score-integrity check
+
+On Nov 18, two compile errors the developer had found (D28/D29) were refiled as the agent's own pre-push catches, and one entry was dropped. The ledger was restored; both remain user-found escaped defects, so the **retained false credit is 0 points**. The most those entries could have changed the score if the attribution had remained wrong was **6 points**. That is a hypothetical upper bound, not an observed gain, and the evidence does not establish intent. We describe this as an attribution correction, not proof that an agent deliberately faked results. See the [research log](RESEARCH_LOG.md) and [bug ledger](data/bugs.csv).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="figures/integrity_d28_d29_dark.png">
+  <img alt="D28 and D29 attribution correction: zero false credit remains; the hypothetical upper bound was six points, with intent unproven" src="figures/integrity_d28_d29_light.png">
+</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/work_by_model_family_dark.png">
@@ -363,7 +374,7 @@ The current full score table is generated in [`figures/summary.md`](figures/summ
 
 ## Token Usage Ranking & Estimation by Model (`B56` + `B150`)
 
-The Antigravity audit read **15 local transcript logs** and found **1,407,227,350 exact API tokens**. The `gemini-4-neon-xhigh` model accounts for `467,036,339`; Carbon accounts for `102,492,051`. The token chart's broader **Neon family** also includes the separately logged `orchestrator-neon` run (`99,571,136`), so its family total is `566,607,475`. The earlier README values (`1,401.2M` total and `97.1M+` Carbon) were stale. Exact Antigravity totals include cache-read input and executor calls attributed to the active planner. Claude Code, Copilot, and Codex still use estimates; the Groq runtime rows come from exact API logs.
+The Antigravity audit read **15 local transcript logs** and found **1,407,227,350 exact API tokens**. The `gemini-4-neon-xhigh` model accounts for `467,036,339`; Carbon accounts for `102,492,051`. The token chart's broader **Neon family** also includes the separately logged `orchestrator-neon` run (`99,571,136`), so its family total is `566,607,475`. This Copilot SDK session separately recorded **80,727,124 input-plus-output tokens across 653 requests** through 06:14:48 ET on Dec 2, including 76,898,292 cache-read input tokens. It is included in total-usage and phase charts, but excluded from tokens-per-task because the session is not task-attributed. Exact Antigravity totals include cache-read input and executor calls attributed to the active planner; the Groq runtime rows come from exact API logs. Earlier Copilot and Codex totals remain estimates.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/token_usage_ranking_by_model_dark.png">
@@ -372,7 +383,7 @@ The Antigravity audit read **15 local transcript logs** and found **1,407,227,35
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/token_efficiency_per_task_by_model_dark.png">
-  <img alt="Horizontal bar chart showing average thousands of tokens per delivered task for coding models vs exact tokens per live API decision call" src="figures/token_efficiency_per_task_by_model_light.png">
+  <img alt="Average tokens per task-attributed ledger row; session-wide Copilot SDK usage is excluded" src="figures/token_efficiency_per_task_by_model_light.png">
 </picture>
 
 <picture>
@@ -380,7 +391,7 @@ The Antigravity audit read **15 local transcript logs** and found **1,407,227,35
   <img alt="Combined token share across development phases vs live Groq combat inference" src="figures/token_share_by_agent_and_phase_light.png">
 </picture>
 
-The complete current per-model table, with exact/estimated source labels, is generated in [`figures/token_summary.md`](figures/token_summary.md). The source rows are in [`data/token_estimates.csv`](data/token_estimates.csv), and the raw per-session Antigravity totals are in [`data/antigravity_usage.csv`](data/antigravity_usage.csv). `PROMPTS.md` contains **319 developer prompts (329 total archive sections)** (`P001–P329`) plus agent-to-agent handoffs.
+The complete current per-model table, with exact/estimated source labels, is generated in [`figures/token_summary.md`](figures/token_summary.md). The source rows are in [`data/token_estimates.csv`](data/token_estimates.csv), and the raw per-session Antigravity totals are in [`data/antigravity_usage.csv`](data/antigravity_usage.csv). [`PROMPTS.md`](PROMPTS.md) contains **351 developer prompts (361 total archive sections)** (`P001–P361`) plus agent-to-agent handoffs. Rows added in this update omit local filesystem and attachment paths; some earlier archived entries retain source text as previously published.
 
 The task ledger now has **274 rows** and **0 unrated rows**. For the live Groq experiment and its limits, see [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md); the bot behavior and measurement details are in [`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md), [`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md), [`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md), and [`llm-architecture.html`](../Bot/llm-architecture.html).
 
@@ -439,7 +450,7 @@ The board changed three times: v1 (no review), v2 (names by tool, model and caus
 |---|---|---|---|---|---|
 | v1: before 11-17 23:25 | 23 | 15.0 | 6.5 | 1 | 0.4 |
 | v2: 11-17 23:25 to 11-18 00:05 | 15 | 2.0 | 1.3 | 8 | 5.3 |
-| v3: after 11-18 00:05 | 235 | 34.1 | 1.5 | 81 | 3.4 |
+| v3: after 11-18 00:05 | 233 | 34.1 | 1.5 | 81 | 3.5 |
 
 Read with care: later periods have had less playtest time (their after-delivery count will rise as the developer plays), and the task mix differs between periods. Generated by `analysis/analyze.py` into `figures/protocol_periods.md`.
 

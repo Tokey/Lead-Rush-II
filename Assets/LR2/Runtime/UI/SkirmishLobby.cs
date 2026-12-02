@@ -100,9 +100,9 @@ namespace LR2.UI
             var band = Img(root, "ShadeBand", new Color(0.015f, 0.02f, 0.025f, 0.16f));
             Anchor(band.rectTransform, 0.12f, 0f, 0.88f, 1f);
 
-            _lobbyTitle = Label(root, "COMBAT LOBBY", 56, Text, true);
+            _lobbyTitle = Label(root, "COMBAT LOBBY", 48, Text, true);
             _lobbyTitle.overflowMode = TextOverflowModes.Overflow;
-            Anchor(_lobbyTitle.rectTransform, 0.135f, 0.89f, 0.44f, 0.965f);
+            Anchor(_lobbyTitle.rectTransform, 0.135f, 0.89f, 0.38f, 0.965f);
             _lobbySubtitle = Label(root, "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY", 16, Dim);
             Anchor(_lobbySubtitle.rectTransform, 0.136f, 0.854f, 0.865f, 0.888f);
 
@@ -189,7 +189,7 @@ namespace LR2.UI
             else if (_activeSection == 0 && TeamsMatter) SkirmishSetup.PlayerTeam = TeamId.Alpha;
             if (_activeSection == 1)
             {
-                _lobbyTitle.text = "SPECTATE A MATCH";
+                _lobbyTitle.text = "SPECTATE MATCH";
                 _lobbySubtitle.text = "BUILD THE SAME MATCH AS SKIRMISH  ·  SET THE ROSTER, MODE, MAP & RULES";
                 _matchHeader.text = "SPECTATE MATCH";
                 _startLabel.text = "WATCH MATCH";

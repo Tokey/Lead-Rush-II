@@ -91,10 +91,10 @@ One row per atomic feature or fix (287 rows through 2026-11-24; the first study 
 
 ## prompts.csv
 
-Every developer prompt parsed from [`../PROMPTS.md`](../PROMPTS.md): `pid` (order in the file), `date`, `time_et`, `to`, `source`
+The current archive contains **351 developer prompts across 361 sections through 2026-12-02**. Every prompt is parsed from [`../PROMPTS.md`](../PROMPTS.md): `pid` (order in the file), `date`, `time_et`, `to`, `source`
 (`verbatim`, `summary` quote, `board` paraphrase or `agent` prompt; the last two are excluded from the analysis), `words`, `pattern`
 (D directive, F feedback loop, I task iteration, V validation, L learning, P process; after the Anthropic Economic Index), `spec`
-(E exact, G goal, O open mandate) and `text`.
+(E exact, G goal, O open mandate) and `text`. Rows added in this update omit local filesystem and attachment paths; some earlier archived rows retain source text as previously published.
 
 ## autonomy_ticks.csv, provenance_validation.csv, provenance_stats.json
 
@@ -104,6 +104,6 @@ Every developer prompt parsed from [`../PROMPTS.md`](../PROMPTS.md): `pid` (orde
 - `antigravity_usage.csv`: exact per-session, per-model token totals extracted directly from local Antigravity `transcript.jsonl` logs (`fresh_input_tokens`, `cache_read_tokens`, `output_tokens`, `total_tokens`), attributing Plan/Execute executor calls back to the active planner model (`antigravity_usage.py`).
 - `gemini_difficulty_ratings.csv`: 175 persisted B66 rubric dimension rows (`scope`, `uncertainty`, `verification`, `band`, `basis`). The final review ledger also includes deterministic helper votes; do not treat all three review columns as independent.
 - `copilot_difficulty_ratings.csv`: Copilot's separate B66 rubric ratings for 145 task IDs, including dimension scores and short basis notes; these were merged as peer B and recalculated into the consensus.
-- `token_estimates.csv`: exact Antigravity transcript API totals (`source_type=exact_session_log`), coding CLI estimates (`estimated` for Claude Code / Copilot / Codex), and exact Groq Cloud API `llm_*.jsonl` totals (`exact_api_log`), charted by `analyze.py` (`token_charts`).
+- `token_estimates.csv`: exact Antigravity transcript API totals (`exact_session_log`), a session-wide Copilot SDK snapshot (`exact_sdk_usage`), coding CLI estimates (`estimated`), and exact Groq Cloud API `llm_*.jsonl` totals (`exact_api_log`), charted by `analyze.py` (`token_charts`). The Copilot row has `work_units=0`: its 653 requests and 80,727,124 input-plus-output tokens are shown in total-usage charts, but excluded from tokens-per-task comparisons because they are not task-attributed. The snapshot includes 76,898,292 cache-read input tokens, 2,918,752 cache-write tokens, and 637,397 reasoning tokens.
 - Gameplay research telemetry outputs (human + bot matches) live outside git in `<project|exe>/Data/` across `Logs/Skirmish/`, `Logs/Experiments/`, and `Logs/AIvsAI/` and are documented separately in [`../../LOGGING_AND_TELEMETRY.md`](../../LOGGING_AND_TELEMETRY.md) and [`../../Research/DATA_COLUMNS.md`](../../Research/DATA_COLUMNS.md).
 

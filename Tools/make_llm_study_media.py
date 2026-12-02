@@ -531,10 +531,16 @@ def gif_match_replay(m_data: dict):
         dr.text((628, 92), "GROQ PLANNER SNAPSHOT", fill=AMBER, font=f_md)
         st_txt = "HTTP 200 OK" if r0.get("ok") else f"FAIL ({r0.get('status')})"
         dr.text((628, 118), f"Call #{idx+1} · {st_txt} · {r0.get('seconds', 0)*1000:.0f} ms", fill=GREEN if r0.get("ok") else RED, font=f_xs)
-        dr.text((628, 138), f"Tokens: {r0.get('promptTokens',0)} + {r0.get('completionTokens',0)}", fill=INK2, font=f_xs)
-        dr.text((628, 166), "SQUAD STATUS:", fill=INK, font=f_md)
+        prompt_tokens = r0.get("promptTokens", 0)
+        completion_tokens = r0.get("completionTokens", 0)
+        dr.text((628, 138), f"Usage reported: {prompt_tokens} + {completion_tokens} tokens", fill=INK2, font=f_xs)
+        has_usage_note = not r0.get("ok") and not prompt_tokens and not completion_tokens
+        if has_usage_note:
+            dr.text((628, 153), "Failed call; token usage not reported", fill=AMBER, font=f_xs)
+        status_y = 178 if has_usage_note else 166
+        dr.text((628, status_y), "SQUAD STATUS:", fill=INK, font=f_md)
         for k, a in enumerate(r0["state"].get("squad", [])[:4]):
-            y0 = 192 + k * 28
+            y0 = status_y + 26 + k * 28
             dr.text((632, y0), f"{a['id']}: HP {a.get('hp',0)} AP {a.get('armor',0)} · {a.get('order', a.get('doing','-'))}", fill=INK2, font=f_xs)
         rep = (r0.get("reply") or r0.get("note") or "").replace("'", '"')
         dr.text((628, 322), "RAW REPLY / NOTE:", fill=INK, font=f_md)

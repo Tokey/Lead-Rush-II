@@ -281,42 +281,42 @@
   "high": 262,
   "low": 2
  },
- "prompts": 319,
- "prompts_verbatim": 305,
+ "prompts": 351,
+ "prompts_verbatim": 337,
  "prompts_by_agent": {
   "Claude": 165,
   "Gemini": 142,
-  "mixed": 11,
-  "Copilot": 1
+  "Copilot": 33,
+  "mixed": 11
  },
  "prompt_words_median": 18,
- "prompt_words_total": 9521,
+ "prompt_words_total": 10865,
  "pattern_counts": {
-  "D": 78,
-  "F": 78,
-  "I": 62,
-  "V": 6,
-  "L": 13,
-  "P": 82
+  "D": 91,
+  "F": 82,
+  "I": 64,
+  "V": 10,
+  "L": 15,
+  "P": 89
  },
- "task_prompts": 237,
+ "task_prompts": 262,
  "pattern_pct_of_task_prompts": {
-  "D": 32.9,
-  "F": 32.9,
-  "I": 26.2,
-  "V": 2.5,
-  "L": 5.5
+  "D": 34.7,
+  "F": 31.3,
+  "I": 24.4,
+  "V": 3.8,
+  "L": 5.7
  },
- "automation_pct": 65.8,
+ "automation_pct": 66.0,
  "spec_counts": {
   "E": 79,
-  "G": 139,
+  "G": 164,
   "O": 6
  },
  "spec_pct": {
-  "E": 35.3,
-  "G": 62.1,
-  "O": 2.7
+  "E": 31.7,
+  "G": 65.9,
+  "O": 2.4
  },
  "spec_by_day": {
   "2026-11-16": {
@@ -358,6 +358,11 @@
    "E": 2,
    "G": 2,
    "O": 1
+  },
+  "2026-12-02": {
+   "E": 0,
+   "G": 25,
+   "O": 0
   }
  },
  "features_with_prompt": 225,
@@ -395,20 +400,21 @@
   }
  ],
  "ai_choices_from_short_prompts": 10,
- "bugs": 106,
+ "bugs": 156,
  "bugs_found_by": {
-  "developer": 50,
-  "ai": 56
+  "developer": 60,
+  "ai": 96
  },
  "bugs_stage": {
-  "escaped": 56,
-  "review": 47,
-  "pre-push": 3
+  "escaped": 66,
+  "review": 80,
+  "pre-push": 10
  },
  "bugs_by_finder_detail": {
-  "user": 50,
-  "claude-review": 18,
-  "claude-self": 10,
+  "user": 60,
+  "claude-review": 29,
+  "claude-self": 27,
+  "agent": 12,
   "gemini-review": 6,
   "copilot-review": 6,
   "runtime-check": 6,
@@ -444,6 +450,21 @@
   "2026-11-23": {
    "ai": 1,
    "developer": 5
+  },
+  "2026-11-26": {
+   "developer": 7,
+   "ai": 12
+  },
+  "2026-11-27": {
+   "developer": 1,
+   "ai": 16
+  },
+  "2026-11-29": {
+   "developer": 2,
+   "ai": 10
+  },
+  "2026-11-30": {
+   "ai": 2
   }
  },
  "ticks": 152,
@@ -460,7 +481,8 @@
   "2026-11-20": 4,
   "2026-11-22": 27,
   "2026-11-23": 19,
-  "2026-11-24": 5
+  "2026-11-24": 5,
+  "2026-12-02": 32
  },
  "validation": {
   "status": "pending",

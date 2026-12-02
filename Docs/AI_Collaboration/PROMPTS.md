@@ -2,7 +2,7 @@
 
 These are the developer's own prompts to the AI agents that built LeadRush 2, copied verbatim (typos and all) and sorted by time
 (local time, America/New_York). They come from the Claude Code session logs and the Antigravity conversation database.
-Prompts about other projects were left out, and storage artifacts in the Antigravity data were removed. The story behind them is in
+Standalone prompts about other projects were left out; project references embedded in Lead Rush II work are retained. The rows added in this update omit attachment and local-only filesystem paths; some earlier archived entries retain source text as previously published. The story behind them is in
 [README.md](README.md).
 
 
@@ -1609,7 +1609,184 @@ Extracted from the same session log as the section above, including the messages
 
 **11:25 · to Antigravity (Gemini)**
 
-> H:\Unity Projects\GitHub Repos\InvasionFramerate
+> [local project path omitted]
 >
 > for data logging, you can get inspiration from this project too, like the folder stucture and all.
+
+## 2026-12-02
+
+**03:27 · to Copilot**
+
+> read agent coordination and start coordinatijng with gemini and get work done asap.
+
+**03:28 · to Copilot**
+
+> sorry, i said codex to gemini instead of copilot. it will give you task again, do them.
+
+**03:43 · to Copilot**
+
+> no gemini is hadning off work to you. i asked it to hand it off to codex by mistake.
+
+**04:18 · to Copilot**
+
+> gemini ran out of crdits. can you finish all its taks and push at the end?
+
+**04:20 · to Copilot**
+
+> i am using claude from gemini orchastrator. give it a n easy task to do
+
+**04:29 · to Copilot**
+
+> gemini is gone for good keep doing.
+
+**04:33 · to Copilot**
+
+> In our github, check these photos and please check if neon and carbons performance records are correct or not. if not update all the plots in how ai are building section. if they are correct find and write an explanation as to why claude is doing so much better than the other AI models. in thesame page, and update rest of the readmes too.
+>
+> Also in the ai vs ai move, make it a seperate spectate section, with options to toggle debug stuff from the menu. then skirmish and exp stays the same. Also write skirmish and exp and ai vs ai logs in 3 seperate folders. Also try and check if the logs are comprehensive or not, if not add to it, and add a page in our github, explaining what is log, what are inside files what each col of csv does etc.
+>
+> Im trying to make a ppt out of what the entire project has been. 1 hour presentation.
+>
+> Can you make me simple slide deck with stuffs in it?
+>
+> Add more stuff in the appendix ..
+>
+> It should start by Lead rush video, (init, lead rush, lead rush for attribute scaling, Lead rush hdrp.
+>
+> Then have a gameplay of LR2.
+>
+> Then how ai agents are building these and how they are performing.
+> After thathow the current bots are behaving, how the bots were designed. Explain the LLM bot too, and specially explain how the human bot was developed stage by stage, and the dumb bot too, how the llm stufs are happening, mainly with animations and gifs.
+>
+> The entire slide deck should be animation gifs, video photos, and as little text as possible, maybe some bullet points, add notes for me underneath very easily understandable weitten in casual, my tone. how i promt kind of but grammatically correct.
+>
+> [https://www.youtube.com/@Tokey35](https://www.youtube.com/@Tokey35)
+> a lot of my videos can be found in this channel if not record.
+> After the LLM part, show the UI stuf, specally the experimentation section, and some of skirmish, and one slide for logs.
+>
+> Then add a few more slides on The AI VS AI mode where we can spectate how the ai are behaving, and make decisions on how to improve them.
+>
+> try to find videos on my YT channel and link them from there, but if not found try to record some gameplay on your own, like while showing bot behavior , ai vs ai menu etc. where i nee to play, ad placeholers i'll record and put them there.
+>
+> Few stuff neeed to be added after you finish updaing the game stuff, so start working on the slide based on some of the ddata you already have, update all game stuff then finish slide. push and build once ready and give me a note on what was done what needs my attention.
+>
+> keep the slide casual, as less text as possible, and as human as possible, least ai jargon, and use terms as i use them, no synonyms.
+>
+> update entire github at the end.
+>
+> this was my megaprompt to gemini. just in case.
+
+**04:35 · to Copilot**
+
+> also, give me a link to the unfinished ppt, keep adding to it, once u do a task, because i want there to be something before u run out of credits.
+
+**04:37 · to Copilot**
+
+> the spectade mode is now super dumop... i should be able to create matches identical to skirmish and watch them.
+>
+> Also keep just spectate in the exp mode too.
+
+**04:39 · to Copilot**
+
+> the page titiles in the pdf doesnt sound like me at all. check my papers to learn how i talk and my tone [local papers path omitted]
+
+**04:43 · to Copilot**
+
+> A one-hour walk through
+>
+> these are jargons.. remove these stuff. also, show the previous lead rush stuff in the begininning, show current then ai stuff, as i said in my prev promt.
+
+**04:44 · to Copilot**
+
+> add an intro slide too... motivation, we would like to create bot that acts like human, to do thing, we developed over lead rush to create lead rush 2 , which is a tool that will help us built a more humanlike bot. <<
+>
+> and old videos can be in the smae slide.
+>
+> do go and find those vidoes at the end of your task list.
+
+**04:48 · to Copilot**
+
+> also do a review of all the task after the push. if something needs to change, do it. use a different model if possible for those.
+
+**04:56 · to Copilot**
+
+> ai vs ai mode starting normal mode. fix this huge bug.
+
+**05:02 · to Copilot**
+
+> you are the board owner now. u have permission to do all.
+
+**05:03 · to Copilot**
+
+> buttons and texts have overlap on the menu. for QA run the game and check ss. we have a qa bot.
+
+**05:21 · to Copilot**
+
+> closed unity
+
+**05:23 · to Copilot**
+
+> in the ppt. keep as low whitespace as possibhle. so make ss, vis bigger, texts bigger, fill up all space.
+
+**05:23 · to Copilot**
+
+> also did you capture game videos? capture a ton of them, short videos, put that in the slide.
+
+**05:25 · to Copilot**
+
+> when you are handing me the slide it should almost be feature complete. except maybe the first LR2 video. keep a placeholder there from yt.
+
+**05:28 · to Copilot**
+
+> #attachment:Pasted Image this plot is correct? claude is that much better and u guys all suck?
+
+**05:30 · to Copilot**
+
+> #attachment:Pasted Image what does this mean need a bit more info.
+
+**05:32 · to Copilot**
+
+> Developer prompts | Tasks delivered | Defects logged | Features traced | Commits
+>
+> **319** (`329` rows) | **259** (`264` rows) | **156** | **287** | **175+**
+>
+> updtde this table asap, alongside all githuib readmes.
+>
+> this should be in very early stage of how ai dveloping etc. so talk about prompts and stuff, and maybe afterwards talk about what ai decided and what came from prompts .... show some gifs and stuff
+
+**05:34 · to Copilot**
+
+> all the ai related charts and prompt stuff do it at the end when you are done. also check if neons data is wrong or not, i used neon a lot but it has almost no points? add your data too, spceiallyt this session
+
+**05:36 · to Copilot**
+
+> guinfight reload etc aer from a very old clip. update all gifs in github and the slide. ... all the gifs and screenshots
+
+**05:36 · to Copilot**
+
+> #attachment:Pasted Image finish this lide
+
+**05:37 · to Copilot**
+
+> do it after the gif updates. run the game gather gifs and stuff. try to make the gifs a bit smoother than how they are now
+
+**05:38 · to Copilot**
+
+> update my prompt list too.
+
+**05:38 · to Copilot**
+
+> unity closed
+
+**05:45 · to Copilot**
+
+> kill it if not and get to work
+
+**05:46 · to Copilot**
+
+> add all artifact link on the slide. and have some tiopic slide in the middle with just topic name for pause maybe. .... make the slide easy to read and understand
+
+**05:50 · to Copilot**
+
+> also, why was neon so bad? have you gotten that answer? make sure to put this it github,..... on why gemini performed so much worse, even though it had a ery long runtime.
 

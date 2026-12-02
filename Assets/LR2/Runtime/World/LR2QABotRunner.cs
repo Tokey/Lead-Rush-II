@@ -399,6 +399,7 @@ namespace LR2.World
             yield return null;
             Canvas.ForceUpdateCanvases();
             yield return null;
+            yield return new WaitForEndOfFrame();
             var texture = ScreenCapture.CaptureScreenshotAsTexture();
             if (texture == null)
             {

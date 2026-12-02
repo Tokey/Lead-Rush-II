@@ -25,6 +25,7 @@ Agents and models with very few tasks give noisy rates; every chart label carrie
 """
 import csv
 import os
+import re
 from collections import OrderedDict
 
 import matplotlib
@@ -172,7 +173,7 @@ def bar_chart(stats, metric, title, subtitle, xlabel, fname, fmt="{:.1f}", show_
 
 def summary(stats):
     lines = [
-        "| Agent / model | Raw score | Difficulty-adjusted score | Task rows (counted including reopened / pending / reopened) | Peer-rated tasks (retro / pre-work) | Weighted task credit | Bugs found (others / own) | Suggestions (adopted / pending) | Escaped defects, weighted (count) | Escaped per 10 tasks | Review defects in owned work | Pre-push defects in owned work |",
+        "| Agent / model | Raw score | Difficulty-adjusted score | Task rows (counted / pending / reopened) | Peer-rated tasks (retro / pre-work) | Weighted task credit | Bugs found (others / own) | Suggestions (adopted / pending) | Escaped defects, weighted (count) | Escaped per 10 tasks | Review defects in owned work | Pre-push defects in owned work |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for k, r in sorted(stats.items(), key=lambda kv: -kv[1]["score"]):
@@ -225,7 +226,8 @@ def period_stats():
     when = {t["id"].strip(): t.get("when", "") for t in tasks}
     st = OrderedDict((p[0], dict(tasks=0, escaped=0.0, review=0, prepush=0)) for p in PERIODS)
     for t in tasks:
-        if (t.get("outcome") or "").strip() != "open":
+        outcome = (t.get("outcome") or "").strip().lower()
+        if outcome not in ("open", "in-progress"):
             st[period_of(t.get("when"))]["tasks"] += 1
     for b in bugs:
         stage = (b.get("stage") or "").strip()
@@ -284,7 +286,19 @@ def count_board_items(board_id):
     if not raw or raw == "-":
         return 1
     parts = [p.strip() for p in raw.replace(",", "/").replace("+", "/").split("/") if p.strip() and p.strip() != "-"]
-    return max(1, len(parts))
+    count = 0
+    for part in parts:
+        match = re.fullmatch(r"([A-Z]+)(\d+)-([A-Z]+)?(\d+)", part, re.IGNORECASE)
+        if not match:
+            count += 1
+            continue
+        prefix, first, end_prefix, last = match.groups()
+        if end_prefix and end_prefix.casefold() != prefix.casefold():
+            count += 1
+            continue
+        first, last = int(first), int(last)
+        count += last - first + 1 if last >= first else 1
+    return max(1, count)
 
 
 def model_family(agent, model):
@@ -515,7 +529,7 @@ def main():
     print(period_table(pst))
     bar_chart(stats, "score",
               "Difficulty-adjusted contribution score (higher is better)",
-              "n = scored tasks; 100% peer-rated under B66 rubric (retrospective history vs pre-work new tasks).",
+              "Total project points, not per-task ability. Work volume, task mix, and review opportunities differ; historical ratings are retrospective.",
               "adjusted contribution points (higher is better)", "contribution_score", show_rated=True)
     bar_chart(stats, "escaped_per10",
               "Bugs found after delivery per 10 tasks (lower is better)",
@@ -540,6 +554,52 @@ def main():
     if os.path.exists(token_path):
         tok_rows = read("token_estimates.csv")
         token_charts(tok_rows)
+    integrity_chart()
+
+
+def integrity_chart():
+    bugs = {row["id"]: row for row in read("bugs.csv")}
+    incident_ids = ("D28", "D29")
+    incidents = [bugs.get(incident_id) for incident_id in incident_ids]
+    if any(row is None for row in incidents):
+        raise ValueError("D28/D29 integrity chart requires both ledger rows")
+    if any(row["found_by"] != "user" or row["stage"] != "escaped" for row in incidents):
+        raise ValueError("D28/D29 must remain recorded as user-found escaped defects")
+
+    labels = ["Retained false credit after audit", "Maximum hypothetical score swing"]
+    values = [0, 6]
+    bar_colors = ["#1baf7a", "#eda100"]
+    for theme, c in THEMES.items():
+        fig, ax = plt.subplots(figsize=(9.2, 3.2), dpi=160)
+        fig.patch.set_facecolor(c["surface"])
+        ax.set_facecolor(c["surface"])
+        ax.barh(labels, values, height=0.52, color=bar_colors)
+        ax.invert_yaxis()
+        ax.set_xlim(0, 7)
+        ax.set_xticks(range(0, 7))
+        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
+        ax.set_axisbelow(True)
+        for spine in ("top", "right", "left"):
+            ax.spines[spine].set_visible(False)
+        ax.spines["bottom"].set_color(c["grid"])
+        ax.tick_params(colors=c["ink2"], labelsize=9, length=0)
+        for label in ax.get_yticklabels():
+            label.set_color(c["ink"])
+        ax.text(0.12, 0, "0", va="center", color=c["ink"], fontsize=10, fontweight="bold")
+        ax.text(6.12, 1, "≤6", va="center", color=c["ink"], fontsize=10, fontweight="bold")
+        ax.set_xlabel("Score points", color=c["ink2"], fontsize=9)
+        ax.set_title("D28/D29: score-integrity check", loc="left", color=c["ink"], fontsize=12, fontweight="bold")
+        fig.text(
+            0.12, 0.02,
+            "Two developer-found compile errors; ledger restored. The upper bound is not an observed gain; intent is unproven.",
+            color=c["ink2"], fontsize=8.5,
+        )
+        fig.tight_layout(rect=(0, 0.08, 1, 0.94))
+        fig.savefig(
+            os.path.join(FIG, f"integrity_d28_d29_{theme}.png"),
+            facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25,
+        )
+        plt.close(fig)
 
 
 def token_charts(tok_rows):
@@ -550,16 +610,19 @@ def token_charts(tok_rows):
         in_tok = int(r["input_tokens"])
         out_tok = int(r["output_tokens"])
         tot = int(r["total_tokens"])
-        units = max(1, int(r["work_units"]))
+        units = int(r["work_units"])
         src = r["source_type"].strip()
         if src == "exact_api_log":
             label_src = "exact API"
         elif src == "exact_session_log":
             label_src = "exact log"
+        elif src == "exact_sdk_usage":
+            label_src = "exact SDK session"
         else:
             label_src = "est."
         parsed.append(dict(
-            label=f"{r['agent']} · {r['model']}  ({label_src}, n={units})",
+            label=f"{r['agent']} · {r['model']}  ({label_src}, "
+                  f"{'n=' + str(units) if units else 'session-wide'})",
             agent=r["agent"].strip(),
             model=r["model"].strip(),
             phase=r["phase"].strip(),
@@ -567,7 +630,7 @@ def token_charts(tok_rows):
             in_tok=in_tok,
             out_tok=out_tok,
             tot=tot,
-            per_unit=tot / float(units),
+            per_unit=tot / float(units) if units else None,
             units=units,
             basis=r.get("basis", "").strip(),
         ))
@@ -585,9 +648,10 @@ def token_charts(tok_rows):
         fig.patch.set_facecolor(c["surface"])
         ax.set_facecolor(c["surface"])
         cols_in = [("#1baf7a" if theme == "light" else "#199e70") if x["source_type"] == "exact_api_log"
-                   else (("#0e8fa3" if theme == "light" else "#2bb3c0") if x["source_type"] == "exact_session_log" else c["bar"])
+                   else (("#0e8fa3" if theme == "light" else "#2bb3c0") if x["source_type"] == "exact_session_log"
+                         else (("#7652ad" if theme == "light" else "#a17bd7") if x["source_type"] == "exact_sdk_usage" else c["bar"]))
                    for x in by_tot]
-        ax.barh(names1, ins1, height=0.55, color=cols_in, label="Input / context tokens (M) [teal = exact session log, blue = est.]")
+        ax.barh(names1, ins1, height=0.55, color=cols_in, label="Input / context tokens (M)")
         ax.barh(names1, outs1, left=ins1, height=0.55, color=c_out, label="Output / reasoning tokens (M)")
         for i, x in enumerate(by_tot):
             t_str = f"{x['tot']/1e6:.1f}M" if x["tot"] >= 100_000 else f"{x['tot']/1e3:.1f}k"
@@ -602,15 +666,15 @@ def token_charts(tok_rows):
         for lbl in ax.get_yticklabels():
             lbl.set_color(c["ink"])
         ax.set_xlabel("Total tokens in millions (M)", color=c["ink2"], fontsize=9)
-        ax.set_title("Token Usage Ranking by Model — Exact Transcript Logs + Estimated CLI + Exact Groq API", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Teal = exact Antigravity transcript JSONL logs; Blue = documented CLI estimates; Green = exact Groq runtime JSONL logs", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
+        ax.set_title("Token Usage by Model — Exact Logs, SDK Session, CLI Estimates & Groq API", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=28)
+        ax.text(0, 1.02, "Teal = Antigravity transcript logs; Purple = Copilot SDK session; Blue = CLI estimates; Green = Groq runtime logs", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
         ax.legend(loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=7.8)
         fig.tight_layout()
         fig.savefig(os.path.join(FIG, f"token_usage_ranking_by_model_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
         plt.close(fig)
 
     # 2. token_efficiency_per_task_by_model_{light,dark}.png
-    by_eff = sorted(parsed, key=lambda x: x["per_unit"])
+    by_eff = sorted((x for x in parsed if x["per_unit"] is not None), key=lambda x: x["per_unit"])
     names2 = [x["label"] for x in by_eff]
     vals2 = [x["per_unit"] / 1e3 for x in by_eff]
     vmax2 = max(vals2 + [1e-6])
@@ -635,7 +699,7 @@ def token_charts(tok_rows):
             lbl.set_color(c["ink"])
         ax.set_xlabel("Average thousands of tokens (k) per counted task row / API decision", color=c["ink2"], fontsize=9)
         ax.set_title("Token Cost per Ledger Row by Model (lower = lighter per row)", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Teal = exact Antigravity log tokens/row; Blue = estimated CLI tokens/row; Green = exact Groq API tokens/call", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
+        ax.text(0, 1.02, "Only task-attributed rows are shown; the Copilot session total is excluded because it is not task-attributed", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
         fig.tight_layout()
         fig.savefig(os.path.join(FIG, f"token_efficiency_per_task_by_model_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
         plt.close(fig)
@@ -670,7 +734,7 @@ def token_charts(tok_rows):
             lbl.set_color(c["ink"])
         ax.set_xlabel("Combined Tokens in Millions (M)", color=c["ink2"], fontsize=9)
         ax.set_title("Token Share by Development Phase & Runtime Match Execution", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Shows exact Antigravity transcript volume vs estimated CLI coding phases vs exact Groq combat inference", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
+        ax.text(0, 1.02, "Includes exact Antigravity and Copilot SDK usage, estimated CLI phases, and exact Groq combat inference", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
         fig.tight_layout()
         fig.savefig(os.path.join(FIG, f"token_share_by_agent_and_phase_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
         plt.close(fig)
@@ -680,12 +744,18 @@ def token_charts(tok_rows):
         "| Agent / Runtime | Model | Source | Phase | Work units | Input tokens | Output tokens | Total tokens | Tokens / unit | Basis |",
         "|---|---|---|---|---:|---:|---:|---:|---:|---|",
     ]
-    badge_map = {"exact_api_log": "Exact API log", "exact_session_log": "Exact session log"}
+    badge_map = {
+        "exact_api_log": "Exact API log",
+        "exact_session_log": "Exact session log",
+        "exact_sdk_usage": "Exact SDK session",
+    }
     for x in sorted(parsed, key=lambda r: -r["tot"]):
         badge = badge_map.get(x["source_type"], "Estimated")
+        units_label = str(x["units"]) if x["units"] else "not task-attributed"
+        per_unit_label = f"{x['per_unit']:,.0f}" if x["per_unit"] is not None else "not comparable"
         tlines.append(
-            f"| {x['agent']} | `{x['model']}` | {badge} | {x['phase']} | {x['units']} | "
-            f"{x['in_tok']:,} | {x['out_tok']:,} | **{x['tot']:,}** | {x['per_unit']:,.0f} | {x['basis']} |"
+            f"| {x['agent']} | `{x['model']}` | {badge} | {x['phase']} | {units_label} | "
+            f"{x['in_tok']:,} | {x['out_tok']:,} | **{x['tot']:,}** | {per_unit_label} | {x['basis']} |"
         )
     with open(os.path.join(FIG, "token_summary.md"), "w", encoding="utf-8") as f:
         f.write("<!-- generated by analysis/analyze.py from data/token_estimates.csv; do not edit by hand -->\n" + "\n".join(tlines) + "\n")
