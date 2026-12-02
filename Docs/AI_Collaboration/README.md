@@ -325,7 +325,34 @@ another agent stopped it first.
 
 **Contribution score.** The developer's rule: *tools that find new bugs and suggest meaningful features should score best.* The raw score gives +3 per defect found in another agent's work before the developer sees it, +2 per defect found in its own work, +3 per adopted suggestion, +1 per pending suggestion, +1 per verified task, +0.5 per task ready for review, -2 per escaped defect (confidence-weighted), -1 per pre-push break and -0.5 per own defect caught at review.
 
-**Task difficulty.** All **280** task rows in [`data/tasks.csv`](data/tasks.csv) have a difficulty band (`279` counted completed/reviewed rows plus `1` historical `in-progress` row); these are estimates of requested scope, not effort measurements. The original batch used three independent reviews. For the backfill and `12-02` backlog, deterministic title/board rules populated missing A/C columns while Copilot independently supplied **145** blind peer-B ratings ([`data/copilot_difficulty_ratings.csv`](data/copilot_difficulty_ratings.csv)). Do not read the full ledger as 280 tasks with three independent human reviews. Small tasks count 0.75x, standard 1x, and hard 1.25x toward verified or ready-for-review task credit; other score terms stay unchanged. See the [B66 rating method](specs/B66_Task_Difficulty.md), [review votes](data/task_difficulty_reviews.csv), and [ESEM 2026 study](https://drops.dagstuhl.net/entities/document/10.4230/LIPIcs.ESEM.2026.3).
+### How tasks are rated
+
+Every task row in [`data/tasks.csv`](data/tasks.csv) (**`280 / 280`**) is rated from its task request, system scope, and intended verification — never by lines of code or which AI implemented it — using the [`B66` rubric](specs/B66_Task_Difficulty.md) modeled after the [ESEM 2026 coding-agent difficulty study](https://drops.dagstuhl.net/entities/document/10.4230/LIPIcs.ESEM.2026.3).
+
+1. **Score three observable dimensions (`0`, `1`, or `2` points each = `0–6` total):**
+
+| Dimension | `0` pts | `1` pt | `2` pts |
+|---|---|---|---|
+| **Scope & integration** | One local component | Several files in one system | Multiple systems or a shared runtime/editor pipeline |
+| **Uncertainty** | Known behavior & clear check | Some investigation or edge cases | Root cause, design, or integration path is mostly unknown |
+| **Verification burden** | Compile build or narrow code check | Integrated check in one scene or mode | Multi-map, audio, animation-feel, or cross-mode verification |
+
+2. **Sum the three scores into a band & completion credit multiplier:**
+
+| Band | Score total | Completion credit multiplier | Rows in `tasks.csv` |
+|---|---:|---:|---:|
+| **Small** | `0–2` | `0.75x` | `24` |
+| **Standard** | `3–4` | `1.00x` | `130` |
+| **Hard** | `5–6` | `1.25x` | `126` |
+| **Unrated (fallback)** | `—` | `1.00x` | `0` |
+
+Multipliers apply **only** to task-completion credit (`verified` and `ready-for-review`); bug catches, adopted suggestions, and defect penalties stay unweighted so the rubric never doubles up bug rewards.
+
+3. **How the votes and ledger coverage were collected (`280` rows in [`data/task_difficulty_reviews.csv`](data/task_difficulty_reviews.csv)):**
+- Each row stores three peer columns (`A`, `B`, `C`), and the final difficulty band is the **median total** of those three votes.
+- **Original `99` rows (`11-18`):** Rated by three independent blind reviewers ignoring implementer and outcome.
+- **Expanded `181` rows (through `12-02`):** [`data/gemini_difficulty_ratings.csv`](data/gemini_difficulty_ratings.csv) (`181` rows) plus deterministic title/board rules filled missing `A`/`C` columns, while Copilot independently supplied **`145` blind peer-B ratings** ([`data/copilot_difficulty_ratings.csv`](data/copilot_difficulty_ratings.csv)) merged as peer `B`. Across all `280` rows, `9` are pre-work (`pre-work-peer-consensus`), `250` are retrospective (`retrospective-peer-consensus`), and `21` are post-task backfill (`post`).
+- **Scope estimate, not effort:** Treat bands as estimates of requested scope rather than actual hours or tokens spent, and do not read all `280` rows as three-human-reviewer ratings.
 
 **Recorded evidence only.** Antigravity's local transcripts provide exact token totals; Claude, Copilot, and Codex client totals remain estimates. The repository does not record measured active work duration or exact context resets, so elapsed wall-clock spans are not converted into work hours.
 
