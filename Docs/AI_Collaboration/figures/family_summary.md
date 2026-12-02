@@ -2,9 +2,9 @@
 | Model family | Counted task rows | Board items referenced | Items / row | Verified rows | Peer-rated rows |
 |---|---:|---:|---:|---:|---:|
 | Claude (claude-opus-5-5) | 130 | 179 | 1.38x | 25 | 130 |
-| Gemini Neon (xhigh + orch) | 34 | 152 | 4.47x | 19 | 34 |
-| Copilot (gpt-5.6-luna) | 38 | 79 | 2.08x | 14 | 38 |
+| Gemini Neon (xhigh + orch) | 36 | 157 | 4.36x | 21 | 36 |
+| Copilot (gpt-5.6-luna) | 42 | 84 | 2.00x | 18 | 42 |
 | Gemini Hydrogen (all tiers) | 41 | 78 | 1.90x | 0 | 41 |
 | Codex (gpt-6) | 19 | 20 | 1.05x | 3 | 19 |
-| Gemini Carbon (high) | 5 | 13 | 2.60x | 2 | 5 |
+| Gemini Carbon (high) | 7 | 15 | 2.14x | 5 | 7 |
 | Gemini Argon (g1-pro / mix) | 4 | 4 | 1.00x | 1 | 4 |

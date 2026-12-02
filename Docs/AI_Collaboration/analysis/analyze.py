@@ -32,6 +32,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -644,15 +645,18 @@ def token_charts(tok_rows):
     vmax1 = max(tots1 + [1e-6])
     for theme, c in THEMES.items():
         c_out = "#eb6834" if theme == "light" else "#ff7d3b"
+        c_api = "#1baf7a" if theme == "light" else "#199e70"
+        c_sess = "#0e8fa3" if theme == "light" else "#2bb3c0"
+        c_sdk = "#7652ad" if theme == "light" else "#a17bd7"
         fig, ax = plt.subplots(figsize=(10.8, 0.52 * len(by_tot) + 2.4), dpi=150)
         fig.patch.set_facecolor(c["surface"])
         ax.set_facecolor(c["surface"])
-        cols_in = [("#1baf7a" if theme == "light" else "#199e70") if x["source_type"] == "exact_api_log"
-                   else (("#0e8fa3" if theme == "light" else "#2bb3c0") if x["source_type"] == "exact_session_log"
-                         else (("#7652ad" if theme == "light" else "#a17bd7") if x["source_type"] == "exact_sdk_usage" else c["bar"]))
+        cols_in = [c_api if x["source_type"] == "exact_api_log"
+                   else (c_sess if x["source_type"] == "exact_session_log"
+                         else (c_sdk if x["source_type"] == "exact_sdk_usage" else c["bar"]))
                    for x in by_tot]
-        ax.barh(names1, ins1, height=0.55, color=cols_in, label="Input / context tokens (M)")
-        ax.barh(names1, outs1, left=ins1, height=0.55, color=c_out, label="Output / reasoning tokens (M)")
+        ax.barh(names1, ins1, height=0.55, color=cols_in)
+        ax.barh(names1, outs1, left=ins1, height=0.55, color=c_out)
         for i, x in enumerate(by_tot):
             t_str = f"{x['tot']/1e6:.1f}M" if x["tot"] >= 100_000 else f"{x['tot']/1e3:.1f}k"
             ax.text(tots1[i] + vmax1 * 0.015, i, t_str, va="center", ha="left", color=c["ink"], fontsize=8.5)
@@ -667,8 +671,15 @@ def token_charts(tok_rows):
             lbl.set_color(c["ink"])
         ax.set_xlabel("Total tokens in millions (M)", color=c["ink2"], fontsize=9)
         ax.set_title("Token Usage by Model — Exact Logs, SDK Session, CLI Estimates & Groq API", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Teal = Antigravity transcript logs; Purple = Copilot SDK session; Blue = CLI estimates; Green = Groq runtime logs", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
-        ax.legend(loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=7.8)
+        ax.text(0, 1.02, "Bars split input/context tokens by data source plus orange output/reasoning tokens", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
+        handles = [
+            Patch(facecolor=c_sess, label="Antigravity exact transcript logs (input)"),
+            Patch(facecolor=c_sdk, label="Copilot SDK exact session (input)"),
+            Patch(facecolor=c["bar"], label="CLI estimated input/context tokens"),
+            Patch(facecolor=c_api, label="Groq runtime exact API logs (input)"),
+            Patch(facecolor=c_out, label="Output / reasoning tokens"),
+        ]
+        ax.legend(handles=handles, loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=7.6)
         fig.tight_layout()
         fig.savefig(os.path.join(FIG, f"token_usage_ranking_by_model_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
         plt.close(fig)

@@ -47,6 +47,20 @@ namespace LR2.Game
 
         public void SetViewTransient(int mode) => SetView(mode, false);
 
+        public void SetFreePose(Vector3 position, Vector3 lookAt)
+        {
+            SetView(2, false);
+            SyncEyeHeadHidden(null);
+            _pos = position;
+            Vector3 dir = lookAt - position;
+            Vector3 euler = dir.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(dir.normalized).eulerAngles : transform.eulerAngles;
+            _pitch = euler.x > 180f ? euler.x - 360f : euler.x;
+            _yaw = euler.y;
+            if (_pitch > 80f) _pitch = 80f;
+            if (_pitch < -70f) _pitch = -70f;
+            transform.SetPositionAndRotation(_pos, Quaternion.Euler(_pitch, _yaw, 0f));
+        }
+
         private void SetView(int mode, bool persist)
         {
             _mode = (ViewMode)Mathf.Clamp(mode, 0, 2);

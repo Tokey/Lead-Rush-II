@@ -1092,14 +1092,16 @@ namespace LR2.UI
         // ------------------------------------------------------------------ launch
         private void StartSkirmishMatch(GameModeType mode, bool spectating)
         {
+            if (_isLoading) return;
+            if (spectating)
+            {
+                SkirmishSetup.Mode = mode;
+                SkirmishSetup.PlayerSpectates = true;
+                SkirmishSetup.PlayerTeam = TeamId.None;
+                SkirmishSetup.Active = true;
+                SkirmishSetup.Save();
+            }
             Play(SettingsFor(mode) ?? duelSettings);
-            if (!spectating) return;
-
-            SkirmishSetup.Mode = mode;
-            SkirmishSetup.PlayerSpectates = true;
-            SkirmishSetup.PlayerTeam = TeamId.None;
-            SkirmishSetup.Active = true;
-            SkirmishSetup.Save();
         }
 
         public void Play(MatchSettings settings)

@@ -29,6 +29,7 @@ namespace LR2.World
     public class ExperimentTelemetryRecorder : MonoBehaviour
     {
         public static ExperimentTelemetryRecorder Instance { get; private set; }
+        public bool IsSaving => _isSaving;
         public static bool IsIdleOrSaveComplete
         {
             get
@@ -238,6 +239,14 @@ namespace LR2.World
             public int crouchSamples;
             public int adsSamples;
             public int sprintSamples;
+
+            // Main-thread snapshots consumed by background Summary & Meta serialization (D157)
+            public bool snapHasCombatant;
+            public int snapKills;
+            public int snapDeaths;
+            public int snapAssists;
+            public int snapScore;
+            public int snapLlmOrders;
         }
 
         private int _sampleHz = 20;
@@ -266,18 +275,16 @@ namespace LR2.World
         private TMP_Text _overlaySubText;
         private float _overlayShownAt;
         private static readonly object LlmLogSync = new object();
-        private static ulong _adHocSceneHandle = ulong.MaxValue;
-        private static string _adHocRunId = "";
-        private static string _adHocSessionDir = "";
-        private static string _adHocSessionLogPath = "";
+        private bool _matchDirResolved;
+        private string _matchOutDir = "";
+        private string _matchSessionLogPath = "";
+        private string _matchIdTag = "";
+        private string _matchRunId = "";
+        private ExperimentLogCategory _matchCategory;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOutputState()
         {
-            _adHocSceneHandle = ulong.MaxValue;
-            _adHocRunId = "";
-            _adHocSessionDir = "";
-            _adHocSessionLogPath = "";
             CliOutputRoot = "";
         }
 
@@ -289,9 +296,15 @@ namespace LR2.World
         public static void AppendLlmCallLog(string jsonLine)
         {
             if (string.IsNullOrWhiteSpace(jsonLine)) return;
+            // D157: Do not create orphan adhoc directories when telemetry recording is disabled.
+            if (Instance == null && !ExperimentSessionRunner.IsSessionActive && string.IsNullOrEmpty(CliOutputRoot))
+                return;
             try
             {
-                string outputDir = ResolveCurrentMatchOutputDir(out _, out string idTag, out _, out _);
+                string idTag;
+                string outputDir = Instance != null
+                    ? Instance.EnsureMatchOutputDir(out _, out idTag, out _, out _)
+                    : ResolveCurrentMatchOutputDir(out _, out idTag, out _, out _);
                 Directory.CreateDirectory(outputDir);
                 string path = Path.Combine(outputDir, $"LlmCalls_{idTag}.jsonl");
                 lock (LlmLogSync)
@@ -949,13 +962,15 @@ namespace LR2.World
             int sessNumId = isSess ? ExperimentSessionRunner.SessionNumId : 0;
             int matchIdx = isSess ? (ExperimentSessionRunner.CurrentQueueIndex + 1) : 1;
             var expSpec = ExperimentSessionRunner.CurrentMatchSpec;
-            string condTag = expSpec != null ? ExperimentSessionRunner.ConditionTagOf(expSpec) : (SkirmishSetup.Active ? "skirmish" : "quickplay");
+            string condTag = expSpec != null
+                ? ExperimentSessionRunner.ConditionTagOf(expSpec)
+                : (SkirmishSetup.Active ? (SkirmishSetup.PlayerSpectates ? "aivsai" : "skirmish") : "quickplay");
 
             string outDir, sessionLogPath, idTag, runId;
             ExperimentLogCategory logCategory;
             try
             {
-                outDir = ResolveCurrentMatchOutputDir(out sessionLogPath, out idTag, out runId, out logCategory);
+                outDir = EnsureMatchOutputDir(out sessionLogPath, out idTag, out runId, out logCategory);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -975,10 +990,28 @@ namespace LR2.World
             var actorsSnap = new List<ActorTracker>(_trackerList);
             var frameSnap = new List<float>(_frameMs);
 
+            // D157: Snapshot Unity objects & PlayerPrefs on the main thread before Task.Run.
+            for (int i = 0; i < actorsSnap.Count; i++)
+            {
+                var tr = actorsSnap[i];
+                tr.snapHasCombatant = tr.combatant != null;
+                if (tr.snapHasCombatant)
+                {
+                    var st = tr.combatant.stats;
+                    tr.snapKills = st.kills;
+                    tr.snapDeaths = st.deaths;
+                    tr.snapAssists = st.assists;
+                    tr.snapScore = st.score;
+                }
+                tr.snapLlmOrders = LlmOrdersReceived(tr.bot);
+            }
+
             var mm = MatchManager.Instance;
             string mapName = SceneManager.GetActiveScene().name;
             string modeName = mm != null && mm.Settings != null ? mm.Settings.mode.ToString() : "Unknown";
-            string matchLabel = expSpec != null ? expSpec.label : (SkirmishSetup.Active ? "SKIRMISH" : "QUICKPLAY");
+            string matchLabel = expSpec != null
+                ? expSpec.label
+                : (SkirmishSetup.Active ? (SkirmishSetup.PlayerSpectates ? "AI VS AI" : "SKIRMISH") : "QUICKPLAY");
             string llmModeStr = LLMCommanderConfig.Mode().ToString();
             bool blind = SkirmishSetup.BlindMode;
             float durationS = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
@@ -987,6 +1020,9 @@ namespace LR2.World
             float setAdsMult = LR2Settings.AdsSensitivityMultiplier;
             float setFov = LR2Settings.FieldOfView;
             bool setInvertY = LR2Settings.InvertY;
+            int setBotDebugHudMode = LR2Settings.BotDebugHudMode;
+            int setSpectatorViewMode = LR2Settings.SpectatorViewMode;
+            bool setRecordTelemetry = LR2Settings.RecordTelemetry;
             float measuredHz = durationS > 0.25f && actorsSnap.Count > 0 ? (ticksSnap.Count / (float)actorsSnap.Count) / durationS : _sampleHz;
 
             Task.Run(() =>
@@ -1023,6 +1059,7 @@ namespace LR2.World
                     WriteSummaryAndMeta(pSum, pMeta, actorsSnap, ticksSnap.Count, eventsSnap.Count, flicksSnap.Count, recoilSnap.Count,
                                         sessNumId, runId, matchIdx, condTag, mapName, modeName, matchLabel, llmModeStr, blind, durationS,
                                         measuredHz, setMouseSens, setAdsMult, setFov, setInvertY,
+                                        setBotDebugHudMode, setSpectatorViewMode, setRecordTelemetry,
                                         minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, sessionLogPath,
                                         logCategory.ToString(), inv);
 
@@ -1050,6 +1087,21 @@ namespace LR2.World
                 _isSaving = false;
                 if (_overlayGo != null) _overlayGo.SetActive(false);
             }
+        }
+
+        private string EnsureMatchOutputDir(out string sessionLogPath, out string idTag,
+                                            out string runId, out ExperimentLogCategory category)
+        {
+            if (!_matchDirResolved)
+            {
+                _matchOutDir = ResolveCurrentMatchOutputDir(out _matchSessionLogPath, out _matchIdTag, out _matchRunId, out _matchCategory);
+                _matchDirResolved = true;
+            }
+            sessionLogPath = _matchSessionLogPath;
+            idTag = _matchIdTag;
+            runId = _matchRunId;
+            category = _matchCategory;
+            return _matchOutDir;
         }
 
         private static string ResolveCurrentMatchOutputDir(out string sessionLogPath, out string idTag,
@@ -1080,19 +1132,12 @@ namespace LR2.World
             }
 
             category = CurrentLogCategory;
-            ulong sceneHandle = SceneManager.GetActiveScene().handle.GetRawData();
-            if (_adHocSceneHandle != sceneHandle || string.IsNullOrEmpty(_adHocSessionDir))
-            {
-                _adHocSceneHandle = sceneHandle;
-                _adHocRunId = ExperimentPaths.NewRunId();
-                _adHocSessionDir = ExperimentPaths.AdHocLogDir(_adHocRunId, category);
-                ExperimentPaths.WriteSessionInfoCsv(_adHocSessionDir, 0, _adHocRunId, "", category);
-                _adHocSessionLogPath = ExperimentPaths.EnsureSessionLogFile(_adHocSessionDir, $"0_{_adHocRunId}");
-            }
-            runId = _adHocRunId;
+            runId = ExperimentPaths.NewRunId();
+            string adHocDir = ExperimentPaths.AdHocLogDir(runId, category);
+            ExperimentPaths.WriteSessionInfoCsv(adHocDir, 0, runId, "", category);
+            sessionLogPath = ExperimentPaths.EnsureSessionLogFile(adHocDir, $"0_{runId}");
             idTag = $"0_{runId}_m01";
-            sessionLogPath = _adHocSessionLogPath;
-            return Path.Combine(_adHocSessionDir, "match_01_adhoc");
+            return Path.Combine(adHocDir, "match_01_adhoc");
         }
 
         private static void ComputeFrameStats(List<float> ms, out int count, out float avgMs, out float p95Ms, out float p99Ms, out int slow33)
@@ -1193,6 +1238,7 @@ namespace LR2.World
                                          int sessId, string runId, int matchIdx, string condTag,
                                          string mapName, string modeName, string matchLabel, string llmMode, bool blind, float durationS,
                                          float measuredHz, float mouseSens, float adsSensMult, float fovDeg, bool invertY,
+                                         int botDebugHudMode, int spectatorViewMode, bool recordTelemetry,
                                          float minX, float maxX, float minZ, float maxZ,
                                          int fCount, float fAvg, float fP95, float fP99, int slow33, string sessionLogPath,
                                          string logCategory, CultureInfo inv)
@@ -1205,13 +1251,13 @@ namespace LR2.World
                 w.WriteLine("session_id,run_id,match_index,condition_tag,participant_id,display_name,is_human,archetype,difficulty,team,kills,deaths,assists,score,kd,shots,hits,acc_pct,headshots,hs_pct,avg_flick_s,avg_react_s,strafe_flips,crouch_duty,ads_duty,sprint_duty,damage_dealt,damage_taken,reloads,llm_orders_received,log_category");
                 foreach (var tr in actors)
                 {
-                    if (tr.combatant == null) continue;
-                    var st = tr.combatant.stats;
-                    if (tr.team == TeamId.Alpha) alphaKills += st.kills;
-                    else if (tr.team == TeamId.Bravo) bravoKills += st.kills;
-                    if (tr.isHuman) { hKills += st.kills; hDeaths += st.deaths; hShots += tr.shots; hHits += tr.hits; hHs += tr.headshots; }
+                    if (!tr.snapHasCombatant) continue;
+                    int kills = tr.snapKills, deaths = tr.snapDeaths, assists = tr.snapAssists, score = tr.snapScore;
+                    if (tr.team == TeamId.Alpha) alphaKills += kills;
+                    else if (tr.team == TeamId.Bravo) bravoKills += kills;
+                    if (tr.isHuman) { hKills += kills; hDeaths += deaths; hShots += tr.shots; hHits += tr.hits; hHs += tr.headshots; }
 
-                    float kd = (float)st.kills / Mathf.Max(1, st.deaths);
+                    float kd = (float)kills / Mathf.Max(1, deaths);
                     float acc = tr.shots > 0 ? 100f * tr.hits / tr.shots : 0f;
                     float hs = tr.hits > 0 ? 100f * tr.headshots / tr.hits : 0f;
                     float avgFlick = tr.flickCount > 0 ? tr.flickDurSum / tr.flickCount : 0f;
@@ -1221,9 +1267,9 @@ namespace LR2.World
                         "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14:0.00},{15},{16},{17:0.00},{18},{19:0.00},{20:0.000},{21:0.000},{22},{23:0.000},{24:0.000},{25:0.000},{26:0.0},{27:0.0},{28},{29},{30}",
                         sessId, sRun, matchIdx, sCond,
                         tr.id, SafeCsv(tr.displayName), tr.isHuman ? 1 : 0, tr.archetype, tr.difficulty, tr.team,
-                        st.kills, st.deaths, st.assists, st.score, kd, tr.shots, tr.hits, acc, tr.headshots, hs,
+                        kills, deaths, assists, score, kd, tr.shots, tr.hits, acc, tr.headshots, hs,
                         avgFlick, avgReact, tr.strafeFlips, tr.crouchSamples / n, tr.adsSamples / n, tr.sprintSamples / n,
-                        tr.damageDealt, tr.damageTaken, tr.reloads, LlmOrdersReceived(tr.bot), SafeCsv(logCategory)));
+                        tr.damageDealt, tr.damageTaken, tr.reloads, tr.snapLlmOrders, SafeCsv(logCategory)));
                 }
             }
 
@@ -1232,7 +1278,7 @@ namespace LR2.World
                 $"  \"sessionId\": {sessId},\n" +
                 $"  \"runId\": \"{SafeJson(runId)}\",\n" +
                 $"  \"logCategory\": \"{SafeJson(logCategory)}\",\n" +
-                $"  \"debugHudSettings\": {{\"botDebugHudMode\": {LR2Settings.BotDebugHudMode}, \"spectatorViewMode\": {LR2Settings.SpectatorViewMode}, \"recordTelemetry\": {(LR2Settings.RecordTelemetry ? "true" : "false")}}},\n" +
+                $"  \"debugHudSettings\": {{\"botDebugHudMode\": {botDebugHudMode}, \"spectatorViewMode\": {spectatorViewMode}, \"recordTelemetry\": {(recordTelemetry ? "true" : "false")}}},\n" +
                 $"  \"matchIndex\": {matchIdx},\n" +
                 $"  \"conditionTag\": \"{SafeJson(condTag)}\",\n" +
                 $"  \"scene\": \"{mapName}\",\n" +

@@ -8,6 +8,8 @@ The current `ExperimentTelemetryRecorder` writes `schemaVersion: 4`: 68 `Ticks` 
 
 The validator accepts schema 2 and 3 archives as well as schema 4, applying each version's exact column counts and requiring `logCategory` and an object-valued `debugHudSettings` for schema 4.
 
+**Live verification (`2026-12-02`):** Following `D157` (moving `LR2Settings` / `PlayerPrefs`, `tr.combatant.stats`, and `LLMCommander` snapshot reads onto the main thread before `Task.Run` in `ExperimentTelemetryRecorder`, plus saving `SkirmishSetup` before scene load in `MainMenuController.StartSkirmishMatch`), all three live match folders (`Skirmish`, `Experiments`, `AIvsAI`) were generated in Unity via `LR2VerificationAndMediaSuite` and verified with `python Tools/validate_telemetry_schema.py --all` (`PASS: 3 match folder(s) validated; schema version(s): 4`).
+
 ## Intended `Data/Logs/` layout
 
 ```text
