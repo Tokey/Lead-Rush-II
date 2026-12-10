@@ -22,6 +22,7 @@ namespace LR2.AI
         private TacticalPoint _patrolPoint;
         private Vector3 _patrolDest;
         private float _patrolRepickAt;
+        private int _patrolQuadrant;
 
         private Vector3 _flankDest;
         private float _flankUntil;
@@ -35,6 +36,10 @@ namespace LR2.AI
         private float _holdPhaseUntil;
         private bool _holdShuffling;
         private Vector3 _holdShufflePos;
+        private Vector3 _watchPoint;
+        private float _watchHoldUntil;
+        private bool _hasWatchPoint;
+        private float _nextProactiveGrenadeAt = 4f;
 
         public BotGoal CurrentGoal => _goal;
         public string CurrentReason { get; private set; } = "";
@@ -61,11 +66,16 @@ namespace LR2.AI
             _retreating = false;
             _patrolPoint = null;
             _patrolRepickAt = 0f;
+            _patrolQuadrant = Random.Range(0, 4);
             _flankUntil = 0f;
             _followRepickAt = 0f;
             _holdPhaseUntil = 0f;
             _holdShuffling = false;
             _holdShufflePos = Vector3.zero;
+            _watchPoint = Vector3.zero;
+            _watchHoldUntil = 0f;
+            _hasWatchPoint = false;
+            _nextProactiveGrenadeAt = 4f;
         }
 
         public BotIntent Think(BotBlackboard bb, float deltaTime)
@@ -75,10 +85,28 @@ namespace LR2.AI
             var intent = new BotIntent { allowFire = true, desiredRange = bb.effectiveRange * Mathf.Lerp(0.8f, 0.35f, aggression) };
             float now = bb.time;
 
+            if (LR2.Game.MatchManager.IsAimLabActive)
+            {
+                bool hasTgt = bb.target != null && bb.targetVisible;
+                SetGoal(hasTgt ? BotGoal.Engage : BotGoal.HoldPosition, now);
+                CurrentReason = hasTgt ? "AimLab: track drone" : "AimLab: scan target plane";
+                intent.goal = hasTgt ? BotGoal.Engage : BotGoal.HoldPosition;
+                intent.hasDestination = false;
+                intent.allowSprint = false;
+                intent.crouch = false;
+                intent.prone = false;
+                intent.throwGrenade = false;
+                intent.allowFire = hasTgt;
+                intent.target = bb.target;
+                intent.hasLookPoint = true;
+                intent.lookPoint = hasTgt ? bb.targetLastKnown : LR2.Game.MatchManager.AimLabTargetBounds.center;
+                return intent;
+            }
+
             if (_bot != null && _bot.Archetype == BotArchetype.DumbRobotic)
                 return ThinkDumb(bb, intent, now);
 
-            var fit = HumanBehaviorProfileLoader.Current;
+            var fit = _bot != null ? _bot.ActiveProfile : HumanBehaviorProfileLoader.Current;
             float prefRange = fit != null ? Mathf.Clamp(fit.preferredRangeMeters, 8f, 35f) : 20f;
             intent.desiredRange = prefRange * Mathf.Lerp(1.08f, 0.85f, aggression);
 
@@ -175,7 +203,7 @@ namespace LR2.AI
                             intent.destination = dir.position;
                         }
                         intent.forceAds = false;
-                        TrySetWatchLookPoint(ref intent, bb, bb.target != null ? bb.targetLastKnown : dir.position);
+                        TrySetWatchLookPoint(ref intent, bb, bb.target != null ? bb.targetLastKnown : dir.position, now);
                         return intent;
                     case BotOrder.MoveTo:
                         if (bb.targetVisible && (bb.targetDistance < 25f || dir.aggression > 0.2f))
@@ -262,20 +290,24 @@ namespace LR2.AI
                     _targetAnchor = bb.targetLastKnown;
                     _targetAnchorTime = now;
                 }
-                float antiCampFlankWindow = _bot != null && _bot.IsAdaptiveMode
-                    ? Mathf.Lerp(4.0f, 7.2f, AdaptiveDifficultyTracker.PlayerRushTendency01)
-                    : 6f;
-                if (d != null && now - _targetAnchorTime > antiCampFlankWindow && now > _nextFlankAllowed && Random.value < d.flankChance
+                float antiCampFlankWindow = fit != null && fit.fittedPlaystyle
+                    ? 3.2f
+                    : (_bot != null && _bot.IsAdaptiveMode
+                        ? Mathf.Lerp(4.0f, 7.2f, AdaptiveDifficultyTracker.PlayerRushTendency01)
+                        : 6f);
+                if (d != null && now - _targetAnchorTime > antiCampFlankWindow && now > _nextFlankAllowed && Random.value < (fit != null && fit.fittedPlaystyle ? Mathf.Max(0.45f, d.flankChance) : d.flankChance)
                     && TryPickFlank(bb, out var flank))
                 {
                     _flankDest = flank;
                     _flankUntil = now + 9f;
-                    _nextFlankAllowed = now + 18f;
+                    _nextFlankAllowed = now + (fit != null && fit.fittedPlaystyle ? 9.0f : 18f);
                     _targetAnchorTime = now;
                 }
 
                 if (now < _flankUntil && !bb.targetVisible) return Flank(bb, intent, now);
-                return Engage(bb, intent, now, true);
+                var engOut = Engage(bb, intent, now, true);
+                TryQueueProactiveGrenade(bb, ref engOut, fit, now);
+                return engOut;
             }
 
             ReleaseCover();
@@ -292,14 +324,15 @@ namespace LR2.AI
                 float huntDist = Vector3.Distance(bb.position, bb.targetLastKnown);
                 // D65: an aggressive bot hunting a reloading or hurt target rushes it instead of slicing the corner slowly
                 bool pressing = aggression >= 0.68f && TargetIsVulnerable(bb);
-                bool slicingCorner = !pressing && huntDist < 10f && huntDist > 2.5f && bb.TimeSinceSeen > 0.9f && bb.TimeSinceSeen < 4.5f;
+                bool slicingCorner = !pressing && huntDist < 8f && huntDist > 2.5f && aggression < 0.65f && bb.TimeSinceSeen > 0.9f && bb.TimeSinceSeen < 3.5f;
                 CurrentReason = pressing ? "Hunt (press vulnerable)" : (slicingCorner ? "Hunt (slice corner)" : "Hunt last known");
                 intent.hasDestination = !slicingCorner || (huntDist > 4.2f);
                 intent.destination = bb.targetLastKnown;
-                intent.allowSprint = (huntDist > 16f && aggression > 0.5f) || (pressing && huntDist > 9f);
+                intent.allowSprint = (huntDist > 8.5f && aggression >= 0.45f) || (pressing && huntDist > 6.5f);
                 intent.crouch = false;
                 intent.hasLookPoint = true;
                 intent.lookPoint = bb.targetLastKnown + Vector3.up * 1.42f; // pre-aim angle while slicing corner
+                TryQueueProactiveGrenade(bb, ref intent, fit, now);
                 return intent;
             }
 
@@ -311,7 +344,7 @@ namespace LR2.AI
                 intent.goal = BotGoal.Investigate;
                 intent.hasDestination = true;
                 intent.destination = bb.noisePosition;
-                intent.allowSprint = Vector3.Distance(bb.position, bb.noisePosition) > 20f;
+                intent.allowSprint = Vector3.Distance(bb.position, bb.noisePosition) > 10f;
                 intent.hasLookPoint = true;
                 intent.lookPoint = bb.noisePosition + Vector3.up * 1.4f;
                 return intent;
@@ -381,7 +414,7 @@ namespace LR2.AI
             if (NavMesh.SamplePosition(desired, out var nh, 3f, NavMesh.AllAreas)) desired = nh.position;
             intent.hasDestination = Vector3.Distance(bb.position, desired) > 1.3f;
             intent.destination = desired;
-            intent.allowSprint = urgent ? (distToFlag > flag.CoreRadius + 2f) : (distToFlag > flag.ActiveRadius + 3.5f);
+            intent.allowSprint = urgent ? (distToFlag > flag.CoreRadius + 1.5f) : (distToFlag > flag.ActiveRadius + 1.5f);
             intent.crouch = false;
             intent.target = bb.target;
             intent.allowFire = true;
@@ -404,12 +437,13 @@ namespace LR2.AI
                     CurrentReason = "Engage (press vulnerable)";
                     intent.hasDestination = true;
                     intent.destination = bb.targetLastKnown;
-                    intent.allowSprint = !bb.targetVisible && dist > 11f;
+                    intent.allowSprint = !bb.targetVisible && dist > 8.5f;
                 }
                 else if (dist > intent.desiredRange * 1.15f || !bb.targetVisible)
                 {
                     intent.hasDestination = true;
                     intent.destination = bb.targetLastKnown;
+                    intent.allowSprint = !bb.targetVisible && dist > 10f;
                 }
                 else if (dist < 4.5f && bb.difficulty != null && bb.difficulty.aggression < 0.5f)
                 {
@@ -434,6 +468,44 @@ namespace LR2.AI
             }
             intent.crouch = false;
             return intent;
+        }
+
+        private void TryQueueProactiveGrenade(BotBlackboard bb, ref BotIntent intent, HumanBehaviorProfile fit, float now)
+        {
+            if (intent.throwGrenade || fit == null || fit.grenadeRatePerMin <= 0.1f || _bot == null) return;
+            if (_bot.Archetype == BotArchetype.DumbRobotic || LR2.Game.MatchManager.IsAimLabActive) return;
+            if (_bot.Soldier == null || _bot.Soldier.GrenadesLeft <= 0 || _bot.Soldier.IsThrowingGrenade) return;
+            if (bb.target == null || (bb.underFire && bb.health01 < 0.30f)) return;
+            if (bb.targetVisible && _bot.TimeSinceLastTargetAcquire < 1.10f && bb.targetDistance < 16f) return;
+
+            float d = Vector3.Distance(bb.position, bb.targetLastKnown);
+            if (d < 5.2f || d > 30f) return;
+            // Throw to flush covered/recently-lost targets or open multi-lane skirmishes cleanly at profile rate
+            bool flushCover = !bb.targetVisible && bb.TimeSinceSeen >= 0.20f && bb.TimeSinceSeen <= 7.5f;
+            bool openEngageThrow = bb.targetVisible && d >= 6.8f;
+            if (!flushCover && !openEngageThrow) return;
+            if (now < _nextProactiveGrenadeAt) return;
+
+            float tier = _bot.ContinuousTier;
+            float tierMult = Mathf.Lerp(0.35f, 1.45f, Mathf.Clamp01(tier / 4.0f));
+            if (_bot.IsAdaptiveMode && AdaptiveDifficultyTracker.PlayerRushTendency01 < 0.35f) tierMult *= 1.25f;
+            float effPerMin = Mathf.Clamp(fit.grenadeRatePerMin * tierMult, 0.2f, 11.5f);
+            float meanInterval = 60f / effPerMin;
+            const float checkDt = 0.45f;
+            float pCheck = Mathf.Clamp01((checkDt * 2.85f) / Mathf.Max(2.1f, meanInterval));
+            if (Random.value < pCheck)
+            {
+                intent.throwGrenade = true;
+                intent.allowFire = false;
+                intent.hasLookPoint = true;
+                intent.lookPoint = bb.targetLastKnown + Vector3.up * (1.2f + d * 0.08f);
+                _nextProactiveGrenadeAt = now + Mathf.Max(2.1f, meanInterval * Random.Range(0.20f, 0.42f));
+                CurrentReason = flushCover ? "Frag: flush cover" : "Frag: pressure lane";
+            }
+            else
+            {
+                _nextProactiveGrenadeAt = now + checkDt;
+            }
         }
 
         private static bool TargetIsVulnerable(BotBlackboard bb)
@@ -483,7 +555,7 @@ namespace LR2.AI
             float distToSlot = Vector3.Distance(bb.position, slot);
             intent.hasDestination = distToSlot > 2.5f;
             intent.destination = slot;
-            intent.allowSprint = distToSlot > 12f;
+            intent.allowSprint = distToSlot > 8.5f;
             // Watch the angle the leader is NOT watching (rear/flank security).
             intent.hasLookPoint = true;
             Vector3 watch = Quaternion.AngleAxis(Mathf.Sign(_followOffset.x) * 75f, Vector3.up) * leaderFwd.normalized;
@@ -496,17 +568,19 @@ namespace LR2.AI
             SetGoal(BotGoal.Patrol, now);
             CurrentReason = "Patrol";
             intent.goal = BotGoal.Patrol;
+            var fit = _bot != null ? _bot.ActiveProfile : null;
+            bool wideRoam = allowWatch && fit != null && fit.fittedPlaystyle;
             bool arrived = Vector3.Distance(bb.position, _patrolDest) < 2f;
             if (_patrolDest == Vector3.zero || arrived || now > _patrolRepickAt)
             {
                 if (_patrolPoint != null) _patrolPoint.lastVisitTime = now;
                 PickPatrol(bb);
-                _patrolRepickAt = now + 25f;
+                _patrolRepickAt = now + (wideRoam ? 10f : 25f);
             }
             intent.hasDestination = true;
             intent.destination = _patrolDest;
-            intent.allowSprint = Vector3.Distance(bb.position, _patrolDest) > 10.5f && (bb.difficulty == null || bb.difficulty.aggression > 0.40f);
-            if (allowWatch) TrySetWatchLookPoint(ref intent, bb, _patrolDest);
+            intent.allowSprint = Vector3.Distance(bb.position, _patrolDest) > (wideRoam ? 4.2f : 7.5f);
+            if (allowWatch) TrySetWatchLookPoint(ref intent, bb, _patrolDest, now);
             return intent;
         }
 
@@ -516,24 +590,43 @@ namespace LR2.AI
             return Mathf.Sqrt(-2f * Mathf.Log(u1)) * Mathf.Cos(2f * Mathf.PI * u2);
         }
 
-        /// <summary>B183 P2.7: Pre-aim likely enemy entry points (last known threat or clear forward tactical sightlines) rather than staring down walk corners.</summary>
-        private static void TrySetWatchLookPoint(ref BotIntent intent, BotBlackboard bb, Vector3 moveTarget)
+        /// <summary>B195: Watch likely entry sightlines with dwell hysteresis (2.2-4.2 s) and a tight forward cone when sprinting so bots look where they rush.</summary>
+        private void TrySetWatchLookPoint(ref BotIntent intent, BotBlackboard bb, Vector3 moveTarget, float now)
         {
-            if (bb.target != null && bb.TimeSinceSeen < 14f)
+            Vector3 moveDir = moveTarget - bb.position;
+            moveDir.y = 0f;
+            if (moveDir.sqrMagnitude < 0.25f) moveDir = Vector3.forward;
+            else moveDir.Normalize();
+
+            if (bb.target != null && bb.TimeSinceSeen < 10f)
             {
                 Vector3 toLkp = bb.targetLastKnown - bb.position;
                 toLkp.y = 0f;
                 if (toLkp.sqrMagnitude > 9f && toLkp.sqrMagnitude < 1600f)
                 {
+                    if (!intent.allowSprint || Vector3.Angle(moveDir, toLkp) <= 50f)
+                    {
+                        intent.hasLookPoint = true;
+                        intent.lookPoint = bb.targetLastKnown + Vector3.up * 1.35f;
+                        return;
+                    }
+                }
+            }
+
+            float maxAng = intent.allowSprint ? 42f : 65f;
+            if (_hasWatchPoint && now < _watchHoldUntil)
+            {
+                Vector3 toCur = _watchPoint - bb.position;
+                toCur.y = 0f;
+                float curD = toCur.magnitude;
+                if (curD >= 4.5f && curD <= 38f && Vector3.Angle(moveDir, toCur) <= maxAng + 18f)
+                {
                     intent.hasLookPoint = true;
-                    intent.lookPoint = bb.targetLastKnown + Vector3.up * 1.35f;
+                    intent.lookPoint = _watchPoint;
                     return;
                 }
             }
-            Vector3 moveDir = moveTarget - bb.position;
-            moveDir.y = 0f;
-            if (moveDir.sqrMagnitude < 0.25f) moveDir = Vector3.forward;
-            else moveDir.Normalize();
+
             TacticalPoint bestPt = null;
             float bestScore = float.MinValue;
             Vector3 eye = bb.position + Vector3.up * 1.55f;
@@ -546,21 +639,108 @@ namespace LR2.AI
                 float d = toTp.magnitude;
                 if (d < 8f || d > 36f) continue;
                 float ang = Vector3.Angle(moveDir, toTp);
-                if (ang > 95f) continue;
+                if (ang > maxAng) continue;
                 Vector3 aimPt = tp.transform.position + Vector3.up * 1.35f;
                 if (Physics.Linecast(eye, aimPt, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) continue;
-                float score = tp.weight * 8f - ang * 0.15f - Mathf.Abs(d - 20f) * 0.2f;
+                float score = tp.weight * 8f - ang * 0.20f - Mathf.Abs(d - 20f) * 0.2f;
                 if (score > bestScore) { bestScore = score; bestPt = tp; }
             }
             if (bestPt != null)
             {
+                _watchPoint = bestPt.transform.position + Vector3.up * 1.35f;
+                _hasWatchPoint = true;
+                _watchHoldUntil = now + Random.Range(2.2f, 4.2f);
                 intent.hasLookPoint = true;
-                intent.lookPoint = bestPt.transform.position + Vector3.up * 1.35f;
+                intent.lookPoint = _watchPoint;
+            }
+            else
+            {
+                _hasWatchPoint = false;
             }
         }
 
         private void PickPatrol(BotBlackboard bb)
         {
+            var fit = _bot != null ? _bot.ActiveProfile : null;
+            bool wideRoam = _bot != null && _bot.Archetype != BotArchetype.DumbRobotic && fit != null && fit.fittedPlaystyle;
+            if (wideRoam)
+            {
+                Vector2 centerXZ = Vector2.zero;
+                int cnt = 0;
+                foreach (var p in TacticalPoint.All)
+                {
+                    if (p == null) continue;
+                    centerXZ += new Vector2(p.transform.position.x, p.transform.position.z);
+                    cnt++;
+                }
+                foreach (var sp in LR2.Game.SpawnPoint.All)
+                {
+                    if (sp == null) continue;
+                    centerXZ += new Vector2(sp.transform.position.x, sp.transform.position.z);
+                    cnt++;
+                }
+                if (cnt > 0) centerXZ /= cnt;
+                float mapRad = 24f;
+                foreach (var p in TacticalPoint.All)
+                {
+                    if (p == null) continue;
+                    mapRad = Mathf.Max(mapRad, Vector2.Distance(new Vector2(p.transform.position.x, p.transform.position.z), centerXZ));
+                }
+                foreach (var sp in LR2.Game.SpawnPoint.All)
+                {
+                    if (sp == null) continue;
+                    mapRad = Mathf.Max(mapRad, Vector2.Distance(new Vector2(sp.transform.position.x, sp.transform.position.z), centerXZ));
+                }
+                _patrolQuadrant = (_patrolQuadrant + 2 + Random.Range(-1, 2) + 4) % 4;
+                float qx = (_patrolQuadrant == 0 || _patrolQuadrant == 1) ? 1f : -1f;
+                float qz = (_patrolQuadrant == 0 || _patrolQuadrant == 2) ? 1f : -1f;
+
+                float bestWide = float.MinValue;
+                Vector3 bestPos = Vector3.zero;
+                TacticalPoint bestTp = null;
+
+                void Consider(Vector3 rawPos, TacticalPoint tp, float weight, float sinceVisit)
+                {
+                    float distCur = Vector3.Distance(bb.position, rawPos);
+                    if (distCur < 14f) return;
+                    Vector2 off = new Vector2(rawPos.x, rawPos.z) - centerXZ;
+                    float radial = off.magnitude;
+                    bool inQuad = off.x * qx >= -2f && off.y * qz >= -2f;
+                    float sc = (inQuad ? 34f : 0f) + (radial / Mathf.Max(8f, mapRad)) * 68f + sinceVisit * 1.1f + weight * 1.5f + Random.value * 16f;
+                    if (sc > bestWide)
+                    {
+                        bestWide = sc;
+                        bestPos = rawPos;
+                        bestTp = tp;
+                    }
+                }
+
+                foreach (var p in TacticalPoint.All)
+                {
+                    if (p == null || p == _patrolPoint) continue;
+                    Consider(p.transform.position, p, p.weight, Mathf.Min(60f, bb.time - p.lastVisitTime));
+                }
+                foreach (var sp in LR2.Game.SpawnPoint.All)
+                {
+                    if (sp == null) continue;
+                    Consider(sp.transform.position, null, 0.5f, Mathf.Min(60f, bb.time - sp.lastUsedTime));
+                }
+                for (int k = 0; k < 8; k++)
+                {
+                    float ang = Mathf.Atan2(qz, qx) + Random.Range(-0.72f, 0.72f);
+                    float rRing = Random.Range(0.84f, 1.32f) * mapRad;
+                    Vector3 sample = new Vector3(centerXZ.x + Mathf.Cos(ang) * rRing, bb.position.y, centerXZ.y + Mathf.Sin(ang) * rRing);
+                    if (NavMesh.SamplePosition(sample, out var outerHit, 5.5f, NavMesh.AllAreas))
+                        Consider(outerHit.position, null, 0.9f, 40f);
+                }
+                if (bestWide > float.MinValue && NavMesh.SamplePosition(bestPos, out var navHit, 3.5f, NavMesh.AllAreas))
+                {
+                    _patrolPoint = bestTp;
+                    _patrolDest = navHit.position;
+                    return;
+                }
+            }
+
             float best = float.MinValue;
             TacticalPoint choice = null;
             foreach (var p in TacticalPoint.All)
@@ -568,7 +748,8 @@ namespace LR2.AI
                 if (p == null || p == _patrolPoint) continue;
                 float sinceVisit = Mathf.Min(60f, bb.time - p.lastVisitTime);
                 float dist = Vector3.Distance(bb.position, p.transform.position);
-                float score = p.weight * 20f + sinceVisit * 0.5f - Mathf.Abs(dist - 18f) * 0.3f + Random.value * 12f;
+                float latSpan = Mathf.Abs(p.transform.position.z - bb.position.z);
+                float score = p.weight * 20f + sinceVisit * 0.5f + latSpan * 0.45f - Mathf.Abs(dist - 18f) * 0.2f + Random.value * 14f;
                 if (score > best)
                 {
                     best = score;
@@ -584,7 +765,7 @@ namespace LR2.AI
             // No tactical points: random reachable point.
             for (int i = 0; i < 8; i++)
             {
-                Vector3 rnd = bb.position + new Vector3(Random.Range(-20f, 20f), 0f, Random.Range(-20f, 20f));
+                Vector3 rnd = bb.position + new Vector3(Random.Range(-22f, 22f), 0f, Random.Range(-22f, 22f));
                 if (NavMesh.SamplePosition(rnd, out var hit, 4f, NavMesh.AllAreas))
                 {
                     _patrolDest = hit.position;
@@ -615,6 +796,21 @@ namespace LR2.AI
                 {
                     best = score;
                     flank = p.transform.position;
+                }
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                Vector3 perp = Vector3.Cross(Vector3.up, toTarget.normalized);
+                float side = (k % 2 == 0) ? 1f : -1f;
+                Vector3 probe = bb.targetLastKnown + perp * (side * Random.Range(14f, 26f)) + (-toTarget.normalized * Random.Range(4f, 12f));
+                if (NavMesh.SamplePosition(probe, out var navFlank, 4.5f, NavMesh.AllAreas))
+                {
+                    float sc = 8f + Random.value * 14f;
+                    if (sc > best)
+                    {
+                        best = sc;
+                        flank = navFlank.position;
+                    }
                 }
             }
             return best > float.MinValue;

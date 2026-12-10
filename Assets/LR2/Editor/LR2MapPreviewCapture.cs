@@ -131,6 +131,15 @@ namespace LR2.EditorTools
             Bounds arena = ComputeArenaBounds(out Vector3[] spawnPositions, out float floorY);
             Vector3 lookTarget = new Vector3(arena.center.x, floorY + 3.0f, arena.center.z);
             float baseRadius = Mathf.Clamp(Mathf.Max(arena.extents.x, arena.extents.z) * 0.68f, 24f, 44f);
+            Vector3 bestCamPos;
+            if (sceneName == "LR2_AimLab")
+            {
+                // Frame the twin side-by-side firing booths looking forward (+Z) at the dark gridded drone backdrop
+                lookTarget = new Vector3(0f, floorY + 2.6f, 16f);
+                bestCamPos = new Vector3(4.8f, floorY + 3.2f, -9.8f);
+            }
+            else
+            {
 
             Light sun = FindSunLight();
             Vector3 sunDir = sun != null ? -sun.transform.forward : new Vector3(0.5f, 0.7f, 0.4f).normalized;
@@ -139,7 +148,7 @@ namespace LR2.EditorTools
                 ? Mathf.Atan2(-flatSun.x, -flatSun.z) * Mathf.Rad2Deg
                 : GetPreferredAzimuth(sceneName);
 
-            Vector3 bestCamPos = lookTarget + Quaternion.Euler(0f, sunCamAz, 0f) * new Vector3(0f, 6.8f, -Mathf.Clamp(baseRadius * 1.15f, 28f, 44f));
+            bestCamPos = lookTarget + Quaternion.Euler(0f, sunCamAz, 0f) * new Vector3(0f, 6.8f, -Mathf.Clamp(baseRadius * 1.15f, 28f, 44f));
             float bestScore = float.MinValue;
 
             // Gentle ~7-13 deg downward pitch from outer arena perimeter so sky, skyline, and cover all frame together
@@ -197,6 +206,7 @@ namespace LR2.EditorTools
                     }
                 }
             }
+            } // end standard outdoor arena camera search
 
             var camGo = new GameObject("[LR2_PreviewCaptureCamera]");
             camGo.hideFlags = HideFlags.HideAndDontSave;
@@ -343,6 +353,7 @@ namespace LR2.EditorTools
                 case "LR2_Deadsector": return -42f;
                 case "LR2_Foundry": return 128f;
                 case "LR2_TestRange": return 25f;
+                case "LR2_AimLab": return 180f;
                 default: return 35f;
             }
         }

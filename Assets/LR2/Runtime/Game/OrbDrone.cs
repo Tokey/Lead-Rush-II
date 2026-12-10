@@ -38,8 +38,61 @@ namespace LR2.Game
         private bool _dead;
         private float _baseGlow;
         private float _seed;
+        private bool _rangeTargetMode;
+        private Bounds _rangeBounds;
+        private float _rangeSpeed = 2.8f;
+        private Vector3 _rangeMoveDir;
+        private float _nextRangeDirAt;
 
         public GameObject ExplosionPrefab { get => explosionPrefab; set => explosionPrefab = value; }
+        public bool IsRangeTarget => _rangeTargetMode;
+        public float WorldRadius => 0.32f * Mathf.Max(0.1f, transform.lossyScale.x);
+        public float SpawnTime { get; private set; }
+
+        /// <summary>Configures this drone as a non-lethal AimLab range target gliding smoothly inside a bounded 3D plane.</summary>
+        public void ConfigureRangeTarget(Bounds planeBounds, float moveSpeed = 2.8f, float maxHp = 35f)
+        {
+            _rangeTargetMode = true;
+            _rangeBounds = planeBounds;
+            _rangeSpeed = Mathf.Max(0.4f, moveSpeed);
+            _rangeMoveDir = RandomRangeDir();
+            _nextRangeDirAt = Time.time + Random.Range(0.9f, 2.0f);
+            SpawnTime = Time.time;
+            transform.localScale = Vector3.one * 1.15f;
+
+            if (_self != null) _self.DisplayName = "TARGET DRONE";
+            if (_health != null)
+            {
+                _health.MaxHealth = Mathf.Max(10f, maxHp);
+                _health.Revive();
+                _health.CancelSpawnProtection(); // AimLab targets must be immediately hittable from frame 0
+            }
+            var shell = transform.Find("Shell");
+            if (shell != null)
+            {
+                var r = shell.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    var mat = new Material(r.sharedMaterial);
+                    Color cyan = new Color(0.08f, 0.86f, 1.0f, 1f);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", cyan);
+                    if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", cyan * 450f);
+                    r.material = mat;
+                }
+            }
+            if (glow != null)
+            {
+                glow.color = new Color(0.18f, 0.90f, 1.0f);
+                glow.range = 4.5f;
+                glow.intensity = _baseGlow = 1500f;
+            }
+        }
+
+        private static Vector3 RandomRangeDir()
+        {
+            Vector3 d = new Vector3(Random.Range(-1f, 1f), Random.Range(-0.55f, 0.55f), Random.Range(-0.18f, 0.18f));
+            return d.sqrMagnitude > 0.01f ? d.normalized : Vector3.right;
+        }
 
         private void Awake()
         {
@@ -50,6 +103,8 @@ namespace LR2.Game
             _self.SetAimPoints(transform, transform, transform);
             if (string.IsNullOrEmpty(_self.DisplayName) || _self.DisplayName == "Soldier") _self.DisplayName = "SEEKER DRONE";
             _health.Died += OnDied;
+            _health.CancelSpawnProtection();
+            SpawnTime = Time.time;
             if (glow != null) _baseGlow = glow.intensity;
             _seed = Random.value * 10f;
         }
@@ -62,6 +117,11 @@ namespace LR2.Game
         private void Update()
         {
             if (_dead) return;
+            if (_rangeTargetMode)
+            {
+                UpdateRangeTarget();
+                return;
+            }
             Combatant target = FindTarget(out float dist);
             Vector3 pos = transform.position;
             Vector3 desired = Vector3.zero;
@@ -107,6 +167,39 @@ namespace LR2.Game
                 float pulse = _alerted ? 0.5f + 0.5f * Mathf.Sin(Time.time * 18f) : 0.85f + 0.15f * Mathf.Sin(Time.time * 3f);
                 glow.intensity = _baseGlow * pulse * (_alerted ? 1.8f : 1f);
             }
+        }
+
+        private void UpdateRangeTarget()
+        {
+            float dt = Time.deltaTime;
+            if (Time.time >= _nextRangeDirAt)
+            {
+                _nextRangeDirAt = Time.time + Random.Range(0.85f, 1.95f);
+                _rangeMoveDir = RandomRangeDir();
+            }
+
+            Vector3 pos = transform.position;
+            Vector3 min = _rangeBounds.min;
+            Vector3 max = _rangeBounds.max;
+            if (pos.x <= min.x && _rangeMoveDir.x < 0f) _rangeMoveDir.x = Mathf.Abs(_rangeMoveDir.x);
+            else if (pos.x >= max.x && _rangeMoveDir.x > 0f) _rangeMoveDir.x = -Mathf.Abs(_rangeMoveDir.x);
+            if (pos.y <= min.y && _rangeMoveDir.y < 0f) _rangeMoveDir.y = Mathf.Abs(_rangeMoveDir.y);
+            else if (pos.y >= max.y && _rangeMoveDir.y > 0f) _rangeMoveDir.y = -Mathf.Abs(_rangeMoveDir.y);
+            if (pos.z <= min.z && _rangeMoveDir.z < 0f) _rangeMoveDir.z = Mathf.Abs(_rangeMoveDir.z);
+            else if (pos.z >= max.z && _rangeMoveDir.z > 0f) _rangeMoveDir.z = -Mathf.Abs(_rangeMoveDir.z);
+
+            Vector3 desired = _rangeMoveDir * _rangeSpeed;
+            desired.y += Mathf.Sin(Time.time * 2.4f + _seed) * 0.35f;
+            _velocity = Vector3.MoveTowards(_velocity, desired, acceleration * dt);
+            pos += _velocity * dt;
+            pos.x = Mathf.Clamp(pos.x, min.x, max.x);
+            pos.y = Mathf.Clamp(pos.y, min.y, max.y);
+            pos.z = Mathf.Clamp(pos.z, min.z, max.z);
+            transform.position = pos;
+            if (_self != null) _self.Velocity = _velocity;
+
+            if (spinner != null) spinner.Rotate(Vector3.up, spinSpeed * 1.4f * dt, Space.Self);
+            if (glow != null) glow.intensity = _baseGlow * (0.9f + 0.1f * Mathf.Sin(Time.time * 4f + _seed));
         }
 
         private Combatant FindTarget(out float bestDist)

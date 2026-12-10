@@ -28,13 +28,21 @@ namespace LR2.UI
         /// <summary>Mode changed: the menu background cuts to a matching shot.</summary>
         public Action<GameModeType> OnModeChanged;
 
+        public Action<TuringTestConfig> OnStartTuringTest;
+        public bool IsTuringMode => _activeSection == 1 && _spectateTuringMode;
+        public TuringTestTabView TuringView => _turingView;
+
         private UITheme _theme;
         private GameObject _skirmishRoot;
         private ExperimentsTabView _experimentsView;
+        private TuringTestTabView _turingView;
+        private GameObject _spectateSubBar;
         private Button _skirmishTabBtn, _spectateTabBtn, _experimentsTabBtn;
+        private Button _liveSpectateSubBtn, _turingSubBtn;
         private Button _spectatorPresetButton;
         private TMP_Text _lobbyTitle, _lobbySubtitle, _matchHeader, _startLabel;
         private int _activeSection;
+        private bool _spectateTuringMode;
         private RectTransform _content;
         private ScrollRect _scroll;
         private TMP_Text _countLabel, _summary;
@@ -59,18 +67,25 @@ namespace LR2.UI
         private static readonly Color Chip = new Color(0f, 0f, 0f, 0.42f);
         private static readonly Color[] DiffColors =
         {
-            new Color(0.62f, 0.85f, 0.55f), new Color(0.80f, 0.86f, 0.92f), new Color(1f, 0.70f, 0.32f),
-            new Color(1f, 0.38f, 0.32f), new Color(0.72f, 0.55f, 1f)
+            new Color(0.56f, 0.86f, 0.52f), new Color(0.76f, 0.84f, 0.92f), new Color(1f, 0.68f, 0.30f),
+            new Color(0.98f, 0.36f, 0.30f), new Color(1f, 0.84f, 0.22f), new Color(0.68f, 0.56f, 1f)
         };
         private static readonly Color[] ArchColors =
         {
             new Color(0.45f, 0.76f, 1.0f), new Color(0.96f, 0.42f, 0.36f),
             new Color(0.75f, 0.56f, 1.0f)
         };
-        private static readonly string[] DiffIcons = { "rank1", "rank2", "rank3", "rank4", "adaptive" };
+        private static readonly Color[] SubtypeColors =
+        {
+            new Color(0.55f, 0.78f, 0.98f), // Research
+            new Color(0.28f, 0.92f, 0.68f), // Tokey Fit
+            new Color(1.00f, 0.76f, 0.28f)  // Pro Style
+        };
+        private static readonly string[] DiffIcons = { "rank1", "rank2", "rank3", "rank4", "rank5", "adaptive" };
         private static readonly string[] ArchIcons = { "player", "robot", "brain" };
-        private static readonly string[] ModeIcons = { "tdm", "ffa", "ctf", "duel" };
-        private static readonly string[] PresetIcons = { "duel", "teams2", "teams3", "teams4", "ffa" };
+        private static readonly string[] LlmShortNames = { "OFF", "COMMANDER", "MICRO", "PILOT" };
+        private static readonly string[] ModeIcons = { "tdm", "ffa", "ctf", "duel", "drone" };
+        private static readonly string[] PresetIcons = { "duel", "teams2", "teams3", "teams4", "ffa", "drone" };
 
         public static SkirmishLobby Create(Transform parent, Func<GameModeType, MatchSettings> templateFor)
         {
@@ -130,6 +145,7 @@ namespace LR2.UI
                     SkirmishSetup.ApplyPreset(preset);
                     SkirmishSetup.PlayerSpectates = _activeSection == 1;
                     if (SkirmishSetup.PlayerSpectates) SkirmishSetup.PlayerTeam = TeamId.None;
+                    SyncMapForMode(SkirmishSetup.Mode);
                     LoadRules();
                     Rebuild();
                     OnModeChanged?.Invoke(SkirmishSetup.Mode);
@@ -164,6 +180,20 @@ namespace LR2.UI
             _experimentsView.OnBack = () => OnBack?.Invoke();
             _experimentsView.OnStartExperiment = cfg => OnStartExperiment?.Invoke(cfg);
             _experimentsView.OnModeChanged = m => OnModeChanged?.Invoke(m);
+
+            _spectateSubBar = Rect(root, "SpectateSubBar");
+            Anchor(_spectateSubBar.rectTransform(), 0.555f, 0.850f, 0.865f, 0.888f);
+            _liveSpectateSubBtn = IconBtn(_spectateSubBar.transform, "spectate", "LIVE SPECTATE", 15, () => SwitchSpectateSubMode(false), ButtonBg, Accent);
+            Anchor((RectTransform)_liveSpectateSubBtn.transform, 0f, 0f, 0.488f, 1f);
+            _turingSubBtn = IconBtn(_spectateSubBar.transform, "brain", "TURING TEST", 15, () => SwitchSpectateSubMode(true), ButtonBg, Accent);
+            Anchor((RectTransform)_turingSubBtn.transform, 0.512f, 0f, 1f, 1f);
+
+            _turingView = TuringTestTabView.Create(root);
+            _turingView.OnBack = () => OnBack?.Invoke();
+            _turingView.OnStartTuringTest = cfg => OnStartTuringTest?.Invoke(cfg);
+            _turingView.gameObject.SetActive(false);
+            _spectateSubBar.SetActive(false);
+
             SwitchSection(0);
 
             Rebuild();
@@ -176,21 +206,43 @@ namespace LR2.UI
             SwitchSection(experiments ? 2 : 0);
         }
 
+        public void SwitchSpectateSubMode(bool turingTest)
+        {
+            _spectateTuringMode = turingTest;
+            SwitchSection(1);
+        }
+
         internal void SwitchSection(int section)
         {
-            bool wasSpectating = _activeSection == 1;
+            bool wasSpectating = _activeSection == 1 && !_spectateTuringMode;
             _activeSection = Mathf.Clamp(section, 0, 2);
-            bool spectating = _activeSection == 1;
-            if (_skirmishRoot != null) _skirmishRoot.SetActive(_activeSection < 2);
+            bool spectatingSection = _activeSection == 1;
+            bool liveSpectating = spectatingSection && !_spectateTuringMode;
+            bool turingMode = spectatingSection && _spectateTuringMode;
+
+            if (_skirmishRoot != null) _skirmishRoot.SetActive(_activeSection == 0 || liveSpectating);
             if (_experimentsView != null) _experimentsView.gameObject.SetActive(_activeSection == 2);
-            if (_spectatorPresetButton != null) _spectatorPresetButton.gameObject.SetActive(spectating);
-            SkirmishSetup.PlayerSpectates = spectating;
-            if (spectating) SkirmishSetup.PlayerTeam = TeamId.None;
+            if (_turingView != null) _turingView.gameObject.SetActive(turingMode);
+            if (_spectateSubBar != null) _spectateSubBar.SetActive(spectatingSection);
+            if (_spectatorPresetButton != null) _spectatorPresetButton.gameObject.SetActive(liveSpectating);
+
+            SkirmishSetup.PlayerSpectates = liveSpectating;
+            if (liveSpectating) SkirmishSetup.PlayerTeam = TeamId.None;
             else if (_activeSection == 0 && TeamsMatter) SkirmishSetup.PlayerTeam = TeamId.Alpha;
-            if (_activeSection == 1)
+
+            if (_lobbySubtitle != null)
+                Anchor(_lobbySubtitle.rectTransform, 0.136f, 0.854f, spectatingSection ? 0.545f : 0.865f, 0.888f);
+
+            if (turingMode)
+            {
+                _lobbyTitle.text = "TURING TEST";
+                _lobbySubtitle.text = "BLIND PLAYBACK VS AI EVALUATION  ·  PRACTICE + SCORECARD";
+                _turingView?.RefreshView();
+            }
+            else if (liveSpectating)
             {
                 _lobbyTitle.text = "SPECTATE MATCH";
-                _lobbySubtitle.text = "BUILD THE SAME MATCH AS SKIRMISH  ·  SET THE ROSTER, MODE, MAP & RULES";
+                _lobbySubtitle.text = "LIVE AI VS AI SPECTATOR  ·  ROSTER, MAP & RULES";
                 _matchHeader.text = "SPECTATE MATCH";
                 _startLabel.text = "WATCH MATCH";
             }
@@ -201,10 +253,12 @@ namespace LR2.UI
                 _matchHeader.text = "MATCH";
                 _startLabel.text = "START";
             }
-            if (wasSpectating != spectating && _content != null) Rebuild();
+            if (wasSpectating != liveSpectating && _content != null) Rebuild();
             StyleTabBtn(_skirmishTabBtn, _activeSection == 0);
             StyleTabBtn(_spectateTabBtn, _activeSection == 1);
             StyleTabBtn(_experimentsTabBtn, _activeSection == 2);
+            StyleTabBtn(_liveSpectateSubBtn, liveSpectating);
+            StyleTabBtn(_turingSubBtn, turingMode);
             RefreshCanvasText();
         }
 
@@ -266,17 +320,19 @@ namespace LR2.UI
             var panel = Img(root, "Roster", Panel);
             Anchor(panel.rectTransform, 0.135f, 0.125f, 0.567f, 0.76f);
             var pr = panel.rectTransform;
+            AddAccentTopBar(pr, Accent);
 
             Icon(pr, "tdm", Accent, 0.025f, 0.915f, 0.07f, 0.985f);
             _countLabel = Label(pr, "", 26, Text, true);
             Anchor(_countLabel.rectTransform, 0.08f, 0.912f, 0.37f, 0.988f);
             Stepper(pr, 0.38f, 0.918f, 0.65f, 0.982f, () => AllArchetypeLabel(), d =>
             {
-                int cur = SkirmishSetup.Bots.Count > 0 ? Mathf.Clamp((int)SkirmishSetup.Bots[0].archetype, 0, SkirmishSetup.ArchetypeNames.Length - 1) : 0;
+                int cur = SkirmishSetup.Bots.Count > 0 ? SkirmishSetup.Bots[0].TopTypeIndex : 0;
                 int next = (cur + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
-                foreach (var b in SkirmishSetup.Bots) b.archetype = (BotArchetype)next;
+                foreach (var b in SkirmishSetup.Bots) b.SetTopType(next);
+                if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = 1;
                 Rebuild();
-            }, null, () => SkirmishSetup.Bots.Count > 0 ? ArchIcons[Mathf.Clamp((int)SkirmishSetup.Bots[0].archetype, 0, ArchIcons.Length - 1)] : null);
+            }, null, () => SkirmishSetup.Bots.Count > 0 ? ArchIcons[SkirmishSetup.Bots[0].TopTypeIndex] : null);
             Stepper(pr, 0.66f, 0.918f, 0.975f, 0.982f, () => AllDifficultyLabel(), d =>
             {
                 int cur = SkirmishSetup.Bots.Count > 0 ? SkirmishSetup.Bots[0].difficulty : 1;
@@ -284,7 +340,7 @@ namespace LR2.UI
                 foreach (var b in SkirmishSetup.Bots) b.difficulty = next;
                 LR2Settings.BotDifficulty = next; // B136: the lobby owns bot difficulty (the Settings panel no longer has its own copy)
                 Rebuild();
-            }, null, () => SkirmishSetup.Bots.Count > 0 ? DiffIcons[Mathf.Clamp(SkirmishSetup.Bots[0].difficulty, 0, 4)] : null);
+            }, null, () => SkirmishSetup.Bots.Count > 0 ? DiffIcons[Mathf.Clamp(SkirmishSetup.Bots[0].difficulty, 0, DiffIcons.Length - 1)] : null);
 
             foreach (var (text, x) in new[] { ("SLOT", 0.04f), ("TYPE", 0.25f), ("DIFFICULTY", 0.48f), ("TEAM", 0.72f) })
             {
@@ -335,6 +391,7 @@ namespace LR2.UI
             var panel = Img(root, "Match", Panel);
             Anchor(panel.rectTransform, 0.577f, 0.125f, 0.865f, 0.76f);
             var pr = panel.rectTransform;
+            AddAccentTopBar(pr, new Color(0.38f, 0.80f, 0.96f, 1f));
             Icon(pr, "mode", Accent, 0.04f, 0.915f, 0.12f, 0.985f);
             _matchHeader = Label(pr, "MATCH", 25, Text, true);
             Anchor(_matchHeader.rectTransform, 0.14f, 0.912f, 0.9f, 0.988f);
@@ -342,10 +399,10 @@ namespace LR2.UI
             float y = 0.905f;
             void Row(Func<string> icon, Func<string> label, Func<string> value, Action<int> step, Func<string> valueIcon = null)
             {
-                y -= 0.085f;
-                var rowIcon = Icon(pr, icon(), Dim, 0.05f, y + 0.052f, 0.1f, y + 0.082f);
-                var l = Label(pr, label(), 16, Dim);
-                Anchor(l.rectTransform, 0.115f, y + 0.050f, 0.95f, y + 0.084f);
+                y -= 0.073f;
+                var rowIcon = Icon(pr, icon(), Dim, 0.05f, y + 0.044f, 0.1f, y + 0.070f);
+                var l = Label(pr, label(), 15, Dim);
+                Anchor(l.rectTransform, 0.115f, y + 0.043f, 0.95f, y + 0.072f);
                 _refresh.Add(() =>
                 {
                     if (l != null) l.text = label();
@@ -355,12 +412,15 @@ namespace LR2.UI
                         rowIcon.enabled = rowIcon.sprite != null;
                     }
                 });
-                Stepper(pr, 0.045f, y, 0.955f, y + 0.050f, value, step, null, valueIcon);
+                Stepper(pr, 0.045f, y, 0.955f, y + 0.043f, value, step, null, valueIcon);
             }
             Row(() => "mode", () => "MODE", () => SkirmishSetup.ModeNames[ModeIndex()], d =>
             {
                 int i = (ModeIndex() + d + SkirmishSetup.Modes.Length) % SkirmishSetup.Modes.Length;
                 SkirmishSetup.Mode = SkirmishSetup.Modes[i];
+                SyncMapForMode(SkirmishSetup.Mode);
+                if (SkirmishSetup.Mode == GameModeType.AimLab && SkirmishSetup.Bots.Count == 0)
+                    SkirmishSetup.Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.Alpha });
                 LoadRules(); Rebuild(); OnModeChanged?.Invoke(SkirmishSetup.Mode);
             }, () => ModeIcons[ModeIndex()]);
             Row(() => "map", () => "MAP", () => LR2Session.MapDisplayNames[LR2Session.SelectedMapIndex].ToUpperInvariant(), d =>
@@ -369,10 +429,10 @@ namespace LR2.UI
                 LR2Session.SelectedMapIndex = (LR2Session.SelectedMapIndex + d + n) % n;
                 Rebuild();
             });
-            y -= 0.125f;
+            y -= 0.098f;
             _preview = Img(pr, "MapPreview", Color.white);
             _preview.preserveAspect = false;
-            Anchor(_preview.rectTransform, 0.05f, y + 0.008f, 0.95f, y + 0.120f);
+            Anchor(_preview.rectTransform, 0.05f, y + 0.005f, 0.95f, y + 0.093f);
             Row(() => "score", () => "SCORE LIMIT", () => $"{_rules.scoreLimit}", d => { _rules.scoreLimit += d * (_rules.scoreLimit < 10 ? 1 : 5); SaveRules(); });
             Row(() => "clock", () => "TIME LIMIT", () => _rules.timeLimitSeconds <= 0f ? "NONE" : $"{Mathf.RoundToInt(_rules.timeLimitSeconds / 60f)} MIN",
                 d => { _rules.timeLimitSeconds = Mathf.Max(60f, _rules.timeLimitSeconds + d * 60f); SaveRules(); });
@@ -418,6 +478,8 @@ namespace LR2.UI
                     Rebuild();
                 }
             });
+            Row(() => "brain", () => "LLM BOT MODE", () => LlmShortNames[Mathf.Clamp(LR2Settings.LlmMode, 0, LlmShortNames.Length - 1)],
+                d => { LR2Settings.LlmMode = (LR2Settings.LlmMode + d + LlmShortNames.Length) % LlmShortNames.Length; Rebuild(); });
 
             var opt = IconBtn(pr, "gear", "OPTIONS", 21, () => OnOptions?.Invoke(), ButtonBg, Text);
             Anchor((RectTransform)opt.transform, 0.045f, 0.012f, 0.49f, 0.088f);
@@ -464,11 +526,23 @@ namespace LR2.UI
         private string Summary()
         {
             int bots = SkirmishSetup.Bots.Count;
+            if (SkirmishSetup.Mode == GameModeType.AimLab)
+                return _activeSection == 1
+                    ? "SPECTATING  ·  AIM LAB DRONE SHOOTOUT  ·  BOT VS BOT"
+                    : "YOU VS RIVAL BOT  ·  AIM LAB DRONE SHOOTOUT  ·  NO MOVEMENT";
             if (_activeSection == 1) return $"SPECTATING  ·  {SkirmishSetup.ModeNames[ModeIndex()]}  ·  {bots} BOTS";
             if (!SkirmishSetup.IsTeamGame) return $"YOU  ·  FREE FOR ALL  ·  {bots} BOTS";
             int teams = SkirmishSetup.TeamCount;
             string kind = teams >= 4 ? "4-WAY" : teams == 3 ? "3-WAY" : teams == 2 ? "2 TEAMS" : "1 TEAM";
             return $"YOU  ·  {kind} {SkirmishSetup.ModeNames[ModeIndex()]}  ·  {bots} BOTS";
+        }
+
+        private static void SyncMapForMode(GameModeType mode)
+        {
+            int aimIdx = Array.IndexOf(LR2Session.MapScenes, "LR2_AimLab");
+            if (aimIdx < 0) return;
+            if (mode == GameModeType.AimLab) LR2Session.SelectedMapIndex = aimIdx;
+            else if (LR2Session.SelectedMapIndex == aimIdx) LR2Session.SelectedMapIndex = 0;
         }
 
         private RectTransform Row(Color strip)
@@ -490,11 +564,12 @@ namespace LR2.UI
             Icon(r, "player", TeamUtil.FriendlyColor, 0.025f, 0.2f, 0.068f, 0.8f);
             var name = Label(r, $"YOU  <color=#{Hex(Dim)}><size=72%>{LR2Settings.PlayerName}</size></color>", 26, Text, true);
             Anchor(name.rectTransform, 0.075f, 0f, 0.56f, 1f);
+            bool aimLab = SkirmishSetup.Mode == GameModeType.AimLab;
             bool teamMode = TeamsMatter;
-            if (teamMode) SkirmishSetup.PlayerTeam = TeamId.Alpha;
-            Color c = teamMode ? TeamUtil.FriendlyColor : Dim;
-            Icon(r, teamMode ? "shield" : "ffa", c, 0.672f, 0.22f, 0.71f, 0.78f);
-            var t = Label(r, teamMode ? "ALPHA · YOU" : "FREE FOR ALL", 17, c, true);
+            if (teamMode || aimLab) SkirmishSetup.PlayerTeam = TeamId.Alpha;
+            Color c = (teamMode || aimLab) ? TeamUtil.FriendlyColor : Dim;
+            Icon(r, aimLab ? "drone" : (teamMode ? "shield" : "ffa"), c, 0.672f, 0.22f, 0.71f, 0.78f);
+            var t = Label(r, aimLab ? "LANE 1 · YOU" : (teamMode ? "ALPHA · YOU" : "FREE FOR ALL"), 17, c, true);
             Anchor(t.rectTransform, 0.72f, 0f, 0.97f, 1f);
         }
 
@@ -504,15 +579,58 @@ namespace LR2.UI
             bool teams = TeamsMatter;
             Color rowCol = teams && bot.team != TeamId.None ? TeamUtil.TeamColor(bot.team) : TeamUtil.EnemyColor; // FFA bots are red in the match too
             var r = Row(rowCol);
+            var le = r.GetComponent<LayoutElement>();
+            if (le != null) le.preferredHeight = 76f;
             Icon(r, "bot", rowCol, 0.025f, 0.22f, 0.068f, 0.78f);
             var name = Label(r, $"<color=#{Hex(Dim)}>{index + 1:00}</color>  BOT", 22, Text);
             Anchor(name.rectTransform, 0.075f, 0f, 0.215f, 1f);
-            int a0 = Mathf.Clamp((int)bot.archetype, 0, ArchColors.Length - 1);
-            Stepper(r, 0.22f, 0.14f, 0.435f, 0.86f, () => SkirmishSetup.ArchetypeNames[a0], d =>
+            int a0 = bot.TopTypeIndex;
+            if (a0 == 0)
             {
-                bot.archetype = (BotArchetype)((a0 + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length);
-                Rebuild();
-            }, ArchColors[a0], () => ArchIcons[a0]);
+                // Top-level HUMAN with selectable Subtype pill directly underneath (RESEARCH / TOKEY FIT / PRO STYLE)
+                Stepper(r, 0.22f, 0.52f, 0.435f, 0.92f, () => SkirmishSetup.ArchetypeNames[a0], d =>
+                {
+                    int next = (a0 + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
+                    bot.SetTopType(next);
+                    if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = 1;
+                    Rebuild();
+                }, ArchColors[a0], () => ArchIcons[a0]);
+                int st = Mathf.Clamp((int)bot.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
+                Stepper(r, 0.22f, 0.07f, 0.435f, 0.47f, () => SkirmishSetup.HumanSubtypeNames[st], d =>
+                {
+                    int next = (st + d + SkirmishSetup.HumanSubtypeNames.Length) % SkirmishSetup.HumanSubtypeNames.Length;
+                    bot.humanSubtype = (HumanBotSubtype)next;
+                    bot.archetype = bot.ResolvedArchetype;
+                    Rebuild();
+                }, SubtypeColors[st], () => st == 0 ? "book" : "star");
+            }
+            else if (a0 == 2)
+            {
+                // Top-level LLM with quick LLM Mode selector right below
+                Stepper(r, 0.22f, 0.52f, 0.435f, 0.92f, () => SkirmishSetup.ArchetypeNames[a0], d =>
+                {
+                    int next = (a0 + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
+                    bot.SetTopType(next);
+                    Rebuild();
+                }, ArchColors[a0], () => ArchIcons[a0]);
+                int lm = Mathf.Clamp(LR2Settings.LlmMode <= 0 ? 1 : LR2Settings.LlmMode, 1, LlmShortNames.Length - 1);
+                Stepper(r, 0.22f, 0.07f, 0.435f, 0.47f, () => LlmShortNames[lm], d =>
+                {
+                    int next = 1 + ((lm - 1 + d + 3) % 3);
+                    LR2Settings.LlmMode = next;
+                    Rebuild();
+                }, ArchColors[2]);
+            }
+            else
+            {
+                Stepper(r, 0.22f, 0.14f, 0.435f, 0.86f, () => SkirmishSetup.ArchetypeNames[a0], d =>
+                {
+                    int next = (a0 + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
+                    bot.SetTopType(next);
+                    if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = 1;
+                    Rebuild();
+                }, ArchColors[a0], () => ArchIcons[a0]);
+            }
             int d0 = Mathf.Clamp(bot.difficulty, 0, DiffColors.Length - 1);
             Stepper(r, 0.442f, 0.14f, 0.658f, 0.86f, () => SkirmishSetup.DifficultyNames[d0], d =>
             {
@@ -524,14 +642,15 @@ namespace LR2.UI
             Anchor((RectTransform)x.transform, 0.935f, 0.16f, 0.995f, 0.84f);
         }
 
-        private bool TeamsMatter => SkirmishSetup.Mode != GameModeType.FreeForAll && SkirmishSetup.Mode != GameModeType.Duel;
+        private bool TeamsMatter => SkirmishSetup.Mode != GameModeType.FreeForAll && SkirmishSetup.Mode != GameModeType.Duel && SkirmishSetup.Mode != GameModeType.AimLab;
 
         private void TeamStepper(RectTransform r, Func<TeamId> get, Action<TeamId> set)
         {
             if (!TeamsMatter)
             {
-                Icon(r, "ffa", TeamUtil.EnemyColor, 0.672f, 0.24f, 0.71f, 0.76f);
-                var ffa = Label(r, "FREE FOR ALL", 16, Dim);
+                bool aimLab = SkirmishSetup.Mode == GameModeType.AimLab;
+                Icon(r, aimLab ? "drone" : "ffa", aimLab ? Accent : TeamUtil.EnemyColor, 0.672f, 0.24f, 0.71f, 0.76f);
+                var ffa = Label(r, aimLab ? "RIVAL · DRONES" : "FREE FOR ALL", 16, aimLab ? Accent : Dim);
                 Anchor(ffa.rectTransform, 0.72f, 0f, 0.93f, 1f);
                 return;
             }
@@ -592,9 +711,9 @@ namespace LR2.UI
         private string AllArchetypeLabel()
         {
             if (SkirmishSetup.Bots.Count == 0) return "-";
-            var a = SkirmishSetup.Bots[0].archetype;
-            foreach (var b in SkirmishSetup.Bots) if (b.archetype != a) return "MIXED";
-            return SkirmishSetup.ArchetypeNames[Mathf.Clamp((int)a, 0, SkirmishSetup.ArchetypeNames.Length - 1)];
+            int a = SkirmishSetup.Bots[0].TopTypeIndex;
+            foreach (var b in SkirmishSetup.Bots) if (b.TopTypeIndex != a) return "MIXED";
+            return SkirmishSetup.ArchetypeNames[a];
         }
 
         private string AllDifficultyLabel()
@@ -602,7 +721,7 @@ namespace LR2.UI
             if (SkirmishSetup.Bots.Count == 0) return "-";
             int d = SkirmishSetup.Bots[0].difficulty;
             foreach (var b in SkirmishSetup.Bots) if (b.difficulty != d) return "MIXED";
-            return SkirmishSetup.DifficultyNames[Mathf.Clamp(d, 0, 4)];
+            return SkirmishSetup.DifficultyNames[Mathf.Clamp(d, 0, SkirmishSetup.DifficultyNames.Length - 1)];
         }
 
         private int ModeIndex() => Mathf.Max(0, Array.IndexOf(SkirmishSetup.Modes, SkirmishSetup.Mode));
@@ -804,6 +923,13 @@ namespace LR2.UI
             var img = go.GetComponent<Image>();
             img.color = color;
             return img;
+        }
+
+        private static void AddAccentTopBar(RectTransform panel, Color color)
+        {
+            var bar = Img(panel, "TopAccent", new Color(color.r, color.g, color.b, 0.85f));
+            bar.raycastTarget = false;
+            Anchor(bar.rectTransform, 0f, 0.993f, 1f, 1f);
         }
 
         private static GameObject Rect(Transform parent, string name)

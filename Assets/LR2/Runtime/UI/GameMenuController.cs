@@ -120,7 +120,13 @@ namespace LR2.UI
         {
             Time.timeScale = 1f;
             AudioListener.pause = false;
-            if (ExperimentSessionRunner.IsSessionActive)
+            if (TuringTestRunner.IsSessionActive)
+            {
+                if (_nextActionTriggered) return;
+                _nextActionTriggered = true;
+                TuringTestRunner.AbortSession();
+            }
+            else if (ExperimentSessionRunner.IsSessionActive)
             {
                 if (_nextActionTriggered) return;
                 _nextActionTriggered = true;
@@ -165,7 +171,8 @@ namespace LR2.UI
                 else Pause();
             }
 
-            bool tab = kb != null && kb.tabKey.isPressed && !IsPaused && !ended;
+            bool blindTuring = TuringTestRunner.IsBlindActive;
+            bool tab = kb != null && kb.tabKey.isPressed && !IsPaused && !ended && !blindTuring;
             Show(scoreboardPanel, tab);
             if (tab) FillScoreboard(scoreboardBody);
 
@@ -182,6 +189,12 @@ namespace LR2.UI
                 if (AudioListener.pause) AudioListener.pause = false;
                 if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
                 if (!Cursor.visible) Cursor.visible = true;
+
+                if (TuringTestRunner.IsSessionActive)
+                {
+                    if (endPanel != null && endPanel.alpha > 0.01f) Show(endPanel, false);
+                    return;
+                }
 
                 if (!LR2.World.ExperimentTelemetryRecorder.IsIdleOrSaveComplete) return;
                 if (_endShownAt < 0f) _endShownAt = Time.unscaledTime;

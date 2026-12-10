@@ -58,10 +58,14 @@ namespace LR2.Combat
         }
         public bool IsAlive { get; private set; } = true;
         public bool IsInvulnerable => Time.time < _invulnerableUntil;
+        public float InvulnerableRemaining => Mathf.Max(0f, _invulnerableUntil - Time.time);
         public float LastDamageTime { get; private set; } = -999f;
         public DamageInfo LastDamage { get; private set; }
         public Combatant Owner { get; private set; }
         public bool CanBeDamaged => IsAlive && !IsInvulnerable;
+
+        /// <summary>Raised when a hostile attack is absorbed by spawn protection.</summary>
+        public event Action<DamageInfo> SpawnShieldBlocked;
 
         private float _invulnerableUntil;
         private bool _regenActive;
@@ -71,6 +75,12 @@ namespace LR2.Combat
         {
             get => maxHealth;
             set { maxHealth = Mathf.Max(1f, value); Current = Mathf.Min(Current, maxHealth); }
+        }
+
+        public void SetHealthAndArmorForReplay(float hp, float armor)
+        {
+            Current = Mathf.Clamp(hp, 0f, maxHealth);
+            Armor = Mathf.Clamp(armor, 0f, maxArmor);
         }
 
         public bool Regenerate { get => regenerate; set => regenerate = value; }
@@ -106,9 +116,31 @@ namespace LR2.Combat
 
         public float ApplyDamage(ref DamageInfo info)
         {
+            if (LR2.World.TelemetryMatchReplayer.IsPlaying) return 0f;
             if (!IsAlive || info.amount <= 0f) return 0f;
             bool environmental = info.type == DamageType.Suicide || info.type == DamageType.Environment || info.type == DamageType.Fall;
-            if (IsInvulnerable && !environmental) return 0f;
+            if (IsInvulnerable && !environmental)
+            {
+                if (info.attacker != null && Owner != null && info.attacker != Owner &&
+                    (allowFriendlyFire || TeamUtil.AreHostile(info.attacker, Owner)))
+                {
+                    info.victim = Owner;
+                    SpawnShieldBlocked?.Invoke(info);
+                    GameEvents.RaiseHit(new HitEvent
+                    {
+                        attacker = info.attacker,
+                        victim = Owner,
+                        damage = 0f,
+                        blockedBySpawnShield = true,
+                        zone = info.zone,
+                        type = info.type,
+                        killed = false,
+                        point = info.point,
+                        direction = info.direction
+                    });
+                }
+                return 0f;
+            }
 
             if (info.attacker != null && Owner != null)
             {

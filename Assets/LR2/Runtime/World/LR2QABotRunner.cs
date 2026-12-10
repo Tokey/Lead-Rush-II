@@ -1318,7 +1318,7 @@ namespace LR2.World
 
             // 2. Verify BotController generates pure human mouse deltas (never absoluteLook teleport) & supports Adaptive difficulty
             int prevDiff = LR2Settings.BotDifficulty;
-            LR2Settings.BotDifficulty = 4; // Adaptive
+            LR2Settings.BotDifficulty = 5; // Adaptive (index 5 since the Dec 7 God tier took 4)
             AI.BotController testBot = null;
             foreach (var b in FindObjectsByType<AI.BotController>())
                 if (b != null && b.Soldier != null && b.Soldier != player) { testBot = b; break; }

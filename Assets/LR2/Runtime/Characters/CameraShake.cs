@@ -241,8 +241,13 @@ namespace LR2.Characters
                 _jolt += _joltVel * h;
             }
 
-            // landing: the view camera's fall speed drops to ~0 within a frame (ignores teleports and respawns)
-            if (ResolveActiveViewer(out _, out var cam) && cam != null)
+            // landing: the view camera's fall speed drops to ~0 within a frame (ignores teleports, respawns, and killcam scrubs)
+            if (LR2.World.KillcamDirector.IsPlaying)
+            {
+                _havePrevY = false;
+                _prevVy = 0f;
+            }
+            else if (ResolveActiveViewer(out _, out var cam) && cam != null)
             {
                 float y = cam.transform.position.y;
                 if (_havePrevY)

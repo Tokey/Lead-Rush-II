@@ -288,7 +288,7 @@ namespace LR2.UI
             if (isGameplay)
             {
                 float waitSpawn = Time.unscaledTime + 3.0f;
-                while (Combatant.FindLocalPlayer() == null && Time.unscaledTime < waitSpawn)
+                while (Combatant.FindLocalPlayer() == null && Combatant.All.Count == 0 && Time.unscaledTime < waitSpawn)
                     yield return null;
             }
 

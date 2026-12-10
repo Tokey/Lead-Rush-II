@@ -40,25 +40,25 @@ MonoBehaviour:
   effectiveRange: 45
   penetrationDepth: 0.25
   penetrationDamageScale: 0.65
-  sprintToFireTime: 0.21
-  adsTime: 0.19
+  sprintToFireTime: 0.2
+  adsTime: 0.18
   adsFovMultiplier: 0.66
   equipTime: 0.55
   reloadTime: 2.2
   emptyReloadTime: 2.7
-  hipSpread: 3
-  adsSpread: 0.06
+  hipSpread: 2.8
+  adsSpread: 0.04
   moveSpreadAdd: 1.6
   airSpreadAdd: 5
   crouchSpreadMultiplier: 0.75
   bloomPerShot: 0.4
   maxBloom: 2.8
   bloomRecovery: 7
-  cameraKick: {x: 0.24, y: 0.12}
-  adsKickMultiplier: 0.5
-  recoilPatternScale: 0.5
-  recoilPatternHorizontalScale: 0.4
-  adsRecoilMultiplier: 0.6
+  cameraKick: {x: 0.14, y: 0.07}
+  adsKickMultiplier: 0.45
+  recoilPatternScale: 0.3
+  recoilPatternHorizontalScale: 0.28
+  adsRecoilMultiplier: 0.48
   audibleRadius: 70
   suppressed: 0
   audio: {fileID: 11400000, guid: fbb5f2704b5ed194abc150a03265baa2, type: 2}

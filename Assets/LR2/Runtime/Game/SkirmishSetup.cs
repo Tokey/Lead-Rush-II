@@ -10,10 +10,26 @@ namespace LR2.Game
     [Serializable]
     public class SkirmishBot
     {
-        public BotArchetype archetype = BotArchetype.HumanLike;
-        [Tooltip("0 Recruit, 1 Regular, 2 Hardened, 3 Veteran, 4 Adaptive.")]
+        public BotArchetype archetype = BotArchetype.HumanFitted;
+        public HumanBotSubtype humanSubtype = HumanBotSubtype.TokeyFit;
+        [Tooltip("0 Recruit, 1 Regular, 2 Hardened, 3 Veteran, 4 God, 5 Adaptive.")]
         public int difficulty = 1;
         public TeamId team = TeamId.Bravo;
+
+        public int TopTypeIndex => (archetype == BotArchetype.HumanLike || archetype == BotArchetype.HumanFitted)
+            ? 0 : (archetype == BotArchetype.DumbRobotic ? 1 : 2);
+
+        public BotArchetype ResolvedArchetype => TopTypeIndex == 0
+            ? (humanSubtype == HumanBotSubtype.Research ? BotArchetype.HumanLike : BotArchetype.HumanFitted)
+            : archetype;
+
+        public void SetTopType(int topIndex)
+        {
+            int ti = ((topIndex % 3) + 3) % 3;
+            if (ti == 0) archetype = humanSubtype == HumanBotSubtype.Research ? BotArchetype.HumanLike : BotArchetype.HumanFitted;
+            else if (ti == 1) archetype = BotArchetype.DumbRobotic;
+            else archetype = BotArchetype.LlmEnhanced;
+        }
     }
 
     /// <summary>
@@ -23,13 +39,14 @@ namespace LR2.Game
     public static class SkirmishSetup
     {
         public const int MaxBots = 20;
-        public static readonly string[] DifficultyNames = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "ADAPTIVE" };
+        public static readonly string[] DifficultyNames = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
         public static readonly string[] ArchetypeNames = { "HUMAN", "DUMB", "LLM" };
+        public static readonly string[] HumanSubtypeNames = { "RESEARCH", "TOKEY FIT", "PRO STYLE" };
         public static readonly TeamId[] TeamChoices = { TeamId.None, TeamId.Alpha, TeamId.Bravo, TeamId.Charlie, TeamId.Delta };
         public static readonly GameModeType[] Modes =
-            { GameModeType.TeamDeathmatch, GameModeType.FreeForAll, GameModeType.CaptureTheFlag, GameModeType.Duel };
-        public static readonly string[] ModeNames = { "TEAM DEATHMATCH", "FREE FOR ALL", "CAPTURE THE FLAG", "1V1 DUEL" };
-        public static readonly string[] Presets = { "1V1", "2 TEAMS", "3-WAY", "4-WAY", "FFA" };
+            { GameModeType.TeamDeathmatch, GameModeType.FreeForAll, GameModeType.CaptureTheFlag, GameModeType.Duel, GameModeType.AimLab };
+        public static readonly string[] ModeNames = { "TEAM DEATHMATCH", "FREE FOR ALL", "CAPTURE THE FLAG", "1V1 DUEL", "AIM LAB" };
+        public static readonly string[] Presets = { "1V1", "2 TEAMS", "3-WAY", "4-WAY", "FFA", "AIM LAB" };
 
         /// <summary>True from the lobby's START until the menu loads again: MatchManager spawns from these slots.</summary>
         public static bool Active;
@@ -41,7 +58,7 @@ namespace LR2.Game
         public static GameModeType Mode = GameModeType.TeamDeathmatch;
         public static readonly List<SkirmishBot> Bots = new List<SkirmishBot>();
 
-        private const string Key = "LR2.v1.Skirmish";
+        private const string Key = "LR2.v2.Skirmish";
 
         [Serializable]
         private class Saved
@@ -57,7 +74,7 @@ namespace LR2.Game
         {
             get
             {
-                if (Mode == GameModeType.FreeForAll || Mode == GameModeType.Duel || Mode == GameModeType.FreeForAllCaptureTheFlag) return false;
+                if (Mode == GameModeType.FreeForAll || Mode == GameModeType.Duel || Mode == GameModeType.FreeForAllCaptureTheFlag || Mode == GameModeType.AimLab) return false;
                 if (!PlayerSpectates && PlayerTeam != TeamId.None) return true;
                 foreach (var b in Bots) if (b.team != TeamId.None) return true;
                 return false;
@@ -93,14 +110,20 @@ namespace LR2.Game
                         if (s.bots != null)
                             foreach (var b in s.bots)
                                 if (Bots.Count < MaxBots && b != null)
-                                    Bots.Add(new SkirmishBot
+                                {
+                                    var st = (HumanBotSubtype)Mathf.Clamp((int)b.humanSubtype, 0, HumanSubtypeNames.Length - 1);
+                                    if (b.archetype == BotArchetype.HumanLike && b.humanSubtype == HumanBotSubtype.TokeyFit)
+                                        st = HumanBotSubtype.Research;
+                                    var slot = new SkirmishBot
                                     {
-                                        archetype = b.archetype == BotArchetype.HumanFitted
-                                            ? BotArchetype.HumanLike
-                                            : (BotArchetype)Mathf.Clamp((int)b.archetype, 0, ArchetypeNames.Length - 1),
-                                        difficulty = Mathf.Clamp(b.difficulty, 0, 4),
+                                        archetype = (BotArchetype)Mathf.Clamp((int)b.archetype, 0, 3),
+                                        humanSubtype = st,
+                                        difficulty = Mathf.Clamp(b.difficulty, 0, DifficultyNames.Length - 1),
                                         team = b.team
-                                    });
+                                    };
+                                    slot.archetype = slot.ResolvedArchetype;
+                                    Bots.Add(slot);
+                                }
                     }
                 }
                 catch (Exception) { Bots.Clear(); }
@@ -119,7 +142,7 @@ namespace LR2.Game
         {
             Bots.Clear();
             PlayerSpectates = false;
-            void Add(TeamId t, int d, int n) { for (int i = 0; i < n && Bots.Count < MaxBots; i++) Bots.Add(new SkirmishBot { team = t, difficulty = d }); }
+            void Add(TeamId t, int d, int n) { for (int i = 0; i < n && Bots.Count < MaxBots; i++) Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, team = t, difficulty = d }); }
             switch (preset)
             {
                 case "1V1":
@@ -132,6 +155,8 @@ namespace LR2.Game
                     Add(TeamId.Alpha, 1, 2); Add(TeamId.Bravo, 1, 3); Add(TeamId.Charlie, 1, 3); Add(TeamId.Delta, 1, 3); break;
                 case "FFA":
                     Mode = GameModeType.FreeForAll; PlayerTeam = TeamId.None; Add(TeamId.None, 1, 7); break;
+                case "AIM LAB":
+                    Mode = GameModeType.AimLab; PlayerTeam = TeamId.Alpha; Add(TeamId.Alpha, 1, 1); break;
                 case "AI VS AI":
                     // difficulty test bench: four Veterans against four Regulars, watched from the spectator camera
                     Mode = GameModeType.TeamDeathmatch; PlayerSpectates = true; PlayerTeam = TeamId.None;

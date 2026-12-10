@@ -720,12 +720,12 @@ namespace LR2.EditorTools
             // ADS times (11-27, "fast paced shooter, ADS time cannot be sluggish"): about 30 % shorter than before. Rifles keep
             // sprint-to-fire just above the ADS time, so a soldier aimed in out of a sprint can shoot as the sight arrives; the
             // pistol is ready to fire a little before its sight is (0.10 vs 0.11 s), as it was before.
-            public float hip = 2.6f, ads = 0.06f, adsTime = 0.15f, sprintToFire = 0.17f, adsFov = 0.72f;
+            public float hip = 2.6f, ads = 0.035f, adsTime = 0.15f, sprintToFire = 0.17f, adsFov = 0.72f;
             public int mag = 30, reserve = 120, maxReserve = 210;
             public bool auto = true, akMaterials;
-            public Vector2 kick = new Vector2(0.12f, 0.06f);
-            // Kinemation demo recoil patterns climb 3-4 deg/shot; scale to ~1-1.3 deg (hip). ADS multiplies pattern + kick.
-            public float pattern = 0.33f, patternH = 0.3f, adsRecoil = 0.55f, adsKick = 0.5f;
+            public Vector2 kick = new Vector2(0.09f, 0.05f);
+            // Controllable modern shooter recoil curves (balanced across 5.56 / 5.45 / 7.62x51 / .45 ACP)
+            public float pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f, adsKick = 0.45f;
             // B49 / B26 (D63): Per-gun hand offsets in weapon space (x right, y up, z forward).
             public Vector3 rightGripOffset = new Vector3(0.002f, -0.012f, -0.038f);
             public Vector3 leftGripOffset = new Vector3(0f, -0.036f, 0f);
@@ -737,21 +737,23 @@ namespace LR2.EditorTools
         {
             // B55/B49/B26(D63): LeadRushHDRP default MK18 Mod 1 (clean, attachment-free iron-sight primary) is Slot 0 default; AK-12 remains selectable alongside Mk23 sidearm.
             new WeaponSpec { id = "Mk18", display = "MK18", source = DemoDir + "/Prefabs/Mk18/Mk18_Scriptable.prefab", audio = "M4", akMaterials = true,
-                             rpm = 700f, near = 37.5f, mid = 33.4f, far = 21.5f, range = 28f, hip = 2.0f, adsTime = 0.14f, sprintToFire = 0.16f, kick = new Vector2(0.1f, 0.06f),
-                             pattern = 0.3f, adsRecoil = 0.50f, rightGripOffset = new Vector3(-0.004f, -0.022f, 0.012f), leftGripOffset = new Vector3(0f, -0.036f, 0f) }, // B47: 5.56 recoils less than 5.45 in ADS
+                             rpm = 700f, near = 37.5f, mid = 33.4f, far = 21.5f, range = 28f, hip = 2.0f, ads = 0.03f, adsTime = 0.14f, sprintToFire = 0.16f, kick = new Vector2(0.08f, 0.045f),
+                             pattern = 0.27f, patternH = 0.25f, adsRecoil = 0.46f, rightGripOffset = new Vector3(-0.004f, -0.022f, 0.012f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
             new WeaponSpec { id = "Mk23", display = "MK23", source = DemoDir + "/Prefabs/Humanoid/Mk23Mod0_Scriptable_Humanoid.prefab", audio = "Pistol",
                              robotSource = DemoDir + "/Prefabs/Pistol/Mk23Mod0_Scriptable.prefab",
                              cls = WeaponClass.Pistol, rpm = 300f, auto = false, mag = 12, reserve = 48, maxReserve = 72, near = 37.5f, mid = 33.4f, far = 21.5f,
-                             head = 1.8f, range = 18f, hip = 1.6f, ads = 0.08f, adsTime = 0.11f, sprintToFire = 0.10f, adsFov = 0.82f, kick = new Vector2(0.4f, 0.1f),
-                             pattern = 1f, patternH = 1f, rightGripOffset = Vector3.zero, leftGripOffset = Vector3.zero },
+                             head = 1.8f, range = 18f, hip = 1.5f, ads = 0.05f, adsTime = 0.11f, sprintToFire = 0.10f, adsFov = 0.82f, kick = new Vector2(0.18f, 0.06f),
+                             pattern = 0.32f, patternH = 0.30f, adsRecoil = 0.48f, rightGripOffset = Vector3.zero, leftGripOffset = Vector3.zero },
             // B107: slower, distinct per-weapon cadence; damage tiers compensate for the slower cycle while staying near current
             // body-shot TTK against both 100 HP and 100 HP + 50 armor (discrete shot counts limit exact matching).
-            new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 37.5f, mid = 30f, far = 25f, hip = 2.2f },
+            new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 37.5f, mid = 30f, far = 25f, hip = 2.2f,
+                             ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f },
             new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, near = 37.5f, mid = 30f, far = 25f,
-                             adsTime = 0.16f, sprintToFire = 0.18f, pattern = 0.36f, rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
+                             ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.25f, patternH = 0.24f, adsRecoil = 0.46f,
+                             rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
             new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 500f, mag = 20, reserve = 80, maxReserve = 140,
-                             near = 48f, mid = 42f, far = 37.5f, range = 45f, hip = 3.0f, adsTime = 0.19f, sprintToFire = 0.21f, adsFov = 0.66f, kick = new Vector2(0.24f, 0.12f),
-                             pattern = 0.5f, patternH = 0.4f, adsRecoil = 0.60f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f) }, // B47: 7.62x51 stays harder in ADS
+                             near = 48f, mid = 42f, far = 37.5f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
+                             pattern = 0.30f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
         };
 
         public static void BuildWeapons()
@@ -2971,17 +2973,19 @@ namespace LR2.EditorTools
             // D61 (user 11-18 "even the veteran bot seems too easy ... it rarely wins"): the detection meter needed ~0.75 s at
             // 20 m before a Veteran even reacted, and stress/strafe/movement stacked ~5 deg of error in a real fight. Per-preset
             // detection speed and composure; Veteran also reacts a little faster and settles tighter.
-            Diff("Recruit", new Vector2(0.5f, 0.72f), 4.6f, 6f, 1.35f, 1.5f, 0.07f, 4.5f, 0.35f, 0.12f, 0f, 0.08f, 0.05f, new Vector2Int(2, 4), 0.9f, 0.08f, 0.1f, 0f);
+            // 5-tier humanlike + Robot ladder: Recruit (genuine beginner/noob human, wide flicks & slow reaction) -> Veteran (1:1 Tokey) -> God (pro-human reflexes >=155ms, still 100% humanlike)
+            Diff("Recruit", new Vector2(0.58f, 0.86f), 4.2f, 6.8f, 1.55f, 1.25f, 0.06f, 4.8f, 0.35f, 0.14f, 0f, 0.08f, 0.04f, new Vector2Int(2, 4), 0.72f, 0.06f, 0.1f, 0f);
             Diff("Regular", new Vector2(0.4f, 0.58f), 6.1f, 4.6f, 0.88f, 2.1f, 0.13f, 3.8f, 0.51f, 0.35f, 0.09f, 0.22f, 0.12f, new Vector2Int(3, 5), 1.13f, 0.25f, 0.15f, 0.13f);
             Diff("Hardened", new Vector2(0.29f, 0.43f), 7.8f, 3.4f, 0.54f, 2.8f, 0.2f, 3f, 0.69f, 0.61f, 0.19f, 0.38f, 0.2f, new Vector2Int(3, 7), 1.45f, 0.45f, 0.22f, 0.27f);
-            Diff("Veteran", new Vector2(0.17f, 0.26f), 9.6f, 2.5f, 0.32f, 3.5f, 0.28f, 2.2f, 0.88f, 0.88f, 0.3f, 0.55f, 0.28f, new Vector2Int(4, 8), 1.9f, 0.66f, 0.28f, 0.42f);
+            Diff("Veteran", new Vector2(0.19f, 0.30f), 9.6f, 2.5f, 0.32f, 3.5f, 0.28f, 2.2f, 0.88f, 0.88f, 0.3f, 0.55f, 0.28f, new Vector2Int(4, 8), 1.9f, 0.66f, 0.28f, 0.42f);
+            Diff("God", new Vector2(0.155f, 0.215f), 11.8f, 1.6f, 0.18f, 4.4f, 0.34f, 1.5f, 0.94f, 0.92f, 0.38f, 0.68f, 0.34f, new Vector2Int(5, 10), 2.35f, 0.92f, 0.34f, 0.52f);
             // B123 (user 11-19 "vet is vastly more superior ... let the skill gap between each setting be somewhat similar"):
             // one skill dial from Recruit (a little less helpless) to Veteran (trimmed a little); Regular and Hardened sit where
             // a duel model of these formulas gives every adjacent pair the same edge (~91 %), not 96/94/92 %.
             // B89 (user 11-19 00:13): overshoot chance and pre-fire chance (last two values): pros flick faster, so they
             // overshoot more often, and they pre-fire corners and time shots to the arrival of a flick.
 
-            void Match(string file, string display, string desc, GameModeType mode, int limit, float time, int friendly, int enemy)
+            void Match(string file, string display, string desc, GameModeType mode, int limit, float time, int friendly, int enemy, float countdown = 5f, float respawn = 3f, int orbs = 2, float orbInt = 30f)
             {
                 var m = LoadOrCreate<MatchSettings>($"{DataDir}/Game/{file}.asset");
                 m.displayName = display;
@@ -2989,19 +2993,20 @@ namespace LR2.EditorTools
                 m.mode = mode;
                 m.scoreLimit = limit;
                 m.timeLimitSeconds = time;
-                m.countdownSeconds = 5f;
-                m.respawnDelay = 3f;
+                m.countdownSeconds = countdown;
+                m.respawnDelay = respawn;
                 m.friendlyBots = friendly;
                 m.enemyBots = enemy;
                 m.spawnOrbs = true;
-                m.maxOrbs = 2;
-                m.orbSpawnInterval = 30f;
+                m.maxOrbs = orbs;
+                m.orbSpawnInterval = orbInt;
                 EditorUtility.SetDirty(m);
             }
             Match("MatchSettings_Duel", "1v1 Deathmatch", "1v1 Deathmatch against an adaptive enemy operator. First to 15 kills.", GameModeType.Duel, 15, 480f, 0, 1);
             Match("MatchSettings_CTF", "Capture The Flag", "Rotating strategic flag mode with proximity capture boost and team options (Half & Half 50/50, Squads, FFA, Pack, Co-op).", GameModeType.CaptureTheFlag, 25, 480f, 1, 3);
             Match("MatchSettings_FFA", "Free For All", "You against three bots. First to 20 kills.", GameModeType.FreeForAll, 20, 600f, 0, 3);
             Match("MatchSettings_TDM", "Team Deathmatch", "You and a bot squadmate against two bots. First team to 40.", GameModeType.TeamDeathmatch, 40, 600f, 1, 2);
+            Match("MatchSettings_AimLab", "Aim Lab", "Stationary side-by-side drone shootout against a rival bot. Most drone kills wins.", GameModeType.AimLab, 30, 60f, 0, 1, 3f, 1f, 5, 0.25f);
 
             // Fonts + theme
             var theme = LoadOrCreate<UITheme>(ResDir + "/UITheme.asset");
@@ -3051,8 +3056,15 @@ namespace LR2.EditorTools
             string matDir = FxDir + "/Materials";
             var body = SaveMaterial(NewLit(new Color(0.09f, 0.1f, 0.11f), 0.62f, 1f), matDir + "/M_Drone_Body.mat");
             var eye = SaveMaterial(NewEmissive(new Color(1f, 0.4f, 0.1f), new Color(1f, 0.35f, 0.08f), 9000f), matDir + "/M_Drone_Eye.mat");
-            var crateMat = SaveMaterial(NewLit(new Color(0.22f, 0.27f, 0.18f), 0.35f, 0.15f), matDir + "/M_AmmoCrate.mat");
-            var stripMat = SaveMaterial(NewEmissive(new Color(0.2f, 1f, 0.4f), new Color(0.2f, 1f, 0.35f), 3000f), matDir + "/M_AmmoCrate_Strip.mat");
+            var crateMat = SaveMaterial(NewLit(new Color(0.19f, 0.24f, 0.15f), 0.36f, 0.34f), matDir + "/M_AmmoCrate.mat");
+            var crateDarkMat = SaveMaterial(NewLit(new Color(0.13f, 0.16f, 0.11f), 0.30f, 0.28f), matDir + "/M_AmmoCrate_Dark.mat");
+            var cratePolymerMat = SaveMaterial(NewLit(new Color(0.08f, 0.09f, 0.095f), 0.24f, 0.12f), matDir + "/M_AmmoCrate_Polymer.mat");
+            var crateLatchMat = SaveMaterial(NewLit(new Color(0.32f, 0.34f, 0.36f), 0.52f, 0.82f), matDir + "/M_AmmoCrate_Latch.mat");
+            var crateStencilTex = EnsureAmmoCrateStencilTexture();
+            var crateStencilMatRaw = NewLit(Color.white, 0.34f, 0.28f);
+            if (crateStencilTex != null) crateStencilMatRaw.SetTexture("_BaseColorMap", crateStencilTex);
+            var crateStencilMat = SaveMaterial(crateStencilMatRaw, matDir + "/M_AmmoCrate_Stencil.mat");
+            var stripMat = SaveMaterial(NewEmissive(new Color(0.18f, 1f, 0.42f), new Color(0.18f, 1f, 0.38f), 2200f), matDir + "/M_AmmoCrate_Strip.mat");
 
             // Seeker drone
             var drone = new GameObject("LR2_OrbDrone");
@@ -3101,7 +3113,7 @@ namespace LR2.EditorTools
             SetField(orb, "glow", glow);
             SavePrefab(drone, PrefabDir + "/Enemies/LR2_OrbDrone.prefab");
 
-            // Ammo crate
+            // Ammo crate — NATO olive-drab steel & reinforced polymer tactical munitions hard-case (no wooden box)
             var crate = new GameObject("LR2_AmmoCrate");
             crate.layer = LR2Layers.IgnoreRaycast;
             var trigger = crate.AddComponent<BoxCollider>();
@@ -3111,71 +3123,108 @@ namespace LR2.EditorTools
             var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = "Box";
             box.transform.SetParent(crate.transform, false);
-            box.transform.localPosition = new Vector3(0f, 0.27f, 0f);
-            box.transform.localScale = new Vector3(0.95f, 0.54f, 0.52f);
-            box.GetComponent<Renderer>().sharedMaterial = crateMat;
+            box.transform.localPosition = new Vector3(0f, 0.245f, 0f);
+            box.transform.localScale = new Vector3(0.94f, 0.49f, 0.52f);
+            var boxRenderer = box.GetComponent<Renderer>();
+            boxRenderer.sharedMaterial = crateMat;
+            boxRenderer.enabled = false;
             box.layer = LR2Layers.Default;
-            // B75: Replace primitive box visual with the Leartes crate mesh while keeping exact BoxCollider & strip alignment.
-            var cratePackPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/LeartesStudios/Art/Prefabs/SM_Crate_01.prefab");
-            if (cratePackPrefab != null)
+
+            var visual = new GameObject("CrateMesh");
+            visual.transform.SetParent(crate.transform, false);
+            visual.layer = LR2Layers.Default;
+            GameObject CratePart(string partName, PrimitiveType prim, Vector3 pos, Vector3 scale, Material mat, Vector3 euler = default)
             {
-                var visual = (GameObject)PrefabUtility.InstantiatePrefab(cratePackPrefab, crate.transform);
-                visual.name = "CrateMesh";
-                foreach (var col in visual.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(col);
-                var mfs = visual.GetComponentsInChildren<MeshFilter>(true);
-                if (mfs.Length > 0)
-                {
-                    Bounds local = default;
-                    bool has = false;
-                    Matrix4x4 inv = visual.transform.worldToLocalMatrix;
-                    foreach (var mf in mfs)
-                    {
-                        if (mf.sharedMesh == null) continue;
-                        Bounds sb = mf.sharedMesh.bounds;
-                        Matrix4x4 m = inv * mf.transform.localToWorldMatrix;
-                        Vector3 sc = sb.center, se = sb.extents;
-                        for (int sx = -1; sx <= 1; sx += 2)
-                        for (int sy = -1; sy <= 1; sy += 2)
-                        for (int sz = -1; sz <= 1; sz += 2)
-                        {
-                            Vector3 pt = m.MultiplyPoint3x4(sc + new Vector3(se.x * sx, se.y * sy, se.z * sz));
-                            if (!has) { local = new Bounds(pt, Vector3.zero); has = true; }
-                            else local.Encapsulate(pt);
-                        }
-                    }
-                    if (has)
-                    {
-                        Vector3 target = new Vector3(0.95f, 0.54f, 0.52f);
-                        Vector3 s = new Vector3(
-                            target.x / Mathf.Max(0.05f, local.size.x),
-                            target.y / Mathf.Max(0.05f, local.size.y),
-                            target.z / Mathf.Max(0.05f, local.size.z));
-                        visual.transform.localScale = s;
-                        visual.transform.localPosition = new Vector3(
-                            -local.center.x * s.x,
-                            -local.min.y * s.y,
-                            -local.center.z * s.z);
-                        var boxRenderer = box.GetComponent<Renderer>();
-                        if (boxRenderer != null) boxRenderer.enabled = false;
-                    }
-                }
+                var p = GameObject.CreatePrimitive(prim);
+                p.name = partName;
+                Object.DestroyImmediate(p.GetComponent<Collider>());
+                p.transform.SetParent(visual.transform, false);
+                p.transform.localPosition = pos;
+                p.transform.localRotation = Quaternion.Euler(euler);
+                p.transform.localScale = scale;
+                p.layer = LR2Layers.Default;
+                var r = p.GetComponent<Renderer>();
+                if (r != null) r.sharedMaterial = mat;
+                return p;
             }
+
+            // 1. Four rubber feet flush at y = 0.000
+            foreach (float fx in new[] { -0.39f, 0.39f })
+            foreach (float fz in new[] { -0.20f, 0.20f })
+                CratePart($"Foot_{fx:0}_{fz:0}", PrimitiveType.Cube, new Vector3(fx, 0.015f, fz), new Vector3(0.11f, 0.03f, 0.10f), cratePolymerMat);
+
+            // 2. Lower olive-drab steel hull + lower/upper stiffening flanges
+            CratePart("HullBody", PrimitiveType.Cube, new Vector3(0f, 0.195f, 0f), new Vector3(0.88f, 0.33f, 0.46f), crateMat);
+            CratePart("LowerRim", PrimitiveType.Cube, new Vector3(0f, 0.045f, 0f), new Vector3(0.91f, 0.030f, 0.49f), crateDarkMat);
+            CratePart("UpperRim", PrimitiveType.Cube, new Vector3(0f, 0.352f, 0f), new Vector3(0.915f, 0.026f, 0.495f), crateDarkMat);
+            // Weatherproof black rubber gasket seal between hull and lid
+            CratePart("LidGasket", PrimitiveType.Cube, new Vector3(0f, 0.370f, 0f), new Vector3(0.905f, 0.014f, 0.485f), cratePolymerMat);
+
+            // 3. Stepped overhanging reinforced lid + top crown + recessed stacking channels
+            CratePart("LidMain", PrimitiveType.Cube, new Vector3(0f, 0.422f, 0f), new Vector3(0.935f, 0.092f, 0.515f), crateMat);
+            CratePart("LidCrown", PrimitiveType.Cube, new Vector3(0f, 0.476f, 0f), new Vector3(0.76f, 0.018f, 0.38f), crateDarkMat);
+            foreach (float rx in new[] { -0.32f, 0.32f })
+                CratePart($"LidRib_{rx:0.0}", PrimitiveType.Cube, new Vector3(rx, 0.476f, 0f), new Vector3(0.055f, 0.022f, 0.47f), cratePolymerMat);
+
+            // 4. Eight molded black polymer corner bumpers (bottom & lid corners)
+            foreach (float cx in new[] { -0.455f, 0.455f })
+            foreach (float cz in new[] { -0.248f, 0.248f })
+            {
+                CratePart($"CornerBot_{cx:0.0}_{cz:0.0}", PrimitiveType.Cube, new Vector3(cx, 0.068f, cz), new Vector3(0.062f, 0.095f, 0.062f), cratePolymerMat);
+                CratePart($"CornerTop_{cx:0.0}_{cz:0.0}", PrimitiveType.Cube, new Vector3(cx, 0.432f, cz), new Vector3(0.068f, 0.088f, 0.068f), cratePolymerMat);
+            }
+
+            // 5. Structural vertical stiffening ribs on front/back and sides
+            foreach (float rx in new[] { -0.32f, 0.32f })
+            foreach (float rz in new[] { -0.236f, 0.236f })
+                CratePart($"SideRib_{rx:0.0}_{rz:0.0}", PrimitiveType.Cube, new Vector3(rx, 0.195f, rz), new Vector3(0.042f, 0.285f, 0.022f), crateDarkMat);
+            foreach (float rx in new[] { -0.445f, 0.445f })
+            foreach (float rz in new[] { -0.14f, 0.14f })
+                CratePart($"EndRib_{rx:0.0}_{rz:0.0}", PrimitiveType.Cube, new Vector3(rx, 0.195f, rz), new Vector3(0.020f, 0.285f, 0.042f), crateDarkMat);
+
+            // 6. Front heavy steel draw-latches + rear piano hinges
+            foreach (float lx in new[] { -0.26f, 0.26f })
+            {
+                CratePart($"LatchBack_{lx:0.0}", PrimitiveType.Cube, new Vector3(lx, 0.355f, -0.256f), new Vector3(0.072f, 0.135f, 0.024f), cratePolymerMat);
+                CratePart($"LatchClasp_{lx:0.0}", PrimitiveType.Cube, new Vector3(lx, 0.352f, -0.268f), new Vector3(0.046f, 0.105f, 0.018f), crateLatchMat);
+                CratePart($"LatchPull_{lx:0.0}", PrimitiveType.Cube, new Vector3(lx, 0.295f, -0.274f), new Vector3(0.056f, 0.022f, 0.022f), crateLatchMat);
+                CratePart($"RearHinge_{lx:0.0}", PrimitiveType.Cube, new Vector3(lx, 0.368f, 0.256f), new Vector3(0.085f, 0.075f, 0.026f), crateLatchMat);
+            }
+
+            // 7. Two folding steel + rubber-grip side carry handles
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                float bx = sx * 0.452f;
+                float gx = sx * 0.478f;
+                CratePart($"HandleMount_{sx:0}", PrimitiveType.Cube, new Vector3(bx, 0.265f, 0f), new Vector3(0.026f, 0.055f, 0.22f), cratePolymerMat);
+                CratePart($"HandleArmF_{sx:0}", PrimitiveType.Cube, new Vector3(sx * 0.468f, 0.228f, -0.085f), new Vector3(0.028f, 0.088f, 0.018f), crateLatchMat);
+                CratePart($"HandleArmB_{sx:0}", PrimitiveType.Cube, new Vector3(sx * 0.468f, 0.228f, 0.085f), new Vector3(0.028f, 0.088f, 0.018f), crateLatchMat);
+                CratePart($"HandleGrip_{sx:0}", PrimitiveType.Cylinder, new Vector3(gx, 0.188f, 0f), new Vector3(0.026f, 0.095f, 0.026f), cratePolymerMat, new Vector3(90f, 0f, 0f));
+            }
+
+            // 8. Crisp NATO stenciled placard plates (top lid + front + back)
+            CratePart("StencilTop", PrimitiveType.Quad, new Vector3(0f, 0.487f, 0f), new Vector3(0.56f, 0.28f, 1f), crateStencilMat, new Vector3(90f, 0f, 0f));
+            CratePart("StencilFront", PrimitiveType.Quad, new Vector3(0f, 0.185f, -0.233f), new Vector3(0.52f, 0.24f, 1f), crateStencilMat, Vector3.zero);
+            CratePart("StencilBack", PrimitiveType.Quad, new Vector3(0f, 0.185f, 0.233f), new Vector3(0.52f, 0.24f, 1f), crateStencilMat, new Vector3(0f, 180f, 0f));
+
+            // 9. Compact recessed front status LED bezel + ready indicator light
+            CratePart("StatusBezel", PrimitiveType.Cube, new Vector3(0f, 0.365f, -0.256f), new Vector3(0.24f, 0.044f, 0.024f), cratePolymerMat);
             var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Object.DestroyImmediate(strip.GetComponent<Collider>());
             strip.name = "Strip";
             strip.transform.SetParent(crate.transform, false);
-            strip.transform.localPosition = new Vector3(0f, 0.4f, -0.265f);
-            strip.transform.localScale = new Vector3(0.7f, 0.05f, 0.01f);
+            strip.transform.localPosition = new Vector3(0f, 0.365f, -0.268f);
+            strip.transform.localScale = new Vector3(0.18f, 0.016f, 0.012f);
             strip.GetComponent<Renderer>().sharedMaterial = stripMat;
             var lgo = new GameObject("Indicator");
             lgo.transform.SetParent(crate.transform, false);
-            lgo.transform.localPosition = new Vector3(0f, 0.6f, -0.4f);
+            lgo.transform.localPosition = new Vector3(0f, 0.52f, -0.34f);
             var il = lgo.AddComponent<Light>();
             il.type = LightType.Point;
-            il.color = new Color(0.3f, 1f, 0.45f);
-            il.range = 3f;
+            il.color = new Color(0.25f, 1f, 0.45f);
+            il.range = 2.2f;
             il.lightUnit = LightUnit.Lumen;
-            il.intensity = 400f;
+            il.intensity = 220f;
             il.shadows = LightShadows.None;
             lgo.AddComponent<HDAdditionalLightData>();
             var ac = crate.AddComponent<AmmoCrate>();
@@ -3184,7 +3233,134 @@ namespace LR2.EditorTools
             box.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Metal;
             SavePrefab(crate, PrefabDir + "/Props/LR2_AmmoCrate.prefab");
             AssetDatabase.SaveAssets();
-            Debug.Log("[LR2] Gameplay prefabs built (seeker drone, ammo crate).");
+            Debug.Log("[LR2] Gameplay prefabs built (seeker drone, NATO tactical ammo crate).");
+        }
+
+        /// <summary>Generates a crisp 512x256 weathered olive-steel NATO stencil placard for LR2_AmmoCrate.</summary>
+        private static Texture2D EnsureAmmoCrateStencilTexture()
+        {
+            const string dir = "Assets/LR2/Materials/Generated";
+            const string path = dir + "/T_AmmoCrate_Stencil.png";
+            EnsureFolder(dir);
+
+            const int W = 512, H = 256;
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, true);
+            var px = new Color32[W * H];
+            Color oliveBase = new Color(0.17f, 0.22f, 0.14f, 1f);
+            Color oliveLight = new Color(0.22f, 0.27f, 0.18f, 1f);
+            Color stencilYellow = new Color(0.90f, 0.78f, 0.34f, 1f);
+            Color stencilCream = new Color(0.86f, 0.84f, 0.72f, 1f);
+            Color borderDark = new Color(0.10f, 0.13f, 0.08f, 1f);
+
+            // Brushed weathered olive steel base
+            for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float u = x / (float)W, v = y / (float)H;
+                float grain = Mathf.PerlinNoise(u * 42f, v * 10f) * 0.55f + Mathf.PerlinNoise(u * 14f + 5f, v * 14f + 2f) * 0.45f;
+                Color c = Color.Lerp(oliveBase, oliveLight, grain);
+                // subtle edge wear darkening
+                float edge = Mathf.Min(Mathf.Min(x, W - 1 - x), Mathf.Min(y, H - 1 - y));
+                if (edge < 10) c = Color.Lerp(borderDark, c, edge / 10f);
+                px[y * W + x] = c;
+            }
+
+            void FillRect(int x0, int y0, int w, int h, Color col, float alpha = 1f)
+            {
+                int x1 = Mathf.Clamp(x0 + w, 0, W), y1 = Mathf.Clamp(y0 + h, 0, H);
+                x0 = Mathf.Clamp(x0, 0, W); y0 = Mathf.Clamp(y0, 0, H);
+                for (int yy = y0; yy < y1; yy++)
+                for (int xx = x0; xx < x1; xx++)
+                {
+                    float wear = Mathf.PerlinNoise(xx * 0.11f + 3.1f, yy * 0.11f + 7.7f);
+                    float a = alpha * (wear < 0.18f ? 0.45f : 1f);
+                    Color dst = px[yy * W + xx];
+                    px[yy * W + xx] = Color.Lerp(dst, col, a);
+                }
+            }
+
+            // Stencil outer double frame with corner gaps
+            FillRect(18, 18, W - 36, 5, stencilYellow, 0.90f);
+            FillRect(18, H - 23, W - 36, 5, stencilYellow, 0.90f);
+            FillRect(18, 18, 5, H - 36, stencilYellow, 0.90f);
+            FillRect(W - 23, 18, 5, H - 36, stencilYellow, 0.90f);
+            // Top/bottom yellow tactical hazard bar strips
+            for (int hx = 34; hx < W - 54; hx += 28)
+                FillRect(hx, 30, 16, 6, stencilYellow, 0.72f);
+
+            // Three vertical NATO rifle cartridge silhouettes on the left panel
+            void DrawCartridge(int cx, int cy)
+            {
+                FillRect(cx - 8, cy, 16, 4, stencilYellow, 0.95f);       // rim
+                FillRect(cx - 7, cy + 5, 14, 48, stencilYellow, 0.95f);  // brass case
+                FillRect(cx - 5, cy + 53, 10, 10, stencilYellow, 0.95f); // shoulder
+                FillRect(cx - 4, cy + 63, 8, 14, stencilCream, 0.95f);   // neck
+                FillRect(cx - 3, cy + 77, 6, 12, stencilCream, 0.95f);   // bullet ogive
+                FillRect(cx - 2, cy + 89, 4, 9, stencilCream, 0.95f);
+                FillRect(cx - 1, cy + 98, 2, 6, stencilCream, 0.95f);    // tip
+            }
+            DrawCartridge(66, 76);
+            DrawCartridge(98, 76);
+            DrawCartridge(130, 76);
+            // Vertical divider between icon and stencil typography
+            FillRect(160, 56, 4, 148, stencilYellow, 0.78f);
+
+            // 5x7 pixel stencil font renderer (y grows upward in Texture2D)
+            string[] Glyph(char ch) => ch switch
+            {
+                'A' => new[] { ".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#" },
+                'M' => new[] { "#...#", "##.##", "#.#.#", "#...#", "#...#", "#...#", "#...#" },
+                'O' => new[] { ".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###." },
+                'R' => new[] { "####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#" },
+                'E' => new[] { "#####", "#....", "#....", "####.", "#....", "#....", "#####" },
+                'S' => new[] { ".####", "#....", "#....", ".###.", "....#", "....#", "####." },
+                'U' => new[] { "#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###." },
+                'P' => new[] { "####.", "#...#", "#...#", "####.", "#....", "#....", "#...." },
+                'L' => new[] { "#....", "#....", "#....", "#....", "#....", "#....", "#####" },
+                'Y' => new[] { "#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.." },
+                'N' => new[] { "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#" },
+                'T' => new[] { "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.." },
+                '5' => new[] { "#####", "#....", "####.", "....#", "....#", "#...#", ".###." },
+                '6' => new[] { ".###.", "#....", "####.", "#...#", "#...#", "#...#", ".###." },
+                '4' => new[] { "#...#", "#...#", "#...#", "#####", "....#", "....#", "....#" },
+                '.' => new[] { ".....", ".....", ".....", ".....", ".....", ".##..", ".##.." },
+                '/' => new[] { "....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#...." },
+                '-' => new[] { ".....", ".....", ".....", "#####", ".....", ".....", "....." },
+                _ => new[] { ".....", ".....", ".....", ".....", ".....", ".....", "....." }
+            };
+
+            void DrawText(string text, int startX, int topY, int scale, Color col)
+            {
+                int cursor = startX;
+                foreach (char ch in text)
+                {
+                    var g = Glyph(ch);
+                    for (int row = 0; row < 7; row++)
+                    for (int colIdx = 0; colIdx < 5; colIdx++)
+                        if (g[row][colIdx] == '#')
+                            FillRect(cursor + colIdx * scale, topY - (row + 1) * scale, scale, scale, col, 0.94f);
+                    cursor += (ch == '.' ? 4 : 6) * scale;
+                }
+            }
+
+            DrawText("AMMO", 184, 214, 11, stencilYellow);
+            DrawText("5.56 / 5.45 NATO", 184, 122, 3, stencilCream);
+            DrawText("RESUPPLY", 184, 86, 4, stencilYellow);
+
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null)
+            {
+                imp.sRGBTexture = true;
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.filterMode = FilterMode.Bilinear;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
     }
 }

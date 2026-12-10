@@ -47,18 +47,18 @@ MonoBehaviour:
   reloadTime: 2.2
   emptyReloadTime: 2.7
   hipSpread: 2.6
-  adsSpread: 0.06
+  adsSpread: 0.035
   moveSpreadAdd: 1.6
   airSpreadAdd: 5
   crouchSpreadMultiplier: 0.75
   bloomPerShot: 0.4
   maxBloom: 2.8
   bloomRecovery: 7
-  cameraKick: {x: 0.12, y: 0.06}
-  adsKickMultiplier: 0.5
-  recoilPatternScale: 0.36
-  recoilPatternHorizontalScale: 0.3
-  adsRecoilMultiplier: 0.55
+  cameraKick: {x: 0.09, y: 0.05}
+  adsKickMultiplier: 0.45
+  recoilPatternScale: 0.25
+  recoilPatternHorizontalScale: 0.24
+  adsRecoilMultiplier: 0.46
   audibleRadius: 70
   suppressed: 0
   audio: {fileID: 11400000, guid: dfe04486210241e479c7bc0048d7b970, type: 2}

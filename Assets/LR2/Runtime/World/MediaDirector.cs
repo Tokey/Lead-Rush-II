@@ -67,7 +67,9 @@ namespace LR2.World
             SkirmishSetup.BlindMode = false;
             string benchMode = ArgVal(args, "-lr2BenchMode");
             bool isCtf = string.Equals(benchMode, "CTF", StringComparison.OrdinalIgnoreCase);
-            SkirmishSetup.Mode = isCtf ? GameModeType.CaptureTheFlag : GameModeType.TeamDeathmatch;
+            bool isFfa = string.Equals(benchMode, "FFA", StringComparison.OrdinalIgnoreCase)
+                      || string.Equals(benchMode, "FreeForAll", StringComparison.OrdinalIgnoreCase);
+            SkirmishSetup.Mode = isCtf ? GameModeType.CaptureTheFlag : (isFfa ? GameModeType.FreeForAll : GameModeType.TeamDeathmatch);
             SkirmishSetup.Bots.Clear();
 
             var teamArch = new Dictionary<TeamId, LR2.AI.BotArchetype>();
@@ -82,21 +84,36 @@ namespace LR2.World
                 }
             }
 
-            void AddTeamBots(TeamId team, string spec)
+            void AddTeamBots(TeamId team, string spec, string countArg)
             {
                 LR2.AI.BotArchetype arch = teamArch.TryGetValue(team, out var a) ? a : LR2.AI.BotArchetype.HumanLike;
+                int botCount = (!string.IsNullOrWhiteSpace(countArg) && int.TryParse(countArg, out int reqCount))
+                    ? Mathf.Clamp(reqCount, 0, 12)
+                    : 4;
                 if (!string.IsNullOrWhiteSpace(spec) && int.TryParse(spec, out int single))
                 {
-                    int d = Mathf.Clamp(single, 0, 3);
-                    for (int k = 0; k < 4; k++) SkirmishSetup.Bots.Add(new SkirmishBot { team = team, difficulty = d, archetype = arch });
+                    int d = Mathf.Clamp(single, 0, 5);
+                    for (int k = 0; k < botCount; k++) SkirmishSetup.Bots.Add(new SkirmishBot
+                    {
+                        team = team,
+                        difficulty = d,
+                        archetype = arch,
+                        humanSubtype = arch == LR2.AI.BotArchetype.HumanLike ? LR2.AI.HumanBotSubtype.Research : LR2.AI.HumanBotSubtype.TokeyFit
+                    });
                 }
                 else
                 {
-                    for (int d = 0; d < 4; d++) SkirmishSetup.Bots.Add(new SkirmishBot { team = team, difficulty = d, archetype = arch });
+                    for (int k = 0; k < botCount; k++) SkirmishSetup.Bots.Add(new SkirmishBot
+                    {
+                        team = team,
+                        difficulty = k % 4,
+                        archetype = arch,
+                        humanSubtype = arch == LR2.AI.BotArchetype.HumanLike ? LR2.AI.HumanBotSubtype.Research : LR2.AI.HumanBotSubtype.TokeyFit
+                    });
                 }
             }
-            AddTeamBots(TeamId.Alpha, ArgVal(args, "-lr2AlphaDiff"));
-            AddTeamBots(TeamId.Bravo, ArgVal(args, "-lr2BravoDiff"));
+            AddTeamBots(TeamId.Alpha, ArgVal(args, "-lr2AlphaDiff"), ArgVal(args, "-lr2AlphaCount"));
+            AddTeamBots(TeamId.Bravo, ArgVal(args, "-lr2BravoDiff"), ArgVal(args, "-lr2BravoCount"));
             // a bench-only match (no asset touched): no score or time limit cuts the sample short
             var bench = ScriptableObject.CreateInstance<MatchSettings>();
             bench.mode = SkirmishSetup.Mode;
@@ -594,7 +611,10 @@ namespace LR2.World
         // ------------------------------------------------------------------ headshot bullet cam
         private IEnumerator KillcamRun()
         {
-            yield return new WaitForSecondsRealtime(7f); // countdown
+            float waitPlay = Time.realtimeSinceStartup + 20f;
+            while (MatchManager.Instance != null && MatchManager.Instance.State != MatchState.Playing && Time.realtimeSinceStartup < waitPlay)
+                yield return null;
+            yield return new WaitForSecondsRealtime(0.8f);
             var player = Combatant.FindLocalPlayer();
             var psc = player != null ? player.GetComponent<LR2.Characters.SoldierController>() : null;
             LR2.Characters.SoldierController bot = null;
@@ -605,15 +625,51 @@ namespace LR2.World
                 if (sc != null && c.GetComponent<LR2.AI.BotController>() != null) { bot = sc; break; }
             }
             if (player == null || psc == null || bot == null) { Note("no player or hostile bot"); yield break; }
-            // stage a duel 14 m apart on open ground, facing each other
+
+            // Find an unobstructed 8..13m duel lane so bots immediately spot the player without a wall in between.
             float yaw = psc.Yaw;
-            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            Vector3 bp = player.Position + fwd * 14f;
-            if (Physics.Raycast(bp + Vector3.up * 3f, Vector3.down, out var gh, 8f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)) bp = gh.point + Vector3.up * 0.05f;
-            bot.Teleport(bp, yaw + 180f);
+            Vector3 bp = player.Position;
+            bool foundLane = false;
+            foreach (float dist in new[] { 12f, 9f, 7f })
+            {
+                for (int a = 0; a < 12 && !foundLane; a++)
+                {
+                    float tryYaw = yaw + a * 30f;
+                    Vector3 dir = Quaternion.Euler(0f, tryYaw, 0f) * Vector3.forward;
+                    Vector3 cand = player.Position + dir * dist;
+                    if (Physics.Raycast(cand + Vector3.up * 3f, Vector3.down, out var gh, 8f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore))
+                        cand = gh.point + Vector3.up * 0.05f;
+                    if (UnityEngine.AI.NavMesh.SamplePosition(cand, out var nm, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+                        cand = nm.position + Vector3.up * 0.02f;
+                    else
+                        continue;
+                    if (!Physics.Linecast(player.HeadPosition, cand + Vector3.up * 1.55f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                    {
+                        yaw = tryYaw;
+                        bp = cand;
+                        foundLane = true;
+                    }
+                }
+                if (foundLane) break;
+            }
+            if (!foundLane) bp = player.Position + (Quaternion.Euler(0f, yaw, 0f) * Vector3.forward) * 8f;
+
+            // Keep both duelists facing cleanly down the open lane; mark bot Adaptive + simulate one live shift for Killcam Adaptive badge check.
+            var bc = bot.GetComponent<LR2.AI.BotController>();
+            if (bc != null)
+            {
+                bc.AdaptiveOverride = true;
+                LR2.AI.AdaptiveDifficultyTracker.ManualNudge(bc, +0.85f);
+            }
+            Vector3 toPlayer = player.Position - bp;
+            toPlayer.y = 0f;
+            float botYaw = toPlayer.sqrMagnitude > 0.001f ? Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg : yaw + 180f;
+            bot.Teleport(bp, botYaw);
+            var botCb = bot.GetComponent<Combatant>();
+            if (botCb != null && toPlayer.sqrMagnitude > 0.01f) botCb.ViewDirection = toPlayer.normalized;
             var agent = bot.GetComponent<UnityEngine.AI.NavMeshAgent>();
             if (agent != null && agent.isOnNavMesh) agent.Warp(bp);
-            // no invulnerability: bots do not target a protected player (that is why the first staging never fired)
+            // no invulnerability: bots do not target a protected player
             player.Health.CancelSpawnProtection();
             bool armed = true, killed = false;
             void OnShot(ShotEvent e)
@@ -632,15 +688,25 @@ namespace LR2.World
                 killed = true;
             }
             GameEvents.ShotFired += OnShot;
+            GameEvents.RaiseNoise(player, player.Position, 50f, NoiseType.Gunshot);
             float t0 = Time.realtimeSinceStartup;
-            while (!killed && Time.realtimeSinceStartup - t0 < 25f) yield return null;
+            float nextNoise = t0 + 0.6f;
+            while (!killed && Time.realtimeSinceStartup - t0 < 22f)
+            {
+                if (Time.realtimeSinceStartup >= nextNoise)
+                {
+                    nextNoise = Time.realtimeSinceStartup + 0.6f;
+                    GameEvents.RaiseNoise(player, player.Position, 50f, NoiseType.Gunshot);
+                }
+                yield return null;
+            }
             GameEvents.ShotFired -= OnShot;
             if (!killed) { Note("the bot never fired"); yield break; }
             Note("headshot kill staged; recording the killcam");
-            yield return new WaitForSecondsRealtime(1.9f);
+            yield return new WaitForSecondsRealtime(1.8f);
             yield return Shot("killcam_replay");
-            yield return new WaitForSecondsRealtime(0.6f);
-            yield return Frames("killcam_bullet", 42, 0.09f);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Frames("killcam_bullet", 24, 0.10f);
         }
 
         // ------------------------------------------------------------------ Particle Pack on the map

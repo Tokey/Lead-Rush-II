@@ -80,9 +80,16 @@ namespace LR2.Weapons
                         force = 85f,
                         penetrated = penetrated
                     };
+                    bool spawnBlocked = hitbox.Owner.IsInvulnerable;
                     float applied = hitbox.ApplyDamage(ref info);
                     bool head = hitbox.Zone == HitZone.Head;
-                    if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBlood(hit.point, hit.normal, direction, head);
+                    if (!LR2.World.KillcamDirector.IsPlaying)
+                    {
+                        if (spawnBlocked && applied <= 0f)
+                            ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, SurfaceType.Metal, false);
+                        else
+                            ImpactSystem.SpawnBlood(hit.point, hit.normal, direction, head);
+                    }
                     result.hitCombatant |= applied > 0f;
                     result.damage += applied;
                     result.headshot |= head && applied > 0f;

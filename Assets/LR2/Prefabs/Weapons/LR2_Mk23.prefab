@@ -499,7 +499,7 @@ MonoBehaviour:
   cameraReloadAnimation: {fileID: 11400000, guid: 07fc9d875c58d584a8f0dcdaa9242f7b, type: 2}
   grenadeClip: {fileID: 11400000, guid: 9f809575cb33274409176e3b6e84b708, type: 2}
   cameraGrenadeAnimation: {fileID: 0}
-  grenadeThrowRate: 1.35
+  grenadeThrowRate: 2.05
   fireClip: {fileID: 0}
   recoilData: {fileID: 11400000, guid: 4c797e2e3e4ef994191ed00397d07906, type: 2}
   playerPushScale: 0.15
@@ -523,13 +523,15 @@ MonoBehaviour:
     - {fileID: 2660157611918459829}
   kinemationAttachments: 1
   gateWallTuckInAds: 1
-  adsWalkBobScale: 0.25
+  adsWalkBobScale: 0.08
+  adsSwayScale: 0.05
   primaryBodyRenderer: {fileID: 0}
   ironSightsMesh: {fileID: 0}
   scopedNoIronsMesh: {fileID: 0}
   ironSightsMaterials: []
   scopedNoIronsMaterials: []
   ironAimPoint: {fileID: 0}
+  pointAimPoint: {fileID: 0}
   ironSightOnlyObjects: []
   definition: {fileID: 11400000, guid: d91ad8efaf4230c4caaf7778fc39d89f, type: 2}
   muzzle: {fileID: 4739317030417599408}

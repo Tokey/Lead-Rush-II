@@ -52,6 +52,8 @@ namespace LR2.Characters
         [Tooltip("Frag grenades per life.")]
         [SerializeField, Range(0, 5)] private int grenadesPerLife = 2;
         [SerializeField] private GameObject grenadePrefab;
+        // Dec 7 set this default to 0.28, but both soldier prefabs serialize 0.335, so 0.335 is what every run used (review G-F8).
+        // The faster throw comes from the playback rate; an earlier release fraction needs a visual check against the hand whip.
         [Tooltip("Fraction of the throw animation at which the grenade leaves the hand (0.335 matches C_Grenade_Toss forward whip).")]
         [SerializeField, Range(0.1f, 0.9f)] private float grenadeReleaseAt = 0.335f;
         [SerializeField] private float grenadeThrowSpeed = 18.5f;
@@ -81,6 +83,9 @@ namespace LR2.Characters
 
         public ISoldierInputSource InputSource { get; set; }
         public bool ControlsEnabled { get; set; } = true;
+        public int? PrimaryWeaponOverride { get; set; }
+        public int? PrimaryScopeOverride { get; set; }
+        public bool ReplayPoseBypass { get; set; }
 
         // ------------------------------------------------------------------ state
         public float Yaw => transform.eulerAngles.y;
@@ -243,6 +248,7 @@ namespace LR2.Characters
             {
                 Health.Damaged += OnDamaged;
                 Health.Died += OnDied;
+                Health.SpawnShieldBlocked += OnSpawnShieldBlocked;
             }
             if (GetComponent<PainVoice>() == null) gameObject.AddComponent<PainVoice>();
         }
@@ -253,7 +259,10 @@ namespace LR2.Characters
             {
                 Health.Damaged -= OnDamaged;
                 Health.Died -= OnDied;
+                Health.SpawnShieldBlocked -= OnSpawnShieldBlocked;
             }
+            if (_spawnShieldMat != null) Destroy(_spawnShieldMat);
+            if (_spawnShieldGo != null) Destroy(_spawnShieldGo);
             LR2Settings.Changed -= OnSettingsChanged;
             ClearHeldGrenade();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
@@ -268,6 +277,9 @@ namespace LR2.Characters
             if (!_initialized) return;
             if (ActiveItem != null) ActiveItem.UpdateFieldOfView(_isAiming);
         }
+
+        // Animation event receiver for shared KINEMATION / FPS animator toss clips on bots & player
+        public void SetActionActive(AnimationEvent _) { }
 
         private float ActiveViewportAspect =>
             Camera.main != null && Camera.main.aspect > 0.1f ? Camera.main.aspect
@@ -400,7 +412,7 @@ namespace LR2.Characters
             if (settings.weaponPrefabs.Count >= 2)
             {
                 int[] rifleSlotMap = { 0, 2, 3, 4 };
-                int choice = IsLocalPlayer ? LR2.Game.LR2Session.SelectedPrimaryWeapon : 0;
+                int choice = PrimaryWeaponOverride ?? (IsLocalPlayer ? LR2.Game.LR2Session.SelectedPrimaryWeapon : 0);
                 int primaryIdx = choice >= 0 && choice < rifleSlotMap.Length && rifleSlotMap[choice] < settings.weaponPrefabs.Count
                     ? rifleSlotMap[choice]
                     : 0;
@@ -432,8 +444,9 @@ namespace LR2.Characters
                     Destroy(go);
                     continue;
                 }
-                if (allowPrimaryScopeChoice && i == 0 && IsLocalPlayer && item is LR2Firearm primaryGun)
-                    primaryGun.SetConfiguredScopeChoice(LR2.Game.LR2Session.SelectedPrimaryScope);
+                int scopeChoice = PrimaryScopeOverride ?? LR2.Game.LR2Session.SelectedPrimaryScope;
+                if (allowPrimaryScopeChoice && i == 0 && (IsLocalPlayer || PrimaryScopeOverride.HasValue) && item is LR2Firearm primaryGun)
+                    primaryGun.SetConfiguredScopeChoice(scopeChoice);
                 _items.Add(item);
                 go.SetActive(false);
             }
@@ -496,6 +509,19 @@ namespace LR2.Characters
                 _input.ClearAll();
                 _input.look = look;
             }
+            if (LR2.Game.MatchManager.IsAimLabActive)
+            {
+                // Stationary shooting practice: no movement, no stance shifts, no grenades.
+                _input.move = Vector2.zero;
+                _input.sprint = false;
+                _input.jump = false;
+                _input.crouch = false;
+                _input.crouchHold = false;
+                _input.prone = false;
+                _input.slide = false;
+                _input.grenade = false;
+                _grenadesLeft = 0;
+            }
 
             if (_deferredMotion != null && Time.frameCount - _lifeStartFrame >= 2)
             {
@@ -509,6 +535,7 @@ namespace LR2.Characters
             UpdateWeaponSwitch();
             if (ActiveItem != null) ActiveItem.Tick(Time.deltaTime);
 
+            UpdateSpawnShieldVisual();
             UpdateBodyCurveGates();
             float fullBody = FullBodyWeightEffective;
             float playablesTarget = IsSprinting ? Mathf.Max(0.78f, 1f - fullBody * 0.22f) : (1f - fullBody);
@@ -546,29 +573,158 @@ namespace LR2.Characters
         {
             Quaternion view = Quaternion.Euler(_pitch, transform.eulerAngles.y, 0f);
             AimDirection = view * Vector3.forward;
-            AimOrigin = IsLocalPlayer && ViewCamera != null && ViewCamera.isActiveAndEnabled ? ViewCamera.transform.position : EyeTransform.position;
+            bool hasDrivenCam = ViewCamera != null && ViewCamera.gameObject.activeInHierarchy && CameraController != null;
+            AimOrigin = (IsLocalPlayer || hasDrivenCam) && ViewCamera != null ? ViewCamera.transform.position : EyeTransform.position;
             // SoldierMovement moves the body after this (default order), so the eye is still where last frame left it:
             // at a 5 m/s strafe that put the shot about 8 cm behind the rendered crosshair. Shoot from where it will be.
-            if (Movement != null) AimOrigin += Movement.Velocity * Time.deltaTime;
+            if (Movement != null && !ReplayPoseBypass) AimOrigin += Movement.Velocity * Time.deltaTime;
+            // Local player only. Applying it to a bot while a spectator watches it in Eye view (B186/Dec 7) changed that
+            // bot's real shot direction by up to 3.5 deg only while it was watched, so spectating altered the match.
             if (IsLocalPlayer && AimBlend > 0.01f) AimDirection = FollowSight(view, AimDirection);
             if (Combatant != null) Combatant.ViewDirection = AimDirection;
         }
 
-        private const float MaxSightFollowDegrees = 6f;
+        private const float MaxSightFollowDegrees = 1.8f;
+        private const float MaxOpticFollowDegrees = 3.5f;
+        private static readonly RaycastHit[] SightHits = new RaycastHit[12];
+        private static Texture2D _spawnShieldTex;
+        private GameObject _spawnShieldGo;
+        private Renderer _spawnShieldRenderer;
+        private Material _spawnShieldMat;
+        private float _shieldHitUntil = -10f;
+
+        private void OnSpawnShieldBlocked(DamageInfo info) => _shieldHitUntil = Time.time + 0.16f;
+
+        private void UpdateSpawnShieldVisual()
+        {
+            bool show = Health != null && Health.IsAlive && Health.IsInvulnerable && !IsViewedFirstPerson;
+            if (!show)
+            {
+                if (_spawnShieldGo != null && _spawnShieldGo.activeSelf) _spawnShieldGo.SetActive(false);
+                return;
+            }
+            EnsureSpawnShieldVisual();
+            if (_spawnShieldGo == null || _spawnShieldRenderer == null || _spawnShieldMat == null) return;
+            if (!_spawnShieldGo.activeSelf) _spawnShieldGo.SetActive(true);
+            float rem = Health.InvulnerableRemaining;
+            float fade = Mathf.Clamp01(rem / 0.35f);
+            float pulse = 0.78f + 0.22f * Mathf.Sin(Time.time * 11f);
+            float hitBoost = Time.time < _shieldHitUntil ? 1.85f : 1.0f;
+            float alpha = Mathf.Clamp01(0.42f * fade * pulse * hitBoost);
+            Color col = Time.time < _shieldHitUntil
+                ? new Color(0.55f, 0.96f, 1.0f, alpha)
+                : new Color(0.18f, 0.80f, 1.0f, alpha);
+            if (_spawnShieldMat.HasProperty("_Color")) _spawnShieldMat.SetColor("_Color", col);
+            if (_spawnShieldMat.HasProperty("_UnlitColor")) _spawnShieldMat.SetColor("_UnlitColor", col);
+            if (_spawnShieldMat.HasProperty("_Intensity")) _spawnShieldMat.SetFloat("_Intensity", hitBoost > 1.1f ? 2.4f : 1.45f);
+            if (_spawnShieldMat.HasProperty("_EmissiveColor")) _spawnShieldMat.SetColor("_EmissiveColor", col * (hitBoost > 1.1f ? 3.2f : 1.8f));
+        }
+
+        private void EnsureSpawnShieldVisual()
+        {
+            if (_spawnShieldGo != null) return;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            go.name = "SpawnShieldVisual";
+            go.layer = Physics.IgnoreRaycastLayer;
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 1.02f, 0f);
+            go.transform.localScale = new Vector3(0.95f, 1.12f, 0.95f);
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var r = go.GetComponent<Renderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            var tex = GetSpawnShieldTexture();
+            Shader sh = Shader.Find("LR2/ParticleUnlit");
+            Material mat;
+            if (sh != null)
+            {
+                mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_SpawnShieldMat" };
+                mat.SetTexture("_MainTex", tex);
+                mat.SetColor("_Color", new Color(0.18f, 0.80f, 1.0f, 0.42f));
+                mat.SetFloat("_Intensity", 1.45f);
+                mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                mat.renderQueue = 3120;
+            }
+            else
+            {
+                sh = Shader.Find("HDRP/Unlit") ?? Shader.Find("Unlit/Transparent");
+                mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_SpawnShieldMat" };
+                if (mat.HasProperty("_SurfaceType")) mat.SetFloat("_SurfaceType", 1f);
+                if (mat.HasProperty("_BlendMode")) mat.SetFloat("_BlendMode", 0f);
+                if (mat.HasProperty("_UnlitColorMap")) mat.SetTexture("_UnlitColorMap", tex);
+                if (mat.HasProperty("_UnlitColor")) mat.SetColor("_UnlitColor", new Color(0.18f, 0.80f, 1.0f, 0.36f));
+            }
+            r.sharedMaterial = mat;
+            go.SetActive(false);
+            _spawnShieldGo = go;
+            _spawnShieldRenderer = r;
+            _spawnShieldMat = mat;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSpawnShieldStatics() => _spawnShieldTex = null;
+
+        private static Texture2D GetSpawnShieldTexture()
+        {
+            if (_spawnShieldTex != null) return _spawnShieldTex;
+            const int w = 64, h = 64;
+            _spawnShieldTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float gx = Mathf.Abs(Mathf.Sin(x / (float)w * Mathf.PI * 8f));
+                float gy = Mathf.Abs(Mathf.Sin(y / (float)h * Mathf.PI * 8f));
+                float grid = (gx > 0.90f || gy > 0.90f) ? 1.0f : 0.22f;
+                float edgeV = 1f - Mathf.Abs((y + 0.5f) / h * 2f - 1f) * 0.45f;
+                byte a = (byte)(Mathf.Clamp01(grid * edgeV) * 255f);
+                px[y * w + x] = new Color32(255, 255, 255, a);
+            }
+            _spawnShieldTex.SetPixels32(px);
+            _spawnShieldTex.Apply(false, true);
+            return _spawnShieldTex;
+        }
 
         /// <summary>
-        /// In ADS the shot goes where the sight points. Strafing sways the gun 1.5-2 deg off the screen centre (32-47 px at
-        /// 1080p, measured 11-26); with shots at the centre the developer saw them "lag behind" the red dot. The sight's
-        /// offset from the camera (last frame's final pose) is applied to this frame's look direction. The recoil
-        /// animation's kick is taken out first: the recoil pattern already moves the aim, and counting the kick as well
-        /// would double the recoil. Capped so a gun in a wall tuck or mid-animation cannot throw the shot wide.
+        /// In ADS the shot converges onto the exact visible reticle dot / PiP scope crosshair across all attachments
+        /// (HoloSight, RedDot, ACOG, 1P29, SniperScope, Iron Sights). Canted point-aiming aligns directly to screen center.
         /// </summary>
         private Vector3 FollowSight(Quaternion view, Vector3 centre)
         {
             var gun = ActiveFirearm;
-            var sight = gun != null ? gun.ActiveAimPointTransform : null;
-            var weaponBone = gun != null ? gun.transform.parent : null;
-            if (sight == null || weaponBone == null || ViewCamera == null) return centre;
+            if (gun == null || gun.IsPointAiming) return centre;
+            if (ViewCamera == null) return centre;
+
+            if (gun.TryGetActiveSightRay(ViewCamera, out Vector3 sOrigin, out Vector3 sDir))
+            {
+                // Magnified PiP camera sits ahead on the receiver: converge bullet trajectory onto the exact world point under the crosshair.
+                if (Vector3.Distance(sOrigin, ViewCamera.transform.position) > 0.025f)
+                {
+                    Vector3 targetPt = sOrigin + sDir * 120f;
+                    float nearest = 200f;
+                    int hitCount = Physics.RaycastNonAlloc(sOrigin, sDir, SightHits, 200f, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < hitCount; i++)
+                    {
+                        var sh = SightHits[i];
+                        if (sh.collider == null || sh.collider.transform.IsChildOf(transform)) continue;
+                        if (sh.distance < nearest) { nearest = sh.distance; targetPt = sh.point; }
+                    }
+                    Vector3 converged = targetPt - AimOrigin;
+                    if (converged.sqrMagnitude > 0.04f) sDir = converged.normalized;
+                }
+
+                Vector3 optOff = Quaternion.Inverse(ViewCamera.transform.rotation) * sDir;
+                float optAng = Vector3.Angle(Vector3.forward, optOff);
+                if (optAng > MaxOpticFollowDegrees) optOff = Vector3.Slerp(Vector3.forward, optOff, MaxOpticFollowDegrees / optAng);
+                float blend = AimBlend > 0.92f ? 1f : Mathf.SmoothStep(0.12f, 0.92f, AimBlend);
+                return Vector3.Slerp(centre, view * optOff, blend).normalized;
+            }
+
+            var sight = gun.ActiveAimPointTransform;
+            var weaponBone = gun.transform.parent;
+            if (sight == null || weaponBone == null) return centre;
             Quaternion bone = weaponBone.rotation;
             Vector3 sightDir = bone * Quaternion.Inverse(gun.RecoilKickRotation) * Quaternion.Inverse(bone) * sight.forward;
             Vector3 offset = Quaternion.Inverse(ViewCamera.transform.rotation) * sightDir;
@@ -579,6 +735,17 @@ namespace LR2.Characters
 
         private void UpdateLook()
         {
+            if (ReplayPoseBypass)
+            {
+                LastRawLookDelta = Vector2.zero;
+                LastRecoilKickDelta = Vector2.zero;
+                if (UserInput != null)
+                {
+                    UserInput.SetValue(FPSANames.MouseDeltaInput, Vector4.zero);
+                    UserInput.SetValue(FPSANames.MouseInput, new Vector4(_yawAccum, _pitch));
+                }
+                return;
+            }
             float dt = Time.deltaTime;
             float deltaYaw, deltaPitch;
             if (_input.absoluteLook)
@@ -915,6 +1082,16 @@ namespace LR2.Characters
                 spawn = block.point - (spawn - eye).normalized * 0.12f;
             Vector3 velocity = (dir + Vector3.up * 0.12f).normalized * grenadeThrowSpeed + (Movement != null ? Movement.Velocity * 0.6f : Vector3.zero);
             LR2Grenade.Throw(grenadePrefab, Combatant, spawn, velocity);
+            GameEvents.RaiseGrenadeThrown(new GrenadeThrownEvent
+            {
+                thrower = Combatant,
+                origin = spawn,
+                velocity = velocity,
+                // Telemetry (GRENADE_THROW yaw/pitch/left) logged 0 for these until 12-10.
+                yaw = Yaw,
+                pitch = Pitch,
+                grenadesRemaining = _grenadesLeft
+            });
             var cs = LR2CommonSounds.Instance;
             if (cs != null) LR2Audio.PlayAt(cs.mantle, spawn, 0.72f, 0f, false, 1.3f);
         }
@@ -1146,6 +1323,8 @@ namespace LR2.Characters
             {
                 _lr2Playables.FullBodyOverride = FullBodyWeightEffective;
                 _lr2Playables.ProneOverride = ProneWeightEffective;
+                // Gate SprintPoseWeight to actual sprinting so walking's stride blend never masks TurnLayer.
+                _lr2Playables.SprintPoseOverride = IsSprinting ? -1f : 0f;
             }
         }
 
@@ -1188,10 +1367,17 @@ namespace LR2.Characters
             _throwing = false;
             ClearHeldGrenade();
             if (_proxy != null) _proxy.ResetTransientState();
+            if (Playables != null) Playables.StopAnimation(0f);
+            var skel = transform.Find("Skeleton");
+            if (skel != null) skel.localRotation = Quaternion.identity;
             // the body-curve gates start closed: a stale prone/sprint curve must not reach the new life's first frame
             _fullBodyGate = _proneGate = 0f;
             FullBodyWeightEffective = ProneWeightEffective = 0f;
-            if (_lr2Playables != null) _lr2Playables.FullBodyOverride = _lr2Playables.ProneOverride = 0f;
+            if (_lr2Playables != null)
+            {
+                _lr2Playables.FullBodyOverride = _lr2Playables.ProneOverride = 0f;
+                _lr2Playables.SprintPoseOverride = 0f;
+            }
         }
 
         private void OnDied(DamageInfo info)
@@ -1365,6 +1551,21 @@ namespace LR2.Characters
             Movement.Teleport(position);
         }
 
+        /// <summary>Synced 1:1 replay pose update without resetting Animator or ragdoll state.</summary>
+        public void SyncPositionImmediate(Vector3 pos, float yaw, float pitch)
+        {
+            if ((transform.position - pos).sqrMagnitude > 0.0001f)
+            {
+                bool ccWasEnabled = _controller != null && _controller.enabled;
+                if (ccWasEnabled) _controller.enabled = false;
+                transform.position = pos;
+                if (ccWasEnabled) _controller.enabled = true;
+            }
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            _yawAccum = yaw;
+            _pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+        }
+
         /// <summary>
         /// B173 and the respawn pop (11-27). Kinemation's layer jobs stay frozen while the soldier is dead (FPSAnimator is
         /// disabled), and the respawn frame was drawn with the data they had at death: a soldier who died aiming came back at
@@ -1424,7 +1625,13 @@ namespace LR2.Characters
             {
                 FPSAnimator.enabled = true;
                 // Kinemation only rebuilds when it *sees* the Animator re-enable; force it after bone rest + Animator reset.
-                if (wasDead) FPSAnimator.RebuildPlayables();
+                if (wasDead)
+                {
+                    FPSAnimator.RebuildPlayables();
+                    // Force synchronous unlink so EquipImmediate(0) rebuilds every procedural layer (Turn/Collision/Sway/ADS)
+                    // with fresh TransformStreamHandles after Animator.Rebind() instead of early-returning on the same profile.
+                    if (ActiveFirearm != null) ActiveFirearm.UnlinkForRespawn();
+                }
             }
 
             if (Health != null) Health.Revive();

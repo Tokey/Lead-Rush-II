@@ -673,6 +673,141 @@ namespace LR2.EditorTools
         }
 
         // =================================================================================================
+        // Map 5: Aim Lab — Bright precision shooting bay for side-by-side stationary Player vs Bot drone shootout
+        // =================================================================================================
+        public static void BuildAimLab()
+        {
+            var root = BeginExtraMap("AimLab", "Assets/LR2/Data/Map/AimLabConfig.asset", 2026, out var scene);
+            var env = root.transform.Find("Environment");
+            Vector2 pMin = new Vector2(-16f, -12f), pMax = new Vector2(16f, 26f);
+
+            // Procedural crisp studio grid materials so the shooting bay looks distinct and cyan drones pop sharply
+            var backdropTex = EnsureAimLabGridTexture("Assets/LR2/Materials/Environment/T_AimLab_BackdropGrid.png",
+                new Color(0.20f, 0.24f, 0.30f), new Color(0.34f, 0.41f, 0.50f), new Color(0.18f, 0.72f, 0.90f));
+            var floorTex = EnsureAimLabGridTexture("Assets/LR2/Materials/Environment/T_AimLab_FloorGrid.png",
+                new Color(0.68f, 0.71f, 0.75f), new Color(0.55f, 0.59f, 0.64f), new Color(0.32f, 0.50f, 0.62f));
+
+            Material MakeStudioMat(string matName, Texture2D tex, float smooth, float scale)
+            {
+                Shader lit = Shader.Find("HDRP/Lit");
+                var m = new Material(lit);
+                m.SetColor("_BaseColor", Color.white);
+                if (tex != null) m.SetTexture("_BaseColorMap", tex);
+                m.SetFloat("_Smoothness", smooth);
+                m.SetFloat("_Metallic", 0.08f);
+                m.SetFloat("_UVBase", 5f);
+                m.SetFloat("_TexWorldScale", scale);
+                HDMaterial.ValidateMaterial(m);
+                return SaveMaterial(m, $"{MatDir}/{matName}.mat");
+            }
+
+            var backdropMat = MakeStudioMat("M_AimLab_Backdrop", backdropTex, 0.22f, 0.5f);
+            var floorMat = MakeStudioMat("M_AimLab_Floor", floorTex, 0.35f, 0.5f);
+            var accentCyanMat = SaveMaterial(NewEmissive(new Color(0.10f, 0.72f, 0.90f), new Color(0.08f, 0.65f, 0.95f), 280f), $"{MatDir}/M_AimLab_CyanTrim.mat");
+
+            // 1. Clean bright studio bay floor + dark high-contrast gridded target backdrop + acoustic side walls
+            var g = Child(_structures, "Ground");
+            Box("BayFloor", g, new Vector3(0f, -0.25f, 7f), new Vector3(32f, 0.5f, 38f), floorMat, LR2Layers.Default, SurfaceType.Concrete);
+
+            var bnd = Child(_structures, "Boundary");
+            // Target backdrop wall behind drone plane (z = +24.5m -> cyan drones at z = +19m pop against dark matte slate)
+            Box("TargetBackdropWall", bnd, new Vector3(0f, 5.25f, 24.5f), new Vector3(32f, 10.5f, 0.6f), backdropMat, LR2Layers.Default, SurfaceType.Concrete);
+            Box("BackWall", bnd, new Vector3(0f, 3.0f, -11.5f), new Vector3(32f, 6.0f, 0.6f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            Box("WallW", bnd, new Vector3(-15.7f, 3.5f, 6.5f), new Vector3(0.6f, 7.0f, 36.4f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            Box("WallE", bnd, new Vector3(15.7f, 3.5f, 6.5f), new Vector3(0.6f, 7.0f, 36.4f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            // Architectural side ribs along acoustic bay walls (flush outside wall face; >= 0.25m thick so never flagged thin)
+            for (float rz = -4f; rz <= 18f; rz += 5.5f)
+            {
+                Box($"BayRibW_{rz:0}", bnd, new Vector3(-15.1f, 3.2f, rz), new Vector3(0.45f, 6.4f, 0.45f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
+                Box($"BayRibE_{rz:0}", bnd, new Vector3(15.1f, 3.2f, rz), new Vector3(0.45f, 6.4f, 0.45f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
+            }
+            AddPlayerClipBox(pMin, pMax, 10f);
+
+            // 2. Side-by-side stationary shooting booths at z = -6.0m (Player at x = -1.45, Bot at x = +1.45 facing +Z)
+            var booths = Child(_structures, "FiringBooths");
+            // Low tactical bench ahead of shooters (z = -4.25m, top at y = 0.80m -> clear view of whole y=[1.45..5.05] drone plane)
+            Box("FiringBenchBody", booths, new Vector3(0f, 0.36f, -4.25f), new Vector3(6.8f, 0.72f, 0.50f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
+            Box("FiringBenchTop", booths, new Vector3(0f, 0.76f, -4.25f), new Vector3(7.0f, 0.08f, 0.60f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            // Transparent safety glass divider between Left (Player) and Right (Rival Bot) booths (separated cleanly from bench!)
+            Box("LaneGlassDivider", booths, new Vector3(0f, 1.08f, -6.0f), new Vector3(0.08f, 2.08f, 2.1f), _m.glass, LR2Layers.Default, SurfaceType.Glass);
+            Box("LaneDividerBase", booths, new Vector3(0f, 0.04f, -6.0f), new Vector3(0.14f, 0.08f, 2.2f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
+            // Crisp booth rear & outer wing partitions + overhead header bar framing the bay
+            Box("BoothWingW", booths, new Vector3(-3.35f, 1.25f, -6.0f), new Vector3(0.24f, 2.5f, 2.4f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
+            Box("BoothWingE", booths, new Vector3(3.35f, 1.25f, -6.0f), new Vector3(0.24f, 2.5f, 2.4f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
+            Box("BoothHeader", booths, new Vector3(0f, 2.75f, -6.0f), new Vector3(6.9f, 0.28f, 0.45f), accentCyanMat, LR2Layers.Default, SurfaceType.Metal);
+
+            // Clean distance marker strips along floor (non-colliding, flush at y = 0.005)
+            foreach (float dz in new[] { 4f, 9f, 14f, 19f })
+            {
+                var strip = Box($"RangeMarker_{dz:0}", g, new Vector3(0f, 0.004f, dz), new Vector3(24f, 0.008f, 0.14f), _m.curb);
+                Object.DestroyImmediate(strip.GetComponent<Collider>());
+            }
+
+            // 3. Spawns & NATO Ammo Crates
+            AddSpawn(MatchManager.AimLabPlayerPos, 0f, TeamId.Alpha, false, false);
+            AddSpawn(MatchManager.AimLabBotPos, 0f, TeamId.Bravo, false, false);
+            AddTac(new Vector3(-1.45f, 0.05f, -6.0f), TacticalPointType.Overlook, 0.9f, false);
+            AddTac(new Vector3(1.45f, 0.05f, -6.0f), TacticalPointType.Overlook, 0.9f, false);
+            AddAmmoCrate(new Vector3(-4.4f, 0.01f, -6.5f));
+            AddAmmoCrate(new Vector3(4.4f, 0.01f, -6.5f));
+
+            // 4. Bright even daylight + clean indoor bay studio lights (no rain, no fog)
+            foreach (var lp in new[] { new Vector3(-5f, 4.8f, -3f), new Vector3(5f, 4.8f, -3f), new Vector3(-6f, 5.2f, 10f), new Vector3(6f, 5.2f, 10f), new Vector3(-7f, 5.5f, 19.5f), new Vector3(0f, 5.5f, 19.5f), new Vector3(7f, 5.5f, 19.5f) })
+                AddLight(_lighting, $"BayStudio_{(int)lp.x}_{(int)lp.z}", lp, Quaternion.identity, LightType.Point, 5900f, lp.z > 18f ? 5500f : 3800f, lp.z > 18f ? 26f : 24f, 0f, false);
+            BuildCustomLighting("LR2_AimLab_Profile", sunElev: 52f, sunAz: 25f, sunLux: 32000f, sunTemp: 6200f,
+                fogMfp: 500f, fogColor: new Color(0.80f, 0.85f, 0.90f), exposureComp: 0.25f, contrast: 14f, saturation: 2f,
+                rainDefaultPreset: -1, evMin: 3.0f, evMax: 12.2f,
+                hdriAssetPath: "Assets/LeartesStudios/Art/Textures/T_HDRI_01.HDR", skyExposure: 12.0f,
+                shadowsTint: new Vector4(0.98f, 0.99f, 1.02f, 0.01f), highlightsTint: new Vector4(1.01f, 1.01f, 1.00f, 0.01f));
+
+            AddMatchSystems(30f);
+            var mm = _systems != null ? _systems.GetComponentInChildren<MatchManager>(true) : null;
+            var aimLabAsset = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_AimLab.asset");
+            if (mm != null && aimLabAsset != null)
+                SetField(mm, "defaultSettings", aimLabAsset);
+
+            MarkStatic(env);
+            EliminateSceneClipping("LR2_AimLab", _structures, _props, null, _spawns, _gameplay);
+            Physics.SyncTransforms();
+            BakeNavMesh(root, "Assets/LR2/Scenes/LR2_AimLab_NavMesh.asset", false);
+            BuildMinimap("Assets/LR2/UI/Minimap/AimLab_Minimap.png", pMin, pMax);
+
+            EditorSceneManager.SaveScene(scene, AimLabScenePath);
+            SetBuildScenes();
+            Debug.Log("[LR2] Map built: " + AimLabScenePath);
+        }
+
+        private static Texture2D EnsureAimLabGridTexture(string path, Color bg, Color grid, Color major)
+        {
+            const int S = 256;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, true, false);
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++)
+            {
+                bool maj = x < 4 || y < 4 || x >= S - 4 || y >= S - 4;
+                bool minor = (x % 64 < 2) || (y % 64 < 2);
+                Color c = maj ? major : (minor ? grid : bg);
+                px[y * S + x] = c;
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true, false);
+            EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/'));
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null)
+            {
+                imp.sRGBTexture = true;
+                imp.wrapMode = TextureWrapMode.Repeat;
+                imp.filterMode = FilterMode.Bilinear;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        // =================================================================================================
         // Shared extra-map infrastructure helpers
         // =================================================================================================
         private static GameObject BeginExtraMap(string mapName, string configPath, int seed, out UnityEngine.SceneManagement.Scene scene)

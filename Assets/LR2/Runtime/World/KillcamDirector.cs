@@ -166,7 +166,12 @@ namespace LR2.World
         private bool _killerPoseSaved, _killerAgentWasEnabled;
         private NavMeshAgent _killerAgent;
         private Canvas _canvas;
-        private TMP_Text _title, _info;
+        private TMP_Text _title, _info, _adaptiveLabel;
+        private GameObject _adaptiveRoot;
+        private RectTransform _adaptivePrevDot, _adaptiveNowDot;
+        private float _kcPrevNorm, _kcNowNorm, _kcStartReal;
+        public bool DebugShowingAdaptiveBanner => _adaptiveRoot != null && _adaptiveRoot.activeSelf;
+        public string DebugAdaptiveText => _adaptiveLabel != null ? _adaptiveLabel.text : "";
 
         // B14.1 live-player camera feel: Kinemation per-shot camera shake replayed on the recorded shots (the synthetic
         // gun/camera kick of B14 is gone: the recording already holds the real recoil animation and view kick)
@@ -176,6 +181,7 @@ namespace LR2.World
         private LR2.Weapons.WeaponDefinition _killerGunDef;
         private float _killerBodyBack;
         private Transform[] _kArm; // puppet L upper/lower/hand, R upper/lower/hand
+        private Transform _killerPuppetVisualHips; // GenericBoneMirror puppet visual hips (shifted back 1:1 with GenericBoneMirror.cs)
         private bool _replayHasHandLocks;
         private Vector3 _replayLHandPos, _replayRHandPos;
         private Quaternion _replayLHandRot, _replayRHandRot;
@@ -584,6 +590,12 @@ namespace LR2.World
             float sampleTime = Mathf.Lerp(_replayStartTime, _replayEndTime, norm);
             bool hsCam = UpdateHeadshotClock(ref sampleTime);
             DebugSampleTime = sampleTime;
+            if (_adaptiveRoot != null && _adaptiveRoot.activeSelf && _adaptiveNowDot != null)
+            {
+                float glide = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - _kcStartReal) / 1.15f));
+                float xNorm = Mathf.Lerp(_kcPrevNorm, _kcNowNorm, glide);
+                _adaptiveNowDot.anchorMin = _adaptiveNowDot.anchorMax = new Vector2(Mathf.Clamp01(xNorm), 0.5f);
+            }
             Snapshot kSnap = Evaluate(_killerReplay, sampleTime);
 
             Quaternion aimRot = Quaternion.Euler(kSnap.pitch, kSnap.yaw, 0f);
@@ -1004,6 +1016,14 @@ namespace LR2.World
         {
             if (_killerPuppet == null || _kArm == null) return;
             Vector3 fwd = Quaternion.Euler(0f, k.yaw, 0f) * Vector3.forward;
+            if (_killerPuppetVisualHips != null)
+            {
+                // GenericBoneMirror live 1P parity: pull ONLY the visual military hips back behind the lens (never shift the
+                // whole root by eyePos - visEyePos, which pushed shoulders/sleeves into the camera on military puppets).
+                if (_killerBodyBack > 0f)
+                    _killerPuppetVisualHips.position -= fwd * _killerBodyBack;
+                return;
+            }
             Vector3 shift = k.eyePos - k.visEyePos - fwd * _killerBodyBack;
             if (shift.sqrMagnitude < 1e-8f || shift.sqrMagnitude > 0.25f * 0.25f) return; // nothing to do / teleport guard
             _killerPuppet.transform.position += shift;
@@ -1118,7 +1138,10 @@ namespace LR2.World
             }
             if (gunPuppet != null && a.hasWeapon)
             {
-                gunPuppet.transform.SetPositionAndRotation(Vector3.Lerp(a.weaponPos, b.weaponPos, t), Quaternion.Slerp(a.weaponRot, b.weaponRot, t));
+                if (b.hasWeapon)
+                    gunPuppet.transform.SetPositionAndRotation(Vector3.Lerp(a.weaponPos, b.weaponPos, t), Quaternion.Slerp(a.weaponRot, b.weaponRot, t));
+                else
+                    gunPuppet.transform.SetPositionAndRotation(a.weaponPos, a.weaponRot);
                 if (a.hasHandLocks && b.hasHandLocks)
                 {
                     hasHands = true;
@@ -1232,6 +1255,13 @@ namespace LR2.World
             _kArm = kProxy != null
                 ? MapArmBones(kProxy.Visual, kRoot, _killerPuppet.transform)
                 : (kMirror != null ? MapMirrorArmBones(kMirror, kRoot, _killerPuppet.transform) : null);
+            _killerPuppetVisualHips = null;
+            if (kProxy == null && kMirror != null && kMirror.VisualHips != null)
+            {
+                string hipsPath = RelativePath(kRoot, kMirror.VisualHips);
+                if (hipsPath != null)
+                    _killerPuppetVisualHips = hipsPath.Length == 0 ? _killerPuppet.transform : _killerPuppet.transform.Find(hipsPath);
+            }
             _killerBodyBack = kProxy != null ? kProxy.FirstPersonBodyBack : (kMirror != null ? kMirror.FirstPersonBodyBack : 0.045f);
             _killerPuppetBones = PuppetBones(_killer, _killerPuppet);
             _victimPuppetBones = PuppetBones(_victim, _victimPuppet);
@@ -1302,6 +1332,7 @@ namespace LR2.World
             _puppetMuzzle = null;
             _puppetMuzzleFlashes = null;
             _kArm = null;
+            _killerPuppetVisualHips = null;
             _shakeAsset = null;
             _killerGunDef = null;
             _puppets = false;
@@ -1395,6 +1426,34 @@ namespace LR2.World
             if (_canvas != null) _canvas.enabled = true;
             if (_info != null)
                 _info.text = $"{_event.killer.DisplayName}   <color=#9AA0A6>{_event.weaponName}  -  {_event.distance:0} m{(_event.headshot ? "  -  HEADSHOT" : "")}  -  REPLAY</color>";
+            var kBot = _killer != null ? _killer.GetComponent<LR2.AI.BotController>() : null;
+            if (_adaptiveRoot != null)
+            {
+                if (kBot != null && kBot.IsAdaptiveMode)
+                {
+                    var snap = LR2.AI.AdaptiveDifficultyTracker.GetSnapshot(kBot);
+                    _kcStartReal = Time.unscaledTime;
+                    _kcPrevNorm = Mathf.Clamp01(snap.previousTier / LR2.AI.AdaptiveDifficultyTracker.MaxTier);
+                    _kcNowNorm = Mathf.Clamp01(snap.currentTier / LR2.AI.AdaptiveDifficultyTracker.MaxTier);
+                    _adaptiveRoot.SetActive(true);
+                    if (_adaptivePrevDot != null)
+                        _adaptivePrevDot.anchorMin = _adaptivePrevDot.anchorMax = new Vector2(_kcPrevNorm, 0.5f);
+                    if (_adaptiveNowDot != null)
+                        _adaptiveNowDot.anchorMin = _adaptiveNowDot.anchorMax = new Vector2(_kcPrevNorm, 0.5f);
+                    if (_adaptiveLabel != null)
+                    {
+                        string sign = snap.lastDelta >= 0f ? "+" : "";
+                        _adaptiveLabel.text =
+                            $"<color=#6CE5FF>ADAPTIVE SPECTRUM</color>  <b>{snap.previousTier:0.00}→{snap.currentTier:0.00}</b> " +
+                            $"({LR2.AI.AdaptiveDifficultyTracker.FormatTierLabel(snap.currentTier)})  {sign}{snap.lastDelta:0.00}  ·  " +
+                            $"<color=#C6CFD8>{snap.reason.ToUpperInvariant()} · {snap.counterTag}</color>";
+                    }
+                }
+                else
+                {
+                    _adaptiveRoot.SetActive(false);
+                }
+            }
         }
 
         private void End()
@@ -1402,6 +1461,7 @@ namespace LR2.World
             if (!_playing) return;
             _playing = false;
             _hsActive = _hsPending = false;
+            if (_adaptiveRoot != null) _adaptiveRoot.SetActive(false);
             if (_hsBullet != null) _hsBullet.enabled = false;
             if (_hsSlug != null) _hsSlug.gameObject.SetActive(false);
             DestroyPuppets();
@@ -1473,6 +1533,54 @@ namespace LR2.World
             _title = Label("Title", 0.955f, 36f, new Color(0.95f, 0.30f, 0.24f, 0.96f), titleFont, 5f);
             _title.text = "KILLCAM";
             _info = Label("Info", 0.045f, 21f, new Color(0.94f, 0.95f, 0.96f, 0.92f), infoFont, 1.5f);
+
+            // Adaptive Spectrum indicator pill (only shown when killed by an Adaptive bot)
+            _adaptiveRoot = new GameObject("AdaptivePill", typeof(RectTransform), typeof(Image));
+            _adaptiveRoot.transform.SetParent(go.transform, false);
+            var aRt = (RectTransform)_adaptiveRoot.transform;
+            aRt.anchorMin = new Vector2(0.5f, 0.095f);
+            aRt.anchorMax = new Vector2(0.5f, 0.095f);
+            aRt.pivot = new Vector2(0.5f, 0f);
+            aRt.anchoredPosition = Vector2.zero;
+            aRt.sizeDelta = new Vector2(780f, 36f);
+            _adaptiveRoot.GetComponent<Image>().color = new Color(0.03f, 0.045f, 0.065f, 0.88f);
+
+            var trackGo = new GameObject("Track", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(aRt, false);
+            var tRt = (RectTransform)trackGo.transform;
+            tRt.anchorMin = new Vector2(0.03f, 0.14f);
+            tRt.anchorMax = new Vector2(0.97f, 0.28f);
+            tRt.offsetMin = tRt.offsetMax = Vector2.zero;
+            trackGo.GetComponent<Image>().color = new Color(0.18f, 0.24f, 0.32f, 0.95f);
+
+            var prevGo = new GameObject("PrevDot", typeof(RectTransform), typeof(Image));
+            prevGo.transform.SetParent(tRt, false);
+            _adaptivePrevDot = (RectTransform)prevGo.transform;
+            _adaptivePrevDot.anchorMin = _adaptivePrevDot.anchorMax = new Vector2(0.5f, 0.5f);
+            _adaptivePrevDot.sizeDelta = new Vector2(6f, 10f);
+            prevGo.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.45f);
+
+            var nowGo = new GameObject("NowDot", typeof(RectTransform), typeof(Image));
+            nowGo.transform.SetParent(tRt, false);
+            _adaptiveNowDot = (RectTransform)nowGo.transform;
+            _adaptiveNowDot.anchorMin = _adaptiveNowDot.anchorMax = new Vector2(0.5f, 0.5f);
+            _adaptiveNowDot.sizeDelta = new Vector2(8f, 12f);
+            nowGo.GetComponent<Image>().color = new Color(0.42f, 0.90f, 1f, 1f);
+
+            var aLblGo = new GameObject("AdaptiveText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            aLblGo.transform.SetParent(aRt, false);
+            var lRt = (RectTransform)aLblGo.transform;
+            lRt.anchorMin = new Vector2(0.02f, 0.30f);
+            lRt.anchorMax = new Vector2(0.98f, 0.96f);
+            lRt.offsetMin = lRt.offsetMax = Vector2.zero;
+            _adaptiveLabel = aLblGo.GetComponent<TextMeshProUGUI>();
+            if (infoFont != null) _adaptiveLabel.font = infoFont;
+            _adaptiveLabel.fontSize = 14f;
+            _adaptiveLabel.alignment = TextAlignmentOptions.Center;
+            _adaptiveLabel.color = new Color(0.94f, 0.96f, 0.98f, 0.96f);
+            _adaptiveLabel.raycastTarget = false;
+            _adaptiveRoot.SetActive(false);
+
             _canvas.enabled = false;
         }
     }

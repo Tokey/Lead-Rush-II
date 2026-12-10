@@ -16,6 +16,7 @@ using KINEMATION.Shared.KAnimationCore.Runtime.Core;
 using KINEMATION.Shared.KAnimationCore.Runtime.Input;
 using LR2.Audio;
 using LR2.Characters;
+using LR2.Combat;
 using LR2.Core;
 using LR2.FX;
 using UnityEngine;
@@ -46,8 +47,8 @@ namespace LR2.Weapons
         [SerializeField] private FPSCameraAnimation cameraReloadAnimation;
         [SerializeField] private FPSAnimationAsset grenadeClip;
         [SerializeField] private FPSCameraAnimation cameraGrenadeAnimation;
-        [Tooltip("B136: grenade-throw play rate (LR2 keeps Kinemation's actions short, like the reload).")]
-        [SerializeField, Range(0.5f, 2f)] private float grenadeThrowRate = 1.25f;
+        [Tooltip("B136: grenade-throw play rate (snappy rapid throw cadence).")]
+        [SerializeField, Range(0.5f, 3.5f)] private float grenadeThrowRate = 2.05f;
         private FPSAnimationAsset _grenadeRuntime;
 
         [Header("Recoil")]
@@ -74,10 +75,10 @@ namespace LR2.Weapons
         [SerializeField] private bool kinemationAttachments;
         [Tooltip("B125 wall-tuck gate: at full ADS only 12 % of Kinemation's collision tuck is left. Kinemation itself tucks fully.")]
         [SerializeField] private bool gateWallTuckInAds = true;
-        [Tooltip("B180: share of Kinemation's walk-cycle weapon bob (Additive layer adsScalar) kept while aiming. The walk clips carry " +
-                 "the gun about 2 cm back, so the full demo value pulled the rear sight 5-10 mm toward the eye on every step and " +
-                 "through the camera's near clip plane when backing up or strafing while firing. 1 = Kinemation's demo value.")]
-        [SerializeField, Range(0f, 1f)] private float adsWalkBobScale = 0.25f;
+        [Tooltip("B180: share of Kinemation's walk-cycle weapon bob (Additive layer adsScalar) kept while aiming. AAA ADS locks walk bob almost flat so sights stay centered on screen.")]
+        [SerializeField, Range(0f, 1f)] private float adsWalkBobScale = 0.08f;
+        [Tooltip("Share of Kinemation SwayLayer move/aim sway preserved at full ADS (0.05 = rock-steady AAA ADS; 1.0 = full hip sway).")]
+        [SerializeField, Range(0f, 0.5f)] private float adsSwayScale = 0.05f;
 
         [Header("LR2 Unified Scopes & Iron Sights")]
         [SerializeField] private SkinnedMeshRenderer primaryBodyRenderer;
@@ -86,6 +87,7 @@ namespace LR2.Weapons
         [SerializeField] private Material[] ironSightsMaterials;
         [SerializeField] private Material[] scopedNoIronsMaterials;
         [SerializeField] private Transform ironAimPoint;
+        [SerializeField] private Transform pointAimPoint;
         [SerializeField] private List<GameObject> ironSightOnlyObjects = new List<GameObject>();
 
         [Header("LR2 Gunplay")]
@@ -138,7 +140,7 @@ namespace LR2.Weapons
         public override bool HasEditableAttachments => kinemationAttachments &&
             (scopeGroups.Count > 0 || barrelAttachments.attachments.Count > 1 || gripAttachments.attachments.Count > 1);
         public override float GrenadeThrowDuration => FPSAnimationAsset.IsValid(grenadeClip) && grenadeClip.clip != null
-            ? grenadeClip.clip.length * 0.72f / Mathf.Max(0.1f, grenadeThrowRate) : 0f;
+            ? grenadeClip.clip.length * 0.62f / Mathf.Max(0.1f, grenadeThrowRate) : 0f;
         public override float GrenadeReleaseDelay(float releaseFraction) => FPSAnimationAsset.IsValid(grenadeClip) && grenadeClip.clip != null
             ? grenadeClip.clip.length * Mathf.Clamp(releaseFraction, 0.1f, 0.7f) / Mathf.Max(0.1f, grenadeThrowRate)
             : base.GrenadeReleaseDelay(releaseFraction);
@@ -152,6 +154,7 @@ namespace LR2.Weapons
         public bool HasUnifiedScopes => scopeGroups != null && scopeGroups.Count > 0 && scopeGroups[0].attachments != null && scopeGroups[0].attachments.Count >= 2 && (ironAimPoint != null || scopedNoIronsMesh != null);
         public int CurrentScopeChoice => _currentScopeChoice;
         public bool IsUsingIronSights => _usingIronSights;
+        public bool IsPointAiming => _isPointAiming;
         public Mesh IronSightsMesh => ironSightsMesh;
         public Mesh ScopedNoIronsMesh => scopedNoIronsMesh;
         public Transform IronAimPoint => ironAimPoint;
@@ -175,7 +178,8 @@ namespace LR2.Weapons
                     if (!move.IsGrounded) hip += definition.airSpreadAdd;
                     if (move.Stance == SoldierStance.Crouching) hip *= definition.crouchSpreadMultiplier;
                 }
-                float ads = definition.adsSpread + _bloom * 0.12f + (move != null ? definition.moveSpreadAdd * 0.1f * Mathf.Clamp01(move.Speed / 5f) : 0f);
+                float ads = definition.adsSpread + _bloom * 0.08f + (move != null ? definition.moveSpreadAdd * 0.025f * Mathf.Clamp01(move.Speed / 5f) : 0f);
+                if (_isPointAiming) ads = Mathf.Max(ads, hip * 0.22f);
                 return Mathf.Lerp(hip, ads, Owner.AimBlend);
             }
         }
@@ -195,6 +199,7 @@ namespace LR2.Weapons
         private int _configuredScopeChoice = -1;
         private int _currentScopeChoice = -1;
         private bool _usingIronSights;
+        private bool _isPointAiming;
         private Transform _baseDefaultAimPoint;
         private bool _baseAimPointCached;
         private static readonly FieldInfo ScopeActiveIndexField = typeof(AttachmentGroup<ScopeAttachment>).GetField(
@@ -245,6 +250,7 @@ namespace LR2.Weapons
         private FPSAnimatorProfile _runtimeProfile;
         private AdsLayerSettings _runtimeAdsSettings;
         private AdditiveLayerSettings _runtimeAdditiveSettings;
+        private KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.SwayLayerSettings _runtimeSwaySettings;
         private ScriptableObject _runtimeCollisionSettings;
         // The curve Kinemation's ADS layer applies to its linear aiming weight (see SetAdsCurve): which way it was built
         // and the point (weight, eased value) it starts from.
@@ -302,6 +308,124 @@ namespace LR2.Weapons
         }
 
         private Camera[] _scopeCameras = Array.Empty<Camera>();
+        private ScopeAttachment _cachedScopeRef;
+        private Renderer _cachedOpticWindow;
+        private Camera _cachedScopeCam;
+        private bool _opticRefCached;
+        private bool _hasOpticSubmeshLocal;
+        private Vector3 _cachedOpticSubmeshLocal;
+
+        /// <summary>Caches the active optic's reticle window (or exact reticle submesh center) and PiP camera so bullets hit dead-on the visible dot.</summary>
+        private void RefreshActiveOpticRefs()
+        {
+            var scope = ActiveScope;
+            _cachedScopeRef = scope;
+            _cachedOpticWindow = null;
+            _cachedScopeCam = null;
+            _hasOpticSubmeshLocal = false;
+            _cachedOpticSubmeshLocal = Vector3.zero;
+            _opticRefCached = true;
+            if (scope == null) return;
+
+            foreach (var cam in scope.GetComponentsInChildren<Camera>(true))
+                if (cam != null && cam.targetTexture != null) { _cachedScopeCam = cam; break; }
+
+            var renderers = scope.GetComponentsInChildren<Renderer>(true);
+            if (_cachedScopeCam != null)
+            {
+                foreach (var r in renderers)
+                {
+                    if (r == null) continue;
+                    if (r.name == "Reticle") { _cachedOpticWindow = r; break; }
+                    var mats = r.sharedMaterials;
+                    if (mats == null) continue;
+                    for (int i = 0; i < mats.Length; i++)
+                        if (mats[i] != null && mats[i].shader != null && mats[i].shader.name.IndexOf("PipScope", StringComparison.OrdinalIgnoreCase) >= 0)
+                        { _cachedOpticWindow = r; break; }
+                    if (_cachedOpticWindow != null) break;
+                }
+                return;
+            }
+
+            // Pass 1: prefer dedicated single-material reticle quads (e.g. HoloSight/RedDot child "Plane")
+            // over multi-material parent housings that may list a sight material slot earlier in hierarchy order.
+            foreach (var r in renderers)
+            {
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length > 1) continue;
+                if (r.name == "Plane") { _cachedOpticWindow = r; break; }
+                if (mats.Length == 1 && mats[0] != null)
+                {
+                    string mn = mats[0].name.ToLowerInvariant();
+                    if (mn.Contains("sight") || mn.Contains("holo") || mn.Contains("reddot") || mn.Contains("reticle"))
+                    { _cachedOpticWindow = r; break; }
+                }
+            }
+            if (_cachedOpticWindow != null) return;
+
+            // Pass 2: multi-material housing submesh bounds center fallback
+            foreach (var r in renderers)
+            {
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null) continue;
+                int retSubIdx = -1;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    string mn = mats[i].name.ToLowerInvariant();
+                    if (mn.Contains("sight") || mn.Contains("holo") || mn.Contains("reddot") || mn.Contains("reticle"))
+                    { retSubIdx = i; break; }
+                }
+                if (retSubIdx >= 0 && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null && retSubIdx < mf.sharedMesh.subMeshCount)
+                {
+                    _cachedOpticWindow = r;
+                    _hasOpticSubmeshLocal = true;
+                    _cachedOpticSubmeshLocal = mf.sharedMesh.GetSubMesh(retSubIdx).bounds.center;
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Returns the exact optical sight ray passing through the active optic dot/chevron (PiP camera center for magnified optics,
+        /// eye->reticle-submesh center for HoloSight/RedDot). Returns false for iron sights and canted point-aim.
+        /// </summary>
+        public bool TryGetActiveSightRay(Camera viewCam, out Vector3 sightOrigin, out Vector3 sightDir)
+        {
+            sightOrigin = default;
+            sightDir = default;
+            if (viewCam == null || _isPointAiming) return false;
+            var scope = ActiveScope;
+            if (scope == null) return false;
+            if (!_opticRefCached || _cachedScopeRef != scope) RefreshActiveOpticRefs();
+
+            if (_cachedScopeCam != null && _cachedScopeCam.enabled)
+            {
+                sightOrigin = _cachedScopeCam.transform.position;
+                sightDir = _cachedScopeCam.transform.forward;
+                return true;
+            }
+            if (_cachedOpticWindow != null)
+            {
+                Vector3 origin = viewCam.transform.position;
+                Vector3 dotWorld = _hasOpticSubmeshLocal
+                    ? _cachedOpticWindow.transform.TransformPoint(_cachedOpticSubmeshLocal)
+                    : _cachedOpticWindow.bounds.center;
+                Vector3 toDot = dotWorld - origin;
+                if (toDot.sqrMagnitude > 0.0004f)
+                {
+                    Vector3 dir = toDot.normalized;
+                    float ang = Vector3.Angle(viewCam.transform.forward, dir);
+                    if (ang > 4.5f) dir = Vector3.Slerp(viewCam.transform.forward, dir, 4.5f / ang);
+                    sightOrigin = origin;
+                    sightDir = dir;
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// <summary>
         /// B136: a scope camera renders only for the local player and only for the sight being looked through (a dozen bots each
@@ -312,7 +436,7 @@ namespace LR2.Weapons
         {
             if (_scopeCameras.Length == 0) return;
             var scope = ActiveScope;
-            bool look = Owner != null && Owner.IsViewedFirstPerson && !Owner.IsDead && scope != null;
+            bool look = Owner != null && Owner.IsViewedFirstPerson && !Owner.IsDead && scope != null && !_isPointAiming;
             foreach (var cam in _scopeCameras)
             {
                 if (cam == null) continue;
@@ -387,6 +511,8 @@ namespace LR2.Weapons
                 overrideController != _controllerAnimator.runtimeAnimatorController)
                 _playables.UpdateAnimatorController(overrideController);
 
+            _isPointAiming = false;
+            EnsurePointAimTransform();
             InitializeAttachments();
             EnsureRuntimeAdsProfile();
             if (_fpsAnimator != null)
@@ -491,6 +617,7 @@ namespace LR2.Weapons
                 _boneController.UpdateEntity(_entity);
 
             UpdateScopeCameras();
+            RefreshActiveOpticRefs();
             UpdateFieldOfView(Owner != null && Owner.IsAiming);
         }
 
@@ -577,14 +704,34 @@ namespace LR2.Weapons
                 _entity.defaultAimPoint = _baseDefaultAimPoint;
         }
 
+        private void EnsurePointAimTransform()
+        {
+            if (pointAimPoint != null || (definition != null && definition.weaponClass == WeaponClass.Pistol)) return;
+            var existing = transform.Find("LR2_PointAim");
+            if (existing == null)
+            {
+                existing = new GameObject("LR2_PointAim").transform;
+                existing.SetParent(transform, false);
+                existing.localPosition = new Vector3(0.052f, 0.048f, -0.228f);
+                existing.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            }
+            pointAimPoint = existing;
+        }
+
         private void UpdateAimPoint()
         {
-            if (_usingIronSights && _entity != null && ironAimPoint != null)
+            if (_entity == null) return;
+            if (_isPointAiming && pointAimPoint != null)
+            {
+                _entity.defaultAimPoint = pointAimPoint;
+                return;
+            }
+            if (_usingIronSights && ironAimPoint != null)
             {
                 _entity.defaultAimPoint = ironAimPoint;
                 return;
             }
-            if (scopeGroups.Count == 0 || _entity == null) return;
+            if (scopeGroups.Count == 0) return;
             var scope = scopeGroups[_scopeIndex].GetActiveAttachment();
             if (scope != null && scope.aimPoint != null) _entity.defaultAimPoint = scope.aimPoint;
         }
@@ -664,10 +811,10 @@ namespace LR2.Weapons
             {
                 _grenadeRuntime = Instantiate(grenadeClip);
                 _grenadeRuntime.hideFlags = HideFlags.HideAndDontSave;
-                var bt = _grenadeRuntime.blendTime;
-                bt.rateScale = grenadeThrowRate;
-                _grenadeRuntime.blendTime = bt;
             }
+            var bt = _grenadeRuntime.blendTime;
+            bt.rateScale = Mathf.Max(grenadeThrowRate, 2.05f);
+            _grenadeRuntime.blendTime = bt;
             _playables.PlayAnimation(_grenadeRuntime, 0f);
             if (_cameraController != null && cameraGrenadeAnimation != null) _cameraController.PlayCameraAnimation(cameraGrenadeAnimation);
             return true;
@@ -718,6 +865,9 @@ namespace LR2.Weapons
                             col.name = $"{origCol.name}_{name}_Runtime";
                             col.hideFlags = HideFlags.HideAndDontSave;
                             col.layerMask = LR2Layers.EnvironmentMask;
+                            // Tighten barrel probe length (0.90 -> 0.58 m) so bots peeking low cover/barriers do not
+                            // snap their rifle 60-90 deg into wall-tuck while still blocking muzzle-in-wall clipping.
+                            if (col.barrelLength > 0.58f) col.barrelLength = 0.58f;
                             var blends = new List<CurveBlend>();
                             if (col.curveBlending != null)
                                 foreach (var b in col.curveBlending)
@@ -729,16 +879,47 @@ namespace LR2.Weapons
                         }
                         else if (_runtimeAdditiveSettings == null && _runtimeProfile.settings[i] is AdditiveLayerSettings origAdd)
                         {
-                            // B180: while aiming, Kinemation still applies adsScalar (0.2-0.3) of the walk cycle's weapon-bone bob,
-                            // in root space and after the ADS layer has put the sight on the eye. The bob carries the gun toward
-                            // the eye, so the AK-12's rear sight went through the near clip plane when strafing or backing up.
-                            // The recoil in this layer is not scaled by adsScalar and stays as it is.
+                            // B180 / AAA ADS: suppress walk-cycle weapon bob nearly completely during ADS so Holo/RedDot reticles
+                            // stay rock-steady during strafing without changing hipfire feel.
                             var add = Instantiate(origAdd);
                             add.name = $"{origAdd.name}_{name}_Runtime";
                             add.hideFlags = HideFlags.HideAndDontSave;
-                            add.adsScalar = origAdd.adsScalar * adsWalkBobScale;
+                            add.adsScalar = Mathf.Min(origAdd.adsScalar * adsWalkBobScale, 0.03f);
                             _runtimeProfile.settings[i] = add;
                             _runtimeAdditiveSettings = add;
+                        }
+                        else if (_runtimeSwaySettings == null && _runtimeProfile.settings[i] is KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.SwayLayerSettings origSway)
+                        {
+                            // AAA ADS Stabilization: clone SwayLayerSettings at runtime (never touching disk Kinemation assets).
+                            // Mask MoveSway + AimSway down to adsSwayScale (5%) via AimingWeight so strafing never swings the Holo sight
+                            // off center or fights aim-follow, while keeping full hipfire weapon inertia.
+                            var sway = Instantiate(origSway);
+                            sway.name = $"{origSway.name}_{name}_Runtime";
+                            sway.hideFlags = HideFlags.HideAndDontSave;
+                            var blends = new List<CurveBlend>();
+                            if (sway.curveBlending != null)
+                                foreach (var b in sway.curveBlending)
+                                    if (b.name != FPSANames.AimingWeight) blends.Add(b);
+                            blends.Add(new CurveBlend { name = FPSANames.AimingWeight, mode = ECurveBlendMode.Mask, clampMin = adsSwayScale, source = ECurveSource.Input });
+                            sway.curveBlending = blends;
+
+                            var mp = sway.moveSwayPositionSpring;
+                            mp.damping = Vector3.Max(mp.damping, new Vector3(0.55f, 0.55f, 0.55f));
+                            mp.scale.x *= 0.60f;
+                            mp.scale.y = -0.10f;
+                            sway.moveSwayPositionSpring = mp;
+
+                            var mr = sway.moveSwayRotationSpring;
+                            mr.damping = Vector3.Max(mr.damping, new Vector3(0.60f, 0.60f, 0.55f));
+                            mr.scale.y *= 0.45f;
+                            sway.moveSwayRotationSpring = mr;
+
+                            var ap = sway.aimSwayPositionSpring;
+                            ap.scale.y = -0.10f;
+                            sway.aimSwayPositionSpring = ap;
+
+                            _runtimeProfile.settings[i] = sway;
+                            _runtimeSwaySettings = sway;
                         }
                     }
                 }
@@ -758,11 +939,19 @@ namespace LR2.Weapons
             float hipFovV = LR2Settings.VerticalFov(hipFovH, aspect);
             float adsFovV = hipFovV * (definition != null ? definition.adsFovMultiplier : 0.8f);
             float sens = 1f;
-            var scope = ActiveScope;
-            if (scope != null)
+            if (aiming && _isPointAiming)
             {
-                adsFovV *= scope.aimFovZoom > 0.01f ? Mathf.Min(1f, scope.aimFovZoom) : 1f;
-                if (aiming) sens = scope.sensitivityMultiplier;
+                adsFovV = hipFovV * 0.88f;
+                sens = 0.92f;
+            }
+            else
+            {
+                var scope = ActiveScope;
+                if (scope != null)
+                {
+                    adsFovV *= scope.aimFovZoom > 0.01f ? Mathf.Min(1f, scope.aimFovZoom) : 1f;
+                    if (aiming) sens = scope.sensitivityMultiplier;
+                }
             }
             float fov = aiming ? adsFovV : hipFovV;
             if (_userInput != null) _userInput.SetValue("SensitivityMultiplier", sens);
@@ -898,6 +1087,15 @@ namespace LR2.Weapons
 
         public override void OnCycleScope()
         {
+            if (pointAimPoint != null)
+            {
+                _isPointAiming = !_isPointAiming;
+                UpdateAimPoint();
+                UpdateScopeCameras();
+                UpdateFieldOfView(Owner != null && Owner.IsAiming);
+                if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position, 0.55f);
+                return;
+            }
             if (_usingIronSights || scopeGroups.Count <= 1) return;
             _scopeIndex = (_scopeIndex + 1) % scopeGroups.Count;
             UpdateAimPoint();
@@ -971,6 +1169,11 @@ namespace LR2.Weapons
                 _playerRecoilData.pushAmount *= playerPushScale;
                 var adsLoc = _playerRecoilData.aimLoc;
                 adsLoc.z *= playerAdsKickbackScale;
+                if (definition != null && definition.weaponClass == WeaponClass.Pistol)
+                {
+                    adsLoc = Vector3.Min(adsLoc, new Vector3(0.35f, 0.30f, 0.35f));
+                    _playerRecoilData.aimRot = Vector3.Min(_playerRecoilData.aimRot, new Vector3(0.32f, 0.25f, 0.35f));
+                }
                 _playerRecoilData.aimLoc = adsLoc;
             }
             return _playerRecoilData;
@@ -1188,6 +1391,28 @@ namespace LR2.Weapons
             GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
             Fired?.Invoke();
             AmmoChanged?.Invoke();
+        }
+
+        public void SetReplayAmmo(int mag)
+        {
+            AmmoInMagazine = Mathf.Clamp(mag, 0, MagazineSize);
+            AmmoChanged?.Invoke();
+        }
+
+        public void PlayReplayShotEffects(Vector3 endPoint, bool hasEndPoint, bool suppressed, bool aiming, bool firstPerson)
+        {
+            Vector3 mPos = Muzzle.position;
+            Vector3 targetEnd = hasEndPoint ? endPoint : mPos + (Owner != null ? Owner.AimDirection : transform.forward) * 45f;
+            TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle);
+            if (muzzleFlash != null && !suppressed) muzzleFlash.Play();
+            if (shellEjector != null && definition != null && definition.audio != null)
+                shellEjector.Eject(Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
+            if (_weaponAnimator != null) { _weaponAnimator.speed = 1f; _weaponAnimator.Play("Fire", 0, 0f); }
+            if (firstPerson && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(cameraShake);
+            if (fireClip != null && _playables != null) _playables.PlayAnimation(fireClip);
+            if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
+            if (definition != null && definition.audio != null)
+                PlayWeaponShotAudio(definition.audio, mPos, firstPerson, suppressed, aiming, LR2Audio.IsIndoors(mPos), true, 0f, _shotCounter++, false);
         }
 
         private void PlayShotAudio()
@@ -1513,6 +1738,7 @@ namespace LR2.Weapons
             if (_runtimeAdsSettings != null) Destroy(_runtimeAdsSettings);
             if (_runtimeAdditiveSettings != null) Destroy(_runtimeAdditiveSettings);
             if (_runtimeCollisionSettings != null) Destroy(_runtimeCollisionSettings);
+            if (_runtimeSwaySettings != null) Destroy(_runtimeSwaySettings);
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
         }
@@ -1699,22 +1925,37 @@ namespace LR2.Weapons
             }
         }
 
+        /// <summary>Forces a synchronous profile unlink on respawn so FPSBoneController rebuilds every procedural layer cleanly.</summary>
+        public void UnlinkForRespawn()
+        {
+            if (_fpsAnimator == null) return;
+            float savedOut = 0f;
+            if (_runtimeProfile != null)
+            {
+                savedOut = _runtimeProfile.blendOutTime;
+                _runtimeProfile.blendOutTime = 0f;
+            }
+            _fpsAnimator.UnlinkAnimatorProfile();
+            if (_runtimeProfile != null) _runtimeProfile.blendOutTime = savedOut;
+        }
+
         public override void CancelActions()
         {
             _triggerHeld = false;
             StopRecoil();
             // B59a: Always release ADS on cancel/death/unequip so rebuilt playables never stay locked in ADS.
             OnAimReleased();
-            if (!IsReloading) return;
+            bool wasReloading = IsReloading;
             IsReloading = false;
-            if (_weaponAnimator != null)
+            if (wasReloading && _weaponAnimator != null)
             {
                 _weaponAnimator.speed = 1f;
                 _weaponAnimator.Rebind();
                 _weaponAnimator.Play("Empty", 0, 0f);
                 _weaponAnimator.Update(0f);
             }
-            if (_playables != null) _playables.StopAnimation(0.15f);
+            // Always stop active slot animations (reloads AND grenade throws/inspects) so a death mid-throw never replays on respawn.
+            if (_playables != null) _playables.StopAnimation(0.10f);
         }
 
         public override void RefillAmmo()

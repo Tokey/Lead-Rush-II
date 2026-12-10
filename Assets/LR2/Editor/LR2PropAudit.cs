@@ -40,7 +40,7 @@ namespace LR2.EditorTools
         {
             string[] scenes =
             {
-                LR2MapBuilder.TestRangeScenePath, LR2MapBuilder.ScenePath, LR2MapBuilder.FoundryScenePath, LR2MapBuilder.DeadsectorScenePath
+                LR2MapBuilder.TestRangeScenePath, LR2MapBuilder.ScenePath, LR2MapBuilder.FoundryScenePath, LR2MapBuilder.DeadsectorScenePath, LR2MapBuilder.AimLabScenePath
             };
             var sb = new StringBuilder($"=== LR2 PROP AUDIT {DateTime.Now:yyyy-MM-dd HH:mm} ===\n");
             foreach (var path in scenes)

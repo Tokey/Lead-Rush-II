@@ -10,13 +10,30 @@ namespace LR2.Game
     [Serializable]
     public class ExperimentBotSlot
     {
-        public BotArchetype archetype = BotArchetype.HumanLike;
+        public BotArchetype archetype = BotArchetype.HumanFitted;
+        public HumanBotSubtype humanSubtype = HumanBotSubtype.TokeyFit;
         public int difficulty = 1;
         public TeamId team = TeamId.Bravo;
+
+        public int TopTypeIndex => (archetype == BotArchetype.HumanLike || archetype == BotArchetype.HumanFitted)
+            ? 0 : (archetype == BotArchetype.DumbRobotic ? 1 : 2);
+
+        public BotArchetype ResolvedArchetype => TopTypeIndex == 0
+            ? (humanSubtype == HumanBotSubtype.Research ? BotArchetype.HumanLike : BotArchetype.HumanFitted)
+            : archetype;
+
+        public void SetTopType(int topIndex)
+        {
+            int ti = ((topIndex % 3) + 3) % 3;
+            if (ti == 0) archetype = humanSubtype == HumanBotSubtype.Research ? BotArchetype.HumanLike : BotArchetype.HumanFitted;
+            else if (ti == 1) archetype = BotArchetype.DumbRobotic;
+            else archetype = BotArchetype.LlmEnhanced;
+        }
 
         public ExperimentBotSlot Clone() => new ExperimentBotSlot
         {
             archetype = archetype,
+            humanSubtype = humanSubtype,
             difficulty = difficulty,
             team = team
         };
@@ -67,7 +84,8 @@ namespace LR2.Game
         public bool blindCondition;
         public bool randomizeOrder;
         public bool promptHumanRating = true;
-        public int telemetryHz = 20;
+        /// <summary>0 = uncapped 1:1 with Unity game updates (default in schema v5); >0 = fixed tick rate in Hz.</summary>
+        public int telemetryHz = 0;
         public List<ExperimentMatchSpec> matches = new List<ExperimentMatchSpec>();
 
         public ExperimentSessionConfig Clone()
@@ -104,6 +122,7 @@ namespace LR2.Game
     public static class ExperimentSessionRunner
     {
         public const string PrefKey = "LR2.v1.ExperimentSession";
+        private const string UncappedTelemetryMigratedKey = "LR2.v5.TelemetryUncappedMigrated";
 
         public static readonly string[] TemplateNames =
         {
@@ -146,7 +165,8 @@ namespace LR2.Game
                 GameModeType.Duel,
                 GameModeType.FreeForAll,
                 GameModeType.TeamDeathmatch,
-                GameModeType.CaptureTheFlag
+                GameModeType.CaptureTheFlag,
+                GameModeType.AimLab
             };
             foreach (var mode in modes)
             {
@@ -215,6 +235,15 @@ namespace LR2.Game
                     if (cfg != null && cfg.matches != null && cfg.matches.Count > 0)
                     {
                         SanitizeDraftArchetypes(cfg);
+                        if (PlayerPrefs.GetInt(UncappedTelemetryMigratedKey, 0) == 0)
+                        {
+                            PlayerPrefs.SetInt(UncappedTelemetryMigratedKey, 1);
+                            if (cfg.telemetryHz == 20)
+                            {
+                                cfg.telemetryHz = 0;
+                                SaveDraft(cfg);
+                            }
+                        }
                         return cfg;
                     }
                 }
@@ -275,16 +304,17 @@ namespace LR2.Game
                     cfg.blindCondition = false;
                     cfg.randomizeOrder = true;
                     cfg.promptHumanRating = true;
-                    cfg.telemetryHz = 20;
+                    cfg.telemetryHz = 0;
+                    int combatMaps = Mathf.Min(4, LR2Session.MapScenes.Length);
                     for (int i = 0; i < 4; i++)
                     {
-                        var norm = MakeMatch($"NORMAL #{i + 1}", false, GameModeType.TeamDeathmatch, i % LR2Session.MapScenes.Length, 15, 180f, LlmIntegrationMode.Off);
+                        var norm = MakeMatch($"NORMAL #{i + 1}", false, GameModeType.TeamDeathmatch, i % combatMaps, 15, 180f, LlmIntegrationMode.Off);
                         norm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = i < 2 ? 1 : 3, team = TeamId.Alpha });
                         norm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
                         norm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
                         cfg.matches.Add(norm);
 
-                        var llm = MakeMatch($"LLM #{i + 1}", false, GameModeType.TeamDeathmatch, i % LR2Session.MapScenes.Length, 15, 180f, LlmIntegrationMode.Commander);
+                        var llm = MakeMatch($"LLM #{i + 1}", false, GameModeType.TeamDeathmatch, i % combatMaps, 15, 180f, LlmIntegrationMode.Commander);
                         llm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.LlmEnhanced, difficulty = i < 2 ? 1 : 3, team = TeamId.Alpha });
                         llm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.LlmEnhanced, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
                         llm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.LlmEnhanced, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
@@ -297,7 +327,7 @@ namespace LR2.Game
                     cfg.blindCondition = true;
                     cfg.randomizeOrder = true;
                     cfg.promptHumanRating = true;
-                    cfg.telemetryHz = 20;
+                    cfg.telemetryHz = 0;
                     BotArchetype[] archs = { BotArchetype.HumanLike, BotArchetype.HumanLike, BotArchetype.DumbRobotic, BotArchetype.DumbRobotic, BotArchetype.LlmEnhanced, BotArchetype.LlmEnhanced };
                     string[] tags = { "HUMAN A", "HUMAN B", "DUMB A", "DUMB B", "LLM A", "LLM B" };
                     for (int i = 0; i < archs.Length; i++)
@@ -313,11 +343,12 @@ namespace LR2.Game
                     cfg.blindCondition = false;
                     cfg.randomizeOrder = false;
                     cfg.promptHumanRating = false;
-                    cfg.telemetryHz = 20;
+                    cfg.telemetryHz = 0;
+                    int benchMaps = Mathf.Min(4, LR2Session.MapScenes.Length);
                     for (int i = 0; i < 4; i++)
                     {
                         BotArchetype alphaArch = i >= 2 ? BotArchetype.LlmEnhanced : BotArchetype.DumbRobotic;
-                        var m = MakeMatch(i >= 2 ? $"AIvsAI LLM #{i - 1}" : $"AIvsAI DUMB #{i + 1}", true, GameModeType.TeamDeathmatch, i % LR2Session.MapScenes.Length, 25, 120f, i >= 2 ? LlmIntegrationMode.Commander : LlmIntegrationMode.Off);
+                        var m = MakeMatch(i >= 2 ? $"AIvsAI LLM #{i - 1}" : $"AIvsAI DUMB #{i + 1}", true, GameModeType.TeamDeathmatch, i % benchMaps, 25, 120f, i >= 2 ? LlmIntegrationMode.Commander : LlmIntegrationMode.Off);
                         for (int k = 0; k < 4; k++)
                         {
                             m.bots.Add(new ExperimentBotSlot { archetype = alphaArch, difficulty = 1, team = TeamId.Alpha });
@@ -379,8 +410,9 @@ namespace LR2.Game
 
             SessionNumId = ExperimentPaths.PeekNextSessionId();
             RunId = ExperimentPaths.NewRunId();
-            SessionId = $"{SessionNumId}_{RunId}";
-            SessionDirPath = ExperimentPaths.SessionLogDir(SessionNumId, RunId, ExperimentLogCategory.Experiments);
+            string op = ExperimentPaths.OperatorFileTag;
+            SessionId = $"{SessionNumId}_{op}_{RunId}";
+            SessionDirPath = ExperimentPaths.SessionLogDir(SessionNumId, RunId, ExperimentLogCategory.Experiments, op);
             ExperimentPaths.WriteSessionInfoCsv(SessionDirPath, SessionNumId, RunId, JsonUtility.ToJson(ActiveConfig, false),
                 ExperimentLogCategory.Experiments);
             SessionLogPath = ExperimentPaths.EnsureSessionLogFile(SessionDirPath, SessionId);
@@ -565,7 +597,12 @@ namespace LR2.Game
             rc.scoreLimit = Mathf.Max(1, m.scoreLimit);
             rc.timeLimitSeconds = Mathf.Max(30f, m.timeLimitSeconds);
             rc.respawnDelay = Mathf.Clamp(m.respawnDelay, 0.5f, 15f);
-            rc.spawnOrbs = m.spawnOrbs;
+            rc.spawnOrbs = m.mode == GameModeType.AimLab || m.spawnOrbs;
+            if (m.mode == GameModeType.AimLab)
+            {
+                rc.maxOrbs = Mathf.Clamp(rc.maxOrbs > 0 ? rc.maxOrbs : 5, 1, 10);
+                rc.orbSpawnInterval = Mathf.Clamp(rc.orbSpawnInterval > 0f ? rc.orbSpawnInterval : 0.25f, 0.15f, 2f);
+            }
             rc.countdownSeconds = 3f;
             LR2Session.SaveModeRules(m.mode, rc);
 
@@ -577,15 +614,19 @@ namespace LR2.Game
             foreach (var b in m.bots)
             {
                 if (b == null) continue;
+                var st = (HumanBotSubtype)Mathf.Clamp((int)b.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
+                if (b.archetype == BotArchetype.HumanLike && b.humanSubtype == HumanBotSubtype.TokeyFit)
+                    st = HumanBotSubtype.Research;
                 SkirmishSetup.Bots.Add(new SkirmishBot
                 {
-                    archetype = b.archetype,
-                    difficulty = Mathf.Clamp(b.difficulty, 0, 4),
+                    archetype = b.ResolvedArchetype,
+                    humanSubtype = st,
+                    difficulty = Mathf.Clamp(b.difficulty, 0, SkirmishSetup.DifficultyNames.Length - 1),
                     team = b.team
                 });
             }
             if (SkirmishSetup.Bots.Count == 0)
-                SkirmishSetup.Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanLike, difficulty = 1, team = SkirmishSetup.PlayerTeam == TeamId.None ? TeamId.None : TeamId.Bravo });
+                SkirmishSetup.Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = SkirmishSetup.PlayerTeam == TeamId.None ? TeamId.None : TeamId.Bravo });
             SkirmishSetup.Active = true;
 
             LLMCommanderConfig.ExperimentModeOverride = m.llmMode;

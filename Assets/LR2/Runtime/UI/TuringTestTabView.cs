@@ -1,0 +1,613 @@
+using System;
+using System.Collections.Generic;
+using LR2.AI;
+using LR2.AI.LLM;
+using LR2.Game;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LR2.UI
+{
+    /// <summary>
+    /// Super-configurable setup screen for the Spectate -> Turing Test blind evaluation mode.
+    /// Scans real player telemetry logs, configures optional Practice calibration (1 min human + 1 min dumb bot),
+    /// configures Blind Trial mix across Human Playback / Human Bot / LLM Bot / Dumb Bot, and persists presets.
+    /// </summary>
+    public class TuringTestTabView : MonoBehaviour
+    {
+        private static readonly Color Panel = new Color(0.05f, 0.06f, 0.08f, 0.88f);
+        private static readonly Color SubCard = new Color(0.08f, 0.095f, 0.12f, 0.85f);
+        private static readonly Color ButtonBg = new Color(0.11f, 0.135f, 0.175f, 0.90f);
+        private static readonly Color Chip = new Color(0.10f, 0.12f, 0.155f, 0.92f);
+        private static readonly Color Accent = new Color(0.95f, 0.65f, 0.16f, 1f);
+        private static readonly Color Cyan = new Color(0.36f, 0.80f, 0.96f, 1f);
+        private static readonly Color Purple = new Color(0.75f, 0.56f, 1f, 1f);
+        private static readonly Color Green = new Color(0.32f, 0.86f, 0.56f, 1f);
+        private static readonly Color Red = new Color(0.96f, 0.42f, 0.36f, 1f);
+        private static readonly Color Text = new Color(0.93f, 0.95f, 0.97f, 1f);
+        private static readonly Color Dim = new Color(0.58f, 0.64f, 0.72f, 1f);
+
+        private static readonly string[] ClipStartNames = { "AUTO ACTION", "BEGINNING", "RANDOM CLIP" };
+        private static readonly string[] CameraLockNames = { "LOCKED: 1P EYE", "LOCKED: CHASE", "ALLOW SWITCH [V]" };
+        private static readonly GameModeType[] FallbackModes = { GameModeType.FreeForAll, GameModeType.TeamDeathmatch, GameModeType.Duel };
+        private static readonly string[] FallbackModeNames = { "FREE FOR ALL", "TEAM DEATHMATCH", "1V1 DUEL" };
+
+        private UITheme _theme;
+        private TuringTestConfig _cfg;
+        private readonly List<TuringLogMatchInfo> _logs = new List<TuringLogMatchInfo>();
+        private int _selectedLogIdx;
+        private readonly List<Action> _refresh = new List<Action>();
+
+        private TMP_Text _logDetailsText;
+        private TMP_Text _footerSummary;
+        private Button _startBtn;
+        private string _toastText = "";
+
+        public Action OnBack;
+        public Action<TuringTestConfig> OnStartTuringTest;
+        public IReadOnlyList<TuringLogMatchInfo> AvailableLogs => _logs;
+        public int ScannedLogCount => _logs.Count;
+        public TuringTestConfig Config => _cfg;
+
+        public void RefreshView()
+        {
+            RescanLogs(preserveSelection: true);
+            RefreshAll();
+        }
+
+        public static TuringTestTabView Create(Transform parent)
+        {
+            var go = new GameObject("TuringTestTab", typeof(RectTransform), typeof(TuringTestTabView));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            Stretch(rt);
+            var view = go.GetComponent<TuringTestTabView>();
+            view.Build(rt);
+            return view;
+        }
+
+        private void Build(RectTransform root)
+        {
+            _theme = Resources.Load<UITheme>("LR2/UITheme");
+            _cfg = TuringTestRunner.LoadDraft();
+            RescanLogs(preserveSelection: true);
+
+            BuildTopToolbar(root);
+            BuildLeftColumn(root);
+            BuildRightColumn(root);
+
+            var back = IconBtn(root, "back", "BACK", 24f, () => OnBack?.Invoke(), ButtonBg, Text);
+            Anchor((RectTransform)back.transform, 0.135f, 0.035f, 0.240f, 0.100f);
+
+            _footerSummary = Label(root, "", 15f, Dim);
+            _footerSummary.alignment = TextAlignmentOptions.MidlineRight;
+            Anchor(_footerSummary.rectTransform, 0.250f, 0.035f, 0.655f, 0.100f);
+
+            _startBtn = IconBtn(root, "play", "START TURING TEST", 25f, () =>
+            {
+                if (TotalTrials() <= 0) return;
+                TuringTestRunner.SaveDraft(_cfg);
+                OnStartTuringTest?.Invoke(_cfg);
+            }, new Color(Accent.r, Accent.g, Accent.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
+            Anchor((RectTransform)_startBtn.transform, 0.665f, 0.030f, 0.865f, 0.110f);
+            var startLbl = _startBtn.GetComponentInChildren<TMP_Text>();
+            if (startLbl != null) startLbl.color = new Color(0.05f, 0.05f, 0.05f);
+
+            RefreshAll();
+        }
+
+        public void RescanLogs(bool preserveSelection = true)
+        {
+            string prevDir = preserveSelection ? _cfg?.sourceMatchDir : "";
+            _logs.Clear();
+            _logs.AddRange(TuringTestRunner.ScanAvailableLogs(_cfg != null ? _cfg.customLogsDir : null));
+            _selectedLogIdx = 0;
+            if (_logs.Count > 0)
+            {
+                if (!string.IsNullOrEmpty(prevDir))
+                {
+                    int found = _logs.FindIndex(l => string.Equals(l.matchDir, prevDir, StringComparison.OrdinalIgnoreCase));
+                    if (found >= 0) _selectedLogIdx = found;
+                }
+                _cfg.sourceMatchDir = _logs[_selectedLogIdx].matchDir;
+            }
+            else if (_cfg != null)
+            {
+                _cfg.sourceMatchDir = "";
+            }
+        }
+
+        private void BuildTopToolbar(RectTransform root)
+        {
+            var bar = Img(root, "TuringToolbar", Panel);
+            Anchor(bar.rectTransform, 0.135f, 0.772f, 0.865f, 0.844f);
+            AddAccentTopBar(bar.rectTransform, Accent);
+            var br = bar.rectTransform;
+
+            var badge = Icon(br, "spectate", Purple, 0.012f, 0.20f, 0.042f, 0.80f);
+            var title = Label(br, "BLIND HUMAN VS BOT TURING STUDY  ·  PRACTICE + BLIND JUDGMENT + SCORECARD", 17f, Text, true);
+            Anchor(title.rectTransform, 0.048f, 0.10f, 0.565f, 0.90f);
+
+            var saveBtn = IconBtn(br, "copy", "SAVE JSON", 14f, () =>
+            {
+                string path = TuringTestRunner.SavePresetFile(_cfg);
+                _toastText = string.IsNullOrEmpty(path) ? "SAVE FAILED" : "SAVED PRESET JSON";
+                RefreshAll();
+            }, ButtonBg, Text);
+            Anchor((RectTransform)saveBtn.transform, 0.572f, 0.16f, 0.678f, 0.84f);
+
+            var loadBtn = IconBtn(br, "rules", "LOAD JSON", 14f, () =>
+            {
+                var loaded = TuringTestRunner.LoadLatestPresetFile(out _);
+                if (loaded != null)
+                {
+                    _cfg = loaded;
+                    RescanLogs(preserveSelection: true);
+                    TuringTestRunner.SaveDraft(_cfg);
+                    _toastText = "LOADED PRESET JSON";
+                }
+                else
+                {
+                    _toastText = "NO PRESET JSON FOUND";
+                }
+                RefreshAll();
+            }, ButtonBg, Cyan);
+            Anchor((RectTransform)loadBtn.transform, 0.684f, 0.16f, 0.790f, 0.84f);
+
+            var resetBtn = IconBtn(br, "respawn", "RESET", 14f, () =>
+            {
+                _cfg = new TuringTestConfig();
+                RescanLogs(preserveSelection: false);
+                SaveAndRefresh("RESET TO DEFAULTS");
+            }, ButtonBg, Dim);
+            Anchor((RectTransform)resetBtn.transform, 0.796f, 0.16f, 0.892f, 0.84f);
+
+            var logsBtn = IconBtn(br, "mode", "OPEN LOGS", 14f, OpenTuringLogsFolder, ButtonBg, Accent);
+            Anchor((RectTransform)logsBtn.transform, 0.898f, 0.16f, 0.990f, 0.84f);
+        }
+
+        private void BuildLeftColumn(RectTransform root)
+        {
+            var panel = Img(root, "TuringSourcePracticePanel", Panel);
+            Anchor(panel.rectTransform, 0.135f, 0.122f, 0.495f, 0.760f);
+            AddAccentTopBar(panel.rectTransform, Cyan);
+            var pr = panel.rectTransform;
+
+            Icon(pr, "player", Cyan, 0.025f, 0.922f, 0.072f, 0.978f);
+            var head = Label(pr, "PLAYER TELEMETRY LOG & PRACTICE SETUP", 20f, Text, true);
+            Anchor(head.rectTransform, 0.082f, 0.916f, 0.975f, 0.984f);
+
+            // Row 1: Log picker + rescan button
+            var logLbl = Label(pr, "SOURCE MATCH LOG", 13f, Dim, true);
+            Anchor(logLbl.rectTransform, 0.030f, 0.865f, 0.74f, 0.905f);
+
+            Stepper(pr, 0.030f, 0.800f, 0.765f, 0.862f, () =>
+            {
+                if (_logs.Count == 0) return "NO PLAYER LOGS FOUND";
+                var info = _logs[Mathf.Clamp(_selectedLogIdx, 0, _logs.Count - 1)];
+                string mapShort = info.sceneName.Replace("LR2_", "");
+                return $"{info.sessionLabel} / {info.matchLabel} · {mapShort}";
+            }, d =>
+            {
+                if (_logs.Count == 0) return;
+                _selectedLogIdx = (_selectedLogIdx + d + _logs.Count) % _logs.Count;
+                _cfg.sourceMatchDir = _logs[_selectedLogIdx].matchDir;
+                SaveAndRefresh("");
+            }, Cyan, () => "player");
+
+            var rescan = IconBtn(pr, "respawn", "RESCAN", 14f, () =>
+            {
+                RescanLogs(preserveSelection: true);
+                SaveAndRefresh($"FOUND {_logs.Count} LOG MATCH(ES)");
+            }, ButtonBg, Cyan);
+            Anchor((RectTransform)rescan.transform, 0.775f, 0.800f, 0.970f, 0.862f);
+
+            var detailBox = Img(pr, "LogDetailBox", SubCard);
+            Anchor(detailBox.rectTransform, 0.030f, 0.720f, 0.970f, 0.790f);
+            _logDetailsText = Label(detailBox.rectTransform, "", 13f, Text);
+            Anchor(_logDetailsText.rectTransform, 0.020f, 0.06f, 0.980f, 0.94f);
+
+            // Clip Start & Sync Settings
+            RowStepper(pr, 0.642f, 0.706f, "CLIP START WINDOW",
+                () => ClipStartNames[Mathf.Clamp((int)_cfg.clipStartMode, 0, ClipStartNames.Length - 1)],
+                d =>
+                {
+                    _cfg.clipStartMode = (TuringClipStartMode)(((int)_cfg.clipStartMode + d + 3) % 3);
+                    SaveAndRefresh("");
+                }, Accent);
+
+            RowStepper(pr, 0.568f, 0.632f, "MATCH SETTINGS SYNC",
+                () => _cfg.syncSettingsFromLog ? "SYNC FROM LOG" : "USE MANUAL BELOW",
+                _ => { _cfg.syncSettingsFromLog = !_cfg.syncSettingsFromLog; SaveAndRefresh(""); },
+                _cfg.syncSettingsFromLog ? Green : Text);
+
+            // Practice calibration block
+            var pracHead = Label(pr, "CALIBRATION PRACTICE PHASE (SHOWN LABELED BEFORE MAIN TEST)", 13f, Cyan, true);
+            Anchor(pracHead.rectTransform, 0.030f, 0.514f, 0.970f, 0.556f);
+
+            RowStepper(pr, 0.442f, 0.506f, "ENABLE PRACTICE",
+                () => _cfg.practiceEnabled ? "ON  (HUMAN -> DUMB)" : "OFF (SKIP TO BLIND)",
+                _ => { _cfg.practiceEnabled = !_cfg.practiceEnabled; SaveAndRefresh(""); },
+                _cfg.practiceEnabled ? Green : Red);
+
+            RowStepper(pr, 0.368f, 0.432f, "PRACTICE HUMAN LOG",
+                () => $"{_cfg.practiceHumanSeconds:0} SEC",
+                d =>
+                {
+                    _cfg.practiceHumanSeconds = Mathf.Clamp(_cfg.practiceHumanSeconds + d * 15f, 15f, 300f);
+                    SaveAndRefresh("");
+                }, Cyan);
+
+            RowStepper(pr, 0.294f, 0.358f, "PRACTICE DUMB BOT",
+                () => $"{_cfg.practiceDumbSeconds:0} SEC",
+                d =>
+                {
+                    _cfg.practiceDumbSeconds = Mathf.Clamp(_cfg.practiceDumbSeconds + d * 15f, 15f, 300f);
+                    SaveAndRefresh("");
+                }, Red);
+
+            // Manual / Fallback section cleanly framed below
+            var fbBox = Img(pr, "FallbackBox", SubCard);
+            Anchor(fbBox.rectTransform, 0.030f, 0.095f, 0.970f, 0.278f);
+            var fbr = fbBox.rectTransform;
+
+            var fbHead = Label(fbr, "MANUAL FALLBACK / SIM OVERRIDES (USED IF SYNC OFF OR NO LOG)", 12f, Dim, true);
+            Anchor(fbHead.rectTransform, 0.025f, 0.76f, 0.975f, 0.96f);
+
+            Stepper(fbr, 0.025f, 0.40f, 0.49f, 0.72f,
+                () => "MAP: " + LR2Session.MapDisplayNames[Mathf.Clamp(_cfg.fallbackMapIndex, 0, LR2Session.MapDisplayNames.Length - 1)].Split('-')[0].Trim(),
+                d =>
+                {
+                    int n = LR2Session.MapScenes.Length;
+                    _cfg.fallbackMapIndex = (_cfg.fallbackMapIndex + d + n) % n;
+                    SaveAndRefresh("");
+                }, Text);
+
+            Stepper(fbr, 0.51f, 0.40f, 0.975f, 0.72f,
+                () => "MODE: " + FallbackModeNames[FallbackModeSlot()],
+                d =>
+                {
+                    int nxt = (FallbackModeSlot() + d + FallbackModes.Length) % FallbackModes.Length;
+                    _cfg.fallbackModeIndex = (int)FallbackModes[nxt];
+                    SaveAndRefresh("");
+                }, Text);
+
+            var botCntLbl = Label(fbr, "SIMULATED BOTS", 13f, Dim);
+            Anchor(botCntLbl.rectTransform, 0.025f, 0.06f, 0.48f, 0.34f);
+
+            Stepper(fbr, 0.51f, 0.05f, 0.975f, 0.35f,
+                () => $"{_cfg.fallbackBotCount} PARTICIPANTS",
+                d =>
+                {
+                    _cfg.fallbackBotCount = Mathf.Clamp(_cfg.fallbackBotCount + d, 2, 12);
+                    SaveAndRefresh("");
+                }, Text);
+
+            var hint = Label(pr, "HOW IT WORKS: LOG CLIPS USE ACTUAL MOUSE TELEMETRY; SIM TRIALS MIRROR THE EXACT MAP & LOADOUT.", 12f, Dim);
+            Anchor(hint.rectTransform, 0.030f, 0.015f, 0.970f, 0.082f);
+        }
+
+        private void BuildRightColumn(RectTransform root)
+        {
+            var panel = Img(root, "TuringTrialsBotsPanel", Panel);
+            Anchor(panel.rectTransform, 0.505f, 0.122f, 0.865f, 0.760f);
+            AddAccentTopBar(panel.rectTransform, Accent);
+            var pr = panel.rectTransform;
+
+            Icon(pr, "flask", Accent, 0.025f, 0.922f, 0.072f, 0.978f);
+            var head = Label(pr, "BLIND TRIAL QUEUE & BOT SIMULATOR SETTINGS", 20f, Text, true);
+            Anchor(head.rectTransform, 0.082f, 0.916f, 0.975f, 0.984f);
+
+            var sec1 = Label(pr, "MAIN TEST TRIAL COUNTS (0–6 PER SOURCE)", 13f, Dim, true);
+            Anchor(sec1.rectTransform, 0.030f, 0.866f, 0.970f, 0.908f);
+
+            RowStepper(pr, 0.794f, 0.858f, "REAL HUMAN PLAYBACKS",
+                () => $"{_cfg.humanPlaybackTrials} TRIAL(S)",
+                d => { _cfg.humanPlaybackTrials = Mathf.Clamp(_cfg.humanPlaybackTrials + d, 0, 6); SaveAndRefresh(""); },
+                Cyan);
+
+            RowStepper(pr, 0.720f, 0.784f, "HUMAN-LIKE BOTS",
+                () => $"{_cfg.humanBotTrials} TRIAL(S)",
+                d => { _cfg.humanBotTrials = Mathf.Clamp(_cfg.humanBotTrials + d, 0, 6); SaveAndRefresh(""); },
+                Accent);
+
+            RowStepper(pr, 0.646f, 0.710f, "LLM BOTS",
+                () => $"{_cfg.llmBotTrials} TRIAL(S)",
+                d => { _cfg.llmBotTrials = Mathf.Clamp(_cfg.llmBotTrials + d, 0, 6); SaveAndRefresh(""); },
+                Purple);
+
+            RowStepper(pr, 0.572f, 0.636f, "DUMB BOTS",
+                () => $"{_cfg.dumbBotTrials} TRIAL(S)",
+                d => { _cfg.dumbBotTrials = Mathf.Clamp(_cfg.dumbBotTrials + d, 0, 6); SaveAndRefresh(""); },
+                Red);
+
+            var sec2 = Label(pr, "SIMULATOR PROFILES & BLIND CONTROLS", 13f, Dim, true);
+            Anchor(sec2.rectTransform, 0.030f, 0.514f, 0.970f, 0.556f);
+
+            RowStepper(pr, 0.442f, 0.506f, "HUMAN BOT SUBTYPE",
+                () => SkirmishSetup.HumanSubtypeNames[Mathf.Clamp((int)_cfg.humanBotSubtype, 0, 2)],
+                d =>
+                {
+                    _cfg.humanBotSubtype = (HumanBotSubtype)(((int)_cfg.humanBotSubtype + d + 3) % 3);
+                    SaveAndRefresh("");
+                }, Accent);
+
+            RowStepper(pr, 0.368f, 0.432f, "HUMAN BOT DIFFICULTY",
+                () => SkirmishSetup.DifficultyNames[Mathf.Clamp(_cfg.humanBotDifficulty, 0, SkirmishSetup.DifficultyNames.Length - 1)],
+                d =>
+                {
+                    int n = SkirmishSetup.DifficultyNames.Length;
+                    _cfg.humanBotDifficulty = (_cfg.humanBotDifficulty + d + n) % n;
+                    SaveAndRefresh("");
+                }, Text);
+
+            // LLM mode + difficulty split cleanly without overlap
+            var llmLbl = Label(pr, "LLM MODE & DIFF", 14f, Text);
+            Anchor(llmLbl.rectTransform, 0.030f, 0.294f, 0.365f, 0.358f);
+            Stepper(pr, 0.375f, 0.294f, 0.690f, 0.358f,
+                () => _cfg.llmMode.ToString().ToUpperInvariant(),
+                d =>
+                {
+                    int cur = Mathf.Clamp((int)_cfg.llmMode, 1, 3) - 1;
+                    int nxt = (cur + d + 3) % 3;
+                    _cfg.llmMode = (LlmIntegrationMode)(nxt + 1);
+                    SaveAndRefresh("");
+                }, Purple);
+            Stepper(pr, 0.700f, 0.294f, 0.970f, 0.358f,
+                () => SkirmishSetup.DifficultyNames[Mathf.Clamp(_cfg.llmDifficulty, 0, SkirmishSetup.DifficultyNames.Length - 1)],
+                d =>
+                {
+                    int n = SkirmishSetup.DifficultyNames.Length;
+                    _cfg.llmDifficulty = (_cfg.llmDifficulty + d + n) % n;
+                    SaveAndRefresh("");
+                }, Text);
+
+            RowStepper(pr, 0.220f, 0.284f, "DUMB BOT DIFFICULTY",
+                () => SkirmishSetup.DifficultyNames[Mathf.Clamp(_cfg.dumbBotDifficulty, 0, SkirmishSetup.DifficultyNames.Length - 1)],
+                d =>
+                {
+                    int n = SkirmishSetup.DifficultyNames.Length;
+                    _cfg.dumbBotDifficulty = (_cfg.dumbBotDifficulty + d + n) % n;
+                    SaveAndRefresh("");
+                }, Red);
+
+            RowStepper(pr, 0.146f, 0.210f, "MAIN TRIAL DURATION",
+                () => $"{_cfg.mainTrialSeconds:0} SEC / TRIAL",
+                d =>
+                {
+                    _cfg.mainTrialSeconds = Mathf.Clamp(_cfg.mainTrialSeconds + d * 15f, 15f, 300f);
+                    SaveAndRefresh("");
+                }, Text);
+
+            RowStepper(pr, 0.074f, 0.138f, "SPECTATOR CAMERA",
+                () => CameraLockNames[Mathf.Clamp((int)_cfg.cameraLock, 0, CameraLockNames.Length - 1)],
+                d =>
+                {
+                    _cfg.cameraLock = (TuringCameraLockMode)(((int)_cfg.cameraLock + d + 3) % 3);
+                    SaveAndRefresh("");
+                }, Text);
+
+            var randBtn = IconBtn(pr, "adaptive", "ORDER: RANDOMIZED", 15f, () => { _cfg.randomizeMainOrder = !_cfg.randomizeMainOrder; SaveAndRefresh(""); }, ButtonBg, Accent);
+            Anchor((RectTransform)randBtn.transform, 0.030f, 0.015f, 0.490f, 0.064f);
+            var randLbl = randBtn.GetComponentInChildren<TMP_Text>();
+            _refresh.Add(() =>
+            {
+                if (randLbl != null)
+                {
+                    randLbl.text = _cfg.randomizeMainOrder ? "ORDER: RANDOMIZED" : "ORDER: FIXED";
+                    randLbl.color = _cfg.randomizeMainOrder ? Green : Dim;
+                }
+            });
+
+            var blindBtn = IconBtn(pr, "spectate", "BLIND MODE: ON", 15f, () => { _cfg.blindHideIdentity = !_cfg.blindHideIdentity; SaveAndRefresh(""); }, ButtonBg, Purple);
+            Anchor((RectTransform)blindBtn.transform, 0.505f, 0.015f, 0.970f, 0.064f);
+            var blindLbl = blindBtn.GetComponentInChildren<TMP_Text>();
+            _refresh.Add(() =>
+            {
+                if (blindLbl != null)
+                {
+                    blindLbl.text = _cfg.blindHideIdentity ? "BLIND MODE: ON" : "BLIND MODE: OFF";
+                    blindLbl.color = _cfg.blindHideIdentity ? Purple : Dim;
+                }
+            });
+        }
+
+        private int FallbackModeSlot()
+        {
+            for (int i = 0; i < FallbackModes.Length; i++)
+                if ((int)FallbackModes[i] == _cfg.fallbackModeIndex) return i;
+            return 0;
+        }
+
+        private int TotalMainTrials() =>
+            _cfg.humanPlaybackTrials + _cfg.humanBotTrials + _cfg.llmBotTrials + _cfg.dumbBotTrials;
+
+        private int TotalTrials() =>
+            (_cfg.practiceEnabled ? 2 : 0) + Mathf.Max(0, TotalMainTrials());
+
+        private void SaveAndRefresh(string toast)
+        {
+            _toastText = toast;
+            TuringTestRunner.SaveDraft(_cfg);
+            RefreshAll();
+        }
+
+        public void RefreshAll()
+        {
+            TuringTestRunner.SanitizeConfig(_cfg);
+            for (int i = 0; i < _refresh.Count; i++) _refresh[i]?.Invoke();
+
+            if (_logDetailsText != null)
+            {
+                if (_logs.Count == 0)
+                {
+                    _logDetailsText.text = "<color=#F56B5C>NO HUMAN LOGS DETECTED — PLAY A TELEMETRY MATCH OR HUMAN PLAYBACKS FALL BACK TO HUMAN BOT.</color>";
+                }
+                else
+                {
+                    var cur = _logs[Mathf.Clamp(_selectedLogIdx, 0, _logs.Count - 1)];
+                    _logDetailsText.text =
+                        $"<color=#5CCCF5>{cur.humanDisplayName}</color> · {cur.primaryWeaponName} / {cur.opticName} · " +
+                        $"{cur.participantCount} actors · {cur.durationSeconds:0}s  <color=#8FA0B4>({_logs.Count} found)</color>";
+                }
+            }
+
+            int main = TotalMainTrials();
+            int prac = _cfg.practiceEnabled ? 2 : 0;
+            float totalSec = (_cfg.practiceEnabled ? _cfg.practiceHumanSeconds + _cfg.practiceDumbSeconds : 0f) + main * _cfg.mainTrialSeconds;
+            string toast = string.IsNullOrEmpty(_toastText) ? "" : $"{_toastText}  ·  ";
+            if (_footerSummary != null)
+                _footerSummary.text = $"{toast}{prac} PRACTICE + {main} BLIND TRIALS  ·  ~{totalSec / 60f:0.0} MIN TOTAL  ·  [F8] FINISH EARLY IN MATCH";
+
+            if (_startBtn != null) _startBtn.interactable = TotalTrials() > 0;
+        }
+
+        private void OpenTuringLogsFolder()
+        {
+            try
+            {
+                string dir = TuringTestRunner.TuringLogsRoot.Replace('/', '\\');
+                System.IO.Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+                _toastText = "OPENED LOGS FOLDER";
+            }
+            catch (Exception ex)
+            {
+                _toastText = "OPEN FAILED: " + ex.Message;
+            }
+            RefreshAll();
+        }
+
+        // ------------------------------------------------------------------ UI Helpers
+        private void RowStepper(RectTransform parent, float y0, float y1, string label, Func<string> val, Action<int> step, Color valColor)
+        {
+            var l = Label(parent, label, 14f, Text);
+            Anchor(l.rectTransform, 0.030f, y0, 0.440f, y1);
+            Stepper(parent, 0.450f, y0, 0.970f, y1, val, step, valColor);
+        }
+
+        private void Stepper(RectTransform parent, float x0, float y0, float x1, float y1, Func<string> value, Action<int> step,
+                             Color? valueColor = null, Func<string> icon = null)
+        {
+            var box = Img(parent, "Stepper", Chip);
+            Anchor(box.rectTransform, x0, y0, x1, y1);
+            var prev = IconBtn(box.rectTransform, "chev-left", "", 20f, () => step(-1), new Color(1f, 1f, 1f, 0.06f), Text);
+            Anchor((RectTransform)prev.transform, 0f, 0f, 0.16f, 1f);
+            var next = IconBtn(box.rectTransform, "chev-right", "", 20f, () => step(1), new Color(1f, 1f, 1f, 0.06f), Text);
+            Anchor((RectTransform)next.transform, 0.84f, 0f, 1f, 1f);
+            Color vc = valueColor ?? Text;
+            Image ic = icon != null ? Icon(box.rectTransform, icon(), vc, 0.17f, 0.18f, 0.27f, 0.82f) : null;
+            var v = Label(box.rectTransform, value(), 15f, vc, true);
+            v.enableAutoSizing = true;
+            v.fontSizeMin = 8.5f;
+            v.fontSizeMax = 15f;
+            v.alignment = TextAlignmentOptions.Center;
+            Anchor(v.rectTransform, icon != null ? 0.27f : 0.17f, 0f, 0.83f, 1f);
+            _refresh.Add(() =>
+            {
+                if (v != null) v.text = value();
+                if (ic != null) { ic.sprite = LR2Icons.Get(icon()); ic.enabled = ic.sprite != null; }
+            });
+        }
+
+        private Button IconBtn(Transform parent, string icon, string text, float size, Action onClick, Color bg, Color iconColor)
+        {
+            var img = Img(parent, "Btn_" + text, bg);
+            var b = img.gameObject.AddComponent<Button>();
+            var cb = b.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.6f, 1.5f, 1.35f, 1.8f);
+            cb.pressedColor = new Color(1.1f, 1.1f, 1.1f, 2f);
+            cb.selectedColor = Color.white;
+            cb.fadeDuration = 0.08f;
+            b.colors = cb;
+            b.onClick.AddListener(() => onClick?.Invoke());
+
+            var l = Label(img.rectTransform, text, size, Text, true);
+            l.alignment = TextAlignmentOptions.Center;
+            l.enableAutoSizing = true;
+            l.fontSizeMin = 10f;
+            l.fontSizeMax = size;
+            Stretch(l.rectTransform);
+
+            if (!string.IsNullOrEmpty(icon))
+            {
+                bool iconOnly = string.IsNullOrEmpty(text);
+                var ic = Icon((RectTransform)b.transform, icon, iconColor, iconOnly ? 0.2f : 0.06f, 0.2f, iconOnly ? 0.8f : 0.06f, 0.8f);
+                if (!iconOnly)
+                {
+                    var rt = ic.rectTransform;
+                    rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
+                    rt.pivot = new Vector2(0f, 0.5f);
+                    rt.sizeDelta = new Vector2(size * 1.15f, size * 1.15f);
+                    rt.anchoredPosition = new Vector2(size * 0.55f, 0f);
+                    l.rectTransform.offsetMin = new Vector2(size * 1.45f, 0f);
+                }
+            }
+            return b;
+        }
+
+        private Image Icon(RectTransform parent, string name, Color col, float x0, float y0, float x1, float y1)
+        {
+            var img = Img(parent, "Icon_" + name, col);
+            img.sprite = LR2Icons.Get(name);
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            img.enabled = img.sprite != null;
+            Anchor(img.rectTransform, x0, y0, x1, y1);
+            return img;
+        }
+
+        private void AddAccentTopBar(RectTransform panel, Color col)
+        {
+            var top = Img(panel, "TopAccent", col);
+            top.raycastTarget = false;
+            Anchor(top.rectTransform, 0f, 0.994f, 1f, 1f);
+            var bot = Img(panel, "BottomLine", new Color(1f, 1f, 1f, 0.08f));
+            bot.raycastTarget = false;
+            Anchor(bot.rectTransform, 0f, 0f, 1f, 0.002f);
+        }
+
+        private TMP_Text Label(Transform parent, string text, float size, Color color, bool heading = false)
+        {
+            var go = new GameObject("Text", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var t = go.AddComponent<TextMeshProUGUI>();
+            if (_theme != null && (heading ? _theme.headingFont : _theme.bodyFont) != null)
+                t.font = heading ? _theme.headingFont : _theme.bodyFont;
+            t.text = text;
+            t.fontSize = size;
+            t.color = color;
+            t.richText = true;
+            t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+            t.alignment = TextAlignmentOptions.MidlineLeft;
+            return t;
+        }
+
+        private static Image Img(Transform parent, string name, Color col)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var i = go.GetComponent<Image>();
+            i.color = col;
+            return i;
+        }
+
+        private static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+
+        private static void Anchor(RectTransform rt, float x0, float y0, float x1, float y1)
+        {
+            rt.anchorMin = new Vector2(x0, y0);
+            rt.anchorMax = new Vector2(x1, y1);
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+    }
+}

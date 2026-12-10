@@ -65,10 +65,13 @@ namespace LR2.Characters
 
         private SoldierController _soldier;
         private SoldierRagdoll _ragdoll;
+        private HitReactions _hitReactions;
+        private Transform _vChest;
         private AimedBone[] _aimedBones;
         private Palm _leftPalm, _rightPalm;
 
         public GameObject VisualRoot => visualRoot;
+        public Transform VisualHips => visualHips;
         public float FirstPersonBodyBack => firstPersonBodyBack;
         public Transform VisualLeftUpperArm => vLUpper;
         public Transform VisualLeftLowerArm => vLLower;
@@ -136,6 +139,8 @@ namespace LR2.Characters
         {
             _soldier = GetComponent<SoldierController>();
             _ragdoll = GetComponent<SoldierRagdoll>();
+            _hitReactions = GetComponent<HitReactions>();
+            _vChest = GetVisualBone(HumanBodyBones.UpperChest) ?? GetVisualBone(HumanBodyBones.Chest);
         }
 
         private void LateUpdate()
@@ -161,6 +166,8 @@ namespace LR2.Characters
             bool firstPerson = _soldier != null && _soldier.IsViewedFirstPerson;
             if (firstPerson && firstPersonBodyBack > 0f)
                 visualHips.position -= transform.forward * firstPersonBodyBack;
+            else if (!firstPerson && _hitReactions != null && _hitReactions.isActiveAndEnabled && _vChest != null)
+                _vChest.rotation = _hitReactions.SpineFlinch * _vChest.rotation;
 
             if (dRHand != null && vRUpper != null && vRLower != null && vRHand != null)
             {

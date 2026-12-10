@@ -30,6 +30,7 @@ namespace LR2.Characters
         private Vector3 _velocity;
         private float _headBias;
         private RetargetProxy _proxy;
+        private GenericBoneMirror _mirror;
         private SoldierController _soldier;
 
         /// <summary>Current flinch of the chest (world rotation to pre-multiply); identity when calm.</summary>
@@ -65,6 +66,7 @@ namespace LR2.Characters
             _health = GetComponent<Health>();
             _combatant = GetComponent<Combatant>();
             _proxy = GetComponent<RetargetProxy>();
+            _mirror = GetComponent<GenericBoneMirror>();
             _soldier = GetComponent<SoldierController>();
             var animator = GetComponent<Animator>();
             if (animator != null)
@@ -100,11 +102,26 @@ namespace LR2.Characters
         private void Update()
         {
             SpineFlinch = HeadFlinch = Quaternion.identity;
-            if (_health != null && !_health.IsAlive) { _angle = _velocity = Vector3.zero; return; }
-            float dt = Time.deltaTime;
-            Vector3 accel = -_angle * stiffness - _velocity * damping;
-            _velocity += accel * dt;
-            _angle += _velocity * dt;
+            if ((_health != null && !_health.IsAlive) || (_soldier != null && _soldier.IsViewedFirstPerson))
+            {
+                _angle = _velocity = Vector3.zero;
+                return;
+            }
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (dt <= 0f) return;
+            int subSteps = Mathf.Clamp(Mathf.CeilToInt(dt / 0.008f), 1, 8);
+            float h = dt / subSteps;
+            for (int i = 0; i < subSteps; i++)
+            {
+                Vector3 accel = -_angle * stiffness - _velocity * damping;
+                _velocity += accel * h;
+                _angle += _velocity * h;
+            }
+            if (!float.IsFinite(_angle.x) || !float.IsFinite(_angle.y) || !float.IsFinite(_angle.z))
+            {
+                _angle = _velocity = Vector3.zero;
+                return;
+            }
             if (_angle.magnitude > maxAngle) _angle = _angle.normalized * maxAngle;
             float mag = _angle.magnitude;
             if (mag < 0.01f) return;
@@ -116,6 +133,9 @@ namespace LR2.Characters
         {
             if (_soldier != null && (_soldier.IsViewedFirstPerson || (_soldier.IsLocalPlayer && _soldier.AimBlend > 0.25f))) return;
             if (_proxy != null && _proxy.isActiveAndEnabled) return; // the proxy bends the visible body (B125)
+            // Keep the hidden driver Chest/Head/Camera/IK WeaponBone untouched when GenericBoneMirror drives the visible
+            // military body: GenericBoneMirror applies SpineFlinch to the visible chest in 3P only, giving 1:1 Killcam & Eye parity.
+            if (_mirror != null && _mirror.isActiveAndEnabled) return;
             if (_health != null && !_health.IsAlive) return;
             if (spine != null) spine.rotation = SpineFlinch * spine.rotation;
             if (head != null && bendHead) head.rotation = HeadFlinch * head.rotation;

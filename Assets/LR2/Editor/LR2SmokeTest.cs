@@ -128,13 +128,21 @@ namespace LR2.EditorTools
             if (!done && !active) return;
 
             int errors = SessionState.GetInt(KeyErrors, 0);
-            // Application.runInBackground IS the Player setting in the editor, so restoring "from PlayerSettings" was a no-op and
-            // left Run In Background on in ProjectSettings (11-29); restore the value saved before the run.
-            if (SessionState.GetBool(KeyRunInBgSaved, false))
+            var args = System.Environment.GetCommandLineArgs();
+            bool autoExit = Application.isBatchMode
+                || System.Array.IndexOf(args, "-lr2PoseCheck") >= 0
+                || System.Array.IndexOf(args, "-lr2AutoExit") >= 0;
+
+            void RestoreRunInBackground()
             {
-                Application.runInBackground = SessionState.GetBool(KeyRunInBgWas, false);
-                SessionState.EraseBool(KeyRunInBgSaved);
+                if (SessionState.GetBool(KeyRunInBgSaved, false))
+                {
+                    Application.runInBackground = SessionState.GetBool(KeyRunInBgWas, false);
+                    SessionState.EraseBool(KeyRunInBgSaved);
+                }
             }
+
+            if (!(done && autoExit)) RestoreRunInBackground();
             SessionState.SetBool(KeyActive, false);
             // bridge run finished: clear overrides + robot flag so normal Play is not hijacked
             SessionState.EraseFloat(KeyDuration);
@@ -146,20 +154,26 @@ namespace LR2.EditorTools
             Application.logMessageReceived -= OnLog;
             EditorApplication.playModeStateChanged -= OnPlayMode;
             if (!done) return;
-            // Restore MainMenu as the active scene so opening Unity later lands on the menu.
-            var args = System.Environment.GetCommandLineArgs();
-            bool autoExit = Application.isBatchMode
-                || System.Array.IndexOf(args, "-lr2PoseCheck") >= 0
-                || System.Array.IndexOf(args, "-lr2AutoExit") >= 0;
             if (autoExit)
             {
-                if (File.Exists(LR2MapBuilder.MenuScenePath))
+                bool exited = false;
+                void ExitWhenStopped()
                 {
-                    string setupPath = Path.Combine(Directory.GetCurrentDirectory(), "Library", "LastSceneManagerSetup.txt");
-                    File.WriteAllText(setupPath,
-                        "sceneSetups:\n- path: " + LR2MapBuilder.MenuScenePath.Replace('\\', '/') + "\n  isLoaded: 1\n  isActive: 1\n  isSubScene: 0\n");
+                    if (exited || EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
+                    exited = true;
+                    EditorApplication.update -= ExitWhenStopped;
+                    RestoreRunInBackground();
+                    if (File.Exists(LR2MapBuilder.MenuScenePath))
+                    {
+                        string setupPath = Path.Combine(Directory.GetCurrentDirectory(), "Library", "LastSceneManagerSetup.txt");
+                        File.WriteAllText(setupPath,
+                            "sceneSetups:\n- path: " + LR2MapBuilder.MenuScenePath.Replace('\\', '/') + "\n  isLoaded: 1\n  isActive: 1\n  isSubScene: 0\n");
+                    }
+                    LR2BuildPipeline.EnsureMainMenuPlayModeStart();
+                    EditorApplication.Exit(errors == 0 ? 0 : 2);
                 }
-                EditorApplication.delayCall += () => EditorApplication.Exit(errors == 0 ? 0 : 2);
+                EditorApplication.update += ExitWhenStopped;
+                return;
             }
             else if (File.Exists(LR2MapBuilder.MenuScenePath))
             {

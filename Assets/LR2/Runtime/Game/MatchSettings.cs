@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace LR2.Game
 {
-    public enum GameModeType { Duel, FreeForAll, TeamDeathmatch, CaptureTheFlag, FreeForAllCaptureTheFlag }
+    public enum GameModeType { Duel, FreeForAll, TeamDeathmatch, CaptureTheFlag, FreeForAllCaptureTheFlag, AimLab }
 
     /// <summary>Configurable bot team allegiance in multi-bot modes (especially unified Capture The Flag).</summary>
     public enum BotTeamAlignment { SquadsWithAllies = 0, FreeForAll = 1, BotsSameTeamVsPlayer = 2, AllBotsPlayerTeam = 3, HalfAndHalf = 4 }
@@ -54,7 +54,7 @@ namespace LR2.Game
                 botDifficulty = -1,
                 spawnOrbs = s.spawnOrbs,
                 maxOrbs = Mathf.Max(1, s.maxOrbs),
-                orbSpawnInterval = Mathf.Max(10f, s.orbSpawnInterval),
+                orbSpawnInterval = s.mode == GameModeType.AimLab ? Mathf.Max(0.15f, s.orbSpawnInterval) : Mathf.Max(10f, s.orbSpawnInterval),
             };
         }
 
@@ -64,11 +64,11 @@ namespace LR2.Game
             timeLimitSeconds = Mathf.Clamp(timeLimitSeconds, 60f, 1800f);
             respawnDelay = Mathf.Clamp(respawnDelay, 0f, 15f);
             countdownSeconds = Mathf.Clamp(countdownSeconds, 0f, 10f);
-            enemyBots = mode == GameModeType.Duel ? 1 : Mathf.Clamp(enemyBots, 1, 8);
+            enemyBots = (mode == GameModeType.Duel || mode == GameModeType.AimLab) ? 1 : Mathf.Clamp(enemyBots, 1, 8);
             friendlyBots = (mode == GameModeType.TeamDeathmatch || mode == GameModeType.CaptureTheFlag) ? Mathf.Clamp(friendlyBots, 0, 5) : 0;
-            botDifficulty = Mathf.Clamp(botDifficulty, -1, 3);
-            maxOrbs = Mathf.Clamp(maxOrbs, 1, 6);
-            orbSpawnInterval = Mathf.Clamp(orbSpawnInterval, 10f, 90f);
+            botDifficulty = Mathf.Clamp(botDifficulty, -1, 5);
+            maxOrbs = mode == GameModeType.AimLab ? Mathf.Clamp(maxOrbs, 1, 10) : Mathf.Clamp(maxOrbs, 1, 6);
+            orbSpawnInterval = mode == GameModeType.AimLab ? Mathf.Clamp(orbSpawnInterval, 0.15f, 10f) : Mathf.Clamp(orbSpawnInterval, 10f, 90f);
         }
 
         public void ApplyTo(MatchSettings target)
@@ -133,7 +133,7 @@ namespace LR2.Game
             enemies = Mathf.Max(1, total - allies);
         }
 
-        public bool IsTeamMode => EffectiveBotTeamAlignment != BotTeamAlignment.FreeForAll && mode != GameModeType.Duel;
+        public bool IsTeamMode => EffectiveBotTeamAlignment != BotTeamAlignment.FreeForAll && mode != GameModeType.Duel && mode != GameModeType.AimLab;
         public bool IsFlagMode => mode == GameModeType.CaptureTheFlag;
     }
 
@@ -148,7 +148,8 @@ namespace LR2.Game
             "LR2_Saltworks",
             "LR2_Deadsector",
             "LR2_Foundry",
-            "LR2_TestRange"
+            "LR2_TestRange",
+            "LR2_AimLab"
         };
 
         public static readonly string[] MapDisplayNames =
@@ -156,7 +157,8 @@ namespace LR2.Game
             "SALTWORKS  -  RECLAIMED HARBOUR",
             "DEADSECTOR  -  WAR-TORN CITY",
             "FOUNDRY  -  PIPE REFINERY",
-            "BLACKLINE  -  PROVING GROUNDS" // user 11-19: a cooler name like the others (scene stays LR2_TestRange)
+            "BLACKLINE  -  PROVING GROUNDS", // user 11-19: a cooler name like the others (scene stays LR2_TestRange)
+            "AIM LAB  -  DRONE SHOOTOUT"
         };
 
         public static readonly string[] MapDescriptions =
@@ -164,7 +166,8 @@ namespace LR2.Game
             "Coastal salt-flat industrial harbour with shipping containers, flooded sightlines, and sniper lanes.",
             "Rubble-choked urban quarantine sector tuned for aggressive flanking, street fights, and interior breaches.",
             "Multi-level chemical pipe refinery featuring steel catwalks, heavy cover, and tight chokepoints.",
-            "Open tactical proving ground with clean symmetrical cover for recoil drills and bot scrimmages."
+            "Open tactical proving ground with clean symmetrical cover for recoil drills and bot scrimmages.",
+            "Clean high-contrast precision shooting bay: stand side-by-side with a rival bot and race to destroy target drones. No movement, no grenades."
         };
 
         private const string MapPrefKey = "LR2.SelectedMap";

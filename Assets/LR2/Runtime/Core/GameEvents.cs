@@ -16,6 +16,7 @@ namespace LR2.Core
         public float damage;          // total soaked by armour + health
         public float armorDamage;     // part of damage the armour absorbed (B74)
         public bool armorBroken;      // this hit took the victim's armour to zero
+        public bool blockedBySpawnShield; // target had spawn protection aura
         public HitZone zone;
         public DamageType type;
         public bool killed;
@@ -89,6 +90,25 @@ namespace LR2.Core
         public float distance;
     }
 
+    public struct GrenadeThrownEvent
+    {
+        public Combatant thrower;
+        public Vector3 origin;
+        public Vector3 velocity;
+        public float yaw;
+        public float pitch;
+        public int grenadesRemaining;
+    }
+
+    public struct DroneSpawnedEvent
+    {
+        public Combatant drone;
+        public Vector3 position;
+        public float maxHealth;
+        public float radiusMeters;
+        public bool isRangeTarget;
+    }
+
     /// <summary>
     /// Global, allocation-free event hub. Every system (UI, AI, scoring, audio) listens here so that gameplay
     /// code never needs direct references to presentation code. Cleared automatically when play mode starts.
@@ -103,6 +123,8 @@ namespace LR2.Core
         public static event Action<MedalEvent> MedalAwarded;
         public static event Action<MatchStateEvent> MatchStateChanged;
         public static event Action<NearMissEvent> NearMiss;
+        public static event Action<GrenadeThrownEvent> GrenadeThrown;
+        public static event Action<DroneSpawnedEvent> DroneSpawned;
         public static event Action<Combatant> CombatantSpawned;
         public static event Action<Combatant> CombatantDespawned;
 
@@ -123,6 +145,8 @@ namespace LR2.Core
         public static void RaiseMedal(in MedalEvent e) => MedalAwarded?.Invoke(e);
         public static void RaiseMatchState(in MatchStateEvent e) => MatchStateChanged?.Invoke(e);
         public static void RaiseNearMiss(in NearMissEvent e) => NearMiss?.Invoke(e);
+        public static void RaiseGrenadeThrown(in GrenadeThrownEvent e) => GrenadeThrown?.Invoke(e);
+        public static void RaiseDroneSpawned(in DroneSpawnedEvent e) => DroneSpawned?.Invoke(e);
         public static void RaiseSpawned(Combatant c) => CombatantSpawned?.Invoke(c);
         public static void RaiseDespawned(Combatant c) => CombatantDespawned?.Invoke(c);
 
@@ -142,6 +166,8 @@ namespace LR2.Core
             MedalAwarded = null;
             MatchStateChanged = null;
             NearMiss = null;
+            GrenadeThrown = null;
+            DroneSpawned = null;
             CombatantSpawned = null;
             CombatantDespawned = null;
         }

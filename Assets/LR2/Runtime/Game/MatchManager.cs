@@ -56,7 +56,13 @@ namespace LR2.Game
         public Combatant LocalPlayer { get; private set; }
         public IReadOnlyList<Combatant> Participants => _participants;
         public int ScoreLimit => Settings != null ? Settings.scoreLimit : 15;
-        public bool IsTeamMode => SkirmishSetup.Active ? SkirmishSetup.IsTeamGame : Settings != null && Settings.IsTeamMode;
+        public bool IsTeamMode => !IsAimLabMode && (SkirmishSetup.Active ? SkirmishSetup.IsTeamGame : Settings != null && Settings.IsTeamMode);
+        public bool IsAimLabMode => Settings != null && Settings.mode == GameModeType.AimLab;
+        public static bool IsAimLabActive => Instance != null && Instance.IsAimLabMode;
+        /// <summary>Bounded 3D target plane directly in front of the side-by-side AimLab firing booths.</summary>
+        public static readonly Bounds AimLabTargetBounds = new Bounds(new Vector3(0f, 3.25f, 19.0f), new Vector3(18.5f, 3.6f, 2.2f));
+        public static readonly Vector3 AimLabPlayerPos = new Vector3(-1.45f, 0.05f, -6.0f);
+        public static readonly Vector3 AimLabBotPos = new Vector3(1.45f, 0.05f, -6.0f);
         public bool IsSuddenDeath { get; private set; }
         public Combatant WinnerCombatant { get; private set; }
         public TeamId WinnerTeam { get; private set; }
@@ -108,7 +114,11 @@ namespace LR2.Game
                 new GameObject("[LR2 Killcam]").AddComponent<LR2.World.KillcamDirector>();
             LR2.World.MapAmbientFx.Ensure();
             LR2.World.SkyCloudMotion.Ensure();
-            LR2.World.ExperimentTelemetryRecorder.EnsureForMatch();
+            LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
+            if (!TuringTestRunner.IsSessionActive)
+                LR2.World.ExperimentTelemetryRecorder.EnsureForMatch();
+            else
+                LR2.UI.TuringTestHUD.Ensure();
 
             _teamScore[TeamId.Alpha] = 0;
             _teamScore[TeamId.Bravo] = 0;
@@ -122,7 +132,7 @@ namespace LR2.Game
             SetControls(false);
             SetState(Settings.countdownSeconds > 0f ? MatchState.Countdown : MatchState.Playing);
             if (State == MatchState.Playing) SetControls(true);
-            _nextOrbSpawn = Time.time + Settings.countdownSeconds + Settings.orbSpawnInterval * 0.5f;
+            _nextOrbSpawn = IsAimLabMode ? Time.time + Settings.countdownSeconds : Time.time + Settings.countdownSeconds + Settings.orbSpawnInterval * 0.5f;
         }
 
         private void Update()
@@ -145,14 +155,25 @@ namespace LR2.Game
                         SetState(MatchState.Playing);
                         var s = LR2CommonSounds.Instance;
                         if (s != null) LR2Audio.Play2D(s.matchStart);
-                        LR2.World.WeatherSystem.Instance?.TriggerThunderRain(0.90f, 38f);
+                        if (!IsAimLabMode) LR2.World.WeatherSystem.Instance?.TriggerThunderRain(0.90f, 38f);
                     }
                     break;
 
                 case MatchState.Playing:
                     TimeRemaining -= Time.deltaTime;
-                    ProcessRespawns();
-                    UpdateOrbs();
+                    if (!LR2.World.TelemetryMatchReplayer.IsPlaying)
+                    {
+                        ProcessRespawns();
+                        if (IsAimLabMode)
+                        {
+                            UpdateAimLabDrones();
+                            KeepAimLabReserveAmmoFull();
+                        }
+                        else
+                        {
+                            UpdateOrbs();
+                        }
+                    }
                     if (TimeRemaining <= 0f) OnTimeUp();
                     break;
             }
@@ -167,6 +188,20 @@ namespace LR2.Game
             {
                 Debug.LogError("[LR2] MatchManager is missing playerPrefab/botPrefab. Run LR2 > Build Everything.");
                 CreateFallbackCamera();
+                return;
+            }
+
+            if (IsAimLabMode)
+            {
+                SpawnAimLabParticipants();
+                return;
+            }
+
+            if (TuringTestRunner.IsSessionActive && TuringTestRunner.CurrentTrial != null
+                && TuringTestRunner.CurrentTrial.source == TuringTrialSource.HumanLogPlayback)
+            {
+                _botsThisMatch = TuringTestRunner.CurrentTrial.participantCount;
+                LR2.World.TelemetryMatchReplayer.StartReplay(TuringTestRunner.CurrentTrial);
                 return;
             }
 
@@ -227,11 +262,21 @@ namespace LR2.Game
             }
         }
 
-        private static readonly string[] DifficultyTags = { "REC", "REG", "HRD", "VET", "ADP" };
-        private static readonly string[] ArchetypeTags = { "", "DUMB", "LLM", "FIT" };
+        private static readonly string[] DifficultyTags = { "REC", "REG", "HRD", "VET", "GOD", "ADP" };
+        private static readonly string[] ArchetypeTags = { "RES", "DUMB", "LLM", "FIT" };
+
+        private static string ResolveArchetypeTag(BotArchetype arch, HumanBotSubtype subtype, bool mixedOrSpectate)
+        {
+            if (arch == BotArchetype.HumanFitted)
+                return subtype == HumanBotSubtype.ProAggressive ? "PRO" : "FIT";
+            if (arch == BotArchetype.HumanLike)
+                return mixedOrSpectate ? "RES" : "";
+            int a = Mathf.Clamp((int)arch, 0, ArchetypeTags.Length - 1);
+            return ArchetypeTags[a];
+        }
 
         /// <summary>
-        /// Skirmish &amp; Experiments lobby spawner: every slot has its own archetype, difficulty and team; AI vs AI spawns no
+        /// Skirmish &amp; Experiments lobby spawner: every slot has its own archetype, subtype, difficulty and team; AI vs AI spawns no
         /// player and hands the screen to <see cref="SpectatorCamera"/>. Blind Mode hides bot tags from the HUD/scoreboard.
         /// </summary>
         private void SpawnSkirmish()
@@ -240,28 +285,216 @@ namespace LR2.Game
             bool mixed = false;
             for (int i = 1; i < SkirmishSetup.Bots.Count; i++)
                 if (SkirmishSetup.Bots[i].difficulty != SkirmishSetup.Bots[0].difficulty ||
-                    SkirmishSetup.Bots[i].archetype != SkirmishSetup.Bots[0].archetype) mixed = true;
+                    SkirmishSetup.Bots[i].ResolvedArchetype != SkirmishSetup.Bots[0].ResolvedArchetype ||
+                    SkirmishSetup.Bots[i].humanSubtype != SkirmishSetup.Bots[0].humanSubtype) mixed = true;
             bool tag = !SkirmishSetup.BlindMode && (mixed || SkirmishSetup.PlayerSpectates);
 
             if (!SkirmishSetup.PlayerSpectates)
                 LocalPlayer = Spawn(playerPrefab, teams ? TeamId.Alpha : TeamId.None, LR2Settings.PlayerName, true); // B116: you are always Alpha (blue)
+            // Review G-F1 (Dec 10): blind Turing trials gave the source away. Replay actors are Subject_N and carry the logged
+            // human's weapon and optic; live-bot trials showed random callsigns and the default MK18. Live trials now match both.
+            var turingTrial = TuringTestRunner.IsSessionActive ? TuringTestRunner.CurrentTrial : null;
+            bool turingBlind = TuringTestRunner.IsBlindActive;
+            int subjectNo = 0;
             foreach (var slot in SkirmishSetup.Bots)
             {
                 TeamId t = teams ? slot.team : TeamId.None;
                 int d = Mathf.Clamp(slot.difficulty, 0, DifficultyTags.Length - 1);
-                int a = Mathf.Clamp((int)slot.archetype, 0, ArchetypeTags.Length - 1);
-                string aTag = !SkirmishSetup.BlindMode && !string.IsNullOrEmpty(ArchetypeTags[a]) ? ArchetypeTags[a] : "";
+                var arch = slot.ResolvedArchetype;
+                string aTag = !SkirmishSetup.BlindMode ? ResolveArchetypeTag(arch, slot.humanSubtype, mixed || SkirmishSetup.PlayerSpectates) : "";
                 string dTag = tag ? DifficultyTags[d] : "";
                 string suffix = (!string.IsNullOrEmpty(aTag) && !string.IsNullOrEmpty(dTag)) ? $" [{aTag}·{dTag}]"
                               : !string.IsNullOrEmpty(aTag) ? $" [{aTag}]"
                               : !string.IsNullOrEmpty(dTag) ? $" [{dTag}]"
                               : "";
-                string name = NextName() + suffix;
-                var bot = Spawn(botPrefab, t, name, false, d, slot.archetype);
+                string name = turingBlind ? $"Subject_{++subjectNo}" : NextName() + suffix;
+                var bot = Spawn(botPrefab, t, name, false, d, arch, slot.humanSubtype);
+                if (bot != null && turingTrial != null)
+                {
+                    var bsc = bot.GetComponent<SoldierController>();
+                    if (bsc != null)
+                    {
+                        bsc.PrimaryWeaponOverride = turingTrial.weaponIndex; // read in Start, so setting it here is in time
+                        bsc.PrimaryScopeOverride = turingTrial.scopeIndex;
+                    }
+                }
                 var bc = bot != null ? bot.GetComponent<BotController>() : null;
                 if (bc != null && LocalPlayer != null && t != TeamId.None && t == LocalPlayer.Team) bc.SetSquadLeader(LocalPlayer);
             }
+            if (TuringTestRunner.IsSessionActive && TuringTestRunner.FocalSubject == null && _participants.Count > 0)
+                TuringTestRunner.FocalSubject = _participants[0];
             if (SkirmishSetup.PlayerSpectates) SpectatorCamera.Ensure();
+        }
+
+        public Combatant SpawnReplayParticipant(string displayName, TeamId team, Vector3 pos, float yaw, int weaponChoice, int scopeChoice)
+        {
+            if (botPrefab == null) return null;
+            if (team != TeamId.None) _teamsInPlay.Add(team);
+            var go = Instantiate(botPrefab, pos, Quaternion.Euler(0f, yaw, 0f));
+            go.name = "Replay_" + displayName;
+            var sc = go.GetComponent<SoldierController>();
+            if (sc != null)
+            {
+                sc.PrimaryWeaponOverride = weaponChoice;
+                sc.PrimaryScopeOverride = scopeChoice;
+                sc.ReplayPoseBypass = true;
+            }
+            var bot = go.GetComponent<BotController>();
+            if (bot != null) bot.enabled = false;
+            var c = go.GetComponent<Combatant>();
+            if (c == null) return null;
+            c.DisplayName = displayName;
+            c.Team = team;
+            c.IsLocalPlayer = false;
+            c.IsBot = true;
+            c.stats.Reset();
+            _participants.Add(c);
+            _deathStreak[c] = 0;
+            return c;
+        }
+
+        /// <summary>
+        /// AimLab stationary drone shootout: places the player and rival bot side-by-side facing +Z toward the same
+        /// bounded target plane. Both share TeamId.Alpha (with IsTeamMode = false) so they cannot hurt or target each
+        /// other while both shoot TeamId.Hostile target drones for individual kill score.
+        /// </summary>
+        private void SpawnAimLabParticipants()
+        {
+            bool spectate = SkirmishSetup.Active && SkirmishSetup.PlayerSpectates;
+            int rivalDiff = LR2Settings.BotDifficulty;
+            BotArchetype rivalArch = BotArchetype.HumanFitted;
+            HumanBotSubtype rivalSub = HumanBotSubtype.TokeyFit;
+            if (SkirmishSetup.Active && SkirmishSetup.Bots.Count > 0)
+            {
+                rivalDiff = SkirmishSetup.Bots[0].difficulty;
+                rivalArch = SkirmishSetup.Bots[0].ResolvedArchetype;
+                rivalSub = SkirmishSetup.Bots[0].humanSubtype;
+            }
+
+            _botsThisMatch = spectate ? 2 : 1;
+            if (!spectate)
+            {
+                LocalPlayer = SpawnAt(playerPrefab, TeamId.Alpha, LR2Settings.PlayerName, true, AimLabPlayerPos, 0f);
+            }
+            else
+            {
+                int leftDiff = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].difficulty : rivalDiff;
+                BotArchetype leftArch = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].ResolvedArchetype : rivalArch;
+                HumanBotSubtype leftSub = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].humanSubtype : rivalSub;
+                SpawnAt(botPrefab, TeamId.Alpha, NextName(), false, AimLabPlayerPos, 0f, leftDiff, leftArch, leftSub);
+            }
+
+            int d = Mathf.Clamp(rivalDiff, 0, DifficultyTags.Length - 1);
+            string aTag = !SkirmishSetup.BlindMode ? ResolveArchetypeTag(rivalArch, rivalSub, spectate) : "";
+            string dTag = !SkirmishSetup.BlindMode ? DifficultyTags[d] : "";
+            string suffix = (!string.IsNullOrEmpty(aTag) && !string.IsNullOrEmpty(dTag)) ? $" [{aTag}·{dTag}]"
+                          : !string.IsNullOrEmpty(aTag) ? $" [{aTag}]"
+                          : !string.IsNullOrEmpty(dTag) ? $" [{dTag}]" : "";
+            SpawnAt(botPrefab, TeamId.Alpha, NextName() + suffix, false, AimLabBotPos, 0f, d, rivalArch, rivalSub);
+            if (spectate) SpectatorCamera.Ensure();
+        }
+
+        private Combatant SpawnAt(GameObject prefab, TeamId team, string displayName, bool local, Vector3 pos, float yaw, int difficultyIndex = -1, BotArchetype archetype = BotArchetype.HumanLike, HumanBotSubtype humanSubtype = HumanBotSubtype.TokeyFit)
+        {
+            if (team != TeamId.None) _teamsInPlay.Add(team);
+            var go = Instantiate(prefab, pos, Quaternion.Euler(0f, yaw, 0f));
+            go.name = (local ? "Player_" : "Bot_") + displayName;
+            var c = go.GetComponent<Combatant>();
+            if (c == null) return null;
+            c.DisplayName = displayName;
+            c.Team = team;
+            c.IsLocalPlayer = local;
+            c.IsBot = !local;
+            c.stats.Reset();
+
+            var bot = go.GetComponent<BotController>();
+            if (bot != null)
+            {
+                if (local) bot.enabled = false;
+                else if (difficulties != null && difficulties.Length > 0)
+                {
+                    int di = difficultyIndex >= 0 ? difficultyIndex : LR2Settings.BotDifficulty;
+                    bool isAdaptive = di == 5;
+                    int baseTier = isAdaptive ? 2 : Mathf.Clamp(di, 0, 4);
+                    bot.Difficulty = difficulties[Mathf.Clamp(baseTier, 0, difficulties.Length - 1)];
+                    bot.TierIndex = baseTier;
+                    bot.Archetype = archetype;
+                    bot.HumanSubtype = archetype == BotArchetype.HumanLike ? HumanBotSubtype.Research : humanSubtype;
+                    if (difficultyIndex >= 0) bot.AdaptiveOverride = isAdaptive;
+                }
+            }
+            _participants.Add(c);
+            _deathStreak[c] = 0;
+            return c;
+        }
+
+        private void UpdateAimLabDrones()
+        {
+            _orbs.RemoveAll(o => o == null);
+            if (orbPrefab == null || Time.time < _nextOrbSpawn) return;
+            int targetCount = Settings != null && Settings.maxOrbs > 0 ? Mathf.Clamp(Settings.maxOrbs, 1, 10) : 5;
+            if (_orbs.Count >= targetCount) return;
+
+            int spawned = 0;
+            while (_orbs.Count < targetCount && spawned < 2)
+            {
+                Vector3 pos = PickAimLabDronePosition();
+                var go = Instantiate(orbPrefab, pos, Quaternion.identity);
+                var orb = go.GetComponent<OrbDrone>();
+                if (orb != null)
+                {
+                    orb.ConfigureRangeTarget(AimLabTargetBounds, Random.Range(2.1f, 3.6f), 35f);
+                    _orbs.Add(orb);
+                    var dc = orb.GetComponent<Combatant>();
+                    if (dc != null)
+                    {
+                        GameEvents.RaiseDroneSpawned(new DroneSpawnedEvent
+                        {
+                            drone = dc,
+                            position = pos,
+                            maxHealth = 35f,
+                            radiusMeters = orb.WorldRadius,
+                            isRangeTarget = true
+                        });
+                    }
+                }
+                spawned++;
+            }
+            _nextOrbSpawn = Time.time + Mathf.Clamp(Settings != null ? Settings.orbSpawnInterval : 0.25f, 0.15f, 2f);
+        }
+
+        private Vector3 PickAimLabDronePosition()
+        {
+            Vector3 min = AimLabTargetBounds.min;
+            Vector3 max = AimLabTargetBounds.max;
+            Vector3 best = AimLabTargetBounds.center;
+            float bestMinDist = -1f;
+            for (int attempt = 0; attempt < 16; attempt++)
+            {
+                Vector3 cand = new Vector3(Random.Range(min.x + 0.8f, max.x - 0.8f), Random.Range(min.y + 0.35f, max.y - 0.35f), Random.Range(min.z + 0.2f, max.z - 0.2f));
+                float nearest = 999f;
+                for (int i = 0; i < _orbs.Count; i++)
+                {
+                    if (_orbs[i] == null) continue;
+                    nearest = Mathf.Min(nearest, Vector3.Distance(cand, _orbs[i].transform.position));
+                }
+                if (nearest >= 2.6f) return cand;
+                if (nearest > bestMinDist) { bestMinDist = nearest; best = cand; }
+            }
+            return best;
+        }
+
+        private void KeepAimLabReserveAmmoFull()
+        {
+            for (int i = 0; i < _participants.Count; i++)
+            {
+                var p = _participants[i];
+                if (p == null || !p.IsAlive) continue;
+                var sc = p.GetComponent<SoldierController>();
+                var gun = sc != null ? sc.ActiveFirearm : null;
+                if (gun != null && gun.ReserveAmmo < gun.MagazineSize * 2)
+                    gun.AddReserveAmmo(gun.MagazineSize * 2);
+            }
         }
 
         /// <summary>Overview camera so the screen is never black if the soldier prefabs are missing.</summary>
@@ -326,7 +559,7 @@ namespace LR2.Game
         };
         private const float FeaturedWeight = 4f;
 
-        private Combatant Spawn(GameObject prefab, TeamId team, string displayName, bool local, int difficultyIndex = -1, BotArchetype archetype = BotArchetype.HumanLike)
+        private Combatant Spawn(GameObject prefab, TeamId team, string displayName, bool local, int difficultyIndex = -1, BotArchetype archetype = BotArchetype.HumanLike, HumanBotSubtype humanSubtype = HumanBotSubtype.TokeyFit)
         {
             if (team != TeamId.None) _teamsInPlay.Add(team);
             var sp = PickSpawn(team, null);
@@ -351,10 +584,13 @@ namespace LR2.Game
                 else if (difficulties != null && difficulties.Length > 0)
                 {
                     int di = difficultyIndex >= 0 ? difficultyIndex : LR2Settings.BotDifficulty;
-                    bot.Difficulty = difficulties[Mathf.Clamp(di, 0, difficulties.Length - 1)];
-                    bot.TierIndex = Mathf.Clamp(di, 0, 3);
+                    bool isAdaptive = di == 5;
+                    int baseTier = isAdaptive ? 2 : Mathf.Clamp(di, 0, 4);
+                    bot.Difficulty = difficulties[Mathf.Clamp(baseTier, 0, difficulties.Length - 1)];
+                    bot.TierIndex = baseTier;
                     bot.Archetype = archetype;
-                    if (difficultyIndex >= 0) bot.AdaptiveOverride = difficultyIndex == 4; // per-slot difficulty beats the global one
+                    bot.HumanSubtype = archetype == BotArchetype.HumanLike ? HumanBotSubtype.Research : humanSubtype;
+                    if (difficultyIndex >= 0) bot.AdaptiveOverride = isAdaptive; // per-slot difficulty beats the global one
                 }
             }
             _participants.Add(c);
@@ -464,13 +700,29 @@ namespace LR2.Game
             if (best == null) return;
             var go = Instantiate(orbPrefab, best.transform.position + Vector3.up * 1.6f, Quaternion.identity);
             var orb = go.GetComponent<OrbDrone>();
-            if (orb != null) _orbs.Add(orb);
+            if (orb != null)
+            {
+                _orbs.Add(orb);
+                var dc = orb.GetComponent<Combatant>();
+                if (dc != null)
+                {
+                    GameEvents.RaiseDroneSpawned(new DroneSpawnedEvent
+                    {
+                        drone = dc,
+                        position = go.transform.position,
+                        maxHealth = dc.Health != null ? dc.Health.Max : 60f,
+                        radiusMeters = orb.WorldRadius,
+                        isRangeTarget = false
+                    });
+                }
+            }
         }
 
         // ------------------------------------------------------------------ scoring
         private void OnHit(HitEvent e)
         {
             if (e.victim == null || e.attacker == null || e.attacker == e.victim) return;
+            if (e.blockedBySpawnShield) return; // no damage landed, so no assist credit
             if (!_damageLog.TryGetValue(e.victim, out var list))
             {
                 list = new List<(Combatant, float)>();
@@ -504,6 +756,17 @@ namespace LR2.Game
 
             if (victimIsDrone)
             {
+                if (IsAimLabMode)
+                {
+                    killer.stats.kills++;
+                    killer.stats.currentStreak++;
+                    killer.stats.bestStreak = Mathf.Max(killer.stats.bestStreak, killer.stats.currentStreak);
+                    Award(killer, killPoints, "DRONE KILL");
+                    _nextOrbSpawn = Mathf.Min(_nextOrbSpawn, Time.time + 0.15f);
+                    _damageLog.Remove(victim);
+                    CheckScoreLimit(killer);
+                    return;
+                }
                 Award(killer, dronePoints, "DRONE DESTROYED");
                 _damageLog.Remove(victim);
                 return;
@@ -759,6 +1022,11 @@ namespace LR2.Game
 
         public void QuitToMenu()
         {
+            if (TuringTestRunner.IsSessionActive)
+            {
+                TuringTestRunner.AbortSession();
+                return;
+            }
             if (ExperimentSessionRunner.IsSessionActive)
             {
                 ExperimentSessionRunner.AbortSession();

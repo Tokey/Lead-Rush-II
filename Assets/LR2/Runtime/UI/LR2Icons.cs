@@ -117,6 +117,8 @@ namespace LR2.UI
             switch (name)
             {
                 case "player": return p => Person(p, 0f, 1f);
+                case "rank5": return p => U(Star(new Vector2(p.x, p.y - 0.34f), 5, 0.36f, 0.16f), Seg(p, -0.62f, 0.42f, 0f, 0.70f, 0.085f), Seg(p, 0f, 0.70f, 0.62f, 0.42f, 0.085f), Seg(p, -0.58f, 0.14f, 0f, 0.42f, 0.085f), Seg(p, 0f, 0.42f, 0.58f, 0.14f, 0.085f));
+                case "star": return p => Star(p, 5, 0.80f, 0.34f);
                 case "bot": return p => U(Cut(Box(p, 0f, -0.12f, 0.62f, 0.5f, 0.18f), U(Circle(p, -0.25f, -0.06f, 0.13f), Circle(p, 0.25f, -0.06f, 0.13f), Box(p, 0f, -0.36f, 0.24f, 0.05f))),
                                          Seg(p, 0f, 0.38f, 0f, 0.66f, 0.06f), Circle(p, 0f, 0.74f, 0.11f), Box(p, -0.72f, -0.12f, 0.08f, 0.2f, 0.04f), Box(p, 0.72f, -0.12f, 0.08f, 0.2f, 0.04f));
                 case "spectate": return p => U(Cut(Mathf.Max(Circle(p, 0f, -0.62f, 1.05f), Circle(p, 0f, 0.62f, 1.05f)), Circle(p, 0f, 0f, 0.36f)), Circle(p, 0f, 0f, 0.2f));

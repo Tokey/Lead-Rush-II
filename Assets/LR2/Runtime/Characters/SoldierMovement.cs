@@ -758,7 +758,8 @@ namespace LR2.Characters
             SurfaceType surface = SurfaceType.Concrete;
             if (Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore))
                 surface = SurfaceDetector.Detect(hit.collider);
-            bool local = _combatant != null && _combatant.IsLocalPlayer;
+            var sc = GetComponent<SoldierController>();
+            bool local = sc != null ? sc.IsViewedFirstPerson : (_combatant != null && _combatant.IsLocalPlayer);
             ImpactSystem.PlayFootstep(transform.position, surface, intensity, local);
         }
 

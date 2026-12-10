@@ -131,6 +131,7 @@ namespace LR2.UI
 
         private readonly List<LineRenderer> _linePool = new List<LineRenderer>(64);
         private readonly List<BadgeSlot> _badgePool = new List<BadgeSlot>(MaxBadgePool);
+        private static readonly string[] AdaptiveTierShort = { "REC", "REG", "HRD", "VET", "GOD" };
         private readonly Dictionary<EntityId, CachedPathEntry> _cachedPaths = new Dictionary<EntityId, CachedPathEntry>(24);
         private readonly Dictionary<EntityId, BotController> _botCompCache = new Dictionary<EntityId, BotController>(24);
         private readonly Dictionary<EntityId, string> _name14Cache = new Dictionary<EntityId, string>(32);
@@ -158,6 +159,8 @@ namespace LR2.UI
         private float _nextPanelRefresh;
         private float _nextBadgeRefresh;
         private bool _refreshBadgesThisFrame;
+        private SpectatorCamera.ViewMode _lastSpecView = (SpectatorCamera.ViewMode)(-1);
+        private BotController _lastPanelBot;
         private float _matchStartTime = -1f;
         private bool _hiddenState = true;
         private static bool _cliInitApplied;
@@ -252,9 +255,12 @@ namespace LR2.UI
             _matchStartTime = -1f;
         }
 
+        public static bool IsCurrentlyHidden => Instance == null || !Instance.isActiveAndEnabled || Instance._hiddenState;
+
         private bool IsAllowedInScene()
         {
             if (MatchManager.Instance == null) return false;
+            if (TuringTestRunner.IsSessionActive) return false;
             return DevFlagRequested || SpectatorCamera.Instance != null || (SkirmishSetup.Active && SkirmishSetup.PlayerSpectates);
         }
 
@@ -339,8 +345,15 @@ namespace LR2.UI
             _pathCalcsThisFrame = 0;
 
             Camera cam = ResolveCamera();
-            bool panelTick = unscaledNow >= _nextPanelRefresh;
-            if (panelTick) _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
+            var curSpecView = SpectatorCamera.Instance != null ? SpectatorCamera.Instance.CurrentView : SpectatorCamera.ViewMode.Chase;
+            bool viewOrTargetChanged = curSpecView != _lastSpecView || followed != _lastPanelBot;
+            bool panelTick = viewOrTargetChanged || unscaledNow >= _nextPanelRefresh;
+            if (panelTick)
+            {
+                _nextPanelRefresh = unscaledNow + PanelRefreshInterval;
+                _lastSpecView = curSpecView;
+                _lastPanelBot = followed;
+            }
 
             if (followed != null)
             {
@@ -699,6 +712,14 @@ namespace LR2.UI
                 .Append("\nHP ").Append(Mathf.CeilToInt(bb.health01 * 100f));
             if (bb.targetVisible) _sbBadge.Append(bot.Intent.allowFire ? " · ENG" : " · VIS");
             else if (bb.target != null && bb.TimeSinceSeen < 10f) _sbBadge.Append(" · MEM");
+            if (bot.IsAdaptiveMode)
+            {
+                var snap = AdaptiveDifficultyTracker.GetSnapshot(bot);
+                _sbBadge.Append(" · ADP ");
+                AppendF1(_sbBadge, snap.currentTier);
+                if (snap.lastDelta > 0.01f) _sbBadge.Append('^');
+                else if (snap.lastDelta < -0.01f) _sbBadge.Append('v');
+            }
 
             txt.color = new Color(Mathf.Lerp(teamCol.r, 1f, 0.35f), Mathf.Lerp(teamCol.g, 1f, 0.35f), Mathf.Lerp(teamCol.b, 1f, 0.35f), 0.95f);
             txt.SetText(_sbBadge);
@@ -722,20 +743,49 @@ namespace LR2.UI
             string viewStr = SpectatorCamera.Instance != null ? ViewModeTag(SpectatorCamera.Instance.CurrentView) : "DEV";
             string archTag = bot.Archetype == BotArchetype.DumbRobotic ? "DUMB"
                            : bot.Archetype == BotArchetype.LlmEnhanced ? "LLM"
-                           : bot.Archetype == BotArchetype.HumanFitted ? "FIT"
-                           : "HUMAN";
+                           : bot.Archetype == BotArchetype.HumanFitted ? (bot.HumanSubtype == HumanBotSubtype.ProAggressive ? "PRO" : "FIT")
+                           : "RES";
             string diffTag = CachedDiffTag(bot.ActiveDifficulty);
+            bool isAdp = bot.IsAdaptiveMode;
             _sbHeader.Clear();
             _sbHeader.Append(mode == 1 ? "[F3: FOLLOW] " : "[F3: ALL] ");
             _sbHeader.Append(CachedBotName(bot, 22));
             _sbHeader.Append(" · ").Append(c != null && c.Team != TeamId.None ? TeamTag(c.Team) : "FFA");
-            _sbHeader.Append(' ').Append(archTag).Append('/').Append(diffTag);
+            _sbHeader.Append(' ').Append(archTag).Append('/');
+            if (isAdp)
+            {
+                var snap = AdaptiveDifficultyTracker.GetSnapshot(bot);
+                int tIdx = Mathf.Clamp(Mathf.RoundToInt(snap.currentTier), 0, AdaptiveTierShort.Length - 1);
+                _sbHeader.Append("ADP(");
+                AppendF1(_sbHeader, snap.currentTier);
+                _sbHeader.Append('·').Append(AdaptiveTierShort[tIdx]);
+                if (snap.lastDelta > 0.01f) _sbHeader.Append('+');
+                else if (snap.lastDelta < -0.01f) _sbHeader.Append('-');
+                _sbHeader.Append(')');
+            }
+            else
+            {
+                _sbHeader.Append(diffTag);
+            }
             _sbHeader.Append(" · ").Append(viewStr);
             _sbHeader.Append("  HP ").Append((int)hp).Append(" ARM ").Append((int)arm).Append(" AMMO ").Append(mag).Append('/').Append(res);
             if (_headerText != null) _headerText.SetText(_sbHeader);
 
             _sbLeft.Clear();
             _sbLeft.Append("<color=#FFD166><b>GOAL:</b> ").Append(GoalTag(intent.goal)).Append("</color>  —  ").Append(bot.CurrentReason).Append('\n');
+            if (isAdp)
+            {
+                var snap = AdaptiveDifficultyTracker.GetSnapshot(bot);
+                int filled = Mathf.Clamp(Mathf.RoundToInt(snap.currentTier / AdaptiveDifficultyTracker.MaxTier * 10f), 0, 10);
+                int tIdx = Mathf.Clamp(Mathf.RoundToInt(snap.currentTier), 0, AdaptiveTierShort.Length - 1);
+                _sbLeft.Append("<color=#6CE5FF><b>SPECTRUM:</b> [</color>");
+                for (int gi = 0; gi < 10; gi++) _sbLeft.Append(gi < filled ? '#' : '-');
+                _sbLeft.Append("<color=#6CE5FF>]</color> ");
+                AppendF2(_sbLeft, snap.currentTier);
+                _sbLeft.Append("/4 (").Append(AdaptiveTierShort[tIdx]).Append(") ");
+                AppendSignedF2(_sbLeft, snap.lastDelta);
+                _sbLeft.Append(" · ").AppendTruncated(snap.counterTag, 12).Append(" · ").AppendTruncated(snap.reason, 22).Append('\n');
+            }
             if (bb.hasDirective)
             {
                 _sbLeft.Append("<b>ORDER:</b> ").Append(OrderTag(bb.directive.order)).Append(" (");
@@ -999,7 +1049,7 @@ namespace LR2.UI
             _wirePanelRt = (RectTransform)go.transform;
             _wirePanelRt.anchorMin = _wirePanelRt.anchorMax = new Vector2(1f, 1f);
             _wirePanelRt.pivot = new Vector2(1f, 1f);
-            _wirePanelRt.anchoredPosition = new Vector2(-20f, -492f);
+            _wirePanelRt.anchoredPosition = new Vector2(-20f, -540f);
             _wirePanelRt.sizeDelta = new Vector2(468f, 324f);
             var bg = go.GetComponent<Image>();
             bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
@@ -1607,6 +1657,12 @@ namespace LR2.UI
         {
             if (v >= 0f) sb.Append('+');
             AppendF1(sb, v);
+        }
+
+        private static void AppendSignedF2(StringBuilder sb, float v)
+        {
+            if (v >= 0f) sb.Append('+');
+            AppendF2(sb, v);
         }
 
         private static void AppendSanitizedJson(StringBuilder sb, string s, int maxLen)

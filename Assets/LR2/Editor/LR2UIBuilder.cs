@@ -486,10 +486,13 @@ namespace LR2.EditorTools
             // Tab 0: GAMEPLAY (feedback and HUD preferences)
             var playTab = s.tabPanels[0].transform;
             AddSectionHeader(playTab, "PlayLeft", "COMBAT FEEDBACK", leftCol);
-            float y = startY;
-            SelectorColRow(playTab, "HITMARKER PALETTE", leftCol, y, out s.colorBlindPrev, out s.colorBlindNext, out s.colorBlindValue); y -= step;
-            s.laserSight = ToggleColRow(playTab, "LASER SIGHT [L]", leftCol, y); y -= step;
-            s.minimapBottom = ToggleColRow(playTab, "MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)", leftCol, y); y -= step; // B96
+            const float playStep = 55f;
+            float y = -242f;
+            SelectorColRow(playTab, "HITMARKER STYLE", leftCol, y, out s.hitmarkerStylePrev, out s.hitmarkerStyleNext, out s.hitmarkerStyleValue); y -= playStep;
+            SelectorColRow(playTab, "HITMARKER PALETTE", leftCol, y, out s.colorBlindPrev, out s.colorBlindNext, out s.colorBlindValue); y -= playStep;
+            s.grenadeIndicator = ToggleColRow(playTab, "GRENADE THREAT INDICATOR", leftCol, y); y -= playStep;
+            s.laserSight = ToggleColRow(playTab, "LASER SIGHT [L]", leftCol, y); y -= playStep;
+            s.minimapBottom = ToggleColRow(playTab, "MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)", leftCol, y); y -= playStep; // B96
             SelectorColRow(playTab, "AI DEBUG HUD [F3]", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue);
             AddSectionHeader(playTab, "PlayRight", "MATCH & LLM BOT OPTIONS", rightCol);
             var matchHint = Txt("MatchHint", playTab, "Match mode, map, bot tiers, score & time limits live in SKIRMISH. Configure optional Groq LLM squad control below:", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f),
@@ -895,6 +898,7 @@ namespace LR2.EditorTools
             mm.ctfSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_CTF.asset");
             mm.ffaSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_FFA.asset");
             mm.tdmSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_TDM.asset");
+            mm.aimLabSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_AimLab.asset");
             SavePrefab(canvas.gameObject, PrefabDir + "/LR2_MainMenuUI.prefab");
         }
 

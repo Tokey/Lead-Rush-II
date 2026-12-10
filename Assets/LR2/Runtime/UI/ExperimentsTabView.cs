@@ -52,8 +52,14 @@ namespace LR2.UI
             new Color(0.96f, 0.42f, 0.36f),
             new Color(0.75f, 0.56f, 1.0f)
         };
+        private static readonly Color[] SubtypeColors =
+        {
+            new Color(0.55f, 0.78f, 0.98f),
+            new Color(0.28f, 0.92f, 0.68f),
+            new Color(1.00f, 0.76f, 0.28f)
+        };
         private static readonly string[] LlmDepthNames = { "OFF", "COMMANDER", "MICRO", "PILOT" };
-        private static readonly int[] HzChoices = { 20, 30, 60 };
+        private static readonly int[] HzChoices = { 0, 60, 30, 20 };
 
         public static ExperimentsTabView Create(Transform parent)
         {
@@ -119,7 +125,11 @@ namespace LR2.UI
         {
             var bar = Img(root, "ExpToolbar", Panel);
             Anchor(bar.rectTransform, 0.135f, 0.772f, 0.865f, 0.848f);
+            AddAccentTopBar(bar.rectTransform, Accent);
             var br = bar.rectTransform;
+            var bStrip = Img(br, "TopAccent", new Color(Accent.r, Accent.g, Accent.b, 0.85f));
+            bStrip.raycastTarget = false;
+            Anchor(bStrip.rectTransform, 0f, 0.96f, 1f, 1f);
 
             Stepper(br, 0.01f, 0.16f, 0.34f, 0.84f, () => ExperimentSessionRunner.TemplateNames[_templateIdx], d =>
             {
@@ -172,7 +182,7 @@ namespace LR2.UI
                 _cfg.randomizeOrder = !_cfg.randomizeOrder; SaveAndRebuild();
             }, Text);
 
-            Stepper(br, 0.902f, 0.16f, 0.992f, 0.84f, () => $"{_cfg.telemetryHz} HZ", d =>
+            Stepper(br, 0.902f, 0.16f, 0.992f, 0.84f, () => _cfg.telemetryHz <= 0 ? "1:1 FPS" : $"{_cfg.telemetryHz} HZ", d =>
             {
                 int i = Mathf.Max(0, Array.IndexOf(HzChoices, _cfg.telemetryHz));
                 _cfg.telemetryHz = HzChoices[(i + d + HzChoices.Length) % HzChoices.Length];
@@ -184,7 +194,11 @@ namespace LR2.UI
         {
             var panel = Img(root, "QueuePanel", Panel);
             Anchor(panel.rectTransform, 0.135f, 0.122f, 0.455f, 0.762f);
+            AddAccentTopBar(panel.rectTransform, new Color(0.36f, 0.80f, 0.96f, 1f));
             var pr = panel.rectTransform;
+            var qStrip = Img(pr, "TopAccent", new Color(Accent.r, Accent.g, Accent.b, 0.85f));
+            qStrip.raycastTarget = false;
+            Anchor(qStrip.rectTransform, 0f, 0.993f, 1f, 1f);
 
             Icon(pr, "rules", Accent, 0.03f, 0.918f, 0.085f, 0.982f);
             _queueTitle = Label(pr, "MATCH QUEUE", 23, Text, true);
@@ -222,7 +236,7 @@ namespace LR2.UI
             }, ButtonBg, Accent);
             Anchor((RectTransform)add1.transform, 0.02f, 0.02f, 0.30f, 0.098f);
 
-            var add4H = IconBtn(pr, "player", "+4 HUMAN", 14, () => AppendBatchMatches(BotArchetype.HumanLike, LlmIntegrationMode.Off, 4), ButtonBg, ArchColors[0]);
+            var add4H = IconBtn(pr, "player", "+4 HUMAN", 14, () => AppendBatchMatches(BotArchetype.HumanFitted, LlmIntegrationMode.Off, 4), ButtonBg, ArchColors[0]);
             Anchor((RectTransform)add4H.transform, 0.31f, 0.02f, 0.56f, 0.098f);
 
             var add4L = IconBtn(pr, "brain", "+4 LLM", 14, () => AppendBatchMatches(BotArchetype.LlmEnhanced, LlmIntegrationMode.Commander, 4), ButtonBg, ArchColors[2]);
@@ -232,7 +246,7 @@ namespace LR2.UI
             {
                 _cfg.matches.Clear();
                 var m = ExperimentSessionRunner.MakeMatch("MATCH 01", false, GameModeType.Duel, 0, 10, 180f, LlmIntegrationMode.Off);
-                m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = 1, team = TeamId.None });
+                m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.None });
                 _cfg.matches.Add(m);
                 _selectedMatch = 0;
                 SaveAndRebuild();
@@ -242,13 +256,14 @@ namespace LR2.UI
 
         private void AppendBatchMatches(BotArchetype arch, LlmIntegrationMode llmMode, int count)
         {
-            string tag = ArchShort[(int)arch];
+            string tag = arch == BotArchetype.HumanFitted ? "TOKEY" : ArchShort[Mathf.Clamp((int)arch, 0, ArchShort.Length - 1)];
+            int combatMaps = Mathf.Min(4, LR2Session.MapScenes.Length);
             for (int i = 0; i < count; i++)
             {
-                var m = ExperimentSessionRunner.MakeMatch($"{tag} #{i + 1}", false, GameModeType.TeamDeathmatch, i % LR2Session.MapScenes.Length, 15, 180f, llmMode);
-                m.bots.Add(new ExperimentBotSlot { archetype = arch, difficulty = 1, team = TeamId.Alpha });
-                m.bots.Add(new ExperimentBotSlot { archetype = arch, difficulty = 1, team = TeamId.Bravo });
-                m.bots.Add(new ExperimentBotSlot { archetype = arch, difficulty = 1, team = TeamId.Bravo });
+                var m = ExperimentSessionRunner.MakeMatch($"{tag} #{i + 1}", false, GameModeType.TeamDeathmatch, i % combatMaps, 15, 180f, llmMode);
+                m.bots.Add(new ExperimentBotSlot { archetype = arch, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.Alpha });
+                m.bots.Add(new ExperimentBotSlot { archetype = arch, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.Bravo });
+                m.bots.Add(new ExperimentBotSlot { archetype = arch, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.Bravo });
                 _cfg.matches.Add(m);
             }
             _selectedMatch = _cfg.matches.Count - 1;
@@ -259,7 +274,11 @@ namespace LR2.UI
         {
             var panel = Img(root, "MatchConfigPanel", Panel);
             Anchor(panel.rectTransform, 0.465f, 0.122f, 0.865f, 0.762f);
+            AddAccentTopBar(panel.rectTransform, Accent);
             var pr = panel.rectTransform;
+            var cStrip = Img(pr, "TopAccent", new Color(0.38f, 0.80f, 0.96f, 0.85f));
+            cStrip.raycastTarget = false;
+            Anchor(cStrip.rectTransform, 0f, 0.993f, 1f, 1f);
 
             Icon(pr, "mode", Accent, 0.025f, 0.918f, 0.07f, 0.982f);
             _rosterTitle = Label(pr, "MATCH CONFIG", 22, Text, true);
@@ -274,7 +293,7 @@ namespace LR2.UI
                     m.aiVsAi = !m.aiVsAi;
                     if (m.aiVsAi && m.bots.Count < 2)
                     {
-                        m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = 1, team = TeamId.Alpha });
+                        m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.Alpha });
                         m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.DumbRobotic, difficulty = 1, team = TeamId.Bravo });
                     }
                     SaveAndRebuild();
@@ -298,6 +317,16 @@ namespace LR2.UI
                 var m = CurrentMatch(); if (m == null) return;
                 int i = (Mathf.Max(0, Array.IndexOf(SkirmishSetup.Modes, m.mode)) + d + SkirmishSetup.Modes.Length) % SkirmishSetup.Modes.Length;
                 m.mode = SkirmishSetup.Modes[i];
+                int aimIdx = Array.IndexOf(LR2Session.MapScenes, "LR2_AimLab");
+                if (m.mode == GameModeType.AimLab)
+                {
+                    if (aimIdx >= 0) m.mapIndex = aimIdx;
+                    m.spawnOrbs = true;
+                }
+                else if (aimIdx >= 0 && m.mapIndex == aimIdx)
+                {
+                    m.mapIndex = 0;
+                }
                 OnModeChanged?.Invoke(m.mode);
                 SaveAndRebuild();
             });
@@ -389,10 +418,10 @@ namespace LR2.UI
             Stepper(pr, 0.57f, 0.492f, 0.77f, 0.536f, () => "ALL TYPE", d =>
             {
                 var m = CurrentMatch(); if (m == null || m.bots.Count == 0) return;
-                int cur = Mathf.Clamp((int)m.bots[0].archetype, 0, ArchShort.Length - 1);
+                int cur = m.bots[0].TopTypeIndex;
                 int next = (cur + d + ArchShort.Length) % ArchShort.Length;
-                foreach (var b in m.bots) b.archetype = (BotArchetype)next;
-                if ((BotArchetype)next == BotArchetype.LlmEnhanced && m.llmMode == LlmIntegrationMode.Off)
+                foreach (var b in m.bots) b.SetTopType(next);
+                if (next == 2 && m.llmMode == LlmIntegrationMode.Off)
                     m.llmMode = LlmIntegrationMode.Commander;
                 SaveAndRebuild();
             }, Accent);
@@ -400,7 +429,8 @@ namespace LR2.UI
             Stepper(pr, 0.78f, 0.492f, 0.975f, 0.536f, () => "ALL DIFF", d =>
             {
                 var m = CurrentMatch(); if (m == null || m.bots.Count == 0) return;
-                int next = (m.bots[0].difficulty + d + 5) % 5;
+                int diffCount = SkirmishSetup.DifficultyNames.Length;
+                int next = (m.bots[0].difficulty + d + diffCount) % diffCount;
                 foreach (var b in m.bots) b.difficulty = next;
                 SaveAndRebuild();
             }, Text);
@@ -425,8 +455,8 @@ namespace LR2.UI
             var addBot = IconBtn(pr, "plus", "+ BOT", 16, () =>
             {
                 var m = CurrentMatch(); if (m == null || m.bots.Count >= SkirmishSetup.MaxBots) return;
-                bool tMode = m.mode != GameModeType.FreeForAll && m.mode != GameModeType.Duel;
-                m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = 1, team = tMode ? TeamId.Bravo : TeamId.None });
+                bool tMode = m.mode != GameModeType.FreeForAll && m.mode != GameModeType.Duel && m.mode != GameModeType.AimLab;
+                m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = tMode ? TeamId.Bravo : TeamId.None });
                 SaveAndRebuild();
             }, ButtonBg, Accent);
             Anchor((RectTransform)addBot.transform, 0.025f, 0.02f, 0.28f, 0.098f);
@@ -492,7 +522,8 @@ namespace LR2.UI
                     else nH++;
                 }
             string status = !string.IsNullOrEmpty(_toastText) ? $"{_toastText}  ·  " : "";
-            _footerSummary.text = $"{status}{_cfg.matches.Count} MATCHES ({nH} HUMAN, {nD} DUMB, {nL} LLM BOT SLOTS) · {(_cfg.blindCondition ? "BLIND" : "TAGGED")} · {_cfg.telemetryHz} HZ CSV";
+            string rateText = _cfg.telemetryHz <= 0 ? "1:1 FPS CSV" : $"{_cfg.telemetryHz} HZ CSV";
+            _footerSummary.text = $"{status}{_cfg.matches.Count} MATCHES ({nH} HUMAN, {nD} DUMB, {nL} LLM BOT SLOTS) · {(_cfg.blindCondition ? "BLIND" : "TAGGED")} · {rateText}";
         }
 
         private void RebuildQueueRows()
@@ -517,7 +548,7 @@ namespace LR2.UI
 
                 string who = m.aiVsAi ? "AIvAI" : "PLAY";
                 string mapShort = LR2Session.MapScenes[Mathf.Clamp(m.mapIndex, 0, LR2Session.MapScenes.Length - 1)].Replace("LR2_", "");
-                string archHint = m.bots.Count > 0 ? ArchShort[Mathf.Clamp((int)m.bots[0].archetype, 0, ArchShort.Length - 1)] : "-";
+                string archHint = m.bots.Count > 0 ? ArchShort[m.bots[0].TopTypeIndex] : "-";
                 var title = Label(rr, $"{m.label}\n<color=#{Hex(Dim)}><size=75%>{who} · {m.bots.Count} {archHint} · {mapShort}</size></color>", 16, Text);
                 title.textWrappingMode = TextWrappingModes.Normal;
                 Anchor(title.rectTransform, 0.14f, 0.05f, 0.67f, 0.95f);
@@ -556,31 +587,54 @@ namespace LR2.UI
             }
             var m = CurrentMatch();
             if (m == null) return;
-            bool teamsMatter = m.mode != GameModeType.FreeForAll && m.mode != GameModeType.Duel;
+            bool teamsMatter = m.mode != GameModeType.FreeForAll && m.mode != GameModeType.Duel && m.mode != GameModeType.AimLab;
 
             for (int i = 0; i < m.bots.Count; i++)
             {
                 var bot = m.bots[i];
                 var row = Img(_rosterContent, "BRow", RowColor);
-                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 52f;
+                row.gameObject.AddComponent<LayoutElement>().preferredHeight = 64f;
                 var rr = row.rectTransform;
 
                 var idxLbl = Label(rr, $"{i + 1:00}", 17, Dim, true);
                 Anchor(idxLbl.rectTransform, 0.02f, 0f, 0.10f, 1f);
 
-                int ai = Mathf.Clamp((int)bot.archetype, 0, ArchShort.Length - 1);
-                Stepper(rr, 0.105f, 0.12f, 0.40f, 0.88f, () => ArchShort[Mathf.Clamp((int)bot.archetype, 0, ArchShort.Length - 1)], d =>
+                int ai = bot.TopTypeIndex;
+                if (ai == 0)
                 {
-                    int cur = Mathf.Clamp((int)bot.archetype, 0, ArchShort.Length - 1);
-                    bot.archetype = (BotArchetype)((cur + d + ArchShort.Length) % ArchShort.Length);
-                    if (bot.archetype == BotArchetype.LlmEnhanced && m.llmMode == LlmIntegrationMode.Off)
-                        m.llmMode = LlmIntegrationMode.Commander;
-                    SaveAndRebuild();
-                }, ArchColors[ai]);
+                    Stepper(rr, 0.105f, 0.52f, 0.40f, 0.93f, () => ArchShort[ai], d =>
+                    {
+                        int next = (ai + d + ArchShort.Length) % ArchShort.Length;
+                        bot.SetTopType(next);
+                        if (next == 2 && m.llmMode == LlmIntegrationMode.Off)
+                            m.llmMode = LlmIntegrationMode.Commander;
+                        SaveAndRebuild();
+                    }, ArchColors[ai]);
+                    int st = Mathf.Clamp((int)bot.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
+                    Stepper(rr, 0.105f, 0.07f, 0.40f, 0.47f, () => SkirmishSetup.HumanSubtypeNames[st], d =>
+                    {
+                        int next = (st + d + SkirmishSetup.HumanSubtypeNames.Length) % SkirmishSetup.HumanSubtypeNames.Length;
+                        bot.humanSubtype = (HumanBotSubtype)next;
+                        bot.archetype = bot.ResolvedArchetype;
+                        SaveAndRebuild();
+                    }, SubtypeColors[st]);
+                }
+                else
+                {
+                    Stepper(rr, 0.105f, 0.12f, 0.40f, 0.88f, () => ArchShort[ai], d =>
+                    {
+                        int next = (ai + d + ArchShort.Length) % ArchShort.Length;
+                        bot.SetTopType(next);
+                        if (next == 2 && m.llmMode == LlmIntegrationMode.Off)
+                            m.llmMode = LlmIntegrationMode.Commander;
+                        SaveAndRebuild();
+                    }, ArchColors[ai]);
+                }
 
-                Stepper(rr, 0.41f, 0.12f, 0.695f, 0.88f, () => SkirmishSetup.DifficultyNames[Mathf.Clamp(bot.difficulty, 0, 4)], d =>
+                int diffCount = SkirmishSetup.DifficultyNames.Length;
+                Stepper(rr, 0.41f, 0.12f, 0.695f, 0.88f, () => SkirmishSetup.DifficultyNames[Mathf.Clamp(bot.difficulty, 0, diffCount - 1)], d =>
                 {
-                    bot.difficulty = (bot.difficulty + d + 5) % 5; SaveAndRebuild();
+                    bot.difficulty = (bot.difficulty + d + diffCount) % diffCount; SaveAndRebuild();
                 }, Text);
 
                 if (teamsMatter)
@@ -682,6 +736,16 @@ namespace LR2.UI
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             var i = go.GetComponent<Image>(); i.color = col; return i;
+        }
+
+        private static void AddAccentTopBar(RectTransform panel, Color col)
+        {
+            var top = Img(panel, "TopAccent", col);
+            top.raycastTarget = false;
+            Anchor(top.rectTransform, 0f, 0.994f, 1f, 1f);
+            var bot = Img(panel, "BottomLine", new Color(1f, 1f, 1f, 0.08f));
+            bot.raycastTarget = false;
+            Anchor(bot.rectTransform, 0f, 0f, 1f, 0.002f);
         }
 
         private static GameObject Rect(Transform parent, string name)

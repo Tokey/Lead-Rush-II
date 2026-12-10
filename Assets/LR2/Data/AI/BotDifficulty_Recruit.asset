@@ -13,27 +13,27 @@ MonoBehaviour:
   m_Name: BotDifficulty_Recruit
   m_EditorClassIdentifier: LR2.Runtime::LR2.AI.BotDifficulty
   displayName: Recruit
-  reactionTime: {x: 0.5, y: 0.72}
+  reactionTime: {x: 0.58, y: 0.86}
   fieldOfView: 110
   visionRange: 75
-  detectionSpeed: 0.9
+  detectionSpeed: 0.72
   hearingMultiplier: 1
-  aimSpeed: 4.6
-  initialAimError: 6
-  settledAimError: 1.35
-  errorDecay: 1.5
-  headshotChance: 0.07
-  fireTolerance: 4.5
+  aimSpeed: 4.2
+  initialAimError: 6.8
+  settledAimError: 1.55
+  errorDecay: 1.25
+  headshotChance: 0.06
+  fireTolerance: 4.8
   aggression: 0.35
-  strafeChance: 0.12
+  strafeChance: 0.14
   strafeInterval: {x: 0.45, y: 1.2}
-  crouchPeekChance: 0.05
+  crouchPeekChance: 0.04
   slideChance: 0
   flankChance: 0.08
   burstSize: {x: 2, y: 4}
   burstPause: {x: 0.18, y: 0.4}
   retreatHealth: 0.38
   useCoverChance: 0.6
-  composure: 0.08
+  composure: 0.06
   overshootChance: 0.1
   preFireChance: 0

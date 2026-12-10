@@ -130,16 +130,44 @@ namespace LR2.Game
             return new string(chars);
         }
 
-        public static string SessionLogDir(int sessionId, string runId, ExperimentLogCategory category = ExperimentLogCategory.Skirmish)
+        /// <summary>Sanitizes a free-text operator/player name into a filesystem-safe filename token.</summary>
+        public static string SanitizeFileToken(string raw, string fallback = "Operator", int maxLen = 24)
         {
-            string dir = Path.Combine(CategoryLogsRoot(category), $"{sessionId}_{runId}");
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+            var sb = new StringBuilder(Mathf.Min(raw.Length, maxLen));
+            bool lastUnderscore = false;
+            for (int i = 0; i < raw.Length && sb.Length < maxLen; i++)
+            {
+                char ch = raw[i];
+                if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-')
+                {
+                    sb.Append(ch);
+                    lastUnderscore = false;
+                }
+                else if (sb.Length > 0 && !lastUnderscore)
+                {
+                    sb.Append('_');
+                    lastUnderscore = true;
+                }
+            }
+            string clean = sb.ToString().Trim('_');
+            return string.IsNullOrEmpty(clean) ? fallback : clean;
+        }
+
+        public static string OperatorFileTag => SanitizeFileToken(LR2Settings.PlayerName, "Operator");
+
+        public static string SessionLogDir(int sessionId, string runId, ExperimentLogCategory category = ExperimentLogCategory.Skirmish, string operatorName = null)
+        {
+            string op = SanitizeFileToken(operatorName ?? LR2Settings.PlayerName, "Operator");
+            string dir = Path.Combine(CategoryLogsRoot(category), $"{sessionId}_{op}_{runId}");
             Directory.CreateDirectory(dir);
             return dir;
         }
 
-        public static string AdHocLogDir(string runId, ExperimentLogCategory category = ExperimentLogCategory.Skirmish)
+        public static string AdHocLogDir(string runId, ExperimentLogCategory category = ExperimentLogCategory.Skirmish, string operatorName = null)
         {
-            string dir = Path.Combine(CategoryLogsRoot(category), $"adhoc_{DateTime.Now:yyyyMMdd_HHmmss}_{runId}");
+            string op = SanitizeFileToken(operatorName ?? LR2Settings.PlayerName, "Operator");
+            string dir = Path.Combine(CategoryLogsRoot(category), $"adhoc_{DateTime.Now:yyyyMMdd_HHmmss}_{op}_{runId}");
             Directory.CreateDirectory(dir);
             return dir;
         }
@@ -204,6 +232,8 @@ namespace LR2.Game
                 Add("input.keyboard", Keyboard.current != null ? Keyboard.current.displayName : "");
 
                 Add("lr2.playerName", LR2Settings.PlayerName);
+                string op = SanitizeFileToken(LR2Settings.PlayerName, "Operator");
+                Add("lr2.operatorTag", op);
                 Add("lr2.mouseSensitivity", LR2Settings.MouseSensitivity.ToString("0.###", inv));
                 Add("lr2.adsSensitivityMult", LR2Settings.AdsSensitivityMultiplier.ToString("0.###", inv));
                 Add("lr2.fov", LR2Settings.FieldOfView.ToString("0.#", inv));
@@ -221,7 +251,7 @@ namespace LR2.Game
                     Add("config.sessionBytes", Encoding.UTF8.GetByteCount(sessionConfigJson));
                 }
 
-                string path = UniqueFile(dir, "SessionInfo", $"{sessionId}_{runId}", ".csv");
+                string path = UniqueFile(dir, "SessionInfo", $"{sessionId}_{op}_{runId}", ".csv");
                 var sb = new StringBuilder();
                 sb.Append("key,value\n");
                 foreach (var kv in rows)

@@ -31,6 +31,7 @@ namespace LR2.EditorTools
         public const string DeadsectorScenePath = "Assets/LR2/Scenes/LR2_Deadsector.unity";
         public const string FoundryScenePath = "Assets/LR2/Scenes/LR2_Foundry.unity";
         public const string TestRangeScenePath = "Assets/LR2/Scenes/LR2_TestRange.unity";
+        public const string AimLabScenePath = "Assets/LR2/Scenes/LR2_AimLab.unity";
         public const string MenuScenePath = "Assets/LR2/Scenes/LR2_MainMenu.unity";
         private const string MatDir = "Assets/LR2/Materials/Environment";
         private const string LightDir = "Assets/LR2/Data/Lighting";
@@ -1957,7 +1958,7 @@ namespace LR2.EditorTools
             SetField(mm, "orbPrefab", AssetDatabase.LoadAssetAtPath<GameObject>("Assets/LR2/Prefabs/Enemies/LR2_OrbDrone.prefab"));
             var so = new SerializedObject(mm);
             var diffs = so.FindProperty("difficulties");
-            string[] names = { "Recruit", "Regular", "Hardened", "Veteran" };
+            string[] names = { "Recruit", "Regular", "Hardened", "Veteran", "God" };
             diffs.arraySize = names.Length;
             for (int i = 0; i < names.Length; i++)
                 diffs.GetArrayElementAtIndex(i).objectReferenceValue = AssetDatabase.LoadAssetAtPath<BotDifficulty>($"Assets/LR2/Data/AI/BotDifficulty_{names[i]}.asset");
@@ -2055,7 +2056,7 @@ namespace LR2.EditorTools
             SetField(mm, "orbPrefab", AssetDatabase.LoadAssetAtPath<GameObject>("Assets/LR2/Prefabs/Enemies/LR2_OrbDrone.prefab"));
             var so = new SerializedObject(mm);
             var diffs = so.FindProperty("difficulties");
-            string[] names = { "Recruit", "Regular", "Hardened", "Veteran" };
+            string[] names = { "Recruit", "Regular", "Hardened", "Veteran", "God" };
             diffs.arraySize = names.Length;
             for (int i = 0; i < names.Length; i++)
                 diffs.GetArrayElementAtIndex(i).objectReferenceValue = AssetDatabase.LoadAssetAtPath<BotDifficulty>($"Assets/LR2/Data/AI/BotDifficulty_{names[i]}.asset");
@@ -3032,7 +3033,7 @@ namespace LR2.EditorTools
 
         public static void SetBuildScenes()
         {
-            var required = new[] { MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath };
+            var required = new[] { MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath };
             var list = new List<EditorBuildSettingsScene>();
             var added = new HashSet<string>();
             foreach (var p in required)

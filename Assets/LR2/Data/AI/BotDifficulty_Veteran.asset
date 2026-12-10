@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: BotDifficulty_Veteran
   m_EditorClassIdentifier: LR2.Runtime::LR2.AI.BotDifficulty
   displayName: Veteran
-  reactionTime: {x: 0.17, y: 0.26}
+  reactionTime: {x: 0.19, y: 0.3}
   fieldOfView: 110
   visionRange: 75
   detectionSpeed: 1.9

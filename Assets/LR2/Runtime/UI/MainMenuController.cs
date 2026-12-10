@@ -20,6 +20,7 @@ namespace LR2.UI
         public MatchSettings ffaCtfSettings;
         public MatchSettings ffaSettings;
         public MatchSettings tdmSettings;
+        public MatchSettings aimLabSettings;
 
         [Header("Buttons")]
         public Button duelButton;
@@ -118,7 +119,7 @@ namespace LR2.UI
         public TMP_Text versionText;
         public string mapScene = LR2Session.MapScene;
 
-        private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "ADAPTIVE" };
+        private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
         private static readonly string[] WeaponBlurbs =
         {
             "5.56x45 MK18  ·  CRISP IRON SIGHTS · TIGHT CLOSE-QUARTERS HANDLING",
@@ -140,6 +141,7 @@ namespace LR2.UI
         private Sprite[] _cachedMapSprites;
 
         private SkirmishLobby _lobby;
+        private MatchSettings _runtimeAimLabSettings;
         private CanvasGroup _settingsReturn;
         private bool _rulesFromLobby;
 
@@ -202,7 +204,7 @@ namespace LR2.UI
         /// </summary>
         private void BuildSkirmishLobby()
         {
-            if (!LR2.World.MediaDirector.IsBenchRun && !ExperimentSessionRunner.IsSessionActive)
+            if (!LR2.World.MediaDirector.IsBenchRun && !ExperimentSessionRunner.IsSessionActive && !TuringTestRunner.IsSessionActive)
             {
                 SkirmishSetup.Active = false;
                 SkirmishSetup.BlindMode = false;
@@ -216,12 +218,15 @@ namespace LR2.UI
             _lobby.OnRules = () => { _rulesFromLobby = true; OpenModeRules(SkirmishSetup.Mode); };
             _lobby.OnStart = mode => StartSkirmishMatch(mode, _lobby.IsSpectating);
             _lobby.OnStartExperiment = cfg => ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+            _lobby.OnStartTuringTest = cfg => TuringTestRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
             _lobby.OnModeChanged = mode => OnMenuShot?.Invoke((int)mode);
             duelButton.onClick.AddListener(() => { SwitchLayer(_lobby.Group, 1f); _lobby.PlayIntro(); OnMenuShot?.Invoke((int)SkirmishSetup.Mode); });
             _duelBaseLabel = "PLAY";
 
             if (!string.IsNullOrEmpty(ExperimentSessionRunner.JustCompletedSummary))
                 ShowExperimentCompletionBanner(ExperimentSessionRunner.JustCompletedSummary);
+            else if (!string.IsNullOrEmpty(TuringTestRunner.JustCompletedSummary))
+                ShowExperimentCompletionBanner(TuringTestRunner.JustCompletedSummary);
 
             var hide = new[] { ctfButton, ffaCtfButton, ffaButton, tdmButton, modeRulesButton };
             var keep = new[] { duelButton, settingsButton, quitButton };
@@ -652,6 +657,7 @@ namespace LR2.UI
                 new Color(0.75f, 0.36f, 0.24f, 1f), // Deadsector ruined city
                 new Color(0.92f, 0.58f, 0.22f, 1f), // Foundry pipe refinery
                 new Color(0.45f, 0.72f, 0.48f, 1f), // Test Range arena
+                new Color(0.18f, 0.84f, 0.96f, 1f), // Aim Lab precision bay
             };
             Color col = accents[idx % accents.Length];
             Color bg = new Color(0.05f, 0.06f, 0.08f, 1f);
@@ -692,8 +698,31 @@ namespace LR2.UI
             GameModeType.CaptureTheFlag => ctfSettings,
             GameModeType.FreeForAll => ffaSettings,
             GameModeType.TeamDeathmatch => tdmSettings,
+            GameModeType.AimLab => aimLabSettings != null ? aimLabSettings : GetRuntimeAimLabSettings(),
             _ => duelSettings,
         };
+
+        private MatchSettings GetRuntimeAimLabSettings()
+        {
+            if (_runtimeAimLabSettings == null)
+            {
+                _runtimeAimLabSettings = ScriptableObject.CreateInstance<MatchSettings>();
+                _runtimeAimLabSettings.name = "MatchSettings_AimLab_Runtime";
+                _runtimeAimLabSettings.displayName = "Aim Lab";
+                _runtimeAimLabSettings.description = "Stationary side-by-side drone shootout against a rival bot. Most drone kills wins.";
+                _runtimeAimLabSettings.mode = GameModeType.AimLab;
+                _runtimeAimLabSettings.scoreLimit = 30;
+                _runtimeAimLabSettings.timeLimitSeconds = 60f;
+                _runtimeAimLabSettings.countdownSeconds = 3f;
+                _runtimeAimLabSettings.respawnDelay = 1f;
+                _runtimeAimLabSettings.friendlyBots = 0;
+                _runtimeAimLabSettings.enemyBots = 1;
+                _runtimeAimLabSettings.spawnOrbs = true;
+                _runtimeAimLabSettings.maxOrbs = 5;
+                _runtimeAimLabSettings.orbSpawnInterval = 0.25f;
+            }
+            return _runtimeAimLabSettings;
+        }
 
         private void CacheBaseModeLabels()
         {
@@ -740,6 +769,7 @@ namespace LR2.UI
                     : (LR2Settings.BotTeamMode == 4 ? "CTF · HALF & HALF" : "CTF · SQUADS"))),
                 GameModeType.FreeForAll => "FFA",
                 GameModeType.TeamDeathmatch => "TDM",
+                GameModeType.AimLab => "AIM LAB",
                 _ => "1V1 DM",
             };
             string bots;
@@ -840,6 +870,7 @@ namespace LR2.UI
                     GameModeType.CaptureTheFlag => "CAPTURE THE FLAG  ·  STAGING",
                     GameModeType.FreeForAll => "FREE FOR ALL  ·  STAGING",
                     GameModeType.TeamDeathmatch => "TEAM DEATHMATCH  ·  SQUAD STAGING",
+                    GameModeType.AimLab => "AIM LAB  ·  DRONE SHOOTOUT",
                     _ => "1V1 DEATHMATCH  ·  STAGING",
                 };
             }
@@ -850,6 +881,7 @@ namespace LR2.UI
                     GameModeType.CaptureTheFlag => "Unified rotating strategic flags with proximity capture boost & team modes (Half & Half 50/50, Squads, FFA, Pack, Co-op).",
                     GameModeType.FreeForAll => "Every operator for themselves. Outshoot hostile fighters across dynamic weather and destructible cover.",
                     GameModeType.TeamDeathmatch => "Squad coordination against enemy fireteams. Support your teammate or push objective lanes.",
+                    GameModeType.AimLab => "Stationary side-by-side precision drone range against a rival bot. No movement, no grenades — most drone kills wins.",
                     _ => "Head-to-head 1v1 tactical duel against a responsive human-input enemy bot.",
                 };
             }
@@ -1007,6 +1039,7 @@ namespace LR2.UI
                     GameModeType.CaptureTheFlag => "CAPTURE THE FLAG  ·  UNIFIED STRATEGIC RULES",
                     GameModeType.FreeForAll => "FREE FOR ALL  ·  SOLO ARENA RULES",
                     GameModeType.TeamDeathmatch => "TEAM DEATHMATCH  ·  SQUAD RULES",
+                    GameModeType.AimLab => "AIM LAB  ·  DRONE SHOOTOUT RULES",
                     _ => "1V1 DEATHMATCH  ·  COMPETITIVE RULES",
                 };
                 modeRulesTitleText.text = label;

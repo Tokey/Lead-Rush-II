@@ -4,6 +4,7 @@ using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
+using LR2.Weapons;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -203,15 +204,15 @@ namespace LR2.UI
             int bestScore = int.MinValue;
             foreach (var c in Combatant.All)
             {
-                if (c == null || !c.isActiveAndEnabled) continue;
+                if (c == null || !c.isActiveAndEnabled || c.Team == TeamId.Hostile) continue;
                 players++;
                 if (c == _player) continue;
                 int sc = mm.GetDisplayScore(c);
                 if (sc > mine) place++;
                 if (sc > bestScore) { bestScore = sc; best = c; }
             }
-            bool duel = mm.Settings.mode == GameModeType.Duel;
-            _myScoreLabel.text = duel ? "YOU" : $"YOU \u00b7 {Ordinal(place)} OF {Mathf.Max(players, 1)}";
+            bool duel = mm.Settings.mode == GameModeType.Duel || mm.Settings.mode == GameModeType.AimLab;
+            _myScoreLabel.text = mm.Settings.mode == GameModeType.AimLab ? "YOU · DRONES" : (duel ? "YOU" : $"YOU \u00b7 {Ordinal(place)} OF {Mathf.Max(players, 1)}");
             string who = best != null ? Short(best.DisplayName) : "-";
             _enemyScoreLabel.text = duel ? $"RIVAL \u00b7 {who}" : (place == 1 ? $"2ND \u00b7 {who}" : $"LEADER \u00b7 {who}");
         }
@@ -288,7 +289,7 @@ namespace LR2.UI
             ApplyHudLayout();
             LR2Settings.Changed -= ApplyHudLayout;
             LR2Settings.Changed += ApplyHudLayout;
-            // BF6-style hit feedback (thick X, kill skull, layered hit/kill sounds) replaces the old small hitmarker
+            // Sleek hit feedback (razor blades, shatter shield, tactical skull, layered hit/kill sounds)
             _hitFeedback = GetComponentInChildren<HitFeedbackHUD>(true);
             if (_hitFeedback == null)
             {
@@ -297,6 +298,7 @@ namespace LR2.UI
                 if (hitmarker != null) _hitFeedback.transform.SetSiblingIndex(hitmarker.transform.GetSiblingIndex() + 1);
             }
             if (hitmarker != null) hitmarker.enabled = false;
+            BuildGrenadeIndicators();
         }
 
         private HitFeedbackHUD _hitFeedback;
@@ -307,11 +309,31 @@ namespace LR2.UI
 
         private static HUDController _instance;
         private static Sprite _shieldSprite;
+        private static Sprite _grenadeIconSprite, _grenadeRingSprite, _grenadeDiscSprite, _grenadeChevronSprite;
         private Image _armorBack, _armorIcon;
         private float _armorFlash, _lastArmor = -1f;
 
+        private sealed class GrenadeIndicatorSlot
+        {
+            public RectTransform root, chevronRT;
+            public Image disc, ring, icon, chevron;
+            public TMP_Text distLabel;
+            public int lastDist = -1;
+        }
+        private RectTransform _grenadeRoot;
+        private readonly GrenadeIndicatorSlot[] _grenadeSlots = new GrenadeIndicatorSlot[4];
+        public int ActiveGrenadeIndicatorCount { get; private set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetArmorStatics() { _instance = null; _shieldSprite = null; }
+        private static void ResetArmorStatics()
+        {
+            _instance = null;
+            _shieldSprite = null;
+            _grenadeIconSprite = null;
+            _grenadeRingSprite = null;
+            _grenadeDiscSprite = null;
+            _grenadeChevronSprite = null;
+        }
 
         /// <summary>Shows a short popup line for the local player (ammo-station resupply etc.). No-op without a HUD.</summary>
         public static void Notify(string text)
@@ -370,6 +392,7 @@ namespace LR2.UI
             if (LR2.Game.SkirmishSetup.Active && LR2.Game.SkirmishSetup.PlayerSpectates && reloadPrompt != null) reloadPrompt.text = ""; // no "press R" for a bot you watch
             UpdateHealth(dt);
             UpdateDamageIndicators();
+            UpdateGrenadeIndicators();
             UpdateFeed();
             UpdatePopups();
             UpdateMatchStatus(dt);
@@ -393,14 +416,17 @@ namespace LR2.UI
             float fov = _soldier.ViewCamera != null ? _soldier.ViewCamera.fieldOfView : LR2Settings.VerticalFov(LR2Settings.FieldOfView, 16f / 9f);
             float canvasHalfHeight = 540f;
             float spreadPx = Mathf.Tan(gun.CurrentSpread * Mathf.Deg2Rad) / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * canvasHalfHeight;
-            float gap = crosshairMinGap + spreadPx;
+            float baseGap = gun.IsPointAiming ? crosshairMinGap * 0.55f : crosshairMinGap;
+            float gap = baseGap + spreadPx;
             Vector2[] dirs = { Vector2.up, Vector2.down, Vector2.left, Vector2.right };
             for (int i = 0; i < crosshairLines.Length && i < 4; i++)
                 if (crosshairLines[i] != null) crosshairLines[i].anchoredPosition = dirs[i] * (gap + 6f);
 
-            float target = 1f - _soldier.AimBlend;
+            float target = gun.IsPointAiming
+                ? Mathf.Lerp(1f - _soldier.AimBlend, 0.90f, _soldier.AimBlend)
+                : (1f - _soldier.AimBlend);
             if (_soldier.IsSprinting || _soldier.IsReloading) target *= 0.25f;
-            crosshairGroup.alpha = Mathf.MoveTowards(crosshairGroup.alpha, target, Time.unscaledDeltaTime * 8f);
+            crosshairGroup.alpha = Mathf.MoveTowards(crosshairGroup.alpha, target, Time.unscaledDeltaTime * 10f);
         }
 
         private void UpdateHitmarker()
@@ -693,6 +719,257 @@ namespace LR2.UI
             var c = AudioClip.Create("LR2_LowHealthHeartbeat", n, 1, sr, false);
             c.SetData(data, 0);
             return c;
+        }
+
+        // ------------------------------------------------------------------ grenade threat indicators
+        private void BuildGrenadeIndicators()
+        {
+            EnsureGrenadeSprites();
+            Transform parent = hudGroup != null ? hudGroup.transform : transform;
+            var rootGo = new GameObject("[GrenadeIndicators]", typeof(RectTransform));
+            rootGo.transform.SetParent(parent, false);
+            _grenadeRoot = (RectTransform)rootGo.transform;
+            _grenadeRoot.anchorMin = Vector2.zero;
+            _grenadeRoot.anchorMax = Vector2.one;
+            _grenadeRoot.offsetMin = Vector2.zero;
+            _grenadeRoot.offsetMax = Vector2.zero;
+
+            for (int i = 0; i < _grenadeSlots.Length; i++)
+            {
+                var slotGo = new GameObject("GrenadeSlot_" + i, typeof(RectTransform));
+                slotGo.transform.SetParent(_grenadeRoot, false);
+                var rt = (RectTransform)slotGo.transform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(56f, 56f);
+
+                var disc = new GameObject("Disc", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                disc.transform.SetParent(rt, false);
+                disc.rectTransform.anchorMin = disc.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                disc.rectTransform.sizeDelta = new Vector2(44f, 44f);
+                disc.sprite = _grenadeDiscSprite;
+                disc.color = new Color(0.05f, 0.07f, 0.10f, 0.78f);
+                disc.raycastTarget = false;
+
+                var ring = new GameObject("FuseRing", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                ring.transform.SetParent(rt, false);
+                ring.rectTransform.anchorMin = ring.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                ring.rectTransform.sizeDelta = new Vector2(46f, 46f);
+                ring.sprite = _grenadeRingSprite;
+                ring.type = Image.Type.Filled;
+                ring.fillMethod = Image.FillMethod.Radial360;
+                ring.fillOrigin = (int)Image.Origin360.Top;
+                ring.fillClockwise = true;
+                ring.raycastTarget = false;
+
+                var icon = new GameObject("Icon", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                icon.transform.SetParent(rt, false);
+                icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                icon.rectTransform.sizeDelta = new Vector2(24f, 24f);
+                icon.sprite = _grenadeIconSprite;
+                icon.raycastTarget = false;
+                var iconOutline = icon.gameObject.AddComponent<Outline>();
+                iconOutline.effectColor = new Color(0f, 0f, 0f, 0.78f);
+                iconOutline.effectDistance = new Vector2(1.0f, -1.0f);
+
+                var chev = new GameObject("Chevron", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                chev.transform.SetParent(rt, false);
+                chev.rectTransform.anchorMin = chev.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                chev.rectTransform.sizeDelta = new Vector2(14f, 14f);
+                chev.sprite = _grenadeChevronSprite;
+                chev.raycastTarget = false;
+
+                var lblGo = new GameObject("Dist", typeof(RectTransform));
+                lblGo.transform.SetParent(rt, false);
+                var lbl = lblGo.AddComponent<TextMeshProUGUI>();
+                var lrt = (RectTransform)lblGo.transform;
+                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
+                lrt.anchoredPosition = new Vector2(0f, -31f);
+                lrt.sizeDelta = new Vector2(72f, 20f);
+                if (_theme != null && _theme.bodyFont != null) lbl.font = _theme.bodyFont;
+                lbl.fontSize = 12.5f;
+                lbl.fontStyle = FontStyles.Bold;
+                lbl.alignment = TextAlignmentOptions.Center;
+                lbl.raycastTarget = false;
+                lbl.text = "";
+                var lo = lblGo.AddComponent<Outline>();
+                lo.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                lo.effectDistance = new Vector2(1.0f, -1.0f);
+
+                slotGo.SetActive(false);
+                _grenadeSlots[i] = new GrenadeIndicatorSlot
+                {
+                    root = rt,
+                    chevronRT = chev.rectTransform,
+                    disc = disc,
+                    ring = ring,
+                    icon = icon,
+                    chevron = chev,
+                    distLabel = lbl
+                };
+            }
+        }
+
+        private void UpdateGrenadeIndicators()
+        {
+            if (_grenadeRoot == null) return;
+            var active = LR2Grenade.Active;
+            var mm = MatchManager.Instance;
+            bool hide = !LR2Settings.GrenadeIndicator || _soldier == null || _soldier.IsDead || (mm != null && mm.State == MatchState.Ended)
+                        || LR2.World.KillcamDirector.IsPlaying || Time.timeScale < 0.01f || (hudGroup != null && hudGroup.alpha < 0.1f);
+            if (hide || active == null || active.Count == 0)
+            {
+                ActiveGrenadeIndicatorCount = 0;
+                for (int i = 0; i < _grenadeSlots.Length; i++)
+                    if (_grenadeSlots[i]?.root != null && _grenadeSlots[i].root.gameObject.activeSelf)
+                        _grenadeSlots[i].root.gameObject.SetActive(false);
+                return;
+            }
+
+            Camera cam = _soldier.IsViewedFirstPerson && _soldier.ViewCamera != null
+                ? _soldier.ViewCamera
+                : Camera.main;
+            if (cam == null)
+            {
+                ActiveGrenadeIndicatorCount = 0;
+                for (int i = 0; i < _grenadeSlots.Length; i++)
+                    if (_grenadeSlots[i]?.root != null && _grenadeSlots[i].root.gameObject.activeSelf)
+                        _grenadeSlots[i].root.gameObject.SetActive(false);
+                return;
+            }
+
+            var canvasRT = _grenadeRoot.parent as RectTransform;
+            Vector2 canvasSize = canvasRT != null && canvasRT.rect.width > 10f
+                ? canvasRT.rect.size
+                : new Vector2(1920f, 1080f);
+            Vector3 viewerPos = _player != null ? _player.ChestPosition : (_soldier.transform.position + Vector3.up * 1.32f);
+            Vector3 camPos = cam.transform.position;
+
+            int shown = 0;
+            for (int i = 0; i < active.Count && shown < _grenadeSlots.Length; i++)
+            {
+                var g = active[i];
+                if (g == null || g.IsExploded) continue;
+                float dist = Vector3.Distance(viewerPos, g.transform.position);
+                float maxRange = g.MaxBlastRadius + 3.5f;
+                if (dist > maxRange) continue;
+
+                var slot = _grenadeSlots[shown++];
+                if (!slot.root.gameObject.activeSelf) slot.root.gameObject.SetActive(true);
+
+                Vector3 vp = cam.WorldToViewportPoint(g.transform.position + Vector3.up * 0.14f);
+                bool onScreen = vp.z > 0.12f && vp.x >= 0.08f && vp.x <= 0.92f && vp.y >= 0.10f && vp.y <= 0.90f;
+
+                if (onScreen)
+                {
+                    slot.root.anchoredPosition = new Vector2((vp.x - 0.5f) * canvasSize.x, (vp.y - 0.5f) * canvasSize.y);
+                    slot.chevron.enabled = false;
+                }
+                else
+                {
+                    Vector3 rel = cam.transform.InverseTransformDirection(g.transform.position - camPos);
+                    Vector2 dir = new Vector2(rel.x, rel.y);
+                    if (rel.z < 0f && dir.sqrMagnitude < 0.08f) dir = new Vector2(rel.x, -1f);
+                    if (dir.sqrMagnitude < 1e-5f) dir = Vector2.down;
+                    dir.Normalize();
+
+                    float rx = Mathf.Min(235f, canvasSize.x * 0.19f);
+                    float ry = Mathf.Min(185f, canvasSize.y * 0.23f);
+                    slot.root.anchoredPosition = new Vector2(dir.x * rx, dir.y * ry);
+                    slot.chevron.enabled = true;
+                    slot.chevronRT.anchoredPosition = dir * 30f;
+                    float angDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
+                    slot.chevronRT.localRotation = Quaternion.Euler(0f, 0f, angDeg);
+                }
+
+                bool lethal = dist <= g.LethalRadius;
+                float pulseHz = lethal ? Mathf.Lerp(14f, 7f, g.FuseFraction) : 4f;
+                float pulse = 1f + (lethal ? 0.10f : 0.04f) * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * pulseHz * Mathf.PI));
+                slot.root.localScale = Vector3.one * (lethal ? 1.12f : 0.94f) * pulse;
+
+                Color c = lethal ? new Color(1f, 0.16f, 0.16f, 1f) : new Color(1f, 0.70f, 0.14f, 0.96f);
+                slot.icon.color = Color.Lerp(Color.white, c, lethal ? 0.72f : 0.45f);
+                slot.ring.color = c;
+                slot.ring.fillAmount = g.FuseFraction;
+                slot.chevron.color = c;
+                slot.disc.color = new Color(0.05f, 0.06f, 0.09f, lethal ? 0.86f : 0.74f);
+
+                int dInt = Mathf.Max(1, Mathf.RoundToInt(dist));
+                if (dInt != slot.lastDist)
+                {
+                    slot.lastDist = dInt;
+                    slot.distLabel.text = $"{dInt}m";
+                }
+                slot.distLabel.color = lethal ? new Color(1f, 0.78f, 0.78f, 1f) : new Color(1f, 0.92f, 0.75f, 0.95f);
+            }
+
+            ActiveGrenadeIndicatorCount = shown;
+            for (int i = shown; i < _grenadeSlots.Length; i++)
+                if (_grenadeSlots[i]?.root != null && _grenadeSlots[i].root.gameObject.activeSelf)
+                    _grenadeSlots[i].root.gameObject.SetActive(false);
+        }
+
+        private static void EnsureGrenadeSprites()
+        {
+            if (_grenadeIconSprite != null) return;
+            const int S = 128;
+
+            // Disc + outer dark rim
+            var dTex = new Texture2D(S, S, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "LR2_GrenDisc" };
+            var dPx = new Color32[S * S];
+            // Thin circular fuse ring
+            var rTex = new Texture2D(S, S, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "LR2_GrenRing" };
+            var rPx = new Color32[S * S];
+            // Minimalist crisp M67 frag grenade + spoon + ring silhouette
+            var iTex = new Texture2D(S, S, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "LR2_GrenIcon" };
+            var iPx = new Color32[S * S];
+            // Sharp directional triangle chevron pointing +Y
+            var cTex = new Texture2D(S, S, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "LR2_GrenChev" };
+            var cPx = new Color32[S * S];
+
+            float aa = 2.4f / S;
+            for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++)
+            {
+                float u = (x + 0.5f) / S * 2f - 1f;
+                float v = (y + 0.5f) / S * 2f - 1f;
+                float dist = Mathf.Sqrt(u * u + v * v);
+
+                float da = Mathf.Clamp01(0.5f - (dist - 0.92f) / aa);
+                dPx[y * S + x] = new Color32(255, 255, 255, (byte)(da * 255f));
+
+                float ra = Mathf.Clamp01(0.5f - (Mathf.Abs(dist - 0.86f) - 0.048f) / aa);
+                rPx[y * S + x] = new Color32(255, 255, 255, (byte)(ra * 255f));
+
+                // M67 silhouette: rounded egg body + neck cap + curved side spoon + top pin ring
+                float body = Mathf.Sqrt((u / 0.44f) * (u / 0.44f) + ((v + 0.14f) / 0.52f) * ((v + 0.14f) / 0.52f)) - 1f;
+                body *= 0.44f;
+                float neck = Mathf.Max(Mathf.Abs(u) - 0.17f, Mathf.Abs(v - 0.42f) - 0.13f);
+                float leverTop = Mathf.Max(Mathf.Abs(u - 0.14f) - 0.24f, Mathf.Abs(v - 0.56f) - 0.055f);
+                float leverSide = Mathf.Max(Mathf.Abs(u - 0.44f + Mathf.Max(0f, (0.50f - v) * 0.12f)) - 0.055f, Mathf.Abs(v - 0.18f) - 0.38f);
+                float ringOuter = Mathf.Abs(Mathf.Sqrt((u + 0.28f) * (u + 0.28f) + (v - 0.52f) * (v - 0.52f)) - 0.16f) - 0.036f;
+                float bandCut = Mathf.Abs(v + 0.14f) - 0.025f;
+                float grenSdf = Mathf.Min(Mathf.Min(body, neck), Mathf.Min(Mathf.Min(leverTop, leverSide), ringOuter));
+                grenSdf = Mathf.Max(grenSdf, -bandCut);
+                float ia = Mathf.Clamp01(0.5f - grenSdf / (aa * 0.9f));
+                iPx[y * S + x] = new Color32(255, 255, 255, (byte)(ia * 255f));
+
+                // Sharp pointing upward chevron (+Y)
+                float chevY = (0.72f - v) * 0.55f;
+                float chevBody = Mathf.Max(Mathf.Abs(u) - Mathf.Max(0f, chevY), Mathf.Max(-0.35f - v, v - 0.72f));
+                float chevNotch = Mathf.Max(Mathf.Abs(u) - Mathf.Max(0f, (0.05f - v) * 0.85f), -0.45f - v);
+                float ca = Mathf.Clamp01(0.5f - Mathf.Max(chevBody, -chevNotch) / aa);
+                cPx[y * S + x] = new Color32(255, 255, 255, (byte)(ca * 255f));
+            }
+
+            dTex.SetPixels32(dPx); dTex.Apply(false, true);
+            rTex.SetPixels32(rPx); rTex.Apply(false, true);
+            iTex.SetPixels32(iPx); iTex.Apply(false, true);
+            cTex.SetPixels32(cPx); cTex.Apply(false, true);
+
+            _grenadeDiscSprite = Sprite.Create(dTex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
+            _grenadeRingSprite = Sprite.Create(rTex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
+            _grenadeIconSprite = Sprite.Create(iTex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
+            _grenadeChevronSprite = Sprite.Create(cTex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
         }
 
         // ------------------------------------------------------------------ damage direction

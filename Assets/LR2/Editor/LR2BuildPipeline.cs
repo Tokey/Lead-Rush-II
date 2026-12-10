@@ -84,6 +84,7 @@ namespace LR2.EditorTools
             Step("Map: Deadsector", LR2MapBuilder.BuildDeadsector);
             Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
             Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
+            Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
         }
 
         [MenuItem("LR2/Build Menu Scene Only", priority = 21)]
@@ -100,6 +101,9 @@ namespace LR2.EditorTools
 
         [MenuItem("LR2/Open Test Range", priority = 43)]
         public static void OpenTestRange() => EditorSceneManager.OpenScene(LR2MapBuilder.TestRangeScenePath);
+
+        [MenuItem("LR2/Open Aim Lab", priority = 44)]
+        public static void OpenAimLab() => EditorSceneManager.OpenScene(LR2MapBuilder.AimLabScenePath);
 
         [MenuItem("LR2/Open Main Menu", priority = 45)]
         public static void OpenMenu() => EditorSceneManager.OpenScene(LR2MapBuilder.MenuScenePath);
@@ -205,10 +209,45 @@ namespace LR2.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }
 
+        /// <summary>Fast batch entry: rebuilds Dec 7 data, weapons/irons/scopes, soldiers, NATO ammo crate, AimLab map, UI, menu & map previews.</summary>
+        public static void RebuildDec7ContentBatch()
+        {
+            try
+            {
+                ConfigureBuildIdentity();
+                bool ok = true;
+                ok &= Step("Convert Kinemation demo materials", LR2ContentBuilder.ConvertDemoMaterials);
+                ok &= Step("Data presets (incl. AimLab)", LR2ContentBuilder.BuildData);
+                ok &= Step("Weapons + iron/scope/point-aim rebuild", LR2ContentBuilder.BuildWeapons);
+                ok &= Step("Soldiers", LR2ContentBuilder.BuildSoldiers);
+                ok &= Step("Military visual mirror", LR2MilitaryVisualBuilder.ApplyToSoldiers);
+                ok &= Step("Gameplay prefabs (NATO AmmoCrate & OrbDrone)", LR2ContentBuilder.BuildGameplayPrefabs);
+                ok &= Step("UI", LR2UIBuilder.Build);
+                ok &= Step("Map: Saltworks", LR2MapBuilder.Build);
+                ok &= Step("Map: Deadsector", LR2MapBuilder.BuildDeadsector);
+                ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
+                ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
+                ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+                ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+                LR2MapPreviewCapture.CaptureAll(false);
+                RestoreMainMenuLastSceneSetup();
+                Debug.Log(ok ? "[LR2] RebuildDec7ContentBatch: SUCCESS" : "[LR2] RebuildDec7ContentBatch: FAILED");
+                if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[LR2] RebuildDec7ContentBatch FAILED: {ex}");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                throw;
+            }
+        }
+
         [MenuItem("LR2/Configure Build Icon & Version", priority = 35)]
         public static void ConfigureBuildIdentity()
         {
-            PlayerSettings.bundleVersion = "11.24.26.3";
+            PlayerSettings.bundleVersion = "12.07.26.1";
             EditorUserBuildSettings.buildScriptsOnly = false;
             const string iconPath = "Assets/LR2/UI/Icons/LR2_AppIcon.png";
             Directory.CreateDirectory(Path.GetDirectoryName(iconPath));
@@ -334,6 +373,7 @@ namespace LR2.EditorTools
             ok &= Step("Map: Deadsector", LR2MapBuilder.BuildDeadsector);
             ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
             ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
+            ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
             ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

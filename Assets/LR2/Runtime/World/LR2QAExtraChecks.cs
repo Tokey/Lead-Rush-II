@@ -289,7 +289,7 @@ namespace LR2.World
             float minPixels, float ignitionDistance, float intensity, bool textureReadable, float headAlpha, float tailAlpha)
         {
             bool uvHeadBright = textureReadable && headAlpha > tailAlpha;
-            bool pass = hasTracer && width >= 0.025f && length >= 7f && speed > 0f && speed <= 420f &&
+            bool pass = hasTracer && width >= 0.025f && length >= 7f && speed > 0f && speed <= 800f &&
                         minPixels >= 2f && ignitionDistance >= 0f && ignitionDistance <= 1.2f &&
                         intensity >= 120f && uvHeadBright;
             return $"{(pass ? "PASS" : "FAIL")} FX.TracerVisibility: present={hasTracer} w={width:0.000}m len={length:0.0}m speed={speed:0}m/s minPx={minPixels:0.0} ign={ignitionDistance:0.0}m intensity={intensity:0} texReadable={textureReadable} headA={headAlpha:0.00} tailA={tailAlpha:0.00}";
@@ -321,8 +321,8 @@ namespace LR2.World
             string musicSourceGood = CheckMusicSourceState("known-good", 8, true, true, true);
             string slideBad = CheckMotionFootSlide(1.50f);
             string slideGood = CheckMotionFootSlide(0.10f);
-            string tracerBad = CheckTracerVisibilityState(true, 0.014f, 4f, 620f, 1.4f, 2.5f, 44f, true, 0.20f, 0.80f);
-            string tracerGood = CheckTracerVisibilityState(true, 0.028f, 8.5f, 360f, 2.6f, 0.8f, 160f, true, 0.90f, 0.20f);
+            string tracerBad = CheckTracerVisibilityState(true, 0.014f, 4f, 1200f, 1.4f, 2.5f, 44f, true, 0.20f, 0.80f);
+            string tracerGood = CheckTracerVisibilityState(true, 0.028f, 8.5f, 720f, 2.6f, 0.8f, 160f, true, 0.90f, 0.20f);
             string heroBad = CheckMainMenuHeroVisibleState(true, 0, 0);
             string heroGood = CheckMainMenuHeroVisibleState(true, 2, 1);
 

@@ -18,9 +18,9 @@ MonoBehaviour:
   overrideMask: {fileID: 31900000, guid: 682d359e285d23a409d85ef0a534d4c9, type: 2}
   isAdditive: 1
   blendTime:
-    blendInTime: 0.14
-    blendOutTime: 0.22
-    rateScale: 1.25
+    blendInTime: 0.08
+    blendOutTime: 0.14
+    rateScale: 2.05
   curves:
   - name: MaskAttachHand
     curve:

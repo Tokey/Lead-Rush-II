@@ -170,11 +170,45 @@ namespace LR2.Weapons
 
             bool fromDevice = muzzle.name == "LaserEmitter";
             Vector3 start = muzzle.position + muzzle.forward * (fromDevice ? 0.003f : 0.04f);
-            Vector3 end = start + muzzle.forward * MaxDistance;
+            Vector3 beamDir = muzzle.forward;
+            float rayMaxDist = MaxDistance;
+
+            // Converge first-person player laser onto exact optic reticle / bullet impact point across all scopes & stances
+            // whenever the rifle is raised (not mid-sprint, reload, swap, or grenade throw).
+            var owner = _externalMuzzle == null && _firearm != null ? _firearm.Owner : null;
+            if (owner != null && owner.IsViewedFirstPerson && !_firearm.IsReloading &&
+                !owner.IsSprinting && !owner.IsSwitchingWeapon && !owner.IsThrowingGrenade &&
+                owner.AimDirection.sqrMagnitude > 0.25f)
+            {
+                Vector3 aimO = owner.AimOrigin;
+                Vector3 aimD = owner.AimDirection.normalized;
+                Vector3 aimTarget = aimO + aimD * MaxDistance;
+                float nearestAim = MaxDistance;
+                int aimHits = Physics.RaycastNonAlloc(aimO, aimD, Hits, MaxDistance, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < aimHits; i++)
+                {
+                    var ah = Hits[i];
+                    if (ah.collider == null || IsOwnedCollider(ah.collider.transform)) continue;
+                    if (ah.distance < nearestAim)
+                    {
+                        nearestAim = ah.distance;
+                        aimTarget = ah.point;
+                    }
+                }
+                Vector3 converged = aimTarget - start;
+                float cDist = converged.magnitude;
+                if (cDist > 0.35f)
+                {
+                    beamDir = converged / cDist;
+                    rayMaxDist = Mathf.Min(MaxDistance, cDist + 0.05f);
+                }
+            }
+
+            Vector3 end = start + beamDir * MaxDistance;
             bool hitFound = false;
-            int hitCount = Physics.RaycastNonAlloc(start, muzzle.forward, Hits, MaxDistance, LR2Layers.BulletMask,
+            int hitCount = Physics.RaycastNonAlloc(start, beamDir, Hits, rayMaxDist, LR2Layers.BulletMask,
                 QueryTriggerInteraction.Ignore);
-            float nearest = MaxDistance;
+            float nearest = rayMaxDist;
             for (int i = 0; i < hitCount; i++)
             {
                 var hit = Hits[i];
@@ -191,11 +225,11 @@ namespace LR2.Weapons
             _beam.SetPosition(1, end);
             if (hitFound)
             {
-                _dot.position = end - muzzle.forward * 0.006f;
-                if (_spill != null) _spill.transform.position = end - muzzle.forward * 0.07f;
+                _dot.position = end - beamDir * 0.006f;
+                if (_spill != null) _spill.transform.position = end - beamDir * 0.07f;
                 var viewer = Camera.main;
                 _dot.rotation = viewer != null ? Quaternion.LookRotation(viewer.transform.forward, viewer.transform.up)
-                                               : Quaternion.LookRotation(-muzzle.forward, Vector3.up);
+                                               : Quaternion.LookRotation(-beamDir, Vector3.up);
             }
             SetVisible(true, hitFound);
         }

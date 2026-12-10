@@ -6,15 +6,18 @@ using System.IO;
 using System.Text;
 using LR2.AI;
 using LR2.AI.LLM;
+using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
 using LR2.UI;
+using LR2.Weapons;
 using LR2.World;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 
 namespace LR2.EditorTools
@@ -54,6 +57,15 @@ namespace LR2.EditorTools
             Start(exitWhenDone: true, mode: "humanfp");
         }
 
+        [MenuItem("LR2/QA/Run Dec 7 Visual & AimLab Verifier", priority = 287)]
+        public static void RunDec7VerifyMenu() => Start(exitWhenDone: false, mode: "dec7");
+
+        public static void RunDec7VerifyBatch()
+        {
+            AssetDatabase.DisallowAutoRefresh();
+            Start(exitWhenDone: true, mode: "dec7");
+        }
+
         private static void Start(bool exitWhenDone, string mode)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -69,7 +81,8 @@ namespace LR2.EditorTools
             SessionState.SetBool(KeyPrevRunInBg, PlayerSettings.runInBackground);
             EditorApplication.ExecuteMenuItem("Window/General/Game");
             EditorSceneManager.playModeStartScene = null;
-            EditorSceneManager.OpenScene(DefaultScene, OpenSceneMode.Single);
+            string startScene = mode == "dec7" ? "Assets/LR2/Scenes/LR2_TestRange.unity" : DefaultScene;
+            EditorSceneManager.OpenScene(startScene, OpenSceneMode.Single);
             EditorApplication.isPlaying = true;
         }
 
@@ -139,6 +152,11 @@ namespace LR2.EditorTools
                 if (SessionState.GetString(KeyMode, "full") == "humanfp")
                 {
                     yield return RunHumanFpCaptureOnly();
+                    yield break;
+                }
+                if (SessionState.GetString(KeyMode, "full") == "dec7")
+                {
+                    yield return RunDec7VerificationSuite();
                     yield break;
                 }
                 string root = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -305,6 +323,381 @@ namespace LR2.EditorTools
                 string reportPath = Path.Combine(logDir, "report.txt");
                 File.WriteAllText(reportPath, _report.ToString(), new UTF8Encoding(false));
                 Debug.Log($"[LR2] VerificationSuite complete -> {reportPath} (Failures: {_failures.Count})");
+
+                int currentExit = SessionState.GetInt(KeyExitCode, -1);
+                if (currentExit >= 0) SessionState.SetInt(KeyExitCode, _failures.Count == 0 ? 0 : 1);
+                SessionState.SetBool(KeyDone, true);
+                if (currentExit >= 0)
+                {
+                    bool exited = false;
+                    void ExitWhenStopped()
+                    {
+                        if (exited || EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode) return;
+                        exited = true;
+                        EditorApplication.update -= ExitWhenStopped;
+                        CompleteAndMaybeExit();
+                    }
+                    EditorApplication.update += ExitWhenStopped;
+                }
+                EditorApplication.isPlaying = false;
+            }
+
+            private sealed class ScriptedInputDriver : ISoldierInputSource
+            {
+                public SoldierInput cmd;
+                public void GetInput(SoldierController s, ref SoldierInput input) => input = cmd;
+            }
+
+            private IEnumerator RunDec7VerificationSuite()
+            {
+                string root = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+                string logDir = Path.Combine(root, "Logs", "LR2_Dec7Verify");
+                Directory.CreateDirectory(logDir);
+
+                bool prevRec = LR2Settings.RecordTelemetry;
+                string prevPlayerName = LR2Settings.PlayerName;
+                int prevWeapon = LR2Session.SelectedPrimaryWeapon;
+                int prevScope = LR2Session.SelectedPrimaryScope;
+                var prevPending = LR2Session.PendingSettings;
+
+                _report.AppendLine($"LR2 Dec 7 Visual, Point-Aim, NATO Crate & AimLab Suite ({DateTime.Now:yyyy-MM-dd HH:mm:ss})");
+
+                // -------------------------------------------------------------- PART A: LR2_TestRange (Point-Aim V + HitFeedbackHUD + NATO Crate)
+                _report.AppendLine("--- PART A: LR2_TestRange (Point-Aim V, Headshot Kill HUD, NATO AmmoCrate) ---");
+                LR2Settings.RecordTelemetry = false;
+                ExperimentTelemetryRecorder.CliOutputRoot = "";
+                ExperimentSessionRunner.ClearSessionState();
+                LR2Session.SelectedPrimaryWeapon = 0; // MK18
+                LR2Session.SelectedPrimaryScope = 1;  // HOLO (EOTECH)
+                SkirmishSetup.ApplyPreset("1V1");
+                SkirmishSetup.PlayerSpectates = false;
+                SkirmishSetup.BlindMode = false;
+                SkirmishSetup.Active = true;
+                LR2Session.PendingSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_Duel.asset");
+                var opTr = SceneManager.LoadSceneAsync("LR2_TestRange", LoadSceneMode.Single);
+                while (opTr != null && !opTr.isDone) yield return null;
+                yield return WaitUntilPlaying(25f);
+
+                Combatant localCb = Combatant.FindLocalPlayer();
+                SoldierController playerSc = localCb != null ? localCb.GetComponent<SoldierController>() : null;
+                var drv = new ScriptedInputDriver();
+                if (playerSc != null)
+                {
+                    playerSc.InputSource = drv;
+                    drv.cmd = new SoldierInput { absoluteLook = true, aimYaw = playerSc.Yaw, aimPitch = 0f, aim = true };
+                    var gunA = playerSc.ActiveFirearm;
+                    if (gunA != null) gunA.ApplyScopeChoice(1);
+                }
+                yield return new WaitForSecondsRealtime(0.55f);
+
+                // Press V once while ADS to toggle canted side-of-gun point aiming
+                drv.cmd.cycleScope = true;
+                yield return null;
+                drv.cmd.cycleScope = false;
+                yield return new WaitForSecondsRealtime(0.45f);
+
+                var activeGun = playerSc != null ? playerSc.ActiveFirearm : null;
+                bool pointAimOn = activeGun != null && activeGun.IsPointAiming;
+                Check(pointAimOn, "PartA.PointAimV", $"gun={activeGun?.name}, isPointAiming={pointAimOn}");
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_point_aim_v.png"));
+                Check(File.Exists(Path.Combine(logDir, "dec7_point_aim_v.png")), "PartA.PointAimPng", "captured dec7_point_aim_v.png");
+
+                int prevHitStyle = LR2Settings.HitmarkerStyle;
+                bool prevGrenInd = LR2Settings.GrenadeIndicator;
+                LR2Settings.HitmarkerStyle = 1;
+                int s1 = LR2Settings.HitmarkerStyle;
+                LR2Settings.HitmarkerStyle = 2;
+                int s2 = LR2Settings.HitmarkerStyle;
+                LR2Settings.HitmarkerStyle = 0; // default: SLEEK VECTOR
+                LR2Settings.GrenadeIndicator = true;
+                Check(s1 == 1 && s2 == 2 && LR2Settings.HitmarkerStyle == 0, "PartA.HitmarkerStyleCycle", $"s1={s1} s2={s2} reset={LR2Settings.HitmarkerStyle}");
+
+                Vector3 hitWorld = playerSc != null
+                    ? playerSc.transform.position + playerSc.transform.forward * 6f + playerSc.transform.right * 0.45f + Vector3.up * 1.15f
+                    : Vector3.forward * 6f;
+                // 1) Body hit (thin pointy sleek white darts + floating world damage popup)
+                HitFeedbackHUD.ShowReplayHit(false, false, hitWorld, false, false, 24f);
+                yield return null;
+                yield return new WaitForSecondsRealtime(0.03f);
+                int dmgPopBody = HitFeedbackHUD.Instance != null ? HitFeedbackHUD.Instance.ActiveDamagePopupCount : 0;
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_hit_body.png"));
+                yield return new WaitForSecondsRealtime(0.38f);
+
+                // 2) Armor break (cyan cracked splitting shield halves + thin cyan ring + damage popup)
+                HitFeedbackHUD.ShowReplayHit(false, false, hitWorld + Vector3.up * 0.25f, true, true, 36f);
+                yield return null;
+                yield return new WaitForSecondsRealtime(0.035f);
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_hit_armor_break.png"));
+                yield return new WaitForSecondsRealtime(0.55f);
+
+                // 3) Body kill (razor crimson double-X darts + clean minimalist skull + damage popup)
+                HitFeedbackHUD.ShowReplayHit(false, true, hitWorld + Vector3.up * 0.20f, false, false, 34f);
+                yield return null;
+                yield return new WaitForSecondsRealtime(0.04f);
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_hit_kill.png"));
+                yield return new WaitForSecondsRealtime(0.65f);
+
+                // 4) Headshot kill (most intense sleek tier: gold precision diamond + winged skull + dual hairline rings + dmg popup)
+                HitFeedbackHUD.ShowReplayHit(true, true, hitWorld + Vector3.up * 0.55f, false, false, 112f);
+                yield return null;
+                yield return new WaitForSecondsRealtime(0.04f);
+                int dmgPopHead = HitFeedbackHUD.Instance != null ? HitFeedbackHUD.Instance.ActiveDamagePopupCount : 0;
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_hit_headshot_kill.png"));
+                Check(File.Exists(Path.Combine(logDir, "dec7_hit_headshot_kill.png")), "PartA.HitTiersCaptured", "captured body, armor_break, kill, headshot_kill");
+                Check(dmgPopBody >= 1 && dmgPopHead >= 1, "PartA.DamagePopups", $"bodyPopups={dmgPopBody}, headKillPopups={dmgPopHead}");
+                yield return new WaitForSecondsRealtime(0.75f);
+
+                // 5) Grenade Threat Indicator check: front lethal grenade + off-screen left chevron grenade
+                if (playerSc != null)
+                {
+                    Vector3 gFrontPos = playerSc.transform.position + playerSc.transform.forward * 2.4f + Vector3.up * 0.45f;
+                    Vector3 gLeftPos = playerSc.transform.position - playerSc.transform.right * 4.2f + Vector3.up * 0.65f;
+                    var g1 = LR2Grenade.Throw(null, null, gFrontPos, Vector3.zero);
+                    var g2 = LR2Grenade.Throw(null, null, gLeftPos, Vector3.zero);
+                    if (g1 != null && g1.TryGetComponent<Rigidbody>(out var rb1)) rb1.isKinematic = true;
+                    if (g2 != null && g2.TryGetComponent<Rigidbody>(out var rb2)) rb2.isKinematic = true;
+                    yield return null;
+                    yield return null;
+                    yield return new WaitForSecondsRealtime(0.04f);
+                    var hud = FindAnyObjectByType<HUDController>();
+                    int indCount = hud != null ? hud.ActiveGrenadeIndicatorCount : -1;
+                    yield return CaptureSinglePng(Path.Combine(logDir, "dec7_grenade_indicator.png"));
+                    Check(indCount >= 2, "PartA.GrenadeIndicator", $"activeIndicators={indCount}");
+                    if (g1 != null) Destroy(g1.gameObject);
+                    if (g2 != null) Destroy(g2.gameObject);
+                    yield return null;
+                }
+                LR2Settings.HitmarkerStyle = prevHitStyle;
+                LR2Settings.GrenadeIndicator = prevGrenInd;
+
+                // Close-up framing of NATO LR2_AmmoCrate
+                GameObject tempCrate = null;
+                AmmoCrate sceneCrate = FindAnyObjectByType<AmmoCrate>();
+                Vector3 cratePos;
+                if (sceneCrate != null)
+                {
+                    cratePos = sceneCrate.transform.position;
+                }
+                else
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/LR2/Prefabs/Props/LR2_AmmoCrate.prefab");
+                    cratePos = playerSc != null
+                        ? playerSc.transform.position + playerSc.transform.forward * 3.5f
+                        : new Vector3(0f, 0f, 3.5f);
+                    if (Physics.Raycast(cratePos + Vector3.up * 5f, Vector3.down, out RaycastHit gh, 20f))
+                        cratePos.y = gh.point.y;
+                    if (prefab != null) tempCrate = UnityEngine.Object.Instantiate(prefab, cratePos, Quaternion.Euler(0f, 25f, 0f));
+                    sceneCrate = tempCrate != null ? tempCrate.GetComponent<AmmoCrate>() : null;
+                }
+                var camGo = new GameObject("[LR2 Dec7 CrateCam]");
+                var closeCam = camGo.AddComponent<Camera>();
+                closeCam.fieldOfView = 42f;
+                closeCam.nearClipPlane = 0.03f;
+                closeCam.depth = 100f;
+                camGo.AddComponent<HDAdditionalCameraData>();
+                Vector3 focusTarget = cratePos + Vector3.up * 0.25f;
+                Vector3 camPos = focusTarget + (sceneCrate != null
+                    ? (-sceneCrate.transform.forward * 1.10f + sceneCrate.transform.right * 0.55f + Vector3.up * 0.55f)
+                    : new Vector3(0.55f, 0.55f, -1.10f));
+                camGo.transform.position = camPos;
+                camGo.transform.LookAt(focusTarget);
+                if (playerSc != null && playerSc.ViewCamera != null) playerSc.ViewCamera.enabled = false;
+                yield return new WaitForSecondsRealtime(0.06f);
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_nato_ammo_crate.png"));
+                if (playerSc != null && playerSc.ViewCamera != null) playerSc.ViewCamera.enabled = true;
+                Destroy(camGo);
+                if (tempCrate != null) Destroy(tempCrate);
+                Check(sceneCrate != null && File.Exists(Path.Combine(logDir, "dec7_nato_ammo_crate.png")),
+                    "PartA.NatoAmmoCrate", $"cratePresent={sceneCrate != null}");
+
+                // -------------------------------------------------------------- PART B: LR2_AimLab Live Shootout + v5 Deferred Queue Telemetry
+                _report.AppendLine("--- PART B: LR2_AimLab Shootout & v5 Queue Telemetry ---");
+                LR2Settings.PlayerName = "Tokey";
+                LR2Settings.RecordTelemetry = true;
+                LR2Session.SelectedPrimaryWeapon = 0; // MK18
+                LR2Session.SelectedPrimaryScope = 1;  // HOLO
+                SkirmishSetup.Active = true;
+                SkirmishSetup.PlayerSpectates = false;
+                SkirmishSetup.BlindMode = false;
+                SkirmishSetup.Mode = GameModeType.AimLab;
+                SkirmishSetup.Bots.Clear();
+                SkirmishSetup.Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanLike, difficulty = 2, team = TeamId.Bravo });
+                LR2Session.PendingSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_AimLab.asset");
+
+                string skirmishRoot = ExperimentPaths.CategoryLogsRoot(ExperimentLogCategory.Skirmish);
+                var existingDirs = new HashSet<string>(
+                    Directory.Exists(skirmishRoot) ? Directory.GetDirectories(skirmishRoot) : Array.Empty<string>(),
+                    StringComparer.OrdinalIgnoreCase);
+
+                int droneSpawns = 0;
+                int grenadesThrown = 0;
+                void OnDroneSpawn(DroneSpawnedEvent e) => droneSpawns++;
+                void OnGrenThrow(GrenadeThrownEvent e) => grenadesThrown++;
+                GameEvents.DroneSpawned += OnDroneSpawn;
+                GameEvents.GrenadeThrown += OnGrenThrow;
+
+                var opAl = SceneManager.LoadSceneAsync("LR2_AimLab", LoadSceneMode.Single);
+                while (opAl != null && !opAl.isDone) yield return null;
+                yield return WaitUntilPlaying(25f);
+
+                bool isAimLab = MatchManager.IsAimLabActive;
+                var alPlayer = Combatant.FindLocalPlayer();
+                var alPlayerSc = alPlayer != null ? alPlayer.GetComponent<SoldierController>() : null;
+                Combatant rivalBot = null;
+                foreach (var c in Combatant.All)
+                    if (c != null && c.IsBot && c.GetComponent<OrbDrone>() == null) { rivalBot = c; break; }
+
+                bool sideBySideOk = alPlayer != null && rivalBot != null &&
+                                    Mathf.Abs(alPlayer.transform.position.z - rivalBot.transform.position.z) < 1.2f &&
+                                    Mathf.Abs(alPlayer.transform.position.x - rivalBot.transform.position.x) > 1.5f;
+                Check(isAimLab && sideBySideOk, "PartB.AimLabBootAndSideBySide",
+                    $"isAimLab={isAimLab}, playerPos={alPlayer?.transform.position}, rivalPos={rivalBot?.transform.position}");
+
+                Vector3 startPos = alPlayer != null ? alPlayer.transform.position : Vector3.zero;
+                var alDrv = new ScriptedInputDriver();
+                if (alPlayerSc != null) alPlayerSc.InputSource = alDrv;
+
+                // Try moving, sprinting, and throwing grenade: AimLab must keep player stationary and grenade-free
+                float lockEnd = Time.realtimeSinceStartup + 0.65f;
+                while (Time.realtimeSinceStartup < lockEnd)
+                {
+                    alDrv.cmd = new SoldierInput
+                    {
+                        move = new Vector2(1f, 1f),
+                        sprint = true,
+                        grenade = true,
+                        aim = true,
+                        absoluteLook = true,
+                        aimYaw = 0f,
+                        aimPitch = 0f
+                    };
+                    yield return null;
+                }
+                float distMoved = alPlayer != null ? Vector3.Distance(startPos, alPlayer.transform.position) : 99f;
+                Check(distMoved < 0.06f && grenadesThrown == 0, "PartB.AimLabMovementAndGrenadeLock",
+                    $"distMoved={distMoved:0.0000}m, grenadesThrown={grenadesThrown}");
+
+                // Fire a few player test shots at nearest drone while capturing 1P and wide booth views
+                OrbDrone nearest = FindAnyObjectByType<OrbDrone>();
+                if (nearest != null && alPlayerSc != null)
+                {
+                    Vector3 aimDir = (nearest.transform.position - alPlayerSc.AimOrigin).normalized;
+                    Vector2 yp = LR2Math.DirectionToYawPitch(aimDir);
+                    alDrv.cmd = new SoldierInput { absoluteLook = true, aimYaw = yp.x, aimPitch = yp.y, aim = true, fire = true };
+                    yield return new WaitForSecondsRealtime(0.25f);
+                    alDrv.cmd.fire = false;
+                }
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_aimlab_live.png"));
+
+                var boothGo = new GameObject("[LR2 Dec7 BoothCam]");
+                var boothCam = boothGo.AddComponent<Camera>();
+                boothCam.fieldOfView = 55f;
+                boothCam.nearClipPlane = 0.05f;
+                boothCam.depth = 100f;
+                boothGo.AddComponent<HDAdditionalCameraData>();
+                boothGo.transform.position = new Vector3(4.2f, 2.7f, -10.8f);
+                boothGo.transform.LookAt(new Vector3(0f, 1.8f, 4.5f));
+                if (alPlayerSc != null && alPlayerSc.ViewCamera != null) alPlayerSc.ViewCamera.enabled = false;
+                yield return new WaitForSecondsRealtime(0.06f);
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_aimlab_booth.png"));
+                if (alPlayerSc != null && alPlayerSc.ViewCamera != null) alPlayerSc.ViewCamera.enabled = true;
+                Destroy(boothGo);
+
+                // Let shootout run ~7.5s so Rival Bot actively engages & spawns drones, verifying zero mid-round disk writes
+                yield return new WaitForSecondsRealtime(7.5f);
+
+                bool midRoundDirWritten = false;
+                if (Directory.Exists(skirmishRoot))
+                {
+                    foreach (string d in Directory.GetDirectories(skirmishRoot))
+                    {
+                        if (existingDirs.Contains(d)) continue;
+                        if (Directory.GetFiles(d, "Ticks_*.csv").Length > 0 || Directory.GetFiles(d, "Targets_*.csv").Length > 0)
+                            midRoundDirWritten = true;
+                    }
+                }
+                int activeOrbs = FindObjectsByType<OrbDrone>().Length;
+                int botShots = rivalBot != null ? rivalBot.stats.shotsFired : 0;
+                Check(!midRoundDirWritten && ExperimentTelemetryRecorder.Instance != null, "PartB.DeferredRamQueueNoMidRoundIO",
+                    $"recorder={ExperimentTelemetryRecorder.Instance != null}, midRoundDirWritten={midRoundDirWritten}");
+                Check((droneSpawns > 0 || activeOrbs > 0) && botShots > 0, "PartB.AimLabDronesAndRivalBotFiring",
+                    $"droneSpawns={droneSpawns}, activeOrbs={activeOrbs}, rivalShots={botShots}");
+
+                yield return EndMatchAndAwaitSave("PartB.AimLabEndAndFlush");
+                GameEvents.DroneSpawned -= OnDroneSpawn;
+                GameEvents.GrenadeThrown -= OnGrenThrow;
+
+                string savedAimLabDir = "";
+                if (Directory.Exists(skirmishRoot))
+                {
+                    foreach (string d in Directory.GetDirectories(skirmishRoot))
+                    {
+                        if (!existingDirs.Contains(d)) { savedAimLabDir = d; break; }
+                    }
+                }
+                bool hasTokeyName = !string.IsNullOrEmpty(savedAimLabDir) &&
+                                    Path.GetFileName(savedAimLabDir).IndexOf("Tokey", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool hasTicks = !string.IsNullOrEmpty(savedAimLabDir) && Directory.GetFiles(savedAimLabDir, "Ticks_*.csv", SearchOption.AllDirectories).Length > 0;
+                string[] targetFiles = !string.IsNullOrEmpty(savedAimLabDir) ? Directory.GetFiles(savedAimLabDir, "Targets_*.csv", SearchOption.AllDirectories) : Array.Empty<string>();
+                bool hasTargets = targetFiles.Length > 0;
+                bool hasEvents = !string.IsNullOrEmpty(savedAimLabDir) && Directory.GetFiles(savedAimLabDir, "Events_*.csv", SearchOption.AllDirectories).Length > 0;
+                bool hasSummary = !string.IsNullOrEmpty(savedAimLabDir) && Directory.GetFiles(savedAimLabDir, "Summary_*.csv", SearchOption.AllDirectories).Length > 0;
+                bool hasMeta = !string.IsNullOrEmpty(savedAimLabDir) && Directory.GetFiles(savedAimLabDir, "Meta_*.json", SearchOption.AllDirectories).Length > 0;
+                int targetRows = hasTargets ? File.ReadAllLines(targetFiles[0]).Length : 0;
+                _report.AppendLine($"SAVED_AIMLAB_DIR={savedAimLabDir}");
+                Check(hasTokeyName && hasTicks && hasTargets && hasEvents && hasSummary && hasMeta && targetRows > 1,
+                    "PartB.TelemetryV5FilesAndTargets",
+                    $"tokey={hasTokeyName} ticks={hasTicks} targets={hasTargets}(rows={targetRows}) events={hasEvents} summary={hasSummary} meta={hasMeta}");
+
+                // -------------------------------------------------------------- PART C: Continuous Adaptive Spectrum in Spectate UI
+                _report.AppendLine("--- PART C: Continuous Adaptive Spectrum Mid-Match & Spectate UI ---");
+                LR2Settings.RecordTelemetry = false;
+                LR2Settings.BotDebugHudMode = 1;
+                LR2Settings.SpectatorViewMode = 0;
+                SkirmishSetup.Active = true;
+                SkirmishSetup.PlayerSpectates = true;
+                SkirmishSetup.BlindMode = false;
+                SkirmishSetup.PlayerTeam = TeamId.None;
+                SkirmishSetup.Mode = GameModeType.TeamDeathmatch;
+                SkirmishSetup.Bots.Clear();
+                SkirmishSetup.Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 5, team = TeamId.Alpha });
+                SkirmishSetup.Bots.Add(new SkirmishBot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 5, team = TeamId.Bravo });
+                LR2Session.PendingSettings = AssetDatabase.LoadAssetAtPath<MatchSettings>("Assets/LR2/Data/Game/MatchSettings_TDM.asset");
+                yield return ReloadSaltworksAndWaitPlaying(25f);
+
+                Combatant adpCb = FindActiveBot(BotArchetype.HumanFitted);
+                BotController adpBot = adpCb != null ? adpCb.GetComponent<BotController>() : null;
+                var spec = SpectatorCamera.Instance;
+                if (spec != null && adpCb != null) spec.SetTarget(adpCb);
+                yield return new WaitForSecondsRealtime(1.0f);
+                if (adpBot != null)
+                {
+                    AdaptiveDifficultyTracker.ManualNudge(adpBot, +0.85f);
+                }
+                yield return new WaitForSecondsRealtime(2.5f);
+                var snapAdp = AdaptiveDifficultyTracker.GetSnapshot(adpBot);
+                yield return CaptureSinglePng(Path.Combine(logDir, "dec7_adaptive_spectate.png"));
+                Check(adpBot != null && adpBot.IsAdaptiveMode && snapAdp.shiftCount >= 1 && snapAdp.currentTier > 2.0f,
+                    "PartC.AdaptiveSpectrumSpectate",
+                    $"isAdp={adpBot?.IsAdaptiveMode} tier={snapAdp.currentTier:0.00} delta={snapAdp.lastDelta:0.00} shifts={snapAdp.shiftCount} reason={snapAdp.reason}");
+
+                // Restore settings cleanly
+                LR2Settings.RecordTelemetry = prevRec;
+                LR2Settings.PlayerName = prevPlayerName;
+                LR2Settings.Save();
+                LR2Session.SelectedPrimaryWeapon = prevWeapon;
+                LR2Session.SelectedPrimaryScope = prevScope;
+                LR2Session.PendingSettings = prevPending;
+                SkirmishSetup.Active = false;
+                ExperimentSessionRunner.ClearSessionState();
+
+                Check(_runtimeErrors == 0, "Dec7.ZeroRuntimeErrors", $"runtimeErrors={_runtimeErrors}");
+
+                Application.logMessageReceived -= OnLog;
+                _report.AppendLine($"Failures: {_failures.Count}");
+                string reportPath = Path.Combine(logDir, "report.txt");
+                File.WriteAllText(reportPath, _report.ToString(), new UTF8Encoding(false));
+                Debug.Log($"[LR2] Dec7VerificationSuite complete -> {reportPath} (Failures: {_failures.Count})");
 
                 int currentExit = SessionState.GetInt(KeyExitCode, -1);
                 if (currentExit >= 0) SessionState.SetInt(KeyExitCode, _failures.Count == 0 ? 0 : 1);

@@ -58,8 +58,8 @@ namespace LR2.EditorTools
                 railTopY = 0.0400f,
                 scopeZRange = new Vector2(-0.10f, 0.24f),
                 mountZ = 0.015f,
-                ironAimPos = new Vector3(0f, 0.0700f, -0.175f),
-                ironRearSightSource = "Trijicon/rearsight",
+                ironAimPos = new Vector3(0f, 0.0685f, -0.218f),
+                ironRearSightSource = "",
                 removeHalfX = 0.022f,
                 frontZMin = 0.260f, frontZMax = 0.345f, frontYCut = 0.0385f,
                 rearZMin = 0f, rearZMax = -1f, rearYCut = 9f, // Mk18_Core already omits rear flip-up sight
@@ -326,20 +326,40 @@ namespace LR2.EditorTools
                     // Keep aim points and unified scopes cleanly at weapon root (scale=1, rot=identity), matching Kinemation's prefabs
                     Transform attachParent = contents.transform;
 
+                    float ironEyeY = spec.ironAimPos.y;
+                    if (spec.id == "Mk18")
+                    {
+                        float measuredTipY = MeasureMk18FrontSightTipY(contents.transform, primarySmr, ironMesh, ironEyeY);
+                        ironEyeY = measuredTipY;
+                    }
+
                     // Create / update IronAimPoint in weapon root frame
                     var oldIronAp = contents.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t != null && t.name == "LR2_IronAimPoint");
                     if (oldIronAp != null) UnityEngine.Object.DestroyImmediate(oldIronAp.gameObject);
                     var ironAp = new GameObject("LR2_IronAimPoint").transform;
                     ironAp.SetParent(attachParent, false);
-                    ironAp.position = spec.ironAimPos;
+                    ironAp.position = new Vector3(spec.ironAimPos.x, ironEyeY, spec.ironAimPos.z);
                     ironAp.rotation = Quaternion.identity;
 
-                    // The MK18's flip-up rear sight only exists inside Kinemation's Trijicon (ACOG) attachment, which is off
-                    // with iron sights, so the iron view had no rear aperture (11-26). Copy it onto the gun as an iron-only part.
+                    // Create / update canted side-of-gun PointAim point (toggled via V while ADS, Kinemation PointAiming parity)
+                    var oldPointAim = contents.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t != null && t.name == "LR2_PointAim");
+                    if (oldPointAim != null) UnityEngine.Object.DestroyImmediate(oldPointAim.gameObject);
+                    var pointAimTf = new GameObject("LR2_PointAim").transform;
+                    pointAimTf.SetParent(attachParent, false);
+                    pointAimTf.position = new Vector3(0.052f, spec.railTopY + 0.008f, -0.228f);
+                    pointAimTf.rotation = Quaternion.Euler(0f, 0f, 45f);
+
+                    // Procedural KAC/LMT-style rear peep iron sight for MK18 (replaces skewed Trijicon backup triangle)
                     var ironOnly = new List<GameObject>();
                     var oldIronRear = contents.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t != null && t.name == "LR2_IronRearSight");
                     if (oldIronRear != null) UnityEngine.Object.DestroyImmediate(oldIronRear.gameObject);
-                    if (!string.IsNullOrEmpty(spec.ironRearSightSource))
+                    if (spec.id == "Mk18")
+                    {
+                        var darkGunmetal = AssetDatabase.LoadAssetAtPath<Material>("Assets/Demo/Items/MK18/Materials/metal dark.mat") ?? railMat;
+                        var rear = BuildMk18RearIronSight(attachParent, spec.railTopY, ironEyeY, darkGunmetal);
+                        if (rear != null) ironOnly.Add(rear);
+                    }
+                    else if (!string.IsNullOrEmpty(spec.ironRearSightSource))
                     {
                         var src = contents.transform.Find(spec.ironRearSightSource);
                         if (src == null) Debug.LogError($"[LR2ScopeBuilder] {spec.id}: rear sight '{spec.ironRearSightSource}' not found; iron view has no rear aperture.");
@@ -349,15 +369,13 @@ namespace LR2.EditorTools
                             rear.name = "LR2_IronRearSight";
                             rear.SetActive(true);
                             foreach (var c in rear.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
-                            // It is the ACOG's backup sight, built to sit on top of the scope. Seat it on the iron sight line:
-                            // centred on the barrel axis, aperture (just under the top of the post) at the iron eye height.
                             var parts = rear.GetComponentsInChildren<Renderer>(true);
                             if (parts.Length > 0)
                             {
                                 Bounds b = parts[0].bounds;
                                 foreach (var r in parts) b.Encapsulate(r.bounds);
                                 const float apertureBelowTop = 0.0026f;
-                                rear.transform.position += new Vector3(-b.center.x, spec.ironAimPos.y + apertureBelowTop - b.max.y, 0f);
+                                rear.transform.position += new Vector3(-b.center.x, ironEyeY + apertureBelowTop - b.max.y, 0f);
                             }
                             ironOnly.Add(rear);
                         }
@@ -550,6 +568,8 @@ namespace LR2.EditorTools
                     SetMatArray("ironSightsMaterials", ironMats);
                     SetMatArray("scopedNoIronsMaterials", scopedMats);
                     fso.FindProperty("ironAimPoint").objectReferenceValue = ironAp;
+                    var pointAimProp = fso.FindProperty("pointAimPoint");
+                    if (pointAimProp != null) pointAimProp.objectReferenceValue = pointAimTf;
                     var ironOnlyProp = fso.FindProperty("ironSightOnlyObjects");
                     if (ironOnlyProp != null)
                     {
@@ -999,7 +1019,7 @@ namespace LR2.EditorTools
             }
 
             grenadeAsset.isAdditive = true;
-            grenadeAsset.blendTime = new BlendTime(0.14f, 0.22f) { rateScale = 1.25f };
+            grenadeAsset.blendTime = new BlendTime(0.08f, 0.14f) { rateScale = 2.05f };
             grenadeAsset.curves = new List<AnimCurve>
             {
                 new AnimCurve
@@ -1037,7 +1057,7 @@ namespace LR2.EditorTools
                     var gp = so.FindProperty("grenadeClip");
                     if (gp != null) gp.objectReferenceValue = grenadeAsset;
                     var rate = so.FindProperty("grenadeThrowRate");
-                    if (rate != null) rate.floatValue = 1.35f;
+                    if (rate != null) rate.floatValue = 2.05f;
                     var tacEnd = so.FindProperty("tacticalEndAfterMagIn");
                     if (tacEnd != null) tacEnd.floatValue = 0.025f;
                     so.ApplyModifiedPropertiesWithoutUndo();
@@ -1049,6 +1069,97 @@ namespace LR2.EditorTools
                 PrefabUtility.UnloadPrefabContents(contents);
             }
             return updated;
+        }
+
+        private static float MeasureMk18FrontSightTipY(Transform weaponRoot, SkinnedMeshRenderer smr, Mesh ironMesh, float fallbackY)
+        {
+            if (smr == null || ironMesh == null) return fallbackY;
+            var bones = smr.bones;
+            var bps = ironMesh.bindposes;
+            var weights = ironMesh.boneWeights;
+            var verts = ironMesh.vertices;
+            var skinMats = new Matrix4x4[bones.Length];
+            for (int b = 0; b < bones.Length; b++)
+            {
+                Transform bt = bones[b] != null ? bones[b] : smr.transform;
+                Matrix4x4 bp = b < bps.Length ? bps[b] : Matrix4x4.identity;
+                skinMats[b] = weaponRoot.worldToLocalMatrix * bt.localToWorldMatrix * bp;
+            }
+            var ys = new List<float>();
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Matrix4x4 m = Matrix4x4.identity;
+                if (i < weights.Length && skinMats.Length > 0)
+                {
+                    var bw = weights[i];
+                    m = ScaleMat(skinMats[bw.boneIndex0], bw.weight0);
+                    if (bw.weight1 > 0f && bw.boneIndex1 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex1], bw.weight1);
+                    if (bw.weight2 > 0f && bw.boneIndex2 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex2], bw.weight2);
+                    if (bw.weight3 > 0f && bw.boneIndex3 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex3], bw.weight3);
+                }
+                Vector3 wp = m.MultiplyPoint3x4(verts[i]);
+                if (Mathf.Abs(wp.x) < 0.0055f && wp.z >= 0.265f && wp.z <= 0.340f && wp.y > 0.045f && wp.y < 0.095f)
+                    ys.Add(wp.y);
+            }
+            if (ys.Count == 0) return fallbackY;
+            ys.Sort();
+            float tip = ys[Mathf.Clamp(Mathf.RoundToInt(ys.Count * 0.96f), 0, ys.Count - 1)];
+            float chosen = tip >= 0.056f && tip <= 0.082f ? tip : fallbackY;
+            Debug.Log($"[LR2ScopeBuilder] Mk18 measured front sight post tip Y={chosen:0.0000} (samples={ys.Count}, max={ys[ys.Count - 1]:0.0000})");
+            return chosen;
+        }
+
+        private static GameObject BuildMk18RearIronSight(Transform weaponRoot, float railTopY, float apertureY, Material mat)
+        {
+            var root = new GameObject("LR2_IronRearSight");
+            root.layer = weaponRoot.gameObject.layer;
+            root.transform.SetParent(weaponRoot, false);
+            const float sightZ = -0.088f;
+
+            void Part(string pName, PrimitiveType prim, Vector3 pos, Vector3 scale, Vector3 euler = default)
+            {
+                var p = GameObject.CreatePrimitive(prim);
+                p.name = pName;
+                UnityEngine.Object.DestroyImmediate(p.GetComponent<Collider>());
+                p.layer = root.layer;
+                p.transform.SetParent(root.transform, false);
+                p.transform.localPosition = pos;
+                p.transform.localRotation = Quaternion.Euler(euler);
+                p.transform.localScale = scale;
+                var r = p.GetComponent<MeshRenderer>();
+                if (r != null && mat != null) r.sharedMaterial = mat;
+            }
+
+            // Picatinny rail clamp base seated flush onto railTopY (zero floating gap)
+            Part("RailBase", PrimitiveType.Cube, new Vector3(0f, railTopY + 0.0025f, sightZ), new Vector3(0.025f, 0.009f, 0.034f));
+            // Windage drum & clamp nut on right side
+            Part("WindageDrum", PrimitiveType.Cylinder, new Vector3(0.0155f, railTopY + 0.0085f, sightZ), new Vector3(0.008f, 0.004f, 0.008f), new Vector3(0f, 0f, 90f));
+
+            // Support pedestal bridging from rail base up to the lower rim of the peep ring
+            const float innerR = 0.0044f;
+            const float ringThick = 0.0018f;
+            float ringCenterR = innerR + ringThick * 0.5f;
+            float neckBottom = railTopY + 0.0065f;
+            float neckTop = apertureY - ringCenterR + 0.0005f;
+            if (neckTop > neckBottom + 0.001f)
+                Part("Pedestal", PrimitiveType.Cube, new Vector3(0f, 0.5f * (neckBottom + neckTop), sightZ), new Vector3(0.016f, neckTop - neckBottom, 0.011f));
+
+            // Angled protective AR-15 ears flanking the peep aperture
+            float earTop = apertureY + 0.0105f;
+            float earH = Mathf.Max(0.008f, earTop - neckBottom);
+            Part("EarL", PrimitiveType.Cube, new Vector3(-0.0086f, neckBottom + earH * 0.5f, sightZ), new Vector3(0.0028f, earH, 0.009f), new Vector3(0f, 0f, -8f));
+            Part("EarR", PrimitiveType.Cube, new Vector3(0.0086f, neckBottom + earH * 0.5f, sightZ), new Vector3(0.0028f, earH, 0.009f), new Vector3(0f, 0f, 8f));
+
+            // Crisp 10-segment circular rear peep ring dead-centered on (0, apertureY, sightZ)
+            const int segs = 10;
+            float segLen = 2f * Mathf.PI * ringCenterR / segs * 1.12f;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = i * (360f / segs) * Mathf.Deg2Rad;
+                Vector3 pos = new Vector3(Mathf.Cos(a) * ringCenterR, apertureY + Mathf.Sin(a) * ringCenterR, sightZ);
+                Part($"ApertureSeg_{i}", PrimitiveType.Cube, pos, new Vector3(ringThick, segLen, 0.0065f), new Vector3(0f, 0f, i * (360f / segs)));
+            }
+            return root;
         }
 
         private static Matrix4x4 ScaleMat(in Matrix4x4 m, float s)

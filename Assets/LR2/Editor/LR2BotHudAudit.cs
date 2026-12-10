@@ -34,11 +34,44 @@ namespace LR2.EditorTools
         private const string KeyExitCode = "LR2BotHudAudit.ExitCode";
         private const string KeyPrevRunInBg = "LR2BotHudAudit.PrevRunInBg";
         private const string DefaultScene = "Assets/LR2/Scenes/LR2_Saltworks.unity";
+        private static Type _cachedGameViewType;
+        private static EditorWindow _cachedGameView;
 
         static LR2BotHudAudit()
         {
             EditorApplication.playModeStateChanged -= OnPlayModeChanged;
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
+            EditorApplication.update -= PumpGameViewWhileActive;
+            EditorApplication.update += PumpGameViewWhileActive;
+        }
+
+        private static void FocusAndRepaintGameView()
+        {
+            try
+            {
+                if (_cachedGameViewType == null)
+                    _cachedGameViewType = typeof(Editor).Assembly.GetType("UnityEditor.GameView");
+                if (_cachedGameViewType == null) return;
+                if (_cachedGameView == null)
+                    _cachedGameView = EditorWindow.GetWindow(_cachedGameViewType);
+                if (_cachedGameView != null)
+                {
+                    _cachedGameView.Show();
+                    _cachedGameView.Focus();
+                    _cachedGameView.Repaint();
+                }
+            }
+            catch
+            {
+                // Ignore window-focus errors when running headless.
+            }
+        }
+
+        private static void PumpGameViewWhileActive()
+        {
+            if (!SessionState.GetBool(KeyActive, false) || !EditorApplication.isPlaying) return;
+            if (_cachedGameView == null) FocusAndRepaintGameView();
+            else _cachedGameView.Repaint();
         }
 
         [MenuItem("LR2/QA/Run AI HUD Audit (B181)", priority = 285)]
@@ -81,10 +114,24 @@ namespace LR2.EditorTools
             SessionState.SetBool(KeyActive, true);
             SessionState.SetBool(KeyDone, false);
             SessionState.SetInt(KeyExitCode, exitWhenDone ? 0 : -1);
-            SessionState.SetBool(KeyPrevRunInBg, PlayerSettings.runInBackground);
+            SessionState.SetBool(KeyPrevRunInBg, Application.runInBackground);
+            Application.runInBackground = true; // mirror LR2SmokeTest so unfocused audit windows keep stepping
+            EditorApplication.ExecuteMenuItem("Window/General/Game");
+            FocusAndRepaintGameView();
             EditorSceneManager.playModeStartScene = null;
             EditorSceneManager.OpenScene(defaultScene, OpenSceneMode.Single);
             EditorApplication.isPlaying = true;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void ConfigureBeforeSceneLoad()
+        {
+            if (!SessionState.GetBool(KeyActive, false)) return;
+            ExperimentSessionRunner.ClearSessionState();
+            SkirmishSetup.Active = true;
+            SkirmishSetup.ApplyPreset("AI VS AI");
+            SkirmishSetup.PlayerSpectates = true;
+            SkirmishSetup.BlindMode = false;
         }
 
         private static void OnPlayModeChanged(PlayModeStateChange state)
@@ -94,11 +141,14 @@ namespace LR2.EditorTools
             if (state == PlayModeStateChange.EnteredPlayMode)
             {
                 Application.runInBackground = true;
+                FocusAndRepaintGameView();
                 var go = new GameObject("[LR2 BotHudAudit Runner]");
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 go.AddComponent<AuditRunner>();
             }
-            else if (state == PlayModeStateChange.EnteredEditMode && SessionState.GetBool(KeyDone, false))
+            else if (state == PlayModeStateChange.EnteredEditMode &&
+                     SessionState.GetBool(KeyDone, false) &&
+                     SessionState.GetInt(KeyExitCode, -1) < 0)
             {
                 CompleteAndMaybeExit();
             }
@@ -155,6 +205,9 @@ namespace LR2.EditorTools
                 _report.AppendLine($"B181 AI vs AI Bot Debug HUD Audit ({DateTime.Now:yyyy-MM-dd HH:mm:ss})");
                 _report.AppendLine($"Scene: {SceneManager.GetActiveScene().name}");
 
+                yield return null;
+                Debug.Log($"[LR2 BotHudAudit] AuditRunner entered: active={SkirmishSetup.Active} spec={SpectatorCamera.Instance != null}");
+
                 // Enter-Play-Mode Domain Reload clears static SkirmishSetup fields; reload once cleanly with AI VS AI set.
                 if (!SkirmishSetup.Active || !SkirmishSetup.PlayerSpectates || SpectatorCamera.Instance == null)
                 {
@@ -192,6 +245,8 @@ namespace LR2.EditorTools
                     yield break;
                 }
 
+                Debug.Log("[LR2 BotHudAudit] Scene ready; sampling OFF + followed HUD.");
+
                 // Wait 2.0 s so bots spread cleanly along NavMesh paths
                 yield return new WaitForSecondsRealtime(2.0f);
 
@@ -215,6 +270,7 @@ namespace LR2.EditorTools
                 Check(!anyOffActive && maxOffAlloc == 0 && maxOffMs <= 0.05f,
                     "HUD.OffZeroCost",
                     $"anyActive={anyOffActive} canvas={hud.IsCanvasEnabled} inVis={hud.IsInputsPanelVisible} wireVis={hud.IsWirePanelVisible} allocB={maxOffAlloc} poolL={hud.ActiveLinePoolEnabledCount} poolB={hud.ActiveBadgePoolEnabledCount} costMs={maxOffMs.ToString("0.000", CultureInfo.InvariantCulture)}");
+                Debug.Log("[LR2 BotHudAudit] Capturing b181_01_off.png");
                 yield return Capture(outDir, "b181_01_off.png");
 
                 // 2. Mode 1: FOLLOWED BOT -> sample live combat/path/LOS/timers + capture b181_02_followed.png
@@ -318,6 +374,7 @@ namespace LR2.EditorTools
 
                 Check(timerTicks >= 4, "HUD.TimersCountDown", $"decrementObservations={timerTicks}");
 
+                Debug.Log("[LR2 BotHudAudit] Capturing b181_02_followed.png");
                 yield return Capture(outDir, "b181_02_followed.png");
 
                 // 3. Mode 2: ALL BOTS -> frame time budget < 0.30 ms + capture b181_03_all.png
@@ -342,6 +399,7 @@ namespace LR2.EditorTools
                     "HUD.FrameBudgetUnder03ms",
                     $"avgMs={avgMs.ToString("0.000", CultureInfo.InvariantCulture)} p95Ms={p95Ms.ToString("0.000", CultureInfo.InvariantCulture)} maxLines={maxLines} maxBadges={maxBadges}");
 
+                Debug.Log("[LR2 BotHudAudit] Capturing b181_03_all.png");
                 yield return Capture(outDir, "b181_03_all.png");
 
                 // 4. Eye view mode + followed HUD screenshot + B186 identical human/bot FP camera contract
@@ -373,6 +431,7 @@ namespace LR2.EditorTools
                 float fovErr = eyePipeOk ? Mathf.Abs(spec.Cam.fieldOfView - esc.ViewCamera.fieldOfView) : 99f;
                 float nearErr = Mathf.Abs(spec.Cam.nearClipPlane - 0.015f);
                 bool shakeOk = CameraShake.Instance != null && CameraShake.Instance.ActiveViewerSoldier == esc && CameraShake.Instance.ActiveViewerCamera == spec.Cam;
+                Debug.Log("[LR2 BotHudAudit] Capturing b181_04_eye.png");
                 yield return Capture(outDir, "b181_04_eye.png");
                 spec.SetView(0);
                 yield return null;

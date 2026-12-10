@@ -106,8 +106,10 @@ namespace LR2.Characters
         private void LateUpdate()
         {
             if (!_ready || _soldier.IsDead) return;
-            float dt = Time.deltaTime;
-            if (dt <= 0f) return;
+            float rawDt = Time.deltaTime;
+            if (rawDt <= 0f) return;
+            // Clamp + sub-step stiff springs so low-FPS 8-bot Spectate frames / hitches never blow up ViewCamera pitch/roll or produce NaN.
+            float dt = Mathf.Min(rawDt, 0.05f);
             float adsT = Mathf.SmoothStep(0f, 1f, _soldier.AimBlend);
             float k = intensity * LR2Settings.BodycamMotion * (1f - adsT);
             if (_soldier.AimBlend >= FullAdsBlend) k = 0f;
@@ -131,28 +133,50 @@ namespace LR2.Characters
             int step = Mathf.FloorToInt(_phase / Mathf.PI);       // footfall
             if (step != _lastStep && speed > 1f) _kickVel -= footfallKick * (sprinting ? 1.5f : 0.35f) * 10f;
             _lastStep = step;
-            float kickAccel = -_kick * 260f - _kickVel * 22f;
-            _kickVel += kickAccel * dt;
-            _kick += _kickVel * dt;
 
             // ---- short rotational inertia (springs back fast)
-            float yawVel = Mathf.DeltaAngle(_lastYaw, _soldier.Yaw) / dt;
-            float pitchVel = (_soldier.Pitch - _lastPitch) / dt;
+            float yawVel = Mathf.DeltaAngle(_lastYaw, _soldier.Yaw) / Mathf.Max(dt, 0.002f);
+            float pitchVel = (_soldier.Pitch - _lastPitch) / Mathf.Max(dt, 0.002f);
             _lastYaw = _soldier.Yaw;
             _lastPitch = _soldier.Pitch;
             Vector2 lagTarget = new Vector2(
                 Mathf.Clamp(-yawVel / 100f * turnLag, -maxLag, maxLag),
                 Mathf.Clamp(-pitchVel / 100f * turnLag, -maxLag, maxLag));
-            Vector2 accel = (lagTarget - _sway) * swayStiffness - _swayVel * swayDamping;
-            _swayVel += accel * dt;
-            _sway += _swayVel * dt;
+
+            // Sub-step all 3 stiff damped springs at <= 6 ms so they stay unconditionally stable even during frame hitches.
+            int subSteps = Mathf.Clamp(Mathf.CeilToInt(dt / 0.006f), 1, 10);
+            float h = dt / subSteps;
+            for (int i = 0; i < subSteps; i++)
+            {
+                float kickAccel = -_kick * 260f - _kickVel * 22f;
+                _kickVel += kickAccel * h;
+                _kick += _kickVel * h;
+
+                Vector2 accel = (lagTarget - _sway) * swayStiffness - _swayVel * swayDamping;
+                _swayVel += accel * h;
+                _sway += _swayVel * h;
+
+                float impAccel = -_impact * 180f - _impactVel * 16f;
+                _impactVel += impAccel * h;
+                _impact += _impactVel * h;
+            }
+            if (!float.IsFinite(_kick) || !float.IsFinite(_kickVel)) { _kick = _kickVel = 0f; }
+            if (!float.IsFinite(_impact) || !float.IsFinite(_impactVel)) { _impact = _impactVel = 0f; }
+            if (!float.IsFinite(_sway.x) || !float.IsFinite(_sway.y) || !float.IsFinite(_swayVel.x) || !float.IsFinite(_swayVel.y))
+            {
+                _sway = _swayVel = Vector2.zero;
+            }
+            _kick = Mathf.Clamp(_kick, -6f, 6f);
+            _impact = Mathf.Clamp(_impact, -0.12f, 0.12f);
+            _sway.x = Mathf.Clamp(_sway.x, -maxLag * 2f, maxLag * 2f);
+            _sway.y = Mathf.Clamp(_sway.y, -maxLag * 2f, maxLag * 2f);
             _turnRoll = Mathf.Lerp(_turnRoll, Mathf.Clamp(-yawVel / 180f, -1f, 1f) * turnRoll, LR2Math.Damp(8f, dt));
 
             // ---- strafe roll + acceleration tilt (camera strapped to the chest leans with the body)
             Vector3 vel = move.Velocity;
             Vector3 localVel = _soldier.transform.InverseTransformDirection(vel);
             _roll = Mathf.Lerp(_roll, -localVel.x / 4f * strafeRoll, LR2Math.Damp(7f, dt));
-            Vector3 localAcc = _soldier.transform.InverseTransformDirection((vel - _lastVel) / dt);
+            Vector3 localAcc = _soldier.transform.InverseTransformDirection((vel - _lastVel) / Mathf.Max(dt, 0.002f));
             _lastVel = vel;
             _accelTilt = Mathf.Lerp(_accelTilt, Mathf.Clamp(localAcc.z / 20f, -1f, 1f) * accelPitch, LR2Math.Damp(6f, dt));
 
@@ -163,10 +187,7 @@ namespace LR2.Characters
             float hx = (Mathf.PerlinNoise(t * handheldFrequency, _seed) - 0.5f) * 2f * handheldAmplitude;
             float hy = (Mathf.PerlinNoise(_seed, t * handheldFrequency * 1.21f) - 0.5f) * 2f * handheldAmplitude;
 
-            // ---- impacts
-            float impAccel = -_impact * 180f - _impactVel * 16f;
-            _impactVel += impAccel * dt;
-            _impact += _impactVel * dt;
+            // ---- damage shake
             _shake = Mathf.MoveTowards(_shake, 0f, dt * 2.2f);
             float shx = (Mathf.PerlinNoise(t * 22f, _seed + 3f) - 0.5f) * damageShake * _shake;
             float shy = (Mathf.PerlinNoise(_seed + 7f, t * 24f) - 0.5f) * damageShake * _shake;
@@ -177,9 +198,9 @@ namespace LR2.Characters
             posOffset.y = Mathf.Clamp(posOffset.y, -0.06f, 0.06f);
             cam.localPosition += posOffset;
             Vector3 euler = new Vector3(
-                bobP + _sway.y + breath + hy + shy + _kick + _accelTilt,
-                bobY + _sway.x + hx + shx,
-                bobR + _roll + _turnRoll + _sway.x * 0.35f) * k;
+                Mathf.Clamp((bobP + _sway.y + breath + hy + shy + _kick + _accelTilt) * k, -10f, 10f),
+                Mathf.Clamp((bobY + _sway.x + hx + shx) * k, -10f, 10f),
+                Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f) * k, -12f, 12f));
             cam.localRotation *= Quaternion.Euler(euler);
         }
     }

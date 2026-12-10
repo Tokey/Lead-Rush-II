@@ -98,13 +98,17 @@ namespace LR2.AI
             NoiseTime = -999f;
         }
 
+        private bool IsFastHumanVision() =>
+            _bot != null && _bot.Archetype != BotArchetype.DumbRobotic && _bot.ActiveProfile != null && _bot.ActiveProfile.fittedPlaystyle;
+
         public void Tick(float dt)
         {
             float now = Time.time;
+            float interval = (LR2.Game.MatchManager.IsAimLabActive || IsFastHumanVision()) ? 0.05f : VisionInterval;
             if (now >= _nextVision)
             {
-                _nextVision = now + VisionInterval;
-                UpdateVision(VisionInterval);
+                _nextVision = now + interval;
+                UpdateVision(interval);
             }
 
             for (int i = _pending.Count - 1; i >= 0; i--)
@@ -176,7 +180,23 @@ namespace LR2.AI
                 {
                     rec ??= Get(c);
                     float rate;
-                    if (_bot != null && _bot.Archetype == BotArchetype.DumbRobotic)
+                    if (LR2.Game.MatchManager.IsAimLabActive)
+                    {
+                        // Stationary AimLab range targets are unobstructed in front of the bay: crisp visual acquisition
+                        // (human visuomotor reaction delay still runs in BotController._reactionReadyAt).
+                        rate = 25f;
+                    }
+                    else if (IsFastHumanVision() && angle <= 24f)
+                    {
+                        // Foveal / parafoveal cone spots crisply (~50ms), while BotController models visuomotor reaction latency.
+                        rate = 20f;
+                    }
+                    else if (IsFastHumanVision() && angle <= 55f)
+                    {
+                        // Natural peripheral human awareness (~0.22-0.32s) outside the central 48-degree cone.
+                        rate = speedMul * (3.2f + 8.0f / Mathf.Max(dist, 2.0f));
+                    }
+                    else if (_bot != null && _bot.Archetype == BotArchetype.DumbRobotic)
                     {
                         rate = speedMul * 2.25f;
                     }
@@ -220,16 +240,26 @@ namespace LR2.AI
             ThreatRecord best = null;
             float bestScore = float.MinValue;
             Vector3 pos = _bot.transform.position;
+            bool fastHuman = IsFastHumanVision();
             foreach (var r in _threats.Values)
             {
                 if (!r.aware || r.combatant == null || !r.combatant.IsAlive) continue;
                 float age = now - r.LastInfoTime;
                 if (!r.visible && age > MemorySeconds) continue;
                 float dist = Vector3.Distance(pos, r.lastKnownPosition);
-                float score = (r.visible ? 100f : 0f) - dist * 0.6f - age * 4f;
-                if (r == BestThreat) score += 18f;             // hysteresis: keep current target
+                float score = (r.visible ? 100f : 0f) - dist * (fastHuman ? 1.15f : 0.6f) - age * 4f;
+                if (r == BestThreat) score += (fastHuman ? 8f : 18f);             // hysteresis: keep current target
                 if (r.attackedMe && now - r.lastSeenTime < 4f) score += 25f;
-                if (r.combatant.Team == TeamId.Hostile) score -= 10f;  // drones are lower priority than soldiers
+                if (LR2.Game.MatchManager.IsAimLabActive)
+                {
+                    Vector3 view = _self.ViewDirection.sqrMagnitude > 0.01f ? _self.ViewDirection : _bot.transform.forward;
+                    float ang = Vector3.Angle(view, r.lastKnownPosition - _self.EyePosition);
+                    score -= ang * 0.85f; // pick nearest angular range target cleanly
+                }
+                else if (r.combatant.Team == TeamId.Hostile)
+                {
+                    score -= 10f;  // drones are lower priority than soldiers
+                }
                 if (score > bestScore)
                 {
                     bestScore = score;

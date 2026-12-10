@@ -24,23 +24,79 @@ namespace LR2.Weapons
         [SerializeField] private float maxDamage = 190f;
         [SerializeField] private float force = 140f;
         [SerializeField] private float audibleRadius = 140f;
+        [Tooltip("Extra warning buffer beyond maxRadius where proximity warning beeps trigger (m).")]
+        [SerializeField] private float beepWarningPadding = 3.5f;
 
         public const float AftermathFireDuration = 4.2f;
 
+        /// <summary>Live unexploded frag grenades currently in the world (used by HUD grenade threat indicators).</summary>
+        public static readonly List<LR2Grenade> Active = new List<LR2Grenade>();
+
         public float MaxBlastRadius => maxRadius;
+        public float LethalRadius => lethalRadius;
+        public float FuseRemaining => Mathf.Max(0f, _explodeAt - Time.time);
+        public float FuseFraction => fuse > 0.01f ? Mathf.Clamp01(FuseRemaining / fuse) : 0f;
+        public bool IsExploded => _exploded;
+        public Combatant Thrower => _thrower;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Active.Clear();
+            _megaBoomClip = null;
+            _blastCrackClip = null;
+            _debrisTier1Fine = null;
+            _debrisTier2Medium = null;
+            _debrisTier3Heavy = null;
+            _warningBeepClip = null;
+            _warningBeepFinalClip = null;
+            if (_shockwaveMat != null) Destroy(_shockwaveMat);
+            _shockwaveMat = null;
+        }
+
+        private void OnEnable()
+        {
+            if (!Active.Contains(this)) Active.Add(this);
+        }
+
+        private void OnDisable() => Active.Remove(this);
+
+        private void OnDestroy() => Active.Remove(this);
 
         private Combatant _thrower;
         private float _explodeAt;
         private bool _exploded;
         private float _lastBounceSound = -1f;
+        private float _thrownAt;
+        private float _nextBeepAt;
+        private bool _wasInBeepRange;
         private static readonly Collider[] Overlap = new Collider[128];
-        private static AudioClip _megaBoomClip;
+        private static AudioClip _megaBoomClip, _blastCrackClip;
+        private static AudioClip _debrisTier1Fine, _debrisTier2Medium, _debrisTier3Heavy;
+        private static AudioClip _warningBeepClip, _warningBeepFinalClip;
+        private static Material _shockwaveMat;
+
+        /// <summary>
+        /// Review G-F6 (Dec 10): the boom, crack, debris and warning clips are synthesized the first time they are needed,
+        /// which hitched the first explosion of a session for tens of milliseconds. MatchManager.Start calls this during
+        /// match setup, behind the loading screen, so the first grenade plays from ready clips.
+        /// </summary>
+        public static void WarmupAudio()
+        {
+            GetMegaBoomClip();
+            GetBlastCrackClip();
+            GetDebrisTierClip(1);
+            GetDebrisTierClip(2);
+            GetDebrisTierClip(3);
+            GetWarningBeepClip(false);
+            GetWarningBeepClip(true);
+        }
 
         public static AudioClip GetMegaBoomClip()
         {
             if (_megaBoomClip != null) return _megaBoomClip;
             const int sr = 44100;
-            const float dur = 2.8f;
+            const float dur = 3.4f;
             int n = Mathf.RoundToInt(sr * dur);
             float[] data = new float[n];
             var rng = new System.Random(1945);
@@ -49,22 +105,173 @@ namespace LR2.Weapons
             {
                 float t = i / (float)sr;
                 float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                lpLow += 0.014f * (white - lpLow);
-                lpMid += 0.095f * (white - lpMid);
-                // Massive initial overpressure transient + pitch-dropping 92->28 Hz sub-bass thump + rolling thunderous rumble
-                float crack = Mathf.Exp(-t * 28f) * (white * 0.72f + Mathf.Sin(2f * Mathf.PI * 195f * t) * 0.45f);
-                float subF = Mathf.Lerp(92f, 28f, Mathf.Clamp01(t * 2.8f));
-                float sub = Mathf.Sin(2f * Mathf.PI * subF * t) * Mathf.Exp(-t * 2.9f) * Mathf.Clamp01(t / 0.004f) * 1.15f;
-                float pressureBody = lpMid * Mathf.Exp(-t * 3.8f) * 2.2f;
-                float rumbleTail = (lpLow * 4.4f + lpMid * 0.7f) * Mathf.Exp(-Mathf.Max(0f, t - 0.12f) * 1.35f) * Mathf.Clamp01((dur - t) / 0.45f);
-                float raw = (float)System.Math.Tanh((crack + sub + pressureBody + rumbleTail) * 1.55f);
+                lpLow += 0.011f * (white - lpLow);
+                lpMid += 0.088f * (white - lpMid);
+                // Hard supersonic shock crack + deep 110->24 Hz chest-rattling drop + tearing mid + long rolling valley rumble
+                float crack = Mathf.Exp(-t * 32f) * (white * 0.92f + Mathf.Sin(2f * Mathf.PI * 240f * t) * 0.52f);
+                float subF = Mathf.Lerp(110f, 24f, Mathf.Clamp01(t * 2.4f));
+                float sub = Mathf.Sin(2f * Mathf.PI * subF * t) * Mathf.Exp(-t * 2.25f) * Mathf.Clamp01(t / 0.003f) * 1.45f;
+                float pressureBody = lpMid * Mathf.Exp(-t * 3.1f) * 2.8f;
+                float rumbleTail = (lpLow * 5.2f + lpMid * 0.85f) * Mathf.Exp(-Mathf.Max(0f, t - 0.14f) * 1.15f) * Mathf.Clamp01((dur - t) / 0.55f);
+                float raw = (float)System.Math.Tanh((crack + sub + pressureBody + rumbleTail) * 1.75f);
                 float dc = raw - prev * 0.996f;
                 prev = raw * 0.04f;
-                data[i] = Mathf.Clamp(raw - dc * 0.02f, -0.98f, 0.98f);
+                data[i] = Mathf.Clamp(raw - dc * 0.02f, -0.99f, 0.99f);
             }
             _megaBoomClip = AudioClip.Create("LR2_FragMegaBoom", n, 1, sr, false);
             _megaBoomClip.SetData(data, 0);
             return _megaBoomClip;
+        }
+
+        private static AudioClip GetBlastCrackClip()
+        {
+            if (_blastCrackClip != null) return _blastCrackClip;
+            const int sr = 44100;
+            const float dur = 0.45f;
+            int n = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[n];
+            var rng = new System.Random(2042);
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp += 0.25f * (white - lp);
+                float sharp = Mathf.Exp(-t * 42f) * (white - lp * 0.4f) * 1.25f;
+                float punch = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(420f, 75f, Mathf.Clamp01(t * 9f)) * t) * Mathf.Exp(-t * 18f) * 0.95f;
+                data[i] = Mathf.Clamp((float)System.Math.Tanh((sharp + punch) * 1.6f), -0.98f, 0.98f);
+            }
+            _blastCrackClip = AudioClip.Create("LR2_FragBlastCrack", n, 1, sr, false);
+            _blastCrackClip.SetData(data, 0);
+            return _blastCrackClip;
+        }
+
+        /// <summary>
+        /// Synthesizes 3 distinct falling broken-debris audio tiers after detonation:
+        /// Tier 1 = fine grit/sand/glass patter, Tier 2 = medium brick/concrete/metal scatter, Tier 3 = heavy rubble thuds & settling chunks.
+        /// </summary>
+        private static AudioClip GetDebrisTierClip(int tier)
+        {
+            if (tier == 1 && _debrisTier1Fine != null) return _debrisTier1Fine;
+            if (tier == 2 && _debrisTier2Medium != null) return _debrisTier2Medium;
+            if (tier == 3 && _debrisTier3Heavy != null) return _debrisTier3Heavy;
+
+            const int sr = 44100;
+            float dur = tier == 1 ? 1.8f : tier == 2 ? 2.3f : 2.6f;
+            int n = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[n];
+            var rng = new System.Random(tier == 1 ? 5101 : tier == 2 ? 5202 : 5303);
+
+            int hitCount = tier == 1 ? 46 : tier == 2 ? 22 : 10;
+            var hitTimes = new float[hitCount];
+            var hitGains = new float[hitCount];
+            var hitFreqs = new float[hitCount];
+            for (int k = 0; k < hitCount; k++)
+            {
+                float frac = k / (float)Mathf.Max(1, hitCount - 1);
+                hitTimes[k] = Mathf.Clamp(frac * (dur - 0.35f) + (float)rng.NextDouble() * 0.16f, 0.02f, dur - 0.18f);
+                hitGains[k] = Mathf.Lerp(1.0f, 0.28f, frac) * (0.55f + (float)rng.NextDouble() * 0.45f);
+                hitFreqs[k] = tier == 1 ? Mathf.Lerp(2100f, 4400f, (float)rng.NextDouble())
+                            : tier == 2 ? Mathf.Lerp(480f, 1550f, (float)rng.NextDouble())
+                            : Mathf.Lerp(78f, 240f, (float)rng.NextDouble());
+            }
+
+            float lpGrit = 0f, prevW = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float w = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float hp = w - prevW;
+                prevW = w;
+                lpGrit += 0.14f * (w - lpGrit);
+                float sample = 0f;
+                if (tier == 1)
+                {
+                    float rainEnv = Mathf.Clamp01(t / 0.12f) * Mathf.Exp(-t * 1.6f);
+                    sample += hp * 0.24f * rainEnv;
+                }
+                else if (tier == 3)
+                {
+                    float slideEnv = Mathf.Clamp01(t / 0.18f) * Mathf.Exp(-t * 0.95f);
+                    sample += lpGrit * 0.28f * slideEnv;
+                }
+                for (int k = 0; k < hitCount; k++)
+                {
+                    float dtHit = t - hitTimes[k];
+                    if (dtHit < 0f || dtHit > (tier == 3 ? 0.24f : 0.09f)) continue;
+                    float decay = tier == 1 ? 85f : tier == 2 ? 48f : 18f;
+                    float env = Mathf.Exp(-dtHit * decay) * hitGains[k];
+                    float tone = Mathf.Sin(2f * Mathf.PI * hitFreqs[k] * dtHit);
+                    float noise = tier == 1 ? hp : tier == 2 ? w * 0.65f : lpGrit * 0.95f;
+                    sample += (tone * 0.55f + noise * 0.45f) * env;
+                }
+                data[i] = Mathf.Clamp((float)System.Math.Tanh(sample * 1.15f) * Mathf.Clamp01((dur - t) / 0.20f), -0.95f, 0.95f);
+            }
+
+            var clip = AudioClip.Create($"LR2_FragDebris_T{tier}", n, 1, sr, false);
+            clip.SetData(data, 0);
+            if (tier == 1) _debrisTier1Fine = clip;
+            else if (tier == 2) _debrisTier2Medium = clip;
+            else _debrisTier3Heavy = clip;
+            return clip;
+        }
+
+        private static AudioClip GetWarningBeepClip(bool finalUrgent)
+        {
+            if (finalUrgent && _warningBeepFinalClip != null) return _warningBeepFinalClip;
+            if (!finalUrgent && _warningBeepClip != null) return _warningBeepClip;
+
+            const int sr = 44100;
+            float dur = finalUrgent ? 0.125f : 0.068f;
+            int n = Mathf.RoundToInt(sr * dur);
+            float[] data = new float[n];
+            double phase = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float u = t / dur;
+                float freq = finalUrgent ? Mathf.Lerp(2720f, 3180f, u) : 2350f;
+                phase += 2.0 * System.Math.PI * freq / sr;
+                float att = Mathf.Clamp01(t / 0.0025f);
+                float rel = finalUrgent
+                    ? Mathf.Clamp01((dur - t) / 0.015f) * Mathf.Exp(-Mathf.Max(0f, t - 0.040f) * 14f)
+                    : Mathf.Clamp01((dur - t) / 0.008f) * Mathf.Exp(-Mathf.Max(0f, t - 0.025f) * 38f);
+                float tone = (float)System.Math.Sin(phase) * 0.72f
+                           + (float)System.Math.Sin(phase * 2.0) * (finalUrgent ? 0.24f : 0.22f)
+                           + (finalUrgent ? 0f : (float)System.Math.Sin(phase * 3.0) * 0.08f);
+                data[i] = Mathf.Clamp((float)System.Math.Tanh(tone * 1.35f) * att * rel, -0.96f, 0.96f);
+            }
+
+            var clip = AudioClip.Create(finalUrgent ? "LR2_FragWarnBeepFinal" : "LR2_FragWarnBeep", n, 1, sr, false);
+            clip.SetData(data, 0);
+            if (finalUrgent) _warningBeepFinalClip = clip;
+            else _warningBeepClip = clip;
+            return clip;
+        }
+
+        private static void PlayTieredDebrisAudio(Vector3 pos)
+        {
+            bool indoors = LR2Audio.IsIndoors(pos);
+            int structureHits = 0;
+            Vector3 probe = pos + Vector3.up * 0.6f;
+            if (Physics.Raycast(probe, Vector3.up, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) structureHits++;
+            Vector3[] dirs = { Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
+            for (int d = 0; d < dirs.Length; d++)
+                if (Physics.Raycast(probe, dirs[d], 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) structureHits++;
+            float scale = Mathf.Clamp(0.75f + structureHits * 0.14f + (indoors ? 0.25f : 0f), 0.75f, 1.55f);
+
+            Vector3 OffsetSpot(float rMin, float rMax)
+            {
+                Vector2 r2 = Random.insideUnitCircle.normalized * Random.Range(rMin, rMax);
+                return pos + new Vector3(r2.x, Random.Range(0.15f, 1.4f), r2.y);
+            }
+
+            LR2Audio.PlayClip(GetDebrisTierClip(1), OffsetSpot(1.8f, 3.8f), Mathf.Min(1.0f, 0.68f * scale),
+                Random.Range(0.95f, 1.07f), 6f, 52f, 0.92f, AudioCategory.Weapons, 96, 0.30f);
+            LR2Audio.PlayClip(GetDebrisTierClip(2), OffsetSpot(2.2f, 4.4f), Mathf.Min(1.0f, 0.78f * scale),
+                Random.Range(0.94f, 1.05f), 7f, 64f, 0.92f, AudioCategory.Weapons, 98, 0.62f);
+            LR2Audio.PlayClip(GetDebrisTierClip(3), OffsetSpot(2.0f, 4.2f), Mathf.Min(1.0f, 0.85f * scale),
+                Random.Range(0.92f, 1.03f), 8f, 75f, 0.92f, AudioCategory.Weapons, 100, 1.02f);
         }
 
         public static LR2Grenade Throw(GameObject prefab, Combatant thrower, Vector3 position, Vector3 velocity)
@@ -72,7 +279,10 @@ namespace LR2.Weapons
             GameObject go = prefab != null ? Instantiate(prefab, position, Random.rotation) : BuildFallback(position);
             var g = go.GetComponent<LR2Grenade>() ?? go.AddComponent<LR2Grenade>();
             g._thrower = thrower;
+            g._thrownAt = Time.time;
             g._explodeAt = Time.time + g.fuse;
+            g._nextBeepAt = Time.time + 0.08f;
+            g._wasInBeepRange = false;
             var rb = go.GetComponent<Rigidbody>();
             rb.linearVelocity = velocity;
             rb.angularVelocity = Random.insideUnitSphere * 10f;
@@ -100,9 +310,77 @@ namespace LR2.Weapons
             return go;
         }
 
+        private void Start()
+        {
+            if (_explodeAt <= 0f)
+            {
+                _thrownAt = Time.time;
+                _explodeAt = Time.time + fuse;
+                _nextBeepAt = Time.time + 0.08f;
+            }
+        }
+
         private void Update()
         {
-            if (!_exploded && Time.time >= _explodeAt) Explode();
+            if (_exploded) return;
+            if (Time.time >= _explodeAt)
+            {
+                Explode();
+                return;
+            }
+            UpdateProximityBeep();
+        }
+
+        private void UpdateProximityBeep()
+        {
+            if (LR2Audio.MenuQuiet || Time.timeScale < 0.01f) return;
+
+            Combatant local = Combatant.FindLocalPlayer();
+            Vector3 listenerPos;
+            if (local != null)
+            {
+                if (!local.IsAlive) return;
+                listenerPos = local.ChestPosition;
+            }
+            else
+            {
+                Camera cam = Camera.main;
+                if (cam == null) return;
+                listenerPos = cam.transform.position;
+            }
+
+            float minAge = (local != null && _thrower == local) ? 0.38f : 0.08f;
+            if (Time.time - _thrownAt < minAge) return;
+
+            float warnRange = maxRadius + Mathf.Max(0f, beepWarningPadding);
+            float dist = Vector3.Distance(listenerPos, transform.position);
+            if (dist > warnRange)
+            {
+                _wasInBeepRange = false;
+                return;
+            }
+            if (!_wasInBeepRange)
+            {
+                _wasInBeepRange = true;
+                _nextBeepAt = Mathf.Min(_nextBeepAt, Time.time);
+            }
+
+            if (Time.time < _nextBeepAt) return;
+
+            float rem = FuseRemaining;
+            float frac = fuse > 0.01f ? Mathf.Clamp01(rem / fuse) : 0f;
+            bool finalUrgent = rem <= 0.34f;
+            float prox01 = Mathf.Clamp01(1f - dist / Mathf.Max(0.1f, warnRange));
+            float pitch = finalUrgent ? Mathf.Lerp(1.16f, 1.04f, rem / 0.34f) : Mathf.Lerp(1.24f, 0.94f, frac);
+            float vol = Mathf.Lerp(0.32f, 0.94f, prox01 * 0.70f + (1f - frac) * 0.30f);
+            if (dist <= lethalRadius) vol = Mathf.Min(1.0f, vol + 0.12f);
+
+            LR2Audio.PlayClip(GetWarningBeepClip(finalUrgent), transform.position, vol, pitch,
+                5.0f, warnRange + 6.0f, 0.55f, AudioCategory.Weapons, 36, 0f, transform, true);
+
+            float interval = finalUrgent ? 0.135f : Mathf.Lerp(0.088f, 0.46f, frac * frac);
+            if (dist <= lethalRadius) interval *= 0.85f;
+            _nextBeepAt = Time.time + interval;
         }
 
         private void OnCollisionEnter(Collision c)
@@ -117,6 +395,7 @@ namespace LR2.Weapons
         private void Explode()
         {
             _exploded = true;
+            Active.Remove(this);
             Vector3 pos = transform.position + Vector3.up * 0.12f;
 
             var hit = new HashSet<Health>();
@@ -169,16 +448,18 @@ namespace LR2.Weapons
                 }
                 SpawnMegaBlastFx(pos, fx);
             }
-            ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.52f, 0.14f), 320000f, 38f, 0.65f);
+            ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
 
-            // Huge 3-layer detonation audio: sub-bass cinema mega boom + close/medium C4 blast body + raining debris tail.
-            LR2Audio.PlayClip(GetMegaBoomClip(), pos, 1.0f, Random.Range(0.93f, 1.04f), 14f, 220f, 0.85f, AudioCategory.Weapons, 16, 0f, null, true);
+            // Pronounced multi-layered detonation + supersonic crack + 3-tier falling broken debris shower.
+            LR2Audio.PlayClip(GetMegaBoomClip(), pos, 1.15f, Random.Range(0.93f, 1.03f), 18f, 260f, 0.84f, AudioCategory.Weapons, 12, 0f, null, true);
+            LR2Audio.PlayClip(GetBlastCrackClip(), pos, 0.95f, Random.Range(0.96f, 1.05f), 12f, 160f, 0.88f, AudioCategory.Weapons, 14, 0f, null, true);
             var s = LR2CommonSounds.Instance;
             if (s != null)
             {
-                LR2Audio.PlayAt(s.droneExplode, pos, 1f, 0f, false, Random.Range(0.82f, 0.90f));
-                LR2Audio.PlayAt(s.orbExplode, pos, 0.95f, 0.15f);
+                LR2Audio.PlayAt(s.droneExplode, pos, 1.05f, 0f, false, Random.Range(0.80f, 0.90f));
+                LR2Audio.PlayAt(s.orbExplode, pos, 0.95f, 0.12f);
             }
+            PlayTieredDebrisAudio(pos);
 
             GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion);
             Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range");
@@ -187,8 +468,8 @@ namespace LR2.Weapons
             if (local != null)
             {
                 float d = Vector3.Distance(local.EyePosition, pos);
-                if (d < 28f) LR2Audio.Duck(0.85f);
-                if (d < 36f) CameraShake.AddTrauma(Mathf.Lerp(1.0f, 0.14f, d / 36f));
+                if (d < 34f) LR2Audio.Duck(0.88f);
+                if (d < 45f) CameraShake.AddTrauma(Mathf.Lerp(1.15f, 0.18f, d / 45f));
             }
             Destroy(gameObject);
         }
@@ -205,13 +486,14 @@ namespace LR2.Weapons
                 var go = new GameObject("FireballCore");
                 go.transform.SetParent(root.transform, false);
                 var ps = go.AddComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 var main = ps.main;
                 main.playOnAwake = false;
                 main.loop = false;
                 main.duration = 0.6f;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.85f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(4.5f, 12.5f);
-                main.startSize = new ParticleSystem.MinMaxCurve(2.6f, 5.4f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(5.5f, 14.5f);
+                main.startSize = new ParticleSystem.MinMaxCurve(3.4f, 6.8f);
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 main.gravityModifier = -0.45f;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -248,7 +530,7 @@ namespace LR2.Weapons
                 var r = go.GetComponent<ParticleSystemRenderer>();
                 r.sharedMaterial = fx.fire;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                ps.Emit(55);
+                ps.Emit(75);
             }
 
             // 2. Blinding hot molten core flash glow
@@ -318,7 +600,7 @@ namespace LR2.Weapons
                 var r = go.GetComponent<ParticleSystemRenderer>();
                 r.sharedMaterial = fx.fire;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                ps.Emit(44);
+                ps.Emit(60);
             }
 
             // 4. Huge dark billowing mushroom smoke plume lit warm at the base
@@ -327,13 +609,14 @@ namespace LR2.Weapons
                 var go = new GameObject("SmokePlume");
                 go.transform.SetParent(root.transform, false);
                 var ps = go.AddComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 var main = ps.main;
                 main.playOnAwake = false;
                 main.loop = false;
                 main.duration = 0.6f;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(4.2f, 7.0f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(4.5f, 11.5f);
-                main.startSize = new ParticleSystem.MinMaxCurve(3.2f, 6.4f);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 7.8f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(5.0f, 13.0f);
+                main.startSize = new ParticleSystem.MinMaxCurve(4.0f, 8.2f);
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 main.gravityModifier = -0.36f;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -357,7 +640,7 @@ namespace LR2.Weapons
                 var r = go.GetComponent<ParticleSystemRenderer>();
                 r.sharedMaterial = fx.smoke;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                ps.Emit(42);
+                ps.Emit(58);
             }
 
             // 5. B147: Lingering crater fire + fiery ground glow + warm HDRP flame illumination
@@ -482,8 +765,133 @@ namespace LR2.Weapons
                 r.velocityScale = 0.05f;
                 r.lengthScale = 2.4f;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                ps.Emit(95);
+                ps.Emit(140);
             }
+
+            // 7. Fast expanding 3D pressure shockwave bubble
+            {
+                if (_shockwaveMat == null)
+                {
+                    Shader swSh = Shader.Find("LR2/ParticleUnlit") ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("Unlit/Color");
+                    _shockwaveMat = new Material(swSh) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_BlastShockwave" };
+                    if (_shockwaveMat.HasProperty("_SrcBlend")) _shockwaveMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    if (_shockwaveMat.HasProperty("_DstBlend")) _shockwaveMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                    if (_shockwaveMat.HasProperty("_Intensity")) _shockwaveMat.SetFloat("_Intensity", 1.8f);
+                    _shockwaveMat.renderQueue = 3150;
+                }
+                var swGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                swGo.name = "ShockwaveBlastWave";
+                swGo.layer = Physics.IgnoreRaycastLayer;
+                swGo.transform.SetParent(root.transform, false);
+                var sc = swGo.GetComponent<Collider>();
+                if (sc != null) Destroy(sc);
+                var sr = swGo.GetComponent<Renderer>();
+                sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                sr.receiveShadows = false;
+                var instMat = new Material(_shockwaveMat);
+                sr.sharedMaterial = instMat;
+                swGo.AddComponent<ShockwaveExpand>().Init(instMat);
+            }
+
+            // 8. Colliding flying concrete/rubble debris chunks
+            {
+                var go = new GameObject("FlyingRubbleChunks");
+                go.transform.SetParent(root.transform, false);
+                var ps = go.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                main.playOnAwake = false;
+                main.loop = false;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 3.0f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(8f, 22f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
+                main.startRotation3D = true;
+                main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.gravityModifier = 2.0f;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.28f, 0.25f, 0.22f, 1f), new Color(0.14f, 0.13f, 0.12f, 1f));
+                var em = ps.emission;
+                em.enabled = false;
+                var shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Hemisphere;
+                shape.radius = 0.55f;
+                var col = ps.collision;
+                col.enabled = true;
+                col.type = ParticleSystemCollisionType.World;
+                col.bounce = 0.32f;
+                col.dampen = 0.42f;
+                col.collidesWith = LR2Layers.EnvironmentMask;
+                var r = go.GetComponent<ParticleSystemRenderer>();
+                if (fx.embers != null) r.sharedMaterial = fx.embers;
+                r.renderMode = ParticleSystemRenderMode.Mesh;
+                r.mesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ps.Emit(55);
+            }
+
+            // 9. Ground-skimming shock-dust pressure ring
+            if (fx.smoke != null)
+            {
+                var go = new GameObject("BlastDustWave");
+                go.transform.SetParent(root.transform, false);
+                go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+                var ps = go.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                main.playOnAwake = false;
+                main.loop = false;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.8f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(9f, 18f);
+                main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.6f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.startColor = new Color(0.32f, 0.28f, 0.24f, 0.72f);
+                var em = ps.emission;
+                em.enabled = false;
+                var shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = 84f;
+                shape.radius = 0.55f;
+                var lim = ps.limitVelocityOverLifetime;
+                lim.enabled = true;
+                lim.dampen = 0.34f;
+                lim.limit = 2.5f;
+                var col = ps.colorOverLifetime;
+                col.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(
+                    new[] { new GradientColorKey(new Color(0.45f, 0.38f, 0.30f), 0f), new GradientColorKey(new Color(0.24f, 0.22f, 0.20f), 1f) },
+                    new[] { new GradientAlphaKey(0.75f, 0f), new GradientAlphaKey(0.45f, 0.45f), new GradientAlphaKey(0f, 1f) });
+                col.color = g;
+                LR2FxLibrary.ApplyFlipbook(ps, fx.smokeTiles, 1f);
+                var r = go.GetComponent<ParticleSystemRenderer>();
+                r.sharedMaterial = fx.smoke;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ps.Emit(48);
+            }
+        }
+
+        private sealed class ShockwaveExpand : MonoBehaviour
+        {
+            private Material _mat;
+            private float _t;
+            private const float Dur = 0.26f;
+            public void Init(Material m) { _mat = m; transform.localScale = Vector3.one * 0.6f; }
+            private void Update()
+            {
+                _t += Time.deltaTime;
+                float u = Mathf.Clamp01(_t / Dur);
+                float ease = 1f - (1f - u) * (1f - u);
+                transform.localScale = Vector3.one * Mathf.Lerp(0.6f, 11.0f, ease);
+                float a = (1f - u) * (1f - u) * 0.38f;
+                var c = new Color(1f, 0.72f, 0.38f, a);
+                if (_mat != null)
+                {
+                    if (_mat.HasProperty("_Color")) _mat.SetColor("_Color", c);
+                    if (_mat.HasProperty("_UnlitColor")) _mat.SetColor("_UnlitColor", c);
+                }
+                if (u >= 1f) { if (_mat != null) Destroy(_mat); Destroy(gameObject); }
+            }
+            private void OnDestroy() { if (_mat != null) Destroy(_mat); }
         }
     }
 }

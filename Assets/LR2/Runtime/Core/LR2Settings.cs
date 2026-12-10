@@ -63,9 +63,14 @@ namespace LR2.Core
         }
         public static bool RayTracing { get => GetB("RayTracing", false); set => SetB("RayTracing", value); }
         public static bool HitmarkerSound { get => GetB("HitmarkerSound", true); set => SetB("HitmarkerSound", value); }
+        /// <summary>Hitmarker visual design: 0 Sleek Vector (default), 1 Minimal Tactical, 2 Classic Bold.</summary>
+        public static int HitmarkerStyle { get => Mathf.Clamp(GetI("v10.HitmarkerStyle", 0), 0, 2); set => SetI("v10.HitmarkerStyle", Mathf.Clamp(value, 0, 2)); }
+        /// <summary>Proximity and off-screen directional frag grenade threat indicator.</summary>
+        public static bool GrenadeIndicator { get => GetB("v10.GrenadeIndicator", true); set => SetB("v10.GrenadeIndicator", value); }
         /// <summary>Weapon laser sight. Lasers are enabled for every firearm by default; L or the settings toggle can disable them.</summary>
         public static bool LaserEnabled { get => GetB("v4.LaserEnabled", true); set => SetB("v4.LaserEnabled", value); }
-        public static int BotDifficulty { get => GetI("BotDifficulty", 1); set => SetI("BotDifficulty", Mathf.Clamp(value, 0, 4)); }
+        /// <summary>Bot difficulty tier: 0 Recruit, 1 Regular, 2 Hardened, 3 Veteran, 4 God, 5 Adaptive Spectrum.</summary>
+        public static int BotDifficulty { get => Mathf.Clamp(GetI("v10.BotDifficulty", 1), 0, 5); set => SetI("v10.BotDifficulty", Mathf.Clamp(value, 0, 5)); }
         /// <summary>Bot team alignment in CTF/multi-bot modes: 0 Squads (Allies vs Enemies), 1 Free-For-All, 2 All Bots Same Team, 3 All Bots On Player Team, 4 Half & Half (50/50 Split).</summary>
         public static int BotTeamMode { get => Mathf.Clamp(GetI("v3.BotTeamMode", 0), 0, 4); set => SetI("v3.BotTeamMode", Mathf.Clamp(value, 0, 4)); }
         /// <summary>Bodycam lens look (distortion, grain, aberration, grade).</summary>
@@ -138,7 +143,7 @@ namespace LR2.Core
             foreach (var key in new[] { "MouseSensitivity", "v2.MouseSensitivity", "AdsSens", "v2.AdsSens", "FOV", "InvertY",
                          "v3.CameraShake", "v3.AntiAliasing", "v3.Upscaler", "v3.ColorBlind",
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
-                         "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v3.BotTeamMode",
+                         "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion" })

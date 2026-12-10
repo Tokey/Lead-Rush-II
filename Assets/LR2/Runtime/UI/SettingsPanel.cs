@@ -55,8 +55,11 @@ namespace LR2.UI
         public TMP_Text botTeamModeValue;
         public Button botDebugHudPrev, botDebugHudNext;
         public TMP_Text botDebugHudValue;
+        public Button hitmarkerStylePrev, hitmarkerStyleNext;
+        public TMP_Text hitmarkerStyleValue;
         public Button colorBlindPrev, colorBlindNext;
         public TMP_Text colorBlindValue;
+        public Toggle grenadeIndicator;
         public Toggle laserSight;
         [Header("LLM Integration (B151)")]
         public Button llmModePrev, llmModeNext;
@@ -100,7 +103,8 @@ namespace LR2.UI
         private static readonly string[] AaLabels = { "OFF", "FXAA", "SMAA", "TAA" };
         private static readonly string[] UpscalerLabels = { "NATIVE", "STP", "TAAU", "FSR 1.0", "DLSS", "FSR 2" };
         private static readonly string[] ColorBlindLabels = { "STANDARD", "COLOR-BLIND SAFE" };
-        private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "ADAPTIVE" };
+        private static readonly string[] HitmarkerStyleLabels = { "SLEEK VECTOR", "MINIMAL TACTICAL", "CLASSIC BOLD" };
+        private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
         private static readonly string[] BotDebugHudLabels = { "OFF", "FOLLOWED BOT", "ALL BOTS" };
         private static readonly string[] LlmModeLabels = { "OFF (RULES)", "COMMANDER (MACRO)", "TACTICAL MICRO", "AVATAR PILOT" };
         private static readonly string[] LlmTeamLabels = { "NONE", "ALPHA TEAM", "BRAVO TEAM", "BOTH TEAMS" };
@@ -147,6 +151,7 @@ namespace LR2.UI
             if (filmGrain != null) filmGrain.isOn = LR2Settings.FilmGrain;
             if (minimapBottom != null) minimapBottom.isOn = LR2Settings.MinimapBottom;
             if (hitmarkerSound != null) hitmarkerSound.isOn = LR2Settings.HitmarkerSound;
+            if (grenadeIndicator != null) grenadeIndicator.isOn = LR2Settings.GrenadeIndicator;
             if (vsync != null) vsync.isOn = LR2Settings.VSync;
             if (showFps != null) showFps.isOn = LR2Settings.ShowFps;
             if (laserSight != null) laserSight.isOn = LR2Settings.LaserEnabled;
@@ -197,6 +202,7 @@ namespace LR2.UI
             Hook(filmGrain, v => LR2Settings.FilmGrain = v);
             Hook(minimapBottom, v => LR2Settings.MinimapBottom = v);
             Hook(hitmarkerSound, v => LR2Settings.HitmarkerSound = v);
+            Hook(grenadeIndicator, v => LR2Settings.GrenadeIndicator = v);
             Hook(vsync, v => { LR2Settings.VSync = v; LR2Settings.Apply(); });
             Hook(showFps, v => LR2Settings.ShowFps = v);
             Hook(laserSight, v => LR2Settings.LaserEnabled = v);
@@ -216,6 +222,8 @@ namespace LR2.UI
                 () => FrameLimits.Length, i => { LR2Settings.FrameRateLimit = FrameLimits[i]; LR2Settings.Apply(); });
             HookStep(colorBlindPrev, colorBlindNext, () => Mathf.Clamp(LR2Settings.ColorBlindMode, 0, ColorBlindLabels.Length - 1),
                 () => ColorBlindLabels.Length, i => LR2Settings.ColorBlindMode = i);
+            HookStep(hitmarkerStylePrev, hitmarkerStyleNext, () => Mathf.Clamp(LR2Settings.HitmarkerStyle, 0, HitmarkerStyleLabels.Length - 1),
+                () => HitmarkerStyleLabels.Length, i => LR2Settings.HitmarkerStyle = i);
             HookStep(botDifficultyPrev, botDifficultyNext, () => Mathf.Clamp(LR2Settings.BotDifficulty, 0, DifficultyLabels.Length - 1),
                 () => DifficultyLabels.Length, i => LR2Settings.BotDifficulty = i);
             HookStep(botTeamModePrev, botTeamModeNext, () => Mathf.Clamp(LR2Settings.BotTeamMode, 0, LR2Session.BotTeamModeLabels.Length - 1),
@@ -380,6 +388,8 @@ namespace LR2.UI
             }
             if (colorBlindValue != null)
                 colorBlindValue.text = ColorBlindLabels[Mathf.Clamp(LR2Settings.ColorBlindMode, 0, ColorBlindLabels.Length - 1)];
+            if (hitmarkerStyleValue != null)
+                hitmarkerStyleValue.text = HitmarkerStyleLabels[Mathf.Clamp(LR2Settings.HitmarkerStyle, 0, HitmarkerStyleLabels.Length - 1)];
             if (botDifficultyValue != null)
                 botDifficultyValue.text = DifficultyLabels[Mathf.Clamp(LR2Settings.BotDifficulty, 0, DifficultyLabels.Length - 1)];
             if (botTeamModeValue != null)

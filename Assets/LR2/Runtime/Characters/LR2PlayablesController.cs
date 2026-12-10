@@ -18,6 +18,7 @@ namespace LR2.Characters
     {
         public const string FullBodyCurve = "FullBodyWeight";
         public const string ProneCurve = "ProneWeight";
+        public const string SprintPoseCurve = "SprintPoseWeight";
 
         /// <summary>Value Kinemation's layers get for FullBodyWeight; negative = the raw Animator curve.</summary>
         public float FullBodyOverride { get; set; } = -1f;
@@ -25,12 +26,16 @@ namespace LR2.Characters
         /// <summary>Value Kinemation's layers get for ProneWeight; negative = the raw Animator curve.</summary>
         public float ProneOverride { get; set; } = -1f;
 
+        /// <summary>Value Kinemation's layers get for SprintPoseWeight; negative = the raw Animator curve.</summary>
+        public float SprintPoseOverride { get; set; } = -1f;
+
         public override float GetCurveValue(string curveName, bool isAnimator = false)
         {
             if (isAnimator)
             {
                 if (FullBodyOverride >= 0f && curveName == FullBodyCurve) return FullBodyOverride;
                 if (ProneOverride >= 0f && curveName == ProneCurve) return ProneOverride;
+                if (SprintPoseOverride >= 0f && curveName == SprintPoseCurve) return SprintPoseOverride;
             }
             return base.GetCurveValue(curveName, isAnimator);
         }

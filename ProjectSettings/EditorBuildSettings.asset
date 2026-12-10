@@ -20,6 +20,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/LR2/Scenes/LR2_TestRange.unity
     guid: 34c59ea967ac03a4f8f77f1484ba2898
+  - enabled: 1
+    path: Assets/LR2/Scenes/LR2_AimLab.unity
+    guid: fe527d97b5bd4a645b985f7347ff7b80
   - enabled: 0
     path: Assets/OutdoorsScene.unity
     guid: 8124e5870f4fd4c779e7a5f994e84ad1
