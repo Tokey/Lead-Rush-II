@@ -779,7 +779,7 @@ def fit_human_equations(ticks, flicks, recoils, events, ticks_ma, weapon_max_mag
         tot_c_flips += cfl
         tot_c_sec += c_s
         med_dts.append(m_dt)
-    meas_hz = float(np.clip(1.0 / max(0.005, float(np.median(med_dts))) if med_dts else 20.0, 5.0, 120.0))
+    meas_hz = float(np.clip(1.0 / max(0.001, float(np.median(med_dts))) if med_dts else 20.0, 5.0, 500.0))
     overall_strafe_hz = float(tot_flips / max(1.0, tot_alive_s)) if tot_alive_s > 1.0 else 1.25
     combat_strafe_hz = float(tot_c_flips / max(1.0, tot_c_sec)) if tot_c_sec > 1.0 else overall_strafe_hz
     strafe_hz = float(np.clip(combat_strafe_hz if tot_c_sec >= 15.0 else overall_strafe_hz, 0.25, 3.2))

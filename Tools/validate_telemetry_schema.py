@@ -30,6 +30,11 @@ TICK_V4_APPEND = [
     "kills",
     "deaths",
 ]
+TICK_V5_APPEND = [
+    "crosshair_ray_dist",
+    "wall_clear_left",
+    "wall_clear_right",
+]
 EVENT_HEADERS = (
     "session_id,run_id,match_index,condition_tag,match_time,event_type,actor_id,target_id,"
     "pos_x,pos_y,pos_z,yaw,pitch,dist_m,err_deg,damage,zone,weapon,extra"
@@ -43,6 +48,10 @@ RECOIL_HEADERS = (
     "session_id,run_id,match_index,condition_tag,actor_id,is_human,archetype,difficulty,burst_id,"
     "shot_idx,weapon,is_ads,dt_since_burst_start,recoil_kick_pitch,raw_pulldown_pitch,"
     "net_pitch_drift,yaw_weave,err_yaw_deg,err_pitch_deg,hit_target"
+).split(",")
+TARGET_HEADERS = (
+    "session_id,run_id,match_index,condition_tag,match_time,target_id,target_type,alive,"
+    "pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,hp,max_hp,radius_m,age_s"
 ).split(",")
 SUMMARY_BASE = (
     "session_id,run_id,match_index,condition_tag,participant_id,display_name,is_human,archetype,"
@@ -150,16 +159,23 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
         return None
 
     version = meta.get("schemaVersion")
-    if type(version) is not int or version not in (2, 3, 4):
-        errors.append("{}: unsupported schemaVersion {!r}; expected 2, 3, or 4".format(meta_path, version))
+    if type(version) is not int or version not in (2, 3, 4, 5):
+        errors.append("{}: unsupported schemaVersion {!r}; expected 2, 3, 4, or 5".format(meta_path, version))
         return None
 
-    tick_headers = TICK_BASE[:51] if version == 2 else TICK_BASE + (TICK_V4_APPEND if version == 4 else [])
-    summary_headers = SUMMARY_BASE + (SUMMARY_V4_APPEND if version == 4 else [])
-    if version == 4:
+    if version == 2:
+        tick_headers = TICK_BASE[:51]
+    elif version == 3:
+        tick_headers = TICK_BASE
+    elif version == 4:
+        tick_headers = TICK_BASE + TICK_V4_APPEND
+    else:
+        tick_headers = TICK_BASE + TICK_V4_APPEND + TICK_V5_APPEND
+    summary_headers = SUMMARY_BASE + (SUMMARY_V4_APPEND if version >= 4 else [])
+    if version >= 4:
         category = meta.get("logCategory")
         if category not in LOG_CATEGORIES:
-            errors.append("{}: schema 4 logCategory must be one of {}".format(meta_path, LOG_CATEGORIES))
+            errors.append("{}: schema {} logCategory must be one of {}".format(meta_path, version, LOG_CATEGORIES))
         elif expected_category is not None and category != expected_category:
             errors.append(
                 "{}: logCategory {!r} does not match folder {!r}".format(
@@ -167,7 +183,7 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
                 )
             )
         if not isinstance(meta.get("debugHudSettings"), dict):
-            errors.append("{}: schema 4 debugHudSettings must be an object".format(meta_path))
+            errors.append("{}: schema {} debugHudSettings must be an object".format(meta_path, version))
 
     expected_tables: Dict[str, Sequence[str]] = {
         "Ticks": tick_headers,
@@ -181,6 +197,9 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
         table_path = one_file(match_dir, "{}_*.csv".format(prefix), errors)
         if table_path is not None:
             row_counts[prefix] = report_csv(table_path, headers, errors)
+    targets_path = one_file(match_dir, "Targets_*.csv", errors, required=False)
+    if targets_path is not None:
+        row_counts["Targets"] = report_csv(targets_path, TARGET_HEADERS, errors)
     for calls_path in sorted(match_dir.glob("LlmCalls_*.jsonl")):
         validate_jsonl(calls_path, errors)
 
@@ -194,6 +213,8 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
             "Flicks": "flicks",
             "Recoil": "recoilShots",
         }
+        if "Targets" in row_counts:
+            count_keys["Targets"] = "targetTicks"
         for prefix, key in count_keys.items():
             if prefix in row_counts and counts.get(key) != row_counts[prefix]:
                 errors.append(
