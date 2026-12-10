@@ -91,6 +91,32 @@ namespace LR2.UI
         private readonly Image[] _keyBg = new Image[KeycapCount];
         private readonly TMP_Text[] _keyTxt = new TMP_Text[KeycapCount];
         private int _appliedKeyMask = -1;
+        // ---- mouse widget (spectate): LMB / RMB lights + look-delta pad with a fading dot trail and a deg/s readout
+        private const int MouseTrailMax = 16;
+        [Header("Mouse widget (spectated soldier's fire / ADS / look)")]
+        [Tooltip("Show the mouse widget (LMB fire, RMB ADS, look-delta pad with trail, yaw/pitch deg/s) beside the key strip while spectating.")]
+        [SerializeField] private bool showMouseWidget = true;
+        [Tooltip("Look speed (deg/s) that pushes the pad dot to the edge of the pad.")]
+        [SerializeField, Min(30f)] private float mousePadMaxDegPerSec = 720f;
+        [Tooltip("Smoothing time (s) of the look speed shown by the dot and readout; 0 = raw per-frame delta.")]
+        [SerializeField, Range(0f, 0.3f)] private float mouseSmoothSeconds = 0.04f;
+        [Tooltip("Dots in the fading trail behind the pad dot (0 = no trail).")]
+        [SerializeField, Range(0, MouseTrailMax)] private int mouseTrailLength = 12;
+        private GameObject _mouseGo;
+        private Image _mouseLmb, _mouseRmb, _mouseDot;
+        private TMP_Text _mouseLmbTxt, _mouseRmbTxt, _mouseReadout;
+        private readonly Image[] _mouseTrail = new Image[MouseTrailMax];
+        private readonly Vector2[] _mouseTrailPos = new Vector2[MouseTrailMax];
+        private int _mouseTrailHead;
+        private Vector2 _mouseRate; // smoothed yaw, pitch in deg/s
+        private SoldierController _mouseSoldier;
+        private float _nextMouseText;
+        public bool MouseLmbLit { get; private set; }
+        public bool MouseRmbLit { get; private set; }
+        public Vector2 MouseLookRateDegPerSec => _mouseRate;
+        public bool IsMouseWidgetVisible => _mouseGo != null && _mouseGo.activeSelf;
+        private const float MousePadHalf = 24f;
+
         private GameObject _wirePanelGo;
         private RectTransform _wirePanelRt;
         private Image _wireStripe;
@@ -154,6 +180,7 @@ namespace LR2.UI
         private readonly StringBuilder _sbRight = new StringBuilder(2048);
         private readonly StringBuilder _sbBadge = new StringBuilder(96);
         private readonly StringBuilder _sbInputs = new StringBuilder(256);
+        private readonly StringBuilder _sbMouse = new StringBuilder(96);
         private readonly StringBuilder _sbWire = new StringBuilder(1536);
         private readonly Stopwatch _sw = new Stopwatch();
         private float _nextPanelRefresh;
@@ -363,6 +390,8 @@ namespace LR2.UI
                 if (_inputsPanelGo != null && !_inputsPanelGo.activeSelf) _inputsPanelGo.SetActive(true);
                 if (_wirePanelGo != null && !_wirePanelGo.activeSelf) _wirePanelGo.SetActive(true);
                 UpdateInputKeycaps(followed, panelTick);
+                var fs = followed.Soldier;
+                UpdateMouseWidget(fs, followed.LastInputFire || (fs != null && fs.LastFireInput), followed.LastInputAim || (fs != null && fs.IsAiming));
                 if (panelTick)
                 {
                     RefreshPanelText(followed, mode);
@@ -377,6 +406,9 @@ namespace LR2.UI
                 if (_inputsPanelGo != null && _inputsPanelGo.activeSelf) _inputsPanelGo.SetActive(false);
                 if (_wirePanelGo != null && _wirePanelGo.activeSelf) _wirePanelGo.SetActive(false);
                 ClearInputKeycaps();
+                var specTgt = SpectatorCamera.Target;
+                var specSoldier = specTgt != null ? specTgt.GetComponent<SoldierController>() : null; // a spectated human has no BotController
+                UpdateMouseWidget(specSoldier, specSoldier != null && specSoldier.LastFireInput, specSoldier != null && specSoldier.IsAiming);
                 if (panelTick)
                     RefreshNoBotPanel(mode, _botsScratch.Count);
             }
@@ -399,6 +431,8 @@ namespace LR2.UI
             if (_inputsPanelGo != null && _inputsPanelGo.activeSelf) _inputsPanelGo.SetActive(false);
             if (_wirePanelGo != null && _wirePanelGo.activeSelf) _wirePanelGo.SetActive(false);
             ClearInputKeycaps();
+            if (_mouseGo != null && _mouseGo.activeSelf) _mouseGo.SetActive(false);
+            MouseLmbLit = MouseRmbLit = false;
             if (_canvas != null) _canvas.enabled = false;
             if (_badgeCanvas != null) _badgeCanvas.enabled = false;
             if (_canvasGroup != null) _canvasGroup.alpha = 0f;
@@ -979,6 +1013,7 @@ namespace LR2.UI
 
             BuildInputsPanel(cGo.transform);
             BuildWirePanel(cGo.transform);
+            BuildMouseWidget(cGo.transform);
         }
 
         private void BuildInputsPanel(Transform canvasParent)
@@ -1039,6 +1074,140 @@ namespace LR2.UI
                 if (i == 3 || i == 5 || i == 10 || i == 12) x += 6f;
             }
             _appliedKeyMask = 0;
+        }
+
+        // ------------------------------------------------------------------ mouse widget
+        private Image MakeMouseImage(string objName, RectTransform parent, Vector2 pos, Vector2 size, Color col)
+        {
+            var go = new GameObject(objName, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var img = go.GetComponent<Image>();
+            img.color = col;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private void BuildMouseWidget(Transform canvasParent)
+        {
+            var go = new GameObject("MouseWidget", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvasParent, false);
+            _mouseGo = go;
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(370f, 48f); // right of the 720 px key strip (centred)
+            rt.sizeDelta = new Vector2(190f, 66f);
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.raycastTarget = false;
+
+            // look-delta pad (centre = still hands)
+            var pad = MakeMouseImage("Pad", rt, new Vector2(33f, 33f), new Vector2(54f, 54f), new Color(0.10f, 0.13f, 0.18f, 0.92f));
+            var padRt = (RectTransform)pad.transform;
+            MakeMouseImage("CrossH", padRt, new Vector2(27f, 27f), new Vector2(50f, 1f), new Color(0.35f, 0.42f, 0.52f, 0.7f));
+            MakeMouseImage("CrossV", padRt, new Vector2(27f, 27f), new Vector2(1f, 50f), new Color(0.35f, 0.42f, 0.52f, 0.7f));
+            for (int i = 0; i < MouseTrailMax; i++)
+            {
+                _mouseTrail[i] = MakeMouseImage("Trail" + i, padRt, new Vector2(27f, 27f), new Vector2(4f, 4f), new Color(1f, 0.88f, 0.51f, 0f));
+                _mouseTrail[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            }
+            _mouseDot = MakeMouseImage("Dot", padRt, new Vector2(27f, 27f), new Vector2(7f, 7f), new Color(1f, 0.88f, 0.51f, 1f));
+            _mouseDot.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+
+            // buttons: LMB (fire) and RMB (ADS)
+            _mouseLmb = MakeMouseImage("LMB", rt, new Vector2(94f, 50f), new Vector2(50f, 22f), KeyBgIdle);
+            _mouseRmb = MakeMouseImage("RMB", rt, new Vector2(150f, 50f), new Vector2(50f, 22f), KeyBgIdle);
+            _mouseLmbTxt = MakeMouseLabel(_mouseLmb.rectTransform, "LMB");
+            _mouseRmbTxt = MakeMouseLabel(_mouseRmb.rectTransform, "RMB");
+            _mouseReadout = MakeTmp("MouseReadout", rt, new Vector2(66f, -38f), new Vector2(122f, 26f), 10.5f, false);
+            _mouseReadout.textWrappingMode = TextWrappingModes.Normal;
+            go.SetActive(false);
+        }
+
+        private TMP_Text MakeMouseLabel(RectTransform parent, string text)
+        {
+            var lGo = new GameObject("Txt", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lGo.transform.SetParent(parent, false);
+            var lRt = (RectTransform)lGo.transform;
+            lRt.anchorMin = Vector2.zero;
+            lRt.anchorMax = Vector2.one;
+            lRt.offsetMin = lRt.offsetMax = Vector2.zero;
+            var t = lGo.GetComponent<TextMeshProUGUI>();
+            if (_theme != null) t.font = _theme.headingFont != null ? _theme.headingFont : _theme.bodyFont;
+            t.fontSize = 11.2f;
+            t.fontStyle = FontStyles.Bold;
+            t.alignment = TextAlignmentOptions.Center;
+            t.richText = false;
+            t.raycastTarget = false;
+            t.color = KeyTxtIdle;
+            t.text = text;
+            return t;
+        }
+
+        /// <summary>Per-frame: lights LMB/RMB from the soldier's fire/ADS state, moves the dot by its raw look delta (deg/s).</summary>
+        private void UpdateMouseWidget(SoldierController s, bool fire, bool aim)
+        {
+            if (_mouseGo == null) return;
+            bool show = showMouseWidget && s != null;
+            if (_mouseGo.activeSelf != show) _mouseGo.SetActive(show);
+            if (!show)
+            {
+                MouseLmbLit = MouseRmbLit = false;
+                _mouseRate = Vector2.zero;
+                return;
+            }
+            if (s != _mouseSoldier) { _mouseSoldier = s; _mouseRate = Vector2.zero; }
+            bool dead = s.IsDead;
+            fire = fire && !dead;
+            aim = aim && !dead;
+            MouseLmbLit = fire;
+            MouseRmbLit = aim;
+            _mouseLmb.color = fire ? KeyBgCombatActive : KeyBgIdle;
+            _mouseLmbTxt.color = fire ? KeyTxtActive : KeyTxtIdle;
+            _mouseRmb.color = aim ? KeyBgCombatActive : KeyBgIdle;
+            _mouseRmbTxt.color = aim ? KeyTxtActive : KeyTxtIdle;
+
+            float dt = Time.deltaTime;
+            Vector2 raw = dead || dt <= 1e-5f ? Vector2.zero : s.LastRawLookDelta / dt; // yaw, pitch deg/s (same data as telemetry raw_look_dx/dy)
+            float a = mouseSmoothSeconds <= 1e-4f || dt <= 1e-5f ? 1f : 1f - Mathf.Exp(-dt / mouseSmoothSeconds);
+            _mouseRate = Vector2.Lerp(_mouseRate, raw, a);
+
+            float k = MousePadHalf / Mathf.Max(30f, mousePadMaxDegPerSec);
+            Vector2 p = new Vector2(Mathf.Clamp(_mouseRate.x * k, -MousePadHalf, MousePadHalf), Mathf.Clamp(-_mouseRate.y * k, -MousePadHalf, MousePadHalf));
+            Vector2 centre = new Vector2(27f, 27f);
+            _mouseDot.rectTransform.anchoredPosition = centre + p;
+            _mouseTrailPos[_mouseTrailHead] = p;
+            _mouseTrailHead = (_mouseTrailHead + 1) % MouseTrailMax;
+            int n = Mathf.Clamp(mouseTrailLength, 0, MouseTrailMax);
+            for (int i = 0; i < MouseTrailMax; i++)
+            {
+                var img = _mouseTrail[i];
+                if (img == null) continue;
+                int age = i < n ? i + 1 : -1; // age 1 = previous frame
+                if (age < 0) { if (img.color.a > 0f) { var c0 = img.color; c0.a = 0f; img.color = c0; } continue; }
+                Vector2 tp = _mouseTrailPos[(_mouseTrailHead - 1 - age + MouseTrailMax * 2) % MouseTrailMax];
+                img.rectTransform.anchoredPosition = centre + tp;
+                var c = img.color;
+                c.a = 0.55f * (1f - (float)age / (n + 1));
+                img.color = c;
+            }
+
+            if (Time.unscaledTime >= _nextMouseText)
+            {
+                _nextMouseText = Time.unscaledTime + PanelRefreshInterval;
+                _sbMouse.Clear();
+                _sbMouse.Append("<color=#FFE082>YAW ");
+                AppendSignedF1(_sbMouse, Mathf.Round(_mouseRate.x));
+                _sbMouse.Append("</color>\n<color=#88B8D8>PIT ");
+                AppendSignedF1(_sbMouse, Mathf.Round(-_mouseRate.y)); // up = positive on the readout
+                _sbMouse.Append("</color> <color=#7C8794>deg/s</color>");
+                _mouseReadout.SetText(_sbMouse);
+            }
         }
 
         private void BuildWirePanel(Transform canvasParent)

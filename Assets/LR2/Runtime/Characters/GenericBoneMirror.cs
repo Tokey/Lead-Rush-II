@@ -72,6 +72,8 @@ namespace LR2.Characters
 
         public GameObject VisualRoot => visualRoot;
         public Transform VisualHips => visualHips;
+        /// <summary>The visible chest bone the 3rd-person hit flinch bends (killcam undoes it for the replayed killer).</summary>
+        public Transform VisualChest => _vChest;
         public float FirstPersonBodyBack => firstPersonBodyBack;
         public Transform VisualLeftUpperArm => vLUpper;
         public Transform VisualLeftLowerArm => vLLower;

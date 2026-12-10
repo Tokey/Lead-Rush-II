@@ -34,6 +34,9 @@ namespace LR2.UI
         public float skullSize = 56f;
         public float skullHold = 0.68f;
         public float skullFade = 0.34f;
+        public enum HeadshotBadgeStyle { CrackedSkull, TargetSkull, Wings }
+        [Tooltip("Art of the headshot-kill badge: CrackedSkull (skull split by jagged cracks with a missing shard), TargetSkull (reticle ring and crosshair ticks over the skull) or Wings (the old gold chevron wings). All keep the gold rim.")]
+        public HeadshotBadgeStyle headshotBadgeStyle = HeadshotBadgeStyle.CrackedSkull;
 
         [Header("Audio")]
         [Range(0f, 1.5f)] public float volume = 1.08f;
@@ -44,6 +47,7 @@ namespace LR2.UI
         private readonly Image[] _outerArms = new Image[4];
         private Image _skull, _skullRim, _skullGlow, _hitPip, _shockRing, _impactFlare, _edgeFlash;
         private Image _diamond, _thinRing1, _thinRing2, _shieldL, _shieldR, _wingL, _wingR;
+        private Image _skullTarget;
         private TMP_Text _zoneLabel;
         [Tooltip("Micro hit recoil amplitude (Classic Bold scales larger; Sleek Vector stays ultra-tight).")]
         [SerializeField, Range(0f, 14f)] private float vibrationPixels = 7.2f;
@@ -96,6 +100,7 @@ namespace LR2.UI
         public Color armorColor = new Color(0.56f, 0.84f, 1f, 1f);
         private static Sprite _skullSprite, _skullRimSprite, _pipSprite, _ringSprite, _flareSprite, _edgeSprite;
         private static Sprite _dartSprite, _diamondSprite, _thinRingSprite, _shieldLeftSprite, _shieldRightSprite, _wingSprite;
+        private static Sprite _skullCrackedSprite, _skullTargetSprite;
 
         public static HitFeedbackHUD Create(Transform parent)
         {
@@ -276,6 +281,12 @@ namespace LR2.UI
             _skull.sprite = _skullSprite;
             _skull.raycastTarget = false;
             AddCrispOutline(_skull.gameObject, 0.90f, 1.6f);
+            _skullTarget = NewRect("HeadshotTarget", _skullRT, Vector2.zero).gameObject.AddComponent<Image>();
+            _skullTarget.rectTransform.sizeDelta = new Vector2(skullSize, skullSize) * 1.16f;
+            _skullTarget.sprite = _skullTargetSprite;
+            _skullTarget.raycastTarget = false;
+            _skullTarget.color = new Color(1f, 0.78f, 0.18f, 0f);
+            AddCrispOutline(_skullTarget.gameObject, 0.80f, 1.2f);
 
             SetAlpha(0f, 0f);
             _hitPipRT = NewRect("WorldHitPip", _centerRoot, Vector2.zero);
@@ -726,6 +737,15 @@ namespace LR2.UI
             var sc = LR2Settings.ColorBlindMode > 0 ? HitmarkerPalette.Kill : (_headKill && !isClassic ? Color.Lerp(killColor, Color.white, 0.28f) : killColor);
             sc.a = ka;
             _skull.color = sc;
+            // B3: headshot kills swap in the cracked-skull art or lay the reticle over the skull (Wings keeps the old crown)
+            bool crackedBadge = _headKill && headshotBadgeStyle == HeadshotBadgeStyle.CrackedSkull;
+            bool targetBadge = _headKill && headshotBadgeStyle == HeadshotBadgeStyle.TargetSkull;
+            _skull.sprite = crackedBadge && _skullCrackedSprite != null ? _skullCrackedSprite : _skullSprite;
+            if (_skullTarget != null)
+            {
+                _skullTarget.color = new Color(1f, 0.78f, 0.18f, targetBadge ? ka : 0f);
+                _skullTarget.rectTransform.localRotation = Quaternion.Euler(0f, 0f, targetBadge ? Mathf.Lerp(45f, 0f, Mathf.Clamp01(k / 0.14f)) : 0f); // locks onto the skull
+            }
 
             if (isClassic)
             {
@@ -740,9 +760,11 @@ namespace LR2.UI
             }
             else
             {
-                _skullRim.color = new Color(1f, 1f, 1f, 0f);
+                bool goldRim = _headKill && headshotBadgeStyle != HeadshotBadgeStyle.Wings && !isMinimal;
+                _skullRim.color = goldRim ? new Color(1f, 0.78f, 0.18f, ka * 0.9f) : new Color(1f, 1f, 1f, 0f);
+                if (goldRim) _skullRim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, k * 95f);
                 if (_skullGlow != null) _skullGlow.color = new Color(1f, 1f, 1f, 0f);
-                bool wingsOn = !isMinimal && _headKill && ka > 0.01f;
+                bool wingsOn = !isMinimal && _headKill && headshotBadgeStyle == HeadshotBadgeStyle.Wings && ka > 0.01f;
                 float wingSpread = Mathf.Lerp(34f, 46f, Mathf.Clamp01(k / 0.18f));
                 Color wc = new Color(1f, 0.78f, 0.18f, wingsOn ? ka * 0.98f : 0f);
                 if (_wingL != null && _wingLRT != null) { _wingLRT.sizeDelta = new Vector2(34f, 24f); _wingLRT.anchoredPosition = new Vector2(-wingSpread, 1f); _wingL.color = wc; }
@@ -841,6 +863,8 @@ namespace LR2.UI
             if (_shieldR != null) _shieldR.color = new Color(1f, 1f, 1f, 0f);
             if (_wingL != null) _wingL.color = new Color(1f, 1f, 1f, 0f);
             if (_wingR != null) _wingR.color = new Color(1f, 1f, 1f, 0f);
+            if (_skullTarget != null) _skullTarget.color = new Color(1f, 0.78f, 0.18f, 0f);
+            if (_skull != null && _skullSprite != null) _skull.sprite = _skullSprite;
             if (_shockRing != null) _shockRing.color = new Color(1f, 1f, 1f, 0f);
             if (_impactFlare != null) _impactFlare.color = new Color(1f, 1f, 1f, 0f);
             if (_edgeFlash != null) _edgeFlash.color = new Color(1f, 1f, 1f, 0f);
@@ -1240,6 +1264,38 @@ namespace LR2.UI
             }
             wtex.SetPixels32(wpx); wtex.Apply(false, true);
             _wingSprite = Sprite.Create(wtex, new Rect(0, 0, WW, WH), new Vector2(0.5f, 0.5f), 100f);
+
+            // B3: headshot-kill badge art. Cracked skull = the skull silhouette with jagged crack gaps and a missing shard carved out;
+            // target = a reticle (ring with cardinal gaps + crosshair ticks) drawn over the plain skull.
+            var ctex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "LR2_KillSkullCracked" };
+            var ttex = new Texture2D(S, S, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "LR2_KillSkullTarget" };
+            var cpx = new Color32[S * S];
+            var tpx = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+            for (int x = 0; x < S; x++)
+            {
+                float u = (x + 0.5f) / S * 2f - 1f;
+                float v = (y + 0.5f) / S * 2f - 1f;
+                float aa = 2f / S;
+                float d = CrackedSkullSdf(u, v);
+                cpx[y * S + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(0.5f - d / aa) * 255f));
+                float r = Mathf.Sqrt(u * u + v * v);
+                float ang = Mathf.Atan2(v, u);
+                // ring broken at the four cardinal directions (gap half-angle 0.17 rad)
+                float cardinal = Mathf.Abs(Mathf.Repeat(ang + Mathf.PI * 0.25f, Mathf.PI * 0.5f) - Mathf.PI * 0.25f); // 0 at a cardinal axis
+                float ringD = Mathf.Abs(r - 0.90f) - 0.04f;
+                if (cardinal < 0.17f) ringD = Mathf.Max(ringD, 0.2f);
+                // crosshair ticks from the ring inward at the cardinals
+                float tickD = Mathf.Min(
+                    Box(u, v - 0.78f, 0.032f, 0.20f, 0f), Mathf.Min(Box(u, v + 0.78f, 0.032f, 0.20f, 0f),
+                    Mathf.Min(Box(u - 0.78f, v, 0.20f, 0.032f, 0f), Box(u + 0.78f, v, 0.20f, 0.032f, 0f))));
+                float td = Mathf.Min(ringD, tickD);
+                tpx[y * S + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(0.5f - td / aa) * 255f));
+            }
+            ctex.SetPixels32(cpx); ctex.Apply(false, true);
+            ttex.SetPixels32(tpx); ttex.Apply(false, true);
+            _skullCrackedSprite = Sprite.Create(ctex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
+            _skullTargetSprite = Sprite.Create(ttex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static float SkullSdf(float u, float v)
@@ -1261,6 +1317,49 @@ namespace LR2.UI
             holes = Mathf.Min(holes, Mathf.Min(teeth, bite));
 
             return Mathf.Max(shape, -holes);
+        }
+
+        private static readonly Vector2[] CrackPts =
+        {
+            new Vector2(0.14f, 0.80f), new Vector2(0.03f, 0.55f), new Vector2(0.15f, 0.40f), new Vector2(0.05f, 0.22f), new Vector2(0.10f, 0.05f), // main fissure down to the eye
+            new Vector2(0.03f, 0.55f), new Vector2(-0.19f, 0.47f), new Vector2(-0.32f, 0.33f),                                                     // left branch
+            new Vector2(0.15f, 0.40f), new Vector2(0.36f, 0.31f), new Vector2(0.42f, 0.15f),                                                       // right branch
+        };
+
+        /// <summary>The skull with jagged crack gaps (tapering) and a missing shard at the upper right.</summary>
+        private static float CrackedSkullSdf(float u, float v)
+        {
+            float d = SkullSdf(u, v);
+            var p = new Vector2(u, v);
+            float crack = 1f;
+            // segments: main (0-4), left (5-7), right (8-10)
+            for (int i = 0; i < 4; i++) crack = Mathf.Min(crack, SegDist(p, CrackPts[i], CrackPts[i + 1]) - Mathf.Lerp(0.034f, 0.016f, i / 3f));
+            for (int i = 5; i < 7; i++) crack = Mathf.Min(crack, SegDist(p, CrackPts[i], CrackPts[i + 1]) - Mathf.Lerp(0.026f, 0.014f, (i - 5) / 1f));
+            for (int i = 8; i < 10; i++) crack = Mathf.Min(crack, SegDist(p, CrackPts[i], CrackPts[i + 1]) - Mathf.Lerp(0.026f, 0.014f, (i - 8) / 1f));
+            // the missing shard: a jagged wedge knocked out of the right of the cranium, bounded by the main fissure
+            float shard = Mathf.Min(
+                TriDist(p, new Vector2(0.20f, 0.84f), new Vector2(0.70f, 0.62f), new Vector2(0.38f, 0.46f)),
+                TriDist(p, new Vector2(0.38f, 0.46f), new Vector2(0.70f, 0.62f), new Vector2(0.62f, 0.34f)));
+            return Mathf.Max(d, -Mathf.Min(crack, shard));
+        }
+
+        private static float SegDist(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 pa = p - a, ba = b - a;
+            float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(1e-6f, Vector2.Dot(ba, ba)));
+            return (pa - ba * h).magnitude;
+        }
+
+        /// <summary>Signed distance to a triangle (negative inside).</summary>
+        private static float TriDist(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float s = Mathf.Sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+            float d = Mathf.Min(SegDist(p, a, b), Mathf.Min(SegDist(p, b, c), SegDist(p, c, a)));
+            float e1 = s * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+            float e2 = s * ((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x));
+            float e3 = s * ((a.x - c.x) * (p.y - c.y) - (a.y - c.y) * (p.x - c.x));
+            bool inside = e1 >= 0f && e2 >= 0f && e3 >= 0f;
+            return inside ? -d : d;
         }
 
         private static float Ellipse(float x, float y, float rx, float ry)
@@ -1294,6 +1393,7 @@ namespace LR2.UI
             TargetArmorBreakCount = 0;
             _skullSprite = _skullRimSprite = _pipSprite = _ringSprite = _flareSprite = _edgeSprite = null;
             _dartSprite = _diamondSprite = _thinRingSprite = _shieldLeftSprite = _shieldRightSprite = _wingSprite = null;
+            _skullCrackedSprite = _skullTargetSprite = null;
         }
     }
 }

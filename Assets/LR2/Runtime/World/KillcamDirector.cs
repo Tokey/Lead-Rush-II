@@ -39,6 +39,26 @@ namespace LR2.World
         [SerializeField, Min(0f)] private float postKillWindow = 0.95f;
         [SerializeField] private float fieldOfView = 72f;
 
+        [Header("Replay fidelity (true past view)")]
+        [Tooltip("Replay every other soldier too (third parties) from their recorded poses, hiding their live bodies, so the replay is the real past and not just killer + victim.")]
+        [SerializeField] private bool replayOtherSoldiers = true;
+        [Tooltip("Most third-party soldiers puppeted in one replay (closest to the killer first); each costs one body copy when the replay starts.")]
+        [SerializeField, Min(0)] private int maxReplayExtraSoldiers = 7;
+        [Tooltip("Third-party soldiers farther than this (metres) from the killer's recorded eye during the whole window are not puppeted.")]
+        [SerializeField, Min(5f)] private float extraSoldierRange = 120f;
+        [Tooltip("Replay every recorded shot of the window from its own shooter's muzzle (the victim's, third parties'), not only the killer's. Off = killer only.")]
+        [SerializeField] private bool replayAllShooters = true;
+        [Tooltip("Other shooters' replayed shots are heard only within this distance (metres) of the lens, so a firefight does not drown the killer.")]
+        [SerializeField, Min(0f)] private float otherShotAudioRange = 70f;
+        [Tooltip("OFF (recommended): the recorded camera already holds the real Kinemation/bodycam shake, so the live CameraShake (shot trauma and the killer's hit-taken jolts) is NOT stacked on the replay lens. ON restores the old stacked shake (the gun then seems to flinch against the view).")]
+        [SerializeField] private bool stackLiveCameraShakeOnReplay = false;
+        [Tooltip("Undo the bot-only 3rd-person hit flinch (visible chest bend) recorded in the killer's body, so arms and gun are not yanked when the killer was being hit.")]
+        [SerializeField] private bool undoKillerHitFlinch = true;
+        [Tooltip("How much of the camera-vs-gun jitter (bot aim tremor sway, damage shake, snap-turn lag) is removed from the replayed killer view: the lens keeps the gun's low-passed place in the view like the live player's sight-aligned gun. 0 = raw recording.")]
+        [SerializeField, Range(0f, 1f)] private float lensGunStabilize = 0.85f;
+        [Tooltip("Smoothing time (s) of the gun-in-view offset for the stabiliser; larger = steadier gun, but real recoil is damped more.")]
+        [SerializeField, Min(0.01f)] private float lensStabilizeTime = 0.09f;
+
         public float PreKillWindow => preKillWindow;
         public float PostKillWindow => postKillWindow;
         public float Duration => duration;
@@ -49,6 +69,8 @@ namespace LR2.World
         public bool DebugPuppets => _puppets;
         public int DebugReplayShots => _replayShots.Count;
         public int DebugReplayHits => _replayHits.Count;
+        public int DebugExtraPuppets => _extras.Count;
+        public int DebugReplayShotCount => _replayShots.Count;
         public GameObject DebugKillerPuppet => _killerPuppet;
         public GameObject DebugKillerGunPuppet => _killerGunPuppet;
         public GameObject DebugVictimPuppet => _victimPuppet;
@@ -83,6 +105,7 @@ namespace LR2.World
             public bool indoors;
             public LR2.Weapons.WeaponAudioProfile audioProfile;
             public bool played;
+            public bool firstOfBurst; // set when the replay window is built (previous shot of the SAME shooter > 0.35 s earlier)
         }
 
         private struct RecordedHit
@@ -118,6 +141,21 @@ namespace LR2.World
             public bool hasHandLocks;
             public Vector3 lHandRelPos, rHandRelPos;
             public Quaternion lHandRelRot, rHandRelRot;
+            public bool hasFlinch;
+            public Quaternion flinchRot = Quaternion.identity; // the visible chest's 3rd-person hit flinch at this sample
+        }
+
+        /// <summary>A third-party soldier replayed from its recorded poses (built once per replay, destroyed in End).</summary>
+        private class ReplayActor
+        {
+            public SoldierController sc;
+            public GameObject body, gun;
+            public Transform[] bones;
+            public Transform muzzle;
+            public MuzzleFlash[] flashes;
+            public LR2.Weapons.WeaponDefinition def;
+            public float score;
+            public readonly List<PoseSample> poses = new List<PoseSample>(96);
         }
 
         private class PoseTrack
@@ -143,6 +181,7 @@ namespace LR2.World
         private readonly List<WeaponLaser> _pausedLasers = new List<WeaponLaser>(); // B132: live lasers re-enable their beams
         private bool _puppets;
         private const float SampleInterval = 1f / 60f;
+        private static Quaternion _poseFlinch = Quaternion.identity; // chest hit flinch of the sample set last applied by ApplyPose
 
         private readonly Dictionary<SoldierController, List<Snapshot>> _histories = new Dictionary<SoldierController, List<Snapshot>>();
         private readonly List<RecordedShot> _shotLog = new List<RecordedShot>(128);
@@ -182,6 +221,15 @@ namespace LR2.World
         private float _killerBodyBack;
         private Transform[] _kArm; // puppet L upper/lower/hand, R upper/lower/hand
         private Transform _killerPuppetVisualHips; // GenericBoneMirror puppet visual hips (shifted back 1:1 with GenericBoneMirror.cs)
+        private readonly List<ReplayActor> _extras = new List<ReplayActor>(8);
+        private Transform _victimMuzzle;
+        private MuzzleFlash[] _victimMuzzleFlashes;
+        private LR2.Weapons.WeaponDefinition _victimGunDef;
+        private Transform _killerPuppetChest;   // puppet copy of the killer's visible chest (hit flinch undone here)
+        private Quaternion _killerFlinch = Quaternion.identity;
+        private Quaternion _lensRelSmooth = Quaternion.identity; // low-passed (lens -> gun) rotation for the stabiliser
+        private float _lensRelLastTime = -1f;
+        private bool _lensRelValid;
         private bool _replayHasHandLocks;
         private Vector3 _replayLHandPos, _replayRHandPos;
         private Quaternion _replayLHandRot, _replayRHandRot;
@@ -432,6 +480,14 @@ namespace LR2.World
             Transform gunTf = sc.IsDead ? (sc.DroppedWeapon != null ? sc.DroppedWeapon.transform : null) : (gun != null ? gun.transform : null);
             smp.hasWeapon = gunTf != null;
             smp.hasHandLocks = false;
+            smp.hasFlinch = false;
+            smp.flinchRot = Quaternion.identity;
+            var hitReact = sc.GetComponent<HitReactions>();
+            if (hitReact != null && hitReact.isActiveAndEnabled && !sc.IsDead && !sc.IsViewedFirstPerson)
+            {
+                smp.hasFlinch = true; // the visible chest is bent by this in 3rd person (GenericBoneMirror/RetargetProxy)
+                smp.flinchRot = hitReact.SpineFlinch;
+            }
             if (gunTf != null)
             {
                 smp.weaponPos = gunTf.position;
@@ -604,13 +660,19 @@ namespace LR2.World
             {
                 ApplyPose(_killerPuppet, _killerPuppetBones, _killerGunPuppet, _killerPoseReplay, sampleTime,
                     out _replayHasHandLocks, out _replayLHandPos, out _replayLHandRot, out _replayRHandPos, out _replayRHandRot);
+                _killerFlinch = _poseFlinch;
                 ApplyPose(_victimPuppet, _victimPuppetBones, _victimGunPuppet, _victimPoseReplay, sampleTime,
                     out _, out _, out _, out _, out _);
+                ApplyExtras(sampleTime);
                 // The victim's real ragdoll death is in the recording; the procedural collapse is only a fallback.
                 bool victimDeathRecorded = _victimPoseReplay.Count > 0 && _victimPoseReplay[_victimPoseReplay.Count - 1].time > _killTime + 0.15f;
                 if (sampleTime >= _killTime && !victimDeathRecorded)
                     ApplyVictimCollapse(_victimPuppet, _victimGunPuppet, Mathf.Clamp01((sampleTime - _killTime) / Mathf.Max(0.25f, postKillWindow * 0.72f)), _victimDeathDir);
                 if (!kSnap.localPlayer) AlignKillerToLens(kSnap);
+                // The live first-person view never shows the 3rd-person chest flinch (HitReactions.IsViewedFirstPerson): undo it
+                // on the killer puppet, then the hands are re-solved onto the gun below (no yanked arms / wandering gun).
+                if (undoKillerHitFlinch && _killerPuppetChest != null && _killerFlinch != Quaternion.identity)
+                    _killerPuppetChest.rotation = Quaternion.Inverse(_killerFlinch) * _killerPuppetChest.rotation;
                 LockKillerHandsToWeapon();
 
                 // Lens: if the killer's own driven ViewCamera (FPSCameraController + BodycamRig + Kinemation shake) was recorded,
@@ -619,6 +681,8 @@ namespace LR2.World
                 if (kSnap.hasDrivenCam)
                 {
                     camRot = kSnap.eyeRot;
+                    if (lensGunStabilize > 0f && _killerGunPuppet != null && _killerPoseReplay.Count > 0 && _killerPoseReplay[0].hasWeapon)
+                        camRot = StabilizeLens(camRot, _killerGunPuppet.transform.rotation, sampleTime);
                 }
                 else
                 {
@@ -631,7 +695,7 @@ namespace LR2.World
                 fpCam.nearClipPlane = 0.015f;
                 ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
-                ReplayKillerDamagedHits(sampleTime, fpCam.transform);
+                if (stackLiveCameraShakeOnReplay) ReplayKillerDamagedHits(sampleTime, fpCam.transform);
                 if (hsCam) ApplyBulletCam(fpCam);
                 if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
                 return;
@@ -915,8 +979,14 @@ namespace LR2.World
             GUI.DrawTexture(new Rect(0f, Screen.height - h, Screen.width, h), _hsBlack);
         }
 
+        /// <summary>
+        /// Replays every recorded round of the window from its OWN shooter's muzzle (killer, victim, third parties) with the tracer
+        /// colour the live game gives that shooter (friendly = the local player's team), muzzle flash and spatial shot audio.
+        /// </summary>
         private void ReplayShots(float sampleTime, Quaternion aimRot, float aimBlend = 0f, bool playLegacyKinemationShake = true)
         {
+            Combatant killerCombatant = _killer != null ? _killer.Combatant : null;
+            Combatant victimCombatant = _victim != null ? _victim.Combatant : null;
             for (int i = 0; i < _replayShots.Count; i++)
             {
                 var s = _replayShots[i];
@@ -924,31 +994,122 @@ namespace LR2.World
                 s.played = true;
                 _replayShots[i] = s;
 
-                // Driven snapshots already hold Kinemation weapon/camera shake; only add legacy shake when undriven.
-                if (playLegacyKinemationShake) PlayReplayShake();
-                CameraShake.ReplayShot(_killerGunDef, aimBlend > 0.5f);
+                bool isKiller = s.shooter == killerCombatant;
+                Transform muzzleTf;
+                MuzzleFlash[] flashes;
+                LR2.Weapons.WeaponDefinition def;
+                if (isKiller)
+                {
+                    muzzleTf = _puppetMuzzle;
+                    flashes = _puppetMuzzleFlashes;
+                    def = _killerGunDef;
+                }
+                else
+                {
+                    if (!replayAllShooters || !_puppets) continue;
+                    if (s.shooter == victimCombatant)
+                    {
+                        muzzleTf = _victimMuzzle;
+                        flashes = _victimMuzzleFlashes;
+                        def = _victimGunDef;
+                    }
+                    else
+                    {
+                        var actor = FindExtra(s.shooter);
+                        bool shown = actor != null && actor.body != null && actor.body.activeSelf;
+                        muzzleTf = shown ? actor.muzzle : null;
+                        flashes = shown ? actor.flashes : null;
+                        def = actor != null ? actor.def : null;
+                    }
+                }
 
-                Vector3 muzzle = _puppetMuzzle != null ? _puppetMuzzle.position : s.origin + aimRot * new Vector3(0.15f, -0.10f, 0.55f);
-                Combatant killerCombatant = _killer != null ? _killer.Combatant : null;
+                if (isKiller)
+                {
+                    // Driven snapshots already hold Kinemation weapon/camera shake; only add legacy shake when undriven.
+                    if (playLegacyKinemationShake) PlayReplayShake();
+                    // The live CameraShake would stack on a camera whose recorded shake is already real: off by default.
+                    if (stackLiveCameraShakeOnReplay) CameraShake.ReplayShot(_killerGunDef, aimBlend > 0.5f);
+                }
+
+                Vector3 muzzle = muzzleTf != null
+                    ? muzzleTf.position
+                    : (isKiller ? s.origin + aimRot * new Vector3(0.15f, -0.10f, 0.55f) : s.origin);
                 Combatant local = Combatant.FindLocalPlayer();
-                bool killerFriendly = killerCombatant != null && (killerCombatant.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, killerCombatant)));
+                bool friendly = s.shooter != null && (s.shooter.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, s.shooter)));
                 Vector3 end = s.hasEnd ? s.endPoint : s.origin + s.direction * 40f; // B132: where the round really went
-                if (!_hsActive) TracerSystem.Spawn(muzzle, end, killerFriendly); // the bullet cam draws its own round
-                if (_puppetMuzzleFlashes != null)
+                if (!_hsActive) TracerSystem.Spawn(muzzle, end, friendly); // the bullet cam draws its own round
+                if (flashes != null)
                 {
-                    for (int m = 0; m < _puppetMuzzleFlashes.Length; m++)
-                        if (_puppetMuzzleFlashes[m] != null) _puppetMuzzleFlashes[m].Play();
+                    for (int m = 0; m < flashes.Length; m++)
+                        if (flashes[m] != null) flashes[m].Play();
                 }
-                var gun = _killer != null ? _killer.ActiveFirearm : null;
-                var profile = s.audioProfile != null ? s.audioProfile : (gun != null && gun.Definition != null ? gun.Definition.audio : null);
-                if (profile != null)
+                var gun = isKiller && _killer != null ? _killer.ActiveFirearm : null;
+                var profile = s.audioProfile != null ? s.audioProfile
+                    : (gun != null && gun.Definition != null ? gun.Definition.audio : (def != null ? def.audio : null));
+                if (profile == null) continue;
+                if (!isKiller)
                 {
-                    bool firstShot = i == 0 || (s.time - _replayShots[i - 1].time > 0.35f);
-                    LR2.Weapons.LR2Firearm.PlayWeaponShotAudio(
-                        profile, muzzle, firstPerson: true, suppressed: s.suppressed, aiming: s.aiming || aimBlend > 0.5f,
-                        indoors: s.indoors, firstShot: firstShot, overheat: 0f, shotCounter: i, triggerHeld: false);
+                    var lens = _victim != null && _victim.ViewCamera != null ? _victim.ViewCamera.transform.position : muzzle;
+                    if ((muzzle - lens).sqrMagnitude > otherShotAudioRange * otherShotAudioRange) continue;
                 }
+                LR2.Weapons.LR2Firearm.PlayWeaponShotAudio(
+                    profile, muzzle, firstPerson: isKiller, suppressed: s.suppressed, aiming: s.aiming || (isKiller && aimBlend > 0.5f),
+                    indoors: s.indoors, firstShot: s.firstOfBurst, overheat: 0f, shotCounter: i, triggerHeld: false);
             }
+        }
+
+        private ReplayActor FindExtra(Combatant c)
+        {
+            if (c == null) return null;
+            for (int i = 0; i < _extras.Count; i++)
+                if (_extras[i].sc != null && _extras[i].sc.Combatant == c) return _extras[i];
+            return null;
+        }
+
+        /// <summary>True when time falls inside a recording gap (a soldier dead and respawned inside the window): hide, never glide.</summary>
+        private static bool InRecordingGap(List<PoseSample> list, float time)
+        {
+            for (int i = 0; i < list.Count - 1; i++)
+                if (list[i + 1].time - list[i].time > 0.3f && time > list[i].time && time < list[i + 1].time) return true;
+            return false;
+        }
+
+        private void ApplyExtras(float sampleTime)
+        {
+            for (int i = 0; i < _extras.Count; i++)
+            {
+                var a = _extras[i];
+                if (a.body == null) continue;
+                var list = a.poses;
+                bool present = list.Count > 0 && sampleTime >= list[0].time - 0.12f && !InRecordingGap(list, sampleTime);
+                if (a.body.activeSelf != present) a.body.SetActive(present);
+                if (a.gun != null && a.gun.activeSelf != present) a.gun.SetActive(present);
+                if (!present) continue;
+                ApplyPose(a.body, a.bones, a.gun, list, sampleTime, out _, out _, out _, out _, out _);
+            }
+        }
+
+        /// <summary>
+        /// Keeps the gun's low-passed place in the lens: the recorded camera carries bot aim tremor sway, bodycam turn lag and damage
+        /// shake that the gun does not, which read as the gun wandering/flinching. Recoil and real motion pass (time constant is tunable).
+        /// </summary>
+        private Quaternion StabilizeLens(Quaternion camRot, Quaternion gunRot, float sampleTime)
+        {
+            Quaternion rel = Quaternion.Inverse(camRot) * gunRot;
+            float dtS = sampleTime - _lensRelLastTime;
+            if (!_lensRelValid || dtS <= 0f || dtS > 0.1f)
+            {
+                _lensRelSmooth = rel;
+                _lensRelValid = true;
+            }
+            else
+            {
+                float alpha = 1f - Mathf.Exp(-dtS / Mathf.Max(0.01f, lensStabilizeTime));
+                _lensRelSmooth = Quaternion.Slerp(_lensRelSmooth, rel, alpha);
+            }
+            _lensRelLastTime = sampleTime;
+            Quaternion stable = gunRot * Quaternion.Inverse(_lensRelSmooth);
+            return Quaternion.Slerp(camRot, stable, lensGunStabilize);
         }
 
         private void ReplayHits(float sampleTime)
@@ -1112,6 +1273,7 @@ namespace LR2.World
             out bool hasHands, out Vector3 lPos, out Quaternion lRot, out Vector3 rPos, out Quaternion rRot)
         {
             hasHands = false;
+            _poseFlinch = Quaternion.identity;
             lPos = rPos = Vector3.zero;
             lRot = rRot = Quaternion.identity;
             if (puppet == null || bones == null || list.Count == 0) return;
@@ -1128,6 +1290,7 @@ namespace LR2.World
                         break;
                     }
             puppet.transform.SetPositionAndRotation(Vector3.Lerp(a.rootPos, b.rootPos, t), Quaternion.Slerp(a.rootRot, b.rootRot, t));
+            _poseFlinch = a.hasFlinch && b.hasFlinch ? Quaternion.Slerp(a.flinchRot, b.flinchRot, t) : (a.hasFlinch ? a.flinchRot : Quaternion.identity);
             int n = Mathf.Min(bones.Length, a.localRot.Length);
             for (int i = 1; i < n; i++) // 0 = root (set above)
             {
@@ -1279,12 +1442,26 @@ namespace LR2.World
             bool killerGreenLaser = IsGreen(_killer);
             bool victimGreenLaser = IsGreen(_victim);
             _killerGunPuppet = kGun != null ? MakePuppet(kGun.gameObject, "KillcamPuppet_KillerGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: killerGreenLaser) : null;
-            _victimGunPuppet = vGun != null ? MakePuppet(vGun.gameObject, "KillcamPuppet_VictimGun", false, keepMuzzleFlash: false, isPlayerTeamLaser: victimGreenLaser) : null;
+            _victimGunPuppet = vGun != null ? MakePuppet(vGun.gameObject, "KillcamPuppet_VictimGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: victimGreenLaser) : null;
             _puppetMuzzle = null;
             _puppetMuzzleFlashes = _killerGunPuppet != null ? _killerGunPuppet.GetComponentsInChildren<MuzzleFlash>(true) : null;
             if (_killerGunPuppet != null)
                 foreach (var t in _killerGunPuppet.GetComponentsInChildren<Transform>(true))
                     if (t.name == "Muzzle") { _puppetMuzzle = t; break; }
+            _victimMuzzle = null;
+            _victimGunDef = vGun != null ? vGun.Definition : null;
+            _victimMuzzleFlashes = _victimGunPuppet != null ? _victimGunPuppet.GetComponentsInChildren<MuzzleFlash>(true) : null;
+            if (_victimGunPuppet != null)
+                foreach (var t in _victimGunPuppet.GetComponentsInChildren<Transform>(true))
+                    if (t.name == "Muzzle") { _victimMuzzle = t; break; }
+            _killerPuppetChest = null;
+            Transform liveChest = kMirror != null ? kMirror.VisualChest : (kProxy != null ? kProxy.VisualChest : null);
+            if (liveChest != null)
+            {
+                string chestPath = RelativePath(kRoot, liveChest);
+                if (chestPath != null) _killerPuppetChest = chestPath.Length == 0 ? _killerPuppet.transform : _killerPuppet.transform.Find(chestPath);
+            }
+            _killerFlinch = Quaternion.identity;
             // hide the live bodies (killer keeps playing unseen, victim is a ragdoll) until the replay ends
             _hiddenLive.Clear();
             foreach (var sc in new[] { _killer, _victim })
@@ -1298,7 +1475,69 @@ namespace LR2.World
             foreach (var sc in new[] { _killer, _victim })
                 foreach (var wl in sc.GetComponentsInChildren<WeaponLaser>(true))
                     if (wl.enabled) { wl.enabled = false; _pausedLasers.Add(wl); }
+            BuildExtras(kRoot);
             _puppets = true;
+        }
+
+        private static readonly System.Comparison<ReplayActor> ByScore = (x, y) => x.score.CompareTo(y.score);
+        private readonly List<ReplayActor> _extraCandidates = new List<ReplayActor>(16);
+
+        /// <summary>
+        /// Third-party soldiers (everyone but killer and victim) replayed from their own recorded poses and guns, closest to the
+        /// killer first (capped), so the replay shows where they REALLY were; their live bodies are hidden until End().
+        /// </summary>
+        private void BuildExtras(Transform killerRoot)
+        {
+            _extras.Clear();
+            if (!replayOtherSoldiers || maxReplayExtraSoldiers <= 0) return;
+            Vector3 refPos = _killerReplay.Count > 0 ? _killerReplay[_killerReplay.Count - 1].eyePos : _killer.transform.position;
+            float r2 = extraSoldierRange * extraSoldierRange;
+            _extraCandidates.Clear();
+            foreach (var kv in _poses)
+            {
+                var sc = kv.Key;
+                if (sc == null || sc == _killer || sc == _victim || !sc.isActiveAndEnabled) continue;
+                var actor = new ReplayActor { sc = sc };
+                CopyPoseWindow(sc, _replayStartTime, _replayEndTime, actor.poses);
+                if (actor.poses.Count == 0) continue;
+                float best = float.MaxValue;
+                for (int i = 0; i < actor.poses.Count; i++)
+                    best = Mathf.Min(best, (actor.poses[i].rootPos - refPos).sqrMagnitude);
+                if (best > r2) continue;
+                actor.score = best;
+                _extraCandidates.Add(actor);
+            }
+            _extraCandidates.Sort(ByScore);
+            var local = Combat.Combatant.FindLocalPlayer();
+            for (int c = 0; c < _extraCandidates.Count && _extras.Count < maxReplayExtraSoldiers; c++)
+            {
+                var a = _extraCandidates[c];
+                var root = VisualRoot(a.sc);
+                if (root == null) continue;
+                a.body = MakePuppet(root.gameObject, "KillcamPuppet_Extra_" + a.sc.name, false);
+                if (a.body == null) continue;
+                a.bones = PuppetBones(a.sc, a.body);
+                var gun = a.sc.ActiveFirearm;
+                GameObject gunSrc = gun != null ? gun.gameObject : a.sc.DroppedWeapon;
+                a.def = gun != null ? gun.Definition : null;
+                bool green = a.sc.Combatant != null && (a.sc.Combatant.IsLocalPlayer ||
+                    (local != null ? !a.sc.Combatant.IsHostileTo(local) : !a.sc.Combatant.IsBot));
+                a.gun = gunSrc != null ? MakePuppet(gunSrc, "KillcamPuppet_ExtraGun_" + a.sc.name, false, keepMuzzleFlash: true, isPlayerTeamLaser: green) : null;
+                a.flashes = a.gun != null ? a.gun.GetComponentsInChildren<MuzzleFlash>(true) : null;
+                if (a.gun != null)
+                    foreach (var t in a.gun.GetComponentsInChildren<Transform>(true))
+                        if (t.name == "Muzzle") { a.muzzle = t; break; }
+                // hide the live body, its dropped gun and its laser for the whole replay (they stand in the present, not the past)
+                foreach (var r in a.sc.GetComponentsInChildren<Renderer>(true))
+                    if (r.enabled) { r.enabled = false; _hiddenLive.Add(r); }
+                if (a.sc.DroppedWeapon != null)
+                    foreach (var r in a.sc.DroppedWeapon.GetComponentsInChildren<Renderer>(true))
+                        if (r.enabled) { r.enabled = false; _hiddenLive.Add(r); }
+                foreach (var wl in a.sc.GetComponentsInChildren<WeaponLaser>(true))
+                    if (wl.enabled) { wl.enabled = false; _pausedLasers.Add(wl); }
+                _extras.Add(a);
+            }
+            _extraCandidates.Clear();
         }
 
         /// <summary>B136: robot puppets map bones by path (their copied guns are removed first); SWAT puppets keep index order.</summary>
@@ -1325,6 +1564,17 @@ namespace LR2.World
             _pausedLasers.Clear();
             foreach (var r in _hiddenLive) if (r != null) r.enabled = true;
             _hiddenLive.Clear();
+            for (int i = 0; i < _extras.Count; i++)
+            {
+                if (_extras[i].body != null) Destroy(_extras[i].body);
+                if (_extras[i].gun != null) Destroy(_extras[i].gun);
+            }
+            _extras.Clear();
+            _victimMuzzle = null;
+            _victimMuzzleFlashes = null;
+            _victimGunDef = null;
+            _killerPuppetChest = null;
+            _lensRelValid = false;
             foreach (var p in new[] { _killerPuppet, _victimPuppet, _killerGunPuppet, _victimGunPuppet })
                 if (p != null) Destroy(p);
             _killerPuppet = _victimPuppet = _killerGunPuppet = _victimGunPuppet = null;
@@ -1394,21 +1644,27 @@ namespace LR2.World
                     _replayKillerDamaged.Add(h);
                 }
             }
-
-            // B132 (user 11-20: "while showing the replay, the bots bullets are going totally in the wrong direction"):
-            // the log holds every soldier's shots and each replayed one is drawn from the killer's muzzle, so other bots'
-            // rounds (and the victim's own) left the killer's gun in their shooters' directions. Killer's only, as the hits
-            // already were. Selected here, not in OnKilled: the fatal round's ShotFired comes after the Killed event.
+            // B132 had cut the replay to the killer's rounds because every shot was drawn from the killer's muzzle. Now each round
+            // is drawn from ITS OWN shooter's puppet muzzle (ReplayShots), so the whole window is replayed: the victim's, the
+            // killer's and third parties' shots, each with its own tracer colour. Selected here, not in OnKilled: the fatal
+            // round's ShotFired comes after the Killed event. Killer only when replayAllShooters is off.
             _replayShots.Clear();
             for (int i = 0; i < _shotLog.Count; i++)
             {
                 var rs = _shotLog[i];
-                if (rs.time >= _replayStartTime && rs.time <= _replayEndTime && rs.shooter == _event.killer)
+                if (rs.time < _replayStartTime || rs.time > _replayEndTime) continue;
+                if (!replayAllShooters && rs.shooter != _event.killer) continue;
+                rs.played = false;
+                rs.firstOfBurst = true;
+                for (int j = _replayShots.Count - 1; j >= 0; j--) // previous round of the SAME shooter decides the burst start
                 {
-                    rs.played = false;
-                    _replayShots.Add(rs);
+                    if (_replayShots[j].shooter != rs.shooter) continue;
+                    rs.firstOfBurst = rs.time - _replayShots[j].time > 0.35f;
+                    break;
                 }
+                _replayShots.Add(rs);
             }
+            _lensRelValid = false;
 
             BuildPuppets();
             if (!_puppets)

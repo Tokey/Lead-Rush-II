@@ -90,6 +90,7 @@ namespace LR2.Characters
 
         public Animator Driver => driver;
         public Animator Visual => visual;
+        public Transform VisualChest => _vChest;
 
         /// <summary>Distance between driver and visual hips right after the muscle-space copy (before alignment).</summary>
         public float RawHipsDelta { get; private set; }
