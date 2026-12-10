@@ -96,7 +96,27 @@ Stable across all three sessions (2aiA / 3hjH / Rq4f), so it is a trait, not a o
 
 **Vertical part of a pan ("dy", user 17:55).** 2222 pans (2aiA + 3hjH) vs iter29 bots: pitch change / yaw change median 0.062 vs 0.034 (p90 0.21 vs 0.13); the pitch change grows like √(pan size) (1.6° on a 20° pan, 4.3° on a 60-120° pan); pans end lower on average (+0.6° to +0.8°, both directions); the path bows by 2.2 % of the pan size (bots 0.8 %); pitch is 24 % of the motion between pans (bots 15 %).
 
-**Bot model (B206, `HumanBehaviorProfile.scanLook`).** When no enemy is in view, TOKEY FIT bots now pan like this: lognormal pan sizes (median 35°) on a minimum-jerk path with peak speed rising with √size (median 295°/s), the vertical part above (Laplace, √size, down bias, bow), an Ornstein-Uhlenbeck drift between pans (sd 20°/s, 0.25 s) with occasional focused holds, a look offset from the run direction kept Laplace-spread (scale 60°, so movement turns into strafing just as it does for the player), about 5 look-behinds a minute, a third of pans to the threat direction (last known enemy, recent noise, the brain's look point) to keep crosshair placement, AR(1) hand jitter, and a narrower (±30°), slower scan while sprinting. Every number is a profile field, so the loop tunes it without a rebuild.
+**Between pans (scan v2 input).** The player's roaming view motion is a stream of discrete hand movements: ~114 small corrections a minute (median 2.7°, p90 10.6°, ~0.1 s, peak ~40°/s) and ~64 pans a minute (median 36°), separated by rests of median 0.075 s (p90 0.33 s; 37 % of roaming time). One main sequence covers both: peak speed ≈ 22.4 × size^0.67 °/s. While roaming his crosshair rests on something closer than 1.5 m only 5.9 % of the time (median sightline 8.8 m).
+
+**Bot model (B206, `HumanBehaviorProfile.scanLook`).**
+- *v1 (v3i02, 46.8):* pans with lognormal sizes, an Ornstein-Uhlenbeck drift between pans and a look offset that followed the run direction. The player watched it and saw two problems the numbers had missed. The bots "randomly look and aim at walls", because the offsets ignored geometry. And they look "like playing on a controller": a smooth constant-rate drift, with a view that rotates along with the path, is what a thumbstick does.
+- *v2 (v3i03 on):* the view moves only in discrete movements (pans and corrections, minimum-jerk with a random time-warp, peaks on the player's main sequence) separated by lognormal rests, and stays fixed in the world in between, as with a mouse. Each pan target is chosen by ray-casting 16 directions plus the threat direction and straight ahead. Each is scored by ln(1 + sightline), minus the offset from the run direction / 60°, minus 0.6 × turn / 90°, minus 4 for a wall under 2 m, plus 1.2 for the threat direction, and then softmax-sampled. Corrections re-aim at the chosen point, so they also follow parallax while moving. Turns over 100° are two swipes with a 80-150 ms mouse lift. About 5 look-behinds a minute. Pans carry the measured dy (Laplace ∝ √size, down bias, 2.2 % bow). The sprint scan stays within ±30° of the run direction. Every number is a profile field, so the loop tunes it without a rebuild.
+
+## How much play does a playstyle profile need?
+
+Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
+
+| Matches used | Alive minutes | PSI on unseen matches | HLI on unseen matches |
+|---|---|---|---|
+| 2-3 | 6-10 | 10-20 (fails) | 31-43 |
+| 4 | 13 | 78 ± 6 | 81 ± 6 |
+| 6 | 19 | 91 ± 2 | 92 ± 3 |
+| 10 | 32 | 92 ± 1 | 94 ± 1 |
+| 12 | 39 | 94 ± 1.5 | 96 ± 0.7 |
+
+**Rule:** at least 6 matches (about 20 minutes alive) before a profile is used, and 10-12 matches (30-40 minutes, one 12-match session) for a stable one. One k = 8 draw failed (PSI ~10). Its training matches were mostly from the old-gunplay session, so the gunplay reference did not fit the new-gunplay matches it was scoring. A new player records on a single gunplay version, so this case does not arise for them, but a profile must be re-recorded after a gunplay change.
+
+Full per-match and per-bot-type breakdown of the session: [BREAKDOWN_2aiA.md](BREAKDOWN_2aiA.md).
 
 ## Limits
 

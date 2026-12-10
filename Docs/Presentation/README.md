@@ -3,7 +3,7 @@
 This folder holds the clean white **57-slide** one-hour presentation covering why **Lead Rush II** exists, all game features in one place, how four coding agents built it (including the main-page totals table, token breakdown, and separate equal-footing fairness view), how the AIs tested an FPS automatically without eyes, how the three kinds of bots work and behave, and how match logging and spectating tie the loop together.
 
 - **PowerPoint deck (white layout + speaker notes + embedded animations & YouTube players):** [`Lead_Rush_II_Presentation.pptx`](Lead_Rush_II_Presentation.pptx) (built via [`Tools/build_presentation.py`](../../Tools/build_presentation.py))
-- **Interactive web deck (keyboard + speaker notes + grid overview):** [`index.html`](index.html) ([rendered via htmlpreview](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html))
+- **Interactive web deck (keyboard + speaker notes + grid overview):** [`index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html) ([rendered via htmlpreview](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html))
 - **Code-grounded appendix numbers:** [`APPENDIX_DATA.md`](APPENDIX_DATA.md)
 
 ## How to Present (`index.html` vs `.pptx`)

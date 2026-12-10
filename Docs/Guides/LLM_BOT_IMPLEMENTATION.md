@@ -1,6 +1,6 @@
 # How the LLM Bot Was Implemented — Lead Rush II Architecture Guide
 
-> **Interactive Rendered Companions (Open in Browser):** **[Live LLM Architecture, 3-Mode Command Theater, HLI Calculator & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)) · **[Live LR2 LLM Bots Audit](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([HTML source](../Bot/llm-bots.standalone.html)) · Full Empirical Comparison: [`LLM_BOT_STUDY.md`](../AI_Collaboration/LLM_BOT_STUDY.md).
+> **Interactive Rendered Companions (Open in Browser):** **[Live LLM Architecture, 3-Mode Command Theater, HLI Calculator & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)) · **[Live LR2 LLM Bots Audit](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)) · Full Empirical Comparison: [`LLM_BOT_STUDY.md`](../AI_Collaboration/LLM_BOT_STUDY.md).
 
 This tutorial walks through every C# layer that connects the **Groq Chat Completions API** to **Lead Rush II**'s utility AI, combat micro-behaviors, 60 Hz locomotion/aim controller, Settings UI, and repeatable Windows benchmark harness.
 

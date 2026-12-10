@@ -432,7 +432,7 @@ The developer's observations steered the search, and two of the four hypotheses 
 
 This case shows the debugging origin at its most useful. The developer supplied symptoms and good hunches. The AI supplied instruments
 and causes. Each fix went in only after a measurement confirmed its cause. The full IK walkthrough is in the
-[weapon IK report](../Animation/weapon-ik-report.html).
+[weapon IK report](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.html).
 
 ```mermaid
 flowchart LR
@@ -463,7 +463,7 @@ over the request". When the AI chooses the mechanism, the developer only finds t
 | **You wrote** | *"can you implement a system to control the commander thing. with LLM? i'll input groq api. using free tier only. build it first then we'd test how it is performing against out non llm bots."* (P271) |
 | **What you decided** | The provider (Groq), the budget (free tier only), the experiment (LLM teams against rule bots). |
 | **What the AI decided** | See the list below. |
-| **Outcome** | **Verified (`11.23.26.1`):** Tested live across 8 × 75s 4v4 Saltworks matches (`M1–M8`) against Recruit, Regular, Hardened & Veteran rule bots; expanded into 3 integration depths (`Commander`, `TacticalMicro`, `AvatarPilot`). See [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md) and [`llm-architecture.html`](../Bot/llm-architecture.html). |
+| **Outcome** | **Verified (`11.23.26.1`):** Tested live across 8 × 75s 4v4 Saltworks matches (`M1–M8`) against Recruit, Regular, Hardened & Veteran rule bots; expanded into 3 integration depths (`Commander`, `TacticalMicro`, `AvatarPilot`). See [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md) and [`llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html). |
 
 What Claude decided:
 

@@ -38,7 +38,7 @@
 ### C. Zero-Stutter Telemetry & Offline Human-Likeness Pipeline
 - `ExperimentTelemetryRecorder.cs`: Pre-allocates value-struct buffers (`32,768` ticks / `16,384` frame times) and flushes `Ticks_*.csv`, `Events_*.csv`, `Flicks_*.csv`, `Recoil_*.csv`, `Summary_*.csv`, `Meta_*.json` (`frameDelivery`), and `SessionLog_*.csv` off-thread on `Task.Run` behind `SAVING EXPERIMENT TELEMETRY`.
 - `Tools/analyze_experiment_session.py`: Mines match logs, renders 4 PNG heatmaps (`Docs/Media/experiments/`), runs 5-fold stratified C2ST (`scipy`), scores 0–100% HLI, and writes `human_behavior_fit.json`.
-- Full documentation: [`Docs/Research/DATA_COLUMNS.md`](Docs/Research/DATA_COLUMNS.md), [`Docs/Research/HUMAN_LIKENESS_EVALUATION.md`](Docs/Research/HUMAN_LIKENESS_EVALUATION.md), [`Docs/Updates/2026-11-24.md`](Docs/Updates/2026-11-24.md), and [`Docs/Bot/llm-architecture.html`](Docs/Bot/llm-architecture.html).
+- Full documentation: [`Docs/Research/DATA_COLUMNS.md`](Docs/Research/DATA_COLUMNS.md), [`Docs/Research/HUMAN_LIKENESS_EVALUATION.md`](Docs/Research/HUMAN_LIKENESS_EVALUATION.md), [`Docs/Updates/2026-11-24.md`](Docs/Updates/2026-11-24.md), and [`Docs/Bot/llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html).
 
 ---
 

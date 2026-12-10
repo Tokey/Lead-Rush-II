@@ -6,8 +6,8 @@
 - **Telemetry Schema & `Data/` Layout:** [`DATA_COLUMNS.md`](DATA_COLUMNS.md)
 - **Offline Analyzer & Curve Fitter:** [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experiment_session.py)
 - **Data-Driven Bot Profile Loader:** [`HumanBehaviorProfile.cs`](../../Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs)
-- **Dedicated Interactive HLI GitHub Page (Formula, Decay Curves, 10-Input Simulator, v1 Code Audit & v2 Roadmap):** **[Open Live Rendered `human-likeness-index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html)** ([HTML source](human-likeness-index.html))
-- **Interactive Visualization Lab (Live 3-Mode Animations + HLI Worked Examples & Calculator + `2_bqnq` Matrix):** **[Open Live Rendered `llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](../Bot/llm-architecture.html)) · **[Live Rendered `llm-bots.standalone.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([source](../Bot/llm-bots.standalone.html))
+- **Dedicated Interactive HLI GitHub Page (Formula, Decay Curves, 10-Input Simulator, v1 Code Audit & v2 Roadmap):** **[Open Live Rendered `human-likeness-index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html))
+- **Interactive Visualization Lab (Live 3-Mode Animations + HLI Worked Examples & Calculator + `2_bqnq` Matrix):** **[Open Live Rendered `llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)) · **[Live Rendered `llm-bots.standalone.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html))
 
 ---
 
@@ -237,7 +237,7 @@ An audit of [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experime
 
 ## 8. Dec 7 Archive: Recursive HLI v2 Fitting (`iter15 = 79.92%`), Bot Modes & Blind Turing Mode
 
-> **Interactive Companion:** Open **[`hli-v2-explainer.html`](hli-v2-explainer.html)** for a dual **Grade-6 / Exact Math** interactive guide with live animated demos of HLI v2 scoring, the foveal/peripheral cone breakthrough, minimum-jerk flicks, recoil lag, all 6 bot modes, and 5-tier scaling.
+> **Interactive Companion:** Open **[`hli-v2-explainer.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/hli-v2-explainer.html)** for a dual **Grade-6 / Exact Math** interactive guide with live animated demos of HLI v2 scoring, the foveal/peripheral cone breakthrough, minimum-jerk flicks, recoil lag, all 6 bot modes, and 5-tier scaling.
 
 ### A. Recursive Self-Improvement Results (`4_Tokey_3hjH`, immutable `compute_hli_v2`)
 
