@@ -123,6 +123,53 @@ namespace LR2.AI
         public float headshotProb = 0.12f;
         public bool quantizeWasdInput = true;
 
+        /// <summary>
+        /// B206 (Dec 10): roaming look-around model fitted to the 5_Tokey_2aiA session (stable across all three of the
+        /// player's sessions). When no enemy is in view the fitted bot pans like the player: about one pan a second
+        /// (lognormal size, median ~35 deg; peak speed median ~295 deg/s), a slowly drifting, rarely still view between pans,
+        /// a look direction that sits well off the run direction (median ~45 deg, which also turns movement into strafing),
+        /// a look behind a few times a minute, and a narrower, slower scan while sprinting. Off keeps the older glance logic.
+        /// </summary>
+        public bool scanLook = false;
+        public float scanPanAmpMedianDeg = 35f;
+        public float scanPanAmpSigma = 0.70f;
+        public float scanPanPeakVelMedian = 295f;
+        public float scanPanPeakVelSigma = 0.45f;
+        /// <summary>Time between the end of one pan and the start of the next (lognormal median and sigma).</summary>
+        public float scanInterPanMedianSec = 0.55f;
+        public float scanInterPanSigma = 0.70f;
+        /// <summary>Slow view drift between pans: an Ornstein-Uhlenbeck velocity (sd in deg/s, correlation time in s).</summary>
+        public float scanDriftSdDegPerSec = 20f;
+        public float scanDriftTauSec = 0.25f;
+        /// <summary>Chance that the time between two pans is a focused hold (drift cut to 15 %).</summary>
+        public float scanHoldProb = 0.20f;
+        /// <summary>Spread (Laplace scale) of the look offset from the run direction when not sprinting.</summary>
+        public float scanOffsetSpreadDeg = 60f;
+        public float scanCenterProb = 0.20f;
+        public float scanBehindRatePerMin = 5f;
+        public float scanSprintMaxOffsetDeg = 30f;
+        public float scanSprintPanScale = 0.55f;
+        /// <summary>Hand jitter between pans (deg, AR(1) with a 30 ms time constant, mostly 4-12 Hz).</summary>
+        public float scanJitterDeg = 0.12f;
+        public float scanPitchSdDeg = 3.0f;
+        /// <summary>
+        /// Vertical part of a sideways pan ("dy", user 12-10 17:55). 2222 of the player's pans (2aiA + 3hjH): the pitch change
+        /// is about 0.37 * sqrt(pan size) at the median (1.6 deg on a 20 deg pan, 4 deg on a 90 deg pan), heavy-tailed
+        /// (|dy/dx| p90 0.21 vs the bots' 0.13), drifts down on average (+0.6 to +0.8 deg either way) and the path bows by
+        /// ~2.2 % of the pan size (p90 6.5 %). Laplace scale = scanPanDyScale * sqrt(size).
+        /// </summary>
+        public float scanPanDyScale = 0.53f;
+        public float scanPanDownBiasDeg = 0.6f;
+        public float scanPanBowMedian = 0.022f;
+        public float scanPanBowSigma = 0.85f;
+        /// <summary>Pitch drift between pans as a share of the yaw drift (the player's pitch share there is 0.24 vs 0.15).</summary>
+        public float scanDriftPitchRatio = 0.30f;
+        /// <summary>Chance a pan goes to the threat direction (target's last known spot, a recent noise, the brain's look point),
+        /// which keeps crosshair placement good while scanning (player's median crosshair-to-enemy angle at first sight: 16 deg).</summary>
+        public float scanThreatProb = 0.35f;
+        /// <summary>Share of the aim-height bias kept when aiming down sights (was a fixed 0.14).</summary>
+        public float aimHeightAdsScale = 0.14f;
+
         // Tier speed multipliers (Recruit Noob, Regular, Hardened, Veteran 1:1 Tokey, God Pro-Human)
         public float[] tierScale = { 0.48f, 0.80f, 0.95f, 1.00f, 1.42f };
 

@@ -299,6 +299,12 @@ namespace LR2.AI
         public static readonly bool LegacyAim = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lr2LegacyAim") >= 0;
         private static float[] _humanCdf;
         private float _flickCurve, _flickPerpYaw, _flickPerpPitch, _lookHoldUntil;
+        // B206: roaming look-around ("scan") state, see HumanBehaviorProfile.scanLook
+        private bool _scanActive, _scanPanning;
+        private float _scanPanStart, _scanPanDur, _scanPanFromYaw, _scanPanToYaw, _scanPanFromPitch, _scanPanToPitch, _scanPanBow;
+        private float _scanAnchorYaw, _scanOffset, _scanDwellUntil, _scanNextBehindAt, _scanPitchGoal;
+        private float _scanDriftYawVel, _scanDriftPitchVel, _scanDriftGain = 1f;
+        private Vector2 _scanJit;
         private float _flickBetaA = 4.05f, _flickBetaB = 3.05f, _postFlickCleanUntil;
         private float _lastTargetAcquireAt = -999f;
         private bool _flickCasual;
@@ -446,7 +452,8 @@ namespace LR2.AI
             float d = Mathf.Max(distMeters, 2.5f);
             float maxLowDeg = Mathf.Atan2(1.15f, d) * Mathf.Rad2Deg;
             float maxHighDeg = Mathf.Atan2(0.45f, d) * Mathf.Rad2Deg;
-            float scale = isAds ? 0.14f : 1.0f;
+            var hfit = ActiveFitProfile(false);
+            float scale = isAds ? (hfit != null ? hfit.aimHeightAdsScale : 0.14f) : 1.0f;
             return Mathf.Clamp(_aimHeightBiasDeg * scale, -maxHighDeg, maxLowDeg);
         }
 
@@ -1291,6 +1298,13 @@ namespace LR2.AI
                 desired.y = Mathf.Lerp(Soldier.Pitch, 0f, 0.05f);
             }
 
+            // B206: the player's roaming look-around (fast pans with some dy, short holds, view well off the run direction)
+            bool scanMode = fit != null && fit.scanLook && fit.fittedPlaystyle && !engaging && !bb.targetVisible
+                            && !holdingPostKillAim && !LR2.Game.MatchManager.IsAimLabActive && now - _lastOwnShotAt > 0.4f;
+            if (!scanMode) { _scanActive = false; _scanPanning = false; }
+            bool scanSprint = scanMode && rushingOffCombat && _noCombatSprintActive;
+            float scanBasePitch = desired.y;
+
             // Dynamic human accuracy & intermittent error modulation
             if (d != null)
             {
@@ -1378,7 +1392,7 @@ namespace LR2.AI
             // Start a ballistic primary submovement when snapping onto a distant angle (B195: separate calm casual look threshold & cooldown)
             bool isCasualNow = !LegacyAim && !(engaging && bb.targetVisible && target != null);
             float flickTriggerDeg = (fit != null && isCasualNow) ? 22.0f : _correctiveSubmoveLimit;
-            if (!_flickActive && angularDist > flickTriggerDeg && now >= _nextFlickAllowedAt && now >= _mouseLiftDwellUntil && (isCasualNow || now >= _aimReactUntil))
+            if (!scanMode && !_flickActive && angularDist > flickTriggerDeg && now >= _nextFlickAllowedAt && now >= _mouseLiftDwellUntil && (isCasualNow || now >= _aimReactUntil))
             {
                 _correctiveSubmoveLimit = 5.2f;
                 bool highFit = fit != null && fit.fittedPlaystyle;
@@ -1519,7 +1533,14 @@ namespace LR2.AI
             float sprayWindow = Mathf.Max(0.22f, dt * 1.6f);
             if (_flickActive && _flickCasual && engaging && bb.targetVisible && target != null) { _flickActive = false; _nextFlickAllowedAt = now; }
             if (engaging) _lookHoldUntil = 0f;
-            if (_flickActive)
+            if (scanMode)
+            {
+                _flickActive = false;
+                ScanLookStep(fit, pathDir, hasPathDir, eye, scanBasePitch, scanSprint, now, dt, out yawStepDeg, out pitchStepDeg);
+                _yawVel = yawStepDeg / Mathf.Max(0.001f, dt);
+                _pitchVel = pitchStepDeg / Mathf.Max(0.001f, dt);
+            }
+            else if (_flickActive)
             {
                 float u = Mathf.Clamp01((now - _flickStartTime) / Mathf.Max(0.05f, _flickDuration));
                 float s = LegacyAim ? u * u * u * (10f + u * (-15f + 6f * u))
@@ -1712,6 +1733,174 @@ namespace LR2.AI
             input.look = new Vector2(
                 Mathf.Clamp(yawStepDeg, -maxStep, maxStep),
                 Mathf.Clamp(pitchStepDeg, -maxStep, maxStep));
+        }
+
+        // ------------------------------------------------------------------ B206 roaming look-around ("scan")
+        private static float LaplaceSample(float b)
+        {
+            float u = Random.value - 0.5f;
+            return -b * Mathf.Sign(u) * Mathf.Log(Mathf.Max(1e-6f, 1f - 2f * Mathf.Abs(u)));
+        }
+
+        private static float ScanBehindGap(HumanBehaviorProfile fit)
+        {
+            float rate = Mathf.Max(0.05f, fit.scanBehindRatePerMin) / 60f;
+            return Mathf.Clamp(-Mathf.Log(Mathf.Max(0.02f, Random.value)) / rate, 1.5f, 90f);
+        }
+
+        private void BeginScanDwell(HumanBehaviorProfile fit, float now, bool sprintScan)
+        {
+            float gap = Mathf.Clamp(fit.scanInterPanMedianSec * Mathf.Exp(fit.scanInterPanSigma * Gauss()), 0.05f, 3.0f);
+            _scanDwellUntil = now + gap * (sprintScan ? 1.6f : 1f);
+            _scanDriftGain = Random.value < fit.scanHoldProb ? 0.15f : 1f;
+        }
+
+        /// <summary>One pan: lognormal size, side chosen so the look offset from the run direction stays Laplace-spread
+        /// (or a re-centre / look-behind), a vertical part (dy) that grows with sqrt(size) and drifts down, a slight bow,
+        /// and a minimum-jerk path whose peak speed follows the size.</summary>
+        private void StartScanPan(HumanBehaviorProfile fit, float now, bool sprintScan, float curYaw, float curPitch, float basePitch)
+        {
+            float cur = Mathf.DeltaAngle(_scanAnchorYaw, curYaw);
+            float maxOff = sprintScan ? Mathf.Max(5f, fit.scanSprintMaxOffsetDeg) : 180f;
+            float amp = Mathf.Clamp(fit.scanPanAmpMedianDeg * Mathf.Exp(fit.scanPanAmpSigma * Gauss()), 6f, 170f);
+            float goal;
+            if (!sprintScan && now >= _scanNextBehindAt)
+            {
+                _scanNextBehindAt = now + ScanBehindGap(fit);
+                goal = (cur >= 0f ? 1f : -1f) * Random.Range(110f, 180f);
+            }
+            else if (Random.value < fit.scanThreatProb && TryScanThreatYaw(now, out float threatYaw))
+            {
+                goal = Mathf.DeltaAngle(_scanAnchorYaw, threatYaw) + Gauss() * 6f; // crosshair placement: check where the threat is
+            }
+            else if (Random.value < fit.scanCenterProb)
+            {
+                goal = Gauss() * 8f;
+            }
+            else
+            {
+                if (sprintScan) amp *= fit.scanSprintPanScale;
+                float spread = sprintScan ? Mathf.Max(6f, maxOff * 0.6f) : Mathf.Max(10f, fit.scanOffsetSpreadDeg);
+                float up = cur + amp, dn = cur - amp;
+                float wu = Mathf.Exp(-Mathf.Abs(up) / spread), wd = Mathf.Exp(-Mathf.Abs(dn) / spread);
+                goal = Random.value * (wu + wd) < wu ? up : dn;
+            }
+            goal = Mathf.Clamp(goal, -maxOff, maxOff);
+            float yawDist = goal - cur;
+            float size = Mathf.Abs(yawDist);
+            float dy = fit.scanPanDownBiasDeg * Mathf.Sqrt(size / 35f) + LaplaceSample(fit.scanPanDyScale * Mathf.Sqrt(size));
+            float pitchGoal = curPitch + dy;
+            float offRest = Mathf.Clamp01(Mathf.Abs(curPitch - basePitch) / 12f) * 0.5f; // re-centre when far from the resting pitch
+            pitchGoal = Mathf.Clamp(Mathf.Lerp(pitchGoal, basePitch + Gauss() * fit.scanPitchSdDeg, offRest), -30f, 40f);
+            float dPit = pitchGoal - curPitch;
+            float dist = Mathf.Sqrt(yawDist * yawDist + dPit * dPit);
+            if (dist < 4f) { BeginScanDwell(fit, now, sprintScan); return; }
+            float pv = fit.scanPanPeakVelMedian * Mathf.Sqrt(dist / Mathf.Max(5f, fit.scanPanAmpMedianDeg)) * Mathf.Exp(fit.scanPanPeakVelSigma * Gauss());
+            pv = Mathf.Clamp(pv * (sprintScan ? 0.8f : 1f) * (Soldier.IsAiming ? 0.6f : 1f), 60f, 1300f);
+            _scanPanDur = Mathf.Clamp(1.875f * dist / pv, 0.06f, 0.9f); // min-jerk peak speed = 1.875 * mean speed
+            _scanPanStart = now;
+            _scanPanFromYaw = curYaw;
+            _scanPanToYaw = curYaw + yawDist;
+            _scanPanFromPitch = curPitch;
+            _scanPanToPitch = pitchGoal;
+            _scanPitchGoal = pitchGoal;
+            _scanPanBow = (Random.value < 0.5f ? -1f : 1f) * Mathf.Clamp(fit.scanPanBowMedian * Mathf.Exp(fit.scanPanBowSigma * Gauss()), 0f, 0.2f) * dist;
+            _scanPanning = true;
+        }
+
+        /// <summary>Yaw toward the most relevant threat: the target's last known spot, a recent noise, or the brain's look point.</summary>
+        private bool TryScanThreatYaw(float now, out float yaw)
+        {
+            var bb = Blackboard;
+            Vector3 p;
+            if (bb.target != null && bb.TimeSinceSeen < 8f) p = bb.targetLastKnown;
+            else if (bb.hasNoise && now - bb.noiseTime < 5f) p = bb.noisePosition;
+            else if (_intent.hasLookPoint) p = _intent.lookPoint;
+            else { yaw = 0f; return false; }
+            Vector3 f = p - Soldier.AimOrigin;
+            f.y = 0f;
+            if (f.sqrMagnitude < 9f) { yaw = 0f; return false; }
+            yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+            return true;
+        }
+
+        private void ScanLookStep(HumanBehaviorProfile fit, Vector3 pathDir, bool hasPathDir, Vector3 eye, float basePitch,
+                                  bool sprintScan, float now, float dt, out float yawStep, out float pitchStep)
+        {
+            float curYaw = Soldier.Yaw, curPitch = Soldier.Pitch;
+            if (hasPathDir)
+            {
+                _scanAnchorYaw = Mathf.Atan2(pathDir.x, pathDir.z) * Mathf.Rad2Deg;
+            }
+            else if (_intent.hasLookPoint)
+            {
+                Vector3 toLook = _intent.lookPoint - eye;
+                toLook.y = 0f;
+                if (toLook.sqrMagnitude > 0.04f) _scanAnchorYaw = Mathf.Atan2(toLook.x, toLook.z) * Mathf.Rad2Deg;
+            }
+            if (!_scanActive)
+            {
+                _scanActive = true;
+                _scanPanning = false;
+                if (!hasPathDir && !_intent.hasLookPoint) _scanAnchorYaw = curYaw;
+                _scanOffset = Mathf.DeltaAngle(_scanAnchorYaw, curYaw);
+                _scanDwellUntil = now + Random.Range(0.04f, 0.20f);
+                _scanDriftGain = 1f;
+                _scanDriftYawVel = _scanDriftPitchVel = 0f;
+                _scanPitchGoal = curPitch;
+                _scanJit = Vector2.zero;
+                if (_scanNextBehindAt < now) _scanNextBehindAt = now + ScanBehindGap(fit);
+            }
+            // AR(1) hand jitter (~30 ms): a bounded wobble, mostly 4-12 Hz
+            float a = Mathf.Exp(-dt / 0.03f);
+            float jsd = fit.scanJitterDeg * Mathf.Sqrt(Mathf.Max(0f, 1f - a * a));
+            Vector2 jit = new Vector2(_scanJit.x * a + Gauss() * jsd, _scanJit.y * a + Gauss() * jsd * 0.6f);
+            Vector2 jitStep = jit - _scanJit;
+            _scanJit = jit;
+
+            if (_scanPanning)
+            {
+                float u = Mathf.Clamp01((now - _scanPanStart) / Mathf.Max(0.02f, _scanPanDur));
+                float s = u * u * u * (10f + u * (-15f + 6f * u));
+                float dYaw = _scanPanToYaw - _scanPanFromYaw, dPit = _scanPanToPitch - _scanPanFromPitch;
+                float len = Mathf.Max(0.001f, Mathf.Sqrt(dYaw * dYaw + dPit * dPit));
+                float bow = _scanPanBow * Mathf.Sin(Mathf.PI * s);
+                float yawT = _scanPanFromYaw + dYaw * s - dPit / len * bow;
+                float pitT = _scanPanFromPitch + dPit * s + dYaw / len * bow;
+                yawStep = Mathf.DeltaAngle(curYaw, yawT);
+                pitchStep = pitT - curPitch;
+                if (u >= 1f)
+                {
+                    _scanPanning = false;
+                    _scanOffset = Mathf.DeltaAngle(_scanAnchorYaw, _scanPanToYaw);
+                    BeginScanDwell(fit, now, sprintScan);
+                }
+            }
+            else
+            {
+                // Between pans: hold the offset from the (turning) run direction with an OU drift; pitch drifts too and re-centres.
+                float k = Mathf.Exp(-dt / Mathf.Max(0.03f, fit.scanDriftTauSec));
+                float dsd = fit.scanDriftSdDegPerSec * Mathf.Sqrt(Mathf.Max(0f, 1f - k * k));
+                _scanDriftYawVel = _scanDriftYawVel * k + Gauss() * dsd;
+                _scanDriftPitchVel = _scanDriftPitchVel * k + Gauss() * dsd * fit.scanDriftPitchRatio;
+                float maxOff = sprintScan ? Mathf.Max(5f, fit.scanSprintMaxOffsetDeg) : 180f;
+                _scanOffset += _scanDriftYawVel * _scanDriftGain * dt;
+                if (Mathf.Abs(_scanOffset) > maxOff)
+                {
+                    _scanOffset = Mathf.Clamp(_scanOffset, -maxOff, maxOff);
+                    _scanDriftYawVel = -_scanDriftYawVel * 0.5f;
+                }
+                _scanPitchGoal += _scanDriftPitchVel * _scanDriftGain * dt;
+                _scanPitchGoal = Mathf.Lerp(_scanPitchGoal, basePitch, 1f - Mathf.Exp(-dt / 1.2f));
+                float yawErr = Mathf.DeltaAngle(curYaw, _scanAnchorYaw + _scanOffset);
+                float pitErr = _scanPitchGoal - curPitch;
+                yawStep = Mathf.Clamp(yawErr * Mathf.Min(1f, 7f * dt), -260f * dt, 260f * dt);
+                pitchStep = Mathf.Clamp(pitErr * Mathf.Min(1f, 6f * dt), -120f * dt, 120f * dt);
+                if (now >= _scanDwellUntil)
+                    StartScanPan(fit, now, sprintScan, curYaw, curPitch, basePitch);
+            }
+            yawStep += jitStep.x;
+            pitchStep += jitStep.y;
         }
 
         private static float ExpectedGunKickDegPerSec(LR2Firearm gun)

@@ -1,0 +1,119 @@
+<#
+.SYNOPSIS
+  One HLI v3 iteration: a visible 4-map FFA bot benchmark in the PLAYER build (full frame rate, like the human sessions),
+  then the HLI v3 evaluator against the human reference (5_Tokey_2aiA first, 4_Tokey_3hjH, 4_Tokey_Rq4f).
+
+.DESCRIPTION
+  Why the player and not the editor: the editor bench ran at ~42 frames/s, the human sessions at ~150. Bots update
+  their aim once per frame, so a 42 fps bench is a different bot. The bench copy of the build
+  (H:\Unity Projects\Builds\LR2_HLI_Bench) has its own Data\Profiles, so iterations never change the profile of the
+  build the developer plays (H:\Unity Projects\Builds\Lead Rush 2).
+
+  Per map: "Lead Rush II.exe" -lr2AimBench ... -lr2QuitOnDone (MediaDirector.ConfigureBenchSkirmish + BenchRun).
+  FFA, 2 HumanLike (Alpha) + 3 HumanFitted = TOKEY FIT (Bravo), difficulty 3, 120 s per map.
+
+  Outputs
+    Logs\LR2_HLI3_Tel_<Tag>\Match0<i>\      telemetry (schema 5)
+    Logs\LR2_HLI3_Bench_<Tag>\M<i>_<map>\   player.log + bench captures
+    Logs\LR2_HLI_SelfImprove\<Tag>_profile.json, <Tag>_code\*.cs     exact profile + bot code of this iteration
+    Logs\LR2_HLI_SelfImprove\<Tag>_hli3.json / .md                   evaluator output (also appended to hli3_history.json)
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File Tools/run_hli3_iteration.ps1 -Tag v3i01
+  powershell -ExecutionPolicy Bypass -File Tools/run_hli3_iteration.ps1 -Tag v3i02 -ProfileJson Logs/LR2_HLI_SelfImprove/candidates/v3i02_profile.json
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Tag,
+    [string[]]$Maps = @('LR2_Saltworks', 'LR2_Deadsector', 'LR2_Foundry', 'LR2_TestRange'),
+    [int]$BenchSeconds = 120,
+    [string]$Archetypes = 'Alpha=HumanLike,Bravo=HumanFitted',
+    [int]$AlphaCount = 2,
+    [int]$BravoCount = 3,
+    [int]$AlphaDiff = 3,
+    [int]$BravoDiff = 3,
+    [int]$MapTimeoutSeconds = 420,
+    [int]$Width = 1720,
+    [int]$Height = 720,
+    [string]$Exe = 'H:\Unity Projects\Builds\LR2_HLI_Bench\Lead Rush II.exe',
+    [string]$ProfileJson = '',
+    [string]$Note = '',
+    [switch]$SkipEval
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+if (-not (Test-Path -LiteralPath $Exe)) { throw "Bench build not found: $Exe" }
+if (Get-Process -Name 'Lead Rush II' -ErrorAction SilentlyContinue) { throw 'A Lead Rush II player is already running; close it first.' }
+
+$pyExe = (& py -3 -c "import sys; print(sys.executable)" | Select-Object -First 1)
+$buildDir = Split-Path -Parent $Exe
+$benchProfile = Join-Path $buildDir 'Data\Profiles\human_behavior_fit.json'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $benchProfile) | Out-Null
+if ($ProfileJson) {
+    Copy-Item -LiteralPath (Resolve-Path -LiteralPath $ProfileJson).Path -Destination $benchProfile -Force
+}
+elseif (-not (Test-Path -LiteralPath $benchProfile)) {
+    Copy-Item -LiteralPath (Join-Path $root 'Data\Profiles\human_behavior_fit.json') -Destination $benchProfile -Force
+}
+
+$benchRoot = Join-Path $root "Logs\LR2_HLI3_Bench_$Tag"
+$telRoot = Join-Path $root "Logs\LR2_HLI3_Tel_$Tag"
+$hliDir = Join-Path $root 'Logs\LR2_HLI_SelfImprove'
+foreach ($d in @($benchRoot, $telRoot, $hliDir)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+
+# Snapshot the exact profile and bot code of this iteration.
+Copy-Item -LiteralPath $benchProfile -Destination (Join-Path $hliDir "${Tag}_profile.json") -Force
+$codeDir = Join-Path $hliDir "${Tag}_code"
+New-Item -ItemType Directory -Force -Path $codeDir | Out-Null
+foreach ($f in @('Assets\LR2\Runtime\AI\BotController.cs', 'Assets\LR2\Runtime\AI\TacticalBotBrain.cs',
+                 'Assets\LR2\Runtime\AI\HumanBehaviorProfile.cs', 'Assets\LR2\Runtime\AI\BotPerception.cs',
+                 'Assets\LR2\Runtime\AI\AdaptiveDifficultyTracker.cs', 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.cs')) {
+    Copy-Item -LiteralPath (Join-Path $root $f) -Destination $codeDir -Force
+}
+$exeInfo = Get-Item -LiteralPath $Exe
+"exe=$Exe`nexeWritten=$($exeInfo.LastWriteTime.ToString('s'))`ndataWritten=$((Get-Item (Join-Path $buildDir 'Lead Rush II_Data')).LastWriteTime.ToString('s'))`ngitHead=$(git rev-parse --short HEAD)`nnote=$Note" |
+    Set-Content -LiteralPath (Join-Path $hliDir "${Tag}_build.txt") -Encoding UTF8
+
+$started = Get-Date
+$i = 0
+$failed = @()
+foreach ($map in $Maps) {
+    $i++
+    $out = Join-Path $benchRoot ("M{0}_{1}" -f $i, $map)
+    $tel = Join-Path $telRoot ("Match{0:D2}" -f $i)
+    New-Item -ItemType Directory -Force -Path $out | Out-Null
+    New-Item -ItemType Directory -Force -Path $tel | Out-Null
+    $args = "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
+        "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
+        "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
+        "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures " +
+        "-logFile `"$out\player.log`""
+    $t0 = Get-Date
+    $p = Start-Process -FilePath $Exe -ArgumentList $args -WorkingDirectory $buildDir -PassThru
+    Write-Output ("[{0:HH:mm:ss}] {1} {2}: player pid {3}" -f $t0, $Tag, $map, $p.Id)
+    if (-not $p.WaitForExit($MapTimeoutSeconds * 1000)) {
+        Write-Output "  timeout after $MapTimeoutSeconds s: stopping pid $($p.Id)"
+        Stop-Process -Id $p.Id -Force
+        $failed += $map
+    }
+    Start-Sleep -Seconds 2
+    $meta = Get-ChildItem -Path $tel -Recurse -Filter 'Meta_*.json' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $exc = (Select-String -Path "$out\player.log" -Pattern 'Exception' -SimpleMatch -ErrorAction SilentlyContinue | Measure-Object).Count
+    if (-not $meta) { $failed += $map; Write-Output "  no telemetry for $map" }
+    else {
+        $m = Get-Content -LiteralPath $meta.FullName -Raw | ConvertFrom-Json
+        Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,
+            $m.durationSeconds, $m.measuredSampleHz, $m.counts.ticks, $exc, ((Get-Date) - $t0).TotalMinutes)
+    }
+}
+Write-Output ("[{0:HH:mm:ss}] bench finished in {1:N1} min; maps without telemetry: {2}" -f (Get-Date), ((Get-Date) - $started).TotalMinutes, ($failed -join ', '))
+
+if (-not $SkipEval) {
+    $ErrorActionPreference = 'Continue'
+    & $pyExe -u -W ignore Tools/hli3_eval.py bench --tel $telRoot --tag $Tag --note "$Note" 2>&1 | ForEach-Object { "$_" } | Tee-Object -Variable evalLines
+    $evalExit = $LASTEXITCODE
+    $evalLines | Set-Content -LiteralPath (Join-Path $hliDir "${Tag}_hli3_eval.txt") -Encoding UTF8
+    $ErrorActionPreference = 'Stop'
+    if ($evalExit -ne 0) { throw "HLI v3 evaluator exited with code $evalExit" }
+}

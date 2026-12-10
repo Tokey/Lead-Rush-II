@@ -129,7 +129,12 @@ namespace LR2.EditorTools
         {
             ConfigureBuildIdentity();
             EditorUserBuildSettings.buildScriptsOnly = false;
-            const string outExe = "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
+            string outExe = "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
+            // -lr2BuildOut "<folder>/Lead Rush II.exe" (12-10): build straight into the developer's play folder or a bench copy.
+            // Unity only replaces the exe and the *_Data folder, so the Data/ (logs, profiles) next to the exe is kept.
+            var cli = Environment.GetCommandLineArgs();
+            int outIdx = Array.IndexOf(cli, "-lr2BuildOut");
+            if (outIdx >= 0 && outIdx + 1 < cli.Length && !string.IsNullOrWhiteSpace(cli[outIdx + 1])) outExe = cli[outIdx + 1];
             var scenes = Array.FindAll(EditorBuildSettings.scenes, s => s != null && s.enabled && File.Exists(s.path));
             var scenePaths = Array.ConvertAll(scenes, s => s.path);
             Directory.CreateDirectory(Path.GetDirectoryName(outExe));
@@ -144,6 +149,19 @@ namespace LR2.EditorTools
             var report = BuildPipeline.BuildPlayer(opts);
             bool ok = report != null && report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
             Debug.Log($"[LR2] Windows Build result={report?.summary.result} size={report?.summary.totalSize} errors={report?.summary.totalErrors} -> {outExe}");
+            if (ok)
+            {
+                // B206: ship the fitted TOKEY FIT profile next to the exe (HumanBehaviorProfileLoader reads <exe dir>/Data/Profiles
+                // first). Without it a fresh build silently falls back to the compiled defaults, as the 12-10 2aiA session did.
+                string fit = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Data", "Profiles", "human_behavior_fit.json");
+                if (File.Exists(fit))
+                {
+                    string dstDir = Path.Combine(Path.GetDirectoryName(outExe) ?? ".", "Data", "Profiles");
+                    Directory.CreateDirectory(dstDir);
+                    File.Copy(fit, Path.Combine(dstDir, "human_behavior_fit.json"), true);
+                    Debug.Log($"[LR2] Copied fitted profile -> {dstDir}");
+                }
+            }
             return ok;
         }
 
@@ -247,7 +265,7 @@ namespace LR2.EditorTools
         [MenuItem("LR2/Configure Build Icon & Version", priority = 35)]
         public static void ConfigureBuildIdentity()
         {
-            PlayerSettings.bundleVersion = "12.07.26.1";
+            PlayerSettings.bundleVersion = "12.10.26.2";
             EditorUserBuildSettings.buildScriptsOnly = false;
             const string iconPath = "Assets/LR2/UI/Icons/LR2_AppIcon.png";
             Directory.CreateDirectory(Path.GetDirectoryName(iconPath));

@@ -150,6 +150,9 @@ namespace LR2.World
 
         private IEnumerator Frames(string prefix, int count, float interval)
         {
+            // HLI v3 benches (12-10): -lr2NoCaptures skips every screenshot burst. Each full-window PNG (~8 MB) stalls frames
+            // while the bots are being measured, and the HLI benches only need the telemetry.
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoCaptures") >= 0) yield break;
             for (int i = 0; i < count; i++)
             {
                 yield return Shot($"{prefix}_{i:000}");

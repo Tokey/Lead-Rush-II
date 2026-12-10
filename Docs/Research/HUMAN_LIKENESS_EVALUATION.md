@@ -283,3 +283,12 @@ To continue the loop, Iter22-26 each used four visible 120-second AI-vs-AI bench
 The active profile has been restored to the saved Iter17 fit. Among reruns against the current code, Iter23 is the best result (80.89%). Iter24-26 improved individual pillars but did not improve the combined score. The `HLI_2 >= 90%` target remains open.
 
 The exact biological gate in `compute_hli_v2` is `exp(-3 * max(0, p_sub140_candidate - p_sub140_reference) - 2 * lin_pen)`. `lin_pen` is only nonzero for the DumbRobotic linear-flick penalty. It is not a fixed `0.08 - f_sub140` threshold.
+
+<a id="hli-v3"></a>
+## 11. Dec 10: HLI v3, every behaviour domain, calibrated on the player's own matches
+
+The new session `5_Tokey_2aiA` (12 blind matches, current gunplay, ~150 Hz) is now the main reference, with `3hjH` and `Rq4f` at half weight (gunplay measures use 2aiA only). HLI v3 scores **242 measures in 14 domains** (look-around, movement, positioning, flicks, tracking, timing, recoil, fire discipline, engagements, range bands, tactics, outcomes, rhythm, high-rate flicks) on 2-minute segments, after resampling every log to 40 Hz so frame rate cannot decide the score. Tolerances are calibrated so the player's **own** unseen matches score as human: **95.6** on average (2aiA 96.4, 3hjH 94.8), while bots in his matches score 0-21 and the per-match bot score follows his blind ratings (Spearman 0.76). A LightGBM classifier on 10 s windows is the second judge.
+
+- Method, equation and validation: [HLI_v3/HLI_V3_METHOD.md](HLI_v3/HLI_V3_METHOD.md)
+- All 242 measures with meanings, the player's values and the latest bench: [HLI_v3/FEATURES.md](HLI_v3/FEATURES.md)
+- Every bench iteration (pushed after each run): [HLI_v3/ITERATIONS.md](HLI_v3/ITERATIONS.md)
