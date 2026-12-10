@@ -51,7 +51,7 @@ CAT_WEIGHT = {"biomech": 1.5, "skill": 1.0, "context": 0.7, "style": 1.0, "rare"
 # ---------------------------------------------------------------------------------------------------- feature spec
 
 PROB = {
-    "A_still", "A_fast", "A_yaw_share", "A_sprint_still", "A_look_move_gt45", "A_yaw_cover10",
+    "H_tap_share", "A_still", "A_fast", "A_yaw_share", "A_sprint_still", "A_look_move_gt45", "A_yaw_cover10",
     "B_still", "B_walk", "B_sprint", "B_sprint_roam", "B_crouch", "B_prone", "B_air", "B_strafe_share", "B_fwd_share",
     "B_back_share", "B_ads_move", "B_ads",
     "C_cover_near", "C_wall_near", "C_ray_short", "C_high_share", "C_camp",
@@ -65,7 +65,8 @@ PROB = {
     "K_death_reload", "K_death_sprint", "K_death_ads",
     "L_acc", "L_hs", "M_stay", "M_sprint_fire", "M_fire_reload", "M_still_move", "M_sprint_ads",
 }
-PROB_PREFIX = ("B_key_", "J_share_", "J_ads_", "J_acc_")
+PROB_PREFIX = ("B_key_", "J_share_", "J_ads_", "J_acc_", "J_tap_")
+SIGNED_PREFIX = ("J_aimv_",)   # f2: crosshair height vs chest by range, degrees, either sign
 SIGNED = {
     "A_pitch50", "A_psd_slope", "E_bias_yaw", "E_bias_pitch", "E_err_dist_slope", "E_track_gain",
     "D_ms_slope", "D_ms_icpt", "D_dur_slope", "D_fitts_b", "D_fitts_a", "G_gain", "G_drift_slope", "G_comp_onset",
@@ -96,7 +97,7 @@ def feature_spec(cols: list[str]) -> pd.DataFrame:
         dom = c[0]
         if c in PROB or c.startswith(PROB_PREFIX):
             tr = "logit"
-        elif c in SIGNED:
+        elif c in SIGNED or c.startswith(SIGNED_PREFIX):
             tr = "id"
         else:
             tr = "log"

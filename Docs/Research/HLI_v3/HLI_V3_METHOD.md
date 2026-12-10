@@ -102,6 +102,66 @@ Stable across all three sessions (2aiA / 3hjH / Rq4f), so it is a trait, not a o
 - *v1 (v3i02, 46.8):* pans with lognormal sizes, an Ornstein-Uhlenbeck drift between pans and a look offset that followed the run direction. The player watched it and saw two problems the numbers had missed. The bots "randomly look and aim at walls", because the offsets ignored geometry. And they look "like playing on a controller": a smooth constant-rate drift, with a view that rotates along with the path, is what a thumbstick does.
 - *v2 (v3i03 on):* the view moves only in discrete movements (pans and corrections, minimum-jerk with a random time-warp, peaks on the player's main sequence) separated by lognormal rests, and stays fixed in the world in between, as with a mouse. Each pan target is chosen by ray-casting 16 directions plus the threat direction and straight ahead. Each is scored by ln(1 + sightline), minus the offset from the run direction / 60°, minus 0.6 × turn / 90°, minus 4 for a wall under 2 m, plus 1.2 for the threat direction, and then softmax-sampled. Corrections re-aim at the chosen point, so they also follow parallax while moving. Turns over 100° are two swipes with a 80-150 ms mouse lift. About 5 look-behinds a minute. Pans carry the measured dy (Laplace ∝ √size, down bias, 2.2 % bow). The sprint scan stays within ±30° of the run direction. Every number is a profile field, so the loop tunes it without a rebuild.
 
+## Gunplay and movement by range (user 18:20 and 18:30, for v3i04)
+
+Two user observations from watching the v3i03 bench. First, "the bot is shooting a bit below where I shoot". Second, "look at my tap firing by distance, how long I hold it down". Both were checked on 2aiA (12 matches, 150 Hz). The aim-height check was repeated by an independent 2-agent cross-check (a code audit and a separate data loader), which agreed.
+
+**Aim height.** Crosshair height against the target's chest centre at the first shot of each press, and hit height above the victim's feet:
+
+| Range | Player: crosshair vs chest | Player: hit height | Player: leg hits | v3i01 bots: hit height | v3i02 bots: hit height (leg hits) |
+|---|---|---|---|---|---|
+| 0-8 m | +0.01 m | 1.13 m | 10 % | 1.04 m | 1.02 m |
+| 8-15 m | -0.04 m | 1.12 m | 18 % | 1.09 m | 0.87 m (43 %) |
+| 15-25 m | -0.18 m | 1.02 m | 31 % | 1.09 m | 0.94 m (41 %) |
+| 25-40 m | -0.32 m | 0.91 m | 40 % | 1.11 m | 0.79 m (53 %) |
+| 40+ m | -0.65 m | 1.01 m | - | 1.17 m | 0.89 m |
+
+The player's crosshair is on the chest up close and drifts lower with range, by about 0.016 m per metre past ~10 m. Later shots of a spray stay at the same height, which means full recoil pull-down. The old bot rule was a per-bot bias, 2.35° low with an sd of 3° between bots, applied at every range at full size in hip fire. From v3i02 its ADS share was 0.5, and those bots hit 0.1-0.25 m lower than the player at 8-40 m. A third of them were aiming at the legs. The code audit found no difference in the bullet path itself: the bullet origin, spread and recoil are the same for bots and the player.
+*Model (`aimLow*`):* the aim sits aimLowFarDeg × max(0, 1 − aimLowDistM / d) below the chest, with 0.92° and 10 m (0.12° at 11.5 m, 0.46° at 20 m, 0.63° at 32 m, 0.74° at 50 m), plus a fresh Gaussian of 0.35° per target.
+
+**Trigger presses.** Every press of the fire button was timed from the trigger state (1089 presses that fired):
+
+| Range | Presses | Taps (held < 0.25 s) | Median hold | Rounds per press | Sprays of 8+ | Next click after a tap | ADS |
+|---|---|---|---|---|---|---|---|
+| 0-8 m | 108 | 19 % | 0.86 s | 9.6 | 57 % | 60 ms | 22 % |
+| 8-15 m | 163 | 35 % | 0.65 s | 7.7 | 44 % | 76 ms | 74 % |
+| 15-25 m | 210 | 35 % | 0.70 s | 8.9 | 48 % | 54 ms | 89 % |
+| 25-40 m | 387 | 64 % | 0.13 s | 5.4 | 23 % | 56 ms | 98 % |
+| 40+ m | 221 | 84 % | 0.12 s | 2.9 | 8 % | 58 ms | 97 % |
+
+The player has two press types:
+- **Tap:** held a steady ~0.114 s (p5 83 ms, p25 105 ms, p75 124 ms, p95 170 ms), giving 1-2 rounds.
+- **Spray:** held ~1 s (geometric mean 0.75-1.1 s, log-sd 0.5-0.8).
+
+Taps come in strings: after a tap the next click follows within 0.4 s 55-77 % of the time, with a median gap of 49 ms (p25 41 ms, p90 112 ms). A string is about 2.8 taps long on average. The gun's fire-rate cap still applies to each new press, so tapping never out-shoots full auto. What it buys is a fresh, small first kick each time.
+
+The tap share follows a logistic in range: 0 + 1 / (1 + exp(−(d − 24.5) / 14)). The v3i02 bots held about 0.5 s at every range (taps 1-10 %) and waited 0.2-0.9 s between bursts. Their single-shot bursts (9.5 % vs the player's 0) were isolated taps after long pauses.
+*Model (`pressModel`):* each press is a tap or a spray drawn from that logistic. The hold is lognormal (0.114 s, sd 0.20, or 1.0 s, sd 0.60) and ends on time; the gun's rate decides the rounds. The next press follows after 55 ms (sd 0.7) after a tap, or 0.10 s (sd 1.1) after a spray. A press does not re-roll ADS, stop-to-shoot or the trigger delay. The trigger-release lag (0.16 s) now applies only when something cuts a press short.
+
+**ADS by range.** Share of presses fired aiming down sights:
+
+| Range | 0-3 m | 3-5 | 5-7 | 7-9 | 9-12 | 12-15 | 15-20 | 20-30 | 30+ |
+|---|---|---|---|---|---|---|---|---|---|
+| ADS | 6 % | 15 % | 19 % | 55 % | 77 % | 78 % | 83 % | 95 % | 98 % |
+
+The fitted logistic has a ceiling of 0.97, a slope of 0.275 per metre and a midpoint of 8.5 m. The bots' midpoint was 4 m, so they aimed down sights about twice as often as the player at 0-8 m.
+
+**Movement keys and where the view points.** Measured while moving at more than 1.5 m/s with no enemy in view: the angle between the run direction and the view, and the keys held.
+
+| | Player sprinting | Player walking | v3i03 bot sprinting | v3i03 bot walking |
+|---|---|---|---|---|
+| Share of moving time | 37 % | 63 % | 41 % | 59 % |
+| Median look-vs-run angle | 36° | 74° | 3° | 12° |
+| W only | 41 % | 19 % | 72 % | 53 % |
+| W+A or W+D (diagonal) | 59 % | 26 % | 28 % | 19 % |
+| A or D only (strafe) | - | 39 % | - | 15 % |
+| S (backing up) | - | 10 % | - | ~3 % |
+
+Sprinting only needs forward input above 0.35, so W+A sprinting is allowed. The player sprints on the diagonal more than half the time, and when walking he strafes or backs up half the time. The view therefore sits at multiples of 45° from the run direction: in 15° bins, sprint 0.38 / 0.08 / 0.19 / 0.34 for 0-60°, and walk peaks at 0°, 45°, 90° and 180°.
+*Model (`scanOffsetPrior*`):* the pan score's linear offset penalty is replaced by 0.6 × ln(the player's time share of that offset bin), with separate sprint and walk tables. The sprint cap goes from 30° to 60°, and backing up no longer forces a pan back to the front.
+
+All of these tables are regenerated for the player and any bench by `Tools/hli3/by_range.py` into [BY_RANGE.md](BY_RANGE.md) (`cd Tools && py -3 -m hli3.by_range --bench v3i03 v3i04`). On v3i03 it confirms the user's observation. At the first shot of a burst the bots' crosshair sat 0.27, 0.44 and 0.78 m below the chest at 8-15, 15-25 and 25-40 m; the player's sat 0.04, 0.18 and 0.32 m below. Their leg hits were 39-52 %, and after a tap they waited ~0.4 s where the player waits ~50 ms.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
