@@ -241,6 +241,8 @@ An audit of [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experime
 
 ### A. Recursive Self-Improvement Results (`4_Tokey_3hjH`, immutable `compute_hli_v2`)
 
+> **Dec 10 note:** the `95.53%` split-half ceiling quoted in this archive compares interleaved samples of the same matches. The fair ceiling, whole matches against the other matches, is `73.91%`; see [Section 10](#10-dec-10-is-90-a-fair-target-human-ceiling-matched-halves-and-run-to-run-noise).
+
 Using [`Tools/analyze_tokey_profile.py`](../../Tools/analyze_tokey_profile.py) and [`Tools/eval_hli_v2_sim.py`](../../Tools/eval_hli_v2_sim.py) across 4 combat maps (`Saltworks`, `Foundry`, `Deadsector`, `TestRange`), recursive iteration pushed **`HumanFitted` (`TOKEY FIT`)** from **`74.86%`** (`iter9`) to **`79.92%` at `iter15`** (the Dec 7 then-current peak; `gate = 1.000`, **2s C2ST fooled `86.9%` / `AUC = 0.566`** vs Tokey's own split-half ceiling `95.53%`):
 - **`BotPerception` foveal/peripheral cone split (`iter15` breakthrough):** Center foveal vision (`<= 24°` acquires rapidly at `rate = 20/s`) paired with a distance- and speed-weighted peripheral ramp (`24–55°`) eliminated robotic off-angle snaps and improved `C2ST` to `86.9%` (`recoil = 96.7%`, `pullGain = 0.628` vs ref `0.620`; `timing = 83.7%`, `<140 ms = 29.32%` vs `30.81%`; `spatial = 80.1%`; `ADS = 27.87%` vs `27.58%`).
 - **Why `79.92%` instead of `85–90%+` yet:** The single `4_Tokey_3hjH` session (`12` matches skewed toward `TestRange`) bounds cross-map sprint variance (`18.89%` vs `12.18%`) and flick duration (`0.153s` vs `0.126s`); collecting broader multi-map human logs will narrow the remaining gap cleanly.

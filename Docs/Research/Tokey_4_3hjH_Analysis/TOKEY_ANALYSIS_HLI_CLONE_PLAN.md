@@ -3,6 +3,8 @@
 **Dataset Analyzed:** `H:\Unity Projects\Builds\Lead Rush 2\Data\Logs\Experiments\4_Tokey_3hjH` (`12` blind Free-For-All matches across `LR2_Saltworks`, `LR2_Deadsector`, `LR2_Foundry`, and `LR2_TestRange`, uncapped 1:1 FPS sampling `100.9–162.5 Hz`, `6,248` human shots + `1,356` hits + `673` logged human flicks)  
 **Machine-Readable Metrics:** [`tokey_4_3hjH_metrics.json`](tokey_4_3hjH_metrics.json) · **Generator Script:** [`Tools/analyze_tokey_profile.py`](../../../Tools/analyze_tokey_profile.py)
 
+> **Dec 10 correction:** the `95.53` self-ceiling below splits samples inside the same matches, so both halves share the same seconds of play. Scoring whole matches against the other matches (6 against 6, three splits, both directions) gives the human **73.91** (range 66.12-83.19; 79.18 without the sub-140 ms gate). Use that as the ceiling; see [Section 10 of the evaluation doc](../HUMAN_LIKENESS_EVALUATION.md#10-dec-10-is-90-a-fair-target-human-ceiling-matched-halves-and-run-to-run-noise).
+
 ---
 
 ## 1. Executive Summary of Telemetry (`4_Tokey_3hjH`)

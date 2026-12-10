@@ -1,5 +1,5 @@
 {
-  "sourceSession": "4_Tokey_3hjH_tokey_fit_v17",
+  "sourceSession": "4_Tokey_3hjH_tokey_fit_v17 | iter29 honest large-flick overshoot (F4)",
   "fittedAtUtc": "2026-12-07T22:00:00+00:00",
   "humanSamplesUsed": 28774,
   "fittsA": 0.098,
@@ -39,7 +39,7 @@
   "stillDeadzoneDeg": 1.38,
   "stillHoldMedianSec": 0.28,
   "stillHoldSigma": 0.58,
-  "offCombatDeadzoneDeg": 6.60,
+  "offCombatDeadzoneDeg": 6.6,
   "offCombatStillHoldMedianSec": 0.64,
   "trackingLagSec": 0.14,
   "trackingVelMatch": 0.62,
@@ -51,24 +51,25 @@
   "keyReleaseLeadSec": 0.16,
   "aimHeightOffsetDeg": 2.35,
   "aimHeightOffsetSdDeg": 3.05,
-  "offCombatPitchDownDeg": 4.20,
+  "offCombatPitchDownDeg": 4.2,
   "offCombatPitchSdDeg": 2.9,
   "idleBoutMedianSec": 0.64,
   "idleBoutMaxSec": 3.0,
   "hurtStrafeFlipProb": 0.26,
   "hurtCrouchProb": 0.0,
-  "sprintShareNoCombat": 0.90,
+  "sprintShareNoCombat": 0.9,
   "jumpRatePerMin": 1.6,
   "slideRatePerMin": 0.35,
   "grenadeRatePerMin": 6.45,
-  "adsLeadSigma": 0.50,
+  "adsLeadSigma": 0.5,
   "headshotProb": 0.12,
   "quantizeWasdInput": true,
   "tierScale": [
     0.48,
-    0.80,
+    0.8,
     0.95,
-    1.00,
+    1.0,
     1.42
-  ]
+  ],
+  "largeFlickWhipScale": 0.15
 }

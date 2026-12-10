@@ -109,7 +109,9 @@ code { font: 500 12.5px var(--mono); background: var(--raised); padding: 1px 5px
       <p class="mode-math"><code>HLI_2 = gate * 100 * (sum(w_i * s_i) / 100)^0.92</code> where <code>w = [0.14 spatial, 0.18 flick, 0.16 aim, 0.12 recoil, 0.14 timing, 0.12 tactics, 0.14 c2st]</code> and <code>gate = exp(-3*max(0, p_sub140_candidate - p_sub140_reference) - 2*lin_pen)</code>.</p>
     </div>
     <div class="controls" id="hliPresets">
-      <button type="button" data-p="self">Tokey Self (95.53%)</button>
+      <button type="button" data-p="fair">Tokey vs his other matches (73.9%)</button>
+      <button type="button" data-p="self">Tokey, interleaved samples (95.53%, not a fair ceiling)</button>
+      <button type="button" data-p="i28">Iter28 control rerun (80.41%)</button>
       <button type="button" class="active" data-p="v15">Archived TOKEY FIT v15 (79.92%)</button>
       <button type="button" data-p="v9">Before Loop iter9 (74.86%)</button>
       <button type="button" data-p="res">RESEARCH Bot (55.45%)</button>
@@ -124,9 +126,9 @@ code { font: 500 12.5px var(--mono); background: var(--raised); padding: 1px 5px
         </div>
         <div id="hliBreakdown" style="font:500 12.5px/1.6 var(--mono);color:var(--muted)"></div>
         <div class="box" style="background:var(--panel);font-size:13px;">
-          <b style="color:var(--cyan);">Why didn't it reach 90% on 4_Tokey_3hjH yet?</b>
-          <span class="mode-g6">Your current dataset only has 12 matches weighted toward TestRange, so sprint shares (18.9% vs 12.2%) and flick duration distributions still differ slightly across combat maps. Recording more matches across Saltworks, Foundry, Deadsector &amp; TestRange gives the fitter direct examples to close that gap toward 85–90%+!</span>
-          <span class="mode-math">Three remaining residuals cap <code>v15</code>: <code>flick = 67.4%</code> (dur 0.126s vs 0.153s, over 0.52&deg; vs 1.54&deg;), <code>tactics = 65.2%</code> (sprint 12.18% vs 18.89%), and <code>aim = 73.2%</code>. With uniform human play across all 4 arenas, distribution variance shrinks cleanly toward the <code>95.53%</code> split-half noise ceiling.</span>
+          <b style="color:var(--cyan);">Why not 90%? Because the human does not reach it either (Dec 10).</b>
+          <span class="mode-g6">We scored your own matches against your other matches: 6 of your 12 matches against the other 6, split three different ways. You get 73.9% on average (66&ndash;83%). The old 95.53% compared your play with itself second by second, which no bot can ever do. Scored on the same halves, the fitted bot gets 76&ndash;79%, about the same as you. A 90% score would mean the bot matches you better than you match yourself.</span>
+          <span class="mode-math">Fair ceiling = mean HLI_2 over 6 whole-match splits of <code>4_Tokey_3hjH</code> (even/odd, first/last six, map-balanced; each in both directions): <code>73.91</code> (SD 6.63, range 66.12&ndash;83.19; <code>79.18</code> without the sub-140&nbsp;ms gate, which fires on the human's own half-to-half spread). Matched halves, bot scored against the same 6-match reference halves: iter27 <code>76.45</code>, iter28 <code>78.59</code>, human <code>73.91</code>. Run-to-run spread since iter15: <code>79.9 &plusmn; 2.1</code> (13 runs), so Iter17's 84.22 is the top of the noise.</span>
         </div>
       </div>
     </div>
@@ -242,6 +244,8 @@ code { font: 500 12.5px var(--mono); background: var(--raised); padding: 1px 5px
   ];
   const PRESETS = {
     self: { spatial: 94.0, flick: 95.1, aim: 95.6, recoil: 96.4, timing: 94.2, tactics: 93.8, c2st: 98.4, gate: 1.000 },
+    fair: { spatial: 72.2, flick: 82.0, aim: 77.2, recoil: 94.8, timing: 82.0, tactics: 53.3, c2st: 79.6, gate: 0.933 },
+    i28:  { spatial: 78.8, flick: 71.9, aim: 77.4, recoil: 96.1, timing: 87.1, tactics: 62.1, c2st: 81.2, gate: 1.000 },
     v15:  { spatial: 80.08, flick: 67.41, aim: 73.22, recoil: 96.73, timing: 83.71, tactics: 65.19, c2st: 86.89, gate: 1.000 },
     v9:   { spatial: 72.5, flick: 64.1, aim: 71.0, recoil: 93.2, timing: 79.4, tactics: 62.0, c2st: 78.2, gate: 1.000 },
     res:  { spatial: 69.6, flick: 48.7, aim: 68.4, recoil: 86.8, timing: 68.6, tactics: 8.8,  c2st: 15.3, gate: 1.000 },

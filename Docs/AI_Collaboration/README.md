@@ -32,7 +32,7 @@ flowchart LR
     C["Claude Code<br/>claude-opus-5-5<br/>rig, core & reviews"]
     G["Antigravity ('Gemini', Lead)<br/>hydrogen/argon/opus/neon/carbon<br/>AI, UI, maps, audio, Spectate & orchestration"]
     P["GitHub Copilot<br/>gpt-5.6-luna<br/>specs, pose QA, R35/logs/deck handoff"]
-    X["OpenAI Codex<br/>gpt-6<br/>B56 token audit, B57 QA & cross-review"]
+    X["OpenAI Codex<br/>gpt-6 / gpt-6-luna<br/>B56 token audit, B57 QA, HLI iter22-26"]
     B[("AGENT_COORDINATION.md<br/>Protocol v3 board")]
     U["Unity 6000.5.0f1<br/>1 lock + ParallelWorker"]
     GH[("GitHub<br/>Tokey/Lead-Rush-II")]
@@ -301,19 +301,33 @@ Later on 2026-12-02, Gemini (`gemini-4-neon-xhigh`) audited Copilot's commits, f
 
 All runtime gates then passed live in Unity (`LR2VerificationAndMediaSuite`, `validate_telemetry_schema.py --all`, `LR2BotHudAudit`, `LR2BuildPipeline.BuildWindowsPlayerBatch`): all three telemetry folders validated at `schemaVersion: 4`, a live 42 s Saltworks `AI vs AI` bench measured **HumanLike `90.2%` HLI** (`0.62` K/D, `34.3%` acc) vs **DumbRobotic `54.2%` HLI** (`1.60` K/D, `32.1%` acc, `179` recoil shots), `LR2BotHudAudit` passed `11/11` functional checks with `0` game runtime errors (only external Unity Editor OAuth/UnityConnect errors appeared in Editor logs), and `Lead Rush II.exe` (`1,569,523,212` bytes) built with `0` errors.
 
+### 12. Gemini alone, then Codex, then one agent takes over everything (2026-12-07 to 12-10)
+
+On Dec 7 Gemini worked alone for most of the day. Its transcript shows two models: `gemini-4-neon-xhigh` for the morning batch (`B195`: spectate and killcam parity, schema 5 telemetry, the Aim Lab, sights, recoil) and `gemini-4-hydrogen-xhigh` for most of the rest (`B196`-`B199`: hit feedback and the grenade indicator, the human bot subtypes, the 5-tier ladder, the adaptive spectrum, the Turing test mode, and HLI iterations 1-21). The board and the commit text named neon for all of it. On Dec 9 the developer handed the HLI loop to Codex, which ran five more four-map iterations (iter22-26) on `gpt-6-luna`; its board entries say `gpt-6`. Codex's helper for editing the HLI pages split text on a literal "`r?`n", so two pages were overwritten with the text of a single edit (`D159`). Nothing from Dec 7-9 was committed.
+
+On Dec 10 the developer asked Claude to take every open task from everyone, read Codex's logs and then Gemini's, push, and update everything. Claude read both agents' session logs and ran two read-only reviewers (one on the HLI loop, one on gameplay and the Turing mode). They found 19 defects (`D159`-`D177`); Claude fixed 17, restored the two pages, and pushed the Dec 2-10 work (`13af435`). The biggest finding was about the target itself. The developer's own matches, scored against his other matches, reach 73.9 on average, so `HLI_2 >= 90%` sat above the human's own level, and the loop's best runs were the top of its run-to-run noise (79.9 +/- 2.1 since iter15). Two bot behaviours had also been tuned to measurement artefacts (`D173`).
+
+ITER_OUTCOME
+
+Two lessons for the protocol:
+- **Take the model from the session log, not the signature.** Both agents' self-reported models were wrong. The ledgers now use the models in the transcripts.
+- **Measure the ruler before tuning against it.** Twenty-one iterations chased a ceiling computed from interleaved samples of the same seconds. A whole-match split takes minutes to compute and changes what "better" means.
+
 ## Who did what
 
 | Agent | Model | When | Main contributions |
 |---|---|---|---|
-| Claude Code | `claude-opus-5-5` | 11-16 11:19 to 11-17 13:02; 13:11 to 18:13; 23:01 to 11-20; 11-26 to 11-29 | Builder-based project structure, Kinemation animation setup, full-body first person (retarget + eye lock), the HumanPose root cause, reload bridge, recoil/TTK, Hor+ FOV, tactical reload, camera shake, the board and its protocol, reviews; 11-26 to 11-29: QA of the 11-24 work, faster ADS, sight clearance (`B180`), killcam flinch (`B182`), the developer-fit analysis and design (`B183`) |
+| Claude Code | `claude-opus-5-5` | 11-16 11:19 to 11-17 13:02; 13:11 to 18:13; 23:01 to 11-20; 11-26 to 11-29 | Builder-based project structure, Kinemation animation setup, full-body first person (retarget + eye lock), the HumanPose root cause, reload bridge, recoil/TTK, Hor+ FOV, tactical reload, camera shake, the board and its protocol, reviews; 11-26 to 11-29: QA of the 11-24 work, faster ADS, sight clearance (`B180`), killcam flinch (`B182`), the developer-fit analysis and design (`B183`); 12-10: took over every open task, review of the Dec 7-9 work (`D159`-`D177`, 17 fixed), HLI fairness (fair human ceiling, matched halves, run-to-run noise) and iter27-30, Dec 10 docs and push (`B203`-`B205`) |
 | Antigravity | "argon" (`gemini-pro-orchestrator-g1-pro` + `gemini-flash-worker-agy`), some `gemini-4-hydrogen` | 11-16 23:44 to 11-17 12:32 | Night shift: new maps, clipping and destructible props, UI, notes for Claude (**328,626,002 exact tokens**) |
 | Antigravity | `claude-opus-5-5-high` / `medium` | 11-17 13:12 to 13:30, 22:28 to 22:51 | Bridge runs, map preview capture, a few hard tasks late in the evening (**18,664,990 exact tokens** combined) |
 | Antigravity | `gemini-4-hydrogen` / `hydrogen-high` | 11-17 13:30 to 11-18; 11-23 | Hit feedback, map fixes, README and pushes, QA bot, music, weather, loading screen, build-crash fix, quota fallback (**390,836,832 exact tokens** combined) |
 | Antigravity | `orchestrator-neon` | 11-18 20:09–22:09; 11-22 14:30–15:48 | Robot rig transition (`B136`), `11.22.26.1` audio/clouds/killcam polish, cross-review of `B136d–e` (`G50–G59` + `G51b`, **99,571,136 exact tokens**) |
-| Antigravity | `gemini-4-neon-xhigh` | 11-18 19:39–20:05; 11-23–11-24; 11-29–12-02 | SWAT mirror (`B137`), Volumetric Clouds, `Lead Rush II` rename, live Groq `M1–M8` study, `Skirmish`/`Experiments` lobby, telemetry `v3`/`v4` + `HLI`/`C2ST`, Bot debug HUD (`B181`, `B185`), Eye View parity (`B186`), `B183` bot fitting, `12-02` Copilot audit + `D157`/`D158` fixes + presentation/gameplay GIFs (**494,958,901 exact tokens**) |
+| Antigravity | `gemini-4-neon-xhigh` | 11-18 19:39–20:05; 11-23–11-24; 11-29–12-02 | SWAT mirror (`B137`), Volumetric Clouds, `Lead Rush II` rename, live Groq `M1–M8` study, `Skirmish`/`Experiments` lobby, telemetry `v3`/`v4` + `HLI`/`C2ST`, Bot debug HUD (`B181`, `B185`), Eye View parity (`B186`), `B183` bot fitting, `12-02` Copilot audit + `D157`/`D158` fixes + presentation/gameplay GIFs (**494,958,901 exact tokens**); 12-07 morning: `B195` (spectate/killcam parity, schema 5 telemetry, Aim Lab, sights, recoil; tokens not yet counted) |
 | Antigravity | `gemini-4-carbon-high` | 11-24 14:00–23:03; 12-02 03:23–04:57 | `11.24.26.2` (`G80`), `11.24.26.3` (`G81`: 6-optic selector, reload/pitch polish, rating slider), `12-02` Neon/Carbon audit (`B187`), voice guide (`B192`), `B66` ratings (`B193`), initial `B190`/`B191` handoffs (**102,492,051 exact tokens**) |
+| Antigravity | `gemini-4-hydrogen-xhigh` | 12-02 to 12-03 (`B195` spec); 12-07 | `B196`-`B199`: hit feedback and grenade indicator, human bot subtypes, 5-tier ladder, adaptive spectrum; the Turing test mode (`B202`); HLI iterations 1-21 (iter17 84.22%) (tokens not yet counted) |
 | GitHub Copilot | `gpt-5.6-luna` | 11-17 23:12–11-18 02:40; 12-02 03:30–06:49 | Pain/death voices (`B12`), weapon laser (`B13`), specs (`B42–B60`), pose QA; resumed `12-02` for `B183 R35`, `B188` validator/docs, `B189` appendix, `B190` Spectate/v4, `B191` deck draft, `145` peer-B ratings (**80,727,124 SDK tokens** `12-02` + `30.55M` Nov est.) |
 | OpenAI Codex | `gpt-6` | 11-18 01:54 onwards | 4-agent token/limit telemetry (`B56`), independent known-bad QA assertions (`B57`), 390-leaf realism backlog (`B61`), pre-rated task difficulty rubric (`B66a`), heat-haze/laser/TDM/ADS-FOV fixes (`B67a`/`B68a`/`B69`/`B70`), Kinemation ADS / smoke / weapon-cadence tuning (`B87`/`B91`/`B107`), `D39` review catch |
+| OpenAI Codex | `gpt-6-luna` | 12-09 | HLI iterations 22-26 (best rerun iter23 80.89%), evaluation doc Section 9; its page-editing helper overwrote two HLI pages (`D159`); nothing committed |
 
 ## Quality: which model produced what quality of work
 

@@ -53,6 +53,18 @@ if (Get-ProjectUnity) {
     throw 'A Unity process for this project is already running. Close it (or wait for the other agent) first.'
 }
 
+# Resolve the evaluator's python.exe once, before the 12-minute benchmark, and check it has numpy and scipy.
+# (12-10: at the end of iter29 the 'py -3' launcher started an interactive Python instead of the script, so the
+# evaluator never ran; calling python.exe directly avoids the launcher at evaluation time.)
+$pyExe = $Python
+if (-not $SkipEval) {
+    if (-not $pyExe) { $pyExe = (& py -3 -c "import sys; print(sys.executable)" | Select-Object -First 1) }
+    if (-not $pyExe -or -not (Test-Path -LiteralPath $pyExe)) { throw "No python.exe found for the evaluator (got '$pyExe'); pass -Python." }
+    & $pyExe -c "import numpy, scipy" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "$pyExe cannot import numpy and scipy; pass -Python." }
+    Write-Output "[$(Get-Date -Format HH:mm:ss)] evaluator python: $pyExe"
+}
+
 $benchRoot = Join-Path $root "Logs\LR2_OldVsNew_$Tag"
 $telRoot = Join-Path $root "Logs\LR2_OldVsNew_Tel_$Tag"
 $hliDir = Join-Path $root 'Logs\LR2_HLI_SelfImprove'
@@ -119,8 +131,14 @@ Write-Output ("[{0:HH:mm:ss}] benchmark finished in {1:N1} min; maps without tel
 
 if (-not $SkipEval) {
     $evalTxt = Join-Path $hliDir "${Tag}_eval.txt"
-    $pyExe = if ($Python) { $Python } else { 'py' }
-    $pyArgs = if ($Python) { @() } else { @('-3') }
-    & $pyExe @pyArgs Tools/eval_hli_v2_sim.py --sim $telRoot --iter $IterNumber --history (Join-Path $hliDir 'history.json') --out-json (Join-Path $hliDir "${Tag}_four_map_candidate.json") 2>&1 |
-        Tee-Object -FilePath $evalTxt
+    # A line on stderr (a numpy warning, say) must not abort the evaluation: PowerShell 5.1 turns redirected native
+    # stderr into an error record, which 'Stop' would make terminating. Judge the run by its exit code instead.
+    $ErrorActionPreference = 'Continue'
+    & $pyExe -u Tools/eval_hli_v2_sim.py --sim $telRoot --iter $IterNumber --history (Join-Path $hliDir 'history.json') --out-json (Join-Path $hliDir "${Tag}_four_map_candidate.json") 2>&1 |
+        ForEach-Object { "$_" } | Tee-Object -Variable evalLines
+    $evalExit = $LASTEXITCODE
+    # Tee-Object -FilePath writes UTF-16 in PowerShell 5.1; save the log as UTF-8 so grep and Python read it as text.
+    $evalLines | Set-Content -LiteralPath $evalTxt -Encoding UTF8
+    $ErrorActionPreference = 'Stop'
+    if ($evalExit -ne 0) { throw "evaluator exited with code $evalExit (see $evalTxt)" }
 }
