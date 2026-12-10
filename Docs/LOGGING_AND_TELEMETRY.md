@@ -4,9 +4,9 @@ This page describes the telemetry layout and schemas written by the current logg
 
 ## Status and compatibility
 
-The current `ExperimentTelemetryRecorder` writes `schemaVersion: 4`: 68 `Ticks` columns and 31 `Summary` columns. Archived sessions in `Data/Logs/` also include schema 2 and 3 logs. New output is categorized beneath `Data/Logs/Skirmish/`, `Data/Logs/Experiments/`, or `Data/Logs/AIvsAI/`; match metadata records the category and a `debugHudSettings` object. These facts are visible in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs), [`ExperimentPaths.cs`](../Assets/LR2/Runtime/Game/ExperimentPaths.cs), and [`ExperimentSession.cs`](../Assets/LR2/Runtime/Game/ExperimentSession.cs).
+The current `ExperimentTelemetryRecorder` writes `schemaVersion: 5` (since Dec 7): 71 `Ticks` columns (schema 4's 68 plus `crosshair_ray_dist,wall_clear_left,wall_clear_right`), 31 `Summary` columns, an optional `Targets_*.csv` for Aim Lab and seeker drones, and `operatorName` in `Meta`. Schema 4 wrote 68 `Ticks` columns and 31 `Summary` columns. Archived sessions in `Data/Logs/` also include schema 2 and 3 logs. New output is categorized beneath `Data/Logs/Skirmish/`, `Data/Logs/Experiments/`, or `Data/Logs/AIvsAI/`; match metadata records the category and a `debugHudSettings` object. These facts are visible in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs), [`ExperimentPaths.cs`](../Assets/LR2/Runtime/Game/ExperimentPaths.cs), and [`ExperimentSession.cs`](../Assets/LR2/Runtime/Game/ExperimentSession.cs).
 
-The validator accepts schema 2 and 3 archives as well as schema 4, applying each version's exact column counts and requiring `logCategory` and an object-valued `debugHudSettings` for schema 4.
+The validator accepts schema 2 and 3 archives as well as schemas 4 and 5, applying each version's exact column counts and requiring `logCategory` and an object-valued `debugHudSettings` for schemas 4 and 5.
 
 **Live verification (`2026-12-02`):** Following `D157` (moving `LR2Settings` / `PlayerPrefs`, `tr.combatant.stats`, and `LLMCommander` snapshot reads onto the main thread before `Task.Run` in `ExperimentTelemetryRecorder`, plus saving `SkirmishSetup` before scene load in `MainMenuController.StartSkirmishMatch`), all three live match folders (`Skirmish`, `Experiments`, `AIvsAI`) were generated in Unity via `LR2VerificationAndMediaSuite` and verified with `python Tools/validate_telemetry_schema.py --all` (`PASS: 3 match folder(s) validated; schema version(s): 4`).
 
@@ -48,16 +48,19 @@ The session-level table headers are:
 
 The recorder's stated design is to collect preallocated value-struct samples in memory, not synchronously flush each tick to disk. The capacities are 32,768 tick samples, 4,096 events, 1,024 flicks, 2,048 recoil shots, and 16,384 frame-time samples. Raw look and recoil deltas are accumulated between samples. At match end, snapshots are serialized on `Task.Run` while the user sees the saving overlay. See the recorder's `BeginSave`, `WriteTicksCsv`, and summary/meta writer in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs).
 
+**Dec 10 changes.** A match that is quit before it ends is still not written: the recorder does no file I/O mid-round, and quitting an experiment tells the participant the match was not recorded. What changed: closing the game while the end-of-match save is still writing now waits up to 30 s for the writer (`Application.quitting`), so the CSVs are no longer cut off; the `LlmCalls_*.jsonl` append and the background writer now share one lock; and a shot absorbed by a spawn shield is logged as a `SHIELD_BLOCK` event instead of a zero-damage `HIT` (see [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md)).
+
 ## Match schemas
 
-| File | Schema 2 / 3 archives | Schema 4 current writer |
-|---|---:|---:|
-| `Ticks_*.csv` | Schema 2: 51 columns; schema 3: 61 columns | 68 columns; append `optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths` |
-| `Events_*.csv` | 19 columns | 19 columns |
-| `Flicks_*.csv` | 20 columns | 20 columns |
-| `Recoil_*.csv` | 20 columns | 20 columns |
-| `Summary_*.csv` | 26 columns | 31 columns; append `damage_dealt,damage_taken,reloads,llm_orders_received,log_category` |
-| `Meta_*.json` | Schema 2 or 3 | `schemaVersion: 4`, plus `logCategory` and `debugHudSettings` |
+| File | Schema 2 / 3 archives | Schema 4 | Schema 5 current writer (Dec 7+) |
+|---|---:|---:|---:|
+| `Ticks_*.csv` | Schema 2: 51 columns; schema 3: 61 columns | 68 columns; append `optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths` | 71 columns; append `crosshair_ray_dist,wall_clear_left,wall_clear_right` |
+| `Events_*.csv` | 19 columns | 19 columns | 19 columns; new event types `GRENADE_THROW`, `DRONE_SPAWN`, `SHIELD_BLOCK` (Dec 10) |
+| `Flicks_*.csv` | 20 columns | 20 columns | 20 columns |
+| `Recoil_*.csv` | 20 columns | 20 columns | 20 columns |
+| `Targets_*.csv` | none | none | optional, 19 columns: drone/target id, type, alive, position, velocity, HP, radius, age |
+| `Summary_*.csv` | 26 columns | 31 columns; append `damage_dealt,damage_taken,reloads,llm_orders_received,log_category` | 31 columns |
+| `Meta_*.json` | Schema 2 or 3 | `schemaVersion: 4`, plus `logCategory` and `debugHudSettings` | `schemaVersion: 5`, plus `operatorName` and a `targetTicks` count |
 
 The first 61 tick and 26 summary fields are documented in [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md), including the exact units and meaning of each base column. `Events`, `Flicks`, `Recoil`, and the session-level CSV headers are checked against the recorder's emitted headers by the validator.
 

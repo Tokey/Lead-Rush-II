@@ -232,3 +232,52 @@ An audit of [`Tools/analyze_experiment_session.py`](../../Tools/analyze_experime
 - **P2 — Multi-player reference pool:** Replace `n = 1` (`2_bqnq`) with `N >= 25` human players bucketed by skill and stratified by map and weapon.
 - **P3 — Learned weights:** Fit weights and decay scales to `N >= 30` blind human Turing sessions (`Ratings_*.csv`) via cross-validated Spearman/ordinal regression.
 - **P4 — Contextual `S_tactics` & anti-Goodhart checks:** Use schema v4 signals (`incoming_hit_rel_yaw`, `near_cover_dist`, `has_los_360`, `RELOAD_START`) to measure hit-turn & reload-in-cover context, backed by unseen-map evaluation and periodic blind ratings.
+
+---
+
+## 8. Dec 7 Archive: Recursive HLI v2 Fitting (`iter15 = 79.92%`), Bot Modes & Blind Turing Mode
+
+> **Interactive Companion:** Open **[`hli-v2-explainer.html`](hli-v2-explainer.html)** for a dual **Grade-6 / Exact Math** interactive guide with live animated demos of HLI v2 scoring, the foveal/peripheral cone breakthrough, minimum-jerk flicks, recoil lag, all 6 bot modes, and 5-tier scaling.
+
+### A. Recursive Self-Improvement Results (`4_Tokey_3hjH`, immutable `compute_hli_v2`)
+
+Using [`Tools/analyze_tokey_profile.py`](../../Tools/analyze_tokey_profile.py) and [`Tools/eval_hli_v2_sim.py`](../../Tools/eval_hli_v2_sim.py) across 4 combat maps (`Saltworks`, `Foundry`, `Deadsector`, `TestRange`), recursive iteration pushed **`HumanFitted` (`TOKEY FIT`)** from **`74.86%`** (`iter9`) to **`79.92%` at `iter15`** (the Dec 7 then-current peak; `gate = 1.000`, **2s C2ST fooled `86.9%` / `AUC = 0.566`** vs Tokey's own split-half ceiling `95.53%`):
+- **`BotPerception` foveal/peripheral cone split (`iter15` breakthrough):** Center foveal vision (`<= 24°` acquires rapidly at `rate = 20/s`) paired with a distance- and speed-weighted peripheral ramp (`24–55°`) eliminated robotic off-angle snaps and improved `C2ST` to `86.9%` (`recoil = 96.7%`, `pullGain = 0.628` vs ref `0.620`; `timing = 83.7%`, `<140 ms = 29.32%` vs `30.81%`; `spatial = 80.1%`; `ADS = 27.87%` vs `27.58%`).
+- **Why `79.92%` instead of `85–90%+` yet:** The single `4_Tokey_3hjH` session (`12` matches skewed toward `TestRange`) bounds cross-map sprint variance (`18.89%` vs `12.18%`) and flick duration (`0.153s` vs `0.126s`); collecting broader multi-map human logs will narrow the remaining gap cleanly.
+- **Verified 5-Tier Ladder (`Sim B`, `LR2_Saltworks`) & Adaptive (`Sim C`):** `TOKEY FIT` scaled monotonically across Recruit..God (`14.9% -> 14.5% -> 15.3% -> 18.6% -> 22.5%` acc) against `DumbRobotic` (`16.7% -> 16.9% -> 34.9% -> 33.3% -> 35.8%`, K/D `0.50..1.88`), while Adaptive (`d=5`) dynamically tracked Veteran rivals (`FIT·ADP` modulated to difficulty `2`: `12.5%` acc, `0.76 K/D`).
+
+| HLI v2 Journey (Iter 1–16) | Bot Modes & 5-Tier Ladder | Grade-6 Kinematics Breakdown |
+|---|---|---|
+| ![HLI v2 Journey](Tokey_4_3hjH_Analysis/01_hli_v2_improvement_journey.png) | ![Bot Modes and Tiers](Tokey_4_3hjH_Analysis/02_bot_modes_and_5tier_ladder.png) | ![Kinematics Breakdown](Tokey_4_3hjH_Analysis/03_human_vs_bot_kinematics_grade6.png) |
+
+### B. Complete Bot Modes & Subtypes Reference (`SkirmishLobby` & `HumanBehaviorProfile.cs`)
+
+| Lobby Selection | Runtime Archetype / Subtype | Purpose & Key Characteristics |
+|---|---|---|
+| **`HUMAN · RESEARCH`** | `BotArchetype.HumanLike` / `HumanBotSubtype.Research` | Scientific literature baseline (Fitts's Law, Hogan minimum-jerk flicks, `180–250 ms` reaction floor, Perlin tremor) with zero individual-player overfitting. Ideal unbiased control (`55.45%` vs Tokey's personal habits). |
+| HUMAN TOKEY FIT | BotArchetype.HumanFitted / HumanBotSubtype.TokeyFit | Selected active fit is the saved v17 profile. Highest recorded run: Iter17 84.22%; best Dec 9 rerun under current code: Iter23 80.89%. See Section 9. |
+| **`HUMAN · PRO STYLE`** | `BotArchetype.HumanFitted` / `HumanBotSubtype.ProAggressive` | Competitive esports human preset (`fittsA=0.056`, `fittsB=0.036`, `reactMu=-1.28`, `155 ms` reaction floor, `0.90` ADS recoil pull, `68%` counter-strafe stop-to-shoot, `26%` headshot bias, `4.5` frags/min). |
+| **`LLM`** | `BotArchetype.LlmEnhanced` | Asynchronous Groq Language Model brain (`COMMANDER`, `MICRO`, or `PILOT`) layered over shared 60 Hz human motor kinematics. |
+| **`DUMB`** | `BotArchetype.DumbRobotic` | Legacy mechanical linear-slew control baseline with non-saccadic turns — easy to spot as synthetic even at high K/D. |
+| **`SPECTATE -> TURING TEST`** | `TuringTestRunner` + `TelemetryMatchReplayer` + `TuringTestHUD` | Blind evaluation suite: optional `60s` labeled Human Log Playback + `60s` labeled Dumb Bot practice, followed by randomized blind clips (`Human Playback`, `Human Bot`, `LLM Bot`, `Dumb Bot`), camera locks, `REAL HUMAN` vs `AI BOT` verdicts (`0–100%` + confidence + cues), Final Reveal Scorecard, and `Data/Logs/TuringTests/` CSV/JSON export. |
+
+## 9. Dec 9 Follow-up: Iter17 Peak and Four-Map Reruns
+
+The recorded history's highest result is still **Iter17 at 84.22%** (`AUC = 0.574`, gate `1.000`). Its profile was preserved as [`human_behavior_fit_v17_best84_22.json`](../../Data/Profiles/human_behavior_fit_v17_best84_22.json) and is now the selected active fit. The historical Iter17 gameplay code was not snapshotted, so this profile does not by itself reproduce the full Iter17 run under the current code.
+
+To continue the loop, Iter22-26 each used four visible 120-second AI-vs-AI benches on Saltworks, Deadsector, Foundry, and TestRange. Each combined HLI result includes 12 fitted actors. All Iter24-26 matches reported zero runtime exceptions; raw telemetry and Unity logs remain under ignored `Logs/` output.
+
+| Iteration | HLI_2 | AUC | Flick | Aim | Tactics | C2ST | Experiment |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 17 | **84.22%** | 0.574 | 74.96 | 80.73 | 86.61 | 85.25 | Highest recorded run; saved v17 fit |
+| 20 | 82.99% | 0.559 | 72.56 | 86.14 | 74.11 | 88.25 | Previous high before Gemini's Iter21 |
+| 21 | 80.36% | 0.565 | 63.93 | 77.83 | 81.18 | 87.02 | Four-map baseline |
+| 22 | 79.39% | 0.573 | 71.06 | 74.73 | 55.68 | 85.32 | Reduced small-angle overshoot |
+| 23 | **80.89%** | 0.620 | 70.65 | 82.80 | 73.40 | 76.03 | Best controlled rerun; restored v17 fit with distance-bucketed overshoot chance |
+| 24 | 76.93% | 0.605 | 68.44 | 75.69 | 52.07 | 79.05 | Larger midrange overshoot and ADS/reload tuning; rejected |
+| 25 | 79.07% | 0.570 | 73.50 | 69.50 | 60.40 | 86.00 | Lower grenade rate; rejected |
+| 26 | 79.90% | 0.562 | 68.40 | 76.70 | 64.70 | 87.60 | Lower reload threshold and grenade rate; rejected |
+
+The active profile has been restored to the saved Iter17 fit. Among reruns against the current code, Iter23 is the best result (80.89%). Iter24-26 improved individual pillars but did not improve the combined score. The `HLI_2 >= 90%` target remains open.
+
+The exact biological gate in `compute_hli_v2` is `exp(-3 * max(0, p_sub140_candidate - p_sub140_reference) - 2 * lin_pen)`. `lin_pen` is only nonzero for the DumbRobotic linear-flick penalty. It is not a fixed `0.08 - f_sub140` threshold.

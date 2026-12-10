@@ -1,0 +1,468 @@
+{
+  "session": "H:\\Unity Projects\\Builds\\Lead Rush 2\\Data\\Logs\\Experiments\\4_Tokey_3hjH",
+  "tokey_totals": {
+    "matches": 12,
+    "kills": 262,
+    "deaths": 180,
+    "kd": 1.456,
+    "shots": 6248,
+    "hits": 1356,
+    "acc_pct": 21.7,
+    "headshots": 63,
+    "hs_pct": 4.65,
+    "med_flick_dur_s": 0.153,
+    "med_flick_peakV": 238.6,
+    "med_flick_ttp": 0.381,
+    "med_flick_straight": 0.915,
+    "med_flick_over_deg": 1.54,
+    "med_react_s": 0.39,
+    "sub140ms_react_pct": 30.81,
+    "mean_burst_len": 11.86,
+    "med_burst_len": 11.0,
+    "ads_duty_pct": 27.6,
+    "sprint_duty_pct": 18.9,
+    "crouch_duty_pct": 0.16,
+    "combat_strafe_hz": 0.52,
+    "reload_med_ammo": 7.0,
+    "gren_per_min": 3.6,
+    "still_hand_pct": 34.5,
+    "med_eng_dist_m": 24.2,
+    "roam_pitch_med_deg": 4.68,
+    "aim_err_yaw_med": -0.01,
+    "aim_err_pitch_med": -0.65
+  },
+  "ads_move_accuracy": {
+    "ADS Walk Fwd/Back": {
+      "hits": 215,
+      "shots": 989,
+      "acc_pct": 21.74
+    },
+    "ADS Strafe": {
+      "hits": 335,
+      "shots": 1837,
+      "acc_pct": 18.24
+    },
+    "Hip Strafe": {
+      "hits": 105,
+      "shots": 466,
+      "acc_pct": 22.53
+    },
+    "Hip Still": {
+      "hits": 79,
+      "shots": 329,
+      "acc_pct": 24.01
+    },
+    "ADS Still": {
+      "hits": 555,
+      "shots": 2627,
+      "acc_pct": 21.13
+    }
+  },
+  "per_weapon": {
+    "MK18": {
+      "ads_shots": 2911,
+      "ads_acc_pct": 19.55,
+      "hip_shots": 352,
+      "hip_acc_pct": 24.43,
+      "tot_shots": 3263,
+      "tot_acc_pct": 20.07,
+      "mean_kick_deg": 0.379,
+      "mean_pull_deg": 0.302,
+      "med_shot_err_deg": 1.25
+    },
+    "AK-12": {
+      "ads_shots": 1029,
+      "ads_acc_pct": 20.51,
+      "hip_shots": 37,
+      "hip_acc_pct": 40.54,
+      "tot_shots": 1066,
+      "tot_acc_pct": 21.2,
+      "mean_kick_deg": 0.52,
+      "mean_pull_deg": 0.415,
+      "med_shot_err_deg": 1.21
+    },
+    "AK-74N": {
+      "ads_shots": 767,
+      "ads_acc_pct": 20.21,
+      "hip_shots": 182,
+      "hip_acc_pct": 16.48,
+      "tot_shots": 949,
+      "tot_acc_pct": 19.49,
+      "mean_kick_deg": 0.658,
+      "mean_pull_deg": 0.555,
+      "med_shot_err_deg": 1.64
+    },
+    "FAL": {
+      "ads_shots": 734,
+      "ads_acc_pct": 16.21,
+      "hip_shots": 190,
+      "hip_acc_pct": 16.84,
+      "tot_shots": 924,
+      "tot_acc_pct": 16.34,
+      "mean_kick_deg": 0.941,
+      "mean_pull_deg": 0.727,
+      "med_shot_err_deg": 2.18
+    },
+    "MK23": {
+      "ads_shots": 12,
+      "ads_acc_pct": 8.33,
+      "hip_shots": 34,
+      "hip_acc_pct": 20.59,
+      "tot_shots": 46,
+      "tot_acc_pct": 17.39,
+      "mean_kick_deg": 1.263,
+      "mean_pull_deg": 1.283,
+      "med_shot_err_deg": 4.87
+    }
+  },
+  "hli_v2_global": {
+    "Human": {
+      "hli": 95.53,
+      "gate": 1.0,
+      "auc": 0.478,
+      "subs": {
+        "spatial": 99.92,
+        "flick": 81.41,
+        "aim": 99.84,
+        "recoil": 98.86,
+        "timing": 90.52,
+        "tactics": 100.0,
+        "c2st": 100.0
+      }
+    },
+    "HumanLike": {
+      "hli": 49.49,
+      "gate": 1.0,
+      "auc": 0.892,
+      "subs": {
+        "spatial": 75.96,
+        "flick": 57.45,
+        "aim": 55.87,
+        "recoil": 76.64,
+        "timing": 23.9,
+        "tactics": 8.89,
+        "c2st": 21.65
+      }
+    },
+    "LlmEnhanced": {
+      "hli": 48.62,
+      "gate": 1.0,
+      "auc": 0.95,
+      "subs": {
+        "spatial": 73.31,
+        "flick": 47.47,
+        "aim": 36.97,
+        "recoil": 65.8,
+        "timing": 75.61,
+        "tactics": 8.72,
+        "c2st": 10.06
+      }
+    },
+    "DumbRobotic": {
+      "hli": 37.54,
+      "gate": 0.88,
+      "auc": 0.93,
+      "subs": {
+        "spatial": 67.05,
+        "flick": 22.19,
+        "aim": 44.87,
+        "recoil": 58.44,
+        "timing": 65.25,
+        "tactics": 8.04,
+        "c2st": 13.94
+      }
+    }
+  },
+  "hli_v2_per_match": [
+    {
+      "queue_idx": 1,
+      "scene": "LR2_Foundry",
+      "bot_arch": "HumanLike",
+      "rating": 63.0,
+      "note": "",
+      "weapon": "FAL",
+      "hli_v2": 47.98,
+      "subs": {
+        "spatial": 75.21,
+        "flick": 57.66,
+        "aim": 56.69,
+        "recoil": 71.67,
+        "timing": 19.1,
+        "tactics": 8.75,
+        "c2st": 19.37
+      },
+      "auc": 0.903
+    },
+    {
+      "queue_idx": 2,
+      "scene": "LR2_Deadsector",
+      "bot_arch": "HumanLike",
+      "rating": 76.0,
+      "note": "",
+      "weapon": "AK-74N",
+      "hli_v2": 50.24,
+      "subs": {
+        "spatial": 75.18,
+        "flick": 55.82,
+        "aim": 63.73,
+        "recoil": 70.28,
+        "timing": 31.06,
+        "tactics": 8.84,
+        "c2st": 19.32
+      },
+      "auc": 0.903
+    },
+    {
+      "queue_idx": 3,
+      "scene": "LR2_Foundry",
+      "bot_arch": "DumbRobotic",
+      "rating": 0.0,
+      "note": "",
+      "weapon": "AK-12",
+      "hli_v2": 33.42,
+      "subs": {
+        "spatial": 66.28,
+        "flick": 21.78,
+        "aim": 40.21,
+        "recoil": 58.91,
+        "timing": 66.2,
+        "tactics": 8.09,
+        "c2st": 24.67
+      },
+      "auc": 0.877
+    },
+    {
+      "queue_idx": 4,
+      "scene": "LR2_Foundry",
+      "bot_arch": "LlmEnhanced",
+      "rating": 50.0,
+      "note": "default_unmoved",
+      "weapon": "MK18",
+      "hli_v2": 48.59,
+      "subs": {
+        "spatial": 73.92,
+        "flick": 45.22,
+        "aim": 42.3,
+        "recoil": 62.37,
+        "timing": 79.01,
+        "tactics": 7.57,
+        "c2st": 6.63
+      },
+      "auc": 0.967
+    },
+    {
+      "queue_idx": 5,
+      "scene": "LR2_Deadsector",
+      "bot_arch": "DumbRobotic",
+      "rating": 0.0,
+      "note": "",
+      "weapon": "MK18",
+      "hli_v2": 40.23,
+      "subs": {
+        "spatial": 68.12,
+        "flick": 18.54,
+        "aim": 48.72,
+        "recoil": 50.96,
+        "timing": 61.13,
+        "tactics": 7.92,
+        "c2st": 6.23
+      },
+      "auc": 0.969
+    },
+    {
+      "queue_idx": 6,
+      "scene": "LR2_Saltworks",
+      "bot_arch": "DumbRobotic",
+      "rating": 0.0,
+      "note": "",
+      "weapon": "MK18",
+      "hli_v2": 38.23,
+      "subs": {
+        "spatial": 66.54,
+        "flick": 22.81,
+        "aim": 59.72,
+        "recoil": 54.92,
+        "timing": 64.07,
+        "tactics": 8.07,
+        "c2st": 6.46
+      },
+      "auc": 0.968
+    },
+    {
+      "queue_idx": 7,
+      "scene": "LR2_Deadsector",
+      "bot_arch": "LlmEnhanced",
+      "rating": 90.0,
+      "note": "",
+      "weapon": "FAL",
+      "hli_v2": 50.28,
+      "subs": {
+        "spatial": 73.46,
+        "flick": 51.79,
+        "aim": 42.06,
+        "recoil": 63.6,
+        "timing": 72.23,
+        "tactics": 8.1,
+        "c2st": 16.46
+      },
+      "auc": 0.918
+    },
+    {
+      "queue_idx": 8,
+      "scene": "LR2_TestRange",
+      "bot_arch": "LlmEnhanced",
+      "rating": 84.0,
+      "note": "",
+      "weapon": "AK-12",
+      "hli_v2": 46.07,
+      "subs": {
+        "spatial": 74.96,
+        "flick": 40.21,
+        "aim": 27.83,
+        "recoil": 67.45,
+        "timing": 72.42,
+        "tactics": 12.87,
+        "c2st": 7.86
+      },
+      "auc": 0.961
+    },
+    {
+      "queue_idx": 9,
+      "scene": "LR2_Saltworks",
+      "bot_arch": "LlmEnhanced",
+      "rating": 65.0,
+      "note": "",
+      "weapon": "AK-74N",
+      "hli_v2": 50.1,
+      "subs": {
+        "spatial": 69.83,
+        "flick": 50.18,
+        "aim": 48.25,
+        "recoil": 67.29,
+        "timing": 65.06,
+        "tactics": 7.19,
+        "c2st": 18.61
+      },
+      "auc": 0.907
+    },
+    {
+      "queue_idx": 10,
+      "scene": "LR2_TestRange",
+      "bot_arch": "HumanLike",
+      "rating": 70.0,
+      "note": "",
+      "weapon": "MK18",
+      "hli_v2": 46.42,
+      "subs": {
+        "spatial": 74.15,
+        "flick": 52.85,
+        "aim": 52.16,
+        "recoil": 80.51,
+        "timing": 15.37,
+        "tactics": 9.08,
+        "c2st": 16.32
+      },
+      "auc": 0.918
+    },
+    {
+      "queue_idx": 11,
+      "scene": "LR2_Saltworks",
+      "bot_arch": "HumanLike",
+      "rating": 86.0,
+      "note": "",
+      "weapon": "MK18",
+      "hli_v2": 49.65,
+      "subs": {
+        "spatial": 79.17,
+        "flick": 56.98,
+        "aim": 53.06,
+        "recoil": 81.6,
+        "timing": 29.91,
+        "tactics": 8.82,
+        "c2st": 13.24
+      },
+      "auc": 0.934
+    },
+    {
+      "queue_idx": 12,
+      "scene": "LR2_TestRange",
+      "bot_arch": "DumbRobotic",
+      "rating": 0.0,
+      "note": "",
+      "weapon": "MK18",
+      "hli_v2": 35.67,
+      "subs": {
+        "spatial": 63.0,
+        "flick": 25.08,
+        "aim": 36.13,
+        "recoil": 60.04,
+        "timing": 54.62,
+        "tactics": 8.12,
+        "c2st": 15.54
+      },
+      "auc": 0.922
+    }
+  ],
+  "rating_correlation": {
+    "all_12_pearson_r": 0.91,
+    "all_12_p": 0.0,
+    "all_12_spearman_rho": 0.783,
+    "excl_unmoved_11_pearson_r": 0.926,
+    "excl_unmoved_11_p": 0.0,
+    "excl_unmoved_11_spearman_rho": 0.8
+  },
+  "bot_comparison": {
+    "Human": {
+      "kd": 1.456,
+      "acc_pct": 21.82,
+      "hs_pct": 5.04,
+      "ads_duty_pct": 27.6,
+      "sprint_duty_pct": 18.9,
+      "crouch_duty_pct": 0.16,
+      "combat_strafe_hz": 0.52,
+      "med_react_s": 0.39,
+      "mean_burst_len": 11.86,
+      "still_hand_pct": 34.5,
+      "pull_gain": 0.62
+    },
+    "HumanLike": {
+      "kd": 0.88,
+      "acc_pct": 34.96,
+      "hs_pct": 6.14,
+      "ads_duty_pct": 23.6,
+      "sprint_duty_pct": 5.9,
+      "crouch_duty_pct": 0.9,
+      "combat_strafe_hz": 0.84,
+      "med_react_s": 0.6,
+      "mean_burst_len": 4.01,
+      "still_hand_pct": 24.4,
+      "pull_gain": 0.562
+    },
+    "LlmEnhanced": {
+      "kd": 0.906,
+      "acc_pct": 20.16,
+      "hs_pct": 14.38,
+      "ads_duty_pct": 55.2,
+      "sprint_duty_pct": 7.0,
+      "crouch_duty_pct": 4.24,
+      "combat_strafe_hz": 0.95,
+      "med_react_s": 0.37,
+      "mean_burst_len": 5.05,
+      "still_hand_pct": 21.1,
+      "pull_gain": 0.389
+    },
+    "DumbRobotic": {
+      "kd": 0.938,
+      "acc_pct": 34.8,
+      "hs_pct": 8.12,
+      "ads_duty_pct": 10.4,
+      "sprint_duty_pct": 0.7,
+      "crouch_duty_pct": 0.0,
+      "combat_strafe_hz": 0.13,
+      "med_react_s": 0.37,
+      "mean_burst_len": 6.6,
+      "still_hand_pct": 43.1,
+      "pull_gain": 1.018
+    }
+  }
+}

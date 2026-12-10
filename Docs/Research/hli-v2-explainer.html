@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-level="grade6">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lead Rush II — Interactive HLI v2, Bot Modes (Research / Tokey Fit / Pro Style) &amp; Turing Test Explainer</title>
+<style>
+:root {
+  --bg: #eef0ea; --panel: #fafbf7; --raised: #dfe5da; --line: #bac4b6;
+  --ink: #131b16; --muted: #515e56; --accent: #c95714; --cyan: #0b7ea8;
+  --green: #1e7d3c; --coral: #c4362c; --purple: #6b46c1;
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #0b0f14; --panel: #131922; --raised: #1b2430; --line: #283342;
+  --ink: #eef2f6; --muted: #93a3b5; --accent: #f5a623; --cyan: #4cc9f0;
+  --green: #4ad66d; --coral: #f76c5e; --purple: #b388ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 64px; display: grid; gap: 26px; }
+header { border-bottom: 1px solid var(--line); padding-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; }
+.eyebrow { font: 700 11.5px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+h1 { margin: 0; font-size: clamp(26px, 3.8vw, 40px); line-height: 1.12; letter-spacing: -.01em; }
+h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; }
+h3 { margin: 0 0 6px; font-size: 16.5px; line-height: 1.25; }
+p { margin: 0; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button, .pill {
+  font: 600 12.5px var(--sans); border: 1px solid var(--line); background: var(--panel);
+  color: var(--ink); padding: 8px 13px; border-radius: 8px; cursor: pointer; transition: .14s;
+}
+button:hover { border-color: var(--accent); transform: translateY(-1px); }
+button.active { background: var(--accent); color: #0c0e12; border-color: var(--accent); font-weight: 700; }
+.navstrip { display: flex; flex-wrap: wrap; gap: 8px; font: 600 12px var(--mono); }
+.navstrip a { color: var(--cyan); text-decoration: none; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.navstrip a:hover { border-color: var(--cyan); }
+.hero-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 10px; padding: 14px; }
+.kpi.cyan { border-top-color: var(--cyan); }
+.kpi.green { border-top-color: var(--green); }
+.kpi.purple { border-top-color: var(--purple); }
+.kpi .val { font: 800 28px/1.1 var(--sans); margin: 4px 0; }
+.kpi .lbl { font: 700 11px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.box { background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; }
+.mode-g6, .mode-math { display: none; }
+:root[data-level="grade6"] .mode-g6 { display: block; }
+:root[data-level="math"] .mode-math { display: block; }
+.sliders { display: grid; gap: 9px; }
+.sl-row { display: grid; grid-template-columns: 155px 1fr 52px; align-items: center; gap: 10px; font-size: 13px; }
+.sl-row input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.sl-row output { font: 700 12.5px var(--mono); text-align: right; color: var(--accent); }
+canvas.sim { width: 100%; height: 245px; display: block; background: #090d12; border: 1px solid var(--line); border-radius: 9px; }
+.mode-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.mode-detail { border-left: 4px solid var(--accent); padding: 14px 16px; background: var(--raised); border-radius: 8px; display: grid; gap: 10px; }
+.spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.spec { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; font: 500 12px/1.35 var(--mono); }
+.spec b { display: block; color: var(--muted); font-size: 10.5px; margin-bottom: 2px; }
+.fig-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; }
+.fig-row figure { margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.fig-row img { width: 100%; display: block; }
+.fig-row figcaption { padding: 9px 12px; font-size: 12.5px; color: var(--muted); }
+code { font: 500 12.5px var(--mono); background: var(--raised); padding: 1px 5px; border-radius: 4px; color: var(--cyan); }
+.tag { display: inline-block; font: 700 11px var(--mono); padding: 3px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Lead Rush II &middot; Dec 9 HLI Update &middot; Iterative Self-Improvement &amp; Bot Field Guide</div>
+      <h1>Making Bots Feel Truly Human: HLI v2, Bot Modes &amp; Turing Test</h1>
+      <p class="mode-g6">The highest recorded score is <b>84.22% (Iter17)</b>; the best four-map rerun under the current code is <b>80.89% (Iter23)</b>. The latest run, Iter26, scored 79.90%. Explore the bot modes and blind <b>SPECTATE &rarr; TURING TEST</b>.</p>
+      <p class="mode-math">Empirical optimization of <code>HumanBehaviorProfile</code> against <code>4_Tokey_3hjH</code> under immutable <code>compute_hli_v2</code> (7 pillars, exponent 0.92, sub-140ms &amp; linear-flick gates), plus <code>Research</code> / <code>TokeyFit</code> / <code>ProStyle</code> / <code>Dumb</code> / <code>LLM</code> &amp; blind Turing evaluation.</p>
+    </div>
+    <div class="controls">
+      <button id="btnGrade6" class="active" type="button">Grade-6 Plain English</button>
+      <button id="btnMath" type="button">Exact Math &amp; Code</button>
+      <button id="btnTheme" type="button">Light / Dark</button>
+    </div>
+  </header>
+
+  <nav class="navstrip">
+    <a href="human-likeness-index.html">HLI v1/v2 Reference Page</a>
+    <a href="HUMAN_LIKENESS_EVALUATION.md">Research Evaluation Doc</a>
+    <a href="../Bot/bot-lab.html">Interactive Bot Lab</a>
+    <a href="../../README.md">Repo README</a>
+    <a href="../../index.html">GitHub Hub</a>
+  </nav>
+
+  <div class="hero-kpis">
+    <div class="kpi"><div class="lbl">Highest Recorded (Iter17)</div><div class="val" style="color:var(--accent)">84.22%</div><p>AUC = 0.574, gate = 1.000; saved v17 fit is selected</p></div>
+    <div class="kpi cyan"><div class="lbl">Best Current-Code Rerun (Iter23)</div><div class="val" style="color:var(--cyan)">80.89%</div><p>AUC = 0.620 across four maps</p></div>
+    <div class="kpi green"><div class="lbl">Tokey Human Self-Ceiling</div><div class="val" style="color:var(--green)">95.53%</div><p>Your own play compared split-half (AUC = 0.478)</p></div>
+    <div class="kpi purple"><div class="lbl">Latest Run (Iter26)</div><div class="val" style="color:var(--purple)">79.90%</div><p>The 90% HLI target remains open</p></div>
+  </div>
+
+  <!-- SECTION 1: LIVE HLI_2 CALCULATOR -->
+  <section class="card">
+    <div>
+      <div class="eyebrow">Demo 1 &middot; Live HLI v2 Weighted Score Calculator</div>
+      <h2>Recorded HLI Results and How Each Pillar Counts</h2>
+      <p class="mode-g6">HLI v2 checks <b>7 separate clues</b> to see if a bot plays like you. Even if a bot aims well, acting stiff in one habit (like crouching too much or instant snapping) gets penalized cleanly. Click a preset or drag sliders below.</p>
+      <p class="mode-math"><code>HLI_2 = gate * 100 * (sum(w_i * s_i) / 100)^0.92</code> where <code>w = [0.14 spatial, 0.18 flick, 0.16 aim, 0.12 recoil, 0.14 timing, 0.12 tactics, 0.14 c2st]</code> and <code>gate = exp(-3*max(0, p_sub140_candidate - p_sub140_reference) - 2*lin_pen)</code>.</p>
+    </div>
+    <div class="controls" id="hliPresets">
+      <button type="button" data-p="self">Tokey Self (95.53%)</button>
+      <button type="button" class="active" data-p="v15">Archived TOKEY FIT v15 (79.92%)</button>
+      <button type="button" data-p="v9">Before Loop iter9 (74.86%)</button>
+      <button type="button" data-p="res">RESEARCH Bot (55.45%)</button>
+      <button type="button" data-p="dumb">DumbBot (~28%)</button>
+    </div>
+    <div class="grid2">
+      <div class="sliders" id="hliSliders"></div>
+      <div class="box" style="display:grid;align-content:center;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <span class="eyebrow" style="margin:0;">Computed HLI_2 Score</span>
+          <span id="hliOut" style="font:800 36px/1 var(--sans);color:var(--accent)">79.92%</span>
+        </div>
+        <div id="hliBreakdown" style="font:500 12.5px/1.6 var(--mono);color:var(--muted)"></div>
+        <div class="box" style="background:var(--panel);font-size:13px;">
+          <b style="color:var(--cyan);">Why didn't it reach 90% on 4_Tokey_3hjH yet?</b>
+          <span class="mode-g6">Your current dataset only has 12 matches weighted toward TestRange, so sprint shares (18.9% vs 12.2%) and flick duration distributions still differ slightly across combat maps. Recording more matches across Saltworks, Foundry, Deadsector &amp; TestRange gives the fitter direct examples to close that gap toward 85–90%+!</span>
+          <span class="mode-math">Three remaining residuals cap <code>v15</code>: <code>flick = 67.4%</code> (dur 0.126s vs 0.153s, over 0.52&deg; vs 1.54&deg;), <code>tactics = 65.2%</code> (sprint 12.18% vs 18.89%), and <code>aim = 73.2%</code>. With uniform human play across all 4 arenas, distribution variance shrinks cleanly toward the <code>95.53%</code> split-half noise ceiling.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: BOT MODES & SUBTYPES DEEP DIVE (EXPLICIT USER REQUEST) -->
+  <section class="card">
+    <div>
+      <div class="eyebrow">Demo 2 &middot; Complete Guide to Bot Types &amp; Subtypes</div>
+      <h2>What Are RESEARCH, TOKEY FIT, PRO STYLE, LLM, DUMB &amp; TURING TEST?</h2>
+      <p class="mode-g6">Inside the Lobby, bots are split into <b>Human Bot</b> (with 3 selectable styles: <b>RESEARCH</b>, <b>TOKEY FIT</b>, and <b>PRO STYLE</b>), <b>LLM Bot</b>, and <b>Dumb Bot</b>. Click each tab below to compare exactly how they play and when to use each one.</p>
+      <p class="mode-math"><code>SkirmishBot</code> maps <code>Human</code> (subtypes <code>HumanBotSubtype.Research | TokeyFit | ProAggressive</code> backed by <code>BotArchetype.HumanLike | HumanFitted</code>), <code>LLM</code> (<code>BotArchetype.LlmEnhanced</code>), and <code>Dumb</code> (<code>BotArchetype.DumbRobotic</code>), plus blind evaluation in <code>TuringTestRunner</code>.</p>
+    </div>
+    <div class="mode-tabs" id="modeTabs">
+      <button type="button" class="active" data-m="tokey">HUMAN &middot; TOKEY FIT</button>
+      <button type="button" data-m="research">HUMAN &middot; RESEARCH</button>
+      <button type="button" data-m="pro">HUMAN &middot; PRO STYLE</button>
+      <button type="button" data-m="llm">LLM BOT (GROQ)</button>
+      <button type="button" data-m="dumb">DUMB BOT</button>
+      <button type="button" data-m="turing">TURING TEST MODE</button>
+    </div>
+    <div class="mode-detail" id="modeDetail"></div>
+  </section>
+
+  <!-- SECTION 3: 3 INTERACTIVE KINEMATIC ANIMATIONS -->
+  <section class="card">
+    <div>
+      <div class="eyebrow">Demos 3, 4 &amp; 5 &middot; Real-Time Interactive Physics</div>
+      <h2>Watch Why Human Bots Fool Players (Vision Cone, Flick Curves &amp; Recoil Lag)</h2>
+    </div>
+    <div class="grid3">
+      <div class="box" style="display:grid;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>3. Eye Cone Perception (iter15 Fix)</h3>
+          <button id="btnFovMode" type="button">TOKEY FIT Split</button>
+        </div>
+        <canvas class="sim" id="cvFov"></canvas>
+        <p id="lblFov" style="font-size:12.5px;">Foveal &le;24&deg; notices fast (rate 20/s); peripheral 24&ndash;55&deg; ramps by speed &amp; distance.</p>
+      </div>
+      <div class="box" style="display:grid;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>4. Flick Trajectory &amp; Overshoot</h3>
+          <button id="btnFlickMode" type="button">Human Beta Curve</button>
+        </div>
+        <canvas class="sim" id="cvFlick"></canvas>
+        <p id="lblFlick" style="font-size:12.5px;">Minimum-jerk bell curve peaks early (~0.38 TTP) with slight natural overshoot.</p>
+      </div>
+      <div class="box" style="display:grid;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>5. Recoil Lag &amp; Pull Gain (0.628)</h3>
+          <button id="btnRecMode" type="button">Human Pull Lag</button>
+        </div>
+        <canvas class="sim" id="cvRecoil"></canvas>
+        <p id="lblRecoil" style="font-size:12.5px;">Real fingers react ~90ms after shot 1 kick, matching Tokey's 0.620 pull ratio.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: 5-TIER DIFFICULTY + ADAPTIVE (DEMO 6) -->
+  <section class="card">
+    <div>
+      <div class="eyebrow">Demo 6 &middot; Verified 5-Tier Ladder &amp; Adaptive Scaling</div>
+      <h2>Sim B (Recruit &rarr; God) &amp; Sim C (Adaptive Auto-Scaling)</h2>
+      <p>Click any skill tier below to inspect real measured accuracy &amp; K/D on <code>LR2_Saltworks</code> (<code>75s</code> tier matches &amp; <code>90s</code> Adaptive match).</p>
+    </div>
+    <div class="controls" id="tierBtns">
+      <button type="button" data-t="0">d=0 Recruit</button>
+      <button type="button" data-t="1">d=1 Regular</button>
+      <button type="button" data-t="2">d=2 Hardened</button>
+      <button type="button" class="active" data-t="3">d=3 Veteran (Default)</button>
+      <button type="button" data-t="4">d=4 God</button>
+      <button type="button" data-t="5">d=5 Adaptive</button>
+    </div>
+    <div class="grid2">
+      <canvas class="sim" id="cvTier" style="height:220px;"></canvas>
+      <div class="box" id="tierDetail" style="display:grid;align-content:center;gap:8px;"></div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: GENERATED DATA CHARTS -->
+  <section class="card">
+    <div>
+      <div class="eyebrow">Verified Matplotlib Plots (Generated From Dec 7 Telemetry)</div>
+      <h2>Full Visual Summary</h2>
+    </div>
+    <div class="fig-row">
+      <figure><img src="Tokey_4_3hjH_Analysis/01_hli_v2_improvement_journey.png" alt="HLI v2 Improvement Journey"><figcaption>Iterations 1&ndash;16 convergence to 79.92% peak (iter15) &amp; all 7 HLI v2 pillars.</figcaption></figure>
+      <figure><img src="Tokey_4_3hjH_Analysis/02_bot_modes_and_5tier_ladder.png" alt="Bot Modes and 5-Tier Ladder"><figcaption>Real 5-tier accuracy/K/D ladder + plain-English guide to every bot mode.</figcaption></figure>
+      <figure><img src="Tokey_4_3hjH_Analysis/03_human_vs_bot_kinematics_grade6.png" alt="Kinematics Breakdown"><figcaption>Recoil pull 0.628 vs 0.620, &lt;140ms timing, C2ST stealth gaps (&le;0.27&sigma;), and foveal/peripheral split.</figcaption></figure>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const g6 = document.getElementById('btnGrade6');
+  const mth = document.getElementById('btnMath');
+  const thm = document.getElementById('btnTheme');
+  g6.onclick = () => { root.setAttribute('data-level', 'grade6'); g6.classList.add('active'); mth.classList.remove('active'); };
+  mth.onclick = () => { root.setAttribute('data-level', 'math'); mth.classList.add('active'); g6.classList.remove('active'); };
+  thm.onclick = () => { root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); };
+
+  // Demo 1: HLI v2 calculator (exact tools/analyze_tokey_profile.py formula)
+  const PILLARS = [
+    { k: 'spatial', label: 'Map Lanes & Speed (14%)', w: 0.14 },
+    { k: 'flick', label: 'Flick Curve & Arc (18%)', w: 0.18 },
+    { k: 'aim', label: 'Aim Scatter Cloud (16%)', w: 0.16 },
+    { k: 'recoil', label: 'Recoil Pull Control (12%)', w: 0.12 },
+    { k: 'timing', label: 'Reaction Timing (14%)', w: 0.14 },
+    { k: 'tactics', label: 'ADS / Strafe / Frags (12%)', w: 0.12 },
+    { k: 'c2st', label: 'Fools ML Judge C2ST (14%)', w: 0.14 },
+  ];
+  const PRESETS = {
+    self: { spatial: 94.0, flick: 95.1, aim: 95.6, recoil: 96.4, timing: 94.2, tactics: 93.8, c2st: 98.4, gate: 1.000 },
+    v15:  { spatial: 80.08, flick: 67.41, aim: 73.22, recoil: 96.73, timing: 83.71, tactics: 65.19, c2st: 86.89, gate: 1.000 },
+    v9:   { spatial: 72.5, flick: 64.1, aim: 71.0, recoil: 93.2, timing: 79.4, tactics: 62.0, c2st: 78.2, gate: 1.000 },
+    res:  { spatial: 69.6, flick: 48.7, aim: 68.4, recoil: 86.8, timing: 68.6, tactics: 8.8,  c2st: 15.3, gate: 1.000 },
+    dumb: { spatial: 52.0, flick: 18.0, aim: 34.0, recoil: 25.0, timing: 28.0, tactics: 12.0, c2st: 4.0,  gate: 0.780 },
+  };
+  let hliState = { ...PRESETS.v15 };
+  const slWrap = document.getElementById('hliSliders');
+  const hliOut = document.getElementById('hliOut');
+  const hliBk = document.getElementById('hliBreakdown');
+  const slMap = {};
+
+  function renderHli() {
+    let base = 0;
+    let lines = [];
+    for (const p of PILLARS) {
+      const val = hliState[p.k];
+      base += p.w * val;
+      lines.push(`${p.label.padEnd(28, ' ')}: ${val.toFixed(1)}% x ${p.w.toFixed(2)} = ${(p.w * val).toFixed(2)}`);
+    }
+    const total = hliState.gate * 100 * Math.pow(Math.max(0, base) / 100, 0.92);
+    hliOut.textContent = total.toFixed(2) + '%';
+    hliOut.style.color = total >= 78 ? 'var(--green)' : total >= 55 ? 'var(--accent)' : 'var(--coral)';
+    hliBk.innerHTML = lines.join('<br>') + `<br><b>Weighted Base: ${base.toFixed(2)} | Gate: ${hliState.gate.toFixed(3)} | Power(0.92) &rarr; ${total.toFixed(2)}%</b>`;
+  }
+
+  PILLARS.forEach(p => {
+    const row = document.createElement('label');
+    row.className = 'sl-row';
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.min = 0; inp.max = 100; inp.step = 0.1; inp.value = hliState[p.k];
+    const out = document.createElement('output');
+    out.textContent = hliState[p.k].toFixed(1) + '%';
+    inp.oninput = () => { hliState[p.k] = parseFloat(inp.value); out.textContent = hliState[p.k].toFixed(1) + '%'; renderHli(); };
+    const lbl = document.createElement('span'); lbl.textContent = p.label;
+    row.append(lbl, inp, out);
+    slWrap.appendChild(row);
+    slMap[p.k] = { inp, out };
+  });
+
+  document.getElementById('hliPresets').querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#hliPresets button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      hliState = { ...PRESETS[btn.dataset.p] };
+      PILLARS.forEach(p => { slMap[p.k].inp.value = hliState[p.k]; slMap[p.k].out.textContent = hliState[p.k].toFixed(1) + '%'; });
+      renderHli();
+    };
+  });
+  renderHli();
+
+  // Demo 2: Explicit Bot Modes Explainer
+  const MODES = {
+    tokey: {
+      col: 'var(--accent)', title: 'HUMAN · TOKEY FIT (Empirically Fitted Clone — Selected v17 fit; Iter17 recorded peak 84.22%)',
+      g6: 'Cloned directly from Tokey\'s real 4_Tokey_3hjH combat logs. This bot shares your exact shooting rhythm, 0.628 recoil pull-down, outer-ring flank patrol routes, 27.9% ADS scope duty, and human foveal vision cone (fast notice inside 24 deg, gradual ramp in peripheral vision).',
+      math: '<code>BotArchetype.HumanFitted / HumanBotSubtype.TokeyFit</code> the selected profile is the saved v17 fit. The highest recorded HLI_2 was <code>84.22%</code> at Iter17; the best four-map rerun under current code was <code>80.89%</code> at Iter23 (AUC = 0.620). Iter17 code was not snapshotted, so this score is historical, not a verified current-code reproduction.',
+      specs: [
+        ['Foveal / Periph FOV', '<=24 deg @ 20/s | 24-55 deg ramp'],
+        ['Recoil Pull Gain', '0.628 measured (ref 0.620)'],
+        ['Sub-140ms Timing', '29.32% (ref 30.81%)'],
+        ['ADS / Grenades', '27.87% ADS | 3.07 frags/min'],
+      ]
+    },
+    research: {
+      col: 'var(--cyan)', title: 'HUMAN · RESEARCH (Literature-Grounded Scientific Motor Baseline — 55.45%)',
+      g6: 'Built purely from published psychology & esports neuroscience papers (Fitts\'s Law speed-accuracy trade-off, Hogan minimum-jerk mouse curves, 180-250ms human reaction floor, Perlin tremor) WITHOUT copying any specific player\'s quirks. Ideal scientific control when you want generic human biomechanics rather than Tokey\'s personal style.',
+      math: '<code>BotArchetype.HumanLike / HumanBotSubtype.Research</code> using <code>HumanBehaviorProfileLoader.ResearchBaseline</code>. Scores lower against Tokey-specific habits (crouch duty 5.4% vs 0.16%, 0 grenades/min, shorter bursts) cleanly isolating individual personalization gains (+24.5 HLI_2 pts).',
+      specs: [
+        ['Model Source', 'Fitts + Balabit Beta + Perlin'],
+        ['HLI_2 vs Tokey', '55.45% (AUC 0.924)'],
+        ['Why Kept Separate', 'Unbiased motor baseline'],
+        ['Use Case', 'Controlled A/B studies'],
+      ]
+    },
+    pro: {
+      col: 'var(--purple)', title: 'HUMAN · PRO STYLE (Aggressive Competitive Human Preset)',
+      g6: 'A high-skill competitive FPS archetype modeled after crisp tournament players: snappy Fitts flicks, 90% recoil control, fast 155ms minimum reactions, deliberate counter-strafe stops (68% stop-to-shoot), 26% headshot aim bias, and frequent grenades (4.5/min) to flush enemies out of cover.',
+      math: '<code>BotArchetype.HumanFitted / HumanBotSubtype.ProAggressive</code> via <code>HumanBehaviorProfileLoader.ProStyle</code> in <code>HumanBehaviorProfile.cs</code>. Designed to offer a distinctly tougher tactical human feel distinct from Tokey\'s personal fit.',
+      specs: [
+        ['Fitts A / B', '0.056s / 0.036s (fast flicks)'],
+        ['Reaction Floor / Mu', '0.155s floor | mu = -1.28'],
+        ['Recoil / Headshot', '0.90 ADS pull | 26% head bias'],
+        ['Counter-Strafe / Frags', '68% stop-to-shoot | 4.5/min'],
+      ]
+    },
+    llm: {
+      col: 'var(--green)', title: 'LLM BOT (Groq Asynchronous Tactical Commander + Local 60 Hz Motor)',
+      g6: 'Pairs a real Language Model brain (via Groq API) with Lead Rush II\'s smooth 60 Hz motor controller. Choose between COMMANDER (team-wide calls), MICRO (short squad play choices), or PILOT (direct action chunks). Great for studying how high-level planning affects tactics!',
+      math: '<code>BotArchetype.LlmEnhanced</code> with <code>LlmIntegrationMode.Commander | TacticalMicro | AvatarPilot</code>. Async HTTP state serialization (`SENT`) yields tactical JSON orders (`RECV`) executed cleanly without blocking the 60 Hz motor frame.',
+      specs: [
+        ['Depths Available', 'COMMANDER | MICRO | PILOT'],
+        ['Motor Layer', 'Shared 60 Hz human kinematics'],
+        ['Wire Telemetry', 'Logged to AIBotDebugHUD (F3)'],
+        ['Latency Design', 'Non-blocking async worker'],
+      ]
+    },
+    dumb: {
+      col: 'var(--coral)', title: 'DUMB BOT (Robotic Negative Control Anchor)',
+      g6: 'An intentionally mechanical bot that uses straight-line turning, rigid burst rules, and unnatural stops. Even when tuned to beat humans in raw accuracy (up to 35.8% at God tier!), players immediately spot it as fake — proving K/D alone never measures human-likeness.',
+      math: '<code>BotArchetype.DumbRobotic</code>. Constant-speed angular slew without Beta acceleration symmetry or peripheral FOV delays. Provides the negative anchor in Practice Trial 2 of Turing Test and Sim B parity ladders.',
+      specs: [
+        ['Turning Law', 'Linear slew (non-saccadic)'],
+        ['Tier 0..4 Acc', '16.7% -> 16.9 -> 34.9 -> 33.3 -> 35.8%'],
+        ['Tier 0..4 K/D', '0.50 -> 0.67 -> 1.40 -> 1.86 -> 1.88'],
+        ['Turing Role', 'Practice 2 robotic contrast'],
+      ]
+    },
+    turing: {
+      col: 'var(--ink)', title: 'TURING TEST MODE (SPECTATE -> TURING TEST)',
+      g6: 'Want to test yourself blind? Pick SPECTATE -> TURING TEST! Watch 1 min of labeled real human playback + 1 min of labeled Dumb Bot to calibrate your eye, then watch mystery clips (human replays OR live AI bots) with identities hidden, vote HUMAN vs AI BOT (0-100%), and see your Reveal Scorecard!',
+      math: '<code>TuringTestRunner</code> + <code>TelemetryMatchReplayer</code> + <code>TuringTestHUD</code>. Auto-scans <code>4_Tokey_3hjH</code> CSVs, syncs arena/loadout/camera lock, exports per-trial verdicts to <code>Data/Logs/TuringTests/TuringRatings_*.csv</code> and summary JSON.',
+      specs: [
+        ['Practice Default', '60s Human Log + 60s Dumb Bot'],
+        ['Clip Seek Modes', 'AUTO ACTION | BEGINNING | RANDOM'],
+        ['Camera Locks', '1P EYE | CHASE 3P | ALLOW [V]'],
+        ['Outputs', 'Reveal Table + CSV + JSON'],
+      ]
+    }
+  };
+  const mDet = document.getElementById('modeDetail');
+  function showMode(k) {
+    const m = MODES[k];
+    mDet.style.borderLeftColor = m.col;
+    mDet.innerHTML = `<h3 style="color:${m.col}">${m.title}</h3>
+      <p class="mode-g6" style="display:block">${m.g6}</p>
+      <p class="mode-math" style="display:block;font-size:13px">${m.math}</p>
+      <div class="spec-grid">${m.specs.map(s => `<div class="spec"><b>${s[0]}</b>${s[1]}</div>`).join('')}</div>`;
+  }
+  document.getElementById('modeTabs').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('#modeTabs button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      showMode(b.dataset.m);
+    };
+  });
+  showMode('tokey');
+
+  // Demo 3, 4, 5 animations
+  let fovSplit = true, flickHuman = true, recHuman = true;
+  document.getElementById('btnFovMode').onclick = (e) => {
+    fovSplit = !fovSplit;
+    e.target.textContent = fovSplit ? 'TOKEY FIT Split' : 'Old Uniform 110 deg';
+    document.getElementById('lblFov').textContent = fovSplit
+      ? 'Foveal <=24 deg notices fast (rate 20/s); peripheral 24-55 deg ramps smoothly by speed & distance.'
+      : 'Old bug (iter14): instant 25/s perception everywhere inside 110 deg caused robotic pre-aim snaps.';
+  };
+  document.getElementById('btnFlickMode').onclick = (e) => {
+    flickHuman = !flickHuman;
+    e.target.textContent = flickHuman ? 'Human Beta Curve' : 'Dumb Linear Snap';
+    document.getElementById('lblFlick').textContent = flickHuman
+      ? 'Minimum-jerk bell curve peaks early (~0.38 TTP) with slight natural overshoot & micro-correction.'
+      : 'Robotic constant angular velocity (flat square speed) triggers the HLI non-saccadic penalty.';
+  };
+  document.getElementById('btnRecMode').onclick = (e) => {
+    recHuman = !recHuman;
+    e.target.textContent = recHuman ? 'Human Pull Lag' : 'Robotic Zero Recoil';
+    document.getElementById('lblRecoil').textContent = recHuman
+      ? 'Real fingers react ~90ms after shot 1 kick, matching Tokey\'s 0.620 pull-down ratio (96.7%).'
+      : 'Machine compensation pulls back instantaneously every shot — unnatural vertical stability.';
+  };
+
+  function setupCanvas(id) {
+    const cv = document.getElementById(id);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = cv.getBoundingClientRect();
+    cv.width = Math.max(300, r.width) * dpr;
+    cv.height = 245 * dpr;
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: Math.max(300, r.width), h: 245 };
+  }
+
+  let t0 = performance.now();
+  function animFrame(now) {
+    const t = (now - t0) * 0.001;
+    // 1) Vision cone canvas
+    {
+      const { ctx, w, h } = setupCanvas('cvFov');
+      ctx.clearRect(0, 0, w, h);
+      const ox = w * 0.5, oy = h * 0.86, rad = Math.min(w * 0.42, h * 0.74);
+      // Outer cone (-55 to +55 around -PI/2)
+      ctx.beginPath(); ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, rad, -Math.PI / 2 - 0.96, -Math.PI / 2 + 0.96);
+      ctx.closePath();
+      ctx.fillStyle = fovSplit ? 'rgba(245,166,35,0.16)' : 'rgba(247,108,94,0.25)';
+      ctx.fill(); ctx.strokeStyle = fovSplit ? '#f5a623' : '#f76c5e'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      if (fovSplit) {
+        ctx.beginPath(); ctx.moveTo(ox, oy);
+        ctx.arc(ox, oy, rad, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(76,201,240,0.28)';
+        ctx.fill(); ctx.strokeStyle = '#4cc9f0'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      const sweep = Math.sin(t * 1.1) * 0.88;
+      const ex = ox + Math.sin(sweep) * rad * 0.72;
+      const ey = oy - Math.cos(sweep) * rad * 0.72;
+      const inFov = Math.abs(sweep) <= 0.42;
+      const aware = fovSplit ? (inFov ? 1.0 : Math.max(0.18, 1 - (Math.abs(sweep) - 0.42) * 1.4)) : 1.0;
+
+      ctx.beginPath(); ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+      ctx.fillStyle = aware > 0.75 ? '#4ad66d' : '#f5a623'; ctx.fill();
+      ctx.fillStyle = '#eef2f6'; ctx.font = '600 11px Consolas, monospace';
+      ctx.fillText(`Angle ${(sweep * 57.3).toFixed(0)} deg | Aware ${Math.round(aware * 100)}%`, 12, 20);
+      ctx.fillText(fovSplit ? 'Fovea <=24 deg (20/s) vs Periph (ramp)' : 'Uniform 110 deg (25/s) - TOO FAST', 12, h - 10);
+    }
+
+    // 2) Flick curve canvas
+    {
+      const { ctx, w, h } = setupCanvas('cvFlick');
+      ctx.clearRect(0, 0, w, h);
+      const pad = 28, cw = w - pad * 2, ch = h - pad * 2;
+      ctx.strokeStyle = '#283342'; ctx.lineWidth = 1;
+      ctx.strokeRect(pad, pad, cw, ch);
+      ctx.beginPath();
+      const prog = (t % 2.2) / 1.5;
+      const steps = 60;
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const pos = flickHuman
+          ? (1 - Math.pow(1 - Math.min(1, u * 1.08), 2.5)) + 0.08 * Math.sin(u * Math.PI) * Math.exp(-3 * u)
+          : u;
+        const px = pad + u * cw;
+        const py = pad + ch - Math.min(1.12, pos) * ch * 0.85;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = flickHuman ? '#f5a623' : '#f76c5e'; ctx.lineWidth = 2.6; ctx.stroke();
+
+      const cu = Math.min(1, prog);
+      const cpos = flickHuman
+        ? (1 - Math.pow(1 - Math.min(1, cu * 1.08), 2.5)) + 0.08 * Math.sin(cu * Math.PI) * Math.exp(-3 * cu)
+        : cu;
+      ctx.beginPath();
+      ctx.arc(pad + cu * cw, pad + ch - Math.min(1.12, cpos) * ch * 0.85, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#4cc9f0'; ctx.fill();
+      ctx.fillStyle = '#eef2f6'; ctx.font = '600 11px Consolas, monospace';
+      ctx.fillText(flickHuman ? 'Beta Minimum-Jerk + Slight Overshoot' : 'Linear Constant Speed Slew (Robotic)', pad, 18);
+    }
+
+    // 3) Recoil lag canvas
+    {
+      const { ctx, w, h } = setupCanvas('cvRecoil');
+      ctx.clearRect(0, 0, w, h);
+      const ox = w * 0.5, baseY = h * 0.65;
+      ctx.strokeStyle = '#283342'; ctx.beginPath(); ctx.moveTo(20, baseY); ctx.lineTo(w - 20, baseY); ctx.stroke();
+      const shot = (t * 5.0) % 12;
+      const kick = Math.min(shot, 6) * 14;
+      const pull = recHuman ? Math.max(0, shot - 0.9) * 8.8 : Math.min(shot, 6) * 13.8;
+      const curY = baseY - (kick - pull) * 3.0;
+      ctx.beginPath(); ctx.arc(ox, curY, 9, 0, Math.PI * 2);
+      ctx.strokeStyle = recHuman ? '#4ad66d' : '#f76c5e'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ox - 16, curY); ctx.lineTo(ox + 16, curY); ctx.stroke();
+      ctx.fillStyle = '#eef2f6'; ctx.font = '600 11px Consolas, monospace';
+      ctx.fillText(`Shot #${Math.floor(shot) + 1} | PullGain: ${recHuman ? '0.628 (Human Lag)' : '0.99 (Zero Lag)'}`, 14, 20);
+      ctx.fillText('Dashed center = Target Chest', 14, h - 10);
+    }
+    requestAnimationFrame(animFrame);
+  }
+  requestAnimationFrame(animFrame);
+
+  // Demo 6: Real Sim B & Sim C 5-Tier Ladder
+  const TIERS = [
+    { d: 0, name: 'd=0 Recruit', fitAcc: 14.9, fitKd: 1.44, dumbAcc: 16.7, dumbKd: 0.50, note: 'Relaxed reaction scale (0.48x), gentle engagements ideal for warmups.' },
+    { d: 1, name: 'd=1 Regular', fitAcc: 14.5, fitKd: 1.25, dumbAcc: 16.9, dumbKd: 0.67, note: 'Casual human opponent cadence (0.80x scale) matching typical lobby play.' },
+    { d: 2, name: 'd=2 Hardened', fitAcc: 15.3, fitKd: 0.73, dumbAcc: 34.9, dumbKd: 1.40, note: 'Crisp human bursts (0.95x); Dumb bot accuracy jumps unnaturally to 34.9%!' },
+    { d: 3, name: 'd=3 Veteran (Default Fit)', fitAcc: 18.6, fitKd: 0.67, dumbAcc: 33.3, dumbKd: 1.86, note: 'Archived iter15 TOKEY FIT preset (79.92% HLI_2, C2ST 86.9%).' },
+    { d: 4, name: 'd=4 God', fitAcc: 22.5, fitKd: 0.55, dumbAcc: 35.8, dumbKd: 1.88, note: 'Peak tier scale (1.42x) — sharper flicks & bursts up to 22.5% real human-style accuracy.' },
+    { d: 5, name: 'd=5 Adaptive (Sim C)', fitAcc: 12.5, fitKd: 0.76, dumbAcc: 17.6, dumbKd: 1.50, note: 'Live AdaptiveTracker automatically shifted mid-match to difficulty 2 against Veteran rivals (12.1-18.3% acc).' }
+  ];
+  const cvT = document.getElementById('cvTier');
+  const tDet = document.getElementById('tierDetail');
+  function showTier(idx) {
+    const t = TIERS[idx];
+    const r = cvT.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cvT.width = Math.max(300, r.width) * dpr; cvT.height = 220 * dpr;
+    const ctx = cvT.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = Math.max(300, r.width), h = 220;
+    ctx.clearRect(0, 0, w, h);
+    const b1 = t.fitAcc / 40 * (w - 170), b2 = t.dumbAcc / 40 * (w - 170);
+    ctx.fillStyle = '#f5a623'; ctx.fillRect(145, 52, b1, 34);
+    ctx.fillStyle = idx === 5 ? '#4ad66d' : '#f76c5e'; ctx.fillRect(145, 114, b2, 34);
+    ctx.fillStyle = '#eef2f6'; ctx.font = '700 13px sans-serif';
+    ctx.fillText('TOKEY FIT Acc', 16, 74); ctx.fillText(t.fitAcc.toFixed(1) + '%', 155 + b1, 74);
+    ctx.fillText(idx === 5 ? 'FIT Veteran' : 'Dumb Control', 16, 136); ctx.fillText(t.dumbAcc.toFixed(1) + '%', 155 + b2, 136);
+    ctx.fillStyle = '#4cc9f0'; ctx.fillRect(145 + (21.7 / 40) * (w - 170), 34, 2, 130);
+    ctx.font = '600 11px Consolas, monospace'; ctx.fillText('Tokey Real 21.7%', 145 + (21.7 / 40) * (w - 170) - 45, 24);
+
+    tDet.innerHTML = `<h3 style="color:var(--accent)">${t.name}</h3>
+      <p style="color:var(--ink)">${t.note}</p>
+      <div class="spec-grid">
+        <div class="spec"><b>TOKEY FIT Acc / K/D</b>${t.fitAcc}% &middot; ${t.fitKd} K/D</div>
+        <div class="spec"><b>${idx === 5 ? 'Veteran Opponent' : 'Dumb Control'}</b>${t.dumbAcc}% &middot; ${t.dumbKd} K/D</div>
+      </div>`;
+  }
+  document.getElementById('tierBtns').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('#tierBtns button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      showTier(parseInt(b.dataset.t, 10));
+    };
+  });
+  showTier(3);
+})();
+</script>
+</body>
+</html>
