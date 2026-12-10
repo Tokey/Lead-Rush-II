@@ -1,0 +1,588 @@
+{
+ "tag": "v3i03",
+ "time": "2026-12-10T18:16:49",
+ "note": "scan v2 (build 12.10.26.3): mouse-like discrete moves + rests, world-fixed view, sightline-scored pans (no walls), split swipes, main sequence 22.4*A^0.67; recoil 0.8; tremor 0.035",
+ "tel": "H:\\Unity Projects\\GitHub Repos\\LeadRush 2\\Logs\\LR2_HLI3_Tel_v3i03",
+ "hz": [
+  75.8,
+  138.41,
+  129.99,
+  147.86
+ ],
+ "maps": [
+  "LR2_Saltworks",
+  "LR2_Deadsector",
+  "LR2_Foundry",
+  "LR2_TestRange"
+ ],
+ "feature_version": "f1",
+ "calibration": "26e85c7966_f1",
+ "groups": {
+  "HumanFitted": {
+   "hli": 54.66,
+   "hli_seg_mean": 81.81,
+   "hli_seg_p10": 70.62,
+   "psi": 37.9,
+   "psi_seg_mean": 53.17,
+   "c2st_auc": 0.976,
+   "C": 0.056,
+   "gate": 0.878,
+   "n_segments": 12,
+   "kd": 1.177,
+   "acc": 0.187,
+   "domains": {
+    "A": 0.911,
+    "B": 0.98,
+    "C": 0.982,
+    "D": 0.903,
+    "E": 0.923,
+    "F": 0.94,
+    "G": 0.908,
+    "H": 0.93,
+    "I": 0.956,
+    "J": 0.918,
+    "K": 0.985,
+    "L": 0.991,
+    "M": 0.826,
+    "X": 0.973
+   },
+   "tells": [
+    {
+     "feature": "D_subs_mean",
+     "domain": "Flick kinematics",
+     "z_median": -3.35,
+     "similarity": 0.091,
+     "loss": 0.1364,
+     "bot_value": 0.7836257309941521,
+     "category": "biomech",
+     "human_value": 1.2017351752021563
+    },
+    {
+     "feature": "A_look_move50",
+     "domain": "Look-around and panning",
+     "z_median": -3.57,
+     "similarity": 0.151,
+     "loss": 0.0849,
+     "bot_value": 4.142505645751953,
+     "category": "style",
+     "human_value": 45.26593017578125
+    },
+    {
+     "feature": "H_b1",
+     "domain": "Fire discipline (tap, burst, spray)",
+     "z_median": 4.16,
+     "similarity": 0.194,
+     "loss": 0.0645,
+     "bot_value": 0.09545454545454546,
+     "category": "style",
+     "human_value": 0.0
+    },
+    {
+     "feature": "M_burst_ads",
+     "domain": "Sequence and rhythm",
+     "z_median": 2.6,
+     "similarity": 0.302,
+     "loss": 0.0628,
+     "bot_value": -0.020925788221747458,
+     "category": "biomech",
+     "human_value": -0.26625679864074436
+    },
+    {
+     "feature": "E_tremor",
+     "domain": "Tracking and micro-aim",
+     "z_median": -1.45,
+     "similarity": 0.635,
+     "loss": 0.0492,
+     "bot_value": 0.24791952400060874,
+     "category": "biomech",
+     "human_value": 0.36879426513955993
+    },
+    {
+     "feature": "A_hi_band",
+     "domain": "Look-around and panning",
+     "z_median": -1.62,
+     "similarity": 0.731,
+     "loss": 0.0403,
+     "bot_value": 0.06517897731532142,
+     "category": "biomech",
+     "human_value": 0.15508311640039235
+    },
+    {
+     "feature": "F_switch50",
+     "domain": "Reaction and decision timing",
+     "z_median": 0.27,
+     "similarity": 0.555,
+     "loss": 0.0356,
+     "bot_value": 0.11499999999999932,
+     "category": "skill",
+     "human_value": 0.10300000000000153
+    },
+    {
+     "feature": "A_sprint_w50",
+     "domain": "Look-around and panning",
+     "z_median": -1.68,
+     "similarity": 0.686,
+     "loss": 0.0314,
+     "bot_value": 7.323713183403015,
+     "category": "style",
+     "human_value": 27.138588428497314
+    },
+    {
+     "feature": "D_ttp_sd",
+     "domain": "Flick kinematics",
+     "z_median": -1.48,
+     "similarity": 0.793,
+     "loss": 0.031,
+     "bot_value": 0.16579559835620417,
+     "category": "biomech",
+     "human_value": 0.19769799027903243
+    },
+    {
+     "feature": "G_gain",
+     "domain": "Recoil control",
+     "z_median": -1.98,
+     "similarity": 0.614,
+     "loss": 0.027,
+     "bot_value": 0.6546227831250302,
+     "category": "skill",
+     "human_value": 0.925200703201247
+    }
+   ],
+   "psi_tells": [
+    {
+     "feature": "D_subs_mean",
+     "domain": "Flick kinematics",
+     "z_median": -4.41,
+     "similarity": 0.012,
+     "loss": 0.1482,
+     "bot_value": 0.7836257309941521,
+     "category": "biomech",
+     "human_value": 1.2017351752021563
+    },
+    {
+     "feature": "D_ttp_sd",
+     "domain": "Flick kinematics",
+     "z_median": -3.18,
+     "similarity": 0.152,
+     "loss": 0.1271,
+     "bot_value": 0.16579559835620417,
+     "category": "biomech",
+     "human_value": 0.19769799027903243
+    },
+    {
+     "feature": "A_look_move50",
+     "domain": "Look-around and panning",
+     "z_median": -5.13,
+     "similarity": 0.048,
+     "loss": 0.0952,
+     "bot_value": 4.142505645751953,
+     "category": "style",
+     "human_value": 45.26593017578125
+    },
+    {
+     "feature": "A_sprint_w50",
+     "domain": "Look-around and panning",
+     "z_median": -2.84,
+     "similarity": 0.203,
+     "loss": 0.0797,
+     "bot_value": 7.323713183403015,
+     "category": "style",
+     "human_value": 27.138588428497314
+    },
+    {
+     "feature": "H_b1",
+     "domain": "Fire discipline (tap, burst, spray)",
+     "z_median": 11.73,
+     "similarity": 0.083,
+     "loss": 0.0733,
+     "bot_value": 0.09545454545454546,
+     "category": "style",
+     "human_value": 0.0
+    },
+    {
+     "feature": "B_sprint_dur50",
+     "domain": "Movement and sprint",
+     "z_median": -2.74,
+     "similarity": 0.35,
+     "loss": 0.065,
+     "bot_value": 0.5062500000000001,
+     "category": "style",
+     "human_value": 0.9125000000000001
+    },
+    {
+     "feature": "A_pitch50",
+     "domain": "Look-around and panning",
+     "z_median": -2.7,
+     "similarity": 0.368,
+     "loss": 0.0632,
+     "bot_value": 1.4570833444595337,
+     "category": "style",
+     "human_value": 5.096875071525574
+    },
+    {
+     "feature": "M_burst_ads",
+     "domain": "Sequence and rhythm",
+     "z_median": 2.59,
+     "similarity": 0.308,
+     "loss": 0.0623,
+     "bot_value": -0.020925788221747458,
+     "category": "biomech",
+     "human_value": -0.26625679864074436
+    },
+    {
+     "feature": "B_key_SA",
+     "domain": "Movement and sprint",
+     "z_median": 2.69,
+     "similarity": 0.41,
+     "loss": 0.059,
+     "bot_value": 0.017034528530552005,
+     "category": "style",
+     "human_value": 0.005103142043281143
+    },
+    {
+     "feature": "E_tremor",
+     "domain": "Tracking and micro-aim",
+     "z_median": -1.54,
+     "similarity": 0.589,
+     "loss": 0.0554,
+     "bot_value": 0.24791952400060874,
+     "category": "biomech",
+     "human_value": 0.36879426513955993
+    }
+   ],
+   "detector_top": [
+    {
+     "window_feature": "look_move",
+     "gain_share": 0.234,
+     "human_median": 48.891,
+     "bot_median": 30.882
+    },
+    {
+     "window_feature": "spr_w50",
+     "gain_share": 0.189,
+     "human_median": 27.887,
+     "bot_median": 7.293
+    },
+    {
+     "window_feature": "hi_band",
+     "gain_share": 0.087,
+     "human_median": 0.175,
+     "bot_median": 0.1
+    },
+    {
+     "window_feature": "ads",
+     "gain_share": 0.066,
+     "human_median": 0.29,
+     "bot_median": 0.38
+    },
+    {
+     "window_feature": "key_W",
+     "gain_share": 0.044,
+     "human_median": 0.16,
+     "bot_median": 0.338
+    },
+    {
+     "window_feature": "w90",
+     "gain_share": 0.042,
+     "human_median": 115.634,
+     "bot_median": 145.885
+    },
+    {
+     "window_feature": "key_S",
+     "gain_share": 0.034,
+     "human_median": 0.0,
+     "bot_median": 0.035
+    },
+    {
+     "window_feature": "ammo_mean",
+     "gain_share": 0.033,
+     "human_median": 20.758,
+     "bot_median": 24.07
+    }
+   ]
+  },
+  "HumanLike": {
+   "hli": 19.31,
+   "hli_seg_mean": 28.82,
+   "hli_seg_p10": 15.65,
+   "psi": 5.67,
+   "psi_seg_mean": 6.82,
+   "c2st_auc": 0.997,
+   "C": 0.02,
+   "gate": 0.351,
+   "n_segments": 8,
+   "kd": 0.832,
+   "acc": 0.154,
+   "domains": {
+    "A": 0.674,
+    "B": 0.82,
+    "C": 0.99,
+    "D": 0.677,
+    "E": 0.867,
+    "F": 0.916,
+    "G": 0.851,
+    "H": 0.839,
+    "I": 0.912,
+    "J": 0.878,
+    "K": 0.936,
+    "L": 0.923,
+    "M": 0.801,
+    "X": 0.523
+   },
+   "tells": [
+    {
+     "feature": "D_dur50",
+     "domain": "Flick kinematics",
+     "z_median": 3.83,
+     "similarity": 0.034,
+     "loss": 0.1449,
+     "bot_value": 0.3125,
+     "category": "biomech",
+     "human_value": 0.2
+    },
+    {
+     "feature": "A_dwell50",
+     "domain": "Look-around and panning",
+     "z_median": 3.79,
+     "similarity": 0.061,
+     "loss": 0.1408,
+     "bot_value": 0.225,
+     "category": "biomech",
+     "human_value": 0.1
+    },
+    {
+     "feature": "D_ms_icpt",
+     "domain": "Flick kinematics",
+     "z_median": -2.84,
+     "similarity": 0.244,
+     "loss": 0.1134,
+     "bot_value": 1.1584444560891907,
+     "category": "biomech",
+     "human_value": 1.3502616362395798
+    },
+    {
+     "feature": "D_subs_mean",
+     "domain": "Flick kinematics",
+     "z_median": -3.16,
+     "similarity": 0.254,
+     "loss": 0.1119,
+     "bot_value": 0.8050193050193051,
+     "category": "biomech",
+     "human_value": 1.2017351752021563
+    },
+    {
+     "feature": "A_dwell90",
+     "domain": "Look-around and panning",
+     "z_median": 2.7,
+     "similarity": 0.295,
+     "loss": 0.1057,
+     "bot_value": 0.6125,
+     "category": "biomech",
+     "human_value": 0.325
+    },
+    {
+     "feature": "A_look_move50",
+     "domain": "Look-around and panning",
+     "z_median": -4.16,
+     "similarity": 0.02,
+     "loss": 0.098,
+     "bot_value": 2.307950019836426,
+     "category": "style",
+     "human_value": 45.26593017578125
+    },
+    {
+     "feature": "B_sprint_roam",
+     "domain": "Movement and sprint",
+     "z_median": -4.02,
+     "similarity": 0.095,
+     "loss": 0.0905,
+     "bot_value": 0.024653259931127984,
+     "category": "style",
+     "human_value": 0.31587250639475006
+    },
+    {
+     "feature": "A_hi_band",
+     "domain": "Look-around and panning",
+     "z_median": -2.49,
+     "similarity": 0.423,
+     "loss": 0.0866,
+     "bot_value": 0.03598586697704188,
+     "category": "biomech",
+     "human_value": 0.15508311640039235
+    },
+    {
+     "feature": "M_burst_ads",
+     "domain": "Sequence and rhythm",
+     "z_median": 3.23,
+     "similarity": 0.107,
+     "loss": 0.0804,
+     "bot_value": 0.03884751309241022,
+     "category": "biomech",
+     "human_value": -0.26625679864074436
+    },
+    {
+     "feature": "X_dur50",
+     "domain": "Hi-res flick shape (>=100 Hz)",
+     "z_median": 3.7,
+     "similarity": 0.026,
+     "loss": 0.073,
+     "bot_value": 0.30174999999999996,
+     "category": "biomech",
+     "human_value": 0.1705
+    }
+   ],
+   "psi_tells": [
+    {
+     "feature": "D_dur50",
+     "domain": "Flick kinematics",
+     "z_median": 5.89,
+     "similarity": 0.0,
+     "loss": 0.15,
+     "bot_value": 0.3125,
+     "category": "biomech",
+     "human_value": 0.2
+    },
+    {
+     "feature": "D_ttp_mean",
+     "domain": "Flick kinematics",
+     "z_median": -4.0,
+     "similarity": 0.038,
+     "loss": 0.1442,
+     "bot_value": 0.40122689254755434,
+     "category": "biomech",
+     "human_value": 0.4929477168898857
+    },
+    {
+     "feature": "A_dwell50",
+     "domain": "Look-around and panning",
+     "z_median": 3.78,
+     "similarity": 0.062,
+     "loss": 0.1408,
+     "bot_value": 0.225,
+     "category": "biomech",
+     "human_value": 0.1
+    },
+    {
+     "feature": "D_subs_mean",
+     "domain": "Flick kinematics",
+     "z_median": -4.15,
+     "similarity": 0.108,
+     "loss": 0.1338,
+     "bot_value": 0.8050193050193051,
+     "category": "biomech",
+     "human_value": 1.2017351752021563
+    },
+    {
+     "feature": "A_dwell90",
+     "domain": "Look-around and panning",
+     "z_median": 3.01,
+     "similarity": 0.2,
+     "loss": 0.12,
+     "bot_value": 0.6125,
+     "category": "biomech",
+     "human_value": 0.325
+    },
+    {
+     "feature": "D_ms_icpt",
+     "domain": "Flick kinematics",
+     "z_median": -2.89,
+     "similarity": 0.228,
+     "loss": 0.1158,
+     "bot_value": 1.1584444560891907,
+     "category": "biomech",
+     "human_value": 1.3502616362395798
+    },
+    {
+     "feature": "A_look_move50",
+     "domain": "Look-around and panning",
+     "z_median": -5.98,
+     "similarity": 0.0,
+     "loss": 0.1,
+     "bot_value": 2.307950019836426,
+     "category": "style",
+     "human_value": 45.26593017578125
+    },
+    {
+     "feature": "B_sprint_roam",
+     "domain": "Movement and sprint",
+     "z_median": -5.21,
+     "similarity": 0.021,
+     "loss": 0.0979,
+     "bot_value": 0.024653259931127984,
+     "category": "style",
+     "human_value": 0.31587250639475006
+    },
+    {
+     "feature": "A_sprint_w90",
+     "domain": "Look-around and panning",
+     "z_median": -4.58,
+     "similarity": 0.024,
+     "loss": 0.0976,
+     "bot_value": 54.75190010070801,
+     "category": "style",
+     "human_value": 146.86427917480472
+    },
+    {
+     "feature": "A_yaw_share",
+     "domain": "Look-around and panning",
+     "z_median": 3.73,
+     "similarity": 0.043,
+     "loss": 0.0957,
+     "bot_value": 0.9492608308792114,
+     "category": "style",
+     "human_value": 0.8816171288490295
+    }
+   ],
+   "detector_top": [
+    {
+     "window_feature": "hi_band",
+     "gain_share": 0.45,
+     "human_median": 0.175,
+     "bot_median": 0.045
+    },
+    {
+     "window_feature": "spr_w50",
+     "gain_share": 0.11,
+     "human_median": 27.887,
+     "bot_median": 1.863
+    },
+    {
+     "window_feature": "sprint",
+     "gain_share": 0.103,
+     "human_median": 0.17,
+     "bot_median": 0.0
+    },
+    {
+     "window_feature": "fwd",
+     "gain_share": 0.082,
+     "human_median": 0.393,
+     "bot_median": 0.672
+    },
+    {
+     "window_feature": "crouch",
+     "gain_share": 0.064,
+     "human_median": 0.0,
+     "bot_median": 0.05
+    },
+    {
+     "window_feature": "look_move",
+     "gain_share": 0.051,
+     "human_median": 48.891,
+     "bot_median": 27.493
+    },
+    {
+     "window_feature": "key_W",
+     "gain_share": 0.03,
+     "human_median": 0.16,
+     "bot_median": 0.417
+    },
+    {
+     "window_feature": "pitch_mean",
+     "gain_share": 0.024,
+     "human_median": 3.839,
+     "bot_median": 1.779
+    }
+   ]
+  }
+ }
+}

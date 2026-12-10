@@ -124,33 +124,47 @@ namespace LR2.AI
         public bool quantizeWasdInput = true;
 
         /// <summary>
-        /// B206 (Dec 10): roaming look-around model fitted to the 5_Tokey_2aiA session (stable across all three of the
-        /// player's sessions). When no enemy is in view the fitted bot pans like the player: about one pan a second
-        /// (lognormal size, median ~35 deg; peak speed median ~295 deg/s), a slowly drifting, rarely still view between pans,
-        /// a look direction that sits well off the run direction (median ~45 deg, which also turns movement into strafing),
-        /// a look behind a few times a minute, and a narrower, slower scan while sprinting. Off keeps the older glance logic.
+        /// B206 (Dec 10): the player's roaming look-around (5_Tokey_2aiA; the same in 3hjH and Rq4f). With no enemy in view the
+        /// fitted bot's view moves only in discrete hand movements separated by short rests, as with a mouse: ~64 pans a minute
+        /// to a new sightline chosen by ray-casting (long sightlines and the threat direction win, walls lose; the look direction
+        /// sits well off the run direction, which turns movement into strafing) and ~114 small corrections a minute (median 2.7
+        /// deg, 0.1 s). Off keeps the older glance logic. v2 after the user's 12-10 18:04 review of v1 (walls, controller feel).
         /// </summary>
         public bool scanLook = false;
-        public float scanPanAmpMedianDeg = 35f;
-        public float scanPanAmpSigma = 0.70f;
-        public float scanPanPeakVelMedian = 295f;
+        /// <summary>Peak speed of every look movement = scanMainSeqK * size^scanMainSeqExp (deg/s), lognormal spread
+        /// scanPanPeakVelSigma for pans (0.4 for corrections). Player (2aiA, 40 Hz flick fit): log10 intercept 1.35, slope 0.67,
+        /// i.e. ~43 deg/s at 2.7 deg and ~250 deg/s at 36 deg.</summary>
+        public float scanMainSeqK = 22.4f;
+        public float scanMainSeqExp = 0.67f;
         public float scanPanPeakVelSigma = 0.45f;
-        /// <summary>Time between the end of one pan and the start of the next (lognormal median and sigma).</summary>
-        public float scanInterPanMedianSec = 0.55f;
+        /// <summary>Time from the end of one pan to the next pan (lognormal); corrections fill the gap.</summary>
+        public float scanInterPanMedianSec = 0.50f;
         public float scanInterPanSigma = 0.70f;
-        /// <summary>Slow view drift between pans: an Ornstein-Uhlenbeck velocity (sd in deg/s, correlation time in s).</summary>
-        public float scanDriftSdDegPerSec = 20f;
-        public float scanDriftTauSec = 0.25f;
-        /// <summary>Chance that the time between two pans is a focused hold (drift cut to 15 %).</summary>
-        public float scanHoldProb = 0.20f;
-        /// <summary>Spread (Laplace scale) of the look offset from the run direction when not sprinting.</summary>
+        /// <summary>Small corrections: lognormal size (player: median 2.7, p90 10.6 deg).</summary>
+        public float scanMicroAmpMedianDeg = 2.7f;
+        public float scanMicroAmpSigma = 1.05f;
+        /// <summary>Chance a correction aims at the current look point (else a random hand movement).</summary>
+        public float scanMicroCorrectProb = 0.6f;
+        /// <summary>Vertical share of random corrections (player's pitch share of motion between pans: 0.24).</summary>
+        public float scanMicroPitchRatio = 0.30f;
+        /// <summary>Rest between movements (player: median 0.075 s, p90 0.33 s); scanHoldProb rests last 3x.</summary>
+        public float scanRestMedianSec = 0.08f;
+        public float scanRestSigma = 1.0f;
+        public float scanHoldProb = 0.10f;
+        /// <summary>Pan target choice: score = scanOpenWeight*ln(1 + sightline m) - offset/scanOffsetSpreadDeg
+        /// - scanTurnCost*turn/90 (+ scanThreatBonus toward the threat, -4 below scanMinSightM); softmax at scanChoiceTemp.</summary>
+        public float scanOpenWeight = 1.0f;
         public float scanOffsetSpreadDeg = 60f;
-        public float scanCenterProb = 0.20f;
+        public float scanTurnCost = 0.6f;
+        public float scanThreatBonus = 1.2f;
+        public float scanMinSightM = 2.0f;
+        public float scanChoiceTemp = 0.6f;
         public float scanBehindRatePerMin = 5f;
+        /// <summary>Turns bigger than this are two swipes with a 80-150 ms mouse lift between them.</summary>
+        public float scanSplitDeg = 100f;
         public float scanSprintMaxOffsetDeg = 30f;
-        public float scanSprintPanScale = 0.55f;
-        /// <summary>Hand jitter between pans (deg, AR(1) with a 30 ms time constant, mostly 4-12 Hz).</summary>
-        public float scanJitterDeg = 0.12f;
+        /// <summary>Hand tremor on top of everything (deg, AR(1), 30 ms).</summary>
+        public float scanJitterDeg = 0.04f;
         public float scanPitchSdDeg = 3.0f;
         /// <summary>
         /// Vertical part of a sideways pan ("dy", user 12-10 17:55). 2222 of the player's pans (2aiA + 3hjH): the pitch change
@@ -162,13 +176,34 @@ namespace LR2.AI
         public float scanPanDownBiasDeg = 0.6f;
         public float scanPanBowMedian = 0.022f;
         public float scanPanBowSigma = 0.85f;
-        /// <summary>Pitch drift between pans as a share of the yaw drift (the player's pitch share there is 0.24 vs 0.15).</summary>
-        public float scanDriftPitchRatio = 0.30f;
-        /// <summary>Chance a pan goes to the threat direction (target's last known spot, a recent noise, the brain's look point),
-        /// which keeps crosshair placement good while scanning (player's median crosshair-to-enemy angle at first sight: 16 deg).</summary>
-        public float scanThreatProb = 0.35f;
         /// <summary>Share of the aim-height bias kept when aiming down sights (was a fixed 0.14).</summary>
         public float aimHeightAdsScale = 0.14f;
+        /// <summary>B206: median delay (lognormal, sd 0.35) between the reason to stop firing and the trigger release; 0 = off
+        /// (the old instant release). Gives the player's spray tails, no one-shot bursts and some shots into empty space.</summary>
+        public float triggerReleaseLagSec = 0f;
+        /// <summary>B206: vertical aim point by range, in degrees below the chest centre: aimLowFarDeg * max(0, 1 - aimLowDistM / d)
+        /// plus a per-target Gaussian (aimLowSdDeg). Player 2aiA: 0.92 deg and 10 m (0.12 deg at 11.5 m, 0.46 at 20 m, 0.63 at
+        /// 32 m, 0.74 at 50 m). Negative = off (the older per-bot aimHeightOffsetDeg bias at every range).</summary>
+        public float aimLowFarDeg = -1f;
+        public float aimLowDistM = 15f;
+        public float aimLowSdDeg = 0.30f;
+        /// <summary>B206: timed trigger presses (player 2aiA). Each press is a tap (held ~0.11 s, 1-2 rounds) or a spray (held
+        /// ~1 s); the tap share grows with range: tapProbNear + (tapProbFar - tapProbNear) / (1 + exp(-(d - tapDistMid) /
+        /// tapDistWidth)), i.e. ~15 % close, ~45 % at 20 m, ~85 % past 50 m. The next press follows a tap after ~55 ms and a
+        /// spray after ~0.1 s (lognormal), with no fresh trigger delay while the target stays under the crosshair. Off when false
+        /// (the older round-count bursts and fixed pauses).</summary>
+        public bool pressModel = false;
+        public float tapProbNear = 0.0f, tapProbFar = 1.0f, tapDistMid = 24.5f, tapDistWidth = 14f;
+        public float tapHoldSec = 0.114f, tapHoldSigma = 0.20f;
+        public float sprayHoldSec = 1.0f, sprayHoldSigma = 0.60f;
+        public float tapGapSec = 0.055f, tapGapSigma = 0.70f;
+        public float sprayGapSec = 0.10f, sprayGapSigma = 1.10f;
+        /// <summary>B206: prior over the view's yaw offset from the run direction, in 15-degree bins (0-15 ... 165-180): the
+        /// player's time shares (2aiA). Sprinting is straight or diagonal (W, W+A/D); walking adds strafing (A/D) and backing
+        /// up (S). The pan score adds scanOffsetPriorWeight * ln(prior) in place of -offset / scanOffsetSpreadDeg; 0 = off.</summary>
+        public float scanOffsetPriorWeight = 0f;
+        public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
+        public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
         // Tier speed multipliers (Recruit Noob, Regular, Hardened, Veteran 1:1 Tokey, God Pro-Human)
         public float[] tierScale = { 0.48f, 0.80f, 0.95f, 1.00f, 1.42f };
