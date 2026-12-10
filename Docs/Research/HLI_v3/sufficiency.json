@@ -1,0 +1,87 @@
+{
+ "calibration": "26e85c7966_f1",
+ "draws": 5,
+ "curve": [
+  {
+   "k_matches": 2,
+   "alive_minutes_mean": 6.1,
+   "psi_heldout_mean": 9.81,
+   "psi_heldout_sd": 7.68,
+   "hli_heldout_mean": 30.71,
+   "hli_heldout_sd": 17.42
+  },
+  {
+   "k_matches": 3,
+   "alive_minutes_mean": 10.0,
+   "psi_heldout_mean": 20.15,
+   "psi_heldout_sd": 9.57,
+   "hli_heldout_mean": 42.58,
+   "hli_heldout_sd": 9.68
+  },
+  {
+   "k_matches": 4,
+   "alive_minutes_mean": 13.0,
+   "psi_heldout_mean": 78.39,
+   "psi_heldout_sd": 6.18,
+   "hli_heldout_mean": 81.13,
+   "hli_heldout_sd": 6.02
+  },
+  {
+   "k_matches": 6,
+   "alive_minutes_mean": 19.4,
+   "psi_heldout_mean": 91.02,
+   "psi_heldout_sd": 2.18,
+   "hli_heldout_mean": 92.03,
+   "hli_heldout_sd": 3.12
+  },
+  {
+   "k_matches": 8,
+   "alive_minutes_mean": 25.5,
+   "psi_heldout_mean": 74.22,
+   "psi_heldout_sd": 31.71,
+   "hli_heldout_mean": 76.67,
+   "hli_heldout_sd": 31.94
+  },
+  {
+   "k_matches": 10,
+   "alive_minutes_mean": 31.9,
+   "psi_heldout_mean": 92.1,
+   "psi_heldout_sd": 1.05,
+   "hli_heldout_mean": 94.29,
+   "hli_heldout_sd": 0.99
+  },
+  {
+   "k_matches": 12,
+   "alive_minutes_mean": 39.2,
+   "psi_heldout_mean": 94.12,
+   "psi_heldout_sd": 1.53,
+   "hli_heldout_mean": 95.75,
+   "hli_heldout_sd": 0.65
+  },
+  {
+   "k_matches": 16,
+   "alive_minutes_mean": 50.4,
+   "psi_heldout_mean": 91.92,
+   "psi_heldout_sd": 2.25,
+   "hli_heldout_mean": 95.01,
+   "hli_heldout_sd": 1.69
+  },
+  {
+   "k_matches": 20,
+   "alive_minutes_mean": 64.8,
+   "psi_heldout_mean": 93.83,
+   "psi_heldout_sd": 3.12,
+   "hli_heldout_mean": 96.41,
+   "hli_heldout_sd": 1.26
+  },
+  {
+   "k_matches": 24,
+   "alive_minutes_mean": 76.8,
+   "psi_heldout_mean": 91.01,
+   "psi_heldout_sd": 6.0,
+   "hli_heldout_mean": 93.3,
+   "hli_heldout_sd": 4.2
+  }
+ ],
+ "note": "held-out segment scores (no classifier term); reference and calibration built from k random matches"
+}
