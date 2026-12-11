@@ -322,6 +322,14 @@ namespace LR2.AI
         private float _scanSteerAnchor, _adsHoldUntil;
         private float _adsReRaiseAt, _adsLastWantAt = -99f;   // v3i19 ADS rhythm: refractory after a lower, debounce
         private bool _adsSightsPrev;
+        private float _fightRollU;                   // v3i21: this strafe segment's draw against the forward-keep threshold
+        private bool _fightForceStrip;               // v3i21: a blocked back-off turns into A/D only for the rest of the segment
+        private bool _fightBack;                     // v3i21: this strafe segment backs off with S
+        private bool _fightBackSide;                 // v3i21: ... with A/D as well
+        private bool _deliberateBackFrame;           // v3i21: this frame backs off on purpose (fight back-off, fall back to reload)
+        private float _backWantSince = -1f;          // v3i21: when the snapped move started wanting S
+        private float _backLastWantAt = -99f;
+        private bool _backRunAlone;
         private float _scanSteerDebt, _scanSteerStepDeg = 4f, _scanPanGoalYaw, _corrArmedUntil;
         private bool _corrArmedCasual, _adsHoldActive, _scanIsSprint, _lastSnapValid;
         private float _lastSnapAng;
@@ -794,6 +802,14 @@ namespace LR2.AI
             _adsReRaiseAt = 0f;
             _adsLastWantAt = -99f;
             _adsSightsPrev = false;
+            _fightRollU = 0f;
+            _fightForceStrip = false;
+            _fightBack = false;
+            _fightBackSide = false;
+            _deliberateBackFrame = false;
+            _backWantSince = -1f;
+            _backLastWantAt = -99f;
+            _backRunAlone = false;
             _lastSnapValid = false;
             _flickSplitSwipe = false;
             _fastReactPreAim = false;
@@ -909,12 +925,14 @@ namespace LR2.AI
             _debugWasReloading = reloadingNow;
 
             _slideFrame = false;
+            _deliberateBackFrame = false;
             bool aimLab = LR2.Game.MatchManager.IsAimLabActive;
             Vector3 worldMove = aimLab ? Vector3.zero : UpdateNavigation(now, dt);
             UpdateAim(ref input, worldMove, now, dt);
             UpdateCombatInputs(ref input, ref worldMove, now);
             if (aimLab)
             {
+                _backWantSince = -1f;
                 input.move = Vector2.zero;
                 input.sprint = false;
                 input.jump = false;
@@ -952,6 +970,29 @@ namespace LR2.AI
                 {
                     input.move = Vector2.zero;
                     _lastSnapValid = false;
+                }
+                // v3i21: short S taps are dropped and most S presses are S alone (the player backs off on purpose)
+                if ((fitMove.backKeyMinSec > 0f || fitMove.backKeyAloneProb > 0f) && !_deliberateBackFrame &&
+                    _intent.goal != BotGoal.Retreat && _intent.goal != BotGoal.Flank)
+                {
+                    if (input.move.y < -0.35f)
+                    {
+                        // review: a one-frame break in the wish does not restart the delay (0.1 s grace)
+                        if (_backWantSince < 0f || now - _backLastWantAt > 0.1f)
+                        {
+                            _backWantSince = now;
+                            _backRunAlone = fitMove.backKeyAloneProb > 0f && Random.value < fitMove.backKeyAloneProb;
+                        }
+                        _backLastWantAt = now;
+                        if (now - _backWantSince < fitMove.backKeyMinSec)
+                            input.move = Mathf.Abs(input.move.x) > 0.35f ? new Vector2(Mathf.Sign(input.move.x), 0f) : Vector2.zero;
+                        else if (_backRunAlone && Mathf.Abs(input.move.x) > 0.35f)
+                        {
+                            // review: straight back only with room behind, else keep the diagonal the path asks for
+                            Vector3 f = transform.forward; f.y = 0f;
+                            if (f.sqrMagnitude > 1e-4f && !BackBlocked(f.normalized)) input.move = new Vector2(0f, -1f);
+                        }
+                    }
                 }
             }
             bool highSprintProfile = fitMove != null && fitMove.fittedPlaystyle;
@@ -2502,6 +2543,22 @@ namespace LR2.AI
             _scanJit = jit;
         }
 
+        /// <summary>v3i21: any fight key-mix knob is on.</summary>
+        private static bool FightKeyMixOn(HumanBehaviorProfile fit) =>
+            fit.fightFwdKeepProb < 1f || fit.fightFwdKeepProbAds >= 0f || fit.fightBackProb > 0f;
+
+        /// <summary>v3i21: a wall, clip or navmesh edge within 1.5 m behind (no back-off into it).</summary>
+        private bool BackBlocked(Vector3 fwdBody)
+        {
+            Vector3 back = -fwdBody;
+            Vector3 o = transform.position + Vector3.up * 1.0f;
+            if (Physics.Raycast(o, back, 1.5f, LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore))
+                return true;
+            // review: start the navmesh probe on the navmesh (an off-mesh start would always read as blocked)
+            if (!NavMesh.SamplePosition(transform.position, out var nh, 0.6f, NavMesh.AllAreas)) return false;
+            return NavMesh.Raycast(nh.position, nh.position + back * 1.5f, out _, NavMesh.AllAreas);
+        }
+
         /// <summary>v3i09 r2: a wall or object within 0.9 m on that side of the body (chest height).</summary>
         private bool StrafeBlocked(float dir)
         {
@@ -2850,6 +2907,7 @@ namespace LR2.AI
                     _strafeDir = _lastNonZeroStrafeSign;
                     _nextStrafeSwitch = now + Random.Range(0.55f, 1.05f);
                     _stopToShootThisBurst = false;
+                    _fightBack = false;                // v3i21 review: a hit bot dodges sideways, it does not keep backing straight off
                 }
                 if (fit != null && fit.hurtCrouchProb > 0f && Random.value < fit.hurtCrouchProb)
                     _hurtCrouchUntil = now + Random.Range(0.35f, 0.75f);
@@ -2881,6 +2939,7 @@ namespace LR2.AI
                                   (fire || (intentToShoot && aimWithinBrakeCone && now >= plannedBrakeAt - stopLeadTime));
 
             // Combat strafing (ADAD ~0.52 Hz) and Tactical Micro peek styles
+            bool fightPlainSeg = false;         // v3i21: the fight key mix only shapes the plain A/D strafe, not directed peeks
             if (brakingForShot)
             {
                 worldMove = Vector3.zero;
@@ -2919,6 +2978,24 @@ namespace LR2.AI
                         {
                             _strafeDir = 0f;
                         }
+                        if (fit != null && FightKeyMixOn(fit))
+                        {
+                            // v3i21: one draw per strafe segment, latched for the segment (review: no W/S flicker as the
+                            // sights go up and down or a wall comes into range mid-segment)
+                            Vector3 fwdFlat = transform.forward; fwdFlat.y = 0f;
+                            if (fwdFlat.sqrMagnitude > 1e-4f) fwdFlat.Normalize();
+                            _fightRollU = Random.value;
+                            _fightForceStrip = false;
+                            _fightBack = fit.fightBackProb > 0f && Random.value < fit.fightBackProb && !BackBlocked(fwdFlat);
+                            _fightBackSide = _fightBack && Random.value < fit.fightBackSideProb;
+                            // a segment that would have been W alone and is stripped (hip threshold): strafe instead of standing, sometimes
+                            if (!_fightBack && _fightRollU >= fit.fightFwdKeepProb && _strafeDir == 0f && fit.fightStripStrafeProb > 0f &&
+                                Vector3.Dot(worldMove, fwdFlat) > 0.3f && Random.value < fit.fightStripStrafeProb)
+                            {
+                                float side = -_lastNonZeroStrafeSign;
+                                if (!StrafeBlocked(side)) { _lastNonZeroStrafeSign = side; _strafeDir = side; }
+                            }
+                        }
                         float hz = fit != null ? Mathf.Max(0.20f, fit.strafeSwitchHz * SampleCurve(HumanStrafeHzMultByTier, tierF)) : 1.0f;
                         float baseInterval = fit != null ? (1.05f / hz)
                                            : (d != null ? Random.Range(d.strafeInterval.x, d.strafeInterval.y) : 0.8f);
@@ -2932,6 +3009,7 @@ namespace LR2.AI
                         else { _lastNonZeroStrafeSign = other; _strafeDir = other; }
                     }
                     worldMove = worldMove * 0.60f + transform.right * _strafeDir * 1.00f;
+                    fightPlainSeg = true;
                 }
 
                 // Rare sprint-slides into mid/close fights (~0.5/min) — only intentional crouch trigger (P2.8/P2.10)
@@ -2968,9 +3046,11 @@ namespace LR2.AI
 
             bool microAdsWhileHidden = false;   // v3i09 r2: a prone ambush waits with sights up
             bool microAdsPeek = false;          // v3i19 review: a peek step raises before the target shows, on purpose
+            bool microActive = false;
             // B151 Avatar Pilot 60Hz Action-Chunk Executor (B183: HoldAngle no longer forces crouch spam)
             if (TryGetActiveMicroStep(now, out var step))
             {
+                microActive = true;
                 switch (step.kind)
                 {
                     case BotMicroActionKind.StrafeFire:
@@ -2997,9 +3077,41 @@ namespace LR2.AI
                         break;
                     case BotMicroActionKind.FallBackReload:
                         worldMove = -transform.forward * 0.85f;
+                        _deliberateBackFrame = true;
                         if (gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize && gun.ReserveAmmo > 0)
                             input.reload = true;
                         break;
+                }
+            }
+
+            // v3i21: the player's fight key mix, applied after the strafe blend and micro-steps so neither re-adds W.
+            // Not while sprinting (a visible dash keeps its W) and not beyond the gun's effective range (the bot must close).
+            if (fightPlainSeg && fit != null && FightKeyMixOn(fit) && _intent.goal == BotGoal.Engage && visible && !brakingForShot &&
+                !(Soldier != null && Soldier.IsSprinting) && dist <= bb.effectiveRange)
+            {
+                Vector3 fwdBody = transform.forward;   // the axis input.move is built on
+                fwdBody.y = 0f;
+                if (fwdBody.sqrMagnitude > 1e-4f)
+                {
+                    fwdBody.Normalize();
+                    bool backing = false;
+                    if (_fightBack && !microActive)
+                    {
+                        if (BackBlocked(fwdBody)) { _fightBack = false; _fightForceStrip = true; }   // ends the back-off: A/D only, no W
+                        else
+                        {
+                            worldMove = -fwdBody * 0.85f + (_fightBackSide ? transform.right * _strafeDir * 0.85f : Vector3.zero);
+                            backing = true;
+                            _deliberateBackFrame = true;
+                        }
+                    }
+                    // the roll is per segment; the threshold follows the sights (the player lets go of W as the sights come up)
+                    float keep = Soldier != null && Soldier.IsAiming && fit.fightFwdKeepProbAds >= 0f ? fit.fightFwdKeepProbAds : fit.fightFwdKeepProb;
+                    if (!backing && (_fightForceStrip || _fightRollU >= keep))
+                    {
+                        float fwdPart = Vector3.Dot(worldMove, fwdBody);
+                        if (fwdPart > 0f) worldMove -= fwdBody * fwdPart;
+                    }
                 }
             }
 

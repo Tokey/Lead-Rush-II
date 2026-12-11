@@ -1,5 +1,5 @@
 {
- "sourceSession": "HLI v3 v3i17 (TOKEY FIT 77.91, best on 12-11): 5_Tokey_2aiA (+3hjH, Rq4f) | v3i03: scan v2 mouse-like + sightline-scored (user 18:04), main sequence 22.4*A^0.67",
+ "sourceSession": "HLI v3 v3i21 (TOKEY FIT 80.60, best on 12-11): 5_Tokey_2aiA (+3hjH, Rq4f) | v3i03: scan v2 mouse-like + sightline-scored (user 18:04), main sequence 22.4*A^0.67",
  "fittedAtUtc": "2026-12-07T22:00:00+00:00",
  "humanSamplesUsed": 28774,
  "fittsA": 0.06,
@@ -197,5 +197,16 @@
  "grenadeHiddenThrowScale": 1.0,
  "grenadeMaxDistM": 30.0,
  "grenadeFollowupProb": 0.0,
- "grenadeStopSec": 0.0
+ "grenadeStopSec": 0.0,
+ "adsNoRaiseUnseen": true,
+ "adsLowerDebounceSec": 0.2,
+ "adsReRaiseGapSec": 0.35,
+ "adsErrKeepDeg": 0.0,
+ "fightFwdKeepProb": 0.5,
+ "fightFwdKeepProbAds": 0.2,
+ "fightBackProb": 0.1,
+ "fightBackSideProb": 0.15,
+ "fightStripStrafeProb": 0.5,
+ "backKeyMinSec": 0.25,
+ "backKeyAloneProb": 0.8
 }

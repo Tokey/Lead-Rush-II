@@ -339,6 +339,23 @@ namespace LR2.AI
         public float adsLowerDebounceSec = 0f;        // sights come down only after the bot wanted them down this long (0 = old)
         public float adsReRaiseGapSec = 0f;           // after the sights come down, no new raise for a lognormal gap (median; 0 = old)
         public float adsErrKeepDeg = 0f;              // once up, the sights tolerate this aim error before the 12 deg gate drops them (0 = old)
+        // 12-11 (v3i21, the detector's top feature `fwd`, bot 0.54 vs player 0.38): in visible fights the player holds W
+        // (alone or with A/D) 20 % of the time and 8 % with sights up, strafes on pure A/D 47 %, and backs off with S 8 %.
+        // The bot: 37 % / 31 % forward, 34 % A/D only, 1-3 % S. It kept 60 % of its path move under the strafe, and the
+        // 8-way key snap turned that into W+A or W+D.
+        [Tooltip("Per strafe segment in a visible fight: chance the path's forward push is kept (1 = old); otherwise the " +
+                 "segment is A/D only or standing.")]
+        public float fightFwdKeepProb = 1f;
+        public float fightFwdKeepProbAds = -1f;       // the same while the sights are up (< 0 = fightFwdKeepProb)
+        public float fightBackProb = 0f;              // per strafe segment in a visible fight: back off with S (0 = old)
+        public float fightBackSideProb = 0.5f;        // a back-off segment that has a strafe side presses S+A/D (else S alone)
+        public float fightStripStrafeProb = 0f;       // a stripped segment that would have been W alone strafes A/D instead
+        // 12-11 (v3i21, detector features back / key_S): the bot taps S for 0.12-0.23 s (mostly S+A/D while roaming, when the
+        // path runs behind-diagonal to the view) in 86 % of 10 s windows; the player presses S alone for 0.4-0.5 s in 52 %.
+        [Tooltip("At the key snap: S goes down only after the move has wanted it this long; meanwhile the S is dropped " +
+                 "(A/D or nothing). Deliberate back-offs are exempt. 0 = old.")]
+        public float backKeyMinSec = 0f;
+        public float backKeyAloneProb = 0f;           // per S press: hold S alone, without A/D (0 = old)
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
