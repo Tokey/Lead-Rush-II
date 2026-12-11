@@ -356,6 +356,16 @@ namespace LR2.AI
                  "(A/D or nothing). Deliberate back-offs are exempt. 0 = old.")]
         public float backKeyMinSec = 0f;
         public float backKeyAloneProb = 0f;           // per S press: hold S alone, without A/D (0 = old)
+        // 12-11 (v3i23, detector feature w90): with the sights up the player almost never turns fast (p99 70 deg/s; bot 201).
+        // Of their sights-up turns over 45 deg only 8 % still have the sights up at the peak speed (bot 79 %): they drop the
+        // sights for a big turn. Their fast sights-up frames are tracking (78 % with an enemy in view; bot 49 %), and they
+        // seldom raise mid-turn (16 % of fast sights-up frames within 0.3 s of a raise; bot 35 %).
+        [Tooltip("With the sights up, a turn that still has more than this to go (yaw, deg) takes them down, unless the bot " +
+                 "is firing at a visible enemy. 0 = old.")]
+        public float adsDropTurnDeg = 0f;
+        [Tooltip("While the view turns faster than this (deg/s) the sights come down and no raise starts, unless the bot is " +
+                 "firing at a visible enemy. 0 = old.")]
+        public float adsTurnRateLimit = 0f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 

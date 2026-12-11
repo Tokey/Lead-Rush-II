@@ -224,6 +224,8 @@ namespace LR2.AI
 
         // aim, biomechanical mouse kinematics (Fitts's law / minimum-jerk / Meyer submovements / Harris-Wolpert SDN) & recoil pull-down
         private float _aimYaw, _aimPitch, _yawVel, _pitchVel;
+        private float _aimTurnLeftDeg, _aimTurnRateDps;   // v3i23: this frame's yaw still to turn and actual yaw speed
+        private float _adsTurnLatchUntil;                 // v3i23 review: a turn-drop holds 0.15 s (no raise/drop flapping)
         private float _aimError;
         private float _noiseSeed;
         private bool _useHead;
@@ -802,6 +804,7 @@ namespace LR2.AI
             _adsReRaiseAt = 0f;
             _adsLastWantAt = -99f;
             _adsSightsPrev = false;
+            _adsTurnLatchUntil = 0f;
             _fightRollU = 0f;
             _fightForceStrip = false;
             _fightBack = false;
@@ -1317,6 +1320,8 @@ namespace LR2.AI
                 return;
             }
 
+            _aimTurnLeftDeg = 0f;
+            _aimTurnRateDps = 0f;
             var bb = Blackboard;
             var d = ActiveDifficulty;
             HumanBehaviorProfile fit = ActiveFitProfile(false);
@@ -1631,6 +1636,8 @@ namespace LR2.AI
             }
             float rawYawErr = Mathf.DeltaAngle(_aimYaw, trackTarget.x);
             float rawPitchErr = trackTarget.y - _aimPitch;
+            // v3i23 review: in scan mode rawYawErr is the offset to the path, not a turn under way; use the pan in progress
+            _aimTurnLeftDeg = scanMode ? (_scanMoving ? Mathf.Abs(Mathf.DeltaAngle(_aimYaw, _scanToYaw)) : 0f) : Mathf.Abs(rawYawErr);
 
             // Start a ballistic primary submovement when snapping onto a distant angle (B195: separate calm casual look threshold & cooldown)
             bool isCasualNow = !LegacyAim && !(engaging && bb.targetVisible && target != null);
@@ -2019,6 +2026,7 @@ namespace LR2.AI
             input.look = new Vector2(
                 Mathf.Clamp(yawStepDeg, -maxStep, maxStep),
                 Mathf.Clamp(pitchStepDeg, -maxStep, maxStep));
+            _aimTurnRateDps = Mathf.Abs(input.look.x) / Mathf.Max(dt, 1e-4f);
         }
 
         // ------------------------------------------------------------------ B206 roaming look-around ("scan"), mouse-like (v2)
@@ -3122,6 +3130,7 @@ namespace LR2.AI
                 && !(target != null && target.IsAlive && bb.TimeSinceSeen < Mathf.Max(0f, fit.adsHoldLostSightSec)))
                 wantAds = false;
             bool adsRaiseBlocked = false;
+            bool adsTurnDrop = false;
             if (fit != null && Soldier != null)
             {
                 // v3i19 ADS rhythm (player: sights stay up through a target's flicker at cover; bot dropped and re-raised)
@@ -3148,6 +3157,22 @@ namespace LR2.AI
                     if (wantAds) _adsLastWantAt = now;
                     else if (sightsUp && !urgent && now - _adsLastWantAt < fit.adsLowerDebounceSec) wantAds = true;   // a blip is not a lower
                 }
+                // v3i23: a big or fast turn takes the sights down, and no raise starts mid-turn (the player drops the sights
+                // for a big turn; their fast sights-up moments are tracking a visible enemy while firing)
+                // review: tracking = a visible enemy within 10 deg, or firing at one within adsDropTurnDeg (the player keeps the
+                // sights up through 10-45 deg of lag on a close strafing enemy: 46 % of their fast sights-up frames); a flick to
+                // the next target mid-burst is a turn, not tracking
+                bool trackingTarget = visible && (_aimTurnLeftDeg < 10f
+                                      || (burstLive && _aimTurnLeftDeg < (fit.adsDropTurnDeg > 0f ? fit.adsDropTurnDeg : 45f)));
+                if ((fit.adsDropTurnDeg > 0f || fit.adsTurnRateLimit > 0f) && !_intent.forceAds && !microAdsPeek && !trackingTarget)
+                {
+                    // review: the size gate also blocks a raise (sights down stay down while > adsDropTurnDeg is left), and
+                    // a short latch stops raise / drop flapping as the speed crosses the limit on a pan's rise and fall
+                    bool bigTurn = fit.adsDropTurnDeg > 0f && _aimTurnLeftDeg > fit.adsDropTurnDeg;
+                    bool fastTurn = fit.adsTurnRateLimit > 0f && _aimTurnRateDps > fit.adsTurnRateLimit;
+                    if (bigTurn || fastTurn) _adsTurnLatchUntil = now + 0.15f;
+                    if (now < _adsTurnLatchUntil) { wantAds = false; adsTurnDrop = true; }
+                }
             }
             if (fit != null && fit.adsMinHoldSec > 0f)
             {
@@ -3159,7 +3184,7 @@ namespace LR2.AI
                 if (reloadingAny || _slideFrame || _intent.goal == BotGoal.Retreat || _intent.goal == BotGoal.Flank) _adsHoldUntil = 0f;
                 else if (wantAds && !_adsWantPrev) _adsHoldUntil = now + Mathf.Clamp(fit.adsMinHoldSec * Mathf.Exp(0.5f * Gauss()), 0.35f, 3.0f);
                 // v3i19 review: the min-hold override must not re-raise past the unseen / refractory gates
-                _adsHoldActive = !wantAds && now < _adsHoldUntil && recentEnemy && !adsRaiseBlocked
+                _adsHoldActive = !wantAds && now < _adsHoldUntil && recentEnemy && !adsRaiseBlocked && !adsTurnDrop
                                  && !(Soldier != null && !Soldier.IsAiming && fit.adsReRaiseGapSec > 0f && now < _adsReRaiseAt)
                                  && !(Soldier != null && !Soldier.IsAiming && fit.adsNoRaiseUnseen && !visible);
                 _adsWantPrev = wantAds;

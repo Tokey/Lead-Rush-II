@@ -739,11 +739,98 @@ v3i22 = v3i21 + the player's pan curves: `panStyleMix` 1, with no speed noise an
 - The gap is widest with the sights up. The player almost never turns faster than 150 deg/s while aiming down sights (99th percentile 70 deg/s); the bot does nine times as often.
 - Its aim is also smoother: the high-frequency share `hi_band` is lower when roaming (0.12 vs 0.16) and much lower when sprinting (0.08 vs 0.16).
 
-**Next (v3i23):**
-1. The roaming pans peak higher than the player's (bot p50 343 vs 300 deg/s before the pan styles). `scanMainSeqK` 22.4 sets the pan peak speed for a given size, so a profile-only scale of about 0.87 should bring the peaks down.
-2. Sights-up turning needs a study first: is the bot flicking between targets with the sights up, or tracking at close range? It decides between a sights-up turn-speed limit and dropping the sights for big flicks.
+**Next (v3i23):** see the turning study below.
 
-Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `gates.py` (session scratchpad).
+## Turning: what makes the bot's turn speed high (12-11 18:25, for v3i23)
+
+Two questions, both measured on v3i22 (`turn_study.py`, `roam_pans.py`).
+
+**1. Are the bot's pans faster than the player's at the same size?** No. Peak speed by pan size (roaming, p50, deg/s):
+
+| Pan size | Player | Bot | Bot / player |
+|---|---|---|---|
+| 15-30 deg | 199 | 204 | 1.02 |
+| 30-60 deg | 340 | 317 | 0.93 |
+| 60-90 deg | 490 | 464 | 0.95 |
+| 90-150 deg | 631 | 549 | 0.87 |
+
+So scaling the pan speed (`scanMainSeqK`) would be the wrong fix. The bot's pans are **bigger**:
+
+| Roaming | Player | Bot |
+|---|---|---|
+| Pans per minute | 61 | 65 |
+| Pan size p25 / p50 / p75 / p90 | 23 / 36 / 62 / 92 deg | 27 / 44 / 72 / 98 deg |
+| Degrees panned per minute | 2853 | 3482 (+22 %) |
+| Share of roaming time in a pan | 0.20 | 0.24 |
+
+Peak speed grows with size, so bigger pans lift `w90`. The scan draws each pan's end point from the player's view-offset shares around the path. Two draws that land on opposite sides make a big pan. `scanTurnCost` (1.0 in the fit) charges for the turn when it picks between candidates.
+
+**2. With the sights up, what are the bot's fast turns?**
+
+| Sights up | Player | Bot |
+|---|---|---|
+| Frames turning > 150 deg/s | 153 | 294 (in about a sixth of the time) |
+| ... with an enemy in view | 78 % | 49 % |
+| ... aim error over 45 deg | 11 % | 38 % |
+| ... within 0.3 s of a raise | 16 % | 35 % |
+| Turns over 45 deg still sights up at their peak | **8 %** | **79 %** |
+
+The player drops the sights for a big turn. Their fast sights-up moments are tracking: following an enemy in view, often while firing. The bot keeps its sights up through big turns (post-kill hold, brief-loss hold, the lowering debounce and the min-hold all keep them up) and raises them mid-turn.
+
+### v3i23 knobs: sights down for big turns (12-11 18:25, Claude claude-opus-5-5)
+
+Both are off by default. Both are skipped with forced ADS, during a micro ADS peek, and while tracking a visible enemy (firing, or less than 10 deg to go).
+
+| Knob | Default | What it does |
+|---|---|---|
+| `adsDropTurnDeg` | 0 | With the sights up, a turn with more than this still to go (yaw) takes them down. It also cancels the min-hold. |
+| `adsTurnRateLimit` | 0 | While the view turns faster than this (deg/s), the sights come down and no raise starts. |
+
+v3i23 = v3i22 + `adsDropTurnDeg` 45 + `adsTurnRateLimit` 150 + `scanTurnCost` 1.4 (from 1.0, for smaller pans). All three aim at the turn-speed features (`w90`, `w99`).
+
+**Review** (`w65sdkn5d`, 2 agents, claude-sonnet-5-5). It found three bugs, all fixed before the build:
+
+| Bug | Effect | Fix |
+|---|---|---|
+| In scan mode the "turn still to go" was the offset to the path, not the pan in progress | A bot looking around while standing still dropped its sights | Use the yaw left in the pan in progress, 0 at rest |
+| The size gate acted only with the sights up | Sights flapped up and down mid-turn, and could rise with 40 deg still to turn | The gate also blocks raises; a 0.15 s latch stops the flapping |
+| A live burst counted as tracking | A flick to the next target mid-burst stayed sights-up | Tracking is only a visible enemy within 10 deg |
+
+The review also corrected the expectation. The bot's turn speed does not depend on its sights, except a 0.6x factor on casual and scan flicks with the sights up. So the sights-down rule moves fast moments out of sights-up time, but it does not slow the bot's turning, and a big casual turn from the hip can even run faster.
+
+Fast sights-up frames are only about 0.4 % of all frames, while `w90` counts all of them. The pan-size change (`scanTurnCost`) is therefore the main lever on `w90`. The sights rule fixes a visible tell (79 % vs 8 % of big sights-up turns keep the sights up). The verify pass (`wuqqmqwl3`, 1 agent) confirmed the fixes and found three remaining points:
+
+- **Mid-spray drop.** The tracking exemption (within 10 deg) would drop the sights mid-spray on a close, strafing enemy. The player keeps the sights up through 10-45 deg of lag: 46 % of their fast sights-up frames. Fixed before the bench: firing at a visible enemy with less than `adsDropTurnDeg` to go also counts as tracking. Bench build 12.11.26.9 was rebuilt with the fix.
+- **Raise after a turn.** A turn-drop counts as a chosen lower, so the v3i19 re-raise gap delays the next raise after the turn. Kept: the player raises once the turn is done, and a live burst skips the gap.
+- **Post-kill hold.** A big turn after a kill now ends the post-kill sights hold. Kept: that is what the player does.
+
+Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `turn_study.py`, `roam_pans.py`, `gates.py` (session scratchpad).
+
+### v3i23 result (12-11 18:40): 76.41, below v3i22
+
+| | v3i22 | v3i23 |
+|---|---|---|
+| HLI v3 | **80.77** | 76.41 |
+| 80 % interval | 69.9-86.8 | 62.6-83.3 |
+| Segment mean | 93.3 | 92.7 |
+| Detector AUC | **0.839** | 0.885 |
+
+**The sights rule did its job** (`turn_study.py`):
+
+| Sights up | Player | v3i22 | v3i23 |
+|---|---|---|---|
+| Turns over 45 deg still sights up at their peak | 8 % | 79 % | **0 %** |
+| Turn speed p99 (deg/s) | 70 | 201 | 148 |
+| Fast frames (> 150 deg/s) with an enemy in view | 78 % | 49 % | 100 % |
+| Fast frames within 0.3 s of a raise | 16 % | 35 % | **88 %** |
+
+- Big turns now happen from the hip, as the player does them. The fast sights-up frames that remain are almost all the first moments of a raise: the sights come up while the view is still catching the target. The player raises after the view has settled.
+- **`scanTurnCost` 1.4 changed nothing.** Pan size p50 was 45 deg (v3i22 44, player 36) and the bot panned 3707 deg/min (v3i22 3482, player 2853). The turn cost only picks between a few candidate end points, and the candidates are already far apart.
+- The detector's top five: `w90` (bot 144, player 114), `ammo_mean` (23.1 vs 20.5), `trk_still` (0.21 vs 0.18), `roam_w50` (16.8 vs 21.0) and `err50` (3.3 vs 4.5).
+- Gates: M_burst_ads +3.6, E_tremor +3.2 / +3.3 / +3.8.
+- v3i22 stays best and shipped. The run is within the noise of v3i22 on the segments, but the detector found it easier (AUC 0.885).
+
+**What the two runs say together.** The bot's turn-speed profile has the wrong shape, not only the wrong top end. Its median roaming turn speed is lower than the player's (`roam_w50` 16.8 vs 21.0, sprinting 19.7 vs 27.3) while its 90th percentile is higher. The bot holds the view still between pans and then makes big, fast pans. The player keeps the view moving at a moderate speed and makes smaller pans. Fixing only the top (smaller pans) or only the bottom (drift) would leave the other half as a tell.
 
 ## How much play does a playstyle profile need?
 
