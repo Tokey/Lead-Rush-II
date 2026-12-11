@@ -320,6 +320,8 @@ namespace LR2.AI
         private int _scanCorrPending, _corrChain;
         private bool _scanMoveIsPan, _scanSteerInit, _flickIsCorrection, _adsWantPrev;
         private float _scanSteerAnchor, _adsHoldUntil;
+        private float _adsReRaiseAt, _adsLastWantAt = -99f;   // v3i19 ADS rhythm: refractory after a lower, debounce
+        private bool _adsSightsPrev;
         private float _scanSteerDebt, _scanSteerStepDeg = 4f, _scanPanGoalYaw, _corrArmedUntil;
         private bool _corrArmedCasual, _adsHoldActive, _scanIsSprint, _lastSnapValid;
         private float _lastSnapAng;
@@ -789,6 +791,9 @@ namespace LR2.AI
             _adsWantPrev = false;
             _adsHoldUntil = 0f;
             _adsHoldActive = false;
+            _adsReRaiseAt = 0f;
+            _adsLastWantAt = -99f;
+            _adsSightsPrev = false;
             _lastSnapValid = false;
             _flickSplitSwipe = false;
             _fastReactPreAim = false;
@@ -2816,7 +2821,9 @@ namespace LR2.AI
                 {
                     // v3i10: sights go up once the crosshair is near the target, not during the flick to it
                     float adsErr = (visible && Soldier != null) ? Vector3.Angle(Soldier.AimDirection, (_useHead ? target.HeadPosition : target.ChestPosition) - Soldier.AimOrigin) : 180f;
-                    if (adsErr > fit.adsMaxAimErrDeg) { preFireAdsWindow = false; keepAdsAcrossPause = false; idleAds = false; }
+                    // v3i19: sights already up tolerate a wider error (a flick to the next target or recoil kick does not drop them)
+                    float errLimit = fit.adsErrKeepDeg > 0f && Soldier != null && Soldier.IsAiming ? Mathf.Max(fit.adsMaxAimErrDeg, fit.adsErrKeepDeg) : fit.adsMaxAimErrDeg;
+                    if (adsErr > errLimit) { preFireAdsWindow = false; keepAdsAcrossPause = false; idleAds = false; }
                 }
                 wantAds = _intent.forceAds || postKillAdsHold || holdAdsBriefLoss || ((fire || preFireAdsWindow || keepAdsAcrossPause) && _burstWantsAds) || idleAds;
                 if (input.reload) wantAds = false;
@@ -2960,6 +2967,7 @@ namespace LR2.AI
             }
 
             bool microAdsWhileHidden = false;   // v3i09 r2: a prone ambush waits with sights up
+            bool microAdsPeek = false;          // v3i19 review: a peek step raises before the target shows, on purpose
             // B151 Avatar Pilot 60Hz Action-Chunk Executor (B183: HoldAngle no longer forces crouch spam)
             if (TryGetActiveMicroStep(now, out var step))
             {
@@ -2967,12 +2975,12 @@ namespace LR2.AI
                 {
                     case BotMicroActionKind.StrafeFire:
                         if (!brakingForShot) worldMove = worldMove * 0.35f + transform.right * (step.strafeDir != 0f ? step.strafeDir : 1f) * 0.95f;
-                        if (step.ads && (fire || !visible)) wantAds = true;
+                        if (step.ads && (fire || !visible)) { wantAds = true; microAdsPeek = true; }
                         break;
                     case BotMicroActionKind.CrouchPeek:
                         if (fit == null) wantCrouch = Mathf.Sin(now * 3.8f) < 0.25f;
                         if (!brakingForShot) worldMove += transform.right * (step.strafeDir != 0f ? step.strafeDir : 1f) * 0.65f;
-                        if (step.ads && (fire || !visible)) wantAds = true;
+                        if (step.ads && (fire || !visible)) { wantAds = true; microAdsPeek = true; }
                         break;
                     case BotMicroActionKind.HoldAngle:
                         worldMove = Vector3.zero;
@@ -3001,6 +3009,34 @@ namespace LR2.AI
                 && !(_postKillWasAds && now < _postKillAdsUntil)
                 && !(target != null && target.IsAlive && bb.TimeSinceSeen < Mathf.Max(0f, fit.adsHoldLostSightSec)))
                 wantAds = false;
+            bool adsRaiseBlocked = false;
+            if (fit != null && Soldier != null)
+            {
+                // v3i19 ADS rhythm (player: sights stay up through a target's flicker at cover; bot dropped and re-raised)
+                bool sightsUp = Soldier.IsAiming;
+                // review: only a lower the bot chose arms the refractory (not a reload, sprint or slide taking the sights down)
+                bool forcedDown = input.reload || (gun != null && gun.IsReloading) || _slideFrame || Soldier.IsSprinting;
+                if (_adsSightsPrev && !sightsUp && fit.adsReRaiseGapSec > 0f && !forcedDown)
+                    _adsReRaiseAt = now + Mathf.Clamp(fit.adsReRaiseGapSec * Mathf.Exp(0.5f * Gauss()), 0.08f, 1.5f);
+                _adsSightsPrev = sightsUp;
+                // review: a live burst keeps its sights (fire or shots left), so a burst never goes to the hip with ADS sizes
+                bool burstLive = fire || _burstShotsLeft > 0;
+                if (!sightsUp && !_intent.forceAds && !microAdsWhileHidden && !microAdsPeek && !burstLive)
+                {
+                    if (fit.adsNoRaiseUnseen && !visible) adsRaiseBlocked = true;                     // no raise at a target out of sight
+                    else if (fit.adsReRaiseGapSec > 0f && now < _adsReRaiseAt) adsRaiseBlocked = true; // refractory after a lower
+                    if (adsRaiseBlocked) wantAds = false;
+                }
+                if (fit.adsLowerDebounceSec > 0f)
+                {
+                    // review: no debounce once the target is lost (the lost-sight cut decides), so sprint starts are not delayed
+                    bool lostTarget = !visible && (target == null || !target.IsAlive || bb.TimeSinceSeen >= fit.adsHoldLostSightSec);
+                    bool urgent = input.reload || (gun != null && gun.IsReloading) || _slideFrame || lostTarget
+                                  || _intent.goal == BotGoal.Retreat || _intent.goal == BotGoal.Flank;
+                    if (wantAds) _adsLastWantAt = now;
+                    else if (sightsUp && !urgent && now - _adsLastWantAt < fit.adsLowerDebounceSec) wantAds = true;   // a blip is not a lower
+                }
+            }
             if (fit != null && fit.adsMinHoldSec > 0f)
             {
                 // v3i05: sights stay up once raised (player holds median 1.25 s; bot v3i04 flapped at 0.57 s, twice as often)
@@ -3010,7 +3046,10 @@ namespace LR2.AI
                 bool reloadingAny = input.reload || (gun != null && gun.IsReloading);
                 if (reloadingAny || _slideFrame || _intent.goal == BotGoal.Retreat || _intent.goal == BotGoal.Flank) _adsHoldUntil = 0f;
                 else if (wantAds && !_adsWantPrev) _adsHoldUntil = now + Mathf.Clamp(fit.adsMinHoldSec * Mathf.Exp(0.5f * Gauss()), 0.35f, 3.0f);
-                _adsHoldActive = !wantAds && now < _adsHoldUntil && recentEnemy;
+                // v3i19 review: the min-hold override must not re-raise past the unseen / refractory gates
+                _adsHoldActive = !wantAds && now < _adsHoldUntil && recentEnemy && !adsRaiseBlocked
+                                 && !(Soldier != null && !Soldier.IsAiming && fit.adsReRaiseGapSec > 0f && now < _adsReRaiseAt)
+                                 && !(Soldier != null && !Soldier.IsAiming && fit.adsNoRaiseUnseen && !visible);
                 _adsWantPrev = wantAds;
             }
             else _adsHoldActive = false;

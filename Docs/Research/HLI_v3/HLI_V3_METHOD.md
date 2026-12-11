@@ -517,10 +517,23 @@ A read-only code map (one claude-sonnet-5-5 agent) found where the blips come fr
 | Knob | v3i19 | Does |
 |---|---|---|
 | `adsNoRaiseUnseen` | true | No raise starts while the target is out of sight; sights already up may stay. |
-| `adsLowerDebounceSec` | 0.2 | Sights come down only after the bot has wanted them down for 0.2 s, so a blip is not a lower. Not during reloads, slides, Retreat or Flank. |
-| `adsReRaiseGapSec` | 0.35 | After the sights come down, no new raise for a lognormal gap (median 0.35 s, clamped 0.08-1.5 s). |
+| `adsLowerDebounceSec` | 0.2 | Sights come down only after the bot has wanted them down for 0.2 s, so a blip is not a lower. Not during reloads, slides, Retreat or Flank, and not once the target is lost (the 0.35 s lost-sight cut decides; that already matches the player's 0.5 s). |
+| `adsReRaiseGapSec` | 0.35 | After the bot itself lowers the sights, no new raise for a lognormal gap (median 0.35 s, clamped 0.08-1.5 s). A reload, sprint or slide taking them down does not count. |
 | `adsErrKeepDeg` | 30 | Sights already up tolerate 30 deg of aim error before the gate drops them (raises still need 12). |
-| `adsHoldLostSightSec` | 0.35 -> 0.2 | Lost-sight cut plus debounce still lowers about 0.5 s after losing sight, as the player does. |
+
+Exempt from the two raise blocks: a live burst (firing or shots left, so a burst never goes to the hip with ADS burst sizes), forced ADS, and peek or ambush micro-steps that raise on purpose. The min-hold cannot re-raise past them.
+
+The review before the build (2 claude-sonnet-5-5 agents) found four problems in the first version, all fixed:
+- the min-hold re-raised past the gates;
+- the refractory sent whole bursts to the hip with ADS-sized bursts;
+- the debounce delayed sprint starts after a target was lost;
+- peek steps lost their pre-raise.
+
+A second check (1 agent, claude-sonnet-5-5) confirmed the fixes, and that the old path is unchanged with the knobs off. It left two small notes:
+- A weapon switch can also start the re-raise gap.
+- A reload requested later in the same frame can keep the sights up for one frame.
+
+Build 12.11.26.7.
 
 Scripts: `ads_rhythm.py`, `ads_fight.py`, `ads_vis.py`, `ads_unseen.py`, `ads_blip.py`. They are in the session scratchpad, not the repo; the numbers above are the record.
 

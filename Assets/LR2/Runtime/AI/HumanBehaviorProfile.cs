@@ -330,6 +330,15 @@ namespace LR2.AI
         public float panRateNoise = 0f;               // SD of the AR(1) speed noise inside a pan (0.12 brings p10 CV to 0.16)
         public float panRateNoiseTauSec = 0.05f;
         public float panPitchWobbleFrac = 0f;         // pitch wobble amplitude during a pan, as a share of its size
+        // 12-11 (v3i19, top tell M_burst_ads since v3i03): the player raises sights 18 times per 120 s, the bot 30. Inside
+        // fights they match (1.26 vs 1.36 raises per fight); the extra raises are blips. The bot's sights drop for ~0.12 s
+        // and come straight back as its target flickers in and out of sight at cover edges: 27 % of bot raises come within
+        // 0.3 s of a lower (player 3 %), 41 % with no enemy in view (player 13 %), and only 24 % of those lead to a shot.
+        [Tooltip("True: a raise never starts while the target is out of sight (sights already up may stay up). False = old.")]
+        public bool adsNoRaiseUnseen = false;
+        public float adsLowerDebounceSec = 0f;        // sights come down only after the bot wanted them down this long (0 = old)
+        public float adsReRaiseGapSec = 0f;           // after the sights come down, no new raise for a lognormal gap (median; 0 = old)
+        public float adsErrKeepDeg = 0f;              // once up, the sights tolerate this aim error before the 12 deg gate drops them (0 = old)
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
