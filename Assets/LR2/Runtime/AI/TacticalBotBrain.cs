@@ -40,6 +40,7 @@ namespace LR2.AI
         private float _watchHoldUntil;
         private bool _hasWatchPoint;
         private float _nextProactiveGrenadeAt = 4f;
+        private float _grenadeFollowupAt = -1f;   // v3i16: a second frag queued right after the first
 
         public BotGoal CurrentGoal => _goal;
         public string CurrentReason { get; private set; } = "";
@@ -76,6 +77,7 @@ namespace LR2.AI
             _watchHoldUntil = 0f;
             _hasWatchPoint = false;
             _nextProactiveGrenadeAt = 4f;
+            _grenadeFollowupAt = -1f;
         }
 
         public BotIntent Think(BotBlackboard bb, float deltaTime)
@@ -479,7 +481,19 @@ namespace LR2.AI
             if (bb.targetVisible && _bot.TimeSinceLastTargetAcquire < 1.10f && bb.targetDistance < 16f) return;
 
             float d = Vector3.Distance(bb.position, bb.targetLastKnown);
-            if (d < 5.2f || d > 30f) return;
+            float maxD = fit.grenadeMaxDistM > 0f ? fit.grenadeMaxDistM : 30f;
+            if (d < 5.2f || d > maxD) return;
+            // v3i16: the player often throws two in a row (a quarter of throw gaps under 0.8 s)
+            if (_grenadeFollowupAt > 0f && now >= _grenadeFollowupAt)
+            {
+                float due = _grenadeFollowupAt;
+                _grenadeFollowupAt = -1f;
+                if (now - due < 2.5f && (bb.targetVisible || bb.TimeSinceSeen <= 7.5f))
+                {
+                    QueueFrag(bb, ref intent, d, "Frag: follow-up");
+                    return;
+                }
+            }
             // Throw to flush covered/recently-lost targets or open multi-lane skirmishes cleanly at profile rate
             bool flushCover = !bb.targetVisible && bb.TimeSinceSeen >= 0.20f && bb.TimeSinceSeen <= 7.5f;
             bool openEngageThrow = bb.targetVisible && d >= 6.8f;
@@ -493,19 +507,27 @@ namespace LR2.AI
             float meanInterval = 60f / effPerMin;
             const float checkDt = 0.45f;
             float pCheck = Mathf.Clamp01((checkDt * 2.85f) / Mathf.Max(2.1f, meanInterval));
+            pCheck = Mathf.Clamp01(pCheck * (openEngageThrow ? fit.grenadeVisibleThrowScale : fit.grenadeHiddenThrowScale));
             if (Random.value < pCheck)
             {
-                intent.throwGrenade = true;
-                intent.allowFire = false;
-                intent.hasLookPoint = true;
-                intent.lookPoint = bb.targetLastKnown + Vector3.up * (1.2f + d * 0.08f);
+                QueueFrag(bb, ref intent, d, flushCover ? "Frag: flush cover" : "Frag: pressure lane");
                 _nextProactiveGrenadeAt = now + Mathf.Max(2.1f, meanInterval * Random.Range(0.20f, 0.42f));
-                CurrentReason = flushCover ? "Frag: flush cover" : "Frag: pressure lane";
+                if (fit.grenadeFollowupProb > 0f && Random.value < fit.grenadeFollowupProb)
+                    _grenadeFollowupAt = now + Random.Range(0.6f, 1.1f);
             }
             else
             {
                 _nextProactiveGrenadeAt = now + checkDt;
             }
+        }
+
+        private void QueueFrag(BotBlackboard bb, ref BotIntent intent, float d, string reason)
+        {
+            intent.throwGrenade = true;
+            intent.allowFire = false;
+            intent.hasLookPoint = true;
+            intent.lookPoint = bb.targetLastKnown + Vector3.up * (1.2f + d * 0.08f);
+            CurrentReason = reason;
         }
 
         private static bool TargetIsVulnerable(BotBlackboard bb)

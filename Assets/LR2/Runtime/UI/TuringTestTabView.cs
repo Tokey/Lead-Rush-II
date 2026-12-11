@@ -46,6 +46,12 @@ namespace LR2.UI
 
         public Action OnBack;
         public Action<TuringTestConfig> OnStartTuringTest;
+        /// <summary>12-11 Replay Studio: watch the selected log match start to end with free spectating.</summary>
+        public Action<TuringLogMatchInfo> OnStartReplayViewer;
+        /// <summary>12-11 Replay Studio: side-by-side human-vs-bot showcases from the recorded matches.</summary>
+        public Action<SideBySideConfig> OnStartSideBySide;
+        private SideBySideConfig _sbs;
+        private GameObject _sbsModal;
         public IReadOnlyList<TuringLogMatchInfo> AvailableLogs => _logs;
         public int ScannedLogCount => _logs.Count;
         public TuringTestConfig Config => _cfg;
@@ -94,7 +100,168 @@ namespace LR2.UI
             var startLbl = _startBtn.GetComponentInChildren<TMP_Text>();
             if (startLbl != null) startLbl.color = new Color(0.05f, 0.05f, 0.05f);
 
+            BuildSideBySideModal(root);
             RefreshAll();
+        }
+
+        private static readonly string[] SbsBotSets = { "ALL BOT TYPES", "HUMAN-LIKE ONLY", "HUMAN-LIKE + LLM", "LLM ONLY", "DUMB ONLY" };
+
+        private int SbsBotSet()
+        {
+            bool h = _sbs.includeHumanLike, l = _sbs.includeLlm, d = _sbs.includeDumb;
+            if (h && l && d) return 0;
+            if (h && !l && !d) return 1;
+            if (h && l && !d) return 2;
+            if (!h && l && !d) return 3;
+            if (!h && !l && d) return 4;
+            return 0;
+        }
+
+        private void SetSbsBotSet(int i)
+        {
+            _sbs.includeHumanLike = i == 0 || i == 1 || i == 2;
+            _sbs.includeLlm = i == 0 || i == 2 || i == 3;
+            _sbs.includeDumb = i == 0 || i == 4;
+        }
+
+        private static float StepSeconds(float s, int d)
+        {
+            float step = s < 120f || (s == 120f && d < 0) ? 15f : s < 600f || (s == 600f && d < 0) ? 60f : 300f;
+            return Mathf.Clamp(s + d * step, 15f, 1800f);
+        }
+
+        private static readonly float[] SbsSpeeds = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f };
+        private static readonly float[] ViewerSpeeds = { 0.25f, 0.5f, 1f, 2f, 4f };
+        private static readonly float[] DecisionSteps = { 0f, 10f, 15f, 20f, 30f, 45f, 60f, 90f, 120f };
+
+        private static int Wrap(int i, int n) => ((i % n) + n) % n;
+
+        private static int Nearest(float[] steps, float v)
+        {
+            int best = 0;
+            for (int i = 1; i < steps.Length; i++) if (Mathf.Abs(steps[i] - v) < Mathf.Abs(steps[best] - v)) best = i;
+            return best;
+        }
+
+        private static float StepIn(float[] steps, float v, int d) => steps[Mathf.Clamp(Nearest(steps, v) + d, 0, steps.Length - 1)];
+
+        private const float SbsRowTop = 0.835f, SbsRowPitch = 0.0475f, SbsRowH = 0.040f;
+
+        private void SbsHeader(RectTransform p, int col, int row, string text)
+        {
+            float y0 = SbsRowTop - row * SbsRowPitch;
+            var l = Label(p, text, 13f, Purple, true);
+            Anchor(l.rectTransform, col == 0 ? 0.025f : 0.515f, y0, col == 0 ? 0.485f : 0.975f, y0 + SbsRowH);
+        }
+
+        private void SbsRow(RectTransform p, int col, int row, string label, Func<string> val, Action<int> step)
+        {
+            float y0 = SbsRowTop - row * SbsRowPitch;
+            float x = col == 0 ? 0.025f : 0.515f;
+            var l = Label(p, label, 12.5f, Text);
+            Anchor(l.rectTransform, x, y0, x + 0.185f, y0 + SbsRowH);
+            Stepper(p, x + 0.19f, y0, x + 0.46f, y0 + SbsRowH, val, d => { step(d); ReplayStudio.SaveConfig(_sbs); RefreshAll(); }, Purple);
+        }
+
+        private static string OnOff(bool b) => b ? "ON" : "OFF";
+
+        /// <summary>12-11 (user: "make everything configurable"): every Replay Studio setting, saved as it changes. The
+        /// side-by-side study starts from here; WATCH MATCH uses the viewer rows.</summary>
+        private void BuildSideBySideModal(RectTransform root)
+        {
+            _sbs = ReplayStudio.LoadConfig();
+            var dim = Img(root, "SideBySideModal", new Color(0f, 0f, 0f, 0.78f));
+            Stretch(dim.rectTransform);
+            _sbsModal = dim.gameObject;
+            var panel = Img(dim.rectTransform, "Panel", Panel);
+            Anchor(panel.rectTransform, 0.14f, 0.05f, 0.86f, 0.95f);
+            AddAccentTopBar(panel.rectTransform, Purple);
+            var pr = panel.rectTransform;
+            var head = Label(pr, "REPLAY STUDIO SETTINGS", 20f, Text, true);
+            Anchor(head.rectTransform, 0.025f, 0.935f, 0.975f, 0.985f);
+            var info = Label(pr, "Side by side: the recorded human and one bot of the same match, each in half the screen; pick the human. "
+                               + "Settings save as you change them.", 12.5f, Dim);
+            info.textWrappingMode = TextWrappingModes.Normal;
+            Anchor(info.rectTransform, 0.025f, 0.885f, 0.975f, 0.935f);
+
+            // ---- left: what is shown + the full-match viewer
+            SbsHeader(pr, 0, 0, "WHAT IS SHOWN");
+            SbsRow(pr, 0, 1, "SHOWCASES", () => $"{_sbs.pairCount}", d => _sbs.pairCount = Mathf.Clamp(_sbs.pairCount + d, 1, 30));
+            SbsRow(pr, 0, 2, "LENGTH OF EACH", () => _sbs.pairSeconds >= 60f ? $"{_sbs.pairSeconds / 60f:0.##} MIN" : $"{_sbs.pairSeconds:0} SEC",
+                d => _sbs.pairSeconds = StepSeconds(_sbs.pairSeconds, d));
+            SbsRow(pr, 0, 3, "LONGER THAN A MATCH", () => _sbs.longClips == SbsLongClips.CutAtMatchEnd ? "STOP AT MATCH END" : "GO ON IN NEXT MATCH",
+                d => _sbs.longClips = (SbsLongClips)Wrap((int)_sbs.longClips + d, 2));
+            SbsRow(pr, 0, 4, "BOTS SHOWN", () => SbsBotSets[SbsBotSet()], d => SetSbsBotSet(Wrap(SbsBotSet() + d, SbsBotSets.Length)));
+            SbsRow(pr, 0, 5, "SESSIONS", () => string.IsNullOrEmpty(_sbs.sessionFilter) ? "ALL SESSIONS" : _sbs.sessionFilter.ToUpperInvariant(), d =>
+            {
+                var labels = ReplayStudio.SessionLabels(_logs);
+                labels.Insert(0, "");
+                int i = Mathf.Max(0, labels.FindIndex(x => string.Equals(x, _sbs.sessionFilter, StringComparison.OrdinalIgnoreCase)));
+                _sbs.sessionFilter = labels[Wrap(i + d, labels.Count)];
+            });
+            SbsRow(pr, 0, 6, "CLIP STARTS", () => _sbs.clipStart == TuringClipStartMode.AutoAction ? "AT THE ACTION" : _sbs.clipStart == TuringClipStartMode.Beginning ? "AT MATCH START" : "RANDOM",
+                d => _sbs.clipStart = (TuringClipStartMode)Wrap((int)_sbs.clipStart + d, 3));
+            SbsRow(pr, 0, 7, "MAX PER MATCH", () => _sbs.maxPairsPerMatch <= 0 ? "NO LIMIT" : $"{_sbs.maxPairsPerMatch}",
+                d => _sbs.maxPairsPerMatch = Wrap(_sbs.maxPairsPerMatch + d, 7));
+            SbsRow(pr, 0, 8, "HUMAN'S SIDE", () => _sbs.sides == SbsSides.Random ? "RANDOM" : _sbs.sides == SbsSides.HumanLeft ? "ALWAYS LEFT (A)" : "ALWAYS RIGHT (B)",
+                d => _sbs.sides = (SbsSides)Wrap((int)_sbs.sides + d, 3));
+            SbsHeader(pr, 0, 9, "WATCH MATCH (FULL REPLAY)");
+            SbsRow(pr, 0, 10, "START VIEW", () => _sbs.viewerStartView == 0 ? "CHASE" : _sbs.viewerStartView == 1 ? "EYE" : "FREE CAM",
+                d => _sbs.viewerStartView = Wrap(_sbs.viewerStartView + d, 3));
+            SbsRow(pr, 0, 11, "CAMERA", () => _sbs.viewerFollowHuman ? "STAY ON THE HUMAN" : "AUTO DIRECTOR", d => _sbs.viewerFollowHuman = !_sbs.viewerFollowHuman);
+            SbsRow(pr, 0, 12, "START SPEED", () => $"{_sbs.viewerSpeed:0.##}x", d => _sbs.viewerSpeed = StepIn(ViewerSpeeds, _sbs.viewerSpeed, d));
+            SbsRow(pr, 0, 13, "HIT MARKERS", () => OnOff(_sbs.viewerHitMarkers), d => _sbs.viewerHitMarkers = !_sbs.viewerHitMarkers);
+
+            // ---- right: how it looks + judging
+            SbsHeader(pr, 1, 0, "HOW IT LOOKS");
+            SbsRow(pr, 1, 1, "VIEW", () => _sbs.view == SbsView.Eye ? "THROUGH THEIR EYES" : "CHASE CAMERA", d => _sbs.view = (SbsView)Wrap((int)_sbs.view + d, 2));
+            SbsRow(pr, 1, 2, "CROSSHAIR DOT", () => OnOff(_sbs.crosshair), d => _sbs.crosshair = !_sbs.crosshair);
+            SbsRow(pr, 1, 3, "HIT MARKERS", () => OnOff(_sbs.hitMarkers), d => _sbs.hitMarkers = !_sbs.hitMarkers);
+            SbsRow(pr, 1, 4, "NAME TAGS", () => _sbs.namesHidden ? "HIDDEN (SUBJECT_N)" : "REAL NAMES", d => _sbs.namesHidden = !_sbs.namesHidden);
+            SbsRow(pr, 1, 5, "AUDIO STARTS ON", () => _sbs.audioPane == 0 ? "LEFT (A)" : "RIGHT (B)", d => _sbs.audioPane = 1 - _sbs.audioPane);
+            SbsRow(pr, 1, 6, "PLAYBACK SPEED", () => $"{_sbs.playbackSpeed:0.##}x", d => _sbs.playbackSpeed = StepIn(SbsSpeeds, _sbs.playbackSpeed, d));
+            SbsHeader(pr, 1, 7, "JUDGING");
+            SbsRow(pr, 1, 8, "ANSWERS SHOWN", () => _sbs.reveal == SbsReveal.AtEnd ? "AT THE END" : "AFTER EACH", d => _sbs.reveal = (SbsReveal)Wrap((int)_sbs.reveal + d, 2));
+            SbsRow(pr, 1, 9, "CONFIDENCE", () => _sbs.askConfidence ? "ASK (1-5)" : "DON'T ASK", d => _sbs.askConfidence = !_sbs.askConfidence);
+            SbsRow(pr, 1, 10, "DECISION TIMER", () => _sbs.decisionSeconds <= 0f ? "NONE" : $"{_sbs.decisionSeconds:0} SEC",
+                d => _sbs.decisionSeconds = StepIn(DecisionSteps, _sbs.decisionSeconds, d));
+            SbsRow(pr, 1, 11, "WHEN THE CLIP ENDS", () => _sbs.loopUntilPicked ? "REPLAY UNTIL YOU PICK" : "FREEZE, THEN PICK", d => _sbs.loopUntilPicked = !_sbs.loopUntilPicked);
+            SbsRow(pr, 1, 12, "F8 (DECIDE EARLY)", () => _sbs.freezeOnDecision ? "FREEZES THE CLIP" : "CLIP KEEPS PLAYING", d => _sbs.freezeOnDecision = !_sbs.freezeOnDecision);
+            var reset = IconBtn(pr, "back", "RESET TO DEFAULTS", 13f, () =>
+            {
+                string dir = _sbs != null ? _sbs.customLogsDir : "";
+                _sbs = new SideBySideConfig { customLogsDir = dir };
+                ReplayStudio.SaveConfig(_sbs);
+                RefreshAll();
+            }, ButtonBg, Dim);
+            float ry = SbsRowTop - 13 * SbsRowPitch;
+            Anchor((RectTransform)reset.transform, 0.705f, ry, 0.975f, ry + SbsRowH);
+
+            var total = Label(pr, "", 12.5f, Dim);
+            total.textWrappingMode = TextWrappingModes.Normal;
+            Anchor(total.rectTransform, 0.025f, 0.150f, 0.975f, 0.205f);
+            _refresh.Add(() =>
+            {
+                if (total == null || _sbs == null) return;
+                string longNote = _sbs.longClips == SbsLongClips.CutAtMatchEnd
+                    ? "a showcase stops at its match's end (matches are ~3 min)"
+                    : "a long showcase goes on in other matches, with the same kind of bot";
+                total.text = $"~{_sbs.pairCount * _sbs.pairSeconds / 60f:0} MIN OF FOOTAGE (+ YOUR PICKS) · {longNote}";
+            });
+            var cancel = IconBtn(pr, "back", "CLOSE", 16f, () => _sbsModal.SetActive(false), ButtonBg, Text);
+            Anchor((RectTransform)cancel.transform, 0.025f, 0.035f, 0.33f, 0.130f);
+            var go = IconBtn(pr, "play", "START SIDE-BY-SIDE", 18f, () =>
+            {
+                _sbs.customLogsDir = _cfg != null ? _cfg.customLogsDir ?? "" : "";
+                ReplayStudio.SaveConfig(_sbs);
+                OnStartSideBySide?.Invoke(_sbs);
+                if (!ReplayStudio.IsActive && !string.IsNullOrEmpty(ReplayStudio.LastError)) { _toastText = ReplayStudio.LastError; RefreshAll(); }
+                else _sbsModal.SetActive(false);
+            }, new Color(Purple.r, Purple.g, Purple.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
+            Anchor((RectTransform)go.transform, 0.36f, 0.035f, 0.975f, 0.130f);
+            var goLbl = go.GetComponentInChildren<TMP_Text>();
+            if (goLbl != null) goLbl.color = new Color(0.05f, 0.05f, 0.05f);
+            _sbsModal.SetActive(false);
         }
 
         public void RescanLogs(bool preserveSelection = true)
@@ -126,8 +293,20 @@ namespace LR2.UI
             var br = bar.rectTransform;
 
             var badge = Icon(br, "spectate", Purple, 0.012f, 0.20f, 0.042f, 0.80f);
-            var title = Label(br, "BLIND HUMAN VS BOT TURING STUDY  ·  PRACTICE + BLIND JUDGMENT + SCORECARD", 17f, Text, true);
-            Anchor(title.rectTransform, 0.048f, 0.10f, 0.565f, 0.90f);
+            var title = Label(br, "BLIND TURING STUDY", 17f, Text, true);
+            Anchor(title.rectTransform, 0.048f, 0.10f, 0.300f, 0.90f);
+
+            // 12-11 Replay Studio: watch a recorded match freely, or judge human vs bot side by side
+            var watchBtn = IconBtn(br, "spectate", "WATCH MATCH", 14f, () =>
+            {
+                if (_logs.Count == 0) { _toastText = "NO LOG MATCH TO WATCH"; RefreshAll(); return; }
+                OnStartReplayViewer?.Invoke(_logs[Mathf.Clamp(_selectedLogIdx, 0, _logs.Count - 1)]);
+                if (!ReplayStudio.IsActive && !string.IsNullOrEmpty(ReplayStudio.LastError)) { _toastText = ReplayStudio.LastError; RefreshAll(); }
+            }, ButtonBg, Cyan);
+            Anchor((RectTransform)watchBtn.transform, 0.306f, 0.16f, 0.432f, 0.84f);
+
+            var sbsBtn = IconBtn(br, "play", "SIDE-BY-SIDE", 14f, () => { if (_sbsModal != null) { _sbsModal.SetActive(true); RefreshAll(); } }, ButtonBg, Purple);
+            Anchor((RectTransform)sbsBtn.transform, 0.438f, 0.16f, 0.565f, 0.84f);
 
             var saveBtn = IconBtn(br, "copy", "SAVE JSON", 14f, () =>
             {

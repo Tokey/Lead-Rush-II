@@ -35,7 +35,7 @@ from hli3 import score as S  # noqa: E402
 
 HLI_DIR = D.ROOT / "Logs" / "LR2_HLI_SelfImprove"
 HISTORY = HLI_DIR / "hli3_history.json"
-HUMAN_SOURCES = ("2aiA", "3hjH", "Rq4f")
+HUMAN_SOURCES = ("2aiA", "3hjH", "Rq4f", "nda4")
 BOT_GROUPS = ("HumanFitted", "HumanLike", "LlmEnhanced", "DumbRobotic")
 LABEL = {"HumanFitted": "TOKEY FIT", "HumanLike": "HumanLike", "LlmEnhanced": "LLM", "DumbRobotic": "Dumb", "Human": "Human"}
 

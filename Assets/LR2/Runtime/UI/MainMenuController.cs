@@ -219,6 +219,8 @@ namespace LR2.UI
             _lobby.OnStart = mode => StartSkirmishMatch(mode, _lobby.IsSpectating);
             _lobby.OnStartExperiment = cfg => ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
             _lobby.OnStartTuringTest = cfg => TuringTestRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+            _lobby.OnStartReplayViewer = info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play);
+            _lobby.OnStartSideBySide = cfg => ReplayStudio.StartSideBySide(cfg, m => SettingsFor(m) ?? duelSettings, Play);
             _lobby.OnModeChanged = mode => OnMenuShot?.Invoke((int)mode);
             duelButton.onClick.AddListener(() => { SwitchLayer(_lobby.Group, 1f); _lobby.PlayIntro(); OnMenuShot?.Invoke((int)SkirmishSetup.Mode); });
             _duelBaseLabel = "PLAY";

@@ -1155,6 +1155,9 @@ namespace LR2.UI
             if (_mouseGo == null) return;
             bool show = showMouseWidget && s != null;
             if (_mouseGo.activeSelf != show) _mouseGo.SetActive(show);
+            // 12-11 (user: "lmb rmb is shown twice"): the strip's RMB / LMB keys hide while the mouse widget shows them
+            for (int mk = 13; mk < KeycapCount; mk++)
+                if (_keyBg[mk] != null && _keyBg[mk].gameObject.activeSelf == show) _keyBg[mk].gameObject.SetActive(!show);
             if (!show)
             {
                 MouseLmbLit = MouseRmbLit = false;

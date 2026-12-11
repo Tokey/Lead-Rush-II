@@ -115,7 +115,9 @@ namespace LR2.Game
             LR2.World.MapAmbientFx.Ensure();
             LR2.World.SkyCloudMotion.Ensure();
             LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
-            if (!TuringTestRunner.IsSessionActive)
+            // a replay (Turing trial or Replay Studio) must not record its puppets as a new telemetry log
+            if (ReplayStudio.IsActive) { }
+            else if (!TuringTestRunner.IsSessionActive)
                 LR2.World.ExperimentTelemetryRecorder.EnsureForMatch();
             else
                 LR2.UI.TuringTestHUD.Ensure();
@@ -194,6 +196,13 @@ namespace LR2.Game
             if (IsAimLabMode)
             {
                 SpawnAimLabParticipants();
+                return;
+            }
+
+            if (ReplayStudio.IsActive && ReplayStudio.PendingSpec != null)
+            {
+                _botsThisMatch = ReplayStudio.PendingSpec.participantCount;
+                LR2.World.TelemetryMatchReplayer.StartReplay(ReplayStudio.PendingSpec);
                 return;
             }
 
@@ -1022,6 +1031,11 @@ namespace LR2.Game
 
         public void QuitToMenu()
         {
+            if (ReplayStudio.IsActive)
+            {
+                ReplayStudio.ExitToMenu();
+                return;
+            }
             if (TuringTestRunner.IsSessionActive)
             {
                 TuringTestRunner.AbortSession();

@@ -29,6 +29,8 @@ namespace LR2.UI
         public Action<GameModeType> OnModeChanged;
 
         public Action<TuringTestConfig> OnStartTuringTest;
+        public Action<TuringLogMatchInfo> OnStartReplayViewer;
+        public Action<SideBySideConfig> OnStartSideBySide;
         public bool IsTuringMode => _activeSection == 1 && _spectateTuringMode;
         public TuringTestTabView TuringView => _turingView;
 
@@ -191,6 +193,8 @@ namespace LR2.UI
             _turingView = TuringTestTabView.Create(root);
             _turingView.OnBack = () => OnBack?.Invoke();
             _turingView.OnStartTuringTest = cfg => OnStartTuringTest?.Invoke(cfg);
+            _turingView.OnStartReplayViewer = info => OnStartReplayViewer?.Invoke(info);
+            _turingView.OnStartSideBySide = cfg => OnStartSideBySide?.Invoke(cfg);
             _turingView.gameObject.SetActive(false);
             _spectateSubBar.SetActive(false);
 

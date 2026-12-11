@@ -26,6 +26,8 @@ namespace LR2.Game
         public static bool HideCrosshair => Instance != null && Instance._mode != ViewMode.Eye;
         public ViewMode CurrentView => _mode;
         public Camera Cam => _cam;
+        /// <summary>Auto director (cut to the killer). The replay viewer sets it from ReplayStudio.Config.viewerFollowHuman.</summary>
+        public bool AutoDirector { get => _auto; set => _auto = value; }
 
         private Camera _cam;
         private Combatant _target;
@@ -222,7 +224,7 @@ namespace LR2.Game
 
             if (input)
             {
-                if (turingActive && camLock == TuringCameraLockMode.FirstPersonEye)
+                if ((turingActive && camLock == TuringCameraLockMode.FirstPersonEye) || ReplayViewerHUD.CursorFree)
                 {
                     if (Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
                 }

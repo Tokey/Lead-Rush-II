@@ -299,6 +299,25 @@ namespace LR2.AI
         // v3i14: sights stay up across a pause between bursts of up to this long (the player raises sights about once per
         // fight, evenly spaced: ADS-raise burstiness -0.27; bots lowered and re-raised within a fight, 0.0)
         public float adsKeepPauseSec = 0.45f;
+        // v3i16 (user 12-11: "after a gunfight win the bot pans into a wall ... i look where i might find an enemy").
+        // Player vs TOKEY FIT v3i14, roaming: view to the nearest hidden enemy 50 vs 60 deg (median), to the closest-bearing
+        // enemy 19 vs 26 deg; error when an enemy comes into view 14 vs 33 deg; after a kill 52 vs 65 deg. Pan speed is not
+        // the gap (pan peaks 127-136 vs 157 deg/s). All default to the old behaviour.
+        public float postKillHoldFix = 0f;            // 1: only a NEW enemy in view ends the post-kill hold (not a remembered / heard one)
+        public float postKillHoldNoTargetMin = 0f;    // >0: with no new enemy in view, hold the killing lane min..max s
+        public float postKillHoldNoTargetMax = 0f;
+        public float occludedLookToRoute = 0f;        // 1: an off-combat look point behind a wall becomes the last corner of the
+                                                      //    nav route toward it that the bot can see (where the enemy would come out)
+        public float threatViaRouteCorner = 0f;       // 1: the scan's threat direction is that route corner, not the straight line
+        public float scanMinThreatSightM = 0f;        // >0: drop a threat scan direction whose sightline is shorter than this
+        // v3i16 grenades (user 12-11: "my grenades are a bit more thoughtful"). Player vs FIT v3i14: enemy in view at the throw
+        // 38 vs 58 %; speed at the throw 0.4-0.7 vs 3.4 m/s; a quarter of throws follow the previous one within 0.8 s (bot 6.8 s);
+        // nearest enemy p75 32 vs 24 m; 6 vs 4.6 throws/min; kills per throw about the same (0.10-0.14 vs 0.15).
+        public float grenadeVisibleThrowScale = 1f;   // throw chance with the target in view
+        public float grenadeHiddenThrowScale = 1f;    // throw chance at a target that just went behind cover
+        public float grenadeMaxDistM = 30f;
+        public float grenadeFollowupProb = 0f;        // chance a throw is followed by a second one 0.6-1.1 s later
+        public float grenadeStopSec = 0f;             // stand (nearly) still this long from the throw decision
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
@@ -359,7 +378,7 @@ namespace LR2.AI
             trackingLagSec = 0.16f,
             trackingVelMatch = 0.62f,
             strafeSwitchHz = 0.65f,
-            crouchDuty = 0.06f,
+            crouchDuty = 0.006f, // 12-11: was 0.06 (6.2 crouches/min, 29 % of kills right after a crouch; the player 0.1-0.6/min, 0-3 %)
             adsRangeMeters = 9.0f,
             adsSlopePerM = 0.45f,
             adsCeiling = 0.82f,
@@ -407,7 +426,7 @@ namespace LR2.AI
             trackingLagSec = 0.145f,
             trackingVelMatch = 0.72f,
             strafeSwitchHz = 0.74f,
-            crouchDuty = 0.04f,
+            crouchDuty = 0.006f, // 12-11: was 0.04 (see ResearchBaseline)
             adsRangeMeters = 10.5f,
             adsSlopePerM = 0.34f,
             adsCeiling = 0.82f,

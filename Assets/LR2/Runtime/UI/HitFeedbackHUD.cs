@@ -34,6 +34,10 @@ namespace LR2.UI
         public float skullSize = 56f;
         public float skullHold = 0.68f;
         public float skullFade = 0.34f;
+        [Tooltip("Tint of the elimination skull for a body kill (user 12-11: reddish orange, so it reads apart from the headshot skull).")]
+        public Color skullKillColor = new Color(1f, 0.36f, 0.10f, 1f);     // #FF5C1A
+        [Tooltip("Tint of the elimination skull for a headshot kill (user 12-11: blood red).")]
+        public Color skullHeadColor = new Color(0.72f, 0.02f, 0.04f, 1f);  // ~#B8050A
         public enum HeadshotBadgeStyle { CrackedSkull, TargetSkull, Wings }
         [Tooltip("Art of the headshot-kill badge: CrackedSkull (skull split by jagged cracks with a missing shard), TargetSkull (reticle ring and crosshair ticks over the skull) or Wings (the old gold chevron wings). All keep the gold rim.")]
         public HeadshotBadgeStyle headshotBadgeStyle = HeadshotBadgeStyle.CrackedSkull;
@@ -456,7 +460,7 @@ namespace LR2.UI
                     _edgePeakAlpha = 0f;
                 }
                 if (_skullRim != null)
-                    _skullRim.color = head ? new Color(1f, 0.78f, 0.18f, 1f) : new Color(1f, 0.22f, 0.14f, 0.65f);
+                    _skullRim.color = head ? new Color(1f, 0.78f, 0.18f, 1f) : new Color(skullKillColor.r, skullKillColor.g, skullKillColor.b, 0.65f);
             }
             else if (head || armorBroke)
             {
@@ -734,7 +738,8 @@ namespace LR2.UI
             _skullRT.localScale = Vector3.one * (pop * skullScaleFactor);
             float skullKick = k < 0.14f ? Mathf.Sin(k * 175f) * (isClassic ? 3.5f : 3.2f) * Mathf.Exp(-k * (isClassic ? 18f : 26f)) : 0f;
             _skullRT.anchoredPosition = new Vector2(skullKick, (isClassic ? 64f : 66f) + 8f * Mathf.Clamp01(k / (kHold + kFade)));
-            var sc = LR2Settings.ColorBlindMode > 0 ? HitmarkerPalette.Kill : (_headKill && !isClassic ? Color.Lerp(killColor, Color.white, 0.28f) : killColor);
+            // 12-11: body kill = reddish-orange skull, headshot kill = blood-red skull (every style); colour-blind mode separates them by luminance
+            var sc = LR2Settings.ColorBlindMode > 0 ? (_headKill ? HitmarkerPalette.KillHead : HitmarkerPalette.Kill) : (_headKill ? skullHeadColor : skullKillColor);
             sc.a = ka;
             _skull.color = sc;
             // B3: headshot kills swap in the cracked-skull art or lay the reticle over the skull (Wings keeps the old crown)
@@ -754,7 +759,7 @@ namespace LR2.UI
                 _skullRim.color = rc;
                 _skullRim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, _headKill ? k * 95f : 0f);
                 if (_skullGlow != null)
-                    _skullGlow.color = _headKill ? new Color(1f, 0.72f, 0.15f, ka * 0.52f) : new Color(1f, 0.16f, 0.12f, ka * 0.38f);
+                    _skullGlow.color = _headKill ? new Color(skullHeadColor.r, skullHeadColor.g, skullHeadColor.b, ka * 0.52f) : new Color(skullKillColor.r, skullKillColor.g, skullKillColor.b, ka * 0.38f);
                 if (_wingL != null) _wingL.color = new Color(1f, 0.8f, 0.2f, 0f);
                 if (_wingR != null) _wingR.color = new Color(1f, 0.8f, 0.2f, 0f);
             }

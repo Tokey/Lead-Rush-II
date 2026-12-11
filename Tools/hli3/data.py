@@ -24,7 +24,10 @@ GRID_HZ = 40.0
 
 # Human sessions, newest gunplay first. weight = how much each session counts in the reference (user 12-10: the
 # 2aiA gunplay "works much better", so it leads; 3hjH had the old gunplay; Rq4f is one extra LLM match).
+# sessions played with the new gunplay (12-07 onward): the gunplay domains use only these
+NEW_GUNPLAY = ("2aiA", "nda4")
 HUMAN_SESSIONS = {
+    "nda4": {"dir": BUILD_LOGS / "6_Tokey_nda4", "weight": 1.0, "gunplay": "v12.10"},   # user 12-11: new data set
     "2aiA": {"dir": BUILD_LOGS / "5_Tokey_2aiA", "weight": 1.0, "gunplay": "v12.07"},
     "3hjH": {"dir": BUILD_LOGS / "4_Tokey_3hjH", "weight": 0.5, "gunplay": "v12.06-old"},
     "Rq4f": {"dir": BUILD_LOGS / "4_Tokey_Rq4f", "weight": 0.5, "gunplay": "v12.06-old"},

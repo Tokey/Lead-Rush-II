@@ -146,6 +146,13 @@ namespace LR2.Game
         public int weaponIndex = 1;
         public int scopeIndex = 1;
         public TuringClipStartMode clipStartMode = TuringClipStartMode.AutoAction;
+        // 12-11 Replay Studio (see ReplayStudio): play the whole match with free spectating, or two actors side by side
+        public bool fullMatchViewer;
+        public bool sideBySide;
+        public int pairLeftActorId = -1;
+        public int pairRightActorId = -1;
+        // 12-11 loops: >= 0 replays exactly this clip window (match time) instead of choosing one
+        public float fixedClipStartT = -1f;
     }
 
     [Serializable]

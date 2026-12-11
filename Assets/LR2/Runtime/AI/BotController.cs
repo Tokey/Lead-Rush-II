@@ -475,6 +475,8 @@ namespace LR2.AI
         private float _lastProneToggle;
         // Post-kill / post-fire combat grace (prevents instant gun-drop into sprint carry, reload, or downward pitch during Killcam tail)
         private float _postKillHoldUntil;
+        private float _postKillLookHoldUntil;   // v3i16: the (possibly longer) post-kill AIM hold; reload / grace keep _postKillHoldUntil
+        private float _grenadeStopUntil;   // v3i16: the player stands nearly still while throwing
         private float _postKillAdsUntil;
         private float _postKillFireUntil;
         private bool _postKillWasAds;
@@ -635,7 +637,18 @@ namespace LR2.AI
             if (e.victim.Team == TeamId.Hostile) return;
             float now = Time.time;
             _postKillFireUntil = (_burstShotsLeft > 0 && now - _lastShotFiredAt < 0.25f) ? now + Random.Range(0.09f, 0.22f) : 0f;
-            _postKillHoldUntil = Mathf.Max(_postKillHoldUntil, now + Random.Range(0.42f, 0.68f));
+            float killHold0 = Random.Range(0.42f, 0.68f);
+            float killHold = killHold0;
+            var kfit = ActiveFitProfile(false);
+            // v3i16: with no new enemy in view the player keeps looking down the lane they just won for about a second
+            if (kfit != null && kfit.postKillHoldNoTargetMax > 0f)
+            {
+                var kbb = Blackboard;
+                bool newEnemyInView = kbb != null && kbb.targetVisible && kbb.target != null && kbb.target != e.victim && kbb.target.IsAlive;
+                if (!newEnemyInView) killHold = Random.Range(kfit.postKillHoldNoTargetMin, kfit.postKillHoldNoTargetMax);
+            }
+            _postKillHoldUntil = Mathf.Max(_postKillHoldUntil, now + killHold0);
+            _postKillLookHoldUntil = Mathf.Max(_postKillLookHoldUntil, now + killHold);
             _postKillWasAds = Soldier != null && (Soldier.IsAiming || Soldier.AimBlend > 0.35f);
             _postKillAdsUntil = _postKillWasAds ? Mathf.Max(_postKillAdsUntil, now + Random.Range(0.22f, 0.36f)) : 0f;
             _postKillLookDir = Soldier != null && Soldier.AimDirection.sqrMagnitude > 0.01f ? Soldier.AimDirection.normalized : transform.forward;
@@ -688,6 +701,10 @@ namespace LR2.AI
             _nextNoCombatSprintRollAt = 0f;
             _noCombatSprintActive = false;
             _postKillHoldUntil = _postKillAdsUntil = _postKillFireUntil = 0f;
+            _postKillLookHoldUntil = 0f;
+            _grenadeStopUntil = 0f;
+            _routeAt[0] = _routeAt[1] = _occAt[0] = _occAt[1] = -1f;
+            _routeOk[0] = _routeOk[1] = false;
             _postKillWasAds = false;
             _postKillLookDir = Vector3.zero;
             _prevBbTargetVisible = false;
@@ -1316,7 +1333,10 @@ namespace LR2.AI
 
             Vector3 lookPoint;
             bool hasLook = true;
-            bool holdingPostKillAim = !engaging && now < _postKillHoldUntil && _postKillLookDir.sqrMagnitude > 0.01f;
+            // v3i16 (postKillHoldFix): only a NEW enemy in view ends the hold; a remembered or heard target used to cancel it at
+            // once and swing the view through the wall toward that target's last known spot
+            bool holdBlockedByEngage = fit != null && fit.postKillHoldFix > 0f ? (engaging && bb.targetVisible) : engaging;
+            bool holdingPostKillAim = !holdBlockedByEngage && now < Mathf.Max(_postKillHoldUntil, _postKillLookHoldUntil) && _postKillLookDir.sqrMagnitude > 0.01f;
             if (engaging && target != null && bb.targetVisible)
             {
                 Vector3 aimPoint = _useHead ? target.HeadPosition : target.ChestPosition;
@@ -1331,6 +1351,14 @@ namespace LR2.AI
             else if (_intent.hasLookPoint && !skipWideLookWhileSprinting)
             {
                 lookPoint = _intent.lookPoint;
+                // v3i16 (occludedLookToRoute): a look point behind a wall (last known spot, noise, flank target) becomes the
+                // last corner the bot can see on the nav route toward it, i.e. where that enemy would come out
+                if (fit != null && fit.occludedLookToRoute > 0f && !(engaging && bb.targetVisible) && !_intent.throwGrenade
+                    && LookPointOccluded(0, eye, _intent.lookPoint, now))
+                {
+                    if (RouteCornerToward(0, eye, _intent.lookPoint, now, out Vector3 corner)) lookPoint = corner;
+                    else if (hasPathDir) { lookPoint = eye + pathDir * 8f; lookPoint.y = eye.y - 0.12f; }
+                }
                 Vector3 flat = lookPoint - eye;
                 flat.y = 0f;
                 float horiz = flat.magnitude;
@@ -1921,11 +1949,86 @@ namespace LR2.AI
             else if (bb.hasNoise && now - bb.noiseTime < 5f) p = bb.noisePosition;
             else if (_intent.hasLookPoint) p = _intent.lookPoint;
             else { yaw = 0f; return false; }
-            Vector3 f = p - Soldier.AimOrigin;
+            Vector3 eye = Soldier.AimOrigin;
+            var tfit = ActiveFitProfile(false);
+            // v3i16: face the corner the enemy would come round, not the wall in the straight line to them
+            if (tfit != null && tfit.threatViaRouteCorner > 0f && LookPointOccluded(1, eye, p, now) && RouteCornerToward(1, eye, p, now, out Vector3 corner))
+            {
+                // review r1: a corner under 3 m would drop the threat outright; then keep the straight line as before
+                Vector3 fc = corner - eye;
+                fc.y = 0f;
+                if (fc.sqrMagnitude >= 9f) p = corner;
+            }
+            Vector3 f = p - eye;
             f.y = 0f;
             if (f.sqrMagnitude < 9f) { yaw = 0f; return false; }
             yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+            if (tfit != null && tfit.scanMinThreatSightM > 0f && SightlineMeters(eye, yaw) < tfit.scanMinThreatSightM) { yaw = 0f; return false; }
             return true;
+        }
+
+        // ---- v3i16 route-corner look (cached per caller: 0 = the aim look point, 1 = the scan's threat direction; a NavMesh
+        // path and a few linecasts at most twice a second per caller)
+        private NavMeshPath _routePath;
+        private readonly Vector3[] _routeBuf = new Vector3[24];
+        private readonly Vector3[] _routeFor = new Vector3[2], _routeCorner = new Vector3[2], _occFor = new Vector3[2];
+        private readonly float[] _routeAt = { -1f, -1f }, _occAt = { -1f, -1f };
+        private readonly bool[] _routeOk = new bool[2], _occBlocked = new bool[2];
+
+        private bool LookPointOccluded(int k, Vector3 eye, Vector3 p, float now)
+        {
+            if (now >= _occAt[k] || (p - _occFor[k]).sqrMagnitude > 1f)
+            {
+                _occAt[k] = now + 0.25f;
+                _occFor[k] = p;
+                // review r1: a floor-level point (last known feet, a noise) would hit the floor; test at chest height, and
+                // stop 0.2 m short so a point on a surface does not count as blocked
+                Vector3 q = p.y < eye.y - 0.9f ? p + Vector3.up * 1.2f : p;
+                Vector3 d = q - eye;
+                float len = d.magnitude;
+                _occBlocked[k] = len > 0.3f && Physics.Raycast(eye, d / len, len - 0.2f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+            }
+            return _occBlocked[k];
+        }
+
+        /// <summary>The last corner of the nav route from the bot toward <paramref name="p"/> that the bot can still see, at
+        /// head height, nudged 0.6 m toward the next corner (the edge an enemy coming the other way would appear at).</summary>
+        private bool RouteCornerToward(int k, Vector3 eye, Vector3 p, float now, out Vector3 corner)
+        {
+            if (now >= _routeAt[k] || (p - _routeFor[k]).sqrMagnitude > 4f)
+            {
+                _routeAt[k] = now + 0.5f;
+                _routeFor[k] = p;
+                _routeOk[k] = false;
+                if (_routePath == null) _routePath = new NavMeshPath();
+                float eyeH = eye.y - transform.position.y;
+                if (NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas)
+                    && NavMesh.SamplePosition(transform.position, out var from, 2f, NavMesh.AllAreas)
+                    && NavMesh.CalculatePath(from.position, hit.position, NavMesh.AllAreas, _routePath)
+                    && _routePath.status != NavMeshPathStatus.PathInvalid)
+                {
+                    int n = _routePath.GetCornersNonAlloc(_routeBuf);
+                    for (int i = 1; i < n; i++)
+                    {
+                        Vector3 c = _routeBuf[i] + Vector3.up * eyeH;
+                        if (Physics.Linecast(eye, c, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) break;
+                        Vector3 flat = c - eye;
+                        flat.y = 0f;
+                        if (flat.sqrMagnitude < 4f) continue;
+                        Vector3 aim = c;
+                        if (i + 1 < n)
+                        {
+                            Vector3 nxt = _routeBuf[i + 1] + Vector3.up * eyeH;
+                            Vector3 nudge = Vector3.ClampMagnitude(nxt - c, 0.6f);
+                            if (!Physics.Linecast(eye, c + nudge, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) aim = c + nudge;
+                        }
+                        _routeCorner[k] = aim;
+                        _routeOk[k] = true;
+                    }
+                }
+            }
+            corner = _routeCorner[k];
+            return _routeOk[k];
         }
 
         /// <summary>Next pan's world yaw: 16 jittered directions around the run direction, the threat direction and straight
@@ -2566,6 +2669,7 @@ namespace LR2.AI
                 }
             }
             if (_intent.throwGrenade) input.grenade = true;
+            if (fit != null && fit.grenadeStopSec > 0f && _intent.throwGrenade && now >= _grenadeStopUntil) _grenadeStopUntil = now + fit.grenadeStopSec;
             if (_intent.forceReload && gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize && gun.ReserveAmmo > 0)
                 input.reload = true;
             if (input.reload) { fire = false; _burstShotsLeft = 0; }
@@ -2837,6 +2941,11 @@ namespace LR2.AI
             {
                 input.crouch = true;
                 _lastCrouchToggle = now;
+            }
+            if (now < _grenadeStopUntil)
+            {
+                worldMove *= 0.12f;
+                input.sprint = false;
             }
         }
 

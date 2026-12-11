@@ -265,6 +265,7 @@ namespace LR2.World
             public bool hasPendingRecoil;
             public RecoilShotRecord pendingRecoil;
             public float shotFiredAt = -999f;
+            public float lastGrenadeThrowAt = -999f;   // 12-11: tells this soldier's frag blasts from barrels / drones
 
             // Match aggregates
             public int shots;
@@ -432,6 +433,7 @@ namespace LR2.World
             GameEvents.Hit += OnHit;
             GameEvents.Killed += OnKilled;
             GameEvents.GrenadeThrown += OnGrenadeThrown;
+            GameEvents.Noise += OnNoiseForReplay;
             GameEvents.DroneSpawned += OnDroneSpawned;
             GameEvents.MatchStateChanged += OnMatchStateChanged;
         }
@@ -443,6 +445,7 @@ namespace LR2.World
             GameEvents.Hit -= OnHit;
             GameEvents.Killed -= OnKilled;
             GameEvents.GrenadeThrown -= OnGrenadeThrown;
+            GameEvents.Noise -= OnNoiseForReplay;
             GameEvents.DroneSpawned -= OnDroneSpawned;
             GameEvents.MatchStateChanged -= OnMatchStateChanged;
         }
@@ -1054,7 +1057,9 @@ namespace LR2.World
             float shotDist = tr.prevTarget != null && tr.prevTarget.IsAlive && tr.soldier != null
                 ? Vector3.Distance(tr.soldier.AimOrigin, tr.prevTarget.ChestPosition)
                 : (e.hasEndPoint ? Vector3.Distance(e.origin, e.endPoint) : tr.prevTargetDist);
-            AddEvent(matchTime, "SHOT", tr.id, TargetIdOf(tr.prevTarget), e.origin, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, shotDist, Mathf.Sqrt(errY * errY + errP * errP), 0f, HitZone.UpperTorso, e.weaponName ?? "", e.suppressed ? "supp" : "loud");
+            AddEvent(matchTime, "SHOT", tr.id, TargetIdOf(tr.prevTarget), e.origin, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, shotDist, Mathf.Sqrt(errY * errY + errP * errP), 0f, HitZone.UpperTorso, e.weaponName ?? "",
+                (e.suppressed ? "supp" : "loud") + (e.hasEndPoint
+                    ? string.Format(CultureInfo.InvariantCulture, ";end={0:0.00};{1:0.00};{2:0.00}", e.endPoint.x, e.endPoint.y, e.endPoint.z) : ""));
         }
 
         private void OnHit(HitEvent e)
@@ -1084,7 +1089,14 @@ namespace LR2.World
                 float hitErrDeg = 0f;
                 if (tr.soldier != null && e.victim != null)
                     hitErrDeg = Vector3.Angle(tr.soldier.AimDirection, e.victim.ChestPosition - tr.soldier.AimOrigin);
-                AddEvent(matchTime, "HIT", tr.id, TargetIdOf(e.victim), e.point, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, dist, hitErrDeg, e.damage, e.zone, tr.prevWeapon ?? "", e.armorBroken ? "armor_break" : (e.killed ? "lethal" : ""));
+                // 12-11: grenade damage is tagged (it used to carry the thrower's gun name, so blast damage was invisible)
+                // (a blast within 6 s of this soldier's own throw is its frag; barrels and drones are "Explosion")
+                bool blast = e.type == DamageType.Explosion;
+                bool frag = blast && Time.time - tr.lastGrenadeThrowAt < 6f;
+                string hitExtra = e.armorBroken ? "armor_break" : (e.killed ? "lethal" : "");
+                if (blast) hitExtra = string.IsNullOrEmpty(hitExtra) ? "blast" : hitExtra + ";blast";
+                AddEvent(matchTime, "HIT", tr.id, TargetIdOf(e.victim), e.point, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, dist, hitErrDeg, e.damage, e.zone,
+                    frag ? "FragGrenade" : blast ? "Explosion" : (tr.prevWeapon ?? ""), hitExtra);
             }
             if (e.victim != null && _trackers.TryGetValue(e.victim, out var vtr))
             {
@@ -1128,8 +1140,20 @@ namespace LR2.World
         {
             if (_isSaving || e.thrower == null || !_trackers.TryGetValue(e.thrower, out var tr)) return;
             float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
+            tr.lastGrenadeThrowAt = Time.time;
             AddEvent(matchTime, "GRENADE_THROW", tr.id, 0, e.origin, e.yaw, e.pitch, 0f, 0f, 0f, HitZone.UpperTorso, "FragGrenade",
-                string.Format(CultureInfo.InvariantCulture, "left={0};spd={1:0.0}", e.grenadesRemaining, e.velocity.magnitude));
+                string.Format(CultureInfo.InvariantCulture, "left={0};spd={1:0.0};vel={2:0.00};{3:0.00};{4:0.00}",
+                    e.grenadesRemaining, e.velocity.magnitude, e.velocity.x, e.velocity.y, e.velocity.z));
+        }
+
+        /// <summary>12-11 (full match recreation): where and when each frag went off, and whose it was.</summary>
+        private void OnNoiseForReplay(NoiseEvent e)
+        {
+            if (_isSaving || e.type != NoiseType.Explosion || e.source == null || !_trackers.TryGetValue(e.source, out var tr)) return;
+            float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
+            bool frag = Time.time - tr.lastGrenadeThrowAt < 6f;
+            AddEvent(matchTime, frag ? "GRENADE_EXPLODE" : "EXPLOSION", tr.id, 0, e.position, 0f, 0f, e.radius, 0f, 0f, HitZone.UpperTorso,
+                frag ? "FragGrenade" : "Explosion", "");
         }
 
         private int TargetIdOf(Combatant c)

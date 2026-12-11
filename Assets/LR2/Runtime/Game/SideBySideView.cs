@@ -1,0 +1,493 @@
+using LR2.Characters;
+using LR2.Core;
+using LR2.Combat;
+using LR2.World;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace LR2.Game
+{
+    /// <summary>
+    /// 12-11 side-by-side Turing showcase (see ReplayStudio): the recorded human and one recorded bot of the same match, each
+    /// in one half of the screen (through its eyes, or a chase camera). Everything is set in ReplayStudio.Config: crosshair,
+    /// per-pane hit markers, audio side, speed, reveal after each or at the end, confidence, a decision timer, freeze.
+    /// When the clip ends it loops (same window) until a pick, or freezes, per Config.loopUntilPicked.
+    /// Keys: 1 / 2 = hear left / right, F8 = decide now, A / D or arrows = pick, Numpad 1-5 = confidence, Enter = submit,
+    /// Esc = pause menu (quit there; results so far are exported).
+    /// </summary>
+    public class SideBySideView : MonoBehaviour
+    {
+        public static SideBySideView Instance { get; private set; }
+
+        /// <summary>True for the two soldiers watched through their eyes (SoldierController.IsViewedFirstPerson).</summary>
+        public static bool IsEyeSubject(Combatant c) =>
+            Instance != null && c != null && ReplayStudio.Config.view == SbsView.Eye && (c == Instance._left || c == Instance._right);
+
+        private TelemetryMatchReplayer _rep;
+        private Combatant _left, _right;
+        private SoldierController _scL, _scR;
+        private Camera _camL, _camR;
+        private AudioListener _listenerL, _listenerR;
+        private bool _audioRight;
+        private bool _verdictOpen, _answerShown;
+        private int _confidence = 3;
+        private int _pick = -1; // -1 none, 0 left, 1 right
+        private float _watched, _decideElapsed;
+        private bool _frozen;   // the decision froze the clip (F8 with freeze, or the clip ended without looping)
+        private Vector2 _revealScroll;
+        private float _hitL = -9f, _hitR = -9f;
+        private bool _hitLKill, _hitRKill, _hitLHead, _hitRHead;
+        private Vector3 _chaseVelL, _chaseVelR, _chasePosL, _chasePosR;
+        private LR2.UI.GameMenuController _menu;
+
+        private GUIStyle _box, _title, _text, _big, _small, _btn, _btnOn;
+        private Texture2D _bg, _white;
+
+        private static SideBySideConfig Cfg => ReplayStudio.Config ?? new SideBySideConfig();
+
+        public static void Create(TelemetryMatchReplayer rep, Combatant left, Combatant right)
+        {
+            if (Instance != null) Destroy(Instance.gameObject);
+            var go = new GameObject("[LR2 SideBySide]");
+            go.AddComponent<SideBySideView>().Init(rep, left, right);
+        }
+
+        private void Init(TelemetryMatchReplayer rep, Combatant left, Combatant right)
+        {
+            _rep = rep;
+            _left = left;
+            _right = right;
+            _scL = left != null ? left.GetComponent<SoldierController>() : null;
+            _scR = right != null ? right.GetComponent<SoldierController>() : null;
+            _camL = MakeCam("[SxS Left]", new Rect(0f, 0f, 0.5f, 1f), out _listenerL);
+            _camR = MakeCam("[SxS Right]", new Rect(0.5f, 0f, 0.5f, 1f), out _listenerR);
+            _camL.tag = "MainCamera";
+            SetAudio(Cfg.audioPane == 1);
+            ReplayStudio.NoteSegmentStart(rep != null ? rep.ClipStartT : 0f);
+            // a loop or the next part of a long showcase reloads the scene: carry the open decision over
+            if (ReplayStudio.LoopVerdictOpen)
+            {
+                _verdictOpen = true;
+                _pick = ReplayStudio.LoopPick;
+                _confidence = ReplayStudio.LoopConfidence;
+                _decideElapsed = ReplayStudio.LoopDecideElapsed;
+            }
+            Time.timeScale = Cfg.playbackSpeed;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private Camera MakeCam(string name, Rect rect, out AudioListener listener)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var cam = go.AddComponent<Camera>();
+            cam.rect = rect;
+            cam.fieldOfView = 68f;
+            cam.nearClipPlane = 0.015f;
+            cam.farClipPlane = 1500f;
+            var hd = go.AddComponent<HDAdditionalCameraData>();
+            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            hd.stopNaNs = true;
+            hd.dithering = true;
+            listener = go.AddComponent<AudioListener>();
+            return cam;
+        }
+
+        private void SetAudio(bool right)
+        {
+            _audioRight = right;
+            if (_listenerL != null) _listenerL.enabled = !right;
+            if (_listenerR != null) _listenerR.enabled = right;
+        }
+
+        /// <summary>Called by the replayer for every HIT / KILL event (per-pane hit markers when Config.hitMarkers).</summary>
+        public static void NotifyHit(Combatant shooter, bool headshot, bool kill)
+        {
+            var v = Instance;
+            if (v == null || shooter == null) return;
+            if (shooter == v._left) { v._hitL = Time.unscaledTime; v._hitLKill = kill; v._hitLHead = headshot; }
+            else if (shooter == v._right) { v._hitR = Time.unscaledTime; v._hitRKill = kill; v._hitRHead = headshot; }
+        }
+
+        private void Awake() => Instance = this;
+
+        private void OnEnable() => RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+            if (_scL != null) _scL.SetHeadHidden(false);
+            if (_scR != null) _scR.SetHeadHidden(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (_bg != null) Destroy(_bg);
+            if (_white != null) Destroy(_white);
+        }
+
+        // Each pane hides only its own soldier's head in eye view (the other pane may be looking at that soldier).
+        private void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
+        {
+            bool eye = Cfg.view == SbsView.Eye;
+            if (cam == _camL) { Hide(_scL, eye); Hide(_scR, false); }
+            else if (cam == _camR) { Hide(_scL, false); Hide(_scR, eye); }
+        }
+
+        private static void Hide(SoldierController sc, bool hidden)
+        {
+            if (sc == null) return;
+            if (hidden && sc.IsDead) hidden = false;
+            if (sc.IsHeadHidden != hidden) sc.SetHeadHidden(hidden);
+        }
+
+        private bool MenuPaused()
+        {
+            if (_menu == null) _menu = FindAnyObjectByType<LR2.UI.GameMenuController>();
+            return _menu != null && _menu.IsPaused;
+        }
+
+        private void Update()
+        {
+            var kb = Keyboard.current;
+            bool paused = MenuPaused();
+            if (paused) return;
+            // review r2: the pause menu re-locks the cursor when it closes; every panel here needs the mouse
+            if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            bool answering = _answerShown || ReplayStudio.RevealReady;
+            if (kb != null)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) SetAudio(false);
+                if (kb.digit2Key.wasPressedThisFrame) SetAudio(true);
+                if (kb.f8Key.wasPressedThisFrame && !_verdictOpen) OpenVerdict(early: true);
+                // Esc is the pause menu's (its Quit routes through MatchManager.QuitToMenu -> ReplayStudio.ExitToMenu)
+                bool enter = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
+                if (_verdictOpen && !answering)
+                {
+                    if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame) _pick = 0;
+                    if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame) _pick = 1;
+                    for (int i = 1; i <= 5; i++)
+                        if (kb[(Key)((int)Key.Numpad1 + i - 1)].wasPressedThisFrame) _confidence = i;
+                    if (enter && _pick >= 0) { Submit(); return; }
+                }
+                else if (_answerShown && enter) { Advance(); return; }
+            }
+            if (_verdictOpen && !answering)
+            {
+                // review r2: the timer counts only unpaused time, and a pick already made is kept when it runs out
+                _decideElapsed += Time.unscaledDeltaTime;
+                if (Cfg.decisionSeconds > 0f && _decideElapsed > Cfg.decisionSeconds) { Submit(); return; }
+            }
+            bool clipRuns = !answering && !_frozen;
+            if (clipRuns)
+            {
+                _watched += Time.deltaTime;
+                if (_rep != null && _rep.Finished)
+                {
+                    if (ReplayStudio.HasNextSegment)
+                    {
+                        SaveCarry();
+                        ReplayStudio.NextSegment(_watched, _rep.ClipStartT);
+                        enabled = false;
+                        return;
+                    }
+                    if (!_verdictOpen) OpenVerdict(early: false);
+                    if (Cfg.loopUntilPicked)
+                    {
+                        var p = ReplayStudio.CurrentPair;
+                        if (p != null && p.segments.Count > 1)
+                        {
+                            SaveCarry();
+                            ReplayStudio.RestartPair(_watched);   // back to the first match of this showcase
+                            enabled = false;
+                            return;
+                        }
+                        ReplayStudio.NoteInPlaceLoop();
+                        _rep.SeekTo(_rep.ClipStartT);              // same window again, no reload
+                    }
+                    else
+                    {
+                        _frozen = true;
+                        clipRuns = false;
+                    }
+                }
+            }
+            // the pause menu resets the time scale when it closes; keep the chosen speed (or the freeze)
+            float want = clipRuns ? Cfg.playbackSpeed : 0f;
+            if (!Mathf.Approximately(Time.timeScale, want)) Time.timeScale = want;
+        }
+
+        private void SaveCarry()
+        {
+            ReplayStudio.LoopVerdictOpen = _verdictOpen;
+            ReplayStudio.LoopPick = _pick;
+            ReplayStudio.LoopConfidence = _confidence;
+            ReplayStudio.LoopDecideElapsed = _decideElapsed;
+        }
+
+        private void OpenVerdict(bool early)
+        {
+            _verdictOpen = true;
+            _answerShown = false;
+            _pick = -1;
+            _decideElapsed = 0f;
+            _frozen = early && Cfg.freezeOnDecision;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void Submit()
+        {
+            if (Cfg.reveal == SbsReveal.AfterEach) { _answerShown = true; return; }
+            Advance();
+        }
+
+        private void Advance()
+        {
+            float start = _rep != null ? _rep.ClipStartT : 0f;
+            int conf = Cfg.askConfidence ? _confidence : 3;
+            Time.timeScale = 1f;
+            bool done = ReplayStudio.RecordVerdict(_pick, conf, start, _watched, _decideElapsed);
+            _answerShown = false;
+            if (done) Time.timeScale = 0f; // stay here and show the reveal
+        }
+
+        private void LateUpdate()
+        {
+            Follow(_camL, _scL, _left, ref _chasePosL, ref _chaseVelL);
+            Follow(_camR, _scR, _right, ref _chasePosR, ref _chaseVelR);
+        }
+
+        private static void Follow(Camera cam, SoldierController sc, Combatant c, ref Vector3 chasePos, ref Vector3 chaseVel)
+        {
+            if (cam == null || c == null) return;
+            bool alive = sc != null && !sc.IsDead;
+            if (alive && Cfg.view == SbsView.Eye && sc.ViewCamera != null)
+            {
+                Transform t = sc.ViewCamera.transform;
+                cam.transform.SetPositionAndRotation(t.position, t.rotation);
+                // a half-width pane keeps the soldier's vertical FOV, so each side sees what that soldier saw, cropped at the sides
+                cam.fieldOfView = sc.ViewCamera.fieldOfView > 1f ? sc.ViewCamera.fieldOfView : 68f;
+                cam.nearClipPlane = 0.015f;
+                return;
+            }
+            if (alive)
+            {
+                // chase: behind the right shoulder along the soldier's aim, pushed in by walls
+                Vector3 pivot = c.transform.position + Vector3.up * 1.55f;
+                Quaternion rot = Quaternion.Euler(Mathf.Clamp(sc.Pitch, -40f, 50f), sc.Yaw, 0f);
+                Vector3 want = pivot + rot * new Vector3(0.45f, 0.22f, -2.6f);
+                Vector3 to = want - pivot;
+                float dist = to.magnitude;
+                if (dist > 0.01f && Physics.SphereCast(pivot, 0.22f, to / dist, out var hit, dist, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                    want = pivot + to / dist * Mathf.Max(0.75f, hit.distance - 0.12f);
+                chasePos = (chasePos - want).sqrMagnitude > 25f ? want : Vector3.SmoothDamp(chasePos, want, ref chaseVel, 0.07f, Mathf.Infinity, Time.unscaledDeltaTime);
+                cam.transform.SetPositionAndRotation(chasePos, Quaternion.LookRotation(pivot + rot * Vector3.forward * 6f - chasePos));
+                cam.fieldOfView = 62f;
+                cam.nearClipPlane = 0.05f;
+                return;
+            }
+            // dead: look down at the body from behind until the log respawns them
+            Vector3 focus = c.transform.position + Vector3.up * 0.6f;
+            float yaw = c.transform.eulerAngles.y;
+            Vector3 pos = focus - Quaternion.Euler(22f, yaw, 0f) * Vector3.forward * 2.8f;
+            cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation((focus - pos).normalized));
+            cam.nearClipPlane = 0.05f;
+            cam.fieldOfView = 68f;
+        }
+
+        // ------------------------------------------------------------------ overlay
+        private void Styles()
+        {
+            if (_box != null) return;
+            _bg = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            _bg.SetPixel(0, 0, new Color(0.03f, 0.04f, 0.05f, 0.86f));
+            _bg.Apply();
+            _white = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            _white.SetPixel(0, 0, Color.white);
+            _white.Apply();
+            _box = new GUIStyle { normal = { background = _bg }, padding = new RectOffset(18, 18, 14, 14) };
+            _title = new GUIStyle { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 0.74f, 0.32f) } };
+            _text = new GUIStyle { fontSize = 15, richText = true, alignment = TextAnchor.MiddleCenter, wordWrap = true, normal = { textColor = new Color(0.9f, 0.92f, 0.94f) } };
+            _big = new GUIStyle { fontSize = 40, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 1f, 1f, 0.85f) } };
+            _small = new GUIStyle(_text) { fontSize = 13, alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(0.8f, 0.83f, 0.86f) } };
+            _btn = new GUIStyle(GUI.skin.button) { fontSize = 18, fontStyle = FontStyle.Bold };
+            _btnOn = new GUIStyle(_btn) { normal = { textColor = new Color(1f, 0.74f, 0.32f) }, hover = { textColor = new Color(1f, 0.8f, 0.4f) } };
+        }
+
+        private void Fill(Rect r, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, _white);
+            GUI.color = old;
+        }
+
+        private void OnGUI()
+        {
+            Styles();
+            float w = Screen.width, h = Screen.height;
+            Fill(new Rect(w * 0.5f - 2f, 0f, 4f, h), new Color(0f, 0f, 0f, 0.9f));
+            GUI.Label(new Rect(16f, 10f, 60f, 50f), "A", _big);
+            GUI.Label(new Rect(w * 0.5f + 16f, 10f, 60f, 50f), "B", _big);
+            if (!_verdictOpen)
+            {
+                if (Cfg.crosshair && Cfg.view == SbsView.Eye)
+                {
+                    DrawDot(new Vector2(w * 0.25f, h * 0.5f), _scL);
+                    DrawDot(new Vector2(w * 0.75f, h * 0.5f), _scR);
+                }
+                if (Cfg.hitMarkers)
+                {
+                    DrawHit(new Vector2(w * 0.25f, h * 0.5f), _hitL, _hitLKill, _hitLHead);
+                    DrawHit(new Vector2(w * 0.75f, h * 0.5f), _hitR, _hitRKill, _hitRHead);
+                }
+            }
+            // review r2: the right-pane label sat under the centre banner; it now sits at the pane's outer edge
+            GUI.Label(new Rect(_audioRight ? w - 290f : 70f, 22f, 260f, 30f), "<b>♪ AUDIO</b>  (1 / 2 to switch)", _small);
+
+            var p = ReplayStudio.CurrentPair;
+            string part = p != null && p.segments.Count > 1 ? $"  ·  PART {ReplayStudio.SegmentIndex + 1}/{p.segments.Count}" : "";
+            string loop = ReplayStudio.LoopPass > 0 ? $"  ·  REPLAY {ReplayStudio.LoopPass}" : "";
+            string head = ReplayStudio.RevealReady ? "RESULTS" : p != null ? $"SHOWCASE {p.index + 1} / {ReplayStudio.Pairs.Count}{part}{loop}" : "SHOWCASE";
+            float remain = 0f;
+            if (_rep != null && p != null)
+            {
+                remain = Mathf.Max(0f, _rep.ClipDuration - _rep.ClipElapsed);
+                for (int i = ReplayStudio.SegmentIndex + 1; i < p.segments.Count; i++) remain += p.segments[i].seconds;
+            }
+            var top = new Rect(w * 0.5f - 210f, 8f, 420f, 54f);
+            GUI.Box(top, GUIContent.none, _box);
+            GUI.Label(new Rect(top.x, top.y + 2f, top.width, 26f), head, _title);
+            string clock = $"{Mathf.FloorToInt(remain / 60f)}:{Mathf.FloorToInt(remain % 60f):00}";
+            string speed = Mathf.Approximately(Cfg.playbackSpeed, 1f) ? "" : $"  ·  {Cfg.playbackSpeed:0.##}x";
+            string sub = ReplayStudio.RevealReady || _answerShown || _frozen ? ""
+                : _verdictOpen ? (Cfg.loopUntilPicked ? $"{clock}  ·  replays until you pick" : $"{clock}  ·  then it freezes") + speed
+                : $"{clock}  ·  F8 decide now  ·  Esc pause / quit" + speed;
+            GUI.Label(new Rect(top.x, top.y + 28f, top.width, 22f), sub, _text);
+
+            if (ReplayStudio.RevealReady) { DrawReveal(w, h); return; }
+            if (_answerShown) { DrawAnswer(w, h); return; }
+            if (_verdictOpen) DrawVerdict(w, h);
+        }
+
+        private void DrawDot(Vector2 c, SoldierController sc)
+        {
+            if (sc == null || sc.IsDead || sc.AimBlend > 0.6f) return; // in ADS the sight is the reticle
+            Fill(new Rect(c.x - 2f, c.y - 2f, 4f, 4f), new Color(0f, 0f, 0f, 0.85f));
+            Fill(new Rect(c.x - 1f, c.y - 1f, 2f, 2f), new Color(1f, 1f, 1f, 0.85f));
+        }
+
+        private void DrawHit(Vector2 c, float at, bool kill, bool head)
+        {
+            float age = Time.unscaledTime - at;
+            float life = kill ? 0.45f : 0.22f;
+            if (age < 0f || age > life) return;
+            float a = 1f - age / life;
+            Color col = kill ? (head ? new Color(0.72f, 0.02f, 0.04f, a) : new Color(1f, 0.36f, 0.10f, a)) : head ? new Color(1f, 0.7f, 0.1f, a) : new Color(1f, 1f, 1f, a);
+            float g = 7f, l = kill ? 12f : 9f;
+            var m = GUI.matrix;
+            foreach (float ang in new[] { 45f, 135f, 225f, 315f })
+            {
+                GUIUtility.RotateAroundPivot(ang, c);
+                Fill(new Rect(c.x + g, c.y - 1.5f, l, 3f), col);
+                GUI.matrix = m;
+            }
+        }
+
+        private void DrawVerdict(float w, float h)
+        {
+            // while the clip still plays (loop, or no freeze) the panel docks at the bottom so both panes stay visible
+            float pw = Mathf.Min(600f, w - 40f), ph = Mathf.Min(Cfg.askConfidence ? 300f : 250f, h - 40f);
+            var r = _frozen ? new Rect(w * 0.5f - pw * 0.5f, h * 0.5f - ph * 0.5f, pw, ph)
+                            : new Rect(w * 0.5f - pw * 0.5f, h - ph - 12f, pw, ph);
+            GUI.Box(r, GUIContent.none, _box);
+            GUILayout.BeginArea(new Rect(r.x + 20f, r.y + 16f, r.width - 40f, r.height - 32f));
+            GUILayout.Label("WHICH ONE IS THE HUMAN?", _title);
+            GUILayout.Space(6f);
+            string timer = Cfg.decisionSeconds > 0f ? $"  <b>{Mathf.Max(0f, Cfg.decisionSeconds - _decideElapsed):0} s</b>" : "";
+            GUILayout.Label("One side is a real player's recorded match, the other a bot from the same match." + timer, _text);
+            GUILayout.Space(12f);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("A  (LEFT)  IS HUMAN", _pick == 0 ? _btnOn : _btn, GUILayout.Height(52f))) _pick = 0;
+            GUILayout.Space(12f);
+            if (GUILayout.Button("B  (RIGHT)  IS HUMAN", _pick == 1 ? _btnOn : _btn, GUILayout.Height(52f))) _pick = 1;
+            GUILayout.EndHorizontal();
+            if (Cfg.askConfidence)
+            {
+                GUILayout.Space(12f);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("CONFIDENCE", _small, GUILayout.Width(110f));
+                for (int i = 1; i <= 5; i++)
+                    if (GUILayout.Button(i.ToString(), i == _confidence ? _btnOn : _btn, GUILayout.Height(34f))) _confidence = i;
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.Space(14f);
+            GUI.enabled = _pick >= 0;
+            bool last = ReplayStudio.PairIndex >= ReplayStudio.Pairs.Count - 1;
+            string label = Cfg.reveal == SbsReveal.AfterEach ? "SUBMIT & SEE THE ANSWER" : last ? "SUBMIT & SEE THE ANSWERS" : "SUBMIT & NEXT SHOWCASE";
+            if (GUILayout.Button(label, _btn, GUILayout.Height(44f))) Submit();
+            GUI.enabled = true;
+            GUILayout.EndArea();
+        }
+
+        private void DrawAnswer(float w, float h)
+        {
+            var p = ReplayStudio.CurrentPair;
+            if (p == null) return;
+            float aw = Mathf.Min(600f, w - 40f), ah = Mathf.Min(240f, h - 40f);
+            var r = new Rect(w * 0.5f - aw * 0.5f, h * 0.5f - ah * 0.5f, aw, ah);
+            GUI.Box(r, GUIContent.none, _box);
+            GUILayout.BeginArea(new Rect(r.x + 20f, r.y + 16f, r.width - 40f, r.height - 32f));
+            bool answered = _pick >= 0;
+            bool right = answered && (_pick == 0) == p.humanOnLeft;
+            GUILayout.Label(!answered ? "NO ANSWER IN TIME" : right ? "CORRECT" : "WRONG", _title);
+            GUILayout.Space(8f);
+            GUILayout.Label($"The human was <b>{(p.humanOnLeft ? "A (left)" : "B (right)")}</b>. The bot was a <b>{p.botArchetype}</b> ({p.MatchLabel}).", _text);
+            GUILayout.Space(18f);
+            bool last = ReplayStudio.PairIndex >= ReplayStudio.Pairs.Count - 1;
+            if (GUILayout.Button(last ? "SEE ALL RESULTS" : "NEXT SHOWCASE", _btn, GUILayout.Height(44f))) Advance();
+            GUILayout.EndArea();
+        }
+
+        private void DrawReveal(float w, float h)
+        {
+            var res = ReplayStudio.Results;
+            int correct = 0, answered = 0;
+            foreach (var x in res) { if (x.correct) correct++; if (x.answered) answered++; }
+            float rw = Mathf.Min(800f, w - 40f), rh = Mathf.Min(600f, h - 40f);
+            var r = new Rect(w * 0.5f - rw * 0.5f, h * 0.5f - rh * 0.5f, rw, rh);
+            GUI.Box(r, GUIContent.none, _box);
+            GUILayout.BeginArea(new Rect(r.x + 20f, r.y + 16f, r.width - 40f, r.height - 32f));
+            GUILayout.Label("THE ANSWERS", _title);
+            GUILayout.Label(res.Count > 0
+                ? $"You found the human in <b>{correct} of {res.Count}</b> showcases ({100f * correct / res.Count:0}%)" + (answered < res.Count ? $", {res.Count - answered} unanswered" : "") + ".  Chance is 50%."
+                : "No showcases rated.", _text);
+            GUILayout.Space(8f);
+            _revealScroll = GUILayout.BeginScrollView(_revealScroll, GUILayout.Height(Mathf.Max(120f, rh - 160f)));
+            foreach (var x in res)
+            {
+                string human = x.humanOnLeft ? "A (left)" : "B (right)";
+                string picked = !x.answered ? "nothing" : x.pickedLeft ? "A" : "B";
+                string mark = !x.answered ? "<color=#C9CED6>– unanswered</color>" : x.correct ? "<color=#5BD98F>✔ correct</color>" : "<color=#F2705C>✘ wrong</color>";
+                string conf = Cfg.askConfidence && x.answered ? $" (confidence {x.confidence1to5})" : "";
+                string loops = x.loops > 0 ? $" · replayed {x.loops}x" : "";
+                GUILayout.Label($"{x.pairIndex + 1,2}.  human was <b>{human}</b>, you picked {picked}{conf}  {mark}   " +
+                                $"<color=#8FA0B4>bot: {x.botArchetype} · {x.matchLabel} · from {x.clipStartT:0} s · {x.watchedSeconds:0} s watched{loops}</color>", _small);
+            }
+            GUILayout.EndScrollView();
+            if (!string.IsNullOrEmpty(ReplayStudio.ExportedCsvPath))
+                GUILayout.Label($"<color=#8FA0B4>saved: {ReplayStudio.ExportedCsvPath}</color>", _small);
+            if (GUILayout.Button("BACK TO MENU", _btn, GUILayout.Height(42f))) ReplayStudio.ExitToMenu();
+            GUILayout.EndArea();
+        }
+    }
+}

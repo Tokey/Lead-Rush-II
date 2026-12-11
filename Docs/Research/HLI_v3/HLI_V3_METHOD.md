@@ -315,6 +315,74 @@ A human flick is several overlapping sub-movements. The single smooth bell expla
 - two-part flicks and pans (`flickDualProb` 0.45, scaled with size);
 - bigger and more frequent small view moves while sprinting (micro ×3.0, rest ×0.45; sprint view speed 13.6 vs 27.9°/s).
 
+## Where the player looks, grenades and crouching: session nda4 (12-11 14:00, for v3i16)
+
+The user recorded a new session (`6_Tokey_nda4`, 11 matches) and said: after a won fight the bot sometimes pans into a wall;
+"i look where i might find an enemy, never at walls"; the killcam enemy "crouches a lot"; "my grenades are more thoughtful".
+Measured with the scratchpad scripts `lookwhere.py`, `stance_nade.py` and `nade2.py`, at 10 Hz, alive ticks, roaming means no
+visible enemy and not firing:
+
+| Measure | Player nda4 | Player 2aiA | HumanLike (play build) | TOKEY FIT v3i14 |
+|---|---|---|---|---|
+| view to the nearest hidden enemy, median | 50° | 46° | 60° | 60° |
+| view to the closest-bearing enemy, median | 19° | 18° | 26° | 26° |
+| error when an enemy comes into view, median | **14°** | **14°** | 27° | **33°** |
+| roam pan speed peaks, median | 127 °/s | 136 °/s | 184 °/s | 157 °/s |
+| crosshair ray under 1.5 m, 0.6-3 s after a kill | 7.0 % | 8.5 % | 8.0 % | 5.7 % |
+| view to the nearest enemy, 0.6-3 s after a kill | 52° | 52° | 77° | 65° |
+| crouches per minute | 0.6 | 0.1 | **6.2** | 0.3 |
+| kills with a crouch in the 3 s before | 2.9 % | 0 % | **29 %** | 1.6 % |
+| grenade throws per minute | 5.9 | 6.3 | 0 | 4.6 |
+| enemy in view at the throw | **38 %** | **38 %** | | **58 %** |
+| speed at the throw (median) | 0.4 m/s | 0.7 m/s | | 3.4 m/s |
+| shortest quarter of gaps between throws | **0.8 s** | **0.8 s** | | **6.8 s** |
+| nearest enemy at the throw, p75 | 32.7 m | 30.8 m | | 23.7 m |
+| kills per throw | 0.14 | 0.10 | | 0.15 |
+
+What this says:
+- The player does not pan faster than the bot (the bot's pan peaks are higher). The difference is **where**: the player's
+  view is on the route an enemy will come along. When an enemy appears they are 14° off it; the bot 33°.
+- After a kill the bot is not looking at walls more than the player (5.7 vs 7-8.5 %), but it looks less toward the next enemy
+  (65 vs 52°). The wall pans the user saw come from the hold being cancelled by a remembered / heard target and the look point
+  then aimed straight through geometry at its last known spot.
+- The killcam crouching is the play-build **HumanLike** archetype (ResearchBaseline, crouchDuty 0.06): a crouch roll every
+  1.5 s. The fitted bot is fine.
+- Grenades: the player throws at enemies that just went behind cover, stands still to throw, and often throws two in a row.
+  Blast damage was not logged at all (HIT rows carried the gun's name), so damage per throw cannot be compared yet.
+
+v3i16 decisions (all behind HumanBehaviorProfile knobs that default to the old behaviour):
+- `postKillHoldFix`, `postKillHoldNoTargetMin/Max` 0.8-1.3 s: only a new enemy in view ends the post-kill hold.
+- `occludedLookToRoute`: an off-combat look point behind a wall becomes the last corner of the NavMesh route toward it that
+  the bot can see (nudged 0.6 m toward the next corner): the edge the enemy would come round.
+- `threatViaRouteCorner`, `scanMinThreatSightM` 4 m: the scan's threat direction uses that corner too and is dropped when it
+  faces a wall.
+- Grenades: `grenadeVisibleThrowScale` 0.6, `grenadeHiddenThrowScale` 1.5, `grenadeMaxDistM` 36, `grenadeFollowupProb` 0.3
+  (second frag 0.6-1.1 s later), `grenadeStopSec` 0.5.
+- ResearchBaseline and ProStyle `crouchDuty` 0.06 / 0.04 -> 0.006 (that one is not a knob: it is the user's direct complaint).
+- Logging (12.11.26.5): SHOT end points, HIT rows of blast damage tagged `FragGrenade` / `blast`, a `GRENADE_EXPLODE` event,
+  the throw velocity vector. `K_nade_dmg_per` ignores the blast rows until human logs with the tag exist.
+
+### v3i16 result (12-11 14:40): 63.36, below v3i14
+
+v3i16 = v3i14 + the look fixes + the grenade changes above. TOKEY FIT **63.36** (80 % 48.3-71.5), segment mean 80.2, detector AUC 0.925.
+The new calibration (with nda4) scores v3i14 72.68.
+
+- The look fixes worked. Time to the next target after a kill, `F_switch50`: bot 0.26 s → 0.11 s (player 0.10), z +2.01 → +0.21.
+- The drop is the plausibility gate, not a broad decline. Half the segments hit it, against a quarter in v3i14. Two terms tripped it:
+
+| Segment | HLI | Gate | Terms over z 3 |
+|---|---|---|---|
+| Saltworks 1 | 60.1 | 0.64 | `E_tremor` +4.2, `M_burst_ads` +3.6 |
+| Deadsector 1 | 53.9 | 0.56 | `E_tremor` +4.2, `M_burst_ads` +4.1 |
+| Deadsector 2, 3 | 75-78 | 0.79-0.83 | `M_burst_ads` +3.8-3.9 |
+| Foundry 2 | 31.4 | 0.34 | `E_tremor` +6.0, `M_burst_ads` +4.4 |
+
+`M_burst_ads` is the burstiness of ADS raises: the player raises sights at regular gaps (-0.26), the bot in clusters (+0.05).
+It has been the top tell since v3i03.
+
+The grenade changes add clustered throws: follow-ups 0.6-1.1 s later, and 1.5x more throws at hidden enemies.
+Each throw lowers and re-raises the sights, so they are the first suspect. **v3i17** tests this: v3i16 with every grenade knob at its default.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

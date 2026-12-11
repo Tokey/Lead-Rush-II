@@ -188,6 +188,14 @@ def conformal_scale(H: pd.DataFrame, cols: list[str], kappa_scale: float) -> pd.
 TIE_SPREAD = 0.5   # s3: lower bound on a feature's human spread, as a share of its 10-90 % range in sd units
 
 
+def _new_gunplay(newest) -> tuple:
+    """The sessions played with the new gunplay (12-11: 2aiA and nda4); `newest` may name one session or several."""
+    from . import data as D
+    if newest == "2aiA":
+        return tuple(D.NEW_GUNPLAY)
+    return tuple(newest) if isinstance(newest, (list, tuple)) else (newest,)
+
+
 def ref_median(H: pd.DataFrame, f: str, spec: pd.DataFrame, newest: str = "2aiA") -> float:
     """The human value a feature is centred on, chosen the way fit_reference chooses it (gunplay-domain
     features use only the newest-gunplay session), as a raw, untransformed median."""
@@ -195,7 +203,7 @@ def ref_median(H: pd.DataFrame, f: str, spec: pd.DataFrame, newest: str = "2aiA"
         return float("nan")
     sel = np.ones(len(H), bool)
     if f in spec.index and spec.at[f, "gunplay"]:
-        s2 = (H["source"] == newest).to_numpy()
+        s2 = H["source"].isin(_new_gunplay(newest)).to_numpy()
         if s2.sum() >= 6:
             sel = s2
     return wquantile(H[f].to_numpy(float)[sel], session_weight(H)[sel], 0.5)
@@ -208,7 +216,7 @@ def fit_reference(H: pd.DataFrame, cols: list[str], kappa_scale: float = 1.0, ne
     w_all = session_weight(H)
     mu, sig, off = {}, {}, {}
     for f in cols:
-        sel = (H["source"] == newest).to_numpy() if spec.at[f, "gunplay"] else np.ones(len(H), bool)
+        sel = H["source"].isin(_new_gunplay(newest)).to_numpy() if spec.at[f, "gunplay"] else np.ones(len(H), bool)
         if spec.at[f, "gunplay"] and sel.sum() < 6:
             sel = np.ones(len(H), bool)
         x = H[f].to_numpy(float)[sel]

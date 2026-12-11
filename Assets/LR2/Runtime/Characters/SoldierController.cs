@@ -41,6 +41,21 @@ namespace LR2.Characters
         [Tooltip("View kick recovery speed (camera returns after shots).")]
         [SerializeField] private float kickRecovery = 9f;
         [SerializeField] private float weaponSwapCooldown = 0.35f;
+        // 12-11 (user: "the weapon moves a LOT during crouch, slide etc"): Kinemation's demo IK motions are tuned for a showcase.
+        // IKMotion_Crouch rolls the gun 16 deg on every crouch, uncrouch, prone and un-prone; IKMotion_MoveStop rolls it 9 deg at
+        // the end of every slide and crouch-walk. The demo assets are shared and not ours (gitignored), so each soldier's own
+        // copy of a motion is scaled once here (same pattern as the aiming motion), and a slide lets the slide clip carry
+        // the arms only part way.
+        [Tooltip("Size of the weapon's crouch / prone transition motion (1 = Kinemation demo asset, 16 deg roll).")]
+        [SerializeField, Range(0f, 1f)] private float stanceMotionScale = 0.35f;
+        [Tooltip("Size of the weapon's stop lurch at the end of a run, crouch-walk or slide (1 = demo asset, 9 deg roll).")]
+        [SerializeField, Range(0f, 1f)] private float stopMotionScale = 0.45f;
+        [Tooltip("Size of the jump / landing motion (1 = demo asset).")]
+        [SerializeField, Range(0f, 1f)] private float jumpMotionScale = 0.7f;
+        [Tooltip("Stop lurch play rate (demo asset 0.85; higher = shorter wobble).")]
+        [SerializeField, Range(0.5f, 2f)] private float stopMotionPlayRate = 1.1f;
+        [Tooltip("How far the slide animation clip may carry the arms and gun (1 = all the way, as before 12-11).")]
+        [SerializeField, Range(0f, 1f)] private float slideFullBodyCap = 0.4f;
 
         [Header("View")]
         [Tooltip("Head renderers hidden (shadows only) in first person.")]
@@ -105,7 +120,8 @@ namespace LR2.Characters
         /// <summary>B186: True when viewed in live first-person (local player or AI vs AI Spectator Eye View).</summary>
         public bool IsViewedFirstPerson =>
             !IsDead && !LR2.World.KillcamDirector.IsPlaying &&
-            (IsLocalPlayer || (LR2.Game.SpectatorCamera.Instance != null &&
+            (IsLocalPlayer || LR2.Game.SideBySideView.IsEyeSubject(Combatant) ||
+                              (LR2.Game.SpectatorCamera.Instance != null &&
                                LR2.Game.SpectatorCamera.Instance.CurrentView == LR2.Game.SpectatorCamera.ViewMode.Eye &&
                                LR2.Game.SpectatorCamera.Target == Combatant));
         public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
@@ -138,7 +154,7 @@ namespace LR2.Characters
         private SoldierRagdoll _ragdoll;
         private RetargetProxy _proxy;
         private LR2PlayablesController _lr2Playables;
-        private float _fullBodyGate, _proneGate;
+        private float _fullBodyGate, _proneGate, _slideCapGate;
         // D64: sprint start/end stepped Kinemation's look, stabilisation and playables weights in one frame (1 -> 0.8 / 0.78 /
         // 0.78 and back): about a fifth of the weapon pose snapped at every sprint start and end (C25: a sprint-interrupted
         // reload moved the gun 5.6 deg in the frame after the interrupt). The weights now ease toward their targets.
@@ -1171,7 +1187,22 @@ namespace LR2.Characters
             // equip motion for the aiming motion with a 36 deg / 23 cm jump. Such a motion waits until the equip motion has
             // been drawn once (see Update).
             if (Time.frameCount - _lifeStartFrame < 2) { _deferredMotion = layerSettings; return; }
-            FPSAnimator.LinkAnimatorLayer(layerSettings is IkMotionLayerSettings ik ? OwnMotion(ik) : layerSettings);
+            FPSAnimator.LinkAnimatorLayer(layerSettings is IkMotionLayerSettings ik ? ApplyMotionFeel(ik, OwnMotion(ik)) : layerSettings);
+        }
+
+        private readonly HashSet<IkMotionLayerSettings> _feelScaled = new HashSet<IkMotionLayerSettings>();
+
+        /// <summary>12-11: scales this soldier's own copy of a stance / stop / jump motion once (see stanceMotionScale).</summary>
+        private IkMotionLayerSettings ApplyMotionFeel(IkMotionLayerSettings shared, IkMotionLayerSettings own)
+        {
+            if (own == null || settings == null || own == shared || _feelScaled.Contains(own)) return own; // shared assets are never edited
+            _feelScaled.Add(own);
+            float k = 1f;
+            if (shared == settings.crouchingMotion) k = stanceMotionScale;
+            else if (shared == settings.stopMotion) { k = stopMotionScale; own.playRate = stopMotionPlayRate; }
+            else if (shared == settings.jumpingMotion) k = jumpMotionScale;
+            if (k < 0.999f) ScaleMotion(own, k, k);
+            return own;
         }
 
         private int _lifeStartFrame = -10;
@@ -1313,6 +1344,10 @@ namespace LR2.Characters
             _fullBodyGate = Mathf.MoveTowards(_fullBodyGate, armsFollowBody ? 1f : 0f, step);
             _proneGate = Mathf.MoveTowards(_proneGate, proneMotion ? 1f : 0f, step);
             float fullBody = Mathf.Clamp01(rawFullBody) * _fullBodyGate;
+            // 12-11: a slide lets its clip carry the arms only slideFullBodyCap of the way (eased, so sprint -> slide does not snap)
+            bool sliding = Movement != null && Movement.State == SoldierMoveState.Sliding;
+            _slideCapGate = Mathf.MoveTowards(_slideCapGate, sliding ? 1f : 0f, Time.deltaTime / 0.15f);
+            fullBody = Mathf.Min(fullBody, Mathf.Lerp(1f, slideFullBodyCap, _slideCapGate));
             // 11-27: prone, the crawl clip takes FullBodyWeight from 0 to 1 in about 7 frames, which swung the gun from the aim
             // line into the crawl carry (77 deg) at 10 deg and 5.5 cm per frame. Prone changes ease over ProneFullBodySeconds.
             FullBodyWeightEffective = proneMotion

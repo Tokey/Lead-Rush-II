@@ -754,6 +754,10 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
     else:
         f["K_nade_blind"] = f["K_nade_dist50"] = NAN
     nade_hits = hits[hits["weapon"].astype(str).str.contains("renade|Frag", case=False, regex=True)]
+    # 12-11: builds from 12.11.26.5 tag blast damage (weapon FragGrenade, extra "blast"); the human logs before that carry
+    # the thrower's gun name, so blast rows are left out here until human logs with the tag exist (keeps both sides at 0)
+    if "extra" in nade_hits:
+        nade_hits = nade_hits[~nade_hits["extra"].astype(str).str.contains("blast", regex=False)]
     f["K_nade_dmg_per"] = float(nade_hits["damage"].sum() / len(gr)) if len(gr) else NAN
     f["K_switch_rate"] = per_min(nm("WEAPON_SWITCH"), secs_valid)
     f["K_lean_duty"] = frac(np.abs(a["lean"].to_numpy()) > 0.3, V)

@@ -8,6 +8,8 @@ namespace LR2.UI
         public static readonly Color Body = new Color(1f, 1f, 1f, 1f);
         public static readonly Color Head = new Color(0.78f, 0.93f, 1f, 1f);
         public static readonly Color Kill = new Color(1f, 0.3f, 0.6f, 1f);
+        /// <summary>Headshot-kill skull in colour-blind mode: much darker than Kill so the two differ by luminance, not hue.</summary>
+        public static readonly Color KillHead = new Color(0.55f, 0f, 0.12f, 1f);
         public static readonly Color Outline = Color.black;
 
         public static float RelativeLuminance(Color color)

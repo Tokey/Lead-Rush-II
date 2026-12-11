@@ -1,0 +1,576 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using LR2.AI.LLM;
+using LR2.Combat;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace LR2.Game
+{
+    public enum ReplayStudioMode { None = 0, Viewer = 1, SideBySide = 2 }
+    public enum SbsReveal { AtEnd = 0, AfterEach = 1 }
+    public enum SbsSides { Random = 0, HumanLeft = 1, HumanRight = 2 }
+    public enum SbsView { Eye = 0, Chase = 1 }
+    public enum SbsLongClips { CutAtMatchEnd = 0, ContinueInNextMatch = 1 }
+
+    /// <summary>
+    /// Every Replay Studio setting (Turing tab, 12-11; user: "make everything configurable"). Saved in PlayerPrefs and
+    /// editable in the tab's REPLAY STUDIO dialog.
+    /// </summary>
+    [Serializable]
+    public class SideBySideConfig
+    {
+        // ---- what the side-by-side study shows
+        public int pairCount = 18;                // showcases per session, 1-30
+        public float pairSeconds = 90f;           // footage per showcase, 15 s - 30 min (18 x 90 s ~ 30 min with the picks)
+        public SbsLongClips longClips = SbsLongClips.CutAtMatchEnd;  // a showcase longer than its match: stop, or carry on in the next
+        public bool includeHumanLike = true;
+        public bool includeLlm = true;
+        public bool includeDumb = true;
+        public string sessionFilter = "";         // "" = every session folder; else one session label (e.g. 6_Tokey_nda4)
+        public TuringClipStartMode clipStart = TuringClipStartMode.AutoAction;
+        public int maxPairsPerMatch = 2;          // 0 = no limit
+        // ---- how it is shown
+        public SbsView view = SbsView.Eye;
+        public SbsSides sides = SbsSides.Random;
+        public bool crosshair = true;
+        public bool hitMarkers = false;           // per-pane hit / kill marks for both sides
+        public bool namesHidden = true;           // soldiers' name tags read Subject_N
+        public int audioPane = 0;                 // 0 left, 1 right (1 / 2 switch while watching)
+        public float playbackSpeed = 1f;          // 0.5 - 2
+        // ---- judging
+        public SbsReveal reveal = SbsReveal.AtEnd;
+        public bool askConfidence = true;
+        public float decisionSeconds = 0f;        // 0 = no limit; on time-out the showcase counts as unanswered
+        public bool loopUntilPicked = true;       // the clip ends: replay the same window until a pick (false: freeze on its last frame)
+        public bool freezeOnDecision = true;      // F8 (decide early): freeze the clip, or keep it playing behind the panel
+        // ---- full-match viewer
+        public int viewerStartView = 1;           // SpectatorCamera.ViewMode: 0 chase, 1 eye, 2 free
+        public bool viewerFollowHuman = true;     // false: start with the auto director
+        public float viewerSpeed = 1f;
+        public bool viewerHitMarkers = true;
+        public string customLogsDir = "";
+    }
+
+    /// <summary>A stretch of one recorded match: the human and one bot of it.</summary>
+    [Serializable]
+    public class SideBySideSegment
+    {
+        public string matchDir = "", sessionLabel = "", matchLabel = "", sceneName = "", modeName = "";
+        public string ticksCsvPath = "", eventsCsvPath = "", summaryCsvPath = "", metaJsonPath = "";
+        public int humanId, botId;
+        public string botName = "";
+        public float seconds;
+        public float startT = -1f;                // match time the clip starts at, fixed on first play so loops replay it
+        public int weaponIndex = 1, scopeIndex = 1, participantCount = 5;
+    }
+
+    /// <summary>One showcase: the recorded human and a recorded bot of the same match (more matches if it runs long).</summary>
+    [Serializable]
+    public class SideBySidePair
+    {
+        public int index;
+        public string botArchetype = "";
+        public bool humanOnLeft;
+        public float seconds;
+        public List<SideBySideSegment> segments = new List<SideBySideSegment>();
+        public string MatchLabel => segments.Count == 0 ? "" : segments[0].sessionLabel + "/" + segments[0].matchLabel + (segments.Count > 1 ? $" +{segments.Count - 1}" : "");
+    }
+
+    [Serializable]
+    public class SideBySideResult
+    {
+        public int pairIndex;
+        public string matchLabel = "";
+        public string botArchetype = "";
+        public bool humanOnLeft;
+        public bool answered;
+        public bool pickedLeft;
+        public int confidence1to5 = 3;
+        public bool correct;
+        public float clipStartT;
+        public float watchedSeconds;
+        public float decideSeconds;
+        public int loops;                          // times the showcase was replayed before the pick
+    }
+
+    /// <summary>
+    /// 12-11 (user: "make sure the turing test system can play through my matches and i can spectate freely ... a side by
+    /// side spectate mode ... then user will select which is human and which is bot, and it will show the answer at the end").
+    /// Viewer: one recorded match, start to end, with the normal spectator (free cam, follow anyone, eye / chase view) plus
+    /// pause, speed and seek. SideBySide: the human and one bot from the same recorded match, each in its own half of the
+    /// screen, for a set time; the judge picks the human; the answers come after the last pair (or after each, if set).
+    /// Both panes are log replays of one match, so the two sides cannot be told apart by replay-vs-live artefacts.
+    /// </summary>
+    public static class ReplayStudio
+    {
+        public static ReplayStudioMode Mode { get; private set; }
+        public static bool IsActive => Mode != ReplayStudioMode.None;
+        public static TuringTrialSpec PendingSpec { get; private set; }
+        public static SideBySideConfig Config { get; private set; } = new SideBySideConfig();
+        public static readonly List<SideBySidePair> Pairs = new List<SideBySidePair>();
+        public static readonly List<SideBySideResult> Results = new List<SideBySideResult>();
+        public static int PairIndex { get; private set; }
+        public static int SegmentIndex { get; private set; }
+        /// <summary>Seconds of the current showcase already watched in its earlier segments.</summary>
+        public static float WatchedBeforeSegment { get; private set; }
+        public static float FirstSegmentStartT { get; private set; } = -1f;
+        /// <summary>Loop pass of the current showcase (0 = first play). Carried with the pick state across scene loads.</summary>
+        public static int LoopPass { get; private set; }
+        public static int LoopPick = -1, LoopConfidence = 3;
+        public static float LoopDecideElapsed;
+        public static bool LoopVerdictOpen;
+        public static bool RevealReady { get; private set; }
+        public static string ExportedCsvPath { get; private set; } = "";
+        public static string LastError { get; private set; } = "";
+        public static SideBySidePair CurrentPair => PairIndex >= 0 && PairIndex < Pairs.Count ? Pairs[PairIndex] : null;
+        public static bool HasNextSegment => CurrentPair != null && SegmentIndex + 1 < CurrentPair.segments.Count;
+
+        private static Func<GameModeType, MatchSettings> _templateResolver;
+        private static Action<MatchSettings> _launchScene;
+        private const string ConfigPrefKey = "LR2.SideBySideConfig.v1";
+
+        public static SideBySideConfig LoadConfig()
+        {
+            try
+            {
+                string json = PlayerPrefs.GetString(ConfigPrefKey, "");
+                if (!string.IsNullOrEmpty(json)) return Sanitize(JsonUtility.FromJson<SideBySideConfig>(json));
+            }
+            catch { }
+            return new SideBySideConfig();
+        }
+
+        public static void SaveConfig(SideBySideConfig cfg)
+        {
+            if (cfg == null) return;
+            PlayerPrefs.SetString(ConfigPrefKey, JsonUtility.ToJson(Sanitize(cfg)));
+            PlayerPrefs.Save();
+        }
+
+        public static SideBySideConfig Sanitize(SideBySideConfig c)
+        {
+            c ??= new SideBySideConfig();
+            c.pairCount = Mathf.Clamp(c.pairCount, 1, 30);
+            c.pairSeconds = Mathf.Clamp(c.pairSeconds, 15f, 1800f);
+            c.maxPairsPerMatch = Mathf.Clamp(c.maxPairsPerMatch, 0, 6);
+            c.audioPane = Mathf.Clamp(c.audioPane, 0, 1);
+            c.playbackSpeed = Mathf.Clamp(c.playbackSpeed, 0.5f, 2f);
+            c.decisionSeconds = Mathf.Clamp(c.decisionSeconds, 0f, 120f);
+            c.viewerStartView = Mathf.Clamp(c.viewerStartView, 0, 2);
+            c.viewerSpeed = Mathf.Clamp(c.viewerSpeed, 0.25f, 4f);
+            c.sessionFilter ??= "";
+            c.customLogsDir ??= "";
+            if (!c.includeHumanLike && !c.includeLlm && !c.includeDumb) c.includeHumanLike = true;
+            return c;
+        }
+
+        // ------------------------------------------------------------------ viewer
+        public static bool StartViewer(TuringLogMatchInfo info, Func<GameModeType, MatchSettings> templateResolver, Action<MatchSettings> launch)
+        {
+            LastError = "";
+            if (info == null || !File.Exists(info.ticksCsvPath) || !File.Exists(info.summaryCsvPath)) { LastError = "NO LOG SELECTED"; return false; }
+            Reset();
+            Config = LoadConfig();
+            Mode = ReplayStudioMode.Viewer;
+            _templateResolver = templateResolver;
+            _launchScene = launch;
+            var spec = SpecFromLog(info.matchDir, info.ticksCsvPath, info.eventsCsvPath, info.summaryCsvPath, info.metaJsonPath,
+                                   info.sceneName, info.modeName, info.humanActorId, info.primaryWeaponIndex, info.opticIndex, info.participantCount);
+            spec.fullMatchViewer = true;
+            spec.isPractice = true;     // real names, nothing hidden
+            spec.clipStartMode = TuringClipStartMode.Beginning;
+            spec.durationSeconds = Mathf.Max(30f, info.durationSeconds + 2f);
+            spec.blindLabel = $"REPLAY · {info.sessionLabel} / {info.matchLabel}";
+            Launch(spec);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ side by side
+        /// <summary>Session folder labels that hold at least one human match (for the SESSIONS setting).</summary>
+        public static List<string> SessionLabels(IEnumerable<TuringLogMatchInfo> logs)
+        {
+            var set = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (logs != null) foreach (var l in logs) if (!string.IsNullOrEmpty(l.sessionLabel)) set.Add(l.sessionLabel);
+            return new List<string>(set);
+        }
+
+        public static bool StartSideBySide(SideBySideConfig cfg, Func<GameModeType, MatchSettings> templateResolver, Action<MatchSettings> launch)
+        {
+            LastError = "";
+            cfg = Sanitize(cfg);
+            var pairs = BuildPairs(cfg);
+            if (pairs.Count == 0)
+            {
+                LastError = string.IsNullOrEmpty(cfg.sessionFilter) ? "NO HUMAN MATCH LOGS WITH THOSE BOTS FOUND" : $"NO HUMAN MATCHES WITH THOSE BOTS IN {cfg.sessionFilter}";
+                return false;
+            }
+            Reset();
+            Mode = ReplayStudioMode.SideBySide;
+            Config = cfg;
+            Pairs.AddRange(pairs);
+            _templateResolver = templateResolver;
+            _launchScene = launch;
+            PairIndex = 0;
+            LaunchSegment();
+            return true;
+        }
+
+        private class LogCandidate
+        {
+            public TuringLogMatchInfo info;
+            public int humanId;
+            public readonly List<(int id, string name, string arch)> bots = new List<(int, string, string)>();
+        }
+
+        private static string ArchKey(string arch) =>
+            arch.IndexOf("Dumb", StringComparison.OrdinalIgnoreCase) >= 0 ? "Dumb"
+            : arch.IndexOf("Llm", StringComparison.OrdinalIgnoreCase) >= 0 ? "LLM" : "HumanLike";
+
+        private static List<SideBySidePair> BuildPairs(SideBySideConfig cfg)
+        {
+            var logs = TuringTestRunner.ScanAvailableLogs(cfg.customLogsDir);
+            var cands = new List<LogCandidate>();
+            foreach (var info in logs)
+            {
+                if (!string.IsNullOrEmpty(cfg.sessionFilter) && !string.Equals(info.sessionLabel, cfg.sessionFilter, StringComparison.OrdinalIgnoreCase)) continue;
+                var c = ReadSummary(info, cfg);
+                if (c != null && c.humanId > 0 && c.bots.Count > 0) cands.Add(c);
+            }
+            var pairs = new List<SideBySidePair>();
+            if (cands.Count == 0) return pairs;
+            // Spread the pairs over the matches: walk a shuffled list of matches, a random bot from each, repeat if short.
+            Shuffle(cands);
+            var usedBot = new HashSet<string>();
+            var perMatch = new Dictionary<string, int>();
+            for (int round = 0; pairs.Count < cfg.pairCount && round < 8; round++)
+            {
+                foreach (var c in cands)
+                {
+                    if (pairs.Count >= cfg.pairCount) break;
+                    perMatch.TryGetValue(c.info.matchDir, out int used);
+                    if (cfg.maxPairsPerMatch > 0 && used >= cfg.maxPairsPerMatch) continue;
+                    var bot = c.bots[UnityEngine.Random.Range(0, c.bots.Count)];
+                    string key = c.info.matchDir + "#" + bot.id;
+                    if (usedBot.Contains(key) && round < 3) continue;
+                    usedBot.Add(key);
+                    perMatch[c.info.matchDir] = used + 1;
+                    bool left = cfg.sides == SbsSides.HumanLeft || (cfg.sides == SbsSides.Random && UnityEngine.Random.value < 0.5f);
+                    var pair = new SideBySidePair { index = pairs.Count, botArchetype = bot.arch, humanOnLeft = left, seconds = cfg.pairSeconds };
+                    float got = AddSegment(pair, c, bot, cfg.pairSeconds);
+                    // a long showcase carries on in other matches with a bot of the same kind (the human is the same player)
+                    if (cfg.longClips == SbsLongClips.ContinueInNextMatch)
+                    {
+                        var pool = cands.FindAll(o => o != c && o.bots.Exists(b => ArchKey(b.arch) == ArchKey(bot.arch)));
+                        Shuffle(pool);
+                        int pi = 0;
+                        while (got < cfg.pairSeconds - 5f && pi < pool.Count && pair.segments.Count < 24)
+                        {
+                            var o = pool[pi++];
+                            var ob = o.bots.FindAll(b => ArchKey(b.arch) == ArchKey(bot.arch));
+                            got += AddSegment(pair, o, ob[UnityEngine.Random.Range(0, ob.Count)], cfg.pairSeconds - got);
+                        }
+                    }
+                    pair.seconds = got;
+                    pairs.Add(pair);
+                }
+            }
+            Shuffle(pairs);
+            for (int i = 0; i < pairs.Count; i++) pairs[i].index = i;
+            return pairs;
+        }
+
+        private static float AddSegment(SideBySidePair pair, LogCandidate c, (int id, string name, string arch) bot, float want)
+        {
+            // a segment never asks for more than its match holds
+            float secs = Mathf.Min(want, Mathf.Max(15f, c.info.durationSeconds - 2f));
+            pair.segments.Add(new SideBySideSegment
+            {
+                matchDir = c.info.matchDir,
+                sessionLabel = c.info.sessionLabel,
+                matchLabel = c.info.matchLabel,
+                sceneName = c.info.sceneName,
+                modeName = c.info.modeName,
+                ticksCsvPath = c.info.ticksCsvPath,
+                eventsCsvPath = c.info.eventsCsvPath,
+                summaryCsvPath = c.info.summaryCsvPath,
+                metaJsonPath = c.info.metaJsonPath,
+                humanId = c.humanId,
+                botId = bot.id,
+                botName = bot.name,
+                seconds = secs,
+                weaponIndex = c.info.primaryWeaponIndex,
+                scopeIndex = c.info.opticIndex,
+                participantCount = c.info.participantCount
+            });
+            return secs;
+        }
+
+        private static LogCandidate ReadSummary(TuringLogMatchInfo info, SideBySideConfig cfg)
+        {
+            try
+            {
+                string[] lines = File.ReadAllLines(info.summaryCsvPath);
+                if (lines.Length < 2) return null;
+                var h = lines[0].Split(',');
+                int cId = Array.IndexOf(h, "participant_id"), cName = Array.IndexOf(h, "display_name");
+                int cHum = Array.IndexOf(h, "is_human"), cArch = Array.IndexOf(h, "archetype");
+                if (cId < 0 || cHum < 0) return null;
+                var c = new LogCandidate { info = info };
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    var cols = lines[i].Split(',');
+                    if (cols.Length <= Mathf.Max(cId, cHum) || !int.TryParse(cols[cId].Trim(), out int pid)) continue;
+                    if (cols[cHum].Trim() == "1") { if (c.humanId <= 0) c.humanId = pid; continue; }
+                    string arch = cArch >= 0 && cArch < cols.Length ? cols[cArch].Trim() : "";
+                    string k = ArchKey(arch);
+                    bool ok = k == "Dumb" ? cfg.includeDumb : k == "LLM" ? cfg.includeLlm : cfg.includeHumanLike;
+                    if (ok) c.bots.Add((pid, cName >= 0 && cName < cols.Length ? cols[cName].Trim() : $"Bot_{pid}", arch));
+                }
+                return c;
+            }
+            catch { return null; }
+        }
+
+        private static void LaunchSegment()
+        {
+            var p = CurrentPair;
+            if (p == null || SegmentIndex >= p.segments.Count) return;
+            var g = p.segments[SegmentIndex];
+            var spec = SpecFromLog(g.matchDir, g.ticksCsvPath, g.eventsCsvPath, g.summaryCsvPath, g.metaJsonPath,
+                                   g.sceneName, g.modeName, g.humanId, g.weaponIndex, g.scopeIndex, g.participantCount);
+            spec.sideBySide = true;
+            spec.isPractice = !Config.namesHidden;   // isPractice = real names on the soldiers
+            spec.pairLeftActorId = p.humanOnLeft ? g.humanId : g.botId;
+            spec.pairRightActorId = p.humanOnLeft ? g.botId : g.humanId;
+            spec.durationSeconds = g.seconds;
+            spec.clipStartMode = Config.clipStart;
+            spec.fixedClipStartT = g.startT;
+            spec.blindLabel = $"SHOWCASE {p.index + 1}/{Pairs.Count}";
+            Launch(spec);
+        }
+
+        /// <summary>Remembers where the current segment's clip starts, so a loop replays the same window.</summary>
+        public static void NoteSegmentStart(float startT)
+        {
+            var p = CurrentPair;
+            if (p == null || SegmentIndex >= p.segments.Count) return;
+            if (p.segments[SegmentIndex].startT < 0f) p.segments[SegmentIndex].startT = startT;
+            if (SegmentIndex == 0 && FirstSegmentStartT < 0f) FirstSegmentStartT = startT;
+        }
+
+        /// <summary>Loop a showcase that spans several matches: back to its first segment (same windows).</summary>
+        public static void RestartPair(float watchedThisSegment)
+        {
+            if (CurrentPair == null) return;
+            WatchedBeforeSegment += watchedThisSegment;
+            SegmentIndex = 0;
+            LoopPass++;
+            LaunchSegment();
+        }
+
+        /// <summary>A single-match showcase was rewound in place.</summary>
+        public static void NoteInPlaceLoop() => LoopPass++;
+
+        /// <summary>The current segment ended and the showcase goes on in another match.</summary>
+        public static void NextSegment(float watchedThisSegment, float segmentStartT)
+        {
+            if (!HasNextSegment) return;
+            if (SegmentIndex == 0 && FirstSegmentStartT < 0f) FirstSegmentStartT = segmentStartT;
+            WatchedBeforeSegment += watchedThisSegment;
+            SegmentIndex++;
+            LaunchSegment();
+        }
+
+        /// <summary>Records the judge's pick for the current pair (pick -1 = no answer in time) and moves on. Returns true when
+        /// every pair is done (reveal now).</summary>
+        public static bool RecordVerdict(int pick, int confidence, float clipStartT, float watchedSeconds, float decideSeconds)
+        {
+            var p = CurrentPair;
+            if (p == null) return true;
+            Results.Add(new SideBySideResult
+            {
+                pairIndex = p.index,
+                matchLabel = p.MatchLabel,
+                botArchetype = p.botArchetype,
+                humanOnLeft = p.humanOnLeft,
+                answered = pick >= 0,
+                pickedLeft = pick == 0,
+                confidence1to5 = Mathf.Clamp(confidence, 1, 5),
+                correct = pick >= 0 && (pick == 0) == p.humanOnLeft,
+                clipStartT = FirstSegmentStartT >= 0f ? FirstSegmentStartT : clipStartT,
+                watchedSeconds = WatchedBeforeSegment + watchedSeconds,
+                decideSeconds = decideSeconds,
+                loops = LoopPass
+            });
+            PairIndex++;
+            SegmentIndex = 0;
+            WatchedBeforeSegment = 0f;
+            FirstSegmentStartT = -1f;
+            ClearLoopState();
+            if (PairIndex >= Pairs.Count)
+            {
+                Export();
+                RevealReady = true;
+                return true;
+            }
+            LaunchSegment();
+            return false;
+        }
+
+        public static void Export()
+        {
+            try
+            {
+                string dir = Path.Combine(TuringTestRunner.TuringLogsRoot, "SideBySide");
+                Directory.CreateDirectory(dir);
+                string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+                string path = Path.Combine(dir, $"SideBySide_{stamp}.csv");
+                var sb = new StringBuilder();
+                sb.AppendLine("pair,match,bot_archetype,human_side,picked_side,answered,correct,confidence,clip_start_s,watched_s,decide_s,pair_seconds,segments,loops");
+                foreach (var r in Results)
+                {
+                    var p = r.pairIndex < Pairs.Count ? Pairs[r.pairIndex] : null;
+                    sb.AppendLine(string.Join(",", (r.pairIndex + 1).ToString(CultureInfo.InvariantCulture), r.matchLabel, r.botArchetype,
+                        r.humanOnLeft ? "L" : "R", !r.answered ? "-" : r.pickedLeft ? "L" : "R", r.answered ? "1" : "0", r.correct ? "1" : "0",
+                        r.confidence1to5.ToString(CultureInfo.InvariantCulture),
+                        r.clipStartT.ToString("0.0", CultureInfo.InvariantCulture), r.watchedSeconds.ToString("0.0", CultureInfo.InvariantCulture),
+                        r.decideSeconds.ToString("0.0", CultureInfo.InvariantCulture),
+                        (p != null ? p.seconds : 0f).ToString("0", CultureInfo.InvariantCulture),
+                        (p != null ? p.segments.Count : 0).ToString(CultureInfo.InvariantCulture),
+                        r.loops.ToString(CultureInfo.InvariantCulture)));
+                }
+                File.WriteAllText(path, sb.ToString());
+                File.WriteAllText(Path.ChangeExtension(path, ".config.json"), JsonUtility.ToJson(Config, true));
+                ExportedCsvPath = path;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[LR2 SideBySide] export failed: " + e.Message);
+            }
+        }
+
+        public static void ExitToMenu()
+        {
+            if (Mode == ReplayStudioMode.SideBySide && !RevealReady && Results.Count > 0) Export();
+            Reset();
+            LLMCommanderConfig.ExperimentModeOverride = null;   // review r1: normal matches must get their LLM mode back
+            SkirmishSetup.PlayerSpectates = false;
+            SkirmishSetup.Active = false;
+            SkirmishSetup.BlindMode = false;
+            LR2Session.ActiveSettings = null;
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            if (Application.CanStreamedLevelBeLoaded(LR2Session.MenuScene)) SceneManager.LoadScene(LR2Session.MenuScene);
+        }
+
+        public static void Reset()
+        {
+            Mode = ReplayStudioMode.None;
+            PendingSpec = null;
+            Pairs.Clear();
+            Results.Clear();
+            PairIndex = 0;
+            SegmentIndex = 0;
+            WatchedBeforeSegment = 0f;
+            FirstSegmentStartT = -1f;
+            RevealReady = false;
+            ClearLoopState();
+        }
+
+        private static void ClearLoopState()
+        {
+            LoopPass = 0;
+            LoopPick = -1;
+            LoopConfidence = 3;
+            LoopDecideElapsed = 0f;
+            LoopVerdictOpen = false;
+        }
+
+        // ------------------------------------------------------------------ helpers
+        private static TuringTrialSpec SpecFromLog(string dir, string ticks, string events, string summary, string meta, string scene,
+                                                   string modeName, int humanId, int weaponIdx, int scopeIdx, int participants)
+        {
+            GameModeType mode = TuringTestRunner.ResolveGameMode(modeName);
+            if (mode == GameModeType.AimLab) mode = GameModeType.FreeForAll;
+            return new TuringTrialSpec
+            {
+                source = TuringTrialSource.HumanLogPlayback,
+                logMatchDir = dir,
+                ticksCsvPath = ticks,
+                eventsCsvPath = events,
+                summaryCsvPath = summary,
+                metaJsonPath = meta,
+                humanActorId = humanId,
+                sceneName = scene,
+                mapIndex = TuringTestRunner.ResolveMapIndex(scene),
+                mode = mode,
+                participantCount = Mathf.Clamp(participants, 2, 12),
+                weaponIndex = weaponIdx,
+                scopeIndex = scopeIdx
+            };
+        }
+
+        private static void Launch(TuringTrialSpec spec)
+        {
+            PendingSpec = spec;
+            MatchSettings template = null;
+            try { template = _templateResolver != null ? _templateResolver(spec.mode) : null; } catch { }
+            if (template == null && MatchManager.Instance != null) template = MatchManager.Instance.Settings;
+
+            LR2Session.SelectedMapIndex = spec.mapIndex;
+            LR2Session.SelectedPrimaryWeapon = spec.weaponIndex;
+            LR2Session.SelectedPrimaryScope = spec.scopeIndex;
+            // the studio drives the clock; the match must neither end nor count down on its own
+            float limit = spec.durationSeconds + 600f;
+            ModeRuleConfig rc = LR2Session.LoadModeRules(template);
+            rc.scoreLimit = 9999;
+            rc.timeLimitSeconds = limit;
+            rc.respawnDelay = 1.5f;
+            rc.spawnOrbs = false;
+            LR2Session.SaveModeRules(spec.mode, rc);
+
+            SkirmishSetup.Bots.Clear();
+            LLMCommanderConfig.ExperimentModeOverride = LlmIntegrationMode.Off;
+            SkirmishSetup.Mode = spec.mode;
+            SkirmishSetup.PlayerSpectates = true;
+            SkirmishSetup.PlayerTeam = TeamId.None;
+            SkirmishSetup.BlindMode = Mode == ReplayStudioMode.SideBySide && Config.namesHidden;
+            SkirmishSetup.Active = true;
+
+            LR2Session.PrepareConfiguredMatch(template);
+            if (LR2Session.PendingSettings != null)
+            {
+                LR2Session.PendingSettings.mode = spec.mode;
+                LR2Session.PendingSettings.countdownSeconds = 0f;
+                LR2Session.PendingSettings.timeLimitSeconds = limit;
+                LR2Session.PendingSettings.scoreLimit = 9999;
+            }
+
+            if (_launchScene != null)
+            {
+                var launch = _launchScene;
+                _launchScene = null; // later pairs load the scene directly
+                launch(template);
+            }
+            else
+            {
+                SceneManager.LoadScene(LR2Session.CurrentMapScene);
+            }
+        }
+
+        private static void Shuffle<T>(List<T> list)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
+            }
+        }
+    }
+}
