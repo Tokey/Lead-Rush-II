@@ -1,0 +1,23 @@
+"""Regenerate the HLI v3 status block in README.md (between <!-- HLI3:BEGIN --> and <!-- HLI3:END -->) and the
+iteration table in Docs/Research/HLI_v3/README.md from Docs/Research/HLI_v3/iterations/*.json. Run from the repo root
+after every bench, before the push."""
+import json, glob
+it="Docs/Research/HLI_v3/iterations"; rows=[]
+for f in sorted(glob.glob(it+"/v3i*.json")):
+    if f.endswith("_profile.json"): continue
+    e=json.load(open(f,encoding='utf-8')); g=e["groups"].get("HumanFitted",{}); ci=g.get("hli_ci80")
+    rows.append((e["tag"],e["time"][:16].replace("T"," "),g.get("hli"),f"{ci[0]}-{ci[1]}" if ci else "",g.get("hli_seg_mean"),g.get("c2st_auc"),e.get("note","").replace("|","/")))
+rows.sort(key=lambda r:r[1]); best=max(rows,key=lambda r:r[2] or 0); last=rows[-1]
+H="https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html"
+p="Docs/Research/HLI_v3/README.md"; s=open(p,encoding="utf-8").read()
+head=s[:s.index("**Now:**")]
+md=head+(f"**Now:** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best so far is **{best[2]}** (`{best[0]}`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.\n\n")
+md+=s[s.index("- [Method"):s.index("| Run |")]
+md+="| Run | Time | TOKEY FIT HLI v3 | 80 % interval | Segment mean | Detector AUC | What changed |\n|---|---|---|---|---|---|---|\n"
+md+="".join(f"| {r[0]} | {r[1]} | **{r[2]}** | {r[3]} | {r[4]} | {r[5]} | {r[6]} |\n" for r in rows)
+open(p,"w",encoding="utf-8",newline="").write(md)
+p="README.md"; s=open(p,encoding="utf-8",newline="").read()
+blk=(f"<!-- HLI3:BEGIN -->\n**Human-likeness (HLI v3, updated every iteration):** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best so far is **{best[2]}** (`{best[0]}`), and the target is 90. The player's own held-out matches score about 96. "
+     f"See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated]({H})** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).\n<!-- HLI3:END -->\n\n")
+a=s.index("<!-- HLI3:BEGIN -->"); b=s.index("<!-- HLI3:END -->")+len("<!-- HLI3:END -->\n\n"); s=s[:a]+blk+s[b:]
+open(p,"w",encoding="utf-8",newline="").write(s); print(last[:3], best[:3])
