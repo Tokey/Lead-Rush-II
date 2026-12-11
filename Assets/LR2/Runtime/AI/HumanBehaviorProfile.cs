@@ -252,6 +252,25 @@ namespace LR2.AI
         public float recoilCompMax = 0.96f;
         // extra crosshair height below the chest in hip fire past ~9 m (player tracks 1.4 deg low in hip, 0.4-0.8 in ADS)
         public float aimLowHipExtraDeg = 0f;
+        // v3i07: share of pans that still sample the player's offset time shares when a threat is fresh (enemy seen < 3 s,
+        // noise < 2 s); the rest keep the threat-weighted choice. Hunt and Investigate had looked along the path 65 % of the time.
+        public float scanPriorUnderThreatProb = 0f;
+        // size of the small look movements while sprinting, as a multiple of scanMicroAmp (player sprint view speed is
+        // 30-150 deg/s 34 % of the time vs bots' 23 %, median 20 vs 11 deg/s)
+        public float scanSprintMicroScale = 1f;
+        // flick overshoots: smallest flick that can overshoot, and the overshoot size for flicks up to 18 deg as a share of
+        // the flick (player overshoots 48 % of combat flicks, median 7 deg; bots 35 %, 4.7)
+        public float overshootMinDeg = 5f;
+        public float overshootSmallMaxFrac = 0.08f;
+        // flick velocity shapes: shares of early-peak and late-peak profiles (the rest peak near the middle);
+        // more of both widens the spread of time-to-peak (player SD 0.198, bots 0.152)
+        public float ttpEarlyShare = 0.17f, ttpLateShare = 0.28f;
+        // v3i08: offsets drawn from the time-share table per sampled pan (1-4). With 2+, the draws compete on sightline,
+        // turn size and closeness to a known threat, so the view still tends toward where enemies come from (bots
+        // acquired targets 25-29 deg off the crosshair vs the player's 16) while the offsets stay close to the table.
+        public int scanPriorDraws = 1;
+        // upper limit of the tracking velocity match after the tier factor (was fixed at 0.86)
+        public float trackingVelMatchMax = 0.86f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 

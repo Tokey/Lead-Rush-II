@@ -1418,7 +1418,7 @@ namespace LR2.AI
                     float pOff = Gauss() * pSd;
                     _sampledTrackDesired = new Vector2(desired.x + yOff, Mathf.Clamp(desired.y + pOff, -82f, 82f));
 
-                    float velMatch = Mathf.Clamp(fit.trackingVelMatch * Mathf.Lerp(0.80f, 1.25f, Mathf.Clamp01(tierF / 4f)), 0.30f, 0.86f);
+                    float velMatch = Mathf.Clamp(fit.trackingVelMatch * Mathf.Lerp(0.80f, 1.25f, Mathf.Clamp01(tierF / 4f)), 0.30f, Mathf.Max(0.30f, fit.trackingVelMatchMax));
                     float vRight = Vector3.Dot(_perceivedTargetVel, tRight) * velMatch;
                     float vUp = Vector3.Dot(_perceivedTargetVel, tUp) * velMatch;
                     _trackYawRate = Mathf.Clamp(Mathf.Atan2(vRight, tDist) * Mathf.Rad2Deg, -90f, 90f);
@@ -1494,7 +1494,8 @@ namespace LR2.AI
                 if (highFit && plannedDist <= 10.0f) overChance *= 0.80f;
                 else if (highFit && plannedDist <= 18.0f) overChance *= 1.12f;
                 else if (highFit && plannedDist <= 30.0f) overChance *= 1.45f;
-                _flickOvershoot = !_flickCasual && !_flickSplitSwipe && plannedDist > 5.0f && plannedDist <= (highFit ? 78.0f : 65.0f) && Random.value < overChance;
+                float overMin = fit != null ? Mathf.Clamp(fit.overshootMinDeg, 1f, 10f) : 5.0f;
+                _flickOvershoot = !_flickCasual && !_flickSplitSwipe && plannedDist > overMin && plannedDist <= (highFit ? 78.0f : 65.0f) && Random.value < overChance;
                 if (_flickOvershoot)
                 {
                     if (highFit)
@@ -1503,7 +1504,7 @@ namespace LR2.AI
                         {
                             // Human telemetry shows frequent but tiny 10-20 degree corrections; the old 14-48% envelope
                             // produced 4.57 degrees median overshoot here (iter21), vs 0.02 degrees in the reference.
-                            muAlong = Random.Range(0.005f, 0.08f) * plannedDist;
+                            muAlong = Random.Range(0.005f, Mathf.Clamp(fit.overshootSmallMaxFrac, 0.01f, 0.4f)) * plannedDist;
                         }
                         else if (plannedDist <= 38.0f)
                         {
@@ -1538,12 +1539,13 @@ namespace LR2.AI
                 if (highFit)
                 {
                     float rTtp = Random.value;
-                    if (rTtp < 0.17f)
+                    float ttpEarly = Mathf.Clamp01(fit.ttpEarlyShare), ttpLate = Mathf.Clamp(fit.ttpLateShare, 0f, 1f - ttpEarly);
+                    if (rTtp < ttpEarly)
                     {
                         _flickBetaA = Mathf.Clamp(2.05f + Gauss() * 0.40f, 1.35f, 3.0f);
                         _flickBetaB = Mathf.Clamp(3.90f + Gauss() * 0.70f, 2.4f, 6.2f);
                     }
-                    else if (rTtp < 0.72f)
+                    else if (rTtp < 1f - ttpLate)
                     {
                         _flickBetaA = Mathf.Clamp(fit.betaA + Gauss() * 0.85f, 2.4f, 5.8f);
                         _flickBetaB = Mathf.Clamp(fit.betaB + Gauss() * 0.85f, 1.8f, 5.0f);
@@ -1811,6 +1813,7 @@ namespace LR2.AI
         // (median 2.7 deg, 0.1 s), ~64 pans/min (median 36 deg), rests median 0.075 s, crosshair on something < 1.5 m 5.9 %.
         private const int ScanCandidates = 16;
         private readonly float[] _scanCandYaw = new float[ScanCandidates + 2];
+        private readonly float[] _pCandYaw = new float[8], _pCandD = new float[8], _pCandS = new float[8];
         private readonly float[] _scanCandScore = new float[ScanCandidates + 2];
         private readonly float[] _scanCandDist = new float[ScanCandidates + 2];
 
@@ -1867,7 +1870,7 @@ namespace LR2.AI
             // only a fresh threat (seen < 3 s, noise < 2 s) keeps the softmax with its threat bonus; an intent look point
             // alone does not (review r2: TryScanThreatYaw is true almost all the time)
             bool freshThreat = (Blackboard.target != null && Blackboard.TimeSinceSeen < 3f) || (Blackboard.hasNoise && now - Blackboard.noiseTime < 2f);
-            if (fit.scanOffsetPriorSample > 0f && !freshThreat && priorTab != null && priorTab.Length > 0
+            if (fit.scanOffsetPriorSample > 0f && (!freshThreat || Random.value < fit.scanPriorUnderThreatProb) && priorTab != null && priorTab.Length > 0
                 && !(!sprintScan && now >= _scanNextBehindAt) && Random.value < fit.scanOffsetPriorSample)
             {
                 float maxOffS = sprintScan ? Mathf.Max(5f, fit.scanSprintMaxOffsetDeg) : 180f;
@@ -1877,30 +1880,50 @@ namespace LR2.AI
                 for (int b = 0; b < priorTab.Length; b++)
                     if (b * 15f < maxOffS) tot += Mathf.Max(0f, priorTab[b]) * Mathf.Clamp01((maxOffS - b * 15f) / 15f);
                 bool wallsBefore = false;
+                int draws = Mathf.Clamp(fit.scanPriorDraws, 1, 4);
                 for (int attempt = 0; attempt < 2 && tot > 0f; attempt++)
                 {
-                    float r0 = Random.value * tot;
-                    int bin = 0;
-                    for (; bin < priorTab.Length - 1; bin++)
+                    int nc = 0;
+                    for (int k = 0; k < draws; k++)
                     {
-                        if (bin * 15f >= maxOffS) continue;
-                        r0 -= Mathf.Max(0f, priorTab[bin]) * Mathf.Clamp01((maxOffS - bin * 15f) / 15f);
-                        if (r0 <= 0f) break;
+                        float r0 = Random.value * tot;
+                        int bin = 0;
+                        for (; bin < priorTab.Length - 1; bin++)
+                        {
+                            if (bin * 15f >= maxOffS) continue;
+                            r0 -= Mathf.Max(0f, priorTab[bin]) * Mathf.Clamp01((maxOffS - bin * 15f) / 15f);
+                            if (r0 <= 0f) break;
+                        }
+                        float lo = bin * 15f, hi = Mathf.Min(maxOffS, lo + 15f);
+                        float offS = Random.Range(lo, Mathf.Max(lo, hi)) * (wallsBefore ? 0.5f : 1f);
+                        for (int sd = 0; sd < 2; sd++)
+                        {
+                            float yC = _scanAnchorYaw + (sd == 0 ? offS : -offS);
+                            float dC = SightlineMeters(eye, yC);
+                            if (dC < minSight) continue;
+                            float turnC = Mathf.Abs(Mathf.DeltaAngle(curYaw, yC));
+                            // side by openness and turn size (no 150-180 deg flips for nothing); with 2+ draws also threat
+                            float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) - fit.scanTurnCost * turnC / 90f;
+                            if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
+                            if (turnC < 12f) sc -= 1.5f;
+                            _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
+                        }
                     }
-                    float lo = bin * 15f, hi = Mathf.Min(maxOffS, lo + 15f);
-                    float offS = Random.Range(lo, Mathf.Max(lo, hi)) * (wallsBefore ? 0.5f : 1f);
-                    float yA = _scanAnchorYaw + offS, yB = _scanAnchorYaw - offS;
-                    float dA = SightlineMeters(eye, yA), dB = SightlineMeters(eye, yB);
-                    bool okA = dA >= minSight, okB = dB >= minSight;
-                    if (!okA && !okB) { wallsBefore = true; continue; }
-                    // side by openness and turn size (no 150-180 deg flips for nothing)
-                    float sA = fit.scanOpenWeight * Mathf.Log(1f + dA) - fit.scanTurnCost * Mathf.Abs(Mathf.DeltaAngle(curYaw, yA)) / 90f;
-                    float sB = fit.scanOpenWeight * Mathf.Log(1f + dB) - fit.scanTurnCost * Mathf.Abs(Mathf.DeltaAngle(curYaw, yB)) / 90f;
-                    float pA = okA && okB ? 1f / (1f + Mathf.Exp((sB - sA) / tempS)) : (okA ? 1f : 0f);
-                    bool pickA = Random.value < pA;
-                    float goalS = pickA ? yA : yB;
+                    if (nc == 0) { wallsBefore = true; continue; }
+                    float bestS = float.NegativeInfinity;
+                    for (int k = 0; k < nc; k++) bestS = Mathf.Max(bestS, _pCandS[k]);
+                    float sumS = 0f;
+                    for (int k = 0; k < nc; k++) sumS += Mathf.Exp((_pCandS[k] - bestS) / tempS);
+                    float rr = Random.value * sumS;
+                    int pk = nc - 1;
+                    for (int k = 0; k < nc; k++)
+                    {
+                        rr -= Mathf.Exp((_pCandS[k] - bestS) / tempS);
+                        if (rr <= 0f) { pk = k; break; }
+                    }
+                    float goalS = _pCandYaw[pk];
                     if (attempt == 0 && Mathf.Abs(Mathf.DeltaAngle(curYaw, goalS)) < 12f) continue;   // a correction, not a pan
-                    sightM = pickA ? dA : dB;
+                    sightM = _pCandD[pk];
                     behind = false;
                     return goalS;
                 }
@@ -2134,7 +2157,8 @@ namespace LR2.AI
                 {
                     // a small correction: part of the error to the look point plus a random hand movement (more vertical than pans)
                     float eYaw = Mathf.DeltaAngle(curYaw, lookYaw), ePit = _scanLookPitch - curPitch;
-                    float amp = Mathf.Clamp(fit.scanMicroAmpMedianDeg * Mathf.Exp(fit.scanMicroAmpSigma * Gauss()), 0.3f, 14f);
+                    float amp = Mathf.Clamp(fit.scanMicroAmpMedianDeg * Mathf.Exp(fit.scanMicroAmpSigma * Gauss())
+                                            * (sprintScan ? Mathf.Clamp(fit.scanSprintMicroScale, 0.3f, 3f) : 1f), 0.3f, 14f);
                     float mx, my;
                     if (Random.value < fit.scanMicroCorrectProb && eYaw * eYaw + ePit * ePit > 0.25f)
                     {
