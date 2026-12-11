@@ -147,18 +147,74 @@ def score_group(cal, G: pd.DataFrame, Wg: pd.DataFrame, n_tells=10, c2st=True) -
     tells = S.top_tells(cal["ref1"], sc1, G, n=n_tells)
     H = cal["H"]
     for t in tells:
-        t["human_value"] = float(np.nanmedian(H[t["feature"]]))
+        t["human_value"] = S.ref_median(H, t["feature"], cal["ref1"].spec)
         t["loss"] = round(t["loss"], 4)
     psi_tells = S.top_tells(cal["ref0"], sc0, G, n=n_tells)
     for t in psi_tells:
-        t["human_value"] = float(np.nanmedian(H[t["feature"]]))
+        t["human_value"] = S.ref_median(H, t["feature"], cal["ref0"].spec)
         t["loss"] = round(t["loss"], 4)
+    explain = explain_terms(cal, sc1, G, auc, C, hli)
     return {"hli": round(hli, 2), "hli_seg_mean": round(float(sc1["HLI_seg"].mean()), 2),
             "hli_seg_p10": round(float(np.percentile(sc1["HLI_seg"], 10)), 2), "psi": round(psi, 2),
             "psi_seg_mean": round(float(sc0["HLI_seg"].mean()), 2), "c2st_auc": None if not np.isfinite(auc) else round(auc, 3),
             "C": round(C, 3), "gate": round(float(sc1["gate"].mean()), 3), "n_segments": int(len(G)),
             "kd": round(float(G["L_kd"].mean()), 3), "acc": round(float(np.nanmean(G["L_acc"])), 3),
-            "domains": doms, "tells": tells, "psi_tells": psi_tells, "detector_top": imp}
+            "domains": doms, "tells": tells, "psi_tells": psi_tells, "detector_top": imp, "explain": explain}
+
+
+def explain_terms(cal, sc1: pd.DataFrame, G: pd.DataFrame, auc: float, C: float, hli: float) -> dict:
+    """Every term of HLI v3 as evaluated for one bot group, next to the same terms for the player's own matches
+    (each scored without itself), for the per-term page (Tools/hli3/explain_page.py)."""
+    loo = cal["loo1"]
+    ref = cal["ref1"]
+    seg = sc1["HLI_seg"].to_numpy(float)
+    m = float(np.nanmean(seg)) / 100.0
+    auc_ref = min(0.9, max(0.5, cal["auc_ctrl"]) + max(0.0, cal["auc_ctrl_sd"]))
+    doms = []
+    for d, om in S.DOMAIN_WEIGHTS.items():
+        if f"S_{d}" not in sc1.columns:
+            continue
+        sd = sc1[f"S_{d}"].to_numpy(float)
+        row = {"domain": d, "name": F.DOMAIN_NAMES.get(d, d), "omega": om, "S": round(float(np.nanmean(sd)), 4),
+               "S_human": round(float(np.nanmean(loo[f"S_{d}"])), 4) if f"S_{d}" in loo.columns else None,
+               "log_loss": round(float(-om * np.nanmean(np.log(np.clip(sd, 1e-6, 1)))), 5),
+               "n_features": int((ref.spec["domain"] == d).sum())}
+        if f"J_{d}" in sc1.columns:
+            row["J"] = round(float(np.nanmean(sc1[f"J_{d}"])), 4)
+            row["J_human"] = round(float(np.nanmean(loo[f"J_{d}"])), 4) if f"J_{d}" in loo.columns else None
+        doms.append(row)
+    feats = []
+    H = cal["H"]
+    for c in [c for c in sc1.columns if c.startswith("z_")]:
+        f = c[2:]
+        z = sc1[c].to_numpy(float)
+        if not np.isfinite(z).any():
+            continue
+        sp = ref.spec.loc[f]
+        sim = float(np.nanmean(np.exp(-0.5 * np.clip(np.abs(z) - S.TAU, 0, None) ** 2)))
+        feats.append({"feature": f, "domain": f[0], "category": sp["category"], "kappa": float(sp["kappa"]),
+                      "weight": float(sp["weight"]), "transform": sp["transform"],
+                      "scale_c": round(float(cal["cal1"].scale.get(f, 1.0)), 3),
+                      "z_median": round(float(np.nanmedian(z)), 3), "similarity": round(sim, 4),
+                      "loss": round((1 - sim) * float(sp["weight"]) * S.DOMAIN_WEIGHTS.get(f[0], 0), 5),
+                      "bot": float(np.nanmedian(G[f])) if f in G.columns else None,
+                      "human": S.ref_median(H, f, ref.spec) if f in H.columns else None})
+    bio = [f["feature"] for f in feats if f["category"] == "biomech"]
+    over = sorted(((f["feature"], f["z_median"]) for f in feats if f["category"] == "biomech" and abs(f["z_median"]) > S.GATE_Z),
+                  key=lambda t: -abs(t[1]))
+    return {
+        "constants": {"tau": S.TAU, "beta_joint": S.BETA_JOINT, "omega_c2st": S.OMEGA_C2ST, "gate_z": S.GATE_Z,
+                      "gate_k": S.GATE_K, "kappa": S.KAPPA, "cat_weight": S.CAT_WEIGHT},
+        "final": {"seg_mean": round(m * 100, 3), "seg_term": round(m ** (1 - S.OMEGA_C2ST), 4), "auc": None if not np.isfinite(auc) else round(float(auc), 4),
+                  "auc_ctrl": round(float(cal["auc_ctrl"]), 4), "auc_ctrl_sd": round(float(cal["auc_ctrl_sd"]), 4),
+                  "auc_ref": round(auc_ref, 4), "C": round(float(C), 4), "C_term": round(float(C) ** S.OMEGA_C2ST, 4), "hli": round(float(hli), 3)},
+        "segments": {"n": int(len(seg)), "hli_seg": [round(float(x), 2) for x in seg],
+                     "human_hli_seg": [round(float(x), 2) for x in loo["HLI_seg"].to_numpy(float)],
+                     "gate_mean": round(float(np.nanmean(sc1["gate"])), 4), "gate_lt1_share": round(float(np.mean(sc1["gate"] < 0.999)), 3),
+                     "gate_human_mean": round(float(np.nanmean(loo["gate"])), 4), "gate_over": over[:12], "n_biomech": len(bio)},
+        "domains": doms,
+        "features": sorted(feats, key=lambda r: -r["loss"]),
+    }
 
 
 def print_group(name, r, show_tells=True):
@@ -202,9 +258,19 @@ def cmd_bench(a):
     entry = {"tag": a.tag, "time": dt.datetime.now().isoformat(timespec="seconds"), "note": a.note, "tel": str(a.tel),
              "hz": hz, "maps": [m.scene for m in ms], "feature_version": F.FEATURE_VERSION, "calibration": cal["key"],
              "groups": res}
-    append_history(entry)
-    (HLI_DIR / f"{a.tag}_hli3.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
-    publish_iteration(entry)
+    if a.rescore:   # an older run scored again with the current features: kept apart from the run's own record
+        entry["rescored_from"] = a.tag
+        (HLI_DIR / f"{a.tag}_hli3_{F.FEATURE_VERSION}.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
+    else:
+        append_history(entry)
+        (HLI_DIR / f"{a.tag}_hli3.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
+    publish_iteration(entry, rescore=a.rescore)
+    if not a.rescore and "HumanFitted" in res:
+        try:   # the per-term page always shows the newest run
+            from hli3 import explain_page
+            print("per-term page:", explain_page.write(entry))
+        except Exception as ex:  # the page must never cost a bench result
+            print("per-term page not written:", ex)
     best = res.get("HumanFitted", {}).get("hli")
     print(f"RESULT {a.tag}: TOKEY FIT HLI v3 = {best}  (target 90)")
 
@@ -212,15 +278,22 @@ def cmd_bench(a):
 DOC_DIR = D.ROOT / "Docs" / "Research" / "HLI_v3"
 
 
-def publish_iteration(entry: dict):
+def publish_iteration(entry: dict, rescore: bool = False):
     """Tracked copy of every bench (Logs/ is git-ignored): Docs/Research/HLI_v3/iterations/<tag>.json (+ the profile the
-    runner snapshotted) and a regenerated ITERATIONS.md table, so each pushed iteration carries its numbers."""
+    runner snapshotted) and a regenerated ITERATIONS.md table, so each pushed iteration carries its numbers. A re-score
+    (an older run scored again after a feature-version change) goes to iterations/rescore_<version>/<tag>.json and its
+    own table, so the run's original record stays as it was."""
     it = DOC_DIR / "iterations"
     it.mkdir(parents=True, exist_ok=True)
-    (it / f"{entry['tag']}.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
-    prof = HLI_DIR / f"{entry['tag']}_profile.json"
-    if prof.exists():
-        (it / f"{entry['tag']}_profile.json").write_text(prof.read_text(encoding="utf-8"), encoding="utf-8")
+    if rescore:
+        rd = it / f"rescore_{entry.get('feature_version', F.FEATURE_VERSION)}"
+        rd.mkdir(parents=True, exist_ok=True)
+        (rd / f"{entry['tag']}.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
+    else:
+        (it / f"{entry['tag']}.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")
+        prof = HLI_DIR / f"{entry['tag']}_profile.json"
+        if prof.exists():
+            (it / f"{entry['tag']}_profile.json").write_text(prof.read_text(encoding="utf-8"), encoding="utf-8")
     rows = []
     for f in sorted(it.glob("*.json")):
         if f.name.endswith("_profile.json"):
@@ -231,7 +304,7 @@ def publish_iteration(entry: dict):
         doms = " ".join(f"{k}{v:.2f}" for k, v in fit.get("domains", {}).items())
         tells = ", ".join(t["feature"] for t in fit.get("tells", [])[:4])
         rows.append((e.get("time", ""), f"| {e['tag']} | {e.get('time', '')[:16].replace('T', ' ')} | "
-                     f"{np.mean([h or 0 for h in e.get('hz', [0])]):.0f} | **{fit.get('hli', float('nan'))}** | "
+                     f"{np.mean([h or 0 for h in e.get('hz', [0])]):.0f} | {e.get('feature_version', 'f1')} | **{fit.get('hli', float('nan'))}** | "
                      f"{fit.get('hli_seg_mean', '')} | {fit.get('c2st_auc', '')} | {fit.get('psi', '')} | {hl.get('hli', '')} | "
                      f"{fit.get('kd', '')} | {doms} | {tells} | {e.get('note', '').replace('|', '/')} |"))
     rows.sort()
@@ -240,10 +313,27 @@ def publish_iteration(entry: dict):
           "2 HumanLike + 3 TOKEY FIT bots, FFA). HLI v3 = 100 x (mean segment score / 100)^0.85 x C^0.15, where C comes from "
           "the classifier test (AUC 0.5 = can't tell bots from the player). Target: 90. The player's own matches score "
           "96.4 (2aiA) and 94.8 (3hjH), each scored against a reference built without it. Method: "
-          "[HUMAN_LIKENESS_EVALUATION.md](../HUMAN_LIKENESS_EVALUATION.md#hli-v3).", "",
-          "| Tag | Time | Hz | TOKEY FIT HLI v3 | Segment mean | Classifier AUC | PSI | HumanLike HLI v3 | K/D | Domains (0-1) | Top tells | Change |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+          "[HLI_V3_METHOD.md](HLI_V3_METHOD.md). Every term of the newest run, evaluated: "
+          "[hli-v3-terms.html](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) "
+          "([source](hli-v3-terms.html)).", "",
+          "| Tag | Time | Hz | Features | TOKEY FIT HLI v3 | Segment mean | Classifier AUC | PSI | HumanLike HLI v3 | K/D | Domains (0-1) | Top tells | Change |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     md += [r for _, r in rows]
+    for rd in sorted(it.glob("rescore_*")):
+        ver = rd.name.replace("rescore_", "")
+        md += ["", f"## Every run re-scored with feature version {ver}", "",
+               f"Same telemetry, scored again after the measures changed to {ver} (see HLI_V3_METHOD.md), so runs before "
+               "and after the change compare fairly. The table above keeps each run's own score.", "",
+               "| Tag | TOKEY FIT HLI v3 | Segment mean | Classifier AUC | PSI | HumanLike HLI v3 | Domains (0-1) | Top tells |",
+               "|---|---|---|---|---|---|---|---|"]
+        for f in sorted(rd.glob("*.json")):
+            e = json.loads(f.read_text(encoding="utf-8"))
+            g = e.get("groups", {})
+            fit, hl = g.get("HumanFitted", {}), g.get("HumanLike", {})
+            doms = " ".join(f"{k}{v:.2f}" for k, v in fit.get("domains", {}).items())
+            tells = ", ".join(t["feature"] for t in fit.get("tells", [])[:4])
+            md.append(f"| {e['tag']} | **{fit.get('hli', float('nan'))}** | {fit.get('hli_seg_mean', '')} | {fit.get('c2st_auc', '')} | "
+                      f"{fit.get('psi', '')} | {hl.get('hli', '')} | {doms} | {tells} |")
     (DOC_DIR / "ITERATIONS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
 
@@ -299,6 +389,7 @@ def main():
     b.add_argument("--tel", required=True)
     b.add_argument("--tag", required=True)
     b.add_argument("--note", default="")
+    b.add_argument("--rescore", action="store_true", help="score an older run again with the current features (kept apart)")
     sub.add_parser("sessions")
     h = sub.add_parser("history")
     h.add_argument("--no-c2st", action="store_true")

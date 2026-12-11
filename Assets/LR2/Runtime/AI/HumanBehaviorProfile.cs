@@ -202,6 +202,38 @@ namespace LR2.AI
         /// player's time shares (2aiA). Sprinting is straight or diagonal (W, W+A/D); walking adds strafing (A/D) and backing
         /// up (S). The pan score adds scanOffsetPriorWeight * ln(prior) in place of -offset / scanOffsetSpreadDeg; 0 = off.</summary>
         public float scanOffsetPriorWeight = 0f;
+        /// <summary>B206 v3i05 (player 2aiA vs v3i04, 12-10): corrective sub-movements after flicks. The player makes 1.25 per
+        /// flick (0/1/2/3+: 16/46/34/4 %), most often after small flicks; the bot made 0.78 (40 % none, rarely a second).
+        /// A correction starts when the leftover error exceeds correctionLimitDeg, after correctionDelayMin-Max s; flicks
+        /// shorter than correctionMinGoalDeg get none; casualCorrectionProb covers look-around flicks; secondCorrectionProb
+        /// chains one more.</summary>
+        public float correctionMinGoalDeg = 10f, correctionLimitDeg = 2.6f, correctionDelayMin = 0.09f, correctionDelayMax = 0.20f;
+        public float casualCorrectionProb = 0f, secondCorrectionProb = 0f;
+        /// <summary>Scan pans land off by a fraction of their size (sd scanPanEndErrFrac) and are then corrected after
+        /// 50-120 ms with scanPostPanCorrProb (a second time with scanSecondCorrProb). Player: 0.64 secondary peaks per pan,
+        /// 59 % of pans with one; bot v3i04 0.30 and 28 %.</summary>
+        public float scanPanEndErrFrac = 0f, scanPostPanCorrProb = 0f, scanSecondCorrProb = 0f;
+        /// <summary>While sprinting the view follows this share of the (0.25 s smoothed) run-direction turn, as the player's
+        /// mouse steering does (slope 0.40); 0 = off (a world-fixed view between pans).</summary>
+        public float scanSprintSteerGain = 0f;
+        /// <summary>Hold tremor: pitch amplitude as a share of yaw (player 4-12 Hz tracking RMS pitch/yaw ~0.77; the old fixed
+        /// ratio 0.67). tremorAfterFlicks keeps the tremor on in combat right after a flick (the old code muted it 0.22 s).</summary>
+        public float holdTremorPitchRatio = 0.667f;
+        public bool tremorAfterFlicks = false;
+        /// <summary>Extra downward aim (deg) at every range, and a per-target vertical spread in metres (angle = atan(m / d)),
+        /// added to aimLowFarDeg / aimLowSdDeg. Player tracking pitch error: -0.04/-0.16/-0.50/-0.61/-0.76 deg at
+        /// 0-8/8-15/15-25/25-40/40+ m; first-shot vertical IQR 3.7/2.3/1.5/1.5/1.2 deg (bot v3i04 about half).</summary>
+        public float aimLowBaseDeg = 0f, aimLowSdM = 0f;
+        /// <summary>Stop-to-shoot by range (logistic in ln d): player stopped (&lt; 0.5 m/s) at 8/24/26/38/50 % of presses at
+        /// 0-8/8-15/15-25/25-40/40+ m. stopByRange false = the flat stopToShootProb. Beyond noForwardFireBeyondM (0 = off)
+        /// the bot does not walk forward while it fires or is about to (player W-only at press 5 %/1 % past 25 m).</summary>
+        public bool stopByRange = false;
+        public float stopProbNear = 0.05f, stopProbFar = 0.60f, stopDistMid = 22f, stopDistWidthLn = 0.6f;
+        public float noForwardFireBeyondM = 0f;
+        /// <summary>ADS hysteresis: once raised, sights stay up at least a lognormal adsMinHoldSec (sd 0.5) while an enemy is
+        /// in view or was seen in the last 1.5 s (player holds median 1.25 s and raises 12.6 times a minute; bot 0.57 s and
+        /// 24.8). Idle ADS only past idleAdsMinDistM. 0 = off.</summary>
+        public float adsMinHoldSec = 0f, idleAdsMinDistM = 0f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 

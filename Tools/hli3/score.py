@@ -185,6 +185,22 @@ def conformal_scale(H: pd.DataFrame, cols: list[str], kappa_scale: float) -> pd.
     return pd.Series(out)
 
 
+TIE_SPREAD = 0.5   # s3: lower bound on a feature's human spread, as a share of its 10-90 % range in sd units
+
+
+def ref_median(H: pd.DataFrame, f: str, spec: pd.DataFrame, newest: str = "2aiA") -> float:
+    """The human value a feature is centred on, chosen the way fit_reference chooses it (gunplay-domain
+    features use only the newest-gunplay session), as a raw, untransformed median."""
+    if f not in H.columns:
+        return float("nan")
+    sel = np.ones(len(H), bool)
+    if f in spec.index and spec.at[f, "gunplay"]:
+        s2 = (H["source"] == newest).to_numpy()
+        if s2.sum() >= 6:
+            sel = s2
+    return wquantile(H[f].to_numpy(float)[sel], session_weight(H)[sel], 0.5)
+
+
 def fit_reference(H: pd.DataFrame, cols: list[str], kappa_scale: float = 1.0, newest: str = "2aiA",
                   joint: bool = True, scale: pd.Series | None = None) -> Reference:
     """H: human segments. Gunplay-domain features use only the newest-gunplay session."""
@@ -202,13 +218,17 @@ def fit_reference(H: pd.DataFrame, cols: list[str], kappa_scale: float = 1.0, ne
         y = transform(x, spec.at[f, "transform"], off[f])
         m = wquantile(y, w, 0.5)
         mad = wquantile(np.abs(y - m), w, 0.5) * 1.4826
+        p10, p90 = wquantile(y, w, 0.1), wquantile(y, w, 0.9)
         if spec.at[f, "transform"] == "id":
-            p10, p90 = wquantile(y, w, 0.1), wquantile(y, w, 0.9)
             floor = max(1e-3, 0.05 * max(abs(m) if np.isfinite(m) else 0, (p90 - p10) if np.isfinite(p90) else 0))
         else:
             floor = 0.05
+        # s3: when many matches tie at the median (a player who usually does something 0 times) the MAD collapses
+        # and one event reads as 5+ sigma; the 10-90 % range bounds the spread from below. For a bell-shaped
+        # feature (p90 - p10) / 2.563 is about the MAD, so the bound (half of it) never binds there.
+        tie = TIE_SPREAD * (p90 - p10) / 2.563 if np.isfinite(p90) and np.isfinite(p10) else 0.0
         mu[f] = m
-        sig[f] = max(mad if np.isfinite(mad) else floor, floor)
+        sig[f] = max(mad if np.isfinite(mad) else floor, floor, tie)
     mu, sig, off = pd.Series(mu), pd.Series(sig), pd.Series(off)
     kap = spec["kappa"] * kappa_scale
     if kappa_scale > 0:

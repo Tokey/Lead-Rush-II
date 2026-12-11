@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from . import data as D
+from . import presses as PR
 
 SEG_LEN = 120.0
 HZ = D.GRID_HZ
@@ -200,7 +201,8 @@ def grid_flicks(a: pd.DataFrame, valid: np.ndarray, thr=30.0, min_amp=5.0):
 # ---------------------------------------------------------------------------------------------------- one segment
 
 def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_all: pd.DataFrame,
-                     fl: pd.DataFrame, rc: pd.DataFrame, aid: int, t0: float, t1: float, hires: bool) -> dict:
+                     fl: pd.DataFrame, rc: pd.DataFrame, aid: int, t0: float, t1: float, hires: bool,
+                     pr: pd.DataFrame | None = None) -> dict:
     f = {}
     V = a["valid"].to_numpy()
     secs_valid = V.sum() * DT
@@ -598,6 +600,20 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
                   "H_crouch_fire"):
             f[k] = NAN
     f["H_isi_cv"] = mean(isicv)
+    # f2: trigger presses from the raw trigger state (presses.py): taps (< 0.25 s) vs sprays, holds and click gaps
+    if pr is not None and len(pr) >= 6:
+        hold = pr["hold"].to_numpy(float)
+        tap = hold < PR.TAP_S
+        ng = pr["next_gap"].to_numpy(float)
+        okg = (ng > 0) & (ng < 1.5)
+        f["H_tap_share"] = (tap.sum() + 0.5) / (len(tap) + 1.0)   # f3: smoothed share (empirical logit)
+        f["H_tap_hold50"] = q(hold[tap], 50) if tap.sum() >= 3 else NAN
+        f["H_spray_hold50"] = q(hold[~tap], 50) if (~tap).sum() >= 3 else NAN
+        f["H_tap_gap50"] = q(ng[tap & okg], 50) if (tap & okg).sum() >= 3 else NAN
+        f["H_spray_gap50"] = q(ng[~tap & okg], 50) if (~tap & okg).sum() >= 3 else NAN
+    else:
+        for k in ("H_tap_share", "H_tap_hold50", "H_spray_hold50", "H_tap_gap50", "H_spray_gap50"):
+            f[k] = NAN
     f["H_gap50"] = q(bgaps, 50) if len(bgaps) else NAN
 
     # ------------------------------------------------------------------ I engagements and line of sight
@@ -682,6 +698,25 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
                 f[f"J_{k}_{lab}"] = NAN
         f["J_shot_dist50"] = f["J_shot_dist90"] = NAN
     f["J_eng_dist50"] = q([dist[s] for s, e in eps], 50)
+    # f2: tap share and crosshair height vs chest (first shot of a burst, degrees, + = above) by range
+    r1 = rc[rc["shot_idx"] == 1] if len(rc) and "dist_m" in rc.columns else None
+    for lab, lo, hi in RANGE_BINS:
+        if pr is not None and len(pr):
+            pdist = pr["dist"].to_numpy(float)
+            m_ = (pdist >= lo) & (pdist < hi)
+            # f3: smoothed share (k + 0.5) / (n + 1): with 4-10 presses a raw 0 or 1 is mostly chance, and on the
+            # logit scale a raw 0 sat at the 0.01 clip, so any tap at all read as a large miss
+            ktap = float(np.sum(pr["hold"].to_numpy(float)[m_] < PR.TAP_S))
+            f[f"J_tap_{lab}"] = (ktap + 0.5) / (m_.sum() + 1.0) if m_.sum() >= 4 else NAN
+        else:
+            f[f"J_tap_{lab}"] = NAN
+        if r1 is not None and len(r1):
+            d1 = r1["dist_m"].to_numpy(float)
+            m1 = (d1 >= lo) & (d1 < hi)
+            ev1 = pd.to_numeric(r1["err_pitch_deg"], errors="coerce").to_numpy(float)
+            f[f"J_aimv_{lab}"] = q(ev1[m1], 50) if m1.sum() >= 4 else NAN
+        else:
+            f[f"J_aimv_{lab}"] = NAN
 
     # ------------------------------------------------------------------ K tactics
     re_ = ev[ev["event_type"] == "RELOAD_END"].sort_values("match_time")
@@ -826,6 +861,7 @@ def extract_match(m: D.Match) -> list[dict]:
         ev[c] = pd.to_numeric(ev[c], errors="coerce").fillna(-1).astype(int)
     fl = raw["flicks"]
     rc = raw["recoil"]
+    tk = raw["ticks"]
     hz = float(m.meta.get("measuredSampleHz") or 0)
     hires = hz >= 100.0
     dur = float(m.meta.get("durationSeconds") or grid["t"].max())
@@ -838,6 +874,8 @@ def extract_match(m: D.Match) -> list[dict]:
         ev_in_a = ev[(ev["event_type"] == "DAMAGE_TAKEN") & (ev["actor_id"] == aid)]
         fl_a = fl[fl["actor_id"] == aid] if len(fl) else fl
         rc_a = rc[rc["actor_id"] == aid] if len(rc) else rc
+        pr_a = PR.press_table(tk[tk["participant_id"] == aid].sort_values("match_time"),
+                              ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time"))
         for si, (t0, t1) in enumerate(match_segments(dur)):
             sl = a[(a["t"] >= t0) & (a["t"] < t1)].reset_index(drop=True)
             if sl["valid"].sum() < 20 * HZ:      # fewer than 20 s alive: too little to judge
@@ -845,7 +883,8 @@ def extract_match(m: D.Match) -> list[dict]:
             in_t = lambda df, col="match_time": df[(df[col] >= t0) & (df[col] < t1)]
             feats = segment_features(sl, in_t(ev_a), in_t(ev_in_a), in_t(ev), in_t(fl_a, "start_t") if len(fl_a) else fl_a,
                                      rc_a[(rc_a["burst_id"].isin(rc_a["burst_id"]))] if len(rc_a) == 0 else
-                                     _recoil_slice(rc_a, ev_a, t0, t1), int(aid), t0, t1, hires)
+                                     _recoil_slice(rc_a, ev_a, t0, t1), int(aid), t0, t1, hires,
+                                     pr=pr_a[(pr_a["t0"] >= t0) & (pr_a["t0"] < t1)])
             row = {"source": m.source, "kind": m.kind, "match": m.key, "match_idx": m.idx, "scene": m.scene,
                    "condition": m.condition, "rating": m.rating, "actor_id": int(aid), "name": str(info["display_name"]),
                    "group": str(info["group"]), "difficulty": int(info["difficulty"]), "seg": si, "t0": t0, "t1": t1,
@@ -857,18 +896,23 @@ def extract_match(m: D.Match) -> list[dict]:
 
 def _recoil_slice(rc_a: pd.DataFrame, ev_a: pd.DataFrame, t0: float, t1: float) -> pd.DataFrame:
     """Recoil rows have no timestamp: map bursts to segments by the order of the actor's SHOT events."""
-    shots = ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time")["match_time"].to_numpy()
+    sh = ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time")
+    shots = sh["match_time"].to_numpy()
     if not len(shots) or not len(rc_a):
         return rc_a.iloc[0:0]
     r = rc_a.reset_index(drop=True)
     n = min(len(r), len(shots))
     times = np.full(len(r), np.nan)
     times[:n] = shots[:n]                      # one recoil row per shot, in firing order
+    dists = np.full(len(r), np.nan)
+    dists[:n] = sh["dist_m"].to_numpy(dtype=float)[:n]
     keep = (times >= t0) & (times < t1)
-    return r[keep]
+    out = r[keep].copy()
+    out["dist_m"] = dists[keep]                # f2: the shot's range, for J_aimv_*
+    return out
 
 
-FEATURE_VERSION = "f1"   # bump when a feature definition changes: cached per-match tables are then rebuilt
+FEATURE_VERSION = "f3"   # bump when a feature definition changes: cached per-match tables are then rebuilt
 
 
 def load_features(m: D.Match, force: bool = False) -> pd.DataFrame:

@@ -4,9 +4,9 @@ Owner: Claude `claude-opus-5-5` (board row B206). Code: [`Tools/hli3/`](../../..
 
 ## In plain words
 
-The HLI answers one question: *if we cut a bot's match into 2-minute pieces and put each piece next to the player's own pieces, does it look like one more piece of the player?* It checks 242 things a person does without thinking: how fast and how often they swing the view while walking around, how long the view rests, how they strafe and sprint, how they flick onto someone, how they pull down against recoil, how long they spray, when they reload, where they fight from. Each measure is compared with how much the player himself varies from match to match. A bot that stays inside the player's own range on a measure loses nothing on it; the further outside, the more it loses. A second judge, a machine-learning classifier, then tries to tell 10-second windows of the bot from windows of the player. If it can, the score drops.
+The HLI answers one question: *if we cut a bot's match into 2-minute pieces and put each piece next to the player's own pieces, does it look like one more piece of the player?* It checks 255 things a person does without thinking: how fast and how often they swing the view while walking around, how long the view rests, how they strafe and sprint, how they flick onto someone, how they pull down against recoil, how long they spray, when they reload, where they fight from. Each measure is compared with how much the player himself varies from match to match. A bot that stays inside the player's own range on a measure loses nothing on it; the further outside, the more it loses. A second judge, a machine-learning classifier, then tries to tell 10-second windows of the bot from windows of the player. If it can, the score drops.
 
-The rule that makes it fair: **the player's own matches must score as human.** Each of his 25 matches is scored against a reference built *without* that match (and the tolerances are re-calibrated without it too). They score 95.6 on average; the bots score 0-31.
+The rule that makes it fair: **the player's own matches must score as human.** Each of their 25 matches is scored against a reference built *without* that match (and the tolerances are re-calibrated without it too). They score 96.1 on average (f3 features, 12-10 23:20; 95.6 with f1); the bots score 0-31.
 
 ## Data
 
@@ -49,10 +49,12 @@ To reach 90, a bot needs both: segments near 95 and a classifier that cannot do 
 
 | | Mean | Median | p10 | Min | Share >= 90 | Share >= 80 | Worst match |
 |---|---|---|---|---|---|---|---|
-| HLI v3 | 95.6 | 97.1 | 93.1 | 74.6 | 91 % | 98 % | 87.2 |
-| PSI (self) | 92.5 | 94.0 | 80.0 | - | - | - | - |
+| HLI v3 (f3, s3) | 96.1 | 97.4 | 93.6 | 75.4 | 91 % | 98 % | 87.9 |
+| HLI v3 (f1, first build) | 95.6 | 97.1 | 93.1 | 74.6 | 91 % | 98 % | 87.2 |
+| PSI (self, f3) | 93.1 | 96.2 | 80.4 | 68.7 | 82 % | 89 % | 82.1 |
+| PSI (self, f1) | 92.5 | 94.0 | 80.0 | - | - | - | - |
 
-By session: 2aiA 96.4, 3hjH 94.8, Rq4f 96.2. The lowest pieces are 2aiA match 5 (Saltworks, 82.2) and 3hjH match 7 (Deadsector, 74.6).
+By session (f3): 2aiA 96.9, 3hjH 95.2, Rq4f 96.4 (f1: 96.4, 94.8, 96.2). The lowest pieces are 2aiA match 5 (Saltworks, 82.2) and 3hjH match 7 (Deadsector, 74.6).
 
 **Bots score low, in the right order**, and the order matches the player's blind ratings:
 
@@ -96,7 +98,7 @@ Stable across all three sessions (2aiA / 3hjH / Rq4f), so it is a trait, not a o
 
 **Vertical part of a pan ("dy", user 17:55).** 2222 pans (2aiA + 3hjH) vs iter29 bots: pitch change / yaw change median 0.062 vs 0.034 (p90 0.21 vs 0.13); the pitch change grows like √(pan size) (1.6° on a 20° pan, 4.3° on a 60-120° pan); pans end lower on average (+0.6° to +0.8°, both directions); the path bows by 2.2 % of the pan size (bots 0.8 %); pitch is 24 % of the motion between pans (bots 15 %).
 
-**Between pans (scan v2 input).** The player's roaming view motion is a stream of discrete hand movements: ~114 small corrections a minute (median 2.7°, p90 10.6°, ~0.1 s, peak ~40°/s) and ~64 pans a minute (median 36°), separated by rests of median 0.075 s (p90 0.33 s; 37 % of roaming time). One main sequence covers both: peak speed ≈ 22.4 × size^0.67 °/s. While roaming his crosshair rests on something closer than 1.5 m only 5.9 % of the time (median sightline 8.8 m).
+**Between pans (scan v2 input).** The player's roaming view motion is a stream of discrete hand movements: ~114 small corrections a minute (median 2.7°, p90 10.6°, ~0.1 s, peak ~40°/s) and ~64 pans a minute (median 36°), separated by rests of median 0.075 s (p90 0.33 s; 37 % of roaming time). One main sequence covers both: peak speed ≈ 22.4 × size^0.67 °/s. While roaming, their crosshair rests on something closer than 1.5 m only 5.9 % of the time (median sightline 8.8 m).
 
 **Bot model (B206, `HumanBehaviorProfile.scanLook`).**
 - *v1 (v3i02, 46.8):* pans with lognormal sizes, an Ornstein-Uhlenbeck drift between pans and a look offset that followed the run direction. The player watched it and saw two problems the numbers had missed. The bots "randomly look and aim at walls", because the offsets ignored geometry. And they look "like playing on a controller": a smooth constant-rate drift, with a view that rotates along with the path, is what a thumbstick does.
@@ -157,10 +159,40 @@ The fitted logistic has a ceiling of 0.97, a slope of 0.275 per metre and a midp
 | A or D only (strafe) | - | 39 % | - | 15 % |
 | S (backing up) | - | 10 % | - | ~3 % |
 
-Sprinting only needs forward input above 0.35, so W+A sprinting is allowed. The player sprints on the diagonal more than half the time, and when walking he strafes or backs up half the time. The view therefore sits at multiples of 45° from the run direction: in 15° bins, sprint 0.38 / 0.08 / 0.19 / 0.34 for 0-60°, and walk peaks at 0°, 45°, 90° and 180°.
+Sprinting only needs forward input above 0.35, so W+A sprinting is allowed. The player sprints on the diagonal more than half the time, and when walking they strafe or back up half the time. The view therefore sits at multiples of 45° from the run direction: in 15° bins, sprint 0.38 / 0.08 / 0.19 / 0.34 for 0-60°, and walk peaks at 0°, 45°, 90° and 180°.
 *Model (`scanOffsetPrior*`):* the pan score's linear offset penalty is replaced by 0.6 × ln(the player's time share of that offset bin), with separate sprint and walk tables. The sprint cap goes from 30° to 60°, and backing up no longer forces a pan back to the front.
 
 All of these tables are regenerated for the player and any bench by `Tools/hli3/by_range.py` into [BY_RANGE.md](BY_RANGE.md) (`cd Tools && py -3 -m hli3.by_range --bench v3i03 v3i04`). On v3i03 it confirms the user's observation. At the first shot of a burst the bots' crosshair sat 0.27, 0.44 and 0.78 m below the chest at 8-15, 15-25 and 25-40 m; the player's sat 0.04, 0.18 and 0.32 m below. Their leg hits were 39-52 %, and after a tap they waited ~0.4 s where the player waits ~50 ms.
+
+## Why the TOKEY FIT bots are not at 90, and is the HLI the right measure? (user 12-10 ~19:00)
+
+**Every term, evaluated.** The page [`hli-v3-terms.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html)) shows each term of the equation for the newest bench next to the same term for the player's own held-out matches: the final line, the detector term, the segment term with its gate, every domain, and all 255 feature similarities. Every bench now rewrites it (`Tools/hli3_eval.py bench`; by hand: `cd Tools && py -3 -m hli3.explain_page --tag <tag>`).
+
+**Why not 90 (v3i04 under f2 features: 53.3).**
+
+| Term | Bots | Player's own matches | What it does to the score |
+|---|---|---|---|
+| Mean segment score | 77.2 | 95.5 | (0.772)^0.85 = 0.803 |
+| Detector AUC (10 s windows) | 0.972 | control 0.429 ± 0.067 | C = 0.065, C^0.15 = 0.664 |
+| HLI v3 | **53.3** | | 100 × 0.803 × 0.664 |
+
+The detector term is the bigger brake. With segments as good as the player's own, a C of 0.065 still caps the score at about 64. A classifier that tells a bot's 10-second window from the player's 97 % of the time is the measurable form of "it doesn't feel human". To reach 90 its AUC has to fall to about 0.72. What it leans on (v3i04): how far the view points away from the movement direction (bots 23° vs 49°), how fast pans are for their size, short S taps (4 % of frames vs 0), high-frequency aim jitter (0.09 vs 0.18), view spread while sprinting (10° vs 28°), view pitch, and forward-key share (0.60 vs 0.39). In the segment term, the largest losses are D (aim sub-movements: bots make one correction where the player makes two, 21 % of the loss), M (ADS around bursts, 16 %) and A (look-around, 12 %). The biomechanics gate cuts 92 % of bot segments (mean 0.82 vs 0.99), mostly through the number of corrective sub-movements.
+
+**Is it the right measure?** Mostly yes, with three limits.
+
+- *It never calls the player a bot.* Each of their 25 matches, scored against a reference built without it, scores 95.5 on average.
+- *It agrees with the player's blind ratings.* Across 25 matches, bot HLI against the player's blind rating gives Spearman ρ = 0.756.
+- *Every complaint from watching so far became a measure that was off, and fixing it moved the score.* "Looks at walls" became the look-around measures A and C; "shoots below me" became J_aimv and E_bias_pitch; tap firing became H_tap and J_tap. "Doesn't feel human" while watching is the same thing the detector sees.
+- *Limit 1: one player.* The between-player allowances κ are priors. A bot can be human but unlike this player and still lose points; PSI is the "is it Tokey" score, HLI the "is it a human" score, and the gap between them only gets measured with more players.
+- *Limit 2: not everything it scores is visible to a spectator.* Key timing at the 0.1 s level counts as much as where the view goes. A spectator-visible sub-score (view motion, movement path, ADS and firing rhythm, reactions) is planned, to report next to the HLI.
+- *Limit 3: decisions are only partly covered.* Where a bot goes, when it pushes and how it reacts to sound (domains C, I, K) carry less weight than aim and look motion. A bot can match the motion statistics and still make odd choices.
+- *Planned check:* a blind watch test. Short spectator clips of bots and of the player, shuffled, rated human/bot by people who did not play. HLI should predict those ratings, per clip.
+
+**Measurement fixes found while building the page (f3 features, s3 reference, 12-10 23:10).**
+
+1. The player column on the page and in the tells now shows the value the reference is centred on: 2aiA only for the gunplay domains, as the score itself uses. Before, it pooled all three sessions there.
+2. *Zero-inflated measures.* For about a dozen measures the player usually does the thing 0 times per segment: crouch toggles, weapon switches, jumps, single-shot bursts, death while sprinting, taps at 0-15 m. Their median-based spread (MAD) was 0 and fell to the floor (0.05 on the logit scale). The calibration's widening caps at 4×, so one event in a bot segment still read as 5-6 σ: J_tap_cqb scored z = +6.5 for bots tapping at 0-8 m 31 % of the time against a player median of 0 (player p75 15 %). The spread now has a lower bound of half the 10-90 % range in SD units. For bell-shaped measures that is about half the MAD and never binds.
+3. Tap shares per range band come from 4-20 presses. A raw 0 sat at the logit clip (0.01), so the share is now the usual smoothed proportion (k + 0.5) / (n + 1).
 
 ## How much play does a playstyle profile need?
 
