@@ -318,6 +318,18 @@ namespace LR2.AI
         public float grenadeMaxDistM = 30f;
         public float grenadeFollowupProb = 0f;        // chance a throw is followed by a second one 0.6-1.1 s later
         public float grenadeStopSec = 0f;             // stand (nearly) still this long from the throw decision
+
+        // 12-11 (user: "the pan looks too perfect and smooth"): 3211 of the player's roaming pans against 1133 TOKEY FIT pans.
+        // Same peak speed, size and duration, but the player has more corrective pans (22 vs 13 %, 10 % of small pans and
+        // 25 % of pans over 30 deg; the bot ~13 % at every size), a flatter mean speed curve (plateau 0.71 vs 0.79 of the
+        // peak), more speed noise inside a pan (p10 0.16 vs 0.11) and more pitch wobble (0.089 vs 0.063 of the yaw speed).
+        [Tooltip("1: each roaming pan takes one of the player's four measured styles (smooth / corrective / abrupt / snap, " +
+                 "shares by pan size) with that style's speed curve, instead of one minimum-jerk bell. 0 = old.")]
+        public float panStyleMix = 0f;
+        public float panCorrectiveSpeed = 0.7f;       // corrective pans peak this much slower (player 206 vs ~300 deg/s)
+        public float panRateNoise = 0f;               // SD of the AR(1) speed noise inside a pan (0.12 brings p10 CV to 0.16)
+        public float panRateNoiseTauSec = 0.05f;
+        public float panPitchWobbleFrac = 0f;         // pitch wobble amplitude during a pan, as a share of its size
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 

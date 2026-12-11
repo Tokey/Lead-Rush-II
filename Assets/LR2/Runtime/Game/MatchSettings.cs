@@ -290,6 +290,27 @@ namespace LR2.Game
             PlayerPrefs.Save();
         }
 
+        /// <summary>
+        /// 12-11 (review): prepares one match with these rules, then puts the player's own saved rules for the mode back,
+        /// so a Turing trial or a studio replay (long clocks, score 999, no orbs) never changes their normal matches.
+        /// </summary>
+        public static MatchSettings PrepareMatchWithTemporaryRules(MatchSettings template, GameModeType mode, ModeRuleConfig rules)
+        {
+            string p = ModePrefix(mode);
+            string[] ints = { "Custom", "ScoreLimit", "FriendlyBots", "EnemyBots", "BotDifficulty", "SpawnOrbs", "MaxOrbs" };
+            string[] floats = { "TimeLimit", "RespawnDelay", "Countdown", "OrbInterval" };
+            var keptI = new System.Collections.Generic.Dictionary<string, int>();
+            var keptF = new System.Collections.Generic.Dictionary<string, float>();
+            foreach (string k in ints) if (PlayerPrefs.HasKey(p + k)) keptI[k] = PlayerPrefs.GetInt(p + k);
+            foreach (string k in floats) if (PlayerPrefs.HasKey(p + k)) keptF[k] = PlayerPrefs.GetFloat(p + k);
+            SaveModeRules(mode, rules);
+            MatchSettings m = PrepareConfiguredMatch(template);
+            foreach (string k in ints) { if (keptI.TryGetValue(k, out int v)) PlayerPrefs.SetInt(p + k, v); else PlayerPrefs.DeleteKey(p + k); }
+            foreach (string k in floats) { if (keptF.TryGetValue(k, out float v)) PlayerPrefs.SetFloat(p + k, v); else PlayerPrefs.DeleteKey(p + k); }
+            PlayerPrefs.Save();
+            return m;
+        }
+
         /// <summary>Creates a persistent runtime copy of the template with saved per-mode rules applied.</summary>
         public static MatchSettings PrepareConfiguredMatch(MatchSettings template)
         {

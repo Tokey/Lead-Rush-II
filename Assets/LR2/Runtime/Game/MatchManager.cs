@@ -206,8 +206,7 @@ namespace LR2.Game
                 return;
             }
 
-            if (TuringTestRunner.IsSessionActive && TuringTestRunner.CurrentTrial != null
-                && TuringTestRunner.CurrentTrial.source == TuringTrialSource.HumanLogPlayback)
+            if (TuringTestRunner.IsSessionActive && TuringTestRunner.IsReplayTrial(TuringTestRunner.CurrentTrial))
             {
                 _botsThisMatch = TuringTestRunner.CurrentTrial.participantCount;
                 LR2.World.TelemetryMatchReplayer.StartReplay(TuringTestRunner.CurrentTrial);

@@ -60,7 +60,8 @@ While watching:
 | Longer than a match | stop at the match end, or go on in another match with the same kind of bot | stop |
 | Bots shown | all, human-like only, human-like + LLM, LLM only, dumb only | all |
 | Sessions | all, or one session folder (for example `6_Tokey_nda4`) | all |
-| Clip starts | at the action, at match start, random | at the action |
+| Moments | all, one by one (gunfight → calm → intense); gunfights; intense; calm / slow; busiest; match start; random | all, one by one |
+| Moment must fit | both sides at once, or either side | both sides |
 | Max per match | 1-6 or no limit | 2 |
 | Human's side | random, always left, always right | random |
 
@@ -74,6 +75,7 @@ While watching:
 | Name tags | hidden (Subject_N) or real names | hidden |
 | Audio starts on | left / right | left |
 | Playback speed | 0.5x to 2x | 1x |
+| Moment name | shown in the banner, or hidden | shown |
 
 **Judging**
 
@@ -97,6 +99,84 @@ While watching:
 Matches are about 3 minutes long. With "stop at the match end", a 30-minute showcase is cut to its match. With "go on in another match", it carries on in your other matches, each time with a bot of the same kind (shown as PART k/K). The default 18 × 90 s is about 30 minutes including the picks.
 
 Bots come from your matches, so they are the archetypes you played against: HumanLike, LLM, or Dumb. TOKEY FIT bots only exist in bench logs with no human in them. Pairing them with you needs two matches on screen at once, which is a later step.
+
+## Moments
+
+"Pick meaningful moments, and moments that are similar for both bot and the player." Every possible clip start (every 0.5 s) is scored for each watched soldier from the logged events:
+
+| Moment | What counts |
+|---|---|
+| Gunfight | The soldier fires at least twice and hits or gets hit. The fight starts 1-6 s into the clip, so the lead-up shows. |
+| Intense | The most combat: hits, kills (x3), damage taken, deaths (x2), grenades, shots (x0.15). |
+| Calm / slow | No shots by the soldier (none in the 2 s before either), no damage either way, no death, and not just respawned. |
+| Busiest | The old rule: the most of the soldier's own shots, hits, kills and throws. |
+
+Side by side, the window must fit **both** soldiers at once (the lower of the two scores), so you compare the human and the bot doing the same kind of thing. If no window fits both, it falls back to either side and the banner says "(CLOSEST)". A random window among the good ones (60 % of the best for gunfights, 85 % for intense) keeps repeated showcases from one match apart.
+
+The banner and the CSVs name the moment the clip **really** shows:
+- "GUNFIGHT": a window of the asked kind.
+- "GUNFIGHT (CLOSEST)": it fits only one side, or (calm) nothing was calm and the least busy window was taken.
+- "BUSIEST (NO GUNFIGHT FOUND)": the match had no window of that kind, so the busiest one plays.
+- "MATCH START" / "RANDOM" for those settings.
+
+"All, one by one" walks gunfight → calm → intense over the showcases.
+
+## When a clip ends and restarts
+
+- A bar under the banner shows where the clip is. It turns amber, and the clock says **ENDS IN 3, 2, 1**, in the last 3 s. The clock counts real seconds, so at 2x speed it still says 3 when three seconds are left.
+- The restart message counts only unpaused time, so it is not missed behind the pause menu or a load hitch.
+- When it wraps: a short dark flash, and "CLIP ENDED · REPLAYING FROM THE START · REPLAY n" in the middle of the screen.
+- A showcase that goes on in another match shows "PART k / K" the same way.
+- The results list and the CSV record how many times each showcase replayed.
+
+## Blind study: recorded bots, moments and loops
+
+The blind study (one soldier per trial, judged human or bot) has three new settings in the left column of the Turing tab:
+
+| Setting | Choices | Default |
+|---|---|---|
+| Moments | as above | all, one by one |
+| Moment name | shown / hidden | shown |
+| Bots | **recorded (replayed)** or live | recorded |
+| When a clip ends | replays until rated, or ends then rate | replays until rated |
+
+**Why recorded bots.** A live bot cannot be rewound or picked by moment. A bot trial with "recorded" replays a bot of the right kind from a logged match:
+- TOKEY FIT comes from the bench runs shipped with the build in `Data/Logs/BotRecordings`.
+- HumanLike, LLM and Dumb come from your own matches.
+- Both human-like kinds run the same fit and both log as "HumanLike", so they are one family. TOKEY FIT trials take a bench recording first, Research trials one of your matches first, and either falls back to the other.
+
+Every trial is then a replay, like the human trials. Loops and moments apply the same way to all of them, and "replay vs live" no longer gives a trial away.
+
+- Recordings on the same map and mode as the human log are picked first, then the same mode, then any.
+- If some bot type has no recording, that trial plays live and moments and loops are **off** for the whole session, so trials stay alike. The log says so.
+- Each source walks the moment cycle from the same start, so human and bot trials show the same kinds of moment.
+
+**The loop.** The clip replays until you rate it. The verdict card docks in the bottom-right corner without dimming the screen, so the clip stays visible:
+- F8 (or RATE NOW) opens it early.
+- H hides and shows it (not while you type a note).
+- The mouse stays free while the card shows, in every camera mode.
+- The match clock no longer ends the trial; the top bar counts down the clip instead.
+- Safety: if a recording's files are missing, that trial plays on the normal clock; if a replay does not start within 5 s, or the clip is under 1 s, the trial goes straight to the normal rating card.
+
+The ratings CSV gains `loop_passes`, `moment` and `from_recording`.
+
+## Review fixes (12-11 17:00)
+
+A read-only review (3 claude-sonnet-5-5 agents) checked this before the build. It found these, all fixed:
+
+| Found | Fixed |
+|---|---|
+| TOKEY FIT trials looked for "HumanFitted" recordings, but every log says "HumanLike". The default session then fell back to live bots, with loops and moments off. | The two are one family; TOKEY FIT prefers the bench recordings. |
+| H typed into the notes box also hid the card. | H only works when no text field has focus. |
+| In chase or switchable camera modes the spectator camera re-locked the mouse every frame, so the docked card could not be clicked. | The camera leaves the mouse free while the card shows. |
+| The trial's rules (1-hour loop clock, score 999, no orbs, 1.5 s respawn) were saved as your normal rules for that mode. The Replay Studio did the same. | They are used for that match only; your own saved rules are put back right away. |
+| A missing recording left a 1-hour empty trial. | Normal clock, and a 5 s no-replay guard. |
+| A clip under 1 s restarted every frame. | It is rated or frozen instead. |
+| ENDS IN counted clip seconds, so it ran twice as fast at 2x; the amber bar and the label disagreed at 3.05 s. | Real seconds, one threshold. |
+| The restart message could expire unseen while paused. | It counts unpaused time and hides behind the pause menu. |
+| Later parts of a long showcase used their planned length for the clock and bar. | Each part writes back its real length when it loads. |
+| The CSVs named the asked moment, not the one shown. | They name the moment shown (see Moments). |
+| A side-by-side save from before moments lost its "at match start" or "random" choice. | Old saves keep it; bad values reset to "all, one by one". |
 
 ## Can a log recreate a match?
 

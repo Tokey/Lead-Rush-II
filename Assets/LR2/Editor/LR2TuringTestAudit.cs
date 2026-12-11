@@ -252,7 +252,10 @@ namespace LR2.EditorTools
                         dumbBotDifficulty = 3,
                         cameraLock = TuringCameraLockMode.FirstPersonEye,
                         randomizeMainOrder = false,
-                        blindHideIdentity = true
+                        blindHideIdentity = true,
+                        // 12-11: the audit walks the live-bot flow (match ends, verdict card); recorded bots / loops are newer
+                        botTrials = TuringBotTrialSource.Live,
+                        loopUntilRated = false
                     };
                     lobby.OnStartTuringTest?.Invoke(testCfg);
 

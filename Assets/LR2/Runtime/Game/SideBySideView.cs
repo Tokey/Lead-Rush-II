@@ -36,6 +36,9 @@ namespace LR2.Game
         private int _pick = -1; // -1 none, 0 left, 1 right
         private float _watched, _decideElapsed;
         private bool _frozen;   // the decision froze the clip (F8 with freeze, or the clip ended without looping)
+        private float _cueAge = 99f;  // 12-11: "the viewer knows when the clip ends and restarts"; review: counts unpaused time
+        private bool _pausedNow;
+        private string _cueText = "";
         private Vector2 _revealScroll;
         private float _hitL = -9f, _hitR = -9f;
         private bool _hitLKill, _hitRKill, _hitLHead, _hitRHead;
@@ -66,6 +69,18 @@ namespace LR2.Game
             _camL.tag = "MainCamera";
             SetAudio(Cfg.audioPane == 1);
             ReplayStudio.NoteSegmentStart(rep != null ? rep.ClipStartT : 0f);
+            var pr = ReplayStudio.CurrentPair;
+            // review: the replayer can shorten a part (match too short); the clock and bar then use what really plays
+            if (rep != null && pr != null && ReplayStudio.SegmentIndex < pr.segments.Count && rep.ClipDuration > 0.5f)
+                pr.segments[ReplayStudio.SegmentIndex].seconds = rep.ClipDuration;
+            if (pr != null && ReplayStudio.SegmentIndex == 0 && string.IsNullOrEmpty(ReplayStudio.ShownMoment))
+            {
+                var mm = Cfg.moments;
+                ReplayStudio.ShownMoment = mm == TuringMomentMode.MatchStart || mm == TuringMomentMode.Random
+                    ? ReplayStudio.MomentLabel(pr) : TuringMoments.Shown(pr.moment, rep);
+            }
+            if (ReplayStudio.LoopPass > 0 && ReplayStudio.SegmentIndex == 0) Cue($"CLIP ENDED  ·  REPLAYING FROM THE START  ·  REPLAY {ReplayStudio.LoopPass}");
+            else if (pr != null && ReplayStudio.SegmentIndex > 0) Cue($"PART {ReplayStudio.SegmentIndex + 1} / {pr.segments.Count}  ·  THE SAME TWO KINDS OF PLAYER, NEXT MATCH");
             // a loop or the next part of a long showcase reloads the scene: carry the open decision over
             if (ReplayStudio.LoopVerdictOpen)
             {
@@ -155,7 +170,9 @@ namespace LR2.Game
         {
             var kb = Keyboard.current;
             bool paused = MenuPaused();
+            _pausedNow = paused;
             if (paused) return;
+            _cueAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);   // a scene-load hitch does not eat the cue
             // review r2: the pause menu re-locks the cursor when it closes; every panel here needs the mouse
             if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
             {
@@ -210,8 +227,13 @@ namespace LR2.Game
                             enabled = false;
                             return;
                         }
-                        ReplayStudio.NoteInPlaceLoop();
-                        _rep.SeekTo(_rep.ClipStartT);              // same window again, no reload
+                        if (_rep.ClipDuration > 1f)
+                        {
+                            ReplayStudio.NoteInPlaceLoop();
+                            _rep.SeekTo(_rep.ClipStartT);              // same window again, no reload
+                            Cue($"CLIP ENDED  ·  REPLAYING FROM THE START  ·  REPLAY {ReplayStudio.LoopPass}");
+                        }
+                        else { _frozen = true; clipRuns = false; }     // review: a clip under 1 s would restart every frame
                     }
                     else
                     {
@@ -223,6 +245,12 @@ namespace LR2.Game
             // the pause menu resets the time scale when it closes; keep the chosen speed (or the freeze)
             float want = clipRuns ? Cfg.playbackSpeed : 0f;
             if (!Mathf.Approximately(Time.timeScale, want)) Time.timeScale = want;
+        }
+
+        private void Cue(string text)
+        {
+            _cueAge = 0f;
+            _cueText = text;
         }
 
         private void SaveCarry()
@@ -363,16 +391,56 @@ namespace LR2.Game
             {
                 remain = Mathf.Max(0f, _rep.ClipDuration - _rep.ClipElapsed);
                 for (int i = ReplayStudio.SegmentIndex + 1; i < p.segments.Count; i++) remain += p.segments[i].seconds;
+                remain /= Mathf.Max(0.05f, Cfg.playbackSpeed);   // review: real seconds, so ENDS IN 3 is three real seconds
             }
-            var top = new Rect(w * 0.5f - 210f, 8f, 420f, 54f);
+            bool ending = remain <= 3f && !_frozen;
+            var top = new Rect(w * 0.5f - 230f, 8f, 460f, 66f);
             GUI.Box(top, GUIContent.none, _box);
             GUI.Label(new Rect(top.x, top.y + 2f, top.width, 26f), head, _title);
+            // where the clip is: a bar over the whole showcase (all parts); amber in its last 3 s
+            if (_rep != null && p != null && !ReplayStudio.RevealReady)
+            {
+                float total = 0f, done = 0f;
+                for (int i = 0; i < p.segments.Count; i++)
+                {
+                    float segLen = i == ReplayStudio.SegmentIndex ? _rep.ClipDuration : p.segments[i].seconds;
+                    total += segLen;
+                    if (i < ReplayStudio.SegmentIndex) done += segLen;
+                }
+                done += _rep.ClipElapsed;
+                float frac = total > 0.01f ? Mathf.Clamp01(done / total) : 0f;
+                var bar = new Rect(top.x + 14f, top.yMax - 9f, top.width - 28f, 4f);
+                Fill(bar, new Color(1f, 1f, 1f, 0.18f));
+                Fill(new Rect(bar.x, bar.y, bar.width * frac, bar.height), ending ? new Color(1f, 0.74f, 0.32f, 0.95f) : new Color(1f, 1f, 1f, 0.85f));
+            }
             string clock = $"{Mathf.FloorToInt(remain / 60f)}:{Mathf.FloorToInt(remain % 60f):00}";
             string speed = Mathf.Approximately(Cfg.playbackSpeed, 1f) ? "" : $"  ·  {Cfg.playbackSpeed:0.##}x";
-            string sub = ReplayStudio.RevealReady || _answerShown || _frozen ? ""
-                : _verdictOpen ? (Cfg.loopUntilPicked ? $"{clock}  ·  replays until you pick" : $"{clock}  ·  then it freezes") + speed
-                : $"{clock}  ·  F8 decide now  ·  Esc pause / quit" + speed;
+            string moment = "";
+            if (Cfg.showMoment && p != null)
+            {
+                moment = string.IsNullOrEmpty(ReplayStudio.ShownMoment) ? ReplayStudio.MomentLabel(p) : ReplayStudio.ShownMoment;
+                moment = "<b>" + moment + "</b>  ·  ";
+            }
+            string ends = ending ? $"<color=#FFBD52><b>ENDS IN {Mathf.Max(1, Mathf.CeilToInt(remain))}</b></color>" : clock;
+            string sub = ReplayStudio.RevealReady || _answerShown ? ""
+                : _frozen ? moment + "clip ended  ·  pick A or B"
+                : _verdictOpen ? moment + (Cfg.loopUntilPicked ? $"{ends}  ·  then it replays" : $"{ends}  ·  then it freezes") + speed
+                : moment + $"{ends}  ·  F8 decide now  ·  Esc pause / quit" + speed;
             GUI.Label(new Rect(top.x, top.y + 28f, top.width, 22f), sub, _text);
+
+            // restart / next-part cue: a short dark flash over both panes and a line in the middle
+            float ca = _cueAge;
+            if (ca >= 0f && ca < 1.8f && !ReplayStudio.RevealReady && !_pausedNow)
+            {
+                if (ca < 0.35f) Fill(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.6f * (1f - ca / 0.35f)));
+                float a = ca < 1.4f ? 1f : 1f - (ca - 1.4f) / 0.4f;
+                var cr = new Rect(w * 0.5f - 320f, h * 0.30f, 640f, 46f);
+                Fill(cr, new Color(0.03f, 0.04f, 0.05f, 0.86f * a));
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, a);
+                GUI.Label(cr, _cueText, _title);
+                GUI.color = old;
+            }
 
             if (ReplayStudio.RevealReady) { DrawReveal(w, h); return; }
             if (_answerShown) { DrawAnswer(w, h); return; }

@@ -4,6 +4,7 @@ using System.Text;
 using LR2.AI;
 using LR2.Core;
 using LR2.Game;
+using LR2.World;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -104,6 +105,17 @@ namespace LR2.UI
         private bool _scorecardPopulated;
         private bool _advancing;
 
+        // 12-11 loops (TuringTestRunner.LoopActive): the clip replays until rated, with the verdict card docked bottom-right
+        private bool _loopVerdictOpen, _docked, _panelHidden;
+        private float _noReplayFor;
+        /// <summary>True while the docked loop card is shown: SpectatorCamera then leaves the cursor free (review).</summary>
+        public static bool CursorFree { get; private set; }
+        private int _loopPasses;
+        private Image _verdictDim, _cueFlash, _progressFill;
+        private RectTransform _verdictCard;
+        private TMP_Text _cueLabel;
+        private float _cueAt = -9f;
+
         private bool? _chosenHuman;
         private int _confidence = 3;
         private readonly HashSet<string> _selectedCues = new HashSet<string>();
@@ -166,6 +178,7 @@ namespace LR2.UI
             BuildPracticePanel(root);
             BuildVerdictPanel(root);
             BuildScorecardPanel(root);
+            BuildLoopCue(root);
 
             _topBar.SetActive(false);
             _practicePanel.SetActive(false);
@@ -185,6 +198,7 @@ namespace LR2.UI
 
         private void Update()
         {
+            CursorFree = false;
             if (_canvas == null) return;
 
             string sceneName = SceneManager.GetActiveScene().name;
@@ -210,6 +224,12 @@ namespace LR2.UI
                 _advancing = false;
                 _chosenHuman = null;
                 _confidence = 3;
+                _loopVerdictOpen = false;
+                _panelHidden = false;
+                _loopPasses = 0;
+                _noReplayFor = 0f;
+                _cueAt = -9f;
+                SetDocked(false);
                 _selectedCues.Clear();
                 if (_likenessSlider != null) _likenessSlider.SetValueWithoutNotify(50f);
                 if (_notesInput != null) _notesInput.text = "";
@@ -229,6 +249,64 @@ namespace LR2.UI
             }
 
             var mm = MatchManager.Instance;
+            UpdateLoopCue();
+
+            // 12-11 loop: a replayed trial's clip starts again when it ends, until the judge rates it
+            var rep = TelemetryMatchReplayer.Instance;
+            // review: a looping trial whose replay never started would sit on a 1 h clock; rate it after 5 s instead
+            if (TuringTestRunner.LoopActive && !TelemetryMatchReplayer.IsPlaying && !_forcedEnded && !_advancing
+                && mm != null && mm.State == MatchState.Playing)
+            {
+                _noReplayFor += Time.unscaledDeltaTime;
+                if (_noReplayFor > 5f)
+                {
+                    Debug.LogWarning("[LR2 Turing] The replay did not start; this trial is rated now instead of looping.");
+                    FinishCurrentTrialEarly();
+                }
+            }
+            else _noReplayFor = 0f;
+            if (TuringTestRunner.LoopActive && rep != null && TelemetryMatchReplayer.IsPlaying && !_forcedEnded && !_advancing
+                && (mm == null || mm.State != MatchState.Ended))
+            {
+                bool paused = Time.timeScale < 0.01f;
+                if (!paused)
+                {
+                    if (rep.Finished)
+                    {
+                        if (rep.ClipDuration <= 1f)
+                        {
+                            // review: a clip under 1 s would restart every frame; rate it on the normal card instead
+                            _forcedEnded = true;
+                            if (mm != null && mm.State != MatchState.Ended) mm.EndMatch();
+                            return;
+                        }
+                        _loopVerdictOpen = true;
+                        _loopPasses++;
+                        rep.SeekTo(rep.ClipStartT);
+                        Cue($"CLIP ENDED  ·  REPLAYING FROM THE START  ·  REPLAY {_loopPasses}");
+                    }
+                    var kb = Keyboard.current;
+                    // review: H types into the notes box, so it only hides the card when no text field has focus
+                    bool typing = _notesInput != null && _notesInput.isFocused;
+                    if (kb != null && kb.f8Key.wasPressedThisFrame) { _loopVerdictOpen = true; _panelHidden = false; }
+                    if (kb != null && !typing && kb.hKey.wasPressedThisFrame && _loopVerdictOpen) _panelHidden = !_panelHidden;
+                    if (mm == null || mm.State == MatchState.Playing) _watchedSeconds += Time.unscaledDeltaTime;
+                }
+                CursorFree = _loopVerdictOpen && !_panelHidden;
+                if (_loopVerdictOpen)
+                {
+                    EnsureEventSystem();
+                    UnlockCursorForOverlay();
+                    if (!_verdictPopulated) PopulateVerdictCard(spec);
+                    if (_verdictWatchedText != null)
+                        _verdictWatchedText.text = $"WATCHED {_watchedSeconds:0}s · REPLAY {_loopPasses} · [H] HIDE";
+                    ShowDocked();
+                }
+                else ShowOnly(_topBar);
+                UpdateTopBar(spec, mm);
+                return;
+            }
+
             bool ended = _forcedEnded || (mm != null && mm.State == MatchState.Ended);
 
             if (ended)
@@ -260,6 +338,7 @@ namespace LR2.UI
 
         private void ShowOnly(GameObject active)
         {
+            if (active != _topBar) SetDocked(false);
             if (_topBar != null) _topBar.SetActive(active == _topBar);
             if (_practicePanel != null) _practicePanel.SetActive(active == _practicePanel);
             if (_verdictPanel != null) _verdictPanel.SetActive(active == _verdictPanel);
@@ -275,6 +354,8 @@ namespace LR2.UI
         public void FinishCurrentTrialEarly()
         {
             if (!TuringTestRunner.IsSessionActive || TuringTestRunner.IsScorecardReady) return;
+            // a looping trial is rated over the running clip: dock the card instead of ending the match
+            if (TuringTestRunner.LoopActive && TelemetryMatchReplayer.IsPlaying) { _loopVerdictOpen = true; _panelHidden = false; return; }
             _forcedEnded = true;
             var mm = MatchManager.Instance;
             if (mm != null && mm.State != MatchState.Ended)
@@ -324,6 +405,87 @@ namespace LR2.UI
             var finishBtn = Btn(bar.rectTransform, "[F8] RATE NOW", 15f, FinishCurrentTrialEarly,
                 new Color(Accent.r, Accent.g, Accent.b, 0.90f), new Color(0.06f, 0.06f, 0.06f));
             Anchor((RectTransform)finishBtn.transform, 0.785f, 0.14f, 0.985f, 0.86f);
+
+            // 12-11: where the clip is (amber in its last 3 s), so the judge sees it end and restart
+            var track = Img(bar.rectTransform, "ClipProgress", new Color(1f, 1f, 1f, 0.16f));
+            Anchor(track.rectTransform, 0.015f, 0.0f, 0.985f, 0.06f);
+            _progressFill = Img(track.rectTransform, "Fill", new Color(1f, 1f, 1f, 0.85f));
+            Anchor(_progressFill.rectTransform, 0f, 0f, 0f, 1f);
+        }
+
+        /// <summary>12-11 (user: "make sure the viewer knows when the vid ends, when it restarts"): a short dark flash and a
+        /// line in the middle of the screen whenever a looping clip starts again.</summary>
+        private void BuildLoopCue(RectTransform root)
+        {
+            _cueFlash = Img(root, "LoopFlash", new Color(0f, 0f, 0f, 0f));
+            Stretch(_cueFlash.rectTransform);
+            var box = Img(root, "LoopCue", new Color(0.03f, 0.04f, 0.05f, 0.86f));
+            Anchor(box.rectTransform, 0.30f, 0.62f, 0.70f, 0.68f);
+            _cueLabel = Label(box.rectTransform, "", 20f, TextCol, true);
+            _cueLabel.alignment = TextAlignmentOptions.Center;
+            Stretch(_cueLabel.rectTransform);
+            _cueFlash.gameObject.SetActive(false);
+            box.gameObject.SetActive(false);
+        }
+
+        private void Cue(string text)
+        {
+            _cueAt = Time.unscaledTime;
+            if (_cueLabel != null) _cueLabel.text = text;
+        }
+
+        private void UpdateLoopCue()
+        {
+            if (_cueFlash == null || _cueLabel == null) return;
+            float ca = Time.unscaledTime - _cueAt;
+            bool on = ca >= 0f && ca < 1.8f;
+            var box = _cueLabel.transform.parent.gameObject;
+            if (box.activeSelf != on) box.SetActive(on);
+            bool flash = ca >= 0f && ca < 0.35f;
+            if (_cueFlash.gameObject.activeSelf != flash) _cueFlash.gameObject.SetActive(flash);
+            if (flash) _cueFlash.color = new Color(0f, 0f, 0f, 0.6f * (1f - ca / 0.35f));
+            if (on)
+            {
+                float a = ca < 1.4f ? 1f : 1f - (ca - 1.4f) / 0.4f;
+                _cueLabel.alpha = a;
+                box.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.05f, 0.86f * a);
+            }
+        }
+
+        /// <summary>Docked: the card is shrunk into the bottom-right corner over a looping clip, with no dimming, so the clip
+        /// stays visible while the judge decides.</summary>
+        private void SetDocked(bool docked)
+        {
+            if (_docked == docked || _verdictCard == null) return;
+            _docked = docked;
+            if (_verdictDim != null)
+            {
+                _verdictDim.color = new Color(0.02f, 0.025f, 0.035f, docked ? 0f : 0.82f);
+                _verdictDim.raycastTarget = !docked;
+            }
+            if (docked)
+            {
+                _verdictCard.anchorMin = new Vector2(0.485f, -0.128f);
+                _verdictCard.anchorMax = new Vector2(1.105f, 0.672f);
+                _verdictCard.localScale = Vector3.one * 0.63f;
+            }
+            else
+            {
+                _verdictCard.anchorMin = new Vector2(0.19f, 0.10f);
+                _verdictCard.anchorMax = new Vector2(0.81f, 0.90f);
+                _verdictCard.localScale = Vector3.one;
+            }
+            _verdictCard.offsetMin = _verdictCard.offsetMax = Vector2.zero;
+        }
+
+        private void ShowDocked()
+        {
+            if (_topBar != null) _topBar.SetActive(true);
+            if (_practicePanel != null) _practicePanel.SetActive(false);
+            if (_scorecardPanel != null) _scorecardPanel.SetActive(false);
+            bool show = _loopVerdictOpen && !_panelHidden;
+            if (_verdictPanel != null && _verdictPanel.activeSelf != show) _verdictPanel.SetActive(show);
+            SetDocked(true);
         }
 
         private void BuildPracticePanel(RectTransform root)
@@ -362,9 +524,11 @@ namespace LR2.UI
             var dim = Img(root, "VerdictOverlay", new Color(0.02f, 0.025f, 0.035f, 0.82f));
             Stretch(dim.rectTransform);
             _verdictPanel = dim.gameObject;
+            _verdictDim = dim;
 
             var card = Img(dim.rectTransform, "VerdictCard", PanelBg);
             Anchor(card.rectTransform, 0.19f, 0.10f, 0.81f, 0.90f);
+            _verdictCard = card.rectTransform;
             AddAccentStripe(card.rectTransform, Purple);
             var cr = card.rectTransform;
 
@@ -570,11 +734,29 @@ namespace LR2.UI
 
             _topMetaText.text = $"{camStr}  ·  {subjStr}";
 
-            float rem = mm != null ? Mathf.Max(0f, mm.TimeRemaining) : Mathf.Max(0f, spec.durationSeconds - _watchedSeconds);
+            if (cfg != null && cfg.showMoment && TuringTestRunner.SessionAllReplay && TuringTestRunner.IsReplayTrial(spec)
+                && spec.clipStartMode == TuringClipStartMode.AutoAction)
+            {
+                var r0 = TelemetryMatchReplayer.Instance;
+                _topMetaText.text += $"  ·  {TuringMoments.Shown(spec.moment, r0)}";
+            }
+
+            // replayed trials count down their clip (a looping trial's match clock never runs out)
+            var rp = TelemetryMatchReplayer.IsPlaying ? TelemetryMatchReplayer.Instance : null;
+            float rem = rp != null ? Mathf.Max(0f, rp.ClipDuration - rp.ClipElapsed)
+                      : mm != null ? Mathf.Max(0f, mm.TimeRemaining) : Mathf.Max(0f, spec.durationSeconds - _watchedSeconds);
             int mins = Mathf.FloorToInt(rem / 60f);
             int secs = Mathf.FloorToInt(rem % 60f);
-            _topTimerText.text = $"{mins:00}:{secs:00}";
-            _topTimerText.color = rem <= 10f ? Red : Accent;
+            bool looping = TuringTestRunner.LoopActive && rp != null;
+            _topTimerText.text = looping && rem <= 3.05f ? $"ENDS {Mathf.CeilToInt(Mathf.Max(0.01f, rem))}" : $"{mins:00}:{secs:00}";
+            _topTimerText.color = looping ? (rem <= 3.05f ? Accent : TextCol) : rem <= 10f ? Red : Accent;
+            if (_progressFill != null)
+            {
+                float frac = rp != null && rp.ClipDuration > 0.01f ? Mathf.Clamp01(rp.ClipElapsed / rp.ClipDuration)
+                           : mm != null && spec.durationSeconds > 0.01f ? Mathf.Clamp01(1f - mm.TimeRemaining / Mathf.Max(spec.durationSeconds, 0.01f)) : 0f;
+                _progressFill.rectTransform.anchorMax = new Vector2(frac, 1f);
+                _progressFill.color = rem <= 3.05f ? Accent : new Color(1f, 1f, 1f, 0.85f);
+            }
         }
 
         private void PopulatePracticeCard(TuringTrialSpec spec)
@@ -708,8 +890,10 @@ namespace LR2.UI
                 confidence1to5 = _confidence,
                 cueTags = _selectedCues.Count > 0 ? string.Join(";", _selectedCues) : "",
                 notes = _notesInput != null ? _notesInput.text.Trim() : "",
-                watchedSeconds = _watchedSeconds
+                watchedSeconds = _watchedSeconds,
+                loopPasses = _loopPasses
             };
+            SetDocked(false);
 
             Time.timeScale = 1f;
             AudioListener.pause = false;

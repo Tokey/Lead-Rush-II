@@ -161,8 +161,30 @@ namespace LR2.EditorTools
                     File.Copy(fit, Path.Combine(dstDir, "human_behavior_fit.json"), true);
                     Debug.Log($"[LR2] Copied fitted profile -> {dstDir}");
                 }
+                // 12-11: recorded bots for the blind Turing study's "recorded bots" trials (bench runs of the current TOKEY
+                // FIT, staged in the gitignored <project>/Data/Logs/BotRecordings), so every trial can be a replay
+                string recSrc = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Data", "Logs", "BotRecordings");
+                if (Directory.Exists(recSrc))
+                {
+                    string recDst = Path.Combine(Path.GetDirectoryName(outExe) ?? ".", "Data", "Logs", "BotRecordings");
+                    CopyDirectory(recSrc, recDst);
+                    Debug.Log($"[LR2] Copied bot recordings -> {recDst}");
+                }
             }
             return ok;
+        }
+
+        private static void CopyDirectory(string src, string dst)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (string f in Directory.GetFiles(src))
+            {
+                string to = Path.Combine(dst, Path.GetFileName(f));
+                var fi = new FileInfo(f);
+                if (File.Exists(to) && new FileInfo(to).Length == fi.Length && File.GetLastWriteTimeUtc(to) >= fi.LastWriteTimeUtc) continue;
+                File.Copy(f, to, true);
+            }
+            foreach (string d in Directory.GetDirectories(src)) CopyDirectory(d, Path.Combine(dst, Path.GetFileName(d)));
         }
 
         /// <summary>Fast batch entry: rebuilds weapons/scopes, UI prefabs, and LR2_MainMenu hero scene without rebuilding map geometry.</summary>
@@ -265,7 +287,7 @@ namespace LR2.EditorTools
         [MenuItem("LR2/Configure Build Icon & Version", priority = 35)]
         public static void ConfigureBuildIdentity()
         {
-            PlayerSettings.bundleVersion = "12.11.26.5";
+            PlayerSettings.bundleVersion = "12.11.26.6";
             EditorUserBuildSettings.buildScriptsOnly = false;
             const string iconPath = "Assets/LR2/UI/Icons/LR2_AppIcon.png";
             Directory.CreateDirectory(Path.GetDirectoryName(iconPath));

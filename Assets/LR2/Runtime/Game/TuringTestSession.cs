@@ -26,6 +26,65 @@ namespace LR2.Game
         Random = 2
     }
 
+    /// <summary>12-11 (user: "pick meaningful moments ... gunfight, intense moments, slow moments ... or all one by one"):
+    /// the kind of moment a replayed clip shows. Busiest is the old choice (most of the subject's own actions).</summary>
+    public enum TuringMoment { Busiest = 0, Gunfight = 1, Intense = 2, Calm = 3 }
+
+    /// <summary>The moments setting: one kind for every clip, every kind in turn, or the old match-start / random windows.</summary>
+    public enum TuringMomentMode { AllInTurn = 0, Gunfight = 1, Intense = 2, Calm = 3, Busiest = 4, MatchStart = 5, Random = 6 }
+
+    /// <summary>Blind study bot trials: played live, or replayed from recorded matches (then every trial is a replay, so
+    /// clips can loop and be picked by moment, and replay-vs-live gives nothing away).</summary>
+    public enum TuringBotTrialSource { Live = 0, Recorded = 1 }
+
+    public static class TuringMoments
+    {
+        /// <summary>The order "all, one by one" walks through.</summary>
+        public static readonly TuringMoment[] Cycle = { TuringMoment.Gunfight, TuringMoment.Calm, TuringMoment.Intense };
+
+        public static TuringMoment ForIndex(TuringMomentMode m, int i)
+        {
+            switch (m)
+            {
+                case TuringMomentMode.Gunfight: return TuringMoment.Gunfight;
+                case TuringMomentMode.Intense: return TuringMoment.Intense;
+                case TuringMomentMode.Calm: return TuringMoment.Calm;
+                case TuringMomentMode.AllInTurn: return Cycle[((i % Cycle.Length) + Cycle.Length) % Cycle.Length];
+                default: return TuringMoment.Busiest;
+            }
+        }
+
+        public static TuringClipStartMode StartMode(TuringMomentMode m) =>
+            m == TuringMomentMode.MatchStart ? TuringClipStartMode.Beginning
+            : m == TuringMomentMode.Random ? TuringClipStartMode.Random : TuringClipStartMode.AutoAction;
+
+        public static string Label(TuringMoment m) =>
+            m == TuringMoment.Gunfight ? "GUNFIGHT" : m == TuringMoment.Intense ? "INTENSE" : m == TuringMoment.Calm ? "CALM" : "BUSIEST";
+
+        /// <summary>What a clip really showed (review): the asked kind, CLOSEST when it fits only one side or nothing fit,
+        /// or BUSIEST when no window of that kind existed at all.</summary>
+        public static string Shown(TuringMoment asked, LR2.World.TelemetryMatchReplayer r)
+        {
+            if (r == null) return Label(asked);
+            if (r.ChosenMoment != asked) return Label(r.ChosenMoment) + " (NO " + Label(asked) + " FOUND)";
+            return r.MomentFits ? Label(asked) : Label(asked) + " (CLOSEST)";
+        }
+
+        public static string Label(TuringMomentMode m)
+        {
+            switch (m)
+            {
+                case TuringMomentMode.AllInTurn: return "ALL, ONE BY ONE";
+                case TuringMomentMode.Gunfight: return "GUNFIGHTS";
+                case TuringMomentMode.Intense: return "INTENSE";
+                case TuringMomentMode.Calm: return "CALM / SLOW";
+                case TuringMomentMode.Busiest: return "BUSIEST";
+                case TuringMomentMode.MatchStart: return "MATCH START";
+                default: return "RANDOM";
+            }
+        }
+    }
+
     public enum TuringCameraLockMode
     {
         FirstPersonEye = 0,
@@ -87,6 +146,12 @@ namespace LR2.Game
         public TuringCameraLockMode cameraLock = TuringCameraLockMode.FirstPersonEye;
         public bool randomizeMainOrder = true;
         public bool blindHideIdentity = true;
+        // 12-11 (user: loop the clip until rated; pick meaningful, comparable moments; all configurable)
+        public TuringBotTrialSource botTrials = TuringBotTrialSource.Recorded;
+        public TuringMomentMode moments = TuringMomentMode.AllInTurn;   // replayed sessions only
+        public bool loopUntilRated = true;                              // replayed sessions only
+        public bool showMoment = true;                                  // name the kind of moment on screen
+        public string botRecordingsDir = "";
 
         public int fallbackMapIndex = 0;
         public int fallbackModeIndex = 1; // FreeForAll
@@ -117,7 +182,12 @@ namespace LR2.Game
             blindHideIdentity = blindHideIdentity,
             fallbackMapIndex = fallbackMapIndex,
             fallbackModeIndex = fallbackModeIndex,
-            fallbackBotCount = fallbackBotCount
+            fallbackBotCount = fallbackBotCount,
+            botTrials = botTrials,
+            moments = moments,
+            loopUntilRated = loopUntilRated,
+            showMoment = showMoment,
+            botRecordingsDir = botRecordingsDir
         };
     }
 
@@ -153,6 +223,12 @@ namespace LR2.Game
         public int pairRightActorId = -1;
         // 12-11 loops: >= 0 replays exactly this clip window (match time) instead of choosing one
         public float fixedClipStartT = -1f;
+        // 12-11 moments: which kind of window AutoAction picks; side by side, both pair actors must fit when bothSameMoment
+        public TuringMoment moment = TuringMoment.Busiest;
+        public bool bothSameMoment = true;
+        // 12-11 recorded bot trial: a bot replayed from a logged match (humanActorId = that bot); source stays the truth
+        public bool fromRecording;
+        public string recordedArchetype = "";
     }
 
     [Serializable]
@@ -172,6 +248,9 @@ namespace LR2.Game
         public string notes = "";
         public float watchedSeconds;
         public bool correct;
+        public int loopPasses;
+        public string moment = "";
+        public bool fromRecording;
     }
 
     [Serializable]
@@ -247,6 +326,14 @@ namespace LR2.Game
             Queue != null && CurrentTrialIndex >= 0 && CurrentTrialIndex < Queue.Length ? Queue[CurrentTrialIndex] : null;
 
         public static bool IsPracticeTrial => CurrentTrial != null && CurrentTrial.isPractice;
+        /// <summary>The trial plays from a log (the human's, or a recorded bot's) rather than live bots.</summary>
+        public static bool IsReplayTrial(TuringTrialSpec s) => s != null && (s.source == TuringTrialSource.HumanLogPlayback || s.fromRecording);
+        /// <summary>Every main trial of this session is a replay (moments and loops apply only then, so trials stay alike).</summary>
+        public static bool SessionAllReplay { get; private set; }
+        /// <summary>The current trial's clip replays until the judge rates it.</summary>
+        private static bool _replayMissing;   // review: a replay whose files are gone plays on the normal clock, never loops
+        public static bool LoopActive => IsSessionActive && SessionAllReplay && !_replayMissing && ActiveConfig != null && ActiveConfig.loopUntilRated
+                                         && CurrentTrial != null && !CurrentTrial.isPractice && IsReplayTrial(CurrentTrial);
         public static bool IsBlindActive => IsSessionActive && ActiveConfig != null && ActiveConfig.blindHideIdentity && !IsPracticeTrial;
 
         public static void ClearBanner() => JustCompletedSummary = "";
@@ -583,6 +670,8 @@ namespace LR2.Game
 
             TuringLogMatchInfo logInfo = ResolveSourceMatchInfo(cfg);
             Queue = BuildQueue(ActiveConfig, logInfo);
+            SessionAllReplay = true;
+            foreach (var q in Queue) if (!q.isPractice && !IsReplayTrial(q)) SessionAllReplay = false;
             if (Queue.Length == 0)
             {
                 Debug.LogWarning("[LR2 Turing] No trials configured.");
@@ -677,6 +766,43 @@ namespace LR2.Game
             if (mains.Count == 0)
                 mains.Add(MakeSpec(TuringTrialSource.HumanBot, false, cfg.mainTrialSeconds, cfg.humanBotDifficulty));
 
+            // 12-11: bot trials from recorded matches, so every trial is a replay (loops, moments, nothing live vs replayed)
+            if (cfg.botTrials == TuringBotTrialSource.Recorded)
+            {
+                var recs = ScanBotRecordings(cfg);
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var sp in mains)
+                    if (sp.source != TuringTrialSource.HumanLogPlayback) UseRecording(sp, recs, used, hasLog ? logInfo.sceneName : "", mode);
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i].source != TuringTrialSource.HumanLogPlayback) UseRecording(list[i], recs, used, hasLog ? logInfo.sceneName : "", mode);
+            }
+            bool allReplay = true;
+            foreach (var sp in mains) if (!IsReplayTrial(sp)) allReplay = false;
+            if (allReplay)
+            {
+                // the same kinds of moment for every source: each source group walks the cycle from one shared offset
+                int offset = UnityEngine.Random.Range(0, TuringMoments.Cycle.Length);
+                var perGroup = new Dictionary<string, int>();
+                foreach (var sp in mains)
+                {
+                    string g = sp.source + "/" + sp.humanSubtype;
+                    perGroup.TryGetValue(g, out int k);
+                    perGroup[g] = k + 1;
+                    sp.moment = TuringMoments.ForIndex(cfg.moments, k + offset);
+                    sp.clipStartMode = TuringMoments.StartMode(cfg.moments);
+                }
+                for (int i = 0; i < list.Count; i++)
+                {
+                    list[i].moment = TuringMoments.ForIndex(cfg.moments, offset);
+                    list[i].clipStartMode = TuringMoments.StartMode(cfg.moments);
+                }
+            }
+            else if (cfg.botTrials == TuringBotTrialSource.Recorded)
+            {
+                Debug.LogWarning("[LR2 Turing] Some bot types have no recorded match, so they play live: moments and loops are off " +
+                                 "for this session (every trial must be shown the same way).");
+            }
+
             if (cfg.randomizeMainOrder && mains.Count > 1)
             {
                 for (int i = mains.Count - 1; i > 0; i--)
@@ -698,6 +824,126 @@ namespace LR2.Game
 
             for (int i = 0; i < list.Count; i++) list[i].trialIndex = i;
             return list.ToArray();
+        }
+
+        /// <summary>A recorded bot from a logged match (bench runs or the player's own matches).</summary>
+        public class BotRecording
+        {
+            public string matchDir, ticksCsvPath, eventsCsvPath, summaryCsvPath, metaJsonPath, sceneName, modeName, archetype;
+            public int botId, participantCount;
+            public float durationSeconds;
+            public bool fromBench;   // under a BotRecordings folder: a bench run of the current fit, copied with the build
+        }
+
+        /// <summary>HumanLike and HumanFitted run the same developer fit and both log as HumanLike, so they are one family.</summary>
+        private static bool IsHumanFamily(string archetype) =>
+            string.Equals(archetype, "HumanLike", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(archetype, "HumanFitted", StringComparison.OrdinalIgnoreCase);
+
+        private static string ArchetypeFor(TuringTrialSpec s) =>
+            s.source == TuringTrialSource.DumbBot ? "DumbRobotic"
+            : s.source == TuringTrialSource.LlmBot ? "LlmEnhanced"
+            : s.humanSubtype == HumanBotSubtype.Research ? "HumanLike" : "HumanFitted";
+
+        /// <summary>Recorded bots in every log folder: the bot-recordings folder (bench runs copied with the build), the
+        /// custom folder and the logs root (the player's own matches hold HumanLike, LLM and Dumb opponents).</summary>
+        public static List<BotRecording> ScanBotRecordings(TuringTestConfig cfg)
+        {
+            var list = new List<BotRecording>();
+            var roots = new List<string>();
+            void AddRoot(string r)
+            {
+                if (string.IsNullOrWhiteSpace(r)) return;
+                try { string f = Path.GetFullPath(r); if (Directory.Exists(f) && !roots.Contains(f)) roots.Add(f); } catch { }
+            }
+            string benchRoot = null;
+            try { if (cfg != null && !string.IsNullOrWhiteSpace(cfg.botRecordingsDir)) benchRoot = Path.GetFullPath(cfg.botRecordingsDir); } catch { }
+            AddRoot(cfg != null ? cfg.botRecordingsDir : null);
+            AddRoot(cfg != null ? cfg.customLogsDir : null);
+            AddRoot(ExperimentPaths.LogsRoot);
+#if UNITY_EDITOR
+            AddRoot(@"H:\Unity Projects\Builds\Lead Rush 2\Data\Logs");
+#endif
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string root in roots)
+            {
+                string[] metas;
+                try { metas = Directory.GetFiles(root, "Meta_*.json", SearchOption.AllDirectories); } catch { continue; }
+                foreach (string metaPath in metas)
+                {
+                    string dir = Path.GetDirectoryName(metaPath);
+                    if (string.IsNullOrEmpty(dir) || !seen.Add(dir)) continue;
+                    if (dir.IndexOf("TuringTests", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    try
+                    {
+                        string[] sums = Directory.GetFiles(dir, "Summary_*.csv"), ticks = Directory.GetFiles(dir, "Ticks_*.csv");
+                        if (sums.Length == 0 || ticks.Length == 0) continue;
+                        string[] evs = Directory.GetFiles(dir, "Events_*.csv");
+                        var lines = File.ReadAllLines(sums[0]);
+                        if (lines.Length < 2) continue;
+                        var h = lines[0].Split(',');
+                        int cId = Array.IndexOf(h, "participant_id"), cHum = Array.IndexOf(h, "is_human"), cArch = Array.IndexOf(h, "archetype");
+                        if (cId < 0 || cHum < 0 || cArch < 0) continue;
+                        var meta = JsonUtility.FromJson<MetaJsonStub>(File.ReadAllText(metaPath)) ?? new MetaJsonStub();
+                        int n = 0;
+                        for (int i = 1; i < lines.Length; i++) if (!string.IsNullOrWhiteSpace(lines[i])) n++;
+                        for (int i = 1; i < lines.Length; i++)
+                        {
+                            var c = lines[i].Split(',');
+                            if (c.Length <= Mathf.Max(cId, Mathf.Max(cHum, cArch)) || c[cHum].Trim() == "1") continue;
+                            if (!int.TryParse(c[cId].Trim(), out int pid)) continue;
+                            list.Add(new BotRecording
+                            {
+                                matchDir = dir, ticksCsvPath = ticks[0], eventsCsvPath = evs.Length > 0 ? evs[0] : "", summaryCsvPath = sums[0],
+                                metaJsonPath = metaPath, sceneName = string.IsNullOrEmpty(meta.scene) ? "LR2_Saltworks" : meta.scene,
+                                modeName = string.IsNullOrEmpty(meta.mode) ? "FreeForAll" : meta.mode, archetype = c[cArch].Trim(),
+                                botId = pid, participantCount = Mathf.Clamp(n, 2, 12),
+                                durationSeconds = meta.durationSeconds > 1f ? meta.durationSeconds : 120f,
+                                fromBench = dir.IndexOf("BotRecordings", StringComparison.OrdinalIgnoreCase) >= 0
+                                            || (benchRoot != null && dir.StartsWith(benchRoot, StringComparison.OrdinalIgnoreCase))
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+            return list;
+        }
+
+        /// <summary>Turns a bot trial into the replay of a recorded bot of that kind: same map and mode as the human log if
+        /// one exists, else same mode, else any; a bot is not reused while others are left.</summary>
+        private static void UseRecording(TuringTrialSpec sp, List<BotRecording> recs, HashSet<string> used, string scene, GameModeType mode)
+        {
+            string arch = ArchetypeFor(sp);
+            bool human = IsHumanFamily(arch);
+            // TOKEY FIT trials prefer the bench recordings of the current fit; Research trials prefer the player's own matches
+            bool wantBench = human && sp.humanSubtype != HumanBotSubtype.Research;
+            BotRecording pick = null;
+            for (int pref = 0; pref < 2 && pick == null; pref++)
+            for (int pass = 0; pass < 6 && pick == null; pass++)
+            {
+                var pool = recs.FindAll(r => (human ? IsHumanFamily(r.archetype) : string.Equals(r.archetype, arch, StringComparison.OrdinalIgnoreCase))
+                    && (pref == 1 || !human || r.fromBench == wantBench)
+                    && (pass >= 3 || !used.Contains(r.matchDir + "#" + r.botId))
+                    && (pass % 3 == 2 || ResolveGameMode(r.modeName) == mode)
+                    && (pass % 3 != 0 || string.IsNullOrEmpty(scene) || string.Equals(r.sceneName, scene, StringComparison.OrdinalIgnoreCase)));
+                if (pool.Count > 0) pick = pool[UnityEngine.Random.Range(0, pool.Count)];
+            }
+            if (pick == null) { Debug.LogWarning($"[LR2 Turing] No recorded {arch} bot found; that trial plays live."); return; }
+            used.Add(pick.matchDir + "#" + pick.botId);
+            sp.fromRecording = true;
+            sp.recordedArchetype = arch;
+            sp.logMatchDir = pick.matchDir;
+            sp.ticksCsvPath = pick.ticksCsvPath;
+            sp.eventsCsvPath = pick.eventsCsvPath;
+            sp.summaryCsvPath = pick.summaryCsvPath;
+            sp.metaJsonPath = pick.metaJsonPath;
+            sp.humanActorId = pick.botId;
+            sp.sceneName = pick.sceneName;
+            sp.mapIndex = ResolveMapIndex(pick.sceneName);
+            var m = ResolveGameMode(pick.modeName);
+            sp.mode = m == GameModeType.AimLab ? GameModeType.FreeForAll : m;
+            sp.participantCount = pick.participantCount;
         }
 
         public static string DescribeSource(TuringTrialSpec spec)
@@ -731,13 +977,16 @@ namespace LR2.Game
 
             ModeRuleConfig rc = LR2Session.LoadModeRules(template);
             rc.scoreLimit = 999;
-            rc.timeLimitSeconds = Mathf.Max(15f, spec.durationSeconds);
+            _replayMissing = IsReplayTrial(spec) && (string.IsNullOrEmpty(spec.ticksCsvPath) || !File.Exists(spec.ticksCsvPath));
+            if (_replayMissing) Debug.LogWarning($"[LR2 Turing] Replay files missing for trial {spec.trialIndex}: {spec.ticksCsvPath}");
+            // a looping trial ends when it is rated, not on the match clock
+            float limit = LoopActive ? spec.durationSeconds + 3600f : Mathf.Max(15f, spec.durationSeconds);
+            rc.timeLimitSeconds = limit;
             rc.respawnDelay = 1.5f;
             rc.spawnOrbs = false;
-            LR2Session.SaveModeRules(spec.mode, rc);
 
             SkirmishSetup.Bots.Clear();
-            if (spec.source != TuringTrialSource.HumanLogPlayback)
+            if (!IsReplayTrial(spec))
             {
                 int totalBots = Mathf.Clamp(spec.participantCount, 2, 12);
                 bool teams = spec.mode == GameModeType.TeamDeathmatch || spec.mode == GameModeType.CaptureTheFlag;
@@ -769,12 +1018,13 @@ namespace LR2.Game
             SkirmishSetup.BlindMode = !spec.isPractice && ActiveConfig != null && ActiveConfig.blindHideIdentity;
             SkirmishSetup.Active = true;
 
-            LR2Session.PrepareConfiguredMatch(template);
+            // review: the trial's rules (loop clock, score 999) are used for this match only, never kept as the player's
+            LR2Session.PrepareMatchWithTemporaryRules(template, spec.mode, rc);
             if (LR2Session.PendingSettings != null)
             {
                 LR2Session.PendingSettings.mode = spec.mode;
                 LR2Session.PendingSettings.countdownSeconds = 0f;
-                LR2Session.PendingSettings.timeLimitSeconds = Mathf.Max(15f, spec.durationSeconds);
+                LR2Session.PendingSettings.timeLimitSeconds = limit;
                 LR2Session.PendingSettings.scoreLimit = 999;
             }
 
@@ -819,6 +1069,12 @@ namespace LR2.Game
                 rating.trueDifficulty = spec.difficulty;
                 rating.trueLlmMode = spec.llmMode;
                 rating.correct = rating.guessedHuman == truthIsHuman;
+                rating.fromRecording = spec.fromRecording;
+                if (string.IsNullOrEmpty(rating.moment))
+                    rating.moment = !SessionAllReplay ? spec.clipStartMode.ToString()
+                        : spec.clipStartMode == TuringClipStartMode.Beginning ? "MATCH START"
+                        : spec.clipStartMode == TuringClipStartMode.Random ? "RANDOM"
+                        : TuringMoments.Shown(spec.moment, LR2.World.TelemetryMatchReplayer.Instance);
                 Ratings.Add(rating);
             }
 
@@ -903,11 +1159,11 @@ namespace LR2.Game
                 ExportedJsonPath = Path.Combine(SessionDirPath, $"TuringSummary_{tag}.json");
 
                 var sb = new StringBuilder();
-                sb.AppendLine("trial_index,blind_label,true_source,true_subtype,true_difficulty,true_llm_mode,guessed_human,correct,human_likeness_0_100,confidence_1_5,watched_seconds,cue_tags,notes");
+                sb.AppendLine("trial_index,blind_label,true_source,true_subtype,true_difficulty,true_llm_mode,guessed_human,correct,human_likeness_0_100,confidence_1_5,watched_seconds,cue_tags,notes,loop_passes,moment,from_recording");
                 foreach (var r in Ratings)
                 {
                     sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
-                        "{0},\"{1}\",{2},{3},{4},{5},{6},{7},{8:0.0},{9},{10:0.0},\"{11}\",\"{12}\"",
+                        "{0},\"{1}\",{2},{3},{4},{5},{6},{7},{8:0.0},{9},{10:0.0},\"{11}\",\"{12}\",{13},{14},{15}",
                         r.trialIndex,
                         EscapeCsv(r.blindLabel),
                         r.trueSource,
@@ -920,7 +1176,10 @@ namespace LR2.Game
                         r.confidence1to5,
                         r.watchedSeconds,
                         EscapeCsv(r.cueTags),
-                        EscapeCsv(r.notes)));
+                        EscapeCsv(r.notes),
+                        r.loopPasses,
+                        r.moment,
+                        r.fromRecording ? 1 : 0));
                 }
                 File.WriteAllText(ExportedCsvPath, sb.ToString(), new UTF8Encoding(true));
 

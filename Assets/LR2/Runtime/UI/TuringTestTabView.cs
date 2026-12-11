@@ -145,7 +145,7 @@ namespace LR2.UI
 
         private static float StepIn(float[] steps, float v, int d) => steps[Mathf.Clamp(Nearest(steps, v) + d, 0, steps.Length - 1)];
 
-        private const float SbsRowTop = 0.835f, SbsRowPitch = 0.0475f, SbsRowH = 0.040f;
+        private const float SbsRowTop = 0.835f, SbsRowPitch = 0.045f, SbsRowH = 0.038f;
 
         private void SbsHeader(RectTransform p, int col, int row, string text)
         {
@@ -199,18 +199,18 @@ namespace LR2.UI
                 int i = Mathf.Max(0, labels.FindIndex(x => string.Equals(x, _sbs.sessionFilter, StringComparison.OrdinalIgnoreCase)));
                 _sbs.sessionFilter = labels[Wrap(i + d, labels.Count)];
             });
-            SbsRow(pr, 0, 6, "CLIP STARTS", () => _sbs.clipStart == TuringClipStartMode.AutoAction ? "AT THE ACTION" : _sbs.clipStart == TuringClipStartMode.Beginning ? "AT MATCH START" : "RANDOM",
-                d => _sbs.clipStart = (TuringClipStartMode)Wrap((int)_sbs.clipStart + d, 3));
-            SbsRow(pr, 0, 7, "MAX PER MATCH", () => _sbs.maxPairsPerMatch <= 0 ? "NO LIMIT" : $"{_sbs.maxPairsPerMatch}",
+            SbsRow(pr, 0, 6, "MOMENTS", () => TuringMoments.Label(_sbs.moments), d => _sbs.moments = (TuringMomentMode)Wrap((int)_sbs.moments + d, 7));
+            SbsRow(pr, 0, 7, "MOMENT MUST FIT", () => _sbs.bothSameMoment ? "BOTH SIDES AT ONCE" : "EITHER SIDE", d => _sbs.bothSameMoment = !_sbs.bothSameMoment);
+            SbsRow(pr, 0, 8, "MAX PER MATCH", () => _sbs.maxPairsPerMatch <= 0 ? "NO LIMIT" : $"{_sbs.maxPairsPerMatch}",
                 d => _sbs.maxPairsPerMatch = Wrap(_sbs.maxPairsPerMatch + d, 7));
-            SbsRow(pr, 0, 8, "HUMAN'S SIDE", () => _sbs.sides == SbsSides.Random ? "RANDOM" : _sbs.sides == SbsSides.HumanLeft ? "ALWAYS LEFT (A)" : "ALWAYS RIGHT (B)",
+            SbsRow(pr, 0, 9, "HUMAN'S SIDE", () => _sbs.sides == SbsSides.Random ? "RANDOM" : _sbs.sides == SbsSides.HumanLeft ? "ALWAYS LEFT (A)" : "ALWAYS RIGHT (B)",
                 d => _sbs.sides = (SbsSides)Wrap((int)_sbs.sides + d, 3));
-            SbsHeader(pr, 0, 9, "WATCH MATCH (FULL REPLAY)");
-            SbsRow(pr, 0, 10, "START VIEW", () => _sbs.viewerStartView == 0 ? "CHASE" : _sbs.viewerStartView == 1 ? "EYE" : "FREE CAM",
+            SbsHeader(pr, 0, 10, "WATCH MATCH (FULL REPLAY)");
+            SbsRow(pr, 0, 11, "START VIEW", () => _sbs.viewerStartView == 0 ? "CHASE" : _sbs.viewerStartView == 1 ? "EYE" : "FREE CAM",
                 d => _sbs.viewerStartView = Wrap(_sbs.viewerStartView + d, 3));
-            SbsRow(pr, 0, 11, "CAMERA", () => _sbs.viewerFollowHuman ? "STAY ON THE HUMAN" : "AUTO DIRECTOR", d => _sbs.viewerFollowHuman = !_sbs.viewerFollowHuman);
-            SbsRow(pr, 0, 12, "START SPEED", () => $"{_sbs.viewerSpeed:0.##}x", d => _sbs.viewerSpeed = StepIn(ViewerSpeeds, _sbs.viewerSpeed, d));
-            SbsRow(pr, 0, 13, "HIT MARKERS", () => OnOff(_sbs.viewerHitMarkers), d => _sbs.viewerHitMarkers = !_sbs.viewerHitMarkers);
+            SbsRow(pr, 0, 12, "CAMERA", () => _sbs.viewerFollowHuman ? "STAY ON THE HUMAN" : "AUTO DIRECTOR", d => _sbs.viewerFollowHuman = !_sbs.viewerFollowHuman);
+            SbsRow(pr, 0, 13, "START SPEED", () => $"{_sbs.viewerSpeed:0.##}x", d => _sbs.viewerSpeed = StepIn(ViewerSpeeds, _sbs.viewerSpeed, d));
+            SbsRow(pr, 0, 14, "HIT MARKERS", () => OnOff(_sbs.viewerHitMarkers), d => _sbs.viewerHitMarkers = !_sbs.viewerHitMarkers);
 
             // ---- right: how it looks + judging
             SbsHeader(pr, 1, 0, "HOW IT LOOKS");
@@ -220,13 +220,14 @@ namespace LR2.UI
             SbsRow(pr, 1, 4, "NAME TAGS", () => _sbs.namesHidden ? "HIDDEN (SUBJECT_N)" : "REAL NAMES", d => _sbs.namesHidden = !_sbs.namesHidden);
             SbsRow(pr, 1, 5, "AUDIO STARTS ON", () => _sbs.audioPane == 0 ? "LEFT (A)" : "RIGHT (B)", d => _sbs.audioPane = 1 - _sbs.audioPane);
             SbsRow(pr, 1, 6, "PLAYBACK SPEED", () => $"{_sbs.playbackSpeed:0.##}x", d => _sbs.playbackSpeed = StepIn(SbsSpeeds, _sbs.playbackSpeed, d));
-            SbsHeader(pr, 1, 7, "JUDGING");
-            SbsRow(pr, 1, 8, "ANSWERS SHOWN", () => _sbs.reveal == SbsReveal.AtEnd ? "AT THE END" : "AFTER EACH", d => _sbs.reveal = (SbsReveal)Wrap((int)_sbs.reveal + d, 2));
-            SbsRow(pr, 1, 9, "CONFIDENCE", () => _sbs.askConfidence ? "ASK (1-5)" : "DON'T ASK", d => _sbs.askConfidence = !_sbs.askConfidence);
-            SbsRow(pr, 1, 10, "DECISION TIMER", () => _sbs.decisionSeconds <= 0f ? "NONE" : $"{_sbs.decisionSeconds:0} SEC",
+            SbsRow(pr, 1, 7, "MOMENT NAME", () => _sbs.showMoment ? "SHOWN" : "HIDDEN", d => _sbs.showMoment = !_sbs.showMoment);
+            SbsHeader(pr, 1, 8, "JUDGING");
+            SbsRow(pr, 1, 9, "ANSWERS SHOWN", () => _sbs.reveal == SbsReveal.AtEnd ? "AT THE END" : "AFTER EACH", d => _sbs.reveal = (SbsReveal)Wrap((int)_sbs.reveal + d, 2));
+            SbsRow(pr, 1, 10, "CONFIDENCE", () => _sbs.askConfidence ? "ASK (1-5)" : "DON'T ASK", d => _sbs.askConfidence = !_sbs.askConfidence);
+            SbsRow(pr, 1, 11, "DECISION TIMER", () => _sbs.decisionSeconds <= 0f ? "NONE" : $"{_sbs.decisionSeconds:0} SEC",
                 d => _sbs.decisionSeconds = StepIn(DecisionSteps, _sbs.decisionSeconds, d));
-            SbsRow(pr, 1, 11, "WHEN THE CLIP ENDS", () => _sbs.loopUntilPicked ? "REPLAY UNTIL YOU PICK" : "FREEZE, THEN PICK", d => _sbs.loopUntilPicked = !_sbs.loopUntilPicked);
-            SbsRow(pr, 1, 12, "F8 (DECIDE EARLY)", () => _sbs.freezeOnDecision ? "FREEZES THE CLIP" : "CLIP KEEPS PLAYING", d => _sbs.freezeOnDecision = !_sbs.freezeOnDecision);
+            SbsRow(pr, 1, 12, "WHEN THE CLIP ENDS", () => _sbs.loopUntilPicked ? "REPLAY UNTIL YOU PICK" : "FREEZE, THEN PICK", d => _sbs.loopUntilPicked = !_sbs.loopUntilPicked);
+            SbsRow(pr, 1, 13, "F8 (DECIDE EARLY)", () => _sbs.freezeOnDecision ? "FREEZES THE CLIP" : "CLIP KEEPS PLAYING", d => _sbs.freezeOnDecision = !_sbs.freezeOnDecision);
             var reset = IconBtn(pr, "back", "RESET TO DEFAULTS", 13f, () =>
             {
                 string dir = _sbs != null ? _sbs.customLogsDir : "";
@@ -234,12 +235,12 @@ namespace LR2.UI
                 ReplayStudio.SaveConfig(_sbs);
                 RefreshAll();
             }, ButtonBg, Dim);
-            float ry = SbsRowTop - 13 * SbsRowPitch;
+            float ry = SbsRowTop - 14 * SbsRowPitch;
             Anchor((RectTransform)reset.transform, 0.705f, ry, 0.975f, ry + SbsRowH);
 
             var total = Label(pr, "", 12.5f, Dim);
             total.textWrappingMode = TextWrappingModes.Normal;
-            Anchor(total.rectTransform, 0.025f, 0.150f, 0.975f, 0.205f);
+            Anchor(total.rectTransform, 0.025f, 0.135f, 0.975f, 0.195f);
             _refresh.Add(() =>
             {
                 if (total == null || _sbs == null) return;
@@ -249,7 +250,7 @@ namespace LR2.UI
                 total.text = $"~{_sbs.pairCount * _sbs.pairSeconds / 60f:0} MIN OF FOOTAGE (+ YOUR PICKS) · {longNote}";
             });
             var cancel = IconBtn(pr, "back", "CLOSE", 16f, () => _sbsModal.SetActive(false), ButtonBg, Text);
-            Anchor((RectTransform)cancel.transform, 0.025f, 0.035f, 0.33f, 0.130f);
+            Anchor((RectTransform)cancel.transform, 0.025f, 0.030f, 0.33f, 0.120f);
             var go = IconBtn(pr, "play", "START SIDE-BY-SIDE", 18f, () =>
             {
                 _sbs.customLogsDir = _cfg != null ? _cfg.customLogsDir ?? "" : "";
@@ -258,7 +259,7 @@ namespace LR2.UI
                 if (!ReplayStudio.IsActive && !string.IsNullOrEmpty(ReplayStudio.LastError)) { _toastText = ReplayStudio.LastError; RefreshAll(); }
                 else _sbsModal.SetActive(false);
             }, new Color(Purple.r, Purple.g, Purple.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
-            Anchor((RectTransform)go.transform, 0.36f, 0.035f, 0.975f, 0.130f);
+            Anchor((RectTransform)go.transform, 0.36f, 0.030f, 0.975f, 0.120f);
             var goLbl = go.GetComponentInChildren<TMP_Text>();
             if (goLbl != null) goLbl.color = new Color(0.05f, 0.05f, 0.05f);
             _sbsModal.SetActive(false);
@@ -387,44 +388,44 @@ namespace LR2.UI
             _logDetailsText = Label(detailBox.rectTransform, "", 13f, Text);
             Anchor(_logDetailsText.rectTransform, 0.020f, 0.06f, 0.980f, 0.94f);
 
-            // Clip Start & Sync Settings
-            RowStepper(pr, 0.642f, 0.706f, "CLIP START WINDOW",
-                () => ClipStartNames[Mathf.Clamp((int)_cfg.clipStartMode, 0, ClipStartNames.Length - 1)],
+            // 12-11: moments, bot source and looping (user: loop until rated; meaningful, comparable moments; all configurable)
+            RowStepper(pr, 0.642f, 0.706f, "MOMENTS",
+                () => TuringMoments.Label(_cfg.moments),
                 d =>
                 {
-                    _cfg.clipStartMode = (TuringClipStartMode)(((int)_cfg.clipStartMode + d + 3) % 3);
+                    _cfg.moments = (TuringMomentMode)(((int)_cfg.moments + d + 7) % 7);
+                    _cfg.clipStartMode = TuringMoments.StartMode(_cfg.moments);   // live-bot sessions use the old window rule
                     SaveAndRefresh("");
                 }, Accent);
 
-            RowStepper(pr, 0.568f, 0.632f, "MATCH SETTINGS SYNC",
-                () => _cfg.syncSettingsFromLog ? "SYNC FROM LOG" : "USE MANUAL BELOW",
-                _ => { _cfg.syncSettingsFromLog = !_cfg.syncSettingsFromLog; SaveAndRefresh(""); },
-                _cfg.syncSettingsFromLog ? Green : Text);
+            Stepper(pr, 0.030f, 0.568f, 0.495f, 0.632f,
+                () => _cfg.syncSettingsFromLog ? "MAP: SYNC FROM LOG" : "MAP: MANUAL BELOW",
+                _ => { _cfg.syncSettingsFromLog = !_cfg.syncSettingsFromLog; SaveAndRefresh(""); }, Green);
+            Stepper(pr, 0.505f, 0.568f, 0.970f, 0.632f,
+                () => _cfg.showMoment ? "MOMENT NAME: SHOWN" : "MOMENT NAME: HIDDEN",
+                _ => { _cfg.showMoment = !_cfg.showMoment; SaveAndRefresh(""); }, Text);
 
-            // Practice calibration block
-            var pracHead = Label(pr, "CALIBRATION PRACTICE PHASE (SHOWN LABELED BEFORE MAIN TEST)", 13f, Cyan, true);
+            var pracHead = Label(pr, "PRACTICE (LABELED) · BOT SOURCE · LOOPING", 13f, Cyan, true);
             Anchor(pracHead.rectTransform, 0.030f, 0.514f, 0.970f, 0.556f);
 
-            RowStepper(pr, 0.442f, 0.506f, "ENABLE PRACTICE",
-                () => _cfg.practiceEnabled ? "ON  (HUMAN -> DUMB)" : "OFF (SKIP TO BLIND)",
-                _ => { _cfg.practiceEnabled = !_cfg.practiceEnabled; SaveAndRefresh(""); },
-                _cfg.practiceEnabled ? Green : Red);
+            Stepper(pr, 0.030f, 0.442f, 0.495f, 0.506f,
+                () => _cfg.practiceEnabled ? "PRACTICE: ON" : "PRACTICE: OFF",
+                _ => { _cfg.practiceEnabled = !_cfg.practiceEnabled; SaveAndRefresh(""); }, Cyan);
+            Stepper(pr, 0.505f, 0.442f, 0.970f, 0.506f,
+                () => _cfg.botTrials == TuringBotTrialSource.Recorded ? "BOTS: RECORDED (REPLAYED)" : "BOTS: LIVE",
+                _ => { _cfg.botTrials = _cfg.botTrials == TuringBotTrialSource.Recorded ? TuringBotTrialSource.Live : TuringBotTrialSource.Recorded; SaveAndRefresh(""); }, Accent);
 
-            RowStepper(pr, 0.368f, 0.432f, "PRACTICE HUMAN LOG",
-                () => $"{_cfg.practiceHumanSeconds:0} SEC",
-                d =>
-                {
-                    _cfg.practiceHumanSeconds = Mathf.Clamp(_cfg.practiceHumanSeconds + d * 15f, 15f, 300f);
-                    SaveAndRefresh("");
-                }, Cyan);
+            Stepper(pr, 0.030f, 0.368f, 0.495f, 0.432f,
+                () => $"PRACTICE HUMAN: {_cfg.practiceHumanSeconds:0} SEC",
+                d => { _cfg.practiceHumanSeconds = Mathf.Clamp(_cfg.practiceHumanSeconds + d * 15f, 15f, 300f); SaveAndRefresh(""); }, Cyan);
+            Stepper(pr, 0.505f, 0.368f, 0.970f, 0.432f,
+                () => $"PRACTICE DUMB: {_cfg.practiceDumbSeconds:0} SEC",
+                d => { _cfg.practiceDumbSeconds = Mathf.Clamp(_cfg.practiceDumbSeconds + d * 15f, 15f, 300f); SaveAndRefresh(""); }, Red);
 
-            RowStepper(pr, 0.294f, 0.358f, "PRACTICE DUMB BOT",
-                () => $"{_cfg.practiceDumbSeconds:0} SEC",
-                d =>
-                {
-                    _cfg.practiceDumbSeconds = Mathf.Clamp(_cfg.practiceDumbSeconds + d * 15f, 15f, 300f);
-                    SaveAndRefresh("");
-                }, Red);
+            RowStepper(pr, 0.294f, 0.358f, "WHEN A CLIP ENDS",
+                () => _cfg.botTrials != TuringBotTrialSource.Recorded ? "ENDS (LOOP NEEDS RECORDED BOTS)"
+                    : _cfg.loopUntilRated ? "REPLAYS UNTIL RATED" : "ENDS, THEN RATE",
+                _ => { _cfg.loopUntilRated = !_cfg.loopUntilRated; SaveAndRefresh(""); }, Green);
 
             // Manual / Fallback section cleanly framed below
             var fbBox = Img(pr, "FallbackBox", SubCard);

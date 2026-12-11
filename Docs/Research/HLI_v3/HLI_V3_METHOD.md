@@ -447,6 +447,16 @@ The player's pans fall into four styles. These are their shares by pan size:
 
 Scripts and per-pan tables: `pan_shape.py`, `human_pans.csv`, `bot_pans.csv`. They are in the session scratchpad, not the repo; the numbers above are the record.
 
+A read-only review (claude-sonnet-5-5) before the build changed four things:
+- Styled pans are not time-warped again by the old random skew. The player's curves already hold their own timing, and the skew moved the peak speed 20-40 % off the drawn one.
+- After a corrective-style pan, the old post-pan correction is not rolled, so the second sub-movement is not counted twice.
+- The pitch wobble is clamped to the pitch limits (-30 to 40 deg).
+- The style roll is scaled by the row sum; the 30-90 deg row is rounded to 0.99.
+
+Two effects are left as they are:
+- A styled pan never takes the old dual-sub-movement shape. At `panStyleMix 1` the corrective style (22 %) replaces it.
+- The second swipe of a split pan rolls its style from its own size, which leans slightly toward the small-pan shares.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

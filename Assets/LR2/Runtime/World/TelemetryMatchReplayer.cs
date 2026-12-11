@@ -246,6 +246,7 @@ namespace LR2.World
         {
             float minT = 0f, maxT = spec.durationSeconds;
             var focalActionTimes = new List<float>();
+            var subjEvents = new List<SubjEvent>();   // 12-11 moments: combat events by or on the watched subjects
 
             if (!string.IsNullOrEmpty(spec.eventsCsvPath) && File.Exists(spec.eventsCsvPath))
             {
@@ -258,6 +259,7 @@ namespace LR2.World
                         int iTime = Array.IndexOf(hdr, "match_time");
                         int iType = Array.IndexOf(hdr, "event_type");
                         int iActor = Array.IndexOf(hdr, "actor_id");
+                        int iTarget = Array.IndexOf(hdr, "target_id");
                         float firstT = -1f, lastT = 0f;
                         while (!sr.EndOfStream)
                         {
@@ -274,6 +276,19 @@ namespace LR2.World
                                 string et = cols[iType].Trim();
                                 if (et == "SHOT" || et == "HIT" || et == "KILL" || et == "GRENADE_THROW")
                                     focalActionTimes.Add(t);
+                            }
+                            if (iType >= 0 && iActor >= 0 && cols.Length > iType)
+                            {
+                                string et = cols[iType].Trim();
+                                int k = et == "SHOT" ? 0 : et == "HIT" ? 1 : et == "KILL" ? 2 : et == "GRENADE_THROW" ? 3 : -1;
+                                if (k >= 0)
+                                {
+                                    int.TryParse(cols[iActor], out int ea);
+                                    int etg = -1;
+                                    if (iTarget >= 0 && iTarget < cols.Length) int.TryParse(cols[iTarget], out etg);
+                                    if (IsSubject(spec, ea) || ((k == 1 || k == 2) && IsSubject(spec, etg)))
+                                        subjEvents.Add(new SubjEvent { t = t, kind = k, actor = ea, target = etg });
+                                }
                             }
                         }
                         if (firstT >= 0f) minT = firstT;
@@ -295,6 +310,10 @@ namespace LR2.World
                 _clipStartT = UnityEngine.Random.Range(minT, availMaxStart);
                 return;
             }
+
+            // 12-11 moments: a chosen kind of window (gunfight / intense / calm), scored for the watched subject(s)
+            if (spec.moment != TuringMoment.Busiest && PickMomentWindow(spec, subjEvents, minT, availMaxStart)) return;
+            ChosenMoment = TuringMoment.Busiest;
 
             // AutoAction: find window starting inside [minT, availMaxStart] maximizing combat events over the clip duration.
             if (focalActionTimes.Count == 0)
@@ -327,6 +346,114 @@ namespace LR2.World
                 var good = starts.FindAll(w => w.n >= Mathf.CeilToInt(bestCount * 0.6f));
                 if (good.Count > 0) _clipStartT = good[UnityEngine.Random.Range(0, good.Count)].s;
             }
+        }
+
+        private struct SubjEvent { public float t; public int kind, actor, target; }   // kind: 0 shot, 1 hit, 2 kill, 3 grenade
+
+        /// <summary>The kind of moment the clip shows, and whether a window of that kind was found (false: the closest one).</summary>
+        public TuringMoment ChosenMoment { get; private set; } = TuringMoment.Busiest;
+        public bool MomentFits { get; private set; } = true;
+
+        private bool IsSubject(TuringTrialSpec spec, int id) =>
+            id > 0 && (spec.sideBySide ? id == spec.pairLeftActorId || id == spec.pairRightActorId : id == FocalActorId);
+
+        /// <summary>
+        /// 12-11 (user: "pick meaningful moments, and moments that are similar for both bot and the player: gunfight, intense
+        /// moments, slow moments"). Every 0.5 s start is scored per subject from the logged events: GUNFIGHT = a fight that
+        /// starts a few seconds in (own shots plus hits given or taken); INTENSE = the most combat (hits, kills, damage taken,
+        /// deaths, grenades); CALM = no shots, no damage, no death, alive throughout. Side by side, a window must fit both
+        /// soldiers (the lower of the two scores) when bothSameMoment, else either. A random window among the good ones keeps
+        /// repeated clips from one match apart. Returns false (old choice) if no window scores at all.
+        /// </summary>
+        private bool PickMomentWindow(TuringTrialSpec spec, List<SubjEvent> ev, float minT, float maxStart)
+        {
+            ChosenMoment = spec.moment;
+            MomentFits = true;
+            var subs = new List<int>();
+            if (spec.sideBySide) { if (spec.pairLeftActorId > 0) subs.Add(spec.pairLeftActorId); if (spec.pairRightActorId > 0) subs.Add(spec.pairRightActorId); }
+            else if (FocalActorId > 0) subs.Add(FocalActorId);
+            if (subs.Count == 0) return false;
+            ev.Sort((a, b) => a.t.CompareTo(b.t));
+            float L = _clipDuration;
+            var starts = new List<float>();
+            for (float st = minT; st <= maxStart + 0.001f; st += 0.5f) starts.Add(st);
+            if (starts.Count == 0) starts.Add(minT);
+            var both = new float[starts.Count];
+            var either = new float[starts.Count];
+            for (int w = 0; w < starts.Count; w++)
+            {
+                float lo = starts[w], hi = lo + L;
+                float mn = float.MaxValue, sum = 0f;
+                foreach (int id in subs)
+                {
+                    int shots = 0, hits = 0, kills = 0, taken = 0, died = 0, nades = 0;
+                    float firstFight = -1f, lastDeathBefore = -999f;
+                    foreach (var e in ev)
+                    {
+                        if (e.kind == 2 && e.target == id && e.t <= lo && e.t > lastDeathBefore) lastDeathBefore = e.t;
+                        if (e.t < lo - (spec.moment == TuringMoment.Calm ? 2f : 0f) || e.t > hi) continue;
+                        bool inWin = e.t >= lo;
+                        if (e.actor == id)
+                        {
+                            if (e.kind == 0) shots++;   // calm also looks 2 s back: no shots just before the clip
+                            else if (e.kind == 1 && inWin) hits++;
+                            else if (e.kind == 2 && inWin) kills++;
+                            else if (e.kind == 3 && inWin) nades++;
+                            if (inWin && e.kind <= 1 && firstFight < 0f) firstFight = e.t - lo;
+                        }
+                        if (e.target == id && (e.kind == 1 || e.kind == 2))
+                        {
+                            if (e.kind == 1) taken++; else died++;
+                            if (inWin && firstFight < 0f) firstFight = e.t - lo;
+                        }
+                    }
+                    float sc;
+                    switch (spec.moment)
+                    {
+                        case TuringMoment.Gunfight:
+                            bool fight = shots >= 2 && (hits + taken) >= 1;
+                            // the fight should start 1-6 s in, so the clip shows the lead-up and the whole exchange
+                            float lead = firstFight < 0f ? 0f : firstFight < 1f ? 0.4f : firstFight <= 6f ? 1f : firstFight <= 0.45f * L ? 0.6f : 0.2f;
+                            sc = fight ? (1f + 0.15f * Mathf.Min(hits + taken + 2 * kills, 10)) * lead : 0f;
+                            break;
+                        case TuringMoment.Intense:
+                            sc = 0.15f * shots + hits + 3f * kills + 0.8f * taken + 2f * died + nades;
+                            break;
+                        default:   // calm: no shots, no damage either way, alive throughout and not just respawned
+                            bool calm = shots == 0 && hits == 0 && kills == 0 && taken == 0 && died == 0 && lo - lastDeathBefore > 4f;
+                            sc = calm ? 1f : 0f;
+                            break;
+                    }
+                    mn = Mathf.Min(mn, sc);
+                    sum += sc;
+                }
+                both[w] = mn;
+                either[w] = sum / subs.Count;
+            }
+            float[] use = spec.bothSameMoment ? both : either;
+            float best = 0f;
+            foreach (float v in use) best = Mathf.Max(best, v);
+            if (best <= 0f && spec.bothSameMoment) { use = either; foreach (float v in use) best = Mathf.Max(best, v); MomentFits = false; }
+            if (best <= 0f)
+            {
+                MomentFits = false;
+                if (spec.moment != TuringMoment.Calm) return false;
+                // no calm window at all: the one with the least combat
+                float least = float.MaxValue; int li = 0;
+                for (int w = 0; w < starts.Count; w++)
+                {
+                    int n = 0;
+                    foreach (var e in ev) if (e.t >= starts[w] && e.t <= starts[w] + L) n++;
+                    if (n < least) { least = n; li = w; }
+                }
+                _clipStartT = starts[li];
+                return true;
+            }
+            float keep = spec.moment == TuringMoment.Intense ? 0.85f : spec.moment == TuringMoment.Gunfight ? 0.6f : 1f;
+            var good = new List<int>();
+            for (int w = 0; w < use.Length; w++) if (use[w] >= keep * best) good.Add(w);
+            _clipStartT = starts[good[UnityEngine.Random.Range(0, good.Count)]];
+            return true;
         }
 
         private void LoadTicksWindow(TuringTrialSpec spec)

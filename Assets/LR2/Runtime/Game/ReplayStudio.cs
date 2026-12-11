@@ -31,7 +31,10 @@ namespace LR2.Game
         public bool includeLlm = true;
         public bool includeDumb = true;
         public string sessionFilter = "";         // "" = every session folder; else one session label (e.g. 6_Tokey_nda4)
-        public TuringClipStartMode clipStart = TuringClipStartMode.AutoAction;
+        public TuringClipStartMode clipStart = TuringClipStartMode.AutoAction;   // superseded by moments (kept for old saves)
+        public TuringMomentMode moments = TuringMomentMode.AllInTurn;            // gunfight / intense / calm / all in turn ...
+        public bool bothSameMoment = true;        // both soldiers in that kind of moment at once (else either)
+        public bool showMoment = true;            // name the kind of moment on screen
         public int maxPairsPerMatch = 2;          // 0 = no limit
         // ---- how it is shown
         public SbsView view = SbsView.Eye;
@@ -76,6 +79,7 @@ namespace LR2.Game
         public string botArchetype = "";
         public bool humanOnLeft;
         public float seconds;
+        public TuringMoment moment = TuringMoment.Busiest;
         public List<SideBySideSegment> segments = new List<SideBySideSegment>();
         public string MatchLabel => segments.Count == 0 ? "" : segments[0].sessionLabel + "/" + segments[0].matchLabel + (segments.Count > 1 ? $" +{segments.Count - 1}" : "");
     }
@@ -95,6 +99,7 @@ namespace LR2.Game
         public float watchedSeconds;
         public float decideSeconds;
         public int loops;                          // times the showcase was replayed before the pick
+        public string moment = "";
     }
 
     /// <summary>
@@ -118,6 +123,8 @@ namespace LR2.Game
         /// <summary>Seconds of the current showcase already watched in its earlier segments.</summary>
         public static float WatchedBeforeSegment { get; private set; }
         public static float FirstSegmentStartT { get; private set; } = -1f;
+        /// <summary>Review: the moment the pair's first clip really showed (set on its first play, kept across loops).</summary>
+        public static string ShownMoment = "";
         /// <summary>Loop pass of the current showcase (0 = first play). Carried with the pick state across scene loads.</summary>
         public static int LoopPass { get; private set; }
         public static int LoopPick = -1, LoopConfidence = 3;
@@ -138,7 +145,15 @@ namespace LR2.Game
             try
             {
                 string json = PlayerPrefs.GetString(ConfigPrefKey, "");
-                if (!string.IsNullOrEmpty(json)) return Sanitize(JsonUtility.FromJson<SideBySideConfig>(json));
+                if (!string.IsNullOrEmpty(json))
+                {
+                    var c = JsonUtility.FromJson<SideBySideConfig>(json);
+                    // review: a save from before moments existed keeps its clip-start choice
+                    if (c != null && json.IndexOf("\"moments\"", StringComparison.Ordinal) < 0)
+                        c.moments = c.clipStart == TuringClipStartMode.Beginning ? TuringMomentMode.MatchStart
+                                  : c.clipStart == TuringClipStartMode.Random ? TuringMomentMode.Random : TuringMomentMode.AllInTurn;
+                    return Sanitize(c);
+                }
             }
             catch { }
             return new SideBySideConfig();
@@ -162,6 +177,7 @@ namespace LR2.Game
             c.decisionSeconds = Mathf.Clamp(c.decisionSeconds, 0f, 120f);
             c.viewerStartView = Mathf.Clamp(c.viewerStartView, 0, 2);
             c.viewerSpeed = Mathf.Clamp(c.viewerSpeed, 0.25f, 4f);
+            if (!Enum.IsDefined(typeof(TuringMomentMode), c.moments)) c.moments = TuringMomentMode.AllInTurn;
             c.sessionFilter ??= "";
             c.customLogsDir ??= "";
             if (!c.includeHumanLike && !c.includeLlm && !c.includeDumb) c.includeHumanLike = true;
@@ -279,7 +295,11 @@ namespace LR2.Game
                 }
             }
             Shuffle(pairs);
-            for (int i = 0; i < pairs.Count; i++) pairs[i].index = i;
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                pairs[i].index = i;
+                pairs[i].moment = TuringMoments.ForIndex(cfg.moments, i);
+            }
             return pairs;
         }
 
@@ -347,7 +367,9 @@ namespace LR2.Game
             spec.pairLeftActorId = p.humanOnLeft ? g.humanId : g.botId;
             spec.pairRightActorId = p.humanOnLeft ? g.botId : g.humanId;
             spec.durationSeconds = g.seconds;
-            spec.clipStartMode = Config.clipStart;
+            spec.clipStartMode = TuringMoments.StartMode(Config.moments);
+            spec.moment = p.moment;
+            spec.bothSameMoment = Config.bothSameMoment;
             spec.fixedClipStartT = g.startT;
             spec.blindLabel = $"SHOWCASE {p.index + 1}/{Pairs.Count}";
             Launch(spec);
@@ -404,7 +426,8 @@ namespace LR2.Game
                 clipStartT = FirstSegmentStartT >= 0f ? FirstSegmentStartT : clipStartT,
                 watchedSeconds = WatchedBeforeSegment + watchedSeconds,
                 decideSeconds = decideSeconds,
-                loops = LoopPass
+                loops = LoopPass,
+                moment = string.IsNullOrEmpty(ShownMoment) ? MomentLabel(p) : ShownMoment
             });
             PairIndex++;
             SegmentIndex = 0;
@@ -421,6 +444,14 @@ namespace LR2.Game
             return false;
         }
 
+        /// <summary>What the showcase shows: GUNFIGHT, CALM ... (or MATCH START / RANDOM).</summary>
+        public static string MomentLabel(SideBySidePair p)
+        {
+            if (p == null) return "";
+            var m = Config.moments;
+            return m == TuringMomentMode.MatchStart || m == TuringMomentMode.Random ? TuringMoments.Label(m) : TuringMoments.Label(p.moment);
+        }
+
         public static void Export()
         {
             try
@@ -430,7 +461,7 @@ namespace LR2.Game
                 string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
                 string path = Path.Combine(dir, $"SideBySide_{stamp}.csv");
                 var sb = new StringBuilder();
-                sb.AppendLine("pair,match,bot_archetype,human_side,picked_side,answered,correct,confidence,clip_start_s,watched_s,decide_s,pair_seconds,segments,loops");
+                sb.AppendLine("pair,match,bot_archetype,human_side,picked_side,answered,correct,confidence,clip_start_s,watched_s,decide_s,pair_seconds,segments,loops,moment");
                 foreach (var r in Results)
                 {
                     var p = r.pairIndex < Pairs.Count ? Pairs[r.pairIndex] : null;
@@ -441,7 +472,7 @@ namespace LR2.Game
                         r.decideSeconds.ToString("0.0", CultureInfo.InvariantCulture),
                         (p != null ? p.seconds : 0f).ToString("0", CultureInfo.InvariantCulture),
                         (p != null ? p.segments.Count : 0).ToString(CultureInfo.InvariantCulture),
-                        r.loops.ToString(CultureInfo.InvariantCulture)));
+                        r.loops.ToString(CultureInfo.InvariantCulture), r.moment));
                 }
                 File.WriteAllText(path, sb.ToString());
                 File.WriteAllText(Path.ChangeExtension(path, ".config.json"), JsonUtility.ToJson(Config, true));
@@ -485,6 +516,7 @@ namespace LR2.Game
 
         private static void ClearLoopState()
         {
+            ShownMoment = "";
             LoopPass = 0;
             LoopPick = -1;
             LoopConfidence = 3;
@@ -533,7 +565,6 @@ namespace LR2.Game
             rc.timeLimitSeconds = limit;
             rc.respawnDelay = 1.5f;
             rc.spawnOrbs = false;
-            LR2Session.SaveModeRules(spec.mode, rc);
 
             SkirmishSetup.Bots.Clear();
             LLMCommanderConfig.ExperimentModeOverride = LlmIntegrationMode.Off;
@@ -543,7 +574,7 @@ namespace LR2.Game
             SkirmishSetup.BlindMode = Mode == ReplayStudioMode.SideBySide && Config.namesHidden;
             SkirmishSetup.Active = true;
 
-            LR2Session.PrepareConfiguredMatch(template);
+            LR2Session.PrepareMatchWithTemporaryRules(template, spec.mode, rc);   // review: never kept as the player's rules
             if (LR2Session.PendingSettings != null)
             {
                 LR2Session.PendingSettings.mode = spec.mode;

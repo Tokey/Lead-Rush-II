@@ -302,6 +302,8 @@ namespace LR2.AI
         // B206: roaming look-around ("scan") state, see HumanBehaviorProfile.scanLook
         private bool _scanActive, _scanMoving, _scanSplitPending;
         private float _scanMoveStart, _scanMoveDur, _scanFromYaw, _scanToYaw, _scanFromPitch, _scanToPitch, _scanMoveBow, _scanMoveSkew = 1f;
+        private int _scanStyle = -1;          // 12-11 pan style (-1 = the old minimum-jerk bell)
+        private float _scanU, _scanRateN, _scanWobbleAmp, _scanWobbleCycles, _scanWobblePhase;
         private float _scanAnchorYaw, _scanRestUntil, _scanNextPanAt, _scanNextBehindAt, _scanBehindHoldUntil, _scanLookPitch;
         private float _scanSplitYaw, _scanSplitPitch;
         private Vector3 _scanLookPoint;
@@ -390,6 +392,70 @@ namespace LR2.AI
             e1 = Random.Range(0.5f, 0.7f);
             w1 = Random.Range(0.55f, Mathf.Min(0.8f, 1.1f * e1));
             o2 = e1 * Random.Range(0.55f, 0.85f);
+        }
+
+        // 12-11 pan styles (HumanBehaviorProfile.panStyleMix): the player's median normalised speed curve of each style,
+        // 11 points over the pan, from 3211 roaming pans (Docs/Research/HLI_v3/HLI_V3_METHOD.md, "Pan shape").
+        private static readonly float[][] PanStyleSpeed =
+        {
+            new[] { 0f, .15f, .37f, .64f, .82f, .86f, .81f, .62f, .37f, .15f, 0f },   // smooth
+            new[] { 0f, .32f, .57f, .64f, .57f, .49f, .49f, .53f, .53f, .33f, 0f },   // corrective (a second sub-movement)
+            new[] { 0f, .24f, .43f, .58f, .66f, .64f, .64f, .57f, .41f, .16f, 0f },   // abrupt
+            new[] { 0f, .14f, .38f, .68f, .86f, .93f, .81f, .55f, .27f, .09f, 0f },   // snap
+        };
+        // the player's style shares by pan size (< 30, 30-90, > 90 deg): smooth, corrective, abrupt, snap
+        private static readonly float[][] PanStyleShare =
+        {
+            new[] { .63f, .10f, .23f, .04f },
+            new[] { .49f, .25f, .09f, .16f },
+            new[] { .64f, .25f, .05f, .06f },
+        };
+        private const int PanCdfN = 100;
+        private static float[][] _panStyleCdf;
+        private static float[] _panStylePeak;   // peak speed / mean speed of each curve (1.875 for minimum jerk)
+
+        private static void EnsurePanStyleTables()
+        {
+            if (_panStyleCdf != null) return;
+            _panStyleCdf = new float[PanStyleSpeed.Length][];
+            _panStylePeak = new float[PanStyleSpeed.Length];
+            for (int k = 0; k < PanStyleSpeed.Length; k++)
+            {
+                var v = PanStyleSpeed[k];
+                var cdf = new float[PanCdfN + 1];
+                float acc = 0f, prev = 0f, peak = 0f;
+                for (int i = 0; i <= PanCdfN; i++)
+                {
+                    float x = i * 10f / PanCdfN;
+                    int j = Mathf.Min(9, (int)x);
+                    float sp = Mathf.Lerp(v[j], v[j + 1], x - j);
+                    peak = Mathf.Max(peak, sp);
+                    if (i > 0) acc += 0.5f * (sp + prev) / PanCdfN;
+                    cdf[i] = acc;
+                    prev = sp;
+                }
+                for (int i = 0; i <= PanCdfN; i++) cdf[i] /= Mathf.Max(1e-6f, acc);
+                _panStyleCdf[k] = cdf;
+                _panStylePeak[k] = peak / Mathf.Max(1e-6f, acc);
+            }
+        }
+
+        private static float PanStyleS(int style, float u)
+        {
+            var cdf = _panStyleCdf[style];
+            float x = Mathf.Clamp01(u) * PanCdfN;
+            int i = Mathf.Min(PanCdfN - 1, (int)x);
+            return Mathf.Lerp(cdf[i], cdf[i + 1], x - i);
+        }
+
+        private static int RollPanStyle(float size)
+        {
+            var sh = PanStyleShare[size < 30f ? 0 : size <= 90f ? 1 : 2];
+            float sum = 0f;
+            for (int k = 0; k < sh.Length; k++) sum += sh[k];
+            float r = Random.value * sum, c = 0f;   // rows are rounded shares; scale so they always sum to 1
+            for (int k = 0; k < sh.Length; k++) { c += sh[k]; if (r < c) return k; }
+            return 0;
         }
 
         private static float MinJerk(float x)
@@ -2183,8 +2249,27 @@ namespace LR2.AI
             // the player's main sequence, one curve from 2.7 deg corrections to 90 deg pans: peak = 22.4 * size^0.67 deg/s
             float pv = fit.scanMainSeqK * Mathf.Pow(dist, fit.scanMainSeqExp) * Mathf.Exp((isPan ? fit.scanPanPeakVelSigma : 0.4f) * Gauss());
             pv = Mathf.Clamp(pv * (sprintScan ? 0.85f : 1f) * (Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);
-            _scanMoveDur = Mathf.Clamp(1.875f * dist / pv, 0.04f, 0.9f);
-            _scanDual = isPan && fit.flickDualProb > 0f && dist >= 5f && Random.value < fit.flickDualProb * Mathf.Clamp01((dist - 4f) / 20f)
+            // 12-11: a pan takes one of the player's styles; its curve sets the duration that keeps the drawn peak speed
+            _scanStyle = -1;
+            _scanU = 0f;
+            _scanRateN = 0f;
+            _scanWobbleAmp = 0f;
+            float peakK = 1.875f;
+            if (isPan && fit.panStyleMix > 0f && Random.value < fit.panStyleMix)
+            {
+                EnsurePanStyleTables();
+                _scanStyle = RollPanStyle(dist);
+                peakK = _panStylePeak[_scanStyle];
+                if (_scanStyle == 1) pv = Mathf.Max(12f, pv * fit.panCorrectiveSpeed);
+                if (fit.panPitchWobbleFrac > 0f)
+                {
+                    _scanWobbleAmp = (Random.value < 0.5f ? -1f : 1f) * fit.panPitchWobbleFrac * dist * Mathf.Clamp(Mathf.Exp(0.5f * Gauss()), 0.3f, 3f);
+                    _scanWobbleCycles = Random.Range(0.8f, 2f);
+                    _scanWobblePhase = Random.Range(0f, 2f * Mathf.PI);
+                }
+            }
+            _scanMoveDur = Mathf.Clamp(peakK * dist / pv, 0.04f, 0.9f);
+            _scanDual = _scanStyle < 0 && isPan && fit.flickDualProb > 0f && dist >= 5f && Random.value < fit.flickDualProb * Mathf.Clamp01((dist - 4f) / 20f)
                         && pv * 1.25f <= 0.85f * (Soldier != null ? Mathf.Max(90f, Soldier.maxBotTurnSpeed) : 720f);
             if (_scanDual) RollDualSubmoves(out _scanSubW1, out _scanSubE1, out _scanSubO2);
             _scanMoveStart = now;
@@ -2259,16 +2344,31 @@ namespace LR2.AI
             }
             if (_scanMoving)
             {
-                float u = Mathf.Clamp01((now - _scanMoveStart) / Mathf.Max(0.02f, _scanMoveDur));
-                float uw = Mathf.Pow(u, _scanMoveSkew);
-                float s = uw * uw * uw * (10f + uw * (-15f + 6f * uw));
+                float u;
+                if (_scanStyle >= 0 && fit.panRateNoise > 0f)
+                {
+                    // speed noise inside the pan: the pan's clock runs at an AR(1)-jittered rate, so it still lands where aimed
+                    float rk = Mathf.Exp(-dt / Mathf.Max(0.01f, fit.panRateNoiseTauSec));
+                    _scanRateN = rk * _scanRateN + Mathf.Sqrt(Mathf.Max(0f, 1f - rk * rk)) * fit.panRateNoise * Gauss();
+                    _scanU += dt * Mathf.Clamp(1f + _scanRateN, 0.3f, 1.8f) / Mathf.Max(0.02f, _scanMoveDur);
+                    u = Mathf.Clamp01(_scanU);
+                }
+                else u = Mathf.Clamp01((now - _scanMoveStart) / Mathf.Max(0.02f, _scanMoveDur));
+                // the player's style curves already hold their own timing asymmetry, so they are not skewed again
+                float uw = _scanStyle >= 0 ? u : Mathf.Pow(u, _scanMoveSkew);
+                float s = _scanStyle >= 0 ? PanStyleS(_scanStyle, uw) : uw * uw * uw * (10f + uw * (-15f + 6f * uw));
                 if (_scanDual)
                     s = _scanSubW1 * MinJerk(uw / _scanSubE1) + (1f - _scanSubW1) * MinJerk((uw - _scanSubO2) / (1f - _scanSubO2));
                 float dYaw = _scanToYaw - _scanFromYaw, dPit = _scanToPitch - _scanFromPitch;
                 float len = Mathf.Max(0.001f, Mathf.Sqrt(dYaw * dYaw + dPit * dPit));
                 float bow = _scanMoveBow * Mathf.Sin(Mathf.PI * s);
+                float wobble = _scanWobbleAmp != 0f
+                    ? _scanWobbleAmp * Mathf.Sin(2f * Mathf.PI * _scanWobbleCycles * u + _scanWobblePhase) * Mathf.Sin(Mathf.PI * u)
+                    : 0f;
                 yawStep = Mathf.DeltaAngle(curYaw, _scanFromYaw + dYaw * s - dPit / len * bow);
-                pitchStep = (_scanFromPitch + dPit * s + dYaw / len * bow) - curPitch;
+                float pitchGoal = _scanFromPitch + dPit * s + dYaw / len * bow;
+                if (wobble != 0f) pitchGoal = Mathf.Clamp(pitchGoal + wobble, -30f, 40f);
+                pitchStep = pitchGoal - curPitch;
                 if (u >= 1f)
                 {
                     _scanMoving = false;
@@ -2276,7 +2376,8 @@ namespace LR2.AI
                     else
                     {
                         // v3i05: a pan that landed off is corrected 50-120 ms later (player 0.64 secondary peaks per pan)
-                        if (_scanMoveIsPan && Random.value < fit.scanPostPanCorrProb)
+                        // a corrective-style pan already made its second sub-movement inside the pan
+                        if (_scanMoveIsPan && _scanStyle != 1 && Random.value < fit.scanPostPanCorrProb)
                             _scanCorrPending = Random.value < fit.scanSecondCorrProb ? 2 : 1;
                         if (_scanCorrPending > 0) _scanRestUntil = now + Random.Range(0.05f, 0.12f);
                         else BeginScanRest(fit, now);

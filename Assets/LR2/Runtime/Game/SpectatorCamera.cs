@@ -224,7 +224,8 @@ namespace LR2.Game
 
             if (input)
             {
-                if ((turingActive && camLock == TuringCameraLockMode.FirstPersonEye) || ReplayViewerHUD.CursorFree)
+                if ((turingActive && camLock == TuringCameraLockMode.FirstPersonEye) || ReplayViewerHUD.CursorFree
+                    || LR2.UI.TuringTestHUD.CursorFree)
                 {
                     if (Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
                 }
