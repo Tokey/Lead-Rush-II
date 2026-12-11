@@ -835,7 +835,7 @@ namespace LR2.Game
             public bool fromBench;   // under a BotRecordings folder: a bench run of the current fit, copied with the build
         }
 
-        /// <summary>HumanLike and HumanFitted run the same developer fit and both log as HumanLike, so they are one family.</summary>
+        /// <summary>HumanLike and HumanFitted run the same developer fit, so one stands in for the other when a kind has no recording.</summary>
         private static bool IsHumanFamily(string archetype) =>
             string.Equals(archetype, "HumanLike", StringComparison.OrdinalIgnoreCase)
             || string.Equals(archetype, "HumanFitted", StringComparison.OrdinalIgnoreCase);
@@ -916,14 +916,17 @@ namespace LR2.Game
         {
             string arch = ArchetypeFor(sp);
             bool human = IsHumanFamily(arch);
-            // TOKEY FIT trials prefer the bench recordings of the current fit; Research trials prefer the player's own matches
+            // The exact kind first (bench runs log TOKEY FIT bots as HumanFitted, the player's own matches log HumanLike);
+            // TOKEY FIT trials prefer the bench recordings of the current fit, Research trials the player's own matches.
+            // Then the other human-like kind, as both run the same developer fit.
             bool wantBench = human && sp.humanSubtype != HumanBotSubtype.Research;
             BotRecording pick = null;
-            for (int pref = 0; pref < 2 && pick == null; pref++)
+            for (int pref = 0; pref < 4 && pick == null; pref++)
             for (int pass = 0; pass < 6 && pick == null; pass++)
             {
-                var pool = recs.FindAll(r => (human ? IsHumanFamily(r.archetype) : string.Equals(r.archetype, arch, StringComparison.OrdinalIgnoreCase))
-                    && (pref == 1 || !human || r.fromBench == wantBench)
+                bool exactOnly = pref < 2 || !human;
+                var pool = recs.FindAll(r => (exactOnly ? string.Equals(r.archetype, arch, StringComparison.OrdinalIgnoreCase) : IsHumanFamily(r.archetype))
+                    && (pref % 2 == 1 || !human || r.fromBench == wantBench)
                     && (pass >= 3 || !used.Contains(r.matchDir + "#" + r.botId))
                     && (pass % 3 == 2 || ResolveGameMode(r.modeName) == mode)
                     && (pass % 3 != 0 || string.IsNullOrEmpty(scene) || string.Equals(r.sceneName, scene, StringComparison.OrdinalIgnoreCase)));

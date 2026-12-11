@@ -143,7 +143,7 @@ The blind study (one soldier per trial, judged human or bot) has three new setti
 **Why recorded bots.** A live bot cannot be rewound or picked by moment. A bot trial with "recorded" replays a bot of the right kind from a logged match:
 - TOKEY FIT comes from the bench runs shipped with the build in `Data/Logs/BotRecordings`.
 - HumanLike, LLM and Dumb come from your own matches.
-- Both human-like kinds run the same fit and both log as "HumanLike", so they are one family. TOKEY FIT trials take a bench recording first, Research trials one of your matches first, and either falls back to the other.
+- The exact kind comes first: bench runs log TOKEY FIT bots as "HumanFitted", your own matches log "HumanLike". TOKEY FIT trials take a bench recording first, Research trials one of your matches first. Both kinds run the same fit, so one stands in for the other when a kind has no recording.
 
 Every trial is then a replay, like the human trials. Loops and moments apply the same way to all of them, and "replay vs live" no longer gives a trial away.
 
@@ -166,7 +166,7 @@ A read-only review (3 claude-sonnet-5-5 agents) checked this before the build. I
 
 | Found | Fixed |
 |---|---|
-| TOKEY FIT trials looked for "HumanFitted" recordings, but every log says "HumanLike". The default session then fell back to live bots, with loops and moments off. | The two are one family; TOKEY FIT prefers the bench recordings. |
+| TOKEY FIT trials looked only for "HumanFitted" recordings; your own matches log "HumanLike" only. Without bench recordings the default session fell back to live bots, with loops and moments off. | The exact kind first, then the other human-like kind; TOKEY FIT prefers the bench recordings. |
 | H typed into the notes box also hid the card. | H only works when no text field has focus. |
 | In chase or switchable camera modes the spectator camera re-locked the mouse every frame, so the docked card could not be clicked. | The camera leaves the mouse free while the card shows. |
 | The trial's rules (1-hour loop clock, score 999, no orbs, 1.5 s respawn) were saved as your normal rules for that mode. The Replay Studio did the same. | They are used for that match only; your own saved rules are put back right away. |

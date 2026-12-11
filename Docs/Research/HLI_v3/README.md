@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i17`, scored **77.91** (80 % interval 66.2-84.5, detector AUC 0.853). The best so far is **77.91** (`v3i17`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i18`, scored **72.08** (80 % interval 58.0-80.4, detector AUC 0.882). The best so far is **77.91** (`v3i17`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -27,3 +27,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i15 | 2026-12-11 02:00 | **71.22** | 56.1-78.6 | 86.23 | 0.896 | v3i15 (profile only, build 12.11.26.4, base v3i14): sights kept up across pauses up to 2.0 s |
 | v3i16 | 2026-12-11 14:40 | **63.36** | 48.3-71.5 | 80.25 | 0.925 | v3i14 + post-kill hold fix, route-corner look and threat scan, grenade context (nda4 findings); build 12.11.26.5 (motion scaling, replay fixes) |
 | v3i17 | 2026-12-11 14:55 | **77.91** | 66.2-84.5 | 90.9 | 0.853 | v3i16 with the grenade knobs back to default (isolates the M_burst_ads / E_tremor gate hits); build 12.11.26.5 |
+| v3i18 | 2026-12-11 17:22 | **72.08** | 58.0-80.4 | 86.29 | 0.882 | v3i17 + the player's pan styles (smooth/corrective/abrupt/snap curves by size, corrective at 0.7 speed, rate noise 0.12, pitch wobble 0.01; build 12.11.26.6 with review fixes) |

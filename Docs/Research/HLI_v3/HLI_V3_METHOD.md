@@ -457,6 +457,73 @@ Two effects are left as they are:
 - A styled pan never takes the old dual-sub-movement shape. At `panStyleMix 1` the corrective style (22 %) replaces it.
 - The second swipe of a split pan rolls its style from its own size, which leans slightly toward the small-pan shares.
 
+### v3i18 result (12-11 17:22): 72.08, below v3i17
+
+v3i18 = v3i17 + the pan styles (build 12.11.26.6). TOKEY FIT HLI v3 **72.08** (80 % interval 58.0-80.4), segments 86.3, detector AUC 0.882. v3i17 (77.91) stays best.
+
+The pan styles did what they were for. Most look-around terms moved toward the player:
+
+| Term | v3i17 bot | v3i18 bot | Player |
+|---|---|---|---|
+| Pan peak speed p50 (deg/s) | 335 | 318 | 283 |
+| Pan duration p50 (s) | 0.213 | 0.200 | 0.200 |
+| Turn speed p90 (deg/s) | 216 | 200 | 168 |
+| Look-while-moving p50 (deg/s) | 37.0 | 41.6 | 45.0 |
+| Sprint turn speed p90 (deg/s) | 170 | 142 | 145 |
+
+The plausibility gate took it back. `E_tremor` (4-12 Hz over 0.5-4 Hz yaw-speed power while tracking) went over z 3 in 5 of 12 segments (+6.9, +4.5, +3.2, +3.0, -3.5); v3i17 had none. The worst segment fell to 29.6.
+
+"Tracking" uses the telemetry's view check: an enemy in view, crosshair within 45 deg. It includes moments when the bot has not noticed that enemy yet and is still panning. There, the jittered pan clock (`panRateNoise`) and the sharper style curves put power in the tremor band.
+
+**Decision:**
+- v3i19 = v3i17 + the sights fix below, for a clean read on the top tell.
+- v3i20 = the winner + the style curves only (`panRateNoise 0`, `panPitchWobbleFrac 0`).
+
+## Sight raises: what gives the bot away (12-11 17:30, for v3i19)
+
+`M_burst_ads` has been a top-two tell since v3i03; v3i17 z +2.53, v3i18 +2.34. The player's raises come at regular gaps (burstiness -0.26), the bot's at random (0.00). Measured on the player's 80 segments against v3i17's 12 TOKEY FIT segments:
+
+| Per 120 s segment | Player | Bot |
+|---|---|---|
+| Sight raises | 18 | 30 |
+| Gap between raises p10 / p50 | 1.85 / 6.04 s | 0.48 / 2.35 s |
+| Re-raised within 0.3 s of lowering | 3 % | 27 % |
+| Raised with no enemy in view | 13 % | 41 % |
+| Raised with no shot within 1 s | 5 % | 34 % |
+| Hold p50 | 1.22 s | 0.71 s |
+
+Inside fights (3+ shots less than 2.5 s apart) they already match:
+
+| | Player | Bot |
+|---|---|---|
+| Raises per fight | 1.26 | 1.36 |
+| Fights mixing hip and sights | 23 % | 17 % |
+| Lowered after losing sight, p50 | 0.50 s | 0.49 s |
+
+The extra raises are outside fights. They have the same shape: the sights drop for about 0.12 s and come straight back. Most happen while the target slips behind cover. The bot's own vision (a 110 deg cone, LOS to head or chest) flickers "visible" there, while the telemetry's stricter check already says out of view.
+
+- Of the bot's no-enemy-in-view raises, 60 % have the crosshair more than 60 deg off the nearest enemy and 67 % have no line of sight at all.
+- Almost none come while reloading, firing or after a kill; 47 % are re-raises within 0.3 s.
+- The player's no-enemy-in-view raises are recent (last seen 0.36 s before), and 72 % lead to a shot.
+
+A read-only code map (one claude-sonnet-5-5 agent) found where the blips come from:
+- the 12 deg aim-error gate has no hysteresis and is used both to raise and to keep;
+- not-visible counts as 180 deg off;
+- `holdAdsBriefLoss` can start a raise at a target out of sight;
+- the 0.35 s lost-sight cut and min-hold expire between flickers.
+
+**v3i19 knobs** (all default off):
+
+| Knob | v3i19 | Does |
+|---|---|---|
+| `adsNoRaiseUnseen` | true | No raise starts while the target is out of sight; sights already up may stay. |
+| `adsLowerDebounceSec` | 0.2 | Sights come down only after the bot has wanted them down for 0.2 s, so a blip is not a lower. Not during reloads, slides, Retreat or Flank. |
+| `adsReRaiseGapSec` | 0.35 | After the sights come down, no new raise for a lognormal gap (median 0.35 s, clamped 0.08-1.5 s). |
+| `adsErrKeepDeg` | 30 | Sights already up tolerate 30 deg of aim error before the gate drops them (raises still need 12). |
+| `adsHoldLostSightSec` | 0.35 -> 0.2 | Lost-sight cut plus debounce still lowers about 0.5 s after losing sight, as the player does. |
+
+Scripts: `ads_rhythm.py`, `ads_fight.py`, `ads_vis.py`, `ads_unseen.py`, `ads_blip.py`. They are in the session scratchpad, not the repo; the numbers above are the record.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
