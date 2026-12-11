@@ -305,6 +305,12 @@ namespace LR2.AI
         private float _scanAnchorYaw, _scanRestUntil, _scanNextPanAt, _scanNextBehindAt, _scanBehindHoldUntil, _scanLookPitch;
         private float _scanSplitYaw, _scanSplitPitch;
         private Vector3 _scanLookPoint;
+        private float _emptyReloadForShotAt = -1f, _emptyReloadAt;   // v3i10: delayed reload on an empty magazine
+        private bool _scanPriorPan;      // v3i09: the current pan's goal came from the offset table
+        private float _scanPriorOff;     // v3i09: its offset from the run direction (signed, deg)
+        private float _scanPriorAnchor;  // v3i09 r2: the run direction when it was picked
+        private bool _scanPriorHadPath;  // v3i09 r2: it was picked while following a path
+        private float _scanPriorLastAnchor; // v3i09 r3: last run direction seen while on a path
         private Vector2 _scanJit;
         private int _scanCorrPending, _corrChain;
         private bool _scanMoveIsPan, _scanSteerInit, _flickIsCorrection, _adsWantPrev;
@@ -361,6 +367,33 @@ namespace LR2.AI
             float t = 0.145f * Mathf.Pow(Mathf.Max(1f, deg / 0.13f), 0.185f) * Mathf.Exp(0.18f * Gauss());
             t *= Mathf.Lerp(1.12f, 0.84f, Mathf.InverseLerp(4.2f, 10.5f, aimSpeed));
             return Mathf.Clamp(t, 0.18f, 0.46f);
+        }
+
+        /// <summary>v3i09: duration of a look-around flick of <paramref name="deg"/> degrees on the player's main sequence
+        /// (peak = scanMainSeqK * size^scanMainSeqExp, the same curve as the scan pans).</summary>
+        private float CasualMainSeqDuration(HumanBehaviorProfile fit, float deg)
+        {
+            float size = Mathf.Max(0.5f, deg);
+            float pv = fit.scanMainSeqK * Mathf.Pow(size, fit.scanMainSeqExp) * Mathf.Exp(fit.scanPanPeakVelSigma * Gauss());
+            pv = Mathf.Clamp(pv * (Soldier != null && Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);
+            return Mathf.Clamp(1.875f * size / pv, 0.06f, 0.9f);
+        }
+
+        /// <summary>v3i09 r2: peak of the normalised speed shape of a flick (max of the beta density used by
+        /// HumanProfileFitted, same 1.05 floor on both shape parameters).</summary>
+        private static float BetaPdfPeak(float a, float b)
+        {
+            a = Mathf.Max(1.05f, a); b = Mathf.Max(1.05f, b);
+            const int n = 96;
+            float acc = 0f, mx = 0f;
+            for (int i = 1; i <= n; i++)
+            {
+                float x = (i - 0.5f) / n;
+                float v = Mathf.Pow(x, a - 1f) * Mathf.Pow(1f - x, b - 1f);
+                acc += v;
+                if (v > mx) mx = v;
+            }
+            return acc > 1e-6f ? mx * n / acc : 1.875f;
         }
 
         /// <summary>Next scan offset: sweeps back and forth, mostly small steps, sometimes a wide check (half-normal, sigma 38 deg).</summary>
@@ -648,6 +681,9 @@ namespace LR2.AI
             _flickIsCorrection = false;
             _corrArmedCasual = false;
             _scanCorrPending = 0;
+            _scanPriorPan = false;
+            _emptyReloadForShotAt = -1f;
+            _emptyReloadAt = 0f;
             _adsWantPrev = false;
             _adsHoldUntil = 0f;
             _adsHoldActive = false;
@@ -1471,7 +1507,9 @@ namespace LR2.AI
                 float fittsT = fit != null
                     ? Mathf.Clamp(rawFitDur, 0.058f, 0.44f)
                     : Mathf.Clamp((0.065f + 0.042f * id) * skillScale, 0.085f, 0.38f);
-                _flickDuration = (_flickCasual && !_flickIsCorrection) ? HumanLookDuration(angularDist, w) : fittsT;   // corrections are ballistic
+                _flickDuration = (_flickCasual && !_flickIsCorrection)
+                    ? (fit != null && fit.casualFlickMainSeq > 0f ? CasualMainSeqDuration(fit, angularDist) : HumanLookDuration(angularDist, w))
+                    : fittsT;   // corrections are ballistic
                 _flickStartTime = now;
                 _flickStartYaw = _aimYaw;
                 _flickStartPitch = _aimPitch;
@@ -1578,6 +1616,16 @@ namespace LR2.AI
                     _flickOvershoot = false;
                     _flickPreFire = false;
                 }
+                if (_flickCasual && !_flickIsCorrection && fit != null && fit.casualFlickMainSeq > 0f)
+                {
+                    // v3i09 r2: the main-sequence duration assumed a minimum-jerk shape (peak 1.875 x mean speed); rescale it
+                    // to the beta shape just drawn so the real peak lands on the curve, and keep that peak under 80 % of the
+                    // bot turn cap (it would otherwise flatten into a new plateau at 720 deg/s)
+                    float peakK = BetaPdfPeak(_flickBetaA, _flickBetaB);
+                    float maxTurn = Soldier != null ? Mathf.Max(90f, Soldier.maxBotTurnSpeed) : 720f;
+                    _flickDuration = Mathf.Clamp(_flickDuration * peakK / 1.875f, 0.06f, 0.9f);
+                    _flickDuration = Mathf.Max(_flickDuration, angularDist * peakK / (0.8f * maxTurn));
+                }
                 _flickCurve = LegacyAim ? 0f : (_flickCasual ? Mathf.Min(1.6f, angularDist * Mathf.Min(Mathf.Abs(Gauss()) * 0.07f, 0.18f)) * (Random.value < 0.5f ? -1f : 1f) : 0f);
                 _flickPerpYaw = nx;
                 _flickPerpPitch = ny;
@@ -1606,7 +1654,7 @@ namespace LR2.AI
                 float subPitch = Mathf.Lerp(_flickStartPitch, _flickGoalPitch, s) + _flickPerpPitch * bow * 0.35f;
                 yawStepDeg = Mathf.DeltaAngle(_aimYaw, subYaw);
                 pitchStepDeg = subPitch - _aimPitch;
-                if (_flickCasual && fit != null && fit.fittedPlaystyle)
+                if (_flickCasual && fit != null && fit.fittedPlaystyle && fit.casualFlickMainSeq <= 0f)
                 {
                     float maxCasualStep = (angularDist > 92f ? 240f : 185f) * dt;
                     yawStepDeg = Mathf.Clamp(yawStepDeg, -maxCasualStep, maxCasualStep);
@@ -1634,9 +1682,9 @@ namespace LR2.AI
                     else
                     {
                         if (fit != null && !_flickCasual && angularDist > 4.0f)
-                            _stillHoldUntil = Mathf.Max(_stillHoldUntil, now + Random.Range(0.065f, 0.125f));
+                            _stillHoldUntil = Mathf.Max(_stillHoldUntil, now + Random.Range(0.065f, 0.125f) * Mathf.Clamp(fit.postFlickStillScale, 0f, 1f));
                         else if (fit != null && angularDist < 4.5f)
-                            _stillHoldUntil = Mathf.Max(_stillHoldUntil, now + Random.Range(0.28f, 0.78f));
+                            _stillHoldUntil = Mathf.Max(_stillHoldUntil, now + Random.Range(0.28f, 0.78f) * Mathf.Clamp(fit.postFlickStillScale, 0f, 1f));
                         // B183 E2 / B195 / B206 v3i05: corrective secondary sub-movement(s). The player corrects after 84 % of
                         // flicks (small ones most), a second time after ~37 %, and after look-around flicks too.
                         float goalLen = Mathf.Sqrt((_flickGoalYaw - _flickStartYaw) * (_flickGoalYaw - _flickStartYaw) + (_flickGoalPitch - _flickStartPitch) * (_flickGoalPitch - _flickStartPitch));
@@ -1858,6 +1906,7 @@ namespace LR2.AI
         private float ChooseScanPanYaw(HumanBehaviorProfile fit, Vector3 eye, float curYaw, bool sprintScan, float now,
                                        out float sightM, out bool behind)
         {
+            _scanPriorPan = false;
             int n = 0;
             float step = 360f / ScanCandidates;
             for (int i = 0; i < ScanCandidates; i++) _scanCandYaw[n++] = _scanAnchorYaw + i * step + Random.Range(-0.4f, 0.4f) * step;
@@ -1925,6 +1974,9 @@ namespace LR2.AI
                     if (attempt == 0 && Mathf.Abs(Mathf.DeltaAngle(curYaw, goalS)) < 12f) continue;   // a correction, not a pan
                     sightM = _pCandD[pk];
                     behind = false;
+                    _scanPriorPan = true;
+                    _scanPriorOff = Mathf.DeltaAngle(_scanAnchorYaw, goalS);
+                    _scanPriorAnchor = _scanAnchorYaw;
                     return goalS;
                 }
             }
@@ -2035,6 +2087,7 @@ namespace LR2.AI
                 _scanMoving = false;
                 _scanSplitPending = false;
                 if (!hasPathDir && !_intent.hasLookPoint) _scanAnchorYaw = curYaw;
+                _scanPriorPan = false;
                 _scanLookPoint = eye + Quaternion.Euler(0f, curYaw, 0f) * Vector3.forward * 12f;
                 _scanLookPitch = curPitch;
                 _scanRestUntil = now + Random.Range(0.03f, 0.15f);
@@ -2099,6 +2152,18 @@ namespace LR2.AI
                 Vector3 toPt = _scanLookPoint - eye;
                 toPt.y = 0f;
                 float lookYaw = toPt.sqrMagnitude > 0.04f ? Mathf.Atan2(toPt.x, toPt.z) * Mathf.Rad2Deg : curYaw;
+                // v3i09: a table offset is held relative to the run direction (the player holds the key and the view, not
+                // a world point); the re-pan check and the small corrections below then use that direction
+                // r2: it follows a run-direction turn with the same gain as the sprint steer (1 when walking), so the
+                // steer and this hold do not fight; only for offsets picked on a path
+                // r3: walking has no steer, so there the yaw stays fixed (a path bend would otherwise force a re-pan at
+                // every waypoint); the last on-path run direction is kept when the path drops out for a frame
+                if (_scanPriorPan && fit.scanPriorBodyRelative > 0f && _scanPriorHadPath)
+                {
+                    if (hasPathDir) _scanPriorLastAnchor = _scanAnchorYaw;
+                    float follow = sprintScan && fit.scanSprintSteerGain > 0f ? Mathf.Clamp01(fit.scanSprintSteerGain) : 0f;
+                    lookYaw = _scanPriorAnchor + _scanPriorOff + follow * Mathf.DeltaAngle(_scanPriorAnchor, _scanPriorLastAnchor);
+                }
                 float maxOff = sprintScan ? Mathf.Max(5f, fit.scanSprintMaxOffsetDeg) : 180f;
                 float offNow = Mathf.Abs(Mathf.DeltaAngle(_scanAnchorYaw, curYaw));
                 if (_scanSplitPending)
@@ -2127,6 +2192,15 @@ namespace LR2.AI
                          || Mathf.Abs(Mathf.DeltaAngle(curYaw, lookYaw)) > 15f)
                 {
                     float goalYaw = ChooseScanPanYaw(fit, eye, curYaw, sprintScan, now, out float sight, out bool behind);
+                    _scanPriorHadPath = hasPathDir;
+                    _scanPriorLastAnchor = _scanAnchorYaw;
+                    if (_scanPriorPan && fit.scanPriorBodyRelative > 0f)
+                    {
+                        // r3: the new offset is measured from the current run direction, so steer still owed for the old
+                        // one would be sent twice (2-3 re-pans after every sprint corner)
+                        _scanSteerDebt = 0f;
+                        _scanSteerAnchor = _scanAnchorYaw;
+                    }
                     if (behind) _scanBehindHoldUntil = now + Random.Range(0.4f, 1.0f);
                     _scanLookPoint = eye + Quaternion.Euler(0f, goalYaw, 0f) * Vector3.forward * Mathf.Clamp(sight, fit.scanOffsetPriorSample > 0f ? 12f : 3f, 25f);
                     _scanLookPitch = Mathf.Clamp(basePitch + Gauss() * fit.scanPitchSdDeg, -25f, 35f);
@@ -2184,6 +2258,17 @@ namespace LR2.AI
             yawStep += jit.x - _scanJit.x;
             pitchStep += jit.y - _scanJit.y;
             _scanJit = jit;
+        }
+
+        /// <summary>v3i09 r2: a wall or object within 0.9 m on that side of the body (chest height).</summary>
+        private bool StrafeBlocked(float dir)
+        {
+            Vector3 side = transform.right * Mathf.Sign(dir);
+            Vector3 o = transform.position + Vector3.up * 1.0f;
+            if (Physics.Raycast(o, side, 0.9f, LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore))
+                return true;
+            // r3: a navmesh edge (ledge, drop, stair side) within 1 m on that side
+            return NavMesh.Raycast(transform.position, transform.position + side * 1.0f, out _, NavMesh.AllAreas);
         }
 
         private static float ExpectedGunKickDegPerSec(LR2Firearm gun)
@@ -2414,7 +2499,22 @@ namespace LR2.AI
                     gun.AddReserveAmmo(gun.Definition.startingReserve);
                     input.reload = true;
                 }
-                else if (gun.AmmoInMagazine <= 0 && gun.ReserveAmmo > 0) input.reload = true;
+                else if (gun.AmmoInMagazine <= 0 && gun.ReserveAmmo > 0)
+                {
+                    if (fit != null && fit.emptyReloadDelayMax > 0f)
+                    {
+                        // v3i10: the click, a beat, then reload (holding the trigger on empty would auto-reload at once)
+                        if (_emptyReloadForShotAt != _lastOwnShotAt)
+                        {
+                            _emptyReloadForShotAt = _lastOwnShotAt;
+                            _emptyReloadAt = _lastOwnShotAt + Random.Range(fit.emptyReloadDelayMin, Mathf.Max(fit.emptyReloadDelayMin, fit.emptyReloadDelayMax));
+                        }
+                        input.fire = false;
+                        fire = false;
+                        if (now >= _emptyReloadAt) input.reload = true;
+                    }
+                    else input.reload = true;
+                }
                 else if (fit != null && !fire && (!visible || _burstShotsLeft <= 0) && now >= _postKillHoldUntil &&
                          ((bb.ammo01 < reloadFrac) || (!visible && bb.TimeSinceSeen > 0.40f && bb.ammo01 < fit.reloadTopOffFrac)) && gun.ReserveAmmo > 0)
                 {
@@ -2473,7 +2573,14 @@ namespace LR2.AI
                 bool keepAdsAcrossPause = intentToShoot && _burstPauseUntil > now && (_burstPauseUntil - now) <= 0.45f;
                 bool holdAdsBriefLoss = !visible && target != null && bb.TimeSinceSeen < 0.22f && _burstWantsAds;
                 bool postKillAdsHold = _postKillWasAds && now < _postKillAdsUntil;
-                wantAds = _intent.forceAds || postKillAdsHold || holdAdsBriefLoss || ((fire || preFireAdsWindow || keepAdsAcrossPause) && _burstWantsAds) || _idleAdsActive;
+                bool idleAds = _idleAdsActive;
+                if (fit.adsMaxAimErrDeg > 0f && !fire)
+                {
+                    // v3i10: sights go up once the crosshair is near the target, not during the flick to it
+                    float adsErr = (visible && Soldier != null) ? Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) : 180f;
+                    if (adsErr > fit.adsMaxAimErrDeg) { preFireAdsWindow = false; keepAdsAcrossPause = false; idleAds = false; }
+                }
+                wantAds = _intent.forceAds || postKillAdsHold || holdAdsBriefLoss || ((fire || preFireAdsWindow || keepAdsAcrossPause) && _burstWantsAds) || idleAds;
                 if (input.reload) wantAds = false;
             }
             else
@@ -2533,20 +2640,22 @@ namespace LR2.AI
             {
                 worldMove = Vector3.zero;
             }
-            else if (_intent.goal == BotGoal.Engage && visible)
+            else if (_intent.goal == BotGoal.Engage && (visible
+                     || (fit != null && fit.lostSightStrafeSec > 0f && target != null && target.IsAlive && bb.TimeSinceSeen < fit.lostSightStrafeSec)))
             {
-                if (_intent.peekStyle == BotPeekStyle.Jiggle)
+                bool lostSightStrafe = !visible;   // v3i09 r2: after losing sight only the plain ADAD strafe runs
+                if (_intent.peekStyle == BotPeekStyle.Jiggle && !lostSightStrafe)
                 {
                     _strafeDir = Mathf.Sin(now * 3.2f) >= 0f ? 1f : -1f;
                     worldMove = worldMove * 0.45f + transform.right * _strafeDir * 0.95f;
                 }
-                else if (_intent.peekStyle == BotPeekStyle.HoldAngle)
+                else if (_intent.peekStyle == BotPeekStyle.HoldAngle && !lostSightStrafe)
                 {
                     _strafeDir = 0f;
                     worldMove *= 0.15f;
-                    wantAds = true;
+                    if (visible || fit == null || fit.adsHoldLostSightSec >= 1.5f) wantAds = true;
                 }
-                else if (_intent.peekStyle == BotPeekStyle.WideSwing)
+                else if (_intent.peekStyle == BotPeekStyle.WideSwing && !lostSightStrafe)
                 {
                     _strafeDir = _intent.overrideStrafeDir != 0f ? Mathf.Sign(_intent.overrideStrafeDir) : (_strafeDir != 0f ? _strafeDir : 1f);
                     worldMove = worldMove * 0.70f + transform.right * _strafeDir * 1.05f;
@@ -2570,12 +2679,19 @@ namespace LR2.AI
                                            : (d != null ? Random.Range(d.strafeInterval.x, d.strafeInterval.y) : 0.8f);
                         _nextStrafeSwitch = now + baseInterval * Random.Range(0.75f, 1.35f);
                     }
+                    if (lostSightStrafe && _strafeDir != 0f && StrafeBlocked(_strafeDir))
+                    {
+                        // a wall on that side: strafe the other way, or not at all
+                        float other = -Mathf.Sign(_strafeDir);
+                        if (StrafeBlocked(other)) _strafeDir = 0f;
+                        else { _lastNonZeroStrafeSign = other; _strafeDir = other; }
+                    }
                     worldMove = worldMove * 0.60f + transform.right * _strafeDir * 1.00f;
                 }
 
                 // Rare sprint-slides into mid/close fights (~0.5/min) — only intentional crouch trigger (P2.8/P2.10)
                 float slideChance = fit != null ? Mathf.Clamp01(fit.slideRatePerMin * 0.08f) : (d != null ? d.slideChance : 0.04f);
-                if (!brakingForShot && !_slideUsed && dist < 14f && dist > 6f && Soldier.IsSprinting && Random.value < slideChance)
+                if (visible && !brakingForShot && !_slideUsed && dist < 14f && dist > 6f && Soldier.IsSprinting && Random.value < slideChance)
                 {
                     input.crouch = true;
                     input.fire = false;
@@ -2605,6 +2721,7 @@ namespace LR2.AI
                 }
             }
 
+            bool microAdsWhileHidden = false;   // v3i09 r2: a prone ambush waits with sights up
             // B151 Avatar Pilot 60Hz Action-Chunk Executor (B183: HoldAngle no longer forces crouch spam)
             if (TryGetActiveMicroStep(now, out var step))
             {
@@ -2627,6 +2744,7 @@ namespace LR2.AI
                         wantProne = true;
                         worldMove = Vector3.zero;
                         wantAds = true;
+                        microAdsWhileHidden = true;
                         break;
                     case BotMicroActionKind.ThrowFrag:
                         if (!_microStepActionFired) { _microStepActionFired = true; input.grenade = true; }
@@ -2639,12 +2757,18 @@ namespace LR2.AI
                 }
             }
 
+            // v3i09: sights come down soon after the target is lost (idle-ADS rolls, peek micro-steps and the min-hold
+            // used to keep them up for 1-1.5 s)
+            if (fit != null && fit.adsHoldLostSightSec < 1.5f && wantAds && !visible && !input.fire && !_intent.forceAds && !microAdsWhileHidden
+                && !(_postKillWasAds && now < _postKillAdsUntil)
+                && !(target != null && target.IsAlive && bb.TimeSinceSeen < Mathf.Max(0f, fit.adsHoldLostSightSec)))
+                wantAds = false;
             if (fit != null && fit.adsMinHoldSec > 0f)
             {
                 // v3i05: sights stay up once raised (player holds median 1.25 s; bot v3i04 flapped at 0.57 s, twice as often)
                 // r2: applied in GetInput after the sprint decision (input.sprint is not known yet here), and cleared by
                 // reloads, slides and urgent moves
-                bool recentEnemy = visible || (target != null && bb.TimeSinceSeen < 1.5f);
+                bool recentEnemy = visible || (target != null && bb.TimeSinceSeen < Mathf.Min(1.5f, fit.adsHoldLostSightSec));
                 bool reloadingAny = input.reload || (gun != null && gun.IsReloading);
                 if (reloadingAny || _slideFrame || _intent.goal == BotGoal.Retreat || _intent.goal == BotGoal.Flank) _adsHoldUntil = 0f;
                 else if (wantAds && !_adsWantPrev) _adsHoldUntil = now + Mathf.Clamp(fit.adsMinHoldSec * Mathf.Exp(0.5f * Gauss()), 0.35f, 3.0f);

@@ -236,6 +236,47 @@ First shots match (see the range table above), so the bots rise during sprays: t
 - less tremor (v3i05 overshot: 0.56 vs 0.38);
 - tighter gaps between taps (v3i05 85 ms and varied vs the player's 50 ms, which raised shot-timing irregularity H_isi_cv 0.11 vs 0.04).
 
+## What gives v3i08 away, measured (12-11 00:40, for v3i09)
+
+v3i06 to v3i08 scored 68.9, 63.3 and 65.1, all inside one bench's ±10-point interval. Every run kept the per-segment mean near 88 while the detector still told bot windows from the player's with AUC 0.93-0.95. The detector term is what holds the score down. To reach 90, the detector's AUC has to fall to about 0.71 with the segment mean near 95.
+
+**What the detector uses** (v3i08, 10 s windows; univariate AUC, then the AUC with that feature removed):
+
+| Window feature | Player median | Bot median | Univariate AUC | AUC without it |
+|---|---|---|---|---|
+| w90 (90th-percentile view speed) | 116°/s | 176°/s | 0.76 | 0.915 |
+| spr_w50 (view speed while sprinting) | 27.9°/s | 12.6°/s | 0.75 | 0.927 |
+| look_move (view vs run direction) | 49° | 40° | 0.73 | 0.950 |
+| key_W (W alone) | 16 % | 29 % | 0.73 | 0.948 |
+| fwd | 39 % | 50 % | 0.68 | 0.951 |
+| hi_band | 0.175 | 0.125 | 0.65 | 0.949 |
+| key_AD | 55 % | 46 % | 0.64 | 0.949 |
+| ads | 29 % | 36 % | 0.58 | 0.942 |
+
+Even with the ten strongest features removed, the AUC is still 0.85: the detector adds up many small differences. Four causes explain most of them.
+
+1. **A speed plateau on look-around flicks.** A casual flick was capped at 185°/s, or 240°/s above 92°. While walking, the bots spent 15.6 % of the time at 150-250°/s (player 5.9 %), with peaks in exactly those bins. That alone lifts w90.
+2. **The state after losing sight.** 63 % of the bots' "roaming" walk time is the Engage goal with the target out of sight, about 19 % of all alive time. In that state the bot does not scan; it keeps flicking toward the last known position, and is mid-flick 60 % of the time. In the 1.5 s after losing sight:
+
+   | | W alone | W+A/D | A/D alone | S | ADS | view vs run direction (median) |
+   |---|---|---|---|---|---|---|
+   | Player | 22 % | 31 % | 27 % | 8 % | 8 % | 45° |
+   | Bots v3i08 | 41 % | 27 % | 13 % | 11 % | 24 % | 31° |
+
+   The player strafes and watches the angle, and lowers the sights; the bot walks straight at the last known position with the sights up.
+3. **Wide view offsets held too briefly.** Offsets drawn from the table were held on a world point, and the bot panned again once that point drifted 15°. A point off to the side drifts fastest while moving, so the widest offsets were dropped first. Sprinting, the 45-60° bin got 14.5 % against the player's 34 %.
+4. **Dead-still after flicks.** After a flick that lands within 4.5°, the bot held the view perfectly still for 0.28-0.78 s. It did correct, but its speed trace showed no small sub-movements: 0.94 per flick against the player's 1.23.
+
+**Crosshair placement got worse.** When an enemy first comes into view, the player's crosshair is a median 16° away (35 % within 10°). For the bots it was 31° in v3i06 and 42° in v3i08. Two later changes caused this: table offsets used under a fresh threat (v3i07/v3i08) and a lower view pitch (7.5°).
+
+**v3i09 changes** (knobs off by default):
+- casual flicks on the player's main sequence, without the cap (`casualFlickMainSeq`);
+- shorter post-flick holds (`postFlickStillScale` 0.3);
+- table offsets held relative to the run direction (`scanPriorBodyRelative`);
+- sights down 0.35 s after losing sight (`adsHoldLostSightSec`);
+- the combat strafe kept for 2 s after losing sight (`lostSightStrafeSec`);
+- the threat and pitch settings back to v3i06 values (`scanPriorUnderThreatProb` 0, pitch 6° ± 2.9°).
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

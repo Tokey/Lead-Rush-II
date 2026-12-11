@@ -271,6 +271,27 @@ namespace LR2.AI
         public int scanPriorDraws = 1;
         // upper limit of the tracking velocity match after the tier factor (was fixed at 0.86)
         public float trackingVelMatchMax = 0.86f;
+        // v3i09: look-around (casual) flicks timed from the player's main sequence (scanMainSeqK, scanMainSeqExp) and no
+        // longer speed-capped at 185/240 deg/s (bots spent 23 % of lost-contact walking time on that plateau, player 6 %)
+        public float casualFlickMainSeq = 0f;
+        // v3i09: scales the dead-still holds after a flick lands (0.065-0.125 s, and 0.28-0.78 s within 4.5 deg); the
+        // player keeps moving through small corrections (1.23 sub-movements per flick, bot 0.94)
+        public float postFlickStillScale = 1f;
+        // v3i09: an offset drawn from the time-share table is kept relative to the run direction, not to a world point
+        // (a point to the side drifts away fastest while moving, so wide offsets were re-panned soonest and under-held)
+        public float scanPriorBodyRelative = 0f;
+        // v3i09: how long sights stay up after losing sight of the target (player ADS 8 % of the 1.5 s after losing
+        // sight, bot 24 %); 1.5 or more keeps the old behaviour
+        public float adsHoldLostSightSec = 1.5f;
+        // v3i09: keep the Engage combat strafe this long after losing sight (player A/D-only 27 % of that time, bot 13 %;
+        // W-only 22 % vs 41 %); 0 = off
+        public float lostSightStrafeSec = 0f;
+        // v3i10: pre-fire, burst-pause and idle ADS only once the crosshair is within this many degrees of the target
+        // (player: first shot a median 0.06 s after raising, 96 % of raises contain a shot; bot v3i09 0.23 s, 62 %); 0 = off
+        public float adsMaxAimErrDeg = 0f;
+        // v3i10: on an empty magazine, release the trigger and reload this long after the last shot (player median
+        // 0.19 s from last shot to reload, bot 0.05 s); 0 = reload at once
+        public float emptyReloadDelayMin = 0f, emptyReloadDelayMax = 0f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
