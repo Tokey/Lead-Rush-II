@@ -292,6 +292,10 @@ namespace LR2.AI
         // v3i10: on an empty magazine, release the trigger and reload this long after the last shot (player median
         // 0.19 s from last shot to reload, bot 0.05 s); 0 = reload at once
         public float emptyReloadDelayMin = 0f, emptyReloadDelayMax = 0f;
+        // v3i10: chance (scaled up with size, full at 24 deg+) that a flick or scan pan is made of two overlapping
+        // sub-movements, so its speed trace has two peaks (player: 48 % of 15-40 deg and 59 % of 40-90 deg flicks have
+        // 2+ peaks, bot v3i09 20 % and 24 %; roaming 4-12 Hz share 0.18 vs 0.08); 0 = off
+        public float flickDualProb = 0f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 

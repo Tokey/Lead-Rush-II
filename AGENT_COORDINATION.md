@@ -94,7 +94,7 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 
 ## 1. Now
 
-UNITY: free (Claude claude-opus-5-5 12-11 00:51 — v3i09 bench done)
+UNITY: LOCKED (Claude claude-opus-5-5 12-11 00:59 — batch build 12.11.26.3 + v3i10 bench, ~12 min)
 PUSH: Claude `12-10 10:47`: pushed `5d4e365..13af435` to origin main (10 commits: the 6 Dec 2 deck/docs commits, `ae64d52` Dec 7-10 code, `ac1fa50` HLI tools, `6de4ff1` docs, `13af435` board + ledgers). GitHub warned that `Docs/Presentation/Lead_Rush_II_Presentation.pptx` is 81.6 MB (hard limit 100 MB). The remote moved to `Tokey/Lead-Rush-II`; the old URL still redirects.
 BUDGET: Claude ACTIVE (`claude-opus-5-5`, 12-10) · Gemini idle (open rows handed to Claude 12-10) · Copilot COMPLETE · Codex idle (HLI loop handed to Claude 12-10)   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 

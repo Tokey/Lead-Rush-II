@@ -277,6 +277,44 @@ Even with the ten strongest features removed, the AUC is still 0.85: the detecto
 - the combat strafe kept for 2 s after losing sight (`lostSightStrafeSec`);
 - the threat and pitch settings back to v3i06 values (`scanPriorUnderThreatProb` 0, pitch 6° ± 2.9°).
 
+## What gives v3i09 away, measured (12-11 01:00, for v3i10)
+
+v3i09 scored 64.8 (80 % interval 49.4-73.0); the detector AUC stayed at 0.946. What changed:
+- The top view speed fell from 176 to 155°/s.
+- Walking view offsets now follow the player's table: 45-60° holds 22 % of walking time against the player's 17 %.
+- Tracking tremor matches (0.38 vs 0.38).
+- The error when an enemy first comes into view is back to 31° (v3i08: 42°).
+
+The sights did not come down after losing sight, because they were not being held up in the first place: most of the bots' ADS time was never tied to shooting.
+
+**Sights.** One episode is one raise of the sights:
+
+| | Raises with no shot | Raise to first shot (median) | Last shot to lowering | ADS with an enemy in view but not firing |
+|---|---|---|---|---|
+| Player | 4 % | 0.06 s | 0 s | 20 % |
+| Bots v3i09 | 38 % | 0.23 s | 0 s | 41 % |
+
+The player raises the sights only to shoot. The bots raised them 0.15 s before the planned shot, even in the middle of the flick to a target, and on idle rolls.
+
+**Reload timing.** On an empty magazine the bots reloaded in the next frame, 0.05 s after the last shot. The player takes a median of 0.19 s.
+
+**The shape of a flick.** The player's flicks usually show several speed peaks; the bots' mostly show one smooth peak:
+
+| Flick size | Player: 2+ peaks | Bots: 2+ peaks | Player: mean peaks | Bots: mean peaks |
+|---|---|---|---|---|
+| 5-15° | 22 % | 9 % | 1.22 | 1.09 |
+| 15-40° | 48 % | 20 % | 1.68 | 1.27 |
+| 40-90° | 59 % | 24 % | 2.20 | 1.35 |
+| 90°+ | 73 % | 54 % | 2.69 | 1.91 |
+
+A human flick is several overlapping sub-movements. The single smooth bell explains why the roaming 4-12 Hz share is 0.08 against the player's 0.18, and why the bots' spectrum falls off faster (slope -3.08 vs -2.85). In a 40 Hz simulation, two overlapping sub-movements show as two peaks 80-90 % of the time.
+
+**v3i10 changes** (knobs off by default):
+- sights only within 12° of the target, with a shorter lead and almost no idle raises (`adsMaxAimErrDeg`);
+- a 0.10-0.32 s pause before an empty-magazine reload (`emptyReloadDelayMin/Max`);
+- two-part flicks and pans (`flickDualProb` 0.45, scaled with size);
+- bigger and more frequent small view moves while sprinting (micro ×3.0, rest ×0.45; sprint view speed 13.6 vs 27.9°/s).
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

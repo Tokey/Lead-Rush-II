@@ -306,6 +306,9 @@ namespace LR2.AI
         private float _scanSplitYaw, _scanSplitPitch;
         private Vector3 _scanLookPoint;
         private float _emptyReloadForShotAt = -1f, _emptyReloadAt;   // v3i10: delayed reload on an empty magazine
+        // v3i10: two overlapping sub-movements: weight of the first, its end and the second's start (fractions of the move)
+        private bool _flickDual, _scanDual;
+        private float _flickSubW1, _flickSubE1, _flickSubO2, _scanSubW1, _scanSubE1, _scanSubO2;
         private bool _scanPriorPan;      // v3i09: the current pan's goal came from the offset table
         private float _scanPriorOff;     // v3i09: its offset from the run direction (signed, deg)
         private float _scanPriorAnchor;  // v3i09 r2: the run direction when it was picked
@@ -377,6 +380,22 @@ namespace LR2.AI
             float pv = fit.scanMainSeqK * Mathf.Pow(size, fit.scanMainSeqExp) * Mathf.Exp(fit.scanPanPeakVelSigma * Gauss());
             pv = Mathf.Clamp(pv * (Soldier != null && Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);
             return Mathf.Clamp(1.875f * size / pv, 0.06f, 0.9f);
+        }
+
+        /// <summary>v3i10: shape of a two-part hand movement. The first sub-movement covers w1 of the distance and ends
+        /// at e1; the second starts at o2 (after the first's speed peak) and ends with the move. w1/e1 is kept at 1.1 or
+        /// less so the first peak stays near the single-movement peak (and under the turn cap).</summary>
+        private static void RollDualSubmoves(out float w1, out float e1, out float o2)
+        {
+            e1 = Random.Range(0.5f, 0.7f);
+            w1 = Random.Range(0.55f, Mathf.Min(0.8f, 1.1f * e1));
+            o2 = e1 * Random.Range(0.55f, 0.85f);
+        }
+
+        private static float MinJerk(float x)
+        {
+            x = Mathf.Clamp01(x);
+            return x * x * x * (10f + x * (-15f + 6f * x));
         }
 
         /// <summary>v3i09 r2: peak of the normalised speed shape of a flick (max of the beta density used by
@@ -1626,6 +1645,12 @@ namespace LR2.AI
                     _flickDuration = Mathf.Clamp(_flickDuration * peakK / 1.875f, 0.06f, 0.9f);
                     _flickDuration = Mathf.Max(_flickDuration, angularDist * peakK / (0.8f * maxTurn));
                 }
+                // r2: not when the expected peak (with up to 1.25x from the overlap) would come near the bot turn cap
+                _flickDual = fit != null && fit.flickDualProb > 0f && !LegacyAim && !_flickIsCorrection && !_flickSplitSwipe
+                             && Random.value < fit.flickDualProb * Mathf.Clamp01((angularDist - 4f) / 20f)
+                             && angularDist * BetaPdfPeak(_flickBetaA, _flickBetaB) * 1.25f / Mathf.Max(0.05f, _flickDuration)
+                                <= 0.85f * (Soldier != null ? Mathf.Max(90f, Soldier.maxBotTurnSpeed) : 720f);
+                if (_flickDual) RollDualSubmoves(out _flickSubW1, out _flickSubE1, out _flickSubO2);
                 _flickCurve = LegacyAim ? 0f : (_flickCasual ? Mathf.Min(1.6f, angularDist * Mathf.Min(Mathf.Abs(Gauss()) * 0.07f, 0.18f)) * (Random.value < 0.5f ? -1f : 1f) : 0f);
                 _flickPerpYaw = nx;
                 _flickPerpPitch = ny;
@@ -1649,6 +1674,9 @@ namespace LR2.AI
                 float u = Mathf.Clamp01((now - _flickStartTime) / Mathf.Max(0.05f, _flickDuration));
                 float s = LegacyAim ? u * u * u * (10f + u * (-15f + 6f * u))
                         : (fit != null ? HumanProfileFitted(u, _flickBetaA, _flickBetaB) : HumanProfile(u));
+                if (_flickDual && fit != null && !LegacyAim)
+                    s = _flickSubW1 * HumanProfileFitted(Mathf.Clamp01(u / _flickSubE1), _flickBetaA, _flickBetaB)
+                      + (1f - _flickSubW1) * HumanProfileFitted(Mathf.Clamp01((u - _flickSubO2) / (1f - _flickSubO2)), _flickBetaA, _flickBetaB);
                 float bow = _flickCurve * Mathf.Sin(Mathf.PI * s);
                 float subYaw = Mathf.LerpAngle(_flickStartYaw, _flickGoalYaw, s) + _flickPerpYaw * bow;
                 float subPitch = Mathf.Lerp(_flickStartPitch, _flickGoalPitch, s) + _flickPerpPitch * bow * 0.35f;
@@ -2053,6 +2081,9 @@ namespace LR2.AI
             float pv = fit.scanMainSeqK * Mathf.Pow(dist, fit.scanMainSeqExp) * Mathf.Exp((isPan ? fit.scanPanPeakVelSigma : 0.4f) * Gauss());
             pv = Mathf.Clamp(pv * (sprintScan ? 0.85f : 1f) * (Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);
             _scanMoveDur = Mathf.Clamp(1.875f * dist / pv, 0.04f, 0.9f);
+            _scanDual = isPan && fit.flickDualProb > 0f && dist >= 5f && Random.value < fit.flickDualProb * Mathf.Clamp01((dist - 4f) / 20f)
+                        && pv * 1.25f <= 0.85f * (Soldier != null ? Mathf.Max(90f, Soldier.maxBotTurnSpeed) : 720f);
+            if (_scanDual) RollDualSubmoves(out _scanSubW1, out _scanSubE1, out _scanSubO2);
             _scanMoveStart = now;
             _scanFromYaw = curYaw;
             _scanToYaw = curYaw + dYaw;
@@ -2128,6 +2159,8 @@ namespace LR2.AI
                 float u = Mathf.Clamp01((now - _scanMoveStart) / Mathf.Max(0.02f, _scanMoveDur));
                 float uw = Mathf.Pow(u, _scanMoveSkew);
                 float s = uw * uw * uw * (10f + uw * (-15f + 6f * uw));
+                if (_scanDual)
+                    s = _scanSubW1 * MinJerk(uw / _scanSubE1) + (1f - _scanSubW1) * MinJerk((uw - _scanSubO2) / (1f - _scanSubO2));
                 float dYaw = _scanToYaw - _scanFromYaw, dPit = _scanToPitch - _scanFromPitch;
                 float len = Mathf.Max(0.001f, Mathf.Sqrt(dYaw * dYaw + dPit * dPit));
                 float bow = _scanMoveBow * Mathf.Sin(Mathf.PI * s);
@@ -2503,7 +2536,7 @@ namespace LR2.AI
                 {
                     if (fit != null && fit.emptyReloadDelayMax > 0f)
                     {
-                        // v3i10: the click, a beat, then reload (holding the trigger on empty would auto-reload at once)
+                        // v3i10: let go of the trigger, a beat, then reload (holding it on empty would auto-reload at once)
                         if (_emptyReloadForShotAt != _lastOwnShotAt)
                         {
                             _emptyReloadForShotAt = _lastOwnShotAt;
@@ -2577,7 +2610,7 @@ namespace LR2.AI
                 if (fit.adsMaxAimErrDeg > 0f && !fire)
                 {
                     // v3i10: sights go up once the crosshair is near the target, not during the flick to it
-                    float adsErr = (visible && Soldier != null) ? Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) : 180f;
+                    float adsErr = (visible && Soldier != null) ? Vector3.Angle(Soldier.AimDirection, (_useHead ? target.HeadPosition : target.ChestPosition) - Soldier.AimOrigin) : 180f;
                     if (adsErr > fit.adsMaxAimErrDeg) { preFireAdsWindow = false; keepAdsAcrossPause = false; idleAds = false; }
                 }
                 wantAds = _intent.forceAds || postKillAdsHold || holdAdsBriefLoss || ((fire || preFireAdsWindow || keepAdsAcrossPause) && _burstWantsAds) || idleAds;

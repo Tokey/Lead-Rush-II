@@ -1,0 +1,21 @@
+# HLI v3: how human do the TOKEY FIT bots play?
+
+HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
+
+**Now:** the latest run, `v3i09`, scored **64.8** (80 % interval 49.4-73.0). The best so far is **68.93** (`v3i06`). Detector AUC is about 0.95, where 0.5 means it cannot tell bots from the player. That detector term is what holds the score down: per-segment scores are already about 87-89.
+
+- [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
+- [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
+- [Full iteration table (domains, tells, re-scores)](ITERATIONS.md) · [Gunplay by range](BY_RANGE.md) · [All 255 measures](FEATURES.md) · [2aiA match breakdown](BREAKDOWN_2aiA.md)
+
+| Run | Time | TOKEY FIT HLI v3 | 80 % interval | Segment mean | Detector AUC | What changed |
+|---|---|---|---|---|---|---|
+| v3i01 | 2026-12-10 17:49 | **30.46** |  | 45.76 | 0.987 | baseline: iter29 profile on player build 12.10.26.1 (first HLI v3 player bench) |
+| v3i02 | 2026-12-10 18:02 | **46.75** |  | 65.42 | 0.97 | B206 scan look-around + pan dy (build 12.10.26.2); no jumps/slides; 2aiA gunplay knobs (recoil 0.5, ADS curve, stop-to-shoot 0.35, HS 0.05, burst pause 0.45, range 24, faster flicks, more corrections) |
+| v3i03 | 2026-12-10 18:16 | **54.66** |  | 81.81 | 0.976 | scan v2 (build 12.10.26.3): mouse-like discrete moves + rests, world-fixed view, sightline-scored pans (no walls), split swipes, main sequence 22.4*A^0.67; recoil 0.8; tremor 0.035 |
+| v3i04 | 2026-12-10 18:36 | **53.32** |  | 77.31 | 0.972 | timed taps/sprays by range (tap 0.114 s, spray 1 s, ~55 ms between taps), aim height by range (0.92 deg from 10 m), ADS midpoint 8.5 m, view-offset prior (diagonal sprint, strafes), corrections 1.0, tremor 0.05, jitter 0.07, recoil 0.95/0.75 (build 12.10.26.4) |
+| v3i05 | 2026-12-10 23:20 | **58.82** |  | 81.06 | 0.959 | v3i05: corrections (casual, chained, post-pan), sprint steering as sub-moves, pan landing error, tremor, aim-low base+spread, stop-to-shoot by range, no W while firing past 25 m, ADS min-hold; review fixes r2; f3 features |
+| v3i06 | 2026-12-10 23:48 | **68.93** |  | 89.26 | 0.931 | v3i06: view offsets sampled from the player time shares (far look points), shorter sprint rests, key hysteresis, reload top-off 0.45 + post-burst 0.25, recoil pull cap 1.08, hip aim lower, tremor 0.062, tighter tap gaps, second corrections 0.6; review r2 fixes |
+| v3i07 | 2026-12-11 00:02 | **63.32** |  | 84.9 | 0.948 | v3i07: offsets sampled also under fresh threats (0.6), pre-distorted offset tables, bigger sprint look movements, less stop-to-shoot (far 0.38), tremor 0.052, more and larger small-flick overshoots, wider time-to-peak mix, more chained corrections |
+| v3i08 | 2026-12-11 00:18 | **65.1** | 50.1-73.7 | 88.02 | 0.949 | v3i08: tighter tracking (velocity match 0.80, cap 0.95, lag 0.10 s, re-aim 0.10-0.18 s), earlier and smaller corrections (0.03-0.09 s, 0.5 deg), offsets drawn twice and chosen by sightline and threat, threat sampling 0.25, view pitch trait 7.5 +- 1.2 |
+| v3i09 | 2026-12-11 00:51 | **64.8** | 49.4-73.0 | 86.69 | 0.946 | v3i09: casual flicks on the main sequence without the 185/240 cap, post-flick holds x0.3, table offsets held relative to the run direction, sights down 0.35 s and strafe kept 2 s after losing sight, threat sampling 0 and pitch 6 +- 2.9 (v3i06) |
