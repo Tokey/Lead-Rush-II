@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i14`, scored **74.27** (80 % interval 58.4-81.3, detector AUC 0.896). The best so far is **74.27** (`v3i14`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i15`, scored **71.22** (80 % interval 56.1-78.6, detector AUC 0.896). The best so far is **74.27** (`v3i14`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -24,3 +24,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i12 | 2026-12-11 01:29 | **71.86** | 55.5-79.2 | 87.6 | 0.899 | v3i12 (profile only, build 12.11.26.3): view pitch 7.0 deg down off combat, strafe kept 3.5 s after losing sight |
 | v3i13 | 2026-12-11 01:39 | **72.22** | 56.5-79.7 | 87.55 | 0.895 | v3i13 (profile only, build 12.11.26.3, base v3i11): longer pan dwells (scanHoldProb 0.2), view pitch 7.0 deg down off combat |
 | v3i14 | 2026-12-11 01:51 | **74.27** | 58.4-81.3 | 90.59 | 0.896 | v3i14 (build 12.11.26.4, base v3i11): sights kept up across pauses up to 1.2 s within a fight (adsKeepPauseSec) |
+| v3i15 | 2026-12-11 02:00 | **71.22** | 56.1-78.6 | 86.23 | 0.896 | v3i15 (profile only, build 12.11.26.4, base v3i14): sights kept up across pauses up to 2.0 s |
