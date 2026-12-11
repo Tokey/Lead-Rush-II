@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i09`, scored **64.8** (80 % interval 49.4-73.0). The best so far is **68.93** (`v3i06`). Detector AUC is about 0.95, where 0.5 means it cannot tell bots from the player. That detector term is what holds the score down: per-segment scores are already about 87-89.
+**Now:** the latest run, `v3i10`, scored **71.51** (80 % interval 56.7-78.9, detector AUC 0.891). The best so far is **71.51** (`v3i10`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -19,3 +19,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i07 | 2026-12-11 00:02 | **63.32** |  | 84.9 | 0.948 | v3i07: offsets sampled also under fresh threats (0.6), pre-distorted offset tables, bigger sprint look movements, less stop-to-shoot (far 0.38), tremor 0.052, more and larger small-flick overshoots, wider time-to-peak mix, more chained corrections |
 | v3i08 | 2026-12-11 00:18 | **65.1** | 50.1-73.7 | 88.02 | 0.949 | v3i08: tighter tracking (velocity match 0.80, cap 0.95, lag 0.10 s, re-aim 0.10-0.18 s), earlier and smaller corrections (0.03-0.09 s, 0.5 deg), offsets drawn twice and chosen by sightline and threat, threat sampling 0.25, view pitch trait 7.5 +- 1.2 |
 | v3i09 | 2026-12-11 00:51 | **64.8** | 49.4-73.0 | 86.69 | 0.946 | v3i09: casual flicks on the main sequence without the 185/240 cap, post-flick holds x0.3, table offsets held relative to the run direction, sights down 0.35 s and strafe kept 2 s after losing sight, threat sampling 0 and pitch 6 +- 2.9 (v3i06) |
+| v3i10 | 2026-12-11 01:10 | **71.51** | 56.7-78.9 | 86.0 | 0.891 | v3i10: ADS only within 12 deg of the target (lead 0.08 s, idle ADS 0.03), empty-magazine reload 0.10-0.32 s after the last shot, bigger and more frequent view moves while sprinting (micro x3.0, rest x0.45), two-part flicks and pans (flickDualProb 0.45) |
