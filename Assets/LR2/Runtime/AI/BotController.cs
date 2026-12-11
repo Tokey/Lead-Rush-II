@@ -2603,7 +2603,7 @@ namespace LR2.AI
                 }
                 float plannedFireAt = Mathf.Max(_reactionReadyAt, _triggerDelayUntil, _burstPauseUntil);
                 bool preFireAdsWindow = intentToShoot && now >= plannedFireAt - _adsLeadSec;
-                bool keepAdsAcrossPause = intentToShoot && _burstPauseUntil > now && (_burstPauseUntil - now) <= 0.45f;
+                bool keepAdsAcrossPause = intentToShoot && _burstPauseUntil > now && (_burstPauseUntil - now) <= fit.adsKeepPauseSec;
                 bool holdAdsBriefLoss = !visible && target != null && bb.TimeSinceSeen < 0.22f && _burstWantsAds;
                 bool postKillAdsHold = _postKillWasAds && now < _postKillAdsUntil;
                 bool idleAds = _idleAdsActive;

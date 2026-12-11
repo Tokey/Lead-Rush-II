@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i12`, scored **71.86** (80 % interval 55.5-79.2, detector AUC 0.899). The best so far is **72.95** (`v3i11`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i13`, scored **72.22** (80 % interval 56.5-79.7, detector AUC 0.895). The best so far is **72.95** (`v3i11`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -22,3 +22,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i10 | 2026-12-11 01:10 | **71.51** | 56.7-78.9 | 86.0 | 0.891 | v3i10: ADS only within 12 deg of the target (lead 0.08 s, idle ADS 0.03), empty-magazine reload 0.10-0.32 s after the last shot, bigger and more frequent view moves while sprinting (micro x3.0, rest x0.45), two-part flicks and pans (flickDualProb 0.45) |
 | v3i11 | 2026-12-11 01:20 | **72.95** | 53.4-80.3 | 92.2 | 0.916 | v3i11 (profile only, build 12.11.26.3): ADS min-hold 0.45 s, no idle ADS, sprint steer gain 0.7, sprint rest x0.3, fewer walking back-looks (165-180 bin 0.08 -> 0.02) |
 | v3i12 | 2026-12-11 01:29 | **71.86** | 55.5-79.2 | 87.6 | 0.899 | v3i12 (profile only, build 12.11.26.3): view pitch 7.0 deg down off combat, strafe kept 3.5 s after losing sight |
+| v3i13 | 2026-12-11 01:39 | **72.22** | 56.5-79.7 | 87.55 | 0.895 | v3i13 (profile only, build 12.11.26.3, base v3i11): longer pan dwells (scanHoldProb 0.2), view pitch 7.0 deg down off combat |

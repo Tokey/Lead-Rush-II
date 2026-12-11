@@ -296,6 +296,9 @@ namespace LR2.AI
         // sub-movements, so its speed trace has two peaks (player: 48 % of 15-40 deg and 59 % of 40-90 deg flicks have
         // 2+ peaks, bot v3i09 20 % and 24 %; roaming 4-12 Hz share 0.18 vs 0.08); 0 = off
         public float flickDualProb = 0f;
+        // v3i14: sights stay up across a pause between bursts of up to this long (the player raises sights about once per
+        // fight, evenly spaced: ADS-raise burstiness -0.27; bots lowered and re-raised within a fight, 0.0)
+        public float adsKeepPauseSec = 0.45f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
