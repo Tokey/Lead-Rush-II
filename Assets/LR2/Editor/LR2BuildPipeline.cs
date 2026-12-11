@@ -265,7 +265,7 @@ namespace LR2.EditorTools
         [MenuItem("LR2/Configure Build Icon & Version", priority = 35)]
         public static void ConfigureBuildIdentity()
         {
-            PlayerSettings.bundleVersion = "12.10.26.5";
+            PlayerSettings.bundleVersion = "12.10.26.6";
             EditorUserBuildSettings.buildScriptsOnly = false;
             const string iconPath = "Assets/LR2/UI/Icons/LR2_AppIcon.png";
             Directory.CreateDirectory(Path.GetDirectoryName(iconPath));

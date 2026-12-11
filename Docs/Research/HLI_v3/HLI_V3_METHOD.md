@@ -194,6 +194,48 @@ The detector term is the bigger brake. With segments as good as the player's own
 2. *Zero-inflated measures.* For about a dozen measures the player usually does the thing 0 times per segment: crouch toggles, weapon switches, jumps, single-shot bursts, death while sprinting, taps at 0-15 m. Their median-based spread (MAD) was 0 and fell to the floor (0.05 on the logit scale). The calibration's widening caps at 4×, so one event in a bot segment still read as 5-6 σ: J_tap_cqb scored z = +6.5 for bots tapping at 0-8 m 31 % of the time against a player median of 0 (player p75 15 %). The spread now has a lower bound of half the 10-90 % range in SD units. For bell-shaped measures that is about half the MAD and never binds.
 3. Tap shares per range band come from 4-20 presses. A raw 0 sat at the logit clip (0.01), so the share is now the usual smoothed proportion (k + 0.5) / (n + 1).
 
+## What still gives v3i05 away, measured (12-10 23:30, for v3i06)
+
+Roaming = moving > 1.5 m/s, no enemy in view, not firing, not ADS (40 Hz grid; scripts in the session scratchpad, numbers here).
+
+**Where the view points relative to the run direction** (share of time per 15° bin):
+
+| | 0-15 | 15-30 | 30-45 | 45-60 | 60-75 | 75-90 | 90-105 | 105-120 | 120-180 | median |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Player, sprinting | 40 % | 8 % | 18 % | 32 % | 1 % | 0 | 0 | 0 | 0 | 32° |
+| Bots v3i05, sprinting | 61 % | 8 % | 19 % | 11 % | 1 % | 0 | 0 | 0 | 0 | 4° |
+| Player, walking | 19 % | 4 % | 12 % | 16 % | 4 % | 12 % | 19 % | 1 % | 13 % | 56° |
+| Bots v3i05, walking | 44 % | 7 % | 12 % | 5 % | 4 % | 12 % | 3 % | 2 % | 12 % | 27° |
+
+The 45-60° sprint bin is W+A / W+D: a diagonal key moves the body 45° off the view. The player sprints diagonally 56 % of the time (bots 38 %) and walks sideways (A/D, view 60-120° off the path) 32 % of walking time (bots 16 %). The bots' pan choice did use the player's time shares as a prior, but long sightlines along the path won the score, so offsets near 0 were held far longer than the player holds them.
+
+**Key runs.** The player holds a key combination for about 0.3 s while sprinting (median 0.29-0.32 s, p90 0.8-1.1 s) and 0.15-0.37 s while walking. Bot runs were half that: the path wobbles around the 22.5° quantization boundary and the keys chatter.
+
+**View speed while sprinting** (share of time): still (< 5°/s) player 36 % vs bots 47 %; 30-150°/s 34 % vs 19 %; median 20.5 vs 6.4°/s. The player's run direction itself turns at 41°/s median while sprinting (they steer with the mouse); the bots' navmesh path turns at 14°/s.
+
+**Reloads.** The player reloads with a median of 6 rounds left (p75 13), 36 % of reloads on an empty magazine, 18 % with more than half left; mean magazine 20.0. Bots: median 12, 13 % empty, 33 % more than half; mean 24.4. Cause: a tactical top-off whenever the enemy was gone and the magazine was under 72 %, plus a 54 % post-burst threshold.
+
+**Tracking height** (median crosshair vs chest while tracking, degrees, + = above):
+
+| | 0-8 m | 8-15 | 15-25 | 25-40 | 40+ |
+|---|---|---|---|---|---|
+| Player, ADS, firing | -0.19 | -0.13 | -0.44 | -0.59 | -0.71 |
+| Bots, ADS, firing | +0.42 | +0.37 | +0.25 | -0.28 | -0.26 |
+| Player, hip, not firing | -0.02 | -1.44 | -1.45 | -1.48 | -1.62 |
+| Bots, hip, not firing | +0.12 | -0.34 | -0.42 | -0.88 | -1.14 |
+
+First shots match (see the range table above), so the bots rise during sprays: their recoil pull was capped at 0.96 of the kick in code, while the player pulls slightly more than the kick. In hip fire the player also holds the crosshair about 1° lower than the bots.
+
+**v3i06 changes** (knobs off by default):
+- view offsets sampled straight from the player's time shares, with far look points so side offsets are not re-picked sooner (`scanOffsetPriorSample`);
+- shorter rests while sprinting (`scanSprintRestScale`);
+- key hysteresis (`keyHysteresisDeg`);
+- a top-off threshold (`reloadTopOffFrac`) and a lower post-burst one;
+- a recoil-pull cap above 1 (`recoilCompMax`);
+- lower hip-fire tracking (`aimLowHipExtraDeg`);
+- less tremor (v3i05 overshot: 0.56 vs 0.38);
+- tighter gaps between taps (v3i05 85 ms and varied vs the player's 50 ms, which raised shot-timing irregularity H_isi_cv 0.11 vs 0.04).
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

@@ -234,6 +234,24 @@ namespace LR2.AI
         /// in view or was seen in the last 1.5 s (player holds median 1.25 s and raises 12.6 times a minute; bot 0.57 s and
         /// 24.8). Idle ADS only past idleAdsMinDistM. 0 = off.</summary>
         public float adsMinHoldSec = 0f, idleAdsMinDistM = 0f;
+        // v3i06 (B206): the view offset from the run direction realised as the player's time share. With this
+        // probability a pan samples its offset straight from scanOffsetPriorSprint/Walk (side by the longer
+        // sightline, never a wall) instead of the score softmax, and its look point sits >= 12 m out so walking
+        // parallax does not force a re-pick sooner for side offsets than for forward ones.
+        public float scanOffsetPriorSample = 0f;
+        // rests and gaps between pans while sprinting, as a share of the walking ones (player: view still 36 % of
+        // sprint time vs bot 47 %, 30-150 deg/s 34 % vs 19 %)
+        public float scanSprintRestScale = 1f;
+        // keys: keep the last WASD direction until the wanted one is this many degrees past the 22.5 boundary
+        // (bot key runs were half as long as the player's 0.15-0.3 s)
+        public float keyHysteresisDeg = 0f;
+        // magazine share below which the bot tops off once the enemy is gone (was fixed at 0.72; the player
+        // reloads with a median of 6 of 30 rounds, 36 % of reloads empty)
+        public float reloadTopOffFrac = 0.72f;
+        // upper limit on the recoil pull per kick (0.96 kept the bot from ever over-pulling as the player does)
+        public float recoilCompMax = 0.96f;
+        // extra crosshair height below the chest in hip fire past ~9 m (player tracks 1.4 deg low in hip, 0.4-0.8 in ADS)
+        public float aimLowHipExtraDeg = 0f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 
