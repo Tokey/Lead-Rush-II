@@ -537,6 +537,51 @@ Build 12.11.26.7.
 
 Scripts: `ads_rhythm.py`, `ads_fight.py`, `ads_vis.py`, `ads_unseen.py`, `ads_blip.py`. They are in the session scratchpad, not the repo; the numbers above are the record.
 
+### v3i19 result (12-11 17:38): 73.54, below v3i17
+
+v3i19 = v3i17 + the sight-raise knobs (build 12.11.26.7). TOKEY FIT HLI v3 **73.54** (80 % interval 58.3-81.0), segments 89.8, detector AUC 0.893.
+
+The sights fix worked:
+- `M_burst_ads` z +2.53 -> +1.28 (bot -0.129, player -0.263); it is no longer a top tell.
+- M domain 0.87 -> 0.94.
+- The close-range ADS share moved toward the player (0.59 -> 0.76, player 0.83).
+
+It broke target switching. `F_switch50` went from 0.09 to 0.35 s (player 0.10, z +3.05), and acquisition error rose. The cause is `adsErrKeepDeg 30`: sights kept up through a flick to the next target, and the bot turns at 0.6x speed when aimed.
+
+`E_tremor` again went over z 3, both ways (-5.5, +4.4, -3.2), in 3 segments, without the pan styles. It is a noisy term per segment; v3i17 having none was partly luck.
+
+**v3i20** = v3i19 with `adsErrKeepDeg 0`.
+
+## The detector caps the score: movement keys in fights (12-11 17:45)
+
+The detector factor C limits HLI v3 whatever the segment scores are. At AUC 0.85-0.89, even perfect segments give about 83-85; 90 needs AUC around 0.75 or lower.
+
+Single-feature AUCs of the window classifier's inputs (player 672 windows, v3i19 100):
+
+| Feature | Player p50 | Bot p50 | AUC |
+|---|---|---|---|
+| `fwd` (forward move input) | 0.38 | 0.54 | 0.73 |
+| `key_W` (W only) | 0.17 | 0.27 | 0.70 |
+| `look_move` (move direction vs view) | 50 deg (p75 89) | 44 deg (p75 47) | 0.69 |
+| `fire` share | 0.29 | 0.22 | 0.68 |
+| `w90` | 114 deg/s | 146 deg/s | 0.67 |
+| `ammo_mean` | 20.5 | 23.4 | 0.65 |
+
+The movement keys explain the first three. Share of time:
+
+| | Player W / W+AD / AD only / S / none | Bot W / W+AD / AD only / S / none |
+|---|---|---|
+| Fighting, sights up | 0.06 / 0.02 / 0.47 / 0.08 / 0.37 | 0.15 / 0.16 / 0.36 / 0.01 / 0.31 |
+| Fighting, any | 0.10 / 0.10 / 0.47 / 0.08 / 0.25 | 0.18 / 0.19 / 0.34 / 0.03 / 0.26 |
+| Roaming | 0.20 / 0.20 / 0.34 / 0.09 / 0.17 | 0.23 / 0.24 / 0.22 / 0.12 / 0.19 |
+| Sprinting | 0.46 / 0.54 / 0 / 0 / 0 | 0.58 / 0.41 / 0 / 0 / 0 |
+
+With sights up the player almost never pushes forward (8 % vs the bot's 31 %). They strafe on pure A/D (moving at 90 deg to the view, hence `look_move` p75 89 deg), stand, or back off with S. The bot walks toward or around its target with W held while strafing, which is diagonal (45 deg).
+
+This is the next big change, after v3i20: the fight key mix. A read-only code map (1 agent, claude-sonnet-5-5) is running.
+
+Scripts: `windows_cmp.py`, `strafe_keys.py`, `gates.py` (session scratchpad).
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
