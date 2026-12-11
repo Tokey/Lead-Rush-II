@@ -11,7 +11,7 @@ rows.sort(key=lambda r:r[1]); best=max(rows,key=lambda r:r[2] or 0); last=rows[-
 H="https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html"
 p="Docs/Research/HLI_v3/README.md"; s=open(p,encoding="utf-8").read()
 head=s[:s.index("**Now:**")]
-md=head+(f"**Now:** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best so far is **{best[2]}** (`{best[0]}`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.\n\n")
+md=head+(f"**Now:** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best so far is **{best[2]}** (`{best[0]}`). The latest per-segment mean is {last[4]}, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.\n\n")
 md+=s[s.index("- [Method"):s.index("| Run |")]
 md+="| Run | Time | TOKEY FIT HLI v3 | 80 % interval | Segment mean | Detector AUC | What changed |\n|---|---|---|---|---|---|---|\n"
 md+="".join(f"| {r[0]} | {r[1]} | **{r[2]}** | {r[3]} | {r[4]} | {r[5]} | {r[6]} |\n" for r in rows)

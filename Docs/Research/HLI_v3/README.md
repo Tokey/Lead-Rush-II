@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i19`, scored **73.54** (80 % interval 58.3-81.0, detector AUC 0.893). The best so far is **77.91** (`v3i17`). Per-segment scores are about 86-89, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i20`, scored **74.72** (80 % interval 57.9-82.1, detector AUC 0.904). The best so far is **77.91** (`v3i17`). The latest per-segment mean is 93.22, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -29,3 +29,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i17 | 2026-12-11 14:55 | **77.91** | 66.2-84.5 | 90.9 | 0.853 | v3i16 with the grenade knobs back to default (isolates the M_burst_ads / E_tremor gate hits); build 12.11.26.5 |
 | v3i18 | 2026-12-11 17:22 | **72.08** | 58.0-80.4 | 86.29 | 0.882 | v3i17 + the player's pan styles (smooth/corrective/abrupt/snap curves by size, corrective at 0.7 speed, rate noise 0.12, pitch wobble 0.01; build 12.11.26.6 with review fixes) |
 | v3i19 | 2026-12-11 17:38 | **73.54** | 58.3-81.0 | 89.82 | 0.893 | v3i17 + sight-raise rhythm: no raise at an unseen target, lower debounce 0.2 s, re-raise gap 0.35 s, aim-error keep 30 deg (build 12.11.26.7) |
+| v3i20 | 2026-12-11 17:49 | **74.72** | 57.9-82.1 | 93.22 | 0.904 | v3i19 without the aim-error hysteresis (adsErrKeepDeg 0): sights flicked at ADS speed slowed target switches (F_switch50 0.35 vs 0.10 s) |

@@ -552,6 +552,23 @@ It broke target switching. `F_switch50` went from 0.09 to 0.35 s (player 0.10, z
 
 **v3i20** = v3i19 with `adsErrKeepDeg 0`.
 
+### v3i20 result (12-11 17:49): 74.72, below v3i17
+
+v3i20 = v3i19 without `adsErrKeepDeg` (the sights drop at the old 12 deg aim error again).
+
+| | v3i17 | v3i19 | v3i20 |
+|---|---|---|---|
+| HLI v3 | **77.91** | 73.54 | 74.72 |
+| 80 % interval | 66.2-84.5 | 58.3-81.0 | 57.9-82.1 |
+| Segment mean | 90.9 | 89.8 | **93.2** (best so far) |
+| Detector AUC | 0.853 | 0.893 | 0.904 |
+
+- Dropping `adsErrKeepDeg` fixed the weapon-switch term it had broken in v3i19, and the segment mean is the best of any run. Only 3 of 12 segments have a gate hit: E_tremor -4.2, D_subs_mean -3.2, D_over_rate -3.4.
+- The detector holds the score down. At AUC 0.904, C is 0.213 and even perfect segments would give about 83.
+- The detector now leans on `back` and `fwd` (weights 0.14 and 0.13), then `key_S` and `look_move`.
+
+**Decision:** the segments are good enough. From here every iteration targets the detector's features, starting with the movement keys (below). v3i21 builds on v3i20 (best segments). The v3i17 profile stays the shipped one until a run beats 77.91.
+
 ## The detector caps the score: movement keys in fights (12-11 17:45)
 
 The detector factor C limits HLI v3 whatever the segment scores are. At AUC 0.85-0.89, even perfect segments give about 83-85; 90 needs AUC around 0.75 or lower.
@@ -578,7 +595,44 @@ The movement keys explain the first three. Share of time:
 
 With sights up the player almost never pushes forward (8 % vs the bot's 31 %). They strafe on pure A/D (moving at 90 deg to the view, hence `look_move` p75 89 deg), stand, or back off with S. The bot walks toward or around its target with W held while strafing, which is diagonal (45 deg).
 
-This is the next big change, after v3i20: the fight key mix. A read-only code map (1 agent, claude-sonnet-5-5) is running.
+This is the next big change, after v3i20: the fight key mix.
+
+**S (back) is a tell on its own (v3i20, `s_where.py`).**
+
+| | Player | Bot v3i20 |
+|---|---|---|
+| 10 s windows with any S | 52 % | 86 % |
+| S share per window, p50 / p90 | 0.018 / 0.236 | 0.043 / 0.161 |
+| Fighting: S alone / S+A-D | 0.068 / 0.013 | 0.018 / 0.024 |
+| Sights up: S alone / S+A-D | 0.069 / 0.009 | 0.003 / 0.006 |
+| Roaming: S alone / S+A-D | 0.068 / 0.018 | 0.036 / 0.097 |
+| S press length p50 / p90, fighting | 0.47 / 1.86 s | 0.12 / 0.54 s |
+| S press length p50 / p90, roaming | 0.38 / 1.23 s | 0.23 / 0.59 s |
+
+- The player backs off on purpose: long presses of S alone, in about half the windows.
+- The bot taps S briefly in almost every window, mostly as S+A or S+D while roaming. These taps happen when the path runs behind and to the side of where it is looking, and the 8-way key snap turns that into a back diagonal.
+- So adding S in fights alone would make the `back` feature worse. The short taps have to go as well.
+
+Why the bot holds W in fights (code map, 1 agent, claude-sonnet-5-5):
+
+1. In Engage, the destination is the target's last known spot whenever the target is hidden, beyond 1.15 x the desired range, or the bot is pressing.
+2. The strafe blend keeps that path move under the strafe: `worldMove * 0.60 + right * strafeDir * 1.00`.
+3. The 8-way key snap in GetInput turns "path plus strafe" into W+A or W+D, and "path, no strafe" into W.
+4. Only the fall-back-to-reload step and the low-aggression back-off ever press S.
+
+### v3i21 knobs: the fight key mix (12-11 17:50, Claude claude-opus-5-5)
+
+All off by default; the old behaviour and its random-number order are unchanged when they are off.
+
+| Knob | Default | What it does |
+|---|---|---|
+| `fightFwdKeepProb` | 1 | Each strafe segment in a visible fight draws one number. Above this, the path's forward push is removed, so the segment is A/D only or standing. |
+| `fightFwdKeepProbAds` | -1 (= the above) | The same threshold while the sights are up. |
+| `fightBackProb` | 0 | Chance a strafe segment backs off with S instead, when nothing is within 1.5 m behind (wall, clip or navmesh edge). |
+
+The draw happens at the plain A/D strafe switch. The strip runs after the strafe blend, the peeks and the micro-steps, so none of them can add W back. It applies only when the goal is Engage, the target is visible and the bot is not braking for a shot.
+
+Planned v3i21 values from the player's numbers: keep 0.6 hip / 0.2 sights up (player W share 20 % / 8 %), back 0.07 (player 8 %).
 
 Scripts: `windows_cmp.py`, `strafe_keys.py`, `gates.py` (session scratchpad).
 
