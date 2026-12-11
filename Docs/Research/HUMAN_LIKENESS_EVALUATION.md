@@ -288,8 +288,21 @@ The exact biological gate in `compute_hli_v2` is `exp(-3 * max(0, p_sub140_candi
 <a id="hli-v3"></a>
 ## 11. Dec 10: HLI v3, every behaviour domain, calibrated on the player's own matches
 
-The new session `5_Tokey_2aiA` (12 blind matches, current gunplay, ~150 Hz) is now the main reference, with `3hjH` and `Rq4f` at half weight (gunplay measures use 2aiA only). HLI v3 scores **242 measures in 14 domains** (look-around, movement, positioning, flicks, tracking, timing, recoil, fire discipline, engagements, range bands, tactics, outcomes, rhythm, high-rate flicks) on 2-minute segments, after resampling every log to 40 Hz so frame rate cannot decide the score. Tolerances are calibrated so the player's **own** unseen matches score as human: **95.6** on average (2aiA 96.4, 3hjH 94.8), while bots in his matches score 0-21 and the per-match bot score follows his blind ratings (Spearman 0.76). A LightGBM classifier on 10 s windows is the second judge.
+The new session `5_Tokey_2aiA` (12 blind matches, current gunplay, ~150 Hz) is now the main reference, with `3hjH` and `Rq4f` at half weight (gunplay measures use 2aiA only). HLI v3 scores **255 measures in 14 domains** (look-around, movement, positioning, flicks, tracking, timing, recoil, fire discipline, engagements, range bands, tactics, outcomes, rhythm, high-rate flicks) on 2-minute segments, after resampling every log to 40 Hz so frame rate cannot decide the score. Tolerances are calibrated so the player's **own** unseen matches score as human: **95.6** on average (2aiA 96.4, 3hjH 94.8), while bots in their matches score 0-21 and the per-match bot score follows their blind ratings (Spearman 0.76). A LightGBM classifier on 10 s windows is the second judge.
 
 - Method, equation and validation: [HLI_v3/HLI_V3_METHOD.md](HLI_v3/HLI_V3_METHOD.md)
-- All 242 measures with meanings, the player's values and the latest bench: [HLI_v3/FEATURES.md](HLI_v3/FEATURES.md)
+- All 255 measures with meanings and the player's values: [HLI_v3/FEATURES.md](HLI_v3/FEATURES.md)
 - Every bench iteration (pushed after each run): [HLI_v3/ITERATIONS.md](HLI_v3/ITERATIONS.md)
+
+**Status at 12-11 18:19.** The TOKEY FIT bots (`HumanFitted`) score **80.77** on `v3i22` (segment mean 93.3, detector AUC 0.839). The target is 90; the player's own held-out matches score about 96. The score went 30.5 (`v3i01`) to 46.8 (`v3i02`, 12-10 18:02), then `v3i06` 68.9 (12-10 23:48) and on 12-11 `v3i11` 73.0, `v3i14` 74.3, `v3i17` 77.9, `v3i21` 80.6 and `v3i22` 80.8. The 242 measures became 255 as the measure set grew, so older numbers in this file that cite 242 refer to the first calibration.
+
+| Run | TOKEY FIT | What changed |
+|---|---|---|
+| `v3i17` | 77.91 | Look-around fixes (post-kill hold, route-corner look, threat scan needs sight), without `v3i16`'s grenade knobs; detector AUC 0.853 |
+| `v3i18` | 72.08 | The player's pan styles; `E_tremor` went over z 3 in 5 of 12 segments |
+| `v3i19` | 73.54 | Sight-raise rhythm knobs; AUC 0.893 |
+| `v3i20` | 74.72 | `v3i19` without the aim-error hysteresis; best segment mean (93.2) but AUC 0.904 |
+| `v3i21` | 80.60 | Movement keys: fight key mix and S filter; AUC 0.848 |
+| `v3i22` | **80.77** | `v3i21` plus the player's pan curves (no speed noise or wobble); AUC 0.839 |
+
+The segment terms are now near the player's level, so the **detector term caps the score**. Its top tells were forward movement in fights (the player holds W `8 %` of the time with sights up, the bot held it `31 %`) and short S taps (`86 %` of `10 s` windows for the bot, `52 %` for the player; `v3i21` brought the bot to `61 %`). After `v3i22` the detector leans on turn speed (`w90`: bot 151 vs player 114 deg/s), pitch and fire share. The shipped profile `Data/Profiles/human_behavior_fit.json` is `v3i22`. The v3i22 bench matches also ship as recorded TOKEY FIT bots for the Turing study ([`TURING_REPLAY_STUDIO.md`](TURING_REPLAY_STUDIO.md)). Layer-by-layer bot behaviour: [`../LR2_Bot_Explainer.md`](../LR2_Bot_Explainer.md).

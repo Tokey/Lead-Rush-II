@@ -141,7 +141,7 @@ The blind study (one soldier per trial, judged human or bot) has three new setti
 | When a clip ends | replays until rated, or ends then rate | replays until rated |
 
 **Why recorded bots.** A live bot cannot be rewound or picked by moment. A bot trial with "recorded" replays a bot of the right kind from a logged match:
-- TOKEY FIT comes from the bench runs shipped with the build in `Data/Logs/BotRecordings`. Since 12-11 18:10 that is the best run, v3i21 (HLI v3 80.60, folder `TOKEYFIT_v3i21`), the same profile the build's bots play with. To ship another run, stage its telemetry folder under `<project>/Data/Logs/BotRecordings/` and rebuild. The build pipeline copies the folder next to the exe and merges, so first delete the old folder from both places.
+- TOKEY FIT comes from the bench runs shipped with the build in `Data/Logs/BotRecordings`. Since 12-11 18:19 that is the best run, v3i22 (HLI v3 80.77, folder `TOKEYFIT_v3i22`), the same profile the build's bots play with. To ship another run, stage its telemetry folder under `<project>/Data/Logs/BotRecordings/` and rebuild. The build pipeline copies the folder next to the exe and merges, so first delete the old folder from both places. A run that needs no new code can instead be copied straight into the build's `Data/Logs/BotRecordings/` (with its profile into `Data/Profiles/`).
 - HumanLike, LLM and Dumb come from your own matches.
 - The exact kind comes first: bench runs log TOKEY FIT bots as "HumanFitted", your own matches log "HumanLike". TOKEY FIT trials take a bench recording first, Research trials one of your matches first. Both kinds run the same fit, so one stands in for the other when a kind has no recording.
 

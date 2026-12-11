@@ -50,12 +50,14 @@ The recorder's stated design is to collect preallocated value-struct samples in 
 
 **Dec 10 changes.** A match that is quit before it ends is still not written: the recorder does no file I/O mid-round, and quitting an experiment tells the participant the match was not recorded. What changed: closing the game while the end-of-match save is still writing now waits up to 30 s for the writer (`Application.quitting`), so the CSVs are no longer cut off; the `LlmCalls_*.jsonl` append and the background writer now share one lock; and a shot absorbed by a spawn shield is logged as a `SHIELD_BLOCK` event instead of a zero-damage `HIT` (see [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md)).
 
+**Dec 11 changes (build `12.11.26.5` on; schema stays 5, the Replay Studio uses them to recreate a match).** `SHOT` rows add `;end=x;y;z` to the extra field (where the shot ended). Blast damage is a `HIT` with weapon `FragGrenade` (a blast within 6 s of the soldier's own throw) or `Explosion` (barrels, drones) and extra `blast`; it used to carry the thrower's gun name. New events `GRENADE_EXPLODE` (a frag going off) and `EXPLOSION` (other blasts) carry position and radius. `GRENADE_THROW` adds the throw velocity (`vel=x;y;z`). Bench matches of `TOKEY FIT` bots are kept as `Data/Logs/BotRecordings/<name>` (for example `TOKEYFIT_v3i21`) and shipped with the build; the Turing study replays them as bot trials. Details: [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#can-a-log-recreate-a-match).
+
 ## Match schemas
 
 | File | Schema 2 / 3 archives | Schema 4 | Schema 5 current writer (Dec 7+) |
 |---|---:|---:|---:|
 | `Ticks_*.csv` | Schema 2: 51 columns; schema 3: 61 columns | 68 columns; append `optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths` | 71 columns; append `crosshair_ray_dist,wall_clear_left,wall_clear_right` |
-| `Events_*.csv` | 19 columns | 19 columns | 19 columns; new event types `GRENADE_THROW`, `DRONE_SPAWN`, `SHIELD_BLOCK` (Dec 10) |
+| `Events_*.csv` | 19 columns | 19 columns | 19 columns; new event types `GRENADE_THROW`, `DRONE_SPAWN`, `SHIELD_BLOCK` (Dec 10), `GRENADE_EXPLODE`, `EXPLOSION` (Dec 11) |
 | `Flicks_*.csv` | 20 columns | 20 columns | 20 columns |
 | `Recoil_*.csv` | 20 columns | 20 columns | 20 columns |
 | `Targets_*.csv` | none | none | optional, 19 columns: drone/target id, type, alive, position, velocity, HP, radius, age |

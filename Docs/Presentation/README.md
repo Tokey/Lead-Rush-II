@@ -6,6 +6,8 @@ This folder holds the clean white **57-slide** one-hour presentation covering wh
 - **Interactive web deck (keyboard + speaker notes + grid overview):** [`index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html) ([rendered via htmlpreview](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html))
 - **Code-grounded appendix numbers:** [`APPENDIX_DATA.md`](APPENDIX_DATA.md)
 
+> **Deck status (`12-11`):** the slides were last built on `12-02` and quote HLI v2 numbers (`HumanLike 90.2%`). They do not include HLI v3 (TOKEY FIT best **80.77**, target 90), the Replay Studio or the recorded-bot Turing study. Those are in [`APPENDIX_DATA.md`](APPENDIX_DATA.md) and [`HLI_v3/README.md`](../Research/HLI_v3/README.md). Treat the v3 numbers as the current ones if a slide disagrees.
+
 ## How to Present (`index.html` vs `.pptx`)
 
 - **Browser (`index.html`):** Works offline or via `htmlpreview.github.io`. Use `ArrowRight` / `ArrowLeft` / `Space` to step through slides, `N` to toggle speaker notes across all slides, `O` to toggle the overview grid (click any card to jump straight to that slide), and `Home` / `End` to jump to the start or links slide.

@@ -50,6 +50,20 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   15 mm), bots no longer jerk their guns in the AI-view killcam (`B182`), an `F3` bot debug HUD for AI vs AI (`B181`), and the
   human bot fitted to one session of the developer's play, with version 3 of the telemetry (`B183`). Details:
   [What's new on 2026-11-29](Updates/2026-11-29.md).
+- **2026-11-30 to 12-02:** bot first-person camera parity in spectator eye view, replays and killcams (`B186`), live virtual
+  inputs and the LLM wire on the bot HUD (`B185`), a Human-Likeness Index page (`B194`), a verified three-folder schema 4
+  telemetry, and the 57-slide presentation.
+- **2026-12-07 to 12-10 (`12.07.26.1` to `12.10.26.7`):** Turing test mode in Spectate (blind rating of human playbacks against
+  bots), Aim Lab, `HUMAN` bot subtypes (`RESEARCH` / `TOKEY FIT` / `PRO STYLE`), a 5-tier difficulty ladder, adaptive spectrum,
+  schema 5 telemetry, the HLI v2 fit (`TOKEY FIT` 79.92 %) and a fair whole-match human ceiling (73.9). On 12-10 **HLI v3**
+  replaced it: 242 measures in 14 domains (255 from that night's f3 set) plus a detector, benched in the player build. First run `v3i01` scored 30.5.
+  The killcam became a true replay.
+- **2026-12-11 (`12.11.26.1` to `12.11.26.8`):** 16 benches, `v3i07` to `v3i22`, took `TOKEY FIT` from 68.9 (`v3i06`, 12-10 23:48) to **80.77**
+  (segment mean 93.3, detector AUC 0.839; target 90, the player's held-out matches about 96). New bot knobs, all off by
+  default: look-around and grenade data from the nda4 session, the player's pan curves, sight-raise rhythm, and a movement
+  key mix with an S filter. The Turing tab became a Replay Studio (every setting configurable, clips that loop until rated,
+  meaningful moments, recorded bots). The shipped profile moved from HLI v2 iter29 to `v3i17`, `v3i21` and `v3i22`. See
+  [HLI v3](Research/HLI_v3/README.md) and [Replay Studio](Research/TURING_REPLAY_STUDIO.md).
 
 ## What LR2 added
 

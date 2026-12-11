@@ -18,7 +18,7 @@ This page tells that story with the real prompts, the real messages the agents l
 | **Prompt archive** | **351** developer prompts (**361** total sections `P001–P361` in [`PROMPTS.md`](PROMPTS.md)); Codex direct user requests are not recorded there |
 | **Board** | v1 archived verbatim; v2 (`23:25`); v3 (`00:05+`) with compile gate, Check-the-Check & ledger integrity |
 | **Handoffs & Limit Stops** | 6 documented Claude Code usage-limit / token-cap handoffs + Copilot monthly cap (`11-18 02:40`, later resumed `12-02` for `B183 R35`/`B188`–`B193`) |
-| **Tracked work items** | `B1–B193` (incl. `B60a–B60g`, `B60.1–B60.10`, `B136a–u`, `B137–B158`, `B187–B193` Audit/Telemetry/Appendix/Spectate/Deck/Voice/Ratings) + specs `P1–P5` |
+| **Tracked work items** | `B1–B193` (incl. `B60a–B60g`, `B60.1–B60.10`, `B136a–u`, `B137–B158`, `B187–B193` Audit/Telemetry/Appendix/Spectate/Deck/Voice/Ratings, `B194–B211` HLI pages through HLI v3, Turing mode and Replay Studio, killcam replay, queued plots, hub page and music; Dec 2-11) + specs `P1–P5` |
 
 ## The team
 
@@ -307,17 +307,45 @@ On Dec 7 Gemini worked alone for most of the day. Its transcript shows two model
 
 On Dec 10 the developer asked Claude to take every open task from everyone, read Codex's logs and then Gemini's, push, and update everything. Claude read both agents' session logs and ran two read-only reviewers (one on the HLI loop, one on gameplay and the Turing mode). They found 19 defects (`D159`-`D177`); Claude fixed 17, restored the two pages, and pushed the Dec 2-10 work (`13af435`). The biggest finding was about the target itself. The developer's own matches, scored against his other matches, reach 73.9 on average, so `HLI_2 >= 90%` sat above the human's own level, and the loop's best runs were the top of its run-to-run noise (79.9 +/- 2.1 since iter15). Two bot behaviours had also been tuned to measurement artefacts (`D173`).
 
-ITER_OUTCOME
+Iterations 27-30 tested the ruler itself (`B204`). The iter27 control scored `78.08 +/- 0.42` SE. Against the same whole-match reference halves the bot scored `76.45` and the player `73.91`, so the bot was already at the player's own match-to-match level. The iter29 profile shipped. On Dec 10 evening the developer asked for a new measure (HLI v3, section 13).
+
 
 Two lessons for the protocol:
 - **Take the model from the session log, not the signature.** Both agents' self-reported models were wrong. The ledgers now use the models in the transcripts.
 - **Measure the ruler before tuning against it.** Twenty-one iterations chased a ceiling computed from interleaved samples of the same seconds. A whole-match split takes minutes to compute and changes what "better" means.
 
+### 13. One agent, one measure: HLI v3 and the Replay Studio (2026-12-10 17:49 to 12-11 18:15)
+
+On Dec 10 at 16:50 the developer asked for HLI v3: every behaviour domain, calibrated so that a human scores as human, built on a new session (`5_Tokey_2aiA`), then bench runs of the `HumanFitted` bot ("TOKEY FIT") until it reaches 90, with a push after each run (`B206`). Claude (`claude-opus-5-5`) did all of it alone. Gemini and Codex were idle. It compares bots with the player's matches on 255 measures in 14 domains, plus a detector that tries to tell 10 s windows of bot play from the player's. The player's own held-out matches score about 96. The bench is a built player (`Builds/LR2_HLI_Bench`), so a run does not need the Unity editor.
+
+| Run | Score | What moved it |
+|---|---:|---|
+| v3i01 | 30.46 | iter29 profile, first bench |
+| v3i06 | 68.93 | view offsets sampled from the player's time shares |
+| v3i11 | 72.95 | ADS min-hold; segment mean 92.2 |
+| v3i14 | 74.27 | sights kept up across pauses inside a fight |
+| v3i16 | 63.36 | look fixes plus grenade knobs; the plausibility gate cost 11 segment points |
+| v3i17 | 77.91 | v3i16 without the grenade knobs |
+| v3i18 to v3i20 | 72.08, 73.54, 74.72 | pan styles, then sight-raise rhythm; none beat v3i17 |
+| v3i21 | 80.60 | fight key mix and an S-key filter; detector AUC 0.848 |
+| v3i22 | **80.77** | v3i21 plus the player's pan curves; detector AUC 0.839 |
+
+22 runs in about 24.5 hours, with a 12.7 h break overnight (02:01 to 14:44). The score rose from 30.5 to 80.8. The target is 90. v3i21 and v3i22 have segment means of 94.1 and 93.3, so the detector now caps the score. Its top tell moved from forward-key share (the bot held W 31 % of fight time with sights up, the player 8 %) to the S key, then to turn speed (w90), pitch and fire share. v3i22 added the player's pan curves (80.77, the same as v3i21 within noise). v3i16, v3i18 and v3i19 lost to the plausibility gate or a slowed term. v3i17 and v3i20 each dropped one change to confirm the cause. The bench is noisy: an 80 % interval is about +/-10 points wide, so small gains are not trusted until they repeat.
+
+The shipped profile `Data/Profiles/human_behavior_fit.json` went from the HLI v2 iter29 fit to v3i17 (12-11 17:20) to v3i21 (12-11 18:07) and to v3i22 (18:19). Every new bot knob defaults to the old behaviour, so older profiles still load. The play build `12.11.26.8` ships the v3i22 profile.
+
+The same day, at the developer's request, the Turing tab became a **Replay Studio** ([`TURING_REPLAY_STUDIO.md`](../Research/TURING_REPLAY_STUDIO.md)). Every setting is configurable. A clip can loop until the viewer rates it, with a countdown and a restart cue. Clips can be picked as moments (gunfight, intense, calm, or all in turn). Bots can be recorded: the blind study replays the v3i21 TOKEY FIT bench matches shipped with the build, so each trial is a replay.
+
+Process on this day:
+- **Reviewers before every behaviour build.** Read-only `claude-sonnet-5-5` agents reviewed the Turing build (3 agents), the v3i19 knobs (2, then 1 to re-check) and the v3i21 knobs (2 + 2, then 1 to verify). Every finding was fixed before the build. v3i14 was a one-line constant and went without a reviewer (token budget).
+- **Code maps by sub-agents.** One read-only agent mapped the sight-raise code (v3i19), one the fight-movement code (v3i21).
+- **Each run found the next tell.** v3i19 showed forward movement as the top separator. v3i20 showed S taps. v3i21 fixed both.
+
 ## Who did what
 
 | Agent | Model | When | Main contributions |
 |---|---|---|---|
-| Claude Code | `claude-opus-5-5` | 11-16 11:19 to 11-17 13:02; 13:11 to 18:13; 23:01 to 11-20; 11-26 to 11-29 | Builder-based project structure, Kinemation animation setup, full-body first person (retarget + eye lock), the HumanPose root cause, reload bridge, recoil/TTK, Hor+ FOV, tactical reload, camera shake, the board and its protocol, reviews; 11-26 to 11-29: QA of the 11-24 work, faster ADS, sight clearance (`B180`), killcam flinch (`B182`), the developer-fit analysis and design (`B183`); 12-10: took over every open task, review of the Dec 7-9 work (`D159`-`D177`, 17 fixed), HLI fairness (fair human ceiling, matched halves, run-to-run noise) and iter27-30, Dec 10 docs and push (`B203`-`B205`) |
+| Claude Code | `claude-opus-5-5` | 11-16 11:19 to 11-17 13:02; 13:11 to 18:13; 23:01 to 11-20; 11-26 to 11-29 | Builder-based project structure, Kinemation animation setup, full-body first person (retarget + eye lock), the HumanPose root cause, reload bridge, recoil/TTK, Hor+ FOV, tactical reload, camera shake, the board and its protocol, reviews; 11-26 to 11-29: QA of the 11-24 work, faster ADS, sight clearance (`B180`), killcam flinch (`B182`), the developer-fit analysis and design (`B183`); 12-10: took over every open task, review of the Dec 7-9 work (`D159`-`D177`, 17 fixed), HLI fairness (fair human ceiling, matched halves, run-to-run noise) and iter27-30, Dec 10 docs and push (`B203`-`B205`); 12-10 16:50 to 12-11 18:15: HLI v3 (`B206`, 21 TOKEY FIT bench runs, best 80.60 at v3i21), bot knobs for look-around, pan styles, sight-raise rhythm and movement keys, Replay Studio and recorded-bot Turing trials, builds `12.11.26.1`-`12.11.26.8` |
 | Antigravity | "argon" (`gemini-pro-orchestrator-g1-pro` + `gemini-flash-worker-agy`), some `gemini-4-hydrogen` | 11-16 23:44 to 11-17 12:32 | Night shift: new maps, clipping and destructible props, UI, notes for Claude (**328,626,002 exact tokens**) |
 | Antigravity | `claude-opus-5-5-high` / `medium` | 11-17 13:12 to 13:30, 22:28 to 22:51 | Bridge runs, map preview capture, a few hard tasks late in the evening (**18,664,990 exact tokens** combined) |
 | Antigravity | `gemini-4-hydrogen` / `hydrogen-high` | 11-17 13:30 to 11-18; 11-23 | Hit feedback, map fixes, README and pushes, QA bot, music, weather, loading screen, build-crash fix, quota fallback (**390,836,832 exact tokens** combined) |
@@ -328,6 +356,7 @@ Two lessons for the protocol:
 | GitHub Copilot | `gpt-5.6-luna` | 11-17 23:12–11-18 02:40; 12-02 03:30–06:49 | Pain/death voices (`B12`), weapon laser (`B13`), specs (`B42–B60`), pose QA; resumed `12-02` for `B183 R35`, `B188` validator/docs, `B189` appendix, `B190` Spectate/v4, `B191` deck draft, `145` peer-B ratings (**80,727,124 SDK tokens** `12-02` + `30.55M` Nov est.) |
 | OpenAI Codex | `gpt-6` | 11-18 01:54 onwards | 4-agent token/limit telemetry (`B56`), independent known-bad QA assertions (`B57`), 390-leaf realism backlog (`B61`), pre-rated task difficulty rubric (`B66a`), heat-haze/laser/TDM/ADS-FOV fixes (`B67a`/`B68a`/`B69`/`B70`), Kinemation ADS / smoke / weapon-cadence tuning (`B87`/`B91`/`B107`), `D39` review catch |
 | OpenAI Codex | `gpt-6-luna` | 12-09 | HLI iterations 22-26 (best rerun iter23 80.89%), evaluation doc Section 9; its page-editing helper overwrote two HLI pages (`D159`); nothing committed |
+| Claude Code sub-agents | `claude-sonnet-5-5` | 12-11 | Read-only reviewers before each behaviour build (Turing 3, v3i19 2+1, v3i21 2+2+1) two code-map agents (sight raises, fight movement) and a three-agent docs pass for HLI v3 (`B206`); no edits |
 
 ## Quality: which model produced what quality of work
 

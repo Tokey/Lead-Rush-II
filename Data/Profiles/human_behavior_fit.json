@@ -1,5 +1,5 @@
 {
- "sourceSession": "HLI v3 v3i21 (TOKEY FIT 80.60, best on 12-11): 5_Tokey_2aiA (+3hjH, Rq4f) | v3i03: scan v2 mouse-like + sightline-scored (user 18:04), main sequence 22.4*A^0.67",
+ "sourceSession": "HLI v3 v3i22 (TOKEY FIT 80.77, best on 12-11): 5_Tokey_2aiA (+3hjH, Rq4f) | v3i03: scan v2 mouse-like + sightline-scored (user 18:04), main sequence 22.4*A^0.67",
  "fittedAtUtc": "2026-12-07T22:00:00+00:00",
  "humanSamplesUsed": 28774,
  "fittsA": 0.06,
@@ -208,5 +208,10 @@
  "fightBackSideProb": 0.15,
  "fightStripStrafeProb": 0.5,
  "backKeyMinSec": 0.25,
- "backKeyAloneProb": 0.8
+ "backKeyAloneProb": 0.8,
+ "panStyleMix": 1.0,
+ "panCorrectiveSpeed": 0.7,
+ "panRateNoise": 0.0,
+ "panRateNoiseTauSec": 0.05,
+ "panPitchWobbleFrac": 0.0
 }

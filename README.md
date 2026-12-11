@@ -7,10 +7,15 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 ![Lead Rush II — Main Menu & Tactical Recon](Docs/Media/main_menu_hero.png)
 
 <!-- HLI3:BEGIN -->
-**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i21`, scored **80.6** (80 % interval 69.5-87.0, detector AUC 0.848). The best so far is **80.6** (`v3i21`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
+**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i22`, scored **80.77** (80 % interval 69.9-86.8, detector AUC 0.839). The best so far is **80.77** (`v3i22`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
-**Latest (`2026-12-07`, `12.07.26.1`):**
+**Latest (`2026-12-11`, `12.11.26.8`):**
+- **Human-likeness went from 30.5 to 80.6 in two days.** HLI v3 benches the bots in the built player. 16 runs on 12-11 (`v3i07` to `v3i22`) took the `TOKEY FIT` bot from 68.9 (`v3i06`, 12-10 night) to **80.77** (segment mean 93.3, detector AUC 0.839; target 90, the player's own held-out matches about 96). The shipped `human_behavior_fit.json` is now `v3i22`. The detector term caps the score now. This supersedes the HLI v2 numbers below.
+- **New bot behaviour, all knobs default to the old behaviour:** the player's look-around from the nda4 session, the speed curves of their four pan styles, sight-raise rhythm (fewer 0.12 s blips at cover edges), and a movement key mix with an S filter (10 s windows with any S key 86 % -> 61 %, player 52 %).
+- **Turing tab is a Replay Studio:** every setting is configurable, a clip loops until the viewer rates it (with progress bar, ENDS IN countdown and restart cue), clips are picked as moments (gunfight / intense / calm / all in turn), and `TOKEY FIT` bots are recorded bench matches shipped with the build, so every trial is a replay. See **[Turing Replay Studio](Docs/Research/TURING_REPLAY_STUDIO.md)** and the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)**.
+
+**Earlier (`2026-12-07`, `12.07.26.1`):**
 - **`TOKEY FIT` v15 (`HLI_2 = 79.92%`, `AUC = 0.566`) & Human Bot Modes (`RESEARCH` / `TOKEY FIT` / `PRO STYLE`):** Recursive self-improvement against `4_Tokey_3hjH` lifted `HumanFitted` from `74.86%` to **`79.92%` (`gate = 1.000`, `C2ST = 86.9%` fooled vs `95.53%` human self-ceiling)** via foveal (`<=24°`) vs peripheral (`24–55°`) cone perception, `0.628` recoil pull gain, outer-ring flank patrol, and `27.87%` ADS parity. Lobby `HUMAN` bots now expose **`RESEARCH`** (literature motor baseline), **`TOKEY FIT`** (`v15` personal clone), and **`PRO STYLE`** (competitive `155ms` floor / counter-strafe / `26%` headshot preset), validated across 5-tier `Sim B` (`Recruit..God`) and Adaptive `Sim C`. See **[Interactive HLI v2, Bot Modes & Turing Test Explainer](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/hli-v2-explainer.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/hli-v2-explainer.html)) and the 3 new visual summaries under `Docs/Research/Tokey_4_3hjH_Analysis/`.
 - **`SPECTATE -> TURING TEST` Mode & Lobby UI Overhaul:** Added a configurable **Turing Test** sub-mode inside `SPECTATE` (`LIVE SPECTATE | TURING TEST`) with labeled Practice calibration (`60s` Real Human log playback via `TelemetryMatchReplayer` + `60s` Dumb Bot baseline), randomized blind main trials across `Human Playback`, `Human Bot`, `LLM Bot`, and `Dumb Bot`, locked spectator cameras, `REAL HUMAN` vs `AI BOT` verdict scoring, Reveal Scorecard, and `Data/Logs/TuringTests/` CSV/JSON export — audited end-to-end with `0` UI overlaps and `0` runtime errors.
 
@@ -68,7 +73,8 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 >
 > - [Project history](Docs/PROJECT_HISTORY.md)
 > - [Author voice and style guide](Docs/AUTHOR_VOICE_AND_STYLE_GUIDE.md) (based on the published papers and project prompts)
-> - [Tooling](Docs/TOOLING.md) (builds, QA, `aim-audit`, the bot debug HUD, command-line switches)
+> - [Tooling](Docs/TOOLING.md) (builds, QA, `aim-audit`, the bot debug HUD, the HLI v3 bench, command-line switches)
+> - [HLI v3 hub](Docs/Research/HLI_v3/README.md) (every bench run, method, per-term results) and [Turing Replay Studio](Docs/Research/TURING_REPLAY_STUDIO.md) (watch match, side-by-side, blind study with recorded bots)
 > - **[Rendered Weapon IK report](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html) — how the gun is held and aimed, with measurements)
 > - [P3 + HDRP 17.5 Upscaler Benchmark Report](Docs/AI_Collaboration/specs/P3_Report.md)
 
@@ -301,9 +307,11 @@ Docs/
 ├── Bot/               # llm-architecture.html (LLM 3-mode theater, HLI lab, 2_bqnq), llm-bots.standalone.html, bot-lab.html (src/ holds the artifact sources), bot-brain.html (redirect)
 ├── Guides/            # LLM_BOT_IMPLEMENTATION.md
 ├── Media/             # README screenshots, lobby tabs, LLM charts & experiments/ 20 Hz heatmaps
-├── Research/          # HUMAN_LIKENESS_EVALUATION.md & DATA_COLUMNS.md
+├── Research/          # HUMAN_LIKENESS_EVALUATION.md, DATA_COLUMNS.md, TURING_REPLAY_STUDIO.md, HLI_v3/ (method, iterations, per-term page)
 ├── Updates/           # Daily release notes (2026-11-19 .. 2026-11-29)
 └── LR2_Bot_Explainer.md
 Tools/
-└── analyze_experiment_session.py  # Offline 20-60 Hz heatmap, 5-fold C2ST, HLI scorer & equation fitter
+├── analyze_experiment_session.py  # Offline 20-60 Hz heatmap, 5-fold C2ST, HLI scorer & equation fitter
+├── run_hli3_iteration.ps1         # One HLI v3 bench iteration in the built player
+└── hli3/ + hli3_eval.py           # HLI v3 scoring, studies and readme_update.py
 ```

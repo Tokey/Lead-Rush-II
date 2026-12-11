@@ -1,8 +1,9 @@
-# Lead Rush II (`11.29.26.1`) — Engineering & Continuity Handoff Notes
+# Lead Rush II (`12.11.26.8`) — Engineering & Continuity Handoff Notes
 
 - **Project / Brand:** **Lead Rush II** (`LR2`) — `Tokey/Lead-Rush-2` (physical local repo path remains `h:\Unity Projects\GitHub Repos\LeadRush 2`)
 - **Unity Version:** `6000.5.0f1` (`HDRP 17.5`) + Kinemation FPS Animation Framework (`Assets/Kinemation` + OG `FPSGenericPlayer` driver + `GenericBoneMirror`)
 - **Standalone Windows Player Output:** `H:\Unity Projects\Builds\Lead Rush II\Lead Rush II.exe`
+- **Play build and bench player (12-11, `12.11.26.8`):** the build the developer plays is `H:\Unity Projects\Builds\Lead Rush 2` (ships the v3i22 profile and the v3i22 bench matches as recorded `TOKEY FIT` bots in `Data/Logs/BotRecordings/TOKEYFIT_v3i22`; both were swapped in place at 12-11 18:19, since the code is the same as `v3i21`'s). The HLI v3 bench runs a separate copy, `H:\Unity Projects\Builds\LR2_HLI_Bench`, with its own `Data/Profiles`, so iterations never change the profile of the play build.
 - **External Telemetry & Profile Root (`InvasionFramerate`-modeled `B155`):**
   - Editor: `<project root>/Data/` (`SessionState.csv`, `Presets/`, `Profiles/human_behavior_fit.json`, `Logs/<sessionId>_<runId>/`)
   - Built Player: `<Lead Rush II.exe dir>/Data/`
@@ -40,9 +41,19 @@
 - `Tools/analyze_experiment_session.py`: Mines match logs, renders 4 PNG heatmaps (`Docs/Media/experiments/`), runs 5-fold stratified C2ST (`scipy`), scores 0–100% HLI, and writes `human_behavior_fit.json`.
 - Full documentation: [`Docs/Research/DATA_COLUMNS.md`](Docs/Research/DATA_COLUMNS.md), [`Docs/Research/HUMAN_LIKENESS_EVALUATION.md`](Docs/Research/HUMAN_LIKENESS_EVALUATION.md), [`Docs/Updates/2026-11-24.md`](Docs/Updates/2026-11-24.md), and [`Docs/Bot/llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html).
 
+### D. HLI v3 and the Turing Replay Studio (12-10 to 12-11, top priority)
+- **State at 12-11 18:19:** best `TOKEY FIT` (`HumanFitted` bot) score **80.77**, run `v3i22` (segment mean 93.3, detector AUC 0.839); `v3i21` scored 80.60, the same within noise. Target is 90; the player's own held-out matches score about 96. The 12-11 runs were `v3i07`-`v3i22` (`v3i06`, 68.9, ran 12-10 23:48) (earlier bests: `v3i11` 73.0, `v3i14` 74.3, `v3i17` 77.91). `v3i22` is `v3i21` plus the player's pan curves. The detector term now caps the score, not the segment mean.
+- **Shipped profile:** `Data/Profiles/human_behavior_fit.json` = `v3i22` (12-11 18:19). Before it: `v3i21` (18:07), `v3i17` (~17:20), and HLI v2 iter29.
+- **Where to read:** [`Docs/Research/HLI_v3/README.md`](Docs/Research/HLI_v3/README.md) (iteration table, regenerated), [`Docs/Research/HLI_v3/HLI_V3_METHOD.md`](Docs/Research/HLI_v3/HLI_V3_METHOD.md) (method and the per-run studies; read from "Where the player looks ... nda4" to the end), [`Docs/Research/TURING_REPLAY_STUDIO.md`](Docs/Research/TURING_REPLAY_STUDIO.md).
+- **Commands:** `powershell -ExecutionPolicy Bypass -File Tools/run_hli3_iteration.ps1 -Tag v3iNN [-ProfileJson <candidate.json>]` (one bench in the bench player, then the evaluator), then `python Tools/hli3/readme_update.py` from the repo root (regenerates the README HLI block and the hub table). Commit and push after every iteration.
+- **Bot knobs added 12-11** (all `HumanBehaviorProfile` fields; every default keeps the old behaviour): nda4 look-around and grenade data (`v3i16`); pan styles `panStyleMix`, `panCorrectiveSpeed`, `panRateNoise`, `panRateNoiseTauSec`, `panPitchWobbleFrac` (`v3i18`); sight-raise rhythm `adsNoRaiseUnseen`, `adsLowerDebounceSec`, `adsReRaiseGapSec`, `adsErrKeepDeg` (`v3i19`); movement keys: fight key mix `fightFwdKeepProb`, `fightFwdKeepProbAds`, `fightBackProb`, `fightBackSideProb`, `fightStripStrafeProb` and S filter `backKeyMinSec`, `backKeyAloneProb` (`v3i21`). `v3i16`'s grenade knobs and `v3i19`'s `adsErrKeepDeg` lost to the plausibility gate or slowed target switches and stay off in the shipped profile. The pan styles ship since `v3i22` as the curves alone (`panStyleMix` 1, no rate noise or pitch wobble: `v3i18`'s noise tripped the tremor gate).
+- **Turing study (12-11):** every setting is configurable in one dialog; a clip loops until the viewer rates it, with cues for its end and restart; clips are picked as meaningful moments (gunfight / intense / calm / busiest / match start / random / all in turn); bots are recorded (bench matches) and replayed, so every blind-study bot trial is a replay.
+- **Process:** every task and log entry carries the exact model (Claude `claude-opus-5-5`, subagent reviewers `claude-sonnet-5-5`). Reviewers run before every behaviour build. The second agent is "Gemini" (Antigravity).
+
 ---
 
 ## 2. Next Open Experiment Milestone (`B157`)
+- **Superseded by section D for bot work (12-11).** The 11-29 state below is kept for the telemetry and fitting steps.
 - **Open on 11-29 (board rows B180-B184):** B180 READY FOR REVIEW (Gemini), B182 VERIFIED. B181 (bot debug HUD, `F3`) and B183 (HumanLike/HumanFitted fitted to the developer's session `2_bqnq`, design in `Docs/AI_Collaboration/specs/B183.md` Part E, log v3) were reopened by Claude's review (`specs/B181_review.md`, `specs/B183_review.md`, ledger D147-D152) and are with Gemini (R31); Claude re-reviews the diffs, then pushes (B184). The next developer session should be run through the fixed analyzer to check B183 Part E5.
 - **Action for Developer (`B157`):** Launch `Lead Rush II.exe` -> `PLAY` -> `EXPERIMENTS`, play a real human session (e.g., `8-MATCH: 4 HUMAN vs 4 LLM` or `6-MATCH: 1V1 TURING BLIND`), then run:
   ```powershell

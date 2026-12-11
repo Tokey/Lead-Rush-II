@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i21`, scored **80.6** (80 % interval 69.5-87.0, detector AUC 0.848). The best so far is **80.6** (`v3i21`). The latest per-segment mean is 94.06, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i22`, scored **80.77** (80 % interval 69.9-86.8, detector AUC 0.839). The best so far is **80.77** (`v3i22`). The latest per-segment mean is 93.27, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -31,3 +31,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i19 | 2026-12-11 17:38 | **73.54** | 58.3-81.0 | 89.82 | 0.893 | v3i17 + sight-raise rhythm: no raise at an unseen target, lower debounce 0.2 s, re-raise gap 0.35 s, aim-error keep 30 deg (build 12.11.26.7) |
 | v3i20 | 2026-12-11 17:49 | **74.72** | 57.9-82.1 | 93.22 | 0.904 | v3i19 without the aim-error hysteresis (adsErrKeepDeg 0): sights flicked at ADS speed slowed target switches (F_switch50 0.35 vs 0.10 s) |
 | v3i21 | 2026-12-11 18:05 | **80.6** | 69.5-87.0 | 94.06 | 0.848 | v3i20 + movement keys: fight key mix (fwd keep 0.5 hip / 0.2 ADS, back 0.10 mostly S alone) and S filter (S after 0.25 s, 80 % S alone) |
+| v3i22 | 2026-12-11 18:18 | **80.77** | 69.9-86.8 | 93.27 | 0.839 | v3i21 + the player's pan curves (panStyleMix 1, no rate noise, no pitch wobble) |

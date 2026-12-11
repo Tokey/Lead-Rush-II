@@ -710,7 +710,40 @@ Single-feature AUCs after v3i21 (player p50 vs bot p50):
 
 **Next (v3i22):** the bot turns faster at the top end (`w90`, `w99`, `jerk90`) but with less high-frequency jitter (`hi_band`), and it pans less while sprinting. The prepared pan-curve candidate (the player's pan styles without rate noise or pitch wobble) goes on v3i21 first. Its v3i18 run moved the pan peak from 335 to 318 deg/s (player 283), but the tremor gate fired in 5 of 12 segments (styled pans while an unnoticed enemy was in view count as tracking). This candidate drops the rate noise and the pitch wobble, to test whether the pan curves alone keep the gain without that cost.
 
-Scripts: `windows_cmp.py`, `strafe_keys.py`, `gates.py` (session scratchpad).
+
+### v3i22 result (12-11 18:18): 80.77, best by a hair
+
+v3i22 = v3i21 + the player's pan curves: `panStyleMix` 1, with no speed noise and no pitch wobble.
+
+| | v3i21 | v3i22 |
+|---|---|---|
+| HLI v3 | 80.60 | **80.77** |
+| 80 % interval | 69.5-87.0 | 69.9-86.8 |
+| Segment mean | 94.1 | 93.3 |
+| Detector AUC | 0.848 | **0.839** |
+
+- The two are the same within noise. The pan curves cost no gate hits of their own: the three gated segments are E_tremor -4.0 and M_burst_ads +3.6 / +3.1, the usual suspects.
+- `fwd` has left the detector's top five. It now uses `w90` 0.09, `pitch_mean` 0.07, `fire` 0.06, `spd90` 0.06, `vis` 0.05.
+- **Shipped:** v3i22 is the best number and carries the pan feel the user asked for, so `Data/Profiles/human_behavior_fit.json` = v3i22. The play build 12.11.26.8 has the same code, so its profile and its recorded TOKEY FIT bots (`TOKEYFIT_v3i22`) were swapped in place without a rebuild.
+
+**Turn speed: what `w90` sees** (`w90_ctx.py`, turn speed in deg/s):
+
+| | Player p90 | Bot p90 | Player p99 | Bot p99 | Player share > 150 | Bot share > 150 |
+|---|---|---|---|---|---|---|
+| Fighting | 75 | 96 | 316 | 356 | 3.9 % | 5.8 % |
+| Fighting, sights up | 22 | 36 | 70 | **201** | 0.2 % | 1.8 % |
+| Roaming | 186 | 238 | 582 | 566 | 12.8 % | 16.2 % |
+| Sprinting | 146 | 172 | 431 | 439 | 9.5 % | 12.2 % |
+
+- The bot turns faster at the top end everywhere.
+- The gap is widest with the sights up. The player almost never turns faster than 150 deg/s while aiming down sights (99th percentile 70 deg/s); the bot does nine times as often.
+- Its aim is also smoother: the high-frequency share `hi_band` is lower when roaming (0.12 vs 0.16) and much lower when sprinting (0.08 vs 0.16).
+
+**Next (v3i23):**
+1. The roaming pans peak higher than the player's (bot p50 343 vs 300 deg/s before the pan styles). `scanMainSeqK` 22.4 sets the pan peak speed for a given size, so a profile-only scale of about 0.87 should bring the peaks down.
+2. Sights-up turning needs a study first: is the bot flicking between targets with the sights up, or tracking at close range? It decides between a sights-up turn-speed limit and dropping the sights for big flicks.
+
+Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `gates.py` (session scratchpad).
 
 ## How much play does a playstyle profile need?
 
