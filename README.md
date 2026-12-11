@@ -7,7 +7,7 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 ![Lead Rush II — Main Menu & Tactical Recon](Docs/Media/main_menu_hero.png)
 
 <!-- HLI3:BEGIN -->
-**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i16`, scored **63.36** (80 % interval 48.3-71.5, detector AUC 0.925). The best so far is **74.27** (`v3i14`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
+**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i17`, scored **77.91** (80 % interval 66.2-84.5, detector AUC 0.853). The best so far is **77.91** (`v3i17`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
 **Latest (`2026-12-07`, `12.07.26.1`):**

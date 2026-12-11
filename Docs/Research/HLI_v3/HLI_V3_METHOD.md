@@ -383,6 +383,70 @@ It has been the top tell since v3i03.
 The grenade changes add clustered throws: follow-ups 0.6-1.1 s later, and 1.5x more throws at hidden enemies.
 Each throw lowers and re-raises the sights, so they are the first suspect. **v3i17** tests this: v3i16 with every grenade knob at its default.
 
+### v3i17 result (12-11 14:55): 77.91, new best
+
+v3i17 = v3i16 with every grenade knob back at its default: the look fixes alone.
+
+| | v3i14 (old best) | v3i16 | v3i17 |
+|---|---|---|---|
+| TOKEY FIT HLI v3 | 72.68* | 63.36 | **77.91** (80 % 66.2-84.5) |
+| Segment mean | 91.6 | 80.2 | 90.9 |
+| Detector AUC | 0.912 | 0.925 | **0.853** |
+| `F_switch50` z | +2.01 | +0.21 | (no longer a top tell) |
+| `M_burst_ads` z | +2.15 | +2.97 | +2.53 |
+
+\* rescored under the calibration with nda4.
+
+- The grenade changes caused v3i16's gate hits. Follow-up throws and more throws at hidden enemies cluster the bot's sight raises, and that is what `M_burst_ads` and `E_tremor` measure.
+- The grenade knobs stay in the code at their defaults. A later try can change one knob at a time.
+- The look fixes stay on.
+- The detector now separates bot from player less well than in any earlier run (AUC 0.853).
+- `M_burst_ads` is still the top tell. `D_subs_mean` (corrections within a flick) is second: bot 0.95 vs player 1.23. The pan study below targets it.
+
+## Pan shape: how smoothly or abruptly the player pans (12-11, for v3i18)
+
+User, 12-11: "the pan looks too perfect and smooth ... can you divide up my panning? how smoothly or abruptly i do it? then apply that curve here".
+
+The data: 3211 roaming pans from the player's four sessions against 1133 TOKEY FIT pans (v3i14 + v3i16 benches), on the 40 Hz grid.
+- A pan is the A-domain definition: no enemy visible, not firing, w > 60 deg/s, at least 15 deg.
+- Each pan is extended to 10 % of its peak at both ends.
+
+The basics match:
+
+| p50 | Player | Bot |
+|---|---|---|
+| Peak speed | 300 deg/s | 343 deg/s |
+| Amplitude | 47 deg | 52 deg |
+| Duration | 0.33 s | 0.33 s |
+
+The shape does not:
+
+| | Player | Bot |
+|---|---|---|
+| Corrective pans (2+ speed peaks) | **22 %** (10 % under 30 deg, 25 % above) | 13 % at every size |
+| Mean speed curve, plateau | 0.71 of the peak (flatter) | 0.79 (clean bell) |
+| Speed noise inside a pan, p10 / p50 CV | 0.16 / 0.25 | 0.11 / 0.22 |
+| Pitch wobble (pitch speed / yaw speed) | 0.089 | 0.063 |
+| Start / stop time (10-90 %), p90 | 0.29 / 0.33 s | 0.21 / 0.26 s |
+
+The player's pans fall into four styles. These are their shares by pan size:
+
+| Style | Rule | < 30 deg | 30-90 deg | > 90 deg |
+|---|---|---|---|---|
+| Smooth | one speed peak | 0.63 | 0.49 | 0.64 |
+| Corrective | 2+ peaks; first burst weaker (0.64 of peak), long second part | 0.10 | 0.25 | 0.25 |
+| Abrupt | start or stop within 0.05 s, or > 20 000 deg/s² | 0.23 | 0.09 | 0.05 |
+| Snap | under 0.25 s and over 400 deg/s | 0.04 | 0.16 | 0.06 |
+
+**v3i18 applies this.** `panStyleMix 1` gives each roaming pan one of the four styles, drawn from these shares, with the player's median speed curve for that style. These are the 11-point curves in `BotController.PanStyleSpeed`.
+- The duration comes from the curve's peak-to-mean ratio, so the drawn peak speed is kept.
+- Corrective pans peak at 0.7 of it (`panCorrectiveSpeed`), as the player's do: 206 vs ~300 deg/s.
+- `panRateNoise 0.12` makes the pan's clock run at an AR(1)-jittered rate (tau 50 ms). That adds speed noise but still lands on target.
+- `panPitchWobbleFrac 0.01` adds a sine of 0.8-2 cycles to the pitch during the pan, zero at both ends.
+- With `panStyleMix 0` (the default) the old minimum-jerk path is unchanged.
+
+Scripts and per-pan tables: `pan_shape.py`, `human_pans.csv`, `bot_pans.csv`. They are in the session scratchpad, not the repo; the numbers above are the record.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
