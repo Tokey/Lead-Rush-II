@@ -620,19 +620,95 @@ Why the bot holds W in fights (code map, 1 agent, claude-sonnet-5-5):
 3. The 8-way key snap in GetInput turns "path plus strafe" into W+A or W+D, and "path, no strafe" into W.
 4. Only the fall-back-to-reload step and the low-aggression back-off ever press S.
 
-### v3i21 knobs: the fight key mix (12-11 17:50, Claude claude-opus-5-5)
+### v3i21 knobs: the movement keys (12-11 18:10, Claude claude-opus-5-5)
 
-All off by default; the old behaviour and its random-number order are unchanged when they are off.
+All off by default. With them off, the old behaviour and its random-number order are unchanged (checked by two reviewers).
+
+**Fight key mix.** It shapes the plain A/D strafe in a visible Engage fight, not directed peeks.
 
 | Knob | Default | What it does |
 |---|---|---|
-| `fightFwdKeepProb` | 1 | Each strafe segment in a visible fight draws one number. Above this, the path's forward push is removed, so the segment is A/D only or standing. |
-| `fightFwdKeepProbAds` | -1 (= the above) | The same threshold while the sights are up. |
-| `fightBackProb` | 0 | Chance a strafe segment backs off with S instead, when nothing is within 1.5 m behind (wall, clip or navmesh edge). |
+| `fightFwdKeepProb` | 1 | Each strafe segment draws one number. If it is at or above this threshold, the path's forward push is removed (A/D only or standing). |
+| `fightFwdKeepProbAds` | -1 (= the above) | The threshold while the sights are up. The draw is per segment, and the threshold follows the sights, so W is let go as they come up. |
+| `fightBackProb` | 0 | Chance a segment backs off instead. Only when nothing is within 1.5 m behind (wall, clip or navmesh edge). |
+| `fightBackSideProb` | 0.5 | Chance a back-off also presses A or D. Otherwise it is S alone. |
+| `fightStripStrafeProb` | 0 | Chance that a stripped segment that would have been W alone strafes instead of standing. |
 
-The draw happens at the plain A/D strafe switch. The strip runs after the strafe blend, the peeks and the micro-steps, so none of them can add W back. It applies only when the goal is Engage, the target is visible and the bot is not braking for a shot.
+The mix runs after the strafe blend and the micro-steps, so neither can add W back. It is skipped in three cases:
+- while sprinting, so a visible dash keeps its W;
+- beyond the gun's effective range, where the bot must close in;
+- while braking for a shot.
 
-Planned v3i21 values from the player's numbers: keep 0.6 hip / 0.2 sights up (player W share 20 % / 8 %), back 0.07 (player 8 %).
+A hit ends a back-off (the bot dodges sideways). A wall that comes within range during a back-off turns the rest of the segment into A/D only.
+
+**S filter at the key snap.** It skips deliberate back-offs (the fight back-off, fall-back-to-reload) and the Retreat and Flank goals.
+
+| Knob | Default | What it does |
+|---|---|---|
+| `backKeyMinSec` | 0 | S goes down only after the move has wanted it this long. Until then the S is dropped, leaving A/D or nothing. A break shorter than 0.1 s does not restart the wait. |
+| `backKeyAloneProb` | 0 | Per S press: hold S alone instead of S+A or S+D. Only when there is room straight behind. |
+
+**Reviews** (claude-sonnet-5-5):
+
+| Round | Agents | Findings (all fixed) |
+|---|---|---|
+| `wo2x2espr` | 2 | Stale draws reused in peeks; W flicker; S jitter at walls; no dodge when hit; no closing at range |
+| `w5f4tgbos` | 2 | S alone into walls; S press restarted by one-frame breaks; a blocked back-off restored W; stale S timer in aim lab; off-navmesh probe |
+
+The second round also traced the telemetry path. `input.move` after the key snap is what `ExperimentTelemetryRecorder` logs as `raw_wasd` and `move`, so the filtered keys are what the detector sees.
+
+v3i21 values (on v3i20), from the player's numbers:
+
+| Knob | Value | Player's number |
+|---|---|---|
+| `fightFwdKeepProb` | 0.5 | W share in fights: 20 % |
+| `fightFwdKeepProbAds` | 0.2 | W share with sights up: 8 % |
+| `fightBackProb` | 0.10 | S in fights: 8 % |
+| `fightBackSideProb` | 0.15 | S+A/D is about 16 % of their S |
+| `fightStripStrafeProb` | 0.5 | — |
+| `backKeyMinSec` | 0.25 | — |
+| `backKeyAloneProb` | 0.8 | — |
+
+
+### v3i21 result (12-11 18:05): 80.60, new best
+
+| | v3i17 | v3i20 | v3i21 |
+|---|---|---|---|
+| HLI v3 | 77.91 | 74.72 | **80.60** |
+| 80 % interval | 66.2-84.5 | 57.9-82.1 | 69.5-87.0 |
+| Segment mean | 90.9 | 93.2 | **94.1** |
+| Detector AUC | 0.853 | 0.904 | **0.848** |
+
+The movement keys moved toward the player's.
+
+| Fighting (share of time) | W | W+A/D | A/D only | S | none |
+|---|---|---|---|---|---|
+| Player | 0.10 | 0.10 | 0.47 | 0.08 | 0.25 |
+| Bot v3i20 | 0.18 | 0.19 | 0.34 | 0.03 | 0.26 |
+| Bot v3i21 | 0.12 | 0.17 | 0.37 | 0.05 | 0.28 |
+
+- With sights up the bot now holds W 10 % (alone) and 14 % (with A/D), against 15 % and 16 % before; the player: 6 % and 2 %.
+- Windows with any S: 86 % before, 61 % now (player 52 %).
+- S presses in fights are now mostly S alone (0.035 vs 0.012 S+A/D). They are still short: p50 0.16 s against the player's 0.47 s. The 0.25 s wait drops the short taps, but what is left is the tail of a longer wish.
+- `back` and `key_S` left the detector's top five. It now uses `w90` 0.09, `fwd` 0.07, `pitch_mean` 0.07, `ammo_mean` 0.07 and `trk_still` 0.07.
+- Gates: 3 of 12 segments (M_burst_ads +3.5 and +3.2, A_hi_band -3.9). All other segments score 94-99.
+
+Single-feature AUCs after v3i21 (player p50 vs bot p50):
+
+| Feature | Player | Bot | AUC |
+|---|---|---|---|
+| `w90` (90th percentile turn speed) | 114 deg/s | 153 deg/s | 0.67 |
+| `fwd` | 0.38 | 0.51 | 0.66 |
+| `hi_band` (high-frequency share of the aim) | 0.179 | 0.136 | 0.64 |
+| `err50` | 4.5 deg | 2.7 deg | 0.62 |
+| `fire` share | 0.29 | 0.24 | 0.62 |
+| `look_move` | 50 deg (p75 89) | 45 deg (p75 57) | 0.61 |
+| `ammo_mean` | 20.5 | 22.7 | 0.61 |
+| `spr_w50` (turn speed while sprinting) | 27 deg/s | 19 deg/s | 0.60 |
+
+**Shipped:** `Data/Profiles/human_behavior_fit.json` is now v3i21, and the play build is rebuilt with it (12.11.26.8). The Turing study's recorded TOKEY FIT bots are now the v3i21 bench matches (`TOKEYFIT_v3i21`, which replaces `TOKEYFIT_v3i17`).
+
+**Next (v3i22):** the bot turns faster at the top end (`w90`, `w99`, `jerk90`) but with less high-frequency jitter (`hi_band`), and it pans less while sprinting. The prepared pan-curve candidate (the player's pan styles without rate noise or pitch wobble) goes on v3i21 first. Its v3i18 run moved the pan peak from 335 to 318 deg/s (player 283), but the tremor gate fired in 5 of 12 segments (styled pans while an unnoticed enemy was in view count as tracking). This candidate drops the rate noise and the pitch wobble, to test whether the pan curves alone keep the gain without that cost.
 
 Scripts: `windows_cmp.py`, `strafe_keys.py`, `gates.py` (session scratchpad).
 
