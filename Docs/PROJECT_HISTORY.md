@@ -58,7 +58,7 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   schema 5 telemetry, the HLI v2 fit (`TOKEY FIT` 79.92 %) and a fair whole-match human ceiling (73.9). On 12-10 **HLI v3**
   replaced it: 242 measures in 14 domains (255 from that night's f3 set) plus a detector, benched in the player build. First run `v3i01` scored 30.5.
   The killcam became a true replay.
-- **2026-12-11 (`12.11.26.1` to `12.11.26.10`):** 18 benches, `v3i07` to `v3i24`, took `TOKEY FIT` from 68.9 (`v3i06`, 12-10 23:48) to **80.77**
+- **2026-12-11 (`12.11.26.1` to `12.11.26.10`):** 19 benches, `v3i07` to `v3i25`, took `TOKEY FIT` from 68.9 (`v3i06`, 12-10 23:48) to **80.77**
   (segment mean 93.3, detector AUC 0.839; target 90, the player's held-out matches about 96). New bot knobs, all off by
   default: look-around and grenade data from the nda4 session, the player's pan curves, sight-raise rhythm, and a movement
   key mix with an S filter, sights down for big turns (`v3i23`), step pans and a look-down while hunting (`v3i24`). The Turing tab became a Replay Studio (every setting configurable, clips that loop until rated,

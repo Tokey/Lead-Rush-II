@@ -2046,7 +2046,7 @@ namespace LR2.AI
         // (median 2.7 deg, 0.1 s), ~64 pans/min (median 36 deg), rests median 0.075 s, crosshair on something < 1.5 m 5.9 %.
         private const int ScanCandidates = 16;
         private readonly float[] _scanCandYaw = new float[ScanCandidates + 2];
-        private readonly float[] _pCandYaw = new float[8], _pCandD = new float[8], _pCandS = new float[8];
+        private readonly float[] _pCandYaw = new float[9], _pCandD = new float[9], _pCandS = new float[9];   // 4 draws x 2 sides + threat
         private readonly float[] _scanCandScore = new float[ScanCandidates + 2];
         private readonly float[] _scanCandDist = new float[ScanCandidates + 2];
 
@@ -2178,7 +2178,7 @@ namespace LR2.AI
             float[] priorTab = sprintScan ? fit.scanOffsetPriorSprint : fit.scanOffsetPriorWalk;
             // only a fresh threat (seen < 3 s, noise < 2 s) keeps the softmax with its threat bonus; an intent look point
             // alone does not (review r2: TryScanThreatYaw is true almost all the time)
-            bool freshThreat = (Blackboard.target != null && Blackboard.TimeSinceSeen < 3f) || (Blackboard.hasNoise && now - Blackboard.noiseTime < 2f);
+            bool freshThreat = ScanThreatFresh(now);
             if (fit.scanOffsetPriorSample > 0f && (!freshThreat || Random.value < fit.scanPriorUnderThreatProb) && priorTab != null && priorTab.Length > 0
                 && !(!sprintScan && now >= _scanNextBehindAt) && Random.value < fit.scanOffsetPriorSample)
             {
@@ -2212,6 +2212,19 @@ namespace LR2.AI
                                 float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) + fit.scanPanStepPriorWeight * Mathf.Log(ScanOffsetPrior(priorTab, offC));
                                 if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
                                 _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
+                            }
+                        }
+                        // v3i25: with a fresh threat the step pans run too (scanPriorUnderThreatProb); where the enemy went stays a
+                        // candidate, as in the threat-weighted choice, so the view can still go there in one pan
+                        if (freshThreat && hasThreat && draws > 1)
+                        {
+                            float offT = Mathf.Abs(Mathf.DeltaAngle(_scanAnchorYaw, threatYaw));
+                            float dT = offT <= maxOffS ? SightlineMeters(eye, threatYaw) : 0f;
+                            if (offT <= maxOffS && dT >= Mathf.Max(fit.scanMinThreatSightM, 0f) && Mathf.Abs(Mathf.DeltaAngle(curYaw, threatYaw)) >= 12f)
+                            {
+                                _pCandYaw[nc] = threatYaw; _pCandD[nc] = dT;
+                                _pCandS[nc] = fit.scanOpenWeight * Mathf.Log(1f + dT) + fit.scanPanStepPriorWeight * Mathf.Log(ScanOffsetPrior(priorTab, offT)) + fit.scanThreatBonus;
+                                nc++;
                             }
                         }
                         if (nc == 0) { wallsBefore = true; continue; }   // boxed in: a fresh, halved draw from the share table
@@ -2311,6 +2324,10 @@ namespace LR2.AI
             sightM = _scanCandDist[pick];
             return _scanCandYaw[pick];
         }
+
+        /// <summary>An enemy seen in the last 3 s or a noise in the last 2 s.</summary>
+        private bool ScanThreatFresh(float now) =>
+            (Blackboard.target != null && Blackboard.TimeSinceSeen < 3f) || (Blackboard.hasNoise && now - Blackboard.noiseTime < 2f);
 
         /// <summary>Time share of a view offset from the run direction (15-degree bins), floored so no direction is ruled out.</summary>
         private static float ScanOffsetPrior(float[] prior, float offDeg)
@@ -2550,8 +2567,12 @@ namespace LR2.AI
                     {
                         StartScanMove(fit, now, curYaw, curPitch, curYaw + turn + landErr, pitchGoal, true, sprintScan);
                     }
+                    // v3i25: walking just after losing an enemy the player watches and pans less (49 a minute in the 1-3 s after a
+                    // sighting vs 62 later; the bot panned 76 and 74)
+                    float threatGap = sprintScan ? 1f : Mathf.Clamp(fit.scanWalkInterPanScale, 0.5f, 3f)
+                        * (fit.scanThreatInterPanScale != 1f && ScanThreatFresh(now) ? Mathf.Clamp(fit.scanThreatInterPanScale, 0.5f, 3f) : 1f);
                     _scanNextPanAt = now + _scanMoveDur + Mathf.Clamp(fit.scanInterPanMedianSec * Mathf.Exp(fit.scanInterPanSigma * Gauss())
-                                     * (sprintScan ? Mathf.Clamp(fit.scanSprintRestScale, 0.2f, 2f) : 1f), 0.1f, 4f);
+                                     * (sprintScan ? Mathf.Clamp(fit.scanSprintRestScale, 0.2f, 2f) : 1f) * threatGap, 0.1f, 4f);
                 }
                 else
                 {

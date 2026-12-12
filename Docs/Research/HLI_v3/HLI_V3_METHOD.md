@@ -804,7 +804,7 @@ Fast sights-up frames are only about 0.4 % of all frames, while `w90` counts all
 - **Raise after a turn.** A turn-drop counts as a chosen lower, so the v3i19 re-raise gap delays the next raise after the turn. Kept: the player raises once the turn is done, and a live burst skips the gap.
 - **Post-kill hold.** A big turn after a kill now ends the post-kill sights hold. Kept: that is what the player does.
 
-Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `turn_study.py`, `roam_pans.py`, `w_shape.py`, `pan_sim.py`, `pitch_ctx.py`, `pitch_since.py`, `pan_state.py`, `gates.py` (session scratchpad).
+Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `turn_study.py`, `roam_pans.py`, `w_shape.py`, `pan_sim.py`, `pitch_ctx.py`, `pitch_since.py`, `pan_state.py`, `pan_state2.py`, `fire_ctx.py`, `gates.py` (session scratchpad).
 
 ### v3i23 result (12-11 18:40): 76.41, below v3i22
 
@@ -909,7 +909,65 @@ The pitch change had its own review (`wm8jqifhc`, 1 agent, claude-sonnet-5-5). N
 - Detector top: `w90`, `ammo_mean` (22.6 vs 20.5), `trk_still` (0.22 vs 0.18), `hi_band` (0.13 vs 0.18), `spr_w50` (21 vs 27).
 - v3i22 stays shipped. The look-down is kept for the next runs: it fixed a measured tell and cost nothing.
 
-**Next:** map what moves the view while the bot hunts an enemy out of view. That state is half of walking time and is where the big pans come from.
+
+## Hunting after a sighting: where the extra pans are (12-11 19:08, for v3i25)
+
+**Code map** (workflow `wp5iqzx9l`, 1 agent, claude-sonnet-5-5, read-only). The brain keeps the goal Engage only while the enemy is in view or lost less than 0.7 s ago (plus up to one 0.25 s think). After that the goal is Hunt, which is not "engaging", so the look-around scan runs. In that first second the view jumps from the enemy to the route in one casual flick, and steps under 22 deg go through the stiff combat spring. From then on the scan runs. With an enemy seen less than 3 s ago it is under a "fresh threat", and with `scanPriorUnderThreatProb` 0 every pan used the threat-weighted choice among candidates spread around the route direction. The step pans never ran there.
+
+**Pans by state** (`pan_state2.py`, walking; pans a minute, size p50 / p90 in deg, degrees a minute):
+
+| Walking | Share of roam time (player / bot) | Player | Bot v3i24 |
+|---|---|---|---|
+| < 1 s after a sighting | 25 % / 25 % | 69, 36 / 86, 3178 | 55, 38 / 93, 2722 |
+| **1-3 s after** | 28 % / 23 % | **49, 37 / 103, 2480** | **76, 46 / 114, 4662** |
+| >= 3 s after | 14 % / 17 % | 62, 37 / 99, 3029 | 74, 44 / 104, 4010 |
+| Sprinting | 34 % / 36 % | 59, 30 / 70, 2304 | 60, 36 / 72, 2461 |
+
+- The excess is in the scan, not in the first second. In the 1-3 s after losing an enemy the bot turns almost twice as many degrees a minute as the player.
+- The player watches where the enemy went and pans less there (49 a minute) than later (62). The bot pans at one rate (76, 74). Its gap between pans is a lognormal with median `scanInterPanMedianSec` 0.5 s, about 67 pans a minute plus re-pans.
+
+**v3i25 = v3i24 + three scan settings, profile only** (bench build 12.11.26.10; the developer had the editor open, so no build):
+
+| Knob | v3i24 | v3i25 | Why |
+|---|---|---|---|
+| `scanPriorUnderThreatProb` | 0 | 0.6 | Step pans also under a fresh threat |
+| `scanInterPanMedianSec` | 0.5 | 0.62 | 74 to about 62 pans a minute walking |
+| `scanSprintRestScale` | 0.30 | 0.24 | Keeps the sprint gap the same (0.62 x 0.24 = 0.5 x 0.30); it also shortens sprint rests from 24 to 20 ms, which is negligible |
+
+**Written, compiled, not yet built** (for the next build): a walking-only gap scale `scanWalkInterPanScale` and a fresh-threat gap scale `scanThreatInterPanScale` (player: 49 pans a minute 1-3 s after a sighting, 62 later), and the threat bearing as a step-pan candidate under a fresh threat. Without that candidate, a step pan reaches where the enemy went only if a step happens to land within 25 deg of it. That is why v3i25 uses 0.6 rather than 0.7. Review: the two-agent review (`wgum41d03`) failed on the session's 5-hour usage limit (resets 22:10 ET). I reviewed the change inline: buffers (8 step candidates + 1 threat = 9), threat yaw guarded by `hasThreat`, default 1 leaves the old behaviour, refactor identical. It found one problem, `scanSprintRestScale` also scaling sprint rests, which led to the walking-only knob. The agent review runs before that build.
+
+**Firing, for a later run** (`fire_ctx.py`). The detector's `ammo_mean` (bot 22.6 vs 20.5 rounds) is not a weapon difference: both use the same rifle (31 rounds). The bot fires less:
+
+| | Player | Bot v3i24 |
+|---|---|---|
+| Firing, share of alive time | 29.6 % | 23.7 % |
+| ... with an enemy in view | 51 % | 42 % |
+| ... in the first second after losing it | 27 % | 22 % |
+| Rounds a minute | 181 | 170 |
+| Bursts a minute | 38.5 | 33.1 |
+| Burst length p50 / p90 (s) | 0.12 / 1.50 | 0.15 / 1.10 |
+| Sights up while firing | 79 % | 70 % |
+
+The player taps more and holds longer sprays. More firing would also lower the magazine and raise the reload rate (`K_reload_rate` 6.4 vs 4.8 a minute).
+
+### v3i25 result (12-11 23:27): 78.72, below v3i24
+
+| | v3i24 | v3i25 |
+|---|---|---|
+| HLI v3 | 79.92 | 78.72 |
+| Segment mean | 91.7 | 90.2 |
+| Detector AUC | 0.835 | 0.835 |
+
+| Walking pans (a minute, size p50) | Player | v3i24 | v3i25 |
+|---|---|---|---|
+| 1-3 s after a sighting | 49, 37 | 76, 46 | 72, 48 |
+| >= 3 s after | 62, 37 | 74, 44 | 70, 52 |
+
+- The longer gap between pans barely lowered the rate (5 %). The scan's timer is not what sets the pan rate in these states; the re-pan triggers (the look direction drifting more than 15 deg from the view, or the offset passing its limit as the route turns) must be. The next step is to count which trigger starts each pan before changing more settings.
+- Pans did not get smaller (the >= 3 s sample is small, 1.4 minutes).
+- Three segments hit the gate: E_tremor +4.3 and +4.1 (Foundry) and A_dwell90 +4.0 (TestRange).
+- Detector top: `err50` (bot 3.2 vs 4.5), `ammo_mean`, `w90` 151, `trk_still`, `spr_w50`.
+- v3i22 stays shipped; v3i24 stays the base for the next runs.
 
 ## How much play does a playstyle profile need?
 

@@ -283,6 +283,15 @@ namespace LR2.AI
         [Tooltip("Share of the off-combat look-down (offCombatPitchDownDeg + wander) also applied while hunting an enemy that " +
                  "is out of view. 0 = old.")]
         public float engageUnseenPitchFrac = 0f;
+        // v3i25: walking in the 1-3 s after an enemy was in view the player pans 49 times a minute (62 later, 69 in the first
+        // second); the bot's look-around pans at one rate (76 and 74). Multiplies the walking gap between pans while an enemy
+        // was seen < 3 s ago or a noise heard < 2 s ago. 1 = old.
+        [Tooltip("Scale on the gap between look-around pans while walking with a fresh threat (enemy seen < 3 s ago, noise " +
+                 "< 2 s ago). 1 = old.")]
+        public float scanThreatInterPanScale = 1f;
+        // v3i25: walking-only scale on the gap between pans (scanSprintRestScale also scales sprint rests, so the walking
+        // rate gets its own knob; bot 74 pans a minute walking long after a sighting vs the player's 62). 1 = old.
+        public float scanWalkInterPanScale = 1f;
         // upper limit of the tracking velocity match after the tier factor (was fixed at 0.86)
         public float trackingVelMatchMax = 0.86f;
         // v3i09: look-around (casual) flicks timed from the player's main sequence (scanMainSeqK, scanMainSeqExp) and no
