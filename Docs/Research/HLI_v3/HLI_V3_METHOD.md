@@ -1153,7 +1153,9 @@ What the review found and what was changed:
 
 Ship rule (set before the run): replicate once. Ship only if the two-run mean beats 85.2 and AUC is 0.80 or lower. Window-median targets: `fwd` 0.43 or lower, `key_AD` 0.52 or higher, `w90` 125-130, `hi_band` 0.13 or higher, `pitch_sd` 3.2-3.4, no new gate hits.
 
-### v3i29 result (12-12 07:39): 85.23, level with the v3i27/v3i28 mean
+### v3i29 result (12-12 07:39): 85.23, level with the v3i27/v3i28 mean (confounded, see v3i31)
+
+This run sampled at 36-57 Hz because of outside load, so its numbers are not comparable; see the v3i30/v3i31 section below.
 
 | | v3i27 | v3i28 | v3i29 | Player |
 |---|---|---|---|---|
@@ -1170,6 +1172,28 @@ Ship rule (set before the run): replicate once. Ship only if the two-run mean be
 - `spr_w50`, `pitch_sd` and `pitch_mean` moved toward the player. `w90` and `w99` did not: roam pans are a little smaller, but the fast frames come from elsewhere.
 - Segment mean 95.9 with the best p10 yet (93.5), no gate hits. The detector now leads with fire share, ammo, aim error, pitch spread and `w90`.
 - Per the ship rule, **v3i30 re-runs this profile unchanged**. v3i29 ships only if the two-run mean beats 85.2 with AUC 0.80 or lower.
+
+### v3i30 and v3i31 (12-12 08:03): v3i29 and v3i30 ran on a loaded machine; clean, the v3i29 profile scores 81.09
+
+- **v3i30**, the same profile as v3i29, scored 76.07 (segments 88.8, AUC 0.857).
+- Both runs sampled at 35-70 Hz instead of the usual 82-155 Hz. Saltworks frames averaged 27.8 ms vs 11.3 ms in v3i28. A 60 s probe on the same build right after ran Saltworks at 11.4 ms. So the build is fine, and something else on the machine was loading it from 07:29 to 07:50.
+  - It was not the saved settings: the graphics prefs were unchanged, and the bench pins quality and lighting.
+  - It was not the GPU: in the probe, GPU use was 35-40 %.
+  - The source was not identified.
+- The turn-speed and timing terms depend on frame rate, so **v3i29 and v3i30 are not comparable** with other runs. Their rows are marked CONFOUNDED in `ITERATIONS.md`.
+- **v3i31** re-ran the same profile on a quiet machine (85-155 Hz): **81.09** (80 % interval 71.2-87.1), segments 92.4, AUC 0.825. That is below v3i27's 85.2 mean, so **v3i27 stays shipped**.
+- **Guard:** `run_hli3_iteration.ps1` now warns, and appends a line to the eval file, when any map samples below `-MinSampleHz` (default 75).
+
+Clean window medians:
+
+| | Player | v3i27 | v3i28 | v3i31 |
+|---|---|---|---|---|
+| fwd / key_W / key_AD / key_S | 0.380 / 0.165 / 0.564 / 0 | 0.464 / 0.222 / 0.496 / 0.016 | 0.438 / 0.212 / 0.548 / 0.015 | **0.366** / 0.202 / 0.540 / 0.025 |
+| err50 / pitch_sd | 4.48 / 3.65 | 3.07 / 2.80 | 3.13 / 3.11 | 3.43 / 3.14 |
+| spr_w50 / roam_w50 / w90 | 27.3 / 21.0 / 114 | 19.5 / 20.6 / 138 | 23.2 / 19.7 / 138 | **27.1** / 23.8 / **158** |
+| fire / hi_band / look_move | 0.292 / 0.179 / 49.9 | 0.281 / 0.122 / 45.5 | 0.260 / 0.142 / 45.5 | **0.206** / 0.130 / 47.2 |
+
+The v3i29 knobs fixed the forward share (now at the player's) and the sprint turn speed (now the player's 27), and moved aim error toward the player. They cost fire share (0.27 to 0.21) and turn speed `w90` (138 to 158). Those are the detector's two top features. Workflow `wf_a1a621c0-aaa` (session model, claude-opus-5-5) attributes the two losses to knobs and plans `v3i32`.
 
 ## How much play does a playstyle profile need?
 

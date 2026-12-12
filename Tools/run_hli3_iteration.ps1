@@ -34,6 +34,7 @@ param(
     [int]$MapTimeoutSeconds = 420,
     [int]$Width = 1720,
     [int]$Height = 720,
+    [double]$MinSampleHz = 75,   # normal runs sample 82-153 Hz per map (v3i17-v3i28); below this a run was slowed by other load
     [string]$Exe = 'H:\Unity Projects\Builds\LR2_HLI_Bench\Lead Rush II.exe',
     [string]$ProfileJson = '',
     [string]$Note = '',
@@ -78,6 +79,7 @@ $exeInfo = Get-Item -LiteralPath $Exe
 $started = Get-Date
 $i = 0
 $failed = @()
+$slow = @()   # maps whose sample rate fell below MinSampleHz (outside load on the machine; see HLI_V3_METHOD.md, v3i29-v3i31)
 foreach ($map in $Maps) {
     $i++
     $out = Join-Path $benchRoot ("M{0}_{1}" -f $i, $map)
@@ -106,6 +108,10 @@ foreach ($map in $Maps) {
         $m = Get-Content -LiteralPath $meta.FullName -Raw | ConvertFrom-Json
         Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,
             $m.durationSeconds, $m.measuredSampleHz, $m.counts.ticks, $exc, ((Get-Date) - $t0).TotalMinutes)
+        if ($m.measuredSampleHz -lt $MinSampleHz) {
+            $slow += ("{0} {1:N1} Hz" -f $map, $m.measuredSampleHz)
+            Write-Output ("  FRAME RATE WARNING: {0} sampled at {1:N1} Hz (below {2}); frame-rate-sensitive terms are not comparable" -f $map, $m.measuredSampleHz, $MinSampleHz)
+        }
     }
 }
 Write-Output ("[{0:HH:mm:ss}] bench finished in {1:N1} min; maps without telemetry: {2}" -f (Get-Date), ((Get-Date) - $started).TotalMinutes, ($failed -join ', '))
@@ -117,4 +123,8 @@ if (-not $SkipEval) {
     $evalLines | Set-Content -LiteralPath (Join-Path $hliDir "${Tag}_hli3_eval.txt") -Encoding UTF8
     $ErrorActionPreference = 'Stop'
     if ($evalExit -ne 0) { throw "HLI v3 evaluator exited with code $evalExit" }
+    if ($slow.Count -gt 0) {
+        $w = "FRAME RATE WARNING: " + ($slow -join ', ') + " (below $MinSampleHz Hz). Rerun this tag on a quiet machine before comparing it."
+        Write-Output $w; Add-Content -LiteralPath (Join-Path $hliDir "${Tag}_hli3_eval.txt") -Value $w -Encoding UTF8
+    }
 }

@@ -1,7 +1,7 @@
 {
  "tag": "v3i29",
  "time": "2026-12-12T07:39:19",
- "note": "v3i27 + lost-sight key mix 0.5, sprint hold 1.5 s (covers Hunt), ADS raise settle 120 dps/0.2 s, far pitch noise 0.05/m from 20 m, roam pans 30 deg sigma 0.65 prior 0.6, roam pitch sd 4.2; build 12.12.26.7",
+ "note": "CONFOUNDED (machine load, 35-70 Hz sampling; see v3i31): v3i27 + lost-sight key mix 0.5, sprint hold 1.5 s (covers Hunt), ADS raise settle 120 dps/0.2 s, far pitch noise 0.05/m from 20 m, roam pans 30 deg sigma 0.65 prior 0.6, roam pitch sd 4.2; build 12.12.26.7",
  "tel": "H:\\Unity Projects\\GitHub Repos\\LeadRush 2\\Logs\\LR2_HLI3_Tel_v3i29",
  "hz": [
   36.35,
