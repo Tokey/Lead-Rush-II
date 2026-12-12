@@ -1382,6 +1382,24 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 
 **Lesson.** The sprint median and the fast tail cannot be moved separately with a scale on the main sequence: raising the median also lengthens the tail. The next step is to find where the `w90` tail comes from (sprint, walk or fight turns) before changing turn speed again.
 
+### v3i44 / v3i45 (12-12 15:40): candidate E (B + longer walking pan gaps), 73.92 and 80.00, rejected
+
+**Where the fast-turn tail comes from (workflow `wf_393d077b-56e`, 2 agents on claude-opus-5-5: analyst + adversarial verifier).** The verifier re-measured each claim on the B family (`v3i38`+`v3i39`) against the player's 40 Hz grids.
+- **Turn shape matches the player.** The bot's peak speed follows 27.5 x size^0.63, the player's 28.5 x size^0.62. Pans per minute (80.6 vs 79.3), dwell between pans and the share of chained pans also match.
+- **The fast-turn surplus is pan count, not speed.** Frames above 114 deg/s make up 13.2 % of the bot's frames and 10.7 % of the player's. The largest part (+1.3 of +2.4 points) comes from walking with no enemy in view, where the bot makes 43 pans of 30 deg or more per walking minute and the player 29. This holds in all 17 runs `v3i27`-`v3i43`.
+- **Bot w90 grows with the window's no-enemy share** (112 to 223 deg/s; the player's levels off near 130).
+- **`hi_band` is low because of too much 0.5-4 Hz power** (x1.39, from big pans and flicks), not too little tremor. Adding tremor would not help.
+- **This is why candidate D failed.** Slowing pans of the same size leaves the time spent above 114 deg/s unchanged.
+
+**Candidate E** = B + `scanWalkInterPanScale` 1.5 + `scanThreatInterPanScale` 1.3, profile only. These two existing knobs (from v3i25) had never been set; the verifier raised the analyst's 1.35 to 1.5.
+
+**Result: rejected.**
+- The runs scored **73.92** (AUC 0.850) and **80.00** (AUC 0.807), a mean of 77.0.
+- `w90` stayed at 141 and 139. `hi_band` was 0.109 and 0.148. Pooled AUC was 0.874, against B's 0.863.
+- The walking pan timer does not control the pan count. Drift re-pans bypass it, as the verifier predicted, and the effect was smaller even than its -10 to -17 % estimate.
+
+**Next.** The verifier's trace edit that caps every non-ADS pan at 45 deg gives about w90 119 and `hi_band` 0.17. That needs a code change to how big a pan the bot chooses, including the drift re-pan path, not more timer knobs.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

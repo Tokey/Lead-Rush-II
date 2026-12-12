@@ -77,7 +77,8 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   overshot (77.64); `v3i34` (76.74) matched tremor by range, but fast-target runs still gate segments. The v3i27 profile on the new build (`v3i35`) scored 82.65,
   a three-run mean of 84.3 that candidates must beat over two runs. Candidate A (`v3i36`/`v3i37`, 73.70/80.85) did not; nor did B
   (`v3i38`/`v3i39`, a wider far fire gate: 86.95/78.78), though its fire share and pooled AUC improved. Candidates C (`v3i40`/`v3i41`, B + key mix)
-  and D (`v3i42`/`v3i43`, B + sprint-only turn speed: 82.59/79.38) were rejected too.
+  and D (`v3i42`/`v3i43`, B + sprint-only turn speed: 82.59/79.38) and E (`v3i44`/`v3i45`, longer walking pan gaps:
+  73.92/80.00) were rejected too.
 
 ## What LR2 added
 
