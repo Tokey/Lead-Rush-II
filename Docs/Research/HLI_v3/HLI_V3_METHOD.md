@@ -1195,6 +1195,35 @@ Clean window medians:
 
 The v3i29 knobs fixed the forward share (now at the player's) and the sprint turn speed (now the player's 27), and moved aim error toward the player. They cost fire share (0.27 to 0.21) and turn speed `w90` (138 to 158). Those are the detector's two top features. Workflow `wf_a1a621c0-aaa` (session model, claude-opus-5-5) attributes the two losses to knobs and plans `v3i32`.
 
+### v3i32 (12-12 08:20): the sprint hold off again: 81.58, medians the closest to the player yet
+
+Workflow `wf_a1a621c0-aaa` (five agents on claude-opus-5-5: fire, turn speed, keys, a planner, an adversarial verifier) traced the v3i31 losses on clean data:
+- **Fire share fell because the bot saw the enemy less, not because it fired worse.** The 1.5 s sprint hold, now also covering Hunt, halved Hunt sprinting (0.63 to 0.34). Hidden runs got longer (more than 5 s: 0.08 to 0.15 of the time), so there were fewer re-contacts. Visible share fell from 0.476 to 0.418, which explains about 0.026 of the 0.040 fire loss.
+- **The sight-raise pause did not cost shots.** Time from sighting to the first shot (0.49-0.58 s) and from a raise to a shot (0.10-0.12 s) were unchanged.
+- **The `w90` rise is the same exposure shift.** Time moved from enemy-in-view frames into roaming on foot (27 % to 36 % of frames). The fast-frame rate per roaming frame was flat (21.9 % vs 21.1 %, player 20.1 %). So the scan pan knobs did not raise `w90`.
+- **The same loss also drove `M_burst_ads`**: longer gaps between sight raises.
+- **The verifier cut the plan to two changes:** `sprintLostSightHoldSec` -1 (the exact v3i27 behaviour) and `fightStripStrafeProb` 0.5 to 0.8 (strafe instead of standing).
+
+| | Player | v3i27 / v3i28 | v3i31 | v3i32 |
+|---|---|---|---|---|
+| HLI v3 (segments, AUC) | about 96 | 87.39 (96.0, 0.768) / 82.96 (93.2, 0.807) | 81.09 (92.4, 0.825) | **81.58** (92.3, 0.817) |
+| fwd / key_W / key_AD / key_S | .380 / .165 / .564 / 0 | .464 / .222 / .496 / .016 ; .438 / .212 / .548 / .015 | .366 / .202 / .540 / .025 | .375 / .180 / .588 / .015 |
+| err50 / trk_still / pitch_sd | 4.48 / .183 / 3.65 | 3.07 / .198 / 2.80 ; 3.13 / .202 / 3.11 | 3.43 / .198 / 3.14 | **4.25 / .176** / 3.13 |
+| spr_w50 / w90 / hi_band | 27.3 / 114 / .179 | 19.5 / 138 / .122 ; 23.2 / 138 / .142 | 27.1 / 158 / .130 | 23.6 / 138 / .133 |
+| fire / look_move | .292 / 49.9 | .281 / 45.5 ; .260 / 45.5 | .206 / 47.2 | .235 / 48.7 |
+
+- `w90` is back to 138, and fire share is back up to 0.235. Forward share, aim error and the still share now sit at the player's values.
+- **The score is held down by two gated segments** (68.7 and 75.0; the other ten are 95-97.6). The term that trips the gate is mostly `E_tremor`, the 4-12 Hz vs 0.5-4 Hz power of the yaw speed while tracking. It trips both ways (z -3.8 to +4.0), in every clean run:
+
+  | Run | Gated segments (z) |
+  |---|---|
+  | v3i27 | 1 (E_tremor +3.1) |
+  | v3i28 | 3 (E_tremor -3.3, +3.85 with A_hi_band -3.39, -3.43) |
+  | v3i31 | 4 (D_subs_mean -3.4; E_tremor -3.83 with X_ferr50; E_tremor -3.11; A_dwell90 with A_psd_slope) |
+  | v3i32 | 2 (E_tremor -3.62 with M_burst_ads +3.49; E_tremor +4.03) |
+
+  Per segment, the bot's `E_tremor` spreads twice as wide as the player's (log sd 0.42-0.62 vs 0.27), although the medians match. Workflow `wf_ee52c04e-59a` looks for the source and a knob, and reviews the v3i33 code knobs (`fightStripStrafeAtCurrentKeep`, `scanSprintPeakScale`).
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

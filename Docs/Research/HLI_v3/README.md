@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i31`, scored **81.09** (80 % interval 71.2-87.1, detector AUC 0.825). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 92.41, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i32`, scored **81.58** (80 % interval 71.5-87.7, detector AUC 0.817). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 92.33, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -41,3 +41,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i29 | 2026-12-12 07:39 | **85.23** | 76.1-90.9 | 95.86 | 0.802 | CONFOUNDED (machine load, 35-70 Hz sampling; see v3i31): v3i27 + lost-sight key mix 0.5, sprint hold 1.5 s (covers Hunt), ADS raise settle 120 dps/0.2 s, far pitch noise 0.05/m from 20 m, roam pans 30 deg sigma 0.65 prior 0.6, roam pitch sd 4.2; build 12.12.26.7 |
 | v3i30 | 2026-12-12 07:50 | **76.07** | 64.6-82.6 | 88.81 | 0.857 | CONFOUNDED (machine load, 35-70 Hz sampling; see v3i31): replicate of v3i29 (same profile), build 12.12.26.7 |
 | v3i31 | 2026-12-12 08:03 | **81.09** | 71.2-87.1 | 92.41 | 0.825 | rerun of the v3i29 profile on a quiet machine (v3i29/v3i30 ran at 35-70 Hz from outside load), build 12.12.26.7 |
+| v3i32 | 2026-12-12 08:20 | **81.58** | 71.5-87.7 | 92.33 | 0.817 | v3i31 + sprint hold off again (-1, v3i27 behaviour) + strip-strafe 0.8 (wf_a1a621c0-aaa: the hold covering Hunt cut exposure, fire and raised w90) |
