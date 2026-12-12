@@ -1362,6 +1362,14 @@ Matching all six groups gives 0.656. Keys and turn speed are the biggest remaini
 
 **Candidate C** = v3i27 + B's fire knobs + A's key knobs. The fire gate should make up A's loss of re-contacts. It is benched twice as `v3i40` and `v3i41`.
 
+### v3i40 / v3i41 (12-12 14:19): candidate C (B's fire knobs + A's key knobs), 74.61 and 81.02, rejected
+
+- Forward share reached 0.39-0.40 (player 0.38).
+- Fire share was 0.24-0.25, lower than B's 0.26.
+- Mean 77.8; pooled AUC 0.869, worse than B's 0.863.
+- In three families out of three, the lost-sight key mix costs more than it gains. It is dropped.
+- **B stays the best family.** Next is the turn-speed gap (workflow `wf_206e0e04-b49`, claude-opus-5-5).
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
