@@ -1282,6 +1282,30 @@ v3i34 is v3i33 with the close-range tremor knobs back at their defaults, far tre
 - Bench to bench, `w90` swings by 20 deg/s with the same settings, so single-run reads of it are weak.
 - Workflow `wf_f8289ef8-b55` (claude-opus-5-5) tests which aim component makes the fast-target tail and picks profile-only values for it. The two candidates are the re-aim cadence (a re-draw every 0.10-0.18 s, with the aim lagging a moving target between draws) and the 5.2 Hz corrective impulses.
 
+### The fast-target tremor tail is sampling, and the v3i27 baseline on the new build (12-12 09:08, v3i35)
+
+**Tremor tail (workflow `wf_f8289ef8-b55`, two agents on claude-opus-5-5).**
+- The analyst traced the tail to hip-fire tracking of close, fast targets (under 15 m, over 12 deg/s). There, catch-up flick pulses of about 150 ms put power at 3.5-6 Hz while the 0.5-4 Hz band falls short. The analyst proposed stretching every flick (`fittsA` 0.075, `fittsB` 0.060).
+- **The verifier rejected it:**
+  - Its own recount of that cell gives a geometric ratio of 0.38 for v3i34 and v3i32, with 17-21 % of runs above 0.8. The player's ratio there is 0.30, with 15-16 % of runs above 0.8. So the cell is not abnormal for the current profile.
+  - The stretch test also halves the player's ratio, so it would push the bot below the player's band.
+- So the high `E_tremor` gates in v3i34 are mostly sampling: a mean of 5-6 heavy-tailed run ratios. The player's data shows the same tail. No profile change was made. A code fix (a flick trigger scaled with target speed, or velocity feed-forward) is noted for later.
+
+**Baseline.** v3i35 ran the shipped v3i27 profile unchanged on bench build `12.12.26.8`, with every new knob at its default: **82.65** (segments 95.3, p10 92.5, AUC 0.834).
+
+| v3i27 profile | HLI | Segments | AUC |
+|---|---|---|---|
+| v3i27 | 87.39 | 96.0 | 0.768 |
+| v3i28 | 82.96 | 93.2 | 0.807 |
+| v3i35 | 82.65 | 95.3 | 0.834 |
+| **Mean** | **84.3** (sd about 2.6) | | |
+
+- No candidate since has beaten 84.3: v3i31 81.09, v3i32 81.58, v3i33 77.64, v3i34 76.74.
+- The profile's segment scores are high and seldom gated. The detector holds the score down. With segments at 95.5, a score of 90 needs AUC near 0.71.
+- In v3i35 the detector reads `w90` 152 vs 114, `ammo_mean`, `trk_still` 0.219 vs 0.183, `pitch_sd` and `spr_w50`.
+- **New rule:** a candidate needs two runs, and ships only if its mean beats the baseline mean.
+- First candidate: **A** = v3i27 plus only the two key fixes that moved detector features (lost-sight key mix 0.5, strafe instead of standing 0.8 at the current threshold) and far pitch noise. It is run twice, as v3i36 and v3i37.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
