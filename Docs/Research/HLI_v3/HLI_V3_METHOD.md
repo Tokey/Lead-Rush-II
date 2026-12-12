@@ -1420,6 +1420,22 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 
 **Next: patch B.** It skips a share of the look-at-last-known-spot turns in Engage when the bot itself has not seen the enemy for 1.5 s (`engageHeardLookSkipFrac`). It is benched on top of F.
 
+### v3i48 / v3i49 (12-12 16:43): candidate G (F + skip half of heard-only Engage looks), 74.79 and 82.75, rejected
+
+**Patch B, build `12.12.26.12`.** New knobs `engageHeardLookSkipFrac` and `engageHeardLookOwnSeenSec`. It was reviewed in `wf_696a5056-0b5`, defaults to the old behaviour and uses no Random draw.
+- It applies in Engage when the bot has not itself seen the enemy for 1.5 s (heard or teammate info only).
+- A deterministic share of these episodes skips the wide look toward the last known spot, and the bot looks along its path instead.
+
+**Candidate G = F + skip share 0.5.**
+- The runs scored **74.79** (AUC 0.870) and **82.75** (AUC 0.807), a mean of 78.8. Pooled AUC was 0.868 (F 0.858). Rejected.
+- **`w90` rose to 156-160** (F 142-152). Looking along the path is not calmer than looking at the last known spot: path headings turn at every corner of the route, and each turn is a fast pan.
+- The walking-turn surplus is therefore not a choice of *where* to look. It is how readily the bot re-aims whenever its look target changes.
+
+**Status after seven candidates (A-G).**
+- No candidate beats the v3i27 baseline mean of 84.3.
+- The best pooled detector AUCs are F at 0.858 and B at 0.863. The base is 0.876.
+- Turn-speed tells (`w90`, `hi_band`, `spr_w50`) lead the detector in every family.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

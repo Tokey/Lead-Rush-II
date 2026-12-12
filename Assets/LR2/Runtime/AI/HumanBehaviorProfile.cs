@@ -317,6 +317,11 @@ namespace LR2.AI
         [Tooltip("Share of the off-combat look-down (offCombatPitchDownDeg + wander) also applied while hunting an enemy that " +
                  "is out of view. 0 = old.")]
         public float engageUnseenPitchFrac = 0f;
+        // wf46 patch B: share (0-1, deterministic accumulator, no Random) of Engage episodes in which the bot has not itself
+        // seen the enemy for engageHeardLookOwnSeenSec (only heard or teammate info) where it skips the wide look toward the
+        // last known spot. 0 = old behaviour.
+        public float engageHeardLookSkipFrac = 0f;
+        public float engageHeardLookOwnSeenSec = 1.5f;
         // v3i25: walking in the 1-3 s after an enemy was in view the player pans 49 times a minute (62 later, 69 in the first
         // second); the bot's look-around pans at one rate (76 and 74). Multiplies the walking gap between pans while an enemy
         // was seen < 3 s ago or a noise heard < 2 s ago. 1 = old.

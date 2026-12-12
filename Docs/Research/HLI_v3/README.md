@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i47`, scored **81.83** (80 % interval 70.8-87.9, detector AUC 0.842). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 95.08, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i49`, scored **82.75** (80 % interval 73.3-88.8, detector AUC 0.807). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 93.01, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -57,3 +57,5 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i45 | 2026-12-12 15:40 | **80.0** | 70.0-86.5 | 89.37 | 0.807 | candidate E: B (v3i38) + walking inter-pan gap x1.5, fresh-threat gap x1.3 (profile only, build 12.12.26.10; workflow wf_393d077b-56e) |
 | v3i46 | 2026-12-12 16:11 | **75.95** | 65.2-83.0 | 86.0 | 0.83 | candidate F: B (v3i38) + scanGapNeedsActualSprint (walker pan pacing unless really sprinting, grace 0.4 s); build 12.12.26.11; workflow wf_696a5056-0b5 |
 | v3i47 | 2026-12-12 16:20 | **81.83** | 70.8-87.9 | 95.08 | 0.842 | candidate F: B (v3i38) + scanGapNeedsActualSprint (walker pan pacing unless really sprinting, grace 0.4 s); build 12.12.26.11; workflow wf_696a5056-0b5 |
+| v3i48 | 2026-12-12 16:33 | **74.79** | 61.6-82.7 | 88.47 | 0.87 | candidate G: F (B + real-sprint pan pacing) + engageHeardLookSkipFrac 0.5 (skip half of heard-only Engage looks, own sight > 1.5 s ago); build 12.12.26.12 |
+| v3i49 | 2026-12-12 16:42 | **82.75** | 73.3-88.8 | 93.01 | 0.807 | candidate G: F (B + real-sprint pan pacing) + engageHeardLookSkipFrac 0.5 (skip half of heard-only Engage looks, own sight > 1.5 s ago); build 12.12.26.12 |

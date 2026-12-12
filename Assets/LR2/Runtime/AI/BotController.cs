@@ -315,6 +315,7 @@ namespace LR2.AI
         // v3i10: two overlapping sub-movements: weight of the first, its end and the second's start (fractions of the move)
         private bool _flickDual, _scanDual;
         private float _flickSubW1, _flickSubE1, _flickSubO2, _scanSubW1, _scanSubE1, _scanSubO2;
+        private bool _heardEp, _heardSkip; private float _heardAcc;   // wf46 patch B: heard-only Engage look episodes
         private float _scanLastSprintAt = -99f;   // wf46: last time Soldier.IsSprinting was seen in ScanLookStep
         private float _scanAltPanAt = -1f;        // wf46: when the next pan would be due with the sprint gap (-1 = none pending)
         private bool _scanPriorPan;      // v3i09: the current pan's goal came from the offset table
@@ -1322,6 +1323,23 @@ namespace LR2.AI
         }
 
         // ------------------------------------------------------------------ aim (human mouse deltas + open-loop recoil + still hands)
+        // wf46 patch B: true = skip the wide Engage look this frame (heard or teammate info only; see engageHeardLookSkipFrac)
+        private bool SkipHeardOnlyLook(HumanBehaviorProfile fit, bool engaging, float now)
+        {
+            if (fit == null || fit.engageHeardLookSkipFrac <= 0f) return false;
+            var best = Perception != null ? Perception.BestThreat : null;
+            bool heardOnly = engaging && !Blackboard.targetVisible && best != null && now - best.lastSeenTime > fit.engageHeardLookOwnSeenSec;
+            if (!heardOnly) { _heardEp = false; return false; }
+            if (!_heardEp)
+            {
+                _heardEp = true;
+                _heardAcc += Mathf.Clamp01(fit.engageHeardLookSkipFrac);
+                _heardSkip = _heardAcc >= 1f;
+                if (_heardSkip) _heardAcc -= 1f;
+            }
+            return _heardSkip;
+        }
+
         private void UpdateAim(ref SoldierInput input, Vector3 worldMove, float now, float dt)
         {
             if (Archetype == BotArchetype.DumbRobotic)
@@ -1475,7 +1493,7 @@ namespace LR2.AI
                 // Natural human follow-through after a kill: hold the killing sightline briefly instead of snapping down.
                 lookPoint = eye + _postKillLookDir * 12f;
             }
-            else if (_intent.hasLookPoint && !skipWideLookWhileSprinting)
+            else if (_intent.hasLookPoint && !skipWideLookWhileSprinting && !SkipHeardOnlyLook(fit, engaging, now))
             {
                 lookPoint = _intent.lookPoint;
                 // v3i16 (occludedLookToRoute): a look point behind a wall (last known spot, noise, flank target) becomes the
