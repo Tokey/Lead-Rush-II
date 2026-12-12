@@ -74,7 +74,7 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   `v3i29` added code knobs (keys after sight is lost, smaller roam pans, a pause before raising sights). It scored 85.23, but on a loaded machine; clean (`v3i31`) it scored 81.09,
   so `v3i27` stays shipped. The bench script now warns when a map samples below 75 Hz.
   `v3i32` (the sprint hold off again) scored 81.58 with the medians closest to the player so far; gated `E_tremor` segments hold it down. `v3i33` (build `12.12.26.8`) made tremor depend less on range: far fixed, close
-  overshot (77.64).
+  overshot (77.64); `v3i34` (76.74) matched tremor by range, but fast-target runs still gate segments.
 
 ## What LR2 added
 

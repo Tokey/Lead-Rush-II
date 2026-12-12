@@ -1266,6 +1266,22 @@ Watch: `E_jerk90`, from the far tremor; `E_still` and `err50`, from the close no
 - **Sprint pans at 0.70 peak** brought `w90` to 119, the closest yet, but took `spr_w50` to 19.5 (the detector's top feature) and `look_move` to 68. One segment gated on `A_psd_slope` -4.1 and `A_hi_band` -4.0.
 - Next, `v3i34` (profile only): far tremor kept, close knobs back to their defaults, sprint pan peak 0.78.
 
+### v3i34 (12-12 08:48): 76.74; tremor matches by range, but the fast-target tail gates three segments
+
+v3i34 is v3i33 with the close-range tremor knobs back at their defaults, far tremor kept at x1.6, and the sprint pan peak at 0.78.
+
+| | Player | v3i32 | v3i34 |
+|---|---|---|---|
+| HLI v3 (segments, p10, AUC) | about 96 | 81.58 (92.3, 77.0, 0.817) | 76.74 (86.7, 59.8, 0.826) |
+| Tremor ratio of tracking runs: under 15 / 15-35 / over 35 m | 0.34 / 0.30 / 0.29 | 0.42 / 0.19 / 0.28 | 0.33 / 0.26 / 0.45 |
+| Tremor ratio by target speed: under 6 / 6-12 / over 12 deg/s | 0.30 / 0.30 / 0.38 | 0.21 / 0.21 / 0.62 | 0.26 / 0.25 / 0.58 |
+| w90 / spr_w50 / fwd / err50 | 114 / 27.3 / .380 / 4.48 | 138 / 23.6 / .375 / 4.25 | 152 / 22.8 / .408 / 3.58 |
+
+- **By range, run-level tremor is now close to the player's.** The term, though, is the arithmetic mean of 5-6 run ratios per segment. Runs on fast-moving targets (over 12 deg/s) still average 0.58, and single runs go above 1. Segment values reach 1.06 and 1.58, so three segments gate on the high side (z +3.6, +4.1, +5.6).
+- **`w90` is back up to 152** with the sprint pan peak at 0.78 (0.70 gave 119), and fire share is 0.22.
+- Bench to bench, `w90` swings by 20 deg/s with the same settings, so single-run reads of it are weak.
+- Workflow `wf_f8289ef8-b55` (claude-opus-5-5) tests which aim component makes the fast-target tail and picks profile-only values for it. The two candidates are the re-aim cadence (a re-draw every 0.10-0.18 s, with the aim lagging a moving target between draws) and the 5.2 Hz corrective impulses.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
