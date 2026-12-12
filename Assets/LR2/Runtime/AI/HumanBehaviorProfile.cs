@@ -269,6 +269,20 @@ namespace LR2.AI
         // turn size and closeness to a known threat, so the view still tends toward where enemies come from (bots
         // acquired targets 25-29 deg off the crosshair vs the player's 16) while the offsets stay close to the table.
         public int scanPriorDraws = 1;
+        // v3i24: share of offset-table pans that step from the current view instead of drawing a fresh offset. The player's
+        // roaming pans are lognormal, median 36 deg (p25 23, p75 62, p90 92; sigma ~0.73); independent draws from the
+        // share table plan pans with median ~51 deg (bot measured 44 vs 36, 3482 vs 2853 deg/min). The step size is
+        // lognormal (scanPanStepMedianDeg, scanPanStepSigma), the side picked by openness plus scanPanStepPriorWeight x
+        // ln(time share of the offset it lands on). 0 = old.
+        [Tooltip("Share of look-around pans that step from where the bot looks now (size from the player's pan sizes) " +
+                 "instead of jumping to a fresh offset from the share table. 0 = old.")]
+        public float scanPanStepProb = 0f;
+        public float scanPanStepMedianDeg = 36f, scanPanStepSigma = 0.8f, scanPanStepPriorWeight = 1f;
+        // v3i24: walking with an enemy out of view but recently seen (85 % of the player's walking time is within 3 s of a
+        // sighting), the bot's Engage goal looked level at the last known spot: pitch p50 1.6-2.0 deg vs the player's 3.7-5.0.
+        [Tooltip("Share of the off-combat look-down (offCombatPitchDownDeg + wander) also applied while hunting an enemy that " +
+                 "is out of view. 0 = old.")]
+        public float engageUnseenPitchFrac = 0f;
         // upper limit of the tracking velocity match after the tier factor (was fixed at 0.86)
         public float trackingVelMatchMax = 0.86f;
         // v3i09: look-around (casual) flicks timed from the player's main sequence (scanMainSeqK, scanMainSeqExp) and no

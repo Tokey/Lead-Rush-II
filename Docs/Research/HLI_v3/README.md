@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i23`, scored **76.41** (80 % interval 62.6-83.3, detector AUC 0.885). The best so far is **80.77** (`v3i22`). The latest per-segment mean is 92.73, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i24`, scored **79.92** (80 % interval 68.8-86.3, detector AUC 0.835). The best so far is **80.77** (`v3i22`). The latest per-segment mean is 91.72, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -33,3 +33,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i21 | 2026-12-11 18:05 | **80.6** | 69.5-87.0 | 94.06 | 0.848 | v3i20 + movement keys: fight key mix (fwd keep 0.5 hip / 0.2 ADS, back 0.10 mostly S alone) and S filter (S after 0.25 s, 80 % S alone) |
 | v3i22 | 2026-12-11 18:18 | **80.77** | 69.9-86.8 | 93.27 | 0.839 | v3i21 + the player's pan curves (panStyleMix 1, no rate noise, no pitch wobble) |
 | v3i23 | 2026-12-11 18:39 | **76.41** | 62.6-83.3 | 92.73 | 0.885 | v3i22 + sights down for big/fast turns (adsDropTurnDeg 45, adsTurnRateLimit 150) + smaller pans (scanTurnCost 1.4) |
+| v3i24 | 2026-12-11 19:03 | **79.92** | 68.8-86.3 | 91.72 | 0.835 | v3i22 + step pans (scanPanStepProb 0.75, median 36, sigma 0.8) + hunting look-down (engageUnseenPitchFrac 0.4); bench build 12.11.26.10 |

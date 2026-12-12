@@ -294,7 +294,7 @@ The new session `5_Tokey_2aiA` (12 blind matches, current gunplay, ~150 Hz) is n
 - All 255 measures with meanings and the player's values: [HLI_v3/FEATURES.md](HLI_v3/FEATURES.md)
 - Every bench iteration (pushed after each run): [HLI_v3/ITERATIONS.md](HLI_v3/ITERATIONS.md)
 
-**Status at 12-11 18:45.** The TOKEY FIT bots (`HumanFitted`) score **80.77** on `v3i22` (segment mean 93.3, detector AUC 0.839); `v3i23` scored 76.41. The target is 90; the player's own held-out matches score about 96. The score went 30.5 (`v3i01`) to 46.8 (`v3i02`, 12-10 18:02), then `v3i06` 68.9 (12-10 23:48) and on 12-11 `v3i11` 73.0, `v3i14` 74.3, `v3i17` 77.9, `v3i21` 80.6 and `v3i22` 80.8. The 242 measures became 255 as the measure set grew, so older numbers in this file that cite 242 refer to the first calibration.
+**Status at 12-11 19:05.** The TOKEY FIT bots (`HumanFitted`) score **80.77** on `v3i22` (segment mean 93.3, detector AUC 0.839); `v3i23` scored 76.41 and `v3i24` 79.92. The target is 90; the player's own held-out matches score about 96. The score went 30.5 (`v3i01`) to 46.8 (`v3i02`, 12-10 18:02), then `v3i06` 68.9 (12-10 23:48) and on 12-11 `v3i11` 73.0, `v3i14` 74.3, `v3i17` 77.9, `v3i21` 80.6 and `v3i22` 80.8. The 242 measures became 255 as the measure set grew, so older numbers in this file that cite 242 refer to the first calibration.
 
 | Run | TOKEY FIT | What changed |
 |---|---|---|
@@ -305,5 +305,6 @@ The new session `5_Tokey_2aiA` (12 blind matches, current gunplay, ~150 Hz) is n
 | `v3i21` | 80.60 | Movement keys: fight key mix and S filter; AUC 0.848 |
 | `v3i22` | **80.77** | `v3i21` plus the player's pan curves (no speed noise or wobble); AUC 0.839 |
 | `v3i23` | 76.41 | Sights down for big or fast turns (big sights-up turns 79 % to 0 %, player 8 %); smaller-pan setting had no effect; AUC 0.885 |
+| `v3i24` | 79.92 | Step pans (from the current view, player's pan sizes) and a look-down while hunting an unseen enemy; pitch fixed, AUC 0.835 (lowest yet) |
 
 The segment terms are now near the player's level, so the **detector term caps the score**. Its top tells were forward movement in fights (the player holds W `8 %` of the time with sights up, the bot held it `31 %`) and short S taps (`86 %` of `10 s` windows for the bot, `52 %` for the player; `v3i21` brought the bot to `61 %`). After `v3i22` the detector leans on turn speed (`w90`: bot 151 vs player 114 deg/s), pitch and fire share. `v3i23` showed the turn-speed shape is wrong at both ends: the bot's median roaming turn speed is lower than the player's (16.8 vs 21.0 deg/s) while its 90th percentile is higher. The shipped profile `Data/Profiles/human_behavior_fit.json` is `v3i22`. The v3i22 bench matches also ship as recorded TOKEY FIT bots for the Turing study ([`TURING_REPLAY_STUDIO.md`](TURING_REPLAY_STUDIO.md)). Layer-by-layer bot behaviour: [`../LR2_Bot_Explainer.md`](../LR2_Bot_Explainer.md).

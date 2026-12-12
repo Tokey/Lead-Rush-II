@@ -1540,6 +1540,15 @@ namespace LR2.AI
                     float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander, -4f, 16f);
                     desired.y = hasLook ? Mathf.Clamp(desired.y + targetDown, -45f, 45f) : targetDown;
                 }
+                else if (engaging && !bb.targetVisible && !holdingPostKillAim && fit.engageUnseenPitchFrac > 0f
+                         && !_intent.throwGrenade && !LR2.Game.MatchManager.IsAimLabActive)   // a throw's arc is aimed on purpose
+                {
+                    // v3i24: hunting an enemy out of view, the player looks 2-3 deg lower than the bot (walking pitch p50 3.7-5.0
+                    // vs 1.6-2.0 deg within 3 s of a sighting, 85 % of their walking time); the off-combat look-down, scaled
+                    float pitchWander = (Mathf.PerlinNoise(now * 0.42f, _noiseSeed + 17f) - 0.5f) * 2f * fit.offCombatPitchSdDeg;
+                    float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander, -4f, 16f) * fit.engageUnseenPitchFrac;
+                    desired.y = hasLook ? Mathf.Clamp(desired.y + targetDown, -45f, 45f) : targetDown;
+                }
             }
             else if (!hasLook)
             {
@@ -2181,32 +2190,58 @@ namespace LR2.AI
                     if (b * 15f < maxOffS) tot += Mathf.Max(0f, priorTab[b]) * Mathf.Clamp01((maxOffS - b * 15f) / 15f);
                 bool wallsBefore = false;
                 int draws = Mathf.Clamp(fit.scanPriorDraws, 1, 4);
+                // v3i24: most of the player's pans step from where they look now (pan size p50 36 deg) instead of jumping to
+                // a fresh offset; independent draws from the share table made bot pans 44 deg and +22 % deg/min
+                bool stepPan = fit.scanPanStepProb > 0f && Random.value < fit.scanPanStepProb;
                 for (int attempt = 0; attempt < 2 && tot > 0f; attempt++)
                 {
                     int nc = 0;
-                    for (int k = 0; k < draws; k++)
+                    if (stepPan && attempt == 0)
                     {
-                        float r0 = Random.value * tot;
-                        int bin = 0;
-                        for (; bin < priorTab.Length - 1; bin++)
+                        for (int k = 0; k < draws; k++)
                         {
-                            if (bin * 15f >= maxOffS) continue;
-                            r0 -= Mathf.Max(0f, priorTab[bin]) * Mathf.Clamp01((maxOffS - bin * 15f) / 15f);
-                            if (r0 <= 0f) break;
+                            float stepSize = Mathf.Clamp(Mathf.Max(5f, fit.scanPanStepMedianDeg) * Mathf.Exp(fit.scanPanStepSigma * Gauss()), 12f, 175f);
+                            for (int sd = 0; sd < 2; sd++)
+                            {
+                                float yC = curYaw + (sd == 0 ? stepSize : -stepSize);
+                                float offC = Mathf.Abs(Mathf.DeltaAngle(_scanAnchorYaw, yC));
+                                if (offC > maxOffS) continue;
+                                float dC = SightlineMeters(eye, yC);
+                                if (dC < minSight) continue;
+                                // where it lands: openness and the player's time share of that offset
+                                float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) + fit.scanPanStepPriorWeight * Mathf.Log(ScanOffsetPrior(priorTab, offC));
+                                if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
+                                _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
+                            }
                         }
-                        float lo = bin * 15f, hi = Mathf.Min(maxOffS, lo + 15f);
-                        float offS = Random.Range(lo, Mathf.Max(lo, hi)) * (wallsBefore ? 0.5f : 1f);
-                        for (int sd = 0; sd < 2; sd++)
+                        if (nc == 0) { wallsBefore = true; continue; }   // boxed in: a fresh, halved draw from the share table
+                    }
+                    else
+                    {
+                        for (int k = 0; k < draws; k++)
                         {
-                            float yC = _scanAnchorYaw + (sd == 0 ? offS : -offS);
-                            float dC = SightlineMeters(eye, yC);
-                            if (dC < minSight) continue;
-                            float turnC = Mathf.Abs(Mathf.DeltaAngle(curYaw, yC));
-                            // side by openness and turn size (no 150-180 deg flips for nothing); with 2+ draws also threat
-                            float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) - fit.scanTurnCost * turnC / 90f;
-                            if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
-                            if (turnC < 12f) sc -= 1.5f;
-                            _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
+                            float r0 = Random.value * tot;
+                            int bin = 0;
+                            for (; bin < priorTab.Length - 1; bin++)
+                            {
+                                if (bin * 15f >= maxOffS) continue;
+                                r0 -= Mathf.Max(0f, priorTab[bin]) * Mathf.Clamp01((maxOffS - bin * 15f) / 15f);
+                                if (r0 <= 0f) break;
+                            }
+                            float lo = bin * 15f, hi = Mathf.Min(maxOffS, lo + 15f);
+                            float offS = Random.Range(lo, Mathf.Max(lo, hi)) * (wallsBefore ? 0.5f : 1f);
+                            for (int sd = 0; sd < 2; sd++)
+                            {
+                                float yC = _scanAnchorYaw + (sd == 0 ? offS : -offS);
+                                float dC = SightlineMeters(eye, yC);
+                                if (dC < minSight) continue;
+                                float turnC = Mathf.Abs(Mathf.DeltaAngle(curYaw, yC));
+                                // side by openness and turn size (no 150-180 deg flips for nothing); with 2+ draws also threat
+                                float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) - fit.scanTurnCost * turnC / 90f;
+                                if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
+                                if (turnC < 12f) sc -= 1.5f;
+                                _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
+                            }
                         }
                     }
                     if (nc == 0) { wallsBefore = true; continue; }

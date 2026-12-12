@@ -804,7 +804,7 @@ Fast sights-up frames are only about 0.4 % of all frames, while `w90` counts all
 - **Raise after a turn.** A turn-drop counts as a chosen lower, so the v3i19 re-raise gap delays the next raise after the turn. Kept: the player raises once the turn is done, and a live burst skips the gap.
 - **Post-kill hold.** A big turn after a kill now ends the post-kill sights hold. Kept: that is what the player does.
 
-Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `turn_study.py`, `roam_pans.py`, `gates.py` (session scratchpad).
+Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `turn_study.py`, `roam_pans.py`, `w_shape.py`, `pan_sim.py`, `pitch_ctx.py`, `pitch_since.py`, `pan_state.py`, `gates.py` (session scratchpad).
 
 ### v3i23 result (12-11 18:40): 76.41, below v3i22
 
@@ -831,6 +831,85 @@ Scripts: `windows_cmp.py`, `strafe_keys.py`, `s_where.py`, `w90_ctx.py`, `turn_s
 - v3i22 stays best and shipped. The run is within the noise of v3i22 on the segments, but the detector found it easier (AUC 0.885).
 
 **What the two runs say together.** The bot's turn-speed profile has the wrong shape, not only the wrong top end. Its median roaming turn speed is lower than the player's (`roam_w50` 16.8 vs 21.0, sprinting 19.7 vs 27.3) while its 90th percentile is higher. The bot holds the view still between pans and then makes big, fast pans. The player keeps the view moving at a moderate speed and makes smaller pans. Fixing only the top (smaller pans) or only the bottom (drift) would leave the other half as a tell.
+
+## Pan size and view pitch (12-11 18:49, for v3i24)
+
+**Where the turn-speed gap is** (`w_shape.py`, share of time in each speed band, deg/s, pooled over all frames):
+
+| Roaming on foot | 0-3 | 3-10 | 10-20 | 20-40 | 40-80 | 80-150 | 150-300 | > 300 |
+|---|---|---|---|---|---|---|---|---|
+| Player | 27.5 | 12.4 | 10.4 | 13.0 | 13.7 | 10.3 | 7.5 | 5.3 |
+| Bot v3i22 | 30.1 | 12.7 | 9.5 | 10.9 | 11.1 | 9.5 | 8.9 | 7.2 |
+| Bot v3i23 | 29.5 | 12.6 | 7.5 | 11.0 | 12.7 | 9.5 | 9.8 | 7.5 |
+
+- The bot has too little time at 20-80 deg/s and too much above 150. Its calm stretches between pans look like the player's (median 0.23 s for both, same speeds inside), so slow drift is not what is missing.
+- Sprinting and tracking are close to the player's; the gap is in roaming on foot.
+
+**Why the pans are big.** The scan picks each pan's end by drawing a fresh offset from the player's time-share table (where they look relative to the run direction). The walking table is lumpy: 13 % within 15 deg of the path, 30 % at 30-60 deg and 35 % at 75-105 deg, on either side. Independent draws keep the right time shares, but a pan often jumps from one lump to another, or across the path to the other side. An offline model of the choice (`pan_sim.py`, the shipped table and settings) plans pans with a median of 51 deg (mean 63). `scanTurnCost` 1.4 brings that only to 46. The player's measured pans fit a lognormal with median 36 deg and sigma 0.73 (p25 23, p75 62, p90 92). The player moves to a direction **near** where they look now.
+
+**The change (v3i24): step pans.** With probability `scanPanStepProb` a pan steps from the current view by a size drawn from the player's lognormal, to the side that is more open and lands on a more common offset (score: openness + `scanPanStepPriorWeight` x ln(time share)). The rest are the old independent draws, which keep the far offsets and the look behind reachable. The model's results:
+
+| Rule | Planned pan p25 / p50 / p75 / p90 (deg) | Mean | Offset shares vs the player's (distance, 0 = same) |
+|---|---|---|---|
+| Now (independent draws) | 31 / 51 / 88 / 125 | 63 | 0.044 |
+| `scanTurnCost` 1.4 (v3i23) | 28 / 46 / 76 / 106 | 56 | 0.054 |
+| Steps only | 21 / 35 / 54 / 84 | 43 | 0.127 (loses the look behind) |
+| **75 % steps, 25 % draws** | 22 / 38 / 63 / 100 | 49 | 0.098 |
+
+| Knob | Default | v3i24 |
+|---|---|---|
+| `scanPanStepProb` | 0 (old) | 0.75 |
+| `scanPanStepMedianDeg` | 36 | 36 |
+| `scanPanStepSigma` | 0.8 | 0.8 |
+| `scanPanStepPriorWeight` | 1 | 1 |
+| `engageUnseenPitchFrac` (see below) | 0 (old) | 0.4 |
+
+Expected: smaller roaming pans, about a quarter fewer degrees panned a minute, and a lower `w90`. The offset shares move a little toward the path (in the model the 0-15 deg share rises from 14 % to 17 %), so `A_yaw_cover10` (z +1.66 now) may rise.
+
+**View pitch: why the look-down setting did not move it** (`pitch_ctx.py`, `pitch_since.py`; pitch in deg, + = down). The detector's `pitch_mean` (player 3.56, bot 2.71) and `A_pitch50` (4.30 vs 2.08) say the bot looks too level. Raising `offCombatPitchDownDeg` from 6 to 7 (v3i12, v3i13) did not help. Walking, with no enemy in view:
+
+| Since an enemy was last in view | Player share of walking time | Player pitch p50 | Bot share | Bot pitch p50 |
+|---|---|---|---|---|
+| 0-1 s | 40 % | 3.7 | 47 % | 1.6 |
+| 1-3 s | 45 % | 5.0 | 38 % | 2.0 |
+| 3-6 s | 12 % | 5.9 | 12 % | 3.9 |
+| 6-15 s | 3 % | 13.9 | 4 % | 5.2 |
+
+Most walking happens soon after a sighting. Then the bot's goal is still Engage, so it looks level at the last known spot, and the look-down offset (applied only off combat) never runs. New knob `engageUnseenPitchFrac` (default 0): that share of the off-combat look-down (per-bot bias plus wander) also applies while the bot hunts an enemy out of view. v3i24 uses 0.4, about +2.4 deg.
+
+**v3i24 = v3i22 + step pans + `engageUnseenPitchFrac` 0.4.** The v3i23 sights rule stays off. The two changes touch different features (turn speed, pitch), so the run's feature tables show which one moved what.
+
+**Review** (`wi0za6inj`, 2 agents, claude-sonnet-5-5; correctness and in-game behaviour): no bugs. Both found that a boxed-in step pan fell back to a full-size fresh draw; it now sets the walls flag first, so the fallback halves its offset as before. Notes kept: step pans start from the landed view (a pan starts only at rest); in sprint, the 60 deg limit trims outward steps, so check sprint pan sizes after the run.
+
+The pitch change had its own review (`wm8jqifhc`, 1 agent, claude-sonnet-5-5). Nothing later in the aim code overwrites the pitch in this state, and the jump when the enemy reappears is at most about 2.4 deg, well under the 22 deg casual-flick threshold. One risk, fixed before the build: a grenade throw aims at an arc above the last known spot, and the look-down would have dropped it 0.8-1.2 m at 20-28 m. Throws are now excluded.
+
+### v3i24 result (12-11 19:03): 79.92, level with v3i22
+
+| | v3i22 | v3i24 |
+|---|---|---|
+| HLI v3 | **80.77** | 79.92 |
+| 80 % interval | 69.9-86.8 | 68.8-86.3 |
+| Segment mean | 93.3 | 91.7 |
+| Detector AUC | 0.839 | **0.835** (lowest yet) |
+
+**The look-down worked.** Walking pitch p50 within 1-3 s of a sighting went from 2.0 to 3.7 deg (player 5.0); within 1 s from 1.6 to 2.4 (player 3.7). `A_pitch50` moved from z -1.28 to -0.50, and `pitch_mean` left the detector's top features. `A_yaw_cover10` also improved (z +1.66 to +1.05).
+
+**The step pans barely moved the pans** (`pan_state.py`, roaming pans by state):
+
+| Roaming | Player | v3i22 | v3i24 |
+|---|---|---|---|
+| Walking, enemy seen < 3 s ago: share of roam time | 52 % | 52 % | 48 % |
+| ... pans a minute, size p50 / p90 (deg) | 58, 36 / 94 | 61, 46 / 99 | 65, 44 / 108 |
+| Walking, enemy seen >= 3 s ago: pans a minute, size p50 / p90 | 62, 37 / 99 | 73, 49 / 101 | 74, 44 / 104 |
+| Sprinting: pans a minute, size p50 / p90 | 59, 30 / 70 | 58, 38 / 74 | 60, 36 / 72 |
+
+- Where the scan runs (walking long after a sighting) the median pan fell from 49 to 44 deg. Most walking time, though, comes within 3 s of a sighting. There the bot's goal is still Engage, the scan does not run, and its view follows the brain's look points, so the step pans never act there.
+- `w90` stayed at 154 (player 114).
+- Two segments hit the gate: E_tremor +4.6 (Saltworks) and A_psd_slope -4.4 (TestRange). This cost the segment mean 1.6 points. Both are single-segment outliers; the median z of both terms is near 0.
+- Detector top: `w90`, `ammo_mean` (22.6 vs 20.5), `trk_still` (0.22 vs 0.18), `hi_band` (0.13 vs 0.18), `spr_w50` (21 vs 27).
+- v3i22 stays shipped. The look-down is kept for the next runs: it fixed a measured tell and cost nothing.
+
+**Next:** map what moves the view while the bot hunts an enemy out of view. That state is half of walking time and is where the big pans come from.
 
 ## How much play does a playstyle profile need?
 
