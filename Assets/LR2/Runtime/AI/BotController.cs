@@ -1646,11 +1646,24 @@ namespace LR2.AI
                             if (fit.trackPitchFarGainDegPerM > 0f) pSd = Mathf.Min(pSd + fit.trackPitchFarGainDegPerM * farM, 6f);
                         }
                     }
+                    // v3i33: close range step noise is smaller (no Random calls; 1 = old)
+                    if (fit.trackNearNoiseScale != 1f && tDist < fit.trackNearNoiseM)
+                    {
+                        float nearF = Mathf.Lerp(fit.trackNearNoiseScale, 1f, Mathf.Clamp01(tDist / Mathf.Max(0.1f, fit.trackNearNoiseM)));
+                        ySd *= nearF;
+                        pSd *= nearF;
+                    }
                     float yOff = Gauss() * ySd;
                     float pOff = Gauss() * pSd;
                     _sampledTrackDesired = new Vector2(desired.x + yOff, Mathf.Clamp(desired.y + pOff, -82f, 82f));
 
                     float velMatch = Mathf.Clamp(fit.trackingVelMatch * Mathf.Lerp(0.80f, 1.25f, Mathf.Clamp01(tierF / 4f)), 0.30f, Mathf.Max(0.30f, fit.trackingVelMatchMax));
+                    if (fit.trackVelMatchFastGain > 0f)
+                    {
+                        float angSpdDegS = Mathf.Abs(Mathf.Atan2(Vector3.Dot(_perceivedTargetVel, tRight), tDist)) * Mathf.Rad2Deg;
+                        velMatch = Mathf.Min(velMatch + fit.trackVelMatchFastGain * Mathf.Clamp01((angSpdDegS - 6f) / 8f),
+                                             Mathf.Max(velMatch, fit.trackVelMatchFastMax));
+                    }
                     float vRight = Vector3.Dot(_perceivedTargetVel, tRight) * velMatch;
                     float vUp = Vector3.Dot(_perceivedTargetVel, tUp) * velMatch;
                     _trackYawRate = Mathf.Clamp(Mathf.Atan2(vRight, tDist) * Mathf.Rad2Deg, -90f, 90f);
@@ -1961,6 +1974,11 @@ namespace LR2.AI
                             pitchErr *= (!activeRecoilPull ? 0.28f : Mathf.Lerp(0.24f, 0.90f, Mathf.Clamp01((pitchErr - 1.8f) / 2.2f)));
                     }
 
+                    // v3i33: far tremor/impulse multiplier (no Random calls; 1 = old)
+                    float farTremorMul = 1f;
+                    if (fit.holdTremorFarMult != 1f && visualCombat && target != null)
+                        farTremorMul = Mathf.Lerp(1f, fit.holdTremorFarMult,
+                            Mathf.Clamp01((bb.targetDistance - fit.holdTremorFarStartM) / Mathf.Max(0.1f, fit.holdTremorFarFullM - fit.holdTremorFarStartM)));
                     // Sparse Poisson corrective impulses (~5 Hz, 0.2-1 deg over 30-60 ms) replacing continuous low-freq sines
                     if (now >= _nextImpulseAt)
                     {
@@ -1968,14 +1986,14 @@ namespace LR2.AI
                         _nextImpulseAt = now + Mathf.Clamp(gap, 0.07f, 0.55f);
                         float impDur = Random.Range(0.03f, 0.06f);
                         _impulseUntil = now + impDur;
-                        float impScale = engaging ? (activeSpray ? 0.35f : 0.45f + _combatStress * 0.35f) : 0.25f;
+                        float impScale = (engaging ? (activeSpray ? 0.35f : 0.45f + _combatStress * 0.35f) : 0.25f) * farTremorMul;
                         _impulseVel = new Vector2(Gauss() * (0.45f * impScale) / impDur, Gauss() * (0.28f * impScale) / impDur);
                     }
                     // Broadband high-frequency (>3 Hz) micro-tremor on active movement (dt-scaled, 1.5:1 yaw:pitch anisotropy)
                     bool calmOffCombat = (!visualCombat && errMag < stillZone * 1.35f)
                                          || (now < _postFlickCleanUntil && !(fit.tremorAfterFlicks && visualCombat));
                     float dtTremor = Mathf.Sqrt(Mathf.Max(dt, 0.001f) / 0.0166667f);
-                    float hfAmp = calmOffCombat ? 0f : fit.holdTremorDeg * dtTremor;
+                    float hfAmp = calmOffCombat ? 0f : fit.holdTremorDeg * dtTremor * farTremorMul;
                     float hfYaw = Gauss() * hfAmp * 1.5f;
                     float hfPitch = Gauss() * hfAmp * 1.5f * fit.holdTremorPitchRatio;
 
@@ -2378,7 +2396,7 @@ namespace LR2.AI
             float dist = Mathf.Max(0.05f, Mathf.Sqrt(dYaw * dYaw + dPit * dPit));
             // the player's main sequence, one curve from 2.7 deg corrections to 90 deg pans: peak = 22.4 * size^0.67 deg/s
             float pv = fit.scanMainSeqK * Mathf.Pow(dist, fit.scanMainSeqExp) * Mathf.Exp((isPan ? fit.scanPanPeakVelSigma : 0.4f) * Gauss());
-            pv = Mathf.Clamp(pv * (sprintScan ? 0.85f : 1f) * (Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);
+            pv = Mathf.Clamp(pv * (sprintScan ? Mathf.Clamp(fit.scanSprintPeakScale, 0.3f, 1.5f) : 1f) * (Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);   // v3i33 knob, 0.85 = old
             // 12-11: a pan takes one of the player's styles; its curve sets the duration that keeps the drawn peak speed
             _scanStyle = -1;
             _scanU = 0f;
@@ -3085,7 +3103,15 @@ namespace LR2.AI
                             _fightBack = fit.fightBackProb > 0f && Random.value < fit.fightBackProb && !BackBlocked(fwdFlat);
                             _fightBackSide = _fightBack && Random.value < fit.fightBackSideProb;
                             // a segment that would have been W alone and is stripped (hip threshold): strafe instead of standing, sometimes
-                            if (!_fightBack && _fightRollU >= fit.fightFwdKeepProb && _strafeDir == 0f && fit.fightStripStrafeProb > 0f &&
+                            // v3i33: optionally against the threshold in force now (sights-up / lost-sight keep), else the hip one (old)
+                            float stripKeep = fit.fightFwdKeepProb;
+                            if (fit.fightStripStrafeAtCurrentKeep)
+                            {
+                                if (Soldier != null && Soldier.IsAiming && fit.fightFwdKeepProbAds >= 0f) stripKeep = fit.fightFwdKeepProbAds;
+                                // review: the lost-sight keep only strips when the lost-sight key mix is on, else no matching strip (W+A/D)
+                                if (!visible && fit.fightFwdKeepProbLost >= 0f && fit.fightKeyMixLostSight) stripKeep = fit.fightFwdKeepProbLost;
+                            }
+                            if (!_fightBack && _fightRollU >= stripKeep && _strafeDir == 0f && fit.fightStripStrafeProb > 0f &&
                                 Vector3.Dot(worldMove, fwdFlat) > 0.3f && Random.value < fit.fightStripStrafeProb)
                             {
                                 float side = -_lastNonZeroStrafeSign;

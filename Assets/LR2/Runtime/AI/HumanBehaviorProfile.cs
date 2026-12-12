@@ -244,6 +244,9 @@ namespace LR2.AI
         // rests and gaps between pans while sprinting, as a share of the walking ones (player: view still 36 % of
         // sprint time vs bot 47 %, 30-150 deg/s 34 % vs 19 %)
         public float scanSprintRestScale = 1f;
+        // v3i33 (sprint pans peak 295-304 deg/s over 0.30 s vs the player's 229 deg/s over 0.42 s): peak-speed scale for a
+        // sprint look-around move; the duration follows, so the size is kept. 0.85 = old.
+        public float scanSprintPeakScale = 0.85f;
         // keys: keep the last WASD direction until the wanted one is this many degrees past the 22.5 boundary
         // (bot key runs were half as long as the player's 0.15-0.3 s)
         public float keyHysteresisDeg = 0f;
@@ -259,6 +262,20 @@ namespace LR2.AI
         public float trackNoiseFarGainDegPerM = 0f;
         public float trackPitchFarGainDegPerM = 0f;
         public float trackNoiseFarStartM = 20f;
+        // v3i33 E_tremor (4-12 Hz / 0.5-4 Hz yaw-velocity ratio per tracking run). Bot run ratios depend on state: close or fast
+        // targets 0.43-0.61, far or slow 0.20; the player is 0.30-0.37 everywhere. The knobs below flatten that. Defaults = old
+        // behaviour; none adds a Random call.
+        [Tooltip("Added to the tracking velocity match for targets faster than 6 deg/s lateral angular speed (ramps in over 8 deg/s). 0 = old.")]
+        public float trackVelMatchFastGain = 0f;
+        [Tooltip("Ceiling of the fast-target velocity match (used only when trackVelMatchFastGain > 0).")]
+        public float trackVelMatchFastMax = 0.86f;
+        [Tooltip("Scale on the tracking noise SD at range 0, easing to 1 at trackNearNoiseM. 1 = old.")]
+        public float trackNearNoiseScale = 1f;
+        public float trackNearNoiseM = 15f;
+        [Tooltip("Scale on hold tremor and impulse amplitude with a target in view, ramping in between holdTremorFarStartM and holdTremorFarFullM. 1 = old.")]
+        public float holdTremorFarMult = 1f;
+        public float holdTremorFarStartM = 12f;
+        public float holdTremorFarFullM = 30f;
         // v3i07: share of pans that still sample the player's offset time shares when a threat is fresh (enemy seen < 3 s,
         // noise < 2 s); the rest keep the threat-weighted choice. Hunt and Investigate had looked along the path 65 % of the time.
         public float scanPriorUnderThreatProb = 0f;
@@ -393,6 +410,10 @@ namespace LR2.AI
         public float fightBackProb = 0f;              // per strafe segment in a visible fight: back off with S (0 = old)
         public float fightBackSideProb = 0.5f;        // a back-off segment that has a strafe side presses S+A/D (else S alone)
         public float fightStripStrafeProb = 0f;       // a stripped segment that would have been W alone strafes A/D instead
+        // v3i33 (wf_a1a621c0-aaa verifier: the substitute is rolled against the hip threshold only, so a segment stripped by the
+        // lower sights-up threshold stands still; visible key_none bot .33 vs player .245): true = roll the substitute against
+        // the threshold in force when the segment starts (sights-up or lost-sight keep). false = old (hip threshold).
+        public bool fightStripStrafeAtCurrentKeep = false;
         // v3i29 (lost-sight fwd 0-0.5 s .56 bot vs .34 player, 0.5-1 s .66 vs .47, 1-2 s .66 vs .55; W-only .275 vs .160, .352 vs .223, .369 vs .266): the fight key mix
         // also shapes the lost-sight strafe (needs lostSightStrafeSec > 0). false = old (mix only while the target is visible).
         public bool fightKeyMixLostSight = false;

@@ -1224,6 +1224,48 @@ Workflow `wf_a1a621c0-aaa` (five agents on claude-opus-5-5: fire, turn speed, ke
 
   Per segment, the bot's `E_tremor` spreads twice as wide as the player's (log sd 0.42-0.62 vs 0.27), although the medians match. Workflow `wf_ee52c04e-59a` looks for the source and a knob, and reviews the v3i33 code knobs (`fightStripStrafeAtCurrentKeep`, `scanSprintPeakScale`).
 
+### v3i33 knobs: tremor that does not depend on range, strafe instead of standing, slower sprint pans (12-12 08:29, Claude claude-opus-5-5)
+
+Workflow `wf_ee52c04e-59a` (four agents on claude-opus-5-5) did three things: studied the `E_tremor` gate, designed and verified a fix, and reviewed the code knobs written after v3i32.
+
+**Why the bot's tremor term spreads twice as wide.**
+- There is no per-bot random draw. The tremor parameters are global profile values.
+- Run count and length match the player's: 5.5 vs 6.3 tracking runs of 3.3 vs 3.2 s per segment.
+- Each segment's value is the mean of 5-6 noisy runs for both the bot and the player. The bot's runs spread wider: log sd 0.97 vs 0.63.
+- The cause is that **the bot's tremor ratio depends on the target's range and speed**:
+  - close or fast targets (under 15 m, over 12 deg/s) give 0.43-0.61, from the re-aim noise steps, which grow as 1/distance in degrees, plus under-powered target following;
+  - far, slow targets give 0.12-0.20, from still-holds and quantised micro-moves, with no tremor where there is no motion;
+  - the player sits at 0.30-0.37 everywhere.
+- So segments with many close fights gate high and segments with far fights gate low.
+
+| Knob (default = old) | v3i33 | What it does |
+|---|---|---|
+| `trackNearNoiseScale`, `trackNearNoiseM` | 0.70, 15 | re-aim noise scaled down at close range, easing back to 1 at 15 m |
+| `trackVelMatchFastGain`, `trackVelMatchFastMax` | 0.20, 0.93 | more velocity matching on targets moving faster than 6 deg/s (more 0.5-4 Hz following power) |
+| `holdTremorFarMult`, `holdTremorFarStartM`, `holdTremorFarFullM` | 1.6, 12, 30 | hold tremor and impulses scaled up with a far target in view |
+| `fightStripStrafeAtCurrentKeep` | true | the strafe-instead-of-standing roll uses the threshold in force at the segment start (sights-up keep 0.2, not only the hip 0.5); visible no-key share bot 0.33 vs player 0.245 |
+| `scanSprintPeakScale` | 0.70 (old fixed 0.85) | sprint look-around peak speed (bot 295-304 deg/s over 0.30 s, player 229 over 0.42) |
+
+None adds a random draw, and every one defaults to the old behaviour.
+
+The review found one real issue in the strafe knob. With it on, a lost-sight segment could get a strafe without a matching W strip, giving W+A/D. **Fixed:** the lost-sight threshold applies only when `fightKeyMixLostSight` is on.
+
+Watch: `E_jerk90`, from the far tremor; `E_still` and `err50`, from the close noise.
+
+### v3i33 result (12-12 08:38): 77.64; the far tremor fix works, the close one backfires, slower sprint pans fix `w90`
+
+| | Player | v3i32 | v3i33 |
+|---|---|---|---|
+| HLI v3 (segments, AUC) | about 96 | 81.58 (92.3, 0.817) | 77.64 (91.2, 0.859) |
+| w90 / spr_w50 / roam_w50 / look_move | 114 / 27.3 / 21.0 / 49.9 | 138 / 23.6 / 23.4 / 48.7 | **119** / 19.5 / 17.0 / 68.0 |
+| E_tremor per segment (median, log sd) | 0.354, 0.27 | 0.40, 0.55 | 0.53, 0.37 |
+| Tracking runs' tremor ratio under 15 / 15-35 / over 35 m | 0.34 / 0.30 / 0.29 | 0.42 / 0.19 / 0.28 | 0.78 / **0.32** / **0.28** |
+
+- **Far tremor (x1.6) works:** runs at 15-35 m went from 0.19 to 0.32 (player 0.30).
+- **The close-range knobs backfired:** less re-aim noise and more velocity match removed more 0.5-4 Hz power (log 9.4 to 8.9) than 4-12 Hz power, so close runs went from 0.42 to 0.78. The segment spread narrowed, but the median overshot, and segments now gate on the high side.
+- **Sprint pans at 0.70 peak** brought `w90` to 119, the closest yet, but took `spr_w50` to 19.5 (the detector's top feature) and `look_move` to 68. One segment gated on `A_psd_slope` -4.1 and `A_hi_band` -4.0.
+- Next, `v3i34` (profile only): far tremor kept, close knobs back to their defaults, sprint pan peak 0.78.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
