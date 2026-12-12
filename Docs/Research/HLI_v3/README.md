@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i41`, scored **81.02** (80 % interval 71.3-87.0, detector AUC 0.819). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 91.78, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i43`, scored **79.38** (80 % interval 69.9-85.9, detector AUC 0.816). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 89.27, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -51,3 +51,5 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i39 | 2026-12-12 13:59 | **78.78** | 67.8-85.6 | 90.8 | 0.841 | candidate B: v3i27 + far fire gate 0.07 m/m past 15 m (no brake) + lost-sight fire 0.5 s (wf_669db6e7-315 fire analyst; review wf_ed28af86-886); build 12.12.26.9 |
 | v3i40 | 2026-12-12 14:10 | **74.61** | 62.5-82.0 | 85.35 | 0.843 | candidate C: v3i27 + B fire knobs (far gate 0.07, lost-sight fire 0.5) + A key knobs (lost-sight key mix 0.5, strip-strafe 0.8 at current keep, far pitch noise); build 12.12.26.9 |
 | v3i41 | 2026-12-12 14:19 | **81.02** | 71.3-87.0 | 91.78 | 0.819 | candidate C: v3i27 + B fire knobs (far gate 0.07, lost-sight fire 0.5) + A key knobs (lost-sight key mix 0.5, strip-strafe 0.8 at current keep, far pitch noise); build 12.12.26.9 |
+| v3i42 | 2026-12-12 14:51 | **82.59** | 72.3-88.7 | 95.1 | 0.832 | candidate D: v3i38 fire gate + sprint-only main sequence K21.5 exp0.65, sprint pan step 30deg s0.7, behind 3/min, peak 1.0 (build 12.12.26.10) |
+| v3i43 | 2026-12-12 15:00 | **79.38** | 69.9-85.9 | 89.27 | 0.816 | candidate D: v3i38 fire gate + sprint-only main sequence K21.5 exp0.65, sprint pan step 30deg s0.7, behind 3/min, peak 1.0 (build 12.12.26.10) |

@@ -1370,6 +1370,18 @@ Matching all six groups gives 0.656. Keys and turn speed are the biggest remaini
 - In three families out of three, the lost-sight key mix costs more than it gains. It is dropped.
 - **B stays the best family.** Next is the turn-speed gap (workflow `wf_206e0e04-b49`, claude-opus-5-5).
 
+### v3i42 / v3i43 (12-12 15:01): candidate D (B + sprint turn speed), 82.59 and 79.38, rejected
+
+**Turn-speed design (workflow `wf_206e0e04-b49`, 2 agents, claude-opus-5-5: designer + adversarial verifier).** During a sprint the player turns faster than the bot (median 27.3 vs 21.3 deg/s), but the bot's fast-turn tail is already longer (`w90` 137 vs 114). The shared main sequence (peak speed 18 x size^0.78) is too steep for big sprint pans. Two code knobs were added, build `12.12.26.10`; both default to the old behaviour and keep the same Random calls:
+- `scanSprintMainSeqK` / `scanSprintMainSeqExp`: a main sequence used only while sprinting (profile K 21.5, exponent 0.65);
+- `scanSprintPanStepMedianDeg` / `scanSprintPanStepSigma`: a pan-step size used only while sprinting (profile 30 deg, sigma 0.7).
+
+The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 3 (was 5).
+
+**Result.** The sprint median matches the player (`spr_w50` 27.2 and 26.7, player 27.3). However, `w90` rose to 147 and 158 (player 114) and `hi_band` stayed at 0.12-0.13 (player 0.18). The detector leans on `w90` most. The runs scored **82.59** (AUC 0.832) and **79.38** (`E_tremor` and `acq_err50` gate segments), a mean of 81.0, against the 84.3 baseline. Pooled AUC is 0.874, worse than B's 0.863. **Rejected.** The knobs stay in code at their old-behaviour defaults.
+
+**Lesson.** The sprint median and the fast tail cannot be moved separately with a scale on the main sequence: raising the median also lengthens the tail. The next step is to find where the `w90` tail comes from (sprint, walk or fight turns) before changing turn speed again.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

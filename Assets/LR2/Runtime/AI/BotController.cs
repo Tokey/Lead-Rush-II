@@ -2243,7 +2243,8 @@ namespace LR2.AI
                     {
                         for (int k = 0; k < draws; k++)
                         {
-                            float stepSize = Mathf.Clamp(Mathf.Max(5f, fit.scanPanStepMedianDeg) * Mathf.Exp(fit.scanPanStepSigma * Gauss()), 12f, 175f);
+                            bool sprStep = sprintScan && fit.scanSprintPanStepMedianDeg > 0f;   // v3i42
+                            float stepSize = Mathf.Clamp(Mathf.Max(5f, sprStep ? fit.scanSprintPanStepMedianDeg : fit.scanPanStepMedianDeg) * Mathf.Exp((sprStep ? fit.scanSprintPanStepSigma : fit.scanPanStepSigma) * Gauss()), 12f, 175f);
                             for (int sd = 0; sd < 2; sd++)
                             {
                                 float yC = curYaw + (sd == 0 ? stepSize : -stepSize);
@@ -2396,7 +2397,8 @@ namespace LR2.AI
             float dYaw = Mathf.DeltaAngle(curYaw, toYaw), dPit = toPitch - curPitch;
             float dist = Mathf.Max(0.05f, Mathf.Sqrt(dYaw * dYaw + dPit * dPit));
             // the player's main sequence, one curve from 2.7 deg corrections to 90 deg pans: peak = 22.4 * size^0.67 deg/s
-            float pv = fit.scanMainSeqK * Mathf.Pow(dist, fit.scanMainSeqExp) * Mathf.Exp((isPan ? fit.scanPanPeakVelSigma : 0.4f) * Gauss());
+            bool sprMs = sprintScan && fit.scanSprintMainSeqK > 0f;   // v3i42
+            float pv = (sprMs ? fit.scanSprintMainSeqK : fit.scanMainSeqK) * Mathf.Pow(dist, sprMs ? fit.scanSprintMainSeqExp : fit.scanMainSeqExp) * Mathf.Exp((isPan ? fit.scanPanPeakVelSigma : 0.4f) * Gauss());
             pv = Mathf.Clamp(pv * (sprintScan ? Mathf.Clamp(fit.scanSprintPeakScale, 0.3f, 1.5f) : 1f) * (Soldier.IsAiming ? 0.6f : 1f), 12f, 1300f);   // v3i33 knob, 0.85 = old
             // 12-11: a pan takes one of the player's styles; its curve sets the duration that keeps the drawn peak speed
             _scanStyle = -1;

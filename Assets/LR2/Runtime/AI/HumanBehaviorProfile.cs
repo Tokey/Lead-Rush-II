@@ -247,6 +247,8 @@ namespace LR2.AI
         // v3i33 (sprint pans peak 295-304 deg/s over 0.30 s vs the player's 229 deg/s over 0.42 s): peak-speed scale for a
         // sprint look-around move; the duration follows, so the size is kept. 0.85 = old.
         public float scanSprintPeakScale = 0.85f;
+        // v3i42: sprint-only main sequence (player sprint peaks ~21.5*size^0.64; the shared 18*size^0.78 is too steep for big sprint pans). K <= 0 = old (shared curve). No Random call. The profile must set scanSprintPeakScale 1.0 with it.
+        public float scanSprintMainSeqK = 0f, scanSprintMainSeqExp = 0.64f;
         // keys: keep the last WASD direction until the wanted one is this many degrees past the 22.5 boundary
         // (bot key runs were half as long as the player's 0.15-0.3 s)
         public float keyHysteresisDeg = 0f;
@@ -308,6 +310,8 @@ namespace LR2.AI
         // v3i29: step-pan share while sprinting; step pans pull sprint view offsets to 0-15 deg (51 % of time vs 32 % asked; view spread 10 vs 28 deg). -1 = use scanPanStepProb (old).
         public float scanSprintPanStepProb = -1f;
         public float scanPanStepMedianDeg = 36f, scanPanStepSigma = 0.8f, scanPanStepPriorWeight = 1f;
+        // v3i42: sprint-only step-pan size (median deg, lognormal sigma). Median <= 0 = old (shared with walking). Same Gauss() call count.
+        public float scanSprintPanStepMedianDeg = 0f, scanSprintPanStepSigma = 0.6f;
         // v3i24: walking with an enemy out of view but recently seen (85 % of the player's walking time is within 3 s of a
         // sighting), the bot's Engage goal looked level at the last known spot: pitch p50 1.6-2.0 deg vs the player's 3.7-5.0.
         [Tooltip("Share of the off-combat look-down (offCombatPitchDownDeg + wander) also applied while hunting an enemy that " +
