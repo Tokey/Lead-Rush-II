@@ -9,6 +9,7 @@
 | Gemini · orchestrator-neon | +8.75 | +6.0 | +0.0 | -9.0 | **5.8** |
 | Gemini · claude-opus-5-5-high | +0.00 | +0.0 | +3.0 | -0.0 | **3.0** |
 | Gemini · gemini-4-hydrogen | +14.62 | +3.0 | +0.0 | -15.0 | **2.6** |
+| Claude · claude-sonnet-5-5 | +1.00 | +0.0 | +0.0 | -0.0 | **1.0** |
 | Gemini · argon/hydrogen | +0.00 | +0.0 | +0.0 | -0.0 | **0.0** |
 | Codex · gpt-6-luna | +0.00 | +0.0 | +0.0 | -0.5 | **-0.5** |
 | unknown · unknown | +0.00 | +0.0 | +0.0 | -0.5 | **-0.5** |

@@ -38,6 +38,10 @@ namespace LR2.World
     {
         public static float Wind { get; private set; } = 0.3f;
         public static WeatherSystem Instance { get; private set; }
+        /// <summary>B213: the sun light this system dims for storms, and its storm-free intensity (the HDRI sky lux is derived from
+        /// it, so a settings change mid-storm does not bake the storm into the sky's base).</summary>
+        public Light SunLight => sun;
+        public float BaseSunIntensity => _baseSun;
 
         [Header("Cycle")]
         public bool dynamicCycle = true;
@@ -177,10 +181,28 @@ namespace LR2.World
             if (lightningLux < 2500f) lightningLux = 18000f;
             CreateRainAudio();
             EnsureRealisticRainRig();
+            LR2.Core.LR2RayTracingController.SkyChanged += RebindSky;   // B213: the sky can switch to the HDRI at runtime
+        }
+
+        /// <summary>B213: storms and lightning drive the HDRI sky only while it is the shown sky (the controller adds it at runtime
+        /// and rewrites its multiplier on every settings change, which becomes the new storm base).</summary>
+        private void RebindSky()
+        {
+            if (globalVolume == null) return;
+            var profile = globalVolume.profile;
+            if (profile == null) return;
+            _hdriSky = null;
+            if (profile.TryGet(out VisualEnvironment ve) && ve.skyType.value == (int)SkyType.HDRI && profile.TryGet(out HDRISky h))
+            {
+                _hdriSky = h;
+                _baseHdriExposure = h.exposure.value > 5f ? h.exposure.value : 10.2f;
+                _baseHdriMult = h.multiplier.value;
+            }
         }
 
         private void OnDestroy()
         {
+            LR2.Core.LR2RayTracingController.SkyChanged -= RebindSky;
             if (Instance == this) Instance = null;
             RestoreWetSurfaces();
             if (_rainStreakTex != null) Destroy(_rainStreakTex);
@@ -286,7 +308,7 @@ namespace LR2.World
             if (_hdriSky != null)
             {
                 _hdriSky.exposure.Override(Mathf.Max(9.8f, _baseHdriExposure - 0.42f * stormDark) + _flash * 2.2f);
-                _hdriSky.multiplier.Override(_baseHdriMult * (Mathf.Lerp(1f, 0.88f, stormDark) + _flash * 1.45f));
+                _hdriSky.multiplier.Override(_baseHdriMult * (Mathf.Lerp(1f, 0.12f, stormDark) + _flash * 1.45f));   // B213: a clear HDRI sky goes dark under a storm, as the physical sky does
             }
             else if (_physSky != null)
             {
@@ -386,6 +408,13 @@ namespace LR2.World
             _thunderRainUntil = Mathf.Max(_thunderRainUntil, Time.time + Mathf.Max(4f, durationSec));
             _thunderRainBoost = Mathf.Max(_thunderRainBoost, Mathf.Clamp01(intensity));
             if (withFlash) _flash = Mathf.Max(_flash, 0.75f);
+        }
+
+        /// <summary>B213 lighting shots: end a thunder shower now (the match-start one would otherwise rain on a forced clear sky).</summary>
+        public void EndThunderRain()
+        {
+            _thunderRainUntil = -999f;
+            _thunderRainBoost = 0f;
         }
 
         /// <summary>

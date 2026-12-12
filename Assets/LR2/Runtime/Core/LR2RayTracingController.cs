@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -7,15 +8,50 @@ using UnityEngine.SceneManagement;
 namespace LR2.Core
 {
     /// <summary>
-    /// Applies user Ray Tracing (DXR) + revamped lighting preferences onto HDRP scene volumes cleanly at runtime
-    /// and on scene load, safely guarding against batchmode / unsupported GPUs.
+    /// Applies the lighting settings (sky, global illumination, ray tracing) to the scene's global HDRP volumes at runtime and
+    /// on every scene load. B213 revamp:
+    /// <list type="bullet">
+    /// <item>Sky: <see cref="LR2Settings.SkyMode"/> 1 swaps the built physical sky for the map's CC0 HDRI (<see cref="LR2SkyCatalog"/>),
+    /// turned so its sun sits on the directional light's azimuth and scaled to a sky lux derived from that light; 0 keeps the
+    /// physical sky, cloud layer and volumetric clouds the maps were built with.</item>
+    /// <item>Global illumination: on DXR it is ray traced; without DXR it is screen-space (SSGI) on quality levels that support
+    /// it (High Fidelity, Balanced). Before B213 non-DXR players had no GI at all.</item>
+    /// <item>DXR (High Fidelity, RTX/RX6000+, Direct3D 12): ray-traced reflections, GI and AO as before, plus ray-traced sun
+    /// shadows (<see cref="LR2Settings.RtSunShadows"/>).</item>
+    /// <item>Volumetric cloud steps follow the quality level (Performant 32/4, Balanced 48/5, High Fidelity 64/6).</item>
+    /// </list>
+    /// <c>-lr2LegacyLighting</c> keeps the pre-B213 behaviour exactly (the HLI bench pins it), see <see cref="LR2GraphicsCli"/>.
     /// </summary>
     public class LR2RayTracingController : MonoBehaviour
     {
         public static LR2RayTracingController Instance { get; private set; }
 
+        /// <summary>True while an HDRI sky is shown (SkyCloudMotion leaves the volumetric clouds off then).</summary>
+        public static bool HdriSkyActive { get; private set; }
+        /// <summary>One line describing what was applied last (logged, shown by LightingShots).</summary>
+        public static string LastState { get; private set; } = "";
+        /// <summary>Raised after the sky changed (WeatherSystem rebinds its sky references).</summary>
+        public static event Action SkyChanged;
+
+        private sealed class SkyOriginal
+        {
+            public int skyType, cloudType;
+            public bool cloudsEnabled, hasClouds;
+        }
+
+        private static readonly Dictionary<VolumeProfile, SkyOriginal> s_skyOriginals = new Dictionary<VolumeProfile, SkyOriginal>();
+        private static readonly Dictionary<string, Cubemap> s_cubes = new Dictionary<string, Cubemap>();
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Instance = null;
+        private static void ResetStatics()
+        {
+            Instance = null;
+            HdriSkyActive = false;
+            LastState = "";
+            SkyChanged = null;
+            s_skyOriginals.Clear();
+            s_cubes.Clear();
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -43,19 +79,88 @@ namespace LR2.Core
             SceneManager.sceneLoaded -= OnSceneLoaded;
         }
 
-        private void OnSceneLoaded(Scene scene, LoadSceneMode mode) => ApplyAll();
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (mode == LoadSceneMode.Single) s_skyOriginals.Clear();   // the old scene's runtime profiles are gone
+            ApplyAll();
+        }
 
         public static bool CanUseRayTracing()
         {
             if (Application.isBatchMode) return false;
             if (!SystemInfo.supportsRayTracing) return false;
+            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12) return false;
             var hdrp = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
             return hdrp != null && hdrp.currentPlatformRenderPipelineSettings.supportRayTracing;
         }
 
+        /// <summary>DXR wanted (setting, not pinned off on the command line) and possible on this machine and quality level.</summary>
+        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && CanUseRayTracing();
+
+        /// <summary>Sky mode in effect: the command-line pin, else the setting (0 physical, 1 HDRI).</summary>
+        public static int EffectiveSkyMode => LR2GraphicsCli.SkyOverride >= 0 ? LR2GraphicsCli.SkyOverride : LR2Settings.SkyMode;
+
         public static void ApplyAll()
         {
-            bool enableDxr = LR2Settings.RayTracing && CanUseRayTracing();
+            if (LR2GraphicsCli.LegacyLighting) { ApplyLegacy(); return; }
+
+            bool dxr = DxrActive;
+            var hdrp = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
+            var rp = hdrp != null ? hdrp.currentPlatformRenderPipelineSettings : default;
+            bool ssgiSupported = hdrp != null && rp.supportSSGI;
+            bool ssrSupported = hdrp != null && rp.supportSSR;
+            string qName = QualitySettings.names.Length > 0 ? QualitySettings.names[QualitySettings.GetQualityLevel()] : "?";
+            // quality tier from the level's name, so it does not depend on the level order
+            int tier = qName.IndexOf("Perf", StringComparison.OrdinalIgnoreCase) >= 0 ? 0
+                     : qName.IndexOf("Bal", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 2;
+            bool wantGi = LR2Settings.GlobalIllumination;
+            bool giOn = wantGi && (dxr || ssgiSupported);
+
+            var volumes = FindObjectsByType<Volume>();
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                var v = volumes[i];
+                if (v == null || !v.isGlobal || v.priority > 1f) continue;
+                var profile = v.profile;
+                if (profile == null) continue;
+
+                if (profile.TryGet<ScreenSpaceReflection>(out var ssr))
+                {
+                    ssr.enabled.Override(dxr || ssrSupported);
+                    ssr.tracing.Override(dxr ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
+                    ssr.quality.Override(tier);
+                }
+                if (profile.TryGet<GlobalIllumination>(out var gi))
+                {
+                    gi.enable.Override(giOn);
+                    gi.tracing.Override(dxr ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
+                    gi.mode.Override(RayTracingMode.Performance);
+                    gi.quality.Override(tier >= 2 ? 1 : 0);   // SSGI medium on High Fidelity, low on Balanced
+                }
+                if (profile.TryGet<ScreenSpaceAmbientOcclusion>(out var ao))
+                {
+                    ao.rayTracing.Override(dxr);
+                    ao.quality.Override(tier);
+                }
+                if (profile.TryGet<VolumetricClouds>(out var clouds))
+                {
+                    clouds.numPrimarySteps.Override(tier == 0 ? 32 : tier == 1 ? 48 : 64);
+                    clouds.numLightSteps.Override(tier == 0 ? 4 : tier == 1 ? 5 : 6);
+                }
+            }
+
+            ApplySunShadows(dxr && LR2Settings.RtSunShadows);
+            string sky = ApplySky(EffectiveSkyMode == 1);
+            string state = $"quality {qName}, DXR {(dxr ? "on" : "off")}, GI {(giOn ? (dxr ? "ray traced" : "screen-space") : "off")}, " +
+                           $"RT sun shadows {(dxr && LR2Settings.RtSunShadows ? "on" : "off")}, sky {sky}";
+            if (state != LastState) Debug.Log("[LR2] Lighting: " + state);   // Changed fires on every setting, log only news
+            LastState = state;
+        }
+
+        /// <summary>The controller as it was before B213 (the HLI bench pins it with -lr2LegacyLighting).</summary>
+        private static void ApplyLegacy()
+        {
+            bool enableDxr = LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && CanUseRayTracing();
             var volumes = FindObjectsByType<Volume>();
             for (int i = 0; i < volumes.Length; i++)
             {
@@ -80,6 +185,119 @@ namespace LR2.Core
                     ao.rayTracing.Override(enableDxr);
                 }
             }
+            HdriSkyActive = false;
+            LastState = $"legacy lighting, DXR {(enableDxr ? "on" : "off")}";
+        }
+
+        private static Light FindSun()
+        {
+            if (RenderSettings.sun != null && RenderSettings.sun.type == LightType.Directional) return RenderSettings.sun;
+            Light best = null;
+            foreach (var l in FindObjectsByType<Light>())
+                if (l != null && l.type == LightType.Directional && l.isActiveAndEnabled && (best == null || l.intensity > best.intensity)) best = l;
+            return best;
+        }
+
+        private static void ApplySunShadows(bool rayTraced)
+        {
+            var sun = FindSun();
+            if (sun == null || !sun.TryGetComponent<HDAdditionalLightData>(out var hd)) return;
+            // ray-traced shadows of a directional light go through the screen-space shadow path
+            if (hd.useRayTracedShadows != rayTraced) hd.useRayTracedShadows = rayTraced;
+            if (hd.useScreenSpaceShadows != rayTraced) hd.useScreenSpaceShadows = rayTraced;
+        }
+
+        private static Cubemap LoadCube(LR2SkyCatalog.Hdri h)
+        {
+            if (h == null) return null;
+            if (s_cubes.TryGetValue(h.slug, out var c) && c != null) return c;
+            c = Resources.Load<Cubemap>(h.ResourcePath);
+            if (c == null) Debug.LogWarning($"[LR2] Sky HDRI {h.ResourcePath} is missing (not imported as a cubemap?); keeping the physical sky");
+            s_cubes[h.slug] = c;
+            return c;
+        }
+
+        /// <summary>Switches the sky of every global volume that has a VisualEnvironment. Returns a short description.</summary>
+        private static string ApplySky(bool wantHdri)
+        {
+            var hdri = wantHdri ? LR2SkyCatalog.ForScene(SceneManager.GetActiveScene().name) : null;
+            var cube = LoadCube(hdri);
+            bool useHdri = hdri != null && cube != null;
+            var sun = FindSun();
+            string desc = "physical";
+            bool changed = false;
+
+            var volumes = FindObjectsByType<Volume>();
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                var v = volumes[i];
+                if (v == null || !v.isGlobal || v.priority > 1f) continue;
+                var profile = v.profile;
+                if (profile == null || !profile.TryGet<VisualEnvironment>(out var ve)) continue;
+                profile.TryGet<VolumetricClouds>(out var clouds);
+                if (!s_skyOriginals.TryGetValue(profile, out var orig))
+                {
+                    orig = new SkyOriginal
+                    {
+                        skyType = ve.skyType.value, cloudType = ve.cloudType.value,
+                        hasClouds = clouds != null, cloudsEnabled = clouds != null && clouds.enable.value
+                    };
+                    s_skyOriginals[profile] = orig;
+                }
+
+                if (useHdri)
+                {
+                    if (!profile.TryGet<HDRISky>(out var hs)) hs = profile.Add<HDRISky>(true);
+                    hs.active = true;
+                    hs.hdriSky.Override(cube);
+                    hs.distortionMode.Override(HDRISky.DistortionMode.None);
+                    hs.enableBackplate.Override(false);
+                    hs.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
+                    float rotation = 0f, skyLux = 4000f;
+                    if (sun != null)
+                    {
+                        Vector3 toSun = -sun.transform.forward;
+                        float lightAz = Mathf.Atan2(toSun.z, toSun.x) * Mathf.Rad2Deg;
+                        // HDRP samples the cube at (world azimuth - rotation), so this puts the HDRI's sun on the light's azimuth
+                        rotation = Mathf.Repeat(lightAz - hdri.sunAzimuth, 360f);
+                        // the storm-free sun: WeatherSystem dims it in storms and flashes it for lightning, and scales the sky itself
+                        var ws = LR2.World.WeatherSystem.Instance;
+                        float sunLux = ws != null && ws.SunLight == sun && ws.BaseSunIntensity > 0f ? ws.BaseSunIntensity : sun.intensity;
+                        float horizontalSun = sunLux * Mathf.Max(0.2f, toSun.y);
+                        skyLux = hdri.skyToSunRatio * horizontalSun * LR2Settings.SkyBrightness;
+                    }
+                    hs.rotation.Override(rotation);
+                    hs.multiplier.Override(Mathf.Max(0.01f, skyLux / Mathf.Max(0.05f, hdri.skyLuxAtUnit)));
+                    ve.skyType.Override((int)SkyType.HDRI);
+                    // the HDRI has its own fair-weather clouds; the scene's cloud layer stays on so SkyCloudMotion can close the
+                    // sky over it in a storm (opacity 0 in clear weather)
+                    ve.cloudType.Override(orig.cloudType);
+                    if (clouds != null) clouds.enable.Override(false);
+                    desc = $"HDRI {hdri.slug} (rotation {rotation:F0} deg, sky {skyLux:F0} lux, x{hs.multiplier.value:F0})";
+                    changed |= !HdriSkyActive;
+                }
+                else
+                {
+                    if (profile.TryGet<HDRISky>(out var hs) && ve.skyType.value == (int)SkyType.HDRI) changed = true;
+                    ve.skyType.Override(orig.skyType == (int)SkyType.HDRI ? (int)SkyType.PhysicallyBased : orig.skyType);
+                    ve.cloudType.Override(orig.cloudType);
+                    if (clouds != null && orig.hasClouds) clouds.enable.Override(orig.cloudsEnabled);
+                    if (wantHdri) desc = hdri == null ? "physical (no HDRI for this map)" : "physical (HDRI missing)";
+                }
+            }
+            HdriSkyActive = useHdri;
+            if (changed)
+            {
+                // realtime reflection probes rendered on load still show the old sky
+                foreach (var probe in FindObjectsByType<HDProbe>())
+                {
+                    if (probe == null || probe.mode != ProbeSettings.Mode.Realtime) continue;
+                    if (probe.realtimeMode != ProbeSettings.RealtimeMode.EveryFrame) probe.realtimeMode = ProbeSettings.RealtimeMode.OnDemand;
+                    probe.RequestRenderNextUpdate();
+                }
+            }
+            SkyChanged?.Invoke();
+            return desc;
         }
     }
 }

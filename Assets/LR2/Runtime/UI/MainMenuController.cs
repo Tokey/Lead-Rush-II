@@ -221,6 +221,8 @@ namespace LR2.UI
             _lobby.OnStartTuringTest = cfg => TuringTestRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
             _lobby.OnStartReplayViewer = info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play);
             _lobby.OnStartSideBySide = cfg => ReplayStudio.StartSideBySide(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+            // B212 check: -lr2ReplayCheck <logs folder> opens WATCH MATCH on a logged match straight away (ReplayCheck.cs)
+            LR2.World.ReplayCheck.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
             _lobby.OnModeChanged = mode => OnMenuShot?.Invoke((int)mode);
             duelButton.onClick.AddListener(() => { SwitchLayer(_lobby.Group, 1f); _lobby.PlayIntro(); OnMenuShot?.Invoke((int)SkirmishSetup.Mode); });
             _duelBaseLabel = "PLAY";

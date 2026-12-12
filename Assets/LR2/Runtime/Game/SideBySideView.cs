@@ -17,6 +17,8 @@ namespace LR2.Game
     /// Keys: 1 / 2 = hear left / right, F8 = decide now, A / D or arrows = pick, Numpad 1-5 = confidence, Enter = submit,
     /// Esc = pause menu (quit there; results so far are exported).
     /// </summary>
+    // B212: after PoseReplayDriver (10050), so an eye pane copies the recorded eye camera of this frame
+    [DefaultExecutionOrder(10100)]
     public class SideBySideView : MonoBehaviour
     {
         public static SideBySideView Instance { get; private set; }
@@ -381,6 +383,9 @@ namespace LR2.Game
             }
             // review r2: the right-pane label sat under the centre banner; it now sits at the pane's outer edge
             GUI.Label(new Rect(_audioRight ? w - 290f : 70f, 22f, 260f, 30f), "<b>♪ AUDIO</b>  (1 / 2 to switch)", _small);
+            // B212: which replay path drew the bodies (POSE LOG = recorded bones, RE-SIM = rebuilt from Ticks), and the build
+            if (_rep != null)
+                GUI.Label(new Rect(12f, h - 26f, 360f, 22f), $"{(_rep.UsingPoseLog ? "POSE LOG" : "RE-SIM")}  ·  v{Application.version}", _small);
 
             var p = ReplayStudio.CurrentPair;
             string part = p != null && p.segments.Count > 1 ? $"  ·  PART {ReplayStudio.SegmentIndex + 1}/{p.segments.Count}" : "";

@@ -271,6 +271,19 @@ namespace LR2.Game
             SyncCurrentEyeHeadHidden();
         }
 
+        /// <summary>B212: the replay pose pass (order 10050) rewrote the watched soldier's eye camera after this camera's
+        /// LateUpdate (580): copy it again so the eye view shows the recorded eye of this frame.</summary>
+        public void ResyncEyeAfterPose()
+        {
+            if (_mode != ViewMode.Eye || _target == null) return;
+            var sc = _target.GetComponent<SoldierController>();
+            if (sc == null || sc.IsDead || sc.ViewCamera == null) return;
+            Transform camTf = sc.ViewCamera.transform;
+            transform.SetPositionAndRotation(camTf.position, camTf.rotation);
+            _pos = camTf.position;
+            if (sc.ViewCamera.fieldOfView > 1f) _cam.fieldOfView = sc.ViewCamera.fieldOfView;
+        }
+
         private void LateUpdate()
         {
             var kb = Keyboard.current;

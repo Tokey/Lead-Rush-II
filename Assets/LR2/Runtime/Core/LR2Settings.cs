@@ -41,7 +41,29 @@ namespace LR2.Core
         public static float SfxVolume { get => GetF("SfxVol", 1f); set => SetF("SfxVol", Mathf.Clamp01(value)); }
         public static float MusicVolume { get => GetF("MusicVol", 0.55f); set => SetF("MusicVol", Mathf.Clamp01(value)); }
         public static float UiVolume { get => GetF("UiVol", 0.8f); set => SetF("UiVol", Mathf.Clamp01(value)); }
+        /// <summary>Pre-B213 key: the quality index picked through the preset selector (it was an inverted mapping). Read only
+        /// to migrate it into <see cref="GraphicsPreset"/>; the engine level now comes from <see cref="GraphicsPresetContract"/>.</summary>
         public static int QualityLevel { get => GetI("Quality", -1); set => SetI("Quality", value); }
+        /// <summary>B213: LOW / MEDIUM / HIGH / ULTRA (0..3), mapped by name to Performant / Balanced / High Fidelity / High Fidelity
+        /// with ray tracing. Old saves keep the label the player saw (their old Quality value was the preset index).</summary>
+        public static int GraphicsPreset
+        {
+            get
+            {
+                int p = GetI("v13.GraphicsPreset", -1);
+                if (p < 0) p = QualityLevel >= 0 ? Mathf.Clamp(QualityLevel, 0, 3) : 2;
+                return Mathf.Clamp(p, 0, 3);
+            }
+            set => SetI("v13.GraphicsPreset", Mathf.Clamp(value, 0, 3));
+        }
+        /// <summary>B213: 0 physical sky (procedural clouds), 1 the map's CC0 HDRI sky. Command line: -lr2Sky Physical|Hdri.</summary>
+        public static int SkyMode { get => Mathf.Clamp(GetI("v13.SkyMode", 1), 0, 1); set => SetI("v13.SkyMode", Mathf.Clamp(value, 0, 1)); }
+        /// <summary>B213: global illumination (ray traced with DXR, screen-space otherwise where the quality level supports it).</summary>
+        public static bool GlobalIllumination { get => GetB("v13.GlobalIllumination", true); set => SetB("v13.GlobalIllumination", value); }
+        /// <summary>B213: ray-traced sun shadows when DXR is on.</summary>
+        public static bool RtSunShadows { get => GetB("v13.RtSunShadows", true); set => SetB("v13.RtSunShadows", value); }
+        /// <summary>B213: scale on the HDRI sky's lux (1 = the sky-to-sun ratio measured from the HDRI).</summary>
+        public static float SkyBrightness { get => GetF("v13.SkyBrightness", 1f); set => SetF("v13.SkyBrightness", Mathf.Clamp(value, 0.25f, 3f)); }
         public static bool VSync { get => GetB("VSync", false); set => SetB("VSync", value); }
         public static int FrameRateLimit { get => GetI("FpsLimit", 0); set => SetI("FpsLimit", Mathf.Max(0, value)); }
         public static bool ShowFps { get => GetB("ShowFps", false); set => SetB("ShowFps", value); }
@@ -88,6 +110,10 @@ namespace LR2.Core
         public static float LlmIntervalSeconds => LlmIntervalIndex == 0 ? 5f : LlmIntervalIndex == 1 ? 8f : LlmIntervalIndex == 2 ? 12f : 18f;
         /// <summary>B155: Zero-stutter in-RAM telemetry CSV recording for human &amp; bots.</summary>
         public static bool RecordTelemetry { get => GetB("v7.RecordTelemetry", true); set => SetB("v7.RecordTelemetry", value); }
+        /// <summary>B212: with telemetry, also write the lossless full-body pose log (Pose_*.lr2p) the replays play back.</summary>
+        public static bool RecordPoses { get => GetB("v12.RecordPoses", true); set => SetB("v12.RecordPoses", value); }
+        /// <summary>B212: pose samples a second (0 = every rendered frame). Command line: -lr2PoseHz N, -lr2NoPoses.</summary>
+        public static int PoseHz { get => Mathf.Clamp(GetI("v12.PoseHz", 60), 0, 240); set => SetI("v12.PoseHz", Mathf.Clamp(value, 0, 240)); }
         /// <summary>B190: preferred camera when watching an AI vs AI match (0 chase, 1 eye, 2 free).</summary>
         public static int SpectatorViewMode { get => Mathf.Clamp(GetI("v9.SpectatorViewMode", 0), 0, 2); set => SetI("v9.SpectatorViewMode", Mathf.Clamp(value, 0, 2)); }
         /// <summary>B181: Non-persisted session override from -botDebugHud CLI flag or automated audits (-1 = unused).</summary>
@@ -130,9 +156,15 @@ namespace LR2.Core
         /// <summary>Pushes engine-level settings (quality, vsync, frame cap, master volume).</summary>
         public static void Apply()
         {
-            int q = QualityLevel;
+            // B213: -lr2Quality pins the level for this run; otherwise the preset decides it by level name
+            int q = LR2GraphicsCli.QualityIndex;
+            if (q < 0) q = GraphicsPresetContract.ResolveQualityIndex((LR2GraphicsPreset)GraphicsPreset);
             if (q >= 0 && q < QualitySettings.names.Length && QualitySettings.GetQualityLevel() != q)
+            {
                 QualitySettings.SetQualityLevel(q, true);
+                // another HDRP asset is active now (other SSGI/SSR/DXR support): re-apply the lighting for it
+                if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
+            }
             QualitySettings.vSyncCount = VSync ? 1 : 0;
             Application.targetFrameRate = FrameRateLimit > 0 ? FrameRateLimit : -1;
             AudioListener.volume = MasterVolume;
@@ -145,7 +177,7 @@ namespace LR2.Core
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
-                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
+                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;

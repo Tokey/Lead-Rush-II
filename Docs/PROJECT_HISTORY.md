@@ -64,6 +64,11 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   key mix with an S filter, sights down for big turns (`v3i23`), step pans and a look-down while hunting (`v3i24`). The Turing tab became a Replay Studio (every setting configurable, clips that loop until rated,
   meaningful moments, recorded bots). The shipped profile moved from HLI v2 iter29 to `v3i17`, `v3i21` and `v3i22`. See
   [HLI v3](Research/HLI_v3/README.md) and [Replay Studio](Research/TURING_REPLAY_STUDIO.md).
+- **2026-12-12 (`12.12.26.1` to `12.12.26.5`):** replays looked wrong because they re-simulated animation from a few logged
+  flags. Every match now writes a lossless pose log (`Pose_*.lr2p`: every transform of every soldier at 60 Hz, about 1 KB per
+  soldier-frame), and the Replay Studio plays it back (`B212`). Lighting revamp (`B213`): CC0 HDRI skies turned to each map's
+  sun, storms that close over them, screen-space or ray-traced GI, reflections, AO and sun shadows by tier, and fixed graphics
+  presets. HLI benches stay pinned to the old lighting. See [Lighting](LIGHTING.md).
 
 ## What LR2 added
 

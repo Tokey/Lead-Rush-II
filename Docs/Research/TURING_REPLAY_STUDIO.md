@@ -205,3 +205,41 @@ The replayer drives real soldiers from these logs.
 - per-soldier attachments beyond weapon and optic.
 
 None of these change what a viewer sees in a match.
+
+## Pose log: replays show what was drawn (B212, build 12.12.26.1 on)
+
+**Why the old replays looked wrong.** The replayer rebuilt every soldier from the Ticks flags: position, yaw/pitch, stance, ADS, firing. It then ran the soldier's own animation stack on top and teleported the body each frame. Nothing in the logs held bones or animator state, so legs, arms, recoil and hit reactions were re-simulated, not replayed. That was a data problem, not only a code bug.
+
+**What is recorded now.** With telemetry on, every match also writes `Pose_<idTag>.lr2p` next to `Ticks_<idTag>.csv`. For every soldier, at 60 samples a second (`v12.PoseHz`, `-lr2PoseHz N`, 0 = every frame), it stores:
+- the soldier's world position and rotation;
+- the eye camera's world pose and vertical FOV;
+- the local position and rotation of every other transform under the soldier (~310: driver robot, visible SWAT body, fingers, guns and attachments);
+- one active bit per transform;
+- flags: alive, camera, first-person body.
+
+**Lossless and compact.** Values are the raw float32 bits. Each sample is stored as the difference from the one before (wrapping integer difference of the bits, zigzag-coded), byte-plane shuffled and deflated in 4 s chunks with a CRC32. Every step is exactly invertible, so the decoded floats are bit-identical. A new table starts when a soldier's hierarchy changes (a grenade in hand, a gun dropped).
+
+**Measured** on a 60 s Saltworks match with 4 bots (build 12.11.26.11, format v1):
+- 3,591 samples per soldier at 59.9 Hz; every chunk decodes and passes its CRC outside Unity (`Tools/lr2p/lr2p_read.py`);
+- root position matches the Ticks CSV to 0.5 mm median, which is the CSV's 3-decimal rounding;
+- 18.2 MB for the match (1.24 KB per soldier-sample, 7.3x smaller than raw);
+- no measurable frame cost: 11.1 ms average frame with poses and 13.8 ms without (run-to-run noise), same p95/p99.
+
+Format v2 (12.12.26.1) uses the integer delta and 4 s chunks instead of XOR and 1 s chunks. A second 60 s, 4-bot Saltworks match in v2 was 15.2 MB (1.0 KB per soldier-sample, 8.6x smaller than raw, 17 % less than v1), with the same 0.5 mm agreement with Ticks. v1 files still load. Most of what is left is the low mantissa bits of ~140 animated bones; LZMA or longer chunks would save another 5-10 % at most.
+
+**Playback.** `PoseReplayDriver` runs last in the frame (after the soldier's animation, the bone mirror, the bodycam and camera shake). It writes the recorded pose back: root, every local transform, active states, and the eye camera pose and FOV. Between samples it interpolates; on a sample it is exact. Where the log has nothing (before a soldier's first sample, a gap over 0.5 s, a transform the replayed body lacks), the re-simulated pose stays.
+
+**Safety checks:**
+- The header names the Ticks file it was saved with, so a replay never pairs poses with another match.
+- A damaged chunk is skipped once with a warning; a truncated file keeps every whole record before the cut.
+- The first-person body shift (the bone mirror moves the body 4.5 cm back for whoever is seen in first person) is undone or re-applied for the replay's own view.
+- The FOV is converted from the recording's aspect to the replay screen's.
+
+The side-by-side view shows `POSE LOG` or `RE-SIM` and the build in the bottom-left corner. Settings: `usePoseLogs` in the Replay Studio config. Command line: `-lr2NoPoses` (do not record), `-lr2ReplayNoPoses` (replay the old way).
+
+**Replay check** (`-lr2ReplayCheck <log dir>`, see [TOOLING](../TOOLING.md)). On build `12.12.26.2` with a 60 s, 4-bot Saltworks v2 recording: the replay took the `POSE LOG` path with 4 of 4 soldiers bound and posed in all 8 sampled moments, at 32-49 fps, with 0 exceptions. `-lr2ReplayNoPoses` ran the same match re-simulated. Compared side by side, the pose path shows the recorded gun hold and sight framing; the re-simulated one differs there. Each soldier's alive flag drops within one sample of the logged KILL event. About 3 of ~311 transforms per soldier have no match at replay: effects spawned at runtime.
+
+**Bench matches do not record poses** (`run_hli3_iteration.ps1` passes `-lr2NoPoses`), so HLI scores stay comparable. The `TOKEY FIT` recordings shipped for the Turing study predate B212; they still replay re-simulated until they are re-recorded.
+
+**Check a replay from the command line.** `"Lead Rush II.exe" -lr2ReplayCheck <logs folder> -lr2OutDir <out>` opens WATCH MATCH on the first logged match with a pose log. It alternates eye and chase view, saves a screenshot and a log line every 3 s (path, soldiers bound, soldiers posed), and quits.
+

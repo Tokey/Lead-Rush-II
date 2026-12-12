@@ -103,6 +103,7 @@ foreach ($map in $Maps) {
         "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2Duration $DurationSeconds -lr2AutoExit " +
         "-lr2BenchMode FFA -lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
         "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir $relOut -lr2TelemetryOut $relTel " +
+        "-lr2NoPoses -lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical " +
         "-logFile $relOut\unity.log"
     $t0 = Get-Date
     $p = Start-Process -FilePath $Unity -ArgumentList $unityArgs -WindowStyle Normal -PassThru

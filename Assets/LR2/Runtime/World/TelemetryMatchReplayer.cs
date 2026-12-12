@@ -152,6 +152,8 @@ namespace LR2.World
         public int FocalActorId { get; private set; } = -1;
         public Combatant FocalCombatant { get; private set; }
         public bool IsLoadedCleanly { get; private set; }
+        /// <summary>B212: the replay plays recorded full-body poses (else it re-simulates from the Ticks CSV).</summary>
+        public bool UsingPoseLog { get; private set; }
 
         public static TelemetryMatchReplayer StartReplay(TuringTrialSpec spec)
         {
@@ -636,6 +638,15 @@ namespace LR2.World
 
             if (FocalCombatant == null && _actorList.Count > 0)
                 FocalCombatant = _actorList[0].combatant;
+
+            // B212: a match recorded with the pose log replays exactly what was drawn: the driver writes every soldier's
+            // recorded transforms last in the frame, over this re-simulation (kept for timing, sounds and old logs)
+            string posePath = ReplayStudio.Config.usePoseLogs && !ReplayCheck.NoPoseReplay ? PoseReplayDriver.PosePathFor(_spec.ticksCsvPath) : null;
+            var poseDriver = PoseReplayDriver.Attach(this, posePath, _spec.ticksCsvPath);
+            if (poseDriver != null)
+                foreach (var actor in _actorList)
+                    if (actor.soldier != null) poseDriver.Bind(actor.id, actor.soldier);
+            UsingPoseLog = poseDriver != null && poseDriver.BoundActors > 0;
 
             _spawnFrame = Time.frameCount;
             if (_spec.sideBySide)

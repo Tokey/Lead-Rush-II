@@ -1,0 +1,140 @@
+"""B212: read and check an LR2P pose log (Pose_<idTag>.lr2p, see Assets/LR2/Runtime/World/LR2PoseFormat.cs).
+
+Usage:  python -I Tools/lr2p/lr2p_read.py <Pose_X.lr2p> [--ticks Ticks_X.csv] [--json out.json]
+
+Decodes every chunk (raw Deflate, CRC32, byte-plane unshuffle, then the delta against the previous sample: zigzag integer
+difference of the float bits in version 2, XOR in version 1), so a clean run proves
+the file is intact and decodable outside Unity. Prints per soldier: segments, transforms, samples, time span, sample
+rate, compressed bytes per sample, compression ratio, root quaternion norm range. With --ticks it compares the logged
+root position with the Ticks CSV position at the nearest tick (same match clock).
+Needs numpy.
+"""
+import sys, json, struct, zlib, argparse, csv, bisect
+import numpy as np
+
+MAGIC = 0x5032524C
+HEAD_WORDS = 17
+
+
+def read(path):
+    b = open(path, 'rb').read()
+    magic, ver = struct.unpack_from('<IH', b, 0)
+    if magic != MAGIC:
+        raise ValueError('not an LR2P file')
+    hl, = struct.unpack_from('<i', b, 6)
+    header = json.loads(b[10:10 + hl].decode('utf-8'))
+    pos = 10 + hl
+    actors = {}
+    ended = False
+    while pos < len(b):
+        kind = b[pos]; pos += 1
+        if kind == 255:
+            ended = True
+            break
+        aid, seg = struct.unpack_from('<ii', b, pos); pos += 8
+        a = actors.setdefault(aid, {'tables': {}, 'chunks': []})
+        if kind == 1:
+            n, = struct.unpack_from('<i', b, pos); pos += 4
+            paths, parents = [], []
+            for _ in range(n):
+                ln, = struct.unpack_from('<H', b, pos); pos += 2
+                paths.append(b[pos:pos + ln].decode('utf-8')); pos += ln
+                pi, = struct.unpack_from('<i', b, pos); pos += 4
+                parents.append(pi)
+            a['tables'][seg] = {'paths': paths, 'parents': parents}
+        elif kind == 2:
+            frames, words, t0, t1, rawlen, complen, crc = struct.unpack_from('<iiffiiI', b, pos); pos += 28
+            a['chunks'].append(dict(seg=seg, frames=frames, words=words, t0=t0, t1=t1, rawlen=rawlen, complen=complen, crc=crc,
+                                    data=b[pos:pos + complen]))
+            pos += complen
+        else:
+            raise ValueError(f'unknown record {kind} at {pos - 1}')
+    header['_version'] = ver
+    return header, actors, ended, len(b)
+
+
+def decode(c, version=2):
+    raw = zlib.decompress(c['data'], -15)
+    if len(raw) != c['rawlen']:
+        raise ValueError('short chunk')
+    if (zlib.crc32(raw) & 0xFFFFFFFF) != c['crc']:
+        raise ValueError('CRC mismatch')
+    f, w = c['frames'], c['words']
+    planes = np.frombuffer(raw, np.uint8).reshape(w, 4, f)        # word j, byte plane, frame
+    u = (planes[:, 0, :].astype(np.uint32) | (planes[:, 1, :].astype(np.uint32) << 8)
+         | (planes[:, 2, :].astype(np.uint32) << 16) | (planes[:, 3, :].astype(np.uint32) << 24)).T   # frames x words
+    if version <= 1:
+        return np.bitwise_xor.accumulate(u, axis=0)
+    # version 2: zigzag-coded wrapping differences of the uint32 bits
+    z = u.astype(np.int64)
+    d = (z >> 1) ^ -(z & 1)
+    d[0] = u[0]
+    return (np.cumsum(d, axis=0) & 0xFFFFFFFF).astype(np.uint32)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('pose')
+    ap.add_argument('--ticks')
+    ap.add_argument('--json')
+    a = ap.parse_args()
+    header, actors, ended, size = read(a.pose)
+    report = {'file': a.pose, 'bytes': size, 'complete': ended, 'version': header['_version'],
+              'header': {k: v for k, v in header.items() if k not in ('frameLayout', '_version')}, 'actors': {}}
+    roots = {}
+    for aid, act in sorted(actors.items()):
+        n_samples = sum(c['frames'] for c in act['chunks'])
+        comp = sum(c['complen'] for c in act['chunks'])
+        raw = sum(c['rawlen'] for c in act['chunks'])
+        ts, rp, qn, flags = [], [], [], []
+        for c in act['chunks']:
+            d = decode(c, header['_version'])
+            fl = d.view(np.float32)
+            ts.append(fl[:, 0]); rp.append(fl[:, 1:4]); qn.append(np.linalg.norm(fl[:, 4:8], axis=1)); flags.append(d[:, 16])
+        t = np.concatenate(ts) if ts else np.zeros(0)
+        span = float(t.max() - t.min()) if len(t) > 1 else 0.0
+        dt = np.diff(np.sort(t)) if len(t) > 1 else np.zeros(0)
+        q = np.concatenate(qn) if qn else np.zeros(0)
+        tr = {seg: len(tb['paths']) for seg, tb in act['tables'].items()}
+        r = dict(segments=len(act['tables']), transforms=tr, samples=n_samples, span_s=round(span, 2),
+                 rate_hz=round(n_samples / span, 1) if span > 0 else None,
+                 dt_p50_ms=round(float(np.median(dt)) * 1000, 2) if len(dt) else None,
+                 dt_max_ms=round(float(dt.max()) * 1000, 1) if len(dt) else None,
+                 bytes_per_sample=round(comp / max(1, n_samples), 1), ratio=round(raw / max(1, comp), 2),
+                 root_quat_norm=[round(float(q.min()), 5), round(float(q.max()), 5)] if len(q) else None,
+                 alive_share=round(float(np.mean((np.concatenate(flags) & 1) != 0)), 3) if flags else None,
+                 first_person_share=round(float(np.mean((np.concatenate(flags) & 4) != 0)), 3) if flags else None)
+        report['actors'][aid] = r
+        roots[aid] = (t, np.concatenate(rp) if rp else np.zeros((0, 3)))
+        print(aid, r, flush=True)
+    if a.ticks:
+        rows = list(csv.DictReader(open(a.ticks, encoding='utf-8')))
+        cols = rows[0].keys() if rows else []
+        tcol = next((c for c in ('t', 'time', 'match_time', 't_match') if c in cols), None)
+        pcols = next(((x, y, z) for x, y, z in (('pos_x', 'pos_y', 'pos_z'), ('x', 'y', 'z'), ('px', 'py', 'pz')) if x in cols), None)
+        idcol = 'participant_id' if 'participant_id' in cols else None
+        if tcol and pcols and idcol:
+            errs = []
+            for aid, (t, rp) in roots.items():
+                ticks = [(float(r[tcol]), [float(r[c]) for c in pcols]) for r in rows if r[idcol] == str(aid) and r[tcol] not in ('', None)]
+                if not ticks or len(t) == 0:
+                    continue
+                ticks.sort()
+                tt = [x[0] for x in ticks]
+                for k in range(0, len(t), 10):
+                    i = bisect.bisect_left(tt, float(t[k]))
+                    if i < len(tt) and abs(tt[i] - t[k]) < 0.004:
+                        errs.append(float(np.linalg.norm(np.array(ticks[i][1]) - rp[k])))
+            if errs:
+                e = np.array(errs)
+                report['ticks_root_pos_err_m'] = dict(n=len(e), p50=round(float(np.median(e)), 4), p95=round(float(np.percentile(e, 95)), 4))
+                print('root position vs Ticks:', report['ticks_root_pos_err_m'])
+        else:
+            print('ticks: columns not recognised', list(cols)[:12])
+    print('complete' if ended else 'NO END RECORD (truncated)', size, 'bytes')
+    if a.json:
+        json.dump(report, open(a.json, 'w'), indent=1)
+
+
+if __name__ == '__main__':
+    main()

@@ -171,3 +171,23 @@ and the MK23 uses `AnimatorProfile_Pistol_Humanoid`. Select the profile and pres
 - The profiles are cloned per weapon when it is equipped. Change values before pressing Play, or switch weapons to pick them up.
 - `Assets/KinemationDemo` is a paid pack and is not in git, so profile edits stay on this machine.
 
+## Graphics pins, lighting shots and replay checks (`B212`, `B213`, 12-12)
+
+Command-line switches for one run only (never saved to PlayerPrefs; `LR2GraphicsCli.cs`):
+
+| Switch | Effect |
+|---|---|
+| `-lr2Quality <name or index>` | HDRP quality level by name: `Performant`, `Balanced`, `HighFidelity` (spaces optional) |
+| `-lr2NoRayTracing` | DXR off whatever the setting says |
+| `-lr2Sky Physical\|Hdri` | sky for this run |
+| `-lr2LegacyLighting` | the pre-B213 lighting controller (no SSGI, sky untouched) |
+| `-lr2LightShots` | with `-lr2AimBench -lr2BenchScene X`: the same views with the physical and the HDRI sky (toward the sun, under the sun, N/E/S/W, plus the player's view) into `<-lr2OutDir>/lightshots` |
+| `-lr2NoPoses`, `-lr2PoseHz N` | do not record the pose log, or record it at N Hz (0 = every frame) |
+| `-lr2ReplayCheck <logs folder>` | open WATCH MATCH on the first logged match with a pose log, screenshot eye and chase view every 3 s, log the replay path, quit (`<-lr2OutDir>/replaycheck`) |
+| `-lr2ReplayNoPoses` | replay without the pose log (the old re-simulation), for comparison |
+
+**The HLI benches pin the old rendering.** `run_hli3_iteration.ps1` and `run_hli_iteration.ps1` pass `-lr2NoPoses -lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical`. That is exactly what the benches ran before 12-12: this machine's saved preset pointed at Performant through the old inverted mapping, and DXR cannot run there. Do not change these between iterations, or frame-time and bot terms stop being comparable.
+
+Tools outside Unity:
+- `python -I Tools/lr2p/lr2p_read.py <Pose_X.lr2p> [--ticks Ticks_X.csv] [--json out.json]`: decodes a pose log and reports samples, rate, bytes per sample, compression and the root position error against the Ticks CSV.
+- `python -I Tools/hdri/hdri_measure.py Assets/LR2/Resources/HDRI/*.hdr`: reproduces the sun direction, clamp and sky lux values in `LR2SkyCatalog.cs`.

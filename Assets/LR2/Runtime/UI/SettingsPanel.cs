@@ -47,6 +47,11 @@ namespace LR2.UI
         public TMP_Text upscalerStatusNote;
         public Button frameLimitPrev, frameLimitNext;
         public TMP_Text frameLimitValue;
+        [Header("Lighting (B213)")]
+        public Button skyPrev, skyNext;
+        public TMP_Text skyValue;
+        public Toggle globalIllumination;
+        public Toggle rtSunShadows;
 
         [Header("Gameplay & Accessibility")]
         public Button botDifficultyPrev, botDifficultyNext;
@@ -101,6 +106,7 @@ namespace LR2.UI
 
         private static readonly int[] FrameLimits = { 0, 60, 120, 144, 165, 240 };
         private static readonly string[] AaLabels = { "OFF", "FXAA", "SMAA", "TAA" };
+        private static readonly string[] SkyLabels = { "PHYSICAL", "HDRI" };
         private static readonly string[] UpscalerLabels = { "NATIVE", "STP", "TAAU", "FSR 1.0", "DLSS", "FSR 2" };
         private static readonly string[] ColorBlindLabels = { "STANDARD", "COLOR-BLIND SAFE" };
         private static readonly string[] HitmarkerStyleLabels = { "SLEEK VECTOR", "MINIMAL TACTICAL", "CLASSIC BOLD" };
@@ -161,6 +167,12 @@ namespace LR2.UI
                 rayTracing.interactable = supported;
                 rayTracing.isOn = supported && LR2Settings.RayTracing;
             }
+            if (globalIllumination != null) globalIllumination.isOn = LR2Settings.GlobalIllumination;
+            if (rtSunShadows != null)
+            {
+                rtSunShadows.interactable = GraphicsPresetContract.SupportsRayTracing;
+                rtSunShadows.isOn = LR2Settings.RtSunShadows;
+            }
             UpdateUpscalerNote();
             UpdateLlmKeyNote();
             UpdateLabels();
@@ -207,13 +219,23 @@ namespace LR2.UI
             Hook(showFps, v => LR2Settings.ShowFps = v);
             Hook(laserSight, v => LR2Settings.LaserEnabled = v);
             Hook(rayTracing, v => { LR2Settings.RayTracing = v && GraphicsPresetContract.SupportsRayTracing; LR2Settings.Apply(); });
-            HookStep(qualityPrev, qualityNext, () => Mathf.Clamp(LR2Settings.QualityLevel >= 0 ? LR2Settings.QualityLevel : 2, 0, 3),
+            // B213: the preset is stored as a preset and mapped to the engine level by name (it used to be stored as the level
+            // index, which inverted LOW and HIGH); ULTRA is High Fidelity with ray tracing switched on
+            HookStep(qualityPrev, qualityNext, () => LR2Settings.GraphicsPreset,
                 () => 4, i =>
                 {
-                    int qIdx = GraphicsPresetContract.ResolveQualityIndex((LR2GraphicsPreset)i);
-                    LR2Settings.QualityLevel = qIdx >= 0 ? qIdx : i;
+                    LR2Settings.GraphicsPreset = i;
+                    if (i == (int)LR2GraphicsPreset.Ultra && GraphicsPresetContract.SupportsRayTracing)
+                    {
+                        LR2Settings.RayTracing = true;
+                        if (rayTracing != null) rayTracing.SetIsOnWithoutNotify(true);
+                    }
                     LR2Settings.Apply();
+                    Load();   // the level changed: refresh the ray tracing toggles and labels
                 });
+            Hook(globalIllumination, v => LR2Settings.GlobalIllumination = v);
+            Hook(rtSunShadows, v => LR2Settings.RtSunShadows = v);
+            HookStep(skyPrev, skyNext, () => LR2Settings.SkyMode, () => SkyLabels.Length, i => LR2Settings.SkyMode = i);
             HookStep(upscalerPrev, upscalerNext, () => Mathf.Clamp(LR2Settings.UpscalerMode, 0, UpscalerLabels.Length - 1),
                 () => UpscalerLabels.Length, i => { LR2Settings.UpscalerMode = i; LR2Settings.Apply(); });
             HookStep(antiAliasingPrev, antiAliasingNext, () => Mathf.Clamp(LR2Settings.AntiAliasing, 0, AaLabels.Length - 1),
@@ -372,11 +394,9 @@ namespace LR2.UI
             if (musicVolumeValue != null) musicVolumeValue.text = Mathf.RoundToInt(LR2Settings.MusicVolume * 100f) + "%";
             if (uiVolumeValue != null) uiVolumeValue.text = Mathf.RoundToInt(LR2Settings.UiVolume * 100f) + "%";
             if (qualityValue != null)
-            {
-                int q = LR2Settings.QualityLevel >= 0 ? LR2Settings.QualityLevel : QualitySettings.GetQualityLevel();
-                var preset = (LR2GraphicsPreset)Mathf.Clamp(q, 0, 3);
-                qualityValue.text = GraphicsPresetContract.Label(preset);
-            }
+                qualityValue.text = GraphicsPresetContract.Label((LR2GraphicsPreset)LR2Settings.GraphicsPreset);
+            if (skyValue != null)
+                skyValue.text = SkyLabels[Mathf.Clamp(LR2Settings.SkyMode, 0, SkyLabels.Length - 1)];
             if (upscalerValue != null)
                 upscalerValue.text = UpscalerLabels[Mathf.Clamp(LR2Settings.UpscalerMode, 0, UpscalerLabels.Length - 1)];
             if (antiAliasingValue != null)

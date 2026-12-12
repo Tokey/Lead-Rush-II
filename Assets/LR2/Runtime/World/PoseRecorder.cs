@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using LR2.Characters;
+using LR2.Core;
+using LR2.Game;
+using UnityEngine;
+
+namespace LR2.World
+{
+    /// <summary>
+    /// B212: records every soldier's full transform tree into an LR2P pose log (<see cref="LR2PoseFormat"/>), so a Turing or
+    /// Replay Studio replay can show exactly what was drawn instead of re-simulating the body from a few logged flags.
+    /// Runs last in the frame (after Kinemation, the bone mirror, the bodycam and camera shake), at <see cref="LR2Settings.PoseHz"/>
+    /// (0 = every rendered frame). No per-frame allocations: samples go into a per-soldier buffer of one chunk, and a full
+    /// chunk is compressed on a worker thread. Saved by <see cref="ExperimentTelemetryRecorder"/> with the CSVs.
+    /// </summary>
+    [DefaultExecutionOrder(10040)]
+    public class PoseRecorder : MonoBehaviour
+    {
+        public static PoseRecorder Instance { get; private set; }
+
+        private class Track
+        {
+            public int actorId, segment = -1;
+            public string name;
+            public SoldierController sc;
+            public Transform root;
+            public Transform[] tf;
+            public GameObject[] go;
+            public Transform[] parents;
+            public int n, words, frames, hierCount;
+            public float nextRecountAt;
+            public uint[] buf;
+            public readonly ConcurrentBag<uint[]> pool = new ConcurrentBag<uint[]>();
+        }
+
+        private sealed class TableRec
+        {
+            public int actorId, segment;
+            public string[] paths;
+            public int[] parentIdx;
+        }
+
+        private sealed class ChunkRec
+        {
+            public int actorId, segment, frames, words, rawLen;
+            public float t0, t1;
+            public uint crc;
+            public Task<byte[]> data;
+        }
+
+        /// <summary>What the save task writes: header and records in order (tables before their chunks).</summary>
+        public sealed class Snapshot
+        {
+            internal string headerJson;
+            internal List<object> records;
+            public int ActorCount;
+
+            /// <summary>Writes the log. <paramref name="ticksFile"/> (the Ticks CSV saved with it) goes into the header, so a replay
+            /// never pairs a pose log with another match's Ticks.</summary>
+            public void WriteTo(string path, string ticksFile)
+            {
+                using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+                using var w = new BinaryWriter(fs, new UTF8Encoding(false));
+                w.Write(LR2PoseFormat.Magic);
+                w.Write(LR2PoseFormat.Version);
+                var hj = Encoding.UTF8.GetBytes(headerJson.Replace(TicksToken, Escape(ticksFile ?? "")));
+                w.Write(hj.Length);
+                w.Write(hj);
+                foreach (var r in records)
+                {
+                    if (r is TableRec t)
+                    {
+                        w.Write(LR2PoseFormat.RecTable);
+                        w.Write(t.actorId); w.Write(t.segment); w.Write(t.paths.Length);
+                        for (int i = 0; i < t.paths.Length; i++)
+                        {
+                            var pb = Encoding.UTF8.GetBytes(t.paths[i]);
+                            w.Write((ushort)pb.Length); w.Write(pb);
+                            w.Write(t.parentIdx[i]);
+                        }
+                    }
+                    else if (r is ChunkRec c)
+                    {
+                        byte[] payload;
+                        try { payload = c.data.Result; }   // waits for an encode still running
+                        catch (Exception ex) { Debug.LogWarning($"[LR2] Pose chunk {c.actorId}/{c.t0:F2}s lost: {ex.GetBaseException().Message}"); continue; }
+                        w.Write(LR2PoseFormat.RecChunk);
+                        w.Write(c.actorId); w.Write(c.segment); w.Write(c.frames); w.Write(c.words);
+                        w.Write(c.t0); w.Write(c.t1); w.Write(c.rawLen); w.Write(payload.Length); w.Write(c.crc);
+                        w.Write(payload);
+                    }
+                }
+                w.Write(LR2PoseFormat.RecEnd);
+            }
+        }
+
+        private readonly Dictionary<int, Track> _tracks = new Dictionary<int, Track>();
+        private readonly List<object> _records = new List<object>(1024);
+        private readonly List<Transform> _walk = new List<Transform>(512);
+        private float _nextSampleAt = -1f;
+        private bool _finished;
+        private int _hz;
+        private float _aspect = -1f;
+        private const string TicksToken = "\u0001TICKS\u0001";
+        private long _framesRecorded;
+
+        public static void EnsureFor(ExperimentTelemetryRecorder rec)
+        {
+            if (rec == null || Instance != null || !LR2Settings.RecordPoses) return;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoPoses") >= 0) return;
+            rec.gameObject.AddComponent<PoseRecorder>();
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(this); return; }
+            Instance = this;
+            _hz = LR2Settings.PoseHz;
+            var args = Environment.GetCommandLineArgs();
+            int ai = Array.IndexOf(args, "-lr2PoseHz");
+            if (ai >= 0 && ai + 1 < args.Length && int.TryParse(args[ai + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hz))
+                _hz = Mathf.Clamp(hz, 0, 240);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        private void LateUpdate()
+        {
+            if (_finished) return;
+            var rec = ExperimentTelemetryRecorder.Instance;
+            var mm = MatchManager.Instance;
+            if (rec == null || mm == null || mm.State != MatchState.Playing || rec.MatchStartTime < 0f) return;
+            float now = Time.time;
+            if (_hz > 0)
+            {
+                if (_nextSampleAt < 0f) _nextSampleAt = now;
+                // half a frame of slack, so a frame landing a hair before the grid point is not pushed to the next one
+                if (now < _nextSampleAt - 0.5f * Time.deltaTime) return;
+                _nextSampleAt += 1f / _hz;
+                if (_nextSampleAt < now) _nextSampleAt = now + 1f / _hz;
+            }
+            float t = now - rec.MatchStartTime;
+            if (_aspect < 0f && Camera.main != null) _aspect = Camera.main.aspect;
+            int count = rec.ActorCount;
+            for (int i = 0; i < count; i++)
+            {
+                if (!rec.GetActor(i, out int id, out var sc, out string name) || sc == null) continue;
+                if (!_tracks.TryGetValue(id, out var tr))
+                {
+                    tr = new Track { actorId = id, name = name, sc = sc };
+                    _tracks[id] = tr;
+                }
+                tr.sc = sc;
+                Sample(tr, t);
+            }
+        }
+
+        private void Sample(Track tr, float t)
+        {
+            if (tr.sc == null) { FlushChunk(tr); return; }
+            var root = tr.sc.transform;
+            bool rebuild = tr.root != root || tr.tf == null;
+            if (!rebuild)
+            {
+                if (root.parent == null) rebuild = root.hierarchyCount != tr.hierCount;
+                else if (Time.time >= tr.nextRecountAt)
+                {
+                    tr.nextRecountAt = Time.time + 0.5f;
+                    _walk.Clear();
+                    root.GetComponentsInChildren(true, _walk);
+                    rebuild = _walk.Count != tr.n;
+                }
+                for (int i = 1; !rebuild && i < tr.n; i++)
+                    if (tr.tf[i] == null || tr.tf[i].parent != tr.parents[i]) rebuild = true;
+            }
+            if (rebuild) BuildTable(tr, root);
+
+            int words = tr.words;
+            if (tr.buf == null || tr.buf.Length < LR2PoseFormat.FramesPerChunk * words)
+                tr.buf = new uint[LR2PoseFormat.FramesPerChunk * words];
+            var b = tr.buf;
+            int o = tr.frames * words;
+            b[o++] = LR2PoseFormat.F2U(t);
+            root.GetPositionAndRotation(out var rp, out var rq);
+            o = Put(b, o, rp, rq);
+            var cam = tr.sc.ViewCamera;
+            uint flags = tr.sc.IsDead ? 0u : (uint)LR2PoseFormat.FlagAlive;
+            // the bone mirror draws a first-person body shifted back; the replay undoes or re-applies that for its own view
+            if (!tr.sc.IsDead && tr.sc.IsViewedFirstPerson) flags |= LR2PoseFormat.FlagFirstPerson;
+            if (cam != null)
+            {
+                cam.transform.GetPositionAndRotation(out var cp, out var cq);
+                o = Put(b, o, cp, cq);
+                b[o++] = LR2PoseFormat.F2U(cam.fieldOfView);
+                flags |= LR2PoseFormat.FlagCamera;
+            }
+            else
+            {
+                for (int k = 0; k < 8; k++) b[o++] = 0u;
+            }
+            b[o++] = flags;
+            var tf = tr.tf;
+            for (int i = 1; i < tr.n; i++)
+            {
+                tf[i].GetLocalPositionAndRotation(out var lp, out var lq);
+                o = Put(b, o, lp, lq);
+            }
+            int aw = (tr.n + 31) >> 5;
+            for (int k = 0; k < aw; k++) b[o + k] = 0u;
+            var go = tr.go;
+            for (int i = 0; i < tr.n; i++)
+                if (go[i].activeSelf) b[o + (i >> 5)] |= 1u << (i & 31);
+            tr.frames++;
+            _framesRecorded++;
+            if (tr.frames >= LR2PoseFormat.FramesPerChunk) FlushChunk(tr);
+        }
+
+        private static int Put(uint[] b, int o, Vector3 p, Quaternion q)
+        {
+            b[o++] = LR2PoseFormat.F2U(p.x); b[o++] = LR2PoseFormat.F2U(p.y); b[o++] = LR2PoseFormat.F2U(p.z);
+            b[o++] = LR2PoseFormat.F2U(q.x); b[o++] = LR2PoseFormat.F2U(q.y); b[o++] = LR2PoseFormat.F2U(q.z); b[o++] = LR2PoseFormat.F2U(q.w);
+            return o;
+        }
+
+        private void BuildTable(Track tr, Transform root)
+        {
+            FlushChunk(tr);
+            _walk.Clear();
+            root.GetComponentsInChildren(true, _walk);   // root first, depth first
+            int n = _walk.Count;
+            tr.root = root;
+            tr.n = n;
+            tr.tf = _walk.ToArray();
+            tr.go = new GameObject[n];
+            tr.parents = new Transform[n];
+            var paths = new string[n];
+            var parentIdx = new int[n];
+            var index = new Dictionary<Transform, int>(n);
+            for (int i = 0; i < n; i++) index[tr.tf[i]] = i;
+            for (int i = 0; i < n; i++)
+            {
+                var x = tr.tf[i];
+                tr.go[i] = x.gameObject;
+                tr.parents[i] = x.parent;
+                paths[i] = LR2PoseFormat.PathOf(root, x);
+                parentIdx[i] = i == 0 || x.parent == null || !index.TryGetValue(x.parent, out int pi) ? -1 : pi;
+            }
+            tr.hierCount = root.parent == null ? root.hierarchyCount : 0;
+            tr.nextRecountAt = Time.time + 0.5f;
+            tr.words = LR2PoseFormat.WordsPerFrame(n);
+            tr.segment++;
+            while (tr.pool.TryTake(out _)) { }
+            tr.buf = new uint[LR2PoseFormat.FramesPerChunk * tr.words];
+            _records.Add(new TableRec { actorId = tr.actorId, segment = tr.segment, paths = paths, parentIdx = parentIdx });
+        }
+
+        private void FlushChunk(Track tr)
+        {
+            if (tr.frames <= 0 || tr.buf == null) { tr.frames = 0; return; }
+            int frames = tr.frames, words = tr.words;
+            var src = tr.buf;
+            var rec = new ChunkRec
+            {
+                actorId = tr.actorId, segment = tr.segment, frames = frames, words = words,
+                t0 = LR2PoseFormat.U2F(src[0]), t1 = LR2PoseFormat.U2F(src[(frames - 1) * words])
+            };
+            // the next chunk fills a pooled buffer while this one is compressed off the main thread
+            if (!tr.pool.TryTake(out var next) || next.Length != src.Length) next = new uint[src.Length];
+            tr.buf = next;
+            tr.frames = 0;
+            var pool = tr.pool;
+            rec.data = Task.Run(() =>
+            {
+                byte[] payload = LR2PoseFormat.Encode(src, frames, words, out int rawLen, out uint crc);
+                rec.rawLen = rawLen;
+                rec.crc = crc;
+                pool.Add(src);
+                return payload;
+            });
+            _records.Add(rec);
+        }
+
+        /// <summary>Stops recording, flushes the open chunks and hands the records to the save task (main thread).</summary>
+        public Snapshot FinishForSave()
+        {
+            _finished = true;
+            foreach (var tr in _tracks.Values) FlushChunk(tr);
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder(512);
+            sb.Append("{\"format\":\"LR2P\",\"version\":").Append(LR2PoseFormat.Version)
+              .Append(",\"lossless\":true,\"poseHz\":").Append(_hz.ToString(inv))
+              .Append(",\"framesPerChunk\":").Append(LR2PoseFormat.FramesPerChunk)
+              .Append(",\"frameLayout\":\"t, rootPos3, rootRot4 (world), camPos3, camRot4 (world), camFov (vertical), flags (1 alive, 2 camera, 4 first-person body), then per transform 1..n-1 localPos3 localRot4, then n active bits\"")
+              .Append(",\"ticksFile\":\"").Append(TicksToken).Append('"')
+              .Append(",\"recordAspect\":").Append((_aspect > 0f ? _aspect : 16f / 9f).ToString("R", inv))
+              .Append(",\"build\":\"").Append(Escape(Application.version)).Append('"')
+              .Append(",\"unity\":\"").Append(Escape(Application.unityVersion)).Append('"')
+              .Append(",\"scene\":\"").Append(Escape(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)).Append('"')
+              .Append(",\"samples\":").Append(_framesRecorded.ToString(inv))
+              .Append(",\"actors\":[");
+            bool first = true;
+            foreach (var tr in _tracks.Values)
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"id\":").Append(tr.actorId).Append(",\"name\":\"").Append(Escape(tr.name)).Append("\",\"transforms\":").Append(tr.n).Append('}');
+            }
+            sb.Append("]}");
+            return new Snapshot { headerJson = sb.ToString(), records = new List<object>(_records), ActorCount = _tracks.Count };
+        }
+
+        private static string Escape(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    }
+}

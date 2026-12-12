@@ -514,14 +514,18 @@ namespace LR2.EditorTools
 
             // Tab 1: GRAPHICS (P5 + B43 + B48)
             var gfxTab = s.tabPanels[1].transform;
-            AddSectionHeader(gfxTab, "GfxLeft", "CAMERA & POST-PROCESSING", leftCol);
+            AddSectionHeader(gfxTab, "GfxLeft", "CAMERA, POST & LIGHTING", leftCol);
             y = startY;
             s.fieldOfView = SliderColRow(gfxTab, "FOV (HORIZONTAL)", leftCol, y, out s.fovValue); y -= step;
             s.cameraShake = SliderColRow(gfxTab, "CAMERA SHAKE", leftCol, y, out s.cameraShakeValue); y -= step;
             s.bodycamMotion = SliderColRow(gfxTab, "BODYCAM MOTION", leftCol, y, out s.bodycamMotionValue); y -= step;
             s.bodycamLook = ToggleColRow(gfxTab, "BODYCAM LENS LOOK", leftCol, y); y -= step;
             s.motionBlur = ToggleColRow(gfxTab, "MOTION BLUR", leftCol, y); y -= step;
-            s.filmGrain = ToggleColRow(gfxTab, "FILM GRAIN", leftCol, y);
+            s.filmGrain = ToggleColRow(gfxTab, "FILM GRAIN", leftCol, y); y -= step;
+            // B213 lighting revamp: HDRI or physical sky, global illumination (SSGI / ray traced), ray-traced sun shadows
+            SelectorColRow(gfxTab, "SKY", leftCol, y, out s.skyPrev, out s.skyNext, out s.skyValue); y -= step;
+            s.globalIllumination = ToggleColRow(gfxTab, "GLOBAL ILLUMINATION", leftCol, y); y -= step;
+            s.rtSunShadows = ToggleColRow(gfxTab, "RT SUN SHADOWS (DXR)", leftCol, y);
 
             AddSectionHeader(gfxTab, "GfxRight", "QUALITY, UPSCALER & DISPLAY", rightCol);
             y = startY;

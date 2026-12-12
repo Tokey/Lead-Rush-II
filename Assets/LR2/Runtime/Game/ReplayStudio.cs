@@ -56,6 +56,8 @@ namespace LR2.Game
         public float viewerSpeed = 1f;
         public bool viewerHitMarkers = true;
         public string customLogsDir = "";
+        // B212: play the recorded full-body poses (Pose_*.lr2p) when a match has them; off = re-simulate from the Ticks CSV
+        public bool usePoseLogs = true;
     }
 
     /// <summary>A stretch of one recorded match: the human and one bot of it.</summary>

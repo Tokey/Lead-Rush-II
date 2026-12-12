@@ -344,6 +344,14 @@ Process on this day:
 - **Code maps by sub-agents.** One read-only agent mapped the sight-raise code (v3i19), one the fight-movement code (v3i21).
 - **Each run found the next tell.** v3i19 showed forward movement as the top separator. v3i20 showed S taps. v3i21 fixed both.
 
+### 14. Replays bone for bone, and a lighting revamp (2026-12-11 23:20 to 12-12 00:45)
+
+The developer reported that replayed soldiers' animations were "totally messed up", and asked for a code fix, or, if data was missing, logs complete enough to rebuild the scene (compact but lossless). In the same message they asked for an HDRI and ray-tracing lighting revamp. Claude (`claude-opus-5-5`) did both (`B212`, `B213`; ledger `C148`, `C149`):
+- **Cause first.** A read-only map (`wfaxzvc99`: 3 `claude-sonnet-5-5` agents and a critic) showed that replays rebuilt each soldier from a few logged flags and re-ran the animation. The data was missing, not broken.
+- **Pose log.** Every match writes `Pose_*.lr2p`: every transform of every soldier, eye camera and FOV at 60 Hz, bit-exact, about 1 KB per soldier-frame (8.6x smaller than raw). The Replay Studio plays it back; old logs still re-simulate.
+- **Lighting.** CC0 HDRI skies turned to each map's sun, storms that close over them, and screen-space or ray-traced GI, reflections, AO and sun shadows by tier. HLI benches stay pinned to the old lighting, so scores remain comparable.
+- **Reviews and self-checks.** Two review workflows (`w6sht0wwi`, `wyazn9lbl`) found 9 valid issues, all fixed before the builds. The agent's own lighting shots then caught two faults its code review had missed: the HDRI sun was 90 deg off, and a clear HDRI sky showed during storms. Both were fixed and shot again.
+
 ## Who did what
 
 | Agent | Model | When | Main contributions |

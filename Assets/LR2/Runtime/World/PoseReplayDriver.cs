@@ -1,0 +1,390 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using LR2.Characters;
+using LR2.Game;
+using UnityEngine;
+
+namespace LR2.World
+{
+    /// <summary>
+    /// B212: reads an LR2P pose log (<see cref="LR2PoseFormat"/>). Chunks stay compressed in memory and are decoded on demand
+    /// (two per soldier cached), so a whole match costs about the file size.
+    /// </summary>
+    public sealed class PoseLogReader
+    {
+        public sealed class Table
+        {
+            public int segment;
+            public string[] paths;
+            public int[] parentIdx;
+            public int Count => paths.Length;
+        }
+
+        public sealed class Chunk
+        {
+            public int segment, frames, words, rawLen, offset, compLen;
+            public uint crc;
+            public bool bad;
+            public float t0, t1;
+        }
+
+        public sealed class ActorLog
+        {
+            public int id;
+            public readonly Dictionary<int, Table> tables = new Dictionary<int, Table>();
+            public readonly List<Chunk> chunks = new List<Chunk>();
+            internal Chunk cacheA, cacheB;
+            internal uint[] dataA, dataB;
+        }
+
+        private byte[] _bytes;
+        public string HeaderJson { get; private set; }
+        public int FormatVersion { get; private set; }
+        /// <summary>The Ticks CSV this log was saved with (empty in logs written before the field existed).</summary>
+        public string TicksFile { get; private set; } = "";
+        /// <summary>Camera aspect at recording; the vertical FOV is converted for the replay's aspect.</summary>
+        public float RecordAspect { get; private set; } = 16f / 9f;
+        public readonly Dictionary<int, ActorLog> Actors = new Dictionary<int, ActorLog>();
+
+        public static PoseLogReader Open(string path)
+        {
+            var r = new PoseLogReader { _bytes = File.ReadAllBytes(path) };
+            r.Parse();
+            return r;
+        }
+
+        private void Parse()
+        {
+            using var ms = new MemoryStream(_bytes, false);
+            using var br = new BinaryReader(ms, Encoding.UTF8);
+            if (br.ReadUInt32() != LR2PoseFormat.Magic) throw new InvalidDataException("not an LR2P pose log");
+            ushort ver = br.ReadUInt16();
+            FormatVersion = ver;
+            if (ver > LR2PoseFormat.Version) throw new InvalidDataException($"LR2P version {ver} is newer than this build reads");
+            int hl = br.ReadInt32();
+            HeaderJson = Encoding.UTF8.GetString(br.ReadBytes(hl));
+            TicksFile = JsonString(HeaderJson, "ticksFile") ?? "";
+            if (float.TryParse(JsonNumber(HeaderJson, "recordAspect"), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float asp) && asp > 0.2f && asp < 8f) RecordAspect = asp;
+            try { ParseRecords(ms, br); }
+            catch (EndOfStreamException) { }   // a log cut short (save killed mid-write) keeps every whole record before the cut
+            foreach (var a in Actors.Values) a.chunks.Sort((x, y) => x.t0.CompareTo(y.t0));
+        }
+
+        private void ParseRecords(MemoryStream ms, BinaryReader br)
+        {
+            while (ms.Position < ms.Length)
+            {
+                if (ms.Length - ms.Position < 9) break;
+                byte kind = br.ReadByte();
+                if (kind == LR2PoseFormat.RecEnd) break;
+                int actorId = br.ReadInt32(), segment = br.ReadInt32();
+                var a = ActorFor(actorId);
+                if (kind == LR2PoseFormat.RecTable)
+                {
+                    int n = br.ReadInt32();
+                    if (n <= 0 || n > 65536) return;
+                    var t = new Table { segment = segment, paths = new string[n], parentIdx = new int[n] };
+                    for (int i = 0; i < n; i++)
+                    {
+                        int len = br.ReadUInt16();
+                        var pb = br.ReadBytes(len);
+                        if (pb.Length != len) throw new EndOfStreamException();
+                        t.paths[i] = Encoding.UTF8.GetString(pb);
+                        t.parentIdx[i] = br.ReadInt32();
+                    }
+                    a.tables[segment] = t;
+                }
+                else if (kind == LR2PoseFormat.RecChunk)
+                {
+                    var c = new Chunk
+                    {
+                        segment = segment, frames = br.ReadInt32(), words = br.ReadInt32(),
+                        t0 = br.ReadSingle(), t1 = br.ReadSingle(), rawLen = br.ReadInt32(), compLen = br.ReadInt32(), crc = br.ReadUInt32()
+                    };
+                    c.offset = (int)ms.Position;
+                    if (c.compLen < 0 || c.frames <= 0 || c.words <= 0 || (long)c.offset + c.compLen > _bytes.Length) return;
+                    ms.Position += c.compLen;
+                    a.chunks.Add(c);
+                }
+                else throw new InvalidDataException($"LR2P: unknown record {kind}");
+            }
+        }
+
+        private static string JsonString(string json, string key)
+        {
+            string k = "\"" + key + "\":\"";
+            int i = json.IndexOf(k, StringComparison.Ordinal);
+            if (i < 0) return null;
+            i += k.Length;
+            var sb = new StringBuilder();
+            for (; i < json.Length && json[i] != '"'; i++)
+            {
+                if (json[i] == '\\' && i + 1 < json.Length) i++;
+                sb.Append(json[i]);
+            }
+            return sb.ToString();
+        }
+
+        private static string JsonNumber(string json, string key)
+        {
+            string k = "\"" + key + "\":";
+            int i = json.IndexOf(k, StringComparison.Ordinal);
+            if (i < 0) return null;
+            i += k.Length;
+            int j = i;
+            while (j < json.Length && (char.IsDigit(json[j]) || json[j] == '.' || json[j] == '-' || json[j] == 'E' || json[j] == 'e' || json[j] == '+')) j++;
+            return json.Substring(i, j - i);
+        }
+
+        private ActorLog ActorFor(int id)
+        {
+            if (!Actors.TryGetValue(id, out var a)) { a = new ActorLog { id = id }; Actors[id] = a; }
+            return a;
+        }
+
+        /// <summary>Decoded samples of a chunk (frames x words, float bits), from a two-entry cache.</summary>
+        public uint[] Data(ActorLog a, Chunk c)
+        {
+            if (c.bad) return null;
+            if (a.cacheA == c) return a.dataA;
+            if (a.cacheB == c) return a.dataB;
+            uint[] d;
+            try { d = LR2PoseFormat.Decode(_bytes, c.offset, c.compLen, c.frames, c.words, c.rawLen, c.crc, FormatVersion); }
+            catch (Exception ex)
+            {
+                c.bad = true;   // a damaged chunk is skipped (the re-simulated pose shows there), and logged once
+                Debug.LogWarning($"[LR2 Replay] Pose chunk of soldier {a.id} at {c.t0:F2}s is damaged, skipped: {ex.Message}");
+                return null;
+            }
+            a.cacheB = a.cacheA; a.dataB = a.dataA;
+            a.cacheA = c; a.dataA = d;
+            return d;
+        }
+
+        /// <summary>Index of the last chunk starting at or before <paramref name="t"/> (-1 if none).</summary>
+        public static int ChunkAt(ActorLog a, float t)
+        {
+            int lo = 0, hi = a.chunks.Count - 1, best = -1;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (a.chunks[mid].t0 <= t) { best = mid; lo = mid + 1; } else hi = mid - 1;
+            }
+            return best;
+        }
+    }
+
+    /// <summary>
+    /// B212: plays an LR2P pose log onto the replayed soldiers, last in the frame (after their own animation, the bone mirror,
+    /// the bodycam and camera shake), so the image is the recorded one. Between two samples, positions are lerped and rotations
+    /// slerped; on a sample time the pose is bit-identical. Where the log has no sample (before a soldier's first one, a gap
+    /// over 0.5 s, a transform the replayed body lacks) the re-simulated pose stays.
+    /// </summary>
+    [DefaultExecutionOrder(10050)]
+    public class PoseReplayDriver : MonoBehaviour
+    {
+        private const float MaxGap = 0.5f;
+
+        private sealed class Binding
+        {
+            public SoldierController sc;
+            public PoseLogReader.ActorLog log;
+            public int segment = -1;
+            public Transform[] map;
+            public GameObject[] go;
+            public GenericBoneMirror mirror;
+        }
+
+        private TelemetryMatchReplayer _rep;
+        private PoseLogReader _reader;
+        private readonly List<Binding> _binds = new List<Binding>();
+        public static PoseReplayDriver Instance { get; private set; }
+        public int BoundActors => _binds.Count;
+        /// <summary>Soldiers whose last frame came from the pose log (shown on the replay HUD).</summary>
+        public int ActorsPosedThisFrame { get; private set; }
+
+        /// <summary>The pose log of a Ticks CSV (Pose_&lt;idTag&gt;.lr2p in the same folder), or null.</summary>
+        public static string PosePathFor(string ticksCsvPath)
+        {
+            if (string.IsNullOrEmpty(ticksCsvPath)) return null;
+            string dir = Path.GetDirectoryName(ticksCsvPath), file = Path.GetFileNameWithoutExtension(ticksCsvPath);
+            if (dir == null || !file.StartsWith("Ticks_", StringComparison.Ordinal)) return null;
+            string p = Path.Combine(dir, "Pose_" + file.Substring("Ticks_".Length) + ".lr2p");
+            return File.Exists(p) ? p : null;
+        }
+
+        public static PoseReplayDriver Attach(TelemetryMatchReplayer rep, string posePath, string ticksCsvPath = null)
+        {
+            if (rep == null || string.IsNullOrEmpty(posePath)) return null;
+            PoseLogReader reader;
+            try { reader = PoseLogReader.Open(posePath); }
+            catch (Exception ex) { Debug.LogWarning($"[LR2 Replay] Pose log unreadable, using the re-simulated replay: {ex.Message}"); return null; }
+            if (!string.IsNullOrEmpty(ticksCsvPath) && reader.TicksFile.Length > 0
+                && !string.Equals(reader.TicksFile, Path.GetFileName(ticksCsvPath), StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogWarning($"[LR2 Replay] {Path.GetFileName(posePath)} belongs to {reader.TicksFile}, not {Path.GetFileName(ticksCsvPath)}; using the re-simulated replay");
+                return null;
+            }
+            var d = rep.gameObject.AddComponent<PoseReplayDriver>();
+            d._rep = rep;
+            d._reader = reader;
+            Debug.Log($"[LR2 Replay] Pose log {Path.GetFileName(posePath)}: {reader.Actors.Count} soldiers");
+            return d;
+        }
+
+        /// <summary>Binds a replayed soldier to its participant_id's pose track.</summary>
+        public void Bind(int actorId, SoldierController sc)
+        {
+            if (sc == null || _reader == null || !_reader.Actors.TryGetValue(actorId, out var log) || log.chunks.Count == 0) return;
+            _binds.Add(new Binding { sc = sc, log = log, mirror = sc.GetComponentInChildren<GenericBoneMirror>(true) });
+        }
+
+        private void Awake() { Instance = this; }
+        private void OnDestroy() { if (Instance == this) Instance = null; }
+
+        private void LateUpdate()
+        {
+            if (_rep == null) return;
+            float t = _rep.MatchTime;
+            int posed = 0;
+            for (int i = 0; i < _binds.Count; i++)
+            {
+                try { if (Apply(_binds[i], t)) posed++; }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[LR2 Replay] Pose track {_binds[i].log.id} dropped: {ex.Message}");
+                    _binds.RemoveAt(i--);
+                }
+            }
+            ActorsPosedThisFrame = posed;
+            if (posed > 0 && SpectatorCamera.Instance != null) SpectatorCamera.Instance.ResyncEyeAfterPose();
+        }
+
+        private bool Apply(Binding b, float t)
+        {
+            if (b.sc == null) return false;
+            var log = b.log;
+            int ci = PoseLogReader.ChunkAt(log, t);
+            if (ci < 0) return false;
+            var c = log.chunks[ci];
+            var data = _reader.Data(log, c);
+            if (data == null) return false;
+            int w = c.words;
+            // last sample at or before t in this chunk
+            int k = 0;
+            for (int f = c.frames - 1; f >= 0; f--)
+                if (LR2PoseFormat.U2F(data[f * w]) <= t) { k = f; break; }
+            float tk = LR2PoseFormat.U2F(data[k * w]);
+            if (t - tk > MaxGap) return false;
+            // the next sample: same chunk, or the first of the next chunk of the same segment
+            uint[] nData = null;
+            int nOff = 0;
+            if (k + 1 < c.frames) { nData = data; nOff = (k + 1) * w; }
+            else if (ci + 1 < log.chunks.Count && log.chunks[ci + 1].segment == c.segment && log.chunks[ci + 1].words == w)
+            {
+                nData = _reader.Data(log, log.chunks[ci + 1]);
+                data = _reader.Data(log, c);   // keep both chunks cached
+                nOff = 0;
+                if (data == null) return false;
+            }
+            float alpha = 0f;
+            if (nData != null)
+            {
+                float tn = LR2PoseFormat.U2F(nData[nOff]);
+                alpha = tn - tk > 1e-6f && tn - tk < MaxGap ? Mathf.Clamp01((t - tk) / (tn - tk)) : 0f;
+                if (alpha <= 0f) nData = null;
+            }
+            if (b.segment != c.segment) Rebind(b, c.segment);
+            if (b.map == null) return false;
+
+            int o = k * w, p = nOff;
+            var root = b.sc.transform;
+            Get(data, o + 1, nData, p + 1, alpha, out var rp, out var rq);
+            root.SetPositionAndRotation(rp, rq);
+            uint flags = data[o + 16];
+            int lo = o + LR2PoseFormat.HeadWords, ln = p + LR2PoseFormat.HeadWords;
+            int n = b.map.Length;
+            for (int i = 1; i < n; i++, lo += 7, ln += 7)
+            {
+                var tf = b.map[i];
+                if (tf == null) continue;
+                Get(data, lo, nData, ln, alpha, out var lp, out var lq);
+                tf.SetLocalPositionAndRotation(lp, lq);
+            }
+            int aw = o + LR2PoseFormat.ActiveWordOffset(n);
+            for (int i = 1; i < n; i++)
+            {
+                var g = b.go[i];
+                if (g == null) continue;
+                bool on = (data[aw + (i >> 5)] & (1u << (i & 31))) != 0;
+                if (g.activeSelf != on) g.SetActive(on);
+            }
+            // viewer-neutral body: the mirror shifted the visual hips back only for the soldier seen in first person when it was recorded
+            // logs without ticksFile in the header predate the first-person flag: their recorded body is left as it is
+            if (_reader.TicksFile.Length > 0 && (flags & LR2PoseFormat.FlagAlive) != 0 && b.mirror != null && b.mirror.VisualHips != null && b.mirror.FirstPersonBodyBack > 0f)
+            {
+                bool recFp = (flags & LR2PoseFormat.FlagFirstPerson) != 0, nowFp = b.sc.IsViewedFirstPerson;
+                if (recFp != nowFp)
+                {
+                    var shift = b.mirror.transform.forward * b.mirror.FirstPersonBodyBack;
+                    b.mirror.VisualHips.position += recFp ? shift : -shift;
+                }
+            }
+            var cam = b.sc.ViewCamera;
+            if (cam != null && (flags & LR2PoseFormat.FlagCamera) != 0)
+            {
+                Get(data, o + 8, nData, p + 8, alpha, out var cp, out var cq);
+                cam.transform.SetPositionAndRotation(cp, cq);
+                float fov = LR2PoseFormat.U2F(data[o + 15]);
+                if (nData != null) fov = Mathf.Lerp(fov, LR2PoseFormat.U2F(nData[p + 15]), alpha);
+                if (fov > 1f)
+                {
+                    // same horizontal view as recorded, on this screen's aspect (the live game derives it from Camera.main too)
+                    float aNow = Camera.main != null ? Camera.main.aspect : _reader.RecordAspect;
+                    if (Mathf.Abs(aNow - _reader.RecordAspect) > 0.01f)
+                    {
+                        float h = 2f * Mathf.Atan(Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * _reader.RecordAspect);
+                        fov = 2f * Mathf.Atan(Mathf.Tan(h * 0.5f) / aNow) * Mathf.Rad2Deg;
+                    }
+                    cam.fieldOfView = Mathf.Clamp(fov, 1f, 170f);
+                }
+            }
+            return true;
+        }
+
+        private static void Get(uint[] a, int ao, uint[] bArr, int bo, float alpha, out Vector3 pos, out Quaternion rot)
+        {
+            pos = new Vector3(LR2PoseFormat.U2F(a[ao]), LR2PoseFormat.U2F(a[ao + 1]), LR2PoseFormat.U2F(a[ao + 2]));
+            rot = new Quaternion(LR2PoseFormat.U2F(a[ao + 3]), LR2PoseFormat.U2F(a[ao + 4]), LR2PoseFormat.U2F(a[ao + 5]), LR2PoseFormat.U2F(a[ao + 6]));
+            if (bArr == null) return;
+            var p2 = new Vector3(LR2PoseFormat.U2F(bArr[bo]), LR2PoseFormat.U2F(bArr[bo + 1]), LR2PoseFormat.U2F(bArr[bo + 2]));
+            var q2 = new Quaternion(LR2PoseFormat.U2F(bArr[bo + 3]), LR2PoseFormat.U2F(bArr[bo + 4]), LR2PoseFormat.U2F(bArr[bo + 5]), LR2PoseFormat.U2F(bArr[bo + 6]));
+            pos = Vector3.LerpUnclamped(pos, p2, alpha);
+            rot = Quaternion.Slerp(rot, q2, alpha);
+        }
+
+        private void Rebind(Binding b, int segment)
+        {
+            b.segment = segment;
+            b.map = null;
+            b.go = null;
+            if (!b.log.tables.TryGetValue(segment, out var table)) return;
+            var root = b.sc.transform;
+            int n = table.Count, missing = 0;
+            b.map = new Transform[n];
+            b.go = new GameObject[n];
+            for (int i = 0; i < n; i++)
+            {
+                var tf = i == 0 ? root : LR2PoseFormat.Resolve(root, table.paths[i]);
+                b.map[i] = tf;
+                b.go[i] = tf != null ? tf.gameObject : null;
+                if (tf == null) missing++;
+            }
+            if (missing > 0)
+                Debug.Log($"[LR2 Replay] Pose track {b.log.id} segment {segment}: {missing} of {n} recorded transforms not on the replayed soldier (left as simulated)");
+        }
+    }
+}

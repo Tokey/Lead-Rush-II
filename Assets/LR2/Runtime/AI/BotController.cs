@@ -2216,7 +2216,7 @@ namespace LR2.AI
                         }
                         // v3i25: with a fresh threat the step pans run too (scanPriorUnderThreatProb); where the enemy went stays a
                         // candidate, as in the threat-weighted choice, so the view can still go there in one pan
-                        if (freshThreat && hasThreat && draws > 1)
+                        if (fit.scanStepPanThreatCandidate && freshThreat && hasThreat && draws > 1)
                         {
                             float offT = Mathf.Abs(Mathf.DeltaAngle(_scanAnchorYaw, threatYaw));
                             float dT = offT <= maxOffS ? SightlineMeters(eye, threatYaw) : 0f;

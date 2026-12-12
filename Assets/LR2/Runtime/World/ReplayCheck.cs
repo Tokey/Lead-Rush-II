@@ -1,0 +1,130 @@
+using System;
+using System.Collections;
+using System.IO;
+using LR2.Game;
+using UnityEngine;
+
+namespace LR2.World
+{
+    /// <summary>
+    /// B212 check: <c>-lr2ReplayCheck &lt;logs folder&gt;</c> opens WATCH MATCH on a logged match straight from the main menu (the
+    /// first match there that has a pose log), then alternates eye and chase view, captures a screenshot and logs which replay
+    /// path drew the bodies every 3 s, and quits. <c>-lr2ReplayNoPoses</c> replays the same match the old way (re-simulated)
+    /// for a side-by-side comparison. Output: &lt;-lr2OutDir&gt;/replaycheck.
+    /// </summary>
+    public class ReplayCheck : MonoBehaviour
+    {
+        private static bool _started;
+        private TuringLogMatchInfo _info;
+        private string _out;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => _started = false;
+
+        private static string Arg(string flag)
+        {
+            var a = Environment.GetCommandLineArgs();
+            for (int i = 0; i < a.Length - 1; i++)
+                if (string.Equals(a[i], flag, StringComparison.OrdinalIgnoreCase)) return a[i + 1];
+            return null;
+        }
+
+        public static bool NoPoseReplay => Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2ReplayNoPoses") >= 0;
+
+        /// <summary>Called by the main menu once it can launch matches. True when a check run was started.</summary>
+        public static bool TryStartFromMenu(Func<TuringLogMatchInfo, bool> startViewer)
+        {
+            string dir = Arg("-lr2ReplayCheck");
+            if (string.IsNullOrEmpty(dir) || _started || startViewer == null) return false;
+            _started = true;
+            var logs = TuringTestRunner.ScanAvailableLogs(dir);
+            TuringLogMatchInfo pick = null;
+            foreach (var l in logs)
+                if (PoseReplayDriver.PosePathFor(l.ticksCsvPath) != null) { pick = l; break; }
+            if (pick == null && logs.Count > 0) pick = logs[0];
+            if (pick == null) pick = BotOnlyMatch(dir);   // AI vs AI benches have no human, so WATCH MATCH does not list them
+            var go = new GameObject("[LR2 ReplayCheck]");
+            DontDestroyOnLoad(go);
+            var rc = go.AddComponent<ReplayCheck>();
+            rc._info = pick;
+            string outDir = Arg("-lr2OutDir") ?? "Logs/LR2_Media";
+            rc._out = Path.Combine(outDir, "replaycheck");
+            Directory.CreateDirectory(rc._out);
+            if (pick == null) { rc.Note($"no logged match under {dir}"); Application.Quit(2); return true; }
+            rc.Note($"replaying {pick.ticksCsvPath} (pose log: {PoseReplayDriver.PosePathFor(pick.ticksCsvPath) ?? "none"}, " +
+                    $"{(NoPoseReplay ? "pose replay OFF" : "pose replay on")})");
+            if (!startViewer(pick)) { rc.Note("viewer did not start: " + ReplayStudio.LastError); Application.Quit(3); }
+            return true;
+        }
+
+        /// <summary>A bots-only match folder (no human row in Summary) as a viewer entry that follows the first soldier.</summary>
+        private static TuringLogMatchInfo BotOnlyMatch(string dir)
+        {
+            try
+            {
+                foreach (var meta in Directory.GetFiles(dir, "Meta_*.json", SearchOption.AllDirectories))
+                {
+                    string d = Path.GetDirectoryName(meta);
+                    var ticks = Directory.GetFiles(d, "Ticks_*.csv");
+                    var sums = Directory.GetFiles(d, "Summary_*.csv");
+                    if (ticks.Length == 0 || sums.Length == 0) continue;
+                    var ev = Directory.GetFiles(d, "Events_*.csv");
+                    string json = File.ReadAllText(meta);
+                    string scene = JsonField(json, "scene") ?? "LR2_Saltworks", mode = JsonField(json, "mode") ?? "FreeForAll";
+                    float dur = 60f;
+                    float.TryParse(JsonField(json, "durationSeconds"), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out dur);
+                    int rows = 0;
+                    foreach (var line in File.ReadAllLines(sums[0])) if (!string.IsNullOrWhiteSpace(line)) rows++;
+                    return new TuringLogMatchInfo
+                    {
+                        matchDir = d, sessionLabel = "replaycheck", matchLabel = Path.GetFileName(d), sceneName = scene, modeName = mode,
+                        durationSeconds = dur > 1f ? dur : 60f, humanActorId = 1, humanDisplayName = "bot 1", participantCount = Mathf.Max(1, rows - 1),
+                        ticksCsvPath = ticks[0], summaryCsvPath = sums[0], eventsCsvPath = ev.Length > 0 ? ev[0] : "", metaJsonPath = meta
+                    };
+                }
+            }
+            catch (Exception ex) { Debug.LogWarning("[LR2] REPLAYCHECK bots-only scan: " + ex.Message); }
+            return null;
+        }
+
+        private static string JsonField(string json, string key)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(json, "\"" + key + "\"\\s*:\\s*(\"([^\"]*)\"|([-0-9.eE+]+))");
+            return !m.Success ? null : m.Groups[2].Success && m.Groups[2].Length > 0 ? m.Groups[2].Value : m.Groups[3].Value;
+        }
+
+        private IEnumerator Start()
+        {
+            float give = Time.realtimeSinceStartup + 90f;
+            while (Time.realtimeSinceStartup < give && (TelemetryMatchReplayer.Instance == null || TelemetryMatchReplayer.Instance.MatchTime < 2f))
+                yield return null;
+            var rep = TelemetryMatchReplayer.Instance;
+            if (rep == null) { Note("replay never started"); Application.Quit(4); yield break; }
+            for (int i = 0; i < 8; i++)
+            {
+                var spec = SpectatorCamera.Instance;
+                int view = i % 2 == 0 ? (int)SpectatorCamera.ViewMode.Eye : (int)SpectatorCamera.ViewMode.Chase;
+                if (spec != null) spec.SetViewTransient(view);
+                yield return new WaitForSecondsRealtime(0.6f);
+                var drv = PoseReplayDriver.Instance;
+                string tag = rep.UsingPoseLog ? "pose" : "resim";
+                Note($"t={rep.MatchTime:F2} view={(view == 1 ? "eye" : "chase")} path={(rep.UsingPoseLog ? "POSE LOG" : "RE-SIM")} " +
+                     $"bound={(drv != null ? drv.BoundActors : 0)} posed={(drv != null ? drv.ActorsPosedThisFrame : 0)} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(_out, $"{tag}_{i:00}_{(view == 1 ? "eye" : "chase")}.png"), tex.EncodeToPNG());
+                Destroy(tex);
+                yield return new WaitForSecondsRealtime(2.4f);
+            }
+            Note("replaycheck done");
+            Application.Quit(0);
+        }
+
+        private void Note(string s)
+        {
+            Debug.Log("[LR2] REPLAYCHECK " + s);
+            try { File.AppendAllText(Path.Combine(_out, "replaycheck_log.txt"), $"{DateTime.Now:HH:mm:ss} {s}\n"); } catch { }
+        }
+    }
+}

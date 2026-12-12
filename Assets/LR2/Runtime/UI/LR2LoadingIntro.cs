@@ -61,7 +61,7 @@ namespace LR2.UI
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
-                if (a == "-lr2QaBot" || a == "-lr2PoseCheck" || a == "-lr2Robot" || a == "-lr2CapturePreviews" || a == "-lr2Verify")
+                if (a == "-lr2QaBot" || a == "-lr2PoseCheck" || a == "-lr2Robot" || a == "-lr2CapturePreviews" || a == "-lr2Verify" || a == "-lr2ReplayCheck")
                     return true;
             }
             return false;

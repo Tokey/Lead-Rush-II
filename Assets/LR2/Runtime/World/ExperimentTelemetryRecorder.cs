@@ -409,6 +409,7 @@ namespace LR2.World
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             _queues = TelemetryLogQueueBuffer.Create();
+            PoseRecorder.EnsureFor(this);   // B212: lossless full-body pose log next to the CSVs
             int cfgHz = ExperimentSessionRunner.IsSessionActive && ExperimentSessionRunner.ActiveConfig != null
                 ? ExperimentSessionRunner.ActiveConfig.telemetryHz
                 : 0;
@@ -494,6 +495,20 @@ namespace LR2.World
                 _trackers[c] = tr;
                 _trackerList.Add(tr);
             }
+        }
+
+        /// <summary>B212: match clock origin (Time.time at Playing; -1 before), shared with <see cref="PoseRecorder"/>.</summary>
+        public float MatchStartTime => _matchStartTime;
+        public int ActorCount => _trackerList.Count;
+
+        /// <summary>B212: the i-th tracked soldier with its participant_id (the Ticks/Events actor id).</summary>
+        public bool GetActor(int i, out int id, out SoldierController sc, out string name)
+        {
+            id = 0; sc = null; name = null;
+            if (i < 0 || i >= _trackerList.Count) return false;
+            var tr = _trackerList[i];
+            id = tr.id; sc = tr.soldier; name = tr.displayName;
+            return true;
         }
 
         private void LateUpdate()
@@ -1334,6 +1349,7 @@ namespace LR2.World
             int recoilCountSnap = flushQueues.Recoils.Count;
             int targetCountSnap = flushQueues.Targets != null ? flushQueues.Targets.Count : 0;
             float measuredHz = durationS > 0.25f && actorsSnap.Count > 0 ? (tickCountSnap / (float)actorsSnap.Count) / durationS : _sampleHz;
+            var poseSnap = PoseRecorder.Instance != null ? PoseRecorder.Instance.FinishForSave() : null;   // B212
 
             s_pendingWrite = Task.Run(() =>
             {
@@ -1369,6 +1385,18 @@ namespace LR2.World
                         _saveStage = $"WRITING {Path.GetFileName(pTargets)} ({targetCountSnap:N0} TARGET TICKS)...";
                         _saveProgress = 0.85f;
                         WriteTargetsCsv(pTargets, flushQueues.Targets, sessNumId, runId, matchIdx, condTag, inv);
+                    }
+
+                    if (poseSnap != null && poseSnap.ActorCount > 0)
+                    {
+                        // B212: every soldier's full transform tree, lossless (LR2PoseFormat); the Turing replay plays it back
+                        // named after the Ticks file actually written (Ticks_X_2.csv -> Pose_X_2.lr2p), never de-duplicated on its own
+                        string pPose = Path.Combine(Path.GetDirectoryName(pTicks) ?? outDir,
+                            "Pose_" + Path.GetFileNameWithoutExtension(pTicks).Substring("Ticks_".Length) + ".lr2p");
+                        _saveStage = $"WRITING {Path.GetFileName(pPose)} (FULL-BODY POSES)...";
+                        _saveProgress = 0.88f;
+                        try { poseSnap.WriteTo(pPose, Path.GetFileName(pTicks)); }
+                        catch (Exception pex) { Debug.LogError($"[LR2] Pose log save failed: {pex}"); }
                     }
 
                     if (flushQueues.LlmCalls != null && flushQueues.LlmCalls.Count > 0)

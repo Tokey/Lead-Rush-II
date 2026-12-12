@@ -292,6 +292,10 @@ namespace LR2.AI
         // v3i25: walking-only scale on the gap between pans (scanSprintRestScale also scales sprint rests, so the walking
         // rate gets its own knob; bot 74 pans a minute walking long after a sighting vs the player's 62). 1 = old.
         public float scanWalkInterPanScale = 1f;
+        // review 12-12: the v3i25 threat bearing as an extra step-pan candidate (under a fresh threat) ran without a knob, so a
+        // profile scored before it would behave differently. Off = old (v3i25 and earlier as scored).
+        [Tooltip("With a fresh threat, the enemy's bearing is also a step-pan candidate (one pan can reach it). Off = old.")]
+        public bool scanStepPanThreatCandidate = false;
         // upper limit of the tracking velocity match after the tier factor (was fixed at 0.86)
         public float trackingVelMatchMax = 0.86f;
         // v3i09: look-around (casual) flicks timed from the player's main sequence (scanMainSeqK, scanMainSeqExp) and no

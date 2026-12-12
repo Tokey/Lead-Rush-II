@@ -32,6 +32,7 @@ Data/
                 ├── Recoil_<matchTag>.csv
                 ├── Summary_<matchTag>.csv
                 ├── Meta_<matchTag>.json
+                ├── Pose_<matchTag>.lr2p                # full-body poses, lossless (B212, 12.12.26.1 on)
                 └── LlmCalls_<matchTag>.jsonl           # when LLM calls are recorded
 ```
 
@@ -51,6 +52,8 @@ The recorder's stated design is to collect preallocated value-struct samples in 
 **Dec 10 changes.** A match that is quit before it ends is still not written: the recorder does no file I/O mid-round, and quitting an experiment tells the participant the match was not recorded. What changed: closing the game while the end-of-match save is still writing now waits up to 30 s for the writer (`Application.quitting`), so the CSVs are no longer cut off; the `LlmCalls_*.jsonl` append and the background writer now share one lock; and a shot absorbed by a spawn shield is logged as a `SHIELD_BLOCK` event instead of a zero-damage `HIT` (see [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md)).
 
 **Dec 11 changes (build `12.11.26.5` on; schema stays 5, the Replay Studio uses them to recreate a match).** `SHOT` rows add `;end=x;y;z` to the extra field (where the shot ended). Blast damage is a `HIT` with weapon `FragGrenade` (a blast within 6 s of the soldier's own throw) or `Explosion` (barrels, drones) and extra `blast`; it used to carry the thrower's gun name. New events `GRENADE_EXPLODE` (a frag going off) and `EXPLOSION` (other blasts) carry position and radius. `GRENADE_THROW` adds the throw velocity (`vel=x;y;z`). Bench matches of `TOKEY FIT` bots are kept as `Data/Logs/BotRecordings/<name>` (for example `TOKEYFIT_v3i21`) and shipped with the build; the Turing study replays them as bot trials. Details: [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#can-a-log-recreate-a-match).
+
+**Dec 12 changes (build `12.12.26.1` on; CSV schema stays 5).** With telemetry on, every match also writes `Pose_<matchTag>.lr2p`: every soldier's full transform tree (~310 transforms: root, eye camera and FOV, every bone, gun and attachment, active bits) at 60 samples a second, lossless (float32 bits, integer delta, byte-plane shuffle, Deflate, CRC32 per 4 s chunk). It is named after the Ticks file actually written (`Ticks_X_2.csv` gives `Pose_X_2.lr2p`), and its header names that Ticks file. A 60 s, 4-soldier match was 18.2 MB in format v1 and 15.2 MB in v2 (8.6x smaller than the raw floats). Recording had no measurable frame cost. Switches: `LR2Settings.RecordPoses` (`v12.RecordPoses`, default on), `PoseHz` (`v12.PoseHz`, 60, 0 = every frame), `-lr2NoPoses`, `-lr2PoseHz N`. HLI benches pass `-lr2NoPoses`. Format, playback and checks: [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#pose-log-replays-show-what-was-drawn-b212-build-1212261-on).
 
 ## Match schemas
 
@@ -96,6 +99,12 @@ python Tools/validate_telemetry_schema.py --all
 
 # A different deployment's log root
 python Tools/validate_telemetry_schema.py --all --logs-root "E:\Lead Rush II\Data\Logs"
+```
+
+Check a pose log (decodes every chunk outside Unity; with `--ticks` it compares the root position with the Ticks CSV):
+
+```powershell
+python -I Tools/lr2p/lr2p_read.py Data/Logs/<...>/Pose_<matchTag>.lr2p --ticks Data/Logs/<...>/Ticks_<matchTag>.csv
 ```
 
 The validator checks required match files, exact header order and widths, row widths, metadata version and row counts, schema-4 metadata fields, session-level CSV headers, and JSONL record validity. Missing category directories are reported as errors rather than silently treated as successfully checked.

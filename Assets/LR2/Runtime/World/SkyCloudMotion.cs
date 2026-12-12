@@ -71,7 +71,8 @@ namespace LR2.World
 
             if (_clouds != null)
             {
-                _clouds.enable.Override(true);
+                // B213: an HDRI sky has its own clouds; the controller turns the volumetric ones off for it
+                _clouds.enable.Override(!LR2.Core.LR2RayTracingController.HdriSkyActive);
                 _clouds.globalWindSpeed.overrideState = true;
                 _clouds.orientation.overrideState = true;
                 _clouds.verticalShapeWindSpeed.overrideState = true;
@@ -130,11 +131,23 @@ namespace LR2.World
                 _clouds.sunLightDimmer.value = Mathf.Clamp(Mathf.Lerp(1.0f, 0.58f, _storm) + flash * 0.42f, 0.45f, 1.0f);
                 _clouds.ambientLightProbeDimmer.value = Mathf.Clamp(Mathf.Lerp(0.95f, 0.84f, _storm) + flash * 0.15f, 0.84f, 1.0f);
                 _clouds.scatteringTint.value = Color.Lerp(Color.black, new Color(0.20f, 0.16f, 0.10f, 1f), _storm * (1f - flash * 0.85f));
+                // B213: under an HDRI sky (its own fair-weather clouds) the volumetric deck only builds up with a storm, so rain
+                // never falls from a clear blue sky; the ramp avoids a pop when the weather turns
+                if (LR2.Core.LR2RayTracingController.HdriSkyActive)
+                {
+                    float deck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, _storm));
+                    bool on = deck > 0.001f;
+                    if (_clouds.enable.value != on) _clouds.enable.Override(on);
+                    _clouds.densityMultiplier.value *= deck;
+                }
             }
 
             if (_cloudLayer != null)
             {
-                _cloudLayer.opacity.value = Mathf.Clamp01(Mathf.Lerp(0.42f, 0.65f, _storm));
+                // B213: under an HDRI sky the layer is off in fair weather (the HDRI has its own clouds) and closes the sky in a storm
+                _cloudLayer.opacity.value = LR2.Core.LR2RayTracingController.HdriSkyActive
+                    ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, _storm)) * Mathf.Lerp(0.42f, 0.85f, _storm)
+                    : Mathf.Clamp01(Mathf.Lerp(0.42f, 0.65f, _storm));
                 _cloudLayer.layerA.scrollOrientation.value = CustomWind(Mathf.Repeat(dir - 12f, 360f));
                 _cloudLayer.layerA.scrollSpeed.value = CustomWind(_speed * 0.35f);
                 _cloudLayer.layerB.scrollOrientation.value = CustomWind(Mathf.Repeat(dir + 18f, 360f));
