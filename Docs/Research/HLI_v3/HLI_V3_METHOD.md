@@ -1032,6 +1032,73 @@ The bot reloads at the same point as the player. It just fires less: it reloads 
 - Detector study on v3i24 + v3i26 (pooled AUC 0.877): with every group matched, 0.740. Leaving out the keys group then keeps it at 0.859: the bot moves forward more (`fwd` 0.48 vs 0.38, plain W 0.22 vs 0.165). The other gaps are fast, smooth turns (`w90` 152 vs 114 deg/s, `hi_band` 0.13 vs 0.18), little looking around while sprinting (`spr_w50` 21.8 vs 27.3) and tight, still tracking (`err50` 3.1 vs 4.5 deg). Those are the targets for v3i27.
 - v3i22 stays shipped. v3i26 becomes the base, since its fire is closer to the player's at the same score.
 
+## Keys, tracking and look offsets by game state (12-12 01:10, for v3i27)
+
+A workflow (`wf_441ab085-b8c`, 4 read-only `claude-sonnet-5-5` agents and a critic) mapped the remaining detector gaps in code and in the v3i24 + v3i26 bench data. The turn-speed agent and the critic hit the 5-hour usage limit, so I checked the critic's part inline: every knob below was found at the cited line, with the claimed effect.
+
+**Keys** (forward share 0.48 vs 0.38). The gap is not in sprinting or roaming. It sits in two states:
+
+| Forward share | Player | Bot |
+|---|---|---|
+| Firing at 20-30 m / 30-40 m | 0.08 / 0.04 | 0.30 / 0.35 |
+| 0-0.5 s / 0.5-1 s / 1-2 s after losing sight | 0.34 / 0.47 / 0.55 | 0.56 / 0.66 / 0.66 |
+| Walking, no enemy | 0.38 (1.97 m/s) | 0.48 (2.50 m/s) |
+
+The fight key mix only runs when the enemy is in view and within `effectiveRange` (30 m), and the far-fire strip only starts at `noForwardFireBeyondM` 35 m. So at 20-35 m the bot walks at the target while it shoots. After sight is lost, the strafe branch keeps the forward push for the 2 s of `lostSightStrafeSec`. Sprint is also blocked for only 0.75 s after sight is lost (hard-coded), so the bot sprints at 1-2 s 0.38 of the time vs the player's 0.20.
+
+**Tracking** (median error 3.1 vs 4.5 deg, still share 0.22 vs 0.18):
+- Yaw noise has a range-independent floor, so far aim is too tight: at 40 m+ the error is 2.3 deg vs the player's 7.0.
+- Pitch spread is 20-45 % too low.
+- Moving targets are led too well (`trackingVelMatch`): 3.5 vs 5.5 deg error.
+- In-zone holds (`stillDeadzoneDeg`, `stillHoldMedianSec`) add still frames.
+
+**Looking while moving** (sprint view speed 21.8 vs 27.3, look-vs-move 45 vs 50 deg):
+- The bot's sprint view moves in events: a pan flips the keys, then the view holds. The player's view moves all the time.
+- The bot's key runs are half as long (0.12 vs 0.23 s).
+- Step pans pull the realised sprint offsets to 0-15 deg: 51 % vs the 32 % asked for.
+- The always-on jitter keeps the bot from being truly still between moves: 17 % of sprint frames under 2 deg/s vs 27 %.
+
+**v3i27 = v3i26 + ten profile settings** (moderate versions of the agents' proposals; `holdTremorDeg` left alone because `E_tremor` has crossed the gate in both directions):
+
+| Knob | v3i26 | v3i27 | Aimed at |
+|---|---|---|---|
+| `noForwardFireBeyondM` | 35 | 20 | walking at the target while firing at 20-35 m |
+| `keyHysteresisDeg` | 8 | 12 | key runs 0.12 vs 0.23 s |
+| `aimLowSdM`, `aimLowSdDeg` | 0.12, 0.30 | 0.20, 0.38 | pitch spread |
+| `trackingVelMatch`, `trackingVelMatchMax` | 0.80, 0.95 | 0.70, 0.85 | moving-target lead |
+| `stillDeadzoneDeg`, `stillHoldMedianSec` | 1.38, 0.28 | 1.2, 0.24 | still share while tracking |
+| `scanOffsetPriorSprint` | 0-15 deg 0.32, 45-60 deg 0.40 | 0.24, 0.51 | sprint diagonals |
+| `scanOffsetPriorWalk` | 30-60 deg 0.30, 75-105 deg 0.35 | 0.24, 0.44 | walking strafe vs diagonal |
+
+**Queued for the next build** (each a new knob whose default keeps the old behaviour; review before building):
+- `fightKeyMixLostSight`: the fight key mix also for the lost-sight strafe.
+- `sprintLostSightHoldSec`: the 0.75 s sprint block after sight is lost.
+- `trackNoiseFarGainDegPerM`, `trackNoiseFarStartM`, `trackPitchFarGainDegPerM`: noise that grows with range past 20 m.
+- `hipFireTrackNoiseScale`: hip-fire tracking at range, error 1.7 vs 3.0-3.4.
+- `scanSprintJitterScale`: still sprint rests, without touching tracking tremor.
+- `scanSteerStepMinDeg`, `scanSteerStepMaxDeg`: fewer, larger sprint steering moves (303 vs 215 a minute).
+- `scanSprintPanStepProb`: fewer step pans while sprinting, so offsets follow the prior.
+
+Turn speed (`w90`, `hi_band`) is still unmapped and gets its own agent after the usage limit resets.
+
+### v3i27 result (12-12 05:23): 87.39, a new best, to be replicated
+
+| | v3i26 | v3i27 | Player |
+|---|---|---|---|
+| HLI v3 | 78.77 | **87.39** (80 % interval 79.2-92.6) | about 96 |
+| Segment mean (p10) | 92.7 (79.8) | 96.0 (92.3) | |
+| Detector AUC | 0.859 | 0.768 | |
+| Window medians: fwd / key_W / key_AD | 0.468 / 0.209 / 0.546 | 0.464 / 0.223 / 0.496 | 0.380 / 0.165 / 0.564 |
+| err50 / trk_still / pitch_sd | 2.97 / 0.206 / 3.26 | 3.07 / 0.198 / 2.80 | 4.48 / 0.183 / 3.65 |
+| spr_w50 / w90 / hi_band | 22.3 / 152 / 0.141 | 19.5 / 138 / 0.122 | 27.3 / 114 / 0.179 |
+| fire | 0.249 | 0.281 | 0.292 |
+
+- Best segment mean so far (96.0, p10 92.3) and the lowest detector AUC (0.768), with no gate hits.
+- The window medians do not all agree. `w90`, fire and the tracking still share moved toward the player. Forward share did not move. `pitch_sd`, `spr_w50` and `key_AD` moved away.
+- So part of the 8.6-point gain may be bench luck. The score sits inside v3i26's 80 % interval as well.
+- **v3i28 re-runs the v3i27 profile unchanged** before it is shipped.
+- Detector top: `pitch_sd`, `hi_band`, `spr_w50`, `ammo_mean`, `w90`.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

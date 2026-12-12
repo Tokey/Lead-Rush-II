@@ -69,7 +69,8 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   soldier-frame), and the Replay Studio plays it back (`B212`). Lighting revamp (`B213`): CC0 HDRI skies turned to each map's
   sun, storms that close over them, screen-space or ray-traced GI, reflections, AO and sun shadows by tier, and fixed graphics
   presets. HLI benches stay pinned to the old lighting. See [Lighting](LIGHTING.md). HLI: a detector study showed no single tell (all
-  19 main window features matched: AUC 0.70); `v3i26` brought the bot's fire share half way to the player's (78.77).
+  19 main window features matched: AUC 0.70); `v3i26` brought the bot's fire share half way to the player's (78.77), and `v3i27` (keys, tracking, look offsets) scored
+  **87.39** (segments 96.0, detector AUC 0.768), to be replicated before it ships.
 
 ## What LR2 added
 
