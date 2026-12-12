@@ -226,6 +226,7 @@ namespace LR2.AI
         private float _aimYaw, _aimPitch, _yawVel, _pitchVel;
         private float _aimTurnLeftDeg, _aimTurnRateDps;   // v3i23: this frame's yaw still to turn and actual yaw speed
         private float _adsTurnLatchUntil;                 // v3i23 review: a turn-drop holds 0.15 s (no raise/drop flapping)
+        private bool _farGateOnly;
         private float _adsRaiseSettleUntil;               // v3i29: no raise until the view has been slower than the limit this long
         private float _aimError;
         private float _noiseSeed;
@@ -2699,6 +2700,7 @@ namespace LR2.AI
             var gun = Soldier.ActiveFirearm;
             Combatant target = bb.target;
             float dist = bb.targetDistance;
+            _farGateOnly = false;   // v3i38: set when only the far-range fire gate widening let this frame fire
             bool visible = bb.targetVisible && target != null;
             bool dumb = Archetype == BotArchetype.DumbRobotic;
             HumanBehaviorProfile fit = ActiveFitProfile(dumb);
@@ -2817,6 +2819,15 @@ namespace LR2.AI
                 float delayedSlack = (fit != null && now - _lastTargetAcquireAt > 0.34f) ? 2.60f : 1.0f;
                 float hipConeMult = (fit != null && (Soldier == null || !Soldier.IsAiming)) ? 1.28f : 1.0f;
                 bool onTarget = fit != null ? (rayDist <= capR * delayedSlack * hipConeMult && angle <= Mathf.Max(fitTol * 1.50f * delayedSlack * hipConeMult, 5.8f)) : (angle <= tolerance);
+                // v3i38 (wf_669db6e7-315: at 25 m+ sights up the player fires at 2-4 deg, the bot's metric gate is 1.1-1.8 deg): the
+                // gate widens by fireGateFarGainMPerM per metre past fireGateFarStartM. 0 = old. Frames only this lets fire do not brake.
+                bool farWidened = false;
+                if (!onTarget && fit != null && fit.fireGateFarGainMPerM > 0f && dist > fit.fireGateFarStartM)
+                {
+                    float farExtraM = Mathf.Min(fit.fireGateFarGainMPerM * (dist - fit.fireGateFarStartM), capR * 4f);   // review: capped
+                    onTarget = rayDist <= capR * delayedSlack * hipConeMult + farExtraM && angle <= Mathf.Max(fitTol * 1.50f * delayedSlack * hipConeMult, 5.8f);
+                    farWidened = onTarget;
+                }
                 aimWithinBrakeCone = fit != null ? (rayDist <= capR * 1.55f && angle <= fitTol * 1.80f) : (angle <= tolerance * 2.0f);
                 bool midSprayHold = fit != null && _burstShotsLeft > 0 && angle <= Mathf.Max(fitTol * 4.5f, 20.0f);
                 if (fit != null && _burstShotsLeft > 0 && angle > Mathf.Max(fitTol * 5.2f, 25.0f)) EndBurstEarly(fit, now);
@@ -2868,6 +2879,8 @@ namespace LR2.AI
                             }
                         }
                         fire = true;
+                        // review: only a burst started by the widened gate skips the brake (sprays and flick shots brake as before)
+                        _farGateOnly = farWidened && !flickShot && !midSprayHold;
                     }
                 }
                 else if (fit != null ? (rayDist > capR * 2.2f || angle > fitTol * 2.2f) : (angle > tolerance * 2.4f))
@@ -2876,8 +2889,8 @@ namespace LR2.AI
                 }
             }
             else if (fit != null && !visible && _burstShotsLeft > 0 && _intent.allowFire && gun != null && !gun.IsReloading &&
-                     now >= _burstPauseUntil && (now - _lastShotFiredAt) < 0.24f &&
-                     (target == null || (bb.TimeSinceSeen < 0.24f && Vector3.Angle(Soldier.AimDirection, (bb.targetLastKnown + Vector3.up * 1.3f) - Soldier.AimOrigin) < 12f)))
+                     now >= _burstPauseUntil && (now - _lastShotFiredAt) < fit.lostSightFireSec &&
+                     (target == null || (bb.TimeSinceSeen < fit.lostSightFireSec && Vector3.Angle(Soldier.AimDirection, (bb.targetLastKnown + Vector3.up * 1.3f) - Soldier.AimOrigin) < 12f)))
             {
                 _burstShotsLeft = Mathf.Min(_burstShotsLeft, 4);
                 fire = true;
@@ -3050,7 +3063,7 @@ namespace LR2.AI
             float stopLeadTime = fit != null ? fit.keyReleaseLeadSec : 0.25f;
             float plannedBrakeAt = Mathf.Max(_reactionReadyAt, _triggerDelayUntil, _burstPauseUntil);
             bool brakingForShot = fit != null && _stopToShootThisBurst && !bb.recentlyDamaged &&
-                                  (fire || (intentToShoot && aimWithinBrakeCone && now >= plannedBrakeAt - stopLeadTime));
+                                  ((fire && !_farGateOnly) || (intentToShoot && aimWithinBrakeCone && now >= plannedBrakeAt - stopLeadTime));
 
             // Combat strafing (ADAD ~0.52 Hz) and Tactical Micro peek styles
             bool fightPlainSeg = false;         // v3i21: the fight key mix only shapes the plain A/D strafe, not directed peeks

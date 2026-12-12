@@ -75,7 +75,8 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   so `v3i27` stays shipped. The bench script now warns when a map samples below 75 Hz.
   `v3i32` (the sprint hold off again) scored 81.58 with the medians closest to the player so far; gated `E_tremor` segments hold it down. `v3i33` (build `12.12.26.8`) made tremor depend less on range: far fixed, close
   overshot (77.64); `v3i34` (76.74) matched tremor by range, but fast-target runs still gate segments. The v3i27 profile on the new build (`v3i35`) scored 82.65,
-  a three-run mean of 84.3 that candidates must beat over two runs. Candidate A (`v3i36`/`v3i37`, 73.70/80.85) did not.
+  a three-run mean of 84.3 that candidates must beat over two runs. Candidate A (`v3i36`/`v3i37`, 73.70/80.85) did not; nor did B
+  (`v3i38`/`v3i39`, a wider far fire gate: 86.95/78.78), though its fire share and pooled AUC improved.
 
 ## What LR2 added
 

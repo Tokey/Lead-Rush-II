@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i37`, scored **80.85** (80 % interval 69.1-87.3, detector AUC 0.858). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 95.52, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i39`, scored **78.78** (80 % interval 67.8-85.6, detector AUC 0.841). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 90.8, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -47,3 +47,5 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i35 | 2026-12-12 09:08 | **82.65** | 72.1-88.5 | 95.33 | 0.834 | baseline: the shipped v3i27 profile unchanged on bench build 12.12.26.8 (all new knobs at defaults) |
 | v3i36 | 2026-12-12 09:17 | **73.7** | 63.3-80.4 | 84.08 | 0.842 | candidate A: v3i27 + lost-sight key mix 0.5 + strafe-instead-of-standing 0.8 at the current keep + far pitch noise 0.05/m; run 1 of 2; build 12.12.26.8 |
 | v3i37 | 2026-12-12 09:27 | **80.85** | 69.1-87.3 | 95.52 | 0.858 | candidate A again (replicate of v3i36); build 12.12.26.8 |
+| v3i38 | 2026-12-12 13:49 | **86.95** | 79.3-92.1 | 94.37 | 0.753 | candidate B: v3i27 + far fire gate 0.07 m/m past 15 m (no brake) + lost-sight fire 0.5 s (wf_669db6e7-315 fire analyst; review wf_ed28af86-886); build 12.12.26.9 |
+| v3i39 | 2026-12-12 13:59 | **78.78** | 67.8-85.6 | 90.8 | 0.841 | candidate B: v3i27 + far fire gate 0.07 m/m past 15 m (no brake) + lost-sight fire 0.5 s (wf_669db6e7-315 fire analyst; review wf_ed28af86-886); build 12.12.26.9 |

@@ -414,6 +414,12 @@ namespace LR2.AI
         // lower sights-up threshold stands still; visible key_none bot .33 vs player .245): true = roll the substitute against
         // the threshold in force when the segment starts (sights-up or lost-sight keep). false = old (hip threshold).
         public bool fightStripStrafeAtCurrentKeep = false;
+        // v3i38 (fire given visible: player .51, bot .43-.45, lost mostly at 25 m+ sights up 1-6 deg off): the metric on-target fire
+        // gate widens by this many metres per metre of range past fireGateFarStartM (0 = old); frames only this lets fire do not brake.
+        public float fireGateFarGainMPerM = 0f;
+        public float fireGateFarStartM = 15f;
+        // v3i38: a burst keeps firing at the last seen spot this long after sight is lost (player fire .285 at .25-.5 s, bot .21). 0.24 = old.
+        public float lostSightFireSec = 0.24f;
         // v3i29 (lost-sight fwd 0-0.5 s .56 bot vs .34 player, 0.5-1 s .66 vs .47, 1-2 s .66 vs .55; W-only .275 vs .160, .352 vs .223, .369 vs .266): the fight key mix
         // also shapes the lost-sight strafe (needs lostSightStrafeSec > 0). false = old (mix only while the target is visible).
         public bool fightKeyMixLostSight = false;

@@ -1323,6 +1323,45 @@ Candidate A = v3i27 + the lost-sight key mix (0.5) + strafe instead of standing 
 - v3i36 lost 11 segment points to look-around gates (`A_psd_slope` down to -4.7, `A_hi_band`, `B_strafe_iri_cv`) on maps 3 and 4, although no look knob changed. Bench noise is as large as the effects.
 - **Next:** workflow `wf_669db6e7-315` (five agents on claude-opus-5-5) pools the windows of all twelve clean runs to estimate each knob family's effect against the noise floor. It also maps the persistent gaps: `w90`, `spr_w50`, `hi_band`, fire share, `ammo_mean`, `err50`.
 
+### v3i38 / v3i39 (12-12 13:59): candidate B (fire), 86.95 and 78.78; pooled detector ranking
+
+**Where the fire gap is (workflow `wf_669db6e7-315`).** Only the fire analyst finished; the other three agents hit the usage limit.
+- The fire gap is fire *given the enemy is visible* (bot 0.43-0.45, player 0.511), not exposure.
+- It sits at 25 m and beyond, with the sights up and the crosshair 1-6 deg off. There the bot fires on 0.25-0.5 of frames, the player on 0.65-0.85.
+- The cause is the metric on-target gate: about 0.8 m, which is 1.1-1.8 deg at that range. The player fires at 2-4 deg.
+
+**Two new code knobs, build `12.12.26.9`:**
+- `fireGateFarGainMPerM` / `fireGateFarStartM`: the gate widens past 15 m, capped at 4 x capR. A burst that only the widening started does not brake.
+- `lostSightFireSec`: a burst keeps firing at the last seen spot after a loss (the old hard-coded value was 0.24 s).
+
+A one-agent review (`wf_ed28af86-886`) found that sprays and trigger-lag shots would have skipped the brake. Fixed: only a burst started by the widened gate skips it.
+
+**Candidate B** = v3i27 + far gate 0.07 m/m + lost-sight fire 0.5 s: **86.95** (AUC 0.753, the lowest yet) and **78.78**, mean 82.9. That is under the baseline's 84.3, so B is not shipped. Fire share rose to 0.258-0.265 (from 0.235) and `ammo_mean` to 21.2-21.4 (player 20.5) in both runs.
+
+**Pooled detector AUC per profile family.** Pooling a family's windows makes the detector stronger, so these values sit above the single-run AUCs.
+
+| Family | Runs | Pooled AUC |
+|---|---|---|
+| v3i27 base | 3 | 0.876 |
+| A (keys) | 2 | 0.879 |
+| v3i29 knobs | 2 | 0.870 |
+| **B (fire)** | 2 | **0.863** |
+
+**Detector study on B.** Matching the bot to the player on one group at a time:
+
+| Group matched | AUC |
+|---|---|
+| keys | 0.840 |
+| turn speed | 0.842 |
+| aim error | 0.857 |
+| pitch | 0.857 |
+| fire + ammo | 0.860 |
+| look vs move / sprint and roam turn | 0.860 |
+
+Matching all six groups gives 0.656. Keys and turn speed are the biggest remaining tells.
+
+**Candidate C** = v3i27 + B's fire knobs + A's key knobs. The fire gate should make up A's loss of re-contacts. It is benched twice as `v3i40` and `v3i41`.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
