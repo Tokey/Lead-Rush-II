@@ -68,7 +68,8 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   flags. Every match now writes a lossless pose log (`Pose_*.lr2p`: every transform of every soldier at 60 Hz, about 1 KB per
   soldier-frame), and the Replay Studio plays it back (`B212`). Lighting revamp (`B213`): CC0 HDRI skies turned to each map's
   sun, storms that close over them, screen-space or ray-traced GI, reflections, AO and sun shadows by tier, and fixed graphics
-  presets. HLI benches stay pinned to the old lighting. See [Lighting](LIGHTING.md).
+  presets. HLI benches stay pinned to the old lighting. See [Lighting](LIGHTING.md). HLI: a detector study showed no single tell (all
+  19 main window features matched: AUC 0.70); `v3i26` brought the bot's fire share half way to the player's (78.77).
 
 ## What LR2 added
 

@@ -969,6 +969,69 @@ The player taps more and holds longer sprays. More firing would also lower the m
 - Detector top: `err50` (bot 3.2 vs 4.5), `ammo_mean`, `w90` 151, `trk_still`, `spr_w50`.
 - v3i22 stays shipped; v3i24 stays the base for the next runs.
 
+## What the detector reads, and the trigger (12-12 00:50, for v3i26)
+
+The detector term caps the score: with segments near 93, HLI 90 needs a detector AUC near 0.65-0.70, and it has been 0.835-0.885 since v3i21. `Tools/hli3/detector_study.py` asks what it reads. It pools the TOKEY FIT windows of v3i22, v3i24 and v3i25 (305 windows against the player's 672; pooled AUC 0.903). It then maps the bot's values of a feature group onto the player's distribution (rank-preserving, so each window keeps its order) and re-runs the detector.
+
+| Matched to the player | Detector AUC |
+|---|---|
+| nothing | 0.903 |
+| any one feature | 0.889-0.914 (no single tell) |
+| turn speed (w90, w99, jerk90, hi_band) | 0.878 |
+| fire share + magazine level | 0.877 |
+| aim error (err50, trk_still) | 0.889 |
+| all 19 features in six groups | **0.697** |
+| all but fire + magazine | 0.811 |
+| all but turn speed | 0.782 |
+| all but aim error | 0.765 |
+
+No single feature gives the bot away. The detector reads combinations, so getting under 0.70 takes several domains at once. The two biggest are fire with the magazine level, and the look direction against movement with turn speed.
+
+**The trigger** (`Tools/hli3/fire_study.py`, v3i22 + v3i25 against the player's 37 lives):
+
+| | Player | Bot |
+|---|---|---|
+| Fire share (enemy in view / not) | 0.51 / 0.11 | 0.42-0.44 / 0.08 |
+| Mean magazine | 20.1 | 22.1 |
+| Rounds left at reload (p50), empty reloads | 9, 28 % | 8, 20-23 % |
+| Fire rate on target (< 2 deg / 2-4 deg) | 0.83 / 0.61 | 0.71 / 0.45 |
+| Fire rate 15-60 deg off the target | 0.26-0.27 | 0.10-0.11 |
+| Fire 0.25-0.5 s / 0.5-1 s after losing sight | 0.29 / 0.08 | 0.15 / 0.01 |
+| On target, reloading | 3.9 % | 8.2 % |
+| On target, in a gap of 0.2-0.6 s / > 0.6 s | 2.0 % / 12.2 % | 4.2 % / 17.5 % |
+| Long presses (p90) | 1.0 s | 0.72 s |
+
+The bot reloads at the same point as the player. It just fires less: it reloads mid-fight (after a press with under a quarter of the magazine left it reloads in view 42 % of the time), pauses longer when a spray walks off the target, and lets go sooner when the target leaves view or the crosshair.
+
+**v3i26 = v3i24 + three fire settings, profile only** (bench build `12.12.26.5`, which has the same bot code as v3i25's plus the gated threat candidate, off here):
+
+| Knob | v3i24 | v3i26 | Aimed at |
+|---|---|---|---|
+| `reloadWhileVisibleProb` | 0.42 | 0.15 | on-target reloads 8.2 % vs 3.9 %, empty reloads 20 % vs 28 % |
+| `burstPauseSec` | 0.45 | 0.25 | pause after a spray walks off the target (on-target 0.2-0.6 s gaps 4.2 % vs 2.0 %) |
+| `triggerReleaseLagSec` | 0.16 | 0.26 | spray tails after losing sight (0.15 vs 0.29 at 0.25-0.5 s) and off-target fire |
+
+### v3i26 result (12-12 00:57): 78.77, the same plateau
+
+| | v3i24 | v3i26 |
+|---|---|---|
+| HLI v3 | 79.92 | 78.77 (80 % interval 66.8-85.3) |
+| Segment mean | 91.7 | 92.7 (p10 79.8) |
+| Detector AUC | 0.835 | 0.859 |
+
+| Trigger | Player | v3i24 | v3i26 |
+|---|---|---|---|
+| Fire share, enemy in view | 0.511 | 0.417 | 0.454 |
+| On target: firing / reloading | 0.76 / 0.039 | 0.59 / 0.085 | 0.66 / 0.078 |
+| Fire 0.25-0.5 s after losing sight | 0.285 | 0.20 | 0.27 |
+| Long presses (p90) | 1.0 s | 0.73 s | 0.82 s |
+
+- Fire moved about half way to the player and dropped out of the detector's top five. The segment mean rose a point, with no gate hits.
+- On-target reloading barely changed (8.5 % to 7.8 %). So most of it is not the mid-fight reload roll. It is reloads that were already running when the enemy came into view.
+- The detector AUC moved up by 0.024, within the run-to-run spread (v3i22 0.839, v3i24 0.835, v3i25 0.835).
+- Detector study on v3i24 + v3i26 (pooled AUC 0.877): with every group matched, 0.740. Leaving out the keys group then keeps it at 0.859: the bot moves forward more (`fwd` 0.48 vs 0.38, plain W 0.22 vs 0.165). The other gaps are fast, smooth turns (`w90` 152 vs 114 deg/s, `hi_band` 0.13 vs 0.18), little looking around while sprinting (`spr_w50` 21.8 vs 27.3) and tight, still tracking (`err50` 3.1 vs 4.5 deg). Those are the targets for v3i27.
+- v3i22 stays shipped. v3i26 becomes the base, since its fire is closer to the player's at the same score.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
