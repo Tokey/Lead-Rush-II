@@ -326,6 +326,12 @@ namespace LR2.AI
         // v3i25: walking-only scale on the gap between pans (scanSprintRestScale also scales sprint rests, so the walking
         // rate gets its own knob; bot 74 pans a minute walking long after a sighting vs the player's 62). 1 = old.
         public float scanWalkInterPanScale = 1f;
+        // wf46: true = the gap between look-around pans uses the sprint scale (scanSprintRestScale, no walk or threat scale)
+        // only while the bot really sprints (Soldier.IsSprinting, or within scanSprintGraceSec after). The intent flag
+        // _noCombatSprintActive alone no longer counts. When sprint starts while a longer gap is pending, the pan comes at the
+        // time the sprint gap would have given. false = old behaviour exactly (same Random/Gauss order).
+        public bool scanGapNeedsActualSprint = false;
+        public float scanSprintGraceSec = 0.4f;
         // review 12-12: the v3i25 threat bearing as an extra step-pan candidate (under a fresh threat) ran without a knob, so a
         // profile scored before it would behave differently. Off = old (v3i25 and earlier as scored).
         [Tooltip("With a fresh threat, the enemy's bearing is also a step-pan candidate (one pan can reach it). Off = old.")]

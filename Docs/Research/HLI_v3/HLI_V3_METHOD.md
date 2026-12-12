@@ -1400,6 +1400,26 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 
 **Next.** The verifier's trace edit that caps every non-ADS pan at 45 deg gives about w90 119 and `hi_band` 0.17. That needs a code change to how big a pan the bot chooses, including the drift re-pan path, not more timer knobs.
 
+### v3i46 / v3i47 (12-12 16:21): candidate F (B + walker pan pacing unless really sprinting), 75.95 and 81.83; best pooled AUC, rejected by the two-run rule
+
+**Why the walking pan timer did nothing (workflow `wf_696a5056-0b5`, designer + adversarial reviewer, both claude-opus-5-5).** The two agents studied the walking turns, counting HumanFitted bots only, against two player sessions.
+- The bot makes 47 turns of 30 deg or more per walking minute; the player makes 30. Most of the surplus is turns of 45-90 deg.
+- 59 % of the bot's no-enemy walking time is in the Engage goal, not in a look-around state, so no look-around knob reaches it. A teammate's report, or a heard sound, keeps the time since contact under 0.7 s. The bot then flicks toward the last known enemy spot through walls: 22.6 such turns per minute, against the player's 12.3.
+- In the look-around states, the gap between pans used the sprint scale whenever the bot *meant* to sprint (`_noCombatSprintActive`), even while it was walking. This is why candidate E's walking scale did nothing.
+
+**Patch A, build `12.12.26.11`.** New knobs `scanGapNeedsActualSprint` and `scanSprintGraceSec`:
+- Pans are paced like a walker's unless the bot really sprints (`Soldier.IsSprinting`, or within 0.4 s after).
+- If the bot starts sprinting while a longer gap is pending, the pan comes when the sprint gap would have put it.
+- The default is the old behaviour, and no new Random draws are added.
+- The reviewer found one bad anchor line, which was removed before the build. It confirmed the default path keeps the old behaviour and the same draw order.
+
+**Candidate F = B + `scanGapNeedsActualSprint` true.**
+- The two runs scored **75.95** (AUC 0.830) and **81.83** (AUC 0.842), a mean of 78.9. This is under the 84.3 baseline, so F is rejected.
+- Pooled AUC was **0.858**, the lowest of any family so far (B 0.863).
+- `w90` did not fall (142, 152), as the reviewer predicted: the look-around states are under half of walking time.
+
+**Next: patch B.** It skips a share of the look-at-last-known-spot turns in Engage when the bot itself has not seen the enemy for 1.5 s (`engageHeardLookSkipFrac`). It is benched on top of F.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

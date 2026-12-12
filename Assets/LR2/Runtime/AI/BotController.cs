@@ -315,6 +315,8 @@ namespace LR2.AI
         // v3i10: two overlapping sub-movements: weight of the first, its end and the second's start (fractions of the move)
         private bool _flickDual, _scanDual;
         private float _flickSubW1, _flickSubE1, _flickSubO2, _scanSubW1, _scanSubE1, _scanSubO2;
+        private float _scanLastSprintAt = -99f;   // wf46: last time Soldier.IsSprinting was seen in ScanLookStep
+        private float _scanAltPanAt = -1f;        // wf46: when the next pan would be due with the sprint gap (-1 = none pending)
         private bool _scanPriorPan;      // v3i09: the current pan's goal came from the offset table
         private float _scanPriorOff;     // v3i09: its offset from the run direction (signed, deg)
         private float _scanPriorAnchor;  // v3i09 r2: the run direction when it was picked
@@ -2451,6 +2453,15 @@ namespace LR2.AI
                 if (toLook.sqrMagnitude > 0.04f) _scanAnchorYaw = Mathf.Atan2(toLook.x, toLook.z) * Mathf.Rad2Deg;
             }
             _scanIsSprint = sprintScan;
+            if (Soldier.IsSprinting)   // wf46
+            {
+                _scanLastSprintAt = now;
+                if (_scanAltPanAt > 0f)
+                {
+                    _scanNextPanAt = Mathf.Min(_scanNextPanAt, Mathf.Max(_scanAltPanAt, now));
+                    _scanAltPanAt = -1f;
+                }
+            }
             if (!_scanActive)
             {
                 _scanActive = true;
@@ -2462,6 +2473,7 @@ namespace LR2.AI
                 _scanLookPitch = curPitch;
                 _scanRestUntil = now + Random.Range(0.03f, 0.15f);
                 _scanNextPanAt = now + Random.Range(0.05f, 0.40f);
+                _scanAltPanAt = -1f;   // wf46
                 _scanJit = Vector2.zero;
                 _scanCorrPending = 0;
                 _scanSteerInit = false;
@@ -2614,10 +2626,16 @@ namespace LR2.AI
                     }
                     // v3i25: walking just after losing an enemy the player watches and pans less (49 a minute in the 1-3 s after a
                     // sighting vs 62 later; the bot panned 76 and 74)
-                    float threatGap = sprintScan ? 1f : Mathf.Clamp(fit.scanWalkInterPanScale, 0.5f, 3f)
+                    // wf46: a bot that only intends to sprint (flag set, not sprinting) paces its pans like a walker
+                    bool gapSprint = sprintScan && !(fit.scanGapNeedsActualSprint && now - _scanLastSprintAt > fit.scanSprintGraceSec);
+                    float threatGap = gapSprint ? 1f : Mathf.Clamp(fit.scanWalkInterPanScale, 0.5f, 3f)
                         * (fit.scanThreatInterPanScale != 1f && ScanThreatFresh(now) ? Mathf.Clamp(fit.scanThreatInterPanScale, 0.5f, 3f) : 1f);
-                    _scanNextPanAt = now + _scanMoveDur + Mathf.Clamp(fit.scanInterPanMedianSec * Mathf.Exp(fit.scanInterPanSigma * Gauss())
-                                     * (sprintScan ? Mathf.Clamp(fit.scanSprintRestScale, 0.2f, 2f) : 1f) * threatGap, 0.1f, 4f);
+                    float gapBase = fit.scanInterPanMedianSec * Mathf.Exp(fit.scanInterPanSigma * Gauss());
+                    _scanNextPanAt = now + _scanMoveDur + Mathf.Clamp(gapBase
+                                     * (gapSprint ? Mathf.Clamp(fit.scanSprintRestScale, 0.2f, 2f) : 1f) * threatGap, 0.1f, 4f);
+                    _scanAltPanAt = fit.scanGapNeedsActualSprint && sprintScan && !gapSprint
+                        ? now + _scanMoveDur + Mathf.Clamp(gapBase * Mathf.Clamp(fit.scanSprintRestScale, 0.2f, 2f), 0.1f, 4f)
+                        : -1f;
                 }
                 else
                 {
