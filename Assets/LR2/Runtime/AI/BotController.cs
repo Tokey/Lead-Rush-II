@@ -226,6 +226,7 @@ namespace LR2.AI
         private float _aimYaw, _aimPitch, _yawVel, _pitchVel;
         private float _aimTurnLeftDeg, _aimTurnRateDps;   // v3i23: this frame's yaw still to turn and actual yaw speed
         private float _adsTurnLatchUntil;                 // v3i23 review: a turn-drop holds 0.15 s (no raise/drop flapping)
+        private float _adsRaiseSettleUntil;               // v3i29: no raise until the view has been slower than the limit this long
         private float _aimError;
         private float _noiseSeed;
         private bool _useHead;
@@ -460,13 +461,15 @@ namespace LR2.AI
             return Mathf.Lerp(cdf[i], cdf[i + 1], x - i);
         }
 
-        private static int RollPanStyle(float size)
+        private static int RollPanStyle(float size, float corrBoost = 1f)
         {
             var sh = PanStyleShare[size < 30f ? 0 : size <= 90f ? 1 : 2];
+            // v3i29: corrBoost scales only the corrective share (1); 1 keeps the table values bit for bit
+            float boost = corrBoost != 1f ? Mathf.Clamp(corrBoost, 0f, 4f) : 1f;
             float sum = 0f;
-            for (int k = 0; k < sh.Length; k++) sum += sh[k];
+            for (int k = 0; k < sh.Length; k++) sum += k == 1 ? sh[k] * boost : sh[k];
             float r = Random.value * sum, c = 0f;   // rows are rounded shares; scale so they always sum to 1
-            for (int k = 0; k < sh.Length; k++) { c += sh[k]; if (r < c) return k; }
+            for (int k = 0; k < sh.Length; k++) { c += k == 1 ? sh[k] * boost : sh[k]; if (r < c) return k; }
             return 0;
         }
 
@@ -805,6 +808,7 @@ namespace LR2.AI
             _adsLastWantAt = -99f;
             _adsSightsPrev = false;
             _adsTurnLatchUntil = 0f;
+            _adsRaiseSettleUntil = 0f;
             _fightRollU = 0f;
             _fightForceStrip = false;
             _fightBack = false;
@@ -1020,7 +1024,10 @@ namespace LR2.AI
                 ? (input.move.y > 0.65f && Mathf.Abs(input.move.x) < 0.74f)
                 : (input.move.y > 0.78f && Mathf.Abs(input.move.x) < 0.45f);
             bool stuckSlow = Soldier.Movement != null && Soldier.Movement.Speed < 1.15f && _stuckTimer > 0.25f;
-            bool inActiveEngage = _intent.goal == BotGoal.Engage && Blackboard.target != null && Blackboard.TimeSinceSeen < (highSprintProfile ? 0.75f : 2.0f);
+            float engageSprintHold = fitMove != null && fitMove.sprintLostSightHoldSec >= 0f ? fitMove.sprintLostSightHoldSec : (highSprintProfile ? 0.75f : 2.0f);   // v3i29
+            // review: the brain leaves Engage 0.7 s after sight is lost (Hunt takes over and sprints), so a set hold also covers Hunt
+            bool holdGoal = _intent.goal == BotGoal.Engage || (fitMove != null && fitMove.sprintLostSightHoldSec >= 0f && _intent.goal == BotGoal.Hunt);
+            bool inActiveEngage = holdGoal && Blackboard.target != null && Blackboard.TimeSinceSeen < engageSprintHold;
             bool wantSprint;
             if (fitMove != null)
             {
@@ -1623,6 +1630,22 @@ namespace LR2.AI
                                              _aimError * SampleCurve(TrackingYawNoiseErrorScaleByTier, tierF), 0.35f, 6.5f);
                     float pSd = Mathf.Clamp(Mathf.Max(metricPitchDeg, SampleCurve(TrackingPitchNoiseFloorDegByTier, tierF)) +
                                              _aimError * SampleCurve(TrackingPitchNoiseErrorScaleByTier, tierF), 0.22f, 3.8f);
+                    // v3i29: hip (sights not up) scales the base noise; applied before the far term so the two do not compound
+                    if (fit.hipFireTrackNoiseScale != 1f && Soldier != null && !Soldier.IsAiming)
+                    {
+                        ySd *= fit.hipFireTrackNoiseScale;
+                        pSd *= fit.hipFireTrackNoiseScale;
+                    }
+                    // v3i29: noise grows with range past trackNoiseFarStartM (player far err50 is 2-3x the bot's); no extra Random draws
+                    if (fit.trackNoiseFarGainDegPerM > 0f || fit.trackPitchFarGainDegPerM > 0f)
+                    {
+                        float farM = Mathf.Max(0f, tDist - fit.trackNoiseFarStartM);
+                        if (farM > 0f)
+                        {
+                            if (fit.trackNoiseFarGainDegPerM > 0f) ySd = Mathf.Min(ySd + fit.trackNoiseFarGainDegPerM * farM, 12f);
+                            if (fit.trackPitchFarGainDegPerM > 0f) pSd = Mathf.Min(pSd + fit.trackPitchFarGainDegPerM * farM, 6f);
+                        }
+                    }
                     float yOff = Gauss() * ySd;
                     float pOff = Gauss() * pSd;
                     _sampledTrackDesired = new Vector2(desired.x + yOff, Mathf.Clamp(desired.y + pOff, -82f, 82f));
@@ -2192,7 +2215,8 @@ namespace LR2.AI
                 int draws = Mathf.Clamp(fit.scanPriorDraws, 1, 4);
                 // v3i24: most of the player's pans step from where they look now (pan size p50 36 deg) instead of jumping to
                 // a fresh offset; independent draws from the share table made bot pans 44 deg and +22 % deg/min
-                bool stepPan = fit.scanPanStepProb > 0f && Random.value < fit.scanPanStepProb;
+                float stepProbEff = sprintScan && fit.scanSprintPanStepProb >= 0f ? fit.scanSprintPanStepProb : fit.scanPanStepProb;
+                bool stepPan = stepProbEff > 0f && Random.value < stepProbEff;
                 for (int attempt = 0; attempt < 2 && tot > 0f; attempt++)
                 {
                     int nc = 0;
@@ -2364,7 +2388,7 @@ namespace LR2.AI
             if (isPan && fit.panStyleMix > 0f && Random.value < fit.panStyleMix)
             {
                 EnsurePanStyleTables();
-                _scanStyle = RollPanStyle(dist);
+                _scanStyle = RollPanStyle(dist, fit.panCorrectiveBoost);
                 peakK = _panStylePeak[_scanStyle];
                 if (_scanStyle == 1) pv = Mathf.Max(12f, pv * fit.panCorrectiveSpeed);
                 if (fit.panPitchWobbleFrac > 0f)
@@ -2421,7 +2445,7 @@ namespace LR2.AI
                 _scanCorrPending = 0;
                 _scanSteerInit = false;
                 _scanSteerDebt = 0f;
-                _scanSteerStepDeg = Random.Range(2.5f, 6f);
+                _scanSteerStepDeg = Random.Range(Mathf.Max(0.5f, fit.scanSteerStepMinDeg), Mathf.Max(fit.scanSteerStepMinDeg, fit.scanSteerStepMaxDeg));
                 if (_scanNextBehindAt < now) _scanNextBehindAt = now + ScanBehindGap(fit);
             }
             // v3i05 r2: while sprinting the view follows part of the run-direction turn (player: corr 0.51, slope 0.40),
@@ -2442,7 +2466,7 @@ namespace LR2.AI
             {
                 float sy = Mathf.Clamp(_scanSteerDebt, -14f, 14f);
                 _scanSteerDebt -= sy;
-                _scanSteerStepDeg = Random.Range(2.5f, 6f);
+                _scanSteerStepDeg = Random.Range(Mathf.Max(0.5f, fit.scanSteerStepMinDeg), Mathf.Max(fit.scanSteerStepMinDeg, fit.scanSteerStepMaxDeg));
                 _scanLookPoint = eye + Quaternion.Euler(0f, sy, 0f) * (_scanLookPoint - eye);
                 _scanPanGoalYaw += sy;
                 StartScanMove(fit, now, curYaw, curPitch, curYaw + sy * Mathf.Clamp(1f + 0.1f * Gauss(), 0.75f, 1.25f),
@@ -2601,6 +2625,11 @@ namespace LR2.AI
             // tiny AR(1) hand tremor (~30 ms), on top of everything
             float a = Mathf.Exp(-dt / 0.03f);
             float jsd = fit.scanJitterDeg * Mathf.Sqrt(Mathf.Max(0f, 1f - a * a));
+            if (!_scanMoving)
+            {
+                float jScale = sprintScan ? fit.scanSprintJitterScale : fit.scanWalkJitterScale;
+                if (jScale != 1f) jsd *= Mathf.Max(0f, jScale);   // v3i29: still hand between moves
+            }
             Vector2 jit = new Vector2(_scanJit.x * a + Gauss() * jsd, _scanJit.y * a + Gauss() * jsd * 0.6f);
             yawStep += jit.x - _scanJit.x;
             pitchStep += jit.y - _scanJit.y;
@@ -2609,7 +2638,8 @@ namespace LR2.AI
 
         /// <summary>v3i21: any fight key-mix knob is on.</summary>
         private static bool FightKeyMixOn(HumanBehaviorProfile fit) =>
-            fit.fightFwdKeepProb < 1f || fit.fightFwdKeepProbAds >= 0f || fit.fightBackProb > 0f;
+            fit.fightFwdKeepProb < 1f || fit.fightFwdKeepProbAds >= 0f || fit.fightBackProb > 0f ||
+            (fit.fightKeyMixLostSight && fit.fightFwdKeepProbLost >= 0f);   // v3i29: the segment roll is drawn when only the lost-sight keep is set
 
         /// <summary>v3i21: a wall, clip or navmesh edge within 1.5 m behind (no back-off into it).</summary>
         private bool BackBlocked(Vector3 fwdBody)
@@ -2925,6 +2955,7 @@ namespace LR2.AI
 
             // B183 P1.4: Just-in-time ADS (raise right before firing; rare 18% idle ADS when visible & not firing)
             bool wantAds;
+            bool preFireAdsRaise = false;   // v3i29 review: a raise for an imminent shot is never held back by the settle rule
             if (fit != null)
             {
                 if (now >= _idleAdsRollAt)
@@ -2947,6 +2978,7 @@ namespace LR2.AI
                     if (adsErr > errLimit) { preFireAdsWindow = false; keepAdsAcrossPause = false; idleAds = false; }
                 }
                 wantAds = _intent.forceAds || postKillAdsHold || holdAdsBriefLoss || ((fire || preFireAdsWindow || keepAdsAcrossPause) && _burstWantsAds) || idleAds;
+                preFireAdsRaise = preFireAdsWindow && _burstWantsAds;
                 if (input.reload) wantAds = false;
             }
             else
@@ -3150,7 +3182,7 @@ namespace LR2.AI
 
             // v3i21: the player's fight key mix, applied after the strafe blend and micro-steps so neither re-adds W.
             // Not while sprinting (a visible dash keeps its W) and not beyond the gun's effective range (the bot must close).
-            if (fightPlainSeg && fit != null && FightKeyMixOn(fit) && _intent.goal == BotGoal.Engage && visible && !brakingForShot &&
+            if (fightPlainSeg && fit != null && FightKeyMixOn(fit) && _intent.goal == BotGoal.Engage && (visible || fit.fightKeyMixLostSight) && !brakingForShot &&
                 !(Soldier != null && Soldier.IsSprinting) && dist <= bb.effectiveRange)
             {
                 Vector3 fwdBody = transform.forward;   // the axis input.move is built on
@@ -3159,7 +3191,7 @@ namespace LR2.AI
                 {
                     fwdBody.Normalize();
                     bool backing = false;
-                    if (_fightBack && !microActive)
+                    if (_fightBack && !microActive && visible)   // v3i29: no back-off while the target is out of sight (visible is always true here when the lost-sight knob is off)
                     {
                         if (BackBlocked(fwdBody)) { _fightBack = false; _fightForceStrip = true; }   // ends the back-off: A/D only, no W
                         else
@@ -3171,6 +3203,7 @@ namespace LR2.AI
                     }
                     // the roll is per segment; the threshold follows the sights (the player lets go of W as the sights come up)
                     float keep = Soldier != null && Soldier.IsAiming && fit.fightFwdKeepProbAds >= 0f ? fit.fightFwdKeepProbAds : fit.fightFwdKeepProb;
+                    if (!visible && fit.fightFwdKeepProbLost >= 0f) keep = fit.fightFwdKeepProbLost;   // v3i29 (visible is only false here when fightKeyMixLostSight is on)
                     if (!backing && (_fightForceStrip || _fightRollU >= keep))
                     {
                         float fwdPart = Vector3.Dot(worldMove, fwdBody);
@@ -3228,6 +3261,17 @@ namespace LR2.AI
                     bool fastTurn = fit.adsTurnRateLimit > 0f && _aimTurnRateDps > fit.adsTurnRateLimit;
                     if (bigTurn || fastTurn) _adsTurnLatchUntil = now + 0.15f;
                     if (now < _adsTurnLatchUntil) { wantAds = false; adsTurnDrop = true; }
+                }
+                // v3i29: a raise waits for the view to settle (no trackingTarget exemption: the player raises after the flick,
+                // not during it). Sights already up are never dropped here, and a live burst / forced / peek raise is exempt.
+                if (fit.adsRaiseSettleRateDps > 0f)
+                {
+                    if (_aimTurnRateDps > fit.adsRaiseSettleRateDps) _adsRaiseSettleUntil = now + Mathf.Max(0f, fit.adsRaiseSettleSec);
+                    if (!sightsUp && wantAds && now < _adsRaiseSettleUntil && !_intent.forceAds && !microAdsWhileHidden && !microAdsPeek && !burstLive && !preFireAdsRaise)
+                    {
+                        wantAds = false;
+                        adsRaiseBlocked = true;   // the min-hold override must not re-raise past it
+                    }
                 }
             }
             if (fit != null && fit.adsMinHoldSec > 0f)

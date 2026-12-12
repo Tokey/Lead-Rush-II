@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i28`, scored **82.96** (80 % interval 73.4-88.8, detector AUC 0.807). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 93.25, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i29`, scored **85.23** (80 % interval 76.1-90.9, detector AUC 0.802). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 95.86, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -38,3 +38,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i26 | 2026-12-12 00:57 | **78.77** | 66.8-85.3 | 92.73 | 0.859 | v3i24 + fire: reloadWhileVisibleProb 0.15, burstPauseSec 0.25, triggerReleaseLagSec 0.26 |
 | v3i27 | 2026-12-12 05:23 | **87.39** | 79.2-92.6 | 96.01 | 0.768 | v3i26 + keys (no-forward fire past 20 m, hysteresis 12), tracking (pitch spread, vel match 0.7, shorter still holds), look offsets (sprint diagonal, walk strafe) |
 | v3i28 | 2026-12-12 05:33 | **82.96** | 73.4-88.8 | 93.25 | 0.807 | replicate of v3i27 (same profile) |
+| v3i29 | 2026-12-12 07:39 | **85.23** | 76.1-90.9 | 95.86 | 0.802 | v3i27 + lost-sight key mix 0.5, sprint hold 1.5 s (covers Hunt), ADS raise settle 120 dps/0.2 s, far pitch noise 0.05/m from 20 m, roam pans 30 deg sigma 0.65 prior 0.6, roam pitch sd 4.2; build 12.12.26.7 |

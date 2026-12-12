@@ -216,6 +216,8 @@ namespace LR2.AI
         /// <summary>While sprinting the view follows this share of the (0.25 s smoothed) run-direction turn, as the player's
         /// mouse steering does (slope 0.40); 0 = off (a world-fixed view between pans).</summary>
         public float scanSprintSteerGain = 0f;
+        // v3i29: size range (deg) of one sprint-steer sub-movement; bot made 303 steer moves a minute vs the player's 215. 2.5 / 6 = old.
+        public float scanSteerStepMinDeg = 2.5f, scanSteerStepMaxDeg = 6f;
         /// <summary>Hold tremor: pitch amplitude as a share of yaw (player 4-12 Hz tracking RMS pitch/yaw ~0.77; the old fixed
         /// ratio 0.67). tremorAfterFlicks keeps the tremor on in combat right after a flick (the old code muted it 0.22 s).</summary>
         public float holdTremorPitchRatio = 0.667f;
@@ -252,12 +254,19 @@ namespace LR2.AI
         public float recoilCompMax = 0.96f;
         // extra crosshair height below the chest in hip fire past ~9 m (player tracks 1.4 deg low in hip, 0.4-0.8 in ADS)
         public float aimLowHipExtraDeg = 0f;
+        // 12-12 (v3i29): player err50 by range 15-25 / 25-40 / 40+ m = 2.91 / 4.14 / 6.97 deg; bot 2.40 / 2.49 / 2.32 (flat; |yaw| at 40+ m 5.25 vs 1.67).
+        [Tooltip("Tracking-sample noise SD (deg) added per metre of target range past trackNoiseFarStartM, yaw / pitch. 0 = old.")]
+        public float trackNoiseFarGainDegPerM = 0f;
+        public float trackPitchFarGainDegPerM = 0f;
+        public float trackNoiseFarStartM = 20f;
         // v3i07: share of pans that still sample the player's offset time shares when a threat is fresh (enemy seen < 3 s,
         // noise < 2 s); the rest keep the threat-weighted choice. Hunt and Investigate had looked along the path 65 % of the time.
         public float scanPriorUnderThreatProb = 0f;
         // size of the small look movements while sprinting, as a multiple of scanMicroAmp (player sprint view speed is
         // 30-150 deg/s 34 % of the time vs bots' 23 %, median 20 vs 11 deg/s)
         public float scanSprintMicroScale = 1f;
+        // v3i29: scale on the scan's AR(1) hand tremor while resting (no pan/correction running). Player zero-speed frames 51 % sprint / 29 % walk vs bot 3 % / 17 %. 1 = old.
+        public float scanSprintJitterScale = 1f, scanWalkJitterScale = 1f;
         // flick overshoots: smallest flick that can overshoot, and the overshoot size for flicks up to 18 deg as a share of
         // the flick (player overshoots 48 % of combat flicks, median 7 deg; bots 35 %, 4.7)
         public float overshootMinDeg = 5f;
@@ -277,6 +286,10 @@ namespace LR2.AI
         [Tooltip("Share of look-around pans that step from where the bot looks now (size from the player's pan sizes) " +
                  "instead of jumping to a fresh offset from the share table. 0 = old.")]
         public float scanPanStepProb = 0f;
+        // v3i29: multiplier on the corrective share (style 1, two sub-movements) of the pan style table, renormalised in the roll. Player multi-peak roam events 21 % vs bot 13 %. 1 = old.
+        public float panCorrectiveBoost = 1f;
+        // v3i29: step-pan share while sprinting; step pans pull sprint view offsets to 0-15 deg (51 % of time vs 32 % asked; view spread 10 vs 28 deg). -1 = use scanPanStepProb (old).
+        public float scanSprintPanStepProb = -1f;
         public float scanPanStepMedianDeg = 36f, scanPanStepSigma = 0.8f, scanPanStepPriorWeight = 1f;
         // v3i24: walking with an enemy out of view but recently seen (85 % of the player's walking time is within 3 s of a
         // sighting), the bot's Engage goal looked level at the last known spot: pitch p50 1.6-2.0 deg vs the player's 3.7-5.0.
@@ -313,6 +326,9 @@ namespace LR2.AI
         // v3i09: keep the Engage combat strafe this long after losing sight (player A/D-only 27 % of that time, bot 13 %;
         // W-only 22 % vs 41 %); 0 = off
         public float lostSightStrafeSec = 0f;
+        // v3i29 (sprint share 1-2 s after losing sight: bot .383 vs player .202; 0-0.5 s bot .088 vs .133, 0.5-1 s .239 vs .145): seconds after the target was last seen
+        // during which an Engage bot does not sprint. < 0 = old (0.75 s for the fitted playstyle, else 2.0 s).
+        public float sprintLostSightHoldSec = -1f;
         // v3i10: pre-fire, burst-pause and idle ADS only once the crosshair is within this many degrees of the target
         // (player: first shot a median 0.06 s after raising, 96 % of raises contain a shot; bot v3i09 0.23 s, 62 %); 0 = off
         public float adsMaxAimErrDeg = 0f;
@@ -377,6 +393,10 @@ namespace LR2.AI
         public float fightBackProb = 0f;              // per strafe segment in a visible fight: back off with S (0 = old)
         public float fightBackSideProb = 0.5f;        // a back-off segment that has a strafe side presses S+A/D (else S alone)
         public float fightStripStrafeProb = 0f;       // a stripped segment that would have been W alone strafes A/D instead
+        // v3i29 (lost-sight fwd 0-0.5 s .56 bot vs .34 player, 0.5-1 s .66 vs .47, 1-2 s .66 vs .55; W-only .275 vs .160, .352 vs .223, .369 vs .266): the fight key mix
+        // also shapes the lost-sight strafe (needs lostSightStrafeSec > 0). false = old (mix only while the target is visible).
+        public bool fightKeyMixLostSight = false;
+        public float fightFwdKeepProbLost = -1f;      // forward-keep threshold during the lost-sight strafe (< 0 = the same threshold as when visible: ADS one if aiming, else fightFwdKeepProb)
         // 12-11 (v3i21, detector features back / key_S): the bot taps S for 0.12-0.23 s (mostly S+A/D while roaming, when the
         // path runs behind-diagonal to the view) in 86 % of 10 s windows; the player presses S alone for 0.4-0.5 s in 52 %.
         [Tooltip("At the key snap: S goes down only after the move has wanted it this long; meanwhile the S is dropped " +
@@ -393,6 +413,13 @@ namespace LR2.AI
         [Tooltip("While the view turns faster than this (deg/s) the sights come down and no raise starts, unless the bot is " +
                  "firing at a visible enemy. 0 = old.")]
         public float adsTurnRateLimit = 0f;
+        // 12-12 (v3i29): sights-up frames at w>100 deg/s are 8.5x the player's; 42 % of them are within 0.3 s of a raise (player 16 %). adsTurnRateLimit exempts trackingTarget, so a raise during a flick to a visible target is not blocked. NOTE: v3i27_profile.json has adsTurnRateLimit and adsDropTurnDeg unset (0), so this is the only turn gate.
+        [Tooltip("A raise of the sights is held off while the view turns faster than this (deg/s), and for adsRaiseSettleSec after it falls. No tracking exemption; sights already up, a live burst, forceAds and peeks are never affected. 0 = old.")]
+        public float adsRaiseSettleRateDps = 0f;
+        public float adsRaiseSettleSec = 0.25f;
+        // 12-12 (v3i29): hip firing err50 at 0-15 / 15-30 / 30-50 m: player 4.55 / 3.00 / 3.42 vs bot 3.54 / 1.82 / 1.62; hip |pitch| 1.80 / 1.43 / 1.60 vs 0.85 / 0.96 / 0.92.
+        [Tooltip("Multiplier on the tracking-sample noise (yaw and pitch SD) while the sights are not up. 1 = old.")]
+        public float hipFireTrackNoiseScale = 1f;
         public float[] scanOffsetPriorSprint = { 0.383f, 0.078f, 0.186f, 0.343f, 0.009f, 0.001f };
         public float[] scanOffsetPriorWalk = { 0.179f, 0.034f, 0.106f, 0.150f, 0.032f, 0.124f, 0.233f, 0.013f, 0.015f, 0.019f, 0.010f, 0.084f };
 

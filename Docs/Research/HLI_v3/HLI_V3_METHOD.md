@@ -1111,6 +1111,66 @@ Turn speed (`w90`, `hi_band`) is still unmapped and gets its own agent after the
 - The detector reads different things in each run: v3i28's top features are `spr_w50`, `trk_still`, `key_S` (bot 0.015 vs 0), `w90` and `ammo_mean`.
 - **Shipped:** `Data/Profiles/human_behavior_fit.json` = v3i27. The recorded TOKEY FIT bots for the Turing study are now the v3i27 bench matches (`Data/Logs/BotRecordings/TOKEYFIT_v3i27`, replacing `TOKEYFIT_v3i22`). The play build is rebuilt as `12.12.26.6`. v3i27 uses the v3i24 step-pan knobs, which the old play build `12.11.26.8` did not have.
 
+### Turn speed: where the fast frames are (12-12 07:10, turn-speed map)
+
+Workflow `wf_441ab085-b8c` was resumed after the usage-limit reset. The turn-speed map ran then, on the v3i24 + v3i26 benches against the player's 37 lives, at the 40 Hz grid. The critic returned an empty plan, so patch design was rerun as `wf_4e1c4a18-a45`.
+
+The bot turns faster than 100 deg/s in 15.8 % of frames vs the player's 12.6 %. That is about 12 deg/s of `w90` per percentage point. The extra 3.2 points are:
+
+| Where | Player | Bot |
+|---|---|---|
+| Roaming on foot (pans) | 6.00 % | 7.14 % |
+| Roaming sprint | 2.90 % | 3.56 % |
+| Enemy in view, crosshair within 45 deg | 3.28 % | 3.98 % |
+| Sights up, no enemy | 0.03 % | 0.36 % |
+
+- **Pans are too many and too big, not too fast.** Peak speed and duration at each pan size match the player (0.87-1.05x). Roaming pans: 24 vs 20 a minute, size p50 49 vs 44 deg, 1414 vs 1093 yaw deg a minute. 1-3 s after a sighting the bot turns 4111 deg a minute vs 2246, with 19 vs 8 pans over 80 deg. Neither the v3i25 gap change nor step pans fixed that.
+- **Fast turns with the sights up:** 32.4 vs 3.8 frames a minute (8.5x). 42 % of them come within 0.3 s of a raise. The v3i23 drop rule exempts a visible target, so a raise during a flick onto a new target still happens.
+- **`hi_band` is low because the pan band is strong, not because jitter is missing.** Power at 4-12 Hz equals the player's; at 0.5-4 Hz it is 1.3-1.5x the player's. The texture also differs:
+  - between moves the player's mouse is exactly still (29 % of walking and 51 % of sprinting frames at zero speed, vs the bot's 17 % and 3 %), while the bot keeps a constant rest tremor;
+  - the player's pans and flicks are more often two-part (multi-peak 21 % / 27 % vs 13 % / 16 %).
+- Ruled out: pan peak speed, fight flick rate and size, look-behind rate (10.2 vs 10.6 a minute), pan reversals.
+
+### v3i29 knobs: keys after sight is lost, fewer roam pans, a pause before raising sights (12-12 07:25, Claude claude-opus-5-5)
+
+Designed in workflow `wf_4e1c4a18-a45` (designers and adversarial verifiers on the session model, claude-opus-5-5). The diff was then reviewed in `wf_619dc7c8-293` (the same model). Every new knob's default keeps the old behaviour and the old random draw order.
+
+| Knob | v3i29 | Gap it targets |
+|---|---|---|
+| `fightKeyMixLostSight`, `fightFwdKeepProbLost` | true, 0.5 | forward share 0-2 s after sight is lost (bot .56-.66, player .34-.55) |
+| `sprintLostSightHoldSec` | 1.5 | sprint 1-2 s after a loss (bot .38, player .20) |
+| `adsRaiseSettleRateDps`, `adsRaiseSettleSec` | 120, 0.20 | fast turns with the sights up (8.5x the player) |
+| `trackPitchFarGainDegPerM`, `trackNoiseFarStartM` | 0.05, 20 | aim error beyond 40 m (bot 2.3, player 7.0 deg) |
+| `scanPanStepMedianDeg`, `scanPanStepSigma`, `scanPanStepPriorWeight` | 30, 0.65, 0.6 (was 36, 0.8, 1.0) | roam pans too many and too big |
+| `scanPitchSdDeg` | 4.2 (was 3.0) | roam pitch spread (bot 3.2-4.2, player 7.3) |
+
+New knobs left at their defaults for v3i30: `scanSprintJitterScale`, `scanWalkJitterScale`, `scanSteerStepMinDeg`/`MaxDeg`, `scanSprintPanStepProb`, `panCorrectiveBoost`, `trackNoiseFarGainDegPerM` (yaw), `hipFireTrackNoiseScale`.
+
+What the review found and what was changed:
+- **The brain leaves Engage 0.7 s after sight is lost** (`TacticalBotBrain`, Hunt takes over). The sprint hold was written for Engage only, so it did nothing past 0.7 s. Fixed: when `sprintLostSightHoldSec` is set, the hold also covers Hunt. The old `lostSightStrafeSec` 2.0 is in effect capped at 0.7 s for the same reason.
+- **The lost-sight key mix also stops at 0.7 s** for the same reason. Left as is for v3i29; if the 1-2 s forward share does not move, v3i30 extends it.
+- **The settle pause blocked a raise for an imminent shot.** Fixed: a raise inside the pre-fire window is never held back.
+
+Ship rule (set before the run): replicate once. Ship only if the two-run mean beats 85.2 and AUC is 0.80 or lower. Window-median targets: `fwd` 0.43 or lower, `key_AD` 0.52 or higher, `w90` 125-130, `hi_band` 0.13 or higher, `pitch_sd` 3.2-3.4, no new gate hits.
+
+### v3i29 result (12-12 07:39): 85.23, level with the v3i27/v3i28 mean
+
+| | v3i27 | v3i28 | v3i29 | Player |
+|---|---|---|---|---|
+| HLI v3 | 87.39 | 82.96 | **85.23** (80 % interval 76.1-90.9) | about 96 |
+| Segment mean (p10) | 96.0 (92.3) | 93.2 (87.2) | 95.9 (93.5) | |
+| Detector AUC | 0.768 | 0.807 | 0.802 | |
+| fwd / key_W / key_AD / key_S | 0.464 / 0.222 / 0.496 / 0.016 | 0.438 / 0.212 / 0.548 / 0.015 | 0.341 / 0.165 / 0.592 / 0.031 | 0.380 / 0.165 / 0.564 / 0 |
+| err50 / trk_still / pitch_sd / pitch_mean | 3.07 / 0.198 / 2.80 / 3.01 | 3.13 / 0.202 / 3.11 / 2.94 | 3.04 / 0.189 / 3.14 / 3.41 | 4.48 / 0.183 / 3.65 / 3.56 |
+| spr_w50 / roam_w50 / w90 / w99 / hi_band | 19.5 / 20.6 / 138 / 441 / 0.122 | 23.2 / 19.7 / 138 / 423 / 0.142 | 25.5 / 20.6 / 142 / 455 / 0.135 | 27.3 / 21.0 / 114 / 395 / 0.179 |
+| fire / ammo_mean / look_move | 0.281 / 21.4 / 45.5 | 0.260 / 22.4 / 45.5 | 0.260 / 21.6 / 58.8 | 0.292 / 20.5 / 49.9 |
+
+- The key knobs worked: forward share 0.46 to 0.34 (now just under the player's 0.38), W share equals the player's, A/D share above it. But S presses doubled (0.031 vs the player's 0): the lost-sight key mix backs off with S.
+- `look_move` (the angle between where the bot looks and where it walks) overshot: 58.8 vs 49.9, from 45.5.
+- `spr_w50`, `pitch_sd` and `pitch_mean` moved toward the player. `w90` and `w99` did not: roam pans are a little smaller, but the fast frames come from elsewhere.
+- Segment mean 95.9 with the best p10 yet (93.5), no gate hits. The detector now leads with fire share, ammo, aim error, pitch spread and `w90`.
+- Per the ship rule, **v3i30 re-runs this profile unchanged**. v3i29 ships only if the two-run mean beats 85.2 with AUC 0.80 or lower.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
