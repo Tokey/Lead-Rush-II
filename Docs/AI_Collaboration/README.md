@@ -342,6 +342,8 @@ On Dec 10 at 16:50 the developer asked for HLI v3: every behaviour domain, calib
 | v3i33 | 77.64 | tremor by range (far fixed, close backfired), slower sprint pans (w90 119, but spr_w50 19.5); build 12.12.26.8 |
 | v3i34 | 76.74 | close tremor knobs off: tremor by range matches, but fast-target runs gate three segments |
 | v3i35 | 82.65 | baseline: the shipped v3i27 profile on build 12.12.26.8; profile mean over three runs 84.3 |
+| v3i36 | 73.70 | candidate A (v3i27 + lost-sight key mix + strafe instead of standing + far pitch noise), run 1 |
+| v3i37 | 80.85 | candidate A, run 2: mean 77.3, rejected (fire share .218, fewer re-contacts) |
 
 25 runs in about 29.6 hours to 12-11 23:27, then v3i26 on 12-12, with a 12.7 h break overnight (02:01 to 14:44). The score rose from 30.5 to 80.8. The target is 90. v3i21 and v3i22 have segment means of 94.1 and 93.3, so the detector now caps the score. Its top tell moved from forward-key share (the bot held W 31 % of fight time with sights up, the player 8 %) to the S key, then to turn speed (w90), pitch and fire share. v3i22 added the player's pan curves (80.77, the same as v3i21 within noise). v3i23 (76.41) took the sights down for big turns as the player does, but the bot still raises them mid-turn and its pans stayed too big. v3i24 (79.92) fixed the view pitch and had the lowest detector AUC yet (0.835). v3i16, v3i18 and v3i19 lost to the plausibility gate or a slowed term. v3i17 and v3i20 each dropped one change to confirm the cause. The bench is noisy: an 80 % interval is about +/-10 points wide, so small gains are not trusted until they repeat.
 

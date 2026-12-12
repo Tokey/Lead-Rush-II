@@ -1306,6 +1306,23 @@ v3i34 is v3i33 with the close-range tremor knobs back at their defaults, far tre
 - **New rule:** a candidate needs two runs, and ships only if its mean beats the baseline mean.
 - First candidate: **A** = v3i27 plus only the two key fixes that moved detector features (lost-sight key mix 0.5, strafe instead of standing 0.8 at the current threshold) and far pitch noise. It is run twice, as v3i36 and v3i37.
 
+### v3i36 / v3i37 (12-12 09:27): candidate A, twice: 73.70 and 80.85, rejected
+
+Candidate A = v3i27 + the lost-sight key mix (0.5) + strafe instead of standing (0.8, at the current threshold) + far pitch noise.
+
+| | Player | v3i27 profile (v3i27 / v3i28 / v3i35) | v3i36 | v3i37 |
+|---|---|---|---|---|
+| HLI v3 (segments, AUC) | about 96 | 87.39 / 82.96 / 82.65 (mean 84.3) | 73.70 (84.1, 0.842) | 80.85 (95.5, 0.858) |
+| fwd / key_none-ish (key_S) | .380 / (0) | .46 / .44 / .45 (.016-.025) | .398 (.015) | .405 (.050) |
+| fire / ammo_mean | .292 / 20.5 | .281 / .260 / .235 ; 21.4-22.5 | .218 / 22.8 | .218 / 22.0 |
+| w90 / spr_w50 / hi_band | 114 / 27.3 / .179 | 138 / 138 / 152 ; 19.5-23.2 | 152 / 21.3 / .127 | 155 / 22.8 / .137 |
+
+- **Mean 77.3, below the baseline's 84.3, so candidate A is rejected.**
+- The keys moved toward the player: forward share 0.40 vs 0.45.
+- Fire share fell to 0.218 in both runs. That is the exposure cost seen with the sprint hold: after a loss, the bot strafes instead of pushing toward the last seen spot, so it re-contacts less.
+- v3i36 lost 11 segment points to look-around gates (`A_psd_slope` down to -4.7, `A_hi_band`, `B_strafe_iri_cv`) on maps 3 and 4, although no look knob changed. Bench noise is as large as the effects.
+- **Next:** workflow `wf_669db6e7-315` (five agents on claude-opus-5-5) pools the windows of all twelve clean runs to estimate each knob family's effect against the noise floor. It also maps the persistent gaps: `w90`, `spr_w50`, `hi_band`, fire share, `ammo_mean`, `err50`.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
