@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i27`, scored **87.39** (80 % interval 79.2-92.6, detector AUC 0.768). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 96.01, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i28`, scored **82.96** (80 % interval 73.4-88.8, detector AUC 0.807). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 93.25, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -37,3 +37,4 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i25 | 2026-12-11 23:27 | **78.72** | 68.4-85.1 | 90.2 | 0.835 | v3i24 + scanPriorUnderThreatProb 0.6, scanInterPanMedianSec 0.62, scanSprintRestScale 0.24 (profile only on bench 12.11.26.10; editor open) |
 | v3i26 | 2026-12-12 00:57 | **78.77** | 66.8-85.3 | 92.73 | 0.859 | v3i24 + fire: reloadWhileVisibleProb 0.15, burstPauseSec 0.25, triggerReleaseLagSec 0.26 |
 | v3i27 | 2026-12-12 05:23 | **87.39** | 79.2-92.6 | 96.01 | 0.768 | v3i26 + keys (no-forward fire past 20 m, hysteresis 12), tracking (pitch spread, vel match 0.7, shorter still holds), look offsets (sprint diagonal, walk strafe) |
+| v3i28 | 2026-12-12 05:33 | **82.96** | 73.4-88.8 | 93.25 | 0.807 | replicate of v3i27 (same profile) |

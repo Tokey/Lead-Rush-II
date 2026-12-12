@@ -7,7 +7,7 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
 ![Lead Rush II — Main Menu & Tactical Recon](Docs/Media/main_menu_hero.png)
 
 <!-- HLI3:BEGIN -->
-**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i27`, scored **87.39** (80 % interval 79.2-92.6, detector AUC 0.768). The best so far is **87.39** (`v3i27`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
+**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i28`, scored **82.96** (80 % interval 73.4-88.8, detector AUC 0.807). The best so far is **87.39** (`v3i27`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
 **Latest (`2026-12-12`, `12.12.26.5`):**
@@ -19,6 +19,8 @@ Tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.
   - fixed graphics presets: `HIGH` used to run the cheapest level.
   
   See [Lighting](Docs/LIGHTING.md). HLI benches stay pinned to the old rendering, so scores remain comparable.
+  Frame cost on an RTX 3080 (Saltworks, 1280x720): High Fidelity 85 fps without ray tracing, 40 fps with it. A saved `RAY TRACING` = on now really applies, so turn it off for full frame rate.
+- **Shipped bot profile `v3i27`** (HLI 87.39, replicate 82.96): play build `12.12.26.6` plays it, and its bench matches are the recorded TOKEY FIT bots for the Turing study.
 
 **Earlier (`2026-12-11`, `12.11.26.8`):**
 - **Human-likeness went from 30.5 to 80.6 in two days.** HLI v3 benches the bots in the built player. 16 runs on 12-11 (`v3i07` to `v3i22`) took the `TOKEY FIT` bot from 68.9 (`v3i06`, 12-10 night) to **80.77** (segment mean 93.3, detector AUC 0.839; target 90, the player's own held-out matches about 96). The shipped `human_behavior_fit.json` is now `v3i22`. The detector term caps the score now. This supersedes the HLI v2 numbers below.

@@ -47,6 +47,18 @@ Re-checked 12-12 00:30-00:40 on `12.12.26.3` to `12.12.26.5`:
 - Foundry and Deadsector, forced clear: the autumn sky is clear with its sun over the light; Deadsector's overcast HDRI is grey.
 - Foundry, Saltworks and Deadsector, forced thunderstorm: the HDRI sky goes dark and the clouds close over it, the same mood as the physical storm (cooler, where the physical one is sepia). 0 exceptions.
 
+## Frame cost (12-12, play build `12.12.26.6`)
+
+30 s Saltworks matches, 4 bots, RTX 3080, 1280x720 windowed, frame times from the Ticks log:
+
+| Setting | Average frame | p95 | FPS |
+|---|---|---|---|
+| High Fidelity, DXR off (screen-space GI) | 11.7 ms | 15 ms | 85 |
+| Balanced | 11.6 ms | 15 ms | 86 |
+| High Fidelity, DXR on (ray-traced GI, reflections, AO, sun shadows) | 25.2 ms | 31 ms | 40 |
+
+Ray tracing costs about 13.5 ms a frame on this card. Before B213 the `HIGH` preset silently ran the cheapest level, so a saved `RAY TRACING` = on did nothing. From `12.12.26.2` on it applies. Turn `RAY TRACING (DXR)` off in Settings for full frame rate.
+
 ## The HLI bench is pinned to the old rendering
 
 `run_hli3_iteration.ps1` passes `-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical -lr2NoPoses`. That is exactly what the benches ran before. Keep it fixed between iterations so the frame-time and bot terms stay comparable. All switches: [TOOLING.md](TOOLING.md#graphics-pins-lighting-shots-and-replay-checks-b212-b213-12-12).

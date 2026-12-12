@@ -1099,6 +1099,18 @@ Turn speed (`w90`, `hi_band`) is still unmapped and gets its own agent after the
 - **v3i28 re-runs the v3i27 profile unchanged** before it is shipped.
 - Detector top: `pitch_sd`, `hi_band`, `spr_w50`, `ammo_mean`, `w90`.
 
+### v3i28 (12-12 05:33): the v3i27 profile again, 82.96; v3i27 ships
+
+| | v3i27 | v3i28 (same profile) | Mean |
+|---|---|---|---|
+| HLI v3 | 87.39 | 82.96 (80 % interval 73.4-88.8) | 85.2 |
+| Segment mean (p10) | 96.0 (92.3) | 93.2 (87.2) | 94.6 |
+| Detector AUC | 0.768 | 0.807 | 0.79 |
+
+- Both runs beat every earlier profile (v3i22 80.77, v3i26 78.77). So the gain is real, about 85 rather than 87. Two runs of one profile differ by 4.4 points, inside the bench interval.
+- The detector reads different things in each run: v3i28's top features are `spr_w50`, `trk_still`, `key_S` (bot 0.015 vs 0), `w90` and `ammo_mean`.
+- **Shipped:** `Data/Profiles/human_behavior_fit.json` = v3i27. The recorded TOKEY FIT bots for the Turing study are now the v3i27 bench matches (`Data/Logs/BotRecordings/TOKEYFIT_v3i27`, replacing `TOKEYFIT_v3i22`). The play build is rebuilt as `12.12.26.6`. v3i27 uses the v3i24 step-pan knobs, which the old play build `12.11.26.8` did not have.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
