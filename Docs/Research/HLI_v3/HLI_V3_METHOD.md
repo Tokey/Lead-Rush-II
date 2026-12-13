@@ -1449,6 +1449,15 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 
 **Next: drift 18 deg (profile only, same build)**, to find the point where the detector gain is kept without the dwell tail.
 
+### v3i52 / v3i53 (12-13 16:22): candidate H2 (walking re-pan drift 18 deg), 78.45 and 81.41, rejected
+
+**Candidate H2 = B (v3i38) + drift 18 deg**, profile only on build `12.13.26.1`.
+- The runs scored **78.45** (AUC 0.860) and **81.41** (AUC 0.836), a mean of 79.9, under the 84.3 baseline. Rejected. Lowest sample rates 79.1 and 81.3 Hz, so both runs count.
+- The segments recovered (92.4 and 93.9) and `A_dwell90` left the top tells, but the detector AUC went back up to B's range. `w90` stayed at 149 (player 114).
+- So the drift knob trades one tell for the other: 22 deg lowers the detector but leaves long holds; 18 deg keeps the holds normal and the detector finds the turns again.
+
+**Next: H3 = H (drift 22) + `scanHoldProb` 0.10 -> 0.05** (profile only): fewer of the 3x-long rests, aimed at the dwell tail that H created.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

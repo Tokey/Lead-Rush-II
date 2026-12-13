@@ -2,7 +2,7 @@
 
 HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
-**Now:** the latest run, `v3i51`, scored **80.69** (80 % interval 71.8-87.5, detector AUC 0.777). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 88.02, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Now:** the latest run, `v3i53`, scored **81.41** (80 % interval 71.0-87.6, detector AUC 0.836). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 93.92, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))
@@ -61,3 +61,5 @@ HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Toke
 | v3i49 | 2026-12-12 16:42 | **82.75** | 73.3-88.8 | 93.01 | 0.807 | candidate G: F (B + real-sprint pan pacing) + engageHeardLookSkipFrac 0.5 (skip half of heard-only Engage looks, own sight > 1.5 s ago); build 12.12.26.12 |
 | v3i50 | 2026-12-13 16:00 | **81.27** | 71.7-88.1 | 89.6 | 0.789 | candidate H: B (v3i38) + scanWalkRepanDriftDeg 22 (walking re-pan drift threshold 15 -> 22 deg); build 12.13.26.1 (also first muted bench build) |
 | v3i51 | 2026-12-13 16:00 | **80.69** | 71.8-87.5 | 88.02 | 0.777 | candidate H: B (v3i38) + scanWalkRepanDriftDeg 22 (walking re-pan drift threshold 15 -> 22 deg); build 12.13.26.1 (also first muted bench build) |
+| v3i52 | 2026-12-13 16:11 | **78.45** | 66.5-84.9 | 92.4 | 0.86 | candidate H2: B (v3i38) + scanWalkRepanDriftDeg 18 (walking re-pan drift 15 -> 18 deg); profile only on build 12.13.26.1 |
+| v3i53 | 2026-12-13 16:20 | **81.41** | 71.0-87.6 | 93.92 | 0.836 | candidate H2: B (v3i38) + scanWalkRepanDriftDeg 18 (walking re-pan drift 15 -> 18 deg); profile only on build 12.13.26.1 |
