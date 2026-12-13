@@ -148,6 +148,7 @@ Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai
 | `-lr2RecordTelemetry`, `-lr2TelemetryOut <dir>` | Enables zero-stutter 20/30/60 Hz `schemaVersion=3` (61-column `Ticks_*.csv`, symmetric FOV gate, discrete `DAMAGE_TAKEN`/`DEATH`/`RELOAD_END`/`JUMP` events, `Meta_*.json` w/ `measuredSampleHz` & `inputSettings`) telemetry recording outside the Experiments tab or redirects output directory |
 | `-lr2BotDebugHud [0\|1\|2]` | Session-only override (`BotDebugHudCliOverride`, not saved) for the bot debug HUD: `0` Off, `1` Followed bot (also the flag alone), `2` All bots with overhead badges; `F3` or **SETTINGS > GAMEPLAY > AI DEBUG HUD** still cycle it. See [Bot debug HUD](#bot-debug-hud-ai-vs-ai-b181) |
 | `-lr2NoCaptures`, `-lr2QuitOnDone` | HLI v3 bench switches (12-10): skip every screenshot burst (each full-window PNG, about 8 MB, stalls frames while the bots are measured) and quit when the bench ends. Used with `-lr2AimBench` by `Tools/run_hli3_iteration.ps1`. The editor batch build takes `-lr2BuildOut "<folder>/Lead Rush II.exe"` to build into the play folder or the bench copy |
+| `-lr2Mute` | Silent run (12-13, user: "when testing in bg no sound"): master volume 0 from startup (`LR2Settings.MuteForRun`). Any `-lr2AimBench` run and every batch-mode run are muted even without it; `Tools/run_hli3_iteration.ps1` passes it. Builds from 12.13.26.1 on |
 
 ## Tuning ADS sway (Kinemation animator layers)
 

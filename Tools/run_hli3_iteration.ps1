@@ -89,7 +89,7 @@ foreach ($map in $Maps) {
     $args = "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
         "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
         "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
-        "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses " +
+        "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses -lr2Mute " +
         "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical " +
         "-logFile `"$out\player.log`""
     $t0 = Get-Date

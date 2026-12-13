@@ -337,6 +337,10 @@ namespace LR2.AI
         // time the sprint gap would have given. false = old behaviour exactly (same Random/Gauss order).
         public bool scanGapNeedsActualSprint = false;
         public float scanSprintGraceSec = 0.4f;
+        // candidate H (12-13): while walking (not sprint-scanning), a new look-around pan starts once the view has drifted
+        // this far from the held look point. 15 = old behaviour exactly. G showed the walking-turn surplus comes from how
+        // readily the bot re-aims when its look target moves, not from where it looks.
+        public float scanWalkRepanDriftDeg = 15f;
         // review 12-12: the v3i25 threat bearing as an extra step-pan candidate (under a fresh threat) ran without a knob, so a
         // profile scored before it would behave differently. Off = old (v3i25 and earlier as scored).
         [Tooltip("With a fresh threat, the enemy's bearing is also a step-pan candidate (one pan can reach it). Off = old.")]

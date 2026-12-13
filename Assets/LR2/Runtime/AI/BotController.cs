@@ -2607,7 +2607,7 @@ namespace LR2.AI
                 }
                 else if (now >= _scanNextPanAt || offNow > maxOff + 5f
                          || (offNow > 120f && now >= _scanBehindHoldUntil && fit.scanOffsetPriorWeight <= 0f) // the prior allows backing up
-                         || Mathf.Abs(Mathf.DeltaAngle(curYaw, lookYaw)) > 15f)
+                         || Mathf.Abs(Mathf.DeltaAngle(curYaw, lookYaw)) > (sprintScan ? 15f : Mathf.Clamp(fit.scanWalkRepanDriftDeg, 5f, 90f)))
                 {
                     float goalYaw = ChooseScanPanYaw(fit, eye, curYaw, sprintScan, now, out float sight, out bool behind);
                     _scanPriorHadPath = hasPathDir;

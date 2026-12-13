@@ -1436,6 +1436,19 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 - The best pooled detector AUCs are F at 0.858 and B at 0.863. The base is 0.876.
 - Turn-speed tells (`w90`, `hi_band`, `spr_w50`) lead the detector in every family.
 
+### v3i50 / v3i51 (12-13 16:00): candidate H (walking re-pan drift 15 -> 22 deg), 81.27 and 80.69, rejected; lowest detector AUC yet
+
+**Patch H, build `12.13.26.1`.** G showed that the walking-turn surplus comes from how readily the bot re-aims when its look target moves. While walking, a new look-around pan started whenever the view drifted more than a fixed 15 deg from the held look point. That limit is now the knob `scanWalkRepanDriftDeg` (default 15 = old behaviour, no extra random draws; sprint scanning keeps 15).
+- This build is also the first muted bench build: `-lr2Mute`, any `-lr2AimBench` run and batch mode set the master volume to 0 (user 12-13: background tests make no sound).
+
+**Candidate H = B (v3i38) + drift 22 deg.**
+- The runs scored **81.27** (AUC 0.789) and **80.69** (AUC 0.777), a mean of 81.0, under the 84.3 baseline. Rejected.
+- Both detector AUCs are the lowest of any run (B 0.753 / 0.841, F 0.830 / 0.842). The two runs also agree closely, unlike most earlier pairs.
+- The segment mean fell instead (89.6 and 88.0; B 94.4 and 90.8). `A_dwell90` became a top tell in v3i50: with fewer re-pans the bot now holds one view too long.
+- `w90` stayed high (138 and 155 vs the player's 114). Fewer re-pans did not make the remaining pans slower.
+
+**Next: drift 18 deg (profile only, same build)**, to find the point where the detector gain is kept without the dwell tail.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

@@ -167,7 +167,28 @@ namespace LR2.Core
             }
             QualitySettings.vSyncCount = VSync ? 1 : 0;
             Application.targetFrameRate = FrameRateLimit > 0 ? FrameRateLimit : -1;
-            AudioListener.volume = MasterVolume;
+            AudioListener.volume = MuteForRun ? 0f : MasterVolume;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void MuteAtStartup() { if (MuteForRun) AudioListener.volume = 0f; }
+
+        static int _muteForRun = -1;
+        /// <summary>Background test runs make no sound (user 12-13): -lr2Mute, any -lr2AimBench run, or batch mode.</summary>
+        public static bool MuteForRun
+        {
+            get
+            {
+                if (_muteForRun < 0)
+                {
+                    bool mute = Application.isBatchMode;
+                    foreach (var a in System.Environment.GetCommandLineArgs())
+                        if (string.Equals(a, "-lr2Mute", System.StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(a, "-lr2AimBench", System.StringComparison.OrdinalIgnoreCase)) { mute = true; break; }
+                    _muteForRun = mute ? 1 : 0;
+                }
+                return _muteForRun == 1;
+            }
         }
 
         public static void ResetToDefaults()
