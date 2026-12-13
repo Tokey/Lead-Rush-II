@@ -1458,6 +1458,15 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 
 **Next: H3 = H (drift 22) + `scanHoldProb` 0.10 -> 0.05** (profile only): fewer of the 3x-long rests, aimed at the dwell tail that H created.
 
+### v3i54 / v3i55 (12-13 16:42): candidate H3 (H + fewer long rests), 78.58 and 75.42, rejected; H's low AUC was noise
+
+**Candidate H3 = H (B v3i38 + drift 22 deg) + `scanHoldProb` 0.10 -> 0.05**, profile only on build `12.13.26.1`.
+- The runs scored **78.58** (AUC 0.865) and **75.42** (AUC 0.846), a mean of 77.0, under the 84.3 baseline. Rejected. Lowest sample rates 86.2 and 78.7 Hz.
+- The detector AUC went back up to 0.85-0.87 with the same drift as H (0.78-0.79), so H's low AUC pair was run-to-run noise, not the drift knob.
+- `w90` stayed at 145-154 (player 114). The top tells are flick kinematics again (`D_ttp_sd`, `D_subs_mean`, z -1.5 to -1.7) and `M_burst_ads` in v3i55.
+
+**Next:** the bench pauses for the map overhaul (B214: a visual-only reskin of all four maps, guarded by a gameplay fingerprint). After it, the v3i27 profile is re-run twice on the new bench build as the new baseline before any further candidate.
+
 ## How much play does a playstyle profile need?
 
 Future players will record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches: build the reference and its calibration from k random matches, score the rest, and repeat 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
