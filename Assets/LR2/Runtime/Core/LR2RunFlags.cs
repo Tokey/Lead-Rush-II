@@ -26,6 +26,20 @@ namespace LR2.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { _parsed = false; _automationFlag = null; }
 
+#if !UNITY_EDITOR
+        /// <summary>
+        /// A scripted run must not stop when its window loses focus: the project setting runInBackground is 0 (the game
+        /// pauses on alt-tab for players), and on 12-14 a bench map stalled for 7 minutes because the developer clicked
+        /// another window (v3i56, TestRange: no telemetry). Player builds only: in the editor this property writes the
+        /// project setting itself.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void KeepScriptedRunsAlive()
+        {
+            if (IsAutomatedRun) Application.runInBackground = true;
+        }
+#endif
+
         /// <summary>The first automation flag on the command line, "batchmode", or null for a person playing.</summary>
         public static string AutomationReason
         {

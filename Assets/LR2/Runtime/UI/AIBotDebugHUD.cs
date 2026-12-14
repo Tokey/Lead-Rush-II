@@ -87,6 +87,9 @@ namespace LR2.UI
         private TMP_Text _rightText;
         private GameObject _inputsPanelGo;
         private RectTransform _inputsPanelRt;
+        private float _inputsPanelWidth = 720f;
+        private const float MouseWidgetWidth = 190f;
+        private const float MouseWidgetGap = 10f;
         private TMP_Text _inputsReadoutText;
         private readonly Image[] _keyBg = new Image[KeycapCount];
         private readonly TMP_Text[] _keyTxt = new TMP_Text[KeycapCount];
@@ -1035,7 +1038,8 @@ namespace LR2.UI
             _inputsReadoutText.fontSizeMin = 9.5f;
             _inputsReadoutText.fontSizeMax = 11.8f;
 
-            float x = 29f;
+            float x = 14f; // same left margin as the readout line
+            float rowRight = x;
             for (int i = 0; i < KeycapCount; i++)
             {
                 float w = KeycapWidths[i];
@@ -1070,9 +1074,16 @@ namespace LR2.UI
                 lTxt.text = KeycapLabels[i];
                 _keyTxt[i] = lTxt;
 
+                rowRight = x + w;
                 x += w + 5f;
                 if (i == 3 || i == 5 || i == 10 || i == 12) x += 6f;
             }
+            // The panel ends 14 px after the last keycap (it was a fixed 720 px, which left a dead strip on the right), and
+            // the key strip plus the mouse widget stay centred as one group.
+            _inputsPanelWidth = rowRight + 14f;
+            _inputsPanelRt.sizeDelta = new Vector2(_inputsPanelWidth, 66f);
+            _inputsPanelRt.anchoredPosition = new Vector2(showMouseWidget ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f : 0f, 48f);
+            _inputsReadoutText.rectTransform.sizeDelta = new Vector2(_inputsPanelWidth - 28f, 20f);
             _appliedKeyMask = 0;
         }
 
@@ -1100,8 +1111,9 @@ namespace LR2.UI
             var rt = (RectTransform)go.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0f, 0f);
-            rt.anchoredPosition = new Vector2(370f, 48f); // right of the 720 px key strip (centred)
-            rt.sizeDelta = new Vector2(190f, 66f);
+            // right of the key strip: strip centre is at -(gap + width) / 2, so its right edge is at (strip - gap - width) / 2
+            rt.anchoredPosition = new Vector2((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap, 48f);
+            rt.sizeDelta = new Vector2(MouseWidgetWidth, 66f);
             var bg = go.GetComponent<Image>();
             bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
             bg.raycastTarget = false;

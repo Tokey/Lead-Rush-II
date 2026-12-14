@@ -268,7 +268,8 @@ namespace LR2.AI
             }
 
             // ---------------------------------------------------------- 3. engage visible / just-lost target
-            if (bb.target != null && (bb.targetVisible || bb.TimeSinceSeen < 0.7f))
+            // 12-14: a lost-sight settle (BotController.BeginLostSightSettle) keeps the fight goal, so the strafe runs instead of the hunt's run-in
+            if (bb.target != null && (bb.targetVisible || bb.TimeSinceSeen < 0.7f || (_bot != null && now < _bot.LostSightNoFwdUntil)))
             {
                 // Reloading in the open: break line of sight if cover is close.
                 if (bb.isReloading && d != null && Random.value < d.useCoverChance
@@ -488,7 +489,9 @@ namespace LR2.AI
             {
                 float due = _grenadeFollowupAt;
                 _grenadeFollowupAt = -1f;
-                if (now - due < 2.5f && (bb.targetVisible || bb.TimeSinceSeen <= 7.5f))
+                // L: no second throw while still shooting at an enemy in view (the player's follow-ups come out of fights)
+                bool midFight = bb.targetVisible && _bot.TimeSinceLastShot < 0.5f && fit.grenadeFiringScale < 1f;
+                if (!midFight && now - due < 2.5f && (bb.targetVisible || bb.TimeSinceSeen <= 7.5f))
                 {
                     QueueFrag(bb, ref intent, d, "Frag: follow-up");
                     return;
@@ -508,6 +511,15 @@ namespace LR2.AI
             const float checkDt = 0.45f;
             float pCheck = Mathf.Clamp01((checkDt * 2.85f) / Mathf.Max(2.1f, meanInterval));
             pCheck = Mathf.Clamp01(pCheck * (openEngageThrow ? fit.grenadeVisibleThrowScale : fit.grenadeHiddenThrowScale));
+            // 12-14: the player seldom throws while still shooting at an enemy in view; the throws come 0.5-1.5 s after the last
+            // shot and in the first 3 s after the enemy leaves view (rates in HumanBehaviorProfile)
+            float sinceShot = _bot.TimeSinceLastShot;
+            float stateScale = 1f;
+            if (bb.targetVisible) stateScale = sinceShot < 0.5f ? fit.grenadeFiringScale : (sinceShot < 1.5f ? fit.grenadeAfterShotScale : 1f);
+            else if (bb.TimeSinceSeen < 1f) stateScale = fit.grenadeLostFreshScale;
+            else if (bb.TimeSinceSeen < 3f) stateScale = fit.grenadeLostScale;
+            if (_bot.Soldier.IsSprinting) stateScale *= fit.grenadeSprintScale;   // K: the player seldom decides a throw at a sprint
+            pCheck = Mathf.Clamp01(pCheck * stateScale);
             if (Random.value < pCheck)
             {
                 QueueFrag(bb, ref intent, d, flushCover ? "Frag: flush cover" : "Frag: pressure lane");

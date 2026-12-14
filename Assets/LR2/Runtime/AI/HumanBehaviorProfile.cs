@@ -274,6 +274,14 @@ namespace LR2.AI
         [Tooltip("Scale on the tracking noise SD at range 0, easing to 1 at trackNearNoiseM. 1 = old.")]
         public float trackNearNoiseScale = 1f;
         public float trackNearNoiseM = 15f;
+        [Tooltip("M: scale on the tracking re-aim interval at range 0, easing to 1 at trackNearNoiseM. 1 = old.")]
+        public float trackNearReaimMult = 1f;
+        [Tooltip("M: aim error (deg) that forces an immediate tracking re-aim at range 0, easing to 8.5 at trackNearNoiseM. 8.5 = old.")]
+        public float trackNearResampleErrDeg = 8.5f;
+        [Tooltip("N: added to the combat flick trigger per deg/s of tracking pursuit rate (s). 0 = old fixed 5.2 deg.")]
+        public float flickTrigPerDegS = 0f;
+        [Tooltip("N: after a flick on a moving target (pursuit over 8 deg/s) the view keeps the pursuit rate, with no still hold. false = old.")]
+        public bool postFlickKeepPursuit = false;
         [Tooltip("Scale on hold tremor and impulse amplitude with a target in view, ramping in between holdTremorFarStartM and holdTremorFarFullM. 1 = old.")]
         public float holdTremorFarMult = 1f;
         public float holdTremorFarStartM = 12f;
@@ -385,6 +393,30 @@ namespace LR2.AI
         public float postKillHoldFix = 0f;            // 1: only a NEW enemy in view ends the post-kill hold (not a remembered / heard one)
         public float postKillHoldNoTargetMin = 0f;    // >0: with no new enemy in view, hold the killing lane min..max s
         public float postKillHoldNoTargetMax = 0f;
+        // 12-14 spawn orientation. Player, 180 respawns with no enemy in view (nda4 + 2aiA): first turn at p25/50/75
+        // 0.38/0.43/0.47 s, first step at 0.62/0.70/0.80 s, view still 73 % of the first 0.5 s. Bots (v3i53-v3i55) turned at
+        // 0.15 s and stepped at 0.25 s. 0 = old behaviour.
+        public float spawnLookDelayMean = 0f;         // >0: after a respawn with no threat, the view stays still this long (s; normal with the sd below)
+        public float spawnLookDelaySd = 0f;
+        public float spawnMoveAfterLookMean = 0f;     // movement, sprint and jump keys start this long after the view starts moving (s)
+        public float spawnMoveAfterLookSd = 0f;
+        // 12-14 (v3i57/v3i58 situation study): the player starts a sprint 0.43 s (p10) to 0.66 s (p25) after the last shot; the bot did
+        // at 0.15 / 0.30 s and carried the sprint flag in 21 % of the 0.4 s after a hip burst (player 3 %). Both > 0: sprint stays off for
+        // uniform(min, max) s after the last own shot, drawn once per burst. 0 = old (0.16 s).
+        public float sprintAfterShotMinSec = 0f;
+        public float sprintAfterShotMaxSec = 0f;
+        // 12-14: the enemy leaves view while the bot fires with the sights up. The player keeps the view on that spot (first move over
+        // 5 deg after 0.61 / 0.93 / 1.19 s, p25/50/75), keeps firing (80 % of the first 0.5 s, 39 % of the next), strafes or stands and
+        // presses forward 6 % / 15 % / 28 % / 44 % in the four half seconds after; the bot turned after 0.28 s and pressed forward 48-81 %.
+        public float lostSightAdsHoldMedianSec = 0f;  // > 0: the view stays on the last aim direction this long (lognormal median, s)
+        public float lostSightAdsHoldSigma = 0.45f;
+        public float lostSightAdsFireFrac = 0f;       // > 0: the burst keeps firing for this share of the hold (0.24-1.3 s) at the held spot
+        public float lostSightAdsFwdAfterMin = 0.4f;  // no forward key and no sprint until the hold ends plus uniform(min, max) s
+        public float lostSightAdsFwdAfterMax = 1.2f;
+        // 12-14: any other loss of sight. The player presses forward 21-35 % of the first 0.5 s (bot 59-61 %) and sprints 2-17 % (bot 38-42 %).
+        public float lostSightSettleProb = 0f;        // chance of a pause without forward key or sprint after sight is lost
+        public float lostSightSettleMinSec = 0.25f;   // its length, uniform(min, max) s
+        public float lostSightSettleMaxSec = 0.65f;
         public float occludedLookToRoute = 0f;        // 1: an off-combat look point behind a wall becomes the last corner of the
                                                       //    nav route toward it that the bot can see (where the enemy would come out)
         public float threatViaRouteCorner = 0f;       // 1: the scan's threat direction is that route corner, not the straight line
@@ -397,6 +429,17 @@ namespace LR2.AI
         public float grenadeMaxDistM = 30f;
         public float grenadeFollowupProb = 0f;        // chance a throw is followed by a second one 0.6-1.1 s later
         public float grenadeStopSec = 0f;             // stand (nearly) still this long from the throw decision
+        // 12-14 grenade timing by fight state (throws per minute spent in the state, player / bot v3i57+v3i58): enemy in view and own shot
+        // under 0.5 s ago 2.5 / 4.3 (at 12-30 m 2-3 / 6-10); in view, shot 0.5-1.5 s ago 12.9 / 5.2; out of view under 1 s 7.1 / 2.9;
+        // out of view 1-3 s 9.2 / 5.4. Multipliers on the throw chance of one check; 1 = old.
+        public float grenadeFiringScale = 1f;
+        public float grenadeAfterShotScale = 1f;
+        public float grenadeLostFreshScale = 1f;
+        public float grenadeLostScale = 1f;
+        public float grenadeSprintScale = 1f;     // 12-14 K: scale on the throw chance while sprinting (player: 2 % of throw decisions at a sprint)
+        public float postKillNoFwdProb = 0f;      // 12-14 K: after a kill with no new enemy in view, chance of a pause without forward key or sprint
+        public float postKillNoFwdMinSec = 0.4f;
+        public float postKillNoFwdMaxSec = 1.0f;
 
         // 12-11 (user: "the pan looks too perfect and smooth"): 3211 of the player's roaming pans against 1133 TOKEY FIT pans.
         // Same peak speed, size and duration, but the player has more corrective pans (22 vs 13 %, 10 % of small pans and

@@ -79,6 +79,8 @@ namespace LR2.AI
         public HumanBehaviorProfile ActiveProfile => ActiveFitProfile(Archetype == BotArchetype.DumbRobotic);
         public bool IsFlickingNow => _flickActive;
         public float TimeSinceLastTargetAcquire => Time.time - _lastTargetAcquireAt;
+        public float TimeSinceLastShot => Time.time - _lastShotFiredAt;
+        public float LostSightNoFwdUntil => _lostNoFwdUntil;
         public SoldierController Soldier { get; private set; }
         public Combatant Combatant { get; private set; }
         public NavMeshAgent Agent { get; private set; }
@@ -306,6 +308,11 @@ namespace LR2.AI
         // B206: roaming look-around ("scan") state, see HumanBehaviorProfile.scanLook
         private bool _scanActive, _scanMoving, _scanSplitPending;
         private float _scanMoveStart, _scanMoveDur, _scanFromYaw, _scanToYaw, _scanFromPitch, _scanToPitch, _scanMoveBow, _scanMoveSkew = 1f;
+        private float _spawnLookHoldUntil, _spawnMoveHoldUntil;   // 12-14 spawn orientation holds (0 = none)
+        private bool _spawnThreatFree;
+        private float _sprintAfterShotDelay = 0.16f;                       // 12-14 sprint stays off this long after the last own shot
+        private float _lostViewHoldUntil, _lostNoFwdUntil, _lostFireUntil, _postKillNoFwdUntil;  // 12-14 lost-sight settle (0 = none), see BeginLostSightSettle
+        private Vector3 _lostViewHoldDir;
         private int _scanStyle = -1;          // 12-11 pan style (-1 = the old minimum-jerk bell)
         private float _scanU, _scanRateN, _scanWobbleAmp, _scanWobbleCycles, _scanWobblePhase;
         private float _scanAnchorYaw, _scanRestUntil, _scanNextPanAt, _scanNextBehindAt, _scanBehindHoldUntil, _scanLookPitch;
@@ -731,6 +738,8 @@ namespace LR2.AI
                 var kbb = Blackboard;
                 bool newEnemyInView = kbb != null && kbb.targetVisible && kbb.target != null && kbb.target != e.victim && kbb.target.IsAlive;
                 if (!newEnemyInView) killHold = Random.Range(kfit.postKillHoldNoTargetMin, kfit.postKillHoldNoTargetMax);
+                if (!newEnemyInView && kfit.postKillNoFwdProb > 0f && Random.value < kfit.postKillNoFwdProb)
+                    _postKillNoFwdUntil = now + Random.Range(kfit.postKillNoFwdMinSec, Mathf.Max(kfit.postKillNoFwdMinSec, kfit.postKillNoFwdMaxSec));
             }
             _postKillHoldUntil = Mathf.Max(_postKillHoldUntil, now + killHold0);
             _postKillLookHoldUntil = Mathf.Max(_postKillLookHoldUntil, now + killHold);
@@ -744,6 +753,18 @@ namespace LR2.AI
             Perception?.Clear();
             Brain?.Reset();
             _intent = default;
+            // 12-14 spawn orientation: the player looks at the new place before turning (0.43 s) and stepping (0.70 s)
+            _spawnLookHoldUntil = _spawnMoveHoldUntil = 0f;
+            _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = _postKillNoFwdUntil = 0f;
+            _sprintAfterShotDelay = 0.16f;
+            var spawnFit = ActiveFitProfile(false);
+            if (spawnFit != null && spawnFit.spawnLookDelayMean > 0f)
+            {
+                float lookHold = Mathf.Clamp(spawnFit.spawnLookDelayMean + Gauss() * spawnFit.spawnLookDelaySd, 0.2f, 1.2f);
+                float moveAfter = Mathf.Clamp(spawnFit.spawnMoveAfterLookMean + Gauss() * spawnFit.spawnMoveAfterLookSd, 0f, 1.2f);
+                _spawnLookHoldUntil = Time.time + lookHold;
+                _spawnMoveHoldUntil = _spawnLookHoldUntil + moveAfter;
+            }
             _armorBroken = s != null && s.Health != null && s.Health.HasArmor && s.Health.Armor <= 0.001f;
             _resupplyCrate = null;
             _resupplyDestination = Vector3.zero;
@@ -1007,7 +1028,12 @@ namespace LR2.AI
                 }
             }
             bool highSprintProfile = fitMove != null && fitMove.fittedPlaystyle;
-            bool postCombatGrace = now < _postKillHoldUntil || (now - _lastOwnShotAt < (highSprintProfile ? 0.16f : 0.75f));
+            // 12-14 lost-sight settle: no forward key until the player's push time; the strafe or a stand remains
+            bool lostSettle = (now < _lostNoFwdUntil || now < _postKillNoFwdUntil) && !Blackboard.targetVisible && !(Soldier != null && Soldier.IsReloading);   // N: the player keeps moving through a reload
+            if (lostSettle && input.move.y > 0.35f)
+                input.move = Mathf.Abs(input.move.x) > 0.35f ? new Vector2(Mathf.Sign(input.move.x), 0f) : Vector2.zero;
+            float shotGrace = highSprintProfile ? (fitMove.sprintAfterShotMaxSec > 0f ? _sprintAfterShotDelay : 0.16f) : 0.75f;
+            bool postCombatGrace = now < _postKillHoldUntil || (now - _lastOwnShotAt < shotGrace) || lostSettle;
             bool threatClose = fitMove != null
                 ? (highSprintProfile
                     ? (Blackboard.target != null && Blackboard.targetVisible && Blackboard.targetDistance < 6.5f)
@@ -1074,6 +1100,17 @@ namespace LR2.AI
             _debugAdsInput = input.aim;
             _debugSprintInput = input.sprint;
             UpdateStuck(ref input, now, dt);
+            if (now < _spawnMoveHoldUntil && _spawnThreatFree)
+            {
+                // 12-14 spawn orientation: no keys until the player's first-step time; standing here is not being stuck
+                input.move = Vector2.zero;
+                input.sprint = false;
+                input.jump = false;
+                input.slide = false;
+                _wasSprintingInput = false;
+                _stuckTimer = 0f;
+                _debugSprintInput = false;
+            }
         }
 
         // ------------------------------------------------------------------ blackboard / directives
@@ -1213,6 +1250,31 @@ namespace LR2.AI
             steer.y = 0f;
             _lastSteer = steer.sqrMagnitude > 0.001f ? steer.normalized : Vector3.zero;
             return _lastSteer;
+        }
+
+        // 12-14 lost-sight settle, drawn once when the target leaves view (see the lostSight* knobs in HumanBehaviorProfile)
+        private void BeginLostSightSettle(HumanBehaviorProfile fit, Combatant target, float now)
+        {
+            _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = 0f;
+            if (fit == null || !fit.fittedPlaystyle || target == null || !target.IsAlive || Soldier == null || LR2.Game.MatchManager.IsAimLabActive) return;
+            bool firingAds = Soldier.IsAiming && now - _lastShotFiredAt < 0.4f;
+            if (firingAds && fit.lostSightAdsHoldMedianSec > 0f)
+            {
+                float hold = Mathf.Clamp(fit.lostSightAdsHoldMedianSec * Mathf.Exp(Gauss() * fit.lostSightAdsHoldSigma), 0.25f, 2.2f);
+                _lostViewHoldUntil = now + hold;
+                _lostViewHoldDir = Soldier.AimDirection;
+                _lostNoFwdUntil = _lostViewHoldUntil + Random.Range(fit.lostSightAdsFwdAfterMin, Mathf.Max(fit.lostSightAdsFwdAfterMin, fit.lostSightAdsFwdAfterMax));
+                if (fit.lostSightAdsFireFrac > 0f)
+                {
+                    _lostFireUntil = now + Mathf.Clamp(hold * fit.lostSightAdsFireFrac, 0.24f, 1.3f);
+                    // K: a timed press would end on its own schedule and cut the spray; the press lasts to the end of the lost-sight fire
+                    if (fit.pressModel && _pressReleaseAt > 0f && _burstShotsLeft > 0) _pressReleaseAt = Mathf.Max(_pressReleaseAt, _lostFireUntil);
+                }
+            }
+            else if (!firingAds && fit.lostSightSettleProb > 0f && Random.value < fit.lostSightSettleProb)
+            {
+                _lostNoFwdUntil = now + Random.Range(fit.lostSightSettleMinSec, Mathf.Max(fit.lostSightSettleMinSec, fit.lostSightSettleMaxSec));
+            }
         }
 
         private void UpdateStuck(ref SoldierInput input, float now, float dt)
@@ -1444,7 +1506,12 @@ namespace LR2.AI
                 _trackYawRate = _trackPitchRate = 0f;
                 _onTargetEnteredAt = -1f;
             }
-            if (_wasVisible && !bb.targetVisible) _lostSightTime = now;
+            if (_wasVisible && !bb.targetVisible)
+            {
+                _lostSightTime = now;
+                BeginLostSightSettle(fit, target, now);
+            }
+            else if (bb.targetVisible) _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = 0f;
             _wasVisible = bb.targetVisible;
 
             Vector3 pathDir = Vector3.zero;
@@ -1482,6 +1549,9 @@ namespace LR2.AI
             // once and swing the view through the wall toward that target's last known spot
             bool holdBlockedByEngage = fit != null && fit.postKillHoldFix > 0f ? (engaging && bb.targetVisible) : engaging;
             bool holdingPostKillAim = !holdBlockedByEngage && now < Mathf.Max(_postKillHoldUntil, _postKillLookHoldUntil) && _postKillLookDir.sqrMagnitude > 0.01f;
+            // 12-14: the aim stays where the enemy left view (BeginLostSightSettle); a throw's arc or an enemy in view ends it
+            bool holdingLostAim = !holdingPostKillAim && now < _lostViewHoldUntil && !bb.targetVisible && !_intent.throwGrenade && !Soldier.IsReloading
+                                  && _lostViewHoldDir.sqrMagnitude > 0.01f;
             if (engaging && target != null && bb.targetVisible)
             {
                 Vector3 aimPoint = _useHead ? target.HeadPosition : target.ChestPosition;
@@ -1492,6 +1562,10 @@ namespace LR2.AI
             {
                 // Natural human follow-through after a kill: hold the killing sightline briefly instead of snapping down.
                 lookPoint = eye + _postKillLookDir * 12f;
+            }
+            else if (holdingLostAim)
+            {
+                lookPoint = eye + _lostViewHoldDir * 12f;
             }
             else if (_intent.hasLookPoint && !skipWideLookWhileSprinting && !SkipHeardOnlyLook(fit, engaging, now))
             {
@@ -1561,14 +1635,14 @@ namespace LR2.AI
                 {
                     desired.y = Mathf.Clamp(desired.y + AppliedAimHeightBiasDeg(bb.targetDistance, Soldier != null && Soldier.IsAiming), -80f, 80f);
                 }
-                else if (!engaging && !holdingPostKillAim && !LR2.Game.MatchManager.IsAimLabActive)
+                else if (!engaging && !holdingPostKillAim && !holdingLostAim && !LR2.Game.MatchManager.IsAimLabActive)
                 {
                     // B183 P2.7: natural downward pitch ~3.5 deg with ~4 deg terrain/attention wander instead of dead-flat horizon lock
                     float pitchWander = (Mathf.PerlinNoise(now * 0.42f, _noiseSeed + 17f) - 0.5f) * 2f * fit.offCombatPitchSdDeg;
                     float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander, -4f, 16f);
                     desired.y = hasLook ? Mathf.Clamp(desired.y + targetDown, -45f, 45f) : targetDown;
                 }
-                else if (engaging && !bb.targetVisible && !holdingPostKillAim && fit.engageUnseenPitchFrac > 0f
+                else if (engaging && !bb.targetVisible && !holdingPostKillAim && !holdingLostAim && fit.engageUnseenPitchFrac > 0f
                          && !_intent.throwGrenade && !LR2.Game.MatchManager.IsAimLabActive)   // a throw's arc is aimed on purpose
                 {
                     // v3i24: hunting an enemy out of view, the player looks 2-3 deg lower than the bot (walking pitch p50 3.7-5.0
@@ -1585,8 +1659,13 @@ namespace LR2.AI
 
             // B206: the player's roaming look-around (fast pans with some dy, short holds, view well off the run direction)
             bool scanMode = fit != null && fit.scanLook && fit.fittedPlaystyle && !engaging && !bb.targetVisible
-                            && !holdingPostKillAim && !LR2.Game.MatchManager.IsAimLabActive && now - _lastOwnShotAt > 0.4f;
+                            && !holdingPostKillAim && !holdingLostAim && !LR2.Game.MatchManager.IsAimLabActive && now - _lastOwnShotAt > 0.4f;
             if (!scanMode) { _scanActive = false; _scanMoving = false; _scanSplitPending = false; }
+            // 12-14 spawn orientation: with no threat the view rests until the hold ends; the scan restarts from the yaw it
+            // has then, so its first pan is the orienting turn. A target, a shot or a fight ends scan mode and the hold with it.
+            bool spawnLookHold = scanMode && now < _spawnLookHoldUntil;
+            _spawnThreatFree = scanMode;
+            if (spawnLookHold) { _scanActive = false; _scanMoving = false; _scanSplitPending = false; }
             bool scanSprint = scanMode && rushingOffCombat && _noCombatSprintActive;
             float scanBasePitch = desired.y;
 
@@ -1635,7 +1714,11 @@ namespace LR2.AI
             Vector2 trackTarget = desired;
             if (fit != null && engaging && bb.targetVisible && !_flickActive)
             {
-                if (!_hasTrackSample || angularDist > 8.5f || now >= _nextTrackSampleAt)
+                // M (12-14): under trackNearNoiseM the player re-aims less often and lets the error grow (runs under 8 m, sights down: error p90 24 deg
+                // against 16 for the bots, and half the 0.5-4 Hz yaw power share at 1-2 Hz); both knobs ease to the old values with range
+                float nearT = Mathf.Clamp01((lookPoint - eye).magnitude / Mathf.Max(0.1f, fit.trackNearNoiseM));
+                float resampleErrDeg = Mathf.Lerp(fit.trackNearResampleErrDeg, 8.5f, nearT);
+                if (!_hasTrackSample || angularDist > resampleErrDeg || now >= _nextTrackSampleAt)
                 {
                     _hasTrackSample = true;
                     Vector3 toTgt = lookPoint - eye;
@@ -1691,6 +1774,7 @@ namespace LR2.AI
                     _trackPitchRate = Mathf.Clamp(-Mathf.Atan2(vUp, tDist) * Mathf.Rad2Deg, -45f, 45f);
 
                     float reaimGap = Random.Range(fit.trackingReaimMinSec, fit.trackingReaimMaxSec);
+                    if (fit.trackNearReaimMult != 1f) reaimGap *= Mathf.Lerp(fit.trackNearReaimMult, 1f, nearT);
                     _nextTrackSampleAt = now + reaimGap;
                 }
                 else
@@ -1713,6 +1797,10 @@ namespace LR2.AI
                 _correctiveSubmoveLimit = 5.2f;
             bool casualCorrArmed = _correctiveSubmoveLimit < 5f && _corrArmedCasual;
             float flickTriggerDeg = (fit != null && isCasualNow && !casualCorrArmed) ? 22.0f : _correctiveSubmoveLimit;
+            // N (12-14): a target that crosses the view is followed with a lag of rate x trackingLagSec; with the fixed 5.2 deg limit that lag
+            // set off a small flick every 0.17 s (stop, fall behind, flick). The limit grows with the pursuit rate.
+            if (fit != null && fit.flickTrigPerDegS > 0f && !isCasualNow && _hasTrackSample)
+                flickTriggerDeg += Mathf.Abs(_trackYawRate) * fit.flickTrigPerDegS;
             if (!scanMode && !_flickActive && angularDist > flickTriggerDeg && now >= _nextFlickAllowedAt && now >= _mouseLiftDwellUntil && (isCasualNow || now >= _aimReactUntil))
             {
                 _flickIsCorrection = _correctiveSubmoveLimit < 5f;
@@ -1922,7 +2010,10 @@ namespace LR2.AI
                     }
                     else
                     {
-                        if (fit != null && !_flickCasual && angularDist > 4.0f)
+                        // N: after a catch-up flick on a moving target the pursuit goes on at the target's rate (no stop, no hold)
+                        bool keepPursuit = fit != null && fit.postFlickKeepPursuit && !_flickCasual && engaging && bb.targetVisible && Mathf.Abs(_trackYawRate) > 8f;
+                        if (keepPursuit) { _yawVel = _trackYawRate; _hasTrackSample = false; }
+                        else if (fit != null && !_flickCasual && angularDist > 4.0f)
                             _stillHoldUntil = Mathf.Max(_stillHoldUntil, now + Random.Range(0.065f, 0.125f) * Mathf.Clamp(fit.postFlickStillScale, 0f, 1f));
                         else if (fit != null && angularDist < 4.5f)
                             _stillHoldUntil = Mathf.Max(_stillHoldUntil, now + Random.Range(0.28f, 0.78f) * Mathf.Clamp(fit.postFlickStillScale, 0f, 1f));
@@ -2093,6 +2184,7 @@ namespace LR2.AI
             _debugHasLookPoint = hasLook;
             _debugAimTargetPoint = lookPoint;
             _debugAimErrorDeg = Vector3.Angle(Soldier.AimDirection, lookPoint - eye);
+            if (spawnLookHold) { yawStepDeg = 0f; pitchStepDeg = 0f; }
             input.absoluteLook = false;
             input.look = new Vector2(
                 Mathf.Clamp(yawStepDeg, -maxStep, maxStep),
@@ -2928,9 +3020,10 @@ namespace LR2.AI
             }
             else if (fit != null && !visible && _burstShotsLeft > 0 && _intent.allowFire && gun != null && !gun.IsReloading &&
                      now >= _burstPauseUntil && (now - _lastShotFiredAt) < fit.lostSightFireSec &&
-                     (target == null || (bb.TimeSinceSeen < fit.lostSightFireSec && Vector3.Angle(Soldier.AimDirection, (bb.targetLastKnown + Vector3.up * 1.3f) - Soldier.AimOrigin) < 12f)))
+                     (now < _lostFireUntil     // 12-14: the held aim keeps firing at the spot the enemy left (sampled in BeginLostSightSettle)
+                      || target == null || (bb.TimeSinceSeen < fit.lostSightFireSec && Vector3.Angle(Soldier.AimDirection, (bb.targetLastKnown + Vector3.up * 1.3f) - Soldier.AimOrigin) < 12f)))
             {
-                _burstShotsLeft = Mathf.Min(_burstShotsLeft, 4);
+                if (now >= _lostFireUntil) _burstShotsLeft = Mathf.Min(_burstShotsLeft, 4);
                 fire = true;
             }
             else if (fit != null && !visible && now < _postKillFireUntil && _burstShotsLeft > 0 && gun != null && !gun.IsReloading && now >= _burstPauseUntil)
@@ -3568,6 +3661,8 @@ namespace LR2.AI
             float now = Time.time;
 
             bool firstShotOfBurst = _sprayHeat < 0.08f || (now - _lastShotFiredAt) > 0.35f;
+            if (firstShotOfBurst && fit != null && fit.sprintAfterShotMaxSec > 0f)
+                _sprintAfterShotDelay = Random.Range(fit.sprintAfterShotMinSec, Mathf.Max(fit.sprintAfterShotMinSec, fit.sprintAfterShotMaxSec));
             _lastOwnShotAt = now;
             _lastShotFiredAt = now;
             _sprayHeat = Mathf.Clamp01(_sprayHeat + (Soldier.IsAiming ? 0.11f : 0.16f));
