@@ -1,4 +1,4 @@
-# LR2 Bot Brain — Complete Technical & Empirical Field Manual
+# LR2 Bot Brain: Complete Technical & Empirical Field Manual
 
 This repository page mirrors and expands the interactive **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html) · [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)), which since 2026-11-18 also holds everything from the former Bot Brain page, plus the interactive **[Rendered LLM Architecture & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)). All companion 1:1 canvas GIFs below are deterministically rendered by `python Tools/make_bot_gifs.py`.
 
@@ -8,7 +8,7 @@ This repository page mirrors and expands the interactive **[Rendered LR2 Bot Lab
 
 ![Watch a bot play](Media/bot/watch-a-bot-play.gif)
 
-Top-down arena (`32×18 m`) paired with the live 12-second **Detection / Goal / Aim Error** timeline strip. The bot (blue) patrols weighted tactical waypoints, redirects to investigate gunshots, fills its continuous visibility meter, executes a Fitts-law minimum-jerk flick, fires controlled bursts, flanks an anchored camper, and hunts `targetLastKnown` while corner-slicing.
+The demo shows a top-down arena (`32×18 m`) paired with the live 12-second **Detection / Goal / Aim Error** timeline strip. The bot (blue) patrols weighted tactical waypoints, redirects to investigate gunshots, fills its continuous visibility meter, executes a Fitts-law minimum-jerk flick, fires controlled bursts, flanks an anchored camper, and hunts `targetLastKnown` while corner-slicing.
 
 ---
 
@@ -16,43 +16,43 @@ Top-down arena (`32×18 m`) paired with the live 12-second **Detection / Goal / 
 
 Each GIF is captured from the interactive **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html) · [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs)),
 which runs a compact copy of the bot brain: detection meter, the goal ladder every 0.25 s, reaction time, Fitts flicks with a
-minimum-jerk path, 125 ms lag on your velocity, bursts and recoil heat. The player (orange) follows a script; the bot (blue) does
-not. Regenerate with `python Tools/make_bot_lab_gifs.py` (headless Edge renders the page itself, so the GIFs match the artifact).
+minimum-jerk path, 125 ms lag on the player's velocity, bursts and recoil heat. The player (orange) follows a script, while the bot (blue) does
+not. The GIFs are regenerated with `python Tools/make_bot_lab_gifs.py` (headless Edge renders the page itself, so the GIFs match the artifact).
 
 | Spot and duel | Counter-strafe |
 |---|---|
 | ![Spot and duel](Media/bot/lab-1-spot-and-duel.gif) | ![Counter-strafe](Media/bot/lab-2-counter-strafe.gif) |
-| You walk into view. The detection meter fills (0.9 + 9/distance per second, faster when you move), then a human reaction time, then bursts with a settling aim error. | You strafe left and right. The bot reads your sideways speed 125 ms late, so its misses land behind you after each direction change. |
+| The player walks into view. The detection meter fills (0.9 + 9/distance per second, faster when the player moves), followed by a human reaction time and then bursts with a settling aim error. | The player strafes left and right. The bot reads the player's sideways speed 125 ms late, so its misses land behind the player after each direction change. |
 
 | Break line of sight | Flank a camper |
 |---|---|
 | ![Break line of sight](Media/bot/lab-3-break-line-of-sight.gif) | ![Flank a camper](Media/bot/lab-4-flank-a-camper.gif) |
-| You fire and hide behind a wall. It hunts your last known position, finds it empty, checks where the shots came from; you get the first shot. | You hold an angle. After 6 s of you anchored in place it passes its flank roll, leaves the lane and comes in from the side you are not watching. |
+| The player fires and hides behind a wall. The bot hunts the player's last known position, finds it empty, and checks where the shots came from; the player gets the first shot. | The player holds an angle. After 6 s with the player anchored in place, the bot passes its flank roll, leaves the lane and comes in from the side that the player is not watching. |
 
 | Retreat and heal | Armour break and resupply |
 |---|---|
 | ![Retreat and heal](Media/bot/lab-5-retreat-and-heal.gif) | ![Armour break and resupply](Media/bot/lab-6-armour-break-and-resupply.gif) |
-| Below 38 % health under fire it breaks off to cover, waits out the 4 s regen delay, heals past 85 % and hunts you again. | Its armour breaks and you leave. Hunting outranks resupply, so it checks your last position first, then walks to the nearest ready ammo station (+50 armour, +120 rounds; the station goes dark for 20 s). |
+| Below 38 % health under fire the bot breaks off to cover, waits out the 4 s regen delay, heals past 85 % and hunts the player again. | The bot's armour breaks and the player leaves. Hunting outranks resupply, so the bot checks the player's last position first, then walks to the nearest ready ammo station (+50 armour, +120 rounds; the station goes dark for 20 s). |
 
 | Investigate a shot | Contest the flag |
 |---|---|
 | ![Investigate a shot](Media/bot/lab-7-investigate-a-shot.gif) | ![Contest the flag](Media/bot/lab-8-contest-the-flag.gif) |
-| You fire out of sight 29 m away. It sprints to a fuzzy guess of the position (noises over 20 m away are sprinted to) and spots you on the way. | Capture the Flag: you start capturing. Stopping a capture outranks everything but survival and orders, so it drops its patrol and sprints to contest. |
+| The player fires out of sight 29 m away. The bot sprints to an imprecise estimate of the position (noises over 20 m away are sprinted to) and spots the player on the way. | In Capture the Flag, the player starts capturing. Stopping a capture outranks everything but survival and orders, so the bot drops its patrol and sprints to contest. |
 
 ## 0. Six-Component Pipeline & Four Bot Archetypes (`Assets/LR2/Runtime/AI/`)
 
-**Four Selectable Bot Archetypes (`BotArchetype`, `11.24.26.1`):**
-- **`HumanLike`:** Full procedural biomechanical aim (Fitts + Balabit + `125 ms` ESTA lag + Perlin tremor) paired with tactical cover/flanking.
-- **`DumbRobotic` (`B154`):** K/D-calibrated mechanical control bot (linear slew, fixed reaction lag, isotropic cone, zero crouch/sprint/ADAD) used to prove why scoreboard parity alone fails Human-Likeness Index (`47.6%` HLI vs `HumanLike` `93.0%`).
-- **`LlmEnhanced`:** Groq Cloud `Commander`, `TacticalMicro`, or `AvatarPilot` (works across **1v1 Duel, FFA, and team squads**).
-- **`HumanFitted` (`B157`):** Loads participant-fitted constants from `Data/Profiles/human_behavior_fit.json` (`HumanBehaviorProfile.cs`), scaling fitted timers across `Recruit` (`0.72×`), `Regular` (`0.90×`), `Hardened` (`1.00×`), and `Veteran` (`1.15×`).
+The lobby offers four selectable bot archetypes (`BotArchetype`, `11.24.26.1`):
+- `HumanLike` has full procedural biomechanical aim (Fitts + Balabit + `125 ms` ESTA lag + Perlin tremor) paired with tactical cover/flanking.
+- `DumbRobotic` (`B154`) is a K/D-calibrated mechanical control bot (linear slew, fixed reaction lag, isotropic cone, zero crouch/sprint/ADAD) used to show why scoreboard parity alone fails the Human-Likeness Index (`47.6%` HLI vs `HumanLike` `93.0%`).
+- `LlmEnhanced` uses Groq Cloud `Commander`, `TacticalMicro`, or `AvatarPilot` (works across 1v1 Duel, FFA, and team squads).
+- `HumanFitted` (`B157`) loads participant-fitted constants from `Data/Profiles/human_behavior_fit.json` (`HumanBehaviorProfile.cs`) and scales the fitted timers across `Recruit` (`0.72×`), `Regular` (`0.90×`), `Hardened` (`1.00×`), and `Veteran` (`1.15×`).
 
 | Component | Rate | Source File | Responsibility |
 |---|---|---|---|
 | **1. `BotPerception`** | `10 Hz` (`0.10 s`) | [`BotPerception.cs`](../Assets/LR2/Runtime/AI/BotPerception.cs) | Dual-ray head+chest LOS check, `±100°` (`200°` arc) close-range `<6 m` check, continuous detection meter (`1.00` spot threshold), hearing noise & squad callouts |
 | **2. `BotBlackboard`** | Every frame | [`BotTypes.cs`](../Assets/LR2/Runtime/AI/BotTypes.cs) | Single state frame (`health01`, `ammo01`, `underFire`, `targetLastKnown`, `TimeSinceSeen`) + flat `ToJson(goal)` `Snapshot` for external LLMs |
-| **3. `TacticalBotBrain`** | `~4 Hz` (`0.25 s`) | [`TacticalBotBrain.cs`](../Assets/LR2/Runtime/AI/TacticalBotBrain.cs) | **Layer 1**: Evaluates exact 10-step priority waterfall & scores `CoverPoint`, `TryPickFlank`, `PickPatrol`, `FlagZone` 8-slot positions |
-| **4. `BotController`** | Every frame | [`BotController.cs`](../Assets/LR2/Runtime/AI/BotController.cs) | **Layer 2**: Decoupled `NavMeshAgent` (`updatePosition=false`), corner slicing (`corners[1]` `±28°`), ADAD strafe blend, Fitts flicks & ESTA/CSKnow empirical miss pattern |
+| **3. `TacticalBotBrain`** | `~4 Hz` (`0.25 s`) | [`TacticalBotBrain.cs`](../Assets/LR2/Runtime/AI/TacticalBotBrain.cs) | **Layer 1** evaluates the exact 10-step priority waterfall & scores `CoverPoint`, `TryPickFlank`, `PickPatrol`, `FlagZone` 8-slot positions |
+| **4. `BotController`** | Every frame | [`BotController.cs`](../Assets/LR2/Runtime/AI/BotController.cs) | **Layer 2** drives a decoupled `NavMeshAgent` (`updatePosition=false`), corner slicing (`corners[1]` `±28°`), ADAD strafe blend, Fitts flicks & ESTA/CSKnow empirical miss pattern |
 | **5. `AdaptiveDifficultyTracker`** | Event + `0.75 s` | [`AdaptiveDifficultyTracker.cs`](../Assets/LR2/Runtime/AI/AdaptiveDifficultyTracker.cs) | Measures `PlayerAccuracy01 = hits / max(8, shots)`, headshots, crouch rate & rush tendency; scales `Skill01 ∈ [0.12, 0.96]` and anti-camp timer (`4.0–7.2 s`) |
 | **6. `IBotDirectiveProvider` & `TacticalChatSystem`** | `1.5 s` poll / `[T]` chat | [`TacticalChatSystem.cs`](../Assets/LR2/Runtime/UI/TacticalChatSystem.cs) | External commander orders + player keyword parsing (`flank`, `hold`, `push`, `flag`) -> `BotDirective` |
 
@@ -67,7 +67,7 @@ not. Regenerate with `python Tools/make_bot_lab_gifs.py` (headless Edge renders 
 `fillRate = detectionSpeed * (0.9 + 9.0 / max(distance, 1.5))` (detection speed per preset since D61: Recruit 0.85,
 Regular 1.15, Hardened 1.55, Veteran 2.2; see section 4b)
 
-Multiplied by `1.35` if moving `> 2 m/s`, `2.2` for `1 s` after firing a shot, `1.4` inside `±12°` foveal center, and `0.7` if crouched. When occluded, the meter drains at `0.5 / s`, and memory forgets after `12 s`. Initial reaction latency scales from `0.76×` (pre-aimed foveal contact) to `1.58×` (`115°` peripheral ambush).
+The fill rate is multiplied by `1.35` if the target moves at `> 2 m/s`, by `2.2` for `1 s` after the target fires a shot, by `1.4` inside the `±12°` foveal center, and by `0.7` if the target is crouched. When the target is occluded, the meter drains at `0.5 / s`, and memory forgets after `12 s`. Initial reaction latency scales from `0.76×` (pre-aimed foveal contact) to `1.58×` (`115°` peripheral ambush).
 
 ---
 
@@ -102,7 +102,7 @@ flowchart TD
     SL -->|no| P[8. PickPatrol weighted ~18 m]
 ```
 
-*(Note the verified source priority: **Step 2.5 Urgent Flag Contest** interrupts non-critical roaming when a hostile team is actively capturing within `45 m`, while **Step 6 Investigate noise** is checked BEFORE **Step 6.5 Role-Adaptive Flag AI** (`TacticalBotBrain.ObjectiveFlag`) — and inside the zone, `Engage()` clamps combat strafes so bots do not drift out of the capture ring.)*
+*(Note, the source priority was verified: **Step 2.5 Urgent Flag Contest** interrupts non-critical roaming when a hostile team is actively capturing within `45 m`, while **Step 6 Investigate noise** is checked before **Step 6.5 Role-Adaptive Flag AI** (`TacticalBotBrain.ObjectiveFlag`). Inside the zone, `Engage()` clamps combat strafes so that bots do not drift out of the capture ring.)*
 
 ---
 
@@ -110,13 +110,13 @@ flowchart TD
 
 ![Dual-layer pathfinding](Media/bot/dual-pathfinding.gif)
 
-1. **Layer 1 (`TacticalBotBrain` @ 4 Hz — Spatial Utility):**
-   - **`PickCover`:** Casts `Physics.Linecast` from `threatEye (+1.5 m)` to crouch (`0.9 m`) or standing (`1.5 m`) cover height and maximizes `-dist - 30 * (distToThreat < 6 m) + rng * 3`.
-   - **`TryPickFlank`:** Scores `TacticalPoint` nodes `6–30 m` from the threat by `-|angle(-toTarget, fromTarget) - 90°| + weight * 10 + rng * 15`.
-   - **`PickPatrol`:** Scores unvisited waypoints by `weight * 20 + min(60, sinceVisit) * 0.5 - |dist - 18 m| * 0.3 + rng * 12`.
-2. **Layer 2 (`BotController` @ every frame — Decoupled `NavMeshAgent`):**
-   - Runs `NavMeshAgent` with `updatePosition = false`, `updateRotation = false`, and `0.6 s` / `1 m` destination repath hysteresis.
-   - Extracts `Agent.steeringTarget`, slices corners by orienting gaze toward `Agent.path.corners[1]` with `±28°` periodic tactical glances, blends combat ADAD strafing (`0.65 * route + 0.85 * right * strafeDir`), completes `OffMeshLinks`, and executes a `1.1 s` jump mantle / `2.4 s` `ResetPath()` stuck recovery.
+1. Layer 1 (`TacticalBotBrain` @ 4 Hz) computes spatial utility.
+   - `PickCover` casts `Physics.Linecast` from `threatEye (+1.5 m)` to crouch (`0.9 m`) or standing (`1.5 m`) cover height and maximizes `-dist - 30 * (distToThreat < 6 m) + rng * 3`.
+   - `TryPickFlank` scores `TacticalPoint` nodes `6–30 m` from the threat by `-|angle(-toTarget, fromTarget) - 90°| + weight * 10 + rng * 15`.
+   - `PickPatrol` scores unvisited waypoints by `weight * 20 + min(60, sinceVisit) * 0.5 - |dist - 18 m| * 0.3 + rng * 12`.
+2. Layer 2 (`BotController` @ every frame) drives a decoupled `NavMeshAgent`.
+   - The layer runs `NavMeshAgent` with `updatePosition = false`, `updateRotation = false`, and `0.6 s` / `1 m` destination repath hysteresis.
+   - The layer extracts `Agent.steeringTarget`, slices corners by orienting gaze toward `Agent.path.corners[1]` with `±28°` periodic tactical glances, blends combat ADAD strafing (`0.65 * route + 0.85 * right * strafeDir`), completes `OffMeshLinks`, and executes a `1.1 s` jump mantle / `2.4 s` `ResetPath()` stuck recovery.
 
 ---
 
@@ -126,26 +126,26 @@ flowchart TD
 
 ![Empirical human miss pattern (ESTA, CSKnow, Aim Lab)](Media/bot/human-miss-pattern.gif)
 
-Grounded in **ESTA** (Xenopoulos & Silva 2022), **CSKnow** (Durst et al. 2022/2024), **Aim Lab** (Listman et al. 2021), **Meyer et al. (1988)**, **Harris & Wolpert (1998)**, and **van Beers et al. (2004)**:
-- **Fitts + Minimum-Jerk Flicks (`> 10.5°`):** Duration `MT = clamp((65 ms + 42 ms · log2(1 + D/W)) · skillScale, 85 ms, 380 ms)`, exited when `u ≥ 1 || angularDist < 2.2°` with a `110–165 ms` post-flick visual refractory period.
-- **Anisotropic Flick Covariance (`σ∥ / σ⊥ ≈ 2.27`):** Longitudinal scatter along the flick axis dominates orthogonal deviation, carrying a calm **`-7.5%` primary undershoot bias** that shifts toward `+3.5%` overshoot under high combat stress (`muAlong = Lerp(-0.075, +0.035, stress) * D`).
-- **`1.55 : 1` Wrist-Yaw vs. Vertical-Arm Asymmetry:** Perlin tremor and Signal-Dependent Noise apply `1.15×` horizontal scaling vs. `0.74×` vertical scaling.
-- **`125 ms` Visuomotor Target-Velocity Lag (`_perceivedTargetVel`):** Target velocity passes through a `dt / (0.125 + dt)` low-pass filter before computing `0.055 s` lead, creating authentic trailing-edge misses during counter-strafes (`ADAD`).
-- **Delayed Recoil Compensation & Late-Spray Horizontal Weave:**
+The aim model is grounded in ESTA (Xenopoulos & Silva 2022), CSKnow (Durst et al. 2022/2024), Aim Lab (Listman et al. 2021), Meyer et al. (1988), Harris & Wolpert (1998), and van Beers et al. (2004):
+- Fitts + minimum-jerk flicks (`> 10.5°`) have the duration `MT = clamp((65 ms + 42 ms · log2(1 + D/W)) · skillScale, 85 ms, 380 ms)` and are exited when `u ≥ 1 || angularDist < 2.2°` with a `110–165 ms` post-flick visual refractory period.
+- The flick covariance is anisotropic (`σ∥ / σ⊥ ≈ 2.27`). Longitudinal scatter along the flick axis dominates orthogonal deviation and carries a calm **`-7.5%` primary undershoot bias** that shifts toward `+3.5%` overshoot under high combat stress (`muAlong = Lerp(-0.075, +0.035, stress) * D`).
+- Wrist yaw and the vertical arm have a `1.55 : 1` asymmetry. Perlin tremor and Signal-Dependent Noise apply `1.15×` horizontal scaling vs. `0.74×` vertical scaling.
+- The visuomotor target-velocity lag is `125 ms` (`_perceivedTargetVel`). Target velocity passes through a `dt / (0.125 + dt)` low-pass filter before the `0.055 s` lead is computed, and the filter creates trailing-edge misses during counter-strafes (`ADAD`) as in human play.
+- Recoil compensation is delayed and a late spray has a horizontal weave, as shown below.
 
 ![Recoil pull-down](Media/bot/recoil-pulldown.gif)
 
-Pull-down starts after `65–135 ms`, fatigues with `sprayHeat` (`0.19/shot` hip, `0.13/shot` ADS), and adds bimanual horizontal oscillation when `sprayHeat > 0.25`. Trigger tolerance scales with target solid angle: `max(fireTolerance, atan2(0.45, dist))` — full-auto `< 13 m`, bursts `≥ 13 m`.
+Pull-down starts after `65–135 ms`, fatigues with `sprayHeat` (`0.19/shot` hip, `0.13/shot` ADS), and adds bimanual horizontal oscillation when `sprayHeat > 0.25`. Trigger tolerance scales with target solid angle as `max(fireTolerance, atan2(0.45, dist))`, with full-auto at `< 13 m` and bursts at `≥ 13 m`.
 
 ---
 
 ## 4b. Harder, more aggressive bots (D61, 2026-11-18)
 
-The developer's report: "even the veteran bot seems too easy ... it rarely wins against me", and "sometimes looks up instead
-of searching me". Three measured causes, three changes.
+The developer reported that "even the veteran bot seems too easy ... it rarely wins against me", and that it "sometimes looks up instead
+of searching me". The report had three measured causes and led to three changes.
 
 **1. Detection took about a second.** Every preset used `detectionSpeed = 1`, so at 20 m the meter needed
-`1 / (0.9 + 9/20) = 0.74 s` before the bot even started its reaction time. A good player fires in 0.3 to 0.5 s. Detection
+`1 / (0.9 + 9/20) = 0.74 s` before the bot started its reaction time. A good player fires in 0.3 to 0.5 s. Detection
 speed is now part of each preset:
 
 | Preset | Detection speed | Meter at 20 m | Reaction (s) | Initial / settled error | Composure | Aggression |
@@ -155,14 +155,14 @@ speed is now part of each preset:
 | Hardened | 1.55 | 0.48 s | 0.22 to 0.34 | 3.2° / 0.48° | 0.50 | 0.74 |
 | Veteran | 2.20 | 0.34 s | 0.15 to 0.23 | 2.1° / 0.26° | 0.72 | 0.88 |
 
-(Before: Veteran detection 1.0, reaction 0.17 to 0.27 s, errors 2.4° / 0.32°, aggression 0.82.)
+(Before the change, Veteran had detection 1.0, reaction 0.17 to 0.27 s, errors 2.4° / 0.32°, and aggression 0.82.)
 
-**2. Aim error piled up in a real fight.** On top of the settled error, a bot under fire added `1.15°` (stress), up to `2°`
-for a strafing target and `0.45°` while moving itself: about 5° of extra error, 1.7 m at 20 m, exactly when the player was
+**2. Aim error accumulated in a fight.** In addition to the settled error, a bot under fire added `1.15°` (stress), up to `2°`
+for a strafing target and `0.45°` while moving itself. The sum was about 5° of extra error, 1.7 m at 20 m, at the moment when the player was
 shooting back. The new **composure** value (0 to 1) scales those terms down:
 `stress × 1.15 × (1 − composure)`, `lateral × 0.25 × (1 − 0.6 composure)`, `0.45 × (1 − 0.5 composure)`, and the flick
-endpoint scatter uses `stress × (1 − composure)`. A Veteran (0.72) keeps most of its accuracy under pressure; a Recruit
-(0) still panics.
+endpoint scatter uses `stress × (1 − composure)`. A Veteran (0.72) keeps most of its accuracy under pressure, while a Recruit
+(0) still loses accuracy.
 
 **3. Pressing an advantage.** Bots with aggression of 0.68 or more (Hardened, Veteran) now push the target instead of
 trading from range when the target is **reloading**, **below 45 % health**, or clearly weaker than the bot (bot health
@@ -170,7 +170,7 @@ more than 35 points above the target's). They sprint to the target's last known 
 more than 9 m away (`TacticalBotBrain.TargetIsVulnerable`).
 
 **Searching looked at the sky.** Gunshot noises are reported at the muzzle (about 1.45 m) and bullet impacts wherever
-they hit a wall; the brain then looks 1.4 m above that point, so a bot hunting a gunshot looked at a point about 2.9 m
+they hit a wall. The brain then looks 1.4 m above that point, so a bot hunting a gunshot looked at a point about 2.9 m
 high and, once it reached the spot, straight up. Noise positions are now snapped to the floor below them
 (`BotPerception.GroundPoint`), and a search look point within 3 m of the bot becomes a horizon scan that sweeps ±75°
 around the spot every 1.1 to 2.1 s. Further away, search gaze is limited to about 10° up and 22° down
@@ -182,21 +182,21 @@ The **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/T
 
 ## 4c. Data-Driven Human Behaviors (`2_bqnq` Fit, `B183`)
 
-*[OWNERSHIP] Claude for Gemini, 11-29: the status note below and the HUD controls in 4d were corrected by Claude from the board and the code while Gemini was idle.*
+*[OWNERSHIP] Claude for Gemini, 11-29. The status note below and the HUD controls in 4d were corrected by Claude from the board and the code while Gemini was idle.*
 
-> **Status (11-29, board row `B183`):** Gemini fixed all of Claude's review findings, including the blocker that stopped some bots from firing. Claude's re-review then found a new problem in Gemini's own bench: the human-fit bots hit only 3-5 % of their shots (bench 3: Hardened 5.1 %, Regular 5.4 %, Veteran 10.9 %), down from 21-28 % before the fixes, while the developer hits 15-18 %. The likely cause is the mid-spray hold, which keeps firing up to 2.3 times the aim tolerance through 14-round sprays (ledger `D153`). Gemini is fixing it (board request `R33`). The behaviours below are what the bots do now. Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
+> The status at 11-29 (board row `B183`) is as follows. Gemini fixed all of Claude's review findings, including the blocker that stopped some bots from firing. Claude's re-review then found a new problem in Gemini's own bench: the human-fit bots hit only 3-5 % of their shots (bench 3: Hardened 5.1 %, Regular 5.4 %, Veteran 10.9 %), down from 21-28 % before the fixes, while the developer hits 15-18 %. The likely cause is the mid-spray hold, which keeps firing up to 2.3 times the aim tolerance through 14-round sprays (ledger `D153`). Gemini is fixing it (board request `R33`). The behaviours below are what the bots do now. In an update at 18:43, Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress.
 
 The developer's play, measured in one session of 5 FFA matches (`2_bqnq`), differed from the bots in five ways ([`specs/B183_aim.md`](AI_Collaboration/specs/B183_aim.md), [`specs/B183_move.md`](AI_Collaboration/specs/B183_move.md)): his hands stay still in 35 % of alive ticks (bots 3 %), he stops to shoot (median speed at the shot 0.57 m/s, `HumanLike` 1.72 m/s), he raises the sight about 0.15 s before the first shot (bots about 0.8 s), he sprays about 14 shots (bots about 5) and his tracking lags the target (r 0.46, bots about 0.92). The new behaviours copy these.
 
-Rather than tuning purely by hand or literature constants alone, `HumanLike` and `HumanFitted` now default to empirical movement and aiming behavior fitted from real developer telemetry (`2_bqnq`) via [`HumanBehaviorProfile.cs`](../Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs) and [`Data/Profiles/human_behavior_fit.json`](../Data/Profiles/human_behavior_fit.json), with an optional Inspector override (`useInspectorFitOverride` / `inspectorFitProfile`) in [`BotController.cs`](../Assets/LR2/Runtime/AI/BotController.cs). `DumbRobotic` remains completely untouched as the calibration control baseline. Full mathematical evaluation metrics live in [`Research/HUMAN_LIKENESS_EVALUATION.md`](Research/HUMAN_LIKENESS_EVALUATION.md).
+`HumanLike` and `HumanFitted` are no longer tuned purely by hand or from literature constants alone. Both archetypes now default to empirical movement and aiming behavior fitted from the developer's telemetry (`2_bqnq`) via [`HumanBehaviorProfile.cs`](../Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs) and [`Data/Profiles/human_behavior_fit.json`](../Data/Profiles/human_behavior_fit.json), with an optional Inspector override (`useInspectorFitOverride` / `inspectorFitProfile`) in [`BotController.cs`](../Assets/LR2/Runtime/AI/BotController.cs). `DumbRobotic` remains unchanged as the calibration control baseline. The full mathematical evaluation metrics are in [`Research/HUMAN_LIKENESS_EVALUATION.md`](Research/HUMAN_LIKENESS_EVALUATION.md).
 
-- **Still-Hands Deadzone & Hysteresis:** When angular correction falls below `stillDeadzoneDeg` (`0.50°` in combat, `offCombatDeadzoneDeg = 4.5°` out of combat), look output zeros cleanly for a log-normal hold (`0.06 s` combat / `0.35 s` off-combat median) instead of continuously micro-correcting on every frame.
-- **Intermittent Human Tracking & Broadband Micro-Tremor:** Replaces smooth continuous dual-sine wobble with a `200 ms` delayed target-velocity estimate refreshed every `0.15–0.25 s`, `5 Hz` Poisson corrective impulses, and frame-rate-independent `sqrt(dt / 0.0166667)` `1.5:1` yaw:pitch broadband tremor.
-- **Stop-to-Shoot Braking & Just-in-Time ADS:** In ~`55%` of bursts, bots release locomotion keys ~`0.25 s` before firing (slowing average firing speed to ~`1.17 m/s` vs mechanical strafe-spraying), enter ADS via a soft distance logistic centered at `5.5 m` with ~`0.15 s` log-normal lead (`adsLeadSigma = 0.50`) rather than holding ADS half a second early, and keep short inter-burst ADS retention between follow-up sprays.
-- **Committed Bursts, Pauses & Post-Burst Reload Discipline:** ADS bursts target a mean of `13.8` rounds (`9.7` hip, `7.0` close rush) separated by log-normal `0.80 s` pauses and a `0.15 s` reaction floor plus `0.15 s` median trigger hesitation (`preFireRate = 0.27`). When ammo drops below `reloadAmmoFrac` (`0.45`), bots pause briefly (`0.10–0.40 s`) and roll `reloadWhileVisibleProb` (`0.38`) once per burst rather than spamming reloads every frame.
-- **Tactile Hit Response, Torso Placement & Keyboard Quantization:** Incoming fire flips strafe direction with `hurtStrafeFlipProb = 0.73` without artificial hurt-crouching (`hurtCrouchProb = 0.0`) or back-pedal stalls; `AppliedAimHeightBiasDeg` clamps individual vertical chest offsets (`aimHeightOffsetDeg = 1.8° ± 3.7°`) safely onto the torso envelope and synchronizes both `UpdateAim` and trigger firing checks while occasionally mixing headshots (`headshotProb = 0.04`). Off-combat bots scan tactical `Watch` points (`Patrol` `allowWatch`, disabled on `DumbRobotic`), pitch slightly downward (`3.5° ± 4.0°`), quantize movement to keyboard 8-way steps (`{0, ±0.71, ±1}`), use non-combat sprints (`sprintShareNoCombat = 0.19`), jumps/slides, and report explicit `"Resupply (low ammo / armour broken)"` state strings.
+- The still-hands deadzone has hysteresis. When angular correction falls below `stillDeadzoneDeg` (`0.50°` in combat, `offCombatDeadzoneDeg = 4.5°` out of combat), look output is zero for a log-normal hold (`0.06 s` combat / `0.35 s` off-combat median) instead of a continuous micro-correction on every frame.
+- Intermittent human tracking and broadband micro-tremor replace the smooth continuous dual-sine wobble with a `200 ms` delayed target-velocity estimate refreshed every `0.15–0.25 s`, `5 Hz` Poisson corrective impulses, and frame-rate-independent `sqrt(dt / 0.0166667)` `1.5:1` yaw:pitch broadband tremor.
+- Bots brake to shoot and raise the sight shortly before the shot. In ~`55%` of bursts, bots release locomotion keys ~`0.25 s` before firing (slowing average firing speed to ~`1.17 m/s` vs mechanical strafe-spraying), enter ADS via a soft distance logistic centered at `5.5 m` with ~`0.15 s` log-normal lead (`adsLeadSigma = 0.50`) rather than holding ADS half a second early, and keep short inter-burst ADS retention between follow-up sprays.
+- Bursts are committed, with pauses and post-burst reload discipline. ADS bursts target a mean of `13.8` rounds (`9.7` hip, `7.0` close rush) separated by log-normal `0.80 s` pauses and a `0.15 s` reaction floor plus `0.15 s` median trigger hesitation (`preFireRate = 0.27`). When ammo drops below `reloadAmmoFrac` (`0.45`), bots pause briefly (`0.10–0.40 s`) and roll `reloadWhileVisibleProb` (`0.38`) once per burst rather than attempting a reload every frame.
+- The fit also covers tactile hit response, torso placement and keyboard quantization. Incoming fire flips strafe direction with `hurtStrafeFlipProb = 0.73` without artificial hurt-crouching (`hurtCrouchProb = 0.0`) or back-pedal stalls; `AppliedAimHeightBiasDeg` clamps individual vertical chest offsets (`aimHeightOffsetDeg = 1.8° ± 3.7°`) safely onto the torso envelope and synchronizes both `UpdateAim` and trigger firing checks while occasionally mixing headshots (`headshotProb = 0.04`). Off-combat bots scan tactical `Watch` points (`Patrol` `allowWatch`, disabled on `DumbRobotic`), pitch slightly downward (`3.5° ± 4.0°`), quantize movement to keyboard 8-way steps (`{0, ±0.71, ±1}`), use non-combat sprints (`sprintShareNoCombat = 0.19`), jumps/slides, and report explicit `"Resupply (low ammo / armour broken)"` state strings.
 
-**HLI v3 layers (12-10 to 12-12, runs `v3i06`-`v3i49`).** `Data/Profiles/human_behavior_fit.json` is now the HLI v3 fit `v3i27` (12-12; before it: `v3i22`, `v3i21`, `v3i17`, and the HLI v2 `iter29` fit). It scores **87.39** and 82.96 on a replicate (segment mean 96.0 / 93.2, detector AUC 0.768 / 0.807) against a target of 90; the player's own held-out matches score about 96. Every layer below is a `HumanBehaviorProfile` knob that defaults to the old behaviour, so older profiles and `DumbRobotic` are unchanged. Method and per-run results: [`Research/HLI_v3/HLI_V3_METHOD.md`](Research/HLI_v3/HLI_V3_METHOD.md).
+**HLI v3 layers (12-10 to 12-12, runs `v3i06`-`v3i49`).** `Data/Profiles/human_behavior_fit.json` is now the HLI v3 fit `v3i27` (12-12; before it: `v3i22`, `v3i21`, `v3i17`, and the HLI v2 `iter29` fit). It scores **87.39** and 82.96 on a replicate (segment mean 96.0 / 93.2, detector AUC 0.768 / 0.807) against a target of 90; the player's own held-out matches score about 96. Every layer below is a `HumanBehaviorProfile` knob that defaults to the old behaviour, so older profiles and `DumbRobotic` are unchanged. The method and per-run results are in [`Research/HLI_v3/HLI_V3_METHOD.md`](Research/HLI_v3/HLI_V3_METHOD.md).
 
 | Layer (run) | What the bot does | Knobs |
 |---|---|---|
@@ -222,15 +222,15 @@ The bots also feed the Turing study: recorded TOKEY FIT matches from the bench s
 
 ## 4d. AI vs AI Live Bot Debug HUD (`B181`)
 
-[`AIBotDebugHUD.cs`](../Assets/LR2/Runtime/UI/AIBotDebugHUD.cs) draws a read-only overlay of what each bot sees, thinks, presses, and exchanges with Groq, live in **AI vs AI** matches (or a skirmish you spectate) and in audits. It does not change bot behaviour. Status: initially verified in `B181` (11-29), expanded in **`B185` (11-30)**, and paired with **`B186` (11-30)** first-person Eye View & Killcam human-camera parity. How to run it and its audit: [Tooling](TOOLING.md#bot-debug-hud-ai-vs-ai-b181).
+[`AIBotDebugHUD.cs`](../Assets/LR2/Runtime/UI/AIBotDebugHUD.cs) draws a read-only overlay of what each bot sees, thinks, presses, and exchanges with Groq, live in **AI vs AI** matches (or a spectated skirmish) and in audits. It does not change bot behaviour. The HUD was initially verified in `B181` (11-29), expanded in **`B185` (11-30)**, and paired with **`B186` (11-30)** first-person Eye View & Killcam human-camera parity. The run instructions and the audit are in [Tooling](TOOLING.md#bot-debug-hud-ai-vs-ai-b181).
 
-- **Three Display Modes & Zero-Cost Off Path (`Followed` Default in `B185`):** Press **`F3`** (or use **SETTINGS > GAMEPLAY > `AI DEBUG HUD [F3]`**, stored in `v8.BotDebugHudMode` defaulting to **`Followed`**; or pass session-only `-lr2BotDebugHud [0|1|2]`, where the flag alone means `1`) to cycle **`Off`** -> **`Followed`** -> **`All`**. In `Off` mode (or human non-spectating matches), the HUD disables its canvases, input bar, wire panel, and pools (`0 B` GC allocs, `0.000 ms` measured overhead in `LR2BotHudAudit`).
-- **World-Space Visualization (`LR2/ParticleUnlit`, `Followed` & `All`):** Draws alpha-blended through-wall (`_ZTest = Always`) LOS rays (green when `Blackboard.targetVisible`, yellow/orange on memory), aim-error sight lines, `-d` incoming-hit arrows, live NavMesh corners (zero-alloc path cache with immediate `destChanged` refresh for the followed bot), and peripheral/foveal FOV cones, plus nested overhead badges (`BotBadgesCanvas` at 15 Hz) and Eye View threat diamonds that omit near-clip self-origin ribbons.
-- **Spectator Telemetry, Virtual Inputs & Live LLM Wire (`Followed` Mode):**
-  - *Left-side Thinking Panel:* Target identity, Archetype/Difficulty, Goal & LLM/squad orders, planned action, aim/recoil offset, senses, alive `THREATS`, live countdown timers, hit direction `hit(-x,-z)`, and match-relative Goal Timeline.
-  - *Bottom-Center Virtual Inputs Panel (`B185`):* Real-time 15-keycap state (`W A S D | Q E | SHF CTR X SPC SLD | R G | RMB LMB`) plus `LOOK dY / dP` vs `STILL HANDS` readout driven directly by `SoldierController`/`BotController` read-only inputs with dirty-bit image updates.
-  - *Right-Side LLM Wire Monitor (`B185`):* Backed by `LLMCommander`'s 6-slot `LlmExchangeEntry` ring buffer — displays poll countdown, HTTP status & RTT, interrupt reason (`irq_new_los`, `irq_ally_down`, `irq_low_hp`), exact **`↑ SENT` (`BuildState()`)** and **`↓ RECV`** JSON previews with match-relative timestamps (`mm:ss.t`), and recent call log (or a compact `NON-LLM RULE AI · LlmMode = Off` card for rule bots).
-- **Identical Bot & Human First-Person Camera (`B186`):** Pressing **`V`** into **Eye View** (as well as **Killcam** and replays) now runs the bot's live `ViewCamera` through the full human camera pipeline (`FPSCameraController`, weapon recoil/kickback, `CameraShake` trauma/jolts, `BodycamRig`, vertical FOV/ADS zoom, `0.015 m` near clip, `ShadowsOnly` head hide, and PiP scopes) with zero bot-ballistics drift. Verified in [`LR2BotHudAudit.cs`](../Assets/LR2/Editor/LR2BotHudAudit.cs) at **`12/12 PASS`** (`Failures = 0`, `EyeCamMatchesHumanPipeline pipe=True posErr=0.0000 rotErr=0.00 fovErr=0.00 nearErr=0.0000 shake=True headRestored=True`, `avg = 0.189 ms`, `p95 = 0.332 ms`, `PathMatchesWalk 38/38`, `LosColorMatchesTargetVisible 53/53`, `RuntimeErrors = 0`).
+- The HUD has three display modes and a zero-cost off path (`Followed` is the default in `B185`). **`F3`** cycles **`Off`** -> **`Followed`** -> **`All`**; the mode is also set in **SETTINGS > GAMEPLAY > `AI DEBUG HUD [F3]`** (stored in `v8.BotDebugHudMode` defaulting to **`Followed`**) or with the session-only flag `-lr2BotDebugHud [0|1|2]`, where the flag alone means `1`. In `Off` mode (or human non-spectating matches), the HUD disables its canvases, input bar, wire panel, and pools (`0 B` GC allocs, `0.000 ms` measured overhead in `LR2BotHudAudit`).
+- The world-space visualization (`LR2/ParticleUnlit`, `Followed` & `All`) draws alpha-blended through-wall (`_ZTest = Always`) LOS rays (green when `Blackboard.targetVisible`, yellow/orange on memory), aim-error sight lines, `-d` incoming-hit arrows, live NavMesh corners (zero-alloc path cache with immediate `destChanged` refresh for the followed bot), and peripheral/foveal FOV cones, plus nested overhead badges (`BotBadgesCanvas` at 15 Hz) and Eye View threat diamonds that omit near-clip self-origin ribbons.
+- The `Followed` mode adds spectator telemetry, virtual inputs and the live LLM wire in three panels.
+  - The left-side Thinking Panel shows target identity, Archetype/Difficulty, Goal & LLM/squad orders, planned action, aim/recoil offset, senses, alive `THREATS`, live countdown timers, hit direction `hit(-x,-z)`, and match-relative Goal Timeline.
+  - The bottom-center Virtual Inputs Panel (`B185`) shows the real-time 15-keycap state (`W A S D | Q E | SHF CTR X SPC SLD | R G | RMB LMB`) plus a `LOOK dY / dP` vs `STILL HANDS` readout driven directly by `SoldierController`/`BotController` read-only inputs with dirty-bit image updates.
+  - The right-side LLM Wire Monitor (`B185`) is backed by `LLMCommander`'s 6-slot `LlmExchangeEntry` ring buffer and displays the poll countdown, HTTP status & RTT, interrupt reason (`irq_new_los`, `irq_ally_down`, `irq_low_hp`), exact **`↑ SENT` (`BuildState()`)** and **`↓ RECV`** JSON previews with match-relative timestamps (`mm:ss.t`), and recent call log (or a compact `NON-LLM RULE AI · LlmMode = Off` card for rule bots).
+- The bot and human first-person cameras are identical (`B186`). Pressing **`V`** into **Eye View** (as well as **Killcam** and replays) now runs the bot's live `ViewCamera` through the full human camera pipeline (`FPSCameraController`, weapon recoil/kickback, `CameraShake` trauma/jolts, `BodycamRig`, vertical FOV/ADS zoom, `0.015 m` near clip, `ShadowsOnly` head hide, and PiP scopes) with zero bot-ballistics drift. The parity was verified in [`LR2BotHudAudit.cs`](../Assets/LR2/Editor/LR2BotHudAudit.cs) at **`12/12 PASS`** (`Failures = 0`, `EyeCamMatchesHumanPipeline pipe=True posErr=0.0000 rotErr=0.00 fovErr=0.00 nearErr=0.0000 shake=True headRestored=True`, `avg = 0.189 ms`, `p95 = 0.332 ms`, `PathMatchesWalk 38/38`, `LosColorMatchesTargetVisible 53/53`, `RuntimeErrors = 0`).
 
 | `Off` Mode (`0 B`, `0.000 ms`) | `Followed` Mode (Panels + Through-Wall Rays) |
 |---|---|
@@ -248,13 +248,13 @@ The bots also feed the Turing study: recorded TOKEY FIT matches from the bench s
 
 ![Rotating CTF flag zone and live tactical chat](Media/bot/ctf-and-chat.gif)
 
-- **Game Modes (`MatchSettings.cs` / `MatchManager.cs`):** Supports **1v1 Duel**, **Free-For-All**, **Team Deathmatch**, and **Unified Rotating Capture the Flag (`B51`)** with a configurable **Bot Team Mode (`BotTeamMode`)** in Settings, Deploy, and Mode Rules (**Squads**, **Free-For-All**, **All Bots Same Team**, or **All Bots Player Team**). Bots receive **32 randomized funny gamertags** via Fisher-Yates shuffle (`B62`). Scoring: `+100` kill, `+50` headshot, `+25` assist, `+250` flag capture. Also see **[Human-Likeness Evaluation & 20 Hz Heatmaps](Research/HUMAN_LIKENESS_EVALUATION.md)** and **[Telemetry Columns](Research/DATA_COLUMNS.md)** for the `EXPERIMENTS` tab workflow (`AI VS AI` moved there in `11.24.26.1`).
-- **Smart Flag-Playing Bot AI (`FlagZoneController.cs` & `TacticalBotBrain.cs`, `B63`):** Zone rotates after capture or `55 s` idle timeout. Inside the `2.6 m` core, capture speed runs at **`2.25×`**, decaying smoothly out to **`0.28×`** at `11.5 m` (`Lerp(2.25, 0.28, t^0.65)`). Bots use `CountZoneOccupants` and `IsHostileCapturingOrContesting` for three smart tactical behaviors:
-  1. **Step 2.5 Urgent Flag Contest:** When a hostile team is actively capturing or contesting within `45 m`, bots sprint straight into the `2.6 m` core to halt progress.
-  2. **Step 6.5 Role-Adaptive Flag AI (`ObjectiveFlag`):** Bots split roles between **Contested Breach** (tight core push when contested/enemy-owned), **Core `2.25×` Anchor** (deterministic 8-slot golden ring inside `2.45 m` when ≤1 ally is on point), and **Perimeter Crossfire Overwatch** (`6.0 m–8.5 m` outer ring when 2+ allies already anchor the core).
-  3. **In-Zone `Engage()` Clamp:** During gunfights inside the zone, combat strafe targets are clamped inside the `11.5 m` radius so bots never walk off the cap mid-duel.
-- **Task Source Audit:** Full prompt/board origin for every task is tracked in [Docs/AI_Collaboration/figures/tasks_log.md](AI_Collaboration/figures/tasks_log.md).
-- **Tactical Bot Chat (`TacticalChatSystem.cs`):** Queues kill roasts, headshot reactions, bot-vs-bot banter, and `FLAG HQ` sector alerts with `1.0–2.4 s` human typing latency, and parses `[T]` player keywords (`flank`, `hold`, `push`, `flag`) directly into `BotDirective` orders.
+- The game modes (`MatchSettings.cs` / `MatchManager.cs`) are **1v1 Duel**, **Free-For-All**, **Team Deathmatch**, and **Unified Rotating Capture the Flag (`B51`)**, with a configurable **Bot Team Mode (`BotTeamMode`)** in Settings, Deploy, and Mode Rules (**Squads**, **Free-For-All**, **All Bots Same Team**, or **All Bots Player Team**). Bots receive **32 randomized funny gamertags** via Fisher-Yates shuffle (`B62`). The scoring is `+100` per kill, `+50` per headshot, `+25` per assist, and `+250` per flag capture. The `EXPERIMENTS` tab workflow (`AI VS AI` moved there in `11.24.26.1`) is described in **[Human-Likeness Evaluation & 20 Hz Heatmaps](Research/HUMAN_LIKENESS_EVALUATION.md)** and **[Telemetry Columns](Research/DATA_COLUMNS.md)**.
+- The flag-playing bot AI (`FlagZoneController.cs` & `TacticalBotBrain.cs`, `B63`) works on a rotating zone. The zone rotates after capture or a `55 s` idle timeout. Inside the `2.6 m` core, capture speed runs at **`2.25×`** and decays smoothly out to **`0.28×`** at `11.5 m` (`Lerp(2.25, 0.28, t^0.65)`). Bots use `CountZoneOccupants` and `IsHostileCapturingOrContesting` for three tactical behaviors:
+  1. In Step 2.5 Urgent Flag Contest, when a hostile team is actively capturing or contesting within `45 m`, bots sprint straight into the `2.6 m` core to halt progress.
+  2. In Step 6.5 Role-Adaptive Flag AI (`ObjectiveFlag`), bots split roles between **Contested Breach** (tight core push when contested/enemy-owned), **Core `2.25×` Anchor** (deterministic 8-slot golden ring inside `2.45 m` when ≤1 ally is on point), and **Perimeter Crossfire Overwatch** (`6.0 m–8.5 m` outer ring when 2+ allies already anchor the core).
+  3. With the in-zone `Engage()` clamp, combat strafe targets during gunfights inside the zone are clamped inside the `11.5 m` radius so that bots never walk off the capture point mid-duel.
+- For the task source audit, the full prompt/board origin for every task is tracked in [Docs/AI_Collaboration/figures/tasks_log.md](AI_Collaboration/figures/tasks_log.md).
+- The tactical bot chat (`TacticalChatSystem.cs`) queues kill roasts, headshot reactions, bot-vs-bot banter, and `FLAG HQ` sector alerts with `1.0–2.4 s` human typing latency, and parses `[T]` player keywords (`flank`, `hold`, `push`, `flag`) directly into `BotDirective` orders.
 
 ---
 
@@ -262,7 +262,7 @@ The bots also feed the Turing study: recorded TOKEY FIT matches from the bench s
 
 ![How Claude, Gemini, Copilot, and Codex collaborate through AGENT_COORDINATION.md](Media/bot/ai-4agent-workflow.gif)
 
-See the full documented multi-agent engineering story, model quality ledger charts, and research spec index in [`Docs/AI_Collaboration/README.md`](AI_Collaboration/README.md) and interactively in part 3 of **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)).
+The full documented multi-agent engineering story, model quality ledger charts, and research spec index are in [`Docs/AI_Collaboration/README.md`](AI_Collaboration/README.md) and, in interactive form, in part 3 of **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)).
 
 ---
 

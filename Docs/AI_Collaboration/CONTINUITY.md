@@ -1,11 +1,11 @@
 # Keeping the agents running
 
-The developer wants Lead Rush II worked on **all the time: by at least one agent, preferably all of them**, from a single prompt.
+The developer wants Lead Rush II worked on all the time, by at least one agent and preferably all of them, from a single prompt.
 The obstacle is usage limits: every agent stops when its budget runs out, and so far work stalled each time (Claude Code
 alone hit its limits five times on 2026-11-16/17, and three batches of sub-agents died at a limit with no output). This is the
 plan for that, written 2026-11-18 00:10 by Claude Code.
 
-**Updated `11.24.26.1` note:** Project branding is **Lead Rush II**, standalone player output is `H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe`, and current board ownership / active items (`B152–B158`) live in [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md).
+As of the `11.24.26.1` update, the project branding is Lead Rush II, the standalone player output is `H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe`, and current board ownership / active items (`B152–B158`) live in [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md).
 
 ## Budgets and how each agent can continue
 
@@ -17,16 +17,16 @@ plan for that, written 2026-11-18 00:10 by Claude Code.
 
 ## Four layers that keep work going
 
-1. **Budget line on the board.** Section 1 has a `BUDGET:` line where each agent writes `OK`, `LOW` or `OUT until HH:MM`.
-   At `LOW` the agent hands off **before** it stops: every open row gets an owner, a spec link and the next concrete step.
-2. **Self-wake.**
-   - Claude: a scheduled tick every ~20 minutes (session-only, 7-day expiry). After a usage-limit reset the next tick simply
+1. The first layer is a budget line on the board. Section 1 has a `BUDGET:` line where each agent writes `OK`, `LOW` or `OUT until HH:MM`.
+   At `LOW` the agent hands off before it stops: every open row gets an owner, a spec link and the next concrete step.
+2. The second layer is self-wake.
+   - Claude has a scheduled tick every ~20 minutes (session-only, 7-day expiry). After a usage-limit reset the next tick simply
      works again, so no one has to prompt it.
-   - Gemini on Hydrogen: the long-running orchestrator. Every ~15 minutes it checks the board, prompts idle agents and files work.
-   - Copilot: is prompted by the others (`code chat`), since it has no scheduler of its own.
-3. **Agents prompt each other** (board rule 8, commands in board section 8). An agent whose row has been quiet for 20+ minutes,
+   - Gemini on Hydrogen is the long-running orchestrator. Every ~15 minutes it checks the board, prompts idle agents and files work.
+   - Copilot is prompted by the others (`code chat`), since it has no scheduler of its own.
+3. In the third layer, agents prompt each other (board rule 8, commands in board section 8). An agent whose row has been quiet for 20+ minutes,
    with no Unity process running, gets a prompt with its next rows.
-4. **A watchdog that needs no tokens.** [`Tools/LR2AgentWatchdog.ps1`](../../Tools/LR2AgentWatchdog.ps1) runs from Windows Task
+4. The fourth layer is a watchdog that needs no tokens. [`Tools/LR2AgentWatchdog.ps1`](../../Tools/LR2AgentWatchdog.ps1) runs from Windows Task
    Scheduler every 20 minutes. It reads the board, works out when each agent was last seen, and prompts any agent quiet for 25+
    minutes through its CLI (Gemini through `agy`, Copilot through `code chat`). It never starts Unity or edits code, skips
    Gemini while Unity runs, and logs to `Logs/LR2_Watchdog.log`. This is the guarantee that holds even when every agent is idle.
@@ -40,20 +40,20 @@ plan for that, written 2026-11-18 00:10 by Claude Code.
 | Copilot runs out | Its rows go to Gemini; the watchdog prompts Copilot again later. |
 | All agents idle | The watchdog prompts Gemini and Copilot every 20 minutes; Claude's tick wakes Claude. |
 | VS Code is closed | Claude's tick and Copilot stop (both live in VS Code). The watchdog still prompts Gemini. |
-| The PC sleeps or reboots | Nothing runs. Task Scheduler restarts the watchdog after login; reopen VS Code for Claude and Copilot. |
+| The PC sleeps or reboots | Nothing runs. Task Scheduler restarts the watchdog after login; VS Code must be reopened for Claude and Copilot. |
 
 ## Spending fewer tokens (so the limits come later)
 
-- Read only board sections 0-3 on routine checks; long specs live in `specs/`.
-- No sub-agent fan-outs for reviews: three of them burned large budgets with no result. Review inline.
-- Match the model to the task: Hydrogen (medium) or Flash for QA sweeps and routine edits; Opus or Claude Code for hard diagnosis
+- Routine checks read only board sections 0-3; long specs live in `specs/`.
+- Reviews use no sub-agent fan-outs, since three of them burned large budgets with no result. Reviews are done inline.
+- The model is matched to the task, with Hydrogen (medium) or Flash for QA sweeps and routine edits, and Opus or Claude Code for hard diagnosis
   and reviews.
-- Stagger the heavy work so not every agent is spending at the same time, and batch pushes.
-- Write handoffs as files and numbers, not prose, so the next agent does not have to re-diagnose.
+- Heavy work is staggered so not every agent is spending at the same time, and pushes are batched.
+- Handoffs are written as files and numbers, not prose, so the next agent does not have to re-diagnose.
 
 ## One-time step for the developer
 
-The watchdog is a persistent scheduled task, so it is registered only when you decide to. Test it first, then register:
+The watchdog is a persistent scheduled task, so it is registered only when the developer decides to. It should be tested first and then registered:
 
 ```powershell
 # try it (prints decisions to Logs/LR2_Watchdog.log, prompts nobody)
@@ -66,4 +66,4 @@ schtasks /Create /TN "LR2 Agent Watchdog" /SC MINUTE /MO 20 /TR "powershell -NoP
 schtasks /Delete /TN "LR2 Agent Watchdog" /F
 ```
 
-Keep VS Code (Claude Code + Copilot) and Antigravity open for the agents to be reachable.
+VS Code (Claude Code + Copilot) and Antigravity must stay open for the agents to be reachable.

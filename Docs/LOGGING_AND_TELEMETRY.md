@@ -8,7 +8,7 @@ The current `ExperimentTelemetryRecorder` writes `schemaVersion: 5` (since Dec 7
 
 The validator accepts schema 2 and 3 archives as well as schemas 4 and 5, applying each version's exact column counts and requiring `logCategory` and an object-valued `debugHudSettings` for schemas 4 and 5.
 
-**Live verification (`2026-12-02`):** Following `D157` (moving `LR2Settings` / `PlayerPrefs`, `tr.combatant.stats`, and `LLMCommander` snapshot reads onto the main thread before `Task.Run` in `ExperimentTelemetryRecorder`, plus saving `SkirmishSetup` before scene load in `MainMenuController.StartSkirmishMatch`), all three live match folders (`Skirmish`, `Experiments`, `AIvsAI`) were generated in Unity via `LR2VerificationAndMediaSuite` and verified with `python Tools/validate_telemetry_schema.py --all` (`PASS: 3 match folder(s) validated; schema version(s): 4`).
+The live verification on `2026-12-02` followed `D157` (moving `LR2Settings` / `PlayerPrefs`, `tr.combatant.stats`, and `LLMCommander` snapshot reads onto the main thread before `Task.Run` in `ExperimentTelemetryRecorder`, plus saving `SkirmishSetup` before scene load in `MainMenuController.StartSkirmishMatch`). All three live match folders (`Skirmish`, `Experiments`, `AIvsAI`) were generated in Unity via `LR2VerificationAndMediaSuite` and verified with `python Tools/validate_telemetry_schema.py --all` (`PASS: 3 match folder(s) validated; schema version(s): 4`).
 
 ## Intended `Data/Logs/` layout
 
@@ -40,20 +40,20 @@ Data/
 
 The session-level table headers are:
 
-- `SessionInfo_*.csv`: `key,value`; keys are namespaced as `session.*`, `app.*`, `system.*`, `display.*`, `quality.*`, `input.*`, `lr2.*`, and (when an experiment config is present) `config.*`.
-- `SessionLog_*.csv` (21): `session_id,run_id,match_index,condition_tag,label,map,mode,blind_mode,duration_s,alpha_score,bravo_score,human_kills,human_deaths,human_acc_pct,human_hs_pct,frame_count,avg_frame_ms,p95_frame_ms,p99_frame_ms,slow_frames_33ms,written_iso`.
-- `Ratings_*.csv` (8): `session_id,run_id,queue_idx,match_idx,label,condition,rating_0_100,note`.
-- `LlmCalls_*.jsonl`: one JSON object per non-empty line, written beside the match telemetry when LLM calls occur. API keys are not included.
+- `SessionInfo_*.csv` has the header `key,value`; keys are namespaced as `session.*`, `app.*`, `system.*`, `display.*`, `quality.*`, `input.*`, `lr2.*`, and (when an experiment config is present) `config.*`.
+- `SessionLog_*.csv` (21) has the header `session_id,run_id,match_index,condition_tag,label,map,mode,blind_mode,duration_s,alpha_score,bravo_score,human_kills,human_deaths,human_acc_pct,human_hs_pct,frame_count,avg_frame_ms,p95_frame_ms,p99_frame_ms,slow_frames_33ms,written_iso`.
+- `Ratings_*.csv` (8) has the header `session_id,run_id,queue_idx,match_idx,label,condition,rating_0_100,note`.
+- `LlmCalls_*.jsonl` holds one JSON object per non-empty line and is written beside the match telemetry when LLM calls occur. API keys are not included.
 
 ## Collection and flush behavior
 
-The recorder's stated design is to collect preallocated value-struct samples in memory, not synchronously flush each tick to disk. The capacities are 32,768 tick samples, 4,096 events, 1,024 flicks, 2,048 recoil shots, and 16,384 frame-time samples. Raw look and recoil deltas are accumulated between samples. At match end, snapshots are serialized on `Task.Run` while the user sees the saving overlay. See the recorder's `BeginSave`, `WriteTicksCsv`, and summary/meta writer in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs).
+The recorder's stated design is to collect preallocated value-struct samples in memory, not synchronously flush each tick to disk. The capacities are 32,768 tick samples, 4,096 events, 1,024 flicks, 2,048 recoil shots, and 16,384 frame-time samples. Raw look and recoil deltas are accumulated between samples. At match end, snapshots are serialized on `Task.Run` while the user sees the saving overlay. The relevant code is the recorder's `BeginSave`, `WriteTicksCsv`, and summary/meta writer in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs).
 
-**Dec 10 changes.** A match that is quit before it ends is still not written: the recorder does no file I/O mid-round, and quitting an experiment tells the participant the match was not recorded. What changed: closing the game while the end-of-match save is still writing now waits up to 30 s for the writer (`Application.quitting`), so the CSVs are no longer cut off; the `LlmCalls_*.jsonl` append and the background writer now share one lock; and a shot absorbed by a spawn shield is logged as a `SHIELD_BLOCK` event instead of a zero-damage `HIT` (see [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md)).
+The Dec 10 changes are as follows. A match that is quit before it ends is still not written: the recorder does no file I/O mid-round, and quitting an experiment tells the participant the match was not recorded. Three things changed: closing the game while the end-of-match save is still writing now waits up to 30 s for the writer (`Application.quitting`), so the CSVs are no longer cut off; the `LlmCalls_*.jsonl` append and the background writer now share one lock; and a shot absorbed by a spawn shield is logged as a `SHIELD_BLOCK` event instead of a zero-damage `HIT` (see [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md)).
 
-**Dec 11 changes (build `12.11.26.5` on; schema stays 5, the Replay Studio uses them to recreate a match).** `SHOT` rows add `;end=x;y;z` to the extra field (where the shot ended). Blast damage is a `HIT` with weapon `FragGrenade` (a blast within 6 s of the soldier's own throw) or `Explosion` (barrels, drones) and extra `blast`; it used to carry the thrower's gun name. New events `GRENADE_EXPLODE` (a frag going off) and `EXPLOSION` (other blasts) carry position and radius. `GRENADE_THROW` adds the throw velocity (`vel=x;y;z`). Bench matches of `TOKEY FIT` bots are kept as `Data/Logs/BotRecordings/<name>` (for example `TOKEYFIT_v3i21`) and shipped with the build; the Turing study replays them as bot trials. Details: [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#can-a-log-recreate-a-match).
+The Dec 11 changes apply from build `12.11.26.5` on (schema stays 5, the Replay Studio uses them to recreate a match). `SHOT` rows add `;end=x;y;z` to the extra field (where the shot ended). Blast damage is a `HIT` with weapon `FragGrenade` (a blast within 6 s of the soldier's own throw) or `Explosion` (barrels, drones) and extra `blast`; it used to carry the thrower's gun name. New events `GRENADE_EXPLODE` (a frag going off) and `EXPLOSION` (other blasts) carry position and radius. `GRENADE_THROW` adds the throw velocity (`vel=x;y;z`). Bench matches of `TOKEY FIT` bots are kept as `Data/Logs/BotRecordings/<name>` (for example `TOKEYFIT_v3i21`) and shipped with the build; the Turing study replays them as bot trials. Details are in [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#can-a-log-recreate-a-match).
 
-**Dec 12 changes (build `12.12.26.1` on; CSV schema stays 5).** With telemetry on, every match also writes `Pose_<matchTag>.lr2p`: every soldier's full transform tree (~310 transforms: root, eye camera and FOV, every bone, gun and attachment, active bits) at 60 samples a second, lossless (float32 bits, integer delta, byte-plane shuffle, Deflate, CRC32 per 4 s chunk). It is named after the Ticks file actually written (`Ticks_X_2.csv` gives `Pose_X_2.lr2p`), and its header names that Ticks file. A 60 s, 4-soldier match was 18.2 MB in format v1 and 15.2 MB in v2 (8.6x smaller than the raw floats). Recording had no measurable frame cost. Switches: `LR2Settings.RecordPoses` (`v12.RecordPoses`, default on), `PoseHz` (`v12.PoseHz`, 60, 0 = every frame), `-lr2NoPoses`, `-lr2PoseHz N`. HLI benches pass `-lr2NoPoses`. Format, playback and checks: [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#pose-log-replays-show-what-was-drawn-b212-build-1212261-on).
+The Dec 12 changes apply from build `12.12.26.1` on (CSV schema stays 5). With telemetry on, every match also writes `Pose_<matchTag>.lr2p`: every soldier's full transform tree (~310 transforms: root, eye camera and FOV, every bone, gun and attachment, active bits) at 60 samples a second, lossless (float32 bits, integer delta, byte-plane shuffle, Deflate, CRC32 per 4 s chunk). It is named after the Ticks file actually written (`Ticks_X_2.csv` gives `Pose_X_2.lr2p`), and its header names that Ticks file. A 60 s, 4-soldier match was 18.2 MB in format v1 and 15.2 MB in v2 (8.6x smaller than the raw floats). Recording had no measurable frame cost. The switches are `LR2Settings.RecordPoses` (`v12.RecordPoses`, default on), `PoseHz` (`v12.PoseHz`, 60, 0 = every frame), `-lr2NoPoses`, `-lr2PoseHz N`. HLI benches pass `-lr2NoPoses`. Format, playback and checks are described in [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#pose-log-replays-show-what-was-drawn-b212-build-1212261-on).
 
 ## Match schemas
 
@@ -77,7 +77,7 @@ The first 61 tick and 26 summary fields are documented in [`DATA_COLUMNS.md`](Re
 |---|---|---|
 | `match_time`, event times, durations, `*_age_s`, `*_rtt_s` | seconds | Elapsed time; `incoming_hit_age_s = -1` means no hit has been recorded. |
 | `pos_*`, `*_dist*`, `near_cover_dist`, `speed`, `vel_*` | metres, metres/second | World-space positions and velocity. |
-| `yaw`, `pitch`, look/recoil deltas, aim errors, angular velocity, flick angles | degrees (angular velocity is deg/s) | View `+pitch` points down. `err_pitch_deg > 0` means the crosshair is above the target; do not confuse target-relative error with view pitch. |
+| `yaw`, `pitch`, look/recoil deltas, aim errors, angular velocity, flick angles | degrees (angular velocity is deg/s) | View `+pitch` points down. `err_pitch_deg > 0` means the crosshair is above the target; target-relative error is not the same as view pitch. |
 | `raw_look_dx`, `raw_look_dy` | degrees | Positive `dx` turns right; **positive `raw_look_dy` is a downward look step**. |
 | `recoil_dx`, `recoil_dy` | degrees | `recoil_dy < 0` is upward weapon climb; the compensating climb magnitude is `-recoil_dy`. |
 | `recoil_kick_pitch`, `raw_pulldown_pitch`, `net_pitch_drift`, `yaw_weave` | degrees | Positive raw pull-down is voluntary downward compensation; compare with the signed upward recoil kick. |
@@ -88,7 +88,7 @@ The first 61 tick and 26 summary fields are documented in [`DATA_COLUMNS.md`](Re
 
 ## Validation
 
-Run from the repository root:
+The validator runs from the repository root:
 
 ```powershell
 # One session (schema 2, 3, or 4)
@@ -101,7 +101,7 @@ python Tools/validate_telemetry_schema.py --all
 python Tools/validate_telemetry_schema.py --all --logs-root "E:\Lead Rush II\Data\Logs"
 ```
 
-Check a pose log (decodes every chunk outside Unity; with `--ticks` it compares the root position with the Ticks CSV):
+A pose log is checked with the reader below (it decodes every chunk outside Unity; with `--ticks` it compares the root position with the Ticks CSV):
 
 ```powershell
 python -I Tools/lr2p/lr2p_read.py Data/Logs/<...>/Pose_<matchTag>.lr2p --ticks Data/Logs/<...>/Ticks_<matchTag>.csv

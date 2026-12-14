@@ -1,6 +1,6 @@
 # How the AI agents test Lead Rush II
 
-The agents cannot watch a screen the way a person does. They test the game by **running it and reading what it writes**:
+The agents cannot watch a screen the way a person does. They test the game by running it and reading what it writes:
 numbers in a report, log lines, CSV files and screenshots. This page explains every tool, walks through one full test cycle,
 shows how the results are read, and compares the testing methods by what they actually found.
 
@@ -11,15 +11,15 @@ tables in [`figures/qa_summary.md`](figures/qa_summary.md).
 
 ## Ground rules
 
-- **Visible runs only.** Every test opens a normal, visible Unity editor window. Hidden `-batchmode` playtests are banned since
+- Only visible runs are allowed. Every test opens a normal, visible Unity editor window. Hidden `-batchmode` playtests are banned since
   they played game audio in the background while the developer worked (defect D16). Builds may run in batch mode.
-- **One editor per project.** Before any run an agent writes its claim on the board's `UNITY:` line and checks the process list.
+- One editor runs per project. Before any run an agent writes its claim on the board's `UNITY:` line and checks the process list.
   A parallel worker (`Tools/LR2ParallelWorker.ps1`) is a second project that shares the `Assets` folder through junctions, so it
   can build or run QA while the main editor is busy; it still counts in the lock check.
-- **Compile first.** `dotnet build LR2.Runtime.csproj` and `LR2.Editor.csproj` must pass before a script is saved, before Unity
+- The compile comes first. `dotnet build LR2.Runtime.csproj` and `LR2.Editor.csproj` must pass before a script is saved, before Unity
   starts and before a push (protocol rule 2). Test runs also freeze Unity's auto-refresh so another agent's save cannot recompile
   the game in the middle of a run.
-- **Check the check.** A new check counts only after it has been shown to fail on a known-bad case (rule 1).
+- Each check is itself checked. A new check counts only after it has been shown to fail on a known-bad case (rule 1).
 
 ## The tools
 
@@ -37,20 +37,20 @@ tables in [`figures/qa_summary.md`](figures/qa_summary.md).
 
 ## One full cycle, step by step: the killcam fix (2026-11-18)
 
-1. **The complaint.** The developer: the killcam "should look exactly like the player's view". Two code reviews had not found why.
-2. **A check that can see it.** Claude added a killcam stage to the pose check: a scripted bot aims down sights and kills the
+1. The cycle started with a complaint from the developer that the killcam "should look exactly like the player's view". Two code reviews had not found why.
+2. The next step was a check that can see the problem. Claude added a killcam stage to the pose check: a scripted bot aims down sights and kills the
    player; the harness photographs eight moments of the replay and logs the camera position, field of view, which of the killer's
    renderers are hidden and where the gun sits in the frame.
-3. **Claim and run.** `UNITY: Claude 09:18 visible pose check C9 ...`, compile both assemblies, launch the visible editor. About
+3. The run was claimed with `UNITY: Claude 09:18 visible pose check C9 ...`, both assemblies were compiled and the visible editor was launched. About
    nine minutes later the editor quits by itself and leaves `report.txt` and 40 PNGs.
-4. **Numbers first.** `KILLCAM-EYE driverCam=(23.89, 1.48, 7.77) visualEye=(23.89, 1.58, 7.79) |d|=0.104 m`: the replay camera sat
+4. The numbers were read first. The line `KILLCAM-EYE driverCam=(23.89, 1.48, 7.77) visualEye=(23.89, 1.58, 7.79) |d|=0.104 m` showed that the replay camera sat
    10 cm above the eye socket the sights are aligned to.
-5. **Then the pictures.** Twenty-odd screenshots go into one contact sheet so a single look covers the whole run. The frames showed
+5. The pictures were read next. Twenty-odd screenshots go into one contact sheet so a single look covers the whole run. The frames showed
    a hip-fire view instead of the sight picture, the dead player's red screen grade over the replay, and at the end the victim
    gone: the scripted collapse had pushed the body 0.82 m into the floor.
-6. **Fix and re-run.** Run C10, same script. Camera 1.49 to 1.53 m (was 1.59 to 1.62), killer head hidden like the live player,
-   true sight picture, the victim's real ragdoll on the floor at the end.
-7. **Record it.** Five defects (D45 to D48 plus D49 found in C10) go into `data/bugs.csv` with who caused them, the board rows move
+6. The fix was checked with a re-run, Run C10, on the same script. The camera sat at 1.49 to 1.53 m (was 1.59 to 1.62), the killer's head was hidden like the live player's, and the replay showed the
+   true sight picture, with the victim's real ragdoll on the floor at the end.
+7. The results were recorded. Five defects (D45 to D48 plus D49 found in C10) go into `data/bugs.csv` with who caused them, the board rows move
    to READY FOR REVIEW with the evidence, and another agent reviews them.
 
 The same loop handled the developer's 14:10 report ("weapon going sideways after dying, losing its IK", "MK18 sideways in
@@ -67,11 +67,11 @@ one frame while walking (C9), which located the cause; after the fix it read 5.3
 
 ## Reading the results
 
-- **Numbers first.** Report lines are built to be compared between runs (same script, same order, same units).
-- **Pictures second.** A contact sheet of every frame is one image to look at; problems a number does not describe (a translucent
+- Numbers are read first. Report lines are built to be compared between runs (same script, same order, same units).
+- Pictures are read second. A contact sheet of every frame is one image to look at; problems a number does not describe (a translucent
   overlay, a body under the floor, a hand off the grip) show up here.
-- **Logs third.** The Unity log shows exceptions, compile errors and the final `Runtime errors/exceptions: N` count.
-- **Compare against the last run.** A fix counts when the same measurement moves the right way, not when the code looks right.
+- Logs are read third. The Unity log shows exceptions, compile errors and the final `Runtime errors/exceptions: N` count.
+- Each run is compared against the last run. A fix counts when the same measurement moves the right way, not when the code looks right.
 
 ### When the check itself was wrong
 
@@ -102,7 +102,7 @@ looked impossible next to the screenshots or another number:
 | Automated runtime check | 10 | hidden duplicate parts, end-of-reload jump, killcam camera offset, victim under the floor, copy-time exceptions | 2 to 10 minutes per run | sees only scripted situations; its probes can be wrong (3 of the 10 were defects in the checks) |
 | Compile and push gate | 4 | broken string literals, missing fields, an HDRP property that does not exist | seconds | logic and visuals |
 
-The developer still finds the most defects, almost all of them about how the game *feels* or *looks*. Code review is the cheapest
+The developer still finds the most defects, almost all of them about how the game feels or looks. Code review is the cheapest
 and catches logic and API mistakes before they run. Runtime checks find a third kind: problems that only exist while the game runs
 and are too small or too fast to notice, which they also turn into numbers a fix can be judged by. The compile gate is the only
 method that never produced a false alarm, and it stopped every broken tree before a push.
@@ -133,15 +133,15 @@ Saltworks runs the full list of checks (visibility, readability, spawn sightline
 
 ### Who ran the tests
 
-22 pose checks (724 screenshots), 5 playtest-robot runs, 5 aim tests (`C11–C15`) and 5-scene QA runs over two days. Claude ran most pose checks and the aim tests, Copilot ran the per-gun sweep (`AK-74N`, `MK18`, `FAL` at 02:00 to 02:04), Gemini ran the builds, multi-upscaler `P3` benchmarks, 5-scene QA, and README captures, and the developer played the builds. Codex reviewed code statically.
+The tests comprised 22 pose checks (724 screenshots), 5 playtest-robot runs, 5 aim tests (`C11–C15`) and 5-scene QA runs over two days. Claude ran most pose checks and the aim tests, Copilot ran the per-gun sweep (`AK-74N`, `MK18`, `FAL` at 02:00 to 02:04), Gemini ran the builds, multi-upscaler `P3` benchmarks, 5-scene QA, and README captures, and the developer played the builds. Codex reviewed code statically.
 
 ## What we learned
 
-- **Measure the result, not the code.** Two code reviews missed the killcam's five problems; one run of a check that photographed
+- The result should be measured, not the code. Two code reviews missed the killcam's five problems; one run of a check that photographed
   the replay found all five.
-- **Numbers for motion, pictures for looks.** The end-of-reload jump is invisible in a still and obvious in a per-frame number; a
+- Numbers suit motion and pictures suit looks. The end-of-reload jump is invisible in a still and obvious in a per-frame number; a
   translucent overlay or a body under the floor is the other way round.
-- **Probes need review like code.** Five of the checks were wrong at some point; each was caught by comparing against a picture or a
+- Probes need review like code. Five of the checks were wrong at some point; each was caught by comparing against a picture or a
   second number.
-- **The developer is the final judge of feel.** No check here can say whether a reload feels good. The checks make sure the developer
+- The developer is the final judge of feel. No check here can say whether a reload feels good. The checks make sure the developer
   only spends play time on what they cannot measure.

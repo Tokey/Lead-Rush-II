@@ -1,8 +1,8 @@
-# Lead Rush II — Experimental Data Layout & Telemetry Column Schema (`11.29.26`)
+# Lead Rush II: Experimental Data Layout & Telemetry Column Schema (`11.29.26`)
 
-Modeled on the **InvasionFramerate** study logging architecture (`ExperimentPaths.cs`, `ExperimentSession.cs`, `ExperimentTelemetryRecorder.cs`), **Lead Rush II** writes all experimental presets, fitted behavior profiles, and zero-stutter match logs into a self-contained external `Data/` folder right beside the launched executable (or `<project root>/Data/` in the Unity Editor), rather than hiding files inside OS `AppData`.
+Lead Rush II is modeled on the InvasionFramerate study logging architecture (`ExperimentPaths.cs`, `ExperimentSession.cs`, `ExperimentTelemetryRecorder.cs`). The game writes all experimental presets, fitted behavior profiles, and zero-stutter match logs into a self-contained external `Data/` folder beside the launched executable (or `<project root>/Data/` in the Unity Editor), rather than inside OS `AppData`.
 
-> **Design Goal:** Zero mid-match GC allocations or synchronous disk flushes. Every gameplay tick sample and combat event is recorded into pre-allocated value-struct buffers (`32,768` ticks / `4,096` events / `1,024` flicks / `2,048` recoil shots / `16,384` frame times) and written on a background thread (`Task.Run`) at round end behind the full-screen `SAVING EXPERIMENT TELEMETRY` progress overlay.
+> The design goal is zero mid-match GC allocations or synchronous disk flushes. Every gameplay tick sample and combat event is recorded into pre-allocated value-struct buffers (`32,768` ticks / `4,096` events / `1,024` flicks / `2,048` recoil shots / `16,384` frame times) and written on a background thread (`Task.Run`) at round end behind the full-screen `SAVING EXPERIMENT TELEMETRY` progress overlay.
 
 ---
 
@@ -34,9 +34,9 @@ Modeled on the **InvasionFramerate** study logging architecture (`ExperimentPath
 ```
 
 ### Collision & Abandonment Safety
-1. **`SessionState.csv` Peek-First Semantics:** `ExperimentPaths.PeekNextSessionId()` reads the next integer ID without incrementing on launch; `AdvanceSessionId()` only commits `completedSessionId + 1` once every match in the queued experiment finishes cleanly. If a participant quits mid-session, `runId` (`4` unambiguous alphanumeric characters) prevents folder collisions.
-2. **`UniqueFile` Deduplication:** Every CSV/JSON output passes through `ExperimentPaths.UniqueFile(dir, prefix, idTag, ext)`, automatically appending `_2`, `_3`, … if a file already exists so prior participant data is never truncated or overwritten.
-3. **Self-Identifying Rows:** Every CSV carries `session_id`, `run_id`, `match_index`, and `condition_tag` (`{player|aivsai}_h{n}_d{n}_l{n}_f{n}`), letting `Tools/analyze_experiment_session.py` ingest mixed folders directly.
+1. `SessionState.csv` has peek-first semantics. `ExperimentPaths.PeekNextSessionId()` reads the next integer ID without incrementing on launch; `AdvanceSessionId()` only commits `completedSessionId + 1` once every match in the queued experiment finishes cleanly. If a participant quits mid-session, `runId` (`4` unambiguous alphanumeric characters) prevents folder collisions.
+2. `UniqueFile` deduplicates output files. Every CSV/JSON output passes through `ExperimentPaths.UniqueFile(dir, prefix, idTag, ext)`, which automatically appends `_2`, `_3`, … if a file already exists so that prior participant data is never truncated or overwritten.
+3. The rows are self-identifying. Every CSV carries `session_id`, `run_id`, `match_index`, and `condition_tag` (`{player|aivsai}_h{n}_d{n}_l{n}_f{n}`), so `Tools/analyze_experiment_session.py` can ingest mixed folders directly.
 
 ---
 
@@ -49,7 +49,7 @@ Modeled on the **InvasionFramerate** study logging architecture (`ExperimentPath
 | `lastUpdatedIso` | `string` | Local ISO-8601 timestamp when last updated |
 
 ### `SessionInfo_<sessionId>_<runId>.csv`
-Key-value hardware and configuration audit written once at session start:
+The file is a key-value hardware and configuration audit written once at session start:
 - `session.sessionId`, `session.runId`, `session.writtenIso`
 - `app.productName`, `app.version`, `app.unityVersion`, `app.platform`, `app.isEditor`, `app.buildGuid`
 - `system.os`, `system.cpu`, `system.cpuCount`, `system.memoryMB`, `system.gpu`, `system.gpuApi`, `system.gpuMemoryMB`
@@ -59,21 +59,21 @@ Key-value hardware and configuration audit written once at session start:
 - `config.sessionSha256`, `config.sessionBytes` (SHA-256 digest of `ExperimentSessionConfig` JSON for exact protocol verification)
 
 ### `SessionLog_<sessionId>_<runId>.csv`
-One row appended atomically at the end of each match (`21` columns):
+One row is appended atomically at the end of each match (`21` columns):
 `session_id`, `run_id`, `match_index`, `condition_tag`, `label`, `map`, `mode`, `blind_mode`, `duration_s`, `alpha_score`, `bravo_score`, `human_kills`, `human_deaths`, `human_acc_pct`, `human_hs_pct`, `frame_count`, `avg_frame_ms`, `p95_frame_ms`, `p99_frame_ms`, `slow_frames_33ms`, `written_iso`
 
 ### `Ratings_<sessionId>_<runId>.csv`
-Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` columns):
+A row is appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` columns):
 `session_id`, `run_id`, `queue_idx`, `match_idx`, `label`, `condition`, `rating_0_100`, `note`
-*(Note: `queue_idx` is execution order matching `match_0N_*` folders; `match_idx` & `label` reflect the blinded schedule.)*
+*(Note, `queue_idx` is the execution order that matches the `match_0N_*` folders; `match_idx` & `label` reflect the blinded schedule.)*
 
 ---
 
 ## 3. Per-Match Telemetry Tables (`ExperimentTelemetryRecorder.cs`)
 
-> **Sampling Cadence:** Selectable **`20 Hz`** (default), **`30 Hz`**, or **`60 Hz`** in the Experiments tab. `ExperimentTelemetryRecorder` uses cumulative deadline stepping (`_nextSampleAt += _sampleInterval`) to prevent frame-tail drift and exports the true observed cadence in `Meta_*.json` (`measuredSampleHz`). Between ticks, `SoldierController` reports lossless per-frame voluntary look deltas (`raw_look_dx/dy`) vs. procedural recoil kick (`recoil_dx/dy`).
+> The sampling cadence is selectable as **`20 Hz`** (default), **`30 Hz`**, or **`60 Hz`** in the Experiments tab. `ExperimentTelemetryRecorder` uses cumulative deadline stepping (`_nextSampleAt += _sampleInterval`) to prevent frame-tail drift and exports the true observed cadence in `Meta_*.json` (`measuredSampleHz`). Between ticks, `SoldierController` reports lossless per-frame voluntary look deltas (`raw_look_dx/dy`) vs. procedural recoil kick (`recoil_dx/dy`).
 
-### A. `Ticks_*.csv` (`68` Columns — schema 4 appends seven fields to schema 3)
+### A. `Ticks_*.csv` (`68` Columns; schema 4 appends seven fields to schema 3)
 | # | Column | Unit / Values | Meaning |
 |---:|---|---|---|
 | 1–4 | `session_id, run_id, match_index, condition_tag` | string/int | Session identity & condition descriptor (`player_h2_d0_l1_f0`) |
@@ -113,23 +113,23 @@ Appended when **Prompt Human Rating** is enabled in the Experiments tab (`8` col
 
 ### B. `Events_*.csv` (`19` Columns)
 `session_id, run_id, match_index, condition_tag, match_time, event_type, actor_id, target_id, pos_x, pos_y, pos_z, yaw, pitch, dist_m, err_deg, damage, zone, weapon, extra`
-- **Core `event_type` values:** `TARGET_ACQUIRED` (new FOV-visible enemy locks timestamp), `FIRST_SHOT_ON_TARGET` (`err_deg` = reaction latency `dt`, `dist_m` = range to target chest), `SHOT`, `HIT` (attacker side), `DAMAGE_TAKEN` (victim side: `target_id` = attacker, `err_deg` = signed relative incoming yaw `±180°`, `extra` = HP remaining), `KILL`, `DEATH`, `ADS_IN`/`ADS_OUT`, `CROUCH_IN`/`CROUCH_OUT`, `SPRINT_IN`/`SPRINT_OUT`, `JUMP`, `SLIDE_IN`, `WEAPON_SWITCH`, `RELOAD_START`, `RELOAD_END` (mag increased), `RELOAD_CANCEL` (aborted before mag fill), `RESPAWN`.
-- **Grenades, drones and spawn shields:** `GRENADE_THROW` (`yaw`/`pitch` = thrower's view at release, `weapon` = `FragGrenade`, `extra` = `left=<grenades remaining>;spd=<release speed m/s>`; before Dec 10 the event never carried yaw, pitch or the count, so those columns read `0` in older logs), `DRONE_SPAWN` (Aim Lab / seeker target: `target_id` = drone id, `dist_m` = radius, `damage` = max HP, `weapon` = `aimlab`/`seeker`), and `SHIELD_BLOCK` (Dec 10: a shot that landed on a spawn-shielded enemy and did no damage; attacker side, `extra` = `spawn_shield`). A shield block is **not** a `HIT`: it no longer adds to hits, headshots, accuracy, assists or the adaptive tracker. Logs written before Dec 10 counted these as zero-damage `HIT` rows plus a `DAMAGE_TAKEN` row on the victim.
+- The core `event_type` values are `TARGET_ACQUIRED` (new FOV-visible enemy locks timestamp), `FIRST_SHOT_ON_TARGET` (`err_deg` = reaction latency `dt`, `dist_m` = range to target chest), `SHOT`, `HIT` (attacker side), `DAMAGE_TAKEN` (victim side: `target_id` = attacker, `err_deg` = signed relative incoming yaw `±180°`, `extra` = HP remaining), `KILL`, `DEATH`, `ADS_IN`/`ADS_OUT`, `CROUCH_IN`/`CROUCH_OUT`, `SPRINT_IN`/`SPRINT_OUT`, `JUMP`, `SLIDE_IN`, `WEAPON_SWITCH`, `RELOAD_START`, `RELOAD_END` (mag increased), `RELOAD_CANCEL` (aborted before mag fill), `RESPAWN`.
+- Grenades, drones and spawn shields add three event types: `GRENADE_THROW` (`yaw`/`pitch` = thrower's view at release, `weapon` = `FragGrenade`, `extra` = `left=<grenades remaining>;spd=<release speed m/s>`; before Dec 10 the event never carried yaw, pitch or the count, so those columns read `0` in older logs), `DRONE_SPAWN` (Aim Lab / seeker target: `target_id` = drone id, `dist_m` = radius, `damage` = max HP, `weapon` = `aimlab`/`seeker`), and `SHIELD_BLOCK` (Dec 10: a shot that landed on a spawn-shielded enemy and did no damage; attacker side, `extra` = `spawn_shield`). A shield block is not a `HIT`: it no longer adds to hits, headshots, accuracy, assists or the adaptive tracker. Logs written before Dec 10 counted these as zero-damage `HIT` rows plus a `DAMAGE_TAKEN` row on the victim.
 
 ### C. `Flicks_*.csv` (`20` Columns)
 `session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, start_t, end_t, duration_s, start_ang_deg, peak_ang_vel, time_to_peak_frac, path_len_deg, straightness_ratio, overshoot_deg, final_err_deg, reaction_latency_s, is_combat`
-- **`time_to_peak_frac`:** Fraction $\in [0, 1]$ of total flick duration at which `peak_ang_vel` occurred (`~0.35` human `2_bqnq` `Beta(1.25, 2.40)`).
-- **`straightness_ratio`:** Chord angle `start_ang_deg / path_len_deg` quantifying curved wrist-bow vs. straight robotic interpolation.
+- `time_to_peak_frac` is the fraction $\in [0, 1]$ of total flick duration at which `peak_ang_vel` occurred (`~0.35` human `2_bqnq` `Beta(1.25, 2.40)`).
+- `straightness_ratio` is the chord angle `start_ang_deg / path_len_deg`, which quantifies curved wrist-bow vs. straight robotic interpolation.
 
 ### D. `Recoil_*.csv` (`20` Columns)
 `session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, burst_id, shot_idx, weapon, is_ads, dt_since_burst_start, recoil_kick_pitch, raw_pulldown_pitch, net_pitch_drift, yaw_weave, err_yaw_deg, err_pitch_deg, hit_target`
-- **`raw_pulldown_pitch`:** Positive (`+deg`) values denote downward mouse compensation opposing upward (`-deg`) weapon kick (`ExperimentTelemetryRecorder` accumulates downward mouse delta during the inter-shot interval; `analyze_experiment_session.py` also chronologically cross-matches `SHOT -> HIT` up to `+0.25 s` so longer-range ballistic flight times register `hit_target=1`).
+- For `raw_pulldown_pitch`, positive (`+deg`) values denote downward mouse compensation opposing upward (`-deg`) weapon kick (`ExperimentTelemetryRecorder` accumulates downward mouse delta during the inter-shot interval; `analyze_experiment_session.py` also chronologically cross-matches `SHOT -> HIT` up to `+0.25 s` so longer-range ballistic flight times register `hit_target=1`).
 
-### E. `Summary_*.csv` (`31` Columns — schema 4 appends five fields)
+### E. `Summary_*.csv` (`31` Columns; schema 4 appends five fields)
 `session_id, run_id, match_index, condition_tag, participant_id, display_name, is_human, archetype, difficulty, team, kills, deaths, assists, score, kd, shots, hits, acc_pct, headshots, hs_pct, avg_flick_s, avg_react_s, strafe_flips, crouch_duty, ads_duty, sprint_duty, damage_dealt, damage_taken, reloads, llm_orders_received, log_category`
 
 ### F. `Meta_*.json` (`schemaVersion: 4`)
-Records match identity, `logCategory`, object-valued `debugHudSettings`, configured vs real sample rate (`sampleHz, measuredSampleHz`), player `inputSettings`, active arena bounds, exact row counts, and `frameDelivery`:
+The file records match identity, `logCategory`, object-valued `debugHudSettings`, configured vs real sample rate (`sampleHz, measuredSampleHz`), player `inputSettings`, active arena bounds, exact row counts, and `frameDelivery`:
 ```json
 "frameDelivery": {
   "frameCount": 6414,

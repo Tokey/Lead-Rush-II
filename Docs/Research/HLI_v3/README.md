@@ -1,6 +1,6 @@
 # HLI v3: how human do the TOKEY FIT bots play?
 
-HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test: can a model tell 10 s windows of bot play from the player's? The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
+HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, plus `4_Tokey_3hjH` and `3_Tokey_Rq4f`) on 255 measures in 14 domains. It also runs a classifier test of whether a model can tell 10 s windows of bot play from the player's windows. The player's own matches score about 96 when each one is held out of the reference. The goal is TOKEY FIT bots at 90 or more.
 
 **Now:** the latest run, `v3i55`, scored **75.42** (80 % interval 64.0-82.7, detector AUC 0.846). The best so far is **87.39** (`v3i27`). The latest per-segment mean is 86.77, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 

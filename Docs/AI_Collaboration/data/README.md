@@ -2,8 +2,8 @@
 
 Two hand-maintained ledgers feed [`../analysis/analyze.py`](../analysis/analyze.py), which writes the charts in
 [`../figures/`](../figures/). Agents append a row whenever they finish an item (`tasks.csv`) or cause or find a defect
-(`bugs.csv`); see rule 7 and request R9 on the board. Rows before 2026-11-17 23:25 were reconstructed afterwards from the
-developer's prompts, the board archive and git; their `source` says so.
+(`bugs.csv`), as rule 7 and request R9 on the board require. Rows before 2026-11-17 23:25 were reconstructed afterwards from the
+developer's prompts, the board archive and git, and the `source` column of these rows states this.
 
 ## tasks.csv
 
@@ -59,16 +59,16 @@ Ideas that came from an agent, not from the developer (features, tools, process 
 
 ## Contribution score
 
-The developer's rule (2026-11-18): **finding new bugs and suggesting meaningful features should score best.** `analyze.py` scores each agent
-and model: +3 per defect found in another agent's work before the developer saw it, +2 per defect found in its own work, +3 per adopted
+The developer set the rule on 2026-11-18 that **finding new bugs and suggesting meaningful features should score best**. `analyze.py` scores each agent
+and model with +3 per defect found in another agent's work before the developer saw it, +2 per defect found in its own work, +3 per adopted
 suggestion, +1 per pending suggestion, +1 per verified task, +0.5 per task ready for review, -2 per escaped defect (confidence-weighted),
--1 per pre-push break, -0.5 per own defect caught at review.
+-1 per pre-push break, and -0.5 per own defect caught at review.
 
 ## Who may edit a defect row
 
-Only the finder (or the reviewer) writes a defect's `found_by`, `stage` and attribution. The agent that caused it may add context in its log entry but must not change those fields; disagreements go to the reviewer or the developer. (Added 2026-11-18 after an agent re-filed a defect the developer had seen as its own pre-push catch.)
+Only the finder (or the reviewer) writes a defect's `found_by`, `stage` and attribution. The agent that caused it may add context in its log entry but must not change those fields, and disagreements go to the reviewer or the developer. This rule was added on 2026-11-18 after an agent re-filed a defect the developer had seen as its own pre-push catch.
 
-If the source task or cause is not established, leave its cause fields blank rather than guessing. Assign each defect a single primary `caused_by_agent` / `caused_by_model` rather than bundling two agents into one bar (`analysis/analyze.py` also splits any `+`-joined entries across individual rows). and explain the uncertainty in `description`. `analysis.py` skips the unknown-cause penalty instead of inventing a blank-agent score row; a named finder can still receive review credit when the review stage is known.
+If the source task or cause is not established, the cause fields stay blank rather than guessed, and the uncertainty is explained in `description`. Each defect receives a single primary `caused_by_agent` / `caused_by_model` rather than two agents bundled into one bar (`analysis/analyze.py` also splits any `+`-joined entries across individual rows). `analysis.py` skips the unknown-cause penalty instead of inventing a blank-agent score row; a named finder can still receive review credit when the review stage is known.
 
 ## features.csv (decision provenance)
 
@@ -98,12 +98,12 @@ The current archive contains **351 developer prompts across 361 sections through
 
 ## autonomy_ticks.csv, provenance_validation.csv, provenance_stats.json
 
-- `autonomy_ticks.csv`: Claude Code's self-prompting coordinator ticks per hour (from its session log).
-- `provenance_validation.csv`: a blind, stratified sample of 40 features for the developer to label (`developer_label`); the script then reports Cohen's kappa against the coder.
-- `provenance_stats.json`: every number on the provenance page, machine-readable.
-- `antigravity_usage.csv`: exact per-session, per-model token totals extracted directly from local Antigravity `transcript.jsonl` logs (`fresh_input_tokens`, `cache_read_tokens`, `output_tokens`, `total_tokens`), attributing Plan/Execute executor calls back to the active planner model (`antigravity_usage.py`).
-- `gemini_difficulty_ratings.csv`: 175 persisted B66 rubric dimension rows (`scope`, `uncertainty`, `verification`, `band`, `basis`). The final review ledger also includes deterministic helper votes; do not treat all three review columns as independent.
-- `copilot_difficulty_ratings.csv`: Copilot's separate B66 rubric ratings for 145 task IDs, including dimension scores and short basis notes; these were merged as peer B and recalculated into the consensus.
-- `token_estimates.csv`: exact Antigravity transcript API totals (`exact_session_log`), a session-wide Copilot SDK snapshot (`exact_sdk_usage`), coding CLI estimates (`estimated`), and exact Groq Cloud API `llm_*.jsonl` totals (`exact_api_log`), charted by `analyze.py` (`token_charts`). The Copilot row has `work_units=0`: its 653 requests and 80,727,124 input-plus-output tokens are shown in total-usage charts, but excluded from tokens-per-task comparisons because they are not task-attributed. The snapshot includes 76,898,292 cache-read input tokens, 2,918,752 cache-write tokens, and 637,397 reasoning tokens.
-- Gameplay research telemetry outputs (human + bot matches) live outside git in `<project|exe>/Data/` across `Logs/Skirmish/`, `Logs/Experiments/`, and `Logs/AIvsAI/` and are documented separately in [`../../LOGGING_AND_TELEMETRY.md`](../../LOGGING_AND_TELEMETRY.md) and [`../../Research/DATA_COLUMNS.md`](../../Research/DATA_COLUMNS.md).
+- `autonomy_ticks.csv` holds Claude Code's self-prompting coordinator ticks per hour (from its session log).
+- `provenance_validation.csv` holds a blind, stratified sample of 40 features for the developer to label (`developer_label`), and the script then reports Cohen's kappa against the coder.
+- `provenance_stats.json` holds every number on the provenance page in machine-readable form.
+- `antigravity_usage.csv` holds exact per-session, per-model token totals extracted directly from local Antigravity `transcript.jsonl` logs (`fresh_input_tokens`, `cache_read_tokens`, `output_tokens`, `total_tokens`). Plan/Execute executor calls are attributed back to the active planner model (`antigravity_usage.py`).
+- `gemini_difficulty_ratings.csv` holds 175 persisted B66 rubric dimension rows (`scope`, `uncertainty`, `verification`, `band`, `basis`). The final review ledger also includes deterministic helper votes, so the three review columns are not all independent.
+- `copilot_difficulty_ratings.csv` holds Copilot's separate B66 rubric ratings for 145 task IDs, including dimension scores and short basis notes. These ratings were merged as peer B and recalculated into the consensus.
+- `token_estimates.csv` holds exact Antigravity transcript API totals (`exact_session_log`), a session-wide Copilot SDK snapshot (`exact_sdk_usage`), coding CLI estimates (`estimated`), and exact Groq Cloud API `llm_*.jsonl` totals (`exact_api_log`), charted by `analyze.py` (`token_charts`). The Copilot row has `work_units=0`: its 653 requests and 80,727,124 input-plus-output tokens are shown in total-usage charts, but excluded from tokens-per-task comparisons because they are not task-attributed. The snapshot includes 76,898,292 cache-read input tokens, 2,918,752 cache-write tokens, and 637,397 reasoning tokens.
+- Gameplay research telemetry outputs (human and bot matches) live outside git in `<project|exe>/Data/` across `Logs/Skirmish/`, `Logs/Experiments/`, and `Logs/AIvsAI/` and are documented separately in [`../../LOGGING_AND_TELEMETRY.md`](../../LOGGING_AND_TELEMETRY.md) and [`../../Research/DATA_COLUMNS.md`](../../Research/DATA_COLUMNS.md).
 

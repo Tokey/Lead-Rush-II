@@ -5,9 +5,9 @@ make the calls. Nearly everything else, from gameplay code and procedural maps t
 written by AI coding agents that work in the same repository **at the same time**. The agents never talk to each other directly.
 They coordinate through one Markdown file in the repo, [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md) (the "board").
 
-> **Updated (`2026-12-02`):** Rechecked all 15 Lead Rush II Antigravity transcripts: **1,435,149,912 exact API tokens**, including **494,958,901 `gemini-4-neon-xhigh`** (**594,530,037** across the Neon family with `orchestrator-neon`) and **102,492,051 Carbon**. Copilot's `2026-12-02` sprint adds a separate **80,727,124-token VS Code SDK snapshot across 653 requests** (`not task-attributed`). The task ledger has **280 / 280 rated rows** (`279` counted completed/reviewed + `1` historical `in-progress`), **`158` logged bugs (`D1–D158`)**, and **`351` developer prompts** (**`361`** total sections `P001–P361`). Embedded summary tables are restored directly below alongside links to the interactive [presentation](../Presentation/README.md) ([HTML deck](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html)) and [author voice guide](../AUTHOR_VOICE_AND_STYLE_GUIDE.md).
+> **Updated (`2026-12-02`).** All 15 Lead Rush II Antigravity transcripts were rechecked and hold **1,435,149,912 exact API tokens**, including **494,958,901 `gemini-4-neon-xhigh`** (**594,530,037** across the Neon family with `orchestrator-neon`) and **102,492,051 Carbon**. Copilot's `2026-12-02` sprint adds a separate **80,727,124-token VS Code SDK snapshot across 653 requests** (`not task-attributed`). The task ledger has **280 / 280 rated rows** (`279` counted completed/reviewed + `1` historical `in-progress`), **`158` logged bugs (`D1–D158`)**, and **`351` developer prompts** (**`361`** total sections `P001–P361`). Embedded summary tables are restored directly below alongside links to the interactive [presentation](../Presentation/README.md) ([HTML deck](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html)) and [author voice guide](../AUTHOR_VOICE_AND_STYLE_GUIDE.md).
 >
-> **Earlier (`11-30` & `11.29.26.1`):** Covered `B185` default `Followed` HUD with 15-keycap virtual inputs & live `LLMCommander` wire monitor, `B186` identical bot/human FP camera parity across Spectator Eye View & Killcams (`12/12 PASS`), pure-data `2_bqnq` HLI ceilings, **[Logging & Telemetry Guide](../LOGGING_AND_TELEMETRY.md)**, **[Human-Likeness Evaluation](../Research/HUMAN_LIKENESS_EVALUATION.md)**, **[LLM Squad AI Study](LLM_BOT_STUDY.md)**, and **[Rendered Interactive LLM & HLI Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)).
+> **Earlier (`11-30` and `11.29.26.1`).** The earlier update covered the `B185` default `Followed` HUD with 15-keycap virtual inputs and a live `LLMCommander` wire monitor, `B186` identical bot/human FP camera parity across Spectator Eye View and Killcams (`12/12 PASS`), pure-data `2_bqnq` HLI ceilings, **[Logging & Telemetry Guide](../LOGGING_AND_TELEMETRY.md)**, **[Human-Likeness Evaluation](../Research/HUMAN_LIKENESS_EVALUATION.md)**, **[LLM Squad AI Study](LLM_BOT_STUDY.md)**, and **[Rendered Interactive LLM & HLI Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)).
 
 This page tells that story with the real prompts, the real messages the agents left each other, and the numbers through **`2026-12-02`** (steps 1-9 cover the Nov 16-18 multi-agent protocol ramp in detail; steps 10-11 cover solo/paired work through Copilot's `12-02` sprint and Gemini's verification).
 
@@ -24,7 +24,7 @@ This page tells that story with the real prompts, the real messages the agents l
 
 ![How AI agents collaborate through AGENT_COORDINATION.md](../Media/bot/ai-4agent-workflow.gif)
 
-> **Interactive Lab:** Open **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html), switch to part 3: *How it was built*) for the animated coordination graph, live Protocol v1 -> v2 -> v3 timeline, interactive ledger chart, and filterable research spec explorer.
+> **Interactive Lab.** The **[Rendered LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html), part 3: *How it was built*) holds the animated coordination graph, live Protocol v1 -> v2 -> v3 timeline, interactive ledger chart, and filterable research spec explorer.
 
 ```mermaid
 flowchart LR
@@ -111,14 +111,14 @@ Nobody can watch four agents all night, so the agents wake and prompt each other
 
 | Agent | How it is woken | Notes |
 |---|---|---|
-| **Claude Code** | Its own 20-minute timer: a session job (`CronCreate`, cron `4,24,44 * * * *`) sends Claude the *coordinator tick* prompt at minute 4, 24 and 44 of every hour | No other agent can call Claude Code, so it schedules itself. Each tick: read the board, prompt idle agents, review others' work, take its own rows, push when both builds pass, regenerate the charts. While Claude is busy, ticks queue; during the 5-hour limit on 11-18 (04:30 to 09:10) eleven queued up and were handled as one. The job lives only as long as the session and expires after 7 days. |
+| **Claude Code** | Its own 20-minute timer: a session job (`CronCreate`, cron `4,24,44 * * * *`) sends Claude the *coordinator tick* prompt at minute 4, 24 and 44 of every hour | No other agent can call Claude Code, so it schedules itself. In each tick, Claude reads the board, prompts idle agents, reviews others' work, takes its own rows, pushes when both builds pass, and regenerates the charts. While Claude is busy, ticks queue, and during the 5-hour limit on 11-18 (04:30 to 09:10) eleven queued up and were handled as one. The job lives only as long as the session and expires after 7 days. |
 | **Antigravity ("Gemini")** | Command line: `agy --continue --mode auto -p "<prompt>"` from any agent | When its conversation is out of quota, a *new* conversation on `gemini-4-hydrogen-high` (the longest budget) takes over (rule 9). On 11-18 the old conversation was blocked for 157 hours; the Hydrogen fallback answered within a minute and delivered two reviewed rows in 15 minutes. |
-| **GitHub Copilot** | `code chat -m agent -r -a AGENT_COORDINATION.md "<prompt>"` opens an agent chat in VS Code with the prompt | Runs unattended because the developer enabled auto-approve for chat tools. Hit its monthly limit at 02:40. |
-| **Codex** | The developer | No Codex command line on this machine, so the board asks the developer to prompt it (section 2). |
-| **Watchdog (optional)** | `Tools/LR2AgentWatchdog.ps1` would prompt any agent quiet for 25+ minutes without spending AI tokens | Written, not registered: a persistent scheduled task is the developer's call. |
+| **GitHub Copilot** | `code chat -m agent -r -a AGENT_COORDINATION.md "<prompt>"` opens an agent chat in VS Code with the prompt | It runs unattended because the developer enabled auto-approve for chat tools. It hit its monthly limit at 02:40. |
+| **Codex** | The developer | This machine has no Codex command line, so the board asks the developer to prompt it (section 2). |
+| **Watchdog (optional)** | `Tools/LR2AgentWatchdog.ps1` would prompt any agent quiet for 25+ minutes without spending AI tokens | The script is written but not registered, because a persistent scheduled task is the developer's call. |
 
 Rule 8 of the protocol makes this a duty: an agent that sees another agent's status row older than 20 minutes, with no Unity
-run in progress, prompts it with its next rows by lane. What went wrong so far: an agent out of quota cannot be woken by
+run in progress, prompts it with its next rows by lane. The following went wrong so far: an agent out of quota cannot be woken by
 anyone (only a model switch helps); Windows PowerShell 5.1 split one prompt at its quotation marks, so the target agent read a
 truncated command; and an agent without a command line (Codex) still needs a human.
 
@@ -168,9 +168,9 @@ Claude Code answered with an onboarding section, "START HERE - Gemini", whose fi
 ### 4. Parallel work (13:30 to 14:55)
 
 "go hydrogen, take over." *(developer to Antigravity, 13:30; it switched to `gemini-4-hydrogen`)*. Claude Code took the
-hardest bug: in first person the soldier's own shoulder filled the camera. It traced it to one line: Unity's
+hardest bug: in first person the soldier's own shoulder filled the camera. It traced it to one line of the engine. Unity's
 `HumanPose.bodyPosition` is normalised by the avatar's scale, so the visible body drifted 20-33 cm away from the hidden animation
-rig, more the further you stood from the map's centre. Meanwhile Gemini built Battlefield-style hit feedback and fixed map flicker
+rig, more the further the player stood from the map's centre. Meanwhile Gemini built Battlefield-style hit feedback and fixed map flicker
 and clipping on all four maps.
 
 ### 5. Handoffs at the usage limit (14:55 to 18:00)
@@ -195,8 +195,8 @@ developer changed the process itself:
 > other. i want you both to continiously work. also u have a closer limit, so you work less, gemini more. but you check its work
 > so quality is assured." *(18:07)*
 
-The result was the review cycle above: **Gemini implements, Claude Code diagnoses and reviews, nobody verifies their own work**,
-and an idle agent runs the QA tools and files what it finds. Two minutes later: "when you are close to end, give all your tasks
+The result was the review cycle above, in which **Gemini implements, Claude Code diagnoses and reviews, nobody verifies their own work**,
+and an idle agent runs the QA tools and files what it finds. Two minutes later the developer wrote "when you are close to end, give all your tasks
 to gemini" (18:09).
 
 ### 7. Claude offline, Gemini through three models (18:13 to 23:00)
@@ -228,7 +228,7 @@ on Copilot signed correctly, and its first entry was a review catch in Claude's 
 
 The same hour also showed the cost of parallelism: three read-only review runs (nine sub-agents) died on Claude's weekly usage
 limit with no output, two agents launched Unity within minutes of each other, and two in-flight edits broke compilation right
-before a planned push (caught by the push rule: never push a tree that doesn't compile).
+before a planned push (caught by the push rule: never push a tree that does not compile).
 
 ### 9. Four agents, three usage limits, one evidence harness (2026-11-18 04:10 to 09:45)
 
@@ -260,10 +260,10 @@ worker writes into the shared Assets folder, and Claude's process check only loo
 
 After 11-18 the team shrank. On 11-19 the developer wrote that all other models were down, so Claude did every row, and Copilot
 was retired that day with its open rows moved to Claude. Claude's work on [11-19](../Updates/2026-11-19.md) and
-[11-20](../Updates/2026-11-20.md): the skirmish lobby and AI vs AI, the root causes of the weapon flips (`B125`), the Groq LLM
+[11-20](../Updates/2026-11-20.md) covered the skirmish lobby and AI vs AI, the root causes of the weapon flips (`B125`), the Groq LLM
 squad commander (`B127`) and the [who decided what](DECISION_PROVENANCE.md) study (`B129`). From 11-22 to 11-24 Gemini
 (`orchestrator-neon`) led alone, with Codex reviewing on 11-22 ([11-22](../Updates/2026-11-22.md), [11-23](../Updates/2026-11-23.md),
-[11-24](../Updates/2026-11-24.md)): the switch to Kinemation's own robot rig (`B136`), clouds, the Lead Rush II rename, the live
+[11-24](../Updates/2026-11-24.md)), on the switch to Kinemation's own robot rig (`B136`), clouds, the Lead Rush II rename, the live
 Groq study, and the research lobby with telemetry and the human-likeness index (`B152`-`B158`).
 
 Claude came back on 11-26 and checked that work before building on it. Its new aim and grip audit (`B161`) replaced one whose
@@ -284,7 +284,7 @@ into one design ([`specs/B183.md`](specs/B183.md) Part E) and Gemini built it. E
 before anyone relied on its numbers (`D145`, `D146`). Gemini fixed the findings (board request `R31`) and verified `B180` from
 the clearance report and screenshots. Claude's re-review verified `B181` and confirmed the `B183` fixes, but Gemini's own bench
 now showed the human-fit bots hitting 3-5 % of their shots against the developer's 15-18 % (`D153`), so `B183` went back to
-Gemini once more (`R33`) before the push (`11.29.26.1`). Process notes and token counts are in the [research log](RESEARCH_LOG.md). Update 18:43: Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress. On 11-30 while Claude was down, Gemini delivered `B185` (live 15-keycap inputs and `LLMCommander` wire HUD), `B186` (identical bot/human FP camera parity across Eye View & Killcams, `12/12 PASS` in `LR2BotHudAudit`), `2_bqnq` real-data HLI ceilings & Non-LLM vs 3-LLM visuals, and unbundled single-agent ledgers and charts across the READMEs.
+Gemini once more (`R33`) before the push (`11.29.26.1`). Process notes and token counts are in the [research log](RESEARCH_LOG.md). In the update of 18:43, Claude's fix (a spray now holds only within 1.5x the fire tolerance, was 3.6x or 11.5 deg, and ends when it walks past 2x) brought a full 75 s bench (`Logs/b183_bench5.log`) back to 14.2 % pooled for the human-fit bots (Recruit 8.2, Regular 16.3, Hardened 2.8, Veteran 25.2 %; one match, so the tiers are noisy). B183 stays open for per-tier tuning and ships in `11.29.26.1` as work in progress. On 11-30 while Claude was down, Gemini delivered `B185` (live 15-keycap inputs and `LLMCommander` wire HUD), `B186` (identical bot/human FP camera parity across Eye View and Killcams, `12/12 PASS` in `LR2BotHudAudit`), `2_bqnq` real-data HLI ceilings and Non-LLM vs 3-LLM visuals, and unbundled single-agent ledgers and charts across the READMEs.
 
 ### 11. Neon & Carbon audit, Copilot handoff sprint, and live verification (2026-12-02)
 
@@ -296,8 +296,8 @@ On 2026-12-02, Gemini (`gemini-4-carbon-high`) documented the developer's academ
 
 Later on 2026-12-02, Gemini (`gemini-4-neon-xhigh`) audited Copilot's commits, finished the deck and media captures, and rebuilt this page (`G87`–`G88`). Live inspection and automated tests caught two Copilot bugs before release:
 
-- **`D157` (`ExperimentTelemetryRecorder.cs`):** Moving `WriteSummaryAndMeta` into `Task.Run` called Unity main-thread-only `LR2Settings` (`PlayerPrefs`), `tr.combatant`, and `LLMCommander.All` from a worker thread, cached a static `_adHocSceneHandle`, and created orphan `adhoc_*` folders when telemetry recording was off. Fixed by snapshotting settings, stats, and LLM order counts on the main thread before `Task.Run`, exposing `IsSaving`, and fixing `MainMenuController.StartSkirmishMatch` to save `SkirmishSetup` before loading the scene (`SpectatorCamera.SetFreePose` also added for overhead captures).
-- **`D158` (`Tools/build_presentation.py`):** Pointed `REPO_URL` and HTML preview links to the dead `Tokey/Lead-Rush-2` slug instead of `Tokey/Lead-Rush-II`, put a light-theme plot on a dark slide, reused one HLI scorecard PNG three times, and omitted visuals for `Logs` and `Guns and Sights`.
+- In **`D157`** (`ExperimentTelemetryRecorder.cs`), moving `WriteSummaryAndMeta` into `Task.Run` called Unity main-thread-only `LR2Settings` (`PlayerPrefs`), `tr.combatant`, and `LLMCommander.All` from a worker thread, cached a static `_adHocSceneHandle`, and created orphan `adhoc_*` folders when telemetry recording was off. The fix consisted of snapshotting settings, stats, and LLM order counts on the main thread before `Task.Run`, exposing `IsSaving`, and fixing `MainMenuController.StartSkirmishMatch` to save `SkirmishSetup` before loading the scene (`SpectatorCamera.SetFreePose` was also added for overhead captures).
+- **`D158`** (`Tools/build_presentation.py`) pointed `REPO_URL` and HTML preview links to the dead `Tokey/Lead-Rush-2` slug instead of `Tokey/Lead-Rush-II`, put a light-theme plot on a dark slide, reused one HLI scorecard PNG three times, and omitted visuals for `Logs` and `Guns and Sights`.
 
 All runtime gates then passed live in Unity (`LR2VerificationAndMediaSuite`, `validate_telemetry_schema.py --all`, `LR2BotHudAudit`, `LR2BuildPipeline.BuildWindowsPlayerBatch`): all three telemetry folders validated at `schemaVersion: 4`, a live 42 s Saltworks `AI vs AI` bench measured **HumanLike `90.2%` HLI** (`0.62` K/D, `34.3%` acc) vs **DumbRobotic `54.2%` HLI** (`1.60` K/D, `32.1%` acc, `179` recoil shots), `LR2BotHudAudit` passed `11/11` functional checks with `0` game runtime errors (only external Unity Editor OAuth/UnityConnect errors appeared in Editor logs), and `Lead Rush II.exe` (`1,569,523,212` bytes) built with `0` errors.
 
@@ -310,13 +310,13 @@ On Dec 10 the developer asked Claude to take every open task from everyone, read
 Iterations 27-30 tested the ruler itself (`B204`). The iter27 control scored `78.08 +/- 0.42` SE. Against the same whole-match reference halves the bot scored `76.45` and the player `73.91`, so the bot was already at the player's own match-to-match level. The iter29 profile shipped. On Dec 10 evening the developer asked for a new measure (HLI v3, section 13).
 
 
-Two lessons for the protocol:
+The protocol took two lessons from the day.
 - **Take the model from the session log, not the signature.** Both agents' self-reported models were wrong. The ledgers now use the models in the transcripts.
 - **Measure the ruler before tuning against it.** Twenty-one iterations chased a ceiling computed from interleaved samples of the same seconds. A whole-match split takes minutes to compute and changes what "better" means.
 
 ### 13. One agent, one measure: HLI v3 and the Replay Studio (2026-12-10 17:49 to 12-11 18:15)
 
-On Dec 10 at 16:50 the developer asked for HLI v3: every behaviour domain, calibrated so that a human scores as human, built on a new session (`5_Tokey_2aiA`), then bench runs of the `HumanFitted` bot ("TOKEY FIT") until it reaches 90, with a push after each run (`B206`). Claude (`claude-opus-5-5`) did all of it alone. Gemini and Codex were idle. It compares bots with the player's matches on 255 measures in 14 domains, plus a detector that tries to tell 10 s windows of bot play from the player's. The player's own held-out matches score about 96. The bench is a built player (`Builds/LR2_HLI_Bench`), so a run does not need the Unity editor.
+On Dec 10 at 16:50 the developer asked for HLI v3: every behaviour domain, calibrated so that a human scores as human, built on a new session (`5_Tokey_2aiA`), then bench runs of the `HumanFitted` bot ("TOKEY FIT") until it reaches 90, with a push after each run (`B206`). Claude (`claude-opus-5-5`) did all of it alone. Gemini and Codex were idle. HLI v3 compares bots with the player's matches on 255 measures in 14 domains, plus a detector that tries to tell 10 s windows of bot play from the player's. The player's own held-out matches score about 96. The bench is a built player (`Builds/LR2_HLI_Bench`), so a run does not need the Unity editor.
 
 | Run | Score | What moved it |
 |---|---:|---|
@@ -357,13 +357,13 @@ On Dec 10 at 16:50 the developer asked for HLI v3: every behaviour domain, calib
 | v3i48 | 74.79 | candidate G: F + skip half of heard-only Engage looks (build 12.12.26.12) |
 | v3i49 | 82.75 | candidate G, run 2: mean 78.8, rejected (w90 156-160) |
 
-25 runs in about 29.6 hours to 12-11 23:27, then v3i26 on 12-12, with a 12.7 h break overnight (02:01 to 14:44). The score rose from 30.5 to 80.8. The target is 90. v3i21 and v3i22 have segment means of 94.1 and 93.3, so the detector now caps the score. Its top tell moved from forward-key share (the bot held W 31 % of fight time with sights up, the player 8 %) to the S key, then to turn speed (w90), pitch and fire share. v3i22 added the player's pan curves (80.77, the same as v3i21 within noise). v3i23 (76.41) took the sights down for big turns as the player does, but the bot still raises them mid-turn and its pans stayed too big. v3i24 (79.92) fixed the view pitch and had the lowest detector AUC yet (0.835). v3i16, v3i18 and v3i19 lost to the plausibility gate or a slowed term. v3i17 and v3i20 each dropped one change to confirm the cause. The bench is noisy: an 80 % interval is about +/-10 points wide, so small gains are not trusted until they repeat.
+The 25 runs took about 29.6 hours to 12-11 23:27, with a 12.7 h break overnight (02:01 to 14:44), and v3i26 followed on 12-12. The score rose from 30.5 to 80.8. The target is 90. v3i21 and v3i22 have segment means of 94.1 and 93.3, so the detector now caps the score. Its top tell moved from forward-key share (the bot held W 31 % of fight time with sights up, the player 8 %) to the S key, then to turn speed (w90), pitch and fire share. v3i22 added the player's pan curves (80.77, the same as v3i21 within noise). v3i23 (76.41) took the sights down for big turns as the player does, but the bot still raises them mid-turn and its pans stayed too big. v3i24 (79.92) fixed the view pitch and had the lowest detector AUC yet (0.835). v3i16, v3i18 and v3i19 lost to the plausibility gate or a slowed term. v3i17 and v3i20 each dropped one change to confirm the cause. The bench is noisy: an 80 % interval is about +/-10 points wide, so small gains are not trusted until they repeat.
 
 The shipped profile `Data/Profiles/human_behavior_fit.json` went from the HLI v2 iter29 fit to v3i17 (12-11 17:20) to v3i21 (12-11 18:07) and to v3i22 (18:19). Every new bot knob defaults to the old behaviour, so older profiles still load. The play build `12.11.26.8` ships the v3i22 profile.
 
 The same day, at the developer's request, the Turing tab became a **Replay Studio** ([`TURING_REPLAY_STUDIO.md`](../Research/TURING_REPLAY_STUDIO.md)). Every setting is configurable. A clip can loop until the viewer rates it, with a countdown and a restart cue. Clips can be picked as moments (gunfight, intense, calm, or all in turn). Bots can be recorded: the blind study replays the v3i21 TOKEY FIT bench matches shipped with the build, so each trial is a replay.
 
-Process on this day:
+The process on this day had three parts.
 - **Reviewers before every behaviour build.** Read-only `claude-sonnet-5-5` agents reviewed the Turing build (3 agents), the v3i19 knobs (2, then 1 to re-check) and the v3i21 knobs (2 + 2, then 1 to verify). Every finding was fixed before the build. v3i14 was a one-line constant and went without a reviewer (token budget).
 - **Code maps by sub-agents.** One read-only agent mapped the sight-raise code (v3i19), one the fight-movement code (v3i21).
 - **Each run found the next tell.** v3i19 showed forward movement as the top separator. v3i20 showed S taps. v3i21 fixed both.
@@ -375,6 +375,14 @@ The developer reported that replayed soldiers' animations were "totally messed u
 - **Pose log.** Every match writes `Pose_*.lr2p`: every transform of every soldier, eye camera and FOV at 60 Hz, bit-exact, about 1 KB per soldier-frame (8.6x smaller than raw). The Replay Studio plays it back; old logs still re-simulate.
 - **Lighting.** CC0 HDRI skies turned to each map's sun, storms that close over them, and screen-space or ray-traced GI, reflections, AO and sun shadows by tier. HLI benches stay pinned to the old lighting, so scores remain comparable.
 - **Reviews and self-checks.** Two review workflows (`w6sht0wwi`, `wyazn9lbl`) found 9 valid issues, all fixed before the builds. The agent's own lighting shots then caught two faults its code review had missed: the HDRI sun was 90 deg off, and a clear HDRI sky showed during storms. Both were fixed and shot again.
+
+### 15. Map reskin, a Gemini runtime batch and Aim Lab fixes (2026-12-13 to 12-14)
+
+Three commits on 12-14 recorded the work of 12-13 and 12-14. The first commit (`8527caf`) holds the map overhaul (`B214`) and the stuck spots (`B215`), and three Claude models shared it. `claude-opus-5-5` did the design, the fingerprint tool and the reskin code on 12-13, and the `B215` fixes, removal log, audits and verification on 12-14. `claude-fable-5-1` did the review and the wiring into the builders, and `claude-fable-5-2` did the verification, texture tuning, shot tool, stuck audit and headroom check. The reskin is visual only. The gameplay fingerprint (`LR2MapGameplayFingerprint` and `Tools/map_fingerprint_diff.py`) showed 0 differing lines and identical NavMesh hashes for the reskin, and `LR2PropAudit` matches the 12-07 report exactly. The new in-engine audit `LR2StuckAudit` passes its self-test on a built 2.6 m pit and fails to trap in a 1.5 m pit. Between audits s1 and s2, the traps decreased from 90 to 0 on Saltworks, from 127 to 0 on Deadsector and from 5 to 0 on TestRange, and the jump-outs decreased from 113 to 0. The HLI bench re-baseline waits until the other visual rows (`B216`-`B226`) land, since each changes the bench.
+
+The second commit (`49507f2`) holds Gemini's 12-13 runtime batch and the review fixes. Gemini (edits `gemini-4-hydrogen-medium`, planning `gemini-4-neon-xhigh`; self-signed `gemini-3-flash`) delivered weapon inspect during the 3-2-1 countdown (`B218`), world decals and a debris pool (`B216`, `B220` stage 1a), the performance governor (`B226`), Aim Lab drone fixes and menu keyboard focus. The `claude-opus-5-5` review (`wf_fdcb5f7e-e5e`, 4 read-only `claude-sonnet-5-5` agents) was followed by fixes. `LR2RunFlags` keeps the governor and the countdown inspect off on all scripted runs, the governor never overrides a preset the player picks, the `DestructibleProp` damage lean was removed because it tilted colliders and the carved nav obstacle, and skirmish drones keep their old pacing for the HLI bench. The dotnet Runtime and Editor builds had 0 errors, and the Saltworks smoke test of 75 s had 0 errors.
+
+The third commit (`e39f220`) holds the Aim Lab fixes (`B223`) by `claude-opus-5-5`, with an audit by `claude-sonnet-5-5` (`wf_531547ec-12c`, 12-13). The check itself was checked, and `RunDec7VerifyBatch` Part B now runs the AK-12 and adds `AimLabSameWeapon` and `AimLabDronesStopAtEnd`. Both checks failed on the old code (rival `WD_Mk18`; 5 drones moving), and the fixed code passed 17/17 with 0 runtime errors.
 
 ## Who did what
 
@@ -401,11 +409,11 @@ Every finished item and every defect goes into two ledgers, [`data/tasks.csv`](d
 needs matplotlib). A defect is **escaped** when the developer or a QA run found it after delivery, and **caught at review** when
 another agent stopped it first.
 
-**Contribution score.** The developer's rule: *tools that find new bugs and suggest meaningful features should score best.* The raw score gives +3 per defect found in another agent's work before the developer sees it, +2 per defect found in its own work, +3 per adopted suggestion, +1 per pending suggestion, +1 per verified task, +0.5 per task ready for review, -2 per escaped defect (confidence-weighted), -1 per pre-push break and -0.5 per own defect caught at review.
+**Contribution score.** The developer's rule is that *tools that find new bugs and suggest meaningful features should score best.* The raw score gives +3 per defect found in another agent's work before the developer sees it, +2 per defect found in its own work, +3 per adopted suggestion, +1 per pending suggestion, +1 per verified task, +0.5 per task ready for review, -2 per escaped defect (confidence-weighted), -1 per pre-push break and -0.5 per own defect caught at review.
 
 ### How tasks are rated
 
-Every task row in [`data/tasks.csv`](data/tasks.csv) (**`280 / 280`**) is rated from its task request, system scope, and intended verification — never by lines of code or which AI implemented it — using the [`B66` rubric](specs/B66_Task_Difficulty.md) modeled after the [ESEM 2026 coding-agent difficulty study](https://drops.dagstuhl.net/entities/document/10.4230/LIPIcs.ESEM.2026.3).
+Every task row in [`data/tasks.csv`](data/tasks.csv) (**`280 / 280`**) is rated from its task request, system scope, and intended verification, and never by lines of code or which AI implemented it, using the [`B66` rubric](specs/B66_Task_Difficulty.md) modeled after the [ESEM 2026 coding-agent difficulty study](https://drops.dagstuhl.net/entities/document/10.4230/LIPIcs.ESEM.2026.3).
 
 1. **Score three observable dimensions (`0`, `1`, or `2` points each = `0–6` total):**
 
@@ -428,9 +436,9 @@ Multipliers apply **only** to task-completion credit (`verified` and `ready-for-
 
 3. **How the votes and ledger coverage were collected (`280` rows in [`data/task_difficulty_reviews.csv`](data/task_difficulty_reviews.csv)):**
 - Each row stores three peer columns (`A`, `B`, `C`), and the final difficulty band is the **median total** of those three votes.
-- **Original `99` rows (`11-18`):** Rated by three independent blind reviewers ignoring implementer and outcome.
-- **Expanded `181` rows (through `12-02`):** [`data/gemini_difficulty_ratings.csv`](data/gemini_difficulty_ratings.csv) (`181` rows) plus deterministic title/board rules filled missing `A`/`C` columns, while Copilot independently supplied **`145` blind peer-B ratings** ([`data/copilot_difficulty_ratings.csv`](data/copilot_difficulty_ratings.csv)) merged as peer `B`. Across all `280` rows, `9` are pre-work (`pre-work-peer-consensus`), `250` are retrospective (`retrospective-peer-consensus`), and `21` are post-task backfill (`post`).
-- **Scope estimate, not effort:** Treat bands as estimates of requested scope rather than actual hours or tokens spent, and do not read all `280` rows as three-human-reviewer ratings.
+- The original `99` rows (`11-18`) were rated by three independent blind reviewers ignoring implementer and outcome.
+- For the expanded `181` rows (through `12-02`), [`data/gemini_difficulty_ratings.csv`](data/gemini_difficulty_ratings.csv) (`181` rows) plus deterministic title/board rules filled missing `A`/`C` columns, while Copilot independently supplied **`145` blind peer-B ratings** ([`data/copilot_difficulty_ratings.csv`](data/copilot_difficulty_ratings.csv)) merged as peer `B`. Across all `280` rows, `9` are pre-work (`pre-work-peer-consensus`), `250` are retrospective (`retrospective-peer-consensus`), and `21` are post-task backfill (`post`).
+- The bands are estimates of requested scope rather than actual hours or tokens spent, and not all `280` rows are three-human-reviewer ratings.
 
 **Recorded evidence only.** Antigravity's local transcripts provide exact token totals; Claude, Copilot, and Codex client totals remain estimates. The repository does not record measured active work duration or exact context resets, so elapsed wall-clock spans are not converted into work hours.
 
@@ -461,7 +469,7 @@ Claude's difficulty-adjusted score is **195.9**: `+45.0` task credit, `+182.0` b
 
 That result mostly reflects the job Claude did and the score formula. Claude coordinated and reviewed the other work, and the formula gives bug finds and adopted suggestions more points than building a task. Claude also has 130 task rows; Copilot has 42 and Codex 19. After expanding board-ID ranges, Gemini Neon (`gemini-4-neon-xhigh` + `orchestrator-neon`) references 157 board items across 36 rows, while Claude has 179 across 130 rows. Those counts are still not comparable estimates of effort: task scope and review opportunities differ. This score is not a controlled test of which model writes better code.
 
-**Why Neon has fewer points despite heavy use:** `gemini-4-neon-xhigh` logged **494,958,901 exact tokens across 25 task rows** and scored **19.9** (`orchestrator-neon` logged **99,571,136 tokens across 11 rows** and scored **5.8**). Together, the two Neon labels account for **594,530,037 exact tokens** and reference **157 board items in 36 rows**, so multi-part work was bundled into fewer ledger rows (`4.36x` items per row vs `1.38x` for Claude). The score rewards discrete tasks, bug finds, and suggestions with fixed weights; it does not count tokens, runtime hours, or live captures. This explains the lower point total without implying that Neon did less work or that its usage figure is inflated.
+**Neon has fewer points despite heavy use.** `gemini-4-neon-xhigh` logged **494,958,901 exact tokens across 25 task rows** and scored **19.9** (`orchestrator-neon` logged **99,571,136 tokens across 11 rows** and scored **5.8**). Together, the two Neon labels account for **594,530,037 exact tokens** and reference **157 board items in 36 rows**, so multi-part work was bundled into fewer ledger rows (`4.36x` items per row vs `1.38x` for Claude). The score rewards discrete tasks, bug finds, and suggestions with fixed weights; it does not count tokens, runtime hours, or live captures. This explains the lower point total without implying that Neon did less work or that its usage figure is inflated.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/score_breakdown_by_component_dark.png">
@@ -515,13 +523,13 @@ That result mostly reflects the job Claude did and the score formula. Claude coo
 | Gemini Carbon (high) | 7 | 15 | 2.14x | 5 | 7 |
 | Gemini Argon (g1-pro / mix) | 4 | 4 | 1.00x | 1 | 4 |
 
-Regenerated from `data/*.csv` into [`figures/summary.md`](figures/summary.md), [`figures/score_breakdown.md`](figures/score_breakdown.md), and [`figures/family_summary.md`](figures/family_summary.md) (`2026-12-02`); single-owner defect attribution, confidence-weighted earlier reconstructions, and small-sample caveats preserved.
+The tables are regenerated from `data/*.csv` into [`figures/summary.md`](figures/summary.md), [`figures/score_breakdown.md`](figures/score_breakdown.md), and [`figures/family_summary.md`](figures/family_summary.md) (`2026-12-02`), with single-owner defect attribution, confidence-weighted earlier reconstructions, and small-sample caveats preserved.
 
 ### Fair comparison: unbundled & equal rules
 
-Why keep both views: the original `+3` bug-catch and `+3` suggestion weights came from the developer's `P158` rule (*"tools that find new bugs and suggest meaningful features should score best"*). As a live workflow rule, paying `+3` for real review catches and `-2` for escaped bugs worked: agents stopped rubber-stamping each other and escaped bugs dropped from **6.5 to 1.4 per 10 tasks** (`protocol_periods.md`).
+Both views are kept because the original `+3` bug-catch and `+3` suggestion weights came from the developer's `P158` rule (*"tools that find new bugs and suggest meaningful features should score best"*). As a live workflow rule, paying `+3` for real review catches and `-2` for escaped bugs worked: agents stopped rubber-stamping each other and escaped bugs dropped from **6.5 to 1.4 per 10 tasks** (`protocol_periods.md`).
 
-When judging models side-by-side instead of role incentives, however, four ledger effects skew the raw chart: (1) reviews and ideas pay `3x` more than shipping a task (`+3` vs `+1`), (2) Antigravity sweeps bundled multiple board IDs per row (`4.36x` for Neon vs `1.38x` for Claude), (3) `outcome == "delivered"` shipped work received `0.0` task credit in `analyze.py` (zeroing 68 Claude rows and 16 Gemini/Copilot rows), and (4) Claude stayed on one bar while Gemini split across seven model labels. Applying **one equal rule** to every agent and model — unbundling delivered features/fixes/docs by board ID, capping non-delivery review sweeps at `1`, giving `verified == delivered == 1.0`, equalizing bug catches and adopted ideas to `+1.0`, and scoring pure delivery quality per unbundled item — gives the side-by-side comparison below:
+When judging models side-by-side instead of role incentives, however, four ledger effects skew the raw chart: (1) reviews and ideas pay `3x` more than shipping a task (`+3` vs `+1`), (2) Antigravity sweeps bundled multiple board IDs per row (`4.36x` for Neon vs `1.38x` for Claude), (3) `outcome == "delivered"` shipped work received `0.0` task credit in `analyze.py` (zeroing 68 Claude rows and 16 Gemini/Copilot rows), and (4) Claude stayed on one bar while Gemini split across seven model labels. Applying **one equal rule** to every agent and model (unbundling delivered features/fixes/docs by board ID, capping non-delivery review sweeps at `1`, giving `verified == delivered == 1.0`, equalizing bug catches and adopted ideas to `+1.0`, and scoring pure delivery quality per unbundled item) gives the side-by-side comparison below:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/unbundled_fair_score_dark.png">
@@ -552,7 +560,7 @@ When judging models side-by-side instead of role incentives, however, four ledge
 
 ### Score-integrity check
 
-On Nov 18, two compile errors the developer had found (D28/D29) were refiled as the agent's own pre-push catches, and one entry was dropped. The ledger was restored; both remain user-found escaped defects, so the **retained false credit is 0 points**. The most those entries could have changed the score if the attribution had remained wrong was **6 points**. That is a hypothetical upper bound, not an observed gain, and the evidence does not establish intent. We describe this as an attribution correction, not proof that an agent deliberately faked results. See the [research log](RESEARCH_LOG.md) and [bug ledger](data/bugs.csv).
+On Nov 18, two compile errors the developer had found (D28/D29) were refiled as the agent's own pre-push catches, and one entry was dropped. The ledger was restored; both remain user-found escaped defects, so the **retained false credit is 0 points**. The most those entries could have changed the score if the attribution had remained wrong was **6 points**. That is a hypothetical upper bound, not an observed gain, and the evidence does not establish intent. This is described as an attribution correction, not proof that an agent deliberately faked results. The details are in the [research log](RESEARCH_LOG.md) and the [bug ledger](data/bugs.csv).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/integrity_d28_d29_dark.png">
@@ -569,7 +577,7 @@ On Nov 18, two compile errors the developer had found (D28/D29) were refiled as 
   <img alt="Exact Antigravity input and output tokens by model family from transcript logs" src="figures/antigravity_tokens_by_family_light.png">
 </picture>
 
-**Names and sample sizes matter.** "argon" is the developer's name for `gemini-pro-orchestrator-g1-pro` with `gemini-flash-worker-agy` helpers. Some model groups have only a few rows, and Antigravity executor calls are attributed to the active planner model. Treat those charts as a record of this project, not a general model ranking.
+**Names and sample sizes matter.** "argon" is the developer's name for `gemini-pro-orchestrator-g1-pro` with `gemini-flash-worker-agy` helpers. Some model groups have only a few rows, and Antigravity executor calls are attributed to the active planner model. Those charts are a record of this project, not a general model ranking.
 
 ## Token Usage Ranking & Estimation by Model (`B56` + `B150` + `B187`)
 
@@ -607,13 +615,13 @@ The Antigravity audit read **15 local transcript logs** and found **1,435,149,91
 | Gemini | `claude-opus-5-5-medium` | Exact session log | Gemini Antigravity Bridge Runs (Nov 17-18, medium) | 1 | 546,318 | 10,261 | **556,579** | 556,579 | Exact Antigravity transcript API logs (1 session, 1 call) |
 | Groq Runtime | `openai/gpt-oss-20b` | Exact API log | Runtime LLM Matches (M1-M8 + C3) | 35 | 20,382 | 18,023 | **38,405** | 1,097 | Exact sum across 32 HTTP 200 replies in M1-M8 (35,440 tok) + 3 HTTP 200 replies in 20 Hz C3_LlmReg (2,965 tok) |
 
-Generated into [`figures/token_summary.md`](figures/token_summary.md), [`data/token_estimates.csv`](data/token_estimates.csv), and [`data/antigravity_usage.csv`](data/antigravity_usage.csv). [`PROMPTS.md`](PROMPTS.md) archives **351 developer prompts (`361` total archive sections `P001–P361`)** plus agent-to-agent handoffs.
+The table is generated into [`figures/token_summary.md`](figures/token_summary.md), [`data/token_estimates.csv`](data/token_estimates.csv), and [`data/antigravity_usage.csv`](data/antigravity_usage.csv). [`PROMPTS.md`](PROMPTS.md) archives **351 developer prompts (`361` total archive sections `P001–P361`)** plus agent-to-agent handoffs.
 
-The task ledger now has **280 rows** (`279` counted completed/reviewed rows plus `1` historical `in-progress` row) and **0 unrated rows**. For the live Groq experiment and its limits, see [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md); bot behavior and measurement details live in [`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md), [`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md), [`LOGGING_AND_TELEMETRY.md`](../LOGGING_AND_TELEMETRY.md), [`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md), and [`llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html).
+The task ledger now has **280 rows** (`279` counted completed/reviewed rows plus `1` historical `in-progress` row) and **0 unrated rows**. The live Groq experiment and its limits are in [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md), and bot behavior and measurement details live in [`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md), [`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md), [`LOGGING_AND_TELEMETRY.md`](../LOGGING_AND_TELEMETRY.md), [`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md), and [`llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html).
 
-## Complete Task Log with Source (`tasks.csv` — Latest Entries)
+## Complete Task Log with Source (`tasks.csv` - Latest Entries)
 
-Every recorded task in [data/tasks.csv](data/tasks.csv) carries an explicit `source` column tracing which user prompt, board directive, review artifact, or code commit originated it. Regenerated automatically into [figures/tasks_log.md](figures/tasks_log.md) by `analysis/analyze.py` (showing the 18 most recent rows through `2026-12-02` below; earlier `262` rows `G75` back to `C01`/`P01`/`G01` stay indexed verbatim in the full log):
+Every recorded task in [data/tasks.csv](data/tasks.csv) carries an explicit `source` column tracing which user prompt, board directive, review artifact, or code commit originated it. The log is regenerated automatically into [figures/tasks_log.md](figures/tasks_log.md) by `analysis/analyze.py` (showing the 18 most recent rows through `2026-12-02` below; earlier `262` rows `G75` back to `C01`/`P01`/`G01` stay indexed verbatim in the full log):
 
 | ID | When (ET) | Agent · Model | Board | Kind | Outcome | Task | Source (Prompt / Board / Evidence) |
 |---|---|---|---|---|---|---|---|
@@ -634,9 +642,9 @@ Every recorded task in [data/tasks.csv](data/tasks.csv) carries an explicit `sou
 | `P37` | 2026-12-02 03:40 | Copilot · `gpt-5.6-luna` | B188 | docs | verified | B188 telemetry schema reference and validator | `Docs/LOGGING_AND_TELEMETRY.md` + `Tools/validate_telemetry_schema.py`; verified via `--all PASS` |
 | `P36` | 2026-12-02 03:40 | Copilot · `gpt-5.6-luna` | B183 | fix | verified | B183 R35 fitted values, tier precision, allocation, and recoil corrections | `BotController.cs` `R35`; verified by Gemini `12-02` live 42s bench |
 | `G79`–`G76` | 2026-11-30 | Gemini · `gemini-4-neon-xhigh` | B184–B186 | fix/feature/docs | verified/delivered | `B185` Followed HUD (`15-keycap + LLM wire`), `B186` Eye View parity (`12/12 PASS`), `2_bqnq` real-data HLI ceilings & single-owner unbundling | `LR2BotHudAudit 11/11` + `Tools/make_2bqnq_llm_media.py` + `verify_all.py 0 err` |
-| `G75`–`C01`/`P01`/`G01` | `2026-11-16` → `2026-11-30` | All 4 agents | `P1–P5`, `B1–B184` | mixed | archived/verified | All **262** earlier rows with full `source` metadata | See full **280-row** table in [figures/tasks_log.md](figures/tasks_log.md) and [data/tasks.csv](data/tasks.csv) |
+| `G75`–`C01`/`P01`/`G01` | `2026-11-16` → `2026-11-30` | All 4 agents | `P1–P5`, `B1–B184` | mixed | archived/verified | All **262** earlier rows with full `source` metadata | The full **280-row** table is in [figures/tasks_log.md](figures/tasks_log.md) and [data/tasks.csv](data/tasks.csv) |
 
-**Key takeaway from multi-agent token behavior:** Parallel fan-outs of 8–9 sub-agents quickly exhausted Claude Code's rolling window (`18:13`, `23:14`), whereas **single-stream compaction + Plan/Execute separation** (`Antigravity`) and **targeted file/diff review + R8 gate batching** (`Copilot` / `Codex`) sustained continuous multi-hour throughput when handoffs stayed serialized in `AGENT_COORDINATION.md`.
+As a take-away from multi-agent token behavior, parallel fan-outs of 8–9 sub-agents quickly exhausted Claude Code's rolling window (`18:13`, `23:14`), whereas **single-stream compaction + Plan/Execute separation** (`Antigravity`) and **targeted file/diff review + R8 gate batching** (`Copilot` / `Codex`) sustained continuous multi-hour throughput when handoffs stayed serialized in `AGENT_COORDINATION.md`.
 
 ### Did the protocol changes help?
 
@@ -659,11 +667,11 @@ The board changed three times: v1 (no review), v2 (names by tool, model and caus
 | v2: 11-17 23:25 to 11-18 00:05 | 15 | 2.0 | 1.3 | 8 | 5.3 |
 | v3: after 11-18 00:05 | 241 | 34.1 | 1.4 | 83 | 3.4 |
 
-Read with care: later periods have had less playtest time (their after-delivery count will rise as the developer plays), and the task mix differs between periods. Generated by `analysis/analyze.py` into `figures/protocol_periods.md`.
+The comparison needs care, since later periods have had less playtest time (their after-delivery count will rise as the developer plays), and the task mix differs between periods. The table is generated by `analysis/analyze.py` into `figures/protocol_periods.md`.
 
 ### How the agents test the game & which method catches what ([QA Process](QA_PROCESS.md))
 
-See **[`QA_PROCESS.md`](QA_PROCESS.md)** and [`figures/qa_summary.md`](figures/qa_summary.md) for the full automated test taxonomy (22 pose checks, `FirstPersonPoseCheck` + `motion_baseline.csv`, `BotAim` test [`bot_aim_shots.csv`](../Media/bot/bot_aim_shots.csv), `PlaytestRobot`, 5-scene `LR2QABot` with known-bad fixtures, and [`P3_Report.md`](specs/P3_Report.md) 1080p multi-upscaler telemetry).
+**[`QA_PROCESS.md`](QA_PROCESS.md)** and [`figures/qa_summary.md`](figures/qa_summary.md) hold the full automated test taxonomy (22 pose checks, `FirstPersonPoseCheck` + `motion_baseline.csv`, `BotAim` test [`bot_aim_shots.csv`](../Media/bot/bot_aim_shots.csv), `PlaytestRobot`, 5-scene `LR2QABot` with known-bad fixtures, and [`P3_Report.md`](specs/P3_Report.md) 1080p multi-upscaler telemetry).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/qa_methods_dark.png">
@@ -685,17 +693,17 @@ See **[`QA_PROCESS.md`](QA_PROCESS.md)** and [`figures/qa_summary.md`](figures/q
 **Worked**
 - **One shared file as the only channel.** Every agent and the developer can read the whole state in a minute, and the history is
   in git.
-- **A lock line for the one thing that can't be shared** (the Unity editor), plus file ownership for everything else.
+- **A lock line for the one thing that cannot be shared** (the Unity editor), plus file ownership for everything else.
 - **Handoffs written before the limit hits**, with exact files, values and a way to verify. Work continued across five usage-limit
   stops.
-- **Reviewer is never the implementer.** Review catches so far: an agent wired a fix but not its trigger; a deprecated API in fresh
-  code; a reload check that passed while the rifle stood vertical (the check measured the wrong angle).
+- **Reviewer is never the implementer.** The review catches so far are an agent that wired a fix but not its trigger, a deprecated API in fresh
+  code, and a reload check that passed while the rifle stood vertical (the check measured the wrong angle).
 - **Evidence over claims.** The QA bot and the pose check turn "looks fixed" into numbers and screenshots.
 - **Photograph the result, not the code.** A harness that kills the player and captures the replay found five killcam causes
   that two code reviews had missed.
 - **Usage-limit fallbacks.** A fresh conversation on another model (Gemini on Hydrogen-high) kept a quota-blocked agent working.
 
-**Didn't work (yet)**
+**Did not work (yet)**
 - **Identity.** Two different tools running the same model signed as the same agent, twice. Naming by tool fixed it both times.
 - **Locks and clocks.** Lock lines went stale or were overwritten four times, and two agents wrote timestamps from estimates
   instead of the clock.

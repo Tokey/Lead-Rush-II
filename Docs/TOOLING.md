@@ -1,6 +1,6 @@
 # Lead Rush II Tooling
 
-Run commands from the Unity project root unless a command explicitly names a project path.
+All commands run from the Unity project root unless a command explicitly names a project path.
 
 ## Builds and generators
 
@@ -53,33 +53,33 @@ sight, and writes `Logs/LR2_AimGrip/<tag>/report.txt`, `metrics.csv` and screens
 | `clip` | The closest gun surface inside the view against the camera's near clip plane, every frame, for every gun and sight: standing, strafing, backing up, ADAD and going into ADS, each firing and not firing. Per phase: nearest distance and part, and frames where the near plane cut the gun. The summary lists rest / worst ADS / hip distance per gun and sight (`clip_trace.csv`). Pass: 0 cut frames. |
 | `botjerk` | A bot fires, takes hits from the front, and both, at the hip and in ADS. Reports the gun's pitch over the bot's own aim line (what the AI-view killcam shows) and jerks over 5 deg within 0.15 s. Runs once as built and once with the old flinch (28 deg max, 16 deg per 25 damage) for an in-run A/B (`botjerk_trace.csv`). |
 
-Knobs the `clip` mode checks (B180, 11-29). Re-run `aim-audit <tag> clip` after changing any of them:
-- **Player camera near plane:** 0.015 m (was 0.03), set in `LR2ContentBuilder` and `LR2ContentBuilder.Robot`. A rail under a red dot
+The `clip` mode checks three knobs (B180, 11-29), and `aim-audit <tag> clip` should be run again after any of them changes:
+- The player camera near plane is 0.015 m (was 0.03), set in `LR2ContentBuilder` and `LR2ContentBuilder.Robot`. A rail under a red dot
   sits 40-45 mm from the eye whatever the eye relief, so the plane must stay well below that.
-- **`LR2Firearm.adsWalkBobScale`** (Inspector, default 0.25): the share of Kinemation's walk-cycle weapon bob (Additive layer) kept
-  while aiming, applied to each gun's runtime copy. 1 = Kinemation's demo value, which pulled the gun 5-10 mm toward the eye per step.
-- **Eye points:** `LR2ScopeBuilder` (AK-12 iron z -0.228, AK-74N iron z -0.226, red dot `eyeReliefBehindRear` 0.160).
+- `LR2Firearm.adsWalkBobScale` (Inspector, default 0.25) is the share of Kinemation's walk-cycle weapon bob (Additive layer) kept
+  while aiming, applied to each gun's runtime copy. A value of 1 is Kinemation's demo value, which pulled the gun 5-10 mm toward the eye per step.
+- The eye points are set in `LR2ScopeBuilder` (AK-12 iron z -0.228, AK-74N iron z -0.226, red dot `eyeReliefBehindRear` 0.160).
 
-Measured on 11-29: 0 cut frames in all 25 gun/sight sets, smallest clearance 26.4 mm (`Logs/LR2_AimGrip/clip_after_v3`); bot gun
-pitch on frontal hits 15.7-16.9 deg with the old flinch, 5.2-5.4 deg now (`Logs/LR2_AimGrip/clip_after`).
+The 11-29 measurement showed 0 cut frames in all 25 gun/sight sets, with a smallest clearance of 26.4 mm (`Logs/LR2_AimGrip/clip_after_v3`). The bot gun
+pitch on frontal hits was 15.7-16.9 deg with the old flinch and is 5.2-5.4 deg now (`Logs/LR2_AimGrip/clip_after`).
 
 ## Bot debug HUD (AI vs AI, `B181`)
 
 *[OWNERSHIP] Claude for Gemini, 11-29: this part was written by Claude from Gemini's code and audit report while Gemini was idle.*
 
-`AIBotDebugHUD` shows what a bot sees and thinks. It works when you watch bots: AI vs AI, or a skirmish where you spectate.
+`AIBotDebugHUD` shows what a bot sees and thinks. It works while bots are watched, either in AI vs AI or in a skirmish that the player spectates.
 It hides while the game is paused, after the match ends and during the killcam.
 
-- **`F3`** cycles **Followed bot** (default in `B185` via `v8.BotDebugHudMode = 1`: panels for the bot the camera follows — goal and reason, aim error,
+- **`F3`** cycles **Followed bot** (default in `B185` via `v8.BotDebugHudMode = 1`, with panels for the bot the camera follows that show the goal and reason, aim error,
   senses, threats, timers, goal timeline, bottom-center **15-keycap virtual inputs + `LOOK`/`STILL HANDS` delta**, and right-side **LLM Wire `↑ SENT`/`↓ RECV` JSON + timestamps & call history** or Non-LLM Rule AI summary), **All bots** (paths, view cones, sightlines and a badge over every bot), and **Off**.
-- **Setting:** **SETTINGS > GAMEPLAY > AI DEBUG HUD [F3]** (OFF / FOLLOWED BOT / ALL BOTS). The game saves it (`Followed bot` default in `B185`).
-- **`-lr2BotDebugHud [0|1|2]`:** starts with that mode (`0` Off, `1` Followed, `2` All; the flag alone means `1`) and also
+- The setting is **SETTINGS > GAMEPLAY > AI DEBUG HUD [F3]** (OFF / FOLLOWED BOT / ALL BOTS). The game saves it (`Followed bot` default in `B185`).
+- The flag `-lr2BotDebugHud [0|1|2]` starts with that mode (`0` Off, `1` Followed, `2` All; the flag alone means `1`) and also
   allows the HUD in any match. It lasts for that session only and does not change the saved setting.
-- **Audit:** `-executeMethod LR2.EditorTools.LR2BotHudAudit.RunBatch` (or `bot-hud-audit` via `LR2AgentBridge`) plays an AI vs AI match on Saltworks and writes
+- The audit `-executeMethod LR2.EditorTools.LR2BotHudAudit.RunBatch` (or `bot-hud-audit` via `LR2AgentBridge`) plays an AI vs AI match on Saltworks and writes
   `Logs/LR2_BotHudAudit/report.txt` and four screenshots. The `11-30` `B186` run passed **12 of 12** checks (`Failures: 0`): `0` bytes and `0.000 ms` when
   Off (`inVis=False`, `wireVis=False`), virtual inputs + wire panel populated (`keyMask=8`, `sawNonZeroKey=True`, `wireVis=True`), the drawn path matches the bot's NavMesh path (`38` of `38`), the sightline colour matches `targetVisible` (`53` of `53`), `HUD.EyeCamMatchesHumanPipeline` (`pipe=True`, `posErr=0.0000`, `rotErr=0.00`, `fovErr=0.00`, `nearErr=0.0000`, `shake=True`, `headRestored=True`), `0.189 ms` per frame on average (`p95 0.332 ms`), hidden on pause and in the killcam, `0` runtime errors.
 
-Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai-vs-ai-live-bot-debug-hud-b181).
+Screenshots of each mode are in [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai-vs-ai-live-bot-debug-hud-b181).
 
 ## Bot explainer manual and media
 
@@ -90,7 +90,7 @@ Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai
   `Docs\Media\bot\`, including `watch-a-bot-play.gif`, perception, Fitts flick,
   human miss pattern, recoil, adaptive skill, dual pathfinding, CTF/chat, and the
   multi-agent workflow.
-- Select a weapon for a pose run with `-lr2Weapon <id>` (`AK12`, `Mk23`, `AK74N`,
+- The weapon for a pose run is selected with `-lr2Weapon <id>` (`AK12`, `Mk23`, `AK74N`,
   `Mk18`, or `FAL`). The harness captures hand close-ups plus idle, ADS, gait and
   reload views for the selected weapon.
 - The game-mode builder includes Free-for-All CTF (`GameModeType.FreeForAllCaptureTheFlag`);
@@ -99,15 +99,15 @@ Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai
 
 ## Compile and visible Unity checks
 
-- Runtime assembly:
+- The runtime assembly compiles with
   `dotnet build LR2.Runtime.csproj -nologo -v q`
-- Editor assembly:
+- The editor assembly compiles with
   `dotnet build LR2.Editor.csproj -nologo -v q`
-- Visible QA bot:
-  launch Unity with `-executeMethod LR2.EditorTools.LR2QABot.RunBatch` in a
+- The visible QA bot runs when
+  Unity is launched with `-executeMethod LR2.EditorTools.LR2QABot.RunBatch` in a
   1120x630 window.
-- Visible pose check:
-  launch Unity with `LR2SmokeTest.RunBatch -lr2PoseCheck
+- The visible pose check runs when
+  Unity is launched with `LR2SmokeTest.RunBatch -lr2PoseCheck
   -lr2Scene Assets\LR2\Scenes\LR2_TestRange.unity
   -lr2OutDir "<project>\Logs\LR2_PoseCheck" -lr2Duration 52`.
 
@@ -123,16 +123,16 @@ Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai
 
 ## Collaboration research ledgers
 
-- `Docs/AI_Collaboration/data/tasks.csv`: delivered work by agent/model.
-- `Docs/AI_Collaboration/data/bugs.csv`: escaped, reviewed and pre-push defects.
-- `Docs/AI_Collaboration/data/token_estimates.csv`: estimated coding model + exact Groq runtime API token counts (`B150`).
-- `Docs/AI_Collaboration/analysis/analyze.py`: computes model/task quality summaries, protocol comparisons, and token usage ranking plots (`token_usage_ranking_by_model`, `token_efficiency_per_task_by_model`, `token_share_by_agent_and_phase`).
-- `Docs/AI_Collaboration/analysis/provenance.py`: decision provenance (who decided what), the atomic feature table page, figures and the animated chart.
-- `Docs/AI_Collaboration/RESEARCH_LOG.md`: narrative research and protocol evidence.
-- `Docs/Guides/LLM_BOT_IMPLEMENTATION.md`: C# & Groq Cloud architecture tutorial for `GroqClient.cs` and `LLMCommander.cs`.
-- `Docs/Research/DATA_COLUMNS.md` & `Docs/Research/HUMAN_LIKENESS_EVALUATION.md`: `InvasionFramerate`-modeled `Data/` external telemetry layout (`Data/SessionState.csv`, `Data/Presets/`, `Data/Profiles/human_behavior_fit.json`, `Data/Logs/<id>_<runId>/`), CSV schemas, HLI formulas, and C1–C3 heatmap results.
-- Standalone Windows build output path (`11.23.26.1+`): `H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe`.
-- Play build (`12.11.26.8`, 12-11): `H:/Unity Projects/Builds/Lead Rush 2`. The build pipeline copies `Data/Logs/BotRecordings` (the recorded `TOKEY FIT` bench matches the Turing study replays, now `TOKEYFIT_v3i22`) and `Data/Profiles/human_behavior_fit.json` (now `v3i22`) next to the exe. To ship another run, stage its telemetry folder under `<project>/Data/Logs/BotRecordings/`, delete the old folder from both places, and rebuild. When the run needs no new code, copying the profile and the recordings folder into the build's `Data/` does the same without a rebuild. Bench player: `H:/Unity Projects/Builds/LR2_HLI_Bench`. See [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md).
+- `Docs/AI_Collaboration/data/tasks.csv` holds the delivered work by agent/model.
+- `Docs/AI_Collaboration/data/bugs.csv` holds the escaped, reviewed and pre-push defects.
+- `Docs/AI_Collaboration/data/token_estimates.csv` holds the estimated coding model + exact Groq runtime API token counts (`B150`).
+- `Docs/AI_Collaboration/analysis/analyze.py` computes model/task quality summaries, protocol comparisons, and token usage ranking plots (`token_usage_ranking_by_model`, `token_efficiency_per_task_by_model`, `token_share_by_agent_and_phase`).
+- `Docs/AI_Collaboration/analysis/provenance.py` produces the decision provenance (who decided what), the atomic feature table page, figures and the animated chart.
+- `Docs/AI_Collaboration/RESEARCH_LOG.md` holds the narrative research and protocol evidence.
+- `Docs/Guides/LLM_BOT_IMPLEMENTATION.md` is the C# & Groq Cloud architecture tutorial for `GroqClient.cs` and `LLMCommander.cs`.
+- `Docs/Research/DATA_COLUMNS.md` & `Docs/Research/HUMAN_LIKENESS_EVALUATION.md` describe the `InvasionFramerate`-modeled `Data/` external telemetry layout (`Data/SessionState.csv`, `Data/Presets/`, `Data/Profiles/human_behavior_fit.json`, `Data/Logs/<id>_<runId>/`), CSV schemas, HLI formulas, and C1–C3 heatmap results.
+- The standalone Windows build output path (`11.23.26.1+`) is `H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe`.
+- The play build (`12.11.26.8`, 12-11) is in `H:/Unity Projects/Builds/Lead Rush 2`. The build pipeline copies `Data/Logs/BotRecordings` (the recorded `TOKEY FIT` bench matches the Turing study replays, now `TOKEYFIT_v3i22`) and `Data/Profiles/human_behavior_fit.json` (now `v3i22`) next to the exe. Shipping another run requires staging its telemetry folder under `<project>/Data/Logs/BotRecordings/`, deleting the old folder from both places, and rebuilding. When the run needs no new code, copying the profile and the recordings folder into the build's `Data/` does the same without a rebuild. The bench player is in `H:/Unity Projects/Builds/LR2_HLI_Bench`. Details are in [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md).
 
 ## Weapon-stability, LLM & Experiment Telemetry switches (`B125`, `B127`, `B151`, `B154`–`B156`)
 
@@ -152,9 +152,9 @@ Screenshots of each mode: [Bot explainer, section 4d](LR2_Bot_Explainer.md#4d-ai
 
 ## Tuning ADS sway (Kinemation animator layers)
 
-- **Rig note (`B136`, `2026-11-22`):** Soldiers run on Kinemation's OG `FPSGenericPlayer` Generic rig (`LR2ContentBuilder.Robot.cs`) with its native `AnimatorProfile` Generic weapon profiles (`LR2ScopeBuilder.UpgradePipScopesAndGrenades` upgrades PiP scope materials to `LR2/PipScope` and binds `AA_LR2_GrenadeThrow`).
+- Since the rig change (`B136`, `2026-11-22`), soldiers run on Kinemation's OG `FPSGenericPlayer` Generic rig (`LR2ContentBuilder.Robot.cs`) with its native `AnimatorProfile` Generic weapon profiles (`LR2ScopeBuilder.UpgradePipScopesAndGrenades` upgrades PiP scope materials to `LR2/PipScope` and binds `AA_LR2_GrenadeThrow`).
 Every LR2 rifle (MK18, AK-12, AK-74N, FAL) uses Kinemation's `Assets/KinemationDemo/AnimatorProfiles/AnimatorProfile_Rifle_Humanoid` (or OG Generic profile under `B136`)
-and the MK23 uses `AnimatorProfile_Pistol_Humanoid`. Select the profile and press **Edit Layer** next to a layer, as in Kinemation's videos. All 13 layers are there.
+and the MK23 uses `AnimatorProfile_Pistol_Humanoid`. A layer is edited by selecting the profile and pressing **Edit Layer** next to that layer, as in Kinemation's videos. All 13 layers are there.
 
 | What to change | Where |
 |---|---|
@@ -164,17 +164,17 @@ and the MK23 uses `AnimatorProfile_Pistol_Humanoid`. Select the profile and pres
 | Idle breathing on top | `AdditiveLayerSettings` |
 
 - The builder writes its sway defaults once and marks the profile with the asset label `LR2SwayTuned`. After that, rebuilds leave
-  the Sway layer alone. Remove the label to get the defaults back.
+  the Sway layer alone. Removing the label restores the defaults.
 - The ADS speed in `AdsLayerSettings` and the wall tuck in ADS (`CollisionLayerSettings`, 12 % at full ADS) are set per weapon at
-  run time by `LR2Firearm` (from `WeaponDefinition.adsTime`), so edit those in code, not in the profile. The gun and the camera zoom
+  run time by `LR2Firearm` (from `WeaponDefinition.adsTime`), so those values are edited in code, not in the profile. The gun and the camera zoom
   both use LR2's fast-start curve (`LR2Firearm.AdsEaseOutCurve`), and Kinemation's aiming motion is replayed at 60 % size so it
-  finishes within 1.5x the ADS time (`SoldierController.PlayAimingMotion`). Measure a change with `aim-audit <tag> adstime`.
-- The profiles are cloned per weapon when it is equipped. Change values before pressing Play, or switch weapons to pick them up.
+  finishes within 1.5x the ADS time (`SoldierController.PlayAimingMotion`). A change is measured with `aim-audit <tag> adstime`.
+- The profiles are cloned per weapon when it is equipped. New values take effect when they are changed before pressing Play, or after a weapon switch.
 - `Assets/KinemationDemo` is a paid pack and is not in git, so profile edits stay on this machine.
 
 ## Graphics pins, lighting shots and replay checks (`B212`, `B213`, 12-12)
 
-Command-line switches for one run only (never saved to PlayerPrefs; `LR2GraphicsCli.cs`):
+The following command-line switches apply to one run only (never saved to PlayerPrefs; `LR2GraphicsCli.cs`):
 
 | Switch | Effect |
 |---|---|
@@ -187,8 +187,8 @@ Command-line switches for one run only (never saved to PlayerPrefs; `LR2Graphics
 | `-lr2ReplayCheck <logs folder>` | open WATCH MATCH on the first logged match with a pose log, screenshot eye and chase view every 3 s, log the replay path, quit (`<-lr2OutDir>/replaycheck`) |
 | `-lr2ReplayNoPoses` | replay without the pose log (the old re-simulation), for comparison |
 
-**The HLI benches pin the old rendering.** `run_hli3_iteration.ps1` and `run_hli_iteration.ps1` pass `-lr2NoPoses -lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical`. That is exactly what the benches ran before 12-12: this machine's saved preset pointed at Performant through the old inverted mapping, and DXR cannot run there. Do not change these between iterations, or frame-time and bot terms stop being comparable.
+The HLI benches pin the old rendering. `run_hli3_iteration.ps1` and `run_hli_iteration.ps1` pass `-lr2NoPoses -lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical`. That is exactly what the benches ran before 12-12, since this machine's saved preset pointed at Performant through the old inverted mapping, and DXR cannot run there. These switches must not change between iterations, or frame-time and bot terms stop being comparable.
 
-Tools outside Unity:
-- `python -I Tools/lr2p/lr2p_read.py <Pose_X.lr2p> [--ticks Ticks_X.csv] [--json out.json]`: decodes a pose log and reports samples, rate, bytes per sample, compression and the root position error against the Ticks CSV.
-- `python -I Tools/hdri/hdri_measure.py Assets/LR2/Resources/HDRI/*.hdr`: reproduces the sun direction, clamp and sky lux values in `LR2SkyCatalog.cs`.
+Two tools run outside Unity:
+- `python -I Tools/lr2p/lr2p_read.py <Pose_X.lr2p> [--ticks Ticks_X.csv] [--json out.json]` decodes a pose log and reports samples, rate, bytes per sample, compression and the root position error against the Ticks CSV.
+- `python -I Tools/hdri/hdri_measure.py Assets/LR2/Resources/HDRI/*.hdr` reproduces the sun direction, clamp and sky lux values in `LR2SkyCatalog.cs`.
