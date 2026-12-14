@@ -422,7 +422,7 @@ namespace LR2.Game
                 int leftDiff = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].difficulty : rivalDiff;
                 BotArchetype leftArch = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].ResolvedArchetype : rivalArch;
                 HumanBotSubtype leftSub = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].humanSubtype : rivalSub;
-                SpawnAt(botPrefab, TeamId.Alpha, NextName(), false, AimLabPlayerPos, 0f, leftDiff, leftArch, leftSub);
+                GiveAimLabLoadout(SpawnAt(botPrefab, TeamId.Alpha, NextName(), false, AimLabPlayerPos, 0f, leftDiff, leftArch, leftSub));
             }
 
             int d = Mathf.Clamp(rivalDiff, 0, DifficultyTags.Length - 1);
@@ -431,8 +431,18 @@ namespace LR2.Game
             string suffix = (!string.IsNullOrEmpty(aTag) && !string.IsNullOrEmpty(dTag)) ? $" [{aTag}·{dTag}]"
                           : !string.IsNullOrEmpty(aTag) ? $" [{aTag}]"
                           : !string.IsNullOrEmpty(dTag) ? $" [{dTag}]" : "";
-            SpawnAt(botPrefab, TeamId.Alpha, NextName() + suffix, false, AimLabBotPos, 0f, d, rivalArch, rivalSub);
+            GiveAimLabLoadout(SpawnAt(botPrefab, TeamId.Alpha, NextName() + suffix, false, AimLabBotPos, 0f, d, rivalArch, rivalSub));
             if (spectate) SpectatorCamera.Ensure();
+        }
+
+        /// <summary>B223 D2: the race is fair only with the same gun, so Aim Lab bots get the player's chosen rifle and scope
+        /// (before used: MK18, default scope). SoldierController reads the overrides in Start, so setting them here is in time.</summary>
+        private static void GiveAimLabLoadout(Combatant c)
+        {
+            var sc = c != null ? c.GetComponent<SoldierController>() : null;
+            if (sc == null) return;
+            sc.PrimaryWeaponOverride = LR2Session.SelectedPrimaryWeapon;
+            sc.PrimaryScopeOverride = LR2Session.SelectedPrimaryScope;
         }
 
         private Combatant SpawnAt(GameObject prefab, TeamId team, string displayName, bool local, Vector3 pos, float yaw, int difficultyIndex = -1, BotArchetype archetype = BotArchetype.HumanLike, HumanBotSubtype humanSubtype = HumanBotSubtype.TokeyFit)
@@ -971,7 +981,8 @@ namespace LR2.Game
         private void OnTimeUp()
         {
             TimeRemaining = 0f;
-            if (!IsSuddenDeath && Settings != null && Settings.mode != GameModeType.FreeForAll && IsTied())
+            // B223 D7: a tie in the Aim Lab range is a draw; 60 s of sudden death in a drill surprised players.
+            if (!IsSuddenDeath && Settings != null && Settings.mode != GameModeType.FreeForAll && !IsAimLabMode && IsTied())
             {
                 IsSuddenDeath = true;
                 TimeRemaining = suddenDeathSeconds;
@@ -1011,6 +1022,9 @@ namespace LR2.Game
         public void EndMatch()
         {
             if (State == MatchState.Ended) return;
+            // B223 D9: range drones stop gliding behind the results screen.
+            if (IsAimLabMode)
+                foreach (var o in _orbs) if (o != null) o.enabled = false;
             IsDraw = IsTied();
             if (IsTeamMode)
             {

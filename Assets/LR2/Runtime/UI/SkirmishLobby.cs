@@ -429,8 +429,13 @@ namespace LR2.UI
             }, () => ModeIcons[ModeIndex()]);
             Row(() => "map", () => "MAP", () => LR2Session.MapDisplayNames[LR2Session.SelectedMapIndex].ToUpperInvariant(), d =>
             {
+                // B223 D1: Aim Lab plays only on its range, and the range only hosts Aim Lab.
+                if (SkirmishSetup.Mode == GameModeType.AimLab) return;
                 int n = LR2Session.MapDisplayNames.Length;
-                LR2Session.SelectedMapIndex = (LR2Session.SelectedMapIndex + d + n) % n;
+                int aimIdx = Array.IndexOf(LR2Session.MapScenes, "LR2_AimLab");
+                int next = LR2Session.SelectedMapIndex;
+                do next = (next + d + n) % n; while (next == aimIdx && n > 1);
+                LR2Session.SelectedMapIndex = next;
                 Rebuild();
             });
             y -= 0.098f;
@@ -443,11 +448,15 @@ namespace LR2.UI
             Row(() => "respawn", () => "RESPAWN", () => $"{_rules.respawnDelay:0.0} S", d => { _rules.respawnDelay = Mathf.Max(0.5f, _rules.respawnDelay + d * 0.5f); SaveRules(); });
             Row(
                 () => _activeSection == 1 ? "rules" : "drone",
-                () => _activeSection == 1 ? "RECORD TELEMETRY" : "SEEKER DRONES",
-                () => _activeSection == 1 ? (LR2Settings.RecordTelemetry ? "ON" : "OFF") : (_rules.spawnOrbs ? "ON" : "OFF"),
+                () => _activeSection == 1 ? "RECORD TELEMETRY" : SkirmishSetup.Mode == GameModeType.AimLab ? "DRONES AT ONCE" : "SEEKER DRONES",
+                () => _activeSection == 1 ? (LR2Settings.RecordTelemetry ? "ON" : "OFF")
+                    : SkirmishSetup.Mode == GameModeType.AimLab ? $"{Mathf.Clamp(_rules.maxOrbs, 1, 10)}"
+                    : (_rules.spawnOrbs ? "ON" : "OFF"),
                 d =>
                 {
                     if (_activeSection == 1) LR2Settings.RecordTelemetry = !LR2Settings.RecordTelemetry;
+                    // B223 D3a: the range always has drones (ON/OFF was ignored there), so in Aim Lab the row sets how many fly at once.
+                    else if (SkirmishSetup.Mode == GameModeType.AimLab) { _rules.maxOrbs = Mathf.Clamp(_rules.maxOrbs + d, 1, 10); SaveRules(); }
                     else { _rules.spawnOrbs = !_rules.spawnOrbs; SaveRules(); }
                 });
             Row(
@@ -511,10 +520,12 @@ namespace LR2.UI
             SkirmishSetup.PlayerSpectates = spectating;
             SkirmishSetup.BlindMode = false;
             if (!spectating) PlayerRow();
-            for (int i = 0; i < SkirmishSetup.Bots.Count; i++) BotRow(i);
+            // B223 D4: Aim Lab uses one rival (two bots when watching); the rest of the saved roster stays for the other
+            // modes but is not shown, so the lobby does not promise rivals the range never spawns.
+            int n = Mathf.Min(SkirmishSetup.Bots.Count, AimLabBotLimit(spectating));
+            for (int i = 0; i < n; i++) BotRow(i);
             _buildingRows = false;
             foreach (var r in _refresh) r();
-            int n = SkirmishSetup.Bots.Count;
             _countLabel.text = spectating
                 ? $"BOTS  <color=#{Hex(Accent)}>{n}</color><size=70%> / {SkirmishSetup.MaxBots}</size>"
                 : $"PLAYERS  <color=#{Hex(Accent)}>{n + 1}</color><size=70%> / {SkirmishSetup.MaxBots + 1}</size>";
@@ -663,9 +674,13 @@ namespace LR2.UI
                     () => get() == TeamId.None ? "ffa" : "shield");
         }
 
+        private static int AimLabBotLimit(bool spectating) =>
+            SkirmishSetup.Mode == GameModeType.AimLab ? (spectating ? 2 : 1) : int.MaxValue;
+
         private void AddBot()
         {
             if (SkirmishSetup.Bots.Count >= SkirmishSetup.MaxBots) return;
+            if (SkirmishSetup.Bots.Count >= AimLabBotLimit(_activeSection == 1)) return;
             var b = new SkirmishBot { difficulty = SkirmishSetup.Bots.Count > 0 ? SkirmishSetup.Bots[SkirmishSetup.Bots.Count - 1].difficulty : 1 };
             b.team = TeamsMatter ? SmallestTeam() : TeamId.None;
             SkirmishSetup.Bots.Add(b);
@@ -773,6 +788,7 @@ namespace LR2.UI
             SkirmishSetup.PlayerSpectates = _activeSection == 1;
             SkirmishSetup.BlindMode = false;
             SkirmishSetup.PlayerTeam = SkirmishSetup.PlayerSpectates || !TeamsMatter ? TeamId.None : TeamId.Alpha;
+            SyncMapForMode(SkirmishSetup.Mode); // B223 D1 safety net: a map saved from another mode never carries over
             SaveRules();
             LR2Settings.Save();
             SkirmishSetup.Save();

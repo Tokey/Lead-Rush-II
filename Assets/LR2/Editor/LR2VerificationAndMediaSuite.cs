@@ -514,7 +514,8 @@ namespace LR2.EditorTools
                 _report.AppendLine("--- PART B: LR2_AimLab Shootout & v5 Queue Telemetry ---");
                 LR2Settings.PlayerName = "Tokey";
                 LR2Settings.RecordTelemetry = true;
-                LR2Session.SelectedPrimaryWeapon = 0; // MK18
+                // B223: AK-12, not the MK18 the rival used to get by default, so the weapon-parity check below can fail.
+                LR2Session.SelectedPrimaryWeapon = 1; // AK-12
                 LR2Session.SelectedPrimaryScope = 1;  // HOLO
                 SkirmishSetup.Active = true;
                 SkirmishSetup.PlayerSpectates = false;
@@ -623,7 +624,18 @@ namespace LR2.EditorTools
                 Check((droneSpawns > 0 || activeOrbs > 0) && botShots > 0, "PartB.AimLabDronesAndRivalBotFiring",
                     $"droneSpawns={droneSpawns}, activeOrbs={activeOrbs}, rivalShots={botShots}");
 
+                // B223 D2: the rival must race with the player's gun.
+                var rivalSc = rivalBot != null ? rivalBot.GetComponent<SoldierController>() : null;
+                var pDef = alPlayerSc != null && alPlayerSc.ActiveFirearm != null ? alPlayerSc.ActiveFirearm.Definition : null;
+                var rDef = rivalSc != null && rivalSc.ActiveFirearm != null ? rivalSc.ActiveFirearm.Definition : null;
+                Check(pDef != null && pDef == rDef, "PartB.AimLabSameWeapon", $"player={pDef?.name}, rival={rDef?.name}");
+
                 yield return EndMatchAndAwaitSave("PartB.AimLabEndAndFlush");
+                // B223 D9: drones stop moving once the run has ended.
+                int movingOrbs = 0;
+                foreach (var o in UnityEngine.Object.FindObjectsByType<OrbDrone>(FindObjectsSortMode.None))
+                    if (o != null && o.enabled && !o.IsDead) movingOrbs++;
+                Check(movingOrbs == 0, "PartB.AimLabDronesStopAtEnd", $"enabledLiveDrones={movingOrbs}");
                 GameEvents.DroneSpawned -= OnDroneSpawn;
                 GameEvents.GrenadeThrown -= OnGrenThrow;
 
