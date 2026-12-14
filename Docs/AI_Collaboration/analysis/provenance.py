@@ -45,6 +45,7 @@ import math
 import os
 import random
 import re
+import sys
 from collections import Counter, OrderedDict, defaultdict
 
 import matplotlib
@@ -56,6 +57,12 @@ from matplotlib.patches import Rectangle  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+REPO_ROOT = os.path.dirname(os.path.dirname(ROOT))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from Tools import clay_style  # noqa: E402
+
 DATA = os.path.join(ROOT, "data")
 FIG = os.path.join(ROOT, "figures")
 
@@ -347,203 +354,209 @@ def compute(features, prompts, bugs, ticks):
 
 
 # ----------------------------------------------------------------------------------------------------------- figures
-def style(ax, c, grid_axis="x"):
-    ax.set_facecolor(c["surface"])
-    for sp in ("top", "right", "left"):
-        ax.spines[sp].set_visible(False)
-    ax.spines["bottom"].set_color(c["grid"])
-    ax.tick_params(colors=c["ink2"], labelsize=9.5, length=0)
-    ax.grid(axis=grid_axis, color=c["grid"], linewidth=0.8)
-    ax.set_axisbelow(True)
-
-
-def titles(fig, c, title, subtitle, extra=0.0):
-    """Title and subtitle at fixed inch offsets; reserves the space above the axes. Returns a y for a legend row."""
-    H = fig.get_size_inches()[1]
-    n_sub = subtitle.count("\n") + 1
-    fig.text(0.012, 1 - 0.10 / H, title, ha="left", va="top", fontsize=13.5, fontweight="bold", color=c["ink"])
-    fig.text(0.012, 1 - 0.40 / H, subtitle, ha="left", va="top", fontsize=10, color=c["ink2"], linespacing=1.35)
-    head = 0.40 + 0.2 * n_sub + 0.14
-    fig.subplots_adjust(top=1 - (head + extra) / H)
-    return 1 - (head + 0.12) / H
-
-
-def top_legend(ax, c):
-    leg = ax.legend(loc="lower left", bbox_to_anchor=(0, 1.02), frameon=False, fontsize=9.5, ncol=3, borderaxespad=0)
-    for t in leg.get_texts():
-        t.set_color(c["ink"])
-
-
-def save(fig, name, theme, c):
-    fig.savefig(os.path.join(FIG, f"{name}_{theme}.png"), facecolor=c["surface"], dpi=150, bbox_inches="tight",
-                pad_inches=0.2)
-    plt.close(fig)
-
-
-def legend_row(fig, c, theme, keys, y=0.86, labels=None):
-    x = 0.012
-    for k in keys:
-        lab = (labels or {}).get(k, ORIGINS[k]["label"] if k in ORIGINS else k)
-        col = ORIGINS[k][theme] if k in ORIGINS else k
-        fig.patches.append(Rectangle((x, y - 0.012), 0.012, 0.03, transform=fig.transFigure, color=col))
-        t = fig.text(x + 0.017, y, lab, ha="left", va="center", fontsize=9.5, color=c["ink"])
-        x += 0.017 + 0.0072 * len(lab) + 0.03
+def _text_on_bar(ax, x, y, text, bg_color, theme):
+    t = clay_style.theme_tokens(theme)
+    ax.text(
+        x,
+        y,
+        text,
+        ha="center",
+        va="center",
+        fontsize=8.5,
+        color=t["surface"] if theme == "light" and bg_color in (t["bars"][0], t["bars"][4], t["bars"][5]) else t["ink"],
+        bbox=dict(boxstyle="round,pad=0.12", facecolor=bg_color, edgecolor="none", alpha=0.92),
+        zorder=4,
+    )
 
 
 def fig_units(features, s):
     order = list(ORIGINS)
     cols = 46
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 3.9))
-        fig.subplots_adjust(top=0.80, bottom=0.02, left=0.01, right=0.99)
-        fig.patch.set_facecolor(c["surface"]); ax.set_facecolor(c["surface"]); ax.axis("off")
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        bars = clay_style.bar_colors(theme)
+        fig, ax = plt.subplots(figsize=(11, 3.6))
+        fig.subplots_adjust(top=0.96, bottom=0.04, left=0.01, right=0.99)
+        fig.patch.set_facecolor(c["surface"])
+        ax.set_facecolor(c["surface"])
+        ax.grid(False)
+        ax.axis("off")
         ax.set_anchor("N")
         y = 0
-        for k in order:
+        for idx_k, k in enumerate(order):
             items = [f for f in features if f["origin"] == k]
             rows = max(2, math.ceil(len(items) / cols))
+            col = bars[idx_k]
             for i, _ in enumerate(items):
                 r, q = divmod(i, cols)
-                ax.add_patch(Rectangle((q, -(y + r)), 0.82, 0.82, color=ORIGINS[k][theme], linewidth=0))
+                ax.add_patch(Rectangle((q, -(y + r)), 0.82, 0.82, color=col, linewidth=0))
             ax.text(-0.6, -(y) + 0.4, f"{ORIGINS[k]['label']}", ha="right", va="center", fontsize=10.5, color=c["ink"],
                     fontweight="bold")
-            ax.text(-0.6, -(y) - 0.55, f"{len(items)} features · {s['origin_pct'][k]:.0f} %", ha="right", va="center",
+            ax.text(-0.6, -(y) - 0.55, f"{len(items)} features · {s['origin_pct'][k]:.0f}%", ha="right", va="center",
                     fontsize=9.5, color=c["ink2"])
             y += rows + 0.9
-        ax.set_xlim(-17, cols + 0.5); ax.set_ylim(-(y) + 0.5, 1.4)
+        ax.set_xlim(-17, cols + 0.5)
+        ax.set_ylim(-(y) + 0.5, 1.4)
         ax.set_aspect("equal")
-        titles(fig, c, f"Where {s['features']} features of Lead Rush II came from",
-               "One square per atomic feature or fix, Nov 16-20 2026. Coded from prompts, ledgers and commits.")
-        save(fig, "prov_units", theme, c)
+        clay_style.save(fig, os.path.join(FIG, f"prov_units_{theme}.png"), theme=theme)
 
 
 def stacked_h(name, rows, labels, title, subtitle, share=True, height=None, note=None):
     keys = list(ORIGINS)
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, height or (1.0 + 0.42 * len(rows))))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c)
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        bars = clay_style.bar_colors(theme)
+        hatches = clay_style.HATCHES
+        fig_h = height or (1.5 + 0.44 * len(rows))
+        fig, ax = plt.subplots(figsize=(10.2, fig_h))
+        clay_style.style_ax(ax, theme, xlabel="Share of Features (%)" if share else "Features (count)")
         ys = list(range(len(rows)))[::-1]
+        labeled = set()
         for y, (rk, vals) in zip(ys, rows):
             tot = sum(vals.values())
             left = 0
-            for k in keys:
+            for idx_k, k in enumerate(keys):
                 v = vals.get(k, 0)
                 w = pct(v, tot) if share else v
                 if w <= 0:
                     continue
-                ax.barh(y, w, left=left, color=ORIGINS[k][theme], height=0.62, edgecolor=c["surface"], linewidth=1.5)
+                lab = ORIGINS[k]["label"] if k not in labeled else "_nolegend_"
+                labeled.add(k)
+                ax.barh(
+                    y,
+                    w,
+                    left=left,
+                    color=bars[idx_k],
+                    hatch=hatches[idx_k],
+                    height=0.62,
+                    edgecolor=c["spine"],
+                    linewidth=0.6,
+                    label=lab,
+                )
                 if share and w >= 9:
-                    ax.text(left + w / 2, y, f"{w:.0f}%", ha="center", va="center", fontsize=8.5, color="#ffffff"
-                            if k in ("dir", "ai") else "#0b0b0b")
+                    _text_on_bar(ax, left + w / 2, y, f"{w:.0f}%", bars[idx_k], theme)
                 elif not share and w >= 6:
-                    ax.text(left + w / 2, y, f"{v}", ha="center", va="center", fontsize=8.5, color="#ffffff"
-                            if k in ("dir", "ai") else "#0b0b0b")
+                    _text_on_bar(ax, left + w / 2, y, f"{v}", bars[idx_k], theme)
                 left += w
             ax.text((100 if share else left) + (1.2 if share else 1.5), y, f"n={tot}", va="center", fontsize=9,
                     color=c["ink2"])
-        ax.set_yticks(ys); ax.set_yticklabels([labels.get(r[0], r[0]) for r in rows], fontsize=10, color=c["ink"])
+        ax.set_yticks(ys)
+        ax.set_yticklabels([labels.get(r[0], r[0]) for r in rows], fontsize=10, color=c["ink"])
         if share:
-            ax.set_xlim(0, 108); ax.set_xticks([0, 25, 50, 75, 100]); ax.set_xticklabels(["0", "25", "50", "75", "100 %"])
+            ax.set_xlim(0, 108)
+            ax.set_xticks([0, 25, 50, 75, 100])
         else:
             mx = max(sum(v.values()) for _, v in rows)
-            ax.set_xlim(0, mx * 1.1)
-        ly = titles(fig, c, title, subtitle, extra=0.36)
-        legend_row(fig, c, theme, keys, y=ly)
-        if note:
-            fig.text(0.012, 0.005, note, fontsize=8.5, color=c["ink2"], ha="left", va="bottom")
-        save(fig, name, theme, c)
+            ax.set_xlim(0, mx * 1.12)
+        ax.set_ylim(-0.6, len(rows) + 1.15)
+        clay_style.style_legend(ax, theme, loc="upper center", ncol=3, fontsize=9)
+        clay_style.save(fig, os.path.join(FIG, f"{name}_{theme}.png"), theme=theme)
 
 
 def fig_kept(s):
     keys = list(ORIGINS)
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 3.6))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c)
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        bars = clay_style.bar_colors(theme)
+        hatches = clay_style.HATCHES
+        fig, ax = plt.subplots(figsize=(9.5, 3.8))
+        clay_style.style_ax(ax, theme, xlabel="Kept as Built (%)", xlim=(0, 116))
         ys = list(range(len(keys)))[::-1]
-        for y, k in zip(ys, keys):
+        for idx_k, (y, k) in enumerate(zip(ys, keys)):
             v = s["kept_pct"][k]
-            ax.barh(y, v["kept"], color=ORIGINS[k][theme], height=0.6)
-            ax.text(v["kept"] + 1, y, f"{v['kept']:.0f} %  (n={v['n']})", va="center", fontsize=9.5, color=c["ink"])
-        ax.axvline(REFERENCE["agentic_pr_no_revision"], color=c["ink2"], linestyle=(0, (3, 3)), linewidth=1.2)
-        ax.set_yticks(ys); ax.set_yticklabels([ORIGINS[k]["label"] for k in keys], fontsize=10, color=c["ink"])
-        ax.set_xlim(0, 112); ax.set_xticks([0, 25, 50, 75, 100]); ax.set_xticklabels(["0", "25", "50", "75", "100 %"])
-        titles(fig, c, "How much of each kind of work was kept as built",
-               "Share of finished features never changed or reverted later (open items excluded). Dashed line: Claude Code\n"
-               "pull requests merged without any revision on GitHub, 54.9 % (Watanabe et al., 567 PRs).")
-        save(fig, "prov_kept", theme, c)
+            ax.barh(y, v["kept"], color=bars[idx_k], hatch=hatches[idx_k], height=0.6, edgecolor=c["spine"], linewidth=0.6)
+            ax.text(v["kept"] + 1.2, y, f"{v['kept']:.0f}% (n={v['n']})", va="center", fontsize=9.5, color=c["ink"])
+        ref_x = REFERENCE["agentic_pr_no_revision"]
+        ax.axvline(ref_x, color=c["muted"], linestyle="--", linewidth=1.2)
+        ax.text(ref_x + 1.2, len(keys) - 0.55, "Claude Code PRs\nno revision (54.9%)", color=c["ink2"], fontsize=8.5, va="top")
+        ax.set_yticks(ys)
+        ax.set_yticklabels([ORIGINS[k]["label"] for k in keys], fontsize=10, color=c["ink"])
+        ax.set_xticks([0, 25, 50, 75, 100])
+        clay_style.save(fig, os.path.join(FIG, f"prov_kept_{theme}.png"), theme=theme)
 
 
 def fig_prompt_patterns(s):
     keys = ["D", "F", "I", "V", "L"]
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 3.4))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c)
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        col_bar = c["bars"][0]
+        col_ref = c["series"][0][0]
+        fig, ax = plt.subplots(figsize=(9.5, 3.6))
+        clay_style.style_ax(ax, theme, xlabel="Share of Task Prompts (%)", xlim=(0, 62))
         ys = list(range(len(keys)))[::-1]
-        for y, k in zip(ys, keys):
+        for i, (y, k) in enumerate(zip(ys, keys)):
             v = s["pattern_pct_of_task_prompts"][k]
-            ax.barh(y, v, color=c["bar"], height=0.6)
+            ax.barh(y, v, color=col_bar, height=0.6, edgecolor=c["spine"], linewidth=0.6,
+                    label="Lead Rush II" if i == 0 else "_nolegend_")
             if v >= 12:
-                ax.text(v - 0.6, y, f"{v:.0f} %  ({s['pattern_counts'][k]})", va="center", ha="right", fontsize=9.5,
-                        color="#ffffff")
+                _text_on_bar(ax, v - 5.5, y, f"{v:.0f}% ({s['pattern_counts'][k]})", col_bar, theme)
             else:
-                ax.text(v + 0.8, y, f"{v:.0f} %  ({s['pattern_counts'][k]})", va="center", fontsize=9.5, color=c["ink"])
+                ax.text(v + 0.8, y, f"{v:.0f}% ({s['pattern_counts'][k]})", va="center", fontsize=9.5, color=c["ink"])
         refs = {"D": REFERENCE["claude_code_directive"], "F": REFERENCE["claude_code_feedback"]}
+        first_ref = True
         for y, k in zip(ys, keys):
             if k in refs:
-                ax.plot([refs[k]], [y], marker="D", markersize=7, color=c["ink"], zorder=3)
-        ax.text(0.99, 0.04, "◆ Claude Code average (Anthropic Economic Index, Apr 2025)", transform=ax.transAxes,
-                ha="right", fontsize=8.5, color=c["ink2"])
+                ax.plot([refs[k]], [y], marker="D", markersize=6.5, linestyle="None", color=col_ref, zorder=5,
+                        label="Claude Code Avg (Apr 2025)" if first_ref else "_nolegend_")
+                first_ref = False
         names = {"D": "Directive: do X", "F": "Feedback loop: X is broken", "I": "Task iteration: change X",
                  "V": "Validation: check X", "L": "Learning: explain X"}
-        ax.set_yticks(ys); ax.set_yticklabels([names[k] for k in keys], fontsize=10, color=c["ink"])
-        ax.set_xlim(0, 60); ax.set_xticks([0, 15, 30, 45, 60]); ax.set_xticklabels(["0", "15", "30", "45", "60 %"])
-        titles(fig, c, f"What the developer's {s['task_prompts']} task prompts asked for",
-               "Interaction patterns from the Anthropic Economic Index, coded per prompt. Process prompts excluded.")
-        save(fig, "prompt_patterns", theme, c)
+        ax.set_yticks(ys)
+        ax.set_yticklabels([names[k] for k in keys], fontsize=10, color=c["ink"])
+        ax.set_xticks([0, 15, 30, 45, 60])
+        clay_style.style_legend(ax, theme, loc="lower right", fontsize=9)
+        clay_style.save(fig, os.path.join(FIG, f"prompt_patterns_{theme}.png"), theme=theme)
 
 
 def fig_automation(s):
     items = [("Lead Rush II (this project)", s["automation_pct"]),
              ("Claude Code, Apr 2025", REFERENCE["claude_code_automation"]),
              ("Claude.ai coding, Apr 2025", REFERENCE["claude_ai_coding_automation"])]
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 2.5))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c)
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        fig, ax = plt.subplots(figsize=(9.5, 2.8))
+        clay_style.style_ax(ax, theme, xlabel="Automation Share (%)", xlim=(0, 100))
         ys = [2, 1, 0]
         for y, (lab, v) in zip(ys, items):
-            ax.barh(y, v, color=c["bar"] if y == 2 else c["grid"], height=0.6,
-                    edgecolor=c["ink2"] if y != 2 else c["bar"], linewidth=0.8)
-            ax.text(v + 0.8, y, f"{v:.0f} %", va="center", fontsize=10, color=c["ink"])
-        ax.set_yticks(ys); ax.set_yticklabels([i[0] for i in items], fontsize=10, color=c["ink"])
-        ax.set_xlim(0, 100); ax.set_xticks([0, 25, 50, 75, 100]); ax.set_xticklabels(["0", "25", "50", "75", "100 %"])
-        titles(fig, c, "Automation share: directive + feedback-loop prompts",
-               "Ours is per prompt (hand-coded); Anthropic's is per conversation (Clio). Similar idea, different unit.")
-        save(fig, "automation_share", theme, c)
+            ax.barh(
+                y,
+                v,
+                color=c["bars"][0] if y == 2 else c["bars"][2],
+                hatch="" if y == 2 else clay_style.HATCHES[1],
+                height=0.58,
+                edgecolor=c["spine"],
+                linewidth=0.6,
+            )
+            ax.text(v + 1.0, y, f"{v:.0f}%", va="center", fontsize=10, color=c["ink"])
+        ax.set_yticks(ys)
+        ax.set_yticklabels([i[0] for i in items], fontsize=10, color=c["ink"])
+        ax.set_xticks([0, 25, 50, 75, 100])
+        clay_style.save(fig, os.path.join(FIG, f"automation_share_{theme}.png"), theme=theme)
 
 
 def fig_specificity(s):
     days = list(s["spec_by_day"])
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 3.8))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c, grid_axis="y")
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        bars = clay_style.bar_colors(theme)
+        hatches = clay_style.HATCHES
+        fig, ax = plt.subplots(figsize=(9.5, 4.0))
+        clay_style.style_ax(ax, theme, xlabel="Date", ylabel="Task Prompts (count)")
         x = list(range(len(days)))
         bottom = [0] * len(days)
         for i, k in enumerate(SPECS):
             vals = [s["spec_by_day"][d][k] for d in days]
-            ax.bar(x, vals, bottom=bottom, color=c["ord"][i], width=0.6, edgecolor=c["surface"], linewidth=1.5,
-                   label=SPECS[k])
+            ax.bar(x, vals, bottom=bottom, color=bars[i], hatch=hatches[i], width=0.58,
+                   edgecolor=c["spine"], linewidth=0.6, label=SPECS[k])
             for xi, (b, v) in enumerate(zip(bottom, vals)):
                 if v >= 4:
-                    ax.text(xi, b + v / 2, str(v), ha="center", va="center", fontsize=8.5,
-                            color="#ffffff" if (theme == "light" and i < 2) or (theme == "dark" and i == 2) else "#0b0b0b")
+                    _text_on_bar(ax, xi, b + v / 2, str(v), bars[i], theme)
             bottom = [b + v for b, v in zip(bottom, vals)]
-        ax.set_xticks(x); ax.set_xticklabels([d[5:] for d in days], fontsize=10, color=c["ink"])
-        ax.set_ylabel("task prompts", color=c["ink2"], fontsize=9.5)
-        top_legend(ax, c)
-        titles(fig, c, "How precisely the developer specified each request, by day",
-               "Exact = named the means or value. Goal = named the outcome. Open = a mandate like 'keep improving'.",
-               extra=0.35)
-        save(fig, "prompt_specificity", theme, c)
+        ax.set_xticks(x)
+        ax.set_xticklabels([d[5:] for d in days], fontsize=10, color=c["ink"])
+        ax.set_ylim(0, max(bottom) * 1.25 if bottom else 1)
+        clay_style.style_legend(ax, theme, loc="upper right", ncol=3, fontsize=9.5)
+        clay_style.save(fig, os.path.join(FIG, f"prompt_specificity_{theme}.png"), theme=theme)
 
 
 def fig_elaboration(features, prompts, s):
@@ -556,45 +569,46 @@ def fig_elaboration(features, prompts, s):
                 ai_per[pid] += 1
     pw = {p["pid"]: int(p["words"]) for p in prompts}
     pts = [(pw[k], v, k) for k, v in per.items() if k in pw]
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 4.6))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c, grid_axis="both")
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        col, mk = clay_style.series_styles(theme)[0]
+        fig, ax = plt.subplots(figsize=(9.5, 4.4))
+        clay_style.style_ax(ax, theme, xlabel="Prompt Length (words, log scale)", ylabel="Features Traced (count)")
         rnd = random.Random(7)
         xs = [p[0] for p in pts]
         ys = [p[1] + rnd.uniform(-0.12, 0.12) for p in pts]
-        ax.scatter(xs, ys, s=46, color=c["bar"], edgecolor=c["surface"], linewidth=1.2, zorder=3)
+        ax.scatter(xs, ys, s=46, marker=mk, color=col, edgecolor=c["surface"], linewidth=0.9, zorder=3)
         ax.set_xscale("log")
-        ax.set_xlabel("words in the prompt (log scale)", color=c["ink2"], fontsize=9.5)
-        ax.set_ylabel("features traced to it", color=c["ink2"], fontsize=9.5)
+        ax.set_ylim(0, max(p[1] for p in pts) + 1.5 if pts else 1)
         for w, v, k in sorted(pts, key=lambda p: -p[1])[:4] + [p for p in pts if p[2] in ("P273", "P224")]:
             ax.annotate(k, (w, v), xytext=(6, 4), textcoords="offset points", fontsize=8.5, color=c["ink2"])
-        titles(fig, c, "One prompt, many decisions",
-               f"Each dot is a prompt that produced at least one feature ({len(pts)} prompts). Labels are prompt ids.")
-        save(fig, "elaboration", theme, c)
+        clay_style.save(fig, os.path.join(FIG, f"elaboration_{theme}.png"), theme=theme)
 
 
 def fig_bugs(s):
     days = list(s["bugs_by_day"])
-    series = [("developer", "Found by the developer while playing", "dbug"), ("ai", "Found by an AI (review, QA, test)", "qa")]
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 3.6))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c, grid_axis="y")
+    series = [("developer", "Found by Developer", 0), ("ai", "Found by AI (review, QA, test)", 1)]
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        bars = clay_style.bar_colors(theme)
+        hatches = clay_style.HATCHES
+        fig, ax = plt.subplots(figsize=(9.5, 3.8))
+        clay_style.style_ax(ax, theme, xlabel="Date", ylabel="Bugs Logged (count)")
         x = list(range(len(days)))
         bottom = [0] * len(days)
-        for key_, lab, ok in series:
+        for key_, lab, idx_c in series:
             vals = [s["bugs_by_day"][d].get(key_, 0) for d in days]
-            ax.bar(x, vals, bottom=bottom, color=ORIGINS[ok][theme], width=0.6, edgecolor=c["surface"], linewidth=1.5,
-                   label=lab)
+            ax.bar(x, vals, bottom=bottom, color=bars[idx_c], hatch=hatches[idx_c], width=0.58,
+                   edgecolor=c["spine"], linewidth=0.6, label=lab)
             for xi, (b, v) in enumerate(zip(bottom, vals)):
                 if v >= 2:
-                    ax.text(xi, b + v / 2, str(v), ha="center", va="center", fontsize=8.5, color="#0b0b0b")
+                    _text_on_bar(ax, xi, b + v / 2, str(v), bars[idx_c], theme)
             bottom = [b + v for b, v in zip(bottom, vals)]
-        ax.set_xticks(x); ax.set_xticklabels([d[5:] for d in days], fontsize=10, color=c["ink"])
-        ax.set_ylabel("bugs logged", color=c["ink2"], fontsize=9.5)
-        top_legend(ax, c)
-        titles(fig, c, f"Who found the {s['bugs']} logged bugs, by day",
-               "From bugs.csv. AI finds include cross-reviews, QA bots, test harnesses and self-checks.", extra=0.35)
-        save(fig, "bug_finders", theme, c)
+        ax.set_xticks(x)
+        ax.set_xticklabels([d[5:] for d in days], fontsize=10, color=c["ink"])
+        ax.set_ylim(0, max(bottom) * 1.25 if bottom else 1)
+        clay_style.style_legend(ax, theme, loc="upper right", fontsize=9.5)
+        clay_style.save(fig, os.path.join(FIG, f"bug_finders_{theme}.png"), theme=theme)
 
 
 def fig_autonomy(prompts, ticks):
@@ -613,19 +627,23 @@ def fig_autonomy(prompts, ticks):
         h = int((dt.datetime.fromisoformat(t["hour_et"]) - t0).total_seconds() // 3600)
         if 0 <= h < hours:
             tk[h] += int(t["ticks"])
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(11, 3.8))
-        fig.patch.set_facecolor(c["surface"]); style(ax, c, grid_axis="y")
+    mx = max(max(dev or [0]), max(tk or [0]), 1)
+    for theme in ("light", "dark"):
+        c = clay_style.apply(theme)
+        bars = clay_style.bar_colors(theme)
+        hatches = clay_style.HATCHES
+        fig, ax = plt.subplots(figsize=(9.5, 3.8))
+        clay_style.style_ax(ax, theme, xlabel="Date", ylabel="Prompts per Hour (count)")
         xs = list(range(hours))
-        ax.bar([x - 0.2 for x in xs], dev, width=0.45, color=ORIGINS["dir"][theme], label="Developer prompts")
-        ax.bar([x + 0.25 for x in xs], tk, width=0.45, color=ORIGINS["init"][theme], label="Claude prompting itself (20-min ticks)")
+        ax.bar([x - 0.2 for x in xs], dev, width=0.45, color=bars[0], hatch=hatches[0],
+               edgecolor=c["spine"], linewidth=0.5, label="Developer Prompts")
+        ax.bar([x + 0.25 for x in xs], tk, width=0.45, color=bars[1], hatch=hatches[1],
+               edgecolor=c["spine"], linewidth=0.5, label="Claude Self-Prompts (20-min ticks)")
         ax.set_xticks([24 * d for d in range(5)] + [hours - 1])
         ax.set_xticklabels(["Nov 16", "Nov 17", "Nov 18", "Nov 19", "Nov 20", ""], fontsize=9.5, color=c["ink"])
-        ax.set_ylabel("prompts per hour", color=c["ink2"], fontsize=9.5)
-        top_legend(ax, c)
-        titles(fig, c, "Who was driving, hour by hour (US Eastern time)",
-               "Developer prompts to all agents vs Claude Code's self-scheduled coordinator ticks (from Nov 18).", extra=0.35)
-        save(fig, "autonomy_timeline", theme, c)
+        ax.set_ylim(0, mx * 1.22)
+        clay_style.style_legend(ax, theme, loc="upper left", fontsize=9.5)
+        clay_style.save(fig, os.path.join(FIG, f"autonomy_timeline_{theme}.png"), theme=theme)
 
 
 def gif_growth(features, s):

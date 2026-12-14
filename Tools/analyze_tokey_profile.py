@@ -14,6 +14,7 @@ import glob
 import json
 import math
 import os
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -23,6 +24,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import optimize, stats
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "Tools"))
+import clay_style
+
 GROUPS = ["Human", "HumanLike", "LlmEnhanced", "DumbRobotic"]
 GROUP_LABELS = {
     "Human": "Tokey (Human)",
@@ -30,20 +35,12 @@ GROUP_LABELS = {
     "LlmEnhanced": "LLM Bot",
     "DumbRobotic": "Dumb Bot",
 }
-COLORS = {
-    "Human": "#00B4D8",
-    "HumanLike": "#2EC4B6",
-    "LlmEnhanced": "#9B5DE5",
-    "DumbRobotic": "#E63946",
-}
+_LIGHT_SERIES = clay_style.series_styles("light")
+COLORS = {g: _LIGHT_SERIES[i][0] for i, g in enumerate(GROUPS)}
+MARKERS = {g: _LIGHT_SERIES[i][1] for i, g in enumerate(GROUPS)}
 WEAPONS = ["MK18", "AK-12", "AK-74N", "FAL", "MK23"]
-WEAP_COLORS = {
-    "MK18": "#00B4D8",
-    "AK-12": "#2EC4B6",
-    "AK-74N": "#F4A261",
-    "FAL": "#E63946",
-    "MK23": "#9B5DE5",
-}
+WEAP_COLORS = {w: _LIGHT_SERIES[i][0] for i, w in enumerate(WEAPONS)}
+WEAP_MARKERS = {w: _LIGHT_SERIES[i][1] for i, w in enumerate(WEAPONS)}
 
 
 def fval(r, k, default=0.0):
@@ -646,23 +643,19 @@ def load_session_data(session_dir: Path, match_dirs=None):
 
 
 def setup_style():
-    plt.rcParams.update({
-        "figure.facecolor": "#0E1117",
-        "axes.facecolor": "#151922",
-        "axes.edgecolor": "#2A3242",
-        "axes.labelcolor": "#E2E8F0",
-        "axes.titlecolor": "#F8FAFC",
-        "text.color": "#E2E8F0",
-        "xtick.color": "#CBD5E1",
-        "ytick.color": "#CBD5E1",
-        "grid.color": "#262E3D",
-        "grid.alpha": 0.6,
-        "legend.facecolor": "#151922",
-        "legend.edgecolor": "#2A3242",
-        "font.size": 10,
-        "axes.titlesize": 12,
-        "axes.titleweight": "bold",
-    })
+    return clay_style.apply("light", small_multiples=True)
+
+
+def save_fig(fig, out_dirs, filename, theme_tok):
+    for d in out_dirs:
+        fig.savefig(
+            d / filename,
+            dpi=220,
+            facecolor=theme_tok["surface"],
+            bbox_inches="tight",
+            pad_inches=0.12,
+        )
+    plt.close(fig)
 
 
 def main():
@@ -676,7 +669,9 @@ def main():
     for d in out_dirs:
         d.mkdir(parents=True, exist_ok=True)
 
-    setup_style()
+    theme_tok = setup_style()
+    bc = clay_style.bar_colors("light")
+    hatches = clay_style.HATCHES
     (match_infos, grp_data, summary_rows, ticks_by_ma,
      tok_wrec, tok_adsmove, tok_dists, tok_track, tok_flicks) = load_session_data(Path(args.session))
 
@@ -827,37 +822,31 @@ def main():
     # =========================================================================
     # FIGURE 1: Aim & Flick Kinematics (4 panels)
     # =========================================================================
-    fig, axes = plt.subplots(2, 2, figsize=(15, 11), dpi=180)
-    fig.suptitle("Session 4_Tokey_3hjH — Aim, Flick Kinematics & Error Geometry", fontsize=15, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(2, 2, figsize=(13.6, 9.6))
 
     # 1A: Normalized velocity shape vs Hogan Minimum Jerk & Beta fit
     ax = axes[0, 0]
     u = np.linspace(0.001, 0.999, 200)
-    min_jerk = 30.0 * (u ** 2) * ((1.0 - u) ** 2)  # symmetric t_peak=0.50
-    # Fitted asymmetric Beta velocity profile for Tokey (med tPeak=0.381 -> Beta(2.8, 3.8) peaks at (2.8-1)/(2.8+3.8-2)=1.8/4.6=0.391)
+    min_jerk = 30.0 * (u ** 2) * ((1.0 - u) ** 2)
     tok_ttp_med = float(np.median(grp_data["Human"]["flicks"]["ttp"]))
     a_f = 2.75
     b_f = 1.0 + (a_f - 1.0) * (1.0 - tok_ttp_med) / max(0.05, tok_ttp_med)
     tok_beta = stats.beta.pdf(u, a_f, b_f)
-    ax.plot(u, min_jerk, "--", color="#94A3B8", lw=2.0, label="Ideal Minimum-Jerk (u_peak = 0.50)")
-    ax.plot(u, tok_beta, "-", color=COLORS["Human"], lw=2.8, label=f"Tokey Empirical Asymmetric Beta({a_f:.2f}, {b_f:.2f}) (med u_peak={tok_ttp_med:.3f})")
-    ax.hist(grp_data["Human"]["flicks"]["ttp"], bins=np.linspace(0, 1, 26), density=True, alpha=0.25, color=COLORS["Human"], label="Tokey u_peak Histogram (n=673)")
+    ax.plot(u, min_jerk, "--", color=theme_tok["muted"], lw=1.6, label="Ideal Minimum-Jerk (u_peak = 0.50)")
+    ax.plot(u, tok_beta, "-", color=COLORS["Human"], lw=2.2, label=f"Tokey Beta({a_f:.2f}, {b_f:.2f}) (med={tok_ttp_med:.3f})")
+    ax.hist(grp_data["Human"]["flicks"]["ttp"], bins=np.linspace(0, 1, 26), density=True, alpha=0.22, color=bc[0], edgecolor=theme_tok["spine"], linewidth=0.5, label="Tokey u_peak Histogram (n=673)")
     for g in ["HumanLike", "LlmEnhanced", "DumbRobotic"]:
         med_u = float(np.median(grp_data[g]["flicks"]["ttp"]))
-        ax.axvline(med_u, color=COLORS[g], ls=":", lw=2.2, label=f"{GROUP_LABELS[g]} med u_peak={med_u:.3f}")
-    ax.set_title("A. Normalized Flick Velocity Peak Asymmetry (Human Right-Skew)")
-    ax.set_xlabel("Normalized Flick Time u = t / T")
-    ax.set_ylabel("Normalized Speed / Density")
-    ax.legend(fontsize=8.5, loc="upper right")
-    ax.grid(True)
+        ax.axvline(med_u, color=COLORS[g], ls=":", lw=1.8, label=f"{GROUP_LABELS[g]} med={med_u:.3f}")
+    clay_style.style_ax(ax, theme="light", xlabel="Normalized Flick Time (u = t / T)", ylabel="Normalized Speed / Density", panel_title="A. Normalized Flick Velocity Peak Asymmetry")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper right")
 
     # 1B: Fitts's Law Main Sequence: Amplitude vs Peak Angular Velocity & Duration
     ax = axes[0, 1]
     angs = grp_data["Human"]["flicks"]["ang"]
     pvs = grp_data["Human"]["flicks"]["peakV"]
     mask = (angs >= 5) & (angs <= 120) & (pvs <= 1200)
-    hb = ax.hexbin(angs[mask], pvs[mask], gridsize=28, cmap="viridis", mincnt=1, bins="log")
-    # Binned median curve per group
+    ax.hexbin(angs[mask], pvs[mask], gridsize=28, cmap="Greys", mincnt=1, bins="log", alpha=0.45)
     bins_ang = [5, 12, 20, 32, 48, 70, 100]
     for g in GROUPS:
         ga = grp_data[g]["flicks"]["ang"]
@@ -868,14 +857,9 @@ def main():
             if np.sum(m) >= 5:
                 bx.append(0.5 * (bins_ang[i] + bins_ang[i + 1]))
                 by.append(np.median(gp[m]))
-        ax.plot(bx, by, "o-", color=COLORS[g], lw=2.5, ms=6, label=GROUP_LABELS[g])
-    ax.set_title("B. Ballistic Saccade Main Sequence (Amplitude vs Peak Speed)")
-    ax.set_xlabel("Flick Amplitude A (degrees)")
-    ax.set_ylabel("Median Peak Angular Velocity (deg/s)")
-    ax.set_xlim(4, 105)
-    ax.set_ylim(80, 750)
-    ax.legend(fontsize=8.5, loc="upper left")
-    ax.grid(True)
+        ax.plot(bx, by, marker=MARKERS[g], linestyle="-", color=COLORS[g], lw=1.8, ms=5, label=GROUP_LABELS[g])
+    clay_style.style_ax(ax, theme="light", xlabel="Flick Amplitude (deg)", ylabel="Median Peak Angular Velocity (deg/s)", xlim=(4, 105), ylim=(80, 750), panel_title="B. Ballistic Saccade Main Sequence")
+    clay_style.style_legend(ax, theme="light", fontsize=8.0, loc="upper left")
 
     # 1C: Signed Crosshair Aim Error Heatmap (Tokey in-FOV combat)
     ax = axes[1, 0]
@@ -883,42 +867,32 @@ def main():
     m_ae = (np.abs(ae[:, 0]) <= 15) & (np.abs(ae[:, 1]) <= 12)
     ae_c = ae[m_ae]
     h = ax.hist2d(ae_c[:, 0], ae_c[:, 1], bins=[50, 44], range=[[-12, 12], [-9, 9]], cmap="inferno")
-    plt.colorbar(h[3], ax=ax, label="In-FOV Combat Tick Count")
-    ax.axhline(0, color="white", ls="--", lw=1, alpha=0.6)
-    ax.axvline(0, color="white", ls="--", lw=1, alpha=0.6)
+    plt.colorbar(h[3], ax=ax, label="In-FOV Combat Ticks (count)")
+    ax.axhline(0, color="white", ls="--", lw=0.9, alpha=0.65)
+    ax.axvline(0, color="white", ls="--", lw=0.9, alpha=0.65)
     my_med, mp_med = float(np.median(ae_c[:, 0])), float(np.median(ae_c[:, 1]))
-    ax.plot(my_med, mp_med, "c*", ms=13, label=f"Median Offset ({my_med:+.2f}°, {mp_med:+.2f}°)")
-    ax.set_title("C. Tokey Signed Crosshair Error Distribution (In-FOV Combat)")
-    ax.set_xlabel("Signed Yaw Error ε_yaw (deg; >0 = right of chest)")
-    ax.set_ylabel("Signed Pitch Error ε_pitch (deg; >0 = high / head bias)")
-    ax.legend(fontsize=9, loc="upper right")
+    ax.plot(my_med, mp_med, "c*", ms=11)
+    ax.annotate(f"Median ({my_med:+.2f}°, {mp_med:+.2f}°)", (my_med, mp_med), xytext=(10, 12), textcoords="offset points", color="white", fontsize=8.5, fontweight="bold", arrowprops=dict(arrowstyle="->", color="cyan", lw=1.0))
+    clay_style.style_ax(ax, theme="light", xlabel="Signed Yaw Error (deg)", ylabel="Signed Pitch Error (deg)", panel_title="C. Tokey Signed Crosshair Error")
 
     # 1D: Visuomotor Reaction Latency CDF
     ax = axes[1, 1]
-    bins_rt = np.linspace(0.05, 1.5, 100)
     for g in GROUPS:
         rts = grp_data[g]["react_times"]
         s = np.sort(rts)
         y = np.arange(1, len(s) + 1) / max(1, len(s))
-        ax.plot(s, y, color=COLORS[g], lw=2.5, label=f"{GROUP_LABELS[g]} (med={np.median(rts):.3f}s, n={len(rts)})")
-    ax.axvspan(0.0, 0.14, color="#E63946", alpha=0.14, label="Superhuman Tail (<140 ms gate)")
-    ax.set_xlim(0.05, 1.4)
-    ax.set_title("D. Visuomotor Reaction Time CDF (Target Acquired -> First Shot)")
-    ax.set_xlabel("Reaction Latency (seconds)")
-    ax.set_ylabel("Cumulative Probability")
-    ax.legend(fontsize=8.5, loc="lower right")
-    ax.grid(True)
+        ax.plot(s, y, color=COLORS[g], lw=1.8, label=f"{GROUP_LABELS[g]} (med={np.median(rts):.3f}s, n={len(rts)})")
+    ax.axvspan(0.0, 0.14, color=theme_tok["thresh_bad"], alpha=0.14, label="Superhuman Tail (<140 ms)")
+    clay_style.style_ax(ax, theme="light", xlabel="Reaction Latency (s)", ylabel="Cumulative Probability", xlim=(0.05, 1.4), panel_title="D. Visuomotor Reaction Time CDF")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="lower right")
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    for d in out_dirs:
-        fig.savefig(d / "tokey_01_aim_flick_kinematics.png")
-    plt.close(fig)
+    fig.tight_layout(pad=1.4)
+    save_fig(fig, out_dirs, "tokey_01_aim_flick_kinematics.png", theme_tok)
 
     # =========================================================================
     # FIGURE 2: Weapon Balance, Recoil Pull-Down & ADS Strafe Effect
     # =========================================================================
-    fig, axes = plt.subplots(2, 2, figsize=(15, 11), dpi=180)
-    fig.suptitle("Session 4_Tokey_3hjH — Per-Weapon Recoil Control, Spread & ADS Strafe Deficit", fontsize=15, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(2, 2, figsize=(13.6, 9.6))
 
     # 2A: Per-weapon shot-by-shot vertical recoil kick vs Tokey raw pull-down
     ax = axes[0, 0]
@@ -926,23 +900,15 @@ def main():
         shots_idx = sorted(k for k in tok_wrec[w].keys() if 2 <= k <= 10)
         kick_m = [np.mean([x[0] for x in tok_wrec[w][si]]) for si in shots_idx]
         pull_m = [np.mean([x[1] for x in tok_wrec[w][si]]) for si in shots_idx]
-        ax.plot(shots_idx, kick_m, "o-", color=WEAP_COLORS[w], lw=2.4, label=f"{w} Recoil Kick (mean={np.mean(kick_m):.2f}°)")
-        ax.plot(shots_idx, pull_m, "s--", color=WEAP_COLORS[w], lw=1.6, alpha=0.75, label=f"{w} Tokey Pulldown (mean={np.mean(pull_m):.2f}°)")
-    ax.set_title("A. Per-Shot Vertical Recoil Kick vs Tokey Mouse Pull-Down")
-    ax.set_xlabel("Shot Index Within Burst")
-    ax.set_ylabel("Pitch Angle Delta per Shot (deg)")
+        ax.plot(shots_idx, kick_m, marker=WEAP_MARKERS[w], linestyle="-", color=WEAP_COLORS[w], lw=1.8, label=f"{w} Kick ({np.mean(kick_m):.2f}°)")
+        ax.plot(shots_idx, pull_m, marker=WEAP_MARKERS[w], linestyle="--", color=WEAP_COLORS[w], lw=1.3, alpha=0.75, label=f"{w} Pull ({np.mean(pull_m):.2f}°)")
+    clay_style.style_ax(ax, theme="light", xlabel="Shot Index in Burst (count)", ylabel="Pitch Angle Delta per Shot (deg)", panel_title="A. Vertical Recoil Kick vs Pull-Down")
     ax.set_xticks(range(2, 11))
-    ax.legend(fontsize=7.8, ncol=2, loc="upper right")
-    ax.grid(True)
+    clay_style.style_legend(ax, theme="light", fontsize=7.2, ncol=2, loc="upper right")
 
     # 2B: Tokey Accuracy & Error across weapons (Overall, ADS, Hip, Med Aim Error)
     ax = axes[0, 1]
     ws = ["MK18", "AK-12", "AK-74N", "FAL", "MK23"]
-    all_acc = []
-    for w in ws:
-        recs = [x for si in tok_wrec[w].values() for x in si]
-        all_acc.append(100.0 * sum(x[3] for x in recs) / max(1, len(recs)))
-    # Actually get exact overall/ADS/Hip from Recoil CSVs directly
     w_exact = defaultdict(lambda: {"ads_s": 0, "ads_h": 0, "hip_s": 0, "hip_h": 0, "errs": [], "kicks": [], "pulls": []})
     for mdir in Path(args.session).glob("match_*"):
         for r in csv.DictReader(sorted(mdir.glob("Recoil_*.csv"))[0].open("r", encoding="utf-8-sig", newline="")):
@@ -958,47 +924,47 @@ def main():
                 w_exact[w]["kicks"].append(-fval(r, "recoil_kick_pitch"))
                 w_exact[w]["pulls"].append(fval(r, "raw_pulldown_pitch"))
     x = np.arange(len(ws))
-    wbar = 0.26
+    wbar = 0.28
     acc_ads = [100 * w_exact[w]["ads_h"] / max(1, w_exact[w]["ads_s"]) for w in ws]
     acc_hip = [100 * w_exact[w]["hip_h"] / max(1, w_exact[w]["hip_s"]) for w in ws]
     med_err = [np.median(w_exact[w]["errs"]) for w in ws]
-    b1 = ax.bar(x - wbar/2, acc_ads, wbar, color="#00B4D8", label="ADS Accuracy (%)")
-    b2 = ax.bar(x + wbar/2, acc_hip, wbar, color="#F4A261", label="Hipfire Accuracy (%)")
+    b1 = ax.bar(x - wbar/2, acc_ads, wbar, color=bc[0], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[0], label="ADS Accuracy (%)")
+    b2 = ax.bar(x + wbar/2, acc_hip, wbar, color=bc[4], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[1], label="Hipfire Accuracy (%)")
     ax2 = ax.twinx()
-    ax2.plot(x, med_err, "D-", color="#E63946", lw=2.4, ms=7, label="Median Aim Error at Shot (deg)")
-    ax2.set_ylabel("Median Aim Error at Shot (deg)", color="#E63946")
-    ax.set_xticks(x); ax.set_xticklabels(ws)
-    ax.set_ylabel("Hit Accuracy (%)")
-    ax.set_title("B. Tokey Hit Accuracy & Aim Error by Weapon")
+    l_err, = ax2.plot(x, med_err, "D-", color=theme_tok["thresh_bad"], lw=1.8, ms=5.5, label="Median Aim Error (deg)")
+    ax2.set_ylabel("Median Aim Error (deg)", color=theme_tok["thresh_bad"])
+    ax2.tick_params(axis="y", direction="out", colors=theme_tok["thresh_bad"])
+    ax2.grid(False)
     for i in range(len(ws)):
         b_ads, b_hip = b1[i], b2[i]
         v_ads, v_hip = b_ads.get_height(), b_hip.get_height()
         near_tie = abs(v_ads - v_hip) < 3.5
         ax.text(b_ads.get_x() + b_ads.get_width()/2 - (0.04 if near_tie else 0.0), v_ads + (0.7 if near_tie and v_ads <= v_hip else (2.5 if near_tie else 0.8)),
-                f"{v_ads:.1f}%", ha="center", va="bottom", fontsize=7.8)
+                f"{v_ads:.1f}%", ha="center", va="bottom", fontsize=7.4, color=theme_tok["ink"])
         ax.text(b_hip.get_x() + b_hip.get_width()/2 + (0.04 if near_tie else 0.0), v_hip + (2.5 if near_tie and v_hip > v_ads else (0.7 if near_tie else 0.8)),
-                f"{v_hip:.1f}%", ha="center", va="bottom", fontsize=7.8)
-    ax.set_ylim(0, 48)
+                f"{v_hip:.1f}%", ha="center", va="bottom", fontsize=7.4, color=theme_tok["ink2"])
+    clay_style.style_ax(ax, theme="light", xlabel="Weapon", ylabel="Hit Accuracy (%)", ylim=(0, 48), panel_title="B. Hit Accuracy & Aim Error by Weapon")
+    ax.set_xticks(x)
+    ax.set_xticklabels(ws)
     ax2.set_ylim(0, 6.2)
-    ax.legend(loc="upper left", fontsize=8.5)
-    ax2.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True, axis="y")
+    h1, l1 = ax.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    leg = ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=7.8, frameon=True, framealpha=1.0, facecolor=theme_tok["legend_bg"], edgecolor=theme_tok["legend_edge"])
+    for txt in leg.get_texts():
+        txt.set_color(theme_tok["ink"])
 
-    # 2C: ADS Still vs ADS Walk Fwd/Back vs ADS Strafe vs Hip Accuracy (Proving Strafe Sway Deficit)
+    # 2C: ADS Still vs ADS Walk Fwd/Back vs ADS Strafe vs Hip Accuracy
     ax = axes[1, 0]
     cats = ["ADS Still", "ADS Walk Fwd/Back", "ADS Strafe", "Hip Still", "Hip Strafe"]
     vals = [100.0 * tok_adsmove[c][1] / max(1, tok_adsmove[c][0]) for c in cats]
     ns = [tok_adsmove[c][0] for c in cats]
-    bar_cols = ["#2EC4B6", "#00B4D8", "#E63946", "#F4A261", "#9B5DE5"]
-    bars = ax.bar(range(len(cats)), vals, color=bar_cols, width=0.58)
-    for b, n, v in zip(bars, ns, vals):
-        ax.text(b.get_x() + b.get_width()/2, v + 0.6, f"{v:.1f}%\n(n={n})", ha="center", va="bottom", fontsize=8.5)
+    bars_2c = ax.bar(range(len(cats)), vals, color=[bc[i] for i in range(len(cats))], edgecolor=theme_tok["spine"], linewidth=0.6, width=0.58)
+    for b, n, v, hch in zip(bars_2c, ns, vals, hatches):
+        b.set_hatch(hch)
+        ax.text(b.get_x() + b.get_width()/2, v + 0.6, f"{v:.1f}%\n(n={n})", ha="center", va="bottom", fontsize=8.0, color=theme_tok["ink"])
+    clay_style.style_ax(ax, theme="light", xlabel="Movement Condition", ylabel="Shot-to-Hit Conversion (%)", ylim=(0, 30), panel_title="C. Why Holographic Sight Strafing Misses: ADS Strafe = -3.0 pp vs Still/Walk")
     ax.set_xticks(range(len(cats)))
-    ax.set_xticklabels(["ADS\nStill", "ADS Walk\n(W/S)", "ADS\nStrafe (A/D)", "Hip\nStill", "Hip\nStrafe"], fontsize=9)
-    ax.set_ylabel("Shot-to-Hit Conversion (%)")
-    ax.set_ylim(0, 30)
-    ax.set_title("C. Why Holographic Sight Strafing Misses: ADS Strafe = -3.0 pp vs Still/Walk")
-    ax.grid(True, axis="y")
+    ax.set_xticklabels(["ADS\nStill", "ADS Walk\n(W/S)", "ADS\nStrafe (A/D)", "Hip\nStill", "Hip\nStrafe"])
 
     # 2D: Burst Length Distribution: Tokey vs All Bot Archetypes
     ax = axes[1, 1]
@@ -1006,37 +972,28 @@ def main():
     for g in GROUPS:
         bl = grp_data[g]["burst_lens"]
         ha, _ = np.histogram(np.clip(bl, 1, 24), bins=bins_bl, density=True)
-        ax.plot(bins_bl[:-1], ha * 100.0, "o-", color=COLORS[g], lw=2.2, ms=4.5, label=f"{GROUP_LABELS[g]} (med={np.median(bl):.0f}, mean={np.mean(bl):.1f})")
-    ax.set_title("D. Spray / Burst Length Distribution (Shots per Burst)")
-    ax.set_xlabel("Shots per Burst")
-    ax.set_ylabel("Share of Bursts (%)")
-    ax.set_xlim(1, 24)
-    ax.legend(fontsize=8.5, loc="upper right")
-    ax.grid(True)
+        ax.plot(bins_bl[:-1], ha * 100.0, marker=MARKERS[g], linestyle="-", color=COLORS[g], lw=1.6, ms=4.2, label=f"{GROUP_LABELS[g]} (med={np.median(bl):.0f}, mean={np.mean(bl):.1f})")
+    clay_style.style_ax(ax, theme="light", xlabel="Burst Length (shots)", ylabel="Share of Bursts (%)", xlim=(1, 24), panel_title="D. Spray / Burst Length Distribution")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper right")
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    for d in out_dirs:
-        fig.savefig(d / "tokey_02_weapon_recoil_ads.png")
-    plt.close(fig)
+    fig.tight_layout(pad=1.4)
+    save_fig(fig, out_dirs, "tokey_02_weapon_recoil_ads.png", theme_tok)
 
     # =========================================================================
-    # FIGURE 3: Movement, Stance, Tactics & Playstyle Radar
+    # FIGURE 3: Movement, Stance, Tactics & Playstyle
     # =========================================================================
-    fig, axes = plt.subplots(2, 2, figsize=(15, 11), dpi=180)
-    fig.suptitle("Session 4_Tokey_3hjH — Locomotion, Strafe Dynamics, Tactical Playstyle & Style Fingerprint", fontsize=15, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(2, 2, figsize=(13.6, 9.6))
 
     # 3A: Speed PDF
     ax = axes[0, 0]
     sbins = np.linspace(0.0, 6.8, 35)
     centers = 0.5 * (sbins[:-1] + sbins[1:])
-    for g in GROUPS:
+    linestyles = ["-", "--", "-.", ":"]
+    for gi, g in enumerate(GROUPS):
         hs, _ = np.histogram(grp_data[g]["speeds"], bins=sbins, density=True)
-        ax.plot(centers, hs, color=COLORS[g], lw=2.4, label=f"{GROUP_LABELS[g]} (mean={np.mean(grp_data[g]['speeds']):.2f} m/s)")
-    ax.set_title("A. Ground Movement Speed Density (Walk vs Strafe vs Sprint)")
-    ax.set_xlabel("Speed (m/s)")
-    ax.set_ylabel("Probability Density")
-    ax.legend(fontsize=8.5)
-    ax.grid(True)
+        ax.plot(centers, hs, color=COLORS[g], linestyle=linestyles[gi], lw=1.8, label=f"{GROUP_LABELS[g]} (mean={np.mean(grp_data[g]['speeds']):.2f} m/s)")
+    clay_style.style_ax(ax, theme="light", xlabel="Ground Speed (m/s)", ylabel="Probability Density", panel_title="A. Ground Movement Speed Density")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper right")
 
     # 3B: Tactical Style Bar Comparison
     ax = axes[0, 1]
@@ -1052,55 +1009,45 @@ def main():
             gd["reload_med"] / 30.0 * 100.0,
             gd["gren_per_min"] * 10.0,
         ]
-        ax.bar(x + (gi - 1.5) * bw, tv, bw, color=COLORS[g], label=GROUP_LABELS[g])
-    ax.set_xticks(x); ax.set_xticklabels(t_names, fontsize=9)
-    ax.set_ylabel("Value (Scaled Units)")
-    ax.set_title("B. Tactical Habit Profile Across Actors")
-    ax.legend(fontsize=8.5, loc="upper right")
-    ax.grid(True, axis="y")
+        ax.bar(x + (gi - 1.5) * bw, tv, bw, color=bc[gi], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[gi], label=GROUP_LABELS[g])
+    clay_style.style_ax(ax, theme="light", xlabel="Tactical Metric", ylabel="Value (Scaled Units)", panel_title="B. Tactical Habit Profile Across Actors")
+    ax.set_xticks(x)
+    ax.set_xticklabels(t_names)
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper right")
 
-    # 3C: Tokey Tracking Error vs Target Lateral Speed (Still vs Strafe vs ADS)
+    # 3C: Tokey Tracking Error vs Target Lateral Speed
     ax = axes[1, 0]
-    lv_arr = np.array([t[0] for t in tok_track])
-    ey_arr = np.array([t[1] for t in tok_track])
+    lv_arr = np.array([tr[0] for tr in tok_track])
+    ey_arr = np.array([tr[1] for tr in tok_track])
     tbins = np.linspace(-5.5, 5.5, 13)
     tc = 0.5 * (tbins[:-1] + tbins[1:])
     med_t = [np.median(ey_arr[(lv_arr >= tbins[i]) & (lv_arr < tbins[i + 1])]) for i in range(len(tc))]
     iqr25 = [np.percentile(ey_arr[(lv_arr >= tbins[i]) & (lv_arr < tbins[i + 1])], 25) for i in range(len(tc))]
     iqr75 = [np.percentile(ey_arr[(lv_arr >= tbins[i]) & (lv_arr < tbins[i + 1])], 75) for i in range(len(tc))]
-    ax.fill_between(tc, iqr25, iqr75, color=COLORS["Human"], alpha=0.22, label="Tokey IQR (25th-75th %)")
-    ax.plot(tc, med_t, "o-", color=COLORS["Human"], lw=2.6, label="Tokey Median Tracking Lag Error")
-    ax.axhline(0, color="white", ls="--", lw=1, alpha=0.6)
-    ax.axvline(0, color="white", ls="--", lw=1, alpha=0.6)
+    ax.fill_between(tc, iqr25, iqr75, color=bc[0], alpha=0.18, label="Tokey IQR (25th-75th %)")
+    ax.plot(tc, med_t, marker=MARKERS["Human"], linestyle="-", color=COLORS["Human"], lw=1.8, label="Tokey Median Tracking Lag")
+    ax.axhline(0, color=theme_tok["muted"], ls="--", lw=0.9)
+    ax.axvline(0, color=theme_tok["muted"], ls="--", lw=0.9)
     slope, intercept = np.polyfit(lv_arr, ey_arr, 1)
-    ax.plot(tc, slope * tc + intercept, "--", color="#F4A261", lw=1.8, label=f"Linear Lead Slope = {slope:+.2f} deg/(m/s)")
-    ax.set_title("C. Tokey Smooth-Pursuit Tracking Lag vs Enemy Lateral Velocity")
-    ax.set_xlabel("Relative Enemy Lateral Screen Velocity (m/s)")
-    ax.set_ylabel("Signed Yaw Aim Error ε_yaw (deg)")
-    ax.legend(fontsize=8.5)
-    ax.grid(True)
+    ax.plot(tc, slope * tc + intercept, "--", color=bc[4], lw=1.6, label=f"Linear Lead Slope = {slope:+.2f} deg/(m/s)")
+    clay_style.style_ax(ax, theme="light", xlabel="Enemy Lateral Velocity (m/s)", ylabel="Signed Yaw Aim Error (deg)", panel_title="C. Smooth-Pursuit Tracking Lag")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper left")
 
-    # 3D: Engagement Distance & Tokey Still-Hand vs Micro-Correction Distribution
+    # 3D: Engagement Distance Distribution
     ax = axes[1, 1]
-    ax.hist(tok_dists, bins=np.linspace(0, 60, 31), density=True, color=COLORS["Human"], alpha=0.65, label=f"Tokey Combat Distance (med={np.median(tok_dists):.1f} m)")
-    ax.axvline(np.median(tok_dists), color="#F4A261", ls="--", lw=2.2, label=f"Median Engagement = {np.median(tok_dists):.1f} m")
-    ax.axvline(20.0, color="#2EC4B6", ls=":", lw=2.2, label="Current Bot Preferred Range = 20.0 m")
-    ax.set_title("D. Tokey Engagement Range Distribution Across 12 Matches")
-    ax.set_xlabel("Distance to Visible Enemy (m)")
-    ax.set_ylabel("Density")
-    ax.legend(fontsize=8.5)
-    ax.grid(True)
+    ax.hist(tok_dists, bins=np.linspace(0, 60, 31), density=True, color=bc[0], edgecolor=theme_tok["spine"], linewidth=0.5, alpha=0.75, label=f"Tokey Combat Distance (med={np.median(tok_dists):.1f} m)")
+    ax.axvline(np.median(tok_dists), color=bc[4], ls="--", lw=1.8, label=f"Median Engagement = {np.median(tok_dists):.1f} m")
+    ax.axvline(20.0, color=theme_tok["thresh_good"], ls=":", lw=1.8, label="Bot Preferred Range = 20.0 m")
+    clay_style.style_ax(ax, theme="light", xlabel="Distance to Visible Enemy (m)", ylabel="Density", panel_title="D. Engagement Range Distribution")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper right")
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    for d in out_dirs:
-        fig.savefig(d / "tokey_03_movement_playstyle.png")
-    plt.close(fig)
+    fig.tight_layout(pad=1.4)
+    save_fig(fig, out_dirs, "tokey_03_movement_playstyle.png", theme_tok)
 
     # =========================================================================
     # FIGURE 4: Per-Map Spatial Heatmaps (Tokey across all 4 combat maps)
     # =========================================================================
-    fig, axes = plt.subplots(2, 2, figsize=(14, 12), dpi=180)
-    fig.suptitle("Session 4_Tokey_3hjH — Per-Map Spatial Occupancy & Playstyle Flow (X, Z)", fontsize=15, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 10.6))
     scenes = ["LR2_Saltworks", "LR2_Deadsector", "LR2_Foundry", "LR2_TestRange"]
     nice_scenes = ["Saltworks (Harbour)", "Deadsector (Urban Ruins)", "Foundry (Industrial)", "Test Range (3-Lane)"]
     for ax, sc, title in zip(axes.flat, scenes, nice_scenes):
@@ -1108,32 +1055,25 @@ def main():
         pts_b = grp_data["HumanLike"]["pos_by_scene"].get(sc, np.zeros((0, 2)))
         if len(pts_h) > 10:
             hb = ax.hist2d(pts_h[:, 0], pts_h[:, 1], bins=36, cmap="magma", cmin=1)
-            plt.colorbar(hb[3], ax=ax, label="Tokey Sample Density")
+            plt.colorbar(hb[3], ax=ax, label="Tokey Samples (count)")
         if len(pts_b) > 20:
-            # overlay HumanLike bot centroid contour / scatter sample
             idx = np.linspace(0, len(pts_b) - 1, min(350, len(pts_b)), dtype=int)
-            ax.scatter(pts_b[idx, 0], pts_b[idx, 1], s=7, c="#2EC4B6", alpha=0.25, label="HumanLike Bot Traffic")
+            ax.scatter(pts_b[idx, 0], pts_b[idx, 1], s=8, c=bc[1], alpha=0.45, edgecolors="none", label="HumanLike bot traffic")
         swd_m = sliced_wasserstein_2d(pts_h, pts_b) / 60.0 if (len(pts_h) > 20 and len(pts_b) > 20) else 0.0
-        ax.set_title(f"{title}  (Normalized SWD={swd_m:.3f})")
-        ax.set_xlabel("World X (m)")
-        ax.set_ylabel("World Z (m)")
-        ax.set_aspect("equal", adjustable="box")
+        clay_style.style_ax(ax, theme="light", xlabel="World X (m)", ylabel="World Z (m)", panel_title=f"{title} (SWD={swd_m:.3f})")
         if len(pts_b) > 20:
-            ax.legend(fontsize=8.5, loc="upper right")
-        ax.grid(True, alpha=0.3)
+            clay_style.style_legend(ax, theme="light", fontsize=7.4, loc="upper right")
+        ax.set_aspect("equal", adjustable="box")
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    for d in out_dirs:
-        fig.savefig(d / "tokey_04_matches_and_heatmaps.png")
-    plt.close(fig)
+    fig.tight_layout(pad=1.4)
+    save_fig(fig, out_dirs, "tokey_04_matches_and_heatmaps.png", theme_tok)
 
     # =========================================================================
     # FIGURE 5: HLI v2 Composite Comparison & Blind Rating Validation
     # =========================================================================
-    fig, axes = plt.subplots(2, 2, figsize=(15, 11), dpi=180)
-    fig.suptitle("Comprehensive Human-Likeness Index v2 (HLI_2) — Archetype Decomposition & Blind Validation", fontsize=15, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(2, 2, figsize=(13.6, 9.6))
 
-    # 5A: 7-Dimension HLI v2 Radar / Grouped Bar Breakdown
+    # 5A: 7-Dimension HLI v2 Grouped Bar Breakdown
     ax = axes[0, 0]
     sub_keys = ["spatial", "flick", "aim", "recoil", "timing", "tactics", "c2st"]
     sub_lbls = ["Spatial\n(0.14)", "Flick\n(0.18)", "Aim\n(0.16)", "Recoil\n(0.12)", "Timing\n(0.14)", "Tactics\n(0.12)", "C2ST\n(0.14)"]
@@ -1141,13 +1081,11 @@ def main():
     bw = 0.20
     for gi, g in enumerate(GROUPS):
         vals = [hli_global[g]["subs"][k] for k in sub_keys]
-        ax.bar(x + (gi - 1.5) * bw, vals, bw, color=COLORS[g], label=f"{GROUP_LABELS[g]} (HLI={hli_global[g]['hli']:.1f})")
-    ax.set_xticks(x); ax.set_xticklabels(sub_lbls, fontsize=8.5)
-    ax.set_ylim(0, 108)
-    ax.set_ylabel("Sub-Index Score (0 - 100)")
-    ax.set_title("A. 7-Component HLI_2 Sub-Index Breakdown")
-    ax.legend(fontsize=8, loc="lower left")
-    ax.grid(True, axis="y")
+        ax.bar(x + (gi - 1.5) * bw, vals, bw, color=bc[gi], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[gi], label=f"{GROUP_LABELS[g]} ({hli_global[g]['hli']:.1f})")
+    clay_style.style_ax(ax, theme="light", xlabel="HLI_2 Component", ylabel="Sub-Index Score (0-100)", ylim=(0, 108), panel_title="A. Seven-Component HLI_2 Breakdown")
+    ax.set_xticks(x)
+    ax.set_xticklabels(sub_lbls)
+    clay_style.style_legend(ax, theme="light", fontsize=7.6, loc="lower left")
 
     # 5B: Overall HLI_2 vs Blind Human Believability Ratings per Archetype
     ax = axes[0, 1]
@@ -1158,50 +1096,44 @@ def main():
         for a in arch_list
     ]
     x = np.arange(len(arch_list))
-    b1 = ax.bar(x - 0.18, hli_vals, 0.34, color="#00B4D8", label="HLI_2 Model Score (0-100)")
-    b2 = ax.bar(x + 0.18, blind_clean, 0.34, color="#F4A261", label="Tokey Blind Turing Rating (0-100)")
+    b1 = ax.bar(x - 0.18, hli_vals, 0.34, color=bc[0], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[0], label="HLI_2 Model Score (0-100)")
+    b2 = ax.bar(x + 0.18, blind_clean, 0.34, color=bc[4], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[1], label="Tokey Blind Turing Rating (0-100)")
     for b in list(b1) + list(b2):
-        ax.text(b.get_x() + b.get_width()/2, b.get_height() + 1.2, f"{b.get_height():.1f}", ha="center", va="bottom", fontsize=9, fontweight="bold")
-    ax.set_xticks(x); ax.set_xticklabels([GROUP_LABELS[a] for a in arch_list])
-    ax.set_ylim(0, 102)
-    ax.set_ylabel("Score (0 - 100)")
-    ax.set_title("B. Archetype Believability: HLI_2 vs Tokey Blind Turing Ratings")
-    ax.legend(fontsize=8.5)
-    ax.grid(True, axis="y")
+        ax.text(b.get_x() + b.get_width()/2, b.get_height() + 1.2, f"{b.get_height():.1f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold", color=theme_tok["ink"])
+    clay_style.style_ax(ax, theme="light", xlabel="Bot Archetype", ylabel="Score (0-100)", ylim=(0, 102), panel_title="B. HLI_2 vs Blind Turing Ratings")
+    ax.set_xticks(x)
+    ax.set_xticklabels([GROUP_LABELS[a] for a in arch_list])
+    clay_style.style_legend(ax, theme="light", fontsize=8.0, loc="upper right")
 
     # 5C: Per-Match HLI_2 vs Blind Rating Scatter
     ax = axes[1, 0]
     dumb_zero_idx = 0
     dumb_offsets = [(-1.5, 4.2), (1.0, 9.5), (-3.5, -5.2), (2.0, 14.5)]
     for m in sorted(per_match_hli, key=lambda z: (z["rating"], z["hli_v2"])):
-        mk = "X" if m["note"] == "default_unmoved" else "o"
-        sz = 110 if m["note"] == "default_unmoved" else 85
-        ax.scatter(m["hli_v2"], m["rating"], c=COLORS[m["bot_arch"]], marker=mk, s=sz, edgecolors="white", linewidths=0.8, zorder=4)
+        mk = "X" if m["note"] == "default_unmoved" else MARKERS[m["bot_arch"]]
+        sz = 95 if m["note"] == "default_unmoved" else 70
+        ax.scatter(m["hli_v2"], m["rating"], c=COLORS[m["bot_arch"]], marker=mk, s=sz, edgecolors=theme_tok["spine"], linewidths=0.7, zorder=4)
         if m["rating"] <= 1.0:
             dx, dy = dumb_offsets[dumb_zero_idx % len(dumb_offsets)]
             dumb_zero_idx += 1
             ax.annotate(f"M{m['queue_idx']} ({m['weapon']})", xy=(m["hli_v2"], m["rating"]),
-                        xytext=(m["hli_v2"] + dx, m["rating"] + dy), fontsize=7.5, color="#CBD5E1",
-                        arrowprops=dict(arrowstyle="-", color="#64748B", lw=0.7))
+                        xytext=(m["hli_v2"] + dx, m["rating"] + dy), fontsize=7.2, color=theme_tok["ink2"],
+                        arrowprops=dict(arrowstyle="-", color=theme_tok["muted"], lw=0.7))
         else:
             dy = -4.2 if m["queue_idx"] == 1 else 1.5
-            ax.annotate(f"M{m['queue_idx']} ({m['weapon']})", (m["hli_v2"] + 0.8, m["rating"] + dy), fontsize=7.8, color="#CBD5E1")
+            ax.annotate(f"M{m['queue_idx']} ({m['weapon']})", (m["hli_v2"] + 0.8, m["rating"] + dy), fontsize=7.5, color=theme_tok["ink"])
     xs_c = np.array([m["hli_v2"] for m in per_match_hli if m["note"] != "default_unmoved"])
     ys_c = np.array([m["rating"] for m in per_match_hli if m["note"] != "default_unmoved"])
     if len(xs_c) >= 3:
         sl, ic = np.polyfit(xs_c, ys_c, 1)
         xline = np.linspace(xs_c.min() - 3, xs_c.max() + 3, 50)
-        ax.plot(xline, sl * xline + ic, "--", color="#2EC4B6", lw=2, label=f"Fit (n=11, r={r_clean:.2f}, rho={rho_clean:.2f})")
+        ax.plot(xline, sl * xline + ic, "--", color=bc[1], lw=1.8, label=f"Fit (n=11, r={r_clean:.2f}, rho={rho_clean:.2f})")
     for a in arch_list:
-        ax.scatter([], [], c=COLORS[a], s=70, label=GROUP_LABELS[a])
-    ax.set_xlabel("Computed Match HLI_2 (0 - 100)")
-    ax.set_ylabel("Tokey Blind Human-Likeness Rating (0 - 100)")
-    ax.set_title("C. Per-Match Calibration: HLI_2 Predicts Tokey Blind Ratings")
-    ax.legend(fontsize=8, loc="upper left")
-    ax.set_xlim(15, 92); ax.set_ylim(-9, 102)
-    ax.grid(True)
+        ax.scatter([], [], c=COLORS[a], marker=MARKERS[a], s=55, edgecolors=theme_tok["spine"], linewidths=0.6, label=GROUP_LABELS[a])
+    clay_style.style_ax(ax, theme="light", xlabel="Computed Match HLI_2 (0-100)", ylabel="Blind Human-Likeness Rating (0-100)", xlim=(15, 92), ylim=(-9, 102), panel_title="C. Per-Match Calibration")
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="upper left")
 
-    # 5D: Performance vs Human-Likeness Frontier (K/D & Acc vs HLI_2)
+    # 5D: Performance vs Human-Likeness Frontier
     ax = axes[1, 1]
     d_offsets = {
         "DumbRobotic": (0.0, 2.2),
@@ -1214,27 +1146,20 @@ def main():
         kd_m = np.mean([float(r["kd"]) for r in g_rows])
         acc_m = np.mean([float(r["acc_pct"]) for r in g_rows])
         hval = hli_global[g]["hli"]
-        ax.scatter(hval, acc_m, s=max(120, kd_m * 180), c=COLORS[g], edgecolors="white", lw=1.2, zorder=4)
+        ax.scatter(hval, acc_m, s=max(110, kd_m * 160), c=COLORS[g], marker=MARKERS[g], edgecolors=theme_tok["spine"], lw=1.0, zorder=4)
         dx, dy = d_offsets[g]
         ax.annotate(f"{GROUP_LABELS[g]}\nK/D={kd_m:.2f}, Acc={acc_m:.1f}%, HLI={hval:.1f}",
-                    xy=(hval, acc_m), xytext=(hval + dx, acc_m + dy), ha="center", fontsize=8.3, fontweight="bold",
-                    arrowprops=dict(arrowstyle="-", color="#64748B", lw=0.7) if abs(dy) > 3.0 else None)
-    ax.set_xlabel("Composite HLI_2 Score (0 - 100)")
-    ax.set_ylabel("Mean Hit Accuracy (%)")
-    ax.set_xlim(12, 108); ax.set_ylim(14, 43)
-    ax.set_title("D. The Bot Dilemma: Accuracy Parity vs Behavioral Realism (Bubble = K/D)")
-    ax.grid(True)
+                    xy=(hval, acc_m), xytext=(hval + dx, acc_m + dy), ha="center", fontsize=8.0, fontweight="bold", color=theme_tok["ink"],
+                    arrowprops=dict(arrowstyle="-", color=theme_tok["muted"], lw=0.7) if abs(dy) > 3.0 else None)
+    clay_style.style_ax(ax, theme="light", xlabel="Composite HLI_2 Score (0-100)", ylabel="Mean Hit Accuracy (%)", xlim=(12, 108), ylim=(14, 43), panel_title="D. Accuracy Parity vs Behavioral Realism")
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    for d in out_dirs:
-        fig.savefig(d / "tokey_05_hli_v2_vs_ratings.png")
-    plt.close(fig)
+    fig.tight_layout(pad=1.4)
+    save_fig(fig, out_dirs, "tokey_05_hli_v2_vs_ratings.png", theme_tok)
 
     # =========================================================================
     # FIGURE 6: Tokey-Clone Calibration Gaps & Roadmap (Before -> Target)
     # =========================================================================
-    fig, axes = plt.subplots(1, 2, figsize=(15, 6.2), dpi=180)
-    fig.suptitle("Tokey-Clone Bot Calibration — Current HumanLike Gaps & v2 Parametric + v5 AimLab BC Plan", fontsize=14, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(1, 2, figsize=(13.6, 5.4))
 
     ax = axes[0]
     param_names = [
@@ -1268,19 +1193,18 @@ def main():
         grp_data["HumanLike"]["still_hand_frac"] * 100.0,
     ]
     y = np.arange(len(param_names))
-    ax.barh(y + 0.18, tok_vals, 0.34, color=COLORS["Human"], label="Tokey Empirical (4_Tokey_3hjH)")
-    ax.barh(y - 0.18, bot_vals, 0.34, color=COLORS["HumanLike"], label="Current HumanLike Bot")
-    ax.set_yticks(y); ax.set_yticklabels(param_names, fontsize=9)
-    ax.set_xlabel("Normalized Scale Value")
-    ax.set_title("A. Direct Parameter Gaps Preventing a True Tokey-Clone Bot")
-    ax.legend(fontsize=8.5, loc="lower right")
-    ax.grid(True, axis="x")
+    ax.barh(y + 0.18, tok_vals, 0.34, color=bc[0], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[0], label="Tokey Empirical (4_Tokey_3hjH)")
+    ax.barh(y - 0.18, bot_vals, 0.34, color=bc[4], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[1], label="Current HumanLike Bot")
+    clay_style.style_ax(ax, theme="light", xlabel="Normalized Scale Value", panel_title="A. Parameter Gaps for Tokey-Clone Bot")
+    ax.set_yticks(y)
+    ax.set_yticklabels(param_names)
+    clay_style.style_legend(ax, theme="light", fontsize=7.8, loc="lower right")
 
     ax = axes[1]
     stages = [
         "Stage 0: Baseline\nHumanLike (2_bqnq)",
-        "Stage 1: Tokey Fit v2\n(4_Tokey_3hjH Params)",
-        "Stage 1b: Weapon Recoil\n& AimLab Calibrated",
+        "Stage 1: Tokey Fit v2\n(4_Tokey_3hjH)",
+        "Stage 1b: Recoil &\nAimLab Calibrated",
         "Stage 2: v5 1:1 FPS\nBC + DAgger Clone",
     ]
     self_ceil = hli_global["Human"]["hli"]
@@ -1290,22 +1214,19 @@ def main():
         23.5, 22.0, 21.8,
     ]
     x = np.arange(len(stages))
-    b_h = ax.bar(x - 0.18, hli_proj, 0.34, color="#00B4D8", label="HLI_2 Similarity Score (Measured Stage 0 -> Projected)")
-    b_a = ax.bar(x + 0.18, acc_proj, 0.34, color="#2EC4B6", label="Hit Accuracy % (Tokey Actual = 21.8%)")
-    ax.axhline(hli_global["Human"]["hli"], color="#00B4D8", ls=":", lw=1.8, label=f"Human Self-Ceiling ({hli_global['Human']['hli']:.1f})")
-    ax.axhline(21.8, color="#2EC4B6", ls="--", lw=1.8, label="Tokey Actual Accuracy (21.8%)")
+    b_h = ax.bar(x - 0.18, hli_proj, 0.34, color=bc[0], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[0], label="HLI_2 Similarity Score")
+    b_a = ax.bar(x + 0.18, acc_proj, 0.34, color=bc[1], edgecolor=theme_tok["spine"], linewidth=0.6, hatch=hatches[1], label="Hit Accuracy (%)")
+    ax.axhline(hli_global["Human"]["hli"], color=bc[0], ls=":", lw=1.6, label=f"Human Self-Ceiling ({hli_global['Human']['hli']:.1f})")
+    ax.axhline(21.8, color=bc[1], ls="--", lw=1.6, label="Tokey Actual Accuracy (21.8%)")
     for b in list(b_h) + list(b_a):
-        ax.text(b.get_x() + b.get_width()/2, b.get_height() + 1.0, f"{b.get_height():.1f}", ha="center", va="bottom", fontsize=8.5)
-    ax.set_xticks(x); ax.set_xticklabels(stages, fontsize=8.5)
-    ax.set_ylim(0, 108)
-    ax.set_title("B. Clone Bot Convergence Pipeline (Accuracy + HLI_2)")
-    ax.legend(fontsize=7.8, loc="center right")
-    ax.grid(True, axis="y")
+        ax.text(b.get_x() + b.get_width()/2, b.get_height() + 1.0, f"{b.get_height():.1f}", ha="center", va="bottom", fontsize=8.0, color=theme_tok["ink"])
+    clay_style.style_ax(ax, theme="light", xlabel="Pipeline Stage", ylabel="Score / Accuracy (%)", ylim=(0, 108), panel_title="B. Clone Bot Convergence Pipeline")
+    ax.set_xticks(x)
+    ax.set_xticklabels(stages, fontsize=8.0)
+    clay_style.style_legend(ax, theme="light", fontsize=7.6, loc="center right")
 
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
-    for d in out_dirs:
-        fig.savefig(d / "tokey_06_clone_bot_blueprint.png")
-    plt.close(fig)
+    fig.tight_layout(pad=1.4)
+    save_fig(fig, out_dirs, "tokey_06_clone_bot_blueprint.png", theme_tok)
 
     # Save JSON summary for exact numerical reporting
     tok_summary_rows = [r for r in summary_rows if r["_grp"] == "Human"]

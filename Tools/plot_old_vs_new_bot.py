@@ -10,6 +10,7 @@ Logs/LR2_TierParity_d0..d4/bench.csv, and Logs/LR2_Adaptive_Bench/bench.csv.
 
 import csv
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -19,32 +20,29 @@ import matplotlib.patches as patches
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from Tools import clay_style  # noqa: E402
+
 HIST_PATH = ROOT / "Logs" / "LR2_HLI_SelfImprove" / "history.json"
 ITER15_PATH = ROOT / "Logs" / "LR2_HLI_SelfImprove" / "iter15.json"
 OUT_DIR = ROOT / "Docs" / "Research" / "Tokey_4_3hjH_Analysis"
 
-BG = "#0d1117"
-PANEL = "#151b23"
-BORDER = "#2a3441"
-TEXT = "#eef2f6"
-MUTED = "#98a6b5"
-AMBER = "#f5a623"
-CYAN = "#4cc9f0"
-GREEN = "#4ad66d"
-CORAL = "#f76c5e"
-PURPLE = "#b388ff"
+T = clay_style.theme_tokens("light")
+BG = T["surface"]
+PANEL = T["panel"]
+BORDER = T["spine"]
+TEXT = T["ink"]
+MUTED = T["ink2"]
+AMBER = T["perf"]           # Clay student primary: blue for fitted/performance
+CYAN = T["derived"]         # Clay student derived: black
+GREEN = T["qoe"]            # Clay student secondary: green
+CORAL = T["series"][1][0]   # firebrick for old/control
+PURPLE = T["series"][5][0]  # purple
 
 
 def style_axes(ax):
-    ax.set_facecolor(PANEL)
-    for sp in ("top", "right"):
-        ax.spines[sp].set_visible(False)
-    for sp in ("left", "bottom"):
-        ax.spines[sp].set_color(BORDER)
-        ax.spines[sp].set_linewidth(1.1)
-    ax.tick_params(colors=MUTED, labelsize=10)
-    ax.grid(color=BORDER, alpha=0.45, linestyle="--", linewidth=0.7)
-    ax.set_axisbelow(True)
+    clay_style.style_ax(ax, "light")
 
 
 def load_bench_csv(path: Path):
@@ -95,14 +93,14 @@ def plot_01_journey(history, iter15):
         "PEAK iter15: 79.92%\n(C2ST fooled 86.9%, AUC 0.566)\nFoveal <=24 deg vs Peripheral",
         xy=(15, 79.92), xytext=(7.8, 86.0),
         color=GREEN, fontsize=9.2, fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.4", facecolor="#102418", edgecolor=GREEN, lw=1.2),
+        bbox=dict(boxstyle="round,pad=0.4", facecolor=T["legend_bg"], edgecolor=GREEN, lw=1.2),
         arrowprops=dict(arrowstyle="->", color=GREEN, lw=1.6),
     )
     ax1.annotate(
         "Before loop: 74.86%\n(iter9)",
         xy=(9, 74.86), xytext=(2.8, 77.5),
         color=AMBER, fontsize=9.0, fontweight="bold",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#241c10", edgecolor=AMBER, lw=1.0),
+        bbox=dict(boxstyle="round,pad=0.35", facecolor=T["legend_bg"], edgecolor=AMBER, lw=1.0),
         arrowprops=dict(arrowstyle="->", color=AMBER, lw=1.3),
     )
     ax1.annotate(
@@ -235,7 +233,7 @@ def plot_02_modes_and_tiers():
          "Asynchronous Language Model brain planning squad flanks, cover pushes, and tactics,\nexecuted locally through the active 60 Hz human motor layer."),
         ("DUMB BOT", CORAL, "Robotic Control Anchor",
          "Old-school constant-speed aim snapping with uniform firing cadence and robotic turns.\nServes as the easy-to-spot 'control bot' during Turing Test calibration."),
-        ("TURING TEST MODE", "#ffffff", "SPECTATE -> TURING TEST",
+        ("TURING TEST MODE", TEXT, "SPECTATE -> TURING TEST",
          "1 min labeled Human Playback + 1 min labeled Dumb Bot -> blind randomized queue ->\nHuman/Bot verdict + 0-100% score -> Ground-Truth Reveal Scorecard & CSV."),
     ]
 
@@ -374,6 +372,7 @@ def plot_03_kinematics_grade6(iter15):
 
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    clay_style.apply("light")
     history = json.loads(HIST_PATH.read_text(encoding="utf-8"))
     iter15 = json.loads(ITER15_PATH.read_text(encoding="utf-8"))
     plot_01_journey(history, iter15)

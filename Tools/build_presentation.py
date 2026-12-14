@@ -80,13 +80,13 @@ SLIDES = [
         "subtitle": "Original builds that led into Lead Rush II",
         "video_grid": [
             {
-                "title": "Lead Rush — Gameplay Video",
+                "title": "Lead Rush: Gameplay Video",
                 "subtitle": "Original playable shooter build",
                 "youtube_id": "YOxMcQbLEcI",
                 "media": "presentation/yt_YOxMcQbLEcI.jpg",
             },
             {
-                "title": "Lead Rush — Framerate Study",
+                "title": "Lead Rush: Framerate Study",
                 "subtitle": "WPI & NVIDIA study build",
                 "youtube_id": "Lakj7qhED1c",
                 "media": "presentation/yt_Lakj7qhED1c.jpg",
@@ -108,7 +108,7 @@ SLIDES = [
         "video_placeholder": "Also on YouTube: Watch Pre-Alpha 1 (17.11.26) on @Tokey35",
         "video_link_url": LR2_PRE_ALPHA_URL,
         "tag": "GAMEPLAY",
-        "notes": "Here is the uncut December 2 gameplay capture (5m 50s) running the live build: weapon combat on Foundry, the Spectate tab, Bot Debug HUD in Eye View, and live Groq LLM orders in Deadsector rain. Your earlier Pre-Alpha 1 upload on @Tokey35 is linked right underneath.",
+        "notes": "Here is the uncut December 2 gameplay capture (5m 50s) running the live build: weapon combat on Foundry, the Spectate tab, Bot Debug HUD in Eye View, and live Groq LLM orders in Deadsector rain. An earlier Pre-Alpha 1 upload on @Tokey35 is linked right underneath.",
     },
     {
         "title": "Sprint and Gunfight",
@@ -131,7 +131,7 @@ SLIDES = [
         "notes": "Tactical/empty reload motion and first-person death + killcam replay, also captured live on Dec 2.",
     },
     {
-        "title": "What's in Lead Rush II?",
+        "title": "What Is in Lead Rush II?",
         "subtitle": "Everything built into one playable FPS sandbox",
         "game_overview": [
             {
@@ -357,7 +357,7 @@ SLIDES = [
             "Quality / item: Neon +0.93 · Codex +0.70 · Hydrogen +0.64 · Claude +0.53",
         ],
         "tag": "EQUAL COMPARISON",
-        "notes": "Why keep both views: the original +3 review/idea weights (P158) worked well as a live workflow rule — agents stopped rubber-stamping and escaped bugs fell from 6.5 to 1.4 per 10 tasks. For fair model comparison, this separate unbundled chart unpacks features/fixes/docs by board ID, caps sweeps at 1, treats delivered == verified == 1.0, equalizes bug catches and ideas to +1, and scores delivery quality per item (Gemini leads pure delivery +112.8 vs +72.6, while Neon leads per item at +0.93 and Carbon flips positive to +7.8).",
+        "notes": "Why keep both views: the original +3 review/idea weights (P158) worked well as a live workflow rule: agents stopped rubber-stamping and escaped bugs fell from 6.5 to 1.4 per 10 tasks. For fair model comparison, this separate unbundled chart unpacks features/fixes/docs by board ID, caps sweeps at 1, treats delivered == verified == 1.0, equalizes bug catches and ideas to +1, and scores delivery quality per item (Gemini leads pure delivery +112.8 vs +72.6, while Neon leads per item at +0.93 and Carbon flips positive to +7.8).",
     },
     {
         "title": "One Score Fix",
@@ -375,7 +375,7 @@ SLIDES = [
     # ── Block 3: How the AIs Tested the Game (QA Process, 17–21) ────────────────────────
     {
         "title": "How the AIs Tested the Game",
-        "subtitle": "AI agents have no eyes — they read numbers, logs & contact sheets",
+        "subtitle": "AI agents have no eyes: they read numbers, logs & contact sheets",
         "divider": True,
         "notes": "Agents cannot watch a screen live like a player. Here is how they actually tested every fix in Unity before handing builds back to me.",
     },
@@ -441,7 +441,7 @@ SLIDES = [
             {"media": "killcam_victim_down.png", "caption": "Victim stays on the floor at replay end"},
         ],
         "tag": "QA IN ACTION",
-        "notes": "When I told the AIs the killcam didn't match the player's view, two code reviews missed why. Claude added killcam capture to the pose test and immediately caught 5 defects (D45–D49): camera sat 10.4 cm above eye level, red death tint stayed on, and the victim sank 0.82 m into the floor. The same loop cut walking foot slide from 4.25 to 0.36 m/s, reload end jumps from 17.2 deg to 5.3 deg, and iron-sight camera clipping from 1,180 cut frames on AK-12 to 0 across all 25 gun/sight pairs.",
+        "notes": "When I told the AIs the killcam did not match the player's view, two code reviews missed why. Claude added killcam capture to the pose test and immediately caught 5 defects (D45–D49): camera sat 10.4 cm above eye level, red death tint stayed on, and the victim sank 0.82 m into the floor. The same loop cut walking foot slide from 4.25 to 0.36 m/s, reload end jumps from 17.2 deg to 5.3 deg, and iron-sight camera clipping from 1,180 cut frames on AK-12 to 0 across all 25 gun/sight pairs.",
     },
     {
         "title": "Measuring Real Bot Aim & Bad Tests",
@@ -463,7 +463,7 @@ SLIDES = [
         "title": "The Bots",
         "subtitle": "Three bot designs & how we tell them apart",
         "divider": True,
-        "notes": "Now let's look at the core research: the three types of bots in Lead Rush II and how I made the Human bot feel natural.",
+        "notes": "This section covers the three types of bots in Lead Rush II and how I made the Human bot feel natural.",
     },
     {
         "title": "Three Kinds of Bots",
@@ -474,7 +474,7 @@ SLIDES = [
                 "subtitle": "Classic robotic baseline",
                 "accent": CARD_RED,
                 "bullets": [
-                    "Snaps straight onto your head or chest",
+                    "Snaps straight onto a target's head or chest",
                     "Tracks smoothly & keeps running while firing",
                     "Balanced to match human K/D, yet feels fake",
                     "Baseline score: 54.2% human match on Dec 2",
@@ -498,7 +498,7 @@ SLIDES = [
                 "bullets": [
                     "Reads match state text & sends JSON squad orders",
                     "Three modes: Commander, TacticalMicro & AvatarPilot",
-                    "Unity aims at 60 FPS while cloud calls run async",
+                    "Unity aims at 60 f/s while cloud calls run async",
                     "Skips slow or bad replies with zero frame stutter",
                 ],
             },
@@ -610,10 +610,10 @@ SLIDES = [
         "title": "The LLM Bot",
         "subtitle": "Letting a cloud language model direct combat squads cleanly",
         "divider": True,
-        "notes": "Next up is the LLM setup: how an online language model plugs into a 60 FPS shooter without freezing the frame rate.",
+        "notes": "Next up is the LLM setup: how an online language model plugs into a 60 f/s shooter without freezing the frame rate.",
     },
     {
-        "title": "How the LLM Bot Runs at 60 FPS",
+        "title": "How the LLM Bot Runs at 60 f/s",
         "subtitle": "Cloud model sends high-level orders async; Unity keeps shooting smoothly",
         "media": "llm/llm_hierarchy_loop.gif",
         "tag": "LLM LOOP",
@@ -645,7 +645,7 @@ SLIDES = [
         "title": "Menus, Logs & Spectating",
         "subtitle": "Organized tabs for playing, running tests, and watching matches",
         "divider": True,
-        "notes": "Finally, let's look at the updated lobby tabs, structured 3-folder match logs, and live AI vs AI spectating.",
+        "notes": "Finally, the updated lobby tabs, structured 3-folder match logs, and live AI vs AI spectating.",
     },
     {
         "title": "Experiments Tab",
@@ -1700,7 +1700,7 @@ def build_html() -> Path:
 
     document = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lead Rush II — Development, QA &amp; AI Bots</title>
+<title>Lead Rush II: Development, QA &amp; AI Bots</title>
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:#fff;color:#111827;font:18px/1.45 Aptos,Segoe UI,sans-serif;padding-bottom:3.5rem}

@@ -26,6 +26,7 @@ Agents and models with very few tasks give noisy rates; every chart label carrie
 import csv
 import os
 import re
+import sys
 from collections import OrderedDict
 
 import matplotlib
@@ -36,16 +37,17 @@ from matplotlib.patches import Patch  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+REPO_ROOT = os.path.dirname(os.path.dirname(ROOT))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+from Tools import clay_style  # noqa: E402
+
 DATA = os.path.join(ROOT, "data")
 FIG = os.path.join(ROOT, "figures")
 
 WEIGHT = {"high": 1.0, "medium": 0.6, "low": 0.3}
 DIFFICULTY_WEIGHT = {"small": 0.75, "standard": 1.0, "hard": 1.25}
-# One hue per chart (single series), text in ink tokens, recessive grid; light and dark get their own steps.
-THEMES = {
-    "light": dict(surface="#fcfcfb", ink="#0b0b0b", ink2="#52514e", grid="#e2e1dc", bar="#2a78d6"),
-    "dark": dict(surface="#1a1a19", ink="#f0efec", ink2="#c3c2b7", grid="#34342f", bar="#3987e5"),
-}
+THEMES = ("light", "dark")
 
 
 def read(name):
@@ -142,34 +144,23 @@ def bar_chart(stats, metric, title, subtitle, xlabel, fname, fmt="{:.1f}", show_
     vals = [v[metric] for _, v in items]
     vmax = max([abs(v) for v in vals] + [1e-6])
     vmin = min(vals + [0.0])
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(9.8, 0.55 * len(items) + 2.3), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        ax.barh(names, vals, height=0.5, color=c["bar"])
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bar_col = clay_style.bar_colors(theme)[0]
+        fig, ax = plt.subplots(figsize=(9.8, 0.55 * len(items) + 2.1))
+        ax.barh(names, vals, height=0.52, color=bar_col, edgecolor=t["spine"], linewidth=0.6)
         for i, v in enumerate(vals):
             # Place negative bar labels cleanly on the +0 side so they never collide with y-axis labels.
             if v >= 0:
-                ax.text(v + vmax * 0.015, i, fmt.format(v), va="center", ha="left", color=c["ink"], fontsize=9)
+                ax.text(v + vmax * 0.015, i, fmt.format(v), va="center", ha="left", color=t["ink"], fontsize=9.5)
             else:
-                ax.text(vmax * 0.015, i, fmt.format(v), va="center", ha="left", color=c["ink2"], fontsize=9)
-        ax.set_xlim(vmin * 1.25 if vmin < 0 else 0, vmax * 1.22)
+                ax.text(vmax * 0.015, i, fmt.format(v), va="center", ha="left", color=t["ink2"], fontsize=9.5)
+        xlim = (vmin * 1.25 if vmin < 0 else 0, vmax * 1.24)
         if vmin < 0:
-            ax.axvline(0, color=c["ink2"], linewidth=0.8)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for side in ("top", "right", "left"):
-            ax.spines[side].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=9, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel(xlabel, color=c["ink2"], fontsize=9)
-        ax.set_title(title, loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=c["ink2"], fontsize=8.5, va="bottom")
+            ax.axvline(0, color=t["spine"], linewidth=0.8)
+        clay_style.style_ax(ax, theme, xlabel=xlabel, xlim=xlim)
         fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"{fname}_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-        plt.close(fig)
+        clay_style.save(fig, os.path.join(FIG, f"{fname}_{theme}.png"), theme=theme)
 
 
 def summary(stats):
@@ -250,28 +241,16 @@ def period_chart(st, metric, title, subtitle, xlabel, fname):
     names = [f"{k}  (n={v['tasks']})" for k, v in st.items()][::-1]  # chronological top to bottom
     vals = [v[metric] for v in st.values()][::-1]
     vmax = max(vals + [1e-6])
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(8.6, 0.55 * len(vals) + 2.0), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        ax.barh(names, vals, height=0.5, color=c["bar"])
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bar_col = clay_style.bar_colors(theme)[0]
+        fig, ax = plt.subplots(figsize=(8.6, 0.55 * len(vals) + 1.8))
+        ax.barh(names, vals, height=0.52, color=bar_col, edgecolor=t["spine"], linewidth=0.6)
         for i, v in enumerate(vals):
-            ax.text(v + vmax * 0.015, i, f"{v:.1f}", va="center", ha="left", color=c["ink"], fontsize=9)
-        ax.set_xlim(0, vmax * 1.2)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for side in ("top", "right", "left"):
-            ax.spines[side].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=9, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel(xlabel, color=c["ink2"], fontsize=9)
-        ax.set_title(title, loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=24)
-        ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=c["ink2"], fontsize=8.5, va="bottom")
+            ax.text(v + vmax * 0.015, i, f"{v:.1f}", va="center", ha="left", color=t["ink"], fontsize=9.5)
+        clay_style.style_ax(ax, theme, xlabel=xlabel, xlim=(0, vmax * 1.22))
         fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"{fname}_{theme}.png"), facecolor=c["surface"])
-        plt.close(fig)
+        clay_style.save(fig, os.path.join(FIG, f"{fname}_{theme}.png"), theme=theme)
 
 
 def period_table(st):
@@ -348,37 +327,25 @@ def family_and_score_charts(tasks, stats):
     f_bits = [v["board_items"] for _, v in fam_items]
     vmax = max(f_bits + f_rows + [1])
 
-    for theme, c in THEMES.items():
-        c_row = c["bar"]
-        c_item = "#eb6834" if theme == "light" else "#ff7d3b"
-        fig, ax = plt.subplots(figsize=(10.6, 0.65 * len(fam_items) + 2.4), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bars_pal = clay_style.bar_colors(theme)
+        fig, ax = plt.subplots(figsize=(10.6, 0.65 * len(fam_items) + 2.2))
         ys = list(range(len(fam_items)))
         h = 0.36
-        ax.barh([y + h / 2 for y in ys], f_rows, height=h, color=c_row, label="Ledger rows in tasks.csv")
-        ax.barh([y - h / 2 for y in ys], f_bits, height=h, color=c_item, label="Board items delivered (B/P references)")
+        ax.barh([y + h / 2 for y in ys], f_rows, height=h, color=bars_pal[0], hatch=clay_style.HATCHES[0],
+                edgecolor=t["spine"], linewidth=0.6, label="Ledger Rows (tasks.csv)")
+        ax.barh([y - h / 2 for y in ys], f_bits, height=h, color=bars_pal[1], hatch=clay_style.HATCHES[1],
+                edgecolor=t["spine"], linewidth=0.6, label="Board Items Delivered (B/P references)")
         for i in ys:
-            ax.text(f_rows[i] + vmax * 0.015, i + h / 2, str(f_rows[i]), va="center", ha="left", color=c["ink"], fontsize=8.3)
-            ax.text(f_bits[i] + vmax * 0.015, i - h / 2, str(f_bits[i]), va="center", ha="left", color=c["ink"], fontsize=8.3)
+            ax.text(f_rows[i] + vmax * 0.015, i + h / 2, str(f_rows[i]), va="center", ha="left", color=t["ink"], fontsize=9)
+            ax.text(f_bits[i] + vmax * 0.015, i - h / 2, str(f_bits[i]), va="center", ha="left", color=t["ink"], fontsize=9)
         ax.set_yticks(ys)
         ax.set_yticklabels(f_names)
-        ax.set_xlim(0, vmax * 1.18)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=8.5, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel("Delivered count (rows vs unbundled board items)", color=c["ink2"], fontsize=9)
-        ax.set_title("Work Volume by Model Family — Ledger Rows vs Board Items", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Shows task-granularity effect: Antigravity sweeps often bundle multiple B-items per row, while Claude logs atomic fixes", transform=ax.transAxes, color=c["ink2"], fontsize=8.2, va="bottom")
-        ax.legend(loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=8)
+        clay_style.style_ax(ax, theme, xlabel="Delivered Count (count)", xlim=(0, vmax * 1.20))
+        clay_style.style_legend(ax, theme, loc="lower right", fontsize=9)
         fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"work_by_model_family_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-        plt.close(fig)
+        clay_style.save(fig, os.path.join(FIG, f"work_by_model_family_{theme}.png"), theme=theme)
 
     flines = [
         "<!-- generated by analysis/analyze.py from data/*.csv; do not edit by hand -->",
@@ -424,34 +391,23 @@ def family_and_score_charts(tasks, stats):
         a_out = [v["out"] / 1e6 for _, v in a_items]
         a_tot = [v["tot"] / 1e6 for _, v in a_items]
         vmax_a = max(a_tot + [1e-6])
-        for theme, c in THEMES.items():
-            c_fresh = "#1baf7a" if theme == "light" else "#199e70"
-            c_out = "#eb6834" if theme == "light" else "#ff7d3b"
-            fig, ax = plt.subplots(figsize=(10.6, 0.65 * len(a_items) + 2.4), dpi=150)
-            fig.patch.set_facecolor(c["surface"])
-            ax.set_facecolor(c["surface"])
-            ax.barh(a_names, a_cache, height=0.52, color=c["bar"], label="Cache-read input tokens (M)")
-            ax.barh(a_names, a_fresh, left=a_cache, height=0.52, color=c_fresh, label="Fresh input tokens (M)")
+        for theme in THEMES:
+            t = clay_style.apply(theme)
+            bars_pal = clay_style.bar_colors(theme)
+            fig, ax = plt.subplots(figsize=(10.6, 0.65 * len(a_items) + 2.2))
+            ax.barh(a_names, a_cache, height=0.52, color=bars_pal[0], hatch=clay_style.HATCHES[0],
+                    edgecolor=t["spine"], linewidth=0.6, label="Cache-Read Input Tokens (M)")
+            ax.barh(a_names, a_fresh, left=a_cache, height=0.52, color=bars_pal[1], hatch=clay_style.HATCHES[1],
+                    edgecolor=t["spine"], linewidth=0.6, label="Fresh Input Tokens (M)")
             left2 = [a_cache[i] + a_fresh[i] for i in range(len(a_items))]
-            ax.barh(a_names, a_out, left=left2, height=0.52, color=c_out, label="Output / reasoning tokens (M)")
+            ax.barh(a_names, a_out, left=left2, height=0.52, color=bars_pal[4], hatch=clay_style.HATCHES[2],
+                    edgecolor=t["spine"], linewidth=0.6, label="Output / Reasoning Tokens (M)")
             for i, tot_m in enumerate(a_tot):
-                ax.text(tot_m + vmax_a * 0.015, i, f"{tot_m:.1f}M", va="center", ha="left", color=c["ink"], fontsize=8.5, fontweight="bold")
-            ax.set_xlim(0, vmax_a * 1.18)
-            ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-            ax.set_axisbelow(True)
-            for s in ("top", "right", "left"):
-                ax.spines[s].set_visible(False)
-            ax.spines["bottom"].set_color(c["grid"])
-            ax.tick_params(colors=c["ink2"], labelsize=8.5, length=0)
-            for lbl in ax.get_yticklabels():
-                lbl.set_color(c["ink"])
-            ax.set_xlabel("Exact API tokens in millions (M)", color=c["ink2"], fontsize=9)
-            ax.set_title("Exact Antigravity API Tokens by Model Family (from transcript.jsonl logs)", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-            ax.text(0, 1.02, f"Summed from local Lead Rush II transcript logs ({total_agy/1e6:.1f}M exact tokens; executor calls attributed to active planner)", transform=ax.transAxes, color=c["ink2"], fontsize=8.2, va="bottom")
-            ax.legend(loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=8)
+                ax.text(tot_m + vmax_a * 0.015, i, f"{tot_m:.1f}M", va="center", ha="left", color=t["ink"], fontsize=9, fontweight="bold")
+            clay_style.style_ax(ax, theme, xlabel="Exact API Tokens (M)", xlim=(0, vmax_a * 1.20))
+            clay_style.style_legend(ax, theme, loc="lower right", fontsize=9)
             fig.tight_layout()
-            fig.savefig(os.path.join(FIG, f"antigravity_tokens_by_family_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-            plt.close(fig)
+            clay_style.save(fig, os.path.join(FIG, f"antigravity_tokens_by_family_{theme}.png"), theme=theme)
 
     # 3. score_breakdown_by_component_{light,dark}.png + score_breakdown.md
     s_items = sorted(stats.items(), key=lambda kv: kv[1]["score"])
@@ -463,39 +419,28 @@ def family_and_score_charts(tasks, stats):
     pos_max = max([c_task[i] + c_bugs[i] + c_sugg[i] for i in range(len(s_items))] + [1.0])
     neg_min = min(c_pen + [0.0])
 
-    for theme, c in THEMES.items():
-        col_task = c["bar"]
-        col_bugs = "#1baf7a" if theme == "light" else "#199e70"
-        col_sugg = "#9a5ce6" if theme == "light" else "#b27aff"
-        col_pen = "#eb6834" if theme == "light" else "#ff5e47"
-        fig, ax = plt.subplots(figsize=(10.8, 0.58 * len(s_items) + 2.5), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        ax.barh(s_names, c_task, height=0.52, color=col_task, label="Task credit (+) [0.75x/1x/1.25x]")
-        ax.barh(s_names, c_bugs, left=c_task, height=0.52, color=col_bugs, label="QA & review bug catches (+) [+3 others / +2 own]")
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bars_pal = clay_style.bar_colors(theme)
+        fig, ax = plt.subplots(figsize=(10.8, 0.58 * len(s_items) + 2.2))
+        ax.barh(s_names, c_task, height=0.52, color=bars_pal[0], hatch=clay_style.HATCHES[0],
+                edgecolor=t["spine"], linewidth=0.6, label="Task Credit (+) [0.75x/1x/1.25x]")
+        ax.barh(s_names, c_bugs, left=c_task, height=0.52, color=bars_pal[1], hatch=clay_style.HATCHES[1],
+                edgecolor=t["spine"], linewidth=0.6, label="QA & Review Catches (+) [+3 others / +2 own]")
         left_s = [c_task[i] + c_bugs[i] for i in range(len(s_items))]
-        ax.barh(s_names, c_sugg, left=left_s, height=0.52, color=col_sugg, label="Suggestions (+) [+3 adopted / +1 pending]")
-        ax.barh(s_names, c_pen, height=0.52, color=col_pen, label="Defect penalties (-) [-2 escaped / -1 pre-push / -0.5 review]")
+        ax.barh(s_names, c_sugg, left=left_s, height=0.52, color=bars_pal[5], hatch=clay_style.HATCHES[2],
+                edgecolor=t["spine"], linewidth=0.6, label="Suggestions (+) [+3 adopted / +1 pending]")
+        ax.barh(s_names, c_pen, height=0.52, color=bars_pal[4], hatch=clay_style.HATCHES[3],
+                edgecolor=t["spine"], linewidth=0.6, label="Defect Penalties (-) [-2 escaped / -1 pre-push / -0.5 review]")
         for i in range(len(s_items)):
             ptot = left_s[i] + c_sugg[i]
-            ax.text(ptot + pos_max * 0.015, i, f"+{ptot:.1f} / {c_pen[i]:.1f}", va="center", ha="left", color=c["ink"], fontsize=8.0)
-        ax.axvline(0, color=c["ink2"], linewidth=0.9)
-        ax.set_xlim(neg_min * 1.25 - 6, pos_max * 1.24)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=8.5, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel("Contribution points by scoring component", color=c["ink2"], fontsize=9)
-        ax.set_title("Why Scores Differ: Contribution Score Breakdown by Component", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Shows why QA/reviewer roles earn most points (+3 per bug find & +3 per process suggestion) vs heavy feature builders", transform=ax.transAxes, color=c["ink2"], fontsize=8.2, va="bottom")
-        ax.legend(loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=7.8)
+            ax.text(ptot + pos_max * 0.015, i, f"+{ptot:.1f} / {c_pen[i]:.1f}", va="center", ha="left", color=t["ink"], fontsize=8.5)
+        ax.axvline(0, color=t["spine"], linewidth=0.8)
+        clay_style.style_ax(ax, theme, xlabel="Contribution Points by Component (points)",
+                            xlim=(neg_min * 1.25 - 6, pos_max * 1.26))
+        clay_style.style_legend(ax, theme, loc="lower right", fontsize=8.5)
         fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"score_breakdown_by_component_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-        plt.close(fig)
+        clay_style.save(fig, os.path.join(FIG, f"score_breakdown_by_component_{theme}.png"), theme=theme)
 
     slines = [
         "<!-- generated by analysis/analyze.py from data/*.csv; do not edit by hand -->",
@@ -622,81 +567,53 @@ def unbundled_fair_charts(tasks, bugs, suggs):
         if ag in by_agent
     )
 
-    for theme, c in THEMES.items():
-        col_deliv = c["bar"]
-        col_rev = "#1baf7a" if theme == "light" else "#199e70"
-        col_pen = "#eb6834" if theme == "light" else "#ff5e47"
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bars_pal = clay_style.bar_colors(theme)
+        col_deliv = bars_pal[0]
+        col_rev = bars_pal[1]
+        col_pen = bars_pal[4]
 
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.2, 6.2), dpi=160)
-        fig.patch.set_facecolor(c["surface"])
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.2, 5.8))
 
         # Panel 1: Balanced net with unbundled delivery items & equal +1 reviews/ideas
-        ax1.set_facecolor(c["surface"])
-        h_del = ax1.barh(l_names, l_deliv, height=0.54, color=col_deliv, label="Unbundled delivery (+) [verified=delivered=1]")
-        h_rev = ax1.barh(l_names, l_rev, left=l_deliv, height=0.54, color=col_rev, label="Equal review, idea & sweep (+1 each)")
-        h_pen = ax1.barh(l_names, l_pen, height=0.54, color=col_pen, label="Defect penalties (-2 escaped, -1 pre-push, -0.5 review)")
+        ax1.barh(l_names, l_deliv, height=0.54, color=col_deliv, hatch=clay_style.HATCHES[0],
+                 edgecolor=t["spine"], linewidth=0.6, label="Unbundled Delivery (+) [verified = delivered = 1]")
+        ax1.barh(l_names, l_rev, left=l_deliv, height=0.54, color=col_rev, hatch=clay_style.HATCHES[1],
+                 edgecolor=t["spine"], linewidth=0.6, label="Equal Review, Sweep & Idea (+1 each)")
+        ax1.barh(l_names, l_pen, height=0.54, color=col_pen, hatch=clay_style.HATCHES[2],
+                 edgecolor=t["spine"], linewidth=0.6, label="Defect Penalties (-2 escaped, -1 pre-push, -0.5 review)")
         for i in range(len(left_items)):
             ptot = l_deliv[i] + l_rev[i]
             ax1.text(ptot + pos_max * 0.025, i, f"{l_net[i]:.1f}", va="center", ha="left",
-                     color=c["ink"], fontsize=9.2, fontweight="bold")
-        ax1.axvline(0, color=c["ink2"], linewidth=0.9)
-        ax1.set_xlim(neg_min * 1.32 - 8, pos_max * 1.22)
-        ax1.set_title("Unbundled Balanced Score (Equal +1 Rules)", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=10)
-        ax1.set_xlabel("Net points (unbundled delivery + equal reviews - defects)", color=c["ink2"], fontsize=9)
+                     color=t["ink"], fontsize=9, fontweight="bold")
+        ax1.axvline(0, color=t["spine"], linewidth=0.8)
+        clay_style.style_ax(
+            ax1, theme,
+            xlabel="Net Points (points)",
+            xlim=(neg_min * 1.32 - 8, pos_max * 1.24),
+            panel_title="Unbundled Balanced Score",
+        )
+        clay_style.style_legend(ax1, theme, loc="lower right", fontsize=8.5)
 
         # Panel 2: Pure delivery quality per unbundled item (removes bundling & total volume)
-        ax2.set_facecolor(c["surface"])
         r_cols = [col_deliv if v >= 0 else col_pen for v in r_vals]
-        ax2.barh(r_names, r_vals, height=0.54, color=r_cols)
+        ax2.barh(r_names, r_vals, height=0.54, color=r_cols, edgecolor=t["spine"], linewidth=0.6)
         for i, v in enumerate(r_vals):
             if v >= 0:
-                ax2.text(v + 0.035, i, f"+{v:.2f}", va="center", ha="left", color=c["ink"], fontsize=9.2, fontweight="bold")
+                ax2.text(v + 0.035, i, f"+{v:.2f}", va="center", ha="left", color=t["ink"], fontsize=9, fontweight="bold")
             else:
-                ax2.text(0.035, i, f"{v:.2f}", va="center", ha="left", color=col_pen, fontsize=9.2, fontweight="bold")
-        ax2.axvline(0, color=c["ink2"], linewidth=0.9)
-        ax2.set_xlim(min(-1.6, r_min * 1.25), max(1.22, r_max * 1.28))
-        ax2.set_title("Pure Delivery Quality per Unbundled Item", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=10)
-        ax2.set_xlabel("Points per delivered item: (delivery credit - penalties) / items", color=c["ink2"], fontsize=9)
+                ax2.text(0.035, i, f"{v:.2f}", va="center", ha="left", color=col_pen, fontsize=9, fontweight="bold")
+        ax2.axvline(0, color=t["spine"], linewidth=0.8)
+        clay_style.style_ax(
+            ax2, theme,
+            xlabel="Points per Delivered Item (points/item)",
+            xlim=(min(-1.6, r_min * 1.25), max(1.32, r_max * 1.38)),
+            panel_title="Pure Delivery Quality per Item",
+        )
 
-        for ax in (ax1, ax2):
-            ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-            ax.set_axisbelow(True)
-            for s in ("top", "right", "left"):
-                ax.spines[s].set_visible(False)
-            ax.spines["bottom"].set_color(c["grid"])
-            ax.tick_params(colors=c["ink2"], labelsize=9, length=0)
-            for lbl in ax.get_yticklabels():
-                lbl.set_color(c["ink"])
-
-        fig.suptitle(
-            "Fair Comparison: Unbundled Work & Equal Rules (All Models Judged Equally)",
-            x=0.02, y=0.98, ha="left", color=c["ink"], fontsize=13.5, fontweight="bold",
-        )
-        fig.text(
-            0.02, 0.915,
-            f"Unbundled features/fixes/docs, sweeps capped at 1, verified=delivered=1.0, reviews/ideas=+1 | Pooled balanced net: {ag_sub}",
-            ha="left", color=c["ink2"], fontsize=9.0,
-        )
-        fig.legend(
-            [h_del, h_rev, h_pen],
-            [
-                "Unbundled delivery (+) [verified = delivered = 1]",
-                "Equal review, sweep & idea (+1 each)",
-                "Defect penalties (-2 escaped, -1 pre-push, -0.5 review)",
-            ],
-            loc="upper left",
-            bbox_to_anchor=(0.018, 0.89),
-            ncol=3,
-            frameon=True,
-            facecolor=c["surface"],
-            edgecolor=c["grid"],
-            labelcolor=c["ink"],
-            fontsize=8.6,
-        )
-        fig.subplots_adjust(left=0.22, right=0.985, top=0.74, bottom=0.11, wspace=0.58)
-        fig.savefig(os.path.join(FIG, f"unbundled_fair_score_{theme}.png"),
-                    facecolor=c["surface"], bbox_inches="tight", pad_inches=0.22)
-        plt.close(fig)
+        fig.tight_layout()
+        clay_style.save(fig, os.path.join(FIG, f"unbundled_fair_score_{theme}.png"), theme=theme)
 
     # Write markdown tables to figures/unbundled_fair_summary.md
     md = ["<!-- generated by analysis/analyze.py from data/*.csv; do not edit by hand -->", ""]
@@ -728,30 +645,30 @@ def main():
     period_chart(pst, "escaped_per10",
                  "Bugs found after delivery per 10 tasks, by protocol version (lower is better)",
                  "Each bug counts in the period when the task that caused it was done; confidence-weighted. v2/v3 tasks have had less time to be playtested.",
-                 "after-delivery bugs per 10 tasks (lower is better)", "protocol_escaped_per_10_tasks")
+                 "After-Delivery Bugs per 10 Tasks (count)", "protocol_escaped_per_10_tasks")
     period_chart(pst, "caught_per10",
                  "Bugs stopped before the developer per 10 tasks, by protocol version (higher is better)",
                  "Peer-review catches plus pre-push build breaks. Cross-review started 11-17 18:07; v3 added check-the-check and compile gates.",
-                 "bugs caught per 10 tasks (higher is better)", "protocol_caught_per_10_tasks")
+                 "Bugs Caught per 10 Tasks (count)", "protocol_caught_per_10_tasks")
     with open(os.path.join(FIG, "protocol_periods.md"), "w", encoding="utf-8") as f:
         f.write("<!-- generated by analysis/analyze.py; do not edit by hand -->\n" + period_table(pst) + "\n")
     print(period_table(pst))
     bar_chart(stats, "score",
               "Difficulty-adjusted contribution score (higher is better)",
               "Total project points, not per-task ability. Work volume, task mix, and review opportunities differ; historical ratings are retrospective.",
-              "adjusted contribution points (higher is better)", "contribution_score", show_rated=True)
+              "Adjusted Contribution Points (points)", "contribution_score", show_rated=True)
     bar_chart(stats, "escaped_per10",
               "Bugs found after delivery per 10 tasks (lower is better)",
               "Counts defects found by QA or the developer. Higher-confidence attributions count more.",
-              "after-delivery bugs per 10 tasks (lower is better)", "escaped_per_10_tasks")
+              "After-Delivery Bugs per 10 Tasks (count)", "escaped_per_10_tasks")
     bar_chart(stats, "review_per10",
               "Bugs caught in peer review per 10 tasks (higher is better)",
               "Counts defects another agent caught before delivery. More catches mean more issues were stopped early.",
-              "bugs caught per 10 tasks (higher is better)", "review_catches_per_10_tasks")
+              "Peer-Review Catches per 10 Tasks (count)", "review_catches_per_10_tasks")
     bar_chart(stats, "tasks",
               "Completed task count",
               "Counts rows whose outcome is neither open nor in progress; n is the counted task rows for each agent and model.",
-              "counted task rows", "tasks_delivered", fmt="{:.0f}")
+              "Counted Task Rows (count)", "tasks_delivered", fmt="{:.0f}")
     family_and_score_charts(tasks, stats)
     unbundled_fair_charts(tasks, read("bugs.csv"), read("suggestions.csv"))
     table = summary(stats)
@@ -776,40 +693,20 @@ def integrity_chart():
     if any(row["found_by"] != "user" or row["stage"] != "escaped" for row in incidents):
         raise ValueError("D28/D29 must remain recorded as user-found escaped defects")
 
-    labels = ["Retained false credit after audit", "Maximum hypothetical score swing"]
+    labels = ["Retained False Credit After Audit", "Maximum Hypothetical Score Swing"]
     values = [0, 6]
-    bar_colors = ["#1baf7a", "#eda100"]
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(9.2, 3.2), dpi=160)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        ax.barh(labels, values, height=0.52, color=bar_colors)
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bars_pal = clay_style.bar_colors(theme)
+        fig, ax = plt.subplots(figsize=(9.2, 2.8))
+        ax.barh(labels, values, height=0.52, color=[bars_pal[1], bars_pal[4]], edgecolor=t["spine"], linewidth=0.6)
         ax.invert_yaxis()
-        ax.set_xlim(0, 7)
         ax.set_xticks(range(0, 7))
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for spine in ("top", "right", "left"):
-            ax.spines[spine].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=9, length=0)
-        for label in ax.get_yticklabels():
-            label.set_color(c["ink"])
-        ax.text(0.12, 0, "0", va="center", color=c["ink"], fontsize=10, fontweight="bold")
-        ax.text(6.12, 1, "≤6", va="center", color=c["ink"], fontsize=10, fontweight="bold")
-        ax.set_xlabel("Score points", color=c["ink2"], fontsize=9)
-        ax.set_title("D28/D29: score-integrity check", loc="left", color=c["ink"], fontsize=12, fontweight="bold")
-        fig.text(
-            0.12, 0.02,
-            "Two developer-found compile errors; ledger restored. The upper bound is not an observed gain; intent is unproven.",
-            color=c["ink2"], fontsize=8.5,
-        )
-        fig.tight_layout(rect=(0, 0.08, 1, 0.94))
-        fig.savefig(
-            os.path.join(FIG, f"integrity_d28_d29_{theme}.png"),
-            facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25,
-        )
-        plt.close(fig)
+        ax.text(0.12, 0, "0", va="center", color=t["ink"], fontsize=10, fontweight="bold")
+        ax.text(6.12, 1, "≤6", va="center", color=t["ink"], fontsize=10, fontweight="bold")
+        clay_style.style_ax(ax, theme, xlabel="Score Points (points)", xlim=(0, 7))
+        fig.tight_layout()
+        clay_style.save(fig, os.path.join(FIG, f"integrity_d28_d29_{theme}.png"), theme=theme)
 
 
 def token_charts(tok_rows):
@@ -852,77 +749,70 @@ def token_charts(tok_rows):
     outs1 = [x["out_tok"] / 1e6 for x in by_tot]
     tots1 = [x["tot"] / 1e6 for x in by_tot]
     vmax1 = max(tots1 + [1e-6])
-    for theme, c in THEMES.items():
-        c_out = "#eb6834" if theme == "light" else "#ff7d3b"
-        c_api = "#1baf7a" if theme == "light" else "#199e70"
-        c_sess = "#0e8fa3" if theme == "light" else "#2bb3c0"
-        c_sdk = "#7652ad" if theme == "light" else "#a17bd7"
-        fig, ax = plt.subplots(figsize=(10.8, 0.52 * len(by_tot) + 2.4), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        cols_in = [c_api if x["source_type"] == "exact_api_log"
-                   else (c_sess if x["source_type"] == "exact_session_log"
-                         else (c_sdk if x["source_type"] == "exact_sdk_usage" else c["bar"]))
-                   for x in by_tot]
-        ax.barh(names1, ins1, height=0.55, color=cols_in)
-        ax.barh(names1, outs1, left=ins1, height=0.55, color=c_out)
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bars_pal = clay_style.bar_colors(theme)
+        c_sess, h_sess = bars_pal[0], clay_style.HATCHES[0]
+        c_sdk, h_sdk = bars_pal[5], clay_style.HATCHES[1]
+        c_est, h_est = bars_pal[2], clay_style.HATCHES[2]
+        c_api, h_api = bars_pal[1], clay_style.HATCHES[3]
+        c_out, h_out = bars_pal[4], clay_style.HATCHES[4]
+        style_map = {
+            "exact_session_log": (c_sess, h_sess),
+            "exact_sdk_usage": (c_sdk, h_sdk),
+            "exact_api_log": (c_api, h_api),
+        }
+        fig, ax = plt.subplots(figsize=(10.8, 0.52 * len(by_tot) + 2.2))
         for i, x in enumerate(by_tot):
+            col_in, hat_in = style_map.get(x["source_type"], (c_est, h_est))
+            ax.barh(i, ins1[i], height=0.55, color=col_in, hatch=hat_in, edgecolor=t["spine"], linewidth=0.6)
+            ax.barh(i, outs1[i], left=ins1[i], height=0.55, color=c_out, hatch=h_out, edgecolor=t["spine"], linewidth=0.6)
             t_str = f"{x['tot']/1e6:.1f}M" if x["tot"] >= 100_000 else f"{x['tot']/1e3:.1f}k"
-            ax.text(tots1[i] + vmax1 * 0.015, i, t_str, va="center", ha="left", color=c["ink"], fontsize=8.5)
-        ax.set_xlim(0, vmax1 * 1.22)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=8.5, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel("Total tokens in millions (M)", color=c["ink2"], fontsize=9)
-        ax.set_title("Token Usage by Model — Exact Logs, SDK Session, CLI Estimates & Groq API", loc="left", color=c["ink"], fontsize=11.5, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Bars split input/context tokens by data source plus orange output/reasoning tokens", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
+            ax.text(tots1[i] + vmax1 * 0.015, i, t_str, va="center", ha="left", color=t["ink"], fontsize=9)
+        ax.set_yticks(range(len(names1)))
+        ax.set_yticklabels(names1)
+        clay_style.style_ax(ax, theme, xlabel="Total Tokens (M)", xlim=(0, vmax1 * 1.24))
         handles = [
-            Patch(facecolor=c_sess, label="Antigravity exact transcript logs (input)"),
-            Patch(facecolor=c_sdk, label="Copilot SDK exact session (input)"),
-            Patch(facecolor=c["bar"], label="CLI estimated input/context tokens"),
-            Patch(facecolor=c_api, label="Groq runtime exact API logs (input)"),
-            Patch(facecolor=c_out, label="Output / reasoning tokens"),
+            Patch(facecolor=c_sess, hatch=h_sess, edgecolor=t["spine"], linewidth=0.6, label="Antigravity Exact Transcript Logs (input)"),
+            Patch(facecolor=c_sdk, hatch=h_sdk, edgecolor=t["spine"], linewidth=0.6, label="Copilot SDK Exact Session (input)"),
+            Patch(facecolor=c_est, hatch=h_est, edgecolor=t["spine"], linewidth=0.6, label="CLI Estimated Context Tokens (input)"),
+            Patch(facecolor=c_api, hatch=h_api, edgecolor=t["spine"], linewidth=0.6, label="Groq Runtime Exact API Logs (input)"),
+            Patch(facecolor=c_out, hatch=h_out, edgecolor=t["spine"], linewidth=0.6, label="Output / Reasoning Tokens"),
         ]
-        ax.legend(handles=handles, loc="lower right", frameon=True, facecolor=c["surface"], edgecolor=c["grid"], labelcolor=c["ink"], fontsize=7.6)
+        clay_style.style_legend(ax, theme, handles=handles, loc="lower right", fontsize=8.5)
         fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"token_usage_ranking_by_model_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-        plt.close(fig)
+        clay_style.save(fig, os.path.join(FIG, f"token_usage_ranking_by_model_{theme}.png"), theme=theme)
 
     # 2. token_efficiency_per_task_by_model_{light,dark}.png
     by_eff = sorted((x for x in parsed if x["per_unit"] is not None), key=lambda x: x["per_unit"])
     names2 = [x["label"] for x in by_eff]
     vals2 = [x["per_unit"] / 1e3 for x in by_eff]
     vmax2 = max(vals2 + [1e-6])
-    for theme, c in THEMES.items():
-        cols = [("#1baf7a" if theme == "light" else "#199e70") if x["source_type"] == "exact_api_log"
-                else (("#0e8fa3" if theme == "light" else "#2bb3c0") if x["source_type"] == "exact_session_log" else c["bar"])
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bars_pal = clay_style.bar_colors(theme)
+        col_api, col_ses, col_est = bars_pal[1], bars_pal[2], bars_pal[0]
+        cols = [col_api if x["source_type"] == "exact_api_log"
+                else (col_ses if x["source_type"] == "exact_session_log" else col_est)
                 for x in by_eff]
-        fig, ax = plt.subplots(figsize=(10.8, 0.52 * len(by_eff) + 2.4), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        ax.barh(names2, vals2, height=0.55, color=cols)
+        fig, ax = plt.subplots(figsize=(10.8, 0.52 * len(by_eff) + 2.4))
+        ax.barh(names2, vals2, height=0.55, color=cols, edgecolor=t["spine"], linewidth=0.6)
         for i, v in enumerate(vals2):
-            ax.text(v + vmax2 * 0.015, i, f"{v:.1f}k" if v < 10 else f"{v:,.0f}k", va="center", ha="left", color=c["ink"], fontsize=8.5)
-        ax.set_xlim(0, vmax2 * 1.24)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=8.5, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel("Average thousands of tokens (k) per counted task row / API decision", color=c["ink2"], fontsize=9)
-        ax.set_title("Token Cost per Ledger Row by Model (lower = lighter per row)", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Only task-attributed rows are shown; the Copilot session total is excluded because it is not task-attributed", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
-        fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"token_efficiency_per_task_by_model_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-        plt.close(fig)
+            ax.text(v + vmax2 * 0.015, i, f"{v:.1f}k" if v < 10 else f"{v:,.0f}k", va="center", ha="left", color=t["ink"], fontsize=9)
+        clay_style.style_ax(ax, theme, xlabel="Tokens per Task Row or API Decision (k)", xlim=(0, vmax2 * 1.24))
+        ax.legend(
+            handles=[
+                Patch(facecolor=col_api, edgecolor=t["spine"], label="Exact API log"),
+                Patch(facecolor=col_ses, edgecolor=t["spine"], label="Exact session log"),
+                Patch(facecolor=col_est, edgecolor=t["spine"], label="Estimated"),
+            ],
+            loc="lower right", frameon=True, framealpha=1.0,
+            facecolor=t["legend_bg"], edgecolor=t["legend_edge"], fontsize=8.5,
+        )
+        fig.text(0.02, 0.01, "Only task-attributed rows are shown; the Copilot session total is excluded because it is not task-attributed.",
+                 color=t["ink2"], fontsize=8.2, ha="left")
+        fig.tight_layout(rect=[0, 0.04, 1, 1])
+        clay_style.save(fig, os.path.join(FIG, f"token_efficiency_per_task_by_model_{theme}.png"), theme=theme)
 
     # 3. token_share_by_agent_and_phase_{light,dark}.png
     phase_map = OrderedDict()
@@ -934,30 +824,18 @@ def token_charts(tok_rows):
     p_vals = [v / 1e6 for _, v in p_items]
     p_tot = sum(v for _, v in p_items) or 1
     vmax3 = max(p_vals + [1e-6])
-    for theme, c in THEMES.items():
-        fig, ax = plt.subplots(figsize=(10.2, 0.65 * len(p_items) + 2.3), dpi=150)
-        fig.patch.set_facecolor(c["surface"])
-        ax.set_facecolor(c["surface"])
-        ax.barh(p_names, p_vals, height=0.52, color=c["bar"])
+    for theme in THEMES:
+        t = clay_style.apply(theme)
+        bar_col = clay_style.bar_colors(theme)[0]
+        fig, ax = plt.subplots(figsize=(10.2, 0.65 * len(p_items) + 2.1))
+        ax.barh(p_names, p_vals, height=0.52, color=bar_col, edgecolor=t["spine"], linewidth=0.6)
         for i, v in enumerate(p_vals):
             pct = 100.0 * p_items[i][1] / p_tot
             lbl_v = f"{v:.1f}M ({pct:.1f}%)" if p_items[i][1] >= 100_000 else f"{p_items[i][1]/1e3:.1f}k ({pct:.3f}%)"
-            ax.text(v + vmax3 * 0.015, i, lbl_v, va="center", ha="left", color=c["ink"], fontsize=8.5)
-        ax.set_xlim(0, vmax3 * 1.28)
-        ax.xaxis.grid(True, color=c["grid"], linewidth=0.8)
-        ax.set_axisbelow(True)
-        for s in ("top", "right", "left"):
-            ax.spines[s].set_visible(False)
-        ax.spines["bottom"].set_color(c["grid"])
-        ax.tick_params(colors=c["ink2"], labelsize=8.5, length=0)
-        for lbl in ax.get_yticklabels():
-            lbl.set_color(c["ink"])
-        ax.set_xlabel("Combined Tokens in Millions (M)", color=c["ink2"], fontsize=9)
-        ax.set_title("Token Share by Development Phase & Runtime Match Execution", loc="left", color=c["ink"], fontsize=12, fontweight="bold", pad=28)
-        ax.text(0, 1.02, "Includes exact Antigravity and Copilot SDK usage, estimated CLI phases, and exact Groq combat inference", transform=ax.transAxes, color=c["ink2"], fontsize=8.1, va="bottom")
+            ax.text(v + vmax3 * 0.015, i, lbl_v, va="center", ha="left", color=t["ink"], fontsize=9)
+        clay_style.style_ax(ax, theme, xlabel="Combined Tokens (M)", xlim=(0, vmax3 * 1.30))
         fig.tight_layout()
-        fig.savefig(os.path.join(FIG, f"token_share_by_agent_and_phase_{theme}.png"), facecolor=c["surface"], bbox_inches="tight", pad_inches=0.25)
-        plt.close(fig)
+        clay_style.save(fig, os.path.join(FIG, f"token_share_by_agent_and_phase_{theme}.png"), theme=theme)
 
     # token_summary.md
     tlines = [

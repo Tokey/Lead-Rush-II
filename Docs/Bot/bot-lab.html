@@ -280,7 +280,7 @@ tr.sel-gun td { background: var(--panel-2); }
 <header>
   <span class="eyebrow">Lead Rush II · bot field manual · game modes · how it was built</span>
   <h1>LR2 Bot Lab</h1>
-  <p class="lede">How a Lead Rush II bot notices you, decides what to do, moves, turns to you and pulls its shots; the game modes it plays; and how the AI agents that built it are scored. Every drill runs the same rules and numbers as the game's code, so you can watch human mistakes appear for the same reasons.</p>
+  <p class="lede">How a Lead Rush II bot notices a player, decides what to do, moves, turns to a target and pulls its shots; the game modes it plays; and how the AI agents that built it are scored. Every drill runs the same rules and numbers as the game's code, so human mistakes appear for the same reasons.</p>
   <div class="chips">
     <span class="chip">code <b>5791ce8</b> · build <b>11.18.26.5</b></span>
     <span class="chip">BotController · TacticalBotBrain · BotPerception · BotDifficulty · FlagZoneController</span>
@@ -288,14 +288,14 @@ tr.sel-gun td { background: var(--panel-2); }
   </div>
   <nav class="toc" aria-label="Sections">
     <div class="toc-part"><b>New</b><a href="#news">What changed on 11-19</a></div>
-    <div class="toc-part"><b>1 · The bot</b><a href="#theater">01 Scenarios</a><a href="#components">02 Six parts</a><a href="#clock">02.1 Clock</a><a href="#react">02.2 React</a><a href="#senses">03 Detection</a><a href="#see">04 Sightlines</a><a href="#decide">05 Priorities</a><a href="#nav">06 Pathfinding</a><a href="#flick">07 Reaction and flick</a><a href="#strafe">08 Tracking a strafer</a><a href="#miss">09 Miss patterns</a><a href="#recoil">10 Recoil</a><a href="#hold">10.1 Holding the gun</a><a href="#armour">11 Armour and resupply</a><a href="#damage">11.1 Damage and guns</a><a href="#skill">12 Presets</a><a href="#bench">12.1 Measured</a><a href="#adapt">13 Adaptive</a><a href="#you">13.1 Fitted to you</a><a href="#llm">14 LLM hook</a></div>
+    <div class="toc-part"><b>1 · The bot</b><a href="#theater">01 Scenarios</a><a href="#components">02 Six parts</a><a href="#clock">02.1 Clock</a><a href="#react">02.2 React</a><a href="#senses">03 Detection</a><a href="#see">04 Sightlines</a><a href="#decide">05 Priorities</a><a href="#nav">06 Pathfinding</a><a href="#flick">07 Reaction and flick</a><a href="#strafe">08 Tracking a strafer</a><a href="#miss">09 Miss patterns</a><a href="#recoil">10 Recoil</a><a href="#hold">10.1 Holding the gun</a><a href="#armour">11 Armour and resupply</a><a href="#damage">11.1 Damage and guns</a><a href="#skill">12 Presets</a><a href="#bench">12.1 Measured</a><a href="#adapt">13 Adaptive</a><a href="#you">13.1 Fitted to human play</a><a href="#llm">14 LLM hook</a></div>
     <div class="toc-part"><b>2 · Game modes</b><a href="#modes">15 Modes</a><a href="#ctf">16 Capture the flag</a><a href="#chat">17 Chat</a></div>
     <div class="toc-part"><b>3 · How it was built</b><a href="#ai-story">18 Agents</a><a href="#ai-quality">19 Quality</a><a href="#ai-research">20 Research</a><a href="#sources">21 Sources</a></div>
   </nav>
 </header>
 
 <aside class="panel news" id="news" aria-labelledby="h-news">
-  <div class="head"><span class="num">WHAT CHANGED &middot; 2026-12-09</span><h2 id="h-news">Latest bot and combat updates</h2></div>
+  <div class="head"><span class="num">WHAT CHANGED · 2026-11-29</span><h2 id="h-news">Latest bot and combat updates</h2></div>
   <ul class="news-list">
     <li><code>DEC 9</code><div><b>HLI continuation: Iter17 remains the recorded peak (84.22%); Iter23 is the best four-map rerun under current code (80.89%, AUC 0.620).</b> The saved v17 fit is selected; Iter26 scored 79.90%, and Iter24-26 did not beat Iter23. The 90% target remains open. <a href="../Research/HUMAN_LIKENESS_EVALUATION.md#9-dec-9-follow-up-iter17-peak-and-four-map-reruns">See all iterations and caveats</a>.</div></li>
     <li><code>DEC 7</code><div><b>HLI v2 `79.92%` (`TOKEY FIT v15`), Human Subtypes (`RESEARCH / TOKEY FIT / PRO STYLE`), 5-Tier Ladder &amp; Blind `TURING TEST`.</b> Recursive self-improvement against <code>4_Tokey_3hjH</code> lifted <code>HumanFitted</code> to <b>79.92% HLI_2</b> (<code>C2ST = 86.9% / AUC = 0.566</code>, <code>gate = 1.000</code>, foveal <code>&le;24&deg;</code> vs peripheral ramp, <code>0.628</code> recoil pull gain, outer-ring flank patrol). <b><code>RESEARCH</code></b> keeps the pure literature motor baseline (<code>55.45%</code> vs Tokey), <b><code>PRO STYLE</code></b> adds a sharp competitive esports profile (<code>155ms</code> floor, <code>90%</code> pull, counter-strafes, <code>26%</code> headshots), and <b><code>SPECTATE &rarr; TURING TEST</code></b> pits recorded human logs against live simulated bots blind. <a href="../Research/hli-v2-explainer.html">Open Interactive HLI v2 &amp; Modes Explainer</a>.</div></li>
@@ -306,15 +306,15 @@ tr.sel-gun td { background: var(--panel-2); }
     <li><code>B125</code><div><b>The gun stays in the hands.</b> In AI vs AI a bot's rifle could snap up and spin for a frame. A flip detector timed it (0.6 to 7 % of frames, up to 13,000°/s), ruled out the finger edits, the wall tuck and the hand bone, and a guard now turns the gun back after the animation runs. See <a href="#hold">10.1</a>.</div></li>
     <li><code>B123</code><div><b>Evenly spaced presets.</b> Veteran was far ahead of Hardened in a fight. One skill dial now runs from Recruit (a little less helpless) to Veteran (trimmed a little: detection 1.9&times;, 28 % headshots), and Regular and Hardened sit where every step wins about the same share of duels (~91 % in a model of these formulas, was 96 / 94 / 92 %). <a href="#skill">Presets in 12</a>.</div></li>
     <li><code>B118</code><div><b>Looks around like a person.</b> Casual looks now follow 4,636 real mouse movements: speed peaks a third of the way, the path bows (at most 2°, mostly sideways: a bigger upward bow swung the gun up), the first move stops about 8 % short and corrects after a short pause, and glances come at uneven, human gaps. An enemy in sight ends a glance at once, so reactions are unchanged.</div></li>
-    <li><code>B109</code><div><b>AI vs AI test bench.</b> The new skirmish lobby gives every bot its own difficulty and team: up to 20 bots, two to four teams, or free for all. In AI vs AI you watch from a spectator camera while a panel counts kills, deaths and K/D per difficulty. Adaptive can be set per bot.</div></li>
+    <li><code>B109</code><div><b>AI vs AI test bench.</b> The new skirmish lobby gives every bot its own difficulty and team: up to 20 bots, two to four teams, or free for all. In AI vs AI a spectator camera follows the match while a panel counts kills, deaths and K/D per difficulty. Adaptive can be set per bot.</div></li>
     <li><code>B114</code><div><b>See the clock.</b> <a href="#clock">02.1</a> shows every bot loop ticking at its real rate; <a href="#react">02.2</a> times the path from in view to the first shot for each preset.</div></li>
     <li><code>D61</code><div><b>Hardened and Veteran bots press a weak target.</b> With aggression 0.68 or more they push a target that is reloading, under 45 % health or 35 points weaker, and sprint when it is out of sight beyond 9 m. <a href="#decide">Try it in 05</a>.</div></li>
     <li><code>D65</code><div><b>The press is checked first.</b> Gemini's review found the sprint could never fire behind the range test. Hunting a weak target now skips the slow corner slice.</div></li>
     <li><code>D61</code><div><b>Searching at eye level.</b> Noise and last-known positions snap to the floor, and a search glances ±75° along the horizon every 1.1 to 2.1 s instead of looking up.</div></li>
     <li><code>D61</code><div><b>Faster eyes, steadier hands at the top.</b> Detection 0.85× (Recruit) to 2.2× (Veteran) at the time, since respaced by B123 to 0.90× to 1.90×; composure 0 to 0.72 damps stress and movement error; Veteran reacts in 0.15 to 0.23 s. <a href="#skill">Presets in 12</a>.</div></li>
-    <li><code>B47</code><div><b>A spray you can learn.</b> Each rifle climbs the middle of its range and weaves along one fixed S curve, with at most 10 % drift from shot 4; the climb holds 0.10 s after the last shot, then recovers.</div></li>
+    <li><code>B47</code><div><b>A learnable spray pattern.</b> Each rifle climbs the middle of its range and weaves along one fixed S curve, with at most 10 % drift from shot 4; the climb holds 0.10 s after the last shot, then recovers.</div></li>
     <li><code>D66</code><div><b>No spawning inside props.</b> Every spawn and respawn tests the soldier capsule (0.38 × 1.8 m) and moves to the nearest clear NavMesh point on the same floor.</div></li>
-    <li><code>B84</code><div><b>Tracer colours.</b> Yours and your team's are yellow-orange, enemies' stay red, and a dead soldier's laser goes out with the dropped gun.</div></li>
+    <li><code>B84</code><div><b>Tracer colours.</b> The player's and friendly team's are yellow-orange, enemies' stay red, and a dead soldier's laser goes out with the dropped gun.</div></li>
     <li><code>B85</code><div><b>Next: thin pipes and clipping.</b> A prop audit of the four maps (thin geometry, squashed props, overlaps, blocked spawns) is written and waits for a free Unity editor.</div></li>
   </ul>
 </aside>
@@ -323,7 +323,7 @@ tr.sel-gun td { background: var(--panel-2); }
 
 <section id="theater" aria-labelledby="h-theater">
   <div class="head"><span class="num">01 · WATCH A BOT PLAY</span><h2 id="h-theater">Eight scenarios, one brain</h2>
-    <p>The blue bot runs a compact copy of the game's brain: detection meter, the goal ladder every 0.25 s, reaction time, Fitts flicks shaped like real mouse movements, 125 ms lag on your velocity, bursts and recoil heat. You are orange, on a script. Nothing about the bot's choices is scripted.</p></div>
+    <p>The blue bot runs a compact copy of the game's brain: detection meter, the goal ladder every 0.25 s, reaction time, Fitts flicks shaped like real mouse movements, 125 ms lag on target velocity, bursts and recoil heat. The player is orange, on a script. Nothing about the bot's choices is scripted.</p></div>
   <div class="drill">
     <div class="stage">
       <div class="seg" id="scnButtons" role="group" aria-label="Scenario"></div>
@@ -381,24 +381,24 @@ tr.sel-gun td { background: var(--panel-2); }
     <svg class="viz-svg" id="clock-svg" viewBox="0 0 1000 300" role="img" aria-label="Animated timeline with one row per bot loop and one mark per tick"></svg>
     <p class="viz-sum"><b>Who gives orders?</b> The 1.5 s Orders poll runs only when a commander is plugged in: an LLM or any script that
     implements <code>IBotDirectiveProvider</code> (hollow marks show where it would ask). Out of the box none is attached, so nothing is
-    polled and every bot decides for itself with its priority waterfall (05). The only orders come from you, and they work today with no
+    polled and every bot decides for itself with its priority waterfall (05). The only orders come from the player, and they work today with no
     LLM. In a team match press <b>T</b>, type, and press <b>Enter</b>. Every living teammate bot obeys at once (not on a tick), fanned out
     so they do not stack, for 12 s: <b>flank left</b> / <b>flank right</b> (14 m to that side and a little ahead), <b>hold</b>
-    (stay on the current angle), <b>push</b> or <b>flag</b> (the capture zone, or 16 m ahead of you), and <b>regroup</b> / <b>on me</b>
-    (back to you). Two of them answer in chat. In free-for-all and duels nobody is on your side, so nobody obeys.</p>
+    (stay on the current angle), <b>push</b> or <b>flag</b> (the capture zone, or 16 m ahead of the player), and <b>regroup</b> / <b>on me</b>
+    (back to the player). Two of them answer in chat. In free-for-all and duels nobody is on the player's side, so nobody obeys.</p>
   </div>
 </section>
 
 <section id="react" aria-labelledby="h-react">
   <div class="head"><span class="num">02.2 &middot; REACT</span><h2 id="h-react">From in view to the first shot</h2><span class="src">BotPerception detection meter &middot; BotController reaction latency &middot; Fitts flick &middot; BotDifficulty presets</span>
-    <p>Bots are not instant. First the detection meter has to fill. It fills faster up close, when you move or have just fired, and when you are near the middle of the bot's view. The brain's next tick then makes you the target. After that the trigger waits a human reaction time, longer when you are far off its aim, while the flick swings across. Set a situation and compare the four presets. The bars use the same formulas and preset values as the game.</p></div>
+    <p>Bots are not instant. First the detection meter has to fill. It fills faster up close, when a target moves or has just fired, and when it is near the middle of the bot's view. The brain's next tick then makes that soldier the target. After that the trigger waits a human reaction time, longer when the target is far off its aim, while the flick swings across. Set a situation and compare the four presets. The bars use the same formulas and preset values as the game.</p></div>
   <div class="react-wrap">
     <div class="viz-ctl">
       <label>Distance <input type="range" id="re-dist" min="3" max="80" value="20"><b id="re-dist-v">20 m</b></label>
       <label>Off its aim <input type="range" id="re-ang" min="0" max="60" value="25"><b id="re-ang-v">25&deg;</b></label>
-      <label><input type="checkbox" id="re-move" checked> you are moving</label>
-      <label><input type="checkbox" id="re-fired"> you just fired</label>
-      <label><input type="checkbox" id="re-crouch"> you are crouched</label>
+      <label><input type="checkbox" id="re-move" checked> target is moving</label>
+      <label><input type="checkbox" id="re-fired"> target just fired</label>
+      <label><input type="checkbox" id="re-crouch"> target is crouched</label>
     </div>
     <svg class="viz-svg" id="react-svg" viewBox="0 0 1000 214" role="img" aria-label="Stacked time bars per preset: noticing, brain tick, reaction and flick"></svg>
     <div class="viz-legend"><span><i style="background:var(--bot)"></i>noticing (meter fills on eye ticks)</span><span><i style="background:var(--accent)"></i>waiting for the brain tick</span><span><i style="background:var(--warn)"></i>reaction time, flick under way</span><span><i class="bar"></i>flick lands</span><span><i class="whisk"></i>earliest to latest</span></div>
@@ -408,7 +408,7 @@ tr.sel-gun td { background: var(--panel-2); }
 
 <section id="senses" aria-labelledby="h-senses">
   <div class="head"><span class="num">03 · NOTICE</span><h2 id="h-senses">The detection meter</h2>
-    <p>A bot never knows where you are just because you exist. While you are in its view cone and in line of sight, a meter fills at <code>0.9 + 9 / distance</code> per second, faster if you move, much faster if you just fired. It must reach 100 % before the bot reacts. Out of sight it drains at 0.5 per second.</p></div>
+    <p>A bot never knows where a player is just because the player exists. While a target is in its view cone and in line of sight, a meter fills at <code>0.9 + 9 / distance</code> per second, faster if the target moves, much faster if it just fired. It must reach 100 % before the bot reacts. Out of sight it drains at 0.5 per second.</p></div>
   <div class="drill">
     <div class="stage">
       <canvas id="cvSenses" class="cv-chart" aria-label="Time to be noticed against distance for four cases"></canvas>
@@ -417,13 +417,13 @@ tr.sel-gun td { background: var(--panel-2); }
         <label class="ctl">Angle off the bot's gaze <output id="oAng">25°</output><input type="range" id="sAng" min="0" max="180" value="25"></label>
       </div>
       <div class="controls">
-        <label class="tick"><input type="checkbox" id="sMove"><span>You are moving</span></label>
-        <label class="tick"><input type="checkbox" id="sFire"><span>You fired in the last second</span></label>
-        <label class="tick"><input type="checkbox" id="sCrouch"><span>You are crouched</span></label>
+        <label class="tick"><input type="checkbox" id="sMove"><span>Target is moving</span></label>
+        <label class="tick"><input type="checkbox" id="sFire"><span>Target fired in the last second</span></label>
+        <label class="tick"><input type="checkbox" id="sCrouch"><span>Target is crouched</span></label>
       </div>
     </div>
     <div class="readout">
-      <div class="verdict"><div class="eyebrow">Time until the bot notices you</div><div class="big" id="sOut">-</div><p class="note" id="sWhy"></p></div>
+      <div class="verdict"><div class="eyebrow">Time until the bot notices the target</div><div class="big" id="sOut">-</div><p class="note" id="sWhy"></p></div>
       <div class="panel"><div class="eyebrow" style="margin-bottom:8px">Meter, live</div><div class="bar det" style="height:14px"><i id="sMeter"></i></div><p class="note" id="sMeterNote" style="margin-top:8px"></p></div>
       <dl class="kv panel"><dt>View cone</dt><dd>±55° (110° FOV)</dd><dt>Close range</dt><dd>±100° inside 6 m</dd><dt>Range</dt><dd>70 m</dd><dt>Memory</dt><dd>12 s</dd><dt>Hearing a shot</dt><dd>position fuzz min(6 m, 8 % of distance)</dd></dl>
     </div>
@@ -431,7 +431,7 @@ tr.sel-gun td { background: var(--panel-2); }
 </section>
 <section id="see" class="bb" aria-labelledby="h-see">
       <div class="head"><span class="num">04 · SEE</span><h2 id="h-see">Sightlines and the close arc</h2><span class="src">BotPerception.cs · 10 Hz</span>
-        <p>The bot looks every 0.1 s with two raycasts (<code>HeadPosition</code> OR <code>ChestPosition</code>). You are visible when inside its main vision cone, within 70 m, and unoccluded. Within 6 m, anything within <b>±100° half-angle (200° total arc)</b> around its gaze counts as peripheral threat awareness. <b>Drag the orange dot</b> to test sightlines. <b>Fire a shot</b>: the bot hears it even behind cover (meter to at least 0.65, it turns to look where it heard you, off by up to 8 % of the distance); if it can also see you, the meter fills 2.2&times; faster for a second.</p></div>
+        <p>The bot looks every 0.1 s with two raycasts (<code>HeadPosition</code> OR <code>ChestPosition</code>). A target is visible when inside its main vision cone, within 70 m, and unoccluded. Within 6 m, anything within <b>±100° half-angle (200° total arc)</b> around its gaze counts as peripheral threat awareness. <b>Drag the orange dot</b> to test sightlines. <b>Fire a shot</b>: the bot hears it even behind cover (meter to at least 0.65, it turns to look where it heard the shot, off by up to 8 % of the distance); if it can also see the shooter, the meter fills 2.2&times; faster for a second.</p></div>
       <div class="instrument">
         <canvas id="cv-see" aria-label="Top-down view of the bot's vision cone and the player"></canvas>
         <div class="controls">
@@ -452,7 +452,7 @@ tr.sel-gun td { background: var(--panel-2); }
           </div>
         </div>
       </div>
-      <p class="note">Fill rate/s = speed × (0.9 + 9 / max(dist, 1.5)), ×1.35 speed &gt; 2 m/s, ×2.2 within 1 s of gunshot, ×1.4 within ±12° fovea, ×0.7 crouched. Drains at 0.5/s when occluded; forgets after 12 s. Reaction latency scales from 0.76× foveal to 1.58× at 115° eccentricity. Presets set the speed: Recruit 0.85×, Regular 1.15×, Hardened 1.55×, Veteran 2.2× (D61), so a Veteran notices you at 20 m in 0.34 s (it took 0.74 s). <span class="mono">BotPerception.cs</span></p>
+      <p class="note">Fill rate/s = speed × (0.9 + 9 / max(dist, 1.5)), ×1.35 speed &gt; 2 m/s, ×2.2 within 1 s of gunshot, ×1.4 within ±12° fovea, ×0.7 crouched. Drains at 0.5/s when occluded; forgets after 12 s. Reaction latency scales from 0.76× foveal to 1.58× at 115° eccentricity. Presets set the speed: Recruit 0.85×, Regular 1.15×, Hardened 1.55×, Veteran 2.2× (D61), so a Veteran notices a target at 20 m in 0.34 s (it took 0.74 s). <span class="mono">BotPerception.cs</span></p>
     </section>
 <section id="decide" class="bb" aria-labelledby="h-decide">
       <div class="head"><span class="num">05 · DECIDE</span><h2 id="h-decide">The priority waterfall</h2><span class="src">TacticalBotBrain.cs · about 4 Hz · BotController resupply override</span>
@@ -511,7 +511,7 @@ tr.sel-gun td { background: var(--panel-2); }
     </section>
 <section id="flick" aria-labelledby="h-flick">
   <div class="head"><span class="num">07 · TURN</span><h2 id="h-flick">Reaction, flick and where it lands</h2>
-    <p>After the meter fills the bot waits a human reaction time, longer when you are far off to the side. Then it flicks with one fast movement whose speed peaks a third of the way in and then tails off slowly (the shape of 4,636 real mouse movements); its duration follows Fitts's law, and lands near you, not on you: errors along the flick are about 2.3 times larger than across it, and calm bots tend to land a little short.</p></div>
+    <p>After the meter fills the bot waits a human reaction time, longer when the target is far off to the side. Then it flicks with one fast movement whose speed peaks a third of the way in and then tails off slowly (the shape of 4,636 real mouse movements); its duration follows Fitts's law, and lands near the target, not on it: errors along the flick are about 2.3 times larger than across it, and calm bots tend to land a little short.</p></div>
   <div class="drill">
     <div class="stage">
       <canvas id="cvFlick" class="cv-wide" aria-label="First-person view of a bot flicking onto a target"></canvas>
@@ -536,7 +536,7 @@ tr.sel-gun td { background: var(--panel-2); }
 </section>
 <section id="strafe" aria-labelledby="h-strafe">
   <div class="head"><span class="num">08 · TRACK</span><h2 id="h-strafe">Tracking a counter-strafer</h2>
-    <p>The bot sees your sideways speed through a 125 ms lag, the same lag people show, and leads by 55 ms of that lagged speed. When you change direction it keeps swinging the old way for a moment, so its misses land behind you, right after each direction change.</p></div>
+    <p>The bot sees a target's sideways speed through a 125 ms lag, the same lag people show, and leads by 55 ms of that lagged speed. When the target changes direction it keeps swinging the old way for a moment, so its misses land behind the target, right after each direction change.</p></div>
   <div class="drill">
     <div class="stage">
       <canvas id="cvStrafe" class="cv-wide" aria-label="Target strafing left and right with the bot's aim trailing it"></canvas>
@@ -549,13 +549,13 @@ tr.sel-gun td { background: var(--panel-2); }
     </div>
     <div class="readout">
       <div class="verdict"><div class="eyebrow">Hit rate, last 4 s</div><div class="big" id="stHit">-</div><p class="note" id="stWhy"></p></div>
-      <p class="note">Orange line: your sideways position. Blue line: where the bot aims. Dots are shots: green hit, red miss. Misses cluster just after each direction change.</p>
+      <p class="note">Orange line: target sideways position. Blue line: where the bot aims. Dots are shots: green hit, red miss. Misses cluster just after each direction change.</p>
     </div>
   </div>
 </section>
 <section id="miss" class="bb" aria-labelledby="h-miss">
       <div class="head"><span class="num">09 · MISS</span><h2 id="h-miss">How real people miss</h2><span class="src">BotController.UpdateAim · ESTA · CSKnow · Aim Lab (B53)</span>
-        <p>Unlike aimbots that distribute misses uniformly inside a circle, empirical human FPS telemetry (<b>ESTA</b> pro CS:GO demos, <b>CSKnow</b> human-vs-bot trajectories, <b>Aim Lab</b> 10,000-player kinematics, and <b>Meyer / van Beers</b> motor studies) proves four systematic asymmetries — all now wired into <code>BotController.UpdateAim</code>:</p></div>
+        <p>Unlike aimbots that distribute misses uniformly inside a circle, empirical human FPS telemetry (<b>ESTA</b> pro CS:GO demos, <b>CSKnow</b> human-vs-bot trajectories, <b>Aim Lab</b> 10,000-player kinematics, and <b>Meyer / van Beers</b> motor studies) proves four systematic asymmetries, all now wired into <code>BotController.UpdateAim</code>:</p></div>
       <div class="instrument">
         <canvas id="cv-miss" aria-label="2D target silhouette showing anisotropic human miss ellipse and shot cloud"></canvas>
         <div class="controls">
@@ -624,7 +624,7 @@ tr.sel-gun td { background: var(--panel-2); }
       <ul class="note" style="margin:0;padding-left:18px;display:grid;gap:4px">
         <li>Finger and grip edits: already reverted, flips stayed.</li>
         <li>Wall tuck: capped at 26&deg; in both profiles; walls and nearby soldiers were in under 10 % of flips.</li>
-        <li>Sway spring: simulated at 5 to 144 fps, under 5&deg;.</li>
+        <li>Sway spring: simulated at 5 to 144 f/s, under 5&deg;.</li>
         <li>Hand weapon bone: forcing the animated bone gave 0.70 % against 0.64 %, no change.</li>
         <li>Layer ablation: only switching off the IK-motion and blending group removed every flip over 90&deg;.</li>
       </ul>
@@ -633,7 +633,7 @@ tr.sel-gun td { background: var(--panel-2); }
 </section>
 <section id="armour" aria-labelledby="h-armour">
   <div class="head"><span class="num">11 · SURVIVE</span><h2 id="h-armour">Armour and the ammo stations</h2>
-    <p>Every soldier, bot or player, has 100 health and 50 armour. Armour takes damage first and does not grow back; health does, after 4 s without damage. Breaking someone's armour makes a ceramic crack for both of you. Each map has two ammo stations that give back 120 rounds and 50 armour, then go dark for 20 s for everyone.</p></div>
+    <p>Every soldier, bot or player, has 100 health and 50 armour. Armour takes damage first and does not grow back; health does, after 4 s without damage. Breaking someone's armour makes a ceramic crack for both players. Each map has two ammo stations that give back 120 rounds and 50 armour, then go dark for 20 s for everyone.</p></div>
   <div class="drill">
     <div class="panel readout">
       <div class="bars">
@@ -699,7 +699,7 @@ tr.sel-gun td { background: var(--panel-2); }
 </section>
 <section id="skill" aria-labelledby="h-skill">
   <div class="head"><span class="num">12 · ADAPT</span><h2 id="h-skill">Skill presets and the adaptive mode</h2>
-    <p>Four presets change the human limits, never the rules. The adaptive mode moves one skill value between them during the match, from how you play: your hit rate, how often you rush to close range, how often you crouch.</p></div>
+    <p>Four presets change the human limits, never the rules. The adaptive mode moves one skill value between them during the match, from how the player performs: hit rate, how often the player rushes to close range, and how often the player crouches.</p></div>
   <div class="table-wrap panel">
     <table>
       <thead><tr><th>Preset</th><th>Reaction</th><th>Aim speed</th><th>First error</th><th>Settled error</th><th>Headshot</th><th>Aggression</th><th>Flank chance</th><th>Detection</th><th>Composure</th></tr></thead>
@@ -730,8 +730,8 @@ tr.sel-gun td { background: var(--panel-2); }
   <p class="note">The pooled K/D climbs in even steps of about 0.2 (0.69, 0.90, 1.07, 1.34), which is what B123 asked for, while one 2-minute match can swing a preset's K/D by &plusmn;0.4. Accuracy barely moves (17 to 21 %): better bots win by noticing and shooting first (<a href="#react">02.2</a>), not by landing a much larger share of their bullets. Judge a change against this spread, not against one match.</p>
 </section>
 <section id="adapt" class="bb" aria-labelledby="h-adapt">
-      <div class="head"><span class="num">13 · LEARN</span><h2 id="h-adapt">Learning your style</h2><span class="src">AdaptiveDifficultyTracker.cs · 0.75 s refresh</span>
-        <p>In <b>Adaptive</b> difficulty, bots read your live match telemetry: <code>PlayerAccuracy01 = hits / max(8, shots)</code>, headshot ratio, crouch frequency, and rush-vs-camp tendency — which even scales the brain's anti-camp flank timer between <b>4.0 s</b> (campers) and <b>7.2 s</b> (rushers).</p></div>
+      <div class="head"><span class="num">13 · LEARN</span><h2 id="h-adapt">Learning human style</h2><span class="src">AdaptiveDifficultyTracker.cs · 0.75 s refresh</span>
+        <p>In <b>Adaptive</b> difficulty, bots read live match telemetry: <code>PlayerAccuracy01 = hits / max(8, shots)</code>, headshot ratio, crouch frequency, and rush-vs-camp tendency, which even scales the brain's anti-camp flank timer between <b>4.0 s</b> (campers) and <b>7.2 s</b> (rushers).</p></div>
       <div class="instrument">
         <div style="display:grid;gap:10px;min-width:0">
           <canvas id="cv-skill" aria-label="Bot skill over duels played"></canvas>
@@ -739,9 +739,9 @@ tr.sel-gun td { background: var(--panel-2); }
         </div>
         <div class="controls">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button id="ad-win" type="button">You win a duel</button>
+            <button id="ad-win" type="button">Player wins a duel</button>
             <button id="ad-hs" type="button">Headshot win</button>
-            <button id="ad-lose" type="button" class="ghost">You lose</button>
+            <button id="ad-lose" type="button" class="ghost">Player loses</button>
             <button id="ad-reset" type="button" class="ghost">Reset</button>
           </div>
           <div class="ctl"><label for="ad-acc">Accuracy <code>hits/max(8,shots)</code> <output id="o-acc"></output></label><input id="ad-acc" type="range" min="5" max="60" value="25"></div>
@@ -903,7 +903,7 @@ tr.sel-gun td { background: var(--panel-2); }
         <div class="card">
           <h3>1v1 Duel</h3>
           <span class="pill" style="color:var(--accent)">TeamId.None · 1 Rival</span>
-          <p class="note">Head-to-head adaptive duel. First to 15 kills wins; <code>enemyBots</code> forced to 1, <code>friendlyBots = 0</code>. Bots track your individual accuracy, crouch rate, and camp timer every fight.</p>
+          <p class="note">Head-to-head adaptive duel. First to 15 kills wins; <code>enemyBots</code> forced to 1, <code>friendlyBots = 0</code>. Bots track the player's individual accuracy, crouch rate, and camp timer every fight.</p>
         </div>
         <div class="card">
           <h3>Free-For-All (FFA)</h3>
@@ -932,7 +932,7 @@ tr.sel-gun td { background: var(--panel-2); }
     </section>
 <section id="ctf" class="bb" aria-labelledby="h-ctf">
       <div class="head"><span class="num">16 · CAPTURE</span><h2 id="h-ctf">Rotating flag zones</h2><span class="src">FlagZoneController.cs · brain steps 2.5 and 6.5</span>
-        <p>Instead of static camp-friendly bases, LR2 spawns one strategic zone that rotates across the map after every capture or <b>55 s stale timeout</b> (picking the farthest non-repeating plaza). Inside the zone, <b>closer is dramatically faster</b>: standing inside the 2.6 m inner core captures at <b>2.25×</b> speed while perimeter edge-campers at 11.5 m slow to <b>0.28×</b>! Bots fan around 8 deterministic golden slots (<code>DisplayName.GetHashCode() &amp; 7</code> at 45° steps). <b>Drag the orange player dot</b> inside the zone to overpower the blue enemy bots.</p></div>
+        <p>Instead of static camp-friendly bases, LR2 spawns one strategic zone that rotates across the map after every capture or <b>55 s stale timeout</b> (picking the farthest non-repeating plaza). Inside the zone, <b>closer is dramatically faster</b>: standing inside the 2.6 m inner core captures at <b>2.25×</b> speed while perimeter edge-campers at 11.5 m slow to <b>0.28×</b>. Bots fan around 8 deterministic golden slots (<code>DisplayName.GetHashCode() &amp; 7</code> at 45° steps). <b>Drag the orange player dot</b> inside the zone to overpower the blue enemy bots.</p></div>
       <div class="instrument">
         <canvas id="cv-ctf" aria-label="Interactive Capture the Flag proximity capture simulator"></canvas>
         <div class="controls">
@@ -958,7 +958,7 @@ tr.sel-gun td { background: var(--panel-2); }
     </section>
 <section id="chat" class="bb" aria-labelledby="h-chat">
       <div class="head"><span class="num">17 · TALK</span><h2 id="h-chat">Tactical chat and squad orders</h2><span class="src">TacticalChatSystem.cs</span>
-        <p>HUD comms stay quiet at 0 alpha until combat events arrive, then fade smoothly after 7.5 s idle. Bots react to kills with <b>1.0–2.4 s simulated typing latency</b>, announce rotating CTF sectors, post TDM crossfire callouts every 22–34 s, and parse player messages on <code>[T]</code> for keywords <code>flank</code>, <code>hold</code>, <code>push</code>, or <code>flag</code> to trigger real <code>BotController.IssueDirective(...)</code> orders!</p></div>
+        <p>HUD comms stay quiet at 0 alpha until combat events arrive, then fade smoothly after 7.5 s idle. Bots react to kills with <b>1.0–2.4 s simulated typing latency</b>, announce rotating CTF sectors, post TDM crossfire callouts every 22–34 s, and parse player messages on <code>[T]</code> for keywords <code>flank</code>, <code>hold</code>, <code>push</code>, or <code>flag</code> to trigger real <code>BotController.IssueDirective(...)</code> orders.</p></div>
       <div class="instrument">
         <div class="chat-box">
           <div style="display:flex;justify-content:space-between;color:#93a4b8;font-size:11px;border-bottom:1px solid #222b36;padding-bottom:4px">
@@ -970,15 +970,15 @@ tr.sel-gun td { background: var(--panel-2); }
             <input id="chat-in" type="text" maxlength="64" placeholder="Type squad command (e.g. 'flank', 'hold', 'push flag', 'gg')...">
             <button id="chat-send" type="button">Send</button>
           </div>
-          <div style="font-size:11.5px;color:#8fa1b5" id="chat-directive">No directive issued yet. Try sending "flank" or "push flag"!</div>
+          <div style="font-size:11.5px;color:#8fa1b5" id="chat-directive">No directive issued yet. Try sending "flank" or "push flag".</div>
         </div>
         <div class="controls">
           <div style="font:600 13px/1.2 var(--label);text-transform:uppercase;letter-spacing:1px;color:var(--ink-2)">Trigger Authentic GameEvents (<code>TacticalChatSystem.cs</code>)</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-            <button id="ch-roast" type="button" class="ghost">Bot Kills You</button>
+            <button id="ch-roast" type="button" class="ghost">Bot Kills Player</button>
             <button id="ch-hs" type="button" class="ghost">Headshot Roast</button>
             <button id="ch-bvb" type="button" class="ghost">Bot vs Bot Banter</button>
-            <button id="ch-pkill" type="button" class="ghost">You Kill Bot</button>
+            <button id="ch-pkill" type="button" class="ghost">Player Kills Bot</button>
             <button id="ch-tdm" type="button" class="ghost">TDM Squad Callout</button>
             <button id="ch-flag" type="button" class="ghost">CTF FlagHq Alert</button>
           </div>
@@ -1371,35 +1371,35 @@ function moveAlong(a, speed, dt) {
 
 const SCENARIOS = [
   { id: 'duel', name: 'Spot and duel', preset: 'Regular',
-    blurb: 'You walk up the far lane and open fire. Watch the meter fill from the side, the reaction pause, one flick, then bursts with a settling aim error.',
+    blurb: 'The player walks up the far lane and opens fire. Watch the meter fill from the side, the reaction pause, one flick, then bursts with a settling aim error.',
     setup(S) { place(S.bot, 4, 12, 0); S.bot.patrol = [[16, 12], [24, 12]]; place(S.player, 37, 20.5, 180); },
     script: () => [{ say: 'Player moves up the east side.' }, { go: [30, 12], speed: 3.5 }, { fire: 4, p: 0.22 }, { wait: 0.6 }, { fire: 8, p: 0.22 }] },
   { id: 'strafe', guard: true, name: 'Counter-strafe', preset: 'Hardened',
-    blurb: 'You strafe left and right while trading shots. The bot reads your speed 125 ms late, so its misses trail behind you after each direction change.',
+    blurb: 'The player strafes left and right while trading shots. The bot reads target speed 125 ms late, so its misses trail behind the target after each direction change.',
     setup(S) { place(S.bot, 8, 13.5, 0); place(S.player, 18, 12, 180); aware(S); },
     script: () => [{ strafe: 10, amp: 1.6, period: 0.9, p: 0.05 }] },
   { id: 'lost', guard: true, name: 'Break line of sight', preset: 'Regular',
-    blurb: 'You fire, then sprint behind the north wall and wait crouched. The bot hunts your last known position, finds it empty, checks where your shots came from, and you get the first shot when it comes back into view.',
+    blurb: 'The player fires, then sprints behind the north wall and waits crouched. The bot hunts the last known position, finds it empty, checks where the shots came from, and the player gets the first shot when it comes back into view.',
     setup(S) { place(S.bot, 10, 12, 0); place(S.player, 24, 12, 180); aware(S); },
     script: () => [{ fire: 1.4, p: 0.18 }, { go: [26, 4], speed: 6.1 }, { go: [18, 3.2], speed: 3.5 }, { crouch: true }, { fire: 12, p: 0.24 }] },
   { id: 'camper', guard: true, name: 'Flank a camper', preset: 'Hardened',
-    blurb: 'You hold an angle and do not move. After 6 s of you anchored in place the bot passes its flank roll (forced here), leaves the lane and comes in from the side you are not watching.',
+    blurb: 'The player holds an angle and does not move. After 6 s anchored in place the bot passes its flank roll (forced here), leaves the lane and comes in from the side that is not being watched.',
     setup(S) { place(S.bot, 10, 12, 0); place(S.player, 30, 12, 180); S.player.crouch = true; aware(S); S.forceFlank = true; },
     script: () => [{ fire: 30, p: 0.12, cone: 35 }] },
   { id: 'retreat', guard: true, name: 'Retreat and heal', preset: 'Recruit',
-    blurb: 'You are the better shot. Below 38 % health under fire the bot breaks off to cover, waits out the 4 s regen delay, heals past 85 % and comes back to hunt you.',
+    blurb: 'The player is the better shot. Below 38 % health under fire the bot breaks off to cover, waits out the 4 s regen delay, heals past 85 % and comes back to hunt the player.',
     setup(S) { place(S.bot, 13, 12, 0); S.bot.armour = 0; place(S.player, 26, 12, 180); aware(S); },
     script: () => [{ fire: 5, p: 0.45, rate: 0.15, maxHits: 3 }, { hold: 9 }, { fire: 12, p: 0.3, rate: 0.13 }] },
   { id: 'resupply', guard: true, name: 'Armour break and resupply', preset: 'Regular',
-    blurb: 'You crack the bot’s armour and leave the area. It hunts your last position first (hunting outranks resupply), finds nothing, and only then walks to the nearest ready ammo station.',
+    blurb: 'The player cracks the bot’s armour and leaves the area. It hunts the last known position first (hunting outranks resupply), finds nothing, and only then walks to the nearest ready ammo station.',
     setup(S) { place(S.bot, 14, 12, 0); S.bot.reserve = 60; place(S.player, 26, 12, 180); aware(S); },
     script: () => [{ fire: 3, p: 0.35, maxHits: 3 }, { go: [36, 12.5], speed: 6.1 }, { leave: true }, { wait: 30 }] },
   { id: 'noise', guard: true, name: 'Investigate a shot', preset: 'Regular',
-    blurb: 'You fire out of sight on the far side. The bot hears it, walks to a fuzzy guess of where it came from, and sees you on the way.',
+    blurb: 'The player fires out of sight on the far side. The bot hears it, walks to a fuzzy guess of where it came from, and sees the player on the way.',
     setup(S) { place(S.bot, 9, 3.4, 0); S.bot.patrol = [[20, 2.6], [10, 3.6]]; place(S.player, 36.5, 21.5, 180); },
     script: () => [{ wait: 1.4 }, { shootAir: 0.7 }, { wait: 0.4 }, { fire: 14, p: 0.22 }] },
   { id: 'ctf', guard: true, name: 'Contest the flag', preset: 'Regular',
-    blurb: 'Capture the Flag. You walk into the flag zone and start capturing. Stopping a capture outranks almost everything, so the bot drops its patrol and sprints to contest.',
+    blurb: 'Capture the Flag. The player walks into the flag zone and starts capturing. Stopping a capture outranks almost everything, so the bot drops its patrol and sprints to contest.',
     setup(S) { place(S.bot, 22, 2.6, 180); S.bot.patrol = [[10, 3.6], [22, 2.6]]; place(S.player, 37, 21, 180); S.ctf = true; },
     script: () => [{ go: [20.5, 21.5], speed: 3.5 }, { capture: 16, p: 0.2 }] }
 ];
@@ -1602,7 +1602,7 @@ function perceive(S, dt) {
     if (fresh || reacquired) {
       b.reactAt = S.t + AIM.reaction(b.preset, ang, S.rng);
       b.aimErr = b.preset.initErr;
-      log(S, `${fresh ? 'Spotted' : 'Re-acquired'} you at ${dist.toFixed(0)} m, ${ang.toFixed(0)}° off its gaze${fresh ? ` (meter ${r.rate.toFixed(2)}/s)` : ''}. Reaction ${((b.reactAt - S.t) * 1000).toFixed(0)} ms.`, 'warn');
+      log(S, `${fresh ? 'Spotted' : 'Re-acquired'} target at ${dist.toFixed(0)} m, ${ang.toFixed(0)}° off its gaze${fresh ? ` (meter ${r.rate.toFixed(2)}/s)` : ''}. Reaction ${((b.reactAt - S.t) * 1000).toFixed(0)} ms.`, 'warn');
     }
     b.lastVisibleT = S.t;
   }
@@ -1637,7 +1637,7 @@ function think(S) {
         const fp = pickFlank(S);
         if (fp) {
           b.flankUntil = t + 9; b.nextFlank = t + 18; b.flankPt = fp; b.dest = fp; b.path = astar(b.x, b.y, fp[0], fp[1]);
-          log(S, 'You have camped for 6 s: flanking from the side.', 'warn');
+          log(S, 'Target camped for 6 s: flanking from the side.', 'warn');
           return setGoal(S, 'flank');
         }
       }
@@ -3174,7 +3174,7 @@ requestAnimationFrame(frame);
       $('chat-directive').textContent = 'No BotOrder parsed — social banter reply queued.';
       setTimeout(() => addChat('AI-02', '#ff6b60', 'gg, tight rounds!'), 850);
     } else {
-      $('chat-directive').textContent = 'No tactical keyword parsed — enemy trash talk queued.';
+      $('chat-directive').textContent = 'No tactical keyword parsed: enemy trash talk queued.';
       setTimeout(() => addChat('AI-02', '#ff6b60', 'talk all you want, peek mid then!'), 850);
     }
   }
@@ -3183,9 +3183,9 @@ requestAnimationFrame(frame);
 
   // ---------------- TAB 3: HOW AI BUILT LR2 & RESEARCH LAB ----------------
   const PROTOS = {
-    v1: ['Protocol v1 (11-17 12:45 — Two Agents & Unity Lock)', 'Claude Code & Gemini worked via freeform sections and a single UNITY lock line. Catches: simultaneous Unity launch at 12:50; Gemini edited RetargetProxy before reading ownership; two different tools signed "Claude" when running Claude models.'],
-    v2: ['Protocol v2 (11-17 23:25 — 3 Agents, Cross-Review & Ledgers)', 'GitHub Copilot joined as third agent. Established Name-by-Tool (not model), strict Ownership Table, Research-First specs, Handoff Protocol on token limits, and CSV attribution ledgers (`tasks.csv`, `bugs.csv`).'],
-    v3: ['Protocol v3 (11-18 00:05+ — Check-the-Check & Compile Gate)', 'Mandated: (1) QA checks must fail on known-bad baselines before counting, (2) `dotnet build` gate BEFORE saving scripts/launching Unity, (3) WIP limit 2, (4) real system-clock timestamps, (5) `AssetDatabase.DisallowAutoRefresh()` in visible runs, and (6) auto-prompt continuity across limits. On 11-18 at 19:48 only Claude Code and Gemini were still up; the board now gives Claude the hard rows and Gemini the easy ones.']
+    v1: ['Protocol v1 (11-17 12:45: Two Agents & Unity Lock)', 'Claude Code & Gemini worked via freeform sections and a single UNITY lock line. Catches: simultaneous Unity launch at 12:50; Gemini edited RetargetProxy before reading ownership; two different tools signed "Claude" when running Claude models.'],
+    v2: ['Protocol v2 (11-17 23:25: 3 Agents, Cross-Review & Ledgers)', 'GitHub Copilot joined as third agent. Established Name-by-Tool (not model), strict Ownership Table, Research-First specs, Handoff Protocol on token limits, and CSV attribution ledgers (`tasks.csv`, `bugs.csv`).'],
+    v3: ['Protocol v3 (11-18 00:05+: Check-the-Check & Compile Gate)', 'Mandated: (1) QA checks must fail on known-bad baselines before counting, (2) `dotnet build` gate BEFORE saving scripts/launching Unity, (3) WIP limit 2, (4) real system-clock timestamps, (5) `AssetDatabase.DisallowAutoRefresh()` in visible runs, and (6) auto-prompt continuity across limits. On 11-18 at 19:48 only Claude Code and Gemini were still up; the board now gives Claude the hard rows and Gemini the easy ones.']
   };
   let selProto = 'v3', agAnim = 0;
   function renderProto() {
@@ -3680,13 +3680,13 @@ requestAnimationFrame(frame);
         mk('text', { x: X1 + 10, y: y + h / 2 + 4, 'font-weight': 600 }, rsvg, `${r.c.total[1].toFixed(2)} s`);
       });
       const rec = rows[0].c, reg = rows[1].c, vet = rows[3].c;
-      const where = `${s.dist} m away and ${s.ang}° off its aim${s.moving ? ', moving' : ''}${s.fired ? ', just after you fired' : ''}${s.crouched ? ', crouched' : ''}`;
+      const where = `${s.dist} m away and ${s.ang}° off its aim${s.moving ? ', moving' : ''}${s.fired ? ', just after firing' : ''}${s.crouched ? ', crouched' : ''}`;
       $('react-sum').innerHTML =
-        `You are ${where}. A <b>Veteran</b> can shoot after about <b>${vet.total[1].toFixed(2)} s</b> (${vet.total[0].toFixed(2)} to ${vet.total[2].toFixed(2)}), ` +
+        `Target is ${where}. A <b>Veteran</b> can shoot after about <b>${vet.total[1].toFixed(2)} s</b> (${vet.total[0].toFixed(2)} to ${vet.total[2].toFixed(2)}), ` +
         `a <b>Regular</b> after <b>${reg.total[1].toFixed(2)} s</b> and a <b>Recruit</b> after <b>${rec.total[1].toFixed(2)} s</b>. ` +
         `A Regular's meter gains ${Math.round(reg.r * 10)} % per eye tick, so it fills in ${reg.n} tick${reg.n > 1 ? 's' : ''}. ` +
         (reg.flick > 0 ? `Its flick crosses ${fittsId(s).toFixed(1)} bits of Fitts difficulty in ${reg.flick.toFixed(2)} s. `
-                       : 'You are close enough to its aim that it tracks you without a flick. ') +
+                       : 'The target is close enough to its aim that it tracks without a flick. ') +
         `The angle stretches its reaction time ×${reg.e.toFixed(2)}.`;
     };
     ['re-dist', 're-ang', 're-move', 're-fired', 're-crouch'].forEach(id => { const e = $(id); if (e) e.addEventListener('input', render); });

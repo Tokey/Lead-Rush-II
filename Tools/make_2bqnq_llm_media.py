@@ -14,12 +14,14 @@ Outputs:
   - scratch bqnq_embed_data.json (for embedding into Docs/Bot/llm-architecture.html)
 """
 
+import argparse
 import glob
 import json
 import math
 import os
 import re
 import shutil
+import sys
 from collections import Counter, defaultdict
 
 import matplotlib
@@ -31,6 +33,10 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if REPO not in sys.path:
+    sys.path.insert(0, REPO)
+from Tools import clay_style  # noqa: E402
+
 BQNQ_DIR = r"H:\Unity Projects\Builds\Lead Rush 2\Data\Logs\2_bqnq"
 LLM_LOG_DIR = os.path.expanduser(r"~\AppData\LocalLow\DefaultCompany\Lead Rush II\LLM")
 SCRATCH_ANALYZER_DIR = r"C:\Users\soulr\.gemini\antigravity\brain\756ef51c-9cb8-47e2-9c41-ab2dbb5aea2c\scratch\bqnq_full_analysis"
@@ -42,9 +48,11 @@ os.makedirs(EXP_OUT, exist_ok=True)
 os.makedirs(LLM_OUT, exist_ok=True)
 
 ORDER6 = ["Human", "HumanLike", "LLM:Commander", "LLM:TacticalMicro", "LLM:AvatarPilot", "DumbRobotic"]
-LABELS6 = ["Human\n(You)", "HumanLike\n(Rule AI)", "LLM\nCommander", "LLM\nTacticalMicro", "LLM\nAvatarPilot", "DumbRobotic\n(Control)"]
-SHORT6 = ["Human (You)", "HumanLike", "LLM:Commander", "LLM:TacticalMicro", "LLM:AvatarPilot", "DumbRobotic"]
-COLORS6 = ["#2ecc71", "#3b82f6", "#a855f7", "#ec4899", "#f59e0b", "#ef4444"]
+LABELS6 = ["Human\n(Ref)", "HumanLike\n(Rule AI)", "LLM\nCommander", "LLM\nTacticalMicro", "LLM\nAvatarPilot", "DumbRobotic\n(Control)"]
+SHORT6 = ["Human (Ref)", "HumanLike", "LLM:Commander", "LLM:TacticalMicro", "LLM:AvatarPilot", "DumbRobotic"]
+_CLAY_L = clay_style.theme_tokens("light")
+_BARS_L = clay_style.bar_colors("light")
+COLORS6 = [_BARS_L[1], _BARS_L[0], _BARS_L[5], _BARS_L[4], _BARS_L[2], _CLAY_L["series"][1][0]]
 
 
 def roc_auc_score_np(y_true, y_score):
@@ -431,32 +439,22 @@ def parse_2bqnq_groq_logs():
     return out
 
 
-def setup_dark_style():
-    plt.rcParams.update({
-        "figure.facecolor": "#0f1412",
-        "axes.facecolor": "#161d1a",
-        "axes.edgecolor": "#2e3b34",
-        "axes.labelcolor": "#dce5de",
-        "text.color": "#e5ede6",
-        "xtick.color": "#aebbb2",
-        "ytick.color": "#aebbb2",
-        "grid.color": "#242f29",
-        "font.family": "DejaVu Sans",
-    })
+def setup_clay_style():
+    return clay_style.apply("light")
 
 
 def plot_summary_6way(stats6):
-    setup_dark_style()
-    fig, axes = plt.subplots(2, 2, figsize=(14.5, 9.2), dpi=150)
+    t = setup_clay_style()
+    fig, axes = plt.subplots(2, 2, figsize=(14.5, 9.2), dpi=150, facecolor=t["surface"])
     fig.subplots_adjust(hspace=0.38, wspace=0.25, top=0.86, bottom=0.10, left=0.07, right=0.97)
     fig.suptitle(
         "Session 2_bqnq: Real Player vs ALL Bot Classes (6-Group Breakdown)",
-        fontsize=17, fontweight="bold", y=0.955, color="#f2f6f2",
+        fontsize=16, fontweight="bold", y=0.955, color=t["ink"],
     )
     fig.text(
         0.5, 0.915,
         "28,774 Human alive ticks across 5 FFA matches vs HumanLike (m01), DumbRobotic (m03), AvatarPilot (m02), TacticalMicro (m04), Commander (m05)",
-        ha="center", fontsize=10.5, color="#9ab0a2",
+        ha="center", fontsize=10.0, color=t["ink2"],
     )
 
     x = np.arange(len(ORDER6))
@@ -464,94 +462,86 @@ def plot_summary_6way(stats6):
     # Panel A: Still-Hands (Zero Look %)
     ax = axes[0, 0]
     vals = [stats6[g]["zeroLookPct"] for g in ORDER6]
-    bars = ax.bar(x, vals, color=COLORS6, width=0.62, edgecolor="#0b0f0d", linewidth=1)
-    ax.set_title("A · Still-Hands Tell (% Alive Ticks With Zero Mouse Delta)", fontsize=11.5, fontweight="bold", pad=10)
-    ax.set_ylabel("Zero-Look Ticks (%)")
-    ax.set_ylim(0, 43)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
+    bars = ax.bar(x, vals, color=COLORS6, width=0.62, edgecolor=t["spine"], linewidth=0.6)
+    clay_style.style_ax(ax, "light", ylabel="Zero-Look Ticks (%)", ylim=(0, 43),
+                      panel_title="A · Still-Hands Tell (% Alive Ticks With Zero Mouse Delta)")
     ax.set_xticks(x)
     ax.set_xticklabels(LABELS6, fontsize=8.5)
     for b, v in zip(bars, vals):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.9, f"{v:.1f}%", ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax.text(b.get_x() + b.get_width() / 2, v + 0.9, f"{v:.1f}%", ha="center", va="bottom", fontsize=9, fontweight="bold", color=t["ink"])
     ax.annotate("Pre-B183 bots track\nevery frame (10x fewer gaps)", xy=(2.5, 4), xytext=(2.4, 24),
-                arrowprops=dict(arrowstyle="->", color="#aebbb2", lw=1.2), fontsize=8.5,
-                bbox=dict(boxstyle="round,pad=0.35", fc="#1c2622", ec="#3a4c42"))
+                arrowprops=dict(arrowstyle="->", color=t["ink"], lw=1.2), fontsize=8.5, color=t["ink"],
+                bbox=dict(boxstyle="round,pad=0.35", fc=t["legend_bg"], ec=t["legend_edge"]))
 
     # Panel B: Speed While Firing vs Overall Speed
     ax = axes[0, 1]
     w = 0.36
     v_all = [stats6[g]["meanSpeed"] for g in ORDER6]
     v_fire = [stats6[g]["fireSpeedMed"] for g in ORDER6]
-    b1 = ax.bar(x - w / 2, v_all, width=w, color="#4b5563", label="Mean Moving/Alive Speed (m/s)")
-    b2 = ax.bar(x + w / 2, v_fire, width=w, color=COLORS6, label="Median Speed While Firing (m/s)")
-    ax.set_title("B · Stop-to-Shoot Discipline vs Run-and-Gun Bots", fontsize=11.5, fontweight="bold", pad=10)
-    ax.set_ylabel("Speed (m/s)")
-    ax.set_ylim(0, 3.6)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
+    b1 = ax.bar(x - w / 2, v_all, width=w, color=t["muted"], edgecolor=t["spine"], linewidth=0.6, label="Mean Moving/Alive Speed (m/s)")
+    b2 = ax.bar(x + w / 2, v_fire, width=w, color=COLORS6, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1], label="Median Speed While Firing (m/s)")
+    clay_style.style_ax(ax, "light", ylabel="Speed (m/s)", ylim=(0, 3.6),
+                      panel_title="B · Stop-to-Shoot Discipline vs Run-and-Gun Bots")
     ax.set_xticks(x)
     ax.set_xticklabels(LABELS6, fontsize=8.5)
-    ax.legend(loc="upper left", fontsize=8.5, facecolor="#141a17", edgecolor="#2e3b34")
+    clay_style.style_legend(ax, "light", loc="upper left", fontsize=8.5)
     for b, v in zip(b2, v_fire):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.08, f"{v:.2f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        ax.text(b.get_x() + b.get_width() / 2, v + 0.08, f"{v:.2f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold", color=t["ink"])
 
     # Panel C: Crouch Duty vs Idle Duty
     ax = axes[1, 0]
     v_crouch = [stats6[g]["crouchPct"] for g in ORDER6]
     v_idle = [stats6[g]["idlePct"] for g in ORDER6]
-    bc = ax.bar(x - w / 2, v_crouch, width=w, color="#ec4899", label="Crouch Duty (%)")
-    bi = ax.bar(x + w / 2, v_idle, width=w, color="#8b5cf6", label="Idle <0.3 m/s Duty (%)")
-    ax.set_title("C · LLM Stance & Hold tells (Crouch Spam vs HoldPosition Freeze)", fontsize=11.5, fontweight="bold", pad=10)
-    ax.set_ylabel("% of Alive Ticks")
-    ax.set_ylim(0, 49)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
+    bc = ax.bar(x - w / 2, v_crouch, width=w, color=_BARS_L[4], edgecolor=t["spine"], linewidth=0.6, label="Crouch Duty (%)")
+    bi = ax.bar(x + w / 2, v_idle, width=w, color=_BARS_L[5], edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1], label="Idle <0.3 m/s Duty (%)")
+    clay_style.style_ax(ax, "light", ylabel="% of Alive Ticks", ylim=(0, 49),
+                      panel_title="C · LLM Stance & Hold Tells (Crouch Spam vs HoldPosition Freeze)")
     ax.set_xticks(x)
     ax.set_xticklabels(LABELS6, fontsize=8.5)
-    ax.legend(loc="upper left", fontsize=8.5, facecolor="#141a17", edgecolor="#2e3b34")
+    clay_style.style_legend(ax, "light", loc="upper left", fontsize=8.5)
     for b, v in zip(bc, v_crouch):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.7, f"{v:.1f}%", ha="center", va="bottom", fontsize=8)
+        ax.text(b.get_x() + b.get_width() / 2, v + 0.7, f"{v:.1f}%", ha="center", va="bottom", fontsize=8, color=t["ink"])
     for b, v in zip(bi, v_idle):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.7, f"{v:.1f}%", ha="center", va="bottom", fontsize=8)
+        ax.text(b.get_x() + b.get_width() / 2, v + 0.7, f"{v:.1f}%", ha="center", va="bottom", fontsize=8, color=t["ink"])
 
     # Panel D: Mean Burst Length & Off-Combat Pitch SD
     ax = axes[1, 1]
     v_burst = [stats6[g]["burstMean"] for g in ORDER6]
     v_psd = [stats6[g]["offPitchSd"] for g in ORDER6]
-    bb = ax.bar(x - w / 2, v_burst, width=w, color=COLORS6, label="Mean Burst Size (shots)")
-    bp = ax.bar(x + w / 2, v_psd, width=w, color="#eab308", label="Off-Combat Pitch SD (deg)")
-    ax.set_title("D · Burst Commitment vs Off-Combat Crosshair Rigidity", fontsize=11.5, fontweight="bold", pad=10)
-    ax.set_ylabel("Shots / Degrees")
-    ax.set_ylim(0, 17.2)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
+    bb = ax.bar(x - w / 2, v_burst, width=w, color=COLORS6, edgecolor=t["spine"], linewidth=0.6, label="Mean Burst Size (shots)")
+    bp = ax.bar(x + w / 2, v_psd, width=w, color=_BARS_L[2], edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1], label="Off-Combat Pitch SD (deg)")
+    clay_style.style_ax(ax, "light", ylabel="Shots / Degrees", ylim=(0, 17.2),
+                      panel_title="D · Burst Commitment vs Off-Combat Crosshair Rigidity")
     ax.set_xticks(x)
     ax.set_xticklabels(LABELS6, fontsize=8.5)
-    ax.legend(loc="upper right", fontsize=8.5, facecolor="#141a17", edgecolor="#2e3b34")
+    clay_style.style_legend(ax, "light", loc="upper right", fontsize=8.5)
     for b, v in zip(bb, v_burst):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.25, f"{v:.1f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+        ax.text(b.get_x() + b.get_width() / 2, v + 0.25, f"{v:.1f}", ha="center", va="bottom", fontsize=8.5, fontweight="bold", color=t["ink"])
     for b, v in zip(bp, v_psd):
-        ax.text(b.get_x() + b.get_width() / 2, v + 0.25, f"{v:.1f}°", ha="center", va="bottom", fontsize=8)
+        ax.text(b.get_x() + b.get_width() / 2, v + 0.25, f"{v:.1f}°", ha="center", va="bottom", fontsize=8, color=t["ink"])
 
     out_path = os.path.join(EXP_OUT, "bqnq_player_vs_all_bots_summary.png")
-    fig.savefig(out_path, dpi=150)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150)
     print("Wrote", out_path)
 
 
 def plot_pairwise_matrix(auc_mat, deadsector_pairs):
-    setup_dark_style()
-    fig = plt.figure(figsize=(14.5, 6.8), dpi=150)
+    t = setup_clay_style()
+    fig = plt.figure(figsize=(14.5, 6.8), dpi=150, facecolor=t["surface"])
     gs = fig.add_gridspec(1, 2, width_ratios=[1.15, 1.0], wspace=0.14, left=0.11, right=0.97, top=0.84, bottom=0.16)
     fig.suptitle(
         "Session 2_bqnq: 6×6 Pairwise C2ST Separability Matrix (How Different Are They & Why?)",
-        fontsize=15.5, fontweight="bold", y=0.94, color="#f2f6f2",
+        fontsize=15.0, fontweight="bold", y=0.94, color=t["ink"],
     )
     fig.text(
         0.5, 0.885,
         "5-Fold Logistic C2ST AUC over 2.0 s windows (0.50 = Indistinguishable · 1.00 = Completely Separable)",
-        ha="center", fontsize=10, color="#9ab0a2",
+        ha="center", fontsize=10, color=t["ink2"],
     )
 
     ax = fig.add_subplot(gs[0])
     im = ax.imshow(auc_mat, cmap="inferno", vmin=0.50, vmax=1.00)
+    clay_style.style_ax(ax, "light")
     ax.set_xticks(np.arange(len(ORDER6)))
     ax.set_yticks(np.arange(len(ORDER6)))
     ax.set_xticklabels(SHORT6, rotation=28, ha="right", fontsize=9)
@@ -559,11 +549,11 @@ def plot_pairwise_matrix(auc_mat, deadsector_pairs):
     for i in range(len(ORDER6)):
         for j in range(len(ORDER6)):
             v = auc_mat[i, j]
-            txt = "—" if i == j else f"{v:.3f}"
+            txt = "-" if i == j else f"{v:.3f}"
             col = "#111614" if v > 0.84 else "#f3f4f6"
             ax.text(j, i, txt, ha="center", va="center", color=col, fontsize=9.5, fontweight="bold")
     cbar = fig.colorbar(im, ax=ax, fraction=0.042, pad=0.03)
-    cbar.set_label("Pairwise 5-Fold C2ST AUC", fontsize=9.5)
+    cbar.set_label("Pairwise 5-Fold C2ST AUC", fontsize=9.5, color=t["ink"])
 
     ax2 = fig.add_subplot(gs[1])
     ax2.axis("off")
@@ -571,20 +561,20 @@ def plot_pairwise_matrix(auc_mat, deadsector_pairs):
     ds_auc = ds_line[0]["auc"] if ds_line else 0.738
 
     lines = [
-        ("1 · Human vs EVERY Pre-Fix Bot (AUC 0.997 – 0.999)", "#2ecc71",
-         "• Still-hands: You held zero look delta on 35.2% of ticks vs 0.3–2.9% for bots.\n"
+        ("1 · Human vs EVERY Pre-Fix Bot (AUC 0.997 – 0.999)", _BARS_L[1],
+         "• Still-hands: Human held zero look delta on 35.2% of ticks vs 0.3–2.9% for bots.\n"
          "• Pitch variety: Off-combat pitch SD 4.22° vs 1.10–1.69° (Dumb swung 8.64°).\n"
-         "• Stop-to-shoot & sprays: You stopped (0.59 m/s, 13.8-shot sprays) vs 1.54–2.03\n"
+         "• Stop-to-shoot & sprays: Human stopped (0.59 m/s, 13.8-shot sprays) vs 1.54–2.03\n"
          "  m/s & 5-shot bursts across all pre-fix bots."),
-        (f"2 · Same-Map Deadsector Check (AUC {ds_auc:.3f})", "#a855f7",
+        (f"2 · Same-Map Deadsector Check (AUC {ds_auc:.3f})", _BARS_L[5],
          "• Same map (m01 HumanLike vs m04 TacticalMicro on LR2_Deadsector):\n"
          "• Groq stance overrides spiked crouch 1.7% -> 28.2% (d = +0.91) and Hold\n"
          "  orders cut mean move speed 2.55 -> 1.65 m/s."),
-        ("3 · Within the 3 LLM Modes (AUC 0.649 – 0.890)", "#f59e0b",
+        ("3 · Within the 3 LLM Modes (AUC 0.649 – 0.890)", _BARS_L[4],
          "• Commander (0.6% crouch) vs AvatarPilot (40.6% crouch) hits AUC 0.890,\n"
          "  driven directly by 'crouch_peek' action chunks.\n"
          "• Commander freezes on HoldPosition (37.3% idle vs 22.6% in AvatarPilot)."),
-        ("4 · DumbRobotic vs Everyone (AUC 0.978 – 0.999, Rating 0)", "#ef4444",
+        ("4 · DumbRobotic vs Everyone (AUC 0.978 – 0.999, Rating 0)", t["series"][1][0],
          "• Matched K/D (1.10) only by shooting 41.3% accuracy, while 0.0% crouch,\n"
          "  0.6% sprint, 6.6% ADS, and 8.64° off-combat pitch SD exposed it at 0/100."),
     ]
@@ -592,22 +582,21 @@ def plot_pairwise_matrix(auc_mat, deadsector_pairs):
     for head, col, body in lines:
         ax2.text(0.01, y_cur, head, fontsize=10.2, fontweight="bold", color=col, va="top", transform=ax2.transAxes)
         y_cur -= 0.052
-        ax2.text(0.02, y_cur, body, fontsize=8.3, color="#d4dfd8", va="top", linespacing=1.32, transform=ax2.transAxes)
+        ax2.text(0.02, y_cur, body, fontsize=8.3, color=t["ink2"], va="top", linespacing=1.32, transform=ax2.transAxes)
         y_cur -= 0.195
 
     out_path = os.path.join(EXP_OUT, "bqnq_pairwise_divergence_matrix.png")
-    fig.savefig(out_path, dpi=150)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150)
     print("Wrote", out_path)
 
 
 def plot_groq_modes_breakdown(groq_list):
-    setup_dark_style()
-    fig, axes = plt.subplots(1, 3, figsize=(15.4, 5.2), dpi=150)
+    t = setup_clay_style()
+    fig, axes = plt.subplots(1, 3, figsize=(15.4, 5.2), dpi=150, facecolor=t["surface"])
     fig.subplots_adjust(wspace=0.28, top=0.81, bottom=0.20, left=0.06, right=0.98)
     fig.suptitle(
         "Session 2_bqnq: All 192 Live Groq Calls Logged Across the 3 Integration Modes (2026-11-29 05:44–05:55)",
-        fontsize=14, fontweight="bold", y=0.95, color="#f2f6f2",
+        fontsize=13.5, fontweight="bold", y=0.95, color=t["ink"],
     )
 
     modes = [
@@ -624,42 +613,38 @@ def plot_groq_modes_breakdown(groq_list):
     ok_v = [g["okCalls"] for g in ordered]
     r429_v = [g["http429"] for g in ordered]
     oth_v = [g["otherErr"] for g in ordered]
-    ax.bar(x, ok_v, color="#22c55e", width=0.52, label="Answered OK")
-    ax.bar(x, r429_v, bottom=ok_v, color="#eab308", width=0.52, label="HTTP 429 (8k TPM)")
-    ax.bar(x, oth_v, bottom=np.array(ok_v) + np.array(r429_v), color="#ef4444", width=0.52, label="Other Fail")
-    ax.set_title("A · Call Reliability & Groq RTT", fontsize=11, fontweight="bold", pad=10)
-    ax.set_ylabel("Requests in ~2.8 min FFA Match")
-    ax.set_ylim(0, 96)
+    ax.bar(x, ok_v, color=_BARS_L[1], width=0.52, edgecolor=t["spine"], linewidth=0.6, label="Answered OK")
+    ax.bar(x, r429_v, bottom=ok_v, color=_BARS_L[4], width=0.52, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1], label="HTTP 429 (8k TPM)")
+    ax.bar(x, oth_v, bottom=np.array(ok_v) + np.array(r429_v), color=t["series"][1][0], width=0.52, edgecolor=t["spine"], linewidth=0.6, label="Other Fail")
+    clay_style.style_ax(ax, "light", ylabel="Requests in ~2.8 min FFA Match", ylim=(0, 96),
+                      panel_title="A · Call Reliability & Groq RTT")
     ax.set_xticks(x)
     ax.set_xticklabels(modes, fontsize=8.3)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
-    ax.legend(loc="upper center", ncol=3, fontsize=7.2, frameon=True, facecolor="#141a17", edgecolor="#2e3b34")
+    clay_style.style_legend(ax, "light", loc="upper center", ncol=3, fontsize=7.0)
     for idx, g in enumerate(ordered):
-        ax.text(idx, g["totalCalls"] + 1.8, f"{g['okCalls']}/{g['totalCalls']} OK\n({g['avgRttSec']:.2f}s RTT)", ha="center", va="bottom", fontsize=8.2, fontweight="bold")
+        ax.text(idx, g["totalCalls"] + 1.8, f"{g['okCalls']}/{g['totalCalls']} OK\n({g['avgRttSec']:.2f}s RTT)", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color=t["ink"])
 
     # Panel B: Parsed Order Verbs
     ax = axes[1]
     verbs = ["hold", "attack", "flank", "retreat", "move"]
-    vcolors = ["#64748b", "#ef4444", "#a855f7", "#38bdf8", "#22c55e"]
+    vcolors = [t["muted"], t["series"][1][0], _BARS_L[5], _BARS_L[0], _BARS_L[1]]
     bottom = np.zeros(3)
     for verb, col in zip(verbs, vcolors):
         vals = np.array([g["orders"].get(verb, 0) for g in ordered], dtype=float)
-        ax.bar(x, vals, bottom=bottom, color=col, width=0.52, label=verb)
+        ax.bar(x, vals, bottom=bottom, color=col, width=0.52, edgecolor=t["spine"], linewidth=0.6, label=verb)
         bottom += vals
-    ax.set_title("B · Orders Parsed From 140-Char Logs", fontsize=11, fontweight="bold", pad=10)
-    ax.set_ylabel("Parsed Order Directives")
-    ax.set_ylim(0, 62)
+    clay_style.style_ax(ax, "light", ylabel="Parsed Order Directives", ylim=(0, 62),
+                      panel_title="B · Orders Parsed From 140-Char Logs")
     ax.set_xticks(x)
     ax.set_xticklabels(modes, fontsize=8.3)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
-    ax.legend(loc="upper left", ncol=2, fontsize=8, facecolor="#141a17", edgecolor="#2e3b34")
+    clay_style.style_legend(ax, "light", loc="upper left", ncol=2, fontsize=8)
     for idx, totv in enumerate(bottom):
-        ax.text(idx, totv + 1.2, f"{int(totv)}", ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax.text(idx, totv + 1.2, f"{int(totv)}", ha="center", va="bottom", fontsize=9, fontweight="bold", color=t["ink"])
 
     # Panel C: Micro Posture / Utility / Action Chunk Counts
     ax = axes[2]
     cats = ["stance=crouch", "utility=frag", "crouch_peek chunk", "sprint_to chunk", "hold_angle chunk"]
-    ccols = ["#ec4899", "#f97316", "#f59e0b", "#38bdf8", "#8b5cf6"]
+    ccols = [t["series"][1][0], _BARS_L[4], _BARS_L[2], _BARS_L[0], _BARS_L[5]]
     bar_w = 0.16
     for ci, (cat, col) in enumerate(zip(cats, ccols)):
         vals = []
@@ -674,18 +659,15 @@ def plot_groq_modes_breakdown(groq_list):
                 vals.append(g["chunks"].get("sprint_to", 0))
             else:
                 vals.append(g["chunks"].get("hold_angle", 0))
-        ax.bar(x + (ci - 2) * bar_w, vals, width=bar_w, color=col, label=cat)
-    ax.set_title("C · Prompt-Copied Crouch / Frag / Chunks", fontsize=11, fontweight="bold", pad=10)
-    ax.set_ylabel("Emitted Directives / Chunks")
-    ax.set_ylim(0, 56)
+        ax.bar(x + (ci - 2) * bar_w, vals, width=bar_w, color=col, edgecolor=t["spine"], linewidth=0.5, label=cat)
+    clay_style.style_ax(ax, "light", ylabel="Emitted Directives / Chunks", ylim=(0, 56),
+                      panel_title="C · Prompt-Copied Crouch / Frag / Chunks")
     ax.set_xticks(x)
     ax.set_xticklabels(modes, fontsize=8.3)
-    ax.grid(axis="y", alpha=0.5, linestyle="--")
-    ax.legend(loc="upper left", fontsize=7.8, facecolor="#141a17", edgecolor="#2e3b34")
+    clay_style.style_legend(ax, "light", loc="upper left", fontsize=7.6)
 
     out_path = os.path.join(LLM_OUT, "llm_2bqnq_groq_modes_breakdown.png")
-    fig.savefig(out_path, dpi=150)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150)
     print("Wrote", out_path)
 
 
@@ -1013,6 +995,19 @@ def copy_analyzer_pngs():
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from-embed-json", action="store_true",
+                    help="Regenerate plots from saved bqnq_embed_data.json without raw 2_bqnq CSVs")
+    args = ap.parse_args()
+    if args.from_embed_json or not os.path.isdir(BQNQ_DIR):
+        with open(SCRATCH_EMBED_JSON, encoding="utf-8") as f:
+            embed = json.load(f)
+        copy_analyzer_pngs()
+        plot_summary_6way(embed["stats6"])
+        plot_pairwise_matrix(np.asarray(embed["pairwiseMatrix"], dtype=float), embed["deadsectorSameMap"])
+        plot_groq_modes_breakdown(embed["groq2bqnq"])
+        make_3modes_command_response_gif()
+        return
     ticks, flicks, recoil, summary, ratings, match_metas = load_2bqnq()
     stats6, auc_mat, pair_details, deadsector_pairs = compute_metrics_and_pairwise(ticks, flicks, recoil, summary)
     groq_list = parse_2bqnq_groq_logs()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lead Rush II — How LLM Bots Work & Player (2_bqnq) vs All Bots Lab</title>
+<title>Lead Rush II: How LLM Bots Work & Player (2_bqnq) vs All Bots Lab</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -141,12 +141,12 @@ tr.clickrow:hover { background: var(--grid); }
   <header class="hdr">
     <div>
       <div class="eyebrow">Lead Rush II · Interactive LLM Bot Explainer, HLI Guide &amp; Session 2_bqnq Human-vs-All-Bots Lab</div>
-      <h1>How the LLM Bots Work, How HLI Works &amp; How Your Data (<code>2_bqnq</code>) Compares</h1>
+      <h1>How the LLM Bots Work, How HLI Works &amp; How Human Data (<code>2_bqnq</code>) Compares</h1>
       <p class="lead" style="margin-bottom:6px;">
-        Plain-English guide to LR2's <b>Dual-Brain LLM Architecture</b>, live synchronized animations showing exact Groq commands &amp; bot responses across all 3 integration modes, worked <b>Human-Likeness Index (HLI)</b> examples &amp; calculator, and a full quantitative comparison of <b>your real <code>2_bqnq</code> gameplay (28,774 alive / 36,525 total human ticks)</b> against every bot archetype.
+        Plain-English guide to LR2's <b>Dual-Brain LLM Architecture</b>, live synchronized animations showing exact Groq commands &amp; bot responses across all 3 integration modes, worked <b>Human-Likeness Index (HLI)</b> examples &amp; calculator, and a full quantitative comparison of <b>real <code>2_bqnq</code> human gameplay (28,774 alive / 36,525 total human ticks)</b> against every bot archetype.
       </p>
       <div class="chips">
-        <span class="chip">Your Session: <b>2_bqnq (5 FFA Matches · 50 Hz)</b></span>
+        <span class="chip">Human Session: <b>2_bqnq (5 FFA Matches · 50 Hz)</b></span>
         <span class="chip">Human HLI: <b>96.4% · K/D 1.57</b></span>
         <span class="chip">Live Groq Calls Logged: <b>192 calls in 2_bqnq</b></span>
         <span class="chip">Human vs Pre-Fix Bots AUC: <b>0.997 – 0.999</b></span>
@@ -157,7 +157,7 @@ tr.clickrow:hover { background: var(--grid); }
         <a class="toc-pill" href="#sec-theater">02 Non-LLM vs 3 LLM Modes</a>
         <a class="toc-pill" href="#sec-maneuvers">03 9 Maneuvers</a>
         <a class="toc-pill" href="#sec-hli">04 How HLI Works + Examples</a>
-        <a class="toc-pill" href="#sec-bqnq">05 Your 2_bqnq vs All Bots</a>
+        <a class="toc-pill" href="#sec-bqnq">05 Human 2_bqnq vs All Bots</a>
       </nav>
     </div>
     <button id="themeBtn" type="button">Toggle Light / Dark</button>
@@ -166,20 +166,20 @@ tr.clickrow:hover { background: var(--grid); }
   <!-- SECTION 00: 30-SECOND PLAIN-ENGLISH OVERVIEW -->
   <section id="sec-overview">
     <div class="eyebrow">00 · 30-Second Plain-English Guide</div>
-    <h2>The Core Idea: Coach on a Radio + 60 FPS Soldier</h2>
+    <h2>The Core Idea: Coach on a Radio + 60 f/s Soldier</h2>
     <p class="lead">
-      A cloud LLM (Groq) takes <b>0.33 to 0.45 seconds</b> to reply (20–27 frames at 60 FPS). If a bot stopped and waited for Groq before aiming or sidestepping, it would stand frozen and die every fight. Instead, Lead Rush II splits every LLM bot into <b>two synchronized brains</b> — and lets you play against four distinct bot classes in <b>COMBAT LOBBY (SKIRMISH | EXPERIMENTS)</b>:
+      A cloud LLM (Groq) takes <b>0.33 to 0.45 seconds</b> to reply (20–27 frames at 60 f/s). If a bot stopped and waited for Groq before aiming or sidestepping, it would stand frozen and die every fight. Instead, Lead Rush II splits every LLM bot into <b>two synchronized brains</b> and lets players fight four distinct bot classes in <b>COMBAT LOBBY (SKIRMISH | EXPERIMENTS)</b>:
     </p>
     <div class="grid4">
       <div class="panel">
-        <span class="card-tag" style="color:var(--good)">You · Human (2_bqnq Baseline)</span>
+        <span class="card-tag" style="color:var(--good)">Human Baseline (2_bqnq)</span>
         <h3>35.2% Still Hands · 13.8-Shot Sprays</h3>
-        <p style="font-size:13px;color:var(--muted);margin:6px 0 0;">From 28,774 alive ticks: you rest your mouse on <b>35.2%</b> of ticks, stop moving before spraying (<b>0.59 m/s</b> while firing), enter ADS fast (<b>0.15 s</b> before shot), vary pitch (SD <b>4.22°</b>), and commit to <b>13.8-shot</b> sprays.</p>
+        <p style="font-size:13px;color:var(--muted);margin:6px 0 0;">From 28,774 alive ticks: the human rested the mouse on <b>35.2%</b> of ticks, stopped moving before spraying (<b>0.59 m/s</b> while firing), entered ADS fast (<b>0.15 s</b> before shot), varied pitch (SD <b>4.22°</b>), and committed to <b>13.8-shot</b> sprays.</p>
       </div>
       <div class="panel">
         <span class="card-tag" style="color:var(--bot)">1 · HumanLike [Local Rule AI]</span>
         <h3>60 Hz Reflex + Tactical C# Brain</h3>
-        <p style="font-size:13px;color:var(--muted);margin:6px 0 0;">Zero internet calls. Runs Fitts flicks, 125–200 ms velocity lag, ADAD strafing, cover retreats, and flanks locally. In <code>2_bqnq</code> (pre-<code>B183</code> fit), rated <b>68/100</b> (HLI <b>60.8%</b>); <code>B183</code> updated it toward your <code>2_bqnq</code> habits.</p>
+        <p style="font-size:13px;color:var(--muted);margin:6px 0 0;">Zero internet calls. Runs Fitts flicks, 125–200 ms velocity lag, ADAD strafing, cover retreats, and flanks locally. In <code>2_bqnq</code> (pre-<code>B183</code> fit), rated <b>68/100</b> (HLI <b>60.8%</b>); <code>B183</code> updated it toward <code>2_bqnq</code> human habits.</p>
       </div>
       <div class="panel">
         <span class="card-tag" style="color:var(--purple)">2 · LLM Enhanced [3 Modes]</span>
@@ -296,9 +296,9 @@ tr.clickrow:hover { background: var(--grid); }
 
   <!-- SECTION 03: 9 INDIVIDUAL TACTICAL MANEUVER GLOSSARY -->
   <section id="sec-maneuvers">
-    <div class="eyebrow">03 · 60 FPS Visual Glossary — 9 Tactical Maneuvers</div>
+    <div class="eyebrow">03 · 60 f/s Visual Glossary · 9 Tactical Maneuvers</div>
     <h2>What Do All Those Shooter &amp; LLM Terms Actually Look Like?</h2>
-    <p class="lead">Every maneuver below animates with live keyboard/mouse keycaps so you can see exactly what <code>BotController</code> executes when System 1 or an LLM order triggers it.</p>
+    <p class="lead">Every maneuver below animates with live keyboard/mouse keycaps so readers can see exactly what <code>BotController</code> executes when System 1 or an LLM order triggers it.</p>
     <div class="controls">
       <button type="button" id="manPlayBtn" aria-pressed="true">Pause Maneuvers</button>
       <button type="button" class="spd-btn" data-spd="0.5" aria-pressed="false">0.5× Slow-Mo</button>
@@ -309,21 +309,21 @@ tr.clickrow:hover { background: var(--grid); }
 
   <!-- SECTION 04: HOW HLI WORKS (FORMULA, 5 PILLARS, WORKED 2_BQNQ EXAMPLES & SANDBOX) -->
   <section id="sec-hli">
-    <div class="eyebrow">04 · How the Human-Likeness Index (HLI) Works — Step-by-Step With Real Examples</div>
-    <h2>Why K/D Alone Lies — And How HLI Measures Human Play (0–100%)</h2>
+    <div class="eyebrow">04 · How the Human-Likeness Index (HLI) Works · Step-by-Step With Real Examples</div>
+    <h2>Why K/D Alone Lies, and How HLI Measures Human Play (0–100%)</h2>
     <p class="lead">
-      In <code>2_bqnq</code>, the mechanical control <b>DumbRobotic</b> posted a better K/D (<b>1.10</b>) and higher accuracy (<b>41.3%</b>) than any human-style bot — yet you rated it <b>0/100</b> blindly, while rating <b>HumanLike</b> <b>68/100</b> (<code>0.97</code> K/D). Scoreboard stats cannot see <i>how</i> a bot moves, flicks, pulls down recoil, or reacts. <code>Tools/analyze_experiment_session.py</code> solves this by scoring 5 behavioral pillars against your telemetry, benchmarked against the <b>50% BotPrize Turing Bar</b>:
+      In <code>2_bqnq</code>, the mechanical control <b>DumbRobotic</b> posted a better K/D (<b>1.10</b>) and higher accuracy (<b>41.3%</b>) than any human-style bot, yet the human judge rated it <b>0/100</b> blindly, while rating <b>HumanLike</b> <b>68/100</b> (<code>0.97</code> K/D). Scoreboard stats cannot see <i>how</i> a bot moves, flicks, pulls down recoil, or reacts. <code>Tools/analyze_experiment_session.py</code> solves this by scoring 5 behavioral pillars against human telemetry, benchmarked against the <b>50% BotPrize Turing Bar</b>:
     </p>
     <div class="formula-box">
       <b>HLI(Q &#x2225; P)</b> = <b>0.20</b>&middot;S<sub>move</sub> + <b>0.25</b>&middot;S<sub>aim</sub> + <b>0.15</b>&middot;S<sub>recoil</sub> + <b>0.15</b>&middot;S<sub>timing</sub> + <b>0.25</b>&middot;S<sub>C2ST</sub>
-      <span style="display:block;color:var(--muted);font-size:12px;margin-top:4px;">Every pillar runs 0–100%. From your real <code>2_bqnq</code> telemetry: analyzer split-half ceiling is <b>96.4%</b> (pure-data odd-vs-even without self-jitter constants is <b>92.6%</b>; true match-to-match same-map ceiling on Deadsector <code>m01 vs m04</code> is <b>68.8%</b>).</span>
+      <span style="display:block;color:var(--muted);font-size:12px;margin-top:4px;">Every pillar runs 0–100%. From real <code>2_bqnq</code> telemetry: analyzer split-half ceiling is <b>96.4%</b> (pure-data odd-vs-even without self-jitter constants is <b>92.6%</b>; true match-to-match same-map ceiling on Deadsector <code>m01 vs m04</code> is <b>68.8%</b>).</span>
     </div>
 
     <div class="grid4" style="margin-top:12px;">
       <div class="panel">
         <span class="card-tag" style="color:var(--bot)">1 · Move (20%)</span>
         <h3>Same-Map Paths + Speed</h3>
-        <p style="font-size:12.5px;color:var(--muted);margin:6px 0 0;"><code>S<sub>move</sub> = 60&middot;e<sup>-SWD/0.18</sup> + 40&middot;(1-JSD<sub>spd</sub>)</code><br>Imagine your map footprint as a pile of sand and the bot's as another: <b>SWD</b> (36 slices) measures minimum normalized effort to reshape one pile into the other per map; <b>JSD</b> checks sprint/walk/idle speed mix across <code>0–8 m/s</code>.</p>
+        <p style="font-size:12.5px;color:var(--muted);margin:6px 0 0;"><code>S<sub>move</sub> = 60&middot;e<sup>-SWD/0.18</sup> + 40&middot;(1-JSD<sub>spd</sub>)</code><br>Imagine the human map footprint as a pile of sand and the bot's as another: <b>SWD</b> (36 slices) measures minimum normalized effort to reshape one pile into the other per map; <b>JSD</b> checks sprint/walk/idle speed mix across <code>0–8 m/s</code>.</p>
       </div>
       <div class="panel">
         <span class="card-tag" style="color:var(--accent)">2 · Aim &amp; Flick (25%)</span>
@@ -333,7 +333,7 @@ tr.clickrow:hover { background: var(--grid); }
       <div class="panel">
         <span class="card-tag" style="color:var(--good)">3 · Recoil &amp; Burst (15%)</span>
         <h3>Pull-Down + Spray Length</h3>
-        <p style="font-size:12.5px;color:var(--muted);margin:6px 0 0;"><code>S<sub>recoil</sub> = 55&middot;e<sup>-|pull-pull<sub>ref</sub>|/0.25</sup> + 45&middot;(1-JSD<sub>burst</sub>)</code><br>Compares downward mouse pull on shots &ge;2 (your mean <code>0.3419&deg;</code>/shot) and burst depth histogram (<code>1..15</code>). Robotic <code>0.7303&deg;</code> snap-correction loses nearly half this pillar.</p>
+        <p style="font-size:12.5px;color:var(--muted);margin:6px 0 0;"><code>S<sub>recoil</sub> = 55&middot;e<sup>-|pull-pull<sub>ref</sub>|/0.25</sup> + 45&middot;(1-JSD<sub>burst</sub>)</code><br>Compares downward mouse pull on shots &ge;2 (human mean <code>0.3419&deg;</code>/shot) and burst depth histogram (<code>1..15</code>). Robotic <code>0.7303&deg;</code> snap-correction loses nearly half this pillar.</p>
       </div>
       <div class="panel">
         <span class="card-tag" style="color:var(--purple)">4 · Timing (15%) &amp; 5 · C2ST (25%)</span>
@@ -348,7 +348,7 @@ tr.clickrow:hover { background: var(--grid); }
         <h3 style="margin-bottom:8px;">Click Any Group to Trace the Exact Math</h3>
         <div class="controls" id="hliExBtns" style="margin-bottom:10px;">
           <button type="button" class="hli-ex-btn" data-grp="Human" aria-pressed="false">Analyzer Ceiling (96.4%)</button>
-          <button type="button" class="hli-ex-btn" data-grp="SelfSameMap" aria-pressed="false">Your Same-Map Self (68.8%)</button>
+          <button type="button" class="hli-ex-btn" data-grp="SelfSameMap" aria-pressed="false">Human Same-Map Self (68.8%)</button>
           <button type="button" class="hli-ex-btn" data-grp="HumanLike" aria-pressed="true">HumanLike (60.8%)</button>
           <button type="button" class="hli-ex-btn" data-grp="LlmEnhanced" aria-pressed="false">LlmEnhanced (54.9%)</button>
           <button type="button" class="hli-ex-btn" data-grp="DumbRobotic" aria-pressed="false">DumbRobotic (46.7%)</button>
@@ -396,8 +396,8 @@ tr.clickrow:hover { background: var(--grid); }
 
   <!-- SECTION 05: 2_BQNQ REAL PLAYER VS ALL BOTS COMPARISON -->
   <section id="sec-bqnq">
-    <div class="eyebrow">05 · Your Session <code>2_bqnq</code> vs ALL Bot Classes (6-Group + 6&times;6 Pairwise Audit)</div>
-    <h2>How Different Is Every Bot From You — And From Each Other — And Why?</h2>
+    <div class="eyebrow">05 · Human Session <code>2_bqnq</code> vs ALL Bot Classes (6-Group + 6&times;6 Pairwise Audit)</div>
+    <h2>How Different Is Every Bot From Humans and From Each Other?</h2>
     <p class="lead">Measured directly across all 5 FFA matches in <code>Data/Logs/2_bqnq</code> (<code>m01</code> Deadsector <code>HumanLike</code>, <code>m02</code> TestRange <code>AvatarPilot</code>, <code>m03</code> Saltworks <code>DumbRobotic</code>, <code>m04</code> Deadsector <code>TacticalMicro</code>, <code>m05</code> Foundry <code>Commander</code>) + all 9 local Groq JSONL logs (<code>192</code> API requests).</p>
 
     <!-- 5A. 4-Way HLI Scorecards -->
@@ -406,7 +406,7 @@ tr.clickrow:hover { background: var(--grid); }
     <!-- 5B. Full 6-Group Comparison Table + Bar Switcher -->
     <div class="grid2eq">
       <div class="panel">
-        <div class="eyebrow" style="margin-bottom:4px;">5B · Full 6-Group Telemetry Table (Your Data vs Every Bot Variant)</div>
+        <div class="eyebrow" style="margin-bottom:4px;">5B · Full 6-Group Telemetry Table (Human Data vs Every Bot Variant)</div>
         <h3 style="margin-bottom:8px;">All 6 Classes Side-by-Side</h3>
         <div class="scroll">
           <table id="stats6Table">
@@ -452,11 +452,11 @@ tr.clickrow:hover { background: var(--grid); }
         <div class="eyebrow" style="margin-bottom:4px;">5C · Interactive 6&times;6 Pairwise 13-Feature Diagnostic C2ST Matrix</div>
         <h3 style="margin-bottom:8px;">Click Any Pair to Inspect AUC, Effect Sizes (d) &amp; Root Cause</h3>
         <div class="controls" style="margin-bottom:8px;">
-          <button type="button" class="qp-btn" data-pair="Human|HumanLike">You vs HumanLike</button>
-          <button type="button" class="qp-btn" data-pair="Human|LLM:AvatarPilot">You vs AvatarPilot</button>
+          <button type="button" class="qp-btn" data-pair="Human|HumanLike">Human vs HumanLike</button>
+          <button type="button" class="qp-btn" data-pair="Human|LLM:AvatarPilot">Human vs AvatarPilot</button>
           <button type="button" class="qp-btn" data-pair="HumanLike|LLM:TacticalMicro">Same-Map Deadsector (m01 vs m04)</button>
           <button type="button" class="qp-btn" data-pair="LLM:Commander|LLM:AvatarPilot">Commander vs AvatarPilot</button>
-          <button type="button" class="qp-btn" data-pair="Human|DumbRobotic">You vs DumbRobotic</button>
+          <button type="button" class="qp-btn" data-pair="Human|DumbRobotic">Human vs DumbRobotic</button>
         </div>
         <div class="scroll">
           <table class="mat-table" id="pairMatrixTable"></table>
@@ -468,8 +468,8 @@ tr.clickrow:hover { background: var(--grid); }
     <!-- 5D. Real 2_bqnq 4-Way Movement & Aim/Miss Heatmaps + Recoil -->
     <div class="panel">
       <div class="eyebrow" style="margin-bottom:4px;">5D · Normalized Spatial Movement Heatmaps (All 5 Matches in <code>2_bqnq</code>)</div>
-      <h3 style="margin-bottom:6px;">Where You vs Each Bot Class Spent Time</h3>
-      <p class="man-explain" style="margin-bottom:10px;">Normalized per-match <code>[0..1] &times; [0..1]</code> arena space (brighter amber = higher occupancy). You traverse outer flank lanes (<code>0.15–0.85</code>); <code>DumbRobotic</code> packs narrowly down central patrol/hunt lanes.</p>
+      <h3 style="margin-bottom:6px;">Where Human Play vs Each Bot Class Spent Time</h3>
+      <p class="man-explain" style="margin-bottom:10px;">Normalized per-match <code>[0..1] &times; [0..1]</code> arena space (brighter amber = higher occupancy). Human play traverses outer flank lanes (<code>0.15–0.85</code>); <code>DumbRobotic</code> packs narrowly down central patrol/hunt lanes.</p>
       <div class="grid4" id="moveHeatmapRow"></div>
     </div>
 
@@ -493,7 +493,7 @@ tr.clickrow:hover { background: var(--grid); }
         <h3 style="margin-bottom:8px;">Shots 1–10 Across Bursts (<code>2_bqnq</code> Real Data)</h3>
         <canvas id="recoilCanvas" width="640" height="285"></canvas>
         <div class="tip-box" style="margin-top:8px;">
-          <b>What your data reveals:</b> You pull down steadily open-loop after ~<code>0.16–0.18 s</code> (<code>adsGain = 0.87</code>) and stay in sprays for <code>13.8</code> rounds (<code>66%</code> &ge; 10 shots). Pre-fix <code>HumanLike</code> / <code>LLM</code> cut off sprays at <code>4.9–5.7</code> shots, while <code>DumbRobotic</code> snapped mechanically (<code>0.95</code> gain, <code>0.05 s</code> lag).
+          <b>What the human data reveals:</b> The player pulls down steadily open-loop after ~<code>0.16–0.18 s</code> (<code>adsGain = 0.87</code>) and stays in sprays for <code>13.8</code> rounds (<code>66%</code> &ge; 10 shots). Pre-fix <code>HumanLike</code> / <code>LLM</code> cut off sprays at <code>4.9–5.7</code> shots, while <code>DumbRobotic</code> snapped mechanically (<code>0.95</code> gain, <code>0.05 s</code> lag).
         </div>
       </div>
       <div class="panel">
@@ -4243,22 +4243,22 @@ document.getElementById("themeBtn").onclick = () => {
 
 // ---------------- SECTION 01: 5-STEP TURN & MODE EXPLORER ----------------
 const TURN_STEPS = [
-  { title: "Step 1 · BuildState() — Fog-of-War Snapshot (~500–650 tokens)",
+  { title: "Step 1 · BuildState() · Fog-of-War Snapshot (~500–650 tokens)",
     body: "LLMCommander serializes friendly HP, armour, ammo %, current goal, NavMesh bounds, CTF flagZone, and ONLY enemies seen by at least one teammate within the last 20 s (`seenAgo`, `by`). Zero wallhack coordinates are ever included." },
-  { title: "Step 2 · GroqClient.Chat() — Non-Blocking HTTPS Call",
-    body: "UnityWebRequest sends asynchronously with >=2.5 s global spacing, 15 s timeout, JSON object mode, and `reasoning_effort:\"low\"` (added 11-26 so `gpt-oss-20b` doesn't exhaust 700 tokens thinking). HTTP 429 honors Retry-After cleanly." },
-  { title: "Step 3 · Issue() — Fair-Play & NavMesh Validation",
-    body: "Before an order reaches any bot, `LLMCommander.Issue` verifies the target ID was actually spotted in `_known` and projects `(x, z)` onto the NavMesh (`SamplePosition`). Any stale `attack` becomes `MoveTo lastKnown` — zero wallhacks." },
-  { title: "Step 4 · TacticalBotBrain.Think() — Priority Waterfall",
+  { title: "Step 2 · GroqClient.Chat() · Non-Blocking HTTPS Call",
+    body: "UnityWebRequest sends asynchronously with >=2.5 s global spacing, 15 s timeout, JSON object mode, and `reasoning_effort:\"low\"` (added 11-26 so `gpt-oss-20b` does not exhaust 700 tokens thinking). HTTP 429 honors Retry-After cleanly." },
+  { title: "Step 3 · Issue() · Fair-Play & NavMesh Validation",
+    body: "Before an order reaches any bot, `LLMCommander.Issue` verifies the target ID was actually spotted in `_known` and projects `(x, z)` onto the NavMesh (`SamplePosition`). Any stale `attack` becomes `MoveTo lastKnown`, giving zero wallhacks." },
+  { title: "Step 4 · TacticalBotBrain.Think() · Priority Waterfall",
     body: "Step 3 applies the LLM directive (`duration = 1.6 × Interval`) plus `stance/peek/burst/utility`. Emergency self-heal retreats (<38% HP) and urgent CTF flag contests (Step 2.5) still outrank stale LLM orders automatically." },
-  { title: "Step 5 · BotController — 60 Hz Motor & Aim Execution",
+  { title: "Step 5 · BotController · 60 Hz Motor & Aim Execution",
     body: "`TryGetActiveMicroStep()` advances Avatar Pilot timed chunks (`sprint_to -> crouch_peek`), peek styles modulate ADAD strafing, and local System 1 Fitts/Balabit mouse aiming & recoil control run every frame even during API delays." }
 ];
 
 const MODES = [
   { title:"Mode 0 · Off (Pure Local C#)", desc:"Everything runs locally at 4 Hz (TacticalBotBrain) and 60 Hz (BotController). Zero Groq calls.",
     kv:{"API Cadence":"0 calls/match","LLM Fields":"None","Crouch in 2_bqnq":"1.7% (HumanLike)","Idle in 2_bqnq":"11.4%"},
-    json:'// No Groq JSON — pure C# utility:\nPatrol -> Spot -> Flank / Engage / Resupply' },
+    json:'// No Groq JSON, pure C# utility:\nPatrol -> Spot -> Flank / Engage / Resupply' },
   { title:"Mode 1 · Commander [Macro] (m05 Foundry)", desc:"Groq assigns high-level team/bot map intent (hold, move, attack, flank, retreat, regroup, free) every 8–12 s. Aiming, stances, and bursts stay 100% System 1.",
     kv:{"2_bqnq Calls":"48/60 OK (80.0%) · 0.33 s RTT","Blind Rating":"61 / 100","Crouch / Idle":"0.6% crouch · 37.3% idle","Main Tell":"Long HoldPosition pauses"},
     json:'{"plan":"Flank the enemy and engage",\n "orders":[{"bot":"A1","order":"flank",\n   "x":12,"z":-30,"target":"E2"}]}' },
@@ -4446,7 +4446,7 @@ const THEATER_PRESETS = {
   3: [
     {
       label: "m02 · Sprint -> Crouch Peek Chunks",
-      why: "Differs from Non-LLM: Groq scripts a timed multi-step maneuver (`actions[0..1]`), played by `TryGetActiveMicroStep()` at 60 Hz between API replies — causing `36 crouch_peek` bursts & `40.6%` crouch in `m02`.",
+      why: "Differs from Non-LLM: Groq scripts a timed multi-step maneuver (`actions[0..1]`), played by `TryGetActiveMicroStep()` at 60 Hz between API replies, causing `36 crouch_peek` bursts & `40.6%` crouch in `m02`.",
       stages: ["1. ↑ SENT JSON", "2. ⚡ GROQ 8B", "3. ↓ RECV CHUNKS", "4. ▶ 60Hz STEP"],
       topTitle: "↑ SENT TO GROQ · BuildState() (5.5 s Fast Loop)",
       topCls: "sent",
@@ -4700,15 +4700,15 @@ function drawTheaterFrame(m, t){
 const MANEUVERS = [
   { id:"adad", name:"ADAD Strafe", code:"BotController.UpdateCombatInputs",
     what:"Rapidly alternating A (left) and D (right) while firing at an enemy.",
-    why:"Opponents track sideways speed ~125–200 ms late, forcing their bullets behind your strafe flips.",
+    why:"Opponents track sideways speed ~125–200 ms late, forcing their bullets behind the strafe flips.",
     keys:["A","D","RMB","LMB"] },
   { id:"jiggle", name:"Jiggle Peek", code:"BotPeekStyle.Jiggle",
     what:"Stepping past a wall edge for 0.25–0.45 s then snapping straight back.",
-    why:"Baits enemy shots and checks sightlines without exposing your hitbox long enough to die.",
+    why:"Baits enemy shots and checks sightlines without exposing the hitbox long enough to die.",
     keys:["A","D","Shift"] },
   { id:"crouch", name:"Crouch Peek", code:"BotStanceOrder.Crouch",
-    what:"Dropping into crouch right as you step into an enemy angle.",
-    why:"Lowers head height (~1.65 m -> ~1.1 m) under pre-aimed shots; over-used in LLM m02/m04!",
+    what:"Dropping into crouch right as a player steps into an enemy angle.",
+    why:"Lowers head height (~1.65 m -> ~1.1 m) under pre-aimed shots; over-used in LLM m02/m04.",
     keys:["Ctrl","A","RMB","LMB"] },
   { id:"wide", name:"Wide Swing", code:"BotPeekStyle.WideSwing",
     what:"Fast wide strafe 2–3 m out past cover with full lateral momentum.",
@@ -4724,7 +4724,7 @@ const MANEUVERS = [
     keys:["W","Shift","Q/E"] },
   { id:"suppress", name:"Suppress / Pre-Fire", code:"_flickPreFire + FullAuto",
     what:"Firing rounds just before or at the cover edge where an enemy ducked.",
-    why:"Pins hurt enemies in cover or catches re-peeks walking directly into your stream.",
+    why:"Pins hurt enemies in cover or catches re-peeks walking directly into incoming fire.",
     keys:["RMB","LMB","A"] },
   { id:"fallback", name:"Fall Back & Safe Reload", code:"BotGoal.TakeCover + FallBackReload",
     what:"Breaking LOS behind cover before hitting R when low on ammo or armour.",
@@ -4732,7 +4732,7 @@ const MANEUVERS = [
     keys:["S","Ctrl","R"] },
   { id:"frag", name:"Frag Flush", code:"BotUtilityAction.ThrowFrag",
     what:"Banking a timed frag grenade at an anchored enemy's last-known pocket.",
-    why:"Forces campers off strong angles into your crosshair (used 21× by TacticalMicro in m04).",
+    why:"Forces campers off strong angles into the crosshair (used 21x by TacticalMicro in m04).",
     keys:["G","RMB","LMB"] }
 ];
 
@@ -4843,7 +4843,7 @@ function renderHli4Cards(){
     const pass = h.hli >= 50;
     return `<div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
-        <h3 style="color:var(${colorVar4[name]})">${name==="Human"?"Human (You)":name}</h3>
+        <h3 style="color:var(${colorVar4[name]})">${name==="Human"?"Human (Baseline)":name}</h3>
         <span class="badge ${pass?"win":"loss"}">${ratingsMap[name]}</span>
       </div>
       <div style="font-family:var(--display);font-size:32px;font-weight:700;margin:4px 0;">${h.hli.toFixed(1)}% <span class="mono" style="color:var(--muted);">HLI · K/D ${m.kd.toFixed(2)} · Acc ${m.acc.toFixed(1)}%</span></div>
@@ -4870,7 +4870,7 @@ function renderStats6Table(){
   document.querySelector("#stats6Table tbody").innerHTML = ORDER6.map(g => {
     const s = STATS6[g], [mp, rt] = mapInfo[g];
     return `<tr>
-      <td><b style="color:var(${COLOR_VAR6[g]})">${g==="Human"?"Human (You)":g}</b><br><span class="mono" style="color:var(--muted);">${mp}</span></td>
+      <td><b style="color:var(${COLOR_VAR6[g]})">${g==="Human"?"Human (Baseline)":g}</b><br><span class="mono" style="color:var(--muted);">${mp}</span></td>
       <td class="num">${rt}</td>
       <td class="num">${s.kd.toFixed(2)}</td>
       <td class="num">${s.accPct.toFixed(1)}%</td>
@@ -4886,19 +4886,19 @@ function renderStats6Table(){
 
 const METRIC_META = {
   zeroLookPct: { title: "Still-Hands Tell: % Alive Ticks With Zero Mouse Delta", max: 40, unit: "%",
-    why: "#1 tell in 2_bqnq (Cohen's d = -2.86 to -3.15): you rested your mouse on 35.2% of alive ticks, while pre-fix bots ran a smoothing spring every frame (2.6–2.9% HL/LLM, 0.3% Dumb). B183 fixed this in BotController." },
+    why: "#1 tell in 2_bqnq (Cohen's d = -2.86 to -3.15): the human rested the mouse on 35.2% of alive ticks, while pre-fix bots ran a smoothing spring every frame (2.6–2.9% HL/LLM, 0.3% Dumb). B183 fixed this in BotController." },
   fireSpeedMed: { title: "Median Movement Speed While Firing (m/s)", max: 2.5, unit: " m/s",
-    why: "You brake to shoot (0.59 m/s median, 42% stopped), whereas pre-fix HumanLike (1.72), LLM (1.54–1.72), and DumbRobotic (2.03) kept strafing at full speed while spraying." },
+    why: "The human brakes to shoot (0.59 m/s median, 42% stopped), whereas pre-fix HumanLike (1.72), LLM (1.54–1.72), and DumbRobotic (2.03) kept strafing at full speed while spraying." },
   crouchPct: { title: "Crouch Duty (% Alive Ticks)", max: 45, unit: "%",
-    why: "You only crouched 0.9% of ticks (brief slides). TacticalMicro (28.2%) and AvatarPilot (40.6%) over-used crouch because Groq copied `stance:crouch` and `crouch_peek` examples literally." },
+    why: "The human only crouched 0.9% of ticks (brief slides). TacticalMicro (28.2%) and AvatarPilot (40.6%) over-used crouch because Groq copied `stance:crouch` and `crouch_peek` examples literally." },
   idlePct: { title: "Idle Duty (% Alive Ticks Under 0.3 m/s)", max: 45, unit: "%",
-    why: "Commander's `HoldPosition` macro orders caused bots to camp static corners up to 16.9 s (37.3% idle vs your 21.0% brief stops and HumanLike 11.4%)." },
+    why: "Commander's `HoldPosition` macro orders caused bots to camp static corners up to 16.9 s (37.3% idle vs 21.0% brief human stops and HumanLike 11.4%)." },
   burstMean: { title: "Mean Burst Length (Shots per Trigger Pull)", max: 16, unit: " shots",
-    why: "You sprayed 13.8 rounds per burst (66% >= 10 shots). Pre-fix bots stopped after 4.9–5.7 rounds; B183 increased HumanLike/HumanFitted burst lengths accordingly." },
+    why: "The human sprayed 13.8 rounds per burst (66% >= 10 shots). Pre-fix bots stopped after 4.9–5.7 rounds; B183 increased HumanLike/HumanFitted burst lengths accordingly." },
   offPitchSd: { title: "Off-Combat Pitch Standard Deviation (deg)", max: 10, unit: "°",
-    why: "You scan high/low naturally (SD 4.22°). HumanLike & LLM bots kept a stiff horizon angle (1.10–1.69° SD), while DumbRobotic snapped wildly up/down on terrain (8.64° SD)." },
+    why: "The human scans high/low naturally (SD 4.22°). HumanLike & LLM bots kept a stiff horizon angle (1.10–1.69° SD), while DumbRobotic snapped wildly up/down on terrain (8.64° SD)." },
   adsPct: { title: "ADS Duty (% Alive Ticks)", max: 55, unit: "%",
-    why: "You raised sights right before shooting (`0.15 s` lead, 32.4% overall); LLM bots held ADS preemptively (39–45%); DumbRobotic hip-fired below 12 m (only 6.6% ADS overall)." }
+    why: "The human raised sights right before shooting (`0.15 s` lead, 32.4% overall); LLM bots held ADS preemptively (39–45%); DumbRobotic hip-fired below 12 m (only 6.6% ADS overall)." }
 };
 
 function renderMetricBars(){
@@ -4909,7 +4909,7 @@ function renderMetricBars(){
     const val = STATS6[g][selectedMetricKey];
     const pct = Math.min(100, Math.max(2, (val / meta.max) * 100));
     return `<div class="bar-row">
-      <span class="mono" style="color:var(${COLOR_VAR6[g]})">${g==="Human"?"Human (You)":g.replace("LLM:","")}</span>
+      <span class="mono" style="color:var(${COLOR_VAR6[g]})">${g==="Human"?"Human (Baseline)":g.replace("LLM:","")}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:var(${COLOR_VAR6[g]})"></div></div>
       <span class="mono num">${typeof val==="number"?val.toFixed(selectedMetricKey==="fireSpeedMed"||selectedMetricKey==="offPitchSd"?2:1):val}${meta.unit}</span>
     </div>`;
@@ -4927,7 +4927,7 @@ function lookupPair(a, b){
 
 function renderPairMatrix(){
   const mat = BQNQ.pairwiseMatrix;
-  const shortLbl = {"Human":"You","HumanLike":"HumanLike","LLM:Commander":"Cmd (m05)","LLM:TacticalMicro":"Micro (m04)","LLM:AvatarPilot":"Pilot (m02)","DumbRobotic":"Dumb"};
+  const shortLbl = {"Human":"Human","HumanLike":"HumanLike","LLM:Commander":"Cmd (m05)","LLM:TacticalMicro":"Micro (m04)","LLM:AvatarPilot":"Pilot (m02)","DumbRobotic":"Dumb"};
   let h = `<thead><tr><th>Class</th>${ORDER6.map(g=>`<th class="num" style="text-align:center">${shortLbl[g]}</th>`).join("")}</tr></thead><tbody>`;
   ORDER6.forEach((ra, i) => {
     h += `<tr><td style="font-weight:600;color:var(${COLOR_VAR6[ra]})">${LABELS6[ra]}</td>`;
@@ -4996,7 +4996,7 @@ function renderMoveHeatmaps(){
   document.getElementById("moveHeatmapRow").innerHTML = list.map(([name, g]) => `
     <div class="panel" style="background:var(--raised);padding:10px;">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;">
-        <b style="font-family:var(--display);font-size:17px;color:var(${colorVar4[name]})">${name==="Human"?"Human (You)":name}</b>
+        <b style="font-family:var(--display);font-size:17px;color:var(${colorVar4[name]})">${name==="Human"?"Human (Baseline)":name}</b>
         <span class="mono">Move ${g.hli.move.toFixed(1)}%</span>
       </div>
       <canvas id="hm_move_${name}" width="250" height="205"></canvas>
@@ -5024,7 +5024,7 @@ function renderAimHeatmaps(){
   document.getElementById("aimHeatmapRow").innerHTML = list.map(([name, g]) => `
     <div class="panel" style="background:var(--raised);padding:10px;">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;">
-        <b style="font-family:var(--display);font-size:17px;color:var(${colorVar4[name]})">${name==="Human"?"Human (You)":name}</b>
+        <b style="font-family:var(--display);font-size:17px;color:var(${colorVar4[name]})">${name==="Human"?"Human (Baseline)":name}</b>
         <span class="mono">Spread ${g.behavior.missSpreadDeg.toFixed(1)}°</span>
       </div>
       <canvas id="hm_aim_${name}" width="250" height="215"></canvas>
@@ -5088,7 +5088,7 @@ function renderRecoilChart(){
   Object.keys(HEATMAPS.groups).forEach(name => {
     ctx.fillStyle = css(colorVar4[name]); ctx.fillRect(lx, H-14, 11, 8);
     ctx.fillStyle = css("--ink"); ctx.font="11px 'IBM Plex Mono', monospace";
-    ctx.fillText(name==="Human"?"Human (You)":name, lx+15, H-6);
+    ctx.fillText(name==="Human"?"Human (Baseline)":name, lx+15, H-6);
     lx += 132;
   });
 }
@@ -5129,16 +5129,16 @@ const HLI_WORKED = {
     pull: 0.3419, jsdBurst: 0.0500, sRecoil: 97.8,
     w1React: 0.0400, adsAll: 0.2550, crAll: 0.0072, sTiming: 90.0,
     auc: 0.446, sC2st: 100.0, total: 96.4,
-    why: "Your odd-vs-even ticks give Move 99.9%, Aim SWD 0.0059, and C2ST 100.0% (AUC 0.446), while `analyze_experiment_session.py` uses three fixed self-jitter terms (dTTP=0.03, JSD_b=0.05, W1=0.04) totaling ~3.6% variance. With zero hardcoded constants, your pure-data odd-vs-even score is `92.6%` (`Timing 73.1%`), and your true match-to-match self ceiling on the same map (`m01` vs `m04` Deadsector) is `68.8%`."
+    why: "Odd-vs-even ticks give Move 99.9%, Aim SWD 0.0059, and C2ST 100.0% (AUC 0.446), while `analyze_experiment_session.py` uses three fixed self-jitter terms (dTTP=0.03, JSD_b=0.05, W1=0.04) totaling ~3.6% variance. With zero hardcoded constants, the pure-data odd-vs-even score is `92.6%` (`Timing 73.1%`), and the true match-to-match self ceiling on the same map (`m01` vs `m04` Deadsector) is `68.8%`."
   },
   SelfSameMap: {
-    label: "You (m01) vs You (m04) — Same-Map Self (Pure Data)", rating: "True Match-to-Match Ceiling", color: "--good",
+    label: "Human (m01) vs Human (m04) · Same-Map Self (Pure Data)", rating: "True Match-to-Match Ceiling", color: "--good",
     swdMove: 0.0818, jsdSpd: 0.0566, sMove: 75.8,
     swdAim: 0.2863, dTtp: 0.0681, spreadPen: 0.0221, spreadDeg: 11.79, sAim: 56.2,
     pull: 0.3125, jsdBurst: 0.0015, sRecoil: 89.8,
     w1React: 0.2942, adsAll: 0.2860, crAll: 0.0004, sTiming: 52.7,
     auc: 0.635, sC2st: 72.9, total: 68.8,
-    why: "Comparing two completely separate matches you played on the exact same map (`LR2_Deadsector` `m01` vs `m04`, `64 vs 80` windows, zero hardcoded constants): even you only match yourself `68.8%` across rounds because spawn lanes, duel ranges, and reaction times naturally shift game-to-game — showing how hard `60.8%` HumanLike really is relative to a real human's inter-match floor!"
+    why: "Comparing two completely separate matches played by the same human on the exact same map (`LR2_Deadsector` `m01` vs `m04`, `64 vs 80` windows, zero hardcoded constants): even the human only matches himself `68.8%` across rounds because spawn lanes, duel ranges, and reaction times naturally shift game-to-game, showing how strong `60.8%` HumanLike really is relative to a real human inter-match floor."
   },
   HumanLike: {
     label: "HumanLike (Rule AI, Pre-B183 Fit)", rating: "Blind Rating: 68 / 100", color: "--bot",
@@ -5147,7 +5147,7 @@ const HLI_WORKED = {
     pull: 0.3409, jsdBurst: 0.0638, sRecoil: 96.9,
     w1React: 0.1184, adsAll: 0.3198, crAll: 0.0149, sTiming: 63.3,
     auc: 0.805, sC2st: 39.0, total: 60.8,
-    why: "Passes the 50% BotPrize bar cleanly (60.8%) and nearly matched your recoil pull-down (0.3409 vs 0.3419 deg -> 96.9%), losing points on front-FOV aim cloud spread (49.2%) and 10-feature C2ST separability (AUC 0.805 -> 39.0%)."
+    why: "Passes the 50% BotPrize bar cleanly (60.8%) and nearly matched human recoil pull-down (0.3409 vs 0.3419 deg -> 96.9%), losing points on front-FOV aim cloud spread (49.2%) and 10-feature C2ST separability (AUC 0.805 -> 39.0%)."
   },
   LlmEnhanced: {
     label: "LlmEnhanced (All 3 Groq Modes Combined)", rating: "Blind Rating: 61–68 / 100", color: "--purple",
@@ -5156,10 +5156,10 @@ const HLI_WORKED = {
     pull: 0.3648, jsdBurst: 0.0634, sRecoil: 92.3,
     w1React: 0.1147, adsAll: 0.3731, crAll: 0.2065, sTiming: 40.5,
     auc: 0.878, sC2st: 24.5, total: 54.9,
-    why: "Beat HumanLike in Move (79.1%) and Aim (52.2%), yet dropped 5.9 HLI points overall because Groq copied `stance:crouch` and `crouch_peek` literally (20.7% all-tick crouch vs your 0.7%, ADS 37.3% vs 25.5%), collapsing Timing to 40.5% and raising C2ST AUC to 0.878."
+    why: "Beat HumanLike in Move (79.1%) and Aim (52.2%), yet dropped 5.9 HLI points overall because Groq copied `stance:crouch` and `crouch_peek` literally (20.7% all-tick crouch vs human 0.7%, ADS 37.3% vs 25.5%), collapsing Timing to 40.5% and raising C2ST AUC to 0.878."
   },
   DumbRobotic: {
-    label: "DumbRobotic (Score-Matched Negative Control)", rating: "Blind Rating: 0 / 100 (K/D 1.10!)", color: "--bad",
+    label: "DumbRobotic (Score-Matched Negative Control)", rating: "Blind Rating: 0 / 100 (K/D 1.10)", color: "--bad",
     swdMove: 0.0462, jsdSpd: 0.2192, sMove: 77.6,
     swdAim: 0.2678, dTtp: 0.2400, spreadPen: 0.1981, spreadDeg: 14.12, sAim: 36.1,
     pull: 0.7303, jsdBurst: 0.1151, sRecoil: 51.5,

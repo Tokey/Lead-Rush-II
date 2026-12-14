@@ -21,6 +21,7 @@ import json
 import math
 import re
 import statistics
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -31,6 +32,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from Tools import clay_style  # noqa: E402
+
 BENCH_ROOT = ROOT / "Logs" / "LR2_LLMBench"
 OUT = ROOT / "Docs" / "Media" / "llm"
 
@@ -212,21 +217,19 @@ def parse_match(mid: str, label: str) -> dict:
 
 
 def style_ax(ax, title, subtitle=""):
-    ax.set_facecolor(PANEL)
-    for sp in ("top", "right"):
-        ax.spines[sp].set_visible(False)
-    for sp in ("left", "bottom"):
-        ax.spines[sp].set_color(LINE)
-    ax.tick_params(colors=INK2, labelsize=9)
-    ax.yaxis.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.set_title(title, loc="left", color=INK, fontsize=12, fontweight="bold", pad=22 if subtitle else 10)
+    clay_style.style_ax(ax, "light", panel_title=title)
     if subtitle:
-        ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=INK2, fontsize=8.5, va="bottom")
+        t = clay_style.theme_tokens("light")
+        ax.set_title(title, loc="left", color=t["ink"], fontsize=11.5, fontweight="bold", pad=22)
+        ax.text(0, 1.02, subtitle, transform=ax.transAxes, color=t["ink2"], fontsize=8.5, va="bottom")
 
 
 def render_charts(data: list[dict]):
-    plt.rcParams.update({"font.sans-serif": ["Segoe UI", "DejaVu Sans"], "axes.edgecolor": LINE})
+    t = clay_style.apply("light")
+    bars_pal = clay_style.bar_colors("light")
+    c_blue, c_acc, c_green, c_amber, c_purple, c_red = (
+        bars_pal[0], bars_pal[4], bars_pal[1], bars_pal[2], bars_pal[5], t["series"][1][0]
+    )
 
     # 1. llm_vs_tiers_kd_hit.png (M1..M6)
     m_tiers = [d for d in data[:6]]
@@ -234,130 +237,122 @@ def render_charts(data: list[dict]):
               "vs Hardened\n(Reg+LLM)", "vs Veteran\n(Reg+LLM)", "Mixed CTF\n(4 tiers ea.)"]
     x = list(range(len(m_tiers)))
     w = 0.36
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.2), dpi=160)
-    fig.patch.set_facecolor(BG)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.2), dpi=160, facecolor=t["surface"])
 
     a_kd = [d["alpha"]["kd"] for d in m_tiers]
     b_kd = [d["bravo"]["kd"] for d in m_tiers]
     style_ax(ax1, "Squad Commander K:D vs Tiered Rule Bots (75s 4v4)", "Higher is better · Alpha = Regular (M2-M5) or Mixed + Groq LLM")
-    rects1 = ax1.bar([i - w / 2 for i in x], a_kd, w, label="Alpha (LLM)", color=BLUE)
-    rects2 = ax1.bar([i + w / 2 for i in x], b_kd, w, label="Bravo (Rules)", color=ACCENT)
-    ax1.axhline(1.0, color=INK2, linestyle="--", linewidth=0.9, alpha=0.6)
+    rects1 = ax1.bar([i - w / 2 for i in x], a_kd, w, label="Alpha (LLM)", color=c_blue, edgecolor=t["spine"], linewidth=0.6)
+    rects2 = ax1.bar([i + w / 2 for i in x], b_kd, w, label="Bravo (Rules)", color=c_acc, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1])
+    ax1.axhline(1.0, color=t["ink2"], linestyle="--", linewidth=0.9, alpha=0.7)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=8, color=INK)
-    ax1.set_ylabel("Team K:D Ratio", color=INK2, fontsize=9)
+    ax1.set_xticklabels(labels, fontsize=8, color=t["ink"])
+    ax1.set_ylabel("Team K:D Ratio", color=t["ink"])
     for b, k in zip(rects1, [d["alpha"]["kills"] for d in m_tiers]):
-        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({k}K)", ha="center", va="bottom", color=BLUE, fontsize=7.5, fontweight="bold")
+        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({k}K)", ha="center", va="bottom", color=c_blue, fontsize=7.5, fontweight="bold")
     for b, k in zip(rects2, [d["bravo"]["kills"] for d in m_tiers]):
-        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({k}K)", ha="center", va="bottom", color=ACCENT, fontsize=7.5)
+        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({k}K)", ha="center", va="bottom", color=c_acc, fontsize=7.5)
     ax1.set_ylim(0, max(a_kd + b_kd + [1.5]) * 1.24)
-    ax1.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8.5)
+    clay_style.style_legend(ax1, "light", fontsize=8.5)
 
     a_acc = [d["a_acc"] for d in m_tiers]
     b_acc = [d["b_acc"] for d in m_tiers]
     style_ax(ax2, "Shot Hit Accuracy % Across Tiers", "Aiming stays in C# System 1; difference reflects positioning & fight ranges")
-    r3 = ax2.bar([i - w / 2 for i in x], a_acc, w, label="Alpha (LLM) Hit %", color=GREEN)
-    r4 = ax2.bar([i + w / 2 for i in x], b_acc, w, label="Bravo (Rules) Hit %", color=AMBER)
+    r3 = ax2.bar([i - w / 2 for i in x], a_acc, w, label="Alpha (LLM) Hit %", color=c_green, edgecolor=t["spine"], linewidth=0.6)
+    r4 = ax2.bar([i + w / 2 for i in x], b_acc, w, label="Bravo (Rules) Hit %", color=c_amber, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1])
     ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=8, color=INK)
-    ax2.set_ylabel("Hit Accuracy (%)", color=INK2, fontsize=9)
+    ax2.set_xticklabels(labels, fontsize=8, color=t["ink"])
+    ax2.set_ylabel("Hit Accuracy (%)", color=t["ink"])
     for b in r3:
-        ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.5, f"{b.get_height():.1f}%", ha="center", va="bottom", color=GREEN, fontsize=7.5)
+        ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.5, f"{b.get_height():.1f}%", ha="center", va="bottom", color=c_green, fontsize=7.5)
     for b in r4:
-        ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.5, f"{b.get_height():.1f}%", ha="center", va="bottom", color=AMBER, fontsize=7.5)
+        ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.5, f"{b.get_height():.1f}%", ha="center", va="bottom", color=c_amber, fontsize=7.5)
     ax2.set_ylim(0, max(a_acc + b_acc + [25]) * 1.22)
-    ax2.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8.5)
+    clay_style.style_legend(ax2, "light", fontsize=8.5)
     fig.tight_layout(pad=1.6)
-    fig.savefig(OUT / "llm_vs_tiers_kd_hit.png", facecolor=BG, dpi=160)
-    plt.close(fig)
+    clay_style.save(fig, OUT / "llm_vs_tiers_kd_hit.png", theme="light", dpi=160)
 
     # 2. llm_modes_comparison.png (M3 Commander vs M7 TacticalMicro vs M8 AvatarPilot on Regular v Regular)
     m_modes = [data[2], data[6], data[7]]
     m_names = ["M3 · Commander\n(Macro Orders, 8s)", "M7 · Tactical Micro\n(Posture/Peek/Utility)", "M8 · Avatar Pilot\n(60Hz Action Chunks)"]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 5.0), dpi=160)
-    fig.patch.set_facecolor(BG)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 5.0), dpi=160, facecolor=t["surface"])
     mx = [0, 1, 2]
     style_ax(ax1, "3-Mode Depth Comparison (Equal Regular 4v4 TDM)", "K:D vs Bravo baseline + JSON delivery reliability")
     kd_a = [d["alpha"]["kd"] for d in m_modes]
     kd_b = [d["bravo"]["kd"] for d in m_modes]
-    rel = [100.0 * d["ok_calls"] / max(1, d["decisions"]) for d in m_modes]
-    bars_a = ax1.bar([i - 0.19 for i in mx], kd_a, 0.36, label="Alpha K:D (LLM)", color=BLUE)
-    bars_b = ax1.bar([i + 0.19 for i in mx], kd_b, 0.36, label="Bravo K:D (Rules)", color=ACCENT)
-    ax1.axhline(1.0, color=INK2, linestyle="--", linewidth=0.8, alpha=0.6)
+    bars_a = ax1.bar([i - 0.19 for i in mx], kd_a, 0.36, label="Alpha K:D (LLM)", color=c_blue, edgecolor=t["spine"], linewidth=0.6)
+    bars_b = ax1.bar([i + 0.19 for i in mx], kd_b, 0.36, label="Bravo K:D (Rules)", color=c_acc, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1])
+    ax1.axhline(1.0, color=t["ink2"], linestyle="--", linewidth=0.8, alpha=0.7)
     ax1.set_xticks(mx)
-    ax1.set_xticklabels(m_names, fontsize=8.5, color=INK)
-    ax1.set_ylabel("K:D Ratio", color=INK2, fontsize=9)
+    ax1.set_xticklabels(m_names, fontsize=8.5, color=t["ink"])
+    ax1.set_ylabel("K:D Ratio", color=t["ink"])
     for b, d in zip(bars_a, m_modes):
         r_pct = 100.0 * d["ok_calls"] / max(1, d["decisions"])
-        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({d['alpha']['kills']}K · {r_pct:.0f}% OK)", ha="center", va="bottom", color=BLUE, fontsize=7.5, fontweight="bold")
+        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({d['alpha']['kills']}K · {r_pct:.0f}% OK)", ha="center", va="bottom", color=c_blue, fontsize=7.5, fontweight="bold")
     for b, d in zip(bars_b, m_modes):
-        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({d['bravo']['kills']}K)", ha="center", va="bottom", color=ACCENT, fontsize=7.5)
+        ax1.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.04, f"{b.get_height():.2f}\n({d['bravo']['kills']}K)", ha="center", va="bottom", color=c_acc, fontsize=7.5)
     ax1.set_ylim(0, max(kd_a + kd_b + [1.4]) * 1.28)
-    ax1.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8.5)
+    clay_style.style_legend(ax1, "light", fontsize=8.5)
 
     style_ax(ax2, "LLM Control Volume Per 75s Match", "Orders issued, reactive interrupts, utility calls & 60 Hz motor chunks")
     ord_v = [d["orders_issued"] for d in m_modes]
     int_v = [d["interrupts"] for d in m_modes]
     mic_v = [d["micro_chunks"] for d in m_modes]
     utl_v = [d["util_orders"] for d in m_modes]
-    ax2.bar([i - 0.27 for i in mx], ord_v, 0.18, label="Orders", color=BLUE)
-    ax2.bar([i - 0.09 for i in mx], int_v, 0.18, label="Interrupts", color=AMBER)
-    ax2.bar([i + 0.09 for i in mx], utl_v, 0.18, label="Utility (Frag/Rld)", color=GREEN)
-    ax2.bar([i + 0.27 for i in mx], mic_v, 0.18, label="Action Chunks", color=PURPLE)
+    ax2.bar([i - 0.27 for i in mx], ord_v, 0.18, label="Orders", color=c_blue, edgecolor=t["spine"], linewidth=0.6)
+    ax2.bar([i - 0.09 for i in mx], int_v, 0.18, label="Interrupts", color=c_amber, edgecolor=t["spine"], linewidth=0.6)
+    ax2.bar([i + 0.09 for i in mx], utl_v, 0.18, label="Utility (Frag/Rld)", color=c_green, edgecolor=t["spine"], linewidth=0.6)
+    ax2.bar([i + 0.27 for i in mx], mic_v, 0.18, label="Action Chunks", color=c_purple, edgecolor=t["spine"], linewidth=0.6)
     ax2.set_xticks(mx)
-    ax2.set_xticklabels(m_names, fontsize=8.5, color=INK)
-    ax2.set_ylabel("Count per 75s Match", color=INK2, fontsize=9)
+    ax2.set_xticklabels(m_names, fontsize=8.5, color=t["ink"])
+    ax2.set_ylabel("Count per 75s Match", color=t["ink"])
     for bars in ax2.containers:
         for b in bars:
             h = b.get_height()
             if h > 0:
-                ax2.text(b.get_x() + b.get_width() / 2, h + 0.4, f"{int(h)}", ha="center", va="bottom", color=INK, fontsize=7.5)
+                ax2.text(b.get_x() + b.get_width() / 2, h + 0.4, f"{int(h)}", ha="center", va="bottom", color=t["ink"], fontsize=7.5)
     ax2.set_ylim(0, max(ord_v + int_v + mic_v + utl_v + [10]) * 1.24)
-    ax2.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8)
+    clay_style.style_legend(ax2, "light", fontsize=8)
     fig.tight_layout(pad=1.6)
-    fig.savefig(OUT / "llm_modes_comparison.png", facecolor=BG, dpi=160)
-    plt.close(fig)
+    clay_style.save(fig, OUT / "llm_modes_comparison.png", theme="light", dpi=160)
 
     # 3. llm_latency_and_tokens.png
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 5.2), dpi=160)
-    fig.patch.set_facecolor(BG)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.4, 5.2), dpi=160, facecolor=t["surface"])
     mx8 = list(range(len(data)))
     s_labels = [d["label"].split(": ")[1] for d in data]
     mean_l = [d["mean_ms"] for d in data]
     p95_l = [d["p95_ms"] for d in data]
     style_ax(ax1, "Groq API Round-Trip Latency (ms) Across All 8 Runs", "Mean vs p95 latency on HTTP 200 calls · Lower enables tighter closed-loop control")
-    ax1.bar([i - 0.18 for i in mx8], mean_l, 0.35, label="Mean Latency (ms)", color=BLUE)
-    ax1.bar([i + 0.18 for i in mx8], p95_l, 0.35, label="p95 Latency (ms)", color=PURPLE)
+    ax1.bar([i - 0.18 for i in mx8], mean_l, 0.35, label="Mean Latency (ms)", color=c_blue, edgecolor=t["spine"], linewidth=0.6)
+    ax1.bar([i + 0.18 for i in mx8], p95_l, 0.35, label="p95 Latency (ms)", color=c_purple, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1])
     for i, (m, p) in enumerate(zip(mean_l, p95_l)):
-        ax1.text(i - 0.18, m + 15, f"{m:.0f}", ha="center", va="bottom", color=BLUE, fontsize=7)
-        ax1.text(i + 0.18, p + 15, f"{p:.0f}", ha="center", va="bottom", color=PURPLE, fontsize=7)
+        ax1.text(i - 0.18, m + 15, f"{m:.0f}", ha="center", va="bottom", color=c_blue, fontsize=7)
+        ax1.text(i + 0.18, p + 15, f"{p:.0f}", ha="center", va="bottom", color=c_purple, fontsize=7)
     ax1.set_xticks(mx8)
-    ax1.set_xticklabels(s_labels, rotation=24, ha="right", fontsize=8, color=INK)
-    ax1.set_ylabel("Milliseconds", color=INK2, fontsize=9)
+    ax1.set_xticklabels(s_labels, rotation=24, ha="right", fontsize=8, color=t["ink"])
+    ax1.set_ylabel("Milliseconds", color=t["ink"])
     ax1.set_ylim(0, max(p95_l + [500]) * 1.2)
-    ax1.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8.5)
+    clay_style.style_legend(ax1, "light", fontsize=8.5)
 
     p_toks = [d["prompt_tokens"] for d in data]
     c_toks = [d["completion_tokens"] for d in data]
     style_ax(ax2, "Exact Measured Groq Tokens Per 75s Match", "Prompt + completion (incl. reasoning tokens); all 8 runs resolved to openai/gpt-oss-20b")
-    ax2.bar(mx8, p_toks, 0.56, label="Prompt Tokens", color=BLUE)
-    ax2.bar(mx8, c_toks, 0.56, bottom=p_toks, label="Completion Tokens (incl. CoT)", color=ACCENT)
+    ax2.bar(mx8, p_toks, 0.56, label="Prompt Tokens", color=c_blue, edgecolor=t["spine"], linewidth=0.6)
+    ax2.bar(mx8, c_toks, 0.56, bottom=p_toks, label="Completion Tokens (incl. CoT)", color=c_acc, edgecolor=t["spine"], linewidth=0.6, hatch=clay_style.HATCHES[1])
     for i, (pt, ct) in enumerate(zip(p_toks, c_toks)):
         tot = pt + ct
         ok_n = data[i]["ok_calls"]
-        ax2.text(i, tot + 120, f"{tot:,}\n({ok_n} OK)", ha="center", va="bottom", color=INK, fontsize=7)
+        ax2.text(i, tot + 120, f"{tot:,}\n({ok_n} OK)", ha="center", va="bottom", color=t["ink"], fontsize=7)
     ax2.set_xticks(mx8)
-    ax2.set_xticklabels(s_labels, rotation=24, ha="right", fontsize=8, color=INK)
-    ax2.set_ylabel("Total Tokens per 75s Match", color=INK2, fontsize=9)
+    ax2.set_xticklabels(s_labels, rotation=24, ha="right", fontsize=8, color=t["ink"])
+    ax2.set_ylabel("Total Tokens per 75s Match", color=t["ink"])
     ax2.set_ylim(0, max([p + c for p, c in zip(p_toks, c_toks)] + [3000]) * 1.22)
-    ax2.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8.5)
+    clay_style.style_legend(ax2, "light", fontsize=8.5)
     fig.tight_layout(pad=1.6)
-    fig.savefig(OUT / "llm_latency_and_tokens.png", facecolor=BG, dpi=160)
-    plt.close(fig)
+    clay_style.save(fig, OUT / "llm_latency_and_tokens.png", theme="light", dpi=160)
 
     # 4. llm_behavior_postures.png
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.0, 5.0), dpi=160)
-    fig.patch.set_facecolor(BG)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.0, 5.0), dpi=160, facecolor=t["surface"])
     all_orders = Counter()
     for d in data:
         all_orders.update(d["orders_c"])
@@ -366,34 +361,31 @@ def render_charts(data: list[dict]):
     if top_ord:
         onames = [k.upper() for k, _ in top_ord][::-1]
         ovals = [v for _, v in top_ord][::-1]
-        bars = ax1.barh(onames, ovals, color=BLUE, height=0.55)
+        bars = ax1.barh(onames, ovals, color=c_blue, height=0.55, edgecolor=t["spine"], linewidth=0.6)
         for b, v in zip(bars, ovals):
-            ax1.text(v + max(ovals) * 0.02, b.get_y() + b.get_height() / 2, f"{v}", va="center", ha="left", color=INK, fontsize=8.5)
+            ax1.text(v + max(ovals) * 0.02, b.get_y() + b.get_height() / 2, f"{v}", va="center", ha="left", color=t["ink"], fontsize=8.5)
         ax1.set_xlim(0, max(ovals) * 1.18)
-        ax1.xaxis.grid(True, color=GRID, linewidth=0.8)
-        ax1.yaxis.grid(False)
-    ax1.set_xlabel("Order Count", color=INK2, fontsize=9)
+    ax1.set_xlabel("Order Count", color=t["ink"])
 
     # Panel 2: Failures & rejections diagnostics across M1..M8
     style_ax(ax2, "LLM Execution Hygiene: Issued vs Rejected & HTTP Errors", "Shows 20B CoT/JSON truncation (HTTP 400) & M7/M8 8,000 TPM bursts (HTTP 429)")
     iss = [d["orders_issued"] for d in data]
     rej = [d["rejected"] for d in data]
     fails = [d["failures"] for d in data]
-    ax2.bar([i - 0.24 for i in mx8], iss, 0.24, label="Issued Orders", color=GREEN)
-    ax2.bar(mx8, rej, 0.24, label="Rejected Orders", color=AMBER)
-    ax2.bar([i + 0.24 for i in mx8], fails, 0.24, label="Failed HTTP / JSON", color=RED)
+    ax2.bar([i - 0.24 for i in mx8], iss, 0.24, label="Issued Orders", color=c_green, edgecolor=t["spine"], linewidth=0.6)
+    ax2.bar(mx8, rej, 0.24, label="Rejected Orders", color=c_amber, edgecolor=t["spine"], linewidth=0.6)
+    ax2.bar([i + 0.24 for i in mx8], fails, 0.24, label="Failed HTTP / JSON", color=c_red, edgecolor=t["spine"], linewidth=0.6)
     for i, (iv, rv, fv) in enumerate(zip(iss, rej, fails)):
-        if iv > 0: ax2.text(i - 0.24, iv + 0.4, str(iv), ha="center", va="bottom", color=GREEN, fontsize=7)
-        if rv > 0: ax2.text(i, rv + 0.4, str(rv), ha="center", va="bottom", color=AMBER, fontsize=7)
-        if fv > 0: ax2.text(i + 0.24, fv + 0.4, str(fv), ha="center", va="bottom", color=RED, fontsize=7)
+        if iv > 0: ax2.text(i - 0.24, iv + 0.4, str(iv), ha="center", va="bottom", color=c_green, fontsize=7)
+        if rv > 0: ax2.text(i, rv + 0.4, str(rv), ha="center", va="bottom", color=c_amber, fontsize=7)
+        if fv > 0: ax2.text(i + 0.24, fv + 0.4, str(fv), ha="center", va="bottom", color=c_red, fontsize=7)
     ax2.set_xticks(mx8)
-    ax2.set_xticklabels(s_labels, rotation=24, ha="right", fontsize=8, color=INK)
-    ax2.set_ylabel("Count", color=INK2, fontsize=9)
+    ax2.set_xticklabels(s_labels, rotation=24, ha="right", fontsize=8, color=t["ink"])
+    ax2.set_ylabel("Count", color=t["ink"])
     ax2.set_ylim(0, max(iss + rej + fails + [10]) * 1.2)
-    ax2.legend(facecolor=PANEL2, edgecolor=LINE, labelcolor=INK, fontsize=8.5)
+    clay_style.style_legend(ax2, "light", fontsize=8.5)
     fig.tight_layout(pad=1.6)
-    fig.savefig(OUT / "llm_behavior_postures.png", facecolor=BG, dpi=160)
-    plt.close(fig)
+    clay_style.save(fig, OUT / "llm_behavior_postures.png", theme="light", dpi=160)
 
 
 def save_gif(frames: list[Image.Image], path: Path, duration_ms: int = 110, end_hold: int = 1200):

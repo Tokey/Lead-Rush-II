@@ -12,9 +12,11 @@ Writes:
 Run: python Docs/AI_Collaboration/analysis/qa_analysis.py
 """
 from pathlib import Path
+import argparse
 import csv
 import datetime as dt
 import re
+import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -23,15 +25,14 @@ import matplotlib.pyplot as plt
 HERE = Path(__file__).resolve().parent
 AI = HERE.parent
 ROOT = AI.parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from Tools import clay_style  # noqa: E402
+
 LOGS = ROOT / "Logs"
 DATA, FIG = AI / "data", AI / "figures"
 
-THEMES = {
-    "light": dict(surface="#fcfcfb", ink="#0b0b0b", ink2="#52514e", muted="#898781", grid="#e1e0d9", base="#c3c2b7",
-                  s1="#2a78d6", s2="#eb6834", s3="#1baf7a", other="#a3a19a", band="#eef5ea"),
-    "dark": dict(surface="#1a1a19", ink="#f0efec", ink2="#c3c2b7", muted="#898781", grid="#2c2c2a", base="#383835",
-                 s1="#3987e5", s2="#d95926", s3="#199e70", other="#6f6e69", band="#1f2a1f"),
-}
+THEMES = ("light", "dark")
 
 # who ran each pose check (folder name, board log); "unattributed" where the log does not say
 RUNNER = {"Claude": "Claude", "Copilot7": "Copilot", "AK74N": "Copilot", "Mk18": "Copilot", "FAL": "Copilot",
@@ -144,64 +145,84 @@ def write_csv(path: Path, rows):
         w.writerows(rows)
 
 
-def style(ax, t):
-    ax.set_facecolor(t["surface"])
-    for sp in ax.spines.values():
-        sp.set_color(t["base"])
-    ax.tick_params(colors=t["muted"], labelsize=9)
-    ax.grid(True, color=t["grid"], linewidth=0.8)
-    ax.set_axisbelow(True)
-
-
 def chart_footslide(runs, theme):
-    t = THEMES[theme]
+    t = clay_style.apply(theme)
     pts = [r for r in runs if r["walk_foot_slide"] is not None]
     xs = [dt.datetime.strptime(r["finished"], "%Y-%m-%d %H:%M") for r in pts]
     fig, ax = plt.subplots(figsize=(11, 4.6), dpi=110, facecolor=t["surface"])
-    style(ax, t)
     ax.axhspan(0, 0.5, color=t["band"], zorder=0)
     ax.text(xs[0], 0.52, "target: under 0.5 m/s", color=t["ink2"], fontsize=9, va="bottom")
-    ax.plot(xs, [abs(r["walk_foot_slide"]) for r in pts], color=t["base"], linewidth=1, zorder=1)
-    colors = {"Claude": t["s1"], "Copilot": t["s2"], "unattributed": t["other"]}
+    ax.plot(xs, [abs(r["walk_foot_slide"]) for r in pts], color=t["spine"], linewidth=1.0, zorder=1)
+    colors = {
+        "Claude": (t["perf"], "o"),
+        "Copilot": (t["series"][4][0], "s"),
+        "unattributed": (t["muted"], "^"),
+    }
     for who in ("Claude", "Copilot", "unattributed"):
         sel = [(x, abs(r["walk_foot_slide"])) for x, r in zip(xs, pts) if r["runner"] == who]
         if sel:
-            ax.scatter([a for a, _ in sel], [b for _, b in sel], s=46, color=colors[who], edgecolors=t["surface"], linewidths=1.5, label=who, zorder=3)
+            c, mk = colors[who]
+            ax.scatter([a for a, _ in sel], [b for _, b in sel], s=44, marker=mk, color=c, edgecolors=t["surface"], linewidths=1.2, label=who, zorder=3)
     last = pts[-1]
     ax.annotate(f"{abs(last['walk_foot_slide']):.2f} m/s", (xs[-1], abs(last["walk_foot_slide"])), xytext=(6, 8), textcoords="offset points", color=t["ink"], fontsize=9)
-    ax.set_ylabel("foot slide while walking (m/s)", color=t["ink2"])
-    ax.set_title("Foot sliding at 3.5 m/s across every pose check (lower is better)", color=t["ink"], fontsize=13, loc="left")
+    clay_style.style_ax(
+        ax, theme,
+        ylabel="Foot slide while walking (m/s)",
+        panel_title="Foot sliding at 3.5 m/s across every pose check (lower is better)",
+    )
     fig.autofmt_xdate()
-    leg = ax.legend(frameon=False, fontsize=9, loc="upper right")
-    for tx in leg.get_texts():
-        tx.set_color(t["ink2"])
+    clay_style.style_legend(ax, theme, loc="upper right", fontsize=9)
     fig.tight_layout()
-    fig.savefig(FIG / f"qa_footslide_{theme}.png", facecolor=t["surface"])
-    plt.close(fig)
+    clay_style.save(fig, FIG / f"qa_footslide_{theme}.png", theme=theme)
 
 
 def chart_methods(defects, theme):
-    t = THEMES[theme]
+    t = clay_style.apply(theme)
     order = ["Developer playing the game", "Agent reading code (review)", "Automated runtime check (pose check, QA bot, captured frames)", "Compile and push gate"]
     counts = [sum(1 for d in defects if d["method"] == m) for m in order]
     fig, ax = plt.subplots(figsize=(11, 3.6), dpi=110, facecolor=t["surface"])
-    style(ax, t)
-    ax.grid(True, axis="x", color=t["grid"], linewidth=0.8)
-    ax.grid(False, axis="y")
     ys = list(range(len(order)))[::-1]
-    ax.barh(ys, counts, color=t["s1"], height=0.55, edgecolor=t["surface"], linewidth=2)
+    ax.barh(ys, counts, color=t["perf"], height=0.55, edgecolor=t["spine"], linewidth=0.6)
     for y, c in zip(ys, counts):
         ax.text(c + 0.2, y, str(c), va="center", color=t["ink"], fontsize=10)
     ax.set_yticks(ys)
-    ax.set_yticklabels(order, color=t["ink2"], fontsize=10)
-    ax.set_xlabel("defects in the ledger (data/bugs.csv)", color=t["ink2"])
-    ax.set_title("How each defect was found", color=t["ink"], fontsize=13, loc="left")
+    ax.set_yticklabels(order, color=t["ink"], fontsize=10)
+    clay_style.style_ax(
+        ax, theme,
+        xlabel="Defects in the ledger (data/bugs.csv)",
+        panel_title="How each defect was found",
+    )
     fig.tight_layout()
-    fig.savefig(FIG / f"qa_methods_{theme}.png", facecolor=t["surface"])
-    plt.close(fig)
+    clay_style.save(fig, FIG / f"qa_methods_{theme}.png", theme=theme)
+
+
+def load_committed_pose_runs():
+    rows = []
+    with (DATA / "qa_pose_runs.csv").open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            val = r.get("walk_foot_slide", "").strip()
+            rows.append(dict(
+                run=r["run"],
+                finished=r["finished"],
+                runner=r["runner"],
+                walk_foot_slide=float(val) if val not in ("", "None") else None,
+            ))
+    return rows
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from-committed-csv", action="store_true",
+                    help="Regenerate PNGs from committed qa_pose_runs.csv & bugs.csv without rewriting qa_summary.md")
+    args = ap.parse_args()
+    if args.from_committed_csv:
+        runs = load_committed_pose_runs()
+        defects = defect_methods()
+        for th in THEMES:
+            chart_footslide(runs, th)
+            chart_methods(defects, th)
+        print(f"qa_analysis --from-committed-csv OK: {len(runs)} pose runs, {len(defects)} defects")
+        return
     runs, aims, bots, plays, defects = pose_runs(), aim_runs(), qa_bot(), playtests(), defect_methods()
     write_csv(DATA / "qa_pose_runs.csv", runs)
     write_csv(DATA / "qa_bot_latest.csv", bots)

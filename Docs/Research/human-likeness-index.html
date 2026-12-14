@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lead Rush II — Human-Likeness Index (HLI): Formula, Audit &amp; v2 Roadmap</title>
+<title>Lead Rush II: Human-Likeness Index (HLI): Formula, Audit &amp; v2 Roadmap</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Saira+Condensed:wght@600;700&display=swap">
@@ -504,7 +504,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
     <div class="eyebrow">Lead Rush II &middot; Human-Likeness Research Note</div>
     <h1>Human-Likeness Index (<code>HLI</code>): How It Is Calculated &amp; How We Improve It Next</h1>
     <p class="lead">
-      K/D and shot accuracy tell you who won a duel, not who played like a person. Inside <code>Lead Rush II</code>, we evaluate bots across movement paths, flick curves, recoil control, timing, and a two-sample classifier against recorded human play. Here is the exact code-level math inside <a href="../../Tools/analyze_experiment_session.py">Tools/analyze_experiment_session.py</a>, worked numbers from session <code>2_bqnq</code>, an honest audit of six bugs in v1, and our concrete plan for HLI v2.
+      K/D and shot accuracy show who won a duel, not who played like a person. Inside <code>Lead Rush II</code>, we evaluate bots across movement paths, flick curves, recoil control, timing, and a two-sample classifier against recorded human play. Here is the exact code-level math inside <a href="../../Tools/analyze_experiment_session.py">Tools/analyze_experiment_session.py</a>, worked numbers from session <code>2_bqnq</code>, an honest audit of six bugs in v1, and our concrete plan for HLI v2.
     </p>
     <div class="chips">
       <span class="chip">Turing Bar: <b>50% (2K BotPrize)</b></span>
@@ -554,9 +554,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
   <!-- SECTION 01: WHY K/D LIES -->
   <section id="sec-why">
     <div class="eyebrow">01 &middot; Why Scoreboard Metrics Fail</div>
-    <h2>K/D Rewarded the Dumb Bot — Blind Human Ratings and HLI Exposed It</h2>
+    <h2>K/D Rewarded the Dumb Bot: Blind Human Ratings and HLI Exposed It</h2>
     <p class="lead">
-      We put a skill-matched negative control called <code>DumbRobotic</code> into session <code>2_bqnq</code> (<code>5</code> FFA matches at <code>50.0 Hz</code>): constant angular slew (<code>145&ndash;260 &deg;/s</code>), fixed reaction timer, instant downward recoil snap, and zero crouching or sprinting. On the scoreboard it out-fragged every bot class. To a real eye &mdash; and to HLI &mdash; it looked completely synthetic.
+      We put a skill-matched negative control called <code>DumbRobotic</code> into session <code>2_bqnq</code> (<code>5</code> FFA matches at <code>50.0 Hz</code>): constant angular slew (<code>145&ndash;260 &deg;/s</code>), fixed reaction timer, instant downward recoil snap, and zero crouching or sprinting. On the scoreboard it out-fragged every bot class. To a real eye, and to HLI, it looked completely synthetic.
     </p>
     <div class="grid2">
       <div class="panel">
@@ -790,7 +790,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
     <div class="eyebrow">04 &middot; Real Empirical Validation (2_bqnq, cal_session &amp; B183)</div>
     <h2>Worked Math, Human Noise Ceilings &amp; Generated Telemetry Heatmaps</h2>
     <p class="lead">
-      Testing an evaluation metric means testing it on itself first. On <code>2_bqnq</code>, the script's split-half check scores <b>96.4%</b>, pure zero-constant odd-vs-even scores <b>92.6%</b>, and your own match 1 vs match 4 on Deadsector scores <b>68.8%</b>. That bounds realistic human parity to roughly <b>68&ndash;93%</b> rather than an abstract 100%.
+      Testing an evaluation metric means testing it on itself first. On <code>2_bqnq</code>, the script's split-half check scores <b>96.4%</b>, pure zero-constant odd-vs-even scores <b>92.6%</b>, and Tokey's match 1 vs match 4 on Deadsector scores <b>68.8%</b>. That bounds realistic human parity to roughly <b>68&ndash;93%</b> rather than an abstract 100%.
     </p>
 
     <div class="panel">
@@ -828,7 +828,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 
     <div class="grid2" style="margin-top:14px;">
       <div class="panel">
-        <div class="eyebrow" style="margin-bottom:4px;">Two C2ST Numbers &mdash; Why Both Are True</div>
+        <div class="eyebrow" style="margin-bottom:4px;">Two C2ST Numbers: Why Both Are True</div>
         <h3>10-Feature HLI C2ST vs 13-Feature Diagnostic C2ST</h3>
         <p style="font-size:13px;color:var(--muted);">
           Standard <code>S_C2ST</code> trains on <b>10 broad kinematics</b>, giving <code>AUC 0.805&ndash;0.878</code> against pre-<code>B183</code> bots. Adding three fine-grained tells discovered during the <code>B183</code> analysis pushed the <b>13-feature Diagnostic C2ST</b> to <code>AUC 0.997&ndash;0.999</code>:
@@ -836,7 +836,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
         <div class="scroll">
           <table style="min-width:420px;">
             <thead>
-              <tr><th>Behavioral Tell</th><th>You (2_bqnq)</th><th>Pre-B183 Bots</th></tr>
+              <tr><th>Behavioral Tell</th><th>Human (2_bqnq)</th><th>Pre-B183 Bots</th></tr>
             </thead>
             <tbody>
               <tr><td><b>Still hands</b> (zero mouse input)</td><td class="num"><b>35.2%</b></td><td class="num">0.3 &ndash; 2.9%</td></tr>
@@ -1011,7 +1011,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
         <div class="pill-row"><span class="pill"><b>Defect 4</b></span><span class="pill">Lines <code>L414, L425, L472</code></span></div>
         <h3>Per-Shot Counting Inflates Long Bursts</h3>
         <p style="font-size:13px;color:var(--muted);">
-          <code>JSD_burst</code> puts every row's <code>shot_idx</code> into bins <code>1..15</code>. A single 14-shot spray contributes shots <code>1, 2, ..., 14</code> instead of one burst of length <code>14</code>, overweighting long sprays quadratically &mdash; even though <code>fit_human_equations</code> (<code>L838</code>) already computes true per-burst <code>max(shot_idx)</code>.
+          <code>JSD_burst</code> puts every row's <code>shot_idx</code> into bins <code>1..15</code>. A single 14-shot spray contributes shots <code>1, 2, ..., 14</code> instead of one burst of length <code>14</code>, overweighting long sprays quadratically, even though <code>fit_human_equations</code> (<code>L838</code>) already computes true per-burst <code>max(shot_idx)</code>.
         </p>
       </article>
 
@@ -1142,7 +1142,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
         <div class="grid2" style="gap:12px;">
           <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
             <li><b>What marginal v1 misses:</b> Two players can hit identical <code>mean_crouch</code> and <code>near_cover_dist</code> even if one hides during reloads and peeks corners cleanly while the other crouches in the open while being shot.</li>
-            <li><b>Schema v4 inputs already exist:</b> <code>DATA_COLUMNS.md</code> now logs <code>incoming_hit_rel_yaw</code>, <code>incoming_hit_age_s</code>, <code>has_los_360</code>, <code>visible_enemy_count</code>, <code>near_cover_dist</code>, and <code>RELOAD_START</code> &mdash; letting v2 score hit-turn reflexes, reload-under-cover rates, and combat-vs-roaming stance conditioning.</li>
+            <li><b>Schema v4 inputs already exist:</b> <code>DATA_COLUMNS.md</code> now logs <code>incoming_hit_rel_yaw</code>, <code>incoming_hit_age_s</code>, <code>has_los_360</code>, <code>visible_enemy_count</code>, <code>near_cover_dist</code>, and <code>RELOAD_START</code>, letting v2 score hit-turn reflexes, reload-under-cover rates, and combat-vs-roaming stance conditioning.</li>
           </ul>
           <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);display:grid;gap:4px;">
             <li><b>Goodhart safeguard:</b> Once <code>HumanFitted</code> fits the exact equations HLI checks, its self-score hits <code>92.7&ndash;92.9%</code> on old features. Every bot build must be evaluated on a <b>freshly retrained C2ST judge</b> (never static weights) and on held-out maps/weapons unseen during parameter fitting.</li>
@@ -1235,7 +1235,7 @@ const PILLARS = {
     tag: "Pillar 1 · Weight 20% · Lines L428–452",
     title: "S_move: Same-Map Spatial Occupancy + Speed Mix",
     eq: "S_move = clip(60 * exp(-SWD_move / 0.18) + 40 * (1 - min(1, JSD_spd)), 0, 100)",
-    intuition: "Picture every alive (pos_x, pos_z) sample on a map as grains of sand. Sliced Wasserstein Distance (36 uniform angles, normalized by that map's arena span) computes how much work it takes to reshape the bot's lanes into yours without mixing Deadsector and Saltworks coordinates. JSD checks 16 speed bins (0 to 8 m/s).",
+    intuition: "Picture every alive (pos_x, pos_z) sample on a map as grains of sand. Sliced Wasserstein Distance (36 uniform angles, normalized by that map's arena span) computes how much work it takes to reshape the bot's lanes into the human player's without mixing Deadsector and Saltworks coordinates. JSD checks 16 speed bins (0 to 8 m/s).",
     edge: "Fallbacks: sliced_wasserstein_2d returns 1.0 if < 5 points; jsd_hist returns 1.0 if < 3 samples; global span scale_xz used only if per-map overlap < 20 ticks.",
     plotTitle: "60·exp(-SWD_move / 0.18) Component vs Normalized Spatial SWD",
     plotCap: "X-axis: same-map normalized SWD_move (lower = closer lane coverage). Y-axis: spatial points out of 60 max (before +40 speed JSD term).",
@@ -1271,7 +1271,7 @@ const PILLARS = {
     tag: "Pillar 3 · Weight 15% · Lines L468–473",
     title: "S_recoil: Voluntary Downward Pull-Down + Spray Depth",
     eq: "S_recoil = 55*exp(-|pull_Q - pull_P|/0.25) + 45*(1 - min(1, JSD_burst))",
-    intuition: "Checks shot_idx >= 2 inside recoil bursts using positive downward pitch compensation (raw_pulldown_pitch). In 2_bqnq you pulled down 0.3419 deg/shot (HumanLike matched at 0.3409 deg); DumbRobotic snapped mechanically at 0.7303 deg/shot.",
+    intuition: "Checks shot_idx >= 2 inside recoil bursts using positive downward pitch compensation (raw_pulldown_pitch). In 2_bqnq the human pulled down 0.3419 deg/shot (HumanLike matched at 0.3409 deg); DumbRobotic snapped mechanically at 0.7303 deg/shot.",
     edge: "Self-comparison sets JSD_burst = 0.05 if fewer than 5 recoil rows or grp == ref_group. Uses per-shot histogram bins np.arange(1, 16).",
     plotTitle: "55·exp(-|dPull| / 0.25) Component vs Pull-Down Difference (deg)",
     plotCap: "X-axis: |pull_Q - pull_P| (deg/shot). HumanLike nearly matched 0.001 deg while DumbRobotic snapped +0.388 deg off.",
@@ -1288,7 +1288,7 @@ const PILLARS = {
     tag: "Pillar 4 · Weight 15% · Lines L476–481",
     title: "S_timing: Reaction Time W1 + ADS & Crouch Discipline",
     eq: "S_timing = 50*exp(-W1_react/0.18) + 50*exp(-(|dADS| + |dCrouch|)/0.25)",
-    intuition: "Pairs front-FOV reaction latency distribution W1 (TARGET_ACQUIRED <= 55 deg to FIRST_SHOT_ON_TARGET in 0.04..2.5 s) with mean all-tick ADS and crouch fractions. This single term is why LlmEnhanced (20.7% crouch vs your 0.7%) dropped 5.9 HLI points below HumanLike.",
+    intuition: "Pairs front-FOV reaction latency distribution W1 (TARGET_ACQUIRED <= 55 deg to FIRST_SHOT_ON_TARGET in 0.04..2.5 s) with mean all-tick ADS and crouch fractions. This single term is why LlmEnhanced (20.7% crouch vs human 0.7%) dropped 5.9 HLI points below HumanLike.",
     edge: "Self-comparison hardcodes W1_react = 0.04 s; both ADS and crouch duties currently include dead ticks (all rows, not alive-only).",
     plotTitle: "50·exp(-( |dADS| + |dCrouch| ) / 0.25) Component vs Stance Gap",
     plotCap: "X-axis: |dADS| + |dCrouch| total duty diff. Groq prompt copying shifted LLM stance diff to 0.3174.",
@@ -1305,7 +1305,7 @@ const PILLARS = {
     tag: "Pillar 5 · Weight 25% · Lines L206–244 & L483",
     title: "S_C2ST: 5-Fold Two-Sample Turing Classifier (10 Kinematics)",
     eq: "S_C2ST = clip(100 * (1 - 2 * max(0, AUC_5fold - 0.50)), 0, 100)",
-    intuition: "Trains an L2 Logistic Regression referee (reg = 0.08, BFGS) over 2.0 s alive windows. If the referee cannot tell bot windows from yours (AUC <= 0.50), the bot scores 100%. Every +0.05 AUC above 0.50 costs -10% score until AUC = 1.00 hits 0%.",
+    intuition: "Trains an L2 Logistic Regression referee (reg = 0.08, BFGS) over 2.0 s alive windows. If the referee cannot tell bot windows from human windows (AUC <= 0.50), the bot scores 100%. Every +0.05 AUC above 0.50 costs -10% score until AUC = 1.00 hits 0%.",
     edge: "Downsamples majority class to min(len, 2*n_min) with seed=42; returns 0.75 (50% score) if n_min < 8 windows.",
     plotTitle: "Linear Hinge Mapping: S_C2ST vs 5-Fold Classifier AUC",
     plotCap: "X-axis: 5-fold ROC AUC. Human split-half (0.446) clips to 100%; DumbRobotic (0.850) drops to 30.0%; LLM (0.878) drops to 24.5%.",
@@ -1446,7 +1446,7 @@ const WORKED = {
       ["4 · Timing (15%)", 52.7, 7.91, "50·exp(-0.2942/0.18) + 50·exp(-0.0378/0.25)"],
       ["5 · C2ST 10f (25%)", 72.9, 18.23, "100·max(0, 1 - 2·max(0, 0.635 - 0.500)) [64 vs 80 win]"]
     ],
-    why: "Comparing two real matches played by the exact same human on the exact same map (LR2_Deadsector m01 vs m04, zero constants) produces 68.8%. Spawn routes, duel engagement ranges, and reaction times shift naturally between matches — meaning 60.8% HumanLike is already ~88% of your same-map human self-consistency!"
+    why: "Comparing two real matches played by the exact same human on the exact same map (LR2_Deadsector m01 vs m04, zero constants) produces 68.8%. Spawn routes, duel engagement ranges, and reaction times shift naturally between matches, meaning 60.8% HumanLike is already ~88% of same-map human self-consistency."
   },
   HumanLike: {
     label: "HumanLike (Rule AI, 2_bqnq Pre-B183)", rating: "Blind Rating: 68 / 100", col: "--bot", total: 60.8,
@@ -1468,7 +1468,7 @@ const WORKED = {
       ["4 · Timing (15%)", 40.5, 6.08, "50·exp(-0.1147/0.18) + 50·exp(-(|0.3731-0.2550|+|0.2065-0.0072|)/0.25)"],
       ["5 · C2ST 10f (25%)", 24.5, 6.13, "100·max(0, 1 - 2·max(0, 0.878 - 0.500)) [n=741]"]
     ],
-    why: "LlmEnhanced actually beat HumanLike in Move (79.1% vs 73.4%) and Aim (52.2% vs 49.2%), yet scored 5.9 HLI points lower because Groq copied prompt examples ('crouch_peek', 'stance:crouch'), blowing all-tick crouch duty to 20.7% (vs your 0.7%) and ADS to 37.3%, tanking Timing to 40.5% and raising C2ST AUC to 0.878."
+    why: "LlmEnhanced actually beat HumanLike in Move (79.1% vs 73.4%) and Aim (52.2% vs 49.2%), yet scored 5.9 HLI points lower because Groq copied prompt examples ('crouch_peek', 'stance:crouch'), blowing all-tick crouch duty to 20.7% (vs human 0.7%) and ADS to 37.3%, tanking Timing to 40.5% and raising C2ST AUC to 0.878."
   },
   DumbRobotic: {
     label: "DumbRobotic (Score-Matched Negative Control)", rating: "Blind Rating: 0 / 100 (1.10 K/D)", col: "--bad", total: 46.7,
@@ -1479,7 +1479,7 @@ const WORKED = {
       ["4 · Timing (15%)", 46.2, 6.93, "50·exp(-0.1318/0.18) + 50·exp(-(|0.0582-0.2550|+|0.0000-0.0072|)/0.25)"],
       ["5 · C2ST 10f (25%)", 30.0, 7.50, "100·max(0, 1 - 2·max(0, 0.850 - 0.500)) [n=166]"]
     ],
-    why: "Even at 1.10 K/D and 41.3% accuracy, linear slew trips the 0.24 dTTP non-saccadic floor (Aim 36.1%), instant mechanical recoil pull halves Recoil (51.5%), and 5.8% ADS / 0% crouch tanks Timing (46.2%). Sum = 46.7%, failing the 50% Turing bar and matching your 0/100 blind rating."
+    why: "Even at 1.10 K/D and 41.3% accuracy, linear slew trips the 0.24 dTTP non-saccadic floor (Aim 36.1%), instant mechanical recoil pull halves Recoil (51.5%), and 5.8% ADS / 0% crouch tanks Timing (46.2%). Sum = 46.7%, failing the 50% Turing bar and matching the 0/100 blind rating."
   }
 };
 let selectedWorked = "HumanLike";

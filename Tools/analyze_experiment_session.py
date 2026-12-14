@@ -12,6 +12,7 @@ import csv
 import json
 import math
 import os
+import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,14 +23,21 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import optimize, stats
 
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+from Tools import clay_style  # noqa: E402
+
+_BARS_L = clay_style.bar_colors("light")
+_SERIES_L = clay_style.series_styles("light")
 
 GROUPS_ORDER = ["Human", "HumanFitted", "HumanLike", "LlmEnhanced", "DumbRobotic"]
 GROUP_COLORS = {
-    "Human": "#1f77b4",
-    "HumanFitted": "#2c8540",
-    "HumanLike": "#379392",
-    "LlmEnhanced": "#7b4fd4",
-    "DumbRobotic": "#d94f3d",
+    "Human": _BARS_L[1],
+    "HumanFitted": _BARS_L[0],
+    "HumanLike": _BARS_L[2],
+    "LlmEnhanced": _BARS_L[5],
+    "DumbRobotic": _SERIES_L[1][0],
 }
 ARCH_ALIAS = {
     "HumanLike": "HumanLike",
@@ -551,13 +559,13 @@ def _active_combat_bounds(present, ticks_by_group, fallback_bounds):
 
 
 def _plot_movement_heatmaps(present, ticks_by_group, bounds, match_bounds, match_scenes, hli_scores, out_path):
+    t = clay_style.apply("light")
     multi_scene = len(set(match_scenes.values())) > 1
     view_b = {"minX": 0.0, "maxX": 1.0, "minZ": 0.0, "maxZ": 1.0} if multi_scene else _active_combat_bounds(present, ticks_by_group, bounds)
     n = max(1, len(present))
-    fig, axes = plt.subplots(1, n, figsize=(4.5 * n + 0.8, 4.4), dpi=150)
+    fig, axes = plt.subplots(1, n, figsize=(4.5 * n + 0.8, 4.4), dpi=150, facecolor=t["surface"])
     if n == 1:
         axes = [axes]
-    fig.patch.set_facecolor("#fbfcf8")
     for ax, grp in zip(axes, present):
         rows = [r for r in ticks_by_group[grp] if r["alive"] == "1"]
         if multi_scene:
@@ -573,21 +581,23 @@ def _plot_movement_heatmaps(present, ticks_by_group, bounds, match_bounds, match
         h, _, _ = np.histogram2d(xs, zs, bins=26, range=[[view_b["minX"], view_b["maxX"]], [view_b["minZ"], view_b["maxZ"]]])
         ax.imshow(np.log1p(h.T), origin="lower", cmap="inferno", extent=[view_b["minX"], view_b["maxX"], view_b["minZ"], view_b["maxZ"]], aspect="auto")
         sc = hli_scores[grp]
-        ax.set_title(f"{grp}\nMove HLI={sc['move']:.1f}% | SWD={sc['swd_move']:.3f}", fontsize=10, fontweight="bold")
-        ax.set_xlabel("Normalized Arena X (0..1)" if multi_scene else "Map X (m)", fontsize=8.5)
-        ax.set_ylabel("Normalized Arena Z (0..1)" if multi_scene else "Map Z (m)", fontsize=8.5)
-    title_scope = f"Normalized Arena ({len(set(match_scenes.values()))} Maps, Same-Map EMD)" if multi_scene else "Active Playable Arena — Pearce & Zhu EMD"
-    fig.suptitle(f"Top-Down Spatial Occupancy Heatmaps ({title_scope})", fontsize=12, fontweight="bold", y=1.02)
+        clay_style.style_ax(
+            ax, "light",
+            xlabel="Normalized Arena X (0..1)" if multi_scene else "Map X (m)",
+            ylabel="Normalized Arena Z (0..1)" if multi_scene else "Map Z (m)",
+            panel_title=f"{grp}\nMove HLI={sc['move']:.1f}% | SWD={sc['swd_move']:.3f}",
+        )
+    title_scope = f"Normalized Arena ({len(set(match_scenes.values()))} Maps, Same-Map EMD)" if multi_scene else "Active Playable Arena - Pearce & Zhu EMD"
+    fig.suptitle(f"Top-Down Spatial Occupancy Heatmaps ({title_scope})", fontsize=12, fontweight="bold", y=1.02, color=t["ink"])
     fig.tight_layout()
-    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.2)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150, pad_inches=0.2)
 
 
 def _plot_aim_and_flicks(present, ticks_by_group, flicks_by_group, recoils_by_group, out_path):
+    t = clay_style.apply("light")
     top_groups = [g for g in present][:3]
     ncols = max(2, len(top_groups))
-    fig = plt.figure(figsize=(4.2 * ncols + 1.2, 8.8), dpi=150)
-    fig.patch.set_facecolor("#fbfcf8")
+    fig = plt.figure(figsize=(4.2 * ncols + 1.2, 8.8), dpi=150, facecolor=t["surface"])
     gs = fig.add_gridspec(2, 6, hspace=0.34, wspace=0.42)
     span = 6 // ncols
     for idx in range(ncols):
@@ -607,11 +617,10 @@ def _plot_aim_and_flicks(present, ticks_by_group, flicks_by_group, recoils_by_gr
                 ax.scatter(my[::max(1, len(my)//180)], mp[::max(1, len(mp)//180)], s=10, color="#6ef7ff", alpha=0.55, label="Missed shot")
             ax.axhline(0, color="white", lw=0.7, alpha=0.6)
             ax.axvline(0, color="white", lw=0.7, alpha=0.6)
-            ax.set_title(f"{grp}\nAim Density + Miss Offsets (deg)", fontsize=9.5, fontweight="bold")
+            clay_style.style_ax(ax, "light", xlabel="Yaw Error (deg)", ylabel="Pitch Error (deg)",
+                              panel_title=f"{grp}\nAim Density + Miss Offsets (deg)")
         else:
             ax.axis("off")
-        ax.set_xlabel("Yaw Error (deg)", fontsize=8.5)
-        ax.set_ylabel("Pitch Error (deg)", fontsize=8.5)
 
     # (1,0): Peak-time distribution of flicks + Balabit curve
     ax = fig.add_subplot(gs[1, 0:3])
@@ -621,32 +630,32 @@ def _plot_aim_and_flicks(present, ticks_by_group, flicks_by_group, recoils_by_gr
     for grp in present:
         ttps = [float(r["time_to_peak_frac"]) for r in flicks_by_group[grp]]
         if len(ttps) >= 3:
-            ax.hist(ttps, bins=10, range=(0, 1), density=True, alpha=0.45, color=GROUP_COLORS.get(grp, "#555"), label=f"{grp} peak t/T (n={len(ttps)})")
-    ax.set_title("Flick Saccade Time-to-Peak Velocity Profile", fontsize=10, fontweight="bold")
-    ax.set_xlabel("Normalized Peak-Velocity Time (0 = start, 1 = end)")
-    ax.legend(fontsize=8)
+            ax.hist(ttps, bins=10, range=(0, 1), density=True, alpha=0.45, color=GROUP_COLORS.get(grp, "#555"),
+                    edgecolor=t["spine"], linewidth=0.5, label=f"{grp} peak t/T (n={len(ttps)})")
+    clay_style.style_ax(ax, "light", xlabel="Normalized Peak-Velocity Time (0 = start, 1 = end)",
+                      panel_title="Flick Saccade Time-to-Peak Velocity Profile")
+    clay_style.style_legend(ax, "light", fontsize=8)
 
     # (1,1): Fitts's Law scatter (Flick duration vs Angular Disp)
     ax = fig.add_subplot(gs[1, 3:6])
-    for grp in present:
+    for idx_g, grp in enumerate(present):
         f = flicks_by_group[grp]
         if len(f) >= 2:
             d = [float(r["start_ang_deg"]) for r in f]
-            t = [float(r["duration_s"]) * 1000.0 for r in f]
-            ax.scatter(d, t, s=16, alpha=0.65, color=GROUP_COLORS.get(grp, "#555"), label=grp)
-    ax.set_title("Saccade Amplitude vs Movement Duration (ms)", fontsize=10, fontweight="bold")
-    ax.set_xlabel("Angular Amplitude (deg)")
-    ax.set_ylabel("Flick Duration (ms)")
-    ax.legend(fontsize=8)
+            dur = [float(r["duration_s"]) * 1000.0 for r in f]
+            ax.scatter(d, dur, s=18, alpha=0.7, marker=_SERIES_L[idx_g % len(_SERIES_L)][1],
+                       color=GROUP_COLORS.get(grp, "#555"), label=grp)
+    clay_style.style_ax(ax, "light", xlabel="Angular Amplitude (deg)", ylabel="Flick Duration (ms)",
+                      panel_title="Saccade Amplitude vs Movement Duration (ms)")
+    clay_style.style_legend(ax, "light", fontsize=8)
 
-    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.25)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150, pad_inches=0.25)
 
 
 def _plot_recoil_pulldown(present, recoils_by_group, out_path):
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150)
-    fig.patch.set_facecolor("#fbfcf8")
-    for grp in present:
+    t = clay_style.apply("light")
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150, facecolor=t["surface"])
+    for idx_g, grp in enumerate(present):
         rows = recoils_by_group[grp]
         if not rows:
             continue
@@ -659,58 +668,53 @@ def _plot_recoil_pulldown(present, recoils_by_group, out_path):
         xs = sorted(by_shot.keys())
         ys = [np.mean(by_shot[k]) for k in xs]
         col = GROUP_COLORS.get(grp, "#444")
-        ax1.plot(xs, ys, marker="o", lw=2, color=col, label=grp)
-        ax2.plot(xs, [100.0 * np.mean(acc_by_shot[k]) for k in xs], marker="s", lw=2, color=col, label=grp)
+        mk = _SERIES_L[idx_g % len(_SERIES_L)][1]
+        ax1.plot(xs, ys, marker=mk, lw=1.8, color=col, label=grp)
+        ax2.plot(xs, [100.0 * np.mean(acc_by_shot[k]) for k in xs], marker=mk, lw=1.8, color=col, label=grp)
 
-    ax1.axhline(0, color="#aaa", ls=":", lw=1)
-    ax1.set_title("Voluntary Recoil Pull-Down vs Shot Index", fontsize=10, fontweight="bold")
-    ax1.set_xlabel("Shot Index Within Burst")
-    ax1.set_ylabel("Mean Downward Pitch Pull-Down (+deg)")
-    ax1.grid(True, alpha=0.3)
-    ax1.legend(fontsize=8)
+    ax1.axhline(0, color=t["muted"], ls=":", lw=1)
+    clay_style.style_ax(ax1, "light", xlabel="Shot Index Within Burst", ylabel="Mean Downward Pitch Pull-Down (+deg)",
+                      panel_title="Voluntary Recoil Pull-Down vs Shot Index")
+    clay_style.style_legend(ax1, "light", fontsize=8)
 
-    ax2.set_title("Per-Shot Hit Probability Across Burst Depth", fontsize=10, fontweight="bold")
-    ax2.set_xlabel("Shot Index Within Burst")
-    ax2.set_ylabel("Hit Probability (%)")
-    ax2.grid(True, alpha=0.3)
-    ax2.legend(fontsize=8)
+    clay_style.style_ax(ax2, "light", xlabel="Shot Index Within Burst", ylabel="Hit Probability (%)",
+                      panel_title="Per-Shot Hit Probability Across Burst Depth")
+    clay_style.style_legend(ax2, "light", fontsize=8)
 
     fig.tight_layout()
-    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.2)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150, pad_inches=0.2)
 
 
 def _plot_human_likeness_scorecard(present, hli_scores, metrics, ratings_rows, out_path):
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.6), dpi=150)
-    fig.patch.set_facecolor("#fbfcf8")
+    t = clay_style.apply("light")
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.6, 4.6), dpi=150, facecolor=t["surface"])
 
     ordered = sorted(present, key=lambda g: hli_scores[g]["hli"])
     vals = [hli_scores[g]["hli"] for g in ordered]
     cols = [GROUP_COLORS.get(g, "#666") for g in ordered]
-    ax1.barh(ordered, vals, color=cols, height=0.52)
+    ax1.barh(ordered, vals, color=cols, height=0.52, edgecolor=t["spine"], linewidth=0.6)
     for i, (g, v) in enumerate(zip(ordered, vals)):
-        ax1.text(v + 1.5, i, f"{v:.1f}% (K/D {metrics[g]['kd']:.2f}, Acc {metrics[g]['acc']:.1f}%)", va="center", fontsize=8.5)
-    ax1.set_xlim(0, 138)
-    ax1.axvline(50.0, color="#999", ls="--", lw=1, label="BotPrize 50% Turing Bar")
-    ax1.set_title("Composite Human-Likeness Index (HLI, 0–100%)", fontsize=10.5, fontweight="bold")
-    ax1.set_xlabel("Overall Human-Likeness (%)")
-    ax1.legend(fontsize=8, loc="lower right")
+        ax1.text(v + 1.5, i, f"{v:.1f}% (K/D {metrics[g]['kd']:.2f}, Acc {metrics[g]['acc']:.1f}%)", va="center", fontsize=8.5, color=t["ink"])
+    ax1.axvline(50.0, color=t["muted"], ls="--", lw=1, label="BotPrize 50% Turing Bar")
+    clay_style.style_ax(ax1, "light", xlabel="Overall Human-Likeness (%)", xlim=(0, 138),
+                      panel_title="Composite Human-Likeness Index (HLI, 0–100%)")
+    clay_style.style_legend(ax1, "light", fontsize=8, loc="lower right")
 
     pillars = ["move", "aim", "recoil", "timing", "c2st"]
     x = np.arange(len(pillars))
     w = 0.78 / max(1, len(present))
     for i, grp in enumerate(present):
         pvals = [hli_scores[grp][p] for p in pillars]
-        ax2.bar(x + (i - (len(present) - 1) * 0.5) * w, pvals, width=w, color=GROUP_COLORS.get(grp, "#666"), label=grp)
+        ax2.bar(x + (i - (len(present) - 1) * 0.5) * w, pvals, width=w,
+                color=GROUP_COLORS.get(grp, "#666"), edgecolor=t["spine"], linewidth=0.5,
+                hatch=clay_style.HATCHES[i % len(clay_style.HATCHES)], label=grp)
     ax2.set_xticks(x)
     ax2.set_xticklabels(["Move EMD", "Aim/Flick", "Recoil", "Timing", "C2ST Turing"], fontsize=8.5)
-    ax2.set_ylim(0, 112)
-    ax2.set_ylabel("Sub-Score (0–100%)")
-    ax2.set_title("Sub-Pillar Breakdown by Bot Archetype", fontsize=10.5, fontweight="bold")
-    ax2.legend(fontsize=8)
+    clay_style.style_ax(ax2, "light", ylabel="Sub-Score (0–100%)", ylim=(0, 112),
+                      panel_title="Sub-Pillar Breakdown by Bot Archetype")
+    clay_style.style_legend(ax2, "light", fontsize=8)
     fig.tight_layout()
-    fig.savefig(out_path, bbox_inches="tight", pad_inches=0.2)
-    plt.close(fig)
+    clay_style.save(fig, out_path, theme="light", dpi=150, pad_inches=0.2)
 
 
 def fit_human_equations(ticks, flicks, recoils, events, ticks_ma, weapon_max_mag, ref_group, sess_name):

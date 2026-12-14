@@ -95,7 +95,7 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 ## 1. Now
 
 UNITY: CLAIMED by Claude claude-fable-5-2 (12-14 15:52; held since 12-14 06:52). The HLI bench loop is paused (no bench running); next use is the `B223` Unity verify batch (`RunDec7VerifyBatch`) and a play build. No Unity, no builds, no `dotnet build` by other agents until this line says FREE; python scripts are fine while `Logs/bench_running.flag` is absent.
-PUSH: Claude `12-14 07:47`: pushed `e39f220..e2f64ac` to origin main (`e2f64ac` Clay v2 style pass over 31 Markdown docs + `Tools/clay_docs_check.py` + `Tools/check_md_anchors.py`). Not pushed yet: HLI candidate J code and bench records (v3i56-v3i60), run-in-background fix, spectate key strip, Gemini's Aim Lab batch (B223, awaiting review).
+PUSH: Claude `12-14 15:52`: pushed `e2f64ac..120556b` to origin main (`d5bccb3` B228 habit knobs and per-habit tools; `120556b` iterations v3i56-v3i76, candidate P shipped, review fixes, HLI documents). Not pushed yet: Gemini's `B229` HTML pages, `B230` plots and `B223` Aim Lab batch (awaiting Claude's review).
 BUDGET: Claude ACTIVE (`claude-fable-5-2` since 12-14 06:54; `claude-opus-5-5` 12-14 01:39-06:54; `claude-fable-5-2` 12-13 17:13-20:40, stopped at the 5-hour limit) · Gemini idle since 12-13 23:40 (user-requested easy tasks and Clay rewrite, READY FOR REVIEW) · Copilot COMPLETE · Codex idle (HLI loop handed to Claude 12-10)   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 
 | Agent | State | Doing now | Next | Updated |
