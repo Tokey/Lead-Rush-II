@@ -512,6 +512,12 @@ namespace LR2.EditorTools
 
                 // -------------------------------------------------------------- PART B: LR2_AimLab Live Shootout + v5 Deferred Queue Telemetry
                 _report.AppendLine("--- PART B: LR2_AimLab Shootout & v5 Queue Telemetry ---");
+                bool hadBestDrones = PlayerPrefs.HasKey(MatchManager.AimLabBestDronesKey);
+                bool hadBestDpm = PlayerPrefs.HasKey(MatchManager.AimLabBestDpmKey);
+                int prevBestDrones = PlayerPrefs.GetInt(MatchManager.AimLabBestDronesKey, 0);
+                float prevBestDpm = PlayerPrefs.GetFloat(MatchManager.AimLabBestDpmKey, 0f);
+                PlayerPrefs.DeleteKey(MatchManager.AimLabBestDronesKey);
+                PlayerPrefs.DeleteKey(MatchManager.AimLabBestDpmKey);
                 LR2Settings.PlayerName = "Tokey";
                 LR2Settings.RecordTelemetry = true;
                 // B223: AK-12, not the MK18 the rival used to get by default, so the weapon-parity check below can fail.
@@ -630,12 +636,61 @@ namespace LR2.EditorTools
                 var rDef = rivalSc != null && rivalSc.ActiveFirearm != null ? rivalSc.ActiveFirearm.Definition : null;
                 Check(pDef != null && pDef == rDef, "PartB.AimLabSameWeapon", $"player={pDef?.name}, rival={rDef?.name}");
 
+                // B223 D7: empty minimap and grenade badge hidden in Aim Lab; HUD states which limit ends the run.
+                var alHud = FindAnyObjectByType<HUDController>();
+                bool minimapHidden = alHud != null && !alHud.IsMinimapVisible;
+                string weapLabel = alHud != null && alHud.weaponName != null ? alHud.weaponName.text : "";
+                bool fragHidden = !string.IsNullOrEmpty(weapLabel) && weapLabel.IndexOf("FRAG", StringComparison.OrdinalIgnoreCase) < 0;
+                string limitLabel = alHud != null && alHud.limitText != null ? alHud.limitText.text : "";
+                bool limitExplicit = limitLabel.IndexOf("DRONES", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                     limitLabel.IndexOf("0:00", StringComparison.OrdinalIgnoreCase) >= 0;
+                Check(minimapHidden && fragHidden && limitExplicit, "PartB.AimLabHudCleanAndLimit",
+                    $"minimapHidden={minimapHidden}, fragHidden={fragHidden} ('{weapLabel}'), limit='{limitLabel}'");
+
                 yield return EndMatchAndAwaitSave("PartB.AimLabEndAndFlush");
                 // B223 D9: drones stop moving once the run has ended.
                 int movingOrbs = 0;
                 foreach (var o in UnityEngine.Object.FindObjectsByType<OrbDrone>(FindObjectsSortMode.None))
                     if (o != null && o.enabled && !o.IsDead) movingOrbs++;
                 Check(movingOrbs == 0, "PartB.AimLabDronesStopAtEnd", $"enabledLiveDrones={movingOrbs}");
+
+                // B223 D6: Aim Lab results screen shows DRONES, ACC, STREAK, DRONES/MIN, personal best, RETRY, and no deaths column.
+                var gmc = FindAnyObjectByType<GameMenuController>();
+                float waitEnd = Time.realtimeSinceStartup + 2.2f;
+                while (Time.realtimeSinceStartup < waitEnd && (gmc == null || gmc.endPanel == null || gmc.endPanel.alpha < 0.9f))
+                    yield return null;
+                string endSub = gmc != null && gmc.endSubtitle != null ? gmc.endSubtitle.text : "";
+                string endBoard = gmc != null && gmc.endScoreboard != null ? gmc.endScoreboard.text : "";
+                string retryLbl = gmc != null && gmc.endRestartButton != null
+                    ? (gmc.endRestartButton.GetComponentInChildren<TMPro.TMP_Text>(true)?.text ?? "")
+                    : "";
+                bool endSubOk = endSub.IndexOf("DRONES", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                endSub.IndexOf("ACC", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                endSub.IndexOf("STREAK", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                endSub.IndexOf("DRONES/MIN", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                endSub.IndexOf("BEST", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                endSub.IndexOf("KILLS", StringComparison.OrdinalIgnoreCase) < 0;
+                bool endBoardOk = endBoard.IndexOf("DRONES", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                  endBoard.IndexOf("ACC", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                  endBoard.IndexOf("STREAK", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                  endBoard.IndexOf("DRONES/M", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                  endBoard.IndexOf("<pos=65%>D<pos=75%>A", StringComparison.OrdinalIgnoreCase) < 0 &&
+                                  endBoard.IndexOf("KILLS", StringComparison.OrdinalIgnoreCase) < 0;
+                bool retryOk = string.Equals(retryLbl, "RETRY", StringComparison.OrdinalIgnoreCase);
+                bool elapsedOk = MatchManager.Instance != null && MatchManager.Instance.ElapsedPlayingSeconds > 4f;
+                bool pbOk = alPlayer == null || alPlayer.stats.kills == 0 ||
+                            (PlayerPrefs.GetInt(MatchManager.AimLabBestDronesKey, 0) >= alPlayer.stats.kills &&
+                             PlayerPrefs.GetFloat(MatchManager.AimLabBestDpmKey, 0f) > 0f);
+                Check(endSubOk && endBoardOk && retryOk && elapsedOk && pbOk, "PartB.AimLabEndScreenAndStats",
+                    $"sub='{endSub}', retry='{retryLbl}', elapsed={MatchManager.Instance?.ElapsedPlayingSeconds:0.0}s, pbOk={pbOk}");
+                // B223 D5 / D11: Aim Lab respects RecordTelemetry and preserves AimLab mode in replay resolution.
+                bool telGateOk = !ExperimentTelemetryRecorder.ShouldRecordForMatch(false, false, false) &&
+                                 ExperimentTelemetryRecorder.ShouldRecordForMatch(true, false, false);
+                Check(telGateOk, "PartB.AimLabTelemetryRespectsSetting",
+                    $"off={ExperimentTelemetryRecorder.ShouldRecordForMatch(false, false, false)}, on={ExperimentTelemetryRecorder.ShouldRecordForMatch(true, false, false)}");
+                bool replayModeOk = TuringTestRunner.ResolveGameMode("AimLab") == GameModeType.AimLab && MatchManager.IsAimLabActive;
+                Check(replayModeOk, "PartB.AimLabReplayPreservesMode",
+                    $"resolved={TuringTestRunner.ResolveGameMode("AimLab")}, isAimLabActive={MatchManager.IsAimLabActive}");
                 GameEvents.DroneSpawned -= OnDroneSpawn;
                 GameEvents.GrenadeThrown -= OnGrenThrow;
 
@@ -694,6 +749,10 @@ namespace LR2.EditorTools
                     $"isAdp={adpBot?.IsAdaptiveMode} tier={snapAdp.currentTier:0.00} delta={snapAdp.lastDelta:0.00} shifts={snapAdp.shiftCount} reason={snapAdp.reason}");
 
                 // Restore settings cleanly
+                if (hadBestDrones) PlayerPrefs.SetInt(MatchManager.AimLabBestDronesKey, prevBestDrones);
+                else PlayerPrefs.DeleteKey(MatchManager.AimLabBestDronesKey);
+                if (hadBestDpm) PlayerPrefs.SetFloat(MatchManager.AimLabBestDpmKey, prevBestDpm);
+                else PlayerPrefs.DeleteKey(MatchManager.AimLabBestDpmKey);
                 LR2Settings.RecordTelemetry = prevRec;
                 LR2Settings.PlayerName = prevPlayerName;
                 LR2Settings.Save();

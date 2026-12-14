@@ -650,7 +650,7 @@ namespace LR2.Game
             _cachedTemplates.Clear();
             if (templateResolver != null)
             {
-                foreach (GameModeType gm in new[] { GameModeType.Duel, GameModeType.FreeForAll, GameModeType.TeamDeathmatch, GameModeType.CaptureTheFlag })
+                foreach (GameModeType gm in new[] { GameModeType.Duel, GameModeType.FreeForAll, GameModeType.TeamDeathmatch, GameModeType.CaptureTheFlag, GameModeType.AimLab })
                 {
                     try
                     {
@@ -710,7 +710,6 @@ namespace LR2.Game
             int mapIdx = (cfg.syncSettingsFromLog && hasLog) ? ResolveMapIndex(logInfo.sceneName) : cfg.fallbackMapIndex;
             string sceneName = LR2Session.MapScenes[Mathf.Clamp(mapIdx, 0, LR2Session.MapScenes.Length - 1)];
             GameModeType mode = (cfg.syncSettingsFromLog && hasLog) ? ResolveGameMode(logInfo.modeName) : (GameModeType)Mathf.Clamp(cfg.fallbackModeIndex, 0, 3);
-            if (mode == GameModeType.AimLab) mode = GameModeType.FreeForAll;
             int participants = (cfg.syncSettingsFromLog && hasLog) ? logInfo.participantCount : cfg.fallbackBotCount;
             if (!hasLog)
                 Debug.LogWarning("[LR2 Turing] No human telemetry log found: every \"human playback\" trial runs a human-fitted bot instead, " +
@@ -945,7 +944,7 @@ namespace LR2.Game
             sp.sceneName = pick.sceneName;
             sp.mapIndex = ResolveMapIndex(pick.sceneName);
             var m = ResolveGameMode(pick.modeName);
-            sp.mode = m == GameModeType.AimLab ? GameModeType.FreeForAll : m;
+            sp.mode = m;
             sp.participantCount = pick.participantCount;
         }
 

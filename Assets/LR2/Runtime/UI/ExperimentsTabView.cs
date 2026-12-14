@@ -338,8 +338,20 @@ namespace LR2.UI
             }, d =>
             {
                 var m = CurrentMatch(); if (m == null) return;
+                int aimIdx = Array.IndexOf(LR2Session.MapScenes, "LR2_AimLab");
+                if (m.mode == GameModeType.AimLab)
+                {
+                    if (aimIdx >= 0 && m.mapIndex != aimIdx)
+                    {
+                        m.mapIndex = aimIdx;
+                        SaveAndRebuild();
+                    }
+                    return;
+                }
                 int n = LR2Session.MapScenes.Length;
-                m.mapIndex = (m.mapIndex + d + n) % n;
+                int next = m.mapIndex;
+                do next = (next + d + n) % n; while (next == aimIdx && n > 1);
+                m.mapIndex = next;
                 SaveAndRebuild();
             }, () => "map");
 

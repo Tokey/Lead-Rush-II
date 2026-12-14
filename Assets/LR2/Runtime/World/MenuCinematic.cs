@@ -144,7 +144,7 @@ namespace LR2.World
             Patrol(_e1, 1.5f, _heroB, new Vector3(0.9f, 0.1f, 0f));
             Patrol(_e2, 1.8f, _heroB, new Vector3(-1.0f, 0.2f, 0f));
             Patrol(_e3, 1.2f, _e2, new Vector3(0.8f, 0f, 0f));
-            bool allyOn = screen == (int)GameModeType.TeamDeathmatch || screen == (int)GameModeType.CaptureTheFlag || screen == (int)GameModeType.FreeForAll;
+            bool allyOn = screen == (int)GameModeType.TeamDeathmatch || screen == (int)GameModeType.CaptureTheFlag || screen == (int)GameModeType.FreeForAll || screen == (int)GameModeType.AimLab;
             if (allyOn && Vector3.Distance(_ally.home, AllyHome) > 1f) Place(_ally, AllyHome, 200f);
             if (!allyOn && Vector3.Distance(_ally.home, AllyOffstage) > 1f) Place(_ally, AllyOffstage, 200f);
 
@@ -154,6 +154,12 @@ namespace LR2.World
                 case OptionsShot:
                     _slow = 0.5f;
                     Add(WeaponClose, 30f, 9f); Add(HeroOrbit, 36f, 8f);
+                    break;
+                case (int)GameModeType.AimLab:
+                    _slow = 0.55f;
+                    _heroB.raise = true; _heroB.aimAt = _e1.transform; _heroB.aimOffset = new Vector3(0.75f, 0.25f, 0f);
+                    _ally.raise = true; _ally.aimAt = _e2.transform; _ally.aimOffset = new Vector3(-0.75f, 0.25f, 0f);
+                    Add(TwoShot, 38f, 6.5f); Add(() => OverShoulder(_heroB), 40f, 5.5f); Add(() => FirstPerson(_heroB), 56f, 5f, true); Add(WeaponClose, 30f, 5.5f);
                     break;
                 case (int)GameModeType.Duel:
                     _slow = 0.5f;

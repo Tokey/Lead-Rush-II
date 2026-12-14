@@ -63,11 +63,25 @@ namespace LR2.Game
         public static readonly Bounds AimLabTargetBounds = new Bounds(new Vector3(0f, 3.25f, 19.0f), new Vector3(18.5f, 3.6f, 2.2f));
         public static readonly Vector3 AimLabPlayerPos = new Vector3(-1.45f, 0.05f, -6.0f);
         public static readonly Vector3 AimLabBotPos = new Vector3(1.45f, 0.05f, -6.0f);
+        public const string AimLabBestDronesKey = "LR2.AimLab.BestDrones";
+        public const string AimLabBestDpmKey = "LR2.AimLab.BestDpm";
         public bool IsSuddenDeath { get; private set; }
         public Combatant WinnerCombatant { get; private set; }
         public TeamId WinnerTeam { get; private set; }
         public bool LocalPlayerWon { get; private set; }
         public bool IsDraw { get; private set; }
+        public float ElapsedPlayingSeconds { get; private set; }
+        public int AimLabPreviousBestDrones { get; private set; }
+        public float AimLabPreviousBestDpm { get; private set; }
+        public int AimLabPersonalBestDrones => PlayerPrefs.GetInt(AimLabBestDronesKey, 0);
+        public float AimLabPersonalBestDpm => PlayerPrefs.GetFloat(AimLabBestDpmKey, 0f);
+        public bool AimLabNewPersonalBest { get; private set; }
+
+        public float GetAimLabDronesPerMinute(Combatant c)
+        {
+            if (c == null) return 0f;
+            return c.stats.kills / (Mathf.Max(ElapsedPlayingSeconds, 1f) / 60f);
+        }
 
         private readonly List<Combatant> _participants = new List<Combatant>();
         private readonly Dictionary<Combatant, float> _respawnAt = new Dictionary<Combatant, float>();
@@ -141,6 +155,8 @@ namespace LR2.Game
                 new GameObject("[LR2 FlagZone]").AddComponent<FlagZoneController>();
             TimeRemaining = Settings.timeLimitSeconds;
             CountdownRemaining = Settings.countdownSeconds;
+            ElapsedPlayingSeconds = 0f;
+            AimLabNewPersonalBest = false;
             _introInspectStarted = false;
             _introInspectEnded = false;
             SetControls(false);
@@ -195,6 +211,7 @@ namespace LR2.Game
                     break;
 
                 case MatchState.Playing:
+                    ElapsedPlayingSeconds += Time.deltaTime;
                     TimeRemaining -= Time.deltaTime;
                     if (!LR2.World.TelemetryMatchReplayer.IsPlaying)
                     {
@@ -226,12 +243,6 @@ namespace LR2.Game
                 return;
             }
 
-            if (IsAimLabMode)
-            {
-                SpawnAimLabParticipants();
-                return;
-            }
-
             if (ReplayStudio.IsActive && ReplayStudio.PendingSpec != null)
             {
                 _botsThisMatch = ReplayStudio.PendingSpec.participantCount;
@@ -243,6 +254,12 @@ namespace LR2.Game
             {
                 _botsThisMatch = TuringTestRunner.CurrentTrial.participantCount;
                 LR2.World.TelemetryMatchReplayer.StartReplay(TuringTestRunner.CurrentTrial);
+                return;
+            }
+
+            if (IsAimLabMode)
+            {
+                SpawnAimLabParticipants();
                 return;
             }
 
@@ -402,7 +419,8 @@ namespace LR2.Game
         private void SpawnAimLabParticipants()
         {
             bool spectate = SkirmishSetup.Active && SkirmishSetup.PlayerSpectates;
-            int rivalDiff = LR2Settings.BotDifficulty;
+            int ruleDiff = Settings != null ? LR2Session.LoadModeRules(Settings).botDifficulty : -1;
+            int rivalDiff = ruleDiff >= 0 ? ruleDiff : LR2Settings.BotDifficulty;
             BotArchetype rivalArch = BotArchetype.HumanFitted;
             HumanBotSubtype rivalSub = HumanBotSubtype.TokeyFit;
             if (SkirmishSetup.Active && SkirmishSetup.Bots.Count > 0)
@@ -422,17 +440,23 @@ namespace LR2.Game
                 int leftDiff = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].difficulty : rivalDiff;
                 BotArchetype leftArch = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].ResolvedArchetype : rivalArch;
                 HumanBotSubtype leftSub = SkirmishSetup.Bots.Count > 1 ? SkirmishSetup.Bots[1].humanSubtype : rivalSub;
-                GiveAimLabLoadout(SpawnAt(botPrefab, TeamId.Alpha, NextName(), false, AimLabPlayerPos, 0f, leftDiff, leftArch, leftSub));
+                int ld = Mathf.Clamp(leftDiff, 0, DifficultyTags.Length - 1);
+                GiveAimLabLoadout(SpawnAt(botPrefab, TeamId.Alpha, FormatAimLabBotName(leftArch, leftSub, ld, true), false, AimLabPlayerPos, 0f, ld, leftArch, leftSub));
             }
 
             int d = Mathf.Clamp(rivalDiff, 0, DifficultyTags.Length - 1);
-            string aTag = !SkirmishSetup.BlindMode ? ResolveArchetypeTag(rivalArch, rivalSub, spectate) : "";
-            string dTag = !SkirmishSetup.BlindMode ? DifficultyTags[d] : "";
+            GiveAimLabLoadout(SpawnAt(botPrefab, TeamId.Alpha, FormatAimLabBotName(rivalArch, rivalSub, d, spectate), false, AimLabBotPos, 0f, d, rivalArch, rivalSub));
+            if (spectate) SpectatorCamera.Ensure();
+        }
+
+        private string FormatAimLabBotName(BotArchetype arch, HumanBotSubtype sub, int diffIdx, bool spectate)
+        {
+            string aTag = !SkirmishSetup.BlindMode ? ResolveArchetypeTag(arch, sub, spectate) : "";
+            string dTag = !SkirmishSetup.BlindMode ? DifficultyTags[diffIdx] : "";
             string suffix = (!string.IsNullOrEmpty(aTag) && !string.IsNullOrEmpty(dTag)) ? $" [{aTag}·{dTag}]"
                           : !string.IsNullOrEmpty(aTag) ? $" [{aTag}]"
                           : !string.IsNullOrEmpty(dTag) ? $" [{dTag}]" : "";
-            GiveAimLabLoadout(SpawnAt(botPrefab, TeamId.Alpha, NextName() + suffix, false, AimLabBotPos, 0f, d, rivalArch, rivalSub));
-            if (spectate) SpectatorCamera.Ensure();
+            return NextName() + suffix;
         }
 
         /// <summary>B223 D2: the race is fair only with the same gun, so Aim Lab bots get the player's chosen rifle and scope
@@ -814,6 +838,11 @@ namespace LR2.Game
                     killer.stats.kills++;
                     killer.stats.currentStreak++;
                     killer.stats.bestStreak = Mathf.Max(killer.stats.bestStreak, killer.stats.currentStreak);
+                    for (int i = 0; i < _participants.Count; i++)
+                    {
+                        var p = _participants[i];
+                        if (p != null && p != killer) p.stats.currentStreak = 0;
+                    }
                     Award(killer, killPoints, "DRONE KILL");
                     _nextOrbSpawn = Mathf.Min(_nextOrbSpawn, Time.time + 0.15f);
                     _damageLog.Remove(victim);
@@ -1039,6 +1068,20 @@ namespace LR2.Game
                         best = p;
                 WinnerCombatant = best;
                 LocalPlayerWon = !IsDraw && best != null && best == LocalPlayer;
+            }
+
+            if (IsAimLabMode && LocalPlayer != null)
+            {
+                AimLabPreviousBestDrones = PlayerPrefs.GetInt(AimLabBestDronesKey, 0);
+                AimLabPreviousBestDpm = PlayerPrefs.GetFloat(AimLabBestDpmKey, 0f);
+                int drones = LocalPlayer.stats.kills;
+                float dpm = GetAimLabDronesPerMinute(LocalPlayer);
+                bool beatDrones = drones > AimLabPreviousBestDrones;
+                bool beatDpm = drones > 0 && dpm > AimLabPreviousBestDpm + 0.05f;
+                AimLabNewPersonalBest = beatDrones || beatDpm;
+                if (beatDrones) PlayerPrefs.SetInt(AimLabBestDronesKey, drones);
+                if (beatDpm) PlayerPrefs.SetFloat(AimLabBestDpmKey, dpm);
+                if (AimLabNewPersonalBest) PlayerPrefs.Save();
             }
 
             if (_introInspectStarted && !_introInspectEnded)

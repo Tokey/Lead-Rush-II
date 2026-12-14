@@ -531,7 +531,6 @@ namespace LR2.Game
                                                    string modeName, int humanId, int weaponIdx, int scopeIdx, int participants)
         {
             GameModeType mode = TuringTestRunner.ResolveGameMode(modeName);
-            if (mode == GameModeType.AimLab) mode = GameModeType.FreeForAll;
             return new TuringTrialSpec
             {
                 source = TuringTrialSource.HumanLogPlayback,

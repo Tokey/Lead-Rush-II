@@ -133,7 +133,8 @@ namespace LR2.UI
         private TMP_Text _myScoreLabel, _enemyScoreLabel;
         private float _nextScoreLabelAt;
         private RectTransform _minimapRoot, _statusRoot, _chatRoot;
-        private bool _layoutApplied, _layoutBottom;
+        private bool _layoutApplied, _layoutBottom, _layoutAimLab;
+        public bool IsMinimapVisible => _minimapRoot != null && _minimapRoot.gameObject.activeInHierarchy;
 
         private void BuildScoreLabels()
         {
@@ -160,7 +161,7 @@ namespace LR2.UI
             _enemyScoreLabel = Label("EnemyScoreLabel", enemyScoreText, enemyScoreText.color);
             if (limitText != null)
             {
-                limitText.rectTransform.sizeDelta = new Vector2(170f, 24f);
+                limitText.rectTransform.sizeDelta = new Vector2(280f, 24f);
                 limitText.fontSize = 15f;
             }
         }
@@ -228,11 +229,14 @@ namespace LR2.UI
                     if (rt.name.IndexOf("Chat", System.StringComparison.OrdinalIgnoreCase) >= 0 && rt.parent == root) { _chatRoot = rt; break; }
             }
             bool bottom = LR2Settings.MinimapBottom;
-            if (_layoutApplied && bottom == _layoutBottom) return;
+            bool aimLab = MatchManager.IsAimLabActive;
+            if (_layoutApplied && bottom == _layoutBottom && aimLab == _layoutAimLab) return;
             _layoutApplied = true;
             _layoutBottom = bottom;
+            _layoutAimLab = aimLab;
             if (_minimapRoot != null)
             {
+                _minimapRoot.gameObject.SetActive(!aimLab);
                 _minimapRoot.pivot = new Vector2(0.5f, 0.5f);
                 if (bottom)
                 {
@@ -250,7 +254,7 @@ namespace LR2.UI
             {
                 _statusRoot.anchorMin = _statusRoot.anchorMax = new Vector2(0f, 1f);
                 _statusRoot.pivot = new Vector2(0f, 1f);
-                _statusRoot.anchoredPosition = bottom ? new Vector2(40f, -36f) : new Vector2(40f, -290f);
+                _statusRoot.anchoredPosition = (bottom || aimLab) ? new Vector2(40f, -36f) : new Vector2(40f, -290f);
             }
             if (_chatRoot != null)
             {
@@ -512,7 +516,7 @@ namespace LR2.UI
             bool show = gun != null && !_soldier.IsDead;
             // B136: the knife and the torch have no ammo, but their name (and the frag count) still show
             var item = _soldier != null && !_soldier.IsDead ? _soldier.ActiveItem : null;
-            string frags = _soldier != null && _soldier.GrenadesLeft > 0 ? $"   FRAG x{_soldier.GrenadesLeft}" : "";
+            string frags = !MatchManager.IsAimLabActive && _soldier != null && _soldier.GrenadesLeft > 0 ? $"   FRAG x{_soldier.GrenadesLeft}" : "";
             if (magText != null) magText.enabled = show;
             if (reserveText != null) reserveText.enabled = show;
             if (weaponName != null) weaponName.enabled = show || item != null;
@@ -814,7 +818,7 @@ namespace LR2.UI
             if (_grenadeRoot == null) return;
             var active = LR2Grenade.Active;
             var mm = MatchManager.Instance;
-            bool hide = !LR2Settings.GrenadeIndicator || _soldier == null || _soldier.IsDead || (mm != null && mm.State == MatchState.Ended)
+            bool hide = !LR2Settings.GrenadeIndicator || MatchManager.IsAimLabActive || _soldier == null || _soldier.IsDead || (mm != null && mm.State == MatchState.Ended)
                         || LR2.World.KillcamDirector.IsPlaying || Time.timeScale < 0.01f || (hudGroup != null && hudGroup.alpha < 0.1f);
             if (hide || active == null || active.Count == 0)
             {
@@ -1123,7 +1127,20 @@ namespace LR2.UI
             if (myScoreBar != null) myScoreBar.fillAmount = Mathf.MoveTowards(myScoreBar.fillAmount, (float)mine / limit, dt * 3.5f);
             if (enemyScoreBar != null) enemyScoreBar.fillAmount = Mathf.MoveTowards(enemyScoreBar.fillAmount, (float)theirs / limit, dt * 3.5f);
             // B88: set once per frame here only (a second, throttled writer made "15" and "FIRST TO 15" flicker, user 11-19)
-            if (limitText != null) limitText.text = $"FIRST TO {limit}";
+            if (limitText != null)
+            {
+                if (mm.IsAimLabMode)
+                {
+                    bool hasScoreLimit = mm.Settings.scoreLimit > 0;
+                    bool hasTimeLimit = mm.Settings.timeLimitSeconds > 0f;
+                    limitText.text = hasScoreLimit && hasTimeLimit ? $"FIRST TO {limit} DRONES OR 0:00"
+                        : hasScoreLimit ? $"FIRST TO {limit} DRONES" : "ENDS AT 0:00";
+                }
+                else
+                {
+                    limitText.text = $"FIRST TO {limit}";
+                }
+            }
             UpdateScoreLabels(mm);
         }
 
@@ -1165,6 +1182,8 @@ namespace LR2.UI
 
         private void UpdateMinimap()
         {
+            if (MatchManager.IsAimLabActive != _layoutAimLab) ApplyHudLayout();
+            if (MatchManager.IsAimLabActive) return;
             var data = MinimapData.Current;
             if (minimapRotator == null || _soldier == null) return;
             float yaw = _soldier.Yaw;

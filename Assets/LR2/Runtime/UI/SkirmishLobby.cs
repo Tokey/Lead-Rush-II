@@ -526,9 +526,10 @@ namespace LR2.UI
             for (int i = 0; i < n; i++) BotRow(i);
             _buildingRows = false;
             foreach (var r in _refresh) r();
+            int maxCap = SkirmishSetup.Mode == GameModeType.AimLab ? AimLabBotLimit(spectating) : SkirmishSetup.MaxBots;
             _countLabel.text = spectating
-                ? $"BOTS  <color=#{Hex(Accent)}>{n}</color><size=70%> / {SkirmishSetup.MaxBots}</size>"
-                : $"PLAYERS  <color=#{Hex(Accent)}>{n + 1}</color><size=70%> / {SkirmishSetup.MaxBots + 1}</size>";
+                ? $"BOTS  <color=#{Hex(Accent)}>{n}</color><size=70%> / {maxCap}</size>"
+                : $"PLAYERS  <color=#{Hex(Accent)}>{n + 1}</color><size=70%> / {maxCap + 1}</size>";
             var sprite = Resources.Load<Sprite>(LR2Session.PreviewResourcePath(LR2Session.SelectedMapIndex));
             _preview.sprite = sprite;
             _preview.color = sprite != null ? Color.white : new Color(1f, 1f, 1f, 0.05f);

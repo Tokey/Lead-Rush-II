@@ -55,10 +55,15 @@ namespace LR2.UI
         private bool _showRateSlider;
         private string _baseRestartLabel;
         private string _baseMenuLabel;
+        private float _baseSubtitleFontSize;
+        private Color _baseRestartBgColor;
+        private bool _hasBaseRestartBgColor;
         private Vector2 _baseScoreboardPos, _baseScoreboardSize;
         private float _baseScoreboardFontSize;
         private Vector2 _baseRestartPos, _baseRestartSize;
         private Vector2 _baseMenuPos, _baseMenuSize;
+        private int _baseRestartSiblingIndex = -1;
+        private int _baseMenuSiblingIndex = -1;
 
         private void Awake()
         {
@@ -72,6 +77,7 @@ namespace LR2.UI
                 _baseScoreboardSize = endScoreboard.rectTransform.sizeDelta;
                 _baseScoreboardFontSize = endScoreboard.fontSize;
             }
+            if (endSubtitle != null) _baseSubtitleFontSize = endSubtitle.fontSize;
             if (endRestartButton != null)
             {
                 var rt = (RectTransform)endRestartButton.transform;
@@ -79,6 +85,9 @@ namespace LR2.UI
                 _baseRestartSize = rt.sizeDelta;
                 var lbl = endRestartButton.GetComponentInChildren<TMP_Text>(true);
                 if (lbl != null) _baseRestartLabel = lbl.text;
+                var bg = endRestartButton.GetComponent<Image>();
+                if (bg != null) { _baseRestartBgColor = bg.color; _hasBaseRestartBgColor = true; }
+                _baseRestartSiblingIndex = endRestartButton.transform.GetSiblingIndex();
             }
             if (endMenuButton != null)
             {
@@ -87,6 +96,7 @@ namespace LR2.UI
                 _baseMenuSize = rt.sizeDelta;
                 var lbl = endMenuButton.GetComponentInChildren<TMP_Text>(true);
                 if (lbl != null) _baseMenuLabel = lbl.text;
+                _baseMenuSiblingIndex = endMenuButton.transform.GetSiblingIndex();
             }
             Bind(resumeButton, Resume);
             Bind(settingsButton, () => { Show(pausePanel, false); Show(settingsPanel, true); });
@@ -198,7 +208,7 @@ namespace LR2.UI
 
                 if (!LR2.World.ExperimentTelemetryRecorder.IsIdleOrSaveComplete) return;
                 if (_endShownAt < 0f) _endShownAt = Time.unscaledTime;
-                float revealDelay = ExperimentSessionRunner.IsSessionActive ? 0.35f : 1.6f;
+                float revealDelay = ExperimentSessionRunner.IsSessionActive ? 0.35f : (mm.IsAimLabMode ? 0.5f : 1.6f);
                 if (Time.unscaledTime - _endShownAt > revealDelay && endPanel != null && endPanel.alpha < 1f)
                 {
                     EnsureEventSystemReady();
@@ -307,22 +317,68 @@ namespace LR2.UI
             }
             if (endSubtitle != null)
             {
-                string mvp = "";
-                Combatant best = null;
-                foreach (var p in mm.Participants)
-                    if (p != null && (best == null || p.stats.score > best.stats.score)) best = p;
-                if (best != null) mvp = $"TOP SCORE  {best.DisplayName}  -  {best.stats.kills} KILLS  /  {best.stats.score} POINTS";
-                endSubtitle.text = mvp;
+                if (mm.IsAimLabMode)
+                {
+                    endSubtitle.fontSize = 22f;
+                    if (mm.LocalPlayer != null)
+                    {
+                        var st = mm.LocalPlayer.stats;
+                        float accPct = st.Accuracy * 100f;
+                        float dpm = mm.GetAimLabDronesPerMinute(mm.LocalPlayer);
+                        string pbTag = mm.AimLabNewPersonalBest
+                            ? $"NEW BEST ({mm.AimLabPersonalBestDrones} DRONES)"
+                            : $"BEST {mm.AimLabPersonalBestDrones} DRONES ({mm.AimLabPersonalBestDpm:0.0}/MIN)";
+                        endSubtitle.text = $"{st.kills} DRONES  ·  ACC {accPct:0.0}% ({st.shotsHit}/{st.shotsFired})  ·  STREAK {st.bestStreak}  ·  {dpm:0.0} DRONES/MIN  ·  {pbTag}";
+                    }
+                    else
+                    {
+                        Combatant best = null;
+                        foreach (var p in mm.Participants)
+                            if (p != null && (best == null || p.stats.kills > best.stats.kills || (p.stats.kills == best.stats.kills && p.stats.score > best.stats.score)))
+                                best = p;
+                        endSubtitle.text = best != null
+                            ? $"TOP SCORE  {best.DisplayName}  -  {best.stats.kills} DRONES  ·  ACC {best.stats.Accuracy * 100f:0.0}% ({best.stats.shotsHit}/{best.stats.shotsFired})  ·  STREAK {best.stats.bestStreak}  ·  {mm.GetAimLabDronesPerMinute(best):0.0} DRONES/MIN"
+                            : "";
+                    }
+                }
+                else
+                {
+                    if (_baseSubtitleFontSize > 1f) endSubtitle.fontSize = _baseSubtitleFontSize;
+                    string mvp = "";
+                    Combatant best = null;
+                    foreach (var p in mm.Participants)
+                        if (p != null && (best == null || p.stats.score > best.stats.score)) best = p;
+                    if (best != null) mvp = $"TOP SCORE  {best.DisplayName}  -  {best.stats.kills} KILLS  /  {best.stats.score} POINTS";
+                    endSubtitle.text = mvp;
+                }
             }
             FillScoreboard(endScoreboard);
 
             if (ExperimentSessionRunner.IsSessionActive) BuildOrUpdateExperimentEndBar();
-            else RestoreStandardEndLayout();
+            else
+            {
+                RestoreStandardEndLayout();
+                if (mm.IsAimLabMode)
+                {
+                    if (endScoreboard != null) endScoreboard.fontSize = 25f;
+                    if (endRestartButton != null)
+                    {
+                        var lbl = endRestartButton.GetComponentInChildren<TMP_Text>(true);
+                        if (lbl != null) lbl.text = "RETRY";
+                        var bg = endRestartButton.GetComponent<Image>();
+                        if (bg != null) bg.color = new Color(0.28f, 0.21f, 0.08f, 0.96f);
+                        endRestartButton.transform.SetAsLastSibling();
+                        var es = UnityEngine.EventSystems.EventSystem.current;
+                        if (es != null) es.SetSelectedGameObject(endRestartButton.gameObject);
+                    }
+                }
+            }
         }
 
         private void RestoreStandardEndLayout()
         {
             if (_expBarGo != null) _expBarGo.SetActive(false);
+            if (endSubtitle != null && _baseSubtitleFontSize > 1f) endSubtitle.fontSize = _baseSubtitleFontSize;
             if (endScoreboard != null)
             {
                 endScoreboard.rectTransform.anchoredPosition = _baseScoreboardPos;
@@ -337,6 +393,8 @@ namespace LR2.UI
                 endRestartButton.interactable = true;
                 var lbl = endRestartButton.GetComponentInChildren<TMP_Text>(true);
                 if (lbl != null && !string.IsNullOrEmpty(_baseRestartLabel)) lbl.text = _baseRestartLabel;
+                var bg = endRestartButton.GetComponent<Image>();
+                if (bg != null && _hasBaseRestartBgColor) bg.color = _baseRestartBgColor;
             }
             if (endMenuButton != null)
             {
@@ -346,6 +404,20 @@ namespace LR2.UI
                 endMenuButton.interactable = true;
                 var lbl = endMenuButton.GetComponentInChildren<TMP_Text>(true);
                 if (lbl != null && !string.IsNullOrEmpty(_baseMenuLabel)) lbl.text = _baseMenuLabel;
+            }
+            if (endRestartButton != null && endMenuButton != null
+                && _baseRestartSiblingIndex >= 0 && _baseMenuSiblingIndex >= 0
+                && _baseRestartSiblingIndex > _baseMenuSiblingIndex)
+            {
+                endMenuButton.transform.SetSiblingIndex(_baseMenuSiblingIndex);
+                endRestartButton.transform.SetSiblingIndex(_baseRestartSiblingIndex);
+            }
+            else
+            {
+                if (endRestartButton != null && _baseRestartSiblingIndex >= 0)
+                    endRestartButton.transform.SetSiblingIndex(_baseRestartSiblingIndex);
+                if (endMenuButton != null && _baseMenuSiblingIndex >= 0)
+                    endMenuButton.transform.SetSiblingIndex(_baseMenuSiblingIndex);
             }
         }
 
@@ -601,20 +673,47 @@ namespace LR2.UI
         {
             if (target == null) return;
             var mm = MatchManager.Instance;
+            bool aimLab = mm != null && mm.IsAimLabMode;
             var list = new List<Combatant>();
             if (mm != null) list.AddRange(mm.Participants);
             else foreach (var c in Combatant.All) if (c != null && c.Team != TeamId.Hostile) list.Add(c);
             list.RemoveAll(c => c == null);
-            list.Sort((a, b) => b.stats.score != a.stats.score ? b.stats.score.CompareTo(a.stats.score) : b.stats.kills.CompareTo(a.stats.kills));
+            if (aimLab)
+            {
+                list.Sort((a, b) =>
+                {
+                    int k = b.stats.kills.CompareTo(a.stats.kills);
+                    if (k != 0) return k;
+                    int acc = b.stats.Accuracy.CompareTo(a.stats.Accuracy);
+                    return acc != 0 ? acc : b.stats.score.CompareTo(a.stats.score);
+                });
+            }
+            else
+            {
+                list.Sort((a, b) => b.stats.score != a.stats.score ? b.stats.score.CompareTo(a.stats.score) : b.stats.kills.CompareTo(a.stats.kills));
+            }
 
             var local = Combatant.FindLocalPlayer();
             var sb = new StringBuilder();
-            sb.Append("<color=#9AA0A6><size=80%>PLAYER<pos=55%>K<pos=65%>D<pos=75%>A<pos=87%>SCORE</size></color>\n");
-            foreach (var c in list)
+            if (aimLab)
             {
-                Color col = c == local ? new Color(1f, 0.75f, 0.3f) : TeamUtil.ColorFor(local, c);
-                sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{c.DisplayName}</color>")
-                  .Append($"<pos=55%>{c.stats.kills}<pos=65%>{c.stats.deaths}<pos=75%>{c.stats.assists}<pos=87%>{c.stats.score}\n");
+                sb.Append("<color=#9AA0A6><size=76%>PLAYER<pos=34%>DRONES<pos=48%>ACC (H/S)<pos=70%>STREAK<pos=83%>DRONES/M</size></color>\n");
+                foreach (var c in list)
+                {
+                    Color col = c == local ? new Color(1f, 0.75f, 0.3f) : TeamUtil.ColorFor(local, c);
+                    sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{c.DisplayName}</color>")
+                      .Append($"<pos=34%>{c.stats.kills}<pos=48%>{c.stats.Accuracy * 100f:0.0}% ({c.stats.shotsHit}/{c.stats.shotsFired})<pos=70%>{c.stats.bestStreak}<pos=83%>{mm.GetAimLabDronesPerMinute(c):0.1}\n");
+                }
+            }
+            else
+            {
+                sb.Append("<color=#9AA0A6><size=80%>PLAYER<pos=55%>K<pos=65%>D<pos=75%>A<pos=87%>SCORE</size></color>\n");
+                foreach (var c in list)
+                {
+                    Color col = c == local ? new Color(1f, 0.75f, 0.3f) : TeamUtil.ColorFor(local, c);
+                    sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{c.DisplayName}</color>")
+                      .Append($"<pos=55%>{c.stats.kills}<pos=65%>{c.stats.deaths}<pos=75%>{c.stats.assists}<pos=87%>{c.stats.score}\n");
+                }
             }
             target.text = sb.ToString();
             if (scoreboardTitle != null && mm != null && mm.Settings != null) scoreboardTitle.text = mm.Settings.displayName.ToUpperInvariant();

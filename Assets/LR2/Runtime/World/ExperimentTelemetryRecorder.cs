@@ -394,12 +394,14 @@ namespace LR2.World
             }
         }
 
+        public static bool ShouldRecordForMatch(bool recordTelemetry, bool isExperiment, bool cliOn) =>
+            isExperiment || recordTelemetry || cliOn;
+
         public static void EnsureForMatch()
         {
             if (Instance != null) return;
             bool cliOn = Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2RecordTelemetry") >= 0 || !string.IsNullOrEmpty(CliOutputRoot);
-            bool aimLabOn = MatchManager.IsAimLabActive;
-            if (!ExperimentSessionRunner.IsSessionActive && !LR2Settings.RecordTelemetry && !cliOn && !aimLabOn) return;
+            if (!ShouldRecordForMatch(LR2Settings.RecordTelemetry, ExperimentSessionRunner.IsSessionActive, cliOn)) return;
             var go = new GameObject("[LR2 Experiment Telemetry]");
             go.AddComponent<ExperimentTelemetryRecorder>();
         }

@@ -1022,6 +1022,15 @@ namespace LR2.UI
             });
             if (modeRulesPlayButton != null) modeRulesPlayButton.onClick.AddListener(() =>
             {
+                int aimIdx = System.Array.IndexOf(LR2Session.MapScenes, "LR2_AimLab");
+                if (_editingMode == GameModeType.AimLab)
+                {
+                    if (aimIdx >= 0) LR2Session.SelectedMapIndex = aimIdx;
+                }
+                else if (aimIdx >= 0 && LR2Session.SelectedMapIndex == aimIdx)
+                {
+                    LR2Session.SelectedMapIndex = 0;
+                }
                 Show(modeRulesPanel, false);
                 Play(SettingsFor(_editingMode) ?? duelSettings);
             });
@@ -1047,14 +1056,22 @@ namespace LR2.UI
             HookSlider(rulesEnemyBotsSlider, v => _editingRules.enemyBots = Mathf.RoundToInt(v));
             HookSlider(rulesFriendlyBotsSlider, v => _editingRules.friendlyBots = Mathf.RoundToInt(v));
             HookSlider(rulesMaxOrbsSlider, v => _editingRules.maxOrbs = Mathf.RoundToInt(v));
-            HookSlider(rulesOrbIntervalSlider, v => _editingRules.orbSpawnInterval = Mathf.RoundToInt(v) * 5f);
+            HookSlider(rulesOrbIntervalSlider, v => _editingRules.orbSpawnInterval = _editingMode == GameModeType.AimLab ? Mathf.RoundToInt(v) * 0.05f : Mathf.RoundToInt(v) * 5f);
 
             if (rulesSeekerDronesToggle != null)
             {
                 rulesSeekerDronesToggle.onValueChanged.AddListener(on =>
                 {
                     if (_loadingRules) return;
-                    _editingRules.spawnOrbs = on;
+                    if (_editingMode == GameModeType.AimLab)
+                    {
+                        _editingRules.spawnOrbs = true;
+                        rulesSeekerDronesToggle.SetIsOnWithoutNotify(true);
+                    }
+                    else
+                    {
+                        _editingRules.spawnOrbs = on;
+                    }
                     SaveCurrentRules();
                     RefreshRulesLabels();
                 });
@@ -1096,16 +1113,31 @@ namespace LR2.UI
                 modeRulesTitleText.text = label;
             }
 
+            bool isAimLab = mode == GameModeType.AimLab;
+            if (isAimLab)
+            {
+                _editingRules.spawnOrbs = true;
+                _editingRules.maxOrbs = Mathf.Clamp(_editingRules.maxOrbs, 1, 10);
+                _editingRules.orbSpawnInterval = Mathf.Clamp(_editingRules.orbSpawnInterval, 0.15f, 2.0f);
+            }
+
             SetRuleSlider(rulesScoreLimitSlider, 1f, 100f, _editingRules.scoreLimit, true);
             SetRuleSlider(rulesTimeLimitSlider, 1f, 30f, Mathf.RoundToInt(_editingRules.timeLimitSeconds / 60f), true);
             SetRuleSlider(rulesRespawnSlider, 0f, 30f, Mathf.RoundToInt(_editingRules.respawnDelay * 2f), true);
             SetRuleSlider(rulesCountdownSlider, 0f, 10f, Mathf.RoundToInt(_editingRules.countdownSeconds), true);
             SetRuleSlider(rulesEnemyBotsSlider, 1f, 8f, _editingRules.enemyBots, true);
             SetRuleSlider(rulesFriendlyBotsSlider, 0f, 5f, _editingRules.friendlyBots, true);
-            SetRuleSlider(rulesMaxOrbsSlider, 1f, 6f, _editingRules.maxOrbs, true);
-            SetRuleSlider(rulesOrbIntervalSlider, 2f, 18f, Mathf.RoundToInt(_editingRules.orbSpawnInterval / 5f), true);
+            SetRuleSlider(rulesMaxOrbsSlider, 1f, isAimLab ? 10f : 6f, _editingRules.maxOrbs, true);
+            if (isAimLab)
+                SetRuleSlider(rulesOrbIntervalSlider, 3f, 40f, Mathf.Clamp(Mathf.RoundToInt(_editingRules.orbSpawnInterval / 0.05f), 3, 40), true);
+            else
+                SetRuleSlider(rulesOrbIntervalSlider, 2f, 18f, Mathf.Clamp(Mathf.RoundToInt(_editingRules.orbSpawnInterval / 5f), 2, 18), true);
 
-            if (rulesSeekerDronesToggle != null) rulesSeekerDronesToggle.SetIsOnWithoutNotify(_editingRules.spawnOrbs);
+            if (rulesSeekerDronesToggle != null)
+            {
+                rulesSeekerDronesToggle.SetIsOnWithoutNotify(isAimLab || _editingRules.spawnOrbs);
+                rulesSeekerDronesToggle.interactable = !isAimLab;
+            }
 
             RefreshRulesLabels();
             _loadingRules = false;
@@ -1119,14 +1151,15 @@ namespace LR2.UI
 
         private void RefreshRulesLabels()
         {
-            if (rulesScoreLimitValue != null) rulesScoreLimitValue.text = $"{_editingRules.scoreLimit} KILLS";
+            bool isAimLab = _editingMode == GameModeType.AimLab;
+            if (rulesScoreLimitValue != null) rulesScoreLimitValue.text = $"{_editingRules.scoreLimit} {(isAimLab ? "DRONES" : "KILLS")}";
             if (rulesTimeLimitValue != null) rulesTimeLimitValue.text = $"{Mathf.RoundToInt(_editingRules.timeLimitSeconds / 60f)} MIN";
             if (rulesRespawnValue != null) rulesRespawnValue.text = $"{_editingRules.respawnDelay:0.0} S";
             if (rulesCountdownValue != null) rulesCountdownValue.text = $"{Mathf.RoundToInt(_editingRules.countdownSeconds)} S";
 
-            bool canEditEnemies = _editingMode != GameModeType.Duel;
+            bool canEditEnemies = _editingMode != GameModeType.Duel && !isAimLab;
             if (rulesEnemyBotsSlider != null) rulesEnemyBotsSlider.interactable = canEditEnemies;
-            if (rulesEnemyBotsValue != null) rulesEnemyBotsValue.text = canEditEnemies ? _editingRules.enemyBots.ToString() : "1 (1v1)";
+            if (rulesEnemyBotsValue != null) rulesEnemyBotsValue.text = isAimLab ? "1 (RIVAL)" : (canEditEnemies ? _editingRules.enemyBots.ToString() : "1 (1v1)");
 
             bool canEditFriendly = _editingMode == GameModeType.TeamDeathmatch || _editingMode == GameModeType.CaptureTheFlag;
             if (rulesFriendlyBotsSlider != null) rulesFriendlyBotsSlider.interactable = canEditFriendly;
@@ -1134,16 +1167,16 @@ namespace LR2.UI
             if (rulesBotTeamValueText != null)
             {
                 int bt = Mathf.Clamp(LR2Settings.BotTeamMode, 0, LR2Session.BotTeamModeLabels.Length - 1);
-                rulesBotTeamValueText.text = _editingMode == GameModeType.Duel ? "1V1 DUEL" : LR2Session.BotTeamModeLabels[bt];
+                rulesBotTeamValueText.text = isAimLab ? "AIM LAB" : (_editingMode == GameModeType.Duel ? "1V1 DUEL" : LR2Session.BotTeamModeLabels[bt]);
             }
-            if (rulesBotTeamPrevButton != null) rulesBotTeamPrevButton.interactable = _editingMode != GameModeType.Duel;
-            if (rulesBotTeamNextButton != null) rulesBotTeamNextButton.interactable = _editingMode != GameModeType.Duel;
+            if (rulesBotTeamPrevButton != null) rulesBotTeamPrevButton.interactable = _editingMode != GameModeType.Duel && !isAimLab;
+            if (rulesBotTeamNextButton != null) rulesBotTeamNextButton.interactable = _editingMode != GameModeType.Duel && !isAimLab;
 
-            bool dronesOn = _editingRules.spawnOrbs;
+            bool dronesOn = isAimLab || _editingRules.spawnOrbs;
             if (rulesMaxOrbsSlider != null) rulesMaxOrbsSlider.interactable = dronesOn;
             if (rulesOrbIntervalSlider != null) rulesOrbIntervalSlider.interactable = dronesOn;
             if (rulesMaxOrbsValue != null) rulesMaxOrbsValue.text = dronesOn ? _editingRules.maxOrbs.ToString() : "OFF";
-            if (rulesOrbIntervalValue != null) rulesOrbIntervalValue.text = dronesOn ? $"{Mathf.RoundToInt(_editingRules.orbSpawnInterval)} S" : "OFF";
+            if (rulesOrbIntervalValue != null) rulesOrbIntervalValue.text = dronesOn ? (isAimLab ? $"{_editingRules.orbSpawnInterval:0.00} S" : $"{Mathf.RoundToInt(_editingRules.orbSpawnInterval)} S") : "OFF";
             if (rulesBotDiffValueText != null)
             {
                 int d = _editingRules.botDifficulty;
