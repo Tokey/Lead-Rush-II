@@ -309,7 +309,8 @@ namespace LR2.AI
         private bool _scanActive, _scanMoving, _scanSplitPending;
         private float _scanMoveStart, _scanMoveDur, _scanFromYaw, _scanToYaw, _scanFromPitch, _scanToPitch, _scanMoveBow, _scanMoveSkew = 1f;
         private float _spawnLookHoldUntil, _spawnMoveHoldUntil;   // 12-14 spawn orientation holds (0 = none)
-        private bool _spawnThreatFree;
+        private bool _spawnThreatFree, _spawnPanNow;
+        private Combatant _lostTarget;   // the enemy the lost-sight settle was started for
         private float _sprintAfterShotDelay = 0.16f;                       // 12-14 sprint stays off this long after the last own shot
         private float _lostViewHoldUntil, _lostNoFwdUntil, _lostFireUntil, _postKillNoFwdUntil;  // 12-14 lost-sight settle (0 = none), see BeginLostSightSettle
         private Vector3 _lostViewHoldDir;
@@ -1257,12 +1258,14 @@ namespace LR2.AI
         {
             _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = 0f;
             if (fit == null || !fit.fittedPlaystyle || target == null || !target.IsAlive || Soldier == null || LR2.Game.MatchManager.IsAimLabActive) return;
+            _lostTarget = target;
             bool firingAds = Soldier.IsAiming && now - _lastShotFiredAt < 0.4f;
             if (firingAds && fit.lostSightAdsHoldMedianSec > 0f)
             {
                 float hold = Mathf.Clamp(fit.lostSightAdsHoldMedianSec * Mathf.Exp(Gauss() * fit.lostSightAdsHoldSigma), 0.25f, 2.2f);
                 _lostViewHoldUntil = now + hold;
                 _lostViewHoldDir = Soldier.AimDirection;
+                _flickActive = false;   // review F4: a flick under way would turn the view off the held direction
                 _lostNoFwdUntil = _lostViewHoldUntil + Random.Range(fit.lostSightAdsFwdAfterMin, Mathf.Max(fit.lostSightAdsFwdAfterMin, fit.lostSightAdsFwdAfterMax));
                 if (fit.lostSightAdsFireFrac > 0f)
                 {
@@ -1512,6 +1515,9 @@ namespace LR2.AI
                 BeginLostSightSettle(fit, target, now);
             }
             else if (bb.targetVisible) _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = 0f;
+            // review F4 (Gemini 12-14): the settle ends when that enemy dies or the bot's target changes
+            else if (_lostNoFwdUntil > 0f && (_lostTarget == null || !_lostTarget.IsAlive || (bb.target != null && bb.target != _lostTarget)))
+                _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = 0f;
             _wasVisible = bb.targetVisible;
 
             Vector3 pathDir = Vector3.zero;
@@ -1663,6 +1669,8 @@ namespace LR2.AI
             if (!scanMode) { _scanActive = false; _scanMoving = false; _scanSplitPending = false; }
             // 12-14 spawn orientation: with no threat the view rests until the hold ends; the scan restarts from the yaw it
             // has then, so its first pan is the orienting turn. A target, a shot or a fight ends scan mode and the hold with it.
+            // review F2 (Gemini 12-14): a hit, a near miss or the end of scan mode ends both holds for this life
+            if (_spawnMoveHoldUntil > 0f && (!scanMode || bb.underFire || bb.recentlyDamaged)) _spawnLookHoldUntil = _spawnMoveHoldUntil = 0f;
             bool spawnLookHold = scanMode && now < _spawnLookHoldUntil;
             _spawnThreatFree = scanMode;
             if (spawnLookHold) { _scanActive = false; _scanMoving = false; _scanSplitPending = false; }
@@ -1963,7 +1971,14 @@ namespace LR2.AI
             float sprayWindow = Mathf.Max(0.22f, dt * 1.6f);
             if (_flickActive && _flickCasual && engaging && bb.targetVisible && target != null) { _flickActive = false; _nextFlickAllowedAt = now; }
             if (engaging) _lookHoldUntil = 0f;
-            if (scanMode)
+            if (scanMode && spawnLookHold)
+            {
+                // review F1 (Gemini 12-14): the scan does not run during the spawn look hold (no random draws, no jitter)
+                _flickActive = false;
+                yawStepDeg = 0f; pitchStepDeg = 0f; _yawVel = 0f; _pitchVel = 0f;
+                _spawnPanNow = true;
+            }
+            else if (scanMode)
             {
                 _flickActive = false;
                 ScanLookStep(fit, pathDir, hasPathDir, eye, scanBasePitch, scanSprint, now, dt, out yawStepDeg, out pitchStepDeg);
@@ -2583,6 +2598,7 @@ namespace LR2.AI
                 _scanLookPitch = curPitch;
                 _scanRestUntil = now + Random.Range(0.03f, 0.15f);
                 _scanNextPanAt = now + Random.Range(0.05f, 0.40f);
+                if (_spawnPanNow) { _spawnPanNow = false; _scanNextPanAt = now; _scanRestUntil = now; }   // the orienting turn starts as the spawn hold ends
                 _scanAltPanAt = -1f;   // wf46
                 _scanJit = Vector2.zero;
                 _scanCorrPending = 0;

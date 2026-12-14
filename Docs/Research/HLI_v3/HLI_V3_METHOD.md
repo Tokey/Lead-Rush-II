@@ -6,17 +6,18 @@ The owner is Claude `claude-opus-5-5` (board row B206). The code is in [`Tools/h
 
 The HLI answers one question: whether a bot's match, cut into 2-minute pieces with each piece placed next to the player's own pieces, looks like one more piece of the player. It checks 255 things a person does without thinking: how fast and how often they swing the view while walking around, how long the view rests, how they strafe and sprint, how they flick onto someone, how they pull down against recoil, how long they spray, when they reload, where they fight from. Each measure is compared with how much the player himself varies from match to match. A bot that stays inside the player's own range on a measure loses nothing on it; the further outside, the more it loses. A second judge, a machine-learning classifier, then tries to tell 10 s windows of the bot from windows of the player. If it can, the score drops.
 
-The rule that makes it fair is that the player's own matches must score as human. Each of their 25 matches is scored against a reference built without that match (and the tolerances are re-calibrated without it too). They score 96.1 on average (f3 features, 12-10 23:20; 95.6 with f1); the bots score 0-31.
+The rule that makes it fair is that the player's own matches must score as human. Each match is scored against a reference built without that match (and the tolerances are re-calibrated without it too). On the current 4-session calibration (`7f868fda2d_f3`, 37 matches, 80 segments), held-out human segment recall averages 95.44 (earlier 25-match `26e85c7966_f3` calibration: 96.1 with f3 features, 95.6 with f1); the bots in rated matches score 0 to 31.
 
 ## Data
 
 | Session | Matches | Weight | Gunplay | Notes |
 |---|---|---|---|---|
 | `5_Tokey_2aiA` (Dec 10) | 12 | 1.0 | 12.07 (current) | ~150 Hz telemetry (schema 5). Rating of match 9 (queue 5, dumb bots, Saltworks) corrected 77 -> 0 at the player's request (backup kept). |
+| `6_Tokey_nda4` (Dec 11) | 12 | 1.0 | current | ~150 Hz telemetry (schema 5). Added after the initial 25-match calibration. |
 | `4_Tokey_3hjH` (Dec 7-9) | 12 | 0.5 | older | |
 | `4_Tokey_Rq4f` | 1 | 0.5 | older | |
 
-Gunplay changed between sessions, so the gunplay domains (E tracking, G recoil, H fire discipline, J range bands, L outcomes) use only 2aiA; the other domains pool all three sessions with the weights above.
+Gunplay changed between sessions, so the gunplay domains (E tracking, G recoil, H fire discipline, J range bands, L outcomes) use `5_Tokey_2aiA` and `6_Tokey_nda4`; the other domains pool all four sessions with the weights above.
 
 **Frame-rate fairness.** Human sessions log 142-165 samples/s, the old editor benches about 42/s and player benches 70-147/s. Every log is resampled to one 40 Hz grid before any measure is taken (bin means for positions and errors, unwrapped yaw, summed look/recoil deltas, held states). The first 0.5 s after a respawn and the last 0.1 s before a death are masked. The X domain (the game's own flick detector) is used only when a log was recorded at 100 Hz or more.
 
@@ -27,16 +28,16 @@ Gunplay changed between sessions, so the gunplay domains (E tracking, G recoil, 
 For measure *f* of a segment with value *x*:
 
 1. **Transform** *T*: logit for shares, log for rates/times/sizes, identity for signed values (biases, slopes).
-2. **Reference** from the player's segments: weighted median μ_f and robust spread σ_f = 1.4826 × weighted MAD (floor 0.05).
+2. **Reference** from the player's segments: weighted median μ_f and robust spread σ_f = max(1.4826 × weighted MAD, floor, tie spread). The floor is 0.05 for log and logit measures, and 5 % of max(|median|, p90 - p10) for identity measures; tie spread is 0.5 × (p90 - p10) / 2.563.
 3. **Tolerance**: σ_eff,f = √((c_f σ_f)² + κ_f²)
-   - c_f = clip(q90(|z| of held-out human matches) / 1.645, 1, 4): calibrated so the player's own unseen matches stay inside.
-   - κ_f is the between-player allowance by category: biomechanics 0.10 (hands and eyes differ little between people), skill 0.35, context 0.35, style 0.55, rare events 0.90.
+   - c_f = clip(q90(|z| of held-out human matches) / 1.645, 1, 4), fitted on z values that already contain κ_f and then applied to σ_f.
+   - κ_f is the between-player allowance by category: biomechanics 0.10 (hands and eyes differ little between people), skill 0.35, context 0.35, style 0.55, rare events 0.90 (for identity measures, κ_f = category_value × σ_f × 2).
 4. **z-score** z_f = (T(x) − μ_f) / σ_eff,f.
 5. **Similarity** s_f = exp(−½ · max(0, |z_f| − 1)²). Inside one tolerance costs nothing.
 6. **Domain score** S_d = (Σ w_f s_f / Σ w_f)^0.8 × J_d^0.2. Category weights w: biomech 1.5, skill 1.0, style 1.0, context 0.7, rare 0.5. J_d = exp(−½ · max(0, (D²_d − q90_d)/q90_d)) is a joint term: the Mahalanobis distance D²_d of the domain's measures together (shrunk correlation), relative to the 90th percentile of held-out human segments. It catches a bot whose measures are each plausible but whose combination is not.
 7. **Biomechanics gate** G = exp(−0.25 · Σ_biomech max(0, |z_f| − 3)). Physically implausible motion (a pan too fast, a hold too regular) costs extra however good the rest is.
 8. **Segment score** HLI_seg = 100 · G · Π_d S_d^(ω_d / Σω). Domain weights ω: A 0.10, B 0.10, C 0.06, D 0.10, E 0.09, F 0.08, G 0.07, H 0.08, I 0.07, J 0.05, K 0.05, L 0.04, M 0.06, X 0.05.
-9. **Classifier test (C2ST).** LightGBM (200 trees, 15 leaves, balanced) on 30 window features per 10 s window, grouped cross-validation by match. Human-vs-human control (random halves of the player's matches): AUC 0.429 ± 0.067. C = clip((1 − AUC) / (1 − AUC_ref), 0.02, 1), with AUC_ref = min(0.9, max(0.5, control) + its SD) = 0.567.
+9. **Classifier test (C2ST).** LightGBM (200 trees, 15 leaves, balanced) on 30 window features per 10 s window, with GroupKFold grouped by match for human windows and by match plus actor for bot windows. Human-vs-human control (random halves of the player's matches): AUC 0.472 ± 0.048 on the current 37-match calibration `7f868fda2d_f3` (earlier 25-match calibration: 0.429 ± 0.067). C = clip((1 − AUC) / (1 − AUC_ref), 0.02, 1), with AUC_ref = min(0.9, max(0.5, control) + its SD) = 0.548 (earlier calibration: 0.567).
 10. **Group score** HLI v3 = 100 · (mean HLI_seg / 100)^0.85 · C^0.15.
 
 **PSI (Playstyle Similarity Index)** is the same calculation with κ = 0: no between-player allowance, so it asks whether a segment is this player, while the HLI asks whether it is a human. It is the score against which the "playstyle profiles" of future players are checked.
@@ -45,16 +46,18 @@ To reach 90, a bot needs both: segments near 95 and a classifier that cannot do 
 
 ## Does it work?
 
-**Humans score as human** (nested leave-one-match-out, 56 segments, 25 matches):
+**Humans score as human** (nested leave-one-match-out; current calibration `7f868fda2d_f3`: 37 matches, 80 segments; earlier `26e85c7966_f3`: 25 matches, 56 segments):
 
 | | Mean | Median | p10 | Min | Share >= 90 | Share >= 80 | Worst match |
 |---|---|---|---|---|---|---|---|
-| HLI v3 (f3, s3) | 96.1 | 97.4 | 93.6 | 75.4 | 91 % | 98 % | 87.9 |
-| HLI v3 (f1, first build) | 95.6 | 97.1 | 93.1 | 74.6 | 91 % | 98 % | 87.2 |
-| PSI (self, f3) | 93.1 | 96.2 | 80.4 | 68.7 | 82 % | 89 % | 82.1 |
-| PSI (self, f1) | 92.5 | 94.0 | 80.0 | - | - | - | - |
+| HLI v3 (`7f868fda2d_f3`, 37 matches) | 95.44 | 97.46 | 91.53 | 39.52 | 92.5 % | 97.5 % | 67.46 |
+| PSI (self, `7f868fda2d_f3`, 37 matches) | 92.74 | 95.92 | 86.94 | 37.58 | 83.8 % | 93.8 % | 64.68 |
+| HLI v3 (f3, s3, 25 matches) | 96.1 | 97.4 | 93.6 | 75.4 | 91 % | 98 % | 87.9 |
+| HLI v3 (f1, first build, 25 matches) | 95.6 | 97.1 | 93.1 | 74.6 | 91 % | 98 % | 87.2 |
+| PSI (self, f3, 25 matches) | 93.1 | 96.2 | 80.4 | 68.7 | 82 % | 89 % | 82.1 |
+| PSI (self, f1, 25 matches) | 92.5 | 94.0 | 80.0 | - | - | - | - |
 
-By session, the f3 means are 96.9 for 2aiA, 95.2 for 3hjH and 96.4 for Rq4f (f1: 96.4, 94.8, 96.2). The lowest pieces are 2aiA match 5 (Saltworks, 82.2) and 3hjH match 7 (Deadsector, 74.6).
+On the current 37-match calibration, per-session segment recall means are 97.18 for 2aiA, 94.82 for 3hjH, 94.01 for Rq4f, and 94.44 for nda4 (earlier 25-match f3: 96.9 for 2aiA, 95.2 for 3hjH, 96.4 for Rq4f). The lowest pieces in the 25-match set are 2aiA match 5 (Saltworks, 82.2) and 3hjH match 7 (Deadsector, 74.6).
 
 **Bots score low, in the right order**, and the order matches the player's blind ratings:
 
@@ -64,7 +67,7 @@ By session, the f3 means are 96.9 for 2aiA, 95.2 for 3hjH and 96.4 for Rq4f (f1:
 | HumanLike | 20.6 | 6.7 |
 | LLM | 14.6 | 3.5 |
 
-Per match, the bot HLI (segment part) correlates with the player's blind rating at Spearman ρ = 0.756 and Pearson r = 0.629 (n = 25). The classifier separates every bot type from the player almost perfectly (AUC 0.99-1.0), so the group scores sit far below the segment scores.
+Per match, the bot HLI (segment part) correlates with the player's blind rating at Spearman ρ = 0.758 across all 37 matches on the current calibration (p < 0.001; earlier 25-match calibration: ρ = 0.756, Pearson r = 0.629), carried primarily by separating DumbRobotic (rated ~0) from HumanLike and LLM bots. The classifier separates every bot type from the player almost perfectly (AUC 0.99-1.0), so the group scores sit far below the segment scores.
 
 The old editor benches, re-scored with v3, give TOKEY FIT 47.7 for iter14 (the best) and 30.1 for iter29, and HumanLike 10-42. The first player-build bench (v3i01, iter29 profile, about 130 Hz) gives TOKEY FIT 30.5, HumanLike 19.2.
 
@@ -173,15 +176,15 @@ All of these tables are regenerated for the player and any bench by `Tools/hli3/
 | Term | Bots | Player's own matches | What it does to the score |
 |---|---|---|---|
 | Mean segment score | 77.2 | 95.5 | (0.772)^0.85 = 0.803 |
-| Detector AUC (10 s windows) | 0.972 | control 0.429 ± 0.067 | C = 0.065, C^0.15 = 0.664 |
+| Detector AUC (10 s windows) | 0.972 | control 0.429 ± 0.067 (37-match: 0.472 ± 0.048) | C = 0.065, C^0.15 = 0.664 |
 | HLI v3 | **53.3** | | 100 × 0.803 × 0.664 |
 
 The detector term is the bigger brake. With segments as good as the player's own, a C of 0.065 still caps the score at about 64. A classifier that tells a bot's 10 s window from the player's 97 % of the time is the measurable form of "it does not feel human". To reach 90 its AUC has to fall to about 0.72. In v3i04 it leans on how far the view points away from the movement direction (bots 23° versus 49°), how fast pans are for their size, short S taps (4 % of frames versus 0), high-frequency aim jitter (0.09 versus 0.18), view spread while sprinting (10° versus 28°), view pitch, and forward-key share (0.60 versus 0.39). In the segment term, the largest losses are D (aim sub-movements: bots make one correction where the player makes two, 21 % of the loss), M (ADS around bursts, 16 %) and A (look-around, 12 %). The biomechanics gate cuts 92 % of bot segments (mean 0.82 versus 0.99), mostly through the number of corrective sub-movements.
 
 **The right measure.** The HLI is mostly the right measure, with three limits.
 
-- *It never calls the player a bot.* Each of their 25 matches, scored against a reference built without it, scores 95.5 on average.
-- *It agrees with the player's blind ratings.* Across 25 matches, bot HLI against the player's blind rating gives Spearman ρ = 0.756.
+- *It never calls the player a bot.* Held-out segment recall averages 95.44 across 37 matches on the current calibration (95.5 on the 25-match f2/f1 set).
+- *It agrees with the player's blind ratings.* Across 37 matches, bot segment HLI against the player's blind rating gives Spearman ρ = 0.758 (earlier 25-match set: ρ = 0.756), driven by separating DumbRobotic from the other bot types.
 - *Every complaint from watching so far became a measure that was off, and fixing it moved the score.* "Looks at walls" became the look-around measures A and C; "shoots below me" became J_aimv and E_bias_pitch; tap firing became H_tap and J_tap. "Does not feel human" while watching is the same thing the detector sees.
 - *Limit 1 is one player.* The between-player allowances κ are priors. A bot can be human but unlike this player and still lose points; PSI is the "is it Tokey" score, HLI the "is it a human" score, and the gap between them is measured only with more players.
 - *Limit 2 is that not everything it scores is visible to a spectator.* Key timing at the 0.1 s level counts as much as where the view goes. A spectator-visible sub-score (view motion, movement path, ADS and firing rhythm, reactions) is planned, to report next to the HLI.
@@ -317,7 +320,7 @@ A human flick is several overlapping sub-movements. The single smooth bell expla
 
 ## Where the player looks, grenades and crouching: session nda4 (12-11 14:00, for v3i16)
 
-The user recorded a new session (`6_Tokey_nda4`, 11 matches) and said: after a won fight the bot sometimes pans into a wall;
+The user recorded a new session (`6_Tokey_nda4`, 12 matches in cache) and said: after a won fight the bot sometimes pans into a wall;
 "i look where i might find an enemy, never at walls"; the killcam enemy "crouches a lot"; "my grenades are more thoughtful".
 The measures below come from the scratchpad scripts `lookwhere.py`, `stance_nade.py` and `nade2.py`, at 10 Hz over alive ticks, where roaming means no
 visible enemy and not firing:
@@ -1303,7 +1306,7 @@ v3i34 is v3i33 with the close-range tremor knobs back at their defaults, far tre
 - No candidate since has beaten 84.3: v3i31 81.09, v3i32 81.58, v3i33 77.64, v3i34 76.74.
 - The profile's segment scores are high and seldom gated. The detector holds the score down. With segments at 95.5, a score of 90 needs AUC near 0.71.
 - In v3i35 the detector reads `w90` 152 versus 114, `ammo_mean`, `trk_still` 0.219 versus 0.183, `pitch_sd` and `spr_w50`.
-- **New rule.** A candidate needs two runs, and ships only if its mean beats the baseline mean.
+- **New rule.** A candidate needs two runs, and ships only if its mean beats the baseline mean. Note from the independent evaluation (`fable_max_evaluation.md` item 9): same-profile benches vary by about 4 to 6 points, so two-run mean differences of 1.4 to 7.3 points fall within the run-to-run caution printed in `ITERATIONS.md`.
 - The first candidate, A, is v3i27 plus only the two key fixes that moved detector features (lost-sight key mix 0.5, strafe instead of standing 0.8 at the current threshold) and far pitch noise. It is run twice, as v3i36 and v3i37.
 
 ### v3i36 / v3i37 (12-12 09:27): candidate A, twice: 73.70 and 80.85, rejected
@@ -1312,10 +1315,12 @@ Candidate A is v3i27 plus the lost-sight key mix (0.5), strafe instead of standi
 
 | | Player | v3i27 profile (v3i27 / v3i28 / v3i35) | v3i36 | v3i37 |
 |---|---|---|---|---|
-| HLI v3 (segments, AUC) | about 96 | 87.39 / 82.96 / 82.65 (mean 84.3) | 73.70 (84.1, 0.842) | 80.85 (95.5, 0.858) |
+| HLI v3 (segments, AUC) | 95.44 segment mean (group formula not applied to human) | 87.39 / 82.96 / 82.65 (mean 84.3) | 73.70 (84.1, 0.842) | 80.85 (95.5, 0.858) |
 | fwd / key_none-ish (key_S) | .380 / (0) | .46 / .44 / .45 (.016-.025) | .398 (.015) | .405 (.050) |
 | fire / ammo_mean | .292 / 20.5 | .281 / .260 / .235 ; 21.4-22.5 | .218 / 22.8 | .218 / 22.0 |
 | w90 / spr_w50 / hi_band | 114 / 27.3 / .179 | 138 / 138 / 152 ; 19.5-23.2 | 152 / 21.3 / .127 | 155 / 22.8 / .137 |
+
+Note: in the table above, the player's 95.44 is a segment-score mean, whereas the bench HLIs include the detector term. Under the bots' group formula (with the detector term included), held-out human sessions score 86.9 to 95.4 (`fable_max_evaluation.md` Section 4.2, item 15).
 
 - **Mean 77.3, below the baseline's 84.3, so candidate A is rejected.**
 - The keys moved toward the player: forward share 0.40 versus 0.45.
@@ -1467,9 +1472,58 @@ The profile also set `scanSprintPeakScale` to 1.0 and `scanBehindRatePerMin` to 
 
 **Next.** The bench pauses for the map overhaul (B214: a visual-only reskin of all four maps, guarded by a gameplay fingerprint). After it, the v3i27 profile is re-run twice on the new bench build as the new baseline before any further candidate.
 
+### v3i56 to v3i76 (12-14 15:50): habits by event, the gate as the source of run-to-run spread, candidate P shipped
+
+Model for this block: `claude-fable-5-2`. Bench builds `12.14.26.2` to `12.14.26.8`; all map runs sampled at 76 to 148 Hz except where noted.
+
+**Baseline.** The shipped v3i27 profile was benched five times: 78.87 (`v3i57`), 85.26 (`v3i58`), 76.46 (`v3i69`), 80.79 (`v3i71`) and 73.66 (`v3i75`). The mean is 79.01 with a standard deviation of 4.39. `v3i56` is not a valid run: the player window lost focus and one map stopped (build `12.14.26.2` keeps scripted runs going without focus). In `v3i62` the Saltworks player ended on a D3D12 device-removed error after 70 s.
+
+**Measures by event.** `Tools/hli3/episodes.py` aligns the telemetry on events (respawn, last shot, loss of sight, throw, kill, reload) and reports what the player does in the seconds after each. `Tools/hli3/situations.py` reports gaps per game situation. The player's habits that the v3i27 bots did not have:
+
+| Habit | Player | v3i27 bots | Candidate P (`v3i74`, `v3i76`) |
+|---|---|---|---|
+| First view turn after a respawn with no enemy in view, median | 0.42 s | 0.12 s | 0.40 and 0.42 s |
+| First step after that respawn, median | 0.70 s | 0.22 to 0.25 s | 0.70 and 0.77 s |
+| Throws per minute alive | 6.11 | 3.90 to 4.71 | 5.82 and 6.40 |
+| Throws per minute while firing at an enemy in view | 2.54 | 4.74 to 5.43 | 2.49 and 3.11 |
+| Throws per minute 0.5 to 1.5 s after the last shot, enemy in view | 12.86 | 3.50 to 6.17 | 15.48 and 10.15 |
+| Throws per minute in the first second after the enemy leaves view | 7.14 | 3.00 to 3.05 | 6.07 and 9.32 |
+| Second throw within 1.5 s (share of throws) | 0.39 | 0.00 | 0.12 and 0.18 |
+
+The user's remark of 12-14 ("I also do not throw grenades in such clear mid fights") is confirmed by the fourth row.
+
+**Candidates.** Each new behaviour sits behind a `HumanBehaviorProfile` knob whose default keeps the old behaviour.
+
+| Candidate | Content | Runs | HLI v3 |
+|---|---|---|---|
+| J | spawn pause, sprint block after own shots, aim held after loss of sight during sights-up fire, grenade timing by state | `v3i59`, `v3i60` | 78.59, 84.12 |
+| K | J + spray continues through the hold, follow-up throws, shorter hold after a kill | `v3i61`, `v3i62` | 77.72, 80.31 |
+| L | K + close-range tracking noise x0.4, far hold tremor x1.6 | `v3i63`, `v3i64` | 81.79, 77.41 |
+| M | L with the noise cut removed + longer re-aim interval under 12 m | `v3i65`, `v3i66` | 79.68, 80.12 |
+| N | M + flick trigger that grows with the pursuit rate, pursuit kept after a flick | `v3i67`, `v3i68`, `v3i70`, `v3i72`, `v3i73` | 78.93, 80.28, 76.00, 79.68, 79.31 |
+| P | v3i27 + spawn pause + grenade timing + the two flick knobs of N | `v3i74`, `v3i76` | 82.20, 76.65 |
+
+No candidate differs from the baseline in the total. N has a mean of 78.84 (standard deviation 1.66, 5 runs) and P a mean of 79.43 (2 runs), against 79.01 for the baseline.
+
+**The gate explains most of the spread.** `Tools/hli3/gate_trips.py` lists the biomechanics measures beyond 3 standard deviations per segment. In 19 benches there were 65 gate trips, and `E_tremor` caused 33 of them, in both directions. `E_tremor` is the mean over tracking runs of the 4 to 12 Hz over 0.5 to 4 Hz yaw-speed power. A bot segment of 120 s holds 1 to 10 such runs. A segment with one run takes the value of that run, and single runs of the player range from 0.03 to 2.17 as well. The second-largest group is `M_burst_ads` and `A_psd_slope` with 9 trips each. With the gate removed from the segment score, the same benches give:
+
+| Profile | Runs | Official mean (SD) | Mean without the gate (SD) | Segment mean without the gate | Detector AUC, mean |
+|---|---|---|---|---|---|
+| v3i27 (baseline) | 5 | 79.01 (4.39) | 83.51 (1.52) | 96.2 | 0.830 |
+| N | 5 | 78.84 (1.66) | 82.17 (1.37) | 96.4 | 0.849 |
+| P | 2 | 79.43 (3.92) | 84.92 (0.73) | 96.2 | 0.811 |
+
+The official formula is unchanged; the column without the gate is a diagnostic. On the 255 measures alone the fitted bots score 96.2 to 96.4, above the player's own held-out recall of 95.44. The distance to 90 is the detector term: with no gated segment, HLI 90 needs a detector AUC of about 0.72, and the benches give 0.80 to 0.87.
+
+**A real defect behind the high `E_tremor` values.** A frame trace (`Tools/hli3/tremor_trace.py`) of the worst tracking run of `v3i66` showed a staircase: a target crossing at 41 deg/s at 4.7 m was followed by a flick of about 5 deg, a stop at 0 deg/s for 2 to 3 frames, and the next flick, every 0.17 s. The flick end set the pursuit speed to 0 and armed a correction with a 0.5 deg limit, and the fixed 5.2 deg flick trigger equals the steady pursuit lag (rate x `trackingLagSec`). With `flickTrigPerDegS` 0.15 and `postFlickKeepPursuit`, tracking runs under 8 m with sights down have a mean band ratio of 0.76 (11 runs, `v3i67` and `v3i68`) against 1.32 before (46 runs) and 0.56 for the player (16 runs). Cutting the close-range tracking noise (candidate L) had no effect on this ratio.
+
+**Decision.** Candidate P is the shipped profile (`Data/Profiles/human_behavior_fit.json`; the v3i27 profile is kept as `human_behavior_fit_v3i27.json`). P adds the two habits the user asked for and the flick fix, its total equals the baseline within noise, and its mean without the gate and its detector AUC are the best of the three. The other knobs of N (aim hold and pause after loss of sight, sprint block, shorter hold after a kill, close-range re-aim, far tremor) match single habits but do not improve any total, so they stay off.
+
+**Independent evaluation of the method.** `Logs/hli_reeval/fable_max_evaluation.md` (evaluator `claude-fable-5-2`) concludes that HLI v3 measures the similarity of pooled statistics to one player and has not been shown to measure the judgement of an observer. The rating correlation of 0.758 over 37 matches falls to 0.285 without the 12 DumbRobotic matches, and no fitted bot has been rated. A single bench has a standard deviation of about 3.8, so the two-run rule cannot show gains under about 9 points. Its advice, in order of value: a blind rating study of the fitted bot, four pooled benches per arm with an alternating baseline, the gate out of the headline score, a held-out human session, and a per-event profile in place of one number. These changes to the method are open.
+
 ## How much play does a playstyle profile need?
 
-Future players record their own playstyle profile ("it needs to get enough data too"). The learning curve on the player's 25 matches builds the reference and its calibration from k random matches, scores the rest, and repeats this 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
+Future players record their own playstyle profile ("it needs to get enough data too"). The learning curve on the earlier 25-match `f1` calibration (`calibration_*_f1.pkl`) builds the reference and its calibration from k random matches, scores the rest on segment scores only (without the detector term), and repeats this 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).
 
 | Matches used | Alive minutes | PSI on unseen matches | HLI on unseen matches |
 |---|---|---|---|
@@ -1486,6 +1540,6 @@ The full per-match and per-bot-type breakdown of the session is in [BREAKDOWN_2a
 ## Limits
 
 - The reference is one player. The between-player allowances κ are priors, not measured; they are measured when other people record playstyle profiles.
-- The reference holds 25 matches. Tolerances are calibrated on them; a new session of the same player scores 95.6 on average, with 9 % of 2-minute pieces below 90.
-- The classifier sees 10 s windows; with about 150 bot windows per bench its AUC is precise to about ±0.01.
+- The reference holds 37 matches (80 segments) on the current calibration `7f868fda2d_f3` (earlier calibration: 25 matches, 56 segments). Tolerances are calibrated on them; held-out human segment recall averages 95.44 (earlier f1: 95.6, with 9 % of 2-minute pieces below 90).
+- The classifier sees 10 s windows; with 98 to 105 bot windows per bench, cluster-level standard error is about 0.075 (`auc_se`) and observed replicate bench SD is about 0.029.
 - Bench bots play bots; the player played bots too (blind), so the opponents match, but bench maps run 120 s per map.

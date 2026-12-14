@@ -7,7 +7,7 @@ Lead Rush II is a tactical first-person shooter built in **Unity 6 (`6000.5.0f1`
 ![Lead Rush II - Main Menu and Tactical Recon](Docs/Media/main_menu_hero.png)
 
 <!-- HLI3:BEGIN -->
-**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i55`, scored **75.42** (80 % interval 64.0-82.7, detector AUC 0.846). The best so far is **87.39** (`v3i27`), and the target is 90. The player's own held-out matches score about 96. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
+**Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), and the target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
 **Latest (`2026-12-14`):**
