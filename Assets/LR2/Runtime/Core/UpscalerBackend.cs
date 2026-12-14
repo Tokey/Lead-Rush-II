@@ -34,6 +34,9 @@ namespace LR2.Core
         private static readonly FrameTiming[] TimingScratch = new FrameTiming[1];
         private static float _nextAdaptiveUpdate;
 
+        /// <summary>B226: extra scale from LR2PerformanceGovernor (1 = none). Applies only while an upscaler is active.</summary>
+        public static float GovernorScale { get; set; } = 1f;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
@@ -41,6 +44,7 @@ namespace LR2.Core
             _requestedPercent = 100f;
             _adaptivePercent = DefaultQualityScalePercent;
             _nextAdaptiveUpdate = 0f;
+            GovernorScale = 1f;
         }
 
         public static bool SupportsHardwareDrs =>
@@ -256,7 +260,7 @@ namespace LR2.Core
                 }
             }
 
-            _requestedPercent = _adaptivePercent;
+            _requestedPercent = Mathf.Clamp(_adaptivePercent * Mathf.Clamp(GovernorScale, 0.5f, 1f), 50f, 100f);
             return _requestedPercent;
         }
     }

@@ -4,12 +4,13 @@ using UnityEngine.EventSystems;
 
 namespace LR2.UI
 {
-    /// <summary>Subtle hover/click feedback (soft damped ticks instead of harsh metal clicks) + scale &amp; accent bar.</summary>
-    public class UIButtonFX : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+    /// <summary>Subtle hover/select/click feedback (soft damped ticks instead of harsh metal clicks) + scale &amp; accent bar.</summary>
+    public class UIButtonFX : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler, ISelectHandler, IDeselectHandler, ISubmitHandler
     {
         public RectTransform accentBar;
         public float hoverScale = 1.03f;
         private bool _hover;
+        private bool _selected;
 
         private static AudioClip _softHover, _softClick;
         private static float _lastHoverTime = -10f;
@@ -22,29 +23,54 @@ namespace LR2.UI
             _lastHoverTime = -10f;
         }
 
-        public void OnPointerEnter(PointerEventData eventData)
+        private void OnDisable()
         {
-            _hover = true;
+            _hover = false;
+            _selected = false;
+        }
+
+        private void PlayHoverTick()
+        {
             if (Time.unscaledTime - _lastHoverTime < 0.065f) return;
             _lastHoverTime = Time.unscaledTime;
             EnsureClips();
             LR2Audio.PlayClip(_softHover, Vector3.zero, 0.065f, Random.Range(0.97f, 1.04f), 1f, 500f, 0f, AudioCategory.UI, 210);
         }
 
-        public void OnPointerExit(PointerEventData eventData) => _hover = false;
-
-        public void OnPointerClick(PointerEventData eventData)
+        private void PlayClickTick()
         {
             EnsureClips();
             LR2Audio.PlayClip(_softClick, Vector3.zero, 0.16f, Random.Range(0.96f, 1.03f), 1f, 500f, 0f, AudioCategory.UI, 200);
         }
 
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            _hover = true;
+            PlayHoverTick();
+        }
+
+        public void OnPointerExit(PointerEventData eventData) => _hover = false;
+
+        public void OnPointerClick(PointerEventData eventData) => PlayClickTick();
+
+        public void OnSelect(BaseEventData eventData)
+        {
+            _selected = true;
+            // A mouse click selects the button too; the pointer already played its hover and click ticks.
+            if (!(eventData is PointerEventData)) PlayHoverTick();
+        }
+
+        public void OnDeselect(BaseEventData eventData) => _selected = false;
+
+        public void OnSubmit(BaseEventData eventData) => PlayClickTick();
+
         private void Update()
         {
-            float target = _hover ? hoverScale : 1f;
+            bool highlighted = _hover || _selected;
+            float target = highlighted ? hoverScale : 1f;
             transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, target, Time.unscaledDeltaTime * 14f);
             if (accentBar != null)
-                accentBar.localScale = new Vector3(Mathf.Lerp(accentBar.localScale.x, _hover ? 1f : 0f, Time.unscaledDeltaTime * 14f), 1f, 1f);
+                accentBar.localScale = new Vector3(Mathf.Lerp(accentBar.localScale.x, highlighted ? 1f : 0f, Time.unscaledDeltaTime * 14f), 1f, 1f);
         }
 
         private static void EnsureClips()

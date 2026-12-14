@@ -10,13 +10,33 @@ namespace LR2.FX
     /// <summary>Bullet impacts, bullet-hole decals (HDRP DecalProjector ring buffer), blood and footsteps.</summary>
     public static class ImpactSystem
     {
-        private static readonly List<DecalProjector> Decals = new List<DecalProjector>(128);
-        private static readonly List<float> DecalTimes = new List<float>(128);
+        private struct DecalSlot
+        {
+            public DecalProjector projector;
+            public Transform target;
+            public bool hadTarget;
+            public Vector3 localPos;
+            public Quaternion localRot;
+            public Vector3 lastTargetPos;
+            public Quaternion lastTargetRot;
+            public float spawnTime;
+            public float lifetime;
+            public bool active;
+        }
+
+        private sealed class DecalUpdater : MonoBehaviour
+        {
+            private void LateUpdate() => TickDecals();
+        }
+
+        private static readonly List<DecalSlot> Slots = new List<DecalSlot>(128);
         private static int _nextDecal;
         private static Transform _decalRoot;
         private static float _lastImpactSoundTime;
 
-        public static void SpawnBulletImpact(Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole)
+        public static void SpawnBulletImpact(
+            Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole,
+            Transform hitTarget = null, bool spawnDecal = true)
         {
             if (surface == SurfaceType.Metal && !exitHole) LR2.World.MapAmbientFx.Instance?.OnMetalHit(point, normal); // B112 pipe steam
             var lib = SurfaceLibrary.Instance;
@@ -25,8 +45,8 @@ namespace LR2.FX
             var rot = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : -direction);
 
             if (fx.impactPrefab != null) LR2Pool.Spawn(fx.impactPrefab, point + normal * 0.01f, rot, 2.5f);
-            if (fx.decalMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
-                PlaceDecal(fx.decalMaterial, point, normal, Random.Range(fx.decalSize.x, fx.decalSize.y) * (exitHole ? 1.3f : 1f), SurfaceDecalPolicy.Depth(surface), lib);
+            if (spawnDecal && fx.decalMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
+                PlaceDecal(fx.decalMaterial, point, normal, Random.Range(fx.decalSize.x, fx.decalSize.y) * (exitHole ? 1.3f : 1f), SurfaceDecalPolicy.Depth(surface), lib, hitTarget);
 
             // Avoid machine-gun audio spam: at most ~30 impact sounds per second.
             if (Time.time - _lastImpactSoundTime > 0.033f)
@@ -51,7 +71,7 @@ namespace LR2.FX
 
             // Blood spatter on the wall behind the victim.
             if (lib.bloodDecal != null && Physics.Raycast(point, direction, out var wall, 2.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                PlaceDecal(lib.bloodDecal, wall.point, wall.normal, Random.Range(0.45f, 0.85f), 0.12f, lib);
+                PlaceDecal(lib.bloodDecal, wall.point, wall.normal, Random.Range(0.45f, 0.85f), 0.16f, lib, wall.transform);
         }
 
         public static void PlayFootstep(Vector3 position, SurfaceType surface, float intensity, bool localPlayer)
@@ -135,61 +155,167 @@ namespace LR2.FX
             return ps;
         }
 
-        private static void PlaceDecal(Material material, Vector3 point, Vector3 normal, float size, float depth, SurfaceLibrary lib)
+        private static void PlaceDecal(Material material, Vector3 point, Vector3 normal, float size, float depth, SurfaceLibrary lib, Transform hitTarget = null)
         {
             if (_decalRoot == null)
             {
-                _decalRoot = new GameObject("[LR2 Decals]").transform;
-                Decals.Clear();
-                DecalTimes.Clear();
+                var rootGo = new GameObject("[LR2 Decals]");
+                rootGo.AddComponent<DecalUpdater>();
+                _decalRoot = rootGo.transform;
+                Slots.Clear();
                 _nextDecal = 0;
             }
 
+            if (hitTarget == null && normal.sqrMagnitude > 0.01f &&
+                Physics.Raycast(point + normal * 0.08f, -normal, out var surfaceHit, 0.22f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+            {
+                hitTarget = surfaceHit.transform;
+            }
+
             DecalProjector projector;
-            if (Decals.Count < lib.maxDecals)
+            int slotIndex;
+            if (Slots.Count < lib.maxDecals)
             {
                 var go = new GameObject("Decal");
                 go.transform.SetParent(_decalRoot, false);
                 projector = go.AddComponent<DecalProjector>();
-                Decals.Add(projector);
-                DecalTimes.Add(0f);
-                _nextDecal = Decals.Count - 1;
+                Slots.Add(default);
+                slotIndex = Slots.Count - 1;
+                _nextDecal = slotIndex;
             }
             else
             {
-                _nextDecal = (_nextDecal + 1) % Decals.Count;
-                projector = Decals[_nextDecal];
+                _nextDecal = (_nextDecal + 1) % Slots.Count;
+                slotIndex = _nextDecal;
+                projector = Slots[slotIndex].projector;
                 if (projector == null)
                 {
                     var go = new GameObject("Decal");
                     go.transform.SetParent(_decalRoot, false);
                     projector = go.AddComponent<DecalProjector>();
-                    Decals[_nextDecal] = projector;
                 }
             }
 
+            Vector3 worldPos = point + normal * 0.02f;
+            Quaternion worldRot = Quaternion.LookRotation(-normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) *
+                                  Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
             var t = projector.transform;
-            t.position = point + normal * 0.02f;
-            t.rotation = Quaternion.LookRotation(-normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) *
-                         Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            t.SetPositionAndRotation(worldPos, worldRot);
+
             projector.material = material;
             projector.size = new Vector3(size, size, depth);
             projector.pivot = Vector3.zero;
             projector.drawDistance = 60f;
             projector.fadeScale = 0.9f;
+            // Only takes effect if decal layers are turned on in the HDRP asset (they are off; see SurfaceDecalPolicy.Depth).
+            projector.startAngleFade = 55f;
+            projector.endAngleFade = 82f;
             projector.fadeFactor = 1f;
             projector.gameObject.SetActive(true);
-            DecalTimes[_nextDecal] = Time.time;
+
+            var slot = new DecalSlot
+            {
+                projector = projector,
+                target = hitTarget,
+                hadTarget = hitTarget != null,
+                localPos = hitTarget != null ? hitTarget.InverseTransformPoint(worldPos) : Vector3.zero,
+                localRot = hitTarget != null ? Quaternion.Inverse(hitTarget.rotation) * worldRot : Quaternion.identity,
+                lastTargetPos = hitTarget != null ? hitTarget.position : Vector3.zero,
+                lastTargetRot = hitTarget != null ? hitTarget.rotation : Quaternion.identity,
+                spawnTime = Time.time,
+                lifetime = lib.decalLifetime,
+                active = true
+            };
+            Slots[slotIndex] = slot;
+        }
+
+        private static void TickDecals()
+        {
+            float now = Time.time;
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                var slot = Slots[i];
+                if (!slot.active) continue;
+                if (slot.projector == null)
+                {
+                    slot.active = false;
+                    slot.target = null;
+                    slot.hadTarget = false;
+                    Slots[i] = slot;
+                    continue;
+                }
+
+                if (slot.hadTarget)
+                {
+                    if (slot.target == null || !slot.target.gameObject.activeInHierarchy)
+                    {
+                        slot.projector.gameObject.SetActive(false);
+                        slot.active = false;
+                        slot.target = null;
+                        slot.hadTarget = false;
+                        Slots[i] = slot;
+                        continue;
+                    }
+
+                    Vector3 targetPos = slot.target.position;
+                    Quaternion targetRot = slot.target.rotation;
+                    if (targetPos != slot.lastTargetPos || targetRot != slot.lastTargetRot)
+                    {
+                        slot.projector.transform.SetPositionAndRotation(
+                            slot.target.TransformPoint(slot.localPos),
+                            targetRot * slot.localRot);
+                        slot.lastTargetPos = targetPos;
+                        slot.lastTargetRot = targetRot;
+                        Slots[i] = slot;
+                    }
+                }
+
+                if (slot.lifetime > 0f)
+                {
+                    float age = now - slot.spawnTime;
+                    if (age >= slot.lifetime)
+                    {
+                        slot.projector.gameObject.SetActive(false);
+                        slot.active = false;
+                        slot.target = null;
+                        slot.hadTarget = false;
+                        Slots[i] = slot;
+                    }
+                    else if (age >= slot.lifetime - 2f)
+                    {
+                        slot.projector.fadeFactor = Mathf.Clamp01((slot.lifetime - age) / 2f);
+                    }
+                }
+            }
+        }
+
+        /// <summary>B216/B220: hides and recycles decals bound to or intersecting a shattering prop.</summary>
+        public static void ClearDecalsUnder(Transform root, Bounds worldBounds)
+        {
+            worldBounds.Expand(0.36f);
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                var slot = Slots[i];
+                if (!slot.active || slot.projector == null) continue;
+                bool matchTarget = root != null && slot.target != null && (slot.target == root || slot.target.IsChildOf(root));
+                if (!matchTarget && !worldBounds.Contains(slot.projector.transform.position)) continue;
+
+                slot.projector.gameObject.SetActive(false);
+                slot.active = false;
+                slot.target = null;
+                slot.hadTarget = false;
+                Slots[i] = slot;
+            }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
-            Decals.Clear();
-            DecalTimes.Clear();
+            Slots.Clear();
             _nextDecal = 0;
             _decalRoot = null;
             _lastImpactSoundTime = 0f;
+            _footDust = null;
         }
     }
 }

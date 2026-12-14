@@ -5,6 +5,7 @@ using LR2.Core;
 using LR2.Game;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -551,21 +552,67 @@ namespace LR2.UI
             _generatedTexs.Clear();
         }
 
+        private static bool IsTypingInInputField()
+        {
+            var es = EventSystem.current;
+            if (es == null || es.currentSelectedGameObject == null) return false;
+            var field = es.currentSelectedGameObject.GetComponent<TMP_InputField>();
+            return field != null && field.isFocused;
+        }
+
         private void Update()
         {
-            if (_isLoading && loadingSpinner != null)
+            if (_isLoading)
             {
-                loadingSpinner.Rotate(0f, 0f, -280f * Time.unscaledDeltaTime);
+                if (loadingSpinner != null)
+                    loadingSpinner.Rotate(0f, 0f, -280f * Time.unscaledDeltaTime);
                 return;
             }
 
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            if (kb == null || IsTypingInInputField()) return;
+
+            if (kb.escapeKey.wasPressedThisFrame)
             {
                 if (settingsPanel != null && settingsPanel.alpha > 0.5f) ReturnFromSettings();
                 else if (modeRulesPanel != null && modeRulesPanel.alpha > 0.5f) ReturnFromModeRules();
                 else if (_lobby != null && _lobby.Group.alpha > 0.5f) _lobby.OnBack?.Invoke();
                 else if (deployPanel != null && deployPanel.alpha > 0.5f) ReturnFromDeploy();
+                return;
+            }
+
+            // Review fix (12-14): with a button selected, the UI input module's Submit already clicks it on Enter; invoking
+            // DEPLOY here as well started it twice or clicked two different buttons.
+            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            bool hasSelection = selected != null && selected.activeInHierarchy;
+            if (!hasSelection && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+            {
+                if (deployPanel != null && deployPanel.alpha > 0.5f && deployStartButton != null && deployStartButton.interactable)
+                    deployStartButton.onClick.Invoke();
+                else if (modeRulesPanel != null && modeRulesPanel.alpha > 0.5f && modeRulesPlayButton != null && modeRulesPlayButton.interactable)
+                    modeRulesPlayButton.onClick.Invoke();
+                return;
+            }
+
+            bool onRootMenu = mainPanel != null && mainPanel.alpha > 0.5f
+                && (settingsPanel == null || settingsPanel.alpha <= 0.5f)
+                && (modeRulesPanel == null || modeRulesPanel.alpha <= 0.5f)
+                && (deployPanel == null || deployPanel.alpha <= 0.5f)
+                && (_lobby == null || _lobby.Group.alpha <= 0.5f);
+
+            // Arrow keys also move the UI selection; they cycle the map only when no other control has focus.
+            bool mapKeysFree = !hasSelection || (mapPrevButton != null && selected == mapPrevButton.gameObject)
+                || (mapNextButton != null && selected == mapNextButton.gameObject);
+            if (onRootMenu && mapKeysFree)
+            {
+                if (kb.leftArrowKey.wasPressedThisFrame && mapPrevButton != null && mapPrevButton.gameObject.activeInHierarchy)
+                    mapPrevButton.onClick.Invoke();
+                else if (kb.rightArrowKey.wasPressedThisFrame && mapNextButton != null && mapNextButton.gameObject.activeInHierarchy)
+                    mapNextButton.onClick.Invoke();
+                else if ((kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame)
+                    && EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null
+                    && duelButton != null && duelButton.interactable)
+                    EventSystem.current.SetSelectedGameObject(duelButton.gameObject);
             }
         }
 

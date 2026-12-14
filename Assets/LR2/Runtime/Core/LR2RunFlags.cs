@@ -1,0 +1,61 @@
+using System;
+using UnityEngine;
+
+namespace LR2.Core
+{
+    /// <summary>
+    /// B226 review (12-14): one answer to "is a script driving this run?". Runtime features that change frame time or the
+    /// picture on their own (the performance governor, the countdown inspect) must stay off on benches, media captures and
+    /// headless checks, and each feature used to keep its own partial list of flags.
+    /// </summary>
+    public static class LR2RunFlags
+    {
+        // Every runtime flag that starts a scripted run: the HLI bench, media and screenshot modes, QA and pose checks.
+        private static readonly string[] AutomationFlags =
+        {
+            "-lr2AimBench", "-lr2MenuMedia", "-lr2KillcamMedia", "-lr2FxMedia", "-lr2FxShots", "-lr2CaptureMedia",
+            "-lr2CapturePreviews", "-lr2LightShots", "-lr2GifRun", "-lr2QaBot", "-lr2Robot", "-lr2PoseCheck",
+            "-lr2ReplayCheck", "-lr2Verify", "-lr2DemoProbe", "-lr2DeathTest", "-lr2GripCheck", "-lr2AimTest",
+            "-lr2AdsWallCheck", "-lr2AdsWalkCheck", "-lr2ExtrasCheck", "-lr2FlipGuard", "-lr2AutoExit", "-lr2Duration",
+            "-lr2AimLabCheck",
+        };
+
+        private static bool _parsed;
+        private static string _automationFlag;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { _parsed = false; _automationFlag = null; }
+
+        /// <summary>The first automation flag on the command line, "batchmode", or null for a person playing.</summary>
+        public static string AutomationReason
+        {
+            get
+            {
+                if (Application.isBatchMode) return "batchmode";
+                if (!_parsed)
+                {
+                    _parsed = true;
+                    var args = Environment.GetCommandLineArgs();
+                    for (int i = 0; i < args.Length && _automationFlag == null; i++)
+                        for (int f = 0; f < AutomationFlags.Length; f++)
+                            if (string.Equals(args[i], AutomationFlags[f], StringComparison.OrdinalIgnoreCase))
+                            {
+                                _automationFlag = AutomationFlags[f];
+                                break;
+                            }
+                }
+                return _automationFlag;
+            }
+        }
+
+        public static bool IsAutomatedRun => AutomationReason != null;
+
+        public static bool HasFlag(string flag)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+    }
+}

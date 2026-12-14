@@ -85,6 +85,16 @@ namespace LR2.Game
         private int _nameIndex;
         private int _botsThisMatch = 1; // how many bots get names this match (friends only all-in when they all fit)
         private string[] _shuffledCallsigns;
+        private bool _introInspectStarted;
+        private bool _introInspectEnded;
+        private bool ShouldPlayCountdownInspect()
+        {
+            // Review fix (12-14): the shared list also covers the QA bot, media captures and the other scripted runs.
+            if (LR2RunFlags.IsAutomatedRun) return false;
+            if (LocalPlayer == null || Settings == null || Settings.countdownSeconds < 1.2f) return false;
+            if (ReplayStudio.IsActive || TuringTestRunner.IsSessionActive || LR2.World.TelemetryMatchReplayer.IsPlaying) return false;
+            return true;
+        }
 
         // ------------------------------------------------------------------ lifecycle
         private void Awake()
@@ -131,6 +141,8 @@ namespace LR2.Game
                 new GameObject("[LR2 FlagZone]").AddComponent<FlagZoneController>();
             TimeRemaining = Settings.timeLimitSeconds;
             CountdownRemaining = Settings.countdownSeconds;
+            _introInspectStarted = false;
+            _introInspectEnded = false;
             SetControls(false);
             SetState(Settings.countdownSeconds > 0f ? MatchState.Countdown : MatchState.Playing);
             if (State == MatchState.Playing) SetControls(true);
@@ -143,6 +155,21 @@ namespace LR2.Game
             {
                 case MatchState.Countdown:
                     CountdownRemaining -= Time.deltaTime;
+                    float inspectStartAt = Mathf.Min(Settings.countdownSeconds - 0.25f, 3.0f);
+                    if (!_introInspectStarted && !_introInspectEnded &&
+                        CountdownRemaining <= inspectStartAt && CountdownRemaining > 0.55f &&
+                        ShouldPlayCountdownInspect())
+                    {
+                        var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
+                        if (sc != null && sc.IsInitialized && sc.SetIntroInspect(true))
+                            _introInspectStarted = true;
+                    }
+                    if (_introInspectStarted && !_introInspectEnded && CountdownRemaining <= 0.35f)
+                    {
+                        var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
+                        if (sc != null) sc.SetIntroInspect(false, 0.25f);
+                        _introInspectEnded = true;
+                    }
                     int tick = Mathf.CeilToInt(CountdownRemaining);
                     if (tick != Mathf.CeilToInt(_lastTick) && tick > 0 && tick <= 3)
                     {
@@ -153,6 +180,12 @@ namespace LR2.Game
                     if (CountdownRemaining <= 0f)
                     {
                         CountdownRemaining = 0f;
+                        if (_introInspectStarted && !_introInspectEnded)
+                        {
+                            var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
+                            if (sc != null) sc.SetIntroInspect(false, 0.12f);
+                            _introInspectEnded = true;
+                        }
                         SetControls(true);
                         SetState(MatchState.Playing);
                         var s = LR2CommonSounds.Instance;
@@ -438,7 +471,7 @@ namespace LR2.Game
 
         private void UpdateAimLabDrones()
         {
-            _orbs.RemoveAll(o => o == null);
+            _orbs.RemoveAll(o => o == null || o.IsDead);
             if (orbPrefab == null || Time.time < _nextOrbSpawn) return;
             int targetCount = Settings != null && Settings.maxOrbs > 0 ? Mathf.Clamp(Settings.maxOrbs, 1, 10) : 5;
             if (_orbs.Count >= targetCount) return;
@@ -686,6 +719,8 @@ namespace LR2.Game
         // ------------------------------------------------------------------ drones (legacy orb enemy)
         private void UpdateOrbs()
         {
+            // Review (12-14): skirmish drones keep counting until destroyed, as before, so drone pacing on the HLI bench
+            // does not change; only the Aim Lab range (above) replaces a drone as soon as it dies.
             _orbs.RemoveAll(o => o == null);
             if (!Settings.spawnOrbs || orbPrefab == null || Time.time < _nextOrbSpawn || _orbs.Count >= Settings.maxOrbs) return;
             _nextOrbSpawn = Time.time + Settings.orbSpawnInterval;
@@ -992,6 +1027,12 @@ namespace LR2.Game
                 LocalPlayerWon = !IsDraw && best != null && best == LocalPlayer;
             }
 
+            if (_introInspectStarted && !_introInspectEnded)
+            {
+                var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
+                if (sc != null) sc.SetIntroInspect(false, 0.12f);
+                _introInspectEnded = true;
+            }
             SetControls(false);
             SetState(MatchState.Ended);
             var s = LR2CommonSounds.Instance;

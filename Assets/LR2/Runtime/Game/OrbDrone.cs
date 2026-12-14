@@ -43,9 +43,14 @@ namespace LR2.Game
         private float _rangeSpeed = 2.8f;
         private Vector3 _rangeMoveDir;
         private float _nextRangeDirAt;
+        private static Material _rangeShellMat;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRangeStatics() => _rangeShellMat = null;
 
         public GameObject ExplosionPrefab { get => explosionPrefab; set => explosionPrefab = value; }
         public bool IsRangeTarget => _rangeTargetMode;
+        public bool IsDead => _dead;
         public float WorldRadius => 0.32f * Mathf.Max(0.1f, transform.lossyScale.x);
         public float SpawnTime { get; private set; }
 
@@ -73,11 +78,15 @@ namespace LR2.Game
                 var r = shell.GetComponent<Renderer>();
                 if (r != null)
                 {
-                    var mat = new Material(r.sharedMaterial);
-                    Color cyan = new Color(0.08f, 0.86f, 1.0f, 1f);
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", cyan);
-                    if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", cyan * 450f);
-                    r.material = mat;
+                    if (_rangeShellMat == null && r.sharedMaterial != null)
+                    {
+                        _rangeShellMat = new Material(r.sharedMaterial);
+                        _rangeShellMat.name = "AimLabRangeDrone_Mat";
+                        Color cyan = new Color(0.08f, 0.86f, 1.0f, 1f);
+                        if (_rangeShellMat.HasProperty("_BaseColor")) _rangeShellMat.SetColor("_BaseColor", cyan);
+                        if (_rangeShellMat.HasProperty("_EmissiveColor")) _rangeShellMat.SetColor("_EmissiveColor", cyan * 450f);
+                    }
+                    if (_rangeShellMat != null) r.sharedMaterial = _rangeShellMat;
                 }
             }
             if (glow != null)

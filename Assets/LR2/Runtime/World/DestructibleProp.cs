@@ -27,10 +27,15 @@ namespace LR2.World
 
         private float _hp;
         private bool _destroyed;
+        private int _damageStage;
         private Vector3 _restPos;
         private Quaternion _restRot;
         private float _joltTimer;
         private Vector3 _joltDir;
+        private Renderer[] _renderers;
+        private MaterialPropertyBlock _mpb;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         public bool CanBeDamaged => !_destroyed;
 
@@ -39,6 +44,7 @@ namespace LR2.World
             _hp = Mathf.Max(1f, maxHealth);
             _restPos = transform.localPosition;
             _restRot = transform.localRotation;
+            _renderers = GetComponentsInChildren<Renderer>(true);
         }
 
         private void Update()
@@ -71,7 +77,46 @@ namespace LR2.World
             _joltTimer = 0.09f;
 
             if (_hp <= 0f) Shatter(info);
+            else UpdateDamageStage(info);
             return applied;
+        }
+
+        private void UpdateDamageStage(DamageInfo info)
+        {
+            float frac = _hp / Mathf.Max(1f, maxHealth);
+            int stage = frac <= 0.30f ? 2 : (frac <= 0.65f ? 1 : 0);
+            if (stage <= _damageStage) return;
+            _damageStage = stage;
+
+            // Review (12-14): no lean. The colliders sit on the same transform as the mesh, so a 1.8 + 4.2 degree lean tilted
+            // the cover geometry and the carved NavMesh obstacle under players and bots; the darkening and the chip burst stay.
+
+            if (_renderers != null)
+            {
+                if (_mpb == null) _mpb = new MaterialPropertyBlock();
+                float tint = stage == 1 ? 0.80f : 0.62f;
+                for (int i = 0; i < _renderers.Length; i++)
+                {
+                    var r = _renderers[i];
+                    if (r == null || r is ParticleSystemRenderer) continue;
+                    var mat = r.sharedMaterial;
+                    Color baseCol = Color.white;
+                    if (mat != null)
+                    {
+                        if (mat.HasProperty(BaseColorId)) baseCol = mat.GetColor(BaseColorId);
+                        else if (mat.HasProperty(ColorId)) baseCol = mat.GetColor(ColorId);
+                    }
+                    Color darkened = new Color(baseCol.r * tint, baseCol.g * tint * 0.96f, baseCol.b * tint * 0.93f, baseCol.a);
+                    r.GetPropertyBlock(_mpb);
+                    _mpb.SetColor(BaseColorId, darkened);
+                    _mpb.SetColor(ColorId, darkened);
+                    r.SetPropertyBlock(_mpb);
+                }
+            }
+
+            Vector3 fxPos = info.point.sqrMagnitude > 0.001f ? info.point : transform.position;
+            Vector3 fxNorm = info.normal.sqrMagnitude > 0.001f ? info.normal : Vector3.up;
+            ImpactSystem.SpawnBulletImpact(fxPos, fxNorm, info.direction, surface, false, null, false);
         }
 
         private void Shatter(DamageInfo info)
@@ -83,7 +128,8 @@ namespace LR2.World
             Vector3 center = b.center;
             Material chunkMat = ResolvePrimaryMaterial();
 
-            ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, surface, true);
+            ImpactSystem.ClearDecalsUnder(transform, b);
+            ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, surface, true, null, false);
             SpawnDebrisChunks(b, info.direction, chunkMat);
 
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
@@ -124,6 +170,27 @@ namespace LR2.World
             return null;
         }
 
+        private const int MaxPooledChunks = 48;
+
+        private struct DebrisSlot
+        {
+            public GameObject go;
+            public Renderer renderer;
+            public Rigidbody rb;
+            public float expireAt;
+            public bool active;
+        }
+
+        private sealed class DebrisPoolRunner : MonoBehaviour
+        {
+            private void Update() => TickDebrisPool();
+        }
+
+        private static readonly List<DebrisSlot> DebrisPool = new List<DebrisSlot>(MaxPooledChunks);
+        private static Transform _debrisRoot;
+        private static Material _defaultChunkMat;
+        private static int _nextChunk;
+
         private void SpawnDebrisChunks(Bounds b, Vector3 impulseDir, Material mat)
         {
             int count = surface == SurfaceType.Glass ? 6 : 5;
@@ -135,27 +202,135 @@ namespace LR2.World
 
             for (int i = 0; i < count; i++)
             {
-                var chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                chunk.name = "DebrisChunk";
-                chunk.layer = LR2Layers.Debris;
+                int slotIndex = AcquireDebrisSlot();
+                var slot = DebrisPool[slotIndex];
+                var chunk = slot.go;
                 chunk.transform.position = b.center + new Vector3(
                     Random.Range(-b.extents.x * 0.45f, b.extents.x * 0.45f),
                     Random.Range(-b.extents.y * 0.2f, b.extents.y * 0.4f),
                     Random.Range(-b.extents.z * 0.45f, b.extents.z * 0.45f));
                 chunk.transform.rotation = Random.rotation;
-                chunk.transform.localScale = new Vector3(
-                    chunkBase.x * Random.Range(0.55f, 1.25f),
-                    chunkBase.y * Random.Range(0.45f, 1.15f),
-                    chunkBase.z * Random.Range(0.55f, 1.25f));
 
-                if (mat != null) chunk.GetComponent<Renderer>().sharedMaterial = mat;
-                var rb = chunk.AddComponent<Rigidbody>();
-                rb.mass = surface == SurfaceType.Concrete ? 3.5f : 1.2f;
-                Vector3 v = dir * Random.Range(2.2f, 5.5f) + Vector3.up * Random.Range(1.8f, 4.4f) + Random.insideUnitSphere * 2.2f;
-                rb.AddForce(v, ForceMode.Impulse);
-                rb.angularVelocity = Random.insideUnitSphere * 9f;
-                Destroy(chunk, 4.2f);
+                Vector3 shapeMult = new Vector3(Random.Range(0.55f, 1.25f), Random.Range(0.45f, 1.15f), Random.Range(0.55f, 1.25f));
+                float speedScale = 1f;
+                float mass = 1.2f;
+                switch (surface)
+                {
+                    case SurfaceType.Wood:
+                        shapeMult = new Vector3(Random.Range(0.85f, 1.55f), Random.Range(0.22f, 0.45f), Random.Range(0.45f, 0.90f));
+                        speedScale = 1.05f;
+                        mass = 0.85f;
+                        break;
+                    case SurfaceType.Metal:
+                        shapeMult = new Vector3(Random.Range(0.45f, 0.90f), Random.Range(0.25f, 0.55f), Random.Range(0.45f, 0.90f));
+                        speedScale = 1.25f;
+                        mass = 2.1f;
+                        break;
+                    case SurfaceType.Glass:
+                        shapeMult = new Vector3(Random.Range(0.35f, 0.75f), Random.Range(0.10f, 0.20f), Random.Range(0.35f, 0.75f));
+                        speedScale = 1.35f;
+                        mass = 0.45f;
+                        break;
+                    case SurfaceType.Concrete:
+                        shapeMult = new Vector3(Random.Range(0.65f, 1.15f), Random.Range(0.55f, 1.05f), Random.Range(0.65f, 1.15f));
+                        speedScale = 0.82f;
+                        mass = 3.5f;
+                        break;
+                }
+
+                chunk.transform.localScale = new Vector3(
+                    chunkBase.x * shapeMult.x,
+                    chunkBase.y * shapeMult.y,
+                    chunkBase.z * shapeMult.z);
+
+                if (slot.renderer != null) slot.renderer.sharedMaterial = mat != null ? mat : _defaultChunkMat;
+                chunk.SetActive(true);
+                slot.rb.linearVelocity = Vector3.zero;
+                slot.rb.angularVelocity = Vector3.zero;
+                slot.rb.mass = mass;
+                Vector3 v = (dir * Random.Range(2.2f, 5.5f) + Vector3.up * Random.Range(1.8f, 4.4f) + Random.insideUnitSphere * 2.2f) * speedScale;
+                slot.rb.AddForce(v, ForceMode.Impulse);
+                slot.rb.angularVelocity = Random.insideUnitSphere * (9f * speedScale);
+
+                slot.expireAt = Time.time + 4.2f;
+                slot.active = true;
+                DebrisPool[slotIndex] = slot;
             }
+        }
+
+        private static int AcquireDebrisSlot()
+        {
+            if (_debrisRoot == null)
+            {
+                var rootGo = new GameObject("[LR2 Debris Pool]");
+                rootGo.AddComponent<DebrisPoolRunner>();
+                _debrisRoot = rootGo.transform;
+                DebrisPool.Clear();
+                _nextChunk = 0;
+            }
+
+            if (DebrisPool.Count < MaxPooledChunks)
+            {
+                var slot = CreateDebrisSlot();
+                DebrisPool.Add(slot);
+                int idx = DebrisPool.Count - 1;
+                _nextChunk = idx;
+                return idx;
+            }
+
+            _nextChunk = (_nextChunk + 1) % DebrisPool.Count;
+            if (DebrisPool[_nextChunk].go == null)
+                DebrisPool[_nextChunk] = CreateDebrisSlot();
+            return _nextChunk;
+        }
+
+        private static DebrisSlot CreateDebrisSlot()
+        {
+            var chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            chunk.name = "DebrisChunk";
+            chunk.layer = LR2Layers.Debris;
+            chunk.transform.SetParent(_debrisRoot, false);
+            var renderer = chunk.GetComponent<Renderer>();
+            if (_defaultChunkMat == null && renderer != null) _defaultChunkMat = renderer.sharedMaterial;
+            var rb = chunk.AddComponent<Rigidbody>();
+            chunk.SetActive(false);
+            return new DebrisSlot { go = chunk, renderer = renderer, rb = rb, expireAt = 0f, active = false };
+        }
+
+        private static void TickDebrisPool()
+        {
+            float now = Time.time;
+            for (int i = 0; i < DebrisPool.Count; i++)
+            {
+                var slot = DebrisPool[i];
+                if (!slot.active) continue;
+                if (slot.go == null)
+                {
+                    slot.active = false;
+                    DebrisPool[i] = slot;
+                    continue;
+                }
+                if (now >= slot.expireAt)
+                {
+                    if (slot.rb != null)
+                    {
+                        slot.rb.linearVelocity = Vector3.zero;
+                        slot.rb.angularVelocity = Vector3.zero;
+                    }
+                    slot.go.SetActive(false);
+                    slot.active = false;
+                    DebrisPool[i] = slot;
+                }
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetDebrisPool()
+        {
+            DebrisPool.Clear();
+            _debrisRoot = null;
+            _defaultChunkMat = null;
+            _nextChunk = 0;
         }
 
         private void TriggerExplosion(Vector3 center, DamageInfo triggerInfo)
@@ -170,6 +345,8 @@ namespace LR2.World
             else if (explosionPrefab != null) LR2Pool.Spawn(explosionPrefab, center, Quaternion.identity, 4f);
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.PlayAt(s.orbExplode, center);
+            if (Physics.Raycast(center + Vector3.up * 0.35f, Vector3.down, out var groundHit, 3.0f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                ImpactSystem.SpawnBulletImpact(groundHit.point, groundHit.normal, Vector3.down, SurfaceDetector.Detect(groundHit.collider), true, groundHit.transform, true);
             GameEvents.RaiseNoise(triggerInfo.attacker, center, 48f, NoiseType.Explosion);
 
             var cols = Physics.OverlapSphere(center, blastRadius, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);

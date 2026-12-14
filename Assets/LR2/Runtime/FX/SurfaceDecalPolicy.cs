@@ -27,6 +27,8 @@ namespace LR2.FX
             }
         }
 
-        public static float Depth(SurfaceType surface) => surface == SurfaceType.Glass ? 0.04f : 0.12f;
+        // Review (12-14): 0.24 m was too deep. HDRP applies a projector's angle fade only with decal layers on, and they are
+        // off in all three HDRP assets, so a deep box printed holes on the back of thin walls and on nearby faces.
+        public static float Depth(SurfaceType surface) => surface == SurfaceType.Glass ? 0.06f : 0.16f;
     }
 }

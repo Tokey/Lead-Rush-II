@@ -42,11 +42,15 @@ namespace LR2.Core
         private static readonly Dictionary<VolumeProfile, SkyOriginal> s_skyOriginals = new Dictionary<VolumeProfile, SkyOriginal>();
         private static readonly Dictionary<string, Cubemap> s_cubes = new Dictionary<string, Cubemap>();
 
+        /// <summary>True while the runtime performance governor temporarily suppresses DXR under sustained GPU/frame pressure (never persisted).</summary>
+        public static bool RuntimeDxrSuppressed { get; set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             Instance = null;
             HdriSkyActive = false;
+            RuntimeDxrSuppressed = false;
             LastState = "";
             SkyChanged = null;
             s_skyOriginals.Clear();
@@ -94,8 +98,8 @@ namespace LR2.Core
             return hdrp != null && hdrp.currentPlatformRenderPipelineSettings.supportRayTracing;
         }
 
-        /// <summary>DXR wanted (setting, not pinned off on the command line) and possible on this machine and quality level.</summary>
-        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && CanUseRayTracing();
+        /// <summary>DXR wanted (setting, not pinned off on the command line or suppressed by performance governor) and possible on this machine and quality level.</summary>
+        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && !RuntimeDxrSuppressed && CanUseRayTracing();
 
         /// <summary>Sky mode in effect: the command-line pin, else the setting (0 physical, 1 HDRI).</summary>
         public static int EffectiveSkyMode => LR2GraphicsCli.SkyOverride >= 0 ? LR2GraphicsCli.SkyOverride : LR2Settings.SkyMode;
@@ -141,6 +145,13 @@ namespace LR2.Core
                 {
                     ao.rayTracing.Override(dxr);
                     ao.quality.Override(tier);
+                }
+                if (profile.TryGet<ContactShadows>(out var cs))
+                {
+                    cs.enable.Override(tier >= 1);
+                    cs.length.Override(0.15f);
+                    cs.opacity.Override(0.75f);
+                    cs.sampleCount = tier >= 2 ? 10 : 6;
                 }
                 if (profile.TryGet<VolumetricClouds>(out var clouds))
                 {

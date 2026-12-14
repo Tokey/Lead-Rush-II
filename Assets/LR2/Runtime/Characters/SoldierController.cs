@@ -127,8 +127,11 @@ namespace LR2.Characters
         public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
             firstPersonHidden[0] != null && firstPersonHidden[0].shadowCastingMode == ShadowCastingMode.ShadowsOnly;
         public bool IsSwitchingWeapon => _switching;
+        public bool IsInitialized => _initialized;
         /// <summary>B136: the gun is held up in Kinemation's inspect pose; 1/2/3 cycle barrel / grip / sight.</summary>
         public bool IsEditingAttachments => _editingAttachments;
+        /// <summary>B218: the gun is held up in the match-countdown intro inspect pose (never blocks ADS or firing).</summary>
+        public bool IsIntroInspecting => _introInspecting;
         /// <summary>B136: a grenade throw animation is playing (hands busy).</summary>
         public bool IsThrowingGrenade => _throwing;
         /// <summary>B136: frag grenades left this life.</summary>
@@ -194,6 +197,7 @@ namespace LR2.Characters
         private IkMotionLayerSettings _runtimeAimingMotion, _runtimeAimingMotionOut;
         // B136: Kinemation demo features
         private bool _editingAttachments;
+        private bool _introInspecting;
         private bool _throwing, _grenadeReleased;
         private float _throwStart, _throwEnd, _throwRelease;
         private int _grenadesLeft;
@@ -849,6 +853,14 @@ namespace LR2.Characters
             UpdateGrenadeThrow();
             if (item == null) return;
 
+            // B218: any player combat or swap input cancels countdown intro inspect immediately with zero delay.
+            if (_introInspecting)
+            {
+                bool cancelIntro = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade ||
+                                   busySwitch || _input.weaponSlot >= 0 || _input.nextWeapon;
+                if (cancelIntro) SetIntroInspect(false, 0.12f);
+            }
+
             // B136: attachment editing (Kinemation's inspect pose: I to enter, then 1 barrel / 2 grip / 3 sight)
             if (_input.inspect) SetAttachmentEditing(!_editingAttachments);
             if (_editingAttachments)
@@ -1009,10 +1021,41 @@ namespace LR2.Characters
             _editingAttachments = on;
             if (on)
             {
+                _introInspecting = false;
                 if (_isAiming) SetAim(false);
                 ReleaseTrigger();
             }
             if (hasState) Animator.CrossFade(hash, on ? 0.2f : 0.3f, _inspectLayer);
+        }
+
+        /// <summary>B218: plays/ends Kinemation's inspect pose during the match countdown without gating ADS or firing.</summary>
+        public bool SetIntroInspect(bool on, float blendDuration = -1f)
+        {
+            if (Animator == null) return false;
+            if (on)
+            {
+                if (_introInspecting || !_initialized || _editingAttachments || IsDead || _switching ||
+                    _throwing || IsReloading || IsSprinting || ActiveItem == null)
+                    return false;
+                if (_inspectLayer == -2) _inspectLayer = Animator.GetLayerIndex("AdditiveIK");
+                bool hasState = _inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectStartHash);
+                if (!hasState) return false;
+                _introInspecting = true;
+                if (_isAiming) SetAim(false);
+                ReleaseTrigger();
+                Animator.CrossFade(InspectStartHash, blendDuration >= 0f ? blendDuration : 0.22f, _inspectLayer);
+                return true;
+            }
+
+            if (!_introInspecting) return false;
+            _introInspecting = false;
+            if (!_editingAttachments)
+            {
+                if (_inspectLayer == -2) _inspectLayer = Animator.GetLayerIndex("AdditiveIK");
+                if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEndHash))
+                    Animator.CrossFade(InspectEndHash, blendDuration >= 0f ? blendDuration : 0.25f, _inspectLayer);
+            }
+            return true;
         }
 
         private void TryThrowGrenade()
@@ -1126,6 +1169,7 @@ namespace LR2.Characters
             if (index == _activeIndex || index < 0 || index >= _items.Count || _switching || _throwing) return;
             if (Time.time - _lastSwitchTime < weaponSwapCooldown) return;
             SetAttachmentEditing(false);
+            SetIntroInspect(false, 0.12f);
             _lastSwitchTime = Time.time;
             if (_isAiming) SetAim(false);
             if (_firePressed)
@@ -1150,6 +1194,7 @@ namespace LR2.Characters
 
         private void EquipImmediate(int index)
         {
+            if (_introInspecting) SetIntroInspect(false, 0.1f);
             if (_items.Count == 0) return;
             index = Mathf.Clamp(index, 0, _items.Count - 1);
             for (int i = 0; i < _items.Count; i++)
@@ -1399,6 +1444,7 @@ namespace LR2.Characters
                 _items[i].transform.localRotation = Quaternion.identity;
             }
             _editingAttachments = false;
+            _introInspecting = false;
             _throwing = false;
             ClearHeldGrenade();
             if (_proxy != null) _proxy.ResetTransientState();
@@ -1420,6 +1466,7 @@ namespace LR2.Characters
             _killer = info.attacker;
             _deathPos = transform.position;
             _editingAttachments = false; // B136
+            _introInspecting = false;
             _throwing = false;
             ClearHeldGrenade();
             if (_firePressed && ActiveItem != null) ActiveItem.OnFireReleased();
