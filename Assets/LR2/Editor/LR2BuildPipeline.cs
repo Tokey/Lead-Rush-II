@@ -124,6 +124,47 @@ namespace LR2.EditorTools
             }
         }
 
+        /// <summary>
+        /// Batch entry (12-13 map overhaul): rebuilds the five map scenes (not weapons, soldiers or UI), then the menu map
+        /// thumbnails. Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.BuildAllMapsBatch -quit
+        /// </summary>
+        public static void BuildAllMapsBatch()
+        {
+            bool ok = true;
+            try
+            {
+                ok &= Step("Map: Saltworks", LR2MapBuilder.Build);
+                ok &= Step("Map: Deadsector", LR2MapBuilder.BuildDeadsector);
+                ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
+                ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
+                ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+                AssetDatabase.SaveAssets();
+                ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
+                // -lr2NoPreviews (12-13): the caller runs MapPreviewsBatch in its own Unity process. Building all maps and
+                // then rendering in one process ran out of commit memory on a machine with a small page file.
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoPreviews") < 0)
+                    ok &= Step("Map previews", () => LR2MapPreviewCapture.CaptureAllBatch());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[LR2] MAP BUILD FAILED with exception: {ex}");
+                ok = false;
+            }
+            Debug.Log($"[LR2] Build All Maps: {(ok ? "SUCCESS" : "FAILED")}");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        /// <summary>
+        /// Map preview thumbnails only, for use after BuildAllMapsBatch -lr2NoPreviews.
+        /// Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.MapPreviewsBatch
+        /// </summary>
+        public static void MapPreviewsBatch()
+        {
+            bool ok = Step("Map previews", () => LR2MapPreviewCapture.CaptureAllBatch());
+            Debug.Log($"[LR2] Map previews: {(ok ? "SUCCESS" : "FAILED")}");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
         /// <summary>Builds the Windows 64-bit standalone executable into the configured build location.</summary>
         public static bool BuildWindowsPlayer()
         {

@@ -217,7 +217,7 @@ namespace LR2.Characters
 
             if (Stance == SoldierStance.Prone)
             {
-                ExitProne(true);
+                if (HasHeadroom(CrouchedHeight)) ExitProne(true);   // B215: not under something lower than a crouch
                 return;
             }
 
@@ -259,7 +259,7 @@ namespace LR2.Characters
                 if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) { _crouchFromHold = true; return; }
                 if (Stance == SoldierStance.Prone)
                 {
-                    if (Time.time >= _proneTransitionUntil) ExitProne(true);
+                    if (Time.time >= _proneTransitionUntil && HasHeadroom(CrouchedHeight)) ExitProne(true);
                     _crouchFromHold = Stance == SoldierStance.Crouching;
                     return;
                 }
@@ -394,11 +394,29 @@ namespace LR2.Characters
             return Stance == SoldierStance.Standing && condition && !IsAimingSlowdown;
         }
 
-        private bool CanUnCrouch()
+        private bool CanUnCrouch() => HasHeadroom(_originalHeight);
+
+        private float CrouchedHeight => _originalHeight * (movementSettings != null ? movementSettings.crouchRatio : 0.6f);
+
+        /// <summary>
+        /// B215: true when the capsule can grow from its present height to this one without entering geometry. The test
+        /// used to be one sphere at head height (1.08 to 1.8 m above the feet), so getting up from prone under something
+        /// 0.87 to 1.07 m high (a table, a pipe, a vehicle floor) put the capsule inside it, and prone to crouch had no
+        /// test at all. A capsule inside a collider cannot move: that was one way to get stuck.
+        /// </summary>
+        private bool HasHeadroom(float targetHeight)
         {
-            float height = _originalHeight - _controller.radius * 2f;
-            Vector3 position = transform.TransformPoint(_originalCenter + Vector3.up * height / 2f);
-            return !Physics.CheckSphere(position, _controller.radius * 0.95f, GroundMask, QueryTriggerInteraction.Ignore);
+            Vector3 bottom = transform.position + Vector3.up * (_originalCenter.y - _originalHeight * 0.5f);
+            return HeadroomClear(bottom, _controller.radius, _controller.height, targetHeight, GroundMask | (1 << LR2Layers.PlayerClip));
+        }
+
+        /// <summary>The headroom rule itself, shared with the editor's stuck audit (LR2StuckAudit) so both use one rule.</summary>
+        public static bool HeadroomClear(Vector3 capsuleBottom, float radius, float fromHeight, float toHeight, int mask)
+        {
+            if (toHeight <= fromHeight + 0.001f) return true;
+            Vector3 a = capsuleBottom + Vector3.up * Mathf.Max(radius, fromHeight - radius);
+            Vector3 b = capsuleBottom + Vector3.up * (toHeight - radius);
+            return !Physics.CheckCapsule(a, b, radius * 0.95f, mask, QueryTriggerInteraction.Ignore);
         }
 
         private int GroundMask => movementSettings != null && movementSettings.groundMask.value != 0
@@ -407,8 +425,7 @@ namespace LR2.Characters
 
         private void Crouch()
         {
-            float crouchedHeight = _originalHeight * (movementSettings != null ? movementSettings.crouchRatio : 0.6f);
-            SetCapsuleHeight(crouchedHeight);
+            SetCapsuleHeight(CrouchedHeight);
             Stance = SoldierStance.Crouching;
             if (_animator != null)
             {

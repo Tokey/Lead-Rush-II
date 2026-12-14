@@ -292,6 +292,7 @@ namespace LR2.EditorTools
             Physics.SyncTransforms();
             BakeNavMesh(root, "Assets/LR2/Scenes/LR2_Deadsector_NavMesh.asset", false);
             GenerateCoverPoints(pMin, pMax, new[] { 0.4f });
+            ReskinMap(RsMap.Deadsector, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/Deadsector_Minimap.png", pMin, pMax);
 
             EditorSceneManager.SaveScene(scene, DeadsectorScenePath);
@@ -491,6 +492,7 @@ namespace LR2.EditorTools
             Physics.SyncTransforms();
             BakeNavMesh(root, "Assets/LR2/Scenes/LR2_Foundry_NavMesh.asset", false);
             GenerateCoverPoints(pMin, pMax, new[] { -1.2f, 0.35f, 3.3f });
+            ReskinMap(RsMap.Foundry, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/Foundry_Minimap.png", pMin, pMax);
 
             EditorSceneManager.SaveScene(scene, FoundryScenePath);
@@ -537,6 +539,15 @@ namespace LR2.EditorTools
             Prop("SM_Crane_01", _background, new Vector3(-24f, 0f, 38f), 85f, 1f, false);
             Prop("SM_Crane_02", _background, new Vector3(24f, 0f, -38f), -95f, 1f, false);
             AddPlayerClipBox(pMin, pMax, 10f);
+            // B215 (12-14): SM_MainBuilding2's collider reaches 2.1 m into the court's south-east corner and leaves a ledge pocket
+            // between it and the two walls (LR2StuckAudit: 5 trap and 11 jump-out places). A PlayerClip filler closes it.
+            {
+                var fill = new GameObject("ClipCornerSE");
+                fill.transform.SetParent(_structures.Find("PlayerClip"), false);
+                fill.transform.localPosition = new Vector3(28.9f, 2f, -28.9f);
+                fill.layer = LR2Layers.PlayerClip;
+                fill.AddComponent<BoxCollider>().size = new Vector3(2.2f, 4f, 2.2f);
+            }
 
             // ---- LANE 1 (Center): Symmetrical low Jersey/spool crouch cover + tall concrete pillars
             var center = Child(_structures, "CenterLane");
@@ -665,6 +676,7 @@ namespace LR2.EditorTools
             Physics.SyncTransforms();
             BakeNavMesh(root, "Assets/LR2/Scenes/LR2_TestRange_NavMesh.asset", false);
             GenerateCoverPoints(pMin, pMax, new[] { 0.4f, 1.85f });
+            ReskinMap(RsMap.TestRange, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/TestRange_Minimap.png", pMin, pMax);
 
             EditorSceneManager.SaveScene(scene, TestRangeScenePath);

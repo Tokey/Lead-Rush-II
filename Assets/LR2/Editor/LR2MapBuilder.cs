@@ -99,6 +99,7 @@ namespace LR2.EditorTools
             Physics.SyncTransforms();
             BakeNavMesh(root, "Assets/LR2/Scenes/LR2_Saltworks_NavMesh.asset", true);
             GenerateCoverPoints(PlayMin, PlayMax, new[] { 0.6f, 3.7f, 5.3f });
+            ReskinMap(RsMap.Saltworks, root.transform);   // B214: visual only, after every gameplay value is final
             BuildMinimap("Assets/LR2/UI/Minimap/Saltworks_Minimap.png", PlayMin, PlayMax);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -259,13 +260,18 @@ namespace LR2.EditorTools
         /// <summary>HDRP/Lit triplanar material from a photoscan texture set. altBase: base colour if it lives under another name.</summary>
         private static Material PhotoMat(string outName, string baseName, string normalName, string maskName, bool ard, float worldScale, Color tint, string altBase = null)
         {
-            if (_hdrpLit == null) _hdrpLit = Shader.Find("HDRP/Lit");
             var baseTex = FindTex(altBase ?? baseName);
             if (baseTex == null && altBase != null) baseTex = FindTex(baseName.Replace("_N", "_BC"));
-            var normal = FindTex(normalName);
-            var mask = MakeMask(FindTex(maskName), ard, $"{MatDir}/Masks/{maskName}_HDRPMask.png");
-            var detail = GetOrBuildDetailMap();
             if (baseTex == null) Debug.LogWarning($"[LR2] Texture not found for {outName}: {altBase ?? baseName}");
+            var mask = MakeMask(FindTex(maskName), ard, $"{MatDir}/Masks/{maskName}_HDRPMask.png");
+            return PhotoMatFromTex(outName, baseTex, FindTex(normalName), mask, worldScale, tint);
+        }
+
+        /// <summary>HDRP/Lit triplanar material from loaded textures; PhotoMat and the B214 reskin's PhotoMatAF share it.</summary>
+        private static Material PhotoMatFromTex(string outName, Texture2D baseTex, Texture2D normal, Texture2D mask, float worldScale, Color tint)
+        {
+            if (_hdrpLit == null) _hdrpLit = Shader.Find("HDRP/Lit");
+            var detail = GetOrBuildDetailMap();
             var m = new Material(_hdrpLit);
             m.SetColor("_BaseColor", tint);
             if (baseTex != null) m.SetTexture("_BaseColorMap", baseTex);
@@ -2123,7 +2129,12 @@ namespace LR2.EditorTools
             P("SM_Gascylender", new Vector3(-15.2f, 0f, -5.8f), 0f);
             P("SM_Tire", new Vector3(13f, 0f, 3f), 0f);
             P("SM_Tire", new Vector3(13.4f, 0f, 3.9f), 30f);
-            P("SM_Trashcan", new Vector3(-5.2f, 0f, -1.2f), 0f);
+            // B215 (12-14): no dumpster on Saltworks. At (-5.2, -1.2) the anti-clipping pass pushed the 2.7 x 4.2 m hollow
+            // dumpster through the control house's west wall and across its west door (0.62 m left, the body needs 0.76 m),
+            // and its open bin trapped players. The ground west and north of the house varies 0.6-0.8 m across its length,
+            // so the pass removes it at (-6.05, 5.2) and at (-6.95, -0.1) turned 90 degrees (build logs build_rmlog, build_rmlog2).
+            // The two draws its P() call made (density roll, yaw jitter) are kept so every later prop keeps its roll and yaw.
+            _rnd.NextDouble(); R(-12f, 12f);
             P("SM_Firehydrant", new Vector3(5.2f, 0f, 6.2f), 0f);
             P("SM_Conebarrier", new Vector3(3f, 0f, -9f), 0f);
             P("SM_Conebarrier", new Vector3(-8f, 0f, -9.3f), 0f);
@@ -2267,6 +2278,14 @@ namespace LR2.EditorTools
             }
 
             int adjusted = 0, removed = 0;
+            // B215 (12-14): name every removed destructible or large prop and the reason, so a moved prop that vanishes
+            // (the Saltworks dumpster in new4) can be traced without guessing.
+            void LogRemoval(Transform tr, string why)
+            {
+                if (tr == null || !TryBounds(tr, out var rb)) return;
+                if (tr.GetComponent<DestructibleProp>() == null && Mathf.Max(rb.size.x, rb.size.z) < 2f) return;
+                Debug.Log($"[LR2] Anti-clip ({mapName}) removed {tr.name} at {tr.position.x:0.00},{tr.position.z:0.00} size {rb.size.x:0.00}x{rb.size.z:0.00}: {why}");
+            }
 
             // Pass 1: Snap props to static ground/floor and reject large props overhanging steep ledges.
             for (int i = candidates.Count - 1; i >= 0; i--)
@@ -2296,6 +2315,7 @@ namespace LR2.EditorTools
                         }
                     if (unsupported || maxY - minY > 0.55f)
                     {
+                        LogRemoval(tr, unsupported ? "a corner has no floor within 1.6 m" : $"floor varies {maxY - minY:0.00} m under it");
                         Object.DestroyImmediate(tr.gameObject);
                         candidates.RemoveAt(i);
                         removed++;
@@ -2409,12 +2429,13 @@ namespace LR2.EditorTools
                 bool keepTree = nature != null && tr.parent != null && tr.parent.name == "Trees";
 
                 bool bad = false;
+                string why = "";
                 for (int k = 0; k < keepClear.Count && !bad; k++)
                 {
                     var (kcPos, _, killR) = keepClear[k];
                     if (Mathf.Abs(bi.min.y - kcPos.y) > 2.0f) continue;
                     float dist = Vector2.Distance(new Vector2(bi.center.x, bi.center.z), new Vector2(kcPos.x, kcPos.z));
-                    if (dist < killR) bad = true;
+                    if (dist < killR) { bad = true; why = $"within {killR:0.0} m of keep-clear point {kcPos.x:0.0},{kcPos.z:0.0}"; }
                 }
                 if (!bad && !keepTree)
                 {
@@ -2427,7 +2448,7 @@ namespace LR2.EditorTools
                             if (sc == null || !bi.Intersects(sb)) continue;
                             if (Physics.ComputePenetration(itemCol, itemCol.transform.position, itemCol.transform.rotation,
                                     sc, sc.transform.position, sc.transform.rotation, out _, out float depth) && depth > 0.09f)
-                                bad = true;
+                                { bad = true; why = $"{depth:0.00} m into {sc.name}"; }
                         }
                     }
                     else if (nature != null && tr.parent != null && tr.parent.name == "Undergrowth" && InPlay(bi.center, 3f))
@@ -2435,12 +2456,13 @@ namespace LR2.EditorTools
                         for (int s = 0; s < staticObs.Count && !bad; s++)
                         {
                             var (sc, sb) = staticObs[s];
-                            if (sc != null && TryBoxMtv(bi, sb, -0.05f, out _)) bad = true;
+                            if (sc != null && TryBoxMtv(bi, sb, -0.05f, out _)) { bad = true; why = $"undergrowth over {sc.name}"; }
                         }
                     }
                 }
                 if (bad)
                 {
+                    LogRemoval(tr, why);
                     Object.DestroyImmediate(tr.gameObject);
                     candidates.RemoveAt(i);
                     removed++;
@@ -2468,6 +2490,7 @@ namespace LR2.EditorTools
                 }
                 else if (isPropGroup)
                 {
+                    LogRemoval(tr, "no floor under it in the final grounding pass");
                     Object.DestroyImmediate(tr.gameObject);
                     removed++;
                 }
@@ -2670,6 +2693,21 @@ namespace LR2.EditorTools
                             Mathf.Max(0.2f, localBounds.size.x),
                             Mathf.Max(0.2f, localBounds.size.y),
                             Mathf.Max(0.2f, localBounds.size.z));
+
+                        // B215 (12-14): hollow pack props (the SM_Trashcan dumpster, the SM_PipeMadule1 pipe frame) have open
+                        // mesh colliders, and a soldier who jumps in cannot get out (LR2StuckAudit 12-14: 57 trap places on
+                        // Saltworks and 69 on Deadsector, all inside them). A PlayerClip block the size of the mesh keeps bodies
+                        // out. Bullets and sight lines ignore PlayerClip; as a child it stays out of the NavMesh bake through the
+                        // modifier above; DestructibleProp turns it off with the other colliders when the prop shatters.
+                        if (lower.StartsWith("sm_trashcan") || lower == "sm_pipemadule1")
+                        {
+                            var block = new GameObject("MoveBlock");
+                            block.layer = LR2Layers.PlayerClip;
+                            block.transform.SetParent(go.transform, false);
+                            var bc = block.AddComponent<BoxCollider>();
+                            bc.center = localBounds.center;
+                            bc.size = localBounds.size;
+                        }
                     }
                 }
                 count++;
@@ -2860,6 +2898,8 @@ namespace LR2.EditorTools
                     lantern.transform.position += Vector3.up * (crateTopY - 0.005f - minY);
                 }
             }
+
+            ReskinMap(RsMap.Menu, set);   // B214: same prop dressing as the maps
 
             var bot = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/LR2/Prefabs/Characters/LR2_Soldier_Bot.prefab");
             if (bot != null)

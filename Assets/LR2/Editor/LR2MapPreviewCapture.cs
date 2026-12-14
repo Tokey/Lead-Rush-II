@@ -107,6 +107,9 @@ namespace LR2.EditorTools
                         captured++;
                         Debug.Log($"[LR2MapPreviewCapture] Captured {outPath}");
                     }
+                    // Free the scene's textures before the next map loads (12-13: the batch ran out of commit memory here).
+                    EditorUtility.UnloadUnusedAssetsImmediate();
+                    System.GC.Collect();
                 }
             }
             finally
