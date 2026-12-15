@@ -80,6 +80,33 @@ namespace LR2.Weapons
         [Tooltip("Share of Kinemation SwayLayer move/aim sway preserved at full ADS (0.05 = rock-steady AAA ADS; 1.0 = full hip sway).")]
         [SerializeField, Range(0f, 0.5f)] private float adsSwayScale = 0.05f;
 
+        [Header("Sight pivot (B233)")]
+        [Tooltip("While aiming, every motion Kinemation adds after its ADS layer (sway, IK motions, recoil, walk bob) turns the gun " +
+                 "about the centre of the active sight instead of the grip, so the sight stays where the player looks and the rest of " +
+                 "the gun moves around it. Off = the gun as it was before B233.")]
+        [SerializeField] private bool sightPivot = true;
+        [SerializeField, Range(0f, 1f)] private float sightPivotStrength = 1f;
+        [Tooltip("Metres from the iron-sight eye point to the rear sight. With iron sights and the canted aim the gun turns about this " +
+                 "point, as a shouldered rifle turns about the cheek, so the rear sight stays in front of the eye.")]
+        [SerializeField, Min(0.02f)] private float ironSightPivotDistance = 0.07f;
+        [Tooltip("Share of the gun's pitch and yaw swing kept at full ADS, per kind of sight (the roll about the sight line is always " +
+                 "kept). Iron sights: the rear sight is a few cm from the eye, so 1 degree of swing throws the two sights far apart on " +
+                 "screen. Reflex sights: the dot sits on the pivot, so the gun can swing about it. Scopes: the picture in the lens is " +
+                 "drawn along the gun, so any swing moves it (and the bullet) off the aim.")]
+        [SerializeField, Range(0f, 1f)] private float ironSwingKeep = 0.04f;
+        [SerializeField, Range(0f, 1f)] private float reflexSwingKeep = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float scopeSwingKeep = 0f;
+        [Tooltip("Player only, with the sight pivot on: share of Kinemation's move and turn sway kept at full ADS. The pivot keeps the " +
+                 "sight centred, so the gun body can lag and roll behind a turn again (0.05 was needed without the pivot).")]
+        [SerializeField, Range(0f, 1f)] private float adsPivotSwayScale = 0.30f;
+        [Tooltip("Player only, with the sight pivot on: share of the walk-cycle weapon bob kept at full ADS (cap of the Additive layer's adsScalar).")]
+        [SerializeField, Range(0f, 1f)] private float adsPivotWalkBobScalar = 0.10f;
+        [Tooltip("Scale of the pitch and yaw of Kinemation's per-shot camera shake while aiming. That shake turns the camera only, so at " +
+                 "full size it threw the sight 2 to 4 degrees off the centre of the screen on every shot; the view recoil itself is not changed.")]
+        [SerializeField, Range(0f, 1f)] private float adsCameraShakeScale = 0.03f;
+        [Tooltip("Scale of the roll of that shake while aiming. A roll about the view axis leaves the sight on the centre, so it can stay.")]
+        [SerializeField, Range(0f, 1.5f)] private float adsCameraShakeRollScale = 1f;
+
         [Header("LR2 Unified Scopes & Iron Sights")]
         [SerializeField] private SkinnedMeshRenderer primaryBodyRenderer;
         [SerializeField] private Mesh ironSightsMesh;
@@ -252,6 +279,16 @@ namespace LR2.Weapons
         private AdditiveLayerSettings _runtimeAdditiveSettings;
         private KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.SwayLayerSettings _runtimeSwaySettings;
         private ScriptableObject _runtimeCollisionSettings;
+        private SightPivotLink _sightPivotLink;
+        private SightPivotCacheSettings _sightPivotCacheSettings;
+        private SightPivotApplySettings _sightPivotApplySettings;
+        private FPSCameraShake _adsCameraShakeRuntime;
+        private bool _pivotFeel;
+        private float _swingKeepNow = -1f;     // eased share of swing kept; below 0 = take the next target at once
+        private int _adsEasedHoldFrame = -1;   // AdsEased reads 0 up to this frame (the shared aiming weight is the last gun's)
+
+        /// <summary>B233: the sight pivot of this gun (null when it is switched off). The aim audit reads its diagnostics.</summary>
+        public SightPivotLink SightPivot => _sightPivotLink;
         // The curve Kinemation's ADS layer applies to its linear aiming weight (see SetAdsCurve): which way it was built
         // and the point (weight, eased value) it starts from.
         private bool _adsCurveIn = true;
@@ -502,6 +539,8 @@ namespace LR2.Weapons
             _weaponAnimator = ResolveWeaponAnimator();
             _controllerAnimator = owner.Animator;
             _userInput = owner.UserInput;
+            _adsEasedHoldFrame = Time.frameCount; // the new ADS layer writes the aiming weight on its first update
+            _swingKeepNow = -1f;
             _playables = owner.Playables;
             _cameraController = owner.CameraController;
             _recoilAnimation = owner.RecoilAnimation;
@@ -836,6 +875,9 @@ namespace LR2.Weapons
                 _runtimeProfile = Instantiate(_entity.animatorProfile);
                 _runtimeProfile.name = $"{_entity.animatorProfile.name}_{name}_Runtime";
                 _runtimeProfile.hideFlags = HideFlags.HideAndDontSave;
+                // B233: only the local player's gun gets the livelier ADS motion; a bot's gun pose stays as it was, so nothing
+                // that is measured on bots changes.
+                _pivotFeel = sightPivot && Owner != null && Owner.IsLocalPlayer;
                 if (_runtimeProfile.settings != null)
                 {
                     for (int i = 0; i < _runtimeProfile.settings.Count; i++)
@@ -884,7 +926,9 @@ namespace LR2.Weapons
                             var add = Instantiate(origAdd);
                             add.name = $"{origAdd.name}_{name}_Runtime";
                             add.hideFlags = HideFlags.HideAndDontSave;
-                            add.adsScalar = Mathf.Min(origAdd.adsScalar * adsWalkBobScale, 0.03f);
+                            add.adsScalar = _pivotFeel
+                                ? Mathf.Min(origAdd.adsScalar, adsPivotWalkBobScalar)
+                                : Mathf.Min(origAdd.adsScalar * adsWalkBobScale, 0.03f);
                             _runtimeProfile.settings[i] = add;
                             _runtimeAdditiveSettings = add;
                         }
@@ -900,7 +944,7 @@ namespace LR2.Weapons
                             if (sway.curveBlending != null)
                                 foreach (var b in sway.curveBlending)
                                     if (b.name != FPSANames.AimingWeight) blends.Add(b);
-                            blends.Add(new CurveBlend { name = FPSANames.AimingWeight, mode = ECurveBlendMode.Mask, clampMin = adsSwayScale, source = ECurveSource.Input });
+                            blends.Add(new CurveBlend { name = FPSANames.AimingWeight, mode = ECurveBlendMode.Mask, clampMin = _pivotFeel ? adsPivotSwayScale : adsSwayScale, source = ECurveSource.Input });
                             sway.curveBlending = blends;
 
                             var mp = sway.moveSwayPositionSpring;
@@ -922,12 +966,132 @@ namespace LR2.Weapons
                             _runtimeSwaySettings = sway;
                         }
                     }
+                    InsertSightPivotLayers();
                 }
                 _entity.animatorProfile = _runtimeProfile;
             }
             AdsTransitionTime = EffectiveAdsTime;
             _adsSnapRestoreFrame = 0;
             if (_runtimeAdsSettings != null) _runtimeAdsSettings.aimingSpeed = targetSpeed;
+        }
+
+        /// <summary>
+        /// B233: adds the two halves of the sight pivot to the runtime profile: the cache right after the ADS layer, the
+        /// correction as the last layer that touches the weapon bone (before the IK layer solves the arms).
+        /// </summary>
+        private void InsertSightPivotLayers()
+        {
+            if (!sightPivot || _runtimeAdsSettings == null || _sightPivotLink != null) return;
+            var list = _runtimeProfile.settings;
+            int adsIndex = list.IndexOf(_runtimeAdsSettings);
+            if (adsIndex < 0) return;
+
+            _sightPivotLink = new SightPivotLink { ads = _runtimeAdsSettings, strength = 0f };
+
+            _sightPivotCacheSettings = ScriptableObject.CreateInstance<SightPivotCacheSettings>();
+            _sightPivotCacheSettings.name = $"SightPivotCache_{name}_Runtime";
+            _sightPivotCacheSettings.hideFlags = HideFlags.HideAndDontSave;
+            _sightPivotCacheSettings.rigAsset = _runtimeAdsSettings.rigAsset;
+            _sightPivotCacheSettings.weaponIkBone = _runtimeAdsSettings.weaponIkBone;
+            _sightPivotCacheSettings.aimTargetBone = _runtimeAdsSettings.aimTargetBone;
+            _sightPivotCacheSettings.link = _sightPivotLink;
+
+            _sightPivotApplySettings = ScriptableObject.CreateInstance<SightPivotApplySettings>();
+            _sightPivotApplySettings.name = $"SightPivotApply_{name}_Runtime";
+            _sightPivotApplySettings.hideFlags = HideFlags.HideAndDontSave;
+            _sightPivotApplySettings.rigAsset = _runtimeAdsSettings.rigAsset;
+            _sightPivotApplySettings.weaponIkBone = _runtimeAdsSettings.weaponIkBone;
+            _sightPivotApplySettings.aimTargetBone = _runtimeAdsSettings.aimTargetBone;
+            _sightPivotApplySettings.link = _sightPivotLink;
+
+            list.Insert(adsIndex + 1, _sightPivotCacheSettings);
+            int ikIndex = -1;
+            for (int i = list.Count - 1; i > adsIndex + 1; i--)
+                if (list[i] is KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer.IkLayerSettings) { ikIndex = i; break; }
+            if (ikIndex < 0) list.Add(_sightPivotApplySettings);
+            else list.Insert(ikIndex, _sightPivotApplySettings);
+        }
+
+        /// <summary>
+        /// B233: tells the sight pivot which sight is active and how far its centre is from the eye point. Runs in Update
+        /// before the animation graph. Only a soldier somebody looks through gets the correction.
+        /// </summary>
+        private void UpdateSightPivot()
+        {
+            var link = _sightPivotLink;
+            if (link == null) return;
+            var owner = Owner;
+            bool viewed = owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
+            var ap = ActiveAimPointTransform;
+            link.aimPoint = ap;
+            link.strength = viewed && ap != null ? sightPivotStrength : 0f;
+            if (link.strength <= 0f) { _swingKeepNow = -1f; return; }
+            link.pivotDistance = SightPivotDistance(ap);
+            // A change of sight while aiming (scope cycle, canted aim) slides the kept swing over the same time the eye point
+            // takes to slide to the new sight; a step here turned the gun by up to 2 degrees in one frame during a burst.
+            float keep = SightSwingKeep();
+            _swingKeepNow = _swingKeepNow < 0f
+                ? keep
+                : Mathf.MoveTowards(_swingKeepNow, keep, Time.deltaTime / Mathf.Max(0.02f, AimPointSwapSeconds));
+            link.swingKeep = _swingKeepNow;
+        }
+
+        /// <summary>Share of the swing kept while aiming with the active sight (see the tooltip of ironSwingKeep).</summary>
+        private float SightSwingKeep()
+        {
+            if (_isPointAiming || _usingIronSights) return ironSwingKeep;
+            var scope = ActiveScope;
+            if (scope == null) return ironSwingKeep;
+            if (!_opticRefCached || _cachedScopeRef != scope) RefreshActiveOpticRefs();
+            if (_cachedScopeCam != null) return scopeSwingKeep;
+            // No lens picture and no reticle window: the sight is a notch and a post (the pistol), so it is an iron sight.
+            return _cachedOpticWindow != null ? reflexSwingKeep : ironSwingKeep;
+        }
+
+        /// <summary>Metres from the eye point of the active sight to the point the gun turns about, along the aim axis.</summary>
+        private float SightPivotDistance(Transform ap)
+        {
+            float iron = ironSightPivotDistance;
+            if (_isPointAiming || _usingIronSights) return iron;
+            var scope = ActiveScope;
+            if (scope == null) return iron;
+            if (!_opticRefCached || _cachedScopeRef != scope) RefreshActiveOpticRefs();
+            if (_cachedOpticWindow == null) return iron;
+            Vector3 centre = _hasOpticSubmeshLocal
+                ? _cachedOpticWindow.transform.TransformPoint(_cachedOpticSubmeshLocal)
+                : _cachedOpticWindow.bounds.center;
+            return Mathf.Clamp(Vector3.Dot(centre - ap.position, ap.forward), 0.03f, 0.6f);
+        }
+
+        /// <summary>B233: the active sight's centre in world space (the point the gun turns about while aiming).</summary>
+        public bool TryGetSightPivotWorld(out Vector3 pivot)
+        {
+            pivot = default;
+            var ap = ActiveAimPointTransform;
+            if (ap == null) return false;
+            pivot = ap.position + ap.forward * SightPivotDistance(ap);
+            return true;
+        }
+
+        /// <summary>
+        /// B233: the per-shot camera shake to play; for the player a scaled copy once the sight is at least half in (the shake
+        /// turns the camera, not the gun). Bots always get the unchanged asset.
+        /// </summary>
+        private FPSCameraShake ShotCameraShake(bool aiming)
+        {
+            if (!aiming || cameraShake == null || !sightPivot || adsCameraShakeScale >= 0.999f) return cameraShake;
+            var owner = Owner;
+            if (owner == null || !owner.IsLocalPlayer || AdsEased < 0.5f) return cameraShake;
+            if (_adsCameraShakeRuntime == null)
+            {
+                _adsCameraShakeRuntime = Instantiate(cameraShake);
+                _adsCameraShakeRuntime.name = cameraShake.name + " (LR2 ADS)";
+                _adsCameraShakeRuntime.hideFlags = HideFlags.HideAndDontSave;
+                _adsCameraShakeRuntime.pitch *= adsCameraShakeScale;
+                _adsCameraShakeRuntime.yaw *= adsCameraShakeScale;
+                _adsCameraShakeRuntime.roll *= adsCameraShakeRollScale;
+            }
+            return _adsCameraShakeRuntime;
         }
 
         public override void UpdateFieldOfView(bool aiming)
@@ -1048,6 +1212,16 @@ namespace LR2.Weapons
             AdsTransitionTime = EffectiveAdsTime;
             _adsSnapRestoreFrame = Time.frameCount + 1;
         }
+
+        /// <summary>
+        /// B233: how far the gun is into the sight right now, 0 (hip) to 1 (sight on the eye), on the same curve Kinemation's
+        /// ADS layer uses. Camera-only motion (bodycam offsets, shake jolts) fades with this value so it leaves when the sight
+        /// arrives; the linear AimBlend was behind the gun for the first half of the move.
+        /// </summary>
+        public float AdsEased => Time.frameCount <= _adsEasedHoldFrame ? 0f
+            : _userInput != null && _runtimeAdsSettings != null
+                ? AdsEasedAt(Mathf.Clamp01(_userInput.GetValue<float>(FPSANames.AimingWeight)))
+                : (Owner != null ? Owner.AimBlend : 0f);
 
         /// <summary>The eased ADS value the current curve gives for aiming weight <paramref name="w"/> (same shape as BuildAdsCurve).</summary>
         private float AdsEasedAt(float w)
@@ -1244,6 +1418,7 @@ namespace LR2.Weapons
                 _runtimeAdsSettings.aimingSpeed = 1f / AdsTransitionTime;
             }
             UpdateScopeCameras();
+            UpdateSightPivot();
             if (definition != null) _bloom = Mathf.Max(0f, _bloom - definition.bloomRecovery * deltaTime);
             // B47: hold the climb for 0.10 s after the last shot, then recover at the pattern's own rate (damping 5: 80 % in ~0.32 s)
             if (_patternRuntime != null) _patternRuntime.damping = Time.time - _lastShotAt < RecoveryHoldSeconds ? 0f : _patternBaseDamping;
@@ -1339,7 +1514,7 @@ namespace LR2.Weapons
             }
             // Bots take the same recoil as the player (fair fights, and the human-likeness study compares like with like).
             // BotController pulls a climbing burst back down; errors above ~4 deg get its full correction.
-            if (_cameraController != null) _cameraController.PlayCameraShake(cameraShake);
+            if (_cameraController != null) _cameraController.PlayCameraShake(ShotCameraShake(owner.IsAiming));
             if (fireClip != null && _playables != null) _playables.PlayAnimation(fireClip);
             if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
             if (_recoilPattern != null)
@@ -1408,7 +1583,7 @@ namespace LR2.Weapons
             if (shellEjector != null && definition != null && definition.audio != null)
                 shellEjector.Eject(Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
             if (_weaponAnimator != null) { _weaponAnimator.speed = 1f; _weaponAnimator.Play("Fire", 0, 0f); }
-            if (firstPerson && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(cameraShake);
+            if (firstPerson && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(ShotCameraShake(aiming));
             if (fireClip != null && _playables != null) _playables.PlayAnimation(fireClip);
             if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
             if (definition != null && definition.audio != null)
@@ -1739,6 +1914,9 @@ namespace LR2.Weapons
             if (_runtimeAdditiveSettings != null) Destroy(_runtimeAdditiveSettings);
             if (_runtimeCollisionSettings != null) Destroy(_runtimeCollisionSettings);
             if (_runtimeSwaySettings != null) Destroy(_runtimeSwaySettings);
+            if (_sightPivotCacheSettings != null) Destroy(_sightPivotCacheSettings);
+            if (_sightPivotApplySettings != null) Destroy(_sightPivotApplySettings);
+            if (_adsCameraShakeRuntime != null) Destroy(_adsCameraShakeRuntime);
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
         }

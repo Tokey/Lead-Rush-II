@@ -169,6 +169,8 @@ namespace LR2.EditorTools
         public static bool BuildWindowsPlayer()
         {
             ConfigureBuildIdentity();
+            // The build gets the values written in the scripts, not the ones Unity kept from an older import of a prefab.
+            LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;
             string outExe = "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
             // -lr2BuildOut "<folder>/Lead Rush II.exe" (12-10): build straight into the developer's play folder or a bench copy.

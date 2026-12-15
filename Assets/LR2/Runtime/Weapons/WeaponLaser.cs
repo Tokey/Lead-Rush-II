@@ -9,6 +9,9 @@ namespace LR2.Weapons
     public sealed class WeaponLaser : MonoBehaviour
     {
         private const float MaxDistance = 120f;
+        private const float MinZeroDistance = 2.5f;   // m: nearest point of the sight line the first-person beam is zeroed to
+        private const float FarZeroDistance = 60f;    // m: used when the sight line hits nothing
+        private const float MaxZeroAngle = 8f;        // deg: a device this far off the sight line is not zeroed to it
         // Wider than a physically thin beam so the faction color remains readable in a busy HDRP scene.
         private const float BeamWidth = 0.0055f;
         private static readonly RaycastHit[] Hits = new RaycastHit[16];
@@ -24,6 +27,11 @@ namespace LR2.Weapons
         private Material _dotMaterial;
         private bool _appliedColorValid;
         private bool _appliedIsPlayer;
+
+        /// <summary>Direction of the beam this frame, and where its dot is (for the aim audit).</summary>
+        public Vector3 BeamDirection { get; private set; }
+        public bool HasDot => _dotRenderer != null && _dotRenderer.enabled;
+        public Vector3 DotPosition => _dot != null ? _dot.position : Vector3.zero;
 
         // B113 (user 11-19 "add GI to the laser, laser should light up area too when hitting a surface like real laser"): a small
         // shadowless point light just off the hit point tints the surface around the dot, so the dot lights its surroundings
@@ -173,36 +181,33 @@ namespace LR2.Weapons
             Vector3 beamDir = muzzle.forward;
             float rayMaxDist = MaxDistance;
 
-            // Converge first-person player laser onto exact optic reticle / bullet impact point across all scopes & stances
-            // whenever the rifle is raised (not mid-sprint, reload, swap, or grenade throw).
+            // B233 (12-15, user: "laser is weird... forces itself in the middle"): until now the first-person beam was bent every
+            // frame so that it ended where the view ray hits, whatever the gun was doing; the dot was nailed to the screen centre
+            // and the beam turned against the barrel. A laser is fixed to the gun, and it is zeroed to the gun's sight: the beam
+            // now ends where the gun's own sight line ends. At the hip the dot goes where the gun points (sway, recoil, reload,
+            // sprint all move it); while aiming it sits on the reticle, because the sight line is the line of the reticle.
             var owner = _externalMuzzle == null && _firearm != null ? _firearm.Owner : null;
-            if (owner != null && owner.IsViewedFirstPerson && !_firearm.IsReloading &&
-                !owner.IsSprinting && !owner.IsSwitchingWeapon && !owner.IsThrowingGrenade &&
-                owner.AimDirection.sqrMagnitude > 0.25f)
+            if (owner != null && owner.IsViewedFirstPerson)
             {
-                Vector3 aimO = owner.AimOrigin;
-                Vector3 aimD = owner.AimDirection.normalized;
-                Vector3 aimTarget = aimO + aimD * MaxDistance;
-                float nearestAim = MaxDistance;
-                int aimHits = Physics.RaycastNonAlloc(aimO, aimD, Hits, MaxDistance, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < aimHits; i++)
+                var sight = _firearm.ActiveAimPointTransform;
+                // only a device that points along the sight line is zeroed to it
+                if (sight != null && Vector3.Angle(sight.forward, muzzle.forward) < MaxZeroAngle)
                 {
-                    var ah = Hits[i];
-                    if (ah.collider == null || IsOwnedCollider(ah.collider.transform)) continue;
-                    if (ah.distance < nearestAim)
+                    Vector3 so = sight.position, sd = sight.forward;
+                    float sightDist = FarZeroDistance;
+                    int sightHits = Physics.RaycastNonAlloc(so, sd, Hits, MaxDistance, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < sightHits; i++)
                     {
-                        nearestAim = ah.distance;
-                        aimTarget = ah.point;
+                        var sh = Hits[i];
+                        if (sh.collider == null || IsOwnedCollider(sh.collider.transform)) continue;
+                        if (sh.distance < sightDist) sightDist = sh.distance;
                     }
-                }
-                Vector3 converged = aimTarget - start;
-                float cDist = converged.magnitude;
-                if (cDist > 0.35f)
-                {
-                    beamDir = converged / cDist;
-                    rayMaxDist = Mathf.Min(MaxDistance, cDist + 0.05f);
+                    // nearer than MinZeroDistance the beam keeps its angle (it would have to bend several degrees to follow)
+                    Vector3 zero = so + sd * Mathf.Max(sightDist, MinZeroDistance) - start;
+                    if (zero.sqrMagnitude > 0.01f) beamDir = zero.normalized;
                 }
             }
+            BeamDirection = beamDir;
 
             Vector3 end = start + beamDir * MaxDistance;
             bool hitFound = false;

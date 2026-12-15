@@ -36,6 +36,13 @@ namespace LR2.Characters
         public float rifleShot = 0.075f;
         public float pistolShot = 0.05f;
         [Tooltip("Multiplier on shot shake while aiming down sights.")] public float adsShotMultiplier = 0.55f;
+        [Tooltip("B233: share of the pitch, yaw and offset of the trauma shake left at full ADS. They turn the camera and not the gun, so " +
+                 "the sight leaves the centre of the screen by the same angle. The roll is kept: a roll about the view axis leaves the sight where it is.")]
+        [Range(0f, 1f)] public float adsTraumaScale = 0.1f;
+        [Tooltip("B233: share of the pitch and yaw of the landing and reload jolts left at full ADS, for the same reason (roll kept).")]
+        [Range(0f, 1f)] public float adsJoltScale = 0.1f;
+        [Tooltip("B233: share of the pitch and yaw of the flinch from a hit taken left at full ADS. 1 = a hit throws the aim off as before.")]
+        [Range(0f, 1f)] public float adsFlinchScale = 1f;
         public float hitTakenBase = 0.22f;
         [Tooltip("Extra trauma per point of damage taken.")] public float hitTakenPerDamage = 0.006f;
         public float headshotTakenExtra = 0.15f;
@@ -46,7 +53,7 @@ namespace LR2.Characters
         public float magInJolt = 140f;
         public float boltJolt = 120f;
         public float hitFlinchJolt = 170f;
-        public float landingJoltPerMs = 22f;
+        public float landingJoltPerMs = 6f;
         [Tooltip("Spring stiffness of the jolt layer.")] public float joltStiffness = 260f;
         [Tooltip("Spring damping of the jolt layer.")] public float joltDamping = 20f;
 
@@ -111,6 +118,19 @@ namespace LR2.Characters
             Instance._joltVel += degreesPerSecond * LR2Settings.CameraShake;
         }
 
+        /// <summary>
+        /// B233: a jolt whose pitch and yaw are scaled by how far the viewer is into the sight when it starts (a jolt turns the
+        /// camera and not the gun). The roll is not scaled.
+        /// </summary>
+        private void AddViewJolt(Vector3 degreesPerSecond, float adsScale)
+        {
+            float ads = ActiveViewerSoldier != null ? Mathf.Clamp01(ActiveViewerSoldier.AimEased) : 0f;
+            float k = Mathf.Lerp(1f, adsScale, ads);
+            degreesPerSecond.x *= k;
+            degreesPerSecond.y *= k;
+            AddJolt(degreesPerSecond);
+        }
+
         /// <summary>Reload cue from the local player's gun: 0 = mag out, 1 = mag in, 2 = bolt / charging handle.</summary>
         public static void ReloadCue(int cue)
         {
@@ -119,9 +139,9 @@ namespace LR2.Characters
             float side = (Time.frameCount & 1) == 0 ? 1f : -1f;
             switch (cue)
             {
-                case 0: AddJolt(new Vector3(-0.3f, 0.2f * side, 0.6f) * s.magOutJolt); AddTrauma(0.03f); break;
-                case 1: AddJolt(new Vector3(1f, 0.15f * side, -0.45f) * s.magInJolt); AddTrauma(0.06f); break;
-                default: AddJolt(new Vector3(0.55f, -0.25f, 0.8f) * s.boltJolt); AddTrauma(0.05f); break;
+                case 0: s.AddViewJolt(new Vector3(-0.3f, 0.2f * side, 0.6f) * s.magOutJolt, s.adsJoltScale); AddTrauma(0.03f); break;
+                case 1: s.AddViewJolt(new Vector3(1f, 0.15f * side, -0.45f) * s.magInJolt, s.adsJoltScale); AddTrauma(0.06f); break;
+                default: s.AddViewJolt(new Vector3(0.55f, -0.25f, 0.8f) * s.boltJolt, s.adsJoltScale); AddTrauma(0.05f); break;
             }
         }
 
@@ -196,7 +216,7 @@ namespace LR2.Characters
                 side = local.x >= 0f ? -1f : 1f;
             }
             float k = Mathf.Clamp01(0.45f + damage / 60f);
-            AddJolt(new Vector3(-0.8f, 0.6f * side, 0.9f * side) * hitFlinchJolt * k);
+            AddViewJolt(new Vector3(-0.8f, 0.6f * side, 0.9f * side) * hitFlinchJolt * k, adsFlinchScale);
         }
 
         private void OnHit(HitEvent e)
@@ -254,8 +274,15 @@ namespace LR2.Characters
                 {
                     float dy = y - _prevY;
                     float vy = Mathf.Abs(dy) < 2f ? dy / dt : 0f;
-                    if (_prevVy < -4.5f && vy > -1f) AddJolt(new Vector3(Mathf.Min(-_prevVy, 14f) * landingJoltPerMs, 0f, 0f));
-                    _prevVy = vy;
+                    // B233 (12-15): the fastest fall is remembered until the camera has stopped. Comparing only with the frame
+                    // before missed most landings: the frame of the touch-down holds a part of the fall, so the speed before
+                    // the stop read 2 or 3 m/s and the jolt fired by chance (measured: 1 jump in 3).
+                    if (vy < _prevVy) _prevVy = vy;
+                    if (vy > -1f)
+                    {
+                        if (_prevVy < -4.5f) AddViewJolt(new Vector3(Mathf.Min(-_prevVy, 14f) * landingJoltPerMs, 0f, 0f), adsJoltScale);
+                        _prevVy = 0f;
+                    }
                 }
                 _prevY = y;
                 _havePrevY = true;
@@ -264,16 +291,21 @@ namespace LR2.Characters
 
         private void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
-            ResolveActiveViewer(out _, out var activeCam);
+            ResolveActiveViewer(out var viewer, out var activeCam);
             if (_applied != null || activeCam == null || cam != activeCam) return;
             float shake = _trauma * _trauma;
             if (shake < 1e-4f && _jolt.sqrMagnitude < 1e-4f) return;
+            // B233: pitch, yaw and offset turn or move the camera and not the gun, so while aiming the sight would leave the
+            // centre of the screen. The roll is about the view axis and leaves the sight where it is, so it stays. Jolts are
+            // scaled when they start (AddViewJolt).
+            float ads = viewer != null ? Mathf.Clamp01(viewer.AimEased) : 0f;
+            float traumaK = Mathf.Lerp(1f, adsTraumaScale, ads);
             float t = Time.time * frequency;
             Vector3 e = new Vector3(
-                maxAngle * shake * Noise(11.3f, t),
-                maxAngle * shake * Noise(47.9f, t),
+                maxAngle * shake * traumaK * Noise(11.3f, t),
+                maxAngle * shake * traumaK * Noise(47.9f, t),
                 maxRoll * shake * Noise(83.1f, t)) + _jolt;
-            Vector3 p = maxOffset * shake * new Vector3(Noise(5.1f, t), Noise(19.7f, t), 0f);
+            Vector3 p = maxOffset * shake * traumaK * new Vector3(Noise(5.1f, t), Noise(19.7f, t), 0f);
 
             var tr = cam.transform;
             _savedRot = tr.localRotation;

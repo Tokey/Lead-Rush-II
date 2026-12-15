@@ -31,7 +31,9 @@ namespace LR2.EditorTools
     /// Editor: LR2AgentBridge command "aim-audit [tag] [force] [motion|strafe|adstime|clip]"; the editor stays open and returns to the scene it had.
     /// "adstime" times ADS in and out per gun (standing and out of a sprint) and writes ads_trace.csv.
     /// "clip" measures how close the gun comes to the eye (near clip plane) while strafing, backing up and firing; clip_trace.csv.
-    /// Batch mode picks the same modes with -lr2AimGripMode motion|strafe|adstime|clip.
+    /// "pivot" (B233) measures how far the centre of the active sight is from the screen centre while aiming and moving, turning,
+    /// firing, jumping, crouching and leaning, on the frame as it is drawn, with the sight pivot off and on; pivot.csv, pivot_trace.csv.
+    /// Batch mode picks the same modes with -lr2AimGripMode motion|strafe|adstime|clip|pivot.
     /// </summary>
     [InitializeOnLoad]
     public static class LR2AimGripAudit
@@ -39,7 +41,7 @@ namespace LR2.EditorTools
         private const string KeyActive = "LR2AimGrip.Active", KeyDone = "LR2AimGrip.Done", KeyTag = "LR2AimGrip.Tag";
         private const string KeyExit = "LR2AimGrip.Exit", KeyCode = "LR2AimGrip.Code", KeyPrevScene = "LR2AimGrip.PrevScene";
         private const string KeyMotion = "LR2AimGrip.Motion", KeyStrafe = "LR2AimGrip.Strafe", KeyAdsTiming = "LR2AimGrip.AdsTiming";
-        private const string KeyClearance = "LR2AimGrip.Clearance", KeyBotJerk = "LR2AimGrip.BotJerk";
+        private const string KeyClearance = "LR2AimGrip.Clearance", KeyBotJerk = "LR2AimGrip.BotJerk", KeyPivot = "LR2AimGrip.Pivot";
         private const string KeyRunInBgSaved = "LR2AimGrip.RunInBgSaved", KeyRunInBgWas = "LR2AimGrip.RunInBgWas";
         private const string Scene = "Assets/LR2/Scenes/LR2_TestRange.unity";
         private static bool _hosted;
@@ -61,10 +63,12 @@ namespace LR2.EditorTools
             }
             // modes can be combined with '+', e.g. -lr2AimGripMode clip+botjerk
             var modes = new HashSet<string>(mode.Split('+'));
+            // The audit measures the values written in the scripts, not the ones Unity kept from an older import of a prefab.
+            LR2PrefabRefresh.ReimportAll();
             // A batch run owns its editor: scene changes left by a rebuild are discarded (11-29: a rebuild marked the open scene
             // dirty, Begin refused to switch scenes and the editor sat idle with nothing running).
             string error = Begin(tag, true, true, modes.Contains("motion"), modes.Contains("strafe"), modes.Contains("adstime"), modes.Contains("clip"),
-                                 modes.Contains("botjerk"));
+                                 modes.Contains("botjerk"), modes.Contains("pivot"));
             if (error != null)
             {
                 Debug.LogError($"[LR2AimGrip] audit not started: {error}");
@@ -93,6 +97,24 @@ namespace LR2.EditorTools
             RunBatch();
         }
 
+        /// <summary>
+        /// Batch entry (visible editor, no -quit): rebuilds the sights of the weapon prefabs only (iron-sight meshes, rear sights,
+        /// optics, reflex marks), then runs the audit like RunBatch. Used when a fix lives in LR2ScopeBuilder.
+        /// </summary>
+        public static void RebuildSightsThenRunBatch()
+        {
+            bool ok = RebuildStep("Weapon sights", LR2ScopeBuilder.UpgradePipScopesAndGrenades);
+            AssetDatabase.SaveAssets();
+            EditorUtility.ClearProgressBar();
+            Debug.Log($"[LR2AimGrip] weapon sights rebuilt: {(ok ? "SUCCESS" : "FAILED")}");
+            if (!ok)
+            {
+                EditorApplication.Exit(1);
+                return;
+            }
+            RunBatch();
+        }
+
         private static bool RebuildStep(string label, Action step)
         {
             try
@@ -112,12 +134,13 @@ namespace LR2.EditorTools
         /// <paramref name="discardSceneChanges"/> lets an agent proceed when its own rebuild marked the open scene dirty.
         /// </summary>
         public static string RunFromBridge(string tag, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false,
-                                           bool clearance = false, bool botJerk = false) =>
-            Begin(string.IsNullOrEmpty(tag) ? "editor" : tag, false, discardSceneChanges, motion, strafe, adsTiming, clearance, botJerk);
+                                           bool clearance = false, bool botJerk = false, bool pivot = false) =>
+            Begin(string.IsNullOrEmpty(tag) ? "editor" : tag, false, discardSceneChanges, motion, strafe, adsTiming, clearance, botJerk, pivot);
 
         private static string Begin(string tag, bool exitWhenDone, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false,
-                                    bool clearance = false, bool botJerk = false)
+                                    bool clearance = false, bool botJerk = false, bool pivot = false)
         {
+            SessionState.SetBool(KeyPivot, pivot);
             SessionState.SetBool(KeyMotion, motion);
             SessionState.SetBool(KeyStrafe, strafe);
             SessionState.SetBool(KeyAdsTiming, adsTiming);
@@ -165,6 +188,7 @@ namespace LR2.EditorTools
             runner.AdsTimingOnly = SessionState.GetBool(KeyAdsTiming, false);
             runner.ClearanceOnly = SessionState.GetBool(KeyClearance, false);
             runner.BotJerkOnly = SessionState.GetBool(KeyBotJerk, false);
+            runner.PivotOnly = SessionState.GetBool(KeyPivot, false);
         }
 
         private static void OnPlayModeChanged(PlayModeStateChange state)
@@ -222,7 +246,7 @@ namespace LR2.EditorTools
         private sealed class Runner : MonoBehaviour
         {
             public string Tag;
-            public bool MotionOnly, StrafeOnly, AdsTimingOnly, ClearanceOnly, BotJerkOnly;
+            public bool MotionOnly, StrafeOnly, AdsTimingOnly, ClearanceOnly, BotJerkOnly, PivotOnly;
             private const float RangeM = 25f;
             private static readonly string[] Prefabs =
             {
@@ -282,6 +306,7 @@ namespace LR2.EditorTools
                 if (_adsSampling) SampleAds();
                 if (_clipSampling) SampleClearance();
                 if (_jerkSampling) SampleBotJerk();
+                if (_pivotSampling) SamplePivot(false);
             }
 
             /// <summary>Runs <paramref name="action"/> at the end of this frame's LateUpdate chain and waits for it.</summary>
@@ -327,13 +352,26 @@ namespace LR2.EditorTools
                     yield break;
                 }
                 while (MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Countdown && Time.realtimeSinceStartup < until + 20f)
+                {
+                    if (PivotOnly) SampleCountdown(MatchManager.Instance.CountdownRemaining);
                     yield return null;
+                }
 
                 foreach (var bot in FindObjectsByType<BotController>())
                 {
                     var s = bot.GetComponent<SoldierController>();
                     bot.enabled = false;
                     if (s != null) s.InputSource = new Idle();
+                }
+                if (PivotOnly && _cd.Count > 0)
+                {
+                    // the countdown pose has to be over when the match begins: keep measuring for 1.5 s
+                    float go = Time.time;
+                    while (Time.time - go < 1.5f)
+                    {
+                        SampleCountdown(go - Time.time);
+                        yield return null;
+                    }
                 }
 
                 _anim = _player.GetComponent<Animator>();
@@ -369,6 +407,14 @@ namespace LR2.EditorTools
                     if (BotJerkOnly) yield return BotJerkCheck();
                     Line($"Runtime errors during audit: {_errors}");
                     Finish(_clipCutPhases > 0 ? 1 : 0);
+                    yield break;
+                }
+
+                if (PivotOnly)
+                {
+                    yield return PivotCheck(items, equip, weaponBone);
+                    Line($"Runtime errors during audit: {_errors}");
+                    Finish(_pivotFailures > 0 ? 1 : 0);
                     yield break;
                 }
 
@@ -694,6 +740,749 @@ namespace LR2.EditorTools
                     _tracerLagMax = Mathf.Max(_tracerLagMax, off);
                     _tracerSamples++;
                 }
+            }
+
+            // ------------------------------------------------------------------ sight pivot (B233, 12-15)
+            // While aiming, the centre of the active sight has to stay at the centre of the screen and the rest of the gun moves
+            // around it. Measured on the frame as it is drawn: the sampler runs in beginCameraRendering after CameraShake has
+            // turned the camera, so the per-shot shake, the landing jolt and the bodycam offsets are all in the numbers.
+            private sealed class PivotStats
+            {
+                public string gun, sight, variant, phase;
+                public int frames, lateFrames, notAds, hitFrames; // hitFrames: left out, within 0.8 s of a hit on the player (the flinch is meant to move the view)
+                public float pxMax, pxSumSq, pxMaxAt;      // sight centre from screen centre on the drawn frame (px at 1080p)
+                public float latePxMax;                    // the same at the end of LateUpdate, before the render-time camera effects
+                public float lineDegMax, rollDegMax;       // how far the gun turns about the sight: aim axis vs view axis, roll about it
+                public float gripMmMax;                    // travel of the grip (weapon origin) in the view from its ADS rest pose
+                public float rearPxMax;                    // iron sights: the rear sight from the screen centre (the two sights coming apart)
+                public float swingDegMax, twistDegMax;     // what the layers after ADS added: swing of the aim axis, roll about it
+                public float corrMmMax;                    // size of the pivot correction
+                public float depthMin = float.MaxValue, depthMax = float.MinValue; // sight centre depth in the view (mm)
+            }
+
+            private const float PivotLimitPx = 4f;
+            private bool _pivotSampling, _pivotHooked, _pivotJumpOnly;
+            private int _pivotRenderFrame = -10, _pivotDrawnSamples, _pivotLateSamples;
+            private PivotStats _pivot;
+            private readonly List<PivotStats> _pivotPhases = new List<PivotStats>();
+            private readonly StringBuilder _pivotTrace = new StringBuilder();
+            private string _pvGun, _pvSight, _pvVariant;
+            private Vector3 _pivotRestGrip;
+            private float _pivotSightDepth, _pivotRearDepth; // m along the aim axis from the eye point: the sight centre that is measured; iron rear sight
+            private Vector2 _pivotLatePx;
+            private float _pivotPhaseStart;
+            private int _pivotLastFrame = -1, _pivotFailures, _pivotLastAmmo = -1, _pivotHits;
+            private float _pivotHitAt = -10f;
+            private Vector2 _pivotLastPx;
+            private string[] _pivotGuns; // -lr2PivotGuns Mk18,Mk23: only these guns (a short run while tuning)
+
+            private void OnPivotHit(HitEvent e)
+            {
+                if (_player == null || e.victim != _player.Combatant || e.damage <= 0f) return;
+                _pivotHitAt = Time.time;
+                _pivotHits++;
+                if (_pivotHits <= 6)
+                    Line($"      hit on the player: {e.damage:0} damage ({e.type}) from {(e.attacker != null ? e.attacker.name : "nobody")} during " +
+                         $"{(_pivot != null ? _pivot.gun + " " + _pivot.sight + " " + _pivot.variant + " " + _pivot.phase : "a pause")}; 0.8 s left out");
+            }
+
+            /// <summary>The frame as the Game view drew it, with the screen centre (cyan) and the measured sight centre (yellow) marked.</summary>
+            private IEnumerator PivotShot(string shotName)
+            {
+                yield return new WaitForEndOfFrame();
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                if (tex == null) yield break;
+                int w = tex.width, h = tex.height;
+                float k = h / 1080f;
+                // The middle of the frame without the marks, to judge the sight picture itself (the size and edge of a red dot)
+                int cw = Mathf.Min(360, w), chh = Mathf.Min(360, h);
+                var centre = new Texture2D(cw, chh, TextureFormat.RGB24, false);
+                centre.SetPixels(tex.GetPixels((w - cw) / 2, (h - chh) / 2, cw, chh));
+                centre.Apply();
+                File.WriteAllBytes(Path.Combine(_outDir, shotName + "_centre.png"), centre.EncodeToPNG());
+                Destroy(centre);
+                Cross(tex, w / 2, h / 2, 10, 22, new Color(0f, 1f, 0.9f));
+                Cross(tex, Mathf.RoundToInt(w / 2 + _pivotLastPx.x * k), Mathf.RoundToInt(h / 2 + _pivotLastPx.y * k), 0, 6, new Color(1f, 0.9f, 0f));
+                tex.Apply();
+                File.WriteAllBytes(Path.Combine(_outDir, shotName + ".png"), tex.EncodeToPNG());
+                Destroy(tex);
+                _shots++;
+            }
+
+            private void OnPivotCamera(ScriptableRenderContext ctx, Camera cam)
+            {
+                if (_player == null || cam != _player.ViewCamera) return;
+                _pivotRenderFrame = Time.frameCount;
+                if (_pivotSampling && Time.frameCount != _pivotLastFrame)
+                {
+                    _pivotLastFrame = Time.frameCount;
+                    _pivotDrawnSamples++;
+                    SamplePivot(true);
+                }
+                if (_jumpSampling && Time.frameCount != _jumpLastFrame)
+                {
+                    _jumpLastFrame = Time.frameCount;
+                    SampleJump();
+                }
+                if (_laser != null && Time.frameCount != _laserLastFrame)
+                {
+                    _laserLastFrame = Time.frameCount;
+                    SampleLaser();
+                }
+            }
+
+            /// <summary><paramref name="drawn"/>: called while the view camera starts rendering (true) or from LateUpdate (false).</summary>
+            private void SamplePivot(bool drawn)
+            {
+                var s = _pivot;
+                var gun = _player != null ? _player.ActiveFirearm : null;
+                var cam = _player != null ? _player.ViewCamera : null;
+                var ap = gun != null ? gun.ActiveAimPointTransform : null;
+                if (s == null || cam == null || ap == null || _pivotSightDepth <= 0f) return;
+                // the sight centre the player looks at: reticle or lens centre, or the front sight post found on the mesh
+                Vector3 pivot = ap.position + ap.forward * _pivotSightDepth;
+                var ct = cam.transform;
+                Vector3 c = ct.InverseTransformPoint(pivot);
+                if (c.z <= 0.001f) return;
+                float k = 540f / Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                Vector2 px = new Vector2(c.x, c.y) / c.z * k;
+                float rearPx = 0f;
+                if (_pivotRearDepth > 0f)
+                {
+                    Vector3 rc = ct.InverseTransformPoint(ap.position + ap.forward * _pivotRearDepth);
+                    if (rc.z > 0.001f) rearPx = (new Vector2(rc.x, rc.y) / rc.z * k).magnitude;
+                }
+                float ads = gun.AdsEased;
+                if (!drawn)
+                {
+                    _pivotLatePx = px;
+                    if (ads >= 0.98f)
+                    {
+                        s.lateFrames++;
+                        s.latePxMax = Mathf.Max(s.latePxMax, px.magnitude);
+                    }
+                    // the drawn frame is measured by OnPivotCamera; LateUpdate only stands in while the view is not drawn
+                    if (_pivotRenderFrame >= Time.frameCount - 1) return;
+                    _pivotLateSamples++;
+                }
+                if (ads < 0.98f) { s.notAds++; return; }
+                if (Time.time - _pivotHitAt < 0.8f) { s.hitFrames++; return; }
+                _pivotLastPx = px;
+
+                float lineDeg = Vector3.Angle(ap.forward, ct.forward);
+                Vector3 upInView = Vector3.ProjectOnPlane(ap.up, ct.forward);
+                float roll = upInView.sqrMagnitude > 1e-6f ? Vector3.SignedAngle(ct.up, upInView, ct.forward) : 0f;
+                Vector3 grip = ct.InverseTransformPoint(gun.transform.position);
+                Vector3 gripMm = (grip - _pivotRestGrip) * 1000f;
+                var link = gun.SightPivot;
+                float corrMm = link != null ? link.lastCorrection.magnitude * 1000f : 0f;
+                float weight = link != null ? link.lastWeight : 0f;
+                bool shot = _pivotLastAmmo >= 0 && gun.AmmoInMagazine < _pivotLastAmmo;
+                _pivotLastAmmo = gun.AmmoInMagazine;
+
+                s.frames++;
+                float mag = px.magnitude;
+                if (mag > s.pxMax) { s.pxMax = mag; s.pxMaxAt = Time.time - _pivotPhaseStart; }
+                s.pxSumSq += mag * mag;
+                s.lineDegMax = Mathf.Max(s.lineDegMax, lineDeg);
+                s.rollDegMax = Mathf.Max(s.rollDegMax, Mathf.Abs(roll));
+                s.gripMmMax = Mathf.Max(s.gripMmMax, gripMm.magnitude);
+                s.rearPxMax = Mathf.Max(s.rearPxMax, rearPx);
+                if (link != null && weight > 0f)
+                {
+                    s.swingDegMax = Mathf.Max(s.swingDegMax, link.lastSwingDeg);
+                    s.twistDegMax = Mathf.Max(s.twistDegMax, link.lastTwistDeg);
+                }
+                s.corrMmMax = Mathf.Max(s.corrMmMax, corrMm);
+                s.depthMin = Mathf.Min(s.depthMin, c.z * 1000f);
+                s.depthMax = Mathf.Max(s.depthMax, c.z * 1000f);
+
+                var ci = CultureInfo.InvariantCulture;
+                _pivotTrace.Append(s.gun).Append(',').Append(s.sight).Append(',').Append(s.variant).Append(',').Append(s.phase).Append(',')
+                    .Append(((Time.time - _pivotPhaseStart) * 1000f).ToString("0", ci)).Append(',')
+                    .Append(px.x.ToString("0.00", ci)).Append(',').Append(px.y.ToString("0.00", ci)).Append(',')
+                    .Append(_pivotLatePx.x.ToString("0.00", ci)).Append(',').Append(_pivotLatePx.y.ToString("0.00", ci)).Append(',')
+                    .Append(lineDeg.ToString("0.000", ci)).Append(',').Append(roll.ToString("0.000", ci)).Append(',')
+                    .Append(gripMm.x.ToString("0.00", ci)).Append(',').Append(gripMm.y.ToString("0.00", ci)).Append(',').Append(gripMm.z.ToString("0.00", ci)).Append(',')
+                    .Append((c.z * 1000f).ToString("0.0", ci)).Append(',').Append(corrMm.ToString("0.00", ci)).Append(',')
+                    .Append(weight.ToString("0.000", ci)).Append(',').Append(ads.ToString("0.000", ci)).Append(',').Append(shot ? '1' : '0').Append(',')
+                    .Append(rearPx.ToString("0.00", ci)).Append(',').Append((link != null ? link.lastSwingDeg : 0f).ToString("0.000", ci)).Append(',')
+                    .Append((link != null ? link.lastTwistDeg : 0f).ToString("0.000", ci)).Append('\n');
+            }
+
+            private IEnumerator PivotPhase(string phase, float seconds, SoldierInput cmd, float yawSweep = 0f, float pitchSwing = 0f, bool pulseFire = false,
+                                           float shotAt = -1f)
+            {
+                _pivot = new PivotStats { gun = _pvGun, sight = _pvSight, variant = _pvVariant, phase = phase };
+                _pivotPhases.Add(_pivot);
+                _cmd = cmd;
+                float start = Time.time, yaw0 = cmd.aimYaw;
+                _pivotPhaseStart = start;
+                _pivotSampling = true;
+                while (Time.time - start < seconds)
+                {
+                    float u = Mathf.Clamp01((Time.time - start) / seconds);
+                    if (yawSweep != 0f) _cmd.aimYaw = yaw0 + yawSweep * u;
+                    if (pitchSwing != 0f) _cmd.aimPitch = pitchSwing * Mathf.Sin(u * Mathf.PI * 2f);
+                    if (pulseFire) _cmd.fire = ((int)((Time.time - start) / 0.07f) & 1) == 0; // a semi-automatic gun needs a press per shot
+                    if (shotAt >= 0f && Time.time - start >= shotAt)
+                    {
+                        shotAt = -1f;
+                        yield return PivotShot($"pivot_{_pvGun}_{_pvSight}_{_pvVariant}_{phase}");
+                        continue;
+                    }
+                    yield return null;
+                }
+                _pivotSampling = false;
+                _cmd.aimPitch = 0f;
+                if (yawSweep != 0f) _yaw = yaw0 + yawSweep;
+            }
+
+            private IEnumerator PivotTrials(LR2Firearm gun, string gunName, string sight, string variant, bool screenshot)
+            {
+                _pvGun = gunName;
+                _pvSight = sight;
+                _pvVariant = variant;
+                bool semi = gun.Definition != null && !gun.Definition.allowAuto;
+                var left = Vector2.left;
+                var right = Vector2.right;
+                _cmd = Cmd(aim: true);
+                float limit = Time.time + 3f;
+                while (_player.AimBlend < 0.999f && Time.time < limit) yield return null;
+                yield return Wait(0.7f);
+                yield return AtFrameEnd(() =>
+                {
+                    _pivotRestGrip = _player.ViewCamera.transform.InverseTransformPoint(gun.transform.position);
+                    var ap = gun.ActiveAimPointTransform;
+                    _pivotSightDepth = _pivotRearDepth = 0f;
+                    if (ap == null || !gun.TryGetSightPivotWorld(out Vector3 pv)) return;
+                    float used = Vector3.Dot(pv - ap.position, ap.forward);
+                    float muzzleZ = Vector3.Dot(gun.Muzzle.position - ap.position, ap.forward);
+                    _pivotSightDepth = used;
+                    string post = "";
+                    if (sight == "IRON")
+                    {
+                        // iron sights: the point that has to stay on the centre is the front sight post, found on the mesh
+                        SightLineDepths(gun, ap, out float rear, out float front);
+                        if (front > 0f) _pivotSightDepth = front;
+                        _pivotRearDepth = rear;
+                        post = $", rear sight found at {rear * 1000f:0} mm, front sight post at {front * 1000f:0} mm";
+                    }
+                    Line($"  {gunName} {sight} {variant}: pivot {used * 1000f:0} mm in front of the eye point, measured sight centre at {_pivotSightDepth * 1000f:0} mm " +
+                         $"(muzzle at {muzzleZ * 1000f:0} mm{post})");
+                });
+                _pivotLastAmmo = -1;
+
+                float shot = screenshot ? 0.45f : -1f;
+                yield return PivotPhase("idle", 0.8f, Cmd(aim: true), 0f, 0f, false, shot);
+                yield return PivotPhase("strafe_l", 0.9f, Cmd(left, aim: true));
+                yield return PivotPhase("strafe_r", 0.9f, Cmd(right, aim: true));
+                yield return PivotPhase("walk_fwd", 0.8f, Cmd(Vector2.up, aim: true));
+                yield return PivotPhase("walk_back", 0.8f, Cmd(Vector2.down, aim: true));
+                yield return PivotPhase("turn_r", 0.6f, Cmd(aim: true), 120f);
+                yield return PivotPhase("turn_l", 0.6f, Cmd(aim: true), -120f);
+                yield return PivotPhase("look_up_down", 1.0f, Cmd(aim: true), 0f, 25f);
+                gun.RefillAmmo();
+                yield return PivotPhase("fire", 1.2f, Cmd(aim: true, fire: true), 0f, 0f, semi);
+                gun.RefillAmmo();
+                yield return PivotPhase("strafe_fire", 1.2f, Cmd(left, aim: true, fire: true), 0f, 0f, semi, screenshot ? 0.7f : -1f);
+                yield return PivotPhase("settle", 1.2f, Cmd(right, aim: true)); // walks back to where the strafing began (0.9 - 0.9 + 1.2 s left before)
+                _cmd = Cmd(aim: true);
+                yield return Press(c => { c.jump = true; return c; });
+                yield return PivotPhase("jump_land", 1.1f, Cmd(aim: true));
+                yield return Press(c => { c.crouch = true; return c; });
+                yield return PivotPhase("crouch_in", 0.6f, Cmd(aim: true), 0f, 0f, false, shot >= 0f ? 0.25f : -1f);
+                yield return Press(c => { c.crouch = true; return c; });
+                yield return PivotPhase("crouch_out", 0.6f, Cmd(aim: true));
+                yield return PivotPhase("lean_q", 0.6f, Cmd(aim: true, lean: -1f), 0f, 0f, false, shot);
+                yield return PivotPhase("lean_e", 0.6f, Cmd(aim: true, lean: 1f));
+                yield return PivotPhase("lean_back", 0.4f, Cmd(aim: true));
+                _pivot = null;
+                _cmd = Cmd();
+                yield return Wait(0.45f);
+            }
+
+            /// <summary>
+            /// Depths along the aim axis (m from the eye point) of the nearest and the furthest gun surface that reaches up to the
+            /// sight line: with iron sights the rear sight and the tip of the front sight post. -1 when nothing is found.
+            /// </summary>
+            private void SightLineDepths(LR2Firearm gun, Transform ap, out float rear, out float front)
+            {
+                float best = -1f, nearest = float.MaxValue;
+                if (_clipBake == null) _clipBake = new Mesh { name = "LR2AimGrip_ClipBake" };
+                Matrix4x4 worldToAim = Matrix4x4.TRS(ap.position, ap.rotation, Vector3.one).inverse;
+                foreach (var r in gun.GetComponentsInChildren<Renderer>(false))
+                {
+                    if (!r.enabled || r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
+                    Vector3[] verts;
+                    Matrix4x4 toWorld;
+                    if (r is SkinnedMeshRenderer smr)
+                    {
+                        if (smr.sharedMesh == null) continue;
+                        smr.BakeMesh(_clipBake, true);
+                        verts = _clipBake.vertices;
+                        toWorld = BakedToWorld(smr, PickBakeSpace(smr, verts, out _));
+                    }
+                    else
+                    {
+                        var mf = r.GetComponent<MeshFilter>();
+                        if (mf == null || mf.sharedMesh == null || !ReadRigid(mf.sharedMesh, out verts, out _, out _)) continue;
+                        toWorld = r.localToWorldMatrix;
+                    }
+                    Matrix4x4 toAim = worldToAim * toWorld;
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        // within 3 mm of the sight line sideways, from 10 mm under it to 2 mm over it
+                        Vector3 v = toAim.MultiplyPoint3x4(verts[i]);
+                        if (Mathf.Abs(v.x) >= 0.003f || v.y <= -0.010f || v.y >= 0.002f) continue;
+                        if (v.z > 0.12f && v.z > best) best = v.z;
+                        if (v.z > 0.015f && v.z < nearest) nearest = v.z;
+                    }
+                }
+                front = best;
+                rear = nearest < float.MaxValue ? nearest : -1f;
+            }
+
+            private IEnumerator PivotCheck(List<LR2Item> items, MethodInfo equip, Transform weaponBone)
+            {
+                Line($"--- sight pivot (B233): centre of the active sight vs the screen centre while aiming, on the drawn frame, px at 1080p (limit {PivotLimitPx:0} px). " +
+                     "on / off = the same gun with the pivot and its sway and bob values on / off; the camera changes of B233 (shake and jolts scaled while aiming, bodycam fade) are active in both, so off is not the gun before B233. late = before the render-time camera effects. line, roll = how far the gun turns about the " +
+                     "sight (deg). grip = travel of the grip in the view from its ADS rest pose (mm). corr = size of the pivot correction (mm) ---");
+                _pivotTrace.Append("gun,sight,variant,phase,t_ms,px_x,px_y,late_px_x,late_px_y,line_deg,roll_deg,grip_x_mm,grip_y_mm,grip_z_mm,depth_mm,corr_mm,weight,ads,shot,rear_px,swing_deg,twist_deg\n");
+                var pivotField = typeof(LR2Firearm).GetField("sightPivot", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (pivotField == null)
+                {
+                    Line("FAIL: LR2Firearm.sightPivot not found");
+                    _pivotFailures++;
+                    yield break;
+                }
+                _yaw = MostOpenYaw() + 90f; // strafing then runs along the open direction
+                RenderPipelineManager.beginCameraRendering += OnPivotCamera; // after CameraShake's own callback (it registered at scene start)
+                GameEvents.Hit += OnPivotHit;
+                _pivotHooked = true;
+                var args = Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length - 1; i++)
+                    if (args[i] == "-lr2PivotGuns") _pivotGuns = args[i + 1].Split(',');
+                _pivotJumpOnly = Array.IndexOf(args, "-lr2PivotJumpOnly") >= 0;
+                // -lr2PivotQuick: a short run while tuning the sights: no countdown, jump or laser check, pivot on only,
+                // iron sights and the red dot only (both with screenshots)
+                bool quick = Array.IndexOf(args, "-lr2PivotQuick") >= 0;
+                if (quick) Line("  quick run: pivot on, iron sights and red dot only; the countdown, jump and laser checks are left out");
+                else
+                {
+                    ReportCountdown();
+                    yield return JumpFeelCheck();
+                    yield return LaserCheck();
+                }
+                if (_pivotJumpOnly)
+                {
+                    RenderPipelineManager.beginCameraRendering -= OnPivotCamera;
+                    GameEvents.Hit -= OnPivotHit;
+                    _pivotHooked = false;
+                    yield break;
+                }
+                if (_pivotGuns != null) Line($"  guns in this run: {string.Join(", ", _pivotGuns)}");
+                foreach (string path in Prefabs)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    if (prefab == null) { Line($"missing {path}"); continue; }
+                    string gunName = Path.GetFileNameWithoutExtension(path).Replace("LR2_", "");
+                    if (_pivotGuns != null && Array.IndexOf(_pivotGuns, gunName) < 0) continue;
+                    foreach (bool on in new[] { false, true })
+                    {
+                        if (quick && !on) continue;
+                        var go = Instantiate(prefab, weaponBone, false);
+                        go.transform.localPosition = Vector3.zero;
+                        go.transform.localRotation = Quaternion.identity;
+                        go.SetActive(false);
+                        var gun = go.GetComponent<LR2Firearm>();
+                        if (gun == null) { Destroy(go); continue; }
+                        pivotField.SetValue(gun, on); // read when the gun is equipped (EnsureRuntimeAdsProfile)
+                        items.Insert(0, gun);
+                        equip.Invoke(_player, new object[] { 0 });
+                        yield return Wait(0.9f);
+                        // iron sights and the red dot both ways; with the pivot on also the holo and the 4x
+                        int[] sights = !gun.HasUnifiedScopes ? new[] { -1 } : on && !quick ? new[] { 0, 1, 2, 3 } : new[] { 0, 2 };
+                        foreach (int sc in sights)
+                        {
+                            if (sc >= 0) gun.ApplyScopeChoice(sc);
+                            string sight = sc >= 0 ? LR2Session.ScopeNames[sc].Split(' ')[0] : "IRON";
+                            yield return PivotTrials(gun, gunName, sight, on ? "on" : "off", sc <= 0 || sc == 2);
+                        }
+                        if (gun.HasUnifiedScopes) gun.ApplyScopeChoice(0);
+                        _cmd = Cmd();
+                        items.RemoveAt(0);
+                        Destroy(go);
+                        equip.Invoke(_player, new object[] { 0 });
+                        yield return Wait(0.3f);
+                    }
+                }
+                RenderPipelineManager.beginCameraRendering -= OnPivotCamera;
+                GameEvents.Hit -= OnPivotHit;
+                _pivotHooked = false;
+                if (_pivotHits > 0) Line($"  hits on the player during the run: {_pivotHits} (0.8 s after each is left out of the numbers)");
+
+                var ci = CultureInfo.InvariantCulture;
+                var csv = new StringBuilder("gun,sight,phase,variant,frames,not_ads_frames,px_max,px_rms,px_max_at_s,late_px_max,line_deg_max,roll_deg_max,grip_mm_max,corr_mm_max,depth_min_mm,depth_max_mm,rear_px_max,swing_deg_max,twist_deg_max\n");
+                float worstOn = 0f, worstOff = 0f;
+                string worstOnAt = "-";
+                int onPhases = 0;
+                if (_pivotLateSamples > 0)
+                    Line($"  NOTE: the view camera was not drawn in {_pivotLateSamples} of {_pivotLateSamples + _pivotDrawnSamples} measured frames (Game view hidden?): " +
+                         "those numbers are from LateUpdate, without the render-time camera effects");
+                foreach (var s in _pivotPhases)
+                {
+                    float rms = s.frames > 0 ? Mathf.Sqrt(s.pxSumSq / s.frames) : 0f;
+                    csv.Append(string.Join(",", s.gun, s.sight, s.phase, s.variant, s.frames.ToString(ci), s.notAds.ToString(ci), s.pxMax.ToString("0.00", ci), rms.ToString("0.00", ci),
+                        s.pxMaxAt.ToString("0.00", ci), s.latePxMax.ToString("0.00", ci), s.lineDegMax.ToString("0.000", ci), s.rollDegMax.ToString("0.000", ci),
+                        s.gripMmMax.ToString("0.00", ci), s.corrMmMax.ToString("0.00", ci),
+                        (s.frames > 0 ? s.depthMin : 0f).ToString("0.0", ci), (s.frames > 0 ? s.depthMax : 0f).ToString("0.0", ci),
+                        s.rearPxMax.ToString("0.00", ci), s.swingDegMax.ToString("0.000", ci), s.twistDegMax.ToString("0.000", ci))).Append('\n');
+                    if (s.variant != "on")
+                    {
+                        worstOff = Mathf.Max(worstOff, s.pxMax);
+                        continue;
+                    }
+                    onPhases++;
+                    PivotStats off = null;
+                    foreach (var o in _pivotPhases)
+                        if (o.variant == "off" && o.gun == s.gun && o.sight == s.sight && o.phase == s.phase) { off = o; break; }
+                    // iron sights: the rear sight has to stay on the centre as well (the two sights coming apart is what looked wrong)
+                    bool over = s.pxMax > PivotLimitPx || (s.sight == "IRON" && s.rearPxMax > PivotLimitPx);
+                    // a phase that dropped out of ADS for most of its frames hides the very errors it is there to show
+                    bool empty = s.frames < 10 || s.notAds > (s.frames + s.notAds) / 4;
+                    if (over || empty) _pivotFailures++;
+                    if (s.pxMax > worstOn) { worstOn = s.pxMax; worstOnAt = $"{s.gun} {s.sight} {s.phase}"; }
+                    string rearText = s.sight == "IRON" ? $" rear {s.rearPxMax,5:0.0} px" : "";
+                    string offText = off != null
+                        ? $" | off: max {off.pxMax,5:0.0} rms {(off.frames > 0 ? Mathf.Sqrt(off.pxSumSq / off.frames) : 0f),4:0.0} px line {off.lineDegMax,4:0.00} roll {off.rollDegMax,4:0.00} deg grip {off.gripMmMax,5:0.0} mm" +
+                          (s.sight == "IRON" ? $" rear {off.rearPxMax,5:0.0} px" : "")
+                        : "";
+                    Line($"  {s.gun,-6} {s.sight,-6} {s.phase,-12} on: max {s.pxMax,5:0.0} rms {rms,4:0.0} px (late {s.latePxMax,4:0.0}) line {s.lineDegMax,4:0.00} roll {s.rollDegMax,4:0.00} deg " +
+                         $"grip {s.gripMmMax,5:0.0} mm corr {s.corrMmMax,5:0.0} mm added swing {s.swingDegMax,4:0.00} roll {s.twistDegMax,4:0.00} deg{rearText} frames {s.frames}{(s.notAds > 0 ? $" (+{s.notAds} not in ADS)" : "")}{(s.hitFrames > 0 ? $" (+{s.hitFrames} after a hit)" : "")}{offText}" +
+                         $"{(over ? $" OVER at {s.pxMaxAt:0.00}s" : "")}{(empty ? " TOO-FEW-ADS-FRAMES" : "")}");
+                }
+                File.WriteAllText(Path.Combine(_outDir, "pivot.csv"), csv.ToString());
+                File.WriteAllText(Path.Combine(_outDir, "pivot_trace.csv"), _pivotTrace.ToString());
+                if (onPhases == 0)
+                {
+                    _pivotFailures++;
+                    Line("FAIL: no phase ran with the pivot on");
+                }
+                Line($"sight pivot: worst with the pivot on {worstOn:0.0} px ({worstOnAt}); worst with it off {worstOff:0.0} px; phases over {PivotLimitPx:0} px or with too few ADS frames: {_pivotFailures} of {onPhases}");
+            }
+
+            // ------------------------------------------------------------------ jump feel (B233, 12-15, user: "jump anim too much")
+            // What one jump adds to the view, from the key press to the end of the landing: how far the camera turns and how far
+            // it moves against the soldier, and how far the gun travels and turns in the view. The commanded look is constant in
+            // these trials, so every change is added motion. Measured on the drawn frame, like the sight pivot.
+            private struct JumpPeak
+            {
+                public float camPitch, camRoll, camDropCm, camRiseCm, gunDownMm, gunUpMm, gunMoveMm, gunPitch, gunRoll;
+            }
+
+            private sealed class JumpStats
+            {
+                public string name;
+                public int frames;
+                public float landAt = -1f, settleAt;
+                public JumpPeak air, land; // key press to touch-down; touch-down to 0.6 s after it
+            }
+
+            private JumpStats _jump;
+            private readonly List<JumpStats> _jumps = new List<JumpStats>();
+            private readonly StringBuilder _jumpTrace = new StringBuilder();
+            private bool _jumpSampling;
+            private int _jumpLastFrame = -1, _jumpAirFrames;
+            private float _jumpStart;
+            private Quaternion _jumpCamRest, _jumpGunRest;
+            private Vector3 _jumpCamRestPos, _jumpGunRestPos;
+
+            private static Vector3 SignedEuler(Quaternion q)
+            {
+                Vector3 e = q.eulerAngles;
+                return new Vector3(Mathf.DeltaAngle(0f, e.x), Mathf.DeltaAngle(0f, e.y), Mathf.DeltaAngle(0f, e.z));
+            }
+
+            private void SampleJump()
+            {
+                var s = _jump;
+                var gun = _player != null ? _player.ActiveFirearm : null;
+                var cam = _player != null ? _player.ViewCamera : null;
+                if (s == null || gun == null || cam == null) return;
+                var ct = cam.transform;
+                Vector3 camRot = SignedEuler(Quaternion.Inverse(_jumpCamRest) * ct.rotation);
+                Vector3 camCm = (_player.transform.InverseTransformPoint(ct.position) - _jumpCamRestPos) * 100f;
+                Vector3 gunMm = (ct.InverseTransformPoint(gun.transform.position) - _jumpGunRestPos) * 1000f;
+                Vector3 gunRot = SignedEuler(Quaternion.Inverse(_jumpGunRest) * (Quaternion.Inverse(ct.rotation) * gun.transform.rotation));
+                float t = Time.time - _jumpStart;
+                bool air = _player.Movement != null && !_player.Movement.IsGrounded;
+                if (air) _jumpAirFrames++;
+                else if (s.landAt < 0f && _jumpAirFrames >= 3) s.landAt = t;
+
+                s.frames++;
+                bool landed = s.landAt >= 0f;
+                if (!landed || t - s.landAt <= 0.6f)
+                {
+                    ref JumpPeak k = ref (landed ? ref s.land : ref s.air);
+                    k.camPitch = Mathf.Max(k.camPitch, Mathf.Abs(camRot.x));
+                    k.camRoll = Mathf.Max(k.camRoll, Mathf.Abs(camRot.z));
+                    k.camDropCm = Mathf.Max(k.camDropCm, -camCm.y);
+                    k.camRiseCm = Mathf.Max(k.camRiseCm, camCm.y);
+                    k.gunDownMm = Mathf.Max(k.gunDownMm, -gunMm.y);
+                    k.gunUpMm = Mathf.Max(k.gunUpMm, gunMm.y);
+                    k.gunMoveMm = Mathf.Max(k.gunMoveMm, gunMm.magnitude);
+                    k.gunPitch = Mathf.Max(k.gunPitch, Mathf.Abs(gunRot.x));
+                    k.gunRoll = Mathf.Max(k.gunRoll, Mathf.Abs(gunRot.z));
+                }
+                // still moving: the camera more than 0.3 deg or 5 mm from rest, or the gun more than 0.5 deg or 3 mm
+                if (landed && (Mathf.Abs(camRot.x) > 0.3f || Mathf.Abs(camRot.z) > 0.3f || camCm.magnitude > 0.5f ||
+                               gunMm.magnitude > 3f || Mathf.Abs(gunRot.x) > 0.5f || Mathf.Abs(gunRot.z) > 0.5f))
+                    s.settleAt = t - s.landAt;
+
+                var ci = CultureInfo.InvariantCulture;
+                _jumpTrace.Append(s.name).Append(',').Append((t * 1000f).ToString("0", ci)).Append(',').Append(air ? '1' : '0').Append(',')
+                    .Append(camRot.x.ToString("0.000", ci)).Append(',').Append(camRot.y.ToString("0.000", ci)).Append(',').Append(camRot.z.ToString("0.000", ci)).Append(',')
+                    .Append(camCm.x.ToString("0.00", ci)).Append(',').Append(camCm.y.ToString("0.00", ci)).Append(',').Append(camCm.z.ToString("0.00", ci)).Append(',')
+                    .Append(gunMm.x.ToString("0.0", ci)).Append(',').Append(gunMm.y.ToString("0.0", ci)).Append(',').Append(gunMm.z.ToString("0.0", ci)).Append(',')
+                    .Append(gunRot.x.ToString("0.000", ci)).Append(',').Append(gunRot.y.ToString("0.000", ci)).Append(',').Append(gunRot.z.ToString("0.000", ci)).Append('\n');
+            }
+
+            /// <summary>One jump: standing (move = zero) or while strafing, at the hip or in ADS.</summary>
+            private IEnumerator JumpTrial(string name, bool aim, Vector2 move)
+            {
+                _cmd = Cmd(aim: aim);
+                yield return Wait(aim ? 1.3f : 1.0f);
+                yield return AtFrameEnd(() =>
+                {
+                    var ct = _player.ViewCamera.transform;
+                    var gun = _player.ActiveFirearm;
+                    _jumpCamRest = ct.rotation;
+                    _jumpCamRestPos = _player.transform.InverseTransformPoint(ct.position);
+                    _jumpGunRestPos = ct.InverseTransformPoint(gun.transform.position);
+                    _jumpGunRest = Quaternion.Inverse(ct.rotation) * gun.transform.rotation;
+                });
+                bool moving = move != Vector2.zero;
+                if (moving)
+                {
+                    _cmd = Cmd(move, aim: aim);
+                    yield return Wait(0.3f);
+                }
+                _jump = new JumpStats { name = name };
+                _jumps.Add(_jump);
+                _jumpAirFrames = 0;
+                _jumpStart = Time.time;
+                _jumpSampling = true;
+                yield return Press(c => { c.jump = true; return c; });
+                yield return Wait(1.7f);
+                _jumpSampling = false;
+                _jump = null;
+                if (moving)
+                {
+                    _cmd = Cmd(-move, aim: aim); // back to where the trial began
+                    yield return Wait(2.0f);
+                }
+                _cmd = Cmd();
+                yield return Wait(0.4f);
+            }
+
+            // ------------------------------------------------------------------ countdown pose (B233, 12-15, user: "idle anim mismatched with 3..2 1")
+            // The gun against the view from the spawn to 1.5 s after the match begins. The inspect pose of the countdown has to be
+            // over when the match begins, and it must not jump.
+            private struct CdSample
+            {
+                public float toGo;
+                public Quaternion rot;
+                public Vector3 pos;
+            }
+
+            private readonly List<CdSample> _cd = new List<CdSample>();
+
+            private void SampleCountdown(float toGo)
+            {
+                var gun = _player != null ? _player.ActiveFirearm : null;
+                var cam = _player != null ? _player.ViewCamera : null;
+                if (gun == null || cam == null) return;
+                var ct = cam.transform;
+                _cd.Add(new CdSample { toGo = toGo, rot = Quaternion.Inverse(ct.rotation) * gun.transform.rotation, pos = ct.InverseTransformPoint(gun.transform.position) });
+            }
+
+            private void ReportCountdown()
+            {
+                if (_cd.Count < 10)
+                {
+                    Line("--- countdown pose: not measured (no countdown in this run) ---");
+                    return;
+                }
+                var rest = _cd[_cd.Count - 1];
+                var ci = CultureInfo.InvariantCulture;
+                var trace = new StringBuilder("to_go_s,angle_deg,travel_mm,step_deg\n");
+                float peak = 0f, peakAt = 0f, leaves = float.NaN, back = float.NaN, maxStep = 0f, maxStepAt = 0f, atGoDeg = 0f, atGoMm = 0f, bestGo = float.MaxValue;
+                for (int i = 0; i < _cd.Count; i++)
+                {
+                    var c = _cd[i];
+                    float ang = Quaternion.Angle(rest.rot, c.rot), mm = (c.pos - rest.pos).magnitude * 1000f;
+                    float step = i > 0 ? Quaternion.Angle(_cd[i - 1].rot, c.rot) : 0f;
+                    trace.Append(c.toGo.ToString("0.000", ci)).Append(',').Append(ang.ToString("0.00", ci)).Append(',').Append(mm.ToString("0.0", ci)).Append(',')
+                         .Append(step.ToString("0.00", ci)).Append('\n');
+                    // the first 0.6 s are the weapon raise at the spawn (the gun comes up from below)
+                    bool afterRaise = c.toGo < _cd[0].toGo - 0.6f;
+                    if (afterRaise && ang > peak) { peak = ang; peakAt = c.toGo; }
+                    if (afterRaise && step > maxStep) { maxStep = step; maxStepAt = c.toGo; }
+                    if (ang > 3f || mm > 8f)
+                    {
+                        if (float.IsNaN(leaves) && afterRaise) leaves = c.toGo;
+                        back = c.toGo;
+                    }
+                    if (Mathf.Abs(c.toGo) < bestGo) { bestGo = Mathf.Abs(c.toGo); atGoDeg = ang; atGoMm = mm; }
+                }
+                File.WriteAllText(Path.Combine(_outDir, "countdown_trace.csv"), trace.ToString());
+                bool late = !float.IsNaN(back) && back < -0.10f;
+                bool jump = maxStep > 8f;
+                if (late || jump) _pivotFailures++;
+                Line($"--- countdown pose: gun against the view, from {_cd[0].toGo:0.00} s before the match to 1.5 s after it begins ({_cd.Count} frames). " +
+                     "Rest = the pose at the end. The pose has to be back (within 3 deg and 8 mm) by 0.10 s after the match begins, with no step over 8 deg in one frame ---");
+                Line($"  largest turn {peak:0.0} deg at {peakAt:0.00} s to go; last frame away from rest at {(float.IsNaN(back) ? 0f : back):0.00} s to go (negative = after the match began); " +
+                     $"at the start of the match {atGoDeg:0.0} deg and {atGoMm:0.0} mm from rest; largest step {maxStep:0.0} deg in one frame at {maxStepAt:0.00} s to go" +
+                     $"{(late ? " LATE" : "")}{(jump ? " JUMP" : "")}");
+            }
+
+            // ------------------------------------------------------------------ laser (B233, 12-15, user: "forces itself in the middle")
+            // The beam has to leave the device straight (bend = angle between the beam and the device axis) and its dot follows
+            // the gun. off = the dot from the screen centre on the drawn frame (px at 1080p); in ADS it stays near the centre
+            // because the sight does, up close a little off by the height of the device under the sight line.
+            private sealed class LaserStats
+            {
+                public string name;
+                public int frames, dotFrames;
+                public float pxMax, pxSum, pxMin = float.MaxValue, bendMax, distSum;
+            }
+
+            private LaserStats _laser;
+            private readonly List<LaserStats> _lasers = new List<LaserStats>();
+            private int _laserLastFrame = -1;
+
+            private void SampleLaser()
+            {
+                var s = _laser;
+                var gun = _player != null ? _player.ActiveFirearm : null;
+                var cam = _player != null ? _player.ViewCamera : null;
+                var laser = gun != null ? gun.GetComponent<LR2.Weapons.WeaponLaser>() : null;
+                if (s == null || cam == null || laser == null) return;
+                s.frames++;
+                var origin = gun.LaserOrigin;
+                if (origin != null && laser.BeamDirection.sqrMagnitude > 0.5f)
+                    s.bendMax = Mathf.Max(s.bendMax, Vector3.Angle(laser.BeamDirection, origin.forward));
+                if (!laser.HasDot) return;
+                Vector3 c = cam.transform.InverseTransformPoint(laser.DotPosition);
+                if (c.z <= 0.05f) return;
+                float px = new Vector2(c.x, c.y).magnitude / c.z * (540f / Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+                s.dotFrames++;
+                s.pxMax = Mathf.Max(s.pxMax, px);
+                s.pxMin = Mathf.Min(s.pxMin, px);
+                s.pxSum += px;
+                s.distSum += c.z;
+            }
+
+            private IEnumerator LaserPhase(string name, float seconds, SoldierInput cmd, bool pulseFire = false, float yawSwing = 0f)
+            {
+                _cmd = cmd;
+                _laser = new LaserStats { name = name };
+                _lasers.Add(_laser);
+                float start = Time.time, yaw0 = cmd.aimYaw;
+                while (Time.time - start < seconds)
+                {
+                    if (pulseFire) _cmd.fire = ((int)((Time.time - start) / 0.07f) & 1) == 0;
+                    // out and back, so the view ends where it began
+                    if (yawSwing != 0f) _cmd.aimYaw = yaw0 + yawSwing * Mathf.Sin(Mathf.Clamp01((Time.time - start) / seconds) * Mathf.PI);
+                    yield return null;
+                }
+                _cmd.aimYaw = yaw0;
+                _laser = null;
+            }
+
+            private IEnumerator LaserCheck()
+            {
+                var gun = _player.ActiveFirearm;
+                var laser = gun != null ? gun.GetComponent<LR2.Weapons.WeaponLaser>() : null;
+                if (laser == null || !LR2.Core.LR2Settings.LaserEnabled)
+                {
+                    Line("--- laser: not measured (the laser setting is off, or the gun has no laser component) ---");
+                    yield break;
+                }
+                bool semi = gun.Definition != null && !gun.Definition.allowAuto;
+                _cmd = Cmd();
+                yield return Wait(0.8f);
+                yield return LaserPhase("hip_idle", 0.8f, Cmd());
+                yield return LaserPhase("hip_strafe", 1.0f, Cmd(Vector2.left));
+                yield return LaserPhase("hip_strafe_back", 1.0f, Cmd(Vector2.right));
+                yield return LaserPhase("hip_turn", 0.8f, Cmd(), false, 60f);
+                gun.RefillAmmo();
+                yield return LaserPhase("hip_fire", 0.8f, Cmd(fire: true), semi);
+                _cmd = Cmd(aim: true);
+                yield return Wait(1.0f);
+                yield return LaserPhase("ads_idle", 0.8f, Cmd(aim: true));
+                yield return LaserPhase("ads_strafe", 1.0f, Cmd(Vector2.left, aim: true));
+                yield return LaserPhase("ads_strafe_back", 1.0f, Cmd(Vector2.right, aim: true));
+                gun.RefillAmmo();
+                yield return LaserPhase("ads_fire", 0.8f, Cmd(aim: true, fire: true), semi);
+                _cmd = Cmd();
+                yield return Wait(0.5f);
+                Line($"--- laser ({gun.name.Replace("LR2_", "").Replace("(Clone)", "").Trim()}, device: {(gun.LaserOrigin != null ? gun.LaserOrigin.name : "-")}): the dot from the screen centre on the drawn frame " +
+                     "(px at 1080p; min / mean / max), how far away the dot is, and bend = the largest angle between the beam and the device axis (deg). " +
+                     "Before 12-15 the dot was at 0 px in every frame by construction and the beam was bent to get there ---");
+                var ci = CultureInfo.InvariantCulture;
+                var csv = new StringBuilder("phase,frames,dot_frames,px_min,px_mean,px_max,dot_distance_m,bend_deg_max\n");
+                foreach (var s in _lasers)
+                {
+                    float mean = s.dotFrames > 0 ? s.pxSum / s.dotFrames : 0f, dist = s.dotFrames > 0 ? s.distSum / s.dotFrames : 0f;
+                    float min = s.dotFrames > 0 ? s.pxMin : 0f;
+                    csv.Append(string.Join(",", s.name, s.frames.ToString(ci), s.dotFrames.ToString(ci), min.ToString("0.0", ci), mean.ToString("0.0", ci),
+                        s.pxMax.ToString("0.0", ci), dist.ToString("0.00", ci), s.bendMax.ToString("0.000", ci))).Append('\n');
+                    Line($"  {s.name,-16} dot {min,6:0.0} / {mean,6:0.0} / {s.pxMax,6:0.0} px from the centre, {dist,5:0.0} m away, bend {s.bendMax,5:0.00} deg ({s.dotFrames} of {s.frames} frames with a dot)");
+                }
+                File.WriteAllText(Path.Combine(_outDir, "laser.csv"), csv.ToString());
+            }
+
+            private IEnumerator JumpFeelCheck()
+            {
+                var gun = _player.ActiveFirearm;
+                if (gun == null) yield break;
+                string gunName = gun.name.Replace("LR2_", "").Replace("(Clone)", "").Trim();
+                // The match-countdown inspect pose (B218) holds the gun rolled 60 deg; the first run measured it as jump motion.
+                float introEnd = Time.time + 8f;
+                while (_player.IsIntroInspecting && Time.time < introEnd) yield return null;
+                _cmd = Cmd(aim: true); // any combat input ends the pose
+                yield return Wait(0.5f);
+                _cmd = Cmd();
+                yield return Wait(1.2f);
+                _jumpTrace.Append("trial,t_ms,air,cam_pitch_deg,cam_yaw_deg,cam_roll_deg,cam_x_cm,cam_y_cm,cam_z_cm,gun_x_mm,gun_y_mm,gun_z_mm,gun_pitch_deg,gun_yaw_deg,gun_roll_deg\n");
+                yield return JumpTrial("hip_jump", false, Vector2.zero);
+                yield return JumpTrial("hip_strafe_jump", false, Vector2.left);
+                yield return JumpTrial("ads_jump", true, Vector2.zero);
+                Line($"  settings in this run: bodycam motion {LR2.Core.LR2Settings.BodycamMotion:0.00}, camera shake {LR2.Core.LR2Settings.CameraShake:0.00}, laser {(LR2.Core.LR2Settings.LaserEnabled ? "on" : "off")}");
+                Line($"--- jump feel ({gunName}): what one jump adds to the view, on the drawn frame. camera: turn (deg) and height against the soldier (cm). " +
+                     "gun: travel in the view (mm) and turn against the view (deg). air = key press to touch-down, landing = the 0.6 s after it. " +
+                     "settled = last moment after touch-down with the camera over 0.3 deg / 5 mm or the gun over 0.5 deg / 3 mm from rest ---");
+                var ci = CultureInfo.InvariantCulture;
+                var csv = new StringBuilder("trial,window,frames,land_at_s,settled_s,cam_pitch_deg,cam_roll_deg,cam_drop_cm,cam_rise_cm,gun_down_mm,gun_up_mm,gun_move_mm,gun_pitch_deg,gun_roll_deg\n");
+                foreach (var s in _jumps)
+                {
+                    for (int w = 0; w < 2; w++)
+                    {
+                        JumpPeak k = w == 0 ? s.air : s.land;
+                        string win = w == 0 ? "air" : "landing";
+                        csv.Append(string.Join(",", s.name, win, s.frames.ToString(ci), s.landAt.ToString("0.00", ci), s.settleAt.ToString("0.00", ci),
+                            k.camPitch.ToString("0.00", ci), k.camRoll.ToString("0.00", ci), k.camDropCm.ToString("0.00", ci), k.camRiseCm.ToString("0.00", ci),
+                            k.gunDownMm.ToString("0.0", ci), k.gunUpMm.ToString("0.0", ci), k.gunMoveMm.ToString("0.0", ci),
+                            k.gunPitch.ToString("0.00", ci), k.gunRoll.ToString("0.00", ci))).Append('\n');
+                        Line($"  {s.name,-16} {win,-8} camera pitch {k.camPitch,4:0.0} roll {k.camRoll,4:0.0} deg, drop {k.camDropCm,4:0.0} rise {k.camRiseCm,4:0.0} cm | " +
+                             $"gun down {k.gunDownMm,5:0.0} up {k.gunUpMm,5:0.0} travel {k.gunMoveMm,5:0.0} mm, pitch {k.gunPitch,4:0.0} roll {k.gunRoll,4:0.0} deg" +
+                             (w == 1 ? $" | touch-down at {s.landAt:0.00} s, settled {s.settleAt:0.00} s after it ({s.frames} frames)" : ""));
+                    }
+                }
+                File.WriteAllText(Path.Combine(_outDir, "jump.csv"), csv.ToString());
+                File.WriteAllText(Path.Combine(_outDir, "jump_trace.csv"), _jumpTrace.ToString());
             }
 
             /// <summary>The yaw with the most free space ahead and behind (chest-height raycasts in 16 directions).</summary>
@@ -2262,6 +3051,12 @@ namespace LR2.EditorTools
 
             private void Finish(int code)
             {
+                if (_pivotHooked)
+                {
+                    RenderPipelineManager.beginCameraRendering -= OnPivotCamera;
+                    GameEvents.Hit -= OnPivotHit;
+                    _pivotHooked = false;
+                }
                 Line($"screenshots: {_shots} in {_outDir}");
                 File.WriteAllText(Path.Combine(_outDir, "report.txt"), _report.ToString());
                 File.WriteAllText(Path.Combine(_outDir, "metrics.csv"), _csv.ToString());

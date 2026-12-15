@@ -1,0 +1,345 @@
+using KINEMATION.FPSAnimationFramework.Runtime.Core;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdsLayer;
+using KINEMATION.Shared.KAnimationCore.Runtime.Core;
+using KINEMATION.Shared.KAnimationCore.Runtime.Rig;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace LR2.Weapons
+{
+    /// <summary>
+    /// B233: state shared by the two halves of the sight pivot and the firearm that owns them.
+    ///
+    /// Kinemation's ADS layer puts the eye point of the active sight on the Camera bone, but the layers that run after it
+    /// (IK motions, sway, recoil and walk bob in the additive layer) rotate and move the gun about the weapon bone, which
+    /// sits near the grip. The sight is 10 to 60 cm away from that origin, so every such motion swung the sight off the
+    /// centre of the screen. These two layers keep the motion and change its pivot: <see cref="SightPivotCacheJob"/> runs
+    /// right after the ADS layer and notes where the sight centre is, <see cref="SightPivotApplyJob"/> runs last on the
+    /// weapon bone (before the arms are solved) and moves the gun so the sight centre is back on that spot, so the gun
+    /// body turns, rolls and kicks around a sight that stays where the player is looking.
+    ///
+    /// The rotation those layers added is split in two: the roll about the aim axis (kept: every point of the sight line
+    /// stays where it is) and the swing of the aim axis itself (pitch and yaw). How much swing is kept depends on the sight
+    /// (<see cref="swingKeep"/>): a reflex dot sits on the pivot, so the gun can swing about it; with iron sights the rear
+    /// sight is a few cm from the eye and a swing of 1 degree throws the two sights far apart on screen (user 12-15: "iron
+    /// sight looks weird"); a scope draws its picture along the gun, so a swing moves the picture off the aim.
+    /// </summary>
+    public sealed class SightPivotLink
+    {
+        // ---- written by the firearm on the main thread, in Update, before the animation graph runs
+        /// <summary>Eye point of the active sight (rigid with the gun).</summary>
+        public Transform aimPoint;
+        /// <summary>Metres from the eye point to the centre of the sight (reticle window, ocular lens or front post) along the aim axis.</summary>
+        public float pivotDistance = 0.15f;
+        /// <summary>0 turns the correction off (soldiers nobody looks through).</summary>
+        public float strength = 1f;
+        /// <summary>Share of the motion along the bore that is left alone (1 = kick-back toward the eye stays).</summary>
+        public float axialKeep = 1f;
+        /// <summary>Share of the swing (pitch and yaw of the aim axis) added after the ADS layer that is kept; the roll is always kept.</summary>
+        public float swingKeep = 1f;
+        /// <summary>The runtime ADS settings of the same gun: the apply job uses its ease curve so both blend together.</summary>
+        public AdsLayerSettings ads;
+
+        // ---- written by the layers on the main thread (weapon-bone space)
+        public Vector3 pivotLocal;
+        public Vector3 axisLocal = Vector3.forward;
+        public bool hasPivot;
+
+        // ---- written by the cache job and read by the apply job inside one evaluation of the graph (Camera-bone space)
+        public Vector3 pivotRel;
+        public Vector3 axisRel = Vector3.forward;
+        public Quaternion rotRel = Quaternion.identity;
+        public bool cached;
+
+        // ---- diagnostics (the aim audit reads them)
+        /// <summary>Last correction in metres, world space, before the weight.</summary>
+        public Vector3 lastCorrection;
+        public float lastWeight;
+        /// <summary>Swing the later layers added this frame, degrees, before it was scaled.</summary>
+        public float lastSwingDeg;
+        /// <summary>Roll about the aim axis the later layers added this frame, degrees (kept).</summary>
+        public float lastTwistDeg;
+    }
+
+    /// <summary>First half: placed right after the ADS layer in the runtime profile.</summary>
+    public class SightPivotCacheSettings : FPSAnimatorLayerSettings
+    {
+        [System.NonSerialized] public SightPivotLink link;
+        public KRigElement weaponIkBone = new KRigElement(-1, FPSANames.IkWeaponBone);
+        public KRigElement aimTargetBone = new KRigElement(-1, "Camera");
+
+        public override IAnimationLayerJob CreateAnimationJob()
+        {
+            return new SightPivotCacheJob();
+        }
+    }
+
+    /// <summary>Second half: placed before the IK layer in the runtime profile.</summary>
+    public class SightPivotApplySettings : FPSAnimatorLayerSettings
+    {
+        [System.NonSerialized] public SightPivotLink link;
+        public KRigElement weaponIkBone = new KRigElement(-1, FPSANames.IkWeaponBone);
+        public KRigElement aimTargetBone = new KRigElement(-1, "Camera");
+
+        public override IAnimationLayerJob CreateAnimationJob()
+        {
+            return new SightPivotApplyJob();
+        }
+    }
+
+    public struct SightPivotCacheJob : IAnimationJob, IAnimationLayerJob
+    {
+        private SightPivotCacheSettings _settings;
+        private SightPivotLink _link;
+        private LayerJobData _jobData;
+        private Transform _weaponIkBone;
+        private TransformStreamHandle _weaponHandle;
+        private TransformStreamHandle _aimHandle;
+        private bool _bound;
+
+        public void ProcessAnimation(AnimationStream stream)
+        {
+            var link = _link;
+            if (!_bound || link == null) return;
+            link.cached = false;
+            if (!link.hasPivot || link.strength <= 0f) return;
+
+            Vector3 wp = _weaponHandle.GetPosition(stream);
+            Quaternion wr = _weaponHandle.GetRotation(stream);
+            Vector3 cp = _aimHandle.GetPosition(stream);
+            Quaternion inv = Quaternion.Inverse(_aimHandle.GetRotation(stream));
+
+            link.pivotRel = inv * (wp + wr * link.pivotLocal - cp);
+            link.axisRel = inv * (wr * link.axisLocal);
+            link.rotRel = inv * wr;
+            link.cached = true;
+        }
+
+        public void ProcessRootMotion(AnimationStream stream)
+        {
+        }
+
+        public void Initialize(LayerJobData jobData, FPSAnimatorLayerSettings settings)
+        {
+            _settings = (SightPivotCacheSettings) settings;
+            _link = _settings.link;
+            _jobData = jobData;
+            _bound = false;
+            if (jobData.rigComponent == null || jobData.animator == null) return;
+
+            _weaponIkBone = jobData.rigComponent.GetRigTransform(_settings.weaponIkBone);
+            var aimTarget = jobData.rigComponent.GetRigTransform(_settings.aimTargetBone);
+            if (_weaponIkBone == null || aimTarget == null) return;
+
+            _weaponHandle = jobData.animator.BindStreamTransform(_weaponIkBone);
+            _aimHandle = jobData.animator.BindStreamTransform(aimTarget);
+            _bound = true;
+        }
+
+        public AnimationScriptPlayable CreatePlayable(PlayableGraph graph)
+        {
+            return AnimationScriptPlayable.Create(graph, this);
+        }
+
+        public FPSAnimatorLayerSettings GetSettingAsset()
+        {
+            return _settings;
+        }
+
+        public void OnLayerLinked(FPSAnimatorLayerSettings newSettings)
+        {
+        }
+
+        public void UpdateEntity(FPSAnimatorEntity newEntity)
+        {
+        }
+
+        public void OnPreGameThreadUpdate()
+        {
+        }
+
+        public void UpdatePlayableJobData(AnimationScriptPlayable playable, float weight)
+        {
+            // Main thread. The gun is rigid with the weapon IK bone, so the sight centre has one fixed place in that
+            // bone's space; it is read again every frame because the active sight can change (sight swap, canted aim).
+            var link = _link;
+            if (link != null)
+            {
+                var ap = link.aimPoint;
+                if (_bound && ap != null && _weaponIkBone != null)
+                {
+                    Quaternion inv = Quaternion.Inverse(_weaponIkBone.rotation);
+                    Vector3 fwd = ap.forward;
+                    link.pivotLocal = inv * (ap.position + fwd * link.pivotDistance - _weaponIkBone.position);
+                    link.axisLocal = inv * fwd;
+                    link.hasPivot = true;
+                }
+                else
+                {
+                    link.hasPivot = false;
+                }
+            }
+
+            _jobData.weight = weight;
+            playable.SetJobData(this);
+        }
+
+        public void LateUpdate()
+        {
+        }
+
+        public void Destroy()
+        {
+        }
+    }
+
+    public struct SightPivotApplyJob : IAnimationJob, IAnimationLayerJob
+    {
+        private SightPivotApplySettings _settings;
+        private SightPivotLink _link;
+        private LayerJobData _jobData;
+        private TransformStreamHandle _weaponHandle;
+        private TransformStreamHandle _aimHandle;
+        private int _aimingWeightIndex;
+        private float _easedWeight;
+        private bool _bound;
+
+        public void ProcessAnimation(AnimationStream stream)
+        {
+            var link = _link;
+            if (!_bound || link == null) return;
+            if (!link.cached)
+            {
+                link.lastWeight = 0f;
+                return;
+            }
+
+            float w = Mathf.Clamp01(_easedWeight * _jobData.weight * link.strength);
+            if (w <= 0.0005f)
+            {
+                link.lastWeight = 0f;
+                return;
+            }
+
+            Vector3 wp = _weaponHandle.GetPosition(stream);
+            Quaternion wr = _weaponHandle.GetRotation(stream);
+            Vector3 cp = _aimHandle.GetPosition(stream);
+            Quaternion cr = _aimHandle.GetRotation(stream);
+
+            // The rotation the later layers added, in Camera-bone space (a turn that moved the camera and the gun together
+            // is not in it), split into the roll about the aim axis and the swing of that axis.
+            float swingKeep = Mathf.Clamp01(link.swingKeep);
+            Vector3 axisCam = link.axisRel;
+            float axisLen = axisCam.magnitude;
+            if (swingKeep < 0.999f && axisLen > 1e-5f)
+            {
+                axisCam /= axisLen;
+                Quaternion relNow = Quaternion.Inverse(cr) * wr;
+                Quaternion added = relNow * Quaternion.Inverse(link.rotRel);
+                if (added.w < 0f) added = new Quaternion(-added.x, -added.y, -added.z, -added.w);
+                float along = added.x * axisCam.x + added.y * axisCam.y + added.z * axisCam.z;
+                var twist = new Quaternion(axisCam.x * along, axisCam.y * along, axisCam.z * along, added.w);
+                float twistLen = Mathf.Sqrt(twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w);
+                if (twistLen > 1e-6f)
+                {
+                    float k = 1f / twistLen;
+                    twist = new Quaternion(twist.x * k, twist.y * k, twist.z * k, twist.w * k);
+                    Quaternion swing = added * Quaternion.Inverse(twist);
+                    link.lastSwingDeg = Quaternion.Angle(Quaternion.identity, swing);
+                    link.lastTwistDeg = Quaternion.Angle(Quaternion.identity, twist);
+                    Quaternion kept = Quaternion.Slerp(Quaternion.identity, swing, swingKeep) * twist;
+                    Quaternion target = cr * (kept * link.rotRel);
+                    wr = Quaternion.Slerp(wr, target, w);
+                    _weaponHandle.SetRotation(stream, wr);
+                }
+            }
+
+            Vector3 now = wp + wr * link.pivotLocal;
+            Vector3 want = cp + cr * link.pivotRel;
+            Vector3 d = want - now;
+
+            // Motion along the bore does not move the sight off the line of sight: leave it (the kick toward the eye).
+            Vector3 axis = cr * link.axisRel;
+            float len = axis.magnitude;
+            if (len > 1e-5f)
+            {
+                axis /= len;
+                d -= axis * (Vector3.Dot(d, axis) * Mathf.Clamp01(link.axialKeep));
+            }
+
+            _weaponHandle.SetPosition(stream, wp + d * w);
+            link.lastCorrection = d;
+            link.lastWeight = w;
+        }
+
+        public void ProcessRootMotion(AnimationStream stream)
+        {
+        }
+
+        public void Initialize(LayerJobData jobData, FPSAnimatorLayerSettings settings)
+        {
+            _settings = (SightPivotApplySettings) settings;
+            _link = _settings.link;
+            _jobData = jobData;
+            _bound = false;
+            _easedWeight = 0f;
+            if (jobData.rigComponent == null || jobData.animator == null || jobData.inputController == null) return;
+
+            var weaponIkBone = jobData.rigComponent.GetRigTransform(_settings.weaponIkBone);
+            var aimTarget = jobData.rigComponent.GetRigTransform(_settings.aimTargetBone);
+            if (weaponIkBone == null || aimTarget == null) return;
+
+            _weaponHandle = jobData.animator.BindStreamTransform(weaponIkBone);
+            _aimHandle = jobData.animator.BindStreamTransform(aimTarget);
+            _aimingWeightIndex = jobData.inputController.GetPropertyIndex(FPSANames.AimingWeight);
+            _bound = true;
+        }
+
+        public AnimationScriptPlayable CreatePlayable(PlayableGraph graph)
+        {
+            return AnimationScriptPlayable.Create(graph, this);
+        }
+
+        public FPSAnimatorLayerSettings GetSettingAsset()
+        {
+            return _settings;
+        }
+
+        public void OnLayerLinked(FPSAnimatorLayerSettings newSettings)
+        {
+        }
+
+        public void UpdateEntity(FPSAnimatorEntity newEntity)
+        {
+        }
+
+        public void OnPreGameThreadUpdate()
+        {
+        }
+
+        public void UpdatePlayableJobData(AnimationScriptPlayable playable, float weight)
+        {
+            // Main thread, after the ADS layer of the same pass wrote this frame's AimingWeight (layers update in list order).
+            float eased = 0f;
+            if (_bound)
+            {
+                float aw = Mathf.Clamp01(_jobData.inputController.GetValue<float>(_aimingWeightIndex));
+                var ads = _link != null ? _link.ads : null;
+                eased = ads != null ? KCurves.Ease(0f, 1f, aw, ads.aimingEaseMode) : aw;
+            }
+
+            _easedWeight = eased;
+            _jobData.weight = weight;
+            playable.SetJobData(this);
+        }
+
+        public void LateUpdate()
+        {
+        }
+
+        public void Destroy()
+        {
+        }
+    }
+}

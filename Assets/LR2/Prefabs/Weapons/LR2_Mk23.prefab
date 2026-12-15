@@ -525,6 +525,16 @@ MonoBehaviour:
   gateWallTuckInAds: 1
   adsWalkBobScale: 0.08
   adsSwayScale: 0.05
+  sightPivot: 1
+  sightPivotStrength: 1
+  ironSightPivotDistance: 0.07
+  ironSwingKeep: 0.04
+  reflexSwingKeep: 0.6
+  scopeSwingKeep: 0
+  adsPivotSwayScale: 0.3
+  adsPivotWalkBobScalar: 0.1
+  adsCameraShakeScale: 0.03
+  adsCameraShakeRollScale: 1
   primaryBodyRenderer: {fileID: 0}
   ironSightsMesh: {fileID: 0}
   scopedNoIronsMesh: {fileID: 0}

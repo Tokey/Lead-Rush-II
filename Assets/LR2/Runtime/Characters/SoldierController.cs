@@ -50,8 +50,17 @@ namespace LR2.Characters
         [SerializeField, Range(0f, 1f)] private float stanceMotionScale = 0.35f;
         [Tooltip("Size of the weapon's stop lurch at the end of a run, crouch-walk or slide (1 = demo asset, 9 deg roll).")]
         [SerializeField, Range(0f, 1f)] private float stopMotionScale = 0.45f;
-        [Tooltip("Size of the jump / landing motion (1 = demo asset).")]
-        [SerializeField, Range(0f, 1f)] private float jumpMotionScale = 0.7f;
+        // 12-15 (user: "jump anim too much"): IKMotion_Jump plays on take-off and again on landing. At 0.7 of the demo asset
+        // one hop pitched the gun 4.3 deg, rolled it 6.5 deg and dropped it 3.5 cm, twice, each over a full second (the jump
+        // itself lasts 0.61 s). Each part has its own share now and the motion is over before the soldier lands.
+        [Tooltip("Jump / landing motion of the gun: share of the demo asset's pitch (6.1 deg at 1).")]
+        [SerializeField, Range(0f, 1f)] private float jumpMotionPitchScale = 0.33f;
+        [Tooltip("Jump / landing motion of the gun: share of the demo asset's roll (9.3 deg at 1).")]
+        [SerializeField, Range(0f, 1f)] private float jumpMotionRollScale = 0.2f;
+        [Tooltip("Jump / landing motion of the gun: share of the demo asset's travel (5 cm down and 2 cm back at 1).")]
+        [SerializeField, Range(0f, 1f)] private float jumpMotionTravelScale = 0.45f;
+        [Tooltip("Jump / landing motion play rate (demo asset 1 = one second; the jump lasts 0.61 s).")]
+        [SerializeField, Range(0.5f, 3f)] private float jumpMotionPlayRate = 1.6f;
         [Tooltip("Stop lurch play rate (demo asset 0.85; higher = shorter wobble).")]
         [SerializeField, Range(0.5f, 2f)] private float stopMotionPlayRate = 1.1f;
         [Tooltip("How far the slide animation clip may carry the arms and gun (1 = all the way, as before 12-11).")]
@@ -111,6 +120,15 @@ namespace LR2.Characters
         public Vector3 AimDirection { get; private set; }
         public bool IsAiming => _isAiming;
         public float AimBlend { get; private set; }
+        /// <summary>B233: the eased ADS value of the gun in hand (the pose of the sight), or AimBlend when there is no firearm.</summary>
+        public float AimEased
+        {
+            get
+            {
+                var gun = ActiveFirearm;
+                return gun != null ? gun.AdsEased : AimBlend;
+            }
+        }
         public bool IsSprinting => Movement != null && Movement.State == SoldierMoveState.Sprinting;
         public bool IsCrouching => Movement != null && Movement.Stance == SoldierStance.Crouching;
         public bool IsProning => Movement != null && Movement.Stance == SoldierStance.Prone;
@@ -198,6 +216,13 @@ namespace LR2.Characters
         // B136: Kinemation demo features
         private bool _editingAttachments;
         private bool _introInspecting;
+        // B233 (12-15): the countdown pose is two clips, C_Rifle_InspectStart (1.9 s) and C_Rifle_InspectEnd (3.63 s, left at
+        // 80 % with a 0.2 s blend). Both are played so that the gun is back at the hip when the match begins.
+        public const float IntroInspectStartSeconds = 1.9f;
+        public const float IntroInspectEndSeconds = 3.1f;
+        private float _introTailUntil = -1f;   // the return clip is still playing until then
+        private float _introSpeed = 1f;
+        private bool _introSpeedOn;
         private bool _throwing, _grenadeReleased;
         private float _throwStart, _throwEnd, _throwRelease;
         private int _grenadesLeft;
@@ -226,6 +251,7 @@ namespace LR2.Characters
         private static readonly int ProneWeightHash = Animator.StringToHash("ProneWeight");
         private static readonly int InspectStartHash = Animator.StringToHash("AdditiveIK.InspectStart");
         private static readonly int InspectEndHash = Animator.StringToHash("AdditiveIK.InspectEnd");
+        private static readonly int InspectEmptyHash = Animator.StringToHash("AdditiveIK.Empty");
         // prone tree / transitions of the humanoid driver and of the generic robot (B136)
         private static readonly int[] ProneMotionHashes =
         {
@@ -854,12 +880,14 @@ namespace LR2.Characters
             if (item == null) return;
 
             // B218: any player combat or swap input cancels countdown intro inspect immediately with zero delay.
-            if (_introInspecting)
+            // B233: also while the return clip is still playing, and the pose is dropped (not played out for 3 s).
+            if (_introInspecting || Time.time < _introTailUntil)
             {
                 bool cancelIntro = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade ||
                                    busySwitch || _input.weaponSlot >= 0 || _input.nextWeapon;
-                if (cancelIntro) SetIntroInspect(false, 0.12f);
+                if (cancelIntro) StopIntroInspect(0.12f);
             }
+            else if (_introSpeedOn) RestoreIntroSpeed();
 
             // B136: attachment editing (Kinemation's inspect pose: I to enter, then 1 barrel / 2 grip / 3 sight)
             if (_input.inspect) SetAttachmentEditing(!_editingAttachments);
@@ -1022,14 +1050,20 @@ namespace LR2.Characters
             if (on)
             {
                 _introInspecting = false;
+                _introTailUntil = -1f;
+                RestoreIntroSpeed();
                 if (_isAiming) SetAim(false);
                 ReleaseTrigger();
             }
             if (hasState) Animator.CrossFade(hash, on ? 0.2f : 0.3f, _inspectLayer);
         }
 
-        /// <summary>B218: plays/ends Kinemation's inspect pose during the match countdown without gating ADS or firing.</summary>
-        public bool SetIntroInspect(bool on, float blendDuration = -1f)
+        /// <summary>
+        /// B218: plays/ends Kinemation's inspect pose during the match countdown without gating ADS or firing.
+        /// B233: <paramref name="speed"/> plays both clips faster, so the whole pose fits a short countdown (the animator's speed
+        /// is raised until the pose is over; the soldier only stands during a countdown).
+        /// </summary>
+        public bool SetIntroInspect(bool on, float blendDuration = -1f, float speed = 1f)
         {
             if (Animator == null) return false;
             if (on)
@@ -1041,8 +1075,15 @@ namespace LR2.Characters
                 bool hasState = _inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectStartHash);
                 if (!hasState) return false;
                 _introInspecting = true;
+                _introTailUntil = -1f;
                 if (_isAiming) SetAim(false);
                 ReleaseTrigger();
+                _introSpeed = Mathf.Clamp(speed, 1f, 2f);
+                if (_introSpeed > 1.001f)
+                {
+                    Animator.speed = _introSpeed;
+                    _introSpeedOn = true;
+                }
                 Animator.CrossFade(InspectStartHash, blendDuration >= 0f ? blendDuration : 0.22f, _inspectLayer);
                 return true;
             }
@@ -1053,9 +1094,39 @@ namespace LR2.Characters
             {
                 if (_inspectLayer == -2) _inspectLayer = Animator.GetLayerIndex("AdditiveIK");
                 if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEndHash))
+                {
                     Animator.CrossFade(InspectEndHash, blendDuration >= 0f ? blendDuration : 0.25f, _inspectLayer);
+                    _introTailUntil = Time.time + IntroInspectEndSeconds / _introSpeed + 0.15f;
+                }
             }
+            if (_introTailUntil < 0f) RestoreIntroSpeed();
             return true;
+        }
+
+        /// <summary>
+        /// B233: ends the countdown pose at once (the player gave an input, switched weapon, or the match began). The layer blends
+        /// to empty in <paramref name="blend"/> seconds. The return clip takes 3 s, and it used to keep playing on top of aiming
+        /// and firing.
+        /// </summary>
+        public void StopIntroInspect(float blend = 0.12f)
+        {
+            bool tail = Time.time < _introTailUntil;
+            bool was = _introInspecting || tail;
+            _introInspecting = false;
+            _introTailUntil = -1f;
+            RestoreIntroSpeed();
+            if (!was || _editingAttachments || Animator == null) return;
+            if (_inspectLayer == -2) _inspectLayer = Animator.GetLayerIndex("AdditiveIK");
+            if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
+                Animator.CrossFadeInFixedTime(InspectEmptyHash, Mathf.Max(0.02f, blend), _inspectLayer);
+        }
+
+        private void RestoreIntroSpeed()
+        {
+            if (!_introSpeedOn) return;
+            _introSpeedOn = false;
+            _introSpeed = 1f;
+            if (Animator != null) Animator.speed = 1f;
         }
 
         private void TryThrowGrenade()
@@ -1169,7 +1240,7 @@ namespace LR2.Characters
             if (index == _activeIndex || index < 0 || index >= _items.Count || _switching || _throwing) return;
             if (Time.time - _lastSwitchTime < weaponSwapCooldown) return;
             SetAttachmentEditing(false);
-            SetIntroInspect(false, 0.12f);
+            StopIntroInspect(0.12f);
             _lastSwitchTime = Time.time;
             if (_isAiming) SetAim(false);
             if (_firePressed)
@@ -1194,7 +1265,7 @@ namespace LR2.Characters
 
         private void EquipImmediate(int index)
         {
-            if (_introInspecting) SetIntroInspect(false, 0.1f);
+            if (_introInspecting || Time.time < _introTailUntil) StopIntroInspect(0.1f);
             if (_items.Count == 0) return;
             index = Mathf.Clamp(index, 0, _items.Count - 1);
             for (int i = 0; i < _items.Count; i++)
@@ -1245,7 +1316,15 @@ namespace LR2.Characters
             float k = 1f;
             if (shared == settings.crouchingMotion) k = stanceMotionScale;
             else if (shared == settings.stopMotion) { k = stopMotionScale; own.playRate = stopMotionPlayRate; }
-            else if (shared == settings.jumpingMotion) k = jumpMotionScale;
+            else if (shared == settings.jumpingMotion)
+            {
+                // rotation curves: x = pitch, z = roll (measured 12-15: 6.13 and 9.3 deg peaks on the demo asset)
+                ScaleCurves(jumpMotionPitchScale, own.rotationCurves.x);
+                ScaleCurves(jumpMotionRollScale, own.rotationCurves.y, own.rotationCurves.z);
+                ScaleCurves(jumpMotionTravelScale, own.translationCurves.x, own.translationCurves.y, own.translationCurves.z);
+                own.playRate = jumpMotionPlayRate;
+                return own;
+            }
             if (k < 0.999f) ScaleMotion(own, k, k);
             return own;
         }

@@ -101,6 +101,13 @@ namespace LR2.Game
         private string[] _shuffledCallsigns;
         private bool _introInspectStarted;
         private bool _introInspectEnded;
+        private float _introInspectSpeed = 1f;
+        // B233 (12-15, user: "idle anim mismatched with 3..2 1 ... starts a bit late, breaks up"). The pose is 5 s of animation
+        // (1.9 s up, 3.1 s back). It used to start at 3 s left and its return began 0.35 s before the match, so 2.7 s of it
+        // played on into the match. Now the whole pose ends IntroFinishMargin before the match begins: it starts when 5 s are
+        // left, or at once and faster when the countdown is shorter; a countdown too short for IntroMaxSpeed has no pose.
+        private const float IntroFinishMargin = 0.08f;
+        private const float IntroMaxSpeed = 1.75f;
         private bool ShouldPlayCountdownInspect()
         {
             // Review fix (12-14): the shared list also covers the QA bot, media captures and the other scripted runs.
@@ -159,6 +166,7 @@ namespace LR2.Game
             AimLabNewPersonalBest = false;
             _introInspectStarted = false;
             _introInspectEnded = false;
+            _introInspectSpeed = 1f;
             SetControls(false);
             SetState(Settings.countdownSeconds > 0f ? MatchState.Countdown : MatchState.Playing);
             if (State == MatchState.Playing) SetControls(true);
@@ -171,16 +179,24 @@ namespace LR2.Game
             {
                 case MatchState.Countdown:
                     CountdownRemaining -= Time.deltaTime;
-                    float inspectStartAt = Mathf.Min(Settings.countdownSeconds - 0.25f, 3.0f);
-                    if (!_introInspectStarted && !_introInspectEnded &&
-                        CountdownRemaining <= inspectStartAt && CountdownRemaining > 0.55f &&
-                        ShouldPlayCountdownInspect())
+                    if (!_introInspectStarted && !_introInspectEnded && ShouldPlayCountdownInspect())
                     {
-                        var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
-                        if (sc != null && sc.IsInitialized && sc.SetIntroInspect(true))
-                            _introInspectStarted = true;
+                        float need = SoldierController.IntroInspectStartSeconds + SoldierController.IntroInspectEndSeconds;
+                        float window = CountdownRemaining - IntroFinishMargin;
+                        if (window < need / IntroMaxSpeed) _introInspectEnded = true; // too short to fit: no pose in this countdown
+                        else if (window <= need)
+                        {
+                            var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
+                            float speed = Mathf.Clamp(need / window, 1f, IntroMaxSpeed);
+                            if (sc != null && sc.IsInitialized && sc.SetIntroInspect(true, -1f, speed))
+                            {
+                                _introInspectStarted = true;
+                                _introInspectSpeed = speed;
+                            }
+                        }
                     }
-                    if (_introInspectStarted && !_introInspectEnded && CountdownRemaining <= 0.35f)
+                    if (_introInspectStarted && !_introInspectEnded &&
+                        CountdownRemaining <= SoldierController.IntroInspectEndSeconds / _introInspectSpeed + IntroFinishMargin)
                     {
                         var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
                         if (sc != null) sc.SetIntroInspect(false, 0.25f);
@@ -196,10 +212,11 @@ namespace LR2.Game
                     if (CountdownRemaining <= 0f)
                     {
                         CountdownRemaining = 0f;
-                        if (_introInspectStarted && !_introInspectEnded)
+                        if (_introInspectStarted)
                         {
+                            // whatever is left of the pose is dropped when the match begins
                             var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
-                            if (sc != null) sc.SetIntroInspect(false, 0.12f);
+                            if (sc != null) sc.StopIntroInspect(0.12f);
                             _introInspectEnded = true;
                         }
                         SetControls(true);
@@ -1084,10 +1101,10 @@ namespace LR2.Game
                 if (AimLabNewPersonalBest) PlayerPrefs.Save();
             }
 
-            if (_introInspectStarted && !_introInspectEnded)
+            if (_introInspectStarted)
             {
                 var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
-                if (sc != null) sc.SetIntroInspect(false, 0.12f);
+                if (sc != null) sc.StopIntroInspect(0.12f);
                 _introInspectEnded = true;
             }
             SetControls(false);

@@ -51,6 +51,9 @@ namespace LR2.Characters
 
         [Header("Impacts")]
         [SerializeField] private float landingKick = 0.09f;
+        [Tooltip("The same for the player. 0.09 dropped the camera about 10 cm on the landing of a plain jump, which also threw the " +
+                 "gun up in the view by that much. Bots keep landingKick: this rig moves their camera, and that is their bullet origin.")]
+        [SerializeField] private float playerLandingKick = 0.013f;
         [SerializeField] private float damageShake = 3.2f;
 
         private SoldierController _soldier;
@@ -86,7 +89,8 @@ namespace LR2.Characters
             if (_health != null) _health.Damaged -= OnDamaged;
         }
 
-        private void OnLanded(float speed) => _impactVel -= Mathf.Clamp(speed, 0f, 14f) * landingKick * 6f;
+        private void OnLanded(float speed) =>
+            _impactVel -= Mathf.Clamp(speed, 0f, 14f) * (_soldier != null && _soldier.IsLocalPlayer ? playerLandingKick : landingKick) * 6f;
 
         private void OnDamaged(DamageInfo info) => _shake = Mathf.Min(1.6f, _shake + info.amount / 26f);
 
@@ -110,9 +114,22 @@ namespace LR2.Characters
             if (rawDt <= 0f) return;
             // Clamp + sub-step stiff springs so low-FPS 8-bot Spectate frames / hitches never blow up ViewCamera pitch/roll or produce NaN.
             float dt = Mathf.Min(rawDt, 0.05f);
-            float adsT = Mathf.SmoothStep(0f, 1f, _soldier.AimBlend);
-            float k = intensity * LR2Settings.BodycamMotion * (1f - adsT);
-            if (_soldier.AimBlend >= FullAdsBlend) k = 0f;
+            // B233, player only: fade with the eased ADS value (the sight's own curve). The linear AimBlend through a
+            // SmoothStep left 78 % of the camera offsets alive when the sight was already half in, so the sight swam while it
+            // arrived. Bots keep the old fade: this rig moves their camera too, and that position is their bullet origin.
+            float adsT;
+            float k;
+            if (_soldier.IsLocalPlayer)
+            {
+                adsT = Mathf.Clamp01(_soldier.AimEased);
+                k = intensity * LR2Settings.BodycamMotion * (1f - adsT); // reaches 0 with the sight; MinStrength cuts the tail
+            }
+            else
+            {
+                adsT = Mathf.SmoothStep(0f, 1f, _soldier.AimBlend);
+                k = intensity * LR2Settings.BodycamMotion * (1f - adsT);
+                if (_soldier.AimBlend >= FullAdsBlend) k = 0f;
+            }
             if (k <= MinStrength) return;
 
             var move = _soldier.Movement;

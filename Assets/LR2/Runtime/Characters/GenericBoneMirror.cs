@@ -69,6 +69,7 @@ namespace LR2.Characters
         private Transform _vChest;
         private AimedBone[] _aimedBones;
         private Palm _leftPalm, _rightPalm;
+        private JumpViewDamper _jumpDamper;
 
         public GameObject VisualRoot => visualRoot;
         public Transform VisualHips => visualHips;
@@ -151,6 +152,13 @@ namespace LR2.Characters
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
 
+            // B233: the local player's jump damper (it runs earlier in LateUpdate and moves the driver's hips)
+            if (_jumpDamper == null && _soldier != null && _soldier.IsLocalPlayer)
+            {
+                _jumpDamper = gameObject.AddComponent<JumpViewDamper>();
+                _jumpDamper.Configure(_soldier, driverHips);
+            }
+
             visualHips.position = driverHips.position;
             int count = Mathf.Min(driverBones.Length, Mathf.Min(visualBones.Length, bindOffsets.Length));
             for (int i = 0; i < count; i++)
@@ -208,11 +216,13 @@ namespace LR2.Characters
                 b.visual.rotation = Quaternion.FromToRotation(have, want) * b.visual.rotation;
             }
 
-            // Feet go onto the robot's feet in world space (no foot sliding from the different leg lengths).
+            // Feet go onto the robot's feet in world space (no foot sliding from the different leg lengths). The jump damper
+            // moved the whole robot; the feet stay where the animation put them, so the legs take up the difference.
+            Vector3 feetBack = _jumpDamper != null ? _jumpDamper.Shift : Vector3.zero;
             if (dLFoot != null && vLThigh != null && vLShin != null && vLFoot != null)
-                RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position, dLFoot.rotation * lFootBindOffset, 1f);
+                RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position - feetBack, dLFoot.rotation * lFootBindOffset, 1f);
             if (dRFoot != null && vRThigh != null && vRShin != null && vRFoot != null)
-                RetargetProxy.Solve(vRThigh, vRShin, vRFoot, dRFoot.position, dRFoot.rotation * rFootBindOffset, 1f);
+                RetargetProxy.Solve(vRThigh, vRShin, vRFoot, dRFoot.position - feetBack, dRFoot.rotation * rFootBindOffset, 1f);
         }
 
         /// <summary>Every finger bone, ordered so parents come first.</summary>
