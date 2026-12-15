@@ -55,7 +55,7 @@ The build reads, on every run:
 
 A new bench run or a new ledger row therefore appears on the page with the next build. `Tools/hli3/readme_update.py`, which runs after every HLI iteration, calls the build as its last step.
 
-The build reports unknown facts, glossary keys without an entry, links to missing files, and sentences that break the writing rules of the project (`Tools/clay_style.py`).
+The build reports unknown facts, glossary keys without an entry, links to missing files, and glossary entries whose `tab` is not an id of the page, and sentences that break the writing rules of the project (the `lint` function in `Tools/build_hub.py`).
 
 ## Check
 
@@ -82,4 +82,4 @@ One file serves both places. Outside a Claude viewer the guide has no chatbot: i
 
 ## Review record
 
-The page was reviewed in three rounds before its first publish (coverage, facts, layout). The notes are in [`../AI_Collaboration/specs/B210_hub_review.md`](../AI_Collaboration/specs/B210_hub_review.md).
+The page was reviewed in three rounds before its first publish (coverage, facts, layout), and then by a second agent (Gemini, 12-14), whose 27 findings were checked against the code and fixed as round 4. The notes are in [`../AI_Collaboration/specs/B210_hub_review.md`](../AI_Collaboration/specs/B210_hub_review.md).

@@ -707,7 +707,7 @@ Related pages:
 - [PROMPTS.md](PROMPTS.md): every prompt.
 
 **Cite as:** *Lead Rush II decision-provenance dataset (2026). Who decided what: human and AI decisions in a five-day multi-agent game
-build. https://github.com/Tokey/Lead-Rush-2/tree/main/Docs/AI_Collaboration*
+build. https://github.com/Tokey/Lead-Rush-II/tree/main/Docs/AI_Collaboration*
 
 ---
 

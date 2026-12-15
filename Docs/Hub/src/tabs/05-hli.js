@@ -87,7 +87,7 @@
       LR.clear(detail); detail.appendChild(h('h5', { text: 'Step ' + (i + 1) + ': ' + steps[i][0] })); steps[i][2]().forEach(function (n) { detail.appendChild(n); });
     }
     var list = h('div', { class: 'pipeline' }, steps.map(function (s, i) {
-      var b = h('button', { type: 'button', class: 'pstep', 'aria-pressed': 'false', onclick: function () { pick(i); } }, h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'b' }, h('b', { text: s[0] }), h('span', { text: s[1] })));
+      var b = h('button', { type: 'button', class: 'pstep', 'aria-pressed': 'false', onclick: function () { ctx.touch(); pick(i); } }, h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'b' }, h('b', { text: s[0] }), h('span', { text: s[1] })));
       btns.push(b); return b;
     }));
     ctx.stage.appendChild(h('div', { class: 'two' }, list, detail));

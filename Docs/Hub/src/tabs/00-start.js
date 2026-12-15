@@ -96,6 +96,7 @@
       ['Data/Logs/', 0, 'Recorded matches. Recordings of the player are ignored by git and stay on the machine of the developer.', 'The game', 'data'],
       ['Docs/Research/', 0, 'The method of the index, the record of every bench, the columns of the recordings, and the replay studio.', 'The agents', 'hli'],
       ['Docs/AI_Collaboration/', 0, 'The study of the collaboration: protocol, research log, ledgers as CSV files, analysis scripts and figures.', 'The agents and the analysis scripts', 'agents'],
+      ['Docs/Presentation/', 0, 'A deck of 57 slides for a talk of one hour, as a web page and as a PowerPoint file, with an appendix of the numbers behind the slides. The slides are from 12-02 and quote version 2 of the index.', 'Tools/build_presentation.py', 'start'],
       ['Docs/Hub/src/', 0, 'The sources of this page: one HTML file and one script per zone, the glossaries, the style sheets.', 'Claude', 'start'],
       ['Tools/', 0, 'Scripts outside Unity: the bench and scoring of the index, the checker of recordings, the map fingerprint comparison, and the builder of this page.', 'The agents', 'qa'],
       ['THIRD_PARTY_ASSETS.md', 0, 'The packages that are not in the repository, with their folders, and the licences of the fonts and skies that are.', 'The agents', 'start']

@@ -31,7 +31,7 @@
       det.appendChild(h('div', { class: 'wire', text: f[5] })); det.appendChild(h('p', { class: 'cap', text: 'Sample with made-up values and a selection of the columns.' }));
     }
     FILES.forEach(function (f, i) {
-      var b = h('button', { type: 'button', class: 'pstep', style: 'text-align:left;cursor:pointer;box-sizing:border-box;width:calc(100% - ' + (f[1] * 14) + 'px);margin-left:' + (f[1] * 14) + 'px', onclick: function () { s.i = i; show(); } },
+      var b = h('button', { type: 'button', class: 'pstep', style: 'text-align:left;cursor:pointer;box-sizing:border-box;width:calc(100% - ' + (f[1] * 14) + 'px);margin-left:' + (f[1] * 14) + 'px', onclick: function () { ctx.touch(); s.i = i; show(); } },
         h('span', { class: 'n', text: f[1] === 0 ? 'D' : f[1] === 1 ? 'S' : 'M' }), h('span', { class: 'b' }, h('b', { text: f[0], style: 'font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere' }), h('span', { text: f[2] })));
       btns.push(b); list.appendChild(b);
     });

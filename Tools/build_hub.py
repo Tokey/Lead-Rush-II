@@ -196,6 +196,30 @@ def load_ledgers():
 
 
 # ----------------------------------------------------------------------------------------------------------- game data
+def default_barrel(stem):
+    """Name of the barrel attachment a gun spawns with: the first entry of barrelAttachments in its prefab ('' if none)."""
+    p = ROOT / "Assets/LR2/Prefabs/Weapons" / ("LR2_" + stem[3:] + ".prefab")
+    if not p.exists():
+        return ""
+    t = read(p)
+    m = re.search(r"^[ \t]*barrelAttachments:[ \t]*\n[ \t]*attachments:[ \t]*\n[ \t]*-[ \t]*\{fileID:[ \t]*(-?\d+)\}", t, re.M)
+    if not m:
+        return ""
+
+    def block(fid, cls=r"\d+"):
+        b = re.search(r"^--- !u!" + cls + r" &" + fid + r"\b.*?(?=^--- !u!|\Z)", t, re.M | re.S)
+        return b.group(0) if b else ""
+
+    go = re.search(r"m_GameObject:[ \t]*\{fileID:[ \t]*(-?\d+)\}", block(m.group(1)))
+    nm = re.search(r"^[ \t]*m_Name:[ \t]*(\S.*)$", block(go.group(1), "1") if go else "", re.M)
+    return nm.group(1).strip() if nm else ""
+
+
+def fits_suppressor(name):  # the same test as LR2Firearm.RefreshSuppressor
+    n = name.lower()
+    return bool(n) and not n.startswith("empty") and ("suppress" in n or "supperss" in n or "silenc" in n)
+
+
 def load_weapons():
     out = []
     for f in sorted((ROOT / "Assets/LR2/Data/Weapons").glob("WD_*.asset")):
@@ -212,7 +236,7 @@ def load_weapons():
                     "lower": num("lowerTorsoMultiplier"), "limb": num("limbMultiplier"), "ads": num("adsTime"), "s2f": num("sprintToFireTime"),
                     "reload": num("reloadTime"), "reloadEmpty": num("emptyReloadTime"), "hip": num("hipSpread"), "adsSpread": num("adsSpread"),
                     "range": num("effectiveRange"), "auto": num("allowAuto"), "pellets": num("pellets"), "suppressed": num("suppressed"),
-                    "wclass": num("weaponClass"), "kickX": None})
+                    "wclass": num("weaponClass"), "barrel": default_barrel(f.stem), "suppDefault": fits_suppressor(default_barrel(f.stem))})
     return out
 
 
@@ -343,6 +367,8 @@ KB_DOCS = [  # (path, kind): kind "doc" = living document, "hist" = dated record
     ("Docs/AI_Collaboration/README.md", "doc"), ("Docs/AI_Collaboration/PROTOCOL.md", "doc"), ("Docs/AI_Collaboration/QA_PROCESS.md", "doc"),
     ("Docs/AI_Collaboration/CONTINUITY.md", "doc"), ("Docs/AI_Collaboration/LLM_BOT_STUDY.md", "hist"),
     ("Docs/AI_Collaboration/DECISION_PROVENANCE.md", "doc"), ("Docs/AI_Collaboration/RESEARCH_LOG.md", "hist"),
+    ("Docs/AI_Collaboration/ARTIFACTS.md", "doc"), ("Docs/AI_Collaboration/PROMPTS.md", "hist"), ("Docs/AI_Collaboration/FEATURES_TABLE.md", "hist"),
+    ("Docs/LR2_HumanBot_Research_Spec.md", "doc"), ("Docs/Presentation/README.md", "doc"), ("Docs/Presentation/APPENDIX_DATA.md", "doc"),
     ("Docs/AI_Collaboration/data/README.md", "doc"), ("Docs/AI_Collaboration/figures/summary.md", "doc"),
     ("Docs/AI_Collaboration/figures/energy_water_summary.md", "doc"), ("Docs/AI_Collaboration/figures/token_summary.md", "doc"),
     ("Docs/AI_Collaboration/figures/score_breakdown.md", "doc"), ("Docs/AI_Collaboration/figures/qa_summary.md", "doc"),
@@ -351,6 +377,10 @@ KB_DOCS = [  # (path, kind): kind "doc" = living document, "hist" = dated record
     ("Docs/Updates/2026-11-19.md", "hist"), ("Docs/Updates/2026-11-20.md", "hist"), ("Docs/Updates/2026-11-22.md", "hist"),
     ("Docs/Updates/2026-11-23.md", "hist"), ("Docs/Updates/2026-11-24.md", "hist"), ("Docs/Updates/2026-11-29.md", "hist"),
 ]
+
+
+# the five artifacts that the one page replaced (Docs/AI_Collaboration/ARTIFACTS.md)
+DEAD_ARTIFACT = re.compile(r"(?:https?://)?claude\.ai/artifact/(?:HhDwuywk5baY69hsUqXs9P|A9w3NHWzNKcb5VJghzQhrg|N4m8D7u9hSv2Zjmvd1YkHs|Mj3oVBaf6NpdgRJSsxicPo|NrTa76HJCAAFzydVUuD2Zo)")
 
 
 def clean_md(t):
@@ -467,7 +497,14 @@ def main():
                             "reload": nice(w["reload"]) + " / " + nice(w["reloadEmpty"])} for w in data["weapons"]},
     })
 
+    supp = [w["name"] for w in data["weapons"] if w["suppDefault"] or w["suppressed"]]
+    missing_prefabs = [w["id"] for w in data["weapons"] if not (ROOT / "Assets/LR2/Prefabs/Weapons" / ("LR2_" + w["id"][3:] + ".prefab")).exists()]
+    facts["w.suppDefault"] = (", ".join(supp[:-1]) + " and " + supp[-1]) if len(supp) > 1 else (supp[0] if supp else "none")
+    facts["w.suppN"] = str(len(supp))
+
     builder = Builder(facts, glossary)
+    for wid in missing_prefabs:
+        builder.problems.append(f"weapon prefab for {wid} is missing: the suppressor fact cannot be read")
     zones, js_parts = [], [read(SRC / "js/00-core.js"), read(SRC / "js/10-ride.js")]
     for f in sorted((SRC / "tabs").glob("*.html")):
         raw = read(f)
@@ -498,7 +535,9 @@ def main():
     digest = read(SRC / "digest.md") if (SRC / "digest.md").exists() else ""
     for path, kind in KB_DOCS:
         if (ROOT / path).exists():
-            kb += chunk_md(path, kind)
+            for c in chunk_md(path, kind):  # dated records keep their text; the copy in the knowledge base must not offer dead links
+                c["x"] = DEAD_ARTIFACT.sub("a Claude artifact that was deleted on 2026-12-14", c["x"])
+                kb.append(c)
         else:
             builder.problems.append(f"knowledge base: missing {path}")
     kb_obj = {"digest": builder.expand(digest, "digest.md"), "built": data["build"]["date"], "chunks": kb}
@@ -540,6 +579,9 @@ def main():
     for r, c in Counter(ids).items():
         if c > 1:
             builder.problems.append(f"duplicate id '{r}'")
+    for k, g in glossary.items():
+        if g.get("tab") and g["tab"] not in ids:
+            builder.problems.append(f"glossary key '{k}': tab '{g['tab']}' is not the id of a zone or a section")
     out_html = page(True)
     for left in re.findall(r"\{\{[^}]*\}\}|\[\[[^\]]*\]\]", strip_tags(zhtml))[:10]:
         builder.problems.append(f"macro left in the page: {left}")

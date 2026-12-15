@@ -87,6 +87,11 @@
 <tr><td>How is the game tested</td><td>((Docs/AI_Collaboration/QA_PROCESS.md|QA_PROCESS.md))</td></tr>
 <tr><td>How does the lighting work</td><td>((Docs/LIGHTING.md|LIGHTING.md))</td></tr>
 <tr><td>What happened when</td><td>((Docs/PROJECT_HISTORY.md|PROJECT_HISTORY.md))</td></tr>
+<tr><td>What did the developer ask for, word for word</td><td>((Docs/AI_Collaboration/PROMPTS.md|PROMPTS.md))</td></tr>
+<tr><td>Where did each feature come from</td><td>((Docs/AI_Collaboration/FEATURES_TABLE.md|FEATURES_TABLE.md)) and ((Docs/AI_Collaboration/DECISION_PROVENANCE.md|DECISION_PROVENANCE.md))</td></tr>
+<tr><td>Which research is behind the human bot</td><td>((Docs/LR2_HumanBot_Research_Spec.md|LR2_HumanBot_Research_Spec.md)) and ((Docs/LR2_Bot_Explainer.md|LR2_Bot_Explainer.md))</td></tr>
+<tr><td>Where are the slides</td><td>((Docs/Presentation/README.md|Presentation/README.md)), with the deck as ((Docs/Presentation/index.html|a web page)) and the numbers behind it in ((Docs/Presentation/APPENDIX_DATA.md|APPENDIX_DATA.md)). The slides are from 12-02 and quote the older index, version 2.</td></tr>
+<tr><td>Which pages and artifacts were published</td><td>((Docs/AI_Collaboration/ARTIFACTS.md|ARTIFACTS.md))</td></tr>
 </tbody></table></div>
 <p class="cap"><b>Table S1.</b> Where to read further. The guide of this page searches all of these documents.</p>
 </div>
@@ -101,7 +106,7 @@
 <div class="cols">
 <div class="note"><b class="k">Working</b>
 <ul>
-<li>The game is playable: 5 modes, 5 maps, bots of 3 types at 6 difficulty settings, and a lobby for experiments.</li>
+<li>The game is playable: 5 modes, 5 maps, bots of 3 types in the lobby (HUMAN in 3 variants, DUMB and LLM) at 5 fixed difficulty levels or an adaptive one, and a lobby for experiments.</li>
 <li>Every match can be recorded: samples, events, flicks, recoil, and a lossless log of every bone of every soldier.</li>
 <li>The fitted bots match the player on the {{hli.nfeat}} measured habits about as well as one match of the player matches another.</li>
 <li>The blind viewing test and the replay studio are built and ship with recordings.</li>
@@ -114,5 +119,5 @@
 <li>The LLM-driven bots work, and they are held back by rate limits and slow answers of the free service tier.</li>
 </ul></div>
 </div>
-<div class="quiz" data-quiz='[{"q":"What does the Human-Likeness Index compare a bot with?","a":["With the average of many players","With the recorded play of one person","With the best bot so far"],"ok":1,"why":"The reference is the developer own recorded matches. Profiles of other players are planned."},{"q":"A ride is marked Toy model. What does that say about its numbers?","a":["They are measured in the project","They are the constants of the game","They illustrate an idea and are not measurements"],"ok":2,"why":"Only rides marked Real data show measured numbers, and rides marked Game rule use the real constants."}]'></div>
+<div class="quiz" data-quiz='[{"q":"What does the Human-Likeness Index compare a bot with?","a":["With the average of many players","With the recorded play of one person","With the best bot so far"],"ok":1,"why":"The reference is the recorded play of the developer. Profiles of other players are planned."},{"q":"A ride is marked Toy model. What does that say about its numbers?","a":["They are measured in the project","They are the constants of the game","They illustrate an idea and are not measurements"],"ok":2,"why":"Only rides marked Real data show measured numbers, and rides marked Game rule use the real constants."}]'></div>
 </section>

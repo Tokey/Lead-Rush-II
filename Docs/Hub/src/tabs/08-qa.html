@@ -53,7 +53,7 @@
 <tr><td>Prop audit</td><td><code>LR2PropAudit.RunBatch</code></td><td>Reads the four combat maps without starting play: geometry that is long but only a few centimetres thick, squashed props, colliders sunk into walls, spawn points where the soldier does not fit.</td><td><code>Logs/LR2_PropAudit/report.txt</code></td></tr>
 <tr><td>Stuck audit</td><td><code>LR2StuckAudit</code></td><td>Walks, drops, jumps and mantles the capsule of a real soldier over the whole map on a 0.4 m lattice and reports traps, wedges, places that need a jump to leave, and leaks out of the world. The <a href="#maps">Maps</a> zone has a ride on it.</td><td>A list of findings per map</td></tr>
 <tr><td>Map fingerprint</td><td><code>LR2MapGameplayFingerprint.DumpBatch</code></td><td>Dumps every collider, spawn point, cover point and the navigation mesh of each map as sorted lines. Two dumps are compared with <code>Tools/map_fingerprint_diff.py</code>, so a visual overhaul cannot silently move what soldiers stand on.</td><td>One text file per map</td></tr>
-<tr><td>HLI bench</td><td><code>Tools/run_hli3_iteration.ps1</code></td><td>Runs matches of bots in the play build, muted, and scores their recordings against the recordings of the player. The <a href="#hli">HLI</a> zone covers it.</td><td>A scored record per iteration</td></tr>
+<tr><td>HLI bench</td><td><code>Tools/run_hli3_iteration.ps1</code></td><td>Runs matches of bots in a separate bench copy of the build, muted, and scores their recordings against the recordings of the player. The <a href="#hli">HLI</a> zone covers it.</td><td>A scored record per iteration</td></tr>
 <tr><td>Web page checks</td><td><code>Tools/hub_check.py</code>, headless Chrome or Edge</td><td>Opens every zone of this page, presses every control of every ride at 1280 px and at 400 px, and fails on any script error or any element wider than the screen.</td><td>Counts per zone and screenshots</td></tr>
 </tbody></table></div>
 <p class="cap"><b>Table Q1.</b> The test tools. All Unity tools start with <code>-executeMethod LR2.EditorTools.&lt;name&gt;</code>. Source: ((Docs/AI_Collaboration/QA_PROCESS.md|QA_PROCESS.md)), ((Docs/TOOLING.md|TOOLING.md)) and the header comments of the tools.</p>
@@ -152,7 +152,7 @@
 <p>The measure "caught before the developer" counts defects found in review or at the push gate. It rose from 0.4 to 5.3 per 10 tasks when cross-review began, and stands at 3.6 in the long third period.</p>
 </div>
 <figure class="ride" data-ride="qa-protocol" data-basis="data" data-title="Before and after the rules" data-do="Press a period to see its rules and its two rates.">
-<figcaption><b>Figure Q7.</b> Defects per 10 tasks in three protocol periods (<code>figures/protocol_periods.md</code>, from <code>analysis/analyze.py</code>). Escaped defects are weighted by severity: high 1.0, medium 0.6, low 0.3.</figcaption>
+<figcaption><b>Figure Q7.</b> Defects per 10 tasks in three protocol periods (<code>figures/protocol_periods.md</code>, from <code>analysis/analyze.py</code>). Escaped defects are weighted by the confidence with which a defect is attributed to a task: high 1.0, medium 0.6, low 0.3.</figcaption>
 </figure>
 </div>
 </section>

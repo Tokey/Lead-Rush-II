@@ -102,6 +102,7 @@ POST = r"""<script>
       LR.guide.close();
     } else out.notes.push('no guide');
     out.tried = document.querySelectorAll('.ride.tried').length;
+    out.untried = Array.prototype.map.call(document.querySelectorAll('figure.ride:not(.tried)'), function (f) { return f.getAttribute('data-ride'); });
     out.overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? document.documentElement.scrollWidth + ' > ' + document.documentElement.clientWidth : '';
     out.errors = window.__errs.filter(function (e) { return e.indexOf('ResizeObserver loop') < 0; });
     var pre = document.createElement('pre'); pre.id = '__test'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
@@ -155,6 +156,8 @@ def check(exe, html, name, mock, width):
     ok = not out["errors"] and not out["failed"]
     print(f"[{name}] zones {len(out['zones'])} | rides {out['rides']} | controls pressed {out['controls']} | stamped {out.get('tried')} | errors {len(out['errors'])} | failed rides {len(out['failed'])}")
     print(f"   zones: {', '.join(out['zones'])}")
+    if out.get("untried"):
+        print(f"   NOTE rides the check could not try: {', '.join(out['untried'])}")
     print(f"   guide: {out['guide']}")
     print(f"   search: {out.get('search')}")
     if out.get("overflow"):

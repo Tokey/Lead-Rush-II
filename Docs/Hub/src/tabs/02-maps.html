@@ -61,7 +61,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Each map has its own sun: low and warm over the harbour, high and white over the proving ground.</p>
-<p>Until 12-12 the sky was computed (a physical sky with volumetric clouds). The lighting pass <code>B213</code> added photographed skies: four [[HDRI|hdri]] panoramas from Poly Haven under the CC0 licence, one per map, each turned so that the sun in the photograph stands where the map's sun stands (checked to 0.3 deg). A storm closes the sky over the photograph and dims it to 25 %.</p>
+<p>Until 12-12 the sky was computed (a physical sky with volumetric clouds). The lighting pass <code>B213</code> added photographed skies: four [[HDRI|hdri]] panoramas from Poly Haven under the CC0 licence for the five maps and the main menu (Saltworks shares one with the menu, and Blackline shares one with Aim Lab), each turned so that the sun in the photograph stands where the map's sun stands (checked to 0.3 deg). A storm closes the sky over the photograph and dims it to 25 %.</p>
 <p>The same pass added indirect light. Without ray tracing the game uses screen-space global illumination ([[SSGI|ssgi]]). With ray tracing ([[DXR|dxr]]) it traces global illumination, reflections, ambient occlusion and the sun's shadows.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Setting</th><th class="r">Average frame</th><th class="r">Frame rate</th></tr></thead>
@@ -99,7 +99,7 @@
 <p class="plain">The weather changes during a match. Rain, fog and thunder come and go by themselves.</p>
 <p>Five states exist: clear dusk, overcast, drizzle, thunderstorm and fog. A state holds for 70 to 150 s. The next state is drawn at random from the other four and blends in over 30 s. The weather drives the sun, the density and tint of the fog, the exposure, the rain (up to 5,000 particles per second, with a hiss that follows its strength) and lightning of 9,000 lux.</p>
 <p>The weather is part of the look. It does not change the hit detection or what a bot can see, and the HLI bench runs on the same pinned settings in every run.</p>
-<p>Things in the world react to the fight. Destructible props have 90 health and take 2.4 times the damage from explosions. They show damage at 65 % and at 30 % of their health. Explosive props go off with a blast of 5.5 m and 85 damage. Bullet holes are projected onto every surface except water and cloth.</p>
+<p>Things in the world react to the fight. Destructible props have 90 health and take 2.4 times the damage from explosions. They show damage at 65 % and at 30 % of their health. Explosive props go off with a blast of 5.5 m and 85 damage. Bullet holes are projected onto every surface except water and cloth. Since 12-13 a bullet hole stays attached to the thing it hit, also when that thing moves, and fades after 25 s. At most 96 exist at a time. A shattered prop throws chunks from a shared pool of 48, so many props can break in a row without new objects being created (board rows <code>B216</code> and <code>B220</code>).</p>
 </div>
 <figure class="ride" data-ride="maps-weather" data-basis="rule" data-title="A weather cycle, sped up" data-do="Let the weather run 20 times faster, or force a state.">
 <figcaption><b>Figure M6.</b> The weather cycle with the timings of the game: a hold of 70 to 150 s, then a blend of 30 s into a random other state. The picture is a sketch and not a capture of the game. Source: <code>WeatherSystem.cs</code>.</figcaption>

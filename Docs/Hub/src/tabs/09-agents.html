@@ -100,7 +100,7 @@
 <tr><td>Analysis scripts</td><td>Turn the ledgers into every table and figure of this zone: scores, protocol periods, provenance, tokens, electricity and water.</td><td><code>Docs/AI_Collaboration/analysis/*.py</code></td></tr>
 <tr><td>Builder of this page</td><td>Reads the repository and writes this page as one file, then a headless browser presses every control of every ride.</td><td><code>Tools/build_hub.py</code> and <code>Tools/hub_check.py</code></td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table A3.</b> Tools for coordination. Source: ((Docs/TOOLING.md|TOOLING.md)) and ((Docs/AI_Collaboration/CONTINUITY.md|CONTINUITY.md)).</p>
+<p class="cap"><b>Table A2.</b> Tools for coordination. Source: ((Docs/TOOLING.md|TOOLING.md)) and ((Docs/AI_Collaboration/CONTINUITY.md|CONTINUITY.md)).</p>
 </section>
 
 <section class="sec" id="agents-prompts">
@@ -140,9 +140,9 @@
 <p class="plain">The ledgers allow one number per agent and model. It rewards finished tasks, defects found and adopted suggestions. It takes points away for defects that the work of the agent caused, most of all for those that escaped to the developer.</p>
 <details class="exact" open><summary>Exact details: the formula</summary>
 <p><code>score = task credit + 3 · defects found in the work of others + 2 · defects found in own work + 3 · suggestions adopted + 1 · suggestions pending − 2 · escaped defects (weighted) − 1 · defects caught at the push gate − 0.5 · defects found in review</code></p>
-<p>The task credit of one task is 1.0 if it was verified, 0.5 if it is ready for review, and 0 if it was only delivered, is partial or was reopened. It is multiplied by the difficulty band: small 0.75, standard 1.0, hard 1.25. An escaped defect counts 1.0 if its severity is high, 0.6 if medium and 0.3 if low.</p>
+<p>The task credit of one task is 1.0 if it was verified, 0.5 if it is ready for review, and 0 if it was only delivered, is partial or was reopened. It is multiplied by the difficulty band: small 0.75, standard 1.0, hard 1.25. An escaped defect counts 1.0 if it is attributed to the task with high confidence, 0.6 with medium and 0.3 with low confidence. The ledger of defects has no column for severity.</p>
 </details>
-<p>The weights follow a rule that the developer set in a prompt: tools that find new defects and suggest meaningful features should score best. They are a choice of the project and not a law. They say that finding a defect in the work of another agent is worth three finished tasks of standard size, and that one escaped defect of high severity costs two.</p>
+<p>The weights follow a rule that the developer set in a prompt: tools that find new defects and suggest meaningful features should score best. They are a choice of the project and not a law. They say that finding a defect in the work of another agent is worth three finished tasks of standard size, and that one escaped defect attributed with high confidence costs two.</p>
 <p>Claude on <code>claude-opus-5-5</code> has the highest score, 256.9, with 164 task rows. Most of it comes from defects found in review: 63 in the work of others and 25 in its own. Four models have a score below zero: the defects their tasks caused outweigh their credit.</p>
 <p>The score counts rows, and rows differ in size. The next section looks at this.</p>
 </div>
@@ -169,7 +169,7 @@
 <tr><td>Copilot</td><td>39</td><td>35.4</td><td>+0.60</td><td>0.51</td></tr>
 <tr><td>Codex</td><td>21</td><td>18.1</td><td>+0.67</td><td>0.00</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table A2.</b> The score with one equal rule on unbundled items, by tool (<code>figures/unbundled_fair_summary.md</code>). "Per item" is the delivery credit minus the penalties, divided by the items.</p>
+<p class="cap"><b>Table A3.</b> The score with one equal rule on unbundled items, by tool (<code>figures/unbundled_fair_summary.md</code>). "Per item" is the delivery credit minus the penalties, divided by the items.</p>
 <p>The verdict of the audit is mixed. The total favours whoever finds more defects, and review work is counted generously. The rate per item says that the tools deliver work of similar quality. The audit of the row sizes (B222) also found that the result swings by a factor of 2.4 with the unit of counting, so no single chart settles the question.</p>
 </div>
 </div>
@@ -228,7 +228,7 @@
 <p>Five ledgers together make the data set of the collaboration: tasks, defects, prompts, features and suggestions (15 rows, of which 12 were adopted). They are plain CSV files under <code>Docs/AI_Collaboration/data</code>, and the analysis scripts next to them regenerate every table and figure.</p>
 </div>
 <figure class="ride" data-ride="agents-tasks" data-basis="data" data-title="The wall of tasks" data-do="Colour the squares by tool, outcome or kind, then press one.">
-<figcaption><b>Figure A10.</b> All rows of ((Docs/AI_Collaboration/data/tasks.csv|tasks.csv)) in order of time. Work of 2026-12-13 and 2026-12-14 is not yet in the ledger.</figcaption>
+<figcaption><b>Figure A10.</b> All rows of ((Docs/AI_Collaboration/data/tasks.csv|tasks.csv)) in order of time. Work of 2026-12-13 and 2026-12-14 is not yet in the ledger; board row <code>B232</code> tracks the gap.</figcaption>
 </figure>
 </div>
 <div class="quiz" data-quiz='[{"q":"Why are the agents named by tool and not by model?","a":["Tool names are shorter","One tool can run many models, and two tools once ran the same model and both believed they were Claude","The models have no names"],"ok":1,"why":"Rule 1 came from that incident. The model is still recorded next to the tool name on every entry."},{"q":"Who may set a tracker row to VERIFIED?","a":["The agent that built it","Another agent, after reading the change and testing again","Only the developer"],"ok":1,"why":"The builder sets READY FOR REVIEW. Another agent verifies or reopens. Work about feel also needs a playtest by the developer."},{"q":"Which kind of token is by far the most common?","a":["Output written by the models","Fresh input","Old context read again from the cache"],"ok":2,"why":"About 1.6 of 1.75 billion tokens were cache reads, since the whole conversation is sent again on every step."},{"q":"What share of the features was asked for directly in a prompt?","a":["About one third","About two thirds","Nearly all"],"ok":0,"why":"96 of 287 features (33.4 %) came directly from a prompt. The others were designed or started by an agent, or came from defect reports."}]'></div>

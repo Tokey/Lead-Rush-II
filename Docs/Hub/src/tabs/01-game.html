@@ -59,6 +59,18 @@
 <figcaption><b>Figure G1.</b> The capture rule of the rotating flag zone with the constants of the game, seen from above. The bar is the capture progress of the player's team. Source: <code>FlagZoneController.cs</code>, methods <code>ComputeProximitySpeedMultiplier</code> and <code>EvaluateCapture</code>.</figcaption>
 </figure>
 </div>
+<div class="cols">
+<div class="stack">
+<h3>Seeker drones</h3>
+<p class="plain">Small flying drones hunt the nearest soldier and explode next to it. They punish standing still.</p>
+<p>Every mode except Aim Lab starts with seeker drones switched on: at most 2 at a time, and a new one every 30 s. The lobby can switch them off, and the rules allow 1 to 6 drones and 10 to 90 s between them. A drone flies at 4.6 m/s toward the nearest living soldier of any team, sounds an alarm at 8 m, and detonates at 1.3 m with a blast of 3.5 m and up to 75 damage. It has 60 health, and shooting it down is worth 50 points. A new drone prefers a spawn point more than 15 m from every soldier. Source: <code>OrbDrone.cs</code> and <code>MatchSettings.cs</code>.</p>
+</div>
+<div class="stack">
+<h3>Aim Lab in detail</h3>
+<p class="plain">Aim Lab is a shooting booth. The player and one rival bot stand still, side by side, and shoot at the same floating targets.</p>
+<p>The targets are drones that do no harm. Each has 35 health and glides at 2.1 to 3.6 m/s inside a window 18.5 m wide and 3.6 m high in front of the booths. The setting DRONES AT ONCE keeps 1 to 10 of them in the air (5 by default), and a destroyed drone is replaced after 0.15 s. Each drone counts as a kill worth 100 points for the soldier who shot it. 30 drones or 60 s end the match, and equal counts are a draw. The map is locked to the mode, the rival carries the same rifle and scope as the player, and the drones stop when the match ends. The best count and the best rate of drones per minute are saved on the machine. Source: <code>MatchManager.cs</code>, board row <code>B223</code>.</p>
+</div>
+</div>
 </section>
 
 <section class="sec" id="game-guns">
@@ -76,15 +88,16 @@
 </figure>
 </div>
 <div class="tablewrap"><table>
-<thead><tr><th>Gun</th><th>Kind</th><th class="r">Rounds per minute</th><th class="r">Magazine</th><th class="r">Damage, near / middle / far</th><th class="r">Steps at</th><th class="r">Sight raised in</th><th class="r">Reload, partly empty / empty</th></tr></thead>
+<thead><tr><th>Gun</th><th>Kind</th><th class="r">Rounds per minute</th><th class="r">Magazine</th><th class="r">Damage, near / middle / far</th><th class="r">Steps at</th><th class="r">Sight raised in</th><th class="r">Configured reload, partly empty / empty</th></tr></thead>
 <tbody>
 <tr><td>AK-12</td><td>Assault rifle, default</td><td class="r">{{w.AK12.rpm}}</td><td class="r">{{w.AK12.mag}}</td><td class="r">{{w.AK12.dmg}}</td><td class="r">{{w.AK12.at}}</td><td class="r">{{w.AK12.ads}} s</td><td class="r">{{w.AK12.reload}} s</td></tr>
 <tr><td>AK-74N</td><td>Assault rifle</td><td class="r">{{w.AK74N.rpm}}</td><td class="r">{{w.AK74N.mag}}</td><td class="r">{{w.AK74N.dmg}}</td><td class="r">{{w.AK74N.at}}</td><td class="r">{{w.AK74N.ads}} s</td><td class="r">{{w.AK74N.reload}} s</td></tr>
 <tr><td>MK18</td><td>Short assault rifle</td><td class="r">{{w.Mk18.rpm}}</td><td class="r">{{w.Mk18.mag}}</td><td class="r">{{w.Mk18.dmg}}</td><td class="r">{{w.Mk18.at}}</td><td class="r">{{w.Mk18.ads}} s</td><td class="r">{{w.Mk18.reload}} s</td></tr>
 <tr><td>FAL</td><td>Battle rifle</td><td class="r">{{w.FAL.rpm}}</td><td class="r">{{w.FAL.mag}}</td><td class="r">{{w.FAL.dmg}}</td><td class="r">{{w.FAL.at}}</td><td class="r">{{w.FAL.ads}} s</td><td class="r">{{w.FAL.reload}} s</td></tr>
-<tr><td>MK23</td><td>Pistol, one shot per press, suppressed</td><td class="r">{{w.Mk23.rpm}}</td><td class="r">{{w.Mk23.mag}}</td><td class="r">{{w.Mk23.dmg}}</td><td class="r">{{w.Mk23.at}}</td><td class="r">{{w.Mk23.ads}} s</td><td class="r">{{w.Mk23.reload}} s</td></tr>
+<tr><td>MK23</td><td>Pistol, one shot per press</td><td class="r">{{w.Mk23.rpm}}</td><td class="r">{{w.Mk23.mag}}</td><td class="r">{{w.Mk23.dmg}}</td><td class="r">{{w.Mk23.at}}</td><td class="r">{{w.Mk23.ads}} s</td><td class="r">{{w.Mk23.reload}} s</td></tr>
 </tbody></table></div>
 <p class="cap"><b>Table G2.</b> The five firearms. The cells are filled from the weapon assets each time the page is built.</p>
+<p>Two columns of Table G2 need a remark. The {{w.suppDefault}} spawn with a suppressor on the barrel (read from the weapon prefabs at build time). A fitted suppressor hides the muzzle flash, cuts the distance at which the shot is heard to 35 %, and keeps the shooter off the minimap of the enemy. It can be taken off in the inspect pose. The reload times are the configured values. In play the reload animation sets the duration: it runs at 1.275 times its authored speed (0.85 x 1.5), and a reload with rounds left runs another 1.22 times faster and ends just after the magazine is seated. The configured time applies only to a gun without a reload animation, divided by 1.5 (1.47 s and 1.8 s). Source: <code>LR2Firearm.cs</code>.</p>
 </section>
 
 <section class="sec" id="game-ads">
@@ -110,6 +123,7 @@
 <p>A soldier starts with 100 health and 50 [[armour|armour]]. Bullets and blasts take armour first, and what is left of a hit goes on into health. Fire and falls ignore the armour. After 4.0 s without damage, health returns at 55 points per second, so a soldier at 1 health is full again 5.8 s after the last hit.</p>
 <p>Armour returns only at an ammo crate. A crate gives up to 120 rounds and 50 armour within 3.0 m, and then rests for 20 s. Bots use the crates as well: a bot with broken armour or little ammunition walks to one when it is out of a fight, and turns back the moment the fight resumes.</p>
 <p>A soldier that has just respawned cannot be hurt for 1.5 s. The protection ends at once when the soldier fires.</p>
+<p>Burning barrels hurt as well: a soldier within 1.8 m of one loses 12 health per second, taken in steps every 0.25 s. Damage is shown and heard without words. Blood droplets appear on the held weapon and specks on the lens, a dull thud marks each hit, and a soft chime marks the return of health. The soldiers have no voiced cries. Source: <code>FireHazard.cs</code>, <code>GunBloodFX.cs</code> and <code>PainVoice.cs</code>.</p>
 </div>
 <figure class="ride" data-ride="game-health" data-basis="rule" data-title="Take a hit" data-do="Hit the soldier, wait for the regeneration, and compare armour with health.">
 <figcaption><b>Figure G4.</b> Health and armour of one soldier over the last 24 s, with the rules and constants of the game. A soldier that reaches 0 health respawns after 3 s. Source: <code>Health.cs</code> and <code>AmmoCrate.cs</code>.</figcaption>
@@ -138,6 +152,7 @@
 <p class="plain">The hardest part of a full-body view is the hands. They must stay on the gun in every stance, and the sight must end exactly in front of the eye.</p>
 <p>The animation comes from [[Kinemation|kinemation]], a commercial animation framework for first-person characters. It blends stances, recoil, sway, leaning and reloads in layers and solves the arms with inverse kinematics, so that the hands follow the gun.</p>
 <p>The first soldier was a detailed SWAT model driven by a hidden skeleton. Its fingers never moved and the grip was off. On 11-22 the developer decided to return to Kinemation's own plain robot figure, which holds every gun correctly, and to care about looks later. Since then the project changes only four small, documented places in Kinemation's code.</p>
+<p>The looks came back one day later. Since 11-23 the SWAT model with its skull mask is the visible body again, and the robot stays hidden underneath. The SWAT model no longer drives anything: the component <code>GenericBoneMirror</code> copies the pose of the robot bone by bone, and the hands end within 0.004 m of the hands of the robot.</p>
 <p>The picture is styled as a [[body camera|bodycam]]: slight lens distortion, motion of the camera with the body, film grain. Strength and lens look are settings.</p>
 </div>
 <div class="stack">
@@ -174,6 +189,7 @@
 <section class="sec" id="game-controls">
 <h2>Controls</h2>
 <p>The game is played with keyboard and mouse, and a gamepad works too. All 21 actions can be rebound in the settings. Aiming, sprinting and automatic sprinting can be set to toggle.</p>
+<p>During the last 3 s of the countdown the soldier looks the weapon over in the inspect pose of Kinemation, and firing or aiming ends the pose at once. The key I raises the same pose during a match. In it, 1 changes the barrel attachment, 2 the grip and 3 the sight, on the guns that have such parts.</p>
 <figure class="ride" data-ride="game-keys" data-basis="rule" data-title="The keyboard" data-do="Press a key on the picture, or on the real keyboard while the picture has the focus.">
 <figcaption><b>Figure G7.</b> The default key bindings. Source: ((README.md|README.md)), section "Controls".</figcaption>
 </figure>
