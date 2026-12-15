@@ -1,6 +1,6 @@
 # Lead Rush II: Human-Like Bot Biomechanics, Adaptive AI & Physics Systems Specification
 
-*Engineering & Academic Reference Prepared for Claude Artifact Generation*
+*Engineering & Academic Reference*
 
 *[OWNERSHIP] Claude for Gemini, 11-29. The "Implemented in" links pointed at one machine's local files (`file:///h:/...`); they now point at the files in this repo, without line numbers, because the code has moved since.*
 
@@ -8,7 +8,7 @@
 
 ## 1. Biomechanical Mouse Aiming & Motor Control (`BotController.cs`)
 
-Bots control their character avatars identically to human players, and future LLM / agent commanders can issue high-level tactical directives through the same `ISoldierInputSource` pipeline. For both purposes, bots never set `input.absoluteLook = true` or snap quaternions. Every rotation, tracking sweep, and recoil counter-pull is transmitted strictly as mouse delta increments (`input.look`) into `SoldierController.UpdateLook()`.
+Bots control their character avatars identically to human players, and LLM / agent commanders (`LLMCommander.cs`) issue high-level tactical directives through the same `ISoldierInputSource` pipeline. For both purposes, bots never set `input.absoluteLook = true` or snap quaternions. Every rotation, tracking sweep, and recoil counter-pull is transmitted strictly as mouse delta increments (`input.look`) into `SoldierController.UpdateLook()`.
 
 ### 1.1 Fitts's Law (Fitts 1954; MacKenzie 1992)
 Rapid target acquisition duration ($MT$) scales logarithmically with angular Index of Difficulty ($ID$) for angular offset $D = \sqrt{\Delta\psi^2 + \Delta\theta^2}$ and perceived angular target width $W = 2 \arctan\left(\frac{r_{\text{target}}}{d_{\text{target}}}\right)$ (with $r_{\text{target}} = 0.16\,\text{m}$ for head shots and $0.34\,\text{m}$ for chest):
@@ -57,13 +57,13 @@ Slow fine tracking carries near-zero tremor, while large, fast turns induce prop
 
 - **Context-aware foveal vs. peripheral latency** is grounded in *BotPrize* $\text{UT}^2$ constraints (Schrum, Karpov & Miikkulainen 2011/2012). On new visual acquisition, baseline reaction time is multiplied by eccentricity factor $\in [0.76, 1.58]$ linearly across $[0^\circ, 115^\circ]$ off current gaze vector (`0.76x` fast on pre-aimed angles; up to `1.58x` slower on blindside ambushes).
 - **Corner slicing & hesitation peeks** follow *F.E.A.R.* GOAP / *Halo* pacing. While hunting a recently lost target inside $2.5\text{–}10\,\text{m}$ (`TacticalBotBrain.Hunt`), bots slow out of sprint, maintain pre-aim toward `targetLastKnown + 1.42m`, and execute periodic corner-slicing pauses + flanks (`TryPickFlank`), plus peripheral horizon sweeps during navigation (`_nextGlanceAt`, $\pm 28^\circ$).
-- The difficulty presets are preserved. The static presets `Recruit`, `Regular`, `Hardened`, and `Veteran` remain unchanged; realism improvements apply purely through motor/perceptual physics and decision pacing.
+- The difficulty presets are preserved. The static presets `Recruit`, `Regular`, `Hardened`, `Veteran`, and `God` remain unchanged; realism improvements apply purely through motor/perceptual physics and decision pacing.
 
 ---
 
 ## 3. Live Adaptive Difficulty Engine (`AdaptiveDifficultyTracker.cs`)
 
-When `LR2Settings.BotDifficulty == 4` (`"ADAPTIVE"`), bots refresh a dynamic runtime `BotDifficulty` profile every `0.75 s` via exponential moving averages over live match events (`ShotFired`, `Hit`, `Killed`, `MatchStateChanged`):
+When `LR2Settings.BotDifficulty == 5` (`"ADAPTIVE"`, after `0..4` Recruit through God), bots refresh a dynamic runtime `BotDifficulty` profile every `0.75 s` via exponential moving averages over live match events (`ShotFired`, `Hit`, `Killed`, `MatchStateChanged`):
 - The tracker follows `PlayerAccuracy01` as an EMA ($\alpha = 0.15$) of hits/max(`8`, shots), `PlayerHeadshotRate01` as bounded cumulative headshots/hits with a minimum denominator of `4`, `PlayerRushTendency01` ($\text{dist} < 15\,\text{m}$, EMA $\alpha = 0.25$), `PlayerCrouchRate01` (EMA $\alpha = 0.25$), and rolling win/loss streak (`Skill01` $\in [0.12, 0.96]$).
 - The tracker counter-adapts playstyle: aggressive CQB rushers face stronger crossfires/cover anchoring while passive campers face tighter anti-camp flank windows (`4.0–7.2 s` in `TacticalBotBrain`).
 
@@ -87,8 +87,8 @@ When `LR2Settings.BotDifficulty == 4` (`"ADAPTIVE"`), bots refresh a dynamic run
 2. Continuum-mechanics war-torn meshes (`LR2MapBuilder.cs`) are the second system.
    - `GetWarpedContainerMesh` combines a Kirchhoff–Love clamped rectangular plate mode $\sin^2(\pi\xi)\sin^2(\pi\eta)$ + Ricker Poisson ($\nu = 0.3$) blast-crater halo $(1 - 1.4r^2)e^{-r^2}$ + Euler flange buckling, bottom sill clamped flush.
    - `GetWarpedWallMesh` & `GetRubbleMesh` combine Euler–Bernoulli cantilever blast deflection $\eta^2(1.5 - 0.5\eta)$ + $38^\circ$ Mohr–Coulomb conjugated shear planes + Hertzian impact spalls + principal-stress cleavage rubble planes (pure position-only offsets preserve watertight seams).
-3. The HDRP environment, DXR toggle & weather (`WeatherSystem.cs`, `LR2RayTracingController.cs`) are the third system.
-   - All 4 maps + Main Menu use `HDRISky` cubemaps (`T_HDRI_01.HDR`, `T_HdriSky.hdr`, `T_HDRI_02.HDR`) at physical EV100 (`11.4–12.2 EV`), full-res SSR, optional **Ray Tracing (DXR)** toggle in Settings, dynamic storm darkening + lightning flashes, high-altitude rain streaks with ground splashes/ripples, and cloth/glove non-gloss material exclusion.
+3. The HDRP environment, DXR toggle & weather (`WeatherSystem.cs`, `LR2RayTracingController.cs`, `LR2SkyCatalog.cs`) are the third system.
+   - All 5 maps + Main Menu support runtime `SKY: PHYSICAL | HDRI` (default HDRI since `B213`) using four sun-aligned CC0 Poly Haven 4k HDRIs (`citrus_orchard_road_puresky_4k.hdr` for Saltworks and Main Menu, `overcast_soil_puresky_4k.hdr` for Deadsector, `autumn_field_puresky_4k.hdr` for Foundry, `kloofendal_48d_partly_cloudy_puresky_4k.hdr` for Test Range and Aim Lab), SSGI or ray-traced GI/reflections/AO/sun shadows by quality tier, dynamic storm darkening + volumetric cloud ramp-in + lightning flashes, high-altitude rain streaks with ground splashes/ripples, and cloth/glove non-gloss material exclusion. See [`LIGHTING.md`](LIGHTING.md).
 
 ---
 

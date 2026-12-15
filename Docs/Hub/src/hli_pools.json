@@ -1,0 +1,14 @@
+{
+  "_comment": "Groups of benches of one profile, used for the pooled means on the page. Update when a new profile is benched or shipped. The 'nogate' values are the diagnostic means without the biomechanics gate from Docs/Research/HLI_v3/HLI_V3_METHOD.md (section 'v3i56 to v3i76').",
+  "pools": {
+    "base": {"label": "Profile v3i27, benched again on 12-14", "tags": ["v3i57", "v3i58", "v3i69", "v3i71", "v3i75"], "nogate": 83.51},
+    "N": {"label": "Candidate N", "tags": ["v3i67", "v3i68", "v3i70", "v3i72", "v3i73"], "nogate": 82.17},
+    "P": {"label": "Candidate P, the shipped profile", "tags": ["v3i74", "v3i76"], "nogate": 84.92}
+  },
+  "confounded": {
+    "v3i29": "Outside load on the machine: the game sampled at 35 to 70 Hz.",
+    "v3i30": "Outside load on the machine: the game sampled at 35 to 70 Hz.",
+    "v3i56": "The game window lost focus and the build paused on 3 of 4 maps."
+  },
+  "shipped": {"name": "candidate P", "file": "Data/Profiles/human_behavior_fit.json", "since": "2026-12-14"}
+}

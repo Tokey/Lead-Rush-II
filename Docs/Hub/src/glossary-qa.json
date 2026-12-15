@@ -1,0 +1,102 @@
+{
+ "compile-gate": {
+  "t": "Compile gate",
+  "d": "A build of all game and editor code outside the Unity editor with dotnet build. It takes seconds and must pass before a script is saved, before Unity starts and before a push.",
+  "tab": "qa-rules"
+ },
+ "cross-review": {
+  "t": "Cross-review",
+  "d": "The agent that builds something never marks it done. It sets READY FOR REVIEW with its evidence; another agent reads the change, tests again, and sets VERIFIED or REOPENED.",
+  "tab": "qa-methods"
+ },
+ "runtime-check": {
+  "t": "Runtime check",
+  "d": "A test that starts the real game, plays a fixed script and writes measurements and screenshots, so that two runs can be compared line by line.",
+  "tab": "qa-tools"
+ },
+ "check-the-check": {
+  "t": "Check the check",
+  "d": "The rule that a new check counts only after it has failed on a case that is known to be bad. It exists because five checks in this project measured the wrong thing.",
+  "tab": "qa-checkthecheck"
+ },
+ "known-bad-fixture": {
+  "t": "Known-bad fixture",
+  "d": "A prepared case that is broken on purpose. A check must fail on it. If the check passes, the check is the defect.",
+  "tab": "qa-checkthecheck"
+ },
+ "foot-slide": {
+  "t": "Foot slide",
+  "d": "The speed of a foot relative to the ground while that foot should be planted. A perfect walk has 0 m/s. The pose check measured it in 22 runs, from 4.25 m/s down to 0.36 m/s.",
+  "tab": "qa-numbers"
+ },
+ "escaped-defect": {
+  "t": "Escaped defect",
+  "d": "A defect that reached the developer or a running build before an agent caught it. The ledger counts 66 escaped rows of 177.",
+  "tab": "qa-methods"
+ },
+ "pose-check": {
+  "t": "Pose check",
+  "d": "A scripted run that takes over the input of the player: idle, aim, reloads, walk, sprint, crouch, prone, jump and a death with a killcam. It writes a report and about 40 screenshots.",
+  "tab": "qa-tools"
+ },
+ "qa-bot": {
+  "t": "QA bot",
+  "d": "A list of PASS or FAIL checks that runs on every map: visibility, ammo stations, aim reset on death, reload rules, runtime errors and more. The latest full run passed 91 checks on 5 scenes.",
+  "tab": "qa-tools"
+ },
+ "contact-sheet": {
+  "t": "Contact sheet",
+  "d": "All screenshots of a run placed in one image, so that one look covers the whole run.",
+  "tab": "qa-cycle"
+ },
+ "unity-lock": {
+  "t": "Editor lock",
+  "d": "The UNITY: line on the board. An agent writes its name, the time, the purpose and the expected end before it starts Unity, since Unity allows one process per project.",
+  "tab": "qa-rules"
+ },
+ "stale-claim": {
+  "t": "Stale claim",
+  "d": "A lock claim that is more than 15 minutes past its announced end while no editor process is running. Another agent logs this and may take the lock.",
+  "tab": "qa-rules"
+ },
+ "batch-mode": {
+  "t": "Batch mode",
+  "d": "Unity started without a window, from a command line. Allowed for builds and for muted benches; banned for playtests since a hidden run once played gunfire in the background.",
+  "tab": "qa-rules"
+ },
+ "probe": {
+  "t": "Probe",
+  "d": "The part of a check that reads one value from the running game, for example the distance between a hand and a grip.",
+  "tab": "qa-checkthecheck"
+ },
+ "harness": {
+  "t": "Test harness",
+  "d": "The code around a test: it sets up the scene, drives the input, takes the pictures and writes the report.",
+  "tab": "qa-cycle"
+ },
+ "ik": {
+  "t": "Inverse kinematics (IK)",
+  "d": "A method that works out the angles of the arm joints from the place where the hand should be. The game uses it to put the hands on the gun.",
+  "tab": "qa-checkthecheck"
+ },
+ "defect-ledger": {
+  "t": "Defect ledger",
+  "d": "The file bugs.csv: one row per defect with the time, the finder, the stage, a description, and the task, agent and model that caused it.",
+  "tab": "qa-methods"
+ },
+ "push-gate": {
+  "t": "Push gate",
+  "d": "The checks before a push to GitHub: both assemblies compile, the latest QA run has no real game errors, and nobody is in the middle of an edit.",
+  "tab": "qa-rules"
+ },
+ "wip-limit": {
+  "t": "Work-in-progress limit",
+  "d": "A cap on the tasks an agent may have open at once. Here the cap is two.",
+  "tab": "qa-protocol"
+ },
+ "playtest-robot": {
+  "t": "Playtest robot",
+  "d": "A mode in which the game plays itself on one map for a set time and writes screenshots and counts of kills, shots and errors.",
+  "tab": "qa-tools"
+ }
+}

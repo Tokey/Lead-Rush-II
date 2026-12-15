@@ -47,7 +47,7 @@ The session-level table headers are:
 
 ## Collection and flush behavior
 
-The recorder's stated design is to collect preallocated value-struct samples in memory, not synchronously flush each tick to disk. The capacities are 32,768 tick samples, 4,096 events, 1,024 flicks, 2,048 recoil shots, and 16,384 frame-time samples. Raw look and recoil deltas are accumulated between samples. At match end, snapshots are serialized on `Task.Run` while the user sees the saving overlay. The relevant code is the recorder's `BeginSave`, `WriteTicksCsv`, and summary/meta writer in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs).
+The recorder's stated design is to collect preallocated value-struct samples in memory, not synchronously flush each tick to disk. The starting capacities are 65,536 tick samples, 4,096 events, 1,024 flicks, 2,048 recoil shots, 32,768 target samples, and 32,768 frame-time samples. Raw look and recoil deltas are accumulated between samples. At match end, snapshots are serialized on `Task.Run` while the user sees the saving overlay. The relevant code is the recorder's `BeginSave`, `WriteTicksCsv`, and summary/meta writer in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs).
 
 The Dec 10 changes are as follows. A match that is quit before it ends is still not written: the recorder does no file I/O mid-round, and quitting an experiment tells the participant the match was not recorded. Three things changed: closing the game while the end-of-match save is still writing now waits up to 30 s for the writer (`Application.quitting`), so the CSVs are no longer cut off; the `LlmCalls_*.jsonl` append and the background writer now share one lock; and a shot absorbed by a spawn shield is logged as a `SHIELD_BLOCK` event instead of a zero-damage `HIT` (see [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md)).
 
@@ -91,7 +91,7 @@ The first 61 tick and 26 summary fields are documented in [`DATA_COLUMNS.md`](Re
 The validator runs from the repository root:
 
 ```powershell
-# One session (schema 2, 3, or 4)
+# One session (schema 2 to 5)
 python Tools/validate_telemetry_schema.py Data/Logs/2_bqnq
 
 # All three intended categories
@@ -107,4 +107,4 @@ A pose log is checked with the reader below (it decodes every chunk outside Unit
 python -I Tools/lr2p/lr2p_read.py Data/Logs/<...>/Pose_<matchTag>.lr2p --ticks Data/Logs/<...>/Ticks_<matchTag>.csv
 ```
 
-The validator checks required match files, exact header order and widths, row widths, metadata version and row counts, schema-4 metadata fields, session-level CSV headers, and JSONL record validity. Missing category directories are reported as errors rather than silently treated as successfully checked.
+The validator checks required match files, exact header order and widths, row widths, metadata version and row counts, schema-4 and schema-5 metadata fields, session-level CSV headers, and JSONL record validity. Missing category directories are reported as errors rather than silently treated as successfully checked.

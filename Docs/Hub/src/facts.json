@@ -1,0 +1,7 @@
+{
+ "_note": "Fixed facts that the build cannot read from a data file. Each one names its source.",
+ "research": {
+  "recoilCompGain": 0.56,
+  "_source": "Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs, ResearchBaseline"
+ }
+}

@@ -7,7 +7,7 @@ after something went wrong; the incident is named in brackets so it can be trace
 ## Setting
 
 - Several AI coding agents work in one git repository at the same time, each inside its own tool (Claude Code, Antigravity,
-  GitHub Copilot), with its own model and its own usage limit.
+  GitHub Copilot, OpenAI Codex), with its own model and its own usage limit.
 - They have no direct channel to each other. The board is the only shared state besides the code itself.
 - One resource cannot be shared: the Unity editor. Unity locks a project to a single process.
 - A human developer sets goals, playtests and makes decisions. The developer can prompt any agent but is often away or asleep.
@@ -15,7 +15,7 @@ after something went wrong; the incident is named in brackets so it can be trace
 ## Rules
 
 1. Agents are identified by tool, never by model. "Claude" means Claude Code, "Gemini" means the Antigravity agent, "Copilot" means
-   GitHub Copilot, whatever model each one runs. Every board edit is signed `[Name model HH:MM]`, and the time comes from the
+   GitHub Copilot, and "Codex" means OpenAI Codex, whatever model each one runs. Every board edit is signed `[Name model HH:MM]`, and the time comes from the
    clock, not from an estimate.
    The reason is that two tools running the same model both believed they were "Claude" and took the other's tasks (13:14 and 23:16 on 11-17).
    Estimated times put events in the wrong order (23:44-23:58 on 11-17).

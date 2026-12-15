@@ -1,0 +1,173 @@
+<!--tab id="qa" nav="QA" title="How the game is tested" kicker="trust, but measure"-->
+<p class="lead">The AI agents that build this game cannot watch a screen the way a person does. They test by running the game and reading what it writes: numbers in a report, lines in a log, CSV files and screenshots. This zone shows the ground rules, every tool of the test suite, one full test cycle, the times a check itself was wrong, and a ledger of {{led.bugs.n}} defects with who found each one and how.</p>
+
+<section class="sec" id="qa-what">
+<h2>Testing a game without eyes</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A person sees at once that a rifle points at the sky. A program sees nothing unless a check was written for it. So every question about the game is turned into a number or a picture that a program can read.</p>
+<p>Four methods find defects in this project, and each sees a different kind. The [[compile gate|compile-gate]] builds all code outside the editor in seconds and stops a broken tree. A [[code review|cross-review]] by another agent reads the change and finds wrong logic before it runs. An automated [[runtime check|runtime-check]] plays a fixed script in the real game and writes measurements. The developer plays the build and judges what no number describes: how the game feels and looks.</p>
+<p>For the first 55 defects (2026-11-16 to 2026-11-18) the method was coded by hand: 23 were found by the developer playing, 18 by an agent reading code, 10 by an automated runtime check, and 4 by the compile and push gate. The whole ledger now holds {{led.bugs.n}} rows.</p>
+<p>The methods also differ in cost. The compile gate takes seconds. A review takes 1 to 5 minutes per change. A runtime check takes 2 to 10 minutes per run. Play time of the developer is the scarcest of all, so the other three exist to spend it only on what cannot be measured.</p>
+</div>
+<figure class="ride" data-ride="qa-sort" data-basis="data" data-title="Who caught it" data-do="Read the defect, then press the method that found it.">
+<figcaption><b>Figure Q1.</b> Real rows of the defect ledger (((Docs/AI_Collaboration/data/bugs.csv|bugs.csv))) with the method coded in <code>qa_defects_by_method.csv</code>, which covers the first 55 defects. The bars show the totals per method.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-rules">
+<h2>Four ground rules</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Four rules keep the tests honest and keep the agents out of each other's way. Each rule exists because something went wrong without it.</p>
+<div class="cards">
+<div class="card"><span class="tag">rule 1</span><h4>Playtests are visible</h4><p>Every playtest opens a normal editor window. Hidden <code>-batchmode</code> playtests are banned since they played gunfire in the background while the developer worked (defect D16). Builds and benches that are muted may still run in batch mode.</p></div>
+<div class="card"><span class="tag">rule 2</span><h4>One editor per project</h4><p>Unity locks a project to one process. Before a run an agent writes its claim on the <code>UNITY:</code> line of the board and checks the process list. A second project that shares the <code>Assets</code> folder through junctions can build in parallel; it still counts in the check.</p></div>
+<div class="card"><span class="tag">rule 3</span><h4>The compile comes first</h4><p><code>dotnet build</code> of <code>LR2.Runtime.csproj</code> and <code>LR2.Editor.csproj</code> must pass before a script is saved, before Unity starts and before a push. Test runs also freeze the auto-refresh of Unity, so a save by another agent cannot recompile the game in the middle of a run.</p></div>
+<div class="card"><span class="tag">rule 4</span><h4>Each check is checked</h4><p>A new check counts only after it has been shown to fail on a known-bad case. This rule is called [[check the check|check-the-check]], and the section further down shows why it exists.</p></div>
+</div>
+<p>The lock of rule 2 has one more clause. A claim that is more than 15 minutes past its announced end, with no editor process running, is stale. Another agent logs that and takes the lock. No agent stops the editor of another project.</p>
+</div>
+<figure class="ride" data-ride="qa-lock" data-basis="rule" data-title="Two agents, one editor" data-do="Let both agents start a run, first without the lock rule, then with it.">
+<figcaption><b>Figure Q2.</b> The editor lock of ((Docs/AI_Collaboration/PROTOCOL.md|PROTOCOL.md)), rule 2, as a small simulation. Before the rule existed, two agents started Unity on the same project four times; one launch failed with a licensing error that named the wrong cause.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-tools">
+<h2>The test suite</h2>
+<p class="plain">The suite is a set of small programs inside the Unity project. Each one starts the game or reads a map, follows a fixed script, and writes a report that can be compared with the report of the previous run.</p>
+<div class="tablewrap"><table style="min-width:760px">
+<thead><tr><th>Tool</th><th>Start</th><th>What it does</th><th>What it writes</th></tr></thead>
+<tbody>
+<tr><td>Compile gate</td><td><code>dotnet build LR2.Runtime.csproj</code> and <code>LR2.Editor.csproj</code></td><td>Compiles all game and editor code outside Unity in seconds.</td><td>Errors and warnings</td></tr>
+<tr><td>Build everything</td><td><code>LR2BuildPipeline.BuildAllBatch</code></td><td>Regenerates prefabs, materials, maps and menus from the builder scripts, which are the source of truth.</td><td><code>Logs/build_all_*.log</code>, ending with <code>BUILD EVERYTHING: SUCCESS</code></td></tr>
+<tr><td>Pose check</td><td><code>LR2SmokeTest.RunBatch -lr2PoseCheck</code></td><td>Takes over the input of the player and plays a fixed script: idle, look up and down, aim, reloads, pistol swap, walk and sprint with foot-slide probes, crouch, prone, jump, then a bot kills the player and the killcam is measured.</td><td><code>report.txt</code> with lines such as <code>GAIT</code>, <code>RELOAD-END-JUMP</code>, <code>KILLCAM</code>; about 40 screenshots</td></tr>
+<tr><td>Bot aim test</td><td>the same with <code>-lr2AimTest</code></td><td>One hostile bot with its full brain stands 15 m away. The player stands still for 12 s, then strafes for 12 s. Every shot of the bot is intersected with the plane through the player and matched to the real hit.</td><td><code>bot_aim_shots.csv</code>, <code>AIM-TEST</code> lines</td></tr>
+<tr><td>Death and wall test</td><td>the pose check with <code>-lr2DeathTest</code></td><td>Kills the player in six states (standing, aiming, crouched, sprinting, reloading, prone) and logs the pose of the gun before death and up to 3 s after the respawn. Then it walks and sprints into the nearest wall.</td><td><code>POSE</code> and <code>ADS-ALIGN</code> lines, frames of each case</td></tr>
+<tr><td>Playtest robot</td><td><code>LR2SmokeTest.RunBatch -lr2Robot</code></td><td>The game plays itself on one map: it moves, aims, shoots and reloads for a set time.</td><td>A screenshot every 4 s, match state, kills, shots, runtime errors</td></tr>
+<tr><td>QA bot</td><td><code>LR2QABot.RunBatch</code></td><td>A list of PASS or FAIL checks per map: visibility, readable enemies, ammo stations, fog and fire, aim reset on death, weapon safety at close range, music under gunfire, reload rules, runtime errors. It also runs [[known-bad fixtures|known-bad-fixture]].</td><td><code>Logs/LR2_QABot/qa_&lt;map&gt;.txt</code> and one picture per map</td></tr>
+<tr><td>Aim and grip audit</td><td><code>LR2AimGripAudit.RunBatch</code></td><td>For every rifle and sight it measures where the sight line and the bullet land on screen at 25 m, and how far each hand slides on the gun between hip and aimed fire.</td><td>A report and marked screenshots</td></tr>
+<tr><td>Bot debug view audit</td><td><code>LR2BotHudAudit.RunBatch</code></td><td>Checks the bot debug view in a match of bots: no cost when off, drawn paths equal to real paths, sight lines coloured correctly, a frame budget below 0.30 ms for 8 bots.</td><td><code>Logs/LR2_BotHudAudit/</code></td></tr>
+<tr><td>Prop audit</td><td><code>LR2PropAudit.RunBatch</code></td><td>Reads the four combat maps without starting play: geometry that is long but only a few centimetres thick, squashed props, colliders sunk into walls, spawn points where the soldier does not fit.</td><td><code>Logs/LR2_PropAudit/report.txt</code></td></tr>
+<tr><td>Stuck audit</td><td><code>LR2StuckAudit</code></td><td>Walks, drops, jumps and mantles the capsule of a real soldier over the whole map on a 0.4 m lattice and reports traps, wedges, places that need a jump to leave, and leaks out of the world. The <a href="#maps">Maps</a> zone has a ride on it.</td><td>A list of findings per map</td></tr>
+<tr><td>Map fingerprint</td><td><code>LR2MapGameplayFingerprint.DumpBatch</code></td><td>Dumps every collider, spawn point, cover point and the navigation mesh of each map as sorted lines. Two dumps are compared with <code>Tools/map_fingerprint_diff.py</code>, so a visual overhaul cannot silently move what soldiers stand on.</td><td>One text file per map</td></tr>
+<tr><td>HLI bench</td><td><code>Tools/run_hli3_iteration.ps1</code></td><td>Runs matches of bots in the play build, muted, and scores their recordings against the recordings of the player. The <a href="#hli">HLI</a> zone covers it.</td><td>A scored record per iteration</td></tr>
+<tr><td>Web page checks</td><td><code>Tools/hub_check.py</code>, headless Chrome or Edge</td><td>Opens every zone of this page, presses every control of every ride at 1280 px and at 400 px, and fails on any script error or any element wider than the screen.</td><td>Counts per zone and screenshots</td></tr>
+</tbody></table></div>
+<p class="cap"><b>Table Q1.</b> The test tools. All Unity tools start with <code>-executeMethod LR2.EditorTools.&lt;name&gt;</code>. Source: ((Docs/AI_Collaboration/QA_PROCESS.md|QA_PROCESS.md)), ((Docs/TOOLING.md|TOOLING.md)) and the header comments of the tools.</p>
+<div class="note"><b class="k">Latest full QA bot run</b><p>Five scenes, 91 checks passed and none failed: Saltworks 57 (the full list), Deadsector 9, Foundry 9, Blackline 9 (then called Test Range), main menu 7. On Saltworks 5 known-bad fixtures failed as they must. The run is from 2026-11-18; later work was checked with the narrower tools of the table.</p></div>
+</section>
+
+<section class="sec" id="qa-cycle">
+<h2>One full cycle: the killcam fix</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The developer said the replay of a kill "should look exactly like the player's view". Two code reviews had not found the cause. One run of a check that photographed the replay found five defects.</p>
+<ol class="steps">
+<li><div><b>Build a check that can see the problem.</b> A killcam stage was added to the pose check. A scripted bot aims and kills the player. The harness photographs eight moments of the replay and logs the camera position, the field of view, and where the gun sits in the frame.</div></li>
+<li><div><b>Claim, compile, run.</b> The run was claimed on the board (<code>UNITY: Claude 09:18 visible pose check C9</code>), both assemblies were compiled, and the visible editor started. About nine minutes later the editor quit by itself and left <code>report.txt</code> and 40 pictures.</div></li>
+<li><div><b>Read the numbers first.</b> One line showed that the replay camera sat 0.104 m above the eye socket that the sights are aligned to.</div></li>
+<li><div><b>Read the pictures second.</b> All frames go into one contact sheet. They showed a hip-fire view instead of the sight picture, the red screen of the dead player over the replay, and a victim that had sunk 0.82 m into the floor.</div></li>
+<li><div><b>Fix, then run the same script again.</b> In run C10 the camera sat at 1.49 to 1.53 m instead of 1.59 to 1.62 m, the head of the killer was hidden as it is for the live player, and the replay showed the true sight picture.</div></li>
+<li><div><b>Record.</b> Five defects (D45 to D49) went into the ledger with the task that caused each. The board rows moved to READY FOR REVIEW with the evidence, and another agent reviewed them.</div></li>
+</ol>
+<p>The same loop measured a complaint that "the gun jumps at the end of the reload". A new report line gives the largest change of the gun position between two frames near the end of a reload. It read 17.2 deg in one frame while walking (run C9), which located the cause, and 5.3 deg after the fix (run C10).</p>
+</div>
+<figure class="ride" data-ride="qa-killcam" data-basis="toy" data-title="Ten centimetres" data-do="Raise the replay camera above the eye and watch the sight picture.">
+<figcaption><b>Figure Q3.</b> A simplified side view and sight picture. The two heights are measured values of pose checks C9 and C10 (camera 0.104 m above the eye socket before the fix); the drawing of the sight is an illustration and not the sight of the game.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-numbers">
+<h2>One number over 22 runs</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A walking soldier whose feet glide over the floor looks like a skater. The pose check measures this glide as a speed. Over 22 runs in two days it fell from 4.25 m/s to 0.36 m/s.</p>
+<p>The measure is called [[foot slide|foot-slide]]: the speed of a foot relative to the ground while that foot should be planted. A perfect walk has 0 m/s. The soldier walks at 3.5 m/s, so a slide of 4.25 m/s in the first run meant that the legs had almost nothing to do with the motion of the body.</p>
+<p>The large drops came from measuring the real stride length of the walk and sprint animations and matching the playback speed to it (runs C8 and C9). The path was not straight: several runs in between were worse than the run before, and each of them was a change that was then corrected.</p>
+<p>The lesson is in the method. A fix counts when the same measurement moves the right way in the same script. It does not count because the code looks right.</p>
+</div>
+<figure class="ride" data-ride="qa-footslide" data-basis="data" data-title="The sliding foot" data-do="Press a run in the chart, then watch the feet of the walker.">
+<figcaption><b>Figure Q4.</b> Walk foot slide in the 22 pose checks from 2026-11-17 14:01 to 2026-11-18 09:37 (((Docs/AI_Collaboration/data/qa_pose_runs.csv|qa_pose_runs.csv))). Runs without a value are left out; one run measured −0.29 m/s and is drawn as 0.29. The walker below the chart is a sketch driven by the chosen value.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-checkthecheck">
+<h2>When the check itself is wrong</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A check is a program, and programs have defects. Five times a check in this project measured the wrong thing. A check that cannot fail is worse than no check, since it reports that all is well.</p>
+<p>Each of the five was caught only because a result looked impossible next to a screenshot or next to another number. Rule 4 came from these cases: a new check must first be run on a case that is known to be bad. This case is the [[known-bad fixture|known-bad-fixture]]. If the check passes it, the check is the defect.</p>
+<div class="tablewrap"><table style="min-width:560px">
+<thead><tr><th>Case</th><th>What the check reported</th><th>What was really wrong</th></tr></thead>
+<tbody>
+<tr><td>D17</td><td>"Reload while walking, no flip" passed.</td><td>The rifle stood vertical on screen. The check read the wrong angle.</td></tr>
+<tr><td>D22</td><td>"Hands on the gun" passed.</td><td>It read the error of the IK solver, not the distance between hand and grip.</td></tr>
+<tr><td>D43</td><td>"The MK18 magazine never moves" (0.000 m).</td><td>The probe found a hidden duplicate magazine inside an inactive copy of the gun. The real magazine moves 0.43 m.</td></tr>
+<tr><td>D44</td><td>The A/B comparison of reloads gave numbers for every later reload.</td><td>The check switched a setting for the comparison and never switched it back, so later numbers measured the wrong setting.</td></tr>
+<tr><td>Aim test C11 to C14</td><td>"The bot fired 0 shots", then "0 hits from 106 shots".</td><td>The path agent of the bot stayed at the old position after a teleport. Later, hits arrived after the next shot, since bullets are projectiles, and were matched to nothing. The health of the player showed 1,168 damage taken.</td></tr>
+</tbody></table></div>
+<p class="cap"><b>Table Q2.</b> The five checks that measured the wrong thing. Source: ((Docs/AI_Collaboration/QA_PROCESS.md|QA_PROCESS.md)).</p>
+</div>
+<figure class="ride" data-ride="qa-checkthecheck" data-basis="rule" data-title="Check the check" data-do="Break the game with the slider and watch which probe notices.">
+<figcaption><b>Figure Q5.</b> Three of the five cases of Table Q2 as sketches. In each one the first probe is the check as it was first written and the second is the check after its fix. The pass limits of the sketches are simplified.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-methods">
+<h2>The defect ledger</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Every defect gets a row: when it was found, by whom, at which stage, what it was, and which task of which agent and model caused it. The ledger holds {{led.bugs.n}} rows from 2026-11-16 to 2026-12-10.</p>
+<p>The stage says how far a defect travelled. A defect found in [[review|cross-review]] was caught by an agent before the developer met it: 101 rows. A defect caught at the push gate never left the machine: 10 rows. An [[escaped defect|escaped-defect]] reached the developer or a running build first: 66 rows. Of all rows, 149 are fixed, 26 are open and 2 were reopened.</p>
+<p>The column "caused by" is what makes the ledger a measurement of the agents and not only a list of work. It allows a rate: escaped defects per 10 tasks of an agent and model. The <a href="#agents">Agents</a> zone uses this rate in the contribution score.</p>
+<div class="tablewrap"><table style="min-width:560px">
+<thead><tr><th>Method</th><th>Found</th><th>Typical defects</th><th>Blind spots</th></tr></thead>
+<tbody>
+<tr><td>Developer playing</td><td>23</td><td>Feel and look: hand pose, field of view, darkness, music, killcam, reloads that look wrong</td><td>Cannot measure; reports arrive hours later</td></tr>
+<tr><td>Agent reading code</td><td>18</td><td>Wrong API or property, a trigger that is never raised, damage that stacks, audio slots that are never released</td><td>Cannot see the running game or the picture</td></tr>
+<tr><td>Automated runtime check</td><td>10</td><td>Hidden duplicate parts, the jump at the end of a reload, the offset of the killcam camera, a victim under the floor</td><td>Sees only scripted situations; 3 of the 10 were defects in the checks</td></tr>
+<tr><td>Compile and push gate</td><td>4</td><td>Broken string literals, missing fields, a material property that does not exist</td><td>Logic and visuals</td></tr>
+</tbody></table></div>
+<p class="cap"><b>Table Q3.</b> The first 55 defects by the method that found them (2026-11-16 to 2026-11-18). Source: <code>figures/qa_summary.md</code>.</p>
+</div>
+<figure class="ride" data-ride="qa-wall" data-basis="data" data-title="The wall of defects" data-do="Filter the squares, then press one to read the defect.">
+<figcaption><b>Figure Q6.</b> All rows of ((Docs/AI_Collaboration/data/bugs.csv|bugs.csv)) in order of discovery. Fill shows the stage. A ring marks a defect that is still open.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-protocol">
+<h2>Did the rules help</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The rules of the agents changed twice in the first two days. The ledgers allow a look at the defects before and after each change. Escaped defects per 10 tasks fell from 6.5 to 1.2.</p>
+<p>Three periods are compared. In the first, each agent marked its own work as done. In the second, a new board required that another agent reviews every change. In the third, the rules of this zone were added: check the check, compile before save, a limit of two tasks in progress per agent, times taken from the system clock, and a lock that is checked against the process list.</p>
+<p>The comparison is descriptive. The second period lasted 40 minutes and holds 15 tasks. The kind of work also changed over time, and the developer played more in some weeks than in others. The numbers show what happened under each set of rules; they do not prove that the rules were the cause.</p>
+<p>The measure "caught before the developer" counts defects found in review or at the push gate. It rose from 0.4 to 5.3 per 10 tasks when cross-review began, and stands at 3.6 in the long third period.</p>
+</div>
+<figure class="ride" data-ride="qa-protocol" data-basis="data" data-title="Before and after the rules" data-do="Press a period to see its rules and its two rates.">
+<figcaption><b>Figure Q7.</b> Defects per 10 tasks in three protocol periods (<code>figures/protocol_periods.md</code>, from <code>analysis/analyze.py</code>). Escaped defects are weighted by severity: high 1.0, medium 0.6, low 0.3.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="qa-learned">
+<h2>What testing taught</h2>
+<div class="cards">
+<div class="card"><span class="tag">1</span><h4>Measure the result, not the code</h4><p>Two code reviews missed the five problems of the killcam. One run of a check that photographed the replay found all five.</p></div>
+<div class="card"><span class="tag">2</span><h4>Numbers for motion, pictures for looks</h4><p>The jump at the end of a reload is invisible in a still picture and plain in a number per frame. A translucent overlay or a body under the floor is the other way round.</p></div>
+<div class="card"><span class="tag">3</span><h4>Probes need review like code</h4><p>Five checks were wrong at some point. Each was caught by comparing it with a picture or with a second number.</p></div>
+<div class="card"><span class="tag">4</span><h4>The developer judges feel</h4><p>No check here can say whether a reload feels good. The checks make sure that play time goes only to what cannot be measured.</p></div>
+</div>
+<details class="exact"><summary>Exact details: who ran the tests in the first two days</summary>
+<p>The tests of 2026-11-17 and 2026-11-18 comprised 22 pose checks with 724 screenshots, 5 playtest-robot runs, 5 aim tests (C11 to C15) and QA bot runs on 5 scenes. Claude ran most pose checks and the aim tests. Copilot ran the sweep per gun (AK-74N, MK18, FAL at 02:00 to 02:04). Gemini ran the builds, the upscaler benchmarks, the QA on 5 scenes and the README captures. Codex reviewed code without running it. The developer played the builds.</p>
+<p>In aim test C15 the real bot brain hit 22 of 60 shots on the standing player (37 %) and 8 of 45 on the strafing player (18 %). Of the misses on the strafing player, 54 % landed behind the motion.</p>
+</details>
+<div class="quiz" data-quiz='[{"q":"A new check passes on the first run. What does rule 4 require before the check counts?","a":["A second run on the same build","A run on a case that is known to be bad, which the check must fail","A review of the code of the check by the developer"],"ok":1,"why":"A check that has never failed may be unable to fail. The known-bad fixture proves that it can."},{"q":"Which method found the most of the first 55 defects?","a":["The compile and push gate","Automated runtime checks","The developer playing the game"],"ok":2,"why":"The developer found 23 of 55, almost all about how the game feels or looks. Code review found 18, runtime checks 10, the gate 4."},{"q":"The replay camera sat 0.104 m above the eye socket. How was this found?","a":["By a number in the report of a pose check","By reading the killcam code","By a compile error"],"ok":0,"why":"Two code reviews had missed it. The pose check logged the camera and the eye position, and the difference was in the report."},{"q":"What does the stage escaped mean in the defect ledger?","a":["The defect was caught by the push gate","The defect reached the developer or a running build before an agent caught it","The defect was never fixed"],"ok":1,"why":"Review and pre-push defects are caught before the developer meets them. Escaped ones are not."}]'></div>
+</section>

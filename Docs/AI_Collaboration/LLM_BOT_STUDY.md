@@ -6,7 +6,7 @@
 > - **Cut-off logs.** The request log kept only the first 140 characters of each reply, so the order mix in Finding 3 under-counts every order after the first one or two.
 > - **Unverified human-likeness.** Match telemetry recorded the configured LLM mode and not whether the LLM answered, so the 65.1 % LLM score cannot be tied to the LLM.
 >
-> Three fixes were made in code on 11-26 (B168, needs a live run): a request in flight during a scene change no longer leaves the client busy for the rest of the session, gpt-oss requests use low reasoning effort so the JSON fits, and the log keeps whole replies. M1-M8 should be re-run with equal tiers before these results are quoted. The current explainer is **[Live Rendered LR2 LLM Bots](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([fragment source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/src/llm-bots.html), [Claude artifact](https://claude.ai/artifact/HhDwuywk5baY69hsUqXs9P)).
+> Three fixes were made in code on 11-26 (B168, needs a live run): a request in flight during a scene change no longer leaves the client busy for the rest of the session, gpt-oss requests use low reasoning effort so the JSON fits, and the log keeps whole replies. M1-M8 should be re-run with equal tiers before these results are quoted. The current explainer is **[Live Rendered LR2 LLM Bots](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([fragment source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/src/llm-bots.html), [Lead Rush II explained](../../Lead_Rush_II_Explained.html)).
 >
 > In the 2026-11-29 update (`[OWNERSHIP]` Gemini while Claude is down), Section 1 below now visualizes the 3-mode Groq commands & bot responses from the logs (`llm_3modes_commands_response.gif`), and Section 2 adds the complete analysis of the `2_bqnq` player vs. all bots (`192` live Groq calls across all 3 modes + `6 × 6` pairwise C2ST separability + HLI worked examples).
 
@@ -15,7 +15,7 @@ This empirical study explains the live Groq-hosted LLM bot integration of Lead R
 - The live rendered interactive labs (the links open webpages, not raw HTML) are:
   - **[Open Interactive LLM Architecture, 3-Mode Command Theater, HLI Calculator & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html))
   - **[Open Code-Grounded LR2 LLM Bots Audit](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html))
-  - **[Open LR2 Bot Lab (8 Live Scenarios + Dev Fit)](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html) · [Claude artifact](https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs))
+  - **[Open LR2 Bot Lab (8 Live Scenarios + Dev Fit)](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** ([HTML source](https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html) · [Lead Rush II explained](../../Lead_Rush_II_Explained.html))
 - The developer C# implementation tutorial is [`Docs/Guides/LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md).
 - The Human-Likeness Index (HLI) and worked formulas are in [`Docs/Research/HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md).
 
@@ -72,7 +72,7 @@ Every Groq request carries the exact fair-play fog-of-war snapshot serialized by
 
 ## 2. Player (`2_bqnq`) vs All Bots: Full 6-Group & 6×6 Pairwise Divergence Audit
 
-On 2026-11-29, session `2_bqnq` recorded 5 sequential Free-For-All matches at 50.0 Hz (`28,774` alive human ticks across `606.3 s`, blind post-match ratings `0–100`) paired with 9 local Groq JSONL logs (`192` API requests, `95,125` total tokens) under `C:\Users\soulr\AppData\LocalLow\DefaultCompany\Lead Rush II\LLM\` *(raw private CSVs & keys remain strictly local outside git)*.
+On 2026-11-29, session `2_bqnq` recorded 5 sequential Free-For-All matches at 50.0 Hz (`28,774` alive human ticks across `606.3 s`, blind post-match ratings `0–100`) paired with 9 local Groq JSONL logs (`192` API requests, `95,125` total tokens) under `C:\Users\<user>\AppData\LocalLow\DefaultCompany\Lead Rush II\LLM\` *(raw private CSVs & keys remain strictly local outside git)*.
 
 ### A. Side-by-Side 6-Group Telemetry Comparison (`Human` vs Every Bot Archetype & LLM Mode)
 

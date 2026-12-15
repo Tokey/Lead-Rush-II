@@ -797,12 +797,12 @@ SLIDES = [
             {"label": "Interactive LR2 Bot Lab", "url": f"https://htmlpreview.github.io/?{REPO_URL}/blob/main/Docs/Bot/bot-lab.html"},
             {"label": "Interactive LLM & HLI Lab", "url": f"https://htmlpreview.github.io/?{REPO_URL}/blob/main/Docs/Bot/llm-architecture.html"},
             {"label": "Weapon animation & aim report", "url": f"https://htmlpreview.github.io/?{REPO_URL}/blob/main/Docs/Animation/weapon-ik-report.standalone.html"},
-            {"label": "Claude artifact: LR2 Bot Lab", "url": "https://claude.ai/artifact/N4m8D7u9hSv2Zjmvd1YkHs"},
-            {"label": "Claude artifact: LLM Bots Audit", "url": "https://claude.ai/artifact/HhDwuywk5baY69hsUqXs9P"},
+            {"label": "Lead Rush II explained", "url": "../../Lead_Rush_II_Explained.html"},
+            {"label": "HLI v3 method & iterations", "url": f"{REPO_URL}/blob/main/Docs/Research/HLI_v3/README.md"},
             {"label": "@Tokey35 YouTube & Pre-Alpha 1", "url": LR2_PRE_ALPHA_URL},
         ],
         "tag": "LINKS",
-        "notes": "Every clickable link opens the live GitHub repository, interactive htmlpreview labs, Claude artifacts, or verified @Tokey35 YouTube uploads.",
+        "notes": "Every clickable link opens the live GitHub repository, interactive htmlpreview labs, the Lead Rush II explained hub, or verified @Tokey35 YouTube uploads.",
     },
 ]
 

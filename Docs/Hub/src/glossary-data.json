@@ -1,0 +1,83 @@
+{
+ "hli": {
+  "t": "Human-Likeness Index (HLI)",
+  "d": "One number from 0 to 100 that says how closely a stretch of play matches the play of one recorded person. The player scores about 95 against their own other matches; the target for the bots is 90.",
+  "more": "Version 3 compares 255 habits in 14 domains and adds a classifier and a biomechanics gate.",
+  "tab": "hli-idea"
+ },
+ "telemetry": {
+  "t": "Telemetry",
+  "d": "Measurements that a program records about itself while it runs. Here: what every soldier does in a match, written to files at the end.",
+  "tab": "data-what"
+ },
+ "tick": {
+  "t": "Tick (sample)",
+  "d": "One row of the tick file: the state of one soldier at one instant. By default there is one per soldier for every picture the game draws.",
+  "tab": "data-ticks"
+ },
+ "csv": {
+  "t": "CSV file",
+  "d": "A plain text table: one row per line, values separated by commas, column names in the first line. Any spreadsheet or script can read it.",
+  "tab": "data-what"
+ },
+ "schema": {
+  "t": "Schema (of the telemetry)",
+  "d": "The agreed list of files and columns. It has a version number, so a tool knows what to expect in an old or a new recording.",
+  "more": "Tick columns by version: 51 (schema 2), 61 (3), 68 (4), 71 (5, since 2026-12-07).",
+  "tab": "data-ticks"
+ },
+ "condition-tag": {
+  "t": "Condition tag",
+  "d": "A short text in every row that says under which condition a match ran: the player or bots only, and how many bots of each kind.",
+  "more": "Form: player_h2_d0_l1_f0, for 2 human-like, 0 dumb, 1 LLM and 0 fitted bots.",
+  "tab": "data-what"
+ },
+ "resampling": {
+  "t": "Resampling",
+  "d": "Bringing recordings with different numbers of rows per second onto one common grid, so that they can be compared.",
+  "more": "The index uses 40 rows per second: positions are averaged per bin, turn steps are added up, on-off states are held.",
+  "tab": "data-rate"
+ },
+ "sample-rate": {
+  "t": "Sample rate",
+  "d": "How many rows per second a recording has, in Hz. A recording of every frame has the frame rate of the machine as its sample rate.",
+  "tab": "data-rate"
+ },
+ "hash": {
+  "t": "Hash (SHA-256)",
+  "d": "A short fingerprint computed from a file. The same content always gives the same fingerprint, and any change gives a different one.",
+  "more": "The settings of a session are stored with their SHA-256 hash, so two sessions can be shown to have run the same protocol.",
+  "tab": "data-safety"
+ },
+ "frame-time": {
+  "t": "Frame time",
+  "d": "The time the machine needs for one picture, in milliseconds. 16.7 ms is 60 f/s, 6.7 ms is 150 f/s.",
+  "more": "Each match records its mean frame time, the 95th and 99th percentile, and the number of frames slower than 33 ms.",
+  "tab": "data-safety"
+ },
+ "percentile": {
+  "t": "Percentile",
+  "d": "The value below which a given share of all values lies. The 99th percentile of the frame times is the time that only 1 frame in 100 exceeds.",
+  "tab": "data-safety"
+ },
+ "burst": {
+  "t": "Burst",
+  "d": "A run of shots fired without releasing the trigger. The recoil file numbers the bursts and the shots within each one.",
+  "tab": "data-events"
+ },
+ "aim-error": {
+  "t": "Aim error",
+  "d": "The angle between the crosshair and the chest of the target, in degrees. The tick file stores it sideways, up and down, and in total.",
+  "tab": "data-ticks"
+ },
+ "line-of-sight": {
+  "t": "Line of sight",
+  "d": "A straight line between two soldiers that no wall or object blocks. Without it neither can see or hit the other.",
+  "tab": "data-ticks"
+ },
+ "background-thread": {
+  "t": "Background thread",
+  "d": "A second line of work inside a program that runs beside the main one. The files of a match are written there, so the picture does not freeze.",
+  "tab": "data-safety"
+ }
+}

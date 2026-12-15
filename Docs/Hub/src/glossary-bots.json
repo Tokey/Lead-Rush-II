@@ -1,0 +1,110 @@
+{
+ "detection-meter": {
+  "t": "Detection meter",
+  "d": "A gauge inside each bot for each enemy. It fills while the enemy is in view and drains behind cover. The enemy counts as seen when it reaches 1.",
+  "more": "Fill rate: skill x (0.9 + 9 / distance) per second, with factors for movement, shots, the view centre and crouching.",
+  "tab": "bots-senses"
+ },
+ "lognormal": {
+  "t": "Log-normal distribution",
+  "d": "A distribution whose logarithm follows a bell curve. It has a hump and a long tail to the right, like human reaction times.",
+  "more": "The fitted bots draw reaction times as exp(mu + sigma x a normal random number).",
+  "tab": "bots-react"
+ },
+ "fitts-law": {
+  "t": "Fitts' law",
+  "d": "A law of human movement from 1954: the time to move to a target grows with the logarithm of distance divided by target size.",
+  "more": "Here: time = a + b x log2(1 + angle / target size), with a and b fitted to the player's flicks.",
+  "tab": "bots-flick"
+ },
+ "beta-curve": {
+  "t": "Beta curve",
+  "d": "A family of hump-shaped curves on a fixed interval. The bots use one as the speed profile of a flick: speed up, peak, slow down.",
+  "tab": "bots-flick"
+ },
+ "flick": {
+  "t": "Flick",
+  "d": "One fast, thrown turn of the view onto a target, planned before it starts.",
+  "more": "The bots start a flick when the aim error passes a threshold (5.2 deg, more for fast targets).",
+  "tab": "bots-flick"
+ },
+ "still-hands": {
+  "t": "Still hands",
+  "d": "Short spans in which the mouse does not move at all, although the target is not perfectly centred. Players rest their hand this way, and so do the fitted bots.",
+  "tab": "bots-track"
+ },
+ "tremor": {
+  "t": "Tremor",
+  "d": "The small, fast shaking of a hand. The fitted bots add a few hundredths of a degree of it while aiming.",
+  "more": "The measure E_tremor is the biomechanics measure that trips the HLI gate most often.",
+  "tab": "bots-track"
+ },
+ "pursuit": {
+  "t": "Pursuit",
+  "d": "Smoothly following a moving target with the view, between flicks.",
+  "tab": "bots-track"
+ },
+ "pan-style": {
+  "t": "Pan style",
+  "d": "One of four measured shapes of a look-around turn of the player: smooth, corrective, abrupt and snap. The fitted bots pick one for each turn by its size.",
+  "tab": "bots-types"
+ },
+ "press-model": {
+  "t": "Press model",
+  "d": "The trigger model of the fitted bots: it decides how long to hold the trigger by distance, and does not count bullets.",
+  "tab": "bots-types"
+ },
+ "adaptive-difficulty": {
+  "t": "Adaptive level",
+  "d": "A skill level from 0 to 4 that moves during a match with the player's kills, deaths, damage and accuracy.",
+  "tab": "bots-difficulty"
+ },
+ "profile": {
+  "t": "Behaviour profile",
+  "d": "A file of about 200 numbers that sets the habits of a human-like bot: reaction, flicks, tracking, recoil, movement, grenades.",
+  "more": "Data/Profiles/human_behavior_fit.json is the shipped profile of the TOKEY FIT bot.",
+  "tab": "bots-fit"
+ },
+ "humanlike": {
+  "t": "HumanLike (RESEARCH)",
+  "d": "The bot built from published research on aiming and reaction, with no data of a particular person.",
+  "tab": "bots-types"
+ },
+ "humanfitted": {
+  "t": "HumanFitted (TOKEY FIT)",
+  "d": "The bot whose profile is fitted to recordings of the developer's own play. It is the subject of the HLI benches.",
+  "tab": "bots-types"
+ },
+ "dumbrobotic": {
+  "t": "DumbRobotic (DUMB)",
+  "d": "A deliberately mechanical bot: fixed reaction time, constant turning speed, fixed bursts. It is the baseline that every human-likeness measure must detect.",
+  "tab": "bots-types"
+ },
+ "candidate-p": {
+  "t": "Candidate P",
+  "d": "The profile shipped on 12-14. It adds a pause after a respawn, grenade timing by the state of the fight, and a flick threshold that grows with the speed of the target.",
+  "more": "Benches v3i74 (82.20) and v3i76 (76.65).",
+  "tab": "bots-fit"
+ },
+ "priority-ladder": {
+  "t": "Priority ladder",
+  "d": "A fixed list of questions asked from the most urgent to the least. The first yes decides. The bot brain is one.",
+  "tab": "bots-brain"
+ },
+ "hysteresis": {
+  "t": "Hysteresis",
+  "d": "A margin that keeps a state from flipping back and forth at a boundary: the switch happens only some way past the boundary.",
+  "more": "The bots keep their movement keys until the wanted direction is 12 deg past the boundary.",
+  "tab": "bots-move"
+ },
+ "open-loop": {
+  "t": "Open loop",
+  "d": "Acting on an expectation without checking the result. The bots pull down against recoil by an expected amount and do not watch where the bullets land.",
+  "tab": "bots-recoil"
+ },
+ "index-of-difficulty": {
+  "t": "Index of difficulty",
+  "d": "The term log2(1 + distance / size) of Fitts' law, in bits. Far and small targets have a high index.",
+  "tab": "bots-flick"
+ }
+}

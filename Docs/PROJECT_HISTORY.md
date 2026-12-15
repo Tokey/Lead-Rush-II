@@ -112,6 +112,7 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   `AimLabSameWeapon` and `AimLabDronesStopAtEnd`. Both checks failed on the old code (rival `WD_Mk18`; 5 drones moving), and
   the fixed code passed 17/17 with 0 runtime errors. The model was claude-opus-5-5 (fixes, checks, runs), with an audit by
   claude-sonnet-5-5 (`wf_531547ec-12c`, 12-13).
+  Later on 12-14, `B228` ran HLI v3 iterations `v3i56` through `v3i76` on `claude-fable-5-2`: a 5-run `v3i27` baseline averaged 79.01 (SD 4.39), Candidate P (`v3i74` 82.20, `v3i76` 76.65, mean 79.43) shipped as `Data/Profiles/human_behavior_fit.json`, Gemini's second `B223` Aim Lab batch passed 21/21 checks in `RunDec7VerifyBatch`, and Gemini delivered `B229` (Clay v2 HTML pages) and `B230` (Clay-style plots, commit `5ce8d6d`).
 
 ## What LR2 added
 
@@ -121,4 +122,4 @@ presentation, procedural reload and recoil, surface-aware impacts, killcams, bot
 Groq LLM AI (`Commander` / `TacticalMicro` / `AvatarPilot`), data-driven `HumanFitted` and
 robotic control archetypes, map-specific lighting/weather, HDRP glass and environment
 realism components, camera shake, persistent settings, automated QA, and `InvasionFramerate`-modeled
-`20–60 Hz` experiment telemetry logging.
+experiment telemetry logging at one sample per frame or a fixed `20–60 Hz`.

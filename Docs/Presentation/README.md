@@ -6,7 +6,7 @@ This folder holds the clean white **57-slide** one-hour presentation. The presen
 - The interactive web deck (keyboard, speaker notes and grid overview) is [`index.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html) ([rendered via htmlpreview](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html)).
 - The code-grounded appendix numbers are in [`APPENDIX_DATA.md`](APPENDIX_DATA.md).
 
-> As of `12-11`, the slides were last built on `12-02` and quote HLI v2 numbers (`HumanLike 90.2%`). They do not include HLI v3 (TOKEY FIT best **80.77**, target 90), the Replay Studio or the recorded-bot Turing study. Those are in [`APPENDIX_DATA.md`](APPENDIX_DATA.md) and [`HLI_v3/README.md`](../Research/HLI_v3/README.md). The v3 numbers are the current ones where a slide disagrees.
+> As of `12-14`, the slides were last built on `12-02` and quote HLI v2 numbers (`HumanLike 90.2%`). They do not include HLI v3 (runs `v3i01` to `v3i76`; newest `v3i76` at 76.65; shipped repository profile Candidate P mean 79.43; 5-run `v3i27` baseline mean 79.01, single-run peak `v3i27` 87.39; same-profile runs average about 80), the Replay Studio or the recorded-bot Turing study. Those are in [`APPENDIX_DATA.md`](APPENDIX_DATA.md) and [`HLI_v3/README.md`](../Research/HLI_v3/README.md). The v3 numbers are the current ones where a slide disagrees.
 
 ## How to Present (`index.html` vs `.pptx`)
 

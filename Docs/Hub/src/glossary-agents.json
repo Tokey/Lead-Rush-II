@@ -1,0 +1,112 @@
+{
+ "ai-agent": {
+  "t": "AI coding agent",
+  "d": "A language model inside a tool that lets it read files, run commands and edit code by itself, step by step, toward a goal that a person set.",
+  "tab": "agents-what"
+ },
+ "coordination-board": {
+  "t": "Coordination board",
+  "d": "The file AGENT_COORDINATION.md at the top of the repository. It is the only state the agents share besides the code: who works on what, who holds the editor, what needs review.",
+  "tab": "agents-board"
+ },
+ "tracker": {
+  "t": "Tracker",
+  "d": "Section 3 of the board: one row per piece of work with ID, owner, model, reviewer, status, the task that caused a defect, and the evidence.",
+  "tab": "agents-board"
+ },
+ "signature": {
+  "t": "Signature",
+  "d": "The mark on every board entry and ledger row: tool, exact model and the time from the system clock, for example [Claude claude-fable-5-2 12-14 18:54].",
+  "tab": "agents-what"
+ },
+ "handoff": {
+  "t": "Handoff",
+  "d": "What an agent writes before it stops at a usage limit: a new owner for each open row, a link to the specification, and the next concrete step.",
+  "tab": "agents-limits"
+ },
+ "usage-limit": {
+  "t": "Usage limit",
+  "d": "The budget of an agent tool. Claude Code has a window of 5 hours and a weekly cap, Antigravity a quota per model, Copilot a number of requests per month.",
+  "tab": "agents-limits"
+ },
+ "watchdog": {
+  "t": "Watchdog",
+  "d": "A small script that the Windows task scheduler runs every 20 minutes. It reads the board and prompts any agent that has been quiet for 25 minutes or more. It uses no tokens.",
+  "tab": "agents-limits"
+ },
+ "heartbeat": {
+  "t": "Heartbeat",
+  "d": "The status row that each agent updates on the board whenever it starts or finishes a task, so that the others can see that it is alive.",
+  "tab": "agents-rules"
+ },
+ "provenance": {
+  "t": "Decision provenance",
+  "d": "The record of where each feature came from: asked for directly, designed by an AI from a goal, started by an AI, or born from a defect report.",
+  "tab": "agents-provenance"
+ },
+ "contribution-score": {
+  "t": "Contribution score",
+  "d": "One number per agent and model: task credit plus points for defects found and suggestions adopted, minus points for defects that its own work caused.",
+  "tab": "agents-score"
+ },
+ "task-credit": {
+  "t": "Task credit",
+  "d": "The part of the score that comes from finished tasks: 1.0 for a verified task, 0.5 for one that is ready for review, 0 otherwise, times the difficulty band.",
+  "tab": "agents-score"
+ },
+ "difficulty-band": {
+  "t": "Difficulty band",
+  "d": "A rating of each task as small (0.75), standard (1.0) or hard (1.25), from a rubric of scope, uncertainty and verification effort.",
+  "tab": "agents-score"
+ },
+ "kv-cache": {
+  "t": "Cache read",
+  "d": "Input that the provider of a model has seen before and kept. An agent sends its whole conversation again on every step, and the unchanged part is read from this cache at a small cost.",
+  "tab": "agents-tokens"
+ },
+ "pue": {
+  "t": "PUE (power usage effectiveness)",
+  "d": "The electricity a data centre draws in total, divided by the part that reaches the computers. The estimate uses 1.09 to 1.25.",
+  "tab": "agents-energy"
+ },
+ "wue": {
+  "t": "WUE (water usage effectiveness)",
+  "d": "Litres of water per kilowatt hour. On site it is the water for cooling (0.30 to 1.80 L per kWh here). A second factor covers the water used to generate the electricity.",
+  "tab": "agents-energy"
+ },
+ "prompt-pattern": {
+  "t": "Prompt pattern",
+  "d": "The kind of request a prompt makes: directive, feedback loop, task iteration, validation, learning, or process. The first five follow the Anthropic Economic Index.",
+  "tab": "agents-prompts"
+ },
+ "specificity": {
+  "t": "Specificity of a prompt",
+  "d": "Whether a prompt states exact values or steps, states a goal and leaves the design open, or is fully open.",
+  "tab": "agents-prompts"
+ },
+ "sub-agent": {
+  "t": "Helper agent (sub-agent)",
+  "d": "A second agent that a main agent starts for a narrow job, such as a read-only review. Here the helpers run claude-sonnet-5-5.",
+  "tab": "agents-what"
+ },
+ "antigravity": {
+  "t": "Antigravity",
+  "d": "The editor whose built-in agent is called Gemini on the board. It can run several models, each with its own quota, and it keeps exact token logs.",
+  "tab": "agents-what"
+ },
+ "misattrib": {
+  "t": "[MISATTRIB]",
+  "d": "The log tag for work that was signed with the wrong agent or model name. The ledger is corrected and the event is counted.",
+  "tab": "agents-rules"
+ },
+ "ledger": {
+  "t": "Ledger",
+  "d": "A CSV file that records one kind of event of the collaboration: tasks, defects, prompts, features or suggestions. Scripts turn the ledgers into every table of this zone.",
+  "tab": "agents-ledger"
+ },
+ "orchestrator": {
+  "t": "Orchestrator",
+  "d": "An agent whose job is to keep the others working: it reads the board, hands out rows and prompts agents that are idle.",
+  "tab": "agents-limits"
+ }
+}

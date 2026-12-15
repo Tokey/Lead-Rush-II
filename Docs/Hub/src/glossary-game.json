@@ -1,0 +1,16 @@
+{
+  "hdrp": {"t": "HDRP", "d": "High Definition Render Pipeline: the renderer of Unity for realistic lighting, with volumetric fog, physical sky, screen-space effects and optional ray tracing.", "more": "Lead Rush II uses HDRP 17.5 in Unity 6000.5.0f1.", "tab": "maps-light"},
+  "ffa": {"t": "Free For All (FFA)", "d": "A mode without teams: every soldier fights every other soldier.", "more": "Default rules: 20 kills or 600 s. The HLI bench is played in this mode.", "tab": "game-modes"},
+  "tdm": {"t": "Team Deathmatch (TDM)", "d": "Teams fight for kills, and each kill adds one point to the team.", "more": "Default rules: 40 kills or 600 s, with two to four teams.", "tab": "game-modes"},
+  "ctf": {"t": "Capture the Flag (CTF)", "d": "In this game a zone on the ground that has to be held. It moves to another place after each capture.", "more": "Outer radius 11.5 m, core 2.6 m, 7.5 s for a capture at force 1, 3 match points per capture.", "tab": "game-modes"},
+  "ttk": {"t": "Time to kill (TTK)", "d": "The time from the first hit to the hit that kills, for a shooter who never misses.", "more": "TTK = (hits needed - 1) x 60 / rounds per minute.", "tab": "game-guns"},
+  "rpm": {"t": "Rounds per minute (rpm)", "d": "The rate of fire of a gun. At 600 rpm a bullet leaves every 100 ms.", "tab": "game-guns"},
+  "ads": {"t": "Aim down sights (ADS)", "d": "Raising the gun to the eye and looking through its sight. The shot becomes accurate and the view zooms in.", "more": "The time to raise the sight is 0.11 to 0.18 s, depending on the gun.", "tab": "game-ads"},
+  "armour": {"t": "Armour", "d": "50 points that absorb bullets and blasts before health is touched. Armour does not regenerate and is refilled at ammo crates.", "tab": "game-health"},
+  "kinemation": {"t": "Kinemation", "d": "The commercial animation framework (FPS Animation Framework) that drives the soldier's body: stances, recoil, sway, leaning and the hands on the gun.", "more": "It is a paid asset and is not part of the public repository.", "tab": "game-soldier"},
+  "bodycam": {"t": "Body camera look", "d": "A picture style that imitates a camera worn on the chest or helmet: lens distortion, grain and camera motion that follows the body.", "tab": "game-soldier"},
+  "near-plane": {"t": "Near plane", "d": "The closest distance at which a camera still draws things. Anything nearer is cut away, which can slice a gun sight held close to the eye.", "more": "The game uses 15 mm (before 11-29: 30 mm).", "tab": "qa-nearplane"},
+  "killcam": {"t": "Killcam", "d": "A short replay shown after a death, seen through the eyes of the killer.", "more": "It replays 2.0 s before the kill and 0.95 s after it from a 60 Hz memory of 5.5 s.", "tab": "game-killcam"},
+  "fov": {"t": "Field of view (FOV)", "d": "The angle of the world that fits on the screen. A larger angle shows more and makes everything smaller.", "more": "The setting is the horizontal angle on a 16:9 screen, 65 to 120 deg, 90 deg by default.", "tab": "game-settings"},
+  "hor-plus": {"t": "Hor+", "d": "A rule for screens of different shape: the vertical view angle stays the same, so a wider screen shows more to the sides.", "tab": "game-settings"}
+}

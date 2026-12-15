@@ -98,7 +98,7 @@ looked impossible next to the screenshots or another number:
 | Method | Defects found | Typical defects | Cost per use | Blind spots |
 |---|---|---|---|---|
 | Developer playing the game | 23 | feel and look: hand pose, field of view, darkness, music, killcam, reload jank | minutes of play, but only when the developer plays | cannot measure; reports arrive hours later |
-| Agent reading code (review) | 14 | wrong API or property, missing trigger, stacking damage, unreleased audio slots | 1 to 5 minutes per diff | cannot see the running game or the picture |
+| Agent reading code (review) | 18 | wrong API or property, missing trigger, stacking damage, unreleased audio slots | 1 to 5 minutes per diff | cannot see the running game or the picture |
 | Automated runtime check | 10 | hidden duplicate parts, end-of-reload jump, killcam camera offset, victim under the floor, copy-time exceptions | 2 to 10 minutes per run | sees only scripted situations; its probes can be wrong (3 of the 10 were defects in the checks) |
 | Compile and push gate | 4 | broken string literals, missing fields, an HDRP property that does not exist | seconds | logic and visuals |
 

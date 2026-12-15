@@ -5,7 +5,7 @@ The obstacle is usage limits: every agent stops when its budget runs out, and so
 alone hit its limits five times on 2026-11-16/17, and three batches of sub-agents died at a limit with no output). This is the
 plan for that, written 2026-11-18 00:10 by Claude Code.
 
-As of the `11.24.26.1` update, the project branding is Lead Rush II, the standalone player output is `H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe`, and current board ownership / active items (`B152–B158`) live in [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md).
+As of the current setup, the project branding is Lead Rush II, the play build is in `H:/Unity Projects/Builds/Lead Rush 2` (and the HLI bench player is in `H:/Unity Projects/Builds/LR2_HLI_Bench`), and current board ownership and active items live in [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md).
 
 ## Budgets and how each agent can continue
 

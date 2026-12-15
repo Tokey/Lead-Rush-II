@@ -15,7 +15,7 @@ flowchart TB
         CLI --> CFG["LLMCommanderConfig"]
     end
 
-    subgraph System2["System 2 — Asynchronous Groq Loop (3–60 s + Interrupts)"]
+    subgraph System2["System 2 - Asynchronous Groq Loop (3-60 s + Interrupts)"]
         HOST["LLMCommanderHost (RuntimeInitializeOnLoadMethod)"]
         CMD["LLMCommander.Loop() + BuildState()"]
         GC["GroqClient.Chat() (UnityWebRequest + Key Fallback)"]
@@ -23,7 +23,7 @@ flowchart TB
         HOST --> CMD --> GC --> JSON
     end
 
-    subgraph System1["System 1 — 60 Hz Deterministic Engine"]
+    subgraph System1["System 1 - 60 Hz Deterministic Engine"]
         BR["TacticalBotBrain.Think() (Step 3 Directive & Interrupts)"]
         BC["BotController (NavMeshAgent + TryGetActiveMicroStep)"]
         KIN["Kinemation FPSAnimator + GenericBoneMirror"]
@@ -51,9 +51,9 @@ flowchart TB
 1. The key lookup covers several locations (`GroqClient.LoadKey`).
    - The client never hardcodes or logs keys, and the key file is excluded from git via `.gitignore`.
    - The resolution order is:
-     1. `-lr2GroqKeyFile <path>` CLI argument
-     2. `GROQ_API_KEY` process environment variable
-     3. `Application.persistentDataPath/groq_api_key.txt` (plus case-tolerant `groq_api_key*.txt` fallback and legacy `LeadRush 2` persistent folder so existing user keys keep working across the Lead Rush II rename)
+     1. `GROQ_API_KEY` process environment variable
+     2. `-lr2GroqKeyFile <path>` CLI argument
+     3. `Application.persistentDataPath/groq_api_key.txt` (plus `groq_api_key..txt` and sibling `LeadRush 2` / `Lead Rush II` folder fallbacks so existing user keys keep working across the Lead Rush II rename)
 2. A global guard limits concurrency and rate (`CanSendNow`).
    - The guard serializes requests (`Busy` flag) with `MinGapSeconds` (`2.5f` s minimum spacing) so that multi-team LLM matches never fire simultaneous bursts.
    - The guard parses HTTP `429` `retry-after` headers into `_blockedUntil` (`Mathf.Clamp(ra, 2f, 120f)`), and backs off `6f` s on `5xx` or transport failures.
@@ -70,7 +70,7 @@ Lead Rush II does not force one fixed prompt cadence and exposes four modes (`Ll
 | Mode | C# Enum | Typical Cadence | Model Chain Priority | What the LLM Controls | What System 1 Controls (60 Hz) |
 |---|---|---|---|---|---|
 | **0 · Off** | `LlmIntegrationMode.Off` | - | - | None (pure C# utility rules + Fitts/Balabit human motor kinematics) | Everything |
-| **1 · Commander** | `LlmIntegrationMode.Commander` | `6–20 s` (default `8 s` CLI / `12 s` UI) | `DefaultModels` (`openai/gpt-oss-20b` → `llama-3.1-8b-instant` → `llama-3.3-70b-versatile`) | Squad `plan` + macro `order` (`hold`, `move`, `attack`, `flank`, `retreat`, `regroup`, `free`) + `(x, z)` + `target` | Stance, peek style, burst fire, frag/reload utility, strafing, aiming, cover |
+| **1 · Commander** | `LlmIntegrationMode.Commander` | `6–20 s` (default `8 s` CLI and UI; discrete UI options `5, 8, 12, 18 s`) | `DefaultModels` (`openai/gpt-oss-20b` → `llama-3.1-8b-instant` → `llama-3.3-70b-versatile`) | Squad `plan` + macro `order` (`hold`, `move`, `attack`, `flank`, `retreat`, `regroup`, `free`) + `(x, z)` + `target` | Stance, peek style, burst fire, frag/reload utility, strafing, aiming, cover |
 | **2 · Tactical Micro** | `LlmIntegrationMode.TacticalMicro` | `<= 8 s` + reactive interrupts (`>= 3.2 s` cooldown) | `DefaultModels` | Macro orders **plus** per-bot combat posture: `stance` (`stand\|crouch\|prone`), `peek` (`hold\|jiggle\|wideswing`), `burst` (`tap\|burst\|fullauto`), `utility` (`frag\|reload\|holdfire`), `aggression` (`-1..+1`) | Pathing, reactive emergency overrides, continuous ADS/aim tracking, shooting |
 | **3 · Avatar Pilot** | `LlmIntegrationMode.AvatarPilot` | `<= 5.5 s` + reactive interrupts (`>= 3.2 s` cooldown) | `FastPilotModels` (`llama-3.1-8b-instant` first for sub-250 ms RTT) | Macro orders + micro posture **plus** 2–4 timed 60 Hz motor **Action Chunks** (`sprint_to`, `strafe_fire`, `crouch_peek`, `hold_angle`, `throw_frag`, `fallback_reload`, `prone_ambush`) with `dir`, `dur` (`0.5–4.5 s`), and `ads` | Real-time execution of active chunk + continuous Fitts/minimum-jerk aiming & recoil pull-down |
 
@@ -121,7 +121,7 @@ Inside `BotController.Update()`, before building the per-frame `SoldierInput`:
 Under **SETTINGS → GAMEPLAY**, players can configure LLM squads live without CLI flags:
 - **LLM INTEGRATION** offers `OFF` / `COMMANDER [MACRO]` / `TACTICAL MICRO` / `AVATAR PILOT [CHUNKS]`.
 - **LLM TEAMS** offers `NONE` / `ALPHA [BLUE]` / `BRAVO [RED]` / `BOTH [ALPHA+BRAVO]`.
-- **LLM TICK INTERVAL** is a `4–30 s` continuous slider.
+- **LLM TICK INTERVAL** is a 4-step selector (`5 s`, `8 s`, `12 s`, `18 s`; default `8 s`).
 - A Live Key & Architecture Hint label confirms the active mode, tick budget, and Groq key readiness.
 
 ### Automated AI-vs-AI Bench & Telemetry CLI (`MediaDirector.cs`)
@@ -142,7 +142,7 @@ Matchups are benchmarked reproducibly (`Docs/AI_Collaboration/LLM_BOT_STUDY.md`,
   - `HumanLike` has procedural Fitts's Law + Balabit `Beta(2.0, 3.3)` kinematics + ESTA `125 ms` velocity lag + tactical cover/flanks.
   - `DumbRobotic` is a skill-calibrated linear-slew mechanical baseline (matches `HumanLike` K/D while stripping human movement/flick cues).
   - `LlmEnhanced` uses Groq Cloud planning (now also active in 1v1 Duel & FFA via per-bot/team `ExperimentModeOverride` in `LLMCommander.cs`).
-  - `HumanFitted` is a data-driven clone that loads `Data/Profiles/human_behavior_fit.json` via `HumanBehaviorProfileLoader` and scales timers across tiers (`0.72× / 0.90× / 1.00× / 1.15×`). Since 12-11 18:19 the shipped profile is the HLI v3 fit `v3i22` (TOKEY FIT 80.77, target 90), with pan-style, sight-raise and movement-key knobs that all default to the old behaviour. See [`LR2_Bot_Explainer.md`](../LR2_Bot_Explainer.md) section 4c.
-- `-lr2AlphaDiff` / `-lr2BravoDiff` take `0` (`Recruit`), `1` (`Regular`), `2` (`Hardened`), `3` (`Veteran`), or `mixed` (1 of each tier per 4-bot team).
-- Outputs are written to `-lr2OutDir` (`teams.csv`, `bots.csv`, `bench.csv`, `llm_<Team>_<timestamp>.jsonl`) and `-lr2TelemetryOut` (`Ticks_*.csv`, `Events_*.csv`, `Flicks_*.csv`, `Recoil_*.csv`, `Summary_*.csv`, `Meta_*.json`).
+  - `HumanFitted` is a data-driven clone that loads `Data/Profiles/human_behavior_fit.json` via `HumanBehaviorProfileLoader` and scales timers across tiers. Since 12-14 the shipped repository profile is HLI v3 **candidate P** (`v3i27` + spawn pause + grenade timing by fight state + pursuit-aware flick trigger; `v3i74` 82.18, newest run `v3i76` 76.65; `v3i27` kept as `human_behavior_fit_v3i27.json`; single-profile runs average about 80 against a target of 90), with pan-style, sight-raise, movement-key, and situation knobs that all default to the old behaviour. See [`LR2_Bot_Explainer.md`](../LR2_Bot_Explainer.md) section 4c.
+- `-lr2AlphaDiff` / `-lr2BravoDiff` take `0` (`Recruit`), `1` (`Regular`), `2` (`Hardened`), `3` (`Veteran`), `4` (`God`), `5` (`Adaptive`), or `mixed` (1 of each of the first 4 tiers per 4-bot team).
+- Outputs are written to `-lr2OutDir` (`teams.csv`, `bots.csv`, `bench.csv`, `llm_<Team>_<timestamp>.jsonl`) and `-lr2TelemetryOut` (`Ticks_*.csv`, `Events_*.csv`, `Flicks_*.csv`, `Recoil_*.csv`, optional `Targets_*.csv`, `Summary_*.csv`, `Meta_*.json`, `Pose_*.lr2p` unless `-lr2NoPoses`, and optional `LlmCalls_*.jsonl`).
 - The AI vs AI Bot Debug HUD (`B181`) is available while spectating an AI vs AI match (or after a launch with `-lr2BotDebugHud 1|2`). **`F3`** (or **SETTINGS → GAMEPLAY → AI DEBUG HUD**) toggles `Off` → `Followed` → `All`. The panel prints the active LLM controller's `LLM:` integration mode, model name, and poll countdown (`NextCallTimeLeft`), active `ORDER:` directive + countdown, `MICRO:` action step, aim/recoil state, known `THREATS`, Countdown `TIMERS`, and the match-relative `GOAL TIMELINE`, alongside 3D NavMesh paths, ground vision cones, through-wall LOS/memory rays, aim-error segments, and overhead badges for secondary bots.

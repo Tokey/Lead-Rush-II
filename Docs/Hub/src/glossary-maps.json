@@ -1,0 +1,54 @@
+{
+ "seed": {
+  "t": "Seed",
+  "d": "The starting number of a random generator. The same seed always gives the same sequence of random choices, and so the same map.",
+  "more": "Saltworks 1717, Deadsector 4021, Foundry 7042, Blackline 1001, Aim Lab 2026.",
+  "tab": "maps-built"
+ },
+ "navmesh": {
+  "t": "NavMesh",
+  "d": "Navigation mesh: the walkable surface of a map as a set of polygons. Bots plan their paths on it.",
+  "more": "The builder bakes it after placing the geometry. Its hash is part of the gameplay fingerprint.",
+  "tab": "maps-built"
+ },
+ "fingerprint": {
+  "t": "Gameplay fingerprint",
+  "d": "A text listing of everything in a map that matters for play: colliders, NavMesh, spawn points, cover points. Two builds with the same listing play the same.",
+  "more": "Written by LR2MapGameplayFingerprint and compared by Tools/map_fingerprint_diff.py.",
+  "tab": "maps-built"
+ },
+ "trap": {
+  "t": "Trap",
+  "d": "A place on a map that a soldier can reach and never leave, even with a jump or a climb.",
+  "more": "Found by LR2StuckAudit. Saltworks had 90 and Deadsector 127 before the fixes of 12-14.",
+  "tab": "maps-stuck"
+ },
+ "jump-out": {
+  "t": "Jump-out",
+  "d": "A place whose way back needs a jump or a climb. People get out. Bots, which follow the NavMesh, do not.",
+  "tab": "maps-stuck"
+ },
+ "hdri": {
+  "t": "HDRI",
+  "d": "High dynamic range image: a photograph of the whole sky that stores real brightness values, so it can light a scene.",
+  "more": "The game uses four CC0 panoramas from Poly Haven.",
+  "tab": "maps-light"
+ },
+ "ssgi": {
+  "t": "SSGI",
+  "d": "Screen-space global illumination: light that bounces off surfaces, estimated from what is visible on the screen. Cheaper than ray tracing and less complete.",
+  "tab": "maps-light"
+ },
+ "dxr": {
+  "t": "DXR (ray tracing)",
+  "d": "DirectX Raytracing: light, reflections and shadows computed by following rays through the scene. It needs a graphics card that supports it.",
+  "more": "It costs about 13.5 ms per frame on an RTX 3080 in this game.",
+  "tab": "maps-light"
+ },
+ "upscaler": {
+  "t": "Upscaler",
+  "d": "A method that renders the picture at a lower resolution and enlarges it. The frame gets cheaper at a small loss of sharpness.",
+  "more": "The game offers STP, TAAU, FSR 1.0, DLSS and FSR 2 next to native rendering.",
+  "tab": "maps-perf"
+ }
+}

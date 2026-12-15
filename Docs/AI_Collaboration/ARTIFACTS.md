@@ -1,17 +1,28 @@
-# LR2 artifacts: sources, mirrors, and how to work on them
+# LR2 artifacts: the one current page and the archived pages
 
-Claude publishes these pages as private claude.ai artifacts for the developer. Other agents (Gemini, Codex) cannot open
-claude.ai links, so every artifact has its source and a standalone copy in this repo. Edits go in the source; Claude republishes
-it to claude.ai and rebuilds the mirror. An agent that changes a source while Claude is away notes it on the board, and Claude syncs it.
+Since 2026-12-14 the project has one claude.ai artifact, **Lead Rush II explained**. It is the same file as [`Lead_Rush_II_Explained.html`](../../Lead_Rush_II_Explained.html) at the top of the repository. Other agents (Gemini, Codex, Copilot) cannot open claude.ai links, so they read the file in the repository.
 
-| Artifact | claude.ai (developer only) | Source (edit this) | Standalone mirror (repo) | Live Rendered Webpage (anyone can open) |
+| Page | claude.ai | Source (edit this) | Output in the repository | Rendered page (anyone can open) |
 |---|---|---|---|---|
-| Human-Likeness Index (HLI): full `HLI(Q ∥ P)` math from `analyze_experiment_session.py`, decay curves, `2_bqnq` & `B183` worked walkthroughs, 10-input simulator, six v1 code defects, and the 5-phase v2 roadmap | None (GitHub Pages / repo native) | `Docs/Research/human-likeness-index.html` (self-contained single HTML) | `Docs/Research/human-likeness-index.html` | **[Open HLI Deep Dive Page](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html)** |
-| LR2 Bot Lab: how a bot notices, decides, moves, aims, holds its gun; damage and gun specs; measured presets; how the agents built it | `N4m8D7u9hSv2Zjmvd1YkHs` (v14, 11-29: new section 13.1 'Playing like the developer' (B183) and the 11-29 news; the 11-24 "unreviewed edits" were a line-ending conversion plus the Lead Rush II rename. Republished as a new artifact because updating the old one needed a full read of its 300 KB page; the old `Mj3oVBaf6NpdgRJSsxicPo` stays on v13. For the LLM bots use LR2 LLM Bots below) | `Docs/Bot/src/bot-lab.html` | `Docs/Bot/bot-lab.html` | **[Open LR2 Bot Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html)** |
-| LR2 LLM Architecture, 3-Mode Command Theater, HLI Explainer & `2_bqnq` Lab: dual-brain loop, live JSON commands & animated bot responses for all 3 LLM modes, step-by-step HLI worked examples + calculator, and player (`2_bqnq`) vs all bots `6×6` C2ST audit | Conversation artifact `LR2_LLM_Architecture.html` (updated 11-30 with `2_bqnq` player vs all bots, 3-mode theater, and HLI worked examples) | `Docs/Bot/llm-architecture.html` (self-contained single HTML) | `Docs/Bot/llm-architecture.html` | **[Open LLM & `2_bqnq` Lab](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html)** |
-| LR2 Weapon IK: today's robot-driver pipeline, the 11-27 ADS-speed timings and respawn/prone fixes, and the 11-26 measurements (sight lock removed, hands, scope-in-eye, strafing shots, stance run), plus the B125 record | `A9w3NHWzNKcb5VJghzQhrg` (v11, 11-27) | `Docs/Animation/weapon-ik-report.html` | `Docs/Animation/weapon-ik-report.standalone.html` | **[Open Weapon IK Report](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html)** |
-| LR2 LLM Bots: how the Groq squad commander works (read from the code), measured request failure rates across 11-23 / 11-24 / 11-29 (`2_bqnq` 73.4% OK), 3-mode divergence, and HLI scoring | `HhDwuywk5baY69hsUqXs9P` (v1, 11-26; source updated 11-30 with `2_bqnq`) | `Docs/Bot/src/llm-bots.html` | `Docs/Bot/llm-bots.standalone.html` | **[Open LR2 LLM Bots Audit](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html)** |
-| LR2 Bot Brain (merged into the Bot Lab on 11-18) | `NrTa76HJCAAFzydVUuD2Zo` | redirect only | `Docs/Bot/bot-lab.html` (`bot-brain.html` redirects) | **[Open Hub](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/index.html)** |
+| **Lead Rush II explained**: twelve tabs, 79 interactive figures, a guide that answers questions | <https://claude.ai/artifact/D5cnECRLSNRQjwU73dwMu2> (private to the developer until shared from claude.ai; slug `61d2b067-467f-42f6-bf5f-d46493e59f89`; capability `sample`) | [`Docs/Hub/src/`](../Hub/README.md), built by `Tools/build_hub.py` | `Lead_Rush_II_Explained.html` | **[Open the page](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Lead_Rush_II_Explained.html)** |
+
+The page is rebuilt from the repository and checked with `Tools/hub_check.py`; the steps are in [`Docs/Hub/README.md`](../Hub/README.md). Claude Code republishes the artifact after a build.
+
+## Archived pages
+
+The older interactive pages stay in the repository as dated records. Each opens with an "Archived page" banner that names its date, and its numbers are as of that date. Their five claude.ai artifacts were deleted on 2026-12-14 at the request of the developer (`HhDwuywk5baY69hsUqXs9P` LR2 LLM Bots, `A9w3NHWzNKcb5VJghzQhrg` LR2 Weapon IK, `N4m8D7u9hSv2Zjmvd1YkHs` and `Mj3oVBaf6NpdgRJSsxicPo` LR2 Bot Lab, `NrTa76HJCAAFzydVUuD2Zo` LR2 Bot Brain), so links to them in dated records no longer open.
+
+| Archived page | State | Source | Standalone copy | Rendered page |
+|---|---|---|---|---|
+| Human-Likeness Index (HLI v1 and v2 math, worked examples, code audit) | record of 12-02 | `Docs/Research/human-likeness-index.html` | the same file | [open](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/human-likeness-index.html) |
+| HLI v2 explainer (bot modes, Turing test) | record of 12-10 | `Docs/Research/hli-v2-explainer.html` | the same file | [open](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/hli-v2-explainer.html) |
+| LR2 Bot Lab (eight scenarios, presets, the 11-29 fit) | record of 11-29 | `Docs/Bot/src/bot-lab.html` | `Docs/Bot/bot-lab.html` | [open](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/bot-lab.html) |
+| LLM architecture and `2_bqnq` lab | record of 11-30 | `Docs/Bot/llm-architecture.html` | the same file | [open](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html) |
+| LR2 LLM Bots audit | record of 11-30 | `Docs/Bot/src/llm-bots.html` | `Docs/Bot/llm-bots.standalone.html` | [open](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-bots.standalone.html) |
+| LR2 Weapon IK report | record of 11-29 | `Docs/Animation/weapon-ik-report.html` | `Docs/Animation/weapon-ik-report.standalone.html` | [open](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Animation/weapon-ik-report.standalone.html) |
+| Older hub pages (`index.html`, `Docs/hub.html`, `Docs/Bot/bot-brain.html`) | redirects | - | - | forward to the current page or to the Bot Lab |
+
+The sections below apply to the archived pages, for the case that one of them is corrected.
 
 ## Rules for the sources
 

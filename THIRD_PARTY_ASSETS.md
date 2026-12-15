@@ -17,7 +17,7 @@ paths, so existing GUID references resolve), then run **LR2 > Build Everything**
 | `Assets/Heat - Complete Modern UI/` | Heat - Complete Modern UI |
 | `Assets/LR2/Audio/`, `Assets/Audio/` | Sound effects from a private local library (not licensed for redistribution) |
 
-### Open Font Software (SIL Open Font License 1.1 — Included in Repo)
+### Open Font Software (SIL Open Font License 1.1, Included in Repo)
 
 | Folder / Files | Content | License |
 |---|---|---|

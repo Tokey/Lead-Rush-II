@@ -1,0 +1,89 @@
+{
+ "turing-test": {
+  "t": "Turing test",
+  "d": "A test proposed by Alan Turing in 1950: a machine passes when a person cannot tell its behaviour from that of a person. Here the behaviour is play in a shooter.",
+  "more": "In the game: SPECTATE, TURING TEST. One unnamed subject per trial, a verdict after each.",
+  "tab": "turing-what"
+ },
+ "blind": {
+  "t": "Blind study",
+  "d": "A study in which the judge is not told what is being shown. Here the soldier has no name and no label, only SUBJECT A, B, C.",
+  "tab": "turing-blind"
+ },
+ "fool-rate": {
+  "t": "Fool rate",
+  "d": "The share of trials with a bot in which the viewer said it was a person. 50 % would mean the viewer cannot tell that kind of bot from a person at all.",
+  "more": "The scorecard reports it for the human-like bots, the LLM bots and the dumb bots separately.",
+  "tab": "turing-what"
+ },
+ "practice-trial": {
+  "t": "Practice trial",
+  "d": "A trial with the answer shown, before the real ones. The two practice trials show a recorded person and a dumb bot, so the viewer knows both ends of the scale.",
+  "tab": "turing-blind"
+ },
+ "moment": {
+  "t": "Moment (clip window)",
+  "d": "The stretch of a recorded match that a trial shows. The game scores every possible start and draws one of the best, as a gunfight, a calm stretch or an intense stretch.",
+  "tab": "turing-moments"
+ },
+ "showcase": {
+  "t": "Showcase (side-by-side pair)",
+  "d": "One pair in the side-by-side view: the recorded player and one bot of the same match, shown at the same time in two halves of the screen.",
+  "more": "Default: 18 showcases of 90 s.",
+  "tab": "turing-sxs"
+ },
+ "re-sim": {
+  "t": "Re-simulation (RE-SIM)",
+  "d": "Replaying a match by moving real soldiers along the logged positions and view angles and letting the animation system pose them anew.",
+  "more": "Uses Ticks_*.csv and Events_*.csv. Close to the original, but the animation is not the recorded one.",
+  "tab": "turing-replay"
+ },
+ "pose-log": {
+  "t": "Pose log (LR2P)",
+  "d": "A binary file that stores, 60 times per second, the position and rotation of about 310 parts of every soldier and the camera pose. A replay from it shows the recorded animation exactly.",
+  "more": "File Pose_*.lr2p, format version 2 since build 12.12.26.1. About 1 KB per soldier and sample.",
+  "tab": "turing-replay"
+ },
+ "delta-coding": {
+  "t": "Delta coding",
+  "d": "Storing the difference to the previous value and not the value. Values that change little give small differences, which compress well.",
+  "more": "The pose log takes the difference of the bit patterns as whole numbers and folds the sign into the lowest bit (zigzag), so small negative and positive steps both become small numbers.",
+  "tab": "turing-replay"
+ },
+ "byte-plane": {
+  "t": "Byte plane",
+  "d": "All first bytes of a list of numbers, then all second bytes, and so on. After delta coding the upper planes are almost all zero and form long runs.",
+  "tab": "turing-replay"
+ },
+ "deflate": {
+  "t": "Deflate",
+  "d": "The general compression method of ZIP and PNG files. It replaces repeated stretches of bytes by short references.",
+  "tab": "turing-replay"
+ },
+ "checksum": {
+  "t": "Checksum (CRC32)",
+  "d": "A short number computed from a block of data and stored with it. If the block is damaged, the number no longer fits, and the reader skips the block.",
+  "more": "Each block of 240 samples of a pose log has its own CRC32.",
+  "tab": "turing-replay"
+ },
+ "experiments-queue": {
+  "t": "Experiments queue",
+  "d": "A list of matches that the game runs one after another, each with its own mode, map and opponents, with logging and an optional rating after each match.",
+  "tab": "turing-queue"
+ },
+ "chance-level": {
+  "t": "Chance level",
+  "d": "The result expected from pure guessing. With two choices it is 50 %. A result must be clearly away from it before it says anything.",
+  "tab": "turing-sxs"
+ },
+ "auto-director": {
+  "t": "Automatic director",
+  "d": "A camera mode for watching matches. It cuts to the soldier who made the last kill, at most every 5 s.",
+  "tab": "turing-watch"
+ },
+ "spectator": {
+  "t": "Spectator view",
+  "d": "Watching a match without playing. The camera can sit behind a soldier, in the eyes of a soldier, or fly freely.",
+  "tab": "turing-watch"
+ }
+}

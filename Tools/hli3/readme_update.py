@@ -21,3 +21,9 @@ blk=(f"<!-- HLI3:BEGIN -->\n**Human-likeness (HLI v3, updated every iteration):*
      f"See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated]({H})** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).\n<!-- HLI3:END -->\n\n")
 a=s.index("<!-- HLI3:BEGIN -->"); b=s.index("<!-- HLI3:END -->")+len("<!-- HLI3:END -->\n\n"); s=s[:a]+blk+s[b:]
 open(p,"w",encoding="utf-8",newline="").write(s); print(last[:3], best[:3])
+# B210: rebuild the one-page explainer so that it shows this iteration too (the artifact copy is republished by the agent).
+import os, subprocess, sys
+_hub=os.path.join("Tools","build_hub.py")
+if os.path.exists(_hub):
+    _r=subprocess.run([sys.executable,_hub],capture_output=True,text=True,encoding="utf-8",errors="replace")
+    print("build_hub.py:", "ok" if _r.returncode==0 else "FAILED (see python Tools/build_hub.py)")

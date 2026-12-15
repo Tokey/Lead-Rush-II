@@ -17,7 +17,7 @@ The sky setting (`SKY: PHYSICAL | HDRI`, default HDRI) selects the sky. Each com
 
 | Map | HDRI | Map sun | HDRI sun |
 |---|---|---:|---:|
-| Saltworks, main menu | Citrus Orchard Road (pure sky) | 21 deg, low and warm | diffuse, 30 deg |
+| Saltworks, main menu | Citrus Orchard Road (pure sky) | 14 deg (`SaltworksConfig.asset`; `LR2SkyCatalog` comment notes 21 deg), low and warm | diffuse, 30 deg |
 | Deadsector | Overcast Soil (pure sky) | 25 deg, rain | none (overcast) |
 | Foundry | Autumn Field (pure sky) | 34 deg | 29 deg |
 | Test Range, Aim Lab | Kloofendal 48d Partly Cloudy (pure sky) | 46 / 52 deg | 48 deg |

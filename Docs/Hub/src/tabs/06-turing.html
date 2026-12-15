@@ -1,0 +1,136 @@
+<!--tab id="turing" nav="Turing test" title="Turing test and replays" kicker="the human judge"-->
+<p class="lead">The index of the previous zone is a number computed from logs. The other test is a person. The game can replay any recorded match and ask a viewer one question: was this soldier steered by a person or by a program. This zone covers the blind test, the choice of the moments shown, the side-by-side view, the replay files, and the queue that runs whole experiments.</p>
+
+<section class="sec" id="turing-what">
+<h2>A person as the judge</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A bot passes a [[Turing test|turing-test]] when a viewer cannot tell it from a person. The game has this test built in: it shows one soldier at a time without a name, and the viewer decides.</p>
+<p>The test sits in the lobby under SPECTATE, TURING TEST. Three buttons start three things. START TURING TEST runs a [[blind study|blind]]: one unnamed subject per trial, a verdict after each, and a scorecard at the end. WATCH MATCH replays a whole recorded match with names, to study it. SIDE-BY-SIDE puts the recorded player and one bot of the same match next to each other and asks which side is the person.</p>
+<p>After each blind trial the viewer fills in a card: a choice between REAL HUMAN and AI BOT, a human-likeness score from 0 to 100 %, a confidence from 1 (guess) to 5 (sure), optional tags for the cue that gave the subject away, and a note. At the end the game reveals the truth and computes four numbers: the overall accuracy, the share of people recognised as people, the share of bots recognised as bots, and the [[fool rate|fool-rate]] of the human-like bots.</p>
+<div class="note"><b class="k">State on 2026-12-14</b><p>The tools are complete and were checked by replaying matches. No rated blind session is stored in the repository yet. The ratings that exist are those the player gave after playing against each kind of bot on 2026-11-29 (see the <a href="#llm-results">LLM zone</a>). A blind study with outside viewers is a next step.</p></div>
+</div>
+<figure class="ride" data-ride="turing-trial" data-basis="toy" data-title="Be the judge" data-do="Watch each subject aim at the moving target, give a verdict, and read the scorecard after six trials.">
+<figcaption><b>Figure T1.</b> The blind procedure of the game on six made-up subjects. The aim traces are drawn by simple models on this page, with a model of a human hand in place of the two recorded-player trials; they are not recordings. The card and the four numbers of the scorecard follow <code>TuringTestHUD.cs</code> and <code>TuringTestSession.ComputeScorecard()</code>.</figcaption>
+</figure>
+</div>
+<figure class="figimg"><img data-img="Docs/Media/lobby_spectate_tab.png" data-w="760" alt="The Spectate tab of the lobby, where matches between bots are set up and the Turing test is started" loading="lazy">
+<figcaption class="cap">The SPECTATE tab of the lobby (capture from 2026-12-02, before the Turing sub-tab was added on 12-11). Source: ((Docs/Research/TURING_REPLAY_STUDIO.md|TURING_REPLAY_STUDIO.md)).</figcaption></figure>
+</section>
+
+<section class="sec" id="turing-blind">
+<h2>How a blind session is put together</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A session is a shuffled list of trials. Each trial shows one subject for one minute. The viewer never sees names, only SUBJECT A, SUBJECT B and so on.</p>
+<p>There are four sources of subjects. A recorded match of the player, a human-like bot (by default the fitted TOKEY FIT bot), an LLM bot, and a dumb bot. The default session has 2, 2, 1 and 1 of them, and each count can be set from 0 to 6. A trial lasts 60 s by default and can be set from 15 to 300 s.</p>
+<p>Before the real trials come two [[practice trials|practice-trial]] with the answer shown: a recorded person and a dumb bot. They give the viewer the two ends of the scale. The order of the real trials is then shuffled.</p>
+<p>One detail protects the test. A live bot and a replayed recording look slightly different, for instance in how the camera settles. If the person were always a replay and the bots always live, the viewer could learn that difference and not the behaviour. So by default every bot trial is also a replay of a recorded bot. Only when all trials are replays does the game cut each trial to a chosen moment and loop it until the verdict.</p>
+</div>
+<figure class="ride" data-ride="turing-session" data-basis="rule" data-title="Build a session" data-do="Set the counts, shuffle, and switch between what the viewer sees and the truth.">
+<figcaption><b>Figure T2.</b> The queue of a blind session with the defaults and limits of <code>TuringTestSession.cs</code>: counts from 0 to 6 per source, two labelled practice trials, shuffled order, blind labels. The viewing time leaves out the time spent on the verdict cards.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="turing-moments">
+<h2>Which moment is shown</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">One minute out of a match of three minutes can be dull or busy. The game does not pick it by chance alone. It scores every possible start and picks among the best, by one of three recipes: a gunfight, a calm stretch, or the most intense stretch.</p>
+<p>The candidates are the starts on a grid of 0.5 s. For each one the game counts the events of the subject inside the window: shots, hits, kills, damage taken, deaths and grenades.</p>
+<p>[[Gunfight|moment]] needs at least 2 shots and at least 1 hit given or taken. Its score is 1 + 0.15 x (hits given + hits taken + 2 x kills, capped at 10), times a factor for the lead-in: 1.0 when the fight starts 1 to 6 s into the clip, 0.4 when it starts in the first second, 0.6 when it starts later but within the first 45 % of the clip, and 0.2 otherwise. A start is then drawn at random from all windows that reach 60 % of the best score.</p>
+<p>Intense adds up 0.15 per shot, 1 per hit, 3 per kill, 0.8 per hit taken, 2 per death and 1 per grenade, and draws from the windows within 85 % of the best. Calm takes only windows with no shot (also none in the 2 s before), no hit, kill, damage or death, and more than 4 s after the last death.</p>
+<p>In a session the three recipes take turns, and all sources start the turn at the same place. So a person and a bot are shown in the same kinds of moments, and the kind of moment cannot give the answer away.</p>
+</div>
+<figure class="ride" data-ride="turing-moments" data-basis="rule" data-title="Score every second of a match" data-do="Pick a recipe and a clip length, then draw a window. Make a new match to see it change.">
+<figcaption><b>Figure T3.</b> The window scores of <code>TelemetryMatchReplayer.cs</code> (lines 381 to 457) on a made-up list of events for one soldier in a match of 180 s. The line is the score of a clip that starts at that second; the shaded starts are those the game may draw from.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="turing-sxs">
+<h2>Side by side</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The side-by-side view shows two soldiers of the same match at the same time, one in each half of the screen. One is the recorded player and one is a bot. The viewer picks the side of the person.</p>
+<p>Both sides lived through the same match: the same map, the same opponents, the same seconds. This removes much of what makes single trials hard to compare. By default the session has 18 [[showcases|showcase]] of 90 s, about half an hour with the picks. The side of the person is random. The answers are shown at the end.</p>
+<p>The settings cover what is shown (which bots, which sessions, which moments, at most 2 pairs per match), how it looks (through the eyes or from a chase camera, name tags hidden, playback speed from 0.5 to 2 times) and how the judging runs (confidence from 1 to 5, an optional time limit, replay until picked). Keys 1 and 2 move the sound to the left or right side, A and D pick a side, and F8 decides early.</p>
+<p>Each pick writes one line with 15 columns to <code>SideBySide_&lt;date&gt;.csv</code>, among them the bot kind, the side of the person, the pick, the confidence, the seconds until the decision and the moment shown.</p>
+<div class="note"><b class="k">Limit</b><p>The pairs come from matches the player played. The fitted bots exist only in matches without a person, so they cannot appear side by side yet. They can appear in the blind test.</p></div>
+</div>
+<figure class="ride" data-ride="turing-sxs" data-basis="toy" data-title="Better than guessing" data-do="Set the number of pairs and of correct picks. The bar shows how surprising that result is for a viewer who only guesses.">
+<figcaption><b>Figure T4.</b> A viewer who cannot tell the sides apart is right in half of the pairs on average. The chart shows the chance of each number of correct picks under pure guessing (a binomial distribution). The test is standard statistics and not part of the game; the default of 18 pairs is the default of the side-by-side settings.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="turing-replay">
+<h2>How a match is replayed</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A replay puts recorded soldiers back on the map. The game has two ways to do that. It can act the match again from the logged positions and view angles, or it can restore every bone of every soldier from a pose log.</p>
+<p>The first way is the [[re-simulation|re-sim]]. The file <code>Ticks_*.csv</code> holds position, speed, view direction, stance and weapon state of every soldier. The replayer moves real soldiers along these values and lets the animation system pose them. Shots, hits, kills, jumps and grenades come from <code>Events_*.csv</code>. The result is close, but the animation is computed anew and can differ in detail from what the player saw.</p>
+<p>The second way is the [[pose log|pose-log]], a file <code>Pose_*.lr2p</code> written since build 12.12.26.1. Sixty times per second it stores the position and rotation of about 310 parts of each soldier and the pose of the eye camera. On replay these values are written back after the animation has run, so the picture is the recorded one. If the file has a gap of more than 0.5 s, the replay falls back to the re-simulation for that stretch. A stamp in the corner shows which way is in use: POSE LOG or RE-SIM.</p>
+<p>A check from the command line (<code>-lr2ReplayCheck</code>) opens a recorded match, takes 8 pictures while switching views, and reports how many soldiers were posed. On build 12.12.26.2 it reported 4 of 4 soldiers in all 8 pictures, no errors, at 32 to 49 f/s.</p>
+</div>
+<figure class="ride" data-ride="turing-pose" data-basis="data" data-title="How large is a pose log" data-do="Change the length of the match, the number of soldiers and the rate.">
+<figcaption><b>Figure T5.</b> File sizes scaled from one measurement: a match of 60 s with 4 bots on Saltworks at 60 Hz gave 15.2 MB in format version 2 and 18.2 MB in version 1, 8.6 and 7.3 times smaller than the raw values. Other lengths and soldier counts are scaled in proportion; other rates are an estimate, since slower rates compress less well. Source: ((Docs/Research/TURING_REPLAY_STUDIO.md|TURING_REPLAY_STUDIO.md)), "Pose logs".</figcaption>
+</figure>
+</div>
+<div class="cols">
+<div class="stack">
+<h3>Why the file is small</h3>
+<p>One sample of one soldier is about 2,200 numbers of 4 bytes each: some 310 parts of the body and the gun, each with a position and a rotation. Most of them barely change within a sixtieth of a second. The format uses this in three steps. It stores the [[difference|delta-coding]] of each number to its value one sample earlier. It sorts the bytes of these differences into four [[planes|byte-plane]], so that the many zero bytes lie next to each other. Then a general compressor (Deflate, the method of ZIP files) squeezes the runs of zeros. Each block of 240 samples carries a checksum, so a damaged block is skipped and the rest of the file still plays.</p>
+<p>The pose log does not lose anything: the restored numbers are the recorded numbers, bit for bit. Against the positions in the Ticks file the median difference is 0.5 mm, which is the rounding of the text file.</p>
+</div>
+<figure class="ride" data-ride="turing-delta" data-basis="toy" data-title="Differences are cheap" data-do="Change how fast the bone moves and switch the steps on and off.">
+<figcaption><b>Figure T6.</b> The three steps of the format (<code>LR2PoseFormat.cs</code>) on a made-up signal: one coordinate of one bone over 24 samples. Each cell is one byte; empty cells are zero bytes. The number of bits per byte is the entropy of the bytes shown and stands for how well a compressor can do.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="turing-watch">
+<h2>Watching a whole match</h2>
+<div class="cols">
+<div class="stack">
+<p>WATCH MATCH replays the chosen log from start to end with real names. Nothing is recorded. The camera has three views, switched with V: a chase view behind the soldier, the eye view, and a free flight. The eye view uses a field of view of 68 deg and a near clip distance of 0.015 m.</p>
+<p>The viewer can stay on the player or let an automatic director cut to whoever made the last kill, at most every 5 s.</p>
+</div>
+<div class="stack">
+<div class="tablewrap"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>K</code></td><td>Pause and resume</td></tr>
+<tr><td><code>J</code>, <code>L</code></td><td>Jump 10 s back or forward</td></tr>
+<tr><td><code>,</code> and <code>.</code></td><td>Slower or faster: 0.25, 0.5, 1, 2 or 4 times</td></tr>
+<tr><td><code>Home</code></td><td>Back to the start</td></tr>
+<tr><td><code>Alt</code> + click on the bar</td><td>Jump to that time</td></tr>
+<tr><td><code>V</code></td><td>Next view: chase, eye, free</td></tr>
+<tr><td>Mouse buttons or arrows</td><td>Next or previous soldier</td></tr>
+<tr><td><code>Space</code></td><td>Automatic director on or off</td></tr>
+</tbody></table></div>
+<p class="cap"><b>Table T1.</b> Keys of the match viewer (<code>ReplayViewerHUD.cs</code>, <code>SpectatorCamera.cs</code>).</p>
+</div>
+</div>
+</section>
+
+<section class="sec" id="turing-queue">
+<h2>The experiments queue</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">A study needs many matches under controlled conditions. The EXPERIMENTS tab of the lobby runs a list of matches one after another, records each one, and can ask for a rating after each.</p>
+<p>Each match in the [[queue|experiments-queue]] has its own settings: whether the player plays or watches, the mode, the map, the LLM mode, the score limit, the time limit, the weapon, and the list of bots with their kind and skill. The session has three switches: hide the kind of opponent from the player, shuffle the order, and ask for a rating from 0 to 100 after each match. The ratings go to <code>Ratings_&lt;session&gt;.csv</code>.</p>
+<p>Four templates give a start. A session that is ended early keeps the matches that were finished. The session <code>2_bqnq</code> of the <a href="#llm-results">LLM zone</a>, with its ratings from 0 to 100, came from such a queue.</p>
+</div>
+<figure class="ride" data-ride="turing-experiments" data-basis="rule" data-title="Four templates" data-do="Pick a template and shuffle its queue.">
+<figcaption><b>Figure T7.</b> The four built-in templates of <code>ExperimentSession.cs</code> (lines 297 to 368) with their kill limits and time limits. The total is the sum of the time limits; a match that reaches its kill limit ends sooner.</figcaption>
+</figure>
+</div>
+<details class="exact"><summary>Exact details: the columns of the two rating files</summary>
+<p>The blind test writes <code>TuringRatings_&lt;session&gt;_&lt;run&gt;.csv</code> with 16 columns: <code>trial_index</code>, <code>blind_label</code>, <code>true_source</code>, <code>true_subtype</code>, <code>true_difficulty</code>, <code>true_llm_mode</code>, <code>guessed_human</code>, <code>correct</code>, <code>human_likeness_0_100</code>, <code>confidence_1_5</code>, <code>watched_seconds</code>, <code>cue_tags</code>, <code>notes</code>, <code>loop_passes</code>, <code>moment</code>, <code>from_recording</code>. A file <code>TuringSummary_*.json</code> holds the settings, the scorecard and the same ratings.</p>
+<p>The side-by-side view writes 15 columns: <code>pair</code>, <code>match</code>, <code>bot_archetype</code>, <code>human_side</code>, <code>picked_side</code>, <code>answered</code>, <code>correct</code>, <code>confidence</code>, <code>clip_start_s</code>, <code>watched_s</code>, <code>decide_s</code>, <code>pair_seconds</code>, <code>segments</code>, <code>loops</code>, <code>moment</code>.</p>
+<p>The cue tags of the blind card are AIM JITTER, FLICK ARCS, REACTION SPEED, STRAFE / MOVE, RECOIL CONTROL and TARGET SWITCH. All output lies under <code>Data/Logs/TuringTests/</code>.</p>
+</details>
+<div class="quiz" data-quiz='[{"q":"Why does the blind test replay recorded bots when it could let them play live?","a":["Recorded bots play better","A live bot and a replay look slightly different, and the viewer could learn that difference","Live bots cannot be paused"],"ok":1,"why":"The person is always a replay. If the bots were live, the form of the picture would give the answer and not the behaviour."},{"q":"A viewer is right in 11 of 18 side-by-side pairs. What follows?","a":["The viewer can tell the bot from the person","Nothing certain: a guesser reaches 11 or more in about one of four sessions","The bot is better than the person"],"ok":1,"why":"Under pure guessing the chance of at least 11 of 18 is about 24 %. At least 13 are needed before that chance falls below 5 %."},{"q":"What does a pose log store that the Ticks file does not?","a":["The position of the soldier","The rotation of every bone and the exact camera pose","The kills"],"ok":1,"why":"The Ticks file has position, view direction and state. The pose log has about 310 parts of the body, so the replay shows the recorded animation."},{"q":"Why are the three kinds of moments given to all sources in the same turn?","a":["To save time","So that the kind of moment cannot hint at who the subject is","Because bots have no calm moments"],"ok":1,"why":"If people were shown calm and bots in gunfights, the viewer could answer from the scene alone."}]'></div>
+</section>
