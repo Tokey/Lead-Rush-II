@@ -3166,3 +3166,109 @@ Extracted from the same session log as the section above, including the messages
 **22:10 · to Claude Code**
 
 > from the barrel do heatwaves, not smoke...
+
+**23:01 · to Claude Code**
+
+> kill logs are gl;itching out.. indoor lights are glitching out... game is lagging a lot, but outdoor sunlight looks amazing. turn on HDR, or special kind of HDR. try to enable DLSS 4x frame generation, use mfg for 3080 support, and use nvidia reflex boost, adn frame warp for input latency reduction. use max to figure these out..
+>
+> Afther these i can try again....
+
+**23:56 · to Claude Code (while Claude was working)**
+
+> also smokes are pruyple
+
+## 2026-12-16
+
+**02:17 · to Claude Code**
+
+> can the gun textures be 8k? it still looks plasticky and flat... i want it to reflect, shimmer, have dents panina, in the right places and all. also the edges should have wear ...
+
+**02:24 · to Claude Code (while Claude was working)**
+
+> the gameplay and gunplay feels incredible. the recoil can be improved by having a more perlin shake instead of exacly same anim all the time... so more organic feel.. the sway should also have some organic noise... overall make all anims  be a bit more organic. so every bullet fire feels novel.
+
+**02:24 · to Claude Code (while Claude was working)**
+
+> change the LR2 icon too. make it way cooler
+
+**02:33 · to Claude Code (while Claude was working)**
+
+> maybe the ads is waay too stable and in center.. have it a bit of natural movement. but dont ruin the gamelay, just slight amount for aesthetics.
+
+**02:33 · to Claude Code (while Claude was working)**
+
+> do the texuture stuff after this.
+
+**02:37 · to Claude Code (while Claude was working)**
+
+> 1080p with a soft edge? 1080p? atleast do 2k/4k
+
+**02:38 · to Claude Code (while Claude was working)**
+
+> delegate some easy task to gemini to get things done faster
+
+**02:40 · to Claude Code (while Claude was working)**
+
+> the ornaments are not seen when playing... they should be visible during gameplay.
+> Also, is it possible to add realistic blood and water droplets on the gun with fluid animation?
+
+**02:46 · to Claude Code (while Claude was working)**
+
+> gemini is dead. you take over everything.
+
+**02:52 · to Claude Code (while Claude was working)**
+
+> the svd needs much harsher kick... more organic.
+
+**02:53 · to Claude Code (while Claude was working)**
+
+> svd also needs to get its barrel red after 8 bullets
+
+**02:54 · to Claude Code (while Claude was working)**
+
+> and make the heat wave much stroger and a bit bigger for all guns. it looks great.
+
+**02:55 · to Claude Code (while Claude was working)**
+
+> unity is closed.
+
+**02:59 · to Claude Code (while Claude was working)**
+
+> also after reload dont make the bullet number count up ... make it look like an reload anim in the numbers too... and for firing make it feel like its reacting to that... do the same treatment for all game ui stuff. organic, and reactive to the player.
+
+**03:07 · to Claude Code (while Claude was working)**
+
+> darken and blur and decolor the vision when killed.
+
+**03:10 · to Claude Code (while Claude was working; with a photograph of red tracer rounds)**
+
+> Make the tracers look more organic too.
+> And have slight bullet drop, like bf6... our maps are small so the effect should be tiny.
+
+**03:21 · to Claude Code (while Claude was working)**
+
+> the enemy hip recoil, and ads recoil looks way better on killcam .. the players one feel plasticky and fake. fix please. i think the current one diviates too much from kinemation.,
+
+**03:25 · to Claude Code (while Claude was working; the first message quotes Claude's note on the killcam)**
+
+> the killcam and players view should be identical. fix this. kinamation has more organic feel... maybe create a hybrid that feels even more organic. be as thorough as possible for this. the gunplay needs to rival AAA titles, maybe even the bodycam game.
+
+> the only diff in killcam vs player view should be the inputs.
+
+**03:28 · to Claude Code (while Claude was working)**
+
+> also recoil is whole body, not just the gun. camera too. like its hitting a human. try to simulate this feel as close as possible.
+
+**03:30 · to Claude Code (while Claude was working)**
+
+> also add flinching to both player and enemy. flich should originate from where they got hit.
+
+**03:37 · to Claude Code (while Claude was working)**
+
+> also what happened to the laser? its off?
+
+**03:43 · to Claude Code (while Claude was working; two messages)**
+
+> and i assume the gun texture still are not done? i see no change.
+
+> ddo it after the recoil stuff.

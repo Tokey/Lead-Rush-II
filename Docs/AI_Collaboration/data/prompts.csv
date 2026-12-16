@@ -1189,3 +1189,29 @@ P634,2026-12-15,19:26,Claude,verbatim,33,D,G,"modify the other maps the similar 
 P635,2026-12-15,22:07,Claude,verbatim,13,F,G,that looks wayyy too much like a smoke signal... not like muzzle smoke
 P636,2026-12-15,22:10,Claude,verbatim,11,F,G,its so intense and so much that its blocking the view..
 P637,2026-12-15,22:10,Claude,verbatim,7,I,G,"from the barrel do heatwaves, not smoke..."
+P638,2026-12-15,23:01,Claude,verbatim,64,D,G,"kill logs are gl;itching out.. indoor lights are glitching out... game is lagging a lot, but outdoor sunlight looks amazing. turn on HDR, or special kind of HDR. try to enable DLSS 4x frame generation, use mfg for 3080 support, and use nvidia reflex boost, adn frame warp for input latency reduction. use max to figure these out.. Afther these i can try again...."
+P639,2026-12-15,23:56,Claude,verbatim,4,D,G,"also smokes are pruyple"
+P640,2026-12-16,02:17,Claude,verbatim,34,F,G,"can the gun textures be 8k? it still looks plasticky and flat... i want it to reflect, shimmer, have dents panina, in the right places and all. also the edges should have wear ..."
+P641,2026-12-16,02:24,Claude,verbatim,52,F,G,the gameplay and gunplay feels incredible. the recoil can be improved by having a more perlin shake instead of exacly same anim all the time... so more organic feel.. the sway should also have some organic noise... overall make all anims  be a bit more organic. so every bullet fire feels novel.
+P642,2026-12-16,02:24,Claude,verbatim,9,F,G,change the LR2 icon too. make it way cooler
+P643,2026-12-16,02:33,Claude,verbatim,27,F,G,"maybe the ads is waay too stable and in center.. have it a bit of natural movement. but dont ruin the gamelay, just slight amount for aesthetics."
+P644,2026-12-16,02:33,Claude,verbatim,6,D,G,do the texuture stuff after this.
+P645,2026-12-16,02:37,Claude,verbatim,9,F,G,1080p with a soft edge? 1080p? atleast do 2k/4k
+P646,2026-12-16,02:38,Claude,verbatim,11,D,G,delegate some easy task to gemini to get things done faster
+P647,2026-12-16,02:40,Claude,verbatim,30,F,G,"the ornaments are not seen when playing... they should be visible during gameplay. Also, is it possible to add realistic blood and water droplets on the gun with fluid animation?"
+P648,2026-12-16,02:46,Claude,verbatim,7,D,G,gemini is dead. you take over everything.
+P649,2026-12-16,02:52,Claude,verbatim,8,F,G,the svd needs much harsher kick... more organic.
+P650,2026-12-16,02:53,Claude,verbatim,11,F,G,svd also needs to get its barrel red after 8 bullets
+P651,2026-12-16,02:54,Claude,verbatim,17,F,G,and make the heat wave much stroger and a bit bigger for all guns. it looks great.
+P652,2026-12-16,02:55,Claude,verbatim,3,S,G,unity is closed.
+P653,2026-12-16,02:59,Claude,verbatim,46,F,G,"also after reload dont make the bullet number count up ... make it look like an reload anim in the numbers too... and for firing make it feel like its reacting to that... do the same treatment for all game ui stuff. organic, and reactive to the player."
+P654,2026-12-16,03:07,Claude,verbatim,9,F,G,darken and blur and decolor the vision when killed.
+P655,2026-12-16,03:10,Claude,verbatim,27,F,G,"Make the tracers look more organic too. And have slight bullet drop, like bf6... our maps are small so the effect should be tiny."
+P656,2026-12-16,03:21,Claude,verbatim,30,F,G,"the enemy hip recoil, and ads recoil looks way better on killcam .. the players one feel plasticky and fake. fix please. i think the current one diviates too much from kinemation.,"
+P657,2026-12-16,03:25,Claude,verbatim,41,F,G,"the killcam and players view should be identical. fix this. kinamation has more organic feel... maybe create a hybrid that feels even more organic. be as thorough as possible for this. the gunplay needs to rival AAA titles, maybe even the bodycam game."
+P658,2026-12-16,03:25,Claude,verbatim,12,F,G,the only diff in killcam vs player view should be the inputs.
+P659,2026-12-16,03:28,Claude,verbatim,24,F,G,"also recoil is whole body, not just the gun. camera too. like its hitting a human. try to simulate this feel as close as possible."
+P660,2026-12-16,03:30,Claude,verbatim,16,F,G,also add flinching to both player and enemy. flich should originate from where they got hit.
+P661,2026-12-16,03:37,Claude,verbatim,8,D,G,also what happened to the laser? its off?
+P662,2026-12-16,03:43,Claude,verbatim,13,D,G,and i assume the gun texture still are not done? i see no change.
+P663,2026-12-16,03:43,Claude,verbatim,6,D,G,ddo it after the recoil stuff.
