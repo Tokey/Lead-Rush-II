@@ -10,10 +10,15 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1a989f4630da5394aa6fad6838f086eb, type: 3}
-  m_Name: WA_AK12
+  m_Name: WA_M4
   m_EditorClassIdentifier: LR2.Runtime::LR2.Weapons.WeaponAudioProfile
   firePlayer:
     clips:
+    - {fileID: 8300000, guid: 6d740d651d38cd14cacf0570d6944d95, type: 3}
+    - {fileID: 8300000, guid: 9845b2eead8998a4d8acfb4d7883f678, type: 3}
+    - {fileID: 8300000, guid: e41a95c5b0812ce4c823c494a7c4419e, type: 3}
+    - {fileID: 8300000, guid: 8a8c1e47f83931444b8da7fd693d3325, type: 3}
+    - {fileID: 8300000, guid: 0edbd926b183dda448d12c67071558d2, type: 3}
     - {fileID: 8300000, guid: a3edc1aff0ecb4e429e4b8aa29e2bc02, type: 3}
     volume: 1
     pitch: {x: 0.97, y: 1.03}
@@ -24,7 +29,12 @@ MonoBehaviour:
     priority: 128
   fireFirstShot:
     clips:
-    - {fileID: 8300000, guid: a26cc0a67e9c56e41a4fcd4d82996d4e, type: 3}
+    - {fileID: 8300000, guid: e30f8378383759544b09987595f89b53, type: 3}
+    - {fileID: 8300000, guid: ab4315f081e588f48b83c08153ec6cbd, type: 3}
+    - {fileID: 8300000, guid: 5545edf983b5f6a4f827243045c9bfd4, type: 3}
+    - {fileID: 8300000, guid: 625b5a6dfe9fe39439f7b58764e74b12, type: 3}
+    - {fileID: 8300000, guid: 745de8647de1e3243a15ed20912dd2c8, type: 3}
+    - {fileID: 8300000, guid: c8e92016b6e8c8a4588a43ab63278562, type: 3}
     volume: 1
     pitch: {x: 0.97, y: 1.03}
     spatialBlend: 0.15
@@ -152,7 +162,12 @@ MonoBehaviour:
     priority: 128
   fireNpcClose:
     clips:
-    - {fileID: 8300000, guid: a2c1f43668ab3734281c87aed0f16ece, type: 3}
+    - {fileID: 8300000, guid: c0812295307478c429950b0612935451, type: 3}
+    - {fileID: 8300000, guid: f83ccf0ae147f9440bca6c3663bb624b, type: 3}
+    - {fileID: 8300000, guid: 5f5f1161b10abdb47ba398f0a228f6fd, type: 3}
+    - {fileID: 8300000, guid: 54937d6bd1d54d54fbf3ddbd5b78c47a, type: 3}
+    - {fileID: 8300000, guid: 01872598730e3b14dac13beebcdc13ad, type: 3}
+    - {fileID: 8300000, guid: 3311a2e3e53862846a792238c109f469, type: 3}
     volume: 1
     pitch: {x: 0.97, y: 1.03}
     spatialBlend: 1
@@ -162,7 +177,12 @@ MonoBehaviour:
     priority: 128
   fireNpcMed:
     clips:
-    - {fileID: 8300000, guid: 83b7b4ead9bbb6e478b2045e8d1e4637, type: 3}
+    - {fileID: 8300000, guid: 093b94539a15f174aa88a51426ac563f, type: 3}
+    - {fileID: 8300000, guid: 5d6fcac20fd820048b3da3644063d409, type: 3}
+    - {fileID: 8300000, guid: 54c4bb151fee37046a6f101aff82194b, type: 3}
+    - {fileID: 8300000, guid: 742984d70e7d60b4aa1daa1867a462ce, type: 3}
+    - {fileID: 8300000, guid: 006da5644d08dc142902c24cfc9852b7, type: 3}
+    - {fileID: 8300000, guid: 0d4857797c78c57438f742a87cb2fed4, type: 3}
     volume: 1
     pitch: {x: 0.97, y: 1.03}
     spatialBlend: 1
@@ -172,7 +192,12 @@ MonoBehaviour:
     priority: 128
   fireNpcFar:
     clips:
-    - {fileID: 8300000, guid: a2c1f43668ab3734281c87aed0f16ece, type: 3}
+    - {fileID: 8300000, guid: e5fece1decf7dc048a252721cf712d39, type: 3}
+    - {fileID: 8300000, guid: ede4e2ad0f06f5844a8215c8d67d972a, type: 3}
+    - {fileID: 8300000, guid: e2c8c01078b52d049a4a8bd47ce55382, type: 3}
+    - {fileID: 8300000, guid: d43bb13bd1bf036499b9ab3ff459e0ca, type: 3}
+    - {fileID: 8300000, guid: a48e6e31f2a07f542ba11978857a08cb, type: 3}
+    - {fileID: 8300000, guid: 293782cfb348230448c8fb48ce963f09, type: 3}
     volume: 1
     pitch: {x: 0.97, y: 1.03}
     spatialBlend: 1
@@ -182,7 +207,12 @@ MonoBehaviour:
     priority: 128
   fireNpcDistant:
     clips:
-    - {fileID: 8300000, guid: a2c1f43668ab3734281c87aed0f16ece, type: 3}
+    - {fileID: 8300000, guid: 6a6d7edc6092a0844bb72ad116bd8f54, type: 3}
+    - {fileID: 8300000, guid: 090a87be9f31efd47b0d06f001b2ec76, type: 3}
+    - {fileID: 8300000, guid: ff9f691afc48e984eb663424fcad8ce8, type: 3}
+    - {fileID: 8300000, guid: b4b2b8ae7dfc9374d9dfbda614a8a5d2, type: 3}
+    - {fileID: 8300000, guid: da292863ef4380c49b677648b6438cfc, type: 3}
+    - {fileID: 8300000, guid: 7966165076ae76c44860bc932cc32de5, type: 3}
     volume: 0.9
     pitch: {x: 0.97, y: 1.03}
     spatialBlend: 1
@@ -274,7 +304,8 @@ MonoBehaviour:
     maxDistance: 10
     category: 0
     priority: 128
-  magOutAt: 0.14
-  magInAt: 0.47
-  boltAt: 0.66
+  magOutAt: 0.105
+  magInAt: 0.446
+  boltAt: 0.705
+  tacticalTimeShare: 0.495
   emptyReloadEndAt: 0.86

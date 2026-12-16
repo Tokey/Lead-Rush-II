@@ -277,7 +277,7 @@ namespace LR2.Weapons
         public static LR2Grenade Throw(GameObject prefab, Combatant thrower, Vector3 position, Vector3 velocity)
         {
             GameObject go = prefab != null ? Instantiate(prefab, position, Random.rotation) : BuildFallback(position);
-            var g = go.GetComponent<LR2Grenade>() ?? go.AddComponent<LR2Grenade>();
+            var g = (go.TryGetComponent<LR2Grenade>(out var hasLR2Grenade12) ? hasLR2Grenade12 : go.AddComponent<LR2Grenade>());
             g._thrower = thrower;
             g._thrownAt = Time.time;
             g._explodeAt = Time.time + g.fuse;
@@ -470,6 +470,12 @@ namespace LR2.Weapons
                 float d = Vector3.Distance(local.EyePosition, pos);
                 if (d < 34f) LR2Audio.Duck(0.88f);
                 if (d < 45f) CameraShake.AddTrauma(Mathf.Lerp(1.15f, 0.18f, d / 45f));
+            }
+            if (LR2Audio.HasActiveListener)
+            {
+                float listenerDist = Vector3.Distance(LR2Audio.ListenerPosition, pos);
+                if (listenerDist <= LR2GunAudio.ExplosionMuffleRadius)
+                    LR2GunAudio.OnExplosionNearListener(pos, listenerDist);
             }
             Destroy(gameObject);
         }

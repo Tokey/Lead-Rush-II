@@ -285,7 +285,11 @@ def model_family(agent, model):
     a = (agent or "").strip()
     m = (model or "").strip().lower()
     if a == "Claude":
-        return "Claude (claude-opus-5-5)"
+        if "fable" in m:
+            return "Claude Fable (5-1 + 5-2)"
+        if "sonnet" in m:
+            return "Claude Sonnet (5-5)"
+        return "Claude Opus (5-5)"
     if a == "Copilot":
         return "Copilot (gpt-5.6-luna)"
     if a == "Codex":

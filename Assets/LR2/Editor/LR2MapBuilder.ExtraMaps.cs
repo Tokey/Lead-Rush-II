@@ -67,10 +67,12 @@ namespace LR2.EditorTools
                 Box("Glass_" + name, b, new Vector3(gx, 1.71f, gz), new Vector3(1.74f, 1.45f, 0.04f), _m.glass, LR2Layers.Default, SurfaceType.Glass);
                 if (brokenRoof)
                 {
-                    var rw = Box("RoofWest", b, new Vector3(x0 + w * 0.26f, hgt + 0.14f, cz), new Vector3(w * 0.52f, 0.22f, d + 0.4f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
-                    var re = Box("RoofEast", b, new Vector3(x1 - w * 0.16f, hgt + 0.14f, cz), new Vector3(w * 0.32f, 0.22f, d + 0.4f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
-                    ApplyMeshKeepBoxCollider(rw, GetWarpedWallMesh(name.GetHashCode() + 1, false, 0.1f, 0.025f));
-                    ApplyMeshKeepBoxCollider(re, GetWarpedWallMesh(name.GetHashCode() + 2, false, 0.1f, 0.025f));
+                    Vector3 rwSize = new Vector3(w * 0.52f, 0.22f, d + 0.4f);
+                    Vector3 reSize = new Vector3(w * 0.32f, 0.22f, d + 0.4f);
+                    var rw = Box("RoofWest", b, new Vector3(x0 + w * 0.26f, hgt + 0.14f, cz), rwSize, _m.concrete, LR2Layers.Default, SurfaceType.Concrete, 0f, bevel: false);
+                    var re = Box("RoofEast", b, new Vector3(x1 - w * 0.16f, hgt + 0.14f, cz), reSize, _m.concrete, LR2Layers.Default, SurfaceType.Concrete, 0f, bevel: false);
+                    ApplyMeshKeepBoxCollider(rw, GetWarpedWallMesh(StableHash(name) + 1, rwSize, false, 0.1f, 0.025f, true));
+                    ApplyMeshKeepBoxCollider(re, GetWarpedWallMesh(StableHash(name) + 2, reSize, false, 0.1f, 0.025f, true));
                     // Bent steel rebar protruding along the blasted roof breach
                     AddWarTornWallDetails(b, new Vector3(x0 + w * 0.52f, hgt + 0.15f, cz), d * 0.8f, hgt + 0.3f, 90f, _m.concrete, name.GetHashCode() + 7, true, false);
                 }
@@ -79,11 +81,12 @@ namespace LR2.EditorTools
                     Box("Roof", b, new Vector3(cx, hgt + 0.14f, cz), new Vector3(w + 0.4f, 0.2f, d + 0.4f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
                 }
                 // Uneven jagged rooftop parapets + exterior corner rubble (gives ruined city silhouette without altering nav)
-                int rs = Mathf.Abs(name.GetHashCode());
+                int rs = Mathf.Abs(StableHash(name));
                 void Parapet(string pn, Vector3 pc, float plen, float yaw)
                 {
-                    var pgo = Box(pn, b, pc, new Vector3(plen, 0.95f, 0.32f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw);
-                    ApplyMeshKeepBoxCollider(pgo, GetWarpedWallMesh(rs + pn.GetHashCode(), true, 0.36f, 0.045f));
+                    Vector3 pSize = new Vector3(plen, 0.95f, 0.32f);
+                    var pgo = Box(pn, b, pc, pSize, _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw, bevel: false);
+                    ApplyMeshKeepBoxCollider(pgo, GetWarpedWallMesh(rs + StableHash(pn), pSize, true, 0.36f, 0.045f));
                     AddWarTornWallDetails(b, pc, plen * 0.9f, pc.y + 0.4f, yaw, _m.concrete, rs + pn.GetHashCode(), true, false);
                 }
                 Parapet("ParapetN", new Vector3(cx, hgt + 0.62f, z1 - 0.1f), w * 0.96f, 0f);
@@ -116,8 +119,9 @@ namespace LR2.EditorTools
             var bnd = Child(_structures, "Boundary");
             void DeadBoundary(string n, Vector3 center, float len, float yaw, int seed)
             {
-                var bw = Box(n, bnd, center, new Vector3(len, 4.9f, 0.55f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw);
-                ApplyMeshKeepBoxCollider(bw, GetWarpedWallMesh(seed, true, 0.24f, 0.055f));
+                Vector3 bSize = new Vector3(len, 4.9f, 0.55f);
+                var bw = Box(n, bnd, center, bSize, _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw, bevel: false);
+                ApplyMeshKeepBoxCollider(bw, GetWarpedWallMesh(seed, bSize, true, 0.24f, 0.055f));
                 AddWarTornWallDetails(bnd, center, len, 4.5f, yaw, _m.wallPlaster, seed, true, true);
             }
             DeadBoundary("WallN", new Vector3(0f, 2.4f, 28.5f), 57.5f, 0f, 101);
@@ -142,14 +146,16 @@ namespace LR2.EditorTools
             {
                 ti++;
                 float yawT = (ts.z > ts.x ? 90f : 0f) + R(-3.5f, 3.5f);
-                var st = Box(tn, _background, tp, new Vector3(Mathf.Max(ts.x, ts.z), ts.y, Mathf.Min(ts.x, ts.z)), _m.concrete, LR2Layers.Default, SurfaceType.Concrete, yawT);
+                Vector3 stSize = new Vector3(Mathf.Max(ts.x, ts.z), ts.y, Mathf.Min(ts.x, ts.z));
+                var st = Box(tn, _background, tp, stSize, _m.concrete, LR2Layers.Default, SurfaceType.Concrete, yawT, bevel: false);
                 st.transform.localRotation = Quaternion.Euler(R(-1.8f, 1.8f), yawT, R(-2.2f, 2.2f));
-                ApplyMeshKeepBoxCollider(st, GetWarpedWallMesh(200 + ti, true, 0.28f, 0.06f));
+                ApplyMeshKeepBoxCollider(st, GetWarpedWallMesh(200 + ti, stSize, true, 0.28f, 0.06f));
                 Object.DestroyImmediate(st.GetComponent<Collider>());
+                Vector3 wingSize = new Vector3(Mathf.Max(ts.x, ts.z) * 0.52f, ts.y * 0.28f, Mathf.Min(ts.x, ts.z) * 0.56f);
                 var wing = Box(tn + "_Pent", _background, tp + new Vector3(R(-1.5f, 1.5f), ts.y * 0.28f, R(-1.5f, 1.5f)),
-                    new Vector3(Mathf.Max(ts.x, ts.z) * 0.52f, ts.y * 0.28f, Mathf.Min(ts.x, ts.z) * 0.56f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yawT);
+                    wingSize, _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yawT, bevel: false);
                 wing.transform.localRotation = Quaternion.Euler(R(-3f, 3f), yawT + R(-8f, 8f), R(-3f, 3f));
-                ApplyMeshKeepBoxCollider(wing, GetWarpedWallMesh(250 + ti, true, 0.34f, 0.07f));
+                ApplyMeshKeepBoxCollider(wing, GetWarpedWallMesh(250 + ti, wingSize, true, 0.34f, 0.07f));
                 Object.DestroyImmediate(wing.GetComponent<Collider>());
             }
             Prop("SM_Crane_01", _background, new Vector3(-35f, 0f, 36f), 35f, 1f, false);
@@ -295,6 +301,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.Deadsector, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/Deadsector_Minimap.png", pMin, pMax);
 
+            LogBevelSummary("Deadsector");
             EditorSceneManager.SaveScene(scene, DeadsectorScenePath);
             SetBuildScenes();
             Debug.Log("[LR2] Map built: " + DeadsectorScenePath);
@@ -397,8 +404,9 @@ namespace LR2.EditorTools
             var bnd = Child(_structures, "Boundary");
             void FoundryBoundary(string n, Vector3 center, float len, float yaw, int seed)
             {
-                var bw = Box(n, bnd, center, new Vector3(len, 5.2f, 0.55f), _m.corrugated, LR2Layers.Default, SurfaceType.Metal, yaw);
-                ApplyMeshKeepBoxCollider(bw, GetWarpedWallMesh(seed, true, 0.14f, 0.042f));
+                Vector3 bSize = new Vector3(len, 5.2f, 0.55f);
+                var bw = Box(n, bnd, center, bSize, _m.corrugated, LR2Layers.Default, SurfaceType.Metal, yaw, bevel: false);
+                ApplyMeshKeepBoxCollider(bw, GetWarpedWallMesh(seed, bSize, true, 0.14f, 0.042f));
                 AddWarTornWallDetails(bnd, center, len, 4.9f, yaw, _m.concrete, seed, false, true);
             }
             FoundryBoundary("WallN", new Vector3(0f, 2.55f, 28.5f), 57.5f, 0f, 301);
@@ -495,6 +503,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.Foundry, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/Foundry_Minimap.png", pMin, pMax);
 
+            LogBevelSummary("Foundry");
             EditorSceneManager.SaveScene(scene, FoundryScenePath);
             SetBuildScenes();
             Debug.Log("[LR2] Map built: " + FoundryScenePath);
@@ -572,8 +581,9 @@ namespace LR2.EditorTools
                 float yawCov = tall ? 0f : (Mathf.Abs(x) < 3.5f ? 0f : (x < 0f ? 22f : -22f));
                 if (Prop(pref, _props, new Vector3(x, 0f, z), yawCov, tall ? 0.85f : 1f, true, SurfaceType.Concrete) == null)
                 {
-                    var blk = Box("TacticalBlock", center, new Vector3(x, h * 0.5f, z), new Vector3(w, h, d), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
-                    ApplyMeshKeepBoxCollider(blk, GetWarpedWallMesh(400 + tb, false, 0.08f, 0.024f));
+                    Vector3 blkSize = new Vector3(w, h, d);
+                    var blk = Box("TacticalBlock", center, new Vector3(x, h * 0.5f, z), blkSize, _m.concrete, LR2Layers.Default, SurfaceType.Concrete, 0f, bevel: false);
+                    ApplyMeshKeepBoxCollider(blk, GetWarpedWallMesh(400 + tb, blkSize, false, 0.08f, 0.024f));
                 }
             }
 
@@ -679,6 +689,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.TestRange, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/TestRange_Minimap.png", pMin, pMax);
 
+            LogBevelSummary("TestRange");
             EditorSceneManager.SaveScene(scene, TestRangeScenePath);
             SetBuildScenes();
             Debug.Log("[LR2] Map built: " + TestRangeScenePath);
@@ -782,8 +793,11 @@ namespace LR2.EditorTools
             EliminateSceneClipping("LR2_AimLab", _structures, _props, null, _spawns, _gameplay);
             Physics.SyncTransforms();
             BakeNavMesh(root, "Assets/LR2/Scenes/LR2_AimLab_NavMesh.asset", false);
+            EnsureReskinAssets();
+            WearMap("AimLab", 5504);   // B255: visual only, after the NavMesh
             BuildMinimap("Assets/LR2/UI/Minimap/AimLab_Minimap.png", pMin, pMax);
 
+            LogBevelSummary("AimLab");
             EditorSceneManager.SaveScene(scene, AimLabScenePath);
             SetBuildScenes();
             Debug.Log("[LR2] Map built: " + AimLabScenePath);
@@ -830,6 +844,7 @@ namespace LR2.EditorTools
             _cfg.forest = false;
             EditorUtility.SetDirty(_cfg);
             _rnd = new System.Random(seed);
+            ResetBevelStats();
             ConfigureNavAgent();
             EnsureFolder("Assets/LR2/Scenes");
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

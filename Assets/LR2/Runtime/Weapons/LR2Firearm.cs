@@ -9,6 +9,7 @@ using KINEMATION.FPSAnimationFramework.Runtime.Camera;
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdditiveLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdsLayer;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.ViewLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Playables;
 using KINEMATION.FPSAnimationFramework.Runtime.Recoil;
 using KINEMATION.ProceduralRecoilAnimationSystem.Runtime;
@@ -127,6 +128,14 @@ namespace LR2.Weapons
         [Tooltip("B136 (user 11-22: a laser device on every gun without one): where the beam leaves the gun. Null = the muzzle.")]
         [SerializeField] private Transform laserEmitter;
 
+        [Header("LR2 Weapon FX (B242)")]
+        [Tooltip("B242: heat waves, a glowing barrel and a hanging charm that follow the gun's heat (see LR2GunFx). Off in "
+                 + "legacy-lighting and scripted runs whatever this says.")]
+        [SerializeField] private bool weaponFxV2 = true;
+        [Tooltip("B242: consecutive shots of held fire after which the barrel may glow (see LR2GunFx.glowAfterShots). "
+                 + "The old effect used 20 and still does when weaponFxV2 is off.")]
+        [SerializeField, Range(10, 25)] private int heatUnlockShots = 16;
+
         public event Action Fired;
         public event Action AmmoChanged;
         public event Action ReloadStarted;
@@ -153,6 +162,12 @@ namespace LR2.Weapons
         public LR2.Characters.ReloadMotionBridge.Rest ReloadRestPose => reloadRestPose;
         public bool IsEmpty => AmmoInMagazine <= 0;
         public FireMode FireMode => _fireMode;
+        /// <summary>True when the gun has an automatic mode (its selector has more than one place to go).</summary>
+        public bool CanFireAuto => definition != null ? definition.allowAuto : supportsAuto;
+        /// <summary>B249: the moving parts of the gun, null when they are off.</summary>
+        public LR2GunParts GunParts => _gunParts;
+        /// <summary>B242: the heat effects and the charm, null when they are off.</summary>
+        public LR2GunFx GunFx => _gunFx;
         public Transform Muzzle => muzzle != null ? muzzle : transform;
         /// <summary>B136: the laser device's emitter when one is fitted and showing, else the muzzle.</summary>
         public Transform LaserOrigin => laserEmitter != null && laserEmitter.gameObject.activeInHierarchy ? laserEmitter : Muzzle;
@@ -178,6 +193,8 @@ namespace LR2.Weapons
         public Transform ActiveAimPointTransform => _entity != null ? _entity.defaultAimPoint : null;
         /// <summary>The recoil animation's current kick, applied by Kinemation in the weapon bone's own space (identity at rest).</summary>
         public Quaternion RecoilKickRotation => _recoilAnimation != null ? _recoilAnimation.OutRot : Quaternion.identity;
+        /// <summary>B251: turns a world direction of the kicked gun back to where the gun points without the kick.</summary>
+        public Quaternion KickUndo => _sightPivotLink != null ? Quaternion.Inverse(_sightPivotLink.kickTurnWorld) : Quaternion.identity;
         public bool HasUnifiedScopes => scopeGroups != null && scopeGroups.Count > 0 && scopeGroups[0].attachments != null && scopeGroups[0].attachments.Count >= 2 && (ironAimPoint != null || scopedNoIronsMesh != null);
         public int CurrentScopeChoice => _currentScopeChoice;
         public bool IsUsingIronSights => _usingIronSights;
@@ -255,9 +272,16 @@ namespace LR2.Weapons
         private Material _barrelSmokeMaterial;
         private Renderer _barrelGlowRenderer;
         private Material _barrelGlowMat;
-        private HeatHazeEmitter _muzzleHeatHaze;
         private bool _heatFxBuilt;
+        private LR2GunFx _gunFx;
+        private LR2GunParts _gunParts; // B249: bolt, magazine and selector in motion; null in scripted runs
         public float BarrelHeat => _barrelHeat;
+        /// <summary>B242: shots fired by this gun so far (LR2GunFx counts the difference per frame).</summary>
+        public int ShotCounter => _shotCounter;
+        /// <summary>B242: true once held fire reached heatUnlockShots, until the barrel has cooled.</summary>
+        public bool HeatFxUnlocked => _heatFxUnlocked;
+        /// <summary>B242: rounds fired in a row without a pause (0 again after a pause of 0.18 s or 2.1 shot intervals).</summary>
+        public int SustainedShots => _consecutiveHeatShots;
         private static readonly FieldInfo CameraFovSpeedField = typeof(FPSCameraController).GetField(
             "fovSpeed", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly FieldInfo CameraFovEaseModeField = typeof(FPSCameraController).GetField(
@@ -278,12 +302,15 @@ namespace LR2.Weapons
         private AdsLayerSettings _runtimeAdsSettings;
         private AdditiveLayerSettings _runtimeAdditiveSettings;
         private KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.SwayLayerSettings _runtimeSwaySettings;
+        private ViewLayerSettings _runtimeViewSettings;
         private ScriptableObject _runtimeCollisionSettings;
         private SightPivotLink _sightPivotLink;
         private SightPivotCacheSettings _sightPivotCacheSettings;
         private SightPivotApplySettings _sightPivotApplySettings;
         private FPSCameraShake _adsCameraShakeRuntime;
         private bool _pivotFeel;
+        private LR2RecoilKickMotion _kickMotion;
+        private float _kickSwing = 1f;         // eased share of the kick's pitch and yaw the active sight allows
         private float _swingKeepNow = -1f;     // eased share of swing kept; below 0 = take the next target at once
         private int _adsEasedHoldFrame = -1;   // AdsEased reads 0 up to this frame (the shared aiming weight is the last gun's)
 
@@ -342,6 +369,9 @@ namespace LR2.Weapons
             foreach (var cam in GetComponentsInChildren<Camera>(true))
                 if (cam != null && cam.targetTexture != null) { cam.enabled = false; cams.Add(cam); }
             _scopeCameras = cams.ToArray();
+            // B242: the heat effects and the charm; null when the switch is off (legacy lighting, scripted runs)
+            if (weaponFxV2 && LR2WeaponFxSettings.Enabled)
+                _gunFx = LR2GunFx.Attach(this, Muzzle, shellEjector != null ? shellEjector.transform : null);
         }
 
         private Camera[] _scopeCameras = Array.Empty<Camera>();
@@ -499,7 +529,8 @@ namespace LR2.Weapons
             {
                 if (cand == null) continue;
                 if (cand.transform.Find("AK12Rig") != null || cand.transform.Find("FAL") != null ||
-                    cand.transform.Find("Mk18") != null || cand.transform.Find("Mk23Mod0Rig") != null)
+                    cand.transform.Find("Mk18") != null || cand.transform.Find("Mk23Mod0Rig") != null ||
+                    cand.transform.Find("Dragunov_SVD") != null)
                 {
                     chosen = cand;
                     break;
@@ -537,6 +568,7 @@ namespace LR2.Weapons
                 _baseAimPointCached = true;
             }
             _weaponAnimator = ResolveWeaponAnimator();
+            _gunParts = LR2GunParts.Attach(this); // the Animator stands in the base pose here
             _controllerAnimator = owner.Animator;
             _userInput = owner.UserInput;
             _adsEasedHoldFrame = Time.frameCount; // the new ADS layer writes the aiming weight on its first update
@@ -569,7 +601,13 @@ namespace LR2.Weapons
             _equipReadyAt = Time.time + (definition != null ? definition.equipTime : 0.5f);
             _triggerHeld = false;
             OnAimReleased();
-            if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.equip, transform.position);
+            if (definition != null && definition.audio != null)
+            {
+                LR2Audio.PlayAt(definition.audio.equip, transform.position);
+                LR2ClipClick.Prepare(definition.audio.magOut);
+                LR2ClipClick.Prepare(definition.audio.magIn);
+                LR2ClipClick.Prepare(definition.audio.boltCharge);
+            }
         }
 
         public override void OnUnEquip()
@@ -787,6 +825,21 @@ namespace LR2.Weapons
         private Vector3 _muzzleBaseLocal;
         private bool _muzzleBaseCached;
 
+        /// <summary>World position of the muzzle without a suppressor (<see cref="Muzzle"/> moves to the tip of a fitted one).</summary>
+        public Vector3 BareMuzzlePosition => _muzzleBaseCached && muzzle != null && muzzle.parent != null
+            ? muzzle.parent.TransformPoint(_muzzleBaseLocal)
+            : Muzzle.position;
+
+        /// <summary>B242: radius of the fitted suppressor in metres, 0 when none is fitted. The heat glow wraps it.</summary>
+        public float SuppressorRadius { get; private set; }
+        /// <summary>B242: how far the fitted suppressor reaches past the bare muzzle, metres, 0 when none is fitted.</summary>
+        public float SuppressorLength { get; private set; }
+        /// <summary>B242: how far the fitted suppressor reaches back over the barrel from the bare muzzle, metres (0 or more).
+        /// Its whole length is <see cref="SuppressorLength"/> plus this.</summary>
+        public float SuppressorBack { get; private set; }
+        /// <summary>B242: the renderers of the fitted suppressor (empty when none is fitted). In held fire they glow themselves.</summary>
+        public Renderer[] SuppressorRenderers { get; private set; } = System.Array.Empty<Renderer>();
+
         private void RefreshSuppressor()
         {
             var att = barrelAttachments != null ? barrelAttachments.GetActiveAttachment() : null;
@@ -801,6 +854,10 @@ namespace LR2.Weapons
                 _muzzleBaseCached = true;
             }
             muzzle.localPosition = _muzzleBaseLocal;
+            SuppressorRadius = 0f;
+            SuppressorLength = 0f;
+            SuppressorBack = 0f;
+            SuppressorRenderers = _suppressorFitted ? att.GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>();
             if (!_suppressorFitted) return;
             // the suppressor's furthest point along the barrel, measured from the bare muzzle
             float reach = 0f;
@@ -814,7 +871,31 @@ namespace LR2.Weapons
                     reach = Mathf.Max(reach, Vector3.Dot(corner - origin, axis));
                 }
             }
-            if (reach > 0.005f && reach < 0.6f) muzzle.position = origin + axis * reach;
+            if (reach > 0.005f && reach < 0.6f)
+            {
+                muzzle.position = origin + axis * reach;
+                // The box around a tube that lies along the barrel has its corners at radius * sqrt(2) from the barrel line.
+                float perp = 0f, back = 0f;
+                foreach (var r in att.GetComponentsInChildren<Renderer>())
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    Bounds lb = mf.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 corner = r.transform.TransformPoint(lb.center + Vector3.Scale(lb.extents,
+                            new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                        Vector3 rel = corner - origin;
+                        float along = Vector3.Dot(rel, axis);
+                        perp = Mathf.Max(perp, (rel - axis * along).magnitude);
+                        back = Mathf.Max(back, -along);
+                    }
+                }
+                SuppressorRadius = Mathf.Clamp(perp / 1.41421f, 0.012f, 0.03f);
+                SuppressorLength = reach;
+                // A suppressor mounts over the muzzle device, so most of it can lie behind the bare muzzle point (AK-12).
+                SuppressorBack = Mathf.Clamp(back, 0f, 0.3f);
+            }
         }
 
         /// <summary>B136: Kinemation attachment editing (1 barrel, 2 grip, else the active sight group).</summary>
@@ -918,6 +999,18 @@ namespace LR2.Weapons
                             col.curveBlending = blends;
                             _runtimeProfile.settings[i] = col;
                             _runtimeCollisionSettings = col;
+                        }
+                        else if (_runtimeViewSettings == null && definition != null && definition.holdOffset != Vector3.zero &&
+                                 _runtimeProfile.settings[i] is ViewLayerSettings origView)
+                        {
+                            // B250: the hip hold of this gun, moved by the weapon definition (the ADS layer reads the moved
+                            // pose when it is linked, so the sights still land on the target)
+                            var view = Instantiate(origView);
+                            view.name = $"{origView.name}_{name}_Runtime";
+                            view.hideFlags = HideFlags.HideAndDontSave;
+                            view.ikHandGun.pose.position += definition.holdOffset;
+                            _runtimeProfile.settings[i] = view;
+                            _runtimeViewSettings = view;
                         }
                         else if (_runtimeAdditiveSettings == null && _runtimeProfile.settings[i] is AdditiveLayerSettings origAdd)
                         {
@@ -1036,6 +1129,50 @@ namespace LR2.Weapons
             link.swingKeep = _swingKeepNow;
         }
 
+        /// <summary>B251: one round has gone off. Only a gun somebody looks along gets the kick of the model.</summary>
+        private void StartKick()
+        {
+            if (!LR2RecoilKickMotion.Enabled || LR2RecoilKickMotion.Muted || definition == null || _sightPivotLink == null) return;
+            if (Owner == null || !Owner.IsViewedFirstPerson) return;
+            _kickMotion ??= new LR2RecoilKickMotion(Mathf.RoundToInt(SpraySeed * 1000f) + 7);
+            _kickMotion.Shot(definition.recoilKick, 1f, Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f));
+        }
+
+        /// <summary>
+        /// B251: moves the kick on by one frame and hands it to the last layer of the weapon bone. Runs after the trigger, so
+        /// the frame that shows the muzzle flash shows the kick too. What a sight can take differs: the dot of a reflex sight
+        /// sits on the turning point; with iron sights a swing pulls front and rear sight apart, so they get a third; the
+        /// picture of a scope is drawn along the gun, so a scope only jumps.
+        /// </summary>
+        private void UpdateKick(float dt)
+        {
+            var link = _sightPivotLink;
+            if (link == null) return;
+            var owner = Owner;
+            bool on = _kickMotion != null && _kickMotion.Moving && definition != null && !LR2RecoilKickMotion.Muted &&
+                      owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
+            if (on) _kickMotion.Step(dt);
+            else _kickMotion?.Clear();
+            link.kickOn = on;
+            link.kickFrame = Time.frameCount;
+            float keep = SightSwingKeep();
+            bool scope = !_isPointAiming && !_usingIronSights && _cachedScopeCam != null && ActiveScope != null;
+            bool reflex = !scope && keep > ironSwingKeep + 0.01f;
+            float swing = scope ? 0f : reflex ? 1f : definition != null && definition.weaponClass == WeaponClass.Pistol ? 0.6f : 0.3f;
+            _kickSwing = on ? Mathf.MoveTowards(_kickSwing, swing, dt / Mathf.Max(0.02f, AimPointSwapSeconds)) : swing;
+            if (!on) return;
+
+            var k = definition.recoilKick;
+            float ads = AdsEased;
+            Vector3 move = _kickMotion.Move, turn = _kickMotion.Turn;
+            link.kickBack = move.z * 0.001f * Mathf.Lerp(k.hipBack, k.back * (scope ? 0.6f : 1f), ads);
+            link.kickAngles = new Vector2(move.x * k.side, move.y * k.rise) * Mathf.Lerp(1f, scope ? 0.8f : 1f, ads);
+            link.kickTurn = new Vector3(
+                turn.x * Mathf.Lerp(k.hipPitch, k.pitch * _kickSwing, ads),
+                turn.y * Mathf.Lerp(k.yaw * 1.2f, k.yaw * _kickSwing, ads),
+                turn.z * Mathf.Lerp(k.hipRoll, k.roll * (scope ? 0.5f : 1f), ads));
+        }
+
         /// <summary>Share of the swing kept while aiming with the active sight (see the tooltip of ironSwingKeep).</summary>
         private float SightSwingKeep()
         {
@@ -1077,11 +1214,15 @@ namespace LR2.Weapons
         /// B233: the per-shot camera shake to play; for the player a scaled copy once the sight is at least half in (the shake
         /// turns the camera, not the gun). Bots always get the unchanged asset.
         /// </summary>
-        private FPSCameraShake ShotCameraShake(bool aiming)
+        private FPSCameraShake ShotCameraShake(bool aiming, bool replayFirstPerson = false)
         {
             if (!aiming || cameraShake == null || !sightPivot || adsCameraShakeScale >= 0.999f) return cameraShake;
             var owner = Owner;
-            if (owner == null || !owner.IsLocalPlayer || AdsEased < 0.5f) return cameraShake;
+            // A replayed shot seen through the shooter's eyes (killcam, eye-cam of a replay) gets the scaled copy too, or the
+            // viewer sees the sight shake that the player never saw (Gemini's review of 929d9d3, finding 4). A live bot's
+            // own shots keep the unchanged asset in every view: its aim reacts to that shake.
+            if (owner == null || AdsEased < 0.5f) return cameraShake;
+            if (!owner.IsLocalPlayer && !replayFirstPerson) return cameraShake;
             if (_adsCameraShakeRuntime == null)
             {
                 _adsCameraShakeRuntime = Instantiate(cameraShake);
@@ -1285,6 +1426,7 @@ namespace LR2.Weapons
             else _fireMode = FireMode.Semi;
             if (_recoilAnimation != null) _recoilAnimation.fireMode = _fireMode;
             if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position);
+            if (_gunParts != null && CanFireAuto && Owner != null && !IsReloading) Owner.PlaySelectorMotion();
         }
 
         // ------------------------------------------------------------------ trigger
@@ -1313,6 +1455,7 @@ namespace LR2.Weapons
         private static readonly float[] SprayWeave =
             { 0f, 0.15f, 0.25f, 0.1f, -0.2f, -0.45f, -0.5f, -0.3f, 0.1f, 0.45f, 0.6f, 0.4f, 0f, -0.4f, -0.55f, -0.35f, 0.05f, 0.4f, 0.55f, 0.3f };
         private const float SprayResetSeconds = 0.3f, RecoveryHoldSeconds = 0.10f;
+        private const float HipClimbV2 = 1.25f;   // B251
         private int _sprayIndex;
         private float _lastShotAt = -10f, _patternBaseDamping, _sprayWeaveNow;
 
@@ -1364,6 +1507,12 @@ namespace LR2.Weapons
                 _patternBaseV = recoilPatternSettings.verticalRecoil;
                 _patternBaseH = recoilPatternSettings.horizontalRecoil;
                 _patternBaseDamping = recoilPatternSettings.damping;
+                if (LR2RecoilKickMotion.Enabled)
+                {
+                    // B251: at 17 per second five rounds ran together into one smooth climb; now each round is a step
+                    _patternRuntime.verticalSmoothing = 42f;
+                    _patternRuntime.horizontalSmoothing = 34f;
+                }
             }
             ScalePatternForShot(false);
             return _patternRuntime;
@@ -1376,9 +1525,10 @@ namespace LR2.Weapons
             float v = (definition != null ? definition.recoilPatternScale : 1f) * extraScale;
             float h = (definition != null ? definition.recoilPatternHorizontalScale : 1f) * extraScale;
             float ads = aiming && definition != null ? definition.adsRecoilMultiplier : 1f;
+            bool strong = LR2RecoilKickMotion.Enabled && definition != null;   // B251
             if (!shot)
             {
-                _patternRuntime.verticalRecoil = _patternBaseV * (v * ads);
+                _patternRuntime.verticalRecoil = _patternBaseV * (v * ads * (strong ? HipClimbV2 : 1f));
                 _patternRuntime.horizontalRecoil = _patternBaseH * (h * ads);
                 return;
             }
@@ -1392,6 +1542,23 @@ namespace LR2.Weapons
             float jitter = i >= 3 ? (Mathf.PerlinNoise(SpraySeed, i * 0.37f) - 0.5f) * 0.2f : 0f; // at most +-10 % of the range
             _sprayWeaveNow = SprayWeave[i % SprayWeave.Length] + jitter;
             float hv = (hMid + hHalf * _sprayWeaveNow) * h * ads;
+            if (strong)
+            {
+                // B251: degrees per shot come from the gun's own numbers while aiming; from the hip the old climb, steeper.
+                // The first round of a spray jumps most, as the shooter has not leaned into the gun yet.
+                var k = definition.recoilKick;
+                float shape = i == 0 ? k.first : i < 4 ? 1f : Mathf.Lerp(1f, 0.82f, Mathf.Clamp01((i - 4) / 11f));
+                if (aiming)
+                {
+                    vv = -k.climb * shape * extraScale;
+                    hv = hMid * h * ads + k.drift * _sprayWeaveNow / 0.6f * extraScale;
+                }
+                else
+                {
+                    vv = (_patternBaseV.x + _patternBaseV.y) * 0.5f * v * HipClimbV2 * (i == 0 ? Mathf.Lerp(1f, k.first, 0.5f) : shape);
+                    hv *= 1.5f;
+                }
+            }
             _patternRuntime.verticalRecoil = new Vector2(vv, vv);   // equal ends: Kinemation's Random.Range returns that value
             _patternRuntime.horizontalRecoil = new Vector2(hv, hv);
         }
@@ -1463,6 +1630,7 @@ namespace LR2.Weapons
                 _consecutiveHeatShots = 0;
             }
             UpdateBarrelHeatFX();
+            UpdateKick(deltaTime);
         }
 
         private void Shoot()
@@ -1473,9 +1641,9 @@ namespace LR2.Weapons
                 _consecutiveHeatShots = 0;
             _lastHeatShotTime = Time.time;
             _consecutiveHeatShots++;
-            if (_consecutiveHeatShots >= 20) _heatFxUnlocked = true;
+            if (_consecutiveHeatShots >= (_gunFx != null ? heatUnlockShots : 20)) _heatFxUnlocked = true;
             _barrelHeat = Mathf.Clamp01(_barrelHeat + 0.042f);
-            if (_heatFxUnlocked && _barrelSmoke != null &&
+            if (_heatFxUnlocked && _gunFx == null && _barrelSmoke != null &&
                 (_consecutiveHeatShots == 20 || _consecutiveHeatShots % 3 == 0))
                 _barrelSmoke.Emit(1);
             UpdateBarrelHeatFX();
@@ -1497,14 +1665,20 @@ namespace LR2.Weapons
             for (int i = 0; i < pellets; i++)
             {
                 Vector3 dir = LR2Math.RandomInCone(aimDir, spread);
-                var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer && i == 0, gameObject, Muzzle);
+                var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer && i == 0, gameObject, Muzzle, IsSuppressed);
                 if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; }
             }
 
             if (definition != null) _bloom = Mathf.Min(definition.maxBloom, _bloom + definition.bloomPerShot);
 
             // Visuals / Kinemation
-            if (muzzleFlash != null && !_suppressorFitted) muzzleFlash.Play(); // B136: a fitted suppressor hides the flash
+            if (muzzleFlash != null)
+            {
+                float flashAds = owner.IsLocalPlayer ? AdsEased : 0f; // B242: smaller flash and light in the sight
+                if (!_suppressorFitted) muzzleFlash.Play(flashAds); // B136: a fitted suppressor hides the flash
+                else muzzleFlash.PlaySuppressed(flashAds);          // B242: v2 shows a small dim pop; the old look shows nothing
+            }
+            if (_gunParts != null) _gunParts.OnShot();
             if (shellEjector != null && definition != null && definition.audio != null)
                 shellEjector.Eject(owner.Movement != null ? owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
             if (_weaponAnimator != null)
@@ -1534,8 +1708,12 @@ namespace LR2.Weapons
             if (definition != null)
             {
                 Vector2 kick = definition.cameraKick * (owner.IsAiming ? definition.adsKickMultiplier : 1f);
+                if (LR2RecoilKickMotion.Enabled)
+                    kick = new Vector2(1f, 0.45f) * (definition.recoilKick.punch * (owner.IsAiming ? 1f : 1.3f));   // B251
                 owner.AddViewKick(new Vector2(kick.y * Mathf.Clamp(_sprayWeaveNow * 2f, -1f, 1f), -kick.x)); // B47: side follows the weave
             }
+
+            StartKick();
 
             PlayShotAudio();
             _lastShotTime = Time.time;
@@ -1579,13 +1757,26 @@ namespace LR2.Weapons
             Vector3 mPos = Muzzle.position;
             Vector3 targetEnd = hasEndPoint ? endPoint : mPos + (Owner != null ? Owner.AimDirection : transform.forward) * 45f;
             TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle);
-            if (muzzleFlash != null && !suppressed) muzzleFlash.Play();
+            if (muzzleFlash != null)
+            {
+                if (!suppressed) muzzleFlash.Play(aiming && firstPerson ? 1f : 0f);
+                else muzzleFlash.PlaySuppressed(aiming && firstPerson ? 1f : 0f);
+            }
+            if (_gunParts != null) _gunParts.OnShot();
             if (shellEjector != null && definition != null && definition.audio != null)
                 shellEjector.Eject(Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
             if (_weaponAnimator != null) { _weaponAnimator.speed = 1f; _weaponAnimator.Play("Fire", 0, 0f); }
-            if (firstPerson && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(ShotCameraShake(aiming));
+            if (firstPerson && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(ShotCameraShake(aiming, true));
             if (fireClip != null && _playables != null) _playables.PlayAnimation(fireClip);
             if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
+            if (firstPerson)
+            {
+                // B251: the recorded view already has the climb; the kick of the gun is played again
+                if (Time.time - _lastShotAt > SprayResetSeconds) _sprayIndex = 0;
+                _sprayWeaveNow = SprayWeave[_sprayIndex++ % SprayWeave.Length];
+                _lastShotAt = Time.time;
+                StartKick();
+            }
             if (definition != null && definition.audio != null)
                 PlayWeaponShotAudio(definition.audio, mPos, firstPerson, suppressed, aiming, LR2Audio.IsIndoors(mPos), true, 0f, _shotCounter++, false);
         }
@@ -1596,118 +1787,35 @@ namespace LR2.Weapons
             var a = definition.audio;
             Vector3 pos = Muzzle.position;
             var combatant = Owner != null ? Owner.Combatant : null;
-            if (_shotCounter % 4 == 1 || Time.time - _lastShotTime > 0.4f) _indoors = LR2Audio.IsIndoors(pos);
+            _indoors = LR2GunAudio.GetShooterIndoors(GetHashCode(), pos);
             float overheat = Mathf.Clamp01((_barrelHeat - 0.30f) / 0.70f);
             bool firstPerson = Owner != null ? Owner.IsViewedFirstPerson : (combatant != null && combatant.IsLocalPlayer);
             bool aiming = Owner != null && Owner.IsAiming;
             bool firstShot = Time.time - _lastShotTime > 0.35f;
-            PlayWeaponShotAudio(a, pos, firstPerson, _suppressorFitted, aiming, _indoors, firstShot, overheat, _shotCounter, _triggerHeld);
-            if (!_suppressorFitted && (_shotCounter % 2 == 0 || !_triggerHeld)) PlayEchoes(pos, a.TailFor(_indoors));
+            LR2GunAudio.PlayWeaponShotAudio(a, pos, firstPerson, _suppressorFitted, aiming, _indoors, firstShot, overheat, _shotCounter, _triggerHeld, AmmoInMagazine, MagazineSize);
         }
 
         /// <summary>
-        /// B143: Shared weapon audio synthesis/routing so live 1P, 3P enemies/allies, and Killcam killer POV replay
-        /// preserve the exact same weapon core character, suppressor state, mech layer, and indoor/outdoor tails.
+        /// B143 / B241: Shared weapon audio routing delegated to LR2GunAudio so 1P, 3P, and Killcam replay
+        /// share per-shot layering, space-aware tails, and HDR loudness control.
         /// </summary>
         public static void PlayWeaponShotAudio(
             WeaponAudioProfile a, Vector3 pos, bool firstPerson, bool suppressed, bool aiming,
             bool indoors, bool firstShot, float overheat, int shotCounter, bool triggerHeld)
         {
-            if (a == null) return;
-            float sup = suppressed ? 0.42f : 1f;
-            float heatPitch = overheat > 0f ? Mathf.Lerp(1f, 1.16f, overheat) * (1f + UnityEngine.Random.Range(-0.03f, 0.07f) * overheat) : 1f;
-            float supPitch = suppressed ? 1.04f : 1f;
-            // B146: suppressed tactical rifles keep a real ballistic bullet-fire body layered beneath the baffle thump
-            bool hasDistinctBulletFire = a.firePlayer != null && a.firePlayer.IsValid
-                && (a.firePlayerSuppressed == null || !a.firePlayerSuppressed.IsValid
-                    || a.firePlayer.clips[0] != a.firePlayerSuppressed.clips[0]);
-
-            if (firstPerson)
-            {
-                if (suppressed)
-                {
-                    SoundSet shotSet = a.firePlayerSuppressed.IsValid ? a.firePlayerSuppressed : a.firePlayer;
-                    float shotVol = (a.firePlayerSuppressed.IsValid ? 1.0f : 0.48f) + overheat * 0.14f;
-                    LR2Audio.PlayAt(shotSet, pos, shotVol, 0f, false, heatPitch * (a.firePlayerSuppressed.IsValid ? 1f : supPitch));
-                    if (hasDistinctBulletFire)
-                        LR2Audio.PlayAt(a.firePlayer, pos, 0.60f + overheat * 0.12f, 0f, false, heatPitch * 1.04f);
-                    LR2Audio.PlayAt(aiming && a.fireMechAds.IsValid ? a.fireMechAds : a.fireMech, pos, 0.95f + overheat * 0.35f, 0f, false, heatPitch);
-                    SoundSet supTail = a.SuppressedTailFor(indoors);
-                    if (supTail.IsValid && (shotCounter % 2 == 0 || !triggerHeld))
-                        LR2Audio.PlayAt(supTail, pos, indoors ? 0.72f : 0.60f, 0f, false, 1f + overheat * 0.06f);
-                    if (hasDistinctBulletFire && (shotCounter % 2 == 0 || !triggerHeld))
-                        LR2Audio.PlayAt(a.TailFor(indoors), pos, indoors ? 0.34f : 0.26f, 0f, false, 1.08f + overheat * 0.06f);
-                    LR2Audio.Duck(indoors ? 0.42f : 0.30f);
-                }
-                else
-                {
-                    bool useFirst = firstShot && a.fireFirstShot.IsValid;
-                    LR2Audio.PlayAt(useFirst ? a.fireFirstShot : a.firePlayer, pos, 1f + overheat * 0.18f, 0f, false, heatPitch);
-                    LR2Audio.PlayAt(aiming && a.fireMechAds.IsValid ? a.fireMechAds : a.fireMech, pos, 1f + overheat * 0.45f, 0f, false, heatPitch * (1f + overheat * 0.12f));
-                    if (overheat > 0.25f && a.fireMech.IsValid)
-                        LR2Audio.PlayAt(a.fireMech, pos, 0.44f * overheat, 0.012f, true, 1.48f + overheat * 0.18f);
-                    if (shotCounter % 2 == 0 || !triggerHeld) LR2Audio.PlayAt(a.TailFor(indoors), pos, 1f, 0f, false, 1f + overheat * 0.08f);
-                    LR2Audio.Duck(indoors ? 0.75f : 0.55f);
-                }
-                return;
-            }
-
-            Vector3 listener = LR2Audio.ListenerPosition;
-            float dist = Vector3.Distance(listener, pos);
-            float travelDelay = dist / 343f;
-            if (suppressed)
-            {
-                SoundSet coreSet = (dist < 24f && a.firePlayerSuppressed.IsValid)
-                    ? a.firePlayerSuppressed
-                    : (a.fireNpcSuppressed.IsValid ? a.fireNpcSuppressed : a.firePlayerSuppressed);
-                if (coreSet != null && coreSet.IsValid)
-                {
-                    LR2Audio.PlayClip(coreSet.Pick(), pos, coreSet.volume * (0.96f + overheat * 0.12f),
-                        coreSet.PickPitch() * heatPitch, 4f, 64f, 1f, coreSet.category, coreSet.priority, travelDelay);
-                }
-                if (hasDistinctBulletFire && dist < 56f)
-                {
-                    LR2Audio.PlayClip(a.firePlayer.Pick(), pos, a.firePlayer.volume * (0.50f + overheat * 0.10f),
-                        a.firePlayer.PickPitch() * heatPitch * 1.04f, 4f, 64f, 1f, a.firePlayer.category, a.firePlayer.priority, travelDelay);
-                }
-                if (dist < 12f && a.fireMech.IsValid)
-                    LR2Audio.PlayClip(a.fireMech.Pick(), pos, a.fireMech.volume * 0.62f, a.fireMech.PickPitch(), 2f, 16f, 1f, a.fireMech.category, a.fireMech.priority, travelDelay);
-                SoundSet supTail = a.SuppressedTailFor(indoors);
-                if (supTail.IsValid && dist < 30f && (shotCounter % 2 == 0 || !triggerHeld))
-                    LR2Audio.PlayClip(supTail.Pick(), pos, supTail.volume * 0.58f, supTail.PickPitch(), 4f, 55f, 1f, supTail.category, supTail.priority, travelDelay);
-                if (hasDistinctBulletFire && dist < 28f && (shotCounter % 2 == 0 || !triggerHeld))
-                {
-                    SoundSet bTail = a.TailFor(indoors);
-                    if (bTail != null && bTail.IsValid)
-                        LR2Audio.PlayClip(bTail.Pick(), pos, bTail.volume * 0.24f, bTail.PickPitch() * 1.08f, 4f, 60f, 1f, bTail.category, bTail.priority, travelDelay);
-                }
-                if (dist < 16f) LR2Audio.Duck(0.20f);
-            }
-            else
-            {
-                // Use the exact same gun's core shot out to 28m in true 3D space so bots & players never sound like different guns.
-                SoundSet shotSet = (dist < 28f && a.firePlayer.IsValid)
-                    ? a.firePlayer
-                    : a.NpcShotForDistance(dist);
-                if (shotSet != null && shotSet.IsValid)
-                {
-                    float maxDist = dist < 28f ? 120f : Mathf.Max(90f, shotSet.maxDistance);
-                    LR2Audio.PlayClip(shotSet.Pick(), pos, shotSet.volume * (1f + overheat * 0.14f) * sup,
-                        shotSet.PickPitch() * heatPitch, Mathf.Max(3.5f, shotSet.minDistance), maxDist, 1f, shotSet.category, shotSet.priority, travelDelay);
-                }
-                if (dist < 12f && a.fireMech.IsValid)
-                    LR2Audio.PlayClip(a.fireMech.Pick(), pos, a.fireMech.volume * 0.65f, a.fireMech.PickPitch(), 2.5f, 16f, 1f, a.fireMech.category, a.fireMech.priority, travelDelay);
-                SoundSet tail = a.TailFor(indoors);
-                if (tail.IsValid && dist < 38f && (shotCounter % 2 == 0 || !triggerHeld))
-                    LR2Audio.PlayClip(tail.Pick(), pos, tail.volume * 0.68f, tail.PickPitch(), 5f, 110f, 1f, tail.category, tail.priority, travelDelay);
-                if (dist < 20f) LR2Audio.Duck(0.25f * sup);
-            }
+            LR2GunAudio.PlayWeaponShotAudio(a, pos, firstPerson, suppressed, aiming, indoors, firstShot, overheat, shotCounter, triggerHeld);
         }
 
         private void EnsureHeatFX()
         {
-            if (_heatFxBuilt) return;
+            if (_gunFx == null && _barrelSmoke == null) BuildOldBarrelSmoke();
+            if ((_gunFx == null || !_gunFx.HasGlow) && _barrelGlowRenderer == null) BuildOldMuzzleGlow();
             _heatFxBuilt = true;
+        }
+
+        /// <summary>The smoke from before B242, only when the new effects are off (scripted runs). With them a gun makes no smoke.</summary>
+        private void BuildOldBarrelSmoke()
+        {
             Transform m = Muzzle;
 
             // Sparse, soft masked wisps replace the opaque quads that read as blocks.
@@ -1777,13 +1885,18 @@ namespace LR2.Weapons
             _barrelSmokeEmission = _barrelSmoke.emission;
             _barrelSmokeEmission.rateOverTime = 0f;
             _barrelSmoke.Play();
+        }
 
+        /// <summary>The red billboard from before B242, only when the new heat glow is off.</summary>
+        private void BuildOldMuzzleGlow()
+        {
+            var fxLib = LR2.FX.LR2FxLibrary.Instance;
             // Diffuse red billboard at the muzzle; no sleeve mesh covers the gun.
             var glowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             glowGo.name = "MuzzleHeatGlow";
             var col = glowGo.GetComponent<Collider>();
             if (col != null) Destroy(col);
-            glowGo.transform.SetParent(m, false);
+            glowGo.transform.SetParent(Muzzle, false);
             glowGo.transform.localPosition = Vector3.back * 0.018f;
             glowGo.transform.localScale = new Vector3(0.075f, 0.075f, 1f);
             _barrelGlowRenderer = glowGo.GetComponent<Renderer>();
@@ -1812,12 +1925,6 @@ namespace LR2.Weapons
                 _barrelGlowRenderer.receiveShadows = false;
                 _barrelGlowRenderer.enabled = false;
             }
-
-            var hazeGo = new GameObject("Muzzle Heat Haze");
-            hazeGo.transform.SetParent(m, false);
-            hazeGo.transform.localPosition = new Vector3(0f, 0.015f, 0.005f);
-            _muzzleHeatHaze = hazeGo.AddComponent<HeatHazeEmitter>();
-            _muzzleHeatHaze.Configure(new Vector2(0.045f, 0.13f), 0f);
         }
 
         private void UpdateBarrelHeatFX()
@@ -1827,12 +1934,13 @@ namespace LR2.Weapons
             bool glowActive = glowT > 0.025f;
             if (_barrelGlowRenderer != null)
             {
-                _barrelGlowRenderer.enabled = glowActive;
-                Camera view = Camera.main;
-                if (glowActive && view != null)
+                bool oldGlow = glowActive && (_gunFx == null || !_gunFx.HasGlow);
+                _barrelGlowRenderer.enabled = oldGlow;
+                Camera view = oldGlow ? Camera.main : null;
+                if (view != null)
                     _barrelGlowRenderer.transform.rotation = Quaternion.LookRotation(
                         view.transform.position - _barrelGlowRenderer.transform.position, view.transform.up);
-                if (glowActive && _barrelGlowMat != null)
+                if (oldGlow && _barrelGlowMat != null)
                 {
                     float intensity = Mathf.Lerp(0.04f, 0.22f, glowT);
                     LR2.FX.LR2FxLibrary.SetTint(_barrelGlowMat, new Color(1f, 0.12f, 0.015f, intensity));
@@ -1840,16 +1948,16 @@ namespace LR2.Weapons
                         _barrelGlowMat.SetColor("_EmissiveColor", new Color(0.8f, 0.07f, 0.008f, 1f) * (glowT * 0.35f));
                 }
             }
-            if (_muzzleHeatHaze != null) _muzzleHeatHaze.SetStrength(glowActive ? glowT * 0.22f : 0f);
         }
 
-        private void ClearBarrelHeat()
+        public void ClearBarrelHeat()
         {
             _barrelHeat = 0f;
             _consecutiveHeatShots = 0;
             _lastHeatShotTime = -10f;
             _heatFxUnlocked = false;
             if (_barrelSmoke != null) _barrelSmoke.Clear(true);
+            if (_gunFx != null) _gunFx.ResetFx();
             UpdateBarrelHeatFX();
         }
 
@@ -1914,6 +2022,7 @@ namespace LR2.Weapons
             if (_runtimeAdditiveSettings != null) Destroy(_runtimeAdditiveSettings);
             if (_runtimeCollisionSettings != null) Destroy(_runtimeCollisionSettings);
             if (_runtimeSwaySettings != null) Destroy(_runtimeSwaySettings);
+            if (_runtimeViewSettings != null) Destroy(_runtimeViewSettings);
             if (_sightPivotCacheSettings != null) Destroy(_sightPivotCacheSettings);
             if (_sightPivotApplySettings != null) Destroy(_sightPivotApplySettings);
             if (_adsCameraShakeRuntime != null) Destroy(_adsCameraShakeRuntime);
@@ -1921,29 +2030,10 @@ namespace LR2.Weapons
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
         }
 
-        private static readonly RaycastHit[] EchoHits = new RaycastHit[1];
-
-        /// <summary>
-        /// Early reflections: probes 8 horizontal directions from the muzzle; every wall / building face between 5 and
-        /// 90 m bounces a delayed (speed of sound, there and back), quieter copy of the tail back from that surface.
-        /// Courtyards and long walls slap back, open forest stays soft.
-        /// </summary>
+        /// <summary>Early reflections delegated to LR2GunAudio (private audio PRNG, listener range cap).</summary>
         private void PlayEchoes(Vector3 origin, SoundSet tail)
         {
-            if (tail == null || !tail.IsValid) return;
-            int played = 0;
-            float spin = (_shotCounter * 37f) % 45f;
-            for (int i = 0; i < 8 && played < 3; i++)
-            {
-                Vector3 dir = Quaternion.Euler(UnityEngine.Random.Range(-4f, 6f), spin + i * 45f, 0f) * Vector3.forward;
-                if (Physics.RaycastNonAlloc(origin, dir, EchoHits, 90f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) == 0) continue;
-                var hit = EchoHits[0];
-                if (hit.distance < 5f || hit.collider is TerrainCollider) continue;
-                float delay = hit.distance * 2f / 343f;
-                float vol = Mathf.Lerp(0.7f, 0.22f, hit.distance / 90f) * (_indoors ? 0.6f : 1f);
-                LR2Audio.PlayAt(tail, hit.point + hit.normal * 0.5f, vol, delay);
-                played++;
-            }
+            LR2GunAudio.PlayEchoes(origin, tail, _indoors, _shotCounter);
         }
 
         // ------------------------------------------------------------------ reload
@@ -1951,13 +2041,21 @@ namespace LR2.Weapons
         {
             if (IsReloading || AmmoInMagazine >= ReloadCapacity || ReserveAmmo <= 0 || Time.time < _equipReadyAt) return false;
 
-            ClearBarrelHeat();
+            // B242: with the new effects a hot barrel keeps its glow and heat waves through the reload and cools by itself
+            // (0.13 per second). The old effects are cleared at once, as before.
+            if (_gunFx == null) ClearBarrelHeat();
             _reloadEmpty = AmmoInMagazine == 0;
             bool hasClip = FPSAnimationAsset.IsValid(reloadClip);
             // Only empty-reload clips exist, so a tactical reload plays the same clip and ends right after the mag seats.
             var cues = definition != null ? definition.audio : null;
             bool tacticalNow = tacticalReload && !_reloadEmpty && hasClip && cues != null;
-            _activeReloadRate = ReloadRate * (tacticalNow ? TacticalSpeedUp : 1f);
+            float tacTarget = cues != null ? cues.magInAt + Mathf.Max(tacticalEndAfterMagIn, 0.02f) : 0.56f;
+            float tacMax = cues != null && cues.boltAt > cues.magInAt + 0.03f ? cues.boltAt - 0.035f : 0.90f;
+            float tacEnd = cues != null ? Mathf.Clamp(tacTarget, cues.magInAt + 0.02f, Mathf.Min(tacMax, 0.90f)) : tacTarget;
+            // B248: a tactical reload takes as long as it always did; the clip runs at the speed that puts its end there
+            float tacRate = ReloadRate * TacticalSpeedUp;
+            if (cues != null && cues.tacticalTimeShare > 0.1f) tacRate *= tacEnd / cues.tacticalTimeShare;
+            _activeReloadRate = tacticalNow ? tacRate : ReloadRate;
             if (hasClip && _reloadRuntime == null)
             {
                 _reloadRuntime = Instantiate(reloadClip);
@@ -1969,7 +2067,7 @@ namespace LR2.Weapons
             {
                 _tacticalRuntime = Instantiate(reloadClip);
                 var bt = _tacticalRuntime.blendTime;
-                bt.rateScale = ReloadRate * TacticalSpeedUp;
+                bt.rateScale = tacRate;
                 bt.blendOutTime = TacticalBlendOut;
                 _tacticalRuntime.blendTime = bt;
             }
@@ -1977,15 +2075,15 @@ namespace LR2.Weapons
                 ? reloadClip.clip.length / _activeReloadRate
                 : (definition != null ? (_reloadEmpty ? definition.emptyReloadTime : definition.reloadTime) / reloadSpeedMultiplier : 2.4f);
             float emptyEnd = (hasClip && cues != null) ? Mathf.Clamp(cues.emptyReloadEndAt, 0.60f, 0.96f) : (hasClip ? 0.84f : 1f);
-            float tacTarget = cues != null ? cues.magInAt + Mathf.Max(tacticalEndAfterMagIn, 0.02f) : 0.56f;
-            float tacMax = cues != null && cues.boltAt > cues.magInAt + 0.03f ? cues.boltAt - 0.035f : 0.90f;
-            _reloadEndAt = tacticalNow
-                ? Mathf.Clamp(tacTarget, cues.magInAt + 0.02f, Mathf.Min(tacMax, 0.90f))
-                : emptyEnd;
+            _reloadEndAt = tacticalNow ? tacEnd : emptyEnd;
             _reloadStart = Time.time;
             IsReloading = true;
             _magOutPlayed = _magInPlayed = _boltPlayed = false;
+            PrepareReloadCue(0, cues != null ? cues.magOut : null, cues != null ? cues.magOutAt : 1f, false);
+            PrepareReloadCue(1, cues != null ? cues.magIn : null, cues != null ? cues.magInAt : 1f, true);
+            PrepareReloadCue(2, cues != null && _reloadEmpty ? cues.boltCharge : null, cues != null ? cues.boltAt : 1f, true);
             OnFireReleased();
+            if (_gunParts != null) _gunParts.Release(); // the reload clip moves the bolt now, from its closed or locked place
 
             _tacticalBolt = null;
             if (tacticalReload && !_reloadEmpty)
@@ -2005,12 +2103,10 @@ namespace LR2.Weapons
                 _weaponAnimator.speed = _activeReloadRate;
                 _weaponAnimator.Play("Reload", 0, 0f);
                 _weaponAnimator.Update(0f);
-                if (hasClip && _weaponAnimator.GetCurrentAnimatorClipInfoCount(0) > 0)
-                {
-                    var clip = _weaponAnimator.GetCurrentAnimatorClipInfo(0)[0].clip;
-                    if (clip != null && clip.length > 0.05f && reloadClip.clip != null && reloadClip.clip.length > 0.05f)
-                        _weaponAnimator.speed = _activeReloadRate * (clip.length / reloadClip.clip.length);
-                }
+                // B248: the gun's clip runs at the speed of the arms' clip. The two are authored on one time line; the gun's clip
+                // is only shorter because nothing on the gun moves at the end. Stretched to the length of the arms' clip (as
+                // before) the Mk18's magazine came 15 cm and the FAL's 8 cm behind the hand (user 12-15: "the mags come late
+                // than the hands").
                 if (tacticalReload && !_reloadEmpty && _tacticalBolt != null)
                     _tacticalBolt.localPosition = _tacticalBoltClosedPos;
             }
@@ -2039,6 +2135,57 @@ namespace LR2.Weapons
             return null;
         }
 
+        private struct ReloadCue
+        {
+            public SoundSet set;
+            public AudioClip clip;
+            public float pitch;
+            public float startAt; // seconds after the reload began
+        }
+
+        private readonly ReloadCue[] _reloadCues = new ReloadCue[3];
+
+        /// <summary>B248: picks the recording for a reload sound and starts it so early that its click falls on the moment
+        /// <paramref name="at"/> (share of the clip) at which the part clicks on the gun.</summary>
+        private void PrepareReloadCue(int i, SoundSet set, float at, bool lastClick)
+        {
+            var cue = default(ReloadCue);
+            if (set != null && set.IsValid)
+            {
+                cue.set = set;
+                cue.clip = set.Pick();
+                cue.pitch = set.PickPitch();
+                cue.startAt = Mathf.Max(0f, at * _reloadDuration - LR2ClipClick.Seconds(cue.clip, lastClick) / Mathf.Max(0.1f, cue.pitch));
+            }
+            _reloadCues[i] = cue;
+        }
+
+        private void PlayReloadCues()
+        {
+            float elapsed = Time.time - _reloadStart;
+            for (int i = 0; i < _reloadCues.Length; i++)
+            {
+                var cue = _reloadCues[i];
+                if (cue.clip == null || elapsed < cue.startAt) continue;
+                _reloadCues[i] = default;
+                LR2Audio.PlayClip(cue.clip, transform.position, cue.set.volume, cue.pitch, cue.set.minDistance, cue.set.maxDistance,
+                    cue.set.spatialBlend, cue.set.category, cue.set.priority);
+            }
+        }
+
+        /// <summary>For checks: where the arms' clip and the gun's clip are, in seconds of their common time line.</summary>
+        public bool TryGetReloadTimes(out float arms, out float gun)
+        {
+            arms = gun = 0f;
+            if (!IsReloading || _weaponAnimator == null || !FPSAnimationAsset.IsValid(reloadClip) ||
+                _weaponAnimator.GetCurrentAnimatorClipInfoCount(0) == 0) return false;
+            var clip = _weaponAnimator.GetCurrentAnimatorClipInfo(0)[0].clip;
+            if (clip == null) return false;
+            arms = ReloadProgress * reloadClip.clip.length;
+            gun = _weaponAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime * clip.length;
+            return true;
+        }
+
         /// <summary>Aggressive reload feel: camera jolts when viewed in live first-person (B27/B29/B186).</summary>
         private void LocalReloadJolt(int cue) { if (Owner != null && Owner.IsViewedFirstPerson) CameraShake.ReloadCue(cue); }
 
@@ -2048,9 +2195,10 @@ namespace LR2.Weapons
             var a = definition != null ? definition.audio : null;
             if (a != null)
             {
-                if (!_magOutPlayed && t >= a.magOutAt) { _magOutPlayed = true; LR2Audio.PlayAt(a.magOut, transform.position); LocalReloadJolt(0); }
-                if (!_magInPlayed && t >= a.magInAt) { _magInPlayed = true; LR2Audio.PlayAt(a.magIn, transform.position); LocalReloadJolt(1); }
-                if (!_boltPlayed && _reloadEmpty && t >= a.boltAt) { _boltPlayed = true; LR2Audio.PlayAt(a.boltCharge, transform.position); LocalReloadJolt(2); }
+                PlayReloadCues();
+                if (!_magOutPlayed && t >= a.magOutAt) { _magOutPlayed = true; LocalReloadJolt(0); }
+                if (!_magInPlayed && t >= a.magInAt) { _magInPlayed = true; LocalReloadJolt(1); }
+                if (!_boltPlayed && _reloadEmpty && t >= a.boltAt) { _boltPlayed = true; LocalReloadJolt(2); }
             }
             if (t < _reloadEndAt) return;
 
@@ -2119,8 +2267,11 @@ namespace LR2.Weapons
 
         public override void CancelActions()
         {
+            if (_gunParts != null) _gunParts.Release();
             _triggerHeld = false;
             StopRecoil();
+            _kickMotion?.Clear();
+            if (_sightPivotLink != null) { _sightPivotLink.kickOn = false; _sightPivotLink.kickTurnWorld = Quaternion.identity; }
             // B59a: Always release ADS on cancel/death/unequip so rebuilt playables never stay locked in ADS.
             OnAimReleased();
             bool wasReloading = IsReloading;

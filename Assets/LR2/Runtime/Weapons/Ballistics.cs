@@ -26,7 +26,7 @@ namespace LR2.Weapons
 
         /// <param name="muzzleTransform">Optional: the tracer follows this muzzle while it flies, so it stays with a moving shooter.</param>
         public static ShotResult Fire(Combatant shooter, WeaponDefinition def, Vector3 origin, Vector3 direction,
-            Vector3 visualMuzzle, bool spawnTracer, GameObject source, Transform muzzleTransform = null)
+            Vector3 visualMuzzle, bool spawnTracer, GameObject source, Transform muzzleTransform = null, bool suppressed = false)
         {
             var result = new ShotResult();
             direction.Normalize();
@@ -171,7 +171,8 @@ namespace LR2.Weapons
                 break;
             }
 
-            ProcessNearMisses(shooter, origin, result.endPoint);
+            bool isSuppressed = suppressed || (def != null && def.suppressed);
+            ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed);
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay
             if (spawnTracer && !LR2.World.KillcamDirector.IsPlaying)
             {
@@ -197,7 +198,7 @@ namespace LR2.Weapons
             }
         }
 
-        private static void ProcessNearMisses(Combatant shooter, Vector3 origin, Vector3 end)
+        private static void ProcessNearMisses(Combatant shooter, Vector3 origin, Vector3 end, bool suppressed)
         {
             var all = Combatant.All;
             for (int i = 0; i < all.Count; i++)
@@ -218,12 +219,8 @@ namespace LR2.Weapons
                     var sounds = LR2CommonSounds.Instance;
                     if (sounds == null) continue;
                     float shooterDist = Vector3.Distance(origin, head);
-                    float whizPitch = Mathf.Lerp(0.92f, 1.12f, closeness);
                     // Open-air bullet flyby bypasses cover occlusion so passing whiz and supersonic snap stay crisp
-                    if (sounds.bulletWhizz.IsValid)
-                        LR2Audio.PlayAt(sounds.bulletWhizz, closest, Mathf.Lerp(0.42f, 1.0f, closeness), 0f, true, whizPitch);
-                    if (sounds.bulletCrack.IsValid && (shooterDist > 8f || dist < 2.2f))
-                        LR2Audio.PlayAt(sounds.bulletCrack, closest, Mathf.Lerp(0.45f, 0.96f, closeness), 0.01f, true, Mathf.Lerp(0.96f, 1.06f, closeness));
+                    LR2GunAudio.PlayBulletFlyby(sounds.bulletWhizz, sounds.bulletCrack, closest, closeness, shooterDist, dist, suppressed);
                 }
             }
         }

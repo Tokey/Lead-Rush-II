@@ -2,21 +2,81 @@ using UnityEngine;
 
 namespace LR2.FX
 {
-    /// <summary>Muzzle flash: particle burst + a very short light pulse that lights up the surroundings.</summary>
+    /// <summary>
+    /// Muzzle flash: particle burst + a very short light pulse that lights up the surroundings.
+    /// B242: the prefab now carries two looks. "Legacy" is the old one (one soft quad, two streaks, four puffs). "V2" is a
+    /// flipbook flash (side jets and a front star, a different frame on every shot), a few spark streaks, and a
+    /// small dim pop for a suppressed gun; no smoke. V2 is used when <see cref="LR2WeaponFxSettings.Enabled"/> is true; in
+    /// legacy-lighting and scripted runs the old look plays exactly as before. A prefab built before B242 has no roots and
+    /// behaves as it always did.
+    /// </summary>
     public class MuzzleFlash : MonoBehaviour
     {
+        /// <summary>One v2 particle system and how many particles each shot emits (random in the range, both ends included).</summary>
+        [System.Serializable]
+        public struct EmitSlot
+        {
+            public ParticleSystem system;
+            public Vector2Int count;
+        }
+
         [SerializeField] private ParticleSystem[] particles;
         [SerializeField] private Light flashLight;
         [SerializeField, Min(0.005f)] private float lightDuration = 0.028f;
         [SerializeField] private Vector2 intensityRange = new Vector2(0.70f, 1.00f);
         [SerializeField] private bool randomRoll = true;
 
+        [Header("Weapon FX v2 (B242)")]
+        [SerializeField] private GameObject legacyRoot;
+        [SerializeField] private GameObject v2Root;
+        [SerializeField] private EmitSlot[] normalSlots;
+        [SerializeField] private EmitSlot[] suppressedSlots;
+        [Tooltip("Size of the v2 flash at full ADS, as a share of its hip size. Keeps the sight picture clear for the local player.")]
+        [SerializeField, Range(0.2f, 1f)] private float adsFlashScale = 0.5f;
+        [Tooltip("Light pulse at full ADS, as a share of the hip pulse (local player only).")]
+        [SerializeField, Range(0.1f, 1f)] private float adsLightScale = 0.4f;
+        [Tooltip("Light pulse of a suppressed shot, as a share of an unsuppressed one.")]
+        [SerializeField, Range(0f, 0.5f)] private float suppressedLightScale = 0.07f;
+        [SerializeField, Min(0.005f)] private float suppressedLightDuration = 0.02f;
+
         private float _baseIntensity;
         private float _lightOffAt;
+        private float _lightOnAt;
+        private float _lightPeak;
+        private bool _lightDecays;
+        private bool _useV2;
+
+        /// <summary>True when this flash plays the v2 look.</summary>
+        public bool UsesV2 => _useV2;
+
+        /// <summary>Editor builder only: wires the legacy and v2 child groups (see LR2WeaponFxBuilder.AddMuzzleFlashV2).</summary>
+        public void ConfigureV2(GameObject legacy, GameObject v2, EmitSlot[] normal, EmitSlot[] suppressed)
+        {
+            legacyRoot = legacy;
+            v2Root = v2;
+            normalSlots = normal;
+            suppressedSlots = suppressed;
+        }
 
         private void Awake()
         {
-            if (particles == null || particles.Length == 0) particles = GetComponentsInChildren<ParticleSystem>(true);
+            _useV2 = v2Root != null && normalSlots != null && normalSlots.Length > 0 && LR2WeaponFxSettings.Enabled;
+            if (v2Root != null) v2Root.SetActive(_useV2);
+            if (legacyRoot != null) legacyRoot.SetActive(!_useV2);
+
+            if (_useV2)
+            {
+                // the puff and the gas use the lit particle shader: without the sun and ambient values every shot would puff black
+                LR2ParticleLightSync.Ensure();
+                // the v2 systems loop with no emission of their own: every shot calls Emit, so a second shot inside the
+                // duration of the first still gets its flash (Play on a system that is still playing would not restart it)
+                StartAll(normalSlots);
+                StartAll(suppressedSlots);
+            }
+            else if (particles == null || particles.Length == 0)
+            {
+                particles = legacyRoot != null ? legacyRoot.GetComponentsInChildren<ParticleSystem>(true) : GetComponentsInChildren<ParticleSystem>(true);
+            }
             if (flashLight == null) flashLight = GetComponentInChildren<Light>(true);
             if (flashLight != null)
             {
@@ -26,9 +86,18 @@ namespace LR2.FX
             }
         }
 
-        public void Play()
+        /// <param name="ads">0 at the hip to 1 in the sight; only the local player passes a value above 0.</param>
+        public void Play(float ads = 0f)
         {
             if (randomRoll) transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            if (_useV2)
+            {
+                ads = Mathf.Clamp01(ads);
+                v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, ads);
+                EmitAll(normalSlots, ads);
+                PulseLight(Mathf.Lerp(1f, adsLightScale, ads), lightDuration);
+                return;
+            }
             if (particles != null)
                 foreach (var p in particles)
                     if (p != null) p.Play(true);
@@ -38,12 +107,61 @@ namespace LR2.FX
                 flashLight.intensity = _baseIntensity * Random.Range(intensityRange.x, intensityRange.y);
                 flashLight.enabled = true;
                 _lightOffAt = Time.time + lightDuration;
+                _lightDecays = false;
             }
+        }
+
+        /// <summary>A shot from a suppressed gun: a small dim pop and a gas puff. Does nothing with the legacy look.</summary>
+        public void PlaySuppressed(float ads = 0f)
+        {
+            if (!_useV2 || suppressedSlots == null || suppressedSlots.Length == 0) return;
+            if (randomRoll) transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, Mathf.Clamp01(ads));
+            EmitAll(suppressedSlots, Mathf.Clamp01(ads));
+            PulseLight(suppressedLightScale, suppressedLightDuration);
+        }
+
+        private static void StartAll(EmitSlot[] slots)
+        {
+            if (slots == null) return;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i].system != null && !slots[i].system.isPlaying) slots[i].system.Play(false);
+        }
+
+        private static void EmitAll(EmitSlot[] slots, float ads)
+        {
+            if (slots == null) return;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var s = slots[i];
+                if (s.system == null) continue;
+                int n = Random.Range(s.count.x, s.count.y + 1);
+                if (n > 0) s.system.Emit(n);
+            }
+        }
+
+        private void PulseLight(float scale, float duration)
+        {
+            if (flashLight == null) return;
+            _lightPeak = _baseIntensity * Random.Range(intensityRange.x, intensityRange.y) * scale;
+            flashLight.intensity = _lightPeak;
+            flashLight.enabled = _lightPeak > 1f;
+            _lightOnAt = Time.time;
+            _lightOffAt = _lightOnAt + duration;
+            _lightDecays = true;
         }
 
         private void Update()
         {
-            if (flashLight != null && flashLight.enabled && Time.time >= _lightOffAt) flashLight.enabled = false;
+            if (flashLight == null || !flashLight.enabled) return;
+            float now = Time.time;
+            if (now >= _lightOffAt)
+            {
+                flashLight.enabled = false;
+                return;
+            }
+            // v2: the pulse starts at its peak and falls off, instead of a flat block
+            if (_lightDecays) flashLight.intensity = _lightPeak * (1f - (now - _lightOnAt) / (_lightOffAt - _lightOnAt));
         }
 
         private void OnDisable()

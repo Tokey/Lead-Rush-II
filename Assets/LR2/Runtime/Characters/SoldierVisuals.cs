@@ -159,18 +159,18 @@ namespace LR2.Characters
 
         private void LateUpdate()
         {
-            if (!_uniformApplied) ApplyUniform(Combatant.FindLocalPlayer());
             var local = Combatant.FindLocalPlayer();
+            if (!_uniformApplied) ApplyUniform(local);
             bool show = local != null && _combatant != null && local != _combatant && _combatant.IsAlive
                         && !TeamUtil.AreHostile(local, _combatant) && friendlyMarkerMaterial != null;
             if (show && Vector3.Distance(local.EyePosition, transform.position) > maxMarkerDistance) show = false;
 
             if (show && _marker == null) CreateMarker();
-            if (_markerRenderer != null) _markerRenderer.enabled = show;
+            if (_markerRenderer != null && _markerRenderer.enabled != show) _markerRenderer.enabled = show;
             if (!show || _marker == null) return;
 
             _marker.position = transform.position + Vector3.up * markerHeight;
-            var cam = Camera.main;
+            var cam = LR2.Core.LR2Math.CachedMainCamera();
             if (cam != null)
             {
                 _marker.rotation = Quaternion.LookRotation(_marker.position - cam.transform.position);

@@ -45,10 +45,18 @@ namespace LR2.Weapons
         public SoundSet fireModeSwitch = new SoundSet(AudioCategory.Weapons, 0.6f, 8f, 1f);
         public SoundSet shellCasings = new SoundSet(AudioCategory.Sfx, 0.35f, 10f, 1f);
 
-        [Header("Reload timing (normalised 0..1 of the reload)")]
-        [Range(0f, 1f)] public float magOutAt = 0.13f;
-        [Range(0f, 1f)] public float magInAt = 0.43f;
-        [Range(0f, 1f)] public float boltAt = 0.63f;
+        // B248: the moments on the arm clip when the parts really click (read from the curves of the gun clips). The sounds are
+        // started earlier by the time their recording needs to reach its click (LR2ClipClick).
+        [Header("Reload timing (normalised 0..1 of the reload clip)")]
+        [Tooltip("The magazine comes loose.")]
+        [Range(0f, 1f)] public float magOutAt = 0.121f;
+        [Tooltip("The new magazine is seated: from here on an interrupted reload counts.")]
+        [Range(0f, 1f)] public float magInAt = 0.448f;
+        [Tooltip("The bolt is closed again (empty reload).")]
+        [Range(0f, 1f)] public float boltAt = 0.725f;
+        [Tooltip("How long a tactical reload lasts, as a share of the clip at the plain tactical speed. The clip is sped up or slowed " +
+                 "down so that the reload takes this long wherever the magazine cue lies; 0 = plain tactical speed.")]
+        [Range(0f, 1f)] public float tacticalTimeShare = 0.455f;
         [Tooltip("Normalized end point for empty reloads so we blend back cleanly right after bolt rack before tail gun rotation (B136k).")]
         [Range(0.55f, 1f)] public float emptyReloadEndAt = 0.82f;
 

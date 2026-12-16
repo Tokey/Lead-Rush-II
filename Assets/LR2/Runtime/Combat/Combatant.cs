@@ -111,8 +111,11 @@ namespace LR2.Combat
 
         public static Combatant FindLocalPlayer()
         {
-            foreach (var c in Registry)
+            for (int i = 0; i < Registry.Count; i++)
+            {
+                var c = Registry[i];
                 if (c != null && c.isLocalPlayer) return c;
+            }
             return null;
         }
 

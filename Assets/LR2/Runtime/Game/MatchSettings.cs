@@ -176,7 +176,7 @@ namespace LR2.Game
         private const string WeaponPrefKey = "LR2.SelectedPrimaryWeapon.v3";
         private const int DefaultPrimaryWeapon = 1; // AK-12 in PrimaryWeaponNames
         private const string ScopePrefKey = "LR2.SelectedPrimaryScope.v1";
-        public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL" };
+        public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD" };
         public static readonly string[] ScopeNames = { "IRON SIGHTS", "HOLO (EOTECH)", "RED DOT", "ACOG 4X", "1P29 4X", "SNIPER 8X" };
         public static readonly string[] BotTeamModeLabels =
         {
@@ -187,6 +187,8 @@ namespace LR2.Game
             "HALF & HALF (50/50 TEAM SPLIT)"
         };
         private static MatchSettings _runtimeCopy;
+
+        public static int DefaultScopeForWeapon(int weaponIndex) => weaponIndex == 4 ? 3 : 1;
 
         public static int SelectedPrimaryWeapon
         {
@@ -201,7 +203,7 @@ namespace LR2.Game
 
         public static int SelectedPrimaryScope
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(ScopePrefKey, 1), 0, ScopeNames.Length - 1);
+            get => Mathf.Clamp(PlayerPrefs.GetInt(ScopePrefKey, DefaultScopeForWeapon(SelectedPrimaryWeapon)), 0, ScopeNames.Length - 1);
             set
             {
                 int v = Mathf.Clamp(value, 0, ScopeNames.Length - 1);

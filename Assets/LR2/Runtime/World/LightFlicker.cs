@@ -12,6 +12,7 @@ namespace LR2.World
         [SerializeField, Range(0f, 1f)] private float dropoutChance = 0.03f;
         private Light _light;
         private float _base, _seed, _dropoutUntil;
+        private int _slot;
 
         public void Configure(float amt, float spd, float dropout)
         {
@@ -25,10 +26,14 @@ namespace LR2.World
             _light = GetComponent<Light>();
             _base = _light.intensity;
             _seed = Random.value * 100f;
+            _slot = Mathf.Abs(GetHashCode()) & 3;
         }
 
         private void Update()
         {
+            var cam = LR2.Core.LR2Math.CachedMainCamera();
+            if (cam != null && (transform.position - cam.transform.position).sqrMagnitude > 2500f && ((Time.frameCount + _slot) & 3) != 0)
+                return;
             if (Time.time > _dropoutUntil && Random.value < dropoutChance * Time.deltaTime) _dropoutUntil = Time.time + Random.Range(0.05f, 0.2f);
             float n = Mathf.PerlinNoise(Time.time * speed, _seed);
             float f = Time.time < _dropoutUntil ? 0.15f : 1f - amount + n * amount;

@@ -33,15 +33,16 @@ namespace LR2.EditorTools
     /// "clip" measures how close the gun comes to the eye (near clip plane) while strafing, backing up and firing; clip_trace.csv.
     /// "pivot" (B233) measures how far the centre of the active sight is from the screen centre while aiming and moving, turning,
     /// firing, jumping, crouching and leaning, on the frame as it is drawn, with the sight pivot off and on; pivot.csv, pivot_trace.csv.
-    /// Batch mode picks the same modes with -lr2AimGripMode motion|strafe|adstime|clip|pivot.
+    /// "handling" (12-15) checks the hold at the hip, the moving gun parts, the reloads and the charm: LR2AimGripAuditHandling.cs.
+    /// Batch mode picks the same modes with -lr2AimGripMode motion|strafe|adstime|clip|pivot|handling.
     /// </summary>
     [InitializeOnLoad]
-    public static class LR2AimGripAudit
+    public static partial class LR2AimGripAudit
     {
         private const string KeyActive = "LR2AimGrip.Active", KeyDone = "LR2AimGrip.Done", KeyTag = "LR2AimGrip.Tag";
         private const string KeyExit = "LR2AimGrip.Exit", KeyCode = "LR2AimGrip.Code", KeyPrevScene = "LR2AimGrip.PrevScene";
         private const string KeyMotion = "LR2AimGrip.Motion", KeyStrafe = "LR2AimGrip.Strafe", KeyAdsTiming = "LR2AimGrip.AdsTiming";
-        private const string KeyClearance = "LR2AimGrip.Clearance", KeyBotJerk = "LR2AimGrip.BotJerk", KeyPivot = "LR2AimGrip.Pivot";
+        private const string KeyClearance = "LR2AimGrip.Clearance", KeyBotJerk = "LR2AimGrip.BotJerk", KeyPivot = "LR2AimGrip.Pivot", KeyHandling = "LR2AimGrip.Handling";
         private const string KeyRunInBgSaved = "LR2AimGrip.RunInBgSaved", KeyRunInBgWas = "LR2AimGrip.RunInBgWas";
         private const string Scene = "Assets/LR2/Scenes/LR2_TestRange.unity";
         private static bool _hosted;
@@ -68,7 +69,7 @@ namespace LR2.EditorTools
             // A batch run owns its editor: scene changes left by a rebuild are discarded (11-29: a rebuild marked the open scene
             // dirty, Begin refused to switch scenes and the editor sat idle with nothing running).
             string error = Begin(tag, true, true, modes.Contains("motion"), modes.Contains("strafe"), modes.Contains("adstime"), modes.Contains("clip"),
-                                 modes.Contains("botjerk"), modes.Contains("pivot"));
+                                 modes.Contains("botjerk"), modes.Contains("pivot"), modes.Contains("handling"));
             if (error != null)
             {
                 Debug.LogError($"[LR2AimGrip] audit not started: {error}");
@@ -101,6 +102,51 @@ namespace LR2.EditorTools
         /// Batch entry (visible editor, no -quit): rebuilds the sights of the weapon prefabs only (iron-sight meshes, rear sights,
         /// optics, reflex marks), then runs the audit like RunBatch. Used when a fix lives in LR2ScopeBuilder.
         /// </summary>
+        /// <summary>
+        /// B242/B237: rebuilds the effects (textures, materials, the muzzle flash prefab, the FX library), then runs the audit.
+        /// With -lr2FxCheck the pivot mode also holds fire at the hip and in the sight with every gun and saves what is seen.
+        /// </summary>
+        public static void RebuildFxThenRunBatch()
+        {
+            bool ok = RebuildStep("Effects", LR2ContentBuilder.BuildFx);
+            AssetDatabase.SaveAssets();
+            EditorUtility.ClearProgressBar();
+            Debug.Log($"[LR2AimGrip] effects rebuilt: {(ok ? "SUCCESS" : "FAILED")}");
+            if (!ok)
+            {
+                EditorApplication.Exit(1);
+                return;
+            }
+            RunBatch();
+        }
+
+        /// <summary>Effects and weapon sights rebuilt in one editor session, then the audit.</summary>
+        public static void RebuildFxAndSightsThenRunBatch()
+        {
+            bool ok = true;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2FxTextures") >= 0)
+                ok &= RebuildStep("Effect textures", () => LR2WeaponFxBuilder.EnsureTextures(true));
+            ok &= RebuildStep("Effects", LR2ContentBuilder.BuildFx);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2BuildRifle") >= 0)
+                ok &= RebuildStep("Marksman rifle", LR2ContentBuilder.BuildMarksmanRifle);
+            ok &= RebuildStep("Weapon sights", LR2ScopeBuilder.UpgradePipScopesAndGrenades);
+            ok &= RebuildStep("Muzzle points", LR2WeaponFxBuilder.SeatMuzzlesOnBore);
+            ok &= RebuildStep("Reload cues, hip holds and recoil", LR2ContentBuilder.RefreshHandlingData);
+            ok &= RebuildStep("Cartridge cases", LR2BrassCaseModel.BuildPrefabs);
+            ok &= RebuildStep("Laser devices", LR2ContentBuilder.RefreshLaserDevices);
+            ok &= RebuildStep("Wood and bakelite", LR2ContentBuilder.RefreshWoodMaterials);
+            ok &= RebuildStep("HUD icons", LR2HudIconBuilder.BuildIcons);
+            AssetDatabase.SaveAssets();
+            EditorUtility.ClearProgressBar();
+            Debug.Log($"[LR2AimGrip] effects and weapon sights rebuilt: {(ok ? "SUCCESS" : "FAILED")}");
+            if (!ok)
+            {
+                EditorApplication.Exit(1);
+                return;
+            }
+            RunBatch();
+        }
+
         public static void RebuildSightsThenRunBatch()
         {
             bool ok = RebuildStep("Weapon sights", LR2ScopeBuilder.UpgradePipScopesAndGrenades);
@@ -138,9 +184,10 @@ namespace LR2.EditorTools
             Begin(string.IsNullOrEmpty(tag) ? "editor" : tag, false, discardSceneChanges, motion, strafe, adsTiming, clearance, botJerk, pivot);
 
         private static string Begin(string tag, bool exitWhenDone, bool discardSceneChanges = false, bool motion = false, bool strafe = false, bool adsTiming = false,
-                                    bool clearance = false, bool botJerk = false, bool pivot = false)
+                                    bool clearance = false, bool botJerk = false, bool pivot = false, bool handling = false)
         {
             SessionState.SetBool(KeyPivot, pivot);
+            SessionState.SetBool(KeyHandling, handling);
             SessionState.SetBool(KeyMotion, motion);
             SessionState.SetBool(KeyStrafe, strafe);
             SessionState.SetBool(KeyAdsTiming, adsTiming);
@@ -189,6 +236,7 @@ namespace LR2.EditorTools
             runner.ClearanceOnly = SessionState.GetBool(KeyClearance, false);
             runner.BotJerkOnly = SessionState.GetBool(KeyBotJerk, false);
             runner.PivotOnly = SessionState.GetBool(KeyPivot, false);
+            runner.HandlingOnly = SessionState.GetBool(KeyHandling, false);
         }
 
         private static void OnPlayModeChanged(PlayModeStateChange state)
@@ -243,10 +291,10 @@ namespace LR2.EditorTools
         // After CameraShake (10000). CameraShake adds its offset only while the view camera renders, so samples here are
         // the player's frame without shot shake (none of these tests apply trauma).
         [DefaultExecutionOrder(20000)]
-        private sealed class Runner : MonoBehaviour
+        private sealed partial class Runner : MonoBehaviour
         {
             public string Tag;
-            public bool MotionOnly, StrafeOnly, AdsTimingOnly, ClearanceOnly, BotJerkOnly, PivotOnly;
+            public bool MotionOnly, StrafeOnly, AdsTimingOnly, ClearanceOnly, BotJerkOnly, PivotOnly, HandlingOnly;
             private const float RangeM = 25f;
             private static readonly string[] Prefabs =
             {
@@ -255,6 +303,7 @@ namespace LR2.EditorTools
                 "Assets/LR2/Prefabs/Weapons/LR2_AK74N.prefab",
                 "Assets/LR2/Prefabs/Weapons/LR2_FAL.prefab",
                 "Assets/LR2/Prefabs/Weapons/LR2_Mk23.prefab",
+                "Assets/LR2/Prefabs/Weapons/LR2_SVD.prefab",
             };
             private static readonly HumanBodyBones[] FingerJoints =
             {
@@ -307,6 +356,8 @@ namespace LR2.EditorTools
                 if (_clipSampling) SampleClearance();
                 if (_jerkSampling) SampleBotJerk();
                 if (_pivotSampling) SamplePivot(false);
+                if (_reloadSampling) SampleReload();
+                if (_placeSideCam != null && _sideCam != null) _placeSideCam(_sideCam.transform);
             }
 
             /// <summary>Runs <paramref name="action"/> at the end of this frame's LateUpdate chain and waits for it.</summary>
@@ -400,6 +451,18 @@ namespace LR2.EditorTools
                 }
                 Transform weaponBone = _player.ActiveItem.transform.parent;
                 Line($"weapon parent bone = {weaponBone.name}");
+
+                // the match clock runs out after six minutes, in the middle of a run with five guns (b233_pivot5)
+                var clock = typeof(MatchManager).GetProperty("TimeRemaining", BindingFlags.Instance | BindingFlags.Public);
+                if (clock != null && MatchManager.Instance != null) clock.GetSetMethod(true)?.Invoke(MatchManager.Instance, new object[] { 3600f });
+
+                if (HandlingOnly)
+                {
+                    yield return HandlingCheck(items, equip, weaponBone);
+                    Line($"Runtime errors during audit: {_errors}");
+                    Finish(_handlingFailures > 0 ? 1 : 0);
+                    yield break;
+                }
 
                 if (ClearanceOnly || BotJerkOnly)
                 {
@@ -1043,6 +1106,168 @@ namespace LR2.EditorTools
                 rear = nearest < float.MaxValue ? nearest : -1f;
             }
 
+            /// <summary>
+            /// B242/B237/B238 (-lr2FxCheck): one magazine of held fire at the hip and one in the red dot. Writes, at set shot
+            /// counts and while the barrel cools, the barrel heat, whether the heat glow is drawn, the heat waves, how many flash
+            /// particles are alive, and saves the frame as the Game view drew it.
+            /// </summary>
+            private IEnumerator FxTrials(LR2Firearm gun, string gunName)
+            {
+                var fx = gun.GetComponent<LR2.FX.LR2GunFx>();
+                var flash = gun.GetComponentInChildren<LR2.FX.MuzzleFlash>(true);
+                var look = FindFirstObjectByType<LR2.World.LR2LookDirector>();
+                var hud = FindFirstObjectByType<LR2.UI.HudLife>();
+                Line($"--- effects ({gunName}, scene {SceneManager.GetActiveScene().name}): gun effects attached {(fx != null ? "yes" : "no")}, heat glow {(fx != null && fx.HasGlow ? "yes" : "no")}, " +
+                     $"heat waves {(fx != null && fx.Shimmer != null ? "yes" : "no")}, flash v2 {(flash != null && flash.UsesV2 ? "yes" : "no")}, effects setting {(LR2.FX.LR2WeaponFxSettings.Enabled ? "on" : "off")}, " +
+                     $"look director {(look != null ? "yes" : "no")}, HUD life {(hud != null && hud.isActiveAndEnabled ? "on" : "off")}, automated run {(LR2.Core.LR2RunFlags.IsAutomatedRun ? "yes" : "no")} ---");
+                bool semi = gun.Definition != null && !gun.Definition.allowAuto;
+                if (semi)
+                {
+                    Line("  semi-automatic: held fire not possible, skipped");
+                    yield break;
+                }
+                if (gun.HasUnifiedScopes) gun.ApplyScopeChoice(2);
+                // No screenshot before the glow starts (20 shots in a row since run b242_fx8, user 12-15: "make it come
+                // after 20 sustained fire"): writing a screenshot stalls the game for more than the 0.18 s that ends a run
+                // of shots, so the glow never unlocked in run b242_fx1.
+                int[] marks = { 3, 12, 19, 22, 28 };
+                // hip and sight with the gun as it is equipped, then the hip again with the suppressor taken off (the glow
+                // then sits on the bare barrel)
+                foreach (string tag in new[] { "hip", "ads", "bare" })
+                {
+                    bool aim = tag == "ads";
+                    bool bare = tag == "bare";
+                    bool hadSuppressor = gun.IsSuppressed;
+                    if (bare)
+                    {
+                        for (int i = 0; i < 6 && gun.IsSuppressed; i++) gun.OnAttachmentChanged(1);
+                        if (gun.IsSuppressed)
+                        {
+                            Line("  bare: no barrel attachment without a suppressor, skipped");
+                            continue;
+                        }
+                        if (!hadSuppressor) Line("  bare: the gun has no suppressor fitted, same as the hip series");
+                    }
+                    _cmd = Cmd(aim: aim);
+                    yield return Wait(1.2f);
+                    gun.RefillAmmo();
+                    int shots0 = gun.ShotCounter;
+                    yield return FxShot($"fx_{gunName}_{tag}_0_before", gun, shots0);
+                    _cmd = Cmd(aim: aim, fire: true);
+                    float until = Time.time + 6f;
+                    int mi = 0;
+                    while (mi < marks.Length && Time.time < until && (gun.AmmoInMagazine > 0 || gun.ShotCounter == shots0))
+                    {
+                        if (gun.ShotCounter - shots0 >= marks[mi])
+                        {
+                            yield return FxShot($"fx_{gunName}_{tag}_{mi + 1}_shot{marks[mi]}", gun, shots0, marks[mi] >= 22);
+                            mi++;
+                        }
+                        else yield return null;
+                    }
+                    _cmd = Cmd(aim: aim);
+                    yield return Wait(0.5f);
+                    yield return FxShot($"fx_{gunName}_{tag}_6_after0.5s", gun, shots0);
+                    // The hip view looks along the barrel from behind, so the front of the gun is hidden by the handguard and
+                    // the hand: a second camera beside the muzzle shows the hot metal itself.
+                    if (!aim) yield return FxSideShot($"fx_{gunName}_{tag}_side", gun);
+                    yield return Wait(1.5f);
+                    yield return FxShot($"fx_{gunName}_{tag}_7_after2s", gun, shots0);
+                    yield return Wait(7f);
+                    Line($"  {tag,-4} 9.5 s after: {FxState(gun, shots0)}");
+                    if (bare && hadSuppressor)
+                        for (int i = 0; i < 6 && !gun.IsSuppressed; i++) gun.OnAttachmentChanged(1);
+                }
+                _cmd = Cmd();
+                yield return Wait(0.4f);
+            }
+
+            private string FxState(LR2Firearm gun, int shots0)
+            {
+                int flashParts = 0;
+                foreach (var ps in gun.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    if (ps.transform.parent != null && ps.transform.parent.name == "V2") flashParts += ps.particleCount;
+                }
+                bool ornament = GameObject.Find("LR2 Gun Ornament") != null;
+                var gfx = gun.GetComponent<LR2.FX.LR2GunFx>();
+                return $"shots {gun.ShotCounter - shots0,2}, heat {gun.BarrelHeat:0.00}, unlocked {(gun.HeatFxUnlocked ? "yes" : "no")}, " +
+                       $"suppressed {(gun.IsSuppressed ? "yes" : "no")}, glow {(gfx == null || gfx.GlowingParts == 0 ? "off" : (gfx.GlowsOnSuppressor ? "on the suppressor" : "on the bare barrel") + $", {gfx.GlowingParts} part(s)")} " +
+                       $"(level {(gfx != null ? gfx.GlowLevel : 0f):0.00}), " +
+                       $"heat waves {(gfx != null && gfx.Shimmer != null ? gfx.Shimmer.Level : 0f):0.00}, " +
+                       $"flash particles {flashParts}, ornament {(ornament ? "yes" : "no")}";
+            }
+
+            private IEnumerator FxShot(string shotName, LR2Firearm gun, int shots0, bool capture = true)
+            {
+                yield return new WaitForEndOfFrame();
+                Line($"  {shotName}: {FxState(gun, shots0)}");
+                if (!capture) yield break;
+                var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                if (tex == null) yield break;
+                File.WriteAllBytes(Path.Combine(_outDir, shotName + ".png"), tex.EncodeToPNG());
+                Destroy(tex);
+                _shots++;
+            }
+
+            /// <summary>Switches off every orb drone, also the ones the match spawns later, while the pivot check is hooked.</summary>
+            private IEnumerator KeepDronesOff()
+            {
+                int total = 0;
+                yield return null;   // the caller sets _pivotHooked right after starting this
+                while (_pivotHooked || _handling)
+                {
+                    foreach (var drone in FindObjectsByType<LR2.Game.OrbDrone>(FindObjectsInactive.Exclude))
+                    {
+                        drone.gameObject.SetActive(false);
+                        total++;
+                        Line($"  orb drone switched off for the measurement ({total} so far)");
+                    }
+                    yield return new WaitForSeconds(0.5f);
+                }
+            }
+
+            /// <summary>Close view of the front of the gun from its left side (a second camera for a third of a second).</summary>
+            private IEnumerator FxSideShot(string shotName, LR2Firearm gun)
+            {
+                var main = Camera.main;
+                if (main == null || gun == null) yield break;
+                var go = new GameObject("LR2 Fx Side Camera");
+                var cam = go.AddComponent<Camera>();
+                cam.CopyFrom(main);
+                cam.fieldOfView = 26f;
+                cam.nearClipPlane = 0.03f;
+                cam.depth = main.depth - 1f;
+                var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
+                cam.targetTexture = rt;
+                // a third of a second: the camera's own exposure settles, the heat hardly falls
+                for (int i = 0; i < 20; i++)
+                {
+                    Transform m = gun.Muzzle;
+                    Vector3 target = m.position - m.forward * 0.11f;
+                    go.transform.position = target - m.right * 0.34f + m.up * 0.09f - m.forward * 0.05f;
+                    go.transform.rotation = Quaternion.LookRotation(target - go.transform.position, Vector3.up);
+                    yield return null;
+                }
+                yield return new WaitForEndOfFrame();
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(Path.Combine(_outDir, shotName + ".png"), tex.EncodeToPNG());
+                Destroy(tex);
+                cam.targetTexture = null;
+                Destroy(go);
+                rt.Release();
+                Destroy(rt);
+                _shots++;
+                var sideFx = gun.GetComponent<LR2.FX.LR2GunFx>();
+                Line($"  {shotName}: side view saved, glow after {(sideFx != null ? sideFx.GlowAfterShots : 0)} rounds in a row, " +
+                     $"glowing parts: {(sideFx != null ? sideFx.DescribeHotParts() : "none")}");
+            }
+
             private IEnumerator PivotCheck(List<LR2Item> items, MethodInfo equip, Transform weaponBone)
             {
                 Line($"--- sight pivot (B233): centre of the active sight vs the screen centre while aiming, on the drawn frame, px at 1080p (limit {PivotLimitPx:0} px). " +
@@ -1056,7 +1281,11 @@ namespace LR2.EditorTools
                     _pivotFailures++;
                     yield break;
                 }
+                LR2RecoilKickMotion.Muted = true; // B251: the kick moves the sight on purpose; the handling check measures it
                 _yaw = MostOpenYaw() + 90f; // strafing then runs along the open direction
+                // The range's orb drones keep bombing the player (47 damage each): the hit ends the ADS frames of a phase,
+                // which then reads TOO-FEW-ADS-FRAMES (runs b242_fx3 and b242_fx6). They are switched off for the measurement.
+                StartCoroutine(KeepDronesOff());
                 RenderPipelineManager.beginCameraRendering += OnPivotCamera; // after CameraShake's own callback (it registered at scene start)
                 GameEvents.Hit += OnPivotHit;
                 _pivotHooked = true;
@@ -1067,7 +1296,8 @@ namespace LR2.EditorTools
                 // -lr2PivotQuick: a short run while tuning the sights: no countdown, jump or laser check, pivot on only,
                 // iron sights and the red dot only (both with screenshots)
                 bool quick = Array.IndexOf(args, "-lr2PivotQuick") >= 0;
-                if (quick) Line("  quick run: pivot on, iron sights and red dot only; the countdown, jump and laser checks are left out");
+                if (quick) Line("  quick run: pivot on, iron, holographic and red dot sights only; the jump and laser checks are left out");
+                if (quick) ReportCountdown();
                 else
                 {
                     ReportCountdown();
@@ -1102,13 +1332,15 @@ namespace LR2.EditorTools
                         equip.Invoke(_player, new object[] { 0 });
                         yield return Wait(0.9f);
                         // iron sights and the red dot both ways; with the pivot on also the holo and the 4x
-                        int[] sights = !gun.HasUnifiedScopes ? new[] { -1 } : on && !quick ? new[] { 0, 1, 2, 3 } : new[] { 0, 2 };
+                        int[] sights = !gun.HasUnifiedScopes ? new[] { -1 } : on && !quick ? new[] { 0, 1, 2, 3 } : quick ? new[] { 0, 1, 2 } : new[] { 0, 2 };
                         foreach (int sc in sights)
                         {
                             if (sc >= 0) gun.ApplyScopeChoice(sc);
                             string sight = sc >= 0 ? LR2Session.ScopeNames[sc].Split(' ')[0] : "IRON";
-                            yield return PivotTrials(gun, gunName, sight, on ? "on" : "off", sc <= 0 || sc == 2);
+                            yield return PivotTrials(gun, gunName, sight, on ? "on" : "off", sc <= 2);
                         }
+                        if (on && Array.IndexOf(args, "-lr2FxCheck") >= 0) yield return FxTrials(gun, gunName);
+                        if (on && Array.IndexOf(args, "-lr2InspectCheck") >= 0) yield return InspectTrial(gun, gunName);
                         if (gun.HasUnifiedScopes) gun.ApplyScopeChoice(0);
                         _cmd = Cmd();
                         items.RemoveAt(0);
@@ -1294,6 +1526,8 @@ namespace LR2.EditorTools
                 public float toGo;
                 public Quaternion rot;
                 public Vector3 pos;
+                /// <summary>Real seconds this frame took (not clamped, not scaled).</summary>
+                public float dt;
             }
 
             private readonly List<CdSample> _cd = new List<CdSample>();
@@ -1304,7 +1538,8 @@ namespace LR2.EditorTools
                 var cam = _player != null ? _player.ViewCamera : null;
                 if (gun == null || cam == null) return;
                 var ct = cam.transform;
-                _cd.Add(new CdSample { toGo = toGo, rot = Quaternion.Inverse(ct.rotation) * gun.transform.rotation, pos = ct.InverseTransformPoint(gun.transform.position) });
+                _cd.Add(new CdSample { toGo = toGo, rot = Quaternion.Inverse(ct.rotation) * gun.transform.rotation, pos = ct.InverseTransformPoint(gun.transform.position),
+                    dt = Time.unscaledDeltaTime });
             }
 
             private void ReportCountdown()
@@ -1316,7 +1551,19 @@ namespace LR2.EditorTools
                 }
                 var rest = _cd[_cd.Count - 1];
                 var ci = CultureInfo.InvariantCulture;
-                var trace = new StringBuilder("to_go_s,angle_deg,travel_mm,step_deg\n");
+                var trace = new StringBuilder("to_go_s,angle_deg,travel_mm,step_deg,frame_ms\n");
+                // Frame times (user 12-15: "the inspect anim lags a bit"): a long frame while the pose plays is seen as a stutter.
+                var times = new List<float>(_cd.Count);
+                float longest = 0f, longestAt = 0f;
+                int slowFrames = 0;
+                for (int i = 1; i < _cd.Count; i++)   // the first sample's frame time is the scene load
+                {
+                    times.Add(_cd[i].dt);
+                    if (_cd[i].dt > longest) { longest = _cd[i].dt; longestAt = _cd[i].toGo; }
+                }
+                times.Sort();
+                float medianMs = times.Count > 0 ? times[times.Count / 2] * 1000f : 0f;
+                for (int i = 1; i < _cd.Count; i++) if (_cd[i].dt * 1000f > Mathf.Max(34f, 2.5f * medianMs)) slowFrames++;
                 float peak = 0f, peakAt = 0f, leaves = float.NaN, back = float.NaN, maxStep = 0f, maxStepAt = 0f, atGoDeg = 0f, atGoMm = 0f, bestGo = float.MaxValue;
                 for (int i = 0; i < _cd.Count; i++)
                 {
@@ -1324,7 +1571,7 @@ namespace LR2.EditorTools
                     float ang = Quaternion.Angle(rest.rot, c.rot), mm = (c.pos - rest.pos).magnitude * 1000f;
                     float step = i > 0 ? Quaternion.Angle(_cd[i - 1].rot, c.rot) : 0f;
                     trace.Append(c.toGo.ToString("0.000", ci)).Append(',').Append(ang.ToString("0.00", ci)).Append(',').Append(mm.ToString("0.0", ci)).Append(',')
-                         .Append(step.ToString("0.00", ci)).Append('\n');
+                         .Append(step.ToString("0.00", ci)).Append(',').Append((c.dt * 1000f).ToString("0.0", ci)).Append('\n');
                     // the first 0.6 s are the weapon raise at the spawn (the gun comes up from below)
                     bool afterRaise = c.toGo < _cd[0].toGo - 0.6f;
                     if (afterRaise && ang > peak) { peak = ang; peakAt = c.toGo; }
@@ -1345,6 +1592,74 @@ namespace LR2.EditorTools
                 Line($"  largest turn {peak:0.0} deg at {peakAt:0.00} s to go; last frame away from rest at {(float.IsNaN(back) ? 0f : back):0.00} s to go (negative = after the match began); " +
                      $"at the start of the match {atGoDeg:0.0} deg and {atGoMm:0.0} mm from rest; largest step {maxStep:0.0} deg in one frame at {maxStepAt:0.00} s to go" +
                      $"{(late ? " LATE" : "")}{(jump ? " JUMP" : "")}");
+                Line($"  frames: median {medianMs:0.0} ms, longest {longest * 1000f:0.0} ms at {longestAt:0.00} s to go, " +
+                     $"{slowFrames} of {Mathf.Max(0, _cd.Count - 1)} over {Mathf.Max(34f, 2.5f * medianMs):0} ms (first frame after the scene load left out: {_cd[0].dt * 1000f:0} ms)");
+            }
+
+            // ------------------------------------------------------------------ inspect key (user 12-15: "the inspect anim lags a bit")
+            /// <summary>
+            /// -lr2InspectCheck: the inspect key is pressed once to raise the gun and once to bring it back. For each: how
+            /// long after the key the gun first moves, how far it turns, when it comes to rest, the largest turn in one frame,
+            /// and the frame times while it plays (a long frame is seen as a stutter).
+            /// </summary>
+            private IEnumerator InspectTrial(LR2Firearm gun, string gunName)
+            {
+                var cam = _player != null ? _player.ViewCamera : null;
+                if (gun == null || cam == null) yield break;
+                if (!gun.HasEditableAttachments)
+                {
+                    Line($"--- inspect key ({gunName}): no attachments to edit, the key does nothing on this gun ---");
+                    yield break;
+                }
+                _cmd = Cmd();
+                yield return Wait(1.0f);
+                Line($"--- inspect key ({gunName}): gun against the view; 'first move' = seconds from the key to a turn of 0.5 deg or 2 mm ---");
+                var ci = CultureInfo.InvariantCulture;
+                var trace = new StringBuilder("part,t_s,angle_deg,travel_mm,step_deg,frame_ms\n");
+                var ct = cam.transform;
+                foreach (bool raise in new[] { true, false })
+                {
+                    Quaternion startRot = Quaternion.Inverse(ct.rotation) * gun.transform.rotation;
+                    Vector3 startPos = ct.InverseTransformPoint(gun.transform.position);
+                    var key = Cmd();
+                    key.inspect = true;
+                    _cmd = key;
+                    yield return null;   // the key is down for one frame
+                    _cmd = Cmd();
+                    float t0 = Time.time, firstMove = -1f, lastMove = 0f, peak = 0f, maxStep = 0f, maxStepAt = 0f, longest = 0f, longestAt = 0f;
+                    var times = new List<float>();
+                    Quaternion prev = startRot;
+                    bool editing = false;
+                    float length = raise ? 3.0f : 4.5f;
+                    while (Time.time - t0 < length)
+                    {
+                        yield return new WaitForEndOfFrame();
+                        float t = Time.time - t0, dt = Time.unscaledDeltaTime;
+                        Quaternion rel = Quaternion.Inverse(ct.rotation) * gun.transform.rotation;
+                        float ang = Quaternion.Angle(startRot, rel), mm = (ct.InverseTransformPoint(gun.transform.position) - startPos).magnitude * 1000f;
+                        float step = Quaternion.Angle(prev, rel);
+                        prev = rel;
+                        times.Add(dt);
+                        if (dt > longest) { longest = dt; longestAt = t; }
+                        if (firstMove < 0f && (ang > 0.5f || mm > 2f)) firstMove = t;
+                        if (step > 0.06f) lastMove = t;
+                        if (step > maxStep) { maxStep = step; maxStepAt = t; }
+                        peak = Mathf.Max(peak, ang);
+                        if (t > 0.3f && t < 0.5f) editing = _player.IsEditingAttachments;
+                        trace.Append(raise ? "raise," : "return,").Append(t.ToString("0.000", ci)).Append(',').Append(ang.ToString("0.00", ci)).Append(',')
+                             .Append(mm.ToString("0.0", ci)).Append(',').Append(step.ToString("0.00", ci)).Append(',').Append((dt * 1000f).ToString("0.0", ci)).Append('\n');
+                    }
+                    times.Sort();
+                    float medianMs = times.Count > 0 ? times[times.Count / 2] * 1000f : 0f;
+                    int slow = 0;
+                    foreach (float dt in times) if (dt * 1000f > Mathf.Max(34f, 2.5f * medianMs)) slow++;
+                    Line($"  {(raise ? "raise " : "return")}: editing {(editing ? "yes" : "no")}, first move {firstMove:0.000} s, largest turn {peak:0.0} deg, at rest after {lastMove:0.00} s, " +
+                         $"largest step {maxStep:0.0} deg in one frame at {maxStepAt:0.00} s; frames: median {medianMs:0.0} ms, longest {longest * 1000f:0.0} ms at {longestAt:0.00} s, " +
+                         $"{slow} of {times.Count} over {Mathf.Max(34f, 2.5f * medianMs):0} ms");
+                }
+                File.WriteAllText(Path.Combine(_outDir, $"inspect_trace_{gunName}.csv"), trace.ToString());
+                _cmd = Cmd();
+                yield return Wait(0.4f);
             }
 
             // ------------------------------------------------------------------ laser (B233, 12-15, user: "forces itself in the middle")

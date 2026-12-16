@@ -1,0 +1,113 @@
+using LR2.Audio;
+using LR2.World;
+using UnityEngine;
+
+namespace LR2.FX
+{
+    /// <summary>
+    /// B242: feeds the shader "LR2/ParticleLit" with the sun and the sky. Three globals, set from script (no HDRP API needed):
+    /// <c>_LR2SunDir</c> (xyz = direction to the sun, w = 1 outside and about 0.15 under a roof), <c>_LR2SunColor</c> (colour times
+    /// the sun's lux) and <c>_LR2Ambient</c> (a share of the sun's lux, with a floor for night). The shader multiplies by HDRP's
+    /// current exposure itself. Also keeps <see cref="ViewPosition"/>, the position of the main camera, so a gun can skip
+    /// smoke when it is far from the player without calling Camera.main itself. One instance, created on first use.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class LR2ParticleLightSync : MonoBehaviour
+    {
+        private static readonly int SunDirId = Shader.PropertyToID("_LR2SunDir");
+        private static readonly int SunColorId = Shader.PropertyToID("_LR2SunColor");
+        private static readonly int AmbientId = Shader.PropertyToID("_LR2Ambient");
+        private static LR2ParticleLightSync _instance;
+
+        [Tooltip("Ambient light as a share of the sun's lux (a clear sky gives about 0.2 of the direct light).")]
+        [SerializeField, Range(0f, 0.5f)] private float ambientShare = 0.20f;
+        [Tooltip("Lowest ambient, in lux, so smoke is not black at night. Exposure is high at night, so keep it small.")]
+        [SerializeField, Min(0f)] private float ambientFloorLux = 3f;
+        [Tooltip("Share of the sun kept under a roof (no shadow maps are read, so a roof test stands in for them).")]
+        [SerializeField, Range(0f, 1f)] private float indoorSunScale = 0.15f;
+        [SerializeField, Min(0.05f)] private float refreshSeconds = 0.25f;
+
+        /// <summary>Position of the main camera as of the last frame (zero before the first one).</summary>
+        public static Vector3 ViewPosition { get; private set; }
+        public static bool HasView { get; private set; }
+
+        private Light _sun;
+        private float _nextRefresh;
+        private float _sunScale = 1f;
+        private float _sunScaleTarget = 1f;
+        private Vector4 _dir = new Vector4(0.35f, 0.8f, 0.45f, 1f);
+        private Vector4 _color = new Vector4(1f, 0.95f, 0.85f, 1f) * 60000f;
+        private Vector4 _ambient = new Vector4(0.55f, 0.65f, 0.8f, 1f) * 8000f;
+
+        /// <summary>Creates the sync object once, if the weapon effects are on.</summary>
+        public static void Ensure()
+        {
+            if (_instance != null || !LR2WeaponFxSettings.Enabled) return;
+            var go = new GameObject("LR2 Particle Light Sync");
+            DontDestroyOnLoad(go);
+            _instance = go.AddComponent<LR2ParticleLightSync>();
+        }
+
+        private void Awake()
+        {
+            Refresh();
+            Push();
+        }
+
+        private void Update()
+        {
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                ViewPosition = cam.transform.position;
+                HasView = true;
+            }
+            if (Time.unscaledTime >= _nextRefresh)
+            {
+                _nextRefresh = Time.unscaledTime + refreshSeconds;
+                Refresh();
+            }
+            _sunScale = Mathf.MoveTowards(_sunScale, _sunScaleTarget, Time.unscaledDeltaTime * 2f);
+            _dir.w = _sunScale;
+            Push();
+        }
+
+        private void Refresh()
+        {
+            if (_sun == null)
+            {
+                var weather = WeatherSystem.Instance;
+                _sun = weather != null && weather.SunLight != null ? weather.SunLight : RenderSettings.sun;
+            }
+            if (_sun != null)
+            {
+                Vector3 toSun = -_sun.transform.forward;
+                _dir.x = toSun.x; _dir.y = toSun.y; _dir.z = toSun.z;
+                Color c = _sun.color;
+                float lux = Mathf.Max(0f, _sun.intensity);
+                _color.x = c.r * lux; _color.y = c.g * lux; _color.z = c.b * lux;
+                float amb = Mathf.Max(lux * ambientShare, ambientFloorLux);
+                // sky tint: slightly blue, so shadowed smoke is cooler than the sunlit side
+                _ambient.x = 0.78f * amb; _ambient.y = 0.88f * amb; _ambient.z = 1.0f * amb;
+            }
+            var cam = Camera.main;
+            // five raycasts at 4 Hz at most; the bots' guns share the answer for the player's position
+            _sunScaleTarget = cam != null && LR2Audio.IsIndoors(cam.transform.position) ? indoorSunScale : 1f;
+        }
+
+        private void Push()
+        {
+            Shader.SetGlobalVector(SunDirId, _dir);
+            Shader.SetGlobalVector(SunColorId, _color);
+            Shader.SetGlobalVector(AmbientId, _ambient);
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this) _instance = null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { _instance = null; HasView = false; }
+    }
+}

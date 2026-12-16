@@ -57,6 +57,19 @@ namespace LR2.EditorTools
         private const string WeaponAnimControllerPath = DemoDir + "/Meshes/Weapons/AK12/AK12_Animator.overrideController";
         private const string DemoReloadAssetPath = DemoDir + "/Animations/Weapons/AK12/AA_AK12_Reload_Empty.asset";
 
+        // B235 SVD: model and clip. Its trigger lies at z -0.070 and the AK-74N's, whose grip pose it borrows, at -0.110 (both
+        // measured on the models), so the body sits 4 cm further back.
+        private const string SvdFbxPath = "Assets/Demo/Items/SVD/SVD.fbx";
+        private const string SvdReloadClipPath = "Assets/Demo/Items/SVD/W_SVD_ReloadEmpty.anim";
+        private const string SvdWeaponControllerOut = DataDir + "/Weapons/SVD_WeaponAnimator.overrideController";
+        private const string BaseWeaponControllerPath = DemoDir + "/Animations/Weapons/GunPartsGeneral/WeaponAnimator.controller";
+        private const string BaseWeaponReloadClipPath = DemoDir + "/Animations/Weapons/GunPartsGeneral/W_Reload.anim";
+        private const float SvdModelYawDeg = 180f;
+        private static readonly Vector3 SvdBodyOffset = new Vector3(0f, 0f, -0.040f);
+        private static readonly Vector3 SvdRightGripOffset = new Vector3(0.002f, -0.014f, -0.030f);
+        private static readonly Vector3 SvdLeftGripOffset = new Vector3(0f, -0.036f, 0f);
+        private static readonly Vector3 SvdHoldOffset = new Vector3(0.018f, 0.052f, -0.02f);
+
         // =====================================================================================================
         // 1. Kinemation demo materials: URP / Built-in -> HDRP Lit
         // =====================================================================================================
@@ -228,14 +241,17 @@ namespace LR2.EditorTools
 
             // Muzzle flash (subtle tactical flash & localized illumination, swirling heated barrel smoke wisps)
             var flash = new GameObject("FX_MuzzleFlash");
-            var f1 = AddPS(flash, "FlashFront", mFlash, 0.025f, 0.04f, 0f, 0f, 0.10f, 0.16f, 1, Color.white, new Color(1f, 0.88f, 0.68f), 0f, 0f, false, 0.85f);
+            // B242: the old look moves into a "Legacy" group, the flipbook look is added as "V2"; MuzzleFlash picks one at run time
+            var legacyFlash = new GameObject("Legacy");
+            legacyFlash.transform.SetParent(flash.transform, false);
+            var f1 = AddPS(legacyFlash, "FlashFront", mFlash, 0.025f, 0.04f, 0f, 0f, 0.10f, 0.16f, 1, Color.white, new Color(1f, 0.88f, 0.68f), 0f, 0f, false, 0.85f);
             var f1Main = f1.main;
             f1Main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            var side = AddPS(flash, "FlashSide", mFlash, 0.025f, 0.038f, 6f, 9f, 0.045f, 0.08f, 2, Color.white, new Color(1f, 0.85f, 0.6f), 0f, 12f, true, 0.8f);
+            var side = AddPS(legacyFlash, "FlashSide", mFlash, 0.025f, 0.038f, 6f, 9f, 0.045f, 0.08f, 2, Color.white, new Color(1f, 0.85f, 0.6f), 0f, 12f, true, 0.8f);
             var sideMain = side.main;
             sideMain.simulationSpace = ParticleSystemSimulationSpace.Local;
-            AddPS(flash, "Smoke", mSmoke, 0.65f, 1.25f, 0.35f, 1.15f, 0.06f, 0.14f, 4, new Color(0.65f, 0.65f, 0.65f, 0.22f), new Color(0.5f, 0.5f, 0.5f, 0.14f), -0.05f, 22f, false, 4.4f);
-            AddPS(flash, "Sparks", mSpark, 0.05f, 0.13f, 5f, 12f, 0.010f, 0.022f, 7, Color.white, new Color(1f, 0.75f, 0.4f), 0.2f, 16f, true, 0.35f);
+            AddPS(legacyFlash, "Smoke", mSmoke, 0.65f, 1.25f, 0.35f, 1.15f, 0.06f, 0.14f, 4, new Color(0.65f, 0.65f, 0.65f, 0.22f), new Color(0.5f, 0.5f, 0.5f, 0.14f), -0.05f, 22f, false, 4.4f);
+            AddPS(legacyFlash, "Sparks", mSpark, 0.05f, 0.13f, 5f, 12f, 0.010f, 0.022f, 7, Color.white, new Color(1f, 0.75f, 0.4f), 0.2f, 16f, true, 0.35f);
             var lightGo = new GameObject("FlashLight");
             lightGo.transform.SetParent(flash.transform, false);
             lightGo.transform.localPosition = new Vector3(0f, 0f, 0.05f);
@@ -247,7 +263,8 @@ namespace LR2.EditorTools
             light.intensity = 3200f;    // localized warm muzzle spill without blinding room whiteout
             light.shadows = LightShadows.None; // point-light shadows on every shot caused frame spikes
             lightGo.AddComponent<HDAdditionalLightData>();
-            flash.AddComponent<MuzzleFlash>();
+            var flashComponent = flash.AddComponent<MuzzleFlash>();
+            LR2WeaponFxBuilder.AddMuzzleFlashV2(flash, flashComponent, legacyFlash, matDir); // B242
             var flashPrefab = SavePrefab(flash, pfDir + "/FX_MuzzleFlash.prefab");
 
             // Tracer
@@ -300,6 +317,7 @@ namespace LR2.EditorTools
             lib.bloodHeadshotPrefab = bloodHead;
             lib.bloodDecal = dBlood;
             lib.tracerPrefab = tracerPrefab;
+            LR2BulletHoleBuilder.Fill(lib); // B254
             EditorUtility.SetDirty(lib);
             AssetDatabase.SaveAssets();
             Debug.Log("[LR2] FX built (impacts, blood, muzzle flash, tracer, casings, explosion, decals, surface library).");
@@ -588,9 +606,54 @@ namespace LR2.EditorTools
             if (foley.pain != null) { foley.pain.volume = 0.32f; foley.pain.pitch = new Vector2(0.84f, 0.93f); }
             EditorUtility.SetDirty(foley);
 
+            BuildWeaponSounds(audio);
+
+            var lib = LoadOrCreate<SurfaceLibrary>(ResDir + "/SurfaceLibrary.asset");
+            foreach (var s in lib.surfaces.Concat(new[] { lib.fallback }))
+            {
+                if (s == null) continue;
+                string name = s.surface == SurfaceType.Default ? "Concrete" : s.surface.ToString();
+                var imp = LoadClips($"{audio}/Surfaces/{name}/impactSound");
+                var steps = LoadClips($"{audio}/Surfaces/{name}/footstepSound");
+                if (imp.Length > 0) s.impactSound = new SoundSet(AudioCategory.Sfx, 0.85f, 40f, 1f) { clips = imp };
+                if (steps.Length > 0) s.footstepSound = new SoundSet(AudioCategory.Footsteps, 0.65f, 28f, 1f) { clips = steps, pitch = new Vector2(0.92f, 1.08f) };
+            }
+            var flesh = LoadClips(audio + "/Flesh/fleshImpact");
+            var head = LoadClips(audio + "/Flesh/headshotImpact");
+            if (flesh.Length > 0) lib.fleshImpact = new SoundSet(AudioCategory.Sfx, 0.95f, 30f, 1f) { clips = flesh };
+            if (head.Length > 0) lib.headshotImpact = new SoundSet(AudioCategory.Sfx, 1f, 35f, 1f) { clips = head };
+            EditorUtility.SetDirty(lib);
+            LR2MusicGenerator.EnsureGenerated(true);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[LR2] Audio wired (common sounds, AK-12 layered audio, surface impacts/footsteps, adaptive music stems).");
+        }
+
+        /// <summary>B240: the sounds of the guns alone, after Tools/audio_weapon_repair.py has written its clips. Music and surfaces stay as they are.</summary>
+        public static void RebuildWeaponSounds()
+        {
+            const string audio = "Assets/LR2/Audio";
+            ConfigureAudioImporters(audio + "/Weapons");
+            ConfigureAudioImporters(audio + "/Common/adsIn");
+            ConfigureAudioImporters(audio + "/Common/adsOut");
+            BuildWeaponSounds(audio);
+            EnsureRifleSounds();
+            AssetDatabase.SaveAssets();
+            foreach (var variant in new[] { "AK12", "M4", "FAL", "Pistol", "SVD" })
+            {
+                var p = AssetDatabase.LoadAssetAtPath<WeaponAudioProfile>(DataDir + $"/Weapons/WA_{variant}.asset");
+                if (p == null) { Debug.LogError($"[LR2] no sound profile for {variant}"); continue; }
+                string First(SoundSet s) => s != null && s.IsValid ? $"{s.clips.Length}x {s.clips[0].name}" : "none";
+                Debug.Log($"[LR2] Gun sounds {variant}: shot {First(p.firePlayer)}, suppressed {First(p.firePlayerSuppressed)} / others {First(p.fireNpcSuppressed)}, " +
+                          $"near {First(p.fireNpcClose)}, middle {First(p.fireNpcMed)}, far {First(p.fireNpcFar)}, echo {First(p.fireTail)} at {p.fireTail.volume:0.00}, " +
+                          $"inside {First(p.fireTailInterior)} at {p.fireTailInterior.volume:0.00}, cases {First(p.shellCasings)}");
+            }
+        }
+
+        private static void BuildWeaponSounds(string audio)
+        {
             var wa = LoadOrCreate<WeaponAudioProfile>(DataDir + "/Weapons/WA_AK12.asset");
             FillSoundSets(wa, audio + "/Weapons/AK12");
-            wa.magOutAt = 0.13f; wa.magInAt = 0.43f; wa.boltAt = 0.63f; wa.emptyReloadEndAt = 0.82f;
+            SetReloadCues(wa, "AK12");
             if (wa.firePlayerSuppressed != null) wa.firePlayerSuppressed.volume = 1.0f;
             if (wa.fireNpcSuppressed != null) wa.fireNpcSuppressed.volume = 0.86f;
             if (wa.fireTailSuppressed != null) wa.fireTailSuppressed.volume = 0.56f;
@@ -601,6 +664,7 @@ namespace LR2.EditorTools
                 if (!AssetDatabase.IsValidFolder(audio + "/Weapons/" + variant)) continue;
                 var wv = LoadOrCreate<WeaponAudioProfile>(DataDir + $"/Weapons/WA_{variant}.asset");
                 EditorUtility.CopySerialized(wa, wv);
+                wv.name = "WA_" + variant;      // the copy takes the AK-12's name along, and the play check finds profiles by name
                 // B143: Clear AK12 shot/tail/handling arrays before filling variant clips so M4/FAL/Pistol never inherit AK-47 NPC bands.
                 foreach (var set in new[]
                 {
@@ -632,45 +696,28 @@ namespace LR2.EditorTools
 
                 if (variant == "M4")
                 {
-                    wv.magOutAt = 0.14f; wv.magInAt = 0.47f; wv.boltAt = 0.66f; wv.emptyReloadEndAt = 0.86f;
+                    SetReloadCues(wv, variant);
                     if (wv.firePlayerSuppressed != null) wv.firePlayerSuppressed.pitch = new Vector2(0.92f, 0.99f);
                 }
                 else if (variant == "FAL")
                 {
-                    wv.magOutAt = 0.17f; wv.magInAt = 0.55f; wv.boltAt = 0.74f; wv.emptyReloadEndAt = 0.90f;
+                    SetReloadCues(wv, variant);
                 }
                 else if (variant == "Pistol")
                 {
-                    wv.magOutAt = 0.16f; wv.magInAt = 0.46f; wv.boltAt = 0.64f; wv.emptyReloadEndAt = 0.81f;
-                    if (wv.firePlayerSuppressed.IsValid) wv.fireNpcSuppressed.clips = wv.firePlayerSuppressed.clips;
-                    // suppressed sidearm: no big rifle tails, much shorter reach
-                    wv.fireTail.volume = 0.15f;
-                    wv.fireTailInterior.volume = 0.2f;
-                    wv.fireNpcDistant.volume = 0.2f;
+                    SetReloadCues(wv, variant);
+                    // B240: the recordings of the suppressed shot for other soldiers are the softer ones, the player's own are louder
+                    if (wv.firePlayerSuppressed.IsValid && !wv.fireNpcSuppressed.IsValid) wv.fireNpcSuppressed.clips = wv.firePlayerSuppressed.clips;
+                    // A sidearm has its own short echo now. Without one it keeps the rifle's, turned far down.
+                    bool ownTail = AssetDatabase.IsValidFolder(audio + "/Weapons/Pistol/fireTail");
+                    wv.fireTail.volume = ownTail ? 0.42f : 0.15f;
+                    wv.fireTailInterior.volume = ownTail ? 0.5f : 0.2f;
+                    wv.fireNpcDistant.volume = ownTail ? 0.45f : 0.2f;
                     if (wv.fireTailSuppressed != null) wv.fireTailSuppressed.volume = 0.18f;
                     if (wv.fireTailInteriorSuppressed != null) wv.fireTailInteriorSuppressed.volume = 0.24f;
                 }
                 EditorUtility.SetDirty(wv);
             }
-
-            var lib = LoadOrCreate<SurfaceLibrary>(ResDir + "/SurfaceLibrary.asset");
-            foreach (var s in lib.surfaces.Concat(new[] { lib.fallback }))
-            {
-                if (s == null) continue;
-                string name = s.surface == SurfaceType.Default ? "Concrete" : s.surface.ToString();
-                var imp = LoadClips($"{audio}/Surfaces/{name}/impactSound");
-                var steps = LoadClips($"{audio}/Surfaces/{name}/footstepSound");
-                if (imp.Length > 0) s.impactSound = new SoundSet(AudioCategory.Sfx, 0.85f, 40f, 1f) { clips = imp };
-                if (steps.Length > 0) s.footstepSound = new SoundSet(AudioCategory.Footsteps, 0.65f, 28f, 1f) { clips = steps, pitch = new Vector2(0.92f, 1.08f) };
-            }
-            var flesh = LoadClips(audio + "/Flesh/fleshImpact");
-            var head = LoadClips(audio + "/Flesh/headshotImpact");
-            if (flesh.Length > 0) lib.fleshImpact = new SoundSet(AudioCategory.Sfx, 0.95f, 30f, 1f) { clips = flesh };
-            if (head.Length > 0) lib.headshotImpact = new SoundSet(AudioCategory.Sfx, 1f, 35f, 1f) { clips = head };
-            EditorUtility.SetDirty(lib);
-            LR2MusicGenerator.EnsureGenerated(true);
-            AssetDatabase.SaveAssets();
-            Debug.Log("[LR2] Audio wired (common sounds, AK-12 layered audio, surface impacts/footsteps, adaptive music stems).");
         }
 
         private static void FillSoundSets(object target, string folderRoot)
@@ -724,11 +771,55 @@ namespace LR2.EditorTools
             public int mag = 30, reserve = 120, maxReserve = 210;
             public bool auto = true, akMaterials;
             public Vector2 kick = new Vector2(0.09f, 0.05f);
-            // Controllable modern shooter recoil curves (balanced across 5.56 / 5.45 / 7.62x51 / .45 ACP)
-            public float pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f, adsKick = 0.45f;
+            // Controllable modern shooter recoil curves (balanced across 5.56 / 5.45 / 7.62x51 / 7.62x54R / .45 ACP)
+            public float pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f, adsKick = 0.45f, audibleRadius = 70f;
             // B49 / B26 (D63): Per-gun hand offsets in weapon space (x right, y up, z forward).
             public Vector3 rightGripOffset = new Vector3(0.002f, -0.012f, -0.038f);
             public Vector3 leftGripOffset = new Vector3(0f, -0.036f, 0f);
+            /// <summary>B250: added to the hip hold of the Kinemation profile.</summary>
+            public Vector3 hold;
+            /// <summary>B251: what one shot does to the gun and to the aim.</summary>
+            public RecoilKick recoil = RecoilKick.Rifle;
+        }
+
+        /// <summary>
+        /// B248: when the parts click on the arm clip, as a share of its length, read from the keys of the gun clips (seconds:
+        /// Mk18 0.30 / 1.27 / 2.01 of 2.85, AK 0.54 / 2.00 / 3.24 of 4.467, FAL 0.44 / 1.61 / 2.61 of 3.667, Mk23 0.41 / 1.34 /
+        /// 2.01 of 3.10). The values before belonged to gun clips stretched to the length of the arm clip, and lay up to 0.4 s
+        /// behind the hand. An empty reload ends where it did; tacticalTimeShare keeps the tactical reload as long as it was.
+        /// </summary>
+        private static void SetReloadCues(WeaponAudioProfile p, string variant)
+        {
+            switch (variant)
+            {
+                case "M4": p.magOutAt = 0.105f; p.magInAt = 0.446f; p.boltAt = 0.705f; p.emptyReloadEndAt = 0.86f; p.tacticalTimeShare = 0.495f; break;
+                case "FAL": p.magOutAt = 0.120f; p.magInAt = 0.439f; p.boltAt = 0.706f; p.emptyReloadEndAt = 0.90f; p.tacticalTimeShare = 0.575f; break;
+                case "Pistol": p.magOutAt = 0.132f; p.magInAt = 0.432f; p.boltAt = 0.648f; p.emptyReloadEndAt = 0.81f; p.tacticalTimeShare = 0.485f; break;
+                default: p.magOutAt = 0.121f; p.magInAt = 0.448f; p.boltAt = 0.7175f; p.emptyReloadEndAt = 0.82f; p.tacticalTimeShare = 0.455f; break;
+            }
+        }
+
+        /// <summary>Writes the reload cues, the hip holds and the recoil to the weapon assets without building the weapons anew.</summary>
+        public static void RefreshHandlingData()
+        {
+            foreach (var variant in new[] { "AK12", "M4", "FAL", "Pistol", "SVD" })
+            {
+                var p = AssetDatabase.LoadAssetAtPath<WeaponAudioProfile>(DataDir + $"/Weapons/WA_{variant}.asset");
+                if (p == null) continue;
+                SetReloadCues(p, variant);
+                EditorUtility.SetDirty(p);
+                Debug.Log($"[LR2] Reload cues {variant}: out {p.magOutAt:0.000} in {p.magInAt:0.000} bolt {p.boltAt:0.000} end {p.emptyReloadEndAt:0.00}, tactical lasts {p.tacticalTimeShare:0.000}");
+            }
+            foreach (var g in Guns)
+            {
+                var d = AssetDatabase.LoadAssetAtPath<WeaponDefinition>(DataDir + $"/Weapons/WD_{g.id}.asset");
+                if (d == null) continue;
+                d.holdOffset = g.hold;
+                d.recoilKick = g.recoil;
+                EditorUtility.SetDirty(d);
+                Debug.Log($"[LR2] {g.id}: hip hold {g.hold.ToString("0.000")}, recoil back {g.recoil.back:0} mm, rise {g.recoil.rise:0.00}, pitch {g.recoil.pitch:0.0}, climb {g.recoil.climb:0.00}, drift {g.recoil.drift:0.00} deg");
+            }
+            AssetDatabase.SaveAssets();
         }
 
         /// <summary>Every gun comes from a Kinemation demo weapon (its own grip pose, ADS, reload and equip animations) made
@@ -738,26 +829,91 @@ namespace LR2.EditorTools
             // B55/B49/B26(D63): LeadRushHDRP default MK18 Mod 1 (clean, attachment-free iron-sight primary) is Slot 0 default; AK-12 remains selectable alongside Mk23 sidearm.
             new WeaponSpec { id = "Mk18", display = "MK18", source = DemoDir + "/Prefabs/Mk18/Mk18_Scriptable.prefab", audio = "M4", akMaterials = true,
                              rpm = 700f, near = 37.5f, mid = 33.4f, far = 21.5f, range = 28f, hip = 2.0f, ads = 0.03f, adsTime = 0.14f, sprintToFire = 0.16f, kick = new Vector2(0.08f, 0.045f),
-                             pattern = 0.27f, patternH = 0.25f, adsRecoil = 0.46f, rightGripOffset = new Vector3(-0.004f, -0.022f, 0.012f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
+                             pattern = 0.27f, patternH = 0.25f, adsRecoil = 0.46f, rightGripOffset = new Vector3(-0.004f, -0.022f, 0.012f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
+                             // B251 (user 12-15: "specially mk. its a laser"): short barrel, light and fast; the hardest snap of the rifles
+                             recoil = new RecoilKick { back = 21f, rise = 0.85f, side = 0.34f, pitch = 2.6f, yaw = 1.0f, roll = 2.9f, hipBack = 32f, hipPitch = 3.5f, hipRoll = 3.4f,
+                                                       settle = 48f, climb = 0.64f, drift = 0.34f, punch = 0.28f, first = 1.5f } },
             new WeaponSpec { id = "Mk23", display = "MK23", source = DemoDir + "/Prefabs/Humanoid/Mk23Mod0_Scriptable_Humanoid.prefab", audio = "Pistol",
                              robotSource = DemoDir + "/Prefabs/Pistol/Mk23Mod0_Scriptable.prefab",
                              cls = WeaponClass.Pistol, rpm = 300f, auto = false, mag = 12, reserve = 48, maxReserve = 72, near = 37.5f, mid = 33.4f, far = 21.5f,
                              head = 1.8f, range = 18f, hip = 1.5f, ads = 0.05f, adsTime = 0.11f, sprintToFire = 0.10f, adsFov = 0.82f, kick = new Vector2(0.18f, 0.06f),
-                             pattern = 0.32f, patternH = 0.30f, adsRecoil = 0.48f, rightGripOffset = Vector3.zero, leftGripOffset = Vector3.zero },
+                             pattern = 0.32f, patternH = 0.30f, adsRecoil = 0.48f, rightGripOffset = Vector3.zero, leftGripOffset = Vector3.zero,
+                             recoil = new RecoilKick { back = 20f, rise = 1.5f, side = 0.36f, pitch = 5.2f, yaw = 1.0f, roll = 2.4f, hipBack = 28f, hipPitch = 5.5f, hipRoll = 2.8f,
+                                                       settle = 65f, climb = 1.1f, drift = 0.35f, punch = 0.55f, first = 1.2f } },
             // B107: slower, distinct per-weapon cadence; damage tiers compensate for the slower cycle while staying near current
             // body-shot TTK against both 100 HP and 100 HP + 50 armor (discrete shot counts limit exact matching).
             new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 37.5f, mid = 30f, far = 25f, hip = 2.2f,
-                             ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f },
+                             ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f,
+                             recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.2f, yaw = 0.8f, roll = 2.5f, hipBack = 30f, hipPitch = 3.2f, hipRoll = 3.2f,
+                                                       settle = 56f, climb = 0.64f, drift = 0.32f, punch = 0.26f, first = 1.5f } },
             new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, near = 37.5f, mid = 30f, far = 25f,
                              ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.25f, patternH = 0.24f, adsRecoil = 0.46f,
-                             rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
+                             rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
+                             // B250 (user 12-15: "the hold pos of the ak 74 seems wrong. why is it held so low?"): the demo's
+                             // profile puts it at y -0.03, z 0.02; the AK-12 hangs at y 0.04, z 0. The full 7 cm put its
+                             // taller rear sight on the crosshair, so it goes 1.8 cm less up and as much to the right.
+                             hold = new Vector3(0.018f, 0.052f, -0.02f),
+                             recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.3f, yaw = 0.8f, roll = 2.6f, hipBack = 30f, hipPitch = 3.3f, hipRoll = 3.3f,
+                                                       settle = 58f, climb = 0.64f, drift = 0.32f, punch = 0.26f, first = 1.5f } },
             new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 500f, mag = 20, reserve = 80, maxReserve = 140,
                              near = 48f, mid = 42f, far = 37.5f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
-                             pattern = 0.30f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f) },
+                             pattern = 0.30f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
+                             recoil = new RecoilKick { back = 25f, rise = 1.0f, side = 0.36f, pitch = 3.1f, yaw = 1.0f, roll = 3.2f, hipBack = 38f, hipPitch = 4.2f, hipRoll = 3.8f,
+                                                       settle = 63f, climb = 0.95f, drift = 0.36f, punch = 0.38f, first = 1.5f } },
+            // B235 (user 12-14: "maybe new guns? a dmr?"): a semi-automatic marksman rifle. 75 and more at close and middle distance
+            // kills in two body hits against 100 health and 50 armour; it pays with a slow aim, 10 rounds and the hardest kick.
+            new WeaponSpec { id = "SVD", display = "SVD", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", audio = "SVD", akMaterials = true,
+                             cls = WeaponClass.Sniper, auto = false, rpm = 280f, mag = 10, reserve = 40, maxReserve = 70,
+                             near = 78f, mid = 75f, far = 62f, head = 1.6f, range = 65f, hip = 3.2f, ads = 0.025f,
+                             adsTime = 0.24f, sprintToFire = 0.26f, adsFov = 0.58f, kick = new Vector2(0.18f, 0.08f),
+                             pattern = 0.36f, patternH = 0.28f, adsRecoil = 0.48f, audibleRadius = 95f,
+                             rightGripOffset = SvdRightGripOffset, leftGripOffset = SvdLeftGripOffset, hold = SvdHoldOffset,
+                             recoil = new RecoilKick { back = 30f, rise = 1.5f, side = 0.40f, pitch = 4.4f, yaw = 1.1f, roll = 3.4f, hipBack = 44f, hipPitch = 5.4f, hipRoll = 4.2f,
+                                                       settle = 80f, climb = 1.6f, drift = 0.40f, punch = 0.70f, first = 1.0f } },
         };
+
+        /// <summary>
+        /// B235: builds only the marksman rifle (data, sounds, prefab) and puts it into the loadout list, without building the
+        /// other guns or the soldiers anew. The sights, the muzzle point and the laser unit come from their own steps.
+        /// </summary>
+        public static void BuildMarksmanRifle()
+        {
+            EnsureRifleSounds();
+            var prefab = BuildWeapon(System.Array.Find(Guns, g => g.id == "SVD"));
+            if (prefab == null) throw new System.InvalidOperationException("the marksman rifle was not built");
+            var settings = AssetDatabase.LoadAssetAtPath<ScriptableObject>(DataDir + "/Characters/LR2_SoldierSettings.asset");
+            var so = new SerializedObject(settings);
+            var list = so.FindProperty("weaponPrefabs");
+            const int Slot = 7;     // after the five guns, the knife and the torch (SoldierController's rifleSlotMap)
+            if (list.arraySize < Slot) throw new System.InvalidOperationException($"the loadout list has {list.arraySize} entries, expected {Slot}");
+            if (list.arraySize == Slot) list.InsertArrayElementAtIndex(Slot);
+            list.GetArrayElementAtIndex(Slot).objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + "/Weapons/LR2_SVD.prefab");
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[LR2] B235 marksman rifle built, loadout slot {Slot} of {list.arraySize}");
+        }
+
+        /// <summary>
+        /// The marksman rifle: its own recorded shot where the folder exists, the FAL's sounds for the rest (the same class of
+        /// cartridge), and its own reload times because it reloads on the AK's arm clip.
+        /// </summary>
+        private static void EnsureRifleSounds()
+        {
+            var fal = AssetDatabase.LoadAssetAtPath<WeaponAudioProfile>(DataDir + "/Weapons/WA_FAL.asset");
+            if (fal == null) return;
+            var own = LoadOrCreate<WeaponAudioProfile>(DataDir + "/Weapons/WA_SVD.asset");
+            string name = own.name;
+            EditorUtility.CopySerialized(fal, own);
+            own.name = name;
+            FillSoundSets(own, "Assets/LR2/Audio/Weapons/SVD");
+            SetReloadCues(own, "SVD");
+            EditorUtility.SetDirty(own);
+        }
 
         public static void BuildWeapons()
         {
+            EnsureRifleSounds();
             int built = 0;
             foreach (var g in Guns)
                 if (BuildWeapon(g) != null) built++;
@@ -803,13 +959,16 @@ namespace LR2.EditorTools
             def.recoilPatternScale = spec.pattern;
             def.recoilPatternHorizontalScale = spec.patternH;
             def.adsRecoilMultiplier = spec.adsRecoil;
+            def.audibleRadius = spec.audibleRadius;
             def.audio = AssetDatabase.LoadAssetAtPath<WeaponAudioProfile>(DataDir + $"/Weapons/WA_{spec.audio}.asset")
                         ?? AssetDatabase.LoadAssetAtPath<WeaponAudioProfile>(DataDir + "/Weapons/WA_AK12.asset");
-            def.shellPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + "/FX/FX_Shell_Rifle.prefab");
+            def.shellPrefab = ShellPrefabForWeapon(spec.id);
             def.muzzleFlashPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabDir + "/FX/FX_MuzzleFlash.prefab");
             def.tracerEvery = 1;
             def.rightGripOffset = spec.rightGripOffset;
             def.leftGripOffset = spec.leftGripOffset;
+            def.holdOffset = spec.hold;
+            def.recoilKick = spec.recoil;
             EditorUtility.SetDirty(def);
 
             bool robot = Robot; // B136: the generic demo guns exactly as shipped (profiles, attachments, reloads)
@@ -823,6 +982,7 @@ namespace LR2.EditorTools
             var go = (GameObject)PrefabUtility.InstantiatePrefab(src);
             PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             go.name = "LR2_" + spec.id;
+            if (spec.id == "SVD") SynthesizeSvdBody(go);
 
             // Photoscanned object-space triplanar materials so steel receiver & polymer grips look lived-in without texture swim.
             if (spec.akMaterials) ApplyWeaponMaterials(go);
@@ -910,7 +1070,8 @@ namespace LR2.EditorTools
             foreach (var cand in go.GetComponentsInChildren<Animator>(true))
             {
                 if (cand.transform.Find("AK12Rig") != null || cand.transform.Find("FAL") != null ||
-                    cand.transform.Find("Mk18") != null || cand.transform.Find("Mk23Mod0Rig") != null)
+                    cand.transform.Find("Mk18") != null || cand.transform.Find("Mk23Mod0Rig") != null ||
+                    cand.transform.Find("Dragunov_SVD") != null)
                 {
                     chosenAnim = cand;
                     break;
@@ -926,7 +1087,7 @@ namespace LR2.EditorTools
             {
                 var rigParent = System.Array.Find(go.GetComponentsInChildren<Transform>(true), t => t.name == "AK12Rig")?.parent;
                 var targetGo = rigParent != null ? rigParent.gameObject : go;
-                chosenAnim = targetGo.GetComponent<Animator>() ?? targetGo.AddComponent<Animator>();
+                chosenAnim = (targetGo.TryGetComponent<Animator>(out var hasAnimator1) ? hasAnimator1 : targetGo.AddComponent<Animator>());
             }
             if (chosenAnim != null)
             {
@@ -1108,8 +1269,64 @@ namespace LR2.EditorTools
 
             gun.Configure(def, muzzle, flash != null ? flash.GetComponent<MuzzleFlash>() : null, ejector);
             if (robot) AddLaserDevice(go, gun, muzzle, spec.cls == WeaponClass.Pistol); // B136
+            // B242/B237: after the laser device (it is placed from the bounds-based point above), the muzzle point moves onto
+            // the barrel line, so the flash, the tracer, the smoke and the heat glow start at the barrel and not under it.
+            LR2WeaponFxBuilder.SeatMuzzleOnBore(go, muzzle, spec.cls == WeaponClass.Pistol, out string muzzleReport);
+            Debug.Log($"[LR2] {spec.id} muzzle point: {muzzleReport}");
             EditorUtility.SetDirty(gun);
             return SavePrefab(go, PrefabDir + $"/Weapons/LR2_{spec.id}.prefab");
+        }
+
+        private static void SynthesizeSvdBody(GameObject go)
+        {
+            // AK74N_Scriptable.prefab provides the v4 FPSAnimatorEntity, profile, and AK-12 arm reload; swap its mesh for SVD.fbx.
+            foreach (var sa in go.GetComponentsInChildren<ScopeAttachment>(true))
+                if (sa != null && sa.gameObject != go) Object.DestroyImmediate(sa.gameObject);
+            foreach (var tf in go.GetComponentsInChildren<Transform>(true).ToArray())
+            {
+                if (tf == null || tf == go.transform) continue;
+                if (tf.name == "AKS-74N" || tf.name == "DefaultAimPoint" || tf.Find("AK12Rig") != null)
+                    Object.DestroyImmediate(tf.gameObject);
+            }
+            var svdPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SvdFbxPath);
+            if (svdPrefab == null)
+            {
+                Debug.LogError("[LR2] B235 SVD: missing mesh asset " + SvdFbxPath);
+                return;
+            }
+            var svdBody = (GameObject)PrefabUtility.InstantiatePrefab(svdPrefab, go.transform);
+            PrefabUtility.UnpackPrefabInstance(svdBody, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            svdBody.name = "SVD";
+            svdBody.transform.localPosition = SvdBodyOffset;
+            // SVD.fbx faces -Z in Demo/Prefabs/Generic/SVD.prefab; rotate 180 deg Y so the barrel faces +Z in weapon-root space.
+            svdBody.transform.localRotation = Quaternion.Euler(0f, SvdModelYawDeg, 0f);
+            svdBody.transform.localScale = Vector3.one;
+            if (!svdBody.TryGetComponent(out Animator anim)) anim = svdBody.AddComponent<Animator>();   // ?? does not see Unity's missing component
+            anim.runtimeAnimatorController = BuildSvdWeaponAnimatorOverride();
+            anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        }
+
+        private static RuntimeAnimatorController BuildSvdWeaponAnimatorOverride()
+        {
+            var baseCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(BaseWeaponControllerPath);
+            var baseReload = AssetDatabase.LoadAssetAtPath<AnimationClip>(BaseWeaponReloadClipPath);
+            var svdReload = AssetDatabase.LoadAssetAtPath<AnimationClip>(SvdReloadClipPath);
+            if (baseCtrl == null || baseReload == null || svdReload == null)
+            {
+                Debug.LogWarning("[LR2] B235 SVD: missing base weapon controller or W_SVD_ReloadEmpty clip.");
+                return AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(WeaponAnimControllerPath);
+            }
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(SvdWeaponControllerOut);
+            var ctrl = existing != null ? existing : new AnimatorOverrideController(baseCtrl);
+            ctrl.runtimeAnimatorController = baseCtrl;
+            ctrl[baseReload] = svdReload; // Keep unstretched 1.0x timeline to stay in sync with C_AK12_ReloadEmpty.
+            if (existing == null)
+            {
+                EnsureFolder(Path.GetDirectoryName(SvdWeaponControllerOut).Replace('\\', '/'));
+                AssetDatabase.CreateAsset(ctrl, SvdWeaponControllerOut);
+            }
+            EditorUtility.SetDirty(ctrl);
+            return ctrl;
         }
 
         private static void BakeReloadRestPose(SerializedObject so, AnimationClip clip, string id)
@@ -1266,6 +1483,108 @@ namespace LR2.EditorTools
                 }
                 if (changed) r.sharedMaterials = mats;
             }
+        }
+
+        /// <summary>
+        /// The AK-74N's handguard and stock keep the flat orange of the model file ("wood", "bakelite"), which looks like
+        /// painted plastic. They get lacquered laminate and dark bakelite instead. Only those two names are touched, so this can
+        /// run again on finished prefabs.
+        /// </summary>
+        public static void RefreshWoodMaterials()
+        {
+            const string matOut = "Assets/LR2/Materials/Weapons";
+            var grain = WoodGrainTexture("Assets/LR2/Generated/T_WeaponWood.png");
+            Material Make(string name, Color tint, float smooth, float scale)
+            {
+                var m = new Material(HdrpLitShader);
+                m.SetColor("_BaseColor", tint);
+                m.SetTexture("_BaseColorMap", grain);
+                m.SetFloat("_Metallic", 0f);
+                m.SetFloat("_Smoothness", smooth);
+                m.SetFloat("_UVBase", 5f);                  // triplanar, locked to the gun like the other weapon materials
+                m.SetFloat("_ObjectSpaceUVMapping", 1f);
+                m.SetFloat("_TexWorldScale", scale);
+                HDMaterial.ValidateMaterial(m);
+                return SaveMaterial(m, $"{matOut}/{name}.mat");
+            }
+            var wood = Make("M_Weapon_Wood", new Color(0.46f, 0.245f, 0.125f), 0.52f, 5f);
+            var bakelite = Make("M_Weapon_Bakelite", new Color(0.33f, 0.125f, 0.07f), 0.60f, 9f);
+            foreach (string id in new[] { "Mk18", "AK12", "AK74N", "FAL", "SVD", "Mk23" })
+            {
+                string path = $"{PrefabDir}/Weapons/LR2_{id}.prefab";
+                var root = PrefabUtility.LoadPrefabContents(path);
+                if (root == null) continue;
+                var names = new List<string>();
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mats = r.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        string n = mats[i] != null ? mats[i].name.ToLowerInvariant() : "";
+                        var rep = n.Contains("wood") ? wood : n.Contains("bakelite") ? bakelite : null;
+                        if (rep == null || mats[i] == rep) continue;
+                        names.Add($"{r.name}:{mats[i].name}");
+                        mats[i] = rep;
+                        changed = true;
+                    }
+                    if (changed) r.sharedMaterials = mats;
+                }
+                // LR2Firearm keeps the materials of the iron-sight and the scoped body and puts them on when the sight changes.
+                var gun = root.GetComponent<LR2Firearm>();
+                if (gun != null)
+                {
+                    var so = new SerializedObject(gun);
+                    for (var p = so.GetIterator(); p.Next(true);)
+                    {
+                        if (p.propertyType != SerializedPropertyType.ObjectReference || !(p.objectReferenceValue is Material m)) continue;
+                        string n = m.name.ToLowerInvariant();
+                        var rep = n.Contains("wood") ? wood : n.Contains("bakelite") ? bakelite : null;
+                        if (rep == null || m == rep) continue;
+                        names.Add($"{p.propertyPath}:{m.name}");
+                        p.objectReferenceValue = rep;
+                    }
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+                if (names.Count > 0)
+                {
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                    Debug.Log($"[LR2] wood and bakelite on {id}: {string.Join(", ", names)}");
+                }
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        /// <summary>A tiling grey-brown grain: long soft streaks with a few darker lines. The material's tint gives the colour.</summary>
+        private static Texture2D WoodGrainTexture(string path)
+        {
+            const int S = 512;
+            float Tiled(float u, float v, float fu, float fv, float seed)
+            {
+                // two periodic copies blended so that the edges meet
+                float a = Mathf.PerlinNoise(seed + u * fu, seed + v * fv), b = Mathf.PerlinNoise(seed + (u - 1f) * fu + 97f, seed + v * fv);
+                float c = Mathf.PerlinNoise(seed + u * fu, seed + (v - 1f) * fv + 53f), d = Mathf.PerlinNoise(seed + (u - 1f) * fu + 97f, seed + (v - 1f) * fv + 53f);
+                float bu = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1f, u)), bv = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1f, v));
+                return Mathf.Lerp(Mathf.Lerp(a, b, bu), Mathf.Lerp(c, d, bu), bv);
+            }
+            var tex = new Texture2D(S, S, TextureFormat.RGB24, true);
+            var px = new Color[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float u = (x + 0.5f) / S, v = (y + 0.5f) / S;
+                    float broad = Tiled(u, v, 3f, 7f, 11.3f), streak = Tiled(u, v, 7f, 70f, 31.7f), fine = Tiled(u, v, 40f, 190f, 71.9f);
+                    float dark = Mathf.SmoothStep(0.62f, 0.78f, Tiled(u, v, 4f, 34f, 5.1f));
+                    float g = 0.80f + (broad - 0.5f) * 0.34f + (streak - 0.5f) * 0.30f + (fine - 0.5f) * 0.16f - dark * 0.22f;
+                    px[y * S + x] = new Color(g, g * Mathf.Lerp(0.93f, 1f, broad), g * Mathf.Lerp(0.84f, 0.98f, broad));
+                }
+            tex.SetPixels(px);
+            tex.Apply();
+            EnsureFolder("Assets/LR2/Generated");
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         private static Material WeaponTexMat(string path, Texture2D bc, Texture2D norm, Texture2D mask, Color tint,
@@ -1491,22 +1810,14 @@ namespace LR2.EditorTools
 
             // HDRP distortion-only template: the heat haze needs HDRP's distortion pass, so it stays on HDRP/Unlit, but as a
             // validated asset its shader variant is part of the build
-            var hdUnlit = Shader.Find("HDRP/Unlit");
-            if (hdUnlit != null)
-            {
-                var haze = new Material(hdUnlit);
-                void F(string p, float v) { if (haze.HasProperty(p)) haze.SetFloat(p, v); }
-                F("_SurfaceType", 1f);
-                F("_BlendMode", 0f);
-                F("_DistortionEnable", 1f);
-                F("_DistortionOnly", 1f);
-                F("_DistortionDepthTest", 1f);
-                F("_DistortionVectorScale", 2f);
-                F("_DistortionVectorBias", -1f);
-                F("_DoubleSidedEnable", 1f);
-                HDMaterial.ValidateMaterial(haze);
-                lib.heatHaze = SaveMaterial(haze, res + "/M_FX_HeatHaze.mat");
-            }
+            // B242: the heat shimmer template. LR2/HeatShimmer bends the picture and is zero at the quad edges; the HDRP/Unlit
+            // distortion material it replaces only blurred a rectangle (run b242_fx1). This asset keeps the shader in a build.
+            var shimmer = Shader.Find(LR2.FX.HeatHazeEmitter.ShaderName);
+            if (shimmer != null)
+                lib.heatHaze = SaveMaterial(new Material(shimmer), res + "/M_FX_HeatHaze.mat");
+            else
+                Debug.LogError("[LR2ContentBuilder] Shader LR2/HeatShimmer not found: no heat shimmer over barrels and fires.");
+            LR2WeaponFxBuilder.FillLibrary(lib); // B242: lit smoke, barrel glow tube, gun charm
             EditorUtility.SetDirty(lib);
             Debug.Log($"[LR2] Runtime FX library: fire={(flameSheet != null ? "ParticlePack flipbook 6x6" : "spark texture")} " +
                       $"smoke={(steamSheet != null ? "ParticlePack steam flipbook 8x8" : "LR2 puff")}");
@@ -2638,6 +2949,9 @@ namespace LR2.EditorTools
                     PrefabDir + "/Weapons/LR2_AK12.prefab",
                     PrefabDir + "/Weapons/LR2_AK74N.prefab",
                     PrefabDir + "/Weapons/LR2_FAL.prefab",
+                    PrefabDir + "/Weapons/LR2_Knife.prefab",
+                    PrefabDir + "/Weapons/LR2_Torch.prefab",
+                    PrefabDir + "/Weapons/LR2_SVD.prefab",
                 };
                 int inserted = 0;
                 foreach (var wPath in order)
@@ -2746,7 +3060,7 @@ namespace LR2.EditorTools
                         vis.transform.localPosition = Vector3.zero;
                         vis.transform.localRotation = Quaternion.identity;
                         vis.transform.localScale = Vector3.one;
-                        var visAnim = vis.GetComponent<Animator>() ?? vis.AddComponent<Animator>();
+                        var visAnim = (vis.TryGetComponent<Animator>(out var hasAnimator2) ? hasAnimator2 : vis.AddComponent<Animator>());
                         visAnim.runtimeAnimatorController = null;
                         visAnim.applyRootMotion = false;
                         visAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -2800,7 +3114,7 @@ namespace LR2.EditorTools
                     }
                     if (cam.GetComponent<BodycamRig>() == null) cam.gameObject.AddComponent<BodycamRig>(); // B186: bots run BodycamRig too
 
-                    var hd = cam.GetComponent<HDAdditionalCameraData>() ?? cam.gameObject.AddComponent<HDAdditionalCameraData>();
+                    var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData3) ? hasHDAdditionalCameraData3 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
                     hd.allowDynamicResolution = true;
                     hd.allowDeepLearningSuperSampling = true;
                     hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;

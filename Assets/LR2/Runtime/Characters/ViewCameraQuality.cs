@@ -2,6 +2,7 @@
 // TAA was already on, but the builder set taaSharpenStrength 0.65, which brings crisp, stair-stepped edges back. This applies
 // the LR2Settings.AntiAliasing mode with softer TAA values to the local player's camera and the menu camera.
 
+using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
@@ -23,11 +24,22 @@ namespace LR2.Characters
         private Camera _applied, _appliedMain;
         private int _appliedMode = -1;
         private int _appliedUpscaler = -1;
+        private int _appliedActiveKind = -1;
         private float _nextCheck;
 
-        private void OnEnable() => LR2Settings.Changed += Invalidate;
-        private void OnDisable() => LR2Settings.Changed -= Invalidate;
-        private void Invalidate() { _nextCheck = 0f; _appliedMode = -1; _appliedUpscaler = -1; }
+        private void OnEnable()
+        {
+            LR2Settings.Changed += Invalidate;
+            UpscalerBackend.GovernorScaleChanged += Invalidate;
+        }
+
+        private void OnDisable()
+        {
+            LR2Settings.Changed -= Invalidate;
+            UpscalerBackend.GovernorScaleChanged -= Invalidate;
+        }
+
+        private void Invalidate() { _nextCheck = 0f; _appliedMode = -1; _appliedUpscaler = -1; _appliedActiveKind = -1; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -45,11 +57,13 @@ namespace LR2.Characters
 
             int mode = LR2Settings.AntiAliasing;
             int upscaler = LR2Settings.UpscalerMode;
-            Camera view = null;
-            foreach (var s in FindObjectsByType<SoldierController>())
-                if (s != null && s.IsLocalPlayer && s.ViewCamera != null) { view = s.ViewCamera; break; }
+            int activeKind = (int)UpscalerBackend.ActiveKind;
+            var local = Combatant.FindLocalPlayer();
+            var sc = local != null ? local.GetComponent<SoldierController>() : null;
+            Camera view = sc != null && sc.ViewCamera != null && sc.ViewCamera.targetTexture == null ? sc.ViewCamera : null;
             Camera main = Camera.main;
-            if (view == _applied && main == _appliedMain && mode == _appliedMode && upscaler == _appliedUpscaler) return;
+            if (main != null && main.targetTexture != null) main = null;
+            if (view == _applied && main == _appliedMain && mode == _appliedMode && upscaler == _appliedUpscaler && activeKind == _appliedActiveKind) return;
 
             if (view != null) Apply(view, mode, upscaler);
             if (main != null && main != view) Apply(main, mode, upscaler);
@@ -57,6 +71,7 @@ namespace LR2.Characters
             _appliedMain = main;
             _appliedMode = mode;
             _appliedUpscaler = upscaler;
+            _appliedActiveKind = activeKind;
         }
 
         private void Apply(Camera cam, int mode, int upscaler)

@@ -56,6 +56,19 @@ namespace LR2.EditorTools
             public float railBridgeZMin, railBridgeZMax, railBridgeY;
         }
 
+        // B235 SVD, measured on the model with its body 4 cm back: cover top y 0.0265 from z -0.18 to 0.08, post tip y 0.0415 at
+        // z 0.690 inside a ring up to 0.0484, rear leaf z 0.096 to 0.17 up to y 0.0375.
+        private const string SvdFbxPath = "Assets/Demo/Items/SVD/SVD.fbx";
+        private const float SvdRailTopY = 0.0280f;
+        private static readonly Vector2 SvdScopeZRange = new Vector2(-0.16f, 0.09f);
+        private const float SvdMountZ = -0.030f;
+        private static readonly Vector3 SvdIronAimPos = new Vector3(0f, 0.0415f, -0.226f);
+        private const float SvdIronRearZ = -0.126f;
+        private const float SvdRemoveHalfX = 0.022f;
+        private const float SvdFrontZMin = 0.665f, SvdFrontZMax = 0.706f, SvdFrontYCut = 0.0240f;
+        private const float SvdRearZMin = 0.090f, SvdRearZMax = 0.172f, SvdRearYCut = 0.0310f;   // over the sight base, so the handguard (top y 0.0358) counts as no part of the sight
+        private const float SvdRailBridgeZMin = -0.155f, SvdRailBridgeZMax = 0.080f, SvdRailBridgeY = 0.0275f;
+
         private static readonly WeaponOpticMountSpec[] WeaponSpecs =
         {
             new WeaponOpticMountSpec
@@ -106,7 +119,7 @@ namespace LR2.EditorTools
                 ironRearZ = -0.126f,
                 removeHalfX = 0.022f,
                 frontZMin = 0.430f, frontZMax = 0.515f, frontYCut = 0.0260f,
-                rearZMin = 0.020f, rearZMax = 0.170f, rearYCut = 0.0440f,
+                rearZMin = 0.020f, rearZMax = 0.170f, rearYCut = 0.0450f,
                 addTopRailBridge = true,
                 railBridgeZMin = -0.155f, railBridgeZMax = 0.095f, railBridgeY = 0.0450f
             },
@@ -120,10 +133,26 @@ namespace LR2.EditorTools
                 ironAimPos = new Vector3(0f, 0.0480f, -0.218f),
                 ironRearZ = -0.118f,
                 removeHalfX = 0.022f,
-                frontZMin = 0.380f, frontZMax = 0.455f, frontYCut = 0.0310f,
-                rearZMin = -0.165f, rearZMax = -0.100f, rearYCut = 0.0315f,
+                frontZMin = 0.380f, frontZMax = 0.455f, frontYCut = 0.0335f,
+                rearZMin = -0.165f, rearZMax = -0.100f, rearYCut = 0.0336f,
                 addTopRailBridge = true,
                 railBridgeZMin = -0.105f, railBridgeZMax = 0.155f, railBridgeY = 0.0320f
+            },
+            new WeaponOpticMountSpec
+            {
+                id = "SVD",
+                prefabPath = "Assets/LR2/Prefabs/Weapons/LR2_SVD.prefab",
+                railTopY = SvdRailTopY,
+                scopeZRange = SvdScopeZRange,
+                mountZ = SvdMountZ,
+                ironAimPos = SvdIronAimPos,
+                ironRearSightSource = "",
+                ironRearZ = SvdIronRearZ,
+                removeHalfX = SvdRemoveHalfX,
+                frontZMin = SvdFrontZMin, frontZMax = SvdFrontZMax, frontYCut = SvdFrontYCut,
+                rearZMin = SvdRearZMin, rearZMax = SvdRearZMax, rearYCut = SvdRearYCut,
+                addTopRailBridge = true,
+                railBridgeZMin = SvdRailBridgeZMin, railBridgeZMax = SvdRailBridgeZMax, railBridgeY = SvdRailBridgeY
             }
         };
 
@@ -383,8 +412,8 @@ namespace LR2.EditorTools
                         // B246 (user 12-15: "too much stuff on the back, not clear view", "new back sight needs to be 3d
                         // modelled"): one modelled rear sight for every rifle, standing on whatever is under it.
                         Material rearMat = IronSightMaterial() ?? railMat;
-                        float seatY = MeasureTopY(contents.transform, primarySmr, ironMesh, spec.ironRearZ - 0.0065f, spec.ironRearZ + 0.0065f,
-                                                  0.006f, spec.railTopY - 0.012f, ironEyeY - 0.004f);
+                        float seatY = LR2MeshCut.TopSurface(ironMesh, SkinToRoot(contents.transform, primarySmr, ironMesh),
+                                                  -0.009f, 0.009f, spec.ironRearZ - 0.0065f, spec.ironRearZ + 0.0065f, spec.railTopY - 0.012f, ironEyeY - 0.004f);
                         if (float.IsNaN(seatY)) seatY = spec.railTopY;
                         seatY = Mathf.Clamp(seatY, spec.railTopY - 0.006f, spec.railTopY + 0.004f);
                         var rear = BuildModelledRearSight(attachParent, spec.id, seatY, ironEyeY, spec.ironRearZ, spec.ironAimPos.z, rearMat);
@@ -492,7 +521,7 @@ namespace LR2.EditorTools
                         foreach (var subSa in inst.GetComponentsInChildren<ScopeAttachment>(true))
                             if (subSa != null && subSa.gameObject != inst) UnityEngine.Object.DestroyImmediate(subSa);
 
-                        var sa = inst.GetComponent<ScopeAttachment>() ?? inst.AddComponent<ScopeAttachment>();
+                        var sa = (inst.TryGetComponent<ScopeAttachment>(out var hasScopeAttachment8) ? hasScopeAttachment8 : inst.AddComponent<ScopeAttachment>());
                         sa.aimFovZoom = os.fovZoom;
                         sa.sensitivityMultiplier = os.sensitivity;
                         sa.attachmentLayerSettings = new List<FPSAnimatorLayerSettings>(); // No weapon-specific skeletal offset override
@@ -535,7 +564,11 @@ namespace LR2.EditorTools
 
                         // Boresight reticle / PiP lens / Camera / AimPoint to sub-millimeter accuracy in weapon root space
                         Renderer opticWindow = FindOpticWindowRenderer(inst, os.isPip);
-                        if (!os.isPip && opticWindow != null) ApplyReflexMark(opticWindow, os.key);
+                        if (!os.isPip && opticWindow != null)
+                        {
+                            ApplyReflexMark(opticWindow, os.key);
+                            BuildSightGlass(inst, opticWindow, spec.id, os.key);
+                        }
                         Bounds totalBnd = MeasureRendererBounds(inst);
                         Vector3 winCenter = opticWindow != null ? opticWindow.bounds.center : (sa.aimPoint != null ? sa.aimPoint.position : totalBnd.center);
                         float scopeRearZ = opticWindow != null ? opticWindow.bounds.min.z : totalBnd.min.z;
@@ -568,7 +601,7 @@ namespace LR2.EditorTools
                             cam.allowHDR = true;
                             cam.nearClipPlane = 0.06f;
                             cam.farClipPlane = 450f;
-                            var hd = cam.GetComponent<HDAdditionalCameraData>() ?? cam.gameObject.AddComponent<HDAdditionalCameraData>();
+                            var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData9) ? hasHDAdditionalCameraData9 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
                             hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
                             hd.SMAAQuality = HDAdditionalCameraData.SMAAQualityLevel.Medium;
                             hd.stopNaNs = true;
@@ -577,11 +610,17 @@ namespace LR2.EditorTools
                             EditorUtility.SetDirty(cam);
                         }
 
-                        // Default active state: HoloSight (index 0 in ScopeAttachment list = choice 1)
-                        inst.SetActive(installedScopes.Count == 0);
+                        inst.SetActive(false);
                         installedScopes.Add(sa);
                         EditorUtility.SetDirty(sa);
                     }
+
+                    int defaultScopeIdx = spec.id == "SVD"
+                        ? installedScopes.FindIndex(s => s != null && s.name == "LR2_Scope_Trijicon")
+                        : 0;
+                    if (defaultScopeIdx < 0) defaultScopeIdx = 0;
+                    for (int i = 0; i < installedScopes.Count; i++)
+                        if (installedScopes[i] != null) installedScopes[i].gameObject.SetActive(i == defaultScopeIdx);
 
                     if (topRailTf != null) UnityEngine.Object.DestroyImmediate(topRailTf.gameObject);
 
@@ -625,10 +664,10 @@ namespace LR2.EditorTools
                     fso.FindProperty("gateWallTuckInAds").boolValue = true;
                     fso.ApplyModifiedPropertiesWithoutUndo();
 
-                    // Set default active prefab look = HoloSight (scoped mesh + Holo AimPoint)
+                    // Set default active prefab look (HoloSight for rifles, ACOG 4X for SVD)
                     if (scopedMesh != null) primarySmr.sharedMesh = scopedMesh;
-                    if (installedScopes.Count > 0 && installedScopes[0].aimPoint != null)
-                        entity.defaultAimPoint = installedScopes[0].aimPoint;
+                    if (installedScopes.Count > 0 && installedScopes[defaultScopeIdx].aimPoint != null)
+                        entity.defaultAimPoint = installedScopes[defaultScopeIdx].aimPoint;
 
                     StripMissingScriptsRecursive(contents);
                     EditorUtility.SetDirty(primarySmr);
@@ -681,6 +720,7 @@ namespace LR2.EditorTools
                 "AK12" => "Assets/KinemationDemo/Meshes/Weapons/AK12/W_AK12_ReloadEmpty.fbx",
                 "AK74N" => "Assets/KinemationDemo/Meshes/Weapons/AK74N/AKS-74N.fbx",
                 "FAL" => "Assets/KinemationDemo/Animations/Weapons/FAL/W_FAL_ReloadEmpty.fbx", // the FAL body mesh lives with its animations
+                "SVD" => SvdFbxPath,
                 _ => null
             };
             if (!string.IsNullOrEmpty(fbxPath))
@@ -746,6 +786,11 @@ namespace LR2.EditorTools
             return AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
         }
 
+        /// <summary>
+        /// The gun's mesh without its own sights (front and rear, or only one of them). B246: the old sights are taken off the
+        /// mesh by <see cref="LR2MeshCut"/>; before, their vertices were pressed flat onto the rail and stayed there as a
+        /// flickering sheet (user 12-15: "visual glitch here. fix").
+        /// </summary>
         private static Mesh BuildScopedNoIronsMesh(Transform weaponRoot, SkinnedMeshRenderer smr, Mesh srcMesh, WeaponOpticMountSpec spec, string assetPath,
                                                    bool foldFront = true, bool foldRear = true, Vector3? rearBox = null)
         {
@@ -753,14 +798,28 @@ namespace LR2.EditorTools
             float rearZMin = rearBox.HasValue ? rearBox.Value.x : spec.rearZMin;
             float rearZMax = rearBox.HasValue ? rearBox.Value.y : spec.rearZMax;
             float rearYCut = rearBox.HasValue ? rearBox.Value.z : spec.rearYCut;
-            Mesh copy = UnityEngine.Object.Instantiate(srcMesh);
-            copy.name = Path.GetFileNameWithoutExtension(assetPath);
+            var boxes = new List<LR2MeshCut.Box>(2);
+            if (foldFront && spec.frontZMax > spec.frontZMin)
+                boxes.Add(new LR2MeshCut.Box { name = "front", zMin = spec.frontZMin, zMax = spec.frontZMax, yCut = spec.frontYCut, halfX = spec.removeHalfX });
+            if (foldRear && rearZMax > rearZMin)
+                boxes.Add(new LR2MeshCut.Box { name = "rear", zMin = rearZMin, zMax = rearZMax, yCut = rearYCut, halfX = spec.removeHalfX });
+            string report = LR2MeshCut.Cut(srcMesh, SkinToRoot(weaponRoot, smr, srcMesh), boxes, out Mesh cut);
+            cut.name = Path.GetFileNameWithoutExtension(assetPath);
+            string line = $"[LR2ScopeBuilder] {spec.id} {cut.name}: {report}";
+            if (cut.vertexCount < 1000 || cut.subMeshCount != srcMesh.subMeshCount)
+                throw new InvalidOperationException($"{line} The result has {cut.vertexCount} vertices; the gun keeps its old mesh.");
+            SaveOrReplaceMeshAsset(cut, assetPath);
+            if (report.Contains("OPEN CUTS")) Debug.LogWarning(line);
+            else Debug.Log(line);
+            return AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+        }
 
+        /// <summary>For each vertex of the mesh, the matrix from mesh space to the weapon root, in the pose the bones have now.</summary>
+        private static Func<int, Matrix4x4> SkinToRoot(Transform weaponRoot, SkinnedMeshRenderer smr, Mesh mesh)
+        {
             var bones = smr.bones;
-            var bps = srcMesh.bindposes;
-            var weights = srcMesh.boneWeights;
-            var verts = copy.vertices;
-
+            var bps = mesh.bindposes;
+            var weights = mesh.boneWeights;
             var skinMats = new Matrix4x4[bones.Length];
             for (int b = 0; b < bones.Length; b++)
             {
@@ -768,55 +827,62 @@ namespace LR2.EditorTools
                 Matrix4x4 bp = b < bps.Length ? bps[b] : Matrix4x4.identity;
                 skinMats[b] = weaponRoot.worldToLocalMatrix * bt.localToWorldMatrix * bp;
             }
-
-            int folded = 0;
-            for (int i = 0; i < verts.Length; i++)
+            return i =>
             {
-                Matrix4x4 m = Matrix4x4.identity;
-                if (i < weights.Length && skinMats.Length > 0)
-                {
-                    var bw = weights[i];
-                    m = ScaleMat(skinMats[bw.boneIndex0], bw.weight0);
-                    if (bw.weight1 > 0f && bw.boneIndex1 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex1], bw.weight1);
-                    if (bw.weight2 > 0f && bw.boneIndex2 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex2], bw.weight2);
-                    if (bw.weight3 > 0f && bw.boneIndex3 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex3], bw.weight3);
-                }
-                Vector3 wp = m.MultiplyPoint3x4(verts[i]);
-                if (Mathf.Abs(wp.x) > spec.removeHalfX) continue;
-
-                float newY = wp.y;
-                if (foldFront && wp.z >= spec.frontZMin && wp.z <= spec.frontZMax && wp.y > spec.frontYCut)
-                    newY = spec.frontYCut;
-                else if (foldRear && rearZMax > rearZMin && wp.z >= rearZMin && wp.z <= rearZMax && wp.y > rearYCut)
-                    newY = rearYCut;
-
-                if (newY < wp.y - 1e-4f)
-                {
-                    wp.y = newY;
-                    verts[i] = m.inverse.MultiplyPoint3x4(wp);
-                    folded++;
-                }
-            }
-            copy.vertices = verts;
-            copy.RecalculateBounds();
-            SaveOrReplaceMeshAsset(copy, assetPath);
-            Debug.Log($"[LR2ScopeBuilder] {spec.id} {Path.GetFileNameWithoutExtension(assetPath)}: folded {folded} protruding iron-sight vertices (front {foldFront}, rear {foldRear}).");
-            return AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+                if (i >= weights.Length || skinMats.Length == 0) return Matrix4x4.identity;
+                var bw = weights[i];
+                Matrix4x4 m = ScaleMat(skinMats[bw.boneIndex0], bw.weight0);
+                if (bw.weight1 > 0f && bw.boneIndex1 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex1], bw.weight1);
+                if (bw.weight2 > 0f && bw.boneIndex2 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex2], bw.weight2);
+                if (bw.weight3 > 0f && bw.boneIndex3 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex3], bw.weight3);
+                return m;
+            };
         }
 
-        private static void SaveOrReplaceMeshAsset(Mesh mesh, string assetPath)
+        internal static void SaveOrReplaceMeshAsset(Mesh mesh, string assetPath)
         {
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
-            if (existing != null)
-            {
-                EditorUtility.CopySerialized(mesh, existing);
-                EditorUtility.SetDirty(existing);
-                UnityEngine.Object.DestroyImmediate(mesh);
-            }
-            else
+            if (existing == null)
             {
                 AssetDatabase.CreateAsset(mesh, assetPath);
+                return;
             }
+            mesh.name = existing.name;   // an asset's object carries the name of its file
+            int vertices = mesh.vertexCount;
+            EditorUtility.CopySerialized(mesh, existing);
+            EditorUtility.SetDirty(existing);
+            AssetDatabase.SaveAssetIfDirty(existing);
+            if (existing.vertexCount == vertices && VertexCountInFile(assetPath) == vertices)
+            {
+                UnityEngine.Object.DestroyImmediate(mesh);
+                return;
+            }
+            // 12-15: the Mk18's iron-sight mesh was saved with its old vertices and its new triangles, and the sight came out as
+            // torn shards. The content then goes in through a new file: its text replaces the old one, the .meta (and with it
+            // every reference) stays.
+            Debug.LogWarning($"[LR2] {assetPath}: {vertices} vertices to save, {existing.vertexCount} in memory, {VertexCountInFile(assetPath)} in the file. Writing the file anew.");
+            string temp = AssetDatabase.GenerateUniqueAssetPath(System.IO.Path.ChangeExtension(assetPath, null) + "_rewrite.asset");
+            string name = mesh.name;
+            AssetDatabase.CreateAsset(mesh, temp);
+            AssetDatabase.SaveAssetIfDirty(mesh);
+            string text = System.IO.File.ReadAllText(temp);
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^  m_Name: .*$", "  m_Name: " + name);
+            AssetDatabase.DeleteAsset(temp);
+            System.IO.File.WriteAllText(assetPath, text);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+            var saved = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (saved == null || saved.vertexCount != vertices)
+                throw new System.InvalidOperationException($"{assetPath} could not be saved: {(saved != null ? saved.vertexCount : 0)} of {vertices} vertices");
+        }
+
+        private static int VertexCountInFile(string assetPath)
+        {
+            foreach (string line in System.IO.File.ReadLines(assetPath))
+            {
+                int at = line.IndexOf("m_VertexCount:", System.StringComparison.Ordinal);
+                if (at >= 0 && int.TryParse(line.Substring(at + 14).Trim(), out int n)) return n;
+            }
+            return -1;
         }
 
         private static Renderer FindOpticWindowRenderer(GameObject scopeRoot, bool isPip)
@@ -1153,40 +1219,6 @@ namespace LR2.EditorTools
             return chosen;
         }
 
-        /// <summary>Highest point of the skinned mesh inside a box of the weapon-root frame (NaN when the box is empty).</summary>
-        private static float MeasureTopY(Transform weaponRoot, SkinnedMeshRenderer smr, Mesh mesh, float zMin, float zMax, float halfX, float yMin, float yMax)
-        {
-            if (smr == null || mesh == null) return float.NaN;
-            var bones = smr.bones;
-            var bps = mesh.bindposes;
-            var weights = mesh.boneWeights;
-            var verts = mesh.vertices;
-            var skinMats = new Matrix4x4[bones.Length];
-            for (int b = 0; b < bones.Length; b++)
-            {
-                Transform bt = bones[b] != null ? bones[b] : smr.transform;
-                Matrix4x4 bp = b < bps.Length ? bps[b] : Matrix4x4.identity;
-                skinMats[b] = weaponRoot.worldToLocalMatrix * bt.localToWorldMatrix * bp;
-            }
-            float top = float.NaN;
-            for (int i = 0; i < verts.Length; i++)
-            {
-                Matrix4x4 m = Matrix4x4.identity;
-                if (i < weights.Length && skinMats.Length > 0)
-                {
-                    var bw = weights[i];
-                    m = ScaleMat(skinMats[bw.boneIndex0], bw.weight0);
-                    if (bw.weight1 > 0f && bw.boneIndex1 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex1], bw.weight1);
-                    if (bw.weight2 > 0f && bw.boneIndex2 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex2], bw.weight2);
-                    if (bw.weight3 > 0f && bw.boneIndex3 < skinMats.Length) AddMat(ref m, skinMats[bw.boneIndex3], bw.weight3);
-                }
-                Vector3 wp = m.MultiplyPoint3x4(verts[i]);
-                if (Mathf.Abs(wp.x) > halfX || wp.z < zMin || wp.z > zMax || wp.y < yMin || wp.y > yMax) continue;
-                if (float.IsNaN(top) || wp.y > top) top = wp.y;
-            }
-            return top;
-        }
-
         /// <summary>
         /// B246: the rear sight the player looks through with iron sights: one modelled mesh (<see cref="LR2IronSightModel"/>),
         /// its ring centred on the line of sight and its base on <paramref name="seatY"/>.
@@ -1204,8 +1236,9 @@ namespace LR2.EditorTools
             var root = new GameObject("LR2_IronRearSight");
             root.layer = weaponRoot.gameObject.layer;
             root.transform.SetParent(weaponRoot, false);
-            root.transform.position = new Vector3(0f, apertureY, sightZ);
-            root.transform.rotation = Quaternion.identity;
+            // local, not world: the numbers are in the weapon-root frame (Gemini's review of 929d9d3, finding 1)
+            root.transform.localPosition = new Vector3(0f, apertureY, sightZ);
+            root.transform.localRotation = Quaternion.identity;
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = root.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
@@ -1311,6 +1344,209 @@ namespace LR2.EditorTools
         }
 
         /// <summary>
+        /// B234 (user 12-15: "can some mild optical glass effect be added? ... the mild yellowish tint", then "it should
+        /// perfectly cover the entire opening. not a boxy bg"): the glass of a reflex sight. The mark's own quad is a small
+        /// square in the middle of the opening, so a tint drawn on it showed as a square. Here the sight's housing is cut
+        /// with the plane of that quad; seen from the middle of the window, the nearest cut in each of 180 directions is the
+        /// inner wall of the opening. A pane with that outline (0.5 mm into the wall) is saved as a mesh and drawn with
+        /// LR2/SightGlass. When the opening cannot be found, no glass is built: a missing tint is better than a wrong shape.
+        /// </summary>
+        private static void BuildSightGlass(GameObject sight, Renderer window, string weaponId, string key)
+        {
+            const string childName = "LR2_SightGlass";
+            foreach (var t in sight.GetComponentsInChildren<Transform>(true))
+                if (t != null && t.name == childName) UnityEngine.Object.DestroyImmediate(t.gameObject);
+
+            Shader shader = Shader.Find("LR2/SightGlass");
+            var wmf = window.GetComponent<MeshFilter>();
+            Mesh quad = wmf != null ? wmf.sharedMesh : null;
+            if (shader == null || quad == null || quad.vertexCount < 3)
+            {
+                Debug.LogError($"[LR2ScopeBuilder] {weaponId} {key}: no sight glass (shader LR2/SightGlass {(shader != null ? "found" : "missing")}, window mesh {(quad != null ? "found" : "missing")}).");
+                return;
+            }
+
+            // The plane of the mark's quad, in the space the prefab is edited in.
+            var qv = quad.vertices;
+            var qt = quad.triangles;
+            Vector3 centre = window.transform.TransformPoint(quad.bounds.center);
+            Vector3 normal = window.transform.TransformDirection(Vector3.Cross(qv[qt[1]] - qv[qt[0]], qv[qt[2]] - qv[qt[0]])).normalized;
+            if (normal.sqrMagnitude < 0.5f) normal = Vector3.forward;
+            Vector3 up = Vector3.ProjectOnPlane(Vector3.up, normal);
+            if (up.sqrMagnitude < 1e-4f) up = Vector3.ProjectOnPlane(Vector3.forward, normal);
+            up.Normalize();
+            Vector3 right = Vector3.Cross(up, normal).normalized;
+
+            // Every other mesh of the sight, in that space.
+            var meshPoints = new List<Vector3[]>();
+            var meshTris = new List<int[]>();
+            foreach (var mf in sight.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null || mf.gameObject == window.gameObject || !mf.gameObject.activeInHierarchy) continue;
+                var r = mf.GetComponent<Renderer>();
+                if (r == null || !r.enabled) continue;
+                var v = mf.sharedMesh.vertices;
+                var l2w = mf.transform.localToWorldMatrix;
+                for (int i = 0; i < v.Length; i++) v[i] = l2w.MultiplyPoint3x4(v[i]);
+                meshPoints.Add(v);
+                meshTris.Add(mf.sharedMesh.triangles);
+            }
+
+            // The quad can sit a little in front of or behind the walls of the opening: the cut is tried at the quad first and
+            // then up to 10 mm to either side, and the first depth where the walls close around the middle is used.
+            const int rays = 180;
+            float[] radius = null;
+            float usedOffset = 0f;
+            int hits = 0;
+            foreach (float offset in new[] { 0f, 0.002f, -0.002f, 0.004f, -0.004f, 0.006f, -0.006f, 0.008f, -0.008f, 0.010f, -0.010f })
+            {
+                Vector3 origin = centre + normal * offset;
+                var segA = new List<Vector2>();
+                var segB = new List<Vector2>();
+                for (int m = 0; m < meshPoints.Count; m++)
+                {
+                    var v = meshPoints[m];
+                    var tris = meshTris[m];
+                    for (int i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        int found = 0;
+                        Vector2 p0 = default, p1 = default;
+                        for (int e = 0; e < 3 && found < 2; e++)
+                        {
+                            Vector3 a = v[tris[i + e]], b = v[tris[i + (e + 1) % 3]];
+                            float da = Vector3.Dot(a - origin, normal), db = Vector3.Dot(b - origin, normal);
+                            if ((da < 0f) == (db < 0f)) continue;
+                            Vector3 p = Vector3.Lerp(a, b, da / (da - db)) - origin;
+                            var p2 = new Vector2(Vector3.Dot(p, right), Vector3.Dot(p, up));
+                            if (found == 0) p0 = p2; else p1 = p2;
+                            found++;
+                        }
+                        if (found == 2) { segA.Add(p0); segB.Add(p1); }
+                    }
+                }
+
+                var rad = new float[rays];
+                int ok = 0;
+                for (int k = 0; k < rays; k++)
+                {
+                    float ang = k * Mathf.PI * 2f / rays;
+                    var d = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                    float best = float.MaxValue;
+                    for (int sIdx = 0; sIdx < segA.Count; sIdx++)
+                    {
+                        Vector2 a = segA[sIdx], e = segB[sIdx] - a;
+                        float den = d.x * e.y - d.y * e.x;
+                        if (Mathf.Abs(den) < 1e-10f) continue;
+                        float along = (a.x * e.y - a.y * e.x) / den;      // metres from the middle along the ray
+                        float onSeg = (a.x * d.y - a.y * d.x) / den;      // 0..1 along the cut
+                        if (along > 0.0015f && onSeg >= -0.002f && onSeg <= 1.002f && along < best) best = along;
+                    }
+                    rad[k] = best;
+                    if (best < 0.06f) ok++;
+                }
+                if (ok > hits) { hits = ok; radius = rad; usedOffset = offset; }
+                if (ok >= rays * 0.95f) break;
+            }
+
+            if (radius == null || hits < rays * 0.85f)
+            {
+                Debug.LogWarning($"[LR2ScopeBuilder] {weaponId} {key}: the opening of the sight was not found ({hits} of {rays} directions end on a wall); no glass built.");
+                return;
+            }
+            // A direction that slips through a gap in the wall takes the value of its neighbours.
+            for (int pass = 0; pass < 2; pass++)
+                for (int k = 0; k < rays; k++)
+                {
+                    float prev = radius[(k + rays - 1) % rays], next = radius[(k + 1) % rays];
+                    bool gap = radius[k] >= 0.06f || (prev < 0.06f && next < 0.06f && radius[k] > 1.6f * Mathf.Max(prev, next));
+                    if (gap) radius[k] = prev < 0.06f && next < 0.06f ? 0.5f * (prev + next) : Mathf.Min(prev, next);
+                }
+            for (int k = 0; k < rays; k++)
+                if (radius[k] >= 0.06f)
+                {
+                    Debug.LogWarning($"[LR2ScopeBuilder] {weaponId} {key}: the opening of the sight has a gap that could not be closed; no glass built.");
+                    return;
+                }
+
+            const float intoWall = 0.0005f;
+            var verts = new Vector3[rays + 1];
+            var norms = new Vector3[rays + 1];
+            var uv = new Vector2[rays + 1];
+            var uv2 = new Vector2[rays + 1];
+            var min = new Vector2(float.MaxValue, float.MaxValue);
+            var max = new Vector2(float.MinValue, float.MinValue);
+            for (int k = 0; k < rays; k++)
+            {
+                float ang = k * Mathf.PI * 2f / rays;
+                var p = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * (radius[k] + intoWall);
+                verts[k + 1] = new Vector3(p.x, p.y, 0f);
+                min = Vector2.Min(min, p);
+                max = Vector2.Max(max, p);
+            }
+            Vector2 size = max - min;
+            for (int k = 0; k <= rays; k++)
+            {
+                norms[k] = Vector3.forward;
+                uv[k] = new Vector2((verts[k].x - min.x) / Mathf.Max(size.x, 1e-5f), (verts[k].y - min.y) / Mathf.Max(size.y, 1e-5f));
+                uv2[k] = new Vector2(k == 0 ? 1f : 0f, 0f); // 1 in the middle, 0 at the rim: the shader darkens the rim with it
+            }
+            var tri = new int[rays * 3];
+            for (int k = 0; k < rays; k++)
+            {
+                tri[k * 3] = 0;
+                tri[k * 3 + 1] = 1 + (k + 1) % rays;
+                tri[k * 3 + 2] = 1 + k;
+            }
+            var pane = new Mesh { name = $"Mesh_{weaponId}_{key}_Glass" };
+            pane.vertices = verts;
+            pane.normals = norms;
+            pane.uv = uv;
+            pane.uv2 = uv2;
+            pane.triangles = tri;
+            pane.RecalculateBounds();
+            LR2EditorUtil.EnsureFolder(MeshOutDir);
+            string meshPath = $"{MeshOutDir}/Mesh_{weaponId}_{key}_Glass.asset";
+            SaveOrReplaceMeshAsset(pane, meshPath);
+            Mesh saved = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+
+            const string dir = "Assets/LR2/Materials/Weapons";
+            LR2EditorUtil.EnsureFolder(dir);
+            string matPath = $"{dir}/M_SightGlass_{key}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = $"M_SightGlass_{key}" };
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            mat.shader = shader;
+            // A mild warm tint: the pane lets through 98.5, 97 and 90 percent of red, green and blue. The first version (97,
+            // 95, 84) read as a yellow filter. A little darker at the rim, and a faint reflection when seen at a slant.
+            mat.SetColor("_Tint", new Color(0.985f, 0.97f, 0.90f, 1f));
+            mat.SetColor("_Sheen", new Color(0.030f, 0.034f, 0.040f, 1f));
+            mat.SetFloat("_EdgeDark", 0.12f);
+            mat.SetFloat("_EdgeWidth", 0.16f);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 18; // before the mark (+20), after smoke
+            EditorUtility.SetDirty(mat);
+
+            var go = new GameObject(childName) { layer = window.gameObject.layer };
+            go.transform.SetParent(window.transform.parent, false);
+            // local x = right, y = up, z = the window normal; metres whatever the scale of the sight
+            go.transform.SetPositionAndRotation(centre + normal * usedOffset, Quaternion.LookRotation(normal, up));
+            Vector3 ps = go.transform.parent != null ? go.transform.parent.lossyScale : Vector3.one;
+            go.transform.localScale = new Vector3(1f / Mathf.Max(1e-4f, Mathf.Abs(ps.x)), 1f / Mathf.Max(1e-4f, Mathf.Abs(ps.y)), 1f / Mathf.Max(1e-4f, Mathf.Abs(ps.z)));
+            go.AddComponent<MeshFilter>().sharedMesh = saved;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.renderingLayerMask = window.renderingLayerMask;
+            float rMin = float.MaxValue, rMax = 0f;
+            foreach (float r in radius) { rMin = Mathf.Min(rMin, r); rMax = Mathf.Max(rMax, r); }
+            Debug.Log($"[LR2ScopeBuilder] {weaponId} {key} glass: opening {size.x * 1000f:0.0} x {size.y * 1000f:0.0} mm, wall {rMin * 1000f:0.0} to {rMax * 1000f:0.0} mm from the middle, " +
+                      $"{hits} of {rays} directions end on a wall, cut {usedOffset * 1000f:0} mm from the mark's quad, quad {window.bounds.size.x * 1000f:0.0} x {window.bounds.size.y * 1000f:0.0} mm.");
+        }
+
+        /// <summary>
         /// B234 (user 12-15: "make the red dot of the rds tiny and sharp"): the window quad of a reflex sight gets the
         /// LR2/ReflexDot material, which draws the mark by formula. The material is an asset so the shader is in player builds.
         /// </summary>
@@ -1333,15 +1569,35 @@ namespace LR2.EditorTools
             }
             mat.shader = shader;
             bool holo = key == "HoloSight";
-            // Shares of the screen height: the red dot is 4.5 px across at 1080p (6 px at 1440p); the holographic sight has a
-            // 3 px dot inside a ring 41 px across with a 1.3 px line.
-            // Under 1.5 so the tone curve keeps the mark red: at 1.7 the centre came out orange (252, 69, 40 in 8 bit).
-            mat.SetColor("_Color", holo ? new Color(1.3f, 0.03f, 0.014f, 1f) : new Color(1.35f, 0.025f, 0.012f, 1f));
-            mat.SetFloat("_DotRadius", holo ? 0.0014f : 0.0021f);
-            mat.SetFloat("_MinRadiusPx", 1.5f);
-            mat.SetFloat("_RingRadius", holo ? 0.019f : 0f);
-            mat.SetFloat("_RingWidth", 0.0012f);
-            mat.SetFloat("_Glow", 0f);
+            // Shares of the screen height: the red dot is 4.5 px across at 1080p (6 px at 1440p).
+            // The holographic mark follows a real holographic sight (user 12-15 ~15:09: "the previous was better. it was
+            // thinner. should be thinner. look at some real life sights and replicate that"): a ring 68 minutes of angle
+            // across (about 35 px at 1080p in the sight; it keeps its real angle at every field of view), a 1.3 px line, four
+            // short ticks on the ring, and a centre dot. A real dot is 1 minute of angle, half a pixel here, so it is drawn
+            // 2.8 px across to stay visible. History: version 1 (3 px dot, 1.3 px line, no glow) was hard to see (user ~14:08);
+            // version 2 (4.3 px dot, 3 px line, wide glow) was too thick. Now thin lines, made visible by a bright core and a
+            // narrow halo. Both marks hide 88 to 90 percent of what is behind them, not all of it.
+            // Version 4 (user 12-15 ~18:39: "too faint.... and make it a bit bigger. just a tiny amount"): the ring is 74 minutes
+            // across (9 percent more), the line 1.7 px, the dot 3.7 px, the halo stronger, the grain lighter, and the shader
+            // keeps the mark from washing out while the player moves.
+            // Near 1.5 so the tone curve keeps the mark red: at 1.7 the centre came out orange (252, 69, 40 in 8 bit).
+            mat.SetColor("_Color", holo ? new Color(1.6f, 0.012f, 0.012f, 1f) : new Color(1.35f, 0.025f, 0.012f, 1f));
+            mat.SetFloat("_DotRadius", holo ? 0.0017f : 0.0021f);
+            mat.SetFloat("_MinRadiusPx", holo ? 1.5f : 1.5f);
+            mat.SetFloat("_RingRadius", holo ? 0.0175f : 0f);      // used only if _RingMoa is 0
+            mat.SetFloat("_RingMoa", holo ? 74f : 0f);
+            mat.SetFloat("_TickLength", holo ? 0.16f : 0f);
+            mat.SetFloat("_RingWidth", holo ? 0.0016f : 0.0012f);
+            mat.SetFloat("_Glow", holo ? 0.38f : 0f);
+            mat.SetFloat("_GlowWidth", holo ? 0.0014f : 0.003f);
+            mat.SetFloat("_Opacity", holo ? 0.92f : 0.9f);
+            // Grain and an uneven edge (user 12-15: "the red stuff is too perfect, doesn't have that realistic grain or
+            // roughness"). The holographic mark is laser light: a coarser grain that slides a little when the eye moves
+            // off the sight axis. The red dot is an LED: a finer, fixed grain and a slightly uneven rim.
+            mat.SetFloat("_Grain", holo ? 0.3f : 0.4f);
+            mat.SetFloat("_GrainSize", holo ? 1.6f : 1.5f);
+            mat.SetFloat("_GrainShimmer", holo ? 260f : 0f);
+            mat.SetFloat("_EdgeRough", holo ? 0.3f : 0.5f);       // a thin line: more would break the ring up
             mat.SetVector("_AxisFade", new Vector4(8f, 14f, 0f, 0f));
 
             // Where the centre of the window is on this mesh: in object space, and in UV (the first triangle's UV mapping,

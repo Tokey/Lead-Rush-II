@@ -35,6 +35,8 @@ namespace LR2.World
         private Light _flameLight;
         private ParticleSystem _flameParticles;
         private ParticleSystem _smokeParticles;
+        private ParticleSystem _shimmerParticles;
+        private Material _shimmerMaterial;
         private AudioSource _crackle;
 
         private void Reset()
@@ -58,6 +60,7 @@ namespace LR2.World
             _nextDamageAt = Time.time;
             if (_flameParticles != null) _flameParticles.Play();
             if (_smokeParticles != null) _smokeParticles.Play();
+            if (_shimmerParticles != null) _shimmerParticles.Play();
             if (_crackle != null) _crackle.Play();
         }
 
@@ -65,7 +68,13 @@ namespace LR2.World
         {
             if (_flameParticles != null) _flameParticles.Stop();
             if (_smokeParticles != null) _smokeParticles.Stop();
+            if (_shimmerParticles != null) _shimmerParticles.Stop();
             if (_crackle != null) _crackle.Stop();
+        }
+
+        private void OnDestroy()
+        {
+            if (_shimmerMaterial != null) Destroy(_shimmerMaterial);
         }
 
         private void Update()
@@ -129,7 +138,7 @@ namespace LR2.World
             _flameLight.intensity = _lightBaseIntensity;
             _flameLight.shadows = LightShadows.None;
             _flameLight.lightUnit = LightUnit.Lumen;
-            _ = lightGo.GetComponent<HDAdditionalLightData>() ?? lightGo.AddComponent<HDAdditionalLightData>();
+            _ = (lightGo.TryGetComponent<HDAdditionalLightData>(out var hasHDAdditionalLightData13) ? hasHDAdditionalLightData13 : lightGo.AddComponent<HDAdditionalLightData>());
 
             var lib = LR2FxLibrary.Instance;
             if (lib != null && lib.fire != null && lib.smoke != null)
@@ -347,26 +356,27 @@ namespace LR2.World
             LR2FxLibrary.ApplyFlipbook(sm, lib.smokeTiles);
             _smokeParticles = sm;
 
-            // 5. heat shimmer as particles: the distortion material on rising quads that grow in and out (no fade per particle in
-            //    HDRP/Unlit distortion, so size does it), much subtler than one big billboard
-            if (lib.heatHaze != null)
+            // 5. heat shimmer as particles: rising round blobs of the LR2/HeatShimmer shader (the bend is zero at the rim of each
+            //    blob, so no quad shows), each growing in and out. No shimmer at all when the shader is not in the build.
+            Material hazeMat = HeatHazeEmitter.NewMaterial("LR2 Fire Heat Shimmer");
+            if (hazeMat != null)
             {
-                var hazeMat = new Material(lib.heatHaze) { name = "LR2 Fire Heat Shimmer", hideFlags = HideFlags.HideAndDontSave };
-                var vmap = HeatHazeEmitter.ParticleVectorMap; // radial falloff: no quad edges in the shimmer
-                if (hazeMat.HasProperty("_DistortionVectorMap")) hazeMat.SetTexture("_DistortionVectorMap", vmap);
-                if (hazeMat.HasProperty("_UnlitColorMap")) hazeMat.SetTexture("_UnlitColorMap", vmap);
-                if (hazeMat.HasProperty("_DistortionScale")) hazeMat.SetFloat("_DistortionScale", 0.0005f);
-                if (hazeMat.HasProperty("_UnlitColor")) hazeMat.SetColor("_UnlitColor", new Color(1f, 1f, 1f, 0.04f));
+                _shimmerMaterial = hazeMat;
+                hazeMat.SetFloat("_Strength", 0.7f);
+                hazeMat.SetFloat("_Radial", 1f);
+                hazeMat.SetFloat("_Cells", 3f);
+                hazeMat.SetFloat("_Bend", 0.02f);
                 var hz = NewSystem("Fire Heat Shimmer", new Vector3(0f, 0.7f * s, 0f), hazeMat, 0f);
+                _shimmerParticles = hz;
                 var mh = hz.main;
                 mh.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.6f);
                 mh.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
-                mh.startSize = new ParticleSystem.MinMaxCurve(0.06f * s, 0.10f * s);
+                mh.startSize = new ParticleSystem.MinMaxCurve(0.22f * s, 0.34f * s);
                 mh.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 mh.gravityModifier = -0.08f;
                 mh.maxParticles = 24;
                 var he = hz.emission;
-                he.rateOverTime = 0.8f;
+                he.rateOverTime = 3f;
                 UpCone(hz, 6f, 0.25f * s);
                 var hsz = hz.sizeOverLifetime;
                 hsz.enabled = true;

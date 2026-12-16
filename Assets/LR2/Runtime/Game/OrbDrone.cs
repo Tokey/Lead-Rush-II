@@ -215,8 +215,10 @@ namespace LR2.Game
         {
             Combatant best = null;
             bestDist = float.MaxValue;
-            foreach (var c in Combatant.All)
+            var all = Combatant.All;
+            for (int i = 0; i < all.Count; i++)
             {
+                var c = all[i];
                 if (c == null || c == _self || !c.IsAlive || c.Team == TeamId.Hostile) continue;
                 float d = Vector3.Distance(transform.position, c.ChestPosition);
                 if (d < bestDist)

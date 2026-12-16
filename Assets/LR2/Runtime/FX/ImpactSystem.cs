@@ -22,6 +22,10 @@ namespace LR2.FX
             public float spawnTime;
             public float lifetime;
             public bool active;
+            // B254
+            public byte kind;        // 0 flat decal, 1 hole, 2 broken patch
+            public byte hits;
+            public float baseSize;
         }
 
         private sealed class DecalUpdater : MonoBehaviour
@@ -44,8 +48,13 @@ namespace LR2.FX
             var fx = lib.Get(surface);
             var rot = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : -direction);
 
-            if (fx.impactPrefab != null) LR2Pool.Spawn(fx.impactPrefab, point + normal * 0.01f, rot, 2.5f);
-            if (spawnDecal && fx.decalMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
+            // B254: in play the damage has depth and throws pieces; scripted runs keep the flat hole and the old effect
+            bool deep = LR2WeaponFxSettings.Enabled;
+            var burst = deep && fx.impactPrefabV2 != null ? fx.impactPrefabV2 : fx.impactPrefab;
+            if (burst != null) LR2Pool.Spawn(burst, point + normal * 0.01f, rot, 2.5f);
+            if (spawnDecal && deep && fx.holeMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
+                PlaceHole(fx, surface, point, normal, exitHole, lib, hitTarget);
+            else if (spawnDecal && fx.decalMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
                 PlaceDecal(fx.decalMaterial, point, normal, Random.Range(fx.decalSize.x, fx.decalSize.y) * (exitHole ? 1.3f : 1f), SurfaceDecalPolicy.Depth(surface), lib, hitTarget);
 
             // Avoid machine-gun audio spam: at most ~30 impact sounds per second.
@@ -155,17 +164,175 @@ namespace LR2.FX
             return ps;
         }
 
-        private static void PlaceDecal(Material material, Vector3 point, Vector3 normal, float size, float depth, SurfaceLibrary lib, Transform hitTarget = null)
-        {
-            if (_decalRoot == null)
-            {
-                var rootGo = new GameObject("[LR2 Decals]");
-                rootGo.AddComponent<DecalUpdater>();
-                _decalRoot = rootGo.transform;
-                Slots.Clear();
-                _nextDecal = 0;
-            }
+        // ------------------------------------------------------------------ B254 damage with depth
 
+        private const float CloseHits = 0.15f;      // m between hits that weaken the same spot
+        private const int HitsToBreak = 4;          // so many holes there plus one more hit, and the face breaks off
+        private const float MaxSpallGrowth = 1.4f;
+
+        private static void PlaceHole(SurfaceFx fx, SurfaceType surface, Vector3 point, Vector3 normal, bool exitHole, SurfaceLibrary lib, Transform hitTarget)
+        {
+            LR2ParticleLightSync.Ensure();                                // the hole shader reads the sun's direction from it
+            if (lib.spallMaterial != null && (surface == SurfaceType.Concrete || surface == SurfaceType.Default) && BreakFace(point, normal, lib, hitTarget)) return;
+            float size = Random.Range(fx.holeSize.x, fx.holeSize.y) * (exitHole ? 1.35f : 1f);
+            if (surface == SurfaceType.Glass)
+            {
+                CrackGlass(point, normal, size, lib, hitTarget);
+                return;
+            }
+            float roll = fx.holeKeepsGrain ? (Random.value < 0.5f ? 0f : 180f) + Random.Range(-4f, 4f) : Random.Range(0f, 360f);
+            PlaceDecal(fx.holeMaterial, point, normal, size, SurfaceDecalPolicy.Depth(surface), lib, hitTarget, 1, roll);
+        }
+
+        // Cracked glass: decals are drawn into solid surfaces only, so the cracks are quads a few millimetres in front of the pane.
+        private struct GlassCrack { public GameObject go; public Transform target; public float until; }
+        private const int MaxCracks = 24;
+        private static readonly List<GlassCrack> Cracks = new List<GlassCrack>(MaxCracks);
+        private static int _nextCrack;
+        private static readonly Mesh[] CrackMeshes = new Mesh[4];
+
+        private static void CrackGlass(Vector3 point, Vector3 normal, float size, SurfaceLibrary lib, Transform target)
+        {
+            if (lib.glassCrackMaterial == null || normal.sqrMagnitude < 0.01f) return;
+            EnsureDecalRoot();
+            GlassCrack c;
+            int slot;
+            if (Cracks.Count < MaxCracks)
+            {
+                c = default;
+                slot = Cracks.Count;
+                Cracks.Add(c);
+            }
+            else
+            {
+                slot = _nextCrack = (_nextCrack + 1) % MaxCracks;
+                c = Cracks[slot];
+            }
+            if (c.go == null)
+            {
+                c.go = new GameObject("GlassCrack");
+                c.go.transform.SetParent(_decalRoot, false);
+                c.go.AddComponent<MeshFilter>();
+                var r = c.go.AddComponent<MeshRenderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            c.go.GetComponent<MeshFilter>().sharedMesh = CrackMesh(Random.Range(0, 4));
+            c.go.GetComponent<MeshRenderer>().sharedMaterial = lib.glassCrackMaterial;
+            c.go.transform.SetPositionAndRotation(point + normal * 0.003f,
+                Quaternion.LookRotation(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
+            c.go.transform.localScale = Vector3.one * size;
+            c.go.SetActive(true);
+            c.target = target;
+            c.until = Time.time + lib.holeLifetime;
+            Cracks[slot] = c;
+        }
+
+        /// <summary>A quad that looks along +z, with one of the four pictures of the atlas.</summary>
+        private static Mesh CrackMesh(int k)
+        {
+            if (CrackMeshes[k] != null) return CrackMeshes[k];
+            float u = (k & 1) * 0.5f, v = (k >> 1) * 0.5f;
+            var m = new Mesh { name = "GlassCrack" + k, hideFlags = HideFlags.HideAndDontSave };
+            m.vertices = new[] { new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(0.5f, 0.5f), new Vector3(-0.5f, 0.5f) };
+            m.uv = new[] { new Vector2(u, v), new Vector2(u + 0.5f, v), new Vector2(u + 0.5f, v + 0.5f), new Vector2(u, v + 0.5f) };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateNormals();
+            m.RecalculateTangents();
+            return CrackMeshes[k] = m;
+        }
+
+        private static void TickCracks(float now)
+        {
+            for (int i = 0; i < Cracks.Count; i++)
+            {
+                var c = Cracks[i];
+                if (c.go == null || !c.go.activeSelf) continue;
+                if (now > c.until || c.target == null || !c.target.gameObject.activeInHierarchy) c.go.SetActive(false);
+            }
+        }
+
+        /// <summary>Several hits close together break the face of a concrete wall: the single holes become one big broken patch,
+        /// which grows a little with every further hit. Returns true when the hit is drawn by the patch.</summary>
+        private static bool BreakFace(Vector3 point, Vector3 normal, SurfaceLibrary lib, Transform hitTarget)
+        {
+            int near = 0;
+            Vector3 sum = point;
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                var slot = Slots[i];
+                if (!slot.active || slot.kind == 0 || slot.projector == null) continue;
+                var t = slot.projector.transform;
+                if (Vector3.Dot(t.forward, normal) > -0.95f) continue;
+                float d = Vector3.Distance(t.position, point);
+                if (slot.kind == 2)
+                {
+                    float crater = slot.projector.size.x * 0.23f;         // the broken part is about half as wide as the picture
+                    if (d > crater * 0.8f) continue;                      // at its edge: a hole of its own
+                    slot.hits = (byte)Mathf.Min(250, slot.hits + 1);
+                    slot.spawnTime = Time.time;
+                    slot.projector.fadeFactor = 1f;
+                    float size = Mathf.Min(slot.baseSize * MaxSpallGrowth, slot.projector.size.x * 1.03f);
+                    slot.projector.size = new Vector3(size, size, slot.projector.size.z);
+                    Slots[i] = slot;
+                    return true;
+                }
+                if (d > CloseHits) continue;
+                near++;
+                sum += t.position;
+            }
+            if (near < HitsToBreak) return false;
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                var slot = Slots[i];
+                if (!slot.active || slot.kind != 1 || slot.projector == null) continue;
+                var t = slot.projector.transform;
+                if (Vector3.Dot(t.forward, normal) > -0.95f || Vector3.Distance(t.position, point) > CloseHits) continue;
+                Release(ref slot);
+                Slots[i] = slot;
+            }
+            Vector3 middle = sum / (near + 1);
+            middle -= normal * Vector3.Dot(middle - point, normal);       // on the wall, at the depth of the last hit
+            PlaceDecal(lib.spallMaterial, middle, normal, lib.spallSize * Random.Range(0.85f, 1.1f), 0.18f, lib, hitTarget, 2, Random.Range(0f, 360f));
+            return true;
+        }
+
+        private static void Release(ref DecalSlot slot)
+        {
+            if (slot.projector != null) slot.projector.gameObject.SetActive(false);
+            slot.active = false;
+            slot.target = null;
+            slot.hadTarget = false;
+        }
+
+        private static void EnsureDecalRoot()
+        {
+            if (_decalRoot != null) return;
+            var rootGo = new GameObject("[LR2 Decals]");
+            rootGo.AddComponent<DecalUpdater>();
+            _decalRoot = rootGo.transform;
+            Slots.Clear();
+            _nextDecal = 0;
+            Cracks.Clear();
+            _nextCrack = 0;
+        }
+
+        /// <summary>
+        /// A projector that is still off. Everything is set while it is off and it is switched on once (B236): an active projector
+        /// without a material logs a warning with its stack trace, and it registers again for every value that changes.
+        /// </summary>
+        private static DecalProjector NewProjector()
+        {
+            var go = new GameObject("Decal");
+            go.SetActive(false);
+            go.transform.SetParent(_decalRoot, false);
+            return go.AddComponent<DecalProjector>();
+        }
+
+        private static void PlaceDecal(Material material, Vector3 point, Vector3 normal, float size, float depth, SurfaceLibrary lib, Transform hitTarget = null,
+            byte kind = 0, float roll = -1f)
+        {
+            EnsureDecalRoot();
             if (hitTarget == null && normal.sqrMagnitude > 0.01f &&
                 Physics.Raycast(point + normal * 0.08f, -normal, out var surfaceHit, 0.22f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
@@ -174,11 +341,9 @@ namespace LR2.FX
 
             DecalProjector projector;
             int slotIndex;
-            if (Slots.Count < lib.maxDecals)
+            if (Slots.Count < (LR2WeaponFxSettings.Enabled ? Mathf.Max(lib.maxDecals, lib.maxHoles) : lib.maxDecals))
             {
-                var go = new GameObject("Decal");
-                go.transform.SetParent(_decalRoot, false);
-                projector = go.AddComponent<DecalProjector>();
+                projector = NewProjector();
                 Slots.Add(default);
                 slotIndex = Slots.Count - 1;
                 _nextDecal = slotIndex;
@@ -188,29 +353,38 @@ namespace LR2.FX
                 _nextDecal = (_nextDecal + 1) % Slots.Count;
                 slotIndex = _nextDecal;
                 projector = Slots[slotIndex].projector;
-                if (projector == null)
-                {
-                    var go = new GameObject("Decal");
-                    go.transform.SetParent(_decalRoot, false);
-                    projector = go.AddComponent<DecalProjector>();
-                }
+                if (projector == null) projector = NewProjector();
             }
+            projector.gameObject.SetActive(false);
 
             Vector3 worldPos = point + normal * 0.02f;
             Quaternion worldRot = Quaternion.LookRotation(-normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) *
-                                  Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+                                  Quaternion.Euler(0f, 0f, kind == 0 ? Random.Range(0f, 360f) : roll);
             var t = projector.transform;
             t.SetPositionAndRotation(worldPos, worldRot);
 
             projector.material = material;
-            projector.size = new Vector3(size, size, depth);
-            projector.pivot = Vector3.zero;
+            // The picture of a round thing (a pipe in a box collider) lies behind the point of the hit, so a hole reaches further in.
+            // Its shader leaves out faces that look another way; a flat decal has no such check and stays shallow.
+            projector.size = new Vector3(size, size, kind == 0 ? depth : 0.40f);
+            projector.pivot = new Vector3(0f, 0f, kind == 0 ? 0f : 0.14f);
             projector.drawDistance = 60f;
             projector.fadeScale = 0.9f;
             // Only takes effect if decal layers are turned on in the HDRP asset (they are off; see SurfaceDecalPolicy.Depth).
             projector.startAngleFade = 55f;
             projector.endAngleFade = 82f;
             projector.fadeFactor = 1f;
+            if (kind == 0)
+            {
+                projector.uvScale = Vector2.one;
+                projector.uvBias = Vector2.zero;
+            }
+            else
+            {
+                int hit = Random.Range(0, 4);                              // one of the four hits of the atlas
+                projector.uvScale = new Vector2(0.5f, 0.5f);
+                projector.uvBias = new Vector2((hit & 1) * 0.5f, (hit >> 1) * 0.5f);
+            }
             projector.gameObject.SetActive(true);
 
             var slot = new DecalSlot
@@ -223,8 +397,11 @@ namespace LR2.FX
                 lastTargetPos = hitTarget != null ? hitTarget.position : Vector3.zero,
                 lastTargetRot = hitTarget != null ? hitTarget.rotation : Quaternion.identity,
                 spawnTime = Time.time,
-                lifetime = lib.decalLifetime,
-                active = true
+                lifetime = kind == 0 ? lib.decalLifetime : lib.holeLifetime,
+                active = true,
+                kind = kind,
+                hits = 1,
+                baseSize = size
             };
             Slots[slotIndex] = slot;
         }
@@ -232,6 +409,7 @@ namespace LR2.FX
         private static void TickDecals()
         {
             float now = Time.time;
+            if (Cracks.Count > 0) TickCracks(now);
             for (int i = 0; i < Slots.Count; i++)
             {
                 var slot = Slots[i];
@@ -293,6 +471,11 @@ namespace LR2.FX
         public static void ClearDecalsUnder(Transform root, Bounds worldBounds)
         {
             worldBounds.Expand(0.36f);
+            for (int i = 0; i < Cracks.Count; i++)
+            {
+                var c = Cracks[i];
+                if (c.go != null && c.go.activeSelf && (worldBounds.Contains(c.go.transform.position) || (root != null && c.target != null && c.target.IsChildOf(root)))) c.go.SetActive(false);
+            }
             for (int i = 0; i < Slots.Count; i++)
             {
                 var slot = Slots[i];
@@ -313,6 +496,8 @@ namespace LR2.FX
         {
             Slots.Clear();
             _nextDecal = 0;
+            Cracks.Clear();
+            _nextCrack = 0;
             _decalRoot = null;
             _lastImpactSoundTime = 0f;
             _footDust = null;

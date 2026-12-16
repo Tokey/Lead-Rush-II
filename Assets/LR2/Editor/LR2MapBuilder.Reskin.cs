@@ -52,8 +52,9 @@ namespace LR2.EditorTools
             int surf = SwapMaterialUnder(root, _m.wood, _rm.planks);
             switch (map)
             {
-                case RsMap.Deadsector: surf += ReskinDeadsector(); break;
-                case RsMap.Foundry: surf += ReskinFoundry(); break;
+                case RsMap.Saltworks: surf += WearMap("Saltworks", 5501); break;                                  // B255
+                case RsMap.Deadsector: surf += ReskinDeadsector(); surf += WearMap("Deadsector", 5502); break;
+                case RsMap.Foundry: surf += ReskinFoundry(); surf += WearMap("Foundry", 5503); break;
                 case RsMap.TestRange: surf += ReskinTestRange(); break;
             }
             Debug.Log($"[LR2] B214 reskin {map}: {props} props re-dressed, {surf} surfaces re-textured (visual only)");
@@ -186,7 +187,16 @@ namespace LR2.EditorTools
                     case "SM_Crane_02": done = ReskinCrane(go, map, true); break;
                     case "SM_Boat": done = ReskinVessel(go, false); break;
                     case "SM_Ship_Part_01": done = ReskinVessel(go, true); break;
-                    case "SM_ConcreteColumn": done = map == RsMap.TestRange && AddHazardBands(go); break;
+                    case "SM_Jersey":
+                        if (map == RsMap.Menu || !EnsureWornMats()) break;
+                        int bar = n;
+                        done = ProxyInBounds(go, (pb, b) => BrokenBarrierParts(pb, b, bar));   // B253
+                        break;
+                    case "SM_ConcreteColumn":
+                        if (map != RsMap.TestRange) break;
+                        int post = n;
+                        done = EnsureWornMats() ? ProxyInBounds(go, (pb, b) => BrokenColumnParts(pb, b, post)) : AddHazardBands(go);   // B253
+                        break;
                 }
                 if (done) n++;
             }
@@ -495,6 +505,9 @@ namespace LR2.EditorTools
                 if (b == null) continue;
                 n += SwapMaterialUnder(b, _m.wallPlaster, wall);   // the plain beige boxes: painted render over brick, one brick building
                 AddPlinths(b, wall, _rm.dsPlinth);
+                // the old stone had such deep relief that a dark ceiling looked like moving water (12-15)
+                n += SwapMaterialUnder(b, _m.concrete, _rm.fdFloor, t => t.name == "Floor" || t.name.StartsWith("Roof"));
+                AddParapetCorners(b, wall);
             }
             n += SwapMaterialUnder(_structures.Find("Boundary"), _m.wallPlaster, _rm.dsBrick);
             // Skyline: window-grid facades on every tower; the warped broken tops read as rock, so most become straight towers.
@@ -510,7 +523,9 @@ namespace LR2.EditorTools
                 mr.sharedMaterial = pent || (k & 1) == 0 ? _rm.dsFacadeB : _rm.dsFacadeA;
                 n++;
                 if (k % 3 == 0) continue;   // towers 3 and 6 (and their wings) keep the shell-damaged top
-                mf.sharedMesh = _cubeMesh;
+                Vector3 ts = t.localScale;
+                float minD = Mathf.Min(ts.x, Mathf.Min(ts.y, ts.z));
+                mf.sharedMesh = minD >= 0.12f ? GetBevelBoxMesh(ts, Mathf.Min(0.03f, 0.15f * minD), 0, 0f) : _cubeMesh;
                 t.rotation = Quaternion.Euler(0f, t.eulerAngles.y, 0f);
             }
             return n;
@@ -520,6 +535,7 @@ namespace LR2.EditorTools
         private static void AddPlinths(Transform building, Material wall, Material plinth)
         {
             var pb = new Pb();
+            int seg = 0;
             foreach (var r in building.GetComponentsInChildren<MeshRenderer>(true))
             {
                 if (r.sharedMaterial != wall || !r.name.StartsWith("Seg")) continue;
@@ -527,10 +543,43 @@ namespace LR2.EditorTools
                 Vector3 s = t.lossyScale;
                 float bottom = t.position.y - s.y * 0.5f;
                 if (bottom > 0.35f || s.y < 0.8f) continue;
-                pb.Box(building.InverseTransformPoint(new Vector3(t.position.x, bottom + 0.3f, t.position.z)), new Vector3(s.x, 0.6f, s.z + 0.04f), plinth,
-                    Quaternion.Inverse(building.rotation) * t.rotation);
+                pb.Sleeve(building.InverseTransformPoint(new Vector3(t.position.x, bottom + 0.3f, t.position.z)),
+                    // round the end of the wall too, or the bare wall shows at the corner of the building; every other one stands
+                    // out 2 mm more, so overlapping strips do not share a plane
+                    new Vector3(s.x + 0.014f + (seg & 1) * 0.004f, 0.6f, s.z + 0.014f + (seg & 1) * 0.004f), plinth, Quaternion.Inverse(building.rotation) * t.rotation);
+                seg++;
             }
             pb.Build("RS_Plinth", building, building.gameObject.layer, GameObjectUtility.GetStaticEditorFlags(building.gameObject));
+        }
+
+        /// <summary>The parapets of a ruin end short of the roof's corners; a block closes each corner (visual only).</summary>
+        private static void AddParapetCorners(Transform building, Material wall)
+        {
+            Transform n = building.Find("ParapetN"), s = building.Find("ParapetS"), w = building.Find("ParapetW"), e = building.Find("ParapetE");
+            if (n == null || s == null || w == null || e == null) return;
+            var pb = new Pb();
+            int k = Mathf.Abs(StableHash(building.name));
+            var rnd = new System.Random(k);
+            foreach (var z in new[] { n, s })
+            foreach (var x in new[] { w, e })
+            {
+                float low = Mathf.Min(z.position.y - z.lossyScale.y * 0.5f, x.position.y - x.lossyScale.y * 0.5f);
+                float high = 0.92f - 0.06f * (k++ % 4);
+                // long enough to reach the ends of both parapets: they stop 2 and 4 % of the wall short of the corner
+                float gapX = Mathf.Abs(x.position.x - z.position.x) - z.lossyScale.x * 0.5f, gapZ = Mathf.Abs(z.position.z - x.position.z) - x.lossyScale.x * 0.5f;
+                float sizeX = Mathf.Max(0.36f, gapX + 0.30f), sizeZ = Mathf.Max(0.36f, gapZ + 0.30f);
+                float signX = Mathf.Sign(x.position.x - z.position.x), signZ = Mathf.Sign(z.position.z - x.position.z);
+                var centre = new Vector3(x.position.x + signX * (0.18f - sizeX * 0.5f), low + high * 0.5f, z.position.z + signZ * (0.18f - sizeZ * 0.5f));
+                // B255: broken like the parapets beside them
+                void Corner(Vector3 at, Vector3 size, bool turned)
+                {
+                    var along = turned ? new Vector3(size.z, size.y, size.x) : size;
+                    pb.Part(BrokenWallMesh("SM_LR2_WarCorner", along, rnd, 0.20f, 0.5f, false, turned, new List<Vector3>()), building.InverseTransformPoint(at), Quaternion.identity, size, wall);
+                }
+                Corner(new Vector3(centre.x, centre.y, z.position.z), new Vector3(sizeX, high, 0.36f), false);
+                Corner(new Vector3(x.position.x, centre.y, centre.z), new Vector3(0.36f, high, sizeZ), true);
+            }
+            pb.Build("RS_ParapetCorner", building, building.gameObject.layer, GameObjectUtility.GetStaticEditorFlags(building.gameObject));
         }
 
         private static int ReskinFoundry()
@@ -543,6 +592,9 @@ namespace LR2.EditorTools
 
         private static int ReskinTestRange()
         {
+            int worn = WearTestRange();                    // B253: broken walls and worn surfaces
+            if (worn > 0) return worn;
+            // without the worn textures: the clean surfaces of B214
             var g = _structures.Find("Ground");
             int n = SwapMaterialUnder(g, _m.wallPlaster, _rm.trCourt, t => t.name.StartsWith("Court"));        // greenish render -> asphalt apron
             n += SwapMaterialUnder(g, _m.concrete, _rm.trLine, t => t.name.StartsWith("RangeLine_"));          // white painted range lines
@@ -918,10 +970,42 @@ namespace LR2.EditorTools
 
             public void Box(Vector3 c, Vector3 s, Material m) => Box(c, s, m, Quaternion.identity);
 
+            private static Mesh _sleeve;
+
+            /// <summary>A box without its top and bottom. The top of a thin board against a wall is a few millimetres wide and lies
+            /// flat under the sky, so it showed as a bright dashed line along the wall.</summary>
+            public void Sleeve(Vector3 c, Vector3 s, Material m, Quaternion r)
+            {
+                if (s.x <= 0f || s.y <= 0f || s.z <= 0f) return;
+                if (_sleeve == null)
+                {
+                    _sleeve = Object.Instantiate(_cubeMesh);
+                    _sleeve.name = "SM_LR2_Sleeve";
+                    _sleeve.hideFlags = HideFlags.HideAndDontSave;
+                    var tri = _sleeve.triangles;
+                    var nrm = _sleeve.normals;
+                    var keep = new List<int>();
+                    for (int i = 0; i < tri.Length; i += 3)
+                        if (Mathf.Abs(nrm[tri[i]].y) < 0.5f) { keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]); }
+                    _sleeve.triangles = keep.ToArray();
+                }
+                Add(_sleeve, Matrix4x4.TRS(c, r, s), m);
+            }
+
+            /// <summary>Any mesh that fills the unit box.</summary>
+            public void Part(Mesh mesh, Vector3 c, Quaternion r, Vector3 s, Material m) => Add(mesh, Matrix4x4.TRS(c, r, s), m);
+
             public void Box(Vector3 c, Vector3 s, Material m, Quaternion r)
             {
                 if (s.x <= 0f || s.y <= 0f || s.z <= 0f) return;
                 Add(_cubeMesh, Matrix4x4.TRS(c, r, s), m);
+            }
+
+            /// <summary>A box with rounded edges (B239).</summary>
+            public void Bevel(Vector3 c, Vector3 s, Material m)
+            {
+                if (s.x <= 0f || s.y <= 0f || s.z <= 0f) return;
+                Add(GetBevelBoxMesh(s, 0.03f, 0, 0f), Matrix4x4.TRS(c, Quaternion.identity, s), m);
             }
 
             /// <summary>Upright cylinder of diameter d and height h centred on c.</summary>
@@ -992,6 +1076,45 @@ namespace LR2.EditorTools
                 go.layer = layer;
                 GameObjectUtility.SetStaticEditorFlags(go, flags);
                 return go;
+            }
+
+            /// <summary>Many loose pieces over a whole map (B255): one object per square of <paramref name="cell"/> metres, so what is
+            /// behind the camera or far away is not drawn. Pieces below <paramref name="small"/> metres are an object of their own
+            /// without a shadow and end at <paramref name="smallFar"/>, the others at <paramref name="far"/> metres. The meshes are
+            /// stored compressed: they are kept in the scene file, and GitHub takes no file over 100 MB.</summary>
+            public GameObject BuildCells(string name, Transform parent, int layer, StaticEditorFlags flags, float cell, float small, float smallFar, float far)
+            {
+                if (Count == 0) return null;
+                var cells = new SortedDictionary<(int x, int z, int s), Pb>();
+                for (int i = 0; i < _mats.Count; i++)
+                    foreach (var p in _parts[i])
+                    {
+                        var m = p.transform;
+                        float size = Mathf.Max(m.GetColumn(0).magnitude, Mathf.Max(m.GetColumn(1).magnitude, m.GetColumn(2).magnitude));
+                        var key = (Mathf.FloorToInt(m.m03 / cell), Mathf.FloorToInt(m.m23 / cell), size < small ? 1 : 0);
+                        if (!cells.TryGetValue(key, out var pb)) cells[key] = pb = new Pb();
+                        pb.Add(p.mesh, m, _mats[i]);
+                    }
+                var root = new GameObject(name);
+                root.transform.SetParent(parent, false);
+                root.layer = layer;
+                GameObjectUtility.SetStaticEditorFlags(root, flags);
+                foreach (var kv in cells)
+                {
+                    bool fine = kv.Key.s == 1;
+                    var go = kv.Value.Build($"{name}_{kv.Key.x}_{kv.Key.z}{(fine ? "_small" : "")}", root.transform, layer, flags);
+                    var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+                    MeshUtility.SetMeshCompression(mesh, ModelImporterMeshCompression.Medium);
+                    var r = go.GetComponent<MeshRenderer>();
+                    if (fine) r.shadowCastingMode = ShadowCastingMode.Off;
+                    var b = mesh.bounds.size;
+                    float wide = Mathf.Max(b.x, Mathf.Max(b.y, b.z));
+                    // the share of the screen height the object covers at that distance with a 60 degree view
+                    var lod = go.AddComponent<LODGroup>();
+                    lod.SetLODs(new[] { new LOD(Mathf.Clamp(wide / (2f * (fine ? smallFar : far) * 0.577f), 0.005f, 0.95f), new Renderer[] { r }) });
+                    lod.RecalculateBounds();
+                }
+                return root;
             }
         }
 

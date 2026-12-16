@@ -26,15 +26,25 @@ Material:
     m_Ints: []
     m_Floats:
     - _DotRadius: 0.0021
+    - _EdgeRough: 0.5
     - _Glow: 0
+    - _GlowWidth: 0.003
+    - _Grain: 0.4
+    - _GrainShimmer: 0
+    - _GrainSize: 1.5
     - _MinRadiusPx: 1.5
+    - _Opacity: 0.9
+    - _RingMoa: 0
     - _RingRadius: 0
     - _RingWidth: 0.0012
+    - _TickLength: 0
     m_Colors:
     - _AxisFade: {r: 8, g: 14, b: 0, a: 0}
     - _CenterOS: {r: 0, g: 0, b: 0, a: 0}
     - _CenterUV: {r: 0.49999988, g: 0.5, b: 0, a: 0}
     - _Color: {r: 1.35, g: 0.025, b: 0.012, a: 1}
+    - _GlassSheen: {r: 0.03, g: 0.034, b: 0.04, a: 1}
+    - _GlassTint: {r: 0.97, g: 0.95, b: 0.84, a: 1}
     - _NormalOS: {r: 0, g: 1, b: 2.2204459e-17, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

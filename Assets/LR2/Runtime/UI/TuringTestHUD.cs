@@ -111,6 +111,9 @@ namespace LR2.UI
         /// <summary>True while the docked loop card is shown: SpectatorCamera then leaves the cursor free (review).</summary>
         public static bool CursorFree { get; private set; }
         private int _loopPasses;
+        private int _lastWatchedSec = -1, _lastLoopPasses = -1;
+        private string _lastTopTitle, _lastTopMeta;
+        private int _lastTopTimerKey = int.MinValue;
         private Image _verdictDim, _cueFlash, _progressFill;
         private RectTransform _verdictCard;
         private TMP_Text _cueLabel;
@@ -299,7 +302,15 @@ namespace LR2.UI
                     UnlockCursorForOverlay();
                     if (!_verdictPopulated) PopulateVerdictCard(spec);
                     if (_verdictWatchedText != null)
-                        _verdictWatchedText.text = $"WATCHED {_watchedSeconds:0}s · REPLAY {_loopPasses} · [H] HIDE";
+                    {
+                        int watchedSec = Mathf.RoundToInt(_watchedSeconds);
+                        if (watchedSec != _lastWatchedSec || _loopPasses != _lastLoopPasses)
+                        {
+                            _lastWatchedSec = watchedSec;
+                            _lastLoopPasses = _loopPasses;
+                            _verdictWatchedText.text = $"WATCHED {watchedSec}s · REPLAY {_loopPasses} · [H] HIDE";
+                        }
+                    }
                     ShowDocked();
                 }
                 else ShowOnly(_topBar);
@@ -716,7 +727,11 @@ namespace LR2.UI
         {
             if (spec == null) return;
             _topBarStripe.color = spec.isPractice ? Cyan : (TuringTestRunner.IsBlindActive ? Purple : Accent);
-            _topTitleText.text = spec.blindLabel;
+            if (_lastTopTitle != spec.blindLabel)
+            {
+                _lastTopTitle = spec.blindLabel;
+                _topTitleText.text = spec.blindLabel;
+            }
 
             var cfg = TuringTestRunner.ActiveConfig;
             string camStr = cfg == null ? "1P EYE" : cfg.cameraLock switch
@@ -732,13 +747,17 @@ namespace LR2.UI
             else
                 subjStr = "IDENTITY HIDDEN · OBSERVE AIM, FLICK & MOVEMENT";
 
-            _topMetaText.text = $"{camStr}  ·  {subjStr}";
-
+            string metaText = $"{camStr}  ·  {subjStr}";
             if (cfg != null && cfg.showMoment && TuringTestRunner.SessionAllReplay && TuringTestRunner.IsReplayTrial(spec)
                 && spec.clipStartMode == TuringClipStartMode.AutoAction)
             {
                 var r0 = TelemetryMatchReplayer.Instance;
-                _topMetaText.text += $"  ·  {TuringMoments.Shown(spec.moment, r0)}";
+                metaText = $"{metaText}  ·  {TuringMoments.Shown(spec.moment, r0)}";
+            }
+            if (_lastTopMeta != metaText)
+            {
+                _lastTopMeta = metaText;
+                _topMetaText.text = metaText;
             }
 
             // replayed trials count down their clip (a looping trial's match clock never runs out)
@@ -748,7 +767,14 @@ namespace LR2.UI
             int mins = Mathf.FloorToInt(rem / 60f);
             int secs = Mathf.FloorToInt(rem % 60f);
             bool looping = TuringTestRunner.LoopActive && rp != null;
-            _topTimerText.text = looping && rem <= 3.05f ? $"ENDS {Mathf.CeilToInt(Mathf.Max(0.01f, rem))}" : $"{mins:00}:{secs:00}";
+            bool showEnds = looping && rem <= 3.05f;
+            int endsSec = showEnds ? Mathf.CeilToInt(Mathf.Max(0.01f, rem)) : -1;
+            int timerKey = showEnds ? (100000 + endsSec) : (mins * 60 + secs);
+            if (timerKey != _lastTopTimerKey)
+            {
+                _lastTopTimerKey = timerKey;
+                _topTimerText.text = showEnds ? $"ENDS {endsSec}" : $"{mins:00}:{secs:00}";
+            }
             _topTimerText.color = looping ? (rem <= 3.05f ? Accent : TextCol) : rem <= 10f ? Red : Accent;
             if (_progressFill != null)
             {

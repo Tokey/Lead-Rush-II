@@ -169,7 +169,7 @@ namespace LR2.EditorTools
             {
                 if (cam.targetTexture == null) continue;
                 cam.enabled = false;
-                var hd = cam.GetComponent<HDAdditionalCameraData>() ?? cam.gameObject.AddComponent<HDAdditionalCameraData>();
+                var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData4) ? hasHDAdditionalCameraData4 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
                 hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing;
                 hd.stopNaNs = true;
                 var listener = cam.GetComponent<AudioListener>();
@@ -238,6 +238,163 @@ namespace LR2.EditorTools
         /// gun is probed with temporary mesh colliders so the device sits on the surface, and the beam leaves its lens
         /// ("LaserEmitter", parallel to the bore) instead of the muzzle.
         /// </summary>
+        public static void RefreshLaserDevices()
+        {
+            var polymer = AssetDatabase.LoadAssetAtPath<Material>("Assets/LR2/Materials/Weapons/M_AK12_Polymer.mat")
+                          ?? AssetDatabase.LoadAssetAtPath<Material>("Assets/LR2/Materials/Weapons/M_LaserDevice.mat")
+                          ?? SaveMaterial(NewLit(new Color(0.12f, 0.12f, 0.12f), 0.3f, 0.05f), "Assets/LR2/Materials/Weapons/M_LaserDevice.mat");
+            var lensMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/LR2/Materials/Weapons/M_LaserLens.mat")
+                          ?? SaveMaterial(NewEmissive(new Color(0.04f, 0.05f, 0.05f), new Color(0.6f, 0.1f, 0.05f), 30f), "Assets/LR2/Materials/Weapons/M_LaserLens.mat");
+            foreach (string id in new[] { "Mk18", "AK12", "AK74N", "FAL", "SVD", "Mk23" })
+            {
+                string path = $"Assets/LR2/Prefabs/Weapons/LR2_{id}.prefab";
+                var root = PrefabUtility.LoadPrefabContents(path);
+                var gun = root != null ? root.GetComponent<LR2Firearm>() : null;
+                var dev = root != null ? root.transform.Find("LR2_LaserDevice") : null;
+                if (gun == null || dev == null)
+                {
+                    if (root != null) PrefabUtility.UnloadPrefabContents(root);
+                    continue;
+                }
+                for (int i = dev.childCount - 1; i >= 0; i--)
+                {
+                    var ch = dev.GetChild(i);
+                    if (ch.name != "LaserEmitter") Object.DestroyImmediate(ch.gameObject);
+                }
+                bool pistol = id == "Mk23";
+                float thick = pistol ? 0.022f : 0.028f, wide = pistol ? 0.030f : 0.034f, len = pistol ? 0.046f : 0.072f;
+                var body = LR2LaserModuleModel.Build(dev, pistol, thick, wide, len, polymer, lensMat);
+                SeatLaserDevice(root, dev, id, thick, len);
+                SetLayerRecursive(dev.gameObject, root.layer);
+                int verts = body.GetComponent<MeshFilter>().sharedMesh.vertexCount;
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                PrefabUtility.UnloadPrefabContents(root);
+                Debug.Log($"[LR2] B234 laser device refreshed on {id}: {verts} verts");
+            }
+        }
+
+        /// <summary>
+        /// Where the laser device goes, in the gun's own space: height and distance forward of its middle, on the right side of a
+        /// rifle's handguard, under the frame of the pistol. These are places on the gun, not distances from the muzzle: 15 cm
+        /// behind the muzzle an AK has only its bare barrel.
+        /// </summary>
+        private static readonly Dictionary<string, Vector2> LaserSeats = new Dictionary<string, Vector2>
+        {
+            { "Mk18", new Vector2(0.010f, 0.268f) }, { "AK12", new Vector2(0.000f, 0.193f) }, { "AK74N", new Vector2(-0.006f, 0.222f) },
+            { "FAL", new Vector2(0.000f, 0.335f) }, { "SVD", new Vector2(-0.001f, 0.335f) },
+        };
+
+        /// <summary>
+        /// Puts the laser device on the gun. Before, it was placed beside the muzzle point, which then lay below the barrel, and at
+        /// the outermost vertex near it: the unit floated 2 to 5 cm low next to the AKs and the FAL and 2 cm under the pistol.
+        /// This one starts at <see cref="LaserSeats"/> and looks at the gun's triangles from outside, straight along the device's
+        /// own x axis (which points away from the gun), at 11 places along it. The clamp jaws go 1 mm into the middle one of the
+        /// surfaces it finds.
+        /// </summary>
+        private static void SeatLaserDevice(GameObject gunGo, Transform dev, string id, float thick, float len)
+        {
+            if (LaserSeats.TryGetValue(id, out var seat))
+                dev.SetPositionAndRotation(gunGo.transform.TransformPoint(0f, seat.x, seat.y), gunGo.transform.rotation);
+            var tris = new List<Vector3>(1 << 16);
+            foreach (var r in gunGo.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer || r is LineRenderer || r.transform.IsChildOf(dev) || !ActiveBelow(r.transform, gunGo.transform) || r.GetComponentInParent<BaseAttachment>(true) != null) continue;
+                if (r is SkinnedMeshRenderer smr)
+                {
+                    if (smr.sharedMesh == null) continue;
+                    var bake = new Mesh();
+                    smr.BakeMesh(bake, true);
+                    // baked with the scale, the vertices are in the renderer's own space (see LR2WeaponFxBuilder.SeatMuzzleOnBore)
+                    var m = dev.worldToLocalMatrix * smr.transform.localToWorldMatrix;
+                    var v = bake.vertices;
+                    foreach (int i in bake.triangles) tris.Add(m.MultiplyPoint3x4(v[i]));
+                    Object.DestroyImmediate(bake);
+                }
+                else if (r.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null)
+                {
+                    var m = dev.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                    using var data = Mesh.AcquireReadOnlyMeshData(mf.sharedMesh);
+                    var v = new Unity.Collections.NativeArray<Vector3>(data[0].vertexCount, Unity.Collections.Allocator.Temp);
+                    data[0].GetVertices(v);
+                    for (int sub = 0; sub < data[0].subMeshCount; sub++)
+                    {
+                        var d = data[0].GetSubMesh(sub);
+                        if (d.topology != MeshTopology.Triangles) continue;
+                        var idx = new Unity.Collections.NativeArray<int>(d.indexCount, Unity.Collections.Allocator.Temp);
+                        data[0].GetIndices(idx, sub);
+                        foreach (int i in idx) tris.Add(m.MultiplyPoint3x4(v[i]));
+                        idx.Dispose();
+                    }
+                    v.Dispose();
+                }
+            }
+
+            const int Places = 11;
+            var found = new List<float>(Places);
+            var profile = new System.Text.StringBuilder();
+            for (int p = 0; p < Places; p++)
+            {
+                float z = Mathf.Lerp(-len * 0.5f, len * 0.5f, p / (Places - 1f));
+                float lowest = float.NegativeInfinity;
+                for (int side = -1; side <= 1; side++)
+                {
+                    float y = side * 0.005f;
+                    for (int t = 0; t + 2 < tris.Count; t += 3)
+                    {
+                        Vector3 a = tris[t], b = tris[t + 1], c = tris[t + 2];
+                        float area = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y);
+                        if (Mathf.Abs(area) < 1e-12f) continue;
+                        float u = ((y - a.y) * (c.z - a.z) - (z - a.z) * (c.y - a.y)) / area;
+                        float w = ((b.y - a.y) * (z - a.z) - (b.z - a.z) * (y - a.y)) / area;
+                        if (u < 0f || w < 0f || u + w > 1f) continue;
+                        float x = a.x + u * (b.x - a.x) + w * (c.x - a.x);
+                        if (x > lowest && x < 0.10f) lowest = x;
+                    }
+                }
+                profile.Append(float.IsNegativeInfinity(lowest) ? " -" : $" {lowest * 1000f:0.0}");
+                if (!float.IsNegativeInfinity(lowest)) found.Add(lowest);
+            }
+            if (found.Count < Places / 2)
+            {
+                Debug.LogError($"[LR2] B234 laser device on {id}: no surface beside it ({found.Count} of {Places} places, {tris.Count / 3} triangles), left where it was");
+                return;
+            }
+            found.Sort();
+            float frame = found[found.Count / 2];
+            float shift = frame + 0.0045f + thick * 0.5f;    // the jaws stand 5.5 mm above the housing
+            dev.position += dev.TransformDirection(Vector3.right) * shift;
+            Debug.Log($"[LR2] B234 laser device on {id}: surface of the gun, back to front, mm in the device's frame:{profile}. Middle {frame * 1000f:0.0}, moved {shift * 1000f:0.0} mm, " +
+                      $"now at {gunGo.transform.InverseTransformPoint(dev.position).ToString("0.000")}");
+        }
+
+        /// <summary>True when the object and its parents up to (not including) the root are switched on. The root of an opened prefab can be off.</summary>
+        private static bool ActiveBelow(Transform t, Transform root)
+        {
+            for (; t != null && t != root; t = t.parent)
+                if (!t.gameObject.activeSelf) return false;
+            return true;
+        }
+
+        private static GameObject ShellPrefabForWeapon(string weaponId)
+        {
+            string calibre = weaponId switch
+            {
+                "Mk18" => "556",
+                "AK12" => "545",
+                "AK74N" => "545",
+                "FAL" => "762",
+                "SVD" => "762",
+                "Mk23" => "45",
+                _ => null,
+            };
+            if (calibre != null)
+            {
+                var specific = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/FX/FX_Shell_{calibre}.prefab");
+                if (specific != null) return specific;
+            }
+            return AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/FX/FX_Shell_Rifle.prefab");
+        }
+
         private static void AddLaserDevice(GameObject gunGo, LR2Firearm gun, Transform muzzle, bool pistol)
         {
             if (gunGo == null || gun == null || muzzle == null) return;
@@ -318,30 +475,13 @@ namespace LR2.EditorTools
                 var polymer = AssetDatabase.LoadAssetAtPath<Material>("Assets/LR2/Materials/Weapons/M_AK12_Polymer.mat")
                               ?? SaveMaterial(NewLit(new Color(0.12f, 0.12f, 0.12f), 0.3f, 0.05f), "Assets/LR2/Materials/Weapons/M_LaserDevice.mat");
                 var lensMat = SaveMaterial(NewEmissive(new Color(0.04f, 0.05f, 0.05f), new Color(0.6f, 0.1f, 0.05f), 30f), "Assets/LR2/Materials/Weapons/M_LaserLens.mat");
-                GameObject Part(PrimitiveType type, string name, Vector3 localPos, Vector3 size, Quaternion localRot, Material mat)
-                {
-                    var g = GameObject.CreatePrimitive(type);
-                    Object.DestroyImmediate(g.GetComponent<Collider>());
-                    g.name = name;
-                    g.transform.SetParent(dev.transform, false);
-                    g.transform.localPosition = localPos;
-                    g.transform.localRotation = localRot;
-                    g.transform.localScale = size;
-                    g.GetComponent<Renderer>().sharedMaterial = mat;
-                    return g;
-                }
-                // device frame: +x points away from the gun in both cases (rifle: LookRotation(fwd, up) -> x = right;
-                // pistol: LookRotation(fwd, right) -> x = down), y runs across the gun, z along the bore
-                Part(PrimitiveType.Cube, "Body", Vector3.zero, new Vector3(thick, wide, len), Quaternion.identity, polymer);
-                Part(PrimitiveType.Cube, "Clamp", new Vector3(-(thick * 0.5f + 0.002f), 0f, -len * 0.1f), new Vector3(0.006f, wide * 0.55f, len * 0.5f),
-                     Quaternion.identity, polymer);
-                Part(PrimitiveType.Cylinder, "Lens", new Vector3(0f, 0f, len * 0.5f + 0.003f), new Vector3(0.012f, 0.003f, 0.012f), Quaternion.Euler(90f, 0f, 0f), lensMat);
-                Part(PrimitiveType.Cube, "Switch", new Vector3(0f, wide * 0.5f + 0.003f, -len * 0.3f), new Vector3(0.01f, 0.006f, 0.014f), Quaternion.identity, polymer);
+                LR2LaserModuleModel.Build(dev.transform, pistol, thick, wide, len, polymer, lensMat);
                 var emitter = new GameObject("LaserEmitter").transform;
                 emitter.SetParent(dev.transform, false);
                 emitter.localPosition = new Vector3(0f, 0f, len * 0.5f + 0.006f);
                 emitter.rotation = Quaternion.LookRotation(fwd, up);           // parallel to the bore
                 dev.transform.SetParent(gunGo.transform, true);
+                SeatLaserDevice(gunGo, dev.transform, gunGo.name.Replace("LR2_", ""), thick, len);
                 SetLayerRecursive(dev, gunGo.layer);
                 var gso = new SerializedObject(gun);
                 gso.FindProperty("laserEmitter").objectReferenceValue = emitter;
@@ -406,7 +546,7 @@ namespace LR2.EditorTools
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
 
             var torch = go.AddComponent<LR2Torch>();
-            var entity = go.GetComponent<FPSAnimatorEntity>() ?? go.AddComponent<FPSAnimatorEntity>();
+            var entity = (go.TryGetComponent<FPSAnimatorEntity>(out var hasFPSAnimatorEntity5) ? hasFPSAnimatorEntity5 : go.AddComponent<FPSAnimatorEntity>());
             // the knife's own profile: the demo's torch profile is missing and its torch clip never moves the weapon bones
             entity.animatorProfile = AssetDatabase.LoadAssetAtPath<FPSAnimatorProfile>(DemoDir + "/AnimatorProfiles/AnimatorProfile_Knife.asset");
             if (entity.defaultAimPoint == null) entity.defaultAimPoint = go.transform.Find("AimPoint");
@@ -575,7 +715,7 @@ namespace LR2.EditorTools
                 var sso = new SerializedObject(soldierSettings);
                 var list = sso.FindProperty("weaponPrefabs");
                 list.ClearArray();
-                string[] order = { "Mk18", "Mk23", "AK12", "AK74N", "FAL", "Knife", "Torch" }; // [5] knife, [6] torch (SoldierController)
+                string[] order = { "Mk18", "Mk23", "AK12", "AK74N", "FAL", "Knife", "Torch", "SVD" }; // [5] knife, [6] torch (SoldierController)
                 int inserted = 0;
                 foreach (var id in order)
                 {
@@ -707,7 +847,7 @@ namespace LR2.EditorTools
                         ccso.ApplyModifiedPropertiesWithoutUndo();
                     }
                     if (cam.GetComponent<BodycamRig>() == null) cam.gameObject.AddComponent<BodycamRig>();
-                    var hd = cam.GetComponent<HDAdditionalCameraData>() ?? cam.gameObject.AddComponent<HDAdditionalCameraData>();
+                    var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData6) ? hasHDAdditionalCameraData6 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
                     hd.allowDynamicResolution = true;
                     hd.allowDeepLearningSuperSampling = true;
                     hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;

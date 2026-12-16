@@ -27,7 +27,7 @@
     }
     var V = ctx.svg({ ratio: 0.44, min: 240, max: 300, label: 'Timeline of one minute: the local bot, the calls to the model and the orders in force' }, function (svg, W, H) {
       var r = sim(), A = LR.axes(svg, W, H, { m: [8, 14, 40, 14], x: { d: [0, T], ticks: [0, 10, 20, 30, 40, 50, 60], grid: true, label: 'Time in the match (s)' }, y: { d: [0, 1], ticks: [] } });
-      var rh = (A.y0 - A.y1) / 3, names = ['The bot plays by itself, 60 steps per second', 'Calls: sent, waiting, answered or refused', 'An order of the model is in force'];
+      var rh = (A.y0 - A.y1) / 3, names = ['The bot plays by itself, 60 steps per second', 'Calls (sent, waiting, answered, or refused)', 'An order of the model is in force'];
       names.forEach(function (n, i) { LR.label(svg, A.x0 + 2, A.y1 + i * rh + 14, n, 't-ink'); });
       svg.appendChild(h('rect', { x: A.x0, y: A.y1 + 22, width: A.x1 - A.x0, height: rh - 32, rx: 3, class: 'f-s1', opacity: 0.6 }));
       var yc = A.y1 + rh + 22 + (rh - 32) / 2;
@@ -104,7 +104,7 @@
     }
     L = ctx.loop(function (dt) { s.t += dt; if (s.t >= M[s.m].dur) { s.t = M[s.m].dur; L.pause(); } V.redraw(); }, { auto: false });
     ctx.seg({ label: 'Mode', options: [['off', 'Off'], ['cmd', 'Commander'], ['micro', 'Tactical Micro'], ['pilot', 'Avatar Pilot']], value: s.m, on: function (v) { s.m = v; show(true); } });
-    ctx.button('Play the answer', function () { show(true); });
+    ctx.button('Play', function () { show(true); });
     show(false);
   });
 
@@ -167,8 +167,8 @@
     });
     ctx.loop(function (dt) { s.now += dt * s.speed; update(); V.redraw(); });
     ctx.seg({ label: 'Clock', options: [[1, 'Real time'], [5, '5 times faster']], value: 1, on: function (v) { s.speed = v; } });
-    ctx.button('Hide E1 behind the wall', function () { EN[0].x = 24; EN[0].y = 22; update(); V.redraw(); });
-    ctx.button('Walk E2 into view', function () { EN[1].x = 12; EN[1].y = 9; update(); V.redraw(); });
+    ctx.button('Hide E1', function () { EN[0].x = 24; EN[0].y = 22; update(); V.redraw(); });
+    ctx.button('Show E2', function () { EN[1].x = 12; EN[1].y = 9; update(); V.redraw(); });
     ctx.button('Reset', function () { EN.forEach(function (e, i) { e.x = START[i][0]; e.y = START[i][1]; e.seen = null; }); s.now = 0; update(); V.redraw(); });
   });
 

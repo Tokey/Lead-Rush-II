@@ -117,6 +117,15 @@ namespace LR2.Weapons
         [Tooltip("Left (support) hand offset on handguard in gun frame.")]
         public Vector3 leftGripOffset = new Vector3(0f, -0.036f, 0f);
 
+        [Header("Hold (B250)")]
+        [Tooltip("Added to the hip hold of the gun's Kinemation profile, metres (x right, y up, z forward). The demo holds the " +
+                 "AK-74N 7 cm lower than the AK-12, for its tall side scope.")]
+        public Vector3 holdOffset;
+
+        [Header("Recoil kick (B251)")]
+        [Tooltip("The kick of the gun in the hands and the climb of the aim per shot. Scripted runs use the older numbers above.")]
+        public RecoilKick recoilKick = RecoilKick.Rifle;
+
         public float SecondsBetweenShots => 60f / Mathf.Max(1f, rpm);
 
         public float DamageAtDistance(float meters)

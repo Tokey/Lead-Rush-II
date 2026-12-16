@@ -227,8 +227,18 @@ namespace LR2.World
             if (source == null)
                 return "FAIL Music.SourcePriority: missing source";
 
-            return CheckMusicSourceState(source.name, source.priority, source.bypassEffects,
+            return CheckMusicSourceState(source.name, source.priority, MusicEffectsOk(source),
                 source.bypassListenerEffects, source.bypassReverbZones);
+        }
+
+        /// <summary>
+        /// B211: a stem that carries LR2MusicWidth runs the music's own low-pass filter and stereo width on the source, which
+        /// bypassEffects would skip, so for those sources the flag is off. They have no other effect on them. Every other
+        /// music source must still bypass source effects.
+        /// </summary>
+        private static bool MusicEffectsOk(AudioSource source)
+        {
+            return source.bypassEffects || source.GetComponent<LR2.Audio.LR2MusicWidth>() != null;
         }
 
         public static string CheckMusicSourceState(string sourceName, int priority, bool bypassEffects,
@@ -253,7 +263,7 @@ namespace LR2.World
                     continue;
                 }
                 worstPriority = Mathf.Max(worstPriority, source.priority);
-                if (source.priority > MaxMusicPriority || !source.bypassEffects ||
+                if (source.priority > MaxMusicPriority || !MusicEffectsOk(source) ||
                     !source.bypassListenerEffects || !source.bypassReverbZones)
                     failures++;
             }
@@ -273,16 +283,18 @@ namespace LR2.World
         }
 
         public static string CheckAdsSpeedAndSyncState(string weaponName, float adsTime, float aimingSpeed,
-            float inGunMs, float inFovMs, float outGunMs, float outFovMs)
+            float inGunMs, float inFovMs, float outGunMs, float outFovMs, float longestFrameMs = 0f)
         {
-            float maxMs = adsTime * 1000f + 90f;
+            // The times are read once per frame: a frame longer than 33 ms makes them that much later than they are.
+            float slowFrame = Mathf.Clamp(longestFrameMs - 33f, 0f, 120f);
+            float maxMs = adsTime * 1000f + 90f + slowFrame, syncMs = 75f + slowFrame;
             float expectedSpeed = adsTime > 0.01f ? 1f / adsTime : 0f;
             bool speedOk = aimingSpeed >= 3.5f && Mathf.Abs(aimingSpeed - expectedSpeed) <= 0.1f;
             bool inOk = inGunMs > 0f && inGunMs <= maxMs && inFovMs > 0f && inFovMs <= maxMs;
             bool outOk = outGunMs > 0f && outGunMs <= maxMs && outFovMs > 0f && outFovMs <= maxMs;
-            bool syncOk = Mathf.Abs(inGunMs - inFovMs) <= 75f && Mathf.Abs(outGunMs - outFovMs) <= 75f;
+            bool syncOk = Mathf.Abs(inGunMs - inFovMs) <= syncMs && Mathf.Abs(outGunMs - outFovMs) <= syncMs;
             bool pass = speedOk && inOk && outOk && syncOk;
-            return $"{(pass ? "PASS" : "FAIL")} ADS.SpeedAndFovSync: gun={weaponName} adsTime={adsTime:0.00}s aimingSpeed={aimingSpeed:0.00}/s inGun={inGunMs:0}ms inFov={inFovMs:0}ms outGun={outGunMs:0}ms outFov={outFovMs:0}ms max={maxMs:0}ms";
+            return $"{(pass ? "PASS" : "FAIL")} ADS.SpeedAndFovSync: gun={weaponName} adsTime={adsTime:0.00}s aimingSpeed={aimingSpeed:0.00}/s inGun={inGunMs:0}ms inFov={inFovMs:0}ms outGun={outGunMs:0}ms outFov={outFovMs:0}ms max={maxMs:0}ms longestFrame={longestFrameMs:0}ms";
         }
 
         public static string CheckTracerVisibilityState(bool hasTracer, float width, float length, float speed,

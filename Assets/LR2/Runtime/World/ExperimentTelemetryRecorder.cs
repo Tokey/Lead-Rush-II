@@ -1351,6 +1351,14 @@ namespace LR2.World
             int recoilCountSnap = flushQueues.Recoils.Count;
             int targetCountSnap = flushQueues.Targets != null ? flushQueues.Targets.Count : 0;
             float measuredHz = durationS > 0.25f && actorsSnap.Count > 0 ? (tickCountSnap / (float)actorsSnap.Count) / durationS : _sampleHz;
+            float avgCpuMs = 0f, avgGpuMs = 0f, p99GpuMs = 0f;
+            var pft = FindAnyObjectByType<PerformanceFrameTelemetry>();
+            if (pft != null && pft.TryGetSummary(out _, out _, out _, out _, out float cAvg, out float gAvg, out float gP99, out _))
+            {
+                avgCpuMs = cAvg;
+                avgGpuMs = gAvg;
+                p99GpuMs = gP99;
+            }
             var poseSnap = PoseRecorder.Instance != null ? PoseRecorder.Instance.FinishForSave() : null;   // B212
 
             s_pendingWrite = Task.Run(() =>
@@ -1421,7 +1429,7 @@ namespace LR2.World
                                         sessNumId, runId, matchIdx, condTag, mapName, modeName, matchLabel, isAimLab, llmModeStr, blind, durationS,
                                         measuredHz, setMouseSens, setAdsMult, setFov, setInvertY,
                                         setBotDebugHudMode, setSpectatorViewMode, setRecordTelemetry,
-                                        minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, sessionLogPath,
+                                        minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, avgCpuMs, avgGpuMs, p99GpuMs, sessionLogPath,
                                         logCategory.ToString(), operatorRaw, inv);
 
                     _saveProgress = 1f;
@@ -1628,7 +1636,8 @@ namespace LR2.World
                                          float measuredHz, float mouseSens, float adsSensMult, float fovDeg, bool invertY,
                                          int botDebugHudMode, int spectatorViewMode, bool recordTelemetry,
                                          float minX, float maxX, float minZ, float maxZ,
-                                         int fCount, float fAvg, float fP95, float fP99, int slow33, string sessionLogPath,
+                                         int fCount, float fAvg, float fP95, float fP99, int slow33,
+                                         float avgCpuMs, float avgGpuMs, float p99GpuMs, string sessionLogPath,
                                          string logCategory, string operatorName, CultureInfo inv)
         {
             int alphaKills = 0, bravoKills = 0, hKills = 0, hDeaths = 0, hShots = 0, hHits = 0, hHs = 0;
@@ -1697,7 +1706,7 @@ namespace LR2.World
                 $"  \"inputSettings\": {{\"mouseSensitivity\": {mouseSens.ToString("0.###", inv)}, \"adsSensitivityMult\": {adsSensMult.ToString("0.###", inv)}, \"fov\": {fovDeg.ToString("0.#", inv)}, \"invertY\": {(invertY ? "true" : "false")}}},\n" +
                 $"  \"bounds\": {{\"minX\": {minX.ToString("0.0", inv)}, \"maxX\": {maxX.ToString("0.0", inv)}, \"minZ\": {minZ.ToString("0.0", inv)}, \"maxZ\": {maxZ.ToString("0.0", inv)}}},\n" +
                 aimLabJson +
-                $"  \"frameDelivery\": {{\"frameCount\": {fCount}, \"avgFrameMs\": {fAvg.ToString("0.000", inv)}, \"p95FrameMs\": {fP95.ToString("0.000", inv)}, \"p99FrameMs\": {fP99.ToString("0.000", inv)}, \"slowFrames33ms\": {slow33}}},\n" +
+                $"  \"frameDelivery\": {{\"frameCount\": {fCount}, \"avgFrameMs\": {fAvg.ToString("0.000", inv)}, \"p95FrameMs\": {fP95.ToString("0.000", inv)}, \"p99FrameMs\": {fP99.ToString("0.000", inv)}, \"slowFrames33ms\": {slow33}, \"avgCpuMs\": {avgCpuMs.ToString("0.000", inv)}, \"avgGpuMs\": {avgGpuMs.ToString("0.000", inv)}, \"p99GpuMs\": {p99GpuMs.ToString("0.000", inv)}}},\n" +
                 $"  \"counts\": {{\"ticks\": {nTicks}, \"events\": {nEvents}, \"flicks\": {nFlicks}, \"recoilShots\": {nRecoils}, \"targetTicks\": {nTargets}}}\n" +
                 "}";
             File.WriteAllText(metaPath, meta, new UTF8Encoding(false));

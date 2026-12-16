@@ -386,12 +386,18 @@ The third commit (`e39f220`) holds the Aim Lab fixes (`B223`) by `claude-opus-5-
 
 Later on 12-14, `claude-fable-5-2` ran HLI v3 `B228` (`v3i56` to `v3i76`; 5-run `v3i27` baseline mean 79.01, SD 4.39; newest run `v3i76` 76.65) and shipped Candidate P (`v3i74` 82.20, `v3i76` 76.65, mean 79.43) as `Data/Profiles/human_behavior_fit.json`. Gemini (`gemini-4-neon-xhigh` plan / `gemini-4-hydrogen-medium` edits) delivered the second `B223` Aim Lab batch (21/21 PASS in `RunDec7VerifyBatch`), `B229` (Clay v2 HTML pages), and `B230` (Clay-style plots, commit `5ce8d6d`).
 
+### 16. Sight-pivoted aiming, modelled sights, performance baseline, and token-saving coordination (2026-12-14 to 12-15)
+
+On 12-14 evening, `claude-fable-5-2` built `Lead_Rush_II_Explained.html` and cleaned root living docs (`B210`/`B231`, commits `dda0bee` and `3c7bc42`) alongside Gemini's 5 fact sheets, 19 secondary-doc cleanups (`B231`), and two verification rounds (`B210_hub_review_gemini_r1.md`, `B210_hub_review_gemini_r2.md`; `Tools/hub_check.py` 79/79 rides stamped, 0 errors, 0 overflow at 400 px). On 12-15, commit `929d9d3` landed BF6-style sight-pivoted aiming (`B233`, `SightPivotLayer`, `JumpViewDamper`, rigid bore-zeroed `WeaponLaser`), a thin modelled rear iron sight (`B246`, `LR2IronSightModel`, folding protruding gun sights across four rifles), the screen-pixel `LR2/ReflexDot` shader (`B234`, `6 px` dot at 1440p, `0.0 px` idle offset, `2.6 px` worst sight error across 135/136 passing phases), and `LR2PrefabRefresh` after discovering Unity's prefab cache held `ironSwingKeep = 0.12` instead of `0.04`. Four `claude-sonnet-5-5` reviewers audited drafts for `B211`, `B237`/`B242`, `B238`/`B244`, and `B243` (catching 2 blockers and 12 should-fix issues before `Assets/` integration at `14:06`).
+
+For performance (`B226` and `B236`), Gemini audited the 4-map `v3i76` HLI bench baseline (`Logs/LR2_HLI3_Tel_v3i76`: Saltworks `11.723 ms` avg / `86 Hz`, Deadsector `7.332 ms` / `136 Hz`, Foundry `7.362 ms` / `136 Hz`, TestRange `6.822 ms` / `147 Hz`), found `enableFrameTimingStats: 0` in `ProjectSettings/ProjectSettings.asset:160` zeroing `PerformanceFrameTelemetry` `cpuMs`/`gpuMs` and disabling adaptive DRS scaling in `UpscalerBackend.cs:248`, documented a four-step `B236` plan (`Docs/AI_Collaboration/specs/B236.md`), filed map-builder requests (`R38`), and built `Tools/b236_perf_bench.py` for 3-repeat A/B verification (bench runs queued behind Claude's Unity lock). To save tokens per the developer's 12-15 requests, Claude and Gemini re-split the queue (`B239` rounded buildings, `B241` gunfire realism, `B235` DMR plumbing, `B240` weapon audio, `R37`, ledgers, and docs to Gemini; FX/look check runs, DMR poses, and reviews to Claude).
+
 ## Who did what
 
 | Agent | Model | When | Main contributions |
 |---|---|---|---|
 | Claude Code | `claude-opus-5-5` | 11-16 11:19 to 11-17 13:02; 13:11 to 18:13; 23:01 to 11-20; 11-26 to 11-29; 12-10 to 12-14 | Builder-based project structure, Kinemation animation setup, full-body first person (retarget + eye lock), the HumanPose root cause, reload bridge, recoil/TTK, Hor+ FOV, tactical reload, camera shake, the board and its protocol, reviews; 11-26 to 11-29: QA of the 11-24 work, faster ADS, sight clearance (`B180`), killcam flinch (`B182`), the developer-fit analysis and design (`B183`); 12-10: took over every open task, review of the Dec 7-9 work (`D159`-`D177`, 17 fixed), HLI fairness (fair human ceiling, matched halves, run-to-run noise) and iter27-30, Dec 10 docs and push (`B203`-`B205`); 12-10 to 12-12: HLI v3 (`B206`, `v3i01`-`v3i27`), Replay Studio, `Pose_*.lr2p` (`B212`), `B213` lighting; 12-13 to 12-14: `B214` reskin, `B215` stuck spots, `B223` Aim Lab |
-| Claude Code | `claude-fable-5-1` / `claude-fable-5-2` | 12-13 to 12-14 | `B214`/`B215` wiring and verification, `B228` (`v3i56`-`v3i76` + Candidate P shipped), `B210` project explainer hub, `B231` doc audit |
+| Claude Code | `claude-fable-5-1` / `claude-fable-5-2` | 12-13 to 12-15 | `B214`/`B215` wiring and verification, `B228` (`v3i56`-`v3i76` + Candidate P shipped), `B210` project explainer hub, `B231` doc audit, `B233` sight pivot + jump/laser/countdown, `B246` rear iron sight, `B234` red dot/holo shader, `B211`/`B237`/`B238`/`B242`/`B243`/`B244` integration |
 | Antigravity | "argon" (`gemini-pro-orchestrator-g1-pro` + `gemini-flash-worker-agy`), some `gemini-4-hydrogen` | 11-16 23:44 to 11-17 12:32 | Night shift: new maps, clipping and destructible props, UI, notes for Claude (**328,626,002 exact tokens**) |
 | Antigravity | `claude-opus-5-5-high` / `medium` | 11-17 13:12 to 13:30, 22:28 to 22:51 | Bridge runs, map preview capture, a few hard tasks late in the evening (**18,664,990 exact tokens** combined) |
 | Antigravity | `gemini-4-hydrogen` / `hydrogen-high` | 11-17 13:30 to 11-18; 11-23 | Hit feedback, map fixes, README and pushes, QA bot, music, weather, loading screen, build-crash fix, quota fallback (**390,836,832 exact tokens** combined) |
@@ -399,11 +405,11 @@ Later on 12-14, `claude-fable-5-2` ran HLI v3 `B228` (`v3i56` to `v3i76`; 5-run 
 | Antigravity | `gemini-4-neon-xhigh` | 11-18 19:39–20:05; 11-23–11-24; 11-29–12-02 | SWAT mirror (`B137`), Volumetric Clouds, `Lead Rush II` rename, live Groq `M1–M8` study, `Skirmish`/`Experiments` lobby, telemetry `v3`/`v4` + `HLI`/`C2ST`, Bot debug HUD (`B181`, `B185`), Eye View parity (`B186`), `B183` bot fitting, `12-02` Copilot audit + `D157`/`D158` fixes + presentation/gameplay GIFs (**494,958,901 exact tokens**); 12-07 morning: `B195` (spectate/killcam parity, schema 5 telemetry, Aim Lab, sights, recoil; tokens not yet counted) |
 | Antigravity | `gemini-4-carbon-high` | 11-24 14:00–23:03; 12-02 03:23–04:57 | `11.24.26.2` (`G80`), `11.24.26.3` (`G81`: 6-optic selector, reload/pitch polish, rating slider), `12-02` Neon/Carbon audit (`B187`), voice guide (`B192`), `B66` ratings (`B193`), initial `B190`/`B191` handoffs (**102,492,051 exact tokens**) |
 | Antigravity | `gemini-4-hydrogen-xhigh` | 12-02 to 12-03 (`B195` spec); 12-07 | `B196`-`B199`: hit feedback and grenade indicator, human bot subtypes, 5-tier ladder, adaptive spectrum; the Turing test mode (`B202`); HLI iterations 1-21 (iter17 84.22%) (tokens not yet counted) |
-| Antigravity | `gemini-4-hydrogen-medium` | 12-13 to 12-14 (paired with `gemini-4-neon-xhigh` planner) | `B216` decals, `B218` countdown inspect, `B220` debris pool, `B226` performance governor, `B223` Aim Lab second batch, `B229` Clay v2 HTML pages, `B230` Clay-style plots, `B231` secondary docs |
+| Antigravity | `gemini-4-hydrogen-medium` | 12-13 to 12-15 (paired with `gemini-4-neon-xhigh` planner) | `B216` decals, `B218` countdown inspect, `B220` debris pool, `B226` performance governor, `B223` Aim Lab second batch, `B229` Clay v2 HTML pages, `B230` Clay-style plots, `B231` secondary docs, `B232` ledger/prompt backfill, `B236`/`B240` offline tooling + Stage A hooks, `B233`/`B246`/`B234` review, `B235`/`B239`/`B241` specs |
 | GitHub Copilot | `gpt-5.6-luna` | 11-17 23:12–11-18 02:40; 12-02 03:30–06:49 | Pain/death voices (`B12`), weapon laser (`B13`), specs (`B42–B60`), pose QA; resumed `12-02` for `B183 R35`, `B188` validator/docs, `B189` appendix, `B190` Spectate/v4, `B191` deck draft, `145` peer-B ratings (**80,727,124 SDK tokens** `12-02` + `30.55M` Nov est.) |
 | OpenAI Codex | `gpt-6` | 11-18 01:54 onwards | 4-agent token/limit telemetry (`B56`), independent known-bad QA assertions (`B57`), 390-leaf realism backlog (`B61`), pre-rated task difficulty rubric (`B66a`), heat-haze/laser/TDM/ADS-FOV fixes (`B67a`/`B68a`/`B69`/`B70`), Kinemation ADS / smoke / weapon-cadence tuning (`B87`/`B91`/`B107`), `D39` review catch |
 | OpenAI Codex | `gpt-6-luna` | 12-09 | HLI iterations 22-26 (best rerun iter23 80.89%), evaluation doc Section 9; its page-editing helper overwrote two HLI pages (`D159`); nothing committed |
-| Claude Code sub-agents | `claude-sonnet-5-5` | 12-11 | Read-only reviewers before each behaviour build (Turing 3, v3i19 2+1, v3i21 2+2+1) two code-map agents (sight raises, fight movement) and a three-agent docs pass for HLI v3 (`B206`); no edits |
+| Claude Code sub-agents | `claude-sonnet-5-5` | 12-11 to 12-15 | Read-only reviewers and research agents (Turing, v3i19-v3i21, `wf_531547ec-12c`, `wf_fdcb5f7e-e5e`, `wf_9df011eb-898`, `wf_07edca91-b9e`, `wf_d0093b79-98d`, `wf_0f6ab2f4-e42`, `wf_f2aecb87-3a3`, `wf_309cc59c-867`); no direct edits |
 
 ## Quality: which model produced what quality of work
 
@@ -417,7 +423,7 @@ another agent stopped it first.
 
 ### How tasks are rated
 
-Of the `323` task rows in [`data/tasks.csv`](data/tasks.csv), **`280`** are rated (the `43` rows from `2026-12-02 20:28` to `2026-12-12` wait for their peer ratings). A row is rated from its task request, system scope, and intended verification, and never by lines of code or which AI implemented it, using the [`B66` rubric](specs/B66_Task_Difficulty.md) modeled after the [ESEM 2026 coding-agent difficulty study](https://drops.dagstuhl.net/entities/document/10.4230/LIPIcs.ESEM.2026.3).
+Of the `373` task rows in [`data/tasks.csv`](data/tasks.csv) through `2026-12-15`, **`373`** are rated (`0` remain `unrated`). A row is rated from its task request, system scope, and intended verification, and never by lines of code or which AI implemented it, using the [`B66` rubric](specs/B66_Task_Difficulty.md) modeled after the [ESEM 2026 coding-agent difficulty study](https://drops.dagstuhl.net/entities/document/10.4230/LIPIcs.ESEM.2026.3).
 
 1. **Score three observable dimensions (`0`, `1`, or `2` points each = `0–6` total):**
 
@@ -431,18 +437,18 @@ Of the `323` task rows in [`data/tasks.csv`](data/tasks.csv), **`280`** are rate
 
 | Band | Score total | Completion credit multiplier | Rows in `tasks.csv` |
 |---|---:|---:|---:|
-| **Small** | `0–2` | `0.75x` | `24` |
-| **Standard** | `3–4` | `1.00x` | `130` |
-| **Hard** | `5–6` | `1.25x` | `126` |
+| **Small** | `0–2` | `0.75x` | `32` |
+| **Standard** | `3–4` | `1.00x` | `163` |
+| **Hard** | `5–6` | `1.25x` | `178` |
 | **Unrated (fallback)** | `—` | `1.00x` | `0` |
 
 Multipliers apply **only** to task-completion credit (`verified` and `ready-for-review`); bug catches, adopted suggestions, and defect penalties stay unweighted so the rubric never doubles up bug rewards.
 
-3. **How the votes and ledger coverage were collected (`280` rows in [`data/task_difficulty_reviews.csv`](data/task_difficulty_reviews.csv)):**
+3. **How the votes and ledger coverage were collected (`373` rows in [`data/task_difficulty_reviews.csv`](data/task_difficulty_reviews.csv)):**
 - Each row stores three peer columns (`A`, `B`, `C`), and the final difficulty band is the **median total** of those three votes.
 - The original `99` rows (`11-18`) were rated by three independent blind reviewers ignoring implementer and outcome.
-- For the expanded `181` rows (through `12-02`), [`data/gemini_difficulty_ratings.csv`](data/gemini_difficulty_ratings.csv) (`181` rows) plus deterministic title/board rules filled missing `A`/`C` columns, while Copilot independently supplied **`145` blind peer-B ratings** ([`data/copilot_difficulty_ratings.csv`](data/copilot_difficulty_ratings.csv)) merged as peer `B`. Across all `280` rows, `9` are pre-work (`pre-work-peer-consensus`), `250` are retrospective (`retrospective-peer-consensus`), and `21` are post-task backfill (`post`).
-- The bands are estimates of requested scope rather than actual hours or tokens spent, and not all `280` rows are three-human-reviewer ratings.
+- For the expanded `274` rows (through `12-15`), [`data/gemini_difficulty_ratings.csv`](data/gemini_difficulty_ratings.csv) (`274` rows) plus deterministic title/board rules filled missing `A`/`C` columns, while Copilot independently supplied **`145` blind peer-B ratings** ([`data/copilot_difficulty_ratings.csv`](data/copilot_difficulty_ratings.csv)) merged as peer `B` (`93` newest rows carry Gemini peer-A ratings awaiting peer B/C). Across all `373` rows, `13` are pre-work (`pre-work-peer-consensus`), `339` are retrospective (`retrospective-peer-consensus`), and `21` are post-task backfill (`post`).
+- The bands are estimates of requested scope rather than actual hours or tokens spent, and not all `373` rows are three-human-reviewer ratings.
 
 **Recorded evidence only.** Antigravity's local transcripts provide exact token totals; Claude, Copilot, and Codex client totals remain estimates. The repository does not record measured active work duration or exact context resets, so elapsed wall-clock spans are not converted into work hours.
 
@@ -469,9 +475,9 @@ Multipliers apply **only** to task-completion credit (`verified` and `ready-for-
 
 ### Why Claude's score is higher
 
-Claude's difficulty-adjusted score is **256.9**: `+49.0` task credit, `+239.0` bug finds, `+32.0` suggestions, and `-63.1` defect penalties. The 239 bug points come from 63 finds in other agents' work and 25 finds in Claude's own work. The suggestion points come from 10 adopted ideas and 2 pending ones.
+Claude's difficulty-adjusted score on `claude-opus-5-5` is **267.1** (`+51.25` task credit, `+249.0` bug finds, `+32.0` suggestions, and `-65.1` defect penalties; `claude-sonnet-5-5` adds **21.0** and `claude-fable-5-2` **2.7**). The 249.0 `claude-opus-5-5` bug points come from 65 finds in other agents' work and 27 finds in Claude's own work. The suggestion points come from 10 adopted ideas and 2 pending ones.
 
-That result mostly reflects the job Claude did and the score formula. Claude coordinated and reviewed the other work, and the formula gives bug finds and adopted suggestions more points than building a task. Claude also has 165 task rows; Copilot has 42 and Codex 20. After expanding board-ID ranges, Gemini Neon (`gemini-4-neon-xhigh` + `orchestrator-neon`) references 158 board items across 37 rows, while Claude has 214 across 165 rows. Those counts are still not comparable estimates of effort: task scope and review opportunities differ. This score is not a controlled test of which model writes better code.
+That result mostly reflects the job Claude did and the score formula. Claude coordinated and reviewed the other work, and the formula gives bug finds and adopted suggestions more points than building a task. Across all models through `2026-12-15`, Claude has 194 task rows (189 counted), Gemini has 117 (114 counted), Copilot has 42, and Codex has 20. After expanding board-ID ranges, Gemini Neon (`gemini-4-neon-xhigh` + `orchestrator-neon`) references 167 board items across 42 rows, while Claude Opus references 225 across 172 rows. Those counts are still not comparable estimates of effort: task scope and review opportunities differ. This score is not a controlled test of which model writes better code.
 
 **Neon has fewer points despite heavy use.** `gemini-4-neon-xhigh` logged **494,958,901 exact tokens across 25 task rows** and scored **19.9** (`orchestrator-neon` logged **99,571,136 tokens across 11 rows** and scored **5.8**). Together, the two Neon labels account for **594,530,037 exact tokens** and reference **157 board items in 36 rows**, so multi-part work was bundled into fewer ledger rows (`4.36x` items per row vs `1.38x` for Claude). The score rewards discrete tasks, bug finds, and suggestions with fixed weights; it does not count tokens, runtime hours, or live captures. This explains the lower point total without implying that Neon did less work or that its usage figure is inflated.
 
@@ -480,60 +486,68 @@ That result mostly reflects the job Claude did and the score formula. Claude coo
   <img alt="Score breakdown by task credit, bug finds, suggestions, and defect penalties" src="figures/score_breakdown_by_component_light.png">
 </picture>
 
-### Full score summary & component breakdown (ledgers to `2026-12-12`)
+### Full score summary & component breakdown (ledgers to `2026-12-15`)
 
 <!-- generated by analysis/analyze.py from data/*.csv -->
 | Agent / model | Raw score | Difficulty-adjusted score | Task rows (counted / pending / reopened) | Peer-rated tasks (retro / pre-work) | Weighted task credit | Bugs found (others / own) | Suggestions (adopted / pending) | Escaped defects, weighted (count) | Escaped per 10 tasks | Review defects in owned work | Pre-push defects in owned work |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Claude · claude-opus-5-5 | 253.4 | **256.9** | 164 / 0 / 0 | 130 (113 / 0) | 49.00 | 63 / 25 | 10 / 2 | 21.8 (28.0) | 1.3 | 23.0 | 8.0 |
+| Claude · claude-opus-5-5 | 263.4 | **267.1** | 172 / 0 / 0 | 172 (155 / 0) | 51.25 | 65 / 27 | 10 / 2 | 21.8 (28.0) | 1.3 | 27.0 | 8.0 |
+| Gemini · gemini-4-neon-xhigh | 42.0 | **44.9** | 31 / 2 / 0 | 31 (18 / 9) | 25.38 | 11 / 0 | 0 / 0 | 2.0 (2.0) | 0.6 | 19.0 | 0 |
 | Copilot · gpt-5.6-luna | 35.5 | **34.8** | 42 / 0 / 3 | 42 (42 / 0) | 24.75 | 6 / 0 | 0 / 0 | 2.0 (2.0) | 0.5 | 8.0 | 0 |
 | Codex · gpt-6 | 21.0 | **21.5** | 19 / 0 / 2 | 19 (19 / 0) | 10.50 | 4 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 2.0 | 0 |
-| Gemini · gemini-4-neon-xhigh | 15.0 | **18.4** | 26 / 0 / 0 | 25 (12 / 9) | 20.88 | 3 / 0 | 0 / 0 | 1.0 (1.0) | 0.4 | 19.0 | 0 |
+| Claude · claude-sonnet-5-5 | 21.0 | **21.0** | 6 / 0 / 0 | 6 (6 / 0) | 5.00 | 4 / 2 | 0 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
 | Gemini · gemini-4-hydrogen-high | 14.0 | **14.6** | 10 / 0 / 0 | 10 (10 / 0) | 5.12 | 0 / 6 | 0 / 0 | 0.0 (0) | 0.0 | 5.0 | 0 |
 | Gemini · orchestrator-neon | 4.0 | **5.8** | 11 / 0 / 0 | 11 (11 / 0) | 8.75 | 2 / 0 | 0 / 0 | 4.0 (4.0) | 3.6 | 2.0 | 0 |
+| Gemini · gemini-4-hydrogen-medium | 5.0 | **5.0** | 14 / 0 / 0 | 14 (14 / 0) | 8.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 4.0 | 1.0 |
 | Gemini · claude-opus-5-5-high | 3.0 | **3.0** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 1 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
+| Claude · claude-fable-5-2 | 2.3 | **2.7** | 10 / 5 / 0 | 10 (10 / 0) | 4.88 | 0 / 2 | 0 / 0 | 0.6 (1.0) | 0.6 | 10.0 | 0 |
 | Gemini · gemini-4-hydrogen | 0.5 | **2.6** | 31 / 1 / 0 | 31 (31 / 0) | 14.62 | 1 / 0 | 0 / 0 | 5.5 (8.0) | 1.8 | 8.0 | 0 |
-| Claude · claude-sonnet-5-5 | 1.0 | **1.0** | 1 / 0 / 0 | 0 (0 / 0) | 1.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
 | Gemini · argon/hydrogen | 0.0 | **0.0** | 1 / 0 / 0 | 1 (1 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
-| Codex · gpt-6-luna | -0.5 | **-0.5** | 1 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 1.0 | 0 |
+| Claude · claude-fable-5-1 | 0.0 | **0.0** | 1 / 0 / 0 | 1 (1 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 0 | 0 |
+| Codex · gpt-6-luna | -0.5 | **-0.5** | 1 / 0 / 0 | 1 (1 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 1.0 | 0 |
 | unknown · unknown | -0.5 | **-0.5** | 0 / 0 / 0 | 0 (0 / 0) | 0.00 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 1.0 | 0 |
 | Gemini · gemini-4-carbon-high | -3.9 | **-3.4** | 7 / 0 / 0 | 7 (7 / 0) | 5.50 | 0 / 0 | 0 / 0 | 3.2 (4.0) | 4.6 | 5.0 | 0 |
 | Gemini · argon | -4.4 | **-4.2** | 3 / 0 / 0 | 3 (3 / 0) | 1.25 | 0 / 1 | 1 / 0 | 4.2 (5.0) | 14.0 | 2.0 | 1.0 |
-| Gemini · gemini-4-hydrogen-xhigh | -6.0 | **-6.0** | 6 / 0 / 0 | 0 (0 / 0) | 0.50 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 13.0 | 0 |
+| Gemini · gemini-4-hydrogen-xhigh | -6.0 | **-5.9** | 6 / 0 / 0 | 6 (6 / 0) | 0.62 | 0 / 0 | 0 / 0 | 0.0 (0) | 0.0 | 13.0 | 0 |
 
 **Component totals** ([`figures/score_breakdown.md`](figures/score_breakdown.md)):
 
 | Agent / model | Task credit (+) | Bug catches (+) | Suggestions (+) | Defect penalties (-) | Net adjusted score |
 |---|---:|---:|---:|---:|---:|
-| Claude · claude-opus-5-5 | +49.00 | +239.0 | +32.0 | -63.1 | **256.9** |
+| Claude · claude-opus-5-5 | +51.25 | +249.0 | +32.0 | -65.1 | **267.1** |
+| Gemini · gemini-4-neon-xhigh | +25.38 | +33.0 | +0.0 | -13.5 | **44.9** |
 | Copilot · gpt-5.6-luna | +24.75 | +18.0 | +0.0 | -8.0 | **34.8** |
 | Codex · gpt-6 | +10.50 | +12.0 | +0.0 | -1.0 | **21.5** |
-| Gemini · gemini-4-neon-xhigh | +20.88 | +9.0 | +0.0 | -11.5 | **18.4** |
+| Claude · claude-sonnet-5-5 | +5.00 | +16.0 | +0.0 | -0.0 | **21.0** |
 | Gemini · gemini-4-hydrogen-high | +5.12 | +12.0 | +0.0 | -2.5 | **14.6** |
 | Gemini · orchestrator-neon | +8.75 | +6.0 | +0.0 | -9.0 | **5.8** |
+| Gemini · gemini-4-hydrogen-medium | +8.00 | +0.0 | +0.0 | -3.0 | **5.0** |
 | Gemini · claude-opus-5-5-high | +0.00 | +0.0 | +3.0 | -0.0 | **3.0** |
+| Claude · claude-fable-5-2 | +4.88 | +4.0 | +0.0 | -6.2 | **2.7** |
 | Gemini · gemini-4-hydrogen | +14.62 | +3.0 | +0.0 | -15.0 | **2.6** |
-| Claude · claude-sonnet-5-5 | +1.00 | +0.0 | +0.0 | -0.0 | **1.0** |
 | Gemini · argon/hydrogen | +0.00 | +0.0 | +0.0 | -0.0 | **0.0** |
+| Claude · claude-fable-5-1 | +0.00 | +0.0 | +0.0 | -0.0 | **0.0** |
 | Codex · gpt-6-luna | +0.00 | +0.0 | +0.0 | -0.5 | **-0.5** |
 | unknown · unknown | +0.00 | +0.0 | +0.0 | -0.5 | **-0.5** |
 | Gemini · gemini-4-carbon-high | +5.50 | +0.0 | +0.0 | -8.9 | **-3.4** |
 | Gemini · argon | +1.25 | +2.0 | +3.0 | -10.4 | **-4.2** |
-| Gemini · gemini-4-hydrogen-xhigh | +0.50 | +0.0 | +0.0 | -6.5 | **-6.0** |
+| Gemini · gemini-4-hydrogen-xhigh | +0.62 | +0.0 | +0.0 | -6.5 | **-5.9** |
 
 **Task bundling by model family** ([`figures/family_summary.md`](figures/family_summary.md)):
 
 | Model family | Counted task rows | Board items referenced | Items / row | Verified rows | Peer-rated rows |
 |---|---:|---:|---:|---:|---:|
-| Claude (claude-opus-5-5) | 165 | 214 | 1.30x | 30 | 130 |
-| Gemini Neon (xhigh + orch) | 37 | 158 | 4.27x | 22 | 36 |
-| Gemini Hydrogen (all tiers) | 47 | 84 | 1.79x | 0 | 41 |
+| Claude Opus (5-5) | 172 | 225 | 1.31x | 31 | 172 |
+| Gemini Neon (xhigh + orch) | 42 | 167 | 3.98x | 27 | 42 |
+| Gemini Hydrogen (all tiers) | 61 | 103 | 1.69x | 6 | 61 |
 | Copilot (gpt-5.6-luna) | 42 | 84 | 2.00x | 18 | 42 |
-| Codex (gpt-6) | 20 | 21 | 1.05x | 3 | 19 |
+| Claude Sonnet (5-5) | 6 | 23 | 3.83x | 5 | 6 |
+| Codex (gpt-6) | 20 | 21 | 1.05x | 3 | 20 |
+| Claude Fable (5-1 + 5-2) | 11 | 16 | 1.45x | 4 | 11 |
 | Gemini Carbon (high) | 7 | 15 | 2.14x | 5 | 7 |
 | Gemini Argon (g1-pro / mix) | 4 | 4 | 1.00x | 1 | 4 |
 
-The tables are regenerated from `data/*.csv` into [`figures/summary.md`](figures/summary.md), [`figures/score_breakdown.md`](figures/score_breakdown.md), and [`figures/family_summary.md`](figures/family_summary.md) (last run `2026-12-14`, ledgers to `2026-12-12`), with single-owner defect attribution, confidence-weighted earlier reconstructions, and small-sample caveats preserved.
+The tables are regenerated from `data/*.csv` into [`figures/summary.md`](figures/summary.md), [`figures/score_breakdown.md`](figures/score_breakdown.md), and [`figures/family_summary.md`](figures/family_summary.md) (last run `2026-12-15`, ledgers to `2026-12-15 14:15`), with single-owner defect attribution, confidence-weighted earlier reconstructions, and small-sample caveats preserved.
 
 ### Fair comparison: unbundled & equal rules
 
@@ -550,23 +564,25 @@ When judging models side-by-side instead of role incentives, however, four ledge
 
 | Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Claude | 136 | 16 | +135.8 | +96.4 | -63.1 | **169.1** | +72.6 | +0.53 | 1.60 |
-| Gemini | 157 | 8 | +167.6 | +24.4 | -54.8 | **137.2** | +112.8 | +0.72 | 1.14 |
+| Claude | 192 | 26 | +200.6 | +137.2 | -71.3 | **266.4** | +129.3 | +0.67 | 1.17 |
+| Gemini | 184 | 12 | +194.3 | +35.9 | -68.8 | **161.4** | +125.5 | +0.68 | 1.03 |
 | Copilot | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
-| Codex | 20 | 0 | +15.1 | +4.0 | -1.0 | **18.1** | +14.1 | +0.70 | 0.00 |
+| Codex | 21 | 0 | +15.6 | +4.0 | -1.5 | **18.1** | +14.1 | +0.67 | 0.00 |
 
 **By Model Family** ([`figures/unbundled_fair_summary.md`](figures/unbundled_fair_summary.md)):
 
 | Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Claude (`claude-opus-5-5`) | 136 | 16 | +135.8 | +96.4 | -63.1 | **169.1** | +72.6 | +0.53 | 1.60 |
-| Gemini Neon (`xhigh + orch`) | 75 | 5 | +87.9 | +11.2 | -18.0 | **81.2** | +69.9 | +0.93 | 0.67 |
-| Gemini Hydrogen (all tiers) | 63 | 3 | +57.9 | +10.1 | -17.5 | **50.6** | +40.4 | +0.64 | 0.87 |
-| Copilot (`gpt-5.6-luna`) | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
-| Codex (`gpt-6`) | 20 | 0 | +15.1 | +4.0 | -1.0 | **18.1** | +14.1 | +0.70 | 0.00 |
-| Gemini Carbon (`high`) | 15 | 0 | +16.8 | +0.0 | -8.9 | **7.8** | +7.8 | +0.52 | 2.13 |
-| Gemini Bridge (`Opus high + medium`) | 0 | 0 | +0.0 | +1.0 | -0.0 | **1.0** | +0.0 | +0.00 | 0.00 |
-| Gemini Argon (`g1-pro / mix`) | 4 | 0 | +5.0 | +2.0 | -10.4 | **-3.4** | -5.4 | -1.35 | 10.50 |
+| Claude Opus (5-5) | 179 | 19 | +186.8 | +122.2 | -65.1 | **243.8** | +121.6 | +0.68 | 1.22 |
+| Gemini Neon (xhigh + orch) | 77 | 9 | +89.9 | +22.8 | -22.5 | **90.2** | +67.4 | +0.88 | 0.78 |
+| Gemini Hydrogen (all tiers) | 88 | 3 | +82.6 | +10.1 | -27.0 | **65.8** | +55.6 | +0.63 | 0.62 |
+| Copilot (gpt-5.6-luna) | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
+| Codex (gpt-6) | 21 | 0 | +15.6 | +4.0 | -1.5 | **18.1** | +14.1 | +0.67 | 0.00 |
+| Claude Sonnet (5-5) | 1 | 5 | +0.8 | +11.0 | -0.0 | **11.8** | +0.8 | +0.75 | 0.00 |
+| Claude Fable (5-1 + 5-2) | 12 | 2 | +13.1 | +4.0 | -6.2 | **10.9** | +6.9 | +0.57 | 0.50 |
+| Gemini Carbon (high) | 15 | 0 | +16.8 | +0.0 | -8.9 | **7.8** | +7.8 | +0.52 | 2.13 |
+| Gemini Bridge (Opus high + medium) | 0 | 0 | +0.0 | +1.0 | -0.0 | **1.0** | +0.0 | +0.00 | 0.00 |
+| Gemini Argon (g1-pro / mix) | 4 | 0 | +5.0 | +2.0 | -10.4 | **-3.4** | -5.4 | -1.35 | 10.50 |
 
 ### Score-integrity check
 
@@ -625,35 +641,35 @@ The Antigravity audit read **15 local transcript logs** and found **1,435,149,91
 | Gemini | `claude-opus-5-5-medium` | Exact session log | Gemini Antigravity Bridge Runs (Nov 17-18, medium) | 1 | 546,318 | 10,261 | **556,579** | 556,579 | Exact Antigravity transcript API logs (1 session, 1 call) |
 | Groq Runtime | `openai/gpt-oss-20b` | Exact API log | Runtime LLM Matches (M1-M8 + C3) | 35 | 20,382 | 18,023 | **38,405** | 1,097 | Exact sum across 32 HTTP 200 replies in M1-M8 (35,440 tok) + 3 HTTP 200 replies in 20 Hz C3_LlmReg (2,965 tok) |
 
-The table is generated into [`figures/token_summary.md`](figures/token_summary.md), [`data/token_estimates.csv`](data/token_estimates.csv), and [`data/antigravity_usage.csv`](data/antigravity_usage.csv). [`PROMPTS.md`](PROMPTS.md) archives **351 developer prompts (`361` total archive sections `P001–P361`)** plus agent-to-agent handoffs.
+The table is generated into [`figures/token_summary.md`](figures/token_summary.md), [`data/token_estimates.csv`](data/token_estimates.csv), and [`data/antigravity_usage.csv`](data/antigravity_usage.csv). [`PROMPTS.md`](PROMPTS.md) archives **600 developer prompts (`610` total archive sections `P001–P610` through `2026-12-15`)** plus agent-to-agent handoffs.
 
-The task ledger now has **323 rows** to `2026-12-12 16:43` (`126` delivered, `102` ready for review, `79` verified, `7` partial, `5` reopened, `4` in other states) and **43 unrated rows**. The work of `2026-12-13` and `2026-12-14` is on the board and not yet in the ledger. The live Groq experiment and its limits are in [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md), and bot behavior and measurement details live in [`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md), [`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md), [`LOGGING_AND_TELEMETRY.md`](../LOGGING_AND_TELEMETRY.md), [`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md), and [`llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html).
+The task ledger now has **373 rows** to `2026-12-15 14:15` (`142` delivered, `107` ready for review, `100` verified, `8` partial, `5` reopened, `11` open/in-progress/other) and **0 unrated rows**. The live Groq experiment and its limits are in [`LLM_BOT_STUDY.md`](LLM_BOT_STUDY.md), and bot behavior and measurement details live in [`HUMAN_LIKENESS_EVALUATION.md`](../Research/HUMAN_LIKENESS_EVALUATION.md), [`DATA_COLUMNS.md`](../Research/DATA_COLUMNS.md), [`LOGGING_AND_TELEMETRY.md`](../LOGGING_AND_TELEMETRY.md), [`LLM_BOT_IMPLEMENTATION.md`](../Guides/LLM_BOT_IMPLEMENTATION.md), and [`llm-architecture.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Bot/llm-architecture.html).
 
 ## Complete Task Log with Source (`tasks.csv` - Latest Entries)
 
-Every recorded task in [data/tasks.csv](data/tasks.csv) carries an explicit `source` column tracing which user prompt, board directive, review artifact, or code commit originated it. The log is regenerated automatically into [figures/tasks_log.md](figures/tasks_log.md) by `analysis/analyze.py` (the 18 most recent rows, through `2026-12-12`, are below; the 305 earlier rows stay in the full log):
+Every recorded task in [data/tasks.csv](data/tasks.csv) carries an explicit `source` column tracing which user prompt, board directive, review artifact, or code commit originated it. The log is regenerated automatically into [figures/tasks_log.md](figures/tasks_log.md) by `analysis/analyze.py` (the 18 most recent rows, through `2026-12-15`, are below; the 355 earlier rows stay in the full log):
 
 | ID | When (ET) | Agent · Model | Board | Kind | Outcome | Task | Source (Prompt / Board / Evidence) |
 |---|---|---|---|---|---|---|---|
-| `C165` | 2026-12-12 16:43 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Heard-only Engage look skip code knobs (patch B from workflow wf_696a5056-0b5), build 12.12.26.12; candidate G 74.79/82.75, rejected | board log 12-12 16:43; bench build 12.12.26.12 |
-| `C164` | 2026-12-12 16:21 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Walking-turn source study and real-sprint pan pacing patch (workflow wf_696a5056-0b5, designer + reviewer on claude-opus-5-5), build 12.12.26.11; candidate F 75.95/81.83, best pooled AUC 0.858, rejected | board log 12-12 16:21; bench build 12.12.26.11 |
-| `C163` | 2026-12-12 15:40 | Claude · `claude-opus-5-5` | B206 | tune | delivered | w90 fast-turn tail source analysis (workflow wf_393d077b-56e, analyst + verifier on claude-opus-5-5): walking pan count, not speed; candidate E (walking pan gaps, profile only) 73.92/80.00, rejected | board log 12-12 15:40; bench build 12.12.26.10 |
-| `C162` | 2026-12-12 15:01 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Sprint turn-speed design (workflow wf_206e0e04-b49, designer + verifier on claude-opus-5-5), sprint-only main sequence and pan step code knobs, build 12.12.26.10; candidate D 82.59/79.38, rejected (w90 tail grew) | board log 12-12 15:01; bench build 12.12.26.10 |
-| `C161` | 2026-12-12 14:20 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Candidate C (fire + key knobs) benched twice: 74.61/81.02, rejected; pooled AUC per family | board log 12-12 14:20; bench build 12.12.26.9 |
-| `C160` | 2026-12-12 14:00 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Fire-gap analysis (workflow wf_669db6e7-315, fire analyst on claude-opus-5-5; 3 agents lost to the usage limit), far fire gate and lost-sight fire code knobs with one-agent review wf_ed28af86-886, build 12.12.26.9; candidate B 86.95/78.78; pooled family AUCs and detector study | board log 12-12 14:00; bench build 12.12.26.9 |
-| `C159` | 2026-12-12 09:28 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Candidate A benched twice (v3i36 73.70, v3i37 80.85): mean 77.3 below the v3i27 baseline 84.3, rejected; fire share loss from fewer re-contacts | board log 12-12 09:28; bench build 12.12.26.8 |
-| `C158` | 2026-12-12 09:09 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Tremor-tail workflow wf_f8289ef8-b55 (2 agents on claude-opus-5-5; the verifier rejected the Fitts-stretch proposal) and baseline v3i35 (v3i27 profile on build 12.12.26.8: 82.65, profile mean 84.3); two-run rule for candidates | board log 12-12 09:09; bench build 12.12.26.8 |
-| `C157` | 2026-12-12 08:50 | Claude · `claude-opus-5-5` | B206 | tune | delivered | v3i34 (close tremor knobs off, far kept, sprint peak 0.78): TOKEY FIT 76.74; per-run tremor by range and target speed vs the player; fast-target tail identified | board log 12-12 08:50; bench build 12.12.26.8 |
-| `C156` | 2026-12-12 08:40 | Claude · `claude-opus-5-5` | B206 | tune | delivered | v3i33: E_tremor gate study + verified knob patch and diff review (workflow wf_ee52c04e-59a, 4 agents on claude-opus-5-5); code knobs for tremor by range, strip-strafe at the current keep, sprint pan peak; bench build 12.12.26.8; TOKEY FIT 77.64 (far tremor fixed, close backfired) | board log 12-12 08:40; bench build 12.12.26.8 |
-| `C155` | 2026-12-12 08:22 | Claude · `claude-opus-5-5` | B206 | tune | delivered | v3i32 from a 5-agent attribution workflow (wf_a1a621c0-aaa on claude-opus-5-5: fire, turn speed and keys analysts, planner, adversarial verifier): sprint hold off again, strip-strafe 0.8; TOKEY FIT 81.58, medians closest to the player; gate analysis finds E_tremor per-segment spread | board log 12-12 08:22; bench build 12.12.26.7 |
-| `C154` | 2026-12-12 08:05 | Claude · `claude-opus-5-5` | B206 | tune | delivered | v3i30 replicate (76.07) exposed machine load: v3i29/v3i30 sampled at 35-70 Hz (frame-time probe, prefs and GPU checks), rows marked confounded; clean rerun v3i31 81.09; frame-rate guard (-MinSampleHz) in run_hli3_iteration.ps1 | board log 12-12 08:05; bench build 12.12.26.7 |
-| `C153` | 2026-12-12 07:40 | Claude · `claude-opus-5-5` | B206 | tune | delivered | v3i29 code knobs (lost-sight key mix, sprint hold after a loss, sight-raise settle, far noise, scan jitter and step knobs; designed in workflow wf_4e1c4a18-a45 and diff-reviewed in wf_619dc7c8-293, both on claude-opus-5-5; turn-speed map from wf_441ab085-b8c on claude-sonnet-5-5), bench build 12.12.26.7: TOKEY FIT 85.23 (segments 95.9, AUC 0.802), replicate pending | board log 12-12 07:40; bench build 12.12.26.7 |
-| `C152` | 2026-12-12 07:02 | Claude · `claude-opus-5-5` | B206 | release | delivered | v3i28 replicate of v3i27 (82.96, mean 85.2) and ship: profile v3i27, TOKEYFIT_v3i27 recordings, play build 12.12.26.6 with smoke test and a DXR frame-cost check (40 vs 85 fps on Saltworks) | board log 12-12 07:02; play build 12.12.26.6 |
-| `C151` | 2026-12-12 05:23 | Claude · `claude-opus-5-5` | B206 | tune | delivered | v3i27 from a 4-agent detector-gap map (keys, tracking, sprint look; workflow wf_441ab085-b8c by claude-sonnet-5-5, two agents lost to the usage limit, critic done inline): ten profile settings, TOKEY FIT 87.39 (segments 96.0, AUC 0.768), replicate pending | board log 12-12 05:23; bench build 12.12.26.5 |
-| `C150` | 2026-12-12 00:58 | Claude · `claude-opus-5-5` | B206 | tune | delivered | Detector study (what the HLI v3 classifier reads: no single tell, all 19 main window features matched gives AUC 0.70) and fire study tools; v3i26 fire settings (reloads in view, walk-off pause, trigger release): TOKEY FIT 78.77, fire share half way to the player | board log 12-12 00:58; bench build 12.12.26.5 |
-| `C148` | 2026-12-12 00:41 | Claude · `claude-opus-5-5` | B212 | fix | delivered | Turing replay animations: lossless compact pose log (.lr2p, every transform at 60 Hz, delta + shuffle + Deflate + CRC, ~1 KB per soldier-frame), Replay Studio poses from it, reader tool and -lr2ReplayCheck; reviews w6sht0wwi and wyazn9lbl by claude-sonnet-5-5, map wfaxzvc99 | board log 12-12; builds 12.12.26.1-.5 |
-| `C149` | 2026-12-12 00:41 | Claude · `claude-opus-5-5` | B213 | feature | delivered | Lighting revamp: 4 CC0 HDRIs aligned to the sun with sky lux from the sun, storm sky over HDRI, ray-traced or screen-space GI/reflections/AO/sun shadows by tier, settings rows, graphics CLI pins and lighting shots on all 4 maps; HLI bench pinned to old lighting | board log 12-12; builds 12.12.26.1-.5 |
-| earlier rows | `2026-11-16` to `2026-12-11` | All 4 agents | `P1` to `P5`, `B1` to `B206` | mixed | archived | All **305** earlier rows are in [`figures/tasks_log.md`](figures/tasks_log.md), with their sources. | [`data/tasks.csv`](data/tasks.csv) |
+| `G116` | 2026-12-15 14:15 | Gemini · `gemini-4-hydrogen-medium` | B232 | docs | ready-for-review | Backfilled verbatim prompt archive (P362-P610 through 12-15), Dec 15 ledger/defect rows, How AI built this README, and Hub source AI/perf/timeline updates | board log 12-15 14:15; R39 |
+| `G115` | 2026-12-15 14:07 | Gemini · `gemini-4-hydrogen-medium` | B235/B239/B241 | docs | ready-for-review | Drafted Rule 13 specs B235.md, B239.md, and B241.md from research maps to save tokens during Claude's Unity lock | board log 12-15 14:07 |
+| `G114` | 2026-12-15 14:07 | Gemini · `gemini-4-neon-xhigh` | B233/B246/B234 | review | verified | Independent code review of commit 929d9d3 (specs/B233_B246_B234_review_gemini.md: PASS, 1 medium localPosition catch, NO on LR2PrefabRefresh in LR2SmokeTest) | board log 12-15 14:07 & 14:10 |
+| `C194` | 2026-12-15 14:06 | Claude · `claude-fable-5-2` | B211/B237/B238/B242/B243/B244 | feature | in-progress | Applied reviewed UI, music, weapon-FX, and graphics drafts to Assets/ (0 errors) and launched FX builder and visible audit runs | board log 12-15 14:06 & 14:10 |
+| `G113` | 2026-12-15 05:30 | Gemini · `gemini-4-hydrogen-medium` | B240/B236 | tooling | ready-for-review | Built audio_weapon_audit.py, audio_weapon_repair.py, b236_perf_bench.py, and B240 Stage A runtime hooks and QA checks (0 errors) | board log 12-15 04:50 & 05:30 |
+| `C193` | 2026-12-15 06:16 | Claude · `claude-sonnet-5-5` | B211/B237/B238/B242/B243/B244 | review | verified | Four-agent read-only review wf_309cc59c-867 of UI, music, weapon-FX, and graphics shadow drafts catching 2 blockers and 12 should-fix issues | board log 12-15 06:16 |
+| `C192` | 2026-12-15 06:16 | Claude · `claude-fable-5-2` | B233/B246/B234 | feature | ready-for-review | Commit 929d9d3: sight-pivoted aiming (B233), JumpViewDamper, physical WeaponLaser, modelled rear iron sight (B246), LR2/ReflexDot shader (B234), and LR2PrefabRefresh | commit 929d9d3; board log 12-15 05:50 & 06:16 |
+| `C191` | 2026-12-15 04:35 | Claude · `claude-fable-5-2` | B244 | feature | in-progress | Capture the Flag graphics update: flag visuals, zone marking, and capture feedback | board log 12-15 04:35 & 14:06 |
+| `G112` | 2026-12-15 04:27 | Gemini · `gemini-4-neon-xhigh` | B240 | fix | open | Weapon audio defects (B240, delegated by Claude 12-15 04:27) | board log 12-15 04:27 |
+| `G111` | 2026-12-15 04:27 | Gemini · `gemini-4-neon-xhigh` | B236 | optimize | open | Performance improvement techniques (B236, delegated by Claude 12-15 04:27) | board log 12-15 04:27 |
+| `G110` | 2026-12-15 04:33 | Gemini · `gemini-4-hydrogen-medium` | B232 | docs | ready-for-review | Ledger backfill for 12-13 through 12-15 (B214-B243, defects D178-D195, open + new B66 difficulty ratings, analyze.py regenerated) | board log 12-15 04:33 |
+| `G109` | 2026-12-15 04:33 | Gemini · `gemini-4-neon-xhigh` | B210/B231 | review | verified | Independent Round 2 verification of 3c7bc42 (specs/B210_hub_review_gemini_r2.md, hub_check.py 79/79 stamped, B210/B231 verified) | board log 12-15 04:33; specs/B210_hub_review_gemini_r2.md |
+| `G108` | 2026-12-14 19:51 | Gemini · `gemini-4-neon-xhigh` | B210/B231 | review | verified | Independent Round 1 review of dda0bee (specs/B210_hub_review_gemini_r1.md, hub_check.py PASS; 27 findings fixed in 3c7bc42) | board log 12-14 19:51; commit 3c7bc42 |
+| `G107` | 2026-12-14 17:22 | Gemini · `gemini-4-neon-xhigh` | B210 | docs | verified | B210 bots fact sheet (specs/B210_facts_bots.md) and extra B231 stale-doc catches | board log 12-14 17:12 & 17:22; commit dda0bee |
+| `G106` | 2026-12-14 17:13 | Gemini · `gemini-4-hydrogen-medium` | B231 | docs | verified | B231 read-only audit (specs/B231_audit_gemini.md) and stale-info cleanup across 19 secondary docs | board log 12-14 17:10-17:13; commit dda0bee |
+| `G105` | 2026-12-14 17:06 | Gemini · `gemini-4-hydrogen-medium` | B210 | docs | verified | Five B210 verified fact sheets + archive banners on 7 older HTML pages + claude.ai/artifact/ link cleanup | board log 12-14 17:04-17:13; commit dda0bee |
+| `G104` | 2026-12-14 13:28 | Gemini · `gemini-4-hydrogen-medium` | B230 | docs | verified | Redid all 10 plot scripts in Clay figure style (Tools/clay_style.py) + B208 fixes + HLI v3 doc corrections | board log 12-14 13:28 & 15:52/15:59; commits 120556b, 5ce8d6d |
+| `G103` | 2026-12-14 13:28 | Gemini · `gemini-4-hydrogen-medium` | B229 | docs | verified | Clay v2 wording pass on 8 source HTML pages + mirrors + Tools/build_presentation.py (clay_docs_check.py verified) | board log 12-14 13:28 & 15:59; commit 5ce8d6d |
+| earlier rows | `2026-11-16` to `2026-12-14` | All 4 agents | `P1` to `P5`, `B1` to `B230` | mixed | archived | All **355** earlier rows are in [`figures/tasks_log.md`](figures/tasks_log.md), with their sources. | [`data/tasks.csv`](data/tasks.csv) |
 
 As a take-away from multi-agent token behavior, parallel fan-outs of 8–9 sub-agents quickly exhausted Claude Code's rolling window (`18:13`, `23:14`), whereas **single-stream compaction + Plan/Execute separation** (`Antigravity`) and **targeted file/diff review + R8 gate batching** (`Copilot` / `Codex`) sustained continuous multi-hour throughput when handoffs stayed serialized in `AGENT_COORDINATION.md`.
 
@@ -676,7 +692,7 @@ The board changed three times: v1 (no review), v2 (names by tool, model and caus
 |---|---|---|---|---|---|
 | v1: before 11-17 23:25 | 23 | 15.0 | 6.5 | 1 | 0.4 |
 | v2: 11-17 23:25 to 11-18 00:05 | 15 | 2.0 | 1.3 | 8 | 5.3 |
-| v3: after 11-18 00:05 | 241 | 34.1 | 1.4 | 83 | 3.4 |
+| v3: after 11-18 00:05 | 327 | 36.9 | 1.1 | 122 | 3.7 |
 
 The comparison needs care, since later periods have had less playtest time (their after-delivery count will rise as the developer plays), and the task mix differs between periods. The table is generated by `analysis/analyze.py` into `figures/protocol_periods.md`.
 
@@ -731,7 +747,7 @@ The comparison needs care, since later periods have had less playtest time (thei
 |---|---|
 | [`AGENT_COORDINATION.md`](../../AGENT_COORDINATION.md) | The live board |
 | [`PROTOCOL.md`](PROTOCOL.md) | The rules in full, each with the reason it exists |
-| [`PROMPTS.md`](PROMPTS.md) | Every developer prompt to the agents, verbatim, in order (`351` prompts / `361` sections) |
+| [`PROMPTS.md`](PROMPTS.md) | Every developer prompt to the agents, verbatim, in order (`600` prompts / `610` sections through `2026-12-15`) |
 | [`../AUTHOR_VOICE_AND_STYLE_GUIDE.md`](../AUTHOR_VOICE_AND_STYLE_GUIDE.md) | Developer academic & casual writing style reference learned from `Published-Papers` and LR2 chats (`B192`) |
 | [`../LOGGING_AND_TELEMETRY.md`](../LOGGING_AND_TELEMETRY.md) | Schema `v5` (`71` Ticks / `31` Summary / optional `19` Targets / `Pose_*.lr2p`), 3-folder routing (`Skirmish`, `Experiments`, `AIvsAI`) & validator (`B188`, `B190`, `B212`) |
 | [`../Presentation/README.md`](../Presentation/README.md) | 1-hour presentation pacing guide, [`.pptx`](../Presentation/Lead_Rush_II_Presentation.pptx) & interactive [HTML deck](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Presentation/index.html) (`B189`, `B191`) |
@@ -743,7 +759,7 @@ The comparison needs care, since later periods have had less playtest time (thei
 | [`analysis/antigravity_usage.py`](analysis/antigravity_usage.py) | Parses all local Antigravity transcripts into exact token totals (`data/antigravity_usage.csv`, `token_estimates.csv`) |
 | [`RESEARCH_LOG.md`](RESEARCH_LOG.md) | Tagged event log, metric definitions and open questions (raw material for a paper) |
 | [`archive/`](archive/) | The board as it was before each format change, verbatim |
-| [`data/`](data/) | The research ledgers: `tasks.csv` (`323` rows), `bugs.csv` (`177` rows), `copilot_difficulty_ratings.csv` (`145` peer-B ratings), `antigravity_usage.csv` |
+| [`data/`](data/) | The research ledgers: `tasks.csv` (`391` rows), `bugs.csv` (`221` rows), `copilot_difficulty_ratings.csv` (`145` peer-B ratings), `antigravity_usage.csv` |
 | [`analysis/analyze.py`](analysis/analyze.py) | Turns the ledgers into the charts and tables in [`figures/`](figures/) |
 | [`QA_PROCESS.md`](QA_PROCESS.md) | Automated pose-check, aim-test, QA bot, and defect-discovery comparison ([`qa_summary.md`](figures/qa_summary.md) + `qa_*.png`) |
 | [`analysis/qa_analysis.py`](analysis/qa_analysis.py) | Parses local QA logs & `bugs.csv` into [`qa_methods_*.png`](figures/qa_methods_light.png), [`qa_footslide_*.png`](figures/qa_footslide_light.png), and `data/qa_*.csv` |

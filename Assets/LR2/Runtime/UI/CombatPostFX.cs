@@ -26,6 +26,7 @@ namespace LR2.UI
         private FilmGrain _filmGrain;
         private Combatant _player;
         private float _hit, _suppression;
+        private float _appliedVig = -1f, _appliedAb = -1f, _appliedSat = float.NaN, _appliedContrast = -1f;
 
         private void Awake()
         {
@@ -55,6 +56,8 @@ namespace LR2.UI
             _filmGrain.intensity.Override(0.18f);
             _filmGrain.active = false;
             _volume.sharedProfile = profile;
+            SyncSettingsEffects();
+            LR2Settings.Changed += SyncSettingsEffects;
             GameEvents.Hit += OnHit;
             GameEvents.NearMiss += OnNearMiss;
             GunBloodFX.EnsureInstance();
@@ -62,9 +65,26 @@ namespace LR2.UI
 
         private void OnDestroy()
         {
+            LR2Settings.Changed -= SyncSettingsEffects;
             GameEvents.Hit -= OnHit;
             GameEvents.NearMiss -= OnNearMiss;
             if (_volume != null && _volume.sharedProfile != null) Destroy(_volume.sharedProfile);
+        }
+
+        private void SyncSettingsEffects()
+        {
+            if (_motionBlur != null)
+            {
+                bool on = LR2Settings.MotionBlur;
+                _motionBlur.active = on;
+                _motionBlur.intensity.value = on ? 0.25f : 0f;
+            }
+            if (_filmGrain != null)
+            {
+                bool on = LR2Settings.FilmGrain;
+                _filmGrain.active = on;
+                _filmGrain.intensity.value = on ? 0.18f : 0f;
+            }
         }
 
         private void OnHit(HitEvent e)
@@ -94,33 +114,31 @@ namespace LR2.UI
                 _suppression = 0f;
             }
 
-            _vignette.active = false;
-            _aberration.active = false;
-            _color.active = false;
-
             float vigPulse = low > 0.25f && alive ? (0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5.2f)) : 1f;
             float vig = Mathf.Clamp01(_hit * hitVignette + low * 0.32f * vigPulse + _suppression * suppressionVignette);
             float ab = Mathf.Clamp01(_hit * hitAberration + _suppression * 0.25f + low * 0.08f);
             float sat = Mathf.Lerp(0f, lowHealthDesaturation, low);
             float contrast = Mathf.Lerp(0f, 12f, Mathf.Clamp01(_hit + low * 0.5f));
 
-            _vignette.intensity.value = vig;
-            _vignette.active = vig > 0.001f;
-            _aberration.intensity.value = ab;
-            _aberration.active = ab > 0.001f;
-            _color.saturation.value = sat;
-            _color.contrast.value = contrast;
-            _color.active = Mathf.Abs(sat) > 0.01f || contrast > 0.05f;
-
-            if (_motionBlur != null)
+            if (vig != _appliedVig)
             {
-                _motionBlur.active = LR2Settings.MotionBlur;
-                _motionBlur.intensity.value = LR2Settings.MotionBlur ? 0.25f : 0f;
+                _appliedVig = vig;
+                _vignette.intensity.value = vig;
+                _vignette.active = vig > 0.001f;
             }
-            if (_filmGrain != null)
+            if (ab != _appliedAb)
             {
-                _filmGrain.active = LR2Settings.FilmGrain;
-                _filmGrain.intensity.value = LR2Settings.FilmGrain ? 0.18f : 0f;
+                _appliedAb = ab;
+                _aberration.intensity.value = ab;
+                _aberration.active = ab > 0.001f;
+            }
+            if (sat != _appliedSat || contrast != _appliedContrast)
+            {
+                _appliedSat = sat;
+                _appliedContrast = contrast;
+                _color.saturation.value = sat;
+                _color.contrast.value = contrast;
+                _color.active = Mathf.Abs(sat) > 0.01f || contrast > 0.05f;
             }
         }
     }

@@ -25,6 +25,7 @@ namespace LR2.Audio
         [Range(0f, 1f)] public float ambienceVolume = 0.35f;
 
         private AudioSource[] _ambience;
+        private float _lastAmbienceVol = -1f;
 
         private void Awake()
         {
@@ -68,8 +69,10 @@ namespace LR2.Audio
         {
             if (_ambience == null) return;
             float v = ambienceVolume * LR2Audio.CategoryVolume(AudioCategory.Ambience) / Mathf.Max(1, _ambience.Length) * 1.4f;
-            foreach (var a in _ambience)
-                if (a != null) a.volume = v;
+            if (Mathf.Abs(v - _lastAmbienceVol) <= 0.0005f) return;
+            _lastAmbienceVol = v;
+            for (int i = 0; i < _ambience.Length; i++)
+                if (_ambience[i] != null) _ambience[i].volume = v;
         }
     }
 }

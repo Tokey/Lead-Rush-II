@@ -45,6 +45,9 @@ namespace LR2.EditorTools
         private static readonly Dictionary<string, Mesh> _procMeshes = new Dictionary<string, Mesh>();
         private static readonly Dictionary<string, GameObject> _prefabCache = new Dictionary<string, GameObject>();
         private static Texture2D _detailMap;
+        private static int _bevelledBoxes, _bevelAddedTris, _warpedBevelWalls, _warpedAddedTris;
+        private static readonly HashSet<string> _sceneBevelKeys = new HashSet<string>();
+        private static readonly HashSet<string> _sceneWarpedKeys = new HashSet<string>();
 
         private class Mats
         {
@@ -58,6 +61,7 @@ namespace LR2.EditorTools
             _cfg = LoadOrCreate<MapBuildConfig>(ConfigPath);
             ApplyReclaimedPreset(_cfg);
             _rnd = new System.Random(_cfg.seed);
+            ResetBevelStats();
             ConfigureNavAgent();
             EnsureFolder("Assets/LR2/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -102,6 +106,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.Saltworks, root.transform);   // B214: visual only, after every gameplay value is final
             BuildMinimap("Assets/LR2/UI/Minimap/Saltworks_Minimap.png", PlayMin, PlayMax);
 
+            LogBevelSummary("Saltworks");
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log("[LR2] Map built: " + ScenePath);
@@ -516,7 +521,77 @@ namespace LR2.EditorTools
 
         private const string ProcMeshDir = "Assets/LR2/Meshes/Procedural";
 
+        private static void ResetBevelStats()
+        {
+            _bevelledBoxes = 0;
+            _bevelAddedTris = 0;
+            _warpedBevelWalls = 0;
+            _warpedAddedTris = 0;
+            _sceneBevelKeys.Clear();
+            _sceneWarpedKeys.Clear();
+        }
+
+        private static void LogBevelSummary(string mapName)
+        {
+            Debug.Log($"[LR2] B239 bevel ({mapName}): {_bevelledBoxes} boxes bevelled ({_sceneBevelKeys.Count} unique meshes, +{_bevelAddedTris} tris); {_warpedBevelWalls} warped walls ({_sceneWarpedKeys.Count} unique meshes, +{_warpedAddedTris} tris)");
+        }
+
+        private static int StableHash(string s, int salt = 0)
+        {
+            unchecked
+            {
+                uint h = 2166136261u ^ (uint)salt * 16777619u;
+                if (!string.IsNullOrEmpty(s))
+                {
+                    for (int i = 0; i < s.Length; i++)
+                    {
+                        h ^= s[i];
+                        h *= 16777619u;
+                    }
+                }
+                return (int)(h & 0x7FFFFFFFu);
+            }
+        }
+
+        private static Mesh GetBevelBoxMesh(Vector3 size, float radius, int chipSeed, float chipProbability)
+        {
+            var key = LR2BevelBox.MakeKey(size.x, size.y, size.z, radius, 2, chipSeed, chipProbability);
+            string keyName = key.ToString();
+            if (_procMeshes.TryGetValue(keyName, out var cached) && cached != null) return cached;
+
+            EnsureFolder(ProcMeshDir);
+            string path = $"{ProcMeshDir}/{keyName}.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            var data = LR2BevelBox.BuildFromKey(key);
+            Mesh mesh;
+            if (existing == null)
+            {
+                mesh = LR2BevelBoxUnity.ToMesh(data, keyName);
+                AssetDatabase.CreateAsset(mesh, path);
+            }
+            else
+            {
+                mesh = existing;
+                mesh.Clear();
+                mesh.name = keyName;
+                mesh.indexFormat = data.vertices.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+                mesh.vertices = data.vertices;
+                mesh.normals = data.normals;
+                mesh.uv = data.uv;
+                mesh.colors32 = data.colors32;
+                mesh.triangles = data.triangles;
+                mesh.bounds = new Bounds(Vector3.zero, Vector3.one);
+                mesh.RecalculateTangents();
+                EditorUtility.SetDirty(mesh);
+            }
+            _procMeshes[keyName] = mesh;
+            return mesh;
+        }
+
         private static Mesh GetOrBuildProcMesh(string key, int nx, int ny, int nz, System.Func<Vector3, Vector3, Vector3> deform)
+            => GetOrBuildProcMesh(key, nx, ny, nz, deform, Vector3.zero, 0f);
+
+        private static Mesh GetOrBuildProcMesh(string key, int nx, int ny, int nz, System.Func<Vector3, Vector3, Vector3> deform, Vector3 worldSize, float bevelRadius)
         {
             if (_procMeshes.TryGetValue(key, out var cached) && cached != null) return cached;
             EnsureFolder(ProcMeshDir);
@@ -525,29 +600,82 @@ namespace LR2.EditorTools
             var mesh = existing != null ? existing : new Mesh { name = key };
             mesh.Clear();
 
+            bool useBevel = bevelRadius > 1e-5f && worldSize.x > 1e-4f && worldSize.y > 1e-4f && worldSize.z > 1e-4f;
+            float[] AxisStops(int nMid, float sizeAxis)
+            {
+                if (!useBevel)
+                {
+                    var u = new float[nMid + 1];
+                    for (int k = 0; k <= nMid; k++) u[k] = -0.5f + k / (float)nMid;
+                    return u;
+                }
+                float ra = Mathf.Clamp(bevelRadius / sizeAxis, 0f, 0.45f);
+                const float tan225 = 0.41421356f; // tan(22.5 deg): places bevel rings at 0, 22.5, 45, 67.5, 90 deg
+                float step1 = ra * (1f - tan225);
+                var s = new float[nMid + 5];
+                s[0] = -0.5f;
+                s[1] = -0.5f + step1;
+                s[2] = -0.5f + ra;
+                for (int k = 1; k < nMid; k++)
+                    s[2 + k] = Mathf.Lerp(-0.5f + ra, 0.5f - ra, k / (float)nMid);
+                s[nMid + 2] = 0.5f - ra;
+                s[nMid + 3] = 0.5f - step1;
+                s[nMid + 4] = 0.5f;
+                return s;
+            }
+
+            float AxisSize(Vector3 axis)
+                => Mathf.Abs(axis.x) * worldSize.x + Mathf.Abs(axis.y) * worldSize.y + Mathf.Abs(axis.z) * worldSize.z;
+
+            Vector3 BevelUnitPoint(Vector3 raw)
+            {
+                if (!useBevel) return raw;
+                Vector3 h = worldSize * 0.5f - Vector3.one * bevelRadius;
+                h = new Vector3(Mathf.Max(0f, h.x), Mathf.Max(0f, h.y), Mathf.Max(0f, h.z));
+                Vector3 w = Vector3.Scale(raw, worldSize);
+                Vector3 c = new Vector3(Mathf.Clamp(w.x, -h.x, h.x), Mathf.Clamp(w.y, -h.y, h.y), Mathf.Clamp(w.z, -h.z, h.z));
+                Vector3 d = w - c;
+                float dLen = d.magnitude;
+                if (dLen <= 1e-6f) return raw;
+                w = c + d * (bevelRadius / dLen);
+                return new Vector3(
+                    Mathf.Clamp(w.x / worldSize.x, -0.5f, 0.5f),
+                    Mathf.Clamp(w.y / worldSize.y, -0.5f, 0.5f),
+                    Mathf.Clamp(w.z / worldSize.z, -0.5f, 0.5f));
+            }
+
             var verts = new List<Vector3>();
             var uvs = new List<Vector2>();
             var tris = new List<int>();
 
             void AddFace(Vector3 normal, Vector3 uAxis, Vector3 vAxis, int nu, int nv)
             {
-                if (Vector3.Dot(Vector3.Cross(uAxis, vAxis), normal) < 0f) (uAxis, vAxis) = (vAxis, uAxis);
-                int start = verts.Count;
-                for (int iv = 0; iv <= nv; iv++)
+                float[] uStops = AxisStops(nu, AxisSize(uAxis));
+                float[] vStops = AxisStops(nv, AxisSize(vAxis));
+                if (Vector3.Dot(Vector3.Cross(uAxis, vAxis), normal) < 0f)
                 {
-                    float fv = iv / (float)nv;
-                    for (int iu = 0; iu <= nu; iu++)
+                    (uAxis, vAxis) = (vAxis, uAxis);
+                    (uStops, vStops) = (vStops, uStops);
+                }
+                int uCount = uStops.Length - 1;
+                int vCount = vStops.Length - 1;
+                int start = verts.Count;
+                for (int iv = 0; iv <= vCount; iv++)
+                {
+                    float su = vStops[iv];
+                    for (int iu = 0; iu <= uCount; iu++)
                     {
-                        float fu = iu / (float)nu;
-                        Vector3 raw = normal * 0.5f + (fu - 0.5f) * uAxis + (fv - 0.5f) * vAxis;
-                        verts.Add(deform != null ? deform(raw, normal) : raw);
-                        uvs.Add(new Vector2(fu, fv));
+                        float ru = uStops[iu];
+                        Vector3 raw = normal * 0.5f + ru * uAxis + su * vAxis;
+                        Vector3 bev = BevelUnitPoint(raw);
+                        verts.Add(deform != null ? deform(bev, normal) : bev);
+                        uvs.Add(new Vector2(ru + 0.5f, su + 0.5f));
                     }
                 }
-                int stride = nu + 1;
-                for (int iv = 0; iv < nv; iv++)
+                int stride = uCount + 1;
+                for (int iv = 0; iv < vCount; iv++)
                 {
-                    for (int iu = 0; iu < nu; iu++)
+                    for (int iu = 0; iu < uCount; iu++)
                     {
                         int i00 = start + iv * stride + iu;
                         int i10 = i00 + 1;
@@ -569,14 +697,87 @@ namespace LR2.EditorTools
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
+            if (useBevel)
+            {
+                // Weld area-weighted world normals across face seams so bevelled edges shade smoothly without creases.
+                var welded = new Dictionary<(int, int, int), Vector3>(verts.Count);
+                for (int t = 0; t + 2 < tris.Count; t += 3)
+                {
+                    int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
+                    Vector3 w0 = Vector3.Scale(verts[i0], worldSize);
+                    Vector3 w1 = Vector3.Scale(verts[i1], worldSize);
+                    Vector3 w2 = Vector3.Scale(verts[i2], worldSize);
+                    Vector3 fn = Vector3.Cross(w1 - w0, w2 - w0);
+                    for (int e = 0; e < 3; e++)
+                    {
+                        Vector3 v = verts[tris[t + e]];
+                        var wk = (Mathf.RoundToInt(v.x * 100000f), Mathf.RoundToInt(v.y * 100000f), Mathf.RoundToInt(v.z * 100000f));
+                        welded.TryGetValue(wk, out var acc);
+                        welded[wk] = acc + fn;
+                    }
+                }
+                var norms = new Vector3[verts.Count];
+                for (int vi = 0; vi < verts.Count; vi++)
+                {
+                    Vector3 v = verts[vi];
+                    var wk = (Mathf.RoundToInt(v.x * 100000f), Mathf.RoundToInt(v.y * 100000f), Mathf.RoundToInt(v.z * 100000f));
+                    Vector3 nWorld = welded.TryGetValue(wk, out var acc) && acc.sqrMagnitude > 1e-16f ? acc.normalized : Vector3.up;
+                    Vector3 nObj = Vector3.Scale(nWorld, worldSize);
+                    norms[vi] = nObj.sqrMagnitude > 1e-16f ? nObj.normalized : nWorld;
+                }
+                mesh.normals = norms;
+                mesh.bounds = new Bounds(Vector3.zero, Vector3.one);
+            }
+            else
+            {
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+            }
             mesh.RecalculateTangents();
-            mesh.RecalculateBounds();
 
             if (existing == null) AssetDatabase.CreateAsset(mesh, path);
             else EditorUtility.SetDirty(mesh);
             _procMeshes[key] = mesh;
             return mesh;
+        }
+
+        /// <summary>
+        /// The wall piece above or below an opening. Its rounded ends met the rounded ends of the walls beside it in a groove
+        /// that caught the skylight: a bright line beside every door and window (12-15, pictures of run look/b). The visible
+        /// mesh now runs 6 cm into both neighbours, so the faces meet flat. The box collider keeps its size.
+        /// </summary>
+        private static Mesh GetJointWallMesh(int variant, Vector3 size, float breakDepth, float warpAmp, bool spall)
+        {
+            _ = spall;
+            const float Into = 0.06f;
+            // no broken corners here: the corner of this piece is inside its neighbour, and a notch there would open the joint again
+            var src = GetWarpedWallMesh(variant, new Vector3(size.x + 2f * Into, size.y, size.z), false, breakDepth, warpAmp, false);
+            string key = src.name + "_J2";
+            if (_procMeshes.TryGetValue(key, out var cached) && cached != null) return cached;
+            string path = $"{ProcMeshDir}/{key}.asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            var mesh = existing != null ? existing : new Mesh { name = key };
+            mesh.Clear();
+            float wide = (size.x + 2f * Into) / size.x, proud = 1f + 0.004f / size.z;     // 2 mm in front of the neighbour's rounded edge
+            var v = src.vertices;
+            var n = src.normals;
+            for (int i = 0; i < v.Length; i++)
+            {
+                v[i].x *= wide;
+                v[i].z *= proud;
+                n[i] = new Vector3(n[i].x / wide, n[i].y, n[i].z).normalized;
+                // the part that lies on the neighbour is lit like the flat wall, so its own rounded end does not show as a line
+                if (Mathf.Abs(v[i].x) > 0.5f && Mathf.Abs(v[i].z) > 0.35f) n[i] = new Vector3(0f, 0f, Mathf.Sign(v[i].z));
+            }
+            mesh.vertices = v;
+            mesh.normals = n;
+            mesh.uv = src.uv;
+            mesh.triangles = src.triangles;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            if (existing == null) AssetDatabase.CreateAsset(mesh, path);
+            else EditorUtility.SetDirty(mesh);
+            return _procMeshes[key] = mesh;
         }
 
         private static Mesh GetWarpedContainerMesh(int variant)
@@ -624,20 +825,32 @@ namespace LR2.EditorTools
             });
         }
 
-        private static Mesh GetWarpedWallMesh(int variant, bool brokenTop, float breakDepth = 0.22f, float warpAmp = 0.032f)
+        private static Mesh GetWarpedWallMesh(int variant, Vector3 worldSize, bool brokenTop, float breakDepth = 0.22f, float warpAmp = 0.032f, bool allowCornerSpall = false)
         {
             int v = Mathf.Abs(variant) % 4;
             float s = v * 23.7f + 7.4f;
-            string tag = brokenTop ? $"SM_LR2_Wall_Broken{v}_{Mathf.RoundToInt(breakDepth * 100f)}" : $"SM_LR2_Masonry_Warp{v}";
-            return GetOrBuildProcMesh(tag, brokenTop ? 20 : 12, 7, brokenTop ? 4 : 2, (p, _) =>
+            float sx = Mathf.Max(0.05f, LR2BevelBox.QuantizeSize(worldSize.x));
+            float sy = Mathf.Max(0.05f, LR2BevelBox.QuantizeSize(worldSize.y));
+            float sz = Mathf.Max(0.05f, LR2BevelBox.QuantizeSize(worldSize.z));
+            Vector3 qSize = new Vector3(sx, sy, sz);
+            float minDim = Mathf.Min(sx, Mathf.Min(sy, sz));
+            float bevelR = minDim >= 0.12f ? Mathf.Min(0.03f, 0.15f * minDim) : 0f;
+            int qx = LR2BevelBox.QuantizeMm(sx), qy = LR2BevelBox.QuantizeMm(sy), qz = LR2BevelBox.QuantizeMm(sz);
+            string tag = brokenTop
+                ? $"SM_LR2_Wall_Broken{v}_{qx}_{qy}_{qz}_{Mathf.RoundToInt(breakDepth * 100f)}"
+                : $"SM_LR2_Masonry_Warp{v}_{qx}_{qy}_{qz}_{(allowCornerSpall ? "S" : "C")}";
+
+            Mesh mesh = GetOrBuildProcMesh(tag, brokenTop ? 20 : 12, 7, brokenTop ? 4 : 2, (p, _) =>
             {
                 float ny = Mathf.Clamp01(p.y + 0.5f); // 0 bottom footing .. 1 top parapet
-                // Euler-Bernoulli cantilever beam blast deflection: delta(eta) = eta^2 * (1.5 - 0.5 * eta), clamped at floor
+                float wx = p.x * sx, wy = p.y * sy, wz = p.z * sz;
+                // Euler-Bernoulli cantilever beam blast deflection in world metres (clamped at floor and wall ends so corners stay sealed)
                 float cantilever = ny * ny * (1.5f - 0.5f * ny);
-                float bowZ = (Mathf.PerlinNoise(p.x * 3.1f + s, ny * 2.4f + s) - 0.5f) * 2.2f * warpAmp * cantilever;
-                float bowX = (Mathf.PerlinNoise(p.z * 3.1f + s + 11.3f, ny * 2.4f + s) - 0.5f) * 1.15f * warpAmp * cantilever;
-                p.z += bowZ * Mathf.Clamp01(Mathf.Abs(p.z) * 2f);
-                p.x += bowX * Mathf.Clamp01(Mathf.Abs(p.x) * 2f);
+                float endMask = Mathf.Clamp01((sx * 0.5f - Mathf.Abs(wx)) / Mathf.Max(0.15f, Mathf.Min(0.6f, sx * 0.2f)));
+                float bowWorldZ = (Mathf.PerlinNoise(wx * 0.6f + s, wy * 0.5f + s) - 0.5f) * 2.0f * Mathf.Min(warpAmp * 0.6f, 0.028f) * cantilever * endMask;
+                float bowWorldX = (Mathf.PerlinNoise(wz * 0.6f + s + 11.3f, wy * 0.5f + s) - 0.5f) * Mathf.Min(warpAmp * 0.4f, 0.018f) * cantilever * endMask;
+                p.z += (bowWorldZ * Mathf.Clamp01(Mathf.Abs(p.z) * 2f)) / sz;
+                p.x += (bowWorldX * Mathf.Clamp01(Mathf.Abs(p.x) * 2f)) / sx;
 
                 if (brokenTop && p.y > 0.08f)
                 {
@@ -659,19 +872,48 @@ namespace LR2.EditorTools
                     if (topFade > 0.55f && Mathf.Abs(p.z) > 0.40f)
                         p.z *= 1f - (0.04f + fineNoise * 0.07f) * topFade;
                 }
-                else if (!brokenTop)
+                else if (!brokenTop && allowCornerSpall)
                 {
-                    // Brittle corner spall clamped away from base footing (ny < 0.08 keeps floor contact flush)
-                    float baseMask = Mathf.Clamp01((ny - 0.08f) * 6f);
-                    float chip = Mathf.PerlinNoise(p.x * 5.4f + s, p.y * 5.9f + p.z * 3.5f + s);
-                    Vector3 inDir = new Vector3(
-                        Mathf.Abs(p.x) > 0.38f ? Mathf.Sign(p.x) * Mathf.Clamp01((Mathf.Abs(p.x) - 0.38f) * 8f) : 0f,
-                        Mathf.Abs(p.y) > 0.35f ? Mathf.Sign(p.y) * Mathf.Clamp01((Mathf.Abs(p.y) - 0.35f) * 6f) : 0f,
-                        Mathf.Abs(p.z) > 0.38f ? Mathf.Sign(p.z) * Mathf.Clamp01((Mathf.Abs(p.z) - 0.38f) * 8f) : 0f);
-                    p -= inDir * (chip * 0.028f * baseMask);
+                    // World-metre corner spall (6 to 10 cm notches on broken Deadsector/Foundry corners, flush at footing)
+                    float dyBot = wy + sy * 0.5f;
+                    float baseMask = Mathf.Clamp01((dyBot - 0.12f) / 0.20f);
+                    if (baseMask > 0f)
+                    {
+                        float dxEdge = sx * 0.5f - Mathf.Abs(wx);
+                        float dyTop = sy * 0.5f - wy;
+                        float dzEdge = sz * 0.5f - Mathf.Abs(wz);
+                        float reachX = Mathf.Min(0.45f, sx * 0.25f);
+                        float reachY = Mathf.Min(0.45f, sy * 0.25f);
+                        float reachZ = Mathf.Min(0.20f, sz * 0.35f);
+                        float mx = Mathf.Clamp01(1f - dxEdge / Mathf.Max(0.05f, reachX));
+                        float my = Mathf.Clamp01(1f - dyTop / Mathf.Max(0.05f, reachY));
+                        float mz = Mathf.Clamp01(1f - dzEdge / Mathf.Max(0.05f, reachZ));
+                        float cornerMask = mx * Mathf.Max(my, mz);
+                        if (cornerMask > 0f)
+                        {
+                            int cornerId = (wx >= 0f ? 1 : 0) | (wy >= 0f ? 2 : 0) | (wz >= 0f ? 4 : 0);
+                            if (((v * 5 + cornerId) % 7) == 0) // ~15 % of corners across the 4 variants
+                            {
+                                float n = Mathf.PerlinNoise(wx * 2.8f + s, wy * 3.1f + wz * 2.4f + s);
+                                float notch = Mathf.Lerp(0.06f, 0.10f, n) * cornerMask * baseMask;
+                                // Only into the thickness of the wall: a notch along its length or height opened a gap you could
+                                // look through between two wall pieces and under the roof (12-15, Deadsector).
+                                p.z -= (mz > 0f ? Mathf.Sign(wz) * Mathf.Min(notch * mz, 0.28f * sz) : 0f) / sz;
+                            }
+                        }
+                    }
                 }
+
+                p.x = Mathf.Clamp(p.x, -0.5f, 0.5f);
+                p.y = Mathf.Clamp(p.y, -0.5f, 0.5f);
+                p.z = Mathf.Clamp(p.z, -0.5f, 0.5f);
                 return p;
-            });
+            }, qSize, bevelR);
+
+            _warpedBevelWalls++;
+            _sceneWarpedKeys.Add(tag);
+            _warpedAddedTris += Mathf.Max(0, mesh.triangles.Length / 3 - 12);
+            return mesh;
         }
 
         private static Mesh GetRubbleMesh(int variant)
@@ -736,14 +978,35 @@ namespace LR2.EditorTools
                     float along = Mathf.Lerp(-wallLen * 0.44f, wallLen * 0.44f, (i + h1 * 0.6f) / chunks);
                     float sideOff = (i % 2 == 0 ? 1f : -1f) * (0.36f + h2 * 0.45f);
                     var rb = Box("RubbleChunk", parent, new Vector3(wallCenter.x, 0.14f, wallCenter.z) + right * along + fwd * sideOff,
-                        new Vector3(0.42f + h1 * 0.55f, 0.24f + h2 * 0.26f, 0.36f + h2 * 0.45f), mat, LR2Layers.Debris, SurfaceType.Concrete, h1 * 360f);
+                        new Vector3(0.42f + h1 * 0.55f, 0.24f + h2 * 0.26f, 0.36f + h2 * 0.45f), mat, LR2Layers.Debris, SurfaceType.Concrete, h1 * 360f, bevel: false);
                     ApplyMeshKeepBoxCollider(rb, GetRubbleMesh(seedBase + i));
                     Object.DestroyImmediate(rb.GetComponent<Collider>());
                 }
             }
         }
 
-        private static GameObject Box(string name, Transform parent, Vector3 center, Vector3 size, Material mat, int layer = LR2Layers.Default, SurfaceType? surface = null, float yaw = 0f)
+        private static bool IsBrokenOrWornMap(Transform t)
+        {
+            if (t == null) return false;
+            string rootName = t.root.name;
+            return rootName == "Deadsector" || rootName == "Foundry";
+        }
+
+        private static bool ShouldBevelBox(string name, Transform parent, Vector3 size, Material mat, SurfaceType? surface, GameObject go)
+        {
+            float minDim = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+            if (minDim < 0.12f) return false;
+            if (surface == SurfaceType.Glass || mat == _m?.glass || (mat != null && mat.name.IndexOf("Glass", System.StringComparison.OrdinalIgnoreCase) >= 0))
+                return false;
+            var col = go.GetComponent<Collider>();
+            if (col != null && col.isTrigger) return false;
+            bool isGroundOrFloorParent = (parent != null && parent.name == "Ground") || name.IndexOf("Floor", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isGroundOrFloorParent && Mathf.Max(size.x, size.z) > 20f && size.y <= 0.6f)
+                return false;
+            return true;
+        }
+
+        private static GameObject Box(string name, Transform parent, Vector3 center, Vector3 size, Material mat, int layer = LR2Layers.Default, SurfaceType? surface = null, float yaw = 0f, bool bevel = true)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
@@ -754,6 +1017,22 @@ namespace LR2.EditorTools
             go.GetComponent<Renderer>().sharedMaterial = mat;
             go.layer = layer;
             if (surface.HasValue) go.AddComponent<SurfaceIdentifier>().surface = surface.Value;
+            if (bevel && ShouldBevelBox(name, parent, size, mat, surface, go))
+            {
+                float minDim = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+                float r = Mathf.Min(0.03f, 0.15f * minDim);
+                bool worn = IsBrokenOrWornMap(go.transform)
+                    && name.IndexOf("Floor", System.StringComparison.OrdinalIgnoreCase) < 0
+                    && !name.StartsWith("Step")
+                    && !name.StartsWith("CatDeck");
+                int chipSeed = worn ? (StableHash(name, Mathf.RoundToInt(center.x * 10f) * 31 + Mathf.RoundToInt(center.z * 10f)) & 3) : 0;
+                float chipProb = worn ? 0.15f : 0f;
+                var mesh = GetBevelBoxMesh(size, r, chipSeed, chipProb);
+                ApplyMeshKeepBoxCollider(go, mesh);
+                _bevelledBoxes++;
+                _sceneBevelKeys.Add(mesh.name);
+                _bevelAddedTris += Mathf.Max(0, mesh.triangles.Length / 3 - 12);
+            }
             return go;
         }
 
@@ -774,7 +1053,7 @@ namespace LR2.EditorTools
             ops.Sort((p, q) => p.x.CompareTo(q.x));
             float cursor = 0f;
             int i = 0;
-            void Seg(float from, float to, float y0, float y1)
+            void Seg(float from, float to, float y0, float y1, bool joint = false)
             {
                 if (to - from < 0.01f || y1 - y0 < 0.01f) return;
                 float trimFrom = Mathf.Approximately(from, 0f) ? (xAxis ? -thick * 0.5f : thick * 0.502f) : from;
@@ -782,16 +1061,20 @@ namespace LR2.EditorTools
                 if (trimTo - trimFrom < 0.01f) return;
                 if (y0 < 0.01f && a.y < 0.05f && y1 > 0.14f && floorOffset > 0.001f) y0 = floorOffset;
                 Vector3 mid = a + dir * ((trimFrom + trimTo) * 0.5f);
-                var seg = Box($"Seg{i++}", root, new Vector3(mid.x, a.y + (y0 + y1) * 0.5f, mid.z), new Vector3(trimTo - trimFrom, y1 - y0, thick), mat, LR2Layers.Default, SurfaceType.Concrete, yaw);
-                if (mat == _m.wallPlaster || mat == _m.concrete || mat == _m.corrugated)
-                    ApplyMeshKeepBoxCollider(seg, GetWarpedWallMesh(i + name.GetHashCode(), false, 0.14f, 0.018f));
+                Vector3 segSize = new Vector3(trimTo - trimFrom, y1 - y0, thick);
+                bool warpWall = mat == _m.wallPlaster || mat == _m.concrete || mat == _m.corrugated;
+                var seg = Box($"Seg{i++}", root, new Vector3(mid.x, a.y + (y0 + y1) * 0.5f, mid.z), segSize, mat, LR2Layers.Default, SurfaceType.Concrete, yaw, bevel: !warpWall);
+                if (warpWall)
+                    ApplyMeshKeepBoxCollider(seg, joint
+                        ? GetJointWallMesh(i + StableHash(name), segSize, 0.14f, 0.018f, IsBrokenOrWornMap(root))
+                        : GetWarpedWallMesh(i + StableHash(name), segSize, false, 0.14f, 0.018f, IsBrokenOrWornMap(root)));
             }
             foreach (var o in ops)
             {
                 float s = o.x - o.y * 0.5f, e = o.x + o.y * 0.5f;
                 Seg(cursor, s, 0f, height);
-                Seg(s, e, 0f, o.z);          // below opening (window sill)
-                Seg(s, e, o.w, height);      // above opening (lintel)
+                Seg(s, e, 0f, o.z, true);    // below opening (window sill)
+                Seg(s, e, o.w, height, true);   // above opening (lintel)
                 cursor = e;
             }
             Seg(cursor, len, 0f, height);
@@ -854,7 +1137,7 @@ namespace LR2.EditorTools
             bool stacked = basePos.y > 0.5f;
             float settleY = stacked ? basePos.y : basePos.y - 0.02f;
             float jYaw = yaw + R(-1.3f, 1.3f);
-            var c = Box(name, parent, new Vector3(basePos.x, settleY + 1.295f, basePos.z), new Vector3(6.06f, 2.59f, 2.44f), mat, LR2Layers.Default, SurfaceType.Metal, jYaw);
+            var c = Box(name, parent, new Vector3(basePos.x, settleY + 1.295f, basePos.z), new Vector3(6.06f, 2.59f, 2.44f), mat, LR2Layers.Default, SurfaceType.Metal, jYaw, bevel: false);
             c.transform.localRotation = Quaternion.Euler(stacked ? R(-0.25f, 0.25f) : R(-0.75f, 0.75f), jYaw, stacked ? R(-0.25f, 0.25f) : R(-0.95f, 0.95f));
             ApplyMeshKeepBoxCollider(c, GetWarpedContainerMesh(Mathf.Abs(color) + name.GetHashCode()));
             // door end detail (flush on container face, slightly scarred frame)
@@ -1417,8 +1700,9 @@ namespace LR2.EditorTools
                 var go = Prop(pref, _props, gp, yaw + R(-4f, 4f), pref == "SM_Crate_01" ? 1.05f : 1f, true, surf);
                 if (go == null)
                 {
-                    var blk = Box("ConcreteBlock", y, G(p, 0.44f), new Vector3(1.6f, 0.9f, 0.8f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete, yaw + R(-3f, 3f));
-                    ApplyMeshKeepBoxCollider(blk, GetWarpedWallMesh(Mathf.RoundToInt(p.x * 13 + p.z), true, 0.16f, 0.038f));
+                    Vector3 blkSize = new Vector3(1.6f, 0.9f, 0.8f);
+                    var blk = Box("ConcreteBlock", y, G(p, 0.44f), blkSize, _m.concrete, LR2Layers.Default, SurfaceType.Concrete, yaw + R(-3f, 3f), bevel: false);
+                    ApplyMeshKeepBoxCollider(blk, GetWarpedWallMesh(Mathf.RoundToInt(p.x * 13 + p.z), blkSize, true, 0.16f, 0.038f));
                 }
             }
             Block(new Vector3(-4f, 0f, -8f), 0f);
@@ -1437,8 +1721,9 @@ namespace LR2.EditorTools
             var b = Child(_structures, "Boundary");
             void BrokenBoundary(string n, Vector3 center, float len, float height, float thick, float yaw, int seed)
             {
-                var w = Box(n, b, center, new Vector3(len, height, thick), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw);
-                ApplyMeshKeepBoxCollider(w, GetWarpedWallMesh(seed, true, 0.20f, 0.05f));
+                Vector3 wallSize = new Vector3(len, height, thick);
+                var w = Box(n, b, center, wallSize, _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw, bevel: false);
+                ApplyMeshKeepBoxCollider(w, GetWarpedWallMesh(seed, wallSize, true, 0.20f, 0.05f));
                 AddWarTornWallDetails(b, center, len, center.y + height * 0.44f, yaw, _m.wallPlaster, seed, true, false);
             }
             BrokenBoundary("WallWest", new Vector3(-28.3f, 1.15f, 0f), 52f, 6.4f, 0.55f, 90f, 11);
@@ -2862,6 +3147,7 @@ namespace LR2.EditorTools
         public static void BuildMenuScene()
         {
             _rnd ??= new System.Random(1024);
+            ResetBevelStats();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var cfg = LoadOrCreate<MapBuildConfig>(ConfigPath);
             if (_m == null) _m = MakeMaterials();
@@ -3066,6 +3352,7 @@ namespace LR2.EditorTools
             var common = AssetDatabase.LoadAssetAtPath<LR2CommonSounds>("Assets/LR2/Resources/LR2/LR2CommonSounds.asset");
             if (common != null) amb.ambienceLoops = common.ambienceLoops;
 
+            LogBevelSummary("MainMenu");
             EditorSceneManager.SaveScene(scene, MenuScenePath);
             SetBuildScenes();
             Debug.Log("[LR2] Main menu scene built: " + MenuScenePath);

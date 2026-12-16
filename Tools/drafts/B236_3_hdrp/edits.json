@@ -1,0 +1,22 @@
+[
+  {
+    "file": "Assets/Settings/HDRP Balanced.asset",
+    "old": "      cachedPunctualLightShadowAtlas: 2048\n      cachedAreaLightShadowAtlas: 2048\n      allowDirectionalMixedCachedShadows: 0\n      shadowResolutionDirectional:",
+    "new": "      cachedPunctualLightShadowAtlas: 2048\n      cachedAreaLightShadowAtlas: 2048\n      allowDirectionalMixedCachedShadows: 1\n      shadowResolutionDirectional:"
+  },
+  {
+    "file": "Assets/Settings/HDRP Balanced.asset",
+    "old": "      Fog_ControlMode: 000000000000000000000000\n      Fog_Budget:\n      - 0.166\n      - 0.333\n      - 0.666\n      Fog_DepthRatio:\n      - 0.5\n      - 0.5\n      - 0.5\n    gpuResidentDrawerSettings:\n      mode: 0\n      smallMeshScreenPercentage: 0\n      enableOcclusionCullingInCameras: 0\n      useDepthPrepassForOccluders: 1",
+    "new": "      Fog_ControlMode: 000000000000000000000000\n      Fog_Budget:\n      - 0.125\n      - 0.25\n      - 0.45\n      Fog_DepthRatio:\n      - 0.5\n      - 0.5\n      - 0.5\n    gpuResidentDrawerSettings:\n      mode: 1\n      smallMeshScreenPercentage: 0\n      enableOcclusionCullingInCameras: 0\n      useDepthPrepassForOccluders: 1"
+  },
+  {
+    "file": "Assets/Settings/HDRP High Fidelity.asset",
+    "old": "      cachedPunctualLightShadowAtlas: 4096\n      cachedAreaLightShadowAtlas: 4096\n      allowDirectionalMixedCachedShadows: 0\n      shadowResolutionDirectional:",
+    "new": "      cachedPunctualLightShadowAtlas: 4096\n      cachedAreaLightShadowAtlas: 4096\n      allowDirectionalMixedCachedShadows: 1\n      shadowResolutionDirectional:"
+  },
+  {
+    "file": "Assets/Settings/HDRP High Fidelity.asset",
+    "old": "      Fog_ControlMode: 000000000000000000000000\n      Fog_Budget:\n      - 0.25\n      - 0.5\n      - 0.75\n      Fog_DepthRatio:\n      - 0.5\n      - 0.5\n      - 0.5\n    gpuResidentDrawerSettings:\n      mode: 0\n      smallMeshScreenPercentage: 0\n      enableOcclusionCullingInCameras: 0\n      useDepthPrepassForOccluders: 1",
+    "new": "      Fog_ControlMode: 000000000000000000000000\n      Fog_Budget:\n      - 0.18\n      - 0.36\n      - 0.55\n      Fog_DepthRatio:\n      - 0.5\n      - 0.5\n      - 0.5\n    gpuResidentDrawerSettings:\n      mode: 1\n      smallMeshScreenPercentage: 0\n      enableOcclusionCullingInCameras: 0\n      useDepthPrepassForOccluders: 1"
+  }
+]

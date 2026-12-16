@@ -113,14 +113,14 @@
       LR.vline(svg, A.X(floor), A.y1, A.y0, 'st-ref'); LR.label(svg, A.X(floor) - 4, A.y1 + 10, 'never below ' + F(floor, 3) + ' s', 't-ink', 'end');
       LR.vline(svg, A.X(hi), A.y1, A.y0, 'st-ref'); LR.label(svg, A.X(hi) + 4, A.y1 + 10, 'never above ' + F(hi, 2) + ' s', 't-ink', 'start');
       LR.vline(svg, A.X(DUMB[s.lvl]), A.y1 + 24, A.y0, 'st-s2'); LR.label(svg, A.X(DUMB[s.lvl]) + 4, A.y1 + 34, 'dumb bot', 't-ink', 'start');
-      if (s.mine != null) { LR.vline(svg, A.X(Math.min(XM, s.mine)), A.y1 + 44, A.y0, 'st-accent'); LR.dot(svg, A.X(Math.min(XM, s.mine)), A.y0, 6, 'f-accent'); LR.label(svg, A.X(Math.min(XM, s.mine)) + 6, A.y1 + 56, 'hand: ' + F(s.mine * 1000, 0) + ' ms', 't-b', 'start'); }
+      if (s.mine != null) { LR.vline(svg, A.X(Math.min(XM, s.mine)), A.y1 + 44, A.y0, 'st-accent'); LR.dot(svg, A.X(Math.min(XM, s.mine)), A.y0, 6, 'f-accent'); LR.label(svg, A.X(Math.min(XM, s.mine)) + 6, A.y1 + 56, 'Hand ' + F(s.mine * 1000, 0) + ' ms', 't-b', 'start'); }
       var med = LR.clamp(k * Math.exp(mu), floor, hi);
       ro.set('med', F(med, 2) + ' s'); ro.set('rng', F(LR.clamp(k * Math.exp(mu - 1.2816 * sg), floor, hi), 2) + ' and ' + F(LR.clamp(k * Math.exp(mu + 1.2816 * sg), floor, hi), 2) + ' s');
       ro.set('dumb', F(DUMB[s.lvl], 2) + ' s'); ro.set('me', s.mine == null ? 'not yet' : F(s.mine * 1000, 0) + ' ms, faster than ' + F(100 * (1 - cdf(s.mine)), 0) + ' % of the bot');
     });
     pad.addEventListener('click', function () {
       ctx.touch();
-      if (s.phase === 'idle' || s.phase === 'done') { s.phase = 'wait'; pad.textContent = 'Wait for the signal'; pad.className = 'btn'; s.timer = setTimeout(function () { s.phase = 'go'; s.t0 = performance.now(); pad.textContent = 'NOW: press'; pad.className = 'btn go'; }, 900 + Math.random() * 2200); }
+      if (s.phase === 'idle' || s.phase === 'done') { s.phase = 'wait'; pad.textContent = 'Wait for the signal'; pad.className = 'btn'; s.timer = setTimeout(function () { s.phase = 'go'; s.t0 = performance.now(); pad.textContent = 'Press now'; pad.className = 'btn go'; }, 900 + Math.random() * 2200); }
       else if (s.phase === 'wait') { clearTimeout(s.timer); s.phase = 'idle'; pad.textContent = 'Too early. Press to try again'; }
       else if (s.phase === 'go') { s.mine = (performance.now() - s.t0) / 1000; s.phase = 'done'; pad.className = 'btn'; pad.textContent = F(s.mine * 1000, 0) + ' ms. Press to try again'; V.redraw(); }
     });
@@ -301,7 +301,7 @@
     ctx.button('Headshot that does not kill', function () { bump(0.055, 'Headshot hit'); });
     ctx.button('75 damage without a kill', function () { bump(0.04, 'Damage dealt'); });
     ctx.button('Accuracy under 13 %', function () { bump(-0.045, 'Low accuracy'); });
-    ctx.button('Start over', function () { s.tier = 2; s.win = s.loss = 0; s.hist = [2]; s.log = 'The level starts at 2.00, Hardened.'; V.redraw(); });
+    ctx.button('Reset', function () { s.tier = 2; s.win = s.loss = 0; s.hist = [2]; s.log = 'The level starts at 2.00, Hardened.'; V.redraw(); });
   });
 
   /* ---------- B10: habits by event ---------- */
@@ -325,7 +325,7 @@
         LR.hit(svg, 0, y, W, rowH - 2, function () { return [r[0], 'Player: ' + F(r[2], 2) + u, 'Old profile: ' + (r[3] === r[4] ? F(r[3], 2) : F(r[3], 2) + ' to ' + F(r[4], 2)) + u, 'Candidate P: ' + F(r[5], 2) + ' and ' + F(r[6], 2) + u]; }, function () { sel = i; V.redraw(); }, r[0]);
       });
       var r = HABITS[sel], gapOld = Math.abs((r[3] + r[4]) / 2 - r[2]), gapNew = Math.abs((r[5] + r[6]) / 2 - r[2]);
-      ctx.say(r[0] + ': the player ' + F(r[2], 2) + (r[1] ? ' ' + r[1] : '') + ', the old profile ' + (r[3] === r[4] ? F(r[3], 2) : F(r[3], 2) + ' to ' + F(r[4], 2)) + ', candidate P ' + F(r[5], 2) + ' and ' + F(r[6], 2) + '. The gap to the player went from ' + F(gapOld, 2) + ' to ' + F(gapNew, 2) + '.');
+      ctx.say(r[0] + '. Player ' + F(r[2], 2) + (r[1] ? ' ' + r[1] : '') + ', old profile ' + (r[3] === r[4] ? F(r[3], 2) : F(r[3], 2) + ' to ' + F(r[4], 2)) + ', candidate P ' + F(r[5], 2) + ' and ' + F(r[6], 2) + '. The gap to the player went from ' + F(gapOld, 2) + ' to ' + F(gapNew, 2) + '.');
     });
     ctx.legend([{ c: 'ink', label: 'Player' }, { c: 's2', label: 'Bots with the old profile (range of benches)' }, { c: 's1', label: 'Candidate P (two benches)' }]);
     ctx.button('Next habit', function () { sel = (sel + 1) % HABITS.length; V.redraw(); });

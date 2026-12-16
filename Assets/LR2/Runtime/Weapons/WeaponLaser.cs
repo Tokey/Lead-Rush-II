@@ -27,6 +27,7 @@ namespace LR2.Weapons
         private Material _dotMaterial;
         private bool _appliedColorValid;
         private bool _appliedIsPlayer;
+        private float _nextColorSync;
 
         /// <summary>Direction of the beam this frame, and where its dot is (for the aim audit).</summary>
         public Vector3 BeamDirection { get; private set; }
@@ -118,8 +119,13 @@ namespace LR2.Weapons
             return TeamUtil.ColorTeam(Combatant.FindLocalPlayer(), c);
         }
 
+        private void OnEnable() => _nextColorSync = 0f;
+
         private void SyncLaserColor()
         {
+            float now = Time.unscaledTime;
+            if (_appliedColorValid && now < _nextColorSync) return;
+            _nextColorSync = now + 0.5f;
             var team = LaserTeam();
             if (_appliedColorValid && _appliedTeam == team) return;
             _appliedColorValid = true;
@@ -159,8 +165,9 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
+            var owner = _externalMuzzle == null && _firearm != null ? _firearm.Owner : null;
             bool active = _externalMuzzle != null ? (_externalMuzzle.gameObject.activeInHierarchy && LR2Settings.LaserEnabled)
-                : (_firearm != null && LR2Settings.LaserEnabled && _firearm.gameObject.activeInHierarchy);
+                : (_firearm != null && LR2Settings.LaserEnabled && _firearm.gameObject.activeInHierarchy && (owner == null || !owner.IsDead));
             if (!active)
             {
                 SetVisible(false);
@@ -186,7 +193,6 @@ namespace LR2.Weapons
             // and the beam turned against the barrel. A laser is fixed to the gun, and it is zeroed to the gun's sight: the beam
             // now ends where the gun's own sight line ends. At the hip the dot goes where the gun points (sway, recoil, reload,
             // sprint all move it); while aiming it sits on the reticle, because the sight line is the line of the reticle.
-            var owner = _externalMuzzle == null && _firearm != null ? _firearm.Owner : null;
             if (owner != null && owner.IsViewedFirstPerson)
             {
                 var sight = _firearm.ActiveAimPointTransform;
@@ -232,7 +238,7 @@ namespace LR2.Weapons
             {
                 _dot.position = end - beamDir * 0.006f;
                 if (_spill != null) _spill.transform.position = end - beamDir * 0.07f;
-                var viewer = Camera.main;
+                var viewer = LR2Math.CachedMainCamera();
                 _dot.rotation = viewer != null ? Quaternion.LookRotation(viewer.transform.forward, viewer.transform.up)
                                                : Quaternion.LookRotation(-beamDir, Vector3.up);
             }
@@ -248,9 +254,10 @@ namespace LR2.Weapons
 
         private void SetVisible(bool visible, bool showDot = false)
         {
-            if (_beam != null) _beam.enabled = visible;
-            if (_dotRenderer != null) _dotRenderer.enabled = visible && showDot;
-            if (_spill != null) _spill.enabled = visible && showDot;
+            bool dot = visible && showDot;
+            if (_beam != null && _beam.enabled != visible) _beam.enabled = visible;
+            if (_dotRenderer != null && _dotRenderer.enabled != dot) _dotRenderer.enabled = dot;
+            if (_spill != null && _spill.enabled != dot) _spill.enabled = dot;
         }
 
         private static Texture2D _beamTex, _dotTex;

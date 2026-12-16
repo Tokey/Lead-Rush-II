@@ -66,6 +66,8 @@ namespace LR2.Characters
         private SoldierController _soldier;
         private SoldierRagdoll _ragdoll;
         private HitReactions _hitReactions;
+        private LR2.AI.BotController _bot;
+        private int _throttleSlot;
         private Transform _vChest;
         private AimedBone[] _aimedBones;
         private Palm _leftPalm, _rightPalm;
@@ -143,11 +145,14 @@ namespace LR2.Characters
             _soldier = GetComponent<SoldierController>();
             _ragdoll = GetComponent<SoldierRagdoll>();
             _hitReactions = GetComponent<HitReactions>();
+            _bot = GetComponent<LR2.AI.BotController>();
+            _throttleSlot = Mathf.Abs(GetHashCode()) % 3;
             _vChest = GetVisualBone(HumanBodyBones.UpperChest) ?? GetVisualBone(HumanBodyBones.Chest);
         }
 
         private void LateUpdate()
         {
+            if (_bot != null && _bot.IsDistantOffscreenThrottled && (Time.frameCount + _throttleSlot) % 3 != 0) return;
             if (visualRoot == null || driverHips == null || visualHips == null) return;
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;

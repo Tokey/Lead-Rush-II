@@ -1,14 +1,13 @@
 <!--tab id="timeline" nav="Timeline" title="Four weeks, day by day" kicker="the story so far"-->
-<p class="lead">The rebuild of Lead Rush II began on 2026-11-16. Four weeks later the project had a playable shooter with five maps, bots of four kinds, a recorder, a replay studio, an index of human-likeness and a measured record of how AI agents built all of it. This zone walks through those weeks in order.</p>
+<p class="lead">The rebuild of Lead Rush II began on 2026-11-16 and produced a playable shooter with five maps, four bot types, telemetry logging, a replay studio, a human-likeness index, and a ledger of multi-agent development over four weeks. This zone summarizes the project origin, daily ledger activity, and six development phases.</p>
 
 <section class="sec" id="timeline-origin">
-<h2>Where it came from</h2>
+<h2>Project origin</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Lead Rush II is the second version of an older game, LeadRush HD. The old game gave the idea: a first-person arena shooter that records what the player does. The new game was rebuilt from code, so that an agent can regenerate every map and every prefab without opening the editor.</p>
-<p>The older project set the direction: first-person combat, rounds of enemies, a HUD with a minimap, CSV files of player and enemy data, and standalone builds on the HDRP renderer of Unity. Some of its scripts still lie at the top of the <code>Assets</code> folder for compatibility. All active work lives under <code>Assets/LR2/Runtime</code>, <code>Assets/LR2/Editor</code> and <code>Assets/LR2/Scenes</code>.</p>
-<p>The first prompt of the rebuild, on 2026-11-16 at 11:19, asked for a complete overhaul: new animation, a game that "feels like COD", a new humanoid enemy that could later be driven by a language model. Everything in the other zones grew out of that request and the 350 prompts that followed.</p>
-<p>The work falls into five phases. The first three days built the game and the rules of the collaboration. The next week unified the tools and the look. Then came the language-model bots and the recorder, then the fitted bots and the first index, and last the long series of benches of HLI v3 with the replay studio and the new maps.</p>
+<p class="plain">Lead Rush II succeeds LeadRush HD, retaining the core premise of a telemetry-logged arena shooter while rebuilding all scenes and prefabs from C# editor scripts.</p>
+<p>The predecessor established first-person combat, enemy rounds, a minimap HUD, CSV telemetry, and standalone HDRP builds; legacy compatibility scripts remain at the top of <code>Assets</code>, while active development resides under <code>Assets/LR2/Runtime</code>, <code>Assets/LR2/Editor</code>, and <code>Assets/LR2/Scenes</code>. The initial rebuild prompt on 2026-11-16 at 11:19 requested a complete overhaul with new animation, arcade-style handling, and a humanoid opponent suitable for later language-model control, followed by 350 subsequent prompts.</p>
+<p>Development progressed across six phases (establishing game systems and coordination rules, unifying visuals and tooling, adding LLM bots and telemetry, building fitted bots and early indices, running HLI v3 benches alongside the replay studio and map reskin, and reworking the feel of the guns, maps and sound), plotted in Figure Y1.</p>
 </div>
 <figure class="ride" data-ride="timeline-scrub" data-basis="data" data-title="Walk through the weeks" data-do="Drag the slider or press a dot. Filter by subject to follow one thread.">
 <figcaption><b>Figure Y1.</b> Dated milestones from ((Docs/PROJECT_HISTORY.md|PROJECT_HISTORY.md)), the update notes in <code>Docs/Updates</code>, the ledgers and the board log. Each dot is one milestone on its day; the row shows the subject.</figcaption>
@@ -17,13 +16,12 @@
 </section>
 
 <section class="sec" id="timeline-pulse">
-<h2>The pulse of the project</h2>
+<h2>Daily ledger activity</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">The ledgers give the project a pulse. Each day has a number of prompts, tasks, defects and new features. The days from 2026-11-17 to 2026-11-19 are by far the busiest, and the ledgers stop on different days.</p>
-<p>On 2026-11-17 the developer wrote 118 prompts, more than on any other day. On the next day the agents logged the most tasks (114) and the most defects (39). These were the days on which several tools first worked in the same repository, collided, and got their rules.</p>
-<p>Later days show a calmer pattern: fewer prompts, each followed by many tasks. The agents had learned to work from a goal, and the developer had moved from directing single changes to asking for measured results.</p>
-<p>The empty days at the right end are not idle days. The prompt log ends on 2026-12-02, the feature ledger on 2026-11-24, the defect ledger on 2026-12-10 and the task ledger on 2026-12-12. The work of the last days is in the board log and in the 76 benches of HLI v3, which the <a href="#hli">HLI</a> zone draws one by one.</p>
+<p class="plain">Daily counts of prompts, tasks, defects, and features peaked between 2026-11-17 and 2026-11-19 when multiple agent tools first operated concurrently in the repository.</p>
+<p>Developer prompt volume peaked at 118 prompts on 2026-11-17, followed on 2026-11-18 by peak task volume (114) and defect discovery (39) as coordination conflicts prompted formal rules. Subsequent weeks shifted toward fewer, goal-level prompts generating multiple tasks per request.</p>
+<p>Trailing zero bars in Figure Y2 reflect differing ledger cutoff dates rather than inactivity: the feature log ends on 2026-11-24, while prompts, tasks, and defects run to 2026-12-15. New features after 2026-11-24 are logged as tasks, and the 76 HLI v3 benches are in the <a href="#hli">HLI</a> zone.</p>
 </div>
 <figure class="ride" data-ride="timeline-pulse" data-basis="data" data-title="Four ledgers, one calendar" data-do="Hover over a day, or press a ledger to enlarge it.">
 <figcaption><b>Figure Y2.</b> Rows per day in the four ledgers of <code>Docs/AI_Collaboration/data</code>. Prompts count the verbatim rows only. Every panel has its own scale; the vertical line marks the last day of that ledger.</figcaption>
@@ -32,14 +30,15 @@
 </section>
 
 <section class="sec" id="timeline-phases">
-<h2>Five phases</h2>
+<h2>Development phases</h2>
 <div class="cards">
-<div class="card"><span class="tag">11-16 to 11-18</span><h4>Build the game, find the rules</h4><p>Maps, weapons, soldiers and bots generated from code. Four agent tools in one repository. The board, the editor lock, cross-review and the pose check all date from these three days.</p></div>
-<div class="card"><span class="tag">11-19 to 11-23</span><h4>One look, one name</h4><p>The Bot Lab page, the return to the original animation rig of the Kinemation package, picture-in-picture scopes, a rebuilt audio and music stack, volumetric clouds, and the rename to Lead Rush II.</p></div>
-<div class="card"><span class="tag">11-23 to 11-29</span><h4>Bots that talk, a game that records</h4><p>Three modes of language-model bots with a study of 8 matches. The lobby split into Skirmish and Experiments. The recorder, the dumb bot as a control, the debug view of the bots, and the first bot fitted to the play of the developer.</p></div>
-<div class="card"><span class="tag">11-30 to 12-10</span><h4>Measure human-likeness</h4><p>Eye-view replays of bots, the first index page, telemetry schema 4 and 5, the Turing test mode, Aim Lab, five levels of difficulty, HLI v2 and then, on 2026-12-10, HLI v3 with a first score of 30.5.</p></div>
-<div class="card"><span class="tag">12-11 to 12-14</span><h4>Seventy-six benches</h4><p>The fitted bot rose from 68.9 to a best run of 87.39. The replay studio got a lossless pose log. Lighting and maps were redone without moving a single collider. A baseline of 5 runs showed how much one run can vary.</p></div>
+<div class="card"><span class="tag">11-16 to 11-18</span><h4>Build the game, find the rules</h4><p>Procedural maps, weapons, soldiers, and bots were implemented alongside the shared board, editor lock, cross-review rule, and automated pose check.</p></div>
+<div class="card"><span class="tag">11-19 to 11-23</span><h4>One look, one name</h4><p>Added the Bot Lab page, reverted to Kinemation's native animation rig, implemented picture-in-picture scopes, rebuilt audio and music, added volumetric clouds, and renamed the project Lead Rush II.</p></div>
+<div class="card"><span class="tag">11-23 to 11-29</span><h4>Bots that talk, a game that records</h4><p>Added three LLM bot modes with an 8-match study, split the lobby into Skirmish and Experiments, and implemented telemetry recording, the dumb-bot baseline, the bot debug HUD, and the first player-fitted profile.</p></div>
+<div class="card"><span class="tag">11-30 to 12-10</span><h4>Measure human-likeness</h4><p>Added eye-view bot replays, the initial index page, telemetry schemas 4 and 5, Turing test mode, Aim Lab, five difficulty levels, HLI v2, and HLI v3 on 2026-12-10 starting at 30.5.</p></div>
+<div class="card"><span class="tag">12-11 to 12-14</span><h4>Seventy-six benches</h4><p>Fitted bot scores rose from 68.9 to a peak single run of 87.39, the replay studio gained lossless pose logs, maps and lighting were updated without altering colliders, and a 5-run baseline quantified run-to-run variance.</p></div>
+<div class="card"><span class="tag">12-15</span><h4>One day for the feel of the game</h4><p>In 65 prompts the user asked for a different feel of the guns, the maps, the sound and the screen. Recoil, sights, reloads and moving gun parts were redone, the SVD joined as the fifth rifle, the music follows the match, shots leave holes with depth, and no map has a perfect wall.</p></div>
 </div>
-<div class="note"><b class="k">The state on 2026-12-14</b><p>The target of 90 for the index has not been reached. The best single run is {{hli.best.hli}} ({{hli.best.tag}}) and the latest valid run is {{hli.latest.hli}} ({{hli.latest.tag}}). The tools for a blind Turing test are complete, and no rated session is stored yet.</p></div>
-<div class="quiz" data-quiz='[{"q":"When did the rebuild of Lead Rush II begin?","a":["2026-11-16","2026-12-02","2026-12-10"],"ok":0,"why":"The first prompt of the rebuild is dated 2026-11-16 at 11:19."},{"q":"What did the first run of HLI v3 score on 2026-12-10?","a":["30.5","68.9","87.39"],"ok":0,"why":"Run v3i01 scored 30.5. By the end of that night v3i06 reached 68.9, and v3i27 later reached 87.39."},{"q":"Why are the last days empty in the ledger charts?","a":["Nobody worked on those days","The ledgers end on different days, and later work is not yet logged in them","The files were deleted"],"ok":1,"why":"Prompts are logged to 2026-12-02, features to 2026-11-24, defects to 2026-12-10 and tasks to 2026-12-12."}]'></div>
+<div class="note"><b class="k">The state on 2026-12-15</b><p>The HLI target of 90 remains unmet, with a best single run of {{hli.best.hli}} ({{hli.best.tag}}) and a latest valid run of {{hli.latest.hli}} ({{hli.latest.tag}}), while blind Turing test tools are complete and await a rated study.</p></div>
+<div class="quiz" data-quiz='[{"q":"When did the rebuild of Lead Rush II begin?","a":["2026-11-16","2026-12-02","2026-12-10"],"ok":0,"why":"The first prompt of the rebuild is dated 2026-11-16 at 11:19."},{"q":"What did the first run of HLI v3 score on 2026-12-10?","a":["30.5","68.9","87.39"],"ok":0,"why":"Run v3i01 scored 30.5. By the end of that night v3i06 reached 68.9, and v3i27 later reached 87.39."},{"q":"Why are the last days empty in the chart of new features?","a":["Nobody worked on those days","That ledger ends earlier, and later features are logged as tasks","The files were deleted"],"ok":1,"why":"The feature log ends on 2026-11-24. Later features are logged as tasks. Prompts, tasks and defects run to 2026-12-15."}]'></div>
 </section>

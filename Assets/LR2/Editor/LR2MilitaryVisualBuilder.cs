@@ -103,7 +103,7 @@ namespace LR2.EditorTools
 
                     var ctrl = root.GetComponent<SoldierController>();
                     var drvAnim = root.GetComponent<Animator>();
-                    var boneMap = root.GetComponent<LR2BoneMap>() ?? root.AddComponent<LR2BoneMap>();
+                    var boneMap = (root.TryGetComponent<LR2BoneMap>(out var hasLR2BoneMap7) ? hasLR2BoneMap7 : root.AddComponent<LR2BoneMap>());
                     int bakedCount = drvAnim != null ? boneMap.Bake(drvAnim) : 0;
 
                     if (!UseMilitaryVisualMirror)

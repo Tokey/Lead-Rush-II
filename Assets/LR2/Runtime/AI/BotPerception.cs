@@ -104,7 +104,10 @@ namespace LR2.AI
         public void Tick(float dt)
         {
             float now = Time.time;
-            float interval = (LR2.Game.MatchManager.IsAimLabActive || IsFastHumanVision()) ? 0.05f : VisionInterval;
+            bool throttled = _bot != null && _bot.IsDistantOffscreenThrottled;
+            float interval = (LR2.Game.MatchManager.IsAimLabActive || IsFastHumanVision()) ? 0.05f : (throttled ? 0.25f : VisionInterval);
+            if (!throttled && _nextVision > now + interval)
+                _nextVision = now + interval;
             if (now >= _nextVision)
             {
                 _nextVision = now + interval;
@@ -338,6 +341,7 @@ namespace LR2.AI
 
         private void OnDamaged(DamageInfo info)
         {
+            _nextVision = 0f;
             if (info.direction.sqrMagnitude > 0.001f) LastDamageDirection = info.direction;
             if (info.attacker == null || info.attacker == _self || !_self.IsHostileTo(info.attacker)) return;
             var rec = Get(info.attacker);

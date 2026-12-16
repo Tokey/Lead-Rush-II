@@ -1,0 +1,132 @@
+// LR2: lit particle shader for smoke and dust (B242). Same includes and structure as LR2_ParticleUnlit.shader, which is known to
+// compile in this HDRP project; no keywords, no shader_feature, so a player build has nothing to strip.
+//
+// Lighting model ("three-direction light atlas", see LR2FxTextures.SmokeAtlas): the texture's RGB are not colours. R is how much
+// light a texel receives from the right of the particle, G from above, B from the front (toward the camera); A is the density.
+// For a light direction L in view space the shader weights the three channels by |L.x|, |L.y|, |L.z|; for the negative side
+// (light from the left, below, behind) it uses the complement (1.1 - channel), which is dark where the positive side is bright.
+// The sun colour, sun direction and ambient come from script as globals (LR2ParticleLightSync). Exposure is HDRP's own
+// GetCurrentExposureMultiplier() from ShaderVariables.hlsl (read from the HDRP package in this repo, line 436), so smoke follows
+// the eye adaptation like lit materials do. Radiance = albedo * irradiance / pi * exposure.
+// Particles must not roll: a rolled billboard would turn the light with it (the builder sets startRotation to 0).
+Shader "LR2/ParticleLit"
+{
+    Properties
+    {
+        _MainTex ("Light atlas (RGB = light from right/top/front, A = density)", 2D) = "white" {}
+        _Color ("Albedo and opacity", Color) = (0.88,0.88,0.9,1)
+        _AlphaScale ("Alpha scale", Range(0, 4)) = 2
+        _SunScale ("Sun scale", Range(0, 2)) = 1
+        _AmbientScale ("Ambient scale", Range(0, 2)) = 1
+        _SoftFade ("Soft particle fade distance (m, 0 = off)", Float) = 0.08
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 5
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 10
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 4
+    }
+
+    SubShader
+    {
+        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
+
+        Pass
+        {
+            Name "ForwardOnly"
+            Tags { "LightMode" = "ForwardOnly" }
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite Off
+            ZTest [_ZTest]
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+
+            TEXTURE2D(_MainTex);
+            SAMPLER(sampler_MainTex);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+                float4 _Color;
+                float _AlphaScale;
+                float _SunScale;
+                float _AmbientScale;
+                float _SoftFade;
+                float _SrcBlend;
+                float _DstBlend;
+                float _Cull;
+            CBUFFER_END
+
+            // set by LR2ParticleLightSync (globals, outside the per-material buffer)
+            float4 _LR2SunDir;     // xyz = unit vector to the sun in world space, w = sun scale for the viewer (1 outdoors, small indoors)
+            float4 _LR2SunColor;   // rgb = sun colour * lux
+            float4 _LR2Ambient;    // rgb = ambient irradiance in lux
+
+            struct Attributes
+            {
+                float3 positionOS : POSITION;
+                float4 color : COLOR;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float4 color : COLOR;
+                float2 uv : TEXCOORD0;
+                float eyeDepth : TEXCOORD1;
+                float3 lightVS : TEXCOORD2;
+            };
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 positionRWS = TransformObjectToWorld(input.positionOS);
+                o.positionCS = TransformWorldToHClip(positionRWS);
+                o.color = input.color;
+                o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.eyeDepth = -TransformWorldToView(positionRWS).z;
+                // view space: +x right, +y up, +z toward the viewer (so a sun behind the camera has lightVS.z > 0 = lit from the front)
+                o.lightVS = TransformWorldToViewDir(_LR2SunDir.xyz, true);
+                return o;
+            }
+
+            float4 Frag(Varyings i) : SV_Target
+            {
+                float4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+
+                float3 l = i.lightVS;
+                float3 w = abs(l);
+                w /= max(w.x + w.y + w.z, 1e-4);
+                float3 pos = tex.rgb;
+                float3 neg = saturate(1.1 - tex.rgb);
+                float3 lit = float3(l.x >= 0.0 ? pos.x : neg.x, l.y >= 0.0 ? pos.y : neg.y, l.z >= 0.0 ? pos.z : neg.z);
+                float sunTerm = dot(w, lit);
+                // a sun below the horizon must not light smoke from underneath
+                float aboveHorizon = saturate(_LR2SunDir.y * 4.0 + 0.5);
+
+                float3 irradiance = _LR2SunColor.rgb * (sunTerm * _SunScale * _LR2SunDir.w * aboveHorizon)
+                                  + _LR2Ambient.rgb * (_AmbientScale * (0.55 + 0.45 * tex.g));
+                float3 albedo = _Color.rgb * i.color.rgb;
+                float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetCurrentExposureMultiplier();
+
+                float a = saturate(tex.a * i.color.a * _Color.a * _AlphaScale);
+                if (_SoftFade > 0.0001)
+                {
+                    float sceneEye = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams);
+                    a *= saturate((sceneEye - i.eyeDepth) / _SoftFade);
+                }
+                return float4(rgb, a);
+            }
+            ENDHLSL
+        }
+    }
+    Fallback Off
+}

@@ -236,7 +236,7 @@ namespace LR2.EditorTools
         private static TMP_Text AddShadow(TMP_Text t)
         {
             if (t == null) return null;
-            var sh = t.gameObject.GetComponent<Shadow>() ?? t.gameObject.AddComponent<Shadow>();
+            var sh = (t.gameObject.TryGetComponent<Shadow>(out var hasShadow10) ? hasShadow10 : t.gameObject.AddComponent<Shadow>());
             sh.effectColor = new Color(0f, 0f, 0f, 0.82f);
             sh.effectDistance = new Vector2(1.5f, -1.5f);
             return t;
@@ -493,7 +493,9 @@ namespace LR2.EditorTools
             s.grenadeIndicator = ToggleColRow(playTab, "GRENADE THREAT INDICATOR", leftCol, y); y -= playStep;
             s.laserSight = ToggleColRow(playTab, "LASER SIGHT [L]", leftCol, y); y -= playStep;
             s.minimapBottom = ToggleColRow(playTab, "MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)", leftCol, y); y -= playStep; // B96
-            SelectorColRow(playTab, "AI DEBUG HUD [F3]", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue);
+            SelectorColRow(playTab, "AI DEBUG HUD [F3]", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue); y -= playStep;
+            s.hudMotion = SliderColRow(playTab, "HUD MOTION", leftCol, y, out s.hudMotionValue); y -= playStep; // B243
+            s.flagVisuals = ToggleColRow(playTab, "CAPTURE TOWER", leftCol, y); // B244
             AddSectionHeader(playTab, "PlayRight", "MATCH & LLM BOT OPTIONS", rightCol);
             var matchHint = Txt("MatchHint", playTab, "Match mode, map, bot tiers, score & time limits live in SKIRMISH. Configure optional Groq LLM squad control below:", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f),
                 new Vector2(rightCol, startY + 14f), new Vector2(620f, 84f), false, dim);
@@ -536,6 +538,8 @@ namespace LR2.EditorTools
             SelectorColRow(gfxTab, "FRAME LIMIT", rightCol, y, out s.frameLimitPrev, out s.frameLimitNext, out s.frameLimitValue); y -= step;
             s.showFps = ToggleColRow(gfxTab, "SHOW FPS", rightCol, y); y -= step;
             s.rayTracing = ToggleColRow(gfxTab, "RAY TRACING (DXR)", rightCol, y); y -= step;
+            s.lookStrength = SliderColRow(gfxTab, "LOOK STRENGTH", rightCol, y, out s.lookStrengthValue); y -= step; // B238
+            s.weaponEffects = ToggleColRow(gfxTab, "WEAPON EFFECTS", rightCol, y); y -= 42f; // B242
             s.upscalerStatusNote = Txt("UpscalerStatusNote", gfxTab, "", 16f, TextAlignmentOptions.MidlineLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y), new Vector2(640f, 26f), false, dim);
             ((RectTransform)s.upscalerStatusNote.transform).pivot = new Vector2(0f, 0.5f);
 

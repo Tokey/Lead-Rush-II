@@ -42,7 +42,7 @@
       LR.clear(detail);
       var s = cur === 5 ? ['Viewing test', 'A human judge, blind', 'A viewer watches recorded play without labels and rates how human it looks. This is the check on the index itself: a score is only worth something if it agrees with human judgement.', 'turing'] : ST[cur];
       detail.appendChild(h('h5', { text: s[0] + ': ' + s[1] })); detail.appendChild(h('p', { text: s[2] }));
-      detail.appendChild(h('div', null, h('a', { class: 'btn', href: '#' + s[3], text: 'Open this part' })));
+      detail.appendChild(h('div', null, h('a', { class: 'btn', href: '#' + s[3], text: 'Open section' })));
     }
     var V = ctx.svg({ ratio: 0.52, min: 300, max: 400 }, function (svg, W, Hh) {
       var cx = W / 2, cy = Hh / 2 - 6, rx = Math.min(W * 0.36, 300), ry = Hh * 0.33, bw = Math.min(176, W * 0.29), bh = 46;
@@ -76,7 +76,7 @@
       if (t0 >= 1) { t0 = 0; cur = (cur + 1) % 5; show(); }
       V.redraw();
     });
-    ctx.button('Let the token travel', function () { auto = true; if (cur === 5) cur = 0; L.play(); });
+    ctx.button('Start', function () { auto = true; if (cur === 5) cur = 0; L.play(); });
     ctx.button('Stop', function () { auto = false; V.redraw(); });
     show();
   });
@@ -112,7 +112,7 @@
         h('span', { class: 'n', text: /\/$/.test(t[0]) ? 'D' : 'F' }), h('span', { class: 'b' }, h('b', { text: t[0], style: 'font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere' })));
       btns.push(b); list.appendChild(b);
     });
-    ctx.stage.appendChild(det); ctx.stage.appendChild(h('p', { class: 'cap', text: 'D: folder. F: file.' })); ctx.stage.appendChild(list);
+    ctx.stage.appendChild(det); ctx.stage.appendChild(h('p', { class: 'cap', text: 'D marks a folder; F marks a file.' })); ctx.stage.appendChild(list);
     show();
   });
 })();

@@ -175,7 +175,8 @@ namespace LR2.Characters
         private SoldierRagdoll _ragdoll;
         private RetargetProxy _proxy;
         private LR2PlayablesController _lr2Playables;
-        private float _fullBodyGate, _proneGate, _slideCapGate;
+        private float _fullBodyGate, _proneGate, _slideCapGate, _sprintPoseFade;
+        private float _slideClock = -1f, _slideFromBody, _slideFromSprint;   // B233: seconds into the slide's blend, and what it blends from
         // D64: sprint start/end stepped Kinemation's look, stabilisation and playables weights in one frame (1 -> 0.8 / 0.78 /
         // 0.78 and back): about a fifth of the weapon pose snapped at every sprint start and end (C25: a sprint-interrupted
         // reload moved the gun 5.6 deg in the frame after the interrupt). The weights now ease toward their targets.
@@ -240,6 +241,7 @@ namespace LR2.Characters
         public GameObject DroppedWeapon => _droppedWeapon;
 
         private static readonly int FullBodyWeightHash = Animator.StringToHash("FullBodyWeight");
+        private static readonly int SprintPoseWeightHash = Animator.StringToHash("SprintPoseWeight");
         // Default state of every Animator layer, for both Kinemation controllers (full paths, so each only matches its own
         // layer): humanoid driver = Base Layer, TurnInPlace, IK; B136 generic robot = Locomotion, TurnInPlace, InAir, IK, AdditiveIK.
         private static readonly int[] DefaultStateHashes =
@@ -262,6 +264,8 @@ namespace LR2.Characters
         };
         /// <summary>Seconds for the FullBodyWeight / ProneWeight gates to open or close (D57).</summary>
         private const float CurveGateSeconds = 0.25f;
+        private const float SlideBlendSeconds = 0.30f;   // B233: with a soft start; a straight ramp moved the gun 7 deg in its first 10 ms
+        private const float SlideEaseSeconds = 0.22f; // B233: sprint carry to slide carry; in one frame it was a jump of 8 deg and 5 cm
         private const float ProneFullBodySeconds = 0.3f;
 
         // ------------------------------------------------------------------ lifecycle
@@ -420,7 +424,7 @@ namespace LR2.Characters
             Movement.onSprintEnded = OnSprintEnded;
             Movement.onSlideStarted = () =>
             {
-                if (Animator != null) Animator.CrossFade(SlideHash, 0.2f);
+                if (Animator != null) Animator.CrossFadeInFixedTime(SlideHash, 0.26f); // B233: 0.2 of the running clip was only 0.11 s, the gun swung 50 degrees in it
                 var s = LR2CommonSounds.Instance;
                 if (s != null) LR2Audio.PlayAt(s.slide, transform.position);
             };
@@ -452,12 +456,12 @@ namespace LR2.Characters
             _items.Clear();
             if (settings == null || settings.weaponPrefabs == null) return;
 
-            // Loadout slots: weaponPrefabs holds [0:Mk18, 1:Mk23, 2:AK12, 3:AK74N, 4:FAL, 5:Knife, 6:Torch].
+            // Loadout slots: weaponPrefabs holds [0:Mk18, 1:Mk23, 2:AK12, 3:AK74N, 4:FAL, 5:Knife, 6:Torch, 7:SVD].
             // Slot 0 = the chosen primary rifle (default MK18), 1 = MK23 sidearm, 2 = knife (key 3), 3 = torch (key 4) (B136).
             var spawnList = new List<GameObject>(4);
             if (settings.weaponPrefabs.Count >= 2)
             {
-                int[] rifleSlotMap = { 0, 2, 3, 4 };
+                int[] rifleSlotMap = { 0, 2, 3, 4, 7 };
                 int choice = PrimaryWeaponOverride ?? (IsLocalPlayer ? LR2.Game.LR2Session.SelectedPrimaryWeapon : 0);
                 int primaryIdx = choice >= 0 && choice < rifleSlotMap.Length && rifleSlotMap[choice] < settings.weaponPrefabs.Count
                     ? rifleSlotMap[choice]
@@ -771,8 +775,9 @@ namespace LR2.Characters
             var sight = gun.ActiveAimPointTransform;
             var weaponBone = gun.transform.parent;
             if (sight == null || weaponBone == null) return centre;
-            Quaternion bone = weaponBone.rotation;
-            Vector3 sightDir = bone * Quaternion.Inverse(gun.RecoilKickRotation) * Quaternion.Inverse(bone) * sight.forward;
+            Quaternion undo = gun.KickUndo;   // B251: the kick of the last round is not where the gun is aimed
+            Quaternion bone = undo * weaponBone.rotation;
+            Vector3 sightDir = bone * Quaternion.Inverse(gun.RecoilKickRotation) * Quaternion.Inverse(bone) * (undo * sight.forward);
             Vector3 offset = Quaternion.Inverse(ViewCamera.transform.rotation) * sightDir;
             float angle = Vector3.Angle(Vector3.forward, offset);
             if (angle > MaxSightFollowDegrees) offset = Vector3.Slerp(Vector3.forward, offset, MaxSightFollowDegrees / angle);
@@ -1055,7 +1060,15 @@ namespace LR2.Characters
                 if (_isAiming) SetAim(false);
                 ReleaseTrigger();
             }
-            if (hasState) Animator.CrossFade(hash, on ? 0.2f : 0.3f, _inspectLayer);
+            // B233 (user 12-15: "the inspect anim lags a bit"; run b242_fx2: the gun first moved 0.152 s after the key, and
+            // took 2.73 s to come back, turning up to 85 deg on the way while aiming and firing were already allowed).
+            // Raise: a blend of 0.10 s in real seconds, starting 0.08 s into the clip, past its slow first frames.
+            // Back: the gun is lowered straight to the ready pose in 0.28 s; the 3.6 s return clip with its flourish is
+            // kept for the match countdown, where nothing waits for it.
+            if (on) Animator.CrossFadeInFixedTime(InspectStartHash, 0.10f, _inspectLayer, 0.08f);
+            else if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
+                Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.28f, _inspectLayer);
+            else if (hasState) Animator.CrossFade(hash, 0.3f, _inspectLayer);
         }
 
         /// <summary>
@@ -1306,6 +1319,32 @@ namespace LR2.Characters
             FPSAnimator.LinkAnimatorLayer(layerSettings is IkMotionLayerSettings ik ? ApplyMotionFeel(ik, OwnMotion(ik)) : layerSettings);
         }
 
+        private IkMotionLayerSettings _selectorMotion;
+
+        /// <summary>B249: the gun tips a little to the left and up while the thumb turns the fire selector. Not while aiming: the
+        /// sight stays on the target.</summary>
+        public void PlaySelectorMotion()
+        {
+            if (settings == null || settings.stopMotion == null || _isAiming || AimEased > 0.05f) return;
+            if (_selectorMotion == null)
+            {
+                _selectorMotion = Instantiate(settings.stopMotion); // this soldier's own copy: same bone and rig, other curves
+                _selectorMotion.name = "SelectorMotion_" + name;
+                _selectorMotion.hideFlags = HideFlags.HideAndDontSave;
+                _selectorMotion.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = Bump(-1.6f), y = Bump(0.8f), z = Bump(5.5f) };
+                _selectorMotion.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = Bump(-0.004f), y = Bump(0.003f), z = Bump(0f) };
+                _selectorMotion.rotationScale = Vector3.one;
+                _selectorMotion.translationScale = Vector3.one;
+                _selectorMotion.playRate = 1f;
+            }
+            PlayTransitionMotion(_selectorMotion);
+        }
+
+        /// <summary>Up in 0.1 s, a small nudge back as the lever clicks, at rest after 0.34 s.</summary>
+        private static AnimationCurve Bump(float peak) => new AnimationCurve(
+            new Keyframe(0f, 0f, 0f, 0f), new Keyframe(0.10f, peak, 0f, 0f), new Keyframe(0.15f, peak * 0.72f, 0f, 0f),
+            new Keyframe(0.20f, peak * 0.80f, 0f, 0f), new Keyframe(0.34f, 0f, 0f, 0f));
+
         private readonly HashSet<IkMotionLayerSettings> _feelScaled = new HashSet<IkMotionLayerSettings>();
 
         /// <summary>12-11: scales this soldier's own copy of a stance / stop / jump motion once (see stanceMotionScale).</summary>
@@ -1474,16 +1513,31 @@ namespace LR2.Characters
             fullBody = Mathf.Min(fullBody, Mathf.Lerp(1f, slideFullBodyCap, _slideCapGate));
             // 11-27: prone, the crawl clip takes FullBodyWeight from 0 to 1 in about 7 frames, which swung the gun from the aim
             // line into the crawl carry (77 deg) at 10 deg and 5.5 cm per frame. Prone changes ease over ProneFullBodySeconds.
+            bool slideEase = sliding || _slideCapGate > 0f;
+            if (!sliding) _slideClock = -1f;
+            else if (_slideClock < 0f)
+            {
+                _slideClock = 0f;
+                _slideFromBody = FullBodyWeightEffective;
+                _slideFromSprint = _sprintPoseFade;
+            }
+            else _slideClock += Time.deltaTime;
+            float slideBlend = sliding ? Mathf.SmoothStep(0f, 1f, _slideClock / SlideBlendSeconds) : 1f;
             FullBodyWeightEffective = proneMotion
                 ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / ProneFullBodySeconds)
-                : fullBody;
+                : slideBlend < 1f ? Mathf.Lerp(_slideFromBody, Mathf.Min(Mathf.Clamp01(rawFullBody), slideFullBodyCap), slideBlend)
+                : slideEase ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / SlideEaseSeconds) : fullBody;
             ProneWeightEffective = Mathf.Clamp01(rawProne) * _proneGate;
             if (_lr2Playables != null)
             {
                 _lr2Playables.FullBodyOverride = FullBodyWeightEffective;
                 _lr2Playables.ProneOverride = ProneWeightEffective;
                 // Gate SprintPoseWeight to actual sprinting so walking's stride blend never masks TurnLayer.
-                _lr2Playables.SprintPoseOverride = IsSprinting ? -1f : 0f;
+                // A slide ends the sprint in one frame, so there the weight fades instead of switching off.
+                if (IsSprinting) _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) : 0f;
+                else if (slideBlend < 1f) _sprintPoseFade = Mathf.Lerp(_slideFromSprint, 0f, slideBlend);
+                else _sprintPoseFade = slideEase ? Mathf.MoveTowards(_sprintPoseFade, 0f, Time.deltaTime / SlideEaseSeconds) : 0f;
+                _lr2Playables.SprintPoseOverride = IsSprinting ? -1f : _sprintPoseFade;
             }
         }
 
@@ -1602,7 +1656,7 @@ namespace LR2.Characters
             // dropped gun kept a frozen beam (user 11-18: "turn off enemies laser once they die")
             foreach (var lr in _droppedWeapon.GetComponentsInChildren<LineRenderer>(true)) Destroy(lr);
             foreach (var t in _droppedWeapon.GetComponentsInChildren<Transform>(true))
-                if (t != null && (t.name == "LaserDot" || t.name == "LaserBeam")) Destroy(t.gameObject);
+                if (t != null && (t.name == "LaserDot" || t.name == "LaserBeam" || t.name == "Barrel Heat Glow")) Destroy(t.gameObject);
             SetLayerRecursive(_droppedWeapon.transform, LR2Layers.Debris);
             var bounds = new Bounds(_droppedWeapon.transform.position, Vector3.zero);
             foreach (var r in _droppedWeapon.GetComponentsInChildren<Renderer>())
@@ -1797,6 +1851,8 @@ namespace LR2.Characters
 
             if (Health != null) Health.Revive();
             RefillAmmo();
+            foreach (var item in _items) // a new life starts with cold barrels (the gun in the hands at death kept its glow)
+                if (item is LR2Firearm gun) gun.ClearBarrelHeat();
             EquipImmediate(0);
             ForceResetAimState();
             ResetAnimationState();

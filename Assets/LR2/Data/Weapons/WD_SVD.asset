@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 153b0e5580c9ba24d96fe69fa7b64037, type: 3}
+  m_Name: WD_SVD
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Weapons.WeaponDefinition
+  displayName: SVD
+  shortName: SVD
+  icon: {fileID: 0}
+  weaponClass: 3
+  rpm: 280
+  allowAuto: 0
+  allowBurst: 0
+  burstCount: 3
+  pellets: 1
+  magazineSize: 10
+  startingReserve: 40
+  maxReserve: 70
+  damageSteps:
+  - maxDistance: 40.3
+    damage: 78
+  - maxDistance: 81.25
+    damage: 75
+  - maxDistance: 999
+    damage: 62
+  headMultiplier: 1.6
+  neckMultiplier: 1.2
+  upperTorsoMultiplier: 1.1
+  lowerTorsoMultiplier: 1
+  limbMultiplier: 0.9
+  maxRange: 250
+  effectiveRange: 65
+  penetrationDepth: 0.25
+  penetrationDamageScale: 0.65
+  sprintToFireTime: 0.26
+  adsTime: 0.24
+  adsFovMultiplier: 0.58
+  equipTime: 0.55
+  reloadTime: 2.2
+  emptyReloadTime: 2.7
+  hipSpread: 3.2
+  adsSpread: 0.025
+  moveSpreadAdd: 1.6
+  airSpreadAdd: 5
+  crouchSpreadMultiplier: 0.75
+  bloomPerShot: 0.4
+  maxBloom: 2.8
+  bloomRecovery: 7
+  cameraKick: {x: 0.18, y: 0.08}
+  adsKickMultiplier: 0.45
+  recoilPatternScale: 0.36
+  recoilPatternHorizontalScale: 0.28
+  adsRecoilMultiplier: 0.48
+  audibleRadius: 95
+  suppressed: 0
+  audio: {fileID: 11400000, guid: 63f2b92c7834f604dbae91b5232bffa9, type: 2}
+  tracerEvery: 1
+  shellPrefab: {fileID: 6120623782348859804, guid: c49e21144e1186e42b0816b58c75cf16, type: 3}
+  muzzleFlashPrefab: {fileID: 8025995091943808216, guid: 1b26fa37b150091409de8b6e8aea82d1, type: 3}
+  rightGripOffset: {x: 0.002, y: -0.014, z: -0.03}
+  leftGripOffset: {x: 0, y: -0.036, z: 0}
+  holdOffset: {x: 0.018, y: 0.052, z: -0.02}
+  recoilKick:
+    back: 30
+    rise: 1.5
+    side: 0.4
+    pitch: 4.4
+    yaw: 1.1
+    roll: 3.4
+    hipBack: 44
+    hipPitch: 5.4
+    hipRoll: 4.2
+    settle: 80
+    climb: 1.6
+    drift: 0.4
+    punch: 0.7
+    first: 1

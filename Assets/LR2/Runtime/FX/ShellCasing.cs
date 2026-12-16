@@ -7,18 +7,24 @@ namespace LR2.FX
     public class ShellCasing : MonoBehaviour
     {
         public SoundSet impactSound;
-        private bool _played;
+        private int _bounceCount;
+        private float _lastBounceTime;
         private Rigidbody _rb;
 
         public Rigidbody Body => _rb != null ? _rb : (_rb = GetComponent<Rigidbody>());
 
-        private void OnEnable() => _played = false;
+        private void OnEnable()
+        {
+            _bounceCount = 0;
+            _lastBounceTime = -10f;
+        }
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (_played || impactSound == null || !impactSound.IsValid) return;
-            _played = true;
-            LR2Audio.PlayAt(impactSound, transform.position, Mathf.Clamp01(collision.relativeVelocity.magnitude / 4f));
+            if (collision == null) return;
+            LR2GunAudio.PlayShellCasingBounce(
+                transform.position, collision.collider, impactSound,
+                collision.relativeVelocity.magnitude, ref _bounceCount, ref _lastBounceTime);
         }
     }
 }

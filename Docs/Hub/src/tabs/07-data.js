@@ -157,8 +157,8 @@
     ctx.stage.appendChild(wire);
     V.pointer({ move: function (p) { var now = performance.now() / 1000, dt = LR.clamp(now - s.lastEv, 0.001, 0.1); s.lastEv = now; s.now = now; s.trail.push([p.x, p.y]); if (s.trail.length > 40) s.trail.shift(); feed(p.x * s.scale, p.y * s.scale, dt, now); ctx.touch(); } });
     ctx.loop(function (dt) { var now = performance.now() / 1000; s.now = now; if (now - s.lastEv > 0.03 && s.x != null) feed(s.x, s.y, dt, now); V.redraw(); });
-    ctx.button('Clear the rows', function () { s.rows = []; s.total = 0; s.note = 'Cleared.'; table(); });
-    ctx.button('Play a sample flick', function () {
+    ctx.button('Clear', function () { s.rows = []; s.total = 0; s.note = 'Cleared.'; table(); });
+    ctx.button('Sample flick', function () {
       var t = performance.now() / 1000, k; s.x = 20; s.y = 20;
       for (k = 1; k <= 14; k++) { var u = k / 14, e = u * u * (3 - 2 * u); feed(20 + 28 * e, 20 + 3 * Math.sin(u * 3.1), 0.01, t + k * 0.01); }
       for (k = 1; k <= 6; k++) feed(48, 20, 0.01, t + 0.14 + k * 0.01);
@@ -179,15 +179,15 @@
       var yy = LR.clamp(y, 8, H - 8);
       svg.appendChild(h('path', { d: 'M' + (cx - 14) + ' ' + yy + 'H' + (cx - 4) + 'M' + (cx + 4) + ' ' + yy + 'H' + (cx + 14) + 'M' + cx + ' ' + (yy - 14) + 'V' + (yy - 4) + 'M' + cx + ' ' + (yy + 4) + 'V' + (yy + 14), class: 'ln st-accent' }));
       LR.label(svg, cx + 34, yy - 8, 'crosshair', 't-b');
-      var x0 = W * 0.62; LR.label(svg, x0, 18, 'up: negative pitch', ''); LR.label(svg, x0, H - 10, 'down: positive pitch', '');
+      var x0 = W * 0.62; LR.label(svg, x0, 18, 'up (negative pitch)', ''); LR.label(svg, x0, H - 10, 'down (positive pitch)', '');
       svg.appendChild(h('line', { x1: x0 - 12, x2: x0 - 12, y1: 12, y2: H - 8, class: 'st-axis' })); svg.appendChild(h('line', { x1: x0 - 17, x2: x0 - 7, y1: cy, y2: cy, class: 'st-ink' })); LR.dot(svg, x0 - 12, yy, 5, 'f-accent');
       ro.set('p', F(s.pitch, 2) + ' deg'); ro.set('k', F(s.kick, 2) + ' deg'); ro.set('h', (s.pull > 0 ? '+' : '') + F(s.pull, 2) + ' deg');
       ro.set('n', Math.abs(s.pitch) < 0.005 ? 'on the chest' : F(Math.abs(s.pitch), 2) + ' deg ' + (s.pitch < 0 ? 'above the chest' : 'below the chest'));
       wire.textContent = 'recoil_dy   raw_look_dy   pitch\n' + (s.rows.length ? s.rows.map(function (r) { return (r[0] ? F(r[0], 2) : ' 0.00') + '       ' + (r[1] > 0 ? '+' : ' ') + F(r[1], 2) + '        ' + F(r[2], 2); }).join('\n') : '(no rows yet)');
     });
     ctx.stage.appendChild(wire);
-    ctx.button('Fire one shot', function () { add(-0.5, 0); });
-    ctx.button('Pull the hand down by 0.3 deg', function () { add(0, 0.3); });
+    ctx.button('Fire shot', function () { add(-0.5, 0); });
+    ctx.button('Pull down 0.3 deg', function () { add(0, 0.3); });
     ctx.button('Burst of 5, hand answers 80 % of each kick', function () { for (var i = 0; i < 5; i++) add(-0.5, 0.4); });
     ctx.button('Burst of 5, hand does nothing', function () { for (var i = 0; i < 5; i++) add(-0.5, 0); });
     ctx.button('Reset', function () { s.pitch = 0; s.kick = 0; s.pull = 0; s.rows = []; V.redraw(); });

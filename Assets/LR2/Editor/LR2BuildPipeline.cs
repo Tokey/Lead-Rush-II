@@ -187,7 +187,8 @@ namespace LR2.EditorTools
                 scenes = scenePaths,
                 locationPathName = outExe,
                 target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.None
+                // -lr2BuildDev (B236): a development build, only for the profiler (LR2ProfileReport). Never for play or benches.
+                options = Array.IndexOf(cli, "-lr2BuildDev") >= 0 ? BuildOptions.Development : BuildOptions.None
             };
             var report = BuildPipeline.BuildPlayer(opts);
             bool ok = report != null && report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
@@ -249,6 +250,24 @@ namespace LR2.EditorTools
             catch (Exception ex)
             {
                 Debug.LogError($"[LR2] RebuildWeaponsUiAndMenuBatch FAILED: {ex}");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                throw;
+            }
+        }
+
+        /// <summary>B240: imports the repaired gun sounds and wires them into the weapon sound profiles. Nothing else is rebuilt.</summary>
+        public static void RebuildWeaponAudioBatch()
+        {
+            try
+            {
+                AssetDatabase.Refresh();
+                bool ok = Step("Gun sounds", LR2ContentBuilder.RebuildWeaponSounds);
+                Debug.Log(ok ? "[LR2] RebuildWeaponAudioBatch: SUCCESS" : "[LR2] RebuildWeaponAudioBatch: FAILED");
+                if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[LR2] RebuildWeaponAudioBatch FAILED: {ex}");
                 if (Application.isBatchMode) EditorApplication.Exit(1);
                 throw;
             }
@@ -330,7 +349,7 @@ namespace LR2.EditorTools
         [MenuItem("LR2/Configure Build Icon & Version", priority = 35)]
         public static void ConfigureBuildIdentity()
         {
-            PlayerSettings.bundleVersion = "12.14.26.8";
+            PlayerSettings.bundleVersion = "12.15.26.4";
             EditorUserBuildSettings.buildScriptsOnly = false;
             const string iconPath = "Assets/LR2/UI/Icons/LR2_AppIcon.png";
             Directory.CreateDirectory(Path.GetDirectoryName(iconPath));

@@ -37,6 +37,7 @@ Material:
     - _PremultiplyAlpha: 0
     - _SoftFade: 0
     - _SrcBlend: 5
+    - _ZTest: 4
     m_Colors:
     - _Color: {r: 0.75, g: 0.03, b: 0.03, a: 0.94}
   m_BuildTextureStacks: []

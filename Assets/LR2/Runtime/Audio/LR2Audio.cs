@@ -6,13 +6,17 @@ namespace LR2.Audio
 {
     /// <summary>
     /// Pooled one-shot audio with "dynamic depth": occlusion (sounds behind walls are muffled + quieter), air
-    /// absorption (high frequencies fade with distance), speed-of-sound delay, indoor detection and HDR-style ducking
-    /// (your own gunfire momentarily pushes ambience/footsteps down). Tuned per scene by LR2AudioEnvironment.
+    /// absorption (high frequencies fade with distance), speed-of-sound delay, listener/shooter space detection,
+    /// Frostbite-style HDR loudness mixing with a 40-voice ceiling, and close-blast ear muffling.
+    /// Tuned per scene by LR2AudioEnvironment.
     /// </summary>
     public static class LR2Audio
     {
-        private const int MaxVoices = 72;
+        private const int MaxVoices = 40;
         private const float SpeedOfSound = 343f;
+        private const float ListenerIndoorProbeInterval = 0.25f;
+        private const float TailDepthUpdateInterval = 0.15f;
+        private const float HdrDecayRate = 2.2f;
 
         // Environment tuning (overridden by LR2AudioEnvironment in the scene)
         public static float OcclusionVolume = 0.45f;
@@ -28,65 +32,292 @@ namespace LR2.Audio
         public static float AbsorptionMinCutoff = 3800f;
         public static float DuckRecovery = 1.6f;
 
+        private struct TailVoiceState
+        {
+            public float EndTime;
+            public bool ConsumesRouterSlot;
+            public bool IsPairedCrossfade;
+            public bool IsInteriorClip;
+            public float ShooterIndoorWeight;
+            public float BaseVolume;
+            public AudioCategory Category;
+            public float SpatialBlend;
+            public bool IgnoreOcclusion;
+            public float NextDepthCheckAt;
+            public float DepthVolume;
+            public float DepthCutoff;
+            public float CurrentCutoff;
+            /// <summary>When this echo began to give way to a newer one of the listener's own gun (0 = it does not).</summary>
+            public float FadeStart;
+        }
+
+        /// <summary>How long an echo takes to give way. A hard stop clicks, and a long fade piles the echoes up.</summary>
+        private const float TailFadeSeconds = 0.10f;
+
         private static readonly List<AudioSource> Voices = new List<AudioSource>(MaxVoices);
         private static readonly Dictionary<AudioSource, AudioLowPassFilter> Filters = new Dictionary<AudioSource, AudioLowPassFilter>(MaxVoices);
+        private static readonly Dictionary<AudioSource, AudioReverbFilter> ReverbFilters = new Dictionary<AudioSource, AudioReverbFilter>(MaxVoices);
         private static readonly Dictionary<AudioSource, float> StartTimes = new Dictionary<AudioSource, float>(MaxVoices);
-        private static readonly Dictionary<AudioSource, float> ActiveTailVoices = new Dictionary<AudioSource, float>(8);
-        private static readonly List<AudioSource> ExpiredTailsScratch = new List<AudioSource>(8);
+        private static readonly Dictionary<AudioSource, float> VoiceBaseCutoffs = new Dictionary<AudioSource, float>(MaxVoices);
+        private static readonly Dictionary<AudioSource, float> VoiceAudibilities = new Dictionary<AudioSource, float>(MaxVoices);
+        private static readonly Dictionary<AudioSource, AudioCategory> VoiceCategories = new Dictionary<AudioSource, AudioCategory>(MaxVoices);
+        private static readonly Dictionary<AudioSource, TailVoiceState> ActiveTailVoices = new Dictionary<AudioSource, TailVoiceState>(12);
+        private static readonly List<AudioSource> TailKeysScratch = new List<AudioSource>(12);
+        private static readonly List<AudioSource> ExpiredTailsScratch = new List<AudioSource>(12);
+        private static readonly Dictionary<AudioClip, bool> KnownTailClips = new Dictionary<AudioClip, bool>(128);
+        private static readonly Dictionary<AudioClip, bool> KnownInteriorClips = new Dictionary<AudioClip, bool>(128);
+
         private static WeaponSoundTailRouter _tailRouter;
         private static Transform _root;
         private static AnimationCurve _rolloff;
         private static AudioListener _listener;
+        private static AudioListener _limiterAttachedFor;
         private static float _nextListenerSearch;
+
+        private static bool _listenerIndoors;
+        private static float _nextListenerIndoorProbe = -1f;
+        private static float _listenerIndoorBlend;
+
+        private static float _manualDuck;
+        private static float _hdrImpulse;
+        private static float _explosionMuffleTimer;
+        private static float _explosionMufflePeak;
+        private static AudioSource _explosionRingVoice;
+        private static bool _wasMufflingLastFrame;
 
         /// <summary>0..1 duck amount currently applied to ambience/footsteps/sfx.</summary>
         public static float DuckFactor { get; private set; }
+        public static float HdrLoudness { get; private set; }
+        public static float HdrCullThreshold { get; private set; }
         public static int ActiveTailCount => ActiveTailVoices.Count;
+        public static float ListenerIndoorBlend => _listenerIndoorBlend;
+        public static bool HasActiveListener
+        {
+            get
+            {
+                if ((_listener == null || !_listener.isActiveAndEnabled) && Time.unscaledTime >= _nextListenerSearch)
+                {
+                    _nextListenerSearch = Time.unscaledTime + 0.5f;
+                    _listener = Object.FindAnyObjectByType<AudioListener>();
+                }
+                if (_listener != null && _listener != _limiterAttachedFor && _listener.isActiveAndEnabled)
+                {
+                    LR2MasterLimiter.EnsureAttached(_listener);
+                    _limiterAttachedFor = _listener;
+                }
+                return _listener != null && _listener.isActiveAndEnabled;
+            }
+        }
+
+        public static bool ListenerIndoors
+        {
+            get
+            {
+                float now = Time.unscaledTime;
+                if (now >= _nextListenerIndoorProbe)
+                {
+                    _nextListenerIndoorProbe = now + ListenerIndoorProbeInterval;
+                    _listenerIndoors = HasActiveListener && IsIndoors(_listener.transform.position);
+                }
+                return _listenerIndoors;
+            }
+        }
+
+        public static int ActiveVoiceCount
+        {
+            get
+            {
+                int count = 0;
+                float now = Time.unscaledTime;
+                for (int i = 0; i < Voices.Count; i++)
+                {
+                    AudioSource v = Voices[i];
+                    if (v != null && (v.isPlaying || now < StartTime(v)))
+                        count++;
+                }
+                return count;
+            }
+        }
+
+        private static float CurrentMuffleStrength()
+        {
+            if (_explosionMuffleTimer <= 0f || _explosionMufflePeak <= 0f) return 0f;
+            float frac = Mathf.Clamp01(_explosionMuffleTimer / LR2GunAudio.ExplosionMuffleDuration);
+            return Mathf.SmoothStep(0f, 1f, frac) * _explosionMufflePeak;
+        }
+
+        private static float MuffleWorldGain
+        {
+            get
+            {
+                float m = CurrentMuffleStrength();
+                return m > 0.001f ? Mathf.Lerp(1f, 0.2511886f, m) : 1f;
+            }
+        }
+
+        private static float MuffleCutoffFloor
+        {
+            get
+            {
+                float m = CurrentMuffleStrength();
+                return m > 0.001f ? Mathf.Lerp(22000f, 880f, Mathf.Pow(m, 0.7f)) : 22000f;
+            }
+        }
 
         public static float CategoryVolume(AudioCategory category)
         {
             if (MenuQuiet && (category == AudioCategory.Weapons || category == AudioCategory.Footsteps || category == AudioCategory.Sfx))
                 return 0f;
+            float muffle = MuffleWorldGain;
             switch (category)
             {
                 case AudioCategory.UI: return LR2Settings.UiVolume;
                 case AudioCategory.Music: return LR2Settings.MusicVolume;
-                case AudioCategory.Weapons: return LR2Settings.SfxVolume;
-                case AudioCategory.Voice: return LR2Settings.SfxVolume * (1f - DuckFactor * 0.2f);
-                case AudioCategory.Ambience: return LR2Settings.SfxVolume * 0.72f * (1f - DuckFactor * 0.85f);
-                case AudioCategory.Footsteps: return LR2Settings.SfxVolume * 0.16f * (1f - DuckFactor * 0.25f);
-                case AudioCategory.Sfx: return LR2Settings.SfxVolume * (1f - DuckFactor * 0.45f);
-                default: return LR2Settings.SfxVolume;
+                case AudioCategory.Weapons: return LR2Settings.SfxVolume * muffle;
+                case AudioCategory.Voice: return LR2Settings.SfxVolume * (1f - DuckFactor * 0.2f) * muffle;
+                case AudioCategory.Ambience: return LR2Settings.SfxVolume * 0.72f * (1f - DuckFactor * 0.85f) * muffle;
+                case AudioCategory.Footsteps: return LR2Settings.SfxVolume * 0.16f * (1f - DuckFactor * 0.25f) * muffle;
+                case AudioCategory.Sfx: return LR2Settings.SfxVolume * (1f - DuckFactor * 0.45f) * muffle;
+                default: return LR2Settings.SfxVolume * muffle;
             }
         }
 
         /// <summary>Momentarily ducks non-weapon sounds (call on loud local events such as the player's gunshot).</summary>
         public static void Duck(float amount)
         {
-            DuckFactor = Mathf.Clamp01(Mathf.Max(DuckFactor, amount));
+            _manualDuck = Mathf.Clamp01(Mathf.Max(_manualDuck, amount));
+            DuckFactor = Mathf.Clamp01(Mathf.Max(DuckFactor, _manualDuck));
             EnsureRoot();
+        }
+
+        /// <summary>Applies a temporary -12 dB world muffle, low-pass sweep, and quiet 3.45 kHz ear ring.</summary>
+        public static void TriggerExplosionMuffle(float strength, AudioClip ringClip)
+        {
+            if (!LR2GunAudio.EnableExplosionEarRing || strength <= 0.01f) return;
+            EnsureRoot();
+
+            float clamped = Mathf.Clamp01(strength);
+            _explosionMufflePeak = Mathf.Max(CurrentMuffleStrength(), clamped);
+            _explosionMuffleTimer = LR2GunAudio.ExplosionMuffleDuration;
+
+            if (ringClip != null && LR2GunAudio.ExplosionRingVolume > 0.0001f)
+            {
+                if (_explosionRingVoice != null && _explosionRingVoice.isPlaying)
+                    _explosionRingVoice.Stop();
+                _explosionRingVoice = PlayClipCore(
+                    ringClip, "explosion.ring", Vector3.zero,
+                    LR2GunAudio.ExplosionRingVolume * clamped, 1f, 1f, 500f, 0f,
+                    AudioCategory.Sfx, 26, 0f, null, true,
+                    forceTailRoute: false, tailIndoorsOverride: null,
+                    isPairedCrossfade: false, isInteriorLayer: false, indoorWeight: 0f,
+                    consumeTailRouterSlot: false, bypassExplosionMuffle: true);
+            }
         }
 
         internal static void TickDuck(float dt)
         {
-            DuckFactor = Mathf.MoveTowards(DuckFactor, 0f, DuckRecovery * dt);
-            if (_tailRouter != null && ActiveTailVoices.Count > 0)
+            if (dt <= 0f) return;
+
+            _manualDuck = Mathf.MoveTowards(_manualDuck, 0f, DuckRecovery * dt);
+            _hdrImpulse = Mathf.MoveTowards(_hdrImpulse, 0f, HdrDecayRate * dt);
+            HdrLoudness = Mathf.Lerp(HdrLoudness, _hdrImpulse, 1f - Mathf.Exp(-14f * dt));
+            float hdrDuck = LR2GunAudio.EnableHdrMixing ? Mathf.Clamp01((HdrLoudness - 0.14f) * 0.85f) : 0f;
+            DuckFactor = Mathf.Clamp01(Mathf.Max(hdrDuck, _manualDuck));
+            HdrCullThreshold = LR2GunAudio.EnableHdrMixing ? Mathf.Clamp01((HdrLoudness - 0.36f) * 0.34f) : 0f;
+
+            // Cache listener indoor state at <= 4 Hz and smooth the crossfade blend.
+            bool targetIndoors = ListenerIndoors;
+            _listenerIndoorBlend = Mathf.MoveTowards(_listenerIndoorBlend, targetIndoors ? 1f : 0f, dt * 4f);
+
+            if (_explosionMuffleTimer > 0f)
+                _explosionMuffleTimer = Mathf.Max(0f, _explosionMuffleTimer - dt);
+
+            float muffleFloor = MuffleCutoffFloor;
+            bool mufflingNow = muffleFloor < 21500f;
+            if (mufflingNow || _wasMufflingLastFrame)
+            {
+                for (int i = 0; i < Voices.Count; i++)
+                {
+                    AudioSource v = Voices[i];
+                    if (v == null || !v.isPlaying || v == _explosionRingVoice) continue;
+                    if (VoiceCategories.TryGetValue(v, out AudioCategory cat) && (cat == AudioCategory.UI || cat == AudioCategory.Music))
+                        continue;
+                    if (ActiveTailVoices.ContainsKey(v)) continue;
+                    if (Filters.TryGetValue(v, out AudioLowPassFilter lpf) && lpf != null)
+                    {
+                        float baseCut = VoiceBaseCutoffs.TryGetValue(v, out float c) ? c : 22000f;
+                        float eff = Mathf.Min(baseCut, muffleFloor);
+                        lpf.enabled = eff < 21500f;
+                        lpf.cutoffFrequency = eff;
+                    }
+                }
+            }
+            _wasMufflingLastFrame = mufflingNow;
+
+            if (ActiveTailVoices.Count > 0)
             {
                 float now = Time.unscaledTime;
+                TailKeysScratch.Clear();
                 ExpiredTailsScratch.Clear();
                 foreach (var kv in ActiveTailVoices)
+                    TailKeysScratch.Add(kv.Key);
+
+                for (int i = 0; i < TailKeysScratch.Count; i++)
                 {
-                    var src = kv.Key;
-                    float endTime = kv.Value;
+                    AudioSource src = TailKeysScratch[i];
+                    if (!ActiveTailVoices.TryGetValue(src, out TailVoiceState state)) continue;
                     bool finishedPlaying = src == null || (!src.isPlaying && now >= StartTime(src) + 0.05f);
-                    if (now >= endTime || finishedPlaying)
+                    bool faded = state.FadeStart > 0f && now >= state.FadeStart + TailFadeSeconds;
+                    if (faded && src != null) src.Stop();
+                    if (now >= state.EndTime && state.FadeStart <= 0f || finishedPlaying || faded)
+                    {
                         ExpiredTailsScratch.Add(src);
+                        continue;
+                    }
+                    float giveWay = state.FadeStart > 0f ? 1f - (now - state.FadeStart) / TailFadeSeconds : 1f;
+
+                    if (!state.IgnoreOcclusion && state.SpatialBlend > 0.5f && now >= state.NextDepthCheckAt)
+                    {
+                        state.NextDepthCheckAt = now + TailDepthUpdateInterval;
+                        float dv = 1f;
+                        float dc = 22000f;
+                        ApplyDepth(src.transform.position, ref dv, ref dc);
+                        state.DepthVolume = dv;
+                        state.DepthCutoff = dc;
+                    }
+
+                    float liveIndoor = LR2GunAudio.EnableSpaceAwareTails
+                        ? Mathf.Clamp01(0.55f * state.ShooterIndoorWeight + 0.45f * _listenerIndoorBlend)
+                        : state.ShooterIndoorWeight;
+                    float pairGain = state.IsPairedCrossfade
+                        ? (state.IsInteriorClip ? liveIndoor : (1f - liveIndoor))
+                        : 1f;
+
+                    float targetCutoff = Mathf.Min(state.DepthCutoff, muffleFloor);
+                    state.CurrentCutoff = Mathf.Lerp(state.CurrentCutoff, targetCutoff, 1f - Mathf.Exp(-14f * dt));
+                    ActiveTailVoices[src] = state;
+
+                    if (Filters.TryGetValue(src, out AudioLowPassFilter lpf) && lpf != null)
+                    {
+                        lpf.enabled = state.CurrentCutoff < 21500f;
+                        lpf.cutoffFrequency = state.CurrentCutoff;
+                    }
+                    if (ReverbFilters.TryGetValue(src, out AudioReverbFilter rev) && rev != null)
+                        ApplyTailReverb(rev, liveIndoor);
+
+                    src.volume = Mathf.Clamp01(state.BaseVolume * pairGain * state.DepthVolume * CategoryVolume(state.Category) * giveWay);
                 }
+
                 for (int i = 0; i < ExpiredTailsScratch.Count; i++)
                 {
-                    if (ActiveTailVoices.Remove(ExpiredTailsScratch[i]))
-                        _tailRouter.NotifyTailEnded();
+                    AudioSource expired = ExpiredTailsScratch[i];
+                    if (ActiveTailVoices.TryGetValue(expired, out TailVoiceState st) && ActiveTailVoices.Remove(expired))
+                    {
+                        if (st.ConsumesRouterSlot && _tailRouter != null)
+                            _tailRouter.NotifyTailEnded();
+                    }
                 }
+                TailKeysScratch.Clear();
                 ExpiredTailsScratch.Clear();
             }
         }
@@ -123,50 +354,118 @@ namespace LR2.Audio
         /// <summary>Plays an environmental weapon tail gated and balanced through <see cref="WeaponSoundTailRouter"/>.</summary>
         public static AudioSource PlayWeaponTail(AudioClip clip, Vector3 position, float volume, float minDistance, float maxDistance, bool indoors)
         {
-            return PlayClipCore(clip, position, volume, UnityEngine.Random.Range(0.96f, 1.04f), minDistance, maxDistance, 1f,
-                AudioCategory.Weapons, 150, 0f, null, false, forceTailRoute: true, tailIndoorsOverride: indoors);
+            return PlayClipCore(clip, "tail", position, volume, LR2GunAudio.NextFloat(0.96f, 1.04f), minDistance, maxDistance, 1f,
+                AudioCategory.Weapons, 150, 0f, null, false, forceTailRoute: true, tailIndoorsOverride: indoors,
+                isPairedCrossfade: false, isInteriorLayer: indoors, indoorWeight: indoors ? 1f : 0f,
+                consumeTailRouterSlot: true, bypassExplosionMuffle: false);
+        }
+
+        /// <summary>Plays space-aware weapon tail (single or paired exterior/interior crossfade under one router slot).</summary>
+        public static AudioSource PlayWeaponTailWithSpace(
+            AudioClip primaryClip, AudioClip interiorClip, Vector3 position,
+            float primaryVolume, float interiorVolume, float minDistance, float maxDistance,
+            float indoorWeight, float pitch, float delay, bool isLocalPlayer)
+        {
+            bool paired = interiorClip != null && primaryClip != null && interiorClip != primaryClip;
+            bool primaryIsInterior = !paired && indoorWeight >= 0.5f;
+            int prio = isLocalPlayer ? 88 : 150;
+
+            AudioSource primary = PlayClipCore(
+                primaryClip, paired ? "shot.tail.ext" : "shot.tail", position,
+                primaryVolume, pitch, minDistance, maxDistance, 1f,
+                AudioCategory.Weapons, prio, delay, null, false,
+                forceTailRoute: true, tailIndoorsOverride: indoorWeight >= 0.5f,
+                isPairedCrossfade: paired, isInteriorLayer: primaryIsInterior,
+                indoorWeight: indoorWeight, consumeTailRouterSlot: true, bypassExplosionMuffle: false, ownGun: isLocalPlayer);
+
+            if (paired && primary != null)
+            {
+                PlayClipCore(
+                    interiorClip, "shot.tail.int", position,
+                    interiorVolume, pitch, minDistance, maxDistance, 1f,
+                    AudioCategory.Weapons, prio + 2, delay, null, false,
+                    forceTailRoute: true, tailIndoorsOverride: true,
+                    isPairedCrossfade: true, isInteriorLayer: true,
+                    indoorWeight: indoorWeight, consumeTailRouterSlot: false, bypassExplosionMuffle: false);
+            }
+            return primary;
         }
 
         public static AudioSource PlayClip(AudioClip clip, Vector3 position, float volume, float pitch, float minDistance,
             float maxDistance, float spatialBlend, AudioCategory category, int priority = 128, float delay = 0f, Transform parent = null,
             bool ignoreOcclusion = false)
         {
-            return PlayClipCore(clip, position, volume, pitch, minDistance, maxDistance, spatialBlend, category, priority,
-                delay, parent, ignoreOcclusion, forceTailRoute: false, tailIndoorsOverride: null);
+            return PlayClipCore(clip, null, position, volume, pitch, minDistance, maxDistance, spatialBlend, category, priority,
+                delay, parent, ignoreOcclusion, forceTailRoute: false, tailIndoorsOverride: null,
+                isPairedCrossfade: false, isInteriorLayer: false, indoorWeight: 0f,
+                consumeTailRouterSlot: true, bypassExplosionMuffle: false);
         }
 
-        private static AudioSource PlayClipCore(AudioClip clip, Vector3 position, float volume, float pitch, float minDistance,
+        internal static AudioSource PlayClipWithTag(AudioClip clip, string tag, Vector3 position, float volume, float pitch, float minDistance,
+            float maxDistance, float spatialBlend, AudioCategory category, int priority, float delay, Transform parent, bool ignoreOcclusion)
+        {
+            return PlayClipCore(clip, tag, position, volume, pitch, minDistance, maxDistance, spatialBlend, category, priority,
+                delay, parent, ignoreOcclusion, forceTailRoute: false, tailIndoorsOverride: null,
+                isPairedCrossfade: false, isInteriorLayer: false, indoorWeight: 0f,
+                consumeTailRouterSlot: true, bypassExplosionMuffle: false);
+        }
+
+        private static AudioSource PlayClipCore(AudioClip clip, string tag, Vector3 position, float volume, float pitch, float minDistance,
             float maxDistance, float spatialBlend, AudioCategory category, int priority, float delay, Transform parent,
-            bool ignoreOcclusion, bool forceTailRoute, bool? tailIndoorsOverride)
+            bool ignoreOcclusion, bool forceTailRoute, bool? tailIndoorsOverride,
+            bool isPairedCrossfade, bool isInteriorLayer, float indoorWeight, bool consumeTailRouterSlot, bool bypassExplosionMuffle,
+            bool ownGun = false)
         {
             if (clip == null) return null;
             EnsureRoot();
-            bool isTail = forceTailRoute || (category == AudioCategory.Weapons &&
-                clip.name.IndexOf("tail", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            Vector3 emitterPos = parent != null ? parent.position : position;
+            float worldDist = spatialBlend > 0.01f ? Vector3.Distance(ListenerPosition, emitterPos) : 0f;
+
+            bool isTail = forceTailRoute || (category == AudioCategory.Weapons && IsKnownTailClip(clip));
             float vol = volume;
             bool tailReserved = false;
             float tailEndTime = 0f;
+            bool indoorsForTail = false;
             if (isTail && _tailRouter != null)
             {
-                if (!_tailRouter.CanPlay(Time.unscaledTime + delay)) return null;
-                tailReserved = true;
-                bool indoors = tailIndoorsOverride ??
-                    (clip.name.IndexOf("interior", System.StringComparison.OrdinalIgnoreCase) >= 0 || IsIndoors(parent != null ? parent.position : position));
-                vol *= _tailRouter.Gain(indoors);
-                tailEndTime = Time.unscaledTime + delay + Mathf.Clamp(clip.length, 0.15f, 2.5f);
+                if (consumeTailRouterSlot)
+                {
+                    if (ownGun && _tailRouter.IsFull) FadeOldestTail();
+                    if (!_tailRouter.CanPlay(Time.unscaledTime, ownGun))
+                    {
+                        LogCapture(clip, tag, category, vol, pitch, delay, worldDist, true, false, false);
+                        return null;
+                    }
+                    tailReserved = true;
+                }
+                indoorsForTail = tailIndoorsOverride ?? (IsKnownInteriorClip(clip) || ListenerIndoors);
+                vol *= _tailRouter.Gain(indoorsForTail);
+                tailEndTime = Time.unscaledTime + delay + LR2AudioStats.GetAudibleTailSeconds(clip, 0.85f);
             }
 
-            var src = GetVoice(priority);
+            float distGain = spatialBlend <= 0.01f ? 1f : EvaluateDistanceGain(worldDist, minDistance, maxDistance);
+            float perceived = Mathf.Clamp01(vol * distGain * HdrCategoryWeight(category));
+            if (LR2GunAudio.EnableHdrMixing && category != AudioCategory.UI && category != AudioCategory.Music && priority >= 100)
+            {
+                int activeCount = ActiveVoiceCount;
+                float cullFloor = HdrCullThreshold;
+                if (activeCount >= 28)
+                    cullFloor = Mathf.Max(cullFloor, Mathf.Lerp(0.03f, 0.24f, (activeCount - 28) / 12f));
+                if (perceived < cullFloor)
+                {
+                    if (tailReserved && _tailRouter != null) _tailRouter.CancelReservation();
+                    LogCapture(clip, tag, category, vol, pitch, delay, worldDist, isTail, false, true);
+                    return null;
+                }
+            }
+
+            AudioSource src = GetVoice(priority, perceived);
             if (src == null)
             {
                 // B65 / D39: Release reserved tail slot immediately when voice allocation fails under pool saturation.
                 if (tailReserved && _tailRouter != null) _tailRouter.CancelReservation();
+                LogCapture(clip, tag, category, vol, pitch, delay, worldDist, isTail, false, true);
                 return null;
-            }
-            if (tailReserved)
-            {
-                if (ActiveTailVoices.ContainsKey(src) && _tailRouter != null) _tailRouter.NotifyTailEnded();
-                ActiveTailVoices[src] = tailEndTime;
             }
 
             var t = src.transform;
@@ -174,23 +473,72 @@ namespace LR2.Audio
             if (parent != null) t.localPosition = Vector3.zero;
             else t.position = position;
 
-            float cutoff = 22000f;
+            float depthVol = 1f;
+            float depthCutoff = 22000f;
             if (!ignoreOcclusion && spatialBlend > 0.5f && category != AudioCategory.UI && category != AudioCategory.Music)
-                ApplyDepth(parent != null ? parent.position : position, ref vol, ref cutoff);
+                ApplyDepth(emitterPos, ref depthVol, ref depthCutoff);
+
+            float baseCutoff = depthCutoff;
             if (category == AudioCategory.Footsteps)
             {
                 // Soften harsh upper-mid / treble concrete heel transients while preserving step timing
-                cutoff = Mathf.Min(cutoff, 4800f);
+                baseCutoff = Mathf.Min(baseCutoff, 4800f);
                 priority = Mathf.Max(priority, 175);
             }
             else if (category == AudioCategory.Voice)
             {
                 // Restrained, mask-muffled vocal presence for suppressed agony grunts
-                cutoff = Mathf.Min(cutoff, 3200f);
+                baseCutoff = Mathf.Min(baseCutoff, 3200f);
             }
 
+            float effectiveCutoff = bypassExplosionMuffle || category == AudioCategory.UI || category == AudioCategory.Music
+                ? baseCutoff
+                : Mathf.Min(baseCutoff, MuffleCutoffFloor);
+
+            float catVol = bypassExplosionMuffle
+                ? (MenuQuiet ? 0f : LR2Settings.SfxVolume)
+                : CategoryVolume(category);
+
+            if (isTail)
+            {
+                if (ActiveTailVoices.TryGetValue(src, out TailVoiceState prevTail) && ActiveTailVoices.Remove(src))
+                {
+                    if (prevTail.ConsumesRouterSlot && _tailRouter != null) _tailRouter.NotifyTailEnded();
+                }
+                ActiveTailVoices[src] = new TailVoiceState
+                {
+                    EndTime = tailEndTime,
+                    ConsumesRouterSlot = tailReserved,
+                    IsPairedCrossfade = isPairedCrossfade,
+                    IsInteriorClip = isInteriorLayer,
+                    ShooterIndoorWeight = indoorWeight,
+                    BaseVolume = vol,
+                    Category = category,
+                    SpatialBlend = spatialBlend,
+                    IgnoreOcclusion = ignoreOcclusion,
+                    NextDepthCheckAt = Time.unscaledTime + TailDepthUpdateInterval,
+                    DepthVolume = depthVol,
+                    DepthCutoff = baseCutoff,
+                    CurrentCutoff = effectiveCutoff
+                };
+            }
+            else if (ActiveTailVoices.TryGetValue(src, out TailVoiceState oldTail) && ActiveTailVoices.Remove(src))
+            {
+                if (oldTail.ConsumesRouterSlot && _tailRouter != null) _tailRouter.NotifyTailEnded();
+            }
+
+            if (LR2GunAudio.EnableHdrMixing && !bypassExplosionMuffle && (category == AudioCategory.Weapons || category == AudioCategory.Sfx))
+            {
+                float hdrWeight = category == AudioCategory.Weapons ? 1f : 0.7f;
+                float contrib = perceived * hdrWeight;
+                _hdrImpulse = Mathf.Min(1.5f, Mathf.Max(_hdrImpulse, contrib) + contrib * 0.20f);
+            }
+
+            float pairFactor = isPairedCrossfade ? (isInteriorLayer ? indoorWeight : (1f - indoorWeight)) : 1f;
+            float finalVol = Mathf.Clamp01(vol * pairFactor * depthVol * catVol);
+
             src.clip = clip;
-            src.volume = Mathf.Clamp01(vol * CategoryVolume(category));
+            src.volume = finalVol;
             src.pitch = pitch;
             src.spatialBlend = spatialBlend;
             src.minDistance = minDistance;
@@ -204,16 +552,127 @@ namespace LR2.Audio
             src.ignoreListenerPause = category == AudioCategory.UI;
             src.loop = false;
 
-            if (Filters.TryGetValue(src, out var lpf) && lpf != null)
+            VoiceBaseCutoffs[src] = baseCutoff;
+            VoiceAudibilities[src] = perceived;
+            VoiceCategories[src] = category;
+
+            if (Filters.TryGetValue(src, out AudioLowPassFilter lpf) && lpf != null)
             {
-                lpf.enabled = cutoff < 21500f;
-                lpf.cutoffFrequency = cutoff;
+                lpf.enabled = effectiveCutoff < 21500f;
+                lpf.cutoffFrequency = effectiveCutoff;
+            }
+            if (ReverbFilters.TryGetValue(src, out AudioReverbFilter rev) && rev != null)
+            {
+                if (isTail && LR2GunAudio.EnableSpaceAwareTails)
+                    ApplyTailReverb(rev, indoorWeight);
+                else
+                    rev.enabled = false;
             }
 
             if (delay > 0.001f) src.PlayDelayed(delay);
             else src.Play();
             StartTimes[src] = Time.unscaledTime + delay;
+            LogCapture(clip, tag, category, finalVol, pitch, delay, worldDist, isTail, tailReserved || !consumeTailRouterSlot || !isTail, false);
             return src;
+        }
+
+        /// <summary>
+        /// B240: in held fire every shot of the listener's own gun has its echo, and the oldest one gives way to it. Before this
+        /// four echoes played and the next ten shots had none, so the sound of a burst fell in and out.
+        /// </summary>
+        private static void FadeOldestTail()
+        {
+            AudioSource oldest = null;
+            float oldestStart = float.MaxValue;
+            foreach (var kv in ActiveTailVoices)
+            {
+                if (!kv.Value.ConsumesRouterSlot || kv.Key == null) continue;
+                float start = StartTime(kv.Key);
+                if (start < oldestStart) { oldestStart = start; oldest = kv.Key; }
+            }
+            if (oldest == null) return;
+
+            // the indoor and the outdoor half of one echo go together
+            Vector3 at = oldest.transform.position;
+            bool paired = ActiveTailVoices[oldest].IsPairedCrossfade;
+            TailKeysScratch.Clear();
+            TailKeysScratch.Add(oldest);
+            if (paired)
+                foreach (var kv in ActiveTailVoices)
+                    if (kv.Key != null && kv.Key != oldest && kv.Value.IsPairedCrossfade && !kv.Value.ConsumesRouterSlot && kv.Value.FadeStart <= 0f &&
+                        Mathf.Abs(StartTime(kv.Key) - oldestStart) < 0.005f && (kv.Key.transform.position - at).sqrMagnitude < 0.01f)
+                        TailKeysScratch.Add(kv.Key);
+            for (int i = 0; i < TailKeysScratch.Count; i++)
+            {
+                TailVoiceState state = ActiveTailVoices[TailKeysScratch[i]];
+                if (state.ConsumesRouterSlot && _tailRouter != null) _tailRouter.NotifyTailEnded();
+                state.ConsumesRouterSlot = false;
+                state.FadeStart = Time.unscaledTime;
+                ActiveTailVoices[TailKeysScratch[i]] = state;
+            }
+            TailKeysScratch.Clear();
+        }
+
+        private static void ApplyTailReverb(AudioReverbFilter rev, float indoorWeight)
+        {
+            if (indoorWeight < 0.20f)
+            {
+                rev.enabled = false;
+                return;
+            }
+            rev.enabled = true;
+            rev.reverbPreset = AudioReverbPreset.User;
+            rev.dryLevel = 0f;
+            rev.room = Mathf.Lerp(-2600f, -650f, indoorWeight);
+            rev.roomHF = Mathf.Lerp(-1900f, -450f, indoorWeight);
+            rev.decayTime = Mathf.Lerp(0.45f, 1.35f, indoorWeight);
+            rev.reflectionsLevel = Mathf.Lerp(-1800f, -380f, indoorWeight);
+            rev.reverbLevel = Mathf.Lerp(-2200f, -420f, indoorWeight);
+        }
+
+        private static float EvaluateDistanceGain(float distance, float minDist, float maxDist)
+        {
+            float span = Mathf.Max(0.1f, maxDist - minDist);
+            if (distance <= minDist) return 1f;
+            if (distance >= maxDist) return 0f;
+            float t = Mathf.Clamp01((distance - minDist) / span);
+            return Mathf.Clamp01(Rolloff.Evaluate(t));
+        }
+
+        private static float HdrCategoryWeight(AudioCategory category)
+        {
+            switch (category)
+            {
+                case AudioCategory.Weapons: return 1.0f;
+                case AudioCategory.Sfx: return 0.72f;
+                case AudioCategory.Voice: return 0.55f;
+                case AudioCategory.Footsteps: return 0.28f;
+                case AudioCategory.Ambience: return 0.22f;
+                default: return 0.5f;
+            }
+        }
+
+        private static bool IsKnownTailClip(AudioClip clip)
+        {
+            if (KnownTailClips.TryGetValue(clip, out bool cached)) return cached;
+            bool isTail = clip.name.IndexOf("tail", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            KnownTailClips[clip] = isTail;
+            return isTail;
+        }
+
+        private static bool IsKnownInteriorClip(AudioClip clip)
+        {
+            if (KnownInteriorClips.TryGetValue(clip, out bool cached)) return cached;
+            bool isInt = clip.name.IndexOf("interior", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            KnownInteriorClips[clip] = isInt;
+            return isInt;
+        }
+
+        private static void LogCapture(AudioClip clip, string tag, AudioCategory category, float volume, float pitch, float delay, float distance, bool isTail, bool tailAccepted, bool voiceDropped)
+        {
+            if (!LR2AudioCapture.IsEnabled) return;
+            string setName = !string.IsNullOrEmpty(tag) ? tag : category.ToString();
+            LR2AudioCapture.LogEvent(clip != null ? clip.name : string.Empty, setName, volume, pitch, delay, distance, isTail, tailAccepted, voiceDropped);
         }
 
         /// <summary>Occlusion + air absorption for a world-space emitter.</summary>
@@ -265,12 +724,7 @@ namespace LR2.Audio
         {
             get
             {
-                if ((_listener == null || !_listener.isActiveAndEnabled) && Time.unscaledTime >= _nextListenerSearch)
-                {
-                    _nextListenerSearch = Time.unscaledTime + 0.5f;
-                    _listener = Object.FindAnyObjectByType<AudioListener>();
-                }
-                return _listener != null ? _listener.transform.position : Vector3.zero;
+                return HasActiveListener ? _listener.transform.position : Vector3.zero;
             }
         }
 
@@ -300,11 +754,15 @@ namespace LR2.Audio
             _root = go.transform;
             Voices.Clear();
             Filters.Clear();
+            ReverbFilters.Clear();
             StartTimes.Clear();
+            VoiceBaseCutoffs.Clear();
+            VoiceAudibilities.Clear();
+            VoiceCategories.Clear();
             ActiveTailVoices.Clear();
         }
 
-        private static AudioSource GetVoice(int priority)
+        private static AudioSource GetVoice(int priority, float perceivedAudibility)
         {
             EnsureRoot();
             for (int i = Voices.Count - 1; i >= 0; i--)
@@ -328,32 +786,41 @@ namespace LR2.Audio
                 lpf.cutoffFrequency = 22000f;
                 lpf.lowpassResonanceQ = 1f;
                 lpf.enabled = false;
+                var rev = go.AddComponent<AudioReverbFilter>();
+                rev.enabled = false;
                 Voices.Add(src);
                 Filters[src] = lpf;
+                ReverbFilters[src] = rev;
                 return src;
             }
 
-            // Steal the lowest-priority (highest priority integer), oldest active voice eligible for preemption
+            // Steal the lowest-priority (highest priority integer), quietest/oldest active voice eligible for preemption.
             AudioSource victim = null;
             int victimPriority = priority - 1;
-            float victimTime = float.MaxValue;
-            foreach (var v in Voices)
+            float victimScore = float.MaxValue;
+            for (int i = 0; i < Voices.Count; i++)
             {
+                AudioSource v = Voices[i];
                 if (v == null || v.priority < priority) continue;
-                float st = StartTime(v);
-                if (v.priority > victimPriority || (v.priority == victimPriority && st < victimTime))
+                float aud = VoiceAudibilities.TryGetValue(v, out float a) ? a : 0.5f;
+                float age = Mathf.Max(0f, Time.unscaledTime - StartTime(v));
+                float score = aud - Mathf.Min(0.25f, age * 0.12f);
+                if (v.priority > victimPriority || (v.priority == victimPriority && score < victimScore))
                 {
                     victimPriority = v.priority;
-                    victimTime = st;
+                    victimScore = score;
                     victim = v;
                 }
             }
             if (victim != null)
             {
+                if (victim == _explosionRingVoice && priority > victim.priority) return null;
                 victim.Stop();
                 // B61 A26: Immediately release tail slot if the stolen voice was playing a weapon tail.
-                if (ActiveTailVoices.Remove(victim) && _tailRouter != null)
-                    _tailRouter.NotifyTailEnded();
+                if (ActiveTailVoices.TryGetValue(victim, out TailVoiceState st) && ActiveTailVoices.Remove(victim))
+                {
+                    if (st.ConsumesRouterSlot && _tailRouter != null) _tailRouter.NotifyTailEnded();
+                }
             }
             return victim;
         }
@@ -392,6 +859,65 @@ namespace LR2.Audio
             return separationDb >= 3.0f && separationDb <= 6.0f && maxAccepted >= 3 && maxAccepted <= 4 && afterDrain == 0;
         }
 
+        public static bool VerifyTailSustainedFire(out int acceptedPlayer, out int acceptedNpc, out bool timestampBlocked)
+        {
+            var tempGo = new GameObject("LR2Audio_TailSustainedTest");
+            var router = tempGo.AddComponent<WeaponSoundTailRouter>();
+            float t = 100f;
+
+            // Check delayed NPC tail (0.4s delay) does not block immediate player tail (0.1s later).
+            router.CanPlay(t + 0.4f);
+            timestampBlocked = !router.CanPlay(t + 0.1f);
+            router.CancelReservation();
+            if (!timestampBlocked) router.CancelReservation();
+
+            // 650 rpm held fire of the listener's own gun for 2.0 s (22 shots): the oldest echo gives way when all places are taken.
+            acceptedPlayer = 0;
+            acceptedNpc = 0;
+            const float preFixHoldSec = 2.5f;
+            int mostAtOnce = 0;
+            var activeEnds = new List<float>(8);
+            for (int i = 0; i < 22; i++)
+            {
+                float now = t + 2f + i * 0.0923f;
+                for (int k = activeEnds.Count - 1; k >= 0; k--)
+                {
+                    if (activeEnds[k] <= now)
+                    {
+                        activeEnds.RemoveAt(k);
+                        router.NotifyTailEnded();
+                    }
+                }
+                if (router.IsFull && activeEnds.Count > 0)
+                {
+                    activeEnds.RemoveAt(0);
+                    router.NotifyTailEnded();
+                }
+                if (router.CanPlay(now, true))
+                {
+                    acceptedPlayer++;
+                    activeEnds.Add(now + preFixHoldSec);
+                }
+                mostAtOnce = Mathf.Max(mostAtOnce, router.ActiveTailCount);
+                // someone else's shot never pushes an echo out
+                if (router.IsFull && router.CanPlay(now + 0.05f)) acceptedNpc++;
+            }
+            while (activeEnds.Count > 0)
+            {
+                activeEnds.RemoveAt(activeEnds.Count - 1);
+                router.NotifyTailEnded();
+            }
+            Object.DestroyImmediate(tempGo);
+            return !timestampBlocked && acceptedPlayer >= 18 && acceptedNpc == 0 && mostAtOnce <= 4;
+        }
+
+        public static bool VerifyVoiceBudget(out int realVoices, out int statsCount)
+        {
+            realVoices = AudioSettings.GetConfiguration().numRealVoices;
+            statsCount = LR2AudioStats.Count;
+            return realVoices >= 48 && statsCount >= 200;
+        }
+
         private static float StartTime(AudioSource v) => StartTimes.TryGetValue(v, out float t) ? t : 0f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -400,13 +926,33 @@ namespace LR2.Audio
             MenuQuiet = false;
             Voices.Clear();
             Filters.Clear();
+            ReverbFilters.Clear();
             StartTimes.Clear();
+            VoiceBaseCutoffs.Clear();
+            VoiceAudibilities.Clear();
+            VoiceCategories.Clear();
             ActiveTailVoices.Clear();
+            TailKeysScratch.Clear();
             ExpiredTailsScratch.Clear();
+            KnownTailClips.Clear();
+            KnownInteriorClips.Clear();
             _tailRouter = null;
             _root = null;
             _listener = null;
+            _limiterAttachedFor = null;
+            _nextListenerSearch = 0f;
+            _listenerIndoors = false;
+            _nextListenerIndoorProbe = -1f;
+            _listenerIndoorBlend = 0f;
+            _manualDuck = 0f;
+            _hdrImpulse = 0f;
+            _explosionMuffleTimer = 0f;
+            _explosionMufflePeak = 0f;
+            _explosionRingVoice = null;
+            _wasMufflingLastFrame = false;
             DuckFactor = 0f;
+            HdrLoudness = 0f;
+            HdrCullThreshold = 0f;
         }
     }
 }

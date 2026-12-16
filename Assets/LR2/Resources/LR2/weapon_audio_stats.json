@@ -1,0 +1,2898 @@
+{
+  "AK-47_ads_down": {
+    "activeRmsDbfs": -28.18,
+    "leadMs": 1.27,
+    "peakDbfs": -6.64,
+    "relPath": "Assets/LR2/Audio/Common/adsOut/AK-47_ads_down.wav",
+    "tailAudibleSeconds": 0.407,
+    "transientMs": 148.8
+  },
+  "AK-47_ads_up": {
+    "activeRmsDbfs": -27.29,
+    "leadMs": 1.52,
+    "peakDbfs": -3.0,
+    "relPath": "Assets/LR2/Audio/Common/adsIn/AK-47_ads_up.wav",
+    "tailAudibleSeconds": 0.352,
+    "transientMs": 10.75
+  },
+  "AK-47_reload_empty_chamber_01": {
+    "activeRmsDbfs": -14.98,
+    "leadMs": 0.59,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/boltCharge/AK-47_reload_empty_chamber_01.wav",
+    "tailAudibleSeconds": 0.44,
+    "transientMs": 124.74
+  },
+  "AK-47_reload_magin_01": {
+    "activeRmsDbfs": -21.96,
+    "leadMs": 0.57,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/magIn/AK-47_reload_magin_01.wav",
+    "tailAudibleSeconds": 0.663,
+    "transientMs": 252.81
+  },
+  "AK-47_reload_magin_v2_01": {
+    "activeRmsDbfs": -24.62,
+    "leadMs": 2.18,
+    "peakDbfs": -6.64,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/magIn/AK-47_reload_magin_v2_01.wav",
+    "tailAudibleSeconds": 0.237,
+    "transientMs": 168.55
+  },
+  "AK-47_reload_magin_v2_02": {
+    "activeRmsDbfs": -20.87,
+    "leadMs": 1.16,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/magIn/AK-47_reload_magin_v2_02.wav",
+    "tailAudibleSeconds": 0.419,
+    "transientMs": 19.52
+  },
+  "AK-47_reload_magout_01": {
+    "activeRmsDbfs": -21.27,
+    "leadMs": 0.52,
+    "peakDbfs": -1.13,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/magOut/AK-47_reload_magout_01.wav",
+    "tailAudibleSeconds": 0.466,
+    "transientMs": 362.22
+  },
+  "FAL_fire_first_01": {
+    "activeRmsDbfs": -15.29,
+    "leadMs": 1.52,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireFirstShot/FAL_fire_first_01.wav",
+    "tailAudibleSeconds": 0.511,
+    "transientMs": 24.15
+  },
+  "FAL_fire_first_02": {
+    "activeRmsDbfs": -15.65,
+    "leadMs": 1.16,
+    "peakDbfs": -1.02,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireFirstShot/FAL_fire_first_02.wav",
+    "tailAudibleSeconds": 0.585,
+    "transientMs": 9.75
+  },
+  "FAL_fire_first_03": {
+    "activeRmsDbfs": -15.64,
+    "leadMs": 0.88,
+    "peakDbfs": -1.03,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireFirstShot/FAL_fire_first_03.wav",
+    "tailAudibleSeconds": 0.585,
+    "transientMs": 9.77
+  },
+  "FAL_fire_first_04": {
+    "activeRmsDbfs": -15.79,
+    "leadMs": 0.5,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireFirstShot/FAL_fire_first_04.wav",
+    "tailAudibleSeconds": 0.648,
+    "transientMs": 22.09
+  },
+  "FAL_fire_first_05": {
+    "activeRmsDbfs": -15.7,
+    "leadMs": 0.25,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireFirstShot/FAL_fire_first_05.wav",
+    "tailAudibleSeconds": 0.587,
+    "transientMs": 20.07
+  },
+  "FAL_fire_first_06": {
+    "activeRmsDbfs": -15.65,
+    "leadMs": 1.11,
+    "peakDbfs": -1.02,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireFirstShot/FAL_fire_first_06.wav",
+    "tailAudibleSeconds": 0.585,
+    "transientMs": 9.34
+  },
+  "FAL_fire_npc_01": {
+    "activeRmsDbfs": -18.04,
+    "leadMs": 0.0,
+    "peakDbfs": -1.27,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcClose/FAL_fire_npc_01.wav",
+    "tailAudibleSeconds": 0.667,
+    "transientMs": 2.4
+  },
+  "FAL_fire_npc_02": {
+    "activeRmsDbfs": -18.08,
+    "leadMs": 0.02,
+    "peakDbfs": -1.13,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcClose/FAL_fire_npc_02.wav",
+    "tailAudibleSeconds": 0.661,
+    "transientMs": 6.39
+  },
+  "FAL_fire_npc_03": {
+    "activeRmsDbfs": -18.03,
+    "leadMs": 0.0,
+    "peakDbfs": -1.38,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcClose/FAL_fire_npc_03.wav",
+    "tailAudibleSeconds": 0.675,
+    "transientMs": 2.0
+  },
+  "FAL_fire_npc_04": {
+    "activeRmsDbfs": -18.04,
+    "leadMs": 0.11,
+    "peakDbfs": -1.1,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcClose/FAL_fire_npc_04.wav",
+    "tailAudibleSeconds": 0.673,
+    "transientMs": 6.35
+  },
+  "FAL_fire_npc_05": {
+    "activeRmsDbfs": -18.02,
+    "leadMs": 0.0,
+    "peakDbfs": -1.3,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcClose/FAL_fire_npc_05.wav",
+    "tailAudibleSeconds": 0.666,
+    "transientMs": 2.95
+  },
+  "FAL_fire_npc_06": {
+    "activeRmsDbfs": -17.93,
+    "leadMs": 0.0,
+    "peakDbfs": -1.23,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcClose/FAL_fire_npc_06.wav",
+    "tailAudibleSeconds": 0.667,
+    "transientMs": 3.54
+  },
+  "FAL_fire_plr_01": {
+    "activeRmsDbfs": -15.29,
+    "leadMs": 1.52,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayer/FAL_fire_plr_01.wav",
+    "tailAudibleSeconds": 0.511,
+    "transientMs": 24.15
+  },
+  "FAL_fire_plr_02": {
+    "activeRmsDbfs": -15.65,
+    "leadMs": 1.16,
+    "peakDbfs": -1.02,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayer/FAL_fire_plr_02.wav",
+    "tailAudibleSeconds": 0.585,
+    "transientMs": 9.75
+  },
+  "FAL_fire_plr_03": {
+    "activeRmsDbfs": -15.64,
+    "leadMs": 0.88,
+    "peakDbfs": -1.03,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayer/FAL_fire_plr_03.wav",
+    "tailAudibleSeconds": 0.585,
+    "transientMs": 9.77
+  },
+  "FAL_fire_plr_04": {
+    "activeRmsDbfs": -15.79,
+    "leadMs": 0.5,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayer/FAL_fire_plr_04.wav",
+    "tailAudibleSeconds": 0.648,
+    "transientMs": 22.09
+  },
+  "FAL_fire_plr_05": {
+    "activeRmsDbfs": -15.7,
+    "leadMs": 0.25,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayer/FAL_fire_plr_05.wav",
+    "tailAudibleSeconds": 0.587,
+    "transientMs": 20.07
+  },
+  "FAL_fire_plr_06": {
+    "activeRmsDbfs": -15.65,
+    "leadMs": 1.11,
+    "peakDbfs": -1.02,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayer/FAL_fire_plr_06.wav",
+    "tailAudibleSeconds": 0.585,
+    "transientMs": 9.34
+  },
+  "FAL_reload_empty_boltclose_01": {
+    "activeRmsDbfs": -13.28,
+    "leadMs": 0.86,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/boltCharge/FAL_reload_empty_boltclose_01.wav",
+    "tailAudibleSeconds": 0.208,
+    "transientMs": 10.88
+  },
+  "FAL_reload_empty_fast_charge_01": {
+    "activeRmsDbfs": -14.74,
+    "leadMs": 0.52,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/boltCharge/FAL_reload_empty_fast_charge_01.wav",
+    "tailAudibleSeconds": 0.177,
+    "transientMs": 89.48
+  },
+  "FAL_reload_empty_fast_magin_v2_01": {
+    "activeRmsDbfs": -27.54,
+    "leadMs": 0.95,
+    "peakDbfs": -12.94,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/magIn/FAL_reload_empty_fast_magin_v2_01.wav",
+    "tailAudibleSeconds": 0.032,
+    "transientMs": 3.02
+  },
+  "FAL_reload_empty_fast_magin_v2_02": {
+    "activeRmsDbfs": -18.33,
+    "leadMs": 0.63,
+    "peakDbfs": -1.09,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/magIn/FAL_reload_empty_fast_magin_v2_02.wav",
+    "tailAudibleSeconds": 0.318,
+    "transientMs": 134.01
+  },
+  "FAL_reload_empty_fast_magout_01": {
+    "activeRmsDbfs": -18.32,
+    "leadMs": 0.52,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/magOut/FAL_reload_empty_fast_magout_01.wav",
+    "tailAudibleSeconds": 0.311,
+    "transientMs": 3.49
+  },
+  "FAL_reload_magin_v2_01": {
+    "activeRmsDbfs": -24.64,
+    "leadMs": 0.7,
+    "peakDbfs": -1.19,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/magIn/FAL_reload_magin_v2_01.wav",
+    "tailAudibleSeconds": 0.283,
+    "transientMs": 7.78
+  },
+  "FAL_reload_magin_v2_02": {
+    "activeRmsDbfs": -16.33,
+    "leadMs": 1.52,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/magIn/FAL_reload_magin_v2_02.wav",
+    "tailAudibleSeconds": 0.242,
+    "transientMs": 81.56
+  },
+  "FAL_reload_magout_01": {
+    "activeRmsDbfs": -16.77,
+    "leadMs": 1.11,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/magOut/FAL_reload_magout_01.wav",
+    "tailAudibleSeconds": 0.508,
+    "transientMs": 244.69
+  },
+  "FAL_sup_npc_01": {
+    "activeRmsDbfs": -20.1,
+    "leadMs": 0.0,
+    "peakDbfs": -3.48,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcSuppressed/FAL_sup_npc_01.wav",
+    "tailAudibleSeconds": 0.347,
+    "transientMs": 24.17
+  },
+  "FAL_sup_npc_02": {
+    "activeRmsDbfs": -20.47,
+    "leadMs": 0.0,
+    "peakDbfs": -2.97,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcSuppressed/FAL_sup_npc_02.wav",
+    "tailAudibleSeconds": 0.439,
+    "transientMs": 12.0
+  },
+  "FAL_sup_npc_03": {
+    "activeRmsDbfs": -20.13,
+    "leadMs": 0.0,
+    "peakDbfs": -4.09,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcSuppressed/FAL_sup_npc_03.wav",
+    "tailAudibleSeconds": 0.35,
+    "transientMs": 10.2
+  },
+  "FAL_sup_npc_04": {
+    "activeRmsDbfs": -20.0,
+    "leadMs": 0.0,
+    "peakDbfs": -3.12,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcSuppressed/FAL_sup_npc_04.wav",
+    "tailAudibleSeconds": 0.391,
+    "transientMs": 9.3
+  },
+  "FAL_sup_npc_05": {
+    "activeRmsDbfs": -19.74,
+    "leadMs": 0.0,
+    "peakDbfs": -3.53,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcSuppressed/FAL_sup_npc_05.wav",
+    "tailAudibleSeconds": 0.368,
+    "transientMs": 9.84
+  },
+  "FAL_sup_npc_06": {
+    "activeRmsDbfs": -19.92,
+    "leadMs": 0.0,
+    "peakDbfs": -3.46,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireNpcSuppressed/FAL_sup_npc_06.wav",
+    "tailAudibleSeconds": 0.388,
+    "transientMs": 10.14
+  },
+  "FAL_sup_plr_01": {
+    "activeRmsDbfs": -16.99,
+    "leadMs": 8.19,
+    "peakDbfs": -5.76,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayerSuppressed/FAL_sup_plr_01.wav",
+    "tailAudibleSeconds": 0.215,
+    "transientMs": 32.25
+  },
+  "FAL_sup_plr_02": {
+    "activeRmsDbfs": -16.79,
+    "leadMs": 8.21,
+    "peakDbfs": -6.17,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayerSuppressed/FAL_sup_plr_02.wav",
+    "tailAudibleSeconds": 0.207,
+    "transientMs": 26.02
+  },
+  "FAL_sup_plr_03": {
+    "activeRmsDbfs": -17.3,
+    "leadMs": 3.67,
+    "peakDbfs": -6.91,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayerSuppressed/FAL_sup_plr_03.wav",
+    "tailAudibleSeconds": 0.2,
+    "transientMs": 27.69
+  },
+  "FAL_sup_plr_04": {
+    "activeRmsDbfs": -17.05,
+    "leadMs": 2.25,
+    "peakDbfs": -5.68,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayerSuppressed/FAL_sup_plr_04.wav",
+    "tailAudibleSeconds": 0.21,
+    "transientMs": 24.69
+  },
+  "FAL_sup_plr_05": {
+    "activeRmsDbfs": -17.05,
+    "leadMs": 2.42,
+    "peakDbfs": -6.3,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayerSuppressed/FAL_sup_plr_05.wav",
+    "tailAudibleSeconds": 0.21,
+    "transientMs": 27.1
+  },
+  "FAL_sup_plr_06": {
+    "activeRmsDbfs": -15.68,
+    "leadMs": 2.02,
+    "peakDbfs": -4.61,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/firePlayerSuppressed/FAL_sup_plr_06.wav",
+    "tailAudibleSeconds": 0.178,
+    "transientMs": 25.08
+  },
+  "blt_case_bounce_556_cement_close_lrg_01": {
+    "activeRmsDbfs": -32.98,
+    "leadMs": 1.16,
+    "peakDbfs": -7.21,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/shellCasings/blt_case_bounce_556_cement_close_lrg_01.wav",
+    "tailAudibleSeconds": 0.573,
+    "transientMs": 5.08
+  },
+  "blt_case_bounce_556_cement_close_lrg_02": {
+    "activeRmsDbfs": -28.18,
+    "leadMs": 0.27,
+    "peakDbfs": -9.11,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/shellCasings/blt_case_bounce_556_cement_close_lrg_02.wav",
+    "tailAudibleSeconds": 0.45,
+    "transientMs": 7.87
+  },
+  "blt_case_bounce_556_cement_close_lrg_03": {
+    "activeRmsDbfs": -28.86,
+    "leadMs": 0.45,
+    "peakDbfs": -11.91,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/shellCasings/blt_case_bounce_556_cement_close_lrg_03.wav",
+    "tailAudibleSeconds": 0.31,
+    "transientMs": 1.32
+  },
+  "blt_case_bounce_556_cement_close_lrg_05": {
+    "activeRmsDbfs": -25.96,
+    "leadMs": 1.02,
+    "peakDbfs": -7.75,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/shellCasings/blt_case_bounce_556_cement_close_lrg_05.wav",
+    "tailAudibleSeconds": 0.34,
+    "transientMs": 1.34
+  },
+  "blt_case_bounce_556_cement_close_lrg_06": {
+    "activeRmsDbfs": -28.56,
+    "leadMs": 1.11,
+    "peakDbfs": -5.54,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/shellCasings/blt_case_bounce_556_cement_close_lrg_06.wav",
+    "tailAudibleSeconds": 0.404,
+    "transientMs": 1.25
+  },
+  "blt_case_bounce_556_cement_close_lrg_08": {
+    "activeRmsDbfs": -32.34,
+    "leadMs": 0.18,
+    "peakDbfs": -14.87,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/shellCasings/blt_case_bounce_556_cement_close_lrg_08.wav",
+    "tailAudibleSeconds": 0.38,
+    "transientMs": 1.63
+  },
+  "iw8_weap_pickup_large": {
+    "activeRmsDbfs": -15.73,
+    "leadMs": 0.14,
+    "peakDbfs": -1.09,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/equip/iw8_weap_pickup_large.wav",
+    "tailAudibleSeconds": 0.177,
+    "transientMs": 20.5
+  },
+  "iw8_weap_pickup_medium": {
+    "activeRmsDbfs": -17.77,
+    "leadMs": 0.36,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/equip/iw8_weap_pickup_medium.wav",
+    "tailAudibleSeconds": 0.2,
+    "transientMs": 33.74
+  },
+  "m4_bolt": {
+    "activeRmsDbfs": -23.76,
+    "leadMs": 0.0,
+    "peakDbfs": -1.71,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/boltCharge/m4_bolt.wav",
+    "tailAudibleSeconds": 0.249,
+    "transientMs": 16.05
+  },
+  "m4_close_01": {
+    "activeRmsDbfs": -20.43,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcClose/m4_close_01.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 1.98
+  },
+  "m4_close_02": {
+    "activeRmsDbfs": -20.46,
+    "leadMs": 0.06,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcClose/m4_close_02.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 19.19
+  },
+  "m4_close_03": {
+    "activeRmsDbfs": -20.42,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcClose/m4_close_03.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 19.44
+  },
+  "m4_close_04": {
+    "activeRmsDbfs": -20.41,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcClose/m4_close_04.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 1.98
+  },
+  "m4_close_05": {
+    "activeRmsDbfs": -20.45,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcClose/m4_close_05.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 2.94
+  },
+  "m4_close_06": {
+    "activeRmsDbfs": -20.43,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcClose/m4_close_06.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 1.98
+  },
+  "m4_dist_01": {
+    "activeRmsDbfs": -26.66,
+    "leadMs": 0.77,
+    "peakDbfs": -3.12,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcDistant/m4_dist_01.wav",
+    "tailAudibleSeconds": 0.93,
+    "transientMs": 18.9
+  },
+  "m4_dist_02": {
+    "activeRmsDbfs": -26.59,
+    "leadMs": 0.77,
+    "peakDbfs": -3.44,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcDistant/m4_dist_02.wav",
+    "tailAudibleSeconds": 0.916,
+    "transientMs": 18.19
+  },
+  "m4_dist_03": {
+    "activeRmsDbfs": -26.55,
+    "leadMs": 0.77,
+    "peakDbfs": -3.41,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcDistant/m4_dist_03.wav",
+    "tailAudibleSeconds": 0.907,
+    "transientMs": 18.19
+  },
+  "m4_dist_04": {
+    "activeRmsDbfs": -26.65,
+    "leadMs": 0.79,
+    "peakDbfs": -3.95,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcDistant/m4_dist_04.wav",
+    "tailAudibleSeconds": 0.93,
+    "transientMs": 18.25
+  },
+  "m4_dist_05": {
+    "activeRmsDbfs": -26.66,
+    "leadMs": 0.77,
+    "peakDbfs": -3.56,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcDistant/m4_dist_05.wav",
+    "tailAudibleSeconds": 0.93,
+    "transientMs": 18.21
+  },
+  "m4_dist_06": {
+    "activeRmsDbfs": -26.66,
+    "leadMs": 0.77,
+    "peakDbfs": -3.44,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcDistant/m4_dist_06.wav",
+    "tailAudibleSeconds": 0.93,
+    "transientMs": 18.19
+  },
+  "m4_far_01": {
+    "activeRmsDbfs": -24.08,
+    "leadMs": 0.44,
+    "peakDbfs": -1.14,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcFar/m4_far_01.wav",
+    "tailAudibleSeconds": 0.995,
+    "transientMs": 18.85
+  },
+  "m4_far_02": {
+    "activeRmsDbfs": -24.03,
+    "leadMs": 0.42,
+    "peakDbfs": -1.14,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcFar/m4_far_02.wav",
+    "tailAudibleSeconds": 0.995,
+    "transientMs": 2.08
+  },
+  "m4_far_03": {
+    "activeRmsDbfs": -24.01,
+    "leadMs": 0.42,
+    "peakDbfs": -1.36,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcFar/m4_far_03.wav",
+    "tailAudibleSeconds": 0.995,
+    "transientMs": 2.08
+  },
+  "m4_far_04": {
+    "activeRmsDbfs": -24.05,
+    "leadMs": 0.42,
+    "peakDbfs": -1.29,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcFar/m4_far_04.wav",
+    "tailAudibleSeconds": 1.006,
+    "transientMs": 2.08
+  },
+  "m4_far_05": {
+    "activeRmsDbfs": -24.01,
+    "leadMs": 0.42,
+    "peakDbfs": -1.27,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcFar/m4_far_05.wav",
+    "tailAudibleSeconds": 0.997,
+    "transientMs": 2.08
+  },
+  "m4_far_06": {
+    "activeRmsDbfs": -24.02,
+    "leadMs": 0.42,
+    "peakDbfs": -1.49,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcFar/m4_far_06.wav",
+    "tailAudibleSeconds": 0.997,
+    "transientMs": 17.81
+  },
+  "m4_first_01": {
+    "activeRmsDbfs": -18.88,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireFirstShot/m4_first_01.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 18.83
+  },
+  "m4_first_02": {
+    "activeRmsDbfs": -19.02,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireFirstShot/m4_first_02.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 1.96
+  },
+  "m4_first_03": {
+    "activeRmsDbfs": -18.83,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireFirstShot/m4_first_03.wav",
+    "tailAudibleSeconds": 1.016,
+    "transientMs": 17.38
+  },
+  "m4_first_04": {
+    "activeRmsDbfs": -18.95,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireFirstShot/m4_first_04.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 17.98
+  },
+  "m4_first_05": {
+    "activeRmsDbfs": -18.96,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireFirstShot/m4_first_05.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 17.79
+  },
+  "m4_first_06": {
+    "activeRmsDbfs": -18.88,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireFirstShot/m4_first_06.wav",
+    "tailAudibleSeconds": 1.016,
+    "transientMs": 17.42
+  },
+  "m4_mag_in": {
+    "activeRmsDbfs": -22.78,
+    "leadMs": 0.09,
+    "peakDbfs": -7.24,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/magIn/m4_mag_in.wav",
+    "tailAudibleSeconds": 0.212,
+    "transientMs": 119.89
+  },
+  "m4_mag_out": {
+    "activeRmsDbfs": -26.23,
+    "leadMs": 0.92,
+    "peakDbfs": -2.33,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/magOut/m4_mag_out.wav",
+    "tailAudibleSeconds": 0.378,
+    "transientMs": 179.62
+  },
+  "m4_med_01": {
+    "activeRmsDbfs": -22.1,
+    "leadMs": 0.38,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcMed/m4_med_01.wav",
+    "tailAudibleSeconds": 1.008,
+    "transientMs": 18.6
+  },
+  "m4_med_02": {
+    "activeRmsDbfs": -22.22,
+    "leadMs": 0.35,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcMed/m4_med_02.wav",
+    "tailAudibleSeconds": 1.008,
+    "transientMs": 2.02
+  },
+  "m4_med_03": {
+    "activeRmsDbfs": -22.13,
+    "leadMs": 0.38,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcMed/m4_med_03.wav",
+    "tailAudibleSeconds": 1.008,
+    "transientMs": 2.81
+  },
+  "m4_med_04": {
+    "activeRmsDbfs": -22.09,
+    "leadMs": 0.38,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcMed/m4_med_04.wav",
+    "tailAudibleSeconds": 1.008,
+    "transientMs": 2.02
+  },
+  "m4_med_05": {
+    "activeRmsDbfs": -22.09,
+    "leadMs": 0.35,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcMed/m4_med_05.wav",
+    "tailAudibleSeconds": 1.008,
+    "transientMs": 2.02
+  },
+  "m4_med_06": {
+    "activeRmsDbfs": -22.13,
+    "leadMs": 0.35,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcMed/m4_med_06.wav",
+    "tailAudibleSeconds": 1.009,
+    "transientMs": 2.02
+  },
+  "m4_plr_02": {
+    "activeRmsDbfs": -19.02,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayer/m4_plr_02.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 19.23
+  },
+  "m4_plr_03": {
+    "activeRmsDbfs": -18.9,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayer/m4_plr_03.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 1.96
+  },
+  "m4_plr_04": {
+    "activeRmsDbfs": -18.93,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayer/m4_plr_04.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 1.96
+  },
+  "m4_plr_05": {
+    "activeRmsDbfs": -19.0,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayer/m4_plr_05.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 18.0
+  },
+  "m4_plr_06": {
+    "activeRmsDbfs": -18.94,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayer/m4_plr_06.wav",
+    "tailAudibleSeconds": 1.016,
+    "transientMs": 1.96
+  },
+  "m4_single": {
+    "activeRmsDbfs": -18.92,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayer/m4_single.wav",
+    "tailAudibleSeconds": 1.015,
+    "transientMs": 18.6
+  },
+  "pistol_casing_01": {
+    "activeRmsDbfs": -25.6,
+    "leadMs": 2.02,
+    "peakDbfs": -8.64,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/shellCasings/pistol_casing_01.wav",
+    "tailAudibleSeconds": 0.177,
+    "transientMs": 2.04
+  },
+  "pistol_casing_02": {
+    "activeRmsDbfs": -25.58,
+    "leadMs": 2.02,
+    "peakDbfs": -8.51,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/shellCasings/pistol_casing_02.wav",
+    "tailAudibleSeconds": 0.176,
+    "transientMs": 2.04
+  },
+  "pistol_casing_03": {
+    "activeRmsDbfs": -25.59,
+    "leadMs": 2.02,
+    "peakDbfs": -8.61,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/shellCasings/pistol_casing_03.wav",
+    "tailAudibleSeconds": 0.177,
+    "transientMs": 2.04
+  },
+  "pistol_casing_04": {
+    "activeRmsDbfs": -25.58,
+    "leadMs": 2.02,
+    "peakDbfs": -8.5,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/shellCasings/pistol_casing_04.wav",
+    "tailAudibleSeconds": 0.177,
+    "transientMs": 2.04
+  },
+  "pistol_casing_05": {
+    "activeRmsDbfs": -25.57,
+    "leadMs": 2.02,
+    "peakDbfs": -8.52,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/shellCasings/pistol_casing_05.wav",
+    "tailAudibleSeconds": 0.176,
+    "transientMs": 2.04
+  },
+  "pistol_casing_06": {
+    "activeRmsDbfs": -25.61,
+    "leadMs": 2.02,
+    "peakDbfs": -8.53,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/shellCasings/pistol_casing_06.wav",
+    "tailAudibleSeconds": 0.177,
+    "transientMs": 2.52
+  },
+  "pistol_dry_01": {
+    "activeRmsDbfs": -19.4,
+    "leadMs": 0.0,
+    "peakDbfs": -4.57,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/dryFire/pistol_dry_01.wav",
+    "tailAudibleSeconds": 0.02,
+    "transientMs": 1.48
+  },
+  "pistol_dry_02": {
+    "activeRmsDbfs": -19.12,
+    "leadMs": 0.0,
+    "peakDbfs": -3.51,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/dryFire/pistol_dry_02.wav",
+    "tailAudibleSeconds": 0.019,
+    "transientMs": 0.79
+  },
+  "pistol_dry_03": {
+    "activeRmsDbfs": -19.1,
+    "leadMs": 0.0,
+    "peakDbfs": -4.16,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/dryFire/pistol_dry_03.wav",
+    "tailAudibleSeconds": 0.019,
+    "transientMs": 1.12
+  },
+  "pistol_dry_04": {
+    "activeRmsDbfs": -19.0,
+    "leadMs": 0.0,
+    "peakDbfs": -4.61,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/dryFire/pistol_dry_04.wav",
+    "tailAudibleSeconds": 0.019,
+    "transientMs": 0.62
+  },
+  "pistol_dry_05": {
+    "activeRmsDbfs": -19.11,
+    "leadMs": 0.0,
+    "peakDbfs": -2.12,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/dryFire/pistol_dry_05.wav",
+    "tailAudibleSeconds": 0.019,
+    "transientMs": 0.25
+  },
+  "pistol_dry_06": {
+    "activeRmsDbfs": -19.01,
+    "leadMs": 0.0,
+    "peakDbfs": -4.56,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/dryFire/pistol_dry_06.wav",
+    "tailAudibleSeconds": 0.018,
+    "transientMs": 0.06
+  },
+  "pistol_fireNpcClose_01": {
+    "activeRmsDbfs": -18.14,
+    "leadMs": 0.04,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcClose/pistol_fireNpcClose_01.wav",
+    "tailAudibleSeconds": 0.332,
+    "transientMs": 10.98
+  },
+  "pistol_fireNpcClose_02": {
+    "activeRmsDbfs": -18.81,
+    "leadMs": 0.06,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcClose/pistol_fireNpcClose_02.wav",
+    "tailAudibleSeconds": 0.374,
+    "transientMs": 10.73
+  },
+  "pistol_fireNpcClose_03": {
+    "activeRmsDbfs": -18.85,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcClose/pistol_fireNpcClose_03.wav",
+    "tailAudibleSeconds": 0.397,
+    "transientMs": 9.1
+  },
+  "pistol_fireNpcClose_04": {
+    "activeRmsDbfs": -17.77,
+    "leadMs": 0.04,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcClose/pistol_fireNpcClose_04.wav",
+    "tailAudibleSeconds": 0.278,
+    "transientMs": 11.1
+  },
+  "pistol_fireNpcClose_05": {
+    "activeRmsDbfs": -17.76,
+    "leadMs": 0.06,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcClose/pistol_fireNpcClose_05.wav",
+    "tailAudibleSeconds": 0.283,
+    "transientMs": 6.88
+  },
+  "pistol_fireNpcClose_06": {
+    "activeRmsDbfs": -17.86,
+    "leadMs": 0.04,
+    "peakDbfs": -1.04,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcClose/pistol_fireNpcClose_06.wav",
+    "tailAudibleSeconds": 0.252,
+    "transientMs": 10.88
+  },
+  "pistol_fireNpcDistant_01": {
+    "activeRmsDbfs": -25.75,
+    "leadMs": 0.19,
+    "peakDbfs": -6.01,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcDistant/pistol_fireNpcDistant_01.wav",
+    "tailAudibleSeconds": 0.222,
+    "transientMs": 10.54
+  },
+  "pistol_fireNpcDistant_02": {
+    "activeRmsDbfs": -25.14,
+    "leadMs": 0.12,
+    "peakDbfs": -7.64,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcDistant/pistol_fireNpcDistant_02.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 10.85
+  },
+  "pistol_fireNpcDistant_03": {
+    "activeRmsDbfs": -25.63,
+    "leadMs": 0.12,
+    "peakDbfs": -8.28,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcDistant/pistol_fireNpcDistant_03.wav",
+    "tailAudibleSeconds": 0.216,
+    "transientMs": 13.17
+  },
+  "pistol_fireNpcDistant_04": {
+    "activeRmsDbfs": -26.84,
+    "leadMs": 0.19,
+    "peakDbfs": -9.56,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcDistant/pistol_fireNpcDistant_04.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 16.23
+  },
+  "pistol_fireNpcDistant_05": {
+    "activeRmsDbfs": -26.32,
+    "leadMs": 0.27,
+    "peakDbfs": -9.25,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcDistant/pistol_fireNpcDistant_05.wav",
+    "tailAudibleSeconds": 0.215,
+    "transientMs": 18.02
+  },
+  "pistol_fireNpcDistant_06": {
+    "activeRmsDbfs": -27.14,
+    "leadMs": 0.27,
+    "peakDbfs": -8.69,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcDistant/pistol_fireNpcDistant_06.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 10.94
+  },
+  "pistol_fireNpcFar_01": {
+    "activeRmsDbfs": -22.27,
+    "leadMs": 0.06,
+    "peakDbfs": -3.32,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcFar/pistol_fireNpcFar_01.wav",
+    "tailAudibleSeconds": 0.224,
+    "transientMs": 10.52
+  },
+  "pistol_fireNpcFar_02": {
+    "activeRmsDbfs": -23.97,
+    "leadMs": 0.1,
+    "peakDbfs": -4.52,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcFar/pistol_fireNpcFar_02.wav",
+    "tailAudibleSeconds": 0.331,
+    "transientMs": 10.83
+  },
+  "pistol_fireNpcFar_03": {
+    "activeRmsDbfs": -22.85,
+    "leadMs": 0.08,
+    "peakDbfs": -4.29,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcFar/pistol_fireNpcFar_03.wav",
+    "tailAudibleSeconds": 0.235,
+    "transientMs": 8.29
+  },
+  "pistol_fireNpcFar_04": {
+    "activeRmsDbfs": -22.9,
+    "leadMs": 0.08,
+    "peakDbfs": -3.56,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcFar/pistol_fireNpcFar_04.wav",
+    "tailAudibleSeconds": 0.23,
+    "transientMs": 11.17
+  },
+  "pistol_fireNpcFar_05": {
+    "activeRmsDbfs": -22.64,
+    "leadMs": 0.12,
+    "peakDbfs": -5.01,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcFar/pistol_fireNpcFar_05.wav",
+    "tailAudibleSeconds": 0.224,
+    "transientMs": 11.77
+  },
+  "pistol_fireNpcFar_06": {
+    "activeRmsDbfs": -23.77,
+    "leadMs": 0.08,
+    "peakDbfs": -4.64,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcFar/pistol_fireNpcFar_06.wav",
+    "tailAudibleSeconds": 0.224,
+    "transientMs": 10.92
+  },
+  "pistol_fireNpcMed_01": {
+    "activeRmsDbfs": -20.15,
+    "leadMs": 0.04,
+    "peakDbfs": -1.44,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcMed/pistol_fireNpcMed_01.wav",
+    "tailAudibleSeconds": 0.275,
+    "transientMs": 10.4
+  },
+  "pistol_fireNpcMed_02": {
+    "activeRmsDbfs": -21.51,
+    "leadMs": 0.08,
+    "peakDbfs": -1.31,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcMed/pistol_fireNpcMed_02.wav",
+    "tailAudibleSeconds": 0.374,
+    "transientMs": 10.75
+  },
+  "pistol_fireNpcMed_03": {
+    "activeRmsDbfs": -19.82,
+    "leadMs": 0.06,
+    "peakDbfs": -1.26,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcMed/pistol_fireNpcMed_03.wav",
+    "tailAudibleSeconds": 0.269,
+    "transientMs": 8.27
+  },
+  "pistol_fireNpcMed_04": {
+    "activeRmsDbfs": -20.4,
+    "leadMs": 0.06,
+    "peakDbfs": -1.21,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcMed/pistol_fireNpcMed_04.wav",
+    "tailAudibleSeconds": 0.266,
+    "transientMs": 11.15
+  },
+  "pistol_fireNpcMed_05": {
+    "activeRmsDbfs": -20.29,
+    "leadMs": 0.1,
+    "peakDbfs": -2.35,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcMed/pistol_fireNpcMed_05.wav",
+    "tailAudibleSeconds": 0.26,
+    "transientMs": 11.04
+  },
+  "pistol_fireNpcMed_06": {
+    "activeRmsDbfs": -21.0,
+    "leadMs": 0.06,
+    "peakDbfs": -2.21,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcMed/pistol_fireNpcMed_06.wav",
+    "tailAudibleSeconds": 0.236,
+    "transientMs": 10.9
+  },
+  "pistol_first_01": {
+    "activeRmsDbfs": -16.67,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireFirstShot/pistol_first_01.wav",
+    "tailAudibleSeconds": 0.375,
+    "transientMs": 10.98
+  },
+  "pistol_first_02": {
+    "activeRmsDbfs": -16.87,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireFirstShot/pistol_first_02.wav",
+    "tailAudibleSeconds": 0.374,
+    "transientMs": 10.92
+  },
+  "pistol_first_03": {
+    "activeRmsDbfs": -16.94,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireFirstShot/pistol_first_03.wav",
+    "tailAudibleSeconds": 0.397,
+    "transientMs": 6.62
+  },
+  "pistol_first_04": {
+    "activeRmsDbfs": -16.7,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireFirstShot/pistol_first_04.wav",
+    "tailAudibleSeconds": 0.344,
+    "transientMs": 8.4
+  },
+  "pistol_first_05": {
+    "activeRmsDbfs": -16.59,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireFirstShot/pistol_first_05.wav",
+    "tailAudibleSeconds": 0.347,
+    "transientMs": 7.17
+  },
+  "pistol_first_06": {
+    "activeRmsDbfs": -15.96,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireFirstShot/pistol_first_06.wav",
+    "tailAudibleSeconds": 0.264,
+    "transientMs": 11.85
+  },
+  "pistol_mech_01": {
+    "activeRmsDbfs": -18.75,
+    "leadMs": 0.02,
+    "peakDbfs": -3.24,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMech/pistol_mech_01.wav",
+    "tailAudibleSeconds": 0.058,
+    "transientMs": 1.83
+  },
+  "pistol_mech_02": {
+    "activeRmsDbfs": -18.98,
+    "leadMs": 0.02,
+    "peakDbfs": -2.98,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMech/pistol_mech_02.wav",
+    "tailAudibleSeconds": 0.059,
+    "transientMs": 0.33
+  },
+  "pistol_mech_03": {
+    "activeRmsDbfs": -18.61,
+    "leadMs": 0.02,
+    "peakDbfs": -3.56,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMech/pistol_mech_03.wav",
+    "tailAudibleSeconds": 0.057,
+    "transientMs": 0.52
+  },
+  "pistol_mech_04": {
+    "activeRmsDbfs": -18.93,
+    "leadMs": 0.0,
+    "peakDbfs": -1.27,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMech/pistol_mech_04.wav",
+    "tailAudibleSeconds": 0.058,
+    "transientMs": 0.31
+  },
+  "pistol_mech_05": {
+    "activeRmsDbfs": -18.71,
+    "leadMs": 0.02,
+    "peakDbfs": -2.92,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMech/pistol_mech_05.wav",
+    "tailAudibleSeconds": 0.057,
+    "transientMs": 1.85
+  },
+  "pistol_mech_06": {
+    "activeRmsDbfs": -18.94,
+    "leadMs": 0.02,
+    "peakDbfs": -1.42,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMech/pistol_mech_06.wav",
+    "tailAudibleSeconds": 0.058,
+    "transientMs": 0.06
+  },
+  "pistol_mech_ads_01": {
+    "activeRmsDbfs": -18.85,
+    "leadMs": 0.0,
+    "peakDbfs": -3.29,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMechAds/pistol_mech_ads_01.wav",
+    "tailAudibleSeconds": 0.056,
+    "transientMs": 3.69
+  },
+  "pistol_mech_ads_02": {
+    "activeRmsDbfs": -19.0,
+    "leadMs": 0.02,
+    "peakDbfs": -3.48,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMechAds/pistol_mech_ads_02.wav",
+    "tailAudibleSeconds": 0.057,
+    "transientMs": 0.33
+  },
+  "pistol_mech_ads_03": {
+    "activeRmsDbfs": -18.86,
+    "leadMs": 0.02,
+    "peakDbfs": -3.38,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMechAds/pistol_mech_ads_03.wav",
+    "tailAudibleSeconds": 0.056,
+    "transientMs": 0.08
+  },
+  "pistol_mech_ads_04": {
+    "activeRmsDbfs": -18.89,
+    "leadMs": 0.02,
+    "peakDbfs": -1.93,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMechAds/pistol_mech_ads_04.wav",
+    "tailAudibleSeconds": 0.057,
+    "transientMs": 0.27
+  },
+  "pistol_mech_ads_05": {
+    "activeRmsDbfs": -18.96,
+    "leadMs": 0.0,
+    "peakDbfs": -1.27,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMechAds/pistol_mech_ads_05.wav",
+    "tailAudibleSeconds": 0.059,
+    "transientMs": 1.17
+  },
+  "pistol_mech_ads_06": {
+    "activeRmsDbfs": -19.0,
+    "leadMs": 0.02,
+    "peakDbfs": -2.92,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireMechAds/pistol_mech_ads_06.wav",
+    "tailAudibleSeconds": 0.058,
+    "transientMs": 0.23
+  },
+  "pistol_tail_01": {
+    "activeRmsDbfs": -24.0,
+    "leadMs": 0.5,
+    "peakDbfs": -4.06,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTail/pistol_tail_01.wav",
+    "tailAudibleSeconds": 0.476,
+    "transientMs": 25.81
+  },
+  "pistol_tail_02": {
+    "activeRmsDbfs": -24.0,
+    "leadMs": 0.6,
+    "peakDbfs": -3.19,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTail/pistol_tail_02.wav",
+    "tailAudibleSeconds": 0.479,
+    "transientMs": 13.69
+  },
+  "pistol_tail_03": {
+    "activeRmsDbfs": -24.0,
+    "leadMs": 0.38,
+    "peakDbfs": -3.36,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTail/pistol_tail_03.wav",
+    "tailAudibleSeconds": 0.478,
+    "transientMs": 27.06
+  },
+  "pistol_tail_04": {
+    "activeRmsDbfs": -24.0,
+    "leadMs": 0.31,
+    "peakDbfs": -2.86,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTail/pistol_tail_04.wav",
+    "tailAudibleSeconds": 0.479,
+    "transientMs": 28.08
+  },
+  "pistol_tail_int_01": {
+    "activeRmsDbfs": -22.01,
+    "leadMs": 0.35,
+    "peakDbfs": -1.02,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInterior/pistol_tail_int_01.wav",
+    "tailAudibleSeconds": 0.549,
+    "transientMs": 19.79
+  },
+  "pistol_tail_int_02": {
+    "activeRmsDbfs": -22.0,
+    "leadMs": 0.19,
+    "peakDbfs": -1.12,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInterior/pistol_tail_int_02.wav",
+    "tailAudibleSeconds": 0.55,
+    "transientMs": 32.27
+  },
+  "pistol_tail_int_03": {
+    "activeRmsDbfs": -22.0,
+    "leadMs": 0.23,
+    "peakDbfs": -1.2,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInterior/pistol_tail_int_03.wav",
+    "tailAudibleSeconds": 0.55,
+    "transientMs": 29.04
+  },
+  "pistol_tail_int_04": {
+    "activeRmsDbfs": -22.0,
+    "leadMs": 0.38,
+    "peakDbfs": -1.47,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInterior/pistol_tail_int_04.wav",
+    "tailAudibleSeconds": 0.55,
+    "transientMs": 31.6
+  },
+  "pistol_unsup_01": {
+    "activeRmsDbfs": -16.67,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayer/pistol_unsup_01.wav",
+    "tailAudibleSeconds": 0.375,
+    "transientMs": 10.98
+  },
+  "pistol_unsup_02": {
+    "activeRmsDbfs": -16.87,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayer/pistol_unsup_02.wav",
+    "tailAudibleSeconds": 0.374,
+    "transientMs": 10.92
+  },
+  "pistol_unsup_03": {
+    "activeRmsDbfs": -16.94,
+    "leadMs": 0.0,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayer/pistol_unsup_03.wav",
+    "tailAudibleSeconds": 0.397,
+    "transientMs": 6.62
+  },
+  "pistol_unsup_04": {
+    "activeRmsDbfs": -16.7,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayer/pistol_unsup_04.wav",
+    "tailAudibleSeconds": 0.344,
+    "transientMs": 8.4
+  },
+  "pistol_unsup_05": {
+    "activeRmsDbfs": -16.59,
+    "leadMs": 0.04,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayer/pistol_unsup_05.wav",
+    "tailAudibleSeconds": 0.347,
+    "transientMs": 7.17
+  },
+  "pistol_unsup_06": {
+    "activeRmsDbfs": -15.96,
+    "leadMs": 0.02,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayer/pistol_unsup_06.wav",
+    "tailAudibleSeconds": 0.264,
+    "transientMs": 11.85
+  },
+  "svd_close_01": {
+    "activeRmsDbfs": -19.08,
+    "leadMs": 0.23,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcClose/svd_close_01.wav",
+    "tailAudibleSeconds": 2.713,
+    "transientMs": 30.04
+  },
+  "svd_close_02": {
+    "activeRmsDbfs": -19.03,
+    "leadMs": 0.25,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcClose/svd_close_02.wav",
+    "tailAudibleSeconds": 2.712,
+    "transientMs": 33.04
+  },
+  "svd_close_03": {
+    "activeRmsDbfs": -18.99,
+    "leadMs": 0.25,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcClose/svd_close_03.wav",
+    "tailAudibleSeconds": 2.712,
+    "transientMs": 39.48
+  },
+  "svd_close_04": {
+    "activeRmsDbfs": -18.96,
+    "leadMs": 0.23,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcClose/svd_close_04.wav",
+    "tailAudibleSeconds": 2.712,
+    "transientMs": 32.04
+  },
+  "svd_close_05": {
+    "activeRmsDbfs": -18.93,
+    "leadMs": 0.23,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcClose/svd_close_05.wav",
+    "tailAudibleSeconds": 2.713,
+    "transientMs": 32.56
+  },
+  "svd_close_06": {
+    "activeRmsDbfs": -18.99,
+    "leadMs": 0.23,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcClose/svd_close_06.wav",
+    "tailAudibleSeconds": 2.712,
+    "transientMs": 30.04
+  },
+  "svd_dist_01": {
+    "activeRmsDbfs": -26.01,
+    "leadMs": 1.17,
+    "peakDbfs": -4.06,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcDistant/svd_dist_01.wav",
+    "tailAudibleSeconds": 2.179,
+    "transientMs": 32.4
+  },
+  "svd_dist_02": {
+    "activeRmsDbfs": -25.95,
+    "leadMs": 1.17,
+    "peakDbfs": -4.75,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcDistant/svd_dist_02.wav",
+    "tailAudibleSeconds": 1.989,
+    "transientMs": 32.52
+  },
+  "svd_dist_03": {
+    "activeRmsDbfs": -25.62,
+    "leadMs": 1.15,
+    "peakDbfs": -5.1,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcDistant/svd_dist_03.wav",
+    "tailAudibleSeconds": 1.989,
+    "transientMs": 46.98
+  },
+  "svd_dist_04": {
+    "activeRmsDbfs": -25.62,
+    "leadMs": 1.15,
+    "peakDbfs": -4.03,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcDistant/svd_dist_04.wav",
+    "tailAudibleSeconds": 1.989,
+    "transientMs": 32.35
+  },
+  "svd_dist_05": {
+    "activeRmsDbfs": -26.01,
+    "leadMs": 1.15,
+    "peakDbfs": -4.38,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcDistant/svd_dist_05.wav",
+    "tailAudibleSeconds": 2.179,
+    "transientMs": 32.6
+  },
+  "svd_dist_06": {
+    "activeRmsDbfs": -25.95,
+    "leadMs": 1.15,
+    "peakDbfs": -5.24,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcDistant/svd_dist_06.wav",
+    "tailAudibleSeconds": 1.989,
+    "transientMs": 24.08
+  },
+  "svd_far_01": {
+    "activeRmsDbfs": -23.1,
+    "leadMs": 0.58,
+    "peakDbfs": -1.31,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcFar/svd_far_01.wav",
+    "tailAudibleSeconds": 2.222,
+    "transientMs": 30.06
+  },
+  "svd_far_02": {
+    "activeRmsDbfs": -23.08,
+    "leadMs": 0.58,
+    "peakDbfs": -1.5,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcFar/svd_far_02.wav",
+    "tailAudibleSeconds": 2.214,
+    "transientMs": 32.4
+  },
+  "svd_far_03": {
+    "activeRmsDbfs": -23.08,
+    "leadMs": 0.6,
+    "peakDbfs": -1.73,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcFar/svd_far_03.wav",
+    "tailAudibleSeconds": 2.214,
+    "transientMs": 32.94
+  },
+  "svd_far_04": {
+    "activeRmsDbfs": -23.1,
+    "leadMs": 0.58,
+    "peakDbfs": -1.38,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcFar/svd_far_04.wav",
+    "tailAudibleSeconds": 2.222,
+    "transientMs": 32.38
+  },
+  "svd_far_05": {
+    "activeRmsDbfs": -23.1,
+    "leadMs": 0.58,
+    "peakDbfs": -1.46,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcFar/svd_far_05.wav",
+    "tailAudibleSeconds": 2.222,
+    "transientMs": 32.56
+  },
+  "svd_far_06": {
+    "activeRmsDbfs": -23.1,
+    "leadMs": 0.58,
+    "peakDbfs": -1.9,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcFar/svd_far_06.wav",
+    "tailAudibleSeconds": 2.222,
+    "transientMs": 30.08
+  },
+  "svd_first_01": {
+    "activeRmsDbfs": -17.54,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireFirstShot/svd_first_01.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 30.02
+  },
+  "svd_first_02": {
+    "activeRmsDbfs": -17.46,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireFirstShot/svd_first_02.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.31
+  },
+  "svd_first_03": {
+    "activeRmsDbfs": -17.61,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireFirstShot/svd_first_03.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 33.04
+  },
+  "svd_first_04": {
+    "activeRmsDbfs": -17.42,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireFirstShot/svd_first_04.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.27
+  },
+  "svd_first_05": {
+    "activeRmsDbfs": -17.4,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireFirstShot/svd_first_05.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.9
+  },
+  "svd_first_06": {
+    "activeRmsDbfs": -17.4,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireFirstShot/svd_first_06.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 27.9
+  },
+  "svd_med_01": {
+    "activeRmsDbfs": -21.1,
+    "leadMs": 0.56,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcMed/svd_med_01.wav",
+    "tailAudibleSeconds": 2.62,
+    "transientMs": 30.06
+  },
+  "svd_med_02": {
+    "activeRmsDbfs": -21.07,
+    "leadMs": 0.56,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcMed/svd_med_02.wav",
+    "tailAudibleSeconds": 2.62,
+    "transientMs": 32.56
+  },
+  "svd_med_03": {
+    "activeRmsDbfs": -21.02,
+    "leadMs": 0.5,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcMed/svd_med_03.wav",
+    "tailAudibleSeconds": 2.62,
+    "transientMs": 34.23
+  },
+  "svd_med_04": {
+    "activeRmsDbfs": -21.04,
+    "leadMs": 0.56,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcMed/svd_med_04.wav",
+    "tailAudibleSeconds": 2.62,
+    "transientMs": 32.31
+  },
+  "svd_med_05": {
+    "activeRmsDbfs": -21.04,
+    "leadMs": 0.5,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcMed/svd_med_05.wav",
+    "tailAudibleSeconds": 2.62,
+    "transientMs": 32.56
+  },
+  "svd_med_06": {
+    "activeRmsDbfs": -21.05,
+    "leadMs": 0.5,
+    "peakDbfs": -1.01,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireNpcMed/svd_med_06.wav",
+    "tailAudibleSeconds": 2.62,
+    "transientMs": 33.31
+  },
+  "svd_plr_01": {
+    "activeRmsDbfs": -17.55,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/firePlayer/svd_plr_01.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 30.04
+  },
+  "svd_plr_02": {
+    "activeRmsDbfs": -17.49,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/firePlayer/svd_plr_02.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.9
+  },
+  "svd_plr_03": {
+    "activeRmsDbfs": -17.46,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/firePlayer/svd_plr_03.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.9
+  },
+  "svd_plr_04": {
+    "activeRmsDbfs": -17.43,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/firePlayer/svd_plr_04.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.29
+  },
+  "svd_plr_05": {
+    "activeRmsDbfs": -17.35,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/firePlayer/svd_plr_05.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 32.9
+  },
+  "svd_plr_06": {
+    "activeRmsDbfs": -17.58,
+    "leadMs": 0.21,
+    "peakDbfs": -1.0,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/firePlayer/svd_plr_06.wav",
+    "tailAudibleSeconds": 2.715,
+    "transientMs": 27.9
+  },
+  "svd_tail_01": {
+    "activeRmsDbfs": -24.16,
+    "leadMs": 0.44,
+    "peakDbfs": -1.21,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireTail/svd_tail_01.wav",
+    "tailAudibleSeconds": 2.19,
+    "transientMs": 39.62
+  },
+  "svd_tail_02": {
+    "activeRmsDbfs": -24.16,
+    "leadMs": 0.44,
+    "peakDbfs": -1.22,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireTail/svd_tail_02.wav",
+    "tailAudibleSeconds": 2.19,
+    "transientMs": 39.62
+  },
+  "svd_tail_03": {
+    "activeRmsDbfs": -24.16,
+    "leadMs": 0.44,
+    "peakDbfs": -1.41,
+    "relPath": "Assets/LR2/Audio/Weapons/SVD/fireTail/svd_tail_03.wav",
+    "tailAudibleSeconds": 2.19,
+    "transientMs": 39.62
+  },
+  "weap_AK-47_selector_off": {
+    "activeRmsDbfs": -23.01,
+    "leadMs": 2.99,
+    "peakDbfs": -2.58,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireModeSwitch/weap_AK-47_selector_off.wav",
+    "tailAudibleSeconds": 0.226,
+    "transientMs": 98.19
+  },
+  "weap_AK-47_selector_on": {
+    "activeRmsDbfs": -22.95,
+    "leadMs": 2.99,
+    "peakDbfs": -2.81,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireModeSwitch/weap_AK-47_selector_on.wav",
+    "tailAudibleSeconds": 0.176,
+    "transientMs": 49.43
+  },
+  "weap_FN_Scar_17_selector_off": {
+    "activeRmsDbfs": -25.95,
+    "leadMs": 2.99,
+    "peakDbfs": -2.75,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireModeSwitch/weap_FN_Scar_17_selector_off.wav",
+    "tailAudibleSeconds": 0.084,
+    "transientMs": 53.99
+  },
+  "weap_FN_Scar_17_selector_on": {
+    "activeRmsDbfs": -31.92,
+    "leadMs": 2.99,
+    "peakDbfs": -6.46,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireModeSwitch/weap_FN_Scar_17_selector_on.wav",
+    "tailAudibleSeconds": 0.17,
+    "transientMs": 80.84
+  },
+  "weap_FR_5.56_selector_off": {
+    "activeRmsDbfs": -28.38,
+    "leadMs": 2.99,
+    "peakDbfs": -2.28,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireModeSwitch/weap_FR_5.56_selector_off.wav",
+    "tailAudibleSeconds": 0.457,
+    "transientMs": 286.44
+  },
+  "weap_FR_5.56_selector_on": {
+    "activeRmsDbfs": -29.85,
+    "leadMs": 2.99,
+    "peakDbfs": -2.74,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireModeSwitch/weap_FR_5.56_selector_on.wav",
+    "tailAudibleSeconds": 0.455,
+    "transientMs": 301.18
+  },
+  "weap_akilo47_deadtrigger_plr_01": {
+    "activeRmsDbfs": -18.17,
+    "leadMs": 0.27,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/dryFire/weap_akilo47_deadtrigger_plr_01.wav",
+    "tailAudibleSeconds": 0.227,
+    "transientMs": 1.84
+  },
+  "weap_akilo47_deadtrigger_plr_02": {
+    "activeRmsDbfs": -18.8,
+    "leadMs": 0.45,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/dryFire/weap_akilo47_deadtrigger_plr_02.wav",
+    "tailAudibleSeconds": 0.234,
+    "transientMs": 2.24
+  },
+  "weap_akilo47_deadtrigger_plr_03": {
+    "activeRmsDbfs": -18.79,
+    "leadMs": 0.27,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/dryFire/weap_akilo47_deadtrigger_plr_03.wav",
+    "tailAudibleSeconds": 0.229,
+    "transientMs": 1.84
+  },
+  "weap_akilo47_deadtrigger_plr_04": {
+    "activeRmsDbfs": -18.44,
+    "leadMs": 0.23,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/dryFire/weap_akilo47_deadtrigger_plr_04.wav",
+    "tailAudibleSeconds": 0.231,
+    "transientMs": 1.81
+  },
+  "weap_akilo47_deadtrigger_plr_05": {
+    "activeRmsDbfs": -19.0,
+    "leadMs": 0.34,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/dryFire/weap_akilo47_deadtrigger_plr_05.wav",
+    "tailAudibleSeconds": 0.242,
+    "transientMs": 2.22
+  },
+  "weap_akilo47_deadtrigger_plr_06": {
+    "activeRmsDbfs": -19.14,
+    "leadMs": 0.18,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/dryFire/weap_akilo47_deadtrigger_plr_06.wav",
+    "tailAudibleSeconds": 0.226,
+    "transientMs": 2.18
+  },
+  "weap_akilo47_fire_first_plr_01": {
+    "activeRmsDbfs": -14.95,
+    "leadMs": 0.34,
+    "peakDbfs": -4.61,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireFirstShot/weap_akilo47_fire_first_plr_01.wav",
+    "tailAudibleSeconds": 0.098,
+    "transientMs": 8.44
+  },
+  "weap_akilo47_fire_first_plr_02": {
+    "activeRmsDbfs": -15.3,
+    "leadMs": 0.27,
+    "peakDbfs": -4.13,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireFirstShot/weap_akilo47_fire_first_plr_02.wav",
+    "tailAudibleSeconds": 0.103,
+    "transientMs": 8.05
+  },
+  "weap_akilo47_fire_first_plr_03": {
+    "activeRmsDbfs": -15.09,
+    "leadMs": 0.23,
+    "peakDbfs": -4.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireFirstShot/weap_akilo47_fire_first_plr_03.wav",
+    "tailAudibleSeconds": 0.094,
+    "transientMs": 8.25
+  },
+  "weap_akilo47_fire_first_plr_04": {
+    "activeRmsDbfs": -15.44,
+    "leadMs": 0.32,
+    "peakDbfs": -2.97,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireFirstShot/weap_akilo47_fire_first_plr_04.wav",
+    "tailAudibleSeconds": 0.147,
+    "transientMs": 8.1
+  },
+  "weap_akilo47_fire_first_plr_05": {
+    "activeRmsDbfs": -14.96,
+    "leadMs": 0.32,
+    "peakDbfs": -4.45,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireFirstShot/weap_akilo47_fire_first_plr_05.wav",
+    "tailAudibleSeconds": 0.095,
+    "transientMs": 8.1
+  },
+  "weap_akilo47_fire_first_plr_06": {
+    "activeRmsDbfs": -14.98,
+    "leadMs": 0.25,
+    "peakDbfs": -4.94,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireFirstShot/weap_akilo47_fire_first_plr_06.wav",
+    "tailAudibleSeconds": 0.096,
+    "transientMs": 8.07
+  },
+  "weap_akilo47_fire_npc_01": {
+    "activeRmsDbfs": -18.05,
+    "leadMs": 0.14,
+    "peakDbfs": -1.41,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcClose/weap_akilo47_fire_npc_01.wav",
+    "tailAudibleSeconds": 0.217,
+    "transientMs": 2.38
+  },
+  "weap_akilo47_fire_npc_02": {
+    "activeRmsDbfs": -18.01,
+    "leadMs": 0.16,
+    "peakDbfs": -1.35,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcClose/weap_akilo47_fire_npc_02.wav",
+    "tailAudibleSeconds": 0.214,
+    "transientMs": 3.02
+  },
+  "weap_akilo47_fire_npc_03": {
+    "activeRmsDbfs": -18.1,
+    "leadMs": 0.2,
+    "peakDbfs": -1.23,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcClose/weap_akilo47_fire_npc_03.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 1.32
+  },
+  "weap_akilo47_fire_npc_04": {
+    "activeRmsDbfs": -18.1,
+    "leadMs": 0.16,
+    "peakDbfs": -1.32,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcClose/weap_akilo47_fire_npc_04.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 1.25
+  },
+  "weap_akilo47_fire_npc_05": {
+    "activeRmsDbfs": -18.12,
+    "leadMs": 0.14,
+    "peakDbfs": -1.23,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcClose/weap_akilo47_fire_npc_05.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 1.29
+  },
+  "weap_akilo47_fire_npc_06": {
+    "activeRmsDbfs": -18.06,
+    "leadMs": 0.16,
+    "peakDbfs": -1.33,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcClose/weap_akilo47_fire_npc_06.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 2.04
+  },
+  "weap_akilo47_fire_npc_dist_01": {
+    "activeRmsDbfs": -25.09,
+    "leadMs": 0.16,
+    "peakDbfs": -7.33,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcDistant/weap_akilo47_fire_npc_dist_01.wav",
+    "tailAudibleSeconds": 0.092,
+    "transientMs": 1.47
+  },
+  "weap_akilo47_fire_npc_dist_02": {
+    "activeRmsDbfs": -25.12,
+    "leadMs": 0.18,
+    "peakDbfs": -7.14,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcDistant/weap_akilo47_fire_npc_dist_02.wav",
+    "tailAudibleSeconds": 0.104,
+    "transientMs": 1.5
+  },
+  "weap_akilo47_fire_npc_dist_03": {
+    "activeRmsDbfs": -25.94,
+    "leadMs": 0.27,
+    "peakDbfs": -8.32,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcDistant/weap_akilo47_fire_npc_dist_03.wav",
+    "tailAudibleSeconds": 0.105,
+    "transientMs": 1.66
+  },
+  "weap_akilo47_fire_npc_dist_04": {
+    "activeRmsDbfs": -24.74,
+    "leadMs": 0.27,
+    "peakDbfs": -7.94,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcDistant/weap_akilo47_fire_npc_dist_04.wav",
+    "tailAudibleSeconds": 0.083,
+    "transientMs": 1.5
+  },
+  "weap_akilo47_fire_npc_dist_05": {
+    "activeRmsDbfs": -24.69,
+    "leadMs": 0.27,
+    "peakDbfs": -8.17,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcDistant/weap_akilo47_fire_npc_dist_05.wav",
+    "tailAudibleSeconds": 0.084,
+    "transientMs": 1.56
+  },
+  "weap_akilo47_fire_npc_dist_06": {
+    "activeRmsDbfs": -26.02,
+    "leadMs": 0.14,
+    "peakDbfs": -7.39,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcDistant/weap_akilo47_fire_npc_dist_06.wav",
+    "tailAudibleSeconds": 0.104,
+    "transientMs": 1.56
+  },
+  "weap_akilo47_fire_npc_far_01": {
+    "activeRmsDbfs": -23.42,
+    "leadMs": 0.25,
+    "peakDbfs": -6.67,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcFar/weap_akilo47_fire_npc_far_01.wav",
+    "tailAudibleSeconds": 0.115,
+    "transientMs": 3.54
+  },
+  "weap_akilo47_fire_npc_far_02": {
+    "activeRmsDbfs": -23.63,
+    "leadMs": 0.25,
+    "peakDbfs": -5.81,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcFar/weap_akilo47_fire_npc_far_02.wav",
+    "tailAudibleSeconds": 0.115,
+    "transientMs": 1.77
+  },
+  "weap_akilo47_fire_npc_far_03": {
+    "activeRmsDbfs": -23.63,
+    "leadMs": 0.23,
+    "peakDbfs": -6.39,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcFar/weap_akilo47_fire_npc_far_03.wav",
+    "tailAudibleSeconds": 0.114,
+    "transientMs": 1.7
+  },
+  "weap_akilo47_fire_npc_far_04": {
+    "activeRmsDbfs": -23.19,
+    "leadMs": 0.2,
+    "peakDbfs": -6.5,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcFar/weap_akilo47_fire_npc_far_04.wav",
+    "tailAudibleSeconds": 0.115,
+    "transientMs": 1.81
+  },
+  "weap_akilo47_fire_npc_far_05": {
+    "activeRmsDbfs": -22.87,
+    "leadMs": 0.2,
+    "peakDbfs": -5.39,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcFar/weap_akilo47_fire_npc_far_05.wav",
+    "tailAudibleSeconds": 0.115,
+    "transientMs": 1.77
+  },
+  "weap_akilo47_fire_npc_far_06": {
+    "activeRmsDbfs": -23.62,
+    "leadMs": 0.2,
+    "peakDbfs": -6.25,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcFar/weap_akilo47_fire_npc_far_06.wav",
+    "tailAudibleSeconds": 0.114,
+    "transientMs": 1.59
+  },
+  "weap_akilo47_fire_npc_med_01": {
+    "activeRmsDbfs": -20.89,
+    "leadMs": 0.07,
+    "peakDbfs": -2.57,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcMed/weap_akilo47_fire_npc_med_01.wav",
+    "tailAudibleSeconds": 0.129,
+    "transientMs": 4.35
+  },
+  "weap_akilo47_fire_npc_med_02": {
+    "activeRmsDbfs": -21.0,
+    "leadMs": 0.05,
+    "peakDbfs": -1.95,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcMed/weap_akilo47_fire_npc_med_02.wav",
+    "tailAudibleSeconds": 0.13,
+    "transientMs": 4.49
+  },
+  "weap_akilo47_fire_npc_med_03": {
+    "activeRmsDbfs": -20.83,
+    "leadMs": 0.07,
+    "peakDbfs": -2.3,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcMed/weap_akilo47_fire_npc_med_03.wav",
+    "tailAudibleSeconds": 0.13,
+    "transientMs": 4.58
+  },
+  "weap_akilo47_fire_npc_med_04": {
+    "activeRmsDbfs": -21.0,
+    "leadMs": 0.02,
+    "peakDbfs": -2.16,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcMed/weap_akilo47_fire_npc_med_04.wav",
+    "tailAudibleSeconds": 0.13,
+    "transientMs": 4.35
+  },
+  "weap_akilo47_fire_npc_med_05": {
+    "activeRmsDbfs": -20.3,
+    "leadMs": 0.07,
+    "peakDbfs": -1.82,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcMed/weap_akilo47_fire_npc_med_05.wav",
+    "tailAudibleSeconds": 0.13,
+    "transientMs": 4.4
+  },
+  "weap_akilo47_fire_npc_med_06": {
+    "activeRmsDbfs": -20.47,
+    "leadMs": 0.05,
+    "peakDbfs": -1.73,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcMed/weap_akilo47_fire_npc_med_06.wav",
+    "tailAudibleSeconds": 0.14,
+    "transientMs": 4.6
+  },
+  "weap_akilo47_fire_plr_01": {
+    "activeRmsDbfs": -15.35,
+    "leadMs": 2.0,
+    "peakDbfs": -3.93,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayer/weap_akilo47_fire_plr_01.wav",
+    "tailAudibleSeconds": 0.329,
+    "transientMs": 3.49
+  },
+  "weap_akilo47_fire_plr_02": {
+    "activeRmsDbfs": -15.1,
+    "leadMs": 2.04,
+    "peakDbfs": -4.24,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayer/weap_akilo47_fire_plr_02.wav",
+    "tailAudibleSeconds": 0.297,
+    "transientMs": 3.04
+  },
+  "weap_akilo47_fire_plr_03": {
+    "activeRmsDbfs": -15.28,
+    "leadMs": 2.09,
+    "peakDbfs": -3.98,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayer/weap_akilo47_fire_plr_03.wav",
+    "tailAudibleSeconds": 0.325,
+    "transientMs": 3.24
+  },
+  "weap_akilo47_fire_plr_04": {
+    "activeRmsDbfs": -15.49,
+    "leadMs": 2.04,
+    "peakDbfs": -4.38,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayer/weap_akilo47_fire_plr_04.wav",
+    "tailAudibleSeconds": 0.318,
+    "transientMs": 3.47
+  },
+  "weap_akilo47_fire_plr_05": {
+    "activeRmsDbfs": -15.28,
+    "leadMs": 2.04,
+    "peakDbfs": -4.12,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayer/weap_akilo47_fire_plr_05.wav",
+    "tailAudibleSeconds": 0.316,
+    "transientMs": 3.51
+  },
+  "weap_akilo47_fire_plr_06": {
+    "activeRmsDbfs": -15.38,
+    "leadMs": 2.0,
+    "peakDbfs": -4.04,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayer/weap_akilo47_fire_plr_06.wav",
+    "tailAudibleSeconds": 0.322,
+    "transientMs": 3.04
+  },
+  "weap_akilo47_fire_plr_mech_01": {
+    "activeRmsDbfs": -11.51,
+    "leadMs": 8.14,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMech/weap_akilo47_fire_plr_mech_01.wav",
+    "tailAudibleSeconds": 0.131,
+    "transientMs": 12.72
+  },
+  "weap_akilo47_fire_plr_mech_02": {
+    "activeRmsDbfs": -12.24,
+    "leadMs": 8.16,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMech/weap_akilo47_fire_plr_mech_02.wav",
+    "tailAudibleSeconds": 0.139,
+    "transientMs": 10.93
+  },
+  "weap_akilo47_fire_plr_mech_03": {
+    "activeRmsDbfs": -12.08,
+    "leadMs": 8.07,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMech/weap_akilo47_fire_plr_mech_03.wav",
+    "tailAudibleSeconds": 0.135,
+    "transientMs": 10.93
+  },
+  "weap_akilo47_fire_plr_mech_04": {
+    "activeRmsDbfs": -11.71,
+    "leadMs": 8.14,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMech/weap_akilo47_fire_plr_mech_04.wav",
+    "tailAudibleSeconds": 0.134,
+    "transientMs": 10.95
+  },
+  "weap_akilo47_fire_plr_mech_05": {
+    "activeRmsDbfs": -11.32,
+    "leadMs": 8.1,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMech/weap_akilo47_fire_plr_mech_05.wav",
+    "tailAudibleSeconds": 0.139,
+    "transientMs": 11.22
+  },
+  "weap_akilo47_fire_plr_mech_06": {
+    "activeRmsDbfs": -11.01,
+    "leadMs": 8.12,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMech/weap_akilo47_fire_plr_mech_06.wav",
+    "tailAudibleSeconds": 0.128,
+    "transientMs": 11.41
+  },
+  "weap_akilo47_fire_plr_mech_ads_01": {
+    "activeRmsDbfs": -9.97,
+    "leadMs": 8.19,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMechAds/weap_akilo47_fire_plr_mech_ads_01.wav",
+    "tailAudibleSeconds": 0.154,
+    "transientMs": 9.39
+  },
+  "weap_akilo47_fire_plr_mech_ads_02": {
+    "activeRmsDbfs": -9.9,
+    "leadMs": 8.21,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMechAds/weap_akilo47_fire_plr_mech_ads_02.wav",
+    "tailAudibleSeconds": 0.155,
+    "transientMs": 9.46
+  },
+  "weap_akilo47_fire_plr_mech_ads_03": {
+    "activeRmsDbfs": -9.99,
+    "leadMs": 8.07,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMechAds/weap_akilo47_fire_plr_mech_ads_03.wav",
+    "tailAudibleSeconds": 0.151,
+    "transientMs": 10.5
+  },
+  "weap_akilo47_fire_plr_mech_ads_04": {
+    "activeRmsDbfs": -9.99,
+    "leadMs": 8.12,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMechAds/weap_akilo47_fire_plr_mech_ads_04.wav",
+    "tailAudibleSeconds": 0.163,
+    "transientMs": 10.36
+  },
+  "weap_akilo47_fire_plr_mech_ads_05": {
+    "activeRmsDbfs": -10.43,
+    "leadMs": 8.12,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMechAds/weap_akilo47_fire_plr_mech_ads_05.wav",
+    "tailAudibleSeconds": 0.17,
+    "transientMs": 11.29
+  },
+  "weap_akilo47_fire_plr_mech_ads_06": {
+    "activeRmsDbfs": -10.24,
+    "leadMs": 8.25,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireMechAds/weap_akilo47_fire_plr_mech_ads_06.wav",
+    "tailAudibleSeconds": 0.17,
+    "transientMs": 9.41
+  },
+  "weap_akilo47_sup_npc_01": {
+    "activeRmsDbfs": -19.62,
+    "leadMs": 0.27,
+    "peakDbfs": -7.55,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcSuppressed/weap_akilo47_sup_npc_01.wav",
+    "tailAudibleSeconds": 0.213,
+    "transientMs": 1.86
+  },
+  "weap_akilo47_sup_npc_02": {
+    "activeRmsDbfs": -19.0,
+    "leadMs": 0.16,
+    "peakDbfs": -6.37,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcSuppressed/weap_akilo47_sup_npc_02.wav",
+    "tailAudibleSeconds": 0.233,
+    "transientMs": 2.79
+  },
+  "weap_akilo47_sup_npc_03": {
+    "activeRmsDbfs": -20.13,
+    "leadMs": 0.07,
+    "peakDbfs": -7.43,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcSuppressed/weap_akilo47_sup_npc_03.wav",
+    "tailAudibleSeconds": 0.236,
+    "transientMs": 1.32
+  },
+  "weap_akilo47_sup_npc_04": {
+    "activeRmsDbfs": -19.26,
+    "leadMs": 0.18,
+    "peakDbfs": -6.62,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcSuppressed/weap_akilo47_sup_npc_04.wav",
+    "tailAudibleSeconds": 0.232,
+    "transientMs": 1.81
+  },
+  "weap_akilo47_sup_npc_05": {
+    "activeRmsDbfs": -18.83,
+    "leadMs": 0.39,
+    "peakDbfs": -6.73,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcSuppressed/weap_akilo47_sup_npc_05.wav",
+    "tailAudibleSeconds": 0.217,
+    "transientMs": 1.29
+  },
+  "weap_akilo47_sup_npc_06": {
+    "activeRmsDbfs": -19.34,
+    "leadMs": 0.34,
+    "peakDbfs": -8.01,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireNpcSuppressed/weap_akilo47_sup_npc_06.wav",
+    "tailAudibleSeconds": 0.176,
+    "transientMs": 2.47
+  },
+  "weap_akilo47_sup_plr_01": {
+    "activeRmsDbfs": -17.13,
+    "leadMs": 1.9,
+    "peakDbfs": -4.83,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayerSuppressed/weap_akilo47_sup_plr_01.wav",
+    "tailAudibleSeconds": 0.192,
+    "transientMs": 5.04
+  },
+  "weap_akilo47_sup_plr_02": {
+    "activeRmsDbfs": -17.58,
+    "leadMs": 1.6,
+    "peakDbfs": -3.87,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayerSuppressed/weap_akilo47_sup_plr_02.wav",
+    "tailAudibleSeconds": 0.296,
+    "transientMs": 18.27
+  },
+  "weap_akilo47_sup_plr_03": {
+    "activeRmsDbfs": -17.38,
+    "leadMs": 1.52,
+    "peakDbfs": -5.7,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayerSuppressed/weap_akilo47_sup_plr_03.wav",
+    "tailAudibleSeconds": 0.202,
+    "transientMs": 17.21
+  },
+  "weap_akilo47_sup_plr_04": {
+    "activeRmsDbfs": -16.31,
+    "leadMs": 1.65,
+    "peakDbfs": -3.94,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayerSuppressed/weap_akilo47_sup_plr_04.wav",
+    "tailAudibleSeconds": 0.221,
+    "transientMs": 22.21
+  },
+  "weap_akilo47_sup_plr_05": {
+    "activeRmsDbfs": -18.18,
+    "leadMs": 1.56,
+    "peakDbfs": -4.58,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayerSuppressed/weap_akilo47_sup_plr_05.wav",
+    "tailAudibleSeconds": 0.27,
+    "transientMs": 19.52
+  },
+  "weap_akilo47_sup_plr_06": {
+    "activeRmsDbfs": -17.71,
+    "leadMs": 1.08,
+    "peakDbfs": -2.47,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/firePlayerSuppressed/weap_akilo47_sup_plr_06.wav",
+    "tailAudibleSeconds": 0.439,
+    "transientMs": 12.65
+  },
+  "weap_ar2_sup_fire_plr_atmo_ext1_01": {
+    "activeRmsDbfs": -20.92,
+    "leadMs": 10.31,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailSuppressed/weap_ar2_sup_fire_plr_atmo_ext1_01.wav",
+    "tailAudibleSeconds": 1.773,
+    "transientMs": 15.9
+  },
+  "weap_ar2_sup_fire_plr_atmo_ext1_02": {
+    "activeRmsDbfs": -20.16,
+    "leadMs": 10.17,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailSuppressed/weap_ar2_sup_fire_plr_atmo_ext1_02.wav",
+    "tailAudibleSeconds": 1.452,
+    "transientMs": 17.4
+  },
+  "weap_ar2_sup_fire_plr_atmo_ext1_03": {
+    "activeRmsDbfs": -19.67,
+    "leadMs": 10.52,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailSuppressed/weap_ar2_sup_fire_plr_atmo_ext1_03.wav",
+    "tailAudibleSeconds": 1.27,
+    "transientMs": 24.12
+  },
+  "weap_ar2_sup_fire_plr_atmo_ext1_04": {
+    "activeRmsDbfs": -20.93,
+    "leadMs": 10.31,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailSuppressed/weap_ar2_sup_fire_plr_atmo_ext1_04.wav",
+    "tailAudibleSeconds": 1.769,
+    "transientMs": 15.23
+  },
+  "weap_ar2_sup_fire_plr_atmo_ext1_05": {
+    "activeRmsDbfs": -20.73,
+    "leadMs": 10.31,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailSuppressed/weap_ar2_sup_fire_plr_atmo_ext1_05.wav",
+    "tailAudibleSeconds": 1.773,
+    "transientMs": 16.21
+  },
+  "weap_ar2_sup_fire_plr_atmo_ext1_06": {
+    "activeRmsDbfs": -20.63,
+    "leadMs": 10.15,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailSuppressed/weap_ar2_sup_fire_plr_atmo_ext1_06.wav",
+    "tailAudibleSeconds": 1.718,
+    "transientMs": 15.4
+  },
+  "weap_ar_fire_plr_atmo_ext1_01": {
+    "activeRmsDbfs": -17.95,
+    "leadMs": 0.14,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTail/weap_ar_fire_plr_atmo_ext1_01.wav",
+    "tailAudibleSeconds": 1.232,
+    "transientMs": 11.75
+  },
+  "weap_ar_fire_plr_atmo_ext1_02": {
+    "activeRmsDbfs": -18.17,
+    "leadMs": 0.25,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTail/weap_ar_fire_plr_atmo_ext1_02.wav",
+    "tailAudibleSeconds": 1.32,
+    "transientMs": 13.95
+  },
+  "weap_ar_fire_plr_atmo_ext1_03": {
+    "activeRmsDbfs": -18.73,
+    "leadMs": 0.34,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTail/weap_ar_fire_plr_atmo_ext1_03.wav",
+    "tailAudibleSeconds": 1.592,
+    "transientMs": 2.65
+  },
+  "weap_ar_fire_plr_atmo_ext1_04": {
+    "activeRmsDbfs": -18.33,
+    "leadMs": 0.5,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTail/weap_ar_fire_plr_atmo_ext1_04.wav",
+    "tailAudibleSeconds": 1.345,
+    "transientMs": 3.92
+  },
+  "weap_ar_fire_plr_atmo_ext1_05": {
+    "activeRmsDbfs": -19.07,
+    "leadMs": 0.61,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTail/weap_ar_fire_plr_atmo_ext1_05.wav",
+    "tailAudibleSeconds": 1.531,
+    "transientMs": 2.81
+  },
+  "weap_ar_fire_plr_atmo_ext1_06": {
+    "activeRmsDbfs": -18.24,
+    "leadMs": 0.57,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTail/weap_ar_fire_plr_atmo_ext1_06.wav",
+    "tailAudibleSeconds": 1.322,
+    "transientMs": 2.74
+  },
+  "weap_ar_fire_plr_atmo_int1_01": {
+    "activeRmsDbfs": -14.0,
+    "leadMs": 0.63,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailInterior/weap_ar_fire_plr_atmo_int1_01.wav",
+    "tailAudibleSeconds": 0.579,
+    "transientMs": 17.48
+  },
+  "weap_ar_fire_plr_atmo_int1_02": {
+    "activeRmsDbfs": -13.79,
+    "leadMs": 0.45,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailInterior/weap_ar_fire_plr_atmo_int1_02.wav",
+    "tailAudibleSeconds": 0.545,
+    "transientMs": 17.39
+  },
+  "weap_ar_fire_plr_atmo_int1_03": {
+    "activeRmsDbfs": -13.95,
+    "leadMs": 0.27,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailInterior/weap_ar_fire_plr_atmo_int1_03.wav",
+    "tailAudibleSeconds": 0.58,
+    "transientMs": 17.14
+  },
+  "weap_ar_fire_plr_atmo_int1_04": {
+    "activeRmsDbfs": -13.84,
+    "leadMs": 0.27,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/AK12/fireTailInterior/weap_ar_fire_plr_atmo_int1_04.wav",
+    "tailAudibleSeconds": 0.562,
+    "transientMs": 23.83
+  },
+  "weap_ar_sup_fire_plr_atmo_ext1_01": {
+    "activeRmsDbfs": -22.26,
+    "leadMs": 0.19,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailSuppressed/weap_ar_sup_fire_plr_atmo_ext1_01.wav",
+    "tailAudibleSeconds": 1.316,
+    "transientMs": 4.21
+  },
+  "weap_ar_sup_fire_plr_atmo_ext1_02": {
+    "activeRmsDbfs": -21.27,
+    "leadMs": 0.12,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailSuppressed/weap_ar_sup_fire_plr_atmo_ext1_02.wav",
+    "tailAudibleSeconds": 1.035,
+    "transientMs": 4.0
+  },
+  "weap_ar_sup_fire_plr_atmo_ext1_03": {
+    "activeRmsDbfs": -22.16,
+    "leadMs": 0.17,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailSuppressed/weap_ar_sup_fire_plr_atmo_ext1_03.wav",
+    "tailAudibleSeconds": 1.088,
+    "transientMs": 4.33
+  },
+  "weap_ar_sup_fire_plr_atmo_ext1_04": {
+    "activeRmsDbfs": -21.94,
+    "leadMs": 0.23,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailSuppressed/weap_ar_sup_fire_plr_atmo_ext1_04.wav",
+    "tailAudibleSeconds": 1.03,
+    "transientMs": 4.81
+  },
+  "weap_ar_sup_fire_plr_atmo_ext1_05": {
+    "activeRmsDbfs": -21.64,
+    "leadMs": 0.27,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailSuppressed/weap_ar_sup_fire_plr_atmo_ext1_05.wav",
+    "tailAudibleSeconds": 1.195,
+    "transientMs": 9.42
+  },
+  "weap_ar_sup_fire_plr_atmo_ext1_06": {
+    "activeRmsDbfs": -21.02,
+    "leadMs": 0.23,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailSuppressed/weap_ar_sup_fire_plr_atmo_ext1_06.wav",
+    "tailAudibleSeconds": 1.148,
+    "transientMs": 9.19
+  },
+  "weap_ar_sup_fire_plr_atmo_int1_01": {
+    "activeRmsDbfs": -14.37,
+    "leadMs": 0.35,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailInteriorSuppressed/weap_ar_sup_fire_plr_atmo_int1_01.wav",
+    "tailAudibleSeconds": 0.293,
+    "transientMs": 13.38
+  },
+  "weap_ar_sup_fire_plr_atmo_int1_02": {
+    "activeRmsDbfs": -15.76,
+    "leadMs": 0.94,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailInteriorSuppressed/weap_ar_sup_fire_plr_atmo_int1_02.wav",
+    "tailAudibleSeconds": 0.328,
+    "transientMs": 13.08
+  },
+  "weap_ar_sup_fire_plr_atmo_int1_03": {
+    "activeRmsDbfs": -16.15,
+    "leadMs": 0.29,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailInteriorSuppressed/weap_ar_sup_fire_plr_atmo_int1_03.wav",
+    "tailAudibleSeconds": 0.314,
+    "transientMs": 14.94
+  },
+  "weap_ar_sup_fire_plr_atmo_int1_04": {
+    "activeRmsDbfs": -17.14,
+    "leadMs": 1.83,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailInteriorSuppressed/weap_ar_sup_fire_plr_atmo_int1_04.wav",
+    "tailAudibleSeconds": 0.286,
+    "transientMs": 18.42
+  },
+  "weap_ar_sup_fire_plr_atmo_int1_05": {
+    "activeRmsDbfs": -16.41,
+    "leadMs": 1.54,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailInteriorSuppressed/weap_ar_sup_fire_plr_atmo_int1_05.wav",
+    "tailAudibleSeconds": 0.299,
+    "transientMs": 17.06
+  },
+  "weap_ar_sup_fire_plr_atmo_int1_06": {
+    "activeRmsDbfs": -16.16,
+    "leadMs": 4.25,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireTailInteriorSuppressed/weap_ar_sup_fire_plr_atmo_int1_06.wav",
+    "tailAudibleSeconds": 0.322,
+    "transientMs": 28.02
+  },
+  "weap_dmr_sup_fire_plr_atmo_ext1_01": {
+    "activeRmsDbfs": -17.35,
+    "leadMs": 0.15,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailSuppressed/weap_dmr_sup_fire_plr_atmo_ext1_01.wav",
+    "tailAudibleSeconds": 1.038,
+    "transientMs": 12.5
+  },
+  "weap_dmr_sup_fire_plr_atmo_ext1_02": {
+    "activeRmsDbfs": -16.07,
+    "leadMs": 0.0,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailSuppressed/weap_dmr_sup_fire_plr_atmo_ext1_02.wav",
+    "tailAudibleSeconds": 1.095,
+    "transientMs": 9.69
+  },
+  "weap_dmr_sup_fire_plr_atmo_ext1_03": {
+    "activeRmsDbfs": -15.86,
+    "leadMs": 0.02,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailSuppressed/weap_dmr_sup_fire_plr_atmo_ext1_03.wav",
+    "tailAudibleSeconds": 1.036,
+    "transientMs": 9.88
+  },
+  "weap_dmr_sup_fire_plr_atmo_ext1_04": {
+    "activeRmsDbfs": -17.16,
+    "leadMs": 0.12,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailSuppressed/weap_dmr_sup_fire_plr_atmo_ext1_04.wav",
+    "tailAudibleSeconds": 1.041,
+    "transientMs": 9.17
+  },
+  "weap_dmr_sup_fire_plr_atmo_ext1_05": {
+    "activeRmsDbfs": -17.94,
+    "leadMs": 0.0,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailSuppressed/weap_dmr_sup_fire_plr_atmo_ext1_05.wav",
+    "tailAudibleSeconds": 1.323,
+    "transientMs": 11.23
+  },
+  "weap_dmr_sup_fire_plr_atmo_ext1_06": {
+    "activeRmsDbfs": -16.81,
+    "leadMs": 0.02,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailSuppressed/weap_dmr_sup_fire_plr_atmo_ext1_06.wav",
+    "tailAudibleSeconds": 1.04,
+    "transientMs": 10.31
+  },
+  "weap_dmr_sup_fire_plr_atmo_int1_01": {
+    "activeRmsDbfs": -18.87,
+    "leadMs": 1.25,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailInteriorSuppressed/weap_dmr_sup_fire_plr_atmo_int1_01.wav",
+    "tailAudibleSeconds": 0.372,
+    "transientMs": 17.25
+  },
+  "weap_dmr_sup_fire_plr_atmo_int1_02": {
+    "activeRmsDbfs": -18.4,
+    "leadMs": 0.73,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailInteriorSuppressed/weap_dmr_sup_fire_plr_atmo_int1_02.wav",
+    "tailAudibleSeconds": 0.378,
+    "transientMs": 15.25
+  },
+  "weap_dmr_sup_fire_plr_atmo_int1_03": {
+    "activeRmsDbfs": -18.47,
+    "leadMs": 1.5,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailInteriorSuppressed/weap_dmr_sup_fire_plr_atmo_int1_03.wav",
+    "tailAudibleSeconds": 0.368,
+    "transientMs": 14.25
+  },
+  "weap_dmr_sup_fire_plr_atmo_int1_04": {
+    "activeRmsDbfs": -18.02,
+    "leadMs": 0.88,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailInteriorSuppressed/weap_dmr_sup_fire_plr_atmo_int1_04.wav",
+    "tailAudibleSeconds": 0.372,
+    "transientMs": 20.52
+  },
+  "weap_dmr_sup_fire_plr_atmo_int1_05": {
+    "activeRmsDbfs": -18.1,
+    "leadMs": 0.56,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailInteriorSuppressed/weap_dmr_sup_fire_plr_atmo_int1_05.wav",
+    "tailAudibleSeconds": 0.379,
+    "transientMs": 9.96
+  },
+  "weap_dmr_sup_fire_plr_atmo_int1_06": {
+    "activeRmsDbfs": -17.45,
+    "leadMs": 0.71,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/FAL/fireTailInteriorSuppressed/weap_dmr_sup_fire_plr_atmo_int1_06.wav",
+    "tailAudibleSeconds": 0.393,
+    "transientMs": 14.02
+  },
+  "weap_m4_selector_semi_on_01": {
+    "activeRmsDbfs": -26.45,
+    "leadMs": 2.0,
+    "peakDbfs": -1.26,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireModeSwitch/weap_m4_selector_semi_on_01.wav",
+    "tailAudibleSeconds": 0.19,
+    "transientMs": 105.44
+  },
+  "weap_m4_selector_semi_on_02": {
+    "activeRmsDbfs": -26.45,
+    "leadMs": 2.0,
+    "peakDbfs": -1.26,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireModeSwitch/weap_m4_selector_semi_on_02.wav",
+    "tailAudibleSeconds": 0.19,
+    "transientMs": 105.44
+  },
+  "weap_m4_selector_semi_on_03": {
+    "activeRmsDbfs": -25.72,
+    "leadMs": 2.0,
+    "peakDbfs": -1.63,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireModeSwitch/weap_m4_selector_semi_on_03.wav",
+    "tailAudibleSeconds": 0.152,
+    "transientMs": 113.96
+  },
+  "weap_mike1911_sup_npc_01": {
+    "activeRmsDbfs": -20.11,
+    "leadMs": 0.02,
+    "peakDbfs": -6.72,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcSuppressed/weap_mike1911_sup_npc_01.wav",
+    "tailAudibleSeconds": 0.375,
+    "transientMs": 0.65
+  },
+  "weap_mike1911_sup_npc_02": {
+    "activeRmsDbfs": -19.72,
+    "leadMs": 0.02,
+    "peakDbfs": -6.16,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcSuppressed/weap_mike1911_sup_npc_02.wav",
+    "tailAudibleSeconds": 0.374,
+    "transientMs": 0.71
+  },
+  "weap_mike1911_sup_npc_03": {
+    "activeRmsDbfs": -20.25,
+    "leadMs": 0.06,
+    "peakDbfs": -6.25,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcSuppressed/weap_mike1911_sup_npc_03.wav",
+    "tailAudibleSeconds": 0.397,
+    "transientMs": 0.96
+  },
+  "weap_mike1911_sup_npc_04": {
+    "activeRmsDbfs": -20.5,
+    "leadMs": 0.02,
+    "peakDbfs": -3.1,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcSuppressed/weap_mike1911_sup_npc_04.wav",
+    "tailAudibleSeconds": 0.855,
+    "transientMs": 0.65
+  },
+  "weap_mike1911_sup_npc_05": {
+    "activeRmsDbfs": -19.21,
+    "leadMs": 0.04,
+    "peakDbfs": -6.18,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcSuppressed/weap_mike1911_sup_npc_05.wav",
+    "tailAudibleSeconds": 0.347,
+    "transientMs": 0.71
+  },
+  "weap_mike1911_sup_npc_06": {
+    "activeRmsDbfs": -19.33,
+    "leadMs": 0.02,
+    "peakDbfs": -5.96,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireNpcSuppressed/weap_mike1911_sup_npc_06.wav",
+    "tailAudibleSeconds": 0.343,
+    "transientMs": 0.67
+  },
+  "weap_mike1911_sup_plr_01": {
+    "activeRmsDbfs": -18.37,
+    "leadMs": 0.02,
+    "peakDbfs": -4.72,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayerSuppressed/weap_mike1911_sup_plr_01.wav",
+    "tailAudibleSeconds": 0.398,
+    "transientMs": 0.65
+  },
+  "weap_mike1911_sup_plr_02": {
+    "activeRmsDbfs": -17.74,
+    "leadMs": 0.02,
+    "peakDbfs": -4.16,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayerSuppressed/weap_mike1911_sup_plr_02.wav",
+    "tailAudibleSeconds": 0.377,
+    "transientMs": 0.71
+  },
+  "weap_mike1911_sup_plr_03": {
+    "activeRmsDbfs": -18.25,
+    "leadMs": 0.06,
+    "peakDbfs": -4.25,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayerSuppressed/weap_mike1911_sup_plr_03.wav",
+    "tailAudibleSeconds": 0.398,
+    "transientMs": 0.96
+  },
+  "weap_mike1911_sup_plr_04": {
+    "activeRmsDbfs": -18.6,
+    "leadMs": 0.0,
+    "peakDbfs": -1.38,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayerSuppressed/weap_mike1911_sup_plr_04.wav",
+    "tailAudibleSeconds": 0.855,
+    "transientMs": 0.65
+  },
+  "weap_mike1911_sup_plr_05": {
+    "activeRmsDbfs": -17.78,
+    "leadMs": 0.02,
+    "peakDbfs": -4.18,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayerSuppressed/weap_mike1911_sup_plr_05.wav",
+    "tailAudibleSeconds": 0.396,
+    "transientMs": 0.71
+  },
+  "weap_mike1911_sup_plr_06": {
+    "activeRmsDbfs": -17.86,
+    "leadMs": 0.02,
+    "peakDbfs": -3.96,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/firePlayerSuppressed/weap_mike1911_sup_plr_06.wav",
+    "tailAudibleSeconds": 0.388,
+    "transientMs": 0.67
+  },
+  "weap_mike4_sup_npc_med_01": {
+    "activeRmsDbfs": -20.28,
+    "leadMs": 0.14,
+    "peakDbfs": -6.24,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcSuppressed/weap_mike4_sup_npc_med_01.wav",
+    "tailAudibleSeconds": 0.161,
+    "transientMs": 13.11
+  },
+  "weap_mike4_sup_npc_med_02": {
+    "activeRmsDbfs": -19.2,
+    "leadMs": 0.27,
+    "peakDbfs": -5.88,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcSuppressed/weap_mike4_sup_npc_med_02.wav",
+    "tailAudibleSeconds": 0.122,
+    "transientMs": 4.6
+  },
+  "weap_mike4_sup_npc_med_03": {
+    "activeRmsDbfs": -19.15,
+    "leadMs": 0.23,
+    "peakDbfs": -5.66,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcSuppressed/weap_mike4_sup_npc_med_03.wav",
+    "tailAudibleSeconds": 0.118,
+    "transientMs": 3.29
+  },
+  "weap_mike4_sup_npc_med_04": {
+    "activeRmsDbfs": -20.46,
+    "leadMs": 0.29,
+    "peakDbfs": -6.19,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcSuppressed/weap_mike4_sup_npc_med_04.wav",
+    "tailAudibleSeconds": 0.167,
+    "transientMs": 2.11
+  },
+  "weap_mike4_sup_npc_med_05": {
+    "activeRmsDbfs": -19.23,
+    "leadMs": 0.09,
+    "peakDbfs": -6.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcSuppressed/weap_mike4_sup_npc_med_05.wav",
+    "tailAudibleSeconds": 0.119,
+    "transientMs": 11.22
+  },
+  "weap_mike4_sup_npc_med_06": {
+    "activeRmsDbfs": -19.26,
+    "leadMs": 0.14,
+    "peakDbfs": -5.84,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/fireNpcSuppressed/weap_mike4_sup_npc_med_06.wav",
+    "tailAudibleSeconds": 0.126,
+    "transientMs": 9.12
+  },
+  "weap_mike4_sup_plr_01": {
+    "activeRmsDbfs": -17.81,
+    "leadMs": 8.1,
+    "peakDbfs": -4.0,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayerSuppressed/weap_mike4_sup_plr_01.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 9.46
+  },
+  "weap_mike4_sup_plr_02": {
+    "activeRmsDbfs": -17.84,
+    "leadMs": 8.17,
+    "peakDbfs": -3.92,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayerSuppressed/weap_mike4_sup_plr_02.wav",
+    "tailAudibleSeconds": 0.202,
+    "transientMs": 9.48
+  },
+  "weap_mike4_sup_plr_03": {
+    "activeRmsDbfs": -18.17,
+    "leadMs": 8.0,
+    "peakDbfs": -4.11,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayerSuppressed/weap_mike4_sup_plr_03.wav",
+    "tailAudibleSeconds": 0.217,
+    "transientMs": 9.6
+  },
+  "weap_mike4_sup_plr_04": {
+    "activeRmsDbfs": -17.62,
+    "leadMs": 8.12,
+    "peakDbfs": -3.53,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayerSuppressed/weap_mike4_sup_plr_04.wav",
+    "tailAudibleSeconds": 0.218,
+    "transientMs": 9.21
+  },
+  "weap_mike4_sup_plr_05": {
+    "activeRmsDbfs": -17.19,
+    "leadMs": 8.02,
+    "peakDbfs": -3.69,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayerSuppressed/weap_mike4_sup_plr_05.wav",
+    "tailAudibleSeconds": 0.201,
+    "transientMs": 9.5
+  },
+  "weap_mike4_sup_plr_06": {
+    "activeRmsDbfs": -16.66,
+    "leadMs": 8.52,
+    "peakDbfs": -2.33,
+    "relPath": "Assets/LR2/Audio/Weapons/M4/firePlayerSuppressed/weap_mike4_sup_plr_06.wav",
+    "tailAudibleSeconds": 0.223,
+    "transientMs": 9.06
+  },
+  "weap_pistol_sup_fire_plr_atmo_ext1_01": {
+    "activeRmsDbfs": -24.14,
+    "leadMs": 0.21,
+    "peakDbfs": -1.1,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailSuppressed/weap_pistol_sup_fire_plr_atmo_ext1_01.wav",
+    "tailAudibleSeconds": 0.979,
+    "transientMs": 29.06
+  },
+  "weap_pistol_sup_fire_plr_atmo_ext1_02": {
+    "activeRmsDbfs": -25.32,
+    "leadMs": 0.21,
+    "peakDbfs": -1.39,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailSuppressed/weap_pistol_sup_fire_plr_atmo_ext1_02.wav",
+    "tailAudibleSeconds": 0.983,
+    "transientMs": 13.02
+  },
+  "weap_pistol_sup_fire_plr_atmo_ext1_03": {
+    "activeRmsDbfs": -24.85,
+    "leadMs": 1.29,
+    "peakDbfs": -1.18,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailSuppressed/weap_pistol_sup_fire_plr_atmo_ext1_03.wav",
+    "tailAudibleSeconds": 0.982,
+    "transientMs": 24.67
+  },
+  "weap_pistol_sup_fire_plr_atmo_ext1_04": {
+    "activeRmsDbfs": -23.74,
+    "leadMs": 0.29,
+    "peakDbfs": -1.1,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailSuppressed/weap_pistol_sup_fire_plr_atmo_ext1_04.wav",
+    "tailAudibleSeconds": 0.899,
+    "transientMs": 19.29
+  },
+  "weap_pistol_sup_fire_plr_atmo_ext1_05": {
+    "activeRmsDbfs": -24.31,
+    "leadMs": 0.58,
+    "peakDbfs": -1.1,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailSuppressed/weap_pistol_sup_fire_plr_atmo_ext1_05.wav",
+    "tailAudibleSeconds": 0.923,
+    "transientMs": 36.38
+  },
+  "weap_pistol_sup_fire_plr_atmo_ext1_06": {
+    "activeRmsDbfs": -22.45,
+    "leadMs": 0.5,
+    "peakDbfs": -1.09,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailSuppressed/weap_pistol_sup_fire_plr_atmo_ext1_06.wav",
+    "tailAudibleSeconds": 0.923,
+    "transientMs": 34.21
+  },
+  "weap_pistol_sup_fire_plr_atmo_int1_01": {
+    "activeRmsDbfs": -18.28,
+    "leadMs": 3.77,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInteriorSuppressed/weap_pistol_sup_fire_plr_atmo_int1_01.wav",
+    "tailAudibleSeconds": 0.445,
+    "transientMs": 22.56
+  },
+  "weap_pistol_sup_fire_plr_atmo_int1_02": {
+    "activeRmsDbfs": -19.1,
+    "leadMs": 2.92,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInteriorSuppressed/weap_pistol_sup_fire_plr_atmo_int1_02.wav",
+    "tailAudibleSeconds": 0.443,
+    "transientMs": 40.12
+  },
+  "weap_pistol_sup_fire_plr_atmo_int1_03": {
+    "activeRmsDbfs": -18.11,
+    "leadMs": 3.12,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInteriorSuppressed/weap_pistol_sup_fire_plr_atmo_int1_03.wav",
+    "tailAudibleSeconds": 0.457,
+    "transientMs": 13.94
+  },
+  "weap_pistol_sup_fire_plr_atmo_int1_04": {
+    "activeRmsDbfs": -17.98,
+    "leadMs": 0.62,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInteriorSuppressed/weap_pistol_sup_fire_plr_atmo_int1_04.wav",
+    "tailAudibleSeconds": 0.442,
+    "transientMs": 11.04
+  },
+  "weap_pistol_sup_fire_plr_atmo_int1_05": {
+    "activeRmsDbfs": -17.97,
+    "leadMs": 1.27,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInteriorSuppressed/weap_pistol_sup_fire_plr_atmo_int1_05.wav",
+    "tailAudibleSeconds": 0.446,
+    "transientMs": 13.0
+  },
+  "weap_pistol_sup_fire_plr_atmo_int1_06": {
+    "activeRmsDbfs": -17.84,
+    "leadMs": 1.23,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/fireTailInteriorSuppressed/weap_pistol_sup_fire_plr_atmo_int1_06.wav",
+    "tailAudibleSeconds": 0.483,
+    "transientMs": 22.27
+  },
+  "wfoly_pi_mike1911_fast_reload_empty_chamber_01": {
+    "activeRmsDbfs": -17.92,
+    "leadMs": 0.52,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/boltCharge/wfoly_pi_mike1911_fast_reload_empty_chamber_01.wav",
+    "tailAudibleSeconds": 0.258,
+    "transientMs": 60.36
+  },
+  "wfoly_pi_mike1911_fast_reload_empty_magin_01": {
+    "activeRmsDbfs": -16.36,
+    "leadMs": 6.87,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magIn/wfoly_pi_mike1911_fast_reload_empty_magin_01.wav",
+    "tailAudibleSeconds": 0.34,
+    "transientMs": 247.01
+  },
+  "wfoly_pi_mike1911_fast_reload_empty_magout_01": {
+    "activeRmsDbfs": -18.46,
+    "leadMs": 0.57,
+    "peakDbfs": -1.14,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magOut/wfoly_pi_mike1911_fast_reload_empty_magout_01.wav",
+    "tailAudibleSeconds": 0.168,
+    "transientMs": 8.8
+  },
+  "wfoly_pi_mike1911_fast_reload_magin_01": {
+    "activeRmsDbfs": -14.49,
+    "leadMs": 1.02,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magIn/wfoly_pi_mike1911_fast_reload_magin_01.wav",
+    "tailAudibleSeconds": 0.39,
+    "transientMs": 131.81
+  },
+  "wfoly_pi_mike1911_fast_reload_magout_01": {
+    "activeRmsDbfs": -18.42,
+    "leadMs": 0.0,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magOut/wfoly_pi_mike1911_fast_reload_magout_01.wav",
+    "tailAudibleSeconds": 0.16,
+    "transientMs": 5.19
+  },
+  "wfoly_pi_mike1911_reload_empty_chamber_01": {
+    "activeRmsDbfs": -16.28,
+    "leadMs": 0.77,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/boltCharge/wfoly_pi_mike1911_reload_empty_chamber_01.wav",
+    "tailAudibleSeconds": 0.29,
+    "transientMs": 136.05
+  },
+  "wfoly_pi_mike1911_reload_empty_magin_01": {
+    "activeRmsDbfs": -15.45,
+    "leadMs": 0.52,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magIn/wfoly_pi_mike1911_reload_empty_magin_01.wav",
+    "tailAudibleSeconds": 0.546,
+    "transientMs": 324.97
+  },
+  "wfoly_pi_mike1911_reload_empty_magin_v2_01": {
+    "activeRmsDbfs": -20.83,
+    "leadMs": 0.52,
+    "peakDbfs": -1.19,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magIn/wfoly_pi_mike1911_reload_empty_magin_v2_01.wav",
+    "tailAudibleSeconds": 0.244,
+    "transientMs": 203.47
+  },
+  "wfoly_pi_mike1911_reload_empty_magin_v2_02": {
+    "activeRmsDbfs": -13.51,
+    "leadMs": 0.63,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magIn/wfoly_pi_mike1911_reload_empty_magin_v2_02.wav",
+    "tailAudibleSeconds": 0.305,
+    "transientMs": 83.49
+  },
+  "wfoly_pi_mike1911_reload_empty_magout_01": {
+    "activeRmsDbfs": -22.65,
+    "leadMs": 0.98,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magOut/wfoly_pi_mike1911_reload_empty_magout_01.wav",
+    "tailAudibleSeconds": 0.273,
+    "transientMs": 9.27
+  },
+  "wfoly_pi_mike1911_reload_magin_01": {
+    "activeRmsDbfs": -16.59,
+    "leadMs": 1.13,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magIn/wfoly_pi_mike1911_reload_magin_01.wav",
+    "tailAudibleSeconds": 0.521,
+    "transientMs": 281.45
+  },
+  "wfoly_pi_mike1911_reload_magout_01": {
+    "activeRmsDbfs": -19.04,
+    "leadMs": 1.04,
+    "peakDbfs": -1.08,
+    "relPath": "Assets/LR2/Audio/Weapons/Pistol/magOut/wfoly_pi_mike1911_reload_magout_01.wav",
+    "tailAudibleSeconds": 0.198,
+    "transientMs": 7.76
+  }
+}

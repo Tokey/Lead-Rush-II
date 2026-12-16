@@ -945,8 +945,8 @@ namespace LR2.Game
             capturer.stats.kills += 3;
             if (IsTeamMode && capturer.Team != TeamId.None)
                 _teamScore[capturer.Team] = TeamScore(capturer.Team) + 3;
-            Award(capturer, 300, "FLAG CAPTURE");
-            Medal(capturer, "flag_cap", $"FLAG SECURED · {sectorName} (+3)", 0);
+            Award(capturer, 300, "TOWER CAPTURED");
+            Medal(capturer, "flag_cap", $"TOWER SECURED · {sectorName} (+3)", 0);
             CheckScoreLimit(capturer);
         }
 

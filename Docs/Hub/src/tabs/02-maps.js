@@ -98,7 +98,7 @@
     ctx.button('Next seed', function () { sl.set(st.seed % 9999 + 1); });
     ctx.toggle({ label: 'New look', value: false, on: function (v) { st.skin = v ? 1 : 0; show(); } });
     ctx.button('Nudge one crate', function () { if (!blocks.length) return; var b = blocks[st.seed % blocks.length]; b[0] = b[0] + 1 < GW - b[2] ? b[0] + 1 : b[0] - 1; st.nudged = true; show(); });
-    ctx.button('Rebuild from the seed', function () { regen(); });
+    ctx.button('Rebuild', function () { regen(); });
     regen();
   });
 
@@ -156,11 +156,11 @@
     function paint(p) { var x = Math.floor((p.x - ox) / cell), y = Math.floor((p.y - oy) / cell); if (x < 0 || y < 0 || x >= GW || y >= GH) return; set(x, y, brush); show(); }
     V.pointer({ down: paint, move: function (p, e, down) { if (down) paint(p); } });
     ctx.seg({ label: 'Brush', options: KIND, value: brush, on: function (v) { brush = v; } });
-    ctx.button('Example: hollow prop and deep gap', function () { preset('dumpster'); show(); });
-    ctx.button('Example: trench', function () { preset('trench'); show(); });
-    ctx.button('Close every trap', function () { for (var i = 0; i < grid.length; i++) if (res.cls[i] === 'trap' || res.cls[i] === 'jump') grid[i] = 2.5; show(); });
-    ctx.button('Empty floor', function () { blank(); show(); });
-    ctx.legend([{ c: 'raised', label: 'Reachable, with a walked way back' }, { c: 'warn', label: 'Jump-out: the way back needs a climb' }, { c: 'bad', label: 'Trap: no way back' }]);
+    ctx.button('Hollow prop and deep gap', function () { preset('dumpster'); show(); });
+    ctx.button('Trench', function () { preset('trench'); show(); });
+    ctx.button('Close traps', function () { for (var i = 0; i < grid.length; i++) if (res.cls[i] === 'trap' || res.cls[i] === 'jump') grid[i] = 2.5; show(); });
+    ctx.button('Clear', function () { blank(); show(); });
+    ctx.legend([{ c: 'raised', label: 'Reachable, with a walked way back' }, { c: 'warn', label: 'Jump-out (requires a climb)' }, { c: 'bad', label: 'Trap (no exit)' }]);
     preset('dumpster'); show();
   });
 
@@ -189,13 +189,15 @@
 
   /* ---------- M5: performance governor ---------- */
   LR.ride('maps-governor', function (ctx) {
-    var WIN = 40, s = { load: 1.0, tier: 0, over: 0, under: 0, t: 0, hist: [], ups: true };
+    var WIN = 40, s = { load: 1.0, tier: 0, over: 0, under: 0, t: 0, hist: [], rt: true, off: false };
     var TH = [1.30, 1.50, 1.75], HOLD = [4.0, 4.5, 5.0];
     var ro = ctx.readouts([{ k: 'tier', label: 'Step', hot: true }, { k: 'rs', label: 'Render scale' }, { k: 'rt', label: 'Ray tracing' }, { k: 'q', label: 'Quality preset' }, { k: 'cnt', label: 'Timer' }]);
+    function need() { return s.rt && !s.off ? (s.load > 1.6 ? 1.5 : 4.0) : HOLD[s.tier]; }
     function step(dt) {
       s.t += dt;
       var moved = false;
-      if (s.tier < 3 && s.load > TH[s.tier]) { s.over += dt; s.under = 0; if (s.over >= HOLD[s.tier]) { s.over = 0; s.tier++; moved = true; } }
+      var dxr = s.rt && !s.off, th = dxr ? TH[0] : TH[s.tier];
+      if ((dxr || s.tier < 3) && s.load > th) { s.over += dt; s.under = 0; if (s.over >= need()) { s.over = 0; if (dxr) { s.off = true; ctx.say('Ray tracing is off and stays off.'); } else { s.tier++; moved = true; } } }
       else { s.over = 0; if (s.tier > 0 && s.load < 0.82) { s.under += dt; if (s.under >= 8) { s.under = 0; s.tier--; moved = true; } } else s.under = 0; }
       s.hist.push([s.t, s.load, s.tier]); while (s.hist.length && s.t - s.hist[0][0] > WIN) s.hist.shift();
       if (moved) ctx.say(s.tier === 0 ? 'Back to full quality.' : 'Step ' + s.tier + ' is active.');
@@ -214,10 +216,10 @@
       LR.txt(g, 'steps taken', x0 - 6, y0 + 12, { size: 10.5, align: 'right' }); LR.txt(g, 'now', x1, H - 2, { size: 11, align: 'right' });
     });
     function show() {
-      var scale = !s.ups || s.tier === 0 ? 1 : [1, 0.85, 0.75, 0.67][s.tier];
-      ro.set('tier', String(s.tier)); ro.set('rs', F(scale, 2)); ro.set('rt', s.tier >= (s.ups ? 2 : 1) ? 'held off' : 'as set');
+      var scale = [1, 0.85, 0.75, 0.67][s.tier];
+      ro.set('tier', String(s.tier)); ro.set('rs', F(scale, 2)); ro.set('rt', !s.rt ? 'not chosen' : s.off ? 'held off' : 'on');
       ro.set('q', s.tier >= 3 ? 'one step lower' : 'as set');
-      ro.set('cnt', s.over > 0 ? 'over for ' + F(s.over, 1) + ' of ' + F(HOLD[s.tier], 1) + ' s' : s.under > 0 ? 'under for ' + F(s.under, 1) + ' of 8.0 s' : 'idle');
+      ro.set('cnt', s.over > 0 ? 'over for ' + F(s.over, 1) + ' of ' + F(need(), 1) + ' s' : s.under > 0 ? 'under for ' + F(s.under, 1) + ' of 8.0 s' : 'idle');
       V.redraw();
     }
     ctx.loop(function (dt) { step(dt); show(); });
@@ -225,7 +227,7 @@
     ctx.button('Heavy scene (1.9 x)', function () { sl.set(1.9); });
     ctx.button('Slightly slow (1.4 x)', function () { sl.set(1.4); });
     ctx.button('Light scene (0.7 x)', function () { sl.set(0.7); });
-    ctx.toggle({ label: 'An upscaler is active', value: true, on: function (v) { s.ups = v; } });
+    ctx.toggle({ label: 'Ray tracing is set to on', value: true, on: function (v) { s.rt = v; s.off = false; } });
     ctx.button('Skip 5 s', function () { for (var i = 0; i < 100; i++) step(0.05); show(); });
     show();
   });
@@ -310,7 +312,7 @@
         ctx.say(s.d > s.src ? 'Outside the audible radius: nothing is played.' : 'The noise burst plays ' + F(s.d / 343 * 1000, 0) + ' ms after the press' + (c ? ', filtered at ' + F(c, 0) + ' Hz.' : '.'));
       } catch (e) { ctx.say('The sound could not be played here. The ring still shows the delay.'); }
     }
-    ctx.button('Fire the shot', play, 'go');
+    ctx.button('Fire', play, 'go');
     ctx.slider({ label: 'Distance of the listener', min: 1, max: 160, step: 1, value: s.d, unit: 'm', on: function (v) { s.d = v; show(); } });
     ctx.seg({ label: 'Path', options: [[0, OCC[0]], [1, OCC[1]], [2, OCC[2]]], value: 0, on: function (v) { s.occ = v; show(); } });
     ctx.seg({ label: 'Source', options: [[70, 'Rifle shot'], [140, 'Grenade']], value: 70, on: function (v) { s.src = v; show(); } });

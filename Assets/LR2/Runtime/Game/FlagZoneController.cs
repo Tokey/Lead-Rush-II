@@ -22,7 +22,7 @@ namespace LR2.Game
 
         public enum ZoneState { Idle, Capturing, Losing, Contested }
 
-        public string ActiveSectorName => _activeAnchor != null ? _activeAnchor.sectorName : "CENTRAL FLAG";
+        public string ActiveSectorName => _activeAnchor != null ? _activeAnchor.sectorName : "CENTRAL TOWER";
         public Vector3 ActiveFlagPosition => _activePos;
         public float ActiveRadius => _outerRadius;
         public float CoreRadius => _coreRadius;
@@ -60,12 +60,22 @@ namespace LR2.Game
         private Material _burstMat;
         private Material _sparkMat;
         private Light _zoneLight;
+        private FlagZoneVisuals _visuals;   // B244
+        private readonly List<Behaviour> _oldDecals = new List<Behaviour>(2);
+        private readonly List<Renderer> _oldRig = new List<Renderer>(6);   // hidden while the tower stands here (B252)
+
+        [Tooltip("B244, B252: the capture tower, ground rings and world marker in place of the old flag. Off keeps the old look.")]
+        [SerializeField] private bool enhancedVisuals = true;
 
         private const float BaseCaptureSeconds = 7.5f;
         private const float StaleRotationSeconds = 55f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Instance = null;
+        private static void ResetStatics()
+        {
+            Instance = null;
+            ShowForced = false;
+        }
 
         private void Awake()
         {
@@ -82,6 +92,7 @@ namespace LR2.Game
 
         private void OnDestroy()
         {
+            LR2Settings.Changed -= ApplyVisualsSetting;
             if (Instance == this) Instance = null;
             if (_ringMat != null) Destroy(_ringMat);
             if (_coreMat != null) Destroy(_coreMat);
@@ -174,6 +185,7 @@ namespace LR2.Game
                 _rigRoot.localScale = Vector3.one;
             }
             UpdateRingScale();
+            if (_visuals != null) _visuals.Relocated(_activePos, _outerRadius, _coreRadius, initial);
         }
 
         private void Update()
@@ -190,7 +202,7 @@ namespace LR2.Game
                 _nextAutoAwardCooldown = Time.time + 1.5f;
                 RotateToNextStrategicFlag();
                 var s = LR2CommonSounds.Instance;
-                if (s != null) LR2Audio.Play2D(s.countdownTick, 0.7f, 0.25f);
+                if (s != null && !TowerSpeaks) LR2Audio.Play2D(s.countdownTick, 0.7f, 0.25f);
                 return;
             }
 
@@ -352,7 +364,7 @@ namespace LR2.Game
                 {
                     _nextPulseTime = Time.time + Mathf.Lerp(0.75f, 0.30f, Mathf.Clamp01(LocalPlayerSpeedMult / 2.25f));
                     var s = LR2CommonSounds.Instance;
-                    if (s != null) LR2Audio.Play2D(s.countdownTick, 0.42f, 0.2f);
+                    if (s != null && !TowerSpeaks) LR2Audio.Play2D(s.countdownTick, 0.42f, 0.2f);
                 }
             }
             else if (diff < -0.05f)
@@ -454,7 +466,7 @@ namespace LR2.Game
                 {
                     _nextPulseTime = Time.time + Mathf.Lerp(0.75f, 0.30f, Mathf.Clamp01(LocalPlayerSpeedMult / 2.25f));
                     var s = LR2CommonSounds.Instance;
-                    if (s != null) LR2Audio.Play2D(s.countdownTick, 0.42f, 0.2f);
+                    if (s != null && !TowerSpeaks) LR2Audio.Play2D(s.countdownTick, 0.42f, 0.2f);
                 }
             }
             else if (top1 != null && f1 > 0.05f) State = ZoneState.Losing;
@@ -487,6 +499,7 @@ namespace LR2.Game
             var pm = new Material(litShader);
             if (pm.HasProperty("_BaseColor")) pm.SetColor("_BaseColor", new Color(0.22f, 0.24f, 0.27f));
             plinth.GetComponent<Renderer>().sharedMaterial = pm;
+            _oldRig.Add(plinth.GetComponent<Renderer>());
 
             var mast = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             mast.name = "FlagMast";
@@ -498,6 +511,7 @@ namespace LR2.Game
             if (mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", new Color(0.75f, 0.78f, 0.82f));
             if (mm.HasProperty("_Metallic")) mm.SetFloat("_Metallic", 0.85f);
             mast.GetComponent<Renderer>().sharedMaterial = mm;
+            _oldRig.Add(mast.GetComponent<Renderer>());
 
             // Flag banner hanging near top of mast
             var flagGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -510,6 +524,7 @@ namespace LR2.Game
             if (_bannerMat.HasProperty("_BaseColor")) _bannerMat.SetColor("_BaseColor", new Color(0.95f, 0.65f, 0.15f));
             _bannerRenderer = flagGo.GetComponent<MeshRenderer>();
             _bannerRenderer.sharedMaterial = _bannerMat;
+            _oldRig.Add(_bannerRenderer);
             _flagBanner = flagGo.transform;
 
             // Soft ground perimeter projection ring & inner proximity core ring (feathered alpha, no hard edges)
@@ -532,12 +547,15 @@ namespace LR2.Game
                 _outerDecal = CreateZoneDecal("OuterCaptureRing", _rigRoot, _outerDecalBase);
                 _coreDecal = CreateZoneDecal("CoreCaptureRing", _rigRoot, _coreDecalBase);
                 _outerRingTf = _outerDecal.transform;
+                _oldDecals.Add(_outerDecal);
+                _oldDecals.Add(_coreDecal);
                 _coreRingTf = _coreDecal.transform;
             }
             else
             {
                 var outerQuad = CreateHorizontalQuad("OuterCaptureRing", _rigRoot, new Vector3(0f, 0.05f, 0f), 1f, _ringMat);
                 _outerRingTf = outerQuad.transform;
+                _oldRig.Add(outerQuad.GetComponent<Renderer>());
             }
 
             var coreTex = BuildRingTex(256, 0.86f, 0.065f, dashed: false);
@@ -549,6 +567,7 @@ namespace LR2.Game
             {
                 var coreQuad = CreateHorizontalQuad("CoreCaptureRing", _rigRoot, new Vector3(0f, 0.06f, 0f), 1f, _coreMat);
                 _coreRingTf = coreQuad.transform;
+                _oldRig.Add(coreQuad.GetComponent<Renderer>());
             }
 
             // Faint soft-gradient vertical light column (crossed billboards so no hard cylinder silhouette)
@@ -572,6 +591,7 @@ namespace LR2.Game
                 beam.transform.localScale = new Vector3(1.55f, 15f, 1f);
                 Destroy(beam.GetComponent<Collider>());
                 beam.GetComponent<Renderer>().sharedMaterial = _beamMat;
+                _oldRig.Add(beam.GetComponent<Renderer>());
             }
 
             // Warm/team-tinted ground point light + gentle rising glowing zone motes (B41)
@@ -637,7 +657,42 @@ namespace LR2.Game
             _burstMat.SetColor("_Color", new Color(1f, 0.80f, 0.28f, 0.95f));
             _burstMat.SetFloat("_Intensity", 3.5f);
             bGo.GetComponent<ParticleSystemRenderer>().sharedMaterial = _burstMat;
+
+            // B244: extra visuals. Bots read only the public state of this class, never these objects.
+            _visualsShader = pShader;
+            ApplyVisualsSetting();
+            LR2Settings.Changed += ApplyVisualsSetting;
         }
+
+        private Shader _visualsShader;
+        private bool _visualsFailed;
+
+        /// <summary>Shows or hides the B244 visuals when the setting changes, also in the middle of a match. They are built the first
+        /// time they are wanted.</summary>
+        private void ApplyVisualsSetting()
+        {
+            if (_rigRoot == null) return;
+            bool want = enhancedVisuals && FlagZoneVisuals.IsAllowed;
+            if (want && _visuals == null && !_visualsFailed)
+            {
+                _visuals = _rigRoot.gameObject.AddComponent<FlagZoneVisuals>();
+                if (_visuals.Build(_visualsShader)) _visuals.Relocated(_activePos, _outerRadius, _coreRadius, true);
+                else
+                {
+                    Destroy(_visuals);
+                    _visuals = null;
+                    _visualsFailed = true;
+                }
+            }
+            if (_visuals != null) _visuals.SetVisible(want);
+            bool old = _visuals == null || !want;
+            foreach (var r in _oldRig) if (r != null) r.enabled = old;
+            foreach (var d in _oldDecals) if (d != null) d.enabled = old;
+            if (_zoneLight != null) _zoneLight.transform.localPosition = new Vector3(0f, old ? 2.2f : 3.4f, 0f);
+        }
+
+        /// <summary>The tower is shown and makes its own sounds at its own place; the 2D ticks of the old flag stay quiet.</summary>
+        private bool TowerSpeaks => _visuals != null && _visuals.HasTower;
 
         private Transform _outerRingTf;
         private Transform _coreRingTf;
@@ -707,8 +762,14 @@ namespace LR2.Game
             if (_coreRingTf != null) _coreRingTf.localScale = new Vector3(_coreRadius * 2f, _coreRadius * 2f, 1f);
         }
 
+        /// <summary>For pictures only (LR2LookShots): shows this state and progress, the rules go on as they are.</summary>
+        internal static bool ShowForced;
+        internal static ZoneState ForcedState;
+        internal static float ForcedProgress;
+
         private void UpdateVisualRig(float prog, ZoneState state)
         {
+            if (ShowForced) { prog = ForcedProgress; state = ForcedState; }
             if (_flagBanner != null)
             {
                 float wind = LR2.World.WeatherSystem.Instance != null ? LR2.World.WeatherSystem.Wind : 0.3f;
@@ -725,6 +786,7 @@ namespace LR2.Game
                     : Color.Lerp(new Color(0.95f, 0.72f, 0.22f), TeamUtil.EnemyColor, -prog);
 
             float pulse = state == ZoneState.Contested ? 0.75f + 0.25f * Mathf.Sin(Time.time * 10f) : 1f;
+            if (_visuals != null && _visuals.Visible) _visuals.Tick(prog, state, col, RotationRemaining, StaleRotationSeconds);
             if (_bannerMat != null && _bannerMat.HasProperty("_BaseColor")) _bannerMat.SetColor("_BaseColor", col);
             if (_decalRings && _outerDecal != null && _coreDecal != null) UpdateDecalRings(col, prog, state, pulse);
             else
@@ -736,8 +798,10 @@ namespace LR2.Game
             if (_sparkMat != null) _sparkMat.SetColor("_Color", new Color(col.r, col.g, col.b, 0.78f));
             if (_zoneLight != null)
             {
-                _zoneLight.color = col;
-                _zoneLight.intensity = 1500f * pulse;
+                _zoneLight.color = state == ZoneState.Contested && TowerSpeaks ? Color.Lerp(TeamUtil.FriendlyColor, FlagZoneVisuals.OwnerColor(-1f), 0.5f) : col;
+                bool tower = TowerSpeaks;
+                _zoneLight.intensity = tower ? 900f + 5200f * _visuals.LightLevel : 1500f * pulse;
+                _zoneLight.range = tower ? 14f : 10f;
             }
         }
 

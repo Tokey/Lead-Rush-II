@@ -50,6 +50,8 @@ namespace LR2.Characters
         private HumanPose _pose;
         private Health _health;
         private SoldierController _soldier;
+        private LR2.AI.BotController _bot;
+        private int _throttleSlot;
         private Transform _dL, _dR, _dHead, _dHips;
         private Transform _vHips, _vHead, _vHeadTop;
         private Transform _vChest;
@@ -144,6 +146,8 @@ namespace LR2.Characters
         {
             _health = GetComponentInParent<Health>();
             _soldier = GetComponentInParent<SoldierController>();
+            _bot = GetComponentInParent<LR2.AI.BotController>();
+            _throttleSlot = Mathf.Abs(GetHashCode()) % 3;
             if (driver == null || visual == null || driver.avatar == null || visual.avatar == null || !driver.avatar.isHuman || !visual.avatar.isHuman)
             {
                 Debug.LogWarning("[LR2] RetargetProxy needs two humanoid animators", this);
@@ -269,6 +273,13 @@ namespace LR2.Characters
         {
             if (_driverHandler == null) return;
             if (_health != null && !_health.IsAlive) return; // ragdoll owns the visual skeleton now
+            bool throttled = _bot != null && _bot.IsDistantOffscreenThrottled;
+            if (visual != null)
+            {
+                var wantCull = throttled ? AnimatorCullingMode.CullUpdateTransforms : AnimatorCullingMode.AlwaysAnimate;
+                if (visual.cullingMode != wantCull) visual.cullingMode = wantCull;
+            }
+            if (throttled && (Time.frameCount + _throttleSlot) % 3 != 0) return;
 
             // The visual root must stay at identity under the soldier: the pose below is expressed in that space.
             visual.transform.localPosition = Vector3.zero;

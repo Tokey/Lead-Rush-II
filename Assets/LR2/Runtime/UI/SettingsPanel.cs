@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LR2.Core;
+using LR2.FX;
 using LR2.Game;
 using TMPro;
 using UnityEngine;
@@ -26,6 +27,10 @@ namespace LR2.UI
         public Toggle motionBlur;
         public Toggle filmGrain;
         public Toggle minimapBottom;   // B96
+        public Slider hudMotion;       // B243
+        public Slider lookStrength;    // B238
+        public Toggle flagVisuals;     // B244
+        public Toggle weaponEffects;   // B242
 
         [Header("Audio")]
         public Slider masterVolume;
@@ -99,6 +104,8 @@ namespace LR2.UI
         public TMP_Text fovValue;
         public TMP_Text cameraShakeValue;
         public TMP_Text bodycamMotionValue;
+        public TMP_Text hudMotionValue;
+        public TMP_Text lookStrengthValue;
         public TMP_Text masterVolumeValue;
         public TMP_Text sfxVolumeValue;
         public TMP_Text musicVolumeValue;
@@ -144,6 +151,8 @@ namespace LR2.UI
             Set(fieldOfView, 65f, 120f, LR2Settings.FieldOfView, true);
             Set(cameraShake, 0f, 1f, LR2Settings.CameraShake);
             Set(bodycamMotion, 0f, 1.5f, LR2Settings.BodycamMotion);
+            Set(hudMotion, 0f, 1f, LR2Settings.HudMotion);
+            Set(lookStrength, 0f, 1f, LR2Settings.LookStrength);
             Set(masterVolume, 0f, 1f, LR2Settings.MasterVolume);
             Set(sfxVolume, 0f, 1f, LR2Settings.SfxVolume);
             Set(musicVolume, 0f, 1f, LR2Settings.MusicVolume);
@@ -156,6 +165,8 @@ namespace LR2.UI
             if (motionBlur != null) motionBlur.isOn = LR2Settings.MotionBlur;
             if (filmGrain != null) filmGrain.isOn = LR2Settings.FilmGrain;
             if (minimapBottom != null) minimapBottom.isOn = LR2Settings.MinimapBottom;
+            if (flagVisuals != null) flagVisuals.isOn = LR2Settings.FlagVisuals;
+            if (weaponEffects != null) weaponEffects.isOn = PlayerPrefs.GetInt(LR2WeaponFxSettings.PrefKey, 1) != 0;
             if (hitmarkerSound != null) hitmarkerSound.isOn = LR2Settings.HitmarkerSound;
             if (grenadeIndicator != null) grenadeIndicator.isOn = LR2Settings.GrenadeIndicator;
             if (vsync != null) vsync.isOn = LR2Settings.VSync;
@@ -183,7 +194,9 @@ namespace LR2.UI
         private void UpdateUpscalerNote()
         {
             if (upscalerStatusNote != null)
-                upscalerStatusNote.text = UpscalerBackend.GetCapabilitiesNote();
+                upscalerStatusNote.text = LR2RayTracingController.RuntimeDxrSuppressed && LR2Settings.RayTracing
+                    ? "RAY TRACING IS PAUSED: THE FRAME RATE WAS TOO LOW. SWITCH IT OFF AND ON TO TRY AGAIN."
+                    : UpscalerBackend.GetCapabilitiesNote();
         }
 
         private void UpdateLlmKeyNote()
@@ -201,6 +214,8 @@ namespace LR2.UI
             Hook(fieldOfView, v => LR2Settings.FieldOfView = v);
             Hook(cameraShake, v => LR2Settings.CameraShake = v);
             Hook(bodycamMotion, v => LR2Settings.BodycamMotion = v);
+            Hook(hudMotion, v => LR2Settings.HudMotion = v);
+            Hook(lookStrength, v => LR2Settings.LookStrength = v);
             Hook(masterVolume, v => { LR2Settings.MasterVolume = v; AudioListener.volume = v; });
             Hook(sfxVolume, v => LR2Settings.SfxVolume = v);
             Hook(musicVolume, v => LR2Settings.MusicVolume = v);
@@ -213,6 +228,8 @@ namespace LR2.UI
             Hook(motionBlur, v => LR2Settings.MotionBlur = v);
             Hook(filmGrain, v => LR2Settings.FilmGrain = v);
             Hook(minimapBottom, v => LR2Settings.MinimapBottom = v);
+            Hook(flagVisuals, v => LR2Settings.FlagVisuals = v);
+            Hook(weaponEffects, v => { LR2WeaponFxSettings.SetEnabled(v); LR2Settings.Save(); });
             Hook(hitmarkerSound, v => LR2Settings.HitmarkerSound = v);
             Hook(grenadeIndicator, v => LR2Settings.GrenadeIndicator = v);
             Hook(vsync, v => { LR2Settings.VSync = v; LR2Settings.Apply(); });
@@ -389,6 +406,8 @@ namespace LR2.UI
             if (fovValue != null) fovValue.text = Mathf.RoundToInt(LR2Settings.FieldOfView).ToString();
             if (cameraShakeValue != null) cameraShakeValue.text = Mathf.RoundToInt(LR2Settings.CameraShake * 100f) + "%";
             if (bodycamMotionValue != null) bodycamMotionValue.text = Mathf.RoundToInt(LR2Settings.BodycamMotion * 100f) + "%";
+            if (hudMotionValue != null) hudMotionValue.text = Mathf.RoundToInt(LR2Settings.HudMotion * 100f) + "%";
+            if (lookStrengthValue != null) lookStrengthValue.text = Mathf.RoundToInt(LR2Settings.LookStrength * 100f) + "%";
             if (masterVolumeValue != null) masterVolumeValue.text = Mathf.RoundToInt(LR2Settings.MasterVolume * 100f) + "%";
             if (sfxVolumeValue != null) sfxVolumeValue.text = Mathf.RoundToInt(LR2Settings.SfxVolume * 100f) + "%";
             if (musicVolumeValue != null) musicVolumeValue.text = Mathf.RoundToInt(LR2Settings.MusicVolume * 100f) + "%";
@@ -426,6 +445,7 @@ namespace LR2.UI
 
         public void ResetDefaults()
         {
+            LR2WeaponFxSettings.SetEnabled(true);
             LR2Settings.ResetToDefaults();
             LR2Settings.Save();
             LR2Settings.Apply();

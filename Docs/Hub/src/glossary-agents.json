@@ -1,112 +1,112 @@
 {
  "ai-agent": {
   "t": "AI coding agent",
-  "d": "A language model inside a tool that lets it read files, run commands and edit code by itself, step by step, toward a goal that a person set.",
+  "d": "An AI coding agent is a language model inside a tool that reads files, runs commands, and edits code autonomously toward a human-specified goal.",
   "tab": "agents-what"
  },
  "coordination-board": {
   "t": "Coordination board",
-  "d": "The file AGENT_COORDINATION.md at the top of the repository. It is the only state the agents share besides the code: who works on what, who holds the editor, what needs review.",
+  "d": "The coordination board is the file AGENT_COORDINATION.md at the top of the repository. It is the only shared state among agents besides the code, tracking task ownership, editor locks, and review queues.",
   "tab": "agents-board"
  },
  "tracker": {
   "t": "Tracker",
-  "d": "Section 3 of the board: one row per piece of work with ID, owner, model, reviewer, status, the task that caused a defect, and the evidence.",
+  "d": "The tracker is Section 3 of the coordination board, containing one row per task with its ID, owner, model, reviewer, status, originating defect task, and evidence.",
   "tab": "agents-board"
  },
  "signature": {
   "t": "Signature",
-  "d": "The mark on every board entry and ledger row: tool, exact model and the time from the system clock, for example [Claude claude-fable-5-2 12-14 18:54].",
+  "d": "A signature is the mark on every board entry and ledger row showing the tool, exact model, and system-clock timestamp, for example [Claude claude-fable-5-2 12-14 18:54].",
   "tab": "agents-what"
  },
  "handoff": {
   "t": "Handoff",
-  "d": "What an agent writes before it stops at a usage limit: a new owner for each open row, a link to the specification, and the next concrete step.",
+  "d": "A handoff is the note an agent writes before stopping at a usage limit, naming a new owner for each open row, linking the specification, and stating the next concrete step.",
   "tab": "agents-limits"
  },
  "usage-limit": {
   "t": "Usage limit",
-  "d": "The budget of an agent tool. Claude Code has a window of 5 hours and a weekly cap, Antigravity a quota per model, Copilot a number of requests per month.",
+  "d": "A usage limit is the token or request budget of an agent tool. Claude Code uses a 5-hour window and weekly cap, Antigravity uses a per-model quota, and Copilot uses a monthly request count.",
   "tab": "agents-limits"
  },
  "watchdog": {
   "t": "Watchdog",
-  "d": "A small script that the Windows task scheduler runs every 20 minutes. It reads the board and prompts any agent that has been quiet for 25 minutes or more. It uses no tokens.",
+  "d": "The watchdog is a script run every 20 minutes by the Windows Task Scheduler that reads the board and prompts any agent idle for 25 minutes or more without consuming tokens.",
   "tab": "agents-limits"
  },
  "heartbeat": {
   "t": "Heartbeat",
-  "d": "The status row that each agent updates on the board whenever it starts or finishes a task, so that the others can see that it is alive.",
+  "d": "A heartbeat is the status row each agent updates on the board whenever starting or finishing a task to indicate it is active.",
   "tab": "agents-rules"
  },
  "provenance": {
   "t": "Decision provenance",
-  "d": "The record of where each feature came from: asked for directly, designed by an AI from a goal, started by an AI, or born from a defect report.",
+  "d": "Decision provenance records the origin of each feature: requested directly, designed by an AI from a goal, initiated by an AI, or motivated by a defect report.",
   "tab": "agents-provenance"
  },
  "contribution-score": {
   "t": "Contribution score",
-  "d": "One number per agent and model: task credit plus points for defects found and suggestions adopted, minus points for defects that its own work caused.",
+  "d": "The contribution score is a per-agent, per-model metric equal to task credit plus points for defects found and suggestions adopted, minus points for defects caused by that agent's own work.",
   "tab": "agents-score"
  },
  "task-credit": {
   "t": "Task credit",
-  "d": "The part of the score that comes from finished tasks: 1.0 for a verified task, 0.5 for one that is ready for review, 0 otherwise, times the difficulty band.",
+  "d": "Task credit is the portion of the contribution score earned from completed tasks: 1.0 for a verified task, 0.5 for a task ready for review, and 0 otherwise, multiplied by the difficulty band.",
   "tab": "agents-score"
  },
  "difficulty-band": {
   "t": "Difficulty band",
-  "d": "A rating of each task as small (0.75), standard (1.0) or hard (1.25), from a rubric of scope, uncertainty and verification effort.",
+  "d": "The difficulty band rates each task as small (0.75), standard (1.0), or hard (1.25) using a rubric of scope, uncertainty, and verification effort.",
   "tab": "agents-score"
  },
  "kv-cache": {
   "t": "Cache read",
-  "d": "Input that the provider of a model has seen before and kept. An agent sends its whole conversation again on every step, and the unchanged part is read from this cache at a small cost.",
+  "d": "A cache read is prompt input that the model provider has already processed and stored. Because an agent resends its full conversation on each step, the unchanged prefix is served from this cache at reduced cost.",
   "tab": "agents-tokens"
  },
  "pue": {
   "t": "PUE (power usage effectiveness)",
-  "d": "The electricity a data centre draws in total, divided by the part that reaches the computers. The estimate uses 1.09 to 1.25.",
+  "d": "Power usage effectiveness (PUE) is the ratio of total data-centre electricity draw to the power reaching the computers, estimated here at 1.09 to 1.25.",
   "tab": "agents-energy"
  },
  "wue": {
   "t": "WUE (water usage effectiveness)",
-  "d": "Litres of water per kilowatt hour. On site it is the water for cooling (0.30 to 1.80 L per kWh here). A second factor covers the water used to generate the electricity.",
+  "d": "Water usage effectiveness (WUE) measures litres of water per kilowatt hour. On-site cooling accounts for 0.30 to 1.80 L per kWh here, with a second factor covering water used in electricity generation.",
   "tab": "agents-energy"
  },
  "prompt-pattern": {
   "t": "Prompt pattern",
-  "d": "The kind of request a prompt makes: directive, feedback loop, task iteration, validation, learning, or process. The first five follow the Anthropic Economic Index.",
+  "d": "A prompt pattern classifies the type of request made by a prompt: directive, feedback loop, task iteration, validation, learning, or process. The first five follow the Anthropic Economic Index.",
   "tab": "agents-prompts"
  },
  "specificity": {
   "t": "Specificity of a prompt",
-  "d": "Whether a prompt states exact values or steps, states a goal and leaves the design open, or is fully open.",
+  "d": "Prompt specificity indicates whether a prompt specifies exact values or steps, states a goal while leaving design open, or is fully open-ended.",
   "tab": "agents-prompts"
  },
  "sub-agent": {
   "t": "Helper agent (sub-agent)",
-  "d": "A second agent that a main agent starts for a narrow job, such as a read-only review. Here the helpers run claude-sonnet-5-5.",
+  "d": "A helper agent (sub-agent) is a secondary agent started by a main agent for a narrow job such as a read-only review. Here the helpers run claude-sonnet-5-5.",
   "tab": "agents-what"
  },
  "antigravity": {
   "t": "Antigravity",
-  "d": "The editor whose built-in agent is called Gemini on the board. It can run several models, each with its own quota, and it keeps exact token logs.",
+  "d": "Antigravity is the editor whose built-in agent is called Gemini on the board. It runs multiple models with separate quotas and maintains exact token logs.",
   "tab": "agents-what"
  },
  "misattrib": {
   "t": "[MISATTRIB]",
-  "d": "The log tag for work that was signed with the wrong agent or model name. The ledger is corrected and the event is counted.",
+  "d": "[MISATTRIB] is the log tag marking work signed with the wrong agent or model name. The ledger is corrected and the event is counted.",
   "tab": "agents-rules"
  },
  "ledger": {
   "t": "Ledger",
-  "d": "A CSV file that records one kind of event of the collaboration: tasks, defects, prompts, features or suggestions. Scripts turn the ledgers into every table of this zone.",
+  "d": "A ledger is a CSV file recording one category of collaboration event: tasks, defects, prompts, features, or suggestions. Analysis scripts compile the ledgers into every table of this zone.",
   "tab": "agents-ledger"
  },
  "orchestrator": {
   "t": "Orchestrator",
-  "d": "An agent whose job is to keep the others working: it reads the board, hands out rows and prompts agents that are idle.",
+  "d": "The orchestrator is an agent that coordinates the others by reading the board, assigning rows, and prompting idle agents.",
   "tab": "agents-limits"
  }
 }

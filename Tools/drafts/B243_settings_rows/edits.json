@@ -1,0 +1,57 @@
+[
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "using System.Collections.Generic;\nusing LR2.Core;\nusing LR2.Game;",
+    "new": "using System.Collections.Generic;\nusing LR2.Core;\nusing LR2.FX;\nusing LR2.Game;"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "        public Toggle motionBlur;\n        public Toggle filmGrain;\n        public Toggle minimapBottom;   // B96",
+    "new": "        public Toggle motionBlur;\n        public Toggle filmGrain;\n        public Toggle minimapBottom;   // B96\n        public Slider hudMotion;       // B243\n        public Slider lookStrength;    // B238\n        public Toggle flagVisuals;     // B244\n        public Toggle weaponEffects;   // B242"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "        public TMP_Text cameraShakeValue;\n        public TMP_Text bodycamMotionValue;\n        public TMP_Text masterVolumeValue;",
+    "new": "        public TMP_Text cameraShakeValue;\n        public TMP_Text bodycamMotionValue;\n        public TMP_Text hudMotionValue;\n        public TMP_Text lookStrengthValue;\n        public TMP_Text masterVolumeValue;"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "            Set(cameraShake, 0f, 1f, LR2Settings.CameraShake);\n            Set(bodycamMotion, 0f, 1.5f, LR2Settings.BodycamMotion);",
+    "new": "            Set(cameraShake, 0f, 1f, LR2Settings.CameraShake);\n            Set(bodycamMotion, 0f, 1.5f, LR2Settings.BodycamMotion);\n            Set(hudMotion, 0f, 1f, LR2Settings.HudMotion);\n            Set(lookStrength, 0f, 1f, LR2Settings.LookStrength);"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "            if (filmGrain != null) filmGrain.isOn = LR2Settings.FilmGrain;\n            if (minimapBottom != null) minimapBottom.isOn = LR2Settings.MinimapBottom;",
+    "new": "            if (filmGrain != null) filmGrain.isOn = LR2Settings.FilmGrain;\n            if (minimapBottom != null) minimapBottom.isOn = LR2Settings.MinimapBottom;\n            if (flagVisuals != null) flagVisuals.isOn = LR2Settings.FlagVisuals;\n            if (weaponEffects != null) weaponEffects.isOn = PlayerPrefs.GetInt(LR2WeaponFxSettings.PrefKey, 1) != 0;"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "            Hook(cameraShake, v => LR2Settings.CameraShake = v);\n            Hook(bodycamMotion, v => LR2Settings.BodycamMotion = v);",
+    "new": "            Hook(cameraShake, v => LR2Settings.CameraShake = v);\n            Hook(bodycamMotion, v => LR2Settings.BodycamMotion = v);\n            Hook(hudMotion, v => LR2Settings.HudMotion = v);\n            Hook(lookStrength, v => LR2Settings.LookStrength = v);"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "            Hook(filmGrain, v => LR2Settings.FilmGrain = v);\n            Hook(minimapBottom, v => LR2Settings.MinimapBottom = v);",
+    "new": "            Hook(filmGrain, v => LR2Settings.FilmGrain = v);\n            Hook(minimapBottom, v => LR2Settings.MinimapBottom = v);\n            Hook(flagVisuals, v => LR2Settings.FlagVisuals = v);\n            Hook(weaponEffects, v => { LR2WeaponFxSettings.SetEnabled(v); LR2Settings.Save(); });"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "            if (cameraShakeValue != null) cameraShakeValue.text = Mathf.RoundToInt(LR2Settings.CameraShake * 100f) + \"%\";\n            if (bodycamMotionValue != null) bodycamMotionValue.text = Mathf.RoundToInt(LR2Settings.BodycamMotion * 100f) + \"%\";",
+    "new": "            if (cameraShakeValue != null) cameraShakeValue.text = Mathf.RoundToInt(LR2Settings.CameraShake * 100f) + \"%\";\n            if (bodycamMotionValue != null) bodycamMotionValue.text = Mathf.RoundToInt(LR2Settings.BodycamMotion * 100f) + \"%\";\n            if (hudMotionValue != null) hudMotionValue.text = Mathf.RoundToInt(LR2Settings.HudMotion * 100f) + \"%\";\n            if (lookStrengthValue != null) lookStrengthValue.text = Mathf.RoundToInt(LR2Settings.LookStrength * 100f) + \"%\";"
+  },
+  {
+    "file": "Assets/LR2/Runtime/UI/SettingsPanel.cs",
+    "old": "        public void ResetDefaults()\n        {\n            LR2Settings.ResetToDefaults();",
+    "new": "        public void ResetDefaults()\n        {\n            LR2WeaponFxSettings.SetEnabled(true);\n            LR2Settings.ResetToDefaults();"
+  },
+  {
+    "file": "Assets/LR2/Editor/LR2UIBuilder.cs",
+    "old": "            s.minimapBottom = ToggleColRow(playTab, \"MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)\", leftCol, y); y -= playStep; // B96\n            SelectorColRow(playTab, \"AI DEBUG HUD [F3]\", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue);",
+    "new": "            s.minimapBottom = ToggleColRow(playTab, \"MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)\", leftCol, y); y -= playStep; // B96\n            SelectorColRow(playTab, \"AI DEBUG HUD [F3]\", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue); y -= playStep;\n            s.hudMotion = SliderColRow(playTab, \"HUD MOTION\", leftCol, y, out s.hudMotionValue); y -= playStep; // B243\n            s.flagVisuals = ToggleColRow(playTab, \"FLAG VISUALS\", leftCol, y); // B244"
+  },
+  {
+    "file": "Assets/LR2/Editor/LR2UIBuilder.cs",
+    "old": "            s.rayTracing = ToggleColRow(gfxTab, \"RAY TRACING (DXR)\", rightCol, y); y -= step;\n            s.upscalerStatusNote = Txt(\"UpscalerStatusNote\", gfxTab, \"\", 16f, TextAlignmentOptions.MidlineLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y), new Vector2(640f, 26f), false, dim);",
+    "new": "            s.rayTracing = ToggleColRow(gfxTab, \"RAY TRACING (DXR)\", rightCol, y); y -= step;\n            s.lookStrength = SliderColRow(gfxTab, \"LOOK STRENGTH\", rightCol, y, out s.lookStrengthValue); y -= step; // B238\n            s.weaponEffects = ToggleColRow(gfxTab, \"WEAPON EFFECTS\", rightCol, y); y -= 42f; // B242\n            s.upscalerStatusNote = Txt(\"UpscalerStatusNote\", gfxTab, \"\", 16f, TextAlignmentOptions.MidlineLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y), new Vector2(640f, 26f), false, dim);"
+  }
+]

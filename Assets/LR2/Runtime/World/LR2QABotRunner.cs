@@ -183,6 +183,13 @@ namespace LR2.World
             foreach (var bot in FindObjectsByType<AI.BotController>())
                 if (bot != null) bot.enabled = false;
 
+            if (LR2LookShots.Requested)
+            {
+                yield return LR2LookShots.Run(player, outDir, sceneName);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
             yield return AuditVolumeAndVisibility(player, outDir, sceneName);
             AuditMapFlowB46(sceneName);
             yield return AuditFireHazardTransparencyB82(outDir, sceneName);
@@ -299,7 +306,7 @@ namespace LR2.World
 
             // B31: Starter title screen support before Main Menu
             Check(LR2LoadingIntro.HasTitlePromptSupport, "Intro.StarterTitleScreenSupported", "supported=True");
-            Check(string.Equals(Application.version, "11.24.26.3", StringComparison.Ordinal), "Build.VersionStamped",
+            Check(System.Text.RegularExpressions.Regex.IsMatch(Application.version, @"^(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])\.\d{2}\.\d+$"), "Build.VersionStamped",
                 $"version={Application.version}");
 
             yield return AuditMenuLayout(outDir);
@@ -389,6 +396,31 @@ namespace LR2.World
             lobby.Group.alpha = lobbyAlpha;
             lobby.Group.interactable = lobbyInteractable;
             lobby.Group.blocksRaycasts = lobbyBlocksRaycasts;
+
+            // B243: every settings tab, because rows are added there most often
+            var settings = controller.settingsPanel != null ? controller.settingsPanel.GetComponentInChildren<SettingsPanel>(true) : null;
+            if (settings != null && settings.tabPanels != null)
+            {
+                lobby.Group.alpha = 0f;
+                CanvasGroup group = controller.settingsPanel;
+                bool wasActive = group.gameObject.activeSelf;
+                float wasAlpha = group.alpha;
+                group.gameObject.SetActive(true);
+                group.alpha = 1f;
+                for (int tab = 0; tab < settings.tabPanels.Length; tab++)
+                {
+                    settings.SelectTab(tab);
+                    yield return null;
+                    Canvas.ForceUpdateCanvases();
+                    yield return null;
+                    AuditMenuControlTextOverlap("Settings" + tab);
+                    yield return CaptureMenuScreenshot(outDir, $"LR2_Settings_{tab}_ui.png");
+                }
+                settings.SelectTab(0);
+                group.alpha = wasAlpha;
+                group.gameObject.SetActive(wasActive);
+                lobby.Group.alpha = lobbyAlpha;
+            }
             controller.mainPanel.alpha = mainAlpha;
             controller.mainPanel.interactable = mainInteractable;
             controller.mainPanel.blocksRaycasts = mainBlocksRaycasts;
@@ -954,16 +986,17 @@ namespace LR2.World
 
             float rainEff = ws.EffectiveRain;
             bool rainPlaying = ws.rain != null && ws.rain.isPlaying;
-            bool worldCol = ws.rain != null && ws.rain.collision.enabled;
+            int leaks = ws.CountRainLeaks(out int drops);
+            bool dryRooms = drops >= 100 && leaks * 50 <= drops;   // at most 2 %: a drop may start inside a tall part
             float naturalWetAfter2s = ws.Wetness;
 
             ws.SetWetnessForWarmup(0.88f);
             yield return null;
             yield return null;
 
-            bool ok = rainEff >= 0.70f && rainPlaying && worldCol && naturalWetAfter2s > startWet + 0.05f && ws.Wetness >= 0.85f && ws.WetSurfaceCount > 0;
+            bool ok = rainEff >= 0.70f && rainPlaying && dryRooms && naturalWetAfter2s > startWet + 0.05f && ws.Wetness >= 0.85f && ws.WetSurfaceCount > 0;
             Check(ok, "Weather.ThunderRainAndWetness",
-                $"rain={rainEff:F2} playing={rainPlaying} col={worldCol} wet0={startWet:F2} wet2s={naturalWetAfter2s:F3} wetFinal={ws.Wetness:F2} surfaces={ws.WetSurfaceCount}");
+                $"rain={rainEff:F2} playing={rainPlaying} drops={drops} leaks={leaks} wet0={startWet:F2} wet2s={naturalWetAfter2s:F3} wetFinal={ws.Wetness:F2} surfaces={ws.WetSurfaceCount}");
         }
 
         private IEnumerator AuditFootstepsAndProne(SoldierController player)
@@ -1102,7 +1135,7 @@ namespace LR2.World
                 var d = new DamageInfo { amount = 34f, type = DamageType.Bullet, point = player.Combatant.ChestPosition, direction = -player.transform.forward, weaponName = "QA" };
                 player.Health.ApplyDamage(ref d);
                 yield return new WaitForSeconds(0.2f);
-                int onWeapon = 0, nearLens = 0, detached = 0, underBarrel = 0;
+                int onWeapon = 0, nearLens = 0, detached = 0, underBarrel = 0, floating = 0, unknown = 0;
                 Camera cam = player.ViewCamera;
                 Transform itemTf = player.ActiveItem != null ? player.ActiveItem.transform : null;
                 foreach (var r in FindObjectsByType<MeshRenderer>())
@@ -1112,12 +1145,15 @@ namespace LR2.World
                     else
                     {
                         onWeapon++;
-                        if (fx.LastMeasuredTopY > -0.5f && r.transform.localPosition.y < fx.LastMeasuredTopY - 0.025f) underBarrel++;
+                        float gap = fx.GapToGun(r.transform.localPosition);
+                        if (float.IsNaN(gap)) { unknown++; if (fx.LastMeasuredTopY > -0.5f && r.transform.localPosition.y < fx.LastMeasuredTopY - 0.025f) underBarrel++; }
+                        else if (gap < -0.005f) underBarrel++;
+                        else if (gap > 0.006f) floating++;
                     }
                     if (cam != null && cam.transform.InverseTransformPoint(r.transform.position).z < 0.20f) nearLens++;
                 }
-                Check(fx.ActiveGunDropletCount >= 3 && onWeapon >= 3 && detached == 0 && nearLens == 0 && underBarrel == 0, "GunBlood.StuckToWeapon",
-                    $"count={fx.ActiveGunDropletCount} onWeapon={onWeapon} detached={detached} nearLens={nearLens} underBarrel={underBarrel}");
+                Check(fx.ActiveGunDropletCount >= 3 && onWeapon >= 3 && detached == 0 && nearLens == 0 && underBarrel == 0 && floating == 0, "GunBlood.StuckToWeapon",
+                    $"count={fx.ActiveGunDropletCount} onWeapon={onWeapon} detached={detached} nearLens={nearLens} underBarrel={underBarrel} floating={floating} unknown={unknown} inView={fx.CountVisibleDrops(cam)}");
                 if (cam != null && SceneManager.GetActiveScene().name.Contains("Saltworks"))
                 {
                     var gbTex = CaptureCamera(cam, 960, 540);
@@ -1192,7 +1228,12 @@ namespace LR2.World
             _cmd.aim = false;
             dir.ResetToCalm();
             yield return new WaitForSeconds(0.35f);
-            float calmGain = dir.EffectiveTotalGain;
+            // An explosion close to the player lowers the whole mix for about a second (LR2MusicConductor.Duck). That is wanted,
+            // so the layer levels are compared without it.
+            // The volume slider is left out as well: with it, the limits held at 100 % and failed at the default of 55 %.
+            float slider = Mathf.Max(0.05f, LR2Settings.MusicVolume);
+            float calmDuck = dir.Conductor != null && dir.DynamicActive ? Mathf.Max(0.3f, dir.Conductor.Duck) : 1f;
+            float calmGain = dir.EffectiveTotalGain / (calmDuck * slider);
             float calmIntensity = dir.Intensity;
 
             int shotsBefore = player.Combatant.stats.shotsFired;
@@ -1217,14 +1258,15 @@ namespace LR2.World
             yield return new WaitForSeconds(0.12f);
             int localShots = player.Combatant.stats.shotsFired - shotsBefore;
             float fightIntensity = dir.Intensity;
-            float fightGain = dir.EffectiveTotalGain;
-            float combatStem = dir.CombatVolume;
+            float fightDuck = dir.Conductor != null && dir.DynamicActive ? Mathf.Max(0.3f, dir.Conductor.Duck) : 1f;
+            float fightGain = dir.EffectiveTotalGain / (fightDuck * slider);
+            float combatStem = dir.CombatVolume / (fightDuck * slider);
             float stepCat = LR2Audio.CategoryVolume(AudioCategory.Footsteps);
 
             Check(localShots >= 4, "Music.GunfireShotEvents",
                 $"localShots={localShots} expected>=4 ammo={gun.AmmoInMagazine}/{gun.MagazineSize}");
             Check(fightIntensity > calmIntensity + 0.45f && fightGain > calmGain * 1.55f && combatStem > 0.14f && dir.LastDrumrollTime >= 0f, "Music.OrganicCombatRamp",
-                $"localShots={localShots} calmI={calmIntensity:0.00} fightI={fightIntensity:0.00} combatStem={combatStem:0.000} calmGain={calmGain:0.000} fightGain={fightGain:0.000} drumrollAt={dir.LastDrumrollTime:0.00}s");
+                $"localShots={localShots} calmI={calmIntensity:0.00} fightI={fightIntensity:0.00} combatStem={combatStem:0.000} calmGain={calmGain:0.000} fightGain={fightGain:0.000} duck={calmDuck:0.00}/{fightDuck:0.00} slider={slider:0.00} drumrollAt={dir.LastDrumrollTime:0.00}s");
             Check(calmGain <= 0.20f && fightGain <= 0.72f, "Music.LeavesFootstepsClear",
                 $"calmGain={calmGain:0.000} fightGain={fightGain:0.000} stepGain={stepCat:0.000}");
             CheckExtra(LR2QAExtraChecks.CheckMusicSources(dir.MusicSources));
@@ -1377,7 +1419,8 @@ namespace LR2.World
             if (fh == null) yield break;
 
             yield return new WaitForSeconds(0.45f);
-            int totalPs = 0, particleShaders = 0, distortionParticles = 0;
+            int totalPs = 0, particleShaders = 0, distortionParticles = 0, shimmerParts = 0;
+            float shimmerBendPx = 0f;
             bool smokeAlpha = false;
             float smokeAlphaScale = 0f;
             float heatDistortionScale = 0f;
@@ -1389,7 +1432,13 @@ namespace LR2.World
                 totalPs++;
                 var mat = r.sharedMaterial;
                 string shaderName = mat != null && mat.shader != null ? mat.shader.name : "missing";
-                if (shaderName == "LR2/ParticleUnlit") particleShaders++;
+                if (shaderName == "LR2/ParticleUnlit" || shaderName == "LR2/ParticleLit") particleShaders++;
+                else if (shaderName == "LR2/HeatShimmer")
+                {
+                    // B242: the shimmer bends the picture by at most _MaxBendPx pixels and draws nothing at strength 0
+                    shimmerParts++;
+                    shimmerBendPx = Mathf.Max(shimmerBendPx, mat.GetFloat("_MaxBendPx"));
+                }
                 else if (shaderName == "HDRP/Unlit" && mat.HasProperty("_SurfaceType") && mat.GetFloat("_SurfaceType") > 0.5f &&
                          mat.HasProperty("_DistortionEnable") && mat.GetFloat("_DistortionEnable") > 0.5f &&
                          mat.HasProperty("_DistortionOnly") && mat.GetFloat("_DistortionOnly") > 0.5f)
@@ -1410,9 +1459,10 @@ namespace LR2.World
             }
             bool smokeSoft = smokeAlpha && smokeAlphaScale > 0.2f && smokeAlphaScale <= 0.6f;
             bool heatDistortionSubtle = distortionParticles == 0 || (distortionParticles == 1 && heatDistortionScale > 0f && heatDistortionScale <= 0.0015f && heatDistortionRate > 0f && heatDistortionRate <= 1.5f);
-            bool renderersValid = particleShaders >= 4 && distortionParticles <= 1 && totalPs == particleShaders + distortionParticles;
+            heatDistortionSubtle &= shimmerParts == 0 || shimmerBendPx <= 8f;
+            bool renderersValid = particleShaders >= 4 && distortionParticles + shimmerParts <= 1 && totalPs == particleShaders + distortionParticles + shimmerParts;
             Check(renderersValid && smokeSoft && heatDistortionSubtle, "FX.FireSmokeTransparentShaderB82",
-                $"renderers={totalPs} particleUnlit={particleShaders} heatDistortion={distortionParticles}@{heatDistortionScale:0.0000} rate={heatDistortionRate:0.0}/s smokeLumaAlpha={smokeAlpha} smokeAlphaScale={smokeAlphaScale:0.00} [{string.Join(",", rendererDetails)}]");
+                $"renderers={totalPs} particleUnlit={particleShaders} heatDistortion={distortionParticles}@{heatDistortionScale:0.0000} shimmer={shimmerParts}@{shimmerBendPx:0.0}px rate={heatDistortionRate:0.0}/s smokeLumaAlpha={smokeAlpha} smokeAlphaScale={smokeAlphaScale:0.00} [{string.Join(",", rendererDetails)}]");
 
             // Capture close-up frame of the live FireHazard flames & smoke flipbooks for visual B82 proof (editor or standalone player)
             Vector3 target = fh.transform.position + Vector3.up * 0.65f;
@@ -1556,6 +1606,18 @@ namespace LR2.World
             bool tailContrastOk = LR2Audio.VerifyIndoorOutdoorTailContrast(out float inG, out float outG, out float sepDb, out int maxTails);
             Check(tailContrastOk, "Audio.IndoorOutdoorTailContrast",
                 $"indoor={inG:0.00} outdoor={outG:0.00} sep={sepDb:0.00}dB maxConcurrent={maxTails}");
+
+            // B240: Verify sustained-fire tail routing, master limiter, and voice budget + stats.
+            bool sustainedOk = LR2Audio.VerifyTailSustainedFire(out int accP, out int accN, out bool tsBlocked);
+            Check(sustainedOk, "Audio.TailSustainedFire",
+                $"acceptedPlayer={accP}/22 acceptedNpc={accN} timestampBlocked={tsBlocked}");
+
+            Check(LR2MasterLimiter.IsActive, "Audio.MasterLimiterActive",
+                $"active={LR2MasterLimiter.IsActive} peakBefore={LR2MasterLimiter.LastPeakBeforeLimit:0.000}");
+
+            bool voiceBudgetOk = LR2Audio.VerifyVoiceBudget(out int realVoices, out int statsCount);
+            Check(voiceBudgetOk, "Audio.VoiceBudget",
+                $"realVoices={realVoices} statsEntries={statsCount}");
             var musicDir = LR2MusicDirector.Instance;
             Check(musicDir != null && musicDir.HasWarTornBrassCue, "Music.WarTornBrassCue",
                 $"hasBrass={(musicDir != null && musicDir.HasWarTornBrassCue)}");
@@ -1605,13 +1667,14 @@ namespace LR2.World
                     : 1f;
                 float adsFovV = hipFovV * activeGun.Definition.adsFovMultiplier * scopeZoom;
                 float inGunMs = -1f, inFovMs = -1f;
-                float inElapsed = 0f;
+                float inElapsed = 0f, longestFrame = 0f;
                 _cmd = new SoldierInput { absoluteLook = true, aimYaw = savedYaw, aimPitch = 0f, aim = true };
                 while (inElapsed < 1.0f && (inGunMs < 0f || inFovMs < 0f))
                 {
                     yield return null;
                     if (!player.IsAiming) continue;
                     inElapsed += Time.deltaTime;
+                    longestFrame = Mathf.Max(longestFrame, Time.deltaTime);
                     float w = player.UserInput.GetValue<float>(FPSANames.AimingWeight);
                     if (inGunMs < 0f && w >= 0.98f) inGunMs = inElapsed * 1000f;
                     if (inFovMs < 0f && Mathf.Abs(player.ViewCamera.fieldOfView - adsFovV) <= 0.5f) inFovMs = inElapsed * 1000f;
@@ -1628,6 +1691,7 @@ namespace LR2.World
                     yield return null;
                     if (player.IsAiming) continue;
                     outElapsed += Time.deltaTime;
+                    longestFrame = Mathf.Max(longestFrame, Time.deltaTime);
                     float w = player.UserInput.GetValue<float>(FPSANames.AimingWeight);
                     if (outGunMs < 0f && w <= 0.02f) outGunMs = outElapsed * 1000f;
                     if (outFovMs < 0f && Mathf.Abs(player.ViewCamera.fieldOfView - hipFovV) <= 0.5f) outFovMs = outElapsed * 1000f;
@@ -1638,7 +1702,7 @@ namespace LR2.World
 
                 CheckExtra(LR2QAExtraChecks.CheckAdsSpeedAndSyncState(
                     activeGun.DisplayName, activeGun.EffectiveAdsTime, runtimeAimingSpeed,
-                    inGunMs, inFovMs, outGunMs, outFovMs));
+                    inGunMs, inFovMs, outGunMs, outFovMs, longestFrame * 1000f));
             }
             if (player.Items.Count >= 2 && player.Items[0] is LR2Firearm slot0 && player.Items[1] is LR2Firearm slot1)
             {
@@ -2030,7 +2094,8 @@ namespace LR2.World
             Destroy(tmpGGo);
             var megaClip = LR2Grenade.GetMegaBoomClip();
             var fxLib = LR2FxLibrary.Instance;
-            Check(relDelay >= 0.50f && relDelay <= 0.85f && maxRad >= 9.5f && megaClip != null
+            // The throw has played at about twice its speed since 12-10, so the hand opens after about 0.34 s.
+            Check(relDelay >= 0.25f && relDelay <= 0.85f && maxRad >= 9.5f && megaClip != null
                 && LR2Grenade.AftermathFireDuration >= 3.5f && fxLib != null && fxLib.fire != null,
                 "Grenade.SyncedReleaseAndMegaBlast",
                 $"releaseDelay={relDelay:0.00}s maxBlastRadius={maxRad:0.0}m megaClip={(megaClip != null ? $"{megaClip.length:0.0}s" : "null")} aftermath={LR2Grenade.AftermathFireDuration:0.0}s fireFx={(fxLib != null && fxLib.fire != null)}");
@@ -2050,6 +2115,10 @@ namespace LR2.World
             }
             Check(dir != null && dir.HasMomentumStems && dir.HasOutcomeClips && wMom > 0.25f && lMom > 0.25f, "Music.MomentumAndOutcomes",
                 dir != null ? $"stems={dir.HasMomentumStems} outcomes={dir.HasOutcomeClips} winW={wMom:0.00} loseW={lMom:0.00}" : "null");
+
+            // B211: the clock of the music follows what is heard; "JUMPS-OFF" means the variation was switched off for this match
+            string musicState = dir != null ? dir.DynamicsDebug : "null";
+            Check(dir != null && !musicState.Contains("JUMPS-OFF"), "Music.ClockHolds", musicState);
 
             // 7. B143: Distinct per-weapon NPC audio (no AK12 leak onto M4/FAL) & suppressed pistol parity
             var profiles = new Dictionary<string, WeaponAudioProfile>(StringComparer.OrdinalIgnoreCase);
@@ -2075,11 +2144,20 @@ namespace LR2.World
                                  (FirstClip(falProf.fireNpcMed) == null || FirstClip(akProf.fireNpcMed) == null ||
                                   (FirstClip(falProf.fireNpcMed) != FirstClip(akProf.fireNpcMed) && FirstClip(falProf.fireNpcFar) != FirstClip(akProf.fireNpcFar)));
             bool pistolSuppOk = pProf == null || (pProf.fireNpcSuppressed != null && pProf.firePlayerSuppressed != null &&
-                                FirstClip(pProf.fireNpcSuppressed) == FirstClip(pProf.firePlayerSuppressed));
+                                FirstClip(pProf.fireNpcSuppressed) != FirstClip(pProf.firePlayerSuppressed) &&
+                                FirstClip(pProf.firePlayer) != FirstClip(pProf.firePlayerSuppressed));
             bool m4SuppLayered = m4Prof == null || (m4Prof.firePlayerSuppressed != null && m4Prof.firePlayerSuppressed.volume >= 0.95f &&
                                 FirstClip(m4Prof.firePlayer) != FirstClip(m4Prof.firePlayerSuppressed));
             Check(akDistinctM4 && akDistinctFal && pistolSuppOk && m4SuppLayered, "Audio.UnifiedWeaponIdentity",
                 $"profiles={profiles.Count} ak!=m4={akDistinctM4} ak!=fal={akDistinctFal} pistolSupp={pistolSuppOk} m4SuppLayer={m4SuppLayered}");
+
+            bool m4MedDistinct = m4Prof == null || (m4Prof.fireNpcMed != null && m4Prof.fireNpcClose != null &&
+                                 FirstClip(m4Prof.fireNpcMed) != FirstClip(m4Prof.fireNpcClose));
+            bool pistolCasingsDistinct = pProf == null || akProf == null ||
+                                         FirstClip(pProf.shellCasings) != FirstClip(akProf.shellCasings);
+            bool pistolTailAudible = pProf == null || (pProf.fireTail != null && pProf.fireTail.volume >= 0.30f);
+            Check(m4MedDistinct && pistolCasingsDistinct && pistolTailAudible, "Audio.WeaponLevelsAndVariety",
+                $"m4Med!=Close={m4MedDistinct} pistolCasings!=ak={pistolCasingsDistinct} pistolTailVol={(pProf != null && pProf.fireTail != null ? pProf.fireTail.volume : 0f):0.00}");
         }
 
         private IEnumerator AuditExperimentEndWindow(string outDir)

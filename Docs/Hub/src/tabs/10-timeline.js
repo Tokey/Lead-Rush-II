@@ -4,7 +4,7 @@
   'use strict';
   var LR = window.LR, h = LR.h;
   function led() { return (LR.data && LR.data.ledgers) || {}; }
-  var D0 = Date.UTC(2026, 10, 16), NDAY = 29;
+  var D0 = Date.UTC(2026, 10, 16), NDAY = 30;
   function di(md) { var p = md.split('-'); return Math.round((Date.UTC(2026, +p[0] - 1, +p[1]) - D0) / 864e5); }
   function md(i) { var d = new Date(D0 + i * 864e5); return ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
   var AREA = { game: ['Game', 's1', 'game'], maps: ['Maps and look', 's6', 'maps'], bots: ['Bots', 's2', 'bots'], llm: ['LLM bots', 's7', 'llm'], hli: ['HLI', 's3', 'hli'], tools: ['Recorder and replays', 's4', 'data'], qa: ['QA', 's5', 'qa'], agents: ['Agents and process', 's8', 'agents'] };
@@ -59,7 +59,13 @@
     ['12-13', '17:13', 'agents', 'A new model', 'Claude Code moves from claude-opus-5-5 to claude-fable-5-2. Gemini adds weapon inspection during the countdown, decals, pooled debris and a performance governor.'],
     ['12-14', '', 'game', 'Aim Lab fixes', 'Rivals get the rifle and scope of the player, the map is locked to the range, and a row sets 1 to 10 drones at once. Two new checks failed on the old code and pass on the new. After a second batch 21 of 21 checks pass.'],
     ['12-14', '15:50', 'hli', 'How much one run varies', 'Five runs of the same profile average 79.01 with a standard deviation of 4.39. Candidate P (82.20 and 76.65) ships as the profile of the fitted bot.'],
-    ['12-14', 'evening', 'agents', 'This page', 'All older explainer pages are replaced by this one, built from the repository by a script, and the documents are checked for outdated statements.']
+    ['12-14', 'evening', 'agents', 'This page', 'All older explainer pages are replaced by this one, built from the repository by a script, and the documents are checked for outdated statements.'],
+    ['12-15', '06:16', 'game', 'Sight-pivoted aim and modelled iron sights', 'Commit 929d9d3 adds sight-pivoted aiming, damped jump view, a bore-zeroed laser, a thin modelled rear iron sight across four rifles, and a screen-pixel red dot shader (worst sight centre error 2.6 px).'],
+    ['12-15', '14:06', 'agents', 'Performance baseline and token split', 'Performance audit B236 maps the 4-map v3i76 frame-time baseline (6.822 to 11.723 ms) and enableFrameTimingStats blocking; Claude and Gemini re-split the queue to save tokens while B211/B237/B238/B242/B243/B244 enter testing.'],
+    ['12-15', 'evening', 'game', 'New rifle, stronger recoil, softer corners', 'The SVD joins as the fifth rifle (B235), all guns kick harder (B251), bolts move and reloads follow the hands (B248, B249), the HUD shows gun icons (B247), and walls and steps get rounded edges with 0 changed lines in the gameplay fingerprint (B239).'],
+    ['12-15', '19:05', 'maps', 'A tower to capture', 'The flag becomes a tower with lights and sound (B252). It shows who holds the point and how far the capture is.'],
+    ['12-15', 'evening', 'maps', 'No perfect wall left', 'All five maps get broken wall tops, holes, cracks, rust, and rubble at the foot of the most broken walls (B253, B255). On the four maps of the bot bench the gameplay fingerprint shows 0 differing lines.'],
+    ['12-15', 'evening', 'game', 'Bullet holes with depth', 'A shot leaves a crater, torn metal, or splintered wood with a depth that follows the view, and more shots into one spot break the surface further (B254).']
   ];
   E.forEach(function (e) { e.day = di(e[0]); });
 
@@ -72,10 +78,10 @@
       var e = E[s.i]; LR.clear(det);
       det.appendChild(h('p', { class: 'cap', style: 'margin:0', text: '2026-' + e[0] + (e[1] ? ', ' + e[1] : '') + ' · ' + AREA[e[2]][0] }));
       det.appendChild(h('h5', { text: e[3] })); det.appendChild(h('p', { text: e[4] }));
-      det.appendChild(h('p', { style: 'margin-top:6px' }, h('a', { href: '#' + AREA[e[2]][2], text: 'Open the zone: ' + AREA[e[2]][0] })));
+      det.appendChild(h('p', { style: 'margin-top:6px' }, h('a', { href: '#' + AREA[e[2]][2], text: 'Open ' + AREA[e[2]][0] })));
       if (V) V.redraw();
     }
-    var V = ctx.svg({ ratio: 0.62, min: 290, max: 340, label: 'Milestones by day and subject from 2026-11-16 to 2026-12-14' }, function (svg, W, H) {
+    var V = ctx.svg({ ratio: 0.62, min: 290, max: 340, label: 'Milestones by day and subject from 2026-11-16 to 2026-12-15' }, function (svg, W, H) {
       var A = LR.axes(svg, W, H, { m: [10, 12, 26, 12], x: { d: [-0.7, NDAY - 0.3], ticks: [0, 7, 14, 21, 28], fmt: md, grid: true }, y: { d: [0, ORDER.length], ticks: [] } });
       var slot = {};
       ORDER.forEach(function (k, r) { LR.label(svg, A.x0 + 2, A.Y(ORDER.length - r) + 11, AREA[k][0], s.area === k ? 't-ink t-b' : ''); });

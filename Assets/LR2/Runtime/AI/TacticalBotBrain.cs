@@ -697,31 +697,37 @@ namespace LR2.AI
         {
             var fit = _bot != null ? _bot.ActiveProfile : null;
             bool wideRoam = _bot != null && _bot.Archetype != BotArchetype.DumbRobotic && fit != null && fit.fittedPlaystyle;
+            var tacticalPoints = TacticalPoint.All;
+            var spawnPoints = LR2.Game.SpawnPoint.All;
             if (wideRoam)
             {
                 Vector2 centerXZ = Vector2.zero;
                 int cnt = 0;
-                foreach (var p in TacticalPoint.All)
+                for (int i = 0; i < tacticalPoints.Count; i++)
                 {
+                    var p = tacticalPoints[i];
                     if (p == null) continue;
                     centerXZ += new Vector2(p.transform.position.x, p.transform.position.z);
                     cnt++;
                 }
-                foreach (var sp in LR2.Game.SpawnPoint.All)
+                for (int i = 0; i < spawnPoints.Count; i++)
                 {
+                    var sp = spawnPoints[i];
                     if (sp == null) continue;
                     centerXZ += new Vector2(sp.transform.position.x, sp.transform.position.z);
                     cnt++;
                 }
                 if (cnt > 0) centerXZ /= cnt;
                 float mapRad = 24f;
-                foreach (var p in TacticalPoint.All)
+                for (int i = 0; i < tacticalPoints.Count; i++)
                 {
+                    var p = tacticalPoints[i];
                     if (p == null) continue;
                     mapRad = Mathf.Max(mapRad, Vector2.Distance(new Vector2(p.transform.position.x, p.transform.position.z), centerXZ));
                 }
-                foreach (var sp in LR2.Game.SpawnPoint.All)
+                for (int i = 0; i < spawnPoints.Count; i++)
                 {
+                    var sp = spawnPoints[i];
                     if (sp == null) continue;
                     mapRad = Mathf.Max(mapRad, Vector2.Distance(new Vector2(sp.transform.position.x, sp.transform.position.z), centerXZ));
                 }
@@ -749,13 +755,15 @@ namespace LR2.AI
                     }
                 }
 
-                foreach (var p in TacticalPoint.All)
+                for (int i = 0; i < tacticalPoints.Count; i++)
                 {
+                    var p = tacticalPoints[i];
                     if (p == null || p == _patrolPoint) continue;
                     Consider(p.transform.position, p, p.weight, Mathf.Min(60f, bb.time - p.lastVisitTime));
                 }
-                foreach (var sp in LR2.Game.SpawnPoint.All)
+                for (int i = 0; i < spawnPoints.Count; i++)
                 {
+                    var sp = spawnPoints[i];
                     if (sp == null) continue;
                     Consider(sp.transform.position, null, 0.5f, Mathf.Min(60f, bb.time - sp.lastUsedTime));
                 }
@@ -777,8 +785,9 @@ namespace LR2.AI
 
             float best = float.MinValue;
             TacticalPoint choice = null;
-            foreach (var p in TacticalPoint.All)
+            for (int i = 0; i < tacticalPoints.Count; i++)
             {
+                var p = tacticalPoints[i];
                 if (p == null || p == _patrolPoint) continue;
                 float sinceVisit = Mathf.Min(60f, bb.time - p.lastVisitTime);
                 float dist = Vector3.Distance(bb.position, p.transform.position);
@@ -816,8 +825,10 @@ namespace LR2.AI
             toTarget.y = 0f;
             if (toTarget.sqrMagnitude < 25f) return false;
             float best = float.MinValue;
-            foreach (var p in TacticalPoint.All)
+            var tacticalPoints = TacticalPoint.All;
+            for (int i = 0; i < tacticalPoints.Count; i++)
             {
+                var p = tacticalPoints[i];
                 if (p == null) continue;
                 Vector3 fromTarget = p.transform.position - bb.targetLastKnown;
                 fromTarget.y = 0f;
@@ -856,8 +867,10 @@ namespace LR2.AI
             CoverPoint best = null;
             float bestScore = float.MinValue;
             Vector3 threatEye = threat + Vector3.up * 1.5f;
-            foreach (var c in CoverPoint.All)
+            var coverPoints = CoverPoint.All;
+            for (int i = 0; i < coverPoints.Count; i++)
             {
+                var c = coverPoints[i];
                 if (c == null || (c.occupant != null && c.occupant != _bot)) continue;
                 Vector3 p = c.transform.position;
                 float dist = Vector3.Distance(bb.position, p);

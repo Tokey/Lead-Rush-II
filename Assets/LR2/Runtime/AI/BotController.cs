@@ -579,6 +579,86 @@ namespace LR2.AI
         private float _sprintExitCooldownUntil;
         private bool _wasSprintingInput;
 
+        // B236 Step 4: shared per-frame viewer camera cache for distant off-screen bot throttling.
+        private static int _throttleCamFrame = -1;
+        private static bool _throttleCamValid;
+        private static Vector3 _throttleCamPos;
+        private static Vector3 _throttleCamFwd;
+        private int _throttleEvalFrame = -1;
+        private bool _throttleEvalCached;
+        private Renderer[] _visualRenderers;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetThrottleCameraCache()
+        {
+            _throttleCamFrame = -1;
+            _throttleCamValid = false;
+        }
+
+        /// <summary>
+        /// True only for distant (>30 m), off-screen bots during normal play; strictly false in HLI benches,
+        /// automated runs, AimLab, Turing, Replay Studio, Experiment sessions, and Killcam.
+        /// </summary>
+        public bool IsDistantOffscreenThrottled
+        {
+            get
+            {
+                int frame = Time.frameCount;
+                if (_throttleEvalFrame == frame) return _throttleEvalCached;
+                _throttleEvalFrame = frame;
+                _throttleEvalCached = EvaluateDistantOffscreenThrottle(frame);
+                return _throttleEvalCached;
+            }
+        }
+
+        private bool EvaluateDistantOffscreenThrottle(int frame)
+        {
+            if (LR2RunFlags.IsAutomatedRun || LR2GraphicsCli.QualityIndex >= 0 || LR2GraphicsCli.LegacyLighting || LR2GraphicsCli.LightShots)
+                return false;
+            if (LR2.Game.MatchManager.IsAimLabActive || TuringTestRunner.IsSessionActive || ReplayStudio.IsActive
+                || LR2.World.TelemetryMatchReplayer.IsPlaying || ExperimentSessionRunner.IsSessionActive || LR2.World.KillcamDirector.IsPlaying)
+                return false;
+            if (Soldier == null || Soldier.IsLocalPlayer || Soldier.IsViewedFirstPerson || Soldier.IsDead)
+                return false;
+            if (Blackboard.targetVisible || Blackboard.underFire || Blackboard.recentlyDamaged)
+                return false;
+            if (Combatant != null && Time.time - Combatant.SpawnTime < 1.0f)
+                return false;
+
+            if (_throttleCamFrame != frame)
+            {
+                _throttleCamFrame = frame;
+                var spec = SpectatorCamera.Instance;
+                Camera cam = spec != null && spec.Cam != null && spec.Cam.isActiveAndEnabled ? spec.Cam : Camera.main;
+                if (cam != null && cam.isActiveAndEnabled)
+                {
+                    _throttleCamValid = true;
+                    _throttleCamPos = cam.transform.position;
+                    _throttleCamFwd = cam.transform.forward;
+                }
+                else
+                {
+                    _throttleCamValid = false;
+                }
+            }
+            if (!_throttleCamValid) return false;
+
+            Vector3 toBot = (transform.position + Vector3.up) - _throttleCamPos;
+            float sqrDist = toBot.sqrMagnitude;
+            if (sqrDist <= 900f) return false; // within 30 m: keep full rate
+
+            float dist = Mathf.Sqrt(sqrDist);
+            if (Vector3.Dot(_throttleCamFwd, toBot / dist) >= 0.25f) return false; // inside forward ~75 deg cone
+
+            if (_visualRenderers == null) _visualRenderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < _visualRenderers.Length; i++)
+            {
+                var r = _visualRenderers[i];
+                if (r != null && r.enabled && r.isVisible) return false;
+            }
+            return true;
+        }
+
         private void Awake()
         {
             Soldier = GetComponent<SoldierController>();
@@ -950,7 +1030,8 @@ namespace LR2.AI
                 TryApplyDisengagedResupplyGoal(ref _intent, now);
                 RecordGoalTransition(now);
                 _lastThink = now;
-                _nextThink = now + thinkInterval * Random.Range(0.85f, 1.15f);
+                float thinkPeriod = IsDistantOffscreenThrottled ? thinkInterval * 2f : thinkInterval;
+                _nextThink = now + thinkPeriod * Random.Range(0.85f, 1.15f);
             }
             bool reloadingNow = Soldier.IsReloading;
             if (reloadingNow && !_debugWasReloading) _debugReloadStart = now;

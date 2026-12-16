@@ -31,6 +31,15 @@ namespace LR2.Game
 
         private Camera _cam;
         private Combatant _target;
+        private SoldierController _targetSoldier;
+        private LR2.AI.BotController _targetBot;
+        private static readonly string[] BenchRankOrder = { "REC", "REG", "HRD", "VET", "GOD", "ADP", "BOT" };
+        private static readonly string[] BenchHeaders = { "", "BOTS", "K", "D", "K/D", "ACC" };
+        private readonly Dictionary<string, int[]> _benchDiff = new Dictionary<string, int[]>(8);
+        private readonly List<int[]> _benchRowPool = new List<int[]>(8);
+        private readonly List<string> _benchOrder = new List<string>(8);
+        private readonly List<TeamId> _benchTeams = new List<TeamId>(4);
+        private readonly Dictionary<Combatant, LR2.AI.BotController> _botLookup = new Dictionary<Combatant, LR2.AI.BotController>(24);
         private ViewMode _mode = ViewMode.Chase;
         private float _yaw, _pitch = 10f, _dist = 3.4f;
         private Vector3 _pos, _vel;
@@ -119,11 +128,25 @@ namespace LR2.Game
                 _eyeHiddenSoldier.SetHeadHidden(true);
         }
 
+        private SoldierController TargetSoldier => _target != null ? (_targetSoldier != null ? _targetSoldier : (_targetSoldier = _target.GetComponent<SoldierController>())) : null;
+        private LR2.AI.BotController TargetBot => _target != null ? (_targetBot != null ? _targetBot : (_targetBot = _target.GetComponent<LR2.AI.BotController>())) : null;
+
+        private LR2.AI.BotController CachedBot(Combatant c)
+        {
+            if (c == null) return null;
+            if (!_botLookup.TryGetValue(c, out var b) || b == null)
+            {
+                b = c.GetComponent<LR2.AI.BotController>();
+                _botLookup[c] = b;
+            }
+            return b;
+        }
+
         private void SyncCurrentEyeHeadHidden()
         {
             if (_mode == ViewMode.Eye && _target != null)
             {
-                var sc = _target.GetComponent<SoldierController>();
+                var sc = TargetSoldier;
                 SyncEyeHeadHidden(sc != null && !sc.IsDead ? sc : null);
             }
             else
@@ -172,6 +195,8 @@ namespace LR2.Game
         {
             if (c == null || c == _target) return;
             _target = c;
+            _targetSoldier = c.GetComponent<SoldierController>();
+            _targetBot = c.GetComponent<LR2.AI.BotController>();
             _targetDiedAt = -1f;
             _yaw = c.transform.eulerAngles.y;
             SyncCurrentEyeHeadHidden();
@@ -191,9 +216,9 @@ namespace LR2.Game
             }
         }
 
-        private static Vector3 Pivot(Combatant c)
+        private Vector3 Pivot(Combatant c)
         {
-            var sc = c.GetComponent<SoldierController>();
+            var sc = c == _target ? TargetSoldier : c.GetComponent<SoldierController>();
             Vector3 eye = sc != null && sc.EyeTransform != null ? sc.EyeTransform.position : c.transform.position + Vector3.up * 1.6f;
             return Vector3.Lerp(c.transform.position + Vector3.up * 1.45f, eye, 0.5f);
         }
@@ -276,7 +301,7 @@ namespace LR2.Game
         public void ResyncEyeAfterPose()
         {
             if (_mode != ViewMode.Eye || _target == null) return;
-            var sc = _target.GetComponent<SoldierController>();
+            var sc = TargetSoldier;
             if (sc == null || sc.IsDead || sc.ViewCamera == null) return;
             Transform camTf = sc.ViewCamera.transform;
             transform.SetPositionAndRotation(camTf.position, camTf.rotation);
@@ -314,7 +339,7 @@ namespace LR2.Game
 
             if (_mode == ViewMode.Eye)
             {
-                var sc = _target.GetComponent<SoldierController>();
+                var sc = TargetSoldier;
                 if (sc != null && !sc.IsDead && sc.ViewCamera != null)
                 {
                     SyncEyeHeadHidden(sc);
@@ -399,7 +424,7 @@ namespace LR2.Game
             {
                 string hp = _target.Health != null ? $"{Mathf.CeilToInt(_target.Health.Current)} HP" : "";
                 string team = _target.Team == TeamId.None ? "FREE FOR ALL" : TeamUtil.DisplayName(_target.Team);
-                var bc = _target.GetComponent<LR2.AI.BotController>();
+                var bc = TargetBot;
                 bool isAdp = bc != null && bc.IsAdaptiveMode;
                 float cardH = isAdp ? 108f : 64f;
                 var cardRect = new Rect(w * 0.5f - 240f, 104f, 480f, cardH);
@@ -447,31 +472,45 @@ namespace LR2.Game
 
             // test bench (user 11-19 "this table needs work fix alighment"): a real table with fixed columns and right-aligned
             // numbers (IMGUI's font is proportional, so padding with spaces never lined up), sized to its rows
-            var diff = new Dictionary<string, int[]>(); // bots, kills, deaths, shots, hits
-            foreach (var c in mm.Participants)
+            var diff = _benchDiff;
+            diff.Clear();
+            int poolIdx = 0;
+            var participants = mm.Participants;
+            for (int i = 0; i < participants.Count; i++)
             {
+                var c = participants[i];
                 if (c == null) continue;
                 string name = c.DisplayName ?? "";
                 int a = name.LastIndexOf('['), b = name.LastIndexOf(']');
                 string key = a >= 0 && b > a ? name.Substring(a + 1, b - a - 1) : "BOT";
-                if (!diff.TryGetValue(key, out var v)) diff[key] = v = new int[5];
+                if (!diff.TryGetValue(key, out var v))
+                {
+                    if (poolIdx < _benchRowPool.Count) v = _benchRowPool[poolIdx];
+                    else { v = new int[5]; _benchRowPool.Add(v); }
+                    poolIdx++;
+                    v[0] = v[1] = v[2] = v[3] = v[4] = 0;
+                    diff[key] = v;
+                }
                 v[0]++; v[1] += c.stats.kills; v[2] += c.stats.deaths; v[3] += c.stats.shotsFired; v[4] += c.stats.shotsHit;
             }
-            var order = new List<string>(diff.Keys);
-            string[] rank = { "REC", "REG", "HRD", "VET", "GOD", "ADP", "BOT" };
-            order.Sort((x, y) => System.Array.IndexOf(rank, x).CompareTo(System.Array.IndexOf(rank, y)));
-            var teams = new List<TeamId>();
+            var order = _benchOrder;
+            order.Clear();
+            foreach (var k in diff.Keys) order.Add(k);
+            order.Sort((x, y) => System.Array.IndexOf(BenchRankOrder, x).CompareTo(System.Array.IndexOf(BenchRankOrder, y)));
+            var teams = _benchTeams;
+            teams.Clear();
             if (mm.IsTeamMode) foreach (var t in mm.TeamsInPlay) teams.Add(t);
 
             LR2.AI.BotController firstAdp = null;
-            var watchedBc = _target != null ? _target.GetComponent<LR2.AI.BotController>() : null;
+            var watchedBc = TargetBot;
             if (watchedBc != null && watchedBc.IsAdaptiveMode) firstAdp = watchedBc;
             else
             {
-                foreach (var c in mm.Participants)
+                for (int i = 0; i < participants.Count; i++)
                 {
+                    var c = participants[i];
                     if (c == null || !c.IsBot) continue;
-                    var bc = c.GetComponent<LR2.AI.BotController>();
+                    var bc = CachedBot(c);
                     if (bc != null && bc.IsAdaptiveMode) { firstAdp = bc; break; }
                 }
             }
@@ -491,8 +530,7 @@ namespace LR2.Game
             var dimNum = _dimNum;
             Rect Cell(int col, float yy) => col == 0 ? new Rect(x0, yy, 110f, rowH) : new Rect(area.x + right[col] - 60f, yy, 60f, rowH);
             GUI.Label(Cell(0, y), "DIFFICULTY", dim);
-            string[] heads = { "", "BOTS", "K", "D", "K/D", "ACC" };
-            for (int col = 1; col < heads.Length; col++) GUI.Label(Cell(col, y), heads[col], dimNum);
+            for (int col = 1; col < BenchHeaders.Length; col++) GUI.Label(Cell(col, y), BenchHeaders[col], dimNum);
             y += rowH;
             foreach (var key in order)
             {

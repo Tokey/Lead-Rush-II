@@ -52,6 +52,19 @@ namespace LR2.Weapons
         public Quaternion rotRel = Quaternion.identity;
         public bool cached;
 
+        // ---- B251, written by the firearm in Update: the kick of the last shots, added after the pivot has put the sight back
+        public bool kickOn;
+        /// <summary>Frame the firearm wrote the kick in; an older kick is not applied.</summary>
+        public int kickFrame = -10;
+        /// <summary>Degrees the sight moves on the screen: x to the right, y up.</summary>
+        public Vector2 kickAngles;
+        /// <summary>Metres along the bore toward the shooter.</summary>
+        public float kickBack;
+        /// <summary>Degrees the gun turns about the sight (from the hip: about the shoulder): x muzzle up, y to the right, z roll.</summary>
+        public Vector3 kickTurn;
+        /// <summary>The turn the kick gave the gun in the last evaluation, in world space.</summary>
+        public Quaternion kickTurnWorld = Quaternion.identity;
+
         // ---- diagnostics (the aim audit reads them)
         /// <summary>Last correction in metres, world space, before the weight.</summary>
         public Vector3 lastCorrection;
@@ -205,10 +218,55 @@ namespace LR2.Weapons
         private float _easedWeight;
         private bool _bound;
 
+        private const float ButtBehindGrip = 0.18f;   // the shoulder end of the stock, metres behind the weapon bone
+        private const float HipReach = 0.35f;         // distance at which the kick's screen angles are measured at the hip
+
         public void ProcessAnimation(AnimationStream stream)
         {
+            if (!_bound || _link == null) return;
+            HoldSight(stream);
+            Kick(stream);
+        }
+
+        /// <summary>
+        /// B251: the kick of the gun. It comes after <see cref="HoldSight"/>, which takes nearly every other motion out of the
+        /// sight, and moves the sight on purpose: up and back with each round. While aiming the gun turns about the sight
+        /// centre, from the hip about the shoulder. The arms are solved after this layer, so the hands go with the gun.
+        /// </summary>
+        private void Kick(AnimationStream stream)
+        {
             var link = _link;
-            if (!_bound || link == null) return;
+            link.kickTurnWorld = Quaternion.identity;
+            if (!link.kickOn) return;
+            Vector3 wp = _weaponHandle.GetPosition(stream);
+            Quaternion wr = _weaponHandle.GetRotation(stream);
+            Vector3 cp = _aimHandle.GetPosition(stream);
+            Quaternion cr = _aimHandle.GetRotation(stream);
+
+            float ads = link.hasPivot ? Mathf.Clamp01(_easedWeight * _jobData.weight) : 0f;
+            Vector3 bore = link.hasPivot ? wr * link.axisLocal : cr * Vector3.forward;
+            Vector3 pivot = wp - bore * ButtBehindGrip;
+            float reach = HipReach;
+            if (link.hasPivot)
+            {
+                Vector3 sight = wp + wr * link.pivotLocal;
+                float sightReach = Mathf.Max(0.06f, (Quaternion.Inverse(cr) * (sight - cp)).z);
+                pivot = Vector3.Lerp(pivot, sight, ads);
+                reach = Mathf.Lerp(HipReach, sightReach, ads);
+            }
+
+            Quaternion turn = cr * Quaternion.Euler(-link.kickTurn.x, link.kickTurn.y, link.kickTurn.z) * Quaternion.Inverse(cr);
+            Vector3 move = cr * new Vector3(
+                Mathf.Tan(link.kickAngles.x * Mathf.Deg2Rad) * reach,
+                Mathf.Tan(link.kickAngles.y * Mathf.Deg2Rad) * reach, 0f) - bore * link.kickBack;
+            _weaponHandle.SetPosition(stream, pivot + turn * (wp - pivot) + move);
+            _weaponHandle.SetRotation(stream, turn * wr);
+            link.kickTurnWorld = turn;
+        }
+
+        private void HoldSight(AnimationStream stream)
+        {
+            var link = _link;
             if (!link.cached)
             {
                 link.lastWeight = 0f;
@@ -253,6 +311,13 @@ namespace LR2.Weapons
                     wr = Quaternion.Slerp(wr, target, w);
                     _weaponHandle.SetRotation(stream, wr);
                 }
+            }
+            else
+            {
+                // nothing is taken out of the swing in this frame: the trace must not keep the last frame's numbers
+                // (Gemini's review of 929d9d3, finding 5)
+                link.lastSwingDeg = 0f;
+                link.lastTwistDeg = 0f;
             }
 
             Vector3 now = wp + wr * link.pivotLocal;
@@ -329,6 +394,7 @@ namespace LR2.Weapons
                 eased = ads != null ? KCurves.Ease(0f, 1f, aw, ads.aimingEaseMode) : aw;
             }
 
+            if (_link != null && _link.kickOn && Time.frameCount - _link.kickFrame > 1) _link.kickOn = false;
             _easedWeight = eased;
             _jobData.weight = weight;
             playable.SetJobData(this);

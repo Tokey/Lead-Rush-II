@@ -1,3 +1,4 @@
+using KINEMATION.ProceduralRecoilAnimationSystem.Runtime;
 using System.Collections.Generic;
 using LR2.Audio;
 using LR2.Characters;
@@ -110,7 +111,7 @@ namespace LR2.UI
         private float _fpsTimer;
         private int _fpsFrames;
 
-        private readonly List<(TMP_Text text, float time)> _feed = new List<(TMP_Text, float)>();
+        private readonly List<(TMP_Text text, CanvasGroup group, float time)> _feed = new List<(TMP_Text, CanvasGroup, float)>();
         private readonly List<(TMP_Text text, float time)> _popups = new List<(TMP_Text, float)>();
         private readonly Queue<string> _medalQueue = new Queue<string>();
         private float _medalShownAt = -10f;
@@ -303,9 +304,16 @@ namespace LR2.UI
             }
             if (hitmarker != null) hitmarker.enabled = false;
             BuildGrenadeIndicators();
+            EnsureWeaponIcons();
+            _life = HudLife.Attach(this); // B243: reaction motion; everything it needs is above
         }
 
         private HitFeedbackHUD _hitFeedback;
+        private HudLife _life;
+
+        /// <summary>B243: the soldier and combatant this HUD shows (the spectated bot while watching), for HudLife.</summary>
+        internal SoldierController LifeSoldier => _soldier;
+        internal Combatant LifePlayer => _player;
 
         /// <summary>Draws killcam/replay hitmarker &amp; kill skull and plays the rugged hit confirm sound even if HUD is hidden.</summary>
         public static void ShowReplayHit(bool headshot, bool kill, Vector3 worldPoint = default, bool armorHit = false, bool armorBroke = false) =>
@@ -350,6 +358,7 @@ namespace LR2.UI
         private void OnEnable()
         {
             _instance = this;
+            ResetAmmoCache();
             GameEvents.Hit += OnHit;
             GameEvents.Killed += OnKilled;
             GameEvents.ScoreAwarded += OnScore;
@@ -510,44 +519,340 @@ namespace LR2.UI
         }
 
         // ------------------------------------------------------------------ ammo / health
+        private static readonly string[] NumberStrings = new string[1000];
+        private static readonly string[] MultiplierStrings = { "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9" };
+        private static readonly Color KillFeedIconColor = new Color(200f / 255f, 200f / 255f, 200f / 255f, 1f);
+
+        private Image _weaponIconImg;
+        private readonly Image[] _grenadeIcons = new Image[3];
+        private TMP_Text _grenadeCountText;
+        private bool _weaponIconsBuilt;
+        private string _lastWeaponKey;
+        private bool _lastWeaponSuppressed;
+        private bool _lastWeaponVisible;
+        private bool _lastWeaponHasIcon;
+        private float _lastWeaponWidth;
+        private float _lastWeaponHeight = 40f;
+        private int _lastGrenadeCount = -1;
+        private bool _lastAimLab;
+        private int _lastMag = -1;
+        private int _lastReserve = -1;
+        private int _lastFireMode = -1;
+        private int _lastReloadState = -1;
+        private bool _lastMagEmpty;
+        private bool _lastMagLow;
+        private bool _lastReloadBarActive;
+        private float _lastReloadFill = -1f;
+
+        private void ResetAmmoCache()
+        {
+            _lastWeaponKey = null;
+            _lastWeaponSuppressed = false;
+            _lastWeaponVisible = false;
+            _lastWeaponHasIcon = false;
+            _lastWeaponWidth = 0f;
+            _lastWeaponHeight = 40f;
+            _lastGrenadeCount = -1;
+            _lastAimLab = false;
+            _lastMag = -1;
+            _lastReserve = -1;
+            _lastFireMode = -1;
+            _lastReloadState = -1;
+            _lastMagEmpty = false;
+            _lastMagLow = false;
+            _lastReloadBarActive = false;
+            _lastReloadFill = -1f;
+        }
+
+        private static string CachedNumber(int n)
+        {
+            if (n >= 0 && n < NumberStrings.Length) return NumberStrings[n] ??= n.ToString();
+            return n.ToString();
+        }
+
+        private static string CachedMultiplier(int n)
+        {
+            if (n >= 0 && n < MultiplierStrings.Length) return MultiplierStrings[n];
+            return "x" + n.ToString();
+        }
+
+        private static string FireModeLabel(FireMode mode)
+        {
+            switch (mode)
+            {
+                case FireMode.Auto: return "AUTO";
+                case FireMode.Burst: return "BURST";
+                case FireMode.Semi: return "SEMI";
+                default: return mode.ToString().ToUpperInvariant();
+            }
+        }
+
+        private void EnsureWeaponIcons()
+        {
+            if (_weaponIconsBuilt || weaponName == null) return;
+            _weaponIconsBuilt = true;
+
+            Color dimCol = weaponName.color;
+            var srcShadow = weaponName.GetComponent<Shadow>();
+            Color shadowCol = srcShadow != null ? srcShadow.effectColor : new Color(0f, 0f, 0f, 0.82f);
+            Vector2 shadowDist = srcShadow != null ? srcShadow.effectDistance : new Vector2(1.5f, -1.5f);
+            bool shadowUseAlpha = srcShadow == null || srcShadow.useGraphicAlpha;
+
+            void CopyShadow(Graphic g)
+            {
+                var sh = g.gameObject.AddComponent<Shadow>();
+                sh.effectColor = shadowCol;
+                sh.effectDistance = shadowDist;
+                sh.useGraphicAlpha = shadowUseAlpha;
+            }
+
+            var parent = weaponName.rectTransform;
+            _weaponIconImg = MakeHudImage("WeaponIcon", parent, null, dimCol, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(140f, 40f));
+            _weaponIconImg.preserveAspect = true;
+            CopyShadow(_weaponIconImg);
+            _weaponIconImg.gameObject.SetActive(false);
+
+            for (int i = 0; i < _grenadeIcons.Length; i++)
+            {
+                var gImg = MakeHudImage("GrenadeIcon_" + i, parent, null, dimCol, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(20f, 26f));
+                gImg.preserveAspect = true;
+                CopyShadow(gImg);
+                gImg.gameObject.SetActive(false);
+                _grenadeIcons[i] = gImg;
+            }
+
+            var cntGo = new GameObject("GrenadeCount", typeof(RectTransform));
+            cntGo.transform.SetParent(parent, false);
+            var cntTxt = cntGo.AddComponent<TextMeshProUGUI>();
+            if (weaponName.font != null) cntTxt.font = weaponName.font;
+            if (weaponName.fontSharedMaterial != null) cntTxt.fontSharedMaterial = weaponName.fontSharedMaterial;
+            cntTxt.fontSize = 20f;
+            cntTxt.fontStyle = weaponName.fontStyle;
+            cntTxt.color = dimCol;
+            cntTxt.alignment = TextAlignmentOptions.BottomRight;
+            cntTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            cntTxt.overflowMode = TextOverflowModes.Overflow;
+            cntTxt.raycastTarget = false;
+            cntTxt.text = "";
+            var crt = cntTxt.rectTransform;
+            crt.anchorMin = crt.anchorMax = new Vector2(1f, 0f);
+            crt.pivot = new Vector2(1f, 0f);
+            crt.anchoredPosition = Vector2.zero;
+            crt.sizeDelta = new Vector2(40f, 26f);
+            CopyShadow(cntTxt);
+            cntGo.SetActive(false);
+            _grenadeCountText = cntTxt;
+        }
+
         private void UpdateAmmo()
         {
             var gun = _soldier != null ? _soldier.ActiveFirearm : null;
-            bool show = gun != null && !_soldier.IsDead;
-            // B136: the knife and the torch have no ammo, but their name (and the frag count) still show
-            var item = _soldier != null && !_soldier.IsDead ? _soldier.ActiveItem : null;
-            string frags = !MatchManager.IsAimLabActive && _soldier != null && _soldier.GrenadesLeft > 0 ? $"   FRAG x{_soldier.GrenadesLeft}" : "";
-            if (magText != null) magText.enabled = show;
-            if (reserveText != null) reserveText.enabled = show;
-            if (weaponName != null) weaponName.enabled = show || item != null;
-            if (fireModeText != null) fireModeText.enabled = show;
-            if (!show)
+            bool alive = _soldier != null && !_soldier.IsDead;
+            bool showGun = gun != null && alive;
+            // B136: the knife and the torch have no ammo, but their icon (and the frag count) still show
+            var item = alive ? _soldier.ActiveItem : null;
+            bool showWeaponBlock = showGun || item != null;
+
+            if (magText != null && magText.enabled != showGun) magText.enabled = showGun;
+            if (reserveText != null && reserveText.enabled != showGun) reserveText.enabled = showGun;
+            if (weaponName != null && weaponName.enabled != showWeaponBlock) weaponName.enabled = showWeaponBlock;
+            if (fireModeText != null && fireModeText.enabled != showGun) fireModeText.enabled = showGun;
+
+            string keySource = showGun
+                ? (gun.Definition != null && !string.IsNullOrEmpty(gun.Definition.displayName) ? gun.Definition.displayName : gun.DisplayName)
+                : (item != null ? item.DisplayName : null);
+            bool suppressed = showGun && gun.IsSuppressed;
+            bool aimLab = MatchManager.IsAimLabActive;
+            int grenades = !aimLab && alive ? _soldier.GrenadesLeft : 0;
+
+            bool weaponChanged = showWeaponBlock != _lastWeaponVisible || suppressed != _lastWeaponSuppressed || !string.Equals(keySource, _lastWeaponKey, System.StringComparison.Ordinal);
+            bool grenadeChanged = grenades != _lastGrenadeCount || aimLab != _lastAimLab || weaponChanged;
+
+            if (weaponChanged || grenadeChanged)
             {
-                if (weaponName != null && item != null) weaponName.text = item.DisplayName.ToUpperInvariant() + frags;
-                if (reloadPrompt != null) reloadPrompt.text = "";
-                if (reloadBarRoot != null) reloadBarRoot.gameObject.SetActive(false);
+                _lastWeaponVisible = showWeaponBlock;
+                _lastWeaponSuppressed = suppressed;
+                _lastWeaponKey = keySource;
+                _lastGrenadeCount = grenades;
+                _lastAimLab = aimLab;
+
+                if (!showWeaponBlock || weaponName == null)
+                {
+                    _lastWeaponHasIcon = false;
+                    _lastWeaponWidth = 0f;
+                    _lastWeaponHeight = 40f;
+                    if (_weaponIconImg != null && _weaponIconImg.gameObject.activeSelf) _weaponIconImg.gameObject.SetActive(false);
+                    if (weaponName != null && !string.IsNullOrEmpty(weaponName.text)) weaponName.text = "";
+                }
+                else
+                {
+                    EnsureWeaponIcons();
+                    Sprite wSprite = HudIcons.WeaponSprite(keySource, suppressed);
+                    _lastWeaponHasIcon = wSprite != null;
+                    if (wSprite != null)
+                    {
+                        if (!string.IsNullOrEmpty(weaponName.text)) weaponName.text = "";
+                        bool isPistol = gun != null && gun.Definition != null && gun.Definition.weaponClass == WeaponClass.Pistol;
+                        bool isRifle = gun != null && !isPistol;
+                        float targetH = isRifle ? 40f : isPistol ? 34f : 36f;
+                        float maxW = isRifle ? 190f : isPistol ? 110f : 120f;
+                        float aspect = wSprite.rect.width / Mathf.Max(1f, wSprite.rect.height);
+                        float w = targetH * aspect;
+                        float h = targetH;
+                        if (w > maxW) { w = maxW; h = w / Mathf.Max(0.01f, aspect); }
+                        _weaponIconImg.sprite = wSprite;
+                        _weaponIconImg.rectTransform.sizeDelta = new Vector2(w, h);
+                        if (!_weaponIconImg.gameObject.activeSelf) _weaponIconImg.gameObject.SetActive(true);
+                        _lastWeaponWidth = w;
+                        _lastWeaponHeight = h;
+                    }
+                    else
+                    {
+                        if (_weaponIconImg != null && _weaponIconImg.gameObject.activeSelf) _weaponIconImg.gameObject.SetActive(false);
+                        _lastWeaponWidth = 0f;
+                        _lastWeaponHeight = 40f;
+                        string frags = grenades > 0 ? $"   FRAG x{grenades}" : "";
+                        weaponName.text = showGun
+                            ? gun.DisplayName.ToUpperInvariant() + (suppressed ? " (S)" : "") + frags
+                            : item.DisplayName.ToUpperInvariant() + frags;
+                    }
+                }
+
+                if (_weaponIconsBuilt)
+                {
+                    Sprite gSprite = showWeaponBlock && _lastWeaponHasIcon && grenades > 0 ? HudIcons.GrenadeSprite(_grenadeIconSprite) : null;
+                    if (gSprite == null)
+                    {
+                        for (int i = 0; i < _grenadeIcons.Length; i++)
+                            if (_grenadeIcons[i] != null && _grenadeIcons[i].gameObject.activeSelf) _grenadeIcons[i].gameObject.SetActive(false);
+                        if (_grenadeCountText != null && _grenadeCountText.gameObject.activeSelf) _grenadeCountText.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        const float gH = 26f;
+                        float gAspect = gSprite.rect.width / Mathf.Max(1f, gSprite.rect.height);
+                        float gW = Mathf.Clamp(gH * gAspect, 14f, 30f);
+                        float gY = Mathf.Max(0f, (_lastWeaponHeight - gH) * 0.5f);
+                        float rightEdge = -(_lastWeaponWidth + 18f);
+
+                        if (grenades <= 3)
+                        {
+                            if (_grenadeCountText != null && _grenadeCountText.gameObject.activeSelf) _grenadeCountText.gameObject.SetActive(false);
+                            for (int i = 0; i < _grenadeIcons.Length; i++)
+                            {
+                                if (i < grenades)
+                                {
+                                    _grenadeIcons[i].sprite = gSprite;
+                                    _grenadeIcons[i].rectTransform.anchoredPosition = new Vector2(rightEdge - i * (gW + 4f), gY);
+                                    _grenadeIcons[i].rectTransform.sizeDelta = new Vector2(gW, gH);
+                                    if (!_grenadeIcons[i].gameObject.activeSelf) _grenadeIcons[i].gameObject.SetActive(true);
+                                }
+                                else if (_grenadeIcons[i].gameObject.activeSelf)
+                                {
+                                    _grenadeIcons[i].gameObject.SetActive(false);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            string cntStr = CachedMultiplier(grenades);
+                            _grenadeCountText.text = cntStr;
+                            float txtW = Mathf.Ceil(_grenadeCountText.GetPreferredValues(cntStr).x) + 2f;
+                            _grenadeCountText.rectTransform.anchoredPosition = new Vector2(rightEdge, gY);
+                            _grenadeCountText.rectTransform.sizeDelta = new Vector2(txtW, gH);
+                            if (!_grenadeCountText.gameObject.activeSelf) _grenadeCountText.gameObject.SetActive(true);
+
+                            _grenadeIcons[0].sprite = gSprite;
+                            _grenadeIcons[0].rectTransform.anchoredPosition = new Vector2(rightEdge - txtW - 3f, gY);
+                            _grenadeIcons[0].rectTransform.sizeDelta = new Vector2(gW, gH);
+                            if (!_grenadeIcons[0].gameObject.activeSelf) _grenadeIcons[0].gameObject.SetActive(true);
+                            if (_grenadeIcons[1].gameObject.activeSelf) _grenadeIcons[1].gameObject.SetActive(false);
+                            if (_grenadeIcons[2].gameObject.activeSelf) _grenadeIcons[2].gameObject.SetActive(false);
+                        }
+                    }
+                }
+            }
+
+            if (!showGun)
+            {
+                if (reloadPrompt != null && _lastReloadState != 0)
+                {
+                    _lastReloadState = 0;
+                    reloadPrompt.text = "";
+                }
+                if (reloadBarRoot != null && _lastReloadBarActive)
+                {
+                    _lastReloadBarActive = false;
+                    reloadBarRoot.gameObject.SetActive(false);
+                }
+                _lastMag = -1;
+                _lastReserve = -1;
+                _lastFireMode = -1;
+                _lastReloadFill = -1f;
                 return;
             }
 
-            float ratio = (float)gun.AmmoInMagazine / Mathf.Max(1, gun.MagazineSize);
-            if (weaponName != null) weaponName.text = gun.DisplayName.ToUpperInvariant() + (gun.IsSuppressed ? " (S)" : "") + frags;
+            int mag = gun.AmmoInMagazine;
+            int magCap = Mathf.Max(1, gun.MagazineSize);
+            float ratio = (float)mag / magCap;
+            bool isEmpty = mag == 0;
+            bool isLow = ratio <= 0.3f;
             if (magText != null)
             {
-                magText.text = gun.AmmoInMagazine.ToString();
-                magText.color = gun.AmmoInMagazine == 0 ? Enemy : ratio <= 0.3f ? Accent : Color.white;
+                string magStr = CachedNumber(mag);
+                if (!ReferenceEquals(magText.text, magStr)) magText.text = magStr;
+                if (_lastMag < 0 || isEmpty != _lastMagEmpty || isLow != _lastMagLow)
+                {
+                    magText.color = isEmpty ? Enemy : isLow ? Accent : Color.white;
+                    _lastMagEmpty = isEmpty;
+                    _lastMagLow = isLow;
+                }
             }
-            if (reserveText != null) reserveText.text = gun.ReserveAmmo.ToString();
-            if (fireModeText != null) fireModeText.text = gun.FireMode.ToString().ToUpperInvariant();
-            if (reloadBarRoot != null) reloadBarRoot.gameObject.SetActive(gun.IsReloading);
-            if (reloadBarFill != null && gun.IsReloading) reloadBarFill.fillAmount = gun.ReloadDisplayProgress;
+            _lastMag = mag;
+
+            int reserve = gun.ReserveAmmo;
+            if (reserveText != null && reserve != _lastReserve)
+            {
+                reserveText.text = CachedNumber(reserve);
+                _lastReserve = reserve;
+            }
+
+            int fm = (int)gun.FireMode;
+            if (fireModeText != null && fm != _lastFireMode)
+            {
+                fireModeText.text = FireModeLabel(gun.FireMode);
+                _lastFireMode = fm;
+            }
+
+            bool reloading = gun.IsReloading;
+            if (reloadBarRoot != null && reloading != _lastReloadBarActive)
+            {
+                _lastReloadBarActive = reloading;
+                reloadBarRoot.gameObject.SetActive(reloading);
+            }
+            if (reloadBarFill != null && reloading)
+            {
+                float prog = gun.ReloadDisplayProgress;
+                if (Mathf.Abs(prog - _lastReloadFill) > 0.0001f)
+                {
+                    _lastReloadFill = prog;
+                    reloadBarFill.fillAmount = prog;
+                }
+            }
+            else
+            {
+                _lastReloadFill = -1f;
+            }
+
             if (reloadPrompt != null)
             {
-                string prompt = "";
-                if (gun.IsReloading) prompt = "RELOADING";
-                else if (gun.AmmoInMagazine == 0 && gun.ReserveAmmo == 0) prompt = "NO AMMO";
-                else if (ratio <= 0.3f && gun.ReserveAmmo > 0) prompt = "RELOAD [R]";
-                reloadPrompt.text = prompt;
-                reloadPrompt.color = gun.IsReloading ? Accent : gun.AmmoInMagazine == 0 ? Enemy : Accent;
+                int promptState = reloading ? 1 : (mag == 0 && reserve == 0) ? 2 : (isLow && reserve > 0) ? 3 : 0;
+                if (promptState != _lastReloadState)
+                {
+                    _lastReloadState = promptState;
+                    reloadPrompt.text = promptState == 1 ? "RELOADING" : promptState == 2 ? "NO AMMO" : promptState == 3 ? "RELOAD [R]" : "";
+                    reloadPrompt.color = promptState == 2 ? Enemy : Accent;
+                }
             }
         }
 
@@ -1019,19 +1324,101 @@ namespace LR2.UI
         private void OnKilled(KillEvent e)
         {
             if (killFeedTemplate == null || killFeedRoot == null || e.victim == null) return;
-            string weapon = string.IsNullOrEmpty(e.weaponName) ? "" : e.weaponName.ToUpperInvariant();
-            string line = e.killer != null && e.killer != e.victim
-                ? $"{ColoredName(e.killer)}  <color=#C8C8C8><size=80%>[{weapon}]</size></color>{(e.headshot ? " <color=#FFD27A><size=75%>HEADSHOT</size></color>" : "")}  {ColoredName(e.victim)}"
-                : $"{ColoredName(e.victim)}  <color=#C8C8C8><size=80%>[{weapon}]</size></color>";
+            EnsureGrenadeSprites();
+            Sprite causeIcon = HudIcons.KillCauseSprite(e.weaponName, e.type, _grenadeIconSprite);
             var t = Instantiate(killFeedTemplate, killFeedRoot);
             t.gameObject.SetActive(true);
-            t.text = line;
+            CanvasGroup cg = null;
+            if (causeIcon != null)
+            {
+                cg = (t.gameObject.TryGetComponent<CanvasGroup>(out var hasCanvasGroup11) ? hasCanvasGroup11 : t.gameObject.AddComponent<CanvasGroup>());
+                cg.interactable = false;
+                cg.blocksRaycasts = false;
+                BuildKillFeedEntryWithIcon(t, e, causeIcon);
+            }
+            else
+            {
+                string weapon = string.IsNullOrEmpty(e.weaponName) ? "" : e.weaponName.ToUpperInvariant();
+                t.text = e.killer != null && e.killer != e.victim
+                    ? $"{ColoredName(e.killer)}  <color=#C8C8C8><size=80%>[{weapon}]</size></color>{(e.headshot ? " <color=#FFD27A><size=75%>HEADSHOT</size></color>" : "")}  {ColoredName(e.victim)}"
+                    : $"{ColoredName(e.victim)}  <color=#C8C8C8><size=80%>[{weapon}]</size></color>";
+            }
             t.transform.SetAsFirstSibling();
-            _feed.Insert(0, (t, Time.unscaledTime));
+            _feed.Insert(0, (t, cg, Time.unscaledTime));
+            if (_life != null) _life.OnFeedEntry(t.rectTransform, _player != null && e.killer == _player && e.victim != _player);
             while (_feed.Count > killFeedMax)
             {
                 Destroy(_feed[_feed.Count - 1].text.gameObject);
                 _feed.RemoveAt(_feed.Count - 1);
+            }
+        }
+
+        private void BuildKillFeedEntryWithIcon(TMP_Text entry, KillEvent e, Sprite icon)
+        {
+            entry.text = "";
+            float cursorX = 0f;
+            var srcShadow = killFeedTemplate.GetComponent<Shadow>();
+
+            void AddSegment(string segName, string content)
+            {
+                var seg = Instantiate(killFeedTemplate, entry.transform);
+                seg.name = segName;
+                seg.gameObject.SetActive(true);
+                seg.text = content;
+                seg.alignment = TextAlignmentOptions.Right;
+                seg.textWrappingMode = TextWrappingModes.NoWrap;
+                float w = Mathf.Ceil(seg.GetPreferredValues(content).x) + 4f;
+                var rt = seg.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+                rt.pivot = new Vector2(1f, 0.5f);
+                rt.anchoredPosition = new Vector2(cursorX, 0f);
+                rt.sizeDelta = new Vector2(w, 30f);
+                cursorX -= w;
+            }
+
+            void AddIconSegment()
+            {
+                const float targetH = 20f;
+                const float maxW = 92f;
+                float aspect = icon.rect.width / Mathf.Max(1f, icon.rect.height);
+                float w = targetH * aspect;
+                float h = targetH;
+                if (w > maxW)
+                {
+                    w = maxW;
+                    h = w / Mathf.Max(0.01f, aspect);
+                }
+                var img = MakeHudImage("WeaponIcon", entry.transform, icon, KillFeedIconColor,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                    new Vector2(cursorX, 0f), new Vector2(w, h));
+                if (srcShadow != null)
+                {
+                    var sh = img.gameObject.AddComponent<Shadow>();
+                    sh.effectColor = srcShadow.effectColor;
+                    sh.effectDistance = srcShadow.effectDistance;
+                    sh.useGraphicAlpha = srcShadow.useGraphicAlpha;
+                }
+                cursorX -= w;
+            }
+
+            if (e.killer != null && e.killer != e.victim)
+            {
+                AddSegment("Victim", ColoredName(e.victim));
+                cursorX -= 10f;
+                if (e.headshot)
+                {
+                    AddSegment("Headshot", "<color=#FFD27A><size=75%>HEADSHOT</size></color>");
+                    cursorX -= 8f;
+                }
+                AddIconSegment();
+                cursorX -= 10f;
+                AddSegment("Killer", ColoredName(e.killer));
+            }
+            else
+            {
+                AddIconSegment();
+                cursorX -= 10f;
+                AddSegment("Victim", ColoredName(e.victim));
             }
         }
 
@@ -1046,7 +1433,9 @@ namespace LR2.UI
                     _feed.RemoveAt(i);
                     continue;
                 }
-                _feed[i].text.alpha = Mathf.Clamp01((killFeedLifetime - age) / 0.6f);
+                float alpha = Mathf.Clamp01((killFeedLifetime - age) / 0.6f);
+                if (_feed[i].group != null) _feed[i].group.alpha = alpha;
+                else _feed[i].text.alpha = alpha;
             }
         }
 
@@ -1070,6 +1459,7 @@ namespace LR2.UI
             t.gameObject.SetActive(true);
             t.text = text;
             _popups.Add((t, Time.unscaledTime));
+            if (_life != null) _life.OnPopup(t.rectTransform);
         }
 
         private void UpdatePopups()
@@ -1277,6 +1667,7 @@ namespace LR2.UI
                 bool cardinal = i % 3 == 0;
                 t.text = cardinal ? cardinals[i / 3] : angle.ToString("0");
                 t.fontSize = cardinal ? compassTemplate.fontSize * 1.25f : compassTemplate.fontSize * 0.8f;
+                t.alpha = 1f;
                 _compassLabels.Add((t, angle));
             }
         }
@@ -1286,14 +1677,16 @@ namespace LR2.UI
             if (_compassLabels.Count == 0) return;
             float yaw = _soldier != null ? _soldier.Yaw : 0f;
             float half = compassFov * 0.5f;
+            float lag = _life != null ? _life.CompassLagPx : 0f; // B243: strip trails a fast turn, at most a few degrees
             foreach (var (label, angle) in _compassLabels)
             {
                 float rel = Mathf.DeltaAngle(yaw, angle);
                 bool vis = Mathf.Abs(rel) < half;
                 label.enabled = vis;
                 if (!vis) continue;
-                label.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f, 0f);
-                label.alpha = 1f - Mathf.Pow(Mathf.Abs(rel) / half, 3f);
+                label.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f + lag, 0f);
+                // B236: the fade goes to the canvas renderer. label.alpha builds the text again, for about ten labels in every frame of a turn.
+                label.canvasRenderer.SetAlpha(1f - Mathf.Pow(Mathf.Abs(rel) / half, 3f));
             }
 
             if (_flagCompassMarker != null)
@@ -1309,7 +1702,7 @@ namespace LR2.UI
                     _flagCompassMarker.enabled = vis;
                     if (vis)
                     {
-                        _flagCompassMarker.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f, -18f);
+                        _flagCompassMarker.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f + lag, -18f);
                         _flagCompassMarker.text = $"+ {dir.magnitude:0}m";
                         _flagCompassMarker.color = flag.State == FlagZoneController.ZoneState.Contested ? Accent : new Color(0.28f, 0.85f, 1f, 1f);
                     }
@@ -1445,7 +1838,7 @@ namespace LR2.UI
 
             if (_flagTitleText != null)
             {
-                _flagTitleText.text = $"FLAG // {flag.ActiveSectorName.ToUpperInvariant()}";
+                _flagTitleText.text = $"TOWER // {flag.ActiveSectorName.ToUpperInvariant()}";
                 _flagTitleText.color = flag.State == FlagZoneController.ZoneState.Contested ? Accent : Color.white;
             }
             if (_flagSubText != null)

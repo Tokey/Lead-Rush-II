@@ -35,7 +35,7 @@ namespace LR2.FX
 
         // user 11-18: "make my tracers orange/yellow and keep their red. green looks unnatural"
         public static readonly Color FriendlyTracerStart = new Color(1.00f, 0.94f, 0.68f, 1f);
-        public static readonly Color FriendlyTracerEnd = new Color(1.00f, 0.54f, 0.08f, 0.28f);
+        public static readonly Color FriendlyTracerEnd = new Color(1.00f, 0.64f, 0.30f, 0.24f);
         public static readonly Color EnemyTracerStart = new Color(1.00f, 0.36f, 0.14f, 1f);
         public static readonly Color EnemyTracerEnd = new Color(0.95f, 0.05f, 0.02f, 0.30f);
 
@@ -69,7 +69,7 @@ namespace LR2.FX
             else
             {
                 _start = new Color(1f, 0.95f, 0.78f, 1f);
-                _end = new Color(1f, 0.68f, 0.22f, 0.28f);
+                _end = new Color(1f, 0.78f, 0.50f, 0.22f);
             }
             _flicker = Random.Range(0.90f, 1f);
             _line.startColor = _start * new Color(1f, 1f, 1f, _flicker);
@@ -86,7 +86,7 @@ namespace LR2.FX
                 _line.SetPosition(0, headPos0);
                 _line.SetPosition(1, _from + _dir * ignite);
                 float w0 = width;
-                var cam = Camera.main;
+                var cam = LR2Math.CachedMainCamera();
                 if (cam != null && Screen.height > 0)
                 {
                     float perPixel = 2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Screen.height;
@@ -139,7 +139,7 @@ namespace LR2.FX
 
             // thin up close, never erased by TAA far away
             float w = width;
-            var cam = Camera.main;
+            var cam = LR2Math.CachedMainCamera();
             if (cam != null && Screen.height > 0)
             {
                 float perPixel = 2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Screen.height;

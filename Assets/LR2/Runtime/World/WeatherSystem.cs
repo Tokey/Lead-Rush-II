@@ -143,6 +143,11 @@ namespace LR2.World
         private PhysicallyBasedSky _physSky;
         private IndirectLightingController _ilc;
         private AudioSource _rainSource;
+        private AudioLowPassFilter _rainLowPass;
+        private Combatant _cachedLocalCombatant;
+        private SoldierController _cachedLocalSoldier;
+        private float _nextIndoorsCheck;
+        private Vector3 _lastIndoorsPos;
         private float _flash;
         private readonly System.Random _noise = new System.Random();
 
@@ -266,18 +271,6 @@ namespace LR2.World
             float gust = Mathf.PerlinNoise(Time.time * 0.13f, 3.7f);
             Wind = Mathf.Clamp01(windK * (0.65f + gust * 0.7f));
 
-            if (sun != null) sun.intensity = _baseSun * Mathf.Max(0.45f, sunK);
-            if (_fog != null)
-            {
-                _fog.meanFreePath.value = Mathf.Max(48f, _baseMfp / Mathf.Max(0.25f, fogK));
-                _fog.albedo.value = tint;
-            }
-            if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f);
-            if (windZone != null)
-            {
-                windZone.windMain = Wind * 2.5f;
-                windZone.windTurbulence = Wind * 1.5f;
-            }
             float thunderK = 0f;
             if (Time.time < _thunderRainUntil)
             {
@@ -288,6 +281,12 @@ namespace LR2.World
             float effectiveRain = Mathf.Clamp01(Mathf.Max(rainK, thunderK));
             EffectiveRain = effectiveRain;
             if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, 0.25f + effectiveRain * 0.70f);
+            if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f);
+            if (windZone != null)
+            {
+                windZone.windMain = Wind * 2.5f;
+                windZone.windTurbulence = Wind * 1.5f;
+            }
 
             // Darken sun, thicken storm fog & react clouds/sky when rain builds; flash illuminates storm clouds on lightning
             float stormDark = Mathf.Clamp01(Mathf.Max(effectiveRain * 0.85f, thunderK * 0.85f));
@@ -299,11 +298,19 @@ namespace LR2.World
                 float stormSun = Mathf.Max(0.45f, sunK * Mathf.Lerp(1f, 0.72f, stormDark)) + _flash * 1.35f;
                 sun.intensity = _baseSun * stormSun;
             }
-            if (_fog != null && stormDark > 0.05f)
+            if (_fog != null)
             {
-                float stormMfp = Mathf.Max(45f, Mathf.Min(_fog.meanFreePath.value, Mathf.Lerp(_baseMfp, Mathf.Max(_baseMfp * 0.75f, 75f), stormDark)));
-                _fog.meanFreePath.value = stormMfp;
-                _fog.albedo.value = Color.Lerp(tint, new Color(0.38f, 0.44f, 0.52f), stormDark * 0.55f);
+                float baseMfp = Mathf.Max(48f, _baseMfp / Mathf.Max(0.25f, fogK));
+                if (stormDark > 0.05f)
+                {
+                    _fog.meanFreePath.value = Mathf.Max(45f, Mathf.Min(baseMfp, Mathf.Lerp(_baseMfp, Mathf.Max(_baseMfp * 0.75f, 75f), stormDark)));
+                    _fog.albedo.value = Color.Lerp(tint, new Color(0.38f, 0.44f, 0.52f), stormDark * 0.55f);
+                }
+                else
+                {
+                    _fog.meanFreePath.value = baseMfp;
+                    _fog.albedo.value = tint;
+                }
             }
             if (_hdriSky != null)
             {
@@ -318,30 +325,48 @@ namespace LR2.World
             }
             if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight)));
 
-            UpdateRain(effectiveRain);
-            UpdateGroundSplashesAndVisor(effectiveRain);
+            var cam = ActiveViewCamera();
+            UpdateRain(effectiveRain, cam);
+            UpdateGroundSplashesAndVisor(effectiveRain, cam);
             UpdateWorldWetness(effectiveRain);
             UpdateLightning(strikes);
         }
 
-        private static Camera ActiveViewCamera()
+        private Camera ActiveViewCamera()
         {
-            var p = Combatant.FindLocalPlayer();
-            var sc = p != null ? p.GetComponent<SoldierController>() : null;
-            if (sc != null && sc.ViewCamera != null && sc.ViewCamera.isActiveAndEnabled) return sc.ViewCamera;
-            return Camera.main;
+            if (_cachedLocalCombatant == null || !_cachedLocalCombatant.isActiveAndEnabled || !_cachedLocalCombatant.IsLocalPlayer)
+            {
+                _cachedLocalCombatant = Combatant.FindLocalPlayer();
+                _cachedLocalSoldier = _cachedLocalCombatant != null ? _cachedLocalCombatant.GetComponent<SoldierController>() : null;
+            }
+            if (_cachedLocalSoldier != null && _cachedLocalSoldier.ViewCamera != null && _cachedLocalSoldier.ViewCamera.isActiveAndEnabled)
+                return _cachedLocalSoldier.ViewCamera;
+            return LR2.Core.LR2Math.CachedMainCamera();
         }
 
-        private void UpdateRain(float amount)
+        private void UpdateRain(float amount, Camera cam)
         {
-            var cam = ActiveViewCamera();
-            _cameraIndoors = cam != null && LR2Audio.IsIndoors(cam.transform.position);
+            bool rainActiveOrAudible = amount > 0.01f || (_rainSource != null && _rainSource.volume > 0.002f);
+            if (cam == null || !rainActiveOrAudible)
+            {
+                _cameraIndoors = false;
+            }
+            else
+            {
+                Vector3 cp = cam.transform.position;
+                if (Time.time >= _nextIndoorsCheck || (cp - _lastIndoorsPos).sqrMagnitude >= 0.16f)
+                {
+                    _nextIndoorsCheck = Time.time + 0.15f;
+                    _lastIndoorsPos = cp;
+                    _cameraIndoors = LR2Audio.IsIndoors(cp);
+                }
+            }
             float nearRain = _cameraIndoors ? 0f : amount;
 
             if (rain != null)
             {
                 // B142: Keep high-altitude outdoor rain active even when camera is indoors, positioned well above
-                // all roofs so 3D Collision kills droplets hitting roofs while exterior rain outside windows/doors stays visible.
+                // all roofs so the drops end on the roofs (EmitRain) while exterior rain outside windows/doors stays visible.
                 if (cam != null)
                 {
                     float spawnY = cam.transform.position.y + 22f;
@@ -352,27 +377,20 @@ namespace LR2.World
                     else horizFwd = Vector3.forward;
                     rain.transform.position = new Vector3(cam.transform.position.x + horizFwd.x * 7f, spawnY, cam.transform.position.z + horizFwd.z * 7f);
                 }
-                var em = rain.emission;
-                em.rateOverTime = amount * maxRainRate;
-                var vel = rain.velocityOverLifetime;
-                float wx = Wind * 3.4f;
-                vel.x = new ParticleSystem.MinMaxCurve(wx * 0.85f, wx * 1.15f);
-                vel.y = new ParticleSystem.MinMaxCurve(-22f, -18f);
-                vel.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
+                float wx = Wind * 3.8f;
                 if (amount > 0.01f && !rain.isPlaying) rain.Play();
                 else if (amount <= 0.01f && rain.isPlaying) rain.Stop();
+                // the box is moved against the wind, so the drops come down around the place it was meant for
+                if (rain.isPlaying) EmitRain(rain, new Vector3(36f, 2f, 36f), -wx * 1.1f, amount * maxRainRate, wx, 18f, 22f, 1.85f, 2.55f, ref _rainAcc);
                 if (_rainNear != null)
                 {
                     if (cam != null && !_cameraIndoors)
                         _rainNear.transform.position = cam.transform.position + Vector3.up * 5f + cam.transform.forward * 2.5f;
-                    var nem = _rainNear.emission;
-                    nem.rateOverTime = nearRain * 950f;
-                    var nv = _rainNear.velocityOverLifetime;
-                    nv.x = new ParticleSystem.MinMaxCurve(wx * 0.85f, wx * 1.15f);
                     if (_cameraIndoors && (_rainNear.isPlaying || _rainNear.particleCount > 0))
                         _rainNear.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                     else if (nearRain > 0.01f && !_rainNear.isPlaying) _rainNear.Play();
                     else if (amount <= 0.01f && _rainNear.isPlaying) _rainNear.Stop();
+                    if (_rainNear.isPlaying) EmitRain(_rainNear, new Vector3(10f, 1f, 10f), 0f, nearRain * 950f, wx, 17f, 21f, 0.45f, 0.7f, ref _rainNearAcc);
                 }
             }
             if (_rainSource != null)
@@ -380,9 +398,66 @@ namespace LR2.World
                 bool indoors = cam != null ? _cameraIndoors : LR2Audio.IsIndoors(LR2Audio.ListenerPosition);
                 float mix = LR2Audio.CategoryVolume(AudioCategory.Ambience) / 0.68f;
                 _rainSource.volume = Mathf.Lerp(_rainSource.volume, amount * rainVolume * mix * (indoors ? 0.45f : 1f), Time.deltaTime * 2f);
-                var lp = _rainSource.GetComponent<AudioLowPassFilter>();
-                if (lp != null) lp.cutoffFrequency = Mathf.Lerp(lp.cutoffFrequency, indoors ? 1400f : 7000f, Time.deltaTime * 3f);
+                if (_rainLowPass != null) _rainLowPass.cutoffFrequency = Mathf.Lerp(_rainLowPass.cutoffFrequency, indoors ? 1400f : 7000f, Time.deltaTime * 3f);
             }
+        }
+
+        private ParticleSystem.EmitParams _rainEmit;
+        private float _rainAcc, _rainNearAcc;
+        private ParticleSystem.Particle[] _leakProbe;
+
+        private float Rnd(float a, float b) => a + (b - a) * (float)_noise.NextDouble();
+
+        /// <summary>
+        /// B236: new drops of one rain layer. A drop falls in a straight line, so one ray at its birth says where it ends, and its
+        /// lifetime is cut to that point: roofs keep the rooms dry. The particle collision it replaces tested all 5000 living
+        /// drops against the map in every frame (about 6 ms per frame on Saltworks).
+        /// </summary>
+        private void EmitRain(ParticleSystem ps, Vector3 box, float shiftX, float perSecond, float windX, float fallMin, float fallMax,
+            float lifeMin, float lifeMax, ref float acc)
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (dt <= 0f) return;
+            acc += perSecond * dt;
+            int due = (int)acc;
+            acc -= due;
+            int n = Mathf.Min(due, ps.main.maxParticles - ps.particleCount);
+            Vector3 c = ps.transform.position;
+            c.x += shiftX;
+            for (int i = 0; i < n; i++)
+            {
+                var v = new Vector3(windX * Rnd(0.85f, 1.15f), -Rnd(fallMin, fallMax), Rnd(-0.35f, 0.35f));
+                // part of the first frame's way, so the drops of one frame do not come down as one layer
+                Vector3 p = c + new Vector3(Rnd(-0.5f, 0.5f) * box.x, Rnd(-0.5f, 0.5f) * box.y, Rnd(-0.5f, 0.5f) * box.z) + v * (dt * Rnd(0f, 1f));
+                float speed = v.magnitude, life = Rnd(lifeMin, lifeMax);
+                if (Physics.Raycast(p, v / speed, out var end, speed * life, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                    life = end.distance / speed;
+                if (life < 0.02f) continue;
+                _rainEmit.position = p;
+                _rainEmit.velocity = v;
+                _rainEmit.startLifetime = life;
+                ps.Emit(_rainEmit, 1);
+            }
+        }
+
+        /// <summary>Test: how many living drops have gone through a roof or a wall on their way (checked = drops looked at).</summary>
+        public int CountRainLeaks(out int checkedDrops)
+        {
+            checkedDrops = 0;
+            if (rain == null) return 0;
+            _leakProbe ??= new ParticleSystem.Particle[6000];
+            int n = rain.GetParticles(_leakProbe), leaks = 0;
+            for (int i = 0; i < n; i += 4)
+            {
+                var d = _leakProbe[i];
+                Vector3 v = d.totalVelocity;
+                float way = v.magnitude * (d.startLifetime - d.remainingLifetime) - 0.2f;
+                if (way < 0.5f) continue;
+                checkedDrops++;
+                Vector3 from = d.position - v.normalized * way;
+                if (Physics.Raycast(from, v.normalized, way - 0.2f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) leaks++;
+            }
+            return leaks;
         }
 
         private void UpdateLightning(float perMinute)
@@ -463,44 +538,22 @@ namespace LR2.World
             _runtimeRainMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             _runtimeRainMat.renderQueue = 3000;
 
-            // Fine high-altitude optical rain streaks + strict 3D roof collision (keeps interiors dry)
+            // Fine high-altitude optical rain streaks; EmitRain makes the drops and ends them at the first roof or floor
             var main = rain.main;
             main.loop = true;
             main.maxParticles = 5200;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.85f, 2.55f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(19f, 24f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.016f, 0.026f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.76f, 0.84f, 0.94f, 0.45f), new Color(0.90f, 0.95f, 1f, 0.75f));
             main.gravityModifier = 0.0f;
 
-            var shape = rain.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(36f, 2f, 36f);
-
-            var vel = rain.velocityOverLifetime;
-            vel.enabled = true;
-            vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(1.4f, 3.0f);
-            vel.y = new ParticleSystem.MinMaxCurve(-22f, -18f);
-            vel.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
-
-            var col = rain.collision;
-            col.enabled = true;
-            col.type = ParticleSystemCollisionType.World;
-            col.mode = ParticleSystemCollisionMode.Collision3D;
-            col.quality = ParticleSystemCollisionQuality.High;
-            col.enableDynamicColliders = false;
-            col.collidesWith = LR2.Core.LR2Layers.EnvironmentMask;
-            col.dampen = 1f;
-            col.bounce = 0f;
-            col.lifetimeLoss = 1f;
-            col.radiusScale = 0.08f;
+            var em = rain.emission; em.enabled = false;
+            var vel = rain.velocityOverLifetime; vel.enabled = false;
+            var col = rain.collision; col.enabled = false;
 
             var psr = rain.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.03f;
+            psr.velocityScale = 0.042f;   // streaks as long as before: the drops no longer fly 20 m/s to the north as well
             psr.lengthScale = 0.3f;
             psr.cameraVelocityScale = 0.02f;
             psr.sharedMaterial = _runtimeRainMat;
@@ -515,27 +568,9 @@ namespace LR2.World
             nm.playOnAwake = false;
             nm.maxParticles = 1600;
             nm.simulationSpace = ParticleSystemSimulationSpace.World;
-            nm.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.7f);
-            nm.startSpeed = 0f;
             nm.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.02f);
             nm.startColor = new ParticleSystem.MinMaxGradient(new Color(0.78f, 0.86f, 0.95f, 0.32f), new Color(0.92f, 0.96f, 1f, 0.55f));
-            var nsh = _rainNear.shape;
-            nsh.enabled = true;
-            nsh.shapeType = ParticleSystemShapeType.Box;
-            nsh.scale = new Vector3(10f, 1f, 10f);
-            var nvel = _rainNear.velocityOverLifetime;
-            nvel.enabled = true;
-            nvel.space = ParticleSystemSimulationSpace.World;
-            nvel.x = new ParticleSystem.MinMaxCurve(1.2f, 2.6f);
-            nvel.y = new ParticleSystem.MinMaxCurve(-21f, -17f);
-            nvel.z = new ParticleSystem.MinMaxCurve(-0.3f, 0.3f);
-            var ncol = _rainNear.collision;
-            ncol.enabled = true;
-            ncol.type = ParticleSystemCollisionType.World;
-            ncol.mode = ParticleSystemCollisionMode.Collision3D;
-            ncol.collidesWith = LR2.Core.LR2Layers.EnvironmentMask;
-            ncol.lifetimeLoss = 1f;
-            ncol.radiusScale = 0.04f;
+            var nem = _rainNear.emission; nem.enabled = false;
             var npsr = nGo.GetComponent<ParticleSystemRenderer>();
             npsr.renderMode = ParticleSystemRenderMode.Stretch;
             npsr.velocityScale = 0.034f;
@@ -609,16 +644,9 @@ namespace LR2.World
             }
         }
 
-        private void UpdateGroundSplashesAndVisor(float rainAmount)
+        private void UpdateGroundSplashesAndVisor(float rainAmount, Camera cam)
         {
-            if (rain != null)
-            {
-                var vel = rain.velocityOverLifetime;
-                vel.x = new ParticleSystem.MinMaxCurve(Wind * 3.8f - 0.8f, Wind * 3.8f + 1.1f);
-            }
-
             if (rainAmount <= 0.04f || _splashBurstPS == null || _puddleRipplePS == null) return;
-            var cam = ActiveViewCamera();
             if (cam == null) return;
 
             // Emit real ground crown splashes & concentric water ripples strictly on outdoor surfaces (still visible out windows/doors when indoors)
@@ -1044,7 +1072,8 @@ namespace LR2.World
             _rainSource.spatialBlend = 0f;
             _rainSource.volume = 0f;
             _rainSource.Play();
-            go.AddComponent<AudioLowPassFilter>().cutoffFrequency = 7000f;
+            _rainLowPass = go.AddComponent<AudioLowPassFilter>();
+            _rainLowPass.cutoffFrequency = 7000f;
         }
     }
 }

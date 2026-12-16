@@ -23,6 +23,8 @@ namespace LR2.Game
         [SerializeField] private Renderer indicatorRenderer;
 
         private float _readyAt;
+        private Combat.Combatant _cachedLp;
+        private SoldierController _cachedLpSoldier;
         public bool IsReady => Time.time >= _readyAt;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -44,13 +46,18 @@ namespace LR2.Game
         private void Update()
         {
             bool ready = Time.time >= _readyAt;
-            if (indicator != null) indicator.enabled = ready;
-            if (indicatorRenderer != null) indicatorRenderer.enabled = ready;
+            if (indicator != null && indicator.enabled != ready) indicator.enabled = ready;
+            if (indicatorRenderer != null && indicatorRenderer.enabled != ready) indicatorRenderer.enabled = ready;
 
             if (ready)
             {
                 var lp = Combat.Combatant.FindLocalPlayer();
-                var soldier = lp != null ? lp.GetComponent<SoldierController>() : null;
+                if (lp != _cachedLp)
+                {
+                    _cachedLp = lp;
+                    _cachedLpSoldier = lp != null ? lp.GetComponent<SoldierController>() : null;
+                }
+                var soldier = _cachedLpSoldier;
                 bool pressed = (soldier != null && soldier.InteractTriggeredFrame)
                     || (soldier != null && soldier.InputSource == null && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame);
                 if (pressed && soldier != null && !soldier.IsDead && Vector3.Distance(soldier.transform.position, transform.position) <= 3.0f)

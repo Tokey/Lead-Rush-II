@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var LR = window.LR, h = LR.h, WEAP = (LR.data.weapons || []).slice();
-  var ORDER = ['WD_AK12', 'WD_AK74N', 'WD_Mk18', 'WD_FAL', 'WD_Mk23'], SER = ['s1', 's2', 's3', 's4', 's5'];
+  var ORDER = ['WD_AK12', 'WD_AK74N', 'WD_Mk18', 'WD_FAL', 'WD_SVD', 'WD_Mk23'], SER = ['s1', 's2', 's3', 's4', 's6', 's5'];
   WEAP.sort(function (a, b) { return ORDER.indexOf(a.id) - ORDER.indexOf(b.id); });
   function F(v, d) { return LR.fmt(v, d == null ? 2 : d); }
   function dmgAt(w, d) { for (var i = 0; i < w.steps.length; i++) if (d <= w.steps[i][0]) return w.steps[i][1]; return w.steps[w.steps.length - 1][1]; }
@@ -139,12 +139,12 @@
     var L = ctx.loop(function (dt) {
       if (!st.run) return;
       st.t += dt / st.slow;
-      if (st.t >= SPAN) { st.t = SPAN; st.run = false; L.pause(); btn.textContent = 'Race again'; }
+      if (st.t >= SPAN) { st.t = SPAN; st.run = false; L.pause(); btn.textContent = 'Restart'; }
       V.redraw();
     }, { auto: false });
-    var btn = ctx.button('Press the aim button', function () { st.t = 0; st.run = true; btn.textContent = 'Racing'; L.play(); }, 'go');
+    var btn = ctx.button('Start', function () { st.t = 0; st.run = true; btn.textContent = 'Running'; L.play(); }, 'go');
     ctx.seg({ label: 'Clock', options: [[1, 'Real time'], [5, '5 times slower'], [20, '20 times slower']], value: st.slow, on: function (v) { st.slow = v; } });
-    ctx.seg({ label: 'Timed', options: [['ads', 'Raising the sight'], ['s2f', 'Sprint to first shot']], value: st.key, on: function (v) { st.key = v; st.t = 0; st.run = false; btn.textContent = 'Press the aim button'; V.redraw(); } });
+    ctx.seg({ label: 'Timed', options: [['ads', 'Raising the sight'], ['s2f', 'Sprint to first shot']], value: st.key, on: function (v) { st.key = v; st.t = 0; st.run = false; btn.textContent = 'Start'; V.redraw(); } });
     ctx.table([{ label: 'Gun' }, { label: 'Sight raised (ms)', r: 1 }, { label: 'Sprint to first shot (ms)', r: 1 }], function () { return WEAP.map(function (w) { return [w.name, F(w.ads * 1000, 0), F(w.s2f * 1000, 0)]; }); });
   });
 
@@ -266,7 +266,7 @@
     }
     ctx.stage.appendChild(detail);
     var L = ctx.loop(function (dt) { if (!st.run) return; st.t += dt * 1.6; if (st.t > end() + 0.9) { st.run = false; L.pause(); } show(); }, { auto: false });
-    ctx.button('Play the sequence', function () { st.t = -1.2; st.run = true; L.play(); }, 'go');
+    ctx.button('Play', function () { st.t = -1.2; st.run = true; L.play(); }, 'go');
     ctx.seg({ label: 'Kind of kill', options: [[0, 'Body shot'], [1, 'Headshot']], value: 0, on: function (v) { st.head = !!v; show(); } });
     show();
   });
@@ -278,7 +278,7 @@
       '1': ['Rifle', 'Selects the primary weapon.'], '2': ['Pistol', 'Selects the MK23 sidearm.'], '3': ['Knife', '150 damage within 1.9 m.'], '4': ['Torch', 'A hand torch for dark corners.'],
       Tab: ['Scoreboard', 'Shown while held.'], Q: ['Lean left', 'Leans the body around a corner.'], W: ['Forward', 'Move forward.'], E: ['Lean right', 'Leans the body around a corner.'], R: ['Reload', 'Reloads the gun. A reload with rounds left ends sooner than a reload from empty.'], T: ['Chat', 'Type an order for the team bots (flank, hold, push, regroup), then Enter.'], I: ['Inspect', 'Raises the weapon into the inspect pose. In that pose 1 changes the barrel attachment, 2 the grip and 3 the sight.'],
       Shift: ['Sprint', 'Held, or a toggle if set so in the settings.'], A: ['Left', 'Strafe left.'], S: ['Back', 'Move backward.'], D: ['Right', 'Strafe right.'], F: ['Interact', 'Takes ammunition and armour at an ammo crate within 3.0 m.'], G: ['Grenade', 'Throws a frag grenade with a fuse of 2.8 s.'], L: ['Laser', 'Switches the weapon laser on or off.'],
-      Ctrl: ['Crouch', 'Same as C.'], Z: ['Prone', 'Lies down or gets up.'], X: ['Hold crouch, slide', 'Held: crouch. Pressed twice while running: slide.'], C: ['Crouch', 'Toggles crouching.'], V: ['Next sight', 'While aiming: switches to the next sight on the gun. In spectator view: changes the camera.'], B: ['Fire mode', 'Switches between automatic and single fire.'], Space: ['Jump', 'Jump, climb over an obstacle, or stand up.'],
+      Ctrl: ['Crouch', 'Same as C.'], Z: ['Prone', 'Lies down or gets up.'], X: ['Hold crouch, slide', 'Hold to crouch; press twice while running to slide.'], C: ['Crouch', 'Toggles crouching.'], V: ['Next sight', 'Switches to the next sight while aiming, or changes the camera in spectator view.'], B: ['Fire mode', 'Switches between automatic and single fire.'], Space: ['Jump', 'Jump, climb over an obstacle, or stand up.'],
       'Left mouse': ['Fire', 'Fires the weapon.'], 'Right mouse': ['Aim', 'Raises the sight (ADS).'], Wheel: ['Swap weapon', 'Switches between the carried weapons.'], Mouse: ['Look', 'Turns the view. Sensitivity 0.1 to 5.0, with its own factor while aiming.']
     };
     var ROWS = [['Esc', 'F3', '1', '2', '3', '4'], ['Tab', 'Q', 'W', 'E', 'R', 'T', 'I'], ['Shift', 'A', 'S', 'D', 'F', 'G', 'L'], ['Ctrl', 'Z', 'X', 'C', 'V', 'B', 'Space'], ['Mouse', 'Left mouse', 'Right mouse', 'Wheel']];

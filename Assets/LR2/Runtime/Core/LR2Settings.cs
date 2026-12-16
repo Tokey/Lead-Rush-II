@@ -64,6 +64,10 @@ namespace LR2.Core
         public static bool RtSunShadows { get => GetB("v13.RtSunShadows", true); set => SetB("v13.RtSunShadows", value); }
         /// <summary>B213: scale on the HDRI sky's lux (1 = the sky-to-sun ratio measured from the HDRI).</summary>
         public static float SkyBrightness { get => GetF("v13.SkyBrightness", 1f); set => SetF("v13.SkyBrightness", Mathf.Clamp(value, 0.25f, 3f)); }
+        /// <summary>B238: strength of the runtime colour grade and lens layer (LR2LookDirector), 0 = off, 1 = full. Command line: -lr2NoLook, -lr2Look.</summary>
+        public static float LookStrength { get => Mathf.Clamp01(GetF("v14.LookStrength", 1f)); set => SetF("v14.LookStrength", Mathf.Clamp01(value)); }
+        /// <summary>B244: the extra flag zone visuals (cloth flag, progress ring, timer ring, world marker).</summary>
+        public static bool FlagVisuals { get => GetB("v14.FlagVisuals", true); set => SetB("v14.FlagVisuals", value); }
         public static bool VSync { get => GetB("VSync", false); set => SetB("VSync", value); }
         public static int FrameRateLimit { get => GetI("FpsLimit", 0); set => SetI("FpsLimit", Mathf.Max(0, value)); }
         public static bool ShowFps { get => GetB("ShowFps", false); set => SetB("ShowFps", value); }
@@ -151,6 +155,8 @@ namespace LR2.Core
         /// <summary>Bodycam camera motion (head bob, inertia sway, handheld shake). On by default (user asked for visible bodycam motion);
         /// new v3 key so an old saved 0 from the v2 default doesn't keep it off.</summary>
         public static float BodycamMotion { get => GetF("v3.BodycamMotion", 1f); set => SetF("v3.BodycamMotion", Mathf.Clamp(value, 0f, 1.5f)); }
+        /// <summary>B243: strength of the HUD reaction motion (LR2.UI.HudLife): ammo kick, bar ghost, kill feed slide, crosshair kick, turn lag. 0 = off (reduce motion), 1 = full. Default 1.</summary>
+        public static float HudMotion { get => GetF("v14.HudMotion", 1f); set => SetF("v14.HudMotion", Mathf.Clamp01(value)); }
         public static string PlayerName { get => PlayerPrefs.GetString(Prefix + "PlayerName", "Operator"); set { PlayerPrefs.SetString(Prefix + "PlayerName", value); Notify(); } }
 
         /// <summary>Pushes engine-level settings (quality, vsync, frame cap, master volume).</summary>
@@ -198,8 +204,8 @@ namespace LR2.Core
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
-                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
-                         "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion" })
+                         "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
+                         "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;

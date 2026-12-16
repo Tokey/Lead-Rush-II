@@ -27,6 +27,11 @@ namespace LR2.Audio
         [SerializeField, Range(0f, 1f)] private float momentumCeiling = 0.38f;
         [SerializeField, Range(0f, 1f)] private float outcomeCeiling = 0.56f;
 
+        [Header("Dynamic conductor (B211)")]
+        [Tooltip("Master switch for the player-driven arrangement (entry points, dropouts, rest, accents, filter, width, ducking). Off = the B136o behaviour.")]
+        [SerializeField] private bool dynamicMusic = true;
+        [SerializeField] private LR2MusicDynamics dynamics = new LR2MusicDynamics();
+
         private AudioSource _menuSrc;
         private AudioSource _calmSrc;
         private AudioSource _tensionSrc;
@@ -53,6 +58,10 @@ namespace LR2.Audio
         private float _nextProximityScan;
         private float _proximityFloor;
         private Combatant _player;
+        private LR2MusicConductor _conductor;
+        private LR2MusicStemDeck[] _decks;
+        private LR2.Characters.SoldierController _playerSoldier;
+        private LR2.Combat.Combatant _soldierLookedFor;
 
         /// <summary>Current smoothed combat intensity 0..1.</summary>
         public float Intensity => _intensity;
@@ -61,6 +70,14 @@ namespace LR2.Audio
         public bool IsMenuMode => _isMenuScene;
         public string ActiveMapTheme { get; private set; } = "Default";
         public float MatchProgress { get; private set; }
+        /// <summary>True while the B211 conductor drives the stems (gameplay scene, stems fit the 16 s grid).</summary>
+        public bool DynamicActive => _conductor != null && _conductor.Active;
+        public LR2MusicState DynamicState => DynamicActive ? _conductor.State : LR2MusicState.Calm;
+        /// <summary>Player intensity 0..1 from real events (shots, hits, kills, near misses, sprint, floors).</summary>
+        public float PlayerIntensity => DynamicActive ? _conductor.Intensity : _intensity;
+        public int MusicSection => DynamicActive ? _conductor.Section : 0;
+        public LR2MusicConductor Conductor => _conductor;
+        public string DynamicsDebug => _conductor != null ? _conductor.DebugLine : "off";
         public float OverdriveWeight { get; private set; }
         public string LastOutcomePlayed { get; private set; } = "None";
         public bool HasMenuClip => _menuClip != null;
@@ -104,6 +121,7 @@ namespace LR2.Audio
                 if (_outcomeSrc != null) list.Add(_outcomeSrc);
                 if (_drumrollSrc != null) list.Add(_drumrollSrc);
                 if (_brassSurgeSrc != null) list.Add(_brassSurgeSrc);
+                if (_conductor != null) _conductor.AppendSources(list);
                 return list.ToArray();
             }
         }
@@ -166,6 +184,8 @@ namespace LR2.Audio
             GameEvents.Hit += OnHit;
             GameEvents.Killed += OnKilled;
             GameEvents.Noise += OnNoise;
+            GameEvents.NearMiss += OnNearMiss;
+            GameEvents.ScoreAwarded += OnScoreAwarded;
 
             ConfigureForScene(SceneManager.GetActiveScene().name);
         }
@@ -178,6 +198,11 @@ namespace LR2.Audio
             GameEvents.Hit -= OnHit;
             GameEvents.Killed -= OnKilled;
             GameEvents.Noise -= OnNoise;
+            GameEvents.NearMiss -= OnNearMiss;
+            GameEvents.ScoreAwarded -= OnScoreAwarded;
+            if (_conductor != null) _conductor.Dispose();
+            if (_drumrollClip != null) Destroy(_drumrollClip);
+            if (_brassSurgeClip != null) Destroy(_brassSurgeClip);
         }
 
         private void LoadSharedClips()
@@ -188,7 +213,24 @@ namespace LR2.Audio
             _loseMomentumClip = Resources.Load<AudioClip>("LR2/Music/Music_Momentum_Losing");
             _winClip = Resources.Load<AudioClip>("LR2/Music/Music_MatchWin");
             _loseClip = Resources.Load<AudioClip>("LR2/Music/Music_MatchLose");
+            Preload(_overdriveClip);
+            Preload(_winMomentumClip);
+            Preload(_loseMomentumClip);
             LoadMapStems("Default");
+        }
+
+        /// <summary>
+        /// The stems are imported with preloadAudioData off, so their samples are decoded at the first play. A scheduled
+        /// start with a start offset needs them decoded before: otherwise the stems can start at different moments.
+        /// </summary>
+        private static void Preload(AudioClip clip)
+        {
+            if (clip != null && clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+        }
+
+        private static bool Ready(AudioClip clip)
+        {
+            return clip == null || clip.loadState == AudioDataLoadState.Loaded;
         }
 
         private static string ResolveMapTheme(string sceneName)
@@ -217,10 +259,14 @@ namespace LR2.Audio
             _calmClip = LoadStem("Calm");
             _tensionClip = LoadStem("Tension");
             _combatClip = LoadStem("Combat");
+            Preload(_calmClip);
+            Preload(_tensionClip);
+            Preload(_combatClip);
 
             if (_calmSrc != null) _calmSrc.clip = _calmClip;
             if (_tensionSrc != null) _tensionSrc.clip = _tensionClip;
             if (_combatSrc != null) _combatSrc.clip = _combatClip;
+            SyncDeckClips();
         }
 
         private AudioSource CreateMusicSource(string srcName, out AudioLowPassFilter lpf)
@@ -262,6 +308,7 @@ namespace LR2.Audio
             _overdriveSrc.clip = _overdriveClip;
             _winMomentumSrc.clip = _winMomentumClip;
             _loseMomentumSrc.clip = _loseMomentumClip;
+            BuildConductor();
 
             _outcomeSrc = CreateMusicSource("Music_MatchOutcome", out _);
             _outcomeSrc.loop = false;
@@ -279,6 +326,78 @@ namespace LR2.Audio
             if (brassLpf != null) { brassLpf.enabled = true; brassLpf.cutoffFrequency = 950f; }
             _brassSurgeClip = BuildWarBrassSurgeClip();
             _brassSurgeSrc.clip = _brassSurgeClip;
+        }
+
+        /// <summary>B211: second source per stem (for sample-accurate jumps), accent sources, the conductor.</summary>
+        private void BuildConductor()
+        {
+            if (!dynamicMusic || _conductor != null) return;
+            var srcs = new[] { _calmSrc, _tensionSrc, _combatSrc, _overdriveSrc, _winMomentumSrc, _loseMomentumSrc };
+            var lpfs = new[] { _calmLpf, _tensionLpf, _combatLpf, _overdriveLpf, _winMomLpf, _loseMomLpf };
+            var names = new[] { "Calm", "Tension", "Combat", "Overdrive", "MomentumWinning", "MomentumLosing" };
+            _decks = new LR2MusicStemDeck[srcs.Length];
+            for (int i = 0; i < srcs.Length; i++)
+            {
+                var b = CreateMusicSource("Stem_" + names[i] + "_B", out var lpfB);
+                b.clip = srcs[i].clip;
+                _decks[i] = new LR2MusicStemDeck(srcs[i], lpfs[i], b, lpfB);
+                // The low-pass filter and the stereo width are effects on the source, and AudioSource.bypassEffects skips
+                // "effects applied from filter components". With it on (as CreateMusicSource sets it) the conductor's
+                // filter moves could not be heard. Listener effects and reverb zones stay bypassed. The QA check
+                // Music.SourcePriority accepts this for sources that carry LR2MusicWidth.
+                srcs[i].bypassEffects = false;
+                b.bypassEffects = false;
+                srcs[i].gameObject.AddComponent<LR2MusicWidth>();   // always added; width 1 costs nothing
+                b.gameObject.AddComponent<LR2MusicWidth>();
+            }
+            var fills = new AudioSource[4];
+            for (int i = 0; i < fills.Length; i++)
+            {
+                fills[i] = CreateMusicSource("Music_Accent" + i, out _);
+                fills[i].loop = false;
+                fills[i].priority = 9;
+            }
+            _conductor = new LR2MusicConductor(dynamics, _decks, fills);
+            _conductor.SetTheme(ActiveMapTheme);
+        }
+
+        private void StopAllDecks()
+        {
+            if (_decks == null) return;
+            for (int i = 0; i < _decks.Length; i++)
+                if (_decks[i] != null) _decks[i].Stop();
+        }
+
+        private void SyncDeckClips()
+        {
+            if (_conductor != null) _conductor.SetTheme(ActiveMapTheme);
+            if (_decks == null) return;
+            for (int i = 0; i < _decks.Length; i++)
+                if (_decks[i] != null) _decks[i].SetClip(_decks[i].A.clip);
+        }
+
+        /// <summary>Plays a one-shot cue on the next 'gridStep' second line of the music (8th = 0.25, beat = 0.5) when the conductor runs, at once otherwise.</summary>
+        private void PlayCue(AudioSource src, AudioClip clip, double gridStep)
+        {
+            if (src == null || clip == null) return;
+            if (_conductor != null && _conductor.Active)
+            {
+                src.clip = clip;
+                src.PlayScheduled(_conductor.NextGridDsp(gridStep));
+            }
+            else src.PlayOneShot(clip);
+        }
+
+        private void OnNearMiss(NearMissEvent e)
+        {
+            if (_isMenuScene || _outcomeTriggered || _conductor == null || e.listener == null || !e.listener.IsLocalPlayer) return;
+            _conductor.OnNearMiss(e.distance);
+        }
+
+        private void OnScoreAwarded(ScoreEvent e)
+        {
+            if (_isMenuScene || _outcomeTriggered || _conductor == null || e.combatant == null || !e.combatant.IsLocalPlayer || string.IsNullOrEmpty(e.reason)) return;
+            if (e.reason.IndexOf("TOWER", System.StringComparison.OrdinalIgnoreCase) >= 0) _conductor.OnObjective();
         }
 
         private static AudioClip BuildWarBrassSurgeClip()
@@ -344,6 +463,8 @@ namespace LR2.Audio
         private void ConfigureForScene(string sceneName)
         {
             _player = null;
+            _playerSoldier = null;
+            _soldierLookedFor = null;
             _intensity = 0.04f;
             _targetIntensity = 0.05f;
             _combatHoldUntil = 0f;
@@ -359,12 +480,16 @@ namespace LR2.Audio
             if (_isMenuScene)
             {
                 ActiveMapTheme = "Menu";
+                if (_conductor != null) _conductor.Stop();
+                StopAllDecks();
                 StopStem(_calmSrc);
                 StopStem(_tensionSrc);
                 StopStem(_combatSrc);
                 StopStem(_overdriveSrc);
                 StopStem(_winMomentumSrc);
                 StopStem(_loseMomentumSrc);
+                StopStem(_drumrollSrc);
+                StopStem(_brassSurgeSrc);
                 if (_menuSrc != null && _menuClip != null && !_menuSrc.isPlaying) _menuSrc.Play();
             }
             else
@@ -385,7 +510,11 @@ namespace LR2.Audio
             StopStem(_winMomentumSrc);
             StopStem(_loseMomentumSrc);
 
-            double dspStart = AudioSettings.dspTime + 0.06;
+            StopAllDecks();   // also the B twins and anything the last match left scheduled
+            bool stemsReady = Ready(_calmClip) && Ready(_tensionClip) && Ready(_combatClip) && Ready(_overdriveClip) &&
+                              Ready(_winMomentumClip) && Ready(_loseMomentumClip);
+            double dspStart = AudioSettings.dspTime + (stemsReady ? 0.10 : 0.25);
+            if (_conductor != null && stemsReady && _conductor.BeginMatch(dspStart)) return;
             if (_calmClip != null) _calmSrc.PlayScheduled(dspStart);
             if (_tensionClip != null) _tensionSrc.PlayScheduled(dspStart);
             if (_combatClip != null) _combatSrc.PlayScheduled(dspStart);
@@ -411,6 +540,7 @@ namespace LR2.Audio
             _proximityFloor = 0f;
             OverdriveWeight = 0f;
             WinningMomentumWeight = 0f;
+            if (_conductor != null) _conductor.ResetToCalm();
             LosingMomentumWeight = 0f;
             MatchProgress = 0f;
         }
@@ -429,7 +559,7 @@ namespace LR2.Audio
                 _nextDrumrollAt = Time.unscaledTime + 4.5f;
                 LastDrumrollTime = Time.unscaledTime;
                 _drumrollSrc.volume = combatCeiling * LR2Settings.MusicVolume * 0.72f;
-                _drumrollSrc.PlayOneShot(_drumrollClip);
+                PlayCue(_drumrollSrc, _drumrollClip, 0.25);
             }
             if (_brassSurgeSrc != null && _brassSurgeClip != null && Time.unscaledTime >= _nextBrassSurgeAt &&
                 ((_targetIntensity >= 0.72f && prevTarget < 0.65f) || impulse >= 0.48f))
@@ -437,50 +567,72 @@ namespace LR2.Audio
                 _nextBrassSurgeAt = Time.unscaledTime + 10.0f;
                 LastBrassSurgeTime = Time.unscaledTime;
                 _brassSurgeSrc.volume = combatCeiling * LR2Settings.MusicVolume * 0.62f;
-                _brassSurgeSrc.PlayOneShot(_brassSurgeClip);
+                PlayCue(_brassSurgeSrc, _brassSurgeClip, 0.5);
             }
         }
 
         private void OnShotFired(ShotEvent e)
         {
-            if (_isMenuScene || e.shooter == null) return;
+            if (_isMenuScene || _outcomeTriggered || e.shooter == null) return;
             BindPlayer();
             if (_player == null) return;
             if (e.shooter == _player)
             {
                 NotifyCombatEvent(0.56f, 3.6f);
+                if (_conductor != null) _conductor.OnPlayerShot();
                 return;
             }
             float d = Vector3.Distance(_player.Position, e.origin);
-            if (d < 30f) NotifyCombatEvent(Mathf.Lerp(0.45f, 0.18f, d / 30f), 3.0f);
+            if (d < 30f)
+            {
+                NotifyCombatEvent(Mathf.Lerp(0.45f, 0.18f, d / 30f), 3.0f);
+                if (_conductor != null) _conductor.OnNearbyShot(d / 30f);
+            }
         }
 
         private void OnHit(HitEvent e)
         {
-            if (_isMenuScene) return;
+            if (_isMenuScene || _outcomeTriggered) return;
             BindPlayer();
             if (_player == null) return;
             if (e.victim == _player)
+            {
                 NotifyCombatEvent(e.damage >= 28f ? 0.58f : 0.40f, 3.8f);
+                if (_conductor != null) _conductor.OnHitTaken(e.damage);
+            }
             else if (e.attacker == _player && e.victim != _player)
+            {
                 NotifyCombatEvent(e.killed ? 0.62f : 0.36f, 3.4f);
+                if (_conductor != null) _conductor.OnHitDealt(e.killed);
+            }
         }
 
         private void OnKilled(KillEvent e)
         {
-            if (_isMenuScene) return;
+            if (_isMenuScene || _outcomeTriggered) return;
             BindPlayer();
             if (_player == null) return;
-            if (e.killer == _player) NotifyCombatEvent(0.50f, 3.2f);
-            else if (e.victim == _player) _targetIntensity = Mathf.Min(_targetIntensity, 0.28f);
+            if (e.killer == _player)
+            {
+                NotifyCombatEvent(0.50f, 3.2f);
+                if (_conductor != null) _conductor.OnPlayerKill();
+            }
+            else if (e.victim == _player)
+            {
+                _targetIntensity = Mathf.Min(_targetIntensity, 0.28f);
+                if (_conductor != null) _conductor.OnPlayerDied();
+            }
         }
 
         private void OnNoise(NoiseEvent e)
         {
-            if (_isMenuScene || e.type != NoiseType.Explosion) return;
+            if (_isMenuScene || _outcomeTriggered || e.type != NoiseType.Explosion) return;
             BindPlayer();
             if (_player != null && Vector3.Distance(_player.Position, e.position) < 25f)
+            {
                 NotifyCombatEvent(0.42f, 3.2f);
+                if (_conductor != null) _conductor.OnExplosion();
+            }
         }
 
         private void BindPlayer()
@@ -520,6 +672,10 @@ namespace LR2.Audio
         private void TriggerOutcomeStinger(MatchManager mm, float userMusic)
         {
             _outcomeTriggered = true;
+            // the last kill may have scheduled a fill, a drum roll or a jump for the next beat: not over the win or lose music
+            if (_conductor != null) _conductor.CancelScheduled();
+            StopStem(_drumrollSrc);
+            StopStem(_brassSurgeSrc);
             bool won = mm != null && (mm.LocalPlayerWon || mm.IsDraw);
             LastOutcomePlayed = won ? "Win" : "Lose";
             AudioClip clip = won ? _winClip : _loseClip;
@@ -587,13 +743,34 @@ namespace LR2.Audio
                 _targetIntensity = Mathf.Max(_targetIntensity, baseFloor);
 
             // Mild cap very early in the match so opening traversal feels calm before battle peaks
-            float earlyCap = Mathf.Lerp(0.56f, 1.0f, Mathf.SmoothStep(0.05f, 0.35f, MatchProgress));
+            float earlyCap = Mathf.Lerp(0.56f, 1.0f, Ease(0.05f, 0.35f, MatchProgress));
             float clampedTarget = Mathf.Min(_targetIntensity, earlyCap);
 
             float rate = clampedTarget > _intensity ? 2.40f : 0.22f;
             _intensity = Mathf.MoveTowards(_intensity, clampedTarget, dt * rate);
+            bool dyn = _conductor != null && _conductor.Active && !ended;
+            if (dyn)
+            {
+                if (_playerSoldier == null && _player != null && _player != _soldierLookedFor)
+                {
+                    _soldierLookedFor = _player;   // one lookup per player object, also when it has no SoldierController
+                    _playerSoldier = _player.GetComponentInParent<LR2.Characters.SoldierController>();
+                }
+                bool alive = _player != null && _player.IsAlive;
+                float hp01 = _player != null && _player.Health != null ? _player.Health.Normalized : 1f;
+                bool sprinting = alive && _playerSoldier != null && _playerSoldier.IsSprinting;
+                float timeLeft = mm != null && mm.Settings != null && mm.Settings.timeLimitSeconds > 45f ? mm.TimeRemaining : 999f;
+                float tight = 0f;
+                if (playingMatch && mm != null && _player != null && mm.State == MatchState.Playing)
+                {
+                    if (MatchProgress > 0.6f && mm.ScoreLimit > 2 && Mathf.Abs(mm.GetDisplayScore(_player) - mm.GetBestOpponentScore(_player)) <= 2) tight += 0.10f;
+                    if (timeLeft < 30f) tight += 0.14f;
+                }
+                _conductor.Tick(dt, baseFloor + tight, earlyCap, MatchProgress, losing, mm != null && mm.IsSuddenDeath, timeLeft, sprinting, alive, hp01);
+                _intensity = _conductor.Intensity;
+            }
 
-            float targetOverdrive = ended ? 0f : Mathf.SmoothStep(0.60f, 0.96f, Mathf.Max(MatchProgress, _intensity * 0.85f));
+            float targetOverdrive = ended ? 0f : Ease(0.60f, 0.96f, Mathf.Max(MatchProgress, _intensity * 0.85f));
             if (mm != null && mm.IsSuddenDeath && !ended) targetOverdrive = Mathf.Max(targetOverdrive, 0.90f);
             OverdriveWeight = Mathf.MoveTowards(OverdriveWeight, targetOverdrive, dt * 0.45f);
 
@@ -604,7 +781,7 @@ namespace LR2.Audio
                 int diff = mm.GetDisplayScore(_player) - mm.GetBestOpponentScore(_player);
                 leadStrength = Mathf.Clamp(Mathf.Abs(diff) / Mathf.Max(2f, mm.ScoreLimit * 0.28f), 0.35f, 1.0f);
             }
-            float momCurve = Mathf.SmoothStep(0.42f, 0.88f, MatchProgress) * leadStrength;
+            float momCurve = Ease(0.42f, 0.88f, MatchProgress) * leadStrength;
             float targetWinMom = (!ended && winning) ? momCurve : 0f;
             float targetLoseMom = (!ended && losing && !winning) ? momCurve : 0f;
             WinningMomentumWeight = Mathf.MoveTowards(WinningMomentumWeight, targetWinMom, dt * 0.38f);
@@ -631,23 +808,25 @@ namespace LR2.Audio
             else
             {
                 gCalm = calmCeiling * Mathf.Lerp(0.95f, 0.55f, MatchProgress) * master;
-                gTension = tensionCeiling * Mathf.SmoothStep(0.08f, 0.92f, Mathf.Max(_intensity, MatchProgress * 0.75f)) * master * momDuck;
-                gCombat = combatCeiling * Mathf.SmoothStep(0.24f, 0.98f, Mathf.Max(_intensity, MatchProgress * 0.82f)) * master;
+                gTension = tensionCeiling * Ease(0.08f, 0.92f, Mathf.Max(_intensity, MatchProgress * 0.75f)) * master * momDuck;
+                gCombat = combatCeiling * Ease(0.24f, 0.98f, Mathf.Max(_intensity, MatchProgress * 0.82f)) * master;
                 gOverdrive = overdriveCeiling * OverdriveWeight * master * momDuck;
                 gWinMom = momentumCeiling * WinningMomentumWeight * master;
                 gLoseMom = momentumCeiling * LosingMomentumWeight * master;
             }
 
+            if (dyn) _conductor.ApplyMix(master, ref gCalm, ref gTension, ref gCombat, ref gOverdrive, ref gWinMom, ref gLoseMom);
             if (_calmSrc != null) _calmSrc.volume = gCalm;
             if (_tensionSrc != null) _tensionSrc.volume = gTension;
             if (_combatSrc != null) _combatSrc.volume = gCombat;
             if (_overdriveSrc != null) _overdriveSrc.volume = gOverdrive;
             if (_winMomentumSrc != null) _winMomentumSrc.volume = gWinMom;
             if (_loseMomentumSrc != null) _loseMomentumSrc.volume = gLoseMom;
+            if (_conductor != null && _conductor.Active) _conductor.MirrorVolumes();
 
             // Subtle progressive energy lift into climax while keeping stems sample-locked
             float pitchLift = 1f + OverdriveWeight * (winning ? 0.030f : losing ? 0.016f : 0.024f);
-            if (ended) pitchLift = 1f;
+            if (ended || (_conductor != null && _conductor.Active)) pitchLift = 1f;
             if (_calmSrc != null) _calmSrc.pitch = pitchLift;
             if (_tensionSrc != null) _tensionSrc.pitch = pitchLift;
             if (_combatSrc != null) _combatSrc.pitch = pitchLift;
@@ -655,6 +834,7 @@ namespace LR2.Audio
             if (_winMomentumSrc != null) _winMomentumSrc.pitch = pitchLift;
             if (_loseMomentumSrc != null) _loseMomentumSrc.pitch = pitchLift;
 
+            if (_conductor != null && _conductor.Active) return;
             float cutoffCalm = Mathf.Lerp(10000f, 20000f, Mathf.Max(_intensity, MatchProgress));
             float cutoffTension = Mathf.Lerp(12000f, 22000f, Mathf.Max(_intensity, MatchProgress));
             float cutoffCombat = Mathf.Lerp(15000f, 22000f, Mathf.Max(_intensity, MatchProgress));
@@ -664,6 +844,15 @@ namespace LR2.Audio
             if (_overdriveLpf != null) _overdriveLpf.cutoffFrequency = Mathf.Lerp(14000f, 22000f, OverdriveWeight);
             if (_winMomLpf != null) _winMomLpf.cutoffFrequency = Mathf.Lerp(12000f, 22000f, WinningMomentumWeight);
             if (_loseMomLpf != null) _loseMomLpf.cutoffFrequency = Mathf.Lerp(8000f, 16000f, LosingMomentumWeight);
+        }
+
+        /// <summary>0 up to <paramref name="from"/>, 1 from <paramref name="to"/> on, eased between them. Mathf.SmoothStep does not do
+        /// this: it eases from the first value to the second over t = 0..1, so it returned 0.24 to 0.98 for a layer that should
+        /// have been silent in a quiet moment, and 0.05 to 0.35 for the early cap, which therefore never opened past 71 % (12-15).</summary>
+        private static float Ease(float from, float to, float x)
+        {
+            float t = Mathf.Clamp01((x - from) / (to - from));
+            return t * t * (3f - 2f * t);
         }
 
         private void UpdateProximityFloor()

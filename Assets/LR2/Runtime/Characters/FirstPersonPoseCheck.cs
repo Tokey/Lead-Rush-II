@@ -62,6 +62,7 @@ namespace LR2.Characters
                     if (w.Contains("12")) LR2.Game.LR2Session.SelectedPrimaryWeapon = 1;
                     else if (w.Contains("74")) LR2.Game.LR2Session.SelectedPrimaryWeapon = 2;
                     else if (w.Contains("fal")) LR2.Game.LR2Session.SelectedPrimaryWeapon = 3;
+                    else if (w.Contains("svd")) LR2.Game.LR2Session.SelectedPrimaryWeapon = 4;
                     else LR2.Game.LR2Session.SelectedPrimaryWeapon = 0;
                 }
             }

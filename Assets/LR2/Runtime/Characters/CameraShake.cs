@@ -60,6 +60,9 @@ namespace LR2.Characters
         private float _trauma;
         private Vector3 _jolt, _joltVel; // degrees (pitch, yaw, roll)
         private SoldierController _local;
+        private Combatant _localCombatant;
+        private Combatant _specTarget;
+        private SoldierController _specSoldier;
         private float _nextFind;
         private float _prevY, _prevVy;
         private bool _havePrevY;
@@ -149,10 +152,16 @@ namespace LR2.Characters
         private bool ResolveActiveViewer(out SoldierController soldier, out Camera cam)
         {
             var spec = LR2.Game.SpectatorCamera.Instance;
-            if (spec != null && spec.CurrentView == LR2.Game.SpectatorCamera.ViewMode.Eye &&
-                LR2.Game.SpectatorCamera.Target != null && !LR2.World.KillcamDirector.IsPlaying)
+            var specTarget = spec != null && spec.CurrentView == LR2.Game.SpectatorCamera.ViewMode.Eye && !LR2.World.KillcamDirector.IsPlaying
+                ? LR2.Game.SpectatorCamera.Target : null;
+            if (specTarget != null)
             {
-                soldier = LR2.Game.SpectatorCamera.Target.GetComponent<SoldierController>();
+                if (specTarget != _specTarget)
+                {
+                    _specTarget = specTarget;
+                    _specSoldier = specTarget.GetComponent<SoldierController>();
+                }
+                soldier = _specSoldier;
                 cam = spec.Cam;
             }
             else
@@ -240,8 +249,16 @@ namespace LR2.Characters
             _local = null;
             if (Time.unscaledTime < _nextFind) return null;
             _nextFind = Time.unscaledTime + 0.5f;
-            foreach (var s in FindObjectsByType<SoldierController>())
-                if (s != null && s.IsLocalPlayer) { _local = s; _havePrevY = false; break; }
+            var lc = Combatant.FindLocalPlayer();
+            if (lc != null)
+            {
+                if (lc != _localCombatant || _local == null)
+                {
+                    _localCombatant = lc;
+                    _local = lc.GetComponent<SoldierController>();
+                }
+                if (_local != null) _havePrevY = false;
+            }
             return _local;
         }
 

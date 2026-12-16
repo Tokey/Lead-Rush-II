@@ -66,6 +66,7 @@ namespace LR2.UI
         private Vector3 _lastHitWorld;
         private bool _hasWorldPoint;
         private string _lastZoneText = "";
+        private bool _settled;
 
         private struct DamagePopup
         {
@@ -326,10 +327,12 @@ namespace LR2.UI
                 _dmgPopups[i] = new DamagePopup { rt = prt, tmp = ptmp, startTime = -10f };
             }
             if (!_isReplayOverlay && Instance == null) Instance = this;
+            _settled = false;
         }
 
         private void OnEnable()
         {
+            _settled = false;
             if (!_isReplayOverlay)
             {
                 Instance = this;
@@ -389,6 +392,7 @@ namespace LR2.UI
 
         private void TriggerFeedback(bool head, bool killed, Vector3 worldPoint, HitZone zone = HitZone.Generic, bool armorHit = false, bool armorBroke = false, float damage = 0f, bool spawnShieldBlocked = false)
         {
+            _settled = false;
             float now = Time.unscaledTime;
             _streak = now - _hitTime < 0.28f ? Mathf.Min(_streak + 1, 7) : 0;
             _hitTime = now;
@@ -533,6 +537,7 @@ namespace LR2.UI
 
         private void Update()
         {
+            if (_settled) return;
             if (_arms == null || _arms.Length < 4 || _arms[0] == null || _skullRT == null || _skull == null || _skullRim == null)
                 return;
 
@@ -791,14 +796,17 @@ namespace LR2.UI
                 zc.a = za * (isMinimal ? 0.85f : 0.96f);
                 _zoneLabel.color = zc;
             }
+            Camera sharedCam = null;
+            bool pipActive = false;
             if (_hitPip != null && _hitPipRT != null)
             {
                 float pt = now - _pipTime;
                 float pa = _hasWorldPoint ? Mathf.Clamp01(1f - pt / 0.36f) : 0f;
-                Camera cam = Camera.main;
-                if (pa > 0.01f && cam != null)
+                pipActive = pa > 0.01f;
+                if (pipActive) sharedCam = LR2Math.CachedMainCamera();
+                if (pipActive && sharedCam != null)
                 {
-                    Vector3 vp = cam.WorldToViewportPoint(_lastHitWorld);
+                    Vector3 vp = sharedCam.WorldToViewportPoint(_lastHitWorld);
                     if (vp.z > 0.2f && vp.x >= 0.02f && vp.x <= 0.98f && vp.y >= 0.02f && vp.y <= 0.98f)
                     {
                         var canvasRT = _root.parent as RectTransform;
@@ -810,13 +818,13 @@ namespace LR2.UI
                         pc.a = pa * 0.95f;
                         _hitPip.color = pc;
                     }
-                    else _hitPip.color = new Color(_color.r, _color.g, _color.b, 0f);
+                    else if (_hitPip.color.a > 0f) _hitPip.color = new Color(_color.r, _color.g, _color.b, 0f);
                 }
-                else _hitPip.color = new Color(_color.r, _color.g, _color.b, 0f);
+                else if (_hitPip.color.a > 0f) _hitPip.color = new Color(_color.r, _color.g, _color.b, 0f);
             }
 
             int activePopups = 0;
-            Camera dmgCam = Camera.main;
+            bool anyPopupTimedActive = false;
             var dmgCanvasRT = _root.parent as RectTransform;
             Vector2 dmgCanvasSize = dmgCanvasRT != null ? dmgCanvasRT.rect.size : (_root.rect.size.sqrMagnitude > 1f ? _root.rect.size : new Vector2(1920f, 1080f));
             for (int i = 0; i < DamagePopupPoolSize; i++)
@@ -824,15 +832,22 @@ namespace LR2.UI
                 var popItem = _dmgPopups[i];
                 if (popItem.tmp == null || popItem.rt == null) continue;
                 float pt = now - popItem.startTime;
-                if (pt < 0f || pt >= popItem.duration || dmgCam == null)
+                if (pt < 0f || pt >= popItem.duration)
                 {
                     if (popItem.tmp.color.a > 0f) popItem.tmp.color = new Color(popItem.color.r, popItem.color.g, popItem.color.b, 0f);
                     continue;
                 }
-                Vector3 vp = dmgCam.WorldToViewportPoint(popItem.worldPos);
+                anyPopupTimedActive = true;
+                if (sharedCam == null) sharedCam = LR2Math.CachedMainCamera();
+                if (sharedCam == null)
+                {
+                    if (popItem.tmp.color.a > 0f) popItem.tmp.color = new Color(popItem.color.r, popItem.color.g, popItem.color.b, 0f);
+                    continue;
+                }
+                Vector3 vp = sharedCam.WorldToViewportPoint(popItem.worldPos);
                 if (vp.z <= 0.15f || vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f)
                 {
-                    popItem.tmp.color = new Color(popItem.color.r, popItem.color.g, popItem.color.b, 0f);
+                    if (popItem.tmp.color.a > 0f) popItem.tmp.color = new Color(popItem.color.r, popItem.color.g, popItem.color.b, 0f);
                     continue;
                 }
                 activePopups++;
@@ -850,10 +865,22 @@ namespace LR2.UI
                 popItem.tmp.color = pc;
             }
             ActiveDamagePopupCount = activePopups;
+
+            float zDoneT = (_lastKilled ? 0.85f : _lastHead ? 0.64f : 0.50f);
+            bool hitDone = t < 0f || t >= hold + fade;
+            bool killDone = k < 0f || k >= kHold + kFade;
+            bool shieldDone = (now - _armorBreakTime) < 0f || (now - _armorBreakTime) >= 0.48f;
+            bool edgeDone = !isClassic || (now - _edgeTime) < 0f || (now - _edgeTime) >= _edgeDuration;
+            bool diamondDone = isClassic || !_lastHead || t < 0f || t >= (_lastKilled ? 0.38f : 0.28f);
+            bool ringsDone = style != 0 || t < 0f || t >= 0.372f;
+            bool zoneDone = t < 0f || t >= zDoneT;
+            if (hitDone && outerAlpha <= 0f && killDone && shieldDone && edgeDone && diamondDone && ringsDone && zoneDone && !pipActive && !anyPopupTimedActive)
+                _settled = true;
         }
 
         private void SetAlpha(float x, float skull)
         {
+            _settled = false;
             for (int i = 0; i < 4; i++) if (_arms[i] != null) _arms[i].color = new Color(1f, 1f, 1f, x);
             for (int i = 0; i < 4; i++) if (_outerArms[i] != null) _outerArms[i].color = new Color(1f, 1f, 1f, 0f);
             for (int i = 0; i < DamagePopupPoolSize; i++) if (_dmgPopups[i].tmp != null) _dmgPopups[i].tmp.color = new Color(1f, 1f, 1f, 0f);

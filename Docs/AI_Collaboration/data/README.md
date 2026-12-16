@@ -24,7 +24,7 @@ developer's prompts, the board archive and git, and the `source` column of these
 
 `open` and `in-progress` rows are pending and excluded from delivered-task counts and completion credit. `partial` records work that shipped only in part; it remains a counted task row but earns no completion credit until it reaches a completed outcome.
 
-Difficulty ratings use the rubric in [`../specs/B66_Task_Difficulty.md`](../specs/B66_Task_Difficulty.md). The ledger has **323 rows** (12-12): 280 rated and 43 still `unrated`, awaiting `B66` peer ratings (the newest Claude rows and a few Gemini rows). The original task batch used three independent reviews. For the later backfill, peer A/C and peer B values without a Copilot source row come from deterministic title/board rules in `audit_and_rate_ledgers.py`; they are not independent reviews. Copilot supplied separate rubric ratings for **145 tasks**, kept in [`copilot_difficulty_ratings.csv`](copilot_difficulty_ratings.csv) and merged into peer B. These are estimates of requested scope, not actual effort. Some tasks have genuine pre-work ratings; the new Copilot batch is retrospective. Missing or `unrated` values receive the standard 1x multiplier.
+Difficulty ratings use the rubric in [`../specs/B66_Task_Difficulty.md`](../specs/B66_Task_Difficulty.md). The ledger has **389 rows** (`2026-12-15`): 389 rated and `0` `unrated`. The original task batch used three independent reviews. For the later backfill, peer A/C and peer B values without a Copilot source row come from deterministic title/board rules in `audit_and_rate_ledgers.py` (or Gemini peer-A B66 rubric ratings awaiting peer B/C); they are not independent reviews. Copilot supplied separate rubric ratings for **145 tasks**, kept in [`copilot_difficulty_ratings.csv`](copilot_difficulty_ratings.csv) and merged into peer B. These are estimates of requested scope, not actual effort. Some tasks have genuine pre-work ratings; the new Copilot batch is retrospective. Missing or `unrated` values receive the standard 1x multiplier.
 
 ## task_difficulty_reviews.csv
 
@@ -91,7 +91,7 @@ One row per atomic feature or fix (287 rows through 2026-11-24; the first study 
 
 ## prompts.csv
 
-The current archive contains **351 developer prompts across 361 sections through 2026-12-02**. Every prompt is parsed from [`../PROMPTS.md`](../PROMPTS.md): `pid` (order in the file), `date`, `time_et`, `to`, `source`
+The current archive contains **627 developer prompts across 637 sections through 2026-12-15**. Every prompt is parsed from [`../PROMPTS.md`](../PROMPTS.md): `pid` (order in the file), `date`, `time_et`, `to`, `source`
 (`verbatim`, `summary` quote, `board` paraphrase or `agent` prompt; the last two are excluded from the analysis), `words`, `pattern`
 (D directive, F feedback loop, I task iteration, V validation, L learning, P process; after the Anthropic Economic Index), `spec`
 (E exact, G goal, O open mandate) and `text`. Rows added in this update omit local filesystem and attachment paths; some earlier archived rows retain source text as previously published.

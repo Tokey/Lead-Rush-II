@@ -93,9 +93,23 @@ namespace LR2.World
                 if (crowded) continue;
                 placed.Add(hit.point);
                 SteamSpots.Add((hit.point, hit.normal));
-                var go = Instantiate(prefab, hit.point + hit.normal * 0.03f, Quaternion.LookRotation((hit.normal + Vector3.up * 0.4f).normalized), transform);
+                Vector3 blow = (hit.normal + Vector3.up * 0.4f).normalized;
+                // B248: lit steam that flows; scripted runs and the old look keep the pack's prefab as it was. The jet shoots out of
+                // the side of the pipe, a little up and along it (by the place, not by _rng: scripted runs keep their draw).
+                float slant = Mathf.Sin(hit.point.x * 12.9f + hit.point.z * 78.2f) * 0.35f;
+                Vector3 jet = (hit.normal + Vector3.up * 0.18f + axis * slant).normalized;
+                float free = Physics.Raycast(hit.point + hit.normal * 0.05f, jet, out var wall, LR2SteamLeak.FullReach, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    ? wall.distance : LR2SteamLeak.FullReach;
+                if (LR2SteamLeak.Create(LR2FxLibrary.Instance, transform, hit.point + hit.normal * 0.01f, jet, 7919 * placed.Count + pipes.Count, free) != null) continue;
+                var go = Instantiate(prefab, hit.point + hit.normal * 0.03f, Quaternion.LookRotation(blow), transform);
                 go.name = "SteamLeak";
                 PackFx.Prepare(go, 0.55f);
+                if (!LR2RunFlags.IsAutomatedRun)
+                    foreach (var ps in go.GetComponentsInChildren<ParticleSystem>(true))
+                    {
+                        var main = ps.main;
+                        main.simulationSpeed = 1f; // the prefab is saved at 0.01: frozen steam
+                    }
             }
         }
 

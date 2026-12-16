@@ -1,0 +1,319 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a989f4630da5394aa6fad6838f086eb, type: 3}
+  m_Name: WA_SVD
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Weapons.WeaponAudioProfile
+  firePlayer:
+    clips:
+    - {fileID: 8300000, guid: 183d19eb844292e4da2a1840bcaf37f6, type: 3}
+    - {fileID: 8300000, guid: 29a63447ce8185b4690aa6261700e17a, type: 3}
+    - {fileID: 8300000, guid: f7ed6545fc6805d43b8719ea83063c0d, type: 3}
+    - {fileID: 8300000, guid: debbd99a939521d4b9af092f3771709f, type: 3}
+    - {fileID: 8300000, guid: d5fe58b95e122d5479ae6a85b86c4c6f, type: 3}
+    - {fileID: 8300000, guid: f0e6fec0f48a9a14db0f7ffcebf717a4, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.15
+    minDistance: 1.5
+    maxDistance: 40
+    category: 1
+    priority: 128
+  fireFirstShot:
+    clips:
+    - {fileID: 8300000, guid: b315bbb3d05b5eb41b463b467d74509f, type: 3}
+    - {fileID: 8300000, guid: 81f8823d9f249044cbfb5d789dcd8004, type: 3}
+    - {fileID: 8300000, guid: 4ad78f54d40c9624ba4e80982398b099, type: 3}
+    - {fileID: 8300000, guid: 4d3a46652c57ce342a6fd49c56fb9d4e, type: 3}
+    - {fileID: 8300000, guid: 3bbdd2c70c59e57428ffc1106246bb40, type: 3}
+    - {fileID: 8300000, guid: 2821c78adb146b749bcf3eab0813f7d5, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.15
+    minDistance: 1.5
+    maxDistance: 40
+    category: 1
+    priority: 128
+  fireMech:
+    clips:
+    - {fileID: 8300000, guid: fef44e3dc6056744fabe975dcdbd6e7b, type: 3}
+    - {fileID: 8300000, guid: 4ce5ac1c5e0fcf1419448adf8f899e7c, type: 3}
+    - {fileID: 8300000, guid: c221e7814fe30b94ba6ff18f246eb095, type: 3}
+    - {fileID: 8300000, guid: b6fe8f85b417d6d4084eb706d9a7407e, type: 3}
+    - {fileID: 8300000, guid: 045437112c2baf74e81c7f630f9f7115, type: 3}
+    - {fileID: 8300000, guid: ee0b44b358a6404459a95290aa2df584, type: 3}
+    volume: 0.75
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.15
+    minDistance: 1.5
+    maxDistance: 10
+    category: 1
+    priority: 128
+  fireMechAds:
+    clips:
+    - {fileID: 8300000, guid: 6ea5664d129c81548bd62feeabb1a1d8, type: 3}
+    - {fileID: 8300000, guid: 1b01eb76fc9e00e4f84c77e51921b363, type: 3}
+    - {fileID: 8300000, guid: 8b8e3b4a2b525634ab48fa0bc9340d25, type: 3}
+    - {fileID: 8300000, guid: ae2aab919c7027b40961c6bae9208285, type: 3}
+    - {fileID: 8300000, guid: fdcee13e7c16e1b439d247731d7a84e5, type: 3}
+    - {fileID: 8300000, guid: 730df73d9bf325e4b9ebf4b5cd74a30d, type: 3}
+    volume: 0.75
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.15
+    minDistance: 1.5
+    maxDistance: 10
+    category: 1
+    priority: 128
+  fireTail:
+    clips:
+    - {fileID: 8300000, guid: 9a3f1e4de0d4bb24785ba70478ec2a96, type: 3}
+    - {fileID: 8300000, guid: 9e85dba4f5422ea4b850b341c4832c84, type: 3}
+    - {fileID: 8300000, guid: 4d85874a0cb65d54fb23bb8d4ec1e42f, type: 3}
+    volume: 0.7
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.35
+    minDistance: 1.5
+    maxDistance: 120
+    category: 1
+    priority: 128
+  fireTailInterior:
+    clips:
+    - {fileID: 8300000, guid: 0497a8731824d8c4d949da43f76553ea, type: 3}
+    - {fileID: 8300000, guid: 9929145d65ed8494cac481f09d1b2b7e, type: 3}
+    - {fileID: 8300000, guid: 03faf48952dc4374f8192ccdae4e5a1e, type: 3}
+    - {fileID: 8300000, guid: 11eae93ea9ae72a4ba638b9888088a08, type: 3}
+    volume: 0.75
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.35
+    minDistance: 1.5
+    maxDistance: 80
+    category: 1
+    priority: 128
+  firePlayerSuppressed:
+    clips:
+    - {fileID: 8300000, guid: 5d533e713cbbf574a970d915b904dbb1, type: 3}
+    - {fileID: 8300000, guid: 0932126deec727146999f5bc07fed841, type: 3}
+    - {fileID: 8300000, guid: 563c52642b90af848abcc2ff26f9a885, type: 3}
+    - {fileID: 8300000, guid: 75df6706f5b34c3428abbd81e6bdcae8, type: 3}
+    - {fileID: 8300000, guid: f31ba5232ca8ed344925d55ae0710b9e, type: 3}
+    - {fileID: 8300000, guid: 6ecd7872fd77c6c45989dcb0a53126d4, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.15
+    minDistance: 1.5
+    maxDistance: 25
+    category: 1
+    priority: 128
+  fireNpcSuppressed:
+    clips:
+    - {fileID: 8300000, guid: 518fb87a681803d47baae7a3401a261d, type: 3}
+    - {fileID: 8300000, guid: 35f9853c1f7a67a44878976872ad9f0d, type: 3}
+    - {fileID: 8300000, guid: 993f499a66f568940802a7922a7c347e, type: 3}
+    - {fileID: 8300000, guid: 28897c00cf396234193b2dbd2045b191, type: 3}
+    - {fileID: 8300000, guid: 26b279632b9b7734c88180f34fc72cda, type: 3}
+    - {fileID: 8300000, guid: 0e4513584a253f14488d1b2c545a188e, type: 3}
+    volume: 0.86
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 35
+    category: 1
+    priority: 128
+  fireTailSuppressed:
+    clips:
+    - {fileID: 8300000, guid: 0acdc467e3d026746891e2fbb2befcb2, type: 3}
+    - {fileID: 8300000, guid: 1d3e32086cdbae34092cf112befbb3bc, type: 3}
+    - {fileID: 8300000, guid: cff12cfa610bdb94c93e1c9ee8943e9d, type: 3}
+    - {fileID: 8300000, guid: f4a285685ae21eb45b19036fbc20cbcf, type: 3}
+    - {fileID: 8300000, guid: 1fd74e1623dedae49a4d0b7e24017cbb, type: 3}
+    - {fileID: 8300000, guid: 1fbce875e18304c4b8e88e13c94bd642, type: 3}
+    volume: 0.56
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.35
+    minDistance: 1.5
+    maxDistance: 45
+    category: 1
+    priority: 128
+  fireTailInteriorSuppressed:
+    clips:
+    - {fileID: 8300000, guid: 0a183bd72308bfd44ac5a1e314ae899d, type: 3}
+    - {fileID: 8300000, guid: d9bb3dcdc12c97c479a6b98c49948eb8, type: 3}
+    - {fileID: 8300000, guid: 45d21c17cc4d2214e9167829c48200ae, type: 3}
+    - {fileID: 8300000, guid: 7016bb70527bbc44bb69eebfcc8e9215, type: 3}
+    - {fileID: 8300000, guid: 0c72328715a6dec489dd772fefe21a46, type: 3}
+    - {fileID: 8300000, guid: b6e8cc090595f17448dd5a45fca6c708, type: 3}
+    volume: 0.64
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.35
+    minDistance: 1.5
+    maxDistance: 35
+    category: 1
+    priority: 128
+  fireNpcClose:
+    clips:
+    - {fileID: 8300000, guid: 888fa8846732d14438c6ab0e34a60505, type: 3}
+    - {fileID: 8300000, guid: ad459fe7205eb6245b98f63397702e87, type: 3}
+    - {fileID: 8300000, guid: 61da22dc0947e8d45b52d850fbf1a0c0, type: 3}
+    - {fileID: 8300000, guid: 68a99e554cd9b684781bf73beee4d065, type: 3}
+    - {fileID: 8300000, guid: edd7e170c9bc8304f8b3a29af5cc14d2, type: 3}
+    - {fileID: 8300000, guid: 2e9d52940328ffd479450a434854b5cc, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 45
+    category: 1
+    priority: 128
+  fireNpcMed:
+    clips:
+    - {fileID: 8300000, guid: f785919a254de824bafa0f20d624ef40, type: 3}
+    - {fileID: 8300000, guid: b5c759719d8a8f8479dcaa0dc981eee3, type: 3}
+    - {fileID: 8300000, guid: cb8cd0c89aaf0e24db7de2f4f17f4873, type: 3}
+    - {fileID: 8300000, guid: 2366d0ab29bee3348bf677f8bf1bb542, type: 3}
+    - {fileID: 8300000, guid: ea51bfe688820524aa5f8960e4e0ca15, type: 3}
+    - {fileID: 8300000, guid: 6587759f74c01744a9c317193790f48f, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 90
+    category: 1
+    priority: 128
+  fireNpcFar:
+    clips:
+    - {fileID: 8300000, guid: 0639950a2513614458c489367e81f5f5, type: 3}
+    - {fileID: 8300000, guid: 3d391f9641e0e4a4db9facb7f8e39ba0, type: 3}
+    - {fileID: 8300000, guid: e1f239cfada27d34583749e7769e1191, type: 3}
+    - {fileID: 8300000, guid: 0e2fac89f5a435447bae2b76587b36b8, type: 3}
+    - {fileID: 8300000, guid: 050ac274fae0e8b4188b26e64c14d95c, type: 3}
+    - {fileID: 8300000, guid: c8c52abb6a352cb4298045944bfa375d, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 160
+    category: 1
+    priority: 128
+  fireNpcDistant:
+    clips:
+    - {fileID: 8300000, guid: 62e49e3fc6a8753418bae1de4e9c420f, type: 3}
+    - {fileID: 8300000, guid: 7c22a18e9545a05488cc4a652f43291f, type: 3}
+    - {fileID: 8300000, guid: 8a13402856a86fd47b29eedd14d4f23e, type: 3}
+    - {fileID: 8300000, guid: c126af8d920d68245b46722db85077c6, type: 3}
+    - {fileID: 8300000, guid: ea16f2afb4c016d43becf742219834dc, type: 3}
+    - {fileID: 8300000, guid: bde1759fc83cd114487f3455fb12d195, type: 3}
+    volume: 0.9
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 300
+    category: 1
+    priority: 128
+  npcDistanceBands: {x: 15, y: 35, z: 70}
+  dryFire:
+    clips:
+    - {fileID: 8300000, guid: b9e1d8b576905f24a8f7a3d24426c39d, type: 3}
+    - {fileID: 8300000, guid: de083bc7f5e97a94daf8a51973451675, type: 3}
+    - {fileID: 8300000, guid: b72f0f566b72d594f8d146de3981ea26, type: 3}
+    - {fileID: 8300000, guid: 79609805348039e46a7d11da7072e681, type: 3}
+    - {fileID: 8300000, guid: 7b0c8d4152d5a174287ee1fb4d9ac96e, type: 3}
+    - {fileID: 8300000, guid: cb4523d002b17e8479887e926bd64d35, type: 3}
+    volume: 0.8
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 12
+    category: 1
+    priority: 128
+  magOut:
+    clips:
+    - {fileID: 8300000, guid: 1b1fb8f92e0edd94ebc25194caec657a, type: 3}
+    - {fileID: 8300000, guid: 9f874e569b2747748ad2a63253b45f39, type: 3}
+    volume: 0.85
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 15
+    category: 1
+    priority: 128
+  magIn:
+    clips:
+    - {fileID: 8300000, guid: 2af1bcd7bcff048408131b0d05c900e7, type: 3}
+    - {fileID: 8300000, guid: ad52d12891cb4a24ab4be270e7f6b75c, type: 3}
+    - {fileID: 8300000, guid: ef8b2451042d4594494e306903d685d2, type: 3}
+    - {fileID: 8300000, guid: a0568777c484a154d8ce116996894093, type: 3}
+    volume: 0.9
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 15
+    category: 1
+    priority: 128
+  boltCharge:
+    clips:
+    - {fileID: 8300000, guid: 8ff88781d46811445a7bc2bd20a30316, type: 3}
+    - {fileID: 8300000, guid: ddf2b86cc99675c409e589a09aebc9c9, type: 3}
+    volume: 0.9
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 15
+    category: 1
+    priority: 128
+  equip:
+    clips:
+    - {fileID: 8300000, guid: 506bade141bcf724fa9462db07c70023, type: 3}
+    - {fileID: 8300000, guid: 25b4b4dc847df414fb0f2e4a8f61cc19, type: 3}
+    volume: 0.7
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 12
+    category: 1
+    priority: 128
+  fireModeSwitch:
+    clips:
+    - {fileID: 8300000, guid: 527bdeed827df2842b43a319d460b0af, type: 3}
+    - {fileID: 8300000, guid: 680d9c16139963c4587e68425ef33666, type: 3}
+    - {fileID: 8300000, guid: 6477da99cafdf044da46d40cccd28032, type: 3}
+    - {fileID: 8300000, guid: 138d3ef3dab0b6c4581a7de75daf58a3, type: 3}
+    - {fileID: 8300000, guid: 0ea947599c3b91144b84e19ec98513de, type: 3}
+    - {fileID: 8300000, guid: a8b59346fac79264281e70468ad25c76, type: 3}
+    - {fileID: 8300000, guid: e59bfbb5e294d254183739a836856a39, type: 3}
+    - {fileID: 8300000, guid: 0152ce04ca6a940418086939263b082b, type: 3}
+    - {fileID: 8300000, guid: 197e8defa1b498847a47d8eafdeb8f45, type: 3}
+    volume: 0.6
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 8
+    category: 1
+    priority: 128
+  shellCasings:
+    clips:
+    - {fileID: 8300000, guid: 83601e186e4fcb7418a376fed9d09bc7, type: 3}
+    - {fileID: 8300000, guid: 0e2e73af86ab2354f900650588ab87e3, type: 3}
+    - {fileID: 8300000, guid: b5df55527cee0a44a86e2d29169809b6, type: 3}
+    - {fileID: 8300000, guid: 35a8d52ae0f516e4eacd82a54325e882, type: 3}
+    - {fileID: 8300000, guid: a0ef23a61fa412f4fbe41434246dd117, type: 3}
+    - {fileID: 8300000, guid: c0f324907ad897a40981c34171deb345, type: 3}
+    volume: 0.35
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 10
+    category: 0
+    priority: 128
+  magOutAt: 0.121
+  magInAt: 0.448
+  boltAt: 0.7175
+  tacticalTimeShare: 0.455
+  emptyReloadEndAt: 0.82

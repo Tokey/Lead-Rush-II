@@ -604,6 +604,7 @@ namespace LR2.Game
             if (s.Contains("AK12") || s.Contains("AK-12")) return 1;
             if (s.Contains("AK74") || s.Contains("AK-74")) return 2;
             if (s.Contains("FAL")) return 3;
+            if (s.Contains("SVD") || s.Contains("DRAGUNOV")) return 4;
             return 1;
         }
 

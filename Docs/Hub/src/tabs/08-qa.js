@@ -159,8 +159,8 @@
     });
     ctx.stage.appendChild(line);
     var sl = ctx.slider({ label: 'Camera above the eye socket', min: 0, max: 12, step: 0.2, value: s.h, unit: 'cm', dec: 1, on: function (v) { s.h = v; show(); } });
-    ctx.button('Run C9: before the fix', function () { sl.set(10.4); });
-    ctx.button('Run C10: after the fix', function () { sl.set(0); });
+    ctx.button('Run C9 (before fix)', function () { sl.set(10.4); });
+    ctx.button('Run C10 (after fix)', function () { sl.set(0); });
     show();
   });
 
@@ -211,13 +211,13 @@
   /* ---------- Q5: check the check ---------- */
   LR.ride('qa-checkthecheck', function (ctx) {
     var CASES = {
-      d22: { name: 'D22: hands on the gun', unit: 'cm', max: 20, broke: 'Distance between hand and grip', lim: 3,
+      d22: { name: 'D22 (hands on the gun)', unit: 'cm', max: 20, broke: 'Distance between hand and grip', lim: 3,
         old: ['Error of the IK solver', function () { return 0.2; }, 1.0, 'The solver reaches its own target exactly, so its error stays near 0. The target itself was in the wrong place.'],
         fix: ['Distance from hand to grip', function (b) { return b; }, 3, 'The probe measures what the eye would see: the gap between the hand and the grip.'] },
-      d17: { name: 'D17: rifle flips in a reload', unit: 'deg', max: 90, broke: 'Tilt of the rifle on screen', lim: 25,
+      d17: { name: 'D17 (rifle flips in a reload)', unit: 'deg', max: 90, broke: 'Tilt of the rifle on screen', lim: 25,
         old: ['Angle between gun and hand bone', function () { return 4; }, 25, 'The gun stays fixed to the hand, so this angle does not change when hand and gun tip over together.'],
         fix: ['Angle between gun and camera', function (b) { return b; }, 25, 'The probe measures the rifle against the view. A rifle that stands vertical on screen now fails.'] },
-      d43: { name: 'D43: magazine in a reload', unit: 'cm', max: 43, broke: 'Travel of the real magazine', lim: 5, inverse: true,
+      d43: { name: 'D43 (magazine in a reload)', unit: 'cm', max: 43, broke: 'Travel of the real magazine', lim: 5, inverse: true,
         old: ['Travel of the first object named Mag', function () { return 0; }, 5, 'The first match was a hidden duplicate inside an inactive copy of the gun. It never moves, so the check raised a false alarm.'],
         fix: ['Travel of the magazine of the active gun', function (b) { return b; }, 5, 'The probe skips inactive objects and follows the magazine that is drawn.'] }
     };
@@ -267,8 +267,8 @@
       if (sp) sp.textContent = c.broke; if (sl.el) { sl.el.max = c.max; sl.el.step = c.max / 40; }
     }
     ctx.seg({ label: 'Case', options: [['d22', 'D22 hands'], ['d17', 'D17 flip'], ['d43', 'D43 magazine']], value: s.c, on: function (v) { s.c = v; s.b = v === 'd43' ? 43 : 0; relabel(); sl.set(s.b, true); show(); } });
-    ctx.button('Run the known-bad fixture', function () { var c = CASES[s.c]; s.b = c.inverse ? 0 : c.max; sl.set(s.b, true); show(); ctx.say('The fixture is a case that is known to be broken. A check that still passes here cannot fail, so the check is the defect.'); }, 'go');
-    ctx.button('Healthy game', function () { var c = CASES[s.c]; s.b = c.inverse ? c.max : 0; sl.set(s.b, true); show(); });
+    ctx.button('Known-bad fixture', function () { var c = CASES[s.c]; s.b = c.inverse ? 0 : c.max; sl.set(s.b, true); show(); ctx.say('The fixture is a case that is known to be broken. A check that still passes here cannot fail, so the check is the defect.'); }, 'go');
+    ctx.button('Reset', function () { var c = CASES[s.c]; s.b = c.inverse ? c.max : 0; sl.set(s.b, true); show(); });
     relabel(); show();
   });
 

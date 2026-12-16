@@ -1,93 +1,93 @@
 {
  "llm": {
   "t": "Large language model (LLM)",
-  "d": "A program trained on very large amounts of text that continues a text it is given. Here it reads a report of the fight and writes orders.",
-  "more": "The models used run at the cloud service Groq: openai/gpt-oss-20b, llama-3.1-8b-instant and llama-3.3-70b-versatile.",
+  "d": "A large language model is a neural network trained on large text corpora to predict text continuations. Here it reads a structured report of the match state and outputs tactical orders.",
+  "more": "The models tested run on the Groq cloud service: openai/gpt-oss-20b, llama-3.1-8b-instant, and llama-3.3-70b-versatile.",
   "tab": "llm-what"
  },
  "system-1": {
   "t": "System 1 (the fast part)",
-  "d": "The ordinary bot: brain and hands that run on the local machine 60 times per second and never wait for the network.",
-  "more": "Classes TacticalBotBrain and BotController. The name is borrowed from the psychology of fast and slow thinking.",
+  "d": "System 1 is the local bot brain and motor controller running at 60 updates per second without waiting for network calls.",
+  "more": "Implemented in TacticalBotBrain and BotController, the name is borrowed from the psychology of fast and slow thinking.",
   "tab": "llm-what"
  },
  "system-2": {
   "t": "System 2 (the slow part)",
-  "d": "The part that asks a language model for orders every few seconds and hands the answer to the bots.",
-  "more": "Classes LLMCommander and GroqClient. A call takes 0.33 to 0.97 s in the measurements.",
+  "d": "System 2 is the asynchronous layer that queries a language model every few seconds for orders and passes the parsed directives to the bots.",
+  "more": "Implemented in LLMCommander and GroqClient, each call averaged 0.33 to 0.97 s in measured runs.",
   "tab": "llm-what"
  },
  "json": {
   "t": "JSON",
-  "d": "A plain text format for data, built from names and values in braces and lists in square brackets. Programs and language models both read and write it easily.",
+  "d": "JSON is a plain-text data interchange format built from key-value pairs in braces and ordered lists in square brackets.",
   "tab": "llm-modes"
  },
  "directive": {
   "t": "Directive",
-  "d": "An order to one bot with a time limit: a goal, a place or target, and in the deeper modes a stance, a peek style and timed steps.",
-  "more": "A directive holds for 1.6 times the call interval. In the priority ladder of the bot it sits on step 2.",
+  "d": "A directive is a time-limited order issued to one bot specifying a goal, a destination or target, and in deeper modes a stance, peek style, and timed action sequence.",
+  "more": "Each directive remains active for 1.6 times the call interval and occupies step 2 of the bot's priority ladder.",
   "tab": "llm-what"
  },
  "token": {
   "t": "Token",
-  "d": "The unit in which a language model counts text, about three quarters of an English word. Services limit and bill by tokens.",
-  "more": "One report of the fight is 450 to 680 tokens long.",
+  "d": "A token is the unit in which a language model segments text, roughly equal to three-quarters of an English word. Cloud services enforce rate limits and billing in tokens.",
+  "more": "One match state report measures 450 to 680 tokens in length.",
   "tab": "llm-limits"
  },
  "commander-mode": {
   "t": "Commander (LLM mode)",
-  "d": "The shallowest mode. The model names a place and an intent for each bot; how the bot fights stays with the bot.",
+  "d": "Commander is the shallowest LLM mode, in which the model assigns a destination and intent for each bot while local combat execution remains with the bot.",
   "tab": "llm-modes"
  },
  "tactical-micro": {
   "t": "Tactical Micro (LLM mode)",
-  "d": "The middle mode. The model also sets stance, peek style, burst length, grenade use and aggression for each duel.",
-  "more": "The interval is capped at 8 s, and the mode may call early on a reactive interrupt.",
+  "d": "Tactical Micro is the intermediate LLM mode, in which the model also specifies stance, peek style, burst length, grenade use, and aggression for each duel.",
+  "more": "The call interval is capped at 8 s, and the mode may trigger early on a reactive interrupt.",
   "tab": "llm-modes"
  },
  "avatar-pilot": {
   "t": "Avatar Pilot (LLM mode)",
-  "d": "The deepest mode. The model adds a short script of up to 4 timed steps, such as a sprint to a point followed by a crouched peek.",
-  "more": "The interval is capped at 5.5 s. The aim stays with the bot.",
+  "d": "Avatar Pilot is the deepest LLM mode, adding a short script of up to 4 timed steps such as a sprint to cover followed by a crouched peek.",
+  "more": "The call interval is capped at 5.5 s, while aiming remains under local bot control.",
   "tab": "llm-modes"
  },
  "reactive-interrupt": {
   "t": "Reactive interrupt",
-  "d": "An early call to the model when something urgent happens: a teammate dies, a new enemy comes into view, or a bot is under fire with low health.",
-  "more": "Not sooner than 3.2 s after the last call. Tactical Micro and Avatar Pilot only.",
+  "d": "A reactive interrupt is an early model call triggered by an urgent event such as a teammate death, a newly spotted enemy, or taking fire at low health.",
+  "more": "Interrupts are throttled to at least 3.2 s after the previous call and apply only in Tactical Micro and Avatar Pilot.",
   "tab": "llm-modes"
  },
  "fog-of-war": {
   "t": "Fog of war",
-  "d": "The rule that a side knows only what its own units have seen. The model is told only about enemies that the squad sees now or saw within the last 20 s.",
+  "d": "Fog of war restricts a team's knowledge to what its own units have observed. The model receives information only about enemies currently seen by the squad or seen within the last 20 s.",
   "tab": "llm-fog"
  },
  "tpm": {
   "t": "Tokens per minute (TPM)",
-  "d": "The limit of a model service on how much text one account may send and receive per minute. 8,000 for openai/gpt-oss-20b on the free tier during the tests.",
+  "d": "Tokens per minute (TPM) is the service rate limit on total input and output tokens per account per minute, set to 8,000 for openai/gpt-oss-20b on the free tier during testing.",
   "tab": "llm-limits"
  },
  "http-429": {
   "t": "HTTP 429",
-  "d": "The answer of a web service that means too many requests. The client must wait before it asks again.",
-  "more": "The Groq client waits as long as the Retry-After header says and keeps at least 2.5 s between requests.",
+  "d": "HTTP 429 is the status code returned by a web service when a client exceeds its request rate limit, requiring the client to wait before retrying.",
+  "more": "The Groq client honours the Retry-After header and enforces a minimum 2.5 s interval between requests.",
   "tab": "llm-limits"
  },
  "round-trip": {
   "t": "Round-trip time",
-  "d": "The time from sending a request until the answer has arrived. For the calls to the model it was 0.33 to 0.97 s on average.",
+  "d": "Round-trip time is the elapsed duration from sending an API request until the response arrives, averaging 0.33 to 0.97 s for the model calls measured here.",
   "tab": "llm-what"
  },
  "prompt": {
   "t": "Prompt",
-  "d": "The text given to a language model. Here it has a fixed part with the rules of the game and the allowed orders, and a changing part with the report of the fight.",
-  "more": "The wording of the prompt shapes behaviour: naming crouching as an option made the bots crouch 30 to 40 times more than the player.",
+  "d": "The prompt is the text input sent to a language model, consisting here of a fixed section with game rules and allowed commands plus a dynamic section with the current match report.",
+  "more": "Prompt wording directly alters behaviour: listing crouching as an option caused bots to crouch 30 to 40 times more often than the human player.",
   "tab": "llm-results"
  },
  "reasoning-effort": {
   "t": "Reasoning effort",
-  "d": "A setting of some models for how much hidden thinking they do before the answer. The thinking counts against the token limit of the answer.",
-  "more": "Set to low for the gpt-oss models after the first tests returned cut-off JSON.",
+  "d": "Reasoning effort is a model parameter controlling how much hidden chain-of-thought reasoning is generated before the final answer, which counts toward the output token limit.",
+  "more": "It was set to low for the gpt-oss models after initial tests returned truncated JSON.",
   "tab": "llm-limits"
  }
 }

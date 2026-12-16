@@ -64,7 +64,7 @@
     var bH = h('button', { type: 'button', class: 'btn', text: 'REAL HUMAN' }), bB = h('button', { type: 'button', class: 'btn', text: 'AI BOT' });
     var like = h('input', { type: 'range', min: 0, max: 100, step: 1, value: 50, 'aria-label': 'Human-likeness score' }), likeOut = h('output', { text: '50 %' });
     var confBox = h('div', { class: 'seg', role: 'group', 'aria-label': 'Confidence' }), tagBox = h('div', { class: 'chips' }), hint = h('p', { class: 'cap', text: '' });
-    var submit = h('button', { type: 'button', class: 'btn go', text: 'Submit the verdict' });
+    var submit = h('button', { type: 'button', class: 'btn go', text: 'Submit' });
     function paint() {
       bH.setAttribute('aria-pressed', s.pick === true ? 'true' : 'false'); bB.setAttribute('aria-pressed', s.pick === false ? 'true' : 'false');
       LR.$$('button', confBox).forEach(function (b, i) { b.setAttribute('aria-pressed', i + 1 === s.conf ? 'true' : 'false'); });
@@ -108,7 +108,7 @@
       if (++s.i >= s.order.length) { s.done = true; sim = null; score(); V.redraw(); } else begin();
     });
     ctx.loop(function (dt) { if (!sim) return; step(dt); s.watched += dt; V.redraw(); });
-    ctx.button('Start a new session', start);
+    ctx.button('New session', start);
     start();
   });
 
@@ -137,7 +137,7 @@
     ctx.slider({ label: 'Length of a trial', min: 15, max: 300, step: 15, value: s.len, unit: 's', on: function (v) { s.len = v; show(); } });
     ctx.toggle({ label: 'Two practice trials', value: true, on: function (v) { s.practice = v; show(); } });
     ctx.toggle({ label: 'A recording exists for every kind of bot', value: true, on: function (v) { s.rec = v; show(); } });
-    ctx.button('Shuffle the order', build);
+    ctx.button('Shuffle', build);
     ctx.toggle({ label: 'Show the truth', on: function (v) { s.truth = v; show(); } });
     build();
   });
@@ -204,7 +204,7 @@
     });
     ctx.seg({ label: 'Recipe', options: [['gun', 'Gunfight'], ['calm', 'Calm'], ['int', 'Intense']], value: s.kind, on: function (v) { s.kind = v; calc(); draw(); V.redraw(); } });
     ctx.slider({ label: 'Length of the clip', min: 15, max: 90, step: 5, value: s.L, unit: 's', on: function (v) { s.L = v; calc(); draw(); V.redraw(); } });
-    ctx.button('Draw a window', function () { draw(); V.redraw(); });
+    ctx.button('Draw window', function () { draw(); V.redraw(); });
     ctx.button('New match', function () { s.seed++; gen(); calc(); draw(); V.redraw(); });
   });
 
@@ -252,7 +252,7 @@
     ctx.slider({ label: 'Length of the match', min: 30, max: 900, step: 30, value: s.len, unit: 's', on: function (v) { s.len = v; V.redraw(); } });
     ctx.slider({ label: 'Soldiers', min: 2, max: 12, step: 1, value: s.n, on: function (v) { s.n = v; V.redraw(); } });
     ctx.seg({ label: 'Samples per second', options: [[30, '30'], [60, '60'], [120, '120'], [240, '240']], value: s.hz, on: function (v) { s.hz = v; V.redraw(); } });
-    ctx.button('The measured case: 60 s, 4 soldiers', function () { s.len = 60; s.n = 4; s.hz = 60; V.redraw(); });
+    ctx.button('Measured case (60 s, 4 soldiers)', function () { s.len = 60; s.n = 4; s.hz = 60; V.redraw(); });
   });
 
   /* ---------- T6: delta, planes, zeros ---------- */
@@ -278,12 +278,12 @@
       });
       Object.keys(hist).forEach(function (k) { var p = hist[k] / B.out.length; ent -= p * Math.log(p) / Math.LN2; });
       LR.label(svg, 10, y0 - 6, s.planes ? 'Rows are byte planes: all first bytes, then all second bytes, and so on' : 'Bytes in the order of the samples, four per sample', 't-ink');
-      LR.label(svg, 10, y0 + 4 * (ch + 3) + 12, 'Empty cell: a zero byte. Stronger colour: a larger value.', '');
+      LR.label(svg, 10, y0 + 4 * (ch + 3) + 12, 'Empty cells hold zero; darker cells hold larger values.', '');
       ro.set('z', zeros + ' of ' + B.out.length); ro.set('r', String(best)); ro.set('e', F(ent, 1) + ' of 8');
     });
     ctx.slider({ label: 'Speed of the bone', min: 0, max: 1, step: 0.05, value: s.speed, dec: 2, on: function (v) { s.speed = v; V.redraw(); } });
-    ctx.toggle({ label: 'Step 1: store differences', value: true, on: function (v) { s.delta = v; V.redraw(); } });
-    ctx.toggle({ label: 'Step 2: sort into byte planes', value: true, on: function (v) { s.planes = v; V.redraw(); } });
+    ctx.toggle({ label: 'Store differences', value: true, on: function (v) { s.delta = v; V.redraw(); } });
+    ctx.toggle({ label: 'Sort into byte planes', value: true, on: function (v) { s.planes = v; V.redraw(); } });
     ctx.say('Step 3, the general compressor, works best on long runs of equal bytes. The first two steps create those runs.');
   });
 

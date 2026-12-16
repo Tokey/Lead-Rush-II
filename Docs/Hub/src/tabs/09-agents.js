@@ -29,14 +29,14 @@
     function day(m, d, hh) { return (Date.UTC(2026, m - 1, d) - D0) / 864e5 + (hh || 0) / 24; }
     var ROWS = [
       ['Claude', 'claude-opus-5-5', [[day(11, 16), day(12, 13, 16.9)], [day(12, 14, 1.6), day(12, 14, 6.9)]], 'The main model of Claude Code from the first day to 2026-12-13 16:56, and again for five hours in the night of 2026-12-14.'],
-      ['Claude', 'claude-fable-5-2', [[day(12, 13, 17.2), day(12, 13, 20.7)], [day(12, 14, 6.9), day(12, 15)]], 'In use since 2026-12-13 17:13, after 17 minutes on claude-fable-5-1. This page was written by it. Helper agents for reviews run claude-sonnet-5-5.'],
+      ['Claude', 'claude-fable-5-2', [[day(12, 13, 17.2), day(12, 13, 20.7)], [day(12, 14, 6.9), day(12, 16)]], 'In use since 2026-12-13 17:13, after 17 minutes on claude-fable-5-1. This page was written by it. Helper agents for reviews and research run claude-sonnet-5-5.'],
       ['Gemini', 'argon', [[day(11, 16), day(11, 19)]], 'The first model of the Antigravity agent, 2026-11-16 to 2026-11-18.'],
       ['Gemini', 'gemini-4-hydrogen and -high', [[day(11, 17), day(11, 19)], [day(11, 23), day(11, 24)]], 'A smaller, long-lasting model: 2026-11-17 to 2026-11-18 and 2026-11-23. The choice of the developer for the always-on orchestrator.'],
       ['Gemini', 'orchestrator-neon', [[day(11, 19), day(11, 23)]], 'An orchestrator that hands parts of a task to worker models, 2026-11-19 to 2026-11-22.'],
-      ['Gemini', 'gemini-4-neon-xhigh', [[day(11, 19), day(12, 3)], [day(12, 7), day(12, 8)], [day(12, 13), day(12, 15)]], 'The main model of Gemini: 2026-11-19 to 2026-12-02, 2026-12-07, and as planner on 2026-12-13 and 2026-12-14. From 2026-12-14 17:01 the signature reads Gemini 4 Neon (High).'],
+      ['Gemini', 'gemini-4-neon-xhigh', [[day(11, 19), day(12, 3)], [day(12, 7), day(12, 8)], [day(12, 13), day(12, 16)]], 'The main model of Gemini: 2026-11-19 to 2026-12-02, 2026-12-07, and as planner from 2026-12-13 to 2026-12-15. From 2026-12-14 17:01 the signature reads Gemini 4 Neon (High).'],
       ['Gemini', 'gemini-4-carbon-high', [[day(11, 24), day(11, 26)], [day(12, 2), day(12, 3)]], '2026-11-24 to 2026-11-25 and 2026-12-02.'],
       ['Gemini', 'gemini-4-hydrogen-xhigh', [[day(12, 7), day(12, 8)]], 'One day, 2026-12-07. Its six task rows drew 13 review defects.'],
-      ['Gemini', 'gemini-4-hydrogen-medium', [[day(12, 13), day(12, 15)]], '2026-12-13 and 2026-12-14. One batch was signed with the wrong model name and is logged with the tag [MISATTRIB].'],
+      ['Gemini', 'gemini-4-hydrogen-medium', [[day(12, 13), day(12, 16)]], '2026-12-13 to 2026-12-15 (execution model under neon-xhigh plan). One batch was signed with the wrong model name and is logged with the tag [MISATTRIB].'],
       ['Copilot', 'gpt-5.6-luna', [[day(11, 17), day(11, 20)], [day(12, 2), day(12, 3)]], 'GitHub Copilot Chat, 2026-11-17 to 2026-11-19 and 2026-12-02. The SDK logs hold 653 requests.'],
       ['Codex', 'gpt-6', [[day(11, 18), day(11, 23)]], 'The Codex command line tool, 2026-11-18 to 2026-11-22: tasks X01 to X19, mostly reviews of code without running it.'],
       ['Codex', 'gpt-6-luna', [[day(12, 9), day(12, 10)]], 'One task (X20) on 2026-12-09.']
@@ -47,11 +47,11 @@
       var r = ROWS[s.i], sc = score(r[0], r[1]); LR.clear(det);
       det.appendChild(h('h5', { text: r[0] + ' on ' + r[1] })); det.appendChild(h('p', { text: r[3] }));
       if (sc) det.appendChild(h('dl', { class: 'kv' }, h('dt', { text: 'Task rows' }), h('dd', { text: sc[3].split('/')[0].trim() }), h('dt', { text: 'Contribution score' }), h('dd', { text: sc[2] }), h('dt', { text: 'Escaped defects per 10 tasks' }), h('dd', { text: sc[9] })));
-      else det.appendChild(h('p', { class: 'cap', text: 'No row of its own in the score table (ledger to 2026-12-12).' }));
+      else det.appendChild(h('p', { class: 'cap', text: 'No row of its own in the score table (ledger to 2026-12-15).' }));
       if (V) V.redraw();
     }
-    var V = ctx.svg({ ratio: 0.9, min: 380, max: 420, label: 'Timeline: one row per tool and model from 2026-11-16 to 2026-12-14' }, function (svg, W, H) {
-      var x0 = 8, x1 = W - 10, top = 6, rh = (H - 30 - top) / ROWS.length, T1 = day(12, 15);
+    var V = ctx.svg({ ratio: 0.9, min: 380, max: 420, label: 'Timeline: one row per tool and model from 2026-11-16 to 2026-12-15' }, function (svg, W, H) {
+      var x0 = 8, x1 = W - 10, top = 6, rh = (H - 30 - top) / ROWS.length, T1 = day(12, 16);
       function X(d) { return x0 + (x1 - x0) * d / T1; }
       [[11, 16], [11, 23], [11, 30], [12, 7], [12, 14]].forEach(function (t) {
         var x = X(day(t[0], t[1])); LR.vline(svg, x, top, H - 22, 'st-grid'); LR.label(svg, x, H - 8, t[0] + '-' + (t[1] < 10 ? '0' : '') + t[1], '', x < 30 ? 'start' : x > W - 30 ? 'end' : 'middle');
@@ -90,21 +90,21 @@
       if (k === 'take') {
         if (s.st === 'OPEN') { s.st = 'IN PROGRESS'; s.owner = who; s.compiled = false; say('[' + who + ' ' + MODEL[who] + '] takes B300 and sets IN PROGRESS.'); }
         else if (s.st === 'REOPENED' && who === s.owner) { s.st = 'IN PROGRESS'; s.compiled = false; say('[' + who + '] works on the reasons of the reviewer.'); }
-        else say('Refused: the row belongs to ' + s.owner + '. Files have owners (rule 4).');
+        else say('Refused. The row belongs to ' + s.owner + '. Files have owners (rule 4).');
       } else if (k === 'compile') {
-        if (s.st !== 'IN PROGRESS' || who !== s.owner) say('Refused: only the owner compiles its own change while the row is IN PROGRESS.');
+        if (s.st !== 'IN PROGRESS' || who !== s.owner) say('Refused. Only the owner compiles its own change while the row is IN PROGRESS.');
         else { s.compiled = true; say('dotnet build LR2.Runtime.csproj and LR2.Editor.csproj: 0 errors.'); }
       } else if (k === 'ready') {
-        if (s.st !== 'IN PROGRESS' || who !== s.owner) say('Refused: only the owner of a row IN PROGRESS can ask for a review.');
-        else if (!s.compiled) say('Refused: the compile comes first. Run the build, then ask for a review.');
+        if (s.st !== 'IN PROGRESS' || who !== s.owner) say('Refused. Only the owner of a row IN PROGRESS can ask for a review.');
+        else if (!s.compiled) say('Refused. The compile comes first. Run the build, then ask for a review.');
         else { s.st = 'READY FOR REVIEW'; say('[' + who + '] sets READY FOR REVIEW with the changed files and the evidence of a visible run.'); }
       } else if (k === 'verify' || k === 'reopen') {
-        if (s.st !== 'READY FOR REVIEW') say('Refused: there is nothing to review yet.');
-        else if (who === s.owner) say('Refused: the agent that builds something never marks it done (rule 6). Another agent must review.');
+        if (s.st !== 'READY FOR REVIEW') say('Refused. There is nothing to review yet.');
+        else if (who === s.owner) say('Refused. The agent that builds something never marks it done (rule 6). Another agent must review.');
         else if (k === 'verify') { s.st = 'VERIFIED'; s.rev = who; say('[' + who + '] reads the diff, runs the test again and sets VERIFIED.'); }
         else { s.st = 'REOPENED'; s.rev = who; s.rc++; say('[REVIEW-CATCH] [' + who + '] sets REOPENED: the trigger is wired but never raised. A defect row with stage "review" goes into the ledger.'); }
       } else if (k === 'push') {
-        if (s.st === 'IN PROGRESS') say('Refused: nobody pushes while an agent is in the middle of an edit (rule 8).');
+        if (s.st === 'IN PROGRESS') say('Refused. Nobody pushes while an agent is in the middle of an edit (rule 8).');
         else if (s.st === 'OPEN') say('Nothing to push.');
         else { s.pushed = true; say('[PUSH] Both assemblies compile and the latest QA run is clean. The hash goes on the PUSH line of the board.'); }
       }
@@ -113,9 +113,9 @@
     reset();
     ctx.stage.appendChild(chips); ctx.stage.appendChild(row); ctx.stage.appendChild(logEl);
     ctx.seg({ label: 'Acting agent', options: [['Claude', 'Claude'], ['Gemini', 'Gemini'], ['Copilot', 'Copilot']], value: who, on: function (v) { who = v; } });
-    ctx.button('Take the row', function () { act('take'); });
+    ctx.button('Take row', function () { act('take'); });
     ctx.button('Compile', function () { act('compile'); });
-    ctx.button('Set READY FOR REVIEW', function () { act('ready'); });
+    ctx.button('Ready for review', function () { act('ready'); });
     ctx.button('Verify', function () { act('verify'); }, 'go');
     ctx.button('Reopen', function () { act('reopen'); });
     ctx.button('Push', function () { act('push'); });
@@ -265,7 +265,7 @@
   /* ---------- A7: the contribution score ---------- */
   LR.ride('agents-score', function (ctx) {
     var SC = (led().score || []).map(function (r) { var f = r[6].split('/'), g = r[7].split('/'); return { name: r[0], score: num(r[2]), tasks: num(r[3]), v: { credit: num(r[5]), fo: num(f[0]), fown: num(f[1]), sy: num(g[0]), sp: num(g[1]), esc: num(r[8]), pre: num(r[11]), rev: num(r[10]) } }; });
-    if (!SC.length) SC = [{ name: 'Claude · claude-opus-5-5', score: 256.9, tasks: 164, v: { credit: 49, fo: 63, fown: 25, sy: 10, sp: 2, esc: 21.8, pre: 8, rev: 23 } }];
+    if (!SC.length) SC = [{ name: 'Claude · claude-opus-5-5', score: 267.1, tasks: 172, v: { credit: 51.25, fo: 65, fown: 27, sy: 10, sp: 2, esc: 21.8, pre: 8, rev: 27 } }];
     var K = [['credit', 'Task credit', 1, 60, 0.25, 2], ['fo', 'Defects found in the work of others', 3, 80, 1, 0], ['fown', 'Defects found in own work', 2, 40, 1, 0], ['sy', 'Suggestions adopted', 3, 12, 1, 0], ['sp', 'Suggestions pending', 1, 6, 1, 0],
       ['esc', 'Escaped defects, weighted', -2, 30, 0.1, 1], ['pre', 'Defects caught at the push gate', -1, 12, 1, 0], ['rev', 'Defects found in review of own work', -0.5, 30, 1, 0]];
     var s = { i: 0, v: {} }, sl = {}, k;

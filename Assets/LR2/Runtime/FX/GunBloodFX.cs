@@ -106,6 +106,7 @@ namespace LR2.FX
             if (_gunBeadMat != null) Destroy(_gunBeadMat);
             if (_gunSplatMat != null) Destroy(_gunSplatMat);
             if (_gunSplatTex != null) Destroy(_gunSplatTex);
+            if (_gridBake != null) Destroy(_gridBake);
             if (_screenTexs != null)
             {
                 foreach (var t in _screenTexs)
@@ -428,6 +429,153 @@ namespace LR2.FX
             }
         }
 
+        // ------------------------------------------------------------------ the gun seen from above, as a height map
+        // One height for the whole gun let drops hang in the air over the handguard, at the height of the sight. The map holds
+        // the highest surface of the gun for each 4 mm square, so a drop lies on the metal that is really under it.
+        private const float GridCell = 0.004f;
+        private const int GridNx = 13;                              // +-26 mm across
+        private const float GridNone = -10f;
+        private float[] _grid;
+        private int _gridNz, _gridRenderers;
+        private float _gridZ0;
+        private Transform _gridRoot;
+        private Mesh _gridBake;
+        private static readonly List<Vector3> s_verts = new List<Vector3>();
+        private static readonly List<int> s_tris = new List<int>();
+
+        private void BuildHeightGrid(Transform root, float zMin, float zMax)
+        {
+            var renderers = root.GetComponentsInChildren<Renderer>(false);
+            int usable = 0;
+            foreach (var r in renderers)
+                if (!r.gameObject.name.Contains("[LR2_Blood")) usable++;
+            if (_gridRoot == root && _gridRenderers == usable && _grid != null && _gridZ0 <= zMin + GridCell && _gridZ0 + _gridNz * GridCell >= zMax - GridCell) return;
+            _gridRoot = root;
+            _gridRenderers = usable;
+            _gridZ0 = zMin - GridCell * 4f;
+            _gridNz = Mathf.Clamp(Mathf.CeilToInt((zMax - zMin) / GridCell) + 8, 4, 260);
+            if (_grid == null || _grid.Length < GridNx * _gridNz) _grid = new float[GridNx * _gridNz];
+            for (int i = 0; i < _grid.Length; i++) _grid[i] = GridNone;
+
+            foreach (var r in renderers)
+            {
+                if (!r.enabled || r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
+                string rn = r.gameObject.name;
+                if (rn.Contains("[LR2_Blood") || rn.Contains("Laser") || rn.Contains("Muzzle") || rn.Contains("Crosshair") || rn.Contains("Reticle")
+                    || rn.Contains("Lens") || rn.Contains("Glass") || rn.Contains("Particle") || rn.Contains("Flame") || rn.Contains("Smoke")) continue;
+                Mesh mesh = null;
+                if (r is SkinnedMeshRenderer smr)
+                {
+                    if (smr.sharedMesh == null || !smr.sharedMesh.isReadable) continue;
+                    if (_gridBake == null) _gridBake = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                    smr.BakeMesh(_gridBake, true);
+                    mesh = _gridBake;
+                }
+                else if (r.TryGetComponent<MeshFilter>(out var mf)) mesh = mf.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+
+                Matrix4x4 m = root.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                mesh.GetVertices(s_verts);
+                for (int i = 0; i < s_verts.Count; i++) s_verts[i] = m.MultiplyPoint3x4(s_verts[i]);
+                for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    if (mesh.GetTopology(sub) != MeshTopology.Triangles) continue;
+                    mesh.GetTriangles(s_tris, sub);
+                    for (int t = 0; t + 2 < s_tris.Count; t += 3)
+                        RasterTop(s_verts[s_tris[t]], s_verts[s_tris[t + 1]], s_verts[s_tris[t + 2]]);
+                }
+            }
+            s_verts.Clear();
+            s_tris.Clear();
+        }
+
+        private void RasterTop(Vector3 a, Vector3 b, Vector3 c)
+        {
+            float minY = Mathf.Min(a.y, Mathf.Min(b.y, c.y)), maxY = Mathf.Max(a.y, Mathf.Max(b.y, c.y));
+            if (minY > 0.095f || maxY < -0.05f) return;
+            float gx0 = -GridNx * 0.5f * GridCell;
+            int ix0 = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.x, Mathf.Min(b.x, c.x)) - gx0) / GridCell - 0.5f));
+            int ix1 = Mathf.Min(GridNx - 1, Mathf.FloorToInt((Mathf.Max(a.x, Mathf.Max(b.x, c.x)) - gx0) / GridCell - 0.5f));
+            if (ix0 > ix1) return;
+            int iz0 = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.z, Mathf.Min(b.z, c.z)) - _gridZ0) / GridCell - 0.5f));
+            int iz1 = Mathf.Min(_gridNz - 1, Mathf.FloorToInt((Mathf.Max(a.z, Mathf.Max(b.z, c.z)) - _gridZ0) / GridCell - 0.5f));
+            if (iz0 > iz1) return;
+            float det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(det) < 1e-12f) return;                    // upright: it has no top
+            for (int iz = iz0; iz <= iz1; iz++)
+            {
+                float z = _gridZ0 + (iz + 0.5f) * GridCell;
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    float x = gx0 + (ix + 0.5f) * GridCell;
+                    float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det;
+                    float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det;
+                    if (u < -0.001f || v < -0.001f || u + v > 1.001f) continue;
+                    float y = u * a.y + v * b.y + (1f - u - v) * c.y;
+                    int k = iz * GridNx + ix;
+                    if (y <= 0.095f && y > _grid[k]) _grid[k] = y;
+                }
+            }
+        }
+
+        private float GridAt(float x, float z)
+        {
+            if (_grid == null) return GridNone;
+            int ix = Mathf.FloorToInt((x + GridNx * 0.5f * GridCell) / GridCell), iz = Mathf.FloorToInt((z - _gridZ0) / GridCell);
+            return ix < 0 || iz < 0 || ix >= GridNx || iz >= _gridNz ? GridNone : _grid[iz * GridNx + ix];
+        }
+
+        /// <summary>Height and slope of the gun's top at a place, over a patch of +-half. False where the patch hangs over an edge.</summary>
+        private bool TopAt(float x, float z, float half, float maxStep, out float y, out Vector3 normal)
+        {
+            normal = Vector3.up;
+            y = GridAt(x, z);
+            if (y <= GridNone + 1f) return false;
+            float h = Mathf.Max(half, GridCell);
+            float l = GridAt(x - h, z), r = GridAt(x + h, z), n = GridAt(x, z - h), f = GridAt(x, z + h);
+            if (Mathf.Abs(l - y) > maxStep || Mathf.Abs(r - y) > maxStep || Mathf.Abs(n - y) > maxStep || Mathf.Abs(f - y) > maxStep) return false;
+            normal = new Vector3((l - r) / (2f * h), 1f, (n - f) / (2f * h)).normalized;
+            return true;
+        }
+
+        /// <summary>True when nothing of the gun lies between a place on it and the eye (both in the space of the gun).</summary>
+        private bool SeenFrom(Vector3 eye, Vector3 p)
+        {
+            Vector3 d = eye - p;
+            float len = d.magnitude;
+            if (len < 0.01f) return true;
+            d /= len;
+            for (float s = GridCell * 1.5f; s < len; s += GridCell)
+            {
+                Vector3 q = p + d * s;
+                if (q.y > 0.1f) return true;
+                if (GridAt(q.x, q.z) > q.y + 0.001f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>For the checks: how many of the drops the player can see past the sight and the rest of the gun.</summary>
+        public int CountVisibleDrops(Camera cam)
+        {
+            int n = 0;
+            if (cam == null) return 0;
+            foreach (var d in _gunDrops)
+            {
+                if (d.go == null || d.host == null) continue;
+                Vector3 v = cam.WorldToViewportPoint(d.go.transform.position);
+                if (v.z > 0f && v.x > 0f && v.x < 1f && v.y > 0f && v.y < 1f
+                    && SeenFrom(d.host.InverseTransformPoint(cam.transform.position), d.go.transform.localPosition + Vector3.up * 0.001f)) n++;
+            }
+            return n;
+        }
+
+        /// <summary>For the checks: how far a drop lies over (+) or under (-) the top of the gun, NaN when that is not known.</summary>
+        public float GapToGun(Vector3 localPos)
+        {
+            float y = GridAt(localPos.x, localPos.z);
+            return y <= GridNone + 1f ? float.NaN : localPos.y - y;
+        }
+
         private void SplashGunDroplets(int count, float severity)
         {
             if (_soldier == null || _soldier.IsDead || _soldier.ActiveItem == null) return;
@@ -453,12 +601,20 @@ namespace LR2.FX
             Vector3 fwd = flatDelta.sqrMagnitude > 1e-4f ? flatDelta / flatDelta.magnitude : Vector3.forward;
             bool isCompactPistol = boreLen < 0.28f;
 
-            float baseY = Mathf.Max(ejectLocal.y, muzzleLocal.y, 0.0f);
+            // The ejection port alone: until B242 the muzzle point was always lower than it (both came from the gun's bounding
+            // box), so this is the same height as before now that the muzzle point sits on the barrel.
+            float baseY = Mathf.Max(ejectLocal.y, 0.0f);
             Vector3 spineStart = new Vector3(0f, baseY, ejectLocal.z - (isCompactPistol ? 0.03f : 0.05f));
             Vector3 spineEnd = spineStart + fwd * Mathf.Clamp(boreLen * 0.68f, 0.08f, 0.27f);
             MeasureWeaponTopEnvelope(weaponRoot, Mathf.Min(spineStart.z, spineEnd.z), Mathf.Max(spineStart.z, spineEnd.z), baseY, isCompactPistol,
                 out float topY, out float hullRadiusX);
             LastMeasuredTopY = topY;
+            // The map reaches back to the eye, so that it also knows the sight, which hides a part of the gun from the player.
+            BuildHeightGrid(weaponRoot, Mathf.Min(spineStart.z, spineEnd.z) - 0.22f, Mathf.Max(spineStart.z, spineEnd.z));
+            bool haveGrid = false;
+            for (int i = 0; i < GridNx * _gridNz && !haveGrid; i++) haveGrid = _grid[i] > GridNone + 1f;
+
+            Vector3 eyeLocal = weaponRoot.InverseTransformPoint(camT.position);
 
             Vector3 lossy = weaponRoot.lossyScale;
             float invScale = 1f / Mathf.Max(0.25f, (Mathf.Abs(lossy.x) + Mathf.Abs(lossy.y) + Mathf.Abs(lossy.z)) / 3f);
@@ -485,11 +641,13 @@ namespace LR2.FX
                 Vector3 localPos = Vector3.zero;
                 Vector3 localNormal = Vector3.up;
                 bool valid = false;
+                bool bead = Random.value < 0.58f;
 
-                for (int attempt = 0; attempt < 12; attempt++)
+                for (int attempt = 0; attempt < 40; attempt++)
                 {
-                    float tAlong = Random.Range(0.10f, 0.96f);
-                    Vector3 spine = Vector3.Lerp(spineStart, spineEnd, tAlong);
+                    if (attempt == 12) bead = true;                 // no flat place for a smear: a small drop fits anywhere
+                    float tAlong = Random.Range(haveGrid ? -0.45f : 0.10f, 0.96f);
+                    Vector3 spine = Vector3.LerpUnclamped(spineStart, spineEnd, tAlong);
 
                     // 85% directly along the top rail / upper receiver / slide top, 15% on the upper-left bevel (0 under barrel)
                     bool placeOnTop = Random.value < 0.85f;
@@ -507,6 +665,15 @@ namespace LR2.FX
                         localPos = new Vector3(spine.x + rx, yBevel, spine.z);
                     }
 
+                    if (haveGrid)
+                    {
+                        // On the surface that is really there, and never across an edge or a rail slot.
+                        if (!TopAt(localPos.x, localPos.z, bead ? 0.004f : 0.009f, bead ? 0.004f : 0.0025f, out float surfaceY, out Vector3 n2)) continue;
+                        localPos.y = surfaceY;
+                        localNormal = n2;
+                        if (attempt < 30 && !SeenFrom(eyeLocal, localPos + Vector3.up * 0.001f)) continue;   // hidden behind the sight
+                    }
+
                     // Keep clear of AimPoint ocular sight axis during ADS
                     if (Vector3.Distance(localPos, aimLocal) < 0.075f) continue;
 
@@ -522,7 +689,6 @@ namespace LR2.FX
 
                 if (!valid) continue;
 
-                bool bead = Random.value < 0.58f;
                 var go = new GameObject(bead ? "[LR2_BloodBead]" : "[LR2_BloodSplat]");
                 go.layer = targetLayer;
                 go.transform.SetParent(weaponRoot, false);

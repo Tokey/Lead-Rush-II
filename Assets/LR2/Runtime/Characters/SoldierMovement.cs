@@ -534,6 +534,7 @@ namespace LR2.Characters
                     _desiredGait = Gait(GaitKind.Sprint);
                     return;
                 case SoldierMoveState.Sliding:
+                    _slideStartedAt = Time.time;
                     _desiredGait.velocitySmoothing = movementSettings != null ? movementSettings.slideDirectionSmoothing : 2f;
                     _slideVector = _velocity.sqrMagnitude > 0.1f ? _velocity : transform.forward * Gait(GaitKind.Sprint).velocity;
                     _slideVector.y = 0f;
@@ -684,6 +685,8 @@ namespace LR2.Characters
             }
         }
 
+        private float _slideStartedAt = -10f;
+
         private void UpdateAnimatorParams()
         {
             if (_animator == null) return;
@@ -706,6 +709,9 @@ namespace LR2.Characters
                 : (Stance == SoldierStance.Standing && _inputDirection.y > 0.35f && planar > 1.8f
                     ? Mathf.Clamp01((planar - 1.8f) / 1.7f) * walkSprintBlendMax
                     : 0f);
+            // B233: the slide's own cross-fade takes the running pose out; dropping the blend weight as well doubled the speed
+            // of the change and moved the gun 7 degrees in the first 10 ms.
+            if (State == SoldierMoveState.Sliding && Time.time - _slideStartedAt < 0.30f) targetSprint = sprintWeight;
             // B90: the sprint pose blends in about twice as fast as before (95 % in ~0.15 s) so sprint starts feel snappy
             float sprintT = targetSprint > sprintWeight ? KMath.ExpDecayAlpha(20f, Time.deltaTime) : t;
             sprintWeight = Mathf.Lerp(sprintWeight, targetSprint, sprintT);

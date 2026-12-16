@@ -48,5 +48,26 @@ namespace LR2.Core
             float t = Vector3.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f);
             return a + ab * Mathf.Clamp01(t);
         }
+
+        private static int _cachedMainCamFrame = -1;
+        private static Camera _cachedMainCam;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetMainCamCache()
+        {
+            _cachedMainCamFrame = -1;
+            _cachedMainCam = null;
+        }
+
+        /// <summary>Per-frame cached Camera.main lookup to avoid repeated FindGameObjectWithTag calls in Update/LateUpdate.</summary>
+        public static Camera CachedMainCamera()
+        {
+            int frame = Time.frameCount;
+            if (_cachedMainCamFrame == frame && _cachedMainCam != null && _cachedMainCam.isActiveAndEnabled && _cachedMainCam.CompareTag("MainCamera"))
+                return _cachedMainCam;
+            _cachedMainCamFrame = frame;
+            _cachedMainCam = Camera.main;
+            return _cachedMainCam;
+        }
     }
 }

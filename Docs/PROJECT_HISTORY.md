@@ -114,6 +114,26 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   claude-sonnet-5-5 (`wf_531547ec-12c`, 12-13).
   Later on 12-14, `B228` ran HLI v3 iterations `v3i56` through `v3i76` on `claude-fable-5-2`: a 5-run `v3i27` baseline averaged 79.01 (SD 4.39), Candidate P (`v3i74` 82.20, `v3i76` 76.65, mean 79.43) shipped as `Data/Profiles/human_behavior_fit.json`, Gemini's second `B223` Aim Lab batch passed 21/21 checks in `RunDec7VerifyBatch`, and Gemini delivered `B229` (Clay v2 HTML pages) and `B230` (Clay-style plots, commit `5ce8d6d`).
 
+- On 2026-12-15 the user asked for a different feel of the guns, the maps, the sound and the screen (65 messages that day). The work
+  is in the commits of that evening and in play build `12.15.26.4`.
+  - Guns: the gun turns around its sight while aiming (`B233`), new rear sights (`B246`), a small red dot and a holographic ring
+    of real size with a tinted lens (`B234`), stronger recoil (`B251`), moving bolts, modelled cases and a damped charm (`B249`),
+    reload sounds and magazines in step with the hands (`B248`), the SVD as the fifth rifle (`B235`), heat glow on the metal
+    itself after 20 rounds with heat waves above it and no smoke (`B242`), a different muzzle flash for every shot (`B237`).
+  - Maps: rounded edges (`B239`), colour and light per map (`B238`), war-torn walls, surfaces and rubble on all five maps
+    (`B253`, `B255`), and bullet holes with depth (`B254`). The gameplay fingerprint showed 0 differing lines after every map build.
+  - Screen: weapon and grenade icons (`B247`), HUD parts that react to the player (`B243`), and a capture tower in place of the
+    flag (`B252`, `B244`).
+  - Sound: 416 repaired weapon clips and echoes that survive held fire (`B240`), a loudness budget and room acoustics (`B241`),
+    and music that follows the fight (`B211`). A check of the logs in the evening showed that the variation of the music had
+    been switched off in every match by its own self check; that is fixed.
+  - Performance (`B236`): steps 1, 2, 4 and 5 of the plan, then a recorded profile that named the real cost. The rain tested
+    5,200 drops against the map in every frame (5.8 ms); each drop now sends one ray at its birth. Saltworks went from 65 to
+    79 frames per second at Balanced. The governor switches ray tracing off first and leaves it off.
+  The models were claude-fable-5-2 until about 15:30 and claude-opus-5-5 after it, and Gemini (gemini-4-hydrogen-medium for
+  edits, gemini-4-neon-xhigh for plans) until 18:28. Every scripted bench run keeps the old look, effects and recoil, so the
+  HLI scores before and after this day can be compared.
+
 ## What LR2 added
 
 LR2 is a Unity 6000.5.0f1 HDRP project organized around generated content and reusable

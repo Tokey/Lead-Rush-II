@@ -34,8 +34,10 @@ namespace LR2.Core
         private static readonly FrameTiming[] TimingScratch = new FrameTiming[1];
         private static float _nextAdaptiveUpdate;
 
-        /// <summary>B226: extra scale from LR2PerformanceGovernor (1 = none). Applies only while an upscaler is active.</summary>
+        /// <summary>B226/B236: extra scale from LR2PerformanceGovernor (1 = none). When UpscalerMode is Native and GPU budget pressure engages the governor, STP scales down cleanly.</summary>
         public static float GovernorScale { get; set; } = 1f;
+        public static event Action GovernorScaleChanged;
+        internal static void NotifyGovernorScaleChanged() => GovernorScaleChanged?.Invoke();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -45,6 +47,7 @@ namespace LR2.Core
             _adaptivePercent = DefaultQualityScalePercent;
             _nextAdaptiveUpdate = 0f;
             GovernorScale = 1f;
+            GovernorScaleChanged = null;
         }
 
         public static bool SupportsHardwareDrs =>
@@ -91,12 +94,23 @@ namespace LR2.Core
         public static LR2UpscalerKind RequestedKind =>
             (LR2UpscalerKind)Mathf.Clamp(LR2Settings.UpscalerMode, 0, (int)LR2UpscalerKind.FSR2);
 
+        public static bool IsGovernorScaling =>
+            GovernorScale < 0.999f
+            && (!LR2RunFlags.IsAutomatedRun || LR2PerformanceGovernor.Forced)
+            && LR2GraphicsCli.QualityIndex < 0
+            && !LR2GraphicsCli.LegacyLighting
+            && !LR2GraphicsCli.LightShots;
+
         public static LR2UpscalerKind ActiveKind
         {
             get
             {
                 var req = RequestedKind;
-                return IsModeSupported(req) ? req : LR2UpscalerKind.Native;
+                if (req != LR2UpscalerKind.Native)
+                    return IsModeSupported(req) ? req : LR2UpscalerKind.Native;
+                if (IsGovernorScaling && IsModeSupported(LR2UpscalerKind.STP))
+                    return LR2UpscalerKind.STP;
+                return LR2UpscalerKind.Native;
             }
         }
 
@@ -114,6 +128,8 @@ namespace LR2.Core
             var active = ActiveKind;
             if (active != LR2UpscalerKind.Native)
             {
+                if (req == LR2UpscalerKind.Native && active == LR2UpscalerKind.STP)
+                    return $"HDRP STP (GOV {CurrentScalePercent:0}%)";
                 string tag = active switch
                 {
                     LR2UpscalerKind.STP => "HDRP STP",
@@ -175,8 +191,23 @@ namespace LR2.Core
             var hd = cam.GetComponent<HDAdditionalCameraData>();
             if (hd == null) return;
 
+            // PiP scope cameras render to a target texture and must always stay at 100% native resolution.
+            if (cam.targetTexture != null)
+            {
+                hd.allowDynamicResolution = false;
+                hd.allowDeepLearningSuperSampling = false;
+                hd.allowFidelityFX2SuperResolution = false;
+                return;
+            }
+
             var req = (LR2UpscalerKind)Mathf.Clamp(upscalerMode, 0, (int)LR2UpscalerKind.FSR2);
-            var active = IsModeSupported(req) ? req : LR2UpscalerKind.Native;
+            LR2UpscalerKind active;
+            if (req != LR2UpscalerKind.Native)
+                active = IsModeSupported(req) ? req : LR2UpscalerKind.Native;
+            else if (IsGovernorScaling && IsModeSupported(LR2UpscalerKind.STP))
+                active = LR2UpscalerKind.STP;
+            else
+                active = LR2UpscalerKind.Native;
             bool scaling = active != LR2UpscalerKind.Native;
 
             SyncPipelineAdvancedPriority(active);
@@ -198,7 +229,7 @@ namespace LR2.Core
                 DynamicResolutionHandler.SetUpscaleFilter(cam, DynamicResUpscaleFilter.CatmullRom);
             }
 
-            _requestedPercent = scaling ? _adaptivePercent : 100f;
+            _requestedPercent = scaling ? (req == LR2UpscalerKind.Native ? Mathf.Clamp(GovernorScale * 100f, 50f, 100f) : _adaptivePercent) : 100f;
 
             // HDRP 17.5 requires TemporalAntialiasing on HDCamera for STP / TAAU upscaling passes.
             if (active == LR2UpscalerKind.STP || active == LR2UpscalerKind.TAAU)
@@ -238,10 +269,17 @@ namespace LR2.Core
 
         private static float ResolveDynamicResolutionPercentage()
         {
-            if (ActiveKind == LR2UpscalerKind.Native)
+            var active = ActiveKind;
+            if (active == LR2UpscalerKind.Native)
             {
                 _requestedPercent = 100f;
                 return 100f;
+            }
+
+            if (RequestedKind == LR2UpscalerKind.Native)
+            {
+                _requestedPercent = Mathf.Clamp(GovernorScale * 100f, 50f, 100f);
+                return _requestedPercent;
             }
 
             float now = Time.unscaledTime;

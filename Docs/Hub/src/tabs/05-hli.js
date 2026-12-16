@@ -112,7 +112,7 @@
       LR.vline(svg, A.X(st.d), A.Y(s0), A.y0, 'st-axis');
       LR.dot(svg, A.X(st.d), A.Y(s0), 7, 'f-s1');
       ro.set('tol', F(tol, 3)); ro.set('z', F(z0, 2)); ro.set('s', F(s0, 3));
-      ctx.say(Math.abs(z0) <= 1 ? 'Inside one tolerance: this measure costs nothing.' : s0 > 0.5 ? 'Outside the free zone: the measure starts to cost.' : 'Far outside: this measure is a clear tell.');
+      ctx.say(Math.abs(z0) <= 1 ? 'Inside one tolerance, this measure incurs no penalty.' : s0 > 0.5 ? 'Outside the free zone, the measure begins to reduce similarity.' : 'Far outside the free zone, this measure strongly distinguishes the bot.');
     });
     ctx.slider({ label: 'Bot minus player', min: -3, max: 3, step: 0.05, value: st.d, dec: 2, on: function (v) { st.d = v; V.redraw(); } });
     ctx.slider({ label: 'The player\'s own spread σ', min: 0.05, max: 1, step: 0.05, value: st.s, dec: 2, on: function (v) { st.s = v; V.redraw(); } });
@@ -203,7 +203,7 @@
       LR.vline(svg, A.X(Math.min(12, ex)), A.Y(g), A.y0, 'st-axis');
       LR.dot(svg, A.X(Math.min(12, ex)), A.Y(g), 7, 'f-s1');
       ro.set('ex', F(ex, 1)); ro.set('g', F(g, 3)); ro.set('seg', F(st.pre * g, 1));
-      ctx.say(ex === 0 ? 'No biomechanics measure is beyond 3: the gate is open and the segment keeps its score.' : 'The gate takes ' + F(100 * (1 - g), 0) + ' % of this segment, whatever the other measures say.');
+      ctx.say(ex === 0 ? 'No biomechanics measure exceeds 3, so the gate stays open and the segment keeps its score.' : 'The gate takes ' + F(100 * (1 - g), 0) + ' % of this segment, whatever the other measures say.');
     });
     s1 = ctx.slider({ label: 'First measure, |z|', min: 0, max: 10, step: 0.1, value: st.z1, dec: 1, on: function (v) { st.z1 = v; V.redraw(); } });
     s2 = ctx.slider({ label: 'Second measure, |z|', min: 0, max: 10, step: 0.1, value: st.z2, dec: 1, on: function (v) { st.z2 = v; V.redraw(); } });
@@ -267,7 +267,7 @@
       LR.label(svg, x0, y0 + 18, 'One made-up window feature (illustration, not measured data)', '');
       var auc = LR.ncdf(st.d / Math.SQRT2);
       ro.set('auc', F(auc, 3)); ro.set('c', F(cOf(auc), 3)); ro.set('h', F(hliOf(SEG, auc), 1)); ro.set('h2', F(hliOf(H.latest.seg, auc), 1));
-      ctx.say(auc <= AUC_REF ? 'At or below the reference of ' + F(AUC_REF, 3) + ': the detector costs nothing.' : hliOf(SEG, auc) >= H.target ? 'The detector can tell a little, and 90 is still within reach.' : 'The detector tells the groups apart too well for a score of 90.');
+      ctx.say(auc <= AUC_REF ? 'At or below the reference of ' + F(AUC_REF, 3) + ', the detector incurs no penalty.' : hliOf(SEG, auc) >= H.target ? 'The detector separates the groups slightly, and 90 remains within reach.' : 'The detector separates the groups too well for a score of 90.');
     });
     sl = ctx.slider({ label: 'Distance between the groups', min: 0, max: 3.2, step: 0.01, value: st.d, dec: 2, on: function (v) { st.d = v; V.redraw(); } });
     function preset(auc) { var d = Math.max(0, LR.nq(auc) * Math.SQRT2); sl.set(d, true); st.d = d; V.redraw(); }
@@ -325,7 +325,7 @@
       var m = M[st.m], A = LR.axes(svg, W, Hh, { m: [18, 14, 42, 46], x: { d: [0.3, n + 0.7], ticks: [1].concat(RUNS.map(function (r, i) { return i + 1; }).filter(function (i) { return i % (W > 640 ? 10 : 20) === 0; })), fmt: function (t) { return 'v3i' + (t < 10 ? '0' : '') + t; }, label: 'Bench run, in order of time' }, y: { d: m.d, ticks: m.ticks, fmt: function (t) { return m.dec === 3 ? F(t, 1) : String(t); }, label: m.label } });
       geom = A;
       if (st.m === 'hli' || st.m === 'seg') { LR.refline(svg, A, H.target, 'Target ' + H.target); svg.appendChild(h('line', { x1: A.x0, x2: A.x1, y1: A.Y(H.human_mean), y2: A.Y(H.human_mean), class: 'st-axis' })); LR.label(svg, A.x0 + 4, A.Y(H.human_mean) - 5, 'The player ' + F(H.human_mean), 't-ink'); }
-      if (st.m === 'auc') { LR.refline(svg, A, 0.72, 'Needed for 90: about 0.72'); svg.appendChild(h('line', { x1: A.x0, x2: A.x1, y1: A.Y(AUC_REF), y2: A.Y(AUC_REF), class: 'st-axis' })); LR.label(svg, A.x1, A.Y(AUC_REF) + 14, 'Reference ' + F(AUC_REF, 3) + ' (no cost below)', 't-ink', 'end'); }
+      if (st.m === 'auc') { LR.refline(svg, A, 0.72, 'Needed for 90 (about 0.72)'); svg.appendChild(h('line', { x1: A.x0, x2: A.x1, y1: A.Y(AUC_REF), y2: A.Y(AUC_REF), class: 'st-axis' })); LR.label(svg, A.x1, A.Y(AUC_REF) + 14, 'Reference ' + F(AUC_REF, 3) + ' (no cost below)', 't-ink', 'end'); }
       if (st.m === 'hli') {
         var best = -1, pts = [];
         RUNS.forEach(function (r, i) { if (!r.bad && r.hli > best) { if (pts.length) pts.push([A.X(i + 1), A.Y(best)]); best = r.hli; pts.push([A.X(i + 1), A.Y(best)]); } });
@@ -379,7 +379,7 @@
       ro.set('k', String(draws.length)); ro.set('m', draws.length ? F(LR.mean(draws)) : 'n/a');
       ro.set('rg', draws.length ? F(Math.min.apply(null, draws), 1) + ' to ' + F(Math.max.apply(null, draws), 1) : 'n/a');
       ro.set('w', st.gap === 0 ? '50 %' : F(100 * p, 0) + ' %');
-      ctx.say('Two profiles truly ' + F(st.gap, 1) + ' points apart, ' + st.n + (st.n === 1 ? ' run' : ' runs') + ' each: the worse one comes out ahead in ' + (st.gap === 0 ? '50' : F(100 * p, 0)) + ' % of comparisons.');
+      ctx.say('For two profiles ' + F(st.gap, 1) + ' points apart with ' + st.n + (st.n === 1 ? ' run' : ' runs') + ' each, the worse profile ranks ahead in ' + (st.gap === 0 ? '50' : F(100 * p, 0)) + ' % of comparisons.');
     });
     function add(k) { for (var i = 0; i < k; i++) draws.push(B.mean + B.sd * LR.gauss(rnd)); V.redraw(); }
     ctx.button('Run one bench', function () { add(1); }, 'go');
@@ -408,7 +408,7 @@
         var last = S[S.length - 1]; if (last) LR.label(svg, A.X(last[0]) - 6, A.Y(last[sr[0]]) + (sr[0] === 2 ? 18 : -10), sr[2], 't-b', 'end');
       });
     });
-    ctx.legend([{ c: 's1', label: 'PSI: is it this player' }, { c: 's2', label: 'HLI: is it a human' }]);
+    ctx.legend([{ c: 's1', label: 'PSI (match to this player)' }, { c: 's2', label: 'HLI (match to a human)' }]);
     ctx.table([{ label: 'Matches', r: 1 }, { label: 'Minutes alive', r: 1 }, { label: 'PSI, mean', r: 1 }, { label: 'PSI, SD', r: 1 }, { label: 'HLI, mean', r: 1 }, { label: 'HLI, SD', r: 1 }], function () {
       return S.map(function (r) { return [String(r[0]), F(r[1], 1), F(r[2], 1), F(r[3], 1), F(r[4], 1), F(r[5], 1)]; });
     });

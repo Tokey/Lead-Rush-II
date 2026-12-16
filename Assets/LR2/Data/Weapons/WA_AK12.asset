@@ -312,7 +312,8 @@ MonoBehaviour:
     maxDistance: 10
     category: 0
     priority: 128
-  magOutAt: 0.13
-  magInAt: 0.43
-  boltAt: 0.63
+  magOutAt: 0.121
+  magInAt: 0.448
+  boltAt: 0.7175
+  tacticalTimeShare: 0.455
   emptyReloadEndAt: 0.82

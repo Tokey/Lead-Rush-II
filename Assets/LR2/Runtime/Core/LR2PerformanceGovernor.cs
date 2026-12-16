@@ -6,7 +6,10 @@ namespace LR2.Core
 {
     /// <summary>
     /// B226: automatic runtime performance governor. Watches unscaled frame time and, under sustained budget pressure,
-    /// lowers the dynamic-resolution scale, then turns runtime DXR off, then steps the graphics preset down one level.
+    /// turns runtime DXR off, then lowers the dynamic-resolution scale, then steps the graphics preset down one level.
+    /// DXR goes first and stays off (B236): it costs more than everything else together (17 of 30 ms at High Fidelity on an
+    /// RTX 3080), and without it there is always room in the budget, so a governor that tried it again switched the light of
+    /// the whole map every few seconds. It comes back when the player sets RAY TRACING again or restarts the game.
     /// It never writes PlayerPrefs. It is off on every scripted run (<see cref="LR2RunFlags"/>), under the graphics pins
     /// a bench uses, and it holds at full quality while an experiment, Turing or Replay Studio session runs, because a
     /// picture that changes mid-session confounds those studies.
@@ -29,6 +32,7 @@ namespace LR2.Core
         private float _overBudgetSeconds;
         private float _underBudgetSeconds;
         private bool _dxrSuppressedByGovernor;
+        private bool _dxrSetting;
         // Review fix (12-14): the preset is read when the governor lowers it, not once at Awake, and only a level the
         // governor itself set is ever restored. A preset the player picks in the meantime wins and becomes the new baseline.
         private int _baselineQualityLevel = -1;
@@ -65,13 +69,30 @@ namespace LR2.Core
 
         private static string CheckDisabledReason()
         {
+            if (LR2RunFlags.HasFlag("-lr2NoPerfGovernor")) return "-lr2NoPerfGovernor";
+            if (Forced) return "";
             string automated = LR2RunFlags.AutomationReason;
             if (automated != null) return automated;
             if (LR2GraphicsCli.LegacyLighting) return "-lr2LegacyLighting";
             if (LR2GraphicsCli.LightShots) return "-lr2LightShots";
             if (LR2GraphicsCli.QualityIndex >= 0) return "-lr2Quality";
-            if (LR2RunFlags.HasFlag("-lr2NoPerfGovernor")) return "-lr2NoPerfGovernor";
             return "";
+        }
+
+        /// <summary>-lr2ForceGovernor: governs a scripted run too, to test the governor itself. -lr2GovernorFps N sets its budget there.</summary>
+        public static bool Forced => LR2RunFlags.HasFlag("-lr2ForceGovernor");
+
+        private static int _testFps = -1;
+
+        private static int TestFps
+        {
+            get
+            {
+                if (_testFps >= 0) return _testFps;
+                var a = Environment.GetCommandLineArgs();
+                int i = Array.IndexOf(a, "-lr2GovernorFps");
+                return _testFps = Forced && i >= 0 && i + 1 < a.Length && int.TryParse(a[i + 1], out int n) ? n : 0;
+            }
         }
 
         private static bool StudySessionActive =>
@@ -86,6 +107,7 @@ namespace LR2.Core
             DisabledReason = "";
             CurrentTier = 0;
             UpscalerBackend.GovernorScale = 1f;
+            _dxrSetting = LR2Settings.RayTracing;
         }
 
         private void OnDestroy()
@@ -102,13 +124,10 @@ namespace LR2.Core
 
         private void RestoreBaseline()
         {
-            if (_dxrSuppressedByGovernor)
-            {
-                LR2RayTracingController.RuntimeDxrSuppressed = false;
-                _dxrSuppressedByGovernor = false;
-                if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
-            }
+            SuppressDxr(false);
+            bool scaleChanged = !Mathf.Approximately(UpscalerBackend.GovernorScale, 1f);
             UpscalerBackend.GovernorScale = 1f;
+            if (scaleChanged) UpscalerBackend.NotifyGovernorScaleChanged();
             CurrentRenderScale = 1f;
             RestoreQuality();
             CurrentTier = 0;
@@ -134,12 +153,20 @@ namespace LR2.Core
                 return;
             }
             _heldForSession = false;
+            if (MatchManager.Instance == null) { _overBudgetSeconds = _underBudgetSeconds = 0f; return; }   // the menu says nothing about a match
 
             // The player (or the settings screen re-applying their preset) changed the level the governor had set.
             if (_forcedQualityLevel >= 0 && QualitySettings.GetQualityLevel() != _forcedQualityLevel)
             {
                 _forcedQualityLevel = -1;
                 if (CurrentTier > 2) CurrentTier = 2;
+            }
+
+            // The player touched RAY TRACING: it gets another try.
+            if (LR2Settings.RayTracing != _dxrSetting)
+            {
+                _dxrSetting = LR2Settings.RayTracing;
+                SuppressDxr(false);
             }
 
             float dt = Time.unscaledDeltaTime;
@@ -160,13 +187,16 @@ namespace LR2.Core
             }
 
             int fpsLimit = LR2Settings.FrameRateLimit > 0 ? Mathf.Clamp(LR2Settings.FrameRateLimit, 30, 120) : 60;
+            if (TestFps > 0) fpsLimit = TestFps;
             float targetMs = 1000f / fpsLimit;
             float ratio = SmoothedFrameMs / targetMs;
 
-            if (CurrentTier < 3)
+            bool dxr = LR2RayTracingController.DxrActive;
+            if (CurrentTier < 3 || dxr)
             {
-                float stepThreshold = CurrentTier == 0 ? 1.30f : CurrentTier == 1 ? 1.50f : 1.75f;
-                float requiredHold = CurrentTier == 0 ? 4.0f : CurrentTier == 1 ? 4.5f : 5.0f;
+                float stepThreshold = dxr || CurrentTier == 0 ? 1.30f : CurrentTier == 1 ? 1.50f : 1.75f;
+                // far over the budget with DXR on there is nothing to wait for: the light then changes during the countdown
+                float requiredHold = dxr ? (ratio > 1.6f ? 1.5f : 4.0f) : CurrentTier == 0 ? 4.0f : CurrentTier == 1 ? 4.5f : 5.0f;
                 if (ratio > stepThreshold)
                 {
                     _overBudgetSeconds += dt;
@@ -174,7 +204,9 @@ namespace LR2.Core
                     if (_overBudgetSeconds >= requiredHold)
                     {
                         _overBudgetSeconds = 0f;
-                        ApplyTier(CurrentTier + 1);
+                        Debug.Log($"[LR2] governor: {SmoothedFrameMs:0.0} ms for a budget of {targetMs:0.0} ms, {(dxr ? "ray tracing goes off" : "step " + (CurrentTier + 1))}");
+                        if (dxr) SuppressDxr(true);
+                        else ApplyTier(CurrentTier + 1);
                     }
                     return;
                 }
@@ -187,6 +219,7 @@ namespace LR2.Core
                 if (_underBudgetSeconds >= 8.0f)
                 {
                     _underBudgetSeconds = 0f;
+                    Debug.Log($"[LR2] governor: {SmoothedFrameMs:0.0} ms for a budget of {targetMs:0.0} ms, back to step {CurrentTier - 1}");
                     ApplyTier(CurrentTier - 1);
                 }
             }
@@ -196,6 +229,14 @@ namespace LR2.Core
             }
         }
 
+        private void SuppressDxr(bool off)
+        {
+            if (_dxrSuppressedByGovernor == off) return;
+            _dxrSuppressedByGovernor = off;
+            LR2RayTracingController.RuntimeDxrSuppressed = off;
+            if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
+        }
+
         private void ApplyTier(int tier)
         {
             tier = Mathf.Clamp(tier, 0, 3);
@@ -203,20 +244,13 @@ namespace LR2.Core
             CurrentTier = tier;
 
             // Review fix (12-14): the old ScalableBufferManager.ResizeBuffers call did nothing, because HDRP's software
-            // dynamic resolution takes its scale from UpscalerBackend's scaler. With no upscaler active there is no scaling,
-            // so DXR goes off one tier earlier instead.
-            bool canScale = UpscalerBackend.ActiveKind != LR2UpscalerKind.Native;
+            // dynamic resolution takes its scale from UpscalerBackend's scaler. With no upscaler possible there is no scaling.
+            bool canScale = UpscalerBackend.ActiveKind != LR2UpscalerKind.Native || UpscalerBackend.IsModeSupported(LR2UpscalerKind.STP);
             float scale = !canScale || tier == 0 ? 1.0f : tier == 1 ? 0.85f : tier == 2 ? 0.75f : 0.67f;
             CurrentRenderScale = scale;
+            bool scaleChanged = !Mathf.Approximately(UpscalerBackend.GovernorScale, scale);
             UpscalerBackend.GovernorScale = scale;
-
-            bool wantSuppressDxr = tier >= (canScale ? 2 : 1);
-            if (wantSuppressDxr != _dxrSuppressedByGovernor)
-            {
-                _dxrSuppressedByGovernor = wantSuppressDxr;
-                LR2RayTracingController.RuntimeDxrSuppressed = wantSuppressDxr;
-                if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
-            }
+            if (scaleChanged) UpscalerBackend.NotifyGovernorScaleChanged();
 
             if (tier >= 3)
             {

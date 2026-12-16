@@ -1,89 +1,89 @@
 {
  "turing-test": {
   "t": "Turing test",
-  "d": "A test proposed by Alan Turing in 1950: a machine passes when a person cannot tell its behaviour from that of a person. Here the behaviour is play in a shooter.",
-  "more": "In the game: SPECTATE, TURING TEST. One unnamed subject per trial, a verdict after each.",
+  "d": "The Turing test (1950) evaluates whether a machine's behaviour is indistinguishable from a human's. Here the evaluated behaviour is gameplay in a first-person shooter.",
+  "more": "In the game, the test runs under SPECTATE, TURING TEST, presenting one unnamed subject per trial followed by a verdict.",
   "tab": "turing-what"
  },
  "blind": {
   "t": "Blind study",
-  "d": "A study in which the judge is not told what is being shown. Here the soldier has no name and no label, only SUBJECT A, B, C.",
+  "d": "A blind study conceals condition labels from the judge. Each soldier appears without a name or bot tag, labelled only as SUBJECT A, B, or C.",
   "tab": "turing-blind"
  },
  "fool-rate": {
   "t": "Fool rate",
-  "d": "The share of trials with a bot in which the viewer said it was a person. 50 % would mean the viewer cannot tell that kind of bot from a person at all.",
-  "more": "The scorecard reports it for the human-like bots, the LLM bots and the dumb bots separately.",
+  "d": "The fool rate is the fraction of bot trials in which the judge classified the bot as human. A rate of 50 % indicates the judge cannot distinguish that bot type from a human.",
+  "more": "The scorecard reports the fool rate separately for human-like bots, LLM bots, and dumb bots.",
   "tab": "turing-what"
  },
  "practice-trial": {
   "t": "Practice trial",
-  "d": "A trial with the answer shown, before the real ones. The two practice trials show a recorded person and a dumb bot, so the viewer knows both ends of the scale.",
+  "d": "A practice trial is a labelled warm-up trial presented before scored trials. The two practice trials show one recorded human and one dumb bot to anchor both ends of the scale.",
   "tab": "turing-blind"
  },
  "moment": {
   "t": "Moment (clip window)",
-  "d": "The stretch of a recorded match that a trial shows. The game scores every possible start and draws one of the best, as a gunfight, a calm stretch or an intense stretch.",
+  "d": "A moment is the excerpt of a recorded match selected for a trial. The game scores candidate start times and samples from the highest-scoring gunfights, calm stretches, or intense stretches.",
   "tab": "turing-moments"
  },
  "showcase": {
   "t": "Showcase (side-by-side pair)",
-  "d": "One pair in the side-by-side view: the recorded player and one bot of the same match, shown at the same time in two halves of the screen.",
-  "more": "Default: 18 showcases of 90 s.",
+  "d": "A showcase is a paired clip in the side-by-side view displaying the recorded human player and one bot from the same match simultaneously on split halves of the screen.",
+  "more": "The default configuration runs 18 showcases of 90 s each.",
   "tab": "turing-sxs"
  },
  "re-sim": {
   "t": "Re-simulation (RE-SIM)",
-  "d": "Replaying a match by moving real soldiers along the logged positions and view angles and letting the animation system pose them anew.",
-  "more": "Uses Ticks_*.csv and Events_*.csv. Close to the original, but the animation is not the recorded one.",
+  "d": "Re-simulation replays a match by driving soldier models along logged positions and view angles while allowing the animation system to pose them anew.",
+  "more": "It reads Ticks_*.csv and Events_*.csv, closely matching the original movement without reproducing the exact recorded animation.",
   "tab": "turing-replay"
  },
  "pose-log": {
   "t": "Pose log (LR2P)",
-  "d": "A binary file that stores, 60 times per second, the position and rotation of about 310 parts of every soldier and the camera pose. A replay from it shows the recorded animation exactly.",
-  "more": "File Pose_*.lr2p, format version 2 since build 12.12.26.1. About 1 KB per soldier and sample.",
+  "d": "A pose log is a binary file storing the positions and rotations of roughly 310 soldier skeleton parts and the camera at 60 Hz, enabling exact animation replay.",
+  "more": "Stored as Pose_*.lr2p in format version 2 since build 12.12.26.1, each sample takes about 1 KB per soldier.",
   "tab": "turing-replay"
  },
  "delta-coding": {
   "t": "Delta coding",
-  "d": "Storing the difference to the previous value and not the value. Values that change little give small differences, which compress well.",
-  "more": "The pose log takes the difference of the bit patterns as whole numbers and folds the sign into the lowest bit (zigzag), so small negative and positive steps both become small numbers.",
+  "d": "Delta coding stores the difference from the preceding value rather than the absolute value, yielding small integers that compress well when values change slowly.",
+  "more": "The pose log subtracts consecutive bit patterns as integers and applies zigzag encoding so small negative and positive steps both map to small unsigned values.",
   "tab": "turing-replay"
  },
  "byte-plane": {
   "t": "Byte plane",
-  "d": "All first bytes of a list of numbers, then all second bytes, and so on. After delta coding the upper planes are almost all zero and form long runs.",
+  "d": "A byte plane groups the corresponding byte position across a sequence of multi-byte integers. After delta coding, the upper byte planes are mostly zero and form long runs.",
   "tab": "turing-replay"
  },
  "deflate": {
   "t": "Deflate",
-  "d": "The general compression method of ZIP and PNG files. It replaces repeated stretches of bytes by short references.",
+  "d": "Deflate is the lossless compression algorithm used in ZIP and PNG files, replacing repeated byte sequences with short backward references.",
   "tab": "turing-replay"
  },
  "checksum": {
   "t": "Checksum (CRC32)",
-  "d": "A short number computed from a block of data and stored with it. If the block is damaged, the number no longer fits, and the reader skips the block.",
-  "more": "Each block of 240 samples of a pose log has its own CRC32.",
+  "d": "A CRC32 checksum is a 32-bit error-detecting code computed over a data block and stored alongside it so damaged blocks can be detected and skipped.",
+  "more": "Each 240-sample block in a pose log carries its own CRC32 checksum.",
   "tab": "turing-replay"
  },
  "experiments-queue": {
   "t": "Experiments queue",
-  "d": "A list of matches that the game runs one after another, each with its own mode, map and opponents, with logging and an optional rating after each match.",
+  "d": "The experiments queue is an ordered list of matches executed sequentially, each with its own mode, map, and opponents, with telemetry logging and optional post-match ratings.",
   "tab": "turing-queue"
  },
  "chance-level": {
   "t": "Chance level",
-  "d": "The result expected from pure guessing. With two choices it is 50 %. A result must be clearly away from it before it says anything.",
+  "d": "Chance level is the expected accuracy of random guessing. In a two-choice task it is 50 %, and a result must depart substantially from it to be informative.",
   "tab": "turing-sxs"
  },
  "auto-director": {
   "t": "Automatic director",
-  "d": "A camera mode for watching matches. It cuts to the soldier who made the last kill, at most every 5 s.",
+  "d": "The automatic director is a spectator camera mode that cuts to the soldier who scored the most recent kill, at most once every 5 s.",
   "tab": "turing-watch"
  },
  "spectator": {
   "t": "Spectator view",
-  "d": "Watching a match without playing. The camera can sit behind a soldier, in the eyes of a soldier, or fly freely.",
+  "d": "Spectator view allows observing a match without participating, using a third-person chase camera, a first-person view, or a free-flying camera.",
   "tab": "turing-watch"
  }
 }

@@ -73,6 +73,52 @@ namespace LR2.World
             _gcRecorder = Recorder.Get("GC.Alloc");
             if (_gcRecorder != null) _gcRecorder.enabled = true;
             SceneManager.sceneLoaded += OnSceneLoaded;
+            if (Debug.isDebugBuild && !Application.isEditor) StartCoroutine(RecordProfile());
+        }
+
+        /// <summary>
+        /// B236, development builds only: -lr2ProfileOut &lt;file&gt;.raw [-lr2ProfileAt 25] [-lr2ProfileFrames 300] records that many
+        /// frames from that second of the map on and closes the game. The editor's LR2ProfileReport turns the file into a table.
+        /// </summary>
+        private System.Collections.IEnumerator RecordProfile()
+        {
+            string file = CliValue("-lr2ProfileOut");
+            if (string.IsNullOrEmpty(file)) yield break;
+            if (!float.TryParse(CliValue("-lr2ProfileAt"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float at)) at = 25f;
+            if (!int.TryParse(CliValue("-lr2ProfileFrames"), out int frames)) frames = 300;
+            while (SceneManager.GetActiveScene().name == "LR2_MainMenu" || Time.timeSinceLevelLoad < at) yield return null;
+            Profiler.logFile = file;
+            Profiler.enableBinaryLog = true;
+            var texts = new System.Collections.Generic.Dictionary<string, int>();
+            Action<UnityEngine.Object> onText = o =>
+            {
+                var tr = (o as Component) != null ? ((Component)o).transform : null;
+                string n = tr == null ? "?" : (tr.parent != null ? tr.parent.name + "/" : "") + tr.name;
+                texts.TryGetValue(n, out int had);
+                texts[n] = had + 1;
+            };
+            TMPro.TMPro_EventManager.TEXT_CHANGED_EVENT.Add(onText);
+            Profiler.enabled = true;
+            for (int i = 0; i < frames; i++) yield return null;
+            Profiler.enabled = false;
+            Profiler.logFile = "";
+            TMPro.TMPro_EventManager.TEXT_CHANGED_EVENT.Remove(onText);
+            foreach (var t in System.Linq.Enumerable.OrderByDescending(texts, t => t.Value))
+                Debug.Log($"[LR2] PROFILE text {t.Value / (float)frames:0.00} per frame: {t.Key}");
+            foreach (var ps in System.Linq.Enumerable.OrderByDescending(FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None), p => p.particleCount))
+            {
+                var col = ps.collision;
+                Debug.Log($"[LR2] PROFILE particles {ps.particleCount} alive={ps.IsAlive(false)} collision={(col.enabled ? col.type + "/" + col.quality : "off")} lights={ps.lights.enabled} trails={ps.trails.enabled}: {(ps.transform.parent != null ? ps.transform.parent.name + "/" : "")}{ps.name}");
+            }
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit(0);
+        }
+
+        private static string CliValue(string key)
+        {
+            var a = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(a, key);
+            return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
         }
 
         private void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;

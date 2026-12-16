@@ -63,7 +63,23 @@ MonoBehaviour:
   suppressed: 0
   audio: {fileID: 11400000, guid: 449ca98b514483d4ea5c8387dba52d12, type: 2}
   tracerEvery: 1
-  shellPrefab: {fileID: 7496392848592200594, guid: c114d37c6341b414aa4cb01b076e2836, type: 3}
+  shellPrefab: {fileID: 6340835133213373383, guid: c76b9bb5c9e818247bbcc1dfd94fa370, type: 3}
   muzzleFlashPrefab: {fileID: 8025995091943808216, guid: 1b26fa37b150091409de8b6e8aea82d1, type: 3}
   rightGripOffset: {x: 0, y: 0, z: 0}
   leftGripOffset: {x: 0, y: 0, z: 0}
+  holdOffset: {x: 0, y: 0, z: 0}
+  recoilKick:
+    back: 20
+    rise: 1.5
+    side: 0.36
+    pitch: 5.2
+    yaw: 1
+    roll: 2.4
+    hipBack: 28
+    hipPitch: 5.5
+    hipRoll: 2.8
+    settle: 65
+    climb: 1.1
+    drift: 0.35
+    punch: 0.55
+    first: 1.2

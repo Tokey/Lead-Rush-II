@@ -407,8 +407,8 @@ namespace LR2.UI
                 if (_lastZoneName != flag.ActiveSectorName)
                 {
                     _lastZoneName = flag.ActiveSectorName;
-                    Enqueue(0.8f, "FLAG HQ", new Color(0.28f, 0.85f, 1f),
-                        $"New strategic flag at {flag.ActiveSectorName}! Crash inner ring for 2.25x capture!");
+                    Enqueue(0.8f, "TOWER HQ", new Color(0.28f, 0.85f, 1f),
+                        $"New capture tower at {flag.ActiveSectorName}! Crash inner ring for 2.25x capture!");
                 }
                 else if (_lastZoneState != flag.State && flag.State == FlagZoneController.ZoneState.Contested && Random.value < 0.7f)
                 {

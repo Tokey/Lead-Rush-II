@@ -39,6 +39,19 @@ namespace LR2.FX
         public Material muzzleHeat;
         public Material heatHaze;
 
+        [Header("Weapon FX v2 (B242), filled by LR2WeaponFxBuilder")]
+        [Tooltip("LR2/ParticleLit material on the 4x4 gas atlas (sixteen different soft puffs): steam of pipes and of the capture tower.")]
+        public Material smokeLit;
+        public Vector2Int smokeLitTiles = new Vector2Int(4, 4);
+        [Tooltip("Unit tube along -z (u = 1 at the muzzle) for the glowing barrel, and its additive heat-ramp material.")]
+        public Mesh barrelGlowMesh;
+        public Material barrelGlowMat;
+        [Tooltip("Oval chain link (also the pin ring) and the tag of the gun charm, with their materials.")]
+        public Mesh ornamentLinkMesh;
+        public Mesh ornamentTagMesh;
+        public Material ornamentChainMat;
+        public Material ornamentTagMat;
+
         [Header("Unity Particle Pack (B112, re-materialised by PackFx)")]
         public GameObject packExplosion;        // TinyExplosion: gas cylinders and other explosive props
         public GameObject packEnergyExplosion;  // EnergyExplosion: seeker drones

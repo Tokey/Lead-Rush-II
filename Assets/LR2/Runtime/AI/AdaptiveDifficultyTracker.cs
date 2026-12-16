@@ -118,6 +118,7 @@ namespace LR2.AI
 
         private static readonly SpectrumState _global = new SpectrumState();
         private static readonly Dictionary<Combatant, SpectrumState> _botStates = new Dictionary<Combatant, SpectrumState>(16);
+        private static readonly Dictionary<Combatant, BotController> _botCache = new Dictionary<Combatant, BotController>(16);
         private static readonly bool[] _shotRing = new bool[30];
         private static readonly bool[] _hsRing = new bool[30];
         private static int _shotRingHead, _shotRingCount;
@@ -141,6 +142,7 @@ namespace LR2.AI
         {
             _global.Reset(2.00f, "Baseline Hardened");
             _botStates.Clear();
+            _botCache.Clear();
             _shotRingHead = _shotRingCount = 0;
             _playerShots = _playerHits = _playerHeadshots = 0;
             _nextPeriodicTick = 0f;
@@ -266,12 +268,16 @@ namespace LR2.AI
             var mm = MatchManager.Instance;
             if (mm == null || mm.State != MatchState.Playing) return;
 
+            var parts = mm.Participants;
             if (HasLocalHumanPlayer())
             {
                 var p = mm.LocalPlayer;
                 int bestBotScore = 0;
-                foreach (var c in mm.Participants)
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    var c = parts[i];
                     if (c != null && c != p && c.stats.kills > bestBotScore) bestBotScore = c.stats.kills;
+                }
 
                 float kd = (float)p.stats.kills / Mathf.Max(1, p.stats.deaths);
                 float kdFactor = Mathf.Clamp((kd - 1.0f) * 0.75f, -0.8f, 1.0f);
@@ -297,14 +303,22 @@ namespace LR2.AI
             // AI-vs-AI / Spectate: continuously regulate Adaptive bots from rolling damage exchange & K/D
             float avgKills = 0f;
             int cnt = 0;
-            foreach (var c in mm.Participants)
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var c = parts[i];
                 if (c != null && c.IsBot) { avgKills += c.stats.kills; cnt++; }
+            }
             if (cnt > 0) avgKills /= cnt;
 
-            foreach (var c in mm.Participants)
+            for (int i = 0; i < parts.Count; i++)
             {
+                var c = parts[i];
                 if (c == null || !c.IsBot) continue;
-                var b = c.GetComponent<BotController>();
+                if (!_botCache.TryGetValue(c, out var b) || b == null)
+                {
+                    b = c.GetComponent<BotController>();
+                    _botCache[c] = b;
+                }
                 if (b == null || !b.IsAdaptiveMode) continue;
                 var st = GetOrCreateBotState(c);
                 st.GetWindowTotals(now, out float dealt, out float taken);
