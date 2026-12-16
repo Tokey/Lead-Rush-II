@@ -138,7 +138,18 @@ namespace LR2.World
             _flameLight.intensity = _lightBaseIntensity;
             _flameLight.shadows = LightShadows.None;
             _flameLight.lightUnit = LightUnit.Lumen;
-            _ = (lightGo.TryGetComponent<HDAdditionalLightData>(out var hasHDAdditionalLightData13) ? hasHDAdditionalLightData13 : lightGo.AddComponent<HDAdditionalLightData>());
+            var hd = lightGo.TryGetComponent<HDAdditionalLightData>(out var hasHDAdditionalLightData13) ? hasHDAdditionalLightData13 : lightGo.AddComponent<HDAdditionalLightData>();
+            // B257: the light of a fire went through walls, and its flicker looked like a broken lamp in the room behind them. One small
+            // shadow map, drawn once when the fire starts, keeps it on its own side. Scripted runs keep the light they were measured with.
+            if (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look"))
+            {
+                _flameLight.shadows = LightShadows.Soft;
+                hd.EnableShadows(true);
+                hd.SetShadowResolutionOverride(true);
+                hd.SetShadowResolution(256);
+                hd.shadowNearPlane = 0.15f;
+                hd.shadowUpdateMode = ShadowUpdateMode.OnEnable;
+            }
 
             var lib = LR2FxLibrary.Instance;
             if (lib != null && lib.fire != null && lib.smoke != null)
@@ -252,8 +263,9 @@ namespace LR2.World
             UpCone(fl, 6f, 0.32f * s);
             var col = fl.colorOverLifetime;
             col.enabled = true;
-            col.color = Grad(new[] { (0f, new Color(1f, 0.95f, 0.8f)), (0.25f, new Color(1f, 0.78f, 0.42f)), (0.55f, new Color(1f, 0.5f, 0.14f)), (1f, new Color(0.55f, 0.13f, 0.03f)) },
-                             new[] { (0f, 0f), (0.08f, 1f), (0.5f, 0.85f), (0.8f, 0.4f), (1f, 0f) });
+            // B263: the tips stay orange and end as thin grey-brown smoke; dark red light over a blue sky is pink
+            col.color = Grad(new[] { (0f, new Color(1f, 0.95f, 0.8f)), (0.25f, new Color(1f, 0.78f, 0.42f)), (0.55f, new Color(1f, 0.53f, 0.17f)), (0.78f, new Color(0.95f, 0.5f, 0.2f)), (1f, new Color(0.55f, 0.46f, 0.36f)) },
+                             new[] { (0f, 0f), (0.08f, 1f), (0.5f, 0.85f), (0.72f, 0.42f), (0.88f, 0.1f), (1f, 0f) });
             var sz = fl.sizeOverLifetime;
             sz.enabled = true;
             sz.size = Curve((0f, 0.55f), (0.35f, 1f), (1f, 0.45f));
@@ -280,7 +292,7 @@ namespace LR2.World
                 gm.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.4f);
                 gm.startSpeed = 0f;
                 gm.startSize = new ParticleSystem.MinMaxCurve(1.5f * s, 2.2f * s);
-                gm.startColor = new Color(1f, 0.48f, 0.14f, 0.42f);
+                gm.startColor = new Color(1f, 0.6f, 0.26f, 0.3f);
                 gm.maxParticles = 16;
                 var ge = gl.emission;
                 ge.rateOverTime = 16f;

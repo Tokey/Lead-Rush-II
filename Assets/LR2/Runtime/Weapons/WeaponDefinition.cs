@@ -54,6 +54,10 @@ namespace LR2.Weapons
         [Range(0.3f, 1.5f)] public float limbMultiplier = 0.9f;
         [Tooltip("Max distance the round travels.")]
         public float maxRange = 250f;
+        [Tooltip("B273: speed of the round (m/s) for the bend of its path. Hits stay instant. Below 50 = a straight line.")]
+        public float muzzleVelocity = 530f;
+        [Tooltip("B273: the sights are set to this distance (m): there the round is back on the sight line.")]
+        public float zeroDistance = 50f;
         [Tooltip("Distance bots prefer to fight at with this weapon.")]
         public float effectiveRange = 30f;
 
@@ -125,6 +129,14 @@ namespace LR2.Weapons
         [Header("Recoil kick (B251)")]
         [Tooltip("The kick of the gun in the hands and the climb of the aim per shot. Scripted runs use the older numbers above.")]
         public RecoilKick recoilKick = RecoilKick.Rifle;
+
+        [Header("Barrel heat (B265; 0 = as a rifle)")]
+        [Tooltip("Rounds in a row after which the barrel glows red. 0 = 20, or four fifths of a smaller magazine.")]
+        [Min(0)] public int glowAfterShots;
+        [Tooltip("Heat one round adds (1 = as hot as it gets). 0 = 0.042.")]
+        [Range(0f, 0.5f)] public float heatPerShot;
+        [Tooltip("Seconds between two rounds that still count as in a row. 0 = 2.1 times the time between two rounds of held fire.")]
+        [Min(0f)] public float heatPause;
 
         public float SecondsBetweenShots => 60f / Mathf.Max(1f, rpm);
 

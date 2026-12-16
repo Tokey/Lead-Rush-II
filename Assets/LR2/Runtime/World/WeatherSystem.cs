@@ -297,6 +297,12 @@ namespace LR2.World
             {
                 float stormSun = Mathf.Max(0.45f, sunK * Mathf.Lerp(1f, 0.72f, stormDark)) + _flash * 1.35f;
                 sun.intensity = _baseSun * stormSun;
+                if (s_newLook && sun.useColorTemperature)
+                {
+                    if (_baseSunKelvin <= 0f) _baseSunKelvin = sun.colorTemperature;
+                    float kelvin = Mathf.Lerp(_baseSunKelvin, 9000f, _flash);   // the flash is blue-white
+                    if (!Mathf.Approximately(sun.colorTemperature, kelvin)) sun.colorTemperature = kelvin;
+                }
             }
             if (_fog != null)
             {
@@ -323,7 +329,9 @@ namespace LR2.World
                 _physSky.aerosolDensity.Override(Mathf.Lerp(Mathf.Clamp(_basePhysAerosol, 0.10f, 0.20f), 0.34f, CloudStormWeight));
                 _physSky.exposure.Override(_basePhysExposure + 0.25f - 0.12f * CloudStormWeight + _flash * 1.6f);
             }
-            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight)));
+            PaceSkyUpdates();
+            float bounceFlash = s_newLook ? 1f + 0.8f * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
+            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight)));
 
             var cam = ActiveViewCamera();
             UpdateRain(effectiveRain, cam);
@@ -331,6 +339,24 @@ namespace LR2.World
             UpdateWorldWetness(effectiveRain);
             UpdateLightning(strikes);
         }
+
+        /// <summary>B258: wind, gusts and cloud cover change the sky's numbers a little in every frame, and HDRP answered each time with a
+        /// new environment cube map, its ambient light and its blurred copies (1.6 ms of the graphics card per frame). Five times a
+        /// second is enough for clouds. The visible sky itself is drawn in every frame as before.
+        /// B257: during a flash the environment stands still. The flash makes the sky up to sixty times as bright, and as ambient light
+        /// that reached every room, windows or not.</summary>
+        private void PaceSkyUpdates()
+        {
+            if (!s_newLook) return;
+            SkySettings sky = _hdriSky != null ? _hdriSky : _physSky;
+            if (sky == null) return;
+            var mode = _flash > 0.02f ? EnvironmentUpdateMode.OnDemand : EnvironmentUpdateMode.Realtime;
+            if (!sky.updateMode.overrideState || sky.updateMode.value != mode) sky.updateMode.Override(mode);
+            if (!sky.updatePeriod.overrideState || sky.updatePeriod.value != 0.2f) sky.updatePeriod.Override(0.2f);
+        }
+
+        private static readonly bool s_newLook = !LR2.Core.LR2RunFlags.IsAutomatedRun || LR2.Core.LR2RunFlags.HasFlag("-lr2Look");
+        private float _baseSunKelvin;
 
         private Camera ActiveViewCamera()
         {
@@ -470,7 +496,9 @@ namespace LR2.World
                 TriggerThunderRain(0.95f, 38f);
                 StartCoroutine(Strike());
             }
-            if (lightning != null) lightning.intensity = _flash * lightningLux;
+            // B257: this lamp in the sky has no shadows (HDRP draws them for one directional light only), so every strike lit all rooms
+            // through their roofs, two to five times in half a second. In play the flash comes from the sun light, which roofs stop.
+            if (lightning != null) lightning.intensity = s_newLook ? 0f : _flash * lightningLux;
         }
 
         /// <summary>

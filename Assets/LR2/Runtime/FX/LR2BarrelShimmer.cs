@@ -19,8 +19,8 @@ namespace LR2.FX
 
         private static readonly int StrengthId = Shader.PropertyToID("_Strength");
         private const float StartHeat = 0.22f;       // 5 rounds in a row
-        private const float FullHeat = 0.85f;        // 20 rounds in a row
-        private const float BlobsPerSecond = 34f;
+        private const float FullHeat = 0.64f;        // 15 rounds in a row
+        private const float BlobsPerSecond = 40f;
         private const float MaxDistance = 25f;       // farther away the waves are smaller than a pixel
         private const float BlownAwaySpeed = 4.5f;   // a barrel that moves this fast through the air carries no hot air with it
 
@@ -51,9 +51,12 @@ namespace LR2.FX
                 // All values of the barrel are set here: the library's material is the one of the fires, and a saved material keeps
                 // the numbers it was saved with (in run b242_heat6 that was a first, far too weak bend).
                 _shared.SetFloat("_WorldField", 1f);
-                _shared.SetFloat("_WorldCells", 55f);     // waves per metre
-                _shared.SetFloat("_WorldRise", 0.30f);    // m/s
-                _shared.SetFloat("_WorldBend", 0.0075f);  // m at the distance of the barrel (0.011 bent a wall edge by 13 px of 1440: too much)
+                // B265 (user 12-16: "make the heat wave much stroger and a bit bigger for all guns. it looks great"): 2.2 times the
+                // bend (0.0075 before), waves a fifth longer, and the plume about a third wider and higher.
+                _shared.SetFloat("_WorldCells", 46f);     // waves per metre
+                _shared.SetFloat("_WorldRise", 0.34f);    // m/s
+                _shared.SetFloat("_WorldBend", 0.0165f);  // m at the distance of the barrel
+                _shared.SetFloat("_WorldMaxBend", 0.028f);
                 _shared.SetFloat("_SoftFade", 0.03f);     // m
                 _shared.SetFloat("_Radial", 1f);
                 _shared.SetFloat("_StencilBits", 6f);   // bent pixels stay out of the temporal anti-aliasing, which smears them
@@ -74,7 +77,7 @@ namespace LR2.FX
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startSpeed = 0f;
-            main.maxParticles = 48;
+            main.maxParticles = 64;
             var em = _ps.emission;
             em.rateOverTime = 0f;                    // every blob is placed by Tick
             var shape = _ps.shape;
@@ -149,9 +152,9 @@ namespace LR2.FX
                 along *= along;                              // hottest at the muzzle end
                 Vector2 side = Random.insideUnitCircle * 0.05f;
                 _emit.position = tip + back * (along * length) + Vector3.up * radius;
-                _emit.velocity = drift + new Vector3(side.x, Random.Range(0.22f, 0.34f), side.y);
-                _emit.startLifetime = Random.Range(0.30f, 0.46f);
-                _emit.startSize = Random.Range(0.055f, 0.085f) + radius;
+                _emit.velocity = drift + new Vector3(side.x, Random.Range(0.25f, 0.39f), side.y);
+                _emit.startLifetime = Random.Range(0.34f, 0.54f);
+                _emit.startSize = Random.Range(0.075f, 0.115f) + radius;
                 _emit.startColor = new Color(1f, 1f, 1f, Mathf.Clamp01(level * still * 0.55f));
                 _ps.Emit(_emit, 1);
             }

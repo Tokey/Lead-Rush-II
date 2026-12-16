@@ -53,6 +53,10 @@ namespace LR2.Weapons
         private bool _staysOpen;
         private float _shotAt = -10f;
         private float _selectorAngle;
+        // B265: every round moves the parts a little differently
+        private readonly System.Random _rng = new System.Random();
+        private float _open = 1f, _close = 1f, _stroke = 1f, _bounce, _shakeHz = MagazineShakeHz;
+        private Vector3 _shakeSide, _magazineShakeNow;
         private bool _moved;
 
         /// <summary>Metres the bolt is back from its closed place in this frame (checks).</summary>
@@ -109,6 +113,8 @@ namespace LR2.Weapons
             {
                 _magazineRest = _magazine.localPosition;
                 _magazineShake = _magazine.parent.InverseTransformVector(gun.Muzzle.up * -0.8f - gun.Muzzle.forward * 0.6f) * MagazineShake;
+                _shakeSide = _magazine.parent.InverseTransformVector(gun.Muzzle.right) * MagazineShake;
+                _magazineShakeNow = _magazineShake;
             }
             if (_selector != null)
             {
@@ -125,6 +131,14 @@ namespace LR2.Weapons
         {
             _shotAt = Time.time;
             BoltCycles++;
+            if (!LR2ShotVariety.Enabled) return;
+            float Range(float a, float b) => Mathf.Lerp(a, b, (float)_rng.NextDouble());
+            _open = Range(0.90f, 1.12f);
+            _close = Range(0.90f, 1.16f);
+            _stroke = Range(0.965f, 1f);
+            _bounce = Range(0f, 0.045f);
+            _shakeHz = MagazineShakeHz * Range(0.80f, 1.22f);
+            _magazineShakeNow = _magazineShake * Range(0.55f, 1.45f) + _shakeSide * Range(-0.7f, 0.7f);
         }
 
         /// <summary>Puts every part back where the Animator has it: before a reload, when the gun is put away or dropped.</summary>
@@ -163,8 +177,8 @@ namespace LR2.Weapons
             }
             if (_magazine != null)
             {
-                float shake = since < 0.3f ? Mathf.Exp(-MagazineShakeDecay * since) * Mathf.Sin(2f * Mathf.PI * MagazineShakeHz * (since + FirstFrameLead)) : 0f;
-                _magazine.localPosition = _magazineRest + _magazineShake * shake;
+                float shake = since < 0.3f ? Mathf.Exp(-MagazineShakeDecay * since) * Mathf.Sin(2f * Mathf.PI * _shakeHz * (since + FirstFrameLead)) : 0f;
+                _magazine.localPosition = _magazineRest + _magazineShakeNow * shake;
             }
             if (_selector != null)
             {
@@ -176,20 +190,22 @@ namespace LR2.Weapons
         /// <summary>0 = closed, 1 = fully back, at a time after the shot.</summary>
         private float BoltPhase(float since, bool open)
         {
-            float t = since + FirstFrameLead;
-            float cycle = OpenSeconds + DwellSeconds + CloseSeconds;
+            float t = since + FirstFrameLead, opens = OpenSeconds * _open, closes = CloseSeconds * _close;
+            float way = open ? 1f : _stroke;                          // a part that stays open stops where the reload clip starts
+            float cycle = opens + DwellSeconds + closes;
             float room = 0.92f * 60f / Mathf.Max(60f, _gun.Rpm);      // closed again before the next round
             if (room < cycle) t *= cycle / room;
-            if (t < OpenSeconds)
+            if (t < opens)
             {
-                float u = 1f - t / OpenSeconds;                       // thrown back, slowed by its spring
-                return 1f - u * u;
+                float u = 1f - t / opens;                             // thrown back, slowed by its spring
+                return (1f - u * u) * way;
             }
             if (open) return 1f;                                      // held by the bolt catch
-            t -= OpenSeconds + DwellSeconds;
-            if (t <= 0f) return 1f;
-            if (t >= CloseSeconds) return 0f;
-            return 1f - Mathf.Pow(t / CloseSeconds, 1.6f);            // pushed forward, faster and faster
+            t -= opens + DwellSeconds;
+            if (t <= 0f) return way;
+            if (t < closes) return (1f - Mathf.Pow(t / closes, 1.6f)) * way;   // pushed forward, faster and faster
+            t = (t - closes) / 0.012f;
+            return t < 1f ? _bounce * 4f * t * (1f - t) : 0f;         // and back a hair when it hits the front
         }
     }
 }

@@ -175,3 +175,6 @@ __pycache__/
 # Unity Performance Testing run files (generated)
 Assets/Resources/PerformanceTestRun*.json
 Assets/Resources/PerformanceTestRun*.json.meta
+
+# B256: compiler output of the presenter (the finished files live in Assets/Plugins and Assets/StreamingAssets)
+Tools/NativePresent/out/

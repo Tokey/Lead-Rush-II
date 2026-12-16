@@ -1,0 +1,469 @@
+using System.Runtime.InteropServices;
+using LR2.Combat;
+using LR2.Core;
+using LR2.Weapons;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace LR2.FX
+{
+    /// <summary>
+    /// B273 (user 12-16, with a photograph of red tracer rounds at night: "Make the tracers look more organic too"): tracers that
+    /// burn. The first version was a straight bar with two ends, the same for every round.
+    /// <list type="bullet">
+    /// <item>The compound in the base of a round does not burn evenly, so the streak has lumps of light that stay where they were
+    /// burnt, a white hot head, and a tail that cools to the colour of its side and tears apart.</item>
+    /// <item>The round lights a little way out of the muzzle with a short flare and follows the bent path of the bullet; what it
+    /// leaves behind drifts in the air. Every round burns its own way: brighter or dimmer, longer or shorter.</item>
+    /// <item>Crumbs fly off where it lights and where it hits. Some rounds glance off stone and steel: they tumble, flicker, fall,
+    /// and now and then curl away in a bow, as in the photograph. They are light only and hurt nobody.</item>
+    /// </list>
+    /// Everything is drawn as one mesh of ribbons that always face the eye (LR2/Tracer), in one draw call per camera. Own rounds
+    /// stay amber and the enemy's red (user 11-18). Scripted runs keep the old streak (<see cref="Tracer"/>) unless
+    /// <c>-lr2Organic</c> or <c>-lr2TracerV2</c> is set.
+    /// </summary>
+    [DefaultExecutionOrder(905)]    // after the gun is in its final pose, like the old tracer
+    public sealed class LR2TracerFx : MonoBehaviour
+    {
+        private const int MaxFlights = 48, MaxSparks = 80;
+        private const int FlightPoints = 14, TrailPoints = 14;
+        private const int MaxVerts = (MaxFlights * (FlightPoints + 2) + MaxSparks * (TrailPoints + 3)) * 2;
+        private const float MaxStep = 0.009f;               // s, longest step of a flying crumb
+        private const float FullDistance = 95f;             // m from the eye: no crumbs farther away
+
+        // the colour of the glow; the hot part turns white by itself
+        private static readonly Vector3 FriendlyTint = new Vector3(1.00f, 0.47f, 0.10f);
+        private static readonly Vector3 EnemyTint = new Vector3(1.00f, 0.105f, 0.035f);
+        private static readonly Vector3 NeutralTint = new Vector3(1.00f, 0.56f, 0.22f);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Vert
+        {
+            public Vector3 pos;     // middle of the ribbon, world
+            public Vector3 along;   // direction of flight, world
+            public Vector4 tint;    // colour of the glow, light
+            public Vector4 shape;   // metres along the path, side (-1, 1), half width of the hot part (m), cap (1 in front, -1 behind)
+            public Vector4 burn;    // heat 0..1, seed, how torn 0..1, -
+        }
+
+        private struct Flight
+        {
+            public Vector3 from, to, normal, tint;
+            public Transform muzzle;
+            public BulletPath path;
+            public float total, head, speed, length, ignite, light, width, seed;
+            public bool own, hard, soft, arrived;
+        }
+
+        private struct Spark
+        {
+            public Vector3 pos, vel, axis, tint;
+            public float curl, drag, age, life, light, width, seed, flicker, persist, travelled;
+            public int first, count;    // ring of trail points
+            public int bounces;
+            public bool solid;
+        }
+
+        private static LR2TracerFx _instance;
+        private static int _on = -1;
+
+        private readonly Flight[] _flights = new Flight[MaxFlights];
+        private readonly Spark[] _sparks = new Spark[MaxSparks];
+        private readonly Vector3[] _trailPos = new Vector3[MaxSparks * TrailPoints];
+        private readonly Vector4[] _trailInfo = new Vector4[MaxSparks * TrailPoints];   // time, light, metres, -
+        private int _flightCount, _sparkCount;
+
+        // one ribbon while it is being put together, head first
+        private readonly Vector3[] _p = new Vector3[FlightPoints + TrailPoints];
+        private readonly Vector4[] _q = new Vector4[FlightPoints + TrailPoints];        // light, heat, metres, torn
+        private readonly float[] _w = new float[FlightPoints + TrailPoints];
+
+        private NativeArray<Vert> _verts;
+        private NativeArray<ushort> _indices;
+        private int _vertCount, _indexCount;
+        private Mesh _mesh;
+        private MeshRenderer _renderer;
+        private float _nextGlance;
+        private float _clock;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { _instance = null; _on = -1; }
+
+        public static bool Enabled
+        {
+            get
+            {
+                if (_on < 0)
+                    _on = (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Organic") || LR2RunFlags.HasFlag("-lr2TracerV2"))
+                          && !LR2RunFlags.HasFlag("-lr2OldTracers")
+                          && LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.tracer != null ? 1 : 0;
+                return _on == 1;
+            }
+        }
+
+        /// <summary>Rounds in the air and burning pieces, for the checks.</summary>
+        public static int Flying => _instance != null ? _instance._flightCount : 0;
+        public static int Burning => _instance != null ? _instance._sparkCount : 0;
+
+        /// <summary>Shows one round. False when the new tracers are off: then the caller shows the old streak.</summary>
+        public static bool Launch(Vector3 from, Vector3 to, bool? friendly, Transform muzzle, in BulletPath path, bool own)
+        {
+            if (!Enabled) return false;
+            if (_instance == null)
+            {
+                var go = new GameObject("[LR2 Tracers]");
+                _instance = go.AddComponent<LR2TracerFx>();
+            }
+            _instance.Add(from, to, friendly, muzzle, path, own);
+            return true;
+        }
+
+        private void Awake()
+        {
+            _verts = new NativeArray<Vert>(MaxVerts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _indices = new NativeArray<ushort>(MaxVerts * 3, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            _mesh = new Mesh { name = "LR2 Tracers", hideFlags = HideFlags.HideAndDontSave };
+            _mesh.MarkDynamic();
+            _mesh.SetVertexBufferParams(MaxVerts,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float32, 4));
+            _mesh.SetIndexBufferParams(MaxVerts * 3, IndexFormat.UInt16);
+            gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
+            _renderer = gameObject.AddComponent<MeshRenderer>();
+            _renderer.sharedMaterial = LR2FxLibrary.Instance.tracer;
+            _renderer.shadowCastingMode = ShadowCastingMode.Off;
+            _renderer.receiveShadows = false;
+            _renderer.lightProbeUsage = LightProbeUsage.Off;
+            _renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            _renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            _renderer.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+            _renderer.enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            if (_verts.IsCreated) _verts.Dispose();
+            if (_indices.IsCreated) _indices.Dispose();
+            if (_mesh != null) Destroy(_mesh);
+            if (_instance == this) _instance = null;
+        }
+
+        // ------------------------------------------------------------------ a round
+
+        private void Add(Vector3 from, Vector3 to, bool? friendly, Transform muzzle, in BulletPath path, bool own)
+        {
+            float total = Vector3.Distance(from, to);
+            if (total < 1.5f) return;
+            if (_flightCount >= MaxFlights) RemoveFlight(0);
+            Vector3 dir = (to - from) / total;
+
+            // No two rounds burn the same. One in four is a strong one, the others are a little weaker; nobody's fire gets so dim
+            // that it cannot be read.
+            bool strong = Random.value < 0.27f;
+            var f = new Flight
+            {
+                from = from, to = to, muzzle = muzzle, path = path, own = own, total = total,
+                tint = friendly.HasValue ? (friendly.Value ? FriendlyTint : EnemyTint) : NeutralTint,
+                speed = Mathf.Clamp(path.Straight ? 640f : path.Speed * 1.16f, 420f, 780f) * Random.Range(0.96f, 1.04f),
+                length = (strong ? Random.Range(17f, 25f) : Random.Range(10f, 18f)) * (total < 25f ? 0.8f : 1f),
+                light = strong ? Random.Range(1.05f, 1.4f) : Random.Range(0.62f, 0.98f),
+                width = strong ? Random.Range(0.0075f, 0.0098f) : Random.Range(0.0055f, 0.0078f),
+                ignite = Mathf.Min(own ? Random.Range(0.5f, 1.5f) : Random.Range(0.5f, 3.2f), total * 0.3f),
+                seed = Random.value * 60f
+            };
+            // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
+            f.head = f.ignite + f.speed * Mathf.Min(Time.deltaTime, 0.02f) * Random.Range(0.35f, 1f);
+
+            if (Physics.Raycast(to - dir * 0.3f, dir, out var hit, 0.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+            {
+                f.normal = hit.normal;
+                var s = SurfaceDetector.Detect(hit.collider);
+                f.hard = s == SurfaceType.Concrete || s == SurfaceType.Metal || s == SurfaceType.Default;
+                f.soft = !f.hard && s != SurfaceType.Water;
+            }
+            _flights[_flightCount++] = f;
+
+            // crumbs where it lights; not in front of the own sight
+            if (!own && Near(from, 45f))
+                for (int i = Random.Range(0, 3); i > 0; i--)
+                    Crumb(from + dir * (f.ignite + Random.Range(0f, 0.9f)), dir * Random.Range(14f, 48f) + Random.insideUnitSphere * 4f,
+                        f.tint, Random.Range(0.10f, 0.24f), Random.Range(0.2f, 0.5f) * f.light, false, 6.5f);
+        }
+
+        private static bool Near(Vector3 p, float distance)
+        {
+            var cam = LR2Math.CachedMainCamera();
+            return cam == null || (cam.transform.position - p).sqrMagnitude < distance * distance;
+        }
+
+        private void Arrive(ref Flight f)
+        {
+            f.arrived = true;
+            if (!f.hard && !f.soft || !Near(f.to, FullDistance)) return;
+            Vector3 dir = (f.to - f.from).normalized;
+            Vector3 at = f.to + f.normal * 0.02f;
+            float into = Mathf.Clamp01(-Vector3.Dot(dir, f.normal));    // 0 = along the wall, 1 = straight into it
+
+            int crumbs = f.hard ? Random.Range(1, 5) : Random.Range(0, 3);
+            for (int i = 0; i < crumbs; i++)
+            {
+                Vector3 v = Vector3.Reflect(dir, f.normal) * Random.Range(2f, 15f) + f.normal * Random.Range(0.5f, 4f) + Random.insideUnitSphere * 3.5f;
+                Crumb(at, v, f.tint, Random.Range(0.18f, 0.62f), Random.Range(0.18f, 0.55f) * f.light, true, 2.2f);
+            }
+
+            // a flat hit on stone or steel: the round glances off
+            float chance = f.hard ? Mathf.Lerp(0.42f, 0.07f, Mathf.InverseLerp(0.12f, 0.7f, into)) : 0.05f;
+            if (Time.time < _nextGlance || Random.value > chance) return;
+            _nextGlance = Time.time + Random.Range(0.05f, 0.22f);
+            Vector3 off = Vector3.Reflect(dir, f.normal);
+            off = (off + Random.insideUnitSphere * Mathf.Lerp(0.12f, 0.5f, into) + Vector3.up * Random.Range(0f, 0.22f)).normalized;
+            if (Vector3.Dot(off, f.normal) < 0.04f) off = (off + f.normal * 0.15f).normalized;
+            bool curls = Random.value < 0.36f;
+            float speed = Mathf.Lerp(150f, 42f, into) * Random.Range(0.6f, 1.2f);
+            var s = new Spark
+            {
+                pos = at, vel = off * speed, tint = Vector3.Lerp(f.tint, new Vector3(1f, 0.2f, 0.05f), 0.4f),
+                axis = Vector3.Cross(off, Random.onUnitSphere).normalized,
+                curl = curls ? Random.Range(4.5f, 12f) : Random.Range(0f, 1.6f),
+                drag = Random.Range(1.1f, 2.1f), life = Random.Range(0.45f, curls ? 1.5f : 1.1f),
+                light = f.light * Random.Range(0.6f, 0.95f), width = f.width * 0.8f, seed = Random.value * 60f,
+                flicker = Random.Range(11f, 27f), persist = Random.Range(0.045f, 0.075f), solid = true
+            };
+            AddSpark(s);
+        }
+
+        private void Crumb(Vector3 at, Vector3 vel, Vector3 tint, float life, float light, bool solid, float drag)
+        {
+            AddSpark(new Spark
+            {
+                pos = at, vel = vel, tint = Vector3.Lerp(tint, new Vector3(1f, 0.34f, 0.08f), 0.35f), drag = drag, life = life, light = light,
+                width = Random.Range(0.0016f, 0.0034f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f, solid = solid
+            });
+        }
+
+        private void AddSpark(in Spark s)
+        {
+            if (_sparkCount >= MaxSparks) RemoveSpark(0);
+            int at = _sparkCount++;
+            _sparks[at] = s;
+            _sparks[at].first = 0;
+            _sparks[at].count = 0;
+            Push(at);
+        }
+
+        private void RemoveFlight(int i) => _flights[i] = _flights[--_flightCount];
+
+        private void RemoveSpark(int i)
+        {
+            int last = --_sparkCount;
+            if (i == last) return;
+            _sparks[i] = _sparks[last];
+            System.Array.Copy(_trailPos, last * TrailPoints, _trailPos, i * TrailPoints, TrailPoints);
+            System.Array.Copy(_trailInfo, last * TrailPoints, _trailInfo, i * TrailPoints, TrailPoints);
+        }
+
+        private void Push(int i)
+        {
+            ref Spark s = ref _sparks[i];
+            s.first = (s.first + TrailPoints - 1) % TrailPoints;
+            s.count = Mathf.Min(s.count + 1, TrailPoints);
+            float fade = 1f - s.age / s.life;
+            // a round that tumbles shows its burning base and hides it again
+            float turn = Mathf.Sin(s.age * s.flicker * 6.2832f + s.seed);
+            int at = i * TrailPoints + s.first;
+            _trailPos[at] = s.pos;
+            _trailInfo[at] = new Vector4(_clock, s.light * (0.45f + 0.55f * turn * turn) * Mathf.Sqrt(Mathf.Max(0f, fade)), s.travelled, 0f);
+        }
+
+        // ------------------------------------------------------------------ every frame
+
+        private void LateUpdate()
+        {
+            _vertCount = _indexCount = 0;
+            if (_flightCount == 0 && _sparkCount == 0)
+            {
+                if (_renderer.enabled) _renderer.enabled = false;
+                return;
+            }
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            for (int i = _flightCount - 1; i >= 0; i--)
+                if (!Fly(ref _flights[i], dt)) RemoveFlight(i);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt / MaxStep));
+            for (int k = 0; k < steps; k++)
+            {
+                _clock += dt / steps;
+                for (int i = _sparkCount - 1; i >= 0; i--)
+                    if (!Burn(i, dt / steps)) RemoveSpark(i);
+            }
+            for (int i = 0; i < _sparkCount; i++) DrawSpark(i);
+
+            bool any = _indexCount > 0;
+            if (any)
+            {
+                const MeshUpdateFlags quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontResetBoneBounds | MeshUpdateFlags.DontNotifyMeshUsers;
+                _mesh.SetVertexBufferData(_verts, 0, 0, _vertCount, 0, quiet);
+                _mesh.SetIndexBufferData(_indices, 0, 0, _indexCount, quiet);
+                var cam = LR2Math.CachedMainCamera();
+                var bounds = new Bounds(cam != null ? cam.transform.position : Vector3.zero, Vector3.one * 1200f);
+                _mesh.SetSubMesh(0, new SubMeshDescriptor(0, _indexCount) { vertexCount = _vertCount, bounds = bounds }, quiet);
+                _mesh.bounds = bounds;
+            }
+            _renderer.enabled = any;
+        }
+
+        private bool Fly(ref Flight f, float dt)
+        {
+            if (f.muzzle != null)
+            {
+                if (f.muzzle.gameObject.activeInHierarchy)
+                {
+                    f.from = f.muzzle.position;     // the streak stays with a shooter who moves (11-26)
+                    f.total = Mathf.Max(0.5f, Vector3.Distance(f.from, f.to));
+                }
+                else f.muzzle = null;
+            }
+            f.head += f.speed * dt;
+            if (!f.arrived && f.head >= f.total) Arrive(ref f);
+            float end = f.head - f.length;
+            if (end >= f.total) return false;
+            float lo = Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
+            if (hi - lo < 0.05f) return true;
+
+            Vector3 dir = (f.to - f.from) / f.total;
+            Vector3 u = Vector3.Cross(dir, Mathf.Abs(dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            Vector3 v = Vector3.Cross(dir, u);
+            for (int i = 0; i < FlightPoints; i++)
+            {
+                float s = Mathf.Lerp(hi, lo, i / (FlightPoints - 1f));
+                float behind = f.head - s;
+                float old = behind / f.length;              // 0 at the head, 1 where the light is gone
+                float lit = Mathf.Clamp01((s - f.ignite) / 0.5f);
+                float flare = 1f + 0.75f * Mathf.Exp(-(s - f.ignite) / 1.7f);
+                // what burns stays in the air and drifts; a round that has just passed is still on its line
+                float drift = (0.004f + 0.85f * behind / f.speed) * Mathf.Clamp01((s - f.ignite) / 7f) * Mathf.Clamp01((f.total - s) / 2f);
+                float a = Mathf.PerlinNoise(f.seed, s * 0.31f) * 2f - 1f, b = Mathf.PerlinNoise(f.seed + 23.7f, s * 0.36f) * 2f - 1f;
+                _p[i] = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total) + (u * a + v * b) * (drift * 1.7f);
+                float heat = Mathf.Exp(-2.1f * old) * (1f - old * old);
+                _q[i] = new Vector4(f.light * flare * lit, heat, s, Mathf.Clamp01(old * 1.15f - 0.22f));
+                _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat);
+            }
+            Write(FlightPoints, f.tint, f.seed);
+            return true;
+        }
+
+        private bool Burn(int i, float dt)
+        {
+            ref Spark s = ref _sparks[i];
+            s.age += dt;
+            if (s.age >= s.life) return false;
+            float speed = s.vel.magnitude;
+            if (speed > 0.4f)
+            {
+                if (s.curl > 0f) s.vel = Quaternion.AngleAxis(s.curl * Mathf.Rad2Deg * dt * (0.5f + s.age * 1.6f), s.axis) * s.vel;
+                s.vel *= Mathf.Exp(-(s.drag + 0.006f * speed) * dt);
+            }
+            s.vel += Vector3.down * (9.81f * dt);
+            Vector3 step = s.vel * dt;
+            float length = step.magnitude;
+            if (s.solid && length > 1e-4f &&
+                Physics.Raycast(s.pos, step / length, out var hit, length + 0.01f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+            {
+                s.travelled += hit.distance;
+                s.pos = hit.point + hit.normal * 0.012f;
+                s.bounces++;
+                s.vel = Vector3.Reflect(s.vel, hit.normal) * Random.Range(0.22f, 0.48f) + Random.insideUnitSphere * Mathf.Min(1.5f, speed * 0.08f);
+                s.light *= 0.72f;
+                s.curl *= 0.3f;
+                if (s.bounces > 3 || s.vel.sqrMagnitude < 0.5f) { s.vel = Vector3.zero; s.solid = false; s.drag = 400f; }
+            }
+            else if (s.drag < 399f)
+            {
+                s.pos += step;
+                s.travelled += length;
+            }
+            else s.vel = Vector3.zero;  // it lies on the ground and burns out
+            Push(i);
+            return true;
+        }
+
+        private void DrawSpark(int i)
+        {
+            ref Spark s = ref _sparks[i];
+            int n = 0;
+            float since = _clock - s.persist;
+            for (int k = 0; k < s.count; k++)
+            {
+                int at = i * TrailPoints + (s.first + k) % TrailPoints;
+                Vector4 info = _trailInfo[at];
+                Vector3 p = _trailPos[at];
+                bool last = false;
+                if (info.x < since && n > 0)
+                {
+                    // cut the trail exactly where the eye has forgotten it
+                    float span = _trailTime(i, s, k - 1) - info.x;
+                    float cut = span > 1e-5f ? Mathf.Clamp01((since - info.x) / span) : 0f;
+                    p = Vector3.Lerp(p, _p[n - 1], cut);
+                    last = true;
+                }
+                float old = Mathf.Clamp01((_clock - info.x) / s.persist);
+                _p[n] = p;
+                float life = 1f - s.age / s.life;
+                _q[n] = new Vector4(info.y, (0.35f + 0.5f * life) * (1f - 0.8f * old), info.z, old * 0.5f);
+                _w[n] = s.width * (1f - 0.5f * old);
+                n++;
+                if (last || n >= _p.Length) break;
+            }
+            if (n == 1)
+            {
+                // born in this frame or at rest: a point
+                _p[1] = _p[0] - Vector3.up * 0.002f;
+                _q[1] = _q[0];
+                _w[1] = _w[0];
+                n = 2;
+            }
+            Write(n, s.tint, s.seed);
+        }
+
+        private float _trailTime(int i, in Spark s, int k) => _trailInfo[i * TrailPoints + (s.first + Mathf.Max(0, k)) % TrailPoints].x;
+
+        /// <summary>Puts the first n points of the scratch arrays (head first) into the mesh, with a round cap at both ends.</summary>
+        private void Write(int n, Vector3 tint, float seed)
+        {
+            int needed = (n + 2) * 2;
+            if (n < 2 || _vertCount + needed > MaxVerts) return;
+            int first = _vertCount;
+            Vector3 lastAlong = Vector3.forward;
+            for (int i = -1; i <= n; i++)
+            {
+                int k = Mathf.Clamp(i, 0, n - 1);
+                Vector3 along = _p[Mathf.Max(0, k - 1)] - _p[Mathf.Min(n - 1, k + 1)];
+                float m = along.magnitude;
+                along = m > 1e-6f ? along / m : lastAlong;
+                lastAlong = along;
+                var v = new Vert
+                {
+                    pos = _p[k], along = along, tint = new Vector4(tint.x, tint.y, tint.z, _q[k].x),
+                    shape = new Vector4(_q[k].z, -1f, _w[k], i < 0 ? 1f : i == n ? -1f : 0f),
+                    burn = new Vector4(_q[k].y, seed, _q[k].w, 0f)
+                };
+                _verts[_vertCount++] = v;
+                v.shape.y = 1f;
+                _verts[_vertCount++] = v;
+            }
+            for (int j = 0; j <= n; j++)
+            {
+                int a = first + j * 2;
+                _indices[_indexCount++] = (ushort)a;
+                _indices[_indexCount++] = (ushort)(a + 1);
+                _indices[_indexCount++] = (ushort)(a + 2);
+                _indices[_indexCount++] = (ushort)(a + 2);
+                _indices[_indexCount++] = (ushort)(a + 1);
+                _indices[_indexCount++] = (ushort)(a + 3);
+            }
+        }
+    }
+}

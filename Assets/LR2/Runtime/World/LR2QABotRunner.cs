@@ -43,6 +43,7 @@ namespace LR2.World
         private int _footsteps;
         private float _distAccum;
         private int _savedUpscalerMode = -1;
+        private bool _upscalerWasSaved;
         private string _telemetrySuffix;
 
         private static string GetArgValue(string flag)
@@ -131,6 +132,7 @@ namespace LR2.World
             if (!string.IsNullOrEmpty(upArg))
             {
                 _savedUpscalerMode = LR2Settings.UpscalerMode;
+                _upscalerWasSaved = LR2Settings.UpscalerModeSaved;
                 int req = upArg.ToLowerInvariant() switch
                 {
                     "stp" => 1,
@@ -1461,6 +1463,12 @@ namespace LR2.World
             bool heatDistortionSubtle = distortionParticles == 0 || (distortionParticles == 1 && heatDistortionScale > 0f && heatDistortionScale <= 0.0015f && heatDistortionRate > 0f && heatDistortionRate <= 1.5f);
             heatDistortionSubtle &= shimmerParts == 0 || shimmerBendPx <= 8f;
             bool renderersValid = particleShaders >= 4 && distortionParticles + shimmerParts <= 1 && totalPs == particleShaders + distortionParticles + shimmerParts;
+            // B263: a shader without programs shows as magenta squares, in the built game only
+            var broken = new HashSet<string>();
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Include))
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && (m.shader == null || !m.shader.isSupported || m.shader.name == "Hidden/InternalErrorShader")) broken.Add($"{r.name}:{m.name}");
+            Check(broken.Count == 0, "Shaders.AllUsable", broken.Count == 0 ? "every material in the scene has a working shader" : string.Join(", ", broken));
             Check(renderersValid && smokeSoft && heatDistortionSubtle, "FX.FireSmokeTransparentShaderB82",
                 $"renderers={totalPs} particleUnlit={particleShaders} heatDistortion={distortionParticles}@{heatDistortionScale:0.0000} shimmer={shimmerParts}@{shimmerBendPx:0.0}px rate={heatDistortionRate:0.0}/s smokeLumaAlpha={smokeAlpha} smokeAlphaScale={smokeAlphaScale:0.00} [{string.Join(",", rendererDetails)}]");
 
@@ -1545,6 +1553,7 @@ namespace LR2.World
             Camera cam = player != null && player.ViewCamera != null ? player.ViewCamera : Camera.main;
             var hd = cam != null ? cam.GetComponent<HDAdditionalCameraData>() : null;
             int origUpscaler = LR2Settings.UpscalerMode;
+            bool origSaved = LR2Settings.UpscalerModeSaved;
             LR2Settings.UpscalerMode = 0;
             UpscalerBackend.ApplyToCamera(cam, LR2Settings.AntiAliasing, 0);
             bool nativeOff = hd != null && !hd.allowDynamicResolution;
@@ -1556,6 +1565,7 @@ namespace LR2.World
             string stpLabel = UpscalerBackend.ActiveUpscalerLabel();
 
             LR2Settings.UpscalerMode = origUpscaler;
+            if (!origSaved) LR2Settings.ForgetUpscalerMode();      // the game chose, and goes on choosing
             UpscalerBackend.ApplyToCamera(cam, LR2Settings.AntiAliasing, origUpscaler);
             Check(nativeOff && stpActive && UpscalerBackend.AssetSupportsDrs, "Upscaler.NativeAndStpSwitch",
                 $"nativeOff={nativeOff} stpActive={stpActive} assetDrs={UpscalerBackend.AssetSupportsDrs} supportsStp={UpscalerBackend.SupportsStp} hwDrs={UpscalerBackend.SupportsHardwareDrs} label={stpLabel} dlss={UpscalerBackend.IsDlssAvailable} fsr2={UpscalerBackend.IsFsr2Available}");
@@ -2416,6 +2426,7 @@ namespace LR2.World
             if (_savedUpscalerMode >= 0)
             {
                 LR2Settings.UpscalerMode = _savedUpscalerMode;
+                if (!_upscalerWasSaved) LR2Settings.ForgetUpscalerMode();
                 LR2Settings.Apply();
                 _savedUpscalerMode = -1;
             }

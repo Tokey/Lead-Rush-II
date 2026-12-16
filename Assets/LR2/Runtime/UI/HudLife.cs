@@ -21,9 +21,10 @@ namespace LR2.UI
     /// leave a permanent shift behind.
     /// </para>
     /// <para>
-    /// Time: unscaled, like the rest of the HUD, with the step capped at 33 ms so a spring cannot blow up after a hitch.
-    /// Strength: <see cref="LR2Settings.HudMotion"/> (0 = off, 1 = full). Off in scripted runs (benchmarks, captures) unless
-    /// <see cref="runInAutomatedRuns"/> is set. Bots and the world are never touched.
+    /// Time: unscaled, like the rest of the HUD. The springs are solved exactly (B256), so they move the same at 25 and at 165
+    /// frames per second; the old step by step version grew instead of settling below about 31 frames per second, and the kill
+    /// feed shook. Strength: <see cref="LR2Settings.HudMotion"/> (0 = off, 1 = full). Off in scripted runs (benchmarks,
+    /// captures) unless <see cref="runInAutomatedRuns"/> or <c>-lr2HudMotion</c> is set. Bots and the world are never touched.
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
@@ -91,10 +92,35 @@ namespace LR2.UI
             public float x, v;
             public bool AtRest => x == 0f && v == 0f;
 
+            /// <summary>Moves by dt seconds. This is the closed solution of x'' = k (target - x) - c x', so no step is too long for it.</summary>
             public void Step(float dt, float k, float c, float target, float eps)
             {
-                v += (k * (target - x) - c * v) * dt;
-                x += v * dt;
+                if (dt > 0f && (x != target || v != 0f))
+                {
+                    float y = x - target, a = 0.5f * c, d = k - a * a, e = Mathf.Exp(-a * dt), ny, nv;
+                    if (d > 1e-3f)
+                    {
+                        float w = Mathf.Sqrt(d), cs = Mathf.Cos(w * dt), sn = Mathf.Sin(w * dt) / w;
+                        ny = e * (y * cs + (v + a * y) * sn);
+                        nv = e * (v * cs - (a * v + k * y) * sn);
+                    }
+                    else if (d < -1e-3f)
+                    {
+                        // e^(-a t) cosh and sinh are taken together: each alone overflows for a long step
+                        float w = Mathf.Sqrt(-d), p = Mathf.Exp((w - a) * dt), q = Mathf.Exp((-w - a) * dt);
+                        float ch = 0.5f * (p + q), sh = 0.5f * (p - q) / w;
+                        ny = y * ch + (v + a * y) * sh;
+                        nv = v * ch - (a * v + k * y) * sh;
+                    }
+                    else
+                    {
+                        float m = v + a * y;
+                        ny = e * (y + m * dt);
+                        nv = e * (v - a * m * dt);
+                    }
+                    x = target + ny;
+                    v = nv;
+                }
                 if (Mathf.Abs(x - target) < eps && Mathf.Abs(v) < eps * 20f) { x = target; v = 0f; }
             }
         }
@@ -262,6 +288,18 @@ namespace LR2.UI
             }
         }
 
+        /// <summary>
+        /// One line of the kill feed. This component places the lines itself while it runs (B256). Before, the feed's layout group
+        /// placed them and this component added an offset on top; the group wrote its own positions again whenever a line was
+        /// removed, after the offset of that frame, so the lines jumped to their end position for one frame and back.
+        /// </summary>
+        private sealed class FeedRow
+        {
+            public RectTransform rt;
+            public Spring x, y, pop;
+            public float height;
+        }
+
         // ------------------------------------------------------------------ state
         private HUDController _hud;
         private float _amp = 1f;
@@ -277,7 +315,8 @@ namespace LR2.UI
         private readonly Element _cross = new Element(), _score = new Element(), _enemyScore = new Element();
         private readonly Element _flag = new Element(), _center = new Element(), _map = new Element();
         private readonly Element[] _fixed = new Element[14];
-        private readonly Element[] _feed = new Element[8];
+        private readonly System.Collections.Generic.List<FeedRow> _rows = new System.Collections.Generic.List<FeedRow>(12);
+        private VerticalLayoutGroup _feedLayout;
         private readonly Element[] _popups = new Element[8];
         private readonly BarFx _healthBar = new BarFx(), _armorBar = new BarFx();
         private float _feedSpacing = 4f;
@@ -314,13 +353,17 @@ namespace LR2.UI
 
         private void Awake()
         {
-            if (LR2RunFlags.IsAutomatedRun && !runInAutomatedRuns) enabled = false;
+            if (!Allowed) enabled = false;
         }
+
+        private bool Allowed => !LR2RunFlags.IsAutomatedRun || runInAutomatedRuns || LR2RunFlags.HasFlag("-lr2HudMotion");
+
+        /// <summary>True while this component places the kill feed lines (the HUD then lets a surplus line fade instead of cutting it).</summary>
+        public bool PlacesFeed => isActiveAndEnabled && _feedLayout != null && !_feedLayout.enabled;
 
         private void Init(HUDController hud)
         {
             _hud = hud;
-            for (int i = 0; i < _feed.Length; i++) _feed[i] = new Element();
             for (int i = 0; i < _popups.Length; i++) _popups[i] = new Element();
 
             _mag.Bind(Rt(hud.magText), true);
@@ -346,8 +389,9 @@ namespace LR2.UI
 
             if (hud.killFeedRoot != null)
             {
-                var vlg = hud.killFeedRoot.GetComponent<VerticalLayoutGroup>();
-                if (vlg != null) _feedSpacing = vlg.spacing;
+                _feedLayout = hud.killFeedRoot.GetComponent<VerticalLayoutGroup>();
+                if (_feedLayout != null) _feedSpacing = _feedLayout.spacing;
+                if (_feedLayout != null && isActiveAndEnabled) _feedLayout.enabled = false;
             }
             RefreshSettings();
         }
@@ -360,7 +404,8 @@ namespace LR2.UI
 
         private void OnEnable()
         {
-            if (LR2RunFlags.IsAutomatedRun && !runInAutomatedRuns) { enabled = false; return; }
+            if (!Allowed) { enabled = false; return; }
+            if (_feedLayout != null) _feedLayout.enabled = false;
             LR2Settings.Changed += RefreshSettings;
             GameEvents.Killed += OnKilled;
             GameEvents.ScoreAwarded += OnScore;
@@ -378,6 +423,8 @@ namespace LR2.UI
             UnhookGun();
             _soldier = null;
             _gun = null;
+            _rows.Clear();
+            if (_feedLayout != null) _feedLayout.enabled = true; // the feed lines go back to the layout group
         }
 
         private void RefreshSettings()
@@ -529,17 +576,49 @@ namespace LR2.UI
         /// <summary>Called by HUDController.OnKilled for the entry it just made: it slides in, older entries slide down into place.</summary>
         public void OnFeedEntry(RectTransform entry, bool ownKill)
         {
-            if (!isActiveAndEnabled || !feedAndScoreMotion || _amp <= 0f || entry == null || _hud.killFeedRoot == null) return;
-            // Final positions now, so the slide starts from the right place. ForceUpdateCanvases also empties the queue of
-            // pending layout rebuilds; a rebuild left in it would run later this frame and write the positions back.
-            Canvas.ForceUpdateCanvases();
-            float shift = (entry.rect.height + _feedSpacing) * _amp;
-            for (int i = 0; i < _feed.Length; i++)
-                if (_feed[i].Live) _feed[i].offY.x += shift;
-            var slot = FreeSlot(_feed);
-            slot.Bind(entry, true);
-            slot.offX.x = feedSlidePx * _amp;
-            if (ownKill) slot.Pop(ownKillKick * _amp);
+            if (!PlacesFeed || entry == null) return;
+            float h = Mathf.Max(1f, entry.rect.height), w = entry.rect.width;
+            // hung from the top right corner, and grows from its right edge: the text keeps its distance to the edge of the screen
+            entry.anchorMin = entry.anchorMax = Vector2.one;
+            entry.pivot = new Vector2(1f, 0.5f);
+            entry.sizeDelta = new Vector2(w, h);
+            var row = new FeedRow { rt = entry, height = h };
+            row.y.x = -0.5f * h;
+            if (feedAndScoreMotion && _amp > 0.001f)
+            {
+                row.x.x = feedSlidePx * _amp;
+                if (ownKill) row.pop.x = ownKillKick * _amp;
+            }
+            _rows.Insert(0, row); // the newest line is on top
+            PlaceRow(row);
+        }
+
+        private static void PlaceRow(FeedRow r)
+        {
+            r.rt.anchoredPosition = new Vector2(r.x.x, r.y.x);
+            float s = Mathf.Max(0.05f, 1f + r.pop.x);
+            r.rt.localScale = new Vector3(s, s, 1f);
+        }
+
+        private void StepFeed(float dt)
+        {
+            bool move = feedAndScoreMotion && _amp > 0.001f;
+            float top = 0f;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var r = _rows[i];
+                if (r.rt == null) { _rows.RemoveAt(i--); continue; } // the HUD removed the line; the ones below move up
+                float target = -(top + 0.5f * r.height);
+                top += r.height + _feedSpacing;
+                if (!move) { r.x = default; r.pop = default; r.y = default; r.y.x = target; }
+                else
+                {
+                    r.x.Step(dt, SlideK, SlideC, 0f, 0.05f);
+                    r.y.Step(dt, SlideK, SlideC, target, 0.05f);
+                    r.pop.Step(dt, PunchK, PunchC, 0f, 0.002f);
+                }
+                PlaceRow(r);
+            }
         }
 
         /// <summary>Called by HUDController.AddPopup: the score line pops in. The HUD still sets its position and alpha.</summary>
@@ -565,13 +644,15 @@ namespace LR2.UI
         private void LateUpdate()
         {
             if (_hud == null) return;
+            // after a long hitch a motion still plays instead of being over before it was seen
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.06f);
+            if (PlacesFeed) StepFeed(dt);
             if (_amp <= 0.001f)
             {
                 if (!_released) ReleaseAll();
                 return;
             }
             _released = false;
-            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f);
             float now = Time.unscaledTime;
 
             var soldier = _hud.LifeSoldier;
@@ -757,13 +838,6 @@ namespace LR2.UI
                 e.Step(dt, e == _map && turnLagMotion ? _mapTarget : 0f);
                 e.Apply();
             }
-            for (int i = 0; i < _feed.Length; i++)
-            {
-                var e = _feed[i];
-                if (!e.Live) continue;
-                e.Step(dt, 0f);
-                e.Apply();
-            }
             for (int i = 0; i < _popups.Length; i++)
             {
                 var e = _popups[i];
@@ -781,7 +855,6 @@ namespace LR2.UI
             _compassLag = default;
             _mapTarget = 0f;
             for (int i = 0; i < _fixed.Length; i++) if (_fixed[i] != null) _fixed[i].Release();
-            for (int i = 0; i < _feed.Length; i++) if (_feed[i] != null) _feed[i].Release();
             for (int i = 0; i < _popups.Length; i++) if (_popups[i] != null) _popups[i].Release();
             _healthBar.Hide();
             _armorBar.Hide();

@@ -29,14 +29,15 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Cover: 4.5
     - _Cull: 0
-    - _DstBlend: 1
+    - _DstBlend: 10
     - _Intensity: 2.4
     - _LuminanceAlphaScale: 1
     - _LuminanceToAlpha: 0
     - _PremultiplyAlpha: 0
     - _SoftFade: 0.18
-    - _SrcBlend: 5
+    - _SrcBlend: 1
     - _ZTest: 4
     m_Colors:
     - _Color: {r: 1, g: 0.7, b: 0.42, a: 1}

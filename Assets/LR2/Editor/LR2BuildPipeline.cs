@@ -190,8 +190,15 @@ namespace LR2.EditorTools
                 // -lr2BuildDev (B236): a development build, only for the profiler (LR2ProfileReport). Never for play or benches.
                 options = Array.IndexOf(cli, "-lr2BuildDev") >= 0 ? BuildOptions.Development : BuildOptions.None
             };
+            LR2ShaderGuard.Begin();
             var report = BuildPipeline.BuildPlayer(opts);
             bool ok = report != null && report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
+            var empty = LR2ShaderGuard.Lost();
+            if (empty.Count > 0)
+            {
+                ok = false;   // B263: these would be magenta in the built game
+                Debug.LogError("[LR2] BUILD FAILED, shaders without programs: " + string.Join("; ", empty));
+            }
             Debug.Log($"[LR2] Windows Build result={report?.summary.result} size={report?.summary.totalSize} errors={report?.summary.totalErrors} -> {outExe}");
             if (ok)
             {
@@ -250,6 +257,28 @@ namespace LR2.EditorTools
             catch (Exception ex)
             {
                 Debug.LogError($"[LR2] RebuildWeaponsUiAndMenuBatch FAILED: {ex}");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                throw;
+            }
+        }
+
+        /// <summary>Rebuilds the UI prefabs and the menu scene only (a new settings row, for example).</summary>
+        public static void RebuildUiAndMenuBatch()
+        {
+            try
+            {
+                ConfigureBuildIdentity();
+                bool ok = Step("UI", LR2UIBuilder.Build);
+                ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+                RestoreMainMenuLastSceneSetup();
+                Debug.Log(ok ? "[LR2] RebuildUiAndMenuBatch: SUCCESS" : "[LR2] RebuildUiAndMenuBatch: FAILED");
+                if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[LR2] RebuildUiAndMenuBatch FAILED: {ex}");
                 if (Application.isBatchMode) EditorApplication.Exit(1);
                 throw;
             }
@@ -346,85 +375,36 @@ namespace LR2.EditorTools
             }
         }
 
+        private static Texture2D LoadIcon(string path)
+        {
+            if (AssetImporter.GetAtPath(path) is TextureImporter ti && (ti.textureType != TextureImporterType.GUI || !ti.isReadable || ti.mipmapEnabled))
+            {
+                ti.textureType = TextureImporterType.GUI;
+                ti.isReadable = true;
+                ti.mipmapEnabled = false;
+                ti.SaveAndReimport();
+            }
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (tex == null) Debug.LogWarning($"[LR2] Icon {path} is missing.");
+            return tex;
+        }
+
         [MenuItem("LR2/Configure Build Icon & Version", priority = 35)]
         public static void ConfigureBuildIdentity()
         {
-            PlayerSettings.bundleVersion = "12.15.26.4";
+            PlayerSettings.bundleVersion = "12.16.26.2";
             EditorUserBuildSettings.buildScriptsOnly = false;
-            const string iconPath = "Assets/LR2/UI/Icons/LR2_AppIcon.png";
-            Directory.CreateDirectory(Path.GetDirectoryName(iconPath));
-            if (!File.Exists(iconPath))
+            // B266: two drawings of the same scene. The small one has fewer and thicker parts, for the taskbar and for lists.
+            var icon = LoadIcon("Assets/LR2/UI/Icons/LR2_AppIcon.png");
+            var small = LoadIcon("Assets/LR2/UI/Icons/LR2_AppIcon_Small.png");
+            if (icon != null)
             {
-                const int size = 256;
-                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-                var px = new Color32[size * size];
-                var bgOuter = new Color(0.055f, 0.068f, 0.090f, 1f);
-                var bgInner = new Color(0.095f, 0.118f, 0.155f, 1f);
-                var amber = new Color(0.95f, 0.65f, 0.18f, 1f);
-                var bright = new Color(0.98f, 0.94f, 0.86f, 1f);
-                Vector2 c = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float dx = x - c.x, dy = y - c.y;
-                        float r = Mathf.Sqrt(dx * dx + dy * dy) / (size * 0.5f);
-                        Color col = Color.Lerp(bgInner, bgOuter, Mathf.Clamp01(r));
-
-                        // Outer metallic bevel border
-                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) > size * 0.44f && Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) < size * 0.465f)
-                            col = amber * 0.72f;
-
-                        // Precision ring reticle
-                        if (Mathf.Abs(r - 0.62f) < 0.032f && (Mathf.Abs(dx) > 14f || Mathf.Abs(dy) > 14f))
-                            col = amber;
-
-                        // Crosshair ticks
-                        if (Mathf.Abs(dy) < 5f && Mathf.Abs(dx) > 38f && Mathf.Abs(dx) < 102f)
-                            col = bright;
-                        if (Mathf.Abs(dx) < 5f && Mathf.Abs(dy) > 38f && Mathf.Abs(dy) < 102f)
-                            col = bright;
-
-                        // Tactical chevron in lower quadrant
-                        float chy = dy + 16f;
-                        if (chy > -24f && chy < 4f && Mathf.Abs(Mathf.Abs(dx) - (4f - chy) * 1.15f) < 6f)
-                            col = amber;
-
-                        // Crisp center dot
-                        if (r < 0.045f) col = amber;
-
-                        px[y * size + x] = col;
-                    }
-                }
-                tex.SetPixels32(px);
-                tex.Apply();
-                File.WriteAllBytes(iconPath, tex.EncodeToPNG());
-                UnityEngine.Object.DestroyImmediate(tex);
-                AssetDatabase.ImportAsset(iconPath, ImportAssetOptions.ForceSynchronousImport);
-            }
-
-            if (AssetImporter.GetAtPath(iconPath) is TextureImporter ti)
-            {
-                bool dirty = ti.textureType != TextureImporterType.GUI || !ti.isReadable || ti.mipmapEnabled;
-                if (dirty)
-                {
-                    ti.textureType = TextureImporterType.GUI;
-                    ti.isReadable = true;
-                    ti.mipmapEnabled = false;
-                    ti.SaveAndReimport();
-                }
-            }
-
-            var iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
-            if (iconTex != null)
-            {
-                PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
+                PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
                 int[] sizes = PlayerSettings.GetIconSizes(UnityEditor.Build.NamedBuildTarget.Standalone, IconKind.Any);
                 if (sizes != null && sizes.Length > 0)
                 {
                     var list = new Texture2D[sizes.Length];
-                    for (int i = 0; i < sizes.Length; i++) list[i] = iconTex;
+                    for (int i = 0; i < sizes.Length; i++) list[i] = sizes[i] <= 48 && small != null ? small : icon;
                     PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Standalone, list, IconKind.Any);
                 }
             }

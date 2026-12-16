@@ -33,8 +33,32 @@ namespace LR2.Core
         public static float CameraShake { get => GetF("v3.CameraShake", 1f); set => SetF("v3.CameraShake", Mathf.Clamp01(value)); }
         /// <summary>View-camera anti-aliasing: 0 off, 1 FXAA, 2 SMAA, 3 TAA (default). Applied by ViewCameraQuality.</summary>
         public static int AntiAliasing { get => Mathf.Clamp(Mathf.RoundToInt(GetF("v3.AntiAliasing", 3f)), 0, 3); set => SetF("v3.AntiAliasing", Mathf.Clamp(value, 0, 3)); }
-        /// <summary>HDRP upscaler mode: 0 Native (100%), 1 STP, 2 TAAU, 3 FSR 1.0, 4 DLSS (when plugin+RTX available), 5 FSR 2 (when plugin available). Handled by UpscalerBackend.</summary>
-        public static int UpscalerMode { get => Mathf.Clamp(GetI("v3.Upscaler", 0), 0, 5); set => SetI("v3.Upscaler", Mathf.Clamp(value, 0, 5)); }
+        /// <summary>HDRP upscaler mode: 0 Native (100%), 1 STP, 2 TAAU, 3 FSR 1.0, 4 DLSS (when plugin+RTX available), 5 FSR 2 (when plugin
+        /// available), 6 Auto (B258: DLSS, else STP). Auto is the default for a player; the old default was Native, and native
+        /// 3440x1440 with ray tracing ran at 24 frames per second on an RTX 3080. Handled by UpscalerBackend.</summary>
+        public static int UpscalerMode
+        {
+            get => Mathf.Clamp(GetI("v3.Upscaler", LR2RunFlags.IsAutomatedRun ? 0 : (int)LR2UpscalerKind.Auto), 0, (int)LR2UpscalerKind.Auto);
+            set => SetI("v3.Upscaler", Mathf.Clamp(value, 0, (int)LR2UpscalerKind.Auto));
+        }
+        /// <summary>B258: how far below the screen's resolution the upscaler starts: 0 Auto, 1 Quality (67 %), 2 Balanced (58 %), 3 Performance (50 %), 4 Ultra (33 %).</summary>
+        public static int UpscalerQuality { get => Mathf.Clamp(GetI("v15.UpscalerQuality", 0), 0, 4); set => SetI("v15.UpscalerQuality", Mathf.Clamp(value, 0, 4)); }
+        /// <summary>B258: 0 light (default: bounce light, sun shadows and reflections on smooth surfaces are ray traced), 1 full (reflections on
+        /// every surface at full resolution and ray-traced ambient occlusion on top, about twice the cost).</summary>
+        public static int RtQuality { get => Mathf.Clamp(GetI("v15.RtQuality", 0), 0, 1); set => SetI("v15.RtQuality", Mathf.Clamp(value, 0, 1)); }
+        /// <summary>B260: most pictures shown for each rendered one, 1 (off) to 4. The generated pictures carry the newest rendered one on along
+        /// its motion (LR2FramePresenter), so they add no delay. Windows player with Direct3D 12 only.</summary>
+        public static int FrameGeneration { get => Mathf.Clamp(GetI("v16.FrameGen", 4), 1, 4); set => SetI("v16.FrameGen", Mathf.Clamp(value, 1, 4)); }
+        /// <summary>B262: turns the finished picture to the newest mouse position right before it is shown.</summary>
+        public static bool FrameWarp { get => GetB("v16.FrameWarp", true); set => SetB("v16.FrameWarp", value); }
+        /// <summary>B261: NVIDIA Reflex Low Latency: 0 off, 1 on, 2 on + Boost (default; does nothing on other cards).</summary>
+        public static int ReflexMode { get => Mathf.Clamp(GetI("v16.Reflex", 2), 0, 2); set => SetI("v16.Reflex", Mathf.Clamp(value, 0, 2)); }
+        /// <summary>B259: real HDR output when Windows runs the display in HDR (LR2HdrOutput).</summary>
+        public static bool HdrOutput { get => GetB("v16.Hdr", true); set => SetB("v16.Hdr", value); }
+        /// <summary>B259: brightest spot the display can show, in nits. 0 = what the display reports, else 600.</summary>
+        public static int HdrPeakNits { get => Mathf.Clamp(GetI("v16.HdrPeak", 0), 0, 4000); set => SetI("v16.HdrPeak", Mathf.Clamp(value, 0, 4000)); }
+        /// <summary>B259: brightness of white paper and of the HUD, in nits. 0 = the same as white in Windows.</summary>
+        public static int HdrPaperWhite { get => Mathf.Clamp(GetI("v16.HdrPaper", 0), 0, 400); set => SetI("v16.HdrPaper", Mathf.Clamp(value, 0, 400)); }
         /// <summary>Color-blind-safe hitmarker palette: 0 Standard, 1 Color-Blind Safe (HitmarkerPalette).</summary>
         public static int ColorBlindMode { get => Mathf.Clamp(GetI("v3.ColorBlind", 0), 0, 1); set => SetI("v3.ColorBlind", Mathf.Clamp(value, 0, 1)); }
         public static float MasterVolume { get => GetF("MasterVol", 0.9f); set => SetF("MasterVol", Mathf.Clamp01(value)); }
@@ -172,7 +196,7 @@ namespace LR2.Core
                 if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
             }
             QualitySettings.vSyncCount = VSync ? 1 : 0;
-            Application.targetFrameRate = FrameRateLimit > 0 ? FrameRateLimit : -1;
+            Application.targetFrameRate = LR2GraphicsCli.FpsCap > 0 ? LR2GraphicsCli.FpsCap : FrameRateLimit > 0 ? FrameRateLimit : -1;
             AudioListener.volume = MuteForRun ? 0f : MasterVolume;
         }
 
@@ -205,7 +229,8 @@ namespace LR2.Core
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
-                         "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion" })
+                         "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v15.UpscalerQuality", "v15.RtQuality",
+                         "v16.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;
@@ -216,6 +241,11 @@ namespace LR2.Core
         public static void Save() => PlayerPrefs.Save();
 
         private static float GetF(string k, float d) => PlayerPrefs.GetFloat(Prefix + k, d);
+        /// <summary>True when the player picked an upscaler; false while the game chooses (Auto).</summary>
+        public static bool UpscalerModeSaved => PlayerPrefs.HasKey(Prefix + "v3.Upscaler");
+        /// <summary>Forgets the saved upscaler, for a check that had to switch it.</summary>
+        public static void ForgetUpscalerMode() { PlayerPrefs.DeleteKey(Prefix + "v3.Upscaler"); Notify(); }
+
         private static int GetI(string k, int d) => PlayerPrefs.GetInt(Prefix + k, d);
         private static bool GetB(string k, bool d) => PlayerPrefs.GetInt(Prefix + k, d ? 1 : 0) != 0;
         private static void SetF(string k, float v) { PlayerPrefs.SetFloat(Prefix + k, v); Notify(); }

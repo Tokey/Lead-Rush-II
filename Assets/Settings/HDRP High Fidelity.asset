@@ -299,11 +299,11 @@ MonoBehaviour:
       maxEnvLightsOnScreen: 32
       reflectionCacheCompressed: 1
       reflectionProbeFormat: 74
-      reflectionProbeTexCacheSize: 8192
+      reflectionProbeTexCacheSize: 4096
       reflectionProbeTexLastValidCubeMip: 3
       reflectionProbeTexLastValidPlanarMip: 0
       reflectionProbeDecreaseResToFit: 1
-      skyReflectionSize: 1024
+      skyReflectionSize: 256
       skyLightingOverrideLayerMask:
         serializedVersion: 2
         m_Bits: 0
@@ -314,7 +314,7 @@ MonoBehaviour:
       maxCubeReflectionOnScreen: 64
       maxPlanarReflectionOnScreen: 16
       maxDecalsOnScreen: 512
-      maxLightsPerClusterCell: 16
+      maxLightsPerClusterCell: 24
       maxLocalVolumetricFogSize: 32
       maxLocalVolumetricFogOnScreen: 64
     hdShadowInitParams:
@@ -328,11 +328,11 @@ MonoBehaviour:
         shadowAtlasDepthBits: 16
         useDynamicViewportRescale: 1
       areaLightShadowAtlas:
-        shadowAtlasResolution: 4096
+        shadowAtlasResolution: 512
         shadowAtlasDepthBits: 16
         useDynamicViewportRescale: 0
       cachedPunctualLightShadowAtlas: 4096
-      cachedAreaLightShadowAtlas: 4096
+      cachedAreaLightShadowAtlas: 512
       allowDirectionalMixedCachedShadows: 0
       shadowResolutionDirectional:
         m_Values: 00020000000400000008000000100000
@@ -351,7 +351,7 @@ MonoBehaviour:
       maxAreaShadowMapResolution: 4096
       supportScreenSpaceShadows: 1
       supportContactShadows: 1
-      maxScreenSpaceShadowSlots: 8
+      maxScreenSpaceShadowSlots: 4
       screenSpaceShadowBufferFormat: 48
     decalSettings:
       drawDistance: 1000
@@ -370,7 +370,10 @@ MonoBehaviour:
       enabled: 1
       useMipBias: 1
       advancedUpscalersByPriority: 0002
-      advancedUpscalerNames: []
+      advancedUpscalerNames:
+      - DLSS
+      - FSR2
+      - STP
       DLSSPerfQualitySetting: 2
       DLSSInjectionPoint: 0
       TAAUInjectionPoint: 0
@@ -378,9 +381,9 @@ MonoBehaviour:
       defaultInjectionPoint: 2
       DLSSUseOptimalSettings: 1
       DLSSSharpness: 0
-      DLSSRenderPresetForQuality: 0
-      DLSSRenderPresetForBalanced: 0
-      DLSSRenderPresetForPerformance: 0
+      DLSSRenderPresetForQuality: 11
+      DLSSRenderPresetForBalanced: 11
+      DLSSRenderPresetForPerformance: 11
       DLSSRenderPresetForUltraPerformance: 0
       DLSSRenderPresetForDLAA: 0
       FSR2EnableSharpness: 0
@@ -514,9 +517,9 @@ MonoBehaviour:
       - 1
       Fog_ControlMode: 000000000000000000000000
       Fog_Budget:
-      - 0.25
-      - 0.5
-      - 0.75
+      - 0.2
+      - 0.3
+      - 0.6
       Fog_DepthRatio:
       - 0.5
       - 0.5

@@ -114,6 +114,8 @@ namespace LR2.Characters
         // ------------------------------------------------------------------ state
         public float Yaw => transform.eulerAngles.y;
         public float Pitch => _pitch;
+        /// <summary>Lowest and highest pitch (degrees, down is positive).</summary>
+        public Vector2 PitchLimits => new Vector2(minPitch, maxPitch);
         public Transform ViewTransform => ViewCamera != null && ViewCamera.isActiveAndEnabled ? ViewCamera.transform : EyeTransform;
         public Transform EyeTransform => eyeSocket != null ? eyeSocket : transform;
         public Vector3 AimOrigin { get; private set; }
@@ -1316,7 +1318,7 @@ namespace LR2.Characters
             // equip motion for the aiming motion with a 36 deg / 23 cm jump. Such a motion waits until the equip motion has
             // been drawn once (see Update).
             if (Time.frameCount - _lifeStartFrame < 2) { _deferredMotion = layerSettings; return; }
-            FPSAnimator.LinkAnimatorLayer(layerSettings is IkMotionLayerSettings ik ? ApplyMotionFeel(ik, OwnMotion(ik)) : layerSettings);
+            FPSAnimator.LinkAnimatorLayer(layerSettings is IkMotionLayerSettings ik ? VaryMotion(ApplyMotionFeel(ik, OwnMotion(ik))) : layerSettings);
         }
 
         private IkMotionLayerSettings _selectorMotion;
@@ -1365,6 +1367,35 @@ namespace LR2.Characters
                 return own;
             }
             if (k < 0.999f) ScaleMotion(own, k, k);
+            return own;
+        }
+
+        private sealed class MotionBase { public Keyframe[][] keys; public float rate; }
+        private readonly Dictionary<IkMotionLayerSettings, MotionBase> _motionBases = new Dictionary<IkMotionLayerSettings, MotionBase>();
+
+        /// <summary>
+        /// B265 (user 12-16: "overall make all anims be a bit more organic"): a stance, stop, jump, aim or equip motion plays a
+        /// little faster or slower and a little larger or smaller each time, each direction on its own. Only on this soldier's own
+        /// copy, and from its first keys every time, so nothing adds up.
+        /// </summary>
+        public IkMotionLayerSettings VaryMotion(IkMotionLayerSettings own)
+        {
+            if (own == null || own.hideFlags != HideFlags.HideAndDontSave || !LR2ShotVariety.Enabled) return own;   // shared assets are never edited
+            var curves = new[] { own.rotationCurves.x, own.rotationCurves.y, own.rotationCurves.z, own.translationCurves.x, own.translationCurves.y, own.translationCurves.z };
+            if (!_motionBases.TryGetValue(own, out var first))
+            {
+                first = new MotionBase { keys = new Keyframe[curves.Length][], rate = own.playRate };
+                for (int i = 0; i < curves.Length; i++) first.keys[i] = curves[i]?.keys;
+                _motionBases[own] = first;
+            }
+            float all = UnityEngine.Random.Range(0.90f, 1.10f);
+            own.playRate = first.rate * UnityEngine.Random.Range(0.94f, 1.07f);
+            for (int i = 0; i < curves.Length; i++)
+            {
+                if (curves[i] == null || first.keys[i] == null) continue;
+                curves[i].keys = first.keys[i];
+                ScaleCurves(all * UnityEngine.Random.Range(0.86f, 1.15f), curves[i]);
+            }
             return own;
         }
 

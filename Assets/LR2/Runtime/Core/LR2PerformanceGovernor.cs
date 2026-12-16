@@ -10,6 +10,7 @@ namespace LR2.Core
     /// DXR goes first and stays off (B236): it costs more than everything else together (17 of 30 ms at High Fidelity on an
     /// RTX 3080), and without it there is always room in the budget, so a governor that tried it again switched the light of
     /// the whole map every few seconds. It comes back when the player sets RAY TRACING again or restarts the game.
+    /// A lowered preset stays as well (B257): one level up and down again changed lamps, probes and bounce light in mid-game.
     /// It never writes PlayerPrefs. It is off on every scripted run (<see cref="LR2RunFlags"/>), under the graphics pins
     /// a bench uses, and it holds at full quality while an experiment, Turing or Replay Studio session runs, because a
     /// picture that changes mid-session confounds those studies.
@@ -95,7 +96,8 @@ namespace LR2.Core
             }
         }
 
-        private static bool StudySessionActive =>
+        /// <summary>An experiment, a Turing test or Replay Studio runs: the picture must stay the same for all of it.</summary>
+        internal static bool StudySessionActive =>
             ExperimentSessionRunner.IsSessionActive || TuringTestRunner.IsSessionActive || ReplayStudio.IsActive;
 
         private void Awake()
@@ -213,7 +215,7 @@ namespace LR2.Core
             }
 
             _overBudgetSeconds = 0f;
-            if (CurrentTier > 0 && ratio < 0.82f)
+            if (CurrentTier > 0 && CurrentTier < 3 && ratio < 0.82f)
             {
                 _underBudgetSeconds += dt;
                 if (_underBudgetSeconds >= 8.0f)

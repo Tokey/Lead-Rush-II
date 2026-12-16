@@ -10,6 +10,12 @@ namespace LR2.UI
     /// <summary>
     /// Screen-space damage feedback through HDRP post: red vignette + chromatic punch on hits, desaturation at low
     /// health, near-miss suppression flicker. Builds its own high-priority runtime Volume.
+    /// <para>
+    /// B272 (user 12-16: "darken and blur and decolor the vision when killed"): when the own soldier dies, the picture loses its
+    /// light, its sharpness and its colour. The blow comes within two tenths of a second, then the view sinks on, with the last
+    /// beats of the heart in it, until the killcam cuts in (one second later) or the soldier is back. No two deaths are the same.
+    /// Off in scripted runs, so that their pictures stay comparable (<c>-lr2DeathVision</c> switches it on there).
+    /// </para>
     /// </summary>
     public class CombatPostFX : MonoBehaviour
     {
@@ -27,6 +33,22 @@ namespace LR2.UI
         private Combatant _player;
         private float _hit, _suppression;
         private float _appliedVig = -1f, _appliedAb = -1f, _appliedSat = float.NaN, _appliedContrast = -1f;
+
+        // ------------------------------------------------------------------ B272: the view of the dead
+        private static readonly float[] BeatAt = { 0.40f, 1.18f, 2.15f, 3.4f };
+        private static readonly float[] BeatSize = { 1f, 0.7f, 0.42f, 0.2f };
+        private static readonly Color HitColor = new Color(0.45f, 0f, 0f);
+
+        private DepthOfField _blur;
+        private bool _deathVisionOn;
+        private float _deadFor = -1f;       // seconds since the own soldier died, -1 = alive or in the killcam
+        private bool _sawReplay;
+        private float _wake;                // 1 to 0 after the respawn: the eyes open again
+        private float _deathSeed, _deathPace = 1f, _deathStrength = 1f;
+        private float _appliedBlur = -1f, _appliedExposure = float.NaN;
+
+        /// <summary>0..1: how far the view of the own dead soldier has gone dark. 0 while alive, in the killcam and in scripted runs.</summary>
+        public static float DeathVision { get; private set; }
 
         private void Awake()
         {
@@ -49,6 +71,24 @@ namespace LR2.UI
             _color.saturation.Override(0f);
             _color.contrast.Override(0f);
             _color.active = false;
+            _deathVisionOn = !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DeathVision");
+            if (_deathVisionOn)
+            {
+                _color.postExposure.Override(0f);
+                _vignette.center.Override(new Vector2(0.5f, 0.5f));
+                _blur = profile.Add<DepthOfField>(true);    // everything from the eye on is out of focus
+                _blur.quality.levelAndOverride = (0, true);
+                _blur.focusMode.value = DepthOfFieldMode.Manual;
+                _blur.nearFocusStart.value = 0f;
+                _blur.nearFocusEnd.value = 0f;
+                _blur.farFocusStart.value = 0f;
+                _blur.farFocusEnd.value = 0.4f;
+                _blur.farSampleCount = 6;
+                _blur.resolution = DepthOfFieldResolution.Quarter;
+                _blur.highQualityFiltering = true;
+                _blur.physicallyBased = false;
+                _blur.active = false;
+            }
             _motionBlur = profile.Add<MotionBlur>(false);
             _motionBlur.intensity.Override(0.25f);
             _motionBlur.active = false;
@@ -65,6 +105,7 @@ namespace LR2.UI
 
         private void OnDestroy()
         {
+            DeathVision = 0f;
             LR2Settings.Changed -= SyncSettingsEffects;
             GameEvents.Hit -= OnHit;
             GameEvents.NearMiss -= OnNearMiss;
@@ -106,6 +147,9 @@ namespace LR2.UI
             float health = _player != null && _player.Health != null ? _player.Health.Normalized : 1f;
             bool alive = _player == null || _player.IsAlive;
             float low = alive ? Mathf.Clamp01((0.5f - health) / 0.5f) : 1f;
+            float beat = UpdateDeathVision(alive, dt);
+            float dead = DeathVision;
+            if (_deathVisionOn && !alive) low = 0f;     // the grade of the last health points gives way to the one below
             if (LR2.World.KillcamDirector.IsPlaying)
             {
                 // B14.1: the replay is the killer's healthy view; the dead victim's red/grey low-health grade must not leak in
@@ -119,6 +163,36 @@ namespace LR2.UI
             float ab = Mathf.Clamp01(_hit * hitAberration + _suppression * 0.25f + low * 0.08f);
             float sat = Mathf.Lerp(0f, lowHealthDesaturation, low);
             float contrast = Mathf.Lerp(0f, 12f, Mathf.Clamp01(_hit + low * 0.5f));
+            if (_deathVisionOn)
+            {
+                float wake = _wake * _wake;
+                float away = Mathf.Max(dead, wake * 0.5f);
+                vig = Mathf.Clamp01(Mathf.Max(vig * (1f - dead), dead * 0.56f + beat * 0.10f + wake * 0.22f));
+                ab = Mathf.Clamp01(ab + (_deadFor >= 0f ? 0.65f * Mathf.Exp(-_deadFor / 0.30f) : 0f) * dead + dead * 0.10f);
+                sat = Mathf.Lerp(sat, -100f, Mathf.Clamp01(away * 1.3f));
+                contrast = Mathf.Lerp(contrast, 16f, dead);
+                // in HDRP's colours the red of the hit turns black with the light that goes
+                if (vig != _appliedVig) _vignette.color.value = Color.Lerp(HitColor, Color.black, Mathf.Clamp01(away * 1.6f));
+                // the field of view closes from the edges, and not evenly
+                _vignette.center.value = new Vector2(0.5f + (Mathf.PerlinNoise(_deathSeed, Time.unscaledTime * 0.7f) - 0.5f) * 0.10f * dead,
+                    0.5f + (Mathf.PerlinNoise(_deathSeed + 7.3f, Time.unscaledTime * 0.6f) - 0.5f) * 0.10f * dead);
+                float exposure = -1.95f * _deathStrength * dead - 0.30f * beat - 1.0f * wake;
+                float blur = Mathf.Clamp(14f * dead + 2.5f * beat + 5f * wake, 0f, 16f);
+                if (Mathf.Abs(exposure) < 0.002f) exposure = 0f;
+                if (blur < 0.05f) blur = 0f;
+                if (exposure != _appliedExposure)
+                {
+                    _appliedExposure = exposure;
+                    _color.postExposure.value = exposure;
+                    _appliedSat = float.NaN;    // the component is switched below
+                }
+                if (blur != _appliedBlur)
+                {
+                    _appliedBlur = blur;
+                    _blur.farMaxBlur = blur;
+                    _blur.active = blur > 0f;
+                }
+            }
 
             if (vig != _appliedVig)
             {
@@ -138,8 +212,45 @@ namespace LR2.UI
                 _appliedContrast = contrast;
                 _color.saturation.value = sat;
                 _color.contrast.value = contrast;
-                _color.active = Mathf.Abs(sat) > 0.01f || contrast > 0.05f;
+                _color.active = Mathf.Abs(sat) > 0.01f || contrast > 0.05f || _color.postExposure.value != 0f;
             }
+        }
+
+        /// <summary>Moves <see cref="DeathVision"/> on and returns the beat of the heart in it (0 between the beats).</summary>
+        private float UpdateDeathVision(bool alive, float dt)
+        {
+            bool replay = LR2.World.KillcamDirector.IsPlaying;
+            if (!_deathVisionOn || _player == null || alive || replay)
+            {
+                if (replay) _sawReplay = true;
+                else if (alive)
+                {
+                    if (_deadFor >= 0f || _sawReplay) _wake = 1f;
+                    _sawReplay = false;
+                }
+                _deadFor = -1f;
+                DeathVision = 0f;
+                _wake = replay ? 0f : Mathf.MoveTowards(_wake, 0f, dt / 0.34f);
+                return 0f;
+            }
+            _wake = 0f;
+            if (_deadFor < 0f)
+            {
+                _deadFor = _sawReplay ? 2f : 0f;    // after the killcam the view is already gone
+                _deathSeed = Random.value * 100f;
+                _deathPace = Random.Range(0.86f, 1.18f);
+                _deathStrength = Random.Range(0.93f, 1.08f);
+            }
+            else _deadFor += dt;
+            float t = _deadFor * _deathPace;
+            float beat = 0f;
+            for (int i = 0; i < BeatAt.Length; i++)
+            {
+                float x = (t - BeatAt[i]) / 0.13f;
+                if (x > 0f) beat += BeatSize[i] * x * Mathf.Exp(1f - x);
+            }
+            DeathVision = Mathf.Clamp01((1f - Mathf.Exp(-t / 0.075f)) * Mathf.Lerp(0.68f, 1f, Mathf.SmoothStep(0f, 1f, t / 2.4f)));
+            return beat;
         }
     }
 }

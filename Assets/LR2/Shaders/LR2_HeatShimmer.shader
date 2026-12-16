@@ -21,6 +21,7 @@ Shader "LR2/HeatShimmer"
         _WorldCells ("World pattern: waves per metre", Float) = 40
         _WorldRise ("World pattern: rise (m/s)", Float) = 0.30
         _WorldBend ("World pattern: largest bend (m, at the distance of the hot air)", Float) = 0.011
+        _WorldMaxBend ("World pattern: largest bend, as a share of the picture's height", Float) = 0.014
         [Enum(Bend, 4, BendWithoutTemporalAA, 6)] _StencilBits ("Stencil", Float) = 4
         _SoftFade ("World pattern: fade toward solid things (m)", Float) = 0.03
     }
@@ -31,7 +32,11 @@ Shader "LR2/HeatShimmer"
 
         Pass
         {
-            Name "DistortionVectors"
+            // B263: not "DistortionVectors". HDRP's build step (HDRPPreprocessShaders) deletes every program of a pass with that
+            // name unless the keyword _SURFACE_TYPE_TRANSPARENT is on. The editor deletes nothing, so the waves were right there,
+            // and in the built game the shader was empty: Unity drew its magenta error squares over every fire and hot muzzle.
+            // HDRP finds the pass by its LightMode, so the name is free.
+            Name "LR2HeatBend"
             Tags { "LightMode" = "DistortionVectors" }
 
             // StencilUsage.DistortionVectors (1 << 2): HDRP bends only the pixels that carry this bit. With 6 the pixels also
@@ -70,6 +75,7 @@ Shader "LR2/HeatShimmer"
                 float _WorldCells;
                 float _WorldRise;
                 float _WorldBend;
+                float _WorldMaxBend;
                 float _SoftFade;
             CBUFFER_END
 
@@ -148,7 +154,7 @@ Shader "LR2/HeatShimmer"
                 s *= saturate((eye - 0.15) / 0.2);
 
                 float pxPerMetre = 1.0 / max(length(ddx(i.positionRWS)), 1e-6);
-                float bend = min(_WorldBend * pxPerMetre, 0.014 * _ScreenSize.y) * s;
+                float bend = min(_WorldBend * pxPerMetre, _WorldMaxBend * _ScreenSize.y) * s;
                 return float4(nx * bend, ny * bend, 1.0, 0.0);
             }
 

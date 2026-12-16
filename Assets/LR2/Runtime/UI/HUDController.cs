@@ -987,7 +987,10 @@ namespace LR2.UI
 
             _damageFlash = Mathf.MoveTowards(_damageFlash, 0f, dt * 1.6f);
             float low = alive ? Mathf.Clamp01((0.55f - n) / 0.55f) : 0f;
-            if (damageVignette != null) damageVignette.color = new Color(0.55f, 0f, 0f, Mathf.Clamp01(_damageFlash * 0.75f + low * 0.55f));
+            // B272: the red of the last hit leaves with the colours of the picture
+            float dead = CombatPostFX.DeathVision;
+            if (damageVignette != null)
+                damageVignette.color = new Color(0.55f * (1f - dead), 0f, 0f, Mathf.Clamp01(_damageFlash * 0.75f * (1f - 0.6f * dead) + low * 0.55f));
             if (lowHealthOverlay != null)
             {
                 float pulse = low > 0.4f ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f)) * low : 0f;
@@ -1346,7 +1349,16 @@ namespace LR2.UI
             t.transform.SetAsFirstSibling();
             _feed.Insert(0, (t, cg, Time.unscaledTime));
             if (_life != null) _life.OnFeedEntry(t.rectTransform, _player != null && e.killer == _player && e.victim != _player);
-            while (_feed.Count > killFeedMax)
+            // B256: a line too many fades out while it moves down; only a burst of kills cuts lines off at once
+            bool fade = _life != null && _life.PlacesFeed;
+            if (fade)
+                for (int i = killFeedMax; i < _feed.Count; i++)
+                {
+                    var f = _feed[i];
+                    float fadeFrom = Time.unscaledTime - (killFeedLifetime - 0.6f);
+                    if (f.time > fadeFrom) _feed[i] = (f.text, f.group, fadeFrom);
+                }
+            while (_feed.Count > killFeedMax + (fade ? 3 : 0))
             {
                 Destroy(_feed[_feed.Count - 1].text.gameObject);
                 _feed.RemoveAt(_feed.Count - 1);
@@ -1856,7 +1868,8 @@ namespace LR2.UI
                 if (_fpsTimer >= 0.5f)
                 {
                     int fps = Mathf.RoundToInt(_fpsFrames / _fpsTimer);
-                    fpsText.text = $"{fps} FPS";
+                    fpsText.text = LR2FramePresenter.IsShowing && LR2FramePresenter.Stats.shownFps > 1
+                        ? $"{LR2FramePresenter.Stats.shownFps:0} FPS ({fps} RENDERED)" : $"{fps} FPS";
                     fpsText.color = fps >= 58 ? new Color(0.85f, 0.9f, 0.85f, 0.72f) : fps >= 30 ? Accent : Enemy;
                     _fpsFrames = 0;
                     _fpsTimer = 0f;

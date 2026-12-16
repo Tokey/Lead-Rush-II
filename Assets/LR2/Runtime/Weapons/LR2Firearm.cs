@@ -282,6 +282,9 @@ namespace LR2.Weapons
         public bool HeatFxUnlocked => _heatFxUnlocked;
         /// <summary>B242: rounds fired in a row without a pause (0 again after a pause of 0.18 s or 2.1 shot intervals).</summary>
         public int SustainedShots => _consecutiveHeatShots;
+        /// <summary>B265: seconds between two rounds that still count as held fire.</summary>
+        private float HeatPause => definition == null ? 0.21f
+            : definition.heatPause > 0f ? definition.heatPause : Mathf.Max(0.18f, definition.SecondsBetweenShots * 2.1f);
         private static readonly FieldInfo CameraFovSpeedField = typeof(FPSCameraController).GetField(
             "fovSpeed", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly FieldInfo CameraFovEaseModeField = typeof(FPSCameraController).GetField(
@@ -310,6 +313,15 @@ namespace LR2.Weapons
         private FPSCameraShake _adsCameraShakeRuntime;
         private bool _pivotFeel;
         private LR2RecoilKickMotion _kickMotion;
+        // B265: what is special about this round, and the hands between the shots
+        private LR2ShotVariety _variety;
+        private ShotFeel _feel = ShotFeel.Plain;
+        private LR2HandNoise _hands;
+        private SoldierMovement _stepsFrom;
+        private float _lastViewYaw, _lastViewPitch;
+        private int _lastViewFrame = -10;
+        private Transform _markQuad;                  // the window of the reflex sight the player looks through, and its place in the sight
+        private Vector3 _markRest;
         private float _kickSwing = 1f;         // eased share of the kick's pitch and yaw the active sight allows
         private float _swingKeepNow = -1f;     // eased share of swing kept; below 0 = take the next target at once
         private int _adsEasedHoldFrame = -1;   // AdsEased reads 0 up to this frame (the shared aiming weight is the last gun's)
@@ -365,16 +377,16 @@ namespace LR2.Weapons
             foreach (var col in GetComponentsInChildren<Collider>(true))
                 if (col != null && !col.isTrigger) Destroy(col);
             // B136: picture-in-picture scope cameras (ACOG, 1P29, long-range scope) start off; see UpdateScopeCameras
-            var cams = new List<Camera>();
+            var views = new List<LR2ScopeView>();
             foreach (var cam in GetComponentsInChildren<Camera>(true))
-                if (cam != null && cam.targetTexture != null) { cam.enabled = false; cams.Add(cam); }
-            _scopeCameras = cams.ToArray();
+                if (cam != null && cam.targetTexture != null) { cam.enabled = false; views.Add(new LR2ScopeView(cam)); }
+            _scopeViews = views.ToArray();
             // B242: the heat effects and the charm; null when the switch is off (legacy lighting, scripted runs)
             if (weaponFxV2 && LR2WeaponFxSettings.Enabled)
                 _gunFx = LR2GunFx.Attach(this, Muzzle, shellEjector != null ? shellEjector.transform : null);
         }
 
-        private Camera[] _scopeCameras = Array.Empty<Camera>();
+        private LR2ScopeView[] _scopeViews = Array.Empty<LR2ScopeView>();
         private ScopeAttachment _cachedScopeRef;
         private Renderer _cachedOpticWindow;
         private Camera _cachedScopeCam;
@@ -468,7 +480,7 @@ namespace LR2.Weapons
             if (scope == null) return false;
             if (!_opticRefCached || _cachedScopeRef != scope) RefreshActiveOpticRefs();
 
-            if (_cachedScopeCam != null && _cachedScopeCam.enabled)
+            if (_cachedScopeCam != null && LooksThrough(_cachedScopeCam, scope))
             {
                 sightOrigin = _cachedScopeCam.transform.position;
                 sightDir = _cachedScopeCam.transform.forward;
@@ -496,21 +508,22 @@ namespace LR2.Weapons
 
         /// <summary>
         /// B136: a scope camera renders only for the local player and only for the sight being looked through (a dozen bots each
-        /// rendering an HDRP camera per scope would cost more than the whole map). It runs while the gun is out, not only while
-        /// aiming, so its auto exposure has settled by the time the player aims (the first pose check saw a dark lens).
+        /// rendering an HDRP camera per scope would cost more than the whole map). B258: it also rests while the gun is at the hip,
+        /// see <see cref="LR2ScopeView"/>.
         /// </summary>
         private void UpdateScopeCameras()
         {
-            if (_scopeCameras.Length == 0) return;
+            if (_scopeViews.Length == 0) return;
             var scope = ActiveScope;
-            bool look = Owner != null && Owner.IsViewedFirstPerson && !Owner.IsDead && scope != null && !_isPointAiming;
-            foreach (var cam in _scopeCameras)
-            {
-                if (cam == null) continue;
-                bool on = look && cam.gameObject.activeInHierarchy && cam.transform.IsChildOf(scope.transform);
-                if (cam.enabled != on) cam.enabled = on;
-            }
+            bool aiming = Owner != null && Owner.IsAiming;
+            float raised = AdsEased;
+            foreach (var view in _scopeViews) view.Tick(LooksThrough(view.Camera, scope), aiming, raised);
         }
+
+        /// <summary>The camera belongs to the sight of the gun the player holds (whether or not the player aims at the moment).</summary>
+        private bool LooksThrough(Camera cam, ScopeAttachment scope) =>
+            cam != null && scope != null && !_isPointAiming && Owner != null && Owner.IsViewedFirstPerson && !Owner.IsDead &&
+            cam.gameObject.activeInHierarchy && cam.transform.IsChildOf(scope.transform);
 
         private void EnsureAmmo()
         {
@@ -596,7 +609,7 @@ namespace LR2.Weapons
             if (_recoilAnimation != null) _recoilAnimation.Init(RecoilDataFor(Owner), Rpm, _fireMode);
             if (_recoilPattern != null) _recoilPattern.Init(RuntimePattern());
             // B125: the owner's own copy of the motion (its curves are evaluated on animation worker threads)
-            if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.OwnMotion(equipMotion, true) : equipMotion);
+            if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.VaryMotion(Owner.OwnMotion(equipMotion, true)) : equipMotion);
 
             _equipReadyAt = Time.time + (definition != null ? definition.equipTime : 0.5f);
             _triggerHeld = false;
@@ -614,7 +627,9 @@ namespace LR2.Weapons
         {
             CancelActions();
             ClearBarrelHeat();
-            if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.OwnMotion(unEquipMotion) : unEquipMotion);
+            FollowSteps(null);
+            HoldMark(Vector2.zero);
+            if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.VaryMotion(Owner.OwnMotion(unEquipMotion)) : unEquipMotion);
         }
 
         public void SetConfiguredScopeChoice(int choice)
@@ -1134,8 +1149,124 @@ namespace LR2.Weapons
         {
             if (!LR2RecoilKickMotion.Enabled || LR2RecoilKickMotion.Muted || definition == null || _sightPivotLink == null) return;
             if (Owner == null || !Owner.IsViewedFirstPerson) return;
-            _kickMotion ??= new LR2RecoilKickMotion(Mathf.RoundToInt(SpraySeed * 1000f) + 7);
-            _kickMotion.Shot(definition.recoilKick, 1f, Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f));
+            bool alive = LR2ShotVariety.Enabled;
+            _kickMotion ??= new LR2RecoilKickMotion(Mathf.RoundToInt(SpraySeed * 1000f) + (alive ? Environment.TickCount : 7));
+            float side = Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f);
+            if (alive) _kickMotion.Shot(definition.recoilKick, _feel, side);
+            else _kickMotion.Shot(definition.recoilKick, 1f, side);
+        }
+
+        /// <summary>B265: draws what is special about the next round. The first round of a spray starts a new one.</summary>
+        private void DrawFeel(bool first)
+        {
+            if (!LR2ShotVariety.Enabled) { _feel = ShotFeel.Plain; return; }
+            _variety ??= new LR2ShotVariety(Environment.TickCount ^ GetHashCode());
+            _feel = _variety.Next(first);
+        }
+
+        private void OnFootstep(float speed) => _hands?.Footstep(speed);
+
+        /// <summary>The steps of the owner reach the hands only while somebody looks through these eyes.</summary>
+        private void FollowSteps(SoldierMovement movement)
+        {
+            if (_stepsFrom == movement) return;
+            if (_stepsFrom != null) _stepsFrom.Footstep -= OnFootstep;
+            _stepsFrom = movement;
+            if (_stepsFrom != null) _stepsFrom.Footstep += OnFootstep;
+        }
+
+        /// <summary>B265: moves the hands on by one frame. False when this gun is not seen through its owner's eyes.</summary>
+        private bool UpdateHands(float dt)
+        {
+            var owner = Owner;
+            bool on = LR2ShotVariety.Enabled && !LR2RecoilKickMotion.Muted && definition != null && owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
+            if (!on)
+            {
+                FollowSteps(null);
+                _hands?.Clear();
+                HoldMark(Vector2.zero);
+                return false;
+            }
+            _hands ??= new LR2HandNoise(Environment.TickCount ^ (GetHashCode() * 31));
+            FollowSteps(owner.Movement);
+            float yaw = owner.Yaw, pitch = owner.Pitch, yawRate = 0f, pitchRate = 0f;
+            if (_lastViewFrame == Time.frameCount - 1 && dt > 1e-4f)
+            {
+                yawRate = Mathf.DeltaAngle(_lastViewYaw, yaw) / dt;
+                pitchRate = (pitch - _lastViewPitch) / dt;
+            }
+            _lastViewYaw = yaw; _lastViewPitch = pitch; _lastViewFrame = Time.frameCount;
+            float speed = owner.Movement != null && owner.Movement.IsGrounded ? owner.Movement.Speed : 0f;
+            _hands.Step(dt, AdsEased, speed, owner.IsSprinting, yawRate, pitchRate, owner.Health != null ? owner.Health.Normalized : 1f);
+            VarySway();
+            return true;
+        }
+
+        /// <summary>
+        /// B265: the gun moves by <paramref name="degrees"/> on the screen around its mark. The mark of a reflex sight stands on
+        /// the target while the eye moves behind the window, so the window's quad, which carries the mark (and the line of the
+        /// bullet, see <see cref="TryGetActiveSightRay"/>), is moved the other way inside the sight.
+        /// </summary>
+        private void HoldMark(Vector2 degrees)
+        {
+            var quad = _cachedOpticWindow != null && _cachedScopeCam == null && !_hasOpticSubmeshLocal && ActiveScope != null && !_isPointAiming
+                ? _cachedOpticWindow.transform : null;
+            if (quad != _markQuad)
+            {
+                if (_markQuad != null) _markQuad.localPosition = _markRest;
+                _markQuad = quad;
+                if (quad != null) _markRest = quad.localPosition;
+            }
+            if (quad == null) return;
+            var cam = Owner != null ? Owner.ViewCamera : null;
+            if (cam == null || degrees == Vector2.zero) { quad.localPosition = _markRest; return; }
+            Transform view = cam.transform, sight = quad.parent;
+            float reach = Mathf.Max(0.06f, Vector3.Dot(sight.TransformPoint(_markRest) - view.position, view.forward));
+            Vector3 moved = view.right * (Mathf.Tan(degrees.x * Mathf.Deg2Rad) * reach) + view.up * (Mathf.Tan(degrees.y * Mathf.Deg2Rad) * reach);
+            quad.localPosition = _markRest - sight.InverseTransformVector(moved);
+        }
+
+        /// <summary>What the recoil and the hands ask of the gun in this frame: degrees on the screen, degrees of turn, metres back (checks).</summary>
+        public void ReadMotion(out Vector2 angles, out Vector3 turn, out float back)
+        {
+            var link = _sightPivotLink;
+            bool on = link != null && link.kickOn;
+            angles = on ? link.kickAngles : Vector2.zero;
+            turn = on ? link.kickTurn : Vector3.zero;
+            back = on ? link.kickBack : 0f;
+        }
+
+        /// <summary>B265: degrees the housing of the active sight stands off its mark in this frame (checks).</summary>
+        public Vector2 SightDrift { get; private set; }
+
+        private KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.VectorSpring _moveSwayPos, _moveSwayRot, _aimSwayPos, _aimSwayRot;
+        private bool _swayRead;
+        private int _swaySeed;
+
+        /// <summary>B265: Kinemation's sway answers the same flick with the same swing. Its springs get a little stronger and weaker,
+        /// each axis on its own noise.</summary>
+        private void VarySway()
+        {
+            var s = _runtimeSwaySettings;
+            if (s == null) return;
+            if (!_swayRead)
+            {
+                _swayRead = true;
+                _swaySeed = GetHashCode() ^ Environment.TickCount;
+                _moveSwayPos = s.moveSwayPositionSpring; _moveSwayRot = s.moveSwayRotationSpring;
+                _aimSwayPos = s.aimSwayPositionSpring; _aimSwayRot = s.aimSwayRotationSpring;
+            }
+            float t = Time.time;
+            KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.VectorSpring Vary(KINEMATION.FPSAnimationFramework.Runtime.Layers.SwayLayer.VectorSpring own, int channel)
+            {
+                own.scale = Vector3.Scale(own.scale, new Vector3(
+                    1f + 0.30f * LR2Noise.Value(_swaySeed + channel, t * 0.83f),
+                    1f + 0.30f * LR2Noise.Value(_swaySeed + channel + 1, t * 0.71f),
+                    1f + 0.36f * LR2Noise.Value(_swaySeed + channel + 2, t * 0.94f)));
+                return own;
+            }
+            s.moveSwayPositionSpring = Vary(_moveSwayPos, 0); s.moveSwayRotationSpring = Vary(_moveSwayRot, 10);
+            s.aimSwayPositionSpring = Vary(_aimSwayPos, 20); s.aimSwayRotationSpring = Vary(_aimSwayRot, 30);
         }
 
         /// <summary>
@@ -1153,21 +1284,42 @@ namespace LR2.Weapons
                       owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
             if (on) _kickMotion.Step(dt);
             else _kickMotion?.Clear();
-            link.kickOn = on;
+            bool hands = UpdateHands(dt);
+            link.kickOn = on || hands;
             link.kickFrame = Time.frameCount;
             float keep = SightSwingKeep();
             bool scope = !_isPointAiming && !_usingIronSights && _cachedScopeCam != null && ActiveScope != null;
             bool reflex = !scope && keep > ironSwingKeep + 0.01f;
-            float swing = scope ? 0f : reflex ? 1f : definition != null && definition.weaponClass == WeaponClass.Pistol ? 0.6f : 0.3f;
-            _kickSwing = on ? Mathf.MoveTowards(_kickSwing, swing, dt / Mathf.Max(0.02f, AimPointSwapSeconds)) : swing;
+            float swing = scope ? (definition != null && LR2ShotVariety.Enabled ? definition.recoilKick.scopeSwing : 0f) : reflex ? 1f : definition != null && definition.weaponClass == WeaponClass.Pistol ? 0.6f : 0.3f;
+            _kickSwing = on || hands ? Mathf.MoveTowards(_kickSwing, swing, dt / Mathf.Max(0.02f, AimPointSwapSeconds)) : swing;
+            link.kickBack = 0f;
+            link.kickAngles = Vector2.zero;
+            link.kickTurn = Vector3.zero;
+            SightDrift = Vector2.zero;
+            if (hands)
+            {
+                // While aiming: a reflex sight and a scope drift around their mark; the rear of an iron sight drifts around the
+                // front post, which needs a tenth of the swing because it stands a few centimetres from the eye.
+                float into = AdsEased;
+                Vector2 body = _hands.Body;
+                bool markStays = scope || (_cachedOpticWindow != null && !_hasOpticSubmeshLocal && reflex);
+                float gunSwing = Mathf.Lerp(1f, scope ? 0.08f : reflex ? 1f : 0.10f, into);
+                if (!markStays) body = Vector2.zero;
+                link.kickBack = _hands.Back;
+                link.kickAngles = _hands.Angles + body;
+                link.kickTurn = new Vector3(_hands.Turn.x * gunSwing, _hands.Turn.y * gunSwing, _hands.Turn.z * Mathf.Lerp(1f, scope ? 0.6f : 1f, into));
+                HoldMark(scope ? Vector2.zero : body);
+                SightDrift = body;
+            }
+            if (owner != null && owner.IsViewedFirstPerson && !owner.IsDead) LR2SightMarks.Show(ActiveScope != null && !_isPointAiming ? _cachedOpticWindow : null);
             if (!on) return;
 
             var k = definition.recoilKick;
             float ads = AdsEased;
             Vector3 move = _kickMotion.Move, turn = _kickMotion.Turn;
-            link.kickBack = move.z * 0.001f * Mathf.Lerp(k.hipBack, k.back * (scope ? 0.6f : 1f), ads);
-            link.kickAngles = new Vector2(move.x * k.side, move.y * k.rise) * Mathf.Lerp(1f, scope ? 0.8f : 1f, ads);
-            link.kickTurn = new Vector3(
+            link.kickBack += move.z * 0.001f * Mathf.Lerp(k.hipBack, k.back * (scope ? 0.6f : 1f), ads);
+            link.kickAngles += new Vector2(move.x * k.side, move.y * k.rise) * Mathf.Lerp(1f, scope ? 0.8f : 1f, ads);
+            link.kickTurn += new Vector3(
                 turn.x * Mathf.Lerp(k.hipPitch, k.pitch * _kickSwing, ads),
                 turn.y * Mathf.Lerp(k.yaw * 1.2f, k.yaw * _kickSwing, ads),
                 turn.z * Mathf.Lerp(k.hipRoll, k.roll * (scope ? 0.5f : 1f), ads));
@@ -1214,7 +1366,36 @@ namespace LR2.Weapons
         /// B233: the per-shot camera shake to play; for the player a scaled copy once the sight is at least half in (the shake
         /// turns the camera, not the gun). Bots always get the unchanged asset.
         /// </summary>
-        private FPSCameraShake ShotCameraShake(bool aiming, bool replayFirstPerson = false)
+        private FPSCameraShake ShotCameraShake(bool aiming, bool replayFirstPerson = false) => VaryShake(OwnCameraShake(aiming, replayFirstPerson), replayFirstPerson);
+
+        private FPSCameraShake _shakeNow;
+
+        /// <summary>
+        /// B265: the shake of the view ran on one fixed curve with a size drawn for each shot. Now its speed and its softness are
+        /// drawn too, and a heavy round shakes more. Only for somebody who looks through these eyes: a live bot's aim reacts to
+        /// the shake, so its shots keep the asset.
+        /// </summary>
+        private FPSCameraShake VaryShake(FPSCameraShake own, bool replayFirstPerson)
+        {
+            if (own == null || !LR2ShotVariety.Enabled || definition == null) return own;
+            if (!replayFirstPerson && (Owner == null || !Owner.IsLocalPlayer)) return own;
+            if (_shakeNow == null)
+            {
+                _shakeNow = Instantiate(own);
+                _shakeNow.name = own.name + " (LR2 shot)";
+                _shakeNow.hideFlags = HideFlags.HideAndDontSave;
+            }
+            float size = definition.recoilKick.ShakeSize * Mathf.Lerp(1f, _feel.strength, 0.8f), slow = Mathf.Sqrt(definition.recoilKick.ShakeSize);
+            _shakeNow.shakeCurve = own.shakeCurve;
+            _shakeNow.pitch = own.pitch * size;
+            _shakeNow.yaw = own.yaw * size;
+            _shakeNow.roll = own.roll * size;
+            _shakeNow.playRate = own.playRate * UnityEngine.Random.Range(0.80f, 1.22f) / slow;
+            _shakeNow.smoothSpeed = own.smoothSpeed * UnityEngine.Random.Range(0.85f, 1.35f);
+            return _shakeNow;
+        }
+
+        private FPSCameraShake OwnCameraShake(bool aiming, bool replayFirstPerson)
         {
             if (!aiming || cameraShake == null || !sightPivot || adsCameraShakeScale >= 0.999f) return cameraShake;
             var owner = Owner;
@@ -1535,12 +1716,13 @@ namespace LR2.Weapons
             if (Time.time - _lastShotAt > SprayResetSeconds) _sprayIndex = 0;
             int i = _sprayIndex++;
             _lastShotAt = Time.time;
+            DrawFeel(i == 0);
             float ramp = i < 4 ? 1f : Mathf.Lerp(1f, 0.78f, Mathf.Clamp01((i - 4) / 11f));
             float vv = (_patternBaseV.x + _patternBaseV.y) * 0.5f * ramp * v * ads;
             float hMid = (_patternBaseH.x + _patternBaseH.y) * 0.5f;
             float hHalf = Mathf.Abs(_patternBaseH.y - _patternBaseH.x) * 0.5f;
             float jitter = i >= 3 ? (Mathf.PerlinNoise(SpraySeed, i * 0.37f) - 0.5f) * 0.2f : 0f; // at most +-10 % of the range
-            _sprayWeaveNow = SprayWeave[i % SprayWeave.Length] + jitter;
+            _sprayWeaveNow = _variety != null && strong ? _variety.Weave(SprayWeave, i) : SprayWeave[i % SprayWeave.Length] + jitter;
             float hv = (hMid + hHalf * _sprayWeaveNow) * h * ads;
             if (strong)
             {
@@ -1555,12 +1737,25 @@ namespace LR2.Weapons
                 }
                 else
                 {
-                    vv = (_patternBaseV.x + _patternBaseV.y) * 0.5f * v * HipClimbV2 * (i == 0 ? Mathf.Lerp(1f, k.first, 0.5f) : shape);
+                    vv = k.hipClimb > 0f
+                        ? -k.hipClimb * shape * extraScale
+                        : (_patternBaseV.x + _patternBaseV.y) * 0.5f * v * HipClimbV2 * (i == 0 ? Mathf.Lerp(1f, k.first, 0.5f) : shape);
                     hv *= 1.5f;
                 }
+                if (_variety != null) vv *= _variety.Climb(i);      // B265
             }
             _patternRuntime.verticalRecoil = new Vector2(vv, vv);   // equal ends: Kinemation's Random.Range returns that value
             _patternRuntime.horizontalRecoil = new Vector2(hv, hv);
+        }
+
+        /// <summary>The side curve and the feel of the next round for guns without a Kinemation pattern and for replayed shots.</summary>
+        private void WeaveWithoutPattern()
+        {
+            if (Time.time - _lastShotAt > SprayResetSeconds) _sprayIndex = 0;
+            int i = _sprayIndex++;
+            DrawFeel(i == 0);
+            _sprayWeaveNow = _variety != null && LR2RecoilKickMotion.Enabled ? _variety.Weave(SprayWeave, i) : SprayWeave[i % SprayWeave.Length];
+            _lastShotAt = Time.time;
         }
 
         /// <summary>Index of the next shot in the current spray (QA).</summary>
@@ -1615,8 +1810,9 @@ namespace LR2.Weapons
             // Semi/burst: release recoil after one cycle like the Kinemation demo.
             if (_recoilActive && (!_triggerHeld || _fireMode != FireMode.Auto) && Time.time >= _nextShotTime) StopRecoil();
 
-            float shotInterval = definition != null ? definition.SecondsBetweenShots : 0.1f;
-            if (_consecutiveHeatShots > 0 && Time.time - _lastHeatShotTime > Mathf.Max(0.18f, shotInterval * 2.1f))
+            // a marksman rifle goes on counting after a change of magazine (its ten rounds are few)
+            if (definition != null && definition.heatPause > 0f && IsReloading) _lastHeatShotTime += deltaTime;
+            if (_consecutiveHeatShots > 0 && Time.time - _lastHeatShotTime > HeatPause)
                 _consecutiveHeatShots = 0;
 
             if (_barrelHeat > 0f && Time.time - _lastShotTime > 0.30f)
@@ -1636,13 +1832,15 @@ namespace LR2.Weapons
         private void Shoot()
         {
             EnsureHeatFX();
-            float shotInterval = definition != null ? definition.SecondsBetweenShots : 0.1f;
-            if (Time.time - _lastHeatShotTime > Mathf.Max(0.18f, shotInterval * 2.1f))
+            if (Time.time - _lastHeatShotTime > HeatPause)
                 _consecutiveHeatShots = 0;
             _lastHeatShotTime = Time.time;
             _consecutiveHeatShots++;
-            if (_consecutiveHeatShots >= (_gunFx != null ? heatUnlockShots : 20)) _heatFxUnlocked = true;
-            _barrelHeat = Mathf.Clamp01(_barrelHeat + 0.042f);
+            int redAfter = definition != null ? definition.glowAfterShots : 0;
+            if (_consecutiveHeatShots >= (_gunFx == null ? 20 : redAfter > 0 ? Mathf.Min(redAfter, heatUnlockShots) : heatUnlockShots)) _heatFxUnlocked = true;
+            _barrelHeat = Mathf.Clamp01(_barrelHeat + (definition != null && definition.heatPerShot > 0f ? definition.heatPerShot : 0.042f));
+            // B265: a gun with a number of its own glows with that round whatever the pace, as a rifle does after its twentieth
+            if (redAfter > 0 && _consecutiveHeatShots >= redAfter) _barrelHeat = Mathf.Max(_barrelHeat, 0.84f);
             if (_heatFxUnlocked && _gunFx == null && _barrelSmoke != null &&
                 (_consecutiveHeatShots == 20 || _consecutiveHeatShots % 3 == 0))
                 _barrelSmoke.Emit(1);
@@ -1699,9 +1897,7 @@ namespace LR2.Weapons
             else
             {
                 // guns without a Kinemation pattern (MK23) still follow the spray weave for the view kick below
-                if (Time.time - _lastShotAt > SprayResetSeconds) _sprayIndex = 0;
-                _sprayWeaveNow = SprayWeave[_sprayIndex++ % SprayWeave.Length];
-                _lastShotAt = Time.time;
+                WeaveWithoutPattern();
             }
             _recoilActive = true;
 
@@ -1709,7 +1905,7 @@ namespace LR2.Weapons
             {
                 Vector2 kick = definition.cameraKick * (owner.IsAiming ? definition.adsKickMultiplier : 1f);
                 if (LR2RecoilKickMotion.Enabled)
-                    kick = new Vector2(1f, 0.45f) * (definition.recoilKick.punch * (owner.IsAiming ? 1f : 1.3f));   // B251
+                    kick = new Vector2(1f, 0.45f) * (definition.recoilKick.punch * (owner.IsAiming ? 1f : 1.3f) * _feel.strength);   // B251, B265
                 owner.AddViewKick(new Vector2(kick.y * Mathf.Clamp(_sprayWeaveNow * 2f, -1f, 1f), -kick.x)); // B47: side follows the weave
             }
 
@@ -1756,7 +1952,8 @@ namespace LR2.Weapons
         {
             Vector3 mPos = Muzzle.position;
             Vector3 targetEnd = hasEndPoint ? endPoint : mPos + (Owner != null ? Owner.AimDirection : transform.forward) * 45f;
-            TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle);
+            TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle,
+                BulletPath.For(definition, suppressed), firstPerson);
             if (muzzleFlash != null)
             {
                 if (!suppressed) muzzleFlash.Play(aiming && firstPerson ? 1f : 0f);
@@ -1772,9 +1969,7 @@ namespace LR2.Weapons
             if (firstPerson)
             {
                 // B251: the recorded view already has the climb; the kick of the gun is played again
-                if (Time.time - _lastShotAt > SprayResetSeconds) _sprayIndex = 0;
-                _sprayWeaveNow = SprayWeave[_sprayIndex++ % SprayWeave.Length];
-                _lastShotAt = Time.time;
+                WeaveWithoutPattern();
                 StartKick();
             }
             if (definition != null && definition.audio != null)
@@ -2187,7 +2382,12 @@ namespace LR2.Weapons
         }
 
         /// <summary>Aggressive reload feel: camera jolts when viewed in live first-person (B27/B29/B186).</summary>
-        private void LocalReloadJolt(int cue) { if (Owner != null && Owner.IsViewedFirstPerson) CameraShake.ReloadCue(cue); }
+        private void LocalReloadJolt(int cue)
+        {
+            if (Owner == null || !Owner.IsViewedFirstPerson) return;
+            CameraShake.ReloadCue(cue);
+            _hands?.Click(cue);
+        }
 
         private void UpdateReload()
         {

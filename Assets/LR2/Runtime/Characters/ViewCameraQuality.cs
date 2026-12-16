@@ -25,6 +25,7 @@ namespace LR2.Characters
         private int _appliedMode = -1;
         private int _appliedUpscaler = -1;
         private int _appliedActiveKind = -1;
+        private int _appliedScaleStep = -1;
         private float _nextCheck;
 
         private void OnEnable()
@@ -39,7 +40,7 @@ namespace LR2.Characters
             UpscalerBackend.GovernorScaleChanged -= Invalidate;
         }
 
-        private void Invalidate() { _nextCheck = 0f; _appliedMode = -1; _appliedUpscaler = -1; _appliedActiveKind = -1; }
+        private void Invalidate() { _nextCheck = 0f; _appliedMode = -1; _appliedUpscaler = -1; _appliedActiveKind = -1; _appliedScaleStep = -1; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -56,14 +57,15 @@ namespace LR2.Characters
             _nextCheck = Time.unscaledTime + 0.5f;
 
             int mode = LR2Settings.AntiAliasing;
-            int upscaler = LR2Settings.UpscalerMode;
+            int upscaler = (int)UpscalerBackend.RequestedKind;   // command-line pin, bench pin and Auto are settled there
             int activeKind = (int)UpscalerBackend.ActiveKind;
+            int scaleStep = (int)UpscalerBackend.EffectiveQuality;
             var local = Combatant.FindLocalPlayer();
             var sc = local != null ? local.GetComponent<SoldierController>() : null;
             Camera view = sc != null && sc.ViewCamera != null && sc.ViewCamera.targetTexture == null ? sc.ViewCamera : null;
             Camera main = Camera.main;
             if (main != null && main.targetTexture != null) main = null;
-            if (view == _applied && main == _appliedMain && mode == _appliedMode && upscaler == _appliedUpscaler && activeKind == _appliedActiveKind) return;
+            if (view == _applied && main == _appliedMain && mode == _appliedMode && upscaler == _appliedUpscaler && activeKind == _appliedActiveKind && scaleStep == _appliedScaleStep) return;
 
             if (view != null) Apply(view, mode, upscaler);
             if (main != null && main != view) Apply(main, mode, upscaler);
@@ -72,6 +74,7 @@ namespace LR2.Characters
             _appliedMode = mode;
             _appliedUpscaler = upscaler;
             _appliedActiveKind = activeKind;
+            _appliedScaleStep = scaleStep;
         }
 
         private void Apply(Camera cam, int mode, int upscaler)

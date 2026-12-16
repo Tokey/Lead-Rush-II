@@ -30,6 +30,7 @@ MonoBehaviour:
   smokeLitTiles: {x: 4, y: 4}
   barrelGlowMesh: {fileID: 4300000, guid: a08de8ad77a2cd948a8d21491e7a95c2, type: 2}
   barrelGlowMat: {fileID: 2100000, guid: 18ef0f1d9b6dfe34daa92e6cbcf7aedf, type: 2}
+  tracer: {fileID: 2100000, guid: ac8985e9a7b733a45aa04427877aa259, type: 2}
   ornamentLinkMesh: {fileID: 4300000, guid: 3338fd7c77fae7147bf57103c6308a57, type: 2}
   ornamentTagMesh: {fileID: 4300000, guid: de43b738d40eae341beea06171bda92a, type: 2}
   ornamentChainMat: {fileID: 2100000, guid: 050bc85158565624ca7e7785dad9cd0c, type: 2}

@@ -1037,7 +1037,7 @@ namespace LR2.World
                 Combatant local = Combatant.FindLocalPlayer();
                 bool friendly = s.shooter != null && (s.shooter.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, s.shooter)));
                 Vector3 end = s.hasEnd ? s.endPoint : s.origin + s.direction * 40f; // B132: where the round really went
-                if (!_hsActive) TracerSystem.Spawn(muzzle, end, friendly); // the bullet cam draws its own round
+                if (!_hsActive) TracerSystem.Spawn(muzzle, end, friendly, null, LR2.Weapons.BulletPath.For(def, s.suppressed), isKiller); // the bullet cam draws its own round
                 if (flashes != null)
                 {
                     for (int m = 0; m < flashes.Length; m++)

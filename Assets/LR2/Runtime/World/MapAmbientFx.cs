@@ -149,8 +149,10 @@ namespace LR2.World
                     f.dipUntil = now + 0.28f;
                     f.nextSpark = now + 5f + Random.value * 9f;
                 }
-                // the fitting browns out while it shorts, with a stutter
-                f.light.intensity = now < f.dipUntil ? f.baseIntensity * (Random.value < 0.5f ? 0.15f : 0.6f) : f.baseIntensity;
+                // Scripted runs keep the old stutter, so their pictures and their use of Random stay as they were. In play the lamp
+                // stays on (B257): a random brightness in every frame lit the whole hall up and down and looked like a fault.
+                if (LR2RunFlags.IsAutomatedRun)
+                    f.light.intensity = now < f.dipUntil ? f.baseIntensity * (Random.value < 0.5f ? 0.15f : 0.6f) : f.baseIntensity;
             }
             _jets.RemoveAll(j => j == null || !j.activeInHierarchy);
         }

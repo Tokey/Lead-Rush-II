@@ -115,16 +115,19 @@ namespace LR2.World
 
         public enum TonemapChoice { KeepMap, Neutral, Custom }
 
+        // The tone curve of the look. The HDR output (LR2HdrOutput) uses the dark and middle part of the same curve.
+        public const float ToeStrength = 0.22f, ToeLength = 0.5f, ShoulderStrength = 0.55f, ShoulderLength = 2.0f, ShoulderAngle = 0.3f;
+
         [Header("Look")]
         [Tooltip("What replaces the map's ACES curve. KeepMap leaves it; Neutral is HDRP's low-hue-shift curve; Custom uses the toe/shoulder values below.")]
         [SerializeField] private TonemapChoice tonemap = TonemapChoice.Custom;
-        [SerializeField, Range(0f, 1f)] private float toeStrength = 0.22f;
-        [SerializeField, Range(0f, 1f)] private float toeLength = 0.5f;
-        [SerializeField, Range(0f, 1f)] private float shoulderStrength = 0.55f;
+        [SerializeField, Range(0f, 1f)] private float toeStrength = ToeStrength;
+        [SerializeField, Range(0f, 1f)] private float toeLength = ToeLength;
+        [SerializeField, Range(0f, 1f)] private float shoulderStrength = ShoulderStrength;
         // 2.0 puts the white point at 4.0 scene-linear. At 1.2 it was 2.3, so sunlit concrete, sky and fire clipped
         // earlier than with the ACES curve this replaces.
-        [SerializeField, Min(0f)] private float shoulderLength = 2.0f;
-        [SerializeField, Range(0f, 1f)] private float shoulderAngle = 0.3f;
+        [SerializeField, Min(0f)] private float shoulderLength = ShoulderLength;
+        [SerializeField, Range(0f, 1f)] private float shoulderAngle = ShoulderAngle;
         [SerializeField, Min(0.001f)] private float gamma = 1f;
 
         [Header("Bodycam lens")]

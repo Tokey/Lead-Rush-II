@@ -1869,6 +1869,7 @@ MonoBehaviour:
   - {fileID: -4496750530901677565}
   - {fileID: 6124142741864169446}
   - {fileID: 2678620074239672330}
+  - {fileID: 842892019561352257}
 --- !u!114 &160553725840647605
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -1887,6 +1888,19 @@ MonoBehaviour:
     m_Value:
     - {fileID: 11400000, guid: 404820c4cf36ad944862fa59c56064f0, type: 2}
     - {fileID: 11400000, guid: 2384dbf2c1c420f45a792fbc315fbfb1, type: 2}
+--- !u!114 &842892019561352257
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cbc2b98374c44674cbdeed06759ee143, type: 3}
+  m_Name: LR2SightMarks
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Core.LR2SightMarks
+  active: 1
 --- !u!114 &1069561651563104942
 MonoBehaviour:
   m_ObjectHideFlags: 3

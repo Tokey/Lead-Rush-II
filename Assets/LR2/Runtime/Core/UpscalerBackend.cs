@@ -12,8 +12,13 @@ namespace LR2.Core
         TAAU = 2,
         FSR1 = 3,
         DLSS = 4,
-        FSR2 = 5
+        FSR2 = 5,
+        /// <summary>B258: DLSS where the card has it, else STP.</summary>
+        Auto = 6
     }
+
+    /// <summary>B258: share of the screen's width and height that is rendered before the upscaler runs.</summary>
+    public enum LR2UpscaleQuality { Auto = 0, Quality = 1, Balanced = 2, Performance = 3, Ultra = 4 }
 
     /// <summary>
     /// HDRP 17.5 upscaler capability probe &amp; dynamic resolution controller (B48 / P3).
@@ -91,8 +96,64 @@ namespace LR2.Core
             }
         }
 
-        public static LR2UpscalerKind RequestedKind =>
-            (LR2UpscalerKind)Mathf.Clamp(LR2Settings.UpscalerMode, 0, (int)LR2UpscalerKind.FSR2);
+        /// <summary>
+        /// The wanted upscaler: the command-line pin, else native for a pinned bench (its pictures and times must not depend on what
+        /// the player saved), else the setting. Auto is turned into DLSS or STP here, so it never leaves this property.
+        /// </summary>
+        public static LR2UpscalerKind RequestedKind
+        {
+            get
+            {
+                int pin = LR2GraphicsCli.Upscaler;
+                if (pin < 0 && PinnedNative) return LR2UpscalerKind.Native;
+                return ResolveAuto((LR2UpscalerKind)(pin >= 0 ? pin : LR2Settings.UpscalerMode));
+            }
+        }
+
+        private static bool PinnedNative =>
+            LR2GraphicsCli.LegacyLighting || LR2GraphicsCli.LightShots || (LR2RunFlags.IsAutomatedRun && LR2GraphicsCli.QualityIndex >= 0);
+
+        private static LR2UpscalerKind ResolveAuto(LR2UpscalerKind kind)
+        {
+            if (kind != LR2UpscalerKind.Auto) return (LR2UpscalerKind)Mathf.Clamp((int)kind, 0, (int)LR2UpscalerKind.FSR2);
+            return IsModeSupported(LR2UpscalerKind.DLSS) ? LR2UpscalerKind.DLSS
+                 : IsModeSupported(LR2UpscalerKind.STP) ? LR2UpscalerKind.STP : LR2UpscalerKind.Native;
+        }
+
+        /// <summary>
+        /// The quality in effect. Auto looks at what has to be drawn: ray tracing costs per rendered pixel, and a 3440x1440 screen
+        /// has 2.4 times the pixels of 1080p. The governor's steps lower it by one or two, but never below Performance.
+        /// </summary>
+        public static LR2UpscaleQuality EffectiveQuality
+        {
+            get
+            {
+                int q = LR2GraphicsCli.UpscalerQuality >= 0 ? LR2GraphicsCli.UpscalerQuality : LR2Settings.UpscalerQuality;
+                if (q == (int)LR2UpscaleQuality.Auto)
+                {
+                    float mp = Screen.width * (float)Screen.height / 1e6f;
+                    bool rt = LR2RayTracingController.DxrActive;
+                    q = mp > 6f ? (int)LR2UpscaleQuality.Performance
+                      : mp > 4.5f ? (int)(rt ? LR2UpscaleQuality.Performance : LR2UpscaleQuality.Quality)
+                      : mp > 2.5f ? (int)(rt ? LR2UpscaleQuality.Balanced : LR2UpscaleQuality.Quality)
+                      : (int)LR2UpscaleQuality.Quality;
+                }
+                if (q < (int)LR2UpscaleQuality.Performance && GovernorScale < 0.9f)
+                    q = Mathf.Min((int)LR2UpscaleQuality.Performance, q + (GovernorScale < 0.8f ? 2 : 1));
+                return (LR2UpscaleQuality)q;
+            }
+        }
+
+        public static float ScalePercentFor(LR2UpscaleQuality q) =>
+            q == LR2UpscaleQuality.Ultra ? 33.4f : q == LR2UpscaleQuality.Performance ? 50f : q == LR2UpscaleQuality.Balanced ? 58f : 66.7f;
+
+        /// <summary>NVIDIA's own numbers for the modes (UnityEngine.NVIDIA.DLSSQuality): 0 performance, 1 balanced, 2 quality, 3 ultra performance.</summary>
+        private static uint DlssMode(LR2UpscaleQuality q) =>
+            q == LR2UpscaleQuality.Ultra ? 3u : q == LR2UpscaleQuality.Performance ? 0u : q == LR2UpscaleQuality.Balanced ? 1u : 2u;
+
+        /// <summary>A scale that does not move: the player picked a step, or a study is running (a picture that changes confounds it).</summary>
+        private static bool FixedScale =>
+            LR2GraphicsCli.UpscalerQuality > 0 || LR2Settings.UpscalerQuality > 0 || LR2PerformanceGovernor.StudySessionActive;
 
         public static bool IsGovernorScaling =>
             GovernorScale < 0.999f
@@ -169,17 +230,45 @@ namespace LR2.Core
             DynamicResolutionHandler.SetDynamicResScaler(ResolveDynamicResolutionPercentage, DynamicResScalePolicyType.ReturnsPercentage);
         }
 
+        /// <summary>
+        /// HDRP takes the first upscaler of the asset's list that the camera allows (HDRenderPipeline.cs, SetupPartnerUpscalers). STP has no
+        /// switch on the camera, so it has to be off the list while TAAU, FSR 1 or native runs.
+        /// The list belongs to the asset: what is written here in the editor's play mode would be saved to disk (B258: that had emptied
+        /// it), so leaving play mode puts the full list back.
+        /// </summary>
         private static void SyncPipelineAdvancedPriority(LR2UpscalerKind active)
         {
             if (!(GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset hdrp)) return;
-            var list = hdrp.currentPlatformRenderPipelineSettings.dynamicResolutionSettings.advancedUpscalerNames;
+            SetUpscalerList(hdrp, active == LR2UpscalerKind.DLSS || active == LR2UpscalerKind.FSR2 || active == LR2UpscalerKind.STP);
+#if UNITY_EDITOR
+            if (!s_editorHooked)
+            {
+                s_editorHooked = true;
+                UnityEditor.EditorApplication.playModeStateChanged += s =>
+                {
+                    if (s != UnityEditor.PlayModeStateChange.ExitingPlayMode) return;
+                    for (int i = 0; i < QualitySettings.count; i++)
+                        if (QualitySettings.GetRenderPipelineAssetAt(i) is HDRenderPipelineAsset a) SetUpscalerList(a, true);
+                };
+            }
+#endif
+        }
+
+#if UNITY_EDITOR
+        private static bool s_editorHooked;
+#endif
+
+        private static void SetUpscalerList(HDRenderPipelineAsset asset, bool withStp)
+        {
+            var list = asset.currentPlatformRenderPipelineSettings.dynamicResolutionSettings.advancedUpscalerNames;
             if (list == null) return;
+            bool same = list.Count == (withStp ? 3 : 2) && list[0] == nameof(AdvancedUpscalers.DLSS) && list[1] == nameof(AdvancedUpscalers.FSR2)
+                        && (!withStp || list[2] == nameof(AdvancedUpscalers.STP));
+            if (same) return;
             list.Clear();
-            // HDRP's advancedUpscalerNames picks the first matching entry (HDRenderPipeline.cs:1420), overriding
-            // DynamicResUpscaleFilter.TAAU / EdgeAdaptiveScalingUpres when "STP" is listed.
-            if (active == LR2UpscalerKind.DLSS) list.Add(nameof(AdvancedUpscalers.DLSS));
-            else if (active == LR2UpscalerKind.FSR2) list.Add(nameof(AdvancedUpscalers.FSR2));
-            else if (active == LR2UpscalerKind.STP) list.Add(nameof(AdvancedUpscalers.STP));
+            list.Add(nameof(AdvancedUpscalers.DLSS));
+            list.Add(nameof(AdvancedUpscalers.FSR2));
+            if (withStp) list.Add(nameof(AdvancedUpscalers.STP));
         }
 
         public static void ApplyToCamera(Camera cam, int antiAliasingMode, int upscalerMode,
@@ -200,7 +289,7 @@ namespace LR2.Core
                 return;
             }
 
-            var req = (LR2UpscalerKind)Mathf.Clamp(upscalerMode, 0, (int)LR2UpscalerKind.FSR2);
+            var req = ResolveAuto((LR2UpscalerKind)Mathf.Clamp(upscalerMode, 0, (int)LR2UpscalerKind.Auto));
             LR2UpscalerKind active;
             if (req != LR2UpscalerKind.Native)
                 active = IsModeSupported(req) ? req : LR2UpscalerKind.Native;
@@ -214,6 +303,14 @@ namespace LR2.Core
             hd.allowDynamicResolution = scaling;
             hd.allowDeepLearningSuperSampling = active == LR2UpscalerKind.DLSS;
             hd.allowFidelityFX2SuperResolution = active == LR2UpscalerKind.FSR2;
+            if (active == LR2UpscalerKind.DLSS)
+            {
+                // the mode per camera, so the pipeline asset stays as it is; NVIDIA's library then says how large the picture is
+                hd.deepLearningSuperSamplingUseCustomQualitySettings = true;
+                hd.deepLearningSuperSamplingQuality = DlssMode(EffectiveQuality);
+                hd.deepLearningSuperSamplingUseCustomAttributes = true;
+                hd.deepLearningSuperSamplingUseOptimalSettings = true;
+            }
             if (active == LR2UpscalerKind.FSR1)
             {
                 hd.fsrOverrideSharpness = true;
@@ -229,7 +326,9 @@ namespace LR2.Core
                 DynamicResolutionHandler.SetUpscaleFilter(cam, DynamicResUpscaleFilter.CatmullRom);
             }
 
-            _requestedPercent = scaling ? (req == LR2UpscalerKind.Native ? Mathf.Clamp(GovernorScale * 100f, 50f, 100f) : _adaptivePercent) : 100f;
+            _requestedPercent = !scaling ? 100f
+                : req == LR2UpscalerKind.Native ? Mathf.Clamp(GovernorScale * 100f, 50f, 100f)
+                : active == LR2UpscalerKind.DLSS || FixedScale ? ScalePercentFor(EffectiveQuality) : _adaptivePercent;
 
             // HDRP 17.5 requires TemporalAntialiasing on HDCamera for STP / TAAU upscaling passes.
             if (active == LR2UpscalerKind.STP || active == LR2UpscalerKind.TAAU)
@@ -279,6 +378,13 @@ namespace LR2.Core
             if (RequestedKind == LR2UpscalerKind.Native)
             {
                 _requestedPercent = Mathf.Clamp(GovernorScale * 100f, 50f, 100f);
+                return _requestedPercent;
+            }
+
+            // DLSS starts here with the size of its mode; from its second frame on HDRP asks NVIDIA's library instead
+            if (active == LR2UpscalerKind.DLSS || FixedScale)
+            {
+                _requestedPercent = ScalePercentFor(EffectiveQuality);
                 return _requestedPercent;
             }
 

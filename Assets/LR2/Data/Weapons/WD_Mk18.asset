@@ -37,6 +37,8 @@ MonoBehaviour:
   lowerTorsoMultiplier: 1
   limbMultiplier: 0.9
   maxRange: 250
+  muzzleVelocity: 480
+  zeroDistance: 50
   effectiveRange: 28
   penetrationDepth: 0.25
   penetrationDamageScale: 0.65
@@ -83,3 +85,11 @@ MonoBehaviour:
     drift: 0.34
     punch: 0.28
     first: 1.5
+    heave: 0
+    rattle: 0
+    shake: 0
+    scopeSwing: 0
+    hipClimb: 0
+  glowAfterShots: 0
+  heatPerShot: 0
+  heatPause: 0

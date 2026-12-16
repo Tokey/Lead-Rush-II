@@ -46,6 +46,8 @@ namespace LR2.FX
         [Tooltip("Unit tube along -z (u = 1 at the muzzle) for the glowing barrel, and its additive heat-ramp material.")]
         public Mesh barrelGlowMesh;
         public Material barrelGlowMat;
+        [Tooltip("B273: the burning rounds (LR2/Tracer), drawn by LR2TracerFx.")]
+        public Material tracer;
         [Tooltip("Oval chain link (also the pin ring) and the tag of the gun charm, with their materials.")]
         public Mesh ornamentLinkMesh;
         public Mesh ornamentTagMesh;

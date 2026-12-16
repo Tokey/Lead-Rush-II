@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_FX_Tracer2
+  m_Shader: {fileID: 4800000, guid: b273a1f0c4d54e2f9a6b7c8d9e0f1a23, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Core: 46
+    - _FarLight: 0.45
+    - _Halo: 3.4
+    - _HaloSize: 7
+    - _MinPixels: 0.85
+    - _SoftFade: 0.12
+    m_Colors:
+    - _NearFade: {r: 0.55, g: 2.6, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

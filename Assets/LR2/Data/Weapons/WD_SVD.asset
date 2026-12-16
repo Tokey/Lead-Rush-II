@@ -37,6 +37,8 @@ MonoBehaviour:
   lowerTorsoMultiplier: 1
   limbMultiplier: 0.9
   maxRange: 250
+  muzzleVelocity: 640
+  zeroDistance: 75
   effectiveRange: 65
   penetrationDepth: 0.25
   penetrationDamageScale: 0.65
@@ -69,17 +71,25 @@ MonoBehaviour:
   leftGripOffset: {x: 0, y: -0.036, z: 0}
   holdOffset: {x: 0.018, y: 0.052, z: -0.02}
   recoilKick:
-    back: 30
-    rise: 1.5
-    side: 0.4
-    pitch: 4.4
-    yaw: 1.1
-    roll: 3.4
-    hipBack: 44
-    hipPitch: 5.4
-    hipRoll: 4.2
-    settle: 80
-    climb: 1.6
-    drift: 0.4
-    punch: 0.7
+    back: 46
+    rise: 2.3
+    side: 0.85
+    pitch: 7.2
+    yaw: 2.3
+    roll: 4.3
+    hipBack: 66
+    hipPitch: 9
+    hipRoll: 5.6
+    settle: 78
+    climb: 2.7
+    drift: 0.85
+    punch: 1.55
     first: 1
+    heave: 0.75
+    rattle: 1.8
+    shake: 1.6
+    scopeSwing: 0.15
+    hipClimb: 3.4
+  glowAfterShots: 8
+  heatPerShot: 0.105
+  heatPause: 1.8

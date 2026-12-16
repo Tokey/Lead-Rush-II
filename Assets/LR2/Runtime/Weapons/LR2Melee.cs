@@ -49,7 +49,7 @@ namespace LR2.Weapons
             if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorProfile(gameObject);
             _hitAt = -1f;
             if (equipClip != null && _playables != null) _playables.PlayAnimation(equipClip);
-            else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.OwnMotion(equipMotion, true));
+            else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.VaryMotion(owner.OwnMotion(equipMotion, true)));
             _nextAttack = Time.time + Mathf.Max(meleeAttackDelay, 0.25f);
         }
 
@@ -57,7 +57,7 @@ namespace LR2.Weapons
         {
             _hitAt = -1f;
             if (unEquipClip != null && _playables != null) _playables.PlayAnimation(unEquipClip);
-            else if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.OwnMotion(unEquipMotion));
+            else if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.VaryMotion(Owner.OwnMotion(unEquipMotion)));
         }
 
         public override bool OnFirePressed()

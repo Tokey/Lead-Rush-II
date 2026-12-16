@@ -119,6 +119,13 @@ namespace LR2.Core
                      : qName.IndexOf("Bal", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 2;
             bool wantGi = LR2Settings.GlobalIllumination;
             bool giOn = wantGi && (dxr || ssgiSupported);
+            // B258: "full" is what High Fidelity did before: eight 20 m rays per pixel for the ambient occlusion, and a reflection ray
+            // at full resolution for every pixel, rough walls included. The light set keeps what can be seen (bounce light, sun
+            // shadows, reflections on wet and polished surfaces at half resolution).
+            bool full = (LR2GraphicsCli.RtQuality >= 0 ? LR2GraphicsCli.RtQuality : LR2Settings.RtQuality) > 0;
+            bool rtGi = dxr && LR2GraphicsCli.RtPart("gi"), rtRefl = dxr && LR2GraphicsCli.RtPart("refl");
+            bool rtAo = dxr && LR2GraphicsCli.RtPart("ao") && (full || LR2GraphicsCli.RtPartsPinned);
+            bool rtSun = dxr && LR2Settings.RtSunShadows && LR2GraphicsCli.RtPart("sun");
 
             var volumes = FindObjectsByType<Volume>();
             for (int i = 0; i < volumes.Length; i++)
@@ -130,20 +137,28 @@ namespace LR2.Core
 
                 if (profile.TryGet<ScreenSpaceReflection>(out var ssr))
                 {
-                    ssr.enabled.Override(dxr || ssrSupported);
-                    ssr.tracing.Override(dxr ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
-                    ssr.quality.Override(tier);
+                    ssr.enabled.Override(rtRefl || ssrSupported);
+                    ssr.tracing.Override(rtRefl ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
+                    ssr.quality.Override(rtRefl && !full ? Mathf.Min(tier, 1) : tier);
                 }
                 if (profile.TryGet<GlobalIllumination>(out var gi))
                 {
                     gi.enable.Override(giOn);
-                    gi.tracing.Override(dxr ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
+                    gi.tracing.Override(rtGi ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
                     gi.mode.Override(RayTracingMode.Performance);
                     gi.quality.Override(tier >= 2 ? 1 : 0);   // SSGI medium on High Fidelity, low on Balanced
                 }
+                if (dxr)
+                {
+                    // B257: a bounce only sees the lamps on this list, and the list reached 10 m around the camera. In the halls the
+                    // light of every lamp farther away left and entered the bounce light while the player walked.
+                    if (!profile.TryGet<LightCluster>(out var cluster)) cluster = profile.Add<LightCluster>(false);
+                    cluster.active = true;
+                    cluster.cameraClusterRange.Override(LR2GraphicsCli.ClusterRange > 0f ? LR2GraphicsCli.ClusterRange : LampListRange);
+                }
                 if (profile.TryGet<ScreenSpaceAmbientOcclusion>(out var ao))
                 {
-                    ao.rayTracing.Override(dxr);
+                    ao.rayTracing.Override(rtAo);
                     ao.quality.Override(tier);
                 }
                 if (profile.TryGet<ContactShadows>(out var cs))
@@ -160,13 +175,17 @@ namespace LR2.Core
                 }
             }
 
-            ApplySunShadows(dxr && LR2Settings.RtSunShadows);
+            ApplySunShadows(rtSun);
             string sky = ApplySky(EffectiveSkyMode == 1);
-            string state = $"quality {qName}, DXR {(dxr ? "on" : "off")}, GI {(giOn ? (dxr ? "ray traced" : "screen-space") : "off")}, " +
-                           $"RT sun shadows {(dxr && LR2Settings.RtSunShadows ? "on" : "off")}, sky {sky}";
+            string state = $"quality {qName}, DXR {(dxr ? full ? "full" : "light" : "off")}, GI {(giOn ? (rtGi ? "ray traced" : "screen-space") : "off")}, " +
+                           $"RT reflections {(rtRefl ? "on" : "off")}, RT AO {(rtAo ? "on" : "off")}, RT sun shadows {(rtSun ? "on" : "off")}, sky {sky}";
             if (state != LastState) Debug.Log("[LR2] Lighting: " + state);   // Changed fires on every setting, log only news
             LastState = state;
         }
+
+        /// <summary>Metres around the camera in which ray-traced bounces are lit by lamps (HDRP's default is 10). The longest hall has 26 m,
+        /// and a lamp reaches up to 21 m.</summary>
+        private const float LampListRange = 40f;
 
         /// <summary>The controller as it was before B213 (the HLI bench pins it with -lr2LegacyLighting).</summary>
         private static void ApplyLegacy()

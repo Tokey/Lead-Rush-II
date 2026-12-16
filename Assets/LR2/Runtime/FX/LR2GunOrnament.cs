@@ -5,9 +5,12 @@ namespace LR2.FX
     /// <summary>
     /// B242: a small charm on a short chain that hangs from the side of the gun and swings with it (user 12-15: "physically moving
     /// ornaments ... so that it feels more alive"). A chain of six verlet points: point 0 is pinned to the gun, points 1 to 5
-    /// hang under gravity, each segment keeps its length, and every point is pushed out of a capsule around the gun body so the
-    /// chain does not sink into the receiver. Drawn with seven small meshes made by the editor builder (a ring, five oval
-    /// links, a tag).
+    /// hang under gravity, each segment keeps its length, and every point stays outside the side of the gun, so the chain does not
+    /// sink into the receiver. Drawn with seven small meshes made by the editor builder (a ring, five oval links, a tag).
+    /// Where it hangs (B268, user 12-16: "the ornaments are not seen when playing"): the pin sat 13 % of the gun's front half behind
+    /// the ejection port and below the bore. From the hip only the top two links reached into the picture, and nothing of it did
+    /// while aiming. It now hangs ahead of the ejection port from the upper left edge of the gun. That edge, and the side the chain
+    /// lies against, are read from the gun's own meshes when it is drawn (<see cref="Outline"/>).
     /// The chain is simulated relative to its pin. The gun's motion acts on it only as a small sideways pull, a share of the
     /// pin's acceleration, smoothed and limited. The first version simulated the points in the world, so the pin dragged the
     /// chain behind it: starting to walk swung the charm 130 to 175 degrees, held fire 22 degrees (offline copy of the code).
@@ -28,9 +31,9 @@ namespace LR2.FX
         private readonly Transform _frame;       // the gun's root (not the muzzle point: a fitted suppressor moves that one)
         private readonly Quaternion _boreLocal;  // turn from the frame to the bore: +z along the bore, +x to the gun's right, +y up
         private readonly Vector3 _anchorLocal;   // pin point, in the frame's space
-        private readonly Vector3 _capsuleA;      // gun body capsule: muzzle end, in the frame's space
-        private readonly Vector3 _capsuleB;      // gun body capsule: rear end
-        private readonly float _capsuleRadius;   // metres (world)
+        private readonly float[] _side;          // how far the gun reaches to the left (metres from the bore line, negative), per height
+        private readonly float _pinHeight;       // metres of the pin above the bore line
+        private readonly float _pinSide;         // metres of the pin to the right of the bore line
         private readonly float _linkPitch;       // metres between points
         private readonly float _tagLength;       // metres from the last point to the bottom of the tag
         private readonly float _gravity;
@@ -55,7 +58,11 @@ namespace LR2.FX
         public float MaxSwingDegrees { get; private set; }
         public void ResetMeasure() => MaxSwingDegrees = 0f;
 
-        private LR2GunOrnament(GameObject root, Transform frame, Quaternion boreLocal, Vector3 anchorLocal, Vector3 capA, Vector3 capB, float capRadius,
+        /// <summary>World position of the pin and of the lower edge of the tag (checks).</summary>
+        public Vector3 Pin => _anchor;
+        public Vector3 TagEnd => _anchor + _p[PointCount - 1] + (_p[PointCount - 1] - _p[PointCount - 2]).normalized * _tagLength;
+
+        private LR2GunOrnament(GameObject root, Transform frame, Quaternion boreLocal, Vector3 anchorLocal, float[] side, float pinHeight, float pinSide,
             float pitch, float tagLength, float gravity, float damping, float swingShare, float swingLimit, Transform ring, Transform[] links, Transform tag)
         {
             _root = root;
@@ -64,9 +71,9 @@ namespace LR2.FX
             _swingShare = swingShare;
             _swingLimit = swingLimit;
             _anchorLocal = anchorLocal;
-            _capsuleA = capA;
-            _capsuleB = capB;
-            _capsuleRadius = capRadius;
+            _side = side;
+            _pinHeight = pinHeight;
+            _pinSide = pinSide;
             _linkPitch = pitch;
             _tagLength = tagLength;
             _gravity = gravity;
@@ -81,11 +88,11 @@ namespace LR2.FX
         /// <summary>
         /// Builds the pieces and returns the ornament, or null when the library has no ornament assets (builder not run).
         /// <paramref name="frame"/> is the gun's root, <paramref name="bareMuzzle"/> and <paramref name="bore"/> the place and the
-        /// direction of the muzzle without a suppressor (world). The anchor sits behind the muzzle on the gun's left, away from
-        /// the ejection port (which throws brass to the right) and below the sight line.
+        /// direction of the muzzle without a suppressor (world). The pin sits on the gun's left, away from the ejection port (which
+        /// throws brass to the right) and below the sight line, <paramref name="ahead"/> metres ahead of the port on a rifle.
         /// </summary>
         public static LR2GunOrnament Create(LR2FxLibrary lib, Transform frame, Vector3 bareMuzzle, Quaternion bore, Transform ejectionPort,
-            Renderer layerSource, float sideOffset, float drop, float gravity, float damping, float swingShare, float swingLimit, float scale)
+            Renderer layerSource, float ahead, float highest, float gravity, float damping, float swingShare, float swingLimit, float scale)
         {
             if (lib == null || frame == null || lib.ornamentLinkMesh == null || lib.ornamentTagMesh == null ||
                 lib.ornamentChainMat == null || lib.ornamentTagMat == null) return null;
@@ -94,11 +101,20 @@ namespace LR2.FX
             float halfLength = ejectionPort != null ? Vector3.Distance(bareMuzzle, ejectionPort.position) / 1.1f : 0.25f;
             halfLength = Mathf.Clamp(halfLength, 0.06f, 0.5f);
             float sizeT = Mathf.Clamp01(halfLength / 0.35f);                 // 0 = pistol, 1 = rifle
-            float bodyRadius = Mathf.Lerp(0.017f, 0.030f, sizeT);
-            float side = Mathf.Max(sideOffset, bodyRadius + 0.003f);         // the pin stays outside the body capsule
-            Vector3 anchorLocal = frame.InverseTransformPoint(bareMuzzle + bore * new Vector3(-side, -drop, -halfLength * 1.45f));
-            Vector3 capA = frame.InverseTransformPoint(bareMuzzle + bore * new Vector3(0f, -drop * 0.5f, -0.02f));
-            Vector3 capB = frame.InverseTransformPoint(bareMuzzle + bore * new Vector3(0f, -drop * 0.5f, -halfLength * 2f));
+            float along = -halfLength * 1.1f + ahead * sizeT;
+            float[] outline = Outline(frame, bareMuzzle, bore, along, 0.013f * scale);
+            // the highest edge of the gun's left side that is not above the limit and at least 8 mm away from the middle
+            float height = -0.012f, side = -Mathf.Lerp(0.017f, 0.030f, sizeT);
+            for (int i = outline.Length - 1; i >= 0; i--)
+            {
+                float y = LowestSide + (i + 0.5f) * SideStep;
+                if (y > highest || outline[i] > -0.008f || outline[i] == NoSide) continue;
+                height = y;
+                side = outline[i];
+                break;
+            }
+            float clear = 0.0016f * scale;
+            Vector3 anchorLocal = frame.InverseTransformPoint(bareMuzzle + bore * new Vector3(side - clear, height, along));
             Quaternion boreLocal = Quaternion.Inverse(frame.rotation) * bore;
 
             var root = new GameObject("LR2 Gun Ornament");
@@ -108,8 +124,88 @@ namespace LR2.FX
             for (int i = 0; i < LinkCount; i++)
                 links[i] = MakePiece(root.transform, "Link" + i, lib.ornamentLinkMesh, lib.ornamentChainMat, layerSource, scale);
             var tag = MakePiece(root.transform, "Tag", lib.ornamentTagMesh, lib.ornamentTagMat, layerSource, scale);
-            return new LR2GunOrnament(root, frame, boreLocal, anchorLocal, capA, capB, bodyRadius + 0.004f, 0.0102f * scale, 0.034f * scale,
+            for (int i = 0; i < outline.Length; i++) if (outline[i] != NoSide) outline[i] -= clear;
+            return new LR2GunOrnament(root, frame, boreLocal, anchorLocal, outline, height, side - clear, 0.0102f * scale, 0.034f * scale,
                 gravity, damping, swingShare, swingLimit, ring, links, tag);
+        }
+
+        private const float LowestSide = -0.18f, SideStep = 0.004f, NoSide = 1f;
+        private const int SideCount = 65;
+
+        /// <summary>
+        /// The left side of the gun around one place along the bore: for every 4 mm of height, from 18 cm below the bore line to 8 cm
+        /// above it, how far the gun's meshes reach to the left. Read from the gun's own triangles, about 20,000, once per gun.
+        /// </summary>
+        private static float[] Outline(Transform frame, Vector3 bareMuzzle, Quaternion bore, float along, float halfWidth)
+        {
+            var side = new float[SideCount];
+            for (int i = 0; i < side.Length; i++) side[i] = NoSide;
+            var toBore = Matrix4x4.TRS(bareMuzzle, bore, Vector3.one).inverse;
+            var points = new System.Collections.Generic.List<Vector3>();
+            var tris = new System.Collections.Generic.List<int>();
+            var poly = new Vector3[8];
+            var cut = new Vector3[8];
+            Mesh baked = null;
+            foreach (var r in frame.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!r.enabled || r.sharedMaterial == null || r.sharedMaterial.renderQueue >= 2900) continue;
+                Mesh mesh;
+                Matrix4x4 m;
+                if (r is SkinnedMeshRenderer skin)
+                {
+                    if (baked == null) baked = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                    skin.BakeMesh(baked, true);
+                    mesh = baked;
+                    m = toBore * skin.transform.localToWorldMatrix;
+                }
+                else if (r is MeshRenderer && r.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null && filter.sharedMesh.isReadable)
+                {
+                    mesh = filter.sharedMesh;
+                    m = toBore * r.transform.localToWorldMatrix;
+                }
+                else continue;
+                mesh.GetVertices(points);
+                for (int i = 0; i < points.Count; i++) points[i] = m.MultiplyPoint3x4(points[i]);
+                for (int s = 0; s < mesh.subMeshCount; s++)
+                {
+                    if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    mesh.GetTriangles(tris, s);
+                    for (int t = 0; t < tris.Count; t += 3)
+                    {
+                        poly[0] = points[tris[t]]; poly[1] = points[tris[t + 1]]; poly[2] = points[tris[t + 2]];
+                        if (Mathf.Min(poly[0].x, Mathf.Min(poly[1].x, poly[2].x)) > 0f) continue;
+                        int n = Cut(poly, 3, cut, along - halfWidth, 1f);
+                        n = Cut(cut, n, poly, along + halfWidth, -1f);
+                        for (int i = 0; i < n; i++)
+                        {
+                            Vector3 a = poly[i], b = poly[(i + 1) % n];
+                            int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(b.y - a.y) / (SideStep * 0.5f)), 1, 200);
+                            for (int k = 0; k <= steps; k++)
+                            {
+                                Vector3 p = Vector3.Lerp(a, b, k / (float)steps);
+                                int at = Mathf.FloorToInt((p.y - LowestSide) / SideStep);
+                                if (at >= 0 && at < side.Length && p.x < side[at]) side[at] = p.x;
+                            }
+                        }
+                    }
+                }
+            }
+            if (baked != null) Object.Destroy(baked);
+            return side;
+        }
+
+        /// <summary>Keeps the part of a polygon with z beyond <paramref name="at"/> (sign 1) or before it (sign -1).</summary>
+        private static int Cut(Vector3[] from, int count, Vector3[] into, float at, float sign)
+        {
+            int n = 0;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 a = from[i], b = from[(i + 1) % count];
+                float da = (a.z - at) * sign, db = (b.z - at) * sign;
+                if (da >= 0f && n < into.Length) into[n++] = a;
+                if (da * db < 0f && n < into.Length) into[n++] = Vector3.Lerp(a, b, da / (da - db));
+            }
+            return n;
         }
 
         private static Transform MakePiece(Transform parent, string name, Mesh mesh, Material mat, Renderer layerSource, float scale)
@@ -174,9 +270,7 @@ namespace LR2.FX
                 float h = Mathf.Min(dt, 1f / 30f) / SubSteps;
                 float damp = Mathf.Pow(_dampingPerSecond, h);
                 Vector3 step = pull * (h * h);
-                Vector3 capA = _frame.TransformPoint(_capsuleA) - anchor;
-                Vector3 capB = _frame.TransformPoint(_capsuleB) - anchor;
-                Vector3 outward = _frame.rotation * _boreLocal * Vector3.left;
+                Quaternion bore = _frame.rotation * _boreLocal, toBore = Quaternion.Inverse(bore);
                 for (int s = 0; s < SubSteps; s++)
                 {
                     for (int i = 1; i < PointCount; i++)
@@ -196,14 +290,14 @@ namespace LR2.FX
                             if (i == 0) _p[1] -= corr;
                             else { _p[i] += corr * 0.5f; _p[i + 1] -= corr * 0.5f; }
                         }
-                        for (int i = 1; i < PointCount; i++) PushOut(ref _p[i], capA, capB, outward);
+                        for (int i = 1; i < PointCount; i++) PushOut(ref _p[i], bore, toBore);
                         // the tag hangs below the last point: if its lower edge is inside the body, lift the point by the same push
                         Vector3 down = _p[PointCount - 1] - _p[PointCount - 2];
                         if (down.sqrMagnitude > 1e-8f)
                         {
                             Vector3 bottom = _p[PointCount - 1] + down.normalized * _tagLength;
                             Vector3 pushed = bottom;
-                            PushOut(ref pushed, capA, capB, outward);
+                            PushOut(ref pushed, bore, toBore);
                             _p[PointCount - 1] += pushed - bottom;
                         }
                     }
@@ -215,17 +309,20 @@ namespace LR2.FX
             Apply();
         }
 
-        private void PushOut(ref Vector3 p, Vector3 a, Vector3 b, Vector3 outward)
+        /// <summary>Moves a point of the chain to the left until it is outside the side of the gun at its height.</summary>
+        private void PushOut(ref Vector3 p, Quaternion bore, Quaternion toBore)
         {
-            Vector3 ab = b - a;
-            float len2 = ab.sqrMagnitude;
-            float t = len2 > 1e-8f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2) : 0f;
-            Vector3 c = a + ab * t;
-            Vector3 d = p - c;
-            float m = d.magnitude;
-            if (m >= _capsuleRadius) return;
-            d = m > 1e-5f ? d / m : outward;
-            p = c + d * _capsuleRadius;
+            Vector3 q = toBore * p;
+            float at = (q.y + _pinHeight - LowestSide) / SideStep - 0.5f;
+            int i = Mathf.FloorToInt(at);
+            if (i < 0 || i + 1 >= _side.Length) return;
+            float a = _side[i], b = _side[i + 1];
+            if (a == NoSide && b == NoSide) return;
+            float limit = a == NoSide ? b : b == NoSide ? a : Mathf.Lerp(a, b, at - i);
+            limit -= _pinSide;                         // measured from the pin, as the points are
+            if (q.x <= limit) return;
+            q.x = limit;
+            p = bore * q;
         }
 
         private void Apply()

@@ -42,14 +42,14 @@ namespace LR2.Weapons
             if (owner.FPSAnimator != null)
             {
                 owner.FPSAnimator.LinkAnimatorProfile(gameObject);
-                owner.FPSAnimator.LinkAnimatorLayer(owner.OwnMotion(equipMotion, true));
+                owner.FPSAnimator.LinkAnimatorLayer(owner.VaryMotion(owner.OwnMotion(equipMotion, true)));
             }
             ApplyLit();
         }
 
         public override void OnUnEquip()
         {
-            if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.OwnMotion(unEquipMotion));
+            if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.VaryMotion(Owner.OwnMotion(unEquipMotion)));
         }
 
         public override bool OnFirePressed()

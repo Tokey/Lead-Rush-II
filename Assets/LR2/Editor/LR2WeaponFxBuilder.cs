@@ -87,12 +87,31 @@ namespace LR2.EditorTools
             else
                 Debug.LogError("[LR2WeaponFxBuilder] Shader LR2/HeatGlow not found: no barrel glow.");
 
+            FillTracer(lib);
+
             // ornament: oval chain link (also the pin ring), a tag, steel and brass
             lib.ornamentLinkMesh = SaveAsset(MakeLink(), ResDir + "/Mesh_OrnamentLink.asset");
             lib.ornamentTagMesh = SaveAsset(MakeTag(), ResDir + "/Mesh_OrnamentTag.asset");
             lib.ornamentChainMat = SaveMaterial(NewLit(new Color(0.58f, 0.59f, 0.62f), 0.78f, 1f), ResDir + "/M_Ornament_Chain.mat");
             lib.ornamentTagMat = SaveMaterial(NewLit(new Color(0.46f, 0.35f, 0.16f), 0.52f, 0.9f), ResDir + "/M_Ornament_Tag.mat");
             EditorUtility.SetDirty(lib);
+        }
+
+        /// <summary>B273: the material of the burning rounds. Its numbers are the defaults of the shader.</summary>
+        public static void FillTracer(LR2FxLibrary lib)
+        {
+            var shader = Shader.Find("LR2/Tracer");
+            if (shader == null) { Debug.LogError("[LR2WeaponFxBuilder] Shader LR2/Tracer not found: the old tracers stay."); return; }
+            lib.tracer = SaveMaterial(new Material(shader), ResDir + "/M_FX_Tracer2.mat");
+            EditorUtility.SetDirty(lib);
+        }
+
+        /// <summary>Batch entry (with -quit): only the tracer material and the numbers of the guns, without building anything else anew.</summary>
+        public static void RefreshTracersAndHandling()
+        {
+            FillTracer(LoadOrCreate<LR2FxLibrary>("Assets/LR2/Resources/LR2/FXLibrary.asset"));
+            AssetDatabase.SaveAssets();
+            LR2ContentBuilder.RefreshHandlingData();
         }
 
         // ---------------------------------------------------------------------------------------------- muzzle point

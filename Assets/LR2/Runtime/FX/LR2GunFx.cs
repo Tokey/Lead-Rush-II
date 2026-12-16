@@ -60,10 +60,10 @@ namespace LR2.FX
 
         [Header("Ornament (local player's gun)")]
         [SerializeField] private bool ornamentEnabled = true;
-        [Tooltip("Distance of the pin from the bore line, to the gun's left, metres.")]
-        [SerializeField, Min(0.01f)] private float ornamentSide = 0.034f;
-        [Tooltip("Distance of the pin below the bore line, metres.")]
-        [SerializeField, Min(0f)] private float ornamentDrop = 0.012f;
+        [Tooltip("Place of the pin along the bore: metres ahead of the ejection port on a rifle (a pistol is shorter and gets less).")]
+        [SerializeField, Min(0f)] private float ornamentAhead = 0.10f;
+        [Tooltip("The pin sits on the highest edge of the gun's left side, but not more than this above the bore line, metres.")]
+        [SerializeField] private float ornamentHighest = 0.045f;
         [SerializeField, Min(1f)] private float ornamentGravity = 9.81f;
         [Tooltip("Share of the chain's speed kept after one second. Lower = stops swinging sooner.")]
         [SerializeField, Range(0.0001f, 0.9f)] private float ornamentDamping = 0.0005f;
@@ -71,7 +71,7 @@ namespace LR2.FX
         [SerializeField, Range(0f, 1f)] private float ornamentSwingShare = 0.07f;
         [Tooltip("Strongest sideways pull on the charm, m/s2 (1.8 holds it 10 degrees from hanging straight down).")]
         [SerializeField, Min(0f)] private float ornamentSwingLimit = 1.8f;
-        [SerializeField, Range(0.5f, 2f)] private float ornamentScale = 1f;
+        [SerializeField, Range(0.5f, 2f)] private float ornamentScale = 1.2f;
 
         private LR2Firearm _gun;
         private Transform _muzzle;
@@ -151,7 +151,11 @@ namespace LR2.FX
         private bool _glowUnlocked;
 
         /// <summary>Rounds of held fire after which this gun's metal starts to glow.</summary>
-        public int GlowAfterShots => Mathf.Min(glowAfterShots, Mathf.Max(8, Mathf.RoundToInt(_gun.MagazineSize * 0.8f)));
+        public int GlowAfterShots => _gun.Definition != null && _gun.Definition.glowAfterShots > 0
+            ? _gun.Definition.glowAfterShots
+            : Mathf.Min(glowAfterShots, Mathf.Max(8, Mathf.RoundToInt(_gun.MagazineSize * 0.8f)));
+        /// <summary>For checks: 0..1, how hot the air over the barrel is drawn.</summary>
+        public float HeatWaveLevel => _shimmer != null ? _shimmer.Level : 0f;
 
         /// <summary>For the effects check: the parts that are drawn with the glow, by name and kind.</summary>
         public string DescribeHotParts()
@@ -370,7 +374,7 @@ namespace LR2.FX
             if (!owner.IsLocalPlayer) return;        // cost: the local player's gun only
             var src = _gun.GetComponentInChildren<Renderer>();
             _ornament = LR2GunOrnament.Create(_lib, _gun.transform, _gun.BareMuzzlePosition, _muzzle.rotation, _port != _muzzle ? _port : null, src,
-                ornamentSide, ornamentDrop, ornamentGravity, ornamentDamping, ornamentSwingShare, ornamentSwingLimit, ornamentScale);
+                ornamentAhead, ornamentHighest, ornamentGravity, ornamentDamping, ornamentSwingShare, ornamentSwingLimit, ornamentScale);
         }
 
         // ------------------------------------------------------------------------------------------ frame

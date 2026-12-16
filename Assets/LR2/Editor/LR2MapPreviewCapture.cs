@@ -1094,6 +1094,9 @@ namespace LR2.EditorTools
                                 if (spPanel != null)
                                 {
                                     spPanel.SelectTab(2);
+                                    yield return new WaitForSecondsRealtime(0.6f);
+                                    yield return SaveScreenPng(Path.Combine(MediaDir, "settings_display.png"));
+                                    spPanel.SelectTab(3);
                                     yield return new WaitForSecondsRealtime(0.25f);
                                     yield return SaveScreenPng(Path.Combine(MediaDir, "settings_controls.png"));
                                     spPanel.SelectTab(0);

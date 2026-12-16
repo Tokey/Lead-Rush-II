@@ -58,6 +58,24 @@ namespace LR2.UI
         public Toggle globalIllumination;
         public Toggle rtSunShadows;
 
+        [Header("Display (B258 to B262)")]
+        public Button frameGenPrev, frameGenNext;
+        public TMP_Text frameGenValue;
+        public Toggle frameWarp;
+        public Button reflexPrev, reflexNext;
+        public TMP_Text reflexValue;
+        public TMP_Text smoothnessNote;
+        public Toggle hdrOutput;
+        public Button hdrPeakPrev, hdrPeakNext;
+        public TMP_Text hdrPeakValue;
+        public Button hdrPaperPrev, hdrPaperNext;
+        public TMP_Text hdrPaperValue;
+        public Button upscalerQualityPrev, upscalerQualityNext;
+        public TMP_Text upscalerQualityValue;
+        public Button rtQualityPrev, rtQualityNext;
+        public TMP_Text rtQualityValue;
+        public TMP_Text hdrNote;
+
         [Header("Gameplay & Accessibility")]
         public Button botDifficultyPrev, botDifficultyNext;
         public TMP_Text botDifficultyValue;
@@ -114,7 +132,13 @@ namespace LR2.UI
         private static readonly int[] FrameLimits = { 0, 60, 120, 144, 165, 240 };
         private static readonly string[] AaLabels = { "OFF", "FXAA", "SMAA", "TAA" };
         private static readonly string[] SkyLabels = { "PHYSICAL", "HDRI" };
-        private static readonly string[] UpscalerLabels = { "NATIVE", "STP", "TAAU", "FSR 1.0", "DLSS", "FSR 2" };
+        private static readonly string[] UpscalerLabels = { "NATIVE", "STP", "TAAU", "FSR 1.0", "DLSS", "FSR 2", "AUTO" };
+        private static readonly string[] FrameGenLabels = { "OFF", "2X", "3X", "4X" };
+        private static readonly string[] ReflexLabels = { "OFF", "ON", "ON + BOOST" };
+        private static readonly string[] UpscalerQualityLabels = { "AUTO", "QUALITY", "BALANCED", "PERFORMANCE", "ULTRA PERFORMANCE" };
+        private static readonly string[] RtQualityLabels = { "LIGHT (FAST)", "FULL (SLOW)" };
+        private static readonly int[] PeakSteps = { 0, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000, 3000, 4000 };
+        private static readonly int[] PaperSteps = { 0, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 350, 400 };
         private static readonly string[] ColorBlindLabels = { "STANDARD", "COLOR-BLIND SAFE" };
         private static readonly string[] HitmarkerStyleLabels = { "SLEEK VECTOR", "MINIMAL TACTICAL", "CLASSIC BOLD" };
         private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
@@ -125,6 +149,13 @@ namespace LR2.UI
         private bool _loading;
         private int _activeTab;
         private UnityEngine.InputSystem.InputActionRebindingExtensions.RebindingOperation _activeRebind;
+
+        private static int Nearest(int[] steps, int value)
+        {
+            int best = 0;
+            for (int i = 1; i < steps.Length; i++) if (Mathf.Abs(steps[i] - value) < Mathf.Abs(steps[best] - value)) best = i;
+            return best;
+        }
 
         private static int WrapStep(int cur, int count, int delta) => count > 0 ? (cur + delta % count + count) % count : 0;
 
@@ -178,6 +209,12 @@ namespace LR2.UI
                 rayTracing.interactable = supported;
                 rayTracing.isOn = supported && LR2Settings.RayTracing;
             }
+            if (frameWarp != null)
+            {
+                frameWarp.interactable = LR2PresentNative.Ready;
+                frameWarp.isOn = LR2Settings.FrameWarp;
+            }
+            if (hdrOutput != null) hdrOutput.isOn = LR2Settings.HdrOutput;
             if (globalIllumination != null) globalIllumination.isOn = LR2Settings.GlobalIllumination;
             if (rtSunShadows != null)
             {
@@ -197,6 +234,38 @@ namespace LR2.UI
                 upscalerStatusNote.text = LR2RayTracingController.RuntimeDxrSuppressed && LR2Settings.RayTracing
                     ? "RAY TRACING IS PAUSED: THE FRAME RATE WAS TOO LOW. SWITCH IT OFF AND ON TO TRY AGAIN."
                     : UpscalerBackend.GetCapabilitiesNote();
+        }
+
+        private float _nextNotes;
+
+        private void Update()
+        {
+            if (smoothnessNote == null || Time.unscaledTime < _nextNotes) return;
+            _nextNotes = Time.unscaledTime + 0.5f;
+            UpdateDisplayNotes();
+        }
+
+        /// <summary>B259 to B262: what the four display features do on this machine, in plain words.</summary>
+        private void UpdateDisplayNotes()
+        {
+            if (smoothnessNote != null)
+            {
+                string gen = !LR2PresentNative.Ready
+                    ? "FRAME GENERATION, FRAME WARP AND REFLEX NEED WINDOWS WITH DIRECT3D 12."
+                    : "FRAME GENERATION shows up to four pictures for each one the game renders, on every graphics card. It adds no input delay, and it only fills what the display can show."
+                      + "\nFRAME WARP turns the finished picture to the newest mouse position right before it is shown.";
+                string reflex = !LR2PresentNative.Ready ? "" : LR2PresentNative.Reflex
+                    ? "\nREFLEX keeps the game from queueing frames. BOOST keeps the card's clock up."
+                    : "\nREFLEX needs an NVIDIA card.";
+                var st = LR2FramePresenter.Last;
+                string now = st.shown > 0 ? $"\n\nLAST MATCH: {st.renderedFps:0} rendered and {st.shownFps:0} shown frames a second, mouse to display {st.mouseToDisplayMs:0} ms." : "";
+                smoothnessNote.text = gen + reflex + now;
+            }
+            if (hdrNote != null)
+                hdrNote.text = LR2HdrOutput.Active
+                    ? $"HDR IS ON. White {LR2HdrOutput.PaperWhite:0} nits, brightest spot {LR2HdrOutput.Peak:0} nits. The display reports {(LR2HdrOutput.ReportedPeak > 0 ? LR2HdrOutput.ReportedPeak + " nits" : "nothing")}. Leave Auto HDR and RTX HDR off for this game."
+                    : LR2HdrOutput.Available ? "HDR IS OFF."
+                    : "HDR NEEDS A DISPLAY THAT WINDOWS RUNS IN HDR (Windows settings, System, Display, Use HDR).";
         }
 
         private void UpdateLlmKeyNote()
@@ -250,6 +319,14 @@ namespace LR2.UI
                     LR2Settings.Apply();
                     Load();   // the level changed: refresh the ray tracing toggles and labels
                 });
+            Hook(frameWarp, v => LR2Settings.FrameWarp = v);
+            Hook(hdrOutput, v => { LR2Settings.HdrOutput = v; _nextNotes = 0f; });
+            HookStep(frameGenPrev, frameGenNext, () => LR2Settings.FrameGeneration - 1, () => FrameGenLabels.Length, i => LR2Settings.FrameGeneration = i + 1);
+            HookStep(reflexPrev, reflexNext, () => LR2Settings.ReflexMode, () => ReflexLabels.Length, i => LR2Settings.ReflexMode = i);
+            HookStep(hdrPeakPrev, hdrPeakNext, () => Nearest(PeakSteps, LR2Settings.HdrPeakNits), () => PeakSteps.Length, i => { LR2Settings.HdrPeakNits = PeakSteps[i]; _nextNotes = 0f; });
+            HookStep(hdrPaperPrev, hdrPaperNext, () => Nearest(PaperSteps, LR2Settings.HdrPaperWhite), () => PaperSteps.Length, i => { LR2Settings.HdrPaperWhite = PaperSteps[i]; _nextNotes = 0f; });
+            HookStep(upscalerQualityPrev, upscalerQualityNext, () => LR2Settings.UpscalerQuality, () => UpscalerQualityLabels.Length, i => { LR2Settings.UpscalerQuality = i; LR2Settings.Apply(); });
+            HookStep(rtQualityPrev, rtQualityNext, () => LR2Settings.RtQuality, () => RtQualityLabels.Length, i => LR2Settings.RtQuality = i);
             Hook(globalIllumination, v => LR2Settings.GlobalIllumination = v);
             Hook(rtSunShadows, v => LR2Settings.RtSunShadows = v);
             HookStep(skyPrev, skyNext, () => LR2Settings.SkyMode, () => SkyLabels.Length, i => LR2Settings.SkyMode = i);
@@ -418,6 +495,18 @@ namespace LR2.UI
                 skyValue.text = SkyLabels[Mathf.Clamp(LR2Settings.SkyMode, 0, SkyLabels.Length - 1)];
             if (upscalerValue != null)
                 upscalerValue.text = UpscalerLabels[Mathf.Clamp(LR2Settings.UpscalerMode, 0, UpscalerLabels.Length - 1)];
+            if (frameGenValue != null)
+                frameGenValue.text = LR2PresentNative.Ready ? FrameGenLabels[LR2Settings.FrameGeneration - 1] : "NOT AVAILABLE";
+            if (reflexValue != null)
+                reflexValue.text = LR2PresentNative.Reflex ? ReflexLabels[LR2Settings.ReflexMode] : "NOT AVAILABLE";
+            if (hdrPeakValue != null)
+                hdrPeakValue.text = LR2Settings.HdrPeakNits > 0 ? LR2Settings.HdrPeakNits + " NITS" : "AUTO";
+            if (hdrPaperValue != null)
+                hdrPaperValue.text = LR2Settings.HdrPaperWhite > 0 ? LR2Settings.HdrPaperWhite + " NITS" : "AUTO (AS WINDOWS)";
+            if (upscalerQualityValue != null)
+                upscalerQualityValue.text = UpscalerQualityLabels[LR2Settings.UpscalerQuality];
+            if (rtQualityValue != null)
+                rtQualityValue.text = RtQualityLabels[LR2Settings.RtQuality];
             if (antiAliasingValue != null)
                 antiAliasingValue.text = AaLabels[Mathf.Clamp(LR2Settings.AntiAliasing, 0, AaLabels.Length - 1)];
             if (frameLimitValue != null)

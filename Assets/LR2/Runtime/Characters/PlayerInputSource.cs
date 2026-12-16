@@ -174,8 +174,22 @@ namespace LR2.Characters
             _scroll, _interact, _laser, _crouchHold, _slot3, _slot4, _grenade, _cycleScope, _fireMode, _inspect
         };
 
+        /// <summary>B262: degrees the view turns for one raw mouse count to the right (x) and down (y), for the frame warp.</summary>
+        public Vector2 DegreesPerCount(SoldierController soldier)
+        {
+            float perCount = degreesPerCount * LookSensitivity(soldier);
+            return new Vector2(perCount, LR2Settings.InvertY ? -perCount : perCount);
+        }
+
+        /// <summary>B260: degrees the stick turned the view in the last frame (right and down positive).</summary>
+        public Vector2 LastStickLook { get; private set; }
+
+        private static float LookSensitivity(SoldierController soldier) =>
+            LR2Settings.MouseSensitivity * (soldier.IsAiming ? LR2Settings.AdsSensitivityMultiplier * soldier.ScopeSensitivity : 1f);
+
         public void GetInput(SoldierController soldier, ref SoldierInput input)
         {
+            LastStickLook = Vector2.zero;
             if (soldier == null || soldier.IsDead)
             {
                 _aimToggled = false;
@@ -183,7 +197,7 @@ namespace LR2.Characters
                 input.ClearAll();
                 return;
             }
-            bool gameplayFocused = Cursor.lockState == CursorLockMode.Locked && Time.timeScale > 0f;
+            bool gameplayFocused = (Cursor.lockState == CursorLockMode.Locked || LR2.World.LR2PresenterProbe.Driving) && Time.timeScale > 0f;
             if (!gameplayFocused)
             {
                 _aimToggled = false;
@@ -194,12 +208,14 @@ namespace LR2.Characters
             input.absoluteLook = false;
             input.move = Vector2.ClampMagnitude(_move.ReadValue<Vector2>(), 1f);
 
-            float sens = LR2Settings.MouseSensitivity * (soldier.IsAiming ? LR2Settings.AdsSensitivityMultiplier * soldier.ScopeSensitivity : 1f);
-            Vector2 mouse = _look.ReadValue<Vector2>() * (degreesPerCount * sens);
+            float sens = LookSensitivity(soldier);
+            Vector2 counts = LR2FramePresenter.TestLook(out Vector2 test) ? test : _look.ReadValue<Vector2>();
+            Vector2 mouse = counts * (degreesPerCount * sens);
             Vector2 stick = _lookStick.ReadValue<Vector2>();
             if (stick.magnitude < stickDeadzone) stick = Vector2.zero;
             stick = stick * stick.magnitude; // response curve
             Vector2 pad = new Vector2(stick.x * gamepadYawSpeed, stick.y * gamepadPitchSpeed) * (Time.deltaTime * sens);
+            LastStickLook = new Vector2(pad.x, LR2Settings.InvertY ? pad.y : -pad.y);
             Vector2 look = mouse + pad;
             input.look = new Vector2(look.x, LR2Settings.InvertY ? look.y : -look.y);
 
@@ -242,6 +258,7 @@ namespace LR2.Characters
             input.cycleScope |= _cycleScope.WasPressedThisFrame();
             input.fireMode |= _fireMode.WasPressedThisFrame();
             input.inspect |= _inspect.WasPressedThisFrame();
+            if (LR2.World.LR2PresenterProbe.Driving) LR2.World.LR2PresenterProbe.Steer(ref input);
 
             if (soldier.IsEditingAttachments)
             {

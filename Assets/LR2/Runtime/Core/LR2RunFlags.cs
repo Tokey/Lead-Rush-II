@@ -17,7 +17,7 @@ namespace LR2.Core
             "-lr2CapturePreviews", "-lr2LightShots", "-lr2GifRun", "-lr2QaBot", "-lr2Robot", "-lr2PoseCheck",
             "-lr2ReplayCheck", "-lr2Verify", "-lr2DemoProbe", "-lr2DeathTest", "-lr2GripCheck", "-lr2AimTest",
             "-lr2AdsWallCheck", "-lr2AdsWalkCheck", "-lr2ExtrasCheck", "-lr2FlipGuard", "-lr2AutoExit", "-lr2Duration",
-            "-lr2AimLabCheck",
+            "-lr2AimLabCheck", "-lr2PresentDrive",
         };
 
         private static bool _parsed;

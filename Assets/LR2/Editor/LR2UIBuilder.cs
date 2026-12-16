@@ -451,14 +451,14 @@ namespace LR2.EditorTools
             var s = group.gameObject.AddComponent<SettingsPanel>();
             // B136 (user 11-22: "settings in the skirmish and in the settings panel are conflicting ... add tabs? remove
             // redundancies"): bot difficulty and bot team mode lived here AND in the Skirmish lobby (per bot, plus ALL BOTS);
-            // the lobby now owns every match option. Settings are player preferences only, in five tabs.
-            string[] tabTitles = { "GAMEPLAY", "GRAPHICS", "CONTROLS", "KEYBINDS", "AUDIO" };
+            // the lobby now owns every match option. Settings are player preferences only, in six tabs (B259 to B262: DISPLAY).
+            string[] tabTitles = { "GAMEPLAY", "GRAPHICS", "DISPLAY", "CONTROLS", "KEYBINDS", "AUDIO" };
             s.tabButtons = new Button[tabTitles.Length];
             s.tabPanels = new GameObject[tabTitles.Length];
             for (int ti = 0; ti < tabTitles.Length; ti++)
             {
-                float tx = -560f + ti * 280f;
-                var tb = Btn(tabTitles[ti], t, new Vector2(tx, 412f), new Vector2(256f, 42f));
+                float tx = -600f + ti * 240f;
+                var tb = Btn(tabTitles[ti], t, new Vector2(tx, 412f), new Vector2(222f, 42f));
                 var tLbl = tb.GetComponentInChildren<TMP_Text>();
                 if (tLbl != null)
                 {
@@ -543,8 +543,32 @@ namespace LR2.EditorTools
             s.upscalerStatusNote = Txt("UpscalerStatusNote", gfxTab, "", 16f, TextAlignmentOptions.MidlineLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y), new Vector2(640f, 26f), false, dim);
             ((RectTransform)s.upscalerStatusNote.transform).pivot = new Vector2(0f, 0.5f);
 
-            // Tab 2: CONTROLS (B136q: complete aiming/sprint toggles + full tactical key legend)
-            var ctrlTab = s.tabPanels[2].transform;
+            // Tab 2: DISPLAY (B259 HDR, B260 frame generation, B261 Reflex, B262 frame warp, B258 upscaler and ray tracing detail)
+            var dispTab = s.tabPanels[2].transform;
+            AddSectionHeader(dispTab, "DispLeft", "SMOOTHNESS & INPUT DELAY", leftCol);
+            y = startY;
+            SelectorColRow(dispTab, "FRAME GENERATION", leftCol, y, out s.frameGenPrev, out s.frameGenNext, out s.frameGenValue); y -= step;
+            s.frameWarp = ToggleColRow(dispTab, "FRAME WARP", leftCol, y); y -= step;
+            SelectorColRow(dispTab, "NVIDIA REFLEX", leftCol, y, out s.reflexPrev, out s.reflexNext, out s.reflexValue); y -= step;
+            s.smoothnessNote = Txt("SmoothnessNote", dispTab, "", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f), new Vector2(leftCol, y + 22f), new Vector2(620f, 300f), false, dim);
+            s.smoothnessNote.textWrappingMode = TextWrappingModes.Normal;
+            s.smoothnessNote.overflowMode = TextOverflowModes.Truncate;
+            ((RectTransform)s.smoothnessNote.transform).pivot = new Vector2(0f, 1f);
+
+            AddSectionHeader(dispTab, "DispRight", "HDR, UPSCALER & RAY TRACING DETAIL", rightCol);
+            y = startY;
+            s.hdrOutput = ToggleColRow(dispTab, "HDR OUTPUT", rightCol, y); y -= step;
+            SelectorColRow(dispTab, "BRIGHTEST SPOT", rightCol, y, out s.hdrPeakPrev, out s.hdrPeakNext, out s.hdrPeakValue); y -= step;
+            SelectorColRow(dispTab, "WHITE & HUD", rightCol, y, out s.hdrPaperPrev, out s.hdrPaperNext, out s.hdrPaperValue); y -= step;
+            SelectorColRow(dispTab, "UPSCALER QUALITY", rightCol, y, out s.upscalerQualityPrev, out s.upscalerQualityNext, out s.upscalerQualityValue); y -= step;
+            SelectorColRow(dispTab, "RAY TRACING DETAIL", rightCol, y, out s.rtQualityPrev, out s.rtQualityNext, out s.rtQualityValue); y -= step;
+            s.hdrNote = Txt("HdrNote", dispTab, "", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y + 22f), new Vector2(620f, 180f), false, dim);
+            s.hdrNote.textWrappingMode = TextWrappingModes.Normal;
+            s.hdrNote.overflowMode = TextOverflowModes.Truncate;
+            ((RectTransform)s.hdrNote.transform).pivot = new Vector2(0f, 1f);
+
+            // Tab 3: CONTROLS (B136q: complete aiming/sprint toggles + full tactical key legend)
+            var ctrlTab = s.tabPanels[3].transform;
             AddSectionHeader(ctrlTab, "CtrlLeft", "AIMING & INPUT BEHAVIOUR", leftCol);
             y = startY;
             s.sensitivity = SliderColRow(ctrlTab, "MOUSE SENSITIVITY", leftCol, y, out s.sensitivityValue); y -= step;
@@ -570,8 +594,8 @@ namespace LR2.EditorTools
             ctrlHint.overflowMode = TextOverflowModes.Truncate;
             ((RectTransform)ctrlHint.transform).pivot = new Vector2(0f, 1f);
 
-            // Tab 3: KEYBINDS (LR2Bindings B44 + B136/B136q complete action set)
-            var bindTab = s.tabPanels[3].transform;
+            // Tab 4: KEYBINDS (LR2Bindings B44 + B136/B136q complete action set)
+            var bindTab = s.tabPanels[4].transform;
             AddSectionHeader(bindTab, "BindLeft", "MOVEMENT & COMBAT", leftCol);
             AddSectionHeader(bindTab, "BindRight", "STANCES, GEAR & LOADOUT", rightCol);
             (string action, string label)[] leftBinds = {
@@ -595,8 +619,8 @@ namespace LR2.EditorTools
             s.rebindStatusText = Txt("RebindStatus", bindTab, "CLICK ANY ACTION TO REBIND (ESC TO CANCEL)", 17f, TextAlignmentOptions.Center, new Vector2(0.5f, 1f), new Vector2(0f, -736f), new Vector2(900f, 28f), false, accent);
             s.resetBindingsButton = Btn("Reset Keybinds", bindTab, new Vector2(0f, -248f), new Vector2(280f, 40f));
 
-            // Tab 4: AUDIO (B5, P4)
-            var audioTab = s.tabPanels[4].transform;
+            // Tab 5: AUDIO (B5, P4)
+            var audioTab = s.tabPanels[5].transform;
             AddSectionHeader(audioTab, "AudioLeft", "AUDIO CHANNELS", leftCol);
             y = startY;
             s.masterVolume = SliderColRow(audioTab, "MASTER VOLUME", leftCol, y, out s.masterVolumeValue); y -= step;
@@ -730,7 +754,7 @@ namespace LR2.EditorTools
             hud.subText = AddShadow(Txt("SubText", hudRoot, "", 28f, TextAlignmentOptions.Center, c, new Vector2(0f, 250f), new Vector2(1000f, 40f), false, dim));
 
             // Misc
-            hud.fpsText = Txt("FPS", hudRoot, "", 18f, TextAlignmentOptions.TopRight, new Vector2(1f, 1f), new Vector2(-40f, -10f), new Vector2(200f, 24f), false, dim);
+            hud.fpsText = Txt("FPS", hudRoot, "", 18f, TextAlignmentOptions.TopRight, new Vector2(1f, 1f), new Vector2(-40f, -10f), new Vector2(320f, 24f), false, dim);
             ((RectTransform)hud.fpsText.transform).pivot = new Vector2(1f, 1f);
             hud.bodycamOverlay = Txt("BodycamOverlay", hudRoot, "", 22f, TextAlignmentOptions.TopRight, new Vector2(1f, 1f), new Vector2(-40f, -310f), new Vector2(520f, 60f), false, new Color(1f, 1f, 1f, 0.7f));
             ((RectTransform)hud.bodycamOverlay.transform).pivot = new Vector2(1f, 1f);

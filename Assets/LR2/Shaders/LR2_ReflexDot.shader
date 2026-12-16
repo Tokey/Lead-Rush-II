@@ -38,6 +38,7 @@ Shader "LR2/ReflexDot"
         _CenterOS ("Centre of the window in object space", Vector) = (0, 0, 0, 0)
         _NormalOS ("Window normal in object space", Vector) = (0, 0, 1, 0)
         _AxisFade ("Mark fades when the eye is off the sight axis: x = full below (deg), y = gone above (deg)", Vector) = (8, 14, 0, 0)
+        _LR2After ("The mark is drawn behind the upscaler (LR2SightMarks)", Float) = 0
     }
 
     SubShader
@@ -70,7 +71,10 @@ Shader "LR2/ReflexDot"
             float4 _CenterOS;
             float4 _NormalOS;
             float4 _AxisFade;
+            float _LR2After;
         CBUFFER_END
+
+        float4 _LR2MarkSize;   // the full picture behind the upscaler: width, height, and one over them (LR2SightMarks)
 
         struct Attributes
         {
@@ -130,6 +134,73 @@ Shader "LR2/ReflexDot"
             o.shimmer = float2(dot(toCentre, side), dot(toCentre, up)) * _GrainShimmer;
             return o;
         }
+
+        // The mark at a point of the window: rgb = light it adds (without the colour), a = how much it hides of what is behind it.
+        float2 Mark(Varyings i, float h)
+        {
+            // Distance from the window centre in screen pixels: invert the matrix of UV change per pixel, so the mark is
+            // round and of a fixed pixel size however the quad is scaled, stretched or turned.
+            float2 d = i.uv - _CenterUV.xy;
+            float2 ux = ddx(i.uv);
+            float2 uy = ddy(i.uv);
+            float det = ux.x * uy.y - uy.x * ux.y;
+            if (abs(det) < 1e-14) return float2(0.0, 0.0);
+            float2 px = float2(uy.y * d.x - uy.x * d.y, ux.x * d.y - ux.y * d.x) / det;
+            float dist = length(px);
+
+            // Uneven edge: the distance is moved in and out by up to _EdgeRough px, in lumps about 2.5 px long.
+            if (_EdgeRough > 0.0)
+                dist += (VNoise(px * 0.4 + i.shimmer * 0.37 + 11.3) - 0.5) * 2.0 * _EdgeRough;
+
+            float r = max(_DotRadius * h, _MinRadiusPx);
+            float a = saturate(r - dist + 0.5);
+            // Ring radius in px: a share of the screen height, or a real angle through the camera's projection
+            // (element 1,1 of the projection matrix is 1 / tan(half the vertical field of view)).
+            float ringPx = _RingRadius * h;
+            if (_RingMoa > 0.0)
+                ringPx = tan(radians(_RingMoa / 120.0)) * abs(UNITY_MATRIX_P._m11) * 0.5 * h;
+            float halfWidth = 0.5 * max(_RingWidth * h, 1.0);
+            float lineEdge = 1e5;   // px from the nearest ring or tick line, for the glow
+            if (ringPx > 0.0)
+            {
+                lineEdge = max(abs(dist - ringPx) - halfWidth, 0.0);
+                a = max(a, saturate(halfWidth - abs(dist - ringPx) + 0.5));
+                if (_TickLength > 0.0)
+                {
+                    // The window's own right and up on screen, so the ticks turn with the sight when the gun rolls.
+                    float2 uDir = normalize(float2(uy.y, -ux.y) / det);
+                    float2 vDir = normalize(float2(-uy.x, ux.x) / det);
+                    float2 t = abs(float2(dot(px, uDir), dot(px, vDir)));
+                    float tickEnd = ringPx + _TickLength * ringPx;
+                    // one tick along each axis: thin across, from the ring outward
+                    float across = min(t.x, t.y);
+                    float along = max(t.x, t.y);
+                    float tick = saturate(halfWidth - across + 0.5) * saturate(min(along - ringPx, tickEnd - along) + 0.5);
+                    a = max(a, tick);
+                    float tickEdge = max(max(across - halfWidth, max(ringPx - along, along - tickEnd)), 0.0);
+                    lineEdge = min(lineEdge, tickEdge);
+                }
+            }
+            // The glow adds light around the mark and hides nothing. The mark itself hides _Opacity of what is behind
+            // it, so a target under the dot or the ring can still be made out (user 12-15: visible, but not opaque).
+            float light = a;
+            if (_Glow > 0.0)
+            {
+                float edge = min(max(dist - r, 0.0), lineEdge);
+                light = max(a, _Glow * exp(-edge / max(_GlowWidth * h, 0.5)));
+            }
+
+            // Grain: brighter and darker grains of _GrainSize px, fixed to the mark (they move with it on screen).
+            if (_Grain > 0.0)
+            {
+                float2 gp = px / max(_GrainSize, 0.5) + i.shimmer;
+                float g = VNoise(gp) * 0.6 + VNoise(gp * 2.17 + 5.3) * 0.4;
+                float grain = lerp(1.0, 0.2 + 1.6 * g, _Grain);
+                light *= grain;
+                a *= min(grain, 1.0);
+            }
+            return float2(light, a) * (i.axis * _Color.a);
+        }
         ENDHLSL
 
         Pass
@@ -151,72 +222,79 @@ Shader "LR2/ReflexDot"
             float4 Frag(Varyings i, out float4 motion : SV_Target1) : SV_Target0
             {
                 motion = float4(0.0, 0.0, 0.0, 0.0);
-                // Distance from the window centre in screen pixels: invert the matrix of UV change per pixel, so the mark is
-                // round and of a fixed pixel size however the quad is scaled, stretched or turned.
-                float2 d = i.uv - _CenterUV.xy;
-                float2 ux = ddx(i.uv);
-                float2 uy = ddy(i.uv);
-                float det = ux.x * uy.y - uy.x * ux.y;
-                if (abs(det) < 1e-14) return float4(0.0, 0.0, 0.0, 0.0);
-                float2 px = float2(uy.y * d.x - uy.x * d.y, ux.x * d.y - ux.y * d.x) / det;
-                float dist = length(px);
+                clip(0.5 - _LR2After);
+                float2 mark = Mark(i, _ScreenSize.y);
+                motion.a = mark.x > 0.1 ? 1.0 : 0.0;
+                return float4(_Color.rgb * mark.x, mark.y * _Opacity);
+            }
+            ENDHLSL
+        }
 
-                // Uneven edge: the distance is moved in and out by up to _EdgeRough px, in lumps about 2.5 px long.
-                if (_EdgeRough > 0.0)
-                    dist += (VNoise(px * 0.4 + i.shimmer * 0.37 + 11.3) - 0.5) * 2.0 * _EdgeRough;
+        // B267: the mark at the full resolution of the display, behind the upscaler and the motion blur (LR2SightMarks draws it; HDRP
+        // never does). The depth of the scene is the one before the upscaler.
+        Pass
+        {
+            Name "MarkAfter"
+            Tags { "LightMode" = "LR2MarkAfter" }
+            Blend One OneMinusSrcAlpha
+            ColorMask RGB
+            ZWrite Off
+            ZTest Always
+            Cull Off
 
-                float h = _ScreenSize.y;
-                float r = max(_DotRadius * h, _MinRadiusPx);
-                float a = saturate(r - dist + 0.5);
-                // Ring radius in px: a share of the screen height, or a real angle through the camera's projection
-                // (element 1,1 of the projection matrix is 1 / tan(half the vertical field of view)).
-                float ringPx = _RingRadius * h;
-                if (_RingMoa > 0.0)
-                    ringPx = tan(radians(_RingMoa / 120.0)) * abs(UNITY_MATRIX_P._m11) * 0.5 * h;
-                float halfWidth = 0.5 * max(_RingWidth * h, 1.0);
-                float lineEdge = 1e5;   // px from the nearest ring or tick line, for the glow
-                if (ringPx > 0.0)
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment AfterFrag
+
+            float4 AfterFrag(Varyings i) : SV_Target0
+            {
+                float scene = LinearEyeDepth(SampleCameraDepth(i.positionCS.xy * _LR2MarkSize.zw), _ZBufferParams);
+                clip(scene - i.positionCS.w + 0.004);
+                float2 mark = Mark(i, _LR2MarkSize.y);
+                return float4(_Color.rgb * mark.x, mark.y * _Opacity);
+            }
+            ENDHLSL
+        }
+
+        // B262: where the mark is, for the presenter's frame warp (LR2FramePresenter draws this pass; HDRP never does).
+        // The mark goes with the gun when the finished picture is turned to the newest mouse position.
+        Pass
+        {
+            Name "DotMask"
+            Tags { "LightMode" = "LR2DotMask" }
+            Blend Off
+            ColorMask A
+            ZWrite Off
+            ZTest Always
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex MaskVert
+            #pragma fragment MaskFrag
+
+            float4 _LR2Lens;   // HDRP's lens distortion, as in LR2_Present.shader
+            float4 _LR2Size;   // the presenter's picture
+
+            Varyings MaskVert(Attributes input)
+            {
+                Varyings o = Vert(input);
+                UNITY_SETUP_INSTANCE_ID(input);
+                float4 p = mul(UNITY_MATRIX_UNJITTERED_VP, float4(TransformObjectToWorld(input.positionOS), 1.0));
+                if (_LR2Lens.w != 0.0 && p.w > 0.001)
                 {
-                    lineEdge = max(abs(dist - ringPx) - halfWidth, 0.0);
-                    a = max(a, saturate(halfWidth - abs(dist - ringPx) + 0.5));
-                    if (_TickLength > 0.0)
-                    {
-                        // The window's own right and up on screen, so the ticks turn with the sight when the gun rolls.
-                        float2 uDir = normalize(float2(uy.y, -ux.y) / det);
-                        float2 vDir = normalize(float2(-uy.x, ux.x) / det);
-                        float2 t = abs(float2(dot(px, uDir), dot(px, vDir)));
-                        float tickEnd = ringPx + _TickLength * ringPx;
-                        // one tick along each axis: thin across, from the ring outward
-                        float across = min(t.x, t.y);
-                        float along = max(t.x, t.y);
-                        float tick = saturate(halfWidth - across + 0.5) * saturate(min(along - ringPx, tickEnd - along) + 0.5);
-                        a = max(a, tick);
-                        float tickEdge = max(max(across - halfWidth, max(ringPx - along, along - tickEnd)), 0.0);
-                        lineEdge = min(lineEdge, tickEdge);
-                    }
+                    float2 uv = p.xy / p.w * 0.5;
+                    float r = max(length(uv), 1e-5);
+                    float k = _LR2Lens.w > 0.0 ? atan(r * _LR2Lens.y) / (_LR2Lens.x * r) : tan(r / _LR2Lens.x) / (_LR2Lens.y * r);
+                    p.xy = uv * k / _LR2Lens.z * 2.0 * p.w;
                 }
-                // The glow adds light around the mark and hides nothing. The mark itself hides _Opacity of what is behind
-                // it, so a target under the dot or the ring can still be made out (user 12-15: visible, but not opaque).
-                float light = a;
-                if (_Glow > 0.0)
-                {
-                    float edge = min(max(dist - r, 0.0), lineEdge);
-                    light = max(a, _Glow * exp(-edge / max(_GlowWidth * h, 0.5)));
-                }
+                o.positionCS = p;
+                return o;
+            }
 
-                // Grain: brighter and darker grains of _GrainSize px, fixed to the mark (they move with it on screen).
-                if (_Grain > 0.0)
-                {
-                    float2 gp = px / max(_GrainSize, 0.5) + i.shimmer;
-                    float g = VNoise(gp) * 0.6 + VNoise(gp * 2.17 + 5.3) * 0.4;
-                    float grain = lerp(1.0, 0.2 + 1.6 * g, _Grain);
-                    light *= grain;
-                    a *= min(grain, 1.0);
-                }
-
-                float k = i.axis * _Color.a;
-                motion.a = light * k > 0.1 ? 1.0 : 0.0;
-                return float4(_Color.rgb * light * k, a * _Opacity * k);
+            float4 MaskFrag(Varyings i) : SV_Target0
+            {
+                clip(Mark(i, _LR2Size.y).x - 0.1);
+                return 2.0 / 3.0;      // the presenter's number for a mark (1 = gun)
             }
             ENDHLSL
         }

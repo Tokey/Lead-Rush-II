@@ -18,6 +18,7 @@ namespace LR2.Weapons
     /// <summary>
     /// Hitscan bullets: sorted multi-hit raycast, self filtering, CoD-style damage tiers x hit-zone multipliers,
     /// penetration through thin cover (wallbangs), blood/impact FX, tracers and near-miss (whizz/crack) feedback.
+    /// B273: the line is searched in straight pieces along <see cref="BulletPath"/> (a slight bullet drop); one piece when it is straight.
     /// </summary>
     public static class Ballistics
     {
@@ -31,20 +32,37 @@ namespace LR2.Weapons
             var result = new ShotResult();
             direction.Normalize();
             float range = def != null ? def.maxRange : 200f;
-            result.endPoint = origin + direction * range;
+            bool isSuppressed = suppressed || (def != null && def.suppressed);
+            var path = BulletPath.For(def, isSuppressed);
+            Vector3 aim = direction;
+            result.endPoint = path.At(origin, aim, range);
 
             Physics.SyncTransforms();
-            int count = Physics.RaycastNonAlloc(origin, direction, Hits, range, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
-            SortByDistance(count);
 
             float penetrationLeft = def != null ? def.penetrationDepth : 0.2f;
             float damageScale = 1f;
             bool penetrated = false;
+            bool stopped = false;
             Health lastHealth = null;
+
+            for (float from = 0f; from < range && !stopped;)
+            {
+            float to = path.Straight ? range : Mathf.Min(range, from + BulletPath.Step);
+            Vector3 start = path.At(origin, aim, from);
+            float length = to - from;
+            if (!path.Straight)
+            {
+                Vector3 piece = path.At(origin, aim, to) - start;
+                length = piece.magnitude;
+                direction = piece / length;
+            }
+            int count = Physics.RaycastNonAlloc(start, direction, Hits, length, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+            SortByDistance(count);
 
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = Hits[i];
+                float travelled = from + hit.distance;
                 Collider col = hit.collider;
                 if (col == null || !col.enabled || !col.gameObject.activeInHierarchy) continue;
 
@@ -63,12 +81,13 @@ namespace LR2.Weapons
                         var rb = col.attachedRigidbody;
                         if (rb != null && !rb.isKinematic) rb.AddForceAtPosition(direction * 45f, hit.point, ForceMode.Impulse);
                         result.endPoint = hit.point;
+                        stopped = true;
                         break;
                     }
 
                     var info = new DamageInfo
                     {
-                        amount = BaseDamage(def, hit.distance) * (def != null ? def.ZoneMultiplier(hitbox.Zone) : 1f) * damageScale,
+                        amount = BaseDamage(def, travelled) * (def != null ? def.ZoneMultiplier(hitbox.Zone) : 1f) * damageScale,
                         type = DamageType.Bullet,
                         attacker = shooter,
                         source = source,
@@ -96,6 +115,7 @@ namespace LR2.Weapons
                     result.killed |= !hitbox.Owner.IsAlive;
                     result.endPoint = hit.point;
                     if (shooter != null && applied > 0f) shooter.stats.shotsHit++;
+                    stopped = true;
                     break;
                 }
 
@@ -111,7 +131,7 @@ namespace LR2.Weapons
                     {
                         var info = new DamageInfo
                         {
-                            amount = BaseDamage(def, hit.distance) * damageScale,
+                            amount = BaseDamage(def, travelled) * damageScale,
                             type = DamageType.Bullet,
                             zone = HitZone.Generic,
                             attacker = shooter,
@@ -141,6 +161,7 @@ namespace LR2.Weapons
                         continue; // bullet punches through freshly shattered props
                     }
                     result.endPoint = hit.point;
+                    stopped = true;
                     break;
                 }
 
@@ -168,17 +189,19 @@ namespace LR2.Weapons
                 }
 
                 result.endPoint = hit.point;
+                stopped = true;
                 break;
             }
+            from = to;
+            }
 
-            bool isSuppressed = suppressed || (def != null && def.suppressed);
             ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed);
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay
             if (spawnTracer && !LR2.World.KillcamDirector.IsPlaying)
             {
                 Combatant local = Combatant.FindLocalPlayer();
                 bool friendlyTracer = shooter == null || shooter.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, shooter));
-                TracerSystem.Spawn(visualMuzzle, result.endPoint, friendlyTracer, muzzleTransform);
+                TracerSystem.Spawn(visualMuzzle, result.endPoint, friendlyTracer, muzzleTransform, path, shooter != null && shooter.IsLocalPlayer);
             }
             return result;
         }
