@@ -198,28 +198,11 @@ MonoBehaviour:
       - rid: 6651925606706446336
       - rid: 6651925606706446337
       - rid: 6651925606706446338
+      - rid: 4186211673331466240
+      - rid: 4186211673331466241
+      - rid: 4186211673331466242
     m_RuntimeSettings:
-      m_List:
-      - rid: 8196627466936123392
-      - rid: 8196627466936123393
-      - rid: 8196627466936123398
-      - rid: 8196627466936123399
-      - rid: 8196627466936123402
-      - rid: 8196627466936123404
-      - rid: 8196627466936123405
-      - rid: 8196627466936123406
-      - rid: 8196627466936123407
-      - rid: 8196627466936123409
-      - rid: 8196627466936123410
-      - rid: 1236788405215428695
-      - rid: 8196627466936123412
-      - rid: 8196627466936123413
-      - rid: 8196627466936123416
-      - rid: 1236788405215428701
-      - rid: 8196627466936123421
-      - rid: 8196627466936123424
-      - rid: 2714653128851980289
-      - rid: 2714653128851980290
+      m_List: []
   renderingLayerNames:
   - Light Layer default
   - Light Layer 1
@@ -469,6 +452,30 @@ MonoBehaviour:
       data:
         m_Version: 1
         m_UseBicubicLightmapSampling: 0
+    - rid: 4186211673331466240
+      type: {class: SurfaceCacheRenderPipelineResourceSet, ns: UnityEngine.Rendering, asm: Unity.SurfaceCache.Runtime}
+      data:
+        m_Version: 5
+        m_TemporalFilteringShader: {fileID: 7200000, guid: c23523f04780d754f927b9daf4f975b9, type: 3}
+        m_SpatialFilteringShader: {fileID: 7200000, guid: 63e59de460463bb4c9d64bc58051d12c, type: 3}
+        m_ScrollingShader: {fileID: 7200000, guid: 47bbc3edf61978b498603cc2a1b87eea, type: 3}
+        m_GlobalProbeShader: {fileID: 7200000, guid: 4dccb71ac6af46018e56b6ccc3974c80, type: 3}
+        m_DefragShader: {fileID: 7200000, guid: a183a2d0b1da4904fb3bd71c6111ebb1, type: 3}
+        m_EstimationShader: {fileID: 7200000, guid: 7aa73e4f3b424c41bee95499324c9297, type: 3}
+        m_PunctualLightSamplingShader: {fileID: 7200000, guid: 046dc07e95c240fda3212abb90fcb736, type: 3}
+        m_EvictionShader: {fileID: 7200000, guid: c9f2aeed6ef396f4d9134e4da1edfe19, type: 3}
+        m_PatchAllocationShader: {fileID: 7200000, guid: b271ec1ddd8048458fa529e8e7cfe960, type: 3}
+        m_EmissiveTriangleAdditionComputeShader: {fileID: 7200000, guid: 2e583cebf11e4785b8a5b0d8f7b20ab6, type: 3}
+        m_EmissiveTriangleRemovalComputeShader: {fileID: 7200000, guid: 3d386645a85b4e758a7b7eb1bf87fa24, type: 3}
+    - rid: 4186211673331466241
+      type: {class: AlphaUpscaler/RuntimeResources, ns: UnityEngine.Rendering, asm: Unity.RenderPipelines.Core.Runtime}
+      data:
+        m_AlphaUpscaleCS: {fileID: 7200000, guid: f10c23179af641eea368ee165b2e97cf, type: 3}
+    - rid: 4186211673331466242
+      type: {class: UpscalerReactiveMaskResources, ns: UnityEngine.Rendering, asm: Unity.RenderPipelines.Core.Runtime}
+      data:
+        m_Version: 0
+        m_reactiveMaskPS: {fileID: 4800000, guid: a32e79e9a0e86a14894684c864a169a3, type: 3}
     - rid: 6651925606706446336
       type: {class: RayTracingRenderPipelineResources, ns: UnityEngine.Rendering.UnifiedRayTracing, asm: Unity.UnifiedRayTracing.Runtime}
       data:
@@ -497,6 +504,7 @@ MonoBehaviour:
         _skyBoxMesh: {fileID: 4300000, guid: 0529e6c5f6dea8c4a8c2835ed7de57cb, type: 2}
         _sixFaceSkyBoxMesh: {fileID: 4300000, guid: a80925ceebd011741b42509226cefc74, type: 2}
         _buildLightGridShader: {fileID: 7200000, guid: 16e47c1641bd0104e92b624601457bb0, type: 3}
+        _solidColorShader: {fileID: 4800000, guid: 3765a7ac691541038de4d587b94ae768, type: 3}
     - rid: 8196627466936123392
       type: {class: LensSettings, ns: UnityEngine.Rendering.HighDefinition, asm: Unity.RenderPipelines.HighDefinition.Runtime}
       data:
@@ -529,8 +537,7 @@ MonoBehaviour:
         m_AfterPostProcessBlursCustomPostProcesses:
           m_InjectionPoint: 4
           m_CustomPostProcessTypesAsString:
-          - LR2.Core.LR2SightMarks, LR2.Runtime, Version=0.0.0.0, Culture=neutral,
-            PublicKeyToken=null
+          - LR2.Core.LR2SightMarks, LR2.Runtime, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
         m_AfterPostProcessCustomPostProcesses:
           m_InjectionPoint: 2
           m_CustomPostProcessTypesAsString: []

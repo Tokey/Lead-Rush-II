@@ -127,23 +127,23 @@ MonoBehaviour:
   m_FontFeatureTable:
     m_MultipleSubstitutionRecords: []
     m_LigatureSubstitutionRecords:
-    - m_ComponentGlyphIDs: 3702000037020000
+    - m_ComponentGlyphIDs: 3702000037020000u
       m_LigatureGlyphID: 585
-    - m_ComponentGlyphIDs: 410000004c000000
+    - m_ComponentGlyphIDs: 410000004c000000u
       m_LigatureGlyphID: 363
-    - m_ComponentGlyphIDs: 030100002b020000
+    - m_ComponentGlyphIDs: 030100002b020000u
       m_LigatureGlyphID: 263
-    - m_ComponentGlyphIDs: f0000000fe000000
+    - m_ComponentGlyphIDs: f0000000fe000000u
       m_LigatureGlyphID: 367
-    - m_ComponentGlyphIDs: e5000000e5000000f0000000
+    - m_ComponentGlyphIDs: e5000000e5000000f0000000u
       m_LigatureGlyphID: 364
-    - m_ComponentGlyphIDs: e5000000e500000003010000
+    - m_ComponentGlyphIDs: e5000000e500000003010000u
       m_LigatureGlyphID: 365
-    - m_ComponentGlyphIDs: e5000000f0000000
+    - m_ComponentGlyphIDs: e5000000f0000000u
       m_LigatureGlyphID: 361
-    - m_ComponentGlyphIDs: e500000003010000
+    - m_ComponentGlyphIDs: e500000003010000u
       m_LigatureGlyphID: 362
-    - m_ComponentGlyphIDs: e6000000fe000000
+    - m_ComponentGlyphIDs: e6000000fe000000u
       m_LigatureGlyphID: 366
     m_GlyphPairAdjustmentRecords:
     - m_FirstAdjustmentRecord:
