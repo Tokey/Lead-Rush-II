@@ -11,7 +11,7 @@ powershell -ExecutionPolicy Bypass -File Tools\LR2ParallelWorker.ps1 -ExecuteMet
 powershell -ExecutionPolicy Bypass -File Tools\LR2ParallelWorker.ps1 -Visible -ExecuteMethod LR2.EditorTools.LR2SmokeTest.RunBatch -ExtraArgs "-lr2PoseCheck -lr2Weapon mk18 -lr2Scene Assets\LR2\Scenes\LR2_TestRange.unity -lr2OutDir Logs\LR2_PoseCheck_Mk18 -lr2Duration 52"
 #>
 param(
-    [string]$WorkerRoot = "H:\Unity Projects\Builds\LR2_ParallelWorker",
+    [string]$WorkerRoot = "H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_ParallelWorker",
     [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\6000.5.0f1\Editor\Unity.exe",
     [string]$ExecuteMethod = "LR2.EditorTools.LR2BuildPipeline.BuildAllAndPlayerBatch",
     [string]$ExtraArgs = "",

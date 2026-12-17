@@ -6,7 +6,7 @@
 .DESCRIPTION
   Why the player and not the editor: the editor bench ran at ~42 frames/s, the human sessions at ~150. Bots update
   their aim once per frame, so a 42 fps bench is a different bot. The bench copy of the build
-  (H:\Unity Projects\Builds\LR2_HLI_Bench) has its own Data\Profiles, so iterations never change the profile of the
+  (H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_HLI_Bench) has its own Data\Profiles, so iterations never change the profile of the
   build the developer plays (H:\Unity Projects\Builds\Lead Rush 2).
 
   Per map: "Lead Rush II.exe" -lr2AimBench ... -lr2QuitOnDone (MediaDirector.ConfigureBenchSkirmish + BenchRun).
@@ -35,7 +35,7 @@ param(
     [int]$Width = 1720,
     [int]$Height = 720,
     [double]$MinSampleHz = 75,   # normal runs sample 82-153 Hz per map (v3i17-v3i28); below this a run was slowed by other load
-    [string]$Exe = 'H:\Unity Projects\Builds\LR2_HLI_Bench\Lead Rush II.exe',
+    [string]$Exe = 'H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_HLI_Bench\Lead Rush II.exe',
     [string]$ProfileJson = '',
     [string]$Note = '',
     [switch]$SkipEval

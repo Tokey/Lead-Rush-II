@@ -16,7 +16,7 @@ import pathlib
 import subprocess
 from collections import defaultdict
 
-DEFAULT_EXE = pathlib.Path(r"H:\Unity Projects\Builds\LR2_HLI_Bench\Lead Rush II.exe")
+DEFAULT_EXE = pathlib.Path(r"H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_HLI_Bench\Lead Rush II.exe")
 
 
 def parse_timing_txt(path: pathlib.Path) -> dict:

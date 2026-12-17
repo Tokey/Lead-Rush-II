@@ -112,6 +112,8 @@ InitTestScene*.unity*
 # LeadRush 2 additions (no Git LFS: GitHub rejects files > 100 MB and pushes > 2 GB)
 # =====================================================================================================
 # Local-only folders / generated IDE files
+# _Local: older builds, the bench copy, backups and work copies (see Docs/TOOLING.md). Never run `git clean -x` here.
+/_Local/
 /HDRP_Screenshots/
 /_LR2Staging/
 /_Backups/
@@ -178,3 +180,7 @@ Assets/Resources/PerformanceTestRun*.json.meta
 
 # B256: compiler output of the presenter (the finished files live in Assets/Plugins and Assets/StreamingAssets)
 Tools/NativePresent/out/
+
+# B264: baked gun surfaces (8K textures and mesh copies derived from paid meshes). Rebuilt by LR2GunSurface.BakeBatch.
+/Assets/LR2/Generated/GunSurface/
+/Assets/LR2/Generated/GunSurface.meta
