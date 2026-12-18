@@ -108,10 +108,18 @@ namespace LR2.Audio
         }
 
         /// <summary>A hit or kill confirm: in both ears, never left out, and not lowered by the hole it opens.</summary>
+        /// <remarks>hud30 (user 12-18 06:14: "the headshot, kill sfx are way too muted compared to sfx and bullets and all. fix that.
+        /// they should be as loud as bullets."): a voice stops at volume 1, while a shot is several voices (body, crack, action,
+        /// echoes). Above 1 a second copy of the clip starts with it, so a confirm can reach twice the level (+6 dB).</remarks>
         public static AudioSource PlayConfirm(AudioClip clip, float volume, float pitch, float delay)
         {
             s_confirm = true;
-            try { return PlayClip(clip, Vector3.zero, volume, pitch, 1f, 500f, 0f, AudioCategory.Weapons, 0, delay); }
+            try
+            {
+                var a = PlayClip(clip, Vector3.zero, Mathf.Min(volume, 1f), pitch, 1f, 500f, 0f, AudioCategory.Weapons, 0, delay);
+                if (volume > 1.01f) PlayClip(clip, Vector3.zero, Mathf.Min(volume - 1f, 1f), pitch, 1f, 500f, 0f, AudioCategory.Weapons, 0, delay);
+                return a;
+            }
             finally { s_confirm = false; }
         }
 
@@ -990,10 +998,20 @@ namespace LR2.Audio
 
         private static float StartTime(AudioSource v) => StartTimes.TryGetValue(v, out float t) ? t : 0f;
 
+        // The menu's soldiers are silent from the moment their scene is loaded (before any of them can fire) until another scene
+        // has loaded; a map that is still loading behind the menu does not switch them on.
+        private static void QuietInMenu(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (mode != UnityEngine.SceneManagement.LoadSceneMode.Single) return;
+            MenuQuiet = scene.name.Contains("MainMenu");
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             MenuQuiet = false;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= QuietInMenu;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += QuietInMenu;
             Voices.Clear();
             Filters.Clear();
             ReverbFilters.Clear();

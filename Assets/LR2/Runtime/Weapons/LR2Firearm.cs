@@ -392,6 +392,7 @@ namespace LR2.Weapons
         private void Awake()
         {
             EnsureAmmo();
+            RaiseRedDot();
             // B125: a held gun must not be a physics or ray obstacle. The Mk18 import carried four MeshColliders (scope Reticle
             // and Plane) on the Default layer, which is in EnvironmentMask: the owner's and nearby bots' Kinemation wall-tuck
             // rays, sight lines and bullets all hit guns. Dropped guns get their own BoxCollider when they fall.
@@ -405,6 +406,63 @@ namespace LR2.Weapons
             // B242: the heat effects and the charm; null when the switch is off (legacy lighting, scripted runs)
             if (weaponFxV2 && LR2WeaponFxSettings.Enabled)
                 _gunFx = LR2GunFx.Attach(this, Muzzle, shellEjector != null ? shellEjector.transform : null);
+        }
+
+        /// <summary>
+        /// User 12-18 06:35: "the rds is unusable almost on svd and mk, because the finger is shown". On those two the thumb of the
+        /// hand on the handguard stood in the lower half of the red dot's window (pictures hud31s_svd, hud31s_mk18; the AK-12,
+        /// AK-74N and FAL were clear). The sight goes up on a riser, 16 mm on the SVD and 12 mm on the MK18, with a block under it;
+        /// its eye point is a child of the sight and goes up with it. Done once per gun (a copy of a raised gun is not raised again);
+        /// <c>-lr2NoRiser</c> leaves the sight where the builder put it.
+        /// </summary>
+        private void RaiseRedDot()
+        {
+            if (definition == null || LR2RunFlags.HasFlag("-lr2NoRiser")) return;
+            if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Riser")) return;   // benches keep the old sight height; picture runs use -lr2Riser
+            float riser = definition.displayName == "SVD" ? 0.016f : definition.displayName == "MK18" ? 0.012f : 0f;
+            if (riser <= 0f) return;
+            foreach (var t in GetComponentsInChildren<Transform>(true))
+            {
+                if (t == null || t.name != "LR2_Scope_RedDot") continue;
+                if (t.Find("LR2_RedDotRiser") != null) return;
+                Material body = null;
+                Bounds b = default;
+                bool any = false;
+                foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    string n = r.gameObject.name;
+                    if (n.Contains("Glass") || n.Contains("Lens") || n.Contains("Reticle") || n.Contains("Mirror") || n.Contains("Window")) continue;
+                    if (body == null) body = r.sharedMaterial;
+                    // the footprint in the space of the gun
+                    Bounds lb = r.localBounds;
+                    for (int c = 0; c < 8; c++)
+                    {
+                        Vector3 corner = lb.center + Vector3.Scale(lb.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
+                        Vector3 g = transform.InverseTransformPoint(r.transform.TransformPoint(corner));
+                        if (!any) { b = new Bounds(g, Vector3.zero); any = true; } else b.Encapsulate(g);
+                    }
+                }
+                Vector3 baseLocal = transform.InverseTransformPoint(t.position);
+                t.position = transform.TransformPoint(baseLocal + Vector3.up * riser);
+                var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(block.GetComponent<Collider>());
+                block.name = "LR2_RedDotRiser";
+                block.layer = t.gameObject.layer;
+                block.transform.SetParent(t, false);
+                Vector3 footprint = any ? new Vector3(Mathf.Clamp(b.size.x * 0.8f, 0.018f, 0.03f), 0f, Mathf.Clamp(b.size.z * 0.7f, 0.025f, 0.05f)) : new Vector3(0.022f, 0f, 0.034f);
+                Vector3 centre = new Vector3(any ? b.center.x : baseLocal.x, baseLocal.y + riser * 0.5f - 0.001f, any ? b.center.z : baseLocal.z);
+                block.transform.position = transform.TransformPoint(centre);
+                block.transform.rotation = transform.rotation;
+                Vector3 world = transform.TransformVector(new Vector3(footprint.x, 0f, 0f)).magnitude * Vector3.right
+                    + transform.TransformVector(new Vector3(0f, riser + 0.002f, 0f)).magnitude * Vector3.up
+                    + transform.TransformVector(new Vector3(0f, 0f, footprint.z)).magnitude * Vector3.forward;
+                Vector3 ls = t.lossyScale;
+                block.transform.localScale = new Vector3(world.x / Mathf.Max(1e-5f, ls.x), world.y / Mathf.Max(1e-5f, ls.y), world.z / Mathf.Max(1e-5f, ls.z));
+                var mr = block.GetComponent<MeshRenderer>();
+                if (body != null) mr.sharedMaterial = body;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return;
+            }
         }
 
         private LR2ScopeView[] _scopeViews = Array.Empty<LR2ScopeView>();
@@ -2036,7 +2094,7 @@ namespace LR2.Weapons
                     vv = k.hipClimb > 0f
                         ? -k.hipClimb * shape * extraScale
                         : (_patternBaseV.x + _patternBaseV.y) * 0.5f * v * HipClimbV2 * (i == 0 ? Mathf.Lerp(1f, k.first, 0.5f) : shape);
-                    hv *= 1.5f;
+                    hv *= 1.25f;   // hud28: was 1.5 ("way too much horizontal recoil"); the hip climb's extra is 1.25 too
                 }
                 if (_variety != null) vv *= _variety.Climb(i);      // B265
             }

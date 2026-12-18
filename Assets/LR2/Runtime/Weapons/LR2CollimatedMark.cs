@@ -37,6 +37,10 @@ namespace LR2.Weapons
             Offset = Vector2.zero;
         }
 
+        /// <summary>Checks: where the mark was drawn in the world, and in which frame.</summary>
+        public static Vector3 MarkWorld;
+        public static int MarkFrame = -1;
+
         /// <summary>True when the mark of this window can be moved: a flat window whose mesh can be read.</summary>
         public static bool Fits(Renderer window) => window != null && PaneOf(window).ok;
 
@@ -110,6 +114,8 @@ namespace LR2.Weapons
             if (!float.IsFinite(uv.x) || !float.IsFinite(uv.y)) return;
             Put(_window, uv);
             _moved = _window;
+            MarkWorld = _window.transform.TransformPoint(spot);
+            MarkFrame = Time.frameCount;
             Vector3 middle = _window.bounds.center - _eye.position, mark = _window.transform.TransformPoint(spot) - _eye.position;
             Vector3 a = _eye.InverseTransformDirection(middle.normalized), b = _eye.InverseTransformDirection(mark.normalized);
             Offset = new Vector2(b.x - a.x, b.y - a.y) * Mathf.Rad2Deg;

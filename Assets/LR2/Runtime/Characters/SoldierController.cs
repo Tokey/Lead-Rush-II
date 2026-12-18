@@ -213,6 +213,8 @@ namespace LR2.Characters
         private float _pitch;
         private float _lastLean;
         private Vector2 _flinch, _flinchVel;
+        /// <summary>Share of the aim punch from a hit left for the player in live play (user 12-18 06:57).</summary>
+        private const float PlayerAimPunch = 0.1f;
         private Vector2 _kick, _kickApplied;
         private int _sensIndex = -1;
         private bool _initialized;
@@ -1433,6 +1435,11 @@ namespace LR2.Characters
         {
             if (IsDead) return;
             float scale = Mathf.Clamp(info.amount / 25f, 0.3f, 2f) * flinchStrength * (_isAiming ? 0.7f : 1f);
+            // User 12-18 06:57: "the flinching messes with the aim. make sure that is not the case. make it screenshake mostly."
+            // The punch is added to the look itself and does not come back: each hit left the player's aim 1 to 3 degrees off.
+            // For the player in live play a tenth of it is left; the shake of the camera (CameraShake) carries the hit instead.
+            // Bots and scripted runs keep it as measured.
+            if (IsLocalPlayer && LR2BodyMotion.Enabled) scale *= PlayerAimPunch;
             if (Body != null)
             {
                 // B275 (user 12-16: "flich should originate from where they got hit"): the bullet pushes the body, and the aim goes the

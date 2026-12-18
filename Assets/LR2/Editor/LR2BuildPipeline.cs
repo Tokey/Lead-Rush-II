@@ -204,6 +204,7 @@ namespace LR2.EditorTools
         public static bool BuildWindowsPlayer()
         {
             ConfigureBuildIdentity();
+            LR2BootScene.Ensure();   // B319: the boot scene first
             var lost = LR2ScriptCheck.Lost();
             if (lost.Count > 0)
             {

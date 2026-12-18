@@ -34,19 +34,19 @@ namespace LR2.FX
         private const float SmokeDrag = 220f, DustDrag = 60f, FireDrag = 10f;
 
         private static GameObject s_root;
-        private static ParticleSystem s_smoke, s_dust, s_clods, s_sparks, s_flash, s_fire, s_soot;
+        private static ParticleSystem s_smoke, s_dust, s_clods, s_sparks, s_flash, s_fire, s_soot, s_fragFlash, s_fragFire;
         private static uint s_seq = 1u;
 
         /// <summary>Blasts drawn so far and particles in the air (checks).</summary>
         public static int Count { get; private set; }
-        public static int Alive => N(s_soot) + N(s_smoke) + N(s_dust) + N(s_clods) + N(s_sparks) + N(s_flash) + N(s_fire);
+        public static int Alive => N(s_soot) + N(s_smoke) + N(s_dust) + N(s_clods) + N(s_sparks) + N(s_flash) + N(s_fire) + N(s_fragFlash) + N(s_fragFire);
         private static int N(ParticleSystem ps) => ps != null ? ps.particleCount : 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             s_enabled = null; s_root = null; s_seq = 1u; Count = 0;
-            s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = null;
+            s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = null;
         }
 
         private static bool Ensure()
@@ -63,7 +63,17 @@ namespace LR2.FX
             if (lib.embers != null) s_sparks = Glow(lib.embers, "Sparks", 220, true, 2960004u, Vector2Int.one);
             if (lib.fireGlow != null) s_flash = Glow(lib.fireGlow, "Flash", 40, false, 2960005u, Vector2Int.one);
             if (lib.fire != null) s_fire = Glow(lib.fire, "Flame", 120, false, 2960006u, lib.fireTiles);
+            // hud31: the grenade's own flash and flame, brighter than the fuel drums' (their materials are shared)
+            if (lib.fireGlow != null) s_fragFlash = Glow(Brighter(lib.fireGlow, 2.4f), "Frag Flash", 60, false, 2960008u, Vector2Int.one);
+            if (lib.fire != null) s_fragFire = Glow(Brighter(lib.fire, 1.8f), "Frag Flame", 220, false, 2960009u, lib.fireTiles);
             return true;
+        }
+
+        private static Material Brighter(Material m, float k)
+        {
+            var c = new Material(m) { name = m.name + " (grenade)", hideFlags = HideFlags.DontSave };
+            if (c.HasProperty("_Intensity")) c.SetFloat("_Intensity", m.GetFloat("_Intensity") * k);
+            return c;
         }
 
         /// <summary>Lit smoke. <paramref name="clod"/>: small dense bits that fly a curve under gravity and land.</summary>
@@ -337,29 +347,45 @@ namespace LR2.FX
             Count++;
             Vector3 mid = pos + Vector3.up * 0.35f;
             // B302 (user 12-18: "the grenade looks awesome but not intense enough. add some intensity too it"): a bigger, whiter
-            // flash, twice the burning charge, a denser burst and a harder ground ring
-            // the flash: there for a frame or two
-            for (int i = 0; i < 8; i++)
-                Send(s_flash, mid + Dir(0f, 1f) * R(0f, 0.3f), Vector3.zero, R(0.05f, 0.12f), R(3f, 5.2f), new Color(1f, 0.93f, 0.8f, 1f));
-            // what burns of the charge: a tenth of a second
+            // flash, twice the burning charge, a denser burst and a harder ground ring.
+            // hud31 (user 12-18 06:26 and 06:27: "the exolosion part of the grenade should be more visible and larger, the hdr flash should also
+            // be more intense. .... the smoke after can be a bit larger but the explosion a lot", "like atleast 60% largert explosion
+            // more vivid, intense more visible, smoke 30-40% bigger maybe"): flash and flame 1.7 times the size, on their own
+            // materials 2.4 and 1.8 times as bright, a slower core of fire that stays a little longer, flame that reaches further;
+            // burst and drifting smoke 1.35 times; the light of the grenade twice as bright (LR2Grenade).
+            // hud36 (user 12-18 07:12: "make the grenade explosion even bigger"): flame 2.4 times the old size (was 1.7), more of it
+            // and flung a third further, smoke 1.6 times (was 1.35), a wider ground ring; the light brighter and wider (LR2Grenade)
+            const float Fire = 2.4f, Smoke = 1.6f, Reach = 1.3f;
+            var flash = s_fragFlash != null ? s_fragFlash : s_flash;
+            var fire = s_fragFire != null ? s_fragFire : s_fire;
+            // the flash: there for a few frames
+            for (int i = 0; i < 16; i++)
+                Send(flash, mid + Dir(0f, 1f) * R(0f, 0.6f), Vector3.zero, R(0.07f, 0.15f), R(3f, 5.2f) * Fire, new Color(1f, 0.93f, 0.8f, 1f));
+            // what burns of the charge: a tenth of a second and a bit, flung out
+            for (int i = 0; i < 30; i++)
+            {
+                Vector3 d = Dir(0.1f, 1.2f);
+                Send(fire, mid + d * 0.3f, d * R(13f, 26f) * Reach, R(0.13f, 0.26f), R(0.75f, 1.25f) * Fire, Color.white, R(0f, 6.28f));
+            }
+            // the core of the ball: slower, so the eye catches it
             for (int i = 0; i < 12; i++)
             {
                 Vector3 d = Dir(0.1f, 1.2f);
-                Send(s_fire, mid + d * 0.2f, d * R(10f, 20f), R(0.1f, 0.2f), R(0.75f, 1.25f), Color.white, R(0f, 6.28f));
+                Send(fire, mid + d * 0.4f, d * R(3f, 7f) * Reach, R(0.2f, 0.34f), R(1.1f, 1.55f) * Fire, Color.white, R(0f, 6.28f));
             }
             // the burst: dark, fast, and standing within a tenth of a second
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 48; i++)
             {
                 Vector3 d = Dir(0.05f, 1.2f);
-                Send(s_smoke, mid + d * R(0.1f, 0.4f), d * R(16f, 44f), R(2.2f, 3.8f), R(0.85f, 1.35f), Grey(0.12f, 0.24f, 0.05f, R(0.85f, 1f)), R(0f, 6.28f));
+                Send(s_smoke, mid + d * R(0.1f, 0.5f), d * R(18f, 50f) * Reach, R(2.2f, 3.8f), R(0.85f, 1.35f) * Smoke, Grey(0.12f, 0.24f, 0.05f, R(0.85f, 1f)), R(0f, 6.28f));
             }
             // what hangs after it and drifts
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 14; i++)
             {
                 Vector3 d = Dir(0.2f, 1.2f);
-                Send(s_soot, mid + d * R(0.3f, 1.3f), new Vector3(R(-0.3f, 0.3f), R(0.5f, 1.1f), R(-0.3f, 0.3f)), R(3.6f, 5.6f), R(1.1f, 1.6f), Grey(0.26f, 0.38f, 0.04f, R(0.4f, 0.55f)), R(0f, 6.28f));
+                Send(s_soot, mid + d * R(0.3f, 2.1f), new Vector3(R(-0.3f, 0.3f), R(0.5f, 1.1f), R(-0.3f, 0.3f)), R(3.6f, 5.6f), R(1.1f, 1.6f) * Smoke, Grey(0.26f, 0.38f, 0.04f, R(0.4f, 0.55f)), R(0f, 6.28f));
             }
-            Ground(pos, 1.2f, 32, 34, 44);
+            Ground(pos, 2.0f, 40, 42, 54);
             return true;
         }
 

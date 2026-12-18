@@ -68,7 +68,9 @@ namespace LR2.World
         /// <summary>Back to real time before a match loads (the loading routine must not run in slow motion).</summary>
         public static void Release()
         {
-            LR2.Audio.LR2Audio.MenuQuiet = false; // the match keeps its gunfire and footsteps
+            // The menu's soldiers stay silent until their scene is gone (user 12-18 07:24: "when the menu fireing are muted as sson as
+            // the game starts gunfire is heard"): this used to switch the sound back on here, while the map was still loading and
+            // the menu's soldiers were still firing. LR2Audio switches it on when the map's scene has loaded.
             if (Instance == null) return;
             Instance._released = true;
             Time.timeScale = 1f;

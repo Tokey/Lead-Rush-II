@@ -5,7 +5,11 @@ using UnityEngine;
 namespace LR2.Weapons
 {
     /// <summary>Low-intensity weapon laser shared by player and bot firearms.</summary>
-    [DefaultExecutionOrder(420)] // LateUpdate: behind everything that moves the gun (the body at 130, its parts at 350), or the beam hangs in the air beside it
+    // LateUpdate behind everything that moves the gun, or the beam hangs in the air beside it: the body (130), its parts (350),
+    // the bone mirror (550), the killcam (KillcamDirector 600 puts the killer and the gun in their recorded pose) and the replay of
+    // a pose log (PoseReplayDriver 10050); before the sight mark (10060). hud28 (user 12-18 06:00: "the laser has a lag on the
+    // killcam"): at 420 the killcam's beam was drawn from the gun of the frame before.
+    [DefaultExecutionOrder(10055)]
     [DisallowMultipleComponent]
     public sealed class WeaponLaser : MonoBehaviour
     {

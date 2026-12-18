@@ -1511,10 +1511,12 @@ namespace LR2.EditorTools
                 AssetDatabase.CreateAsset(mat, matPath);
             }
             mat.shader = shader;
-            // A mild warm tint: the pane lets through 98.5, 97 and 90 percent of red, green and blue. The first version (97,
-            // 95, 84) read as a yellow filter. A little darker at the rim, and a faint reflection when seen at a slant.
-            mat.SetColor("_Tint", new Color(0.985f, 0.97f, 0.90f, 1f));
-            mat.SetColor("_Sheen", new Color(0.030f, 0.034f, 0.040f, 1f));
+            // hud26 (user 12-18: "the visibilty got poor because of the yello tint ... anti reflective coating bluish tint"): a faint
+            // cool filter, as coated glass: 96.5, 98 and 100 percent of red, green and blue (was 98.5, 97, 90, a warm tint that
+            // read as yellow). A little darker at the rim, and a faint blue sheen at a slant. LR2SightMirror sets both per sight at
+            // run time and halves the filter with the eye behind the sight.
+            mat.SetColor("_Tint", new Color(0.99f, 0.975f, 0.92f, 1f));   // hud30: "clear yellow/warm filter, glare only when not ads."
+            mat.SetColor("_Sheen", new Color(0.020f, 0.030f, 0.055f, 1f));
             mat.SetFloat("_EdgeDark", 0.12f);
             mat.SetFloat("_EdgeWidth", 0.16f);
             mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 18; // before the mark (+20), after smoke

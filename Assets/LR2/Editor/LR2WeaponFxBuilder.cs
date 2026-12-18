@@ -455,7 +455,7 @@ namespace LR2.EditorTools
             var m = NewLit(new Color(0f, 0f, 0f, 0.02f), 0.95f, 0f);
             m.name = "M_FX_SightMirror";
             m.SetFloat("_MaterialID", 4f);                                  // specular colour
-            m.SetColor("_SpecularColor", new Color(0.22f, 0.19f, 0.25f, 1f));   // LR2SightMirror sets it per sight by the eye's distance
+            m.SetColor("_SpecularColor", new Color(0.16f, 0.22f, 0.42f, 1f));   // blue, as an anti-reflective coating (hud30); LR2SightMirror sets it per sight by the eye's distance
             m.SetFloat("_EnergyConservingSpecularColor", 1f);
             m.SetFloat("_SurfaceType", 1f);                                 // transparent
             m.SetFloat("_BlendMode", 0f);                                   // alpha

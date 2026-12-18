@@ -168,11 +168,15 @@ namespace LR2.World
         {
             public Material mat;
             public bool isClothOrGear;
+            public float exposure;      // B306: share of the rain this surface gets (1 under the open sky, less under a roof)
             public bool hasBaseColor; public Color origColor;
             public bool hasSmoothness; public float origSmoothness;
             public bool hasRemapMin; public float origRemapMin;
             public bool hasRemapMax; public float origRemapMax;
             public bool hasCoatMask; public float origCoatMask;
+            // B306: the building shader graph of the factory pack (S_Base_Buildings_Props): a tint, and a roughness value that it uses
+            // where the material takes no texture inputs
+            public bool isGraph; public Color origTint; public bool roughUsed; public float origRough;
         }
 
 #pragma warning disable 0649
@@ -975,13 +979,25 @@ namespace LR2.World
                 _appliedWetness = Wetness;
                 ApplyWetnessToWorld(Wetness);
             }
+            // B306: puddles in the low spots under the open sky, with the wetness
+            if (s_newLook && _wetTargetsCollected)
+            {
+                if (LR2Puddles.Instance == null && Wetness > 0.25f && LR2Puddles.Enabled) LR2Puddles.Ensure(transform);
+                if (LR2Puddles.Instance != null) LR2Puddles.Instance.Tick(Wetness, rainAmount, ActiveViewCamera(), _puddleRipplePS, ref _rippleEmit);
+            }
+            // B306: soldiers and the guns in their hands get wet where the rain reaches them, and stay damp under a roof
+            if (s_newLook && LR2SoldierWet.Enabled)
+            {
+                LR2SoldierWet.Tick(Time.deltaTime, rainAmount);
+            }
         }
 
         private void CollectWetSurfaceTargets()
         {
             _wetTargetsCollected = true;
             RestoreWetSurfaces();
-            var matToClone = new System.Collections.Generic.Dictionary<Material, Material>(64);
+            var matToClone = new System.Collections.Generic.Dictionary<(Material, int), Material>(64);
+            int[] byShelter = new int[3];
             // B306: which materials the wet look does not reach (shaders without "Lit" in the name), said once in the log
             var other = new System.Collections.Generic.HashSet<Material>();
             var otherShaders = new System.Collections.Generic.Dictionary<string, int>();
@@ -992,8 +1008,12 @@ namespace LR2.World
                 bool isCharacterOrWeapon = r is SkinnedMeshRenderer ||
                     r.GetComponentInParent<LR2.Characters.SoldierController>() != null ||
                     r.GetComponentInParent<LR2.Weapons.LR2Item>() != null;
+                if (isCharacterOrWeapon && s_newLook && LR2SoldierWet.Enabled) continue;   // B306: LR2SoldierWet wets them by the sky above
                 var origMats = r.sharedMaterials;
                 if (origMats == null || origMats.Length == 0) continue;
+                // B306 (user 12-18: "wetness stuff needs to happen in entire map"): a floor under a roof does not get the rain
+                int shelter = s_newLook && !isCharacterOrWeapon ? ShelterOf(r.bounds) : 0;
+                byShelter[shelter]++;
 
                 Material[] clonedMats = null;
                 for (int i = 0; i < origMats.Length; i++)
@@ -1001,17 +1021,18 @@ namespace LR2.World
                     var m = origMats[i];
                     if (m == null || m.shader == null) continue;
                     string sName = m.shader.name;
-                    if (!sName.Contains("Lit")) { if (other.Add(m)) { otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
+                    bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
+                    if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
                     if (m == _runtimeRainMat || m == _runtimeSplashMat || m == _runtimeRippleMat) continue;
 
-                    if (!matToClone.TryGetValue(m, out var clone))
+                    if (!matToClone.TryGetValue((m, shelter), out var clone))
                     {
                         clone = new Material(m)
                         {
-                            name = m.name + " (WetRuntime)",
+                            name = m.name + (shelter == 0 ? " (WetRuntime)" : shelter == 1 ? " (WetRuntime, half covered)" : " (WetRuntime, covered)"),
                             hideFlags = HideFlags.DontSave
                         };
-                        matToClone[m] = clone;
+                        matToClone[(m, shelter)] = clone;
                         _runtimeWetMatClones.Add(clone);
 
                         string mn = m.name ?? "";
@@ -1026,13 +1047,20 @@ namespace LR2.World
                             mn.IndexOf("Helmet", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                             mn.IndexOf("Soldier", System.StringComparison.OrdinalIgnoreCase) >= 0;
 
-                        var rec = new WetMatRecord { mat = clone, isClothOrGear = fabricHint };
+                        var rec = new WetMatRecord { mat = clone, isClothOrGear = fabricHint, exposure = ShelterWet[shelter] };
                         if (clone.HasProperty("_BaseColor")) { rec.hasBaseColor = true; rec.origColor = clone.GetColor("_BaseColor"); }
                         if (clone.HasProperty("_Smoothness")) { rec.hasSmoothness = true; rec.origSmoothness = clone.GetFloat("_Smoothness"); }
                         if (clone.HasProperty("_SmoothnessRemapMin")) { rec.hasRemapMin = true; rec.origRemapMin = clone.GetFloat("_SmoothnessRemapMin"); }
                         if (clone.HasProperty("_SmoothnessRemapMax")) { rec.hasRemapMax = true; rec.origRemapMax = clone.GetFloat("_SmoothnessRemapMax"); }
                         if (clone.HasProperty("_CoatMask")) { rec.hasCoatMask = true; rec.origCoatMask = clone.GetFloat("_CoatMask"); }
-                        if (rec.hasSmoothness || rec.hasRemapMax || rec.hasBaseColor) _wetMats.Add(rec);
+                        if (graph)
+                        {
+                            rec.isGraph = true;
+                            rec.origTint = clone.GetColor("_Base_Color_Tint");
+                            rec.roughUsed = clone.HasProperty("_Roughness") && clone.HasProperty("_Use_Texture_Inputs") && clone.GetFloat("_Use_Texture_Inputs") < 0.5f;
+                            if (rec.roughUsed) rec.origRough = clone.GetFloat("_Roughness");
+                        }
+                        if (rec.hasSmoothness || rec.hasRemapMax || rec.hasBaseColor || rec.isGraph) _wetMats.Add(rec);
                     }
 
                     if (clonedMats == null)
@@ -1055,7 +1083,7 @@ namespace LR2.World
                 foreach (var kv in otherShaders) names.Add($"{kv.Value}x {kv.Key}");
                 names.Sort((x, y) => int.Parse(y.Substring(0, y.IndexOf('x'))).CompareTo(int.Parse(x.Substring(0, x.IndexOf('x')))));
                 if (names.Count > 12) names.RemoveRange(12, names.Count - 12);
-                Debug.Log($"[LR2] Wet surfaces: {_swappedRenderers.Count} renderers, {_wetMats.Count} materials get wet; {other.Count} materials do not ({string.Join(", ", names)})");
+                Debug.Log($"[LR2] Wet surfaces: {_swappedRenderers.Count} renderers ({byShelter[0]} under the open sky, {byShelter[1]} half covered, {byShelter[2]} covered), {_wetMats.Count} materials get wet; {other.Count} materials do not ({string.Join(", ", names)})");
             }
 
 #if !UNITY_EDITOR
@@ -1080,12 +1108,42 @@ namespace LR2.World
 #endif
         }
 
-        private void ApplyWetnessToWorld(float w)
+        // B306: how much of the rain reaches a surface that is under the open sky, half covered or under a roof (a covered
+        // floor gets only what is carried in and what drips at the edges)
+        private static readonly float[] ShelterWet = { 1f, 0.55f, 0.12f };
+
+        /// <summary>
+        /// B306: 0 when the sky is open above most of the top of these bounds, 1 when above about half, 2 when a roof or a
+        /// ceiling covers nearly all of it. Five rays straight up from just above the top (the middle and four points toward
+        /// the corners), 80 m long, against the level's geometry.
+        /// </summary>
+        private static int ShelterOf(Bounds b)
+        {
+            float y = b.max.y + 0.08f;
+            Vector3 c = b.center, e = b.extents * 0.7f;
+            int open = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                float dx = i == 0 ? 0f : (i & 1) == 1 ? e.x : -e.x, dz = i == 0 ? 0f : i < 3 ? e.z : -e.z;
+                if (!Physics.Raycast(new Vector3(c.x + dx, y, c.z + dz), Vector3.up, 80f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) open++;
+            }
+            return open >= 4 ? 0 : open >= 2 ? 1 : 2;
+        }
+
+        private void ApplyWetnessToWorld(float wAll)
         {
             for (int i = 0; i < _wetMats.Count; i++)
             {
                 var r = _wetMats[i];
                 if (r.mat == null) continue;
+                float w = wAll * (r.exposure > 0f ? r.exposure : 1f);
+                if (r.isGraph)
+                {
+                    float gShade = Mathf.Lerp(1f, 0.80f, w);
+                    r.mat.SetColor("_Base_Color_Tint", new Color(r.origTint.r * gShade, r.origTint.g * gShade, r.origTint.b * gShade, r.origTint.a));
+                    if (r.roughUsed) r.mat.SetFloat("_Roughness", Mathf.Lerp(r.origRough, Mathf.Min(r.origRough, 0.25f), w));
+                    continue;
+                }
                 if (r.isClothOrGear)
                 {
                     // Keep soldiers/weapons legible in rain without turning uniforms black
@@ -1112,9 +1170,9 @@ namespace LR2.World
             {
                 var tr = _wetTerrainLayers[i];
                 if (tr.layer == null) continue;
-                tr.layer.smoothness = Mathf.Lerp(tr.origSmoothness, 0.85f, w);
+                tr.layer.smoothness = Mathf.Lerp(tr.origSmoothness, 0.85f, wAll);
                 Color dm = tr.origDiffuseMax;
-                tr.layer.diffuseRemapMax = new Color(dm.r * Mathf.Lerp(1f, 0.78f, w), dm.g * Mathf.Lerp(1f, 0.78f, w), dm.b * Mathf.Lerp(1f, 0.80f, w), dm.a);
+                tr.layer.diffuseRemapMax = new Color(dm.r * Mathf.Lerp(1f, 0.78f, wAll), dm.g * Mathf.Lerp(1f, 0.78f, wAll), dm.b * Mathf.Lerp(1f, 0.80f, wAll), dm.a);
             }
         }
 

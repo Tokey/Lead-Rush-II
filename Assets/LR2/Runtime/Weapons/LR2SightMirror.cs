@@ -14,6 +14,24 @@ namespace LR2.Weapons
     /// fifth of the light, with a little violet, as the scope lens. With the eye behind the sight the share falls to a thirtieth:
     /// a veil of mirrored sky over the target would be wrong for aiming.</para>
     /// HDRP traces reflection rays for surfaces that are not see-through only, so this pane is not ray traced; the scope lens is.
+    /// <para>hud26 (user 12-18 05:4x: "the visibilty got poor because of the yello tint. when looking through make the glare very
+    /// minimal, have the glare when not ads... also make it look like it has that anti reflective coating bluish tint too"):
+    /// the pane's filter is no longer warm. It lets through 96.5, 98 and 100 percent of red, green and blue (a faint cool cast,
+    /// as coated glass), at the hip, and half as much of it with the eye behind the sight. The mirror light is blue like an
+    /// anti-reflective coating: a fifth at the hip, and almost none when aiming (a two-hundredth). The pane's own sheen fades
+    /// the same way. Set per sight with property blocks, so the sight assets need no rebuild.</para>
+    /// <para>hud28 (user 12-18 06:00 and 06:02: "the rds, holo glare is still therer on the build, and i dont see blue light filder shine
+    /// too", "glare is extreme when there is sunlight and almost nothing can be seen. when looked through it should be more clear
+    /// not less. should be more contrasty like real life."): the aimed state came from the distance to <c>Camera.main</c>, which
+    /// at the hip was 0.29 to 0.32 m, inside the 0.36 m where the fade began (the hip shine ran at half), and which depends on
+    /// which camera carries the tag. It now follows the gun's own aiming (<see cref="LR2Firearm.AdsEased"/>; the distance only
+    /// for a pane without a gun). Halfway into the sight the mirror is switched off: a lit pane with smoothness 0.95 turns the
+    /// sun into a glare at any share. Aimed, the pane keeps no sheen.</para>
+    /// <para>hud29 (user 12-18 06:07: "also uv blue tint"): a blue filter (90, 95, 100 percent). hud30 (user 06:14 and 06:15: "it
+    /// should be a lot when not ads, and should decrease to almost 0 when on adsm, when ads it should just havbe a yellow filter,
+    /// no glare", "clear yellow/warm filter, glare only when not ads."): a clear warm filter (99, 97.5, 92 percent of red, green
+    /// and blue) at the hip and aimed; the blue is in the glare only, which is stronger at the hip and gone 40 percent of the way
+    /// into the sight.</para>
     /// Off: <c>-lr2NoSightMirror</c>. Automated runs have it only with <c>-lr2ScopeView</c>, like the scope glass.
     /// </summary>
     [DisallowMultipleComponent]
@@ -22,8 +40,12 @@ namespace LR2.Weapons
         public const string OffFlag = "-lr2NoSightMirror";
         private const string PaneName = "LR2_SightGlass", MirrorName = "Glass Mirror";
         private const float HipFrom = 0.36f, AimedAt = 0.22f;      // metres from the eye to the pane
-        private static readonly Color Hip = new Color(0.22f, 0.19f, 0.25f, 1f), Aimed = new Color(0.035f, 0.035f, 0.04f, 1f);
-        private static readonly int SpecId = Shader.PropertyToID("_SpecularColor");
+        private static readonly Color Hip = new Color(0.16f, 0.22f, 0.42f, 1f), Aimed = new Color(0f, 0f, 0f, 1f);
+        private const float MirrorOffAt = 0.4f;     // share of the way into the sight where the mirror is switched off
+        // the pane (LR2/SightGlass): filter and sheen; alpha = how much of each
+        private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
+        private const float TintAimed = 1f, SheenAimed = 0f;
+        private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen");
 
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView"));
         private static bool? s_enabled;
@@ -33,8 +55,9 @@ namespace LR2.Weapons
         public static int Count { get; private set; }
         public static float Nearest { get; private set; } = -1f;
 
-        private Renderer _renderer;
-        private MaterialPropertyBlock _block;
+        private Renderer _renderer, _pane;
+        private LR2Firearm _gun;
+        private MaterialPropertyBlock _block, _paneBlock;
         private float _shown = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -62,7 +85,11 @@ namespace LR2.Weapons
                 r.receiveShadows = false;
                 r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (pane.TryGetComponent<Renderer>(out var paneRenderer)) r.renderingLayerMask = paneRenderer.renderingLayerMask;
-                go.AddComponent<LR2SightMirror>()._renderer = r;
+                var mirror = go.AddComponent<LR2SightMirror>();
+                mirror._renderer = r;
+                mirror._gun = gun.GetComponentInParent<LR2Firearm>();
+                if (pane.TryGetComponent<Renderer>(out var pr) && pr.sharedMaterial != null && pr.sharedMaterial.HasProperty(TintId)) mirror._pane = pr;
+                mirror.Show(0f);
                 made++;
             }
             Count += made;
@@ -71,18 +98,37 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
-            if (_renderer == null || !_renderer.isVisible) return;
+            if (_renderer == null) return;
+            // the mirror itself is switched off while aiming, so whether the sight is in view is read from the pane
+            if (_pane != null ? !_pane.isVisible : !_renderer.isVisible) return;
             if (s_eye == null || !s_eye.isActiveAndEnabled) s_eye = Camera.main;
-            if (s_eye == null) return;
-            float d = Vector3.Distance(s_eye.transform.position, transform.position);
-            if (s_nearFrame != Time.frameCount) { s_nearFrame = Time.frameCount; Nearest = d; }
-            else if (d < Nearest) Nearest = d;
-            float aimed = Mathf.InverseLerp(HipFrom, AimedAt, d);
+            if (s_eye != null)
+            {
+                float d = Vector3.Distance(s_eye.transform.position, transform.position);
+                if (s_nearFrame != Time.frameCount) { s_nearFrame = Time.frameCount; Nearest = d; }
+                else if (d < Nearest) Nearest = d;
+            }
+            float aimed = _gun != null ? Mathf.Clamp01(_gun.AdsEased)
+                : s_eye != null ? Mathf.InverseLerp(HipFrom, AimedAt, Vector3.Distance(s_eye.transform.position, transform.position)) : 0f;
             if (Mathf.Abs(aimed - _shown) < 0.01f) return;
+            Show(aimed);
+        }
+
+        private void Show(float aimed)
+        {
             _shown = aimed;
             _block ??= new MaterialPropertyBlock();
-            _block.SetColor(SpecId, Color.Lerp(Hip, Aimed, aimed));
+            float m = Mathf.Clamp01(aimed / MirrorOffAt);
+            _renderer.enabled = m < 0.999f;
+            _block.SetColor(SpecId, Color.Lerp(Hip, Aimed, m * m * (3f - 2f * m)));
             _renderer.SetPropertyBlock(_block);
+            if (_pane == null) return;
+            _paneBlock ??= new MaterialPropertyBlock();
+            var t = PaneTint; t.a = Mathf.Lerp(1f, TintAimed, aimed);
+            var sh = PaneSheen; sh.a = Mathf.Lerp(1f, SheenAimed, aimed);
+            _paneBlock.SetColor(TintId, t);
+            _paneBlock.SetColor(SheenId, sh);
+            _pane.SetPropertyBlock(_paneBlock);
         }
     }
 }

@@ -71,6 +71,11 @@ namespace LR2.Weapons
         private float _nextBeepAt;
         private bool _wasInBeepRange;
         private static readonly Collider[] Overlap = new Collider[128];
+        // hud29: the most speed a blast gives a light body, and the most a grenade may fly at (a throw is at most about 21 m/s)
+        private const float BlastSpeedCap = 18f, MaxFlightSpeed = 35f;
+        private static readonly System.Collections.Generic.HashSet<Rigidbody> s_pushed = new System.Collections.Generic.HashSet<Rigidbody>();
+        private Rigidbody _rb;
+        private bool _clampLogged;
         private static AudioClip _megaBoomClip, _blastCrackClip;
         private static AudioClip _debrisTier1Fine, _debrisTier2Medium, _debrisTier3Heavy;
         private static AudioClip _warningBeepClip, _warningBeepFinalClip;
@@ -285,6 +290,8 @@ namespace LR2.Weapons
             g._wasInBeepRange = false;
             var rb = go.GetComponent<Rigidbody>();
             rb.linearVelocity = velocity;
+            rb.maxDepenetrationVelocity = 6f;   // hud29: pushed out of a wall or a body at walking pace, not launched
+            g._rb = rb;
             rb.angularVelocity = Random.insideUnitSphere * 10f;
             if (thrower != null)
             {
@@ -318,6 +325,18 @@ namespace LR2.Weapons
                 _explodeAt = Time.time + fuse;
                 _nextBeepAt = Time.time + 0.08f;
             }
+        }
+
+        private void FixedUpdate()
+        {
+            if (_exploded) return;
+            if (_rb == null && !TryGetComponent(out _rb)) return;
+            Vector3 v = _rb.linearVelocity;
+            if (v.sqrMagnitude <= MaxFlightSpeed * MaxFlightSpeed) return;
+            _rb.linearVelocity = v.normalized * MaxFlightSpeed;
+            if (_clampLogged) return;
+            _clampLogged = true;
+            Debug.Log($"[LR2] Grenade too fast: {v.magnitude:F0} m/s at {transform.position}, held to {MaxFlightSpeed:F0} (thrown {Time.time - _thrownAt:F2} s ago)");
         }
 
         private void Update()
@@ -429,11 +448,26 @@ namespace LR2.Weapons
                 health.ApplyDamage(ref info);
             }
 
+            // hud29: a light body near the blast (another grenade 0.4 kg, a lamp, debris) took force x 5.2 = 728 N s as it was:
+            // a grenade 3 m away left at about 1300 m/s (a bot's frag went off 370 m away in the user's hud25 game). Where the
+            // speed the impulse gives would pass BlastSpeedCap, the body gets that speed along the same line instead; heavy bodies
+            // (a ragdoll's bones, the soldiers) are not changed. The same body is pushed once, however many colliders it has.
+            s_pushed.Clear();
             for (int i = 0; i < n; i++)
             {
                 var rb = Overlap[i] != null ? Overlap[i].attachedRigidbody : null;
-                if (rb != null && !rb.isKinematic && rb.gameObject != gameObject)
+                if (rb == null || rb.isKinematic || rb.gameObject == gameObject || !s_pushed.Add(rb)) continue;
+                Vector3 c = rb.worldCenterOfMass;
+                float d = Vector3.Distance(c, pos);
+                float impulse = force * 5.2f * Mathf.Clamp01(1f - d / maxRadius);
+                if (impulse / Mathf.Max(0.01f, rb.mass) <= BlastSpeedCap)
+                {
                     rb.AddExplosionForce(force * 5.2f, pos, maxRadius, 0.9f, ForceMode.Impulse);
+                    continue;
+                }
+                Vector3 dir = c - (pos - Vector3.up * 0.9f);      // AddExplosionForce's upwards modifier: the centre 0.9 m lower
+                if (dir.sqrMagnitude < 1e-6f) dir = Vector3.up;
+                rb.AddForce(dir.normalized * BlastSpeedCap, ForceMode.VelocityChange);
             }
 
             var fx = LR2FxLibrary.Instance;
@@ -450,7 +484,7 @@ namespace LR2.Weapons
                 }
                 SpawnMegaBlastFx(pos, fx);
             }
-            if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.6f, new Color(1f, 0.86f, 0.66f), 1600000f, 50f, 0.2f);   // white-hot and gone in a fifth of a second (B302: brighter)
+            if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.88f, 0.7f), 4800000f, 85f, 0.3f);   // white-hot, gone in a third of a second (B302 brighter; hud31 twice that, "the hdr flash should also be more intense"; hud36 half again, "even bigger")
             else ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
 
             var s = LR2CommonSounds.Instance;

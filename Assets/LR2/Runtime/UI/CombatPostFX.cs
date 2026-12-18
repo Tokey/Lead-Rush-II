@@ -52,6 +52,16 @@ namespace LR2.UI
         private float _deathSeed, _deathPace = 1f, _deathStrength = 1f;
         private float _appliedBlur = -1f, _appliedExposure = float.NaN;
 
+        // hud28 (user 12-18 06:04 and 06:05, with a photo through an EOTech, the housing soft and the target sharp: "do a bit of dof like this
+        // too", then "this is too much do less"): while aiming the eye is on the target, so what is close (the sight's housing,
+        // the gun, the hands) goes a little out of focus, with the gun's own aiming blend. The mark of the sight is drawn after
+        // the post effects (LR2SightMarks) and stays sharp. Near range: full blur closer than 0.12 m, none past 0.5 m; at most
+        // 1.3 px of HDRP's near blur (the photo's is several times that). <c>-lr2AimBlur n</c> sets the most, 0 = off.
+        private const float AimBlurFrom = 0.12f, AimBlurTo = 0.5f;
+        private static float? s_aimBlurMax;
+        private static float AimBlurMax => s_aimBlurMax ??= Mathf.Clamp(LR2RunFlags.Number("-lr2AimBlur", 1.3f), 0f, 8f);
+        private float _appliedNear = -1f;
+
         /// <summary>0..1: how far the view of the own dead soldier has gone dark. 0 while alive, in the killcam and in scripted runs.</summary>
         public static float DeathVision { get; private set; }
 
@@ -205,11 +215,21 @@ namespace LR2.UI
                     _color.postExposure.value = exposure;
                     _appliedSat = float.NaN;    // the component is switched below
                 }
-                if (blur != _appliedBlur)
+                float aim = 0f;
+                if (alive && !LR2.World.KillcamDirector.IsPlaying && _player != null && AimBlurMax > 0f
+                    && _player.TryGetComponent(out LR2.Characters.SoldierController sc) && sc.ActiveFirearm != null)
+                    aim = Mathf.Clamp01(sc.ActiveFirearm.AdsEased);
+                float near = AimBlurMax * aim * aim * (3f - 2f * aim) * (1f - dead);
+                if (near < 0.02f) near = 0f;
+                if (blur != _appliedBlur || Mathf.Abs(near - _appliedNear) > 0.01f || (near == 0f) != (_appliedNear == 0f))
                 {
                     _appliedBlur = blur;
+                    _appliedNear = near;
                     _blur.farMaxBlur = blur;
-                    _blur.active = blur > 0f;
+                    _blur.nearMaxBlur = near;
+                    _blur.nearFocusStart.value = near > 0f ? AimBlurFrom : 0f;
+                    _blur.nearFocusEnd.value = near > 0f ? AimBlurTo : 0f;
+                    _blur.active = blur > 0f || near > 0f;
                 }
             }
 

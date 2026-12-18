@@ -23,6 +23,9 @@ namespace LR2.Weapons
     public static class Ballistics
     {
         private static readonly RaycastHit[] Hits = new RaycastHit[48];
+        /// <summary>Checks (picture runs, "zero"): where the local player's last round ended, and in which frame it was fired.</summary>
+        public static Vector3 LastPlayerEnd;
+        public static int LastPlayerShotFrame = -1;
         private const float NearMissRadius = 4.2f;
 
         /// <param name="muzzleTransform">Optional: the tracer follows this muzzle while it flies, so it stays with a moving shooter.</param>
@@ -196,6 +199,7 @@ namespace LR2.Weapons
             }
 
             ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed);
+            if (shooter != null && shooter.IsLocalPlayer) { LastPlayerEnd = result.endPoint; LastPlayerShotFrame = Time.frameCount; }
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay
             if (spawnTracer && !LR2.World.KillcamDirector.IsPlaying)
             {

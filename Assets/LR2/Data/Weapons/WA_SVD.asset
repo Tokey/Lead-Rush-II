@@ -99,12 +99,12 @@ MonoBehaviour:
     priority: 128
   firePlayerSuppressed:
     clips:
-    - {fileID: 8300000, guid: 5d533e713cbbf574a970d915b904dbb1, type: 3}
-    - {fileID: 8300000, guid: 0932126deec727146999f5bc07fed841, type: 3}
-    - {fileID: 8300000, guid: 563c52642b90af848abcc2ff26f9a885, type: 3}
-    - {fileID: 8300000, guid: 75df6706f5b34c3428abbd81e6bdcae8, type: 3}
-    - {fileID: 8300000, guid: f31ba5232ca8ed344925d55ae0710b9e, type: 3}
-    - {fileID: 8300000, guid: 6ecd7872fd77c6c45989dcb0a53126d4, type: 3}
+    - {fileID: 8300000, guid: 6a3009e77fac17b48a6f4a09cf9e0bac, type: 3}
+    - {fileID: 8300000, guid: e09e9241ef024454a976cf4aaca79373, type: 3}
+    - {fileID: 8300000, guid: 05d1fc746e2168544b8c50e7e34e7bb5, type: 3}
+    - {fileID: 8300000, guid: 72647d2e1b326f942a11f9485184e804, type: 3}
+    - {fileID: 8300000, guid: 5a5f04a09389e2f4a83a5925c6202cae, type: 3}
+    - {fileID: 8300000, guid: 49b8a5e4c59186046bb16912cd933867, type: 3}
     volume: 1
     pitch: {x: 0.97, y: 1.03}
     spatialBlend: 0.15

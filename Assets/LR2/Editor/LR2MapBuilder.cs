@@ -1110,14 +1110,8 @@ namespace LR2.EditorTools
             bc.size = new Vector3(width, 0.1f, slopeLen + 0.2f);
             ramp.layer = LR2Layers.PlayerClip;
             ramp.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Metal;
-            if (!railings) return;
-            Vector3 side = Vector3.Cross(Vector3.up, dir) * (width * 0.5f);
-            foreach (float sgn in new[] { -1f, 1f })
-            {
-                var rail = Box("Rail", root, (bottom + top) * 0.5f + side * sgn + Vector3.up * 0.95f, new Vector3(0.05f, 0.05f, slopeLen), _m.darkMetal, LR2Layers.Debris);
-                rail.transform.localRotation = Quaternion.Euler(-angle, yaw, 0f);
-                Object.DestroyImmediate(rail.GetComponent<Collider>());
-            }
+            // user 12-18: a body under low flights, stringers under high ones, posts and two rails (LR2MapBuilder.Stairs.cs)
+            StairDetails(root, stepMat, _m.darkMetal, railings);
         }
 
         private static void Railing(Transform parent, Vector3 a, Vector3 b, float height = 1.05f)
@@ -3361,7 +3355,7 @@ namespace LR2.EditorTools
 
         public static void SetBuildScenes()
         {
-            var required = new[] { MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath };
+            var required = new[] { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath };
             var list = new List<EditorBuildSettingsScene>();
             var added = new HashSet<string>();
             foreach (var p in required)

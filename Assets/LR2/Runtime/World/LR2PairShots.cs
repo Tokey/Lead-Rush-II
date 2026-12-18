@@ -244,6 +244,40 @@ namespace LR2.World
                 }
             }
 
+            // B304 (hud26, user 12-18: "the exposed wires ... should be on the sidewalls or the ground  , and should also show visible
+            // electric bolt"): up to four cables (with -lr2Sparks), each from 2 to 3.5 m away, at rest and in a forced short
+            if (Wanted("wires"))
+            {
+                var floorAt = NavMesh.CalculateTriangulation().vertices;
+                int shown = 0;
+                var cables = LR2ShortCircuit.Cables;
+                Debug.Log($"[LR2] PAIR SHOTS wires: {cables.Count} cables");
+                for (int c = 0; c < cables.Count && shown < 4; c++)
+                {
+                    var cable = cables[c];
+                    if (cable == null) continue;
+                    Vector3 end = cable.BareEnd, best = default;
+                    float score = float.MaxValue;
+                    foreach (var v in floorAt)
+                    {
+                        Vector3 eye = v + Vector3.up * 1.65f;
+                        float d = Vector3.Distance(eye, end);
+                        if (d < 2f || d > 3.6f || Vector3.Dot(v - end, cable.WallNormal) < 0.8f) continue;
+                        float off = Mathf.Abs(d - 2.6f);
+                        if (off >= score || Physics.Linecast(eye, end + cable.WallNormal * 0.1f + Vector3.up * 0.05f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        score = off; best = v;
+                    }
+                    if (score == float.MaxValue) continue;
+                    Vector3 to = end - (best + Vector3.up * 1.65f);
+                    At(best + Vector3.up * 0.05f, Quaternion.LookRotation(new Vector3(to.x, 0f, to.z)).eulerAngles.y, Mathf.Clamp(-Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg - 8f, -50f, 60f));
+                    yield return Shot($"wire_{shown}_rest", 2f);
+                    cable.ForceShort();
+                    yield return Shot($"wire_{shown}_arc", 0f);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wire_{shown}: end {end.x:0.00},{end.y:0.00},{end.z:0.00} on the {(cable.OnFloor ? "floor" : "wall")}"));
+                    shown++;
+                }
+            }
+
             // 3. the widest view: along it, into the sun, away from it, to the ground and to the sky
             Light sun = RenderSettings.sun;
             if (sun == null) foreach (var l in UnityEngine.Object.FindObjectsByType<Light>()) if (l.type == LightType.Directional && (sun == null || l.intensity > sun.intensity)) sun = l;
@@ -309,6 +343,67 @@ namespace LR2.World
                     At(outside, outsideYaw, -14f);
                     yield return Shot("sighthip_" + LR2Session.ScopeNames[s].Replace(" ", "").ToLowerInvariant(), 1.2f);
                     Debug.Log($"[LR2] PAIR SHOTS sight {LR2Session.ScopeNames[s]} at the hip: eye to the nearest mirror {LR2.Weapons.LR2SightMirror.Nearest:F3} m");
+                }
+                steer(default, false, false, false);
+                gun.SetConfiguredScopeChoice(1);
+            }
+            // user 12-18 06:35 ("bullet hit quite below where reds is when shot from a far. specially in the SVD"): one aimed round per
+            // sight at the far wall; the log gives how far from the mark it landed, in degrees and in centimetres at that distance
+            if (Wanted("zero") && gun != null)
+            {
+                var cam = player.ViewCamera;
+                for (int s = 0; s < LR2Session.ScopeNames.Length && cam != null; s++)
+                {
+                    At(outside, outsideYaw, -1f);
+                    gun.SetConfiguredScopeChoice(s);
+                    player.RefillAmmo();
+                    steer(default, false, true, false);
+                    yield return Frames(110);
+                    int before = LR2.Weapons.Ballistics.LastPlayerShotFrame;
+                    Vector3 eye = cam.transform.position, fwd = cam.transform.forward, mark = eye + fwd * 100f;
+                    bool tracked = false;
+                    steer(default, true, true, false);
+                    for (int f = 0; f < 30 && LR2.Weapons.Ballistics.LastPlayerShotFrame == before; f++)
+                    {
+                        eye = cam.transform.position; fwd = cam.transform.forward;
+                        tracked = LR2.Weapons.LR2CollimatedMark.MarkFrame >= Time.frameCount - 1;
+                        mark = tracked ? LR2.Weapons.LR2CollimatedMark.MarkWorld : eye + fwd * 100f;
+                        yield return null;
+                    }
+                    steer(default, false, true, false);
+                    bool shot = LR2.Weapons.Ballistics.LastPlayerShotFrame != before;
+                    Vector3 hit = LR2.Weapons.Ballistics.LastPlayerEnd;
+                    Vector3 toMark = (mark - eye).normalized, toHit = hit - eye;
+                    float dist = toHit.magnitude;
+                    Vector3 m = cam.transform.InverseTransformDirection(toMark), h = cam.transform.InverseTransformDirection(toHit.normalized);
+                    float up = (Mathf.Atan2(h.y, h.z) - Mathf.Atan2(m.y, m.z)) * Mathf.Rad2Deg, right = (Mathf.Atan2(h.x, h.z) - Mathf.Atan2(m.x, m.z)) * Mathf.Rad2Deg;
+                    float midUp = Mathf.Atan2(m.y, m.z) * Mathf.Rad2Deg, midRight = Mathf.Atan2(m.x, m.z) * Mathf.Rad2Deg;
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS zero {gun.name} {LR2Session.ScopeNames[s]}: fired {shot}, mark {(tracked ? "on the gun line" : "screen middle")}, hit {dist:0.0} m away, {up:+0.000;-0.000} deg up {right:+0.000;-0.000} deg right of the mark = {Mathf.Tan(up * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm up {Mathf.Tan(right * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm right; mark {midUp:+0.000;-0.000} deg up {midRight:+0.000;-0.000} deg right of the screen middle"));
+                    yield return Shot("zero_" + LR2Session.ScopeNames[s].Replace(" ", "").ToLowerInvariant(), 0.05f);
+                    // four quick follow-up rounds, each against where the mark was in the frame it was fired
+                    for (int k = 1; k <= 4; k++)
+                    {
+                        steer(default, false, true, false);
+                        yield return Frames(LR2RunFlags.HasFlag("-lr2ZeroSlow") ? 40 : 7);
+                        before = LR2.Weapons.Ballistics.LastPlayerShotFrame;
+                        steer(default, true, true, false);
+                        for (int f = 0; f < 40 && LR2.Weapons.Ballistics.LastPlayerShotFrame == before; f++)
+                        {
+                            eye = cam.transform.position; fwd = cam.transform.forward;
+                            tracked = LR2.Weapons.LR2CollimatedMark.MarkFrame >= Time.frameCount - 1;
+                            mark = tracked ? LR2.Weapons.LR2CollimatedMark.MarkWorld : eye + fwd * 100f;
+                            yield return null;
+                        }
+                        if (LR2.Weapons.Ballistics.LastPlayerShotFrame == before) break;
+                        hit = LR2.Weapons.Ballistics.LastPlayerEnd;
+                        toMark = (mark - eye).normalized; toHit = hit - eye; dist = toHit.magnitude;
+                        m = cam.transform.InverseTransformDirection(toMark); h = cam.transform.InverseTransformDirection(toHit.normalized);
+                        up = (Mathf.Atan2(h.y, h.z) - Mathf.Atan2(m.y, m.z)) * Mathf.Rad2Deg; right = (Mathf.Atan2(h.x, h.z) - Mathf.Atan2(m.x, m.z)) * Mathf.Rad2Deg;
+                        midUp = Mathf.Atan2(m.y, m.z) * Mathf.Rad2Deg; midRight = Mathf.Atan2(m.x, m.z) * Mathf.Rad2Deg;
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS zero {gun.name} {LR2Session.ScopeNames[s]} round {k + 1}: mark {(tracked ? "on the gun line" : "screen middle")}, hit {dist:0.0} m away, {Mathf.Tan(up * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm up {Mathf.Tan(right * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm right of the mark; mark {midUp:+0.00;-0.00} deg up {midRight:+0.00;-0.00} deg right of the screen middle"));
+                    }
+                    steer(default, false, true, false);
+                    yield return Frames(60);
                 }
                 steer(default, false, false, false);
                 gun.SetConfiguredScopeChoice(1);
@@ -723,7 +818,7 @@ namespace LR2.World
                 if (storm != null) storm.Quiet(6f);
                 yield return Frames(60);
                 yield return Shot("storm_view", 0f);
-                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS storm_view: rain {weather.EffectiveRain:0.00}, wet {weather.Wetness:0.00}, {LR2LensRain.Describe()}"));
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS storm_view: rain {weather.EffectiveRain:0.00}, wet {weather.Wetness:0.00}, {LR2LensRain.Describe()}, {LR2Puddles.Describe()}"));
                 if (storm != null)
                 {
                     // B281: a flash in the clouds and a bolt on the map, each held at its peak for the picture

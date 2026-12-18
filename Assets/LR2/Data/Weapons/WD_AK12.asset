@@ -82,7 +82,7 @@ MonoBehaviour:
     hipRoll: 3.2
     settle: 56
     climb: 0.6
-    drift: 0.32
+    drift: 0.25
     punch: 0.24
     first: 1.5
     heave: 0

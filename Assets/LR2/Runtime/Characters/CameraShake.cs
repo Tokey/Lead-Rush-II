@@ -243,6 +243,11 @@ namespace LR2.Characters
         private void ApplyHitFlinchTrauma(float damage, bool headshot, Vector3 attackerPos, Transform camTf)
         {
             float t = hitTakenBase + damage * hitTakenPerDamage + (headshot ? headshotTakenExtra : 0f);
+            // user 12-18 06:57 ("make it screenshake mostly"): the hit moved the aim less from hud33 on, so the camera shakes more
+            // (a third more trauma, half again the roll); the camera turns, the gun does not, so the round still goes to the sight
+            // Trauma and jolts are off while body motion runs (live play), so there the hit shakes the picture with the rumble: a
+            // roll about the view axis and a short thud, which leaves the centre of the screen (the aim) where it is
+            if (LR2BodyMotion.Enabled) AddRumble(Mathf.Clamp01(t * 1.35f * 0.8f));
             AddTrauma(t);
 
             float side = 0f;
@@ -252,7 +257,8 @@ namespace LR2.Characters
                 side = local.x >= 0f ? -1f : 1f;
             }
             float k = Mathf.Clamp01(0.45f + damage / 60f);
-            AddViewJolt(new Vector3(-0.8f, 0.6f * side, 0.9f * side) * hitFlinchJolt * k, adsFlinchScale);
+            float roll = LR2BodyMotion.Enabled ? 1.35f : 0.9f;
+            AddViewJolt(new Vector3(-0.8f, 0.6f * side, roll * side) * hitFlinchJolt * k, adsFlinchScale);
         }
 
         private void OnHit(HitEvent e)

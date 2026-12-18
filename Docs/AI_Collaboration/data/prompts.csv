@@ -1430,3 +1430,72 @@ P808,2026-12-18,04:53,Claude,verbatim,6,P,O,u download whatever u need to
 P809,2026-12-18,04:55,Claude,verbatim,14,D,G,"thouroughly update github too... for changes, specially what ai did. in the artifact too"
 P810,2026-12-18,05:26,Claude,verbatim,5,D,E,do a buiklld im back
 P811,2026-12-18,05:28,Claude,verbatim,6,P,-,let me know when its done
+P812,2026-12-18,05:39,Claude,verbatim,26,F,E,"the exposed wires look like shit.. the should be on the sidewalls or the ground  , and should also show visible electric bolt, not just spark."
+P813,2026-12-18,05:42,Claude,verbatim,8,F,G,the SVD sounds awful. specially the silenced one.
+P814,2026-12-18,05:46,Claude,verbatim,45,D,G,"the visibilty got poor because of the yello tint. when looking through make the glare very minimal, have the glare when not ads... also make it look like it has that anti reflective coating bluish tint too. make this fix asap and build then lmk."
+P815,2026-12-18,05:46,Claude,verbatim,7,D,G,get new SVD sound from the web
+P816,2026-12-18,05:50,Claude,verbatim,7,P,-,do another build after the glare fix
+P817,2026-12-18,05:53,Claude,verbatim,24,D,G,svd shouould be more echo y .. also blend the grenade with one of the explosiion sfx i sernt earlier.... have both be louder
+P818,2026-12-18,06:00,Claude,verbatim,27,D,G,"the laser has a lag on the killcam. the rds, holo glare is still therer on the build, and i dont see blue light filder shine too"
+P819,2026-12-18,06:02,Claude,verbatim,49,D,G,the gun has way too much horizontal recoil. vert recoil should be bit more than horizontal ... fix that.. glare is extreme when there is sunlight and almost nothing can be seen. when looked through it should be more clear not less. should be more contrasty like real life.
+P820,2026-12-18,06:04,Claude,verbatim,8,F,G,do a bit of dof like this too
+P821,2026-12-18,06:05,Claude,verbatim,9,D,G,this is too much do less. build when done.
+P822,2026-12-18,06:06,Claude,verbatim,15,P,-,"did u fix the glare? if so, do a build asap i want to test"
+P823,2026-12-18,06:07,Claude,verbatim,4,F,G,also uv blue tint
+P824,2026-12-18,06:14,Claude,verbatim,71,D,G,"the headshot, kill sfx are way too muted compared to sfx and bullets and all. fix that. they should be as loud as bullets. 
+
+and the glare is still way too extreme, the main issue is it doesnt change at all when ads. it should be a lot when not ads, and should decrease to almost 0 when on adsm, when ads it should just havbe a yellow filter, no glare."
+P825,2026-12-18,06:15,Claude,verbatim,8,D,G,"clear yellow/warm filter, glare only when not ads."
+P826,2026-12-18,06:09,Claude,verbatim,6,P,-,continue working on the board items
+P827,2026-12-18,06:20,Claude,verbatim,1,P,-,ready?
+P828,2026-12-18,06:21,Claude,verbatim,6,P,-,what other board items are left?
+P829,2026-12-18,06:23,Claude,verbatim,30,D,G,"tactical reload blend (B217);
+war-torn player textures (B219);
+blood decals floating off guns (B216);
+blood and water running on the gun like fluid (B269);
+Battlefield-style destruction (B220);
+
+these are imoportant."
+P830,2026-12-18,06:23,Claude,verbatim,7,D,-,no do the cable and rain first
+P831,2026-12-18,06:26,Claude,verbatim,34,D,G,"the exolosion part of the grenade should be more visible and larger, the hdr flash should also be more intense. .... the smoke after can be a bit larger but the explosion a lot"
+P832,2026-12-18,06:27,Claude,verbatim,14,D,G,"like atleast 60% largert explosion more vivid, intense more visible, smoke 30-40% bigger maybe"
+P833,2026-12-18,06:27,Claude,verbatim,6,D,-,do a build after thats done
+P834,2026-12-18,06:33,Claude,verbatim,83,D,G,"The rds red dot needs to be fixed. bullet hit quite below where reds is when shot from a far. specially in the SVD... the svd sfx is also bad, needs a fix, not similar to other guns, so find sound that are similar. also, fix the rds of all guns if they have similar issue. or any other sights. 
+
+the rds is unusable almost on svd and mk, because the finger is shown. make sure that is fixed on the next buld."
+P835,2026-12-18,06:33,Claude,verbatim,6,P,-,do it asap and build now
+P836,2026-12-18,06:37,Claude,verbatim,10,D,G,"under the stair of this map is sky, fix this"
+P837,2026-12-18,06:38,Claude,verbatim,8,D,G,all the stair handles needs a proper fix
+P838,2026-12-18,06:40,Claude,verbatim,6,D,G,fix pistol sfx if u havnt...
+P839,2026-12-18,06:42,Claude,verbatim,32,F,G,"add some landssape too all the maps, mountains, trees fields, ocan nearby city.. wor whatever... do research on what woeudl suit best... so that the maps feel more real... like a place"
+P840,2026-12-18,06:49,Claude,verbatim,12,D,-,add a 20 m schedular so claude auto starts when i sleep..
+P841,2026-12-18,06:54,Claude,verbatim,6,P,-,can i test? is it ready
+P842,2026-12-18,06:57,Claude,verbatim,17,D,G,the flinching messes with the aim. make sure that is not the case. make it screenshake mostly.
+P843,2026-12-18,06:58,Claude,verbatim,5,P,-,is the new build ready
+P844,2026-12-18,07:05,Claude,verbatim,10,D,G,the new bulld has a lot of graphical gliteches. fix.
+P845,2026-12-18,07:09,Claude,verbatim,50,D,G,"maybe add a splash screen that opens up as soon as i click the exe, shows loading or something iwth a progess bar at the bottom, also, maybe build a shared recompilation stuff that other gemes use,.... why dont we use that or need that? or is that already happening?"
+P846,2026-12-18,07:12,Claude,verbatim,10,D,G,saltworks indoor stairs flicker. make the grenade explosion even bigger.
+P847,2026-12-18,07:20,Claude,verbatim,322,D,G,"the game also needs a multiplayer mode with comprehensive networking control. Go through claypools lat taxonomy paper, and implement all the networking techs. 
+
+this game should be online playable, maybe via making a lobby, p2p for now, and support for dedicated server later. 
+
+the implemetnt time warp (conditional too), self prediction, explotion, extrapoolation, interpolation , adaptive time delay, with settings of their own and make them togglable. 
+have the lobbies be fully configurable, and can also be filled by bot. 
+
+also add network simulations, where the bot will be a seperate client and be in network condition. conditions like latency jitter packet loss and all other stuff can be added to the game too, and make all of this configurable from the UI. 
+
+do a lot if research on latest industry standards for latency compensation, implement them all, and make then configurable with settings and toggles and what not. turing test should also support multiplayer. wheere the player will play again human, then maybe with bots in other rounds, and the clients screen will show the bot playeing... in this exp, one pc will be the proctor, andwhile the bot is playeign the proctor will act as if they are playeing. the oplaytester will alawas play through all the rounds,, and no bot will play on its place. make sure all these things can be configured. 
+
+plan a lot before executing this, make sure to pick the best library possible or make one that will fullfil our needs. im turning on fable for this. turn it off when done and do the rest of the job. 
+
+if MP is not selected, the game should play as is. have a nes mp option in the main menu.
+
+do this first then previous tasks. 
+
+im also going to sleep so do this unsupervised... if you need something ask within 5 mins. 
+
+and as i said, turn fable off when its done automatically. save tokens."
+P848,2026-12-18,07:21,Claude,verbatim,39,P,-,"(answers to two questions from Claude) How should two PCs find each other for online play in this first version: ""Direct IP + LAN (Recommended)"". How many human players should a lobby support at most: ""12 players max. """
+P849,2026-12-18,07:24,Claude,verbatim,49,D,G,"the svd iron sights may have some issues too... when the menu fireing are muted as sson as the game starts gunfire is heard. fix that . 
+
+killcam holo sight glare is still there... all killcam stuff should be identical to player view... killcam is mp is also needed."

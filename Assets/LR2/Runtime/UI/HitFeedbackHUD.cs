@@ -921,7 +921,10 @@ namespace LR2.UI
             var common = LR2CommonSounds.Instance;
             if (_surfaceLib == null) _surfaceLib = Resources.Load<SurfaceLibrary>("LR2/SurfaceLibrary");
 
-            float v = volume;
+            // hud30 (user 12-18 06:14: "the headshot, kill sfx are way too muted ... they should be as loud as bullets"): the layers
+            // of a headshot and a kill 1.8 times as loud (about +5 dB; LR2Audio.PlayConfirm doubles a voice above volume 1)
+            const float HeadKillBoost = 1.8f;
+            float v = (killed || head) ? volume * HeadKillBoost : volume;
             float streakPitch = Random.Range(0.96f, 1.03f) + _streak * 0.012f;
 
             if (killed)

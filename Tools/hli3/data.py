@@ -31,6 +31,10 @@ HUMAN_SESSIONS = {
     "2aiA": {"dir": BUILD_LOGS / "5_Tokey_2aiA", "weight": 1.0, "gunplay": "v12.07"},
     "3hjH": {"dir": BUILD_LOGS / "4_Tokey_3hjH", "weight": 0.5, "gunplay": "v12.06-old"},
     "Rq4f": {"dir": BUILD_LOGS / "4_Tokey_Rq4f", "weight": 0.5, "gunplay": "v12.06-old"},
+    # user 12-18 04:50: "after these gunplay fixes, i'll play more rounds with the new gun, you should modify hli again for that
+    # too." Quick-play rounds are recorded under Skirmish (one adhoc folder per sitting); this set takes those played on build
+    # hud25 or later (12-18 05:29 on: FAL/AK-74N recoil fix, recoil a little lower on every gun). Not yet in HUMAN_SOURCES.
+    "sk18": {"dirs": lambda: _skirmish_since("20261218_0529"), "weight": 1.0, "gunplay": "v12.18"},
 }
 
 STATE_COLS = [
@@ -73,8 +77,30 @@ def _read_csv(p: Path, **kw) -> pd.DataFrame:
         return pd.read_csv(p, encoding="utf-8-sig", low_memory=False, **kw)
 
 
+def _skirmish_since(stamp: str) -> list[Path]:
+    """Skirmish sittings (adhoc_YYYYMMDD_HHMMSS_...) that started at or after stamp (YYYYMMDD_HHMM)."""
+    root = BUILD_LOGS.parent / "Skirmish"
+    out = []
+    for d in sorted(root.glob("adhoc_*")):
+        m = re.match(r"adhoc_(\d{8}_\d{4})", d.name)
+        if m and m.group(1) >= stamp:
+            out.append(d)
+    return out
+
+
 def discover_human(name: str) -> list[Match]:
     info = HUMAN_SESSIONS[name]
+    if "dirs" in info:
+        # several sittings: their matches are numbered in order of play
+        out, idx = [], 0
+        for d in info["dirs"]():
+            for md in sorted(d.glob("match_*")):
+                if not list(md.glob("Meta_*.json")):
+                    continue
+                idx += 1
+                meta = json.loads(sorted(md.glob("Meta_*.json"))[0].read_text(encoding="utf-8-sig"))
+                out.append(Match(name, "human_session", idx, md, meta, None, d.name))
+        return out
     d = info["dir"]
     ratings = {}
     rp = sorted(d.glob("Ratings_*.csv"))

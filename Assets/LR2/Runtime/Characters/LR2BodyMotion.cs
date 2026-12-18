@@ -75,6 +75,8 @@ namespace LR2.Characters
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
 
         private SoldierController _soldier;
+        /// <summary>Share of a hit's push on the player's own body and gun (user 12-18 06:57); bots keep all of it.</summary>
+        private const float PlayerPush = 0.33f;
         private LR2.AI.BotController _bot;
         private SoldierMovement _movement;
         private Transform _hips, _neck, _gun;
@@ -200,6 +202,9 @@ namespace LR2.Characters
         {
             if (!Live || info.amount <= 0f) return Vector2.zero;
             float k = Mathf.Clamp(info.amount / 28f, 0.35f, 1.7f);
+            // user 12-18 06:57 ("the flinching messes with the aim ... make it screenshake mostly"): the push turns the player's own
+            // body and gun a third as far; it springs back as before, and the camera shake carries the hit
+            if (_soldier.IsLocalPlayer) k *= PlayerPush;
             if (info.type == DamageType.Fall || info.type == DamageType.Environment || info.type == DamageType.Suicide)
             {
                 // nothing that came from somewhere: the body winces

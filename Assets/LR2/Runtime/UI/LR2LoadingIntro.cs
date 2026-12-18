@@ -204,6 +204,12 @@ namespace LR2.UI
             }
             SetupPromptForScene(scene.name);
             if (_activeRoutine != null) StopCoroutine(_activeRoutine);
+            if (scene.name == LR2Boot.BootScene)   // B319: stays up; LR2Boot fills the bar until the menu is loaded
+            {
+                _activeRoutine = null;
+                ShowImmediate(0.02f);
+                return;
+            }
             _activeRoutine = StartCoroutine(PreloadAndRevealRoutine());
         }
 
@@ -255,7 +261,7 @@ namespace LR2.UI
             }
             if (_titleText != null) _titleText.text = _pendingTitle;
             if (_statusText != null) _statusText.text = _pendingSub;
-            if (_progressFill != null) _progressFill.fillAmount = Mathf.Clamp01(progress);
+            if (_progressFill != null) _progressFill.fillAmount = Mathf.Clamp01(Mathf.Max(progress, _floor));
             if (_barBg != null) _barBg.gameObject.SetActive(true);
             if (_bg != null) _bg.color = new Color(0.035f, 0.042f, 0.055f, 1f);
             _titlePromptActive = false;
@@ -318,6 +324,7 @@ namespace LR2.UI
             yield return new WaitForSecondsRealtime(0.12f);
 
             _initialBoot = false;
+            _floor = 0f;
 
             float fade = 0f;
             while (fade < 0.34f)
@@ -339,7 +346,19 @@ namespace LR2.UI
 
         private void SetProgress(float v)
         {
-            if (_progressFill != null) _progressFill.fillAmount = Mathf.Clamp01(v);
+            if (_progressFill != null) _progressFill.fillAmount = Mathf.Clamp01(Mathf.Max(v, _floor));
+        }
+
+        private float _floor;
+
+        /// <summary>B319: the boot scene (<see cref="LR2Boot"/>) drives the curtain while the menu loads and shaders are built.</summary>
+        public static void SetBootProgress(float progress01, string status)
+        {
+            if (Instance == null || IsAutomatedRunner()) return;
+            if (!Instance._covering) Instance.ShowImmediate(progress01);
+            if (Instance._statusText != null) Instance._statusText.text = status;
+            Instance._floor = Mathf.Clamp01(progress01);
+            Instance.SetProgress(progress01);
         }
 
         private static void PreloadActiveCharacterAndWeaponTextures()

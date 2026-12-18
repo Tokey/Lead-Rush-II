@@ -973,6 +973,10 @@ namespace LR2.EditorTools
         // bit for ak too"): MK18 4 % less of the gun's own motion and 3 % less climb; AK-12 and AK-74N 8 % and 6 %; FAL 7 % and
         // 5 %, and its push on the body from 2.2 to 2.0; SVD 5 % and 4 %; MK23 4 % and 4 %. The jump of the view that comes back
         // by itself (punch) goes down with them.
+        // hud28 (user 12-18 06:02: "the gun has way too much horizontal recoil. vert recoil should be bit more than horizontal"):
+        // B308 lowered the climb but not the sideways drift, so the AKs and the MK18 stepped up to 0.45 degrees aside for 0.60 up.
+        // Their drift is now 0.42 of the climb (MK18 0.34 to 0.26, AK-12 and AK-74N 0.32 to 0.25); FAL, SVD and MK23 were at
+        // 0.33 to 0.40 already. LR2Firearm also takes the hip's extra sideways share from 1.5 to 1.25 times.
         private static readonly WeaponSpec[] Guns =
         {
             // B55/B49/B26(D63): LeadRushHDRP default MK18 Mod 1 (clean, attachment-free iron-sight primary) is Slot 0 default; AK-12 remains selectable alongside Mk23 sidearm.
@@ -981,7 +985,7 @@ namespace LR2.EditorTools
                              pattern = 0.27f, patternH = 0.25f, adsRecoil = 0.46f, rightGripOffset = new Vector3(-0.004f, -0.022f, 0.012f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
                              // B251 (user 12-15: "specially mk. its a laser"): short barrel, light and fast; the hardest snap of the rifles
                              recoil = new RecoilKick { back = 21f, rise = 0.85f, side = 0.34f, pitch = 2.6f, yaw = 1.0f, roll = 2.9f, hipBack = 32f, hipPitch = 3.5f, hipRoll = 3.4f,
-                                                       settle = 48f, climb = 0.62f, drift = 0.34f, punch = 0.27f, first = 1.5f,
+                                                       settle = 48f, climb = 0.62f, drift = 0.26f, punch = 0.27f, first = 1.5f,
                                                        momentum = 1.17f, gun = 1.2f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "Mk23", display = "MK23", source = DemoDir + "/Prefabs/Humanoid/Mk23Mod0_Scriptable_Humanoid.prefab", audio = "Pistol",
                              robotSource = DemoDir + "/Prefabs/Pistol/Mk23Mod0_Scriptable.prefab",
@@ -996,7 +1000,7 @@ namespace LR2.EditorTools
             new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 37.5f, mid = 30f, far = 25f, hip = 2.2f,
                              ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f,
                              recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.2f, yaw = 0.8f, roll = 2.5f, hipBack = 30f, hipPitch = 3.2f, hipRoll = 3.2f,
-                                                       settle = 56f, climb = 0.60f, drift = 0.32f, punch = 0.24f, first = 1.5f,
+                                                       settle = 56f, climb = 0.60f, drift = 0.25f, punch = 0.24f, first = 1.5f,
                                                        momentum = 1f, gun = 1.03f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, speed = 540f, near = 37.5f, mid = 30f, far = 25f,
                              ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.25f, patternH = 0.24f, adsRecoil = 0.46f,
@@ -1006,7 +1010,7 @@ namespace LR2.EditorTools
                              // taller rear sight on the crosshair, so it goes 1.8 cm less up and as much to the right.
                              hold = new Vector3(0.018f, 0.052f, -0.02f),
                              recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.3f, yaw = 0.8f, roll = 2.6f, hipBack = 30f, hipPitch = 3.3f, hipRoll = 3.3f,
-                                                       settle = 58f, climb = 0.60f, drift = 0.32f, punch = 0.24f, first = 1.5f,
+                                                       settle = 58f, climb = 0.60f, drift = 0.25f, punch = 0.24f, first = 1.5f,
                                                        momentum = 1.05f, gun = 1.06f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 500f, speed = 560f, mag = 20, reserve = 80, maxReserve = 140,
                              near = 48f, mid = 42f, far = 37.5f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),

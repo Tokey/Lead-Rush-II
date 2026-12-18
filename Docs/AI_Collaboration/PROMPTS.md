@@ -3940,3 +3940,186 @@ Extracted from the same session log as the section above, including the messages
 **05:28**
 
 > let me know when its done
+
+**05:39**
+
+> the exposed wires look like shit.. the should be on the sidewalls or the ground  , and should also show visible electric bolt, not just spark.
+
+**05:42**
+
+> the SVD sounds awful. specially the silenced one.
+
+**05:46**
+
+> the visibilty got poor because of the yello tint. when looking through make the glare very minimal, have the glare when not ads... also make it look like it has that anti reflective coating bluish tint too. make this fix asap and build then lmk.
+
+**05:46**
+
+> get new SVD sound from the web
+
+**05:50**
+
+> do another build after the glare fix
+
+**05:53**
+
+> svd shouould be more echo y .. also blend the grenade with one of the explosiion sfx i sernt earlier.... have both be louder
+
+**06:00**
+
+> the laser has a lag on the killcam. the rds, holo glare is still therer on the build, and i dont see blue light filder shine too
+
+**06:02**
+
+> the gun has way too much horizontal recoil. vert recoil should be bit more than horizontal ... fix that.. glare is extreme when there is sunlight and almost nothing can be seen. when looked through it should be more clear not less. should be more contrasty like real life.
+
+**06:04**
+
+> do a bit of dof like this too
+
+**06:05**
+
+> this is too much do less. build when done.
+
+**06:06**
+
+> did u fix the glare? if so, do a build asap i want to test
+
+**06:07**
+
+> also uv blue tint
+
+**06:14**
+
+> the headshot, kill sfx are way too muted compared to sfx and bullets and all. fix that. they should be as loud as bullets. 
+> 
+> and the glare is still way too extreme, the main issue is it doesnt change at all when ads. it should be a lot when not ads, and should decrease to almost 0 when on adsm, when ads it should just havbe a yellow filter, no glare.
+
+**06:15**
+
+> clear yellow/warm filter, glare only when not ads.
+
+**06:09**
+
+> continue working on the board items
+
+**06:20**
+
+> ready?
+
+**06:21**
+
+> what other board items are left?
+
+**06:23**
+
+> tactical reload blend (B217);
+> war-torn player textures (B219);
+> blood decals floating off guns (B216);
+> blood and water running on the gun like fluid (B269);
+> Battlefield-style destruction (B220);
+>
+> these are imoportant.
+
+**06:23**
+
+> no do the cable and rain first
+
+**06:26**
+
+> the exolosion part of the grenade should be more visible and larger, the hdr flash should also be more intense. .... the smoke after can be a bit larger but the explosion a lot
+
+**06:27**
+
+> like atleast 60% largert explosion more vivid, intense more visible, smoke 30-40% bigger maybe
+
+**06:27**
+
+> do a build after thats done
+
+**06:33**
+
+> The rds red dot needs to be fixed. bullet hit quite below where reds is when shot from a far. specially in the SVD... the svd sfx is also bad, needs a fix, not similar to other guns, so find sound that are similar. also, fix the rds of all guns if they have similar issue. or any other sights. 
+>
+> the rds is unusable almost on svd and mk, because the finger is shown. make sure that is fixed on the next buld.
+
+**06:33**
+
+> do it asap and build now
+
+**06:37**
+
+> under the stair of this map is sky, fix this
+
+**06:38**
+
+> all the stair handles needs a proper fix
+
+**06:40**
+
+> fix pistol sfx if u havnt...
+
+**06:42**
+
+> add some landssape too all the maps, mountains, trees fields, ocan nearby city.. wor whatever... do research on what woeudl suit best... so that the maps feel more real... like a place
+
+**06:49**
+
+> add a 20 m schedular so claude auto starts when i sleep..
+
+**06:54**
+
+> can i test? is it ready
+
+**06:57**
+
+> the flinching messes with the aim. make sure that is not the case. make it screenshake mostly.
+
+**06:58**
+
+> is the new build ready
+
+**07:05**
+
+> the new bulld has a lot of graphical gliteches. fix.
+
+**07:09**
+
+> maybe add a splash screen that opens up as soon as i click the exe, shows loading or something iwth a progess bar at the bottom, also, maybe build a shared recompilation stuff that other gemes use,.... why dont we use that or need that? or is that already happening?
+
+**07:12**
+
+> saltworks indoor stairs flicker. make the grenade explosion even bigger.
+
+**07:20**
+
+> the game also needs a multiplayer mode with comprehensive networking control. Go through claypools lat taxonomy paper, and implement all the networking techs.
+>
+> this game should be online playable, maybe via making a lobby, p2p for now, and support for dedicated server later.
+>
+> the implemetnt time warp (conditional too), self prediction, explotion, extrapoolation, interpolation , adaptive time delay, with settings of their own and make them togglable.
+> have the lobbies be fully configurable, and can also be filled by bot.
+>
+> also add network simulations, where the bot will be a seperate client and be in network condition. conditions like latency jitter packet loss and all other stuff can be added to the game too, and make all of this configurable from the UI.
+>
+> do a lot if research on latest industry standards for latency compensation, implement them all, and make then configurable with settings and toggles and what not. turing test should also support multiplayer. wheere the player will play again human, then maybe with bots in other rounds, and the clients screen will show the bot playeing... in this exp, one pc will be the proctor, andwhile the bot is playeign the proctor will act as if they are playeing. the oplaytester will alawas play through all the rounds,, and no bot will play on its place. make sure all these things can be configured.
+>
+> plan a lot before executing this, make sure to pick the best library possible or make one that will fullfil our needs. im turning on fable for this. turn it off when done and do the rest of the job.
+>
+> if MP is not selected, the game should play as is. have a nes mp option in the main menu.
+>
+> do this first then previous tasks.
+>
+> im also going to sleep so do this unsupervised... if you need something ask within 5 mins.
+>
+> and as i said, turn fable off when its done automatically. save tokens.
+
+**07:21**
+
+> (answers to two questions from Claude) How should two PCs find each other for online play in this first version: "Direct IP + LAN (Recommended)". How many human players should a lobby support at most: "12 players max. "
+
+**07:24**
+
+> the svd iron sights may have some issues too... when the menu fireing are muted as sson as the game starts gunfire is heard. fix that .
+>
+> killcam holo sight glare is still there... all killcam stuff should be identical to player view... killcam is mp is also needed.
