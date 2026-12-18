@@ -88,6 +88,10 @@ namespace LR2.UI
         private GameObject _inputsPanelGo;
         private RectTransform _inputsPanelRt;
         private float _inputsPanelWidth = 720f;
+        private float _inputsWidthAllKeys = 720f;   // panel width with all 15 keycaps showing
+        private float _inputsWidthNoMouseKeys = 720f; // panel width when RMB / LMB hide (the mouse widget shows them)
+        private bool _inputsMouseLayout;
+        private RectTransform _mouseRt;
         private const float MouseWidgetWidth = 190f;
         private const float MouseWidgetGap = 10f;
         private TMP_Text _inputsReadoutText;
@@ -1075,16 +1079,33 @@ namespace LR2.UI
                 _keyTxt[i] = lTxt;
 
                 rowRight = x + w;
+                if (i == 12) _inputsWidthNoMouseKeys = rowRight + 14f; // G, the last key left when RMB / LMB hide
                 x += w + 5f;
                 if (i == 3 || i == 5 || i == 10 || i == 12) x += 6f;
             }
-            // The panel ends 14 px after the last keycap (it was a fixed 720 px, which left a dead strip on the right), and
+            // The panel ends 14 px after the last keycap that shows (it was a fixed 720 px, which left a dead strip on the right), and
             // the key strip plus the mouse widget stay centred as one group.
-            _inputsPanelWidth = rowRight + 14f;
-            _inputsPanelRt.sizeDelta = new Vector2(_inputsPanelWidth, 66f);
-            _inputsPanelRt.anchoredPosition = new Vector2(showMouseWidget ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f : 0f, 48f);
-            _inputsReadoutText.rectTransform.sizeDelta = new Vector2(_inputsPanelWidth - 28f, 20f);
+            _inputsWidthAllKeys = rowRight + 14f;
+            LayoutInputsRow(showMouseWidget);
             _appliedKeyMask = 0;
+        }
+
+        /// <summary>
+        /// 12-17 (user: "the kb strip still has whitespaces.... on right"): while the mouse widget shows LMB / RMB, the strip hides
+        /// its own RMB / LMB keys, so the panel must end after G; the panel was still sized for all 15 keys, which left
+        /// about 108 px of empty panel on the right. Called at build and whenever the mouse widget shows or hides.
+        /// </summary>
+        private void LayoutInputsRow(bool mouseShown)
+        {
+            _inputsMouseLayout = mouseShown;
+            if (_inputsPanelRt == null) return;
+            _inputsPanelWidth = mouseShown ? _inputsWidthNoMouseKeys : _inputsWidthAllKeys;
+            _inputsPanelRt.sizeDelta = new Vector2(_inputsPanelWidth, 66f);
+            _inputsPanelRt.anchoredPosition = new Vector2(mouseShown ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f : 0f, 48f);
+            if (_inputsReadoutText != null) _inputsReadoutText.rectTransform.sizeDelta = new Vector2(_inputsPanelWidth - 28f, 20f);
+            // right of the key strip: strip centre is at -(gap + width) / 2, so its right edge is at (strip - gap - width) / 2
+            if (_mouseRt != null)
+                _mouseRt.anchoredPosition = new Vector2((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap, 48f);
         }
 
         // ------------------------------------------------------------------ mouse widget
@@ -1109,11 +1130,11 @@ namespace LR2.UI
             go.transform.SetParent(canvasParent, false);
             _mouseGo = go;
             var rt = (RectTransform)go.transform;
+            _mouseRt = rt;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0f, 0f);
-            // right of the key strip: strip centre is at -(gap + width) / 2, so its right edge is at (strip - gap - width) / 2
-            rt.anchoredPosition = new Vector2((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap, 48f);
             rt.sizeDelta = new Vector2(MouseWidgetWidth, 66f);
+            LayoutInputsRow(_inputsMouseLayout); // places the widget right of the strip
             var bg = go.GetComponent<Image>();
             bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
             bg.raycastTarget = false;
@@ -1170,6 +1191,7 @@ namespace LR2.UI
             // 12-11 (user: "lmb rmb is shown twice"): the strip's RMB / LMB keys hide while the mouse widget shows them
             for (int mk = 13; mk < KeycapCount; mk++)
                 if (_keyBg[mk] != null && _keyBg[mk].gameObject.activeSelf == show) _keyBg[mk].gameObject.SetActive(!show);
+            if (show != _inputsMouseLayout) LayoutInputsRow(show); // panel ends after the last key that shows
             if (!show)
             {
                 MouseLmbLit = MouseRmbLit = false;

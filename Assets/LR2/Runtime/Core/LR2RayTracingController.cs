@@ -155,6 +155,19 @@ namespace LR2.Core
                     if (!profile.TryGet<LightCluster>(out var cluster)) cluster = profile.Add<LightCluster>(false);
                     cluster.active = true;
                     cluster.cameraClusterRange.Override(LR2GraphicsCli.ClusterRange > 0f ? LR2GraphicsCli.ClusterRange : LampListRange);
+                    // B283: which objects go into the ray tracing scene (pinned on the command line only, to measure)
+                    if (LR2GraphicsCli.RtCull >= 0 || LR2GraphicsCli.RtShadowCull >= 0)
+                    {
+                        if (!profile.TryGet<RayTracingSettings>(out var rts)) rts = profile.Add<RayTracingSettings>(false);
+                        rts.active = true;
+                        if (LR2GraphicsCli.RtCull >= 0)
+                        {
+                            rts.cullingMode.Override((RTASCullingMode)LR2GraphicsCli.RtCull);
+                            if (LR2GraphicsCli.RtCull == 1 && LR2GraphicsCli.RtCullValue > 0f) rts.cullingDistance.Override(LR2GraphicsCli.RtCullValue);
+                            if (LR2GraphicsCli.RtCull == 3 && LR2GraphicsCli.RtCullValue > 0f) rts.minSolidAngle.Override(LR2GraphicsCli.RtCullValue);
+                        }
+                        if (LR2GraphicsCli.RtShadowCull >= 0) rts.extendShadowCulling.Override(LR2GraphicsCli.RtShadowCull > 0);
+                    }
                 }
                 if (profile.TryGet<ScreenSpaceAmbientOcclusion>(out var ao))
                 {
@@ -179,6 +192,8 @@ namespace LR2.Core
             string sky = ApplySky(EffectiveSkyMode == 1);
             string state = $"quality {qName}, DXR {(dxr ? full ? "full" : "light" : "off")}, GI {(giOn ? (rtGi ? "ray traced" : "screen-space") : "off")}, " +
                            $"RT reflections {(rtRefl ? "on" : "off")}, RT AO {(rtAo ? "on" : "off")}, RT sun shadows {(rtSun ? "on" : "off")}, sky {sky}";
+            if (dxr && (LR2GraphicsCli.RtCull >= 0 || LR2GraphicsCli.RtShadowCull >= 0))
+                state += $", RT culling {(RTASCullingMode)Mathf.Max(0, LR2GraphicsCli.RtCull)} {LR2GraphicsCli.RtCullValue:0.##}, shadow culling {LR2GraphicsCli.RtShadowCull}";
             if (state != LastState) Debug.Log("[LR2] Lighting: " + state);   // Changed fires on every setting, log only news
             LastState = state;
         }

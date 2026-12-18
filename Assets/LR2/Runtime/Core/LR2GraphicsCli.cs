@@ -16,6 +16,9 @@ namespace LR2.Core
     /// (B258): upscaler for this run. Without it a bench run renders native.</item>
     /// <item><c>-lr2RtQuality Light|Full</c>, <c>-lr2RtParts gi,refl,ao,sun</c> (B258): how much is ray traced, to measure each part.</item>
     /// <item><c>-lr2ClusterRange N</c> (B257): range in metres of the light list that ray-traced bounces read.</item>
+    /// <item><c>-lr2RtCull frustum|none|sphere:M|solid:DEG</c> (B283): which objects HDRP puts into the ray tracing scene: all in the
+    /// widened view (HDRP's default), all, all within M metres, or only those that look at least DEG degrees wide from the camera.
+    /// <c>-lr2RtShadowCull 0|1</c>: HDRP's widened shadow culling of lamps for ray tracing (on by default).</item>
     /// <item><c>-lr2FpsCap N</c> (B256): frame rate limit for this run, to see the game as a slow machine shows it.</item>
     /// <item><c>-lr2LightShots</c>: capture lighting comparison screenshots (see LR2.World.LightingShots).</item>
     /// <item><c>-lr2FrameGen 1..4</c>, <c>-lr2FrameWarp 0|1</c> (B260, B262), <c>-lr2Reflex 0|1|2</c> (B261), <c>-lr2Hdr 0|1</c> (B259):
@@ -35,6 +38,8 @@ namespace LR2.Core
         private static string _qualityName;
         private static int _upscaler = -1, _upscalerQuality = -1, _rtQuality = -1, _fpsCap = -1;
         private static float _clusterRange = -1f;
+        private static int _rtCull = -1, _rtShadowCull = -1;
+        private static float _rtCullValue = -1f;
         private static string _rtParts;
         private static int _frameGen = -1, _frameWarp = -1, _reflex = -1, _hdr = -1, _presentCheck, _presentDump;
         private static float _presentCheckAt = 20f, _testMouse;
@@ -47,6 +52,7 @@ namespace LR2.Core
         {
             _parsed = false; _qualityIndex = -1; _sky = -1; _qualityName = null;
             _upscaler = _upscalerQuality = _rtQuality = _fpsCap = -1; _clusterRange = -1f; _rtParts = null;
+            _rtCull = _rtShadowCull = -1; _rtCullValue = -1f;
             _frameGen = _frameWarp = _reflex = _hdr = -1; _presentCheck = _presentDump = 0; _presentCheckAt = 20f; _testMouse = 0f;
             _presentLog = _presentDebug = false; _presentFolder = null; _queuedFrames = -1;
         }
@@ -69,6 +75,8 @@ namespace LR2.Core
                 else if (Eq(a, "-lr2RtQuality") && next != null) _rtQuality = next.StartsWith("f", StringComparison.OrdinalIgnoreCase) || next == "1" ? 1 : 0;
                 else if (Eq(a, "-lr2RtParts") && next != null) _rtParts = "," + next.ToLowerInvariant() + ",";
                 else if (Eq(a, "-lr2ClusterRange") && next != null) float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _clusterRange);
+                else if (Eq(a, "-lr2RtCull") && next != null) ParseRtCull(next);
+                else if (Eq(a, "-lr2RtShadowCull") && next != null) _rtShadowCull = Number(next, 0, 1);
                 else if (Eq(a, "-lr2FpsCap") && next != null) { if (int.TryParse(next, out int cap)) _fpsCap = Mathf.Clamp(cap, 5, 1000); }
                 else if (Eq(a, "-lr2FrameGen") && next != null) _frameGen = Number(next, 1, 4);
                 else if (Eq(a, "-lr2FrameWarp") && next != null) _frameWarp = Number(next, 0, 1);
@@ -85,6 +93,18 @@ namespace LR2.Core
                 else if (Eq(a, "-lr2Sky") && next != null)
                     _sky = next.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 1 : next.StartsWith("p", StringComparison.OrdinalIgnoreCase) ? 0 : -1;
             }
+        }
+
+        // values follow HDRP's RTASCullingMode: 0 ExtendedFrustum, 1 Sphere, 2 None, 3 SolidAngle
+        private static void ParseRtCull(string text)
+        {
+            string t = text.ToLowerInvariant();
+            int colon = t.IndexOf(':');
+            string mode = colon >= 0 ? t.Substring(0, colon) : t;
+            if (colon >= 0)
+                float.TryParse(t.Substring(colon + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _rtCullValue);
+            _rtCull = mode.StartsWith("f") ? 0 : mode.StartsWith("sp") ? 1 : mode.StartsWith("n") ? 2 : mode.StartsWith("so") ? 3 : -1;
+            if (_rtCull < 0) Debug.LogWarning($"[LR2] -lr2RtCull {text}: use frustum, none, sphere:M or solid:DEG");
         }
 
         private static int EnumValue<T>(string flag, string text) where T : struct, Enum
@@ -128,6 +148,11 @@ namespace LR2.Core
         public static bool RtPart(string part) { Parse(); return _rtParts == null || _rtParts.Contains("," + part + ","); }
         public static bool RtPartsPinned { get { Parse(); return _rtParts != null; } }
         public static float ClusterRange { get { Parse(); return _clusterRange; } }
+        /// <summary>B283: pinned ray tracing culling (HDRP RTASCullingMode value) or -1; its metres or degrees or -1.</summary>
+        public static int RtCull { get { Parse(); return _rtCull; } }
+        public static float RtCullValue { get { Parse(); return _rtCullValue; } }
+        /// <summary>B283: HDRP's widened shadow culling for ray tracing pinned off (0) or on (1), or -1.</summary>
+        public static int RtShadowCull { get { Parse(); return _rtShadowCull; } }
         public static int FpsCap { get { Parse(); return _fpsCap; } }
         /// <summary>B259 to B262, pinned for this run; -1 = not pinned.</summary>
         public static int FrameGen { get { Parse(); return _frameGen; } }

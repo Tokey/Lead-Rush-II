@@ -25,6 +25,9 @@ namespace LR2.World
     /// <item><c>-lr2GpuProbe</c> (B258, development builds): mean graphics card time of every HDRP pass, in gpu_passes.txt.
     /// <c>-lr2GpuProbeAt 14</c> second of the map, <c>-lr2GpuProbeFrames 240</c>. The processor time follows in cpu_markers.txt: main
     /// thread, render thread, and every marker of the main thread.</item>
+    /// <item><c>-lr2SpikeFrames 120</c>, <c>-lr2SpikeMs 20</c> (B283): with <c>-lr2GpuProbe</c>, the ten largest markers of every frame whose
+    /// main thread took longer, in spikes.txt; gpu_passes.txt also counts the objects in the ray tracing scene.</item>
+    /// <item><c>-lr2ProbeShot 20,40</c> (B283): pictures shot_0.png, shot_1.png at those seconds after the match started.</item>
     /// <item><c>-lr2MemProbe</c> (B258): what fills the graphics memory (textures, render targets, meshes), in gpu_memory.txt.</item>
     /// <item><c>-lr2FlickerProbe x,y,z,yaw[;x,y,z,yaw...]</c> (B257): a camera stands at each place for 6 s, then walks 5 m ahead and back.
     /// The brightness of 27 x 11 fields of every frame goes to flicker.csv, so a lamp that jumps shows up as a number. The soldiers
@@ -41,7 +44,8 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!(LR2RunFlags.HasFlag("-lr2GpuProbe") || LR2RunFlags.HasFlag("-lr2MemProbe") || Arg("-lr2FlickerProbe") != null || LR2RunFlags.HasFlag("-lr2FeedProbe"))) return;
+            if (!(LR2RunFlags.HasFlag("-lr2GpuProbe") || LR2RunFlags.HasFlag("-lr2MemProbe") || Arg("-lr2FlickerProbe") != null || LR2RunFlags.HasFlag("-lr2FeedProbe")
+                  || Arg("-lr2ProbeShot") != null)) return;
             if (FindAnyObjectByType<LR2RenderProbes>() != null) return;
             var go = new GameObject("[LR2 RenderProbes]");
             DontDestroyOnLoad(go);
@@ -69,11 +73,45 @@ namespace LR2.World
                 if (mm != null && mm.State == MatchState.Playing && !SceneManager.GetActiveScene().name.Contains("Menu")) break;
                 yield return null;
             }
+            if (Arg("-lr2ProbeShot") != null) StartCoroutine(Shots(Arg("-lr2ProbeShot")));
             if (LR2RunFlags.HasFlag("-lr2GpuProbe")) { yield return GpuPasses(); yield return CpuMarkers(); }
             if (LR2RunFlags.HasFlag("-lr2MemProbe")) yield return Memory();
             if (LR2RunFlags.HasFlag("-lr2FeedProbe")) yield return Feed();
             if (Arg("-lr2FlickerProbe") != null) yield return Flicker(Arg("-lr2FlickerProbe"));
             if (LR2RunFlags.HasFlag("-lr2ProbeQuit")) Application.Quit(0);
+        }
+
+        // B283: pictures at given seconds after the match started (to see the HUD of a bench run)
+        private IEnumerator Shots(string list)
+        {
+            float t0 = Time.realtimeSinceStartup;
+            var parts = list.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!float.TryParse(parts[i], NumberStyles.Float, Inv, out float at)) continue;
+                while (Time.realtimeSinceStartup - t0 < at) yield return null;
+                string file = Path.Combine(_out, "shot_" + i + ".png");
+                ScreenCapture.CaptureScreenshot(file);
+                Debug.Log("[LR2] PROBE SHOT " + file);
+            }
+        }
+
+        // B283: objects in HDRP's ray tracing scene (its structure is internal, read by reflection; -1 when that fails)
+        private static System.Reflection.FieldInfo s_rtasManager, s_rtasField;
+        private static long RtasInstances()
+        {
+            try
+            {
+                var hd = RenderPipelineManager.currentPipeline as HDRenderPipeline;
+                if (hd == null) return -1;
+                if (s_rtasManager == null) s_rtasManager = typeof(HDRenderPipeline).GetField("m_RTASManager", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var mgr = s_rtasManager?.GetValue(hd);
+                if (mgr == null) return -1;
+                if (s_rtasField == null) s_rtasField = mgr.GetType().GetField("rtas");
+                var rtas = s_rtasField?.GetValue(mgr) as RayTracingAccelerationStructure;
+                return rtas != null ? (long)rtas.GetInstanceCount() : -1;
+            }
+            catch (Exception) { return -1; }
         }
 
         // ------------------------------------------------------------------ graphics card time of each pass
@@ -97,10 +135,13 @@ namespace LR2.World
             var t = new FrameTiming[1];
             double frameMs = 0, gpuMs = 0; int gpuCount = 0;
             double mainMs = 0, renderMs = 0, waitMs = 0;
+            long rtMin = long.MaxValue, rtMax = -1, rtSum = 0; int rtCount = 0;
             for (int f = 0; f < frames; f++)
             {
                 yield return null;
                 frameMs += Time.unscaledDeltaTime * 1000.0;
+                long rtNow = RtasInstances();
+                if (rtNow >= 0) { rtMin = Math.Min(rtMin, rtNow); rtMax = Math.Max(rtMax, rtNow); rtSum += rtNow; rtCount++; }
                 FrameTimingManager.CaptureFrameTimings();
                 if (FrameTimingManager.GetLatestTimings(1, t) > 0 && t[0].gpuFrameTime > 0.01) { gpuMs += t[0].gpuFrameTime; mainMs += t[0].cpuMainThreadFrameTime; renderMs += t[0].cpuRenderThreadFrameTime; waitMs += t[0].cpuMainThreadPresentWaitTime; gpuCount++; }
                 for (int i = 0; i < rec.Count; i++)
@@ -114,6 +155,7 @@ namespace LR2.World
             order.Sort((a, b) => sum[b].CompareTo(sum[a]));
             var sb = new StringBuilder();
             sb.AppendLine(FormattableString.Invariant($"{SceneManager.GetActiveScene().name} {Screen.width}x{Screen.height} {UpscalerBackend.ActiveUpscalerLabel()} | {LR2RayTracingController.LastState}"));
+            sb.AppendLine(rtCount > 0 ? FormattableString.Invariant($"ray tracing scene: {rtSum / (double)rtCount:0} objects on average (fewest {rtMin}, most {rtMax})") : "ray tracing scene: not readable");
             sb.AppendLine(FormattableString.Invariant($"frames {frames} frame {frameMs / frames:0.00} ms, graphics card {(gpuCount > 0 ? gpuMs / gpuCount : 0):0.00} ms, main thread {mainMs / Math.Max(1, gpuCount):0.00}, render thread {renderMs / Math.Max(1, gpuCount):0.00}, waiting {waitMs / Math.Max(1, gpuCount):0.00} (parents include their children)"));
             foreach (int i in order) sb.AppendLine(FormattableString.Invariant($"{sum[i] / frames,8:0.000} ms  cpu {cpu[i] / frames,7:0.000}  {names[i]}"));
             File.WriteAllText(Path.Combine(_out, "gpu_passes.txt"), sb.ToString());
@@ -130,12 +172,23 @@ namespace LR2.World
             {
                 var d = ProfilerRecorderHandle.GetDescription(h);
                 if (d.UnitType != ProfilerMarkerDataUnit.TimeNanoseconds || (d.Flags & MarkerFlags.Counter) != 0 || rec.Count >= 2500) continue;
-                var r = new ProfilerRecorder(h, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.CollectOnlyOnCurrentThread);
+                // 12-17: StartImmediately was missing, so no recorder ever ran and the list came out empty (runs of 12-16)
+                var r = new ProfilerRecorder(h, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.CollectOnlyOnCurrentThread
+                    | ProfilerRecorderOptions.StartImmediately);
                 names.Add(d.Name);
                 rec.Add(r);
             }
             for (int i = 0; i < 8; i++) yield return null;
-            const int frames = 120;
+            // B283: -lr2SpikeFrames N watches N frames (default 120) and writes the ten largest markers of every frame whose main thread
+            // took longer than -lr2SpikeMs (default 20) to spikes.txt, so that the cause of the slow frames can be read off
+            int frames = Mathf.Max(30, (int)Number("-lr2SpikeFrames", 120f));
+            float spikeMs = Number("-lr2SpikeMs", 20f);
+            var spikes = new StringBuilder();
+            int spikeCount = 0;
+            var now = new double[rec.Count];
+            var top = new List<int>();
+            float started = Time.realtimeSinceStartup;
+            int loop = names.IndexOf("PlayerLoop");
             var sum = new double[rec.Count];
             var hits = new long[rec.Count];
             double main = 0, render = 0, present = 0, gpu = 0, frame = 0; int timed = 0;
@@ -144,16 +197,31 @@ namespace LR2.World
             {
                 yield return null;
                 FrameTimingManager.CaptureFrameTimings();
-                if (FrameTimingManager.GetLatestTimings(1, t) > 0)
+                bool got = FrameTimingManager.GetLatestTimings(1, t) > 0;
+                if (got)
                 {
                     main += t[0].cpuMainThreadFrameTime; render += t[0].cpuRenderThreadFrameTime; present += t[0].cpuMainThreadPresentWaitTime;
                     gpu += t[0].gpuFrameTime; frame += t[0].cpuFrameTime; timed++;
                 }
                 for (int i = 0; i < rec.Count; i++)
                 {
+                    now[i] = 0;
                     if (!rec[i].Valid || rec[i].Count == 0) continue;
                     var s = rec[i].GetSample(rec[i].Count - 1);
-                    sum[i] += s.Value / 1e6; hits[i] += s.Count;
+                    now[i] = s.Value / 1e6;
+                    sum[i] += now[i]; hits[i] += s.Count;
+                }
+                // the frame timings come a few frames late; the PlayerLoop marker belongs to the same frame as the other markers
+                double mainNow = loop >= 0 && now[loop] > 0 ? now[loop] : (got ? t[0].cpuMainThreadFrameTime : 0);
+                if (mainNow > spikeMs && spikeCount < 400)
+                {
+                    spikeCount++;
+                    top.Clear();
+                    for (int i = 0; i < rec.Count; i++) if (now[i] > 0.3) top.Add(i);
+                    top.Sort((a, b) => now[b].CompareTo(now[a]));
+                    spikes.Append(FormattableString.Invariant($"{Time.realtimeSinceStartup - started,7:0.00} s  frame {f,5}  main {mainNow,6:0.0} ms  gpu {t[0].gpuFrameTime,5:0.0} ms |"));
+                    for (int k = 0; k < top.Count && k < 10; k++) spikes.Append(FormattableString.Invariant($" {names[top[k]]} {now[top[k]]:0.0};"));
+                    spikes.AppendLine();
                 }
             }
             var order = new List<int>();
@@ -165,6 +233,7 @@ namespace LR2.World
             sb.AppendLine("main thread markers (parents include their children):");
             foreach (int i in order) if (sum[i] / frames > 0.01) sb.AppendLine(FormattableString.Invariant($"{sum[i] / frames,8:0.000} ms  x{hits[i] / (double)frames,6:0.0}  {names[i]}"));
             File.WriteAllText(Path.Combine(_out, "cpu_markers.txt"), sb.ToString());
+            File.WriteAllText(Path.Combine(_out, "spikes.txt"), FormattableString.Invariant($"{spikeCount} frames of {frames} over {spikeMs:0} ms on the main thread (ten largest markers of each, ms; parents include their children){System.Environment.NewLine}") + spikes);
             Debug.Log("[LR2] CPU MARKERS written");
         }
 
