@@ -37,6 +37,14 @@ MonoBehaviour:
   ornamentTagMat: {fileID: 2100000, guid: 768f8ff1f6504734cb17f889831eca63, type: 2}
   lightningScorch: {fileID: 2100000, guid: e88cd87d6210c0541be5b33d963bad55, type: 2}
   lightningGlow: {fileID: 2100000, guid: 2e1dbad1420e13b448d285c98ed0b26f, type: 2}
+  blastScorch: {fileID: 2100000, guid: 1847c34ea3b78e84e892d1711cecd64a, type: 2}
+  fuelScorch: {fileID: 2100000, guid: a6d79a681f8c032418874a7e0b075ba6, type: 2}
+  blastCrater: {fileID: 2100000, guid: 81e6f87f024c7494abed2d77a5d64661, type: 2}
+  blastCraterSoil: {fileID: 2100000, guid: 48bef7985bc34d6409638a967b512a18, type: 2}
+  clothFlag: {fileID: 2100000, guid: 96d557d18d8b46e4da317d53663ff80a, type: 2}
+  clothCanvas: {fileID: 2100000, guid: 5acd88adec0376f44b8c67ec1bc270d2, type: 2}
+  clothTarp: {fileID: 2100000, guid: e90afaba5f844ef498649a64d57c8e2b, type: 2}
+  clothSheet: {fileID: 2100000, guid: abb51b5817cdc35459a00958b0816ea6, type: 2}
   scopeGlass: {fileID: 2100000, guid: 9d2124ba524f7c445a27464f1cebb955, type: 2}
   sightMirror: {fileID: 2100000, guid: 927b66216ec288f4ebb0cf9f1c26e1bc, type: 2}
   suppressorSteel: {fileID: 2100000, guid: 8f67532a1f2e17e4da7960083738739a, type: 2}

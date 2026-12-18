@@ -45,6 +45,7 @@ namespace LR2.World
             _restPos = transform.localPosition;
             _restRot = transform.localRotation;
             _renderers = GetComponentsInChildren<Renderer>(true);
+            LR2BreakSounds.Warm(surface);   // B220: the break sound is made before the first prop of its kind breaks
         }
 
         private void Update()
@@ -131,6 +132,8 @@ namespace LR2.World
             ImpactSystem.ClearDecalsUnder(transform, b);
             ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, surface, true, null, false);
             SpawnDebrisChunks(b, info.direction, chunkMat);
+            LR2BreakSounds.Play(surface, center, b.size, explosive);   // B220: the pane breaking, a crate splitting, a drum's hull landing
+            LR2RainImpacts.Invalidate(b);   // B306: the ground under it gets rain splashes again
 
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
             if (explosive) TriggerExplosion(center, info);
@@ -170,7 +173,8 @@ namespace LR2.World
             return null;
         }
 
-        private const int MaxPooledChunks = 48;
+        private const int MaxPooledChunksOld = 48, MaxPooledChunksV2 = 96;
+        private static int MaxPooledChunks => LR2BreakHull.Enabled ? MaxPooledChunksV2 : MaxPooledChunksOld;
 
         private struct DebrisSlot
         {
@@ -179,6 +183,8 @@ namespace LR2.World
             public Rigidbody rb;
             public float expireAt;
             public bool active;
+            public Vector3 scale;
+            public bool shrink;
         }
 
         private sealed class DebrisPoolRunner : MonoBehaviour
@@ -186,13 +192,14 @@ namespace LR2.World
             private void Update() => TickDebrisPool();
         }
 
-        private static readonly List<DebrisSlot> DebrisPool = new List<DebrisSlot>(MaxPooledChunks);
+        private static readonly List<DebrisSlot> DebrisPool = new List<DebrisSlot>(MaxPooledChunksV2);
         private static Transform _debrisRoot;
         private static Material _defaultChunkMat;
         private static int _nextChunk;
 
         private void SpawnDebrisChunks(Bounds b, Vector3 impulseDir, Material mat)
         {
+            if (LR2BreakHull.Enabled && SpawnPieces(b, impulseDir, mat)) return;
             int count = surface == SurfaceType.Glass ? 6 : 5;
             Vector3 dir = impulseDir.sqrMagnitude > 0.001f ? impulseDir.normalized : Vector3.forward;
             Vector3 chunkBase = new Vector3(
@@ -254,8 +261,82 @@ namespace LR2.World
 
                 slot.expireAt = Time.time + 4.2f;
                 slot.active = true;
+                slot.shrink = false;
                 DebrisPool[slotIndex] = slot;
             }
+        }
+
+        /// <summary>
+        /// B220: pieces that fit the material. Wood splits into planks and splinters, glass into thin shards that fly out of the
+        /// pane along the shot, a drum tears into pieces of sheet and leaves its crushed hull (<see cref="LR2BreakHull"/>),
+        /// plastic into light pieces. Sizes in metres, not scaled from the prop, so a big crate gives longer planks but not
+        /// fat ones. They shrink away over their last half second. False for anything else (the old chunks).
+        /// </summary>
+        private bool SpawnPieces(Bounds b, Vector3 impulseDir, Material mat)
+        {
+            Vector3 dir = impulseDir.sqrMagnitude > 0.001f ? impulseDir.normalized : Vector3.forward;
+            float span = Mathf.Max(b.size.x, b.size.z);
+            switch (surface)
+            {
+                case SurfaceType.Wood:
+                    for (int i = 0; i < 6; i++)
+                        Piece(b, 0.45f, mat, new Vector3(Mathf.Clamp(span * Random.Range(0.45f, 0.85f), 0.25f, 1.0f), Random.Range(0.018f, 0.03f), Random.Range(0.07f, 0.14f)),
+                              dir * Random.Range(1.5f, 4f) + Vector3.up * Random.Range(2f, 4.5f) + Random.insideUnitSphere * 1.8f, 6f, 0.6f, 9f);
+                    for (int i = 0; i < 9; i++)
+                        Piece(b, 0.4f, mat, new Vector3(Random.Range(0.08f, 0.25f), Random.Range(0.008f, 0.015f), Random.Range(0.015f, 0.035f)),
+                              dir * Random.Range(2.5f, 6f) + Vector3.up * Random.Range(2f, 5f) + Random.insideUnitSphere * 3f, 20f, 0.03f, 6f);
+                    return true;
+                case SurfaceType.Glass:
+                    for (int i = 0; i < 16; i++)
+                        Piece(b, 0.5f, mat, new Vector3(Random.Range(0.04f, 0.16f), 0.006f, Random.Range(0.04f, 0.14f)),
+                              dir * Random.Range(1f, 3.5f) + Vector3.up * Random.Range(0.5f, 2.5f) + Random.insideUnitSphere * 1.5f, 15f, 0.02f, 6f);
+                    return true;
+                case SurfaceType.Metal:
+                {
+                    // a drum or cylinder leaves its crushed hull; a locker, vent or rack only comes apart in pieces of sheet
+                    // a drum or a gas cylinder of normal size; a 9 m tank that is called a barrel is not one
+                    bool drum = (explosive || IsDrum(name)) && Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) < 1.6f;
+                    int sheets = drum ? 5 : 7;
+                    float up = drum ? 5f : 2f, upMax = drum ? 9f : 4.5f;
+                    for (int i = 0; i < sheets; i++)
+                        Piece(b, 0.35f, mat, new Vector3(Random.Range(0.18f, 0.4f), 0.01f, Random.Range(0.12f, 0.3f)),
+                              dir * (drum ? 0f : Random.Range(1.5f, 3.5f)) + Vector3.up * Random.Range(up, upMax) + Random.insideUnitSphere * (drum ? 5f : 2.5f), 14f, 0.4f, 10f);
+                    if (drum) LR2BreakHull.Leave(gameObject, explosive, dir);
+                    return true;
+                }
+                case SurfaceType.Plastic:
+                    for (int i = 0; i < 7; i++)
+                        Piece(b, 0.4f, mat, new Vector3(Random.Range(0.06f, 0.2f), Random.Range(0.02f, 0.06f), Random.Range(0.05f, 0.16f)),
+                              dir * Random.Range(2f, 4.5f) + Vector3.up * Random.Range(1.5f, 4f) + Random.insideUnitSphere * 2f, 12f, 0.15f, 6f);
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsDrum(string propName)
+        {
+            string n = propName.ToLowerInvariant();
+            return n.Contains("barrel") || n.Contains("drum") || n.Contains("gascyl") || n.Contains("fuel");
+        }
+
+        private static void Piece(Bounds b, float spread, Material mat, Vector3 size, Vector3 velocity, float spin, float mass, float life)
+        {
+            int slotIndex = AcquireDebrisSlot();
+            var slot = DebrisPool[slotIndex];
+            var chunk = slot.go;
+            chunk.transform.position = b.center + Vector3.Scale(b.extents, new Vector3(Random.Range(-spread, spread), Random.Range(-spread, spread), Random.Range(-spread, spread)));
+            chunk.transform.rotation = Random.rotation;
+            chunk.transform.localScale = size;
+            if (slot.renderer != null) slot.renderer.sharedMaterial = mat != null ? mat : _defaultChunkMat;
+            chunk.SetActive(true);
+            slot.rb.mass = mass;
+            slot.rb.linearVelocity = velocity;
+            slot.rb.angularVelocity = Random.insideUnitSphere * spin;
+            slot.expireAt = Time.time + life * Random.Range(0.85f, 1.15f);
+            slot.active = true;
+            slot.scale = size;
+            slot.shrink = true;
+            DebrisPool[slotIndex] = slot;
         }
 
         private static int AcquireDebrisSlot()
@@ -311,6 +392,8 @@ namespace LR2.World
                     DebrisPool[i] = slot;
                     continue;
                 }
+                if (slot.shrink && now < slot.expireAt && now > slot.expireAt - 0.5f)
+                    slot.go.transform.localScale = slot.scale * Mathf.Max(0.05f, (slot.expireAt - now) / 0.5f);
                 if (now >= slot.expireAt)
                 {
                     if (slot.rb != null)
@@ -336,6 +419,7 @@ namespace LR2.World
 
         private void TriggerExplosion(Vector3 center, DamageInfo triggerInfo)
         {
+            WallBreach.OnBlast(center, 0.8f);   // B329: a burning drum opens the building wall beside it
             // B112: the Particle Pack fireball (sized to the blast) and a light pulse; the old effect only without the pack
             var fxLib = LR2FxLibrary.Instance;
             // B296: in live play a ball of flame that rolls up and turns into black smoke (LR2Blast); automated runs as before

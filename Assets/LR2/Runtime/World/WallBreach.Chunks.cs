@@ -1,0 +1,566 @@
+using System.Collections.Generic;
+using LR2.AI;
+using LR2.Combat;
+using LR2.Core;
+using LR2.FX;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace LR2.World
+{
+    /// <summary>
+    /// B329, second step (user 12-18 17:15: "the holes are awesome, but the broken wall after is too clean.... make it randomly rough,
+    /// or fully modular, (where they shoot)"): a building's wall is made of irregular chunks, and it breaks along them.
+    ///
+    /// The first step let everything over a hole fall as one slab cut along the hole's two outermost columns, so the wall that stayed
+    /// had two straight edges from the hole to the roof, and the slab turned into plain blocks. Now each wall has a map of chunks:
+    /// every 5 cm cell belongs to the nearest of a set of scattered points (blocks of about 42 by 32 cm in masonry laid like a bond,
+    /// boards of 22 cm in wood, sheets of 70 by 90 cm in metal), with the borders pushed about by noise so no two are alike.
+    /// <list type="bullet">
+    /// <item>What hangs too far still comes down, but whole chunks at a time: a chunk that is mostly over the hole goes with it (and
+    /// bites into the wall beside it), a chunk that is mostly held stays and sticks out as a tooth. The edge left behind follows the
+    /// chunks, is nibbled once more, and in masonry a few bent bars stay in it.</item>
+    /// <item>The falling part is not one slab: it leaves in several pieces that tip at their own speed, and each piece breaks into
+    /// its chunks where it lands. The chunks keep the wall's own faces and lie where they fell.</item>
+    /// <item>Where they shoot: every hit counts for the chunk it lands in. A chunk at a free edge (a hole, an opening) that has
+    /// taken enough hits breaks off and falls to the far side, so a hole and an opening are widened piece by piece.</item>
+    /// </list>
+    /// The idea of bonded chunks that leave as islands follows NVIDIA Blast (support graph, BSD-3) and the Voronoi fracture common in
+    /// games; no code of either. <c>-lr2NoWallChunks</c> goes back to the single slab.
+    /// </summary>
+    public sealed partial class CellWall
+    {
+        public static bool ChunksOn => CollapseOn && !LR2RunFlags.HasFlag("-lr2NoWallChunks");
+        public static int ChunksKnocked { get; private set; }
+
+        private const int MaxFragments = 48, MaxPieces = 12;
+        private ushort[] _chunk;
+        private int[] _chunkSolid;
+        private ushort[] _chunkHits;
+        private int _gx, _gy, _chunkSeed;
+        private float _sx, _sy;
+        private bool[] _only;
+        private readonly Dictionary<int, int> _groupShare = new Dictionary<int, int>();
+        private readonly HashSet<int> _take = new HashSet<int>();
+        private readonly Dictionary<int, List<int>> _fragCells = new Dictionary<int, List<int>>();
+        private readonly Dictionary<int, FallingPiece> _pieces = new Dictionary<int, FallingPiece>();
+        private readonly List<(GameObject bar, int cell)> _stubs = new List<(GameObject, int)>();
+        private static readonly Stack<List<int>> s_lists = new Stack<List<int>>();
+
+        private sealed class FallingPiece
+        {
+            public GameObject go;
+            public float area, uSum, vSum;
+            public int cells, fragments;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetChunks() { ChunksKnocked = 0; s_lists.Clear(); }
+
+        // ------------------------------------------------------------------------------------------------ the chunk map
+
+        /// <summary>Gives every cell its chunk: the nearest of the scattered points, with the borders pushed about by noise.</summary>
+        private void EnsureChunks()
+        {
+            if (_chunk != null) return;
+            bool wood = _surface == SurfaceType.Wood || _surface == SurfaceType.Plastic, metal = _surface == SurfaceType.Metal;
+            float wantX = wood ? 0.22f : metal ? 0.70f : 0.42f, wantY = wood ? 1.10f : metal ? 0.90f : 0.32f;
+            _gx = Mathf.Clamp(Mathf.RoundToInt(_len / wantX), 1, 250);
+            _gy = Mathf.Clamp(Mathf.RoundToInt(_height / wantY), 1, 250);
+            _sx = _len / _gx;
+            _sy = _height / _gy;
+            Vector3 at = transform.position;
+            _chunkSeed = WallBreach.StableHash(name) ^ (Mathf.RoundToInt(at.x * 10f) * 73856093) ^ (Mathf.RoundToInt(at.z * 10f) * 19349663);
+            float jx = wood ? 0.10f : 0.30f, jy = wood ? 0.38f : 0.28f;
+            var site = new Vector2[_gx * _gy];
+            for (int b = 0; b < _gy; b++)
+                for (int a = 0; a < _gx; a++)
+                {
+                    // every second course half a block along, as bricks and blocks are laid
+                    float bond = (b & 1) == 1 ? 0.5f : 0f;
+                    site[b * _gx + a] = new Vector2((a + bond + 0.5f + (Hash01(a, b, _chunkSeed) - 0.5f) * 2f * jx) * _sx,
+                                                    (b + 0.5f + (Hash01(a, b, _chunkSeed + 17) - 0.5f) * 2f * jy) * _sy);
+                }
+            int n = _nu * _nv;
+            _chunk = new ushort[n];
+            _chunkSolid = new int[_gx * _gy];
+            _chunkHits = new ushort[_gx * _gy];
+            float seedF = (_chunkSeed & 1023) * 0.37f;
+            float warp = wood ? 0.02f : 0.07f;
+            for (int j = 0; j < _nv; j++)
+                for (int i = 0; i < _nu; i++)
+                {
+                    float x = (i + 0.5f) * _cu, y = (j + 0.5f) * _cv;
+                    // the border wanders (noise of about 25 cm) and frays (a third of a cell)
+                    float qx = x + (Mathf.PerlinNoise(x * 4f + seedF, y * 4f + 3.1f) - 0.5f) * 2f * warp + (Hash01(i, j, _chunkSeed) - 0.5f) * 0.35f * _cu;
+                    float qy = y + (Mathf.PerlinNoise(x * 4f + 9.7f, y * 4f + seedF) - 0.5f) * 2f * warp;
+                    int b0 = Mathf.Clamp(Mathf.FloorToInt(qy / _sy), 0, _gy - 1);
+                    int best = 0;
+                    float bestD = float.MaxValue;
+                    for (int b = Mathf.Max(0, b0 - 1); b <= Mathf.Min(_gy - 1, b0 + 1); b++)
+                    {
+                        int a0 = Mathf.FloorToInt(qx / _sx - ((b & 1) == 1 ? 0.5f : 0f));
+                        for (int a = a0 - 1; a <= a0 + 1; a++)
+                        {
+                            if (a < 0 || a >= _gx) continue;
+                            Vector2 s = site[b * _gx + a];
+                            float dx = (qx - s.x) / _sx, dy = (qy - s.y) / _sy;
+                            float d = dx * dx + dy * dy;
+                            if (d < bestD) { bestD = d; best = b * _gx + a; }
+                        }
+                    }
+                    int k = j * _nu + i;
+                    _chunk[k] = (ushort)best;
+                    if (_solid[k]) _chunkSolid[best]++;
+                }
+        }
+
+        /// <summary>Hits a chunk at a free edge takes before it breaks off.</summary>
+        private int ChunkHitsToBreak()
+        {
+            switch (_surface)
+            {
+                case SurfaceType.Wood: return 3;
+                case SurfaceType.Plastic: return 3;
+                case SurfaceType.Metal: return Mathf.RoundToInt(7f + 12f * _thick);
+                default: return Mathf.RoundToInt(6f + 14f * _thick);
+            }
+        }
+
+        /// <summary>The cells a chunk can reach (its point and those around it), clamped to the wall.</summary>
+        private void ChunkRange(int c, out int i0, out int i1, out int j0, out int j1)
+        {
+            int a = c % _gx, b = c / _gx;
+            i0 = Mathf.Max(0, Mathf.FloorToInt((a - 1.3f) * _sx / _cu));
+            i1 = Mathf.Min(_nu - 1, Mathf.CeilToInt((a + 2.8f) * _sx / _cu));
+            j0 = Mathf.Max(0, Mathf.FloorToInt((b - 1.3f) * _sy / _cv));
+            j1 = Mathf.Min(_nv - 1, Mathf.CeilToInt((b + 2.3f) * _sy / _cv));
+        }
+
+        // ------------------------------------------------------------------------------------------------ where they shoot
+
+        /// <summary>
+        /// A round landed at <paramref name="p"/>: it counts for the chunk there, and a chunk at a free edge that has taken enough
+        /// breaks off and falls to the far side. True when a chunk left the wall.
+        /// </summary>
+        private bool ChunkHit(Vector2 p, Vector3 dir)
+        {
+            EnsureChunks();
+            int i = Mathf.Clamp(Mathf.FloorToInt(p.x / _cu), 0, _nu - 1), j = Mathf.Clamp(Mathf.FloorToInt(p.y / _cv), 0, _nv - 1);
+            int k = j * _nu + i;
+            if (!_solid[k])
+            {
+                // a hit on the side of a hole lands in the empty cell next to the wall it struck
+                if (i > 0 && _solid[k - 1]) k--;
+                else if (i < _nu - 1 && _solid[k + 1]) k++;
+                else if (j > 0 && _solid[k - _nu]) k -= _nu;
+                else if (j < _nv - 1 && _solid[k + _nu]) k += _nu;
+                else return false;
+            }
+            int c = _chunk[k];
+            int need = ChunkHitsToBreak();
+            if (_chunkHits[c] < ushort.MaxValue) _chunkHits[c]++;
+            if (_chunkHits[c] < need) return false;
+
+            // free edge: the part of the chunk's border that faces air the fire made; a chunk held all round stays (holes are for that)
+            ChunkRange(c, out int i0, out int i1, out int j0, out int j1);
+            int border = 0, free = 0;
+            var cells = Borrow();
+            for (int y = j0; y <= j1; y++)
+                for (int x = i0; x <= i1; x++)
+                {
+                    int q = y * _nu + x;
+                    if (!_solid[q] || _chunk[q] != c) continue;
+                    cells.Add(q);
+                    bool edge = false, open = false;
+                    if (x > 0) Side(q - 1, c, ref edge, ref open);
+                    if (x < _nu - 1) Side(q + 1, c, ref edge, ref open);
+                    if (y > 0) Side(q - _nu, c, ref edge, ref open);
+                    if (y < _nv - 1) Side(q + _nu, c, ref edge, ref open);
+                    if (edge) border++;
+                    if (open) free++;
+                }
+            if (cells.Count == 0 || free < 3 || free < 0.18f * border)
+            {
+                // held all round: half the count stays, so a chunk laid bare later still needs hits of its own
+                _chunkHits[c] = (ushort)(need / 2);
+                Return(cells);
+                return false;
+            }
+
+            _chunkHits[c] = 0;
+            _groupShare.Clear();
+            Vector3 push = dir.sqrMagnitude > 1e-6f ? dir.normalized : -WorldAxisT;
+            // through the wall, away from the shooter
+            Vector3 through = Vector3.Dot(push, WorldAxisT) >= 0f ? WorldAxisT : -WorldAxisT;
+            float cu = 0f, cv = 0f;
+            foreach (int q in cells) { cu += (q % _nu + 0.5f) * _cu; cv += (q / _nu + 0.5f) * _cv; }
+            Vector3 centre = PlaneToWorld(cu / cells.Count, cv / cells.Count, 0f);
+            var piece = NewPiece();
+            bool solidPiece = AddFragment(piece, cells);
+            foreach (int q in cells) SetEmpty(q % _nu, q / _nu);
+            // the wall's collider takes the new shape before the piece gets its body, or the piece starts inside the wall and is thrown out
+            RebuildDirty();
+            // what is left of a chunk the holes ate is a crumb: it goes as dust
+            if (solidPiece)
+                Launch(piece, through * Random.Range(0.9f, 1.6f) + Vector3.down * 0.3f + WorldAxisL * Random.Range(-0.3f, 0.3f),
+                       Vector3.Cross(Vector3.up, through) * Random.Range(1.5f, 4f) + Random.insideUnitSphere * 1.5f, 0.35f);
+            else Destroy(piece.go);
+            Return(cells);
+            ImpactSystem.SpawnBulletImpact(centre + through * (_thick * 0.5f), through, push, _surface, true, null, false);
+            LR2BreakSounds.ChunkOff(centre, _surface);
+            ImpactSystem.ClearDecalsNear(centre, Mathf.Max(_sx, _sy), WorldAxisT, _thick * 0.5f + 0.25f);
+            ChunksKnocked++;
+            PruneStubs();
+            return true;
+        }
+
+        private void Side(int q, int c, ref bool edge, ref bool open)
+        {
+            if (!_solid[q]) { edge = true; open = true; }
+            else if (_chunk[q] != c) edge = true;
+        }
+
+        private static List<int> Borrow() => s_lists.Count > 0 ? s_lists.Pop() : new List<int>(256);
+        private static void Return(List<int> l) { l.Clear(); if (s_lists.Count < 64) s_lists.Push(l); }
+
+        // ------------------------------------------------------------------------------------------------ what falls, in chunks
+
+        /// <summary>
+        /// The hanging group comes down along the chunks: a chunk that is mostly in the group goes whole, a chunk that is mostly
+        /// held stays whole. False when no chunk qualifies (a thin sliver): the caller lets the cells fall as they are.
+        /// </summary>
+        private bool FallInChunks(List<int> group)
+        {
+            float started = Time.realtimeSinceStartup;
+            EnsureChunks();
+            _groupShare.Clear();
+            int gi0 = _nu, gi1 = -1, gj0 = _nv, gj1 = -1;
+            foreach (int k in group)
+            {
+                int c = _chunk[k];
+                _groupShare.TryGetValue(c, out int have);
+                _groupShare[c] = have + 1;
+                int i = k % _nu, j = k / _nu;
+                if (i < gi0) gi0 = i;
+                if (i > gi1) gi1 = i;
+                if (j < gj0) gj0 = j;
+                if (j > gj1) gj1 = j;
+            }
+            _take.Clear();
+            foreach (var kv in _groupShare)
+                if (kv.Value >= 0.45f * Mathf.Max(1, _chunkSolid[kv.Key])) _take.Add(kv.Key);
+            if (_take.Count == 0) return false;
+
+            // fewer, bigger fragments for a big fall; the fragments leave in a handful of pieces
+            int f = 0;
+            while ((_take.Count >> (2 * f)) > MaxFragments && f < 3) f++;
+            int oa = Collapses & 1, ob = (Collapses >> 1) & 1;
+            int p = f + 1;
+            var keys = new HashSet<int>();
+            for (; p < 7; p++)
+            {
+                keys.Clear();
+                foreach (int c in _take) keys.Add(Key(c, p, oa, ob));
+                if (keys.Count <= MaxPieces) break;
+            }
+
+            // the cells of the chunks that go: the group's own and what those chunks hold of the standing wall beside it
+            int reachI = Mathf.CeilToInt(4.1f * _sx / _cu), reachJ = Mathf.CeilToInt(2.7f * _sy / _cv);
+            int i0 = Mathf.Max(0, gi0 - reachI), i1 = Mathf.Min(_nu - 1, gi1 + reachI), j0 = Mathf.Max(0, gj0 - reachJ), j1 = Mathf.Min(_nv - 1, gj1 + reachJ);
+            foreach (var l in _fragCells.Values) Return(l);
+            _fragCells.Clear();
+            int total = 0, fi0 = _nu, fi1 = -1, fj0 = _nv, fj1 = -1;
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    int k = j * _nu + i;
+                    if (!_solid[k] || !_take.Contains(_chunk[k])) continue;
+                    int key = Key(_chunk[k], f, oa, ob);
+                    if (!_fragCells.TryGetValue(key, out var list)) { list = Borrow(); _fragCells[key] = list; }
+                    list.Add(k);
+                    total++;
+                    if (i < fi0) fi0 = i;
+                    if (i > fi1) fi1 = i;
+                    if (j < fj0) fj0 = j;
+                    if (j > fj1) fj1 = j;
+                }
+            if (total == 0) return false;
+
+            _pieces.Clear();
+            int fragments = 0;
+            foreach (var kv in _fragCells)
+            {
+                // the fragment's piece: the bigger block of chunks its first chunk lies in
+                int pieceKey = Key(_chunk[kv.Value[0]], p, oa, ob);
+                if (!_pieces.TryGetValue(pieceKey, out var piece)) { piece = NewPiece(); _pieces[pieceKey] = piece; }
+                if (AddFragment(piece, kv.Value)) fragments++;
+            }
+            foreach (var kv in _fragCells) { foreach (int k in kv.Value) SetEmpty(k % _nu, k / _nu); Return(kv.Value); }
+            _fragCells.Clear();
+
+            float u0 = fi0 * _cu, u1 = (fi1 + 1) * _cu, v0 = fj0 * _cv, v1 = (fj1 + 1) * _cv;
+            float area = total * _cu * _cv;
+            Vector3 centre = PlaneToWorld((u0 + u1) * 0.5f, (v0 + v1) * 0.5f, 0f);
+            Vector3 side = Vector3.Dot(_lastShotNormal, WorldAxisT) >= 0f ? WorldAxisT : -WorldAxisT;
+            int live = 0;
+            foreach (var piece in _pieces.Values)
+            {
+                if (piece.fragments == 0) { Destroy(piece.go); continue; }
+                // the higher a piece hangs, the further it tips out before it lands; the lowest ones just drop
+                float high = Mathf.InverseLerp(v0, v1, piece.vSum / piece.cells);
+                Vector3 vel = side * Mathf.Lerp(0.15f, 0.9f, high) * Random.Range(0.7f, 1.3f) + Vector3.down * Random.Range(0.3f, 0.8f) + WorldAxisL * Random.Range(-0.35f, 0.35f);
+                Vector3 spin = Vector3.Cross(Vector3.up, side) * Random.Range(0.3f, 1.5f) * Mathf.Lerp(0.6f, 1.3f, high) + Random.insideUnitSphere * 0.6f;
+                Launch(piece, vel, spin, 1f);
+                live++;
+            }
+            _pieces.Clear();
+
+            SwitchOffCover(centre, Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f);
+            for (int d = 0; d < 5; d++)
+                ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 5f), Mathf.Lerp(v0, v1, Hash01(d, Collapses, _chunkSeed)), 0f), side, Vector3.down, _surface, true, null, false);
+            LR2BreakSounds.Crumble(centre, area, _surface);
+            RoughenEdge(fi0, fi1, fj0, fj1);
+            if (_surface != SurfaceType.Wood && _surface != SurfaceType.Plastic && _surface != SurfaceType.Metal && _thick >= 0.15f) Stubs(fi0, fi1, fj0, fj1, side);
+            Collapses++;
+            LastCollapse = System.FormattableString.Invariant($"{name}: {total} cells in {live} pieces of {fragments} chunks, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, {(Time.realtimeSinceStartup - started) * 1000f:0.0} ms");
+            Debug.Log("[LR2] B329 wall piece falls: " + LastCollapse);
+            return true;
+        }
+
+        /// <summary>The block of 2^shift by 2^shift chunks a chunk lies in (shift 0: the chunk itself).</summary>
+        private int Key(int chunk, int shift, int oa, int ob) => (((chunk % _gx) + oa) >> shift) + 4096 * (((chunk / _gx) + ob) >> shift);
+
+        private FallingPiece NewPiece()
+        {
+            var go = new GameObject("B329 falling wall") { layer = LR2Layers.Debris };
+            go.transform.SetPositionAndRotation(transform.position, transform.rotation);
+            go.transform.localScale = transform.lossyScale;
+            return new FallingPiece { go = go };
+        }
+
+        /// <summary>One fragment of a piece: the wall's own mesher over these cells only, with a box to land on. False for a crumb.</summary>
+        private bool AddFragment(FallingPiece piece, List<int> cells)
+        {
+            if (cells.Count < 6) return false;      // crumbs go as dust
+            if (_only == null || _only.Length != _solid.Length) _only = new bool[_solid.Length];
+            int i0 = _nu, i1 = -1, j0 = _nv, j1 = -1;
+            float uSum = 0f, vSum = 0f;
+            foreach (int k in cells)
+            {
+                _only[k] = true;
+                int i = k % _nu, j = k / _nu;
+                if (i < i0) i0 = i;
+                if (i > i1) i1 = i;
+                if (j < j0) j0 = j;
+                if (j > j1) j1 = j;
+                uSum += (i + 0.5f) * _cu;
+                vSum += (j + 0.5f) * _cv;
+            }
+            var keep = _solid;
+            _solid = _only;
+            Mesh mesh = BuildSegment(i0, i1 + 1);
+            _solid = keep;
+            foreach (int k in cells) _only[k] = false;
+            if (mesh.vertexCount == 0) { Destroy(mesh); return false; }
+            mesh.name = "B329 chunk of " + name;
+
+            var go = new GameObject("B329 wall chunk") { layer = LR2Layers.Debris };
+            go.transform.SetParent(piece.go.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = _orig.sharedMaterials;
+            r.shadowCastingMode = ShadowCastingMode.On;
+            var box = go.AddComponent<BoxCollider>();
+            Vector3 a = Unit(i0 * _cu, j0 * _cv, -_thick * 0.5f), b = Unit((i1 + 1) * _cu, (j1 + 1) * _cv, _thick * 0.5f);
+            box.center = (a + b) * 0.5f;
+            // the cells fill about two thirds of their box: a box that size lands and stacks without holding the others up
+            box.size = new Vector3(Mathf.Abs(b.x - a.x), Mathf.Abs(b.y - a.y), Mathf.Abs(b.z - a.z)) * 0.8f;
+            float area = cells.Count * _cu * _cv;
+            go.AddComponent<LR2WallChunk>().Setup(mesh, Mathf.Clamp(area * _thick * 160f, 2f, 120f));
+            piece.area += area;
+            piece.cells += cells.Count;
+            piece.uSum += uSum;
+            piece.vSum += vSum;
+            piece.fragments++;
+            return true;
+        }
+
+        private void Launch(FallingPiece piece, Vector3 velocity, Vector3 spin, float breakAfter)
+        {
+            var rb = piece.go.AddComponent<Rigidbody>();
+            rb.mass = Mathf.Clamp(piece.area * _thick * 160f, 4f, 400f);
+            rb.maxDepenetrationVelocity = 1.5f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.linearVelocity = velocity;
+            rb.angularVelocity = spin;
+            var fall = piece.go.AddComponent<LR2FallingWall>();
+            fall.Setup(_orig.sharedMaterials[0], _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
+            fall.InChunks(breakAfter);
+        }
+
+        private void SwitchOffCover(Vector3 centre, float reach)
+        {
+            for (int c = CoverPoint.All.Count - 1; c >= 0; c--)
+            {
+                var cp = CoverPoint.All[c];
+                if (cp != null && (cp.transform.position - centre).sqrMagnitude < reach * reach) cp.gameObject.SetActive(false);
+            }
+            ImpactSystem.ClearDecalsNear(centre, reach, WorldAxisT, _thick * 0.5f + 0.25f);
+        }
+
+        // ------------------------------------------------------------------------------------------------ the edge left behind
+
+        /// <summary>Nibbles the wall around what fell: patches of one to three cells break out of the new edge.</summary>
+        private void RoughenEdge(int i0, int i1, int j0, int j1)
+        {
+            int a0 = Mathf.Max(0, i0 - 4), a1 = Mathf.Min(_nu - 1, i1 + 4), b0 = Mathf.Max(0, j0 - 4), b1 = Mathf.Min(_nv - 1, j1 + 4);
+            float s = (Collapses * 31 + (_chunkSeed & 255)) * 0.173f;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var gone = Borrow();
+                for (int j = b0; j <= b1; j++)
+                    for (int i = a0; i <= a1; i++)
+                    {
+                        int k = j * _nu + i;
+                        if (!_solid[k]) continue;
+                        bool rim = (i > 0 && !_solid[k - 1]) || (i < _nu - 1 && !_solid[k + 1]) || (j > 0 && !_solid[k - _nu]) || (j < _nv - 1 && !_solid[k + _nu]);
+                        if (!rim) continue;
+                        // patches: where the noise is high the edge loses a cell, and a second one behind it in the next pass
+                        float nz = Mathf.PerlinNoise(i * 0.31f + s, j * 0.31f + s * 0.7f);
+                        if (nz > (pass == 0 ? 0.56f : 0.68f)) gone.Add(k);
+                    }
+                foreach (int k in gone) SetEmpty(k % _nu, k / _nu);
+                Return(gone);
+            }
+        }
+
+        /// <summary>Bent bars left in the edge of a masonry wall, two to four of them, sticking out into the opening.</summary>
+        private void Stubs(int i0, int i1, int j0, int j1, Vector3 side)
+        {
+            if (!RebarReady()) return;
+            var rnd = new System.Random(_chunkSeed ^ (Collapses * 7919));
+            int want = rnd.Next(2, 5), made = 0;
+            for (int attempt = 0; attempt < 40 && made < want; attempt++)
+            {
+                int j = rnd.Next(Mathf.Max(1, j0), Mathf.Min(_nv - 1, j1) + 1);
+                // from the left or the right edge of the opening
+                bool fromLeft = rnd.Next(2) == 0;
+                int i = fromLeft ? Mathf.Max(0, i0 - 5) : Mathf.Min(_nu - 1, i1 + 5);
+                int step = fromLeft ? 1 : -1, found = -1;
+                for (int n = 0; n < 12; n++, i += step)
+                {
+                    if (i < 0 || i >= _nu) break;
+                    int next = i + step;
+                    if (next < 0 || next >= _nu) break;
+                    if (_solid[j * _nu + i] && !_solid[j * _nu + next]) { found = i; break; }
+                }
+                if (found < 0) continue;
+                float t = F(rnd, -0.22f, 0.22f) * _thick, d = F(rnd, 0.012f, 0.018f);
+                float u = (found + 0.5f) * _cu, v = (j + 0.5f) * _cv, len = F(rnd, 0.14f, 0.38f);
+                Vector3 a = PlaneToWorld(u - step * 0.07f, v, t);
+                Vector3 k = PlaneToWorld(u + step * (0.05f + len * 0.45f), v + F(rnd, -0.03f, 0.03f), t);
+                Vector3 e = k + (WorldAxisL * step * F(rnd, 0.3f, 1f) + Vector3.down * F(rnd, 0.2f, 0.9f) + side * F(rnd, 0.1f, 0.8f)).normalized * len * 0.6f;
+                int cell = j * _nu + found;
+                _stubs.Add((StubBar(a, k, d), cell));
+                _stubs.Add((StubBar(k, e, d), cell));
+                made++;
+            }
+        }
+
+        private static bool RebarReady()
+        {
+            if (s_cylinder == null)
+            {
+                var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                s_cylinder = tmp.GetComponent<MeshFilter>().sharedMesh;
+                Destroy(tmp);
+            }
+            if (s_rebar == null)
+            {
+                var sh = Shader.Find("HDRP/Lit");
+                if (sh == null) return false;
+                s_rebar = new Material(sh) { name = "M_LR2_B324_Rebar", hideFlags = HideFlags.DontSave };
+                s_rebar.SetColor("_BaseColor", new Color(0.34f, 0.18f, 0.10f));
+                s_rebar.SetFloat("_Metallic", 0.3f);
+                s_rebar.SetFloat("_Smoothness", 0.22f);
+            }
+            return true;
+        }
+
+        private GameObject StubBar(Vector3 a, Vector3 b, float d)
+        {
+            Vector3 dv = b - a;
+            var go = new GameObject("B329 rebar") { layer = LR2Layers.Debris };
+            go.transform.SetParent(transform.parent, true);
+            go.transform.SetPositionAndRotation((a + b) * 0.5f, Quaternion.FromToRotation(Vector3.up, dv.sqrMagnitude > 1e-8f ? dv.normalized : Vector3.up));
+            go.transform.localScale = new Vector3(d, Mathf.Max(0.005f, dv.magnitude * 0.5f), d);
+            go.AddComponent<MeshFilter>().sharedMesh = s_cylinder;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = s_rebar;
+            r.shadowCastingMode = ShadowCastingMode.On;
+            return go;
+        }
+
+        /// <summary>A bar goes when the wall it stuck in is gone.</summary>
+        private void PruneStubs()
+        {
+            for (int n = _stubs.Count - 1; n >= 0; n--)
+            {
+                var (bar, cell) = _stubs[n];
+                if (bar != null && _solid[cell]) continue;
+                if (bar != null) Destroy(bar);
+                _stubs.RemoveAt(n);
+            }
+        }
+
+        private void DestroyStubs()
+        {
+            foreach (var (bar, _) in _stubs) if (bar != null) Destroy(bar);
+            _stubs.Clear();
+        }
+    }
+
+    /// <summary>
+    /// B329: one chunk of a building's wall. It rides down inside its piece and gets its own body when the piece breaks; it lies
+    /// where it lands. It keeps its body, asleep: when an older chunk under it is cleared away it wakes and settles again.
+    /// </summary>
+    public sealed class LR2WallChunk : MonoBehaviour
+    {
+        private Mesh _mesh;
+        private Rigidbody _body;
+        private float _mass, _since;
+
+        public void Setup(Mesh mesh, float mass) { _mesh = mesh; _mass = mass; enabled = false; }
+
+        /// <summary>The piece broke: the chunk goes on alone.</summary>
+        public void Release(Vector3 velocity, Vector3 spin)
+        {
+            transform.SetParent(null, true);
+            _body = gameObject.AddComponent<Rigidbody>();
+            _body.mass = _mass;
+            _body.maxDepenetrationVelocity = 1.2f;
+            _body.linearVelocity = velocity;
+            _body.angularVelocity = spin;
+            _since = Time.time;
+            enabled = true;
+        }
+
+        private void Update()
+        {
+            if (_body == null) { enabled = false; return; }
+            float age = Time.time - _since;
+            if ((age > 3f && _body.IsSleeping()) || age > 25f)
+            {
+                // at rest: the rain learns its place; a body asleep costs nothing
+                enabled = false;
+                LR2RainImpacts.Invalidate(GetComponent<Renderer>().bounds);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_mesh != null) Destroy(_mesh);
+        }
+    }
+}

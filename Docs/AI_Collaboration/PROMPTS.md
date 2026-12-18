@@ -4155,3 +4155,117 @@ Extracted from the same session log as the section above, including the messages
 **12:19**
 
 > Put railings before the water in saltworks
+
+(15:23 to 15:34: times estimated to within about 2 minutes from the order of the messages and the build log; the messages carried no clock.)
+
+**15:23**
+
+> What 47%???
+>
+> I didn't understand
+
+**15:24**
+
+> Keep writing toward 90%. How did it get worse? Needs a better model?
+
+**15:29**
+
+> The grenade should throw up some debris and put a suitable hole in the ground
+
+**15:31**
+
+> Glass breaking sound needs to be added in saltworks and proving ground
+
+**15:34**
+
+> I need cloth wind simulation. Also did u redo the rain? Send me screenshots
+
+**16:05**
+
+> The rain droplets need to react like this with the ground. So needs more work.
+
+(with a photo of heavy rain on paving: crown splashes on every drop, bouncing droplets and a low mist of spray over the wet ground)
+
+**16:06**
+
+> https://github.com/toadstorm/RainyGlassShader
+
+**16:07**
+
+> https://github.com/marcgpuig/EasyRain
+
+**16:08**
+
+> Or find better than these, or make ones better than these
+
+**16:08**
+
+> These are just bare minimum examples of what i want.
+
+(16:06 to 16:08: sent while Claude was working; times estimated to within about 2 minutes.)
+
+**16:11**
+
+> https://youtu.be/wFGEMfyAQtI?is=4NzvqGJ-K6AJPo7h
+>
+> The buildings shoudl cave, collapse and whatnot. With enough bullets in the right places. Like firstly it will create holes, then start collapsing. Just like real life
+
+**17:11**
+
+> add more of these breakable walls tastefully and tactfully in all of the maps. or add this level of modularity to all objects.
+
+(sent while Claude was working, with the picture sheet of the hud64 Deadsector wall collapse open in the editor)
+
+**17:15**
+
+> the holes are awesome, but the broken wall after is too clean.... make it randomly rough, or fully modular, (where they shoot) do this with fable and lmk when done
+
+(sent while Claude was working)
+
+**17:17**
+
+> have 1 seperate grenade recharge station in the map. change the map icon,m overhaul the map and detection system. the map is rarely used in this game. take the best stuff of cod and best of bf6
+
+(sent while Claude was working)
+
+**17:19**
+
+> im testing now
+
+(sent while Claude was working; builds and picture runs held until the game was closed)
+
+**17:30**
+
+> game was running fine suddenly dropped to 1fps.
+
+(sent while Claude was working; the cause was Claude's own background text scorers on the graphics card, about 5 GB of 10 GB, stopped at 17:36)
+
+**17:31**
+
+> i closed it
+
+(the game)
+
+**17:33**
+
+> dont use it user diff one that has minimal fps impact
+
+(about the text scorer: it now runs on the processor only)
+
+**17:35**
+
+> let me know when they end
+
+(the background jobs)
+
+**17:37**
+
+> switvching to opus out of lim
+
+(the session model changed from claude-fable-5-2 to claude-opus-5-5 at about 17:38)
+
+**17:38**
+
+> use less tokem till 8pm
+
+(Claude stopped the B330 design workflow and runs no new workflows until 20:00)

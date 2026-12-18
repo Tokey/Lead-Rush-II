@@ -386,6 +386,7 @@ namespace LR2.FX
                 Send(s_soot, mid + d * R(0.3f, 2.1f), new Vector3(R(-0.3f, 0.3f), R(0.5f, 1.1f), R(-0.3f, 0.3f)), R(3.6f, 5.6f), R(1.1f, 1.6f) * Smoke, Grey(0.26f, 0.38f, 0.04f, R(0.4f, 0.55f)), R(0f, 6.28f));
             }
             Ground(pos, 2.0f, 40, 42, 54);
+            LR2BlastScorch.Mark(pos, 1.9f, false);   // B220: the burn it leaves on the floor and the walls
             return true;
         }
 
@@ -417,6 +418,7 @@ namespace LR2.FX
                 Send(s_soot, mid + d * (R(0.3f, 1.5f) * k), new Vector3(R(-0.35f, 0.35f), R(0.8f, 1.7f), R(-0.35f, 0.35f)), R(3.6f, 6.2f), R(1.2f, 1.8f) * k, Grey(0.03f, 0.09f, 0.03f, R(0.8f, 1f)), R(0f, 6.28f));
             }
             Ground(pos, k, 18, 14, 22);
+            LR2BlastScorch.Mark(pos, 1.5f * k, true);
             return true;
         }
     }

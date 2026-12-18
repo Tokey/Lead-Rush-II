@@ -123,6 +123,35 @@ namespace LR2.World
             }
         }
 
+        private static readonly Collider[] s_blast = new Collider[48];
+        private static readonly HashSet<CellWall> s_blasted = new HashSet<CellWall>();
+
+        /// <summary>B329: a grenade or a burning drum went off at <paramref name="at"/>: building walls it reaches get a hole.</summary>
+        public static void OnBlast(Vector3 at, float power)
+        {
+            if (!CellWall.CollapseOn) return;
+            int n = Physics.OverlapSphereNonAlloc(at, 2.6f, s_blast, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+            s_blasted.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                var col = s_blast[i];
+                if (col == null) continue;
+                // nothing else between the blast and this wall
+                Vector3 near = col.bounds.ClosestPoint(at);
+                Vector3 way = near - at;
+                if (way.magnitude > 0.06f && Physics.Raycast(at, way.normalized, out var first, way.magnitude - 0.05f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && first.collider != col) continue;
+                CellWall wall = null;
+                if (Owners.TryGetValue(col, out var owned)) wall = owned;
+                else if (col is BoxCollider box && box.attachedRigidbody == null && box.GetComponent<MeshRenderer>() != null
+                         && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform))
+                {
+                    wall = CellWall.Make(box, box.gameObject.scene);
+                    if (wall != null) { wall.RebuildAll(); s_pending.Remove(box); }
+                }
+                if (wall != null && s_blasted.Add(wall)) wall.OnBlast(at, power);
+            }
+        }
+
         /// <summary>Called by Ballistics for a bullet that stopped in the world.</summary>
         public static void OnBulletHit(Collider col, Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface)
         {
@@ -234,7 +263,7 @@ namespace LR2.World
     /// map materials use world triplanar mapping, so the surface looks as before; texture coordinates follow the map builder's
     /// (0 to 1 over each face) for any other material.
     /// </summary>
-    public sealed class CellWall : MonoBehaviour
+    public sealed partial class CellWall : MonoBehaviour
     {
         public const float Cell = 0.05f;
         public const float SegmentLength = 6f;
@@ -419,10 +448,12 @@ namespace LR2.World
             _anyDirty = true;
             mr.enabled = false;
             box.enabled = false;
+            InitCollapse();
         }
 
         private void OnDestroy()
         {
+            DestroyStubs();
             if (_segs == null) return;
             foreach (var s in _segs)
             {
@@ -450,6 +481,7 @@ namespace LR2.World
         {
             if (!S(i, j)) return;
             _solid[j * _nu + i] = false;
+            if (_chunkSolid != null) _chunkSolid[_chunk[j * _nu + i]]--;
             if (_crown != null && _crown[i] == j) _crown[i] = -1;
             int k = i / _segCols;
             MarkDirty(k);
@@ -674,6 +706,8 @@ namespace LR2.World
         }
 
         private static readonly Mesh[] s_chunks = new Mesh[6];
+        /// <summary>B329: the broken block mesh for rubble of a fallen piece.</summary>
+        internal static Mesh RubbleMesh(int k) => ChunkMesh(Mathf.Clamp(k, 0, 5));
 
         /// <summary>A broken block: a cube with its corners pushed about, flat-shaded.</summary>
         private static Mesh ChunkMesh(int k)
@@ -796,22 +830,30 @@ namespace LR2.World
         internal void OnBulletHit(Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface)
         {
             Vector2 p = PlanePoint(transform, _lenZ, point);
+            // B329: a building's wall (not an outer wall) has no cap on its holes; they widen with every hit at their edge and join
+            bool grow = Building && CollapseOn;
+            if (grow) _lastShotNormal = normal;
+            // where they shoot: the chunk under the hit counts it, and one at a free edge breaks off when it has had enough
+            if (grow && ChunksOn && ChunkHit(p, dir)) _supportDue = true;
             for (int h = 0; h < _holes.Count; h++)
             {
                 var hole = _holes[h];
                 if (Vector2.Distance(p, hole.c) > hole.r + 0.10f) continue;
-                if (hole.r < MaxHoleRadius)
+                float limit = grow ? 2.6f : MaxHoleRadius;
+                if (hole.r < limit)
                 {
-                    hole.r = Mathf.Min(MaxHoleRadius, hole.r + 0.018f);
+                    hole.r = Mathf.Min(limit, hole.r + (grow ? Grow(hole.r) : 0.018f));
                     _holes[h] = hole;
-                    Carve(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
+                    Carve(hole.c, hole.r, hole.seed, hole.c, grow ? hole.r + 0.05f : MaxHoleRadius);
+                    if (grow && hole.r > BiggestHole) BiggestHole = hole.r;
                 }
-                Carve(p, 0.035f, hole.seed + 7, hole.c, MaxHoleRadius);
+                Carve(p, 0.035f, hole.seed + 7, hole.c, grow ? hole.r + 0.12f : MaxHoleRadius);
                 Opened(PlaneToWorld(hole.c.x, hole.c.y, 0f), hole.r, point, normal, dir, false);
+                if (grow) _supportDue = true;
                 return;
             }
             // close to a hole but not at its edge: wall that must stay, so holes never join into a gap a soldier fits through
-            if (_holes.Count >= MaxShotHoles || TooCloseToHole(p)) return;
+            if (!grow && (_holes.Count >= MaxShotHoles || TooCloseToHole(p))) return;
             float now = Time.time;
             _hits.RemoveAll(x => now - x.z > HitMemorySeconds);
             _hits.Add(new Vector3(p.x, p.y, now));
@@ -836,11 +878,12 @@ namespace LR2.World
         private void Carve(Vector2 c, float r, int seed, Vector2 limitC, float limitR)
         {
             float s = (seed & 1023) * 0.613f;
-            int i0 = Mathf.FloorToInt((c.x - r * 1.3f) / _cu), i1 = Mathf.CeilToInt((c.x + r * 1.3f) / _cu);
-            int j0 = Mathf.FloorToInt((c.y - r * 1.3f) / _cv), j1 = Mathf.CeilToInt((c.y + r * 1.3f) / _cv);
+            int i0 = Mathf.Max(0, Mathf.FloorToInt((c.x - r * 1.3f) / _cu)), i1 = Mathf.Min(_nu - 1, Mathf.CeilToInt((c.x + r * 1.3f) / _cu));
+            int j0 = Mathf.Max(0, Mathf.FloorToInt((c.y - r * 1.3f) / _cv)), j1 = Mathf.Min(_nv - 1, Mathf.CeilToInt((c.y + r * 1.3f) / _cv));
             for (int i = i0; i <= i1; i++)
                 for (int j = j0; j <= j1; j++)
                 {
+                    if (!_solid[j * _nu + i]) continue;   // B329: big holes are carved again on every hit at their edge
                     Vector2 q = new Vector2((i + 0.5f) * _cu, (j + 0.5f) * _cv);
                     Vector2 d = q - c;
                     float ang = Mathf.Atan2(d.y, d.x);
@@ -865,6 +908,7 @@ namespace LR2.World
 
         private void LateUpdate()
         {
+            if (Building) CollapseLate();
             if (!_anyDirty || Time.time < _nextRebuild) return;
             RebuildDirty();
             _nextRebuild = Time.time + 0.08f;
@@ -895,6 +939,7 @@ namespace LR2.World
                 _segs[k] = seg;
                 if (old != null) Destroy(old);
             }
+            if (_stubs.Count > 0) PruneStubs();
         }
 
         private readonly List<Vector3> _v = new List<Vector3>();

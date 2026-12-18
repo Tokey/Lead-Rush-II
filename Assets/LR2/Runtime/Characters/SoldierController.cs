@@ -661,9 +661,25 @@ namespace LR2.Characters
             if (Movement != null && !ReplayPoseBypass) AimOrigin += Movement.Velocity * Time.deltaTime;
             // Local player only. Applying it to a bot while a spectator watches it in Eye view (B186/Dec 7) changed that
             // bot's real shot direction by up to 3.5 deg only while it was watched, so spectating altered the match.
-            if (IsLocalPlayer && AimBlend > 0.01f) AimDirection = Body != null ? FollowDrawnSight(view, AimDirection) : FollowSight(view, AimDirection);
+            if (IsLocalPlayer && AimBlend > 0.01f)
+            {
+                // B314 (hud60): the round leaves along the sight as the player last saw it, moved on only by the player's own turn
+                // in this frame. The climb and recovery of the recoil that the look takes in the same frame come after the picture
+                // the player fired at: carried along, they put quick SVD follow-ups 0.1 to 0.2 deg (10 to 20 cm at 55 m) below the
+                // dot that was on the target when the trigger was pulled.
+                Quaternion seen = ShotFromSeenSight
+                    ? Quaternion.Euler(Mathf.Clamp(_pitch - LastRecoilKickDelta.y, minPitch, maxPitch), transform.eulerAngles.y - LastRecoilKickDelta.x, 0f)
+                    : view;
+                AimDirection = Body != null ? FollowDrawnSight(seen, AimDirection) : FollowSight(view, AimDirection);
+            }
             if (Combatant != null) Combatant.ViewDirection = AimDirection;
         }
+
+        /// <summary>B314: aimed rounds leave along the sight as last drawn plus the player's own turn (not the recoil's). Live play;
+        /// <c>-lr2ShotSeen</c> in automated runs, <c>-lr2ShotLook</c> for the old way (the whole look change of the frame).</summary>
+        private static bool ShotFromSeenSight => s_shotFromSeen ??= !LR2RunFlags.HasFlag("-lr2ShotLook") &&
+                                                                     (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ShotSeen"));
+        private static bool? s_shotFromSeen;
 
         private const float MaxDrawnSightDegrees = 8f;
 

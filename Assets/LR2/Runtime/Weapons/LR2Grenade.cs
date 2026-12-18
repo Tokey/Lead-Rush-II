@@ -451,6 +451,9 @@ namespace LR2.Weapons
                 health.ApplyDamage(ref info);
             }
 
+            // B329: the walls of the buildings it reaches get a hole (single player; LR2.World.CellWall.CollapseOn)
+            LR2.World.WallBreach.OnBlast(pos, 1f);
+
             // B220 12-18: the blast also breaks destructible props (crates, barrels, sandbags, lamps), which have no Health.
             // Distance to the nearest point of the prop's box; a wall between them leaves a quarter, as for soldiers.
             if (HitsProps)

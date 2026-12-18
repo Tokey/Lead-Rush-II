@@ -1507,3 +1507,24 @@ P854,2026-12-18,12:16,Claude,verbatim,9,D,-,Reach 90%+ on the artifact later. Fi
 P855,2026-12-18,12:17,Claude,verbatim,15,D,-,Or u could give it to an agent it could keep trying until its 90%+
 P856,2026-12-18,12:19,Claude,verbatim,34,D,B324,"Break some of the walls a bit more ( maybe holes and stuff) but dont make it jumpable. So the bg is seen more. Also, maybe shooting the same place a lot puts holes too"
 P857,2026-12-18,12:19,Claude,verbatim,7,D,B325,Put railings before the water in saltworks
+P858,2026-12-18,15:23,Claude,verbatim,5,D,B245,What 47%??? I didn't understand
+P859,2026-12-18,15:24,Claude,verbatim,13,D,B245,Keep writing toward 90%. How did it get worse? Needs a better model?
+P860,2026-12-18,15:29,Claude,verbatim,15,D,B327,The grenade should throw up some debris and put a suitable hole in the ground
+P861,2026-12-18,15:31,Claude,verbatim,12,D,B328,Glass breaking sound needs to be added in saltworks and proving ground
+P862,2026-12-18,15:34,Claude,verbatim,14,D,B326,I need cloth wind simulation. Also did u redo the rain? Send me screenshots
+P863,2026-12-18,16:05,Claude,verbatim,15,D,B306,"The rain droplets need to react like this with the ground. So needs more work. [with a photo of heavy rain on paving: crown splashes, bouncing droplets and a low mist of spray]"
+P864,2026-12-18,16:06,Claude,verbatim,1,D,B306,"https://github.com/toadstorm/RainyGlassShader"
+P865,2026-12-18,16:07,Claude,verbatim,1,D,B306,"https://github.com/marcgpuig/EasyRain"
+P866,2026-12-18,16:08,Claude,verbatim,10,D,B306,"Or find better than these, or make ones better than these"
+P867,2026-12-18,16:08,Claude,verbatim,9,D,B306,"These are just bare minimum examples of what i want."
+P868,2026-12-18,16:11,Claude,verbatim,28,D,B329,"https://youtu.be/wFGEMfyAQtI?is=4NzvqGJ-K6AJPo7h The buildings shoudl cave, collapse and whatnot. With enough bullets in the right places. Like firstly it will create holes, then start collapsing. Just like real life"
+P869,2026-12-18,17:11,Claude,verbatim,23,D,B330,"add more of these breakable walls tastefully and tactfully in all of the maps. or add this level of modularity to all objects."
+P870,2026-12-18,17:15,Claude,verbatim,30,D,B329,"the holes are awesome, but the broken wall after is too clean.... make it randomly rough, or fully modular, (where they shoot) do this with fable and lmk when done"
+P871,2026-12-18,17:17,Claude,verbatim,37,D,B331,"have 1 seperate grenade recharge station in the map. change the map icon,m overhaul the map and detection system. the map is rarely used in this game. take the best stuff of cod and best of bf6"
+P872,2026-12-18,17:19,Claude,verbatim,3,D,G,"im testing now"
+P873,2026-12-18,17:30,Claude,verbatim,8,D,G,"game was running fine suddenly dropped to 1fps."
+P874,2026-12-18,17:31,Claude,verbatim,3,D,G,"i closed it"
+P875,2026-12-18,17:33,Claude,verbatim,11,D,G,"dont use it user diff one that has minimal fps impact"
+P876,2026-12-18,17:35,Claude,verbatim,6,D,G,"let me know when they end"
+P877,2026-12-18,17:37,Claude,verbatim,6,D,G,"switvching to opus out of lim"
+P878,2026-12-18,17:38,Claude,verbatim,5,D,G,"use less tokem till 8pm"

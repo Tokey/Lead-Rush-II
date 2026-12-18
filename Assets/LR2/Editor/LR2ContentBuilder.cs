@@ -1999,6 +1999,8 @@ namespace LR2.EditorTools
                 Debug.LogError("[LR2ContentBuilder] Shader LR2/HeatShimmer not found: no heat shimmer over barrels and fires.");
             LR2WeaponFxBuilder.FillLibrary(lib); // B242: lit smoke, barrel glow tube, gun charm
             BuildLightningScorch(lib);           // B289
+            BuildBlastMarks(lib);                // B220
+            BuildCloth(lib);                     // B326
             EditorUtility.SetDirty(lib);
             Debug.Log($"[LR2] Runtime FX library: fire={(flameSheet != null ? "ParticlePack flipbook 6x6" : "spark texture")} " +
                       $"smoke={(steamSheet != null ? "ParticlePack steam flipbook 8x8" : "LR2 puff")}");

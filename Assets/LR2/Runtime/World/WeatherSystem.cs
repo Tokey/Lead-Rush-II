@@ -518,6 +518,7 @@ namespace LR2.World
             UpdateRain(effectiveRain, cam);
             UpdateGroundSplashesAndVisor(effectiveRain, cam);
             UpdateWorldWetness(effectiveRain);
+            if (s_newLook) LR2RainImpacts.Tick(cam, effectiveRain, Wetness, rainLit);   // B306: splashes where the rain meets the ground
             UpdateLightning(strikes);
         }
 
@@ -538,6 +539,13 @@ namespace LR2.World
 
         // asked at first use, not when the type is loaded: Unity loads the type while it reads a scene, and Application may not be asked then
         private static bool? s_newLookAsked;
+        // B306: a darker, glossier film on open ground in heavy rain, glass left out of it. Live play: on; automated runs: -lr2WetBoost.
+        private static bool? s_wetBoost, s_wetNow;
+        private static bool WetBoost => s_wetBoost ??= s_newLook && !LR2.Core.LR2RunFlags.HasFlag("-lr2WetOld")
+            && (!LR2.Core.LR2RunFlags.IsAutomatedRun || LR2.Core.LR2RunFlags.HasFlag("-lr2WetBoost"));
+        // B306 picture runs: wet at once (a run reaches the storm after 8 s, when the ground has only started to get wet)
+        private static bool WetNow => s_wetNow ??= LR2.Core.LR2RunFlags.HasFlag("-lr2WetNow");
+        public int WetMaterialCount => _wetMats.Count;
         private static bool s_newLook => s_newLookAsked ??= !LR2.Core.LR2RunFlags.IsAutomatedRun || LR2.Core.LR2RunFlags.HasFlag("-lr2Look");
         private float _baseSunKelvin;
 
@@ -915,8 +923,8 @@ namespace LR2.World
                 if (Vector3.Dot(hit.normal, Vector3.up) < 0.65f) continue;
                 if (_cameraIndoors && hit.point.y > cam.transform.position.y + 2.2f) continue; // skip roofs when viewing outside from indoors
 
-                // Small 2-3 droplet upward splash crown
-                int drops = _noise.Next(2, 4);
+                // Small 2-3 droplet upward splash crown (B306: none while LR2RainImpacts draws the splashes)
+                int drops = LR2RainImpacts.Active ? 0 : _noise.Next(2, 4);
                 for (int d = 0; d < drops; d++)
                 {
                     _splashEmit.position = hit.point + hit.normal * 0.025f;
@@ -967,6 +975,7 @@ namespace LR2.World
                 // Reaches full glistening wet sheen over ~16-22s of steady rain
                 float rate = 0.042f + 0.040f * rainAmount;
                 Wetness = Mathf.MoveTowards(Wetness, targetWet, rate * Time.deltaTime);
+                if (WetNow) Wetness = Mathf.Max(Wetness, targetWet);   // B306 picture runs: the ground is as wet as the rain makes it
             }
             else if (Wetness > 0f)
             {
@@ -1024,6 +1033,9 @@ namespace LR2.World
                     bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
                     if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
                     if (m == _runtimeRainMat || m == _runtimeSplashMat || m == _runtimeRippleMat) continue;
+                    // B306: rain on glass does not make it darker and sharper; glass and other see-through surfaces stay as they are
+                    // (only the transparent queues: cut-out leaves, fences and grates are opaque at 2450 and get wet)
+                    if (WetBoost && (m.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast || (m.HasProperty("_SurfaceType") && m.GetFloat("_SurfaceType") > 0.5f))) continue;
 
                     if (!matToClone.TryGetValue((m, shelter), out var clone))
                     {
@@ -1154,16 +1166,19 @@ namespace LR2.World
                     continue;
                 }
 
-                float shade = Mathf.Lerp(1f, 0.78f, w);
+                // B306 (user 12-18 16:05, the photo of rain on paving): open ground in heavy rain is dark and glossy under a film of
+                // water. Darker (0.65 of dry, within the 0.5 to 0.7 of wet concrete), glossier (0.92) and a stronger coat where the
+                // material has one. Lagarde 2013 ("Water drop 3b": wet surfaces are darker and smoother).
+                float shade = Mathf.Lerp(1f, WetBoost ? 0.65f : 0.78f, w);
                 if (r.hasBaseColor)
                 {
                     Color wetCol = new Color(r.origColor.r * shade, r.origColor.g * shade, r.origColor.b * shade, r.origColor.a);
                     r.mat.SetColor("_BaseColor", wetCol);
                 }
-                if (r.hasSmoothness) r.mat.SetFloat("_Smoothness", Mathf.Lerp(r.origSmoothness, Mathf.Max(r.origSmoothness, 0.88f), w));
-                if (r.hasRemapMin) r.mat.SetFloat("_SmoothnessRemapMin", Mathf.Lerp(r.origRemapMin, Mathf.Max(r.origRemapMin, 0.42f), w));
+                if (r.hasSmoothness) r.mat.SetFloat("_Smoothness", Mathf.Lerp(r.origSmoothness, Mathf.Max(r.origSmoothness, WetBoost ? 0.92f : 0.88f), w));
+                if (r.hasRemapMin) r.mat.SetFloat("_SmoothnessRemapMin", Mathf.Lerp(r.origRemapMin, Mathf.Max(r.origRemapMin, WetBoost ? 0.55f : 0.42f), w));
                 if (r.hasRemapMax) r.mat.SetFloat("_SmoothnessRemapMax", Mathf.Lerp(r.origRemapMax, Mathf.Max(r.origRemapMax, 0.94f), w));
-                if (r.hasCoatMask) r.mat.SetFloat("_CoatMask", Mathf.Lerp(r.origCoatMask, Mathf.Max(r.origCoatMask, 0.36f), w));
+                if (r.hasCoatMask) r.mat.SetFloat("_CoatMask", Mathf.Lerp(r.origCoatMask, Mathf.Max(r.origCoatMask, WetBoost ? 0.6f : 0.36f), w));
             }
 
             for (int i = 0; i < _wetTerrainLayers.Count; i++)

@@ -99,10 +99,10 @@ namespace LR2.EditorTools
         }
 
         /// <summary>
-        /// The upper edge of the mesh every 5 cm along the wall; null when the top is flat. A vertex is part of the edge when no
-        /// vertex within 7 cm along the wall is higher (review 12-18: the crumbled ends of BrokenWallMesh shift their lower rows
-        /// sideways, so the highest vertex per 5 cm bin was sometimes a low one and cut a false slot into the wall end). The edge
-        /// runs in straight lines between those vertices, as the mesh's top faces do.
+        /// The upper edge of the mesh every 5 cm along the wall; null when the top is flat. B329 (12-18): the top is where vertical
+        /// lines meet the mesh's highest face, five lines across the thickness at each step. The first version took the highest
+        /// vertex near each step; a flat wall with few vertices on its top edge (a door or window cut into the mesh) then got its
+        /// lower corners as the top, and a building wall turned into a breakable one drew a jagged top under the roof.
         /// </summary>
         private static float[] TopOutline(Mesh mesh, Vector3 scale, bool lengthOnZ)
         {
@@ -110,33 +110,51 @@ namespace LR2.EditorTools
             float len = lengthOnZ ? scale.z : scale.x;
             int n = Mathf.Max(2, Mathf.CeilToInt(len / Step) + 1);
             var verts = mesh.vertices;
-            if (verts.Length == 0) return null;
-            var pts = new List<Vector2>(verts.Length);                       // (metres along the wall, unit height)
-            foreach (var v in verts) pts.Add(new Vector2(((lengthOnZ ? v.z : v.x) + 0.5f) * len, v.y));
-            pts.Sort((p, q) => p.x.CompareTo(q.x));
-            const float Window = 0.07f;
-            var edge = new List<Vector2>();
-            int lo = 0, hi = 0;
-            for (int i = 0; i < pts.Count; i++)
-            {
-                while (pts[lo].x < pts[i].x - Window) lo++;
-                while (hi + 1 < pts.Count && pts[hi + 1].x <= pts[i].x + Window) hi++;
-                bool highest = true;
-                for (int k = lo; k <= hi && highest; k++) highest = pts[k].y <= pts[i].y + 1e-5f;
-                if (!highest) continue;
-                if (edge.Count > 0 && Mathf.Abs(edge[edge.Count - 1].x - pts[i].x) < 1e-4f) continue;   // same vertex again
-                edge.Add(pts[i]);
-            }
+            var tris = mesh.triangles;
+            if (verts.Length == 0 || tris.Length < 3) return null;
             var top = new float[n];
-            int e = 0;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < n; i++) top[i] = float.NegativeInfinity;
+            float[] across = { -0.4f, -0.2f, 0f, 0.2f, 0.4f };     // unit box, across the thickness
+            for (int t = 0; t + 2 < tris.Length; t += 3)
             {
-                float u = len * i / (n - 1);
-                while (e + 1 < edge.Count && edge[e + 1].x <= u) e++;
-                if (u <= edge[0].x) top[i] = edge[0].y;
-                else if (e + 1 >= edge.Count) top[i] = edge[edge.Count - 1].y;
-                else top[i] = Mathf.Lerp(edge[e].y, edge[e + 1].y, (u - edge[e].x) / Mathf.Max(1e-5f, edge[e + 1].x - edge[e].x));
+                Vector3 a = verts[tris[t]], b = verts[tris[t + 1]], c = verts[tris[t + 2]];
+                // (metres along the wall, unit across, unit height)
+                float au = ((lengthOnZ ? a.z : a.x) + 0.5f) * len, bu = ((lengthOnZ ? b.z : b.x) + 0.5f) * len, cu = ((lengthOnZ ? c.z : c.x) + 0.5f) * len;
+                float aw = lengthOnZ ? a.x : a.z, bw = lengthOnZ ? b.x : b.z, cw = lengthOnZ ? c.x : c.z;
+                float den = (bw - cw) * (au - cu) + (cu - bu) * (aw - cw);
+                if (Mathf.Abs(den) < 1e-7f) continue;                 // an upright face: seen edge-on from above
+                float uMin = Mathf.Min(au, Mathf.Min(bu, cu)), uMax = Mathf.Max(au, Mathf.Max(bu, cu));
+                int i0 = Mathf.Max(0, Mathf.CeilToInt((uMin - 0.011f) / len * (n - 1) - 1e-4f)), i1 = Mathf.Min(n - 1, Mathf.FloorToInt((uMax + 0.011f) / len * (n - 1) + 1e-4f));
+                for (int i = i0; i <= i1; i++)
+                {
+                    // 1 cm inside at the ends: a line on the box's end grazes the edge of the top face and finds a lower face
+                    // (hud66 export: the ends of the Aim Lab's backdrop wall came out at 0.18 instead of 0.5)
+                    float u = Mathf.Clamp(len * i / (n - 1), 0.01f, len - 0.01f);
+                    foreach (float w in across)
+                    {
+                        float l1 = ((bw - cw) * (u - cu) + (cu - bu) * (w - cw)) / den;
+                        float l2 = ((cw - aw) * (u - cu) + (au - cu) * (w - cw)) / den;
+                        float l3 = 1f - l1 - l2;
+                        if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                        float y = l1 * a.y + l2 * b.y + l3 * c.y;
+                        if (y > top[i]) top[i] = y;
+                    }
+                }
             }
+            // the end steps lie on the box's ends, where the mesh may stop a hair short (or crumble): they take the nearest step
+            // with a top (hud65 export: every outer wall had its first and last step at the floor)
+            int first = 0, last = n - 1;
+            while (first < n && float.IsNegativeInfinity(top[first])) first++;
+            if (first == n) return null;
+            while (float.IsNegativeInfinity(top[last])) last--;
+            for (int i = 0; i < first; i++) top[i] = top[first];
+            for (int i = last + 1; i < n; i++) top[i] = top[last];
+            // a step inside the wall that no line meets has no face above any material: the wall is open to the floor there (a
+            // closed mesh always has a face on top of its material)
+            for (int i = first; i <= last; i++) if (float.IsNegativeInfinity(top[i])) top[i] = -0.5f;
+            // the two end steps copy their inner neighbours: on the box's end a line finds the crumbled corner or grazes the top
+            // face's edge (hud66 export: the first step of six outer walls came out 0.17 to 0.83 lower than the next one)
+            if (n >= 3) { top[0] = top[1]; top[n - 1] = top[n - 2]; }
             float lowest = 0.5f;
             for (int i = 0; i < n; i++) lowest = Mathf.Min(lowest, top[i]);
             float height = scale.y;

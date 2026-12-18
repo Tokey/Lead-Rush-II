@@ -1,12 +1,12 @@
 <!--tab id="qa" nav="QA" title="How the game is tested" kicker="trust, but measure"-->
-<p class="lead">Because AI coding agents cannot observe rendered frames during development, verification relies on quantitative logs, CSV outputs and captured screenshots. This zone describes the defect detection methods, testing rules, automated test suite, a representative fix cycle, faulty probes, and a ledger of {{led.bugs.n}} defects with the source and the method of each find.</p>
+<p class="lead">Because AI coding agents cannot observe rendered frames during development, verification relies on quantitative logs, CSV outputs and captured screenshots. This zone describes the defect detection methods, the testing rules, the automated test suite, a representative fix cycle, faulty probes and a ledger of {{led.bugs.n}} defects with the source and detection method of each find.</p>
 
 <section class="sec" id="qa-what">
 <h2>Defect detection methods</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Every checkable property of the game is converted into a numeric report or screenshot so that automated tools can verify it without human visual inspection.</p>
-<p>Defects are identified through four complementary methods. The [[compile gate|compile-gate]] builds all runtime and editor assemblies outside Unity in seconds to catch syntax and type errors. A [[code review|cross-review]] by a second agent inspects logic prior to execution, while automated [[runtime checks|runtime-check]] drive scripted scenarios inside the engine and log measurements; the developer then evaluates subjective feel and visual quality during manual play.</p>
+<p class="plain">Each checkable property of the game is converted into a numeric report or screenshot so that automated tools can verify it without human visual inspection, and defects are identified through four complementary methods.</p>
+<p>The [[compile gate|compile-gate]] builds all runtime and editor assemblies outside Unity in seconds to catch syntax and type errors. A [[code review|cross-review]] by a second agent inspects logic prior to execution, while automated [[runtime checks|runtime-check]] drive scripted scenarios inside the engine and log measurements. The developer then evaluates subjective feel and visual quality during manual play.</p>
 <p>Across the first 55 defects (2026-11-16 to 2026-11-18), 23 were caught during developer play, 18 by agent code review, 10 by automated runtime checks, and 4 by the compile and push gate, as plotted in Figure Q1. Because developer playtest time is the scarcest resource (with compile checks taking seconds, reviews 1 to 5 minutes, and runtime checks 2 to 10 minutes), the automated stages filter out structural regressions before manual testing.</p>
 </div>
 <figure class="ride" data-ride="qa-sort" data-basis="data" data-title="Who caught it" data-do="Read the defect, then press the method that found it.">
@@ -21,12 +21,12 @@
 <div class="stack">
 <p class="plain">Four operational rules govern test execution and prevent concurrent agents from interfering with each other's builds.</p>
 <div class="cards">
-<div class="card"><span class="tag">rule 1</span><h4>Playtests are visible</h4><p>Every interactive playtest launches a visible editor window; hidden <code>-batchmode</code> playtests are prohibited after playing gunfire audio in the background (defect D16), whereas muted builds and benches may still run in batch mode.</p></div>
-<div class="card"><span class="tag">rule 2</span><h4>One editor per project</h4><p>Because Unity locks each project to a single process, agents claim the <code>UNITY:</code> board line and inspect running processes before launching; parallel projects sharing <code>Assets</code> via junctions are included in this check.</p></div>
+<div class="card"><span class="tag">rule 1</span><h4>Playtests are visible</h4><p>Each interactive playtest launches a visible editor window. Hidden <code>-batchmode</code> playtests have been prohibited since such a playtest played gunfire audio in the background (defect D16), but muted builds and benches may still run in batch mode.</p></div>
+<div class="card"><span class="tag">rule 2</span><h4>One editor per project</h4><p>Because Unity locks each project to a single process, agents claim the <code>UNITY:</code> board line and inspect running processes before launching. Parallel projects that share <code>Assets</code> via junctions are included in this check.</p></div>
 <div class="card"><span class="tag">rule 3</span><h4>The compile comes first</h4><p><code>dotnet build</code> on <code>LR2.Runtime.csproj</code> and <code>LR2.Editor.csproj</code> must pass before saving scripts, launching Unity or pushing, and test runs freeze Unity auto-refresh to prevent mid-run recompilation.</p></div>
 <div class="card"><span class="tag">rule 4</span><h4>Each check is checked</h4><p>A newly written probe is accepted only after demonstrating failure on a known-bad case ([[check the check|check-the-check]]).</p></div>
 </div>
-<p>Under rule 2, a lock claim more than 15 minutes past its stated end time with no active editor process is treated as stale and may be overridden after logging; agents never terminate processes belonging to other projects. Figure Q2 simulates concurrent editor launches with and without this lock rule.</p>
+<p>Under rule 2, a lock claim more than 15 minutes past its stated end time with no active editor process is treated as stale and may be overridden after logging. Agents never terminate processes belonging to other projects. Figure Q2 simulates concurrent editor launches with and without this lock rule.</p>
 </div>
 <figure class="ride" data-ride="qa-lock" data-basis="rule" data-title="Two agents, one editor" data-do="Let both agents start a run, first without the lock rule, then with it.">
 <figcaption><b>Figure Q2</b> shows the editor lock of ((Docs/AI_Collaboration/PROTOCOL.md|PROTOCOL.md)), rule 2, as a small simulation. Before the rule existed, two agents started Unity on the same project four times; one launch failed with a licensing error that named the wrong cause.</figcaption>
@@ -36,28 +36,27 @@
 
 <section class="sec" id="qa-tools">
 <h2>Automated test suite</h2>
-<p class="plain">The test suite consists of editor and external scripts that exercise the game or inspect map geometry and write comparable reports.</p>
-<p>Table Q1 lists all fourteen tools in the suite, their entry points, procedures and generated artifacts.</p>
+<p class="plain">The test suite consists of editor and external scripts that exercise the game or inspect map geometry and write comparable reports. Table Q1 lists all fourteen tools in the suite with their entry points, procedures and generated artifacts.</p>
 <div class="tablewrap"><table style="min-width:760px">
 <thead><tr><th>Tool</th><th>Start</th><th>What it does</th><th>What it writes</th></tr></thead>
 <tbody>
-<tr><td>Compile gate</td><td><code>dotnet build LR2.Runtime.csproj</code> and <code>LR2.Editor.csproj</code></td><td>Compiles all game and editor code outside Unity in seconds.</td><td>Errors and warnings</td></tr>
-<tr><td>Build everything</td><td><code>LR2BuildPipeline.BuildAllBatch</code></td><td>Regenerates prefabs, materials, maps and menus from the builder scripts, which are the source of truth.</td><td><code>Logs/build_all_*.log</code>, ending with <code>BUILD EVERYTHING: SUCCESS</code></td></tr>
-<tr><td>Pose check</td><td><code>LR2SmokeTest.RunBatch -lr2PoseCheck</code></td><td>Takes over the input of the player and plays a fixed script: idle, look up and down, aim, reloads, pistol swap, walk and sprint with foot-slide probes, crouch, prone, jump, then a bot kills the player and the killcam is measured.</td><td><code>report.txt</code> with lines such as <code>GAIT</code>, <code>RELOAD-END-JUMP</code>, <code>KILLCAM</code>; about 40 screenshots</td></tr>
-<tr><td>Bot aim test</td><td>the same with <code>-lr2AimTest</code></td><td>One hostile bot with its full brain stands 15 m away. The player stands still for 12 s, then strafes for 12 s. Every shot of the bot is intersected with the plane through the player and matched to the real hit.</td><td><code>bot_aim_shots.csv</code>, <code>AIM-TEST</code> lines</td></tr>
-<tr><td>Death and wall test</td><td>the pose check with <code>-lr2DeathTest</code></td><td>Kills the player in six states (standing, aiming, crouched, sprinting, reloading, prone) and logs the pose of the gun before death and up to 3 s after the respawn. Then it walks and sprints into the nearest wall.</td><td><code>POSE</code> and <code>ADS-ALIGN</code> lines, frames of each case</td></tr>
-<tr><td>Playtest robot</td><td><code>LR2SmokeTest.RunBatch -lr2Robot</code></td><td>The game plays itself on one map: it moves, aims, shoots and reloads for a set time.</td><td>A screenshot every 4 s, match state, kills, shots, runtime errors</td></tr>
-<tr><td>QA bot</td><td><code>LR2QABot.RunBatch</code></td><td>A list of PASS or FAIL checks per map: visibility, readable enemies, ammo stations, fog and fire, aim reset on death, weapon safety at close range, music under gunfire, reload rules, runtime errors. It also runs [[known-bad fixtures|known-bad-fixture]].</td><td><code>Logs/LR2_QABot/qa_&lt;map&gt;.txt</code> and one picture per map</td></tr>
-<tr><td>Aim and grip audit</td><td><code>LR2AimGripAudit.RunBatch</code></td><td>For every rifle and sight it measures where the sight line and the bullet land on screen at 25 m, and how far each hand slides on the gun between hip and aimed fire.</td><td>A report and marked screenshots</td></tr>
-<tr><td>Bot debug view audit</td><td><code>LR2BotHudAudit.RunBatch</code></td><td>Checks the bot debug view in a match of bots: no cost when off, drawn paths equal to real paths, sight lines coloured correctly, a frame budget below 0.30 ms for 8 bots.</td><td><code>Logs/LR2_BotHudAudit/</code></td></tr>
-<tr><td>Prop audit</td><td><code>LR2PropAudit.RunBatch</code></td><td>Reads the four combat maps without starting play: geometry that is long but only a few centimetres thick, squashed props, colliders sunk into walls, spawn points where the soldier does not fit.</td><td><code>Logs/LR2_PropAudit/report.txt</code></td></tr>
-<tr><td>Stuck audit</td><td><code>LR2StuckAudit</code></td><td>Walks, drops, jumps and mantles the capsule of a real soldier over the whole map on a 0.4 m lattice and reports traps, wedges, places that need a jump to leave, and leaks out of the world. The <a href="#maps">Maps</a> zone has a ride on it.</td><td>A list of findings per map</td></tr>
-<tr><td>Map fingerprint</td><td><code>LR2MapGameplayFingerprint.DumpBatch</code></td><td>Dumps every collider, spawn point, cover point and the navigation mesh of each map as sorted lines. Two dumps are compared with <code>Tools/map_fingerprint_diff.py</code>, so a visual overhaul cannot silently move what soldiers stand on.</td><td>One text file per map</td></tr>
-<tr><td>HLI bench</td><td><code>Tools/run_hli3_iteration.ps1</code></td><td>Runs matches of bots in a separate bench copy of the build, muted, and scores their recordings against the recordings of the player. The <a href="#hli">HLI</a> zone covers it.</td><td>A scored record per iteration</td></tr>
-<tr><td>Web page checks</td><td><code>Tools/hub_check.py</code>, headless Chrome or Edge</td><td>Opens every zone of this page, presses every control of every ride at 1280 px and at 400 px, and fails on any script error or any element wider than the screen.</td><td>Counts per zone and screenshots</td></tr>
+<tr><td>Compile gate</td><td><code>dotnet build LR2.Runtime.csproj</code> and <code>LR2.Editor.csproj</code></td><td>The gate compiles all game and editor code outside Unity in seconds.</td><td>Errors and warnings</td></tr>
+<tr><td>Build everything</td><td><code>LR2BuildPipeline.BuildAllBatch</code></td><td>The pipeline regenerates prefabs, materials, maps and menus from the builder scripts, which are the source of truth.</td><td><code>Logs/build_all_*.log</code>, ending with <code>BUILD EVERYTHING: SUCCESS</code></td></tr>
+<tr><td>Pose check</td><td><code>LR2SmokeTest.RunBatch -lr2PoseCheck</code></td><td>The check takes over player input and plays a fixed script (idle, look up and down, aim, reloads, pistol swap, walk and sprint with foot-slide probes, crouch, prone, jump), and then a bot kills the player and the killcam is measured.</td><td><code>report.txt</code> with lines such as <code>GAIT</code>, <code>RELOAD-END-JUMP</code>, <code>KILLCAM</code>; about 40 screenshots</td></tr>
+<tr><td>Bot aim test</td><td>the same with <code>-lr2AimTest</code></td><td>One hostile bot with its full brain stands 15 m away, and the player stands still for 12 s and then strafes for 12 s. Each bot shot is intersected with the plane through the player and matched to the real hit.</td><td><code>bot_aim_shots.csv</code>, <code>AIM-TEST</code> lines</td></tr>
+<tr><td>Death and wall test</td><td>the pose check with <code>-lr2DeathTest</code></td><td>The test kills the player in six states (standing, aiming, crouched, sprinting, reloading, prone) and logs the gun pose before death and up to 3 s after the respawn, and it then walks and sprints into the nearest wall.</td><td><code>POSE</code> and <code>ADS-ALIGN</code> lines, frames of each case</td></tr>
+<tr><td>Playtest robot</td><td><code>LR2SmokeTest.RunBatch -lr2Robot</code></td><td>The game plays itself on one map and moves, aims, shoots and reloads for a set time.</td><td>A screenshot every 4 s, match state, kills, shots, runtime errors</td></tr>
+<tr><td>QA bot</td><td><code>LR2QABot.RunBatch</code></td><td>The bot runs a list of PASS or FAIL checks per map (visibility, readable enemies, ammo stations, fog and fire, aim reset on death, weapon safety at close range, music under gunfire, reload rules, runtime errors) and also runs [[known-bad fixtures|known-bad-fixture]].</td><td><code>Logs/LR2_QABot/qa_&lt;map&gt;.txt</code> and one picture per map</td></tr>
+<tr><td>Aim and grip audit</td><td><code>LR2AimGripAudit.RunBatch</code></td><td>For each rifle and sight, the audit measures where the sight line and the bullet land on screen at 25 m and how far each hand slides on the gun between hip and aimed fire.</td><td>A report and marked screenshots</td></tr>
+<tr><td>Bot debug view audit</td><td><code>LR2BotHudAudit.RunBatch</code></td><td>The audit checks the bot debug view in a bot match for no cost when off, drawn paths equal to real paths, correctly coloured sight lines and a frame budget below 0.30 ms for 8 bots.</td><td><code>Logs/LR2_BotHudAudit/</code></td></tr>
+<tr><td>Prop audit</td><td><code>LR2PropAudit.RunBatch</code></td><td>The audit reads the four combat maps without starting play and looks for geometry that is long but only a few centimetres thick, squashed props, colliders sunk into walls and spawn points where the soldier does not fit.</td><td><code>Logs/LR2_PropAudit/report.txt</code></td></tr>
+<tr><td>Stuck audit</td><td><code>LR2StuckAudit</code></td><td>The audit walks, drops, jumps and mantles a real soldier capsule over the whole map on a 0.4 m lattice and reports traps, wedges, places that need a jump to leave and leaks out of the world. The <a href="#maps">Maps</a> zone has a ride on it.</td><td>A list of findings per map</td></tr>
+<tr><td>Map fingerprint</td><td><code>LR2MapGameplayFingerprint.DumpBatch</code></td><td>The tool dumps each collider, spawn point and cover point and the navigation mesh of each map as sorted lines. Two dumps are compared with <code>Tools/map_fingerprint_diff.py</code>, so that a visual overhaul cannot silently move what soldiers stand on.</td><td>One text file per map</td></tr>
+<tr><td>HLI bench</td><td><code>Tools/run_hli3_iteration.ps1</code></td><td>The bench runs muted bot matches in a separate bench copy of the build and scores their recordings against player recordings. The <a href="#hli">HLI</a> zone covers it.</td><td>A scored record per iteration</td></tr>
+<tr><td>Web page checks</td><td><code>Tools/hub_check.py</code>, headless Chrome or Edge</td><td>The checker opens each zone of this page, presses each control of each ride at 1280 px and at 400 px, and fails on any script error or any element wider than the screen.</td><td>Counts per zone and screenshots</td></tr>
 </tbody></table></div>
 <p class="cap"><b>Table Q1</b> lists the test tools. All Unity tools start with <code>-executeMethod LR2.EditorTools.&lt;name&gt;</code> (see ((Docs/AI_Collaboration/QA_PROCESS.md|QA_PROCESS.md)), ((Docs/TOOLING.md|TOOLING.md)) and the header comments of the tools).</p>
-<div class="note"><b class="k">Latest full QA bot run</b><p>On 2026-11-18, 91 checks passed with zero failures across five scenes (Saltworks 57, Deadsector 9, Foundry 9, Blackline 9, main menu 7), while 5 known-bad fixtures on Saltworks failed as expected; subsequent changes used the targeted tools above.</p></div>
+<div class="note"><b class="k">Latest full QA bot run</b><p>On 2026-11-18, 91 checks passed with zero failures across five scenes (Saltworks 57, Deadsector 9, Foundry 9, Blackline 9, main menu 7), and 5 known-bad fixtures on Saltworks failed as expected. Subsequent changes were tested with the targeted tools above.</p></div>
 </section>
 
 <section class="sec" id="qa-cycle">
@@ -66,14 +65,14 @@
 <div class="stack">
 <p class="plain">When two code reviews failed to explain why killcam replays did not match the player's first-person view, adding a scripted killcam probe exposed five defects in one run.</p>
 <ol class="steps">
-<li><div><b>Build a check that can see the problem.</b> A killcam stage was appended to the pose check, spawning a scripted bot to kill the player while capturing 8 replay frames and logging camera position, field of view and weapon screen placement.</div></li>
-<li><div><b>Claim, compile, run.</b> After claiming the editor lock (<code>UNITY: Claude 09:18 visible pose check C9</code>) and compiling both assemblies, the visible editor ran for about nine minutes and wrote <code>report.txt</code> plus 40 screenshots.</div></li>
-<li><div><b>Read the numbers first.</b> Logged coordinates showed the replay camera positioned 0.104 m above the eye socket used for sight alignment, as illustrated in Figure Q3.</div></li>
-<li><div><b>Read the pictures second.</b> The contact sheet revealed a hip-fire view instead of ADS, a persistent red death overlay, and a victim mesh sunk 0.82 m into the floor.</div></li>
-<li><div><b>Fix, then run the same script again.</b> In run C10, replay camera height dropped from 1.59 to 1.62 m down to 1.49 to 1.53 m, the killer's head mesh was hidden as in live play, and the true sight picture appeared.</div></li>
-<li><div><b>Record.</b> Five defects (D45 to D49) were logged with their originating tasks, and the fixes moved to READY FOR REVIEW for cross-agent inspection.</div></li>
+<li><div>To <b>build a check that can see the problem</b>, a killcam stage was appended to the pose check, and this stage spawned a scripted bot to kill the player while capturing 8 replay frames and logging camera position, field of view and weapon screen placement.</div></li>
+<li><div>The next step was to <b>claim, compile and run</b>. After claiming the editor lock (<code>UNITY: Claude 09:18 visible pose check C9</code>) and compiling both assemblies, the visible editor ran for about nine minutes and wrote <code>report.txt</code> plus 40 screenshots.</div></li>
+<li><div><b>The numbers were read first</b>, and the logged coordinates showed the replay camera positioned 0.104 m above the eye socket used for sight alignment (Figure Q3 illustrates this).</div></li>
+<li><div><b>The pictures were read second</b>, and the contact sheet revealed a hip-fire view instead of ADS, a persistent red death overlay and a victim mesh sunk 0.82 m into the floor.</div></li>
+<li><div><b>After the fix, the same script was run again.</b> In run C10, replay camera height dropped from 1.59 to 1.62 m down to 1.49 to 1.53 m, the killer's head mesh was hidden as in live play, and the true sight picture appeared.</div></li>
+<li><div><b>To record the result</b>, five defects (D45 to D49) were logged with their originating tasks, and the fixes moved to READY FOR REVIEW for cross-agent inspection.</div></li>
 </ol>
-<p>A similar probe quantified end-of-reload weapon jumps by logging the largest single-frame gun rotation near reload completion, dropping from 17.2 deg while walking in run C9 to 5.3 deg after the fix in run C10.</p>
+<p>A similar probe quantified end-of-reload weapon jumps by logging the largest single-frame gun rotation near reload completion, and this rotation dropped from 17.2 deg while walking in run C9 to 5.3 deg after the fix in run C10.</p>
 </div>
 <figure class="ride" data-ride="qa-killcam" data-basis="toy" data-title="Ten centimetres" data-do="Raise the replay camera above the eye and watch the sight picture.">
 <figcaption><b>Figure Q3</b> shows a simplified side view and sight picture. The two heights are measured values of pose checks C9 and C10 (camera 0.104 m above the eye socket before the fix); the drawing of the sight is an illustration and not the sight of the game.</figcaption>
@@ -85,8 +84,7 @@
 <h2>Foot slide across 22 runs</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Over 22 pose-check runs across two days, measured [[foot slide|foot-slide]] during walking dropped from 4.25 m/s to 0.36 m/s.</p>
-<p>Foot slide measures the ground-relative speed of a planted foot, where an ideal stride scores 0 m/s. Against a 3.5 m/s walk speed, the initial 4.25 m/s reading in run C1 indicated that leg animation was decoupled from capsule translation. As shown in Figure Q4, the primary reductions occurred in runs C8 and C9 after measuring actual walk and sprint stride lengths and scaling animation playback speed to match, with temporary regressions in intermediate runs resolved by subsequent adjustments.</p>
+<p class="plain">Over 22 pose-check runs across two days, measured [[foot slide|foot-slide]] during walking dropped from 4.25 m/s to 0.36 m/s. Foot slide measures the ground-relative speed of a planted foot, where an ideal stride scores 0 m/s. Against a 3.5 m/s walk speed, the initial 4.25 m/s reading in run C1 indicated that leg animation was decoupled from capsule translation. Figure Q4 shows that the primary reductions occurred in runs C8 and C9 after measuring actual walk and sprint stride lengths and scaling animation playback speed to match, with temporary regressions in intermediate runs resolved by subsequent adjustments.</p>
 </div>
 <figure class="ride" data-ride="qa-footslide" data-basis="data" data-title="The sliding foot" data-do="Press a run in the chart, then watch the feet of the walker.">
 <figcaption><b>Figure Q4</b> shows the walk foot slide in the 22 pose checks from 2026-11-17 14:01 to 2026-11-18 09:37 (((Docs/AI_Collaboration/data/qa_pose_runs.csv|qa_pose_runs.csv))). Runs without a value are left out; one run measured −0.29 m/s and is drawn as 0.29. The walker below the chart is a sketch driven by the chosen value.</figcaption>
@@ -98,21 +96,20 @@
 <h2>Faulty test probes</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Five times during development, automated probes reported false passes or impossible values due to bugs in the checks themselves.</p>
-<p>Each probe defect was discovered only when numeric output conflicted with screenshots or independent telemetry, motivating Rule 4: every new check must first fail on a [[known-bad fixture|known-bad-fixture]]. Table Q2 documents all five faulty probes, and Figure Q5 models three of them before and after correction.</p>
+<p class="plain">Five times during development, automated probes reported false passes or impossible values due to bugs in the checks themselves. Each probe defect was discovered only when numeric output conflicted with screenshots or independent telemetry, which motivated Rule 4: each new check must first fail on a [[known-bad fixture|known-bad-fixture]]. Table Q2 documents all five faulty probes, and Figure Q5 models three of them before and after correction.</p>
 <div class="tablewrap"><table style="min-width:560px">
 <thead><tr><th>Case</th><th>What the check reported</th><th>What was really wrong</th></tr></thead>
 <tbody>
-<tr><td>D17</td><td>"Reload while walking, no flip" passed.</td><td>The rifle stood vertical on screen. The check read the wrong angle.</td></tr>
-<tr><td>D22</td><td>"Hands on the gun" passed.</td><td>It read the error of the IK solver, not the distance between hand and grip.</td></tr>
-<tr><td>D43</td><td>"The MK18 magazine never moves" (0.000 m).</td><td>The probe found a hidden duplicate magazine inside an inactive copy of the gun. The real magazine moves 0.43 m.</td></tr>
-<tr><td>D44</td><td>The A/B comparison of reloads gave numbers for every later reload.</td><td>The check switched a setting for the comparison and never switched it back, so later numbers measured the wrong setting.</td></tr>
-<tr><td>Aim test C11 to C14</td><td>"The bot fired 0 shots", then "0 hits from 106 shots".</td><td>The path agent of the bot stayed at the old position after a teleport. Later, hits arrived after the next shot, since bullets are projectiles, and were matched to nothing. The health of the player showed 1,168 damage taken.</td></tr>
+<tr><td>D17</td><td>"Reload while walking, no flip" passed.</td><td>The rifle stood vertical on screen, and the check had read the wrong angle.</td></tr>
+<tr><td>D22</td><td>"Hands on the gun" passed.</td><td>The check read the error of the IK solver instead of the distance between hand and grip.</td></tr>
+<tr><td>D43</td><td>"The MK18 magazine never moves" (0.000 m).</td><td>The probe had found a hidden duplicate magazine inside an inactive copy of the gun, whereas the real magazine moves 0.43 m.</td></tr>
+<tr><td>D44</td><td>The A/B reload comparison gave numbers for each later reload.</td><td>The check switched a setting for the comparison and never switched it back, so later numbers measured the wrong setting.</td></tr>
+<tr><td>Aim test C11 to C14</td><td>"The bot fired 0 shots", then "0 hits from 106 shots".</td><td>The bot path agent stayed at the old position after a teleport. Later, hits arrived after the next shot, since bullets are projectiles, and were matched to nothing, while player health showed 1,168 damage taken.</td></tr>
 </tbody></table></div>
 <p class="cap"><b>Table Q2</b> lists the five checks that measured the wrong thing (see ((Docs/AI_Collaboration/QA_PROCESS.md|QA_PROCESS.md))).</p>
 </div>
 <figure class="ride" data-ride="qa-checkthecheck" data-basis="rule" data-title="Check the check" data-do="Break the game with the slider and watch which probe notices.">
-<figcaption><b>Figure Q5</b> shows three of the five cases of Table Q2 as sketches. In each one the first probe is the check as it was first written and the second is the check after its fix. The pass limits of the sketches are simplified.</figcaption>
+<figcaption><b>Figure Q5</b> shows three of the five cases of Table Q2 as sketches, in which the first probe is the check as it was first written and the second probe is the check after its fix. The pass limits of the sketches are simplified.</figcaption>
 </figure>
 </div>
 </section>
@@ -121,8 +118,8 @@
 <h2>Defect ledger</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">The defect ledger records discovery date, finder, detection stage, description, and originating task across {{led.bugs.n}} rows from 2026-11-16 to 2026-12-10.</p>
-<p>Detection stage tracks how far each defect progressed: 101 rows were caught in [[cross-review|cross-review]] before reaching the developer, 10 were stopped at the push gate, and 66 became [[escaped defects|escaped-defect]] encountered in running builds or by the developer. Across all rows, 149 are fixed, 26 remain open and 2 were reopened. Attributing defects to originating tasks yields an escaped-defect rate per 10 tasks used in the <a href="#agents">Agents</a> zone. Table Q3 breaks down the first 55 defects by detection method, and Figure Q6 plots the full ledger chronologically.</p>
+<p class="plain">The defect ledger records discovery date, finder, detection stage, description, and originating task across {{led.bugs.n}} rows from 2026-11-16 to 2026-12-10. The detection stage tracks how far each defect progressed: 101 rows were caught in [[cross-review|cross-review]] before reaching the developer, 10 were stopped at the push gate and 66 became [[escaped defects|escaped-defect]] encountered in running builds or by the developer. Across all rows, 149 are fixed, 26 remain open and 2 were reopened.</p>
+<p>The attribution of defects to their originating tasks yields an escaped-defect rate per 10 tasks, and this rate is used in the <a href="#agents">Agents</a> zone. Table Q3 breaks down the first 55 defects by detection method, and Figure Q6 plots the full ledger chronologically.</p>
 <div class="tablewrap"><table style="min-width:560px">
 <thead><tr><th>Method</th><th>Found</th><th>Typical defects</th><th>Blind spots</th></tr></thead>
 <tbody>
@@ -134,7 +131,7 @@
 <p class="cap"><b>Table Q3</b> lists the first 55 defects by the method that found them, from 2026-11-16 to 2026-11-18 (see <code>figures/qa_summary.md</code>).</p>
 </div>
 <figure class="ride" data-ride="qa-wall" data-basis="data" data-title="The wall of defects" data-do="Filter the squares, then press one to read the defect.">
-<figcaption><b>Figure Q6</b> shows all rows of ((Docs/AI_Collaboration/data/bugs.csv|bugs.csv)) in order of discovery. Fill shows the stage. A ring marks a defect that is still open.</figcaption>
+<figcaption><b>Figure Q6</b> shows all rows of ((Docs/AI_Collaboration/data/bugs.csv|bugs.csv)) in order of discovery. The fill shows the stage, and a ring marks a defect that is still open.</figcaption>
 </figure>
 </div>
 </section>
@@ -143,8 +140,7 @@
 <h2>Protocol period comparison</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Across two protocol revisions in the first two days, escaped defects per 10 tasks dropped from 6.5 to 1.2.</p>
-<p>Three periods are compared in Figure Q7: self-marking by each agent, mandatory cross-agent review on a new board, and the full protocol adding check-the-check, pre-save compilation, a two-task WIP cap, system-clock timestamps and process-checked editor locks. Pre-developer capture (defects caught in review or at the push gate) rose from 0.4 to 5.3 per 10 tasks when cross-review began and averaged 3.6 in the third period. Because the second period spanned only 40 minutes (15 tasks) and task types shifted over time, these rates remain descriptive rather than causal.</p>
+<p class="plain">Across two protocol revisions in the first two days, escaped defects per 10 tasks dropped from 6.5 to 1.2. Figure Q7 compares three periods, namely self-marking by each agent, mandatory cross-agent review on a new board and the full protocol, which added check-the-check, pre-save compilation, a two-task WIP cap, system-clock timestamps and process-checked editor locks. Pre-developer capture (defects caught in review or at the push gate) rose from 0.4 to 5.3 per 10 tasks when cross-review began and averaged 3.6 in the third period. Because the second period spanned only 40 minutes (15 tasks) and task types shifted over time, these rates remain descriptive rather than causal.</p>
 </div>
 <figure class="ride" data-ride="qa-protocol" data-basis="data" data-title="Before and after the rules" data-do="Press a period to see its rules and its two rates.">
 <figcaption><b>Figure Q7</b> shows defects per 10 tasks in three protocol periods (<code>figures/protocol_periods.md</code>, from <code>analysis/analyze.py</code>). Escaped defects are weighted by the confidence with which a defect is attributed to a task: high 1.0, medium 0.6, low 0.3.</figcaption>
@@ -155,13 +151,13 @@
 <section class="sec" id="qa-learned">
 <h2>Testing conclusions</h2>
 <div class="cards">
-<div class="card"><span class="tag">1</span><h4>Measure the result, not the code</h4><p>Two code reviews missed five killcam defects that a single runtime run logging camera coordinates and screenshots identified immediately.</p></div>
+<div class="card"><span class="tag">1</span><h4>Measure the result, not the code</h4><p>Two code reviews missed five killcam defects that a single runtime run with logged camera coordinates and screenshots identified immediately.</p></div>
 <div class="card"><span class="tag">2</span><h4>Numbers for motion, pictures for looks</h4><p>Single-frame reload jumps appear clearly in per-frame rotation logs, whereas translucent overlays or sunken bodies appear in screenshots.</p></div>
-<div class="card"><span class="tag">3</span><h4>Probes need review like code</h4><p>Five faulty probes passed until cross-checked against screenshots or independent measurements.</p></div>
-<div class="card"><span class="tag">4</span><h4>The developer judges feel</h4><p>Automated checks isolate structural and numeric regressions so manual playtesting can focus on subjective weapon and movement feel.</p></div>
+<div class="card"><span class="tag">3</span><h4>Probes need review like code</h4><p>Five faulty probes passed until they were cross-checked against screenshots or independent measurements.</p></div>
+<div class="card"><span class="tag">4</span><h4>The developer judges feel</h4><p>Automated checks isolate structural and numeric regressions so that manual playtesting can focus on subjective weapon and movement feel.</p></div>
 </div>
 <details class="exact"><summary>Exact details: who ran the tests in the first two days</summary>
-<p>The tests of 2026-11-17 and 2026-11-18 comprised 22 pose checks with 724 screenshots, 5 playtest-robot runs, 5 aim tests (C11 to C15) and QA bot runs on 5 scenes. Claude ran most pose checks and the aim tests. Copilot ran the sweep per gun (AK-74N, MK18, FAL at 02:00 to 02:04). Gemini ran the builds, the upscaler benchmarks, the QA on 5 scenes and the README captures. Codex reviewed code without running it. The developer played the builds.</p>
+<p>The tests of 2026-11-17 and 2026-11-18 comprised 22 pose checks with 724 screenshots, 5 playtest-robot runs, 5 aim tests (C11 to C15) and QA bot runs on 5 scenes. Claude ran most pose checks and the aim tests, and Copilot ran the sweep per gun (AK-74N, MK18, FAL at 02:00 to 02:04). Gemini ran the builds, the upscaler benchmarks, the QA on 5 scenes and the README captures, whereas Codex reviewed code but did not run it and the developer played the builds.</p>
 <p>In aim test C15 the real bot brain hit 22 of 60 shots on the standing player (37 %) and 8 of 45 on the strafing player (18 %). Of the misses on the strafing player, 54 % landed behind the motion.</p>
 </details>
 <div class="quiz" data-quiz='[{"q":"A new check passes on the first run. What does rule 4 require before the check counts?","a":["A second run on the same build","A run on a case that is known to be bad, which the check must fail","A review of the code of the check by the developer"],"ok":1,"why":"A check that has never failed may be unable to fail. The known-bad fixture proves that it can."},{"q":"Which method found the most of the first 55 defects?","a":["The compile and push gate","Automated runtime checks","The developer playing the game"],"ok":2,"why":"The developer found 23 of 55, almost all about how the game feels or looks. Code review found 18, runtime checks 10, the gate 4."},{"q":"The replay camera sat 0.104 m above the eye socket. How was this found?","a":["By a number in the report of a pose check","By reading the killcam code","By a compile error"],"ok":0,"why":"Two code reviews had missed it. The pose check logged the camera and the eye position, and the difference was in the report."},{"q":"What does the stage escaped mean in the defect ledger?","a":["The defect was caught by the push gate","The defect reached the developer or a running build before an agent caught it","The defect was never fixed"],"ok":1,"why":"Review and pre-push defects are caught before the developer meets them. Escaped ones are not."}]'></div>

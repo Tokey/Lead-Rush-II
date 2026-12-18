@@ -59,6 +59,22 @@ namespace LR2.FX
         public Material lightningScorch;
         [Tooltip("HDRP decal, emission only: the glowing core of a fresh strike mark; fades as it cools.")]
         public Material lightningGlow;
+        [Tooltip("B220, HDRP decal: the soot a grenade leaves on the floor and on the walls near it (LR2ContentBuilder.BuildBlastMarks).")]
+        public Material blastScorch;
+        [Tooltip("B220, HDRP decal: the wider charred patch of a fuel drum or a gas bottle.")]
+        public Material fuelScorch;
+        [Tooltip("B220, HDRP decal with a normal map: the shallow pit a grenade blows into a hard floor (broken concrete, light).")]
+        public Material blastCrater;
+        [Tooltip("B220, HDRP decal with a normal map: the same pit in soil (turned earth, dark).")]
+        public Material blastCraterSoil;
+        [Tooltip("B326, HDRP Lit, double-sided, cut out where torn: a red range flag.")]
+        public Material clothFlag;
+        [Tooltip("B326: torn olive canvas.")]
+        public Material clothCanvas;
+        [Tooltip("B326: a faded blue tarp.")]
+        public Material clothTarp;
+        [Tooltip("B326: an off-white sheet.")]
+        public Material clothSheet;
         [Tooltip("B294, HDRP Lit: the dark coated glass of a scope lens seen from outside the beam. Takes the reflections of the place (ray traced when they are).")]
         public Material scopeGlass;
         [Tooltip("B297, HDRP Lit, transparent with its mirror light kept: the second surface on the pane of a holographic or red dot sight.")]

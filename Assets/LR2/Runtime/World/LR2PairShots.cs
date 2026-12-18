@@ -76,6 +76,101 @@ namespace LR2.World
 
         private IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
 
+        private static readonly RaycastHit[] ZeroHits = new RaycastHit[12];
+
+        /// <summary>
+        /// B314: the sight line as the frame drew it; call at the end of the frame. The dot of a reflex sight where the gun's
+        /// line went through the glass, else the line of the post or of the scope's cross, else the middle of the screen.
+        /// </summary>
+        private static void DrawnLine(LR2.Weapons.LR2Firearm gun, Camera cam, out Vector3 from, out Vector3 line, out string kind)
+        {
+            if (LR2.Weapons.LR2CollimatedMark.MarkFrame == Time.frameCount)
+            {
+                from = LR2.Weapons.LR2CollimatedMark.MarkEye; line = LR2.Weapons.LR2CollimatedMark.MarkLine; kind = "the drawn dot";
+                return;
+            }
+            if (gun != null && gun.TryGetDrawnSightLine(out from, out line, out bool lens)) { kind = lens ? "the drawn cross" : "the drawn post"; return; }
+            from = cam.transform.position; line = cam.transform.forward; kind = "the screen middle";
+        }
+
+        /// <summary>B314: the first thing the line meets that is not the shooter, up to 300 m.</summary>
+        private static Vector3 WallPoint(Vector3 from, Vector3 line, Transform shooter)
+        {
+            Vector3 end = from + line * 300f;
+            float nearest = 300f;
+            int count = Physics.RaycastNonAlloc(from, line, ZeroHits, 300f, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = ZeroHits[i];
+                if (hit.collider == null || (shooter != null && hit.collider.transform.IsChildOf(shooter))) continue;
+                if (hit.distance < nearest) { nearest = hit.distance; end = hit.point; }
+            }
+            return end;
+        }
+
+        /// <summary>B329 pictures: the building walls (not the map's edge) at least this long and high, nearest first.</summary>
+        private static List<BoxCollider> WallsByDistance(Vector3 from, float minLength, float minHeight, BoxCollider skip)
+        {
+            var list = new List<BoxCollider>();
+            foreach (var box in UnityEngine.Object.FindObjectsByType<BoxCollider>())
+            {
+                if (box == null || box == skip || !box.enabled || box.attachedRigidbody != null || box.GetComponent<MeshRenderer>() == null) continue;
+                if (!CellWall.IsWallShape(box.transform, box, out bool lz) || CellWall.IsOuterWall(box.transform)) continue;
+                Vector3 s = box.transform.lossyScale;
+                if ((lz ? s.z : s.x) < minLength || s.y < minHeight) continue;
+                list.Add(box);
+            }
+            list.Sort((a, b) => (a.bounds.center - from).sqrMagnitude.CompareTo((b.bounds.center - from).sqrMagnitude));
+            return list;
+        }
+
+        /// <summary>
+        /// B329 pictures: a place in front of a wall with room to stand, from where a line at eye height reaches the wall's middle
+        /// first; both sides, a few distances around <paramref name="want"/> and small steps sideways. <paramref name="face"/> looks at the wall.
+        /// </summary>
+        private static bool ClearStand(BoxCollider wall, Vector3 outside, float want, out Vector3 stand, out Vector3 face)
+        {
+            CellWall.IsWallShape(wall.transform, wall, out bool lenZ);
+            Vector3 axisT = (lenZ ? wall.transform.right : wall.transform.forward).normalized;
+            Vector3 axisL = (lenZ ? wall.transform.forward : wall.transform.right).normalized;
+            Vector3 foot = wall.bounds.center - Vector3.up * wall.transform.lossyScale.y * 0.5f;
+            Vector3 aim = foot + Vector3.up * 1.35f;
+            float pref = Vector3.Dot(outside - wall.bounds.center, axisT) >= 0f ? 1f : -1f;
+            float[] sides = { pref, -pref }, dists = { want, want - 1.5f, want + 1.5f, want - 3f }, lat = { 0f, 0.8f, -0.8f };
+            foreach (float side in sides)
+                foreach (float d in dists)
+                    foreach (float l in lat)
+                    {
+                        Vector3 probe = foot + axisT * side * d + axisL * l + Vector3.up * 1.5f;
+                        if (!Physics.Raycast(probe, Vector3.down, out var g, 4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        Vector3 eye = g.point + Vector3.up * 1.6f;
+                        if (Physics.CheckCapsule(g.point + Vector3.up * 0.45f, eye, 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        Vector3 to = aim - eye;
+                        if (!Physics.Raycast(eye, to.normalized, out var h, to.magnitude + 1f, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore)) continue;
+                        if (h.collider != wall && h.collider.transform.parent != wall.transform) continue;
+                        stand = g.point;
+                        face = -axisT * side;
+                        return true;
+                    }
+            stand = default;
+            face = default;
+            return false;
+        }
+
+        private static void ZeroLog(string gunName, string sight, int round, Transform cam, Vector3 mark, Vector3 hit, string kind, float lineMoved, Vector3 aim)
+        {
+            Vector3 eye = cam.position;
+            Vector3 toMark = (mark - eye).normalized, toHit = hit - eye;
+            float dist = toHit.magnitude;
+            Vector3 m = cam.InverseTransformDirection(toMark), h = cam.InverseTransformDirection(toHit.normalized);
+            float up = (Mathf.Atan2(h.y, h.z) - Mathf.Atan2(m.y, m.z)) * Mathf.Rad2Deg, right = (Mathf.Atan2(h.x, h.z) - Mathf.Atan2(m.x, m.z)) * Mathf.Rad2Deg;
+            float midUp = Mathf.Atan2(m.y, m.z) * Mathf.Rad2Deg, midRight = Mathf.Atan2(m.x, m.z) * Mathf.Rad2Deg;
+            // the round's own line before the cone: how far the look moved it from the drawn mark, and how far the hit lies off it
+            Vector3 g = cam.InverseTransformDirection(aim.normalized);
+            float aimUp = (Mathf.Atan2(g.y, g.z) - Mathf.Atan2(m.y, m.z)) * Mathf.Rad2Deg, aimRight = (Mathf.Atan2(g.x, g.z) - Mathf.Atan2(m.x, m.z)) * Mathf.Rad2Deg;
+            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS zero {gunName} {sight} round {round}: mark {kind}, the gun's line turned {lineMoved:0.00} deg between the drawn frame and the shot, hit {dist:0.0} m away, {up:+0.000;-0.000} deg up {right:+0.000;-0.000} deg right of the mark = {Mathf.Tan(up * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm up {Mathf.Tan(right * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm right; mark {midUp:+0.00;-0.00} deg up {midRight:+0.00;-0.00} deg right of the screen middle; aim line {aimUp:+0.000;-0.000} deg up {aimRight:+0.000;-0.000} deg right of the mark, hit {up - aimUp:+0.000;-0.000} deg up {right - aimRight:+0.000;-0.000} deg right of the aim line"));
+        }
+
         /// <summary>
         /// <c>-lr2PairParts film</c>: the menu as a run of pictures (every second frame; <c>-lr2FilmFrames</c> pictures) and the
         /// camera's pose of every frame in <c>film.tsv</c>, to judge how a camera moves.
@@ -394,6 +489,7 @@ namespace LR2.World
             if (Wanted("zero") && gun != null)
             {
                 var cam = player.ViewCamera;
+                var endOfFrame = new WaitForEndOfFrame();
                 for (int s = 0; s < LR2Session.ScopeNames.Length && cam != null; s++)
                 {
                     At(outside, outsideYaw, -1f);
@@ -401,54 +497,186 @@ namespace LR2.World
                     player.RefillAmmo();
                     steer(default, false, true, false);
                     yield return Frames(110);
-                    int before = LR2.Weapons.Ballistics.LastPlayerShotFrame;
-                    Vector3 eye = cam.transform.position, fwd = cam.transform.forward, mark = eye + fwd * 100f;
-                    bool tracked = false;
-                    steer(default, true, true, false);
-                    for (int f = 0; f < 30 && LR2.Weapons.Ballistics.LastPlayerShotFrame == before; f++)
+                    // one aimed round, then four quick ones while the gun comes back from the kick
+                    for (int k = 0; k <= 4; k++)
                     {
-                        eye = cam.transform.position; fwd = cam.transform.forward;
-                        tracked = LR2.Weapons.LR2CollimatedMark.MarkFrame >= Time.frameCount - 1;
-                        mark = tracked ? LR2.Weapons.LR2CollimatedMark.MarkWorld : eye + fwd * 100f;
-                        yield return null;
-                    }
-                    steer(default, false, true, false);
-                    bool shot = LR2.Weapons.Ballistics.LastPlayerShotFrame != before;
-                    Vector3 hit = LR2.Weapons.Ballistics.LastPlayerEnd;
-                    Vector3 toMark = (mark - eye).normalized, toHit = hit - eye;
-                    float dist = toHit.magnitude;
-                    Vector3 m = cam.transform.InverseTransformDirection(toMark), h = cam.transform.InverseTransformDirection(toHit.normalized);
-                    float up = (Mathf.Atan2(h.y, h.z) - Mathf.Atan2(m.y, m.z)) * Mathf.Rad2Deg, right = (Mathf.Atan2(h.x, h.z) - Mathf.Atan2(m.x, m.z)) * Mathf.Rad2Deg;
-                    float midUp = Mathf.Atan2(m.y, m.z) * Mathf.Rad2Deg, midRight = Mathf.Atan2(m.x, m.z) * Mathf.Rad2Deg;
-                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS zero {gun.name} {LR2Session.ScopeNames[s]}: fired {shot}, mark {(tracked ? "on the gun line" : "screen middle")}, hit {dist:0.0} m away, {up:+0.000;-0.000} deg up {right:+0.000;-0.000} deg right of the mark = {Mathf.Tan(up * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm up {Mathf.Tan(right * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm right; mark {midUp:+0.000;-0.000} deg up {midRight:+0.000;-0.000} deg right of the screen middle"));
-                    yield return Shot("zero_" + LR2Session.ScopeNames[s].Replace(" ", "").ToLowerInvariant(), 0.05f);
-                    // four quick follow-up rounds, each against where the mark was in the frame it was fired
-                    for (int k = 1; k <= 4; k++)
-                    {
-                        steer(default, false, true, false);
-                        yield return Frames(LR2RunFlags.HasFlag("-lr2ZeroSlow") ? 40 : 7);
-                        before = LR2.Weapons.Ballistics.LastPlayerShotFrame;
+                        if (k > 0) yield return Frames(LR2RunFlags.HasFlag("-lr2ZeroSlow") ? 40 : 7);
+                        int before = LR2.Weapons.Ballistics.LastPlayerShotFrame;
+                        Vector3 from = cam.transform.position, line = cam.transform.forward;
+                        string kind = "the screen middle";
                         steer(default, true, true, false);
+                        // B314: the sight line of every frame as it was drawn (read at the end of the frame); a round fired in
+                        // the next frame's Update leaves along that line. The wall point it lay on is compared with the hit, so
+                        // that a few millimetres of eye movement between frames do not count (the dot of a reflex sight is a
+                        // point on glass 10 to 15 cm from the eye, where 1 mm is half a degree).
                         for (int f = 0; f < 40 && LR2.Weapons.Ballistics.LastPlayerShotFrame == before; f++)
                         {
-                            eye = cam.transform.position; fwd = cam.transform.forward;
-                            tracked = LR2.Weapons.LR2CollimatedMark.MarkFrame >= Time.frameCount - 1;
-                            mark = tracked ? LR2.Weapons.LR2CollimatedMark.MarkWorld : eye + fwd * 100f;
+                            yield return endOfFrame;
+                            DrawnLine(gun, cam, out from, out line, out kind);
                             yield return null;
                         }
-                        if (LR2.Weapons.Ballistics.LastPlayerShotFrame == before) break;
-                        hit = LR2.Weapons.Ballistics.LastPlayerEnd;
-                        toMark = (mark - eye).normalized; toHit = hit - eye; dist = toHit.magnitude;
-                        m = cam.transform.InverseTransformDirection(toMark); h = cam.transform.InverseTransformDirection(toHit.normalized);
-                        up = (Mathf.Atan2(h.y, h.z) - Mathf.Atan2(m.y, m.z)) * Mathf.Rad2Deg; right = (Mathf.Atan2(h.x, h.z) - Mathf.Atan2(m.x, m.z)) * Mathf.Rad2Deg;
-                        midUp = Mathf.Atan2(m.y, m.z) * Mathf.Rad2Deg; midRight = Mathf.Atan2(m.x, m.z) * Mathf.Rad2Deg;
-                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS zero {gun.name} {LR2Session.ScopeNames[s]} round {k + 1}: mark {(tracked ? "on the gun line" : "screen middle")}, hit {dist:0.0} m away, {Mathf.Tan(up * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm up {Mathf.Tan(right * Mathf.Deg2Rad) * dist * 100f:+0;-0} cm right of the mark; mark {midUp:+0.00;-0.00} deg up {midRight:+0.00;-0.00} deg right of the screen middle"));
+                        steer(default, false, true, false);
+                        if (LR2.Weapons.Ballistics.LastPlayerShotFrame == before) { Debug.Log($"[LR2] PAIR SHOTS zero {gun.name} {LR2Session.ScopeNames[s]} round {k + 1}: did not fire"); break; }
+                        Vector3 lineNow = gun.TryGetDrawnSightLine(out _, out Vector3 ln, out _) ? ln : cam.transform.forward;
+                        ZeroLog(gun.name, LR2Session.ScopeNames[s], k + 1, cam.transform, WallPoint(from, line, player.transform), LR2.Weapons.Ballistics.LastPlayerEnd, kind, Vector3.Angle(line, lineNow), player.AimDirection);
+                        if (k == 0) yield return Shot("zero_" + LR2Session.ScopeNames[s].Replace(" ", "").ToLowerInvariant(), 0.05f);
                     }
                     steer(default, false, true, false);
                     yield return Frames(60);
                 }
                 steer(default, false, false, false);
                 gun.SetConfiguredScopeChoice(1);
+            }
+            // B220: the prop of each material nearest to the open place, broken in front of the camera (a shot of 999 along the
+            // view), pictures 0.1, 0.6 and 2 s after; with -lr2BreakV2 the pieces fit the material
+            // B329 (user 12-18 16:11: "firstly it will create holes, then start collapsing"): a building's wall under fire, hole
+            // growing, until the part over the hole comes down (needs -lr2Breach -lr2Collapse)
+            if (Wanted("collapse"))
+            {
+                // the nearest building wall with a place in front of it from where the wall can be hit (hud64: on Saltworks the
+                // first choice stood behind a low wall that took all 420 rounds)
+                BoxCollider target = null;
+                Vector3 stand = default, face = default;
+                foreach (var box in WallsByDistance(outside, 3.5f, 2.6f, null))
+                    if (ClearStand(box, outside, 6.5f, out stand, out face)) { target = box; break; }
+                if (target == null) Debug.Log("[LR2] PAIR SHOTS collapse: no building wall with a clear place in front on this map");
+                else
+                {
+                    CellWall.IsWallShape(target.transform, target, out bool lenZ);
+                    Vector3 axisL = (lenZ ? target.transform.forward : target.transform.right).normalized;
+                    Vector3 sc = target.transform.lossyScale;
+                    Vector3 foot = target.bounds.center - Vector3.up * sc.y * 0.5f;
+                    At(stand, Mathf.Atan2(face.x, face.z) * Mathf.Rad2Deg, 4f);
+                    yield return Frames(40);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse: wall {target.transform.parent?.name}/{target.name} {(lenZ ? sc.z : sc.x):0.0} x {sc.y:0.0} x {(lenZ ? sc.x : sc.z):0.00} m, surface {SurfaceDetector.Detect(target)}, standing {Vector3.Distance(stand, foot):0.0} m away"));
+                    yield return Shot("collapse_before", 0f);
+                    Vector3 aim = foot + Vector3.up * 1.35f;
+                    int before = CellWall.Collapses, rounds = 0, hitWall = 0;
+                    string[] at = { "collapse_hits_a", "collapse_hits_b", "collapse_hits_c" };
+                    int shotAt = 0;
+                    for (; rounds < 420 && CellWall.Collapses == before; rounds++)
+                    {
+                        // aim at the edge of the hole as it widens (the way a player keeps firing into its rim), a little wider than high
+                        var wall = target.GetComponent<CellWall>();
+                        float r = wall != null && wall.BiggestHole > 0f ? wall.BiggestHole + 0.05f : 0.02f;
+                        float ang = rounds * 2.39996f;
+                        Vector3 p = aim + axisL * (Mathf.Cos(ang) * r * 1.15f) + Vector3.up * (Mathf.Sin(ang) * r * 0.85f);
+                        Vector3 eye = _drawer.view.transform.position;
+                        Vector3 dir = (p - eye).normalized;
+                        if (Physics.Raycast(eye, dir, out var hit, 30f, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore))
+                        {
+                            var surf = SurfaceDetector.Detect(hit.collider);
+                            LR2.FX.ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, dir, surf, false, hit.collider.transform, true);
+                            WallBreach.OnBulletHit(hit.collider, hit.point, hit.normal, dir, surf);
+                            if (hit.collider.transform == target.transform || hit.collider.transform.parent == target.transform) hitWall++;
+                        }
+                        if (rounds % 3 == 2) yield return null;
+                        float big = wall != null ? wall.BiggestHole : 0f;
+                        if (shotAt < at.Length && big >= (shotAt == 0 ? 0.2f : shotAt == 1 ? 0.5f : 0.8f))
+                        {
+                            yield return Shot(at[shotAt], 0f);
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {at[shotAt]}: {rounds} rounds, {hitWall} on the wall, biggest hole {big:0.00} m"));
+                            shotAt++;
+                        }
+                    }
+                    var cw = target.GetComponent<CellWall>();
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse: {rounds} rounds, {hitWall} on the wall, biggest hole {(cw != null ? cw.BiggestHole : 0f):0.00} m, building {(cw != null && cw.Building)}, chunks shot off {CellWall.ChunksKnocked}, falls {CellWall.Collapses - before}: {CellWall.LastCollapse}"));
+                    for (int i = 0; i < 5; i++) yield return Shot($"collapse_fall_{i}", 0.15f);
+                    yield return Shot("collapse_after", 2.5f);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse_after: falling pieces {LR2FallingWall.Live}"));
+                    // a grenade at the foot of the next building wall
+                    BoxCollider next = null;
+                    Vector3 st3 = default, lk = default;
+                    foreach (var box in WallsByDistance(outside, 3f, 2.4f, target))
+                        if (ClearStand(box, outside, 7f, out st3, out lk)) { next = box; break; }
+                    if (next != null)
+                    {
+                        Vector3 f3 = next.bounds.center - Vector3.up * next.transform.lossyScale.y * 0.5f;
+                        Vector3 blastAt = f3 - lk * 0.5f + Vector3.up * 0.3f;   // on the side the camera stands
+                        At(st3, Mathf.Atan2(lk.x, lk.z) * Mathf.Rad2Deg, 2f);
+                        yield return Frames(30);
+                        yield return Shot("collapse_blast_before", 0f);
+                        int was = WallBreach.HolesOpened;
+                        WallBreach.OnBlast(blastAt, 1f);
+                        LR2.FX.LR2Blast.Frag(blastAt);
+                        yield return Shot("collapse_blast", 0.5f);
+                        yield return Shot("collapse_blast_after", 2.5f);
+                        var nw = next.GetComponent<CellWall>();
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse_blast: {next.name}, holes opened {WallBreach.HolesOpened - was}, biggest {(nw != null ? nw.BiggestHole : 0f):0.00} m, falls {CellWall.Collapses - before}"));
+                    }
+                }
+            }
+
+            if (Wanted("props"))
+            {
+                var props = UnityEngine.Object.FindObjectsByType<LR2.World.DestructibleProp>(FindObjectsSortMode.None);
+                SurfaceType[] kinds = { SurfaceType.Wood, SurfaceType.Glass, SurfaceType.Metal, SurfaceType.Plastic };
+                foreach (var kind in kinds)
+                {
+                    LR2.World.DestructibleProp pick = null;
+                    float best = float.MaxValue;
+                    foreach (var dp in props)
+                    {
+                        if (dp == null || !dp.isActiveAndEnabled || dp.surface != kind || !dp.CanBeDamaged) continue;
+                        float d = (dp.transform.position - outside).sqrMagnitude;
+                        if (d < best) { best = d; pick = dp; }
+                    }
+                    if (pick == null) { Debug.Log($"[LR2] PAIR SHOTS props {kind}: none on this map"); continue; }
+                    Bounds b = new Bounds(pick.transform.position, Vector3.one * 0.5f);
+                    foreach (var r in pick.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                    Vector3 away = outside - b.center; away.y = 0f;
+                    away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.back;
+                    float back = 3.2f + b.extents.magnitude;
+                    Vector3 stand = b.center + away * back;
+                    if (Physics.Raycast(new Vector3(stand.x, b.center.y + 2f, stand.z), Vector3.down, out RaycastHit g, 12f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) stand = g.point;
+                    float yaw = Quaternion.LookRotation(-away).eulerAngles.y;
+                    float pitch = Mathf.Atan2(stand.y + 1.6f - b.center.y, back) * Mathf.Rad2Deg;
+                    At(stand, yaw, pitch);
+                    yield return Shot($"props_{kind.ToString().ToLowerInvariant()}_before", 1.2f);
+                    Vector3 eye = stand + Vector3.up * 1.6f;
+                    var hit = new DamageInfo { amount = 999f, type = DamageType.Bullet, point = b.center, normal = away, direction = (b.center - eye).normalized, distance = back, force = 40f };
+                    float took = pick.ApplyDamage(ref hit);
+                    yield return Shot($"props_{kind.ToString().ToLowerInvariant()}_0", 0.1f);
+                    yield return Shot($"props_{kind.ToString().ToLowerInvariant()}_1", 0.5f);
+                    yield return Shot($"props_{kind.ToString().ToLowerInvariant()}_2", 1.4f);
+                    Debug.Log($"[LR2] PAIR SHOTS props {kind}: {pick.name} {b.size.x:0.00}x{b.size.y:0.00}x{b.size.z:0.00} m at {back:0.0} m, took {took:0}, pieces v2 {LR2.FX.LR2BreakHull.Enabled}, hulls left {LR2.FX.LR2BreakHull.Left} (crushed from the mesh {LR2.FX.LR2BreakHull.LastCrushed}), break sounds {LR2.FX.LR2BreakSounds.Played}");
+                    yield return Frames(200);
+                }
+            }
+            // B326: cloth in the wind, from 6 m on the side of the middle of the map, three pictures half a second apart
+            if (Wanted("cloth"))
+            {
+                var pieces = LR2.World.LR2ClothWind.Pieces;
+                int[] pick = { 0, 2, pieces.Count - 1 };   // the first flag, a sheet or tarp, and the last piece (Saltworks: its flag)
+                foreach (int i in pick)
+                {
+                    if (i >= pieces.Count || pieces[i] == null) continue;
+                    Vector3 p = pieces[i].transform.position + Vector3.down * 0.5f;
+                    Vector3 away = -p; away.y = 0f;
+                    away = away.sqrMagnitude > 1f ? away.normalized : Vector3.forward;
+                    Vector3 stand = p + away * 6f;
+                    if (Physics.Raycast(new Vector3(stand.x, p.y + 2f, stand.z), Vector3.down, out RaycastHit g, 12f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) stand = g.point;
+                    // hud60: turned 14 degrees so that the gun at the hip does not hide the piece (it sits left of the middle)
+                    float yaw = Quaternion.LookRotation(-away).eulerAngles.y + 14f;
+                    float pitch = Mathf.Atan2(stand.y + 1.6f - p.y, 6f) * Mathf.Rad2Deg;
+                    At(stand, yaw, pitch);
+                    var smr = pieces[i].GetComponent<SkinnedMeshRenderer>();
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS cloth {i}: {pieces[i].name} at {pieces[i].transform.position}, drawn bounds centre {(smr != null ? smr.bounds.center : Vector3.zero)}, simulated {pieces[i].enabled}, camera at {stand} yaw {yaw:0}"));
+                    yield return Shot("cloth_" + i + "_a", 1.6f);
+                    yield return Shot("cloth_" + i + "_b", 0.5f);
+                    yield return Shot("cloth_" + i + "_c", 0.5f);
+                    // hud61: the Saltworks tarps did not show; where the simulated vertices really are, and what draws them
+                    var cv = pieces[i].vertices;
+                    Vector3 lo = Vector3.one * 1e9f, hi = -lo;
+                    foreach (var v in cv) { lo = Vector3.Min(lo, v); hi = Vector3.Max(hi, v); }
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS cloth {i} vertices: {cv.Length}, raw from {lo} to {hi}, renderer on {(smr != null && smr.enabled)}, visible {(smr != null && smr.isVisible)}, material {(smr != null && smr.sharedMaterial != null ? smr.sharedMaterial.name : "none")}, layer {pieces[i].gameObject.layer}, active {pieces[i].gameObject.activeInHierarchy}"));
+                    // and from 3 m, straight at it
+                    Vector3 near = p + away * 3f;
+                    if (Physics.Raycast(new Vector3(near.x, p.y + 2f, near.z), Vector3.down, out RaycastHit g2, 12f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) near = g2.point;
+                    At(near, Quaternion.LookRotation(-away).eulerAngles.y + 20f, Mathf.Atan2(near.y + 1.6f - p.y, 3f) * Mathf.Rad2Deg);
+                    yield return Shot("cloth_" + i + "_near", 0.6f);
+                }
+                Debug.Log($"[LR2] PAIR SHOTS cloth: {LR2.World.LR2ClothWind.Last}, wind {(LR2.World.WeatherSystem.Instance != null ? LR2.World.WeatherSystem.Wind : -1f):0.00}");
             }
             // B296: a grenade blast and a fuel blast 9 m ahead, each at six moments
             if (Wanted("blast"))
@@ -466,6 +694,18 @@ namespace LR2.World
                     for (int i = 0; i < waits.Length; i++) yield return Shot((kind == 0 ? "blast_frag_" : "blast_fuel_") + i, waits[i]);
                     Debug.Log($"[LR2] PAIR SHOTS blast {(kind == 0 ? "frag" : "fuel")}: made {made}, particles in the air {LR2.FX.LR2Blast.Alive}");
                     yield return Frames(300);
+                    // B220: what it left once the smoke has gone, from here and from 3.2 m looking down on it
+                    if (LR2.FX.LR2BlastScorch.Enabled)
+                    {
+                        string tag = kind == 0 ? "blast_frag_" : "blast_fuel_";
+                        yield return Shot(tag + "mark", 3f);
+                        Vector3 along = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
+                        At(ahead - along * 3.2f, outsideYaw, 38f);
+                        yield return Shot(tag + "mark_near", 1.5f);
+                        Debug.Log("[LR2] PAIR SHOTS " + LR2.FX.LR2BlastScorch.Describe());
+                        At(outside, outsideYaw + 13f, 2f);
+                        yield return Frames(30);
+                    }
                 }
             }
             // B294: the glass of the three magnifying scopes at the hip (the lit glass and what it mirrors), and one of them half raised
@@ -874,6 +1114,47 @@ namespace LR2.World
                 }
             }
 
+            // 6d. B306 (user 12-18 16:05: "The rain droplets need to react like this with the ground"): the splashes where the rain meets
+            // the ground (LR2RainImpacts; needs -lr2RainImpacts and -lr2WetNow), from the eye and from a camera 0.45 m above the ground,
+            // three frames apart, and the same spot without them
+            if (Wanted("rain") && weather != null && weather.ForceWeatherNow(WeatherKind.Thunderstorm))
+            {
+                At(outside, outsideYaw, -8f);
+                yield return Frames(300);
+                weather.StormFx?.Quiet(30f);
+                yield return Frames(30);
+                yield return Shot("rain_view", 0f);
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS rain_view: rain {weather.EffectiveRain:0.00}, wet {weather.Wetness:0.00}, wet materials {weather.WetMaterialCount}, light {_drawer.light:0.000}, {LR2RainImpacts.Describe()}"));
+                Vector3 fwd = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
+                Vector3 spot = outside + fwd * 2.6f;
+                float gy = Physics.Raycast(spot + Vector3.up * 2f, Vector3.down, out var gh, 6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? gh.point.y : outside.y;
+                var low = new Pose(new Vector3(spot.x, gy + 0.45f, spot.z), Quaternion.Euler(18f, outsideYaw, 0f));
+                _drawer.pose = low;
+                LR2RainImpacts.FocusOverride = low.position;
+                yield return Frames(20);
+                for (int i = 0; i < 3; i++)
+                {
+                    yield return Shot($"rain_ground_{i}", 0f);
+                    yield return Frames(2);
+                }
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS rain_ground: ground at {gy:0.00}, light {_drawer.light:0.000}, {LR2RainImpacts.Describe()}"));
+                LR2RainImpacts.Show = false;
+                yield return Frames(4);
+                yield return Shot("rain_ground_off", 0f);
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS rain_ground_off: light {_drawer.light:0.000}"));
+                LR2RainImpacts.Show = true;
+                _drawer.pose = new Pose(new Vector3(spot.x, gy + 1.6f, spot.z) - fwd * 1.5f, Quaternion.Euler(32f, outsideYaw, 0f));
+                LR2RainImpacts.FocusOverride = _drawer.pose.Value.position;
+                yield return Frames(20);
+                yield return Shot("rain_down", 0f);
+                _drawer.pose = null;
+                LR2RainImpacts.FocusOverride = null;
+                yield return Frames(10);
+                At(outside, outsideYaw + 90f, -4f);
+                yield return Shot("rain_side", 0.3f);
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS rain_side: light {_drawer.light:0.000}, {LR2RainImpacts.Describe()}"));
+            }
+
             // 7. the thunderstorm
             if (Wanted("storm") && weather != null && weather.ForceWeatherNow(WeatherKind.Thunderstorm))
             {
@@ -1110,6 +1391,8 @@ namespace LR2.World
             public string path;
             public float light;
             public Action keep;
+            /// <summary>B306: where the camera stands while it draws (a low view of the ground); null: where the player looks from.</summary>
+            public Pose? pose;
 
             private void LateUpdate()
             {
@@ -1118,7 +1401,12 @@ namespace LR2.World
                 foreach (var c in Camera.allCameras)                 // the lens of a magnifying sight first
                     if (c != view && c.targetTexture != null && c.isActiveAndEnabled) c.Render();
                 Taking = path != null ? Path.GetFileNameWithoutExtension(path) : null;
+                var t = view.transform;
+                Vector3 was = t.position;
+                Quaternion wasRot = t.rotation;
+                if (pose.HasValue) t.SetPositionAndRotation(pose.Value.position, pose.Value.rotation);
                 view.Render();
+                if (pose.HasValue) t.SetPositionAndRotation(was, wasRot);
                 Taking = null;
                 if (path == null) return;
                 var old = RenderTexture.active;
