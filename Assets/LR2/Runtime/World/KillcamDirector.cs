@@ -761,9 +761,13 @@ namespace LR2.World
             if (_pending && Time.time >= _startAt)
             {
                 _pending = false;
+                float began = Time.realtimeSinceStartup;
                 Begin();
+                _kcBeginMs = (Time.realtimeSinceStartup - began) * 1000f;
+                _kcFrames = 0; _kcSumMs = 0f; _kcWorstMs = 0f; _kcSlow = 0;
             }
             if (!_playing) return;
+            KillcamFrameTime();
             if (_victim == null || _victim.ViewCamera == null || Time.time >= _endAt)
             {
                 End();
@@ -1879,6 +1883,7 @@ namespace LR2.World
             if (!_playing) return;
             _playing = false;
             _hsActive = _hsPending = false;
+            LogKillcamFrames();
             EndGrenadeCam();
             if (_adaptiveRoot != null) _adaptiveRoot.SetActive(false);
             if (_hsBullet != null) _hsBullet.enabled = false;

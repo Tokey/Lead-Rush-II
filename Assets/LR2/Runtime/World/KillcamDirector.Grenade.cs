@@ -9,24 +9,45 @@ namespace LR2.World
     /// Grenade cam (user 12-18: "add a grenade killcam too ... grenade killcam should hshow if killed by grenade, and it should follow
     /// the grenade... similarly to the headshot bullet"). A kill by a frag replays from just before the throw in the killer's view;
     /// 0.15 s after the throw the camera leaves the killer and rides behind the grenade (the path it took, recorded by
-    /// <see cref="LR2GrenadeTrack"/>), settles beside it where it rolls to a stop, slows to 0.6x for the last half second, shows the
+    /// <see cref="LR2GrenadeTrack"/>), pulls back to a wide shot of the grenade and the victim when it first hits the ground, slows to 0.5x for the last 0.4 s, shows the
     /// blast again (look and sound only) and turns to the victim. Letterboxed like the bullet cam. <c>-lr2NoGrenadeCam</c> off.
     /// </summary>
     public partial class KillcamDirector
     {
-        private const float GcAfterThrow = 0.15f, GcLeadIn = 0.6f, GcSlowSpan = 0.5f, GcFlightRate = 1.5f, GcSlowRate = 0.6f, GcAfterRate = 0.6f;
+        private const float GcAfterThrow = 0.15f, GcLeadIn = 0.6f, GcSlowSpan = 0.4f, GcFlightRate = 1.3f, GcSlowRate = 0.5f, GcAfterRate = 0.4f;
         private static bool? s_grenadeCamOn;
         private static bool GrenadeCamOn => s_grenadeCamOn ??= !LR2RunFlags.HasFlag("-lr2NoGrenadeCam");
 
         private LR2GrenadeTrack _gcTrack;
         private bool _gcPending, _gcActive, _gcBlastDone, _gcHaveCam;
-        private float _gcStartReal, _gcFrom, _gcReal, _gcRestW, _gcOrbit;
-        private Vector3 _gcCamPos, _gcDir = Vector3.forward, _gcBlastCam;
+        private float _gcStartReal, _gcFrom, _gcReal, _gcLandAt, _gcSide;
+        private Vector3 _gcCamPos, _gcDir = Vector3.forward;
         private GameObject _gcPuppet;
         private Transform _gcHead;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetGrenadeStatics() => s_grenadeCamOn = null;
+
+        // the replay's own frame times, to find where it lags (user 12-18: "currently the fgame lags there")
+        private float _kcBeginMs, _kcSumMs, _kcWorstMs;
+        private int _kcFrames, _kcSlow;
+
+        private void KillcamFrameTime()
+        {
+            float ms = Time.unscaledDeltaTime * 1000f;
+            if (_kcFrames++ == 0) return;   // the first frame carries the cost of Begin, logged on its own
+            _kcSumMs += ms;
+            if (ms > _kcWorstMs) _kcWorstMs = ms;
+            if (ms > 50f) _kcSlow++;
+        }
+
+        private void LogKillcamFrames()
+        {
+            if (_kcFrames < 2) return;
+            Debug.Log(System.FormattableString.Invariant(
+                $"[LR2] Killcam frames: {_kcFrames} frames, mean {_kcSumMs / (_kcFrames - 1):0.0} ms, worst {_kcWorstMs:0.0} ms, {_kcSlow} over 50 ms, start {_kcBeginMs:0.0} ms, grenade cam {(_gcTrack != null)}, extras {_extras.Count}"));
+            _kcFrames = 0;
+        }
 
         /// <summary>A kill by a frag whose flight was recorded.</summary>
         private bool GrenadeKill(in KillEvent e, out LR2GrenadeTrack track)
@@ -37,7 +58,7 @@ namespace LR2.World
             return track != null;
         }
 
-        /// <summary>Recorded seconds of the three parts (flight at 1.5x, the last half second at 0.6x, after the blast at 0.6x).</summary>
+        /// <summary>Recorded seconds of the three parts (flight at 1.3x, the last 0.4 s at 0.5x, after the blast at 0.4x).</summary>
         private static float GcRealSeconds(LR2GrenadeTrack tr, float from, float end)
         {
             float slowFrom = Mathf.Max(from, tr.explodeAt - GcSlowSpan);
@@ -80,7 +101,8 @@ namespace LR2.World
                 _gcPending = false;
                 _gcActive = true;
                 _gcBlastDone = _gcHaveCam = false;
-                _gcRestW = 0f;
+                _gcSide = 0f;
+                _gcLandAt = Mathf.Min(FirstContact(_gcTrack), _gcTrack.explodeAt - 0.3f);
                 _gcStartReal = Time.time;
                 _gcReal = GcRealSeconds(_gcTrack, _gcFrom, _replayEndTime);
                 _endAt = Time.time + _gcReal + 0.02f;
@@ -116,58 +138,58 @@ namespace LR2.World
             Vector3 v = tr.Velocity(sampleTime);
             float speed = v.magnitude;
             Vector3 flat = new Vector3(v.x, 0f, v.z);
-            if (flat.sqrMagnitude > 0.25f) _gcDir = Vector3.Slerp(_gcDir, flat.normalized, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            float dt = Mathf.Max(0.0001f, Time.deltaTime);
+            if (flat.sqrMagnitude > 0.25f) _gcDir = Vector3.Slerp(_gcDir, flat.normalized, 1f - Mathf.Exp(-8f * dt));
             Vector3 d = _gcDir;
             Vector3 side = Vector3.Cross(Vector3.up, d).normalized;
-            float dt = Mathf.Max(0.0001f, Time.deltaTime);
+            Vector3 V = _gcHead != null ? _gcHead.position : (_victim != null ? _victim.transform.position + Vector3.up * 1.4f : g + d * 4f);
 
-            // in flight: close behind and a little above; once it rolls to a stop: beside it, going round slowly
-            _gcRestW = Mathf.MoveTowards(_gcRestW, speed < 1.8f ? 1f : 0f, dt * 1.6f);
-            float rest = _gcRestW * _gcRestW * (3f - 2f * _gcRestW);
-            _gcOrbit += dt * 14f * rest;
+            // 1) in flight: close behind and a little above the grenade, looking along its way with the victim in the frame
             Vector3 chasePos = g - d * 1.25f + Vector3.up * 0.5f + side * 0.22f;
-            Vector3 chaseLook = g + (speed > 0.5f ? v / speed : d) * 1.6f;
-            Vector3 around = Quaternion.AngleAxis(35f + _gcOrbit, Vector3.up) * (-d);
-            Vector3 restPos = g + around * 2.1f + Vector3.up * 1.0f;
-            Vector3 victimAt = _gcHead != null ? _gcHead.position : (_victim != null ? _victim.transform.position + Vector3.up * 1.4f : g);
-            float nearBlast = Mathf.Clamp01(1f - (tr.explodeAt - sampleTime) / 0.6f);
-            Vector3 restLook = Vector3.Lerp(g + Vector3.up * 0.15f, Vector3.Lerp(g, victimAt, 0.35f), nearBlast * 0.6f);
-            Vector3 pos = Vector3.Lerp(chasePos, restPos, rest);
-            Vector3 look = Vector3.Lerp(chaseLook, restLook, rest);
-            float fov = Mathf.Lerp(58f, 50f, rest);
+            Vector3 ahead = g + (speed > 0.5f ? v / speed : d) * 1.6f;
+            Vector3 chaseLook = Vector3.Lerp(ahead, V, 0.35f);
 
-            if (blown)
+            // 2) from the first time it hits the ground: a wide shot that holds the grenade and the victim, (user 12-18 18:2x: "the
+            //    grenade should also keep the player in view, so zoom out and do a slomo rotate as it is exploding, zoom out a bit
+            //    before the explosion, maybe when it hits the ground"); 3) from just before the blast it goes slowly round them
+            Vector3 G = blown ? tr.blastPos : g;
+            Vector3 gv = V - G;
+            gv.y = 0f;
+            float s = gv.magnitude;
+            Vector3 axis = s > 0.3f ? gv / s : d;
+            if (_gcSide == 0f && sampleTime >= _gcLandAt) _gcSide = PickGrenadeCamSide(G, V, axis);
+            float sign = _gcSide == 0f ? 1f : _gcSide;
+            Vector3 mid = Vector3.Lerp(G, V, 0.5f);
+            mid.y = Mathf.Lerp(G.y, V.y, 0.4f);
+            float dist = Mathf.Clamp(2.8f + s * 0.75f, 3.4f, 12f);
+            float turn = Smooth01(Mathf.InverseLerp(tr.explodeAt - 0.3f, Mathf.Max(tr.explodeAt + 0.1f, _replayEndTime), sampleTime)) * 70f;
+            Vector3 wideDir = Quaternion.AngleAxis(turn * sign, Vector3.up) * (Vector3.Cross(Vector3.up, axis) * sign * 0.85f - axis * 0.55f).normalized;
+            Vector3 widePos = mid + wideDir * dist + Vector3.up * (1.2f + dist * 0.2f);
+            Vector3 wideLook = mid + Vector3.up * 0.25f;
+            float w = Smooth01((sampleTime - _gcLandAt) / 0.45f);
+
+            Vector3 pos = Vector3.Lerp(chasePos, widePos, w);
+            Vector3 look = Vector3.Lerp(chaseLook, wideLook, w);
+            float fov = Mathf.Lerp(58f, 54f, w);
+            if (blown && !_gcBlastDone)
             {
-                // the blast: back off and up, and turn from the fireball to the victim
-                if (!_gcBlastDone)
-                {
-                    _gcBlastDone = true;
-                    _gcBlastCam = _gcHaveCam ? _gcCamPos : pos;
-                    LR2Grenade.ReplayBlast(tr.blastPos);
-                }
-                float k = Mathf.Clamp01((sampleTime - tr.explodeAt) / 0.5f);
-                float ks = k * k * (3f - 2f * k);
-                Vector3 away = _gcBlastCam - tr.blastPos;
-                away.y = 0f;
-                away = away.sqrMagnitude > 1e-4f ? away.normalized : -d;
-                pos = _gcBlastCam + away * (1.8f * ks) + Vector3.up * (0.6f * ks);
-                look = Vector3.Lerp(tr.blastPos + Vector3.up * 0.6f, victimAt, ks * 0.8f);
-                fov = Mathf.Lerp(50f, 56f, ks);
+                _gcBlastDone = true;
+                LR2Grenade.ReplayBlast(tr.blastPos);
             }
 
-            // never inside a wall: from the grenade out to the wanted place
-            Vector3 from = (blown ? tr.blastPos : g) + Vector3.up * 0.2f;
+            // never inside a wall: from the subject out to the wanted place
+            Vector3 from = Vector3.Lerp(G + Vector3.up * 0.2f, mid + Vector3.up * 0.25f, w);
             if (Physics.Linecast(from, pos, out var block, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                pos = block.point + block.normal * 0.15f;
-            _gcCamPos = _gcHaveCam ? Vector3.Lerp(_gcCamPos, pos, 1f - Mathf.Exp(-14f * dt)) : pos;
+                pos = block.point + (from - block.point).normalized * 0.2f;
+            _gcCamPos = _gcHaveCam ? Vector3.Lerp(_gcCamPos, pos, 1f - Mathf.Exp(-10f * dt)) : pos;
             _gcHaveCam = true;
 
             Vector3 shake = Vector3.zero;
             if (blown)
             {
                 float since = sampleTime - tr.explodeAt;
-                float amp = 0.05f * Mathf.Exp(-since * 6f);
-                shake = new Vector3(Mathf.PerlinNoise(Time.time * 38f, 0.3f) - 0.5f, Mathf.PerlinNoise(2.7f, Time.time * 38f) - 0.5f, 0f) * 2f * amp;
+                float amp = 0.06f * Mathf.Exp(-since * 5f);
+                shake = new Vector3(Mathf.PerlinNoise(Time.time * 30f, 0.3f) - 0.5f, Mathf.PerlinNoise(2.7f, Time.time * 30f) - 0.5f, 0f) * 2f * amp;
             }
             Vector3 camPos = _gcCamPos + side * shake.x + Vector3.up * shake.y;
             Vector3 fwd = look - camPos;
@@ -175,6 +197,42 @@ namespace LR2.World
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(fwd, Vector3.up));
             cam.fieldOfView = fov;
             cam.nearClipPlane = 0.05f;
+        }
+
+        /// <summary>The side of the grenade-victim line the wide shot stands on: the one with no wall in the way along the turn.</summary>
+        private float PickGrenadeCamSide(Vector3 G, Vector3 V, Vector3 axis)
+        {
+            Vector3 mid = Vector3.Lerp(G, V, 0.5f) + Vector3.up * 0.25f;
+            float dist = Mathf.Clamp(2.8f + Vector3.Distance(new Vector3(G.x, 0f, G.z), new Vector3(V.x, 0f, V.z)) * 0.75f, 3.4f, 12f);
+            float preferred = Vector3.Dot(_gcCamPos - mid, Vector3.Cross(Vector3.up, axis)) >= 0f ? 1f : -1f;
+            float best = preferred;
+            int bestClear = -1;
+            foreach (float sg in new[] { preferred, -preferred })
+            {
+                int clear = 0;
+                foreach (float turn in new[] { 0f, 35f, 70f })
+                {
+                    Vector3 dir = Quaternion.AngleAxis(turn * sg, Vector3.up) * (Vector3.Cross(Vector3.up, axis) * sg * 0.85f - axis * 0.55f).normalized;
+                    Vector3 p = mid + dir * dist + Vector3.up * (1.2f + dist * 0.2f);
+                    if (!Physics.Linecast(mid, p, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) clear++;
+                }
+                if (clear > bestClear) { bestClear = clear; best = sg; }
+            }
+            return best;
+        }
+
+        /// <summary>When the grenade first hits something after the throw: a jump in its speed that gravity cannot make.</summary>
+        private static float FirstContact(LR2GrenadeTrack tr)
+        {
+            var g = new Vector3(0f, -9.81f, 0f);
+            for (int i = 2; i < tr.t.Count; i++)
+            {
+                float d1 = tr.t[i - 1] - tr.t[i - 2], d2 = tr.t[i] - tr.t[i - 1];
+                if (d1 < 1e-4f || d2 < 1e-4f || tr.t[i] < tr.thrownAt + 0.1f) continue;
+                Vector3 v1 = (tr.p[i - 1] - tr.p[i - 2]) / d1, v2 = (tr.p[i] - tr.p[i - 1]) / d2;
+                if (((v2 - v1) / (0.5f * (d1 + d2)) - g).magnitude > 40f) return tr.t[i - 1];
+            }
+            return tr.explodeAt - 0.7f;
         }
 
         /// <summary>A copy of the grenade with only its looks: made under an inactive parent so none of its scripts wake.</summary>
