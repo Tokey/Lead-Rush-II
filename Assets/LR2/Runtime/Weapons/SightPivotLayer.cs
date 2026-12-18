@@ -42,6 +42,13 @@ namespace LR2.Weapons
         public float swingKeep = 1f;
         /// <summary>The runtime ADS settings of the same gun: the apply job uses its ease curve so both blend together.</summary>
         public AdsLayerSettings ads;
+        /// <summary>
+        /// B321: where the support hand goes on the handguard, metres along the bore (x, forward) and along the sight's up axis
+        /// (y), for a gun whose hand stood in its own iron sight. Zero leaves the hand where the animation puts it.
+        /// </summary>
+        public Vector2 supportShift;
+        /// <summary>B321: 0 to 1, eased by the firearm (0 while the hand leaves the gun to reload).</summary>
+        public float supportWeight;
 
         // ---- B274: the recoil of Kinemation passes the pivot untouched, see SightPivotApplyJob
         /// <summary>The recoil of the soldier who holds the gun; null = the pivot takes the recoil out of the sight like every other motion.</summary>
@@ -55,6 +62,7 @@ namespace LR2.Weapons
         // ---- written by the layers on the main thread (weapon-bone space)
         public Vector3 pivotLocal;
         public Vector3 axisLocal = Vector3.forward;
+        public Vector3 upLocal = Vector3.up;   // B321: the sight's up axis
         public bool hasPivot;
 
         // ---- written by the cache job and read by the apply job inside one evaluation of the graph (Camera-bone space)
@@ -200,6 +208,7 @@ namespace LR2.Weapons
                     Vector3 fwd = ap.forward;
                     link.pivotLocal = inv * (ap.position + fwd * link.pivotDistance - _weaponIkBone.position);
                     link.axisLocal = inv * fwd;
+                    link.upLocal = inv * ap.up;
                     link.hasPivot = true;
                 }
                 else
@@ -230,6 +239,8 @@ namespace LR2.Weapons
         private LayerJobData _jobData;
         private TransformStreamHandle _weaponHandle;
         private TransformStreamHandle _aimHandle;
+        private TransformStreamHandle _leftHandHandle;   // B321
+        private bool _leftBound;
         private int _aimingWeightIndex;
         private float _easedWeight;
         private bool _bound;
@@ -260,6 +271,25 @@ namespace LR2.Weapons
                 _weaponHandle.SetPosition(stream, _weaponHandle.GetPosition(stream) + calm * _recoilPos);
                 _weaponHandle.SetRotation(stream, calm * _recoilRot);
             }
+            SupportHand(stream);
+        }
+
+        /// <summary>
+        /// B321 (user 12-18 07:24: "the svd iron sights may have some issues too"): on the SVD the thumb of the hand on the
+        /// handguard stood in the lower left of the rear ring (hud32 and hud44 pictures, `sights` part). The target of the left
+        /// hand (IK LeftHand, a child of the weapon bone) slides along the handguard before the arms are solved, so the hand
+        /// holds the gun further forward and lower. The gun itself does not move.
+        /// </summary>
+        private void SupportHand(AnimationStream stream)
+        {
+            var link = _link;
+            if (!_leftBound || !link.hasPivot || link.supportWeight <= 0f || link.supportShift == Vector2.zero) return;
+            float w = Mathf.Clamp01(link.supportWeight * _jobData.weight);
+            Quaternion wr = _weaponHandle.GetRotation(stream);
+            Vector3 fwd = (wr * link.axisLocal).normalized;
+            Vector3 up = Vector3.ProjectOnPlane(wr * link.upLocal, fwd).normalized;
+            Vector3 p = _leftHandHandle.GetPosition(stream);
+            _leftHandHandle.SetPosition(stream, p + (fwd * link.supportShift.x + up * link.supportShift.y) * w);
         }
 
         /// <summary>
@@ -392,6 +422,13 @@ namespace LR2.Weapons
             _weaponHandle = jobData.animator.BindStreamTransform(weaponIkBone);
             _aimHandle = jobData.animator.BindStreamTransform(aimTarget);
             _aimingWeightIndex = jobData.inputController.GetPropertyIndex(FPSANames.AimingWeight);
+            _leftBound = false;
+            var leftIk = jobData.rigComponent.GetRigTransform(new KRigElement(-1, FPSANames.IkLeftHand));
+            if (leftIk != null)
+            {
+                _leftHandHandle = jobData.animator.BindStreamTransform(leftIk);
+                _leftBound = true;
+            }
             _bound = true;
         }
 

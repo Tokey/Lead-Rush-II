@@ -67,6 +67,41 @@ namespace LR2.Weapons
             if (Enabled && _lens != null && !LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
         }
 
+        private LR2ScopeView(Camera camera, Renderer lens)
+        {
+            Camera = camera;
+            camera.TryGetComponent(out _hd);
+            _lens = lens;
+            if (_lens == null) return;
+            var copied = _lens.transform.Find("Lens Glass");
+            if (copied != null && copied.TryGetComponent<Renderer>(out var glass)) _glass = glass;
+            else if (!LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
+        }
+
+        /// <summary>
+        /// B321: the scope cameras of the killcam's copy of a gun, so the replay shows the picture in the scope as the killer saw
+        /// it. The copy has no attachment scripts: the lens is the nearest LR2/PipScope renderer above the camera, and the glass
+        /// made for the original gun is reused. None when the scope view is off (scripted runs).
+        /// </summary>
+        internal static LR2ScopeView[] ForCopy(GameObject copy)
+        {
+            if (copy == null || !Enabled) return Array.Empty<LR2ScopeView>();
+            var views = new List<LR2ScopeView>();
+            foreach (var cam in copy.GetComponentsInChildren<Camera>(true))
+            {
+                if (cam == null || cam.targetTexture == null) continue;
+                cam.enabled = false;
+                Renderer lens = null;
+                for (var up = cam.transform.parent; up != null && lens == null; up = up.parent)
+                {
+                    lens = Lens(up);
+                    if (up == copy.transform) break;
+                }
+                views.Add(new LR2ScopeView(cam, lens));
+            }
+            return views.ToArray();
+        }
+
         /// <summary>
         /// B294 (user 12-18: "when not ads, make the acog sight reflect stuff. like glass", "faint realistic reflection.",
         /// "raytraced."): a lit glass on the plane of the lens, a third of a millimetre behind it as seen from the eye. The lens

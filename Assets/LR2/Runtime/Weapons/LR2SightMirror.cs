@@ -59,6 +59,9 @@ namespace LR2.Weapons
         private LR2Firearm _gun;
         private MaterialPropertyBlock _block, _paneBlock;
         private float _shown = -1f;
+        // B321: a copy of the gun in the killcam has no gun script; the replay gives the aim
+        private bool _replay;
+        private float _replayAim;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_enabled = null; s_eye = null; s_nearFrame = -1; Count = 0; Nearest = -1f; }
@@ -96,6 +99,36 @@ namespace LR2.Weapons
             return made;
         }
 
+        /// <summary>
+        /// B321 (user 12-18 07:24: "killcam holo sight glare is still there... all killcam stuff should be identical to player
+        /// view"): the killcam copies the killer's gun and strips its scripts, so the copied pane kept the full hip glare while
+        /// the killer aimed. The copy now keeps its mirrors; this binds them to the copied renderers, and <see cref="ReplayAim"/>
+        /// gives them the replayed aim. Returns the mirrors (none when the copy has none).
+        /// </summary>
+        public static LR2SightMirror[] TakeOver(GameObject copy)
+        {
+            if (copy == null) return System.Array.Empty<LR2SightMirror>();
+            var list = copy.GetComponentsInChildren<LR2SightMirror>(true);
+            foreach (var m in list)
+            {
+                m._replay = true;
+                m._replayAim = 0f;
+                m._gun = null;
+                m._renderer = m.GetComponent<Renderer>();
+                var pane = m.transform.parent;
+                m._pane = pane != null && pane.TryGetComponent<Renderer>(out var pr) && pr.sharedMaterial != null && pr.sharedMaterial.HasProperty(TintId) ? pr : null;
+                if (m._renderer != null) m.Show(0f);
+            }
+            return list;
+        }
+
+        /// <summary>B321: the aim of the replayed soldier (0 at the hip, 1 through the sight) for the mirrors of its copied gun.</summary>
+        public static void ReplayAim(LR2SightMirror[] mirrors, float aimed)
+        {
+            if (mirrors == null) return;
+            foreach (var m in mirrors) if (m != null) m._replayAim = aimed;
+        }
+
         private void LateUpdate()
         {
             if (_renderer == null) return;
@@ -108,7 +141,7 @@ namespace LR2.Weapons
                 if (s_nearFrame != Time.frameCount) { s_nearFrame = Time.frameCount; Nearest = d; }
                 else if (d < Nearest) Nearest = d;
             }
-            float aimed = _gun != null ? Mathf.Clamp01(_gun.AdsEased)
+            float aimed = _replay ? Mathf.Clamp01(_replayAim) : _gun != null ? Mathf.Clamp01(_gun.AdsEased)
                 : s_eye != null ? Mathf.InverseLerp(HipFrom, AimedAt, Vector3.Distance(s_eye.transform.position, transform.position)) : 0f;
             if (Mathf.Abs(aimed - _shown) < 0.01f) return;
             Show(aimed);

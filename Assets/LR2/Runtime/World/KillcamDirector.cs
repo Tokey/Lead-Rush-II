@@ -89,6 +89,7 @@ namespace LR2.World
             public float pitch;
             public float yaw;
             public float aimBlend;
+            public float aimEased;      // B321: the eased aim of the gun (the pose of the sight, LR2Firearm.AdsEased)
             public bool localPlayer;
             public bool hasDrivenCam;
             public Vector3 visEyePos; // the SWAT model's own eye estimate (for the first-person body alignment)
@@ -138,6 +139,7 @@ namespace LR2.World
             public Vector3[] localPos;
             public Quaternion[] localRot;
             public bool hasWeapon;
+            public float aim;           // B321: the eased aim of the gun, for the glass of the copied sight
             public Vector3 weaponPos;
             public Quaternion weaponRot;
             public bool hasHandLocks;
@@ -155,6 +157,7 @@ namespace LR2.World
             public Transform[] bones;
             public Transform muzzle;
             public MuzzleFlash[] flashes;
+            public LR2SightMirror[] mirrors;
             public LR2.Weapons.WeaponDefinition def;
             public float score;
             public readonly List<PoseSample> poses = new List<PoseSample>(96);
@@ -227,6 +230,9 @@ namespace LR2.World
         private Transform _victimMuzzle;
         private MuzzleFlash[] _victimMuzzleFlashes;
         private LR2.Weapons.WeaponDefinition _victimGunDef;
+        // B321: the glass of see-through sights and the scope picture of the copied guns follow the replayed aim
+        private LR2SightMirror[] _killerMirrors, _victimMirrors;
+        private LR2ScopeView[] _killerScopes;
         private Transform _killerPuppetChest;   // puppet copy of the killer's visible chest (hit flinch undone here)
         private Quaternion _killerFlinch = Quaternion.identity;
         private Quaternion _lensRelSmooth = Quaternion.identity; // low-passed (lens -> gun) rotation for the stabiliser
@@ -412,6 +418,7 @@ namespace LR2.World
                     pitch = sc.Pitch,
                     yaw = sc.Yaw,
                     aimBlend = sc.AimBlend,
+                    aimEased = sc.AimEased,
                     localPlayer = sc.IsLocalPlayer,
                     hasDrivenCam = hasDrivenCam,
                     visEyePos = visEye
@@ -595,6 +602,7 @@ namespace LR2.World
             var gun = sc.ActiveFirearm;
             Transform gunTf = sc.IsDead ? (sc.DroppedWeapon != null ? sc.DroppedWeapon.transform : null) : (gun != null ? gun.transform : null);
             smp.hasWeapon = gunTf != null;
+            smp.aim = sc.IsDead ? 0f : sc.AimEased;
             smp.hasHandLocks = false;
             smp.hasFlinch = false;
             smp.flinchRot = Quaternion.identity;
@@ -730,6 +738,7 @@ namespace LR2.World
                     pitch = sc.Pitch,
                     yaw = sc.Yaw,
                     aimBlend = sc.AimBlend,
+                    aimEased = sc.AimEased,
                     localPlayer = sc.IsLocalPlayer,
                     hasDrivenCam = sc.ViewCamera != null && sc.ViewCamera.gameObject.activeInHierarchy && sc.CameraController != null
                 });
@@ -791,6 +800,13 @@ namespace LR2.World
                 if (undoKillerHitFlinch && _killerPuppetChest != null && _killerFlinch != Quaternion.identity)
                     _killerPuppetChest.rotation = Quaternion.Inverse(_killerFlinch) * _killerPuppetChest.rotation;
                 LockKillerHandsToWeapon();
+                // B321: the killer's sight glass and scope picture as the killer saw them, the victim's glass as it was
+                float kAim = Mathf.Clamp01(kSnap.aimEased);
+                LR2SightMirror.ReplayAim(_killerMirrors, kAim);
+                LR2SightMirror.ReplayAim(_victimMirrors, PoseAim(_victimPoseReplay, sampleTime));
+                if (_killerScopes != null)
+                    foreach (var v in _killerScopes)
+                        v.Tick(v.Camera != null && v.Camera.gameObject.activeInHierarchy, kSnap.aimBlend > 0.5f, kAim);
 
                 // Lens: if the killer's own driven ViewCamera (FPSCameraController + BodycamRig + Kinemation shake) was recorded,
                 // replay it directly; only fall back to procedural UpdateReplayShake for legacy undriven snapshots.
@@ -1205,7 +1221,17 @@ namespace LR2.World
                 if (a.gun != null && a.gun.activeSelf != present) a.gun.SetActive(present);
                 if (!present) continue;
                 ApplyPose(a.body, a.bones, a.gun, list, sampleTime, out _, out _, out _, out _, out _);
+                LR2SightMirror.ReplayAim(a.mirrors, PoseAim(list, sampleTime));
             }
+        }
+
+        /// <summary>B321: the recorded aim of a soldier at this moment of the replay (the last sample at or before it).</summary>
+        private static float PoseAim(List<PoseSample> list, float time)
+        {
+            if (list == null || list.Count == 0) return 0f;
+            int i = list.Count - 1;
+            while (i > 0 && list[i].time > time) i--;
+            return list[i].aim;
         }
 
         /// <summary>
@@ -1440,7 +1466,7 @@ namespace LR2.World
         }
 
         /// <summary>Render-only copy (no colliders, physics, scripts, animators) of a soldier's SWAT body or weapon; preserves MuzzleFlash if requested.</summary>
-        private static GameObject MakePuppet(GameObject source, string name, bool keepShadowsOnly, bool keepMuzzleFlash = false, bool isPlayerTeamLaser = false)
+        private static GameObject MakePuppet(GameObject source, string name, bool keepShadowsOnly, bool keepMuzzleFlash = false, bool isPlayerTeamLaser = false, bool keepScope = false)
         {
             if (source == null) return null;
             // Copy under an inactive holder so no copied gameplay script runs Awake/OnEnable before it is stripped.
@@ -1456,7 +1482,8 @@ namespace LR2.World
                 bool removed = false;
                 foreach (var mb in p.GetComponentsInChildren<MonoBehaviour>(true))
                 {
-                    if (mb == null || (keepMuzzleFlash && mb is MuzzleFlash) || IsRequiredByOther(mb)) continue;
+                    if (mb == null || (keepMuzzleFlash && (mb is MuzzleFlash || mb is LR2SightMirror)) || IsRequiredByOther(mb)) continue;
+                    if (keepScope && mb is UnityEngine.Rendering.HighDefinition.HDAdditionalCameraData) continue;   // B321: the scope picture
                     DestroyImmediate(mb);
                     removed = true;
                 }
@@ -1471,7 +1498,8 @@ namespace LR2.World
             foreach (var al in p.GetComponentsInChildren<AudioListener>(true)) DestroyImmediate(al);
             foreach (var ag in p.GetComponentsInChildren<UnityEngine.AI.NavMeshAgent>(true)) DestroyImmediate(ag);
             // scope cameras on the copied gun (MK18 has four) must not render a second picture-in-picture
-            foreach (var cam in p.GetComponentsInChildren<Camera>(true)) { cam.enabled = false; cam.targetTexture = null; }
+            // (B321: the killer's copy keeps the picture target; LR2ScopeView.ForCopy runs those cameras while the replay aims)
+            foreach (var cam in p.GetComponentsInChildren<Camera>(true)) { cam.enabled = false; if (!keepScope) cam.targetTexture = null; }
             if (!keepMuzzleFlash)
             {
                 foreach (var l in p.GetComponentsInChildren<Light>(true)) l.enabled = false;
@@ -1492,7 +1520,8 @@ namespace LR2.World
                 if (!r.enabled) continue;
                 // B14.1: the killer keeps the live first-person head hiding (shadow only, like the player's own view);
                 // everything else, and the whole victim, renders normally.
-                if (!(keepShadowsOnly && r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly))
+                // B321: what casts no shadow live (sight glass and its mirror, scope lens, barrel glow, markers) casts none here either
+                if (!keepShadowsOnly && r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
             }
@@ -1560,8 +1589,11 @@ namespace LR2.World
             }
             bool killerGreenLaser = IsGreen(_killer);
             bool victimGreenLaser = IsGreen(_victim);
-            _killerGunPuppet = kGun != null ? MakePuppet(kGun.gameObject, "KillcamPuppet_KillerGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: killerGreenLaser) : null;
+            _killerGunPuppet = kGun != null ? MakePuppet(kGun.gameObject, "KillcamPuppet_KillerGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: killerGreenLaser, keepScope: true) : null;
             _victimGunPuppet = vGun != null ? MakePuppet(vGun.gameObject, "KillcamPuppet_VictimGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: victimGreenLaser) : null;
+            _killerMirrors = LR2SightMirror.TakeOver(_killerGunPuppet);
+            _victimMirrors = LR2SightMirror.TakeOver(_victimGunPuppet);
+            _killerScopes = LR2ScopeView.ForCopy(_killerGunPuppet);
             _puppetMuzzle = null;
             _puppetMuzzleFlashes = _killerGunPuppet != null ? _killerGunPuppet.GetComponentsInChildren<MuzzleFlash>(true) : null;
             if (_killerGunPuppet != null)
@@ -1643,6 +1675,7 @@ namespace LR2.World
                     (local != null ? !a.sc.Combatant.IsHostileTo(local) : !a.sc.Combatant.IsBot));
                 a.gun = gunSrc != null ? MakePuppet(gunSrc, "KillcamPuppet_ExtraGun_" + a.sc.name, false, keepMuzzleFlash: true, isPlayerTeamLaser: green) : null;
                 a.flashes = a.gun != null ? a.gun.GetComponentsInChildren<MuzzleFlash>(true) : null;
+                a.mirrors = LR2SightMirror.TakeOver(a.gun);
                 if (a.gun != null)
                     foreach (var t in a.gun.GetComponentsInChildren<Transform>(true))
                         if (t.name == "Muzzle") { a.muzzle = t; break; }
@@ -1693,6 +1726,8 @@ namespace LR2.World
             _victimMuzzleFlashes = null;
             _victimGunDef = null;
             _killerPuppetChest = null;
+            _killerMirrors = _victimMirrors = null;
+            _killerScopes = null;
             _lensRelValid = false;
             foreach (var p in new[] { _killerPuppet, _victimPuppet, _killerGunPuppet, _victimGunPuppet })
                 if (p != null) Destroy(p);
@@ -1729,6 +1764,7 @@ namespace LR2.World
                         pitch = Mathf.LerpAngle(a.pitch, b.pitch, t),
                         yaw = Mathf.LerpAngle(a.yaw, b.yaw, t),
                         aimBlend = Mathf.Lerp(a.aimBlend, b.aimBlend, t),
+                        aimEased = Mathf.Lerp(a.aimEased, b.aimEased, t),
                         localPlayer = a.localPlayer,
                         hasDrivenCam = a.hasDrivenCam && b.hasDrivenCam,
                         visEyePos = Vector3.Lerp(a.visEyePos, b.visEyePos, t)

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 
 namespace LR2.World
@@ -22,9 +23,9 @@ namespace LR2.World
     /// </summary>
     public static class LR2Vista
     {
-        // off by default since hud35 (user 12-18 07:05: "the new bulld has a lot of graphical gliteches. fix."): on only with -lr2Vista
-        // until it is fixed and checked in pictures
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoVista") && LR2RunFlags.HasFlag("-lr2Vista");
+        // off from hud35 to hud45 (user 12-18 07:05: "the new bulld has a lot of graphical gliteches. fix."); hud36 fixed the flicker,
+        // the far clip, the seams, the sea and the lighthouse, and hud45 pictures of all four maps were clean: on again in live play
+        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoVista") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Vista"));
         public static string Last { get; private set; } = "";
 
         private static readonly Dictionary<Color, Material> s_mats = new Dictionary<Color, Material>();
@@ -63,9 +64,41 @@ namespace LR2.World
             var sw = System.Diagnostics.Stopwatch.StartNew();
             what(root.transform);
             Pull(root.transform);
+            bool haze = AddHaze(root, scene);
             int parts = root.GetComponentsInChildren<MeshRenderer>().Length;
-            Last = $"{scene.name}: {parts} parts in {sw.Elapsed.TotalMilliseconds:F0} ms";
+            Last = $"{scene.name}: {parts} parts in {sw.Elapsed.TotalMilliseconds:F0} ms{(haze ? ", haze" : "")}";
             Debug.Log("[LR2] B317 vista " + Last);
+        }
+
+        /// <summary>
+        /// hud47: Test Range has its fog off (the map builder enables fog only on maps with rain), so nothing far away got any
+        /// haze: the forest edge on the side away from the sun was a black band at 16 of 255 against a sky at 140, whatever its
+        /// colour or light probes. On a map whose fog is off, the landscape brings a thin haze of its own: a global volume with
+        /// only the fog in it, a mean free path of 900 m (7 percent at 60 m, 24 at 250 m, 49 at 600 m), coloured by the sky,
+        /// thinning out above 80 m. A map with fog keeps its own.
+        /// </summary>
+        private static bool AddHaze(GameObject root, Scene scene)
+        {
+            foreach (var v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+            {
+                if (v == null || v.gameObject.scene != scene || !v.isGlobal || v.sharedProfile == null) continue;
+                if (v.sharedProfile.TryGet<Fog>(out var f) && f.active && f.enabled.overrideState && f.enabled.value) return false;
+            }
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "LR2 Vista haze";
+            profile.hideFlags = HideFlags.DontSave;
+            var fog = profile.Add<Fog>(false);
+            fog.enabled.Override(true);
+            fog.meanFreePath.Override(900f);
+            fog.baseHeight.Override(0f);
+            fog.maximumHeight.Override(80f);
+            fog.enableVolumetricFog.Override(false);
+            fog.maxFogDistance.Override(6000f);
+            var vol = root.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.priority = 5f;
+            vol.sharedProfile = profile;
+            return true;
         }
 
         // ------------------------------------------------------------------------------------------------------------ maps
@@ -183,6 +216,7 @@ namespace LR2.World
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             mr.receiveShadows = shadows;
+            // (hud47 tried light probes and a part that is not static: the side away from the sun stayed at 16 of 255; see AddHaze)
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             go.isStatic = true;
@@ -258,13 +292,17 @@ namespace LR2.World
             for (int band = 0; band < 3; band++)
             {
                 float r = Mathf.Lerp(r0, r1, band / 2f);
-                int n = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(span) / 360f * 2f * Mathf.PI * r / 3.5f), 16, 2400);
+                // hud47: a point every 1.75 m and a crown every 7 points (12 m); at 3.5 m and |sin| the crowns were sharp teeth
+                int n = Mathf.Clamp(Mathf.RoundToInt(Mathf.Abs(span) / 360f * 2f * Mathf.PI * r / 1.75f), 32, 4800);
                 int start = v.Count;
                 for (int i = 0; i <= n; i++)
                 {
                     float u = i / (float)n, deg = from + span * u;
                     bool full = Mathf.Abs(span) >= 359f;
-                    float Crown(float x) => Mathf.Abs(Mathf.Sin(x * n * 0.9f + band)) * 0.35f + Mathf.PerlinNoise(o + 50f + x * 40f, band) * 0.65f;
+                    // hud48: one wave gave the same arch every 12 m (a scalloped fence); two waves of other lengths and a noise that
+                    // changes every few crowns give crowns of different width and height
+                    float Crown(float x) => Mathf.Sqrt(Mathf.Abs(Mathf.Sin(x * n * 0.45f + band))) * (0.12f + 0.30f * Mathf.PerlinNoise(o + x * n * 0.09f, band + 3f))
+                        + Mathf.Sqrt(Mathf.Abs(Mathf.Sin(x * n * 0.29f + 1.7f + band))) * 0.18f + Mathf.PerlinNoise(o + 50f + x * 40f, band) * 0.40f;
                     float Wobble(float x) => (Mathf.PerlinNoise(o + 50f + x * 25f, 9f + band) - 0.5f) * 30f;
                     float crown = full ? Mathf.Lerp(Crown(u), Crown(u - 1f), u) : Crown(u);
                     float h = Mathf.Lerp(hMin, hMax, crown) * (full ? 1f : Mathf.Clamp01(Mathf.Min(u, 1f - u) * 12f));
@@ -281,7 +319,9 @@ namespace LR2.World
             var m = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
             m.SetVertices(v); m.SetTriangles(t, 0);
             m.RecalculateNormals(); m.RecalculateBounds();
-            Put(root, name, m, Mat(new Color(0.10f, 0.15f, 0.08f), 0.05f));
+            // hud45 pictures: at 0.10/0.15/0.08 the side away from the sun, lit by the sky alone, was a flat black band on Test Range
+            // and Foundry. Like the hills and ranges, the colour is given with the haze of a few hundred metres already in it.
+            Put(root, name, m, Mat(new Color(0.17f, 0.22f, 0.15f), 0.05f));
         }
 
         private static void AddBox(List<Vector3> v, List<int> t, Vector3 c, Vector3 s, float yaw)

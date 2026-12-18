@@ -1342,6 +1342,10 @@ namespace LR2.Weapons
             var ap = ActiveAimPointTransform;
             link.aimPoint = ap;
             link.strength = viewed && ap != null ? sightPivotStrength : 0f;
+            // B321: the support hand slides along the handguard of a gun whose thumb stood in its iron sight; off while reloading
+            link.supportShift = SupportShift;
+            float handOn = viewed && link.supportShift != Vector2.zero && !IsReloading ? 1f : 0f;
+            link.supportWeight = Mathf.MoveTowards(link.supportWeight, handOn, Time.deltaTime / 0.18f);
             if (link.strength <= 0f) { _swingKeepNow = -1f; return; }
             link.pivotDistance = SightPivotDistance(ap);
             // A change of sight while aiming (scope cycle, canted aim) slides the kept swing over the same time the eye point
@@ -1352,6 +1356,24 @@ namespace LR2.Weapons
                 : Mathf.MoveTowards(_swingKeepNow, keep, Time.deltaTime / Mathf.Max(0.02f, AimPointSwapSeconds));
             link.swingKeep = _swingKeepNow;
         }
+
+        /// <summary>
+        /// B321: metres forward along the bore and up for the support hand (see SightPivotApplyJob.SupportHand). The SVD's hand
+        /// held the handguard right in front of the receiver, and its thumb stood in the lower left of the rear ring.
+        /// <c>-lr2NoHandShift</c> leaves every hand where the animation puts it; scripted runs need <c>-lr2HandShift</c>.
+        /// </summary>
+        private Vector2 SupportShift
+        {
+            get
+            {
+                if (definition == null) return Vector2.zero;
+                if (s_handShift == null)
+                    s_handShift = !LR2RunFlags.HasFlag("-lr2NoHandShift") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2HandShift"));
+                if (!s_handShift.Value) return Vector2.zero;
+                return definition.displayName == "SVD" ? new Vector2(0.09f, -0.008f) : Vector2.zero;   // hud45: 70 and 4 mm left a bit of the thumb in the ring
+            }
+        }
+        private static bool? s_handShift;
 
         /// <summary>B274: the gun is in the hands of a living soldier with a body, whether or not somebody looks through these eyes.</summary>
         private bool Embodied => LR2BodyMotion.Enabled && Owner != null && Owner.Body != null && Owner.Body.Live;

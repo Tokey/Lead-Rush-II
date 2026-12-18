@@ -329,6 +329,9 @@ namespace LR2.Net
             // -lr2NetOrder n: this PC's soldier gives squad order n (1 rush ... 6 flank left) every 10 s from 6 s on (B322)
             int orderCall = (int)LR2RunFlags.Number("-lr2NetOrder", 0f);
             float nextOrder = 6f;
+            // -lr2NetKillShots folder: a picture of each killcam on this PC, 1.2 s into it (B321), at most 6
+            string kcShots = LR2RunFlags.Text("-lr2NetKillShots", null);
+            float kcSince = -1f; int kcTaken = 0; bool kcShot = false;
             // a scripted Turing test ends when its last round is answered
             while (Time.realtimeSinceStartup - start < _testSeconds
                    && !(s.Lobby.turing && (NetStudyPhase)s.Lobby.phase == NetStudyPhase.Done && Time.realtimeSinceStartup - start > 5f))
@@ -349,6 +352,18 @@ namespace LR2.Net
                     last = me.c.Position; haveLast = true;
                 }
                 if (!g.IsServer) { errSum += g.LastErrorCm; errMax = Mathf.Max(errMax, g.LastErrorCm); errN++; }
+                if (!string.IsNullOrEmpty(kcShots) && kcTaken < 6)
+                {
+                    if (!LR2.World.KillcamDirector.IsPlaying) { kcSince = -1f; kcShot = false; }
+                    else if (kcSince < 0f) kcSince = Time.realtimeSinceStartup;
+                    else if (!kcShot && Time.realtimeSinceStartup - kcSince >= 1.2f)
+                    {
+                        kcShot = true; kcTaken++;
+                        System.IO.Directory.CreateDirectory(kcShots);
+                        ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(kcShots, "killcam_" + kcTaken + ".png"));
+                        Debug.Log("[LR2] B321 killcam picture " + kcTaken);
+                    }
+                }
                 yield return null;
             }
             float secs = Time.realtimeSinceStartup - start;
