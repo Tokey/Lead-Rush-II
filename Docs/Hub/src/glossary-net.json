@@ -1,0 +1,79 @@
+{
+ "listen-server": {
+  "t": "Listen server",
+  "d": "A listen server is a game that simulates the match and also has a local player. Every other player joins it as a client.",
+  "more": "In Lead Rush II, HOST A GAME starts a listen server. The same server code without a local player is the dedicated server (-lr2Server).",
+  "tab": "net-what"
+ },
+ "net-client": {
+  "t": "Client",
+  "d": "A client is a game that sends its player's input to the server and displays the state that the server returns.",
+  "tab": "net-what"
+ },
+ "snapshot": {
+  "t": "Snapshot",
+  "d": "A snapshot is a message from the server with the state of every soldier at one moment: position, velocity, view angles, stance and health.",
+  "more": "The server sends 60 snapshots per second by default, each with the shot effects fired since the previous one.",
+  "tab": "net-layers"
+ },
+ "net-command": {
+  "t": "Command",
+  "d": "A command is one frame of a player's input (movement, view angles and buttons) with its duration, numbered so that the server and the client can refer to it.",
+  "tab": "net-layers"
+ },
+ "latency-exposure": {
+  "t": "Latency exposure",
+  "d": "Latency exposure is a feedback technique that shows the player the current latency, for example as a ping value, connection bars or a warning icon.",
+  "tab": "net-world"
+ },
+ "latency-concealment": {
+  "t": "Latency concealment",
+  "d": "Latency concealment is a feedback technique that shows the local effects of an action at once, before the server confirms the action.",
+  "more": "In the game, gun effects, the hit mark, blood and the reaction of the target may be shown before the server's answer.",
+  "tab": "net-world"
+ },
+ "self-prediction": {
+  "t": "Self-prediction",
+  "d": "Self-prediction moves the local player's soldier at once from the local input and corrects it later when the server's state disagrees.",
+  "more": "The client keeps 512 commands with the position each one produced. Errors below 2 cm are ignored, errors above 1.5 m snap, and the rest are hidden over 120 ms.",
+  "tab": "net-prediction"
+ },
+ "extrapolation": {
+  "t": "Extrapolation",
+  "d": "Extrapolation, also called dead reckoning, guesses the present position of another player from the last known state and its velocity.",
+  "tab": "net-prediction"
+ },
+ "interpolation": {
+  "t": "Interpolation",
+  "d": "Interpolation shows other players a short time in the past, between two states that have already arrived, which keeps their motion smooth.",
+  "more": "The default delay is 2 snapshot intervals, about 33 ms at 60 snapshots per second.",
+  "tab": "net-prediction"
+ },
+ "time-warp": {
+  "t": "Time warp",
+  "d": "Time warp, also called lag compensation or rewind, tests a shot against the positions that the targets had on the shooter's screen rather than their present positions.",
+  "more": "The server keeps 192 recorded frames of every hit box. A cap, a share, a ping window and a cover veto limit the rewind.",
+  "tab": "net-warp"
+ },
+ "time-delay": {
+  "t": "Time delay",
+  "d": "Time delay holds the input or the updates of players with less latency so that all players act with similar total latency.",
+  "tab": "net-delay"
+ },
+ "adaptive-time-delay": {
+  "t": "Adaptive time delay",
+  "d": "Adaptive time delay adds delay to the player with less latency only while two players may interact, and ramps the delay up and down rather than switching it.",
+  "more": "The design follows Tokey, Boudaoud, Spjut and Claypool (FDG 2026). The default detector tests line of sight 20 times per second.",
+  "tab": "net-delay"
+ },
+ "control-assistance": {
+  "t": "Control assistance",
+  "d": "Control assistance is a world adjustment that helps a lagged player aim, here by bending near misses onto the target and by slowing the view on a target.",
+  "tab": "net-world"
+ },
+ "attribute-scaling": {
+  "t": "Attribute scaling",
+  "d": "Attribute scaling is a world adjustment that changes game values with latency, here the size of the hit boxes and the damage dealt and taken.",
+  "tab": "net-world"
+ }
+}

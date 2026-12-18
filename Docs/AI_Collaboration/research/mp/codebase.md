@@ -107,7 +107,7 @@ All paths are relative to `Assets/LR2/Runtime` unless they start with `ProjectSe
 - **Spawning (`Game/MatchManager.cs`):**
   - `Spawn(prefab, team, name, local, difficulty, archetype, subtype)` at `:654-691`.
   - It uses `playerPrefab` for the human and `botPrefab` for bots. `MatchManager.Spawn` instantiates and sets `Combatant.IsLocalPlayer`, `IsBot`, `Team` and `DisplayName`.
-  - On the local human it sets `BotController.enabled = false` (`:674`), so the player prefab also carries a `BotController`.
+  - On the local human it sets `BotController.enabled = false` (`:674`) when one is found. **Correction (12-18, design review):** the player prefab carries `PlayerInputSource` and no `BotController`; only the bot prefab has one. B320 therefore puts remote people on the bot prefab with the AI off, and adds a `BotController` at run time when the AI has to play this PC's own soldier (`MatchManager.NetMakeAiPilot`).
   - Bot count comes from `MatchSettings.friendlyBots` and `enemyBots`, or in the lobby from `SkirmishSetup.Bots` (max `SkirmishSetup.MaxBots` = 20, `Game/SkirmishSetup.cs`). The mixed difficulty and archetype tags are built in `SpawnSkirmish` (`MatchManager.cs:357-402`).
   - Archetypes (`BotArchetype`): `HumanLike`, `HumanFitted`, `DumbRobotic`, `LlmEnhanced`. Human subtypes: Research, TokeyFit, Pro (`HumanBotSubtype`).
 - **LLM bot parts:** `LLMCommanderHost` (`AI/LLM/LLMCommander.cs:100`) and `LLMCommander` (`:179`) are coroutine loops (`:309`) that produce `BotDirective` orders. They go through `BotController.IssueDirective`. `GroqClient` (`AI/LLM/GroqClient.cs:21`) posts with `UnityWebRequest` (`:152`).

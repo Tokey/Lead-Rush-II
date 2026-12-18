@@ -56,7 +56,149 @@ namespace LR2.Game
         public Combatant LocalPlayer { get; private set; }
         public IReadOnlyList<Combatant> Participants => _participants;
         public int ScoreLimit => Settings != null ? Settings.scoreLimit : 15;
-        public bool IsTeamMode => !IsAimLabMode && (SkirmishSetup.Active ? SkirmishSetup.IsTeamGame : Settings != null && Settings.IsTeamMode);
+        public bool IsTeamMode => NetRole != NetMatchRole.Off ? NetTeamMode
+            : !IsAimLabMode && (SkirmishSetup.Active ? SkirmishSetup.IsTeamGame : Settings != null && Settings.IsTeamMode);
+
+        // ------------------------------------------------------------------ B320: network matches
+        /// <summary>Off: this PC runs the whole match (single player). Server: it runs the match for everyone. Client: it
+        /// shows the match the server runs; nothing here spawns, scores, respawns or ends by itself.</summary>
+        public enum NetMatchRole { Off, Server, Client }
+        public static NetMatchRole NetRole;
+        public static bool NetTeamMode;
+        /// <summary>Called from Start in a network match, in place of the single-player spawner.</summary>
+        public static System.Action<MatchManager> NetSpawnAll;
+        /// <summary>Server: the countdown waits while this is true (players still loading the map).</summary>
+        public static System.Func<bool> NetHoldCountdown;
+        /// <summary>B320: a round of the two-PC Turing test ends when its time is up, tied or not.</summary>
+        public static bool NetNoSuddenDeath;
+        public static System.Action<Combatant, Vector3, float> NetRespawned;
+        public static System.Action<Combatant, int, string> NetAwarded;
+        public static System.Action<Combatant, string, string, int> NetMedalled;
+        public static System.Action<MatchState> NetStateChanged;
+        public static System.Action NetQuit, NetRestart;
+        public GameObject PlayerPrefab => playerPrefab;
+        public GameObject BotPrefab => botPrefab;
+
+        /// <summary>A soldier of a network match. <paramref name="local"/>: this PC's own player (camera and controls).
+        /// <paramref name="aiHere"/>: the bot AI runs on this PC (a server bot on the server).</summary>
+        public Combatant SpawnNetParticipant(int netId, string displayName, TeamId team, bool local, bool aiHere, bool human,
+            Vector3 position, float yaw, int difficulty, BotArchetype archetype, HumanBotSubtype subtype)
+        {
+            var prefab = local ? playerPrefab : botPrefab;
+            if (prefab == null) return null;
+            var c = SpawnAt(prefab, team, displayName, local, position, yaw, aiHere ? difficulty : -1, archetype, subtype);
+            if (c == null) return null;
+            c.NetId = netId;
+            c.IsBot = !human;
+            c.IsRemoteHuman = human && !local;
+            c.gameObject.name = (local ? "Player_" : human ? "Remote_" : "Bot_") + displayName;
+            var bot = c.GetComponent<BotController>();
+            if (bot != null && !aiHere) bot.enabled = false;
+            if (local) LocalPlayer = c;
+            var s = c.GetComponent<SoldierController>();
+            if (s != null) s.ControlsEnabled = State == MatchState.Playing;
+            return c;
+        }
+
+        /// <summary>Hands this PC's own soldier to the bot AI (a bot that plays as a separate client, or a bot round of the
+        /// two-PC Turing test). The same steps as the playtest robot.</summary>
+        public BotController NetMakeAiPilot(Combatant c, int difficultyIndex, BotArchetype archetype, HumanBotSubtype subtype)
+        {
+            if (c == null) return null;
+            var go = c.gameObject;
+            var pis = go.GetComponent<PlayerInputSource>();
+            if (pis != null) pis.enabled = false;
+            var agent = go.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (agent == null)
+            {
+                agent = go.AddComponent<UnityEngine.AI.NavMeshAgent>();
+                agent.radius = 0.35f; agent.height = 1.8f; agent.speed = 5f; agent.acceleration = 40f; agent.angularSpeed = 720f;
+            }
+            var bot = go.GetComponent<BotController>();
+            if (bot == null) bot = go.AddComponent<BotController>();
+            if (difficulties != null && difficulties.Length > 0)
+            {
+                bool isAdaptive = difficultyIndex == 5;
+                int baseTier = isAdaptive ? 2 : Mathf.Clamp(difficultyIndex, 0, 4);
+                bot.Difficulty = difficulties[Mathf.Clamp(baseTier, 0, difficulties.Length - 1)];
+                bot.TierIndex = baseTier;
+                bot.Archetype = archetype;
+                bot.HumanSubtype = archetype == BotArchetype.HumanLike ? HumanBotSubtype.Research : subtype;
+                bot.AdaptiveOverride = isAdaptive;
+            }
+            bot.enabled = true;
+            c.IsAiPiloted = true;
+            return bot;
+        }
+
+        /// <summary>Gives a piloted soldier back to the person at this PC.</summary>
+        public void NetEndAiPilot(Combatant c)
+        {
+            if (c == null) return;
+            var bot = c.GetComponent<BotController>();
+            if (bot != null) bot.enabled = false;
+            var agent = c.GetComponent<UnityEngine.AI.NavMeshAgent>();
+            if (agent != null) agent.enabled = false;
+            var pis = c.GetComponent<PlayerInputSource>();
+            var sc = c.GetComponent<SoldierController>();
+            if (pis != null) { pis.enabled = true; if (sc != null) sc.InputSource = pis; }
+            c.IsAiPiloted = false;
+        }
+
+        public void NetRemoveParticipant(Combatant c)
+        {
+            if (c == null) return;
+            _participants.Remove(c);
+            _respawnAt.Remove(c);
+            _damageLog.Remove(c);
+            if (LocalPlayer == c) LocalPlayer = null;
+            Destroy(c.gameObject);
+        }
+
+        /// <summary>A spawn place chosen by the same scoring as a respawn.</summary>
+        public void NetPickSpawn(TeamId team, Combatant who, out Vector3 position, out float yaw)
+        {
+            var sp = PickSpawn(team, who);
+            position = sp != null ? SpawnPoint.ClearPosition(sp.transform.position, who, sp.name) : Vector3.zero;
+            yaw = sp != null ? sp.transform.eulerAngles.y : 0f;
+            if (sp != null) sp.lastUsedTime = Time.time;
+        }
+
+        public void NetSetTeamScore(TeamId team, int score) { _teamScore[team] = score; if (team != TeamId.None) _teamsInPlay.Add(team); }
+        public void NetSetRespawn(Combatant c, float seconds) { if (c != null) _respawnAt[c] = Time.time + seconds; }
+        public void NetClearRespawn(Combatant c) { if (c != null) _respawnAt.Remove(c); }
+
+        /// <summary>Client: the server's match state and clocks.</summary>
+        public void NetApplyState(MatchState state, float countdown, float timeRemaining, float elapsed, bool suddenDeath)
+        {
+            if (suddenDeath && !IsSuddenDeath)
+                GameEvents.RaiseMedal(new MedalEvent { combatant = LocalPlayer, id = "sudden_death", title = "SUDDEN DEATH", points = 0 });
+            IsSuddenDeath = suddenDeath;
+            if (Mathf.Abs(CountdownRemaining - countdown) > 0.25f || state != MatchState.Countdown) CountdownRemaining = countdown;
+            if (Mathf.Abs(TimeRemaining - timeRemaining) > 0.5f) TimeRemaining = timeRemaining;
+            ElapsedPlayingSeconds = elapsed;
+            if (state == State) return;
+            if (state == MatchState.Playing) BeginPlaying();
+            else if (state == MatchState.Ended) EndMatch();
+            else SetState(state);
+        }
+
+        private void BeginPlaying()
+        {
+            CountdownRemaining = 0f;
+            if (_introInspectStarted)
+            {
+                // whatever is left of the pose is dropped when the match begins
+                var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
+                if (sc != null) sc.StopIntroInspect(0.12f);
+                _introInspectEnded = true;
+            }
+            SetControls(true);
+            SetState(MatchState.Playing);
+            var s = LR2CommonSounds.Instance;
+            if (s != null) LR2Audio.Play2D(s.matchStart);
+            if (!IsAimLabMode && NetRole == NetMatchRole.Off) LR2.World.WeatherSystem.Instance?.TriggerThunderRain(0.90f, 38f);
+        }
         public bool IsAimLabMode => Settings != null && Settings.mode == GameModeType.AimLab;
         public static bool IsAimLabActive => Instance != null && Instance.IsAimLabMode;
         /// <summary>Bounded 3D target plane directly in front of the side-by-side AimLab firing booths.</summary>
@@ -147,7 +289,7 @@ namespace LR2.Game
             LR2.World.SkyCloudMotion.Ensure();
             LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
             // a replay (Turing trial or Replay Studio) must not record its puppets as a new telemetry log
-            if (ReplayStudio.IsActive) { }
+            if (ReplayStudio.IsActive || NetRole != NetMatchRole.Off) { }
             else if (!TuringTestRunner.IsSessionActive)
                 LR2.World.ExperimentTelemetryRecorder.EnsureForMatch();
             else
@@ -178,6 +320,7 @@ namespace LR2.Game
             switch (State)
             {
                 case MatchState.Countdown:
+                    if (NetRole == NetMatchRole.Server && NetHoldCountdown != null && NetHoldCountdown()) break; // players still loading
                     CountdownRemaining -= Time.deltaTime;
                     if (!_introInspectStarted && !_introInspectEnded && ShouldPlayCountdownInspect())
                     {
@@ -212,24 +355,15 @@ namespace LR2.Game
                     if (CountdownRemaining <= 0f)
                     {
                         CountdownRemaining = 0f;
-                        if (_introInspectStarted)
-                        {
-                            // whatever is left of the pose is dropped when the match begins
-                            var sc = LocalPlayer != null ? LocalPlayer.GetComponent<SoldierController>() : null;
-                            if (sc != null) sc.StopIntroInspect(0.12f);
-                            _introInspectEnded = true;
-                        }
-                        SetControls(true);
-                        SetState(MatchState.Playing);
-                        var s = LR2CommonSounds.Instance;
-                        if (s != null) LR2Audio.Play2D(s.matchStart);
-                        if (!IsAimLabMode) LR2.World.WeatherSystem.Instance?.TriggerThunderRain(0.90f, 38f);
+                        if (NetRole == NetMatchRole.Client) break; // the server says when the match begins
+                        BeginPlaying();
                     }
                     break;
 
                 case MatchState.Playing:
                     ElapsedPlayingSeconds += Time.deltaTime;
                     TimeRemaining -= Time.deltaTime;
+                    if (NetRole == NetMatchRole.Client) { TimeRemaining = Mathf.Max(0f, TimeRemaining); break; } // the server runs the match
                     if (!LR2.World.TelemetryMatchReplayer.IsPlaying)
                     {
                         ProcessRespawns();
@@ -257,6 +391,14 @@ namespace LR2.Game
             {
                 Debug.LogError("[LR2] MatchManager is missing playerPrefab/botPrefab. Run LR2 > Build Everything.");
                 CreateFallbackCamera();
+                return;
+            }
+
+            if (NetRole != NetMatchRole.Off)
+            {
+                _botsThisMatch = 12;
+                NetSpawnAll?.Invoke(this);
+                if (LocalPlayer == null && Camera.main == null) CreateFallbackCamera();
                 return;
             }
 
@@ -759,6 +901,7 @@ namespace LR2.Game
                 Vector3 at = sp != null ? SpawnPoint.ClearPosition(sp.transform.position, c, sp.name) : c.Position;
                 soldier.Respawn(at, sp != null ? sp.transform.eulerAngles.y : 0f);
                 soldier.ControlsEnabled = State == MatchState.Playing;
+                NetRespawned?.Invoke(c, at, sp != null ? sp.transform.eulerAngles.y : 0f);
             }
         }
 
@@ -773,6 +916,7 @@ namespace LR2.Game
             // Review (12-14): skirmish drones keep counting until destroyed, as before, so drone pacing on the HLI bench
             // does not change; only the Aim Lab range (above) replaces a drone as soon as it dies.
             _orbs.RemoveAll(o => o == null);
+            if (NetRole != NetMatchRole.Off) return; // B320: drones are not sent over the network in this version
             if (!Settings.spawnOrbs || orbPrefab == null || Time.time < _nextOrbSpawn || _orbs.Count >= Settings.maxOrbs) return;
             _nextOrbSpawn = Time.time + Settings.orbSpawnInterval;
 
@@ -831,6 +975,14 @@ namespace LR2.Game
             if (victim == null) return;
             bool victimIsDrone = victim.Team == TeamId.Hostile;
             var killer = e.killer;
+            if (NetRole == NetMatchRole.Client)
+            {
+                // the server counts; here only the respawn clock for the HUD (the server's message does the respawn)
+                if (!victimIsDrone && (State == MatchState.Playing || State == MatchState.Countdown))
+                    _respawnAt[victim] = Time.time + (Settings != null ? Settings.respawnDelay : 3f) + LR2.World.KillcamDirector.ExtraRespawnDelay(in e, Settings != null ? Settings.respawnDelay : 3f);
+                _damageLog.Remove(victim);
+                return;
+            }
 
             if (!victimIsDrone)
             {
@@ -954,12 +1106,14 @@ namespace LR2.Game
         {
             if (c == null || points == 0) return;
             c.stats.score += points;
+            NetAwarded?.Invoke(c, points, reason);
             GameEvents.RaiseScore(new ScoreEvent { combatant = c, points = points, reason = reason });
         }
 
         private void Medal(Combatant c, string id, string title, int points)
         {
             c.stats.score += points;
+            NetMedalled?.Invoke(c, id, title, points);
             GameEvents.RaiseMedal(new MedalEvent { combatant = c, id = id, title = title, points = points });
             if (c.IsLocalPlayer)
             {
@@ -1028,7 +1182,7 @@ namespace LR2.Game
         {
             TimeRemaining = 0f;
             // B223 D7: a tie in the Aim Lab range is a draw; 60 s of sudden death in a drill surprised players.
-            if (!IsSuddenDeath && Settings != null && Settings.mode != GameModeType.FreeForAll && !IsAimLabMode && IsTied())
+            if (!IsSuddenDeath && !NetNoSuddenDeath && Settings != null && Settings.mode != GameModeType.FreeForAll && !IsAimLabMode && IsTied())
             {
                 IsSuddenDeath = true;
                 TimeRemaining = suddenDeathSeconds;
@@ -1134,17 +1288,20 @@ namespace LR2.Game
         {
             var prev = State;
             State = state;
+            NetStateChanged?.Invoke(state);
             GameEvents.RaiseMatchState(new MatchStateEvent { previous = prev, current = state });
         }
 
         public void RestartMatch()
         {
+            if (NetRole != NetMatchRole.Off) { NetRestart?.Invoke(); return; }
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 
         public void QuitToMenu()
         {
+            if (NetRole != NetMatchRole.Off) { Time.timeScale = 1f; NetQuit?.Invoke(); return; }
             if (ReplayStudio.IsActive)
             {
                 ReplayStudio.ExitToMenu();

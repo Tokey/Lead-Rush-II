@@ -92,12 +92,27 @@ namespace LR2.Weapons
 
         public override void CancelActions() { _hitAt = -1f; }
 
+        // ------------------------------------------------------------------ B320: network hooks
+        /// <summary>Server: before a strike is tested (time warp poses the hit boxes of the past here).</summary>
+        public static System.Action<Combatant, Vector3, Vector3, float> NetBeforeStrike;
+        /// <summary>Server: after the strike.</summary>
+        public static System.Action NetAfterStrike;
+        /// <summary>Server: the layers a rewound strike is tested against; 0 = the usual ones.</summary>
+        public static int NetStrikeMask;
+
         private void Strike()
         {
             var owner = Owner;
             if (owner == null || owner.IsDead) return;
             Vector3 origin = owner.AimOrigin, dir = owner.AimDirection;
-            int mask = LR2Layers.ToMask(LR2Layers.Hitbox) | LR2Layers.EnvironmentMask;
+            NetBeforeStrike?.Invoke(owner.Combatant, origin, dir, range + radius);
+            try { StrikeNow(owner, origin, dir); }
+            finally { NetAfterStrike?.Invoke(); }
+        }
+
+        private void StrikeNow(SoldierController owner, Vector3 origin, Vector3 dir)
+        {
+            int mask = NetStrikeMask != 0 ? NetStrikeMask : LR2Layers.ToMask(LR2Layers.Hitbox) | LR2Layers.EnvironmentMask;
             var hits = Physics.SphereCastAll(origin, radius, dir, range, mask, QueryTriggerInteraction.Ignore);
             System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (var hit in hits)
@@ -121,7 +136,8 @@ namespace LR2.Weapons
                         force = 40f
                     };
                     hb.ApplyDamage(ref info);
-                    if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBlood(point, -dir, dir, false);
+                    if (!LR2.World.KillcamDirector.IsPlaying && (Ballistics.NetHoldBlood == null || !Ballistics.NetHoldBlood(owner.Combatant)))
+                        ImpactSystem.SpawnBlood(point, -dir, dir, false);
                     GameEvents.RaiseNoise(owner.Combatant, point, 8f, NoiseType.Impact);
                     return;
                 }

@@ -3,9 +3,10 @@
   'use strict';
   var LR = window.LR, h = LR.h;
 
-  var ZONE_NAME = { start: 'Start', game: 'Game', maps: 'Maps', bots: 'Bots', llm: 'LLM bots', hli: 'HLI', turing: 'Turing test', data: 'Data', qa: 'QA', agents: 'AI agents', timeline: 'Timeline' };
+  var ZONE_NAME = { start: 'Start', game: 'Game', net: 'Multiplayer', maps: 'Maps', bots: 'Bots', llm: 'LLM bots', hli: 'HLI', turing: 'Turing test', data: 'Data', qa: 'QA', agents: 'AI agents', timeline: 'Timeline' };
   var ZONE_TEXT = {
     game: 'Modes, weapons, damage, health, the soldier and its camera, controls.',
+    net: 'The multiplayer mode: every latency compensation technique as a switch, network conditions, bots and the Turing test for two PCs.',
     maps: 'The five maps, lighting, weather, sound, and how the frame rate is protected.',
     bots: 'How a rule-based bot sees, decides, aims and moves, and how it is fitted to a person.',
     llm: 'Bots that take orders from a language model: three modes, their limits, the results.',

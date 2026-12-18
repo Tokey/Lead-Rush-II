@@ -92,8 +92,58 @@ namespace LR2.Combat
             Armor = maxArmor;
         }
 
+        // ------------------------------------------------------------------ B320: network authority
+        /// <summary>True on a client of a network match: damage is decided by the server and arrives through
+        /// <see cref="ApplyReplicated"/>; nothing here changes health on its own.</summary>
+        public static bool NetClient;
+        /// <summary>Network match: overrides the prefab's friendly fire setting.</summary>
+        public static bool? NetFriendlyFire;
+        /// <summary>Server: called for every hit that changed health or armour (victim, hit, total, armour part, armour
+        /// broke, killed), before the local events.</summary>
+        public static Action<Health, DamageInfo, float, float, bool, bool> NetDamageApplied;
+        /// <summary>Server: called for a hit that spawn protection absorbed.</summary>
+        public static Action<Health, DamageInfo> NetShieldBlocked;
+        /// <summary>Client: a local test says this hit would land (the owner's instant hit mark and blood).</summary>
+        public static Action<Health, DamageInfo> NetPredictedHit;
+        /// <summary>Server: scales damage by the players' lag (attribute scaling). Gets the victim and the hit.</summary>
+        public static Func<Health, DamageInfo, float> NetDamageScale;
+
+        private bool FriendlyFire => NetFriendlyFire ?? allowFriendlyFire;
+
+        /// <summary>Client: the server's verdict on a hit. Sets the values and raises the same events as a local hit.</summary>
+        public void ApplyReplicated(DamageInfo info, float health, float armor, float total, float toArmor, bool armorBroke, bool killed, bool shieldBlocked, bool raiseHit = true)
+        {
+            info.victim = Owner;
+            if (shieldBlocked)
+            {
+                SpawnShieldBlocked?.Invoke(info);
+                GameEvents.RaiseHit(new HitEvent
+                {
+                    attacker = info.attacker, victim = Owner, damage = 0f, blockedBySpawnShield = true, zone = info.zone,
+                    type = info.type, killed = false, point = info.point, direction = info.direction
+                });
+                return;
+            }
+            if (!IsAlive) return;
+            Current = Mathf.Clamp(health, 0f, maxHealth);
+            Armor = Mathf.Clamp(armor, 0f, maxArmor);
+            LastDamageTime = Time.time;
+            LastDamage = info;
+            if (info.attacker != null && info.attacker != Owner) info.attacker.stats.damageDealt += total;
+            Damaged?.Invoke(info);
+            if (armorBroke) ArmorBroken?.Invoke(info);
+            // raiseHit is false when this PC already showed the hit from its own test (latency concealment); a kill always shows
+            if (raiseHit || killed) GameEvents.RaiseHit(new HitEvent
+            {
+                attacker = info.attacker, victim = Owner, damage = total, armorDamage = toArmor, armorBroken = armorBroke,
+                zone = info.zone, type = info.type, killed = killed, point = info.point, direction = info.direction
+            });
+            if (killed) Die(info);
+        }
+
         private void Update()
         {
+            if (NetClient) return; // health comes from the server
             if (!IsAlive || !regenerate || Current >= maxHealth) return;
             if (Time.time - LastDamageTime < regenDelay) return;
             if (!_regenActive)
@@ -118,13 +168,26 @@ namespace LR2.Combat
         {
             if (LR2.World.TelemetryMatchReplayer.IsPlaying) return 0f;
             if (!IsAlive || info.amount <= 0f) return 0f;
+            if (NetClient)
+            {
+                // B320: the server decides. The local test still tells the shooter's own screen what it would be.
+                if (info.attacker != null && Owner != null && info.attacker != Owner && !IsInvulnerable &&
+                    (FriendlyFire || TeamUtil.AreHostile(info.attacker, Owner)))
+                {
+                    info.victim = Owner;
+                    NetPredictedHit?.Invoke(this, info);
+                }
+                return 0f;
+            }
+            if (NetDamageScale != null) info.amount *= NetDamageScale(this, info);
             bool environmental = info.type == DamageType.Suicide || info.type == DamageType.Environment || info.type == DamageType.Fall;
             if (IsInvulnerable && !environmental)
             {
                 if (info.attacker != null && Owner != null && info.attacker != Owner &&
-                    (allowFriendlyFire || TeamUtil.AreHostile(info.attacker, Owner)))
+                    (FriendlyFire || TeamUtil.AreHostile(info.attacker, Owner)))
                 {
                     info.victim = Owner;
+                    NetShieldBlocked?.Invoke(this, info);
                     SpawnShieldBlocked?.Invoke(info);
                     GameEvents.RaiseHit(new HitEvent
                     {
@@ -148,7 +211,7 @@ namespace LR2.Combat
                 {
                     if (!allowSelfDamage) return 0f;
                 }
-                else if (!allowFriendlyFire && !TeamUtil.AreHostile(info.attacker, Owner))
+                else if (!FriendlyFire && !TeamUtil.AreHostile(info.attacker, Owner))
                 {
                     return 0f;
                 }
@@ -188,6 +251,7 @@ namespace LR2.Combat
             if (info.attacker != null && info.attacker != Owner)
                 info.attacker.stats.damageDealt += total;
 
+            NetDamageApplied?.Invoke(this, info, total, toArmor, armorBroke, killed);
             Damaged?.Invoke(info);
             if (armorBroke) ArmorBroken?.Invoke(info);
             GameEvents.RaiseHit(new HitEvent
@@ -236,7 +300,10 @@ namespace LR2.Combat
         /// <summary>Kills the owner without an attacker (falling out of the map, admin, etc.).</summary>
         public void Kill(DamageType type = DamageType.Suicide)
         {
-            Die(new DamageInfo { amount = Current, type = type, point = transform.position, direction = Vector3.down, weaponName = type.ToString() });
+            if (NetClient) return; // B320: the server decides every death
+            var info = new DamageInfo { amount = Current, type = type, point = transform.position, direction = Vector3.down, weaponName = type.ToString(), victim = Owner };
+            if (IsAlive) NetDamageApplied?.Invoke(this, info, Current, 0f, false, true);
+            Die(info);
         }
 
         public void Heal(float amount)

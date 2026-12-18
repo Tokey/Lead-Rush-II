@@ -18,6 +18,8 @@ namespace LR2.Core
             "-lr2ReplayCheck", "-lr2Verify", "-lr2DemoProbe", "-lr2DeathTest", "-lr2GripCheck", "-lr2AimTest",
             "-lr2AdsWallCheck", "-lr2AdsWalkCheck", "-lr2ExtrasCheck", "-lr2FlipGuard", "-lr2AutoExit", "-lr2Duration",
             "-lr2AimLabCheck", "-lr2PresentDrive",
+            // B320: scripted network runs, the AI-played client and the server without a player
+            "-lr2NetAuto", "-lr2NetBot", "-lr2Server",
         };
 
         private static bool _parsed;
@@ -70,6 +72,15 @@ namespace LR2.Core
             for (int i = 0; i < args.Length; i++)
                 if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
+        }
+
+        /// <summary>The word that follows <paramref name="flag"/> on the command line, or the fallback.</summary>
+        public static string Text(string flag, string fallback)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
+            return fallback;
         }
 
         /// <summary>The number that follows <paramref name="flag"/> on the command line (tuning from picture runs), or the fallback.</summary>

@@ -41,6 +41,8 @@ namespace LR2.AI
         public BotBurstStyle burst;
         public BotUtilityAction utility;
         public float aggression;
+        /// <summary>B322: with HoldPosition, the point the bot watches (zero = its own hold point, as before).</summary>
+        public Vector3 watch;
         public BotMicroAction[] microQueue;
     }
 

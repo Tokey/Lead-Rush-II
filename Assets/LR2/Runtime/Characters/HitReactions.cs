@@ -90,6 +90,13 @@ namespace LR2.Characters
 
         private void OnDamaged(DamageInfo info)
         {
+            if (_soldier != null && _soldier.NetReactionShownFrame == Time.frameCount) return; // B320: shown already
+            Kick(info);
+        }
+
+        /// <summary>Starts the flinch of one hit.</summary>
+        public void Kick(DamageInfo info)
+        {
             if (disableForLocalPlayer && _combatant != null && _combatant.IsLocalPlayer) return;
             Vector3 dir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : -transform.forward;
             Vector3 axis = Vector3.Cross(Vector3.up, dir);

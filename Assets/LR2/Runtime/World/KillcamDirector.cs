@@ -27,6 +27,8 @@ namespace LR2.World
     public class KillcamDirector : MonoBehaviour
     {
         public static KillcamDirector Instance { get; private set; }
+        /// <summary>B320: the lobby of a network match switched the killcam off for everyone.</summary>
+        public static bool NetDisabled;
         public static bool IsPlaying => Instance != null && Instance._playing;
         public bool UsesThemeFonts => _title != null && _info != null && _title.font != null && _info.font != null &&
             (_title.font.name.Contains("LR2") || _title.font.name.Contains("Barlow") || _title.font.name.Contains("Bebas"));
@@ -271,8 +273,10 @@ namespace LR2.World
         /// <summary>Extra respawn time so the killcam can play out before the player is put back in.</summary>
         public static float ExtraRespawnDelay(in KillEvent e, float baseDelay)
         {
-            if (Instance == null || !Instance.killcamEnabled) return 0f;
-            if (e.victim == null || !e.victim.IsLocalPlayer) return 0f;
+            if (Instance == null || !Instance.killcamEnabled || NetDisabled) return 0f;
+            // B320: the server also waits for a remote person's replay
+            bool remotePerson = LR2.Game.MatchManager.NetRole == LR2.Game.MatchManager.NetMatchRole.Server && e.victim != null && e.victim.IsRemoteHuman;
+            if (e.victim == null || !(e.victim.IsLocalPlayer || remotePerson)) return 0f;
             if (e.killer == null || e.killer == e.victim) return 0f;
             if (e.killer.GetComponent<SoldierController>() == null) return 0f;
             float hs = e.headshot ? Instance.HeadshotExtra : 0f;
@@ -631,7 +635,7 @@ namespace LR2.World
 
         private void OnKilled(KillEvent e)
         {
-            if (!killcamEnabled || e.victim == null || !e.victim.IsLocalPlayer || e.killer == null || e.killer == e.victim) return;
+            if (!killcamEnabled || NetDisabled || e.victim == null || !e.victim.IsLocalPlayer || e.killer == null || e.killer == e.victim) return;
             var killer = e.killer.GetComponent<SoldierController>();
             var victim = e.victim.GetComponent<SoldierController>();
             if (killer == null || victim == null) return;

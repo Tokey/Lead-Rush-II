@@ -17,7 +17,8 @@ Lead Rush II is a tactical first-person shooter built in **Unity 7 beta (`7000.0
 <!-- HLI3:END -->
 
 **Latest (`2026-12-18`):**
-- **Multiplayer is being planned** (`B320`). The developer asked for an online mode in which every latency compensation technique can be switched and tuned, with lobbies, bots as network clients, a network condition simulator and the Turing test for two PCs. Research is done (the taxonomy of Liu, Xu and Claypool, current shooter netcode, libraries, a map of the game's own code; reports in [`Docs/AI_Collaboration/research/mp`](Docs/AI_Collaboration/research/mp)); the design comes next. Single player stays as it is.
+- **Multiplayer, with every latency compensation technique as a switch** (`B320`). The MULTIPLAYER tile hosts or joins a lobby of up to 12 players (direct address or the local network list; HOST A FAIR GAME runs the server as a second program so the host has no head start). Our own netcode on LiteNetLib: self-prediction with correction, interpolation and extrapolation of other players, time warp with its conditions (cap, share, ping window, cover veto, knife strikes), local lag, incoming and outgoing delay, adaptive time delay, latency exposure and concealment, bullet magnetism, sticky aim and attribute scaling; 89 settings on the NETWORK SETTINGS page, seven profiles, changeable during a match (F8). Each player can get a network condition (delay, jitter, loss, bursts, reordering, spikes) on the host. Bots run on the server or as separate client programs. The Turing test runs between two PCs (playtester and proctor; in a bot round a bot plays the proctor's soldier) and writes one row per answer. Scripted runs on one PC passed (agreement of client and server on 90 to 100 % of rewound bullets, prediction error 0.1 to 2 cm); two real PCs are not tested yet. Spec: [`specs/B320.md`](Docs/AI_Collaboration/specs/B320.md); the explained page has a new Multiplayer zone.
+- **Order wheel on V** (`B322`). Hold `V`, point and let go: RUSH, FLANK LEFT / RIGHT, COVER ME, FOLLOW ME or HOLD for the bots of the team; people on the team see the call. Works in a network match through the server. Changing the sight moved from `V` to `N`.
 - **A boot screen with a real progress bar, and shaders built before play** (`B319`). The window used to show nothing of the game until the whole menu had loaded. A tiny first scene now shows the loading curtain at once and loads the menu behind it. The game had no shader warm-up at all; it can now build recorded pipeline states behind the bar (Unity records them only in development builds, so the recording run is still to do).
 - **Glitches of the new landscape fixed, landscape off until checked** (`B317`). Tree lines had no surface normals (black flicker), far mountains were cut by the view distance, the sea fought the map's water. All fixed in code; the landscape stays off until pictures of every map are clean.
 - **Smaller fixes:** stairs in Saltworks flickered because filler blocks shared planes with the steps (`B315`); the hit shake did not play in live play (`B318`); gunfire of the menu's soldiers was heard while a map loaded; the grenade blast is bigger again (`B302`).
@@ -351,7 +352,9 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 | `1` / `2` / `3` / `4` / `Scroll` | `Y` (North) | Switch Loadout (Primary / Sidearm / Knife / Torch / Scroll Swap) |
 | `G` | `RB` | Frag Grenade |
 | `L` | - | Toggle Tactical Laser |
-| `B` / `V` / `I` | - | Fire Mode / Cycle Optic (ADS) / Inspect (`1`/`2`/`3`) |
+| `B` / `N` / `I` | - | Fire Mode / Cycle Optic (ADS) / Inspect (`1`/`2`/`3`) |
+| `V` (hold) | `LB` (hold) | Order wheel: point and let go (Rush / Flank / Cover me / Follow me / Hold) (`B322`) |
+| `F8` (network match) | - | Multiplayer screen over the game (`B320`) |
 | `F` | - | Interact (Ammo Crates) |
 | `Tab` | - | Scoreboard |
 | `Esc` | - | Pause / Back |

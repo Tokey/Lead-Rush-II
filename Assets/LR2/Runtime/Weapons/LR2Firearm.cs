@@ -2126,6 +2126,76 @@ namespace LR2.Weapons
             if (_recoilPattern != null) _recoilPattern.OnFireEnd();
         }
 
+        // ------------------------------------------------------------------ B320: network modes
+        /// <summary>
+        /// Who decides this gun's shots. Local: this PC (single player, the host's own gun, server bots, and a remote
+        /// player's gun on the server when weapon prediction is off). Predicted: the owner's client fires at once and reports
+        /// each shot to the server. Suppressed: the owner's client with weapon prediction off; the trigger does not fire
+        /// here, the server's answer does. Puppet: a copy of someone else's gun; it only shows what it is told.
+        /// </summary>
+        public enum NetGunMode { Local, Predicted, Suppressed, Puppet }
+        public NetGunMode NetMode;
+        /// <summary>Suppressed mode: play flash, sound and kick at once while the server decides (latency concealment).</summary>
+        public static bool NetConcealEffects;
+        /// <summary>Predicted mode: raised for every round (gun, pellet index, pellet count, origin, direction, local result).</summary>
+        public static Action<LR2Firearm, int, int, Vector3, Vector3, ShotResult> NetShotFired;
+        /// <summary>Server, weapon prediction off: the aim the owner's client sent with its command replaces the server's own.</summary>
+        public bool NetAimOverride;
+        public Vector3 NetAimOrigin, NetAimDirection;
+
+        /// <summary>
+        /// A shot that was decided elsewhere, or by the server for a client's report. It traces (damage is applied only
+        /// where this PC has the authority), plays the effects and raises the game events, without touching ammunition.
+        /// </summary>
+        public ShotResult NetShot(Vector3 origin, Vector3 direction, bool suppressed, bool aiming, bool effects, bool tracer, bool raise)
+        {
+            var owner = Owner;
+            var combatant = owner != null ? owner.Combatant : null;
+            var shot = Ballistics.Fire(combatant, definition, origin, direction, Muzzle.position, tracer, gameObject, Muzzle, suppressed);
+            if (effects)
+            {
+                bool firstPerson = owner != null && owner.IsViewedFirstPerson;
+                PlayReplayShotEffects(shot.endPoint, true, suppressed, aiming, firstPerson, false);
+            }
+            if (!raise) return shot;
+            _lastShotTime = Time.time;
+            if (combatant != null)
+            {
+                combatant.stats.shotsFired++;
+                if (!suppressed) combatant.LastLoudShotTime = Time.time;
+            }
+            if (owner != null && owner.Health != null) owner.Health.CancelSpawnProtection();
+            float radius = (definition != null ? definition.audibleRadius : 60f) * (suppressed ? 0.35f : 1f);
+            GameEvents.RaiseShotFired(new ShotEvent
+            {
+                shooter = combatant, origin = origin, direction = direction, endPoint = shot.endPoint, hasEndPoint = true,
+                audibleRadius = radius, suppressed = suppressed, aiming = aiming, indoors = _indoors,
+                weaponName = definition != null ? definition.shortName : DisplayName,
+                audioProfile = definition != null ? definition.audio : null
+            });
+            GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
+            Fired?.Invoke();
+            return shot;
+        }
+
+        /// <summary>Puppet: starts the reload animation whatever the local count says (the owner's PC decided it).</summary>
+        public void NetReload()
+        {
+            if (IsReloading || Owner == null) return;
+            if (AmmoInMagazine >= ReloadCapacity) AmmoInMagazine = Mathf.Max(0, ReloadCapacity - 1);
+            if (ReserveAmmo <= 0) ReserveAmmo = MagazineSize;
+            Owner.RequestReload();
+        }
+
+        /// <summary>Sets both counts from the PC that owns them.</summary>
+        public void NetSetAmmo(int magazine, int reserve)
+        {
+            if (AmmoInMagazine == magazine && ReserveAmmo == reserve) return;
+            AmmoInMagazine = Mathf.Clamp(magazine, 0, Mathf.Max(MagazineSize, ReloadCapacity));
+            ReserveAmmo = Mathf.Max(0, reserve);
+            AmmoChanged?.Invoke();
+        }
+
         public override void Tick(float deltaTime)
         {
             if (_adsSnapRestoreFrame > 0 && Time.frameCount >= _adsSnapRestoreFrame && _runtimeAdsSettings != null)
@@ -2142,9 +2212,24 @@ namespace LR2.Weapons
 
             bool wantsShot = _triggerHeld && (_fireMode == FireMode.Auto || (_fireMode == FireMode.Semi && !_shotThisPress) ||
                                               (_fireMode == FireMode.Burst && _burstRemaining > 0));
+            if (NetMode == NetGunMode.Puppet) wantsShot = false; // B320: a copy never fires by itself
             if (wantsShot && Time.time >= _nextShotTime)
             {
-                if (CanFire)
+                if (CanFire && NetMode == NetGunMode.Suppressed)
+                {
+                    // B320: the server fires this round from the command; here only the effects, if concealment is on
+                    if (NetConcealEffects)
+                    {
+                        AmmoInMagazine--;
+                        bool fp = Owner != null && Owner.IsViewedFirstPerson;
+                        PlayReplayShotEffects(Vector3.zero, false, IsSuppressed, Owner != null && Owner.IsAiming, fp, false);
+                        AmmoChanged?.Invoke();
+                    }
+                    _shotThisPress = true;
+                    if (_fireMode == FireMode.Burst) _burstRemaining--;
+                    _nextShotTime = Time.time + (definition != null ? definition.SecondsBetweenShots : 0.1f);
+                }
+                else if (CanFire)
                 {
                     Shoot();
                     _shotThisPress = true;
@@ -2205,6 +2290,7 @@ namespace LR2.Weapons
             var combatant = owner.Combatant;
             Vector3 origin = owner.AimOrigin;
             Vector3 aimDir = owner.AimDirection;
+            if (NetAimOverride) { origin = NetAimOrigin; aimDir = NetAimDirection; } // B320
             float spread = CurrentSpread;
             int pellets = definition != null ? Mathf.Max(1, definition.pellets) : 1;
             int tracerEvery = combatant != null && combatant.IsLocalPlayer
@@ -2219,6 +2305,7 @@ namespace LR2.Weapons
                 Vector3 dir = LR2Math.RandomInCone(aimDir, spread);
                 var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer && i == 0, gameObject, Muzzle, IsSuppressed);
                 if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; }
+                if (NetMode == NetGunMode.Predicted) NetShotFired?.Invoke(this, i, pellets, origin, dir, shot);
             }
 
             if (definition != null) _bloom = Mathf.Min(definition.maxBloom, _bloom + definition.bloomPerShot);
@@ -2312,11 +2399,11 @@ namespace LR2.Weapons
             AmmoChanged?.Invoke();
         }
 
-        public void PlayReplayShotEffects(Vector3 endPoint, bool hasEndPoint, bool suppressed, bool aiming, bool firstPerson)
+        public void PlayReplayShotEffects(Vector3 endPoint, bool hasEndPoint, bool suppressed, bool aiming, bool firstPerson, bool tracer = true)
         {
             Vector3 mPos = Muzzle.position;
             Vector3 targetEnd = hasEndPoint ? endPoint : mPos + (Owner != null ? Owner.AimDirection : transform.forward) * 45f;
-            TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle,
+            if (tracer) TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle,
                 BulletPath.For(definition, suppressed), firstPerson);
             if (muzzleFlash != null)
             {

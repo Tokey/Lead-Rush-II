@@ -1,0 +1,851 @@
+// B320: the server's half of a network match. It takes commands, steps remote players, decides shots (with time warp),
+// applies the time-delay techniques and sends snapshots and events.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using LR2.Characters;
+using LR2.Combat;
+using LR2.Core;
+using LR2.Game;
+using LR2.Weapons;
+using UnityEngine;
+
+namespace LR2.Net
+{
+    public sealed partial class NetGame
+    {
+        private struct ShotFx
+        {
+            public int shooter;
+            public byte no;
+            public double time;
+            public Vector3 end;
+            public byte flags; // 1 suppressed, 2 aiming, 4 has an end point
+            public uint tick;
+        }
+
+        private readonly NetRewind _rewind = new NetRewind();
+        private readonly List<ShotFx> _fx = new List<ShotFx>(64);
+        private readonly List<int> _fxPick = new List<int>(16);
+        private readonly NetWriter _body = new NetWriter(1024);
+        private readonly NetWriter _pkt = new NetWriter(1400);
+        private double _snapAcc, _nextState, _nextScore, _nextAtdTest;
+        private uint _tick;
+        private bool _scoreDirty, _stateDirty;
+        private bool _hooked;
+
+        // the trace in progress (between the two bullet hooks)
+        private bool _traceRewound;
+        private float _traceScale = 1f;
+        private float _traceAskedMs, _traceRewindMs;
+        private TimeWarpRules.Reason _traceReason;
+        private Ent _traceShooter;
+        private bool _traceVeto;
+
+        // totals for the HUD and the log
+        public int ShotsTraced { get; private set; }
+        public int ShotsRewound { get; private set; }
+        public int ShotsDenied { get; private set; }
+        public float LastRewindMs => _traceRewindMs;
+
+        private void ResetServer()
+        {
+            _fx.Clear();
+            _snapAcc = 0.0; _tick = 0;
+            _nextState = 0.0; _nextScore = 0.0; _nextAtdTest = 0.0;
+            _scoreDirty = true; _stateDirty = true;
+            if (_server && !_hooked)
+            {
+                _hooked = true;
+                _s.PlayerLeft += OnPlayerLeft;
+                _s.PlayerJoined += OnPlayerJoined;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_hooked && _s != null)
+            {
+                _s.PlayerLeft -= OnPlayerLeft;
+                _s.PlayerJoined -= OnPlayerJoined;
+                _hooked = false;
+            }
+        }
+
+        // ================================================================ who is in the match
+        private void ServerSpawn(NetPlayer p)
+        {
+            if (p == null || _byId.ContainsKey(p.id)) return;
+            bool own = p.id == _s.LocalId;
+            if (own && _s.Dedicated) return;
+            if (!own && p.kind != NetPlayerKind.ServerBot && p.peer < 0) return; // not connected
+            if (_s.Lobby.IsTeamMode && p.team == 0)
+            {
+                int a = 0, b = 0;
+                foreach (var q in _s.Lobby.players) { if (q.team == 1) a++; else if (q.team == 2) b++; }
+                p.team = (byte)(a <= b ? 1 : 2);
+                _s.MarkLobby();
+            }
+            _mm.NetPickSpawn(TeamOf(p, _s.Lobby.IsTeamMode), null, out Vector3 pos, out float yaw);
+            var e = MakeEnt(p, pos, yaw);
+            if (e == null) return;
+            foreach (var q in _s.Lobby.players)
+                if (q.peer >= 0 && q.loaded) SendSpawn(q, e);
+        }
+
+        private void SendSpawn(NetPlayer to, Ent e)
+        {
+            var w = _s.Begin(NetMsg.Spawn);
+            e.player.Write(w);
+            w.F32(e.c.Position.x); w.F32(e.c.Position.y); w.F32(e.c.Position.z);
+            w.Angle(e.sc != null ? e.sc.Yaw : 0f);
+            w.Bool(e.c.IsAlive);
+            _s.SendTo(to, w, true);
+        }
+
+        private void OnPlayerLeft(NetPlayer p)
+        {
+            if (p == null || !_matchRunning || _mm == null) return;
+            if (!_byId.ContainsKey(p.id)) return;
+            RemoveEnt(p.id);
+            var w = _s.Begin(NetMsg.Despawn);
+            w.Byte((byte)p.id);
+            _s.SendAll(w, true);
+            _scoreDirty = true;
+        }
+
+        private void OnPlayerJoined(NetPlayer p)
+        {
+            // a bot added from the lobby screen during a match walks in at once; a person appears when their map is loaded
+            if (p != null && _matchRunning && _mm != null && p.kind == NetPlayerKind.ServerBot) ServerSpawn(p);
+        }
+
+        private bool ServerHoldCountdown()
+        {
+            if (NetTime.Now - _startedAt > 15.0) return false;
+            foreach (var p in _s.Lobby.players)
+                if (p.peer >= 0 && !p.loaded) return true;
+            return false;
+        }
+
+        // ================================================================ messages from clients
+        private void ServerMessage(NetPlayer from, byte msg, ref NetReader r)
+        {
+            if (from == null) return;
+            switch (msg)
+            {
+                case NetMsg.Loaded:
+                {
+                    if (from.loaded && _byId.ContainsKey(from.id)) return; // said before: nothing is sent twice
+                    _s.MarkLoaded(from);
+                    bool fresh = !_byId.ContainsKey(from.id);
+                    if (fresh) ServerSpawn(from); // tells every loaded player, this one too
+                    foreach (var e in _ents)
+                        if (!(fresh && e.id == from.id)) SendSpawn(from, e);
+                    SendState(from);
+                    SendScores(from);
+                    Debug.Log("[LR2] B320 net: " + from.name + " loaded the map.");
+                    return;
+                }
+                case NetMsg.Commands:
+                {
+                    var e = Find(from.id);
+                    if (e == null || !e.remoteHuman) return;
+                    double now = NetTime.Now;
+                    double delay = e.incomingDelayMs * 0.001;
+                    int n = r.Byte();
+                    if (n > MaxCommandsPerPacket) return; // this game never sends more in one packet
+                    for (int i = 0; i < n && r.Ok; i++)
+                    {
+                        var c = NetCommand.Read(ref r);
+                        if (!r.Ok) break;
+                        if (e.recvAny && (int)(c.seq - e.recvSeq) <= 0) continue;
+                        e.recvAny = true; e.recvSeq = c.seq;
+                        if (e.intake.Count < 2 * CommandQueue.MaxQueued) e.intake.Push(now, c, delay);
+                    }
+                    int m = r.Byte();
+                    if (m > MaxShotsPerPacket) return;
+                    for (int i = 0; i < m && r.Ok; i++)
+                    {
+                        var rep = ReadShot(ref r);
+                        if (!r.Ok) break;
+                        if ((int)(rep.seq - e.shotSeqSeen) <= 0) continue;
+                        e.shotSeqSeen = rep.seq;
+                        if (e.shotIntake.Count < 128) e.shotIntake.Push(now, rep, delay);
+                    }
+                    e.lastCommandAt = now;
+                    return;
+                }
+                case NetMsg.Order:
+                {
+                    // B322: a squad order from a player: the server's bots on that player's team take it
+                    var e = Find(from.id);
+                    byte call = r.Byte();
+                    double now = NetTime.Now;
+                    if (!r.Ok || e == null || e.c == null || !e.c.IsAlive || call < 1 || call > 6 || now - e.lastOrderAt < 0.5) return;
+                    e.lastOrderAt = now;
+                    LR2.AI.SquadOrders.GiveHere(e.c, (LR2.AI.SquadCall)call);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>B322: every PC hears about an order (the leader's team mates show it).</summary>
+        private void ServerOrderBroadcast(Combatant leader, LR2.AI.SquadCall call, string ackName)
+        {
+            var e = Find(leader);
+            if (e == null) return;
+            var w = _s.Begin(NetMsg.Order);
+            w.Byte((byte)e.id); w.Byte((byte)call); w.String(ackName ?? "");
+            _s.SendAll(w, true);
+        }
+
+        public const int MaxCommandsPerPacket = 40;
+        public const int MaxShotsPerPacket = 16;
+
+        private static void WriteShot(NetWriter w, in ShotReport s)
+        {
+            w.U32(s.seq); w.Time(s.viewTime); w.Byte(s.flags);
+            w.F32(s.origin.x); w.F32(s.origin.y); w.F32(s.origin.z);
+            w.F32(s.direction.x); w.F32(s.direction.y); w.F32(s.direction.z);
+            w.Byte((byte)(s.victim < 0 ? 255 : s.victim)); w.Byte(s.zone); w.Byte(s.pellet); w.Byte(s.pellets); w.Byte(s.slot);
+        }
+
+        private static ShotReport ReadShot(ref NetReader r)
+        {
+            var s = new ShotReport();
+            s.seq = r.U32(); s.viewTime = r.Time(); s.flags = r.Byte();
+            s.origin = new Vector3(r.F32(), r.F32(), r.F32());
+            s.direction = new Vector3(r.F32(), r.F32(), r.F32());
+            int v = r.Byte(); s.victim = v == 255 ? -1 : v;
+            s.zone = r.Byte(); s.pellet = r.Byte(); s.pellets = r.Byte(); s.slot = r.Byte();
+            return s;
+        }
+
+        /// <summary>After this long with no command from a player, nothing stays held for them.</summary>
+        public const double StaleCommandSeconds = 0.25;
+
+        // ================================================================ per frame
+        private void ServerUpdate(double now)
+        {
+            FrameTime = now;
+            float dt = Time.deltaTime;
+            var st = S;
+            UpdateDelays(now, dt);
+            double slack = Mathf.Max(0f, st.commandSlackMs) * 0.001;
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                if (e.local) { UpdateLocalDelay(e, e.incomingDelayMs); continue; }
+                if (!e.remoteHuman) continue;
+                double delay = e.incomingDelayMs * 0.001;
+                e.intake.Retime(delay);
+                while (e.intake.TryPop(now, out var c)) e.queue.Enqueue(c);
+                e.queue.Drain(dt, slack, e.steps, out e.idle);
+                e.starved = e.steps.Count == 0;
+                bool reload = false;
+                for (int k = 0; k < e.steps.Count; k++)
+                {
+                    e.cmdInput.Take(e.steps[k]);
+                    reload |= e.steps[k].Has(NetCommand.Reload);
+                }
+                if (!e.starved) e.lastStepAt = now;
+                else if (e.lastStepAt > 0.0 && now - e.lastStepAt > StaleCommandSeconds) e.cmdInput.Release();
+                if (e.idle > 0f && e.c != null && e.c.IsAlive && _mm.State == MatchState.Playing) e.idlePlaying += e.idle;
+                if (e.c == null || !e.c.IsAlive) { e.steps.Clear(); e.idle = 0f; }
+                if (!e.ready) continue;
+
+                var gun = e.sc.ActiveFirearm;
+                if (gun != null)
+                {
+                    if (st.predictWeapon)
+                    {
+                        if (reload) gun.NetReload(); // the owner's PC decided to reload; the copy here follows
+                    }
+                    else if (e.cmdInput.any && (e.cmdInput.held.flags & NetCommand.HasAim) != 0)
+                    {
+                        // the server pulls the trigger, from the place and direction the player's own screen had
+                        var h = e.cmdInput.held;
+                        // the origin comes relative to the soldier: it is placed on the server's copy of them
+                        var o = e.c.Position + new Vector3(h.aimOx, h.aimOy, h.aimOz);
+                        bool near = (o - e.c.EyePosition).sqrMagnitude < 1.5f * 1.5f
+                                    && !Physics.Linecast(e.c.EyePosition, o, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+                        gun.NetAimOverride = near;
+                        gun.NetAimOrigin = o;
+                        gun.NetAimDirection = Quaternion.Euler(-h.aimPitch, h.aimYaw, 0f) * Vector3.forward;
+                    }
+                    else gun.NetAimOverride = false;
+                }
+
+                e.shotIntake.Retime(delay);
+                while (e.shotIntake.TryPop(now, out var rep)) ProcessShot(e, rep);
+            }
+        }
+
+        /// <summary>Called from the soldier's movement update: one whole step for each command to spend.</summary>
+        private void StepCommands(Ent e)
+        {
+            var mv = e.mv;
+            bool controls = e.sc != null && e.sc.ControlsEnabled;
+            for (int i = 0; i < e.steps.Count; i++)
+            {
+                var c = e.steps[i];
+                bool blocked = !controls || (c.flags & NetCommand.Blocked) != 0;
+                e.sc.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
+                mv.StepCommand(blocked ? Vector2.zero : new Vector2(c.moveX, c.moveY), !blocked && c.Has(NetCommand.Sprint), c.dt);
+            }
+            if (e.idle > 0f) mv.StepCommand(Vector2.zero, false, e.idle); // the player's commands are late: gravity still acts
+            e.steps.Clear();
+            e.idle = 0f;
+        }
+
+        private void ServerLate()
+        {
+            double now = NetTime.Now;
+            _rewind.Record(FrameTime);
+            if (_scoreDirty || now >= _nextScore) { _scoreDirty = false; _nextScore = now + 2.0; SendScores(null); }
+            if (_stateDirty || now >= _nextState) { _stateDirty = false; _nextState = now + 1.0; SendState(null); }
+
+            double interval = 1.0 / Mathf.Clamp(S.snapshotHz, 5, 240);
+            _snapAcc += Time.unscaledDeltaTime;
+            if (_snapAcc >= interval - 1e-4)
+            {
+                _snapAcc = Math.Min(_snapAcc - interval, interval);
+                _tick++;
+                SendSnapshots(now);
+                _fx.RemoveAll(f => _tick - f.tick >= 3);
+            }
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                if (e.outLine == null) continue;
+                e.outLine.Retime(e.outgoingDelayMs * 0.001);
+                while (e.outLine.TryPop(now, out var bytes)) _s.SendTo(e.player, bytes, bytes.Length, false);
+            }
+        }
+
+        // ================================================================ time delay
+        private void UpdateDelays(double now, float dt)
+        {
+            var st = S;
+            float maxLag = 0f;
+            for (int i = 0; i < _ents.Count; i++)
+                if (_ents[i].player.kind != NetPlayerKind.ServerBot) maxLag = Mathf.Max(maxLag, _ents[i].lagMs);
+
+            bool adaptive = st.incomingDelay == NetDelayMode.Adaptive;
+            if (adaptive && now >= _nextAtdTest)
+            {
+                _nextAtdTest = now + 1.0 / Mathf.Clamp(st.atdTestsPerSecond, 1, 240);
+                for (int i = 0; i < _ents.Count; i++) TestInteraction(_ents[i]);
+            }
+
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                if (e.player.kind == NetPlayerKind.ServerBot) { e.incomingDelayMs = 0f; e.outgoingDelayMs = 0f; continue; }
+                if (e.atd == null) e.atd = new AdaptiveDelayController();
+                float d = 0f;
+                switch (st.incomingDelay)
+                {
+                    case NetDelayMode.Fixed: d = st.incomingDelayMs; break;
+                    case NetDelayMode.EqualizeToHighest: d = maxLag - e.lagMs; break;
+                    case NetDelayMode.EqualizeToTarget: d = st.incomingDelayMs - e.lagMs; break;
+                    case NetDelayMode.Adaptive:
+                        e.atd.RampUpMs = st.atdRampUpMs; e.atd.RampDownMs = st.atdRampDownMs;
+                        e.atd.StartFraction = st.atdStartFraction; e.atd.HoldMs = st.atdHoldMs; e.atd.Latch = st.atdLatch;
+                        d = e.atd.Update(dt, e.interacting, e.atdWanted);
+                        break;
+                }
+                if (!adaptive && e.atd.CurrentMs > 0f) e.atd.Reset();
+                d = Mathf.Clamp(d, 0f, Mathf.Max(0f, st.incomingDelayCapMs));
+                if (st.bucketMs > 0.5f) d = Mathf.Round(d / st.bucketMs) * st.bucketMs;
+                e.incomingDelayMs = d;
+
+                float o = 0f;
+                if (st.outgoingDelay == NetOutDelayMode.Fixed) o = st.outgoingDelayMs;
+                else if (st.outgoingDelay == NetOutDelayMode.EqualizeToHighest) o = maxLag - e.lagMs;
+                if (adaptive && st.atdStream == NetAtdStream.InputAndSnapshots) o += e.atd.CurrentMs;
+                e.outgoingDelayMs = Mathf.Clamp(o, 0f, Mathf.Max(0f, st.outgoingDelayCapMs));
+            }
+        }
+
+        /// <summary>
+        /// Adaptive time delay: is this player in an interaction with someone who has more lag? If so, how much delay would
+        /// level them. (Liu and Claypool's design: delay is added to the player with less lag, only while the two interact.)
+        /// </summary>
+        private void TestInteraction(Ent e)
+        {
+            e.interacting = false;
+            e.atdWanted = 0f;
+            if (e.player.kind == NetPlayerKind.ServerBot || e.c == null || !e.c.IsAlive) return;
+            var st = S;
+            float best = 0f, sum = 0f, nearest = float.MaxValue, nearestDiff = 0f;
+            int count = 0;
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var o = _ents[i];
+                if (o == e || o.c == null || !o.c.IsAlive || o.player.kind == NetPlayerKind.ServerBot) continue;
+                float diff = o.lagMs - e.lagMs;
+                if (diff <= 0f || diff < st.atdMinDifferenceMs) continue;
+                if (!TeamUtil.AreHostile(e.c, o.c)) continue;
+                float dist = Vector3.Distance(e.c.Position, o.c.Position);
+                bool near = dist <= st.atdProximityM;
+                bool sight = false;
+                if (st.atdDetector != NetAtdDetector.Proximity && (st.atdRangeM <= 0f || dist <= st.atdRangeM) && Facing(e, o))
+                {
+                    if (st.atdRayOrigin != NetAtdRayOrigin.Chest)
+                        sight = !Physics.Linecast(e.c.HeadPosition, o.c.HeadPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+                    if (!sight && st.atdRayOrigin != NetAtdRayOrigin.Head)
+                        sight = !Physics.Linecast(e.c.ChestPosition, o.c.ChestPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+                }
+                bool hit = st.atdDetector switch
+                {
+                    NetAtdDetector.LineOfSight => sight,
+                    NetAtdDetector.Proximity => near,
+                    NetAtdDetector.ProximityAndSight => near && sight,
+                    _ => near || sight
+                };
+                if (!hit) continue;
+                count++;
+                best = Mathf.Max(best, diff);
+                sum += diff;
+                if (dist < nearest) { nearest = dist; nearestDiff = diff; }
+            }
+            if (count == 0) return;
+            e.interacting = true;
+            if (st.atdLevel == NetAtdLevel.SetValue) e.atdWanted = st.atdSetMs;
+            else e.atdWanted = st.atdAggregate == NetAtdAggregate.Highest ? best : st.atdAggregate == NetAtdAggregate.Nearest ? nearestDiff : sum / count;
+        }
+
+        private bool Facing(Ent a, Ent b)
+        {
+            var st = S;
+            if (st.atdFacing == NetAtdFacing.Off) return true;
+            float cos = Mathf.Cos(Mathf.Clamp(st.atdFacingHalfAngle, 1f, 180f) * Mathf.Deg2Rad);
+            Vector3 ab = (b.c.Position - a.c.Position).normalized;
+            bool af = Vector3.Dot(a.c.ViewDirection, ab) >= cos;
+            bool bf = Vector3.Dot(b.c.ViewDirection, -ab) >= cos;
+            return st.atdFacing == NetAtdFacing.Both ? af && bf : af || bf;
+        }
+
+        // ================================================================ shots
+        private void ProcessShot(Ent e, in ShotReport rep)
+        {
+            if (!S.predictWeapon || e.sc == null || !e.ready || _mm.State != MatchState.Playing) return;
+            if (e.c == null || !e.c.IsAlive) { ShotsDenied++; LogShot(e, "dead", null, default); return; }
+            LR2Firearm gun = null;
+            if (rep.slot < e.sc.Items.Count) gun = e.sc.Items[rep.slot] as LR2Firearm;
+            if (gun == null) gun = e.sc.ActiveFirearm;
+            if (gun == null) return;
+            Vector3 dir = rep.direction;
+            if (!Finite(dir) || !Finite(rep.origin) || !(dir.sqrMagnitude >= 0.25f)) return;
+            dir.Normalize();
+
+            // rate: a gun fires no faster on the server than its definition allows (with room for a late burst)
+            var def = gun.Definition;
+            double nowT = FrameTime;
+            float perSecond = def != null ? 1f / Mathf.Max(0.02f, def.SecondsBetweenShots) : 10f;
+            float room = Mathf.Max(3f, perSecond * 0.6f);
+            e.shotTokens = Mathf.Min(room, e.shotTokens + (float)(nowT - e.shotTokensAt) * perSecond * 1.1f);
+            e.shotTokensAt = nowT;
+            if (rep.pellet == 0)
+            {
+                if (e.shotTokens < 1f) { ShotsDenied++; LogShot(e, "rate", null, default); return; }
+                e.shotTokens -= 1f;
+                e.pelletBudget = def != null ? Mathf.Max(0, def.pellets - 1) : 0;
+            }
+            else
+            {
+                if (e.pelletBudget <= 0) { ShotsDenied++; LogShot(e, "rate", null, default); return; }
+                e.pelletBudget--;
+            }
+
+            // the place the bullet starts: near the server's copy of the shooter and not on the far side of a wall
+            Vector3 eye = e.c.EyePosition;
+            Vector3 origin = rep.origin;
+            if ((origin - eye).sqrMagnitude > 1.5f * 1.5f
+                || Physics.Linecast(eye, origin, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) origin = eye;
+            e.shotCtx = true;
+            e.shotViewTime = rep.viewTime;
+            e.shotExtrapolated = (rep.flags & 1) != 0;
+            e.claimVictim = rep.victim;
+            bool show = !_s.Dedicated;
+            try
+            {
+                gun.NetShot(origin, dir, (rep.flags & 2) != 0, (rep.flags & 4) != 0, show, show, rep.pellet == 0);
+            }
+            finally
+            {
+                // whatever went wrong inside the trace, the world is the present again
+                if (_traceRewound) { _rewind.End(_traceScale); _traceRewound = false; }
+                Ballistics.TraceMask = LR2Layers.BulletMask;
+                e.shotCtx = false;
+                e.claimVictim = -1;
+            }
+            if (rep.pellet == 0) gun.NetSetAmmo(Mathf.Max(0, gun.AmmoInMagazine - 1), gun.ReserveAmmo);
+        }
+
+        private static bool Finite(Vector3 v) =>
+            !(float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z));
+
+        /// <summary>Before every bullet on the server. A remote player's bullet is traced against the past.</summary>
+        private void BeforeTrace(Combatant shooter, WeaponDefinition def, Vector3 origin, ref Vector3 direction)
+        {
+            if (_traceRewound) _rewind.End(_traceScale); // an earlier trace did not finish
+            _traceRewound = false; _traceVeto = false;
+            _traceScale = 1f;
+            _traceAskedMs = 0f; _traceRewindMs = 0f;
+            _traceReason = TimeWarpRules.Reason.NotNeeded;
+            _traceShooter = Find(shooter);
+            var e = _traceShooter;
+            if (e == null) return;
+            ShotsTraced++;
+            var st = S;
+            if (!e.remoteHuman) return; // the host's own player and the server's bots see the present
+            float reach = def != null ? def.maxRange : 250f;
+            if (!st.timeWarp) { _traceReason = TimeWarpRules.Reason.Off; Magnetize(e, origin, ref direction, reach, false); return; }
+
+            double view = e.shotCtx ? e.shotViewTime : e.cmdInput.held.viewTime;
+            double rtt = Mathf.Max(0f, e.player.pingMs) * 0.001;
+            double asked = st.rewindSource == NetRewindSource.ClientViewTime && view > 0.0
+                ? FrameTime - view
+                : TimeWarpRules.EstimatedAge(rtt + e.incomingDelayMs * 0.001, InterpDelayGuess());
+            // a view time further back than this player's lag can explain is not believed
+            double plausible = rtt + e.incomingDelayMs * 0.001 + InterpDelayGuess() + 0.25;
+            if (asked > plausible) asked = plausible;
+            _traceAskedMs = (float)(asked * 1000.0);
+            double rewind;
+            bool claim = st.hitMode == NetHitMode.ClientClaim && e.shotCtx;
+            if (claim)
+            {
+                // the shooter's own PC is believed: the past it saw, in full, with room for the claim tolerance
+                rewind = Math.Max(0.0, Math.Min(asked, NetRewindBody.KeepSeconds));
+                _traceReason = TimeWarpRules.Reason.Applied;
+                _traceScale = 1f + Mathf.Max(0f, st.claimToleranceM) / 0.3f;
+            }
+            else rewind = TimeWarpRules.Rewind(st, asked, rtt, out _traceReason);
+            if (st.hitboxPer100 > 0f)
+                _traceScale *= Mathf.Min(Mathf.Max(1f, st.hitboxMax), 1f + TimeWarpRules.PerLag(st.hitboxPer100, e.lagMs, st.scalingFloorMs));
+            if (rewind <= 0.0005 && Mathf.Abs(_traceScale - 1f) < 0.001f) { Magnetize(e, origin, ref direction, reach, false); return; }
+
+            float range = def != null ? def.maxRange : 250f;
+            double at = FrameTime - Math.Max(0.0, rewind);
+            _rewind.Begin(shooter, at, origin, direction, range, _traceScale);
+            _traceRewound = true;
+            _traceRewindMs = (float)(rewind * 1000.0);
+            Magnetize(e, origin, ref direction, reach, true); // against the bodies the shooter saw
+
+            // cover veto: a target that has since reached cover is not hit from the past (favours the target a little)
+            if (st.coverVeto && rewind * 1000.0 > st.coverVetoMs &&
+                Physics.Raycast(origin, direction, out var hit, range, NetRewind.RewoundMask, QueryTriggerInteraction.Ignore))
+            {
+                var hb = hit.collider.GetComponent<Hitbox>();
+                var victim = hb != null ? hb.Combatant : null;
+                if (victim != null && Physics.Linecast(origin, victim.ChestPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)
+                    && Physics.Linecast(origin, victim.HeadPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                {
+                    _rewind.End(_traceScale);
+                    _traceRewound = false; _traceVeto = true; _traceRewindMs = 0f;
+                }
+            }
+            if (_traceRewound) ShotsRewound++;
+        }
+
+        // ---------------------------------------------------------------- knife
+        private bool _strikeRewound;
+        /// <summary>Knife strikes of remote players that were tested against the past.</summary>
+        public int StrikesRewound { get; private set; }
+
+        /// <summary>Before a knife strike on the server: a remote player's strike is tested against the bodies they saw.</summary>
+        private void BeforeStrike(Combatant striker, Vector3 origin, Vector3 direction, float reach)
+        {
+            if (_traceRewound) { _rewind.End(_traceScale); _traceRewound = false; }
+            if (_strikeRewound) AfterStrike();
+            var e = Find(striker);
+            var st = S;
+            if (e == null || !e.remoteHuman || e.cmdInput == null || !st.timeWarp || !st.rewindMelee) return;
+            double view = e.cmdInput.held.viewTime;
+            double rtt = Mathf.Max(0f, e.player.pingMs) * 0.001;
+            double asked = st.rewindSource == NetRewindSource.ClientViewTime && view > 0.0
+                ? FrameTime - view
+                : TimeWarpRules.EstimatedAge(rtt + e.incomingDelayMs * 0.001, InterpDelayGuess());
+            double plausible = rtt + e.incomingDelayMs * 0.001 + InterpDelayGuess() + 0.25;
+            if (asked > plausible) asked = plausible;
+            double rewind = TimeWarpRules.Rewind(st, asked, rtt, out _);
+            if (rewind <= 0.0005) return;
+            _rewind.Begin(striker, FrameTime - rewind, origin, direction, reach, 1f);
+            LR2Melee.NetStrikeMask = (1 << LR2Layers.Rewind) | LR2Layers.EnvironmentMask;
+            _strikeRewound = true;
+            StrikesRewound++;
+        }
+
+        private void AfterStrike()
+        {
+            if (!_strikeRewound) return;
+            _strikeRewound = false;
+            _rewind.End(1f);
+            LR2Melee.NetStrikeMask = 0;
+        }
+
+        private void AfterTrace(Combatant shooter, ShotResult result)
+        {
+            if (_traceRewound) _rewind.End(_traceScale);
+            _traceRewound = false;
+            var e = _traceShooter;
+            _traceShooter = null;
+            if (e == null) return;
+            LogShot(e, _traceVeto ? "CoverVeto" : _traceReason.ToString(), result.victim, result);
+        }
+
+        private float InterpDelayGuess()
+        {
+            var st = S;
+            if (st.remoteMode != NetRemoteMode.Interpolation) return 0f;
+            float snap = 1f / Mathf.Clamp(st.snapshotHz, 5, 240);
+            return st.interpDelayMode == NetInterpDelayMode.Fixed ? st.interpDelayMs * 0.001f : Mathf.Max(1f, st.interpSnapshots) * snap;
+        }
+
+        /// <summary>Every shot that was fired on the server, by anyone: the other PCs show it.</summary>
+        private void ServerShotFired(ShotEvent ev)
+        {
+            if (!_matchRunning) return;
+            var e = Find(ev.shooter);
+            if (e == null) return;
+            e.shotNo++;
+            _fx.Add(new ShotFx
+            {
+                shooter = e.id, no = (byte)e.shotNo, time = FrameTime, end = ev.endPoint,
+                flags = (byte)((ev.suppressed ? 1 : 0) | (ev.aiming ? 2 : 0) | (ev.hasEndPoint ? 4 : 0)), tick = _tick
+            });
+        }
+
+        private void ServerGrenade(GrenadeThrownEvent ev)
+        {
+            if (!_matchRunning) return;
+            var e = Find(ev.thrower);
+            if (e == null) return;
+            var w = _s.Begin(NetMsg.Blast);
+            w.Byte((byte)e.id);
+            w.F32(ev.origin.x); w.F32(ev.origin.y); w.F32(ev.origin.z);
+            w.F32(ev.velocity.x); w.F32(ev.velocity.y); w.F32(ev.velocity.z);
+            w.Byte((byte)Mathf.Clamp(ev.grenadesRemaining, 0, 255));
+            _s.SendAll(w, true);
+        }
+
+        // ================================================================ damage, deaths, respawns
+        private float ServerDamageScale(Health victim, DamageInfo info)
+        {
+            var st = S;
+            if (st.damageDealtPer100 == 0f && st.damageTakenPer100 == 0f) return 1f;
+            var a = Find(info.attacker);
+            var v = victim != null ? Find(victim.Owner) : null;
+            float scale = 1f;
+            if (a != null) scale += TimeWarpRules.PerLag(st.damageDealtPer100, a.lagMs, st.scalingFloorMs);
+            if (v != null) scale -= TimeWarpRules.PerLag(st.damageTakenPer100, v.lagMs, st.scalingFloorMs);
+            return Mathf.Clamp(scale, 0.25f, 3f);
+        }
+
+        private void ServerDamage(Health health, DamageInfo info, float total, float toArmor, bool armorBroke, bool killed)
+        {
+            SendHit(health, info, total, toArmor, armorBroke, killed, false);
+            if (killed) _scoreDirty = true;
+        }
+
+        private void ServerShield(Health health, DamageInfo info) => SendHit(health, info, 0f, 0f, false, false, true);
+
+        private void SendHit(Health health, DamageInfo info, float total, float toArmor, bool armorBroke, bool killed, bool shield)
+        {
+            var v = health != null ? Find(health.Owner) : null;
+            if (v == null) return;
+            var a = Find(info.attacker);
+            var w = _s.Begin(NetMsg.Hit);
+            w.Byte((byte)v.id);
+            w.Byte((byte)(a != null ? a.id : 255));
+            w.Byte((byte)info.type); w.Byte((byte)info.zone);
+            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0)));
+            w.F32(total); w.F32(toArmor);
+            w.F32(killed ? 0f : Mathf.Max(0f, health.Current)); w.F32(health.Armor);
+            w.F32(info.point.x); w.F32(info.point.y); w.F32(info.point.z);
+            w.Unit8(info.direction.x); w.Unit8(info.direction.y); w.Unit8(info.direction.z);
+            w.F32(info.distance); w.F32(info.force);
+            w.String(info.weaponName ?? "");
+            w.Time(FrameTime);
+            _s.SendAll(w, true);
+        }
+
+        private void ServerKilled(KillEvent e) { _scoreDirty = true; }
+
+        private void ServerRespawned(Combatant c, Vector3 at, float yaw)
+        {
+            var e = Find(c);
+            if (e == null) return;
+            var w = _s.Begin(NetMsg.Respawn);
+            w.Byte((byte)e.id);
+            w.F32(at.x); w.F32(at.y); w.F32(at.z);
+            w.Angle(yaw);
+            _s.SendAll(w, true);
+        }
+
+        private void ServerAwarded(Combatant c, int points, string reason) => SendAward(c, 0, points, reason, "");
+        private void ServerMedalled(Combatant c, string id, string title, int points) => SendAward(c, 1, points, id, title);
+
+        private void SendAward(Combatant c, byte kind, int points, string a, string b)
+        {
+            var e = Find(c);
+            if (e == null) return;
+            var w = _s.Begin(NetMsg.Award);
+            w.Byte((byte)e.id); w.Byte(kind); w.I16((short)Mathf.Clamp(points, -32000, 32000));
+            w.String(a ?? ""); w.String(b ?? "");
+            _s.SendAll(w, true);
+            _scoreDirty = true;
+        }
+
+        private void ServerStateChanged(MatchState state)
+        {
+            _stateDirty = true; _scoreDirty = true;
+            if (state == MatchState.Ended && _s != null) _s.StudyMatchEnded(this);
+        }
+
+        private void SendState(NetPlayer to)
+        {
+            if (_mm == null) return;
+            var w = _s.Begin(NetMsg.MatchState);
+            w.Byte((byte)_mm.State);
+            w.F32(_mm.CountdownRemaining); w.F32(_mm.TimeRemaining); w.F32(_mm.ElapsedPlayingSeconds);
+            w.Bool(_mm.IsSuddenDeath);
+            w.I16((short)_mm.GetTeamScore(TeamId.Alpha)); w.I16((short)_mm.GetTeamScore(TeamId.Bravo));
+            w.I16((short)_mm.GetTeamScore(TeamId.Charlie)); w.I16((short)_mm.GetTeamScore(TeamId.Delta));
+            if (to != null) _s.SendTo(to, w, true); else _s.SendAll(w, true);
+        }
+
+        private void SendScores(NetPlayer to)
+        {
+            var w = _s.Begin(NetMsg.Score);
+            w.Byte((byte)_ents.Count);
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                var s = e.c.stats;
+                w.Byte((byte)e.id);
+                w.I16((short)s.kills); w.I16((short)s.deaths); w.I16((short)s.assists); w.I32(s.score);
+                w.I16((short)s.headshots); w.I16((short)s.currentStreak); w.I16((short)s.bestStreak); w.F32(s.damageDealt);
+                w.U16((ushort)Mathf.Clamp(s.shotsFired, 0, 65535)); w.U16((ushort)Mathf.Clamp(s.shotsHit, 0, 65535));
+            }
+            if (to != null) _s.SendTo(to, w, true); else _s.SendAll(w, true);
+        }
+
+        // ================================================================ snapshots
+        private void SendSnapshots(double now)
+        {
+            _body.Reset();
+            _body.Byte((byte)_ents.Count);
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                Vector3 p = e.c.Position;
+                Vector3 v = e.mv != null ? e.mv.Velocity : Vector3.zero;
+                _body.Byte((byte)e.id);
+                _body.U16(FlagsOf(e));
+                _body.F32(p.x); _body.F32(p.y); _body.F32(p.z);
+                _body.Angle(e.sc != null ? e.sc.Yaw : 0f);
+                _body.Ranged16(e.sc != null ? e.sc.Pitch : 0f, 90f);
+                _body.Ranged16(v.x, 60f); _body.Ranged16(v.y, 60f); _body.Ranged16(v.z, 60f);
+                Vector2 mvIn = e.sc != null ? e.sc.LastMoveInput : Vector2.zero;
+                _body.Unit8(mvIn.x); _body.Unit8(mvIn.y);
+                _body.Frac8(e.hp != null ? e.hp.Current / Mathf.Max(1f, e.hp.MaxHealth) : 0f);
+                _body.Frac8(e.hp != null ? e.hp.ArmorNormalized : 0f);
+                _body.Byte((byte)e.shotNo);
+            }
+
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                if (!e.remoteHuman || e.player.peer < 0 || !e.player.loaded) continue;
+                _pkt.Reset();
+                _pkt.Byte(NetMsg.Snapshot);
+                _pkt.Time(FrameTime);
+                _pkt.U16((ushort)_tick);
+                _pkt.U32(e.queue.LastStepped);
+                _pkt.U32(e.shotSeqSeen);
+                var gun = e.sc != null ? e.sc.ActiveFirearm : null;
+                _pkt.Byte((byte)Mathf.Clamp(gun != null ? gun.AmmoInMagazine : 0, 0, 255));
+                _pkt.U16((ushort)Mathf.Clamp(gun != null ? gun.ReserveAmmo : 0, 0, 65535));
+                _pkt.Byte((byte)Mathf.Clamp(e.sc != null ? e.sc.GrenadesLeft : 0, 0, 255));
+                _pkt.U16((ushort)Mathf.Clamp(e.incomingDelayMs + e.outgoingDelayMs, 0f, 65535f));
+                _pkt.Byte((byte)((e.starved ? 1 : 0) | (e.interacting ? 2 : 0)));
+                _pkt.Bytes(_body.Data, 0, _body.Length);
+                int at = _pkt.Length, count = 0;
+                _pkt.Byte(0);
+                bool skipOwn = S.predictWeapon;
+                // the newest 16, written oldest first (a client takes them in order)
+                _fxPick.Clear();
+                for (int k = _fx.Count - 1; k >= 0 && _fxPick.Count < 16; k--)
+                    if (!(skipOwn && _fx[k].shooter == e.id)) _fxPick.Add(k);
+                for (int k = _fxPick.Count - 1; k >= 0; k--)
+                {
+                    var f = _fx[_fxPick[k]];
+                    _pkt.Byte((byte)f.shooter); _pkt.Byte(f.no); _pkt.Time(f.time);
+                    _pkt.F32(f.end.x); _pkt.F32(f.end.y); _pkt.F32(f.end.z); _pkt.Byte(f.flags);
+                    count++;
+                }
+                _pkt.Data[at] = (byte)count;
+                if (e.outgoingDelayMs > 0.5f || e.outLine.Count > 0) e.outLine.Push(now, _pkt.ToArray(), e.outgoingDelayMs * 0.001);
+                else _s.SendTo(e.player, _pkt, false);
+            }
+        }
+
+        // ================================================================ the shot log (one row for each bullet the server traced)
+        private StreamWriter _log;
+        public string LogPath { get; private set; }
+
+        private void OpenLog()
+        {
+            CloseLog();
+            if (!S.logShots) return;
+            try
+            {
+                string dir = Path.Combine(Application.persistentDataPath, "NetLogs");
+                Directory.CreateDirectory(dir);
+                LogPath = Path.Combine(dir, "shots_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".csv");
+                _log = new StreamWriter(LogPath, false, new UTF8Encoding(false));
+                _log.WriteLine("time_s,shooter_id,shooter,kind,lag_ms,incoming_delay_ms,asked_ms,rewind_ms,rule,view_extrapolated,bodies_posed,victim_id,zone,damage,killed,claimed_victim,agrees,settings_hash");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[LR2] B320 net: no shot log (" + ex.Message + ")");
+                _log = null;
+            }
+        }
+
+        private void CloseLog()
+        {
+            if (_log == null) return;
+            try { _log.Flush(); _log.Dispose(); } catch { }
+            _log = null;
+        }
+
+        private void LogShot(Ent e, string rule, Combatant victim, ShotResult result)
+        {
+            if (_log == null) return;
+            var v = Find(victim);
+            int claimed = e.shotCtx ? e.claimVictim : -2;
+            var ci = CultureInfo.InvariantCulture;
+            try
+            {
+                _log.WriteLine(string.Join(",",
+                    (FrameTime - _startedAt).ToString("F3", ci), e.id.ToString(ci), Csv(e.player.name), e.player.kind.ToString(),
+                    e.lagMs.ToString("F0", ci), e.incomingDelayMs.ToString("F0", ci), _traceAskedMs.ToString("F1", ci),
+                    _traceRewindMs.ToString("F1", ci), rule, e.shotCtx && e.shotExtrapolated ? "1" : "0", _rewind.LastPosed.ToString(ci),
+                    v != null ? v.id.ToString(ci) : "-1", victim != null ? result.zone.ToString() : "", result.damage.ToString("F1", ci),
+                    result.killed ? "1" : "0", claimed.ToString(ci),
+                    claimed == -2 ? "" : (claimed == (v != null && result.hitCombatant ? v.id : -1) ? "1" : "0"),
+                    S.Hash().ToString(ci)));
+            }
+            catch { }
+        }
+
+        private static string Csv(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace(',', ' ').Replace('"', ' ');
+    }
+}

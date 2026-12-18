@@ -13,6 +13,9 @@ namespace LR2.Weapons
         public bool killed;
         public bool headshot;
         public float damage;
+        /// <summary>B320: the soldier whose hit box stopped the round (also when no damage was applied), and where.</summary>
+        public Combatant victim;
+        public HitZone zone;
     }
 
     /// <summary>
@@ -28,12 +31,25 @@ namespace LR2.Weapons
         public static int LastPlayerShotFrame = -1;
         private const float NearMissRadius = 4.2f;
 
+        // ------------------------------------------------------------------ B320: network hooks
+        public delegate void TraceHook(Combatant shooter, WeaponDefinition def, Vector3 origin, ref Vector3 direction);
+        /// <summary>Server: called before the trace. Time warp moves the hit boxes back here, and control assistance may
+        /// bend the direction.</summary>
+        public static TraceHook NetBeforeTrace;
+        /// <summary>Server: called after the trace with its result. Time warp puts the hit boxes back here.</summary>
+        public static System.Action<Combatant, ShotResult> NetAfterTrace;
+        /// <summary>The layers a round is tested against. Time warp swaps the live hit boxes for the rewound ones.</summary>
+        public static int TraceMask = LR2Layers.BulletMask;
+        /// <summary>Client: true for a shooter whose blood waits for the server's word (instant hit reaction is off).</summary>
+        public static System.Func<Combatant, bool> NetHoldBlood;
+
         /// <param name="muzzleTransform">Optional: the tracer follows this muzzle while it flies, so it stays with a moving shooter.</param>
         public static ShotResult Fire(Combatant shooter, WeaponDefinition def, Vector3 origin, Vector3 direction,
             Vector3 visualMuzzle, bool spawnTracer, GameObject source, Transform muzzleTransform = null, bool suppressed = false)
         {
             var result = new ShotResult();
             direction.Normalize();
+            NetBeforeTrace?.Invoke(shooter, def, origin, ref direction);
             float range = def != null ? def.maxRange : 200f;
             bool isSuppressed = suppressed || (def != null && def.suppressed);
             var path = BulletPath.For(def, isSuppressed);
@@ -59,7 +75,7 @@ namespace LR2.Weapons
                 length = piece.magnitude;
                 direction = piece / length;
             }
-            int count = Physics.RaycastNonAlloc(start, direction, Hits, length, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(start, direction, Hits, length, TraceMask, QueryTriggerInteraction.Ignore);
             SortByDistance(count);
 
             for (int i = 0; i < count; i++)
@@ -103,13 +119,15 @@ namespace LR2.Weapons
                         penetrated = penetrated
                     };
                     bool spawnBlocked = hitbox.Owner.IsInvulnerable;
+                    result.victim = hitbox.Combatant;
+                    result.zone = hitbox.Zone;
                     float applied = hitbox.ApplyDamage(ref info);
                     bool head = hitbox.Zone == HitZone.Head;
                     if (!LR2.World.KillcamDirector.IsPlaying)
                     {
                         if (spawnBlocked && applied <= 0f)
                             ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, SurfaceType.Metal, false);
-                        else
+                        else if (NetHoldBlood == null || !NetHoldBlood(shooter))
                             ImpactSystem.SpawnBlood(hit.point, hit.normal, direction, head);
                     }
                     result.hitCombatant |= applied > 0f;
@@ -198,6 +216,7 @@ namespace LR2.Weapons
             from = to;
             }
 
+            NetAfterTrace?.Invoke(shooter, result);
             ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed);
             if (shooter != null && shooter.IsLocalPlayer) { LastPlayerEnd = result.endPoint; LastPlayerShotFrame = Time.frameCount; }
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay

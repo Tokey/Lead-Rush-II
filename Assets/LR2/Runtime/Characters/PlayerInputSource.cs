@@ -73,7 +73,7 @@ namespace LR2.Characters
             _slot4 = new InputAction("Slot4", InputActionType.Button, "<Keyboard>/4");
             _grenade = new InputAction("Grenade", InputActionType.Button, "<Keyboard>/g");
             _grenade.AddBinding("<Gamepad>/rightShoulder");
-            _cycleScope = new InputAction("CycleScope", InputActionType.Button, "<Keyboard>/v");
+            _cycleScope = new InputAction("CycleScope", InputActionType.Button, "<Keyboard>/n");
             _cycleScope.AddBinding("<Gamepad>/dpad/up");
             _fireMode = new InputAction("FireMode", InputActionType.Button, "<Keyboard>/b");
             _fireMode.AddBinding("<Gamepad>/dpad/left");
@@ -152,7 +152,7 @@ namespace LR2.Characters
             SyncAction(_slot3, "Slot3", 0, "<Keyboard>/3");
             SyncAction(_slot4, "Slot4", 0, "<Keyboard>/4");
             SyncAction(_grenade, "Grenade", 0, "<Keyboard>/g");
-            SyncAction(_cycleScope, "CycleScope", 0, "<Keyboard>/v");
+            SyncAction(_cycleScope, "CycleScope", 0, "<Keyboard>/n");
             SyncAction(_fireMode, "FireMode", 0, "<Keyboard>/b");
             SyncAction(_inspect, "Inspect", 0, "<Keyboard>/i");
         }
@@ -218,8 +218,10 @@ namespace LR2.Characters
             LastStickLook = new Vector2(pad.x, LR2Settings.InvertY ? pad.y : -pad.y);
             Vector2 look = mouse + pad;
             input.look = new Vector2(look.x, LR2Settings.InvertY ? look.y : -look.y);
+            // B322: the mouse points on the order wheel while it is open; the view stands still and the gun is quiet
+            if (LR2.UI.OrderWheel.IsOpen) { input.look = Vector2.zero; LastStickLook = Vector2.zero; }
 
-            input.fire = _fire.IsPressed();
+            input.fire = _fire.IsPressed() && !LR2.UI.OrderWheel.HoldFire;
             bool useToggleAim = toggleAim || LR2Settings.ToggleAim;
             if (useToggleAim)
             {
@@ -227,6 +229,7 @@ namespace LR2.Characters
                 input.aim = _aimToggled;
             }
             else input.aim = _aim.IsPressed();
+            if (LR2.UI.OrderWheel.IsOpen) input.aim = false; // the right button closes the wheel
 
             bool useAutoSprint = autoSprint || LR2Settings.AutoSprint;
             bool useToggleSprint = toggleSprint || LR2Settings.ToggleSprint;

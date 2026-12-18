@@ -187,11 +187,15 @@ namespace LR2.UI
         /// <summary>B127: a commander's line in the feed, shown at once.</summary>
         public void PostCommander(string sender, Color color, string body) => Enqueue(0f, sender, color, body);
 
+        /// <summary>B322: true while the player types a chat line (the order wheel stays shut).</summary>
+        public static bool IsTyping => Instance != null && Instance._typing;
+
         private void OnEnable()
         {
             Instance = this;
             GameEvents.Killed += OnKilled;
             GameEvents.MatchStateChanged += OnMatchStateChanged;
+            SquadOrders.Called += OnSquadCalled;
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTextInputChar;
         }
 
@@ -200,6 +204,7 @@ namespace LR2.UI
             if (Instance == this) Instance = null;
             GameEvents.Killed -= OnKilled;
             GameEvents.MatchStateChanged -= OnMatchStateChanged;
+            SquadOrders.Called -= OnSquadCalled;
             if (Keyboard.current != null) Keyboard.current.onTextInput -= OnTextInputChar;
             if (_typing && _playerSoldier != null) _playerSoldier.ControlsEnabled = true;
         }
@@ -287,7 +292,7 @@ namespace LR2.UI
             _hintText = hGo.AddComponent<TextMeshProUGUI>();
             _hintText.fontSize = 12f;
             _hintText.color = new Color(0.7f, 0.76f, 0.84f, 0.72f);
-            _hintText.text = "[T] TEAM/ALL CHAT  ·  COMMANDS: FLANK / HOLD / PUSH";
+            _hintText.text = "[T] CHAT  ·  [V] ORDERS: RUSH / FLANK / COVER / FOLLOW / HOLD";
         }
 
         private void OnMatchStateChanged(MatchStateEvent e)
@@ -487,50 +492,13 @@ namespace LR2.UI
 
             string lower = msg.ToLowerInvariant();
             // B122 (user 11-19 "how can i order by chat? does it work?"): squad orders by chat, no LLM needed. T, type, Enter.
-            // Every living teammate bot takes the order (spread out, not stacked); "left"/"right" pick the flank side;
-            // "regroup" / "on me" / "follow" brings them back to you. Orders last 12 s, then the bots decide for themselves.
-            var squad = FindFriendlyBots();
-            if (squad.Count > 0 && _playerCombatant != null)
+            // B322: the words and the order wheel (V) share one path (SquadOrders), which in a network match runs on the server.
+            var call = SquadOrders.FromText(lower);
+            var mmChat = MatchManager.Instance;
+            if (call != SquadCall.None && _playerCombatant != null && mmChat != null && mmChat.IsTeamMode)
             {
-                Vector3 me = _playerCombatant.Position, fwd = _playerCombatant.transform.forward, right = _playerCombatant.transform.right;
-                BotOrder order = BotOrder.None;
-                Vector3 goal = me;
-                string ack = null;
-                if (lower.Contains("flank"))
-                {
-                    float side = lower.Contains("left") ? -1f : 1f;
-                    order = BotOrder.Flank; goal = me + right * (14f * side) + fwd * 6f;
-                    ack = side < 0f ? "Copy, swinging wide left!" : "Copy, swinging wide right!";
-                }
-                else if (lower.Contains("hold") || lower.Contains("stay") || lower.Contains("wait"))
-                {
-                    order = BotOrder.HoldPosition; ack = "Holding this angle, call when you push!";
-                }
-                else if (lower.Contains("push") || lower.Contains("flag") || lower.Contains("attack") || lower.Contains("go go"))
-                {
-                    order = BotOrder.MoveTo;
-                    goal = FlagZoneController.Instance != null ? FlagZoneController.Instance.ActiveFlagPosition : me + fwd * 16f;
-                    ack = "Rogering up, crashing the objective with you!";
-                }
-                else if (lower.Contains("regroup") || lower.Contains("on me") || lower.Contains("follow") || lower.Contains("back"))
-                {
-                    order = BotOrder.FollowLeader; goal = me; ack = "On you, moving up!";
-                }
-                if (order != BotOrder.None)
-                {
-                    for (int i = 0; i < squad.Count; i++)
-                    {
-                        var bot = squad[i].GetComponent<BotController>();
-                        if (bot == null) continue;
-                        // fan the squad out around the goal so they do not stack on one spot
-                        Vector3 spread = Quaternion.Euler(0f, i * 137.5f, 0f) * Vector3.forward * (i == 0 ? 0f : 1.8f + 0.6f * i);
-                        Vector3 pos = order == BotOrder.HoldPosition ? squad[i].Position : goal + spread;
-                        bot.IssueDirective(new BotDirective { order = order, position = pos, target = order == BotOrder.FollowLeader ? _playerCombatant : null, duration = 12f, rationale = "player chat: " + msg });
-                    }
-                    for (int i = 0; i < Mathf.Min(2, squad.Count); i++)
-                        Enqueue(0.7f + 0.5f * i, squad[i].DisplayName + " [TEAM]", TeamUtil.FriendlyColor, i == 0 ? ack : "Copy that.");
-                    return;
-                }
+                SquadOrders.Give(_playerCombatant, call);
+                return;
             }
 
             Combatant responder = FindAnyBot();
@@ -541,6 +509,18 @@ namespace LR2.UI
                                "talk all you want, peek mid then 👀";
                 Enqueue(Random.Range(1.0f, 1.9f), responder.DisplayName, ColorOf(responder), reply);
             }
+        }
+
+        /// <summary>B322: an order was given (here or on another PC). Team mates read it; the first bot that took it answers.</summary>
+        private void OnSquadCalled(Combatant leader, SquadCall call, string ackName)
+        {
+            if (leader == null) return;
+            if (_playerCombatant == null) _playerCombatant = Combatant.FindLocalPlayer();
+            if (leader != _playerCombatant && (_playerCombatant == null || TeamUtil.AreHostile(_playerCombatant, leader))) return;
+            Post(leader.DisplayName + " [ORDER]", TeamUtil.FriendlyColor, SquadOrders.Label(call));
+            var net = LR2.Net.NetSession.Instance;
+            bool blind = net != null && net.Lobby != null && net.Lobby.blind;
+            if (!string.IsNullOrEmpty(ackName) && !blind) Enqueue(0.7f, ackName + " [TEAM]", TeamUtil.FriendlyColor, SquadOrders.Ack(call));
         }
 
         private System.Collections.Generic.List<Combatant> FindFriendlyBots()

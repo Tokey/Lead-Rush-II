@@ -197,3 +197,6 @@ Tools/NativePresent/out/
 # Unity 7 writes these for the IDE (machine paths)
 /NuGet.config
 /global.json
+
+# Net core test runner (B320): its project file is source, not a Unity-generated csproj
+!/Tools/nettest/nettest.csproj

@@ -6,6 +6,7 @@
         "KAnimationCore.Runtime",
         "RecoilAnimation.Runtime",
         "KinemationDemo.Runtime",
+        "LiteNetLib",
         "Unity.InputSystem",
         "Unity.TextMeshPro",
         "UnityEngine.UI",

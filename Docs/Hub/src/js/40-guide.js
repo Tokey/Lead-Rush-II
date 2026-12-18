@@ -29,6 +29,7 @@
     bots: ['Explain how a bot aims, step by step', 'Explain the difference between the three bot types', 'Explain the staircase defect in tracking'],
     llm: ['Compare the three LLM modes', 'Explain why the LLM never aims the gun', 'List what went wrong with the LLM bots'],
     hli: ['Explain the HLI in one paragraph', 'Explain why the bots sit near 80 and not at 90', 'Explain the biomechanics gate with an example'],
+    net: ['Explain how time warp decides a hit', 'Explain what adaptive time delay changes', 'Explain how the Turing test for two PCs works'],
     turing: ['Explain how a blind trial works', 'Explain what the pose log stores', 'Explain why a viewer rating differs from the HLI'],
     data: ['List the files one match writes', 'Explain why every log is resampled to 40 Hz', 'Explain the difference between ticks and events'],
     qa: ['Explain the rule called check the check', 'Explain the Unity lock', 'Describe the near-plane clipping fix'],

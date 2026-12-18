@@ -290,6 +290,7 @@ namespace LR2.UI
             BuildCompass();
             BuildFlagHud();
             TacticalChatSystem.Mount(hudGroup != null ? hudGroup.transform : transform);
+            OrderWheel.Mount(hudGroup != null ? hudGroup.transform : transform); // B322
             BuildScoreLabels();
             ApplyHudLayout();
             LR2Settings.Changed -= ApplyHudLayout;

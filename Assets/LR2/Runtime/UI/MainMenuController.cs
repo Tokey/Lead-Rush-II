@@ -180,7 +180,7 @@ namespace LR2.UI
             if (duelButton != null && _lobby == null) duelButton.onClick.AddListener(() => OpenDeployLobbyOrPlay(GameModeType.Duel, duelSettings));
             if (ctfButton != null) ctfButton.onClick.AddListener(() => OpenDeployLobbyOrPlay(GameModeType.CaptureTheFlag, ctfSettings));
             if (ffaButton != null) ffaButton.onClick.AddListener(() => OpenDeployLobbyOrPlay(GameModeType.FreeForAll, ffaSettings));
-            if (tdmButton != null) tdmButton.onClick.AddListener(() => OpenDeployLobbyOrPlay(GameModeType.TeamDeathmatch, tdmSettings));
+            if (tdmButton != null && tdmButton != _multiplayerTile) tdmButton.onClick.AddListener(() => OpenDeployLobbyOrPlay(GameModeType.TeamDeathmatch, tdmSettings));
             if (modeRulesButton != null) modeRulesButton.onClick.AddListener(() => OpenModeRules(_editingMode));
             if (settingsButton != null) settingsButton.onClick.AddListener(() => { SwitchLayer(settingsPanel, 1f); OnMenuShot?.Invoke(LR2.World.MenuCinematic.OptionsShot); });
             if (settingsBackButton != null) settingsBackButton.onClick.AddListener(ReturnFromSettings);
@@ -273,6 +273,8 @@ namespace LR2.UI
         /// become tiles with an icon, a title and a line saying what is inside. <see cref="LR2.World.MenuCinematic"/> films the
         /// hero on the right, where the card was.
         /// </summary>
+        private Button _multiplayerTile;
+
         private void BuildTitleTiles()
         {
             if (mainPanel == null || _lobby == null) return;
@@ -284,6 +286,15 @@ namespace LR2.UI
             Color accent = theme != null ? theme.accent : new Color(1f, 0.71f, 0.28f);
             float top = 252f;
             top = Tile(duelButton, "play", "PLAY", "SKIRMISH  ·  EXPERIMENTS  ·  AI VS AI", 128f, top, accent, theme, true);
+            // B320: MULTIPLAYER. One of the mode buttons the lobby replaced becomes the tile.
+            if (tdmButton != null && duelButton != null && tdmButton.transform.parent == duelButton.transform.parent)
+            {
+                _multiplayerTile = tdmButton;
+                tdmButton.gameObject.SetActive(true);
+                tdmButton.onClick.RemoveAllListeners();
+                tdmButton.onClick.AddListener(() => LR2.Net.NetConsole.Show(null));
+                top = Tile(tdmButton, "tdm", "MULTIPLAYER", "HOST  ·  JOIN  ·  LAN  ·  NETWORK LAB", 86f, top, accent, theme, false);
+            }
             top = Tile(settingsButton, "gear", "SETTINGS", "GRAPHICS  ·  CONTROLS  ·  AUDIO", 86f, top, accent, theme, false);
             Tile(quitButton, "power", "QUIT", "BACK TO THE DESKTOP", 86f, top, accent, theme, false);
             BuildCallsignField(theme, accent);
@@ -803,7 +814,7 @@ namespace LR2.UI
             SetButtonLabel(duelButton, _lobby != null ? "PLAY" : _duelBaseLabel + (LR2Session.HasCustomModeRules(GameModeType.Duel) ? "  [CUSTOM]" : ""));
             SetButtonLabel(ctfButton, _ctfBaseLabel);
             SetButtonLabel(ffaButton, _ffaBaseLabel + (LR2Session.HasCustomModeRules(GameModeType.FreeForAll) ? "  [CUSTOM]" : ""));
-            SetButtonLabel(tdmButton, _tdmBaseLabel);
+            if (tdmButton != _multiplayerTile) SetButtonLabel(tdmButton, _tdmBaseLabel); // the tile keeps its own title
             RefreshPreviewStatus();
         }
 

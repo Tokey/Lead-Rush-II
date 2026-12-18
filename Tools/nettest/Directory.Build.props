@@ -1,0 +1,7 @@
+<Project>
+  <!-- Build output goes to the temp folder, so the repository stays clean. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(TEMP)/lr2nettest/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(TEMP)/lr2nettest/bin/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

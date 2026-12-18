@@ -353,3 +353,24 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `LR2.EditorTools.LR2ContentBuilder.RebuildLightningBatch` | `B289`: imports `Assets/LR2/Audio/Common/lightningClose/` and `lightningFar/` (stereo kept) and fills `lightningClose` and `lightningFar`. Logs `[LR2] B289 lightning:` per clip. |
 
 Compare two fingerprints with `Tools/map_fingerprint_diff.py pre_<label> post_<label>` (labels, not paths). Unity 7 prints some zero angles as `-0.000`: lines that differ only in the sign of a zero are the same.
+
+## Multiplayer (`B320`, `B322`, 12-18)
+
+Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report to `Logs/LR2_NetTest/` beside the exe, and the server writes `NetLogs/shots_<time>.csv` and `NetLogs/study_<time>.csv` under the game's persistent data folder):
+
+| Flag | What it does |
+|---|---|
+| `-lr2NetHost [map]` | Hosts a lobby (map name or index 0 to 4). `-lr2Server` hosts without a local player (dedicated); it waits for its admin unless `-lr2NetAuto` is given. `-lr2ServerOwned` closes 4 s after the last person left (used by HOST A FAIR GAME). |
+| `-lr2NetJoin addr[:port]`, `-lr2NetPort n`, `-lr2NetName name` | Joins a game; port (default 27500; a host tries 8 ports from there); the name in the lobby. |
+| `-lr2NetBot` | A client played by the AI (a bot as a client). On a host: the AI plays the host's own soldier. |
+| `-lr2NetAuto [n]`, `-lr2NetAdminStart n` | Host: starts the match when n clients are in. Client: waits to become the admin of a server without a player with n people in, edits the lobby, adds a bot and starts. |
+| `-lr2NetProfile name`, `-lr2NetSet "a=b;c=d"` | Host: the network profile (`Modernshooter`, `Raw`, `Classic`, `Favorthetarget`, ...) and single settings on top (names of `NetSettings` fields). |
+| `-lr2NetCond a[,b,...]`, `-lr2NetBots n`, `-lr2NetMode n`, `-lr2NetScore`, `-lr2NetTime`, `-lr2NetCountdown` | Host: the conditions of the clients in the order they join (`100ms`, `Wi-Fi`, `Off`, ...), server bots, mode (0 duel, 1 free for all, 2 team deathmatch), limits. |
+| `-lr2NetTest seconds` | Plays that long after the match begins, writes the report, quits. |
+| `-lr2NetStudy rounds[,seconds[,order]]` | Host: a scripted Turing test (order 0 person first, 1 bot first, 2 random); a bot client answers by itself. |
+| `-lr2NetFair` | Does what HOST A FAIR GAME does (starts the server program and joins it). |
+| `-lr2NetShots folder` | Pictures of every page of the multiplayer screen, of a match and of the order wheel, then quits. |
+| `-lr2NetOrder n` | In a scripted test, this PC's soldier gives squad order n (1 rush, 2 flank right, 3 cover me, 4 follow me, 5 hold, 6 flank left) every 10 s (`B322`). |
+| `-lr2NetAssistAi` | Sticky aim also acts on a soldier the AI plays (a check of the code path only). |
+
+`dotnet run --project Tools/nettest` runs the 37 checks of the network core (buffers, clock, command queue, conditioner, delay rules, settings) without Unity.

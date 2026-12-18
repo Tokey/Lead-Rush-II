@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/LR2/Scenes/LR2_Boot.unity
+    guid: 3053266760de8574fa3228398df5d121
+  - enabled: 1
     path: Assets/LR2/Scenes/LR2_MainMenu.unity
     guid: 61396b9dbc9e2d446afa398f013a3ce2
   - enabled: 1

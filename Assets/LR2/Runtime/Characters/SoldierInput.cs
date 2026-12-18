@@ -17,6 +17,9 @@ namespace LR2.Characters
         public Vector2 move;
         public Vector2 look;
         public bool absoluteLook;
+        /// <summary>B320: with <see cref="absoluteLook"/>, take the angles as they are: no turn limit, no recoil added.
+        /// For a soldier whose look comes from the network (it already holds the owner's recoil).</summary>
+        public bool snapLook;
         public float aimYaw;
         public float aimPitch;
         public bool fire;

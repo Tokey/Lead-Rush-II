@@ -56,6 +56,14 @@ namespace LR2.Combat
         public CombatantStats stats = new CombatantStats();
 
         public Health Health { get; private set; }
+        /// <summary>B320: the number this soldier has on every PC of a network match; 0 outside one.</summary>
+        public int NetId { get; set; }
+        /// <summary>B320: a person on another PC plays this soldier (it is neither the local player nor a bot).</summary>
+        public bool IsRemoteHuman { get; set; }
+        /// <summary>B320: the AI plays this soldier in a person's place (a client bot, or a bot round of the Turing test).</summary>
+        public bool IsAiPiloted { get; set; }
+        /// <summary>A person plays this soldier, here or on another PC.</summary>
+        public bool IsHumanControlled => (isLocalPlayer || IsRemoteHuman) && !IsAiPiloted;
         public string DisplayName { get => displayName; set => displayName = value; }
         public TeamId Team { get => team; set => team = value; }
         public bool IsLocalPlayer { get => isLocalPlayer; set => isLocalPlayer = value; }

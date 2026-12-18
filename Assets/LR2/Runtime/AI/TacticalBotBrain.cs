@@ -205,7 +205,7 @@ namespace LR2.AI
                             intent.destination = dir.position;
                         }
                         intent.forceAds = false;
-                        TrySetWatchLookPoint(ref intent, bb, bb.target != null ? bb.targetLastKnown : dir.position, now);
+                        TrySetWatchLookPoint(ref intent, bb, bb.target != null ? bb.targetLastKnown : (dir.watch != Vector3.zero ? dir.watch : dir.position), now);
                         return intent;
                     case BotOrder.MoveTo:
                         if (bb.targetVisible && (bb.targetDistance < 25f || dir.aggression > 0.2f))

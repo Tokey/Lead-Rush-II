@@ -4123,3 +4123,15 @@ Extracted from the same session log as the section above, including the messages
 > the svd iron sights may have some issues too... when the menu fireing are muted as sson as the game starts gunfire is heard. fix that .
 >
 > killcam holo sight glare is still there... all killcam stuff should be identical to player view... killcam is mp is also needed.
+
+**07:38**
+
+> in the artifact add a multiplayer page, and have stuff there... ofc clay the whole thing.... also theck the artifact and github with clay to see if they are above 90%+
+
+**10:58**
+
+> Use opus now.
+
+**11:01**
+
+> For instructions, pressing v will pull up the instruction wheel, flanck, follow, cover rish instead of tuping in the chat. Order for the bots (or fellow players)

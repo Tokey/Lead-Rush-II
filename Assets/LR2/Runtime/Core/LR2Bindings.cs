@@ -147,7 +147,9 @@ namespace LR2.Core
             Add("Slot3", InputActionType.Button, "<Keyboard>/3");
             Add("Slot4", InputActionType.Button, "<Keyboard>/4");
             Add("Grenade", InputActionType.Button, "<Keyboard>/g", "<Gamepad>/rightShoulder");
-            Add("CycleScope", InputActionType.Button, "<Keyboard>/v", "<Gamepad>/dpad/up");
+            // B322 (user 12-18): V opens the order wheel; changing the sight moved to N
+            Add("CycleScope", InputActionType.Button, "<Keyboard>/n", "<Gamepad>/dpad/up");
+            Add("OrderWheel", InputActionType.Button, "<Keyboard>/v", "<Gamepad>/leftShoulder");
             Add("FireMode", InputActionType.Button, "<Keyboard>/b", "<Gamepad>/dpad/left");
             Add("Inspect", InputActionType.Button, "<Keyboard>/i", "<Gamepad>/dpad/right");
             Add("NextWeapon", InputActionType.Button, "<Gamepad>/buttonNorth");

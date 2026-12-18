@@ -78,8 +78,8 @@ namespace LR2.Characters
         public SoldierStance Stance { get; private set; }
         public Vector2 AnimatorVelocity { get; private set; }
         public Vector3 MoveVector { get; private set; }
-        public Vector3 Velocity => _controller != null && _controller.enabled ? _controller.velocity : _velocity;
-        public bool IsGrounded => _controller != null && _controller.isGrounded;
+        public Vector3 Velocity => DriveMode != Drive.Frame ? _netVelocity : _controller != null && _controller.enabled ? _controller.velocity : _velocity;
+        public bool IsGrounded => DriveMode == Drive.External ? State != SoldierMoveState.InAir : _controller != null && _controller.isGrounded;
         public float Speed => new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
         public float SpeedMultiplier { get; set; } = 1f;
         public bool IsAimingSlowdown { get; set; }
@@ -160,6 +160,137 @@ namespace LR2.Characters
         private float _footGroundY = 0.14f;
         private float _lastStepAt = -10f;
 
+        // ------------------------------------------------------------------ B320: network drive modes
+        /// <summary>
+        /// Who moves this soldier. Frame: Unity's update with the frame time (single player, bots, a client's own predicted
+        /// soldier). Commands: the server steps a remote player once for each command, with the command's own duration.
+        /// External: the soldier is placed from network snapshots and only the animation and the footsteps run here.
+        /// </summary>
+        public enum Drive { Frame, Commands, External }
+        public Drive DriveMode { get; private set; }
+        /// <summary>Commands mode: called once in each frame; it calls <see cref="StepCommand"/> for every command to spend.</summary>
+        public Action<SoldierMovement> CommandStepper;
+
+        private float _stepDt = -1f, _ownTime;
+        private bool _ownClock;
+        private Vector3 _netVelocity;
+        private float Dt => _stepDt >= 0f ? _stepDt : Time.deltaTime;
+        private float Now => _ownClock ? _ownTime : Time.time;
+
+        public void SetDrive(Drive mode)
+        {
+            if (mode == DriveMode) return;
+            // timers that were stamped on the other clock would be far off
+            DriveMode = mode;
+            if (mode == Drive.Commands)
+            {
+                if (!_ownClock) { _ownClock = true; _ownTime = Time.time; }
+            }
+            else if (_ownClock)
+            {
+                float d = Time.time - _ownTime;
+                _proneTransitionUntil += d; _lastSprintTime += d; _slideStartedAt += d; _lastStepAt += d;
+                _ownClock = false;
+            }
+            if (_controller != null && State != SoldierMoveState.Mantling) _controller.enabled = mode != Drive.External;
+            if (mode == Drive.External) _netVelocity = _velocity;
+        }
+
+        /// <summary>Commands mode: one whole step of movement with the duration and the move input of one command.</summary>
+        public void StepCommand(Vector2 move, bool sprint, float seconds)
+        {
+            if (!_initialized) return;
+            _stepDt = Mathf.Clamp(seconds, 0.001f, 0.1f);
+            _inputDirection = Vector2.ClampMagnitude(move, 1f);
+            SetSprintRequested(sprint);
+            Vector3 before = transform.position;
+            Simulate();
+            LateSimulate();
+            _netVelocity = (transform.position - before) / _stepDt;
+            if (_combatant != null) _combatant.Velocity = _netVelocity;
+            _ownTime += _stepDt;
+            _stepDt = -1f;
+        }
+
+        /// <summary>External mode: the state from the network. Stance and state changes play the same animation hooks
+        /// as real movement.</summary>
+        public void SetExternalState(Vector3 velocity, SoldierMoveState state, SoldierStance stance, Vector2 localMove)
+        {
+            _netVelocity = velocity;
+            _velocity = velocity;
+            _inputDirection = Vector2.ClampMagnitude(localMove, 1f);
+            _extState = state;
+            _extStance = stance;
+        }
+
+        private SoldierMoveState _extState;
+        private SoldierStance _extStance;
+
+        private void ExternalUpdate()
+        {
+            if (_extStance != Stance && _extState != SoldierMoveState.Sliding && State != SoldierMoveState.Sliding)
+            {
+                if (_extStance == SoldierStance.Prone) EnterProne();
+                else if (Stance == SoldierStance.Prone) ExitProne(_extStance == SoldierStance.Crouching);
+                else if (_extStance == SoldierStance.Crouching) Crouch();
+                else UnCrouch();
+            }
+            if (_extState != State)
+            {
+                if (_extState == SoldierMoveState.InAir) Jumped?.Invoke();
+                if (_extState == SoldierMoveState.Mantling) { MantleStarted?.Invoke(); onJump?.Invoke(); }
+                bool landed = State == SoldierMoveState.Mantling || State == SoldierMoveState.InAir;
+                State = _extState;
+                if (_cachedState != State) OnMovementStateChanged();
+                if (landed && State != SoldierMoveState.InAir && State != SoldierMoveState.Mantling) Landed?.Invoke(0f);
+            }
+            if (State != SoldierMoveState.Sliding && State != SoldierMoveState.Mantling && State != SoldierMoveState.InAir)
+            {
+                if (Stance == SoldierStance.Prone) _desiredGait = Gait(GaitKind.Prone);
+                else if (Stance == SoldierStance.Crouching) _desiredGait = Gait(GaitKind.Crouch);
+            }
+            bool moving = IsMoving;
+            if (_wasMoving != moving)
+            {
+                if (moving) onStartMoving?.Invoke();
+                else onStopMoving?.Invoke();
+            }
+            _wasMoving = moving;
+            MoveVector = _netVelocity;
+            UpdateAnimatorParams();
+            UpdateFootsteps();
+            if (_combatant != null) _combatant.Velocity = _netVelocity;
+            _cachedState = State;
+        }
+
+        /// <summary>Moves the soldier by a correction from the server without touching velocity, state or look. The move
+        /// collides with the world, so a correction cannot push the soldier into a wall.</summary>
+        public void ShiftPosition(Vector3 delta)
+        {
+            if (State == SoldierMoveState.Mantling)
+            {
+                _mantleStart += delta; _mantleEnd += delta;
+                transform.position += delta;
+                return;
+            }
+            if (_controller != null && _controller.enabled) _controller.Move(delta);
+            else transform.position += delta;
+        }
+
+        /// <summary>Places the soldier exactly and keeps velocity, state and stance (a large correction from the server).</summary>
+        public void PlaceKeepingState(Vector3 position, Vector3 velocity)
+        {
+            bool was = _controller != null && _controller.enabled;
+            if (was) _controller.enabled = false;
+            transform.position = position;
+            if (was) _controller.enabled = true;
+            _velocity = velocity;
+            if (State == SoldierMoveState.Mantling) { State = SoldierMoveState.Idle; if (_controller != null) _controller.enabled = DriveMode != Drive.External; }
+        }
+
+        /// <summary>The planar velocity the simulation holds (the input to the next step).</summary>
+        public Vector3 SimVelocity => _velocity;
+
         // ------------------------------------------------------------------ API used by SoldierController
         public void SetMoveInput(Vector2 move) => _inputDirection = Vector2.ClampMagnitude(move, 1f);
 
@@ -181,7 +312,7 @@ namespace LR2.Characters
 
         public bool RequestJump()
         {
-            if (Time.time < _proneTransitionUntil) return false;
+            if (Now < _proneTransitionUntil) return false;
             if (State is SoldierMoveState.Mantling or SoldierMoveState.Sliding) return false;
             if (Stance == SoldierStance.Prone)
             {
@@ -205,7 +336,7 @@ namespace LR2.Characters
         /// <summary>Crouch toggle; while sprinting this becomes a slide (CoD style). From prone, transitions cleanly to crouch.</summary>
         public void RequestCrouchToggle()
         {
-            if (Time.time < _proneTransitionUntil) return;
+            if (Now < _proneTransitionUntil) return;
             if (State == SoldierMoveState.Sprinting && CanSlide())
             {
                 _slideProgress = 0f;
@@ -236,7 +367,7 @@ namespace LR2.Characters
         /// <summary>Toggles prone stance (from standing or crouching). Cannot prone mid-air.</summary>
         public void RequestProneToggle()
         {
-            if (Time.time < _proneTransitionUntil) return;
+            if (Now < _proneTransitionUntil) return;
             if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) return;
             if (_proneActionCondition != null && !_proneActionCondition.Invoke()) return;
 
@@ -259,7 +390,7 @@ namespace LR2.Characters
                 if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) { _crouchFromHold = true; return; }
                 if (Stance == SoldierStance.Prone)
                 {
-                    if (Time.time >= _proneTransitionUntil && HasHeadroom(CrouchedHeight)) ExitProne(true);
+                    if (Now >= _proneTransitionUntil && HasHeadroom(CrouchedHeight)) ExitProne(true);
                     _crouchFromHold = Stance == SoldierStance.Crouching;
                     return;
                 }
@@ -290,10 +421,10 @@ namespace LR2.Characters
         /// </summary>
         public bool RequestSlide()
         {
-            if (Time.time < _proneTransitionUntil) return false;
+            if (Now < _proneTransitionUntil) return false;
             if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) return false;
             if (Stance == SoldierStance.Prone || _inputDirection.y <= 0.35f) return false;
-            bool recentSprint = State == SoldierMoveState.Sprinting || Time.time - _lastSprintTime <= 0.45f;
+            bool recentSprint = State == SoldierMoveState.Sprinting || Now - _lastSprintTime <= 0.45f;
             if (!recentSprint) return false;
             if (_slideActionCondition != null && !_slideActionCondition.Invoke()) return false;
             _slideProgress = 0f;
@@ -456,7 +587,7 @@ namespace LR2.Characters
             }
             _desiredGait = Gait(GaitKind.Prone);
             float lockSec = movementSettings != null ? movementSettings.proneTransitionDuration : 0.32f;
-            _proneTransitionUntil = Time.time + Mathf.Min(lockSec, 0.26f);
+            _proneTransitionUntil = Now + Mathf.Min(lockSec, 0.26f);
             onProneStarted?.Invoke();
         }
 
@@ -474,7 +605,7 @@ namespace LR2.Characters
                 _desiredGait = IsMoving ? Gait(GaitKind.Walk) : Gait(GaitKind.Idle);
             }
             float lockSec = movementSettings != null ? movementSettings.proneTransitionDuration : 0.32f;
-            _proneTransitionUntil = Time.time + Mathf.Min(lockSec, 0.26f);
+            _proneTransitionUntil = Now + Mathf.Min(lockSec, 0.26f);
             onProneEnded?.Invoke();
         }
 
@@ -534,7 +665,7 @@ namespace LR2.Characters
                     _desiredGait = Gait(GaitKind.Sprint);
                     return;
                 case SoldierMoveState.Sliding:
-                    _slideStartedAt = Time.time;
+                    _slideStartedAt = Now;
                     _desiredGait.velocitySmoothing = movementSettings != null ? movementSettings.slideDirectionSmoothing : 2f;
                     _slideVector = _velocity.sqrMagnitude > 0.1f ? _velocity : transform.forward * Gait(GaitKind.Sprint).velocity;
                     _slideVector.y = 0f;
@@ -582,20 +713,20 @@ namespace LR2.Characters
             Vector3 desired = _velocity;
             desired.y = -2f;
             MoveVector = desired;
-            _slideProgress = Mathf.Clamp01(_slideProgress + Time.deltaTime);
+            _slideProgress = Mathf.Clamp01(_slideProgress + Dt);
         }
 
         private void UpdateGrounded()
         {
-            var normInput = Time.time < _proneTransitionUntil ? Vector2.zero : _inputDirection;
+            var normInput = Now < _proneTransitionUntil ? Vector2.zero : _inputDirection;
             var targetDirection = transform.right * normInput.x + transform.forward * normInput.y;
 
             float maxAccelTime = movementSettings != null ? movementSettings.accelerationCurve.keys[^1].time : 0.2f;
-            _gaitProgress = Mathf.Min(_gaitProgress + Time.deltaTime, Mathf.Max(maxAccelTime, 0.0001f));
+            _gaitProgress = Mathf.Min(_gaitProgress + Dt, Mathf.Max(maxAccelTime, 0.0001f));
             float t = movementSettings != null ? movementSettings.accelerationCurve.Evaluate(_gaitProgress) : 1f;
             targetDirection *= Mathf.Lerp(_cachedGait.velocity, _desiredGait.velocity, t) * SpeedScale();
 
-            targetDirection = Vector3.Lerp(_velocity, targetDirection, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Time.deltaTime));
+            targetDirection = Vector3.Lerp(_velocity, targetDirection, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt));
             _velocity = targetDirection;
             targetDirection.y = -2f;
             MoveVector = targetDirection;
@@ -605,7 +736,7 @@ namespace LR2.Characters
         {
             float gravity = movementSettings != null ? movementSettings.gravity : 18f;
             float maxFall = movementSettings != null && movementSettings.maxFallVelocity > 0f ? movementSettings.maxFallVelocity : 40f;
-            _velocity.y -= gravity * Time.deltaTime;
+            _velocity.y -= gravity * Dt;
             _velocity.y = Mathf.Max(-maxFall, _velocity.y);
             _lastFallSpeed = Mathf.Max(_lastFallSpeed, -_velocity.y);
 
@@ -613,7 +744,7 @@ namespace LR2.Characters
             desired *= _desiredGait.velocity * SpeedScale();
             float airFriction = movementSettings != null ? movementSettings.airFriction : 1f;
             float airVelocity = movementSettings != null ? movementSettings.airVelocity : 2f;
-            desired = Vector3.Lerp(_velocity, desired * airFriction, KMath.ExpDecayAlpha(airVelocity, Time.deltaTime));
+            desired = Vector3.Lerp(_velocity, desired * airFriction, KMath.ExpDecayAlpha(airVelocity, Dt));
             desired.y = _velocity.y;
             _velocity = desired;
             MoveVector = desired;
@@ -666,7 +797,7 @@ namespace LR2.Characters
 
         private void UpdateMantle()
         {
-            _mantleT += Time.deltaTime / Mathf.Max(0.05f, mantleDuration);
+            _mantleT += Dt / Mathf.Max(0.05f, mantleDuration);
             float t = Mathf.Clamp01(_mantleT);
             // Rise first, then move over the ledge.
             float up = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 1.6f));
@@ -690,9 +821,9 @@ namespace LR2.Characters
         private void UpdateAnimatorParams()
         {
             if (_animator == null) return;
-            var animatorVelocity = Time.time < _proneTransitionUntil ? Vector2.zero : _inputDirection;
+            var animatorVelocity = Now < _proneTransitionUntil ? Vector2.zero : _inputDirection;
             animatorVelocity *= State is SoldierMoveState.InAir or SoldierMoveState.Mantling ? 0f : 1f;
-            AnimatorVelocity = Vector2.Lerp(AnimatorVelocity, animatorVelocity, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Time.deltaTime));
+            AnimatorVelocity = Vector2.Lerp(AnimatorVelocity, animatorVelocity, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt));
 
             _animator.SetFloat(MoveXHash, AnimatorVelocity.x);
             _animator.SetFloat(MoveYHash, AnimatorVelocity.y);
@@ -702,7 +833,7 @@ namespace LR2.Characters
 
             float planar = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
             float sprintWeight = _animator.GetFloat(SprintingHash);
-            float t = KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Time.deltaTime);
+            float t = KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt);
             // Gently blend forward walking partway toward the upright sprint clip (natural ~4.75 m/s) for a full stride
             // without pulling the rifle down off-screen into sprint carry.
             float targetSprint = State == SoldierMoveState.Sprinting ? 1f
@@ -711,9 +842,9 @@ namespace LR2.Characters
                     : 0f);
             // B233: the slide's own cross-fade takes the running pose out; dropping the blend weight as well doubled the speed
             // of the change and moved the gun 7 degrees in the first 10 ms.
-            if (State == SoldierMoveState.Sliding && Time.time - _slideStartedAt < 0.30f) targetSprint = sprintWeight;
+            if (State == SoldierMoveState.Sliding && Now - _slideStartedAt < 0.30f) targetSprint = sprintWeight;
             // B90: the sprint pose blends in about twice as fast as before (95 % in ~0.15 s) so sprint starts feel snappy
-            float sprintT = targetSprint > sprintWeight ? KMath.ExpDecayAlpha(20f, Time.deltaTime) : t;
+            float sprintT = targetSprint > sprintWeight ? KMath.ExpDecayAlpha(20f, Dt) : t;
             sprintWeight = Mathf.Lerp(sprintWeight, targetSprint, sprintT);
             if (targetSprint <= 0f && sprintWeight < 0.004f) sprintWeight = 0f;
             _animator.SetFloat(SprintingHash, sprintWeight);
@@ -723,7 +854,7 @@ namespace LR2.Characters
                 : State == SoldierMoveState.Sprinting ? sprintAnimReferenceSpeed
                 : WalkStrideAt(sprintWeight); // measured stride of the walk+sprint blend (no skating)
             float targetLoco = planar > 0.3f ? Mathf.Clamp(planar / Mathf.Max(0.1f, reference), 0.72f, 1.50f) : 1f;
-            _locoSpeed = Mathf.Lerp(_locoSpeed, targetLoco, KMath.ExpDecayAlpha(8f, Time.deltaTime));
+            _locoSpeed = Mathf.Lerp(_locoSpeed, targetLoco, KMath.ExpDecayAlpha(8f, Dt));
             _animator.SetFloat(LocoSpeedHash, _locoSpeed);
 
             if (_inputController != null)
@@ -736,7 +867,7 @@ namespace LR2.Characters
             float planar = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
             float minSpeed = Stance == SoldierStance.Prone ? 0.25f : 0.55f;
             if (planar < minSpeed || State == SoldierMoveState.Sliding) return;
-            _strideAccum += planar * Time.deltaTime;
+            _strideAccum += planar * Dt;
 
             float stride = State == SoldierMoveState.Sprinting ? strideSprint
                 : Stance == SoldierStance.Prone ? strideProne
@@ -744,12 +875,12 @@ namespace LR2.Characters
 
             // Synchronize footsteps to actual Humanoid driver foot touchdowns within [0.48*stride .. 1.25*stride]
             bool plantedByAnim = false;
-            if (Stance != SoldierStance.Prone && _leftFoot != null && _rightFoot != null && Time.time - _lastStepAt >= 0.20f)
+            if (Stance != SoldierStance.Prone && _leftFoot != null && _rightFoot != null && Now - _lastStepAt >= 0.20f)
             {
                 float ly = _leftFoot.position.y - transform.position.y;
                 float ry = _rightFoot.position.y - transform.position.y;
                 float minNow = Mathf.Min(ly, ry);
-                _footGroundY = Mathf.Lerp(_footGroundY, Mathf.Clamp(minNow, 0.04f, 0.22f), Time.deltaTime * 4f);
+                _footGroundY = Mathf.Lerp(_footGroundY, Mathf.Clamp(minNow, 0.04f, 0.22f), Dt * 4f);
                 float liftH = _footGroundY + (State == SoldierMoveState.Sprinting ? 0.055f : 0.032f);
                 float plantH = _footGroundY + 0.018f;
                 if (ly > liftH) _lFootLifted = true;
@@ -761,7 +892,7 @@ namespace LR2.Characters
             float fallbackCap = (_leftFoot != null && _rightFoot != null && Stance != SoldierStance.Prone) ? stride * 1.25f : stride;
             if (!plantedByAnim && _strideAccum < fallbackCap) return;
             _strideAccum = 0f;
-            _lastStepAt = Time.time;
+            _lastStepAt = Now;
             Footstep?.Invoke(planar);
 
             float noise = State == SoldierMoveState.Sprinting ? noiseSprint
@@ -839,6 +970,17 @@ namespace LR2.Characters
         private void Update()
         {
             if (!_initialized) return;
+            if (DriveMode == Drive.External) { ExternalUpdate(); return; }
+            if (DriveMode == Drive.Commands)
+            {
+                CommandStepper?.Invoke(this);
+                return;
+            }
+            Simulate();
+        }
+
+        private void Simulate()
+        {
             if (State == SoldierMoveState.Mantling)
             {
                 UpdateMantle();
@@ -847,7 +989,7 @@ namespace LR2.Characters
                 return;
             }
 
-            if (State == SoldierMoveState.Sprinting) _lastSprintTime = Time.time;
+            if (State == SoldierMoveState.Sprinting) _lastSprintTime = Now;
             if (_standWhenClear && !CrouchHeld && Stance == SoldierStance.Crouching && State != SoldierMoveState.Sliding && CanUnCrouch())
             {
                 _standWhenClear = false;
@@ -870,7 +1012,7 @@ namespace LR2.Characters
             else if (State == SoldierMoveState.Sliding) UpdateSliding();
             else UpdateGrounded();
 
-            if (_controller.enabled) _controller.Move(MoveVector * Time.deltaTime);
+            if (_controller.enabled) _controller.Move(MoveVector * Dt);
             UpdateAnimatorParams();
             UpdateFootsteps();
 
@@ -880,9 +1022,15 @@ namespace LR2.Characters
 
         private void LateUpdate()
         {
-            if (!_initialized || State == SoldierMoveState.Mantling || !_controller.enabled) return;
+            if (!_initialized || DriveMode != Drive.Frame) return;
+            LateSimulate();
+        }
+
+        private void LateSimulate()
+        {
+            if (State == SoldierMoveState.Mantling || !_controller.enabled) return;
             bool grounded = _controller.isGrounded;
-            if (!grounded) _airborneTime += Time.deltaTime;
+            if (!grounded) _airborneTime += Dt;
 
             if (State != SoldierMoveState.InAir && !grounded && _airborneTime > 0.12f)
             {

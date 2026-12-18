@@ -630,8 +630,20 @@ namespace LR2.Characters
             LastLeanInput = _input.lean;
             LastFireInput = _input.fire;
             InteractTriggeredFrame = _input.interact;
+            InputConsumed?.Invoke(this, _input);
             _input.ResetOneShots();
         }
+
+        /// <summary>B320: raised at the end of each update with the input that was used, also when controls are off (then
+        /// it is empty). The network code turns it into the command for this frame.</summary>
+        public event Action<SoldierController, SoldierInput> InputConsumed;
+        /// <summary>B320: true on a PC that does not decide for this soldier's grenades (a client): the throw plays, the
+        /// server makes the grenade.</summary>
+        public static bool NetGrenadesFromServer;
+        /// <summary>B320: sets the frag count from the server.</summary>
+        public void SetGrenadesLeft(int count) => _grenadesLeft = Mathf.Max(0, count);
+        /// <summary>B320: a client's copy of a grenade that the server threw (it explodes for show; damage comes from the server).</summary>
+        public LR2Grenade NetThrowGrenade(Vector3 spawn, Vector3 velocity) => LR2Grenade.Throw(grenadePrefab, Combatant, spawn, velocity);
 
         /// <summary>
         /// Shot ray for this frame: from the eye (the camera, as it was last rendered; in ADS that is the sight) along the
@@ -752,6 +764,26 @@ namespace LR2.Characters
             }
             float dt = Time.deltaTime;
             float deltaYaw, deltaPitch;
+            if (_input.absoluteLook && _input.snapLook)
+            {
+                // B320: the look of a soldier that another PC plays. The angles already hold that player's recoil.
+                float dYaw = Mathf.DeltaAngle(transform.eulerAngles.y, _input.aimYaw);
+                float newPitch = Mathf.Clamp(_input.aimPitch, minPitch, maxPitch);
+                float dPitch = newPitch - _pitch;
+                LastRawLookDelta = new Vector2(dYaw, dPitch);
+                LastRecoilKickDelta = Vector2.zero;
+                _pitch = newPitch;
+                _yawAccum += dYaw;
+                transform.rotation = Quaternion.Euler(0f, _input.aimYaw, 0f);
+                _flinch = Vector2.zero; _kick = Vector2.zero; _kickApplied = Vector2.zero;
+                if (RecoilPattern != null) RecoilPattern.GetRecoilDelta(); // keep the pattern's own state moving
+                if (UserInput != null)
+                {
+                    UserInput.SetValue(FPSANames.MouseDeltaInput, new Vector4(dYaw, dPitch));
+                    UserInput.SetValue(FPSANames.MouseInput, new Vector4(_yawAccum, _pitch));
+                }
+                return;
+            }
             if (_input.absoluteLook)
             {
                 float maxStep = maxBotTurnSpeed * dt;
@@ -1180,6 +1212,7 @@ namespace LR2.Characters
             if (Physics.Linecast(eye, spawn, out var block, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 spawn = block.point - (spawn - eye).normalized * 0.12f;
             Vector3 velocity = (dir + Vector3.up * 0.12f).normalized * grenadeThrowSpeed + (Movement != null ? Movement.Velocity * 0.6f : Vector3.zero);
+            if (NetGrenadesFromServer) return; // B320: the server throws the real one; it arrives with the snapshots
             LR2Grenade.Throw(grenadePrefab, Combatant, spawn, velocity);
             GameEvents.RaiseGrenadeThrown(new GrenadeThrownEvent
             {
@@ -1431,9 +1464,22 @@ namespace LR2.Characters
         }
 
         // ------------------------------------------------------------------ damage / death / respawn
+        /// <summary>B320, client: the frame in which the server's word arrived for a hit whose reaction this PC had shown already.</summary>
+        [System.NonSerialized] public int NetReactionShownFrame = -1;
+
+        /// <summary>B320, client: the body's answer to a hit this PC's own test found, shown before the server's word.</summary>
+        public void NetShowHit(DamageInfo info)
+        {
+            if (IsDead) return;
+            if (Body != null) { Body.Hit(info); return; }
+            var hr = GetComponent<HitReactions>();
+            if (hr != null) hr.Kick(info);
+        }
+
         private void OnDamaged(DamageInfo info)
         {
             if (IsDead) return;
+            if (NetReactionShownFrame == Time.frameCount) return; // B320: shown already from the shooter's own test
             float scale = Mathf.Clamp(info.amount / 25f, 0.3f, 2f) * flinchStrength * (_isAiming ? 0.7f : 1f);
             // User 12-18 06:57: "the flinching messes with the aim. make sure that is not the case. make it screenshake mostly."
             // The punch is added to the look itself and does not come back: each hit left the player's aim 1 to 3 degrees off.

@@ -19,6 +19,7 @@ namespace LR2.Core
         public const int Ragdoll = 10;      // dead bodies
         public const int PlayerClip = 11;   // invisible walls: block characters, not bullets
         public const int Debris = 12;       // shell casings, small props that must not block movement
+        public const int Rewind = 13;       // B320: copies of the hit boxes at an earlier time (network time warp); raycast only
 
         /// <summary>Static world geometry.</summary>
         public static readonly int EnvironmentMask = (1 << Default) | (1 << Obstacle);
@@ -46,6 +47,7 @@ namespace LR2.Core
         private static void ConfigurePhysics()
         {
             for (int i = 0; i < 32; i++) Physics.IgnoreLayerCollision(Hitbox, i, true);
+            for (int i = 0; i < 32; i++) Physics.IgnoreLayerCollision(Rewind, i, true);
             Physics.IgnoreLayerCollision(Character, Ragdoll, true);
             Physics.IgnoreLayerCollision(Character, Debris, true);
             Physics.IgnoreLayerCollision(Ragdoll, Debris, true);

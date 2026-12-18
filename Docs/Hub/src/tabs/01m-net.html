@@ -1,0 +1,306 @@
+<!--tab id="net" nav="Multiplayer" title="Multiplayer and latency compensation" kicker="the network"-->
+<p class="lead">Lead Rush II includes a multiplayer mode whose networking layer also serves as an experimental platform for latency compensation. This zone documents the architecture, every compensation technique with its configuration, the simulated network conditions, the lobby with its bots, the Turing test for two computers, and the scripted evaluation of the current build.</p>
+
+<section class="sec" id="net-what">
+<h2>Scope of the multiplayer mode</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The MULTIPLAYER tile of the main menu opens a lobby for up to 12 players (people or bots), hosted on one player's computer and joined either by address or through a search of the local network.</p>
+<p>Our implementation follows the [[listen server|listen-server]] model, in which the host's game simulates the match and every other game acts as a [[client|net-client]]. The identical server code also runs without a local player (the <code>-lr2Server</code> option), and this configuration provides the dedicated server planned for a later version. The server has authority over damage, health, score, spawns and match state, whereas the clients transmit player input and display the replicated results.</p>
+<p>We implemented our own netcode (<code>LR2.Net</code>, about 7,500 lines of C#) on top of LiteNetLib 2.1.5, an open-source UDP library under the MIT licence. Established frameworks generally fix the tick, the interpolation and the prediction inside their own update loops, whereas an experimental platform for latency research requires independent control over every one of these components. When multiplayer is not selected, the single-player game runs unchanged, because every network hook in the game code remains empty outside a network match.</p>
+<div class="note"><b class="k">State on 2026-12-18</b><p>All evaluation runs reported in this zone used a single computer, with bots operating as separate client programs over the loopback interface (127.0.0.1) and with simulated network conditions. A session between two physical computers has not yet been recorded.</p></div>
+</div>
+<figure class="figimg"><img data-img="Docs/Media/mp_lobby.png" data-w="760" alt="The lobby page of the multiplayer screen with four players, the match settings, the network profile and the loadout" loading="lazy">
+<figcaption class="cap">The LOBBY page of the multiplayer screen with one person and three bots on the server (capture from 2026-12-18). Source: ((Docs/AI_Collaboration/specs/B320.md|B320.md)).</figcaption></figure>
+</div>
+</section>
+
+<section class="sec" id="net-layers">
+<h2>Architecture</h2>
+<p class="plain">The networking code consists of five layers, and every layer can be replaced or instrumented without modification of the others.</p>
+<p>Table N1 lists the layers from the network interface upward: the transport delivers datagrams, the conditioner degrades them deliberately, the session manages players and maps, the match layer replicates the soldiers, and the screens expose every parameter to the host.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Layer</th><th>Class</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td>Transport</td><td><code>LiteNetTransport</code></td><td>UDP datagrams over reliable and unreliable channels, and discovery of games on the local network (ports 27500 to 27507)</td></tr>
+<tr><td>Conditions</td><td><code>NetConditioner</code></td><td>Delay, jitter, loss, loss bursts, reordering, duplication, a rate limit and periodic spikes, per player and per direction, applied on the host</td></tr>
+<tr><td>Session</td><td><code>NetSession</code></td><td>Lobby state, ping measurement, map loads, the admin role, lobby edits and the schedule of the Turing test</td></tr>
+<tr><td>Match</td><td><code>NetGame</code>, <code>NetRewind</code></td><td>Commands, [[snapshots|snapshot]], shots, hits, squad orders and every compensation technique</td></tr>
+<tr><td>Screens</td><td><code>NetConsole</code>, <code>NetHud</code>, <code>NetStudyPanel</code></td><td>The multiplayer screen with four pages, the net graph, and the question panel of the Turing test</td></tr>
+</tbody></table></div>
+<div class="cols">
+<div class="stack">
+<p>Every client generates one [[command|net-command]] per rendered frame, and the client divides a frame longer than 100 ms into as many as 10 commands (the server then moves the soldier exactly as far as the client did). A packet carries up to 20 new commands and repeats the 3 previous ones by default, a redundancy intended to conceal the loss of individual packets. The server waits up to 150 ms for late commands and then advances the soldier with the movement code of the client.</p>
+<p>The server transmits 60 snapshots per second by default. A snapshot contains the position, velocity, view angles, stance and health of all soldiers, together with the shot effects generated after the previous snapshot. Reliable messages deliver infrequent events (e.g., spawns, hits, scores, squad orders and lobby edits).</p>
+</div>
+<div class="stack">
+<p>Remote players use the soldier prefab of the bots with the artificial intelligence disabled, and the replicated state drives them through the input interface that the bots already use. Animation, audio and visual effects therefore required no second implementation, and the local player retains the first-person prefab of the single-player game.</p>
+<p>The core classes (buffers, clock, command queue, conditioner, delay rules and settings) compile outside Unity, and 37 automated checks in <code>Tools/nettest</code> verify them without the editor.</p>
+</div>
+</div>
+</section>
+
+<section class="sec" id="net-taxonomy">
+<h2>Latency compensation techniques</h2>
+<p class="plain">We implemented the techniques of the taxonomy by Liu, Xu and Claypool (2022) as separate switches with dedicated parameters, and the host can modify them on the NETWORK SETTINGS page, also during a match.</p>
+<p>The taxonomy organizes compensation techniques into four groups: feedback, prediction, time manipulation and world adjustment. Table N2 maps the groups to the techniques in our game and to the corresponding pages of settings. A modification reaches all clients immediately, and the shot log records a hash of the complete configuration in every row, allowing a later analysis to associate every result with the configuration that produced it.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Group in the taxonomy</th><th>Technique in the game</th><th>Settings page</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td rowspan="2">Feedback</td><td>[[Latency exposure|latency-exposure]]: ping, connection bars, lag icon, net graph, server position ghost, uncertainty rings</td><td>Latency exposure</td><td>Ping, bars and icon on</td></tr>
+<tr><td>[[Latency concealment|latency-concealment]]: gun effects, hit mark, blood and hit reaction shown before the server confirms</td><td>Latency concealment</td><td>Gun effects and hit reaction on, hit mark off</td></tr>
+<tr><td rowspan="2">Prediction</td><td>[[Self-prediction|self-prediction]] of movement and of the weapon, with correction</td><td>Self-prediction</td><td>On</td></tr>
+<tr><td>[[Extrapolation|extrapolation]] of other players (dead reckoning)</td><td>Other players</td><td>Only when states run out</td></tr>
+<tr><td rowspan="3">Time manipulation</td><td>[[Interpolation|interpolation]] of other players</td><td>Other players</td><td>2 snapshot intervals</td></tr>
+<tr><td>[[Time warp|time-warp]], with conditions (ping window, cap, share, cover veto) and for knife strikes</td><td>Time warp</td><td>On, cap 250 ms</td></tr>
+<tr><td>[[Time delay|time-delay]]: local lag, incoming delay, outgoing delay, command epochs, and [[adaptive time delay|adaptive-time-delay]]</td><td>Time delay, Adaptive time delay</td><td>Off</td></tr>
+<tr><td rowspan="2">World adjustment</td><td>[[Control assistance|control-assistance]]: bullet magnetism and sticky aim that grow with lag</td><td>Control assistance</td><td>Off</td></tr>
+<tr><td>[[Attribute scaling|attribute-scaling]]: larger targets, more damage dealt, less damage taken per 100 ms of lag</td><td>Attribute scaling</td><td>Off</td></tr>
+</tbody></table></div>
+<p>Seven named profiles configure groups of switches together. <b>Modern shooter</b> (the default) combines self-prediction, interpolation and time warp with a 250 ms cap. <b>Raw</b> disables all compensation, and <b>Prediction only</b> disables time warp (the configuration of our earlier peeker's advantage study). <b>Classic</b> applies nearly unlimited time warp (a 1,000 ms cap) with a fixed interpolation delay of 100 ms. <b>Favor the target</b> assigns half of the latency to every side, together with a 120 ms cap and the cover veto. <b>Equal delay</b> raises all players to the highest latency in the match, and <b>Adaptive delay</b> delays the player with lower latency only during interactions between players.</p>
+</section>
+
+<section class="sec" id="net-prediction">
+<h2>Prediction and the display of other players</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The client predicts the local soldier ahead of the server, whereas it displays all other soldiers slightly in the past, between two received states.</p>
+<p>With self-prediction enabled, the local soldier responds in the frame of the input, and the client stores a history of 512 commands with the resulting positions. When a snapshot identifies the last command processed by the server, the client compares the authoritative position with its own position for that command. The client ignores an error below 2 cm, corrects an error above 1.5 m immediately, and conceals any intermediate error over 120 ms. With self-prediction disabled, the soldier moves only after the response of the server arrives.</p>
+<p>Three methods are available for the display of other players. Interpolation presents them 2 snapshot intervals in the past (approximately 33 ms at 60 snapshots per second) and connects two received states with a linear or a Hermite curve. Extrapolation estimates the present position from the last state and its velocity for at most 250 ms, and the client blends an incorrect estimate back over 100 ms. The third method (latest state) displays every new state upon arrival. Figure N1 compares the three methods under packet loss.</p>
+<p>Weapon prediction follows the same principle: the local gun fires immediately and reports every round to the server, together with the time displayed on the screen of the shooter. The server verifies the fire rate and the origin of the shot and then performs its own trace of the round.</p>
+</div>
+<figure class="ride" data-ride="net-remote" data-basis="toy" data-title="How another player is drawn" data-do="Change the method, the snapshot rate and the loss, and compare the drawn soldier with the true one.">
+<figcaption><b>Figure N1.</b> A target that runs back and forth, the snapshots that arrive from the server, and the soldier that the client draws from them. The delay and limit rules follow <code>NetClock.cs</code> and <code>NetGame.Client.cs</code>; the path of the target and the latency of 40 ms are made up.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="net-warp">
+<h2>Time warp</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Before the server evaluates a shot from a remote player, it returns all other soldiers to the positions displayed on the screen of the shooter.</p>
+<p>The picture on a client lags behind the state of the server by the round-trip time plus the interpolation delay. Without compensation, a shooter with 100 ms of latency therefore has to lead a running target (5 m/s) by approximately 0.7 m. [[Time warp|time-warp]] removes this lead: the server stores the poses of all hit boxes for the last 192 recorded frames (up to 135 frames per second), and it traces every shot against copies of the hit boxes posed at the view time transmitted with the shot.</p>
+<p>The technique favours the shooter, because a target can receive a hit after reaching cover on its own screen. Several conditions limit this cost. The rewind never exceeds a cap (250 ms by default), a share below 1 divides the latency between shooter and target, a ping window excludes shooters outside its range, and the cover veto rejects a rewound hit on a target that has remained behind cover for 100 ms. The server also rejects any view time older than the latency of the shooter can explain. Figure N2 applies these rules to a single shot.</p>
+<p>Knife strikes use the same rewind, and the server writes one row per traced bullet to a log, with the latency, the requested rewind, the applied rewind, the deciding rule and the result on both sides.</p>
+</div>
+<figure class="ride" data-ride="net-warp" data-basis="rule" data-title="One shot through time warp" data-do="Set the lag of the shooter and the conditions, and read whether the shot that was on target on the shooter's screen counts.">
+<figcaption><b>Figure N2.</b> The rewind rule of <code>TimeWarpRules.Rewind</code> for a shot aimed at the middle of a target that runs across the view. The target is 0.5 m wide. The age of the picture is the round trip plus the interpolation delay.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="net-delay">
+<h2>Time delay and adaptive time delay</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Time delay exchanges responsiveness for fairness: the server holds the commands of players with lower latency, and all players then act with a similar total latency.</p>
+<p>Our implementation provides five forms of delay. Local lag holds the input of a player on that player's own computer. Incoming delay holds commands on the server (by a fixed value, up to the highest latency in the match, or up to a target latency). Outgoing delay holds the snapshots transmitted to a player, and command epochs apply commands only at fixed intervals (bucket synchronization). Every form of delay has a limit (200 ms by default).</p>
+<p>[[Adaptive time delay|adaptive-time-delay]] follows the design of our FDG 2026 paper (Tokey, Boudaoud, Spjut and Claypool): the server delays the player with lower latency only while two opposing players can interact, and the delay increases and decreases gradually. The default detector tests the line of sight 20 times per second, with optional conditions for range, facing direction and proximity. The ramp lasts 1,000 ms in both directions, and a start fraction, a hold time and a latch provide further control. Figure N3 shows the delay assigned by every rule.</p>
+</div>
+<figure class="ride" data-ride="net-delay" data-basis="rule" data-title="Who waits, and how long" data-do="Set the lag of three players and the mode, and read the delay the server adds to each.">
+<figcaption><b>Figure N3.</b> The incoming delay of <code>NetGame.UpdateDelays</code> for three players. In the adaptive mode, the player with less lag is raised to the lag of an opponent in sight, and the ramp of <code>AdaptiveDelayController</code> moves the delay toward that level.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="sec" id="net-world">
+<h2>Feedback and world adjustment</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Feedback techniques modify the information about latency presented to the player, whereas world adjustment techniques modify the rules of the game in favour of the player with higher latency.</p>
+<p>Latency exposure adds the ping, coloured connection bars, a warning icon and a net graph to the heads-up display, with optional markers for the position of the soldier on the server and for the uncertainty of other players. Latency concealment plays the flash, sound and recoil of the local gun immediately, and it can also present the hit mark, the blood and the reaction of the target from the client's own test before the confirmation of the server. The client counts every hit mark rejected by the server and either fades it or marks it as denied.</p>
+</div>
+<div class="stack">
+<p>Control assistance redirects a shot that misses an opposing soldier by a small angle onto the chest or head, and it reduces the turning speed of the view while the sight rests on a target. Both effects increase with latency (by default 0.4 degrees and 15 % of the turning speed per 100 ms, with limits of 1.5 degrees and 60 %). The assistance applies either to all players or only to a player with higher latency than the target.</p>
+<p>Attribute scaling enlarges the hit boxes targeted by a delayed shooter (up to a factor of 1.6), increases the damage dealt, or reduces the damage received, in proportion to the latency above a threshold. None of the named profiles enables world adjustment, because such techniques are probably the most noticeable to opponents.</p>
+</div>
+</div>
+<p>Table N3 lists all 89 settings of the NETWORK SETTINGS page with their default values.</p>
+<div class="tablewrap" style="max-height:520px;overflow-y:auto"><table>
+<thead><tr><th>Group</th><th>Setting</th><th class="r">Default</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>Rates</td><td>Snapshots per second</td><td class="r">60</td><td>How often the server sends the state of the world to each client.</td></tr>
+<tr><td>Rates</td><td>Command packets per second</td><td class="r">60</td><td>How often a client sends its commands. Every frame makes one command; a packet carries the new ones.</td></tr>
+<tr><td>Rates</td><td>Commands repeated per packet</td><td class="r">3</td><td>Each packet also repeats this many older commands, so a lost packet loses no input.</td></tr>
+<tr><td>Rates</td><td>Wait for late commands</td><td class="r">150 ms</td><td>How long the server waits for a player&#x27;s late commands before it moves on without them.</td></tr>
+<tr><td>Rates</td><td>Frame rate cap in a match</td><td class="r">0</td><td>Caps every player&#x27;s frame rate, because frame time is a source of latency. 0 leaves each player&#x27;s own setting.</td></tr>
+<tr><td>Self-prediction</td><td>Predict own movement</td><td class="r">On</td><td>On: the player&#x27;s soldier moves at once and is corrected when the server disagrees. Off: the player&#x27;s soldier moves when the server&#x27;s answer arrives.</td></tr>
+<tr><td>Self-prediction</td><td>Predict own weapon</td><td class="r">On</td><td>On: the player&#x27;s gun fires at once and reports each shot. Off: the server fires the player&#x27;s gun from the player&#x27;s commands and the player sees the shot when its answer arrives.</td></tr>
+<tr><td>Self-prediction</td><td>Ignore errors below</td><td class="r">2 cm</td><td>A position error smaller than this is left alone.</td></tr>
+<tr><td>Self-prediction</td><td>Snap above</td><td class="r">1.5 m</td><td>A position error larger than this is corrected in one step.</td></tr>
+<tr><td>Self-prediction</td><td>Smooth correction over</td><td class="r">120 ms</td><td>A small correction is hidden over this time.</td></tr>
+<tr><td>Self-prediction</td><td>Correction shape</td><td class="r">Exponential</td><td>How a hidden correction fades out.</td></tr>
+<tr><td>Other players</td><td>Method</td><td class="r">Interpolation</td><td>Interpolation shows other players a little in the past, between two known states. Extrapolation guesses their present from the last state. Latest state shows the newest state with no smoothing.</td></tr>
+<tr><td>Other players</td><td>Interpolation delay</td><td class="r">Snapshot multiple</td><td>Fixed: a set time. Snapshot multiple: a number of snapshot intervals. Adaptive: follows the measured jitter.</td></tr>
+<tr><td>Other players</td><td>Fixed delay</td><td class="r">50 ms</td><td>The interpolation delay when the mode is Fixed.</td></tr>
+<tr><td>Other players</td><td>Snapshot multiple</td><td class="r">2</td><td>The interpolation delay in snapshot intervals when the mode is Snapshot multiple.</td></tr>
+<tr><td>Other players</td><td>Adaptive: jitter factor</td><td class="r">3</td><td>Adaptive delay is one snapshot interval plus this many times the measured jitter.</td></tr>
+<tr><td>Other players</td><td>Adaptive: lowest</td><td class="r">15 ms</td><td>Lower limit of the adaptive delay.</td></tr>
+<tr><td>Other players</td><td>Adaptive: highest</td><td class="r">250 ms</td><td>Upper limit of the adaptive delay.</td></tr>
+<tr><td>Other players</td><td>Curve</td><td class="r">Linear</td><td>Linear joins two states with a straight line. Hermite also uses their velocity.</td></tr>
+<tr><td>Other players</td><td>Extrapolate when states run out</td><td class="r">On</td><td>With interpolation: when no newer state has arrived, carry on along the last velocity.</td></tr>
+<tr><td>Other players</td><td>Extrapolation model</td><td class="r">Velocity</td><td>Velocity keeps the last speed. Velocity and acceleration also keeps the last change of speed.</td></tr>
+<tr><td>Other players</td><td>Extrapolation limit</td><td class="r">250 ms</td><td>Extrapolation never runs further than this past the last state.</td></tr>
+<tr><td>Other players</td><td>Extrapolate to the server&#x27;s present</td><td class="r">On</td><td>With extrapolation: also bridge the trip from the server (half the round trip).</td></tr>
+<tr><td>Other players</td><td>Blend back after a wrong guess</td><td class="r">100 ms</td><td>After extrapolation a new state can jump. The jump is blended over this time.</td></tr>
+<tr><td>Time warp</td><td>Time warp</td><td class="r">On</td><td>The server moves the other players back to where the shooter saw them before it tests a shot.</td></tr>
+<tr><td>Time warp</td><td>Rewind to</td><td class="r">Client view time</td><td>Client view time: the time the shooter&#x27;s picture showed, sent with the shot. Server estimate: now minus the round trip and the interpolation delay.</td></tr>
+<tr><td>Time warp</td><td>Largest rewind</td><td class="r">250 ms</td><td>No shot is rewound further than this.</td></tr>
+<tr><td>Time warp</td><td>Above the largest rewind</td><td class="r">Clamp to cap</td><td>Clamp: rewind by the limit. No rewind: test the shot against the present.</td></tr>
+<tr><td>Time warp</td><td>Share for the shooter</td><td class="r">1</td><td>1 rewinds by the shooter&#x27;s full lag. 0.5 splits the lag between shooter and target. 0 is no rewind.</td></tr>
+<tr><td>Time warp</td><td>Only above this ping</td><td class="r">0 ms</td><td>Conditional time warp: shooters with a lower round trip get no rewind.</td></tr>
+<tr><td>Time warp</td><td>Only below this ping</td><td class="r">2000 ms</td><td>Conditional time warp: shooters with a higher round trip get no rewind.</td></tr>
+<tr><td>Time warp</td><td>Cover veto</td><td class="r">Off</td><td>Conditional time warp: a target that is behind cover now, and has been for the time below, is not hit by a rewound shot.</td></tr>
+<tr><td>Time warp</td><td>Cover veto after</td><td class="r">100 ms</td><td>How long the target must have been behind cover.</td></tr>
+<tr><td>Time warp</td><td>Hit decision</td><td class="r">Server trace</td><td>Server trace: the server tests the shot. Client claim: the shooter&#x27;s client names the hit and the server checks that it was possible.</td></tr>
+<tr><td>Time warp</td><td>Claim tolerance</td><td class="r">0.45 m</td><td>Client claim: how far the claimed hit may be from the target&#x27;s rewound body.</td></tr>
+<tr><td>Time warp</td><td>Rewind melee</td><td class="r">On</td><td>Knife hits are tested with the same rewind.</td></tr>
+<tr><td>Time delay</td><td>Local lag</td><td class="r">0 ms</td><td>Every player&#x27;s own input is held this long on their own PC before it is used, so the own view is closer to what the others see.</td></tr>
+<tr><td>Time delay</td><td>Incoming delay</td><td class="r">Off</td><td>The server holds a player&#x27;s commands before it uses them. Fixed: the same for all. Equalize: players with less lag wait longer, so all have the same lag. Adaptive: only while players can interact.</td></tr>
+<tr><td>Time delay</td><td>Incoming delay value</td><td class="r">100 ms</td><td>The fixed delay, or the lag every player is raised to with Equalize to target.</td></tr>
+<tr><td>Time delay</td><td>Incoming delay limit</td><td class="r">200 ms</td><td>No player is delayed by more than this.</td></tr>
+<tr><td>Time delay</td><td>Outgoing delay</td><td class="r">Off</td><td>The server holds the snapshots it sends to a player. Equalize: players with less lag wait longer.</td></tr>
+<tr><td>Time delay</td><td>Outgoing delay value</td><td class="r">50 ms</td><td>The fixed outgoing delay.</td></tr>
+<tr><td>Time delay</td><td>Outgoing delay limit</td><td class="r">200 ms</td><td>No player&#x27;s snapshots are held longer than this.</td></tr>
+<tr><td>Time delay</td><td>Command epochs</td><td class="r">0 ms</td><td>Bucket synchronisation: commands are used only at fixed steps of this length. 0 is off.</td></tr>
+<tr><td>Adaptive time delay</td><td>Detector</td><td class="r">Line of sight</td><td>What counts as two players being able to interact.</td></tr>
+<tr><td>Adaptive time delay</td><td>Sight ray from</td><td class="r">Head</td><td>Where the sight test starts and ends on each soldier.</td></tr>
+<tr><td>Adaptive time delay</td><td>Sight range</td><td class="r">0 m</td><td>Players further apart than this do not count. 0 is no limit.</td></tr>
+<tr><td>Adaptive time delay</td><td>Facing test</td><td class="r">Off</td><td>Either: one of the two must face the other. Both: each must face the other.</td></tr>
+<tr><td>Adaptive time delay</td><td>Facing half angle</td><td class="r">60 deg</td><td>How far off centre the other player may be and still count as faced.</td></tr>
+<tr><td>Adaptive time delay</td><td>Nearness</td><td class="r">12 m</td><td>Players closer than this count for the nearness detectors.</td></tr>
+<tr><td>Adaptive time delay</td><td>Tests per second</td><td class="r">20</td><td>How often the detector runs.</td></tr>
+<tr><td>Adaptive time delay</td><td>Delay level</td><td class="r">Lag difference</td><td>Lag difference: the player with less lag is raised to the other&#x27;s lag. Set value: a fixed delay.</td></tr>
+<tr><td>Adaptive time delay</td><td>Set value</td><td class="r">100 ms</td><td>The delay when the level is Set value.</td></tr>
+<tr><td>Adaptive time delay</td><td>Act above a difference of</td><td class="r">0 ms</td><td>Smaller lag differences add no delay.</td></tr>
+<tr><td>Adaptive time delay</td><td>With several opponents</td><td class="r">Highest</td><td>Which opponent sets the delay when more than one can interact.</td></tr>
+<tr><td>Adaptive time delay</td><td>Ramp up</td><td class="r">1000 ms</td><td>Time to reach the delay. 0 is the next frame (instant); 75 is abrupt; 1000 or 2000 is smooth.</td></tr>
+<tr><td>Adaptive time delay</td><td>Ramp down</td><td class="r">1000 ms</td><td>Time to return to no delay.</td></tr>
+<tr><td>Adaptive time delay</td><td>Start fraction</td><td class="r">0</td><td>The delay jumps to this share of the target, then ramps. 0.5 is the half-target start.</td></tr>
+<tr><td>Adaptive time delay</td><td>Hold</td><td class="r">0 ms</td><td>After the delay reaches on or off it stays there at least this long. The paper used 2000.</td></tr>
+<tr><td>Adaptive time delay</td><td>Latch until the round ends</td><td class="r">Off</td><td>Once on, the delay stays on. Not in the paper.</td></tr>
+<tr><td>Adaptive time delay</td><td>Delayed stream</td><td class="r">Input</td><td>Input: the player&#x27;s commands (the paper). Input and snapshots: also what that player receives.</td></tr>
+<tr><td>Adaptive time delay</td><td>Lag measure</td><td class="r">Round trip</td><td>Whether a player&#x27;s lag is the round trip or half of it.</td></tr>
+<tr><td>Latency exposure</td><td>Show own ping</td><td class="r">On</td><td>The round trip in ms on the HUD.</td></tr>
+<tr><td>Latency exposure</td><td>Show connection bars</td><td class="r">On</td><td>Bars coloured by ping on the HUD.</td></tr>
+<tr><td>Latency exposure</td><td>Show everyone&#x27;s ping</td><td class="r">On</td><td>Ping of every player on the scoreboard.</td></tr>
+<tr><td>Latency exposure</td><td>Lag warning icon</td><td class="r">On</td><td>An icon when packets stop arriving or loss is high.</td></tr>
+<tr><td>Latency exposure</td><td>Net graph</td><td class="r">Off</td><td>A panel with rates, loss, jitter, delays and corrections.</td></tr>
+<tr><td>Latency exposure</td><td>Server position ghost</td><td class="r">Off</td><td>A marker where the server has the player&#x27;s soldier.</td></tr>
+<tr><td>Latency exposure</td><td>Uncertainty rings</td><td class="r">Off</td><td>A ring around other players that grows with their lag.</td></tr>
+<tr><td>Latency exposure</td><td>Green below</td><td class="r">50 ms</td><td>Ping below this is shown green.</td></tr>
+<tr><td>Latency exposure</td><td>Red above</td><td class="r">100 ms</td><td>Ping above this is shown red.</td></tr>
+<tr><td>Latency concealment</td><td>Instant gun effects</td><td class="r">On</td><td>With weapon prediction off: the flash, sound and kick still play at once while the server decides.</td></tr>
+<tr><td>Latency concealment</td><td>Instant hit mark</td><td class="r">Off</td><td>The hit mark shows at once from the client&#x27;s own test, before the server confirms.</td></tr>
+<tr><td>Latency concealment</td><td>Hit mark the server denied</td><td class="r">Fade</td><td>What happens to an instant hit mark when the server says the shot missed.</td></tr>
+<tr><td>Latency concealment</td><td>Instant blood and hit reaction</td><td class="r">On</td><td>The target reacts at once on the shooter&#x27;s screen.</td></tr>
+<tr><td>Control assistance</td><td>Bullet magnetism</td><td class="r">Off</td><td>Shots that pass close to a target are bent onto it. The angle grows with the shooter&#x27;s lag.</td></tr>
+<tr><td>Control assistance</td><td>Magnetism per 100 ms</td><td class="r">0.4 deg</td><td>Degrees of bend for each 100 ms of lag.</td></tr>
+<tr><td>Control assistance</td><td>Magnetism limit</td><td class="r">1.5 deg</td><td>The bend never exceeds this.</td></tr>
+<tr><td>Control assistance</td><td>Sticky aim</td><td class="r">Off</td><td>The view turns slower while the sight is on a target. The effect grows with lag.</td></tr>
+<tr><td>Control assistance</td><td>Sticky aim per 100 ms</td><td class="r">0.15</td><td>Share of the turn speed removed for each 100 ms of lag.</td></tr>
+<tr><td>Control assistance</td><td>Applies to</td><td class="r">Higher lag only</td><td>Who gets the assistance.</td></tr>
+<tr><td>Attribute scaling</td><td>Bigger targets per 100 ms</td><td class="r">0</td><td>The shooter&#x27;s targets grow by this share for each 100 ms of the shooter&#x27;s lag.</td></tr>
+<tr><td>Attribute scaling</td><td>Target size limit</td><td class="r">1.6</td><td>Targets never grow beyond this factor.</td></tr>
+<tr><td>Attribute scaling</td><td>More damage dealt per 100 ms</td><td class="r">0</td><td>Damage dealt grows by this share for each 100 ms of the shooter&#x27;s lag.</td></tr>
+<tr><td>Attribute scaling</td><td>Less damage taken per 100 ms</td><td class="r">0</td><td>Damage taken falls by this share for each 100 ms of the victim&#x27;s lag.</td></tr>
+<tr><td>Attribute scaling</td><td>Scaling starts above</td><td class="r">0 ms</td><td>Lag below this gets no scaling and no assistance.</td></tr>
+<tr><td>Match</td><td>Killcam</td><td class="r">On</td><td>Show the killer&#x27;s view after a death.</td></tr>
+<tr><td>Match</td><td>Friendly fire</td><td class="r">Off</td><td>Team mates can hurt each other.</td></tr>
+<tr><td>Match</td><td>Log every shot</td><td class="r">On</td><td>Write one line per shot with lag, rewind and both results.</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="sec" id="net-conditions">
+<h2>Simulated network conditions</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The host assigns a network condition to every player on the CONDITIONS page, and a study therefore requires no additional software on the other computers.</p>
+<p>The conditioner operates between the session and the transport on the host and shapes the packets of every player separately in both directions. A condition combines delay, correlated jitter, random loss, loss in bursts, duplication, reordering, a rate limit and periodic latency spikes (a parameter set modelled on the netem tool of Linux), together with an optional input delay on the player's own computer.</p>
+<p>Table N4 lists the presets. A bot on the server has no network connection and consequently no condition, whereas a bot operating as a client communicates over a real connection and accepts any condition.</p>
+</div>
+<div class="stack">
+<div class="tablewrap"><table>
+<thead><tr><th>Preset</th><th class="r">Delay each way</th><th class="r">Jitter</th><th class="r">Loss</th></tr></thead>
+<tbody>
+<tr><td>LAN</td><td class="r">1 ms</td><td class="r">0.3 ms</td><td class="r">0 %</td></tr>
+<tr><td>Fibre</td><td class="r">8 ms</td><td class="r">1 ms</td><td class="r">0 %</td></tr>
+<tr><td>Cable</td><td class="r">20 ms</td><td class="r">4 ms</td><td class="r">0.1 %</td></tr>
+<tr><td>Far server</td><td class="r">75 ms</td><td class="r">6 ms</td><td class="r">0.5 %</td></tr>
+<tr><td>Satellite</td><td class="r">300 ms</td><td class="r">15 ms</td><td class="r">1 %</td></tr>
+<tr><td>50 ms, 100 ms, 150 ms, 200 ms</td><td class="r">half the named round trip</td><td class="r">0 ms</td><td class="r">0 %</td></tr>
+<tr><td>Wi-Fi, Mobile 4G, Bad</td><td colspan="3">Mixed profiles with jitter, loss bursts and spikes</td></tr>
+</tbody></table></div>
+<figure class="figimg"><img data-img="Docs/Media/mp_settings.png" data-w="760" alt="The network settings page with the list of technique groups on the left and the options of the selected group on the right" loading="lazy">
+<figcaption class="cap">The NETWORK SETTINGS page: eleven groups of options on the left, the options of the selected group on the right (capture from 2026-12-18).</figcaption></figure>
+</div>
+</div>
+</section>
+
+<section class="sec" id="net-lobby">
+<h2>Lobby, bots and hosting</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">The host configures the complete lobby, and bots can occupy any empty position.</p>
+<p>The host selects the map, the mode, the score and time limits, the respawn delay, the countdown and the network profile. Two kinds of bot are available. A <b>bot on the server</b> runs inside the host's simulation and experiences no latency. A <b>bot as a client</b> is a second instance of the game that connects over a real network connection, transmits commands and receives snapshots like a person, and consequently experiences any condition assigned to it. The FILL WITH BOTS button occupies the remaining positions, and an option conceals the identity of the bots.</p>
+<p>Players connect by address (port 27500 by default) or select a game from the results of the local network search. A session over the internet requires port forwarding on the router of the host, because relay servers are not part of this version.</p>
+</div>
+<div class="stack">
+<p>A player who hosts experiences no network latency, which introduces a bias into a study. HOST A FAIR GAME therefore launches the server as a second program on the same computer and connects to it like any other client, and the input of the host then follows the same path as the input of all other players. On a server without a local player, the first person to connect becomes the administrator, with permission to edit the lobby and to start the match.</p>
+<p>During a match, the F8 key opens the multiplayer screen over the game, where the host can modify network settings and conditions without interrupting the match. In team modes, the V key opens an order wheel with six squad orders (rush, flank right, cover me, follow me, hold and flank left): the server's bots on the team of the player carry out the order, and human team mates read it on their screens. The killcam operates in network matches from data already present on every client, and the lobby provides a switch for it.</p>
+</div>
+</div>
+</section>
+
+<section class="sec" id="net-turing">
+<h2>Turing test for two computers</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">In the network version of the [[Turing test|turing-test]], a playtester on one computer plays a series of duels and decides after every duel whether the opponent was a person or a bot.</p>
+<p>The second computer belongs to the proctor. In a person round, the proctor plays. In a bot round, a bot of the selected difficulty controls the proctor's soldier on the proctor's computer, over the same connection and under the same network condition, while the proctor pretends to play. The playtester participates in every round, and a bot never replaces the playtester. Latency and its compensation are therefore identical in both kinds of round, and the behaviour of the opponent remains the only cue.</p>
+<p>The TURING TEST page configures the number of rounds (6 by default), the round length (120 s), the order of rounds (person first, bot first, random or a custom sequence), the pause between rounds, an optional confidence rating from 1 to 5, a time limit for the answer, and the disclosure of the truth after every answer. A round always lasts its full length, without a score limit and without sudden death.</p>
+<p>The server writes one row per answer to <code>NetLogs/study_(time).csv</code>, with the truth, the answer, its correctness, the confidence, the response time, the difficulty of the bot, the kills and deaths on both sides, the ping of the playtester and the hash of the network configuration.</p>
+</div>
+<figure class="figimg"><img data-img="Docs/Media/mp_turing.png" data-w="760" alt="The Turing test page of the multiplayer screen with the round settings on the left and the roles of the players on the right" loading="lazy">
+<figcaption class="cap">The TURING TEST page before a playtester has joined (capture from 2026-12-18). The zone <a href="#turing-what">Turing test</a> describes the single-computer form with recorded matches.</figcaption></figure>
+</div>
+</section>
+
+<section class="sec" id="net-tests">
+<h2>Scripted evaluation</h2>
+<p class="plain">We evaluated every build with scripted matches, in which the host and one or two bot clients ran as separate programs on one computer.</p>
+<p>Every program wrote a report with its frame rate, the measured round-trip time, the corrections of self-prediction and the hits predicted by the client, and the server additionally wrote the shot log. Table N5 summarizes six runs of the two builds from 2026-12-18 (hud41 and hud42). All reports ended with the result OK, and no log contained an exception.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Run</th><th>Setup</th><th>Condition of the clients</th><th class="r">Length</th><th class="r">Rewound bullets on which both sides agree</th><th class="r">Mean rewind</th><th class="r">Mean prediction error</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>t14</td><td>Free for all on Proving Grounds, the host's soldier played by a bot, 1 bot on the server, 1 bot as a client</td><td>100 ms</td><td class="r">40 s</td><td class="r">23 of 23</td><td class="r">164 ms</td><td class="r">0.89 cm</td><td>OK</td></tr>
+<tr><td>t15</td><td>Turing test, 4 rounds of 15 s in random order, 1 playtester bot as a client</td><td>50 ms</td><td class="r">82 s</td><td class="r">none (no shots)</td><td class="r">none</td><td class="r">0.14 cm</td><td>OK, 4 answers written, 2 right</td></tr>
+<tr><td>t16</td><td>Team deathmatch on Foundry, Favor the target profile, 3 bots on the server, 2 bots as clients</td><td>Wi-Fi and 100 ms</td><td class="r">45 s</td><td class="r">78 of 87</td><td class="r">77 ms</td><td class="r">2.00 and 0.95 cm</td><td>OK</td></tr>
+<tr><td>t17</td><td>HOST A FAIR GAME: the server as a second program, the admin client edits the lobby and starts</td><td>none</td><td class="r">35 s</td><td class="r">none</td><td class="r">none</td><td class="r">0.00 cm</td><td>OK</td></tr>
+<tr><td>t18</td><td>Bullet magnetism and sticky aim, enlarged for the check, 2 bots on the server, 1 bot as a client</td><td>150 ms</td><td class="r">45 s</td><td class="r">23 of 24</td><td class="r">209 ms</td><td class="r">0.79 cm</td><td>OK, 3 bullets bent, sticky aim in 34 frames</td></tr>
+<tr><td>t19</td><td>Instant hit mark on, instant blood and hit reaction off, 2 bots on the server, 1 bot as a client</td><td>100 ms</td><td class="r">40 s</td><td class="r">43 of 43</td><td class="r">163 ms</td><td class="r">0.81 cm</td><td>OK, 8 predicted hits, none denied</td></tr>
+</tbody></table></div>
+<p>The agreement column counts the rewound bullets for which the server and the shooting client reported the same result. Agreement was highest (23 of 23 and 43 of 43 bullets) with a 100 ms round trip and the default profile, and lowest (78 of 87 bullets, or 90 %) under the profile that favours the target, the expected consequence of giving the shooter only half of the latency. The mean prediction error remained below 1 cm (0.14 to 0.89 cm) on clean connections and increased to 2.0 cm under the Wi-Fi condition with 5.9 % measured loss.</p>
+</section>
+
+<section class="sec" id="net-limits">
+<h2>Limitations and sources</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Our implementation has several known limitations.</p>
+<p>We have not yet recorded a session between two physical computers, and the scripted runs did not exercise the knife rewind (bots do not use the knife). In three runs, the server's bots did not attack a person who neither moved nor fired, a behaviour that requires further investigation. Grenades of other players explode visually from local physics, while the server determines the damage. With weapon prediction enabled, a shot rejected by the server leaves the local magazine one round lower until the next reload. The lobby state identifies the bots to every computer, and a blind session hides this information on the screens but not in the network traffic. Finally, the multiplayer screen uses the immediate-mode interface of Unity rather than the menu system of the game.</p>
+</div>
+<div class="stack">
+<p>The design draws on the following sources:</p>
+<ul>
+<li>Liu, Xu and Claypool, <a href="https://web.cs.wpi.edu/~claypool/papers/lag-taxonomy/">A Survey and Taxonomy of Latency Compensation Techniques for Network Computer Games</a>, ACM Computing Surveys 54(11s), 2022.</li>
+<li>Tokey, Boudaoud, Spjut and Claypool, <a href="https://web.cs.wpi.edu/~claypool/papers/adaptive-fdg-26/paper.pdf">Adaptive Time Delay for Improving Player Experience and Fairness in FPS Games with Network Latency</a>, FDG 2026.</li>
+<li>Tokey et al., <a href="https://web.cs.wpi.edu/~claypool/papers/peeker-fdg-24/paper.pdf">The Effects of Network Latency on the Peeker's Advantage in FPS Games</a>, FDG 2024.</li>
+<li>Valve, <a href="https://developer.valvesoftware.com/wiki/Lag_compensation">Lag compensation</a> and <a href="https://developer.valvesoftware.com/wiki/Source_Multiplayer_Networking">Source Multiplayer Networking</a>.</li>
+<li>Gambetta, <a href="https://www.gabrielgambetta.com/client-side-prediction-server-reconciliation.html">Fast-Paced Multiplayer</a>, and Fiedler, <a href="https://gafferongames.com/post/snapshot_interpolation/">Snapshot Interpolation</a>.</li>
+<li><a href="https://github.com/RevenantX/LiteNetLib">LiteNetLib</a>, and the specification ((Docs/AI_Collaboration/specs/B320.md|B320.md)) with the research reports beside it.</li>
+</ul>
+</div>
+</div>
+</section>

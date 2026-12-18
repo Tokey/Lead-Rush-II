@@ -240,8 +240,13 @@ namespace LR2.UI
         public void Pause()
         {
             IsPaused = true;
-            Time.timeScale = 0f;
-            AudioListener.pause = true;
+            // B320: a network match goes on for everyone else; the menu opens over the running game and this PC's
+            // soldier stands still (no input reaches it while the cursor is free)
+            if (MatchManager.NetRole == MatchManager.NetMatchRole.Off)
+            {
+                Time.timeScale = 0f;
+                AudioListener.pause = true;
+            }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             Show(pausePanel, true);
