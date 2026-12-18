@@ -6,7 +6,7 @@
 > - **One HTML file:** [`Lead_Rush_II_Explained.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Lead_Rush_II_Explained.html) ([file in the repository](Lead_Rush_II_Explained.html)). It opens from disk without a server, and its guide searches the page and the project documents.
 > - Both are the same page. It is rebuilt from the repository with `python Tools/build_hub.py`, so its numbers follow the ledgers and the HLI bench records ([how the page is built and checked](Docs/Hub/README.md)).
 
-Lead Rush II is a tactical first-person shooter built in **Unity 6 (`6000.5.0f1`) HDRP** ([github.com/Tokey/Lead-Rush-II](https://github.com/Tokey/Lead-Rush-II)).
+Lead Rush II is a tactical first-person shooter built in **Unity 7 beta (`7000.0.0b1`) HDRP** ([github.com/Tokey/Lead-Rush-II](https://github.com/Tokey/Lead-Rush-II)).
 
 **Lead Rush II** pairs full-body procedural first-person weapon and locomotion animation (`FPSGenericPlayer` + `GenericBoneMirror`) with multi-layer volumetric clouds and HDRP lighting, utility-driven and Groq LLM tactical bots, custom per-mode match rules, persistent camera/audio settings, and synchronized first-person killcam replays across four combat maps.
 
@@ -16,7 +16,25 @@ Lead Rush II is a tactical first-person shooter built in **Unity 6 (`6000.5.0f1`
 **Human-likeness (HLI v3, updated every iteration):** the latest run, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), and the target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
-**Latest (`2026-12-15`, `12.15.26.4`):**
+**Latest (`2026-12-17`):**
+- **One project, on the Unity 7 beta with HDRP.** The work copy was merged back (commit `73fc17e`). URP stays on the branch `urp-port` until Unity 7 is released, because URP had no ray tracing.
+- **Weather that follows the match** (`B286`). It worsens in the first fifth, is at its worst in the middle and clears in the last fifth. Every map has its own story: Foundry goes dark under heavy cloud, then a thunderstorm, then a clear golden end; Deadsector also gets a thunderstorm and stays overcast; Saltworks clears to a golden end. When the sky is clear the sun is low and warm, without a blue cast.
+- **Lamps** (`B285`). The halls have more lights, some of them flicker, and a lamp can be shot out: the first hit breaks it, the second tears it off and it falls to the floor.
+- **Dying is gradual** (`B272`). The camera stays in the eyes of the falling body, and the view darkens, blurs and loses its colour over a few seconds as the soldier goes down. The blur is drawn at full resolution.
+- **The pipes are closed** (`B284`). The big pipes on Foundry no longer show the sky inside.
+- **Gun smoke with motion** (`B280`). Each shot of a gun without a suppressor blows gas out to both sides. It leaves fast, brakes hard, swells and is gone within a third of a second. A suppressor lets out light puffs at its front. The heat waves above a hot barrel stay faint until the metal glows red, and the glowing part lights the gun around it.
+- **Cloth at 8K** (`B287`). The uniforms are drawn at 8192 px and carry a woven detail map. The old texture was 1024 px with a grid of single texels, which shimmered on moving soldiers.
+- **Sharper far lines** (`B283`). DLSS in Performance mode now uses NVIDIA's model M. Thin far lines such as the crane's lattice flicker 43 % less, at the same frame rate: about 12.5 ms a frame on Foundry at 3440 x 1440 with ray tracing on an RTX 3080, about 80 frames per second.
+- The key strip of the bot HUD no longer leaves an empty block on its right (`B185`).
+- Models: Claude (`claude-fable-5-2` until 20:50, then `claude-opus-5-5`).
+
+| | |
+|---|---|
+| ![Side jets of a gun without a suppressor, a moment after the shot](Docs/Media/updates/2026-12-17/smoke_side_jets.jpg) | ![The sleeve before (1024 px with a texel grid) and after (8192 px with a woven detail map)](Docs/Media/updates/2026-12-17/sleeve_8k.jpg) |
+
+![Flicker of the crane's lattice over 15 frames, DLSS Performance with model K (top) and model M (bottom)](Docs/Media/updates/2026-12-17/dlss_preset_m_crane.jpg)
+
+**Earlier (`2026-12-15`, `12.15.26.4`):**
 - **Every map is war-torn now** (`B253`, `B255`). The tops of the outer walls are shot away along their block joints, with bent steel bars in the gaps. Doors, windows, and corners are chipped. Render has fallen off the brick, sheet metal is torn and rusted, and below each break lies a heap of what fell out of the wall. All surfaces are computed (`Tools/gen_wartorn_textures.py`, `Tools/gen_bullet_holes.py`), no photographs are used. The gameplay fingerprint of all four combat maps showed 0 differing lines, so bots and benchmark scores are not affected.
 - **Bullet holes have depth** (`B254`). Each hit leaves a crater that looks right from the side too: chipped concrete with loose dust, steel with a curled rim, splintered wood, cracked glass. Many hits in one place join into one large break with bare steel bars. The decal shader `LR2/DecalHole` traces a height map for every pixel.
 - **The gun turns around its sight** (`B233`, `B246`, `B234`). While a soldier aims, the dot or the front post stays within 3 pixels of the screen centre (5 with the 4x scope), and the rest of the gun moves around it. The MK18 and the AK rifles have a newly modelled rear sight with an open view, the red dot is small and sharp, and the holographic ring has the size of a real one.

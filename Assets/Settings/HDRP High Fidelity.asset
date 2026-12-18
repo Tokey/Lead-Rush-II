@@ -187,7 +187,7 @@ MonoBehaviour:
       DLSSSharpness: 0
       DLSSRenderPresetForQuality: 11
       DLSSRenderPresetForBalanced: 11
-      DLSSRenderPresetForPerformance: 11
+      DLSSRenderPresetForPerformance: 13
       DLSSRenderPresetForUltraPerformance: 0
       DLSSRenderPresetForDLAA: 0
       FSR2EnableSharpness: 0
