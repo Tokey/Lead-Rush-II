@@ -252,9 +252,23 @@ namespace LR2.Core
             if (hd.useScreenSpaceShadows != rayTraced) hd.useScreenSpaceShadows = rayTraced;
         }
 
-        private static Cubemap LoadCube(LR2SkyCatalog.Hdri h)
+        private static Cubemap LoadCube(LR2SkyCatalog.Hdri h) => LoadCube(h, out _);
+
+        /// <summary>B323: the photo with its land when wanted and present, else the puresky photo.</summary>
+        private static Cubemap LoadCube(LR2SkyCatalog.Hdri h, out bool land)
         {
+            land = false;
             if (h == null) return null;
+            if (LR2SkyCatalog.LandWanted && h.LandResourcePath != null)
+            {
+                if (!s_cubes.TryGetValue(h.landSlug, out var lc))
+                {
+                    lc = Resources.Load<Cubemap>(h.LandResourcePath);
+                    s_cubes[h.landSlug] = lc;
+                    if (lc == null) Debug.Log($"[LR2] B323 land photo {h.LandResourcePath} not present (Tools/hdri/fetch_land.py); the sky without land is used");
+                }
+                if (lc != null) { land = true; return lc; }
+            }
             if (s_cubes.TryGetValue(h.slug, out var c) && c != null) return c;
             c = Resources.Load<Cubemap>(h.ResourcePath);
             if (c == null) Debug.LogWarning($"[LR2] Sky HDRI {h.ResourcePath} is missing (not imported as a cubemap?); keeping the physical sky");
@@ -262,11 +276,25 @@ namespace LR2.Core
             return c;
         }
 
+        /// <summary>B323: a land photo's cube is about 133 MB of video memory (4096 px faces, BC6H, mips); only the one in use stays loaded.</summary>
+        private static void ReleaseOtherCubes(Cubemap keep)
+        {
+            List<string> drop = null;
+            foreach (var kv in s_cubes)
+                if (kv.Value != null && kv.Value != keep) (drop ??= new List<string>()).Add(kv.Key);
+            if (drop == null) return;
+            foreach (var k in drop)
+            {
+                Resources.UnloadAsset(s_cubes[k]);
+                s_cubes.Remove(k);
+            }
+        }
+
         /// <summary>Switches the sky of every global volume that has a VisualEnvironment. Returns a short description.</summary>
         private static string ApplySky(bool wantHdri)
         {
             var hdri = wantHdri ? LR2SkyCatalog.ForScene(SceneManager.GetActiveScene().name) : null;
-            var cube = LoadCube(hdri);
+            var cube = LoadCube(hdri, out bool land);
             bool useHdri = hdri != null && cube != null;
             var sun = FindSun();
             string desc = "physical";
@@ -318,7 +346,7 @@ namespace LR2.Core
                     // sky over it in a storm (opacity 0 in clear weather)
                     ve.cloudType.Override(orig.cloudType);
                     if (clouds != null) clouds.enable.Override(false);
-                    desc = $"HDRI {hdri.slug} (rotation {rotation:F0} deg, sky {skyLux:F0} lux, x{hs.multiplier.value:F0})";
+                    desc = $"HDRI {(land ? hdri.landSlug + " with land" : hdri.slug)} (rotation {rotation:F0} deg, sky {skyLux:F0} lux, x{hs.multiplier.value:F0})";
                     changed |= !HdriSkyActive;
                 }
                 else
@@ -331,6 +359,7 @@ namespace LR2.Core
                 }
             }
             HdriSkyActive = useHdri;
+            if (useHdri) ReleaseOtherCubes(cube);
             if (changed)
             {
                 // realtime reflection probes rendered on load still show the old sky

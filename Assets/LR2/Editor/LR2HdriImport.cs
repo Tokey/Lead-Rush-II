@@ -33,7 +33,7 @@ namespace LR2.EditorTools
             s.filterMode = FilterMode.Trilinear;
             ti.SetTextureSettings(s);
             ti.textureCompression = TextureImporterCompression.CompressedHQ;   // BC6H
-            ti.maxTextureSize = 4096;
+            ti.maxTextureSize = assetPath.Contains("_8k") ? 8192 : 4096;   // B323: the land photos keep their 8k detail
             ti.isReadable = false;
         }
 

@@ -200,3 +200,7 @@ Tools/NativePresent/out/
 
 # Net core test runner (B320): its project file is source, not a Unity-generated csproj
 !/Tools/nettest/nettest.csproj
+
+# B323: the 8k sky photos with land (about 100 MB each, Poly Haven CC0); Tools/hdri/fetch_land.py downloads them
+/Assets/LR2/Resources/HDRI/*_8k.hdr
+/Assets/LR2/Resources/HDRI/*_8k.hdr.meta

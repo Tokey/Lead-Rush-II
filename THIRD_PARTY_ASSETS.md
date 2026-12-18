@@ -32,6 +32,7 @@ paths, so existing GUID references resolve), then run **LR2 > Build Everything**
 | `Assets/LR2/Resources/HDRI/autumn_field_puresky_4k.hdr` | **Autumn Field (Pure Sky)**, Poly Haven: Foundry (`B213`) | CC0 1.0 |
 | `Assets/LR2/Resources/HDRI/citrus_orchard_road_puresky_4k.hdr` | **Citrus Orchard Road (Pure Sky)**, Poly Haven: Saltworks, main menu (`B213`) | CC0 1.0 |
 | `Assets/LR2/Resources/HDRI/overcast_soil_puresky_4k.hdr` | **Overcast Soil (Pure Sky)**, Poly Haven: Deadsector (`B213`) | CC0 1.0 |
+| `Assets/LR2/Resources/HDRI/*_8k.hdr` (not in git) | The full versions of the same four photos with their land: **Kloofendal 48d Partly Cloudy**, **Autumn Field**, **Citrus Orchard Road**, **Overcast Soil**, Poly Haven, 8k (`B323`; `Tools/hdri/fetch_land.py`) | CC0 1.0 |
 
 Downloaded unmodified (4k Radiance `.hdr`, MD5-checked against the Poly Haven API) from https://polyhaven.com/hdris. The sun
 disc is clamped at import (`LR2HdriImport.cs`), not in the files. `Tools/hdri/hdri_measure.py` reproduces the sun direction and

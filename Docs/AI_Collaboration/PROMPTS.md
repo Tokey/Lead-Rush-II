@@ -4135,3 +4135,23 @@ Extracted from the same session log as the section above, including the messages
 **11:01**
 
 > For instructions, pressing v will pull up the instruction wheel, flanck, follow, cover rish instead of tuping in the chat. Order for the bots (or fellow players)
+
+**12:02**
+
+> The bg looks like a joke. This has to look real damn. This looks like a cartoon.
+
+**12:16**
+
+> Reach 90%+ on the artifact later. Finish the borad items.
+
+**12:17**
+
+> Or u could give it to an agent it could keep trying until its 90%+
+
+**12:19**
+
+> Break some of the walls a bit more ( maybe holes and stuff) but dont make it jumpable. So the bg is seen more. Also, maybe shooting the same place a lot puts holes too
+
+**12:19**
+
+> Put railings before the water in saltworks

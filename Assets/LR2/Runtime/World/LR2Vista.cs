@@ -23,9 +23,10 @@ namespace LR2.World
     /// </summary>
     public static class LR2Vista
     {
-        // off from hud35 to hud45 (user 12-18 07:05: "the new bulld has a lot of graphical gliteches. fix."); hud36 fixed the flicker,
-        // the far clip, the seams, the sea and the lighthouse, and hud45 pictures of all four maps were clean: on again in live play
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoVista") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Vista"));
+        // off from hud35 to hud48 (user 12-18 07:05: "the new bulld has a lot of graphical gliteches. fix."), on in hud49, off again
+        // since hud50 (user 12-18 12:02: "The bg looks like a joke. This has to look real damn. This looks like a cartoon."): the sky
+        // photo's own land replaces it (B323, LR2SkyCatalog.LandWanted). Only with -lr2Vista.
+        public static bool Enabled => LR2RunFlags.HasFlag("-lr2Vista") && !LR2RunFlags.HasFlag("-lr2NoVista");
         public static string Last { get; private set; } = "";
 
         private static readonly Dictionary<Color, Material> s_mats = new Dictionary<Color, Material>();
