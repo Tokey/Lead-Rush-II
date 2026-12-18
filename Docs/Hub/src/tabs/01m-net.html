@@ -70,7 +70,7 @@
 <p>Weapon prediction follows the same principle: the local gun fires immediately and reports every round to the server, together with the time displayed on the screen of the shooter. The server verifies the fire rate and the origin of the shot and then performs its own trace of the round.</p>
 </div>
 <figure class="ride" data-ride="net-remote" data-basis="toy" data-title="How another player is drawn" data-do="Change the method, the snapshot rate and the loss, and compare the drawn soldier with the true one.">
-<figcaption><b>Figure N1.</b> A target that runs back and forth, the snapshots that arrive from the server, and the soldier that the client draws from them. The delay and limit rules follow <code>NetClock.cs</code> and <code>NetGame.Client.cs</code>; the path of the target and the latency of 40 ms are made up.</figcaption>
+<figcaption><b>Figure N1</b> shows a target that runs back and forth, the snapshots that arrive from the server, and the soldier that the client draws from them. The delay and limit rules follow <code>NetClock.cs</code> and <code>NetGame.Client.cs</code>; the path of the target and the latency of 40 ms are made up.</figcaption>
 </figure>
 </div>
 </section>
@@ -85,7 +85,7 @@
 <p>Knife strikes use the same rewind, and the server writes one row per traced bullet to a log, with the latency, the requested rewind, the applied rewind, the deciding rule and the result on both sides.</p>
 </div>
 <figure class="ride" data-ride="net-warp" data-basis="rule" data-title="One shot through time warp" data-do="Set the lag of the shooter and the conditions, and read whether the shot that was on target on the shooter's screen counts.">
-<figcaption><b>Figure N2.</b> The rewind rule of <code>TimeWarpRules.Rewind</code> for a shot aimed at the middle of a target that runs across the view. The target is 0.5 m wide. The age of the picture is the round trip plus the interpolation delay.</figcaption>
+<figcaption><b>Figure N2</b> shows the rewind rule of <code>TimeWarpRules.Rewind</code> for a shot aimed at the middle of a target that runs across the view. The target is 0.5 m wide. The age of the picture is the round trip plus the interpolation delay.</figcaption>
 </figure>
 </div>
 </section>
@@ -99,7 +99,7 @@
 <p>[[Adaptive time delay|adaptive-time-delay]] follows the design of our FDG 2026 paper (Tokey, Boudaoud, Spjut and Claypool): the server delays the player with lower latency only while two opposing players can interact, and the delay increases and decreases gradually. The default detector tests the line of sight 20 times per second, with optional conditions for range, facing direction and proximity. The ramp lasts 1,000 ms in both directions, and a start fraction, a hold time and a latch provide further control. Figure N3 shows the delay assigned by every rule.</p>
 </div>
 <figure class="ride" data-ride="net-delay" data-basis="rule" data-title="Who waits, and how long" data-do="Set the lag of three players and the mode, and read the delay the server adds to each.">
-<figcaption><b>Figure N3.</b> The incoming delay of <code>NetGame.UpdateDelays</code> for three players. In the adaptive mode, the player with less lag is raised to the lag of an opponent in sight, and the ramp of <code>AdaptiveDelayController</code> moves the delay toward that level.</figcaption>
+<figcaption><b>Figure N3</b> shows the incoming delay of <code>NetGame.UpdateDelays</code> for three players. In the adaptive mode, the player with less lag is raised to the lag of an opponent in sight, and the ramp of <code>AdaptiveDelayController</code> moves the delay toward that level.</figcaption>
 </figure>
 </div>
 </section>
@@ -113,7 +113,7 @@
 </div>
 <div class="stack">
 <p>Control assistance redirects a shot that misses an opposing soldier by a small angle onto the chest or head, and it reduces the turning speed of the view while the sight rests on a target. Both effects increase with latency (by default 0.4 degrees and 15 % of the turning speed per 100 ms, with limits of 1.5 degrees and 60 %). The assistance applies either to all players or only to a player with higher latency than the target.</p>
-<p>Attribute scaling enlarges the hit boxes targeted by a delayed shooter (up to a factor of 1.6), increases the damage dealt, or reduces the damage received, in proportion to the latency above a threshold. None of the named profiles enables world adjustment, because such techniques are probably the most noticeable to opponents.</p>
+<p>Attribute scaling enlarges the hit boxes targeted by a delayed shooter (up to a factor of 1.6), increases the damage dealt or reduces the damage received, in proportion to the latency above a threshold. None of the named profiles enables world adjustment, because such techniques are probably the most noticeable to opponents.</p>
 </div>
 </div>
 <p>Table N3 lists all 89 settings of the NETWORK SETTINGS page with their default values.</p>
@@ -244,7 +244,7 @@
 <div class="stack">
 <p class="plain">The host configures the complete lobby, and bots can occupy any empty position.</p>
 <p>The host selects the map, the mode, the score and time limits, the respawn delay, the countdown and the network profile. Two kinds of bot are available. A <b>bot on the server</b> runs inside the host's simulation and experiences no latency. A <b>bot as a client</b> is a second instance of the game that connects over a real network connection, transmits commands and receives snapshots like a person, and consequently experiences any condition assigned to it. The FILL WITH BOTS button occupies the remaining positions, and an option conceals the identity of the bots.</p>
-<p>Players connect by address (port 27500 by default) or select a game from the results of the local network search. A session over the internet requires port forwarding on the router of the host, because relay servers are not part of this version.</p>
+<p>Players connect by address (port 27500 by default) or select a game from the results of the local network search. A session over the internet requires port forwarding on the router of the host because relay servers are not part of this version.</p>
 </div>
 <div class="stack">
 <p>A player who hosts experiences no network latency, which introduces a bias into a study. HOST A FAIR GAME therefore launches the server as a second program on the same computer and connects to it like any other client, and the input of the host then follows the same path as the input of all other players. On a server without a local player, the first person to connect becomes the administrator, with permission to edit the lobby and to start the match.</p>
@@ -281,8 +281,9 @@
 <tr><td>t18</td><td>Bullet magnetism and sticky aim, enlarged for the check, 2 bots on the server, 1 bot as a client</td><td>150 ms</td><td class="r">45 s</td><td class="r">23 of 24</td><td class="r">209 ms</td><td class="r">0.79 cm</td><td>OK, 3 bullets bent, sticky aim in 34 frames</td></tr>
 <tr><td>t19</td><td>Instant hit mark on, instant blood and hit reaction off, 2 bots on the server, 1 bot as a client</td><td>100 ms</td><td class="r">40 s</td><td class="r">43 of 43</td><td class="r">163 ms</td><td class="r">0.81 cm</td><td>OK, 8 predicted hits, none denied</td></tr>
 </tbody></table></div>
-<p>The agreement column counts the rewound bullets for which the server and the shooting client reported the same result. Agreement was highest (23 of 23 and 43 of 43 bullets) with a 100 ms round trip and the default profile, and lowest (78 of 87 bullets, or 90 %) under the profile that favours the target, the expected consequence of giving the shooter only half of the latency. The mean prediction error remained below 1 cm (0.14 to 0.89 cm) on clean connections and increased to 2.0 cm under the Wi-Fi condition with 5.9 % measured loss.</p>
+<p>The agreement column counts the rewound bullets for which the server and the shooting client reported the same result. Agreement was highest (23 of 23 and 43 of 43 bullets) with a 100 ms round trip and the default profile, and lowest (78 of 87 bullets or 90 %) under the profile that favours the target, the expected consequence of giving the shooter only half of the latency. The mean prediction error remained below 1 cm (0.14 to 0.89 cm) on clean connections and increased to 2.0 cm under the Wi-Fi condition with 5.9 % measured loss.</p>
 <p>A later run (t23, build hud44, Test Range, five server bots and 60 ms of added delay) saved a picture of each killcam on the client. The client's soldier died four times, and each replay showed the killer's holographic sight as the live view shows it: a faint reflection at the hip, a clear window with only the reticle once the sight was raised, and the same framing as a live picture of that gun.</p>
+<p>Runs t24 to t26 (12-18, Test Range, one server bot, two people who neither moved nor fired) found two faults in the bots of a network match. The bot patrolled only the arena while the people stood at their spawns behind the spawn walls, and when it reached them its detection meter never filled, because a record made by sight alone was deleted in the tick it was made. After both fixes the bot searches the spawn areas after 20 s without contact, and in t26 it killed the two people 6 times in 90 s with 30 hits from 143 shots (see <code>TacticalBotBrain.cs</code> and <code>BotPerception.cs</code>).</p>
 </section>
 
 <section class="sec" id="net-limits">

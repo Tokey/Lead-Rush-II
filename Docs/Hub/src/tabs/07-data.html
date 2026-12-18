@@ -1,5 +1,5 @@
 <!--tab id="data" nav="Data" title="What the game records" kicker="the evidence"-->
-<p class="lead">All behavioral analyses in Lead Rush II rely on per-match telemetry recorded during play for both human participants and bots. This zone documents the output directory layout, the 71-column tick schema, 40 Hz resampling, event and flick detectors, sign conventions, non-blocking disk buffering, and analysis scripts.</p>
+<p class="lead">All behavioral analyses in Lead Rush II rely on per-match telemetry recorded during play for both human participants and bots. This zone documents the output directory layout, the 71-column tick schema, 40 Hz resampling, event and flick detectors, sign conventions, non-blocking disk buffering and analysis scripts.</p>
 
 <section class="sec" id="data-what">
 <h2>Match recording structure</h2>
@@ -7,10 +7,10 @@
 <div class="stack">
 <p class="plain">Each recorded match writes a folder of roughly nine plain-text and binary files, led by a per-sample tick log covering every soldier.</p>
 <p>Identical recording code runs for both human players and bots, omitting any label of how inputs were generated from the movement columns so that the [[Human-Likeness Index|hli]] processes both sources identically. Sessions are grouped by mode under <code>Skirmish</code>, <code>Experiments</code>, and <code>AIvsAI</code>, with per-match subdirectories named by index and [[condition tag|condition-tag]] (such as <code>match_01_player_h2_d0_l1_f0</code>), following the directory structure of InvasionFramerate.</p>
-<p>Every row across all CSV files opens with four common identifiers: session ID, run ID, match index, and condition tag, allowing multi-match concatenation without losing provenance. Figure D1 outlines the files produced under telemetry schema 5.</p>
+<p>Every row across all CSV files opens with four common identifiers: session ID, run ID, match index and condition tag, allowing multi-match concatenation without losing provenance. Figure D1 outlines the files produced under telemetry schema 5.</p>
 </div>
 <figure class="ride" data-ride="data-files" data-basis="rule" data-title="Open the folder" data-do="Press a file to see what it holds and who reads it.">
-<figcaption><b>Figure D1.</b> The files of one recorded session with the column counts of telemetry schema 5 (<code>ExperimentTelemetryRecorder.cs</code>, <code>Tools/validate_telemetry_schema.py</code>). The sample rows are made-up values in the real format.</figcaption>
+<figcaption><b>Figure D1</b> shows the files of one recorded session with the column counts of telemetry schema 5 (<code>ExperimentTelemetryRecorder.cs</code>, <code>Tools/validate_telemetry_schema.py</code>). The sample rows are made-up values in the real format.</figcaption>
 </figure>
 </div>
 </section>
@@ -19,11 +19,11 @@
 <h2>Tick telemetry schema</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">The tick file logs one row per soldier per sample, capturing world position, view orientation, key states, weapon state, and visible targets.</p>
-<p>Columns are organized into groups for identity, body kinematics, view deltas, input and stance, nearest visible target with chest aim error, surroundings, and bot goal state, as browsable in Figure D2. View rotation is split into hand-driven deltas (<code>raw_look_dx</code>, <code>raw_look_dy</code>) and weapon recoil deltas (<code>recoil_dx</code>, <code>recoil_dy</code>) so that active recoil compensation can be separated from low-recoil weapons. The schema expanded from 51 columns in schema 2 to 61 in schema 3, 68 in schema 4, and 71 in schema 5 (since 2026-12-07), with backward compatibility maintained in the schema validator.</p>
+<p class="plain">The tick file logs one row per soldier per sample, capturing world position, view orientation, key states, weapon state and visible targets.</p>
+<p>Columns are organized into groups for identity, body kinematics, view deltas, input and stance, nearest visible target with chest aim error, surroundings and bot goal state, as browsable in Figure D2. View rotation is split into hand-driven deltas (<code>raw_look_dx</code>, <code>raw_look_dy</code>) and weapon recoil deltas (<code>recoil_dx</code>, <code>recoil_dy</code>) so that active recoil compensation can be separated from low-recoil weapons. The schema expanded from 51 columns in schema 2 to 61 in schema 3, 68 in schema 4, and 71 in schema 5 (since 2026-12-07), with backward compatibility maintained in the schema validator.</p>
 </div>
 <figure class="ride" data-ride="data-columns" data-basis="rule" data-title="All 71 columns" data-do="Filter by group or search for a word, then press a column.">
-<figcaption><b>Figure D2.</b> The columns of <code>Ticks_*.csv</code> in schema 5, in file order, with unit and meaning. Source: ((Docs/Research/DATA_COLUMNS.md|DATA_COLUMNS.md)) and the header list in <code>Tools/validate_telemetry_schema.py</code>.</figcaption>
+<figcaption><b>Figure D2</b> shows the columns of <code>Ticks_*.csv</code> in schema 5, in file order, with unit and meaning (see ((Docs/Research/DATA_COLUMNS.md|DATA_COLUMNS.md)) and the header list in <code>Tools/validate_telemetry_schema.py</code>).</figcaption>
 </figure>
 </div>
 </section>
@@ -33,11 +33,11 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Because the recorder defaults to one sample per rendered frame, raw logs vary in sample rate and are resampled to a uniform 40 Hz grid before scoring.</p>
-<p>Session configuration selects either per-frame sampling (the schema 5 default) or fixed rates of 60, 30, or 20 Hz; human recordings typically span 142 to 165 Hz whereas bot bench runs span 70 to 147 Hz. For example, a bot recorded at 80 Hz and a person recorded at 150 Hz would differ in peak turning speed even when their behaviour is the same. Metrics such as peak angular velocity depend on step size, so [[resampling|resampling]] to 25 ms bins (Figure D3) averages positions and aim errors, sums angular and recoil deltas to preserve total rotation, and holds boolean states.</p>
+<p>Session configuration selects either per-frame sampling (the schema 5 default) or fixed rates of 60, 30 or 20 Hz; human recordings typically span 142 to 165 Hz whereas bot bench runs span 70 to 147 Hz. For example, a bot recorded at 80 Hz and a person recorded at 150 Hz would differ in peak turning speed even when their behaviour is the same. Metrics such as peak angular velocity depend on step size, so [[resampling|resampling]] to 25 ms bins (Figure D3) averages positions and aim errors, sums angular and recoil deltas to preserve total rotation and holds boolean states.</p>
 <p>Two masking rules apply during feature extraction: the first 0.5 s after respawn and the final 0.1 s before death are excluded, and high-rate flick-detector features are evaluated only on recordings at 100 Hz or above.</p>
 </div>
 <figure class="ride" data-ride="data-resample" data-basis="rule" data-title="Many frame rates, one grid" data-do="Change the frame rate of the recording and compare what reaches the index.">
-<figcaption><b>Figure D3.</b> The resampling rule of the index (((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), "Frame-rate fairness") on a made-up turn of the view. Dots are the rows of the recording, bars are the 40 Hz bins that the index reads.</figcaption>
+<figcaption><b>Figure D3</b> shows the resampling rule of the index (((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), "Frame-rate fairness") on a made-up turn of the view. Dots are the rows of the recording, bars are the 40 Hz bins that the index reads.</figcaption>
 </figure>
 </div>
 </section>
@@ -46,12 +46,12 @@
 <h2>Events, flicks, and recoil</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Three specialized CSV files extract discrete combat events, ballistic view flicks, and per-shot recoil compensation.</p>
+<p class="plain">Three specialized CSV files extract discrete combat events, ballistic view flicks and per-shot recoil compensation.</p>
 <p>The 19-column event log records timestamped transitions including <code>TARGET_ACQUIRED</code>, <code>FIRST_SHOT_ON_TARGET</code> (carrying reaction latency), <code>SHOT</code>, <code>HIT</code>, <code>DAMAGE_TAKEN</code>, <code>KILL</code>, <code>DEATH</code>, stance and ADS transitions, <code>JUMP</code>, <code>SLIDE_IN</code>, <code>WEAPON_SWITCH</code>, grenade throws and detonations, and <code>SHIELD_BLOCK</code>.</p>
-<p>An online [[flick|flick]] detector (Figure D4) triggers when angular speed reaches 95 deg/s and closes after speed remains below 35 deg/s for 0.035 s or at 0.75 s elapsed, retaining movements of at least 0.04 s and 5.5 deg while logging duration, angle, peak velocity, time-to-peak fraction, path length, straightness, overshoot, final error, and reaction latency. The recoil file logs one row per shot containing per-shot kick, player pull-down since the prior shot, net drift, lateral weave, aim error, and hit outcome.</p>
+<p>An online [[flick|flick]] detector (Figure D4) triggers when angular speed reaches 95 deg/s and closes after speed remains below 35 deg/s for 0.035 s or at 0.75 s elapsed, retaining movements of at least 0.04 s and 5.5 deg while logging duration, angle, peak velocity, time-to-peak fraction, path length, straightness, overshoot, final error and reaction latency. The recoil file logs one row per shot containing per-shot kick, player pull-down since the prior shot, net drift, lateral weave, aim error and hit outcome.</p>
 </div>
 <figure class="ride" data-ride="data-flick" data-basis="rule" data-title="Make a flick" data-do="Sweep the pointer or a finger quickly across the pad, then try a slow sweep.">
-<figcaption><b>Figure D4.</b> The flick detector of <code>ExperimentTelemetryRecorder.UpdateFlickDetector()</code> with its constants (95 and 35 deg/s, 0.035 s, 0.75 s, 0.04 s, 5.5 deg), run on the movement of the pointer. The pad is 90 deg wide. The rows below it have the columns of <code>Flicks_*.csv</code>.</figcaption>
+<figcaption><b>Figure D4</b> shows the flick detector of <code>ExperimentTelemetryRecorder.UpdateFlickDetector()</code> with its constants (95 and 35 deg/s, 0.035 s, 0.75 s, 0.04 s, 5.5 deg), run on the movement of the pointer. The pad is 90 deg wide and the rows below it have the columns of <code>Flicks_*.csv</code>.</figcaption>
 </figure>
 </div>
 </section>
@@ -75,10 +75,10 @@
 <tr><td>Fields ending in <code>_pct</code></td><td>%</td><td>0 to 100</td></tr>
 <tr><td>Duty fields, <code>aim_blend</code></td><td>share</td><td>0 to 1</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table D1.</b> Units and signs. Source: ((Docs/LOGGING_AND_TELEMETRY.md|LOGGING_AND_TELEMETRY.md)), "Units and sign conventions".</p>
+<p class="cap"><b>Table D1</b> lists units and signs (see ((Docs/LOGGING_AND_TELEMETRY.md|LOGGING_AND_TELEMETRY.md)), "Units and sign conventions").</p>
 </div>
 <figure class="ride" data-ride="data-recoil" data-basis="rule" data-title="Kick and pull-down" data-do="Fire shots and pull the hand down. Watch which column gets which sign.">
-<figcaption><b>Figure D5.</b> The split of view movement into recoil and hand, with the signs of the files. The kick of 0.5 deg per shot is an example value and not the recoil of a gun of the game.</figcaption>
+<figcaption><b>Figure D5</b> shows the split of view movement into recoil and hand, with the signs of the files. The kick of 0.5 deg per shot is an example value and not the recoil of a gun of the game.</figcaption>
 </figure>
 </div>
 </section>
@@ -93,14 +93,14 @@
 <div class="note"><b class="k">What stays local</b><p>The <code>Data/Logs/</code> directory is excluded from the public repository; raw human recordings remain on the developer's machine, while the repository stores code, fitted profiles, and bench records without API keys.</p></div>
 </div>
 <figure class="ride" data-ride="data-volume" data-basis="rule" data-title="How much is one match" data-do="Set the size of the match and the rates.">
-<figcaption><b>Figure D6.</b> Rows per file for one match, from the definitions of the files: one tick row per soldier and sample, one pose sample per soldier at the pose rate. The counts of events, flicks and shots depend on the play and are left out. The size of the pose log uses the measured 1,058 bytes per soldier and sample of <a href="#turing-replay">Figure T5</a>.</figcaption>
+<figcaption><b>Figure D6</b> shows rows per file for one match, from the definitions of the files: one tick row per soldier and sample, one pose sample per soldier at the pose rate. The counts of events, flicks and shots depend on the play and are left out. The size of the pose log uses the measured 1,058 bytes per soldier and sample of <a href="#turing-replay">Figure T5</a>.</figcaption>
 </figure>
 </div>
 </section>
 
 <section class="sec" id="data-tools">
 <h2>Analysis tools</h2>
-<p>Table D2 lists the Python and PowerShell scripts in the repository used to validate schemas, score HLI iterations, inspect pose logs, and fit player profiles.</p>
+<p>Table D2 lists the Python and PowerShell scripts in the repository used to validate schemas, score HLI iterations, inspect pose logs and fit player profiles.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
 <tbody>
@@ -111,7 +111,7 @@
 <tr><td><code>Tools/lr2p/lr2p_read.py</code></td><td>Reads a pose log outside the game, checks every checksum, and compares positions with the tick file</td></tr>
 <tr><td><code>Tools/analyze_tokey_profile.py</code></td><td>Mines one session of the player: plots, a comparison with the bots, and the first fit of bot numbers to the player</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table D2.</b> The main tools. All are Python or PowerShell scripts in the repository and run from its root folder.</p>
+<p class="cap"><b>Table D2</b> lists the main tools. All are Python or PowerShell scripts in the repository and run from its root folder.</p>
 <details class="exact"><summary>Exact details: headers of the smaller files</summary>
 <p><code>Events_*.csv</code> (19): <code>session_id, run_id, match_index, condition_tag, match_time, event_type, actor_id, target_id, pos_x, pos_y, pos_z, yaw, pitch, dist_m, err_deg, damage, zone, weapon, extra</code>.</p>
 <p><code>Flicks_*.csv</code> (20): <code>session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, start_t, end_t, duration_s, start_ang_deg, peak_ang_vel, time_to_peak_frac, path_len_deg, straightness_ratio, overshoot_deg, final_err_deg, reaction_latency_s, is_combat</code>.</p>

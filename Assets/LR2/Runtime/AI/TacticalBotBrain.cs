@@ -611,6 +611,7 @@ namespace LR2.AI
                 PickPatrol(bb);
                 _patrolRepickAt = now + (wideRoam ? 10f : 25f);
             }
+            if (_patrolIsSearch) CurrentReason = "Search spawn";
             intent.hasDestination = true;
             intent.destination = _patrolDest;
             intent.allowSprint = Vector3.Distance(bb.position, _patrolDest) > (wideRoam ? 4.2f : 7.5f);
@@ -693,8 +694,48 @@ namespace LR2.AI
             }
         }
 
+        // B320 (t24, 12-18): in a network match a person may stand still at a spawn behind its walls, where no patrol looks. After
+        // 20 s without contact a bot goes to search the spawn areas, the one it checked longest ago first. Network matches only, so
+        // single player and the HLI benches stay the same.
+        private float _contactAt = -1f;
+        private readonly System.Collections.Generic.Dictionary<LR2.Game.SpawnPoint, float> _searchedAt = new System.Collections.Generic.Dictionary<LR2.Game.SpawnPoint, float>();
+        public const float NetSearchAfter = 20f;
+        private bool _patrolIsSearch;
+
+        private bool TryPickNetSearch(BotBlackboard bb)
+        {
+            if (LR2.Net.NetGame.Instance == null || _bot == null) return false;
+            if (_contactAt < 0f) _contactAt = bb.time;
+            if (bb.target != null) _contactAt = Mathf.Max(_contactAt, bb.time - bb.TimeSinceSeen);
+            if (bb.time - _contactAt < NetSearchAfter) return false;
+            var self = _bot.Combatant;
+            TeamId own = self != null ? self.Team : TeamId.None;
+            LR2.Game.SpawnPoint best = null;
+            float bestScore = float.MinValue;
+            var spawns = LR2.Game.SpawnPoint.All;
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                var sp = spawns[i];
+                if (sp == null) continue;
+                if (own != TeamId.None && sp.team == own) continue;
+                float dist = Vector3.Distance(bb.position, sp.transform.position);
+                if (dist < 8f) continue;
+                float since = _searchedAt.TryGetValue(sp, out float t) ? bb.time - t : 120f;
+                if (since < 45f) continue;
+                float score = Mathf.Min(since, 120f) - dist * 0.15f + Random.value * 12f;
+                if (score > bestScore) { bestScore = score; best = sp; }
+            }
+            if (best == null || !NavMesh.SamplePosition(best.transform.position, out var hit, 3f, NavMesh.AllAreas)) return false;
+            _searchedAt[best] = bb.time;
+            _patrolPoint = null;
+            _patrolDest = hit.position;
+            return true;
+        }
+
         private void PickPatrol(BotBlackboard bb)
         {
+            _patrolIsSearch = false;
+            if (TryPickNetSearch(bb)) { _patrolIsSearch = true; return; }
             var fit = _bot != null ? _bot.ActiveProfile : null;
             bool wideRoam = _bot != null && _bot.Archetype != BotArchetype.DumbRobotic && fit != null && fit.fittedPlaystyle;
             var tacticalPoints = TacticalPoint.All;
@@ -959,7 +1000,7 @@ namespace LR2.AI
                 return intent;
             }
             var pat = Patrol(bb, intent, now, allowWatch: false);
-            CurrentReason = "Dumb: patrol";
+            CurrentReason = _patrolIsSearch ? "Dumb: search spawn" : "Dumb: patrol";
             pat.allowSprint = false;
             return pat;
         }

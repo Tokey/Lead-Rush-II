@@ -5,8 +5,8 @@
 <h2>Bot input model</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">A bot has no direct knowledge of enemy positions and cannot set its view onto a target, so it has to detect an enemy, turn toward it and hold the weapon against the recoil in the same way as a player.</p>
-<p>Table B1 lists the parts of a bot and the source file of each. Every soldier is driven by one set of inputs: a movement direction (the WASD keys), a view movement (the mouse), and buttons for fire, aim, reload, crouch, sprint, jump and grenade. A player fills these inputs with keyboard and mouse, and a bot fills them from code. The body, animation, gun, recoil and bullets that follow these inputs are shared by both. The bot sends its view as small relative movements, as a mouse does, at no more than 720 deg/s, and movements smaller than one mouse count (0.025 deg) are dropped. The recordings of a bot and of a person therefore have the same form, which allows the same measures to be applied to both.</p>
+<p class="plain">A bot has no direct knowledge of enemy positions and cannot set its view onto a target, so it has to detect an enemy, turn toward it and hold the weapon against the recoil in the same way as a player does.</p>
+<p>Table B1 lists the parts of a bot and the source file of each. Every soldier is driven by one set of inputs: a movement direction (the WASD keys), a view movement (the mouse) and buttons for fire, aim, reload, crouch, sprint, jump and grenade. A player fills these inputs with keyboard and mouse, and a bot fills them from code. The body, animation, gun, recoil and bullets that follow these inputs are shared by both. The bot sends its view as small relative movements, as a mouse does, at no more than 720 deg/s, and movements smaller than one mouse count (0.025 deg) are dropped. The recordings of a bot and of a person therefore have the same form, which allows the same measures to be applied to both.</p>
 </div>
 <div class="stack">
 <div class="tablewrap"><table>
@@ -18,7 +18,7 @@
 <tr><td>Profile</td><td>About 200 numbers that set the habits of one bot type</td><td><code>HumanBehaviorProfile.cs</code></td></tr>
 <tr><td>Skill</td><td>Five fixed levels and one adaptive level</td><td><code>BotDifficulty.cs</code>, <code>AdaptiveDifficultyTracker.cs</code></td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table B1.</b> Parts of a bot and their source files. The file and line of every number in this zone are listed in the ((Docs/AI_Collaboration/specs/B210_facts_bots.md|fact sheet of the bots)).</p>
+<p class="cap"><b>Table B1</b> lists parts of a bot and their source files. The file and line of every number in this zone are listed in the ((Docs/AI_Collaboration/specs/B210_facts_bots.md|fact sheet of the bots)).</p>
 </div>
 </div>
 </section>
@@ -32,7 +32,7 @@
 <p>Hearing works through noise events. A shot within its audible radius sets the meter to at least 0.65 and gives the bot a position to look at, blurred by up to 6 m. A bullet that passes close sets the meter to 0.9, and a hit sets it to 1. Bots remember a threat for 12 s and a noise for 10 s. A bot that sees an enemy reports it to its teammates after 0.6 s.</p>
 </div>
 <figure class="ride" data-ride="bots-cone" data-basis="rule" data-title="Detection by sight" data-do="Drag the enemy through the view cone and change what it is doing.">
-<figcaption><b>Figure B1.</b> Detection rule of the standard bots with the constants of the game, seen from above. The ring around the enemy is the detection meter. Source: <code>BotPerception.cs</code>, lines 158 to 235.</figcaption>
+<figcaption><b>Figure B1</b> shows the detection rule of the standard bots with the constants of the game, seen from above. The ring around the enemy is the detection meter (see <code>BotPerception.cs</code>, lines 158 to 235).</figcaption>
 </figure>
 </div>
 </section>
@@ -43,10 +43,10 @@
 <div class="stack">
 <p>Four times per second, the decision layer of a standard bot tests a fixed list of conditions in order of urgency, and the first condition that holds sets the goal. The goals are Idle, Patrol, Investigate, Hunt, Engage, Take Cover, Retreat, Flank, Follow Leader, Hold Position, Move To and Resupply. In this priority ladder, survival comes before orders, orders before the fight, the fight before a noise, and a noise before the objective. When an enemy appears, the decision is made at once and does not wait for the next scheduled test. Figure B2 shows the order of the conditions with their thresholds.</p>
 <p>Several thresholds shape the behaviour in a fight. Below about a quarter of its health, a bot that is hit retreats to cover within 20 m for up to 5.5 s. When its target stays in one place for some seconds, the bot starts a flank, which limits how long a player can camp in one corner. Hidden enemies are hunted by slicing the corner in steps. Bots with broken armour or little ammunition walk to an ammo crate, but only when nobody is shooting at them.</p>
-<p>The dumb bot does not use the ladder. Its four states are shooting at a visible enemy, walking to where an enemy was seen in the last 8 s, walking to the flag, and patrolling. It never takes cover, flanks or sprints. Figure B2 includes the dumb bot as a separate option.</p>
+<p>The dumb bot does not use the ladder. Its four states are shooting at a visible enemy, walking to where an enemy was seen in the last 8 s, walking to the flag and patrolling. It never takes cover, flanks or sprints. Figure B2 includes the dumb bot as a separate option.</p>
 </div>
 <figure class="ride" data-ride="bots-brain" data-basis="rule" data-title="Priority ladder" data-do="Describe a situation with the switches and see which goal wins.">
-<figcaption><b>Figure B2.</b> Order of the decisions in <code>TacticalBotBrain.Think</code>, with its thresholds. The Aim Lab case is omitted, and each condition is reduced to its main test. Source: <code>TacticalBotBrain.cs</code>, lines 90 to 369.</figcaption>
+<figcaption><b>Figure B2</b> shows the order of the decisions in <code>TacticalBotBrain.Think</code>, with its thresholds. The Aim Lab case is omitted, and each condition is reduced to its main test (see <code>TacticalBotBrain.cs</code>, lines 90 to 369).</figcaption>
 </figure>
 </div>
 </section>
@@ -56,11 +56,11 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Human reaction times differ from one trial to the next and form a skewed distribution with a long tail of slow responses, and the bots draw their reaction times from a distribution of the same shape.</p>
-<p>The distribution is a [[log-normal distribution|lognormal]], in which the logarithm of the time follows a normal distribution. The fitted profile uses a centre of {{p.reactMu}} and a spread of {{p.reactSigma}}, which places the median reaction at exp({{p.reactMu}}) = {{p.reactMedian}} s before the skill level is applied. The level multiplies the time by 2.35 for a Recruit, 1.42 for a Regular, 1.10 for a Hardened bot, 1.00 for a Veteran and 0.44 for the God level. A target far from the view centre takes up to 28 % longer, and a bot that expects the enemy is 18 % faster. The result is kept between {{p.reactionFloorSec}} s and 1.08 s. A bot that is already aiming at a corner where the enemy then appears reacts in 22 to 58 ms, which corresponds to the pre-aimed shot of a player.</p>
+<p>The reaction times follow a [[log-normal distribution|lognormal]] distribution, so that the logarithm of the time follows a normal distribution. The fitted profile uses a centre of {{p.reactMu}} and a spread of {{p.reactSigma}}, which places the median reaction at exp({{p.reactMu}}) = {{p.reactMedian}} s before the skill level is applied. The level multiplies the time by 2.35 for a Recruit, 1.42 for a Regular, 1.10 for a Hardened bot, 1.00 for a Veteran and 0.44 for the God level. A target far from the view centre takes up to 28 % longer, and a bot that expects the enemy is 18 % faster. The result is kept between {{p.reactionFloorSec}} s and 1.08 s. A bot that is already aiming at a corner where the enemy then appears reacts in 22 to 58 ms, as a player does with a pre-aimed shot.</p>
 <p>Figure B3 shows the distribution of a fitted bot for the selected skill level, together with the reaction time of the dumb bot. The dumb bot has a fixed reaction time per level of 0.68, 0.46, 0.34, 0.24 and 0.22 s. This fixed time is one of the properties that make its play look mechanical.</p>
 </div>
 <figure class="ride" data-ride="bots-react" data-basis="rule" data-title="Reaction time distribution" data-do="Change the skill level, then test a real reaction against the curve.">
-<figcaption><b>Figure B3.</b> Distribution of the reaction time of a fitted bot, from the profile values and the level factors. The reaction test measures a simple click, while the reaction of a bot also includes noticing an enemy in a scene, so the two are comparable only roughly. Source: <code>BotController.cs</code>, lines 1440 to 1474, and the shipped profile.</figcaption>
+<figcaption><b>Figure B3</b> shows the distribution of the reaction time of a fitted bot, from the profile values and the level factors. The reaction test measures a simple click, while the reaction of a bot also includes noticing an enemy in a scene, so the two are comparable only roughly (see <code>BotController.cs</code>, lines 1440 to 1474 and the shipped profile).</figcaption>
 </figure>
 </div>
 </section>
@@ -74,7 +74,7 @@
 <p>The end point of a flick scatters along the direction of the movement, more for long flicks and under stress. Most flicks are followed by a small corrective movement, and some by a second one. Turns of more than 112 deg are split into two swipes with a short pause, as when a mouse is lifted. A bot may also start to fire while a flick is still under way, as practised players do. The chance of such a pre-fire rises with the level, from 0 for a Recruit to 52 % at the God level, and a fitted bot uses the rate measured from the player.</p>
 </div>
 <figure class="ride" data-ride="bots-flick" data-basis="rule" data-title="Flick duration and speed profile" data-do="Set the turn and the target, compare the two bots, then flick at the targets by hand.">
-<figcaption><b>Figure B4.</b> Speed of the view during one flick of the fitted bot (bell curve) and of the dumb bot (flat line) for the same turn. A hand test below the plot times real clicks against the same law. Source: <code>BotController.cs</code>, lines 1807 to 1995, and the shipped profile.</figcaption>
+<figcaption><b>Figure B4</b> shows the speed of the view during one flick of the fitted bot (bell curve) and of the dumb bot (flat line) for the same turn. A hand test below the plot times real clicks against the same law (see <code>BotController.cs</code>, lines 1807 to 1995 and the shipped profile).</figcaption>
 </figure>
 </div>
 </section>
@@ -83,11 +83,11 @@
 <h2>Target tracking</h2>
 <div class="cols">
 <div class="stack">
-<p>Between flicks, the bot follows the speed of its target through a filter with a lag of {{p.trackingLagSec}} s and re-plans its aim at intervals instead of in every frame. While the aim is within {{p.stillDeadzoneDeg}} deg of the target, the bot outputs no movement at all for a short hold, which reproduces the "still hands" found in the player's recordings. Small corrective impulses and a broadband tremor of a few hundredths of a degree are added on top.</p>
-<p>The largest known defect of the fitted bots was in this component. A target that strafed at close range moved across the view faster than the tracking could follow. The aim fell behind until the error reached the fixed flick threshold of 5.2 deg, a flick of about 5 deg closed the gap, the hand stopped for two or three frames, and the cycle began again. The view of the bot therefore moved in steps, which the view of the player does not show. Figure B5 reproduces this mechanism in a simplified model. The fix of 12-14 (part of candidate P) raises the threshold with the speed of the target, by {{p.flickTrigPerDegS}} s times the tracking rate, and lets the pursuit continue after a flick. In the bench the staircase disappeared, and the tracking measure fell from 1.32 to 0.76, with the player at 0.56.</p>
+<p>Between flicks, the bot follows the speed of the target through a filter with a lag of {{p.trackingLagSec}} s and re-plans the aim at intervals instead of in every frame. While the aim is within {{p.stillDeadzoneDeg}} deg of the target, the bot outputs no movement at all for a short hold, which reproduces the "still hands" that were found in the player's recordings. Small corrective impulses and a broadband tremor of a few hundredths of a degree are added on top.</p>
+<p>The largest known defect of the fitted bots was in this component. A target that strafed at close range moved across the view faster than the tracking could follow. The aim fell behind until the error reached the fixed flick threshold of 5.2 deg. A flick of about 5 deg then closed the gap, the hand stopped for two or three frames and the cycle began again. The view of the bot therefore moved in steps, a pattern that is absent from the view of the player. Figure B5 reproduces this mechanism in a simplified model. The fix of 12-14 (part of candidate P) raises the threshold with the speed of the target, by {{p.flickTrigPerDegS}} s times the tracking rate, and lets the pursuit continue after a flick. In the bench the staircase disappeared, while the tracking measure fell from 1.32 to 0.76, with the player at 0.56.</p>
 </div>
 <figure class="ride" data-ride="bots-track" data-basis="toy" data-title="Staircase in the aim trace" data-do="Switch the fix on and off, and change the speed of the target.">
-<figcaption><b>Figure B5.</b> A simplified model of pursuit with a flick threshold, using the thresholds of the game. The upper trace is the direction of the target and of the aim, the lower trace the aim error. The model illustrates the mechanism and is not a recording. Source: ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section on v3i56 to v3i76.</figcaption>
+<figcaption><b>Figure B5</b> shows a simplified model of pursuit with a flick threshold, using the thresholds of the game. The upper trace is the direction of the target and of the aim, the lower trace the aim error. The model illustrates the mechanism and is not a recording (see ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section on v3i56 to v3i76).</figcaption>
 </figure>
 </div>
 </section>
@@ -99,7 +99,7 @@
 <p>The bots take the same recoil as the player, and their compensation has three properties of human recoil control. It starts {{p.recoilLagSec}} s after the first shot of a burst, give or take a quarter of that delay. It is open loop, in that the bot pulls down by an expected amount ({{p.recoilCompGain}} times the expected climb when aiming, {{p.recoilCompGainHip}} from the hip, scaled by skill) and does not observe where the bullets go. Its strength drifts between 85 % and 115 %, with a slow weave to the left and right. The first bullets of a spray therefore climb before the pull sets in, as they do for a person. The Research bot pulls only {{x.research.recoilCompGain}} of the climb and loses the target sooner. Figure B6 shows the height of the aim over one burst for these settings.</p>
 </div>
 <figure class="ride" data-ride="bots-recoil" data-basis="toy" data-title="Recoil compensation over one burst" data-do="Change the delay and the strength of the pull, and fire again.">
-<figcaption><b>Figure B6.</b> Height of the aim over one burst of 12 shots at 600 rounds per minute. The delay and the strength are those of the shipped profile. The climb per shot is an illustrative 0.5 deg, not a measured value of a gun. Source: <code>BotController.cs</code>, lines 2152 to 2162.</figcaption>
+<figcaption><b>Figure B6</b> shows the height of the aim over one burst of 12 shots at 600 rounds per minute. The delay and the strength are those of the shipped profile. The climb per shot is an illustrative 0.5 deg, not a measured value of a gun (see <code>BotController.cs</code>, lines 2152 to 2162).</figcaption>
 </figure>
 </div>
 </section>
@@ -112,7 +112,7 @@
 <p>In a fight, the fitted bots copy further habits of the player. They release the forward key while strafing, step back only rarely and never into a wall, and brake before shooting at long range (in 3 % of cases close up and 38 % far away). Sprinting needs the forward key, as in the game. Crouching is rare, because the player almost never crouches. A bot that makes no progress for 1.1 s hops, and after 2.4 s it plans a new path.</p>
 </div>
 <figure class="ride" data-ride="bots-keys" data-basis="rule" data-title="Key selection by direction" data-do="Drag the arrow around the bot and watch the keys.">
-<figcaption><b>Figure B7.</b> The wanted direction (arrow) and the keys the bot holds, with the hysteresis of the shipped profile. Source: <code>BotController.cs</code>, lines 3371 to 3399.</figcaption>
+<figcaption><b>Figure B7</b> shows the wanted direction (arrow) and the keys the bot holds, with the hysteresis of the shipped profile (see <code>BotController.cs</code>, lines 3371 to 3399).</figcaption>
 </figure>
 </div>
 </section>
@@ -121,7 +121,7 @@
 <h2>Bot types</h2>
 <p>The lobby offers three bot types, HUMAN, DUMB and LLM, and the HUMAN type has three styles. The LLM bots add a language model on top of the HUMAN decision layer and are described in <a href="#llm">their own zone</a>. Figure B8 compares the settings of the four rule-based bots, and the cards below it summarize each of them.</p>
 <figure class="ride" data-ride="bots-types" data-basis="data" data-title="Settings of the rule-based bots" data-do="Pick a row to see what the number means, and switch the two bots that are compared.">
-<figcaption><b>Figure B8.</b> Settings of the four rule-based bots. RESEARCH and PRO STYLE are fixed in the code, TOKEY FIT is the shipped profile file, and the dumb bot uses constants per level (Veteran level shown). Sources: <code>HumanBehaviorProfile.cs</code>, lines 548 to 638, <code>BotController.cs</code>, and <code>Data/Profiles/human_behavior_fit.json</code>.</figcaption>
+<figcaption><b>Figure B8</b> shows settings of the four rule-based bots. RESEARCH and PRO STYLE are fixed in the code, TOKEY FIT is the shipped profile file, and the dumb bot uses constants per level (Veteran level shown) (see <code>HumanBehaviorProfile.cs</code>, lines 548 to 638, <code>BotController.cs</code>, and <code>Data/Profiles/human_behavior_fit.json</code>).</figcaption>
 </figure>
 <div class="cards">
 <div class="card"><span class="tag">HUMAN · RESEARCH</span><h4>Model from published research</h4><p>This bot is built from published research on aiming and reaction and uses no data of any particular person. Its name in the code is <code>HumanLike</code>, and it is the control in every HLI bench.</p></div>
@@ -145,13 +145,13 @@
 <tr><td>Veteran</td><td class="r">0.19 to 0.30</td><td class="r">2.5 / 0.32</td><td class="r">28 %</td><td class="r">1.90</td></tr>
 <tr><td>God</td><td class="r">0.155 to 0.215</td><td class="r">1.6 / 0.18</td><td class="r">34 %</td><td class="r">2.35</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table B2.</b> The five fixed levels of the standard bots. The fitted bots take their reaction and aim from the profile and use the level as a scale factor. Source: <code>LR2ContentBuilder.cs</code>, lines 2977 to 2981, and the assets <code>BotDifficulty_*.asset</code>.</p>
+<p class="cap"><b>Table B2</b> lists the five fixed levels of the standard bots. The fitted bots take their reaction and aim from the profile and use the level as a scale factor (see <code>LR2ContentBuilder.cs</code>, lines 2977 to 2981 and the assets <code>BotDifficulty_*.asset</code>).</p>
 <h3>Adaptive level</h3>
 <p class="plain">The sixth setting, ADAPTIVE, changes the level during a match so that the bots neither overwhelm the player nor are overwhelmed.</p>
 <p>The adaptive level is a number from 0 (Recruit) to 4 (God) and starts at 2. Every 1.25 s it drifts toward a target computed from the player's kills per death, the lead in kills, the damage dealt and taken in the last 20 s, and the accuracy of the last 30 shots. Events change it at once, with a kill by the player raising it by 0.18 or more and a death lowering it by 0.15 or more. Figure B9 shows these event steps. The bots also respond to the style of the player, holding angles against a player who rushes and flanking sooner against a player who camps.</p>
 </div>
 <figure class="ride" data-ride="bots-adaptive" data-basis="rule" data-title="Event steps of the adaptive level" data-do="Play a match in buttons: kill, die, land a headshot, and watch the level follow.">
-<figcaption><b>Figure B9.</b> The event steps of the adaptive level in a match with a player, with the step sizes of the game. The slow drift every 1.25 s is left out. Source: <code>AdaptiveDifficultyTracker.cs</code>, lines 370 to 483.</figcaption>
+<figcaption><b>Figure B9</b> shows the event steps of the adaptive level in a match with a player, with the step sizes of the game. The slow drift every 1.25 s is left out (see <code>AdaptiveDifficultyTracker.cs</code>, lines 370 to 483).</figcaption>
 </figure>
 </div>
 </section>
@@ -166,7 +166,7 @@
 </div>
 <div class="stack">
 <figure class="ride" data-ride="bots-habits" data-basis="data" data-title="Habits by event" data-do="Pick a habit and compare the player, the old profile and candidate P.">
-<figcaption><b>Figure B10.</b> Seven habits of the player that the profile of <code>v3i27</code> missed, and the two benches of candidate P (<code>v3i74</code>, <code>v3i76</code>). Each row has its own scale. Source: ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), "Measures by event".</figcaption>
+<figcaption><b>Figure B10</b> shows seven habits of the player that the profile of <code>v3i27</code> missed, and the two benches of candidate P (<code>v3i74</code>, <code>v3i76</code>). Each row has its own scale (see ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), "Measures by event").</figcaption>
 </figure>
 </div>
 </div>
@@ -181,18 +181,18 @@
 <tr><td>Throws per minute in the first second after the enemy leaves view</td><td class="r">7.14</td><td class="r">3.00 to 3.05</td><td class="r">6.07 and 9.32</td></tr>
 <tr><td>Share of throws followed by a second throw within 1.5 s</td><td class="r">0.39</td><td class="r">0.00</td><td class="r">0.12 and 0.18</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table B3.</b> Habits by event. The player throws grenades right after a burst and when the enemy disappears, and rarely in the middle of a firefight, while the bots with the old profile threw more often during a firefight and less often after it.</p>
+<p class="cap"><b>Table B3</b> lists habits by event. The player throws grenades right after a burst and when the enemy disappears, and rarely in the middle of a firefight, while the bots with the old profile threw more often during a firefight and less often after it.</p>
 <div class="cols">
 <figure class="ride" data-ride="bots-grenade" data-basis="rule" data-title="Grenade rate by state of the fight" data-do="Choose the state of the fight and the skill level.">
-<figcaption><b>Figure B11.</b> Grenade rate of a fitted bot by state of the fight: the base rate of the profile, the level factor and the state factors of candidate P. The player's measured rates are shown where Table B3 has them. Source: <code>TacticalBotBrain.cs</code>, lines 488 to 533, and the shipped profile.</figcaption>
+<figcaption><b>Figure B11</b> shows the grenade rate of a fitted bot by state of the fight: the base rate of the profile, the level factor and the state factors of candidate P. The player's measured rates are shown where Table B3 has them (see <code>TacticalBotBrain.cs</code>, lines 488 to 533 and the shipped profile).</figcaption>
 </figure>
 <div class="stack">
-<p>A bot throws a grenade only when the target is 5.2 to 40 m away and hidden for a moment or standing still at range, and only when the bot is not at low health under fire. Within these limits the profile sets the rate. The spawn pause is the simplest of the new habits. After a respawn with no enemy in view, the bot keeps its view still for about {{p.spawnLookDelayMean}} s and its feet still for about {{p.spawnMoveAfterLookMean}} s longer, as a player does who first has to find out where the respawn has placed the soldier. An enemy in view or a hit ends the pause at once.</p>
+<p>A bot throws a grenade only when the target is 5.2 to 40 m away and hidden for a moment or standing still at range, and only when the bot is not at low health under fire. The profile sets the rate within these limits. The spawn pause is the simplest of the new habits. After a respawn with no enemy in view, the bot keeps its view still for about {{p.spawnLookDelayMean}} s and its feet still for about {{p.spawnMoveAfterLookMean}} s longer, as a player does who first has to find out where the respawn has placed the soldier. An enemy in view or a hit ends the pause at once.</p>
 <div class="note"><b class="k">Result so far</b><p>Candidate P matches the habits of Table B3 and removes the staircase. Its two benches scored {{hli.pool.P.mean}} on average, against {{hli.pool.base.mean}} for five benches of the old profile. This difference lies inside the spread of single runs and is therefore not yet an improvement of the index (<a href="#hli-noise">how much one run can be trusted</a>).</p></div>
 </div>
 </div>
 <figure class="ride" data-ride="bots-knobs" data-basis="data" data-title="Profile entries" data-do="Search the profile, or show only what candidate P changed.">
-<figcaption><b>Figure B12.</b> All numeric entries of the shipped profile, with the value of the earlier profile <code>v3i27</code> where it differs. Source: <code>Data/Profiles/human_behavior_fit.json</code> and <code>human_behavior_fit_v3i27.json</code>, read when this page was built.</figcaption>
+<figcaption><b>Figure B12</b> shows all numeric entries of the shipped profile, with the value of the earlier profile <code>v3i27</code> where it differs (see <code>Data/Profiles/human_behavior_fit.json</code> and <code>human_behavior_fit_v3i27.json</code>, read when this page was built).</figcaption>
 </figure>
 </section>
 
@@ -200,7 +200,7 @@
 <h2>Debug view</h2>
 <div class="cols">
 <div class="stack">
-<p>In a match of bots against bots, F3 opens a debug view, and the capture below shows it while one bot is followed. For the followed bot or for all bots, the view shows the current goal and the reason for it, the timers, the planned path, the view cone, the lines of sight and the aim error. At the bottom it shows 15 keycaps with the keys the bot is pressing and a bar with its view movement. For an LLM bot, a side panel shows the text sent to the language model and the answer. When switched off, the view used 0 bytes of memory and 0.000 ms per frame in the audit. The view through the eyes of a bot (V in spectator view) uses the same camera as the player's own view, with the same gun pose, recoil and shake.</p>
+<p>In a match of bots against bots, F3 opens a debug view, and the capture below shows it while one bot is followed. For the followed bot or for all bots, the view shows the current goal and the reason for it, the timers, the planned path, the view cone, the lines of sight and the aim error. At the bottom, the view shows 15 keycaps that mark the keys the bot is pressing, together with a bar for its view movement. For an LLM bot, a side panel shows the text sent to the language model and the answer. When switched off, the view used 0 bytes of memory and 0.000 ms per frame in the audit. The view through the eyes of a bot (V in spectator view) uses the same camera as the player's own view, with the same gun pose, recoil and shake.</p>
 </div>
 <figure class="figimg"><img data-img="Docs/Media/bot_hud_followed.png" data-w="640" alt="The bot debug view while following one bot: goal, timers, view cone, sightlines and the keys the bot presses" loading="lazy">
 <figcaption class="cap">The debug view following one bot (capture from 2026-11-29). Source: ((Docs/TOOLING.md|TOOLING.md)), "Bot debug HUD".</figcaption></figure>

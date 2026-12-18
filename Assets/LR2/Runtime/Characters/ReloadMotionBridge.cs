@@ -169,7 +169,9 @@ namespace LR2.Characters
                 _hasHeld = false;
             }
             bool reloading = gun != null && gun.IsReloading && gun.ReloadClip != null && gun.ReloadClip.clip != null;
-            _gunWeight = Mathf.MoveTowards(_gunWeight, reloading ? 1f : 0f, Time.deltaTime / (reloading ? 0.18f : Mathf.Max(0.05f, FadeOutSeconds)));
+            // B217: after a reload the gun and hands settle over the same time as the arms' layer (the firearm says how long)
+            float settle = gun != null && gun.ReloadSettleSeconds > 0f ? gun.ReloadSettleSeconds : FadeOutSeconds;
+            _gunWeight = Mathf.MoveTowards(_gunWeight, reloading ? 1f : 0f, Time.deltaTime / (reloading ? 0.18f : Mathf.Max(0.05f, settle)));
             if (!reloading && !_hasHeld) _gunWeight = 0f; // nothing sampled yet: nothing to ease out
             LastGunAngle = 0f;
             LastGunOffset = 0f;

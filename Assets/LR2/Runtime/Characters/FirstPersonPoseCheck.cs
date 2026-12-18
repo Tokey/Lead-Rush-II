@@ -290,6 +290,17 @@ namespace LR2.Characters
                     if (smp.y > maxDeg) { maxDeg = smp.y; tDeg = smp.x - tEnd; }
                     if (smp.z > maxCm) { maxCm = smp.z; tCm = smp.x - tEnd; }
                 }
+                // B217: every sample around the end, for curves (time from the end in s, degrees and cm this frame)
+                try
+                {
+                    var csv = new System.Text.StringBuilder("t,deg,cm\n");
+                    var ci = System.Globalization.CultureInfo.InvariantCulture;
+                    foreach (var smp in jumpLog)
+                        if (smp.x >= tEnd - 0.4f)
+                            csv.Append((smp.x - tEnd).ToString("0.0000", ci)).Append(',').Append(smp.y.ToString("0.000", ci)).Append(',').Append(smp.z.ToString("0.000", ci)).Append('\n');
+                    File.WriteAllText(Path.Combine(_outDir, "reload_end_" + label.Replace(' ', '_') + ".csv"), csv.ToString());
+                }
+                catch (Exception e) { Note("reload end csv not written: " + e.Message); }
                 degs.Sort();
                 float med = degs.Count > 0 ? degs[degs.Count / 2] : 0f;
                 Note($"RELOAD-END-JUMP [{label}] maxRot={maxDeg:0.00} deg/frame at {tDeg:+0.00;-0.00}s maxMove={maxCm:0.00} cm/frame at {tCm:+0.00;-0.00}s " +

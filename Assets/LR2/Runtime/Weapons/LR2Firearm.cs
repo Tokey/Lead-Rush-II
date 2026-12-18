@@ -43,7 +43,17 @@ namespace LR2.Weapons
         [SerializeField] private bool chamberedRoundBonus = true;
         private FPSAnimationAsset _reloadRuntime, _tacticalRuntime;
         // Cut tactical reload shortly after mag-in so the empty-reload twist toward bolt catch/charging handle never plays.
-        private const float TacticalSpeedUp = 1.22f, TacticalBlendOut = 0.16f, EmptyBlendOut = 0.18f;
+        // B217 (user 12-13 16:57: tactical reload janky): the arms' layer (Kinemation, linear), the gun and hands of
+        // ReloadMotionBridge (its own fade, smoothstep), the gun's own animator and the camera's reload motion all settle over the
+        // same TacticalBlendOut. Before, the arms were back in 0.16 s, the gun and hands took 0.35 s from a frozen sample, the gun's
+        // animator snapped to its rest pose and the bolt let go on the frame of the cut, and the camera went on with the bolt pull.
+        private const float TacticalSpeedUp = 1.22f, TacticalBlendOut = 0.24f, EmptyBlendOut = 0.18f, InterruptBlendOut = 0.3f;
+        /// <summary>B217: seconds the gun and hands take to settle after this reload stopped (read by ReloadMotionBridge).</summary>
+        public float ReloadSettleSeconds { get; private set; } = 0.35f;
+        private float _pendingEmptyAt = -1f;            // B217: when the frozen gun animator goes back to its rest pose
+        private FPSCameraAnimation _cameraSettle;      // B217: a still camera motion the reload's camera motion blends into
+        // B217: -lr2LinearReloadEnd keeps Kinemation's linear fade at the end of a tactical or interrupted reload (for A/B checks)
+        private static readonly bool s_linearReloadEnd = LR2.Core.LR2RunFlags.HasFlag("-lr2LinearReloadEnd");
         private float _activeReloadRate = 1f;
         [SerializeField] private FPSCameraAnimation cameraReloadAnimation;
         [SerializeField] private FPSAnimationAsset grenadeClip;
@@ -2292,6 +2302,7 @@ namespace LR2.Weapons
 
         private void Shoot()
         {
+            if (_pendingEmptyAt > 0f) ResetWeaponAnimatorToRest("weapon animator bound (shot while settling)");
             EnsureHeatFX();
             if (Time.time - _lastHeatShotTime > HeatPause)
                 _consecutiveHeatShots = 0;
@@ -2703,6 +2714,7 @@ namespace LR2.Weapons
             if (_adsCameraShakeRuntime != null) Destroy(_adsCameraShakeRuntime);
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
+            if (_cameraSettle != null) Destroy(_cameraSettle);
         }
 
         /// <summary>Early reflections delegated to LR2GunAudio (private audio PRNG, listener range cap).</summary>
@@ -2753,6 +2765,8 @@ namespace LR2.Weapons
             _reloadEndAt = tacticalNow ? tacEnd : emptyEnd;
             _reloadStart = Time.time;
             IsReloading = true;
+            ReloadSettleSeconds = ReloadMotionBridge.FadeOutSeconds;
+            _pendingEmptyAt = -1f;
             _magOutPlayed = _magInPlayed = _boltPlayed = false;
             PrepareReloadCue(0, cues != null ? cues.magOut : null, cues != null ? cues.magOutAt : 1f, false);
             PrepareReloadCue(1, cues != null ? cues.magIn : null, cues != null ? cues.magInAt : 1f, true);
@@ -2795,8 +2809,47 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
-            if (IsReloading && tacticalReload && !_reloadEmpty && _tacticalBolt != null)
+            bool settling = _pendingEmptyAt > 0f;
+            if ((IsReloading || settling) && tacticalReload && !_reloadEmpty && _tacticalBolt != null)
                 _tacticalBolt.localPosition = _tacticalBoltClosedPos;
+            if (settling && Time.time >= _pendingEmptyAt) ResetWeaponAnimatorToRest("weapon animator bound (tactical settle end)");
+        }
+
+        /// <summary>B217: the reload clip of the arms fades with a smoothstep over <paramref name="seconds"/> of game time, the clip held.</summary>
+        private void StopReloadClip(float seconds)
+        {
+            if (_playables == null) return;
+            if (!s_linearReloadEnd && _playables is LR2.Characters.LR2PlayablesController eased) eased.StopAnimationEased(seconds);
+            else _playables.StopAnimation(seconds);
+        }
+
+        private void ResetWeaponAnimatorToRest(string why)
+        {
+            _pendingEmptyAt = -1f;
+            if (_weaponAnimator == null) return;
+            LR2.Core.LR2HitchLog.Mark(why);
+            _weaponAnimator.speed = 1f;
+            _weaponAnimator.Rebind();
+            _weaponAnimator.Play("Empty", 0, 0f);
+            _weaponAnimator.Update(0f);
+        }
+
+        /// <summary>B217: the camera's reload motion blends to still over <paramref name="seconds"/> instead of playing on.</summary>
+        private void SettleCameraReload(float seconds)
+        {
+            if (_cameraController == null || cameraReloadAnimation == null) return;
+            if (_cameraSettle == null)
+            {
+                _cameraSettle = ScriptableObject.CreateInstance<FPSCameraAnimation>();
+                _cameraSettle.hideFlags = HideFlags.DontSave;
+                _cameraSettle.name = "B217 camera settle";
+                _cameraSettle.scale = 0f;
+            }
+            var bt = _cameraSettle.blendTime;
+            bt.blendInTime = Mathf.Max(0.05f, seconds);
+            bt.rateScale = 1f;
+            _cameraSettle.blendTime = bt;
+            _cameraController.PlayCameraAnimation(_cameraSettle);
         }
 
         private static Transform FindActiveWeaponPart(Transform root, string targetName)
@@ -2900,10 +2953,19 @@ namespace LR2.Weapons
             if (earlyExit)
             {
                 // Cut before the robot's recovery gun rotation at the tail of the clip and smoothly blend back to ready (B136k).
-                if (_playables != null) _playables.StopAnimation(tactical ? TacticalBlendOut : EmptyBlendOut);
-                if (_weaponAnimator != null) { LR2.Core.LR2HitchLog.Mark("weapon animator bound (reload end)"); _weaponAnimator.Rebind(); _weaponAnimator.Play("Empty", 0, 0f); _weaponAnimator.Update(0f); }
+                if (tactical) StopReloadClip(TacticalBlendOut);
+                else if (_playables != null) _playables.StopAnimation(EmptyBlendOut);
+                if (tactical)
+                {
+                    // B217: the gun's parts hold where the clip put them (magazine seated, bolt pinned closed) while arms, gun and
+                    // camera settle together; then the animator goes back to its rest pose, which looks the same.
+                    ReloadSettleSeconds = TacticalBlendOut;
+                    if (_weaponAnimator != null) { _weaponAnimator.speed = 0f; _pendingEmptyAt = Time.time + TacticalBlendOut; }
+                    SettleCameraReload(TacticalBlendOut);
+                }
+                else ResetWeaponAnimatorToRest("weapon animator bound (reload end)");
             }
-            if (_weaponAnimator != null) _weaponAnimator.speed = 1f;
+            else if (_weaponAnimator != null) _weaponAnimator.speed = 1f;
             AmmoChanged?.Invoke();
             ReloadFinished?.Invoke();
         }
@@ -2924,14 +2986,10 @@ namespace LR2.Weapons
                 ReserveAmmo -= take;
             }
             IsReloading = false;
-            if (_playables != null) _playables.StopAnimation(0.3f);
-            if (_weaponAnimator != null)
-            {
-                _weaponAnimator.speed = 1f;
-                _weaponAnimator.Rebind();
-                _weaponAnimator.Play("Empty", 0, 0f);
-                _weaponAnimator.Update(0f);
-            }
+            StopReloadClip(InterruptBlendOut);
+            ReloadSettleSeconds = InterruptBlendOut;
+            SettleCameraReload(InterruptBlendOut);
+            ResetWeaponAnimatorToRest("weapon animator bound (reload interrupted)");
             if (seated)
             {
                 AmmoChanged?.Invoke();
@@ -2963,8 +3021,9 @@ namespace LR2.Weapons
             if (_sightPivotLink != null) { _sightPivotLink.kickOn = false; _sightPivotLink.kickTurnWorld = Quaternion.identity; }
             // B59a: Always release ADS on cancel/death/unequip so rebuilt playables never stay locked in ADS.
             OnAimReleased();
-            bool wasReloading = IsReloading;
+            bool wasReloading = IsReloading || _pendingEmptyAt > 0f;
             IsReloading = false;
+            _pendingEmptyAt = -1f;
             if (wasReloading && _weaponAnimator != null)
             {
                 _weaponAnimator.speed = 1f;

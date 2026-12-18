@@ -135,7 +135,10 @@ namespace LR2.AI
             foreach (var kv in _threats)
             {
                 var r = kv.Value;
-                if (kv.Key == null || !kv.Key.IsAlive || now - r.LastInfoTime > MemorySeconds && !r.visible)
+                // B320 12-18: a record that only sight has filled has no seen or heard time yet (-999), so the memory rule
+                // dropped it in the tick it was made and the meter could never fill over several ticks. Live play and
+                // network matches keep it while the meter is above zero (it drains at 0.5 per second without sight).
+                if (kv.Key == null || !kv.Key.IsAlive || now - r.LastInfoTime > MemorySeconds && !r.visible && !(r.detection > 0f && KeepsFillingMeter()))
                     _toRemove.Add(kv.Key);
                 else if (r.aware) KnownEnemyCount++;
             }
@@ -144,6 +147,9 @@ namespace LR2.AI
             BestThreat = PickBest(now);
             if (HasNoise && now - NoiseTime > 10f) HasNoise = false;
         }
+
+        /// <summary>Off in automated runs (bench maps stay as they were) unless a network match is running.</summary>
+        private static bool KeepsFillingMeter() => !LR2RunFlags.IsAutomatedRun || LR2.Net.NetGame.Instance != null;
 
         private ThreatRecord Get(Combatant c)
         {

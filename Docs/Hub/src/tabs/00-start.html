@@ -1,11 +1,11 @@
 <!--tab id="start" nav="Start" title="Lead Rush II explained" kicker="the park map"-->
-<p class="lead">Lead Rush II is a first-person shooter built in Unity 6, developed primarily by AI coding agents, and structured around an empirical test of whether a computer-controlled soldier can reproduce the play of one human subject. This document covers the game mechanics, bot control models, statistical evaluation, and development process.</p>
+<p class="lead">Lead Rush II is a first-person shooter built in Unity 6, developed primarily by AI coding agents, and structured around an empirical test of whether a computer-controlled soldier can reproduce the play of one human subject. This document covers the game mechanics, bot control models, statistical evaluation and development process.</p>
 
 <section class="sec" id="start-what">
 <h2>Project overview</h2>
 <div class="cards">
 <div class="card"><span class="tag">The game</span><h4>A shooter built from code</h4>
-<p>The Unity 6 build includes 5 modes, 5 maps, 5 firearms, a full-body soldier viewed in first person, and body-camera post-processing. Builder scripts generate the maps, soldiers, menus, and audio from source files in the repository.</p>
+<p>The Unity 6 build includes 5 modes, 5 maps, 5 firearms, a full-body soldier viewed in first person and body-camera post-processing. Builder scripts generate the maps, soldiers, menus, and audio from source files in the repository.</p>
 <p><a href="#game">Game</a> · <a href="#maps">Maps and visuals</a></p></div>
 <div class="card"><span class="tag">The research</span><h4>Bots that play like one person</h4>
 <p>Matches played by the developer are recorded and used to fit a behavioural profile for the bots. The Human-Likeness Index scores how closely bot recordings match those of the player, alongside a blind viewing test for human judges.</p>
@@ -27,9 +27,9 @@
 
 <section class="sec" id="start-loop">
 <h2>Research loop</h2>
-<p>Development of the fitted bots follows an iterative cycle of recording human play, extracting parameters, running bot matches, and scoring the output. Figure S1 diagrams one round of this cycle, which has been executed {{hli.n}} times under the current index.</p>
+<p>Development of the fitted bots follows an iterative cycle of recording human play, extracting parameters, running bot matches and scoring the output. Figure S1 diagrams one round of this cycle, which has been executed {{hli.n}} times under the current index.</p>
 <figure class="ride" data-ride="start-loop" data-basis="toy" data-title="The research loop" data-do="Press each station, or let the token travel, and follow one round of the loop.">
-<figcaption><b>Figure S1.</b> One round of the research loop. Each station is explained in its own zone. The side track is the blind viewing test, which checks the index against a human judge.</figcaption>
+<figcaption><b>Figure S1</b> shows one round of the research loop. Each station is explained in its own zone. The side track is the blind viewing test, which checks the index against a human judge.</figcaption>
 </figure>
 </section>
 
@@ -69,11 +69,11 @@
 <ol class="steps">
 <li><div><b>Open the project</b> in Unity 6000.5.0f1 with HDRP version 17.5.</div></li>
 <li><div><b>Import third-party assets.</b> Paid Asset Store packages are excluded from redistribution and are listed with their target folders in ((THIRD_PARTY_ASSETS.md|THIRD_PARTY_ASSETS.md)).</div></li>
-<li><div><b>Run LR2 &gt; Build Everything.</b> The builder scripts generate textures, weapons, soldiers, menus, navigation meshes, minimaps, and all scenes.</div></li>
+<li><div><b>Run LR2 &gt; Build Everything.</b> The builder scripts generate textures, weapons, soldiers, menus, navigation meshes, minimaps and all scenes.</div></li>
 <li><div><b>Open the main menu scene</b> (<code>Assets/LR2/Scenes/LR2_MainMenu.unity</code>) and enter Play mode.</div></li>
 </ol>
 <p>Excluded commercial packages comprise the Kinemation animation framework, environment packs from Leartes Studios and ScansFactory, a menu element pack, and a private sound effects library. The repository includes two open fonts (Saira Stencil One and Barlow Condensed) and four CC0 sky panoramas from Poly Haven, while recorded player matches remain local to the developer machine.</p>
-<p>Play builds use a four-part version string such as <code>12.12.26.6</code>, encoding month, day, year, and daily build number. Table S1 lists the primary reference documents in the repository, and Figure S2 shows the top-level directory layout.</p>
+<p>Play builds use a four-part version string such as <code>12.12.26.6</code>, encoding month, day, year and daily build number. Table S1 lists the primary reference documents in the repository, and Figure S2 shows the top-level directory layout.</p>
 <div class="tablewrap"><table style="min-width:480px">
 <thead><tr><th>Question</th><th>Document</th></tr></thead>
 <tbody>
@@ -93,10 +93,10 @@
 <tr><td>Presentation slides and appendix data</td><td>((Docs/Presentation/README.md|Presentation/README.md)), with the deck as ((Docs/Presentation/index.html|a web page)) and the numbers behind it in ((Docs/Presentation/APPENDIX_DATA.md|APPENDIX_DATA.md)). The slides are from 12-02 and quote the older index, version 2.</td></tr>
 <tr><td>Published pages and artifacts</td><td>((Docs/AI_Collaboration/ARTIFACTS.md|ARTIFACTS.md))</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table S1.</b> Primary repository documents indexed by the page guide.</p>
+<p class="cap"><b>Table S1</b> lists the primary repository documents indexed by the page guide.</p>
 </div>
 <figure class="ride" data-ride="start-repo" data-basis="rule" data-title="A map of the repository" data-do="Press a folder to see what it holds and which zone explains it.">
-<figcaption><b>Figure S2.</b> The main folders and files of the repository as they are on the day of this build.</figcaption>
+<figcaption><b>Figure S2</b> shows the main folders and files of the repository as they are on the day of this build.</figcaption>
 </figure>
 </div>
 </section>

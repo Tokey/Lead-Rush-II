@@ -1,5 +1,5 @@
 <!--tab id="turing" nav="Turing test" title="Turing test and replays" kicker="the human judge"-->
-<p class="lead">Alongside statistical scoring from telemetry, Lead Rush II implements an in-game perceptual evaluation in which human observers judge recorded matches. This zone describes the blind Turing test, clip selection, side-by-side comparison, replay and pose-log formats, the full-match viewer, and the experiments queue.</p>
+<p class="lead">Alongside statistical scoring from telemetry, Lead Rush II implements an in-game perceptual evaluation in which human observers judge recorded matches. This zone describes the blind Turing test, clip selection, side-by-side comparison, replay and pose-log formats, the full-match viewer and the experiments queue.</p>
 
 <section class="sec" id="turing-what">
 <h2>Human observer evaluation</h2>
@@ -7,11 +7,11 @@
 <div class="stack">
 <p class="plain">Under a [[Turing test|turing-test]] criterion, a bot passes when human observers cannot reliably distinguish its recorded play from that of a human player.</p>
 <p>The evaluation interface resides under SPECTATE, TURING TEST in the lobby, illustrated in the screenshot below. Three modes are available: START TURING TEST executes a [[blind study|blind]] with unnamed sequential trials and a post-session scorecard, WATCH MATCH replays a full recorded match with labels visible, and SIDE-BY-SIDE displays the recorded player alongside a bot from the same match.</p>
-<p>Following each blind trial, the observer records a binary classification (REAL HUMAN or AI BOT), a 0 to 100 % human-likeness rating, confidence from 1 (guess) to 5 (certain), optional diagnostic cue tags, and free-text notes. Upon completion, the system reveals ground truth and reports overall accuracy, human recognition rate, bot recognition rate, and the [[fool rate|fool-rate]] of human-like bots, as simulated in Figure T1.</p>
+<p>Following each blind trial, the observer records a binary classification (REAL HUMAN or AI BOT), a 0 to 100 % human-likeness rating, confidence from 1 (guess) to 5 (certain), optional diagnostic cue tags and free-text notes. Upon completion, the system reveals ground truth and reports overall accuracy, human recognition rate, bot recognition rate, and the [[fool rate|fool-rate]] of human-like bots, as simulated in Figure T1.</p>
 <div class="note"><b class="k">State on 2026-12-14</b><p>The evaluation tools are complete and verified via match replays, though no blind rating session has yet been stored in the repository; existing ratings come from the player's post-match scores on 2026-11-29 (<a href="#llm-results">LLM zone</a>), leaving an external blind study as a next step.</p></div>
 </div>
 <figure class="ride" data-ride="turing-trial" data-basis="toy" data-title="Be the judge" data-do="Watch each subject aim at the moving target, give a verdict, and read the scorecard after six trials.">
-<figcaption><b>Figure T1.</b> The blind procedure of the game on six made-up subjects. The aim traces are drawn by simple models on this page, with a model of a human hand in place of the two recorded-player trials; they are not recordings. The card and the four numbers of the scorecard follow <code>TuringTestHUD.cs</code> and <code>TuringTestSession.ComputeScorecard()</code>.</figcaption>
+<figcaption><b>Figure T1</b> shows the blind procedure of the game on six made-up subjects. The aim traces are drawn by simple models on this page, with a model of a human hand in place of the two recorded-player trials; they are not recordings. The card and the four numbers of the scorecard follow <code>TuringTestHUD.cs</code> and <code>TuringTestSession.ComputeScorecard()</code>.</figcaption>
 </figure>
 </div>
 <figure class="figimg"><img data-img="Docs/Media/lobby_spectate_tab.png" data-w="760" alt="The Spectate tab of the lobby, where matches between bots are set up and the Turing test is started" loading="lazy">
@@ -23,11 +23,11 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">A blind session presents a randomized sequence of unnamed trials labelled SUBJECT A, SUBJECT B, and so forth.</p>
-<p>Subjects are drawn from four sources: recorded human matches, human-like bots (TOKEY FIT by default), LLM bots, and dumb bots. Default session counts are 2, 2, 1, and 1 respectively, each configurable from 0 to 6, with trial durations defaulting to 60 s across a 15 to 300 s range, as shown in Figure T2.</p>
+<p>Subjects are drawn from four sources: recorded human matches, human-like bots (TOKEY FIT by default), LLM bots and dumb bots. Default session counts are 2, 2, 1 and 1 respectively, each configurable from 0 to 6, with trial durations defaulting to 60 s across a 15 to 300 s range, as shown in Figure T2.</p>
 <p>Before scored trials begin, two labelled [[practice trials|practice-trial]] (one recorded human and one dumb bot) calibrate the observer's scale, after which scored trials are shuffled. Because live bots and replayed logs exhibit subtle camera-settling differences, bot trials default to recorded replays so that replay artifacts cannot reveal source identity; when all trials are replays, each clip jumps to a selected moment and loops until a verdict is entered.</p>
 </div>
 <figure class="ride" data-ride="turing-session" data-basis="rule" data-title="Build a session" data-do="Set the counts, shuffle, and switch between what the viewer sees and the truth.">
-<figcaption><b>Figure T2.</b> The queue of a blind session with the defaults and limits of <code>TuringTestSession.cs</code>: counts from 0 to 6 per source, two labelled practice trials, shuffled order, blind labels. The viewing time leaves out the time spent on the verdict cards.</figcaption>
+<figcaption><b>Figure T2</b> shows the queue of a blind session with the defaults and limits of <code>TuringTestSession.cs</code>: counts from 0 to 6 per source, two labelled practice trials, shuffled order, blind labels. The viewing time leaves out the time spent on the verdict cards.</figcaption>
 </figure>
 </div>
 </section>
@@ -36,12 +36,12 @@
 <h2>Clip selection</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Rather than sampling clip start times uniformly, the replayer scores candidate windows across each match using three activity recipes: gunfight, calm, and intense.</p>
-<p>Candidate start times lie on a 0.5 s grid, and each window is scored from logged subject events including shots, hits, kills, damage taken, deaths, and grenades, as illustrated in Figure T3.</p>
-<p>The [[gunfight|moment]] recipe requires at least 2 shots and at least 1 hit given or taken, scoring 1 + 0.15 x (hits given + hits taken + 2 x kills, capped at 10) multiplied by a lead-in factor (1.0 when combat starts 1 to 6 s into the clip, 0.4 in the first second, 0.6 later within the first 45 %, and 0.2 otherwise), then sampling uniformly among windows reaching at least 60 % of the maximum score. The intense recipe sums 0.15 per shot, 1 per hit, 3 per kill, 0.8 per hit taken, 2 per death, and 1 per grenade, sampling within 85 % of the maximum, whereas the calm recipe admits only windows with zero shots (including the preceding 2 s), zero hits, kills, damage, or deaths, and at least 4 s after the previous death. Across a session, all subject sources cycle through the three recipes in the same order so scene type cannot confound observer judgments.</p>
+<p class="plain">Rather than sampling clip start times uniformly, the replayer scores candidate windows across each match using three activity recipes: gunfight, calm and intense.</p>
+<p>Candidate start times lie on a 0.5 s grid, and each window is scored from logged subject events including shots, hits, kills, damage taken, deaths and grenades, as illustrated in Figure T3.</p>
+<p>The [[gunfight|moment]] recipe requires at least 2 shots and at least 1 hit given or taken, scoring 1 + 0.15 x (hits given + hits taken + 2 x kills, capped at 10) multiplied by a lead-in factor (1.0 when combat starts 1 to 6 s into the clip, 0.4 in the first second, 0.6 later within the first 45 %, and 0.2 otherwise), then sampling uniformly among windows reaching at least 60 % of the maximum score. The intense recipe sums 0.15 per shot, 1 per hit, 3 per kill, 0.8 per hit taken, 2 per death and 1 per grenade, sampling within 85 % of the maximum, whereas the calm recipe admits only windows with zero shots (including the preceding 2 s), zero hits, kills, damage or deaths, and at least 4 s after the previous death. Across a session, all subject sources cycle through the three recipes in the same order so scene type cannot confound observer judgments.</p>
 </div>
 <figure class="ride" data-ride="turing-moments" data-basis="rule" data-title="Score every second of a match" data-do="Pick a recipe and a clip length, then draw a window. Make a new match to see it change.">
-<figcaption><b>Figure T3.</b> The window scores of <code>TelemetryMatchReplayer.cs</code> (lines 381 to 457) on a made-up list of events for one soldier in a match of 180 s. The line is the score of a clip that starts at that second; the shaded starts are those the game may draw from.</figcaption>
+<figcaption><b>Figure T3</b> shows the window scores of <code>TelemetryMatchReplayer.cs</code> (lines 381 to 457) on a made-up list of events for one soldier in a match of 180 s. The line is the score of a clip that starts at that second; the shaded starts are those the game may draw from.</figcaption>
 </figure>
 </div>
 </section>
@@ -51,8 +51,8 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Side-by-side mode displays the recorded player and one bot from the same match simultaneously in split screen, asking the observer to identify the human side.</p>
-<p>Pairing two soldiers from the same match controls for map, opponents, and match clock. By default, a session comprises 18 [[showcases|showcase]] of 90 s (roughly 30 minutes including decisions) with randomized left/right assignment and ground truth revealed at the end; Figure T4 plots the binomial chance distribution for 18 forced-choice pairs.</p>
-<p>Configuration options control subject selection (bot type, sessions, moments, maximum 2 pairs per match), presentation (eye or chase camera, hidden nameplates, 0.5x to 2x playback speed), and response collection (1 to 5 confidence, optional time limit, looping until answered), with keys 1 and 2 routing audio left or right, A and D selecting a side, and F8 confirming early. Each decision appends a 15-column row to <code>SideBySide_&lt;date&gt;.csv</code> recording bot archetype, true side, chosen side, confidence, decision latency, and moment type.</p>
+<p>Pairing two soldiers from the same match controls for map, opponents and match clock. By default, a session comprises 18 [[showcases|showcase]] of 90 s (roughly 30 minutes including decisions) with randomized left/right assignment and ground truth revealed at the end; Figure T4 plots the binomial chance distribution for 18 forced-choice pairs.</p>
+<p>Configuration options control subject selection (bot type, sessions, moments, maximum 2 pairs per match), presentation (eye or chase camera, hidden nameplates, 0.5x to 2x playback speed), and response collection (1 to 5 confidence, optional time limit, looping until answered), with keys 1 and 2 routing audio left or right, A and D selecting a side, and F8 confirming early. Each decision appends a 15-column row to <code>SideBySide_&lt;date&gt;.csv</code> recording bot archetype, true side, chosen side, confidence, decision latency and moment type.</p>
 <div class="note"><b class="k">Limit</b><p>Because both subjects must originate from the same recorded match, fitted bots appear in side-by-side comparisons only when recorded in mixed matches with the player, whereas bot-only bench runs feed the blind single-subject test.</p></div>
 </div>
 <figure class="ride" data-ride="turing-sxs" data-basis="toy" data-title="Better than guessing" data-do="Set the number of pairs and of correct picks. The bar shows how surprising that result is for a viewer who only guesses.">
@@ -66,11 +66,11 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Recorded matches can be reconstructed either by re-simulating soldier animation from telemetry samples or by restoring exact skeletal bone transforms from a pose log.</p>
-<p>In [[re-simulation|re-sim]], <code>Ticks_*.csv</code> supplies position, velocity, view direction, stance, and weapon state while <code>Events_*.csv</code> supplies shots, hits, kills, jumps, and grenades, allowing the animation system to re-pose soldiers with minor differences from live play. Since build 12.12.26.1, [[pose log|pose-log]] files (<code>Pose_*.lr2p</code>) record positions and rotations for roughly 310 bones per soldier plus the eye camera at 60 Hz, overwriting animation output after evaluation and falling back to re-simulation only across gaps exceeding 0.5 s while displaying a POSE LOG or RE-SIM corner indicator.</p>
-<p>Automated command-line verification (<code>-lr2ReplayCheck</code>) loads a match, captures 8 screenshots across camera switches, and verifies posed soldier counts; on build 12.12.26.2 it posed 4 of 4 soldiers across all 8 captures with zero errors at 32 to 49 f/s. Figure T5 scales pose-log file sizes from a measured 60 s, 4-bot match at 60 Hz.</p>
+<p>In [[re-simulation|re-sim]], <code>Ticks_*.csv</code> supplies position, velocity, view direction, stance and weapon state while <code>Events_*.csv</code> supplies shots, hits, kills, jumps and grenades, allowing the animation system to re-pose soldiers with minor differences from live play. Since build 12.12.26.1, [[pose log|pose-log]] files (<code>Pose_*.lr2p</code>) record positions and rotations for about 310 bones per soldier plus the eye camera at 60 Hz, overwriting animation output after evaluation and falling back to re-simulation only across gaps exceeding 0.5 s while displaying a POSE LOG or RE-SIM corner indicator.</p>
+<p>Automated command-line verification (<code>-lr2ReplayCheck</code>) loads a match, captures 8 screenshots across camera switches and verifies posed soldier counts; on build 12.12.26.2 it posed 4 of 4 soldiers across all 8 captures with zero errors at 32 to 49 f/s. Figure T5 scales pose-log file sizes from a measured 60 s, 4-bot match at 60 Hz.</p>
 </div>
 <figure class="ride" data-ride="turing-pose" data-basis="data" data-title="How large is a pose log" data-do="Change the length of the match, the number of soldiers and the rate.">
-<figcaption><b>Figure T5.</b> File sizes scaled from one measurement: a match of 60 s with 4 bots on Saltworks at 60 Hz gave 15.2 MB in format version 2 and 18.2 MB in version 1, 8.6 and 7.3 times smaller than the raw values. Other lengths and soldier counts are scaled in proportion; other rates are an estimate, since slower rates compress less well. Source: ((Docs/Research/TURING_REPLAY_STUDIO.md|TURING_REPLAY_STUDIO.md)), "Pose logs".</figcaption>
+<figcaption><b>Figure T5</b> shows the file sizes scaled from one measurement: a match of 60 s with 4 bots on Saltworks at 60 Hz gave 15.2 MB in format version 2 and 18.2 MB in version 1, 8.6 and 7.3 times smaller than the raw values. Other lengths and soldier counts are scaled in proportion; other rates are an estimate, since slower rates compress less well (see ((Docs/Research/TURING_REPLAY_STUDIO.md|TURING_REPLAY_STUDIO.md)), "Pose logs").</figcaption>
 </figure>
 </div>
 <div class="cols">
@@ -79,7 +79,7 @@
 <p>Each 60 Hz sample of one soldier contains roughly 2,200 4-byte floats across 310 body and weapon transforms, most of which change little over 16.7 ms. As illustrated in Figure T6, the format applies three lossless steps: [[delta coding|delta-coding]] relative to the preceding sample, byte transposition into four [[byte planes|byte-plane]] to group zero high-order bytes, and Deflate compression, with per-block checksums every 240 samples so corrupted blocks can be skipped. Restored coordinates match raw floats bit-for-bit and differ from <code>Ticks_*.csv</code> positions by a median of 0.5 mm due to text rounding.</p>
 </div>
 <figure class="ride" data-ride="turing-delta" data-basis="toy" data-title="Differences are cheap" data-do="Change how fast the bone moves and switch the steps on and off.">
-<figcaption><b>Figure T6.</b> The three steps of the format (<code>LR2PoseFormat.cs</code>) on a made-up signal: one coordinate of one bone over 24 samples. Each cell is one byte; empty cells are zero bytes. The number of bits per byte is the entropy of the bytes shown and stands for how well a compressor can do.</figcaption>
+<figcaption><b>Figure T6</b> shows the three steps of the format (<code>LR2PoseFormat.cs</code>) on a made-up signal: one coordinate of one bone over 24 samples. Each cell is one byte; empty cells are zero bytes. The number of bits per byte is the entropy of the bytes shown and stands for how well a compressor can do.</figcaption>
 </figure>
 </div>
 </section>
@@ -88,7 +88,7 @@
 <h2>Full-match viewer</h2>
 <div class="cols">
 <div class="stack">
-<p>WATCH MATCH plays back any selected log from start to finish with soldier names visible and logging disabled. Pressing V cycles among third-person chase, first-person eye (68 deg field of view, 0.015 m near clip), and free-flight cameras, while an optional automatic director cuts to the latest killer at intervals of at least 5 s. Table T1 lists all viewer controls.</p>
+<p>WATCH MATCH plays back any selected log from start to finish with soldier names visible and logging disabled. Pressing V cycles among third-person chase, first-person eye (68 deg field of view, 0.015 m near clip) and free-flight cameras, while an optional automatic director cuts to the latest killer at intervals of at least 5 s. Table T1 lists all viewer controls.</p>
 </div>
 <div class="stack">
 <div class="tablewrap"><table>
@@ -103,7 +103,7 @@
 <tr><td>Mouse buttons or arrows</td><td>Next or previous soldier</td></tr>
 <tr><td><code>Space</code></td><td>Automatic director on or off</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table T1.</b> Keys of the match viewer (<code>ReplayViewerHUD.cs</code>, <code>SpectatorCamera.cs</code>).</p>
+<p class="cap"><b>Table T1</b> lists keys of the match viewer (<code>ReplayViewerHUD.cs</code>, <code>SpectatorCamera.cs</code>).</p>
 </div>
 </div>
 </section>
@@ -113,10 +113,10 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">The EXPERIMENTS tab executes a configurable sequence of controlled matches, recording telemetry for each and optionally collecting post-match ratings.</p>
-<p>Each entry in the [[experiments queue|experiments-queue]] specifies player participation (play or spectate), mode, map, LLM mode, score and time limits, weapon, and bot roster. Session-level toggles hide opponent types, randomize match order, and prompt for 0 to 100 ratings written to <code>Ratings_&lt;session&gt;.csv</code>; four built-in templates (Figure T7) initialize common protocols, and aborted sessions retain all completed matches, as in session <code>2_bqnq</code> (<a href="#llm-results">LLM zone</a>).</p>
+<p>Each entry in the [[experiments queue|experiments-queue]] specifies player participation (play or spectate), mode, map, LLM mode, score and time limits, weapon and bot roster. Session-level toggles hide opponent types, randomize match order, and prompt for 0 to 100 ratings written to <code>Ratings_&lt;session&gt;.csv</code>; four built-in templates (Figure T7) initialize common protocols, and aborted sessions retain all completed matches, as in session <code>2_bqnq</code> (<a href="#llm-results">LLM zone</a>).</p>
 </div>
 <figure class="ride" data-ride="turing-experiments" data-basis="rule" data-title="Four templates" data-do="Pick a template and shuffle its queue.">
-<figcaption><b>Figure T7.</b> The four built-in templates of <code>ExperimentSession.cs</code> (lines 297 to 368) with their kill limits and time limits. The total is the sum of the time limits; a match that reaches its kill limit ends sooner.</figcaption>
+<figcaption><b>Figure T7</b> shows the four built-in templates of <code>ExperimentSession.cs</code> (lines 297 to 368) with their kill limits and time limits. The total is the sum of the time limits; a match that reaches its kill limit ends sooner.</figcaption>
 </figure>
 </div>
 <details class="exact"><summary>Exact details: the columns of the two rating files</summary>

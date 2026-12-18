@@ -1,5 +1,5 @@
 <!--tab id="game" nav="Game" title="The game" kicker="what is played"-->
-<p class="lead">Lead Rush II is a tactical first-person shooter for one human player against bots. Matches last several minutes and involve up to 21 soldiers across 5 modes and 5 maps. This zone describes the game modes, firearms, damage and regeneration rules, soldier animation, killcam replay, controls, and settings.</p>
+<p class="lead">Lead Rush II is a tactical first-person shooter for one human player against bots. Matches last several minutes and involve up to 21 soldiers across 5 modes and 5 maps. This zone describes the game modes, firearms, damage and regeneration rules, soldier animation, killcam replay, controls and settings.</p>
 
 <section class="sec" id="game-what">
 <h2>First-person body and build</h2>
@@ -24,9 +24,9 @@
 <ol class="steps">
 <li><div><b>Title screen.</b> Displays three tiles (PLAY, SETTINGS, QUIT) and a CALLSIGN field accepting up to 16 characters, over rotating camera shots of the player soldier.</div></li>
 <li><div><b>Lobby.</b> Selecting PLAY opens three tabs: SKIRMISH for standard matches, SPECTATE for live bot-against-bot matches and the <a href="#turing">Turing test</a>, and EXPERIMENTS for queued study runs.</div></li>
-<li><div><b>Roster.</b> Holds the player and up to 20 bots assigned across up to 4 teams (Alpha, Bravo, Charlie, Delta) or free-for-all. Each bot carries its own type, difficulty, and team, with six presets (1V1, 2 TEAMS, 3-WAY, 4-WAY, FFA, and AIM LAB) filling the roster in one click.</div></li>
-<li><div><b>Match column.</b> Configures mode, map, score limit, time limit, seeker drones, player weapon and scope, and <a href="#llm">LLM bot</a> mode. ALL RULES opens mode-specific settings saved per mode, including bot alignment (squads with allies, free-for-all, all bots against the player, all bots allied with the player, or split evenly).</div></li>
-<li><div><b>Loadout.</b> Provides five primary rifles (AK-12 by default, AK-74N, MK18, FAL, and since 12-15 the SVD), the MK23 pistol, a knife, a torch, and frag grenades, with six sights (iron sights, holographic by default, red dot, ACOG 4x, 1P29 4x, and an 8x sniper scope).</div></li>
+<li><div><b>Roster.</b> Holds the player and up to 20 bots assigned across up to 4 teams (Alpha, Bravo, Charlie, Delta) or free-for-all. Each bot carries its own type, difficulty and team, with six presets (1V1, 2 TEAMS, 3-WAY, 4-WAY, FFA, and AIM LAB) filling the roster in one click.</div></li>
+<li><div><b>Match column.</b> Configures mode, map, score limit, time limit, seeker drones, player weapon and scope, and <a href="#llm">LLM bot</a> mode. ALL RULES opens mode-specific settings saved per mode, including bot alignment (squads with allies, free-for-all, all bots against the player, all bots allied with the player or split evenly).</div></li>
+<li><div><b>Loadout.</b> Provides five primary rifles (AK-12 by default, AK-74N, MK18, FAL, and since 12-15 the SVD), the MK23 pistol, a knife, a torch and frag grenades, with six sights (iron sights, holographic by default, red dot, ACOG 4x, 1P29 4x and an 8x sniper scope).</div></li>
 </ol>
 </div>
 <figure class="figimg"><img data-img="Docs/Media/lobby_skirmish_tab.png" data-w="640" alt="The Skirmish tab of the lobby: the roster of bots on the left, the match settings on the right" loading="lazy">
@@ -47,7 +47,7 @@
 <tr><td>Capture the Flag ([[CTF|ctf]])</td><td>Hold a zone that moves around the map</td><td class="r">25 points</td><td class="r">480 s</td><td>A capture is worth 3 points, a kill 1</td></tr>
 <tr><td>Aim Lab</td><td>Shoot more drones than a rival in the next booth</td><td class="r">30 drones</td><td class="r">60 s</td><td>Nobody moves, a tie is a draw</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table G1.</b> The five modes with their default rules. Every mode has a 5 s countdown (Aim Lab 3 s) and a respawn delay of 3 s (Aim Lab 1 s). Source: <code>Assets/LR2/Data/Game/MatchSettings_*.asset</code>.</p>
+<p class="cap"><b>Table G1</b> lists the five modes with their default rules. Every mode has a 5 s countdown (Aim Lab 3 s) and a respawn delay of 3 s (Aim Lab 1 s) (see <code>Assets/LR2/Data/Game/MatchSettings_*.asset</code>).</p>
 <div class="cols">
 <div class="stack">
 <h3>Rotating flag zone</h3>
@@ -57,7 +57,7 @@
 <p>Since 12-15 the zone is marked by a metal tower that rises from the ground and sinks when the zone moves. Twelve bars of light fill from the bottom in the colour of the side that leads, with one beep for each flash. A contested zone shows both colours and sounds a two-tone alarm, a capture ends in one white flash and a chord, and a red beacon announces the last 8 s before the zone moves. No light flashes more than three times per second, the limit of the accessibility guideline WCAG 2.2. Source: <code>CaptureTower.cs</code>, board row <code>B252</code>.</p>
 </div>
 <figure class="ride" data-ride="game-flag" data-basis="rule" data-title="The flag zone" data-do="Drag the three soldiers, or use the buttons, and watch who fills the bar.">
-<figcaption><b>Figure G1.</b> The capture rule of the rotating flag zone with the constants of the game, seen from above. The bar is the capture progress of the player's team. Source: <code>FlagZoneController.cs</code>, methods <code>ComputeProximitySpeedMultiplier</code> and <code>EvaluateCapture</code>.</figcaption>
+<figcaption><b>Figure G1</b> shows the capture rule of the rotating flag zone with the constants of the game, seen from above. The bar is the capture progress of the player's team (see <code>FlagZoneController.cs</code>, methods <code>ComputeProximitySpeedMultiplier</code> and <code>EvaluateCapture</code>).</figcaption>
 </figure>
 </div>
 <div class="cols">
@@ -79,11 +79,11 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Soldiers spawn with 100 health and 50 armour, and bullet damage scales by range and anatomical hit zone.</p>
-<p>Each firearm uses three distance-based damage steps, as plotted in Figure G2. Damage is multiplied by 1.5 for the head (1.8 for the pistol), 1.2 for the neck, 1.1 for the upper torso, 1.0 for the lower torso, and 0.9 for limbs. Theoretical time to kill ([[TTK|ttk]]) depends on required hits and fire rate, with the first round leaving immediately and subsequent rounds spaced by 60 divided by [[rpm|rpm]].</p>
+<p>Each firearm uses three distance-based damage steps, as plotted in Figure G2. Damage is multiplied by 1.5 for the head (1.8 for the pistol), 1.2 for the neck, 1.1 for the upper torso, 1.0 for the lower torso and 0.9 for limbs. Theoretical time to kill ([[TTK|ttk]]) depends on required hits and fire rate, with the first round leaving immediately and subsequent rounds spaced by 60 divided by [[rpm|rpm]].</p>
 <p>In combat, misses, recoil, and sight-raise time modify effective TTK. Projectiles penetrate thin cover up to 0.25 m thick while retaining 65 % of their damage, and gunshots remain audible to players and bots up to 70 m away. Sustained fire adds 4.2 % barrel heat per shot, cooling at 13 % per second after 0.30 s without firing. Above 30 % heat the shot audio changes, and after 20 rounds of held fire the suppressor or the bare barrel glows and the gun smokes. Two non-ballistic weapons are also available: the knife deals 150 damage within 1.9 m, and frag grenades detonate 2.8 s after throw, reaching 10.5 m with up to 190 damage and guaranteed lethality within 4.2 m.</p>
 </div>
 <figure class="ride" data-ride="game-ttk" data-basis="data" data-title="Hits to kill" data-do="Pick a gun, set the distance and the hit zone, and take the armour away.">
-<figcaption><b>Figure G2.</b> Damage of one body hit by distance for the six firearms, and the hits and the time needed against 100 health and 50 armour. The AK-12 and the AK-74N share one damage curve. Source: the weapon assets <code>Assets/LR2/Data/Weapons/WD_*.asset</code>, read when this page was built.</figcaption>
+<figcaption><b>Figure G2</b> shows the damage of one body hit by distance for the six firearms, and the hits and the time needed against 100 health and 50 armour. The AK-12 and the AK-74N share one damage curve (see the weapon assets <code>Assets/LR2/Data/Weapons/WD_*.asset</code>, read when this page was built).</figcaption>
 </figure>
 </div>
 <p>Table G2 lists the baseline parameters for all six firearms read from the weapon assets.</p>
@@ -97,8 +97,8 @@
 <tr><td>SVD</td><td>Marksman rifle, one shot per press</td><td class="r">{{w.SVD.rpm}}</td><td class="r">{{w.SVD.mag}}</td><td class="r">{{w.SVD.dmg}}</td><td class="r">{{w.SVD.at}}</td><td class="r">{{w.SVD.ads}} s</td><td class="r">{{w.SVD.reload}} s</td></tr>
 <tr><td>MK23</td><td>Pistol, one shot per press</td><td class="r">{{w.Mk23.rpm}}</td><td class="r">{{w.Mk23.mag}}</td><td class="r">{{w.Mk23.dmg}}</td><td class="r">{{w.Mk23.at}}</td><td class="r">{{w.Mk23.ads}} s</td><td class="r">{{w.Mk23.reload}} s</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table G2.</b> The six firearms. The cells are filled from the weapon assets each time the page is built.</p>
-<p>In the weapon prefabs, the {{w.suppDefault}} spawn with a suppressor attached, which removes muzzle flash, reduces audible shot range to 35 %, suppresses minimap pings, and can be detached in the inspect pose. Actual reload duration during play is governed by the reload animation rather than the configured column: animations run at 1.275 times authored speed (0.85 x 1.5), and tactical reloads with rounds remaining run an additional 1.22 times faster and complete immediately after magazine seating. The configured times apply only to weapons lacking a reload animation, divided by 1.5 (1.47 s and 1.8 s). Source: <code>LR2Firearm.cs</code>.</p>
+<p class="cap"><b>Table G2</b> lists the six firearms. The cells are filled from the weapon assets each time the page is built.</p>
+<p>In the weapon prefabs, the {{w.suppDefault}} spawn with a suppressor attached, which removes muzzle flash, reduces audible shot range to 35 %, suppresses minimap pings, and can be detached in the inspect pose. Actual reload duration during play is governed by the reload animation rather than the configured column: animations run at 1.275 times authored speed (0.85 x 1.5), and tactical reloads with rounds remaining run an additional 1.22 times faster and complete immediately after magazine seating. Since 12-18 the arms, the gun and the hands return from the cut over the same 0.24 s with a smoothstep, the clip held where it was cut, so the gun no longer turns on toward the bolt and stops dead (<code>B217</code>). The configured times apply only to weapons lacking a reload animation, divided by 1.5 (1.47 s and 1.8 s). Source: <code>LR2Firearm.cs</code>.</p>
 <p>Recoil was raised on 12-15 because every gun felt too soft, the MK18 most of all. Each round now kicks the gun model back, up, and to the side with a damped spring that gives the same result at any frame rate, the view climbs in steps, and the first round of a burst climbs 1.45 times as far. Ten rounds of the MK18 with no counter-movement climb 6.8 degrees (2.9 degrees before). The sight returns to within 4 pixels before the next round leaves. Bots receive the same recoil in a normal match. Scripted bench runs keep the earlier recoil, so HLI scores stay comparable. Source: <code>LR2RecoilKick.cs</code>, board row <code>B251</code>.</p>
 <p>The guns also move on their own parts. The bolt runs back with each round, spent cases are modelled for each calibre, a small charm swings from the receiver, and after a few rounds of held fire the hot barrel makes the air above it shimmer. The shimmer bends the picture behind it in fine rising waves and draws nothing itself. An earlier version had muzzle smoke, which was taken out because it stood in the view. During a reload the magazine, the hands, and the sounds follow the same key frames. Source: board rows <code>B242</code>, <code>B248</code> and <code>B249</code>.</p>
 <p>Bullet holes have depth since 12-15. The mark is still a decal, a picture projected on the wall, but its shader follows the line of sight through a height map until it meets the bottom of the hole, a method called parallax occlusion mapping. A crater in concrete therefore shows its far wall when seen from the side, and steel keeps a raised rim. After several hits within 15 cm the next mark is a larger break that shows the steel bars. The wall itself does not change, so cover and bullets work as before. Source: <code>LR2_DecalHole.shader</code>, <code>ImpactSystem.cs</code>, board row <code>B254</code>.</p>
@@ -109,12 +109,12 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Aiming down sights ([[ADS|ads]]) aligns the weapon optic with the camera eye, tightening bullet spread and applying optical zoom.</p>
-<p>To match arcade shooter responsiveness, ADS times across the five firearms of that time were reduced by approximately 30 % on 11-27 (reducing the AK-12 from 0.21 s to 0.15 s). Motion curves were also changed so that gun alignment and camera zoom begin at full speed immediately on input press and release, replacing an earlier ease-in curve. Figure G3 compares the resulting ADS and sprint-to-fire times across all six weapons.</p>
-<p>Editor measurements showed that time from input press to settled sight alignment dropped from 236 to 478 ms down to 112 to 171 ms while standing, and from 591 to 662 ms down to 126 to 290 ms out of a sprint. For the AK-12, standing alignment time fell from 339 to 371 ms down to 131 ms. The same update removed weapon-pose pops after respawns, out of prone movement, during mid-ADS optic switches, and at sprint exit, leaving zero pops across a scripted full-stance pass.</p>
+<p>To match arcade shooter responsiveness, ADS times across the five firearms of that time were reduced by about 30 % on 11-27 (reducing the AK-12 from 0.21 s to 0.15 s). Motion curves were also changed so that gun alignment and camera zoom begin at full speed immediately on input press and release, replacing an earlier ease-in curve. Figure G3 compares the resulting ADS and sprint-to-fire times across all six weapons.</p>
+<p>Editor measurements showed that time from input press to settled sight alignment dropped from 236 to 478 ms down to 112 to 171 ms while standing, and from 591 to 662 ms down to 126 to 290 ms out of a sprint. For the AK-12, standing alignment time fell from 339 to 371 ms down to 131 ms. The same update removed weapon-pose pops after respawns, out of prone movement, during mid-ADS optic switches and at sprint exit, leaving zero pops across a scripted full-stance pass.</p>
 <p>On 12-15 the centre of rotation changed. While a soldier aims, walking, leaning, firing, and landing now turn the gun around the active sight, so the dot or the front post stays at the screen centre and the rest of the gun moves around it. The worst offset measured over the red dot and the iron sights was 2.6 pixels at 2560 x 1440. The MK18 and the AK rifles received a newly modelled rear sight with an open view, and the holographic sight and the red dot received lens tint, grain, and a mark that keeps its brightness while the gun moves. Source: <code>SightPivotLayer.cs</code>, <code>LR2ScopeBuilder.cs</code>, board rows <code>B233</code>, <code>B234</code> and <code>B246</code>.</p>
 </div>
 <figure class="ride" data-ride="game-ads" data-basis="data" data-title="The ADS race" data-do="Press the button and watch the six guns come up, then slow the race down.">
-<figcaption><b>Figure G3.</b> The configured time to raise the sight (<code>adsTime</code>) and the time from a sprint to the first shot (<code>sprintToFireTime</code>) of each gun. The dashed line is the AK-12 before 11-27. Source: the weapon assets and ((README.md|README.md)), entry of 11.27.26.1.</figcaption>
+<figcaption><b>Figure G3</b> shows the configured time to raise the sight (<code>adsTime</code>) and the time from a sprint to the first shot (<code>sprintToFireTime</code>) of each gun. The dashed line is the AK-12 before 11-27 (see the weapon assets and ((README.md|README.md)), entry of 11.27.26.1).</figcaption>
 </figure>
 </div>
 </section>
@@ -128,7 +128,7 @@
 <p>Ammo crates restore up to 120 rounds and 50 armour within a 3.0 m radius before entering a 20 s cooldown; bots also navigate to crates when low on armour or ammunition outside active combat and abort if engaged. Newly respawned soldiers receive 1.5 s of spawn protection that ends immediately if they fire. Burning barrels inflict 12 health damage per second in 0.25 s ticks within 1.8 m, and damage feedback uses weapon blood droplets, lens specks, hit thuds, and a regeneration chime without voiced pain lines. Source: <code>FireHazard.cs</code>, <code>GunBloodFX.cs</code> and <code>PainVoice.cs</code>.</p>
 </div>
 <figure class="ride" data-ride="game-health" data-basis="rule" data-title="Take a hit" data-do="Hit the soldier, wait for the regeneration, and compare armour with health.">
-<figcaption><b>Figure G4.</b> Health and armour of one soldier over the last 24 s, with the rules and constants of the game. A soldier that reaches 0 health respawns after 3 s. Source: <code>Health.cs</code> and <code>AmmoCrate.cs</code>.</figcaption>
+<figcaption><b>Figure G4</b> shows the health and armour of one soldier over the last 24 s, with the rules and constants of the game. A soldier that reaches 0 health respawns after 3 s (see <code>Health.cs</code> and <code>AmmoCrate.cs</code>).</figcaption>
 </figure>
 </div>
 </section>
@@ -138,10 +138,10 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Match victory depends on kills or flag points, while a parallel point score tracks combat events and awards streak medals.</p>
-<p>As shown in Figure G5, a standard kill awards 100 points, a headshot adds 50 points, and damaging a victim within 6 s of their death by another attacker awards a 25-point assist. Kills occurring within 4 s of each other register as double, triple, or multi kills, unbroken streaks earn medals at 3, 5, 7, and 10 kills, and flag captures award 300 points. These points feed the scoreboard, medal banners, and match summary logs without altering match victory conditions.</p>
+<p>As shown in Figure G5, a standard kill awards 100 points, a headshot adds 50 points, and damaging a victim within 6 s of their death by another attacker awards a 25-point assist. Kills occurring within 4 s of each other register as double, triple or multi kills, unbroken streaks earn medals at 3, 5, 7 and 10 kills, and flag captures award 300 points. These points feed the scoreboard, medal banners, and match summary logs without altering match victory conditions.</p>
 </div>
 <figure class="ride" data-ride="game-score" data-basis="rule" data-title="What one kill is worth" data-do="Describe a kill and read its medals.">
-<figcaption><b>Figure G5.</b> Points and medals for one kill, with the rules of the game. Source: <code>MatchManager.cs</code>, method <code>OnKilled</code>.</figcaption>
+<figcaption><b>Figure G5</b> shows points and medals for one kill, with the rules of the game (see <code>MatchManager.cs</code>, method <code>OnKilled</code>).</figcaption>
 </figure>
 </div>
 </section>
@@ -152,7 +152,7 @@
 <div class="stack">
 <p class="plain">A full-body first-person rig requires inverse kinematics so that hands remain anchored to the weapon and sights align with the eye across all stances.</p>
 <p>Character animation uses [[Kinemation|kinemation]] to blend stances, recoil, sway, leaning, and reloads while solving arm placement with inverse kinematics. An initial SWAT mesh driven by a hidden skeleton produced rigid fingers and misaligned grips. On 11-22 the setup was reverted to Kinemation's native robot figure, which held every weapon accurately, with only four documented modifications to Kinemation source files.</p>
-<p>One day later, on 11-23, the masked SWAT mesh returned as the visible character driven by <code>GenericBoneMirror</code>, which copies bone transforms from the hidden robot skeleton so that hand positions match within 0.004 m. Post-processing applies a [[body camera|bodycam]] effect with configurable lens distortion, body-coupled camera motion, and film grain. Table G3 reports weapon-alignment and flinch measurements taken during QA passes between 11-26 and 11-29.</p>
+<p>One day later, on 11-23, the masked SWAT mesh returned as the visible character driven by <code>GenericBoneMirror</code>, which copies bone transforms from the hidden robot skeleton so that hand positions match within 0.004 m. Post-processing applies a [[body camera|bodycam]] effect with configurable lens distortion, body-coupled camera motion and film grain. Table G3 reports weapon-alignment and flinch measurements taken during QA passes between 11-26 and 11-29.</p>
 </div>
 <div class="stack">
 <div class="tablewrap"><table>
@@ -165,7 +165,7 @@
 <tr><td>Offset of the sight from the screen centre at 1080p</td><td class="r">not measured</td><td class="r">within 4 px</td></tr>
 <tr><td>Turn of the gun per hit in the killcam (hit flinch)</td><td class="r">up to 17 deg</td><td class="r">about 5 deg</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table G3.</b> Measurements of the weapon handling from the QA passes of 11-26 to 11-29. How they were taken is described in the <a href="#qa">QA zone</a>. Source: ((README.md|README.md)), entries of 11.26.26.1 and 11.29.26.1.</p>
+<p class="cap"><b>Table G3</b> lists measurements of the weapon handling from the QA passes of 11-26 to 11-29. How they were taken is described in the <a href="#qa">QA zone</a> (see ((README.md|README.md)), entries of 11.26.26.1 and 11.29.26.1).</p>
 <div class="note"><b class="k">Same body for bots</b><p>Bots actuate the same soldier rig through identical movement, view, fire, and aim inputs and experience identical recoil, allowing spectator first-person views to match the player camera.</p></div>
 </div>
 </div>
@@ -180,16 +180,16 @@
 <p>The replay draws render-only copies of the soldiers and their guns, with their gameplay scripts removed. Since B321 the copies of the guns keep the parts that follow the aim: the glass of a holographic or red dot sight mirrors the sky at the hip and is clear once the sight is raised, a magnified scope shows its picture while the killer looks through it, and every part keeps the shadow setting it has in the live view. Each copy follows the aim that its soldier recorded, so the sight appears as it did through the killer's eyes, also on the clients of a network match.</p>
 </div>
 <figure class="ride" data-ride="game-killcam" data-basis="rule" data-title="What happens after a death" data-do="Choose the kind of kill, play the sequence, and see which part of the memory is replayed.">
-<figcaption><b>Figure G6.</b> The sequence after a death, with the timings of the game. The upper strip is the ring memory of the killer. Source: <code>KillcamDirector.cs</code>.</figcaption>
+<figcaption><b>Figure G6</b> shows the sequence after a death, with the timings of the game. The upper strip is the ring memory of the killer (see <code>KillcamDirector.cs</code>).</figcaption>
 </figure>
 </div>
 </section>
 
 <section class="sec" id="game-controls">
 <h2>Controls</h2>
-<p>Matches support keyboard and mouse as well as gamepads, with all 21 actions rebindable in settings and toggle options for aiming, sprinting, and automatic sprinting. Figure G7 maps the default keyboard layout. During the final 3 s of the match countdown and whenever I is pressed in-game, the soldier enters Kinemation's weapon inspect pose, which exits immediately on fire or aim input; while inspecting, keys 1, 2, and 3 cycle barrel, grip, and optic attachments where supported.</p>
+<p>Matches support keyboard and mouse as well as gamepads, with all 21 actions rebindable in settings and toggle options for aiming, sprinting and automatic sprinting. Figure G7 maps the default keyboard layout. During the final 3 s of the match countdown and whenever I is pressed in-game, the soldier enters Kinemation's weapon inspect pose, which exits immediately on fire or aim input; while inspecting, keys 1, 2 and 3 cycle barrel, grip and optic attachments where supported.</p>
 <figure class="ride" data-ride="game-keys" data-basis="rule" data-title="The keyboard" data-do="Press a key on the picture, or on the real keyboard while the picture has the focus.">
-<figcaption><b>Figure G7.</b> The default key bindings. Source: ((README.md|README.md)), section "Controls".</figcaption>
+<figcaption><b>Figure G7</b> shows the default key bindings (see ((README.md|README.md)), section "Controls").</figcaption>
 </figure>
 <div class="note"><b class="k">Orders by chat</b><p>In team modes, pressing T opens chat to issue keyword-matched orders (<b>flank</b> left or right, <b>hold</b>, <b>push</b> to the flag or forward, and <b>regroup</b>), which teammates obey for 12 s without any language model, while bots also post short status lines.</p></div>
 </section>
@@ -203,7 +203,7 @@
 <div class="tablewrap"><table>
 <thead><tr><th>Tab</th><th>What it holds</th></tr></thead>
 <tbody>
-<tr><td>Gameplay</td><td>Style and palette of the hit markers (one palette is safe for colour-blind players), motion of the display, capture tower, grenade warning, laser, minimap position, the debug view of the bots, and the LLM bots: mode, teams, how often they decide, state of the API key</td></tr>
+<tr><td>Gameplay</td><td>Style and palette of the hit markers (one palette is safe for colour-blind players), motion of the display, capture tower, grenade warning, laser, minimap position, the debug view of the bots and the LLM bots: mode, teams, how often they decide, state of the API key</td></tr>
 <tr><td>Graphics</td><td>Field of view, strength of the colour look, camera shake, bodycam motion and lens, motion blur, film grain, sky, global illumination, ray tracing, preset (LOW to ULTRA), upscaler (native, STP, TAAU, FSR 1.0, DLSS, FSR 2), anti-aliasing, V-Sync, frame limit, frame rate counter</td></tr>
 <tr><td>Controls</td><td>Mouse sensitivity (0.1 to 5.0), sensitivity while aiming (0.3 to 1.5 times), inverted Y axis, toggle aim, toggle sprint, automatic sprint</td></tr>
 <tr><td>Keybinds</td><td>21 actions, each free to rebind</td></tr>
@@ -211,7 +211,7 @@
 </tbody></table></div>
 </div>
 <figure class="ride" data-ride="game-fov" data-basis="rule" data-title="Field of view" data-do="Change the setting and the shape of the screen.">
-<figcaption><b>Figure G8.</b> The view angle that results from the FOV setting on screens of different shape. The setting is the horizontal angle on a 16:9 screen. Source: <code>LR2Settings.cs</code>.</figcaption>
+<figcaption><b>Figure G8</b> shows the view angle that results from the FOV setting on screens of different shape. The setting is the horizontal angle on a 16:9 screen (see <code>LR2Settings.cs</code>).</figcaption>
 </figure>
 </div>
 <div class="quiz" data-quiz='[{"q":"A soldier has full health and full armour. The AK-12 hits the upper torso at 10 m, 41.25 damage per hit. How many hits are needed?","a":["3 hits","4 hits","5 hits"],"ok":1,"why":"100 health and 50 armour are 150 points. Three hits take 123.75, so the fourth hit kills."},{"q":"Two teammates stand in the core of the flag zone and one enemy stands in the core too. What happens to the bar?","a":["It stands still, the zone is contested","It fills for the two teammates","It empties, the enemy counts double"],"ok":1,"why":"The forces of teammates add up to 4.5 and the enemy side counts its closest soldier, 2.25. The difference of 2.25 is larger than 0.65, so the zone is not contested and the bar fills."},{"q":"Which of the two comes back without help?","a":["Armour, after 4 s","Health, after 4 s without damage","Both, at an ammo crate only"],"ok":1,"why":"Health regenerates at 55 points per second after 4.0 s without damage. Armour returns only at an ammo crate."},{"q":"The FOV setting is 90 deg. What does a 21:9 screen show compared with a 16:9 screen?","a":["The same picture, stretched","Less at the top and at the bottom","More to the left and to the right"],"ok":2,"why":"The vertical angle is kept, so a wider screen adds view at the sides."}]'></div>

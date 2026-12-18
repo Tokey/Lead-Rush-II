@@ -74,6 +74,9 @@ namespace LR2.Weapons
         // hud29: the most speed a blast gives a light body, and the most a grenade may fly at (a throw is at most about 21 m/s)
         private const float BlastSpeedCap = 18f, MaxFlightSpeed = 35f;
         private static readonly System.Collections.Generic.HashSet<Rigidbody> s_pushed = new System.Collections.Generic.HashSet<Rigidbody>();
+        private static readonly HashSet<LR2.World.DestructibleProp> s_props = new HashSet<LR2.World.DestructibleProp>();
+        /// <summary>B220: grenades break props in live play and network matches; scripted runs only with -lr2GrenadeProps (bench maps unchanged).</summary>
+        private static bool HitsProps => !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2GrenadeProps");
         private Rigidbody _rb;
         private bool _clampLogged;
         private static AudioClip _megaBoomClip, _blastCrackClip;
@@ -446,6 +449,45 @@ namespace LR2.Weapons
                     force = force * k
                 };
                 health.ApplyDamage(ref info);
+            }
+
+            // B220 12-18: the blast also breaks destructible props (crates, barrels, sandbags, lamps), which have no Health.
+            // Distance to the nearest point of the prop's box; a wall between them leaves a quarter, as for soldiers.
+            if (HitsProps)
+            {
+                s_props.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    var col = Overlap[i];
+                    if (col == null) continue;
+                    var prop = col.GetComponentInParent<LR2.World.DestructibleProp>();
+                    if (prop == null || !prop.CanBeDamaged || !s_props.Add(prop)) continue;
+                    Vector3 target = col.bounds.ClosestPoint(pos);
+                    float dist = Vector3.Distance(pos, target);
+                    float k = dist <= lethalRadius ? 1f : Mathf.Clamp01(1f - (dist - lethalRadius) / Mathf.Max(0.1f, maxRadius - lethalRadius));
+                    if (k <= 0f) continue;
+                    Vector3 aim = col.bounds.center;
+                    if (Physics.Linecast(pos, aim, out var wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                        && wall.collider.GetComponentInParent<LR2.World.DestructibleProp>() != prop)
+                        k *= 0.25f;
+                    Vector3 dir = aim - pos;
+                    dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.up;
+                    var info = new DamageInfo
+                    {
+                        amount = maxDamage * k * k,
+                        type = DamageType.Explosion,
+                        zone = HitZone.Generic,
+                        attacker = _thrower,
+                        source = gameObject,
+                        weaponName = "Frag",
+                        point = target,
+                        normal = -dir,
+                        direction = dir,
+                        distance = dist,
+                        force = force * k
+                    };
+                    prop.ApplyDamage(ref info);
+                }
             }
 
             // hud29: a light body near the blast (another grenade 0.4 kg, a lamp, debris) took force x 5.2 = 728 N s as it was:
