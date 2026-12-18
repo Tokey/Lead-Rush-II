@@ -90,9 +90,13 @@ namespace LR2.Characters
         }
 
         private void OnLanded(float speed) =>
-            _impactVel -= Mathf.Clamp(speed, 0f, 14f) * (_soldier != null && _soldier.IsLocalPlayer ? playerLandingKick : landingKick) * 6f;
+            _impactVel -= Mathf.Clamp(speed, 0f, 14f) * (_soldier != null && (_soldier.IsLocalPlayer || _soldier.Body != null) ? playerLandingKick : landingKick) * 6f;
 
-        private void OnDamaged(DamageInfo info) => _shake = Mathf.Min(1.6f, _shake + info.amount / 26f);
+        private void OnDamaged(DamageInfo info)
+        {
+            if (_soldier.Body != null) return;      // B275: a hit moves the body (LR2BodyMotion), and the body moves the eye
+            _shake = Mathf.Min(1.6f, _shake + info.amount / 26f);
+        }
 
         public void ResetState()
         {
@@ -119,7 +123,7 @@ namespace LR2.Characters
             // arrived. Bots keep the old fade: this rig moves their camera too, and that position is their bullet origin.
             float adsT;
             float k;
-            if (_soldier.IsLocalPlayer)
+            if (_soldier.IsLocalPlayer || _soldier.Body != null)   // B274: the killcam of a bot must look like the player's view
             {
                 adsT = Mathf.Clamp01(_soldier.AimEased);
                 k = intensity * LR2Settings.BodycamMotion * (1f - adsT); // reaches 0 with the sight; MinStrength cuts the tail

@@ -155,6 +155,41 @@ namespace LR2.EditorTools
         }
 
         /// <summary>
+        /// Batch entry (12-17, B284/B285): rebuilds the maps named after <c>-lr2Maps</c> (saltworks,deadsector,foundry,testrange,aimlab;
+        /// default the first four) and writes the gameplay fingerprint of all maps before and after
+        /// (Logs/LR2_MapFingerprint/pre_&lt;label&gt; and post_&lt;label&gt;, label from <c>-lr2FingerprintLabel</c>), so that
+        /// Tools/map_fingerprint_diff.py can show that nothing a bot meets has moved.
+        /// Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.RebuildMapsCheckedBatch
+        /// </summary>
+        public static void RebuildMapsCheckedBatch()
+        {
+            bool ok = true;
+            try
+            {
+                var a = Environment.GetCommandLineArgs();
+                int i = Array.IndexOf(a, "-lr2Maps");
+                string maps = "," + (i >= 0 && i + 1 < a.Length ? a[i + 1].ToLowerInvariant() : "saltworks,deadsector,foundry,testrange") + ",";
+                int j = Array.IndexOf(a, "-lr2FingerprintLabel");
+                string label = j >= 0 && j + 1 < a.Length ? a[j + 1] : DateTime.Now.ToString("MMdd_HHmm");
+                ok &= Step("Fingerprint before", () => LR2MapGameplayFingerprint.Dump("pre_" + label));
+                if (maps.Contains(",saltworks,")) ok &= Step("Map: Saltworks", LR2MapBuilder.Build);
+                if (maps.Contains(",deadsector,")) ok &= Step("Map: Deadsector", LR2MapBuilder.BuildDeadsector);
+                if (maps.Contains(",foundry,")) ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
+                if (maps.Contains(",testrange,")) ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
+                if (maps.Contains(",aimlab,")) ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+                AssetDatabase.SaveAssets();
+                ok &= Step("Fingerprint after", () => LR2MapGameplayFingerprint.Dump("post_" + label));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[LR2] MAP REBUILD FAILED with exception: {ex}");
+                ok = false;
+            }
+            Debug.Log($"[LR2] Rebuild Maps Checked: {(ok ? "SUCCESS" : "FAILED")}");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        /// <summary>
         /// Map preview thumbnails only, for use after BuildAllMapsBatch -lr2NoPreviews.
         /// Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.MapPreviewsBatch
         /// </summary>
@@ -169,6 +204,20 @@ namespace LR2.EditorTools
         public static bool BuildWindowsPlayer()
         {
             ConfigureBuildIdentity();
+            var lost = LR2ScriptCheck.Lost();
+            if (lost.Count > 0)
+            {
+                Debug.LogError($"[LR2] BUILD FAILED, {lost.Count} scripts have no class ({lost[0]} ...). Close other editors, delete Library/Bee and " +
+                               "Library/ScriptAssemblies and build again (see LR2ScriptCheck).");
+                return false;
+            }
+            // B264: a gun without its baked surface would ship with the wrong or no texture
+            var bare = LR2GunSurface.Unbaked();
+            if (bare.Count > 0 && Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoGunSurface") < 0)
+            {
+                Debug.LogError($"[LR2] BUILD FAILED, guns without a baked surface: {string.Join(", ", bare)}. Run LR2GunSurface.BakeBatch (or BuildWeapons) first.");
+                return false;
+            }
             // The build gets the values written in the scripts, not the ones Unity kept from an older import of a prefab.
             LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;
@@ -246,6 +295,7 @@ namespace LR2.EditorTools
                 ConfigureBuildIdentity();
                 bool ok = true;
                 ok &= Step("Weapons & optics", LR2ScopeBuilder.UpgradePipScopesAndGrenades);
+                ok &= Step("Gun surfaces", LR2GunSurface.BakeAll);
                 ok &= Step("UI", LR2UIBuilder.Build);
                 ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
                 AssetDatabase.SaveAssets();

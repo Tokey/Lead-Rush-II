@@ -251,7 +251,14 @@ namespace LR2.Characters
             }
             input.reload |= _reload.WasPressedThisFrame();
             input.interact |= _interact.WasPressedThisFrame();
-            if (_laser.WasPressedThisFrame()) LR2Settings.LaserEnabled = !LR2Settings.LaserEnabled;
+            if (_laser.WasPressedThisFrame())
+            {
+                LR2Settings.LaserEnabled = !LR2Settings.LaserEnabled;
+                // the switch is heard and read: without it a laser that is off looks like a fault (user 12-16)
+                var common = LR2.Audio.LR2CommonSounds.Instance;
+                if (common != null) LR2.Audio.LR2Audio.Play2D(common.uiClick, 1.6f);
+                LR2.UI.HUDController.Notify(LR2Settings.LaserEnabled ? "LASER ON" : "LASER OFF");
+            }
             input.lean = (_leanR.IsPressed() ? 1f : 0f) - (_leanL.IsPressed() ? 1f : 0f);
 
             input.grenade |= _grenade.WasPressedThisFrame();

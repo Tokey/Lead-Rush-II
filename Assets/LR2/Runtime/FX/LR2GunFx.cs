@@ -13,7 +13,9 @@ namespace LR2.FX
     /// <item>the glow of hot metal, drawn on the gun's own surface: the meshes around the muzzle (a fitted suppressor, or the
     /// parts the bare barrel belongs to) are drawn a second time with the LR2/HeatGlow shader, which adds light where the
     /// metal is hot (see the shader for the three versions and why the first two were dropped);</item>
-    /// <item>the heat waves over the hot part of the barrel (<see cref="LR2BarrelShimmer"/>); the gun makes no smoke;</item>
+    /// <item>the heat waves over the hot part of the barrel (<see cref="LR2BarrelShimmer"/>);</item>
+    /// <item>the smoke (<see cref="LR2GunSmoke"/>, B280, user 12-17): fast jets to the sides at every shot and a thin wisp off
+    /// the metal while it glows. The slow smoke of the first versions stays gone;</item>
     /// <item>the charm on a chain (<see cref="LR2GunOrnament"/>), for the local player's gun only.</item>
     /// </list>
     /// Why a second draw and not an emissive tint: an emissive property block lights the whole part in one colour (run
@@ -54,9 +56,13 @@ namespace LR2.FX
         [SerializeField, Min(0.1f)] private float glowFollowRate = 2f;
 
         [Header("Heat waves")]
-        [Tooltip("Hot air over the barrel that bends what is behind it (see LR2BarrelShimmer). The gun makes no smoke: user 12-15, "
+        [Tooltip("Hot air over the barrel that bends what is behind it (see LR2BarrelShimmer). User 12-15: "
                  + "\"from the barrel do heatwaves, not smoke\".")]
         [SerializeField] private bool shimmerEnabled = true;
+
+        [Header("Smoke")]
+        [Tooltip("Fast jets to the sides at every shot and a thin wisp off the glowing barrel (see LR2GunSmoke, B280).")]
+        [SerializeField] private bool smokeEnabled = true;
 
         [Header("Ornament (local player's gun)")]
         [SerializeField] private bool ornamentEnabled = true;
@@ -80,6 +86,8 @@ namespace LR2.FX
         private MaterialPropertyBlock _mpb;
         private LR2BarrelShimmer _shimmer;
         private LR2GunOrnament _ornament;
+        private LR2GunSmoke _smoke;
+        private int _smokeShot;
         private LR2FxLibrary _lib;
         private float _glow;
         private float _nextOwnerCheck;
@@ -97,6 +105,8 @@ namespace LR2.FX
         public LR2GunOrnament Ornament => _ornament;
         /// <summary>The heat waves over the barrel, null when their shader is not in the build.</summary>
         public LR2BarrelShimmer Shimmer => _shimmer;
+        /// <summary>The smoke of the gun, null when the lit smoke is not in the build or the smoke is switched off.</summary>
+        public LR2GunSmoke Smoke => _smoke;
 
         /// <summary>Adds the component to a gun. Returns null when the library or the effects are not available.</summary>
         public static LR2GunFx Attach(LR2Firearm gun, Transform muzzle, Transform ejectionPort)
@@ -128,6 +138,8 @@ namespace LR2.FX
                 var body = gun.GetComponentInChildren<Renderer>();
                 _shimmer = LR2BarrelShimmer.Create(_muzzle, body != null ? body.renderingLayerMask : 1u);
             }
+            if (smokeEnabled) _smoke = LR2GunSmoke.Create(lib, _muzzle.gameObject.layer);
+            _smokeShot = gun.ShotCounter;
         }
 
         // ------------------------------------------------------------------------------------------ heat glow
@@ -412,6 +424,16 @@ namespace LR2.FX
                 _shimmer.Tick(dt, _gun.BarrelHeat, HotLength(suppressed), suppressed ? _gun.SuppressorRadius : barrelGlowRadius, ads);
             }
             if (_ornament != null) _ornament.Tick(dt);
+            if (_smoke != null)
+            {
+                int shot = _gun.ShotCounter;
+                float strength = 1f - 0.5f * ads;
+                bool suppressed = _gun.IsSuppressed;
+                if (shot != _smokeShot) _smoke.Shots(shot > _smokeShot ? shot - _smokeShot : 1, _muzzle, _port, suppressed, strength);
+                _smokeShot = shot;
+                bool hotSuppressor = _gun.SuppressorRadius > 0f;
+                _smoke.Tick(dt, _glow, _muzzle, HotLength(hotSuppressor), hotSuppressor ? _gun.SuppressorRadius : barrelGlowRadius, strength);
+            }
         }
 
         /// <summary>Called when the gun's heat is cleared (new life): heat waves and glow go at once.</summary>
@@ -422,12 +444,14 @@ namespace LR2.FX
             if (_shimmer != null) _shimmer.Clear();
             if (_mpb != null) HideHotParts();
             if (_ornament != null) _ornament.Reset();
+            if (_smoke != null) { _smoke.Clear(); _smokeShot = _gun != null ? _gun.ShotCounter : 0; }
         }
 
         private void OnDestroy()
         {
             DestroyHotParts();
             if (_ornament != null) _ornament.Destroy();
+            if (_smoke != null) _smoke.Destroy();
         }
     }
 }

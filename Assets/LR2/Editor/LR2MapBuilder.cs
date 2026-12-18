@@ -106,6 +106,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.Saltworks, root.transform);   // B214: visual only, after every gameplay value is final
             BuildMinimap("Assets/LR2/UI/Minimap/Saltworks_Minimap.png", PlayMin, PlayMax);
 
+            BuildPracticals(RsMap.Saltworks, root.transform);   // B284, B285: drawn things only
             LogBevelSummary("Saltworks");
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();

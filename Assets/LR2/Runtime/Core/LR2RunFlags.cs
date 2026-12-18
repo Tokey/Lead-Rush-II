@@ -71,5 +71,16 @@ namespace LR2.Core
                 if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
+
+        /// <summary>The number that follows <paramref name="flag"/> on the command line (tuning from picture runs), or the fallback.</summary>
+        public static float Number(string flag, float fallback)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)
+                    && float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))
+                    return v;
+            return fallback;
+        }
     }
 }

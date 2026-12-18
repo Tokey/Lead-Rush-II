@@ -368,7 +368,9 @@ namespace LR2.UI
                 if (mat == null) continue;
                 foreach (int propId in mat.GetTexturePropertyNameIDs())
                 {
-                    if (mat.GetTexture(propId) is Texture2D t2d)
+                    // B264: only the baked gun textures stream, and a request for their full size would hold every 8K set of
+                    // every gun in the match in memory for good. The streaming loads what the cameras need.
+                    if (mat.GetTexture(propId) is Texture2D t2d && !t2d.streamingMipmaps)
                         t2d.requestedMipmapLevel = 0;
                 }
             }

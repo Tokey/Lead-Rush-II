@@ -54,8 +54,23 @@ namespace LR2.Weapons
         [Tooltip("Degrees the view climbs per shot from the hip, 0 = from the spray pattern of the gun.")]
         public float hipClimb;
 
+        [Header("Whole body (B274; 0 = as an AK-12)")]
+        [Tooltip("How hard a round pushes the shooter, 1 = an AK-12, 3 = a marksman rifle.")]
+        public float momentum;
+        [Tooltip("Size of Kinemation's own recoil motion on this gun, 1 = as the demo gun has it.")]
+        public float gun;
+        [Tooltip("Share of its climb and of its jump back that stays while aiming.")]
+        public float aimPitch, aimBack;
+        [Tooltip("Share of the gun's fast jump that the cheek on the stock hands on to the view.")]
+        public float weld;
+
         public float RattleSize => rattle > 0f ? rattle : 1f;
         public float ShakeSize => shake > 0f ? shake : 1f;
+        public float Momentum => momentum > 0f ? momentum : 1f;
+        public float GunSize => gun > 0f ? gun : 1f;
+        public float AimPitch => aimPitch > 0f ? aimPitch : 0.45f;
+        public float AimBack => aimBack > 0f ? aimBack : 0.5f;
+        public float Weld => weld > 0f ? weld : 0.85f;
 
         /// <summary>A 5.56 carbine; used when a gun has no numbers of its own.</summary>
         public static RecoilKick Rifle => new RecoilKick
@@ -67,6 +82,10 @@ namespace LR2.Weapons
     }
 
     /// <summary>
+    /// The kick as it was from 12-15 to 12-16, drawn on top of a recoil that was held still for the player only. It looked
+    /// made ("plasticky") next to the bots', so live play now uses Kinemation's own recoil for everybody, larger, and a body
+    /// behind it (B274, <see cref="LR2.Characters.LR2BodyMotion"/>); this class is left for comparisons (-lr2NoBodyMotion).
+    ///
     /// The motion of the kick: a push that arrives within about 12 ms, comes back through zero after
     /// <see cref="RecoilKick.settle"/> and swings past it by about a tenth. Every shot adds its own push to what is left of
     /// the one before, so full auto shakes and a single shot thumps. The push is a sum of decaying exponentials that is

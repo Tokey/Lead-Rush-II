@@ -184,3 +184,16 @@ Tools/NativePresent/out/
 # B264: baked gun surfaces (8K textures and mesh copies derived from paid meshes). Rebuilt by LR2GunSurface.BakeBatch.
 /Assets/LR2/Generated/GunSurface/
 /Assets/LR2/Generated/GunSurface.meta
+
+# Unity 7 writes these next to every assembly definition
+*.gen.csproj
+*.gen.props
+*.slnx
+
+# B284: inner faces made from the paid factory pack meshes (the map builder makes them again)
+/Assets/LR2/Generated/PackInside/
+/Assets/LR2/Generated/PackInside.meta
+
+# Unity 7 writes these for the IDE (machine paths)
+/NuGet.config
+/global.json

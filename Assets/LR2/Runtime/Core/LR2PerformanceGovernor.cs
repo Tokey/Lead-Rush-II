@@ -191,6 +191,11 @@ namespace LR2.Core
             int fpsLimit = LR2Settings.FrameRateLimit > 0 ? Mathf.Clamp(LR2Settings.FrameRateLimit, 30, 120) : 60;
             if (TestFps > 0) fpsLimit = TestFps;
             float targetMs = 1000f / fpsLimit;
+            // The editor draws its own windows in the same frame and is slower than a build by a large and changing amount
+            // (30.8 ms in the Unity 7 beta on 12-16 for a scene a build draws in about 10 ms). Judged by the build's budget it
+            // switched ray tracing off, and the lights the user then looked at were not the game's lights. In the editor the
+            // governor therefore steps in only below half the frame rate.
+            if (Application.isEditor && TestFps <= 0) targetMs *= 2f;
             float ratio = SmoothedFrameMs / targetMs;
 
             bool dxr = LR2RayTracingController.DxrActive;
@@ -236,6 +241,8 @@ namespace LR2.Core
             if (_dxrSuppressedByGovernor == off) return;
             _dxrSuppressedByGovernor = off;
             LR2RayTracingController.RuntimeDxrSuppressed = off;
+            // said, not done silently: the lights change when ray tracing goes (user 12-17 on the look without it)
+            LR2.UI.HUDController.Notify(off ? "RAY TRACING OFF TO HOLD THE FRAME RATE" : "RAY TRACING BACK ON");
             if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
         }
 

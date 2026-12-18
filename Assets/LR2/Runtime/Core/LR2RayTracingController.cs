@@ -91,7 +91,7 @@ namespace LR2.Core
 
         public static bool CanUseRayTracing()
         {
-            if (Application.isBatchMode) return false;
+            if (Application.isBatchMode && !LR2RunFlags.HasFlag("-lr2BatchRt")) return false;     // only picture pairs ask for it without a window
             if (!SystemInfo.supportsRayTracing) return false;
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12) return false;
             var hdrp = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;

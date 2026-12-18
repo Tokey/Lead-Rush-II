@@ -90,6 +90,11 @@ MonoBehaviour:
     shake: 0
     scopeSwing: 0
     hipClimb: 0
+    momentum: 1.05
+    gun: 1.15
+    aimPitch: 0.45
+    aimBack: 0.5
+    weld: 0.85
   glowAfterShots: 0
   heatPerShot: 0
   heatPause: 0

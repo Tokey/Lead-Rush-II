@@ -1,0 +1,21 @@
+using UnityEngine;
+
+namespace LR2.Characters
+{
+    /// <summary>
+    /// B274: takes the turn of <see cref="LR2BodyMotion"/> out of the skeleton again. It has an own place in the order of a frame:
+    /// behind all soldiers (-50), so that everybody aims at and from the pose that was drawn, and in front of Kinemation (0), which
+    /// reads the rig for its sights and hands.
+    /// </summary>
+    [DefaultExecutionOrder(-20)]
+    [DisallowMultipleComponent]
+    public sealed class LR2BodyRest : MonoBehaviour
+    {
+        public LR2BodyMotion Body { get; set; }
+
+        private void Update()
+        {
+            if (Body != null) Body.PutBack();
+        }
+    }
+}

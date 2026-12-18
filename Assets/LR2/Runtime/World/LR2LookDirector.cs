@@ -160,6 +160,10 @@ namespace LR2.World
         private MapGrade _grade;
         private Tonemapping _tone;
         private WhiteBalance _wb;
+        private float _wbBase, _warmShown;
+        /// <summary>B286: what the weather adds to the white balance of the map's grade (the dark cloud deck of a map takes the blue
+        /// of the sky out of the picture). 0 without such a deck.</summary>
+        public static float WeatherWarm;
         private SplitToning _split;
         private ShadowsMidtonesHighlights _smh;
         private ColorAdjustments _color;
@@ -286,7 +290,9 @@ namespace LR2.World
                     break;
             }
 
-            _wb.temperature.Override(g.whiteBalanceTemperature);
+            _wbBase = g.whiteBalanceTemperature;
+            _warmShown = WeatherWarm;
+            _wb.temperature.Override(Mathf.Clamp(_wbBase + WeatherWarm, -100f, 100f));
             _wb.tint.Override(g.whiteBalanceTint);
 
             // grey is HDRP's "no tint": this removes the brown split toning the map volume carries
@@ -382,6 +388,11 @@ namespace LR2.World
             if (on != _volumeOn) { _volumeOn = on; _volume.enabled = on; }
             if (!on) return;
             _volume.weight = _fade;
+            if (_wb != null && !Mathf.Approximately(WeatherWarm, _warmShown))
+            {
+                _warmShown = WeatherWarm;
+                _wb.temperature.Override(Mathf.Clamp(_wbBase + WeatherWarm, -100f, 100f));
+            }
             // The tone curve is switched, not blended (an enum parameter takes the new value at any weight above 0): it
             // is only on at full strength. Below that the map's own curve stays and the rest of the grade still blends.
             if (_tone != null) _tone.active = _fade >= 0.999f;

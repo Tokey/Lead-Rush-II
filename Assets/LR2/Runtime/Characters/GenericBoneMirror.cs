@@ -72,6 +72,8 @@ namespace LR2.Characters
         private AimedBone[] _aimedBones;
         private Palm _leftPalm, _rightPalm;
         private JumpViewDamper _jumpDamper;
+        private Transform _vNeck, _vHead;
+        private bool _headSought;
 
         public GameObject VisualRoot => visualRoot;
         public Transform VisualHips => visualHips;
@@ -158,7 +160,8 @@ namespace LR2.Characters
             visualRoot.transform.localRotation = Quaternion.identity;
 
             // B233: the local player's jump damper (it runs earlier in LateUpdate and moves the driver's hips)
-            if (_jumpDamper == null && _soldier != null && _soldier.IsLocalPlayer)
+            // B274: with the body on every soldier has one, so that the killcam shows the jump the player would see
+            if (_jumpDamper == null && _soldier != null && (_soldier.IsLocalPlayer || _soldier.Body != null))
             {
                 _jumpDamper = gameObject.AddComponent<JumpViewDamper>();
                 _jumpDamper.Configure(_soldier, driverHips);
@@ -177,6 +180,20 @@ namespace LR2.Characters
             // A ragdolled body only mirrors the live ragdoll bones; there is no gun to hold.
             bool dead = (_ragdoll != null && _ragdoll.IsActive) || (_soldier != null && _soldier.IsDead);
             if (dead) return;
+
+            // B274: the head keeps its eyes on the target while the torso gives way, and the neck whips on its own; half of it
+            // is done by the neck
+            var body = _soldier != null ? _soldier.Body : null;
+            if (body != null && body.HeadTurn != Quaternion.identity)
+            {
+                if (!_headSought) { _headSought = true; _vNeck = GetVisualBone(HumanBodyBones.Neck); _vHead = GetVisualBone(HumanBodyBones.Head); }
+                if (_vHead != null)
+                {
+                    Quaternion own = _vHead.rotation;
+                    if (_vNeck != null) _vNeck.rotation = Quaternion.Slerp(Quaternion.identity, body.HeadTurn, 0.5f) * _vNeck.rotation;
+                    _vHead.rotation = body.HeadTurn * own;
+                }
+            }
 
             bool firstPerson = _soldier != null && _soldier.IsViewedFirstPerson;
             if (firstPerson && firstPersonBodyBack > 0f)
@@ -224,6 +241,7 @@ namespace LR2.Characters
             // Feet go onto the robot's feet in world space (no foot sliding from the different leg lengths). The jump damper
             // moved the whole robot; the feet stay where the animation put them, so the legs take up the difference.
             Vector3 feetBack = _jumpDamper != null ? _jumpDamper.Shift : Vector3.zero;
+            if (body != null) feetBack += body.HipsShift;
             if (dLFoot != null && vLThigh != null && vLShin != null && vLFoot != null)
                 RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position - feetBack, dLFoot.rotation * lFootBindOffset, 1f);
             if (dRFoot != null && vRThigh != null && vRShin != null && vRFoot != null)

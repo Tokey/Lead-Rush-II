@@ -266,7 +266,11 @@ namespace LR2.World
         }
 
         /// <summary>The replay starts only after the post-kill window has been recorded (the victim's real death).</summary>
-        private float EffectiveStartDelay => Mathf.Max(startDelay, postKillWindow + 0.05f);
+        private float EffectiveStartDelay => Mathf.Max(startDelay, postKillWindow + 0.05f) + DyingTime;
+        private static float? s_dyingTime;
+        /// <summary>B272 (user 12-17 20:25): time for the own soldier to go down before the replay cuts in. Not in automated runs.
+        /// <c>-lr2DyingTime 0</c> gives the old cut after one second.</summary>
+        private static float DyingTime => s_dyingTime ??= LR2RunFlags.IsAutomatedRun ? 0f : Mathf.Clamp(LR2RunFlags.Number("-lr2DyingTime", 0.7f), 0f, 3f);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()

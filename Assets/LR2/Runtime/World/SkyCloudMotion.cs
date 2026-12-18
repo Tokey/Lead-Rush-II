@@ -24,6 +24,14 @@ namespace LR2.World
         private float _seed;
 
         public bool HasVolumetricClouds => _clouds != null;
+        // B281: what the storm deck takes from the sun and from the sky (numbers after the flags, for picture runs)
+        private static float? s_cloudSun, s_cloudSky;
+        private static float CloudSun => s_cloudSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormCloudSun", 1f);
+        private static float CloudSky => s_cloudSky ??= LR2.Core.LR2RunFlags.Number("-lr2StormCloudSky", 1f);
+        private static float? s_deckDensity, s_deckShape, s_deckGrey;
+        private static float DeckDensity => s_deckDensity ??= LR2.Core.LR2RunFlags.Number("-lr2StormDeckDensity", 0.25f);
+        private static float DeckShape => s_deckShape ??= LR2.Core.LR2RunFlags.Number("-lr2StormDeckShape", 0f);
+        private static float DeckGrey => s_deckGrey ??= LR2.Core.LR2RunFlags.Number("-lr2StormDeckGrey", 1f);
         public bool HasCloudLayer => _cloudLayer != null && _cloudLayer.active;
         public bool VolumetricCloudsEnabled => _clouds != null && _clouds.enable.value;
         public bool HasPinchedHdriDistortion => _hdriSky != null && _hdriSky.active && _hdriSky.distortionMode.value != HDRISky.DistortionMode.None;
@@ -55,7 +63,7 @@ namespace LR2.World
                 {
                     _clouds = vc;
                     _baseDensity = vc.densityMultiplier.value > 0.05f ? vc.densityMultiplier.value : 0.42f;
-                    // In HDRP VolumetricClouds, 0.82-0.88 keeps distinct sculpted cumulus islands; lower values flatten to grey overcast soup.
+                    // In HDRP VolumetricClouds, 0.82-0.88 keeps distinct sculpted cumulus islands. B281: at 0.63 the clouds were gone altogether (bare sky), so a storm keeps the shape and adds density.
                     _baseShape = vc.shapeFactor.value >= 0.72f && vc.shapeFactor.value <= 0.94f ? vc.shapeFactor.value : 0.855f;
                     _baseErosion = vc.erosionFactor.value > 0.05f ? vc.erosionFactor.value : 0.88f;
                     _baseMultiScatter = vc.multiScattering.value > 0.05f ? vc.multiScattering.value : 0.50f;
@@ -106,6 +114,8 @@ namespace LR2.World
             float flash = w != null ? w.LightningFlash : 0f;
             float stormTarget = w != null ? w.CloudStormWeight : Mathf.Clamp01(rain * 0.85f);
             _storm = Mathf.MoveTowards(_storm, stormTarget, Time.deltaTime * 0.14f);
+            // B281: a thunderstorm closes the sky: a thick dark deck without a gap
+            float deep = w != null ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(w.StormDeep / 0.7f)) : 0f;
 
             float t = Time.time + _seed;
             float gust = 1f + (Mathf.PerlinNoise(t * 0.08f, 3.1f) - 0.5f) * (0.42f + 0.55f * _storm)
@@ -124,13 +134,15 @@ namespace LR2.World
 
                 // Morph sculpted cumulus into dramatic storm clouds while keeping 3D edge contrast and blue sky gaps.
                 float pulse = (Mathf.PerlinNoise(t * 0.03f, 1.4f) - 0.5f) * 0.06f;
-                _clouds.densityMultiplier.value = Mathf.Clamp(Mathf.Lerp(_baseDensity, 0.50f, _storm) + pulse, 0.30f, 0.58f);
-                _clouds.shapeFactor.value = Mathf.Clamp(_baseShape - 0.085f * _storm, 0.74f, 0.92f);
+                _clouds.densityMultiplier.value = Mathf.Clamp(Mathf.Lerp(_baseDensity, 0.50f, _storm) + pulse + DeckDensity * deep, 0.30f, 0.58f + (DeckDensity + 0.02f) * deep);
+                _clouds.shapeFactor.value = Mathf.Clamp(_baseShape - 0.085f * _storm - DeckShape * deep, 0.74f - DeckShape * deep, 0.92f);
                 _clouds.erosionFactor.value = Mathf.Clamp(Mathf.Lerp(_baseErosion, 0.80f, _storm), 0.72f, 0.94f);
                 _clouds.multiScattering.value = Mathf.Clamp01(Mathf.Lerp(_baseMultiScatter, 0.34f, _storm) + flash * 0.45f);
-                _clouds.sunLightDimmer.value = Mathf.Clamp(Mathf.Lerp(1.0f, 0.58f, _storm) + flash * 0.42f, 0.45f, 1.0f);
-                _clouds.ambientLightProbeDimmer.value = Mathf.Clamp(Mathf.Lerp(0.95f, 0.84f, _storm) + flash * 0.15f, 0.84f, 1.0f);
+                _clouds.sunLightDimmer.value = Mathf.Clamp(Mathf.Lerp(Mathf.Lerp(1.0f, 0.58f, _storm), CloudSun, deep) + flash * 0.42f, 0.10f, 1.0f);
+                _clouds.ambientLightProbeDimmer.value = Mathf.Clamp(Mathf.Lerp(0.95f, 0.84f, _storm) * Mathf.Lerp(1f, CloudSky, deep) + flash * 0.15f, 0.84f * Mathf.Lerp(1f, CloudSky, deep), 1.0f);
                 _clouds.scatteringTint.value = Color.Lerp(Color.black, new Color(0.20f, 0.16f, 0.10f, 1f), _storm * (1f - flash * 0.85f));
+                // B281: the deck takes its light from a blue sky; under a thunderstorm it is grey, not blue
+                if (deep > 0f) _clouds.scatteringTint.Override(Color.Lerp(_clouds.scatteringTint.value, new Color(0.05f, 0.40f, 0.70f, 1f), DeckGrey * deep * (1f - flash * 0.85f)));
                 // B213: under an HDRI sky (its own fair-weather clouds) the volumetric deck only builds up with a storm, so rain
                 // never falls from a clear blue sky; the ramp avoids a pop when the weather turns
                 if (LR2.Core.LR2RayTracingController.HdriSkyActive)
@@ -148,6 +160,7 @@ namespace LR2.World
                 _cloudLayer.opacity.value = LR2.Core.LR2RayTracingController.HdriSkyActive
                     ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, _storm)) * Mathf.Lerp(0.42f, 0.85f, _storm)
                     : Mathf.Clamp01(Mathf.Lerp(0.42f, 0.65f, _storm));
+                if (deep > 0f) _cloudLayer.opacity.value = Mathf.Lerp(_cloudLayer.opacity.value, 1f, 0.9f * deep);
                 _cloudLayer.layerA.scrollOrientation.value = CustomWind(Mathf.Repeat(dir - 12f, 360f));
                 _cloudLayer.layerA.scrollSpeed.value = CustomWind(_speed * 0.35f);
                 _cloudLayer.layerB.scrollOrientation.value = CustomWind(Mathf.Repeat(dir + 18f, 360f));

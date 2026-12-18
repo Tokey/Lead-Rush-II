@@ -48,7 +48,7 @@ namespace LR2.Core
         public static int RtQuality { get => Mathf.Clamp(GetI("v15.RtQuality", 0), 0, 1); set => SetI("v15.RtQuality", Mathf.Clamp(value, 0, 1)); }
         /// <summary>B260: most pictures shown for each rendered one, 1 (off) to 4. The generated pictures carry the newest rendered one on along
         /// its motion (LR2FramePresenter), so they add no delay. Windows player with Direct3D 12 only.</summary>
-        public static int FrameGeneration { get => Mathf.Clamp(GetI("v16.FrameGen", 4), 1, 4); set => SetI("v16.FrameGen", Mathf.Clamp(value, 1, 4)); }
+        public static int FrameGeneration { get => Mathf.Clamp(GetI("v17.FrameGen", 2), 1, 4); set => SetI("v17.FrameGen", Mathf.Clamp(value, 1, 4)); }
         /// <summary>B262: turns the finished picture to the newest mouse position right before it is shown.</summary>
         public static bool FrameWarp { get => GetB("v16.FrameWarp", true); set => SetB("v16.FrameWarp", value); }
         /// <summary>B261: NVIDIA Reflex Low Latency: 0 off, 1 on, 2 on + Boost (default; does nothing on other cards).</summary>
@@ -230,7 +230,7 @@ namespace LR2.Core
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v15.UpscalerQuality", "v15.RtQuality",
-                         "v16.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper" })
+                         "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;

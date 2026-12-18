@@ -41,6 +41,9 @@ namespace LR2.UI
 
         private DepthOfField _blur;
         private bool _deathVisionOn;
+        private float _fall, _thud;           // how far the body is down (0..1), and the blow of the head on the floor
+        private bool _landed;
+        private LR2.Characters.SoldierController _dying;
         private float _deadFor = -1f;       // seconds since the own soldier died, -1 = alive or in the killcam
         private bool _sawReplay;
         private float _wake;                // 1 to 0 after the respawn: the eyes open again
@@ -83,8 +86,11 @@ namespace LR2.UI
                 _blur.nearFocusEnd.value = 0f;
                 _blur.farFocusStart.value = 0f;
                 _blur.farFocusEnd.value = 0.4f;
-                _blur.farSampleCount = 6;
-                _blur.resolution = DepthOfFieldResolution.Quarter;
+                // User 12-17 20:46 on the first pictures: "the blur quality is shit why". A quarter of the render resolution with 6
+                // samples turned a wide blur into squares (an eighth of the screen with DLSS at 50 %). Full resolution and the most
+                // samples: the cost does not matter in the view of the dead.
+                _blur.farSampleCount = 8;
+                _blur.resolution = DepthOfFieldResolution.Full;
                 _blur.highQualityFiltering = true;
                 _blur.physicallyBased = false;
                 _blur.active = false;
@@ -167,16 +173,19 @@ namespace LR2.UI
             {
                 float wake = _wake * _wake;
                 float away = Mathf.Max(dead, wake * 0.5f);
-                vig = Mathf.Clamp01(Mathf.Max(vig * (1f - dead), dead * 0.56f + beat * 0.10f + wake * 0.22f));
+                // the light goes late: at half of the way the picture has lost a third of its light, not half (the first test of
+                // 12-17 was nearly black 0.6 s after the hit)
+                float gone = Mathf.Pow(dead, 1.5f);
+                vig = Mathf.Clamp01(Mathf.Max(vig * (1f - dead), gone * 0.56f + beat * 0.10f + wake * 0.22f));
                 ab = Mathf.Clamp01(ab + (_deadFor >= 0f ? 0.65f * Mathf.Exp(-_deadFor / 0.30f) : 0f) * dead + dead * 0.10f);
-                sat = Mathf.Lerp(sat, -100f, Mathf.Clamp01(away * 1.3f));
+                sat = Mathf.Lerp(sat, -100f, Mathf.Clamp01(away * 1.1f));
                 contrast = Mathf.Lerp(contrast, 16f, dead);
                 // in HDRP's colours the red of the hit turns black with the light that goes
                 if (vig != _appliedVig) _vignette.color.value = Color.Lerp(HitColor, Color.black, Mathf.Clamp01(away * 1.6f));
                 // the field of view closes from the edges, and not evenly
                 _vignette.center.value = new Vector2(0.5f + (Mathf.PerlinNoise(_deathSeed, Time.unscaledTime * 0.7f) - 0.5f) * 0.10f * dead,
                     0.5f + (Mathf.PerlinNoise(_deathSeed + 7.3f, Time.unscaledTime * 0.6f) - 0.5f) * 0.10f * dead);
-                float exposure = -1.95f * _deathStrength * dead - 0.30f * beat - 1.0f * wake;
+                float exposure = -1.95f * _deathStrength * gone - 0.30f * beat - 1.0f * wake;
                 float blur = Mathf.Clamp(14f * dead + 2.5f * beat + 5f * wake, 0f, 16f);
                 if (Mathf.Abs(exposure) < 0.002f) exposure = 0f;
                 if (blur < 0.05f) blur = 0f;
@@ -236,7 +245,11 @@ namespace LR2.UI
             _wake = 0f;
             if (_deadFor < 0f)
             {
-                _deadFor = _sawReplay ? 2f : 0f;    // after the killcam the view is already gone
+                _deadFor = _sawReplay ? 4f : 0f;    // after the killcam the view is already gone
+                _fall = _sawReplay ? 1f : 0f;
+                _landed = _sawReplay;
+                _thud = 0f;
+                _dying = _player.GetComponent<LR2.Characters.SoldierController>();
                 _deathSeed = Random.value * 100f;
                 _deathPace = Random.Range(0.86f, 1.18f);
                 _deathStrength = Random.Range(0.93f, 1.08f);
@@ -249,8 +262,16 @@ namespace LR2.UI
                 float x = (t - BeatAt[i]) / 0.13f;
                 if (x > 0f) beat += BeatSize[i] * x * Mathf.Exp(1f - x);
             }
-            DeathVision = Mathf.Clamp01((1f - Mathf.Exp(-t / 0.075f)) * Mathf.Lerp(0.68f, 1f, Mathf.SmoothStep(0f, 1f, t / 2.4f)));
-            return beat;
+            // User 12-17 20:25: "not gradual. happens so fast doesnt feel like dying.... it sholuld feel like my soldier is dying and on
+            // the floor. as the ragdol gets on the floor." The hit itself takes a twelfth of the view at once. A third goes with the
+            // body on its way to the floor, the rest ebbs away over four seconds. The head meeting the floor is one more blow.
+            float down = _dying != null && _dying.DeathFall > 0f ? _dying.DeathFall : Mathf.Clamp01(t / 0.9f);
+            _fall = Mathf.Max(_fall, Mathf.MoveTowards(_fall, down, dt * 2.4f));
+            if (!_landed && _fall > 0.9f) { _landed = true; _thud = 1f; }
+            _thud = Mathf.MoveTowards(_thud, 0f, dt / 0.32f);
+            float shock = 0.08f * (1f - Mathf.Exp(-t / 0.06f));
+            DeathVision = Mathf.Clamp01(shock + 0.32f * Mathf.SmoothStep(0f, 1f, _fall) + 0.60f * Mathf.SmoothStep(0f, 1f, t / 4.0f));
+            return beat + _thud * _thud * 0.8f;
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using LR2.Characters;
 using LR2.Combat;
+using LR2.Core;
 using LR2.Game;
 using UnityEngine;
 
@@ -39,6 +40,17 @@ namespace LR2.World
         private Quaternion _fromRot, _mainRot;
         private float _fromFov = 60f, _mainFov = 38f;
         private bool _released, _headHidden;
+
+        // B282 (user 12-17: "The menu brolls are too perfect. Add some perlin handheld noise to the camera motion"): the camera is held by
+        // a person. Automated runs keep the old camera unless they ask for the new look; -lr2NoHandheld gives the old one, -lr2Handheld <n>
+        // scales the new one.
+        private static readonly bool s_handheld = (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look")) && !LR2RunFlags.HasFlag("-lr2NoHandheld");
+        private static readonly float s_handGain = Mathf.Clamp(LR2RunFlags.Number("-lr2Handheld", 1.3f), 0f, 4f);
+        private Vector3 _hhLook, _hhLookVel, _hhPos, _hhPosVel, _hhLastIdeal;
+        private Vector2 _hhSettle, _hhNudge;
+        private float _hhSeed, _hhEnergy = 1f, _hhSpeed, _hhStep, _hhReframeAt, _hhSway, _hhMid, _hhFine, _hhPace;
+        private uint _hhDraw, _hhCount;
+        private bool _hhFresh = true;
 
         private static readonly Vector3 HeroHome = new Vector3(0.4f, 0f, 1.6f);
         private static readonly Vector3 AllyHome = new Vector3(-0.75f, 0f, 0.95f);
@@ -232,6 +244,96 @@ namespace LR2.World
             // a hard cut: drop HDRP's history (TAA, SSAO, exposure) so the last shot does not smear into the new one
             if (_shots[_shot].cut && _cam != null) UnityEngine.Rendering.HighDefinition.HDCamera.GetOrCreate(_cam).Reset();
             _shotEnds = Time.unscaledTime + _shots[_shot].seconds;
+            // every shot is another take: its own noise, a little more or less steady, and the frame is found again after a cut
+            _hhDraw = (uint)(_shot * 9781 + 2821) + _hhCount++ * 6271u;
+            _hhSeed = 3.37f + Draw() * 180f;
+            _hhEnergy = Mathf.Lerp(0.8f, 1.25f, Draw());
+            float turn = Draw() * Mathf.PI * 2f;
+            _hhSettle = new Vector2(Mathf.Cos(turn), Mathf.Sin(turn) * 0.7f) * Mathf.Lerp(0.45f, 0.8f, Draw());
+            _hhNudge = Vector2.zero;
+            _hhReframeAt = Time.unscaledTime + 0.9f + 1.4f * Draw();
+            _hhFresh = true;
+        }
+
+        /// <summary>Own numbers for the handheld camera (the game's random sequence stays untouched).</summary>
+        private float Draw()
+        {
+            _hhDraw = _hhDraw * 747796405u + 2891336453u;
+            uint x = ((_hhDraw >> (int)((_hhDraw >> 28) + 4u)) ^ _hhDraw) * 277803737u;
+            return ((x >> 22) ^ x) / 4294967296f;
+        }
+
+        /// <summary>Perlin noise around zero. It repeats after 256, and the clocks wrap there, so a long stay in the menu loses no precision.</summary>
+        private static float N(float t, float row) => (Mathf.PerlinNoise(t, row) - 0.5f) * 2f;
+        private static Vector3 N3(float t, float row) => new Vector3(N(t, row + 1.37f), N(t, row + 7.73f), N(t, row + 13.19f));
+
+        private static void Spring(ref Vector3 x, ref Vector3 v, Vector3 target, float w, float damping, float dt)
+        {
+            v += (w * w * (target - x) - 2f * damping * w * v) * dt;
+            x += v * dt;
+        }
+
+        /// <summary>
+        /// The pose of a camera in somebody's hands. Turning carries most of it, as with a real camera: a slow sway of the body (about 0.35 Hz),
+        /// the arms (about 1.3 Hz) and a fine tremor (about 5 Hz). The operator follows the subject a moment late and overshoots a little, corrects
+        /// the frame now and then, and steps when the camera travels. A longer lens is held more calmly, so the picture shakes the same.
+        /// </summary>
+        private (Vector3, Quaternion) Held(in Shot shot, Vector3 pos, Vector3 look, float fov, float dt)
+        {
+            dt = Mathf.Clamp(dt, 0f, 0.05f);
+            float gain = s_handGain * _hhEnergy * (shot.cut ? 1f : 0.6f);
+            Vector3 view = look - pos;
+            float dist = view.magnitude;
+            Vector3 fwd = dist > 1e-3f ? view / dist : Vector3.forward;
+            if (dist <= 1e-3f) dist = 1f;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            float rl = right.magnitude;
+            right = rl > 1e-3f ? right / rl : Vector3.right;
+            Vector3 up = Vector3.Cross(fwd, right);
+            float perDegree = dist * Mathf.Deg2Rad;   // metres at the subject for one degree of turning
+
+            if (Time.unscaledTime >= _hhReframeAt)
+            {
+                _hhReframeAt = Time.unscaledTime + 1.5f + 1.9f * Draw();
+                _hhNudge = new Vector2(Draw() - 0.5f, (Draw() - 0.5f) * 0.7f) * 0.7f;
+            }
+            Vector3 wanted = look + (right * _hhNudge.x + up * _hhNudge.y) * (perDegree * gain);
+            if (_hhFresh)
+            {
+                _hhFresh = false;
+                _hhPos = pos; _hhPosVel = Vector3.zero; _hhLastIdeal = pos; _hhSpeed = 0f;
+                _hhLook = wanted; _hhLookVel = Vector3.zero;
+                if (shot.cut) _hhLook += (right * _hhSettle.x + up * _hhSettle.y) * (perDegree * gain);
+            }
+            Spring(ref _hhLook, ref _hhLookVel, wanted, 2f * Mathf.PI * 1.5f, 0.62f, dt);
+            Spring(ref _hhPos, ref _hhPosVel, pos, 2f * Mathf.PI * 2.4f, 0.9f, dt);
+
+            float speed = dt > 1e-5f ? (pos - _hhLastIdeal).magnitude / dt : 0f;
+            _hhLastIdeal = pos;
+            _hhSpeed = Mathf.Lerp(_hhSpeed, Mathf.Min(speed, 3f), 1f - Mathf.Exp(-4f * dt));
+            float walk = Mathf.Clamp01(_hhSpeed / 0.25f);
+            _hhStep = Mathf.Repeat(_hhStep + dt * 2f * Mathf.PI * 1.7f, 4f * Mathf.PI);
+            _hhSway = Mathf.Repeat(_hhSway + dt * 0.7f, 256f);
+            _hhMid = Mathf.Repeat(_hhMid + dt * 2.6f, 256f);
+            _hhFine = Mathf.Repeat(_hhFine + dt * 11f, 256f);
+
+            float row = _hhSeed;
+            Vector3 turn = Vector3.Scale(N3(_hhSway, row), new Vector3(0.9f, 1.1f, 0.6f))
+                         + Vector3.Scale(N3(_hhMid, row + 40.31f), new Vector3(0.34f, 0.40f, 0.22f))
+                         + Vector3.Scale(N3(_hhFine, row + 80.57f), new Vector3(0.075f, 0.075f, 0.05f));
+            turn.z += 0.18f * walk * Mathf.Sin(_hhStep);
+            turn *= gain * Mathf.Clamp(fov / 38f, 0.6f, 1.25f);
+            Vector3 off = Vector3.Scale(N3(_hhSway, row + 120.11f), new Vector3(0.022f, 0.018f, 0.015f))
+                        + N3(_hhMid, row + 160.43f) * 0.005f
+                        + N3(_hhFine, row + 200.71f) * 0.0008f;
+            off.x += 0.003f * walk * Mathf.Sin(_hhStep);
+            off.y += 0.004f * walk * Mathf.Sin(2f * _hhStep);
+            // close-ups move less (2 cm of drift at 40 cm is a wobble, not a held camera)
+            off *= gain * Mathf.Clamp(dist / 2.5f, 0.2f, 1f);
+
+            Vector3 p = _hhPos + right * off.x + up * off.y + fwd * off.z;
+            Vector3 dir = _hhLook - p;
+            return (p, Quaternion.LookRotation(dir.sqrMagnitude > 1e-4f ? dir : fwd, Vector3.up) * Quaternion.Euler(turn));
         }
 
         // ------------------------------------------------------------------ shot poses
@@ -379,9 +481,15 @@ namespace LR2.World
             if (Time.unscaledTime >= _shotEnds) NextShot();
 
             var shot = _shots[_shot];
-            var (pos, look) = shot.poseT != null
-                ? shot.poseT(Mathf.Clamp01((Time.unscaledTime - _shotStart) / Mathf.Max(0.01f, shot.seconds)))
-                : shot.pose();
+            bool held = s_handheld && s_handGain > 0f && !shot.firstPerson;
+            float k = Mathf.Clamp01((Time.unscaledTime - _shotStart) / Mathf.Max(0.01f, shot.seconds));
+            if (held && shot.poseT != null)
+            {
+                // nobody pushes a camera at an even speed: the move runs a little ahead of and behind its plan, and still ends where it should
+                _hhPace = Mathf.Repeat(_hhPace + Mathf.Clamp(dt, 0f, 0.05f) * 0.9f, 256f);
+                k = Mathf.Clamp01(k + 0.035f * Mathf.Min(s_handGain, 2f) * N(_hhPace, _hhSeed + 31.9f) * Mathf.Sin(Mathf.PI * k));
+            }
+            var (pos, look) = shot.poseT != null ? shot.poseT(k) : shot.pose();
             float u = _blendDur <= 0f ? 1f : Mathf.Clamp01((Time.unscaledTime - _blendStart) / _blendDur);
             float e = u * u * (3f - 2f * u);
             // handheld breathing on top (none in first person: the head bob is already in the eye)
@@ -399,8 +507,9 @@ namespace LR2.World
             Vector3 p = pos + (Vector3.Scale(n, new Vector3(0.05f, 0.035f, 0.03f)) + Vector3.Scale(n2, new Vector3(0.006f, 0.005f, 0.004f))) * hand * near;
             Quaternion q = Quaternion.LookRotation((look - pos).sqrMagnitude > 1e-4f ? look - pos : Vector3.forward, Vector3.up)
                            * Quaternion.Euler((Vector3.Scale(r, new Vector3(0.5f, 0.8f, 0f)) + Vector3.Scale(r2, new Vector3(0.18f, 0.22f, 0.12f))) * hand);
-            _cam.transform.SetPositionAndRotation(Vector3.Lerp(_fromPos, p, e), Quaternion.Slerp(_fromRot, q, e));
             float fov = shot.fov > 1f ? shot.fov : _mainFov;
+            if (held) (p, q) = Held(shot, pos, look, fov, dt);
+            _cam.transform.SetPositionAndRotation(Vector3.Lerp(_fromPos, p, e), Quaternion.Slerp(_fromRot, q, e));
             _cam.fieldOfView = Mathf.Lerp(_fromFov, fov, e);
             bool hide = shot.firstPerson && u > 0.8f;
             if (_hero != null && hide != _headHidden) { _headHidden = hide; _hero.SetHeadHidden(hide); }

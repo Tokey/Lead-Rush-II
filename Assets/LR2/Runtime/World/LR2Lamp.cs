@@ -1,0 +1,367 @@
+using System.Collections.Generic;
+using LR2.Combat;
+using LR2.Core;
+using LR2.FX;
+using UnityEngine;
+
+namespace LR2.World
+{
+    /// <summary>How a lamp misbehaves (B285).</summary>
+    public enum LampFault
+    {
+        /// <summary>Burns evenly.</summary>
+        Steady,
+        /// <summary>Mains ripple and a short dip now and then: an old tube that still works.</summary>
+        Buzz,
+        /// <summary>Goes out every few seconds and strikes again with a run of flashes: a tube with a worn starter.</summary>
+        Stutter,
+        /// <summary>Glows weakly and only strikes for moments: a tube at the end of its life.</summary>
+        Dying,
+        /// <summary>A warning light: the lamp turns round, its strength stays.</summary>
+        Beacon
+    }
+
+    /// <summary>
+    /// B285 (user 12-17: "add some more lights in the scene, indoor flickering lights etc.... so the raytracing stuff pops off.",
+    /// "lamps should be destroyable.", "make them physical objects too."): one lamp of a map.
+    /// <list type="bullet">
+    /// <item>It drives the light and the glowing part of its fixture with one level, so that the direct light, the reflection of the
+    /// tube and the light it bounces into the room flicker together.</item>
+    /// <item>A bullet stops at it. The first hit breaks the glass: the light goes out with a pop and sparks, and the wiring sputters
+    /// for a few seconds. A lamp on a cord swings from the hit. A second hit, or a blast close by, tears the fixture off: it
+    /// falls and lies on the floor as a body. At the start of the next match every lamp is whole again.</item>
+    /// </list>
+    /// The timing comes from an own hash of the lamp's place (no <c>UnityEngine.Random</c>), so two runs flicker alike and the
+    /// game's random stream is not touched.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class LR2Lamp : MonoBehaviour, IDamageable
+    {
+        [SerializeField] private Light lamp;
+        [SerializeField] private Renderer[] glow;
+        [SerializeField] private LampFault fault;
+        [SerializeField] private Color glowColor = Color.white;
+        [SerializeField] private float glowNits = 150f;
+        [SerializeField] private Transform turning;
+        [SerializeField] private float turnSpeed = 170f;
+        [SerializeField] private Transform swinging;
+        [SerializeField] private float swingDegrees;
+        [Tooltip("The part that falls when the lamp is torn off, with the collider on it.")]
+        [SerializeField] private Transform body;
+        [Tooltip("Rods or cord that stay behind and are hidden when the body falls.")]
+        [SerializeField] private Renderer[] mounts;
+
+        private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
+        private static readonly List<LR2Lamp> All = new List<LR2Lamp>();
+        private static bool s_listening;
+
+        private MaterialPropertyBlock _block;
+        private float _full, _level = 1f, _shown = -1f, _until, _target = 1f, _kick;
+        private uint _state;
+        private int _flashes, _slot;
+        private bool _lit = true;
+        private Quaternion _rest;
+        // broken and fallen
+        private bool _broken, _fallen;
+        private float _popUntil, _nextSputter;
+        private int _sputters;
+        private Vector2 _swing, _swingVel;                 // what a hit added to the swing, in degrees
+        private Transform _bodyParent;
+        private Vector3 _bodyPos;
+        private Quaternion _bodyRot;
+        private int _bodyLayer;
+        private Rigidbody _rb;
+
+        public bool Broken => _broken;
+        public bool CanBeDamaged => !_fallen;
+
+        public void Configure(Light light, Renderer[] glowing, LampFault kind, Color colour, float nits, Transform falls, Renderer[] stays,
+            Transform turns = null, Transform swings = null, float swing = 0f)
+        {
+            lamp = light; glow = glowing; fault = kind; glowColor = colour; glowNits = nits; body = falls; mounts = stays;
+            turning = turns; swinging = swings; swingDegrees = swing;
+        }
+
+        private void Awake()
+        {
+            _block = new MaterialPropertyBlock();
+            if (lamp != null) _full = lamp.intensity;
+            Vector3 p = transform.position;
+            _state = (uint)(Mathf.RoundToInt(p.x * 97f) * 73856093 ^ Mathf.RoundToInt(p.y * 89f) * 19349663 ^ Mathf.RoundToInt(p.z * 83f) * 83492791) | 1u;
+            _slot = (int)(Draw() * 4f) & 3;
+            if (swinging != null) _rest = swinging.localRotation;
+            if (body != null)
+            {
+                _bodyParent = body.parent; _bodyPos = body.localPosition; _bodyRot = body.localRotation; _bodyLayer = body.gameObject.layer;
+            }
+            _until = Time.time + 1.5f + Draw() * 6f;
+            Show(1f);
+            All.Add(this);
+            if (!s_listening)
+            {
+                s_listening = true;
+                GameEvents.Noise += OnNoise;
+                GameEvents.MatchStateChanged += OnMatchState;
+            }
+            if (fault == LampFault.Steady && swinging == null) enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            All.Remove(this);
+            if (All.Count == 0 && s_listening)
+            {
+                s_listening = false;
+                GameEvents.Noise -= OnNoise;
+                GameEvents.MatchStateChanged -= OnMatchState;
+            }
+        }
+
+        /// <summary>A number from 0 to 1 of the lamp's own sequence.</summary>
+        private float Draw()
+        {
+            _state = _state * 747796405u + 2891336453u;
+            uint w = ((_state >> (int)((_state >> 28) + 4u)) ^ _state) * 277803737u;
+            return ((w >> 22) ^ w) / 4294967296f;
+        }
+
+        // ---- hits ---------------------------------------------------------------------------------------------------------------
+
+        public float ApplyDamage(ref DamageInfo info)
+        {
+            if (_fallen) return 0f;
+            Vector3 dir = info.direction.sqrMagnitude > 1e-6f ? info.direction.normalized : Vector3.down;
+            bool blast = info.type != DamageType.Bullet && info.amount > 25f;
+            if (!_broken)
+            {
+                Break(info.point, dir);
+                if (blast) Fall(dir, 3.5f);
+            }
+            else Fall(dir, blast ? 3.5f : 2.2f);
+            return info.amount;
+        }
+
+        private static void OnNoise(NoiseEvent e)
+        {
+            if (e.type != NoiseType.Explosion) return;
+            for (int i = All.Count - 1; i >= 0; i--)
+            {
+                var l = All[i];
+                if (l == null || l._fallen || !l.isActiveAndEnabled && !l._broken && l.fault != LampFault.Steady) continue;
+                Vector3 c = l.Centre();
+                float d = Vector3.Distance(c, e.position);
+                if (d > 7f) continue;
+                Vector3 away = d > 0.05f ? (c - e.position) / d : Vector3.up;
+                if (!l._broken) l.Break(c, away);
+                if (d < 4f) l.Fall(away, Mathf.Lerp(6f, 2.5f, d / 4f));
+                else l.Push(away, 30f);
+            }
+        }
+
+        private static void OnMatchState(MatchStateEvent e)
+        {
+            if (e.current != MatchState.Countdown && e.current != MatchState.Warmup) return;
+            for (int i = 0; i < All.Count; i++) if (All[i] != null) All[i].Restore();
+        }
+
+        private Vector3 Centre()
+        {
+            if (glow != null && glow.Length > 0 && glow[0] != null) return glow[0].bounds.center;
+            return (body != null ? body : transform).position;
+        }
+
+        /// <summary>The glass breaks: a pop of light, sparks, then dark with a few sputters of the wiring.</summary>
+        private void Break(Vector3 at, Vector3 dir)
+        {
+            _broken = true;
+            enabled = true;
+            _popUntil = Time.time + 0.07f;
+            _sputters = 2 + (int)(Draw() * 4f);
+            _nextSputter = Time.time + 0.25f + Draw() * 0.9f;
+            Vector3 c = Centre();
+            if (!KillcamDirector.IsPlaying)
+            {
+                Sparks(c);
+            }
+            Push(dir, 38f);
+        }
+
+        private void Sparks(Vector3 at)
+        {
+            var lib = LR2FxLibrary.Instance;
+            if (lib != null && lib.packSparks != null) PackFx.Spawn(lib.packSparks, at, Quaternion.LookRotation(Vector3.down), 0.5f, 2.5f);
+        }
+
+        /// <summary>A lamp on a cord swings away from a hit.</summary>
+        private void Push(Vector3 dir, float degreesPerSecond)
+        {
+            if (swinging == null || _fallen) return;
+            Vector3 local = swinging.parent != null ? swinging.parent.InverseTransformDirection(dir) : dir;
+            _swingVel += new Vector2(local.z, -local.x) * degreesPerSecond;
+            enabled = true;
+        }
+
+        /// <summary>The fixture is torn off and falls.</summary>
+        private void Fall(Vector3 dir, float speed)
+        {
+            if (_fallen || body == null) return;
+            _fallen = true;
+            if (lamp != null) lamp.enabled = false;
+            if (mounts != null) for (int i = 0; i < mounts.Length; i++) if (mounts[i] != null) mounts[i].enabled = false;
+            body.SetParent(transform.parent, true);
+            body.gameObject.layer = LR2Layers.Debris;          // lies on the floor, does not stop soldiers or bullets
+            _rb = body.gameObject.GetComponent<Rigidbody>();
+            if (_rb == null) _rb = body.gameObject.AddComponent<Rigidbody>();
+            _rb.isKinematic = false;
+            _rb.mass = 2.5f;
+            _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            _rb.linearVelocity = dir * speed + Vector3.down * 0.5f;
+            _rb.angularVelocity = new Vector3(Draw() - 0.5f, Draw() - 0.5f, Draw() - 0.5f) * 9f;
+            if (!KillcamDirector.IsPlaying) Sparks(Centre());
+            Show(0f);
+        }
+
+        /// <summary>Whole again, at the start of a match.</summary>
+        private void Restore()
+        {
+            if (!_broken && !_fallen) return;
+            if (_fallen && body != null)
+            {
+                if (_rb != null) Destroy(_rb);
+                _rb = null;
+                body.SetParent(_bodyParent, false);
+                body.localPosition = _bodyPos; body.localRotation = _bodyRot;
+                body.gameObject.layer = _bodyLayer;
+                if (mounts != null) for (int i = 0; i < mounts.Length; i++) if (mounts[i] != null) mounts[i].enabled = true;
+            }
+            _broken = _fallen = false;
+            _swing = _swingVel = Vector2.zero;
+            if (lamp != null) lamp.enabled = true;
+            _level = _target = 1f; _lit = true; _flashes = 0; _kick = 0f;
+            _until = Time.time + 1.5f + Draw() * 6f;
+            _shown = -1f;
+            Show(1f);
+            enabled = !(fault == LampFault.Steady && swinging == null);
+        }
+
+        // ---- every frame --------------------------------------------------------------------------------------------------------
+
+        private void Update()
+        {
+            float now = Time.time, dt = Time.deltaTime;
+            if (swinging != null && !_fallen)
+            {
+                // what hits added: a pendulum of about 0.9 Hz that comes to rest in a few seconds
+                _swingVel += (-_swing * 32f - _swingVel * 0.9f) * dt;
+                _swing = Vector2.ClampMagnitude(_swing + _swingVel * dt, 55f);
+                swinging.localRotation = _rest * Quaternion.Euler(Mathf.Sin(now * 1.31f + _slot) * swingDegrees + _swing.x, 0f,
+                    Mathf.Sin(now * 1.07f + _slot * 2.1f) * swingDegrees * 0.6f + _swing.y);
+            }
+            if (_broken)
+            {
+                if (_fallen) { if (_rb != null && _rb.IsSleeping()) enabled = false; return; }
+                if (now < _popUntil) { Show(2.4f); return; }          // the pop
+                if (_sputters > 0 && now >= _nextSputter)
+                {
+                    _sputters--;
+                    _nextSputter = now + 0.3f + Draw() * 1.6f;
+                    _popUntil = now + 0.03f + Draw() * 0.04f;          // a short arc in the broken fitting
+                    if (!KillcamDirector.IsPlaying && Draw() < 0.6f) Sparks(Centre());
+                    Show(0.5f);
+                    return;
+                }
+                Show(0f);
+                if (_sputters <= 0 && swinging == null) enabled = false;
+                return;
+            }
+            if (fault == LampFault.Steady) return;
+            if (fault == LampFault.Beacon)
+            {
+                if (turning != null) turning.Rotate(0f, turnSpeed * dt, 0f, Space.Self);
+                return;
+            }
+            // far lamps change every fourth frame only
+            var cam = LR2Math.CachedMainCamera();
+            if (cam != null && (transform.position - cam.transform.position).sqrMagnitude > 1600f && ((Time.frameCount + _slot) & 3) != 0) return;
+
+            float ripple = 1f - 0.05f * Mathf.PerlinNoise(now * 23f, _slot * 7.3f) - 0.03f * Mathf.PerlinNoise(now * 3.1f, _slot * 1.7f + 4f);
+            switch (fault)
+            {
+                case LampFault.Buzz:
+                    if (now >= _until)
+                    {
+                        _lit = !_lit;                                           // a short dip, then even light for a while
+                        _target = _lit ? 1f : 0.45f + Draw() * 0.25f;
+                        _until = now + (_lit ? 4f + Draw() * 9f : 0.05f + Draw() * 0.09f);
+                    }
+                    break;
+                case LampFault.Stutter:
+                    if (now >= _until)
+                    {
+                        if (_lit && _flashes == 0)
+                        {
+                            _lit = false; _target = 0.02f;                      // out
+                            _flashes = 3 + (int)(Draw() * 5f);
+                            _until = now + 0.12f + Draw() * 0.5f;
+                        }
+                        else if (!_lit)
+                        {
+                            _lit = true;                                        // one strike of the starter
+                            _flashes--;
+                            _target = _flashes > 0 ? 0.3f + Draw() * 0.6f : 1f;
+                            if (_flashes == 0) _kick = 0.22f;                   // it catches: a little too bright at first
+                            _until = now + (_flashes > 0 ? 0.03f + Draw() * 0.07f : 3f + Draw() * 9f);
+                        }
+                        else
+                        {
+                            _lit = false; _target = 0.03f;                      // and out again between two strikes
+                            _until = now + 0.04f + Draw() * 0.16f;
+                        }
+                    }
+                    break;
+                case LampFault.Dying:
+                    if (now >= _until)
+                    {
+                        _lit = !_lit;
+                        _target = _lit ? 0.7f + Draw() * 0.3f : 0.10f + Draw() * 0.12f;
+                        _until = now + (_lit ? 0.04f + Draw() * Draw() * 0.5f : 0.15f + Draw() * 1.3f);
+                    }
+                    break;
+            }
+            _kick = Mathf.Max(0f, _kick - dt * 0.5f);
+            // a tube needs a few hundredths of a second to come up and goes out faster
+            float rate = _target > _level ? 60f : 90f;
+            _level = Mathf.MoveTowards(_level, _target, rate * dt * Mathf.Max(0.05f, Mathf.Abs(_target - _level)) + dt * 2f);
+            Show(_level * ripple * (1f + _kick));
+        }
+
+        private void Show(float level)
+        {
+            if (Mathf.Abs(level - _shown) < 0.004f) return;
+            _shown = level;
+            if (lamp != null) lamp.intensity = _full * level;
+            if (glow == null) return;
+            // the ends of a working tube that is out still glow a little; broken glass is dark
+            Color c = glowColor * (glowNits * (_broken ? level : Mathf.Max(level, 0.015f)));
+            _block.SetColor(EmissiveId, c);
+            for (int i = 0; i < glow.Length; i++)
+                if (glow[i] != null) glow[i].SetPropertyBlock(_block);
+        }
+    }
+
+    /// <summary>
+    /// The lamps of a map that were added for B285 hang under one object with this part. In an automated run without
+    /// <c>-lr2Look</c> (the bot bench) they stay switched off, colliders included, so that such a run draws, costs and plays what
+    /// it did before. <c>-lr2NoLamps</c> switches them off by hand, for a comparison.
+    /// </summary>
+    [DefaultExecutionOrder(-500)]
+    public sealed class LR2LampSet : MonoBehaviour
+    {
+        private void Awake()
+        {
+            bool off = LR2RunFlags.HasFlag("-lr2NoLamps") || (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look"));
+            if (!off) return;
+            for (int i = 0; i < transform.childCount; i++) transform.GetChild(i).gameObject.SetActive(false);
+        }
+    }
+}

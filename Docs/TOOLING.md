@@ -197,3 +197,93 @@ The HLI benches pin the old rendering. `run_hli3_iteration.ps1` and `run_hli_ite
 Two tools run outside Unity:
 - `python -I Tools/lr2p/lr2p_read.py <Pose_X.lr2p> [--ticks Ticks_X.csv] [--json out.json]` decodes a pose log and reports samples, rate, bytes per sample, compression and the root position error against the Ticks CSV.
 - `python -I Tools/hdri/hdri_measure.py Assets/LR2/Resources/HDRI/*.hdr` reproduces the sun direction, clamp and sky lux values in `LR2SkyCatalog.cs`.
+
+## Gun surfaces (`B264`, 12-17)
+
+Each gun has its own texture set, baked from its own mesh by `Assets/LR2/Editor/GunSurface/` (`LR2GunSurface.cs` and the `LR2Surf*.cs` files). The bake runs on the CPU in the editor and needs no other program.
+
+| Step | What it does |
+|---|---|
+| Join | The two body meshes of a gun (with and without iron sights) share one set. Triangles that lie on each other get the same place in the texture. |
+| Lay out | Unity unwraps the surface. `LR2SurfPack` packs the pieces again, tighter (52 to 60 % of the texture is used). |
+| Measure | For every texel: the place on the gun, the nearest sharp edge, how enclosed the place is (48 rays), how near the muzzle and the ejection port are. |
+| Compose | `LR2SurfLook` paints the finish of the part (paint, blued steel, phosphate, anodized aluminium, bare steel, polymer, wood, bakelite, rubber, brass) and its wear: thin bright edges where hands and gear rub, scratches, nicks, rust, oil, soil in hollows, dust on top, soot at the muzzle, the arc of the selector lever on the AKs. |
+| Save | Base colour, mask (metal, occlusion, smoothness) and normal map as PNG. One `M_Surf_<gun>` material. Copies of the meshes with the new texture coordinates. The weapon prefab then points to them. |
+
+Commands (run with the game's Unity version, `-batchmode -projectPath <project> -executeMethod ...`):
+
+| Call | Effect |
+|---|---|
+| `LR2.EditorTools.LR2GunSurface.BakeBatch` | bakes every gun at 8192 px and exits |
+| `-lr2Gun AK12,Mk18` | only these guns |
+| `-lr2SurfSize 2048` | a smaller size, for a quick look (a full 8K bake of all guns takes about 25 minutes) |
+| `-lr2SurfForce` | bakes again even when nothing changed |
+| `-lr2SurfNoApply` | writes the textures only, leaves prefabs and meshes alone |
+| `-lr2SurfShots -lr2ShotOut <folder> [-lr2ShotEv 11.3]` | after the bake: ten pictures of each gun in the Test Range (sides, hip, aim, receiver, magazine, close-up) |
+
+A set is kept when its meshes, finishes, size and the baker's `Version` are what they were (`signature.txt` in the set's folder). Raise `Version` in `LR2GunSurface.cs` after a change to the look or the layout.
+
+Sizes: a body gets 8192 px unless 4096 px already gives 0.14 mm per texel (the pistol). Attachments get the same fineness (256 to 4096 px), half of it when they sit far in front (suppressors). The textures are flagged for mipmap streaming; `LR2TextureStreaming` (runtime) switches streaming on and sets its budget.
+
+`Assets/LR2/Generated/GunSurface/` is not in git: the textures are large and the meshes derive from a paid pack. The bake rebuilds all of it. Finishes are chosen from the names of the materials a part had before (`FinishOf`), which is why `finishes.txt` in each set remembers them.
+
+Edge wear is uneven on purpose (user 12-17: "the edge lines look too perfect"). `LR2SurfLook.Story` gives each stretch of edge a story: left alone, rubbed shiny, worn to metal in dashes, or knocked about with bites out of the coat. To change the shares, change the three thresholds next to the call (`rubbed`, `through`, `rough`).
+
+Two tools help with the look and with faults:
+
+| Tool | Use |
+|---|---|
+| `Tools/GunSurfacePreview/` (`dotnet build -c Release`, then `show.py <out.png> <tag>`) | Renders the look code on a flat plate with many edges for four finishes in 3 seconds. It compiles `LR2SurfLook.cs` and `LR2SurfNoise.cs` with stand-ins for `Vector3` and `Mathf`. Tune there, then bake. `edge.exe stats` prints how the story and break-up fields are spread |
+| `Tools/mesh_tangents.py <mesh .asset>` | Reads normals and tangents out of a mesh asset saved as text and counts zero, mirrored and opposite ones, per submesh. A zero tangent makes a surface black under ray tracing |
+
+Never use `Vector3.normalized` or `Normalize()` in the baker: both return zero for a vector shorter than 1e-5, and sums or cross products of small triangles (square metres) are shorter. Use `LR2SurfNoise.Unit`.
+
+## Thunderstorm (B281) and gun smoke (B280): flags
+
+| Flag | What it does |
+|---|---|
+| `-lr2NoStormFx` | No flashes in the clouds, no bolts, no new thunder. The dim storm light stays. |
+| `-lr2SoftStorm` (or the stored setting `lr2.softStorm` = 1) | One soft pulse per flash at half strength, fewer flashes. For players who are sensitive to flicker. |
+| `-lr2StormSun <n>` | Share of the sun at the full weight of the storm (default 0.06). |
+| `-lr2StormEv <n>` | Stops taken off the exposure at full weight (default 1.9). |
+| `-lr2StormSkyEv <n>`, `-lr2StormSkyMul <n>` | Sky under the storm: stops off its exposure (default 0) and a factor on the HDRI sky (default 6). |
+| `-lr2StormBounce <n>` | Share of the bounced light at full weight (default 0.4). |
+| `-lr2StormCloudSun <n>`, `-lr2StormCloudSky <n>` | What the cloud deck takes from the sun and from the sky (defaults 1 and 1). `-lr2StormDeckDensity` (0.25) and `-lr2StormDeckShape` (0) change the deck itself. |
+| `-lr2StormGlow <n>`, `-lr2StormBolt <n>`, `-lr2StormLight <n>` | Strength of the cloud flashes, of the drawn bolt and of the bolt's lamp (default 1 each). |
+| `-lr2NoGunSmoke` | No gun smoke. |
+| `-lr2SmokeAlpha <n>`, `-lr2SmokeSize <n>` | Opacity and size of the gun smoke (default 1 each). |
+
+`LR2RunFlags.Number(flag, fallback)` reads the number after a flag. In the game, F7 calls the thunderstorm in and sends it away again (not in automated runs).
+
+The picture run takes three storm pictures: `storm_view` (the dim light, with the flashes held off), `storm_flash` (a flash in the clouds, held at its peak) and `storm_strike` (a bolt, held at its peak). Its log says how many flashes and bolts there were and where the bolt landed, and how many smoke particles the gun sent and had in the air.
+
+## Handheld menu camera (`B282`, 12-17)
+
+| Start option | Effect |
+|---|---|
+| `-lr2NoHandheld` | The menu camera of before (on rails). |
+| `-lr2Handheld <n>` | Strength of the handheld motion (default 1.3). |
+| `-lr2PairParts film` | In the menu picture run (`-lr2PresentDrive LR2_MainMenu -lr2PairShots`): saves every second frame as `film_###.png` and the camera pose of every frame as `film.tsv`. `-lr2FilmFrames <n>` sets how many pictures. |
+
+## One project (12-17)
+
+There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. The copies `_Local/LR2_Unity7` (the user's try of the beta) and `_Local/LR2_Work` (work copy of 12-16 and 12-17) were merged into it and removed. The URP port is the git branch `urp-port`. Experiments go on git branches, not into new folders.
+
+## Lamps and pipe insides (`B284`, `B285`, 12-17)
+
+| Flag or entry | What it does |
+|---|---|
+| `-lr2NoLamps` | Switches the lamps of `B285` off (the objects under `PracticalLamps`), for a comparison with and without |
+| `-lr2Look` | In an automated run the lamps stay off unless this flag is given, so a bot bench run draws what it did before |
+| `-lr2Dark 0..1` | Weight of the dark cloud deck of `B286` on any map (Foundry and Deadsector have 1 by themselves; 0 switches it off there). Needs the new look (`-lr2Look` in an automated run) |
+| `-lr2DarkAt 0..1` | Pins the place in the match the weather is drawn for: 0 start, 0.5 storm, 1 end. For pictures |
+| `-lr2DarkSun`, `-lr2DarkSky`, `-lr2DarkEv`, `-lr2DarkKelvin` | The four numbers of the deck (sun share 0.05, sky share 0.06, exposure stops down 1.0, sun colour 5600 K), for tuning |
+| `-lr2SunWarmKelvin`, `-lr2GoldWarm`, `-lr2DarkWarm` | Colour of the sun while the deck is thin (3300 K), and how far the white balance goes to the warm side while it is thin (18) and at full deck (26) |
+| `-lr2PairBreak "x,y,z,yaw,pitch"` with `-lr2PairParts break` | Picture run: the lamp nearest to the middle of the view is hit twice (shot out, then shot down), pictures `break_0` to `break_4` |
+| `-lr2PairParts dying` with `-lr2DeathVision` | Picture run: the own soldier is killed, pictures `dying_0` to `dying_5` over 2.2 s, with fall, view strength and eye height in the log. Last part of a run |
+| `-lr2DeathCamOld`, `-lr2DyingTime <s>` | `B272`: the old death camera from outside; extra time before the replay of the kill (0.7 s) |
+| `-lr2PairAt "x,y,z,yaw,pitch;x,y,z,yaw,pitch"` | Picture run (`-lr2PairShots`): the player is put at each place (feet, degrees) and a picture `at_0`, `at_1`, … is taken. With `-lr2PairParts at` only these |
+| `LR2.EditorTools.LR2MapBuilder.PatchPracticalsBatch` | Adds the pipes' inner faces and the lamps to the four map scenes as they are, without a rebuild. Writes the gameplay fingerprint before and after (`-lr2FingerprintLabel <label>` gives `pre_<label>` and `post_<label>`). Menu: LR2 > Build > Maps: lamps and pipe insides only |
+| `LR2.EditorTools.LR2BuildPipeline.RebuildMapsCheckedBatch` | Full rebuild of the maps named after `-lr2Maps`, with the fingerprint before and after. Under Unity 7 a full rebuild moves small things by itself (12-17), so use the patch entry unless the maps are meant to change |
+
+Compare two fingerprints with `Tools/map_fingerprint_diff.py pre_<label> post_<label>` (labels, not paths). Unity 7 prints some zero angles as `-0.000`: lines that differ only in the sign of a zero are the same.

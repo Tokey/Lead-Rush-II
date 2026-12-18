@@ -193,6 +193,8 @@ namespace LR2.Weapons
         public Transform ActiveAimPointTransform => _entity != null ? _entity.defaultAimPoint : null;
         /// <summary>The recoil animation's current kick, applied by Kinemation in the weapon bone's own space (identity at rest).</summary>
         public Quaternion RecoilKickRotation => _recoilAnimation != null ? _recoilAnimation.OutRot : Quaternion.identity;
+        /// <summary>B274: the recoil of Kinemation that is in the pose of this frame, in the weapon bone's own space.</summary>
+        public Quaternion RecoilNow => _sightPivotLink != null && _sightPivotLink.recoil != null ? _sightPivotLink.recoilRot : Quaternion.identity;
         /// <summary>B251: turns a world direction of the kicked gun back to where the gun points without the kick.</summary>
         public Quaternion KickUndo => _sightPivotLink != null ? Quaternion.Inverse(_sightPivotLink.kickTurnWorld) : Quaternion.identity;
         public bool HasUnifiedScopes => scopeGroups != null && scopeGroups.Count > 0 && scopeGroups[0].attachments != null && scopeGroups[0].attachments.Count >= 2 && (ironAimPoint != null || scopedNoIronsMesh != null);
@@ -504,6 +506,34 @@ namespace LR2.Weapons
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// B274: the line of the active sight as it stands in the pose that was drawn: the mark of a reflex sight, the tip of the
+        /// iron front sight or the cross of a scope is seen along it, and the next round goes there. False at the hip sights.
+        /// </summary>
+        public bool TryGetDrawnSightLine(out Vector3 origin, out Vector3 direction, out bool lens)
+        {
+            origin = direction = default;
+            lens = false;
+            if (_isPointAiming) return false;
+            var scope = ActiveScope;
+            if (scope != null)
+            {
+                if (!_opticRefCached || _cachedScopeRef != scope) RefreshActiveOpticRefs();
+                if (_cachedScopeCam != null && LooksThrough(_cachedScopeCam, scope))
+                {
+                    origin = _cachedScopeCam.transform.position;
+                    direction = _cachedScopeCam.transform.forward;
+                    lens = true;
+                    return true;
+                }
+            }
+            var ap = ActiveAimPointTransform;
+            if (ap == null) return false;
+            origin = ap.position;
+            direction = ap.forward;
+            return true;
         }
 
         /// <summary>
@@ -973,7 +1003,8 @@ namespace LR2.Weapons
                 _runtimeProfile.hideFlags = HideFlags.HideAndDontSave;
                 // B233: only the local player's gun gets the livelier ADS motion; a bot's gun pose stays as it was, so nothing
                 // that is measured on bots changes.
-                _pivotFeel = sightPivot && Owner != null && Owner.IsLocalPlayer;
+                // B274: with the body on, every soldier handles the gun as the player does.
+                _pivotFeel = sightPivot && Owner != null && (Owner.IsLocalPlayer || LR2BodyMotion.Enabled);
                 if (_runtimeProfile.settings != null)
                 {
                     for (int i = 0; i < _runtimeProfile.settings.Count; i++)
@@ -1095,6 +1126,7 @@ namespace LR2.Weapons
             if (adsIndex < 0) return;
 
             _sightPivotLink = new SightPivotLink { ads = _runtimeAdsSettings, strength = 0f };
+            if (LR2BodyMotion.Enabled) { _sightPivotLink.recoil = _recoilAnimation; _sightPivotLink.additive = _runtimeAdditiveSettings; }
 
             _sightPivotCacheSettings = ScriptableObject.CreateInstance<SightPivotCacheSettings>();
             _sightPivotCacheSettings.name = $"SightPivotCache_{name}_Runtime";
@@ -1129,7 +1161,7 @@ namespace LR2.Weapons
             var link = _sightPivotLink;
             if (link == null) return;
             var owner = Owner;
-            bool viewed = owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
+            bool viewed = owner != null && (owner.IsViewedFirstPerson || Embodied) && !owner.IsDead;
             var ap = ActiveAimPointTransform;
             link.aimPoint = ap;
             link.strength = viewed && ap != null ? sightPivotStrength : 0f;
@@ -1143,6 +1175,9 @@ namespace LR2.Weapons
                 : Mathf.MoveTowards(_swingKeepNow, keep, Time.deltaTime / Mathf.Max(0.02f, AimPointSwapSeconds));
             link.swingKeep = _swingKeepNow;
         }
+
+        /// <summary>B274: the gun is in the hands of a living soldier with a body, whether or not somebody looks through these eyes.</summary>
+        private bool Embodied => LR2BodyMotion.Enabled && Owner != null && Owner.Body != null && Owner.Body.Live;
 
         /// <summary>B251: one round has gone off. Only a gun somebody looks along gets the kick of the model.</summary>
         private void StartKick()
@@ -1179,7 +1214,7 @@ namespace LR2.Weapons
         private bool UpdateHands(float dt)
         {
             var owner = Owner;
-            bool on = LR2ShotVariety.Enabled && !LR2RecoilKickMotion.Muted && definition != null && owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
+            bool on = LR2ShotVariety.Enabled && !LR2RecoilKickMotion.Muted && definition != null && owner != null && (owner.IsViewedFirstPerson || Embodied) && !owner.IsDead;
             if (!on)
             {
                 FollowSteps(null);
@@ -1308,10 +1343,24 @@ namespace LR2.Weapons
                 link.kickBack = _hands.Back;
                 link.kickAngles = _hands.Angles + body;
                 link.kickTurn = new Vector3(_hands.Turn.x * gunSwing, _hands.Turn.y * gunSwing, _hands.Turn.z * Mathf.Lerp(1f, scope ? 0.6f : 1f, into));
-                HoldMark(scope ? Vector2.zero : body);
+                if (LR2BodyMotion.Enabled)
+                {
+                    // B274: the mark now stands on the line of the gun and the round goes there, so the line may only wander as far
+                    // as the mark did before (a pixel or two, Angles) plus a small share of what the gun turns around it
+                    float share = scope ? 0.06f : reflex ? 0.18f : 0.10f;
+                    link.kickTurn.x = Mathf.Lerp(_hands.Turn.x, _hands.Angles.y + share * _hands.Turn.x, into);
+                    link.kickTurn.y = Mathf.Lerp(_hands.Turn.y, _hands.Angles.x + share * _hands.Turn.y, into);
+                }
+                else HoldMark(scope ? Vector2.zero : body);
                 SightDrift = body;
             }
-            if (owner != null && owner.IsViewedFirstPerson && !owner.IsDead) LR2SightMarks.Show(ActiveScope != null && !_isPointAiming ? _cachedOpticWindow : null);
+            if (owner != null && owner.IsViewedFirstPerson && !owner.IsDead)
+            {
+                var window = ActiveScope != null && !_isPointAiming ? _cachedOpticWindow : null;
+                LR2SightMarks.Show(window);
+                if (LR2BodyMotion.Enabled && window != null && _cachedScopeCam == null && !_hasOpticSubmeshLocal && owner.ViewCamera != null)
+                    LR2CollimatedMark.Track(window, ActiveAimPointTransform, owner.ViewCamera.transform);
+            }
             if (!on) return;
 
             var k = definition.recoilKick;
@@ -1366,7 +1415,13 @@ namespace LR2.Weapons
         /// B233: the per-shot camera shake to play; for the player a scaled copy once the sight is at least half in (the shake
         /// turns the camera, not the gun). Bots always get the unchanged asset.
         /// </summary>
-        private FPSCameraShake ShotCameraShake(bool aiming, bool replayFirstPerson = false) => VaryShake(OwnCameraShake(aiming, replayFirstPerson), replayFirstPerson);
+        private FPSCameraShake ShotCameraShake(bool aiming, bool replayFirstPerson = false) => LR2BodyMotion.Enabled
+            ? VaryShake(cameraShake, true, Mathf.Lerp(BodyShakeHip, BodyShakeAim, AdsEased))
+            : VaryShake(OwnCameraShake(aiming, replayFirstPerson), replayFirstPerson);
+
+        // B274: most of the jump of the view now comes from the body and from the cheek on the stock; this much of Kinemation's own
+        // shake stays on top, for every soldier (the old killcam showed 0.15 of it, the player's view all of it at the hip)
+        private const float BodyShakeHip = 0.22f, BodyShakeAim = 0.15f;
 
         private FPSCameraShake _shakeNow;
 
@@ -1375,9 +1430,9 @@ namespace LR2.Weapons
         /// drawn too, and a heavy round shakes more. Only for somebody who looks through these eyes: a live bot's aim reacts to
         /// the shake, so its shots keep the asset.
         /// </summary>
-        private FPSCameraShake VaryShake(FPSCameraShake own, bool replayFirstPerson)
+        private FPSCameraShake VaryShake(FPSCameraShake own, bool replayFirstPerson, float share = 1f)
         {
-            if (own == null || !LR2ShotVariety.Enabled || definition == null) return own;
+            if (own == null || definition == null || (!LR2ShotVariety.Enabled && !LR2BodyMotion.Enabled)) return own;
             if (!replayFirstPerson && (Owner == null || !Owner.IsLocalPlayer)) return own;
             if (_shakeNow == null)
             {
@@ -1385,7 +1440,7 @@ namespace LR2.Weapons
                 _shakeNow.name = own.name + " (LR2 shot)";
                 _shakeNow.hideFlags = HideFlags.HideAndDontSave;
             }
-            float size = definition.recoilKick.ShakeSize * Mathf.Lerp(1f, _feel.strength, 0.8f), slow = Mathf.Sqrt(definition.recoilKick.ShakeSize);
+            float size = share * definition.recoilKick.ShakeSize * Mathf.Lerp(1f, _feel.strength, 0.8f), slow = Mathf.Sqrt(definition.recoilKick.ShakeSize);
             _shakeNow.shakeCurve = own.shakeCurve;
             _shakeNow.pitch = own.pitch * size;
             _shakeNow.yaw = own.yaw * size;
@@ -1673,9 +1728,62 @@ namespace LR2.Weapons
                     _playerRecoilData.aimRot = Vector3.Min(_playerRecoilData.aimRot, new Vector3(0.32f, 0.25f, 0.35f));
                 }
                 _playerRecoilData.aimLoc = adsLoc;
+                if (LR2BodyMotion.Enabled && definition != null)
+                {
+                    var k = definition.recoilKick;
+                    _playerRecoilData.smoothRoll = false;                    // the side of each roll is drawn in PlayRecoil
+                    _playerRecoilData.aimRot = new Vector3(k.AimPitch, 0.30f, 0.90f);
+                    _playerRecoilData.aimLoc = new Vector3(0.20f, 0.25f, k.AimBack);
+                }
             }
             return _playerRecoilData;
         }
+
+        private System.Random _recoilRng;
+        private float _recoilRoll = 1f;
+
+        /// <summary>
+        /// B274 (user 12-16: "the enemy hip recoil, and ads recoil looks way better on killcam .. the players one feel plasticky and
+        /// fake", "maybe create a hybrid that feels even more organic"). Kinemation's recoil curves move the gun, for the player and
+        /// for the bots alike. Before each round their targets are written anew: the size of this gun, the strength and the lean of
+        /// this round (<see cref="ShotFeel"/>), the side the spray goes to, and a roll that mostly, not always, changes sides. In
+        /// automatic fire Kinemation runs its curve in a loop of its own; stopping and starting it ties every swing to its round.
+        /// </summary>
+        private void PlayRecoil(bool aiming)
+        {
+            if (_recoilAnimation == null || recoilData == null) return;
+            var data = _playerRecoilData;
+            if (data != null && definition != null)
+            {
+                _recoilRng ??= new System.Random(Environment.TickCount ^ (GetHashCode() * 769));
+                float Range(float a, float b) => Mathf.Lerp(a, b, (float)_recoilRng.NextDouble());
+                float Middle(Vector2 r) => (r.x + r.y) * 0.5f;
+                float Width(Vector4 r) => (Mathf.Abs(r.x) + Mathf.Abs(r.y) + Mathf.Abs(r.z) + Mathf.Abs(r.w)) * 0.25f;
+                var k = definition.recoilKick;
+                bool first = _sprayIndex <= 1;
+                float size = k.GunSize * _feel.strength * (first ? 1.08f : 1f), half = Mathf.Lerp(1f, k.GunSize, 0.5f) * _feel.strength;
+                float way = Mathf.Clamp(_sprayWeaveNow / 0.6f + Range(-0.7f, 0.7f), -1.2f, 1.2f);
+                // up and to the side, turned by the lean of this round; minus is up
+                float up = -Middle(recoilData.pitch) * size * Range(0.92f, 1.08f), side = Width(recoilData.yaw) * 1.3f * way * size;
+                float a = _feel.lean * 0.6f * Mathf.Deg2Rad;
+                float pitch = -(up * Mathf.Cos(a) - side * Mathf.Sin(a)), yaw = side * Mathf.Cos(a) + up * Mathf.Sin(a);
+                if (_recoilRng.NextDouble() < 0.75) _recoilRoll = -_recoilRoll;
+                float roll = Width(recoilData.roll) * half * _recoilRoll * Range(0.45f, 1.2f);
+                float back = Middle(recoilData.kickback) * size * Range(0.9f, 1.1f), rise = Middle(recoilData.kickUp) * size * Range(0.8f, 1.2f);
+                float across = Middle(recoilData.kickRight) * size + 0.0016f * way * size;
+                data.pitch = new Vector2(pitch, pitch);
+                data.yaw = new Vector4(yaw, yaw, yaw, yaw);
+                data.roll = new Vector4(roll, roll, roll, roll);
+                data.kickback = new Vector2(back, back);
+                data.kickUp = new Vector2(rise, rise);
+                data.kickRight = new Vector2(across, across);
+                data.pushAmount = recoilData.pushAmount * (aiming ? playerPushScale : HipPush) * (first ? 1f : 0.5f) * Mathf.Min(1.6f, Mathf.Sqrt(k.GunSize));
+                if (!first && _fireMode == FireMode.Auto) _recoilAnimation.Stop();
+            }
+            _recoilAnimation.Play();
+        }
+
+        private const float HipPush = 0.6f;       // share of Kinemation's slow push back (5 cm) at the hip
 
         /// <summary>Per-gun copy of the Kinemation recoil pattern, so per-weapon and ADS scaling never touch the shared demo asset.</summary>
         private RecoilPatternSettings RuntimePattern()
@@ -1886,10 +1994,19 @@ namespace LR2.Weapons
             }
             // Bots take the same recoil as the player (fair fights, and the human-likeness study compares like with like).
             // BotController pulls a climbing burst back down; errors above ~4 deg get its full correction.
+            bool body = LR2BodyMotion.Enabled;
+            if (body)
+            {
+                // B274: first what is special about this round, then everything that moves with it
+                if (_recoilPattern != null) { ScalePatternForShot(owner.IsAiming, true); _recoilPattern.OnFireStart(); }
+                else WeaveWithoutPattern();
+            }
             if (_cameraController != null) _cameraController.PlayCameraShake(ShotCameraShake(owner.IsAiming));
             if (fireClip != null && _playables != null) _playables.PlayAnimation(fireClip);
-            if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
-            if (_recoilPattern != null)
+            if (body) PlayRecoil(owner.IsAiming);
+            else if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
+            if (body) { }
+            else if (_recoilPattern != null)
             {
                 ScalePatternForShot(owner.IsAiming, true);
                 _recoilPattern.OnFireStart();
@@ -1909,7 +2026,8 @@ namespace LR2.Weapons
                 owner.AddViewKick(new Vector2(kick.y * Mathf.Clamp(_sprayWeaveNow * 2f, -1f, 1f), -kick.x)); // B47: side follows the weave
             }
 
-            StartKick();
+            if (!body) StartKick();
+            else if (definition != null && owner.Body != null) owner.Body.Shot(definition.recoilKick, _feel, Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f), owner.IsAiming);
 
             PlayShotAudio();
             _lastShotTime = Time.time;
@@ -1963,10 +2081,17 @@ namespace LR2.Weapons
             if (shellEjector != null && definition != null && definition.audio != null)
                 shellEjector.Eject(Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
             if (_weaponAnimator != null) { _weaponAnimator.speed = 1f; _weaponAnimator.Play("Fire", 0, 0f); }
-            if (firstPerson && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(ShotCameraShake(aiming, true));
+            bool body = LR2BodyMotion.Enabled;
+            if (body) WeaveWithoutPattern();
+            if ((firstPerson || body) && _cameraController != null && cameraShake != null) _cameraController.PlayCameraShake(ShotCameraShake(aiming, true));
             if (fireClip != null && _playables != null) _playables.PlayAnimation(fireClip);
-            if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
-            if (firstPerson)
+            if (body)
+            {
+                PlayRecoil(aiming);
+                if (definition != null && Owner != null && Owner.Body != null) Owner.Body.Shot(definition.recoilKick, _feel, Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f), aiming);
+            }
+            else if (_recoilAnimation != null && recoilData != null) _recoilAnimation.Play();
+            if (firstPerson && !body)
             {
                 // B251: the recorded view already has the climb; the kick of the gun is played again
                 WeaveWithoutPattern();
@@ -2384,6 +2509,13 @@ namespace LR2.Weapons
         /// <summary>Aggressive reload feel: camera jolts when viewed in live first-person (B27/B29/B186).</summary>
         private void LocalReloadJolt(int cue)
         {
+            if (LR2BodyMotion.Enabled)
+            {
+                if (!Embodied) return;
+                Owner.Body.Click(cue);
+                _hands?.Click(cue);
+                return;
+            }
             if (Owner == null || !Owner.IsViewedFirstPerson) return;
             CameraShake.ReloadCue(cue);
             _hands?.Click(cue);

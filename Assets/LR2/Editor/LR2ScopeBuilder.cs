@@ -847,31 +847,23 @@ namespace LR2.EditorTools
                 AssetDatabase.CreateAsset(mesh, assetPath);
                 return;
             }
-            mesh.name = existing.name;   // an asset's object carries the name of its file
+            // The content goes in as text through a new file: the old file's text is replaced, the .meta (and with it every
+            // reference) stays. Not EditorUtility.CopySerialized: in Unity 6000.7 it leaves a mesh's data as it was. That went
+            // unnoticed while the check behind it compared vertex counts only (12-15: the Mk18's iron-sight mesh came out as
+            // torn shards; 12-17: a re-baked gun body with the same number of vertices kept its old tangents).
+            string name = existing.name;   // an asset's object carries the name of its file
             int vertices = mesh.vertexCount;
-            EditorUtility.CopySerialized(mesh, existing);
-            EditorUtility.SetDirty(existing);
-            AssetDatabase.SaveAssetIfDirty(existing);
-            if (existing.vertexCount == vertices && VertexCountInFile(assetPath) == vertices)
-            {
-                UnityEngine.Object.DestroyImmediate(mesh);
-                return;
-            }
-            // 12-15: the Mk18's iron-sight mesh was saved with its old vertices and its new triangles, and the sight came out as
-            // torn shards. The content then goes in through a new file: its text replaces the old one, the .meta (and with it
-            // every reference) stays.
-            Debug.LogWarning($"[LR2] {assetPath}: {vertices} vertices to save, {existing.vertexCount} in memory, {VertexCountInFile(assetPath)} in the file. Writing the file anew.");
             string temp = AssetDatabase.GenerateUniqueAssetPath(System.IO.Path.ChangeExtension(assetPath, null) + "_rewrite.asset");
-            string name = mesh.name;
             AssetDatabase.CreateAsset(mesh, temp);
             AssetDatabase.SaveAssetIfDirty(mesh);
             string text = System.IO.File.ReadAllText(temp);
             text = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^  m_Name: .*$", "  m_Name: " + name);
             AssetDatabase.DeleteAsset(temp);
+            if (System.IO.File.ReadAllText(assetPath) == text) return;   // nothing changed: the file and its import stay
             System.IO.File.WriteAllText(assetPath, text);
             AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
             var saved = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
-            if (saved == null || saved.vertexCount != vertices)
+            if (saved == null || saved.vertexCount != vertices || VertexCountInFile(assetPath) != vertices)
                 throw new System.InvalidOperationException($"{assetPath} could not be saved: {(saved != null ? saved.vertexCount : 0)} of {vertices} vertices");
         }
 

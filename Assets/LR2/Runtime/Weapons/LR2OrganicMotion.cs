@@ -133,27 +133,6 @@ namespace LR2.Weapons
     /// </summary>
     public sealed class LR2HandNoise
     {
-        /// <summary>A mass on a spring with a damper, solved exactly, so that every frame rate gives the same motion.</summary>
-        private struct Spring
-        {
-            public float x, v;
-
-            /// <summary>A push whose swing peaks at <paramref name="peak"/>.</summary>
-            public void Push(float peak, float hz, float damping)
-            {
-                float root = Mathf.Sqrt(1f - damping * damping);
-                v += peak * 2f * Mathf.PI * hz * Mathf.Exp(damping / root * Mathf.Acos(damping));
-            }
-
-            public void Step(float target, float hz, float damping, float dt)
-            {
-                float w = 2f * Mathf.PI * hz, wd = w * Mathf.Sqrt(1f - damping * damping), e = Mathf.Exp(-damping * w * dt);
-                float c = Mathf.Cos(wd * dt), s = Mathf.Sin(wd * dt), y = x - target;
-                x = target + e * (y * (c + damping * w / wd * s) + v * s / wd);
-                v = e * (v * (c - damping * w / wd * s) - y * w * w / wd * s);
-            }
-        }
-
         private const float StepHz = 4.6f, StepDamping = 0.42f, ClickHz = 8.5f, ClickDamping = 0.36f;
         /// <summary>Degrees the housing may leave the mark by: an opening is about 7 degrees wide, the ring of the mark 1.2.</summary>
         public const float MaxBody = 0.85f;
@@ -161,9 +140,9 @@ namespace LR2.Weapons
         private readonly System.Random _rng;
         private readonly int _seed;
         private float _t, _breath, _pulse, _effort;
-        private Spring _stepPitch, _stepYaw, _stepRoll, _stepX, _stepY;
-        private Spring _clickPitch, _clickYaw, _clickRoll, _clickY, _clickBack;
-        private Spring _lagYaw, _lagPitch, _lagRoll;
+        private LR2Spring _stepPitch, _stepYaw, _stepRoll, _stepX, _stepY;
+        private LR2Spring _clickPitch, _clickYaw, _clickRoll, _clickY, _clickBack;
+        private LR2Spring _lagYaw, _lagPitch, _lagRoll;
         private float _foot = 1f;
 
         /// <summary>Degrees: x muzzle up, y to the right, z roll.</summary>

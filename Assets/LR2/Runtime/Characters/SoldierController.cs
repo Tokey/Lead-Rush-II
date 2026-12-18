@@ -103,6 +103,8 @@ namespace LR2.Characters
         public RecoilAnimation RecoilAnimation { get; private set; }
         public RecoilPattern RecoilPattern { get; private set; }
         public Camera ViewCamera { get; private set; }
+        /// <summary>B274: the body that recoil, hits, landings and blasts push; null in scripted runs.</summary>
+        public LR2BodyMotion Body { get; private set; }
         public FPSControllerSettings Settings => settings;
 
         public ISoldierInputSource InputSource { get; set; }
@@ -239,6 +241,16 @@ namespace LR2.Characters
         private bool _hasCamBindPose;
         private Combatant _killer;
         private Vector3 _deathPos;
+        // B272 (user 12-17 20:25: "it sholuld feel like my soldier is dying and on the floor. as the ragdol gets on the floor."):
+        // the view of the dying soldier stays in the eyes and goes down with the body
+        private Transform _deathHead;
+        private Vector3 _deathEyeOffset;
+        private Quaternion _deathEyeTurn;
+        private float _deathHeadTop;
+        private static bool? s_deathEyes;
+        private static bool DeathEyes => s_deathEyes ??= (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DeathVision")) && !LR2RunFlags.HasFlag("-lr2DeathCamOld");
+        /// <summary>0..1: how far the head of the own dead soldier has come down to the floor. 0 while alive and with the old death camera.</summary>
+        public float DeathFall { get; private set; }
         private GameObject _droppedWeapon;
         public GameObject DroppedWeapon => _droppedWeapon;
 
@@ -300,7 +312,6 @@ namespace LR2.Characters
             {
                 Health.Damaged += OnDamaged;
                 Health.Died += OnDied;
-                Health.SpawnShieldBlocked += OnSpawnShieldBlocked;
             }
             if (GetComponent<PainVoice>() == null) gameObject.AddComponent<PainVoice>();
         }
@@ -311,10 +322,7 @@ namespace LR2.Characters
             {
                 Health.Damaged -= OnDamaged;
                 Health.Died -= OnDied;
-                Health.SpawnShieldBlocked -= OnSpawnShieldBlocked;
             }
-            if (_spawnShieldMat != null) Destroy(_spawnShieldMat);
-            if (_spawnShieldGo != null) Destroy(_spawnShieldGo);
             LR2Settings.Changed -= OnSettingsChanged;
             ClearHeldGrenade();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
@@ -358,6 +366,12 @@ namespace LR2.Characters
             var rig = GetComponentInChildren<KRigComponent>();
             if (rig != null && settings != null) _weaponBone = rig.GetRigTransform(settings.weaponBone);
             if (_weaponBone == null) _weaponBone = transform;
+            if (LR2BodyMotion.Enabled)
+            {
+                // the soldiers of the menu are copies of one that already had a body
+                Body = TryGetComponent(out LR2BodyMotion body) ? body : gameObject.AddComponent<LR2BodyMotion>();
+                Body.Configure(this, _weaponBone);
+            }
             // B136: LR2Bones also resolves the generic Kinemation robot (GetBoneTransform only works on humanoid avatars)
             if (eyeSocket == null)
             {
@@ -449,7 +463,8 @@ namespace LR2.Characters
             {
                 var s = LR2CommonSounds.Instance;
                 if (s != null && speed > 4f) LR2Audio.PlayAt(s.land, transform.position, Mathf.Clamp01(speed / 12f));
-                if ((IsLocalPlayer || IsViewedFirstPerson) && speed > 6f) AddViewKick(new Vector2(0f, Mathf.Min(speed * 0.25f, 3f)));
+                // B274: the body takes the landing now (LR2BodyMotion), for everybody
+                if (Body == null && (IsLocalPlayer || IsViewedFirstPerson) && speed > 6f) AddViewKick(new Vector2(0f, Mathf.Min(speed * 0.25f, 3f)));
             };
         }
 
@@ -540,6 +555,7 @@ namespace LR2.Characters
         private void Update()
         {
             if (!_initialized) return;
+            if (Body != null) Body.TakeZoomOff();
             ResetItemBeforeKinemation();
 
             if (IsDead)
@@ -587,7 +603,6 @@ namespace LR2.Characters
             UpdateWeaponSwitch();
             if (ActiveItem != null) ActiveItem.Tick(Time.deltaTime);
 
-            UpdateSpawnShieldVisual();
             UpdateBodyCurveGates();
             float fullBody = FullBodyWeightEffective;
             float playablesTarget = IsSprinting ? Mathf.Max(0.78f, 1f - fullBody * 0.22f) : (1f - fullBody);
@@ -632,112 +647,46 @@ namespace LR2.Characters
             if (Movement != null && !ReplayPoseBypass) AimOrigin += Movement.Velocity * Time.deltaTime;
             // Local player only. Applying it to a bot while a spectator watches it in Eye view (B186/Dec 7) changed that
             // bot's real shot direction by up to 3.5 deg only while it was watched, so spectating altered the match.
-            if (IsLocalPlayer && AimBlend > 0.01f) AimDirection = FollowSight(view, AimDirection);
+            if (IsLocalPlayer && AimBlend > 0.01f) AimDirection = Body != null ? FollowDrawnSight(view, AimDirection) : FollowSight(view, AimDirection);
             if (Combatant != null) Combatant.ViewDirection = AimDirection;
+        }
+
+        private const float MaxDrawnSightDegrees = 8f;
+
+        /// <summary>
+        /// B274: while aiming, the round goes where the sight pointed in the picture the player fired at: along the mark, the front
+        /// post or the cross as it was drawn, moved on by what the look has turned since then. Recoil, hits and the hands move the
+        /// gun, and the gun decides; at the hip the round goes to the middle of the look.
+        /// </summary>
+        private Vector3 FollowDrawnSight(Quaternion view, Vector3 centre)
+        {
+            var gun = ActiveFirearm;
+            if (gun == null || !Body.LookIsDrawn || !gun.TryGetDrawnSightLine(out Vector3 from, out Vector3 line, out bool lens)) return centre;
+            if (lens)
+            {
+                // the camera of a scope sits on the gun: aim at the point under its cross
+                Vector3 target = from + line * 120f;
+                float nearest = 200f;
+                int count = Physics.RaycastNonAlloc(from, line, SightHits, 200f, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = SightHits[i];
+                    if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
+                    if (hit.distance < nearest) { nearest = hit.distance; target = hit.point; }
+                }
+                Vector3 path = target - AimOrigin;
+                if (path.sqrMagnitude > 0.04f) line = path.normalized;
+            }
+            Vector3 off = Quaternion.Inverse(Body.DrawnLook) * line;
+            float angle = Vector3.Angle(Vector3.forward, off);
+            if (angle > MaxDrawnSightDegrees) off = Vector3.Slerp(Vector3.forward, off, MaxDrawnSightDegrees / angle);
+            float blend = AimBlend > 0.92f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 0.92f, AimBlend));
+            return Vector3.Slerp(centre, view * off, blend).normalized;
         }
 
         private const float MaxSightFollowDegrees = 1.8f;
         private const float MaxOpticFollowDegrees = 3.5f;
         private static readonly RaycastHit[] SightHits = new RaycastHit[12];
-        private static Texture2D _spawnShieldTex;
-        private GameObject _spawnShieldGo;
-        private Renderer _spawnShieldRenderer;
-        private Material _spawnShieldMat;
-        private float _shieldHitUntil = -10f;
-
-        private void OnSpawnShieldBlocked(DamageInfo info) => _shieldHitUntil = Time.time + 0.16f;
-
-        private void UpdateSpawnShieldVisual()
-        {
-            bool show = Health != null && Health.IsAlive && Health.IsInvulnerable && !IsViewedFirstPerson;
-            if (!show)
-            {
-                if (_spawnShieldGo != null && _spawnShieldGo.activeSelf) _spawnShieldGo.SetActive(false);
-                return;
-            }
-            EnsureSpawnShieldVisual();
-            if (_spawnShieldGo == null || _spawnShieldRenderer == null || _spawnShieldMat == null) return;
-            if (!_spawnShieldGo.activeSelf) _spawnShieldGo.SetActive(true);
-            float rem = Health.InvulnerableRemaining;
-            float fade = Mathf.Clamp01(rem / 0.35f);
-            float pulse = 0.78f + 0.22f * Mathf.Sin(Time.time * 11f);
-            float hitBoost = Time.time < _shieldHitUntil ? 1.85f : 1.0f;
-            float alpha = Mathf.Clamp01(0.42f * fade * pulse * hitBoost);
-            Color col = Time.time < _shieldHitUntil
-                ? new Color(0.55f, 0.96f, 1.0f, alpha)
-                : new Color(0.18f, 0.80f, 1.0f, alpha);
-            if (_spawnShieldMat.HasProperty("_Color")) _spawnShieldMat.SetColor("_Color", col);
-            if (_spawnShieldMat.HasProperty("_UnlitColor")) _spawnShieldMat.SetColor("_UnlitColor", col);
-            if (_spawnShieldMat.HasProperty("_Intensity")) _spawnShieldMat.SetFloat("_Intensity", hitBoost > 1.1f ? 2.4f : 1.45f);
-            if (_spawnShieldMat.HasProperty("_EmissiveColor")) _spawnShieldMat.SetColor("_EmissiveColor", col * (hitBoost > 1.1f ? 3.2f : 1.8f));
-        }
-
-        private void EnsureSpawnShieldVisual()
-        {
-            if (_spawnShieldGo != null) return;
-            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            go.name = "SpawnShieldVisual";
-            go.layer = Physics.IgnoreRaycastLayer;
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 1.02f, 0f);
-            go.transform.localScale = new Vector3(0.95f, 1.12f, 0.95f);
-            var col = go.GetComponent<Collider>();
-            if (col != null) Destroy(col);
-            var r = go.GetComponent<Renderer>();
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-            var tex = GetSpawnShieldTexture();
-            Shader sh = Shader.Find("LR2/ParticleUnlit");
-            Material mat;
-            if (sh != null)
-            {
-                mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_SpawnShieldMat" };
-                mat.SetTexture("_MainTex", tex);
-                mat.SetColor("_Color", new Color(0.18f, 0.80f, 1.0f, 0.42f));
-                mat.SetFloat("_Intensity", 1.45f);
-                mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
-                mat.renderQueue = 3120;
-            }
-            else
-            {
-                sh = Shader.Find("HDRP/Unlit") ?? Shader.Find("Unlit/Transparent");
-                mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_SpawnShieldMat" };
-                if (mat.HasProperty("_SurfaceType")) mat.SetFloat("_SurfaceType", 1f);
-                if (mat.HasProperty("_BlendMode")) mat.SetFloat("_BlendMode", 0f);
-                if (mat.HasProperty("_UnlitColorMap")) mat.SetTexture("_UnlitColorMap", tex);
-                if (mat.HasProperty("_UnlitColor")) mat.SetColor("_UnlitColor", new Color(0.18f, 0.80f, 1.0f, 0.36f));
-            }
-            r.sharedMaterial = mat;
-            go.SetActive(false);
-            _spawnShieldGo = go;
-            _spawnShieldRenderer = r;
-            _spawnShieldMat = mat;
-        }
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetSpawnShieldStatics() => _spawnShieldTex = null;
-
-        private static Texture2D GetSpawnShieldTexture()
-        {
-            if (_spawnShieldTex != null) return _spawnShieldTex;
-            const int w = 64, h = 64;
-            _spawnShieldTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
-            var px = new Color32[w * h];
-            for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                float gx = Mathf.Abs(Mathf.Sin(x / (float)w * Mathf.PI * 8f));
-                float gy = Mathf.Abs(Mathf.Sin(y / (float)h * Mathf.PI * 8f));
-                float grid = (gx > 0.90f || gy > 0.90f) ? 1.0f : 0.22f;
-                float edgeV = 1f - Mathf.Abs((y + 0.5f) / h * 2f - 1f) * 0.45f;
-                byte a = (byte)(Mathf.Clamp01(grid * edgeV) * 255f);
-                px[y * w + x] = new Color32(255, 255, 255, a);
-            }
-            _spawnShieldTex.SetPixels32(px);
-            _spawnShieldTex.Apply(false, true);
-            return _spawnShieldTex;
-        }
 
         /// <summary>
         /// In ADS the shot converges onto the exact visible reticle dot / PiP scope crosshair across all attachments
@@ -1283,6 +1232,7 @@ namespace LR2.Characters
             if (_introInspecting || Time.time < _introTailUntil) StopIntroInspect(0.1f);
             if (_items.Count == 0) return;
             index = Mathf.Clamp(index, 0, _items.Count - 1);
+            if (Body != null) Body.PutBack();      // the new gun's layers read the pose of the rig when they are linked
             for (int i = 0; i < _items.Count; i++)
                 if (i != index && _items[i] != null) _items[i].gameObject.SetActive(false);
             _activeIndex = index;
@@ -1479,6 +1429,14 @@ namespace LR2.Characters
         {
             if (IsDead) return;
             float scale = Mathf.Clamp(info.amount / 25f, 0.3f, 2f) * flinchStrength * (_isAiming ? 0.7f : 1f);
+            if (Body != null)
+            {
+                // B275 (user 12-16: "flich should originate from where they got hit"): the bullet pushes the body, and the aim goes the
+                // way the body turns, about as far as it went in a random direction before
+                Vector2 way = Body.Hit(info);
+                _flinch += (way * 0.85f + new Vector2(UnityEngine.Random.Range(-0.25f, 0.25f), -UnityEngine.Random.Range(0.1f, 0.4f))) * scale;
+                return;
+            }
             _flinch += new Vector2(UnityEngine.Random.Range(-1f, 1f), -UnityEngine.Random.Range(0.4f, 1f)) * scale;
 
         }
@@ -1725,12 +1683,50 @@ namespace LR2.Characters
                 _hasCamBindPose = true;
             }
             cam.SetParent(null, true);
+            DeathFall = 0f;
+            _deathHead = DeathEyes && Animator != null ? LR2Bones.Get(Animator, HumanBodyBones.Head) : null;
+            if (_deathHead != null)
+            {
+                _deathEyeOffset = _deathHead.InverseTransformPoint(cam.position);
+                _deathEyeTurn = Quaternion.Inverse(_deathHead.rotation) * cam.rotation;
+                _deathHeadTop = _deathHead.position.y;
+                SetHeadHidden(true);        // the own head stays out of the own eyes
+            }
         }
 
         private void UpdateDeathCam()
         {
             if (ViewCamera == null || ViewCamera.transform.parent != null) return;
             var cam = ViewCamera.transform;
+            if (_deathHead != null)
+            {
+                float dt = Time.deltaTime;
+                Vector3 head = _deathHead.position;
+                DeathFall = Mathf.Max(DeathFall, Mathf.Clamp01((_deathHeadTop - head.y) / Mathf.Max(0.3f, _deathHeadTop - (_deathPos.y + 0.2f))));
+                Vector3 want = _deathHead.TransformPoint(_deathEyeOffset);
+                // the eyes stay on this side of a wall and above the floor
+                if (Physics.Linecast(head, want, out var wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                    want = wall.point + wall.normal * 0.05f;
+                if (Physics.Raycast(want + Vector3.up * 0.45f, Vector3.down, out var floor, 0.55f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    && want.y < floor.point.y + 0.10f)
+                    want.y = floor.point.y + 0.10f;
+                cam.position = Vector3.Lerp(cam.position, want, LR2Math.Damp(16f, dt));
+                Quaternion turn = _deathHead.rotation * _deathEyeTurn;
+                if (DeathFall > 0.5f)
+                {
+                    // on the floor the eyes look along it, not into it and not into the sky: the pitch stays between 15 degrees down and 12 up
+                    Vector3 f = turn * Vector3.forward, up = turn * Vector3.up;
+                    Vector3 flat = new Vector3(f.x, 0f, f.z);
+                    if (flat.sqrMagnitude < 0.01f) flat = new Vector3(up.x, 0f, up.z);
+                    if (flat.sqrMagnitude < 0.0001f) flat = transform.forward;
+                    float pitch = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg, -15f, 12f) * Mathf.Deg2Rad;
+                    Vector3 held = flat.normalized * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch);
+                    Quaternion level = Quaternion.LookRotation(held, Mathf.Abs(Vector3.Dot(held, up)) < 0.97f ? up : Vector3.up);
+                    turn = Quaternion.Slerp(turn, level, Mathf.InverseLerp(0.5f, 0.85f, DeathFall));
+                }
+                cam.rotation = Quaternion.Slerp(cam.rotation, turn, LR2Math.Damp(DeathFall < 0.9f ? 8f : 3.5f, dt));
+                return;
+            }
             Vector3 focus = _deathPos + Vector3.up * 0.6f;
             Vector3 lookTarget = _killer != null && _killer.IsAlive ? _killer.ChestPosition : focus;
             Vector3 away = (focus - lookTarget);
@@ -1746,6 +1742,8 @@ namespace LR2.Characters
 
         private void EndDeathCam()
         {
+            _deathHead = null;
+            DeathFall = 0f;
             if (ViewCamera == null || !_hasCamBindPose || _camParent == null) return;
             var cam = ViewCamera.transform;
             cam.SetParent(_camParent, false);

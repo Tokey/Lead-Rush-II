@@ -301,6 +301,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.Deadsector, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/Deadsector_Minimap.png", pMin, pMax);
 
+            BuildPracticals(RsMap.Deadsector, root.transform);  // B284, B285: drawn things only
             LogBevelSummary("Deadsector");
             EditorSceneManager.SaveScene(scene, DeadsectorScenePath);
             SetBuildScenes();
@@ -503,6 +504,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.Foundry, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/Foundry_Minimap.png", pMin, pMax);
 
+            BuildPracticals(RsMap.Foundry, root.transform);     // B284, B285: drawn things only
             LogBevelSummary("Foundry");
             EditorSceneManager.SaveScene(scene, FoundryScenePath);
             SetBuildScenes();
@@ -689,6 +691,7 @@ namespace LR2.EditorTools
             ReskinMap(RsMap.TestRange, root.transform);   // B214: visual only
             BuildMinimap("Assets/LR2/UI/Minimap/TestRange_Minimap.png", pMin, pMax);
 
+            BuildPracticals(RsMap.TestRange, root.transform);   // B284: drawn things only
             LogBevelSummary("TestRange");
             EditorSceneManager.SaveScene(scene, TestRangeScenePath);
             SetBuildScenes();

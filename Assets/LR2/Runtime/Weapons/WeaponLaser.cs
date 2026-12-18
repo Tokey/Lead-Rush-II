@@ -5,6 +5,7 @@ using UnityEngine;
 namespace LR2.Weapons
 {
     /// <summary>Low-intensity weapon laser shared by player and bot firearms.</summary>
+    [DefaultExecutionOrder(420)] // LateUpdate: behind everything that moves the gun (the body at 130, its parts at 350), or the beam hangs in the air beside it
     [DisallowMultipleComponent]
     public sealed class WeaponLaser : MonoBehaviour
     {
@@ -193,7 +194,7 @@ namespace LR2.Weapons
             // and the beam turned against the barrel. A laser is fixed to the gun, and it is zeroed to the gun's sight: the beam
             // now ends where the gun's own sight line ends. At the hip the dot goes where the gun points (sway, recoil, reload,
             // sprint all move it); while aiming it sits on the reticle, because the sight line is the line of the reticle.
-            if (owner != null && owner.IsViewedFirstPerson)
+            if (owner != null && (owner.IsViewedFirstPerson || owner.Body != null))
             {
                 var sight = _firearm.ActiveAimPointTransform;
                 // only a device that points along the sight line is zeroed to it

@@ -104,6 +104,7 @@ namespace LR2.World
             Directory.CreateDirectory(folder);
             var report = new StringBuilder();
             if (SceneManager.GetActiveScene().name != Scene) yield return SceneManager.LoadSceneAsync(Scene);
+            if (LR2PairShots.Asked && Scene.EndsWith("Menu")) { yield return new LR2PairShots().Menu(folder); Leave(0); yield break; }
             SoldierController player = null;
             float give = Time.realtimeSinceStartup + 60f;
             while (Time.realtimeSinceStartup < give)
@@ -113,7 +114,7 @@ namespace LR2.World
                 if (player != null && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing) break;
                 yield return null;
             }
-            if (player == null) { Debug.LogError("[LR2] PRESENT DRIVE: no local player"); Application.Quit(1); yield break; }
+            if (player == null) { Debug.LogError("[LR2] PRESENT DRIVE: no local player"); Leave(1); yield break; }
             yield return new WaitForSecondsRealtime(2f);
 
             Vector3 home = player.transform.position;
@@ -121,14 +122,23 @@ namespace LR2.World
             if (LR2RunFlags.HasFlag("-lr2DriveOutside")) Outside(ref home, ref yaw);
             var only = Arg("-lr2DriveParts");
             Driving = true;
+            if (LR2PairShots.Asked)
+            {
+                Vector3 wide = home; float wideYaw = yaw;
+                Outside(ref wide, ref wideYaw);
+                yield return new LR2PairShots().Run(player, wide, wideYaw, folder, Scene,
+                    (move, fire, aim, sprint) => { _move = move; _fire = fire; _aim = aim; _sprint = sprint; }, speed => Look(speed, player));
+                Leave(0);
+                yield break;
+            }
             if (LR2MotionStudy.Asked)
             {
                 yield return new LR2MotionStudy().Run(player, home, yaw, folder,
                     (move, fire, aim, sprint) => { _move = move; _fire = fire; _aim = aim; _sprint = sprint; }, speed => Look(speed, player));
-                Application.Quit(0);
+                Leave(0);
                 yield break;
             }
-            if (Arg("-lr2ScopeStudy") != null) { yield return ScopeStudy(player, home, yaw, folder, Arg("-lr2ScopeStudy")); Application.Quit(0); yield break; }
+            if (Arg("-lr2ScopeStudy") != null) { yield return ScopeStudy(player, home, yaw, folder, Arg("-lr2ScopeStudy")); Leave(0); yield break; }
             foreach (var p in Parts)
             {
                 if (only != null && Array.IndexOf(only.Split(','), p.name) < 0) continue;
@@ -160,7 +170,16 @@ namespace LR2.World
             Debug.Log("[LR2] PRESENT DRIVE done");
             yield return new WaitForSecondsRealtime(LR2RunFlags.HasFlag("-lr2DriveStay") ? 600f : 1.5f);
             Driving = false;
-            Application.Quit(0);
+            Leave(0);
+        }
+
+        /// <summary>Ends a scripted run, in the player and in an editor without a window (LR2PlayBatch).</summary>
+        private static void Leave(int code)
+        {
+#if UNITY_EDITOR
+            if (Application.isBatchMode) { UnityEditor.EditorApplication.Exit(code); return; }
+#endif
+            Application.Quit(code);
         }
 
         private IEnumerator ScopeStudy(SoldierController player, Vector3 home, float yaw, string folder, string plan)

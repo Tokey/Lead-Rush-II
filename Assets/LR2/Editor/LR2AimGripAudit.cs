@@ -135,6 +135,7 @@ namespace LR2.EditorTools
             ok &= RebuildStep("Cartridge cases", LR2BrassCaseModel.BuildPrefabs);
             ok &= RebuildStep("Laser devices", LR2ContentBuilder.RefreshLaserDevices);
             ok &= RebuildStep("Wood and bakelite", LR2ContentBuilder.RefreshWoodMaterials);
+            ok &= RebuildStep("Gun surfaces", LR2GunSurface.BakeAll);   // B264: after everything that changes a gun
             ok &= RebuildStep("HUD icons", LR2HudIconBuilder.BuildIcons);
             AssetDatabase.SaveAssets();
             EditorUtility.ClearProgressBar();
@@ -150,6 +151,7 @@ namespace LR2.EditorTools
         public static void RebuildSightsThenRunBatch()
         {
             bool ok = RebuildStep("Weapon sights", LR2ScopeBuilder.UpgradePipScopesAndGrenades);
+            ok &= RebuildStep("Gun surfaces", LR2GunSurface.BakeAll);
             AssetDatabase.SaveAssets();
             EditorUtility.ClearProgressBar();
             Debug.Log($"[LR2AimGrip] weapon sights rebuilt: {(ok ? "SUCCESS" : "FAILED")}");
