@@ -19,6 +19,8 @@ namespace LR2.Core
     /// <item><c>-lr2RtCull frustum|none|sphere:M|solid:DEG</c> (B283): which objects HDRP puts into the ray tracing scene: all in the
     /// widened view (HDRP's default), all, all within M metres, or only those that look at least DEG degrees wide from the camera.
     /// <c>-lr2RtShadowCull 0|1</c>: HDRP's widened shadow culling of lamps for ray tracing (on by default).</item>
+    /// <item><c>-lr2DlssPreset K|L|M|J|F|default</c> (12-17): NVIDIA's DLSS model for this run, in place of the one in the pipeline asset
+    /// (K, the first transformer model). L and M are the second transformer generation: sharper and steadier, and slower.</item>
     /// <item><c>-lr2FpsCap N</c> (B256): frame rate limit for this run, to see the game as a slow machine shows it.</item>
     /// <item><c>-lr2LightShots</c>: capture lighting comparison screenshots (see LR2.World.LightingShots).</item>
     /// <item><c>-lr2FrameGen 1..4</c>, <c>-lr2FrameWarp 0|1</c> (B260, B262), <c>-lr2Reflex 0|1|2</c> (B261), <c>-lr2Hdr 0|1</c> (B259):
@@ -38,7 +40,7 @@ namespace LR2.Core
         private static string _qualityName;
         private static int _upscaler = -1, _upscalerQuality = -1, _rtQuality = -1, _fpsCap = -1;
         private static float _clusterRange = -1f;
-        private static int _rtCull = -1, _rtShadowCull = -1;
+        private static int _rtCull = -1, _rtShadowCull = -1, _dlssPreset = -1;
         private static float _rtCullValue = -1f;
         private static string _rtParts;
         private static int _frameGen = -1, _frameWarp = -1, _reflex = -1, _hdr = -1, _presentCheck, _presentDump;
@@ -52,7 +54,7 @@ namespace LR2.Core
         {
             _parsed = false; _qualityIndex = -1; _sky = -1; _qualityName = null;
             _upscaler = _upscalerQuality = _rtQuality = _fpsCap = -1; _clusterRange = -1f; _rtParts = null;
-            _rtCull = _rtShadowCull = -1; _rtCullValue = -1f;
+            _rtCull = _rtShadowCull = _dlssPreset = -1; _rtCullValue = -1f;
             _frameGen = _frameWarp = _reflex = _hdr = -1; _presentCheck = _presentDump = 0; _presentCheckAt = 20f; _testMouse = 0f;
             _presentLog = _presentDebug = false; _presentFolder = null; _queuedFrames = -1;
         }
@@ -77,6 +79,7 @@ namespace LR2.Core
                 else if (Eq(a, "-lr2ClusterRange") && next != null) float.TryParse(next, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _clusterRange);
                 else if (Eq(a, "-lr2RtCull") && next != null) ParseRtCull(next);
                 else if (Eq(a, "-lr2RtShadowCull") && next != null) _rtShadowCull = Number(next, 0, 1);
+                else if (Eq(a, "-lr2DlssPreset") && next != null) _dlssPreset = DlssPresetNumber(next);
                 else if (Eq(a, "-lr2FpsCap") && next != null) { if (int.TryParse(next, out int cap)) _fpsCap = Mathf.Clamp(cap, 5, 1000); }
                 else if (Eq(a, "-lr2FrameGen") && next != null) _frameGen = Number(next, 1, 4);
                 else if (Eq(a, "-lr2FrameWarp") && next != null) _frameWarp = Number(next, 0, 1);
@@ -93,6 +96,19 @@ namespace LR2.Core
                 else if (Eq(a, "-lr2Sky") && next != null)
                     _sky = next.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 1 : next.StartsWith("p", StringComparison.OrdinalIgnoreCase) ? 0 : -1;
             }
+        }
+
+        // NVIDIA's numbering of the render presets: default 0, A 1 ... F 6 ... J 10, K 11, L 12, M 13
+        private static int DlssPresetNumber(string text)
+        {
+            if (int.TryParse(text, out int n)) return Mathf.Clamp(n, 0, 13);
+            string t = text.Trim().ToUpperInvariant();
+            if (t.StartsWith("PRESET_")) t = t.Substring(7);
+            if (t == "DEFAULT" || t.Length == 0) return 0;
+            int letter = t[0] - 'A' + 1;
+            if (t.Length == 1 && letter >= 1 && letter <= 13) return letter;
+            Debug.LogWarning($"[LR2] -lr2DlssPreset {text}: use K, L, M, J, F or default");
+            return -1;
         }
 
         // values follow HDRP's RTASCullingMode: 0 ExtendedFrustum, 1 Sphere, 2 None, 3 SolidAngle
@@ -151,6 +167,8 @@ namespace LR2.Core
         /// <summary>B283: pinned ray tracing culling (HDRP RTASCullingMode value) or -1; its metres or degrees or -1.</summary>
         public static int RtCull { get { Parse(); return _rtCull; } }
         public static float RtCullValue { get { Parse(); return _rtCullValue; } }
+        /// <summary>12-17: NVIDIA DLSS render preset pinned for this run (0 default, 11 K, 12 L, 13 M), or -1.</summary>
+        public static int DlssPreset { get { Parse(); return _dlssPreset; } }
         /// <summary>B283: HDRP's widened shadow culling for ray tracing pinned off (0) or on (1), or -1.</summary>
         public static int RtShadowCull { get { Parse(); return _rtShadowCull; } }
         public static int FpsCap { get { Parse(); return _fpsCap; } }

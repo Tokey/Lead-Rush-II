@@ -223,6 +223,8 @@ Commands (run with the game's Unity version, `-batchmode -projectPath <project> 
 
 A set is kept when its meshes, finishes, size and the baker's `Version` are what they were (`signature.txt` in the set's folder). Raise `Version` in `LR2GunSurface.cs` after a change to the look or the layout.
 
+The soldiers' uniforms (B287) have their own call: `LR2.EditorTools.LR2ContentBuilder.BuildUniformsBatch` draws both uniforms at 8192 px, makes the fabric detail map (`T_FabricDetail.png`) and rewrites the uniform and face mask materials in place, then exits. The soldier prefabs stay as they are.
+
 Sizes: a body gets 8192 px unless 4096 px already gives 0.14 mm per texel (the pistol). Attachments get the same fineness (256 to 4096 px), half of it when they sit far in front (suppressors). The textures are flagged for mipmap streaming; `LR2TextureStreaming` (runtime) switches streaming on and sets its budget.
 
 `Assets/LR2/Generated/GunSurface/` is not in git: the textures are large and the meshes derive from a paid pack. The bake rebuilds all of it. Finishes are chosen from the names of the materials a part had before (`FinishOf`), which is why `finishes.txt` in each set remembers them.
@@ -252,6 +254,9 @@ Never use `Vector3.normalized` or `Normalize()` in the baker: both return zero f
 | `-lr2StormGlow <n>`, `-lr2StormBolt <n>`, `-lr2StormLight <n>` | Strength of the cloud flashes, of the drawn bolt and of the bolt's lamp (default 1 each). |
 | `-lr2NoGunSmoke` | No gun smoke. |
 | `-lr2SmokeAlpha <n>`, `-lr2SmokeSize <n>` | Opacity and size of the gun smoke (default 1 each). |
+| `-lr2SmokeSpeed <n>` | Speed of the gun smoke puffs (default 1). |
+| `-lr2PairBare` | Picture run (`-lr2PairShots`), part `fire`: takes the suppressor off the gun first, to see the side puffs of a bare muzzle (B280). |
+| `-lr2PairBurst <n>` | Picture run, part `fire`: n/3 frames in a row standing still (`idle_000.png`, ...), then n frames while firing (`burst_000.png`, ...; the trigger is let go for the last third), at 60 frames per second of game time. To judge how smoke moves and whether cloth flickers, which one picture cannot show (B280, B287). |
 
 `LR2RunFlags.Number(flag, fallback)` reads the number after a flag. In the game, F7 calls the thunderstorm in and sends it away again (not in automated runs).
 
@@ -286,6 +291,7 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2SpikeFrames <n>`, `-lr2SpikeMs <ms>` | `B283`: with `-lr2GpuProbe`, watches `n` frames (default 120) and writes the ten largest markers of every frame whose main thread took longer than `ms` (default 20) to `spikes.txt` |
 | `-lr2RtCull frustum\|none\|sphere:M\|solid:DEG`, `-lr2RtShadowCull 0\|1` | `B283`, to measure: which objects HDRP puts into the ray tracing scene (all in the widened view, the default; all; all within `M` metres; only objects that look at least `DEG` degrees wide from the camera), and HDRP's widened shadow culling of lamps for ray tracing. `gpu_passes.txt` counts the objects |
 | `-lr2ProbeShot <s,s,...>` | `B283`: pictures `shot_0.png`, `shot_1.png`, ... at those seconds after the match started, in `-lr2OutDir` (for example the bot HUD of a bench run with `-lr2BotDebugHud 1`) |
+| `-lr2DlssPreset K\|L\|M\|J\|F\|default` | `B283`: NVIDIA's DLSS model for this run, for all quality modes (also a number, 0 to 13). The pipeline asset in the project does not change. Presets L and M are the second transformer: sharper, slower, meant for RTX 40 and up. |
 | `-lr2PairAt "x,y,z,yaw,pitch;x,y,z,yaw,pitch"` | Picture run (`-lr2PairShots`): the player is put at each place (feet, degrees) and a picture `at_0`, `at_1`, … is taken. With `-lr2PairParts at` only these |
 | `LR2.EditorTools.LR2MapBuilder.PatchPracticalsBatch` | Adds the pipes' inner faces and the lamps to the four map scenes as they are, without a rebuild. Writes the gameplay fingerprint before and after (`-lr2FingerprintLabel <label>` gives `pre_<label>` and `post_<label>`). Menu: LR2 > Build > Maps: lamps and pipe insides only |
 | `LR2.EditorTools.LR2BuildPipeline.RebuildMapsCheckedBatch` | Full rebuild of the maps named after `-lr2Maps`, with the fingerprint before and after. Under Unity 7 a full rebuild moves small things by itself (12-17), so use the patch entry unless the maps are meant to change |

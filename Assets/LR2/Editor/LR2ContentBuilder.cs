@@ -2633,7 +2633,7 @@ namespace LR2.EditorTools
             return tex;
         }
 
-        private static Texture2D SaveColorTexture(Texture2D tex, string path)
+        private static Texture2D SaveColorTexture(Texture2D tex, string path, int maxSize = 2048, bool stream = false)
         {
             System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
@@ -2642,10 +2642,130 @@ namespace LR2.EditorTools
             if (imp != null)
             {
                 imp.sRGBTexture = true;
-                imp.maxTextureSize = 2048;
+                imp.maxTextureSize = maxSize;
+                if (stream)
+                {
+                    // B287: the 8K uniforms load only the sizes a soldier on screen needs (LR2TextureStreaming), in the better compression
+                    imp.streamingMipmaps = true;
+                    imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                }
                 imp.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        // B287 (the user, 12-17: "the cloth textures look low res... get me some 8k cloth texture there too"): the uniforms are drawn at 8192.
+        // Folds and seams come from the 1024 picture of the soldier, smoothly enlarged; the camouflage is drawn at the full size, so its edges
+        // stay sharp on the sleeves in front of the eye. The ripstop of one texel in four is gone: a grid that fine sits at the size of a pixel
+        // on a soldier a few metres away and flickers as he moves (moire). The weave is a tiled detail map now (FabricDetail), whose mipmaps
+        // fade it out with distance instead.
+        private const int UniformSize = 8192;
+        private const float PatternTexels = 1024f;   // the texel frequencies of the old 1024 picture, so the pattern keeps its size
+        private const float FabricTiles = 32f;      // the weave repeats this often across the soldier's texture: squares of about 5 mm
+
+        /// <summary>The picture enlarged (or reduced) to <paramref name="size"/>, smoothly (bilinear, in linear light).</summary>
+        private static Texture2D ScaledCopy(Texture src, int size)
+        {
+            var raw = ReadableCopy(src, 16384);
+            var rt = RenderTexture.GetTemporary(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            raw.filterMode = FilterMode.Bilinear;
+            raw.wrapMode = TextureWrapMode.Clamp;
+            Graphics.Blit(raw, rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            Object.DestroyImmediate(raw);
+            return tex;
+        }
+
+        /// <summary>
+        /// B287: the weave of the uniforms, a detail map of HDRP's Lit shader (R grey of the colour, G normal y, B smoothness, A normal x;
+        /// 0.5 changes nothing). A plain weave of 128 threads a side, a thicker ripstop thread every eighth, threads of uneven yarn.
+        /// It repeats <see cref="FabricTiles"/> times across the soldier's texture, and its own mipmaps smooth it away with distance.
+        /// </summary>
+        private static Texture2D FabricDetail(string dir)
+        {
+            string path = dir + "/T_FabricDetail.png";
+            const int n = 1024, cell = 8, rip = 8, threads = n / cell;
+            var height = new float[n * n];
+            var yarn = new float[n * n];
+            // the same small differences of every thread, tile after tile (a hash of its index, which wraps with the tile)
+            float Hash(int i, int salt) { uint x = (uint)(i * 374761393 + salt * 668265263); x = (x ^ (x >> 13)) * 1274126177u; return ((x ^ (x >> 16)) & 0xffff) / 65535f; }
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int cx = x / cell, cy = y / cell;
+                    float fx = (x % cell + 0.5f) / cell, fy = (y % cell + 0.5f) / cell;
+                    bool warpOver = ((cx + cy) & 1) == 0;
+                    float warp = Mathf.Sin(fx * Mathf.PI), weft = Mathf.Sin(fy * Mathf.PI);
+                    // the thread on top is high in the middle of the crossing, the one below shows at the sides
+                    float hgt = warpOver ? warp * (0.55f + 0.45f * Mathf.Sin(fy * Mathf.PI)) : weft * (0.55f + 0.45f * Mathf.Sin(fx * Mathf.PI));
+                    bool ripX = cx % rip == 0, ripY = cy % rip == 0;
+                    if (ripX) hgt = Mathf.Max(hgt, 0.35f + 0.55f * warp);
+                    if (ripY) hgt = Mathf.Max(hgt, 0.35f + 0.55f * weft);
+                    // slubs: a thread is a little thicker here and there, smoothly along its length (periodic, so the tile repeats)
+                    float along = warpOver ? y / (float)n : x / (float)n;
+                    int id = warpOver ? cx : cy;
+                    float slub = 1f + 0.12f * Mathf.Sin((along * 3f + Hash(id, 7)) * Mathf.PI * 2f) * Mathf.Sin((along * 5f + Hash(id, 11)) * Mathf.PI * 2f);
+                    height[y * n + x] = hgt * slub;
+                    yarn[y * n + x] = (Hash(warpOver ? cx : cy + threads, 3) - 0.5f) * 0.08f;
+                }
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float h0 = height[y * n + x];
+                    float dx = height[y * n + (x + 1) % n] - height[y * n + (x + n - 1) % n];
+                    float dy = height[((y + 1) % n) * n + x] - height[((y + n - 1) % n) * n + x];
+                    var nrm = new Vector3(-dx * 0.9f, -dy * 0.9f, 1f).normalized;
+                    float grey = Mathf.Clamp01(0.5f + (h0 - 0.55f) * 0.26f + yarn[y * n + x]);
+                    float gloss = Mathf.Clamp01(0.5f + (h0 - 0.55f) * 0.08f);
+                    px[y * n + x] = new Color32((byte)(grey * 255f + 0.5f), (byte)((nrm.y * 0.5f + 0.5f) * 255f + 0.5f),
+                        (byte)(gloss * 255f + 0.5f), (byte)((nrm.x * 0.5f + 0.5f) * 255f + 0.5f));
+                }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false, true);
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            if (AssetImporter.GetAtPath(path) is TextureImporter imp)
+            {
+                imp.textureType = TextureImporterType.Default;
+                imp.sRGBTexture = false;              // a detail map holds data, not colour
+                imp.alphaIsTransparency = false;
+                imp.mipmapEnabled = true;
+                imp.wrapMode = TextureWrapMode.Repeat;
+                imp.anisoLevel = 8;
+                imp.maxTextureSize = n;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>B287: only the uniforms and the face masks, the soldier prefabs stay as they are (the materials keep their files):
+        /// <c>-batchmode -executeMethod LR2.EditorTools.LR2ContentBuilder.BuildUniformsBatch</c>.</summary>
+        public static void BuildUniformsBatch()
+        {
+            int code = 0;
+            try
+            {
+                var gear = BuildMilitaryGear(forceRebuild: true);
+                AssetDatabase.SaveAssets();
+                foreach (var g in gear)
+                {
+                    if (g == null) { code = 1; continue; }
+                    var t = g.GetTexture("_BaseColorMap");
+                    Debug.Log($"[LR2] B287 {g.name}: colour {(t != null ? t.width + "x" + t.height : "none")}, detail map {(g.GetTexture("_DetailMap") != null ? "yes" : "no")}");
+                }
+            }
+            catch (System.Exception e) { Debug.LogException(e); code = 1; }
+            EditorApplication.Exit(code);
         }
 
         private static Material DyeUniform(Material body, string dir, string name, bool hostileFaction)
@@ -2655,9 +2775,9 @@ namespace LR2.EditorTools
             var src = body.GetTexture("_BaseColorMap");
             if (src != null)
             {
-                var tex = ReadableCopy(src, 2048);
+                var tex = ScaledCopy(src, UniformSize);
                 int w = tex.width, h = tex.height;
-                var px = tex.GetPixels();
+                var px = tex.GetPixels32();
                 Color iffColor = hostileFaction ? new Color(0.50f, 0.14f, 0.12f, 1f) : new Color(0.19f, 0.36f, 0.56f, 1f);
                 Color rigTint = hostileFaction ? new Color(0.075f, 0.078f, 0.086f, 1f) : new Color(0.32f, 0.34f, 0.27f, 1f);
 
@@ -2674,7 +2794,7 @@ namespace LR2.EditorTools
                     {
                         float u = x / (float)(w - 1);
                         int i = y * w + x;
-                        var c = px[i];
+                        Color c = px[i];
                         float l = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
 
                         // Catch BOTH saturated SWAT blue AND muted slate-blue seams/folds so zero blue bleeds into olive/desert BDU
@@ -2693,7 +2813,7 @@ namespace LR2.EditorTools
                                 ? Mathf.Min(Smooth(0.749f, 0.755f, u), 1f - Smooth(0.793f, 0.799f, u)) * Mathf.Min(Smooth(0.614f, 0.622f, v), 1f - Smooth(0.772f, 0.782f, v))
                                 : Mathf.Min(Smooth(0.482f, 0.488f, u), 1f - Smooth(0.524f, 0.530f, u)) * Mathf.Min(Smooth(0.654f, 0.661f, v), 1f - Smooth(0.711f, 0.718f, v));
 
-                            float loopRib = 0.88f + 0.16f * Mathf.Sin(v * h * 0.85f) * (0.6f + 0.4f * Mathf.PerlinNoise(u * 120f, v * 120f));
+                            float loopRib = 0.88f + 0.16f * Mathf.Sin(v * PatternTexels * 0.85f) * (0.6f + 0.4f * Mathf.PerlinNoise(u * 120f, v * 120f));
                             float vestLit = Mathf.Clamp(0.24f + l * 1.45f, 0.24f, 0.85f);
                             Color cordura = rigTint * (0.72f * loopRib * Mathf.Max(0.48f, vestLit));
 
@@ -2720,7 +2840,6 @@ namespace LR2.EditorTools
                             float wy = v * 15f + (Mathf.PerlinNoise(u * 9f + 5.7f, v * 9f + 8.9f) - 0.5f) * 2.5f;
                             float n1 = Mathf.PerlinNoise(wx, wy);
                             float n2 = Mathf.PerlinNoise(u * 44f + 3.4f, v * 44f + 7.1f);
-                            float ripstop = (((x & 3) == 0) || ((y & 3) == 0)) ? 0.965f : 1.015f;
 
                             Color cloth;
                             if (!hostileFaction)
@@ -2742,7 +2861,7 @@ namespace LR2.EditorTools
                                 if (n2 > 0.75f) cloth = Color.Lerp(cloth, new Color(0.38f, 0.31f, 0.22f), 0.45f);
                             }
 
-                            float shade = Mathf.Clamp((hostileFaction ? 0.40f : 0.32f) + l * 1.64f, hostileFaction ? 0.42f : 0.34f, 1.28f) * ripstop;
+                            float shade = Mathf.Clamp((hostileFaction ? 0.40f : 0.32f) + l * 1.64f, hostileFaction ? 0.42f : 0.34f, 1.28f);
                             var dyed = new Color(cloth.r * shade, cloth.g * shade, cloth.b * shade, c.a);
                             px[i] = Color.Lerp(c, dyed, blue);
                         }
@@ -2780,11 +2899,22 @@ namespace LR2.EditorTools
                         }
                     }
                 }
-                tex.SetPixels(px);
+                tex.SetPixels32(px);
                 tex.Apply();
-                outTex = SaveColorTexture(tex, $"{dir}/T_{name}.png");
+                outTex = SaveColorTexture(tex, $"{dir}/T_{name}.png", UniformSize, stream: true);
             }
             var m = ConfigureCharacterVisibilityMaterial(body, name, outTex, 0.28f, hostileFaction ? 0.036f : 0.052f, 1.0f);
+            var fabric = FabricDetail(dir);
+            if (fabric != null)
+            {
+                m.SetTexture("_DetailMap", fabric);
+                m.SetTextureScale("_DetailMap", new Vector2(FabricTiles, FabricTiles));
+                m.SetFloat("_UVDetail", 0f);
+                m.SetFloat("_DetailAlbedoScale", 1f);
+                m.SetFloat("_DetailNormalScale", 0.55f);
+                m.SetFloat("_DetailSmoothnessScale", 1f);
+                HDMaterial.ValidateMaterial(m);
+            }
             return SaveMaterial(m, $"{dir}/M_{name}.mat");
         }
 

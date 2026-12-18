@@ -243,9 +243,21 @@ namespace LR2.World
                 At(outside, outsideYaw);
                 yield return Frames(90);
                 player.RefillAmmo();
+                // -lr2PairBare: the side puffs of a gun without a suppressor (the default loadout carries one)
+                if (LR2RunFlags.HasFlag("-lr2PairBare")) Debug.Log("[LR2] PAIR SHOTS bare muzzle: " + gun.TryFitBareMuzzle());
+                // -lr2PairBurst 90 (B280/B287): that many frames in a row at 60 per second of game time, standing still and then firing,
+                // to judge how the smoke moves and whether cloth flickers (a still picture shows neither)
+                int burst = Mathf.Clamp((int)LR2RunFlags.Number("-lr2PairBurst", 0f), 0, 600);
+                for (int i = 0; i < burst / 3; i++) yield return Shot($"idle_{i:000}", 0f);
                 steer(default, true, false, false);
                 yield return Frames(24);
                 for (int i = 0; i < 4; i++) yield return Shot($"fire_{i}", i * 2 * Step);
+                for (int i = 0; i < burst; i++)
+                {
+                    if (i == burst * 2 / 3) steer(default, false, false, false);   // the last third: the trigger let go, the smoke goes
+                    yield return Shot($"burst_{i:000}", 0f);
+                }
+                if (burst > 0) steer(default, true, false, false);
                 var gunFx = gun.GetComponent<LR2.FX.LR2GunFx>();
                 var smoke = gunFx != null ? gunFx.Smoke : null;
                 Debug.Log(smoke != null ? $"[LR2] PAIR SHOTS smoke while firing: jets sent {smoke.JetsEmitted}, in the air {smoke.Alive}" : "[LR2] PAIR SHOTS smoke: none");

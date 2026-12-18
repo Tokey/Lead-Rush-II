@@ -54,6 +54,9 @@ namespace LR2.FX
         [SerializeField, Min(0f)] private float glowBrightness = 1f;
         [Tooltip("How fast the glow level follows the heat, per second.")]
         [SerializeField, Min(0.1f)] private float glowFollowRate = 2f;
+        [Tooltip("Lumens of the warm light the glowing metal throws on the gun, the hands and what is close (0 = none). From the own "
+                 + "view the sight hides most of the hot barrel (user 12-17: \"i dont see the barrel going red\"); this light shows it.")]
+        [SerializeField, Range(0f, 400f)] private float glowLightLumens = 80f;
 
         [Header("Heat waves")]
         [Tooltip("Hot air over the barrel that bends what is behind it (see LR2BarrelShimmer). User 12-15: "
@@ -291,6 +294,7 @@ namespace LR2.FX
 
         private void HideHotParts()
         {
+            if (_glowLight != null && _glowLight.enabled) _glowLight.enabled = false;
             if (!_hotPartsOn) return;
             _hotPartsOn = false;
             // heat 0 as well: other code may switch every renderer of a gun back on (killcam, loading curtain)
@@ -302,6 +306,30 @@ namespace LR2.FX
                 copy.SetPropertyBlock(_mpb);
                 copy.enabled = false;
             }
+        }
+
+        private Light _glowLight;
+
+        /// <summary>The warm light of the glowing metal: dull red to orange like the glow, brighter with the heat, no shadows. Not a
+        /// child of the gun (a dropped gun is a copy of the live one); placed every frame, switched off with the glow.</summary>
+        private void SetGlowLight(float heat, Vector3 at)
+        {
+            if (glowLightLumens <= 0f) return;
+            if (_glowLight == null)
+            {
+                var go = new GameObject("Barrel Glow Light");
+                _glowLight = go.AddComponent<Light>();
+                _glowLight.type = LightType.Point;
+                _glowLight.range = 0.7f;
+                _glowLight.shadows = LightShadows.None;
+                _glowLight.lightUnit = LightUnit.Lumen;
+                if (!go.TryGetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(out _))
+                    go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+            }
+            _glowLight.transform.position = at;
+            _glowLight.color = Color.Lerp(new Color(1f, 0.22f, 0.04f), new Color(1f, 0.5f, 0.15f), heat);
+            _glowLight.intensity = glowLightLumens * heat * heat;
+            if (!_glowLight.enabled) _glowLight.enabled = true;
         }
 
         /// <summary>Length of the hot metal behind the muzzle point, metres.</summary>
@@ -339,6 +367,7 @@ namespace LR2.FX
             float length = HotLength(_glowOnSuppressor);
             Vector3 tip = _muzzle.position;
             Vector3 rear = tip - _muzzle.forward * length;
+            SetGlowLight(heat, Vector3.Lerp(rear, tip, 0.6f) + _muzzle.up * 0.035f);
             _mpb.SetFloat(HeatId, heat);
             _mpb.SetFloat(BrightnessId, glowBrightness);
             _mpb.SetFloat(ProfileId, _glowOnSuppressor ? 1f : 0f);
@@ -421,7 +450,7 @@ namespace LR2.FX
             if (_shimmer != null)
             {
                 bool suppressed = _gun.SuppressorRadius > 0f;
-                _shimmer.Tick(dt, _gun.BarrelHeat, HotLength(suppressed), suppressed ? _gun.SuppressorRadius : barrelGlowRadius, ads);
+                _shimmer.Tick(dt, _gun.BarrelHeat, HotLength(suppressed), suppressed ? _gun.SuppressorRadius : barrelGlowRadius, ads, _glow);
             }
             if (_ornament != null) _ornament.Tick(dt);
             if (_smoke != null)
@@ -449,6 +478,7 @@ namespace LR2.FX
 
         private void OnDestroy()
         {
+            if (_glowLight != null) Destroy(_glowLight.gameObject);
             DestroyHotParts();
             if (_ornament != null) _ornament.Destroy();
             if (_smoke != null) _smoke.Destroy();

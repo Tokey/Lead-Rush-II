@@ -3577,3 +3577,37 @@ Extracted from the same session log as the section above, including the messages
 **21:06 (time read off my own clock, about right)**
 
 > the kb strip still has whitespaces.... on right. i asked it to be fixed long time ago.
+
+**21:21 (time read off my own clock, about right)**
+
+> the 100 fps limit was just a thought.. if its hitting 80+ its fine. 
+> 
+> but dont make the gfx signifacantly worse, and glitchy to achieve 100
+
+**21:23 (time read off my own clock, about right)**
+
+> the dispersing smoke seems like ciggerate smokes, doesnt have the kinamatics//// and the cloth is glitchiung... idk whjy
+
+**21:27 (time read off my own clock, about right)**
+
+> also i dont see the barrel going red... something wrong?
+
+**21:27 (time read off my own clock, about right)**
+
+> okay that may be the case.
+
+**21:29 (time read off my own clock, about right)**
+
+> i do see heatwaves, not the red tho.
+
+**21:29 (time read off my own clock, about right)**
+
+> heatwaves should be super mild, without red.
+
+**21:34 (time read off my own clock, about right)**
+
+> why are the cloths flicketring.. some graphical stuff maybe ??? also the cloth textures look low res... was the texure res lower? if not... get me some 8k cloth texture there too. fiox
+
+**21:35 (time read off my own clock, about right)**
+
+> also farther dist lines are choppy and looks horrible. the sharpness of the game is missing. whats wrong

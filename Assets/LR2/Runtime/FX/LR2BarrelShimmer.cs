@@ -23,6 +23,9 @@ namespace LR2.FX
         private const float BlobsPerSecond = 40f;
         private const float MaxDistance = 25f;       // farther away the waves are smaller than a pixel
         private const float BlownAwaySpeed = 4.5f;   // a barrel that moves this fast through the air carries no hot air with it
+        // 12-17 (user: "heatwaves should be super mild, without red."): before the barrel glows the waves show at this share only;
+        // they come up to full strength together with the red glow
+        private const float MildShare = 0.18f;
 
         private static Material _shared;
 
@@ -107,7 +110,8 @@ namespace LR2.FX
         /// <param name="length">Length of the hot metal behind the muzzle, metres.</param>
         /// <param name="radius">Radius of the hot metal, metres.</param>
         /// <param name="ads">0..1 for the local player's sight, 0 for everybody else.</param>
-        public void Tick(float dt, float heat, float length, float radius, float ads)
+        /// <param name="glow">The red glow of the barrel, 0..1 (<see cref="LR2GunFx.GlowLevel"/>): full waves only with the glow.</param>
+        public void Tick(float dt, float heat, float length, float radius, float ads, float glow)
         {
             if (_ps == null || dt <= 0f) return;
             Vector3 tip = _muzzle.position;
@@ -118,7 +122,7 @@ namespace LR2.FX
             _hasLastPos = true;
 
             float t = Mathf.Clamp01((heat - StartHeat) / (FullHeat - StartHeat));
-            float level = t * t * (3f - 2f * t);
+            float level = t * t * (3f - 2f * t) * Mathf.Lerp(MildShare, 1f, Mathf.Clamp01(glow / 0.12f));
             if (level > 0f && LR2ParticleLightSync.HasView &&
                 (LR2ParticleLightSync.ViewPosition - tip).sqrMagnitude > MaxDistance * MaxDistance) level = 0f;
             Level = level * Mathf.Clamp01(1f - 1.8f * ads);

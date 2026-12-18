@@ -271,6 +271,26 @@ namespace LR2.Core
             if (withStp) list.Add(nameof(AdvancedUpscalers.STP));
         }
 
+        private static HDRenderPipelineAsset s_presetAsset;
+
+        /// <summary>-lr2DlssPreset: NVIDIA's model for this run. The presets live in the pipeline asset (per project, not per camera),
+        /// so the asset in memory is changed once (never saved); that rebuilds the pipeline once.</summary>
+        private static void ApplyDlssPreset()
+        {
+            int p = LR2GraphicsCli.DlssPreset;
+            if (p < 0) return;
+            var asset = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
+            if (asset == null || ReferenceEquals(asset, s_presetAsset)) return;
+            s_presetAsset = asset;
+            var s = asset.currentPlatformRenderPipelineSettings;
+            var d = s.dynamicResolutionSettings;
+            if (d.DLSSRenderPresetForPerformance == (uint)p && d.DLSSRenderPresetForBalanced == (uint)p && d.DLSSRenderPresetForQuality == (uint)p) return;
+            d.DLSSRenderPresetForQuality = d.DLSSRenderPresetForBalanced = d.DLSSRenderPresetForPerformance = (uint)p;
+            s.dynamicResolutionSettings = d;
+            asset.currentPlatformRenderPipelineSettings = s;
+            Debug.Log($"[LR2] DLSS render preset {p} for this run ({asset.name})");
+        }
+
         public static void ApplyToCamera(Camera cam, int antiAliasingMode, int upscalerMode,
             float taaSharpen = 0.3f, float taaHistorySharpening = 0.15f, float taaAntiFlicker = 0.7f, float taaBaseBlend = 0.9f)
         {
@@ -310,6 +330,7 @@ namespace LR2.Core
                 hd.deepLearningSuperSamplingQuality = DlssMode(EffectiveQuality);
                 hd.deepLearningSuperSamplingUseCustomAttributes = true;
                 hd.deepLearningSuperSamplingUseOptimalSettings = true;
+                ApplyDlssPreset();
             }
             if (active == LR2UpscalerKind.FSR1)
             {

@@ -943,6 +943,17 @@ namespace LR2.Weapons
             }
         }
 
+        /// <summary>Picture runs (B280): steps through the barrel attachments until no suppressor is fitted. False when every
+        /// choice of this gun is suppressed.</summary>
+        public bool TryFitBareMuzzle()
+        {
+            if (!IsSuppressed) return true;
+            if (!kinemationAttachments || _fpsAnimator == null || barrelAttachments == null) return false;
+            int n = barrelAttachments.attachments.Count;
+            for (int i = 0; i < n && IsSuppressed; i++) { barrelAttachments.CycleAttachments(_fpsAnimator); RefreshSuppressor(); }
+            return !IsSuppressed;
+        }
+
         /// <summary>B136: Kinemation attachment editing (1 barrel, 2 grip, else the active sight group).</summary>
         public override void OnAttachmentChanged(int attachmentTypeIndex)
         {

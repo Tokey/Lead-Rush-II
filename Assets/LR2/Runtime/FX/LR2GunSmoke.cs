@@ -18,30 +18,49 @@ namespace LR2.FX
     /// are born along the first centimetres of the jet and drawn as streaks; nothing is sent forward or toward the eye; while
     /// the local player aims everything is half as strong. Speeds and sizes are chosen for the picture (spec B280).
     /// No UnityEngine.Random: fixed seeds and a hash of a running number, so no other system sees different random numbers.
+    /// Version 2 (12-17, user: "the dispersing smoke seems like ciggerate smokes, doesnt have the kinamatics"): version 1 sent specks of
+    /// 1.5 cm drawn as long streaks, so held fire left one thin steady thread beside the muzzle. Now every shot blows a puff out of
+    /// each side. It leaves at 11 to 16 m/s and loses most of that speed in its first hundredths of a second, as a puff of gas
+    /// does in still air: its speed falls like 1 / (1 + K t), the way it does under drag that grows with the square of the
+    /// speed. It swells while it moves (its size follows the distance it has covered), keeps swelling slowly once it stops,
+    /// rolls (turbulence that grows over its life) and thins out within a third of a second. A softer and wider shell goes with it,
+    /// and two thin fast streaks mark the first instant. Every puff starts with part of the gun's own motion, and every shot is a
+    /// little different in strength. The first pictures of version 2 showed a fog of about half a metre beside the muzzle, so the
+    /// puffs swell to four times their size instead of seven, live 0.24 to 0.45 s and one puff of the shell less goes out.
     /// </summary>
     public sealed class LR2GunSmoke
     {
         public const string OffFlag = "-lr2NoGunSmoke";
         private const string ObjectName = "Gun Smoke";
-        private const int JetsPerSide = 6, SilencedPerSide = 4, PortStreaks = 3, MostShotsPerFrame = 3;
+        // per side and shot: the dense core of the puff, its softer shell, the thin streaks of the first instant
+        private const int CorePerSide = 2, ShellPerSide = 2, ShardsPerSide = 2;
+        private const int SilencedPerSide = 2, PortPuffs = 2, MostShotsPerFrame = 3;
         private const float WispRate = 12f;
+        private const float PuffDrag = 40f, ShardDrag = 6f;   // K of the speed 1 / (1 + K u) over the life u
+        private const float Carry = 0.6f;                      // share of the gun's own speed a puff starts with
+
+        private enum Kind { Puff, Shard, Wisp }
 
         private GameObject _root;
-        private ParticleSystem _jets, _wisp;
+        private ParticleSystem _puffs, _shards, _wisp;
         private uint _seq = 1u;
         private float _wispDebt;
         private int _jetCount, _wispCount;
+        private Vector3 _lastMuzzle, _muzzleVelocity;
+        private bool _hasLastMuzzle;
 
-        /// <summary>Streaks sent out by shots so far (checks).</summary>
+        /// <summary>Particles sent out by shots so far (checks).</summary>
         public int JetsEmitted => _jetCount;
         /// <summary>Threads sent up by the hot barrel so far (checks).</summary>
         public int WispsEmitted => _wispCount;
-        /// <summary>Particles in the air right now, both kinds.</summary>
-        public int Alive => (_jets != null ? _jets.particleCount : 0) + (_wisp != null ? _wisp.particleCount : 0);
+        /// <summary>Particles in the air right now, all kinds.</summary>
+        public int Alive => Count(_puffs) + Count(_shards) + Count(_wisp);
+        private static int Count(ParticleSystem ps) => ps != null ? ps.particleCount : 0;
         // tuning from picture runs
-        private static float? s_alpha, s_size;
+        private static float? s_alpha, s_size, s_speed;
         private static float AlphaGain => s_alpha ??= LR2RunFlags.Number("-lr2SmokeAlpha", 1f);
         private static float SizeGain => s_size ??= LR2RunFlags.Number("-lr2SmokeSize", 1f);
+        private static float SpeedGain => s_speed ??= LR2RunFlags.Number("-lr2SmokeSpeed", 1f);
 
         /// <summary>Null when the lit smoke material is not there or the smoke is switched off.</summary>
         public static LR2GunSmoke Create(LR2FxLibrary lib, int layer)
@@ -51,19 +70,21 @@ namespace LR2.FX
             var s = new LR2GunSmoke();
             // not a child of the gun: a dropped gun is a copy of the live one and would take a copy of the smoke along
             s._root = new GameObject(ObjectName) { layer = layer };
-            s._jets = Build(lib, s._root.transform, "Jets", layer, false);
-            s._wisp = Build(lib, s._root.transform, "Wisp", layer, true);
+            s._puffs = Build(lib, s._root.transform, "Puffs", layer, Kind.Puff);
+            s._shards = Build(lib, s._root.transform, "Streaks", layer, Kind.Shard);
+            s._wisp = Build(lib, s._root.transform, "Wisp", layer, Kind.Wisp);
             return s;
         }
 
-        private static ParticleSystem Build(LR2FxLibrary lib, Transform parent, string name, int layer, bool wisp)
+        private static ParticleSystem Build(LR2FxLibrary lib, Transform parent, string name, int layer, Kind kind)
         {
+            bool wisp = kind == Kind.Wisp, puff = kind == Kind.Puff;
             var go = new GameObject(name) { layer = layer };
             go.transform.SetParent(parent, false);
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);   // AddComponent starts it; the settings need it stopped
             ps.useAutoRandomSeed = false;
-            ps.randomSeed = wisp ? 280002u : 280001u;
+            ps.randomSeed = wisp ? 280002u : puff ? 280001u : 280003u;
 
             var main = ps.main;
             main.loop = true;
@@ -72,33 +93,50 @@ namespace LR2.FX
             main.startSpeed = 0f;                 // every particle gets its velocity when it is sent out
             main.startRotation = 0f;              // the lit shader must not see a rolled sprite
             main.gravityModifier = 0f;
-            main.maxParticles = wisp ? 40 : 120;
+            main.maxParticles = wisp ? 40 : puff ? 220 : 90;
 
             var emission = ps.emission;
             emission.enabled = false;             // sent out by hand only
             var shape = ps.shape;
             shape.enabled = false;
 
-            // The air brakes it: most of the speed is gone early (a jet), or it keeps most of it (rising hot air).
+            // The air brakes it. A puff: most of the speed is gone in the first hundredths of a second, then it hangs.
+            // A streak keeps more of its speed over its short life. Rising hot air keeps most of it.
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
-            vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, wisp ? Curve(1f, 0.55f, 1.2f) : Curve(1f, 0.08f, 3.6f));
+            vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, wisp ? Curve(1f, 0.55f, 1.2f) : DragCurve(puff ? PuffDrag : ShardDrag));
 
+            // turbulence: a puff starts as a clean jet and rolls more the slower it gets
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = wisp ? 0.22f : 0.55f;
-            noise.frequency = wisp ? 2.6f : 2.2f;
-            noise.scrollSpeed = 1.6f;
             noise.damping = true;
-            noise.octaveCount = 1;
             noise.quality = ParticleSystemNoiseQuality.Medium;
+            if (puff)
+            {
+                noise.strength = new ParticleSystem.MinMaxCurve(1.1f, new AnimationCurve(
+                    new Keyframe(0f, 0.12f), new Keyframe(0.3f, 0.75f), new Keyframe(1f, 1f)));
+                noise.frequency = 3.2f;
+                noise.scrollSpeed = 1.8f;
+                noise.octaveCount = 2;
+                noise.octaveMultiplier = 0.5f;
+                noise.octaveScale = 2f;
+                noise.sizeAmount = 0.2f;          // the puff breathes a little as it rolls
+            }
+            else
+            {
+                noise.strength = wisp ? 0.22f : 0.15f;
+                noise.frequency = wisp ? 2.6f : 2.2f;
+                noise.scrollSpeed = 1.6f;
+                noise.octaveCount = 1;
+            }
 
-            // it spreads: a jet widens fast right away, a thread widens slowly
+            // it spreads: a puff grows with the distance it has covered, so fast at first, then slowly on; a thread widens slowly
             var size = ps.sizeOverLifetime;
             size.enabled = true;
-            size.size = wisp
-                ? new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 2.5f), new Keyframe(1f, 4.2f, 3.5f, 0f)))
-                : new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 14f), new Keyframe(0.3f, 3.8f, 5f, 5f), new Keyframe(1f, 6.2f, 2.2f, 0f)));
+            size.size = new ParticleSystem.MinMaxCurve(1f, wisp
+                ? new AnimationCurve(new Keyframe(0f, 1f, 0f, 2.5f), new Keyframe(1f, 4.2f, 3.5f, 0f))
+                : puff ? SwellCurve(PuffDrag, 2.6f, 0.5f)
+                : new AnimationCurve(new Keyframe(0f, 1f, 0f, 3f), new Keyframe(1f, 2.6f, 1f, 0f)));
 
             var color = ps.colorOverLifetime;
             color.enabled = true;
@@ -106,7 +144,10 @@ namespace LR2.FX
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                 wisp
                     ? new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.18f), new GradientAlphaKey(0.5f, 0.6f), new GradientAlphaKey(0f, 1f) }
-                    : new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.75f, 0.2f), new GradientAlphaKey(0.28f, 0.55f), new GradientAlphaKey(0f, 1f) });
+                    : puff
+                        // dense at birth, half gone when it hangs, nothing left at the end
+                        ? new[] { new GradientAlphaKey(0.6f, 0f), new GradientAlphaKey(1f, 0.03f), new GradientAlphaKey(0.6f, 0.14f), new GradientAlphaKey(0.2f, 0.4f), new GradientAlphaKey(0f, 0.9f) }
+                        : new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
             color.color = g;
 
             var sheet = ps.textureSheetAnimation;
@@ -122,12 +163,12 @@ namespace LR2.FX
 
             var pr = go.GetComponent<ParticleSystemRenderer>();
             pr.sharedMaterial = lib.smokeLit;
-            // streaks while it is fast, round where it has slowed down: never a row of balls
+            // A puff is drawn a little longer along its flight while it is fast and round once it hangs. A streak stays a streak.
             pr.renderMode = ParticleSystemRenderMode.Stretch;
-            pr.lengthScale = wisp ? 2.2f : 1.2f;
-            pr.velocityScale = wisp ? 0.05f : 0.022f;
+            pr.lengthScale = wisp ? 2.2f : puff ? 1f : 1.5f;
+            pr.velocityScale = wisp ? 0.05f : puff ? 0.006f : 0.012f;
             pr.cameraVelocityScale = 0f;
-            pr.maxParticleSize = 0.6f;
+            pr.maxParticleSize = puff ? 0.18f : 0.6f;   // a puff right in front of the eye never fills the screen
             pr.shadowCastingMode = ShadowCastingMode.Off;
             pr.receiveShadows = false;
             ps.Play();
@@ -147,6 +188,35 @@ namespace LR2.FX
             return new AnimationCurve(keys);
         }
 
+        private static readonly float[] DragKeys = { 0f, 0.01f, 0.025f, 0.05f, 0.1f, 0.2f, 0.35f, 0.6f, 1f };
+
+        /// <summary>Speed share 1 / (1 + k u) over the life u: the way a puff slows under drag that grows with the square of its speed.</summary>
+        private static AnimationCurve DragCurve(float k)
+        {
+            var keys = new Keyframe[DragKeys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                float u = DragKeys[i], d = 1f + k * u;
+                float slope = -k / (d * d);
+                keys[i] = new Keyframe(u, 1f / d, slope, slope);
+            }
+            return new AnimationCurve(keys);
+        }
+
+        /// <summary>Size over the life: 1 + grow * (distance covered, 0..1) + spread * u. The distance under that drag is ln(1 + k u) / k.</summary>
+        private static AnimationCurve SwellCurve(float k, float grow, float spread)
+        {
+            float norm = Mathf.Log(1f + k);
+            var keys = new Keyframe[DragKeys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                float u = DragKeys[i], d = 1f + k * u;
+                float slope = grow * k / (d * norm) + spread;
+                keys[i] = new Keyframe(u, 1f + grow * Mathf.Log(d) / norm + spread * u, slope, slope);
+            }
+            return new AnimationCurve(keys);
+        }
+
         private float Next()
         {
             uint h = _seq++ * 0x9e3779b9u;
@@ -162,6 +232,13 @@ namespace LR2.FX
                 startColor = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha * AlphaGain)), randomSeed = _seq * 2654435761u, applyShapeToPosition = false,
             };
             ps.Emit(ep, 1);
+            _jetCount++;
+        }
+
+        /// <summary>A direction out of a port: mostly <paramref name="outward"/>, some up and forward, with a scatter.</summary>
+        private Vector3 Out(Vector3 outward, Vector3 up, Vector3 fwd, float upShare, float fwdShare, float scatter)
+        {
+            return (outward + up * upShare + fwd * fwdShare + (up * (Next() - 0.5f) + fwd * (Next() - 0.5f)) * scatter).normalized;
         }
 
         /// <summary>Shots fired since the last frame. <paramref name="strength"/> is 1, or less while the local player aims.</summary>
@@ -170,50 +247,73 @@ namespace LR2.FX
             if (_root == null || muzzle == null || shots <= 0 || strength <= 0.01f) return;
             shots = Mathf.Min(shots, MostShotsPerFrame);
             Vector3 fwd = muzzle.forward, right = muzzle.right, up = muzzle.up;
+            Vector3 carry = _muzzleVelocity * Carry;   // the gas leaves with the gun's own speed, then the air takes it
+            float speedGain = SpeedGain;
             for (int n = 0; n < shots; n++)
             {
+                float shot = Mathf.Lerp(0.75f, 1.15f, Next());   // no two shots blow the same
                 if (suppressed)
                 {
-                    // a silencer lets the gas out slowly at its front: a thinner, slower fan to both sides
+                    // a silencer lets the gas out slowly at its front: a smaller, slower puff to each side
                     for (int side = -1; side <= 1; side += 2)
                         for (int i = 0; i < SilencedPerSide; i++)
                         {
-                            Vector3 dir = (right * side + up * (0.05f + 0.25f * Next()) + fwd * (0.25f + 0.55f * Next())
-                                           + (up * (Next() - 0.5f) + fwd * (Next() - 0.5f)) * 0.25f).normalized;
-                            Vector3 at = muzzle.position + dir * (0.05f * Next());
-                            Send(_jets, at, dir * Mathf.Lerp(4f, 7f, Next()),
-                                Mathf.Lerp(0.14f, 0.28f, Next()), Mathf.Lerp(0.012f, 0.018f, Next()), Mathf.Lerp(0.20f, 0.38f, Next()) * strength);
-                            _jetCount++;
+                            Vector3 dir = Out(right * side, up, fwd, 0.05f + 0.25f * Next(), 0.3f + 0.5f * Next(), 0.3f);
+                            Send(_puffs, muzzle.position + dir * (0.02f * Next()), dir * (Mathf.Lerp(4f, 6.5f, Next()) * shot * speedGain) + carry,
+                                Mathf.Lerp(0.35f, 0.5f, Next()), Mathf.Lerp(0.03f, 0.042f, Next()), Mathf.Lerp(0.14f, 0.22f, Next()) * shot * strength);
                         }
                     if (port == null || port == muzzle) continue;
-                    for (int i = 0; i < PortStreaks; i++)
+                    // and some of it comes back through the action
+                    for (int i = 0; i < PortPuffs; i++)
                     {
-                        Vector3 dir = (port.right + port.up * (0.15f + 0.5f * Next()) + port.forward * (Next() - 0.6f) * 0.5f).normalized;
-                        Send(_jets, port.position + dir * (0.03f * Next()), dir * Mathf.Lerp(3f, 5f, Next()),
-                            Mathf.Lerp(0.15f, 0.25f, Next()), Mathf.Lerp(0.010f, 0.016f, Next()), Mathf.Lerp(0.18f, 0.30f, Next()) * strength);
-                        _jetCount++;
+                        Vector3 dir = Out(port.right, port.up, port.forward, 0.2f + 0.5f * Next(), -0.1f, 0.4f);
+                        Send(_puffs, port.position + dir * (0.015f * Next()), dir * (Mathf.Lerp(2.5f, 4f, Next()) * speedGain) + carry,
+                            Mathf.Lerp(0.35f, 0.5f, Next()), Mathf.Lerp(0.025f, 0.035f, Next()), Mathf.Lerp(0.14f, 0.22f, Next()) * strength);
                     }
                     continue;
                 }
                 for (int side = -1; side <= 1; side += 2)
-                    for (int i = 0; i < JetsPerSide; i++)
+                {
+                    Vector3 port0 = muzzle.position - fwd * 0.012f;
+                    // the core: out of the side ports, sideways, a little up and forward
+                    for (int i = 0; i < CorePerSide; i++)
                     {
-                        // out of the side ports: sideways, a little up and a little forward, in a cone that keeps widening
-                        Vector3 dir = (right * side + up * (0.02f + 0.16f * Next()) + fwd * (0.02f + 0.30f * Next())
-                                       + (up * (Next() - 0.5f) + fwd * (Next() - 0.5f)) * 0.22f).normalized;
-                        // born along the first 7 cm, not all at the port: one frame's gas must not fly as one lump
-                        Vector3 at = muzzle.position - fwd * 0.012f + dir * (0.07f * Next());
-                        Send(_jets, at, dir * Mathf.Lerp(7f, 11f, Next()),
-                            Mathf.Lerp(0.12f, 0.26f, Next()), Mathf.Lerp(0.012f, 0.019f, Next()), Mathf.Lerp(0.28f, 0.50f, Next()) * strength);
-                        _jetCount++;
+                        Vector3 dir = Out(right * side, up, fwd, 0.04f + 0.14f * Next(), 0.03f + 0.22f * Next(), 0.16f);
+                        Send(_puffs, port0 + dir * (0.015f + 0.03f * Next()), dir * (Mathf.Lerp(11f, 16f, Next()) * shot * speedGain) + carry,
+                            Mathf.Lerp(0.24f, 0.36f, Next()), Mathf.Lerp(0.04f, 0.055f, Next()), Mathf.Lerp(0.26f, 0.36f, Next()) * shot * strength);
                     }
+                    // the shell: softer, wider, slower
+                    for (int i = 0; i < ShellPerSide; i++)
+                    {
+                        Vector3 dir = Out(right * side, up, fwd, -0.05f + 0.4f * Next(), -0.05f + 0.5f * Next(), 0.35f);
+                        Send(_puffs, port0 + dir * (0.01f + 0.03f * Next()), dir * (Mathf.Lerp(6f, 10f, Next()) * shot * speedGain) + carry,
+                            Mathf.Lerp(0.3f, 0.45f, Next()), Mathf.Lerp(0.03f, 0.045f, Next()), Mathf.Lerp(0.12f, 0.2f, Next()) * shot * strength);
+                    }
+                    // the first instant: two thin fast streaks
+                    for (int i = 0; i < ShardsPerSide; i++)
+                    {
+                        Vector3 dir = Out(right * side, up, fwd, 0.02f + 0.12f * Next(), 0.02f + 0.2f * Next(), 0.12f);
+                        Send(_shards, port0 + dir * (0.02f * Next()), dir * (Mathf.Lerp(16f, 22f, Next()) * speedGain) + carry,
+                            Mathf.Lerp(0.06f, 0.1f, Next()), Mathf.Lerp(0.008f, 0.012f, Next()), Mathf.Lerp(0.35f, 0.5f, Next()) * shot * strength);
+                    }
+                }
             }
         }
 
-        /// <summary>The hot barrel. <paramref name="glow"/> is 0..1; the hot part runs <paramref name="length"/> back from the muzzle.</summary>
+        /// <summary>The hot barrel. <paramref name="glow"/> is 0..1; the hot part runs <paramref name="length"/> back from the muzzle.
+        /// Also follows the gun's speed for the next shots (called every frame, after <see cref="Shots"/>).</summary>
         public void Tick(float dt, float glow, Transform muzzle, float length, float radius, float strength)
         {
             if (_root == null || muzzle == null) return;
+            Vector3 tip = muzzle.position;
+            if (_hasLastMuzzle && dt > 1e-4f)
+            {
+                Vector3 v = (tip - _lastMuzzle) / dt;
+                if (v.sqrMagnitude > 36f) v = Vector3.zero;   // a respawn, a camera cut or a teleport, not a motion
+                _muzzleVelocity = Vector3.Lerp(_muzzleVelocity, v, 1f - Mathf.Exp(-20f * dt));
+            }
+            _lastMuzzle = tip;
+            _hasLastMuzzle = true;
             if (glow <= 0.05f || strength <= 0.01f) { _wispDebt = 0f; return; }
             _wispDebt += WispRate * Mathf.Clamp01((glow - 0.05f) / 0.6f) * dt;
             int n = Mathf.Min((int)_wispDebt, 3);
@@ -222,9 +322,10 @@ namespace LR2.FX
             for (int i = 0; i < n; i++)
             {
                 // off the top of the hot metal, straight up in the world whatever way the gun is held
-                Vector3 at = muzzle.position - fwd * (length * (0.08f + 0.84f * Next())) + Vector3.up * Mathf.Min(radius, 0.03f);
+                Vector3 at = tip - fwd * (length * (0.08f + 0.84f * Next())) + Vector3.up * Mathf.Min(radius, 0.03f);
                 Vector3 v = Vector3.up * Mathf.Lerp(0.5f, 0.9f, Next()) + muzzle.right * ((Next() - 0.5f) * 0.25f) + fwd * ((Next() - 0.5f) * 0.15f);
                 Send(_wisp, at, v, Mathf.Lerp(0.35f, 0.6f, Next()), Mathf.Lerp(0.010f, 0.014f, Next()), Mathf.Lerp(0.16f, 0.28f, Next()) * strength);
+                _jetCount--;   // Send counts shot particles; this one is a thread
                 _wispCount++;
             }
         }
@@ -233,14 +334,17 @@ namespace LR2.FX
         public void Clear()
         {
             _wispDebt = 0f;
-            if (_jets != null) _jets.Clear();
+            _hasLastMuzzle = false;
+            _muzzleVelocity = Vector3.zero;
+            if (_puffs != null) _puffs.Clear();
+            if (_shards != null) _shards.Clear();
             if (_wisp != null) _wisp.Clear();
         }
 
         public void Destroy()
         {
             if (_root != null) Object.Destroy(_root);
-            _root = null; _jets = null; _wisp = null;
+            _root = null; _puffs = null; _shards = null; _wisp = null;
         }
     }
 }
