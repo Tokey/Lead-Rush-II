@@ -223,7 +223,7 @@ Commands (run with the game's Unity version, `-batchmode -projectPath <project> 
 
 A set is kept when its meshes, finishes, size and the baker's `Version` are what they were (`signature.txt` in the set's folder). Raise `Version` in `LR2GunSurface.cs` after a change to the look or the layout.
 
-The soldiers' uniforms (B287) have their own call: `LR2.EditorTools.LR2ContentBuilder.BuildUniformsBatch` draws both uniforms at 8192 px, makes the fabric detail map (`T_FabricDetail.png`) and rewrites the uniform and face mask materials in place, then exits. The soldier prefabs stay as they are.
+The soldiers' uniforms (B287) have their own call: `LR2.EditorTools.LR2ContentBuilder.BuildUniformsBatch` draws both uniforms at 8192 px, makes the fabric detail map (`T_FabricDetail.png`) and rewrites the uniform and face mask materials in place, then exits. The soldier prefabs stay as they are. Since `B219` the same call also draws the wear on both uniforms and both face masks (dust, mud, rubbing, grime, sun fading, soot, dried blood; placed from the body mesh drawn into its own texture) and writes a mask map for each (`T_<name>_Mask.png`); the log lists `[LR2] B219` lines with the bake and the mean amounts.
 
 Sizes: a body gets 8192 px unless 4096 px already gives 0.14 mm per texel (the pistol). Attachments get the same fineness (256 to 4096 px), half of it when they sit far in front (suppressors). The textures are flagged for mipmap streaming; `LR2TextureStreaming` (runtime) switches streaming on and sets its budget.
 
@@ -336,6 +336,8 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2HoleShots n`, `-lr2PairParts breach` | `B324` pictures (`LR2PairShots`): `breach` takes one view of each breach from 4 m inside the map; with `-lr2HoleShots n` it fires n rounds at one place beside the first breach and takes two views of the shot hole. In the `at` part it fires n rounds before each picture. |
 | `LR2.EditorTools.LR2WallTopExport.ExportBatch` | `B324`: batch method run before each player build. Opens the five map scenes read-only and writes the broken top of every wall box to `Assets/LR2/Resources/LR2WallTops.txt` (the walls are static-batched, so the player cannot read their meshes). Also the menu LR2 > Export wall tops (B324). |
 | `-lr2Railing`, `-lr2NoRailing` | `B325`: the galvanised railing along the Saltworks quay (`LR2QuayRailing`). On in live play; scripted runs need `-lr2Railing`. |
+| `-lr2NoWear` | `B219`, builder only: `BuildUniformsBatch` draws the uniforms and face masks clean, without wear or mask maps (for a before-and-after picture). |
+| `-lr2WearDebug <dir>` | `B219`, builder only: writes the bake of the body (height, facing) and the wear amounts of both uniforms as pictures into `<dir>`. |
 | `-lr2GrenadeProps` | `B220`: frag grenades damage destructible props in scripted runs too (always on in live play and network matches; off in scripted runs so the bench maps stay the same). |
 | `-lr2LinearReloadEnd` | `B217`: Kinemation's linear fade at the end of a tactical or interrupted reload instead of the eased stop (for A/B checks with `-lr2PoseCheck`, which writes `reload_end_<kind>.csv`). |
 | `-lr2Riser` | `B314`: scripted runs raise the SVD and MK18 red dot too (live play always does; benches keep the old sight height). |

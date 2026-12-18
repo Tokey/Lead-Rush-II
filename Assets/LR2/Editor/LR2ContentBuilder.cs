@@ -2677,7 +2677,7 @@ namespace LR2.EditorTools
 
         /// <summary>
         /// Realistic military faction uniforms (Allied NATO Ranger MultiCam Olive vs. Enemy OpFor Arid Desert PMC,
-        /// natural charcoal/coyote gear, no SWAT stencil) + Call of Duty Ghost tactical skull balaclava with an
+        /// natural charcoal/coyote gear, no SWAT stencil) + a tactical skull balaclava with an
         /// exposure-independent low-light visibility floor so soldiers stay legible across all map lighting conditions.
         /// </summary>
         private static Material[] MakeGear()
@@ -2916,12 +2916,14 @@ namespace LR2.EditorTools
         {
             if (body == null) return null;
             Texture2D outTex = null;
+            UniformWear wear = null;
             var src = body.GetTexture("_BaseColorMap");
             if (src != null)
             {
                 var tex = ScaledCopy(src, UniformSize);
                 int w = tex.width, h = tex.height;
                 var px = tex.GetPixels32();
+                wear = PrepareUniformWear(body, src, hostileFaction);   // B219
                 Color iffColor = hostileFaction ? new Color(0.50f, 0.14f, 0.12f, 1f) : new Color(0.19f, 0.36f, 0.56f, 1f);
                 Color rigTint = hostileFaction ? new Color(0.075f, 0.078f, 0.086f, 1f) : new Color(0.32f, 0.34f, 0.27f, 1f);
 
@@ -2973,7 +2975,7 @@ namespace LR2.EditorTools
                             }
                             Color blended = Color.Lerp(c, cordura, feather);
                             blended.a = c.a;
-                            px[i] = blended;
+                            px[i] = wear != null ? wear.Apply(blended, x, y, w, RegionPlacard) : (Color32)blended;
                             continue;
                         }
 
@@ -3007,7 +3009,8 @@ namespace LR2.EditorTools
 
                             float shade = Mathf.Clamp((hostileFaction ? 0.40f : 0.32f) + l * 1.64f, hostileFaction ? 0.42f : 0.34f, 1.28f);
                             var dyed = new Color(cloth.r * shade, cloth.g * shade, cloth.b * shade, c.a);
-                            px[i] = Color.Lerp(c, dyed, blue);
+                            Color32 dyedPx = Color.Lerp(c, dyed, blue);
+                            px[i] = wear != null ? wear.Apply(dyedPx, x, y, w, RegionCloth, blue) : dyedPx;
                         }
                         else
                         {
@@ -3039,13 +3042,15 @@ namespace LR2.EditorTools
                                 outCol = Color.Lerp(outCol, new Color(0.18f, 0.185f, 0.19f, c.a), tLift);
                             }
                             outCol.a = c.a;
-                            px[i] = outCol;
+                            px[i] = wear != null ? wear.Apply(outCol, x, y, w, inVest ? RegionVest : RegionGear) : (Color32)outCol;
                         }
                     }
                 }
+                if (wear != null) wear.DrawBlood(px, w, h);
                 tex.SetPixels32(px);
                 tex.Apply();
                 outTex = SaveColorTexture(tex, $"{dir}/T_{name}.png", UniformSize, stream: true);
+                if (wear != null) Debug.Log($"[LR2] B219 wear {name}: {wear.clusters} blood spatters");
             }
             var m = ConfigureCharacterVisibilityMaterial(body, name, outTex, 0.28f, hostileFaction ? 0.036f : 0.052f, 1.0f);
             var fabric = FabricDetail(dir);
@@ -3059,23 +3064,29 @@ namespace LR2.EditorTools
                 m.SetFloat("_DetailSmoothnessScale", 1f);
                 HDMaterial.ValidateMaterial(m);
             }
+            if (wear != null) UseWearMask(m, wear.SaveMask($"{dir}/T_{name}_Mask.png"));
+            else m.SetTexture("_MaskMap", null);
             return SaveMaterial(m, $"{dir}/M_{name}.mat");
         }
 
         /// <summary>
-        /// Call of Duty Ghost tactical skull balaclava aligned to MixamoSwat head UVs
+        /// A tactical skull balaclava aligned to MixamoSwat head UVs
         /// (`uCenter = 0.503`, `L/R_eye` `du = +/-0.072`, `v_top = 0.322`, `nostrils = 0.431`, `mouth = 0.482`).
         /// </summary>
         private static Material SkullMask(Material head, string dir, string matName, bool hostileFaction)
         {
             if (head == null) return null;
-            Texture2D outTex = null;
+            Texture2D outTex = null, maskTex = null;
             var src = head.GetTexture("_BaseColorMap");
             if (src != null)
             {
                 var tex = ReadableCopy(src, 1024);
                 int w = tex.width, h = tex.height;
                 var px = tex.GetPixels();
+                bool wearOn = !UniformWearOff;   // B219
+                int fseed = hostileFaction ? 7331 : 1219;
+                var faceSmooth = new float[w * h];
+                var faceAo = new float[w * h];
                 Color boneBase = hostileFaction ? new Color(0.89f, 0.85f, 0.78f, 1f) : new Color(0.93f, 0.90f, 0.84f, 1f);
                 Color warPaintRed = new Color(0.56f, 0.13f, 0.10f, 1f);
 
@@ -3109,11 +3120,14 @@ namespace LR2.EditorTools
                                 Color eyeCol = eyeRim * (1f - inIris - innerSclera) + (c * 0.85f) * inIris + (c * 0.20f) * innerSclera;
                                 eyeCol.a = 1f;
                                 px[i] = eyeCol;
+                                faceSmooth[i] = inIris > 0.5f ? 0.80f : 0.55f;   // wet eyes
                             }
                             else
                             {
                                 px[i] = new Color(0.088f, 0.092f, 0.098f, 1f);
+                                faceSmooth[i] = 0.20f;
                             }
+                            faceAo[i] = 1f;
                             continue;
                         }
 
@@ -3127,7 +3141,7 @@ namespace LR2.EditorTools
                         float du = u - uCenter;
                         float ad = Mathf.Abs(du);
 
-                        // 1. Anatomical COD Ghost faceplate below forehead seam (brow arches -> zygomatic cheekbones -> carved sub-malar jaw -> tapered chin)
+                        // 1. Anatomical skull faceplate below forehead seam (brow arches -> zygomatic cheekbones -> carved sub-malar jaw -> tapered chin)
                         float browArch = 0.256f + 0.020f * Mathf.Exp(-Mathf.Pow(ad / 0.026f, 2f)) + 0.048f * Smooth(0.075f, 0.145f, ad);
                         float skullTop = Smooth(browArch - 0.005f, browArch + 0.006f, v);
 
@@ -3141,7 +3155,7 @@ namespace LR2.EditorTools
                         float jawBottom = 1f - Smooth(0.556f, 0.570f, v);
                         float skullPaint = Mathf.Clamp01(skullTop * sideMask * jawBottom);
 
-                        // 2. Predatory angular slanted COD Ghost eye cutouts (brow slopes down toward nose bridge)
+                        // 2. Angular slanted eye cutouts (brow slopes down toward nose bridge)
                         float ex = ad - 0.072f;
                         float ey = v - (0.319f + (0.072f - ad) * 0.17f);
                         float boxDist = Mathf.Max(Mathf.Abs(ex) / 0.041f, Mathf.Abs(ey) / 0.025f);
@@ -3210,6 +3224,44 @@ namespace LR2.EditorTools
                         Color baseWithCutout = Color.Lerp(fabric, darkSocket, cutout * skullPaint);
 
                         Color outc = Color.Lerp(baseWithCutout, paintedLayer, effectiveSkull);
+                        float faceS = Mathf.Lerp(0.15f, 0.33f, effectiveSkull);
+                        if (wearOn)
+                        {
+                            // B219: the paint chips where the mask rubs (brow, cheekbones, nose bridge, chin), sweat yellows it unevenly,
+                            // breath and dirt darken the mouth and nose, dust sits in the knit (more low on the jaw), a dirty finger smear
+                            float raised = Mathf.Clamp01(cheekRidge * 1.2f
+                                + (1f - Smooth(0.0f, 0.022f, Mathf.Abs(v - 0.268f))) * Smooth(0.02f, 0.06f, ad) * 0.8f
+                                + (1f - Smooth(0.006f, 0.016f, ad)) * Smooth(0.330f, 0.345f, v) * (1f - Smooth(0.352f, 0.362f, v))
+                                + (1f - Smooth(0.02f, 0.045f, ad)) * Smooth(0.525f, 0.540f, v) * 0.9f);
+                            // chips gather where the paint is rubbed most: a few clusters, mostly on the raised parts
+                            float chipN = Mathf.PerlinNoise(u * 150f + fseed * 0.013f, v * 150f + 3.3f) * 0.75f + Mathf.PerlinNoise(u * 41f + 9.1f, v * 41f + fseed * 0.007f) * 0.25f;
+                            float cluster = Smooth(0.52f, 0.72f, Mathf.PerlinNoise(u * 16f + 4.4f, v * 16f + fseed * 0.017f)) * (0.35f + 0.65f * raised);
+                            float chipAt = 0.80f - 0.14f * raised;
+                            float chip = Smooth(chipAt, chipAt + 0.04f, chipN) * cluster * effectiveSkull;
+                            outc = Color.Lerp(outc, fabric * 0.92f, chip * 0.9f);
+                            float stain = Smooth(0.55f, 0.82f, Mathf.PerlinNoise(u * 11f + 2.1f, v * 11f + fseed * 0.011f)) * effectiveSkull;
+                            outc = Color.Lerp(outc, new Color(outc.r * 0.92f, outc.g * 0.84f, outc.b * 0.68f), stain * 0.45f);
+                            float mouthG = Mathf.Exp(-Sq(du / 0.055f) - Sq((v - 0.452f) / 0.050f)) * (0.55f + 0.45f * Mathf.PerlinNoise(u * 34f, v * 34f + 5f));
+                            outc = Color.Lerp(outc, new Color(outc.r * 0.66f, outc.g * 0.61f, outc.b * 0.55f), mouthG * 0.55f);
+                            float knitDust = (1f - effectiveSkull) * Smooth(0.35f, 0.85f, Mathf.PerlinNoise(u * 9f + 1.7f, v * 9f + fseed * 0.019f)) * (0.25f + 0.75f * Smooth(0.45f, 0.62f, v));
+                            Color dustC = (hostileFaction ? new Color(0.78f, 0.69f, 0.55f) : new Color(0.70f, 0.63f, 0.51f)) * Mathf.Clamp(0.45f + l * 0.9f, 0.45f, 0.8f);
+                            outc = Color.Lerp(outc, dustC, knitDust * 0.22f);
+                            float side = hostileFaction ? 1f : -1f;   // the cheek without war paint
+                            float smx = du * side - 0.095f, smy = v - 0.405f;
+                            float along = smx * 0.94f + smy * 0.34f, across = -smx * 0.34f + smy * 0.94f;
+                            // three soft finger streaks, fading toward their ends
+                            float stripe = 0.5f + 0.5f * Mathf.Cos(across / 0.013f * Mathf.PI * 2f);
+                            float smear = (1f - Smooth(0.018f, 0.046f, Mathf.Abs(along)))
+                                * stripe * stripe
+                                * (1f - Smooth(0.013f, 0.021f, Mathf.Abs(across)))
+                                * (0.55f + 0.45f * Mathf.PerlinNoise(u * 30f, v * 30f + 2f));
+                            outc = Color.Lerp(outc, new Color(0.30f, 0.25f, 0.19f), smear * 0.38f);
+                            faceS = Mathf.Lerp(faceS, 0.13f, chip * 0.8f);
+                            faceS = Mathf.Lerp(faceS, 0.30f, mouthG * 0.5f);
+                            faceS = Mathf.Lerp(faceS, 0.10f, knitDust * 0.6f);
+                        }
+                        faceSmooth[i] = faceS;
+                        faceAo[i] = 1f - 0.55f * cutout * skullPaint;
                         outc.a = 1f;
                         px[i] = outc;
                     }
@@ -3217,9 +3269,17 @@ namespace LR2.EditorTools
                 tex.SetPixels(px);
                 tex.Apply();
                 outTex = SaveColorTexture(tex, $"{dir}/T_{matName}.png");
+                if (wearOn)
+                {
+                    var mpx = new Color32[w * h];
+                    for (int i = 0; i < w * h; i++)
+                        mpx[i] = new Color32(0, (byte)(Mathf.Clamp01(faceAo[i]) * 255f + 0.5f), 0, (byte)(Mathf.Clamp01(faceSmooth[i]) * 255f + 0.5f));
+                    maskTex = SaveDataTexture(mpx, w, $"{dir}/T_{matName}_Mask.png");
+                }
             }
             // Dampen Soldier_head_normal so underlying human lips/eyelids don't emboss through the sculpted skull balaclava on close-ups
             var m = ConfigureCharacterVisibilityMaterial(head, matName, outTex, 0.24f, 0.042f, 0.16f);
+            if (maskTex != null) UseWearMask(m, maskTex);
             return SaveMaterial(m, $"{dir}/M_{matName}.mat");
         }
 

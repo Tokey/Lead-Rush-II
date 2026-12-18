@@ -739,19 +739,42 @@ namespace LR2.World
                 yield return Frames(30);
             }
 
-            // 5. another soldier, three steps away
+            // 5. another soldier, three steps away. B219: a live one of each side (worn uniforms), standing on the ground, front, back and close
             if (Wanted("soldier"))
             {
-                var other = _others.FirstOrDefault(c => c != null && c.GetComponent<SoldierController>() != null);
-                if (other != null)
+                var me = _player.GetComponent<Combatant>();
+                var pool = _others.Concat(Combatant.All).Where(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null).Distinct().ToList();
+                var picks = new List<(Combatant who, string tag)>();
+                var foe = pool.FirstOrDefault(c => TeamUtil.AreHostile(c, me));
+                var mate = pool.FirstOrDefault(c => !TeamUtil.AreHostile(c, me));
+                if (foe != null) picks.Add((foe, ""));
+                if (mate != null) picks.Add((mate, "_mate"));
+                if (picks.Count == 0) Debug.Log("[LR2] PAIR SHOTS soldier: no live soldier");
+                Vector3 ahead = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
+                Vector3 Ground(float dist)
                 {
+                    Vector3 p = outside + ahead * dist;
+                    return Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out var hit, 6f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                        ? hit.point + Vector3.up * 0.05f : p + Vector3.up * 0.05f;
+                }
+                foreach (var (other, tag) in picks)
+                {
+                    var sc = other.GetComponent<SoldierController>();
                     At(outside, outsideYaw);
                     Alone(other);
-                    Vector3 ahead = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
-                    other.GetComponent<SoldierController>().Teleport(outside + ahead * 2.6f + Vector3.up * 0.05f, outsideYaw + 200f);
-                    yield return Shot("soldier", 2f);
-                    Alone(null);
+                    Vector3 at = Ground(2.8f);
+                    float lookDown = Mathf.Clamp(Mathf.Atan2(outside.y + 1.6f - (at.y + 0.9f), 2.8f) * Mathf.Rad2Deg, -20f, 30f);
+                    sc.Teleport(at, outsideYaw + 200f);
+                    At(outside, outsideYaw, lookDown);
+                    yield return Shot("soldier" + tag, 2f);
+                    sc.Teleport(at, outsideYaw + 25f);
+                    yield return Shot("soldier_back" + tag, 1.2f);
+                    Vector3 near = Ground(1.7f);
+                    sc.Teleport(near, outsideYaw + 160f);
+                    At(outside, outsideYaw, Mathf.Clamp(lookDown + 18f, 10f, 40f));
+                    yield return Shot("soldier_legs" + tag, 1.2f);
                 }
+                if (picks.Count > 0) { Alone(null); At(outside, outsideYaw); }
             }
 
             // B296: the fires of the map, each from about 5 m at three moments
