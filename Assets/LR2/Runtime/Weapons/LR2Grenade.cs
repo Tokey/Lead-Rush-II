@@ -64,6 +64,7 @@ namespace LR2.Weapons
         private void OnDestroy() => Active.Remove(this);
 
         private Combatant _thrower;
+        private LR2GrenadeTrack _track;
         private float _explodeAt;
         private bool _exploded;
         private float _lastBounceSound = -1f;
@@ -288,6 +289,7 @@ namespace LR2.Weapons
             var g = (go.TryGetComponent<LR2Grenade>(out var hasLR2Grenade12) ? hasLR2Grenade12 : go.AddComponent<LR2Grenade>());
             g._thrower = thrower;
             g._thrownAt = Time.time;
+            g._track = LR2GrenadeTrack.Start(thrower, prefab, go.transform);
             g._explodeAt = Time.time + g.fuse;
             g._nextBeepAt = Time.time + 0.08f;
             g._wasInBeepRange = false;
@@ -350,6 +352,7 @@ namespace LR2.Weapons
                 Explode();
                 return;
             }
+            _track?.Add(transform);
             UpdateProximityBeep();
         }
 
@@ -419,6 +422,8 @@ namespace LR2.Weapons
             _exploded = true;
             Active.Remove(this);
             Vector3 pos = transform.position + Vector3.up * 0.12f;
+            _track?.Blast(pos, transform);
+            float blastStarted = Time.realtimeSinceStartup;
 
             var hit = new HashSet<Health>();
             int n = Physics.OverlapSphereNonAlloc(pos, maxRadius, Overlap, ~0, QueryTriggerInteraction.Ignore);
@@ -548,7 +553,7 @@ namespace LR2.Weapons
             }
 
             GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion);
-            Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range");
+            Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range, {(Time.realtimeSinceStartup - blastStarted) * 1000f:0.0} ms");
 
             if (LR2BodyMotion.Enabled) LR2BodyMotion.Blast(pos);     // B274: the pressure reaches everybody, not only the player's camera
             var local = Combatant.FindLocalPlayer();
@@ -576,6 +581,17 @@ namespace LR2.Weapons
         /// the weight, the open air's (or the room's) echo of a rifle shot slowed to 0.55 for the rolling tail, twice from two
         /// sides, and recorded concrete debris after it. False when the recordings are missing (the old sound plays).
         /// </summary>
+        /// <summary>The killcam's grenade cam: the look and sound of the blast again, without damage, push, holes or a new burn mark.</summary>
+        public static void ReplayBlast(Vector3 pos)
+        {
+            bool real = LR2Blast.Frag(pos, false);
+            if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.88f, 0.7f), 4800000f, 85f, 0.3f);
+            else ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
+            var s = LR2CommonSounds.Instance;
+            if (!(real && PlayRecordedBlast(pos, s, null)))
+                LR2Audio.PlayClip(GetMegaBoomClip(), pos, 1.15f, 1f, 18f, 260f, 0.84f, AudioCategory.Weapons, 12, 0f, null, true);
+        }
+
         private static bool PlayRecordedBlast(Vector3 pos, LR2CommonSounds s, Combatant thrower)
         {
             if (s == null || s.droneExplode == null || !s.droneExplode.IsValid) return false;

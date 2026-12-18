@@ -4275,3 +4275,7 @@ Extracted from the same session log as the section above, including the messages
 > ran falls indoors... fix that....
 
 (on Deadsector, build hud67)
+
+**18:03**
+
+> add a grenade killcam too, currently the fgame lags there... grenade killcam should hshow if killed by grenade, and it should follow the grenade... similarly to the headshot bullet

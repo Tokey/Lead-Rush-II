@@ -24,7 +24,7 @@ namespace LR2.World
     /// recorded recoil plus the live camera shake, the live ADS FOV, then the victim's real ragdoll death and hitmarkers.
     /// </summary>
     [DefaultExecutionOrder(600)]
-    public class KillcamDirector : MonoBehaviour
+    public partial class KillcamDirector : MonoBehaviour
     {
         public static KillcamDirector Instance { get; private set; }
         /// <summary>B320: the lobby of a network match switched the killcam off for everyone.</summary>
@@ -286,6 +286,7 @@ namespace LR2.World
             if (e.killer == null || e.killer == e.victim) return 0f;
             if (e.killer.GetComponent<SoldierController>() == null) return 0f;
             float hs = e.headshot ? Instance.HeadshotExtra : 0f;
+            if (Instance.GrenadeKill(e, out var gTrack)) hs = Instance.GrenadeExtra(gTrack);
             return Mathf.Max(0f, (Instance.EffectiveStartDelay + Instance.duration + hs) - baseDelay);
         }
 
@@ -709,6 +710,8 @@ namespace LR2.World
                 _hsDir = _hsDir.sqrMagnitude > 0.0001f ? _hsDir.normalized : Vector3.forward;
             }
 
+            SetUpGrenadeCam(e);
+
             _pending = true;
             _startAt = Time.time + EffectiveStartDelay;
         }
@@ -752,7 +755,7 @@ namespace LR2.World
 
         private void LateUpdate()
         {
-            _hsBars = Mathf.MoveTowards(_hsBars, _playing && _hsActive ? 1f : 0f, Time.unscaledDeltaTime * 3.5f);
+            _hsBars = Mathf.MoveTowards(_hsBars, _playing && (_hsActive || _gcActive) ? 1f : 0f, Time.unscaledDeltaTime * 3.5f);
             if (!_playing) { RecordTracks(); RecordSnapshots(); }
 
             if (_pending && Time.time >= _startAt)
@@ -770,6 +773,7 @@ namespace LR2.World
             float norm = 1f - Mathf.Clamp01((_endAt - Time.time) / duration);
             float sampleTime = Mathf.Lerp(_replayStartTime, _replayEndTime, norm);
             bool hsCam = UpdateHeadshotClock(ref sampleTime);
+            bool gcCam = UpdateGrenadeClock(ref sampleTime);
             DebugSampleTime = sampleTime;
             if (_adaptiveRoot != null && _adaptiveRoot.activeSelf && _adaptiveNowDot != null)
             {
@@ -832,6 +836,7 @@ namespace LR2.World
                 ReplayHits(sampleTime);
                 if (stackLiveCameraShakeOnReplay) ReplayKillerDamagedHits(sampleTime, fpCam.transform);
                 if (hsCam) ApplyBulletCam(fpCam);
+                if (gcCam) ApplyGrenadeCam(fpCam, sampleTime);
                 if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
                 return;
             }
@@ -863,6 +868,7 @@ namespace LR2.World
             ReplayShots(sampleTime, aimRot);
             ReplayHits(sampleTime);
             if (hsCam) ApplyBulletCam(cam);
+            if (gcCam) ApplyGrenadeCam(cam, sampleTime);
             if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
         }
 
@@ -1873,6 +1879,7 @@ namespace LR2.World
             if (!_playing) return;
             _playing = false;
             _hsActive = _hsPending = false;
+            EndGrenadeCam();
             if (_adaptiveRoot != null) _adaptiveRoot.SetActive(false);
             if (_hsBullet != null) _hsBullet.enabled = false;
             if (_hsSlug != null) _hsSlug.gameObject.SetActive(false);
