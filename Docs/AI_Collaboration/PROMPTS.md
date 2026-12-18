@@ -3611,3 +3611,6 @@ Extracted from the same session log as the section above, including the messages
 **21:35 (time read off my own clock, about right)**
 
 > also farther dist lines are choppy and looks horrible. the sharpness of the game is missing. whats wrong
+**23:06 (time read off my own clock, about right)**
+
+> continue. never stop.
