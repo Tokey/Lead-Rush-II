@@ -81,9 +81,9 @@ MonoBehaviour:
     hipPitch: 3.5
     hipRoll: 3.4
     settle: 48
-    climb: 0.64
+    climb: 0.62
     drift: 0.34
-    punch: 0.28
+    punch: 0.27
     first: 1.5
     heave: 0
     rattle: 0
@@ -91,7 +91,7 @@ MonoBehaviour:
     scopeSwing: 0
     hipClimb: 0
     momentum: 1.17
-    gun: 1.25
+    gun: 1.2
     aimPitch: 0.45
     aimBack: 0.5
     weld: 0.85

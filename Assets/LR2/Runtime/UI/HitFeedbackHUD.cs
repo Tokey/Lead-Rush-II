@@ -91,6 +91,7 @@ namespace LR2.UI
 
         private static SurfaceLibrary _surfaceLib;
         private static AudioClip _bodyPunch, _headCrack, _killSlam, _killStamp, _targetArmorBreak, _selfArmorBreak;
+        private static AudioClip _headTone, _killSub, _killTail, _killTailLong;   // B293 A3, A4
         public static bool HasDistinctArmorBreakClips
         {
             get
@@ -936,9 +937,19 @@ namespace LR2.UI
                     var flesh = head && _surfaceLib.headshotImpact.IsValid ? _surfaceLib.headshotImpact : _surfaceLib.fleshImpact;
                     if (flesh.IsValid) PlaySet(flesh, 0.92f * v, Random.Range(0.95f, 1.04f), 0f);
                 }
-                PlayRaw(_killSlam, 1.15f * v, Random.Range(0.96f, 1.02f), 0f);
-                PlayRaw(_killStamp, 0.78f * v, 1f, 0.022f);
-                if (head) PlayRaw(_headCrack, 0.98f * v, Random.Range(0.98f, 1.04f), 0f);
+                // B293 A4: the kill in three beats inside a tenth of a second. 0 ms: the high part (confirm, marker, the crack and
+                // the tone of a headshot). 20 ms: the slam, with a layer at 55 Hz that is felt more than heard. 90 ms: a tail that
+                // rings out with a little room, longer after a headshot. A1: the fight drops 3.5 dB for 0.18 s around it.
+                PlayRaw(_killSlam, 1.15f * v, Random.Range(0.96f, 1.02f), 0.02f);
+                PlayRaw(_killSub, 0.9f * v, 1f, 0.02f);
+                PlayRaw(_killStamp, 0.78f * v, 1f, 0.042f);
+                PlayRaw(head ? _killTailLong : _killTail, 0.62f * v, 1f, 0.09f);
+                if (head)
+                {
+                    PlayRaw(_headCrack, 0.98f * v, Random.Range(0.98f, 1.04f), 0f);
+                    PlayRaw(_headTone, 0.8f * v, 1f, 0f);
+                }
+                LR2Audio.OpenHole(3.5f, 0.18f, 0.35f);
             }
             else if (head)
             {
@@ -951,6 +962,9 @@ namespace LR2.UI
                     PlaySet(_surfaceLib.headshotImpact, 0.85f * v, Random.Range(0.96f, 1.04f), 0f);
                 PlayRaw(_headCrack, 0.96f * v, Random.Range(0.98f, 1.04f), 0f);
                 PlayRaw(_bodyPunch, 0.56f * v, 1.10f, 0f);
+                // B293 A3: one tone that is the headshot, the same note every time (the layers above carry the variety)
+                PlayRaw(_headTone, 0.72f * v, 1f, 0f);
+                LR2Audio.OpenHole(2f, 0.1f, 0.2f);
             }
             else
             {
@@ -966,18 +980,18 @@ namespace LR2.UI
         {
             if (set == null || !set.IsValid) return;
             // Use Weapons category with priority 0 and spatialBlend 0 so player gunfire ducking never silences hit confirms
-            LR2Audio.PlayClip(set.Pick(), Vector3.zero, vol, pitch, 1f, 500f, 0f, AudioCategory.Weapons, 0, delay);
+            LR2Audio.PlayConfirm(set.Pick(), vol, pitch, delay);
         }
 
         private static void PlayRaw(AudioClip clip, float vol, float pitch, float delay)
         {
-            LR2Audio.PlayClip(clip, Vector3.zero, vol, pitch, 1f, 500f, 0f, AudioCategory.Weapons, 0, delay);
+            LR2Audio.PlayConfirm(clip, vol, pitch, delay);
         }
 
         private static void EnsureClips()
         {
             if (_bodyPunch != null && _headCrack != null && _killSlam != null && _killStamp != null &&
-                _targetArmorBreak != null && _selfArmorBreak != null) return;
+                _targetArmorBreak != null && _selfArmorBreak != null && _headTone != null && _killSub != null && _killTail != null && _killTailLong != null) return;
             const int sr = 44100;
             var rng = new System.Random(1337);
 
@@ -1026,6 +1040,58 @@ namespace LR2.UI
 
             _targetArmorBreak = SynthTargetArmorBreak(sr);
             _selfArmorBreak = SynthSelfArmorBreak(sr);
+
+            // B293 A3: the headshot tone. 2960 Hz (the F sharp three octaves over middle C) with two partials that are not in
+            // tune with it, as a struck plate has them; 2 ms in, gone in 90 ms. Bright enough to be heard through a burst.
+            _headTone = Synth("LR2_HF_HeadTone", 0.09f, sr, t =>
+            {
+                float a = Mathf.Clamp01(t / 0.002f) * Mathf.Exp(-t * 38f);
+                return (Mathf.Sin(2f * Mathf.PI * 2960f * t) * 0.6f
+                      + Mathf.Sin(2f * Mathf.PI * 4410f * t) * 0.22f * Mathf.Exp(-t * 30f)
+                      + Mathf.Sin(2f * Mathf.PI * 6190f * t) * 0.12f * Mathf.Exp(-t * 60f)) * a;
+            });
+
+            // B293 A4: the low layer of the kill: 62 falling to 50 Hz, 0.3 s. Small speakers do not play it; headphones and a
+            // subwoofer do.
+            _killSub = Synth("LR2_HF_KillSub", 0.3f, sr, t =>
+            {
+                float f = Mathf.Lerp(62f, 50f, Mathf.Clamp01(t * 6f));
+                return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * 9f) * 0.9f;
+            });
+
+            _killTail = SynthKillTail("LR2_HF_KillTail", 0.3f, sr, 13f);
+            _killTailLong = SynthKillTail("LR2_HF_KillTailLong", 0.5f, sr, 7.5f);
+        }
+
+        /// <summary>B293 A4: what rings out after a kill: two low tones a fifth apart and dull noise, heard again three times as
+        /// from near walls (23, 41 and 67 ms later), fading at <paramref name="fade"/> per second.</summary>
+        private static AudioClip SynthKillTail(string name, float seconds, int sr, float fade)
+        {
+            int n = Mathf.RoundToInt(seconds * sr);
+            var dry = new float[n];
+            var rng = new System.Random(2931);
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                lp += ((float)(rng.NextDouble() * 2.0 - 1.0) - lp) * 0.11f;            // noise under about 800 Hz
+                float tone = Mathf.Sin(2f * Mathf.PI * 185f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 277.5f * t) * 0.32f;
+                dry[i] = (tone * Mathf.Exp(-t * fade * 1.4f) + lp * 1.6f * Mathf.Exp(-t * fade * 2.2f)) * Mathf.Clamp01(t / 0.004f);
+            }
+            var data = new float[n];
+            int[] taps = { 0, (int)(0.023f * sr), (int)(0.041f * sr), (int)(0.067f * sr) };
+            float[] gains = { 1f, 0.5f, 0.36f, 0.26f };
+            for (int i = 0; i < n; i++)
+            {
+                float sum = 0f;
+                for (int k = 0; k < taps.Length; k++)
+                    if (i >= taps[k]) sum += dry[i - taps[k]] * gains[k];
+                float fadeOut = Mathf.Clamp01((n - i) / (sr * 0.03f));
+                data[i] = Mathf.Clamp(sum * 0.55f * Mathf.Exp(-(i / (float)sr) * fade * 0.5f) * fadeOut, -0.98f, 0.98f);
+            }
+            var clip = AudioClip.Create(name, n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         // Target armor break: bright, crisp ceramic/glass shatter + high confirm harmonic snap so breaking an enemy's plates pops cleanly.
@@ -1421,6 +1487,7 @@ namespace LR2.UI
             _replayOverlay = null;
             _surfaceLib = null;
             _bodyPunch = _headCrack = _killSlam = _killStamp = _targetArmorBreak = _selfArmorBreak = null;
+            _headTone = _killSub = _killTail = _killTailLong = null;
             SelfArmorBreakCount = 0;
             TargetArmorBreakCount = 0;
             _skullSprite = _skullRimSprite = _pipSprite = _ringSprite = _flareSprite = _edgeSprite = null;

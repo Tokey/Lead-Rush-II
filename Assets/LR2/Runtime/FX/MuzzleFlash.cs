@@ -39,12 +39,21 @@ namespace LR2.FX
         [SerializeField, Range(0f, 0.5f)] private float suppressedLightScale = 0.07f;
         [SerializeField, Min(0.005f)] private float suppressedLightDuration = 0.02f;
 
+        [Header("Suppressed flash (B291)")]
+        [Tooltip("The first shot after a pause: air is back in the suppressor, the powder gas burns in it and a flash comes out of the front.")]
+        [SerializeField] private EmitSlot[] suppressedFirstSlots;
+        [Tooltip("Seconds without a shot after which the next one is such a first shot.")]
+        [SerializeField, Min(0.1f)] private float firstPopAfter = 1.2f;
+        [Tooltip("Light pulse of that first shot, as a share of an unsuppressed one.")]
+        [SerializeField, Range(0f, 1f)] private float firstPopLightScale = 0.3f;
+
         private float _baseIntensity;
         private float _lightOffAt;
         private float _lightOnAt;
         private float _lightPeak;
         private bool _lightDecays;
         private bool _useV2;
+        private float _lastSuppressedAt = -99f;
 
         /// <summary>True when this flash plays the v2 look.</summary>
         public bool UsesV2 => _useV2;
@@ -57,6 +66,9 @@ namespace LR2.FX
             normalSlots = normal;
             suppressedSlots = suppressed;
         }
+
+        /// <summary>Editor builder only (B291): the systems of the first suppressed shot after a pause.</summary>
+        public void ConfigureSuppressedFirst(EmitSlot[] first) => suppressedFirstSlots = first;
 
         private void Awake()
         {
@@ -72,6 +84,7 @@ namespace LR2.FX
                 // duration of the first still gets its flash (Play on a system that is still playing would not restart it)
                 StartAll(normalSlots);
                 StartAll(suppressedSlots);
+                StartAll(suppressedFirstSlots);
             }
             else if (particles == null || particles.Length == 0)
             {
@@ -111,14 +124,22 @@ namespace LR2.FX
             }
         }
 
-        /// <summary>A shot from a suppressed gun: a small dim pop and a gas puff. Does nothing with the legacy look.</summary>
+        /// <summary>
+        /// A shot from a suppressed gun. Does nothing with the legacy look. B291 (user 12-18: "supressor should also have some
+        /// muzzle flash"): a suppressor does not remove the flash, it hides most of it. The first shot after a pause burns the air
+        /// that is back in the can ("first round pop"): a dull orange ball of about 12 cm at the front cap and a few sparks.
+        /// The shots after it burn in their own spent gas: a small dim pop, now and then a spark.
+        /// </summary>
         public void PlaySuppressed(float ads = 0f)
         {
             if (!_useV2 || suppressedSlots == null || suppressedSlots.Length == 0) return;
             if (randomRoll) transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
             v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, Mathf.Clamp01(ads));
-            EmitAll(suppressedSlots, Mathf.Clamp01(ads));
-            PulseLight(suppressedLightScale, suppressedLightDuration);
+            float now = Time.time;
+            bool first = suppressedFirstSlots != null && suppressedFirstSlots.Length > 0 && now - _lastSuppressedAt >= firstPopAfter;
+            _lastSuppressedAt = now;
+            EmitAll(first ? suppressedFirstSlots : suppressedSlots, Mathf.Clamp01(ads));
+            PulseLight(first ? firstPopLightScale : suppressedLightScale, first ? lightDuration : suppressedLightDuration);
         }
 
         private static void StartAll(EmitSlot[] slots)

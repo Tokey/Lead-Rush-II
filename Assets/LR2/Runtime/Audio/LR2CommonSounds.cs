@@ -42,6 +42,14 @@ namespace LR2.Audio
         public SoundSet bodyFall = new SoundSet(AudioCategory.Sfx, 0.9f, 25f, 1f);
         public SoundSet painGrunt = new SoundSet(AudioCategory.Voice, 0.8f, 25f, 1f);
         public SoundSet deathGrunt = new SoundSet(AudioCategory.Voice, 0.9f, 30f, 1f);
+        /// <summary>B289: recorded lightning strikes, close (under 90 m) and far; placed by LR2StormFx (distance, delay, echoes).</summary>
+        public SoundSet lightningClose = new SoundSet(AudioCategory.Sfx, 1f, 900f, 0.5f);
+        public SoundSet lightningFar = new SoundSet(AudioCategory.Sfx, 1f, 900f, 0.8f);
+        /// <summary>B305 (user 12-18: "the lighting sound also needs to have an intense lighting electrical jolt sfx"): the crack of
+        /// the bolt itself, ahead of the thunder. Until hud24 it was arc crackle of a Jacob's ladder ("your jold sounds like
+        /// electrical issue not thunder"). Since hud25 it is made from the recorded close strikes: a 3 ms snap, the tearing of the
+        /// recorded crack, its body, the same an octave lower and a low thump, 1.9 s (scratchpad tool jolt306.py).</summary>
+        public SoundSet lightningJolt = new SoundSet(AudioCategory.Weapons, 1f, 900f, 0.6f);
         public SoundSet jump = new SoundSet(AudioCategory.Footsteps, 0.6f, 20f, 1f);
         public SoundSet land = new SoundSet(AudioCategory.Footsteps, 0.8f, 25f, 1f);
         public SoundSet slide = new SoundSet(AudioCategory.Footsteps, 0.8f, 25f, 1f);
@@ -65,6 +73,15 @@ namespace LR2.Audio
         public SoundSet orbExplode = new SoundSet(AudioCategory.Sfx, 1f, 50f, 1f);
         /// <summary>B126 (user 11-20: "add explosion sfx when the drones explode"): the blast itself; orbExplode is its debris tail.</summary>
         public SoundSet droneExplode = new SoundSet(AudioCategory.Sfx, 1f, 90f, 1f);
+        /// <summary>B302 (user 12-18: "the grenade sounds weird. it should sound like an intense explosion", "look online or make one."):
+        /// recorded explosions for the frag. The blast (a military charge in the open), the crack of its front, and the long roll of
+        /// the echo. Placed by LR2Grenade, which keeps the old sound when these are empty.</summary>
+        public SoundSet grenadeBlast = new SoundSet(AudioCategory.Weapons, 1f, 500f, 1f);
+        public SoundSet grenadeCrack = new SoundSet(AudioCategory.Weapons, 1f, 220f, 1f);
+        public SoundSet grenadeTail = new SoundSet(AudioCategory.Weapons, 1f, 600f, 0.7f);
+        // hud24: the two charges of hud21 through a soft limiter (4 dB louder) and an 8 s echo made from each of them
+        public SoundSet grenadeBody = new SoundSet(AudioCategory.Weapons, 1f, 500f, 1f);
+        public SoundSet grenadeEcho = new SoundSet(AudioCategory.Weapons, 1f, 700f, 0.6f);
         public SoundSet orbAlert = new SoundSet(AudioCategory.Sfx, 0.8f, 30f, 1f);
 
         [Header("Ambience loops")]

@@ -51,6 +51,13 @@ namespace LR2.Characters
         public float headshotTakenExtra = 0.15f;
         public float nearMiss = 0.1f;
 
+        [Header("Rumble (B289: thunder; roll only, so the aim stays)")]
+        [Tooltip("Roll in degrees at full rumble. A roll about the view axis leaves the centre of the screen, the sight and the aim where they are.")]
+        public float rumbleRoll = 2.4f;
+        [Tooltip("Up and down in metres at full rumble, from the hip only: while aiming it would move the sight against the view.")]
+        public float rumbleLift = 0.014f;
+        [Tooltip("Rumble lost per second.")] public float rumbleDecay = 0.55f;
+
         [Header("Jolts (spring kicks, degrees per second)")]
         public float magOutJolt = 60f;
         public float magInJolt = 140f;
@@ -62,6 +69,9 @@ namespace LR2.Characters
 
         private float _trauma;
         private Vector3 _jolt, _joltVel; // degrees (pitch, yaw, roll)
+        private float _rumble, _thud, _thudAt = -99f;
+        /// <summary>B289: the roll the rumble gave the last rendered view, in degrees (picture runs log it).</summary>
+        public float RumbleRoll { get; private set; }
         private SoldierController _local;
         private Combatant _localCombatant;
         private Combatant _specTarget;
@@ -115,6 +125,20 @@ namespace LR2.Characters
         {
             if (Instance == null || amount <= 0f || LR2BodyMotion.Enabled) return;   // B274: shots, hits, blasts and landings push the body
             Instance._trauma = Mathf.Clamp01(Instance._trauma + amount * LR2Settings.CameraShake);
+        }
+
+        /// <summary>
+        /// B289: a shake of the picture that never moves the aim: a roll about the view axis (the centre of the screen stays where it
+        /// is) with a short thud, and from the hip a little up and down. Unlike trauma it works with body motion on (live play).
+        /// </summary>
+        public static void AddRumble(float amount)
+        {
+            if (Instance == null || amount <= 0f) return;
+            float a = amount * LR2Settings.CameraShake;
+            if (a <= 0f) return;
+            Instance._rumble = Mathf.Clamp01(Instance._rumble + a);
+            Instance._thud = Mathf.Clamp01(a);
+            Instance._thudAt = Time.time;
         }
 
         /// <summary>Kicks the view: x = pitch (positive looks down), y = yaw, z = roll, in degrees per second.</summary>
@@ -271,6 +295,7 @@ namespace LR2.Characters
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             _trauma = Mathf.Max(0f, _trauma - decayPerSecond * dt);
+            _rumble = Mathf.Max(0f, _rumble - rumbleDecay * dt);
 
             // damped spring back to rest (sub-stepped for stability at low frame rates)
             int steps = Mathf.Clamp(Mathf.CeilToInt(dt / 0.004f), 1, 8);
@@ -313,12 +338,23 @@ namespace LR2.Characters
         {
             ResolveActiveViewer(out var viewer, out var activeCam);
             if (_applied != null || activeCam == null || cam != activeCam) return;
+            float ads = viewer != null ? Mathf.Clamp01(viewer.AimEased) : 0f;
+            Shake(cam, ads);
+            // B290: the rolling shutter reads the turn of the picture that is drawn now, shake included
+            float thud = Time.time - _thudAt < 1.2f ? _thud * Mathf.Exp(-(Time.time - _thudAt) * 4.5f) : 0f;
+            float quake = viewer != null && viewer.Body != null ? viewer.Body.Quake : 0f;
+            LR2.FX.LR2ShutterSkew.Measure(cam, ads, Mathf.Max(Mathf.Max(_rumble, thud), Mathf.Max(_trauma * _trauma, quake)));
+        }
+
+        private void Shake(Camera cam, float ads)
+        {
             float shake = _trauma * _trauma;
-            if (shake < 1e-4f && _jolt.sqrMagnitude < 1e-4f) return;
+            float thudAge = Time.time - _thudAt;
+            bool rumbling = _rumble > 1e-3f || thudAge < 1.2f;
+            if (shake < 1e-4f && _jolt.sqrMagnitude < 1e-4f && !rumbling) { RumbleRoll = 0f; return; }
             // B233: pitch, yaw and offset turn or move the camera and not the gun, so while aiming the sight would leave the
             // centre of the screen. The roll is about the view axis and leaves the sight where it is, so it stays. Jolts are
             // scaled when they start (AddViewJolt).
-            float ads = viewer != null ? Mathf.Clamp01(viewer.AimEased) : 0f;
             float traumaK = Mathf.Lerp(1f, adsTraumaScale, ads);
             float t = Time.time * frequency;
             Vector3 e = new Vector3(
@@ -326,6 +362,17 @@ namespace LR2.Characters
                 maxAngle * shake * traumaK * Noise(47.9f, t),
                 maxRoll * shake * Noise(83.1f, t)) + _jolt;
             Vector3 p = maxOffset * shake * traumaK * new Vector3(Noise(5.1f, t), Noise(19.7f, t), 0f);
+            if (rumbling)
+            {
+                // B289: roll only (and lift from the hip): the aim point is the centre of the screen and a roll keeps it there
+                float rr = _rumble * Mathf.Sqrt(_rumble);
+                float thud = thudAge < 1.2f ? _thud * Mathf.Exp(-thudAge * 4.5f) * Mathf.Sin(thudAge * 40.8f) : 0f;   // 6.5 Hz
+                float roll = rumbleRoll * (rr * Noise(71.3f, t * 0.55f) + 0.8f * thud);
+                RumbleRoll = roll;
+                e.z += roll;
+                p.y += rumbleLift * (1f - ads) * (rr * Noise(29.1f, t * 0.4f) + thud);
+            }
+            else RumbleRoll = 0f;
 
             var tr = cam.transform;
             _savedRot = tr.localRotation;

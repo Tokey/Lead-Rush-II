@@ -524,6 +524,7 @@ namespace LR2.EditorTools
             s.bodycamLook = ToggleColRow(gfxTab, "BODYCAM LENS LOOK", leftCol, y); y -= step;
             s.motionBlur = ToggleColRow(gfxTab, "MOTION BLUR", leftCol, y); y -= step;
             s.filmGrain = ToggleColRow(gfxTab, "FILM GRAIN", leftCol, y); y -= step;
+            s.lensStreak = ToggleColRow(gfxTab, "LENS STREAK", leftCol, y); y -= step; // B278
             // B213 lighting revamp: HDRI or physical sky, global illumination (SSGI / ray traced), ray-traced sun shadows
             SelectorColRow(gfxTab, "SKY", leftCol, y, out s.skyPrev, out s.skyNext, out s.skyValue); y -= step;
             s.globalIllumination = ToggleColRow(gfxTab, "GLOBAL ILLUMINATION", leftCol, y); y -= step;

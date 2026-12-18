@@ -282,6 +282,27 @@ namespace LR2.World
             nz.quality = ParticleSystemNoiseQuality.Medium;
             LR2FxLibrary.ApplyFlipbook(fl, lib.fireTiles);
             _flameParticles = fl;
+            if (LR2Blast.Enabled)
+            {
+                // B296 (user 12-18: fire "dont look real at all"): until now a fire was about 25 sprites as wide as the fire itself,
+                // rising at half a metre a second, which reads as one soft orange ball. A flame is many narrow tongues that are
+                // taller than wide, leave fast and are gone in half a second. Now about 40 tongues a third as wide, nearly twice
+                // as tall as wide, at 1 to 2.5 m/s, that stay upright and flicker faster.
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.34f, 0.62f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.5f + 0.7f * s, 0.9f + 1.3f * s);
+                m.startSize3D = true;
+                m.startSizeX = new ParticleSystem.MinMaxCurve(0.30f * s, 0.52f * s);
+                m.startSizeY = new ParticleSystem.MinMaxCurve(0.55f * s, 0.95f * s);
+                m.startSizeZ = new ParticleSystem.MinMaxCurve(1f);
+                m.startRotation = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
+                m.maxParticles = 260;
+                em.rateOverTime = 85f;
+                sz.size = Curve((0f, 0.6f), (0.3f, 1f), (1f, 0.3f));
+                rot.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
+                nz.strength = 0.5f * s;
+                nz.frequency = 1.8f;
+                nz.scrollSpeed = 2.2f;
+            }
 
             // 2. hot base glow (soft additive disc that flickers with the light)
             var glowMat = lib.fireGlow != null ? lib.fireGlow : lib.embers;

@@ -413,7 +413,7 @@ namespace LR2.World
             float ads = ownView ? Mathf.Clamp01(_soldier.AimEased) : 0f;
 
             var g = _grade;
-            _color.postExposure.value = g.postExposure + kick * killExposure - concuss * concussionExposure;
+            _color.postExposure.value = g.postExposure + kick * killExposure - concuss * concussionExposure + LR2StormFx.ViewExposure;   // B289: the flash of a strike
             _color.saturation.value = g.saturation + kick * killSaturation - concuss * concussionSaturation;
             _vignette.intensity.value = g.vignette + ads * adsVignette + concuss * 0.08f;
         }

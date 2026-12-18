@@ -29,9 +29,10 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Cover: 0
     - _Cull: 0
     - _DstBlend: 1
-    - _Intensity: 2.2
+    - _Intensity: 4.5
     - _LuminanceAlphaScale: 1
     - _LuminanceToAlpha: 0
     - _PremultiplyAlpha: 0

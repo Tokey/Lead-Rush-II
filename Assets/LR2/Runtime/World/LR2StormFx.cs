@@ -17,8 +17,10 @@ namespace LR2.World
         public const string OffFlag = "-lr2NoStormFx";
         public const string SoftFlag = "-lr2SoftStorm";
         private const string ObjectName = "Storm FX";
-        private const int Glows = 6, Branches = 5, MainPoints = 65, BranchPoints = 17;
+        private const int Glows = 6, Branches = 32, MainPoints = 65, BranchPoints = 33;
         private const float SoundSpeed = 343f;
+        /// <summary>B289: strikes nearer than this get the close recordings, the rest the far ones.</summary>
+        private const float NearThunder = 90f;
 
         /// <summary>0..1 and a little above: what the sun and the sky add in this frame.</summary>
         public float Flash { get; private set; }
@@ -41,7 +43,18 @@ namespace LR2.World
 
         private readonly WeatherSystem _weather;
         private readonly bool _soft;
-        private readonly float _glowGain, _boltGain, _lightGain;
+        private readonly float _glowGain, _boltGain, _lightGain, _flashEv;
+        private float _strikeNear, _dim;
+
+        /// <summary>
+        /// B289 (user 12-18: "lighting should be extremely bright, with intense HDR flash when it hits"): stops of exposure the
+        /// strike adds to the whole view. Up to +2.6 at the return stroke of a strike close by under the open sky (the picture
+        /// burns out, and on an HDR screen the bolt and the lit ground go to the top of its range); less far off and under a
+        /// roof. After it the view is up to 0.55 of a stop darker and comes back within about two seconds, as a camera does that
+        /// closed down for the flash. Read by <see cref="LR2LookDirector"/>. <c>-lr2StormFlashEv</c> sets the size (0 = off).
+        /// </summary>
+        public static float ViewExposure { get; private set; }
+        private const float DimEv = 0.55f, DimSeconds = 0.9f;
         private GameObject _root;
         private Texture2D _glowTex, _boltTex, _haloTex;
         private LineRenderer _halo;
@@ -61,6 +74,10 @@ namespace LR2.World
         private Material _mainMat, _branchMat;
         private readonly Vector3[] _mainPts = new Vector3[MainPoints];
         private readonly Vector3[][] _branchPts = new Vector3[Branches][];
+        private readonly float[] _branchWidth = new float[Branches];
+        private readonly bool[] _branchCrawl = new bool[Branches];     // B289: an arm of the web under the cloud base
+        private Material _crawlMat;
+        private float _crawlWidth = 4f;
         private int _branchCount;
         private Light _light;
         private AudioClip _crack;
@@ -100,6 +117,8 @@ namespace LR2.World
             _glowGain = LR2.Core.LR2RunFlags.Number("-lr2StormGlow", 1f);
             _boltGain = LR2.Core.LR2RunFlags.Number("-lr2StormBolt", 1f);
             _lightGain = LR2.Core.LR2RunFlags.Number("-lr2StormLight", 1f);
+            _flashEv = Mathf.Clamp(LR2.Core.LR2RunFlags.Number("-lr2StormFlashEv", 2.6f), 0f, 5f);
+            ViewExposure = 0f;
         }
 
         private float Next()
@@ -142,6 +161,7 @@ namespace LR2.World
             }
             _mainMat = Additive(shader, _boltTex, 2905);
             _branchMat = Additive(shader, _boltTex, 2904);
+            _crawlMat = Additive(shader, _boltTex, 2904);
             _haloMat = Additive(shader, _haloTex, 2903);
             _halo = Line("Bolt Glow", _haloMat);        // the air around the channel glows; does not wait for the bloom
             _main = Line("Bolt", _mainMat);
@@ -299,6 +319,10 @@ namespace LR2.World
         {
             if (_root == null) return;
             float now = Time.time;
+            // B289: what the strike does when its crack arrives, and where the bolt meets the ground
+            if (_arriveAt >= 0f && now >= _arriveAt) { _arriveAt = -1f; Arrive(_arriveDist); }
+            if (_groundAt >= 0f && now >= _groundAt) { _groundAt = -1f; GroundHit(_groundPoint); }
+            TickScorch(now);
             if (storm <= 0.06f || cam == null)
             {
                 _nextCloud = _nextStrike = -1f;
@@ -311,18 +335,25 @@ namespace LR2.World
                     _nextCloud = now + Mathf.Lerp(10f, 2.4f, storm) * Range(0.45f, 1.5f) * (_soft ? 1.8f : 1f);
                     CloudFlash(cam, storm, null);
                 }
-                if (storm < 0.8f) _nextStrike = -1f;
+                // B289 (user 12-18: "I need lightning strikes on the groud, during the strom"): from the middle of the storm on, a
+                // strike every 7 to 18 s (B281: 16 to 38 s and only over 0.8, so a match saw a handful)
+                if (storm < 0.55f) _nextStrike = -1f;
                 else
                 {
-                    if (_nextStrike < 0f) _nextStrike = now + Range(6f, 14f);
+                    if (_nextStrike < 0f) _nextStrike = now + Range(3f, 9f);
                     if (now >= _nextStrike)
                     {
-                        _nextStrike = now + Range(16f, 38f);
+                        _nextStrike = now + Range(7f, 18f) * (_soft ? 1.8f : 1f);
                         if (!Strike(cam)) CloudFlash(cam, storm, null);
                     }
                 }
             }
-            Flash = Mathf.Max(DrawCloud(cam, now), DrawBolt(cam, now));
+            float bolt = DrawBolt(cam, now);
+            Flash = Mathf.Max(DrawCloud(cam, now), bolt);
+            // the flash in the eye: up at once with every stroke, and the view stays closed down a moment after it
+            float seen = bolt * _strikeNear * (LR2Audio.ListenerIndoors ? 0.35f : 1f);
+            _dim = Mathf.Max(_dim * Mathf.Exp(-Time.deltaTime / DimSeconds), seen);
+            ViewExposure = _dim < 0.004f ? 0f : _flashEv * seen - DimEv * (_dim - seen) * Mathf.Clamp01(_flashEv);
         }
 
         private float Pulse(float now, float at, float tau)
@@ -456,23 +487,72 @@ namespace LR2.World
             float height = Mathf.Min(Range(170f, 260f), cam.farClipPlane * 0.6f);
             Vector3 top = point + new Vector3(Mathf.Sin(az) * lean, height, Mathf.Cos(az) * lean);
             Jag(_mainPts, top, point, 0.11f);
-            _branchCount = _soft ? 2 : 3 + (int)(Next() * 2.99f);
-            for (int b = 0; b < _branchCount; b++)
+            // B289 (user 12-18 00:43 "More dramatic, spiderwebb ish"): a web, not a few twigs. Forks leave the channel and forks
+            // leave the forks; under the cloud base the discharge crawls out sideways in long branching arms ("spider lightning"),
+            // lit again by every stroke.
+            int n = 0;
+            int forks = _soft ? 2 : 6 + (int)(Next() * 3.99f);
+            for (int b = 0; b < forks && n < Branches - 12; b++)
             {
-                int at = (int)Mathf.Lerp(MainPoints * 0.30f, MainPoints * 0.88f, (b + Next()) / _branchCount);
+                // most forks low on the channel, where a player looking level sees them (at 30 to 100 m only the lowest 10 to 40 m
+                // of the channel are in the picture)
+                int at = (int)Mathf.Lerp(MainPoints * 0.3f, MainPoints * 0.93f, Mathf.Sqrt((b + Next()) / forks));
                 Vector3 a = _mainPts[at];
                 Vector3 down = (_mainPts[Mathf.Min(at + 6, MainPoints - 1)] - a).normalized;
                 float baz = Range(0f, 360f) * Mathf.Deg2Rad;
                 Vector3 outward = new Vector3(Mathf.Sin(baz), 0f, Mathf.Cos(baz));
-                Vector3 dir = (down + outward * Range(0.45f, 0.95f)).normalized;
-                float len = Mathf.Max(12f, (a.y - point.y) * Range(0.30f, 0.65f));
-                Jag(_branchPts[b], a, a + dir * len, 0.13f);
+                Vector3 dir = (down + outward * Range(0.7f, 1.5f)).normalized;
+                float len = Mathf.Max(10f, (a.y - point.y) * Range(0.35f, 0.8f));
+                int parent = n;
+                AddBranch(ref n, a, a + dir * len, 0.13f, 0.42f, false);
+                int subs = _soft ? 0 : (int)(Next() * 2.99f);
+                for (int s = 0; s < subs && n < Branches - 12; s++)
+                {
+                    int sat = (int)Range(BranchPoints * 0.2f, BranchPoints * 0.65f);
+                    Vector3 sa = _branchPts[parent][sat];
+                    Vector3 along = (_branchPts[parent][Mathf.Min(sat + 4, BranchPoints - 1)] - sa).normalized;
+                    Vector3 side = new Vector3(Range(-1f, 1f), Range(-0.7f, 0.1f), Range(-1f, 1f));
+                    AddBranch(ref n, sa, sa + (along + side * 0.9f).normalized * len * Range(0.25f, 0.5f), 0.16f, 0.26f, false);
+                }
             }
+            // the arms run along the cloud deck far off in the direction of the bolt, 10 to 22 degrees over the horizon, where
+            // the player sees them; seen from the ground, spider lightning spreads across the sky like this
+            Vector3 camPos = cam.transform.position;
+            Vector3 toBolt = point - camPos;
+            float skyR = Mathf.Min(cam.farClipPlane * 0.8f, 1400f);
+            float webAz = Mathf.Atan2(toBolt.x, toBolt.z) + Range(-0.4f, 0.4f), webEl = Range(10f, 22f) * Mathf.Deg2Rad;
+            Vector3 c0 = camPos + SkyDir(webAz, webEl) * skyR;
+            _crawlWidth = skyR * 0.005f;
+            int arms = _soft ? 1 : 4 + (int)(Next() * 3.99f);
+            float armPhase = Range(0f, Mathf.PI * 2f);
+            for (int c = 0; c < arms && n < Branches; c++)
+            {
+                float phi = armPhase + (c + Range(-0.3f, 0.3f)) / arms * Mathf.PI * 2f;
+                float span = Range(10f, 30f) * Mathf.Deg2Rad;
+                float el = Mathf.Clamp(webEl + Mathf.Sin(phi) * span * 0.3f, 4f * Mathf.Deg2Rad, 40f * Mathf.Deg2Rad);
+                Vector3 end = camPos + SkyDir(webAz + Mathf.Cos(phi) * span, el) * skyR;
+                int arm = n;
+                AddBranch(ref n, c0, end, 0.16f, 0.6f, true);
+                float armLen = Vector3.Distance(c0, end);
+                int twigs = _soft ? 0 : 1 + (int)(Next() * 2.99f);
+                for (int s = 0; s < twigs && n < Branches; s++)
+                {
+                    int sat = (int)Range(BranchPoints * 0.2f, BranchPoints * 0.75f);
+                    Vector3 sa = _branchPts[arm][sat];
+                    Vector3 along = (_branchPts[arm][Mathf.Min(sat + 4, BranchPoints - 1)] - sa).normalized;
+                    Vector3 side = Vector3.Cross(along, (sa - camPos).normalized).normalized;   // across the arm, on the deck
+                    float turn = (Next() < 0.5f ? -1f : 1f) * Range(0.5f, 1.1f);
+                    Vector3 tdir = (along * Mathf.Cos(turn) + side * Mathf.Sin(turn)).normalized;
+                    AddBranch(ref n, sa, sa + tdir * armLen * Range(0.3f, 0.6f), 0.2f, 0.38f, true);
+                }
+            }
+            _branchCount = n;
             float dist = Vector3.Distance(cam.transform.position, point);
+            _strikeNear = Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(150f, 30f, dist));
             _boltWidth = Mathf.Clamp(dist * 0.011f, 0.5f, 3f);
             float now = Time.time;
             _boltStart = now;
-            _boltLeader = _soft ? 0.05f : 0.09f;
+            _boltLeader = _soft ? 0.05f : 0.12f;   // B289: long enough to see the web feel its way down
             _strokes = _soft ? 1 : 2 + (int)(Next() * 2.99f);
             float t = now + _boltLeader;
             for (int i = 0; i < _strokes; i++)
@@ -498,7 +578,119 @@ namespace LR2.World
             Glow(Glows - 2, topDir, false, 0.30f, now + _boltLeader, 0.09f);
             _cloudScene = 0f;
             _weather.TriggerThunderRain(0.95f, 38f);
-            Thunder(dist, true, point);
+            Thunder(Vector3.Distance(LR2Audio.ListenerPosition, point), true, point);
+            _groundAt = now + _boltLeader;
+            _groundPoint = point;
+        }
+
+        /// <summary>B289: where the bolt meets the ground: a blinding light at the ground, sparks, and grit thrown up. Hurts nobody.</summary>
+        private void GroundHit(Vector3 point)
+        {
+            LR2.FX.ExplosionFlash.Spawn(point + Vector3.up * 0.8f, new Color(0.74f, 0.82f, 1f), 9e6f * _lightGain, 120f, 0.4f);
+            var lib = LR2.FX.LR2FxLibrary.Instance;
+            if (lib != null && lib.packSparks != null)
+            {
+                LR2.FX.PackFx.Spawn(lib.packSparks, point + Vector3.up * 0.15f, Quaternion.LookRotation(Vector3.up), 2.4f, 2.5f);
+                LR2.FX.PackFx.Spawn(lib.packSparks, point + Vector3.up * 0.15f, Quaternion.LookRotation(new Vector3(Range(-0.7f, 0.7f), 1f, Range(-0.7f, 0.7f))), 1.7f, 2.5f);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                float a = Range(0f, Mathf.PI * 2f);
+                Vector3 side = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                Vector3 n = (Vector3.up + side * 0.5f).normalized;
+                LR2.FX.ImpactSystem.SpawnBulletImpact(point + side * 0.6f + Vector3.up * 0.05f, n, -n, LR2.Combat.SurfaceType.Concrete, false, null, false);
+            }
+            Scorch(point);
+        }
+
+        // B289: the mark on the ground: a burnt branching figure that stays a while, and its core that glows and cools
+        private const int Scorches = 4;
+        private const float ScorchStay = 40f, ScorchFade = 8f, GlowCool = 4.5f;
+        private readonly DecalProjector[] _scorch = new DecalProjector[Scorches];
+        private readonly DecalProjector[] _scorchGlow = new DecalProjector[Scorches];
+        private readonly float[] _scorchAt = new float[Scorches];
+        private int _scorchNext;
+
+        private void Scorch(Vector3 point)
+        {
+            var lib = LR2.FX.LR2FxLibrary.Instance;
+            if (lib == null || lib.lightningScorch == null) return;
+            int i = _scorchNext;
+            _scorchNext = (_scorchNext + 1) % Scorches;
+            if (_scorch[i] == null)
+            {
+                _scorch[i] = NewDecal("Strike Scorch " + i, lib.lightningScorch);
+                if (lib.lightningGlow != null) _scorchGlow[i] = NewDecal("Strike Glow " + i, lib.lightningGlow);
+            }
+            float size = Range(4.6f, 6f);   // 2.8 to 3.6 until 12-18
+            var rot = Quaternion.Euler(90f, Range(0f, 360f), 0f);    // straight down, turned at random
+            PlaceDecal(_scorch[i], point, rot, size);
+            PlaceDecal(_scorchGlow[i], point, rot, size);
+            _scorchAt[i] = Time.time;
+        }
+
+        private DecalProjector NewDecal(string name, Material mat)
+        {
+            // made inactive first, as ImpactSystem does: a projector enabled without a material registers an empty decal set
+            var go = new GameObject(name);
+            go.SetActive(false);
+            go.transform.SetParent(_root.transform, false);
+            var dp = go.AddComponent<DecalProjector>();
+            dp.material = mat;
+            dp.pivot = Vector3.zero;
+            dp.startAngleFade = 40f;   // on the ground; not up walls and steep slopes
+            dp.endAngleFade = 70f;
+            dp.drawDistance = 250f;
+            dp.fadeScale = 0.9f;
+            return dp;
+        }
+
+        private static void PlaceDecal(DecalProjector dp, Vector3 point, Quaternion rot, float size)
+        {
+            if (dp == null) return;
+            // the box reaches 0.45 m below the hit and 0.55 m above it: a strike on a crate or a pallet marks the floor around it too
+            dp.transform.SetPositionAndRotation(point + Vector3.up * 0.05f, rot);
+            dp.size = new Vector3(size, size, 1f);
+            dp.fadeFactor = 1f;
+            if (!dp.gameObject.activeSelf) dp.gameObject.SetActive(true);
+        }
+
+        private void TickScorch(float now)
+        {
+            for (int i = 0; i < Scorches; i++)
+            {
+                if (_scorch[i] == null || !_scorch[i].gameObject.activeSelf) continue;
+                float age = now - _scorchAt[i];
+                float stay = 1f - Mathf.Clamp01((age - ScorchStay) / ScorchFade);
+                if (stay <= 0f) _scorch[i].gameObject.SetActive(false);
+                else _scorch[i].fadeFactor = stay;
+                var g = _scorchGlow[i];
+                if (g == null || !g.gameObject.activeSelf) continue;
+                float hot = 1f - Mathf.Clamp01(age / GlowCool);
+                if (hot <= 0f) g.gameObject.SetActive(false);
+                else g.fadeFactor = hot * hot;                     // cools fast at first, then embers
+            }
+        }
+
+        /// <summary>B289: the crack reaches the player: the body jolts, a close one drowns the rest out, a very close one deafens.</summary>
+        private static void Arrive(float metres)
+        {
+            // B289 (user 12-18 00:43 "shake the cam when it happens, (without ruining aim)"): the view rolls about its own axis and,
+            // from the hip, goes a little up and down. Nothing turns it, so the sight and the bullets stay where they were.
+            if (metres < 300f) LR2.Characters.CameraShake.AddRumble(Mathf.Clamp01(Mathf.Pow(25f / Mathf.Max(metres, 25f), 0.9f)));
+            if (metres < 45f) LR2Audio.Duck(Mathf.Lerp(0.85f, 0.35f, Mathf.InverseLerp(20f, 45f, metres)));
+            if (metres < 30f) LR2Audio.TriggerExplosionMuffle(Mathf.Lerp(0.75f, 0.3f, Mathf.InverseLerp(15f, 30f, metres)), LR2GunAudio.GetExplosionRingClip());
+        }
+
+        private static Vector3 SkyDir(float az, float el) => new Vector3(Mathf.Sin(az) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Cos(az) * Mathf.Cos(el));
+
+        private void AddBranch(ref int n, Vector3 a, Vector3 b, float jag, float width, bool crawl)
+        {
+            Jag(_branchPts[n], a, b, jag);
+            _branchWidth[n] = width;
+            _branchCrawl[n] = crawl;
+            _branch[n].sharedMaterial = crawl ? _crawlMat : _branchMat;
+            n++;
         }
 
         private void Glow(int g, Vector3 where, bool world, float size, float at, float tau)
@@ -546,8 +738,9 @@ namespace LR2.World
             }
             // the leader feels its way down, dim; then the strokes run up the finished channel
             float grown = held ? 1f : Mathf.Clamp01((now - _boltStart) / _boltLeader);
-            float k = 0.10f * grown, branchK = 0.10f * grown;
-            if (held) { k = 1f; branchK = 0.55f; }
+            float crawlGrown = held ? 1f : Mathf.Clamp01((now - _boltStart) / (_boltLeader + 0.18f));
+            float k = 0.10f * grown, branchK = 0.12f * grown, crawlK = 0.16f * crawlGrown;
+            if (held) { k = 1f; branchK = 0.55f; crawlK = 0.45f; }
             else if (now >= _strokeAt[0])
             {
                 int last = 0;
@@ -555,23 +748,27 @@ namespace LR2.World
                 bool final = last == _strokes - 1;
                 float e = _strokePeak[last] * Mathf.Exp(-(now - _strokeAt[last]) / (final ? 0.085f : 0.04f));
                 k = final ? e : Mathf.Max(e, 0.10f);            // between two strokes the channel keeps a dim glow
-                branchK = last == 0 ? 0.55f * e : 0f;           // only the first stroke lights the branches
+                // B289: every stroke lights the web again, the first one most
+                branchK = (last == 0 ? 0.6f : 0.28f) * e;
+                crawlK = Mathf.Max((last == 0 ? 0.55f : 0.35f) * e, final ? 0f : 0.05f);
             }
-            if (_soft) k *= 0.5f;
+            if (_soft) { k *= 0.5f; branchK *= 0.5f; crawlK *= 0.5f; }
             Show(_main, _mainPts, grown, _boltWidth);
-            _mainMat.SetFloat("_Intensity", 26f * k * _boltGain);
+            _mainMat.SetFloat("_Intensity", 64f * k * _boltGain);       // B289: 26 until 12-18; far over white, for the bloom and an HDR screen
             Show(_halo, _mainPts, grown, _boltWidth * 3.5f);     // wider and it stands in the sky like a searchlight
-            _haloMat.SetFloat("_Intensity", 1.4f * k * _boltGain);
+            _haloMat.SetFloat("_Intensity", 2.6f * k * _boltGain);
             for (int i = 0; i < Branches; i++)
             {
-                bool on = i < _branchCount && branchK > 0.004f;
-                if (on) Show(_branch[i], _branchPts[i], grown, _boltWidth * 0.42f);
+                bool crawl = _branchCrawl[i];
+                bool on = i < _branchCount && (crawl ? crawlK : branchK) > 0.004f;
+                if (on) Show(_branch[i], _branchPts[i], crawl ? crawlGrown : grown, (crawl ? _crawlWidth : _boltWidth) * _branchWidth[i]);
                 else if (_branch[i].enabled) _branch[i].enabled = false;
             }
-            _branchMat.SetFloat("_Intensity", 26f * branchK * _boltGain);
+            _branchMat.SetFloat("_Intensity", 48f * branchK * _boltGain);
+            _crawlMat.SetFloat("_Intensity", 48f * crawlK * _boltGain);
             bool lit = k > 0.12f;
             if (_light.enabled != lit) _light.enabled = lit;
-            if (lit) _light.intensity = 9e7f * k * _lightGain;
+            if (lit) _light.intensity = 3.2e8f * k * _lightGain;   // B289: 9e7 until 12-18
             return k > 0.11f ? k : 0f;
         }
 
@@ -586,10 +783,182 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ thunder
 
+        /// <summary>B289: the strike marks on the ground now (picture runs log it).</summary>
+        public string ScorchState
+        {
+            get
+            {
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < Scorches; i++)
+                {
+                    var d = _scorch[i];
+                    if (d == null) continue;
+                    var g = _scorchGlow[i];
+                    Vector3 p = d.transform.position;
+                    sb.Append(FormattableString.Invariant($"[{i}: on {d.isActiveAndEnabled}, fade {d.fadeFactor:0.00}, {(d.material != null ? d.material.name : "no material")}, size {d.size.x:0.0}, at {p.x:0.0},{p.y:0.0},{p.z:0.0}; glow on {(g != null && g.isActiveAndEnabled)}, fade {(g != null ? g.fadeFactor : 0f):0.00}] "));
+                }
+                return sb.Length > 0 ? sb.ToString() : "no marks (library material missing?)";
+            }
+        }
+
+        /// <summary>B289: how many forks and sky arms the last bolt had (picture runs log it).</summary>
+        public string LastBranches
+        {
+            get
+            {
+                int arms = 0;
+                for (int i = 0; i < _branchCount; i++) if (_branchCrawl[i]) arms++;
+                return FormattableString.Invariant($"{_branchCount - arms} forks, {arms} sky arms and twigs, sky deck at {_crawlWidth / 0.005f:0} m");
+            }
+        }
+
+        /// <summary>B289: what the last bolt's thunder did (picture runs log it).</summary>
+        public string LastThunder { get; private set; } = "";
+        private float _arriveAt = -1f, _arriveDist, _groundAt = -1f;
+        private Vector3 _groundPoint;
+        private readonly float[] _echoPath = new float[8];
+        private readonly int[] _echoDir = new int[8];
+        private readonly System.Text.StringBuilder _report = new System.Text.StringBuilder(200);
+        private static readonly Vector3[] EchoDirs =
+        {
+            new Vector3(0f, 0f, 1f), new Vector3(0.7071f, 0f, 0.7071f), new Vector3(1f, 0f, 0f), new Vector3(0.7071f, 0f, -0.7071f),
+            new Vector3(0f, 0f, -1f), new Vector3(-0.7071f, 0f, -0.7071f), new Vector3(-1f, 0f, 0f), new Vector3(-0.7071f, 0f, 0.7071f),
+        };
+
+        // B302 (user 12-18: "the lighting and thunder sounds should be as loud as the grenade/gun" / "just needs immersive sound"): full
+        // loudness up to 110 m (it was 40 m), and a far strike keeps 0.4 of it (was 0.22); the recordings were brought up 2 to 8 dB
+        // (limiter, originals in _Local/AudioBackup/B302_1218). The strike plays in the gun category, so the ducking under gunfire
+        // does not take it down.
+        private static float ThunderGain(float metres) => Mathf.Clamp(Mathf.Pow(110f / Mathf.Max(metres, 1f), 0.6f), 0.4f, 1f);
+        private static float ThunderCutoff(float metres) => Mathf.Clamp(20000f * Mathf.Pow(40f / Mathf.Max(metres, 1f), 0.8f), 2500f, 22000f);
+
+        /// <summary>
+        /// B289: a recorded strike (close or far by distance), put in the direction of the bolt near the listener, so that only this
+        /// code sets its loudness: quieter and duller with distance (the air takes the highs), the crack after distance / 343 m/s.
+        /// Then the walls around the listener send it back: up to three echoes, the shortest ways round, later, quieter and duller.
+        /// When the crack arrives, <see cref="Arrive"/> shakes, ducks and deafens by distance.
+        /// </summary>
+        private bool StrikeThunder(float metres, Vector3 point, Vector3 l, float delay)
+        {
+            var common = LR2CommonSounds.Instance;
+            if (common == null) return false;
+            var set = metres < NearThunder ? common.lightningClose : common.lightningFar;
+            if (set == null || !set.IsValid) set = metres < NearThunder ? common.lightningFar : common.lightningClose;
+            if (set == null || !set.IsValid) return false;
+            var clip = set.clips[Mathf.Min((int)(Next() * set.clips.Length), set.clips.Length - 1)];
+            if (clip == null) return false;
+            float pitch = Range(0.96f, 1.04f);
+            Vector3 flat = point - l;
+            flat.y = 0f;
+            Vector3 dir = flat.sqrMagnitude > 0.01f ? flat.normalized : Vector3.forward;
+            float gain = set.volume * ThunderGain(metres), cut = ThunderCutoff(metres);
+            var src = LR2Audio.PlayClip(clip, l + dir * 8f, gain, pitch, 12f, 900f, metres < NearThunder ? 0.5f : 0.8f, AudioCategory.Weapons, 10, delay, null, true);
+            // a close strike: the same crack a second time, from the other side and 11 ms later, so that it fills the head (the
+            // crack of a bolt comes from its whole length, not from one point)
+            if (metres < NearThunder)
+            {
+                var wide = LR2Audio.PlayClip(clip, l - dir * 8f + Vector3.up * 6f, gain * 0.7f, pitch * 0.985f, 12f, 900f, 0.7f, AudioCategory.Weapons, 12, delay + 0.011f, null, true);
+                LR2Audio.LimitCutoff(wide, cut * 0.6f);
+            }
+            LR2Audio.LimitCutoff(src, cut);
+            _report.Clear();
+            _report.Append(FormattableString.Invariant($"{metres:0} m, {clip.name}, crack after {delay:0.00} s, volume {gain:0.00}, highs up to {cut:0} Hz"));
+            Roar(common, metres, l, dir, delay, gain);
+            Jolt(common, metres, l, dir, delay);
+
+            int n = 0;
+            Vector3 ear = l + Vector3.up * 0.2f;
+            for (int i = 0; i < EchoDirs.Length; i++)
+            {
+                if (!Physics.Raycast(ear, EchoDirs[i], out RaycastHit h, 70f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || h.distance < 6f) continue;
+                _echoPath[n] = Vector3.Distance(point, h.point) + h.distance;
+                _echoDir[n] = i;
+                n++;
+            }
+            // shortest first; an echo less than 9 m (26 ms) behind the last one would only double it, so it is left out
+            int echoes = 0, merged = 0;
+            float lastPath = -1e3f;
+            while (echoes < 3 && n > 0)
+            {
+                int best = 0;
+                for (int i = 1; i < n; i++) if (_echoPath[i] < _echoPath[best]) best = i;
+                float path = _echoPath[best];
+                int dirIdx = _echoDir[best];
+                n--;
+                _echoPath[best] = _echoPath[n];
+                _echoDir[best] = _echoDir[n];
+                if (path - lastPath < 9f) { merged++; continue; }
+                lastPath = path;
+                var e = LR2Audio.PlayClip(clip, l + EchoDirs[dirIdx] * 8f, set.volume * ThunderGain(path) * 0.42f, pitch, 12f, 900f, 0.9f,
+                    AudioCategory.Weapons, 40, path / SoundSpeed, null, true);
+                LR2Audio.LimitCutoff(e, Mathf.Min(ThunderCutoff(path), 5000f));
+                echoes++;
+                _report.Append(FormattableString.Invariant($"; echo {echoes} after {path / SoundSpeed:0.00} s ({path - metres:0} m longer)"));
+            }
+            if (merged > 0) _report.Append(FormattableString.Invariant($"; {merged} echo(es) too close to another left out"));
+            if (echoes == 0) _report.Append("; no wall near enough for an echo");
+            _arriveAt = Time.time + delay;
+            _arriveDist = metres;
+            LastThunder = _report.ToString();
+            return true;
+        }
+
+        /// <summary>
+        /// B302 (user 12-18: "after the strike sfx, there should be extremly intense thunder roaring. like scary roaring."): the
+        /// thunder that rolls after the crack. The sound of the bolt's far parts arrives later and later, and the clouds and the
+        /// ground throw it back, so it rumbles on for many seconds (Ribner and Roy 1982). Two long recordings of rolling thunder,
+        /// slowed to 0.78 to 0.86 so that the rumble goes deep, one from each side above the listener and a little apart in time,
+        /// start while the crack still sounds. The nearer the bolt, the sooner and the louder. <c>-lr2NoRoar</c> leaves it out.
+        /// </summary>
+        /// <summary>
+        /// B305 (user 12-18: "the lighting sound also needs to have an intense lighting electrical jolt sfx, which is missing"): the
+        /// crack of the bolt. It runs ahead of the thunder (a quarter of its way, at most 0.35 s after the flash), so the strike
+        /// is heard as a hard blow first and then as the rolling air. Loud and bright up to 160 m, duller and quieter further out.
+        /// No draw of the storm's random numbers: the take and pitch follow the distance, so the storm's sequence stays as it was.
+        /// hud25 (user 12-18: "your jold sounds like electrical issue not thunder"): the takes are now the crack of recorded
+        /// close strikes (see <see cref="LR2CommonSounds.lightningJolt"/>), a little lower in pitch, and both ears get them.
+        /// </summary>
+        private void Jolt(LR2CommonSounds common, float metres, Vector3 l, Vector3 dir, float delay)
+        {
+            var set = common.lightningJolt;
+            if (set == null || !set.IsValid || metres > 700f) return;
+            int take = Mathf.Abs((int)(metres * 7.31f)) % set.clips.Length;
+            var clip = set.clips[take];
+            if (clip == null) return;
+            float pitch = 0.86f + Mathf.Repeat(metres * 0.137f, 1f) * 0.12f;
+            float level = Mathf.Clamp(Mathf.Pow(160f / Mathf.Max(metres, 1f), 0.7f), 0.3f, 1f) * set.volume;
+            float at = Mathf.Min(0.35f, 0.02f + delay * 0.25f);
+            var src = LR2Audio.PlayClip(clip, l + dir * 6f + Vector3.up * 4f, level, pitch, 12f, 900f, 0.6f, AudioCategory.Weapons, 9, at, null, true);
+            LR2Audio.LimitCutoff(src, Mathf.Min(22000f, ThunderCutoff(metres) * 1.6f));
+            if (metres < NearThunder)      // close: the other ear gets it too, 7 ms later
+                LR2Audio.PlayClip(clip, l - dir * 6f + Vector3.up * 5f, level * 0.8f, pitch * 0.97f, 12f, 900f, 0.6f, AudioCategory.Weapons, 11, at + 0.009f, null, true);
+            _report.Append(FormattableString.Invariant($", jolt {clip.name} after {at:0.00} s at {level:0.00}"));
+        }
+
+        private void Roar(LR2CommonSounds common, float metres, Vector3 l, Vector3 dir, float delay, float gain)
+        {
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2NoRoar")) return;
+            var set = common.lightningFar != null && common.lightningFar.IsValid ? common.lightningFar : common.lightningClose;
+            if (set == null || !set.IsValid) return;
+            Vector3 side = Vector3.Cross(Vector3.up, dir);
+            float start = delay + Mathf.Lerp(0.25f, 0.9f, Mathf.Clamp01(metres / 400f));
+            float level = Mathf.Clamp(gain * 1.1f, 0.55f, 1f);
+            for (int i = 0; i < 2; i++)
+            {
+                var clip = set.clips[(Mathf.Min((int)(Next() * set.clips.Length), set.clips.Length - 1) + i) % set.clips.Length];
+                if (clip == null) continue;
+                var src = LR2Audio.PlayClip(clip, l + side * (i == 0 ? 10f : -10f) + Vector3.up * 12f + dir * 6f, level * (i == 0 ? 1f : 0.85f),
+                    Range(0.78f, 0.86f), 12f, 900f, 0.55f, AudioCategory.Weapons, 11 + i, start + i * 0.37f, null, true);
+                LR2Audio.LimitCutoff(src, Mathf.Clamp(9000f * Mathf.Pow(110f / Mathf.Max(metres, 1f), 0.5f), 2200f, 12000f));
+            }
+            _report.Append(FormattableString.Invariant($"; roar from {start:0.00} s at {level:0.00}"));
+        }
+
         private void Thunder(float metres, bool close, Vector3 point)
         {
             float delay = metres / SoundSpeed;
             Vector3 l = LR2Audio.ListenerPosition;
+            if (close && StrikeThunder(metres, point, l, delay)) return;
             if (close && _crack != null)
             {
                 Vector3 at = Vector3.Lerp(l, point + Vector3.up * 20f, 0.6f);
@@ -604,15 +973,17 @@ namespace LR2.World
             // far thunder is quiet, late and deep
             float far = Mathf.Clamp01(metres / 6000f);
             LR2Audio.PlayClip(clip, l + new Vector3(Mathf.Sin(ang) * 60f, 30f, Mathf.Cos(ang) * 60f),
-                Mathf.Lerp(close ? 0.85f : 1f, 0.30f, far), Mathf.Lerp(Range(0.9f, 1.05f), 0.72f, far), 30f, 400f, 0.6f, AudioCategory.Sfx, 30, delay);
+                Mathf.Lerp(1f, 0.45f, far), Mathf.Lerp(Range(0.9f, 1.05f), 0.72f, far), 30f, 400f, 0.6f, AudioCategory.Weapons, 30, delay);
         }
 
         public void Destroy()
         {
+            ViewExposure = 0f;
             if (_root != null) UnityEngine.Object.Destroy(_root);
             for (int i = 0; i < Glows; i++) if (_glowM[i] != null) UnityEngine.Object.Destroy(_glowM[i]);
             if (_mainMat != null) UnityEngine.Object.Destroy(_mainMat);
             if (_branchMat != null) UnityEngine.Object.Destroy(_branchMat);
+            if (_crawlMat != null) UnityEngine.Object.Destroy(_crawlMat);
             if (_haloMat != null) UnityEngine.Object.Destroy(_haloMat);
             if (_haloTex != null) UnityEngine.Object.Destroy(_haloTex);
             if (_glowTex != null) UnityEngine.Object.Destroy(_glowTex);

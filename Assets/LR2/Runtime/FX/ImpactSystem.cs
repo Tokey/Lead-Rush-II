@@ -90,7 +90,8 @@ namespace LR2.FX
             var fx = lib.Get(surface);
             var set = fx.footstepSound.IsValid ? fx.footstepSound : lib.fallback.footstepSound;
             float vol = Mathf.Clamp01(intensity) * (localPlayer ? lib.localFootstepVolume : 1f);
-            LR2Audio.PlayAt(set, position, vol);
+            if (localPlayer) LR2Audio.PlayAt(set, position, vol);
+            else LR2Audio.PlayFootstepOther(set, position, vol);   // B292
             FootstepParticles(position, surface, intensity);
         }
 

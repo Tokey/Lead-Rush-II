@@ -57,6 +57,15 @@ namespace LR2.World
 
         private MaterialPropertyBlock _block;
         private float _full, _level = 1f, _shown = -1f, _until, _target = 1f, _kick;
+        private float _dipUntil;   // B304: a short in the torn cable beside the lamp drops it for an instant
+
+        /// <summary>B304: the torn cable beside this lamp shorts: the lamp drops for <paramref name="seconds"/>.</summary>
+        internal void Dip(float seconds)
+        {
+            if (_broken || _fallen) return;
+            _dipUntil = Time.time + seconds;
+            enabled = true;
+        }
         private uint _state;
         private int _flashes, _slot;
         private bool _lit = true;
@@ -74,6 +83,13 @@ namespace LR2.World
 
         public bool Broken => _broken;
         public bool CanBeDamaged => !_fallen;
+
+        // B293 B5: what the hum of the lamps needs
+        internal static List<LR2Lamp> Lamps => All;
+        /// <summary>How brightly it burns now, 0 when the glass is broken.</summary>
+        internal float Burning => _broken || _fallen ? 0f : Mathf.Clamp01(_shown);
+        internal bool Faulty => fault == LampFault.Buzz || fault == LampFault.Stutter || fault == LampFault.Dying;
+        internal Vector3 Place => Centre();
 
         public void Configure(Light light, Renderer[] glowing, LampFault kind, Color colour, float nits, Transform falls, Renderer[] stays,
             Transform turns = null, Transform swings = null, float swing = 0f)
@@ -214,6 +230,7 @@ namespace LR2.World
             if (_rb == null) _rb = body.gameObject.AddComponent<Rigidbody>();
             _rb.isKinematic = false;
             _rb.mass = 2.5f;
+            _rb.interpolation = RigidbodyInterpolation.Interpolate;  // B290: physics runs 50 times a second; drawn smooth in between
             _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             _rb.linearVelocity = dir * speed + Vector3.down * 0.5f;
             _rb.angularVelocity = new Vector3(Draw() - 0.5f, Draw() - 0.5f, Draw() - 0.5f) * 9f;
@@ -273,6 +290,13 @@ namespace LR2.World
                 Show(0f);
                 if (_sputters <= 0 && swinging == null) enabled = false;
                 return;
+            }
+            if (now < _dipUntil) { Show(0.18f + 0.12f * Mathf.PerlinNoise(now * 90f, _slot)); return; }
+            if (_dipUntil > 0f)
+            {
+                _dipUntil = 0f;
+                Show(fault == LampFault.Steady ? 1f : _level);
+                if (fault == LampFault.Steady && swinging == null) { enabled = false; return; }
             }
             if (fault == LampFault.Steady) return;
             if (fault == LampFault.Beacon)
@@ -360,8 +384,143 @@ namespace LR2.World
         private void Awake()
         {
             bool off = LR2RunFlags.HasFlag("-lr2NoLamps") || (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look"));
-            if (!off) return;
+            if (!off) { _hum = !LR2RunFlags.HasFlag(NoHumFlag); _cables = true; return; }
             for (int i = 0; i < transform.childCount; i++) transform.GetChild(i).gameObject.SetActive(false);
         }
+
+        // ---- B293 B5 (user 12-18: "make the game audio much more realistic"): lamps hum ----------------------------------------
+        // A burning lamp gives the hum of the mains (100 Hz and its multiples); a worn one buzzes on top of it. Faint: heard
+        // within a few metres in a quiet moment, gone under gunfire (the ambience group is lowered by loud sound). Three voices
+        // for the whole map go to the three burning lamps nearest to the listener; a lamp that flickers takes its hum with it.
+
+        public const string NoHumFlag = "-lr2NoLampHum";
+        private bool _cables;
+
+        private void Start()
+        {
+            // B304: the torn, shorting cables beside the lamps (once per map; every lamp has woken by now)
+            if (_cables && LR2ShortCircuit.Count == 0) LR2ShortCircuit.Populate();
+        }
+        private const int HumVoices = 3;
+        private const float HumReach = 8f, HumLevel = 0.085f;
+        private bool _hum;
+        private AudioSource[] _voices;
+        private LR2Lamp[] _on;
+        private float _nextPick;
+        private static AudioClip s_humClip, s_buzzClip;
+
+        private void Update()
+        {
+            if (!_hum) return;
+            if (_voices == null) BuildHum();
+            Vector3 ear = LR2.Audio.LR2Audio.ListenerPosition;
+            if (Time.unscaledTime >= _nextPick)
+            {
+                _nextPick = Time.unscaledTime + 0.3f;
+                Pick(ear);
+            }
+            float group = LR2.Audio.LR2Audio.CategoryVolume(LR2.Audio.AudioCategory.Ambience);
+            float k = 1f - Mathf.Exp(-30f * Time.unscaledDeltaTime);
+            for (int i = 0; i < HumVoices; i++)
+            {
+                var lamp = _on[i];
+                float want = lamp != null ? HumLevel * group * Mathf.Lerp(0.15f, 1f, lamp.Burning) * (lamp.Burning > 0.02f ? 1f : 0f) : 0f;
+                var v = _voices[i];
+                v.volume = Mathf.Lerp(v.volume, want, k);
+                if (v.volume < 0.0008f && want <= 0f) { if (v.isPlaying) v.Stop(); }
+                else if (!v.isPlaying) v.Play();
+            }
+        }
+
+        private void Pick(Vector3 ear)
+        {
+            var lamps = LR2Lamp.Lamps;
+            // keep a lamp that still qualifies in its voice, so a hum does not jump from one voice to another
+            for (int i = 0; i < HumVoices; i++)
+                if (_on[i] != null && (_on[i].Burning <= 0f && _on[i].Broken || (_on[i].Place - ear).sqrMagnitude > HumReach * HumReach)) _on[i] = null;
+            for (int i = 0; i < HumVoices; i++)
+            {
+                if (_on[i] != null) continue;
+                LR2Lamp best = null;
+                float near = HumReach * HumReach;
+                for (int n = 0; n < lamps.Count; n++)
+                {
+                    var l = lamps[n];
+                    if (l == null || l.Broken || !l.isActiveAndEnabled && l.Burning <= 0f) continue;
+                    if (System.Array.IndexOf(_on, l) >= 0) continue;
+                    float d = (l.Place - ear).sqrMagnitude;
+                    if (d < near) { near = d; best = l; }
+                }
+                if (best == null) break;
+                _on[i] = best;
+                _voices[i].transform.position = best.Place;
+                _voices[i].clip = best.Faulty ? s_buzzClip : s_humClip;
+                // each lamp starts somewhere else in the loop, so two of them do not beat as one
+                _voices[i].timeSamples = (int)((uint)Mathf.Abs(Mathf.RoundToInt((best.Place.x * 31f + best.Place.z * 17f) * 1000f)) % (uint)_voices[i].clip.samples);
+            }
+            for (int i = 0; i < HumVoices; i++)
+                if (_on[i] != null) _voices[i].transform.position = _on[i].Place;
+        }
+
+        private void BuildHum()
+        {
+            if (s_humClip == null) s_humClip = HumClip("LR2_LampHum", 0f);
+            if (s_buzzClip == null) s_buzzClip = HumClip("LR2_LampBuzz", 0.34f);
+            _voices = new AudioSource[HumVoices];
+            _on = new LR2Lamp[HumVoices];
+            for (int i = 0; i < HumVoices; i++)
+            {
+                var go = new GameObject("LampHum" + i);
+                go.transform.SetParent(transform, false);
+                var a = go.AddComponent<AudioSource>();
+                a.playOnAwake = false;
+                a.loop = true;
+                a.spatialBlend = 1f;
+                a.rolloffMode = AudioRolloffMode.Linear;
+                a.minDistance = 0.5f;
+                a.maxDistance = HumReach;
+                a.dopplerLevel = 0f;
+                a.priority = 220;
+                a.volume = 0f;
+                _voices[i] = a;
+            }
+        }
+
+        /// <summary>Two seconds that loop without a seam: every part is a whole number of waves long. The hum: 100, 200 and
+        /// 300 Hz. The buzz: twenty-four tones between 2.4 and 6 kHz whose strength beats 100 times a second, as an arc does.</summary>
+        private static AudioClip HumClip(string name, float buzz)
+        {
+            const int sr = 44100, n = sr * 2;
+            var data = new float[n];
+            uint h = 2930005u;
+            var f = new float[24];
+            var ph = new float[24];
+            for (int k = 0; k < 24; k++)
+            {
+                h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+                f[k] = 2400f + Mathf.Floor((h % 7200u) * 0.5f);               // steps of half a hertz: whole waves in 2 s
+                h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+                ph[k] = (h % 6283u) * 0.001f;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float hum = Mathf.Sin(2f * Mathf.PI * 100f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 200f * t + 0.6f) * 0.24f + Mathf.Sin(2f * Mathf.PI * 300f * t + 1.9f) * 0.1f;
+                float arc = 0f;
+                if (buzz > 0f)
+                {
+                    for (int k = 0; k < 24; k++) arc += Mathf.Sin(2f * Mathf.PI * f[k] * t + ph[k]);
+                    float beat = Mathf.Abs(Mathf.Sin(2f * Mathf.PI * 50f * t));
+                    arc *= buzz * 0.14f * beat * beat;
+                }
+                data[i] = Mathf.Clamp(hum * 0.8f + arc, -0.98f, 0.98f);
+            }
+            var clip = AudioClip.Create(name, n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetHum() { s_humClip = null; s_buzzClip = null; }
     }
 }

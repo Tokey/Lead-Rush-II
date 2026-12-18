@@ -119,6 +119,8 @@ namespace LR2.Core
         public static bool GrenadeIndicator { get => GetB("v10.GrenadeIndicator", true); set => SetB("v10.GrenadeIndicator", value); }
         /// <summary>Weapon laser sight. Lasers are enabled for every firearm by default; L or the settings toggle can disable them.</summary>
         public static bool LaserEnabled { get => GetB("v4.LaserEnabled", true); set => SetB("v4.LaserEnabled", value); }
+        /// <summary>B278: the horizontal lens streak on the brightest lights (LR2LensStreak, after keijiro's Kino).</summary>
+        public static bool LensStreak { get => GetB("v18.LensStreak", true); set => SetB("v18.LensStreak", value); }
         /// <summary>Bot difficulty tier: 0 Recruit, 1 Regular, 2 Hardened, 3 Veteran, 4 God, 5 Adaptive Spectrum.</summary>
         public static int BotDifficulty { get => Mathf.Clamp(GetI("v10.BotDifficulty", 1), 0, 5); set => SetI("v10.BotDifficulty", Mathf.Clamp(value, 0, 5)); }
         /// <summary>Bot team alignment in CTF/multi-bot modes: 0 Squads (Allies vs Enemies), 1 Free-For-All, 2 All Bots Same Team, 3 All Bots On Player Team, 4 Half & Half (50/50 Split).</summary>
@@ -229,7 +231,7 @@ namespace LR2.Core
                          "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
-                         "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v15.UpscalerQuality", "v15.RtQuality",
+                         "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v18.LensStreak", "v15.UpscalerQuality", "v15.RtQuality",
                          "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;

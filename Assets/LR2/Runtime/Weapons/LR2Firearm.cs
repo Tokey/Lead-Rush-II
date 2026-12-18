@@ -169,18 +169,35 @@ namespace LR2.Weapons
         /// <summary>B242: the heat effects and the charm, null when they are off.</summary>
         public LR2GunFx GunFx => _gunFx;
         public Transform Muzzle => muzzle != null ? muzzle : transform;
+        /// <summary>hud22 check: where the flash is and whether it can show.</summary>
+        public string DescribeMuzzleFlash()
+        {
+            var cam = Camera.main;
+            if (muzzleFlash == null) return "no muzzle flash";
+            return System.FormattableString.Invariant($"flash {muzzleFlash.name} active {muzzleFlash.gameObject.activeInHierarchy}, {(cam != null ? Vector3.Distance(cam.transform.position, muzzleFlash.transform.position) : -1f):0.00} m from the eye, muzzle {(muzzle != null ? muzzle.name + " active " + muzzle.gameObject.activeInHierarchy : "none")} {(cam != null ? Vector3.Distance(cam.transform.position, Muzzle.position) : -1f):0.00} m from the eye, layer {muzzleFlash.gameObject.layer} in view {(cam != null && (cam.cullingMask & (1 << muzzleFlash.gameObject.layer)) != 0)}");
+        }
         /// <summary>B136: the laser device's emitter when one is fitted and showing, else the muzzle.</summary>
         public Transform LaserOrigin => laserEmitter != null && laserEmitter.gameObject.activeInHierarchy ? laserEmitter : Muzzle;
         public bool HasLaserDevice => laserEmitter != null;
         public float ReloadProgress => IsReloading ? Mathf.Clamp01((Time.time - _reloadStart) / Mathf.Max(0.01f, _reloadDuration)) : 0f;
         /// <summary>0..1 over the part of the clip this reload actually plays (tactical reloads end early), for HUD bars.</summary>
         public float ReloadDisplayProgress => IsReloading ? Mathf.Clamp01(ReloadProgress / Mathf.Max(0.05f, _reloadEndAt)) : 0f;
+        /// <summary>B271: where the magazine comes out, goes in and the bolt runs, as fractions of <see cref="ReloadProgress"/> (the HUD numbers follow the hands). The bolt is past the end for a tactical reload.</summary>
+        public float ReloadMagOutAt => definition != null && definition.audio != null ? definition.audio.magOutAt : 0.12f;
+        public float ReloadMagInAt => definition != null && definition.audio != null ? definition.audio.magInAt : 0.45f;
+        public float ReloadBoltAt => _reloadEmpty && definition != null && definition.audio != null ? definition.audio.boltAt : 2f;
+        /// <summary>B271: rounds left in the gun once the magazine is out (the one in the chamber), and in the magazine after this reload.</summary>
+        public int RoundsInChamber => chamberedRoundBonus && AmmoInMagazine > 0 ? 1 : 0;
+        public int RoundsAfterReload => AmmoInMagazine + Mathf.Max(0, Mathf.Min(ReloadCapacity - AmmoInMagazine, ReserveAmmo));
+        /// <summary>B271: how hard the last round kicked (the gun's punch times that round's strength, B265) and which way its spray leaned (-1 left to 1 right). Valid inside <see cref="Fired"/>.</summary>
+        public float ShotPunch => definition != null ? definition.recoilKick.punch * _feel.strength : 0.3f;
+        public float ShotLean => Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f);
         public override bool IsBusy => IsReloading || Time.time < _equipReadyAt;
         public override string DisplayName => definition != null ? definition.displayName : base.DisplayName;
         /// <summary>B136: the definition says so, or a suppressor is the active barrel attachment.</summary>
         public bool IsSuppressed => (definition != null && definition.suppressed) || _suppressorFitted;
         public override bool HasEditableAttachments => kinemationAttachments &&
-            (scopeGroups.Count > 0 || barrelAttachments.attachments.Count > 1 || gripAttachments.attachments.Count > 1);
+            (scopeGroups.Count > 0 || barrelAttachments.attachments.Count > 1 || gripAttachments.attachments.Count > 1 || muzzle != null);
         public override float GrenadeThrowDuration => FPSAnimationAsset.IsValid(grenadeClip) && grenadeClip.clip != null
             ? grenadeClip.clip.length * 0.62f / Mathf.Max(0.1f, grenadeThrowRate) : 0f;
         public override float GrenadeReleaseDelay(float releaseFraction) => FPSAnimationAsset.IsValid(grenadeClip) && grenadeClip.clip != null
@@ -193,6 +210,8 @@ namespace LR2.Weapons
         public Transform ActiveAimPointTransform => _entity != null ? _entity.defaultAimPoint : null;
         /// <summary>The recoil animation's current kick, applied by Kinemation in the weapon bone's own space (identity at rest).</summary>
         public Quaternion RecoilKickRotation => _recoilAnimation != null ? _recoilAnimation.OutRot : Quaternion.identity;
+        /// <summary>Where Kinemation's recoil has the gun right now, metres from its place (checks, B308).</summary>
+        public Vector3 RecoilKickPlace => _recoilAnimation != null ? _recoilAnimation.OutLoc : Vector3.zero;
         /// <summary>B274: the recoil of Kinemation that is in the pose of this frame, in the weapon bone's own space.</summary>
         public Quaternion RecoilNow => _sightPivotLink != null && _sightPivotLink.recoil != null ? _sightPivotLink.recoilRot : Quaternion.identity;
         /// <summary>B251: turns a world direction of the kicked gun back to where the gun points without the kick.</summary>
@@ -588,6 +607,7 @@ namespace LR2.Weapons
             if (chosen != null)
             {
                 chosen.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                LR2.Core.LR2HitchLog.Mark("weapon animator bound (equip)");
                 chosen.Rebind();
                 chosen.Play("Empty", 0, 0f);
                 chosen.Update(0f);
@@ -631,9 +651,13 @@ namespace LR2.Weapons
             EnsureRuntimeAdsProfile();
             if (_fpsAnimator != null)
             {
+                LR2.Core.LR2HitchLog.Mark("animation layers linked");
                 _fpsAnimator.LinkAnimatorProfile(gameObject);
                 barrelAttachments.Initialize(_fpsAnimator);
                 gripAttachments.Initialize(_fpsAnimator);
+                // B291: once for each gun; the player's later choice on the attachment key stays
+                if (!_bareStartDone) { _bareStartDone = true; ApplyStartMuzzle(); }
+                LR2SightMirror.Attach(transform);   // B297: the windows of see-through sights mirror the place
             }
 
             if (_recoilAnimation != null) _recoilAnimation.Init(RecoilDataFor(Owner), Rpm, _fireMode);
@@ -885,13 +909,81 @@ namespace LR2.Weapons
         /// <summary>B242: the renderers of the fitted suppressor (empty when none is fitted). In held fire they glow themselves.</summary>
         public Renderer[] SuppressorRenderers { get; private set; } = System.Array.Empty<Renderer>();
 
+        // ------------------------------------------------------------------ B298: the suppressor as an add-on of every gun
+        private GameObject _ownSuppressor;                  // built for a gun whose pack has none (LR2SuppressorPart)
+        private LR2SuppressorPart.Size _ownSuppressorSize;
+
+        // Kinemation's own names: AKHexagonSuppressor, Supperssor_Mk18 (sic), Pistol_Silencer; the Empty* entries are the "nothing fitted" slot
+        private static bool IsSuppressorName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string n = name.ToLowerInvariant();
+            return !n.StartsWith("empty") && (n.Contains("suppress") || n.Contains("supperss") || n.Contains("silenc"));
+        }
+
+        /// <summary>True when one of the barrel choices of the pack is a suppressor (AK-12, Mk18, Mk23).</summary>
+        public bool HasPackSuppressor
+        {
+            get
+            {
+                if (barrelAttachments == null) return false;
+                foreach (var a in barrelAttachments.attachments) if (a != null && IsSuppressorName(a.name)) return true;
+                return false;
+            }
+        }
+
+        /// <summary>True while a suppressor is on the muzzle (the pack's or the built one).</summary>
+        public bool SuppressorFitted => _suppressorFitted;
+
+        /// <summary>
+        /// B298: fits the suppressor or takes it off. A gun with a suppressor in its pack steps through its barrel choices; the
+        /// others get the built one. The shot sound, the flash, the tracer's start, the bullet's speed and how far bots hear the
+        /// shot all follow <see cref="IsSuppressed"/>. False when the gun could not do it.
+        /// </summary>
+        public bool SetSuppressor(bool on)
+        {
+            if (muzzle == null) return false;
+            if (kinemationAttachments && _fpsAnimator != null && HasPackSuppressor)
+            {
+                int n = barrelAttachments.attachments.Count;
+                for (int i = 0; i < n && _suppressorFitted != on; i++) { barrelAttachments.CycleAttachments(_fpsAnimator); RefreshSuppressor(); }
+                return _suppressorFitted == on;
+            }
+            if (on && _ownSuppressor == null)
+            {
+                if (!_muzzleBaseCached) { _muzzleBaseLocal = muzzle.localPosition; _muzzleBaseCached = true; }
+                _ownSuppressorSize = LR2SuppressorPart.For(definition);
+                Renderer like = null;
+                foreach (var r in GetComponentsInChildren<Renderer>(true))
+                    if (r is MeshRenderer || r is SkinnedMeshRenderer) { like = r; break; }
+                _ownSuppressor = LR2SuppressorPart.Build(muzzle, BareMuzzlePosition, _ownSuppressorSize, like);
+                if (_ownSuppressor == null) return false;
+            }
+            if (_ownSuppressor != null) _ownSuppressor.SetActive(on);
+            RefreshSuppressor();
+            return _suppressorFitted == on;
+        }
+
+        /// <summary>
+        /// B298 / B291: the muzzle a gun starts with. The player's guns take the choice of the lobby ("YOUR MUZZLE"); the bots'
+        /// guns start bare (their shots are loud, the flash shows). Automated runs keep the pack's start (the suppressor is the
+        /// first barrel choice of the pack) unless they ask: <c>-lr2BareMuzzle</c> bare, <c>-lr2Suppressor</c> suppressed on
+        /// every gun, the built one included. <c>-lr2StartSuppressed</c> gives the pack's start everywhere.
+        /// </summary>
+        private void ApplyStartMuzzle()
+        {
+            if (LR2RunFlags.HasFlag("-lr2Suppressor")) { SetSuppressor(true); return; }
+            if (!StartBare) return;
+            bool want = !LR2RunFlags.IsAutomatedRun && Owner != null && Owner.IsLocalPlayer && LR2.Game.LR2Session.SelectedMuzzle == 1;
+            if (!want) { TryFitBareMuzzle(); return; }
+            if (!SetSuppressor(true)) Debug.LogWarning($"[LR2] {name}: the suppressor could not be fitted");
+        }
+
         private void RefreshSuppressor()
         {
             var att = barrelAttachments != null ? barrelAttachments.GetActiveAttachment() : null;
-            string n = att != null ? att.name.ToLowerInvariant() : string.Empty;
-            // Kinemation's own names: AKHexagonSuppressor, Supperssor_Mk18 (sic); the Empty* entries are the "nothing fitted" slot
-            _suppressorFitted = att != null && att.gameObject.activeInHierarchy && !n.StartsWith("empty") &&
-                                (n.Contains("suppress") || n.Contains("supperss") || n.Contains("silenc"));
+            bool own = _ownSuppressor != null && _ownSuppressor.activeSelf;
+            _suppressorFitted = own || (att != null && att.gameObject.activeInHierarchy && IsSuppressorName(att.name));
             if (muzzle == null) return;
             if (!_muzzleBaseCached)
             {
@@ -902,6 +994,16 @@ namespace LR2.Weapons
             SuppressorRadius = 0f;
             SuppressorLength = 0f;
             SuppressorBack = 0f;
+            if (own)
+            {
+                // the built can: its numbers are known, and its renderer has no bounds yet while the gun is holstered
+                SuppressorRenderers = _ownSuppressor.GetComponentsInChildren<Renderer>(true);
+                muzzle.position += muzzle.forward * _ownSuppressorSize.ahead;
+                SuppressorRadius = Mathf.Clamp(_ownSuppressorSize.radius, 0.012f, 0.03f);
+                SuppressorLength = _ownSuppressorSize.ahead;
+                SuppressorBack = _ownSuppressorSize.back;
+                return;
+            }
             SuppressorRenderers = _suppressorFitted ? att.GetComponentsInChildren<Renderer>() : System.Array.Empty<Renderer>();
             if (!_suppressorFitted) return;
             // the suppressor's furthest point along the barrel, measured from the bare muzzle
@@ -958,7 +1060,13 @@ namespace LR2.Weapons
         public override void OnAttachmentChanged(int attachmentTypeIndex)
         {
             if (!kinemationAttachments || _fpsAnimator == null) return;
-            if (attachmentTypeIndex == 1) { barrelAttachments.CycleAttachments(_fpsAnimator); RefreshSuppressor(); }
+            if (attachmentTypeIndex == 1)
+            {
+                // B298: a gun without a suppressor in its pack fits the built one on the same key
+                if (HasPackSuppressor || barrelAttachments.attachments.Count > 1) { barrelAttachments.CycleAttachments(_fpsAnimator); RefreshSuppressor(); }
+                else SetSuppressor(!_suppressorFitted);
+                if (Owner != null && Owner.IsLocalPlayer && !LR2RunFlags.IsAutomatedRun) LR2.Game.LR2Session.SelectedMuzzle = _suppressorFitted ? 1 : 0;
+            }
             else if (attachmentTypeIndex == 2) gripAttachments.CycleAttachments(_fpsAnimator);
             else
             {
@@ -1739,6 +1847,7 @@ namespace LR2.Weapons
                     _playerRecoilData.aimRot = Vector3.Min(_playerRecoilData.aimRot, new Vector3(0.32f, 0.25f, 0.35f));
                 }
                 _playerRecoilData.aimLoc = adsLoc;
+                if (!LR2RunFlags.HasFlag("-lr2NoRecoilFit")) FitAutoCurves(_playerRecoilData, 60f / Mathf.Max(60f, Rpm));   // B308
                 if (LR2BodyMotion.Enabled && definition != null)
                 {
                     var k = definition.recoilKick;
@@ -1748,6 +1857,51 @@ namespace LR2.Weapons
                 }
             }
             return _playerRecoilData;
+        }
+
+        /// <summary>
+        /// B308 (user 12-18: "The recoil of FAL and ak 74m is totally messed up. goes up gun breaks while held."). In automatic
+        /// fire Kinemation carries the gun's resting place from round to round: at each round it moves the place toward the
+        /// target of the kick by the value its curve has one round later (RecoilAnimation.CorrectAlpha). The curves of the pack
+        /// are home (zero) after 0.100 s, the time between two rounds at 600 a minute, and below zero after that. A gun that
+        /// fires more slowly reads a value below zero, so its resting place moves away from the target, and further with each
+        /// round: about 9 % a round on the AK-74N (550 a minute), about 20 % on the FAL (500), without an end while the trigger
+        /// is held. The AK-12 (600) reads zero and the MK18 (700) a value above zero, which settles. Here this gun's own copy
+        /// of the curves is stretched in time so that each is home when the next round comes; faster guns are left as they are.
+        /// </summary>
+        private static void FitAutoCurves(RecoilAnimData data, float between)
+        {
+            var curves = data.recoilCurves;
+            curves.autoRotCurve = Fit(curves.autoRotCurve, between);
+            curves.autoLocCurve = Fit(curves.autoLocCurve, between);
+            data.recoilCurves = curves;
+
+            static VectorCurve Fit(VectorCurve c, float between)
+            {
+                c.x = FitOne(c.x, between); c.y = FitOne(c.y, between); c.z = FitOne(c.z, between);
+                return c;
+            }
+
+            static AnimationCurve FitOne(AnimationCurve c, float between)
+            {
+                if (c == null || c.length < 3) return c;
+                var keys = c.keys;
+                int peak = -1; float home = 0f;
+                for (int i = 1; i < keys.Length && home <= 0f; i++)
+                {
+                    if (peak < 0) { if (Mathf.Abs(keys[i].value) > 0.5f) peak = i; continue; }
+                    if (Mathf.Abs(keys[i].value) < 0.02f) home = keys[i].time;
+                    else if (keys[i].value * keys[peak].value < 0f)   // through zero between two keys
+                        home = Mathf.Lerp(keys[i - 1].time, keys[i].time, Mathf.InverseLerp(keys[i - 1].value, keys[i].value, 0f));
+                }
+                if (home <= 0f || between <= home * 1.005f) return c;
+                float stretch = between / home;
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    keys[i].time *= stretch; keys[i].inTangent /= stretch; keys[i].outTangent /= stretch;
+                }
+                return new AnimationCurve(keys) { preWrapMode = c.preWrapMode, postWrapMode = c.postWrapMode };
+            }
         }
 
         private System.Random _recoilRng;
@@ -1772,7 +1926,7 @@ namespace LR2.Weapons
                 float Width(Vector4 r) => (Mathf.Abs(r.x) + Mathf.Abs(r.y) + Mathf.Abs(r.z) + Mathf.Abs(r.w)) * 0.25f;
                 var k = definition.recoilKick;
                 bool first = _sprayIndex <= 1;
-                float size = k.GunSize * _feel.strength * (first ? 1.08f : 1f), half = Mathf.Lerp(1f, k.GunSize, 0.5f) * _feel.strength;
+                float size = k.GunSize * _feel.strength * (first ? 1.08f : 1f) * GunPull, half = Mathf.Lerp(1f, k.GunSize, 0.5f) * _feel.strength * GunPull;
                 float way = Mathf.Clamp(_sprayWeaveNow / 0.6f + Range(-0.7f, 0.7f), -1.2f, 1.2f);
                 // up and to the side, turned by the lean of this round; minus is up
                 float up = -Middle(recoilData.pitch) * size * Range(0.92f, 1.08f), side = Width(recoilData.yaw) * 1.3f * way * size;
@@ -1788,13 +1942,36 @@ namespace LR2.Weapons
                 data.kickback = new Vector2(back, back);
                 data.kickUp = new Vector2(rise, rise);
                 data.kickRight = new Vector2(across, across);
-                data.pushAmount = recoilData.pushAmount * (aiming ? playerPushScale : HipPush) * (first ? 1f : 0.5f) * Mathf.Min(1.6f, Mathf.Sqrt(k.GunSize));
+                data.pushAmount = recoilData.pushAmount * (aiming ? playerPushScale : HipPush) * (first ? 1f : 0.5f) * Mathf.Min(1.6f, Mathf.Sqrt(k.GunSize)) * GunPull;
                 if (!first && _fireMode == FireMode.Auto) _recoilAnimation.Stop();
             }
             _recoilAnimation.Play();
         }
 
         private const float HipPush = 0.6f;       // share of Kinemation's slow push back (5 cm) at the hip
+
+        /// <summary>
+        /// B291 (user 12-18: "i dont see any muzzle flash, nor smoke disperse"): every rifle of the pack has its suppressor as the
+        /// first barrel choice, and a suppressor hides the flash and the side jets. Live play now starts every gun with the bare
+        /// muzzle; the suppressor is still one press away (attachment editing, key 1). Automated runs keep the old start
+        /// (<c>-lr2BareMuzzle</c> turns it on there, <c>-lr2StartSuppressed</c> gives the old start everywhere).
+        /// </summary>
+        public static bool StartBare => s_startBare ??= !LR2RunFlags.HasFlag("-lr2StartSuppressed") &&
+                                                        (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2BareMuzzle"));
+        private static bool? s_startBare;
+        private bool _bareStartDone;
+
+        /// <summary>
+        /// B290 (user 12-18: "even the current recoil gun pull is too much.... take it down a bit for all guns"): the size of what
+        /// the gun does in the hands at a shot (jump back, up, to a side, its turns and the slow push), for every gun. 1 = as it
+        /// was until 12-18. It is what is seen only: the climb and the drift of the aim, the spread and where the bullets go do
+        /// not read it. <c>-lr2GunPull 1</c> shows the old size.
+        /// </summary>
+        public static float GunPull => s_gunPull >= 0f ? s_gunPull : s_gunPull = Mathf.Clamp(LR2RunFlags.Number("-lr2GunPull", 0.8f), 0f, 2f);
+        private static float s_gunPull = -1f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetGunPull() { s_gunPull = -1f; s_startBare = null; }
 
         /// <summary>Per-gun copy of the Kinemation recoil pattern, so per-weapon and ADS scaling never touch the shared demo asset.</summary>
         private RecoilPatternSettings RuntimePattern()
@@ -2430,6 +2607,7 @@ namespace LR2.Weapons
             if (_weaponAnimator != null)
             {
                 _weaponAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                LR2.Core.LR2HitchLog.Mark("weapon animator bound (reload start)");
                 _weaponAnimator.Rebind();
                 _weaponAnimator.speed = _activeReloadRate;
                 _weaponAnimator.Play("Reload", 0, 0f);
@@ -2556,7 +2734,7 @@ namespace LR2.Weapons
             {
                 // Cut before the robot's recovery gun rotation at the tail of the clip and smoothly blend back to ready (B136k).
                 if (_playables != null) _playables.StopAnimation(tactical ? TacticalBlendOut : EmptyBlendOut);
-                if (_weaponAnimator != null) { _weaponAnimator.Rebind(); _weaponAnimator.Play("Empty", 0, 0f); _weaponAnimator.Update(0f); }
+                if (_weaponAnimator != null) { LR2.Core.LR2HitchLog.Mark("weapon animator bound (reload end)"); _weaponAnimator.Rebind(); _weaponAnimator.Play("Empty", 0, 0f); _weaponAnimator.Update(0f); }
             }
             if (_weaponAnimator != null) _weaponAnimator.speed = 1f;
             AmmoChanged?.Invoke();
@@ -2604,6 +2782,7 @@ namespace LR2.Weapons
                 savedOut = _runtimeProfile.blendOutTime;
                 _runtimeProfile.blendOutTime = 0f;
             }
+            LR2.Core.LR2HitchLog.Mark("animation layers unlinked");
             _fpsAnimator.UnlinkAnimatorProfile();
             if (_runtimeProfile != null) _runtimeProfile.blendOutTime = savedOut;
         }

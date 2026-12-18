@@ -89,6 +89,7 @@ namespace LR2.UI
         public TMP_Text colorBlindValue;
         public Toggle grenadeIndicator;
         public Toggle laserSight;
+        public Toggle lensStreak;   // B278
         [Header("LLM Integration (B151)")]
         public Button llmModePrev, llmModeNext;
         public TMP_Text llmModeValue;
@@ -203,6 +204,7 @@ namespace LR2.UI
             if (vsync != null) vsync.isOn = LR2Settings.VSync;
             if (showFps != null) showFps.isOn = LR2Settings.ShowFps;
             if (laserSight != null) laserSight.isOn = LR2Settings.LaserEnabled;
+            if (lensStreak != null) lensStreak.isOn = LR2Settings.LensStreak;
             if (rayTracing != null)
             {
                 bool supported = GraphicsPresetContract.SupportsRayTracing;
@@ -304,6 +306,7 @@ namespace LR2.UI
             Hook(vsync, v => { LR2Settings.VSync = v; LR2Settings.Apply(); });
             Hook(showFps, v => LR2Settings.ShowFps = v);
             Hook(laserSight, v => LR2Settings.LaserEnabled = v);
+            Hook(lensStreak, v => { LR2Settings.LensStreak = v; LR2.FX.LR2LensStreak.Apply(v); });
             Hook(rayTracing, v => { LR2Settings.RayTracing = v && GraphicsPresetContract.SupportsRayTracing; LR2Settings.Apply(); });
             // B213: the preset is stored as a preset and mapped to the engine level by name (it used to be stored as the level
             // index, which inverted LOW and HIGH); ULTRA is High Fidelity with ray tracing switched on

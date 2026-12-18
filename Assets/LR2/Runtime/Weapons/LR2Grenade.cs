@@ -437,7 +437,9 @@ namespace LR2.Weapons
             }
 
             var fx = LR2FxLibrary.Instance;
-            if (fx != null)
+            // B296: in live play the look of a real fragmentation grenade (LR2Blast); the film fireball below stays for automated runs
+            bool real = LR2Blast.Frag(pos);
+            if (!real && fx != null)
             {
                 if (fx.packExplosion != null)
                 {
@@ -448,18 +450,23 @@ namespace LR2.Weapons
                 }
                 SpawnMegaBlastFx(pos, fx);
             }
-            ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
+            if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.6f, new Color(1f, 0.86f, 0.66f), 1600000f, 50f, 0.2f);   // white-hot and gone in a fifth of a second (B302: brighter)
+            else ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
 
-            // Pronounced multi-layered detonation + supersonic crack + 3-tier falling broken debris shower.
-            LR2Audio.PlayClip(GetMegaBoomClip(), pos, 1.15f, Random.Range(0.93f, 1.03f), 18f, 260f, 0.84f, AudioCategory.Weapons, 12, 0f, null, true);
-            LR2Audio.PlayClip(GetBlastCrackClip(), pos, 0.95f, Random.Range(0.96f, 1.05f), 12f, 160f, 0.88f, AudioCategory.Weapons, 14, 0f, null, true);
             var s = LR2CommonSounds.Instance;
-            if (s != null)
+            if (real && PlayRecordedBlast(pos, s, _thrower)) { }
+            else
             {
-                LR2Audio.PlayAt(s.droneExplode, pos, 1.05f, 0f, false, Random.Range(0.80f, 0.90f));
-                LR2Audio.PlayAt(s.orbExplode, pos, 0.95f, 0.12f);
+                // Pronounced multi-layered detonation + supersonic crack + 3-tier falling broken debris shower.
+                LR2Audio.PlayClip(GetMegaBoomClip(), pos, 1.15f, Random.Range(0.93f, 1.03f), 18f, 260f, 0.84f, AudioCategory.Weapons, 12, 0f, null, true);
+                LR2Audio.PlayClip(GetBlastCrackClip(), pos, 0.95f, Random.Range(0.96f, 1.05f), 12f, 160f, 0.88f, AudioCategory.Weapons, 14, 0f, null, true);
+                if (s != null)
+                {
+                    LR2Audio.PlayAt(s.droneExplode, pos, 1.05f, 0f, false, Random.Range(0.80f, 0.90f));
+                    LR2Audio.PlayAt(s.orbExplode, pos, 0.95f, 0.12f);
+                }
+                PlayTieredDebrisAudio(pos);
             }
-            PlayTieredDebrisAudio(pos);
 
             GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion);
             Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range");
@@ -469,8 +476,8 @@ namespace LR2.Weapons
             if (local != null)
             {
                 float d = Vector3.Distance(local.EyePosition, pos);
-                if (d < 34f) LR2Audio.Duck(0.88f);
-                if (d < 45f) CameraShake.AddTrauma(Mathf.Lerp(1.15f, 0.18f, d / 45f));
+                if (d < 34f) LR2Audio.Duck(real ? 1f : 0.88f);     // hud22: the rest of the mix (not the guns) gives way a little more
+                if (d < 45f) CameraShake.AddTrauma(Mathf.Lerp(real ? 1.4f : 1.15f, real ? 0.25f : 0.18f, d / 45f));
             }
             if (LR2Audio.HasActiveListener)
             {
@@ -479,6 +486,70 @@ namespace LR2.Weapons
                     LR2GunAudio.OnExplosionNearListener(pos, listenerDist);
             }
             Destroy(gameObject);
+        }
+
+        private static WeaponAudioProfile s_tailProfile;
+
+        /// <summary>
+        /// B302 (user 12-18: "the grenade sounds weird. it should sound like an intense explosion"): in live play the blast is made of
+        /// recordings only. The synthesized boom (a sine falling from 110 to 24 Hz under distorted noise) and the synthesized crack
+        /// made it sound like a machine. Now: a recorded charge at its own pitch, a second one an octave and a half down under it for
+        /// the weight, the open air's (or the room's) echo of a rifle shot slowed to 0.55 for the rolling tail, twice from two
+        /// sides, and recorded concrete debris after it. False when the recordings are missing (the old sound plays).
+        /// </summary>
+        private static bool PlayRecordedBlast(Vector3 pos, LR2CommonSounds s, Combatant thrower)
+        {
+            if (s == null || s.droneExplode == null || !s.droneExplode.IsValid) return false;
+            var clips = s.droneExplode.clips;
+            int a = Random.Range(0, clips.Length), b = (a + 1 + Random.Range(0, Mathf.Max(1, clips.Length - 1))) % clips.Length;
+            if (clips[a] == null) return false;
+            // hud24 (user 12-18 after hud22: "the prev grande sfx was bit better.. just needed a longer trail and needed to be
+            // louder", "i want the echoe ness to last... maybe u can have the prev one to be more echo e"): the two charges of
+            // hud21 again and nothing else on the front. They come through a soft limiter (4 dB louder, grenadeBody) and are
+            // heard at full strength out to 40 m. The echo is made from the same recording (grenadeEcho, 8 s): slap-backs off
+            // the buildings, then a roll that fades.
+            var loud = s.grenadeBody != null && s.grenadeBody.IsValid && s.grenadeBody.clips.Length == clips.Length ? s.grenadeBody.clips : clips;
+            LR2Audio.PlayClip(loud[a] != null ? loud[a] : clips[a], pos, 1f, Random.Range(0.92f, 1.0f), 40f, 480f, 0.8f, AudioCategory.Weapons, 8, 0f, null, true);
+            if (clips[b] != null)
+                LR2Audio.PlayClip(loud[b] != null ? loud[b] : clips[b], pos, 0.92f, Random.Range(0.7f, 0.76f), 40f, 480f, 0.8f, AudioCategory.Weapons, 9, 0.006f, null, true);
+
+            if (s_tailProfile == null && thrower != null && thrower.TryGetComponent(out SoldierController sc) && sc.ActiveFirearm != null && sc.ActiveFirearm.Definition != null)
+                s_tailProfile = sc.ActiveFirearm.Definition.audio;
+            if (s_tailProfile == null)
+            {
+                var any = FindFirstObjectByType<LR2Firearm>();
+                if (any != null && any.Definition != null) s_tailProfile = any.Definition.audio;
+            }
+            if (s_tailProfile != null)
+            {
+                var tail = s_tailProfile.TailFor(LR2Audio.IsIndoors(pos));
+                if (tail != null && tail.IsValid)
+                {
+                    Vector3 side = Vector3.Cross(Vector3.up, (LR2Audio.ListenerPosition - pos).normalized);
+                    if (side.sqrMagnitude < 0.01f) side = Vector3.right;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var c = tail.clips[Random.Range(0, tail.clips.Length)];
+                        if (c == null) continue;
+                        LR2Audio.PlayClip(c, pos + side.normalized * (i == 0 ? 9f : -9f) + Vector3.up * 3f, 1f, Random.Range(0.48f, 0.56f),
+                            40f, 560f, 0.7f, AudioCategory.Weapons, 11 + i, 0.03f + 0.02f * i, null, true);
+                    }
+                }
+            }
+            var echoes = s.grenadeEcho != null && s.grenadeEcho.IsValid ? s.grenadeEcho.clips : null;
+            var echo = echoes != null ? echoes[echoes.Length == clips.Length ? a : a % echoes.Length] : null;
+            if (echo != null)
+            {
+                // from above and around; in a room the walls are close, so a touch higher and shorter
+                bool inside = LR2Audio.IsIndoors(pos);
+                LR2Audio.PlayClip(echo, pos + Vector3.up * 6f, 1f, inside ? 1.04f : 0.94f, 45f, 700f, 0.55f, AudioCategory.Weapons, 14, 0f, null, true);
+            }
+            if (s.orbExplode != null && s.orbExplode.IsValid)
+            {
+                LR2Audio.PlayAt(s.orbExplode, pos, 1f, 0.1f);
+                LR2Audio.PlayAt(s.orbExplode, pos + Vector3.up * 0.5f, 0.6f, 0.45f, false, Random.Range(0.85f, 0.95f));
+            }
+            return true;
         }
 
         private static void SpawnMegaBlastFx(Vector3 pos, LR2FxLibrary fx)

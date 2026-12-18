@@ -606,7 +606,9 @@ namespace LR2.AI
                 int frame = Time.frameCount;
                 if (_throttleEvalFrame == frame) return _throttleEvalCached;
                 _throttleEvalFrame = frame;
+                bool was = _throttleEvalCached;
                 _throttleEvalCached = EvaluateDistantOffscreenThrottle(frame);
+                if (was != _throttleEvalCached) LR2.Core.LR2HitchLog.Mark(_throttleEvalCached ? "far soldier put on low rate" : "far soldier back on full rate");
                 return _throttleEvalCached;
             }
         }

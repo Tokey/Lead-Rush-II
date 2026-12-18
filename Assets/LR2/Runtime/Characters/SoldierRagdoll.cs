@@ -63,6 +63,7 @@ namespace LR2.Characters
 
         public void Activate(DamageInfo info)
         {
+            LR2.Core.LR2HitchLog.Mark("ragdoll");
             CaptureRestPose();
             var animator = GetComponent<Animator>();
             if (animator != null) animator.enabled = false;

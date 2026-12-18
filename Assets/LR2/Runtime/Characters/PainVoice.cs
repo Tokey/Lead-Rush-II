@@ -11,6 +11,14 @@ namespace LR2.Characters
     /// Attached to every soldier in <see cref="SoldierController"/> (Awake) so both Robot and SWAT rigs share it.
     /// Avoids fake pitched vocal pain/death grunts in favour of weighty impact thuds, deep tactical death sub-drops,
     /// and clean health-recovery confirmation chimes.
+    /// <para>
+    /// B288 (user 12-18): one voice on death after all, the meme groan the user picked (<c>LR2CommonSounds.deathGrunt</c>, private
+    /// build audio). The own soldier hears it in full and right in the ear, and the dying view goes dark grey with it
+    /// (<see cref="OwnDeathVoiceSeconds"/>); a bot gives it from where it falls. User 12-18 00:2x: "Change the pitch tone style of
+    /// the grunt everytime a bit so it sounds novel everytime": six tone versions of the clip (deeper and lighter throat, warmer,
+    /// rougher, shaky) and a pitch of its own for every death, never the same version twice in a row. The chance comes from a
+    /// generator of this class, so that scripted runs draw no extra numbers from Unity's.
+    /// </para>
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PainVoice : MonoBehaviour
@@ -47,6 +55,25 @@ namespace LR2.Characters
         }
 
         public static int DeathAudioCount { get; private set; }
+
+        /// <summary>B288: length of the groan of the own soldier's last death in seconds (0 without one).</summary>
+        public static float OwnDeathVoiceSeconds { get; private set; }
+
+        /// <summary>B288: length of the longest clip of the death voice (0 without one), for the time before the killcam.</summary>
+        public static float DeathVoiceSeconds
+        {
+            get
+            {
+                var set = LR2CommonSounds.Instance != null ? LR2CommonSounds.Instance.deathGrunt : null;
+                if (set == null || !set.IsValid) return 0f;
+                float longest = 0f;
+                foreach (var c in set.clips) if (c != null) longest = Mathf.Max(longest, c.length);
+                return longest / Mathf.Max(0.5f, Mathf.Min(set.pitch.x, set.pitch.y));
+            }
+        }
+
+        private static int _lastVoice = -1;
+        private static System.Random _voiceDice;
         public static int HealthReplenishedCount { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -54,6 +81,9 @@ namespace LR2.Characters
         {
             DeathAudioCount = 0;
             HealthReplenishedCount = 0;
+            OwnDeathVoiceSeconds = 0f;
+            _lastVoice = -1;
+            _voiceDice = null;
             _hitThudClip = null;
             _playerDeathClip = null;
             _regenStartClip = null;
@@ -155,12 +185,18 @@ namespace LR2.Characters
             EnsureLibs();
             EnsureClips();
 
+            AudioClip voice = DeathVoiceClip(out float voicePitch);
             if (_soldier.IsLocalPlayer)
             {
+                // B288: the groan, whole and in the ear. Category Sfx: the voice category is cut above 3.2 kHz (grunts behind a mask)
+                OwnDeathVoiceSeconds = 0f;
+                if (voice != null && LR2Audio.PlayClip(voice, Vector3.zero, _common.deathGrunt.volume, voicePitch, 1f, 500f, 0f,
+                        AudioCategory.Sfx, 0, 0f, null, true) != null)
+                    OwnDeathVoiceSeconds = voice.length / voicePitch;
                 // Guaranteed tactical local death: crisp fatal punch + deep sub-bass drop + unmuffled 2D bodyFall
                 if (_playerDeathClip != null)
                 {
-                    LR2Audio.PlayClip(_playerDeathClip, Vector3.zero, 0.95f, 1.0f,
+                    LR2Audio.PlayClip(_playerDeathClip, Vector3.zero, voice != null ? 0.6f : 0.95f, 1.0f,
                         1f, 500f, 0f, AudioCategory.UI, 0, 0f, null, true);
                 }
                 if (_common != null && _common.bodyFall != null && _common.bodyFall.IsValid)
@@ -176,12 +212,35 @@ namespace LR2.Characters
                 return;
             }
 
-            // Bot death: crisp 3D flesh impact + 3D concrete body fall (zero fake cheesy voice groans)
+            // B288: the same groan from where the soldier falls (full band, so not the masked voice category)
+            if (voice != null)
+            {
+                var set = _common.deathGrunt;
+                LR2Audio.PlayClip(voice, transform.position + Vector3.up * 1.2f, set.volume, voicePitch, set.minDistance, set.maxDistance,
+                    set.spatialBlend, AudioCategory.Sfx, set.priority);
+            }
+            // Bot death: crisp 3D flesh impact + 3D concrete body fall
             if (_surfaces != null && _surfaces.fleshImpact != null && _surfaces.fleshImpact.IsValid)
                 LR2Audio.PlayAt(_surfaces.fleshImpact, transform.position + Vector3.up * 1.25f, 0.85f);
             if (_common != null && _common.bodyFall != null && _common.bodyFall.IsValid)
                 LR2Audio.PlayAt(_common.bodyFall, transform.position, 1.0f, 0.28f);
             DeathAudioCount++;
+        }
+
+        /// <summary>B288: a tone version of the death voice, never the last one again, and a pitch of its own (null without a voice).</summary>
+        private AudioClip DeathVoiceClip(out float pitch)
+        {
+            pitch = 1f;
+            var set = _common != null ? _common.deathGrunt : null;
+            if (set == null || !set.IsValid) return null;
+            _voiceDice ??= new System.Random(LR2RunFlags.IsAutomatedRun ? 288 : System.Environment.TickCount);
+            int n = set.clips.Length;
+            int i = _voiceDice.Next(n);
+            if (n > 1 && i == _lastVoice) i = (i + 1 + _voiceDice.Next(n - 1)) % n;
+            _lastVoice = i;
+            float lo = Mathf.Min(set.pitch.x, set.pitch.y), hi = Mathf.Max(set.pitch.x, set.pitch.y);
+            pitch = Mathf.Lerp(lo, hi, (float)_voiceDice.NextDouble());
+            return set.clips[i];
         }
 
         private static void EnsureClips()

@@ -160,18 +160,53 @@ MonoBehaviour:
     priority: 128
   deathGrunt:
     clips:
-    - {fileID: 8300000, guid: ae0a57a5bb60ffb4492cc3961b2a9e73, type: 3}
-    - {fileID: 8300000, guid: 3efabe708584dad4faccb5e74917e7e1, type: 3}
-    - {fileID: 8300000, guid: 63193af2102ca544fa94a9f3d6893250, type: 3}
-    - {fileID: 8300000, guid: eaaaa92d1d44a324b93273c8bf9f4c7f, type: 3}
-    - {fileID: 8300000, guid: 113757f7fcc867c4ca684dc1eb00fc01, type: 3}
-    - {fileID: 8300000, guid: 1c36d35085c060e4993669dae55011c1, type: 3}
+    - {fileID: 8300000, guid: b18e57c984338e24a800fbcd9a26f6ce, type: 3}
+    - {fileID: 8300000, guid: a3bfdca7776276147a0a4eb908f34b88, type: 3}
+    - {fileID: 8300000, guid: 917c1a79e1b4c5e4ab0cb798a9124df2, type: 3}
+    - {fileID: 8300000, guid: b89ba9a642a227f469f76ff073393510, type: 3}
+    - {fileID: 8300000, guid: b2e1168b07d8e284a8df15d1b34cf50e, type: 3}
+    - {fileID: 8300000, guid: 3895a99191325ea4c8157148709e3401, type: 3}
+    volume: 1
+    pitch: {x: 0.92, y: 1.08}
+    spatialBlend: 1
+    minDistance: 3
+    maxDistance: 40
+    category: 6
+    priority: 40
+  lightningClose:
+    clips:
+    - {fileID: 8300000, guid: 7ee8e8ce9c8b3ca4281f86a19b548bca, type: 3}
+    - {fileID: 8300000, guid: a1e72d75717fb82409740af2bbcf5ed4, type: 3}
+    - {fileID: 8300000, guid: a13260036f1164143b2f7daf7a714efa, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.5
+    minDistance: 1.5
+    maxDistance: 900
+    category: 0
+    priority: 128
+  lightningFar:
+    clips:
+    - {fileID: 8300000, guid: e081f146dfac0a744aa667de5512d3c1, type: 3}
+    - {fileID: 8300000, guid: 73ad858f188e9934680dee6eb72e374a, type: 3}
     volume: 0.9
     pitch: {x: 0.97, y: 1.03}
-    spatialBlend: 1
+    spatialBlend: 0.8
     minDistance: 1.5
-    maxDistance: 30
-    category: 6
+    maxDistance: 900
+    category: 0
+    priority: 128
+  lightningJolt:
+    clips:
+    - {fileID: 8300000, guid: 1dd6b8ea3e9fc23429a7dd605d76462e, type: 3}
+    - {fileID: 8300000, guid: 0bdeb6d67d7f4aa47b61297c60606de5, type: 3}
+    - {fileID: 8300000, guid: 7f763c1bffc611b4cac0c2eea3e4c418, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.6
+    minDistance: 1.5
+    maxDistance: 900
+    category: 1
     priority: 128
   jump:
     clips:
@@ -384,6 +419,66 @@ MonoBehaviour:
     maxDistance: 90
     category: 0
     priority: 64
+  grenadeBlast:
+    clips:
+    - {fileID: 8300000, guid: 0433a9a18b50880449a5dd7ef9d14edd, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 500
+    category: 1
+    priority: 128
+  grenadeCrack:
+    clips:
+    - {fileID: 8300000, guid: 76884a7f744e5a34fb83046e239aed48, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 220
+    category: 1
+    priority: 128
+  grenadeTail:
+    clips:
+    - {fileID: 8300000, guid: 3cb2c6eda2516ff4ba3f20fef77d4c4b, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.7
+    minDistance: 1.5
+    maxDistance: 600
+    category: 1
+    priority: 128
+  grenadeBody:
+    clips:
+    - {fileID: 8300000, guid: 3c7a1c681eb51484d888e30bde4f9487, type: 3}
+    - {fileID: 8300000, guid: 9be515b05c2737048964d060b8921dc4, type: 3}
+    - {fileID: 8300000, guid: 37ac7781de4ebdd49a80f5d05e55f6a8, type: 3}
+    - {fileID: 8300000, guid: 385bbf972ff739440b1956d96e1ffe80, type: 3}
+    - {fileID: 8300000, guid: c055d9769d2128247b430f590f93ca9b, type: 3}
+    - {fileID: 8300000, guid: 2f9ef802001c1e04f86031153d413f5f, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 1
+    minDistance: 1.5
+    maxDistance: 500
+    category: 1
+    priority: 128
+  grenadeEcho:
+    clips:
+    - {fileID: 8300000, guid: 341622483bc27114481b1f42bc89d153, type: 3}
+    - {fileID: 8300000, guid: fa7371f750486bb41a29e154813603af, type: 3}
+    - {fileID: 8300000, guid: 6683d644ee1c4534aa50b060db77d19f, type: 3}
+    - {fileID: 8300000, guid: 4dde7b3f0c193c24bad2544e2e18185e, type: 3}
+    - {fileID: 8300000, guid: 14410b631b36b2f4dbcec2fc7ed70657, type: 3}
+    - {fileID: 8300000, guid: 734a01bb9ffdd654f9720008711583b7, type: 3}
+    volume: 1
+    pitch: {x: 0.97, y: 1.03}
+    spatialBlend: 0.6
+    minDistance: 1.5
+    maxDistance: 700
+    category: 1
+    priority: 128
   orbAlert:
     clips:
     - {fileID: 8300000, guid: 9fc65e6c653ab2e4183b532a972b24cf, type: 3}

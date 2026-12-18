@@ -150,8 +150,9 @@ namespace LR2.World
                 case "LR2_Deadsector": return new MatchArc { deck = 1f, deckAtEnd = 0.5f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.Overcast };
                 // a grey afternoon with rain in the middle, not dark, and a clear yellow end
                 case "LR2_Saltworks": return new MatchArc { deck = 0.45f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Drizzle, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true };
-                // fog rolls in and thins again; overcast at the end
-                case "LR2_TestRange": return new MatchArc { deck = 0.3f, deckAtEnd = 0.12f, build = WeatherKind.Overcast, middle = WeatherKind.Fog, ease = WeatherKind.Overcast, end = WeatherKind.Overcast };
+                // B306 (user 12-18: "test range also needs similar weather stuff, lights, and rain etc..."): a grey range, drizzle, a
+                // thunderstorm in the middle, drizzle again, and a clear yellow end (until 12-18: fog in the middle, no rain)
+                case "LR2_TestRange": return new MatchArc { deck = 0.75f, deckAtEnd = 0f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.DuskClear, goldEnd = true };
             }
             return default;
         }
@@ -439,15 +440,18 @@ namespace LR2.World
             // The rain is drawn without the scene's light, so the exposure does not reach it: in the dim storm it has to be dimmed
             // by hand, or every streak stands in the dark like a white bar.
             float rainDim = Mathf.Max(deep, _dark);
-            if (s_newLook && !Mathf.Approximately(rainDim, _rainDimmed))
+            // B306: a flash lights every drop in the air for its moment (the streaks stand out white against the dark sky)
+            float rainLit = Mathf.Lerp(1f, StormRain, rainDim) * (1f + 3.2f * _flash);
+            if (s_newLook && Mathf.Abs(rainLit - _rainDimmed) > 0.01f)
             {
-                _rainDimmed = rainDim;
-                float k = Mathf.Lerp(1f, StormRain, rainDim);
+                _rainDimmed = rainLit;
+                float k = rainLit;
                 if (_runtimeRainMat != null) _runtimeRainMat.SetFloat("_Intensity", 1.15f * k);
                 if (_runtimeSplashMat != null) _runtimeSplashMat.SetFloat("_Intensity", 1.15f * k);
                 if (_runtimeRippleMat != null) _runtimeRippleMat.SetFloat("_Intensity", 1.15f * k);
             }
             EffectiveRain = effectiveRain;
+            if (effectiveRain > 0.08f && LR2LensRain.Instance == null && LR2LensRain.Enabled) LR2LensRain.Ensure();   // B306: drops on the lens
             if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, 0.25f + effectiveRain * 0.70f);
             if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark);
             if (windZone != null)
@@ -598,8 +602,8 @@ namespace LR2.World
             {
                 bool indoors = cam != null ? _cameraIndoors : LR2Audio.IsIndoors(LR2Audio.ListenerPosition);
                 float mix = LR2Audio.CategoryVolume(AudioCategory.Ambience) / 0.68f;
-                _rainSource.volume = Mathf.Lerp(_rainSource.volume, amount * rainVolume * mix * (indoors ? 0.45f : 1f), Time.deltaTime * 2f);
-                if (_rainLowPass != null) _rainLowPass.cutoffFrequency = Mathf.Lerp(_rainLowPass.cutoffFrequency, indoors ? 1400f : 7000f, Time.deltaTime * 3f);
+                _rainSource.volume = Mathf.Lerp(_rainSource.volume, amount * rainVolume * mix * (indoors ? 0.45f : 1f), 1f - Mathf.Exp(-2f * Time.deltaTime));
+                if (_rainLowPass != null) _rainLowPass.cutoffFrequency = Mathf.Lerp(_rainLowPass.cutoffFrequency, indoors ? 1400f : 7000f, 1f - Mathf.Exp(-3f * Time.deltaTime));
             }
         }
 
@@ -773,6 +777,19 @@ namespace LR2.World
             psr.lengthScale = 0.3f;
             psr.cameraVelocityScale = 0.02f;
             psr.sharedMaterial = _runtimeRainMat;
+            if (s_newLook)
+            {
+                // B306 (user 12-18: "can the rain droplets be improved to look more real?", "the rain falling effect also looks
+                // extremely fake too."): the streaks were 16 to 26 mm wide, up to three quarters opaque and 84 cm long, which reads
+                // as white bars. A drop is 2 to 5 mm wide, and in 1/60 s it falls a hand's width; it is seen as a faint line and
+                // mostly against something dark or in a light. hud24 tried 5 to 9 mm at a quarter of the opacity: next to nothing was
+                // left in the dim storm. Now 8 to 14 mm, half as opaque as at first, 45 cm.
+                main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.014f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.76f, 0.84f, 0.94f, 0.24f), new Color(0.90f, 0.95f, 1f, 0.44f));
+                psr.velocityScale = 0.022f;
+                psr.lengthScale = 1f;
+                psr.minParticleSize = 0.0008f;
+            }
 
             // B93: a dense near layer around the camera: longer, brighter streaks with parallax, so the rain reads up close
             var nGo = new GameObject("RainNear_Runtime");
@@ -793,6 +810,14 @@ namespace LR2.World
             npsr.lengthScale = 0.25f;
             npsr.cameraVelocityScale = 0.02f;
             npsr.sharedMaterial = _runtimeRainMat;
+            if (s_newLook)
+            {
+                nm.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.0085f);
+                nm.startColor = new ParticleSystem.MinMaxGradient(new Color(0.78f, 0.86f, 0.95f, 0.26f), new Color(0.92f, 0.96f, 1f, 0.48f));
+                npsr.velocityScale = 0.018f;
+                npsr.lengthScale = 1f;
+                npsr.minParticleSize = 0.0008f;
+            }
 
             // Ground impact crown droplet bursts
             var sGo = new GameObject("RainSplashBursts_Runtime");
@@ -805,7 +830,7 @@ namespace LR2.World
             sm.simulationSpace = ParticleSystemSimulationSpace.World;
             sm.startLifetime = new ParticleSystem.MinMaxCurve(0.14f, 0.24f);
             sm.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.4f);
-            sm.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.065f);
+            sm.startSize = s_newLook ? new ParticleSystem.MinMaxCurve(0.012f, 0.028f) : new ParticleSystem.MinMaxCurve(0.03f, 0.065f);   // B306: a crown of small drops, not blobs
             sm.gravityModifier = 2.4f;
             var sem = _splashBurstPS.emission; sem.enabled = false;
             var scol = _splashBurstPS.colorOverLifetime;
@@ -941,7 +966,8 @@ namespace LR2.World
             }
             else if (Wetness > 0f)
             {
-                Wetness = Mathf.MoveTowards(Wetness, 0f, 0.018f * Time.deltaTime);
+                // B306: a wet map stays wet for minutes after the rain (was dry within 55 s)
+                Wetness = Mathf.MoveTowards(Wetness, 0f, (s_newLook ? 0.0045f : 0.018f) * Time.deltaTime);
             }
 
             if (Mathf.Abs(Wetness - _appliedWetness) >= 0.02f)
@@ -956,6 +982,9 @@ namespace LR2.World
             _wetTargetsCollected = true;
             RestoreWetSurfaces();
             var matToClone = new System.Collections.Generic.Dictionary<Material, Material>(64);
+            // B306: which materials the wet look does not reach (shaders without "Lit" in the name), said once in the log
+            var other = new System.Collections.Generic.HashSet<Material>();
+            var otherShaders = new System.Collections.Generic.Dictionary<string, int>();
 
             foreach (var r in FindObjectsByType<Renderer>())
             {
@@ -972,7 +1001,7 @@ namespace LR2.World
                     var m = origMats[i];
                     if (m == null || m.shader == null) continue;
                     string sName = m.shader.name;
-                    if (!sName.Contains("Lit")) continue;
+                    if (!sName.Contains("Lit")) { if (other.Add(m)) { otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
                     if (m == _runtimeRainMat || m == _runtimeSplashMat || m == _runtimeRippleMat) continue;
 
                     if (!matToClone.TryGetValue(m, out var clone))
@@ -1019,6 +1048,14 @@ namespace LR2.World
                     _swappedRenderers.Add((r, origMats));
                     r.sharedMaterials = clonedMats;
                 }
+            }
+
+            {
+                var names = new System.Collections.Generic.List<string>();
+                foreach (var kv in otherShaders) names.Add($"{kv.Value}x {kv.Key}");
+                names.Sort((x, y) => int.Parse(y.Substring(0, y.IndexOf('x'))).CompareTo(int.Parse(x.Substring(0, x.IndexOf('x')))));
+                if (names.Count > 12) names.RemoveRange(12, names.Count - 12);
+                Debug.Log($"[LR2] Wet surfaces: {_swappedRenderers.Count} renderers, {_wetMats.Count} materials get wet; {other.Count} materials do not ({string.Join(", ", names)})");
             }
 
 #if !UNITY_EDITOR
@@ -1112,6 +1149,7 @@ namespace LR2.World
         private void OnGUI()
         {
             if (Application.isBatchMode || EffectiveRain < 0.25f || _dropletTex == null) return;
+            if (LR2LensRain.Active) return;     // B306: real drops on the lens replace these flat ones
             var cam = ActiveViewCamera();
             if (cam == null) return;
             // Subtle peripheral visor droplets only when outdoors under open rain

@@ -295,7 +295,9 @@ namespace LR2.EditorTools
                 case RsMap.Saltworks: SaltworksLamps(); break;
                 case RsMap.Deadsector: DeadsectorLamps(root); break;
             }
-            Debug.Log($"[LR2] Practicals {map}: {inside} pipe meshes got inner faces, {_lampCount} lamps");
+            int placed = _lampCount;
+            ExtraLamps(root, 14);   // B304: was 6
+            Debug.Log($"[LR2] Practicals {map}: {inside} pipe meshes got inner faces, {_lampCount} lamps ({placed} placed by hand, {_lampCount - placed} by B295)");
         }
 
         /// <summary>Takes away what an earlier run of <see cref="BuildPracticals"/> left, so that a second run does not double it.</summary>
@@ -366,6 +368,142 @@ namespace LR2.EditorTools
                 UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, path);
             }
             AssetDatabase.SaveAssets();
+        }
+
+        // ---- B295: a few more lamps, placed by what the map is ----------------------------------------------------------------
+
+        /// <summary>
+        /// B295 (user 12-18: "add a few more lights to all scene. diagetic."): up to <paramref name="want"/> more lamps, each at
+        /// least 9 m from every lamp the map has and as near to the middle of the map as that allows (the first run took the
+        /// farthest places: the outer walls, and in Saltworks ledges 9 to 12 m up, where nobody fights). Under a ceiling: a bulb in a cage on a cord. Under the open sky: a sodium lamp
+        /// on a wall. The places come from the floor mesh of the bots and from rays, in a fixed order, so the same map gets the same
+        /// lamps on every run. None throws a shadow (cost), all can be shot out like the others.
+        /// </summary>
+        private static void ExtraLamps(Transform root, int want)
+        {
+            int mask = LR2Layers.ToMask(LR2Layers.Default, LR2Layers.Obstacle);
+            const QueryTriggerInteraction no = QueryTriggerInteraction.Ignore;
+            var floor = new List<Vector3>(UnityEngine.AI.NavMesh.CalculateTriangulation().vertices);
+            bool fromMesh = floor.Count > 0;
+            if (!fromMesh)
+            {
+                // no floor mesh loaded: a grid of rays from above
+                var b = new Bounds(root.position, Vector3.zero);
+                foreach (var c in root.GetComponentsInChildren<Collider>())
+                    if (!c.isTrigger) b.Encapsulate(c.bounds);
+                for (float x = Mathf.Ceil(b.min.x); x <= b.max.x; x += 2.5f)
+                    for (float z = Mathf.Ceil(b.min.z); z <= b.max.z; z += 2.5f)
+                        if (Physics.Raycast(new Vector3(x, b.max.y + 1f, z), Vector3.down, out var g, b.size.y + 2f, mask, no) && g.normal.y > 0.8f)
+                            floor.Add(g.point);
+            }
+            floor.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z != b.z ? a.z.CompareTo(b.z) : a.y.CompareTo(b.y));
+            // Only floor a soldier can reach. The floor mesh also has pieces outside the outer walls: in hud19 three lamps of
+            // Proving Grounds hung on the outside of its wall, where nobody ever sees them. The test: a walk from the place to the
+            // middle of the map exists.
+            if (fromMesh)
+            {
+                // hud21: the nav point nearest the mean of the floor lay on a small island in Deadsector and Saltworks (2552 of 2561
+                // and 8330 of 8377 places "unreachable"), and those maps got no lamps. Now the hub is the one of twelve spread
+                // places from which most of a sample of the floor can be walked to: the big floor the soldiers fight on.
+                var path = new UnityEngine.AI.NavMeshPath();
+                int step = Mathf.Max(1, floor.Count / 160);
+                Vector3 hub = Vector3.zero;
+                int bestReach = -1;
+                for (int c = 0; c < 12; c++)
+                {
+                    Vector3 cand = floor[(int)((c + 0.5f) / 12f * floor.Count) % floor.Count];
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(cand, out var hit, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                    int reach = 0;
+                    for (int i = 0; i < floor.Count; i += step)
+                        if (UnityEngine.AI.NavMesh.CalculatePath(floor[i], hit.position, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete) reach++;
+                    if (reach > bestReach) { bestReach = reach; hub = hit.position; }
+                }
+                if (bestReach > 0)
+                {
+                    int before = floor.Count;
+                    floor.RemoveAll(p => !UnityEngine.AI.NavMesh.CalculatePath(p, hub, UnityEngine.AI.NavMesh.AllAreas, path) || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete);
+                    Debug.Log($"[LR2] B295: {before - floor.Count} of {before} floor places cannot be walked to from the main floor and are left out");
+                    if (floor.Count < 20) { Debug.LogWarning("[LR2] B295: too little walkable floor, no extra lamps"); return; }
+                }
+            }
+
+            var spots = new List<(Vector3 at, float yaw, bool cage)>();
+            foreach (var p in floor)
+            {
+                bool roof = Physics.Raycast(p + Vector3.up * 0.3f, Vector3.up, out var top, 14f, mask, no);
+                if (roof)
+                {
+                    float room = top.distance + 0.3f;
+                    if (room < 2.8f || room > 7f || top.normal.y > -0.8f) continue;
+                    if (Physics.CheckSphere(p + Vector3.up * 1.7f, 1.1f, mask, no)) continue;          // not beside a wall or a shelf
+                    spots.Add((new Vector3(p.x, Mathf.Max(p.y + 2.3f, top.point.y - 1.1f), p.z), 0f, true));
+                    continue;
+                }
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward;
+                    if (!Physics.Raycast(p + Vector3.up, dir, out var low, 3.5f, mask, no) || low.distance < 0.7f || Mathf.Abs(low.normal.y) > 0.15f) continue;
+                    float h = 3.3f;
+                    if (!Physics.Raycast(p + Vector3.up * h, dir, out var high, 4f, mask, no))
+                    {
+                        h = 2.6f;
+                        if (!Physics.Raycast(p + Vector3.up * h, dir, out high, 4f, mask, no)) continue;
+                    }
+                    if (Mathf.Abs(high.distance - low.distance) > 0.2f || Vector3.Dot(high.normal, low.normal) < 0.97f) continue;
+                    Vector3 n = new Vector3(high.normal.x, 0f, high.normal.z).normalized, side = Vector3.Cross(Vector3.up, n);
+                    // the wall goes on to both sides and above the lamp, and nothing stands where the lamp will be
+                    bool flat = true;
+                    foreach (var off in new[] { side * 0.3f, side * -0.3f, Vector3.up * 0.25f })
+                        if (!Physics.Raycast(high.point + n * 0.4f + off, -n, out var w, 0.5f, mask, no) || Mathf.Abs(w.distance - 0.4f) > 0.04f) { flat = false; break; }
+                    if (!flat || Physics.CheckBox(high.point + n * 0.22f, new Vector3(0.2f, 0.16f, 0.15f), Quaternion.LookRotation(n), mask, no)) continue;
+                    spots.Add((high.point, Mathf.Atan2(n.x, n.z) * Mathf.Rad2Deg, false));
+                    break;
+                }
+            }
+
+            var lit = new List<Vector3>();
+            foreach (var l in root.GetComponentsInChildren<Light>(true))
+                if (l.type != LightType.Directional) lit.Add(l.transform.position);
+            // B304 (user 12-18: "maybe a lot more broken flickering lights"): two of every three extra lamps are worn
+            var faults = new[] { LampFault.Stutter, LampFault.Buzz, LampFault.Steady, LampFault.Dying, LampFault.Stutter, LampFault.Steady, LampFault.Buzz, LampFault.Dying, LampFault.Steady };
+            // the middle of the floor the soldiers walk on, and its usual height
+            Vector3 mid = Vector3.zero;
+            var heights = new List<float>(floor.Count);
+            foreach (var p in floor) { mid += p; heights.Add(p.y); }
+            if (floor.Count > 0) mid /= floor.Count;
+            heights.Sort();
+            // the low fifth of the floor: where the buildings stand (Saltworks has much floor on the slopes around it, and with the
+            // middle height two lamps went 10 m up)
+            float ground = heights.Count > 0 ? heights[heights.Count / 5] : 0f;
+            int made = 0, cages = 0, walls = 0, cageMost = want / 2;
+            while (made < want)
+            {
+                int best = -1;
+                float top = float.MinValue;
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    if (spots[i].cage && cages >= cageMost) continue;
+                    Vector3 at = spots[i].at;
+                    if (at.y - ground > 7.3f) continue;           // floor at most 4 m over the low ground: not on a ledge high over the map
+                    float d = float.MaxValue;
+                    foreach (var q in lit)
+                    {
+                        d = Mathf.Min(d, Vector3.Distance(q, at));
+                        if (d <= 7f) break;                        // not within 7 m of a lamp that is there
+                    }
+                    if (d <= 7f) continue;
+                    float score = Mathf.Min(d, 20f) - 0.6f * new Vector2(at.x - mid.x, at.z - mid.z).magnitude;
+                    if (score > top) { top = score; best = i; }
+                }
+                if (best < 0) break;
+                var s = spots[best];
+                if (s.cage) { Cage(s.at, faults[made % faults.Length], 2900f, 6000f, 11f, false, 2.2f); cages++; }
+                else { WallLamp(s.at, s.yaw, faults[made % faults.Length], 2400f, 9000f, 14f); walls++; }
+                lit.Add(s.at);
+                spots.RemoveAt(best);
+                made++;
+            }
+            Debug.Log($"[LR2] B295 extra lamps: {made} of {want} ({cages} cage lamps, {walls} wall lamps), from {spots.Count + made} places, floor from {(fromMesh ? "the bots' floor mesh" : "a grid of rays")}");
         }
 
         private static void FoundryLamps()

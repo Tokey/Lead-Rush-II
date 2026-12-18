@@ -46,10 +46,14 @@ namespace LR2.UI
         public float shotKickLow = 0.22f;
         [Tooltip("Magazine fraction at or below which the low-ammo warning pops (the HUD uses 0.3 for its colour change).")]
         public float lowMagFraction = 0.3f;
-        [Tooltip("Seconds the digits take to count up after a reload.")]
-        public float rollSeconds = 0.18f;
-        [Tooltip("Smallest magazine gain that counts as a reload (a single shotgun shell only kicks).")]
-        public int rollMinGain = 3;
+        [Tooltip("B271: pixels per second the magazine number is thrown up by a round of a gun with the punch of a carbine (0.3); heavier guns throw it further.")]
+        public float shotLiftPxPerSec = 220f;
+        [Tooltip("B271: pixels per second the number is thrown sideways, towards where the spray leans.")]
+        public float shotLeanPxPerSec = 110f;
+        [Tooltip("B271: brightness of what is left in the gun while the magazine is out.")]
+        public float magOutAlpha = 0.35f;
+        [Tooltip("B271: seconds the old number takes to drop away when the magazine comes out.")]
+        public float magOutFade = 0.09f;
         public float weaponNameSlidePx = 48f;
         public float dryShakePxPerSec = 200f;
 
@@ -323,9 +327,12 @@ namespace LR2.UI
 
         private int _lastMag = -1, _lastReserve = -1, _lastMode = -1;
         private float _lastShotAt = -10f, _lastDryAt = -10f;
-        private bool _rolling;
-        private float _rollStart;
-        private int _rollFrom, _rollTo;
+        // B271: the reload as the numbers show it
+        private enum Stage { None, Started, Out, In }
+        private Stage _stage;
+        private float _outAt;
+        private int _chamber, _after, _reserveAfter;
+        private bool _bolted, _seated, _faded;
 
         private bool _hasYaw;
         private float _lastYaw, _turnRate, _mapTarget;
@@ -476,7 +483,7 @@ namespace LR2.UI
             UnhookGun();
             _gun = g;
             _lastMag = _lastReserve = _lastMode = -1;
-            _rolling = false;
+            EndReloadShow(false);
             if (g != null)
             {
                 g.Fired += OnFired;
@@ -508,9 +515,14 @@ namespace LR2.UI
             float now = Time.unscaledTime;
             bool low = _gun != null && _gun.AmmoInMagazine <= Mathf.Max(1, Mathf.CeilToInt(_gun.MagazineSize * lowMagFraction));
             float kick = low ? shotKickLow : shotKick;
-            if (now - _lastShotAt < 0.06f) kick *= 0.6f; // fast full-auto: smaller kicks, so the digits stay readable
+            float fast = now - _lastShotAt < 0.06f ? 0.6f : 1f; // fast full-auto: smaller kicks, so the digits stay readable
             _lastShotAt = now;
-            _mag.Pop(kick * _amp);
+            // B271: the round throws the number the way it throws the gun: by its own punch (a carbine about 0.3, the SVD 1.55,
+            // each round a little different, B265) and towards the side the spray leans
+            float punch = _gun != null ? Mathf.Sqrt(Mathf.Clamp(_gun.ShotPunch / 0.3f, 0.5f, 4f)) : 1f;
+            _mag.Pop(kick * fast * Mathf.Lerp(1f, punch, 0.6f) * _amp);
+            _mag.offY.v += shotLiftPxPerSec * punch * fast * _amp;
+            if (_gun != null) _mag.offX.v += shotLeanPxPerSec * _gun.ShotLean * fast * _amp;
         }
 
         private void OnDryFired()
@@ -528,6 +540,101 @@ namespace LR2.UI
             if (!ammoMotion || _amp <= 0f) return;
             _reloadBar.Pop(-0.3f * _amp);
             _prompt.Pop(0.15f * _amp);
+            // B271: the number dips as the gun tips for the reload
+            EndReloadShow(false);
+            _stage = Stage.Started;
+            _mag.offY.v -= 260f * _amp;
+        }
+
+        /// <summary>
+        /// B271 (user 12-16: "after reload dont make the bullet number count up ... make it look like an reload anim in the numbers too"):
+        /// the number follows the hands on the reload cues the sounds use. Magazine out: the old count drops away and what is left in the gun
+        /// (the round in the chamber) stays, dim. Magazine in: the new count comes up from below and seats. Bolt: a short punch.
+        /// The HUD wrote the real numbers earlier in this frame; this overwrites them while the reload runs.
+        /// </summary>
+        private void ShowReload(float now)
+        {
+            var g = _gun;
+            if (g == null || _hud.magText == null) return;
+            if (!g.IsReloading)
+            {
+                if (_stage != Stage.None) EndReloadShow(true);
+                return;
+            }
+            if (_stage == Stage.None) { _stage = Stage.Started; _mag.offY.v -= 260f * _amp; }
+            float t = g.ReloadProgress;
+            if (_stage == Stage.Started && t >= g.ReloadMagOutAt)
+            {
+                _stage = Stage.Out;
+                _outAt = now;
+                _faded = false;
+                _chamber = g.RoundsInChamber;
+                _mag.offY.v -= 520f * _amp;      // drops with the magazine
+                _mag.Pop(-0.14f * _amp);
+            }
+            if (_stage == Stage.Out && t >= g.ReloadMagInAt)
+            {
+                _stage = Stage.In;
+                _after = g.RoundsAfterReload;
+                _reserveAfter = Mathf.Max(0, g.ReserveAmmo - (_after - g.AmmoInMagazine));
+                _seated = true;
+                _mag.offY.x = -14f * _amp;       // comes up from below ...
+                _mag.offY.v = 0f;
+                _mag.Pop(0.2f * _amp);           // ... and seats with one small overshoot
+                _reserve.Pop(-0.16f * _amp);     // the rounds leave the reserve
+                // a full magazine is no longer low: white now (the HUD sets its colour again when the real count changes)
+                if (_after > Mathf.CeilToInt(g.MagazineSize * lowMagFraction)) _hud.magText.color = Color.white;
+            }
+            if (!_bolted && _stage == Stage.In && t >= g.ReloadBoltAt)
+            {
+                _bolted = true;
+                _mag.Pop(0.12f * _amp);
+                _mag.flip.x = -0.22f * _amp;
+            }
+
+            var cr = _hud.magText.canvasRenderer;
+            if (_stage == Stage.Out)
+            {
+                float k = Mathf.Clamp01((now - _outAt) / Mathf.Max(0.02f, magOutFade));
+                if (k < 1f) cr.SetAlpha(1f - k);                       // the old number, falling away
+                else
+                {
+                    if (!_faded) { _faded = true; _mag.offY.x = -6f * _amp; _mag.offY.v = 0f; }
+                    _hud.magText.text = Digits(_chamber);              // what is left in the gun
+                    cr.SetAlpha(magOutAlpha);
+                }
+            }
+            else if (_stage == Stage.In)
+            {
+                cr.SetAlpha(1f);
+                _hud.magText.text = Digits(_after);
+                if (_hud.reserveText != null) _hud.reserveText.text = Digits(_reserveAfter);
+            }
+        }
+
+        /// <summary>Ends the reload display. <paramref name="settle"/>: the reload ended (finished or cut short) and the real numbers come back with a motion.</summary>
+        private void EndReloadShow(bool settle)
+        {
+            var was = _stage;
+            _stage = Stage.None;
+            _bolted = _faded = _seated = false;
+            if (_hud == null) return;
+            if (_hud.magText != null) _hud.magText.canvasRenderer.SetAlpha(1f);
+            if (was == Stage.In || was == Stage.Out)
+            {
+                // the HUD writes the reserve and the colour only when they change: put back the real numbers and their colour, in
+                // case the reload was cut short after the new count was shown (weapon switch, death)
+                if (_hud.reserveText != null && _gun != null) _hud.reserveText.text = Digits(_gun.ReserveAmmo);
+                if (_gun != null && _hud.magText != null) _hud.magText.text = Digits(_gun.AmmoInMagazine);
+                _hud.RedrawAmmo();
+            }
+            if (settle && was == Stage.Out && _amp > 0f)
+            {
+                // cut short before the magazine was in: the old number rises back
+                _mag.offY.x = -8f * _amp;
+                _mag.offY.v = 0f;
+                _mag.Pop(0.08f * _amp);
+            }
         }
 
         private void OnJumped()
@@ -670,11 +777,11 @@ namespace LR2.UI
             if (_flag.rt == null && !_flagSearched) FindFlagHud();
 
             if (ammoMotion) SampleAmmo(now);
+            if (ammoMotion) ShowReload(now);
             if (barMotion) SampleBars(dt, now);
             SampleObjective();
             SampleTurn(dt);
             StepAndApply(dt);
-            if (_rolling) ApplyRoll(now);
         }
 
         private void SampleAmmo(float now)
@@ -682,22 +789,17 @@ namespace LR2.UI
             if (_gun == null || _soldier == null || _soldier.IsDead)
             {
                 _lastMag = _lastReserve = _lastMode = -1;
-                _rolling = false;
+                if (_stage != Stage.None) EndReloadShow(false);
                 return;
             }
             int mag = _gun.AmmoInMagazine, reserve = _gun.ReserveAmmo, mode = (int)_gun.FireMode;
             if (_lastMag >= 0 && mag != _lastMag)
             {
-                if (mag - _lastMag >= rollMinGain)
+                if (mag > _lastMag)
                 {
-                    _rolling = true;
-                    _rollStart = now;
-                    _rollFrom = _lastMag;
-                    _rollTo = mag;
-                }
-                else if (mag > _lastMag)
-                {
-                    _mag.Pop(shotKick * _amp);
+                    // B271: no counting up. A reload has already seated its number; anything else (a shell, a pickup) gets a small punch.
+                    if (_seated) _seated = false;
+                    else _mag.Pop(shotKick * _amp);
                 }
                 else
                 {
@@ -713,20 +815,6 @@ namespace LR2.UI
             _lastMag = mag;
             _lastReserve = reserve;
             _lastMode = mode;
-        }
-
-        /// <summary>Counts the magazine digits up after a reload. The HUD wrote the real number earlier in this frame; this overwrites it until the count ends.</summary>
-        private void ApplyRoll(float now)
-        {
-            float t = (now - _rollStart) / Mathf.Max(0.05f, rollSeconds);
-            if (t >= 1f || _hud.magText == null)
-            {
-                _rolling = false;
-                _mag.Pop(shotKick * _amp); // lands with a small kick
-                return;
-            }
-            float e = 1f - (1f - t) * (1f - t);
-            _hud.magText.text = Digits(Mathf.RoundToInt(Mathf.Lerp(_rollFrom, _rollTo, e)));
         }
 
         private Combatant _barOwner;
@@ -851,7 +939,7 @@ namespace LR2.UI
         private void ReleaseAll()
         {
             _released = true;
-            _rolling = false;
+            EndReloadShow(false);
             _compassLag = default;
             _mapTarget = 0f;
             for (int i = 0; i < _fixed.Length; i++) if (_fixed[i] != null) _fixed[i].Release();

@@ -110,6 +110,19 @@ namespace LR2.World
             var t = _drawer.view.transform;
             Vector3 a = t.eulerAngles;
             _list.AppendLine(FormattableString.Invariant($"{name}\t{t.position.x:0.00},{t.position.y:0.00},{t.position.z:0.00}\t{a.y:0.0}\t{(a.x > 180f ? a.x - 360f : a.x):0.0}\t{_drawer.light:0.000}"));
+            if (LR2RunFlags.HasFlag("-lr2StreakAB") && LR2.FX.LR2LensStreak.Enabled)
+            {
+                // B278: the same moment again without the lens streak (time stands still in between), so that only the streak differs
+                float scale = Time.timeScale;
+                Time.timeScale = 0f;
+                LR2.FX.LR2LensStreak.Apply(false);
+                yield return null;
+                _drawer.path = Path.Combine(_folder, name + "_nostreak.png");
+                yield return null;
+                while (_drawer.path != null) yield return null;
+                LR2.FX.LR2LensStreak.Apply(true);
+                Time.timeScale = scale;
+            }
         }
 
         // ---- the menu ------------------------------------------------------------------------------------------------------------------
@@ -204,6 +217,33 @@ namespace LR2.World
                 }
             }
 
+            // B295: the six lamps the map got last (their numbers are the highest), each from where it is seen best
+            if (Wanted("newlamp"))
+            {
+                var floorAt = NavMesh.CalculateTriangulation().vertices;
+                var lamps = UnityEngine.Object.FindObjectsByType<LR2Lamp>().OrderByDescending(l => { string n = l.name; int u = n.LastIndexOf('_'); return u >= 0 && int.TryParse(n.Substring(u + 1), out int v) ? v : -1; }).Take(6).ToArray();
+                int shown = 0;
+                foreach (var lamp in lamps)
+                {
+                    var light = lamp.GetComponentInChildren<Light>(true);
+                    Vector3 p = light != null ? light.transform.position : lamp.transform.position, best = default;
+                    float score = float.MaxValue;
+                    foreach (var v in floorAt)
+                    {
+                        float d = Vector3.Distance(v + Vector3.up * 1.65f, p);
+                        if (d < 4f || d > 10f) continue;
+                        float off = Mathf.Abs(d - 6f);
+                        if (off >= score || Physics.Linecast(v + Vector3.up * 1.65f, p - (p - v).normalized * 0.5f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        score = off; best = v;
+                    }
+                    Debug.Log($"[LR2] PAIR SHOTS newlamp {lamp.name} at {p}, seen {(score < float.MaxValue)}");
+                    if (score == float.MaxValue) continue;
+                    Vector3 to = p - (best + Vector3.up * 1.65f);
+                    At(best + Vector3.up * 0.05f, Quaternion.LookRotation(new Vector3(to.x, 0f, to.z)).eulerAngles.y + 10f, Mathf.Clamp(-Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg + 12f, -50f, 30f));
+                    yield return Shot($"newlamp_{shown++}", 2.5f);
+                }
+            }
+
             // 3. the widest view: along it, into the sun, away from it, to the ground and to the sky
             Light sun = RenderSettings.sun;
             if (sun == null) foreach (var l in UnityEngine.Object.FindObjectsByType<Light>()) if (l.type == LightType.Directional && (sun == null || l.intensity > sun.intensity)) sun = l;
@@ -223,6 +263,35 @@ namespace LR2.World
                 yield return Shot("outside_sky", 2.5f);
             }
 
+            // 3a. B290: the rolling shutter of the body camera (-lr2Skew switches it on in a run like this one, -lr2SkewSize draws
+            // it larger). A picture standing still, then pictures in a turn to the right, to the left and in a fast one, then one
+            // in a shake. Upright edges must lean with their top the way of the turn; the middle of the picture must not move.
+            if (Wanted("skew"))
+            {
+                At(outside, outsideYaw);
+                yield return Shot("skew_still", 1.5f);
+                float[] rates = { 180f, -180f, 420f };
+                for (int i = 0; i < rates.Length; i++)
+                {
+                    At(outside, outsideYaw - rates[i] * 0.25f);
+                    yield return Frames(20);
+                    look(rates[i]);
+                    yield return Frames(15);            // a quarter of a second into the turn: the view is where "skew_still" was
+                    yield return Shot($"skew_turn_{i}", 0f);
+                    Vector3 s = LR2.FX.LR2ShutterSkew.Last;
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS skew in a turn of {rates[i]:0} degrees a second: lean {s.x:0.00}, squash {s.y:0.00}, bend {s.z:0.00} degrees between the top and the bottom row (effect {(LR2.FX.LR2ShutterSkew.Enabled ? "on" : "off")})"));
+                    look(0f);
+                    yield return Frames(30);
+                }
+                At(outside, outsideYaw);
+                yield return Frames(30);
+                LR2.Characters.CameraShake.AddRumble(1f);
+                yield return Shot("skew_shake", 0.1f);
+                Vector3 b = LR2.FX.LR2ShutterSkew.Last;
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS skew in a shake: lean {b.x:0.00}, squash {b.y:0.00}, bend {b.z:0.00} degrees"));
+                yield return Frames(120);
+            }
+
             // 4. the gun: every sight, fire, a hot barrel
             var gun = player.ActiveFirearm;
             if (Wanted("sights") && gun != null)
@@ -234,9 +303,55 @@ namespace LR2.World
                     gun.SetConfiguredScopeChoice(s);
                     steer(default, false, true, false);
                     yield return Shot("sight_" + LR2Session.ScopeNames[s].Replace(" ", "").ToLowerInvariant(), 1.8f);
+                    Debug.Log($"[LR2] PAIR SHOTS sight {LR2Session.ScopeNames[s]} raised: sight mirrors {LR2.Weapons.LR2SightMirror.Count}, eye to the nearest {LR2.Weapons.LR2SightMirror.Nearest:F3} m");
+                    // B297: the same sight at the hip, the view turned so that the sky is mirrored in the pane
+                    steer(default, false, false, false);
+                    At(outside, outsideYaw, -14f);
+                    yield return Shot("sighthip_" + LR2Session.ScopeNames[s].Replace(" ", "").ToLowerInvariant(), 1.2f);
+                    Debug.Log($"[LR2] PAIR SHOTS sight {LR2Session.ScopeNames[s]} at the hip: eye to the nearest mirror {LR2.Weapons.LR2SightMirror.Nearest:F3} m");
                 }
                 steer(default, false, false, false);
                 gun.SetConfiguredScopeChoice(1);
+            }
+            // B296: a grenade blast and a fuel blast 9 m ahead, each at six moments
+            if (Wanted("blast"))
+            {
+                At(outside, outsideYaw + 13f, 2f);   // the view turned aside: at the hip the gun hides what is straight ahead
+                yield return Frames(40);
+                Vector3 ahead = outside + Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward * 9f;
+                if (Physics.Raycast(ahead + Vector3.up * 3f, Vector3.down, out RaycastHit floor, 8f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) ahead = floor.point;
+                float[] waits = { 0f, 0.03f, 0.1f, 0.3f, 0.8f, 2f };
+                for (int kind = 0; kind < 2; kind++)
+                {
+                    bool made = kind == 0 ? LR2.FX.LR2Blast.Frag(ahead) : LR2.FX.LR2Blast.Fuel(ahead, 1f);
+                    if (kind == 0) LR2.FX.ExplosionFlash.Spawn(ahead + Vector3.up * 0.6f, new Color(1f, 0.84f, 0.62f), 900000f, 42f, 0.16f);
+                    else LR2.FX.ExplosionFlash.Spawn(ahead + Vector3.up * 0.6f, new Color(1f, 0.62f, 0.32f), 90000f, 9f, 0.7f);
+                    for (int i = 0; i < waits.Length; i++) yield return Shot((kind == 0 ? "blast_frag_" : "blast_fuel_") + i, waits[i]);
+                    Debug.Log($"[LR2] PAIR SHOTS blast {(kind == 0 ? "frag" : "fuel")}: made {made}, particles in the air {LR2.FX.LR2Blast.Alive}");
+                    yield return Frames(300);
+                }
+            }
+            // B294: the glass of the three magnifying scopes at the hip (the lit glass and what it mirrors), and one of them half raised
+            if (Wanted("glass") && gun != null)
+            {
+                for (int s = 3; s < LR2Session.ScopeNames.Length; s++)
+                {
+                    At(outside, outsideYaw);
+                    gun.SetConfiguredScopeChoice(s);
+                    steer(default, false, false, false);
+                    yield return Shot("glass_hip_" + (s - 3), 1.2f);
+                    if (s != 3) continue;
+                    // the same sight looked down on, as when the gun hangs low: the glass faces the sky
+                    At(outside, outsideYaw, 30f);
+                    yield return Shot("glass_hip_down", 0.6f);
+                    At(outside, outsideYaw);
+                    steer(default, false, true, false);
+                    yield return Shot("glass_raising", 0.1f);
+                    yield return Shot("glass_ads", 1.5f);
+                }
+                steer(default, false, false, false);
+                gun.SetConfiguredScopeChoice(1);
+                yield return Frames(30);
             }
             if (Wanted("fire") && gun != null)
             {
@@ -248,16 +363,40 @@ namespace LR2.World
                 // -lr2PairBurst 90 (B280/B287): that many frames in a row at 60 per second of game time, standing still and then firing,
                 // to judge how the smoke moves and whether cloth flickers (a still picture shows neither)
                 int burst = Mathf.Clamp((int)LR2RunFlags.Number("-lr2PairBurst", 0f), 0, 600);
+                // -lr2PairAim (hud24): the same from behind the sight, where the player lost the tracers
+                bool aimFire = LR2RunFlags.HasFlag("-lr2PairAim");
+                if (aimFire) { steer(default, false, true, false); yield return Frames(40); }
                 for (int i = 0; i < burst / 3; i++) yield return Shot($"idle_{i:000}", 0f);
-                steer(default, true, false, false);
+                steer(default, true, aimFire, false);
                 yield return Frames(24);
-                for (int i = 0; i < 4; i++) yield return Shot($"fire_{i}", i * 2 * Step);
+                for (int i = 0; i < 4; i++)
+                {
+                    yield return Shot($"fire_{i}", i * 2 * Step);
+                    Debug.Log($"[LR2] PAIR SHOTS fire_{i}: tracers {LR2.FX.LR2TracerFx.Describe()}; {gun.DescribeMuzzleFlash()}");
+                }
+                // -lr2PairLive (hud25, B308): the burst in real time and without pictures. Kinemation's recoil decides from the real
+                // time since the last round whether a round belongs to automatic fire; a picture run takes far longer than that
+                // for a frame, so there every round counts as a single shot and the automatic path is never taken.
+                bool live = LR2RunFlags.HasFlag("-lr2PairLive");
+                if (live) { Time.captureDeltaTime = 0f; Application.targetFrameRate = 120; yield return null; }
                 for (int i = 0; i < burst; i++)
                 {
-                    if (i == burst * 2 / 3) steer(default, false, false, false);   // the last third: the trigger let go, the smoke goes
-                    yield return Shot($"burst_{i:000}", 0f);
+                    if (i == burst * 2 / 3) steer(default, false, aimFire, false);   // the last third: the trigger let go, the smoke goes
+                    if (live) yield return null; else yield return Shot($"burst_{i:000}", 0f);
+                    // hud25 (B308, user 12-18: "The recoil of FAL and ak 74m is totally messed up. goes up gun breaks while held."):
+                    // the gun in front of the eye, frame by frame: place in the view (cm), how far the barrel points up and
+                    // aside of the view (degrees), its roll, the pitch of the view
+                    var eyeCam = player.ViewCamera != null ? player.ViewCamera.transform : null;
+                    if (eyeCam != null)
+                    {
+                        Vector3 at = eyeCam.InverseTransformPoint(gun.transform.position) * 100f;
+                        Vector3 fwd = eyeCam.InverseTransformDirection(gun.transform.forward), up = eyeCam.InverseTransformDirection(gun.transform.up);
+                        float viewPitch = Mathf.DeltaAngle(0f, eyeCam.eulerAngles.x);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR GUN {i:000} t {Time.time:0.000} rounds {gun.AmmoInMagazine} at {at.x:0.0} {at.y:0.0} {at.z:0.0} barrel up {Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg:0.00} aside {Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg:0.00} roll {Mathf.Atan2(up.x, up.y) * Mathf.Rad2Deg:0.00} view {-viewPitch:0.00} kick turn {Mathf.DeltaAngle(0f, gun.RecoilKickRotation.eulerAngles.x):0.00} {Mathf.DeltaAngle(0f, gun.RecoilKickRotation.eulerAngles.y):0.00} {Mathf.DeltaAngle(0f, gun.RecoilKickRotation.eulerAngles.z):0.00} place {gun.RecoilKickPlace.x * 100f:0.00} {gun.RecoilKickPlace.y * 100f:0.00} {gun.RecoilKickPlace.z * 100f:0.00}"));
+                    }
                 }
-                if (burst > 0) steer(default, true, false, false);
+                if (live) { Time.captureDeltaTime = Step; Application.targetFrameRate = -1; }
+                if (burst > 0) steer(default, true, aimFire, false);
                 var gunFx = gun.GetComponent<LR2.FX.LR2GunFx>();
                 var smoke = gunFx != null ? gunFx.Smoke : null;
                 Debug.Log(smoke != null ? $"[LR2] PAIR SHOTS smoke while firing: jets sent {smoke.JetsEmitted}, in the air {smoke.Alive}" : "[LR2] PAIR SHOTS smoke: none");
@@ -266,6 +405,201 @@ namespace LR2.World
                 yield return Shot("hot_barrel", 0.35f);
                 if (smoke != null) Debug.Log($"[LR2] PAIR SHOTS smoke off the hot barrel: threads sent {smoke.WispsEmitted}, in the air {smoke.Alive}");
                 yield return Frames(120);
+            }
+
+            // 4a. B270: aimed single shots 0.4 s apart (-lr2PairTaps, default 10), the barrel glow and the heat waves after each, then a
+            // picture of the barrel. With -lr2Weapon svd the barrel must glow from the eighth round on.
+            if (Wanted("heat") && gun != null)
+            {
+                At(outside, outsideYaw);
+                yield return Frames(60);
+                player.RefillAmmo();
+                var heatFx = gun.GetComponent<LR2.FX.LR2GunFx>();
+                int taps = Mathf.Clamp((int)LR2RunFlags.Number("-lr2PairTaps", 10f), 1, 40);
+                steer(default, false, true, false);
+                yield return Frames(30);
+                for (int i = 0; i < taps; i++)
+                {
+                    int before = gun.AmmoInMagazine;
+                    steer(default, true, true, false);
+                    yield return Frames(3);
+                    steer(default, false, true, false);
+                    yield return Frames(21);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR HEAT {gun.name} round {i + 1}: fired {before - gun.AmmoInMagazine}, glow {(heatFx != null ? heatFx.GlowLevel : -1f):0.000}, heat waves {(heatFx != null ? heatFx.HeatWaveLevel : -1f):0.000}"));
+                }
+                yield return Shot("heat_barrel", 0f);
+                steer(default, false, false, false);
+                yield return Shot("heat_barrel_hip", 0.4f);
+            }
+
+            // 4c. B298: the suppressor as an add-on. Bare and fitted: at the hip, in the sight and in the inspect pose (the gun held
+            // up sideways); then four pictures of fire with it. -lr2Weapon picks the gun (ak74, fal and svd get the built can).
+            if (Wanted("muzzle") && gun != null)
+            {
+                At(outside, outsideYaw);
+                yield return Frames(30);
+                for (int k = 0; k < 2; k++)
+                {
+                    bool on = k == 1;
+                    bool ok = gun.SetSuppressor(on);
+                    yield return Frames(20);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS muzzle {gun.name} {(on ? "suppressor" : "bare")}: done {ok}, fitted {gun.SuppressorFitted}, suppressed {gun.IsSuppressed}, of the pack {gun.HasPackSuppressor}, radius {gun.SuppressorRadius:0.000}, ahead {gun.SuppressorLength:0.000}, back {gun.SuppressorBack:0.000}, muzzle point {Vector3.Distance(gun.Muzzle.position, gun.BareMuzzlePosition):0.000} m ahead of the bare one"));
+                    string tag = on ? "sup" : "bare";
+                    steer(default, false, false, false);
+                    yield return Shot("muzzle_" + tag + "_hip", 0.6f);
+                    steer(default, false, true, false);
+                    yield return Shot("muzzle_" + tag + "_aim", 0.9f);
+                    steer(default, false, false, false);
+                    yield return Frames(40);
+                    player.SetAttachmentEditingForChecks(true);
+                    yield return Shot("muzzle_" + tag + "_inspect", 1.6f);
+                    player.SetAttachmentEditingForChecks(false);
+                    yield return Frames(70);
+                }
+                player.RefillAmmo();
+                steer(default, true, false, false);
+                for (int i = 0; i < 4; i++) yield return Shot("muzzle_sup_fire_" + i, 0f);
+                steer(default, false, false, false);
+                yield return Frames(30);
+            }
+
+            // 4b. B271: the ammo number through an empty and a tactical reload, frame by frame in the log (the HUD is not in these
+            // pictures). Needs -lr2HudMotion. Lines "[LR2] PAIR HUD <tag> <time> <text> <alpha> <y offset> <progress>".
+            if (Wanted("reload") && gun != null)
+            {
+                At(outside, outsideYaw);
+                yield return Frames(60);
+                player.RefillAmmo();
+                var hud = UnityEngine.Object.FindFirstObjectByType<LR2.UI.HUDController>();
+                var mag = hud != null ? hud.magText : null;
+                float baseY = mag != null ? mag.rectTransform.anchoredPosition.y : 0f;
+                string Line(string tag) => mag == null ? "no HUD" : FormattableString.Invariant(
+                    $"[LR2] PAIR HUD {tag} {Time.time:0.000} {mag.text} {mag.canvasRenderer.GetAlpha():0.00} {mag.rectTransform.anchoredPosition.y - baseY:0.0} {gun.ReloadProgress:0.000} {gun.AmmoInMagazine}/{gun.ReserveAmmo}");
+                for (int round = 0; round < 2; round++)
+                {
+                    // round 0: fire the magazine dry (empty reload); round 1: five rounds (tactical reload)
+                    steer(default, true, false, false);
+                    float stop = Time.time + 8f;
+                    int start = gun.AmmoInMagazine, shotFrames = 0;
+                    while (Time.time < stop && (round == 0 ? gun.AmmoInMagazine > 0 : start - gun.AmmoInMagazine < 5))
+                    {
+                        yield return new WaitForEndOfFrame();     // after the HUD's LateUpdate: what the screen shows
+                        if (shotFrames++ < 24) Debug.Log(Line("fire" + round));
+                    }
+                    steer(default, false, false, false);
+                    yield return Frames(30);
+                    player.RequestReload();
+                    float give = Time.time + 6f;
+                    int after = 0;
+                    while (Time.time < give && after < 40)
+                    {
+                        yield return new WaitForEndOfFrame();
+                        Debug.Log(Line((round == 0 ? "empty" : "tactical") + (gun.IsReloading ? "" : "-after")));
+                        if (!gun.IsReloading) after++;
+                    }
+                }
+                yield return Frames(30);
+            }
+
+            // 4c. B275: hits at mirrored spots of the own body, from the front and from the sides. Logs the largest turn of the view
+            // within 0.4 s: "[LR2] PAIR FLINCH <name> yaw <deg> pitch <deg>" (yaw > 0 is a turn to the right). Needs -lr2BodyMotion.
+            if (Wanted("flinch"))
+            {
+                At(outside, outsideYaw);
+                yield return Frames(90);
+                var health = player.GetComponent<Health>();
+                var view = player.ViewCamera != null ? player.ViewCamera.transform : null;
+                Debug.Log($"[LR2] PAIR FLINCH body {(player.Body != null ? "on" : "off")}");
+                Transform me = player.transform;
+                Vector3 fwd = me.forward, right = me.right, up = Vector3.up, foot = me.position;
+                var hits = new (string name, Vector3 at, Vector3 from, HitZone zone)[]
+                {
+                    ("left shoulder, from the front", foot + up * 1.42f - right * 0.2f, fwd, HitZone.UpperTorso),
+                    ("right shoulder, from the front", foot + up * 1.42f + right * 0.2f, fwd, HitZone.UpperTorso),
+                    ("chest, from the left", foot + up * 1.3f - right * 0.15f, -right, HitZone.UpperTorso),
+                    ("chest, from the right", foot + up * 1.3f + right * 0.15f, right, HitZone.UpperTorso),
+                    ("head, left side, from the front", foot + up * 1.68f - right * 0.08f, fwd, HitZone.Head),
+                    ("head, right side, from the front", foot + up * 1.68f + right * 0.08f, fwd, HitZone.Head),
+                };
+                foreach (var h in hits)
+                {
+                    At(outside, outsideYaw);
+                    yield return Frames(120);
+                    if (health == null || view == null) { Debug.Log("[LR2] PAIR FLINCH no health or view"); break; }
+                    // the same 24 frames without a hit first: what sway and breathing do on their own
+                    float baseYaw = 0f, basePitch = 0f;
+                    {
+                        float y0 = view.eulerAngles.y, p0 = view.eulerAngles.x;
+                        for (int f = 0; f < 24; f++)
+                        {
+                            yield return new WaitForEndOfFrame();
+                            baseYaw = Mathf.Max(baseYaw, Mathf.Abs(Mathf.DeltaAngle(y0, view.eulerAngles.y)));
+                            basePitch = Mathf.Max(basePitch, Mathf.Abs(Mathf.DeltaAngle(p0, view.eulerAngles.x)));
+                        }
+                    }
+                    var gunNow = player.ActiveFirearm != null ? player.ActiveFirearm.transform : null;
+                    float yaw0 = view.eulerAngles.y, pitch0 = view.eulerAngles.x, bestYaw = 0f, bestPitch = 0f, bestGun = 0f;
+                    Quaternion gun0 = gunNow != null ? Quaternion.Inverse(view.rotation) * gunNow.rotation : Quaternion.identity;
+                    // 28 is a rifle round to the body (k = 1 in LR2BodyMotion.Hit); healed after each, so the six hits never kill.
+                    // At() keeps the player invulnerable for the pictures; that shield is dropped for the hit, or nothing lands.
+                    _drawer.keep = null;
+                    health.CancelSpawnProtection();
+                    float before = health.Current + health.Armor;
+                    var info = new DamageInfo { amount = 28f, type = DamageType.Bullet, zone = h.zone, point = h.at, normal = h.from, direction = -h.from, force = 20f };
+                    health.ApplyDamage(ref info);
+                    float taken = before - health.Current - health.Armor;
+                    for (int f = 0; f < 24; f++)
+                    {
+                        yield return new WaitForEndOfFrame();
+                        float dy = Mathf.DeltaAngle(yaw0, view.eulerAngles.y), dp = -Mathf.DeltaAngle(pitch0, view.eulerAngles.x);
+                        if (Mathf.Abs(dy) > Mathf.Abs(bestYaw)) bestYaw = dy;
+                        if (Mathf.Abs(dp) > Mathf.Abs(bestPitch)) bestPitch = dp;
+                        if (gunNow != null) bestGun = Mathf.Max(bestGun, Quaternion.Angle(gun0, Quaternion.Inverse(view.rotation) * gunNow.rotation));
+                    }
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR FLINCH {h.name}: yaw {bestYaw:+0.00;-0.00} pitch {bestPitch:+0.00;-0.00} (still: yaw {baseYaw:0.00} pitch {basePitch:0.00}), gun against the view {bestGun:0.00} deg, health taken {taken:0}"));
+                    health.Heal(100f);
+                    player.RefillAmmo();
+                }
+                yield return Frames(30);
+            }
+
+            // 4d. B273: "[LR2] PAIR DROP <gun> <speed> m/s zero <m>: 25 m <cm>, 60 m <cm>, 100 m <cm>, 150 m <cm>" for every gun the
+            // game knows, and which tracer runs. Needs -lr2BulletDrop (and -lr2TracerV2) in a scripted run.
+            if (Wanted("drop"))
+            {
+                Debug.Log($"[LR2] PAIR DROP bullet drop {(BulletPath.Enabled ? "on" : "off")}, burning tracer {(LR2.FX.LR2TracerFx.Enabled ? "on" : "off")}");
+                foreach (var def in Resources.FindObjectsOfTypeAll<WeaponDefinition>().OrderBy(d => d.name))
+                {
+                    var path = BulletPath.For(def, false);
+                    if (path.Straight) { Debug.Log($"[LR2] PAIR DROP {def.name}: straight (speed {def.muzzleVelocity})"); continue; }
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR DROP {def.name} {path.Speed:0} m/s zero {def.zeroDistance:0}: 25 m {path.Rise(25f) * 100f:+0.0;-0.0} cm, 60 m {path.Rise(60f) * 100f:+0.0;-0.0} cm, 100 m {path.Rise(100f) * 100f:+0.0;-0.0} cm, 150 m {path.Rise(150f) * 100f:+0.0;-0.0} cm"));
+                }
+            }
+
+            // 4e. B274: the killcam's fast track against its old 60 per second pictures, while firing. Game time runs at 144 frames per
+            // second here (a fast screen), then back at the pictures' 60.
+            if (Wanted("track") && gun != null && KillcamDirector.Instance != null)
+            {
+                for (int round = 0; round < 2; round++)
+                {
+                    At(outside, outsideYaw);
+                    player.RefillAmmo();
+                    bool aim = round == 1;
+                    steer(default, false, aim, false);
+                    yield return Frames(90);
+                    Time.captureDeltaTime = 1f / 144f;
+                    float t0 = Time.time;
+                    steer(default, true, aim, false);
+                    float stop = Time.time + 1.2f;
+                    while (Time.time < stop) yield return null;
+                    steer(default, false, aim, false);
+                    stop = Time.time + 0.4f;
+                    while (Time.time < stop) yield return null;
+                    Debug.Log($"[LR2] PAIR TRACK {(aim ? "aim" : "hip")} {gun.name}: {KillcamDirector.Instance.DebugTrackReport(player, t0, Time.time)}");
+                    Time.captureDeltaTime = Step;
+                }
+                steer(default, false, false, false);
+                yield return Frames(30);
             }
 
             // 5. another soldier, three steps away
@@ -281,6 +615,35 @@ namespace LR2.World
                     yield return Shot("soldier", 2f);
                     Alone(null);
                 }
+            }
+
+            // B296: the fires of the map, each from about 5 m at three moments
+            if (Wanted("flame"))
+            {
+                var floorAt = NavMesh.CalculateTriangulation().vertices;
+                int shown = 0;
+                foreach (var fire in UnityEngine.Object.FindObjectsByType<FireHazard>().OrderBy(f => f.transform.position.x).ThenBy(f => f.transform.position.z))
+                {
+                    if (shown >= 2) break;
+                    Vector3 p = fire.transform.position + Vector3.up * 0.5f, best = default;
+                    float score = float.MaxValue;
+                    foreach (var v in floorAt)
+                    {
+                        float d = Vector3.Distance(v + Vector3.up * 1.65f, p);
+                        if (d < 4f || d > 8f) continue;
+                        float off = Mathf.Abs(d - 5f);
+                        if (off >= score || Physics.Linecast(v + Vector3.up * 1.65f, p - (p - v).normalized * 0.6f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        score = off; best = v;
+                    }
+                    if (score == float.MaxValue) continue;
+                    Vector3 to = p - (best + Vector3.up * 1.65f);
+                    At(best + Vector3.up * 0.05f, Quaternion.LookRotation(new Vector3(to.x, 0f, to.z)).eulerAngles.y + 13f, Mathf.Clamp(-Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg - 6f, -50f, 30f));
+                    yield return Shot($"flame_{shown}_a", 2.5f);
+                    yield return Shot($"flame_{shown}_b", 0.12f);
+                    yield return Shot($"flame_{shown}_c", 0.12f);
+                    shown++;
+                }
+                Debug.Log($"[LR2] PAIR SHOTS flame: fires shown {shown}");
             }
 
             // 6. an explosion
@@ -341,11 +704,12 @@ namespace LR2.World
                 var fwd = _player.transform.forward;
                 var info = new DamageInfo { amount = 9999f, type = DamageType.Bullet, point = _player.transform.position + Vector3.up * 1.3f, normal = fwd, direction = -fwd, force = 40f };
                 float took = _player.Health.ApplyDamage(ref info);
-                Debug.Log($"[LR2] PAIR SHOTS dying: damage {took:0}, dead {_player.IsDead}");
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS dying: damage {took:0}, dead {_player.IsDead}, death voice {LR2.Characters.PainVoice.OwnDeathVoiceSeconds:0.000} s"));
                 float[] at = { 0.05f, 0.25f, 0.3f, 0.3f, 0.5f, 0.8f };
                 for (int i = 0; i < at.Length; i++)
                 {
                     yield return Shot($"dying_{i}", at[i]);
+                    if (i == 3) LR2.UI.CombatPostFX.LogViewCheck();
                     Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS dying_{i}: fall {_player.DeathFall:0.00} vision {LR2.UI.CombatPostFX.DeathVision:0.00} eye height {_drawer.view.transform.position.y - _player.transform.position.y:0.00}"));
                 }
             }
@@ -359,6 +723,7 @@ namespace LR2.World
                 if (storm != null) storm.Quiet(6f);
                 yield return Frames(60);
                 yield return Shot("storm_view", 0f);
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS storm_view: rain {weather.EffectiveRain:0.00}, wet {weather.Wetness:0.00}, {LR2LensRain.Describe()}"));
                 if (storm != null)
                 {
                     // B281: a flash in the clouds and a bolt on the map, each held at its peak for the picture
@@ -378,6 +743,96 @@ namespace LR2.World
                     Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS storm: weight {weather.StormDeep:0.00}, cloud flashes {storm.CloudFlashes}, bolts {storm.Strikes}, place found {found}, bolt at {storm.LastStrikePoint.x:0.0},{storm.LastStrikePoint.y:0.0},{storm.LastStrikePoint.z:0.0}"));
                     yield return Frames(90);
                     storm.Quiet(6f);
+                    // B289: a strike on the ground about 30 m in front: flash, sparks, grit, and what its thunder does
+                    // 38 degrees right of the view and 12 m out: open floor, not hidden by the gun or the burning barrel
+                    Vector3 front = Quaternion.Euler(0f, view.transform.eulerAngles.y + 38f, 0f) * Vector3.forward;
+                    if (Physics.Raycast(view.transform.position + front * 12f + Vector3.up * 200f, Vector3.down, out RaycastHit ground, 400f,
+                            LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                    {
+                        storm.Quiet(8f);
+                        storm.Hold(0.25f);
+                        storm.StrikeAt(view, ground.point);
+                        // a bullet hole beside it: shows whether this floor takes decals at all
+                        Vector3 beside = ground.point + Vector3.Cross(Vector3.up, front).normalized * 1.5f;
+                        if (Physics.Raycast(beside + Vector3.up * 2f, Vector3.down, out RaycastHit floor, 6f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                        {
+                            LR2.FX.ImpactSystem.SpawnBulletImpact(floor.point, floor.normal, Vector3.down, LR2.Combat.SurfaceType.Concrete, false, null, true);
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS strike at {ground.point.y:0.00} m on {ground.collider.name}; test hole on {floor.collider.name} at {floor.point.y:0.00} m"));
+                        }
+                        yield return Frames(7);
+                        var shake = LR2.Characters.CameraShake.Instance;
+                        var rolls = new System.Text.StringBuilder();
+                        Vector3 aim0 = view.transform.forward;
+                        yield return Shot("strike_close_0", 0f);
+                        if (shake != null) rolls.Append(FormattableString.Invariant($" 0: {shake.RumbleRoll:0.00}"));
+                        yield return Shot("strike_close_1", 0.3f);
+                        if (shake != null) rolls.Append(FormattableString.Invariant($" 1: {shake.RumbleRoll:0.00}"));
+                        storm.Hold(0f);
+                        yield return Shot("strike_close_2", 0.6f);
+                        if (shake != null) rolls.Append(FormattableString.Invariant($" 2: {shake.RumbleRoll:0.00}"));
+                        yield return Shot("strike_close_3", 0.6f);
+                        if (shake != null) rolls.Append(FormattableString.Invariant($" 3: {shake.RumbleRoll:0.00}"));
+                        Debug.Log("[LR2] PAIR SHOTS strike marks at 1.5 s: " + storm.ScorchState);
+                        yield return Shot("strike_close_4", 2.5f);
+                        Debug.Log("[LR2] PAIR SHOTS strike marks at 4 s: " + storm.ScorchState);
+                        Vector3 aim1 = view.transform.forward;
+                        float aimMoved = 2f * Mathf.Rad2Deg * Mathf.Atan2((aim0 - aim1).magnitude, (aim0 + aim1).magnitude);
+                        Debug.Log("[LR2] PAIR SHOTS strike close: " + storm.LastThunder);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS strike rumble: roll in degrees at the pictures{rolls}; the aim moved {aimMoved:0.000} deg"));
+                        // a close look at the mark: 3.5 m back from it, looking down 40 degrees; beside it, 1 m to the right, a control
+                        // projector with the concrete bullet-hole decal material (the one shots leave), 0.8 m wide
+                        var concrete = LR2.FX.SurfaceLibrary.Instance != null ? LR2.FX.SurfaceLibrary.Instance.Get(LR2.Combat.SurfaceType.Concrete) : null;
+                        Material controlMat = concrete != null ? (concrete.decalMaterial != null ? concrete.decalMaterial : concrete.holeMaterial) : null;
+                        Vector3 right = Vector3.Cross(Vector3.up, front).normalized;
+                        var scorchMat = LR2.FX.LR2FxLibrary.Instance != null ? LR2.FX.LR2FxLibrary.Instance.lightningScorch : null;
+                        void Control(Material mat, Vector3 at, float size)
+                        {
+                            if (mat == null || !Physics.Raycast(at + Vector3.up * 2f, Vector3.down, out RaycastHit fl, 6f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return;
+                            var cgo = new GameObject("Pair Control Decal " + mat.name);
+                            cgo.SetActive(false);
+                            var cdp = cgo.AddComponent<UnityEngine.Rendering.HighDefinition.DecalProjector>();
+                            cdp.material = mat;
+                            cdp.pivot = Vector3.zero;
+                            cdp.size = new Vector3(size, size, 1f);
+                            cgo.transform.SetPositionAndRotation(fl.point + Vector3.up * 0.05f, Quaternion.Euler(90f, 0f, 0f));
+                            cgo.SetActive(true);
+                        }
+                        Control(controlMat, ground.point + right * 2.5f, 0.8f);     // right: the bullet decal
+                        Control(scorchMat, ground.point - right * 2.5f, 2.0f);      // left: the strike mark material
+                        Vector3 stand = ground.point - front * 3.5f;
+                        if (Physics.Raycast(stand + Vector3.up * 3f, Vector3.down, out RaycastHit standHit, 8f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                            stand = standHit.point;
+                        At(stand, Quaternion.LookRotation(front).eulerAngles.y, 40f);
+                        yield return Frames(20);
+                        yield return Shot("strike_mark", 0f);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS strike mark close-up: control decal {(controlMat != null ? controlMat.name : "none")}; marks {storm.ScorchState}"));
+                        At(outside, outsideYaw);
+                        yield return Frames(20);
+                        yield return Frames(120);
+                    }
+                    // B289: a strike 70 m away with the view turned to it and 22 degrees up: the forks and the arms in the sky
+                    float webYaw = outsideYaw + 40f;
+                    Vector3 toWeb = Quaternion.Euler(0f, webYaw, 0f) * Vector3.forward;
+                    At(outside, webYaw, -22f);
+                    yield return Frames(30);
+                    RaycastHit webGround = default;
+                    bool webFound = false;
+                    foreach (float webDist in new[] { 60f, 45f, 30f })
+                        if (Physics.Raycast(view.transform.position + toWeb * webDist + Vector3.up * 200f, Vector3.down, out webGround, 400f,
+                                LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) { webFound = true; break; }
+                    if (!webFound) Debug.Log("[LR2] PAIR SHOTS strike web: no ground found 30 to 60 m out");
+                    else
+                    {
+                        storm.Quiet(8f);
+                        storm.Hold(0.4f);
+                        storm.StrikeAt(view, webGround.point);
+                        yield return Frames(10);
+                        yield return Shot("strike_web", 0f);
+                        storm.Hold(0f);
+                        yield return Shot("strike_web_after", 0.25f);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS strike web: {storm.LastBranches}"));
+                        yield return Frames(120);
+                    }
                 }
                 else Debug.Log("[LR2] PAIR SHOTS storm: no storm effects");
                 At(outside, sunYaw, -15f);
@@ -387,6 +842,46 @@ namespace LR2.World
                 yield return Frames(540);
                 yield return Shot("fog_view", 0f);
             }
+            // 8. B274: a real killcam. A hostile soldier stands 9 m ahead for 2.5 s (its own brain decides what it does), then the player
+            // dies by its hand, and the replay shows that soldier's eyes. Last, because the player is dead afterwards.
+            if (Wanted("killcam") && KillcamDirector.Instance != null)
+            {
+                // the parts before have put the others away (Alone): the first hostile soldier is woken and stands still
+                var enemy = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null
+                                                                            && TeamUtil.AreHostile(c, _player.GetComponent<Combatant>()));
+                if (enemy == null) Debug.Log("[LR2] PAIR KILLCAM: no hostile soldier");
+                else
+                {
+                    Alone(enemy);
+                    At(outside, outsideYaw);
+                    Vector3 ahead = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
+                    float free = Physics.Raycast(outside + Vector3.up * 1.2f, ahead, out var wall, 12f, ~0, QueryTriggerInteraction.Ignore) ? wall.distance - 1f : 9f;
+                    var esc = enemy.GetComponent<SoldierController>();
+                    esc.Teleport(outside + ahead * Mathf.Clamp(free, 4f, 9f) + Vector3.up * 0.05f, outsideYaw + 180f);
+                    float stand = Time.time + 2.5f;
+                    while (Time.time < stand) yield return null;
+                    _drawer.keep = null;
+                    _player.Health.CancelSpawnProtection();
+                    var gunOf = esc.ActiveFirearm;
+                    var info = new DamageInfo { amount = 9999f, type = DamageType.Bullet, zone = HitZone.UpperTorso, attacker = enemy, source = gunOf != null ? gunOf.gameObject : null,
+                        weaponName = gunOf != null ? gunOf.DisplayName : "", point = _player.transform.position + Vector3.up * 1.3f, normal = -ahead, direction = ahead, force = 40f };
+                    _player.Health.ApplyDamage(ref info);
+                    Debug.Log($"[LR2] PAIR KILLCAM: killed by {enemy.name} ({(gunOf != null ? gunOf.DisplayName : "no gun")}), dead {_player.IsDead}");
+                    float wait = Time.time + 6f;
+                    while (!KillcamDirector.IsPlaying && Time.time < wait) yield return null;
+                    if (!KillcamDirector.IsPlaying) Debug.Log("[LR2] PAIR KILLCAM: the replay did not start");
+                    else
+                    {
+                        var kd = KillcamDirector.Instance;
+                        for (int k = 0; k < 6 && KillcamDirector.IsPlaying; k++)
+                        {
+                            yield return Shot($"killcam_{k}", k == 0 ? 0.1f : 0.45f);
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR KILLCAM killcam_{k}: replay at {kd.DebugSampleTime - kd.DebugKillTime:+0.00;-0.00} s from the kill, fast track {(kd.DebugTrackUsed ? "used" : "not used")}"));
+                        }
+                    }
+                }
+            }
+
             Close();
         }
 

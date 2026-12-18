@@ -77,6 +77,9 @@ namespace LR2.EditorTools
 
             lib.smokeLit = SmokeLitMaterial();
             lib.smokeLitTiles = new Vector2Int(4, 4);
+            BuildScopeGlass(lib);   // B294
+            BuildSightMirror(lib);  // B297
+            BuildSuppressorSteel(lib);  // B298
 
             // Heat glow: LR2GunFx draws the gun's own meshes around the muzzle a second time with LR2/HeatGlow (see the shader).
             // The tube mesh of the first version is not used any more; the library keeps the reference so old assets load.
@@ -247,12 +250,20 @@ namespace LR2.EditorTools
         /// Adds the "V2" group to the FX_MuzzleFlash prefab under construction and wires the MuzzleFlash component. The old
         /// particle systems are in <paramref name="legacyRoot"/>; the light stays on the root and is shared.
         /// Atlas rows (top row first): A side jets, B front stars, C round blobs, D tiny dim puffs. Frame number is
-        /// row * 4 + column, and startFrame is that number / 16.
+        /// row * 4 + column; a system names its row and shows one frame of it per particle (see Sheet).
         /// </summary>
+        // B291: 2.2 and a front star of 13 to 20 cm until 12-18. In the pictures of hud16 the flash of a bare muzzle was a few thin
+        // orange shards beside the sight; the user had not seen a flash at all.
+        private const float FlashIntensity = 4.5f;
+        private static readonly Vector2 FrontStarSize = new Vector2(0.20f, 0.30f);
+        // B291: at the hip the muzzle is behind the handguard and the left arm for the player's eye (pictures of hud17: only the
+        // side jets were seen). The star sits ahead of the muzzle device and is wide enough to rise over the gun's outline.
+        private const float FrontStarAhead = 0.06f;
+
         public static void AddMuzzleFlashV2(GameObject flashRoot, MuzzleFlash component, GameObject legacyRoot, string matDir)
         {
             EnsureTextures();
-            var mFlash = SaveMaterial(NewParticle(Tex("T_MuzzleFlashAtlas"), new Color(1f, 0.9f, 0.76f), 2.2f, true), matDir + "/M_FX_MuzzleFlashV2.mat");
+            var mFlash = SaveMaterial(NewParticle(Tex("T_MuzzleFlashAtlas"), new Color(1f, 0.9f, 0.76f), FlashIntensity, true), matDir + "/M_FX_MuzzleFlashV2.mat");
             var mSpark = SaveMaterial(NewParticle(Tex("T_SparkStreak"), new Color(1f, 0.8f, 0.5f), 3.5f, true), matDir + "/M_FX_SparkV2.mat");
 
             var v2 = new GameObject("V2");
@@ -261,10 +272,10 @@ namespace LR2.EditorTools
             var suppressed = new List<MuzzleFlash.EmitSlot>();
 
             // front star (row B), faces the camera, rolls with the prefab's random roll and its own start rotation
-            var front = NewPS(v2.transform, "FlashFront", mFlash, true, new Vector2(0.026f, 0.030f), Vector2.zero, new Vector2(0.13f, 0.20f), 0f);
-            front.transform.localPosition = new Vector3(0f, 0f, 0.012f);
+            var front = NewPS(v2.transform, "FlashFront", mFlash, true, new Vector2(0.026f, 0.034f), Vector2.zero, FrontStarSize, 0f);
+            front.transform.localPosition = new Vector3(0f, 0f, FrontStarAhead);
             SetStartRotationRandom(front);
-            Sheet(front, 4, 0.25f, 0.495f, 0f);
+            Sheet(front, 4, 1);
             FadeOut(front, 0.55f);
             normal.Add(Slot(front, 1, 1));
 
@@ -276,7 +287,7 @@ namespace LR2.EditorTools
                 jet.transform.localPosition = new Vector3(0f, 0f, 0.10f);
                 jet.transform.localRotation = Quaternion.AngleAxis(90f * k, Vector3.forward) * Quaternion.Euler(0f, -90f, 0f);
                 jet.GetComponent<ParticleSystemRenderer>().alignment = ParticleSystemRenderSpace.Local;
-                Sheet(jet, 4, 0f, 0.245f, 0f);
+                Sheet(jet, 4, 0);
                 FadeOut(jet, 0.5f);
                 normal.Add(Slot(jet, 1, 1));
             }
@@ -293,14 +304,242 @@ namespace LR2.EditorTools
 
             // No smoke puff (user 12-15: "its blocking the view", "not smoke"); run the effects builder to drop it from the prefab.
 
-            // suppressed shot: a small dim pop (row D)
-            var pop = NewPS(v2.transform, "SuppressedPop", mFlash, true, new Vector2(0.020f, 0.026f), Vector2.zero, new Vector2(0.05f, 0.07f), 0f);
-            SetStartRotationRandom(pop);
-            Sheet(pop, 4, 0.75f, 0.99f, 0f);
-            FadeOut(pop, 0.6f);
-            suppressed.Add(Slot(pop, 1, 1));
-
+            AddSuppressedFlash(v2.transform, mFlash, mSpark, suppressed, out var first);
             component.ConfigureV2(legacyRoot, v2, normal.ToArray(), suppressed.ToArray());
+            component.ConfigureSuppressedFirst(first);
+        }
+
+        /// <summary>
+        /// B291: what a suppressed shot shows. Every shot: a small orange pop (row C, 8 to 12 cm) and at most one spark. The first
+        /// shot after a pause: a dull orange ball (row C, 16 to 22 cm) and two to four sparks. A bare muzzle shows 26 to 34 cm.
+        /// The first sizes (5 to 8 cm and 10 to 14 cm, from written descriptions) could not be seen in the pictures of hud16.
+        /// </summary>
+        private static void AddSuppressedFlash(Transform v2, Material mFlash, Material mSpark, List<MuzzleFlash.EmitSlot> every, out MuzzleFlash.EmitSlot[] first)
+        {
+            var pop = NewPS(v2, "SuppressedPop", mFlash, true, new Vector2(0.020f, 0.028f), Vector2.zero, new Vector2(0.08f, 0.12f), 0f);
+            pop.transform.localPosition = new Vector3(0f, 0f, 0.04f);
+            var popMain = pop.main;
+            popMain.startColor = new Color(1f, 0.6f, 0.3f, 0.8f);
+            SetStartRotationRandom(pop);
+            Sheet(pop, 4, 2);
+            FadeOut(pop, 0.6f);
+            every.Add(Slot(pop, 1, 1));
+
+            var sparks = NewPS(v2, "SuppressedSparks", mSpark, false, new Vector2(0.05f, 0.11f), new Vector2(5f, 11f), new Vector2(0.010f, 0.017f), 0.5f);
+            Cone(sparks, 9f, 0.004f);
+            FadeOut(sparks, 0.3f);
+            var sr = sparks.GetComponent<ParticleSystemRenderer>();
+            sr.renderMode = ParticleSystemRenderMode.Stretch;
+            sr.velocityScale = 0.03f;
+            sr.lengthScale = 2.2f;
+            every.Add(Slot(sparks, 0, 1));
+
+            var ball = NewPS(v2, "SuppressedFirst", mFlash, true, new Vector2(0.026f, 0.034f), Vector2.zero, new Vector2(0.16f, 0.22f), 0f);
+            ball.transform.localPosition = new Vector3(0f, 0f, 0.06f);
+            var main = ball.main;
+            main.startColor = new Color(1f, 0.66f, 0.36f, 0.9f);   // burns cooler and poorer in air than at a bare muzzle: orange, not white
+            SetStartRotationRandom(ball);
+            Sheet(ball, 4, 2);
+            FadeOut(ball, 0.6f);
+            first = new[] { Slot(ball, 1, 1), Slot(pop, 1, 1), Slot(sparks, 2, 4) };
+        }
+
+        /// <summary>
+        /// B291 batch entry (with -quit not needed, it exits): rebuilds only the suppressed part of the saved FX_MuzzleFlash
+        /// prefab, so nothing else of the effects is built anew:
+        /// <c>-batchmode -executeMethod LR2.EditorTools.LR2WeaponFxBuilder.RefreshSuppressedFlashBatch</c>.
+        /// </summary>
+        public static void RefreshSuppressedFlashBatch()
+        {
+            int code = 0;
+            try
+            {
+                string path = null;
+                foreach (var guid in AssetDatabase.FindAssets("FX_MuzzleFlash t:Prefab", new[] { "Assets/LR2" }))
+                {
+                    string p = AssetDatabase.GUIDToAssetPath(guid);
+                    if (System.IO.Path.GetFileNameWithoutExtension(p) == "FX_MuzzleFlash") { path = p; break; }
+                }
+                if (path == null) throw new System.Exception("FX_MuzzleFlash.prefab not found");
+                var root = PrefabUtility.LoadPrefabContents(path);
+                try
+                {
+                    var flash = root.GetComponent<MuzzleFlash>();
+                    var v2 = root.transform.Find("V2");
+                    if (flash == null || v2 == null) throw new System.Exception("the prefab has no MuzzleFlash or no V2 group");
+                    Material mFlash = null, mSpark = null;
+                    var old = v2.Find("SuppressedPop");
+                    if (old != null) mFlash = old.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+                    var oldSparks = v2.Find("Sparks");
+                    if (oldSparks != null) mSpark = oldSparks.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+                    if (mFlash == null || mSpark == null) throw new System.Exception("the materials of the flash were not found in the prefab");
+                    foreach (string n in new[] { "SuppressedPop", "SuppressedSparks", "SuppressedFirst" })
+                    {
+                        var t = v2.Find(n);
+                        if (t != null) Object.DestroyImmediate(t.gameObject);
+                    }
+                    // the bare muzzle: brighter, and a wider front star
+                    mFlash.SetFloat("_Intensity", FlashIntensity);
+                    EditorUtility.SetDirty(mFlash);
+                    var front = v2.Find("FlashFront");
+                    if (front != null)
+                    {
+                        front.localPosition = new Vector3(0f, 0f, FrontStarAhead);
+                        Sheet(front.GetComponent<ParticleSystem>(), 4, 1);
+                        foreach (string jn in new[] { "FlashJetA", "FlashJetB" })
+                        {
+                            var jt = v2.Find(jn);
+                            if (jt != null) Sheet(jt.GetComponent<ParticleSystem>(), 4, 0);
+                        }
+                        var fm = front.GetComponent<ParticleSystem>().main;
+                        fm.startSize = new ParticleSystem.MinMaxCurve(FrontStarSize.x, FrontStarSize.y);
+                        fm.startLifetime = new ParticleSystem.MinMaxCurve(0.026f, 0.034f);
+                    }
+                    var every = new List<MuzzleFlash.EmitSlot>();
+                    AddSuppressedFlash(v2, mFlash, mSpark, every, out var first);
+                    var so = new SerializedObject(flash);
+                    WriteSlots(so.FindProperty("suppressedSlots"), every.ToArray());
+                    WriteSlots(so.FindProperty("suppressedFirstSlots"), first);
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                    Debug.Log($"[LR2] B291 suppressed flash: {path}, every shot {every.Count} systems, first shot {first.Length}");
+                }
+                finally { PrefabUtility.UnloadPrefabContents(root); }
+                AssetDatabase.SaveAssets();
+            }
+            catch (System.Exception e) { Debug.LogException(e); code = 1; }
+            EditorApplication.Exit(code);
+        }
+
+        /// <summary>
+        /// B294 (user 12-18: "when not ads, make the acog sight reflect stuff. like glass", "not too much, faint realistic
+        /// reflection.", "raytraced."): the glass of a scope lens as a lit surface, so it takes the reflections HDRP makes for
+        /// every lit surface (ray traced in the modes that trace them). Nearly black (one looks into a dark tube), very smooth,
+        /// and it mirrors about 8 % of the light head-on, more at a slant, a little violet (3 % could not be seen). Uncoated glass
+        /// mirrors 4 %; a lens with good coatings under 1 %, which would not be seen at all.
+        /// </summary>
+        public static void BuildScopeGlass(LR2FxLibrary lib)
+        {
+            if (lib == null) return;
+            var (discImg, domeImg) = LR2FxTextures.ScopeGlass();
+            var disc = LR2FxTexturesUnity.Save(discImg, TexDir + "/T_ScopeGlassDisc.png", LR2FxTexturesUnity.Kind.ColorAlpha);
+            var dome = LR2FxTexturesUnity.Save(domeImg, TexDir + "/T_ScopeGlassDome.png", LR2FxTexturesUnity.Kind.NormalMap);
+            var m = NewLit(new Color(0.006f, 0.007f, 0.009f, 1f), 0.94f, 0f, disc, dome);
+            m.name = "M_FX_ScopeGlass";
+            m.SetFloat("_MaterialID", 4f);                                  // specular colour
+            m.SetColor("_SpecularColor", new Color(0.30f, 0.25f, 0.34f, 1f));   // 0.032 (hud17) and 0.085 (hud18): the lens was a black hole in every picture.
+            // One glass face gives 4 %; a scope has many faces and a coating that sends back violet, and the sky it mirrors at dusk is dim
+            m.SetFloat("_EnergyConservingSpecularColor", 1f);
+            m.SetFloat("_AlphaCutoffEnable", 1f);
+            m.SetFloat("_AlphaCutoff", 1f - 0.482f / 0.75f);              // LR2ScopeView sets it per scope from the lens radius
+            m.SetFloat("_DoubleSidedEnable", 1f);
+            m.SetFloat("_DoubleSidedNormalMode", 0f);                       // flip: lit right from both sides of the plane
+            m.SetFloat("_ReceivesSSR", 1f);
+            m.SetFloat("_SupportDecals", 0f);                               // no blood or bullet marks on the lens
+            m.enableInstancing = true;
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(m);
+            lib.scopeGlass = SaveMaterial(m, ResDir + "/M_FX_ScopeGlass.mat");
+            EditorUtility.SetDirty(lib);
+            Debug.Log($"[LR2] B294 scope glass: {AssetDatabase.GetAssetPath(lib.scopeGlass)}, keywords {string.Join(" ", lib.scopeGlass.shaderKeywords)}");
+        }
+
+        /// <summary>
+        /// B297: the mirror on the pane of a see-through sight (<see cref="LR2.Weapons.LR2SightMirror"/>). HDRP Lit, transparent,
+        /// with nothing of its own colour (alpha 0.02) and its mirror light kept whatever the alpha ("preserve specular
+        /// lighting"): the pane stays clear and adds what it mirrors. Drawn after the tint of the pane (+18) and before the
+        /// aiming mark (+20).
+        /// </summary>
+        public static void BuildSightMirror(LR2FxLibrary lib)
+        {
+            if (lib == null) return;
+            var m = NewLit(new Color(0f, 0f, 0f, 0.02f), 0.95f, 0f);
+            m.name = "M_FX_SightMirror";
+            m.SetFloat("_MaterialID", 4f);                                  // specular colour
+            m.SetColor("_SpecularColor", new Color(0.22f, 0.19f, 0.25f, 1f));   // LR2SightMirror sets it per sight by the eye's distance
+            m.SetFloat("_EnergyConservingSpecularColor", 1f);
+            m.SetFloat("_SurfaceType", 1f);                                 // transparent
+            m.SetFloat("_BlendMode", 0f);                                   // alpha
+            m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1f);
+            m.SetFloat("_EnableFogOnTransparent", 0f);
+            m.SetFloat("_TransparentZWrite", 0f);
+            m.SetFloat("_AlphaCutoffEnable", 0f);
+            m.SetFloat("_DoubleSidedEnable", 1f);
+            m.SetFloat("_DoubleSidedNormalMode", 0f);
+            // hud23 (user 12-18: "the tracers are visible when shot at the sky ... but not visible in short dis specially while ads"):
+            // a transparent that receives SSR gets HDRP's transparent depth prepass, which writes the depth of the pane; every
+            // tracer, flash, spark and drop behind the window then failed the depth test. The pane mirrors the sky and the probes.
+            m.SetFloat("_ReceivesSSRTransparent", 0f);
+            m.SetFloat("_TransparentDepthPrepassEnable", 0f);
+            m.SetFloat("_SupportDecals", 0f);
+            m.SetFloat("_TransparentSortPriority", 19f);
+            m.enableInstancing = true;
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(m);
+            m.SetShaderPassEnabled("TransparentDepthPrepass", false);
+            lib.sightMirror = SaveMaterial(m, ResDir + "/M_FX_SightMirror.mat");
+            EditorUtility.SetDirty(lib);
+            Debug.Log($"[LR2] B297 sight mirror: {AssetDatabase.GetAssetPath(lib.sightMirror)}, queue {lib.sightMirror.renderQueue}, depth prepass {lib.sightMirror.GetShaderPassEnabled("TransparentDepthPrepass")}, keywords {string.Join(" ", lib.sightMirror.shaderKeywords)}");
+        }
+
+        /// <summary>
+        /// B298: the steel of the suppressor that LR2SuppressorPart builds for the guns without one of their own (AK-74N, FAL, SVD):
+        /// dark phosphated steel, as rough as the pack's own suppressors, no pictures (the part is a turned tube with its own grooves).
+        /// </summary>
+        public static void BuildSuppressorSteel(LR2FxLibrary lib)
+        {
+            if (lib == null) return;
+            var m = NewLit(new Color(0.052f, 0.052f, 0.056f, 1f), 0.38f, 0.82f);
+            m.name = "M_FX_SuppressorSteel";
+            m.enableInstancing = true;
+            UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(m);
+            lib.suppressorSteel = SaveMaterial(m, ResDir + "/M_FX_SuppressorSteel.mat");
+            EditorUtility.SetDirty(lib);
+            Debug.Log($"[LR2] B298 suppressor steel: {AssetDatabase.GetAssetPath(lib.suppressorSteel)}");
+        }
+
+        /// <summary>B297 and B298 batch entry: <c>-batchmode -executeMethod LR2.EditorTools.LR2WeaponFxBuilder.BuildSightMirrorBatch</c>.</summary>
+        public static void BuildSightMirrorBatch()
+        {
+            int code = 0;
+            try
+            {
+                var lib = AssetDatabase.LoadAssetAtPath<LR2FxLibrary>("Assets/LR2/Resources/LR2/FXLibrary.asset");
+                if (lib == null) throw new System.Exception("FXLibrary.asset not found");
+                BuildSightMirror(lib);
+                BuildSuppressorSteel(lib);
+                AssetDatabase.SaveAssets();
+                if (lib.suppressorSteel == null) { Debug.LogError("[LR2] B298: suppressor steel missing"); code = 1; }
+                if (lib.sightMirror == null) { Debug.LogError("[LR2] B297: sight mirror material missing"); code = 1; }
+            }
+            catch (System.Exception e) { Debug.LogException(e); code = 1; }
+            EditorApplication.Exit(code);
+        }
+
+        /// <summary>B294 batch entry: the scope glass alone:
+        /// <c>-batchmode -executeMethod LR2.EditorTools.LR2WeaponFxBuilder.BuildScopeGlassBatch</c>.</summary>
+        public static void BuildScopeGlassBatch()
+        {
+            int code = 0;
+            try
+            {
+                var lib = AssetDatabase.LoadAssetAtPath<LR2FxLibrary>("Assets/LR2/Resources/LR2/FXLibrary.asset");
+                if (lib == null) throw new System.Exception("FXLibrary.asset not found");
+                BuildScopeGlass(lib);
+                AssetDatabase.SaveAssets();
+                if (lib.scopeGlass == null) { Debug.LogError("[LR2] B294: scope glass material missing"); code = 1; }
+            }
+            catch (System.Exception e) { Debug.LogException(e); code = 1; }
+            EditorApplication.Exit(code);
+        }
+
+        private static void WriteSlots(SerializedProperty list, MuzzleFlash.EmitSlot[] slots)
+        {
+            list.arraySize = slots.Length;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var e = list.GetArrayElementAtIndex(i);
+                e.FindPropertyRelative("system").objectReferenceValue = slots[i].system;
+                e.FindPropertyRelative("count").vector2IntValue = slots[i].count;
+            }
         }
 
         private static MuzzleFlash.EmitSlot Slot(ParticleSystem ps, int min, int max)
@@ -356,20 +595,24 @@ namespace LR2.EditorTools
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         }
 
-        /// <summary>Whole-sheet flipbook. startFrame picks the first frame at random in [f0, f1) of the sheet; overLife adds that much more over the life.</summary>
-        private static void Sheet(ParticleSystem ps, int tiles, float f0, float f1, float overLife)
+        /// <summary>One row of the sheet (0 = the top row); every particle shows one frame of that row, picked at random, for its
+        /// whole life. B291: until 12-18 the row was picked with startFrame as a share of the whole sheet (0.25 to 0.495 for row B).
+        /// In the pictures of hud17 and hud19 (Unity 7 beta) every system showed a frame of row A whatever its share was: the
+        /// front star and the suppressed pop drew a side flash, so no star was ever seen. A row index and a frame share within the
+        /// row leave nothing to read two ways.</summary>
+        private static void Sheet(ParticleSystem ps, int tiles, int row)
         {
             var s = ps.textureSheetAnimation;
             s.enabled = true;
             s.mode = ParticleSystemAnimationMode.Grid;
             s.numTilesX = tiles;
             s.numTilesY = tiles;
-            s.animation = ParticleSystemAnimationType.WholeSheet;
+            s.animation = ParticleSystemAnimationType.SingleRow;
+            s.rowMode = ParticleSystemAnimationRowMode.Custom;
+            s.rowIndex = row;
             s.timeMode = ParticleSystemAnimationTimeMode.Lifetime;
-            s.startFrame = new ParticleSystem.MinMaxCurve(f0, f1);
-            s.frameOverTime = overLife > 0f
-                ? new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0f, 1f, overLife))
-                : new ParticleSystem.MinMaxCurve(0f);
+            s.startFrame = new ParticleSystem.MinMaxCurve(0f);
+            s.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);   // two constants: one frame per particle
             s.cycleCount = 1;
         }
 

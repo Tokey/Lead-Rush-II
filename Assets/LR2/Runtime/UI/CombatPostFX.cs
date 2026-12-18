@@ -43,6 +43,8 @@ namespace LR2.UI
         private bool _deathVisionOn;
         private float _fall, _thud;           // how far the body is down (0..1), and the blow of the head on the floor
         private bool _landed;
+        private float _deadMost;              // B300: the most the view was gone in this death (log)
+        private float _ground;                // B303: 0..1 since the body hit the ground: the colour goes and the blur comes with it
         private LR2.Characters.SoldierController _dying;
         private float _deadFor = -1f;       // seconds since the own soldier died, -1 = alive or in the killcam
         private bool _sawReplay;
@@ -55,6 +57,7 @@ namespace LR2.UI
 
         private void Awake()
         {
+            s_last = this;
             var go = new GameObject("[LR2 Combat PostFX]");
             go.transform.SetParent(transform, false);
             _volume = go.AddComponent<Volume>();
@@ -101,7 +104,10 @@ namespace LR2.UI
             _filmGrain = profile.Add<FilmGrain>(false);
             _filmGrain.intensity.Override(0.18f);
             _filmGrain.active = false;
-            _volume.sharedProfile = profile;
+            // B300 (user 12-18: "i dont see the death blacoout effect anymore"): the volume's own instance, not sharedProfile.
+            // SkyCloudMotion read .profile of every volume with a sharedProfile, which clones it; the death view then wrote to a
+            // profile nobody rendered (the hud22 check in the player's game: the view got exposure 0.10 while this set -1.94).
+            _volume.profile = profile;
             SyncSettingsEffects();
             LR2Settings.Changed += SyncSettingsEffects;
             GameEvents.Hit += OnHit;
@@ -115,7 +121,7 @@ namespace LR2.UI
             LR2Settings.Changed -= SyncSettingsEffects;
             GameEvents.Hit -= OnHit;
             GameEvents.NearMiss -= OnNearMiss;
-            if (_volume != null && _volume.sharedProfile != null) Destroy(_volume.sharedProfile);
+            if (_volume != null && _volume.HasInstantiatedProfile()) Destroy(_volume.profile);
         }
 
         private void SyncSettingsEffects()
@@ -178,7 +184,11 @@ namespace LR2.UI
                 float gone = Mathf.Pow(dead, 1.5f);
                 vig = Mathf.Clamp01(Mathf.Max(vig * (1f - dead), gone * 0.56f + beat * 0.10f + wake * 0.22f));
                 ab = Mathf.Clamp01(ab + (_deadFor >= 0f ? 0.65f * Mathf.Exp(-_deadFor / 0.30f) : 0f) * dead + dead * 0.10f);
-                sat = Mathf.Lerp(sat, -100f, Mathf.Clamp01(away * 1.1f));
+                // B303 (user 12-18 03:3x: "the screen should go b/w once the player has hit the ground. the blur should aslo follow."):
+                // until the body is down the colour only fades a little; when it hits the ground the picture turns black and white
+                // within a third of a second, and the blur comes with it
+                float bw = Mathf.Max(_ground, wake * 0.5f);
+                sat = Mathf.Lerp(sat, -100f, Mathf.Max(bw, Mathf.Clamp01(away * 1.1f) * 0.35f));
                 contrast = Mathf.Lerp(contrast, 16f, dead);
                 // in HDRP's colours the red of the hit turns black with the light that goes
                 if (vig != _appliedVig) _vignette.color.value = Color.Lerp(HitColor, Color.black, Mathf.Clamp01(away * 1.6f));
@@ -186,7 +196,7 @@ namespace LR2.UI
                 _vignette.center.value = new Vector2(0.5f + (Mathf.PerlinNoise(_deathSeed, Time.unscaledTime * 0.7f) - 0.5f) * 0.10f * dead,
                     0.5f + (Mathf.PerlinNoise(_deathSeed + 7.3f, Time.unscaledTime * 0.6f) - 0.5f) * 0.10f * dead);
                 float exposure = -1.95f * _deathStrength * gone - 0.30f * beat - 1.0f * wake;
-                float blur = Mathf.Clamp(14f * dead + 2.5f * beat + 5f * wake, 0f, 16f);
+                float blur = Mathf.Clamp(2.5f * dead + 12f * _ground + 2.5f * beat + 5f * wake, 0f, 16f);
                 if (Mathf.Abs(exposure) < 0.002f) exposure = 0f;
                 if (blur < 0.05f) blur = 0f;
                 if (exposure != _appliedExposure)
@@ -225,12 +235,57 @@ namespace LR2.UI
             }
         }
 
+        /// <summary>
+        /// hud22 check (user 12-18: no blackout on death, no bullet trails in hud21; the values above are set, the picture does not
+        /// show them): what the view camera really gets. The volumes HDRP blends for it, after their priority, and what came out.
+        /// </summary>
+        /// <summary>The check above for the picture runs (LR2PairShots "dying").</summary>
+        public static void LogViewCheck() { if (s_last != null) s_last.LogWhatTheViewGets(); }
+        private static CombatPostFX s_last;
+
+        private void LogWhatTheViewGets()
+        {
+            try
+            {
+                var cam = Camera.main;
+                if (cam == null) { Debug.Log("[LR2] Death view check: no view camera"); return; }
+                var hd = cam.GetComponent<HDAdditionalCameraData>();
+                var sb = new System.Text.StringBuilder();
+                sb.Append(System.FormattableString.Invariant($"[LR2] Death view check: camera {cam.name} layer {cam.gameObject.layer} culling {cam.cullingMask:X} volume mask {(hd != null ? ((int)hd.volumeLayerMask).ToString("X") : "none")} anchor {(hd != null && hd.volumeAnchorOverride != null ? hd.volumeAnchorOverride.name : "camera")}, custom frame settings {(hd != null && hd.customRenderingSettings)}"));
+                sb.Append(System.FormattableString.Invariant($"; post on {(hd == null || !hd.customRenderingSettings || hd.renderingPathCustomFrameSettings.IsEnabled(FrameSettingsField.Postprocess))}"));
+                var hdc = HDCamera.GetOrCreate(cam);
+                var stack = hdc != null ? hdc.volumeStack : null;
+                if (stack != null)
+                {
+                    var ca = stack.GetComponent<ColorAdjustments>();
+                    var dof = stack.GetComponent<DepthOfField>();
+                    var vg = stack.GetComponent<Vignette>();
+                    sb.Append(System.FormattableString.Invariant($"; the view gets: exposure {ca.postExposure.value:0.00}, saturation {ca.saturation.value:0}, blur {dof.farMaxBlur:0.0} ({dof.focusMode.value}), edge {vg.intensity.value:0.00}"));
+                }
+                foreach (var v in FindObjectsByType<Volume>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                {
+                    var prof = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
+                    sb.Append(System.FormattableString.Invariant($" | {v.name}: priority {v.priority:0}, weight {v.weight:0.00}, global {v.isGlobal}, layer {v.gameObject.layer}, on {v.isActiveAndEnabled}"));
+                    if (prof != null)
+                        foreach (var c in prof.components)
+                            if (c != null && c.active && (c is ColorAdjustments || c is DepthOfField || c is Vignette || c is ChromaticAberration || c is Exposure))
+                                sb.Append(' ').Append(c.GetType().Name);
+                }
+                Debug.Log(sb.ToString());
+            }
+            catch (System.Exception e) { Debug.Log("[LR2] Death view check failed: " + e.Message); }
+        }
+
         /// <summary>Moves <see cref="DeathVision"/> on and returns the beat of the heart in it (0 between the beats).</summary>
         private float UpdateDeathVision(bool alive, float dt)
         {
             bool replay = LR2.World.KillcamDirector.IsPlaying;
             if (!_deathVisionOn || _player == null || alive || replay)
             {
+                // B300: one line per death in the player's log (user 12-18 03:04: "i dont see the death blacoout effect anymore")
+                if (_deadFor >= 0f) LogWhatTheViewGets();
+                if (_deadFor >= 0f)
+                    Debug.Log(System.FormattableString.Invariant($"[LR2] Death view: ended after {_deadFor:0.00} s by {(replay ? "the killcam" : alive ? "the respawn" : "nothing")}, most {_deadMost:0.00}, light {_appliedExposure:0.00} stops, blur {_appliedBlur:0.0}, edge {_appliedVig:0.00}, grade on {_color.active}, volume on {_volume.isActiveAndEnabled}, weight {_volume.weight:0.00}, cameras {Camera.allCamerasCount}, view {(Camera.main != null ? Camera.main.name : "none")}"));
                 if (replay) _sawReplay = true;
                 else if (alive)
                 {
@@ -238,6 +293,7 @@ namespace LR2.UI
                     _sawReplay = false;
                 }
                 _deadFor = -1f;
+                _ground = 0f;
                 DeathVision = 0f;
                 _wake = replay ? 0f : Mathf.MoveTowards(_wake, 0f, dt / 0.34f);
                 return 0f;
@@ -246,6 +302,9 @@ namespace LR2.UI
             if (_deadFor < 0f)
             {
                 _deadFor = _sawReplay ? 4f : 0f;    // after the killcam the view is already gone
+                _deadMost = 0f;
+                _ground = _sawReplay ? 1f : 0f;
+                Debug.Log(System.FormattableString.Invariant($"[LR2] Death view: starts{(_sawReplay ? " after the killcam" : "")}, death voice {LR2.Characters.PainVoice.OwnDeathVoiceSeconds:0.00} s"));
                 _fall = _sawReplay ? 1f : 0f;
                 _landed = _sawReplay;
                 _thud = 0f;
@@ -268,9 +327,15 @@ namespace LR2.UI
             float down = _dying != null && _dying.DeathFall > 0f ? _dying.DeathFall : Mathf.Clamp01(t / 0.9f);
             _fall = Mathf.Max(_fall, Mathf.MoveTowards(_fall, down, dt * 2.4f));
             if (!_landed && _fall > 0.9f) { _landed = true; _thud = 1f; }
+            if (_landed) _ground = Mathf.MoveTowards(_ground, 1f, dt / 0.3f);
             _thud = Mathf.MoveTowards(_thud, 0f, dt / 0.32f);
             float shock = 0.08f * (1f - Mathf.Exp(-t / 0.06f));
-            DeathVision = Mathf.Clamp01(shock + 0.32f * Mathf.SmoothStep(0f, 1f, _fall) + 0.60f * Mathf.SmoothStep(0f, 1f, t / 4.0f));
+            // B288 (user 12-18: "do the dark grey thing till the sfx"): with the death voice the rest ebbs away over the groan, so the
+            // picture is dark and grey just as the groan dies out, and stays so until the killcam; without a voice over four seconds
+            float voice = LR2.Characters.PainVoice.OwnDeathVoiceSeconds;
+            float ebb = voice > 0.3f ? _deadFor / voice : t / 4.0f;
+            DeathVision = Mathf.Clamp01(shock + 0.32f * Mathf.SmoothStep(0f, 1f, _fall) + 0.60f * Mathf.SmoothStep(0f, 1f, ebb));
+            _deadMost = Mathf.Max(_deadMost, DeathVision);
             return beat + _thud * _thud * 0.8f;
         }
     }

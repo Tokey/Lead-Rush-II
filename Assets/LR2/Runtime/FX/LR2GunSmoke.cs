@@ -38,6 +38,12 @@ namespace LR2.FX
         private const float WispRate = 12f;
         private const float PuffDrag = 40f, ShardDrag = 6f;   // K of the speed 1 / (1 + K u) over the life u
         private const float Carry = 0.6f;                      // share of the gun's own speed a puff starts with
+        // B301 (user 12-18 03:15: "the gun smoke and muzzle smoke is too white and maybe too opace"): the gas of smokeless powder is a
+        // thin grey haze with a little blue in it, not white steam. The puffs keep their motion; they take up half the light they
+        // did and are a little under half as dense. -lr2SmokeTint and -lr2SmokeAlpha tune both in picture runs (1 and 2.2 = before).
+        private const float Grey = 0.5f, Thin = 0.45f;
+        private static float? s_tint;
+        private static float TintGain => s_tint ??= Mathf.Clamp(LR2RunFlags.Number("-lr2SmokeTint", Grey), 0.05f, 1f);
 
         private enum Kind { Puff, Shard, Wisp }
 
@@ -157,8 +163,10 @@ namespace LR2.FX
             sheet.numTilesY = Mathf.Max(1, lib.smokeLitTiles.y);
             sheet.animation = ParticleSystemAnimationType.WholeSheet;
             sheet.timeMode = ParticleSystemAnimationTimeMode.Lifetime;
-            sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 0.999f);   // one of the puffs of the sheet, for its whole life
-            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+            // one puff of the sheet for the whole life, picked by the frame share (two constants). startFrame picked none but
+            // the first frames in the Unity 7 beta (B291, pictures of the muzzle flash 12-18)
+            sheet.startFrame = new ParticleSystem.MinMaxCurve(0f);
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);
             sheet.cycleCount = 1;
 
             var pr = go.GetComponent<ParticleSystemRenderer>();
@@ -229,7 +237,7 @@ namespace LR2.FX
             var ep = new ParticleSystem.EmitParams
             {
                 position = at, velocity = velocity, startLifetime = life, startSize = size * SizeGain,
-                startColor = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha * AlphaGain)), randomSeed = _seq * 2654435761u, applyShapeToPosition = false,
+                startColor = new Color(TintGain * 0.97f, TintGain * 0.985f, TintGain, Mathf.Clamp01(alpha * Thin * AlphaGain)), randomSeed = _seq * 2654435761u, applyShapeToPosition = false,
             };
             ps.Emit(ep, 1);
             _jetCount++;
@@ -255,12 +263,14 @@ namespace LR2.FX
                 if (suppressed)
                 {
                     // a silencer lets the gas out slowly at its front: a smaller, slower puff to each side
+                    // B291 (user 12-18: "with slight smoke dispersion too"): until 12-18 it left at 4 to 6.5 m/s, 3 to 4 cm wide and
+                    // at most 0.22 dense, and no picture showed it; now a little faster, wider and denser (to 0.4)
                     for (int side = -1; side <= 1; side += 2)
                         for (int i = 0; i < SilencedPerSide; i++)
                         {
                             Vector3 dir = Out(right * side, up, fwd, 0.05f + 0.25f * Next(), 0.3f + 0.5f * Next(), 0.3f);
-                            Send(_puffs, muzzle.position + dir * (0.02f * Next()), dir * (Mathf.Lerp(4f, 6.5f, Next()) * shot * speedGain) + carry,
-                                Mathf.Lerp(0.35f, 0.5f, Next()), Mathf.Lerp(0.03f, 0.042f, Next()), Mathf.Lerp(0.14f, 0.22f, Next()) * shot * strength);
+                            Send(_puffs, muzzle.position + dir * (0.02f * Next()), dir * (Mathf.Lerp(5f, 8f, Next()) * shot * speedGain) + carry,
+                                Mathf.Lerp(0.35f, 0.5f, Next()), Mathf.Lerp(0.04f, 0.055f, Next()), Mathf.Lerp(0.28f, 0.4f, Next()) * shot * strength);
                         }
                     if (port == null || port == muzzle) continue;
                     // and some of it comes back through the action

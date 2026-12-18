@@ -68,9 +68,9 @@ namespace LR2.UI
         {
             bool highlighted = _hover || _selected;
             float target = highlighted ? hoverScale : 1f;
-            transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, target, Time.unscaledDeltaTime * 14f);
+            transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, target, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
             if (accentBar != null)
-                accentBar.localScale = new Vector3(Mathf.Lerp(accentBar.localScale.x, highlighted ? 1f : 0f, Time.unscaledDeltaTime * 14f), 1f, 1f);
+                accentBar.localScale = new Vector3(Mathf.Lerp(accentBar.localScale.x, highlighted ? 1f : 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime)), 1f, 1f);
         }
 
         private static void EnsureClips()

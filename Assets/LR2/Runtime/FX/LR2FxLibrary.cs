@@ -54,6 +54,18 @@ namespace LR2.FX
         public Material ornamentChainMat;
         public Material ornamentTagMat;
 
+        [Header("Storm (B289)")]
+        [Tooltip("HDRP decal: the burnt branching figure a ground strike leaves.")]
+        public Material lightningScorch;
+        [Tooltip("HDRP decal, emission only: the glowing core of a fresh strike mark; fades as it cools.")]
+        public Material lightningGlow;
+        [Tooltip("B294, HDRP Lit: the dark coated glass of a scope lens seen from outside the beam. Takes the reflections of the place (ray traced when they are).")]
+        public Material scopeGlass;
+        [Tooltip("B297, HDRP Lit, transparent with its mirror light kept: the second surface on the pane of a holographic or red dot sight.")]
+        public Material sightMirror;
+        [Tooltip("B298: the steel of the suppressor that LR2SuppressorPart builds for guns without one of their own.")]
+        public Material suppressorSteel;
+
         [Header("Unity Particle Pack (B112, re-materialised by PackFx)")]
         public GameObject packExplosion;        // TinyExplosion: gas cylinders and other explosive props
         public GameObject packEnergyExplosion;  // EnergyExplosion: seeker drones

@@ -293,6 +293,7 @@ namespace LR2.World
             var renderer = chunk.GetComponent<Renderer>();
             if (_defaultChunkMat == null && renderer != null) _defaultChunkMat = renderer.sharedMaterial;
             var rb = chunk.AddComponent<Rigidbody>();
+            rb.interpolation = RigidbodyInterpolation.Interpolate;   // B290: physics runs 50 times a second; drawn smooth in between
             chunk.SetActive(false);
             return new DebrisSlot { go = chunk, renderer = renderer, rb = rb, expireAt = 0f, active = false };
         }
@@ -337,7 +338,10 @@ namespace LR2.World
         {
             // B112: the Particle Pack fireball (sized to the blast) and a light pulse; the old effect only without the pack
             var fxLib = LR2FxLibrary.Instance;
-            if (fxLib != null && fxLib.packExplosion != null)
+            // B296: in live play a ball of flame that rolls up and turns into black smoke (LR2Blast); automated runs as before
+            if (LR2Blast.Fuel(center, blastRadius / 3.2f))
+                ExplosionFlash.Spawn(center + Vector3.up * 0.6f, new Color(1f, 0.62f, 0.32f), 90000f, blastRadius * 3f, 0.7f);
+            else if (fxLib != null && fxLib.packExplosion != null)
             {
                 PackFx.Spawn(fxLib.packExplosion, center, Quaternion.identity, Mathf.Clamp(blastRadius / 2.2f, 1.4f, 3.2f), 5f);
                 ExplosionFlash.Spawn(center + Vector3.up * 0.6f, new Color(1f, 0.62f, 0.32f), 60000f, blastRadius * 3f, 0.45f);

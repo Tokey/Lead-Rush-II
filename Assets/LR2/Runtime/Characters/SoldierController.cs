@@ -993,6 +993,9 @@ namespace LR2.Characters
         }
 
         // ------------------------------------------------------------------ B136: attachment editing + grenades
+        /// <summary>Picture runs (B298): Kinemation's inspect pose, in which the gun is held up sideways.</summary>
+        internal void SetAttachmentEditingForChecks(bool on) => SetAttachmentEditing(on);
+
         private void SetAttachmentEditing(bool on)
         {
             if (on == _editingAttachments || Animator == null) return;
@@ -1229,6 +1232,7 @@ namespace LR2.Characters
 
         private void EquipImmediate(int index)
         {
+            LR2.Core.LR2HitchLog.Mark("weapon equipped");
             if (_introInspecting || Time.time < _introTailUntil) StopIntroInspect(0.1f);
             if (_items.Count == 0) return;
             index = Mathf.Clamp(index, 0, _items.Count - 1);
@@ -1659,6 +1663,7 @@ namespace LR2.Characters
             box.size = new Vector3(0.08f, 0.2f, 0.8f);
             var rb = _droppedWeapon.AddComponent<Rigidbody>();
             rb.mass = 3.5f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;   // B290: physics runs 50 times a second; drawn smooth in between
             rb.linearVelocity = transform.forward * 0.9f + transform.right * 0.45f + Vector3.up * 0.25f;
             rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 3.5f;
             Destroy(_droppedWeapon, droppedWeaponLifetime);
@@ -1834,6 +1839,7 @@ namespace LR2.Characters
         /// <summary>Revives the soldier at a spawn: health, ammo, pose, controls, camera.</summary>
         public void Respawn(Vector3 position, float yaw)
         {
+            LR2.Core.LR2HitchLog.Mark("respawn");
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
             bool wasDead = IsDead;
             // B136h: Restore bone rest transforms + rebind Animator BEFORE rebuilding Kinemation playables so
@@ -1871,6 +1877,7 @@ namespace LR2.Characters
                 // Kinemation only rebuilds when it *sees* the Animator re-enable; force it after bone rest + Animator reset.
                 if (wasDead)
                 {
+                    LR2.Core.LR2HitchLog.Mark("animation graph rebuilt");
                     FPSAnimator.RebuildPlayables();
                     // Force synchronous unlink so EquipImmediate(0) rebuilds every procedural layer (Turn/Collision/Sway/ADS)
                     // with fresh TransformStreamHandles after Animator.Rebind() instead of early-returning on the same profile.

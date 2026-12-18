@@ -172,6 +172,21 @@ namespace LR2.Audio
                 hasDistinctBulletFire, shotCounter, triggerHeld);
         }
 
+        /// <summary>
+        /// B302 (user 12-18 03:2x: "the guns witout supressor sound same. they should me way louder." / "the pistol silenced sounds too
+        /// tiny too. supressed pistols have sound too."): the recordings of the suppressed shots were as loud as the open ones (AK-12
+        /// -11.4 against -12.0 dB, pistol -12.4 against -10.9), and the open shots were not brought up. User 12-18: "suppressed ones should
+        /// still be very loud, just different." A suppressed rifle with supersonic rounds is still about 135 dB at the ear: the open
+        /// shots are now 2 to 6 dB louder recordings (limiter, B302), the suppressed rifle shot plays 2.5 dB under its own level
+        /// (0.75) with a shorter, duller echo and its action more audible. A suppressed pistol keeps its full shot and a louder echo.
+        /// <c>-lr2SupLevel n</c> sets the rifles' share in picture runs.
+        /// </summary>
+        public static float SuppressedLevel(WeaponAudioProfile a) =>
+            a != null && a.name != null && a.name.IndexOf("Pistol", StringComparison.OrdinalIgnoreCase) >= 0 ? 1f : RifleSuppressedLevel;
+        private static float? s_supLevel;
+        private static float RifleSuppressedLevel => s_supLevel ??= Mathf.Clamp(LR2RunFlags.Number("-lr2SupLevel", 0.75f), 0.05f, 1f);
+        private static bool IsPistol(WeaponAudioProfile a) => SuppressedLevel(a) >= 0.99f;
+
         private static void PlayFirstPersonShot(
             WeaponAudioProfile a, Vector3 pos, bool suppressed, bool aiming, bool indoors,
             bool firstShot, float overheat, float heatPitch, bool hasDistinctBulletFire,
@@ -193,12 +208,13 @@ namespace LR2.Audio
             if (suppressed)
             {
                 SoundSet shotSet = a.firePlayerSuppressed.IsValid ? a.firePlayerSuppressed : a.firePlayer;
-                float shotVol = (a.firePlayerSuppressed.IsValid ? 1.0f : 0.48f) + overheat * 0.14f;
+                float level = SuppressedLevel(a);
+                float shotVol = ((a.firePlayerSuppressed.IsValid ? 1.0f : 0.48f) + overheat * 0.14f) * level;
                 float supPitch = a.firePlayerSuppressed.IsValid ? 1f : 1.04f;
                 PlaySet(shotSet, "shot.body.sup", pos, shotVol, heatPitch * supPitch, bodyDelay, false, 24);
 
                 if (hasDistinctBulletFire)
-                    PlaySet(a.firePlayer, "shot.bullet.sup", pos, 0.60f + overheat * 0.12f, heatPitch * 1.04f, bodyDelay, false, 32);
+                    PlaySet(a.firePlayer, "shot.bullet.sup", pos, (0.60f + overheat * 0.12f) * level, heatPitch * 1.04f, bodyDelay, false, 32);
             }
             else
             {
@@ -244,7 +260,8 @@ namespace LR2.Audio
 
             if (shotCounter % 2 == 0 || !triggerHeld)
             {
-                float tailVol = suppressed ? (indoors ? 0.72f : 0.60f) : 1f;
+                // B302: the suppressed pistol's echo was set to 0.18 / 0.24 in its profile and went under; 2.6 times that now
+                float tailVol = suppressed ? (indoors ? 0.72f : 0.60f) * (IsPistol(a) ? 2.6f : 1f) : 1f;
                 PlaySpaceTail(a, pos, suppressed, indoors, true, tailVol, 1f + overheat * (suppressed ? 0.06f : 0.08f), tailDelay);
                 if (suppressed && hasDistinctBulletFire)
                     PlaySpaceTail(a, pos, false, indoors, true, indoors ? 0.34f : 0.26f, 1.08f + overheat * 0.06f, tailDelay);
@@ -277,7 +294,7 @@ namespace LR2.Audio
                     int prio = dist < 24f ? 64 : (dist < 60f ? 112 : 164);
                     LR2Audio.PlayClipWithTag(
                         PickClip(coreSet), "npc.sup", pos,
-                        coreSet.volume * (0.96f + overheat * 0.12f),
+                        coreSet.volume * (0.96f + overheat * 0.12f) * SuppressedLevel(a),
                         PickPitch(coreSet) * heatPitch, 4f, 64f, 1f, coreSet.category, prio, travelDelay, null, false);
                 }
 

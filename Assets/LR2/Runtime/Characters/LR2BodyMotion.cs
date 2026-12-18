@@ -112,6 +112,8 @@ namespace LR2.Characters
         public Vector3 Torso { get; private set; }
         public Vector3 ViewTurn { get; private set; }
         public Vector3 WeldTurn { get; private set; }
+        /// <summary>B290: how hard a blast or a hit still shakes this body (0 = not at all, about 1 = a blast close by).</summary>
+        public float Quake => _quake;
 
         /// <summary>The soldier lives, is set up, and is near enough to be worth the work.</summary>
         public bool Live => _ready && !_soldier.IsDead && (_bot == null || !_bot.IsDistantOffscreenThrottled);

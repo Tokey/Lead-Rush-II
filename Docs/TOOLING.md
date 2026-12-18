@@ -257,6 +257,7 @@ Never use `Vector3.normalized` or `Normalize()` in the baker: both return zero f
 | `-lr2SmokeSpeed <n>` | Speed of the gun smoke puffs (default 1). |
 | `-lr2PairBare` | Picture run (`-lr2PairShots`), part `fire`: takes the suppressor off the gun first, to see the side puffs of a bare muzzle (B280). |
 | `-lr2PairBurst <n>` | Picture run, part `fire`: n/3 frames in a row standing still (`idle_000.png`, ...), then n frames while firing (`burst_000.png`, ...; the trigger is let go for the last third), at 60 frames per second of game time. To judge how smoke moves and whether cloth flickers, which one picture cannot show (B280, B287). |
+| `-lr2PairParts reload` (with `-lr2HudMotion`) | `B271`: picture run part that fires the magazine dry, reloads, then fires five rounds and reloads again. Each frame, after the HUD has drawn, it logs `[LR2] PAIR HUD <tag> <time> <number shown> <brightness> <y offset px> <reload progress> <magazine>/<reserve>`. The HUD is not in the pictures, so the log is the check. |
 
 `LR2RunFlags.Number(flag, fallback)` reads the number after a flag. In the game, F7 calls the thunderstorm in and sends it away again (not in automated runs).
 
@@ -292,8 +293,50 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2RtCull frustum\|none\|sphere:M\|solid:DEG`, `-lr2RtShadowCull 0\|1` | `B283`, to measure: which objects HDRP puts into the ray tracing scene (all in the widened view, the default; all; all within `M` metres; only objects that look at least `DEG` degrees wide from the camera), and HDRP's widened shadow culling of lamps for ray tracing. `gpu_passes.txt` counts the objects |
 | `-lr2ProbeShot <s,s,...>` | `B283`: pictures `shot_0.png`, `shot_1.png`, ... at those seconds after the match started, in `-lr2OutDir` (for example the bot HUD of a bench run with `-lr2BotDebugHud 1`) |
 | `-lr2DlssPreset K\|L\|M\|J\|F\|default` | `B283`: NVIDIA's DLSS model for this run, for all quality modes (also a number, 0 to 13). The pipeline asset in the project does not change. Presets L and M are the second transformer: sharper, slower, meant for RTX 40 and up. |
+| `-lr2Streak` / `-lr2NoStreak` | `B278`: the lens streak (after keijiro's Kino) in a scripted run / off in any run. In normal play the setting LENS STREAK on the graphics tab decides (default on). |
+| `-lr2StreakOnly` | `B278`: with `-lr2Streak`, the picture shows the streak alone, four times as bright, so its shape and size can be judged without the scene. Never for normal play. |
+| `-lr2StreakThreshold <v>` / `-lr2StreakStrength <v>` | `B278`: brightness above which a light gets a streak (default 2.2) and how strong the streak is (default 0.16), for tuning runs. |
+| `-lr2StreakAB` | `B278`: picture run: at each picture the clock is stopped and a second copy `<name>_nostreak.png` is saved with the streak off, so the two can be compared frame for frame. |
+| `-lr2PairParts flinch` (with `-lr2BodyMotion`) | `B275`: six hits on the own soldier from mirrored sides (shoulders, chest, head), with the shield dropped for each. Logs the view's yaw and pitch peak per hit, a still baseline without a hit, the gun against the view and the health taken. The soldier is healed after. |
+| `-lr2PairParts drop` | `B273`: logs `[LR2] PAIR DROP` per gun: muzzle speed, zero distance and the bullet's height against the aim line at 25, 60, 100 and 150 m. |
+| `-lr2PairParts track` | `B274`: fires bursts from the hip and aimed with the clock at 144 frames a second, then logs `[LR2] PAIR TRACK`: how many view frames the killcam keeps per second and how far the old 60-a-second replay would have missed the real view and gun (largest and mean angle). |
+| `-lr2PairParts killcam` | `B274`: a hostile bot is put 4 to 9 m in front of the player, waits 2.5 s, then kills the player. Pictures `killcam_k0` to `killcam_k5` of the replay, with replay time and whether the fast view track was used in the log. Last part of a run. |
+| `-lr2NoViewTrack` | `B274`: the killcam replays the killer's view and gun from the 60-a-second snapshots only, as before the view track. For comparisons. |
+| `-lr2StreakAreaCut <0..1>` | `B278`: how much of the mean brightness of a ring around each pixel is taken off before the streak threshold (default 0.9). Keeps streaks on small lights and off large bright areas; 0 is the old behaviour. |
+| `-lr2PairParts heat` with `-lr2PairTaps <n>` | `B270`: per gun, aimed single taps (3 frames fire, 21 off; default 10 taps), logging `[LR2] PAIR HEAT <gun> round N: fired, glow, heat waves`. Pictures `heat_barrel` (aimed) and `heat_barrel_hip`. |
+| `-lr2PairParts storm` (with `-lr2Look`) | `B281`/`B289`: the storm at full weight, cloud flashes and a bolt; then a ground strike 30 m ahead (`StrikeAt`), pictures `strike_close_0` to `strike_close_2` and the log line `[LR2] PAIR SHOTS strike close:` with distance, clip, pitch, delay, volume, cut-off and the wall echoes. |
+| `-lr2GunPull <0..2>` | `B290`: size of what the gun does in the hands at a shot (jump back, up, to a side, its turns and the slow push), for every gun. Default 0.8; 1 is the size until 12-18. Seen only: the aim's climb and drift and the bullets do not read it. |
+| `-lr2Skew`, `-lr2NoSkew`, `-lr2SkewSize <0..8>` | `B290`: the rolling shutter of the body camera (`LR2ShutterSkew`). On in live play, off in scripted runs unless `-lr2Skew`; `-lr2NoSkew` switches it off everywhere; `-lr2SkewSize 3` draws it three times as large to look at it. |
+| `-lr2PairParts skew` (with `-lr2Skew`) | `B290`: pictures `skew_still`, `skew_turn_0` to `skew_turn_2` (turns of 180, -180 and 420 degrees a second) and `skew_shake`, with the log lines `[LR2] PAIR SHOTS skew in a turn of ...` (lean, squash and bend in degrees between the top and the bottom row). |
+| `-lr2StartSuppressed`, `-lr2BareMuzzle` | `B291`: live play starts every gun with the bare muzzle (flash and side smoke are seen). `-lr2StartSuppressed` gives the old start with the suppressor fitted; `-lr2BareMuzzle` turns the bare start on in automated runs, which keep the old start otherwise. |
+| `-lr2StormFlashEv <0..5>` | `B289`: stops of exposure a lightning strike close by adds to the whole view at its return stroke. Default 2.6; 0 turns the flash in the view off (the bolt and its light stay). |
+| `-lr2HitchLog [ms]` | `B290`: logs every frame longer than the given time (default 18 ms) with what happened in it (`[LR2] HITCH frame N: ...`) and a summary every 10 s. |
+| `-lr2NoScopeGlass` | `B294`: the lens of a magnifying scope does not get its mirroring glass surface at the hip (the look before 12-18). |
+| `-lr2PairParts glass` | `B294` picture run: a scope at the hip in three places, looked down on, while it is raised, and raised (`glass_hip_0..2`, `glass_hip_down`, `glass_raising`, `glass_ads`). |
+| `-lr2BlastV2`, `-lr2BlastOld` | `B296`: live play draws the new explosions and fire tongues (`LR2Blast`). Automated runs keep the old effect; `-lr2BlastV2` turns the new one on there, `-lr2BlastOld` gives the old one everywhere. |
+| `-lr2PairParts blast` (with `-lr2BlastV2`), `-lr2PairParts flame` | `B296` picture run: a grenade blast and a fuel blast 9 m ahead at six moments each (`blast_frag_0..5`, `blast_fuel_0..5`), then a thrown grenade (`blast_0..4`); `flame`: two fires of the map from about 5 m at three moments (`flame_<n>_a..c`). |
+| `-lr2PairParts newlamp` | `B295` picture run: the six lamps with the highest numbers (those `ExtraLamps` placed), each from where it is seen best (`newlamp_0..5`). |
+| `-lr2NoKillHole` | `B293` A1: a kill or headshot does not lower the other sounds for a moment. |
+| `-lr2NoLampHum` | `B293` B5: lamps make no hum. |
+| `-lr2NoSightMirror` | `B297`: the panes of the EOTech and the red dot get no faint mirror. Automated runs have it only with `-lr2ScopeView`. |
+| `-lr2Suppressor`, `-lr2BareMuzzle` | `B298`/`B291`: automated runs start every gun suppressed or bare. |
+| `-lr2SupLevel <0.05..1>` | `B298`: loudness of a suppressed rifle as a share of the bare one (default 0.75). |
+| `-lr2HandheldRate <0.05..2>` | `B299`: speed of the main menu's handheld camera (default 0.3; 1 = the first version). |
+| `-lr2SmokeTint <0.05..1>`, `-lr2SmokeAlpha` | `B301`: how bright and how dense the gun smoke is (1 and 2.2 = before 12-18). |
+| `-lr2NoRoar` | `B302`: no long rolling thunder after a close strike. |
+| `-lr2Sparks`, `-lr2NoSparks` | `B304`: shorting cables. On in live play; automated runs only with `-lr2Sparks`. |
+| `-lr2Shelters`, `-lr2NoShelters` | `B306`: the three rain shelters of the test range. On in live play; automated runs only with `-lr2Shelters`. |
+| `-lr2StormRain <0..1>` | `B306`: how bright the rain is in a full storm (default 0.35); a flash multiplies it up to 4.2 times. |
+| `-lr2LensRain`, `-lr2NoLensRain` | `B306`: drops on the lens like on a windshield (`LR2LensRain`). Off by default in hud25 until a picture run shows it. |
+| `-lr2PairAim` | `B307`: picture run part `fire`: the burst is fired from behind the sight. |
+| `-lr2PairLive` | `B308`: picture run part `fire`: the burst runs in real time without pictures (Kinemation needs real time between rounds to take its automatic path); every frame logs `[LR2] PAIR GUN` with the gun's place and turn against the view and Kinemation's output. |
+| `-lr2NoRecoilFit` | `B308`: Kinemation's automatic recoil curves are not timed to the gun's rate of fire (the FAL and the AK-74N run away again). |
+| `LR2.EditorTools.LR2WeaponFxBuilder.RefreshTracersAndHandling` (with `-quit`) | Writes the tracer material and every gun's numbers (`RecoilKick`, reload cues, hip holds) without building anything else. Used for hud25. |
+| `LR2.EditorTools.LR2ContentBuilder.RebuildGrenadeSoundsBatch` | `B302`: imports the grenade sounds, `grenadeBody` and `grenadeEcho` included (private build audio). |
 | `-lr2PairAt "x,y,z,yaw,pitch;x,y,z,yaw,pitch"` | Picture run (`-lr2PairShots`): the player is put at each place (feet, degrees) and a picture `at_0`, `at_1`, … is taken. With `-lr2PairParts at` only these |
 | `LR2.EditorTools.LR2MapBuilder.PatchPracticalsBatch` | Adds the pipes' inner faces and the lamps to the four map scenes as they are, without a rebuild. Writes the gameplay fingerprint before and after (`-lr2FingerprintLabel <label>` gives `pre_<label>` and `post_<label>`). Menu: LR2 > Build > Maps: lamps and pipe insides only |
 | `LR2.EditorTools.LR2BuildPipeline.RebuildMapsCheckedBatch` | Full rebuild of the maps named after `-lr2Maps`, with the fingerprint before and after. Under Unity 7 a full rebuild moves small things by itself (12-17), so use the patch entry unless the maps are meant to change |
+| `LR2.EditorTools.LR2ContentBuilder.RebuildDeathVoiceBatch` | `B288`: imports `Assets/LR2/Audio/Common/deathGrunt/` as PCM and fills `LR2CommonSounds.deathGrunt` (pitch 0.92 to 1.08). Logs `[LR2] B288 death voice:` per clip. The audio is private and git-ignored. |
+| `LR2.EditorTools.LR2ContentBuilder.RebuildLightningBatch` | `B289`: imports `Assets/LR2/Audio/Common/lightningClose/` and `lightningFar/` (stereo kept) and fills `lightningClose` and `lightningFar`. Logs `[LR2] B289 lightning:` per clip. |
 
 Compare two fingerprints with `Tools/map_fingerprint_diff.py pre_<label> post_<label>` (labels, not paths). Unity 7 prints some zero angles as `-0.000`: lines that differ only in the sign of a zero are the same.

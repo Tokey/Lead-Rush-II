@@ -49,6 +49,10 @@ namespace LR2.World
             foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
             {
                 if (v == null || v.sharedProfile == null) continue;
+                // only a volume with a sky or clouds: .profile clones a shared profile, and a clone of anyone else's volume takes
+                // that volume's later changes away from the picture (B300: the death view)
+                var seen = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
+                if (!seen.Has<HDRISky>() && !seen.Has<PhysicallyBasedSky>() && !seen.Has<CloudLayer>() && !seen.Has<VolumetricClouds>()) continue;
                 var prof = v.profile;
                 if (prof == null) continue;
 

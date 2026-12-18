@@ -37,6 +37,10 @@ namespace LR2.Weapons
         };
 
         private static readonly int LiveId = Shader.PropertyToID("_Live");
+        private static readonly int GlassUnderId = Shader.PropertyToID("_GlassUnder"), CutoffId = Shader.PropertyToID("_AlphaCutoff");
+        private static readonly int LensRadiusId = Shader.PropertyToID("_LensRadius");
+        /// <summary>B294: no lit glass behind the lenses; the lens shows its own dark glass as before.</summary>
+        public const string NoGlassFlag = "-lr2NoScopeGlass";
 
         /// <summary>False in scripted runs: there the camera runs as it always did.</summary>
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView");
@@ -45,6 +49,7 @@ namespace LR2.Weapons
         internal readonly Camera Camera;
         private readonly HDAdditionalCameraData _hd;
         private readonly Renderer _lens;
+        private readonly Renderer _glass;
         private MaterialPropertyBlock _block;
         private int _drawn;
         private float _live = -1f;
@@ -59,6 +64,38 @@ namespace LR2.Weapons
             var scope = camera.GetComponentInParent<ScopeAttachment>(true);
             if (scope != null) _lens = Lens(scope.transform);
             if (Enabled) Lighten(_hd, NotSeen);
+            if (Enabled && _lens != null && !LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
+        }
+
+        /// <summary>
+        /// B294 (user 12-18: "when not ads, make the acog sight reflect stuff. like glass", "faint realistic reflection.",
+        /// "raytraced."): a lit glass on the plane of the lens, a third of a millimetre behind it as seen from the eye. The lens
+        /// itself draws nothing while the eye is outside the beam, so the glass shows there with the reflections HDRP gives every
+        /// lit surface; where the picture opens, the lens is drawn in front of it. Left out of the ray tracing scene (it is the
+        /// surface that reflects, nothing has to be reflected in it twice). Null when the library has no glass material.
+        /// </summary>
+        private static Renderer Glass(Renderer lens, Transform away)
+        {
+            var lib = LR2.FX.LR2FxLibrary.Instance;
+            if (lib == null || lib.scopeGlass == null) return null;
+            if (!lens.TryGetComponent<MeshFilter>(out var mesh) || mesh.sharedMesh == null) return null;
+            var go = new GameObject("Lens Glass");
+            go.layer = lens.gameObject.layer;
+            go.transform.SetParent(lens.transform, false);
+            go.transform.position = lens.transform.position + away.forward * 0.0003f;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = lib.scopeGlass;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.renderingLayerMask = lens.renderingLayerMask;
+            r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+            float radius = 0.482f;
+            foreach (var m in lens.sharedMaterials)
+                if (m != null && m.HasProperty(LensRadiusId)) { radius = m.GetFloat(LensRadiusId); break; }
+            var block = new MaterialPropertyBlock();
+            block.SetFloat(CutoffId, 1f - radius / 0.75f);   // the alpha of the glass texture is 1 - r / 0.75 (LR2FxTextures.ScopeGlass)
+            r.SetPropertyBlock(block);
+            return r;
         }
 
         private static Renderer Lens(Transform scope)
@@ -104,7 +141,9 @@ namespace LR2.Weapons
             _block ??= new MaterialPropertyBlock();
             _lens.GetPropertyBlock(_block);
             _block.SetFloat(LiveId, live);
+            _block.SetFloat(GlassUnderId, _glass != null ? 1f : 0f);
             _lens.SetPropertyBlock(_block);
+            if (_glass != null && _glass.enabled != live < 0.995f) _glass.enabled = live < 0.995f;
         }
     }
 }

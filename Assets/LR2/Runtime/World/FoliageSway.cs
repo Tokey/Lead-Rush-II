@@ -98,7 +98,7 @@ namespace LR2.World
                 {
                     float sqrDist = (t.position - camPos).sqrMagnitude;
                     if (sqrDist > 900f) return; // > 30m: skip distant non-visible transform updates
-                    if (sqrDist > 324f && (i & 1) != frameParity) return; // 18-30m: stagger across alternate frames
+                    // B290: plants at 18 to 30 m moved on every second frame only, which showed as a flutter at a high frame rate
                 }
                 float s = Mathf.Sin(time + p.phase) + 0.35f * Mathf.Sin(time * 2.3f + p.phase * 1.7f);
                 float c = Mathf.Cos(time * 0.8f + p.phase * 0.6f);

@@ -260,6 +260,113 @@ namespace LR2.EditorTools
             return img;
         }
 
+        /// <summary>
+        /// B289: where lightning met the ground, 512x512, two images. soot: a fused black core, thrown soot around it and branching
+        /// burnt streaks (a Lichtenberg figure, the mark a strike leaves), dark colour, alpha = opacity. glow: the hot core and the
+        /// first part of the streaks, white-yellow to orange-red, for an emissive decal that cools within seconds.
+        /// </summary>
+        public static (FxImage soot, FxImage glow) LightningScorch(int seed = 289)
+        {
+            const int S = 512;
+            float[] line = new float[S * S], heat = new float[S * S];
+            int rc = 0;
+            float Rnd() => H01(rc++, 91, 7, seed);
+            void Stamp(float cx, float cy, float rad, float v, float hv)
+            {
+                int x0 = Mathf.Max(0, (int)(cx - rad - 1f)), x1 = Mathf.Min(S - 1, (int)(cx + rad + 1f));
+                int y0 = Mathf.Max(0, (int)(cy - rad - 1f)), y1 = Mathf.Min(S - 1, (int)(cy + rad + 1f));
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy) / Mathf.Max(rad, 0.5f);
+                        if (d >= 1f) continue;
+                        float f = 1f - Sstep(0.3f, 1f, d);
+                        int k = y * S + x;
+                        line[k] = Mathf.Max(line[k], v * f);
+                        heat[k] = Mathf.Max(heat[k], hv * f);
+                    }
+            }
+            void Branch(float x, float y, float ang, float len, float width, int depth)
+            {
+                // the step follows the width, so thin tips stay a line and do not fall apart into dots
+                float bend = (Rnd() - 0.5f) * 0.04f, gone = 0f;
+                while (gone < len)
+                {
+                    float t = gone / len;
+                    float w = width * (1f - 0.75f * t);
+                    float step = Mathf.Clamp(w * 0.6f, 0.5f, 2f), share = step * 0.5f;
+                    ang += bend * share + (Rnd() - 0.5f) * 0.5f * Mathf.Sqrt(share);
+                    // a pull outward: the streaks of a strike run away from where it hit and do not curl back
+                    float outAng = Mathf.Atan2(y - S * 0.5f, x - S * 0.5f);
+                    ang += Wrap(outAng - ang) * 0.06f * share;
+                    x += Mathf.Cos(ang) * step;
+                    y += Mathf.Sin(ang) * step;
+                    gone += step;
+                    float r = Mathf.Sqrt((x - S * 0.5f) * (x - S * 0.5f) + (y - S * 0.5f) * (y - S * 0.5f)) / (S * 0.5f);
+                    if (r > 0.93f) return;
+                    Stamp(x, y, w, (1f - 0.55f * t) * (depth == 0 ? 1f : 0.85f), Mathf.Exp(-r * 6f) * (1f - t));
+                    if (depth < 4 && len - gone > 16f && Rnd() < share * 0.05f / (1f + depth * 0.3f))
+                        Branch(x, y, ang + (Rnd() < 0.5f ? -1f : 1f) * (0.35f + 0.6f * Rnd()), (len - gone) * (0.45f + 0.35f * Rnd()), w * 0.72f, depth + 1);
+                }
+            }
+            int mains = 8 + (int)(Rnd() * 4f);
+            for (int m = 0; m < mains; m++)
+            {
+                float a0 = (m + 0.35f * Rnd()) / mains * Mathf.PI * 2f, r0 = S * 0.05f;
+                Branch(S * 0.5f + Mathf.Cos(a0) * r0, S * 0.5f + Mathf.Sin(a0) * r0, a0, S * (0.26f + 0.2f * Rnd()), 8f, 0);
+            }
+            var soot = new FxImage(S, S);
+            var glow = new FxImage(S, S);
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    int k = y * S + x;
+                    float px = ((x + 0.5f) / S) * 2f - 1f, py = ((y + 0.5f) / S) * 2f - 1f;
+                    float wob = (Fbm2(px * 3f, py * 3f, 3, seed + 1) - 0.5f) * 0.12f;
+                    float r = Mathf.Sqrt(px * px + py * py) + wob;
+                    float tex = Fbm2(px * 14f, py * 14f, 4, seed + 2);
+                    float edge = EdgeMask(x, y, S, 8, 24);
+                    // 12-18: the first mark (core to 0.2, soot 0.45 strong, streaks 5.5 wide) could not be told from the cracks and stains of
+                    // a concrete floor in the pictures; now the burnt middle is half as wide again and the soot reaches most of the way out
+                    float core = 1f - Sstep(0.10f, 0.30f, r);               // fused, black
+                    float halo = (1f - Sstep(0.15f, 0.78f, r)) * 0.8f;      // soot thrown around it
+                    float ln = line[k];
+                    float a = Mathf.Max(Mathf.Max(core, halo * (0.6f + 0.8f * tex)), ln * (0.85f + 0.3f * tex));
+                    a = Mathf.Clamp01(a) * edge;
+                    float e = 1f - Mathf.Max(core, ln);                       // the core and the streaks are burnt deepest
+                    soot.Pixels[k] = C(Lerp(0.015f, 0.13f, e), Lerp(0.013f, 0.095f, e), Lerp(0.012f, 0.07f, e), a * 0.95f);
+                    float h = Mathf.Clamp01(Mathf.Max((1f - Sstep(0f, 0.12f, r)) * (0.75f + 0.25f * tex), heat[k] * 0.9f)) * edge;
+                    glow.Pixels[k] = C(h, 0.22f * h + 0.7f * h * h, 0.05f * h + 0.55f * h * h * h, h);
+                }
+            return (soot, glow);
+        }
+
+        /// <summary>
+        /// B294: the two images of the glass of a scope lens, both 256x256 over the lens plane (the middle of the lens in the
+        /// middle of the image). <c>disc</c>: white, alpha = 1 - r / 0.75 with r the distance from the middle in parts of the
+        /// plane; a cutoff of 1 - R / 0.75 keeps the round lens of radius R. <c>dome</c>: the normals of a lens that bulges
+        /// toward the eye, 26 degrees at r = 0.48, so the glass mirrors a wide, small picture of the place and not a flat window.
+        /// </summary>
+        public static (FxImage disc, FxImage dome) ScopeGlass()
+        {
+            const int S = 256;
+            var disc = new FxImage(S, S);
+            var dome = new FxImage(S, S);
+            float slope = Mathf.Tan(26f * Mathf.Deg2Rad) / 0.48f;   // 16 degrees in hud17 mirrored little but the shooter
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float px = (x + 0.5f) / S - 0.5f, py = (y + 0.5f) / S - 0.5f;
+                    float r = Mathf.Sqrt(px * px + py * py);
+                    disc.Pixels[y * S + x] = C(1f, 1f, 1f, Mathf.Clamp01(1f - r / 0.75f));
+                    float nx = px * slope, ny = py * slope;
+                    float inv = 1f / Mathf.Sqrt(nx * nx + ny * ny + 1f);
+                    dome.Pixels[y * S + x] = C(0.5f + 0.5f * nx * inv, 0.5f + 0.5f * ny * inv, 0.5f + 0.5f * inv, 1f);
+                }
+            return (disc, dome);
+        }
+
         /// <summary>256x256 tangent-space normal map of a thin ring (flat = 128,128,255). A = 255.</summary>
         public static FxImage ShockRing(int seed = 8)
         {

@@ -119,8 +119,10 @@ namespace LR2.FX
             sheet.numTilesY = Mathf.Max(1, lib.smokeLitTiles.y);
             sheet.animation = ParticleSystemAnimationType.WholeSheet;
             sheet.timeMode = ParticleSystemAnimationTimeMode.Lifetime;
-            sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 0.999f);   // one of sixteen puffs, for its whole life
-            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+            // one puff of the sheet for the whole life, picked by the frame share (two constants). startFrame picked none but
+            // the first frames in the Unity 7 beta (B291, pictures of the muzzle flash 12-18)
+            sheet.startFrame = new ParticleSystem.MinMaxCurve(0f);
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);
             sheet.cycleCount = 1;
 
             var pr = go.GetComponent<ParticleSystemRenderer>();

@@ -17,6 +17,7 @@ Shader "LR2/PipScope"
         _Tint ("Optical Glass Tint", Color) = (0.95, 0.98, 1.0, 1.0)
         _Live ("Eye in the beam (1 = picture, 0 = dark glass)", Range(0, 1)) = 1
         _LR2After ("The crosshair is drawn behind the upscaler (LR2SightMarks)", Float) = 0
+        _GlassUnder ("A lit glass lies behind the lens (LR2ScopeView): draw nothing where the lens is closed", Float) = 0
     }
 
     SubShader
@@ -43,6 +44,7 @@ Shader "LR2/PipScope"
             float4 _Tint;
             float _Live;
             float _LR2After;
+            float _GlassUnder;
         CBUFFER_END
 
         struct Attributes
@@ -116,6 +118,8 @@ Shader "LR2/PipScope"
                 clip(_LensRadius - r);
 
                 float rNorm = saturate(r / max(0.001, _LensRadius));
+                // B294: where the eye is not in the beam yet, the lit glass behind this plane shows, with the reflections of the place
+                if (_GlassUnder > 0.5) clip(LensOpen(rNorm) - 0.004);
                 float2 warpedUv = 0.5 + p * (1.0 - _Distortion * (rNorm * rNorm));
                 float3 sceneCol = ScopePicture(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, saturate(warpedUv)).rgb) * _Tint.rgb * _Brightness;
 

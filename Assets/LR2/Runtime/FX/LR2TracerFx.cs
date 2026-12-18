@@ -52,9 +52,20 @@ namespace LR2.FX
             public Vector3 from, to, normal, tint;
             public Transform muzzle;
             public BulletPath path;
-            public float total, head, speed, length, ignite, light, width, seed;
+            public float total, head, speed, length, ignite, light, width, seed, age;
             public bool own, hard, soft, arrived;
         }
+
+        /// <summary>
+        /// hud22 (user 12-18: "the bullet trails are missing from the latest build"; in the same hour the player's upscaler went from
+        /// native to DLSS). DLSS builds every frame from several earlier ones. A round crosses 12 m of a room in a fiftieth of a
+        /// second: one or two frames, no motion vectors, a streak thinner than a pixel of the half size picture. The upscaler took it
+        /// for noise and kept a fraction of its light. Now every round is shown for at least this long: its last stretch stays lit
+        /// where it ended and fades out. With an upscaler on it also burns brighter and a little wider (in pixels of the rendered
+        /// picture, which are twice the size). The flight itself, its speed and where it goes, are unchanged.
+        /// </summary>
+        private const float MinShow = 0.075f;
+        private static bool Upscaled => UpscalerBackend.ActiveKind != LR2UpscalerKind.Native;
 
         private struct Spark
         {
@@ -84,6 +95,8 @@ namespace LR2.FX
         private int _vertCount, _indexCount;
         private Mesh _mesh;
         private MeshRenderer _renderer;
+        private int _upscaledLook = -1;
+        private float _minPixels = -1f, _farLight = -1f;
         private float _nextGlance;
         private float _clock;
 
@@ -100,6 +113,17 @@ namespace LR2.FX
                           && LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.tracer != null ? 1 : 0;
                 return _on == 1;
             }
+        }
+
+        /// <summary>hud22 check (user 12-18: "the bullet trails are missing from the latest build"): what the tracers draw.</summary>
+        public static string Describe()
+        {
+            if (!Enabled) return "new tracers off";
+            if (_instance == null) return "no round fired yet";
+            var r = _instance._renderer;
+            var cam = Camera.main;
+            var m = r != null ? r.sharedMaterial : null;
+            return System.FormattableString.Invariant($"rounds {_instance._flightCount}, burning {_instance._sparkCount}, drawn {(r != null && r.enabled)}, seen {(r != null && r.isVisible)}, layer {_instance.gameObject.layer} in view {(cam != null && (cam.cullingMask & (1 << _instance.gameObject.layer)) != 0)}, bounds {(r != null ? r.bounds.center.ToString("F1") + " size " + r.bounds.size.ToString("F1") : "-")}, material {(m != null ? m.name + " / " + (m.shader != null ? m.shader.name : "no shader") + " queue " + m.renderQueue : "none")}, mesh {(_instance._mesh != null ? _instance._mesh.vertexCount + " vertices, " + _instance._mesh.GetIndexCount(0) + " indices" : "none")}");
         }
 
         /// <summary>Rounds in the air and burning pieces, for the checks.</summary>
@@ -134,7 +158,12 @@ namespace LR2.FX
             _mesh.SetIndexBufferParams(MaxVerts * 3, IndexFormat.UInt16);
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             _renderer = gameObject.AddComponent<MeshRenderer>();
-            _renderer.sharedMaterial = LR2FxLibrary.Instance.tracer;
+            // an own copy: the upscaler's numbers below must not be written into the library's material
+            _renderer.sharedMaterial = new Material(LR2FxLibrary.Instance.tracer) { name = "LR2 Tracers (runtime)" };
+            // hud24: lit from 0.35 m in front of the eye and full at 1.5 m (was 0.55 and 2.6): seen from behind the sight, the
+            // near stretch of an own round is the only part of its line that stands off the aiming mark
+            _renderer.sharedMaterial.SetVector("_NearFade", new Vector4(0.35f, 1.5f, 0f, 0f));
+            _upscaledLook = -1;
             _renderer.shadowCastingMode = ShadowCastingMode.Off;
             _renderer.receiveShadows = false;
             _renderer.lightProbeUsage = LightProbeUsage.Off;
@@ -149,6 +178,7 @@ namespace LR2.FX
             if (_verts.IsCreated) _verts.Dispose();
             if (_indices.IsCreated) _indices.Dispose();
             if (_mesh != null) Destroy(_mesh);
+            if (_renderer != null && _renderer.sharedMaterial != null) Destroy(_renderer.sharedMaterial);
             if (_instance == this) _instance = null;
         }
 
@@ -172,9 +202,22 @@ namespace LR2.FX
                 length = (strong ? Random.Range(17f, 25f) : Random.Range(10f, 18f)) * (total < 25f ? 0.8f : 1f),
                 light = strong ? Random.Range(1.05f, 1.4f) : Random.Range(0.62f, 0.98f),
                 width = strong ? Random.Range(0.0075f, 0.0098f) : Random.Range(0.0055f, 0.0078f),
-                ignite = Mathf.Min(own ? Random.Range(0.5f, 1.5f) : Random.Range(0.5f, 3.2f), total * 0.3f),
+                ignite = Mathf.Min(own ? Random.Range(0.25f, 0.7f) : Random.Range(0.5f, 3.2f), total * 0.3f),
                 seed = Random.value * 60f
             };
+            if (own)
+            {
+                // hud24 (user 12-18: "the tracers are visible when shot at the sky ... but not visible in short dis specially while
+                // ads", "figure out a way too make the tracers be more visible"): at 640 m/s a round is at a wall 10 m away within
+                // one frame, and from behind the sight its line is seen nearly end-on. Close shots of the player now take about
+                // 70 to 85 ms to the target, with a streak as much shorter, so the eye sees the round leave and arrive (far
+                // shots fly as before). Own rounds are also half as wide again and a third brighter.
+                float fast = f.speed;
+                f.speed = Mathf.Min(fast, Mathf.Max(150f, total / 0.085f));
+                f.length = Mathf.Lerp(Mathf.Min(f.length, 3.2f), f.length, Mathf.InverseLerp(0.25f, 1f, f.speed / fast));
+                f.width *= 1.5f;
+                f.light *= 1.3f;
+            }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
             f.head = f.ignite + f.speed * Mathf.Min(Time.deltaTime, 0.02f) * Random.Range(0.35f, 1f);
 
@@ -313,6 +356,17 @@ namespace LR2.FX
                 _mesh.bounds = bounds;
             }
             _renderer.enabled = any;
+            int up = Upscaled ? 1 : 0;
+            if (any && up != _upscaledLook)
+            {
+                // the thinnest half width is counted in pixels of the rendered picture; with the upscaler at half size those are
+                // twice as big on the screen already, so the line keeps more of its light instead of growing much wider
+                var m = _renderer.sharedMaterial;
+                if (_minPixels < 0f) { _minPixels = m.GetFloat("_MinPixels"); _farLight = m.GetFloat("_FarLight"); }
+                m.SetFloat("_MinPixels", up == 1 ? _minPixels * 1.25f : _minPixels);
+                m.SetFloat("_FarLight", up == 1 ? _farLight * 0.55f : _farLight);
+                _upscaledLook = up;
+            }
         }
 
         private bool Fly(ref Flight f, float dt)
@@ -326,12 +380,23 @@ namespace LR2.FX
                 }
                 else f.muzzle = null;
             }
+            f.age += dt;
             f.head += f.speed * dt;
             if (!f.arrived && f.head >= f.total) Arrive(ref f);
             float end = f.head - f.length;
-            if (end >= f.total) return false;
+            float linger = 1f, lookHead = f.head;
+            if (end >= f.total - 0.05f)
+            {
+                // the round is through; its last stretch stays lit until it has been seen for MinShow, then fades
+                if (f.age >= MinShow) return false;
+                float tail = Mathf.Min(f.length * 0.45f, Mathf.Max(0.5f, f.total - f.ignite));
+                end = f.total - tail;
+                lookHead = f.total + tail * 0.35f;
+                linger = Mathf.Clamp01((MinShow - f.age) / (MinShow * 0.6f));
+            }
             float lo = Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
             if (hi - lo < 0.05f) return true;
+            float boost = Upscaled ? 1.7f : 1f;
 
             Vector3 dir = (f.to - f.from) / f.total;
             Vector3 u = Vector3.Cross(dir, Mathf.Abs(dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
@@ -339,7 +404,7 @@ namespace LR2.FX
             for (int i = 0; i < FlightPoints; i++)
             {
                 float s = Mathf.Lerp(hi, lo, i / (FlightPoints - 1f));
-                float behind = f.head - s;
+                float behind = lookHead - s;
                 float old = behind / f.length;              // 0 at the head, 1 where the light is gone
                 float lit = Mathf.Clamp01((s - f.ignite) / 0.5f);
                 float flare = 1f + 0.75f * Mathf.Exp(-(s - f.ignite) / 1.7f);
@@ -348,7 +413,7 @@ namespace LR2.FX
                 float a = Mathf.PerlinNoise(f.seed, s * 0.31f) * 2f - 1f, b = Mathf.PerlinNoise(f.seed + 23.7f, s * 0.36f) * 2f - 1f;
                 _p[i] = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total) + (u * a + v * b) * (drift * 1.7f);
                 float heat = Mathf.Exp(-2.1f * old) * (1f - old * old);
-                _q[i] = new Vector4(f.light * flare * lit, heat, s, Mathf.Clamp01(old * 1.15f - 0.22f));
+                _q[i] = new Vector4(f.light * flare * lit * linger * boost, heat, s, Mathf.Clamp01(old * 1.15f - 0.22f));
                 _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat);
             }
             Write(FlightPoints, f.tint, f.seed);

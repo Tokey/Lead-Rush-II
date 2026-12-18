@@ -403,10 +403,11 @@ namespace LR2.UI
             float y = 0.905f;
             void Row(Func<string> icon, Func<string> label, Func<string> value, Action<int> step, Func<string> valueIcon = null)
             {
-                y -= 0.073f;
-                var rowIcon = Icon(pr, icon(), Dim, 0.05f, y + 0.044f, 0.1f, y + 0.070f);
+                // B298: ten rows since the muzzle row came in; each is 8 % lower than before so that they end above the two buttons
+                y -= 0.067f;
+                var rowIcon = Icon(pr, icon(), Dim, 0.05f, y + 0.041f, 0.1f, y + 0.064f);
                 var l = Label(pr, label(), 15, Dim);
-                Anchor(l.rectTransform, 0.115f, y + 0.043f, 0.95f, y + 0.072f);
+                Anchor(l.rectTransform, 0.115f, y + 0.040f, 0.95f, y + 0.066f);
                 _refresh.Add(() =>
                 {
                     if (l != null) l.text = label();
@@ -416,7 +417,7 @@ namespace LR2.UI
                         rowIcon.enabled = rowIcon.sprite != null;
                     }
                 });
-                Stepper(pr, 0.045f, y, 0.955f, y + 0.043f, value, step, null, valueIcon);
+                Stepper(pr, 0.045f, y, 0.955f, y + 0.040f, value, step, null, valueIcon);
             }
             Row(() => "mode", () => "MODE", () => SkirmishSetup.ModeNames[ModeIndex()], d =>
             {
@@ -491,6 +492,9 @@ namespace LR2.UI
                     Rebuild();
                 }
             });
+            // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, the sidearm included
+            Row(() => "gun", () => "YOUR MUZZLE", () => LR2Session.MuzzleNames[LR2Session.SelectedMuzzle],
+                d => { LR2Session.SelectedMuzzle = (LR2Session.SelectedMuzzle + d + LR2Session.MuzzleNames.Length) % LR2Session.MuzzleNames.Length; Rebuild(); });
             Row(() => "brain", () => "LLM BOT MODE", () => LlmShortNames[Mathf.Clamp(LR2Settings.LlmMode, 0, LlmShortNames.Length - 1)],
                 d => { LR2Settings.LlmMode = (LR2Settings.LlmMode + d + LlmShortNames.Length) % LlmShortNames.Length; Rebuild(); });
 

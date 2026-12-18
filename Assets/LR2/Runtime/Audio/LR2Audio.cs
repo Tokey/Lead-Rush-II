@@ -85,6 +85,36 @@ namespace LR2.Audio
         private static AudioSource _explosionRingVoice;
         private static bool _wasMufflingLastFrame;
 
+        // B293 A1 (user 12-18: hit and kill sounds that "give the player more of a rush"): a hole for the confirm. At a kill
+        // the fight gets quieter for a blink, so the confirm lands clean inside a burst without being louder itself. The
+        // confirm sounds are played through PlayConfirm and are left out of it. Tails of shots follow it live; other sounds
+        // that are already playing keep their level, sounds that start inside the hole start lower.
+        private static float _holeDeep, _holeNow, _holeHold, _holeBack;
+        private static bool s_confirm;
+        /// <summary>Gain of everything but the confirm while a hole is open (1 = no hole).</summary>
+        public static float HoleGain => s_confirm ? 1f : 1f - _holeNow;
+        public const string NoHoleFlag = "-lr2NoKillHole";
+        private static bool? s_holeOff;
+
+        /// <summary>Opens the hole: <paramref name="db"/> down at once, held for <paramref name="hold"/> s, back over <paramref name="back"/> s.</summary>
+        public static void OpenHole(float db, float hold, float back)
+        {
+            if (s_holeOff ??= LR2RunFlags.HasFlag(NoHoleFlag)) return;
+            float deep = 1f - Mathf.Pow(10f, -Mathf.Abs(db) / 20f);
+            if (deep < _holeNow) return;                    // a deeper one is open
+            _holeDeep = _holeNow = deep;
+            _holeHold = hold;
+            _holeBack = Mathf.Max(0.02f, back);
+        }
+
+        /// <summary>A hit or kill confirm: in both ears, never left out, and not lowered by the hole it opens.</summary>
+        public static AudioSource PlayConfirm(AudioClip clip, float volume, float pitch, float delay)
+        {
+            s_confirm = true;
+            try { return PlayClip(clip, Vector3.zero, volume, pitch, 1f, 500f, 0f, AudioCategory.Weapons, 0, delay); }
+            finally { s_confirm = false; }
+        }
+
         /// <summary>0..1 duck amount currently applied to ambience/footsteps/sfx.</summary>
         public static float DuckFactor { get; private set; }
         public static float HdrLoudness { get; private set; }
@@ -168,7 +198,7 @@ namespace LR2.Audio
         {
             if (MenuQuiet && (category == AudioCategory.Weapons || category == AudioCategory.Footsteps || category == AudioCategory.Sfx))
                 return 0f;
-            float muffle = MuffleWorldGain;
+            float muffle = MuffleWorldGain * HoleGain;
             switch (category)
             {
                 case AudioCategory.UI: return LR2Settings.UiVolume;
@@ -188,6 +218,21 @@ namespace LR2.Audio
             _manualDuck = Mathf.Clamp01(Mathf.Max(_manualDuck, amount));
             DuckFactor = Mathf.Clamp01(Mathf.Max(DuckFactor, _manualDuck));
             EnsureRoot();
+        }
+
+        /// <summary>B289: lowers the highest frequency a playing voice lets through (the air takes the highs of far sounds). The
+        /// muffle of explosions can still go lower; nothing raises it again for this voice.</summary>
+        public static void LimitCutoff(AudioSource src, float cutoff)
+        {
+            if (src == null || cutoff >= 21500f) return;
+            float baseCut = VoiceBaseCutoffs.TryGetValue(src, out float c) ? Mathf.Min(c, cutoff) : cutoff;
+            VoiceBaseCutoffs[src] = baseCut;
+            if (Filters.TryGetValue(src, out AudioLowPassFilter lpf) && lpf != null)
+            {
+                float eff = Mathf.Min(baseCut, MuffleCutoffFloor);
+                lpf.enabled = eff < 21500f;
+                lpf.cutoffFrequency = eff;
+            }
         }
 
         /// <summary>Applies a temporary -12 dB world muffle, low-pass sweep, and quiet 3.45 kHz ear ring.</summary>
@@ -219,6 +264,8 @@ namespace LR2.Audio
             if (dt <= 0f) return;
 
             _manualDuck = Mathf.MoveTowards(_manualDuck, 0f, DuckRecovery * dt);
+            if (_holeHold > 0f) _holeHold -= dt;
+            else if (_holeNow > 0f) _holeNow = Mathf.MoveTowards(_holeNow, 0f, _holeDeep / _holeBack * dt);
             _hdrImpulse = Mathf.MoveTowards(_hdrImpulse, 0f, HdrDecayRate * dt);
             HdrLoudness = Mathf.Lerp(HdrLoudness, _hdrImpulse, 1f - Mathf.Exp(-14f * dt));
             float hdrDuck = LR2GunAudio.EnableHdrMixing ? Mathf.Clamp01((HdrLoudness - 0.14f) * 0.85f) : 0f;
@@ -329,6 +376,28 @@ namespace LR2.Audio
             return PlayClip(set.Pick(), position, set.volume * volumeScale, set.PickPitch() * pitchMultiplier, set.minDistance, set.maxDistance,
                 set.spatialBlend, set.category, set.priority, delay, null, ignoreOcclusion);
         }
+
+        /// <summary>
+        /// B292 (user 12-18: "the 3d footstep sound is very faint. make it more audible, but also keep it as realistic as
+        /// possible"): a step of somebody else. Measured before: a walking soldier 8 m away played 33 dB under full scale and was
+        /// gone at 28 m. Now it is 2.4 times as loud at the source, falls off over 40 m in place of 28 m (about +11 dB at 8 m),
+        /// keeps more of its grit close by and turns dull with distance. The footstep group itself, the own steps, the ducking
+        /// under gunfire and what the bots hear are as before. Same two random draws as <see cref="PlayAt"/>.
+        /// </summary>
+        public static AudioSource PlayFootstepOther(SoundSet set, Vector3 position, float volumeScale)
+        {
+            if (set == null || !set.IsValid) return null;
+            s_otherStep = true;
+            try
+            {
+                return PlayClip(set.Pick(), position, set.volume * volumeScale * OtherStepGain, set.PickPitch(),
+                    Mathf.Max(set.minDistance, OtherStepMin), Mathf.Max(set.maxDistance, OtherStepMax), set.spatialBlend, set.category, set.priority);
+            }
+            finally { s_otherStep = false; }
+        }
+
+        private const float OtherStepGain = 2.4f, OtherStepMin = 2.5f, OtherStepMax = 40f;
+        private static bool s_otherStep;
 
         public static AudioSource Play2D(SoundSet set, float volumeScale = 1f, float delay = 0f)
         {
@@ -482,8 +551,9 @@ namespace LR2.Audio
             if (category == AudioCategory.Footsteps)
             {
                 // Soften harsh upper-mid / treble concrete heel transients while preserving step timing
-                baseCutoff = Mathf.Min(baseCutoff, 4800f);
-                priority = Mathf.Max(priority, 175);
+                // B292: somebody else's step keeps its grit close by (6.5 kHz) and turns into a dull thud far off (3.2 kHz at 30 m)
+                baseCutoff = Mathf.Min(baseCutoff, s_otherStep ? Mathf.Lerp(6500f, 3200f, Mathf.InverseLerp(5f, 30f, worldDist)) : 4800f);
+                priority = Mathf.Max(priority, s_otherStep ? 150 : 175);
             }
             else if (category == AudioCategory.Voice)
             {
@@ -945,6 +1015,7 @@ namespace LR2.Audio
             _nextListenerIndoorProbe = -1f;
             _listenerIndoorBlend = 0f;
             _manualDuck = 0f;
+            _holeDeep = _holeNow = _holeHold = 0f; _holeBack = 0.35f; s_confirm = false; s_holeOff = null;
             _hdrImpulse = 0f;
             _explosionMuffleTimer = 0f;
             _explosionMufflePeak = 0f;

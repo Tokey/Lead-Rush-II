@@ -46,6 +46,10 @@ namespace LR2.World
         // scales the new one.
         private static readonly bool s_handheld = (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look")) && !LR2RunFlags.HasFlag("-lr2NoHandheld");
         private static readonly float s_handGain = Mathf.Clamp(LR2RunFlags.Number("-lr2Handheld", 1.3f), 0f, 4f);
+        // B299 (user 12-18: "the handheld cam share frequency is wayy to much. decrease it a lot, main menu."): how fast the hand moves,
+        // as a share of the first version. 0.3 = the slow sway once in five seconds instead of once in one and a half, the tremor at about
+        // one a second instead of four, a new framing every 5 to 11 seconds instead of every 1.5 to 3.4. -lr2HandheldRate 1 = the first version.
+        private static readonly float s_handRate = Mathf.Clamp(LR2RunFlags.Number("-lr2HandheldRate", 0.3f), 0.05f, 2f);
         private Vector3 _hhLook, _hhLookVel, _hhPos, _hhPosVel, _hhLastIdeal;
         private Vector2 _hhSettle, _hhNudge;
         private float _hhSeed, _hhEnergy = 1f, _hhSpeed, _hhStep, _hhReframeAt, _hhSway, _hhMid, _hhFine, _hhPace;
@@ -294,7 +298,7 @@ namespace LR2.World
 
             if (Time.unscaledTime >= _hhReframeAt)
             {
-                _hhReframeAt = Time.unscaledTime + 1.5f + 1.9f * Draw();
+                _hhReframeAt = Time.unscaledTime + (1.5f + 1.9f * Draw()) / s_handRate;
                 _hhNudge = new Vector2(Draw() - 0.5f, (Draw() - 0.5f) * 0.7f) * 0.7f;
             }
             Vector3 wanted = look + (right * _hhNudge.x + up * _hhNudge.y) * (perDegree * gain);
@@ -305,7 +309,7 @@ namespace LR2.World
                 _hhLook = wanted; _hhLookVel = Vector3.zero;
                 if (shot.cut) _hhLook += (right * _hhSettle.x + up * _hhSettle.y) * (perDegree * gain);
             }
-            Spring(ref _hhLook, ref _hhLookVel, wanted, 2f * Mathf.PI * 1.5f, 0.62f, dt);
+            Spring(ref _hhLook, ref _hhLookVel, wanted, 2f * Mathf.PI * 1.5f * Mathf.Lerp(1f, s_handRate, 0.6f), Mathf.Lerp(0.9f, 0.62f, s_handRate), dt);
             Spring(ref _hhPos, ref _hhPosVel, pos, 2f * Mathf.PI * 2.4f, 0.9f, dt);
 
             float speed = dt > 1e-5f ? (pos - _hhLastIdeal).magnitude / dt : 0f;
@@ -313,9 +317,9 @@ namespace LR2.World
             _hhSpeed = Mathf.Lerp(_hhSpeed, Mathf.Min(speed, 3f), 1f - Mathf.Exp(-4f * dt));
             float walk = Mathf.Clamp01(_hhSpeed / 0.25f);
             _hhStep = Mathf.Repeat(_hhStep + dt * 2f * Mathf.PI * 1.7f, 4f * Mathf.PI);
-            _hhSway = Mathf.Repeat(_hhSway + dt * 0.7f, 256f);
-            _hhMid = Mathf.Repeat(_hhMid + dt * 2.6f, 256f);
-            _hhFine = Mathf.Repeat(_hhFine + dt * 11f, 256f);
+            _hhSway = Mathf.Repeat(_hhSway + dt * 0.7f * s_handRate, 256f);
+            _hhMid = Mathf.Repeat(_hhMid + dt * 2.6f * s_handRate, 256f);
+            _hhFine = Mathf.Repeat(_hhFine + dt * 11f * s_handRate, 256f);
 
             float row = _hhSeed;
             Vector3 turn = Vector3.Scale(N3(_hhSway, row), new Vector3(0.9f, 1.1f, 0.6f))
@@ -486,7 +490,7 @@ namespace LR2.World
             if (held && shot.poseT != null)
             {
                 // nobody pushes a camera at an even speed: the move runs a little ahead of and behind its plan, and still ends where it should
-                _hhPace = Mathf.Repeat(_hhPace + Mathf.Clamp(dt, 0f, 0.05f) * 0.9f, 256f);
+                _hhPace = Mathf.Repeat(_hhPace + Mathf.Clamp(dt, 0f, 0.05f) * 0.9f * s_handRate, 256f);
                 k = Mathf.Clamp01(k + 0.035f * Mathf.Min(s_handGain, 2f) * N(_hhPace, _hhSeed + 31.9f) * Mathf.Sin(Mathf.PI * k));
             }
             var (pos, look) = shot.poseT != null ? shot.poseT(k) : shot.pose();

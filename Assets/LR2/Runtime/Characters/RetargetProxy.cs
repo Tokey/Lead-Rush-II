@@ -277,7 +277,7 @@ namespace LR2.Characters
             if (visual != null)
             {
                 var wantCull = throttled ? AnimatorCullingMode.CullUpdateTransforms : AnimatorCullingMode.AlwaysAnimate;
-                if (visual.cullingMode != wantCull) visual.cullingMode = wantCull;
+                if (visual.cullingMode != wantCull) { LR2.Core.LR2HitchLog.Mark("far soldier's animator switched"); visual.cullingMode = wantCull; }
             }
             if (throttled && (Time.frameCount + _throttleSlot) % 3 != 0) return;
 

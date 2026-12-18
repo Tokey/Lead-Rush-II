@@ -190,6 +190,22 @@ namespace LR2.Game
 
         public static int DefaultScopeForWeapon(int weaponIndex) => weaponIndex == 4 ? 3 : 1;
 
+        // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, chosen in the lobby
+        private const string MuzzlePrefKey = "LR2.SelectedMuzzle.v1";
+        public static readonly string[] MuzzleNames = { "BARE MUZZLE", "SUPPRESSOR" };
+
+        public static int SelectedMuzzle
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(MuzzlePrefKey, 0), 0, MuzzleNames.Length - 1);
+            set
+            {
+                int v = Mathf.Clamp(value, 0, MuzzleNames.Length - 1);
+                if (v == SelectedMuzzle) return;
+                PlayerPrefs.SetInt(MuzzlePrefKey, v);
+                PlayerPrefs.Save();
+            }
+        }
+
         public static int SelectedPrimaryWeapon
         {
             get => Mathf.Clamp(PlayerPrefs.GetInt(WeaponPrefKey, DefaultPrimaryWeapon), 0, PrimaryWeaponNames.Length - 1);

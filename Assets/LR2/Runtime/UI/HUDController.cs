@@ -537,6 +537,13 @@ namespace LR2.UI
         private bool _lastAimLab;
         private int _lastMag = -1;
         private int _lastReserve = -1;
+
+        /// <summary>B271: the next frame writes the ammo numbers and their colour again (HudLife overrode them during a reload).</summary>
+        public void RedrawAmmo()
+        {
+            _lastMag = -1;
+            _lastReserve = -1;
+        }
         private int _lastFireMode = -1;
         private int _lastReloadState = -1;
         private bool _lastMagEmpty;

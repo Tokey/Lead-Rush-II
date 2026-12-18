@@ -234,6 +234,20 @@ namespace LR2.World
         private Vector3 _replayLHandPos, _replayRHandPos;
         private Quaternion _replayLHandRot, _replayRHandRot;
 
+        // B274: eyes, guns, hands and gun parts up to 166 times a second (LR2ViewTrack); the bodies stay at 60 per second
+        private readonly Dictionary<SoldierController, LR2ViewTrack> _tracks = new Dictionary<SoldierController, LR2ViewTrack>();
+        private readonly List<SoldierController> _tracksGone = new List<SoldierController>(4);
+        private float _tracksSweptAt;
+        private LR2ViewTrack _killerTrack;
+        private LR2.Weapons.LR2Firearm _killerTrackGun;
+        private Transform[] _killerGunParts;
+        private static bool? s_viewTrack;
+        /// <summary>B274: the killcam takes the killer's eye and gun from the fast track (<c>-lr2NoViewTrack</c>: the old 60 per second pictures).</summary>
+        public static bool ViewTrackOn => s_viewTrack ??= !LR2RunFlags.HasFlag("-lr2NoViewTrack");
+        /// <summary>Frames of the killer's fast track inside the replay window, and whether the last replayed frame came from it (checks).</summary>
+        public int DebugTrackFrames { get; private set; }
+        public bool DebugTrackUsed { get; private set; }
+
         // B111 headshot bullet cam, v2 (user 11-19: "the slomo pan can have more dynamism ... make it slomo a bit more ... take it
         // from the respawn time if needed ... cinematic like in the sniper movies"). Four beats, 2.5 s, letterboxed:
         // launch (side view of the muzzle as the round leaves, time all but frozen), chase (the camera whips in behind the
@@ -266,7 +280,10 @@ namespace LR2.World
         }
 
         /// <summary>The replay starts only after the post-kill window has been recorded (the victim's real death).</summary>
-        private float EffectiveStartDelay => Mathf.Max(startDelay, postKillWindow + 0.05f) + DyingTime;
+        private float EffectiveStartDelay => Mathf.Max(Mathf.Max(startDelay, postKillWindow + 0.05f) + DyingTime, VoiceHold);
+        /// <summary>B288: the replay waits until the death voice has died out, and a quarter of a second of the dark view after it.
+        /// Not in automated runs.</summary>
+        private static float VoiceHold => LR2RunFlags.IsAutomatedRun ? 0f : LR2.Characters.PainVoice.DeathVoiceSeconds + 0.25f;
         private static float? s_dyingTime;
         /// <summary>B272 (user 12-17 20:25): time for the own soldier to go down before the replay cuts in. Not in automated runs.
         /// <c>-lr2DyingTime 0</c> gives the old cut after one second.</summary>
@@ -399,6 +416,97 @@ namespace LR2.World
                     list.RemoveAt(0);
                 RecordPose(sc);
             }
+        }
+
+        /// <summary>B274: every soldier's eye, gun, hands and gun parts, each frame (at most 166 per second; LR2ViewTrack).</summary>
+        private void RecordTracks()
+        {
+            if (!ViewTrackOn) return;
+            float now = Time.time;
+            var all = Combatant.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var c = all[i];
+                if (c == null || !c.IsAlive || !c.TryGetComponent(out SoldierController sc)) continue;
+                if (!_tracks.TryGetValue(sc, out var track)) _tracks[sc] = track = new LR2ViewTrack(sc);
+                track.Record(now);
+            }
+            if (now - _tracksSweptAt < 5f) return;
+            _tracksSweptAt = now;
+            _tracksGone.Clear();
+            foreach (var kv in _tracks) if (kv.Key == null) _tracksGone.Add(kv.Key);
+            foreach (var key in _tracksGone) _tracks.Remove(key);
+        }
+
+        /// <summary>B274 check: how far the old 60 per second pictures of a soldier stray from what was on the screen (LR2ViewTrack.Compare60).</summary>
+        public string DebugTrackReport(SoldierController sc, float from, float to) =>
+            sc != null && _tracks.TryGetValue(sc, out var track) ? track.Compare60(from, to) : "no track";
+
+        /// <summary>B274: the killer's fast track for this replay and the copies of its gun's moving parts.</summary>
+        private void SetUpKillerTrack()
+        {
+            _killerTrack = null;
+            _killerTrackGun = null;
+            _killerGunParts = null;
+            DebugTrackUsed = false;
+            DebugTrackFrames = 0;
+            if (!_puppets || _killer == null || !_tracks.TryGetValue(_killer, out var track) || track.Count == 0) return;
+            _killerTrack = track;
+            _killerTrackGun = _killer.ActiveFirearm;
+            DebugTrackFrames = track.FramesBetween(_replayStartTime, _replayEndTime);
+            int found = 0;
+            if (_killerTrackGun != null && _killerGunPuppet != null)
+            {
+                var parts = LR2ViewTrack.PartsOf(_killerTrackGun);
+                _killerGunParts = new Transform[parts.Length];
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string path = parts[i] != null ? RelativePath(_killerTrackGun.transform, parts[i]) : null;
+                    _killerGunParts[i] = path == null ? null : path.Length == 0 ? _killerGunPuppet.transform : _killerGunPuppet.transform.Find(path);
+                    if (_killerGunParts[i] != null) found++;
+                }
+            }
+            float span = Mathf.Max(0.1f, _replayEndTime - _replayStartTime);
+            Debug.Log(System.FormattableString.Invariant($"[LR2] Killcam view track: {DebugTrackFrames} frames for {span:0.00} s ({DebugTrackFrames / span:0} per second), gun parts {found} of {(_killerGunParts != null ? _killerGunParts.Length : 0)}"));
+        }
+
+        /// <summary>
+        /// B274: the killer's gun, its parts and the hands on it as they were in the frame closest to this moment of the replay. The body
+        /// was posed from the 60 per second pictures; the arms are led to these hands afterwards (LockKillerHandsToWeapon).
+        /// </summary>
+        private bool ApplyKillerTrack(float sampleTime, out LR2ViewTrack.Frame f)
+        {
+            f = default;
+            DebugTrackUsed = false;
+            if (_killerTrack == null || sampleTime < _killerTrack.First - 0.1f || sampleTime > _killerTrack.Last + 0.1f) return false;
+            if (!_killerTrack.Find(sampleTime, out int a, out int b, out float t)) return false;
+            f = _killerTrack.Mix(a, b, t);
+            if (_killerGunPuppet != null && f.gun != null && ReferenceEquals(f.gun, _killerTrackGun))
+            {
+                var gunTf = _killerGunPuppet.transform;
+                gunTf.GetPositionAndRotation(out var oldAt, out var oldTurn);
+                gunTf.SetPositionAndRotation(f.gunAt, f.gunTurn);
+                _killerTrack.Pose(a, b, t, _killerGunParts);
+                if (f.hands)
+                {
+                    _replayHasHandLocks = true;
+                    _replayLHandPos = f.gunAt + f.gunTurn * f.leftAt;
+                    _replayLHandRot = f.gunTurn * f.leftTurn;
+                    _replayRHandPos = f.gunAt + f.gunTurn * f.rightAt;
+                    _replayRHandRot = f.gunTurn * f.rightTurn;
+                }
+                else if (_replayHasHandLocks)
+                {
+                    // hands from the 60 per second pictures: they go with the gun
+                    Quaternion d = f.gunTurn * Quaternion.Inverse(oldTurn);
+                    _replayLHandPos = f.gunAt + d * (_replayLHandPos - oldAt);
+                    _replayLHandRot = d * _replayLHandRot;
+                    _replayRHandPos = f.gunAt + d * (_replayRHandPos - oldAt);
+                    _replayRHandRot = d * _replayRHandRot;
+                }
+            }
+            DebugTrackUsed = true;
+            return true;
         }
 
         private static Transform VisualRoot(SoldierController sc)
@@ -632,7 +740,7 @@ namespace LR2.World
         private void LateUpdate()
         {
             _hsBars = Mathf.MoveTowards(_hsBars, _playing && _hsActive ? 1f : 0f, Time.unscaledDeltaTime * 3.5f);
-            if (!_playing) RecordSnapshots();
+            if (!_playing) { RecordTracks(); RecordSnapshots(); }
 
             if (_pending && Time.time >= _startAt)
             {
@@ -665,6 +773,7 @@ namespace LR2.World
                 ApplyPose(_killerPuppet, _killerPuppetBones, _killerGunPuppet, _killerPoseReplay, sampleTime,
                     out _replayHasHandLocks, out _replayLHandPos, out _replayLHandRot, out _replayRHandPos, out _replayRHandRot);
                 _killerFlinch = _poseFlinch;
+                bool tracked = ApplyKillerTrack(sampleTime, out var trackFrame);
                 ApplyPose(_victimPuppet, _victimPuppetBones, _victimGunPuppet, _victimPoseReplay, sampleTime,
                     out _, out _, out _, out _, out _);
                 ApplyExtras(sampleTime);
@@ -684,7 +793,7 @@ namespace LR2.World
                 Quaternion camRot;
                 if (kSnap.hasDrivenCam)
                 {
-                    camRot = kSnap.eyeRot;
+                    camRot = tracked ? trackFrame.look : kSnap.eyeRot;
                     if (lensGunStabilize > 0f && _killerGunPuppet != null && _killerPoseReplay.Count > 0 && _killerPoseReplay[0].hasWeapon)
                         camRot = StabilizeLens(camRot, _killerGunPuppet.transform.rotation, sampleTime);
                 }
@@ -694,8 +803,10 @@ namespace LR2.World
                     camRot = Quaternion.Euler(kSnap.pitch, kSnap.yaw, 0f) * Quaternion.Euler(_shake);
                 }
                 var fpCam = _victim.ViewCamera;
-                fpCam.transform.SetPositionAndRotation(kSnap.eyePos, camRot);
-                fpCam.fieldOfView = kSnap.hasDrivenCam && kSnap.fov > 10f ? kSnap.fov : ReplayFov(fpCam.aspect, kSnap.aimBlend);
+                bool trackedLens = tracked && kSnap.hasDrivenCam;
+                fpCam.transform.SetPositionAndRotation(trackedLens ? trackFrame.eye : kSnap.eyePos, camRot);
+                fpCam.fieldOfView = trackedLens && trackFrame.fov > 10f ? trackFrame.fov
+                    : kSnap.hasDrivenCam && kSnap.fov > 10f ? kSnap.fov : ReplayFov(fpCam.aspect, kSnap.aimBlend);
                 fpCam.nearClipPlane = 0.015f;
                 ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
@@ -1671,6 +1782,7 @@ namespace LR2.World
             _lensRelValid = false;
 
             BuildPuppets();
+            SetUpKillerTrack();
             if (!_puppets)
             {
                 _killerSavedPos = _killer.transform.position;
@@ -1725,6 +1837,9 @@ namespace LR2.World
             if (_hsBullet != null) _hsBullet.enabled = false;
             if (_hsSlug != null) _hsSlug.gameObject.SetActive(false);
             DestroyPuppets();
+            _killerTrack = null;
+            _killerTrackGun = null;
+            _killerGunParts = null;
             if (_killer != null)
             {
                 _killer.SetHeadHidden(false);

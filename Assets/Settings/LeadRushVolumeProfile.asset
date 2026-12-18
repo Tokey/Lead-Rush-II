@@ -780,6 +780,19 @@ MonoBehaviour:
   customSeed:
     m_OverrideState: 1
     m_Value: 0
+--- !u!114 &-4710775668669328189
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e2bebd0b1bad51449866bdaf6e37b6d7, type: 3}
+  m_Name: LR2ShutterSkew
+  m_EditorClassIdentifier: LR2.Runtime::LR2.FX.LR2ShutterSkew
+  active: 1
 --- !u!114 &-4496750530901677565
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -1895,6 +1908,8 @@ MonoBehaviour:
   - {fileID: 6124142741864169446}
   - {fileID: 2678620074239672330}
   - {fileID: -2714756188407591886}
+  - {fileID: 1868124627316778936}
+  - {fileID: -4710775668669328189}
 --- !u!114 &160553725840647605
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -2017,6 +2032,37 @@ MonoBehaviour:
   saturation:
     m_OverrideState: 1
     m_Value: 0
+--- !u!114 &1868124627316778936
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 36b5019d1aefc9942a4969f39579426a, type: 3}
+  m_Name: LR2LensStreak
+  m_EditorClassIdentifier: LR2.Runtime::LR2.FX.LR2LensStreak
+  active: 1
+  threshold:
+    m_OverrideState: 1
+    m_Value: 2.2
+  stretch:
+    m_OverrideState: 1
+    m_Value: 0.78
+  intensity:
+    m_OverrideState: 1
+    m_Value: 0
+  tint:
+    m_OverrideState: 1
+    m_Value: {r: 0.82, g: 0.88, b: 1, a: 1}
+  ceiling:
+    m_OverrideState: 1
+    m_Value: 6
+  areaCut:
+    m_OverrideState: 1
+    m_Value: 0.9
 --- !u!114 &1938903730687805241
 MonoBehaviour:
   m_ObjectHideFlags: 3
