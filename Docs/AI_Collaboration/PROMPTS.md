@@ -3565,3 +3565,7 @@ Extracted from the same session log as the section above, including the messages
 **20:50 (time read off my own clock, about right)**
 
 > go with opus for now. save tokens.
+
+**21:00 (time read off my own clock, about right; the user had just run `/model opus`)**
+
+> PUSH , and continue working.
