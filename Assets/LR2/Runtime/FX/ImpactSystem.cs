@@ -407,6 +407,40 @@ namespace LR2.FX
             Slots[slotIndex] = slot;
         }
 
+        /// <summary>B324: a wall opened under these marks: the bullet-hole decals within <paramref name="radius"/> go away.</summary>
+        public static int ClearDecalsNear(Vector3 point, float radius) => ClearDecalsNear(point, radius, Vector3.zero, 0f);
+
+        /// <summary>
+        /// With a plane normal: the distance is measured in the plane, and marks up to <paramref name="halfDepth"/> in front of or
+        /// behind it count too (both faces of a wall, B324 review).
+        /// </summary>
+        public static int ClearDecalsNear(Vector3 point, float radius, Vector3 planeNormal, float halfDepth)
+        {
+            int n = 0;
+            float r2 = radius * radius;
+            bool plane = planeNormal.sqrMagnitude > 0.5f;
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                var slot = Slots[i];
+                if (!slot.active || slot.projector == null) continue;
+                Vector3 d = slot.projector.transform.position - point;
+                if (plane)
+                {
+                    float along = Vector3.Dot(d, planeNormal);
+                    if (Mathf.Abs(along) > halfDepth) continue;
+                    d -= planeNormal * along;
+                }
+                if (d.sqrMagnitude > r2) continue;
+                slot.projector.gameObject.SetActive(false);
+                slot.active = false;
+                slot.target = null;
+                slot.hadTarget = false;
+                Slots[i] = slot;
+                n++;
+            }
+            return n;
+        }
+
         private static void TickDecals()
         {
             float now = Time.time;

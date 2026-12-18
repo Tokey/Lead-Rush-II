@@ -306,6 +306,38 @@ namespace LR2.Net
         private static int OrdersGiven;
 
         // ================================================================ the scripted test
+        /// <summary>-lr2NetBotWhy: one line per server bot and person: goal, distance, view cone, line of sight, detection.</summary>
+        private static void LogBotWhy(NetGame g, float at)
+        {
+            var ci = CultureInfo.InvariantCulture;
+            foreach (var b in g.Ents)
+            {
+                if (b.c == null || b.player.kind != NetPlayerKind.ServerBot) continue;
+                var bot = b.c.GetComponent<LR2.AI.BotController>();
+                if (bot == null) { Debug.Log("[LR2] B320 bot why " + at.ToString("F0", ci) + " s " + b.player.name + ": no BotController"); continue; }
+                var sb = new StringBuilder();
+                sb.Append("[LR2] B320 bot why ").Append(at.ToString("F0", ci)).Append(" s ").Append(b.player.name)
+                  .Append(b.c.IsAlive ? "" : " (dead)").Append(" at ").Append(b.c.Position.ToString("F0"))
+                  .Append(" goal ").Append(bot.CurrentReason).Append(" enabled ").Append(bot.isActiveAndEnabled)
+                  .Append(" brain ").Append(bot.Brain != null ? bot.Brain.GetType().Name : "none");
+                foreach (var h in g.Ents)
+                {
+                    if (h.c == null || h.player.kind == NetPlayerKind.ServerBot) continue;
+                    Vector3 eye = b.c.EyePosition, to = h.c.HeadPosition - eye;
+                    float ang = Vector3.Angle(b.c.ViewDirection, to);
+                    bool los = !Physics.Linecast(eye, h.c.HeadPosition, LR2.Core.LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+                    float det = -1f; bool vis = false;
+                    if (bot.Perception != null)
+                        foreach (var r in bot.Perception.Threats)
+                            if (r.combatant == h.c) { det = r.detection; vis = r.visible; }
+                    sb.Append(" | ").Append(h.player.name).Append(h.c.IsAlive ? "" : " (dead)").Append(" hostile ").Append(b.c.IsHostileTo(h.c))
+                      .Append(" dist ").Append(to.magnitude.ToString("F0", ci)).Append(" angle ").Append(ang.ToString("F0", ci))
+                      .Append(" los ").Append(los).Append(" detection ").Append(det.ToString("F2", ci)).Append(" visible ").Append(vis);
+                }
+                Debug.Log(sb.ToString());
+            }
+        }
+
         private IEnumerator RunTest(NetSession s)
         {
             float w0 = Time.realtimeSinceStartup;
@@ -332,6 +364,9 @@ namespace LR2.Net
             // -lr2NetKillShots folder: a picture of each killcam on this PC, 1.2 s into it (B321), at most 6
             string kcShots = LR2RunFlags.Text("-lr2NetKillShots", null);
             float kcSince = -1f; int kcTaken = 0; bool kcShot = false;
+            // -lr2NetBotWhy: on the server, every 5 s, what each server bot does and whether it can see each person
+            bool botWhy = LR2RunFlags.HasFlag("-lr2NetBotWhy");
+            float nextWhy = 5f;
             // a scripted Turing test ends when its last round is answered
             while (Time.realtimeSinceStartup - start < _testSeconds
                    && !(s.Lobby.turing && (NetStudyPhase)s.Lobby.phase == NetStudyPhase.Done && Time.realtimeSinceStartup - start > 5f))
@@ -352,6 +387,11 @@ namespace LR2.Net
                     last = me.c.Position; haveLast = true;
                 }
                 if (!g.IsServer) { errSum += g.LastErrorCm; errMax = Mathf.Max(errMax, g.LastErrorCm); errN++; }
+                if (botWhy && g.IsServer && Time.realtimeSinceStartup - start >= nextWhy)
+                {
+                    nextWhy += 5f;
+                    LogBotWhy(g, Time.realtimeSinceStartup - start);
+                }
                 if (!string.IsNullOrEmpty(kcShots) && kcTaken < 6)
                 {
                     if (!LR2.World.KillcamDirector.IsPlaying) { kcSince = -1f; kcShot = false; }

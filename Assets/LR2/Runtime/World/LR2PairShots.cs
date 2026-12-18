@@ -181,7 +181,49 @@ namespace LR2.World
                     var v = one.Split(',').Select(x => float.Parse(x.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length < 4) continue;
                     At(new Vector3(v[0], v[1], v[2]), v[3], v.Length > 4 ? v[4] : 0f);
+                    // B324: -lr2HoleShots n fires n rounds at what the camera looks at before the picture
+                    int holeShots = (int)LR2RunFlags.Number("-lr2HoleShots", 0f);
+                    if (holeShots > 0)
+                    {
+                        yield return new WaitForSecondsRealtime(1.0f);
+                        yield return WallBreach.TestFire(holeShots);
+                    }
                     yield return Shot($"at_{k++}", 2.5f);
+                }
+            }
+
+            // 1c. B324: the breaches of the outer walls, from 4 m inside the map, at most four
+            if (Wanted("breach"))
+            {
+                var list = new List<(Vector3 centre, Vector3 inward, float floorY)>(WallBreach.Breaches);
+                for (int k = 0; k < list.Count && k < 4; k++)
+                {
+                    var b = list[k];
+                    Vector3 flatIn = new Vector3(b.inward.x, 0f, b.inward.z).normalized;
+                    Vector3 feet = b.centre + flatIn * 4f;
+                    feet.y = b.floorY;
+                    Vector3 toHole = b.centre - (feet + Vector3.up * 1.65f);
+                    At(feet, Quaternion.LookRotation(new Vector3(toHole.x, 0f, toHole.z)).eulerAngles.y,
+                       Mathf.Clamp(-Mathf.Atan2(toHole.y, new Vector2(toHole.x, toHole.z).magnitude) * Mathf.Rad2Deg, -30f, 30f));
+                    yield return Shot($"breach_{k}", 2.5f);
+                }
+                // -lr2HoleShots n: 2.5 m beside the first breach, n rounds into solid wall (hole_0), then n more (hole_1)
+                int shotsHere = (int)LR2RunFlags.Number("-lr2HoleShots", 0f);
+                if (shotsHere > 0 && list.Count > 0)
+                {
+                    var b = list[0];
+                    Vector3 flatIn = new Vector3(b.inward.x, 0f, b.inward.z).normalized;
+                    Vector3 along = Vector3.Cross(Vector3.up, flatIn).normalized;
+                    Vector3 spot = b.centre + along * 2.5f;
+                    Vector3 feet = spot + flatIn * 3f;
+                    feet.y = b.floorY;
+                    At(feet, Quaternion.LookRotation(-flatIn).eulerAngles.y, 0f);
+                    for (int round = 0; round < 2; round++)
+                    {
+                        yield return new WaitForSecondsRealtime(1.0f);
+                        yield return WallBreach.TestFire(shotsHere);
+                        yield return Shot($"hole_{round}", 1.5f);
+                    }
                 }
             }
 
