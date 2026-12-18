@@ -11,7 +11,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using static LR2.EditorTools.LR2EditorUtil;
 
 namespace LR2.EditorTools
@@ -712,7 +713,7 @@ namespace LR2.EditorTools
 
             Material MakeStudioMat(string matName, Texture2D tex, float smooth, float scale)
             {
-                Shader lit = Shader.Find("HDRP/Lit");
+                Shader lit = Shader.Find("LR2/Lit");
                 var m = new Material(lit);
                 m.SetColor("_BaseColor", Color.white);
                 if (tex != null) m.SetTexture("_BaseColorMap", tex);
@@ -720,7 +721,7 @@ namespace LR2.EditorTools
                 m.SetFloat("_Metallic", 0.08f);
                 m.SetFloat("_UVBase", 5f);
                 m.SetFloat("_TexWorldScale", scale);
-                HDMaterial.ValidateMaterial(m);
+                LR2Material.ValidateMaterial(m);
                 return SaveMaterial(m, $"{MatDir}/{matName}.mat");
             }
 
@@ -950,7 +951,7 @@ namespace LR2.EditorTools
             sun.colorTemperature = sunTemp;
             sun.color = Color.white;
             sun.shadows = LightShadows.Soft;
-            var hdSun = sunGo.AddComponent<HDAdditionalLightData>();
+            var hdSun = sunGo.AddComponent<LR2LightData>();
             hdSun.angularDiameter = 1.6f;
             hdSun.SetShadowResolutionOverride(false);
             RenderSettings.sun = sun;
@@ -980,8 +981,8 @@ namespace LR2.EditorTools
             exposure.adaptationMode.Override(AdaptationMode.Progressive);
             exposure.adaptationSpeedDarkToLight.Override(2.8f);
             exposure.adaptationSpeedLightToDark.Override(1.8f);
-            var tone = profile.Add<Tonemapping>(true);
-            tone.mode.Override(TonemappingMode.ACES);
+            var tone = profile.Add<ToneCurve>(true);
+            tone.mode.Override(ToneCurveMode.ACES);
             var bloom = profile.Add<Bloom>(true);
             bloom.intensity.Override(0.06f);
             bloom.threshold.Override(2.8f);
@@ -996,7 +997,7 @@ namespace LR2.EditorTools
             if (highlightsTint.HasValue) smh.highlights.Override(highlightsTint.Value);
             var vig = profile.Add<Vignette>(true);
             vig.intensity.Override(rainDefaultPreset >= 0 ? 0.25f : 0.14f);
-            var ao = profile.Add<ScreenSpaceAmbientOcclusion>(true);
+            var ao = profile.Add<AmbientOcclusion>(true);
             ao.intensity.Override(0.78f);
             ao.radius.Override(1.45f);
             ao.directLightingStrength.Override(0.24f);
@@ -1007,9 +1008,9 @@ namespace LR2.EditorTools
             contact.length.Override(0.34f);
             contact.opacity.Override(0.90f);
             profile.Add<MicroShadowing>(true).enable.Override(true);
-            var shadows = profile.Add<HDShadowSettings>(true);
+            var shadows = profile.Add<ShadowsVolumeOverride>(true);
             shadows.maxShadowDistance.Override(95f);
-            shadows.cascadeShadowSplitCount.Override(4);
+            shadows.cascadeCount.Override(4);
             DisableMotionBlur(profile);
             ApplyCinematicPost(profile, rainDefaultPreset >= 0 ? 1.15f : 1f); // B101
             SaveProfile(profile);
@@ -1194,7 +1195,7 @@ namespace LR2.EditorTools
             rp.boxProjection = true;
             rp.resolution = 256;
             rp.importance = 1;
-            go.AddComponent<HDAdditionalReflectionData>();
+            go.AddComponent<LR2ReflectionData>();
         }
 
         private static void AddFlagAnchor(Transform parent, string sectorName, Vector3 pos, float outerRadius = 11.5f, float coreRadius = 2.6f)

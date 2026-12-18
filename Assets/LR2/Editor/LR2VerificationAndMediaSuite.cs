@@ -17,7 +17,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.EditorTools
@@ -494,7 +495,7 @@ namespace LR2.EditorTools
                 closeCam.fieldOfView = 42f;
                 closeCam.nearClipPlane = 0.03f;
                 closeCam.depth = 100f;
-                camGo.AddComponent<HDAdditionalCameraData>();
+                camGo.AddComponent<LR2CameraData>();
                 Vector3 focusTarget = cratePos + Vector3.up * 0.25f;
                 Vector3 camPos = focusTarget + (sceneCrate != null
                     ? (-sceneCrate.transform.forward * 1.10f + sceneCrate.transform.right * 0.55f + Vector3.up * 0.55f)
@@ -601,7 +602,7 @@ namespace LR2.EditorTools
                 boothCam.fieldOfView = 55f;
                 boothCam.nearClipPlane = 0.05f;
                 boothCam.depth = 100f;
-                boothGo.AddComponent<HDAdditionalCameraData>();
+                boothGo.AddComponent<LR2CameraData>();
                 boothGo.transform.position = new Vector3(4.2f, 2.7f, -10.8f);
                 boothGo.transform.LookAt(new Vector3(0f, 1.8f, 4.5f));
                 if (alPlayerSc != null && alPlayerSc.ViewCamera != null) alPlayerSc.ViewCamera.enabled = false;

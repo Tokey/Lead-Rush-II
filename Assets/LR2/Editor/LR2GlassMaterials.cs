@@ -1,7 +1,8 @@
 using System.IO;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.EditorTools
 {
@@ -109,8 +110,8 @@ namespace LR2.EditorTools
 
         private static void SaveGlass(string name, Texture2D grime, Texture2D cracks, float smoothness, float grimeAmount, Color baseColor, bool cracked)
         {
-            var shader = Shader.Find("HDRP/Lit");
-            if (shader == null) throw new System.InvalidOperationException("HDRP/Lit shader is unavailable.");
+            var shader = Shader.Find("LR2/Lit");
+            if (shader == null) throw new System.InvalidOperationException("The LR2/Lit shader is unavailable.");
 
             var material = new Material(shader) { name = name };
             material.SetColor("_BaseColor", baseColor);
@@ -134,7 +135,7 @@ namespace LR2.EditorTools
             {
                 material.SetFloat("_SmoothnessRemapMin", 0.25f);
             }
-            HDMaterial.ValidateMaterial(material);
+            LR2Material.ValidateMaterial(material);
             LR2EditorUtil.SaveMaterial(material, $"{MaterialFolder}/{name}.mat");
         }
     }

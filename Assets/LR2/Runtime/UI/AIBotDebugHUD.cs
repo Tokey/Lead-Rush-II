@@ -1500,7 +1500,7 @@ namespace LR2.UI
             var fx = LR2FxLibrary.Instance;
             if (fx != null && fx.embers != null) shader = fx.embers.shader;
             else if (fx != null && fx.fire != null) shader = fx.fire.shader;
-            if (shader == null) shader = Shader.Find("LR2/ParticleUnlit") ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("Sprites/Default");
+            if (shader == null) shader = Shader.Find("LR2/ParticleUnlit") ?? Shader.Find("LR2/Unlit") ?? Shader.Find("Sprites/Default");
 
             _lineMaterial = MakeOverlayMat(shader, 1.15f, UnityEngine.Rendering.CompareFunction.LessEqual);
             _lineThroughWallMaterial = MakeOverlayMat(shader, 1.15f, UnityEngine.Rendering.CompareFunction.Always);

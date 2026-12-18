@@ -14,7 +14,8 @@ using Unity.Profiling.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.World
@@ -80,9 +81,10 @@ namespace LR2.World
         private IEnumerator GpuPasses()
         {
             yield return new WaitForSecondsRealtime(Number("-lr2GpuProbeAt", 14f));
-            var ids = typeof(HDRenderPipeline).Assembly.GetType("UnityEngine.Rendering.HighDefinition.HDProfileId");
-            if (ids == null) { Debug.LogWarning("[LR2] GPU PROBE: HDProfileId not found"); yield break; }
+            var ids = typeof(UniversalRenderPipeline).Assembly.GetType("UnityEngine.Rendering.Universal.URPProfileId");
+            if (ids == null) { Debug.LogWarning("[LR2] GPU PROBE: URPProfileId not found"); yield break; }
             var names = new List<string>(Enum.GetNames(ids));
+            names.AddRange(LR2RenderFeature.PassNames);
             var rec = new List<Recorder>();
             var sum = new double[names.Count];
             var cpu = new double[names.Count];
@@ -271,7 +273,7 @@ namespace LR2.World
 
             var camGo = new GameObject("FlickerCam");
             var cam = camGo.AddComponent<Camera>();
-            camGo.AddComponent<HDAdditionalCameraData>();
+            camGo.AddComponent<LR2CameraData>();
             var rt = new RenderTexture(1728, 704, 24, RenderTextureFormat.ARGB32) { useMipMap = true, autoGenerateMips = false };
             rt.Create();
             cam.targetTexture = rt;

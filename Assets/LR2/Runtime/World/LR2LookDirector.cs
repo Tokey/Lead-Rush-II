@@ -4,7 +4,8 @@ using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.World
@@ -52,6 +53,8 @@ namespace LR2.World
             [Range(0f, 1f)] public float aberration = 0.03f;
             public float flareIntensity = 0.16f;
             public float flareStreaks = 0.2f;
+            /// <summary>Streaks of light beside lamps, muzzle flashes and the sun (LR2StreakPass).</summary>
+            [Range(0f, 1f)] public float streaks = 0.10f;
 
             /// <summary>Grade for a scene name (the scene file name, for example LR2_Foundry).</summary>
             public static MapGrade For(string sceneName)
@@ -109,7 +112,7 @@ namespace LR2.World
             {
                 label = "Aim Lab",
                 contrast = 4f, bloomIntensity = 0.05f, bloomThreshold = 2.2f, lensDirt = 0.2f, vignette = 0.08f,
-                aberration = 0.0f, flareIntensity = 0.08f, flareStreaks = 0.1f,
+                aberration = 0.0f, flareIntensity = 0.08f, flareStreaks = 0.1f, streaks = 0.05f,
             };
         }
 
@@ -158,7 +161,7 @@ namespace LR2.World
         private Volume _volume;
         private VolumeProfile _profile;
         private MapGrade _grade;
-        private Tonemapping _tone;
+        private ToneCurve _tone;
         private WhiteBalance _wb;
         private SplitToning _split;
         private ShadowsMidtonesHighlights _smh;
@@ -167,6 +170,7 @@ namespace LR2.World
         private Vignette _vignette;
         private ChromaticAberration _ca;
         private ScreenSpaceLensFlare _flare;
+        private Streak _streak;
 
         private Volume _bodycamVolume;
         private ChromaticAberration _bodycamCa;
@@ -241,7 +245,7 @@ namespace LR2.World
             _profile = ScriptableObject.CreateInstance<VolumeProfile>();
             _profile.name = "LR2 Look (runtime) " + _grade.label;
 
-            _tone = _profile.Add<Tonemapping>(false);
+            _tone = _profile.Add<ToneCurve>(false);
             _wb = _profile.Add<WhiteBalance>(false);
             _split = _profile.Add<SplitToning>(false);
             _smh = _profile.Add<ShadowsMidtonesHighlights>(false);
@@ -250,6 +254,7 @@ namespace LR2.World
             _vignette = _profile.Add<Vignette>(false);
             _ca = _profile.Add<ChromaticAberration>(false);
             _flare = _profile.Add<ScreenSpaceLensFlare>(false);
+            _streak = _profile.Add<Streak>(false);
             ApplyGrade();
             // The volume's own instance, not sharedProfile: SkyCloudMotion reads .profile of every volume that has a
             // sharedProfile, which clones it, and the per-frame writes below would then go to a profile nobody renders.
@@ -273,10 +278,10 @@ namespace LR2.World
             switch (tonemap)
             {
                 case TonemapChoice.Neutral:
-                    _tone.mode.Override(TonemappingMode.Neutral);
+                    _tone.mode.Override(ToneCurveMode.Neutral);
                     break;
                 case TonemapChoice.Custom:
-                    _tone.mode.Override(TonemappingMode.Custom);
+                    _tone.mode.Override(ToneCurveMode.Custom);
                     _tone.toeStrength.Override(toeStrength);
                     _tone.toeLength.Override(toeLength);
                     _tone.shoulderStrength.Override(shoulderStrength);
@@ -313,7 +318,8 @@ namespace LR2.World
 
             _ca.intensity.Override(g.aberration);
             _flare.intensity.Override(g.flareIntensity);
-            _flare.streaksIntensity.Override(g.flareStreaks);
+            _flare.streaksIntensity.Override(0f);       // ours are finer, and two of them would be too much
+            _streak.intensity.Override(g.streaks);
         }
 
         private void CaptureBodycam()

@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using LR2.Core;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.EditorTools
 {

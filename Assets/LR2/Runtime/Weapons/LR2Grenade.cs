@@ -464,6 +464,7 @@ namespace LR2.Weapons
             GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion);
             Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range");
 
+            if (LR2BodyMotion.Enabled) LR2BodyMotion.Blast(pos);     // B274: the pressure reaches everybody, not only the player's camera
             var local = Combatant.FindLocalPlayer();
             if (local != null)
             {
@@ -774,17 +775,14 @@ namespace LR2.Weapons
                 ps.Emit(140);
             }
 
-            // 7. Fast expanding 3D pressure shockwave bubble
+            // 7. The pressure wave: a ball of squeezed air that bends the light at its rim (LR2_BlastWave.shader)
+            if (_shockwaveMat == null)
             {
-                if (_shockwaveMat == null)
-                {
-                    Shader swSh = Shader.Find("LR2/ParticleUnlit") ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("Unlit/Color");
-                    _shockwaveMat = new Material(swSh) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_BlastShockwave" };
-                    if (_shockwaveMat.HasProperty("_SrcBlend")) _shockwaveMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    if (_shockwaveMat.HasProperty("_DstBlend")) _shockwaveMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
-                    if (_shockwaveMat.HasProperty("_Intensity")) _shockwaveMat.SetFloat("_Intensity", 1.8f);
-                    _shockwaveMat.renderQueue = 3150;
-                }
+                var wave = Resources.Load<Shader>("LR2/LR2_BlastWave");
+                if (wave != null) _shockwaveMat = new Material(wave) { hideFlags = HideFlags.HideAndDontSave, name = "LR2_BlastShockwave" };
+            }
+            if (_shockwaveMat != null)
+            {
                 var swGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 swGo.name = "ShockwaveBlastWave";
                 swGo.layer = Physics.IgnoreRaycastLayer;
@@ -878,23 +876,19 @@ namespace LR2.Weapons
 
         private sealed class ShockwaveExpand : MonoBehaviour
         {
+            private static readonly int StrengthId = Shader.PropertyToID("_Strength");
             private Material _mat;
             private float _t;
-            private const float Dur = 0.26f;
+            private const float Dur = 0.24f;
             public void Init(Material m) { _mat = m; transform.localScale = Vector3.one * 0.6f; }
             private void Update()
             {
                 _t += Time.deltaTime;
                 float u = Mathf.Clamp01(_t / Dur);
                 float ease = 1f - (1f - u) * (1f - u);
-                transform.localScale = Vector3.one * Mathf.Lerp(0.6f, 11.0f, ease);
-                float a = (1f - u) * (1f - u) * 0.38f;
-                var c = new Color(1f, 0.72f, 0.38f, a);
-                if (_mat != null)
-                {
-                    if (_mat.HasProperty("_Color")) _mat.SetColor("_Color", c);
-                    if (_mat.HasProperty("_UnlitColor")) _mat.SetColor("_UnlitColor", c);
-                }
+                transform.localScale = Vector3.one * Mathf.Lerp(0.6f, 15.0f, ease);
+                if (_mat != null) _mat.SetFloat(StrengthId, (1f - u) * Mathf.Clamp01(u * 12f));
+                LR2.Rendering.LR2HeatPass.Want();
                 if (u >= 1f) { if (_mat != null) Destroy(_mat); Destroy(gameObject); }
             }
             private void OnDestroy() { if (_mat != null) Destroy(_mat); }

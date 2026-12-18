@@ -7,6 +7,9 @@
 //
 // The offset is applied only while HDRP renders the view camera and is removed right after, so aim, bullets, AI line of sight and the
 // audio listener never shake. Sources: your own shots, hits you take, near misses, reload cues, landings.
+//
+// B274 (12-16): live play no longer uses it. It shook one picture, the player's, with noise; now the body of every soldier is pushed
+// (LR2BodyMotion) and the eye goes with it. Scripted runs keep it, because their reference pictures and scores were made with it.
 
 using LR2.Combat;
 using LR2.Core;
@@ -110,14 +113,14 @@ namespace LR2.Characters
         /// <summary>Adds 0..1 trauma to the local view (scaled by the Camera Shake setting).</summary>
         public static void AddTrauma(float amount)
         {
-            if (Instance == null || amount <= 0f) return;
+            if (Instance == null || amount <= 0f || LR2BodyMotion.Enabled) return;   // B274: shots, hits, blasts and landings push the body
             Instance._trauma = Mathf.Clamp01(Instance._trauma + amount * LR2Settings.CameraShake);
         }
 
         /// <summary>Kicks the view: x = pitch (positive looks down), y = yaw, z = roll, in degrees per second.</summary>
         public static void AddJolt(Vector3 degreesPerSecond)
         {
-            if (Instance == null) return;
+            if (Instance == null || LR2BodyMotion.Enabled) return;
             Instance._joltVel += degreesPerSecond * LR2Settings.CameraShake;
         }
 

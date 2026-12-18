@@ -1,10 +1,11 @@
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.World
 {
     /// <summary>
-    /// Lightweight, map-placeable ground atmosphere. The low layer uses a bounded HDRP fog volume
+    /// Lightweight, map-placeable ground atmosphere. The low layer uses a bounded fog volume
     /// plus particles so it remains readable at gameplay distance; force-field particles give
     /// soldiers a visible wake without changing the global fog budget.
     /// </summary>
@@ -26,11 +27,10 @@ namespace LR2.World
         private ParticleSystem _mist;
         private ParticleSystem _dust;
         private ParticleSystemForceField _forceField;
-        private LocalVolumetricFog _localFog;
 
         private void Awake()
         {
-            _localFog = CreateLocalFog();
+            CreateLocalFog();
             _mist = CreateLayer("Ground Mist", mistColor, mistOpacity, mistRate, layerHeight, 0.5f);
             _dust = CreateLayer("Dust Ash Embers", dustColor, dustOpacity, dustRate, Mathf.Max(1f, layerHeight + 1.2f), 1.4f);
             var forceObject = new GameObject("Soldier Reactive Air");
@@ -39,25 +39,43 @@ namespace LR2.World
             _forceField.enabled = true;
         }
 
-        private LocalVolumetricFog CreateLocalFog()
+        private void CreateLocalFog()
         {
             var go = new GameObject("Ground Local Fog");
             go.transform.SetParent(transform, false);
             go.transform.localPosition = Vector3.up * Mathf.Clamp(layerHeight * 0.5f, 0.15f, 0.4f);
-            var fog = go.AddComponent<LocalVolumetricFog>();
-            var parameters = new LocalVolumetricFogArtistParameters(mistColor, 70f, 0f)
-            {
-                size = new Vector3(radius * 2f, Mathf.Clamp(layerHeight, 0.3f, 0.8f), radius * 2f),
-                positiveFade = Vector3.one * 0.35f,
-                negativeFade = Vector3.one * 0.35f,
-                distanceFadeStart = 25f,
-                distanceFadeEnd = 40f,
-                blendingMode = LocalVolumetricFogBlendingMode.Additive,
-                falloffMode = LocalVolumetricFogFalloffMode.Linear
-            };
-            fog.parameters = parameters;
-            return fog;
+            // the fog fills the unit box of its object
+            go.transform.localScale = new Vector3(radius * 2f, Mathf.Clamp(layerHeight, 0.3f, 0.8f), radius * 2f);
+#if VOLUMETRIC_FOG
+            var fog = go.AddComponent<FogVolume>();
+            fog.albedo = mistColor;
+            fog.density = 1f / 70f;     // one over the mean free path in metres
+            fog.blendMode = FogVolumeBlendMode.Add;
+            fog.densityMode = FogVolumeDensityMode.Texture;
+            fog.densityTexture = SoftBox();
+#endif
         }
+
+#if VOLUMETRIC_FOG
+        private static Texture3D s_softBox;
+
+        /// <summary>The box of a fog volume has hard sides; this thins the mist out over the outer third, up, down and sideways.</summary>
+        private static Texture3D SoftBox()
+        {
+            if (s_softBox != null) return s_softBox;
+            const int n = 16;
+            var texels = new byte[n * n * n];
+            float Side(int i) { float u = (i + 0.5f) / n; return Mathf.Clamp01(Mathf.Min(u, 1f - u) / 0.35f); }
+            for (int z = 0; z < n; z++)
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+                texels[x + n * (y + n * z)] = (byte)Mathf.RoundToInt(255f * Side(x) * Side(y) * Side(z));
+            s_softBox = new Texture3D(n, n, n, TextureFormat.Alpha8, false) { name = "LR2 soft box", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+            s_softBox.SetPixelData(texels, 0);
+            s_softBox.Apply(false, true);
+            return s_softBox;
+        }
+#endif
 
         private ParticleSystem CreateLayer(string name, Color color, float opacity, float rate, float height, float lifetime)
         {
@@ -91,7 +109,7 @@ namespace LR2.World
             }
             else if (renderer != null)
             {
-                Shader shader = Shader.Find("HDRP/Unlit") ?? Shader.Find("Unlit/Color");
+                Shader shader = Shader.Find("LR2/Unlit") ?? Shader.Find("Unlit/Color");
                 if (shader != null)
                 {
                     var mat = new Material(shader) { name = name + "_Mat" };
@@ -101,7 +119,7 @@ namespace LR2.World
                     if (mat.HasProperty("_UnlitColor")) mat.SetColor("_UnlitColor", new Color(color.r, color.g, color.b, Mathf.Clamp01(opacity)));
                     if (mat.HasProperty("_SurfaceType")) mat.SetFloat("_SurfaceType", 1f);
                     if (mat.HasProperty("_BlendMode")) mat.SetFloat("_BlendMode", 0f);
-                    HDMaterial.ValidateMaterial(mat);
+                    LR2Material.ValidateMaterial(mat);
                     renderer.sharedMaterial = mat;
                 }
             }
@@ -134,7 +152,6 @@ namespace LR2.World
             if (_mist != null) Destroy(_mist.gameObject);
             if (_dust != null) Destroy(_dust.gameObject);
             if (_forceField != null) Destroy(_forceField.gameObject);
-            if (_localFog != null) Destroy(_localFog.gameObject);
         }
     }
 }

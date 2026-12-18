@@ -14,7 +14,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 using static LR2.EditorTools.LR2EditorUtil;
 
@@ -275,7 +276,7 @@ namespace LR2.EditorTools
         /// <summary>HDRP/Lit triplanar material from loaded textures; PhotoMat and the B214 reskin's PhotoMatAF share it.</summary>
         private static Material PhotoMatFromTex(string outName, Texture2D baseTex, Texture2D normal, Texture2D mask, float worldScale, Color tint)
         {
-            if (_hdrpLit == null) _hdrpLit = Shader.Find("HDRP/Lit");
+            if (_hdrpLit == null) _hdrpLit = Shader.Find("LR2/Lit");
             var detail = GetOrBuildDetailMap();
             var m = new Material(_hdrpLit);
             m.SetColor("_BaseColor", tint);
@@ -306,7 +307,7 @@ namespace LR2.EditorTools
             }
             m.SetFloat("_UVBase", 5f);             // triplanar world mapping: no stretching on scaled blocks
             m.SetFloat("_TexWorldScale", worldScale);
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return SaveMaterial(m, $"{MatDir}/{outName}.mat");
         }
 
@@ -327,7 +328,7 @@ namespace LR2.EditorTools
             foreach (var c in candidates)
             {
                 src = FindLeartes(c);
-                if (src != null && src.shader != null && src.shader.name == "HDRP/Lit") break;
+                if (src != null && src.shader != null && src.shader.name == "LR2/Lit") break;
                 src = null;
             }
             Material m;
@@ -337,7 +338,7 @@ namespace LR2.EditorTools
                 m.SetFloat("_UVBase", 5f);              // Triplanar
                 m.SetFloat("_TexWorldScale", worldScale);
                 m.SetFloat("_UVDetail", 5f);
-                HDMaterial.ValidateMaterial(m);
+                LR2Material.ValidateMaterial(m);
             }
             else m = NewLit(fallback, smoothness);
             return SaveMaterial(m, $"{MatDir}/{outName}.mat");
@@ -437,7 +438,7 @@ namespace LR2.EditorTools
             var nmTex = SaveTex(nm, nmPath, false);
             var mkTex = SaveTex(mk, mkPath, false);
 
-            if (_hdrpLit == null) _hdrpLit = Shader.Find("HDRP/Lit");
+            if (_hdrpLit == null) _hdrpLit = Shader.Find("LR2/Lit");
             var m = new Material(_hdrpLit) { name = "M_LR2_Glass" };
             m.SetColor("_BaseColor", new Color(0.86f, 0.96f, 0.94f, 0.32f));
             m.SetTexture("_BaseColorMap", bcTex);
@@ -460,7 +461,7 @@ namespace LR2.EditorTools
             m.SetFloat("_Thickness", 0.018f);
             m.SetColor("_TransmittanceColor", new Color(0.68f, 0.88f, 0.84f, 1f));
             m.SetFloat("_ATDistance", 0.14f);
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return SaveMaterial(m, $"{MatDir}/M_LR2_Glass.mat");
         }
 
@@ -1446,6 +1447,7 @@ namespace LR2.EditorTools
             go.transform.position = origin;
             go.layer = LR2Layers.Default;
             _terrain = go.GetComponent<Terrain>();
+            _terrain.materialTemplate = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/Terrain/M_LR2_Terrain.mat");
             _terrain.drawInstanced = true;
             _terrain.basemapDistance = 220f;
             _terrain.heightmapPixelError = 4f;
@@ -1961,7 +1963,7 @@ namespace LR2.EditorTools
             sun.colorTemperature = _cfg.sunTemperature;
             sun.color = Color.white;
             sun.shadows = LightShadows.Soft;
-            var hdSun = sunGo.AddComponent<HDAdditionalLightData>();
+            var hdSun = sunGo.AddComponent<LR2LightData>();
             hdSun.angularDiameter = _cfg.sunAngularDiameter;
             hdSun.SetShadowResolutionOverride(false);
             RenderSettings.sun = sun;
@@ -1993,8 +1995,8 @@ namespace LR2.EditorTools
             exposure.adaptationMode.Override(AdaptationMode.Progressive);
             exposure.adaptationSpeedDarkToLight.Override(2.8f);
             exposure.adaptationSpeedLightToDark.Override(1.8f);
-            var tone = profile.Add<Tonemapping>(true);
-            tone.mode.Override(TonemappingMode.ACES);
+            var tone = profile.Add<ToneCurve>(true);
+            tone.mode.Override(ToneCurveMode.ACES);
             var bloom = profile.Add<Bloom>(true);
             bloom.intensity.Override(Mathf.Min(_cfg.bloom, 0.06f));
             bloom.threshold.Override(2.8f);
@@ -2012,7 +2014,7 @@ namespace LR2.EditorTools
             var vig = profile.Add<Vignette>(true);
             vig.intensity.Override(_cfg.vignette);
             vig.smoothness.Override(0.45f);
-            var ao = profile.Add<ScreenSpaceAmbientOcclusion>(true);
+            var ao = profile.Add<AmbientOcclusion>(true);
             ao.intensity.Override(0.78f);
             ao.radius.Override(1.45f);
             ao.directLightingStrength.Override(0.24f);
@@ -2026,9 +2028,9 @@ namespace LR2.EditorTools
             contact.opacity.Override(0.90f);
             var micro = profile.Add<MicroShadowing>(true);
             micro.enable.Override(true);
-            var shadows = profile.Add<HDShadowSettings>(true);
+            var shadows = profile.Add<ShadowsVolumeOverride>(true);
             shadows.maxShadowDistance.Override(95f);
-            shadows.cascadeShadowSplitCount.Override(4);
+            shadows.cascadeCount.Override(4);
             DisableMotionBlur(profile);
             ApplyCinematicPost(profile, 1f);
             SaveProfile(profile);
@@ -2106,7 +2108,7 @@ namespace LR2.EditorTools
                 Box("Arm", pole, new Vector3(0.6f, 7.9f, 0f), new Vector3(1.3f, 0.12f, 0.25f), _m.darkMetal, LR2Layers.Default, SurfaceType.Metal);
                 Prop("SM_Lantern_01", pole, new Vector3(1.2f, 7.62f, 0f), 0f, 1.25f, false);
                 var sod = AddLight(pole, "Sodium", new Vector3(1.2f, 7.75f, 0f), Quaternion.Euler(90f, 0f, 0f), LightType.Spot, 2100f, 9000f, 22f, 115f, i < 2);
-                if (i < 2 && sod.TryGetComponent<HDAdditionalLightData>(out var hdSod))
+                if (i < 2 && sod.TryGetComponent<LR2LightData>(out var hdSod))
                 {
                     hdSod.SetShadowResolutionOverride(true);
                     hdSod.SetShadowResolution(512);
@@ -2142,7 +2144,7 @@ namespace LR2.EditorTools
                 l.innerSpotAngle = angle * 0.55f;
             }
             l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
-            var hd = go.AddComponent<HDAdditionalLightData>();
+            var hd = go.AddComponent<LR2LightData>();
             // Cull distant point/spot shading & shadow evaluation outside local combat pockets across all 4 maps (P3).
             hd.fadeDistance = Mathf.Max(range * 1.85f, range + 8f);
             if (shadows) hd.shadowFadeDistance = Mathf.Max(range * 1.35f, range + 4f);
@@ -2161,14 +2163,14 @@ namespace LR2.EditorTools
 
         private static void DisableMotionBlur(VolumeProfile profile)
         {
-            var mb = profile.Add<MotionBlur>(true);
+            var mb = profile.Add<MovementBlur>(true);
             mb.intensity.Override(0f);
             mb.maximumVelocity.Override(0f);
             mb.cameraMotionBlur.Override(false);
             if (!profile.name.Contains("Menu"))
             {
-                var dof = profile.TryGet<DepthOfField>(out var existingDof) ? existingDof : profile.Add<DepthOfField>(true);
-                dof.focusMode.Override(DepthOfFieldMode.Off);
+                var dof = profile.TryGet<FocusBlur>(out var existingDof) ? existingDof : profile.Add<FocusBlur>(true);
+                dof.focusMode.Override(FocusBlurMode.Off);
             }
         }
 
@@ -3268,9 +3270,9 @@ namespace LR2.EditorTools
             camGo.transform.SetPositionAndRotation(new Vector3(-1.05f, 1.48f, -1.85f), Quaternion.Euler(3f, 28.5f, 0f));
             var cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 38f;
-            var hd = camGo.AddComponent<HDAdditionalCameraData>();
-            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
-            hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
+            var hd = camGo.AddComponent<LR2CameraData>();
+            hd.antialiasing = LR2CameraData.AntialiasingMode.TemporalAntialiasing;
+            hd.TAAQuality = LR2CameraData.TAAQualityLevel.High;
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<MenuCameraDrift>();
 
@@ -3285,7 +3287,7 @@ namespace LR2.EditorTools
             sun.useColorTemperature = true;
             sun.colorTemperature = 3600f;
             sun.shadows = LightShadows.Soft;
-            sunGo.AddComponent<HDAdditionalLightData>();
+            sunGo.AddComponent<LR2LightData>();
             AddLight(lights, "RimLight", new Vector3(2.2f, 2.6f, 3.4f), Quaternion.LookRotation(new Vector3(0.4f, 1.2f, 1.6f) - new Vector3(2.2f, 2.6f, 3.4f)), LightType.Spot, 5800f, 28000f, 12f, 54f, true);
             AddLight(lights, "KeyLight", new Vector3(-2.2f, 2.25f, -0.8f), Quaternion.LookRotation(new Vector3(0.4f, 1.28f, 1.6f) - new Vector3(-2.2f, 2.25f, -0.8f)), LightType.Spot, 4500f, 24000f, 12f, 64f, false);
             AddLight(lights, "FillLight", new Vector3(0.1f, 1.55f, -1.2f), Quaternion.LookRotation(new Vector3(0.4f, 1.25f, 1.6f) - new Vector3(0.1f, 1.55f, -1.2f)), LightType.Spot, 5200f, 11500f, 9f, 55f, false);
@@ -3311,8 +3313,8 @@ namespace LR2.EditorTools
             ex.limitMin.Override(5.5f);
             ex.limitMax.Override(11.5f);
             ex.adaptationMode.Override(AdaptationMode.Progressive);
-            var tone = profile.Add<Tonemapping>(true);
-            tone.mode.Override(TonemappingMode.ACES);
+            var tone = profile.Add<ToneCurve>(true);
+            tone.mode.Override(ToneCurveMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
             color.contrast.Override(30f);
             color.saturation.Override(-12f);
@@ -3325,13 +3327,13 @@ namespace LR2.EditorTools
             vig.intensity.Override(0.38f);
             var grain = profile.Add<FilmGrain>(true);
             grain.intensity.Override(0.25f);
-            var dof = profile.Add<DepthOfField>(true);
-            dof.focusMode.Override(DepthOfFieldMode.Manual);
+            var dof = profile.Add<FocusBlur>(true);
+            dof.focusMode.Override(FocusBlurMode.Manual);
             dof.nearFocusStart.Override(0f);
             dof.nearFocusEnd.Override(0.4f);
             dof.farFocusStart.Override(4.5f);
             dof.farFocusEnd.Override(12f);
-            var menuAo = profile.Add<ScreenSpaceAmbientOcclusion>(true);
+            var menuAo = profile.Add<AmbientOcclusion>(true);
             menuAo.intensity.Override(0.78f);
             menuAo.radius.Override(1.45f);
             menuAo.directLightingStrength.Override(0.24f);

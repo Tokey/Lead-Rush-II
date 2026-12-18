@@ -5187,9 +5187,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 705507993}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7a68c43fe1f2a47cfa234b5eeaa98012, type: 3}
+  m_Script: {fileID: 11500000, guid: 6333dfbee0e05b461bdb1d04f3dc05bf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.LR2LightData
   m_PointlightHDType: 0
   m_SpotLightShape: 0
   m_AreaLightShape: 0
@@ -10585,9 +10585,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1756628585}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 23c1ce4fb46143f46bc5cb5224c934f6, type: 3}
+  m_Script: {fileID: 11500000, guid: 9c9314146670a403c265f82e7ab9703a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.LR2CameraData
   clearColorMode: 1
   backgroundColorHDR: {r: 0.27144888, g: 0.5403477, b: 0.9433962, a: 0}
   clearDepth: 1

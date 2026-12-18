@@ -1,0 +1,73 @@
+// The noise the storm clouds are cut from: one 128 x 128 x 128 texture that repeats without a seam, made once on the graphics card.
+// r: soft billows (gradient noise swelled by cells), g b a: round cells, each channel twice as fine as the one before.
+#pragma kernel Make
+
+#pragma only_renderers d3d11 vulkan metal
+
+RWTexture3D<unorm float4> _Out;
+float _Size;
+
+uint3 Hash(uint3 v)     // PCG in three dimensions
+{
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+
+float3 Random(int3 cell, int repeat, uint seed)
+{
+    int3 c = ((cell % repeat) + repeat) % repeat;
+    return float3(Hash(uint3(c) + seed * 1031u) & 0xffffu) / 65535.0;
+}
+
+float Gradient(float3 p, int repeat, uint seed)
+{
+    int3 i = int3(floor(p));
+    float3 f = p - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float s = 0.0;
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        int3 o = int3(k & 1, (k >> 1) & 1, k >> 2);
+        float3 g = Random(i + o, repeat, seed) * 2.0 - 1.0, w = lerp(1.0 - u, u, float3(o));
+        s += dot(normalize(g + 1e-4), f - o) * w.x * w.y * w.z;
+    }
+    return s;
+}
+
+// 1 in the middle of a cell, 0 at its edge
+float Cells(float3 p, int repeat, uint seed)
+{
+    int3 i = int3(floor(p));
+    float3 f = p - i;
+    float d = 1.0;
+    [unroll] for (int z = -1; z <= 1; z++)
+    [unroll] for (int y = -1; y <= 1; y++)
+    [unroll] for (int x = -1; x <= 1; x++)
+    {
+        float3 v = float3(x, y, z) + Random(i + int3(x, y, z), repeat, seed) - f;
+        d = min(d, dot(v, v));
+    }
+    return 1.0 - saturate(sqrt(d));
+}
+
+float CellFbm(float3 p, int n, uint seed)
+{
+    return Cells(p * n, n, seed) * 0.625 + Cells(p * n * 2, n * 2, seed + 1u) * 0.25 + Cells(p * n * 4, n * 4, seed + 2u) * 0.125;
+}
+
+[numthreads(4, 4, 4)]
+void Make(uint3 id : SV_DispatchThreadID)
+{
+    float3 p = (id + 0.5) / _Size;
+    float g = 0.0, a = 0.5;
+    int n = 4;
+    [unroll] for (int o = 0; o < 5; o++) { g += a * Gradient(p * n, n, 11u + o); n *= 2; a *= 0.5; }
+    g = saturate(g * 0.9 + 0.5);
+    float big = CellFbm(p, 4, 31u);
+    // the cells swell the soft noise from below: that is what makes the heads of a cloud round
+    float billows = saturate((g - (big - 1.0)) / (1.0 - (big - 1.0)));
+    billows = saturate(g + (1.0 - g) * big * 0.55 + (billows - 0.5) * 0.35);
+    _Out[id] = float4(billows, CellFbm(p, 6, 41u), CellFbm(p, 12, 51u), CellFbm(p, 24, 61u));
+}

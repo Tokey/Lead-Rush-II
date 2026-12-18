@@ -9,7 +9,8 @@ using LR2.World;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.Core
 {
@@ -35,20 +36,20 @@ namespace LR2.Core
         private static readonly int IdPrev0 = Shader.PropertyToID("_LR2PrevToCur0"), IdPrev1 = Shader.PropertyToID("_LR2PrevToCur1"),
             IdPrev2 = Shader.PropertyToID("_LR2PrevToCur2"), IdSize = Shader.PropertyToID("_LR2Size"), IdLens = Shader.PropertyToID("_LR2Lens"),
             IdAuxSize = Shader.PropertyToID("_LR2AuxSize"), IdHdr = Shader.PropertyToID("_LR2Hdr"), IdSource = Shader.PropertyToID("_LR2Source"),
-            IdAux = Shader.PropertyToID("_LR2Aux");
+            IdAux = Shader.PropertyToID("_LR2Aux"), IdScene = Shader.PropertyToID("_LR2Scene");
 
-        private sealed class MotionPass : CustomPass
+        /// <summary>Gets every picture of the view from the render feature.</summary>
+        private sealed class Tap : LR2FrameTap
         {
-            protected override void Execute(CustomPassContext ctx) { if (Instance != null) Instance.CaptureMotion(ctx); }
+            private readonly LR2FramePresenter _to;
+            internal bool On;
+            internal Tap(LR2FramePresenter to) { _to = to; }
+            public override Camera View => On ? _to._view : null;
+            public override void Motion(CommandBuffer cmd, VolumeStack stack, Vector2Int size) => _to.CaptureMotion(cmd, stack, size);
+            public override void Picture(CommandBuffer cmd, RenderTargetIdentifier picture, RendererList hud) => _to.CapturePicture(cmd, picture, hud);
         }
 
-        private sealed class PicturePass : CustomPass
-        {
-            protected override void Execute(CustomPassContext ctx) { if (Instance != null) Instance.CapturePicture(ctx); }
-        }
-
-        private MotionPass _motionPass;
-        private PicturePass _picturePass;
+        private Tap _tap;
         private Material _material;
         private readonly RenderTexture[] _color = new RenderTexture[Slots], _hud = new RenderTexture[Slots], _aux = new RenderTexture[Slots];
         private RenderTexture _hudDepth;
@@ -56,7 +57,6 @@ namespace LR2.Core
         private int _ring, _eventBase;
 
         private bool _running, _failed;
-        private CustomPassVolume _beforePost, _afterPost;
         private int _width, _height, _slot = -1, _calmFrames, _factor, _warpOn, _debug;
         private bool _hdr;
         private LR2PresentNative.Stats _stats;
@@ -147,8 +147,7 @@ namespace LR2.Core
                 LR2PresentNative.LR2P_Options(_factor, _warpOn, _debug);
             }
             LR2PresentNative.LR2P_Show(wanted ? 1 : 0);
-            _motionPass.enabled = _picturePass.enabled = wanted;
-            if (_view != null && _afterPost.targetCamera != _view) _beforePost.targetCamera = _afterPost.targetCamera = _view;
+            _tap.On = wanted;
 
             float now = Time.unscaledTime;
             if (now >= _nextClock)
@@ -288,12 +287,8 @@ namespace LR2.Core
             _calibrated = _mouseBroken = false;
             _mismatches = _restFrames = 0;
             if (Testing) LR2PresentNative.LR2P_TestMouse(_testSpeed != 0f ? _testSpeed : LR2GraphicsCli.TestMouse);
-            _motionPass = new MotionPass { name = "LR2 motion for the presenter", targetColorBuffer = CustomPass.TargetBuffer.None, targetDepthBuffer = CustomPass.TargetBuffer.None, clearFlags = ClearFlag.None };
-            _picturePass = new PicturePass { name = "LR2 picture for the presenter", targetColorBuffer = CustomPass.TargetBuffer.None, targetDepthBuffer = CustomPass.TargetBuffer.None, clearFlags = ClearFlag.None };
-            // A volume and not a global pass: for a global pass behind the post processing HDRP would already have written into the window's own
-            // buffer, which cannot be read (HDUtils.PostProcessIsFinalPass asks the volumes only).
-            _beforePost = AddPass(CustomPassInjectionPoint.BeforePostProcess, _motionPass);
-            _afterPost = AddPass(CustomPassInjectionPoint.AfterPostProcess, _picturePass);
+            _tap = new Tap(this) { On = true };
+            LR2FrameTap.Current = _tap;
             Debug.Log($"[LR2] Presenter: started at {_width}x{_height}, up to {_factor} pictures per rendered one, frame warp {(warp ? "on" : "off")}, {(_hdr ? "HDR" : "SDR")}");
         }
 
@@ -301,24 +296,13 @@ namespace LR2.Core
         {
             if (!_running) return;
             _running = false;
-            if (_beforePost != null) Destroy(_beforePost);
-            if (_afterPost != null) Destroy(_afterPost);
-            _beforePost = _afterPost = null;
+            if (LR2FrameTap.Current == _tap) LR2FrameTap.Current = null;
+            _tap = null;
             LR2PresentNative.LR2P_Stop();
             for (int i = 0; i < Slots; i++) { Free(ref _color[i]); Free(ref _hud[i]); Free(ref _aux[i]); }
             Free(ref _hudDepth);
             _stats = default;
             _slot = -1;
-        }
-
-        private CustomPassVolume AddPass(CustomPassInjectionPoint at, CustomPass pass)
-        {
-            var v = gameObject.AddComponent<CustomPassVolume>();
-            v.isGlobal = true;
-            v.injectionPoint = at;
-            v.targetCamera = _view;
-            v.customPasses.Add(pass);
-            return v;
         }
 
         private static void Free(ref RenderTexture t)
@@ -425,10 +409,10 @@ namespace LR2.Core
             _lastSwayRate = rate;
         }
 
-        internal void CaptureMotion(CustomPassContext ctx)
+        private void CaptureMotion(CommandBuffer cmd, VolumeStack stack, Vector2Int size)
         {
             _slot = -1;
-            if (!_running || _view == null || ctx.hdCamera.camera != _view) return;
+            if (!_running || _view == null) return;
             var t = _view.transform;
             Quaternion now = t.rotation;
             Vector3 position = t.position;
@@ -445,15 +429,15 @@ namespace LR2.Core
 
             var proj = _view.nonJitteredProjectionMatrix;
             _tan = new Vector2(1f / Mathf.Max(0.05f, proj.m00), 1f / Mathf.Max(0.05f, proj.m11));
-            _lens = LensValues(ctx.hdCamera.volumeStack);
+            _lens = LensValues(stack);
             _slot = LR2PresentNative.LR2P_Reserve();
             if (_slot < 0) return;
 
-            var cmd = ctx.cmd;
             var aux = _aux[_slot];
             var m = Homography(last, now, _tan.x, _tan.y);
             cmd.SetGlobalVector(IdPrev0, m.GetRow(0)); cmd.SetGlobalVector(IdPrev1, m.GetRow(1)); cmd.SetGlobalVector(IdPrev2, m.GetRow(2));
             cmd.SetGlobalVector(IdSize, new Vector4(aux.width, aux.height, 1f / aux.width, 1f / aux.height));
+            cmd.SetGlobalVector(IdScene, new Vector4(size.x, size.y, 1f / size.x, 1f / size.y));
             cmd.SetGlobalVector(IdLens, _lens);
             cmd.SetRenderTarget(aux);
             cmd.SetViewport(new Rect(0, 0, aux.width, aux.height));
@@ -461,18 +445,17 @@ namespace LR2.Core
             DrawOwn(cmd, 1);
         }
 
-        internal void CapturePicture(CustomPassContext ctx)
+        private void CapturePicture(CommandBuffer cmd, RenderTargetIdentifier picture, RendererList hud)
         {
-            if (_slot < 0 || !_running || ctx.hdCamera.camera != _view) return;
+            if (_slot < 0 || !_running || _view == null) return;
             int s = _slot;
             _slot = -1;
-            var cmd = ctx.cmd;
             var color = _color[s];
             var full = new Rect(0, 0, _width, _height);
             cmd.SetGlobalVector(IdSize, new Vector4(_width, _height, 1f / _width, 1f / _height));
             cmd.SetGlobalVector(IdAuxSize, new Vector4(_aux[s].width, _aux[s].height, 0f, 0f));
             cmd.SetGlobalFloat(IdHdr, _hdr ? 1f : 0f);
-            cmd.SetGlobalTexture(IdSource, ctx.cameraColorBuffer);
+            cmd.SetGlobalTexture(IdSource, picture);
             cmd.SetGlobalTexture(IdAux, _aux[s]);
             cmd.SetRenderTarget(color);
             cmd.SetViewport(full);
@@ -482,7 +465,7 @@ namespace LR2.Core
             cmd.SetRenderTarget(_hud[s], _hudDepth);
             cmd.SetViewport(full);
             cmd.ClearRenderTarget(RTClearFlags.All, Color.clear, 1f, 0);
-            cmd.DrawRendererList(ctx.renderContext.CreateUIOverlayRendererList(_view, UISubset.All));
+            cmd.DrawRendererList(hud);
 
             var r = Matrix4x4.Rotate(_lastRotation);
             var f = new LR2PresentNative.Frame

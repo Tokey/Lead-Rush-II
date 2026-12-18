@@ -169,6 +169,13 @@ namespace LR2.EditorTools
         public static bool BuildWindowsPlayer()
         {
             ConfigureBuildIdentity();
+            var lost = LR2ScriptCheck.Lost();
+            if (lost.Count > 0)
+            {
+                Debug.LogError($"[LR2] BUILD FAILED, {lost.Count} scripts have no class ({lost[0]} ...). Close other editors, delete Library/Bee and " +
+                               "Library/ScriptAssemblies and build again (see LR2ScriptCheck).");
+                return false;
+            }
             // The build gets the values written in the scripts, not the ones Unity kept from an older import of a prefab.
             LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;

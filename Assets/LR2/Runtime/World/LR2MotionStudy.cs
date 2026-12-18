@@ -200,16 +200,18 @@ namespace LR2.World
             public LR2Firearm gun;
             public LR2MotionStudy study;
             private readonly StringBuilder _rows = new StringBuilder(1 << 20);
-            private bool _shot, _on;
+            private bool _shot, _on, _seen;
+            private Quaternion _seenLook;       // the look of the picture before
+            private Vector3 _seenLine;          // and where its mark pointed
 
             public void OnShot() => _shot = true;
 
             public void Begin()
             {
                 _rows.Clear();
-                _rows.AppendLine("time,shot,ads,angle_x,angle_y,back_mm,turn_x,turn_y,turn_z,body_x,body_y,view_yaw,view_pitch,mark_x,mark_y,house_x,house_y,aim_error,roll");
+                _rows.AppendLine("time,shot,ads,angle_x,angle_y,back_mm,turn_x,turn_y,turn_z,body_x,body_y,view_yaw,view_pitch,mark_x,mark_y,house_x,house_y,aim_error,roll,cam_x,cam_y,cam_z,torso_x,torso_y,torso_z,weld_x,weld_y,weld_z,in_window_x,in_window_y");
                 _on = true;
-                _shot = false;
+                _shot = _seen = false;
             }
 
             public void Save(string path) { _on = false; File.WriteAllText(path, _rows.ToString()); }
@@ -220,6 +222,8 @@ namespace LR2.World
                 return v.z < 1e-4f ? Vector2.zero : new Vector2(Mathf.Atan2(v.x, v.z), Mathf.Atan2(v.y, v.z)) * Mathf.Rad2Deg;
             }
 
+            private static float Near0(float degrees) => Mathf.DeltaAngle(0f, degrees);
+
             private void LateUpdate()
             {
                 study.Draw();
@@ -228,14 +232,24 @@ namespace LR2.World
                 var cam = player.ViewCamera.transform;
                 Vector2 mark = Vector2.zero, house = Vector2.zero;
                 float error = 0f;
-                if (gun.TryGetActiveSightRay(player.ViewCamera, out _, out Vector3 to)) { mark = OnScreen(cam, to); error = Vector3.Angle(to, player.AimDirection); }
+                // a round fired in this frame should go where the mark stood in the picture before, moved on by what the look has turned since
+                Quaternion look = Quaternion.Euler(player.Pitch, player.transform.eulerAngles.y, 0f);
+                if (_seen) error = Vector3.Angle(look * (Quaternion.Inverse(_seenLook) * _seenLine), player.AimDirection);
+                _seen = gun.TryGetDrawnSightLine(out _, out _seenLine, out _);
+                _seenLook = look;
+                if (_seen) mark = OnScreen(cam, _seenLine);
                 if (gun.TryGetSightPivotWorld(out Vector3 centre)) house = OnScreen(cam, centre - cam.position);
                 Vector2 body = gun.SightDrift;
                 float roll = Vector3.SignedAngle(cam.up, Vector3.ProjectOnPlane(gun.ActiveAimPointTransform != null ? gun.ActiveAimPointTransform.up : cam.up, cam.forward), cam.forward);
-                _rows.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                Vector3 camTurn = (Quaternion.Inverse(look) * cam.rotation).eulerAngles;
+                Vector3 torso = player.Body != null ? player.Body.Torso : Vector3.zero, weld = player.Body != null ? player.Body.WeldTurn : Vector3.zero;
+                Vector2 inWindow = LR2CollimatedMark.Offset;
+                _rows.Append(string.Format(CultureInfo.InvariantCulture,
                     "{0:0.0000},{1},{2:0.000},{3:0.00000},{4:0.00000},{5:0.0000},{6:0.00000},{7:0.00000},{8:0.00000},{9:0.00000},{10:0.00000},{11:0.0000},{12:0.0000},{13:0.00000},{14:0.00000},{15:0.00000},{16:0.00000},{17:0.0000},{18:0.0000}",
                     Time.time, _shot ? 1 : 0, gun.AdsEased, angles.x - body.x, angles.y - body.y, back * 1000f, turn.x, turn.y, turn.z, body.x, body.y,
                     player.Yaw, player.Pitch, mark.x, mark.y, house.x, house.y, error, roll));
+                _rows.AppendLine(string.Format(CultureInfo.InvariantCulture, ",{0:0.0000},{1:0.0000},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.0000},{6:0.0000},{7:0.0000},{8:0.0000},{9:0.0000},{10:0.0000}",
+                    Near0(camTurn.x), Near0(camTurn.y), Near0(camTurn.z), torso.x, torso.y, torso.z, weld.x, weld.y, weld.z, inWindow.x, inWindow.y));
                 _shot = false;
             }
         }

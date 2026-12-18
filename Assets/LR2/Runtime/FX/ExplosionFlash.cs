@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.FX
 {
@@ -22,7 +23,7 @@ namespace LR2.FX
             f._light.shadows = LightShadows.None;
             f._light.lightUnit = LightUnit.Lumen;
             f._light.intensity = lumens;
-            if (!go.TryGetComponent<HDAdditionalLightData>(out _)) go.AddComponent<HDAdditionalLightData>();
+            if (!go.TryGetComponent<LR2LightData>(out _)) go.AddComponent<LR2LightData>();
             f._start = Time.time;
             f._duration = Mathf.Max(0.05f, duration);
             f._lumens = lumens;

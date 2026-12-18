@@ -1,18 +1,18 @@
 // LR2 B242: heat shimmer over a hot barrel or a fire. It bends the picture behind it and draws nothing else.
-// The old shimmer was an HDRP/Unlit distortion material. Its vector map gave a bend of under 0.01 px (HDRP reads the
-// vectors in pixels), so nothing shimmered, and the map's blue channel (0.5 on every pixel) is HDRP's blur amount, so the
+// The old shimmer was an HDRP/Unlit distortion material. Its vector map gave a bend of under 0.01 px (HDRP read the
+// vectors in pixels), so nothing shimmered, and the map's blue channel (0.5 on every pixel) was HDRP's blur amount, so the
 // whole quad blurred what was behind it with a hard edge: a grey rectangle (run b242_fx1; user 12-15: "if all heat effects
 // look boxy, then heat effects are not needed").
 // Here the bend is set as a share of the quad's width on screen, it is zero at every edge of the quad, the blur is zero,
 // and pixels with no bend are not drawn at all.
-// The pass writes into HDRP's distortion buffer: xy = bend in pixels, z = "this pixel may be bent", w = blur.
+// The pass writes into the picture of bends (LR2RenderFeature): xy = bend in pixels of the rendered picture, z = "this pixel may be bent".
 Shader "LR2/HeatShimmer"
 {
     Properties
     {
         _Strength ("Strength (0 = nothing drawn)", Range(0, 1)) = 0
         _Bend ("Largest bend, as a share of the quad's width on screen", Float) = 0.012
-        _MaxBendPx ("Largest bend (px)", Float) = 5
+        _MaxBendPx ("Largest bend (pixels of a picture 1080 lines high)", Float) = 5
         _Cells ("Waves across the quad", Float) = 4
         _Rise ("How fast the waves rise (quad heights per second)", Float) = 0.9
         _Radial ("Shape: 0 = plume that widens upward, 1 = round blob", Range(0, 1)) = 0
@@ -22,33 +22,20 @@ Shader "LR2/HeatShimmer"
         _WorldRise ("World pattern: rise (m/s)", Float) = 0.30
         _WorldBend ("World pattern: largest bend (m, at the distance of the hot air)", Float) = 0.011
         _WorldMaxBend ("World pattern: largest bend, as a share of the picture's height", Float) = 0.014
-        [Enum(Bend, 4, BendWithoutTemporalAA, 6)] _StencilBits ("Stencil", Float) = 4
         _SoftFade ("World pattern: fade toward solid things (m)", Float) = 0.03
     }
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
 
         Pass
         {
-            // B263: not "DistortionVectors". HDRP's build step (HDRPPreprocessShaders) deletes every program of a pass with that
-            // name unless the keyword _SURFACE_TYPE_TRANSPARENT is on. The editor deletes nothing, so the waves were right there,
-            // and in the built game the shader was empty: Unity drew its magenta error squares over every fire and hot muzzle.
-            // HDRP finds the pass by its LightMode, so the name is free.
+            // Drawn by LR2HeatPass into a picture of bends; the last step of the post processing reads the finished picture through it. That is
+            // behind the temporal anti-aliasing: averaged over eight frames, moving waves became a smeared, blurry patch (run b242_heat4).
             Name "LR2HeatBend"
-            Tags { "LightMode" = "DistortionVectors" }
+            Tags { "LightMode" = "LR2HeatBend" }
 
-            // StencilUsage.DistortionVectors (1 << 2): HDRP bends only the pixels that carry this bit. With 6 the pixels also
-            // carry ExcludeFromTUAndAA (1 << 1): the temporal anti-aliasing and the upscalers then take them as they are. It
-            // averages about eight frames, and moving waves came out of that as a smeared, blurry patch (run b242_heat4).
-            Stencil
-            {
-                WriteMask [_StencilBits]
-                Ref [_StencilBits]
-                Comp Always
-                Pass Replace
-            }
             Blend One One, One One
             BlendOp Add, Add
             ZTest LEqual
@@ -61,8 +48,7 @@ Shader "LR2/HeatShimmer"
             #pragma fragment Frag
             #pragma multi_compile_instancing
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Strength;
@@ -93,7 +79,7 @@ Shader "LR2/HeatShimmer"
                 float2 uv : TEXCOORD0;
                 float fade : TEXCOORD1;
                 float2 seed : TEXCOORD2;
-                float3 positionRWS : TEXCOORD3;
+                float3 positionWS : TEXCOORD3;
             };
 
             float Hash21(float2 p)
@@ -138,7 +124,7 @@ Shader "LR2/HeatShimmer"
             // their bends point the same way and add up, so no single blob shows.
             float4 WorldWaves(Varyings i, float s)
             {
-                float3 p = GetAbsolutePositionWS(i.positionRWS) * _WorldCells;
+                float3 p = i.positionWS * _WorldCells;
                 float rise = _Time.y * _WorldRise * _WorldCells;
                 float3 a = float3(p.x, (p.y - rise) * 0.85, p.z);                        // the waves
                 float3 b = float3(p.x * 2.1, (p.y - rise * 1.3) * 1.4, p.z * 2.1);       // small ones that climb through them
@@ -149,11 +135,11 @@ Shader "LR2/HeatShimmer"
                 clip(s - 0.001);
                 // soft where the hot air meets the gun or a wall, and close to the eye
                 float eye = i.positionCS.w;
-                float behind = LinearEyeDepth(LoadCameraDepth(i.positionCS.xy), _ZBufferParams);
+                float behind = LR2SolidDistance(i.positionCS);
                 if (_SoftFade > 0.0) s *= saturate((behind - eye) / _SoftFade);
                 s *= saturate((eye - 0.15) / 0.2);
 
-                float pxPerMetre = 1.0 / max(length(ddx(i.positionRWS)), 1e-6);
+                float pxPerMetre = 1.0 / max(length(ddx(i.positionWS)), 1e-6);
                 float bend = min(_WorldBend * pxPerMetre, _WorldMaxBend * _ScreenSize.y) * s;
                 return float4(nx * bend, ny * bend, 1.0, 0.0);
             }
@@ -162,18 +148,18 @@ Shader "LR2/HeatShimmer"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float3 positionRWS = TransformObjectToWorld(input.positionOS);
-                o.positionCS = TransformWorldToHClip(positionRWS);
+                float3 positionWS = TransformObjectToWorld(input.positionOS);
+                o.positionCS = TransformWorldToHClip(positionWS);
                 o.uv = input.uv;
                 o.fade = input.color.a; // a particle system fades each particle with its colour; a plain quad has 1 here
 
                 // The waves stay where they are in the world when the quad moves (hot air is left behind by a moving gun).
                 float4x4 m = GetObjectToWorldMatrix();
-                float3 originAbs = GetAbsolutePositionWS(float3(m[0].w, m[1].w, m[2].w));
+                float3 originAbs = float3(m[0].w, m[1].w, m[2].w);
                 float width = max(length(float3(m[0].x, m[1].x, m[2].x)), 1e-4);
                 float2 seed = float2(originAbs.x + originAbs.z, originAbs.y) * (_Cells / width);
                 o.seed = frac(seed / 64.0) * 64.0;
-                o.positionRWS = positionRWS;
+                o.positionWS = positionWS;
                 return o;
             }
 
@@ -200,7 +186,7 @@ Shader "LR2/HeatShimmer"
                 // Pixels across the quad's width: the bend is a share of that, so it is the same share of the plume from near
                 // and from far.
                 float pxPerU = 1.0 / max(length(float2(ddx(uv.x), ddy(uv.x))), 1e-6);
-                float bend = min(_Bend * pxPerU, _MaxBendPx) * s;
+                float bend = min(_Bend * pxPerU, _MaxBendPx * _ScreenSize.y / 1080.0) * s;
                 return float4(nx * bend, ny * 0.8 * bend, 1.0, 0.0);
             }
             ENDHLSL

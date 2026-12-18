@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.World
 {
@@ -139,7 +140,11 @@ namespace LR2.World
                     bool on = deck > 0.001f;
                     if (_clouds.enable.value != on) _clouds.enable.Override(on);
                     _clouds.densityMultiplier.value *= deck;
+                    _clouds.deck.Override(deck);
                 }
+                else _clouds.deck.Override(1f);
+                _clouds.storm.Override(_storm);
+                _clouds.curtains.Override(rain);
             }
 
             if (_cloudLayer != null)

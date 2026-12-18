@@ -3,7 +3,8 @@ using System.Collections;
 using System.IO;
 using LR2.Core;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.World
@@ -63,7 +64,7 @@ namespace LR2.World
 
             var camGo = new GameObject("LightShotCam");
             var cam = camGo.AddComponent<Camera>();
-            camGo.AddComponent<HDAdditionalCameraData>();
+            camGo.AddComponent<LR2CameraData>();
             // rendered into its own texture: the spectator camera and HUD canvases would otherwise draw over a screen capture
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
             rt.Create();

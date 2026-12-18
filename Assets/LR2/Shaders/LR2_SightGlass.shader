@@ -1,8 +1,8 @@
 // LR2 B234: the glass of a reflex sight (red dot, holographic sight). It is drawn on a pane that LR2ScopeBuilder cuts to
 // the outline of the sight's opening, so it fills the opening exactly (user 12-15: "it should perfectly cover the entire
 // opening. not a boxy bg": the first version drew the tint on the small square that carries the aiming mark).
-// Two passes, both drawn by HDRP's transparent pass, "ForwardOnly" before "Forward" (the order of the names in
-// HDRenderPipeline.m_TransparentNoBackfaceNames):
+// Two passes, both drawn by the transparent pass of the camera, "SRPDefaultUnlit" before "UniversalForward" (the order of the names in
+// URP's DrawObjectsPass):
 //   1. the tint: what is behind the pane is multiplied by it. A filter, so it works the same in a dark room and in
 //      sunlight. A little more of it at a slant, toward the top of the pane and at the rim.
 //   2. the reflection: a little light added, next to none when the pane is looked through straight (aiming) and more at
@@ -21,14 +21,13 @@ Shader "LR2/SightGlass"
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent+18" "IgnoreProjector"="True" "PreviewType"="Plane" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent+18" "IgnoreProjector"="True" "PreviewType"="Plane" }
 
         HLSLINCLUDE
         #pragma target 4.5
         #pragma multi_compile_instancing
 
-        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-        #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+        #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _Tint;
@@ -51,7 +50,7 @@ Shader "LR2/SightGlass"
             float4 positionCS : SV_POSITION;
             float2 uv : TEXCOORD0;
             float inward : TEXCOORD1;
-            float3 positionRWS : TEXCOORD2;
+            float3 positionWS : TEXCOORD2;
             float3 normalWS : TEXCOORD3;
         };
 
@@ -84,9 +83,9 @@ Shader "LR2/SightGlass"
         {
             Varyings o;
             UNITY_SETUP_INSTANCE_ID(input);
-            float3 positionRWS = TransformObjectToWorld(input.positionOS);
-            o.positionCS = TransformWorldToHClip(positionRWS);
-            o.positionRWS = positionRWS;
+            float3 positionWS = TransformObjectToWorld(input.positionOS);
+            o.positionCS = TransformWorldToHClip(positionWS);
+            o.positionWS = positionWS;
             o.normalWS = TransformObjectToWorldNormal(input.normalOS);
             o.uv = input.uv;
             o.inward = input.uv2.x;
@@ -97,7 +96,7 @@ Shader "LR2/SightGlass"
         Pass
         {
             Name "Tint"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "SRPDefaultUnlit" }
             Blend DstColor Zero, Zero One
             ZWrite Off
             ZTest LEqual
@@ -109,7 +108,7 @@ Shader "LR2/SightGlass"
 
             float4 FragTint(Varyings i) : SV_Target
             {
-                float3 v = normalize(-i.positionRWS); // positions are camera-relative in HDRP
+                float3 v = -normalize(LR2FromEye(i.positionWS));
                 float cosView = abs(dot(v, normalize(i.normalWS)));
                 float amount = _Tint.a * (0.9 + 0.2 * saturate(i.uv.y)) * (0.9 + 0.2 * Smudge(i.uv)) / max(cosView, 0.35);
                 float3 t = pow(max(_Tint.rgb, 1e-3), amount);
@@ -123,7 +122,7 @@ Shader "LR2/SightGlass"
         Pass
         {
             Name "Sheen"
-            Tags { "LightMode" = "Forward" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend One One, Zero One
             ZWrite Off
             ZTest LEqual
@@ -135,7 +134,7 @@ Shader "LR2/SightGlass"
 
             float4 FragSheen(Varyings i) : SV_Target
             {
-                float3 v = normalize(-i.positionRWS);
+                float3 v = -normalize(LR2FromEye(i.positionWS));
                 float3 n = normalize(i.normalWS);
                 float nv = dot(v, n);
                 n = nv < 0.0 ? -n : n;

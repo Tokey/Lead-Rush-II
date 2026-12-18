@@ -806,7 +806,7 @@ namespace LR2.FX
             _sphereMesh = tmpS.GetComponent<MeshFilter>().sharedMesh;
             Destroy(tmpS);
 
-            Shader lit = Shader.Find("HDRP/Lit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader lit = Shader.Find("LR2/Lit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
             _gunBeadMat = new Material(lit);
             _gunBeadMat.hideFlags = HideFlags.HideAndDontSave;

@@ -4,7 +4,8 @@ using LR2.Characters;
 using LR2.Combat;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using Random = UnityEngine.Random;
 
 namespace LR2.World
@@ -75,6 +76,9 @@ namespace LR2.World
         public WeatherKind ActiveWeatherKind => presets.Length > 0 ? presets[_to].kind : WeatherKind.DuskClear;
         public float EffectiveRain { get; private set; }
         public float LightningFlash => _flash;
+        /// <summary>Where the last lightning struck, in metres from the map (zero before the first one), and a number that shapes its stroke.</summary>
+        public Vector3 StrikePlace { get; private set; }
+        public float StrikeSeed { get; private set; }
         public float CloudStormWeight { get; private set; }
         public float Wetness { get; private set; }
         public bool CameraIndoors => _cameraIndoors;
@@ -321,7 +325,8 @@ namespace LR2.World
             if (_hdriSky != null)
             {
                 _hdriSky.exposure.Override(Mathf.Max(9.8f, _baseHdriExposure - 0.42f * stormDark) + _flash * 2.2f);
-                _hdriSky.multiplier.Override(_baseHdriMult * (Mathf.Lerp(1f, 0.12f, stormDark) + _flash * 1.45f));   // B213: a clear HDRI sky goes dark under a storm, as the physical sky does
+                // B213: a clear HDRI sky goes dark under a storm, as the physical sky does. The flash itself is in the clouds (LR2Clouds.hlsl).
+                _hdriSky.multiplier.Override(_baseHdriMult * (Mathf.Lerp(1f, 0.12f, stormDark) + _flash * 0.15f));
             }
             else if (_physSky != null)
             {
@@ -340,8 +345,8 @@ namespace LR2.World
             UpdateLightning(strikes);
         }
 
-        /// <summary>B258: wind, gusts and cloud cover change the sky's numbers a little in every frame, and HDRP answered each time with a
-        /// new environment cube map, its ambient light and its blurred copies (1.6 ms of the graphics card per frame). Five times a
+        /// <summary>B258: wind, gusts and cloud cover change the sky's numbers a little in every frame, and the pipeline answers each time with a
+        /// new environment cube map, its ambient light and its blurred copies (1.6 ms of the graphics card per frame under HDRP). Five times a
         /// second is enough for clouds. The visible sky itself is drawn in every frame as before.
         /// B257: during a flash the environment stands still. The flash makes the sky up to sixty times as bright, and as ambient light
         /// that reached every room, windows or not.</summary>
@@ -1055,7 +1060,14 @@ namespace LR2.World
         private System.Collections.IEnumerator Strike()
         {
             if (lightning != null)
-                lightning.transform.rotation = Quaternion.Euler(Random.Range(35f, 70f), Random.Range(0f, 360f), 0f);
+            {
+                float steep = Random.Range(35f, 70f), yaw = Random.Range(0f, 360f);
+                lightning.transform.rotation = Quaternion.Euler(steep, yaw, 0f);
+                // the stroke stands where its light comes from: the steeper the light, the nearer. No further random numbers, the bullets share them.
+                float way = Mathf.Lerp(3800f, 1500f, Mathf.InverseLerp(35f, 70f, steep)), a = yaw * Mathf.Deg2Rad;
+                StrikePlace = new Vector3(-Mathf.Sin(a) * way, 1650f, -Mathf.Cos(a) * way);
+                StrikeSeed = Mathf.Repeat(yaw * 0.7313f, 1f) * 40f;
+            }
             int flickers = Random.Range(2, 5);
             for (int i = 0; i < flickers; i++)
             {

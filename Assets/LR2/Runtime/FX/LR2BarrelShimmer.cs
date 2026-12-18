@@ -59,7 +59,6 @@ namespace LR2.FX
                 _shared.SetFloat("_WorldMaxBend", 0.028f);
                 _shared.SetFloat("_SoftFade", 0.03f);     // m
                 _shared.SetFloat("_Radial", 1f);
-                _shared.SetFloat("_StencilBits", 6f);   // bent pixels stay out of the temporal anti-aliasing, which smears them
             }
             return new LR2BarrelShimmer(muzzle, renderingLayers);
         }
@@ -140,6 +139,7 @@ namespace LR2.FX
                 _renderer.SetPropertyBlock(_mpb);
             }
             _renderer.enabled = strength > 0.001f;
+            if (_renderer.enabled) LR2.Rendering.LR2HeatPass.Want();
 
             float still = 1f - Mathf.Clamp01(_velocity.magnitude / BlownAwaySpeed);
             _accumulator = Mathf.Min(_accumulator + BlobsPerSecond * dt, 6f);

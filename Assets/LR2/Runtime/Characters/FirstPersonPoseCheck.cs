@@ -9,7 +9,8 @@ using LR2.Core;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.Characters
 {
@@ -1545,7 +1546,7 @@ namespace LR2.Characters
                 var cam = go.AddComponent<Camera>();
                 cam.fieldOfView = vfov;
                 cam.nearClipPlane = 0.02f;
-                go.AddComponent<HDAdditionalCameraData>();
+                go.AddComponent<LR2CameraData>();
                 var sb = new StringBuilder($"KILLCAM-PROBE [{name}]");
                 AppendViewport(sb, "gun", cam, gun);
                 Note(sb.ToString());
@@ -2011,7 +2012,7 @@ namespace LR2.Characters
                 _marker.name = "PoseCheck_CameraMarker";
                 Destroy(_marker.GetComponent<Collider>());
                 _marker.transform.localScale = Vector3.one * 0.025f;
-                var mat = new Material(Shader.Find("HDRP/Unlit")) { color = Color.red };
+                var mat = new Material(Shader.Find("LR2/Unlit")) { color = Color.red };
                 _marker.GetComponent<Renderer>().sharedMaterial = mat;
             }
             _marker.SetActive(shot.view != View.Enemy);
@@ -2022,7 +2023,7 @@ namespace LR2.Characters
                 _eyeMarker.name = "PoseCheck_EyeMarker";
                 Destroy(_eyeMarker.GetComponent<Collider>());
                 _eyeMarker.transform.localScale = Vector3.one * 0.018f;
-                _eyeMarker.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("HDRP/Unlit")) { color = Color.green };
+                _eyeMarker.GetComponent<Renderer>().sharedMaterial = new Material(Shader.Find("LR2/Unlit")) { color = Color.green };
             }
             _eyeMarker.SetActive(shot.view != View.Enemy && _proxy != null);
             if (_proxy != null) _eyeMarker.transform.position = _proxy.VisualEyePosition;
@@ -2037,7 +2038,7 @@ namespace LR2.Characters
                 bool handsShot = shot.view == View.HandsLeft || shot.view == View.HandsRight;
                 cam.fieldOfView = shot.view == View.HeadClose ? 40f : handsShot ? 38f : 52f;
                 cam.nearClipPlane = 0.02f;
-                go.AddComponent<HDAdditionalCameraData>();
+                go.AddComponent<LR2CameraData>();
                 if (handsShot)
                 {
                     // fill light for the grip close-ups only (the maps are dark); destroyed with the capture camera
@@ -2050,7 +2051,7 @@ namespace LR2.Characters
                     fill.color = new Color(1f, 0.95f, 0.88f);
                     fill.intensity = 1800f;
                     fill.shadows = LightShadows.None;
-                    lightGo.AddComponent<HDAdditionalLightData>();
+                    lightGo.AddComponent<LR2LightData>();
                 }
                 RenderCamera(cam, shot.name);
             }

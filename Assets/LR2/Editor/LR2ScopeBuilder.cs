@@ -10,7 +10,8 @@ using LR2.Weapons;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.EditorTools
 {
@@ -238,7 +239,7 @@ namespace LR2.EditorTools
 
         private static int UpgradeReflexReticleMaterials()
         {
-            Shader unlit = Shader.Find("HDRP/Unlit");
+            Shader unlit = Shader.Find("LR2/Unlit");
             if (unlit == null) return 0;
             int updated = 0;
             string[] mats =
@@ -268,7 +269,7 @@ namespace LR2.EditorTools
                 if (tex != null) mat.SetTexture("_UnlitColorMap", tex);
                 mat.SetColor("_UnlitColor", p.Contains("Reddot") ? new Color(4.5f, 0.25f, 0.16f, 1f) : new Color(3.4f, 0.22f, 0.14f, 1f));
                 mat.SetFloat("_DoubleSidedEnable", 1f);
-                HDMaterial.ValidateMaterial(mat);
+                LR2Material.ValidateMaterial(mat);
                 EditorUtility.SetDirty(mat);
                 updated++;
             }
@@ -601,9 +602,9 @@ namespace LR2.EditorTools
                             cam.allowHDR = true;
                             cam.nearClipPlane = 0.06f;
                             cam.farClipPlane = 450f;
-                            var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData9) ? hasHDAdditionalCameraData9 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
-                            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-                            hd.SMAAQuality = HDAdditionalCameraData.SMAAQualityLevel.Medium;
+                            var hd = (cam.TryGetComponent<LR2CameraData>(out var hasHDAdditionalCameraData9) ? hasHDAdditionalCameraData9 : cam.gameObject.AddComponent<LR2CameraData>());
+                            hd.antialiasing = LR2CameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                            hd.SMAAQuality = LR2CameraData.SMAAQualityLevel.Medium;
                             hd.stopNaNs = true;
                             var al = cam.GetComponent<AudioListener>();
                             if (al != null) UnityEngine.Object.DestroyImmediate(al);
@@ -1073,11 +1074,11 @@ namespace LR2.EditorTools
                     cam.allowHDR = true;
                     cam.nearClipPlane = Mathf.Min(cam.nearClipPlane, 0.08f);
                     cam.farClipPlane = Mathf.Max(cam.farClipPlane, 420f);
-                    var hd = cam.GetComponent<HDAdditionalCameraData>();
+                    var hd = cam.GetComponent<LR2CameraData>();
                     if (hd != null)
                     {
-                        hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-                        hd.SMAAQuality = HDAdditionalCameraData.SMAAQualityLevel.Medium;
+                        hd.antialiasing = LR2CameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                        hd.SMAAQuality = LR2CameraData.SMAAQualityLevel.Medium;
                         hd.stopNaNs = true;
                         EditorUtility.SetDirty(hd);
                     }
@@ -1322,7 +1323,7 @@ namespace LR2.EditorTools
         /// </summary>
         private static Material IronSightMaterial()
         {
-            Shader lit = Shader.Find("HDRP/Lit");
+            Shader lit = Shader.Find("LR2/Lit");
             if (lit == null) return null;
             const string dir = "Assets/LR2/Materials/Weapons";
             LR2EditorUtil.EnsureFolder(dir);
@@ -1338,7 +1339,7 @@ namespace LR2.EditorTools
             mat.SetColor("_BaseColor", new Color(0.085f, 0.090f, 0.098f, 1f));
             mat.SetFloat("_Metallic", 0.35f);
             mat.SetFloat("_Smoothness", 0.38f);
-            HDMaterial.ValidateMaterial(mat);
+            LR2Material.ValidateMaterial(mat);
             EditorUtility.SetDirty(mat);
             return mat;
         }

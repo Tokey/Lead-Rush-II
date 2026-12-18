@@ -102,7 +102,8 @@ namespace LR2.Characters
         private void Update()
         {
             SpineFlinch = HeadFlinch = Quaternion.identity;
-            if ((_health != null && !_health.IsAlive) || (_soldier != null && _soldier.IsViewedFirstPerson))
+            // B275: with a body (LR2BodyMotion) the whole soldier answers a hit, from the spot where it hit
+            if ((_health != null && !_health.IsAlive) || (_soldier != null && (_soldier.IsViewedFirstPerson || _soldier.Body != null)))
             {
                 _angle = _velocity = Vector3.zero;
                 return;

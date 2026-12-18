@@ -4,7 +4,8 @@ using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.Game
 {
@@ -97,11 +98,10 @@ namespace LR2.Game
             _cam.fieldOfView = 68f;
             _cam.nearClipPlane = 0.015f;
             _cam.farClipPlane = 1500f;
-            var hd = gameObject.AddComponent<HDAdditionalCameraData>();
+            var hd = gameObject.AddComponent<LR2CameraData>();
             hd.allowDynamicResolution = true;
-            hd.allowDeepLearningSuperSampling = true;
-            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
-            hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
+            hd.antialiasing = LR2CameraData.AntialiasingMode.TemporalAntialiasing;
+            hd.TAAQuality = LR2CameraData.TAAQualityLevel.High;
             hd.taaSharpenStrength = 0.3f;
             hd.stopNaNs = true;
             hd.dithering = true;

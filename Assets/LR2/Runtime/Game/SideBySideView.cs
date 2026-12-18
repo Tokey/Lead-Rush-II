@@ -5,7 +5,8 @@ using LR2.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.Game
 {
@@ -105,8 +106,8 @@ namespace LR2.Game
             cam.fieldOfView = 68f;
             cam.nearClipPlane = 0.015f;
             cam.farClipPlane = 1500f;
-            var hd = go.AddComponent<HDAdditionalCameraData>();
-            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            var hd = go.AddComponent<LR2CameraData>();
+            hd.antialiasing = LR2CameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             hd.stopNaNs = true;
             hd.dithering = true;
             listener = go.AddComponent<AudioListener>();

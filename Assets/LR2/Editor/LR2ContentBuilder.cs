@@ -28,7 +28,8 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using static LR2.EditorTools.LR2EditorUtil;
 
 namespace LR2.EditorTools
@@ -71,7 +72,7 @@ namespace LR2.EditorTools
         private static readonly Vector3 SvdHoldOffset = new Vector3(0.018f, 0.052f, -0.02f);
 
         // =====================================================================================================
-        // 1. Kinemation demo materials: URP / Built-in -> HDRP Lit
+        // 1. Kinemation demo materials: URP / Built-in -> LR2/Lit
         // =====================================================================================================
         public static void ConvertDemoMaterials()
         {
@@ -85,7 +86,7 @@ namespace LR2.EditorTools
                 string sn = mat.shader.name;
                 bool needs = sn.StartsWith("Universal Render Pipeline") || sn == "Hidden/InternalErrorShader" || sn == "Standard" ||
                              sn == "Standard (Specular setup)" || sn.StartsWith("Shader Graphs/") && !sn.Contains("HDRP");
-                if (!needs || sn.StartsWith("HDRP/")) continue;
+                if (!needs || sn.StartsWith("LR2/")) continue;
                 if (IsSightMaterial(mat)) continue; // B136: reticles and scope lenses get HDRP Unlit (ConvertDemoSightMaterials)
 
                 var tex = new Dictionary<string, Texture>();
@@ -134,25 +135,25 @@ namespace LR2.EditorTools
                 if (emissionKeyword && (emissionMap != null || emission.maxColorComponent > 0.01f))
                 {
                     if (emissionMap != null) mat.SetTexture("_EmissiveColorMap", emissionMap);
-                    HDMaterial.SetUseEmissiveIntensity(mat, true);
-                    HDMaterial.SetEmissiveColor(mat, emission);
-                    HDMaterial.SetEmissiveIntensity(mat, 400f, EmissiveIntensityUnit.Nits);
+                    LR2Material.SetUseEmissiveIntensity(mat, true);
+                    LR2Material.SetEmissiveColor(mat, emission);
+                    LR2Material.SetEmissiveIntensity(mat, 400f, EmissiveIntensityUnit.Nits);
                 }
 
-                if (floats.TryGetValue("_Surface", out var surf) && surf > 0.5f) HDMaterial.SetSurfaceType(mat, true);
+                if (floats.TryGetValue("_Surface", out var surf) && surf > 0.5f) LR2Material.SetSurfaceType(mat, true);
                 if (floats.TryGetValue("_AlphaClip", out var ac) && ac > 0.5f)
                 {
-                    HDMaterial.SetAlphaClipping(mat, true);
-                    HDMaterial.SetAlphaCutoff(mat, floats.TryGetValue("_Cutoff", out var cut) ? cut : 0.5f);
+                    LR2Material.SetAlphaClipping(mat, true);
+                    LR2Material.SetAlphaCutoff(mat, floats.TryGetValue("_Cutoff", out var cut) ? cut : 0.5f);
                 }
                 if (floats.TryGetValue("_Cull", out var cull) && cull < 0.5f) mat.SetFloat("_DoubleSidedEnable", 1f);
 
-                HDMaterial.ValidateMaterial(mat);
+                LR2Material.ValidateMaterial(mat);
                 EditorUtility.SetDirty(mat);
                 converted++;
             }
             AssetDatabase.SaveAssets();
-            Debug.Log($"[LR2] Converted {converted} Kinemation demo materials to HDRP/Lit.");
+            Debug.Log($"[LR2] Converted {converted} Kinemation demo materials to LR2/Lit.");
             ConvertDemoSightMaterials();
         }
 
@@ -262,7 +263,7 @@ namespace LR2.EditorTools
             light.lightUnit = LightUnit.Lumen;
             light.intensity = 3200f;    // localized warm muzzle spill without blinding room whiteout
             light.shadows = LightShadows.None; // point-light shadows on every shot caused frame spikes
-            lightGo.AddComponent<HDAdditionalLightData>();
+            lightGo.AddComponent<LR2LightData>();
             var flashComponent = flash.AddComponent<MuzzleFlash>();
             LR2WeaponFxBuilder.AddMuzzleFlashV2(flash, flashComponent, legacyFlash, matDir); // B242
             var flashPrefab = SavePrefab(flash, pfDir + "/FX_MuzzleFlash.prefab");
@@ -387,19 +388,19 @@ namespace LR2.EditorTools
             F("_DecalBlend", 1f);
             if (m.HasProperty("_EmissiveColorMap")) m.SetTexture("_EmissiveColorMap", tex.emission);
             if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", Color.white * 1500f);
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return m;
         }
 
         private static Material NewDecal(Texture tex, Color color)
         {
-            var shader = Shader.Find("HDRP/Decal");
+            var shader = Shader.Find("LR2/Decal");
             var m = new Material(shader);
             m.SetTexture("_BaseColorMap", tex);
             m.SetColor("_BaseColor", color);
             if (m.HasProperty("_AffectAlbedo")) m.SetFloat("_AffectAlbedo", 1f);
             if (m.HasProperty("_AffectNormal")) m.SetFloat("_AffectNormal", 0f);
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return m;
         }
 
@@ -842,20 +843,23 @@ namespace LR2.EditorTools
                              pattern = 0.27f, patternH = 0.25f, adsRecoil = 0.46f, rightGripOffset = new Vector3(-0.004f, -0.022f, 0.012f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
                              // B251 (user 12-15: "specially mk. its a laser"): short barrel, light and fast; the hardest snap of the rifles
                              recoil = new RecoilKick { back = 21f, rise = 0.85f, side = 0.34f, pitch = 2.6f, yaw = 1.0f, roll = 2.9f, hipBack = 32f, hipPitch = 3.5f, hipRoll = 3.4f,
-                                                       settle = 48f, climb = 0.64f, drift = 0.34f, punch = 0.28f, first = 1.5f } },
+                                                       settle = 48f, climb = 0.64f, drift = 0.34f, punch = 0.28f, first = 1.5f,
+                                                       momentum = 1.17f, gun = 1.25f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "Mk23", display = "MK23", source = DemoDir + "/Prefabs/Humanoid/Mk23Mod0_Scriptable_Humanoid.prefab", audio = "Pistol",
                              robotSource = DemoDir + "/Prefabs/Pistol/Mk23Mod0_Scriptable.prefab",
                              cls = WeaponClass.Pistol, rpm = 300f, speed = 270f, zero = 25f, auto = false, mag = 12, reserve = 48, maxReserve = 72, near = 37.5f, mid = 33.4f, far = 21.5f,
                              head = 1.8f, range = 18f, hip = 1.5f, ads = 0.05f, adsTime = 0.11f, sprintToFire = 0.10f, adsFov = 0.82f, kick = new Vector2(0.18f, 0.06f),
                              pattern = 0.32f, patternH = 0.30f, adsRecoil = 0.48f, rightGripOffset = Vector3.zero, leftGripOffset = Vector3.zero,
                              recoil = new RecoilKick { back = 20f, rise = 1.5f, side = 0.36f, pitch = 5.2f, yaw = 1.0f, roll = 2.4f, hipBack = 28f, hipPitch = 5.5f, hipRoll = 2.8f,
-                                                       settle = 65f, climb = 1.1f, drift = 0.35f, punch = 0.55f, first = 1.2f } },
+                                                       settle = 65f, climb = 1.1f, drift = 0.35f, punch = 0.55f, first = 1.2f,
+                                                       momentum = 0.5f, gun = 1f, aimPitch = 0.32f, aimBack = 0.35f, weld = 0.5f } },
             // B107: slower, distinct per-weapon cadence; damage tiers compensate for the slower cycle while staying near current
             // body-shot TTK against both 100 HP and 100 HP + 50 armor (discrete shot counts limit exact matching).
             new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 37.5f, mid = 30f, far = 25f, hip = 2.2f,
                              ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f,
                              recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.2f, yaw = 0.8f, roll = 2.5f, hipBack = 30f, hipPitch = 3.2f, hipRoll = 3.2f,
-                                                       settle = 56f, climb = 0.64f, drift = 0.32f, punch = 0.26f, first = 1.5f } },
+                                                       settle = 56f, climb = 0.64f, drift = 0.32f, punch = 0.26f, first = 1.5f,
+                                                       momentum = 1f, gun = 1.12f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, speed = 540f, near = 37.5f, mid = 30f, far = 25f,
                              ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.25f, patternH = 0.24f, adsRecoil = 0.46f,
                              rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
@@ -864,12 +868,14 @@ namespace LR2.EditorTools
                              // taller rear sight on the crosshair, so it goes 1.8 cm less up and as much to the right.
                              hold = new Vector3(0.018f, 0.052f, -0.02f),
                              recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.3f, yaw = 0.8f, roll = 2.6f, hipBack = 30f, hipPitch = 3.3f, hipRoll = 3.3f,
-                                                       settle = 58f, climb = 0.64f, drift = 0.32f, punch = 0.26f, first = 1.5f } },
+                                                       settle = 58f, climb = 0.64f, drift = 0.32f, punch = 0.26f, first = 1.5f,
+                                                       momentum = 1.05f, gun = 1.15f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 500f, speed = 560f, mag = 20, reserve = 80, maxReserve = 140,
                              near = 48f, mid = 42f, far = 37.5f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
                              pattern = 0.30f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
                              recoil = new RecoilKick { back = 25f, rise = 1.0f, side = 0.36f, pitch = 3.1f, yaw = 1.0f, roll = 3.2f, hipBack = 38f, hipPitch = 4.2f, hipRoll = 3.8f,
-                                                       settle = 63f, climb = 0.95f, drift = 0.36f, punch = 0.38f, first = 1.5f } },
+                                                       settle = 63f, climb = 0.95f, drift = 0.36f, punch = 0.38f, first = 1.5f,
+                                                       momentum = 2.2f, gun = 1.5f, aimPitch = 0.5f, aimBack = 0.55f, weld = 0.75f } },
             // B235 (user 12-14: "maybe new guns? a dmr?"): a semi-automatic marksman rifle. 75 and more at close and middle distance
             // kills in two body hits against 100 health and 50 armour; it pays with a slow aim, 10 rounds and the hardest kick.
             new WeaponSpec { id = "SVD", display = "SVD", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", audio = "SVD", akMaterials = true,
@@ -883,7 +889,8 @@ namespace LR2.EditorTools
                              // gun home; in the scope the target jumps out of the picture and comes back.
                              recoil = new RecoilKick { back = 46f, rise = 2.3f, side = 0.85f, pitch = 7.2f, yaw = 2.3f, roll = 4.3f, hipBack = 66f, hipPitch = 9.0f, hipRoll = 5.6f,
                                                        settle = 78f, climb = 2.7f, drift = 0.85f, punch = 1.55f, first = 1.0f,
-                                                       heave = 0.75f, rattle = 1.8f, shake = 1.6f, scopeSwing = 0.15f, hipClimb = 3.4f },
+                                                       heave = 0.75f, rattle = 1.8f, shake = 1.6f, scopeSwing = 0.15f, hipClimb = 3.4f,
+                                                       momentum = 3f, gun = 2.8f, aimPitch = 0.6f, aimBack = 0.6f, weld = 0.6f },
                              // "svd also needs to get its barrel red after 8 bullets"; aimed single shots count as in a row up to 1.8 s apart
                              redAfter = 8, heat = 0.105f, heatPause = 1.8f },
         };
@@ -1525,7 +1532,7 @@ namespace LR2.EditorTools
                 m.SetFloat("_UVBase", 5f);                  // triplanar, locked to the gun like the other weapon materials
                 m.SetFloat("_ObjectSpaceUVMapping", 1f);
                 m.SetFloat("_TexWorldScale", scale);
-                HDMaterial.ValidateMaterial(m);
+                LR2Material.ValidateMaterial(m);
                 return SaveMaterial(m, $"{matOut}/{name}.mat");
             }
             var wood = Make("M_Weapon_Wood", new Color(0.46f, 0.245f, 0.125f), 0.52f, 5f);
@@ -1637,7 +1644,7 @@ namespace LR2.EditorTools
             m.SetFloat("_UVBase", 5f); // Triplanar
             m.SetFloat("_ObjectSpaceUVMapping", 1f); // Locked to weapon local space so grain never swims in first person
             m.SetFloat("_TexWorldScale", triScale);
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return SaveMaterial(m, path);
         }
 
@@ -2472,9 +2479,9 @@ namespace LR2.EditorTools
         /// <summary>Enables HDRP 17.5 dynamic resolution + STP (with DLSS/FSR2 priority when vendor plugins exist) on every HDRP asset; native cameras keep allowDynamicResolution = false via UpscalerBackend.</summary>
         private static void ConfigureUpscaling()
         {
-            foreach (var g in AssetDatabase.FindAssets("t:HDRenderPipelineAsset", new[] { "Assets/Settings" }))
+            foreach (var g in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset", new[] { "Assets/Settings" }))
             {
-                var asset = AssetDatabase.LoadAssetAtPath<HDRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(g));
+                var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(g));
                 if (asset == null) continue;
                 var so = new SerializedObject(asset);
                 var d = so.FindProperty("m_RenderPipelineSettings.dynamicResolutionSettings");
@@ -2547,7 +2554,7 @@ namespace LR2.EditorTools
 
         private static Material ConfigureCharacterVisibilityMaterial(Material srcMat, string matName, Texture2D baseTex, float smoothness, float emissiveLift = 0.045f, float normalScale = 1.0f)
         {
-            Shader lit = Shader.Find("HDRP/Lit");
+            Shader lit = Shader.Find("LR2/Lit");
             var m = lit != null ? new Material(lit) { name = matName } : new Material(srcMat) { name = matName };
             Texture normalMap = null;
             if (srcMat != null)
@@ -2582,7 +2589,7 @@ namespace LR2.EditorTools
             if (m.HasProperty("_AlbedoAffectEmissive")) m.SetFloat("_AlbedoAffectEmissive", 0f);
             if (m.HasProperty("_EmissiveColor"))
                 m.SetColor("_EmissiveColor", new Color(emissiveLift, emissiveLift * 1.05f, emissiveLift * 1.12f, 1f));
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return m;
         }
 
@@ -3143,11 +3150,10 @@ namespace LR2.EditorTools
                     }
                     if (cam.GetComponent<BodycamRig>() == null) cam.gameObject.AddComponent<BodycamRig>(); // B186: bots run BodycamRig too
 
-                    var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData3) ? hasHDAdditionalCameraData3 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
+                    var hd = (cam.TryGetComponent<LR2CameraData>(out var hasHDAdditionalCameraData3) ? hasHDAdditionalCameraData3 : cam.gameObject.AddComponent<LR2CameraData>());
                     hd.allowDynamicResolution = true;
-                    hd.allowDeepLearningSuperSampling = true;
-                    hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
-                    hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
+                    hd.antialiasing = LR2CameraData.AntialiasingMode.TemporalAntialiasing;
+                    hd.TAAQuality = LR2CameraData.TAAQualityLevel.High;
                     hd.taaSharpenStrength = 0.65f;
                     hd.stopNaNs = true;
                     hd.dithering = true;
@@ -3443,7 +3449,7 @@ namespace LR2.EditorTools
             glow.lightUnit = LightUnit.Lumen;
             glow.intensity = 2500f;
             glow.shadows = LightShadows.None;
-            glowGo.AddComponent<HDAdditionalLightData>();
+            glowGo.AddComponent<LR2LightData>();
             var c = drone.AddComponent<Combatant>();
             c.DisplayName = "SEEKER DRONE";
             c.Team = TeamId.Hostile;
@@ -3569,7 +3575,7 @@ namespace LR2.EditorTools
             il.lightUnit = LightUnit.Lumen;
             il.intensity = 220f;
             il.shadows = LightShadows.None;
-            lgo.AddComponent<HDAdditionalLightData>();
+            lgo.AddComponent<LR2LightData>();
             var ac = crate.AddComponent<AmmoCrate>();
             SetField(ac, "indicator", il);
             SetField(ac, "indicatorRenderer", strip.GetComponent<Renderer>());

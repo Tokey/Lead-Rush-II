@@ -9,9 +9,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 56b145d2b9ee1ac4f846968484e7485a, type: 3}
+  m_Script: {fileID: 11500000, guid: fea661862be1f5fd3ff1c3025d912a71, type: 3}
   m_Name: ContactShadows
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.ContactShadows
   active: 1
   quality:
     m_OverrideState: 1
@@ -64,9 +64,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4bff652df78c97c4f963064ad1f34619, type: 3}
+  m_Script: {fileID: 11500000, guid: 3eb4b772797da9440885e8bd939e9560, type: 3}
   m_Name: ColorCurves
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ColorCurves
   active: 1
   master:
     m_OverrideState: 1
@@ -254,9 +254,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d877ec3e844f2ca46830012e8e79319b, type: 3}
+  m_Script: {fileID: 11500000, guid: 4373ac5229943477cdc9f0258c14882d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.PhysicallyBasedSky
   active: 1
   rotation:
     m_OverrideState: 1
@@ -397,9 +397,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 42ef2681fa3dc8c4fa031f044e68c63f, type: 3}
+  m_Script: {fileID: 11500000, guid: ff963fbaea7355f1ee95d548517711df, type: 3}
   m_Name: GlobalIllumination
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.GlobalIllumination
   active: 1
   quality:
     m_OverrideState: 1
@@ -498,9 +498,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6b24b200358312b4fa1004e2431c2f1f, type: 3}
+  m_Script: {fileID: 11500000, guid: 558a8e2b6826cf840aae193990ba9f2e, type: 3}
   m_Name: ShadowsMidtonesHighlights
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ShadowsMidtonesHighlights
   active: 1
   shadows:
     m_OverrideState: 1
@@ -532,9 +532,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b51a78e223a2e504bb88a059b55229ea, type: 3}
+  m_Script: {fileID: 11500000, guid: 221518ef91623a7438a71fef23660601, type: 3}
   m_Name: WhiteBalance
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.WhiteBalance
   active: 1
   temperature:
     m_OverrideState: 1
@@ -551,9 +551,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: da5ab44aadfb1804db5fd470983ac1b8, type: 3}
+  m_Script: {fileID: 11500000, guid: 5485954d14dfb9a4c8ead8edb0ded5b1, type: 3}
   m_Name: LiftGammaGain
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.LiftGammaGain
   active: 1
   lift:
     m_OverrideState: 1
@@ -573,9 +573,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 15cc4c5fcb677014ebdc0d8be227b40c, type: 3}
+  m_Script: {fileID: 11500000, guid: 06437c1ff663d574d9447842ba0a72e4, type: 3}
   m_Name: ScreenSpaceLensFlare
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ScreenSpaceLensFlare
   active: 1
   intensity:
     m_OverrideState: 1
@@ -646,9 +646,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2c1be1b6c95cd2e41b27903b9270817f, type: 3}
+  m_Script: {fileID: 11500000, guid: 899c54efeace73346a0a16faa3afe726, type: 3}
   m_Name: Vignette
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.Vignette
   active: 1
   mode:
     m_OverrideState: 1
@@ -686,9 +686,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 24f077503be6ae942a1e1245dbd53ea9, type: 3}
+  m_Script: {fileID: 11500000, guid: 0b2db86121404754db890f4c8dfe81b2, type: 3}
   m_Name: Bloom
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.Bloom
   active: 1
   quality:
     m_OverrideState: 1
@@ -897,9 +897,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 953beb541740ddc499d005ee80c9ff29, type: 3}
+  m_Script: {fileID: 11500000, guid: e10fbdb8e7333339e5335af04754510c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.Fog
   active: 1
   quality:
     m_OverrideState: 1
@@ -991,9 +991,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7ddcec8a8eb2d684d833ac8f5d26aebd, type: 3}
-  m_Name: HDShadowSettings
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 6a8f8364e4564d979b2a63400c85adea, type: 3}
+  m_Name: ShadowsVolumeOverride
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ShadowsVolumeOverride
   active: 1
   interCascadeBorders: 1
   maxShadowDistance:
@@ -1002,28 +1002,28 @@ MonoBehaviour:
   directionalTransmissionMultiplier:
     m_OverrideState: 1
     m_Value: 1
-  cascadeShadowSplitCount:
+  cascadeCount:
     m_OverrideState: 1
     m_Value: 4
-  cascadeShadowSplit0:
+  cascadeSplit0:
     m_OverrideState: 1
     m_Value: 0.05
-  cascadeShadowSplit1:
+  cascadeSplit1:
     m_OverrideState: 1
     m_Value: 0.15
-  cascadeShadowSplit2:
+  cascadeSplit2:
     m_OverrideState: 1
     m_Value: 0.3
-  cascadeShadowBorder0:
+  cascadeBorder0:
     m_OverrideState: 1
     m_Value: 0.06905067
-  cascadeShadowBorder1:
+  cascadeBorder1:
     m_OverrideState: 1
     m_Value: 0.05086228
-  cascadeShadowBorder2:
+  cascadeBorder2:
     m_OverrideState: 1
     m_Value: 0
-  cascadeShadowBorder3:
+  lastCascadeBorder:
     m_OverrideState: 1
     m_Value: 0
 --- !u!114 &-3754309355984021884
@@ -1035,9 +1035,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5a6b00fcf518bb94a90b408492e07b44, type: 3}
+  m_Script: {fileID: 11500000, guid: 29fa0085f50d5e54f8144f766051a691, type: 3}
   m_Name: FilmGrain
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.FilmGrain
   active: 1
   type:
     m_OverrideState: 1
@@ -1060,9 +1060,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aaa3b8214f75b354e9ba2caadd022259, type: 3}
-  m_Name: DepthOfField
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 9c3c68b19898caade8078ef1a7f593bd, type: 3}
+  m_Name: FocusBlur
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.FocusBlur
   active: 1
   quality:
     m_OverrideState: 1
@@ -1127,9 +1127,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7e9e4ed5a6f56fb4ebd693e39684f36f, type: 3}
+  m_Script: {fileID: 11500000, guid: a58f7c8677f85f3e304e52096cc9864e, type: 3}
   m_Name: VolumetricClouds
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.VolumetricClouds
   active: 1
   m_Version: 3
   localClouds:
@@ -1443,9 +1443,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f034cba68ab55e046ae1445a42f18c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 68ffe80771859e709d7f0a63a20b83ff, type: 3}
   m_Name: IndirectLightingController
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.IndirectLightingController
   active: 1
   indirectDiffuseLightingMultiplier:
     m_OverrideState: 1
@@ -1471,9 +1471,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9008a067f4d626c4d8bc4bc48f04bb89, type: 3}
-  m_Name: ScreenSpaceAmbientOcclusion
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 223705d70133cc8263e12b188b608212, type: 3}
+  m_Name: AmbientOcclusion
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.AmbientOcclusion
   active: 1
   quality:
     m_OverrideState: 1
@@ -1552,9 +1552,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 59b6606ef2548734bb6d11b9d160bc7e, type: 3}
+  m_Script: {fileID: 11500000, guid: b4747ef9ebc52dd2e600afa9d5aa761e, type: 3}
   m_Name: HDRISky
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.HDRISky
   active: 1
   rotation:
     m_OverrideState: 1
@@ -1679,9 +1679,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 32b6af8f7ad32324cb6941c3290e5895, type: 3}
+  m_Script: {fileID: 11500000, guid: 485bac2eae184f6f69f8faca11171f13, type: 3}
   m_Name: MicroShadowing
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.MicroShadowing
   active: 1
   enable:
     m_OverrideState: 1
@@ -1698,9 +1698,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f086a068d4c5889438831b3ae9afc11c, type: 3}
-  m_Name: Tonemapping
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 7d783f5637a20144046daa4eee198046, type: 3}
+  m_Name: ToneCurve
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.ToneCurve
   active: 1
   mode:
     m_OverrideState: 1
@@ -1768,9 +1768,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 598e2d32e2c7b0c418e030c3236d663a, type: 3}
+  m_Script: {fileID: 11500000, guid: 81180773991d8724ab7f2d216912b564, type: 3}
   m_Name: ChromaticAberration
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ChromaticAberration
   active: 1
   quality:
     m_OverrideState: 1
@@ -1793,9 +1793,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9c1bfcd0f0fa7b8468f281d6bbbaf320, type: 3}
+  m_Script: {fileID: 11500000, guid: c5e1dc532bcb41949b58bc4f2abfbb7e, type: 3}
   m_Name: LensDistortion
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.LensDistortion
   active: 1
   intensity:
     m_OverrideState: 1
@@ -1910,9 +1910,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4b709909182ba0943abef2c49ed59205, type: 3}
+  m_Script: {fileID: 11500000, guid: fb60a22f311433c4c962b888d1393f88, type: 3}
   m_Name: PaniniProjection
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.PaniniProjection
   active: 1
   distance:
     m_OverrideState: 1
@@ -1929,9 +1929,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0d7593b3a9277ac4696b20006c21dde2, type: 3}
+  m_Script: {fileID: 11500000, guid: b35b63ee40b97bff70e4581ddbc66668, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.VisualEnvironment
   active: 1
   m_Version: 1
   skyType:
@@ -1973,9 +1973,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4b8bcdf71d7fafa419fca1ed162f5fc9, type: 3}
+  m_Script: {fileID: 11500000, guid: 66f335fb1ffd8684294ad653bf1c7564, type: 3}
   m_Name: ColorAdjustments
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ColorAdjustments
   active: 1
   postExposure:
     m_OverrideState: 1
@@ -2001,9 +2001,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 384c4d03a551c44448145f4093304119, type: 3}
+  m_Script: {fileID: 11500000, guid: 6dabde8adbbb27eb15d5d5dcc2cac6da, type: 3}
   m_Name: ScreenSpaceReflection
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.ScreenSpaceReflection
   active: 1
   quality:
     m_OverrideState: 1
@@ -2178,9 +2178,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e88178bb13f64a54f90d6cd6ef7aa9a1, type: 3}
+  m_Script: {fileID: 11500000, guid: 46d8a6894bb8604ce61ed693713fd4d0, type: 3}
   m_Name: CloudLayer
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.CloudLayer
   active: 1
   opacity:
     m_OverrideState: 1
@@ -2431,9 +2431,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2f1984a7ac01bf84b86559f7595cdc68, type: 3}
+  m_Script: {fileID: 11500000, guid: 7a79b428a5fcf0d7e904afecb4ec0ae0, type: 3}
   m_Name: LightCluster
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.LightCluster
   active: 1
   cameraClusterRange:
     m_OverrideState: 1
@@ -2460,9 +2460,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a7649d9368d3a5c4ab8ad01a63e04962, type: 3}
+  m_Script: {fileID: 11500000, guid: cdfbdbb87d3286943a057f7791b43141, type: 3}
   m_Name: ChannelMixer
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ChannelMixer
   active: 1
   redOutRedIn:
     m_OverrideState: 1
@@ -2522,9 +2522,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0775cbb206825d541bf6c0297ee524ca, type: 3}
+  m_Script: {fileID: 11500000, guid: 70afe9e12c7a7ed47911bb608a23a8ff, type: 3}
   m_Name: SplitToning
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.SplitToning
   active: 1
   shadows:
     m_OverrideState: 1
@@ -2544,9 +2544,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2d08ce26990eb1a4a9177b860541e702, type: 3}
+  m_Script: {fileID: 11500000, guid: 458786a873f81ead578a19a3cb742521, type: 3}
   m_Name: Exposure
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.Exposure
   active: 1
   mode:
     m_OverrideState: 1
@@ -2695,9 +2695,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bcf384b154398e341b6b29969c078198, type: 3}
-  m_Name: MotionBlur
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 6a120d0b92dca30bbb4b412d706b0201, type: 3}
+  m_Name: MovementBlur
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.MovementBlur
   active: 1
   quality:
     m_OverrideState: 1

@@ -1,13 +1,11 @@
-// LR2: lit particle shader for smoke and dust (B242). Same includes and structure as LR2_ParticleUnlit.shader, which is known to
-// compile in this HDRP project; no keywords, no shader_feature, so a player build has nothing to strip.
+// LR2: lit particle shader for smoke and dust (B242).
 //
 // Lighting model ("three-direction light atlas", see LR2FxTextures.SmokeAtlas): the texture's RGB are not colours. R is how much
 // light a texel receives from the right of the particle, G from above, B from the front (toward the camera); A is the density.
 // For a light direction L in view space the shader weights the three channels by |L.x|, |L.y|, |L.z|; for the negative side
 // (light from the left, below, behind) it uses the complement (1.1 - channel), which is dark where the positive side is bright.
-// The sun colour, sun direction and ambient come from script as globals (LR2ParticleLightSync). Exposure is HDRP's own
-// GetCurrentExposureMultiplier() from ShaderVariables.hlsl (read from the HDRP package in this repo, line 436), so smoke follows
-// the eye adaptation like lit materials do. Radiance = albedo * irradiance / pi * exposure.
+// The sun colour, sun direction and ambient come from script as globals (LR2ParticleLightSync). Exposure is the one of the
+// camera, so smoke follows the eye adaptation like lit materials do. Radiance = albedo * irradiance / pi * exposure.
 // Particles must not roll: a rolled billboard would turn the light with it (the builder sets startRotation to 0).
 Shader "LR2/ParticleLit"
 {
@@ -27,12 +25,12 @@ Shader "LR2/ParticleLit"
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
 
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite Off
             ZTest [_ZTest]
@@ -43,9 +41,9 @@ Shader "LR2/ParticleLit"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #pragma multi_compile _ _EXPOSURE
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -88,11 +86,11 @@ Shader "LR2/ParticleLit"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float3 positionRWS = TransformObjectToWorld(input.positionOS);
-                o.positionCS = TransformWorldToHClip(positionRWS);
+                float3 positionWS = TransformObjectToWorld(input.positionOS);
+                o.positionCS = TransformWorldToHClip(positionWS);
                 o.color = input.color;
                 o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
-                o.eyeDepth = -TransformWorldToView(positionRWS).z;
+                o.eyeDepth = -TransformWorldToView(positionWS).z;
                 // view space: +x right, +y up, +z toward the viewer (so a sun behind the camera has lightVS.z > 0 = lit from the front)
                 o.lightVS = TransformWorldToViewDir(_LR2SunDir.xyz, true);
                 return o;
@@ -115,12 +113,12 @@ Shader "LR2/ParticleLit"
                 float3 irradiance = _LR2SunColor.rgb * (sunTerm * _SunScale * _LR2SunDir.w * aboveHorizon)
                                   + _LR2Ambient.rgb * (_AmbientScale * (0.55 + 0.45 * tex.g));
                 float3 albedo = _Color.rgb * i.color.rgb;
-                float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetCurrentExposureMultiplier();
+                float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetPreExposureMultiplier();
 
                 float a = saturate(tex.a * i.color.a * _Color.a * _AlphaScale);
                 if (_SoftFade > 0.0001)
                 {
-                    float sceneEye = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams);
+                    float sceneEye = LR2SolidDistance(i.positionCS);
                     a *= saturate((sceneEye - i.eyeDepth) / _SoftFade);
                 }
                 return float4(rgb, a);

@@ -4,7 +4,8 @@ using System.IO;
 using LR2.Characters;
 using LR2.Game;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.World
 {
@@ -23,7 +24,7 @@ namespace LR2.World
             Directory.CreateDirectory(dir);
             var camGo = new GameObject("LookShotCam");
             var cam = camGo.AddComponent<Camera>();
-            camGo.AddComponent<HDAdditionalCameraData>();
+            camGo.AddComponent<LR2CameraData>();
             var rt = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32);
             rt.Create();
             cam.targetTexture = rt;

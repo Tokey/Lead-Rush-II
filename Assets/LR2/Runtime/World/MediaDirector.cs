@@ -6,7 +6,8 @@ using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -719,7 +720,7 @@ namespace LR2.World
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
             var camGo = new GameObject("[Media Cam]");
             var cam = camGo.AddComponent<Camera>();
-            camGo.AddComponent<HDAdditionalCameraData>();
+            camGo.AddComponent<LR2CameraData>();
             cam.depth = 50f;
             cam.fieldOfView = 48f;
             cam.nearClipPlane = 0.05f;

@@ -1,5 +1,7 @@
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdditiveLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.AdsLayer;
+using KINEMATION.ProceduralRecoilAnimationSystem.Runtime;
 using KINEMATION.Shared.KAnimationCore.Runtime.Core;
 using KINEMATION.Shared.KAnimationCore.Runtime.Rig;
 using UnityEngine;
@@ -40,6 +42,15 @@ namespace LR2.Weapons
         public float swingKeep = 1f;
         /// <summary>The runtime ADS settings of the same gun: the apply job uses its ease curve so both blend together.</summary>
         public AdsLayerSettings ads;
+
+        // ---- B274: the recoil of Kinemation passes the pivot untouched, see SightPivotApplyJob
+        /// <summary>The recoil of the soldier who holds the gun; null = the pivot takes the recoil out of the sight like every other motion.</summary>
+        public RecoilAnimation recoil;
+        /// <summary>The layer that puts this recoil on the gun; its weight scales the recoil.</summary>
+        public AdditiveLayerSettings additive;
+        /// <summary>The recoil that is in the pose of this frame, in the weapon bone's own space.</summary>
+        public Quaternion recoilRot = Quaternion.identity;
+        public Vector3 recoilPos;
 
         // ---- written by the layers on the main thread (weapon-bone space)
         public Vector3 pivotLocal;
@@ -103,10 +114,13 @@ namespace LR2.Weapons
 
     public struct SightPivotCacheJob : IAnimationJob, IAnimationLayerJob
     {
-        private SightPivotCacheSettings _settings;
-        private SightPivotLink _link;
+        private LR2.Core.JobRef<SightPivotCacheSettings> _settingsRef;
+        private SightPivotCacheSettings _settings { get => _settingsRef.Value; set => _settingsRef = LR2.Core.JobRef<SightPivotCacheSettings>.Of(value); }
+        private LR2.Core.JobRef<SightPivotLink> _linkRef;
+        private SightPivotLink _link { get => _linkRef.Value; set => _linkRef = LR2.Core.JobRef<SightPivotLink>.Of(value); }
         private LayerJobData _jobData;
-        private Transform _weaponIkBone;
+        private LR2.Core.JobRef<Transform> _weaponIkBoneRef;
+        private Transform _weaponIkBone { get => _weaponIkBoneRef.Value; set => _weaponIkBoneRef = LR2.Core.JobRef<Transform>.Of(value); }
         private TransformStreamHandle _weaponHandle;
         private TransformStreamHandle _aimHandle;
         private bool _bound;
@@ -209,14 +223,19 @@ namespace LR2.Weapons
 
     public struct SightPivotApplyJob : IAnimationJob, IAnimationLayerJob
     {
-        private SightPivotApplySettings _settings;
-        private SightPivotLink _link;
+        private LR2.Core.JobRef<SightPivotApplySettings> _settingsRef;
+        private SightPivotApplySettings _settings { get => _settingsRef.Value; set => _settingsRef = LR2.Core.JobRef<SightPivotApplySettings>.Of(value); }
+        private LR2.Core.JobRef<SightPivotLink> _linkRef;
+        private SightPivotLink _link { get => _linkRef.Value; set => _linkRef = LR2.Core.JobRef<SightPivotLink>.Of(value); }
         private LayerJobData _jobData;
         private TransformStreamHandle _weaponHandle;
         private TransformStreamHandle _aimHandle;
         private int _aimingWeightIndex;
         private float _easedWeight;
         private bool _bound;
+        private bool _keepRecoil;
+        private Quaternion _recoilRot;
+        private Vector3 _recoilPos;
 
         private const float ButtBehindGrip = 0.18f;   // the shoulder end of the stock, metres behind the weapon bone
         private const float HipReach = 0.35f;         // distance at which the kick's screen angles are measured at the hip
@@ -224,8 +243,23 @@ namespace LR2.Weapons
         public void ProcessAnimation(AnimationStream stream)
         {
             if (!_bound || _link == null) return;
+            // B274: the jump of the gun under a round is what the user wants to see ("the player's one feels fake, i think the
+            // current one deviates too much from kinemation"), so it is taken off before the pivot puts the sight back in front of
+            // the eye and goes on again after that. Everybody's gun then jumps the same way, through his own eyes and in the killcam.
+            if (_keepRecoil)
+            {
+                Quaternion calm = _weaponHandle.GetRotation(stream) * Quaternion.Inverse(_recoilRot);
+                _weaponHandle.SetPosition(stream, _weaponHandle.GetPosition(stream) - calm * _recoilPos);
+                _weaponHandle.SetRotation(stream, calm);
+            }
             HoldSight(stream);
             Kick(stream);
+            if (_keepRecoil)
+            {
+                Quaternion calm = _weaponHandle.GetRotation(stream);
+                _weaponHandle.SetPosition(stream, _weaponHandle.GetPosition(stream) + calm * _recoilPos);
+                _weaponHandle.SetRotation(stream, calm * _recoilRot);
+            }
         }
 
         /// <summary>
@@ -395,9 +429,28 @@ namespace LR2.Weapons
             }
 
             if (_link != null && _link.kickOn && Time.frameCount - _link.kickFrame > 1) _link.kickOn = false;
+            ReadRecoil();
             _easedWeight = eased;
             _jobData.weight = weight;
             playable.SetJobData(this);
+        }
+
+        /// <summary>The recoil the additive layer of this same pass has just been given (it comes earlier in the list), times its weight.</summary>
+        private void ReadRecoil()
+        {
+            _keepRecoil = false;
+            var link = _link;
+            if (link == null) return;
+            link.recoilRot = Quaternion.identity;
+            link.recoilPos = Vector3.zero;
+            if (!_bound || link.recoil == null || link.recoil.RecoilData == null || link.additive == null) return;
+            float weight = link.additive.alpha;
+            foreach (var blend in link.additive.curveBlending)
+                weight *= Mathf.Lerp(blend.clampMin, 1f, blend.ComputeBlendValue(_jobData.inputController, _jobData.playablesController));
+            weight = Mathf.Clamp01(weight);
+            link.recoilRot = _recoilRot = Quaternion.Slerp(Quaternion.identity, link.recoil.OutRot, weight);
+            link.recoilPos = _recoilPos = link.recoil.OutLoc * weight;
+            _keepRecoil = weight > 0f;
         }
 
         public void LateUpdate()

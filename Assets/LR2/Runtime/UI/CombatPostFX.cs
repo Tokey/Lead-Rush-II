@@ -3,12 +3,13 @@ using LR2.Core;
 using LR2.FX;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.UI
 {
     /// <summary>
-    /// Screen-space damage feedback through HDRP post: red vignette + chromatic punch on hits, desaturation at low
+    /// Screen-space damage feedback through post processing: red vignette + chromatic punch on hits, desaturation at low
     /// health, near-miss suppression flicker. Builds its own high-priority runtime Volume.
     /// <para>
     /// B272 (user 12-16: "darken and blur and decolor the vision when killed"): when the own soldier dies, the picture loses its
@@ -28,7 +29,7 @@ namespace LR2.UI
         private Vignette _vignette;
         private ChromaticAberration _aberration;
         private ColorAdjustments _color;
-        private MotionBlur _motionBlur;
+        private MovementBlur _motionBlur;
         private FilmGrain _filmGrain;
         private Combatant _player;
         private float _hit, _suppression;
@@ -39,7 +40,7 @@ namespace LR2.UI
         private static readonly float[] BeatSize = { 1f, 0.7f, 0.42f, 0.2f };
         private static readonly Color HitColor = new Color(0.45f, 0f, 0f);
 
-        private DepthOfField _blur;
+        private FocusBlur _blur;
         private bool _deathVisionOn;
         private float _deadFor = -1f;       // seconds since the own soldier died, -1 = alive or in the killcam
         private bool _sawReplay;
@@ -76,20 +77,16 @@ namespace LR2.UI
             {
                 _color.postExposure.Override(0f);
                 _vignette.center.Override(new Vector2(0.5f, 0.5f));
-                _blur = profile.Add<DepthOfField>(true);    // everything from the eye on is out of focus
-                _blur.quality.levelAndOverride = (0, true);
-                _blur.focusMode.value = DepthOfFieldMode.Manual;
+                _blur = profile.Add<FocusBlur>(true);    // everything from the eye on is out of focus
+                _blur.quality.value = 2;
+                _blur.focusMode.value = FocusBlurMode.Manual;
                 _blur.nearFocusStart.value = 0f;
                 _blur.nearFocusEnd.value = 0f;
                 _blur.farFocusStart.value = 0f;
                 _blur.farFocusEnd.value = 0.4f;
-                _blur.farSampleCount = 6;
-                _blur.resolution = DepthOfFieldResolution.Quarter;
-                _blur.highQualityFiltering = true;
-                _blur.physicallyBased = false;
                 _blur.active = false;
             }
-            _motionBlur = profile.Add<MotionBlur>(false);
+            _motionBlur = profile.Add<MovementBlur>(false);
             _motionBlur.intensity.Override(0.25f);
             _motionBlur.active = false;
             _filmGrain = profile.Add<FilmGrain>(false);

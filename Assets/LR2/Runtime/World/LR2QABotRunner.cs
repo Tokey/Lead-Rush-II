@@ -20,7 +20,8 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -1441,7 +1442,7 @@ namespace LR2.World
                     shimmerParts++;
                     shimmerBendPx = Mathf.Max(shimmerBendPx, mat.GetFloat("_MaxBendPx"));
                 }
-                else if (shaderName == "HDRP/Unlit" && mat.HasProperty("_SurfaceType") && mat.GetFloat("_SurfaceType") > 0.5f &&
+                else if (shaderName == "LR2/Unlit" && mat.HasProperty("_SurfaceType") && mat.GetFloat("_SurfaceType") > 0.5f &&
                          mat.HasProperty("_DistortionEnable") && mat.GetFloat("_DistortionEnable") > 0.5f &&
                          mat.HasProperty("_DistortionOnly") && mat.GetFloat("_DistortionOnly") > 0.5f)
                 {
@@ -1491,8 +1492,8 @@ namespace LR2.World
             cam.fieldOfView = 55f;
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 250f;
-            var hd = camGo.AddComponent<HDAdditionalCameraData>();
-            hd.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
+            var hd = camGo.AddComponent<LR2CameraData>();
+            hd.clearColorMode = LR2CameraData.ClearColorMode.Sky;
             hd.volumeLayerMask = ~0;
             Texture2D shot = CaptureCamera(cam, 960, 540);
             if (shot != null)
@@ -1549,9 +1550,9 @@ namespace LR2.World
 
         private IEnumerator AuditUpscalerBindingsAndDamageHud(SoldierController player)
         {
-            // B48: Verify HDRP upscaler capability probe & Native <-> STP runtime toggle
+            // B48: Verify upscaler capability probe & Native <-> STP runtime toggle
             Camera cam = player != null && player.ViewCamera != null ? player.ViewCamera : Camera.main;
-            var hd = cam != null ? cam.GetComponent<HDAdditionalCameraData>() : null;
+            var hd = cam != null ? cam.GetComponent<LR2CameraData>() : null;
             int origUpscaler = LR2Settings.UpscalerMode;
             bool origSaved = LR2Settings.UpscalerModeSaved;
             LR2Settings.UpscalerMode = 0;
@@ -1561,14 +1562,14 @@ namespace LR2.World
             LR2Settings.UpscalerMode = 1;
             UpscalerBackend.ApplyToCamera(cam, LR2Settings.AntiAliasing, 1);
             yield return null;
-            bool stpActive = hd != null && (!UpscalerBackend.SupportsStp || (hd.allowDynamicResolution && hd.antialiasing == HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing));
+            bool stpActive = hd != null && (!UpscalerBackend.SupportsStp || (hd.allowDynamicResolution && hd.antialiasing == LR2CameraData.AntialiasingMode.TemporalAntialiasing));
             string stpLabel = UpscalerBackend.ActiveUpscalerLabel();
 
             LR2Settings.UpscalerMode = origUpscaler;
             if (!origSaved) LR2Settings.ForgetUpscalerMode();      // the game chose, and goes on choosing
             UpscalerBackend.ApplyToCamera(cam, LR2Settings.AntiAliasing, origUpscaler);
             Check(nativeOff && stpActive && UpscalerBackend.AssetSupportsDrs, "Upscaler.NativeAndStpSwitch",
-                $"nativeOff={nativeOff} stpActive={stpActive} assetDrs={UpscalerBackend.AssetSupportsDrs} supportsStp={UpscalerBackend.SupportsStp} hwDrs={UpscalerBackend.SupportsHardwareDrs} label={stpLabel} dlss={UpscalerBackend.IsDlssAvailable} fsr2={UpscalerBackend.IsFsr2Available}");
+                $"nativeOff={nativeOff} stpActive={stpActive} assetDrs={UpscalerBackend.AssetSupportsDrs} supportsStp={UpscalerBackend.SupportsStp} label={stpLabel} dlss={UpscalerBackend.IsDlssAvailable} fsr2={UpscalerBackend.IsFsr2Available}");
 
             // B44: Verify LR2Bindings override propagates live into PlayerInputSource and resets cleanly
             string origJump = LR2Bindings.GetPrimaryBindingPath("Jump", "<Keyboard>/space");

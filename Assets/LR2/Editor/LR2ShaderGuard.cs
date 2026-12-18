@@ -17,6 +17,14 @@ namespace LR2.EditorTools
         private static readonly Dictionary<string, int> s_before = new Dictionary<string, int>();
         private static readonly Dictionary<string, int> s_after = new Dictionary<string, int>();
 
+        // Passes for ways of drawing this game does not use (deferred, 2D, headsets, the scene view, decals on meshes). The shaders ported from the
+        // asset packs carry them because Shader Graph writes them; URP is right to drop them.
+        private static readonly HashSet<string> s_unused = new HashSet<string>
+        {
+            "GBuffer", "XRMotionVectors", "Universal 2D", "SceneSelectionPass", "ScenePickingPass", "DBufferMesh", "DecalMeshForwardEmissive",
+            "DecalScreenSpaceProjector", "DecalScreenSpaceMesh", "DecalGBufferProjector", "DecalGBufferMesh"
+        };
+
         internal static void Begin() { s_before.Clear(); s_after.Clear(); }
 
         /// <summary>Passes of LR2 shaders that lost every program in this build.</summary>
@@ -27,6 +35,7 @@ namespace LR2.EditorTools
 
         private static void Count(Dictionary<string, int> into, Shader s, ShaderSnippetData d, int n)
         {
+            if (s_unused.Contains(d.passName)) return;
             string key = $"{s.name}, pass {d.passName}, {d.shaderType}";
             into.TryGetValue(key, out int have);
             into[key] = have + n;

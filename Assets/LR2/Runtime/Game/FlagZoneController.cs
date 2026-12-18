@@ -487,7 +487,7 @@ namespace LR2.Game
             _rigRoot.SetParent(transform, false);
 
             var pShader = Shader.Find("LR2/ParticleUnlit") ?? Shader.Find("Sprites/Default");
-            var litShader = Shader.Find("HDRP/Lit") ?? Shader.Find("Standard");
+            var litShader = Shader.Find("LR2/Lit") ?? Shader.Find("Standard");
 
             // Concrete plinth + flagpole mast
             var plinth = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -603,7 +603,7 @@ namespace LR2.Game
             _zoneLight.range = 10f;
             _zoneLight.shadows = LightShadows.None;
             _zoneLight.intensity = 1600f;
-            lightGo.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+            lightGo.AddComponent<LR2.Rendering.LR2LightData>();
 
             var sparksGo = new GameObject("FlagZoneParticles");
             sparksGo.transform.SetParent(_rigRoot, false);
@@ -699,19 +699,19 @@ namespace LR2.Game
 
         // ------------------------------------------------------------------ B100 decal rings
         private bool _decalRings;
-        private UnityEngine.Rendering.HighDefinition.DecalProjector _outerDecal, _coreDecal;
+        private UnityEngine.Rendering.Universal.DecalProjector _outerDecal, _coreDecal;
         private Material _outerDecalBase, _coreDecalBase;
         private readonly Dictionary<int, Material> _decalMatCache = new Dictionary<int, Material>();
         private int _decalColorKey = int.MinValue;
         private const float DecalDepth = 8f; // projects 4 m above and below the anchor: trench floors and raised plinths included
 
-        private static UnityEngine.Rendering.HighDefinition.DecalProjector CreateZoneDecal(string name, Transform parent, Material mat)
+        private static UnityEngine.Rendering.Universal.DecalProjector CreateZoneDecal(string name, Transform parent, Material mat)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // project straight down
-            var dp = go.AddComponent<UnityEngine.Rendering.HighDefinition.DecalProjector>();
+            var dp = go.AddComponent<UnityEngine.Rendering.Universal.DecalProjector>();
             dp.material = mat;
             dp.pivot = Vector3.zero;
             dp.size = new Vector3(2f, 2f, DecalDepth);

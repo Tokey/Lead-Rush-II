@@ -16,12 +16,12 @@ Shader "LR2/Tracer"
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent+100" "IgnoreProjector"="True" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent+100" "IgnoreProjector"="True" }
 
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend One One
             ZWrite Off
             ZTest LEqual
@@ -32,8 +32,7 @@ Shader "LR2/Tracer"
             #pragma vertex Vert
             #pragma fragment Frag
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _NearFade;
@@ -65,9 +64,9 @@ Shader "LR2/Tracer"
             Varyings Vert(Attributes v)
             {
                 Varyings o;
-                float3 p = TransformObjectToWorld(v.positionOS);    // relative to the camera
+                float3 p = TransformObjectToWorld(v.positionOS);
                 float depth = max(1e-3, -TransformWorldToView(p).z);
-                float3 toEye = -normalize(p);
+                float3 toEye = -normalize(LR2FromEye(p));
                 // the direction of flight as the eye sees it; a round that comes straight at the eye has none, and any will do
                 float3 flat = v.along - toEye * dot(v.along, toEye);
                 float seen = length(flat);
@@ -117,7 +116,7 @@ Shader "LR2/Tracer"
                          + i.tint.rgb * (halo * _Halo * heat * lerp(0.7, 1.2, big));
                 c *= i.tint.a * torn;
 
-                float behind = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams) - i.shape.w;
+                float behind = LR2SolidDistance(i.positionCS) - i.shape.w;
                 c *= saturate(behind / max(_SoftFade, 1e-3) + 0.25);
                 return float4(c, 0.0);
             }

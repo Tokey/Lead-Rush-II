@@ -10,7 +10,8 @@ using LR2.Core;
 using LR2.Game;
 using LR2.Weapons;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.World
@@ -22,7 +23,7 @@ namespace LR2.World
     /// (<c>-lr2PresentFolder</c>), and drive.txt gets its numbers. The mouse is made up, so the game and the presenter see the same turn;
     /// <c>-lr2DriveRealMouse</c> leaves the look to the real mouse. <c>-lr2DriveParts a,b</c> runs only the named actions.
     /// <c>-lr2ScopeStudy "name=off+off;name=…"</c> (B258) aims with the ACOG instead and measures what the lens picture costs with features of
-    /// its camera switched off: names of <see cref="FrameSettingsField"/>, <c>notseen</c> for the set the game uses, <c>size512</c>, <c>holo</c>.
+    /// its camera switched off: names of <see cref="CameraFeature"/>, <c>notseen</c> for the set the game uses, <c>size512</c>, <c>holo</c>.
     /// <c>m:Name</c> switches a feature off for the player's own view, <c>fog30</c> sets the fineness of the volumetric fog in percent.
     /// <c>-lr2DriveOutside</c>: every part starts at the same place, under the open sky with the longest view (else at the spawn point).
     /// </summary>
@@ -104,6 +105,7 @@ namespace LR2.World
             Directory.CreateDirectory(folder);
             var report = new StringBuilder();
             if (SceneManager.GetActiveScene().name != Scene) yield return SceneManager.LoadSceneAsync(Scene);
+            if (LR2PairShots.Asked && Scene.EndsWith("Menu")) { yield return new LR2PairShots().Menu(folder); Leave(0); yield break; }
             SoldierController player = null;
             float give = Time.realtimeSinceStartup + 60f;
             while (Time.realtimeSinceStartup < give)
@@ -113,7 +115,7 @@ namespace LR2.World
                 if (player != null && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing) break;
                 yield return null;
             }
-            if (player == null) { Debug.LogError("[LR2] PRESENT DRIVE: no local player"); Application.Quit(1); yield break; }
+            if (player == null) { Debug.LogError("[LR2] PRESENT DRIVE: no local player"); Leave(1); yield break; }
             yield return new WaitForSecondsRealtime(2f);
 
             Vector3 home = player.transform.position;
@@ -121,14 +123,23 @@ namespace LR2.World
             if (LR2RunFlags.HasFlag("-lr2DriveOutside")) Outside(ref home, ref yaw);
             var only = Arg("-lr2DriveParts");
             Driving = true;
+            if (LR2PairShots.Asked)
+            {
+                Vector3 wide = home; float wideYaw = yaw;
+                Outside(ref wide, ref wideYaw);
+                yield return new LR2PairShots().Run(player, wide, wideYaw, folder, Scene,
+                    (move, fire, aim, sprint) => { _move = move; _fire = fire; _aim = aim; _sprint = sprint; }, speed => Look(speed, player));
+                Leave(0);
+                yield break;
+            }
             if (LR2MotionStudy.Asked)
             {
                 yield return new LR2MotionStudy().Run(player, home, yaw, folder,
                     (move, fire, aim, sprint) => { _move = move; _fire = fire; _aim = aim; _sprint = sprint; }, speed => Look(speed, player));
-                Application.Quit(0);
+                Leave(0);
                 yield break;
             }
-            if (Arg("-lr2ScopeStudy") != null) { yield return ScopeStudy(player, home, yaw, folder, Arg("-lr2ScopeStudy")); Application.Quit(0); yield break; }
+            if (Arg("-lr2ScopeStudy") != null) { yield return ScopeStudy(player, home, yaw, folder, Arg("-lr2ScopeStudy")); Leave(0); yield break; }
             foreach (var p in Parts)
             {
                 if (only != null && Array.IndexOf(only.Split(','), p.name) < 0) continue;
@@ -160,7 +171,16 @@ namespace LR2.World
             Debug.Log("[LR2] PRESENT DRIVE done");
             yield return new WaitForSecondsRealtime(LR2RunFlags.HasFlag("-lr2DriveStay") ? 600f : 1.5f);
             Driving = false;
-            Application.Quit(0);
+            Leave(0);
+        }
+
+        /// <summary>Ends a scripted run, in the player and in an editor without a window (LR2PlayBatch).</summary>
+        private static void Leave(int code)
+        {
+#if UNITY_EDITOR
+            if (Application.isBatchMode) { UnityEditor.EditorApplication.Exit(code); return; }
+#endif
+            Application.Quit(code);
         }
 
         private IEnumerator ScopeStudy(SoldierController player, Vector3 home, float yaw, string folder, string plan)
@@ -171,10 +191,8 @@ namespace LR2.World
             report.AppendLine("variant                 frame ms  median  worst 1 %   card ms   main thread   render thread");
             var t = new FrameTiming[1];
             var ms = new List<float>(4096);
-            var main0 = Camera.main != null ? Camera.main.GetComponent<HDAdditionalCameraData>() : null;
-            bool custom0 = main0 != null && main0.customRenderingSettings;
-            var mask0 = main0 != null ? main0.renderingPathCustomFrameSettingsOverrideMask : default;
-            var set0 = main0 != null ? main0.renderingPathCustomFrameSettings : default;
+            var main0 = Camera.main != null ? Camera.main.GetComponent<LR2CameraData>() : null;
+            var off0 = main0 != null ? main0.Off : CameraFeature.None;
             Fog fog = null;
             foreach (var v in FindObjectsByType<UnityEngine.Rendering.Volume>())
                 if (v.isGlobal && v.priority <= 1f && v.profile != null && v.profile.TryGet<Fog>(out var fg)) fog = fg;
@@ -193,16 +211,11 @@ namespace LR2.World
                 if (fog != null) { fog.quality.Override(fogQuality); fog.volumetricFogBudget = fogBudget; }
                 if (main0 != null)
                 {
-                    main0.customRenderingSettings = custom0;
-                    main0.renderingPathCustomFrameSettingsOverrideMask = mask0;
-                    main0.renderingPathCustomFrameSettings = set0;
+                    main0.Off = off0;
                     foreach (var w in words)
                     {
                         if (w.StartsWith("fog") && fog != null) { fog.quality.Override(3); fog.volumetricFogBudget = int.Parse(w.Substring(3)) * 0.01f; }
-                        if (!w.StartsWith("m:") || !Enum.TryParse(w.Substring(2), out FrameSettingsField f)) continue;
-                        main0.customRenderingSettings = true;
-                        main0.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)f] = true;
-                        main0.renderingPathCustomFrameSettings.SetEnabled(f, false);
+                        if (w.StartsWith("m:") && Enum.TryParse(w.Substring(2), out CameraFeature f)) main0.Off |= f;
                     }
                 }
                 yield return new WaitForSecondsRealtime(0.6f);
@@ -212,15 +225,15 @@ namespace LR2.World
                 RenderTexture small = null, before = lens != null ? lens.targetTexture : null;
                 if (lens != null)
                 {
-                    var off = new List<FrameSettingsField>();
+                    var off = CameraFeature.None;
                     foreach (var w in words)
                     {
-                        if (w == "notseen") off.AddRange(LR2ScopeView.NotSeen);
+                        if (w == "notseen") off |= LR2ScopeView.NotSeen;
                         else if (w.StartsWith("size")) { var d = before.descriptor; d.width = d.height = int.Parse(w.Substring(4)); small = new RenderTexture(d); lens.targetTexture = small; }
-                        else if (Enum.TryParse(w, out FrameSettingsField f)) off.Add(f);
+                        else if (Enum.TryParse(w, out CameraFeature f)) off |= f;
                         else if (w.Length > 0 && w != "hip" && !w.StartsWith("m:") && !w.StartsWith("fog")) Debug.LogWarning("[LR2] SCOPE STUDY: unknown word " + w);
                     }
-                    LR2ScopeView.Lighten(lens.GetComponent<HDAdditionalCameraData>(), off);
+                    LR2ScopeView.Lighten(lens.GetComponent<LR2CameraData>(), off);
                 }
                 yield return new WaitForSecondsRealtime(1.2f);
                 double gpu = 0, main = 0, render = 0; int timed = 0;

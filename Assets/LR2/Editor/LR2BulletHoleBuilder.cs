@@ -4,7 +4,8 @@ using LR2.FX;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using static LR2.EditorTools.LR2EditorUtil;
 
 namespace LR2.EditorTools
@@ -185,7 +186,7 @@ namespace LR2.EditorTools
         /// <summary>Cracks in glass: a decal cannot lie on something transparent, so they are small see-through quads in front of the pane.</summary>
         private static Material GlassCrackMaterial()
         {
-            var m = new Material(Shader.Find("HDRP/Lit")) { name = "M_Hole_GlassQuad" };
+            var m = new Material(Shader.Find("LR2/Lit")) { name = "M_Hole_GlassQuad" };
             m.SetTexture("_BaseColorMap", Tex("Glass", "BC", false, true, TextureImporterFormat.BC7));
             m.SetTexture("_NormalMap", Tex("Glass", "N", true, false, TextureImporterFormat.BC5));
             m.SetColor("_BaseColor", Color.white);
@@ -197,7 +198,7 @@ namespace LR2.EditorTools
             m.SetFloat("_AlphaCutoffEnable", 0f);
             m.SetFloat("_TransparentSortPriority", 20f);
             m.SetFloat("_EnableBlendModePreserveSpecularLighting", 0f);   // otherwise the clear part of the quad still shines and shows its outline
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return SaveMaterial(m, MatDir + "/M_Hole_GlassQuad.mat");
         }
 

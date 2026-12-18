@@ -1,5 +1,4 @@
-// LR2 B136i: Circular Picture-in-Picture (PiP) optical scope lens shader for HDRP 17.5.
-// Keyword-free ForwardOnly shader so standalone builds never strip scope variants.
+// LR2 B136i: the round picture in a magnifying sight.
 // Clips square demo Plane corners into a crisp circle, adds subtle optical pincushion warp + eye-relief vignette,
 // and composites a sharp reticle scaled accurately by _CrosshairSize.
 Shader "LR2/PipScope"
@@ -16,16 +15,16 @@ Shader "LR2/PipScope"
         _Brightness ("Lens Gain", Range(0.5, 2.0)) = 1.15
         _Tint ("Optical Glass Tint", Color) = (0.95, 0.98, 1.0, 1.0)
         _Live ("Eye in the beam (1 = picture, 0 = dark glass)", Range(0, 1)) = 1
+        _Light ("The picture is light, this share of it gets through the glass. 0: it is a finished picture", Float) = 0
         _LR2After ("The crosshair is drawn behind the upscaler (LR2SightMarks)", Float) = 0
     }
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="AlphaTest" "Queue"="AlphaTest" "IgnoreProjector"="True" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="AlphaTest" "Queue"="AlphaTest" "IgnoreProjector"="True" }
 
         HLSLINCLUDE
-        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-        #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+        #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
         TEXTURE2D(_MainTex);
         SAMPLER(sampler_MainTex);
@@ -43,6 +42,7 @@ Shader "LR2/PipScope"
             float4 _Tint;
             float _Live;
             float _LR2After;
+            float _Light;
         CBUFFER_END
 
         struct Attributes
@@ -62,8 +62,8 @@ Shader "LR2/PipScope"
         {
             Varyings o;
             UNITY_SETUP_INSTANCE_ID(input);
-            float3 positionRWS = TransformObjectToWorld(input.positionOS);
-            o.positionCS = TransformWorldToHClip(positionRWS);
+            float3 positionWS = TransformObjectToWorld(input.positionOS);
+            o.positionCS = TransformWorldToHClip(positionWS);
             o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
             return o;
         }
@@ -86,7 +86,7 @@ Shader "LR2/PipScope"
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Cull Off
             ZWrite On
             ZTest LEqual
@@ -99,7 +99,7 @@ Shader "LR2/PipScope"
 
             float4 _LR2HdrPicture;   // HDR output (LR2HdrOutput): x = nits of paper white, 0 = normal range
 
-            // With HDR output HDRP stores the scope's picture as it would send it to the display: PQ code of nits, Rec. 2020 colours.
+            // With HDR output the pipeline stores the scope's picture as it would send it to the display: PQ code of nits, Rec. 2020 colours.
             float3 ScopePicture(float3 c)
             {
                 if (_LR2HdrPicture.x <= 0.0) return c;
@@ -117,7 +117,10 @@ Shader "LR2/PipScope"
 
                 float rNorm = saturate(r / max(0.001, _LensRadius));
                 float2 warpedUv = 0.5 + p * (1.0 - _Distortion * (rNorm * rNorm));
-                float3 sceneCol = ScopePicture(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, saturate(warpedUv)).rgb) * _Tint.rgb * _Brightness;
+                // light of the scene in the exposure of the eye: exactly as bright as what stands next to the lens, the sun in it is a sun
+                float3 sceneCol = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, saturate(warpedUv)).rgb * _Tint.rgb;
+                if (_Light > 0.0) sceneCol *= _Light;
+                else sceneCol = ScopePicture(sceneCol / _Tint.rgb) * _Tint.rgb * _Brightness;
 
                 float vig = LensEdge(r);
                 sceneCol *= lerp(0.06, 1.0, vig);
@@ -133,8 +136,69 @@ Shader "LR2/PipScope"
             ENDHLSL
         }
 
+        // The lens is a solid thing for everything that reads the depth: fog, contact shadows, occlusion.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            Cull Off
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Vert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+            float DepthFrag(Varyings i) : SV_Target { clip(_LensRadius - length(i.uv - 0.5)); return i.positionCS.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            Cull Off
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex NormalVert
+            #pragma fragment NormalFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+
+            struct NormalVaryings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 toEye : TEXCOORD1; };
+
+            NormalVaryings NormalVert(Attributes input)
+            {
+                NormalVaryings o;
+                Varyings v = Vert(input);
+                o.positionCS = v.positionCS;
+                o.uv = v.uv;
+                o.toEye = -LR2FromEye(TransformObjectToWorld(input.positionOS));
+                return o;
+            }
+
+            void NormalFrag(NormalVaryings i, out float4 outNormal : SV_Target0
+            #if defined(_WRITE_RENDERING_LAYERS)
+                , out uint outRenderingLayers : SV_Target1
+            #endif
+            )
+            {
+                clip(_LensRadius - length(i.uv - 0.5));
+                outNormal = float4(PackNormalWSToTexture(normalize(i.toEye)), 0.0);
+            #if defined(_WRITE_RENDERING_LAYERS)
+                outRenderingLayers = EncodeMeshRenderingLayer();
+            #endif
+            }
+            ENDHLSL
+        }
+
         // B267: the crosshair alone at the full resolution of the display, behind the upscaler and the motion blur (LR2SightMarks draws it;
-        // HDRP never does).
+        // the camera never does).
         Pass
         {
             Name "MarkAfter"
@@ -158,7 +222,7 @@ Shader "LR2/PipScope"
                 float2 p = i.uv - 0.5;
                 float r = length(p);
                 clip(_LensRadius - r);
-                float scene = LinearEyeDepth(SampleCameraDepth(i.positionCS.xy * _LR2MarkSize.zw), _ZBufferParams);
+                float scene = LR2SolidDistanceAt(i.positionCS.xy * _LR2MarkSize.zw);
                 clip(scene - i.positionCS.w + 0.004);
                 return float4(_CrosshairColor.rgb, Crosshair(p, LensEdge(r)) * LensOpen(saturate(r / max(0.001, _LensRadius))));
             }

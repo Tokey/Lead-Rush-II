@@ -1,0 +1,75 @@
+// The eye of the camera. "Count" sorts the brightness of the picture into 128 steps, "Adapt" takes the mean of the middle part of them and
+// moves the exposure of the next picture towards it. Same measuring and same speeds as the histogram mode of HDRP, because the light of the
+// maps was set up with it.
+#pragma kernel Count
+#pragma kernel Adapt
+#pragma only_renderers d3d11 vulkan metal
+
+#define BINS 128
+#define WEIGHT_ONE 2048.0
+
+Texture2D<float4> _Source;
+RWStructuredBuffer<uint> _Bins;
+RWStructuredBuffer<float4> _State;  // x: EV at ISO 100, y: factor on the light, z: 1 / factor, w: new factor / old factor
+float4 _Size;                       // width and height of the picture in use
+float4 _Range;                      // x: 1 / (max - min), y: -min / (max - min), z: min, w: max (EV)
+float4 _Eye;                        // x: compensation, y: seconds since the last picture, 0 = jump to the new value, z: speed to bright, w: speed to dark
+float4 _Cut;                        // xy: share of the picture where the mean begins and ends
+
+groupshared uint s_bins[BINS];
+
+[numthreads(16, 16, 1)]
+void Count(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+{
+    if (index < BINS) s_bins[index] = 0;
+    GroupMemoryBarrierWithGroupSync();
+
+    // every second pixel in both directions is plenty
+    uint2 p = id.xy * 2;
+    if (all(float2(p) < _Size.xy))
+    {
+        float light = dot(_Source[p].rgb, float3(0.2126729, 0.7151522, 0.0721750)) * _State[0].z;
+        bool finite = (asuint(light) & 0x7F800000u) != 0x7F800000u;
+        if (finite)
+        {
+            float ev = log2(max(light, 1e-7) * 8.0);
+            uint bin = uint(saturate(ev * _Range.x + _Range.y) * (BINS - 1));
+            float weight = 1.0 - saturate(length(abs(float2(p) - 0.5 * _Size.xy)) / (0.5 * (_Size.x + _Size.y)));
+            InterlockedAdd(s_bins[bin], uint(weight * WEIGHT_ONE));
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (index < BINS && s_bins[index] > 0) InterlockedAdd(_Bins[index], s_bins[index]);
+}
+
+[numthreads(1, 1, 1)]
+void Adapt(uint3 id : SV_DispatchThreadID)
+{
+    float all = 0.0;
+    uint i;
+    for (i = 0; i < BINS; i++) all += _Bins[i] / WEIGHT_ONE;
+
+    float2 ends = _Cut.xy * all;
+    float sum = 0.0, weight = 0.0;
+    for (i = 0; i < BINS; i++)
+    {
+        float h = _Bins[i] / WEIGHT_ONE;
+        _Bins[i] = 0;
+        float off = min(ends.x, h);         // the darkest part does not count
+        ends -= off;
+        h -= off;
+        h = min(ends.y, h);                 // nor does the brightest
+        ends.y -= h;
+        sum += h * ((float(i) / (BINS - 1) - _Range.y) / _Range.x);
+        weight += h;
+    }
+
+    float old = _State[0].x, oldInverse = _State[0].z;
+    float target = weight > 0.0 ? sum / weight - _Eye.x : old;
+    float delta = target - old;
+    float ev = _Eye.y <= 0.0 ? target : old + delta * (1.0 - exp2(-_Eye.y * (delta > 0.0 ? _Eye.z : _Eye.w)));
+    ev = clamp(ev, _Range.z, _Range.w);
+    // 1.2: the part of the light that a real lens and sensor lose
+    float factor = 1.0 / (1.2 * exp2(ev));
+    _State[0] = float4(ev, factor, 1.0 / factor, factor * oldInverse);
+}

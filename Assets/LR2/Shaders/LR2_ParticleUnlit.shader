@@ -1,5 +1,4 @@
-// LR2: minimal HDRP-compatible unlit particle shader (vertex color aware, additive or alpha blended).
-// Built-in particle shaders render pink under HDRP; this keeps muzzle flashes, sparks, dust, blood and tracers working.
+// LR2: small unlit particle shader (vertex colour, additive or alpha blended) for muzzle flashes, sparks, dust and blood.
 Shader "LR2/ParticleUnlit"
 {
     Properties
@@ -20,12 +19,12 @@ Shader "LR2/ParticleUnlit"
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
 
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend [_SrcBlend] [_DstBlend]
             ZWrite Off
             ZTest [_ZTest]
@@ -37,8 +36,7 @@ Shader "LR2/ParticleUnlit"
             #pragma fragment Frag
             #pragma multi_compile_instancing
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -77,11 +75,11 @@ Shader "LR2/ParticleUnlit"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float3 positionRWS = TransformObjectToWorld(input.positionOS);
-                o.positionCS = TransformWorldToHClip(positionRWS);
+                float3 positionWS = TransformObjectToWorld(input.positionOS);
+                o.positionCS = TransformWorldToHClip(positionWS);
                 o.color = input.color;
                 o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
-                o.eyeDepth = -TransformWorldToView(positionRWS).z;
+                o.eyeDepth = -TransformWorldToView(positionWS).z;
                 return o;
             }
 
@@ -110,7 +108,7 @@ Shader "LR2/ParticleUnlit"
                 // B87 soft particles: fade where the quad meets geometry (no hard line where flames cut into a barrel)
                 if (_SoftFade > 0.0001)
                 {
-                    float sceneEye = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams);
+                    float sceneEye = LR2SolidDistance(i.positionCS);
                     float fade = saturate((sceneEye - i.eyeDepth) / _SoftFade);
                     if (_DstBlend == 1.0 || _Cover > 0.0) c.rgb *= fade;
                     c.a *= fade;
@@ -121,7 +119,7 @@ Shader "LR2/ParticleUnlit"
         }
 
         // B262: where the own laser and muzzle flash are, for the presenter's frame warp (LR2FramePresenter draws this pass for the own gun's
-        // renderers; HDRP never does). They go with the gun when the finished picture is turned to the newest mouse position.
+        // renderers; the camera never does). They go with the gun when the finished picture is turned to the newest mouse position.
         Pass
         {
             Name "DotMask"
@@ -138,8 +136,7 @@ Shader "LR2/ParticleUnlit"
             #pragma fragment Frag
             #pragma multi_compile_instancing
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -158,7 +155,7 @@ Shader "LR2/ParticleUnlit"
                 float _Cover;
             CBUFFER_END
 
-            float4 _LR2Lens;      // HDRP's lens distortion, as in LR2_Present.shader
+            float4 _LR2Lens;      // the lens distortion of the picture, as in LR2_Present.shader
             float4 _LR2Size;      // size of the target, 1 / size
             float4 _LR2AuxSize;
             TEXTURE2D(_LR2Aux);   // z = 1 / distance of what is drawn there
@@ -183,7 +180,7 @@ Shader "LR2/ParticleUnlit"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(input);
-                float4 p = mul(UNITY_MATRIX_UNJITTERED_VP, float4(TransformObjectToWorld(input.positionOS), 1.0));
+                float4 p = mul(_LR2SteadyVP, float4(TransformObjectToWorld(input.positionOS), 1.0));
                 o.eyeDepth = p.w;
                 if (_LR2Lens.w != 0.0 && p.w > 0.001)
                 {

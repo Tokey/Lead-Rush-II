@@ -96,7 +96,7 @@ namespace LR2.Game
 
         public static CaptureTower Create(Transform parent, Shader unlit, Texture beamTex)
         {
-            var lit = Shader.Find("HDRP/Lit");
+            var lit = Shader.Find("LR2/Lit");
             if (unlit == null || lit == null) return null;
             var go = new GameObject("CaptureTower");
             go.transform.SetParent(parent, false);

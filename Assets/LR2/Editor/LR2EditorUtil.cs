@@ -1,7 +1,8 @@
 using System.IO;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.EditorTools
 {
@@ -88,7 +89,7 @@ namespace LR2.EditorTools
             foreach (Transform t in go.transform) SetLayerRecursive(t.gameObject, layer);
         }
 
-        public static Shader HdrpLitShader => Shader.Find("HDRP/Lit");
+        public static Shader HdrpLitShader => Shader.Find("LR2/Lit");
 
         public static Material NewLit(Color color, float smoothness = 0.4f, float metallic = 0f, Texture baseMap = null,
             Texture normal = null, Vector2? tiling = null, Texture mask = null)
@@ -116,24 +117,24 @@ namespace LR2.EditorTools
                 m.SetTextureScale("_NormalMap", tiling.Value);
                 m.SetTextureScale("_MaskMap", tiling.Value);
             }
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return m;
         }
 
         public static Material NewEmissive(Color baseColor, Color emissive, float nits)
         {
             var m = NewLit(baseColor, 0.5f);
-            HDMaterial.SetUseEmissiveIntensity(m, true);
-            HDMaterial.SetEmissiveColor(m, emissive);
-            HDMaterial.SetEmissiveIntensity(m, nits, EmissiveIntensityUnit.Nits);
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.SetUseEmissiveIntensity(m, true);
+            LR2Material.SetEmissiveColor(m, emissive);
+            LR2Material.SetEmissiveIntensity(m, nits, EmissiveIntensityUnit.Nits);
+            LR2Material.ValidateMaterial(m);
             return m;
         }
 
         public static Material NewParticle(Texture tex, Color tint, float intensity, bool additive)
         {
             var shader = Shader.Find("LR2/ParticleUnlit");
-            var m = new Material(shader != null ? shader : Shader.Find("HDRP/Unlit"));
+            var m = new Material(shader != null ? shader : Shader.Find("LR2/Unlit"));
             m.SetTexture("_MainTex", tex);
             m.SetColor("_Color", tint);
             m.SetFloat("_Intensity", intensity);

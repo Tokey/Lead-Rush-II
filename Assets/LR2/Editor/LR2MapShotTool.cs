@@ -10,7 +10,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using Object = UnityEngine.Object;
 
 namespace LR2.EditorTools
@@ -202,10 +203,10 @@ namespace LR2.EditorTools
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 900f;
             cam.clearFlags = CameraClearFlags.Skybox;
-            var hd = camGo.AddComponent<HDAdditionalCameraData>();
-            hd.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
+            var hd = camGo.AddComponent<LR2CameraData>();
+            hd.clearColorMode = LR2CameraData.ClearColorMode.Sky;
             hd.volumeLayerMask = ~0;
-            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            hd.antialiasing = LR2CameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 1 };
             rt.Create();

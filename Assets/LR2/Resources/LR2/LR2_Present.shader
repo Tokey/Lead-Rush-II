@@ -7,21 +7,25 @@ Shader "Hidden/LR2/Present"
     Properties { }
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" }
+        Tags { "RenderPipeline" = "UniversalPipeline" }
 
         HLSLINCLUDE
         #pragma target 4.5
         #pragma only_renderers d3d11
-        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-        #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         float4 _LR2PrevToCur0, _LR2PrevToCur1, _LR2PrevToCur2;  // uv of the last picture -> uv in the direction the camera looks now
         float4 _LR2Size;     // size of the target, 1 / size
-        float4 _LR2Lens;     // HDRP's lens distortion: theta, sigma, 1 / scale, sign (0 = none)
+        float4 _LR2Scene;    // size the picture was drawn with before it was enlarged, 1 / size
+        float4 _LR2Lens;     // lens distortion: theta, sigma, 1 / scale, sign (0 = none)
         float4 _LR2AuxSize;  // size of _LR2Aux
         float _LR2Hdr;       // 1 = the picture holds nits (Rec. 2020) and is stored as PQ
-        TEXTURE2D_X(_LR2Source);
+        TEXTURE2D(_LR2Source);
         TEXTURE2D(_LR2Aux);
+        TEXTURE2D(_LR2TapDepth);   // both as they were in front of the post processing
+        TEXTURE2D(_LR2TapMotion);
+        float4x4 _LR2SteadyVP;     // view and projection without the shift of the smoothing
+        float DepthAt(int2 px) { return LOAD_TEXTURE2D(_LR2TapDepth, px).r; }
 
         struct FullVaryings { float4 positionCS : SV_POSITION; };
         FullVaryings FullVert(uint id : SV_VertexID)
@@ -59,22 +63,21 @@ Shader "Hidden/LR2/Present"
             #pragma fragment Frag
             float4 Frag(FullVaryings i) : SV_Target
             {
-                int2 last = int2(_ScreenSize.xy) - 1;
-                int2 px = clamp(int2(i.positionCS.xy * _LR2Size.zw * _ScreenSize.xy), 0, last);
+                int2 last = int2(_LR2Scene.xy) - 1;
+                int2 px = clamp(int2(i.positionCS.xy * _LR2Size.zw * _LR2Scene.xy), 0, last);
                 // the motion of an edge belongs to what is in front: take the nearest surface of a small cross
                 int2 at = px;
-                float depth = LoadCameraDepth(px);
+                float depth = DepthAt(px);
                 const int2 step[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
                 for (int n = 0; n < 4; n++)
                 {
                     int2 q = clamp(px + step[n], 0, last);
-                    float d = LoadCameraDepth(q);
+                    float d = DepthAt(q);
                     if (d > depth) { depth = d; at = q; }
                 }
                 float near = depth > 0.0 ? 1.0 / LinearEyeDepth(depth, _ZBufferParams) : 0.0;
-                float4 m = LOAD_TEXTURE2D_X(_CameraMotionVectorsTexture, at);
-                if (m.x > 1.0) return float4(0.0, 0.0, near, 0.0);   // HDRP: no motion known
-                float2 here = (at + 0.5) * _ScreenSize.zw;
+                float2 m = LOAD_TEXTURE2D(_LR2TapMotion, at).xy;
+                float2 here = (at + 0.5) * _LR2Scene.zw;
                 float3 was = float3(here - m.xy, 1.0);
                 float3 p = float3(dot(_LR2PrevToCur0.xyz, was), dot(_LR2PrevToCur1.xyz, was), dot(_LR2PrevToCur2.xyz, was));
                 return float4(here - p.xy / max(p.z, 1e-4), near, 0.0);
@@ -102,12 +105,11 @@ Shader "Hidden/LR2/Present"
             }
             float4 Frag(Varyings i) : SV_Target
             {
-                int2 px = clamp(int2(i.positionCS.xy * _LR2Size.zw * _ScreenSize.xy), 0, int2(_ScreenSize.xy) - 1);
-                float depth = LoadCameraDepth(px);
+                int2 px = clamp(int2(i.positionCS.xy * _LR2Size.zw * _LR2Scene.xy), 0, int2(_LR2Scene.xy) - 1);
+                float depth = DepthAt(px);
                 float scene = depth > 0.0 ? LinearEyeDepth(depth, _ZBufferParams) : 1e6;
                 clip(scene * 1.03 + 0.01 - i.eye);    // something of the world is in front of it
-                float4 m = LOAD_TEXTURE2D_X(_CameraMotionVectorsTexture, px);
-                return float4(m.x > 1.0 ? float2(0.0, 0.0) : m.xy, 1.0 / max(i.eye, 0.01), 1.0);
+                return float4(LOAD_TEXTURE2D(_LR2TapMotion, px).xy, 1.0 / max(i.eye, 0.01), 1.0);
             }
             ENDHLSL
         }
@@ -127,7 +129,7 @@ Shader "Hidden/LR2/Present"
             }
             float4 Frag(FullVaryings i) : SV_Target
             {
-                float3 c = max(LOAD_TEXTURE2D_X(_LR2Source, uint2(i.positionCS.xy)).rgb, 0.0);
+                float3 c = max(LOAD_TEXTURE2D(_LR2Source, uint2(i.positionCS.xy)).rgb, 0.0);
                 return float4(_LR2Hdr > 0.5 ? NitsToPq(c) : Srgb(c), 0.0);
             }
             ENDHLSL
@@ -147,7 +149,7 @@ Shader "Hidden/LR2/Present"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(a);
-                float4 p = mul(UNITY_MATRIX_UNJITTERED_VP, float4(TransformObjectToWorld(a.positionOS), 1.0));
+                float4 p = mul(_LR2SteadyVP, float4(TransformObjectToWorld(a.positionOS), 1.0));
                 if (p.w > 0.001) p.xy = (ToScreen(p.xy / p.w * 0.5 + 0.5) * 2.0 - 1.0) * p.w;
                 o.positionCS = p;
                 return o;

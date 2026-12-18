@@ -1,0 +1,71 @@
+// Shadows of small things that the shadow map misses: from every point a short ray goes towards the sun, and where the depth picture is a
+// little in front of the ray something stands in the way. Method and limits follow HDRP's contact shadows.
+#pragma kernel March
+#pragma only_renderers d3d11 vulkan metal
+
+Texture2D<float> _Depth;
+RWTexture2D<float> _Result;         // 1 = lit
+float4x4 _ViewProj;                 // of this picture, with the shift of the smoothing
+float4x4 _InvViewProj;
+float4 _ProjZ;                      // what one metre along the view changes in clip space
+float4 _Size;                       // width, height, 1 / width, 1 / height
+float4 _Eye;                        // xyz: camera, w: number of the picture for the pattern (0..7)
+float4 _View;                       // xyz: direction of view
+float4 _Sun;                        // xyz: towards the sun, w: length of the ray in metres
+float4 _Params;                     // x: thickness, y: bias, z: growth of the ray with distance, w: steps
+float4 _Fade;                       // x: end, y: 1 / length of the fade, z: opacity
+
+float Noise(float2 p, float frame)
+{
+    p += frame * float2(5.588238, 5.588238);
+    return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+}
+
+float2 ToUv(float2 clip) { return float2(clip.x, -clip.y) * 0.5 + 0.5; }
+
+[numthreads(8, 8, 1)]
+void March(uint3 id : SV_DispatchThreadID)
+{
+    uint2 pixel = id.xy;
+    if (any(float2(pixel) >= _Size.xy)) return;
+    float depth = _Depth[pixel];
+    _Result[pixel] = 1.0;
+    if (depth <= 0.0) return;
+
+    float2 uv = (pixel + 0.5) * _Size.zw;
+    float4 h = mul(_InvViewProj, float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0));
+    float3 position = h.xyz / h.w;
+    float3 fromEye = position - _Eye.xyz;
+    float distance = dot(fromEye, _View.xyz);
+    if (distance > _Fade.x) return;
+
+    float rayLength = _Sun.w * max(0.5, distance * _Params.z);
+    float3 start = position - fromEye * _Params.y;
+    float4 startCS = mul(_ViewProj, float4(start, 1.0));
+    float4 endCS = mul(_ViewProj, float4(start + _Sun.xyz * rayLength, 1.0));
+    // a ray of the same length straight along the view tells how thick things may be, whatever the slope of the real ray
+    float4 straightCS = startCS + _ProjZ * rayLength;
+    float startZ = startCS.z / startCS.w;
+    float3 ray0 = float3(ToUv(startCS.xy / startCS.w), startZ);
+    float3 ray1 = float3(ToUv(endCS.xy / endCS.w), endCS.z / endCS.w);
+    float3 dir = ray1 - ray0;
+
+    int steps = int(_Params.w);
+    float step = 1.0 / steps;
+    float threshold = abs(straightCS.z / straightCS.w - startZ) * _Params.x * max(0.07, step);
+    float t = step * (Noise(pixel, _Eye.w) - 0.5) + step;
+    float hit = 0.0;
+    for (int i = 0; i < steps; i++)
+    {
+        float3 s = ray0 + t * dir;
+        if (any(s.xy < 0.0) || any(s.xy > 1.0)) break;
+        float diff = _Depth[uint2(saturate(s.xy) * _Size.xy)] - s.z;
+        if (diff > 0.0 && abs(threshold - diff) < threshold && s.z > 0.0) { hit = 1.0; break; }
+        t += step;
+    }
+    if (hit <= 0.0) return;
+
+    float2 edge = max(6.0 * abs((ray0.xy + dir.xy * t) * 2.0 - 1.0) - 5.0, 0.0);
+    float fade = saturate(1.0 - dot(edge, edge)) * saturate((_Fade.x - distance) * _Fade.y);
+    _Result[pixel] = 1.0 - fade * _Fade.z;
+}

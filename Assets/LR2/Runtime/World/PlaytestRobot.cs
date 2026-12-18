@@ -9,7 +9,8 @@ using LR2.Game;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.World
 {
@@ -249,7 +250,7 @@ namespace LR2.World
                 var cam = go.AddComponent<Camera>();
                 cam.fieldOfView = 55f;
                 cam.nearClipPlane = 0.05f;
-                go.AddComponent<HDAdditionalCameraData>();
+                go.AddComponent<LR2CameraData>();
                 var rt = RenderTexture.GetTemporary(captureWidth, captureHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
                 var request = new RenderPipeline.StandardRequest { destination = rt };
                 for (int p = 0; p < 3; p++) RenderPipeline.SubmitRenderRequest(cam, request);
@@ -292,11 +293,11 @@ namespace LR2.World
             if (_soldier != null && !_soldier.IsDead && !KillcamDirector.IsPlaying && _soldier.CameraController != null && _soldier.CameraController.enabled)
                 _soldier.CameraController.UpdateCamera();
             var rt = RenderTexture.GetTemporary(captureWidth, captureHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            var hd = cam.GetComponent<HDAdditionalCameraData>();
-            var prevAa = hd != null ? hd.antialiasing : HDAdditionalCameraData.AntialiasingMode.None;
+            var hd = cam.GetComponent<LR2CameraData>();
+            var prevAa = hd != null ? hd.antialiasing : LR2CameraData.AntialiasingMode.None;
             try
             {
-                if (hd != null) hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.None;
+                if (hd != null) hd.antialiasing = LR2CameraData.AntialiasingMode.None;
                 var request = new RenderPipeline.StandardRequest { destination = rt };
                 if (RenderPipeline.SupportsRenderRequest(cam, request))
                 {

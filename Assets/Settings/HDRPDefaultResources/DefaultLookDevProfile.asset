@@ -26,9 +26,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9008a067f4d626c4d8bc4bc48f04bb89, type: 3}
+  m_Script: {fileID: 11500000, guid: 223705d70133cc8263e12b188b608212, type: 3}
   m_Name: AmbientOcclusion
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.AmbientOcclusion
   active: 1
   quality:
     m_OverrideState: 0
@@ -98,9 +98,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7ddcec8a8eb2d684d833ac8f5d26aebd, type: 3}
-  m_Name: HDShadowSettings
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 6a8f8364e4564d979b2a63400c85adea, type: 3}
+  m_Name: ShadowsVolumeOverride
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.ShadowsVolumeOverride
   active: 1
   maxShadowDistance:
     m_OverrideState: 1
@@ -108,28 +108,28 @@ MonoBehaviour:
   directionalTransmissionMultiplier:
     m_OverrideState: 0
     m_Value: 1
-  cascadeShadowSplitCount:
+  cascadeCount:
     m_OverrideState: 1
     m_Value: 2
-  cascadeShadowSplit0:
+  cascadeSplit0:
     m_OverrideState: 0
     m_Value: 0.05
-  cascadeShadowSplit1:
+  cascadeSplit1:
     m_OverrideState: 0
     m_Value: 0.15
-  cascadeShadowSplit2:
+  cascadeSplit2:
     m_OverrideState: 0
     m_Value: 0.3
-  cascadeShadowBorder0:
+  cascadeBorder0:
     m_OverrideState: 0
     m_Value: 0
-  cascadeShadowBorder1:
+  cascadeBorder1:
     m_OverrideState: 0
     m_Value: 0
-  cascadeShadowBorder2:
+  cascadeBorder2:
     m_OverrideState: 0
     m_Value: 0
-  cascadeShadowBorder3:
+  lastCascadeBorder:
     m_OverrideState: 0
     m_Value: 0
 --- !u!114 &2340290907100754200
@@ -141,9 +141,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 24f077503be6ae942a1e1245dbd53ea9, type: 3}
+  m_Script: {fileID: 11500000, guid: 0b2db86121404754db890f4c8dfe81b2, type: 3}
   m_Name: Bloom
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.Bloom
   active: 1
   quality:
     m_OverrideState: 0
@@ -187,9 +187,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f086a068d4c5889438831b3ae9afc11c, type: 3}
-  m_Name: Tonemapping
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 7d783f5637a20144046daa4eee198046, type: 3}
+  m_Name: ToneCurve
+  m_EditorClassIdentifier: LR2.Runtime::LR2.Rendering.ToneCurve
   active: 1
   mode:
     m_OverrideState: 1

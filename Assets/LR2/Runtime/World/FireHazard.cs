@@ -4,7 +4,8 @@ using LR2.Core;
 using LR2.FX;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.World
 {
@@ -36,6 +37,7 @@ namespace LR2.World
         private ParticleSystem _flameParticles;
         private ParticleSystem _smokeParticles;
         private ParticleSystem _shimmerParticles;
+        private Renderer _shimmerRenderer;
         private Material _shimmerMaterial;
         private AudioSource _crackle;
 
@@ -79,6 +81,7 @@ namespace LR2.World
 
         private void Update()
         {
+            if (_shimmerRenderer != null && _shimmerRenderer.isVisible) LR2.Rendering.LR2HeatPass.Want();
             if (_flameLight != null)
             {
                 float noise = Mathf.PerlinNoise(Time.time * 8f, _seed);
@@ -138,7 +141,7 @@ namespace LR2.World
             _flameLight.intensity = _lightBaseIntensity;
             _flameLight.shadows = LightShadows.None;
             _flameLight.lightUnit = LightUnit.Lumen;
-            var hd = lightGo.TryGetComponent<HDAdditionalLightData>(out var hasHDAdditionalLightData13) ? hasHDAdditionalLightData13 : lightGo.AddComponent<HDAdditionalLightData>();
+            var hd = lightGo.TryGetComponent<LR2LightData>(out var existing13) ? existing13 : lightGo.AddComponent<LR2LightData>();
             // B257: the light of a fire went through walls, and its flicker looked like a broken lamp in the room behind them. One small
             // shadow map, drawn once when the fire starts, keeps it on its own side. Scripted runs keep the light they were measured with.
             if (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look"))
@@ -380,6 +383,7 @@ namespace LR2.World
                 hazeMat.SetFloat("_Bend", 0.02f);
                 var hz = NewSystem("Fire Heat Shimmer", new Vector3(0f, 0.7f * s, 0f), hazeMat, 0f);
                 _shimmerParticles = hz;
+                _shimmerRenderer = hz.GetComponent<Renderer>();
                 var mh = hz.main;
                 mh.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.6f);
                 mh.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
@@ -420,7 +424,7 @@ namespace LR2.World
                 if (libMat != null) LR2.FX.LR2FxLibrary.ApplyFlipbook(particles, isFlame ? lib.fireTiles : lib.smokeTiles);
                 Material assetMat = libMat != null ? libMat
                     : UnityEngine.Resources.Load<Material>(isFlame ? "LR2/FX/M_FX_Spark" : "LR2/FX/M_FX_Smoke");
-                Shader shader = Shader.Find("LR2/ParticleSoft") ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("Unlit/Color");
+                Shader shader = Shader.Find("LR2/ParticleSoft") ?? Shader.Find("LR2/Unlit") ?? Shader.Find("Unlit/Color");
                 if (assetMat != null)
                 {
                     renderer.sharedMaterial = assetMat;
@@ -439,7 +443,7 @@ namespace LR2.World
                     if (material.HasProperty("_BlendMode")) material.SetFloat("_BlendMode", isFlame ? 1f : 0f);
                     if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", isFlame ? 1f : 10f);
                     if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", 5f);
-                    HDMaterial.ValidateMaterial(material);
+                    LR2Material.ValidateMaterial(material);
                     renderer.sharedMaterial = material;
                 }
             }

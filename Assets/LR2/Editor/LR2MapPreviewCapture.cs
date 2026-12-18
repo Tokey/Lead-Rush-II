@@ -10,7 +10,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.EditorTools
@@ -222,10 +223,10 @@ namespace LR2.EditorTools
             cam.farClipPlane = 650f;
             cam.clearFlags = CameraClearFlags.Skybox;
 
-            var hd = camGo.AddComponent<HDAdditionalCameraData>();
-            hd.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
+            var hd = camGo.AddComponent<LR2CameraData>();
+            hd.clearColorMode = LR2CameraData.ClearColorMode.Sky;
             hd.volumeLayerMask = ~0;
-            hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
+            hd.antialiasing = LR2CameraData.AntialiasingMode.TemporalAntialiasing;
 
             var rt = new RenderTexture(PreviewWidth, PreviewHeight, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             rt.antiAliasing = 1;
@@ -704,11 +705,11 @@ namespace LR2.EditorTools
             var cam = soldier != null && soldier.ViewCamera != null && soldier.ViewCamera.isActiveAndEnabled ? soldier.ViewCamera : Camera.main;
             if (cam == null) return;
             var rt = RenderTexture.GetTemporary(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            var hd = cam.GetComponent<HDAdditionalCameraData>();
-            var prevAa = hd != null ? hd.antialiasing : HDAdditionalCameraData.AntialiasingMode.None;
+            var hd = cam.GetComponent<LR2CameraData>();
+            var prevAa = hd != null ? hd.antialiasing : LR2CameraData.AntialiasingMode.None;
             try
             {
-                if (hd != null) hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.None;
+                if (hd != null) hd.antialiasing = LR2CameraData.AntialiasingMode.None;
                 var req = new RenderPipeline.StandardRequest { destination = rt };
                 if (RenderPipeline.SupportsRenderRequest(cam, req))
                 {

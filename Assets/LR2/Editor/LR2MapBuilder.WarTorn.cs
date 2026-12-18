@@ -4,7 +4,8 @@ using LR2.Core;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.EditorTools
 {
@@ -82,7 +83,7 @@ namespace LR2.EditorTools
             // the holes in the road paint are in the alpha of its colour map
             _wm.line.SetFloat("_AlphaCutoffEnable", 1f);
             _wm.line.SetFloat("_AlphaCutoff", 0.5f);
-            HDMaterial.ValidateMaterial(_wm.line);
+            LR2Material.ValidateMaterial(_wm.line);
             EditorUtility.SetDirty(_wm.line);
             return true;
         }

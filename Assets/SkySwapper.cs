@@ -1,7 +1,8 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 public class SkySwapper : MonoBehaviour
 {
@@ -35,11 +36,11 @@ public class SkySwapper : MonoBehaviour
     {
         if (roundManager.isSkyboxEnabled)
         {
-            camera.GetComponent<HDAdditionalCameraData>().clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
+            camera.GetComponent<LR2CameraData>().clearColorMode = LR2CameraData.ClearColorMode.Sky;
         }
         else
         {
-            camera.GetComponent<HDAdditionalCameraData>().clearColorMode = HDAdditionalCameraData.ClearColorMode.Color;
+            camera.GetComponent<LR2CameraData>().clearColorMode = LR2CameraData.ClearColorMode.Color;
         }
     }
 }

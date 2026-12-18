@@ -323,7 +323,7 @@ namespace LR2.EditorTools
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (existing != null) return existing;
             EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));
-            var mat = new Material(Shader.Find("HDRP/Lit"));
+            var mat = new Material(Shader.Find("LR2/Lit"));
             mat.color = baseColor;
             mat.SetColor("_BaseColor", baseColor);
             mat.SetFloat("_Metallic", metallic);

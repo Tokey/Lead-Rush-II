@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace LR2.Core
@@ -94,8 +95,7 @@ namespace LR2.Core
             if (Application.isBatchMode) return false;
             if (!SystemInfo.supportsRayTracing) return false;
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12) return false;
-            var hdrp = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
-            return hdrp != null && hdrp.currentPlatformRenderPipelineSettings.supportRayTracing;
+            return GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset;
         }
 
         /// <summary>DXR wanted (setting, not pinned off on the command line or suppressed by performance governor) and possible on this machine and quality level.</summary>
@@ -109,10 +109,8 @@ namespace LR2.Core
             if (LR2GraphicsCli.LegacyLighting) { ApplyLegacy(); return; }
 
             bool dxr = DxrActive;
-            var hdrp = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
-            var rp = hdrp != null ? hdrp.currentPlatformRenderPipelineSettings : default;
-            bool ssgiSupported = hdrp != null && rp.supportSSGI;
-            bool ssrSupported = hdrp != null && rp.supportSSR;
+            bool urp = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset;
+            bool ssgiSupported = urp, ssrSupported = urp;
             string qName = QualitySettings.names.Length > 0 ? QualitySettings.names[QualitySettings.GetQualityLevel()] : "?";
             // quality tier from the level's name, so it does not depend on the level order
             int tier = qName.IndexOf("Perf", StringComparison.OrdinalIgnoreCase) >= 0 ? 0
@@ -156,7 +154,7 @@ namespace LR2.Core
                     cluster.active = true;
                     cluster.cameraClusterRange.Override(LR2GraphicsCli.ClusterRange > 0f ? LR2GraphicsCli.ClusterRange : LampListRange);
                 }
-                if (profile.TryGet<ScreenSpaceAmbientOcclusion>(out var ao))
+                if (profile.TryGet<AmbientOcclusion>(out var ao))
                 {
                     ao.rayTracing.Override(rtAo);
                     ao.quality.Override(tier);
@@ -210,7 +208,7 @@ namespace LR2.Core
                     gi.tracing.Override(enableDxr ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
                     gi.mode.Override(RayTracingMode.Performance);
                 }
-                if (profile.TryGet<ScreenSpaceAmbientOcclusion>(out var ao))
+                if (profile.TryGet<AmbientOcclusion>(out var ao))
                 {
                     ao.rayTracing.Override(enableDxr);
                 }
@@ -231,7 +229,7 @@ namespace LR2.Core
         private static void ApplySunShadows(bool rayTraced)
         {
             var sun = FindSun();
-            if (sun == null || !sun.TryGetComponent<HDAdditionalLightData>(out var hd)) return;
+            if (sun == null || !sun.TryGetComponent<LR2LightData>(out var hd)) return;
             // ray-traced shadows of a directional light go through the screen-space shadow path
             if (hd.useRayTracedShadows != rayTraced) hd.useRayTracedShadows = rayTraced;
             if (hd.useScreenSpaceShadows != rayTraced) hd.useScreenSpaceShadows = rayTraced;
@@ -319,11 +317,9 @@ namespace LR2.Core
             if (changed)
             {
                 // realtime reflection probes rendered on load still show the old sky
-                foreach (var probe in FindObjectsByType<HDProbe>())
+                foreach (var probe in FindObjectsByType<LR2ReflectionData>())
                 {
-                    if (probe == null || probe.mode != ProbeSettings.Mode.Realtime) continue;
-                    if (probe.realtimeMode != ProbeSettings.RealtimeMode.EveryFrame) probe.realtimeMode = ProbeSettings.RealtimeMode.OnDemand;
-                    probe.RequestRenderNextUpdate();
+                    if (probe != null) probe.RequestRenderNextUpdate();
                 }
             }
             SkyChanged?.Invoke();

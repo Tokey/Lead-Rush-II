@@ -10,7 +10,7 @@
 //   suppressor, in the front half of a bare barrel, running out to nothing at the ends), the distance from the barrel line
 //   (parts further out than the barrel stay cold) and a slow uneven pattern fixed to the metal; the colour follows the
 //   temperature: nothing, dull red, red, orange.
-// The light is added to HDRP's pre-exposed buffer, so it is the same on screen in a dark room and in sunlight.
+// The light does not follow the exposure, so it is the same on screen in a dark room and in sunlight.
 Shader "LR2/HeatGlow"
 {
     Properties
@@ -27,12 +27,12 @@ Shader "LR2/HeatGlow"
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" }
 
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend One One, Zero One
             ZWrite Off
             ZTest LEqual
@@ -44,8 +44,7 @@ Shader "LR2/HeatGlow"
             #pragma vertex Vert
             #pragma fragment Frag
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Heat;
@@ -67,7 +66,7 @@ Shader "LR2/HeatGlow"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 positionRWS : TEXCOORD0;
+                float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
             };
 
@@ -93,23 +92,23 @@ Shader "LR2/HeatGlow"
             Varyings Vert(Attributes input)
             {
                 Varyings o;
-                float3 positionRWS = TransformObjectToWorld(input.positionOS);
-                o.positionCS = TransformWorldToHClip(positionRWS);
-                o.positionRWS = positionRWS;
+                float3 positionWS = TransformObjectToWorld(input.positionOS);
+                o.positionCS = TransformWorldToHClip(positionWS);
+                o.positionWS = positionWS;
                 o.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 return o;
             }
 
             float4 Frag(Varyings i) : SV_Target
             {
-                // The barrel line, in the same (camera-relative world) space as the pixel: metres, whatever the part's scale.
+                // The barrel line, in the same space as the pixel: metres, whatever the part's scale.
                 // A rigid part gets it in its own space, so the glow moves with the mesh exactly; a skinned mesh gets it in
                 // the world (its vertices come out of the skinning in a space of their own).
                 float3 rear, tip, upDir;
                 if (_AxisSpace > 0.5)
                 {
-                    rear = GetCameraRelativePositionWS(_AxisRear.xyz);
-                    tip = GetCameraRelativePositionWS(_AxisTip.xyz);
+                    rear = _AxisRear.xyz;
+                    tip = _AxisTip.xyz;
                     upDir = _AxisUp.xyz;
                 }
                 else
@@ -120,7 +119,7 @@ Shader "LR2/HeatGlow"
                 }
                 float3 ax = tip - rear;
                 float len2 = max(dot(ax, ax), 1e-8);
-                float3 rel = i.positionRWS - rear;
+                float3 rel = i.positionWS - rear;
                 float x = dot(rel, ax) / len2;            // 0 at the rear end of the hot length, 1 at the muzzle end
                 float dist = length(rel - ax * x);        // metres from the barrel line
 
@@ -153,7 +152,7 @@ Shader "LR2/HeatGlow"
                 // A glowing surface sends about the same light in every direction; a little less toward its edge keeps the
                 // form of the part readable.
                 float3 n = normalize(i.normalWS);
-                float3 v = normalize(-i.positionRWS);     // positions are camera-relative in HDRP
+                float3 v = -normalize(LR2FromEye(i.positionWS));
                 float shade = lerp(0.62, 1.0, saturate(dot(n, v)));
                 return float4(c * (shade * _Brightness), 0.0);
             }

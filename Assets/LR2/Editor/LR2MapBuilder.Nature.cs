@@ -7,7 +7,8 @@ using LR2.World;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using static LR2.EditorTools.LR2EditorUtil;
 
 namespace LR2.EditorTools
@@ -576,7 +577,7 @@ namespace LR2.EditorTools
             ll.useColorTemperature = true;
             ll.colorTemperature = 9000f;
             ll.shadows = LightShadows.None;
-            lgo.AddComponent<HDAdditionalLightData>();
+            lgo.AddComponent<LR2LightData>();
             ws.lightning = ll;
 
             var wz = new GameObject("Wind").AddComponent<WindZone>();

@@ -3,15 +3,13 @@
 // a white centre after tone mapping, and a grey haze over the whole quad where the texture was not fully transparent.
 // Here the size is set in screen pixels (a share of the screen height), the edge is one pixel of anti-aliasing, and
 // everything outside the mark has alpha 0, so the window stays clear.
-// The colour is written straight into HDRP's pre-exposed colour buffer, so the mark has the same brightness on screen in
+// The colour does not follow the exposure, so the mark has the same brightness on screen in
 // a dark room and in sunlight, as an auto-brightness sight does.
 // Grain (user 12-15: "the red stuff is too perfect, doesn't have that realistic grain or roughness"): the mark has a
 // grain that stays on the mark, and an uneven edge. On a holographic sight the grain also slides a little when the eye
 // moves off the sight axis, as laser speckle does.
-// Holds its brightness in motion (user 12-15 ~18:39: "the holo tec red sight is too faint"): the mark writes its own motion
-// vector. Without one, temporal anti-aliasing follows the wall behind the glass and blends the thin ring with it, so the mark
-// lost about half of its light while the player moved or fired. The mark stands still on screen while the eye is behind the
-// sight, so its motion is zero.
+// Holds its brightness in motion (user 12-15 ~18:39: "the holo tec red sight is too faint"): LR2SightMarks draws it behind the temporal
+// anti-aliasing, which followed the wall behind the glass and blended the thin ring with it.
 // The glass of the sight is not drawn here: it is a pane cut to the sight's opening, with the LR2/SightGlass shader.
 // Real size (user 12-15: "it was thinner. should be thinner. look at some real life sights and replicate that"): with
 // _RingMoa the ring has a real angle (a holographic sight's ring is 68 minutes of angle across), so it covers the same part
@@ -43,14 +41,13 @@ Shader "LR2/ReflexDot"
 
     SubShader
     {
-        Tags { "RenderPipeline"="HDRenderPipeline" "RenderType"="Transparent" "Queue"="Transparent+20" "IgnoreProjector"="True" "PreviewType"="Plane" }
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent+20" "IgnoreProjector"="True" "PreviewType"="Plane" }
 
         HLSLINCLUDE
         #pragma target 4.5
         #pragma multi_compile_instancing
 
-        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-        #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+        #include "Assets/LR2/Shaders/Urp/LR2Fx.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _Color;
@@ -115,15 +112,14 @@ Shader "LR2/ReflexDot"
         {
             Varyings o;
             UNITY_SETUP_INSTANCE_ID(input);
-            float3 positionRWS = TransformObjectToWorld(input.positionOS);
-            o.positionCS = TransformWorldToHClip(positionRWS);
+            float3 positionWS = TransformObjectToWorld(input.positionOS);
+            o.positionCS = TransformWorldToHClip(positionWS);
             o.uv = input.uv;
 
-            // A reflex sight shows its mark only to an eye near the sight axis. Positions are camera-relative in HDRP,
-            // so the direction from the eye to the window centre is the centre itself.
-            float3 centreRWS = TransformObjectToWorld(_CenterOS.xyz);
+            // A reflex sight shows its mark only to an eye near the sight axis.
+            float3 centre = LR2FromEye(TransformObjectToWorld(_CenterOS.xyz));
             float3 normalWS = normalize(TransformObjectToWorldDir(_NormalOS.xyz));
-            float3 toCentre = centreRWS / max(length(centreRWS), 1e-5);
+            float3 toCentre = centre / max(length(centre), 1e-5);
             float cosAxis = abs(dot(toCentre, normalWS));
             float offAxisDeg = degrees(acos(saturate(cosAxis)));
             o.axis = 1.0 - smoothstep(_AxisFade.x, max(_AxisFade.y, _AxisFade.x + 0.01), offAxisDeg);
@@ -206,11 +202,8 @@ Shader "LR2/ReflexDot"
         Pass
         {
             Name "Mark"
-            Tags { "LightMode" = "ForwardOnly" }
-            Blend 0 One OneMinusSrcAlpha
-            Blend 1 SrcAlpha OneMinusSrcAlpha            // target 1 = HDRP's motion vectors of transparent objects
-            ColorMask [_ColorMaskTransparentVelOne] 1    // HDRP opens it only when the camera writes transparent motion
-            ColorMask [_ColorMaskTransparentVelTwo] 2
+            Tags { "LightMode" = "UniversalForward" }
+            Blend One OneMinusSrcAlpha
             ZWrite Off
             ZTest LEqual
             Cull Off
@@ -219,36 +212,42 @@ Shader "LR2/ReflexDot"
             #pragma vertex Vert
             #pragma fragment Frag
 
-            float4 Frag(Varyings i, out float4 motion : SV_Target1) : SV_Target0
+            float4 Frag(Varyings i) : SV_Target0
             {
-                motion = float4(0.0, 0.0, 0.0, 0.0);
                 clip(0.5 - _LR2After);
                 float2 mark = Mark(i, _ScreenSize.y);
-                motion.a = mark.x > 0.1 ? 1.0 : 0.0;
                 return float4(_Color.rgb * mark.x, mark.y * _Opacity);
             }
             ENDHLSL
         }
 
-        // B267: the mark at the full resolution of the display, behind the upscaler and the motion blur (LR2SightMarks draws it; HDRP
-        // never does). The depth of the scene is the one before the upscaler.
+        // B267: the mark at the full resolution of the display, behind the upscaler and the motion blur (LR2MarkPass draws it into a picture of
+        // its own, which LR2_Uber.shader lays over the enlarged one; the camera never draws it). The depth of the scene is the one before the
+        // upscaler.
         Pass
         {
             Name "MarkAfter"
             Tags { "LightMode" = "LR2MarkAfter" }
-            Blend One OneMinusSrcAlpha
-            ColorMask RGB
+            Blend One OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off
             ZTest Always
             Cull Off
 
             HLSLPROGRAM
-            #pragma vertex Vert
+            #pragma vertex AfterVert
             #pragma fragment AfterFrag
+
+            Varyings AfterVert(Attributes input)
+            {
+                Varyings o = Vert(input);
+                UNITY_SETUP_INSTANCE_ID(input);
+                o.positionCS = mul(_LR2SteadyVP, float4(TransformObjectToWorld(input.positionOS), 1.0));
+                return o;
+            }
 
             float4 AfterFrag(Varyings i) : SV_Target0
             {
-                float scene = LinearEyeDepth(SampleCameraDepth(i.positionCS.xy * _LR2MarkSize.zw), _ZBufferParams);
+                float scene = LR2SolidDistanceAt(i.positionCS.xy * _LR2MarkSize.zw);
                 clip(scene - i.positionCS.w + 0.004);
                 float2 mark = Mark(i, _LR2MarkSize.y);
                 return float4(_Color.rgb * mark.x, mark.y * _Opacity);
@@ -256,7 +255,7 @@ Shader "LR2/ReflexDot"
             ENDHLSL
         }
 
-        // B262: where the mark is, for the presenter's frame warp (LR2FramePresenter draws this pass; HDRP never does).
+        // B262: where the mark is, for the presenter's frame warp (LR2FramePresenter draws this pass; the camera never does).
         // The mark goes with the gun when the finished picture is turned to the newest mouse position.
         Pass
         {
@@ -272,14 +271,14 @@ Shader "LR2/ReflexDot"
             #pragma vertex MaskVert
             #pragma fragment MaskFrag
 
-            float4 _LR2Lens;   // HDRP's lens distortion, as in LR2_Present.shader
+            float4 _LR2Lens;   // the lens distortion of the picture, as in LR2_Present.shader
             float4 _LR2Size;   // the presenter's picture
 
             Varyings MaskVert(Attributes input)
             {
                 Varyings o = Vert(input);
                 UNITY_SETUP_INSTANCE_ID(input);
-                float4 p = mul(UNITY_MATRIX_UNJITTERED_VP, float4(TransformObjectToWorld(input.positionOS), 1.0));
+                float4 p = mul(_LR2SteadyVP, float4(TransformObjectToWorld(input.positionOS), 1.0));
                 if (_LR2Lens.w != 0.0 && p.w > 0.001)
                 {
                     float2 uv = p.xy / p.w * 0.5;

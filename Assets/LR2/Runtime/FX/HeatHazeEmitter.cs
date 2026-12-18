@@ -79,6 +79,7 @@ namespace LR2.FX
         private void LateUpdate()
         {
             if (_renderer == null || !_renderer.enabled) return;
+            if (_renderer.isVisible) LR2.Rendering.LR2HeatPass.Want();
             Camera view = Camera.main;
             if (view == null) return;
             // Upright and turned toward the camera: hot air rises along the world's up, whatever the gun's roll.

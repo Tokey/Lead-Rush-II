@@ -16,7 +16,8 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using static LR2.EditorTools.LR2EditorUtil;
 using EditorAnimatorController = UnityEditor.Animations.AnimatorController;
 
@@ -95,7 +96,7 @@ namespace LR2.EditorTools
         /// </summary>
         public static void ConvertDemoSightMaterials()
         {
-            var unlit = Shader.Find("HDRP/Unlit");
+            var unlit = Shader.Find("LR2/Unlit");
             if (unlit == null) return;
             int n = 0;
             foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { DemoDir + "/Meshes/Attachments" }))
@@ -131,7 +132,7 @@ namespace LR2.EditorTools
                     mat.SetColor("_UnlitColor", new Color(3.2f, 0.22f, 0.14f, 1f)); // HDR red: stays readable against bright skies
                     mat.SetFloat("_DoubleSidedEnable", 1f);
                 }
-                HDMaterial.ValidateMaterial(mat);
+                LR2Material.ValidateMaterial(mat);
                 EditorUtility.SetDirty(mat);
                 n++;
             }
@@ -149,13 +150,13 @@ namespace LR2.EditorTools
             ReadSaved(so.FindProperty("m_SavedProperties.m_TexEnvs"), (k, p) => { if (k == "_Crosshair") cross = p.FindPropertyRelative("m_Texture").objectReferenceValue as Texture; });
             ReadSaved(so.FindProperty("m_SavedProperties.m_Colors"), (k, p) => { if (k == "_CrosshairColor") color = p.colorValue; });
             if (cross == null) return null;
-            var m = new Material(Shader.Find("HDRP/Unlit"));
+            var m = new Material(Shader.Find("LR2/Unlit"));
             m.SetFloat("_SurfaceType", 1f);
             m.SetFloat("_BlendMode", 0f); // alpha
             m.SetTexture("_UnlitColorMap", cross);
             color.a = 1f;
             m.SetColor("_UnlitColor", color.maxColorComponent > 0.5f ? color * 2.2f : color); // lit red reticles glow a little
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return SaveMaterial(m, $"{SightMatDir}/M_Crosshair_{lens.name}.mat");
         }
 
@@ -169,8 +170,8 @@ namespace LR2.EditorTools
             {
                 if (cam.targetTexture == null) continue;
                 cam.enabled = false;
-                var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData4) ? hasHDAdditionalCameraData4 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
-                hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.FastApproximateAntialiasing;
+                var hd = (cam.TryGetComponent<LR2CameraData>(out var hasHDAdditionalCameraData4) ? hasHDAdditionalCameraData4 : cam.gameObject.AddComponent<LR2CameraData>());
+                hd.antialiasing = LR2CameraData.AntialiasingMode.FastApproximateAntialiasing;
                 hd.stopNaNs = true;
                 var listener = cam.GetComponent<AudioListener>();
                 if (listener != null) Object.DestroyImmediate(listener);
@@ -577,7 +578,7 @@ namespace LR2.EditorTools
             light.lightUnit = LightUnit.Lumen;
             light.intensity = 1600f;
             light.shadows = LightShadows.Soft;
-            var hdl = lightGo.AddComponent<HDAdditionalLightData>();
+            var hdl = lightGo.AddComponent<LR2LightData>();
             hdl.SetShadowResolutionOverride(true);
             hdl.SetShadowResolution(256);
             Ref("torchLight", light);
@@ -672,12 +673,12 @@ namespace LR2.EditorTools
             {
                 var src = AssetDatabase.LoadAssetAtPath<Material>($"{RobotMatDir}/M_Armature_{part}.mat");
                 if (src == null) continue;
-                if (src.shader == null || !src.shader.name.StartsWith("HDRP/")) ConvertDemoMaterials();
+                if (src.shader == null || !src.shader.name.StartsWith("LR2/")) ConvertDemoMaterials();
                 Material Team(string team, Color tint)
                 {
                     var m = new Material(src);
                     m.SetColor("_BaseColor", tint);
-                    HDMaterial.ValidateMaterial(m);
+                    LR2Material.ValidateMaterial(m);
                     return SaveMaterial(m, $"{dir}/M_LR2Robot_{part}_{team}.mat");
                 }
                 list.Add(new SoldierVisuals.TeamMaterialSwap
@@ -847,11 +848,10 @@ namespace LR2.EditorTools
                         ccso.ApplyModifiedPropertiesWithoutUndo();
                     }
                     if (cam.GetComponent<BodycamRig>() == null) cam.gameObject.AddComponent<BodycamRig>();
-                    var hd = (cam.TryGetComponent<HDAdditionalCameraData>(out var hasHDAdditionalCameraData6) ? hasHDAdditionalCameraData6 : cam.gameObject.AddComponent<HDAdditionalCameraData>());
+                    var hd = (cam.TryGetComponent<LR2CameraData>(out var hasHDAdditionalCameraData6) ? hasHDAdditionalCameraData6 : cam.gameObject.AddComponent<LR2CameraData>());
                     hd.allowDynamicResolution = true;
-                    hd.allowDeepLearningSuperSampling = true;
-                    hd.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
-                    hd.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
+                    hd.antialiasing = LR2CameraData.AntialiasingMode.TemporalAntialiasing;
+                    hd.TAAQuality = LR2CameraData.TAAQualityLevel.High;
                     hd.taaSharpenStrength = 0.65f;
                     hd.stopNaNs = true;
                     hd.dithering = true;

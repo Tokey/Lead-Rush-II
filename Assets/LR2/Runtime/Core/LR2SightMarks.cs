@@ -2,26 +2,23 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
 
 namespace LR2.Core
 {
     /// <summary>
     /// B267 (user 12-16, about the sight mark: "1080p? atleast do 2k/4k"). The dot, the ring and the crosshair of a sight are thin lines.
     /// Drawn with the rest of the scene they go into the smaller picture that DLSS enlarges (about 2000x835 on a 3440x1440 display),
-    /// and come out soft. This post process runs behind the upscaler and behind the motion blur and draws them once more at the
-    /// full resolution of the display, before bloom and the tone curve, so they keep their look. The pass in the scene is switched off
-    /// for that sight (<c>_LR2After</c>) for as long as this one works; if it does not run, the mark is drawn as before.
-    /// Registered under Custom Post Process Orders, After Post Process Blurs, in the HDRP global settings.
+    /// and come out soft. <see cref="LR2.Rendering.LR2MarkPass"/> draws them at the full resolution of the display; the last step of the post
+    /// processing lays them over the enlarged picture, behind the motion blur and before the tone curve, so they keep their look. The pass
+    /// in the scene is switched off for that sight (<c>_LR2After</c>) for as long as this works; if it does not run, the mark is drawn as before.
     /// </summary>
-    [Serializable, VolumeComponentMenu("Post-processing/Custom/LR2 Sight Marks")]
-    public sealed class LR2SightMarks : CustomPostProcessVolumeComponent, IPostProcessComponent
+    public static class LR2SightMarks
     {
         private struct Mark { public Renderer renderer; public Material material; public int pass; }
 
         private static readonly List<Mark> s_marks = new List<Mark>(2);
         private static readonly Dictionary<Material, int> s_passes = new Dictionary<Material, int>();
-        private static readonly int AfterId = Shader.PropertyToID("_LR2After"), SizeId = Shader.PropertyToID("_LR2MarkSize");
+        private static readonly int AfterId = Shader.PropertyToID("_LR2After");
         private static int s_asked = -10, s_unanswered;
         private static bool s_proven;
         private static Renderer s_marked;
@@ -71,24 +68,17 @@ namespace LR2.Core
             r.SetPropertyBlock(s_block);
         }
 
-        public override CustomPostProcessInjectionPoint injectionPoint => CustomPostProcessInjectionPoint.AfterPostProcessBlurs;
-        public override bool visibleInSceneView => false;
-
-        public bool IsActive()
+        /// <summary>Does this camera need the mark? Not the camera behind the lens of a scope, and nobody in the killcam or the menu.</summary>
+        internal static bool WantedBy(Camera camera)
         {
-            if (s_marks.Count > 0 && Time.frameCount - s_asked <= 1) return true;
-            if (s_marked != null && Time.frameCount - s_asked > 1) SceneMark(null);   // nobody looks through it now (killcam, menu)
+            if (s_marks.Count > 0 && Time.frameCount - s_asked <= 1)
+                return camera.cameraType == CameraType.Game && (camera.targetTexture == null || camera == Camera.main);
+            if (s_marked != null && Time.frameCount - s_asked > 1) SceneMark(null);
             return false;
         }
 
-        public override void Render(CommandBuffer cmd, HDCamera camera, RTHandle source, RTHandle destination)
+        internal static void Draw(RasterCommandBuffer cmd)
         {
-            HDUtils.BlitCameraTexture(cmd, source, destination);
-            if (camera.camera.targetTexture != null && camera.camera.cameraType == CameraType.Game && camera.camera != Camera.main) return;
-            var size = destination.rtHandleProperties.currentViewportSize;
-            cmd.SetGlobalVector(SizeId, new Vector4(size.x, size.y, 1f / size.x, 1f / size.y));
-            CoreUtils.SetRenderTarget(cmd, destination);
-            cmd.SetViewport(new Rect(0f, 0f, size.x, size.y));
             foreach (var m in s_marks)
                 if (m.renderer != null && m.renderer.enabled && m.renderer.gameObject.activeInHierarchy) cmd.DrawRenderer(m.renderer, m.material, 0, m.pass);
             s_unanswered = 0;

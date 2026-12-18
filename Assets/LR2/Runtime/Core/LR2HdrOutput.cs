@@ -4,7 +4,8 @@ using LR2.World;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 
 namespace LR2.Core
 {
@@ -34,7 +35,7 @@ namespace LR2.Core
 
         private Volume _volume;
         private VolumeProfile _profile;
-        private Tonemapping _tone;
+        private ToneCurve _tone;
         private float _next;
         private bool _logged;
         private int _tries;
@@ -157,8 +158,8 @@ namespace LR2.Core
                 _volume.priority = 150f;      // above the map, the look, the bodycam lens and the combat feedback
                 _profile = ScriptableObject.CreateInstance<VolumeProfile>();
                 _profile.name = "LR2 HDR (runtime)";
-                _tone = _profile.Add<Tonemapping>(false);
-                _tone.mode.Override(TonemappingMode.Neutral);
+                _tone = _profile.Add<ToneCurve>(false);
+                _tone.mode.Override(ToneCurveMode.Neutral);
                 _tone.neutralHDRRangeReductionMode.Override(NeutralRangeReductionMode.BT2390);
                 _tone.hueShiftAmount.Override(0f);
                 _tone.detectPaperWhite.Override(false);
@@ -173,9 +174,9 @@ namespace LR2.Core
         }
 
         /// <summary>
-        /// The dark and middle part of the look's tone curve. HDRP's own HDR curve is a straight line there, which shows shadows up to three
-        /// times as bright as in the normal picture. Above the straight part the line goes on, and HDRP rolls it off at the peak of the display.
-        /// HDRP's master curve works on x / (1 + x).
+        /// The dark and middle part of the look's tone curve. The HDR curve of the pipeline is a straight line there, which shows shadows up to three
+        /// times as bright as in the normal picture. Above the straight part the line goes on, and the pipeline rolls it off at the peak of the display.
+        /// The master curve works on x / (1 + x).
         /// </summary>
         private static TextureCurve MiddleTones()
         {
@@ -203,7 +204,7 @@ namespace LR2.Core
         }
 
         /// <summary>
-        /// A magnifying scope draws its view into a texture, and HDRP gives that texture the display's coding too. Eight bits a colour are
+        /// A magnifying scope draws its view into a texture, and the pipeline gives that texture the display's coding too. Eight bits a colour are
         /// too few for it, so the textures get ten; LR2_PipScope.shader turns the colours back.
         /// </summary>
         private static void ScopePictures(bool hdr)

@@ -4,7 +4,8 @@ using LR2.Combat;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.Rendering.Universal;
+using LR2.Rendering;
 using static LR2.EditorTools.LR2EditorUtil;
 
 namespace LR2.EditorTools
@@ -1130,7 +1131,7 @@ namespace LR2.EditorTools
 
         private static Material GenMat(string matName, GenSet t, float tileMeters, Color tint, bool triplanar = true)
         {
-            if (_hdrpLit == null) _hdrpLit = Shader.Find("HDRP/Lit");
+            if (_hdrpLit == null) _hdrpLit = Shader.Find("LR2/Lit");
             var detail = GetOrBuildDetailMap();
             var m = new Material(_hdrpLit);
             m.SetColor("_BaseColor", tint);
@@ -1159,7 +1160,7 @@ namespace LR2.EditorTools
                 m.SetFloat("_TexWorldScale", 1f / tileMeters);
             }
             else m.SetFloat("_UVBase", 0f);  // one tile per primitive face
-            HDMaterial.ValidateMaterial(m);
+            LR2Material.ValidateMaterial(m);
             return SaveMaterial(m, $"{MatDir}/{matName}.mat");
         }
 
@@ -1174,7 +1175,7 @@ namespace LR2.EditorTools
                 m.SetFloat("_DetailAlbedoScale", 0.3f);
                 m.SetFloat("_DetailNormalScale", 0.35f);
                 m.SetFloat("_DetailSmoothnessScale", 0.25f);
-                HDMaterial.ValidateMaterial(m);
+                LR2Material.ValidateMaterial(m);
             }
             return SaveMaterial(m, $"{MatDir}/{name}.mat");
         }
