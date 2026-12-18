@@ -641,14 +641,23 @@ namespace LR2.World
             int n = Mathf.Min(due, ps.main.maxParticles - ps.particleCount);
             Vector3 c = ps.transform.position;
             c.x += shiftX;
+            float skyY = c.y + box.y + 45f;
             for (int i = 0; i < n; i++)
             {
                 var v = new Vector3(windX * Rnd(0.85f, 1.15f), -Rnd(fallMin, fallMax), Rnd(-0.35f, 0.35f));
                 // part of the first frame's way, so the drops of one frame do not come down as one layer
                 Vector3 p = c + new Vector3(Rnd(-0.5f, 0.5f) * box.x, Rnd(-0.5f, 0.5f) * box.y, Rnd(-0.5f, 0.5f) * box.z) + v * (dt * Rnd(0f, 1f));
                 float speed = v.magnitude, life = Rnd(lifeMin, lifeMax);
-                if (Physics.Raycast(p, v / speed, out var end, speed * life, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                    life = end.distance / speed;
+                Vector3 dir = v / speed;
+                // 12-18 (user: "ran falls indoors"): a drop may be born under a roof (the near layer starts 5 m over the head,
+                // inside a taller building beside the player). The ray starts on the drop's own line high over every roof: a hit
+                // before the drop's place means it was born under cover and is not made; otherwise its life ends at the first hit.
+                float back = Mathf.Max(0f, (skyY - p.y) / Mathf.Max(0.2f, -dir.y));
+                if (Physics.Raycast(p - dir * back, dir, out var end, back + speed * life, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                {
+                    if (end.distance < back + 0.05f) continue;
+                    life = (end.distance - back) / speed;
+                }
                 if (life < 0.02f) continue;
                 _rainEmit.position = p;
                 _rainEmit.velocity = v;

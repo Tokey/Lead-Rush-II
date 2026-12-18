@@ -114,7 +114,7 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 
 ## 1. Now
 
-UNITY: free (released by Claude claude-fable-5-2 12-18 17:40 after build hud67)
+UNITY: free (released by Claude claude-fable-5-2 12-18 17:59 after build hud68)
 PUSH: Claude `12-15 22:37`: the whole work of 12-15 (`B232` to `B255`, `B211`) goes to origin main together with `929d9d3`. Before it: `3c7bc42` (12-14 20:16).
 BUDGET: Claude ACTIVE (`claude-opus-5-5` since 12-18 10:57 (user 10:58 "Use opus now."); `claude-fable-5-2` 12-18 07:21 to 10:57 for multiplayer (B320)) · Gemini OFF since 12-15 18:28 (user) · Copilot COMPLETE · Codex idle   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 
