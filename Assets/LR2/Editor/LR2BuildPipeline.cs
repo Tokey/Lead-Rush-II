@@ -211,7 +211,8 @@ namespace LR2.EditorTools
         /// and also remove llm bots from there". Same scenes and content; the player scripts compile with LR2_PUBLIC
         /// (LR2Edition.Research == false), which hides the Experiments and Turing tabs, the LLM bot type and LLM settings,
         /// stubs the LLM web client and turns off the research benches. Match logs, latency, hitch and network logs stay.
-        /// Default output: H:/Unity Projects/Builds/Lead Rush II Public/. No Turing study recordings are copied.
+        /// Default output: a Public folder inside the research build's folder (user 12-19: "Have the non research build be in a
+        /// seperate folder inside the research build"). No Turing study recordings are copied.
         /// </summary>
         public static bool BuildWindowsPublic() => BuildWindowsPlayer(true);
 
@@ -246,7 +247,7 @@ namespace LR2.EditorTools
             // The build gets the values written in the scripts, not the ones Unity kept from an older import of a prefab.
             LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;
-            string outExe = publicEdition ? "H:/Unity Projects/Builds/Lead Rush II Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
+            string outExe = publicEdition ? "H:/Unity Projects/Builds/Lead Rush II/Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
             // -lr2BuildOut "<folder>/Lead Rush II.exe" (12-10): build straight into the developer's play folder or a bench copy.
             // Unity only replaces the exe and the *_Data folder, so the Data/ (logs, profiles) next to the exe is kept.
             var cli = Environment.GetCommandLineArgs();
