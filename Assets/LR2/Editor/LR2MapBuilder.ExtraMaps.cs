@@ -25,7 +25,8 @@ namespace LR2.EditorTools
         {
             var root = BeginExtraMap("Deadsector", "Assets/LR2/Data/Map/DeadsectorConfig.asset", 4021, out var scene);
             var env = root.transform.Find("Environment");
-            Vector2 pMin = new Vector2(-28f, -28f), pMax = new Vector2(28f, 28f);
+            Vector2 pMin = new Vector2(-33.5f, -33.5f), pMax = new Vector2(33.5f, 33.5f);   // B335: outline bounds
+            _outline = B335DeadsectorOutline;   // B335: organic play area, set before AddPlayerClipBox / cover points / minimap
 
             // Ground: damaged asphalt intersection + 4 distinct corner sidewalks (no overlapping slabs)
             var g = Child(_structures, "Ground");
@@ -124,24 +125,21 @@ namespace LR2.EditorTools
                 ApplyMeshKeepBoxCollider(bw, GetWarpedWallMesh(seed, bSize, true, 0.24f, 0.055f));
                 AddWarTornWallDetails(bnd, center, len, 4.5f, yaw, _m.wallPlaster, seed, true, true);
             }
-            DeadBoundary("WallN", new Vector3(0f, 2.4f, 28.5f), 57.5f, 0f, 101);
-            DeadBoundary("WallS", new Vector3(0f, 2.4f, -28.5f), 57.5f, 0f, 102);
-            DeadBoundary("WallW", new Vector3(-28.5f, 2.4f, 0f), 56.5f, 90f, 103);
-            DeadBoundary("WallE", new Vector3(28.5f, 2.4f, 0f), 56.5f, 90f, 104);
+            B335DeadsectorEdge();   // B335: organic edge + gate chicanes + extra cover (replaces the four straight DeadBoundary walls; the local DeadBoundary function stays unused)
             AddPlayerClipBox(pMin, pMax, 10f);
 
             // Shattered, stepped urban skyline ruins (warped/broken concrete towers + tilted collapsed upper slabs)
             int ti = 0;
             foreach (var (tn, tp, ts) in new[]
             {
-                ("SkyTower_W1", new Vector3(-40f, 6.5f, -16f), new Vector3(10f, 13f, 14f)),
-                ("SkyTower_W2", new Vector3(-41f, 8.0f, 16f),  new Vector3(11f, 16f, 14f)),
-                ("SkyTower_E1", new Vector3(40f, 7.0f, -16f),  new Vector3(10f, 14f, 14f)),
-                ("SkyTower_E2", new Vector3(41f, 6.0f, 16f),   new Vector3(11f, 12f, 14f)),
-                ("SkyTower_N1", new Vector3(-16f, 7.5f, 40f),  new Vector3(14f, 15f, 10f)),
-                ("SkyTower_N2", new Vector3(16f, 6.5f, 41f),   new Vector3(14f, 13f, 10f)),
-                ("SkyTower_S1", new Vector3(-16f, 6.0f, -40f), new Vector3(14f, 12f, 10f)),
-                ("SkyTower_S2", new Vector3(16f, 8.0f, -41f),  new Vector3(14f, 16f, 10f)),
+                ("SkyTower_W1", new Vector3(-44f, 6.5f, -16f), new Vector3(10f, 13f, 14f)),
+                ("SkyTower_W2", new Vector3(-45f, 8.0f, 16f),  new Vector3(11f, 16f, 14f)),
+                ("SkyTower_E1", new Vector3(44f, 7.0f, -16f),  new Vector3(10f, 14f, 14f)),
+                ("SkyTower_E2", new Vector3(45f, 6.0f, 16f),   new Vector3(11f, 12f, 14f)),
+                ("SkyTower_N1", new Vector3(-16f, 7.5f, 44f),  new Vector3(14f, 15f, 10f)),
+                ("SkyTower_N2", new Vector3(16f, 6.5f, 45f),   new Vector3(14f, 13f, 10f)),
+                ("SkyTower_S1", new Vector3(-16f, 6.0f, -44f), new Vector3(14f, 12f, 10f)),
+                ("SkyTower_S2", new Vector3(16f, 8.0f, -45f),  new Vector3(14f, 16f, 10f)),
             })
             {
                 ti++;
@@ -158,11 +156,11 @@ namespace LR2.EditorTools
                 ApplyMeshKeepBoxCollider(wing, GetWarpedWallMesh(250 + ti, wingSize, true, 0.34f, 0.07f));
                 Object.DestroyImmediate(wing.GetComponent<Collider>());
             }
-            Prop("SM_Crane_01", _background, new Vector3(-35f, 0f, 36f), 35f, 1f, false);
-            Prop("SM_Crane_02", _background, new Vector3(36f, 0f, -35f), -45f, 1f, false);
-            Prop("SM_MainBuilding4", _background, new Vector3(-44f, 0f, 0f), 90f, 1f, false);
-            Prop("SM_MainBuilding6", _background, new Vector3(44f, 0f, 0f), -90f, 1f, false);
-            Prop("SM_MainBuilding8", _background, new Vector3(0f, 0f, 44f), 180f, 1f, false);
+            Prop("SM_Crane_01", _background, new Vector3(-41f, 0f, 42f), 35f, 1f, false);
+            Prop("SM_Crane_02", _background, new Vector3(42f, 0f, -41f), -45f, 1f, false);
+            Prop("SM_MainBuilding4", _background, new Vector3(-49f, 0f, 0f), 90f, 1f, false);
+            Prop("SM_MainBuilding6", _background, new Vector3(49f, 0f, 0f), -90f, 1f, false);
+            Prop("SM_MainBuilding8", _background, new Vector3(0f, 0f, 49f), 180f, 1f, false);
 
             // Grungy war-torn street cover & props (every prop placed deliberately in clear road/plaza spaces)
             foreach (var (pos, yaw) in new[]
@@ -238,9 +236,9 @@ namespace LR2.EditorTools
             AddFlagAnchor(_gameplay, "Northeast Court", new Vector3(15.5f, 0.14f, 15.5f));
             AddFlagAnchor(_gameplay, "Southwest Alley", new Vector3(-15.5f, 0.14f, -15.5f));
             AddFlagAnchor(_gameplay, "Southeast Crossing", new Vector3(15.5f, 0.14f, -15.5f));
-            AddAmbientParticles(_lighting, "DeadsectorEmbers", false, new Vector3(0f, 2.2f, 0f), new Vector3(40f, 4.5f, 40f),
+            AddAmbientParticles(_lighting, "DeadsectorEmbers", false, new Vector3(0f, 2.2f, 0f), new Vector3(50f, 4.5f, 50f),
                 new Color(1f, 0.56f, 0.18f, 0.85f), new Color(1f, 0.30f, 0.08f, 0.45f), 65, 11f, 2.4f, 4.4f, 0.028f, 0.06f, new Vector3(0.45f, 0.72f, 0.2f), -0.04f);
-            AddAmbientParticles(_lighting, "DeadsectorAsh", true, new Vector3(0f, 3.0f, 0f), new Vector3(42f, 5.5f, 42f),
+            AddAmbientParticles(_lighting, "DeadsectorAsh", true, new Vector3(0f, 3.0f, 0f), new Vector3(52f, 5.5f, 52f),
                 new Color(0.55f, 0.55f, 0.58f, 0.18f), new Color(0.35f, 0.35f, 0.38f, 0.10f), 55, 9f, 3.8f, 6.2f, 0.35f, 0.85f, new Vector3(0.6f, -0.15f, -0.35f), 0.01f);
 
             // Spawns, TacticalPoints & AmmoCrates (B46: protected behind SW/NE corner buildings with doorway + alley exits, zero spawn-to-spawn LOS)
@@ -252,10 +250,10 @@ namespace LR2.EditorTools
             AddSpawn(new Vector3(15.5f, 0.15f, 25.8f), 170f, TeamId.Bravo, true, false);
             AddSpawn(new Vector3(20.0f, 0.15f, 17.5f), -135f, TeamId.Bravo, true, false);
             AddSpawn(new Vector3(25.5f, 0.15f, 11.8f), -90f, TeamId.Bravo, true, false);
-            AddSpawn(new Vector3(0f, 0.05f, 24f), 180f, TeamId.None, false, false);
-            AddSpawn(new Vector3(0f, 0.05f, -24f), 0f, TeamId.None, false, false);
-            AddSpawn(new Vector3(-24f, 0.05f, 0f), 90f, TeamId.None, false, false);
-            AddSpawn(new Vector3(24f, 0.05f, 0f), -90f, TeamId.None, false, false);
+            AddSpawn(new Vector3(0f, 0.05f, 28f), 180f, TeamId.None, false, false);    // B335: neutral spawns moved out 4 m to the new gate plazas
+            AddSpawn(new Vector3(0f, 0.05f, -28f), 0f, TeamId.None, false, false);
+            AddSpawn(new Vector3(-28f, 0.05f, 0f), 90f, TeamId.None, false, false);
+            AddSpawn(new Vector3(28f, 0.05f, 0f), -90f, TeamId.None, false, false);
 
             AddTac(new Vector3(-17.5f, 0.18f, 17f), TacticalPointType.Patrol, 0.7f, false);
             AddTac(new Vector3(17.5f, 0.18f, 17f), TacticalPointType.Patrol, 0.7f, false);
@@ -316,15 +314,16 @@ namespace LR2.EditorTools
         public static void BuildFoundry()
         {
             var root = BeginExtraMap("Foundry", "Assets/LR2/Data/Map/FoundryConfig.asset", 7042, out var scene);
+            _outline = B335FoundryOutline;   // B335: organic play area (28 points, point-symmetric)
             var env = root.transform.Find("Environment");
-            Vector2 pMin = new Vector2(-28f, -28f), pMax = new Vector2(28f, 28f);
+            Vector2 pMin = new Vector2(-33.5f, -33.5f), pMax = new Vector2(33.5f, 33.5f);   // B335: outline bounds
 
             // Ground slabs surrounding Central Sunken Pipe Trench (x [-5.5, 5.5], z [-14, 14], floor at y = -1.5)
             var g = Child(_structures, "Ground");
-            Box("FloorN", g, new Vector3(0f, -0.25f, 22f), new Vector3(60f, 0.5f, 16f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
-            Box("FloorS", g, new Vector3(0f, -0.25f, -22f), new Vector3(60f, 0.5f, 16f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
-            Box("FloorW", g, new Vector3(-18f, -0.25f, 0f), new Vector3(25f, 0.5f, 28f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
-            Box("FloorE", g, new Vector3(18f, -0.25f, 0f), new Vector3(25f, 0.5f, 28f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            Box("FloorN", g, new Vector3(0f, -0.25f, 27f), new Vector3(90f, 0.5f, 26f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            Box("FloorS", g, new Vector3(0f, -0.25f, -27f), new Vector3(90f, 0.5f, 26f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            Box("FloorW", g, new Vector3(-25.25f, -0.25f, 0f), new Vector3(39.5f, 0.5f, 28f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            Box("FloorE", g, new Vector3(25.25f, -0.25f, 0f), new Vector3(39.5f, 0.5f, 28f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
             Box("TrenchFloor", g, new Vector3(0f, -1.75f, 0f), new Vector3(12f, 0.5f, 30f), _m.asphalt, LR2Layers.Default, SurfaceType.Concrete);
 
             // Retaining walls around trench (tucked flush against slab edges, non-overlapping corners, no top Z-fighting)
@@ -412,18 +411,18 @@ namespace LR2.EditorTools
                 ApplyMeshKeepBoxCollider(bw, GetWarpedWallMesh(seed, bSize, true, 0.14f, 0.042f));
                 AddWarTornWallDetails(bnd, center, len, 4.9f, yaw, _m.concrete, seed, false, true);
             }
-            FoundryBoundary("WallN", new Vector3(0f, 2.55f, 28.5f), 57.5f, 0f, 301);
-            FoundryBoundary("WallS", new Vector3(0f, 2.55f, -28.5f), 57.5f, 0f, 302);
-            FoundryBoundary("WallW", new Vector3(-28.5f, 2.55f, 0f), 56.5f, 90f, 303);
-            FoundryBoundary("WallE", new Vector3(28.5f, 2.55f, 0f), 56.5f, 90f, 304);
+            B335FoundryEdge();   // B335: organic edge replaces the four straight walls (after the buildings, before the clip)
+            // B335: WallS removed
+            // B335: WallW removed
+            // B335: WallE removed
             AddPlayerClipBox(pMin, pMax, 11f);
 
-            Prop("SM_Silo", _background, new Vector3(-37f, 0f, 15f), 0f, 1.2f, false);
-            Prop("SM_Slio1", _background, new Vector3(-37f, 0f, -15f), 45f, 1.2f, false);
-            Prop("SM_Slio2", _background, new Vector3(37f, 0f, 14f), 20f, 1.2f, false);
-            Prop("SM_CylenderBuilding", _background, new Vector3(37f, 0f, -14f), 0f, 1.1f, false);
-            Prop("SM_Crane_01", _background, new Vector3(-20f, 0f, 36f), 90f, 1f, false);
-            Prop("SM_Crane_02", _background, new Vector3(20f, 0f, -36f), -90f, 1f, false);
+            Prop("SM_Silo", _background, new Vector3(-46f, 0f, 15f), 0f, 1.2f, false);
+            Prop("SM_Slio1", _background, new Vector3(-46f, 0f, -15f), 45f, 1.2f, false);
+            Prop("SM_Slio2", _background, new Vector3(46f, 0f, 14f), 20f, 1.2f, false);
+            Prop("SM_CylenderBuilding", _background, new Vector3(46f, 0f, -14f), 0f, 1.1f, false);
+            Prop("SM_Crane_01", _background, new Vector3(-20f, 0f, 46f), 90f, 1f, false);
+            Prop("SM_Crane_02", _background, new Vector3(20f, 0f, -46f), -90f, 1f, false);
 
             // Destructible industrial cover & barrels (placed in trench, courtyard, catwalks)
             Prop("SM_Jersey", _props, new Vector3(-8.5f, 0f, 4f), 90f);
@@ -473,7 +472,7 @@ namespace LR2.EditorTools
             AddFlagAnchor(_gameplay, "East Catwalk Overlook", new Vector3(18.0f, 3.04f, 0f));
             AddAmbientParticles(_lighting, "FoundryTrenchSteam", true, new Vector3(0f, 0.6f, 0f), new Vector3(6f, 1.5f, 16f),
                 new Color(0.75f, 0.78f, 0.80f, 0.22f), new Color(0.58f, 0.62f, 0.66f, 0.10f), 45, 8f, 2.5f, 4.5f, 0.75f, 1.55f, new Vector3(0.15f, 0.95f, 0.1f), -0.05f);
-            AddAmbientParticles(_lighting, "FoundrySparks", false, new Vector3(0f, 2.5f, 0f), new Vector3(36f, 5f, 36f),
+            AddAmbientParticles(_lighting, "FoundrySparks", false, new Vector3(0f, 2.5f, 0f), new Vector3(46f, 5f, 46f),
                 new Color(1f, 0.68f, 0.24f, 0.85f), new Color(1f, 0.42f, 0.12f, 0.45f), 55, 10f, 1.8f, 3.6f, 0.022f, 0.052f, new Vector3(0.35f, 0.4f, -0.35f), 0.08f);
 
             foreach (var (fx, fz) in new[] { (-18f, 18f), (18f, 18f), (-18f, -18f), (18f, -18f) })
@@ -522,13 +521,14 @@ namespace LR2.EditorTools
         {
             var root = BeginExtraMap("TestRange", "Assets/LR2/Data/Map/TestRangeConfig.asset", 1001, out var scene);
             var env = root.transform.Find("Environment");
-            Vector2 pMin = new Vector2(-30f, -30f), pMax = new Vector2(30f, 30f);
+            Vector2 pMin = new Vector2(-35f, -35f), pMax = new Vector2(35f, 35f);
+            _outline = B335TestRangeOutline;   // B335: organic play area (decals use the bounds; clip, cover points and minimap use the outline)
 
             // Clean flat court + center lane asphalt + safety range stripes (zero Z-fighting)
             var g = Child(_structures, "Ground");
-            Box("CourtWest", g, new Vector3(-20f, -0.25f, 0f), new Vector3(20f, 0.5f, 64f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
-            Box("CourtCenter", g, new Vector3(0f, -0.25f, 0f), new Vector3(20f, 0.5f, 64f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
-            Box("CourtEast", g, new Vector3(20f, -0.25f, 0f), new Vector3(20f, 0.5f, 64f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            Box("CourtWest", g, new Vector3(-27f, -0.25f, 0f), new Vector3(34f, 0.5f, 90f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            Box("CourtCenter", g, new Vector3(0f, -0.25f, 0f), new Vector3(20f, 0.5f, 90f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            Box("CourtEast", g, new Vector3(27f, -0.25f, 0f), new Vector3(34f, 0.5f, 90f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
 
             // Clean yardage markings across the range floor (-20, -10, 0, +10, +20 m)
             for (int z = -20; z <= 20; z += 10)
@@ -539,30 +539,23 @@ namespace LR2.EditorTools
 
             // Perimeter walls (flush corners, no Z-fighting) + corner architectural towers for clean skyline framing
             var bnd = Child(_structures, "Boundary");
-            Box("WallN", bnd, new Vector3(0f, 2.25f, 30.25f), new Vector3(61f, 4.5f, 0.5f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
-            Box("WallS", bnd, new Vector3(0f, 2.25f, -30.25f), new Vector3(61f, 4.5f, 0.5f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
-            Box("WallW", bnd, new Vector3(-30.25f, 2.25f, 0f), new Vector3(0.5f, 4.5f, 60f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
-            Box("WallE", bnd, new Vector3(30.25f, 2.25f, 0f), new Vector3(0.5f, 4.5f, 60f), _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete);
+            // B335: the straight N wall is replaced by the organic edge
+            // B335: S wall removed
+            // B335: W wall removed
+            // B335: E wall removed
             foreach (var (tx, tz, pn, yaw) in new[] {
-                (-33f, 33f, "SM_Silo", 0f), (33f, 33f, "SM_Slio1", 90f),
-                (-33f, -33f, "SM_CylenderBuilding", 45f), (33f, -33f, "SM_MainBuilding2", -90f)
+                (-38f, 38f, "SM_Silo", 0f), (38f, 38f, "SM_Slio1", 90f),
+                (-38f, -38f, "SM_CylenderBuilding", 45f), (38f, -38f, "SM_MainBuilding2", -90f)
             })
             {
                 if (Prop(pn, _background, new Vector3(tx, 0f, tz), yaw, 1.15f, false) == null)
                     Box("CornerTower", _background, new Vector3(tx, 5f, tz), new Vector3(5f, 10f, 5f), _m.corrugated, LR2Layers.Default, SurfaceType.Metal);
             }
-            Prop("SM_Crane_01", _background, new Vector3(-24f, 0f, 38f), 85f, 1f, false);
-            Prop("SM_Crane_02", _background, new Vector3(24f, 0f, -38f), -95f, 1f, false);
+            Prop("SM_Crane_01", _background, new Vector3(-24f, 0f, 43f), 85f, 1f, false);
+            Prop("SM_Crane_02", _background, new Vector3(24f, 0f, -43f), -95f, 1f, false);
+            B335TestRangeEdge();   // B335: edge dressing on the outline, before the clip strips
             AddPlayerClipBox(pMin, pMax, 10f);
-            // B215 (12-14): SM_MainBuilding2's collider reaches 2.1 m into the court's south-east corner and leaves a ledge pocket
-            // between it and the two walls (LR2StuckAudit: 5 trap and 11 jump-out places). A PlayerClip filler closes it.
-            {
-                var fill = new GameObject("ClipCornerSE");
-                fill.transform.SetParent(_structures.Find("PlayerClip"), false);
-                fill.transform.localPosition = new Vector3(28.9f, 2f, -28.9f);
-                fill.layer = LR2Layers.PlayerClip;
-                fill.AddComponent<BoxCollider>().size = new Vector3(2.2f, 4f, 2.2f);
-            }
+            // B215 ClipCornerSE removed (B335): the tower moved to (38,-38), far from the new edge, so no ledge pocket remains.
 
             // ---- LANE 1 (Center): Symmetrical low Jersey/spool crouch cover + tall concrete pillars
             var center = Child(_structures, "CenterLane");
@@ -609,7 +602,7 @@ namespace LR2.EditorTools
             Prop("SM_fireextinguisher", _props, new Vector3(-15.2f, 1.6f, -2.5f), 0f, 1f, false);
             Prop("SM_Tire", _props, new Vector3(23f, 0f, -8f), 20f, 1f, true, SurfaceType.Plastic);
             Prop("SM_Tire", _props, new Vector3(23f, 0f, 8f), -25f, 1f, true, SurfaceType.Plastic);
-            foreach (float fz in new[] { -22f, -10f, 10f, 22f })
+            foreach (float fz in new[] { -16f, -10f, 10f, 16f })
             {
                 Prop("SM_Grass1", _props, new Vector3(-28.4f, 0f, fz), R(0f, 360f), 1.2f, false);
                 Prop("SM_Grass2", _props, new Vector3(28.4f, 0f, fz + 1.5f), R(0f, 360f), 1.2f, false);
@@ -848,6 +841,7 @@ namespace LR2.EditorTools
         private static GameObject BeginExtraMap(string mapName, string configPath, int seed, out UnityEngine.SceneManagement.Scene scene)
         {
             _terrain = null;
+            _outline = null;   // B335: a map sets its own
             _cfg = LoadOrCreate<MapBuildConfig>(configPath);
             _cfg.seed = seed;
             _cfg.forest = false;

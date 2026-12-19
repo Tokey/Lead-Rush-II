@@ -97,6 +97,9 @@ namespace LR2.EditorTools
                     }
                     if (line[i] && cell[i] != MapCell.Water) c = MapLine;
                     else if (shore[i] && cell[i] != MapCell.Water) c = Color.Lerp(c, MapLine, 0.45f);
+                    // B335: outside the play area's outline, a dim version, so the organic edge reads on the map
+                    if (_outline != null && !InPlay(Mathf.Lerp(min.x, max.x, (x + 0.5f) / W), Mathf.Lerp(min.y, max.y, (y + 0.5f) / H)))
+                        c = Color.Lerp(c, MapWater, 0.55f) * 0.8f;
                     // a little grit, so it is not a clean vector plan
                     float grit = (Mathf.PerlinNoise(x * 0.09f, y * 0.09f) - 0.5f) * 0.05f + (Hash(x, y) - 0.5f) * 0.025f;
                     big[i] = new Color(c.r + grit, c.g + grit, c.b + grit, 1f);

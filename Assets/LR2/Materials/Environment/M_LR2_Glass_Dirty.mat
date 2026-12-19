@@ -211,7 +211,7 @@ Material:
     - _RefractionModel: 3
     - _Smoothness: 0.62
     - _SmoothnessRemapMax: 0.62
-    - _SmoothnessRemapMin: 0.43100002
+    - _SmoothnessRemapMin: 0.431
     - _SpecularAAScreenSpaceVariance: 0.1
     - _SpecularAAThreshold: 0.2
     - _SpecularOcclusionMode: 1

@@ -65,6 +65,7 @@ namespace LR2.EditorTools
             ConfigureNavAgent();
             EnsureFolder("Assets/LR2/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            _outline = SaltworksOutline;   // B335: Saltworks' organic play area (LR2MapBuilder.B335Saltworks.cs)
 
             var root = new GameObject("Saltworks");
             root.AddComponent<MapRoot>().config = _cfg;
@@ -1348,8 +1349,12 @@ namespace LR2.EditorTools
             // Outside the walls: hills for the skyline
             float ox = Mathf.Max(0f, Mathf.Abs(x) - 27.5f), oz = Mathf.Max(0f, -23.5f - z);
             float outside = Mathf.Sqrt(ox * ox + oz * oz);
+            // B335: the hills start at the organic outline; the ground along the edge is levelled (below) so cover and cores sit at y = 0
+            float edgeD = 0f; bool useEdge = _outline != null;
+            if (useEdge) { var edgeP = new Vector2(x, z); edgeD = DistanceToOutline(_outline, edgeP); outside = PointInPolygon(_outline, edgeP) ? 0f : edgeD; }
             if (outside > 0f)
                 h += outside * 0.25f + Mathf.SmoothStep(0f, 1f, outside / 22f) * (Mathf.PerlinNoise(x * 0.02f, z * 0.02f) * 16f);
+            if (useEdge) h = Mathf.Lerp(0f, h, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edgeD / 7f)));   // B335: level along the edge
             // Flatten building pads (just below 0 so concrete slabs sit on top without z-fighting)
             foreach (var r in FlatZones)
             {
@@ -1417,7 +1422,7 @@ namespace LR2.EditorTools
                     float x = origin.x + data.size.x * ix / (ar - 1), z = origin.z + data.size.z * iz / (ar - 1);
                     float h = DesignHeight(x, z);
                     float slope = data.GetSteepness((float)ix / (ar - 1), (float)iz / (ar - 1));
-                    bool outside = Mathf.Abs(x) > 28f || z < -24f;
+                    bool outside = _outline != null ? !InPlay(x, z) : (Mathf.Abs(x) > 28f || z < -24f);
                     float dirtW = Mathf.Clamp01((slope - 8f) / 12f) + Mathf.Clamp01((h - 0.9f) * 0.8f) + (outside ? 1f : 0f)
                                   + Mathf.Clamp01((Mathf.PerlinNoise(x * 0.09f + 3f, z * 0.09f + 9f) - 0.62f) * 4f);
                     float concW = 0f;
@@ -1452,7 +1457,7 @@ namespace LR2.EditorTools
         {
             var g = Child(_structures, "Ground");
             BuildTerrain(g);
-            Box("QuaySlab", g, new Vector3(0f, -0.22f, 24f), new Vector3(150f, 0.5f, 4f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            Box("QuaySlab", g, new Vector3(0f, -0.22f, 28f), new Vector3(150f, 0.5f, 12f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
             // Painted safety lines (conformed to terrain slope so ends never float)
             for (int i = -5; i <= 5; i++)
             {
@@ -1471,7 +1476,7 @@ namespace LR2.EditorTools
             water.transform.localScale = new Vector3(40f, 1f, 15f);
             water.GetComponent<Renderer>().sharedMaterial = _m.water;
             Object.DestroyImmediate(water.GetComponent<Collider>());
-            Box("QuayWall", g, new Vector3(0f, -1.0f, 26.1f), new Vector3(150f, 2.2f, 0.4f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
+            Box("QuayWall", g, new Vector3(0f, -1.0f, 34.1f), new Vector3(150f, 2.2f, 0.4f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
         }
 
         private static void BuildControlHouse()
@@ -1536,7 +1541,7 @@ namespace LR2.EditorTools
             const float x0 = -26f, x1 = -16f, z0 = -8f, z1 = 4f, hgt = 7f, t = 0.3f;
             Wall("WallEast", w, new Vector3(x1, 0f, z0), new Vector3(x1, 0f, z1), hgt, t, _m.corrugated,
                 new Vector4(6f, 5f, 0f, 3.2f), new Vector4(6.5f, 3f, 4.4f, 5.8f));
-            Wall("WallWest", w, new Vector3(x0, 0f, z0), new Vector3(x0, 0f, z1), hgt, t, _m.corrugated);
+            Wall("WallWest", w, new Vector3(x0, 0f, z0), new Vector3(x0, 0f, z1), hgt, t, _m.corrugated, new Vector4(6f, 1.6f, 0f, 2.3f));   // B335: back door to the west lane (z -2)
             Wall("WallNorth", w, new Vector3(x0, 0f, z1), new Vector3(x1, 0f, z1), hgt, t, _m.corrugated, new Vector4(7f, 1.4f, 0f, 2.3f), new Vector4(3f, 2.2f, 4.5f, 5.6f));
             Wall("WallSouth", w, new Vector3(x0, 0f, z0), new Vector3(x1, 0f, z0), hgt, t, _m.corrugated, new Vector4(3f, 1.4f, 0f, 2.3f));
             Box("Floor", w, new Vector3(-21f, 0.05f, -2f), new Vector3(10f, 0.1f, 12f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete);
@@ -1561,7 +1566,7 @@ namespace LR2.EditorTools
         {
             var wh = Child(_structures, "Warehouse");
             const float x0 = -14f, x1 = 14f, z0 = -22f, z1 = -12f, hgt = 7.5f, t = 0.3f;
-            Wall("WallSouth", wh, new Vector3(x0, 0f, z0), new Vector3(x1, 0f, z0), hgt, t, _m.corrugated);
+            Wall("WallSouth", wh, new Vector3(x0, 0f, z0), new Vector3(x1, 0f, z0), hgt, t, _m.corrugated, new Vector4(23f, 1.6f, 0f, 2.4f));   // B335: rear door at x = 9
             Wall("WallNorth", wh, new Vector3(x0, 0f, z1), new Vector3(x1, 0f, z1), hgt, t, _m.corrugated,
                 new Vector4(7f, 4f, 0f, 4.2f), new Vector4(13.75f, 1.4f, 1.2f, 3.5f), new Vector4(19f, 4f, 0f, 4.2f));
             Wall("WallWest", wh, new Vector3(x0, 0f, z0), new Vector3(x0, 0f, z1), hgt, t, _m.corrugated, new Vector4(5f, 3.2f, 0f, 3.6f));
@@ -1644,12 +1649,12 @@ namespace LR2.EditorTools
             Railing(q, new Vector3(-5f, 5.18f, 17.75f), new Vector3(3f, 5.18f, 17.75f));
             Stairs("StairsWest", q, new Vector3(-17.2f, 0f, 17f), new Vector3(-11.1f, 5.18f, 17f), 1.3f, _m.steelGrate);
             // Quay edge: curb + bollards
-            Box("Curb", q, new Vector3(0f, 0.15f, 22.9f), new Vector3(60f, 0.3f, 0.4f), _m.curb, LR2Layers.Default, SurfaceType.Concrete);
+            Box("Curb", q, new Vector3(0f, 0.15f, 22.9f), new Vector3(32f, 0.3f, 0.4f), _m.curb, LR2Layers.Default, SurfaceType.Concrete);
             for (float x = -24f; x <= 24f; x += 6f)
             {
-                PropOrBox("SM_Tire", "Bollard", q, new Vector3(x, 0.05f, 22.4f), R(0f, 90f), 1f, new Vector3(0.55f, 0.45f, 0.55f), _m.darkMetal, SurfaceType.Plastic);
+                PropOrBox("SM_Tire", "Bollard", q, new Vector3(x * 0.7f, 0.05f, 22.4f), R(0f, 90f), 1f, new Vector3(0.55f, 0.45f, 0.55f), _m.darkMetal, SurfaceType.Plastic);
                 if (Mathf.RoundToInt(x) % 12 == 0)
-                    Prop("SM_Docks_Rope_01", q, new Vector3(x + 1.2f, 0.05f, 22.3f), R(0f, 360f), 0.9f, false);
+                    Prop("SM_Docks_Rope_01", q, new Vector3(x * 0.7f + 1.2f, 0.05f, 22.3f), R(0f, 360f), 0.9f, false);
             }
             Prop("SM_Lantern_Pole", q, new Vector3(-14f, 0.05f, 22.1f), 180f, 1f, true, SurfaceType.Metal);
             Prop("SM_Lantern_Pole", q, new Vector3(14f, 0.05f, 22.1f), 180f, 1f, true, SurfaceType.Metal);
@@ -1714,6 +1719,7 @@ namespace LR2.EditorTools
 
         private static void BuildBoundary()
         {
+            if (_outline != null) { B335SaltworksEdge(); return; }   // B335: the three straight walls, the east container wall and the four clip boxes are gone
             var b = Child(_structures, "Boundary");
             void BrokenBoundary(string n, Vector3 center, float len, float height, float thick, float yaw, int seed)
             {
@@ -1769,8 +1775,8 @@ namespace LR2.EditorTools
             // Pack industrial building silhouettes replacing primitive background blocks (B75)
             P("SM_MainBuilding2", new Vector3(-6f, 0f, -46f), 0f, 1.25f);
             P("SM_MainBuilding4", new Vector3(16f, 0f, -45f), 180f, 1.15f);
-            P("SM_MainBuilding6", new Vector3(-40f, 0f, -2f), 90f, 1.2f);
-            P("SM_Building", new Vector3(42f, 0f, -6f), -90f, 1.15f);
+            P("SM_MainBuilding6", new Vector3(-44f, 0f, -2f), 90f, 1.2f);
+            P("SM_Building", new Vector3(45f, 0f, -6f), -90f, 1.15f);
             Debug.Log($"[LR2] Background: {found} Leartes set pieces placed.");
         }
 
@@ -2236,6 +2242,7 @@ namespace LR2.EditorTools
 
         private static void AddPlayerClipBox(Vector2 playMin, Vector2 playMax, float height = 12f)
         {
+            if (_outline != null) { AddPlayerClipOutline(height); return; }   // B335: the map's organic edge
             var clip = Child(_structures, "PlayerClip");
             void Clip(Vector3 c, Vector3 s, bool noNav = false)
             {
@@ -2311,6 +2318,7 @@ namespace LR2.EditorTools
             Spawn(new Vector3(-8.5f, 0.05f, -16.5f), 0f, TeamId.None);
             Spawn(new Vector3(8.5f, 0.05f, -16.5f), 0f, TeamId.None);
             Spawn(new Vector3(0f, 0.05f, -6f), 0f, TeamId.None, false);
+            B335SaltworksSpawns();   // two pocket spawns per team (6v6) and three low-weight back-lane patrol points
 
             // Tactical points
             void Tac(Vector3 p, TacticalPointType type, float weight) => AddTac(p, type, weight, true);
@@ -2353,7 +2361,7 @@ namespace LR2.EditorTools
             AddFlagAnchor(_gameplay, "Warehouse Bay Floor", new Vector3(0f, 0.05f, -17f));
             AddFlagAnchor(_gameplay, "West Workshop Yard", G(new Vector3(-12.5f, 0f, 2f)));
             AddFlagAnchor(_gameplay, "East Container Alley", G(new Vector3(12.5f, 0f, 0f)));
-            AddAmbientParticles(_lighting, "SaltworksSeaMist", true, new Vector3(0f, 3.2f, 4f), new Vector3(44f, 5.5f, 38f),
+            AddAmbientParticles(_lighting, "SaltworksSeaMist", true, new Vector3(0f, 3.2f, 1f), new Vector3(52f, 5.5f, 48f),
                 new Color(0.76f, 0.82f, 0.88f, 0.16f), new Color(0.62f, 0.68f, 0.74f, 0.08f), 85, 14f, 3.5f, 6.0f, 0.65f, 1.35f, new Vector3(1.1f, 0.08f, 0.35f), 0f);
             AddAmbientParticles(_lighting, "WorkshopSparksMist", false, new Vector3(-17f, 1.6f, -2f), new Vector3(8f, 3f, 8f),
                 new Color(1f, 0.7f, 0.35f, 0.72f), new Color(1f, 0.45f, 0.18f, 0.35f), 32, 6f, 1.8f, 3.2f, 0.025f, 0.055f, new Vector3(0.4f, 0.55f, -0.2f), -0.05f);
@@ -3095,12 +3103,14 @@ namespace LR2.EditorTools
 
         private static void GenerateCoverPoints(Vector2 playMin, Vector2 playMax, float[] sampleLevels)
         {
+            if (_outline != null) { OutlineBounds(out playMin, out playMax); CheckSpawnsInOutline(); }   // B335
             int made = 0;
             var positions = new List<Vector3>();
             Vector3[] dirs = { Vector3.forward, Vector3.back, Vector3.left, Vector3.right, new Vector3(1, 0, 1).normalized, new Vector3(-1, 0, 1).normalized, new Vector3(1, 0, -1).normalized, new Vector3(-1, 0, -1).normalized };
             for (float x = playMin.x + 1f; x < playMax.x; x += 2.2f)
                 for (float z = playMin.y + 1f; z < playMax.y; z += 2.2f)
                 {
+                if (!InPlay(x, z)) continue;
                 foreach (float level in sampleLevels)
                 {
                     if (!NavMesh.SamplePosition(new Vector3(x, level, z), out var hit, 1.3f, NavMesh.AllAreas)) continue;
@@ -3128,6 +3138,7 @@ namespace LR2.EditorTools
         /// <summary>Tactical minimap rendered by top-down raycasts (independent of GPU/batch-mode rendering).</summary>
         private static void BuildMinimap(string textureOutPath, Vector2 playMin, Vector2 playMax)
         {
+            if (_outline != null) OutlineBounds(out playMin, out playMax);   // B335
             Vector2 min = playMin - new Vector2(3f, 3f), max = playMax + new Vector2(3f, 3f);
             // B331 stage 3: the floor-plan bake (LR2MapBuilder.MinimapBake.cs), shared with the re-bake command
             var saved = SaveMinimapTexture(BakeMinimapTexture(min, max), textureOutPath);

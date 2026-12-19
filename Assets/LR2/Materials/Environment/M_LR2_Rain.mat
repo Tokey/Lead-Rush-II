@@ -29,6 +29,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Cover: 0
     - _Cull: 0
     - _DstBlend: 10
     - _Intensity: 0.35

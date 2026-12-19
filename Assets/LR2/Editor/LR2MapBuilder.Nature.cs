@@ -228,6 +228,7 @@ namespace LR2.EditorTools
             {
                 var xz = new Vector2(R(-76f, 76f), R(-68f, 25f));
                 if (xz.x > PlayMin.x - 1f && xz.x < PlayMax.x + 1f && xz.y > PlayMin.y - 1f && xz.y < PlayMax.y + 1f) continue;
+                if (_outline != null && (InPlay(xz.x, xz.y) || DistanceToOutline(_outline, xz) < 4f)) continue;   // B335: forest ring keeps off the organic play area and its edge cores
                 if (!Ground(xz, out var hit) || !(hit.collider is TerrainCollider) || hit.normal.y < 0.78f) continue;
                 if (!FarFromTrees(hit.point, 4.2f)) continue;
                 bool dead = _rnd.NextDouble() < 0.12;

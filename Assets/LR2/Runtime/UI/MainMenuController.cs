@@ -228,6 +228,15 @@ namespace LR2.UI
             }
             // B212 check: -lr2ReplayCheck <logs folder> opens WATCH MATCH on a logged match straight away (ReplayCheck.cs)
             LR2.World.ReplayCheck.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
+            // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);
+            // the lobby's saved choices are used but not changed
+            LR2.World.LR2QuickMatch.TryStartFromMenu(() =>
+            {
+                SkirmishSetup.PlayerSpectates = true;
+                SkirmishSetup.PlayerTeam = TeamId.None;
+                SkirmishSetup.Active = true;
+                Play(SettingsFor(SkirmishSetup.Mode) ?? duelSettings);
+            });
             _lobby.OnModeChanged = mode => OnMenuShot?.Invoke((int)mode);
             duelButton.onClick.AddListener(() => { SwitchLayer(_lobby.Group, 1f); _lobby.PlayIntro(); OnMenuShot?.Invoke((int)SkirmishSetup.Mode); });
             _duelBaseLabel = "PLAY";
@@ -1249,6 +1258,7 @@ namespace LR2.UI
                 return;
             }
             LR2Session.PrepareConfiguredMatch(settings);
+            LR2.World.LR2QuickMatch.Apply(LR2Session.PendingSettings);
             LR2Settings.Save();
             Show(mainPanel, false);
             Show(deployPanel, false);

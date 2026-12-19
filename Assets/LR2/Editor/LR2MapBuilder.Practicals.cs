@@ -528,10 +528,10 @@ namespace LR2.EditorTools
             WallLamp(new Vector3(5.14f, -0.28f, 4f), 270f, LampFault.Steady, 2400f, 5000f, 10f, 50f);
             WallLamp(new Vector3(-5.14f, -0.28f, -4f), 90f, LampFault.Dying, 2400f, 5000f, 10f, 50f);
             // the yard: sodium lamps high on the outer walls
-            WallLamp(new Vector3(-28.15f, 4.4f, 11f), 90f, LampFault.Steady, 2400f, 12000f, 16f);
-            WallLamp(new Vector3(-28.15f, 4.4f, -11f), 90f, LampFault.Buzz, 2400f, 12000f, 16f);
-            WallLamp(new Vector3(28.15f, 4.4f, 13f), 270f, LampFault.Steady, 2400f, 12000f, 16f);
-            WallLamp(new Vector3(28.15f, 4.4f, -13f), 270f, LampFault.Steady, 2400f, 12000f, 16f);
+            WallLamp(new Vector3(-30.6f, 2.3f, 16f), 90f, LampFault.Steady, 2400f, 12000f, 16f);
+            WallLamp(new Vector3(-33.2f, 2.3f, -11f), 90f, LampFault.Buzz, 2400f, 12000f, 16f);
+            WallLamp(new Vector3(32.45f, 2.3f, 13f), 270f, LampFault.Steady, 2400f, 12000f, 16f);
+            WallLamp(new Vector3(31.4f, 2.3f, -13f), 270f, LampFault.Steady, 2400f, 12000f, 16f);
             // a warning light on a support of the north pipe bridge
             Beacon(new Vector3(-6.2f, 3.34f, 7.5f));
         }

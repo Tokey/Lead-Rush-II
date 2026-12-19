@@ -123,7 +123,7 @@ namespace LR2.EditorTools
             var dirt = new DirtStrips();
             foreach (Transform w in bnd)
             {
-                if (!w.name.StartsWith("Wall")) continue;
+                if (!w.name.StartsWith("Wall") || w.name.StartsWith("Wall_Edge")) continue;   // B335: the organic edge has its own look
                 // the side that faces the court, along the wall's thin axis
                 float side = Mathf.Sign(Vector3.Dot(w.localScale.z > w.localScale.x ? w.right : w.forward, -w.position));
                 BreakWall(w, rnd, 1.5f, 6.5f, true, pb, _wm.block, side);
@@ -209,7 +209,7 @@ namespace LR2.EditorTools
             }
             foreach (Transform w in boundary)
             {
-                if (!w.name.StartsWith("Wall")) continue;
+                if (!w.name.StartsWith("Wall") || w.name.StartsWith("Wall_Edge")) continue;   // B335: the organic edge has its own look
                 Vector3 size = w.localScale;
                 bool turned = size.z > size.x;
                 Vector3 along = turned ? w.forward : w.right, across = turned ? w.right : w.forward;

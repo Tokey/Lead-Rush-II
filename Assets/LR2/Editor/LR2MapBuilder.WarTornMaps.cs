@@ -99,7 +99,7 @@ namespace LR2.EditorTools
                 if (mf == null || mr == null || box.isTrigger || t.parent == null) continue;
                 string own = t.name, parent = t.parent.name;
                 bool seg = own.StartsWith("Seg") && parent.StartsWith("Wall");
-                bool outer = parent == "Boundary" && (own.StartsWith("Wall") || own == "BackWall" || own == "TargetBackdropWall");
+                bool outer = parent == "Boundary" && !own.StartsWith("Wall_Edge") && (own.StartsWith("Wall") || own == "BackWall" || own == "TargetBackdropWall");
                 bool parapet = own.StartsWith("Parapet");
                 bool low = own.StartsWith("Ret") || own.StartsWith("CatwalkOccluder") || own.StartsWith("BoothWing");
                 if (!seg && !outer && !parapet && !low) continue;
