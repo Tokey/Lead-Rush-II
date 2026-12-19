@@ -86,6 +86,7 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 
 ## Bots, research and multiplayer
 
+- [ ] **B197 / D177** A decision, not a test: the RESEARCH bot subtype mixes values from the literature with values fitted to your play. Keep it as it is (results stay comparable with earlier runs), or make it literature only (a cleaner control, but runs before and after cannot be pooled)?
 - [ ] **B157** Data-driven `BotArchetype.HumanFitted` loading fitted human equations & difficulty-scaled timers from `human_behavior_fit.json` (user 11-24; hidden from UI until post-study fitting). Decide whether the 'hide until post-study' request is now lifted. TOKEY FIT is exposed through the B197 subtypes, so this row is largely replaced. Otherwise supply real human session data for the fit.
 - [ ] **B320** Multiplayer: lobbies (direct IP + LAN, up to 12 players, bots fill), every latency compensation technique of the Liu, Xu and Claypool taxonomy as a toggle with settings, network condition simulator, bots as clients, Turing test for two PCs, killcam (user 12-18 07:20). Needs two PCs and people: host a direct-IP/LAN match, join from another PC, try latency techniques and the network simulator, run the Turing test, check the killcam in multiplayer.
 
