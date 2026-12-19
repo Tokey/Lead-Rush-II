@@ -493,6 +493,8 @@ namespace LR2.EditorTools
             s.grenadeIndicator = ToggleColRow(playTab, "GRENADE THREAT INDICATOR", leftCol, y); y -= playStep;
             s.laserSight = ToggleColRow(playTab, "LASER SIGHT [L]", leftCol, y); y -= playStep;
             s.minimapBottom = ToggleColRow(playTab, "MINIMAP ABOVE HEALTH (OFF: TOP-LEFT)", leftCol, y); y -= playStep; // B96
+            s.minimapNorthUp = ToggleColRow(playTab, "MINIMAP FIXED NORTH", leftCol, y); y -= playStep; // B331 stage 3
+            SelectorColRow(playTab, "MINIMAP RANGE", leftCol, y, out s.minimapZoomPrev, out s.minimapZoomNext, out s.minimapZoomValue); y -= playStep;
             SelectorColRow(playTab, "AI DEBUG HUD [F3]", leftCol, y, out s.botDebugHudPrev, out s.botDebugHudNext, out s.botDebugHudValue); y -= playStep;
             s.hudMotion = SliderColRow(playTab, "HUD MOTION", leftCol, y, out s.hudMotionValue); y -= playStep; // B243
             s.flagVisuals = ToggleColRow(playTab, "CAPTURE TOWER", leftCol, y); // B244

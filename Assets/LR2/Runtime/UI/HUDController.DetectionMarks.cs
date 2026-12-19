@@ -38,7 +38,6 @@ namespace LR2.UI
         private readonly List<Image> _compassMarkTicks = new List<Image>(8);
         private Combatant _revengeKiller;
         private bool _revengePending;
-        private Sprite _minimapDotSprite;
 
         /// <summary>QA: number of detection marks alive now.</summary>
         public int ActiveDetectionMarkCount => _marks.Count;
@@ -59,6 +58,14 @@ namespace LR2.UI
         {
             if (shooter == null) return;
             AddShotMark(shooter, firedFrom ?? shooter.Position, suppressed);
+        }
+
+        /// <summary>QA and pictures: put one mark of <paramref name="kind"/> from <paramref name="source"/> at a place.</summary>
+        public void QaAddMark(Combatant source, DetectionMarkKind kind, Vector3 position)
+        {
+            if (source == null) return;
+            float life = kind == DetectionMarkKind.Shot ? ShotMarkSeconds : kind == DetectionMarkKind.Spotted ? SpottedMarkSeconds : RevengeMarkSeconds;
+            AddDetectionMark(source, position, life, kind);
         }
 
         /// <summary>QA: forget every mark.</summary>
@@ -179,17 +186,10 @@ namespace LR2.UI
         private Color MarkColor(DetectionMarkKind kind) =>
             kind == DetectionMarkKind.Revenge ? Color.Lerp(Enemy, Color.white, 0.2f) : Enemy;
 
-        /// <summary>Pooled minimap icons change shape between roles: back to the round dot, upright.</summary>
-        private void ResetIconShape(Image icon)
-        {
-            if (_minimapDotSprite == null && minimapIconTemplate != null) _minimapDotSprite = minimapIconTemplate.sprite;
-            if (icon.sprite != _minimapDotSprite) icon.sprite = _minimapDotSprite;
-            icon.rectTransform.localRotation = Quaternion.identity;
-        }
-
         /// <summary>
-        /// The marks on the minimap, from the same pool as the soldiers and crates. Fire: the round dot. A team-mate
-        /// sighting: a small solid diamond. The killer: a larger pulsing diamond. Out of range they sit on the rim.
+        /// The marks on the minimap, from the same pool as the soldiers and crates (B331 stage 3 shapes). Fire: a hollow
+        /// diamond. A team-mate sighting: a small solid diamond. The killer: a pulsing cross. Out of range they sit on
+        /// the rim. Marks are places, not facings, so they never turn with the map.
         /// </summary>
         private int DrawMinimapDetectionMarks(int used, float scale, Quaternion inv)
         {
@@ -200,27 +200,18 @@ namespace LR2.UI
             {
                 var m = _marks[i];
                 Vector3 local = inv * (m.position - me);
-                Vector2 p = new Vector2(local.x, local.z) * scale;
-                if (p.magnitude > minimapRadius - 6f) p = p.normalized * (minimapRadius - 6f);
+                var glyph = m.kind == DetectionMarkKind.Shot ? MinimapGlyphs.Glyph.FireDiamond
+                    : m.kind == DetectionMarkKind.Spotted ? MinimapGlyphs.Glyph.SolidDiamond : MinimapGlyphs.Glyph.Cross;
+                float px = m.kind == DetectionMarkKind.Shot ? 15f : m.kind == DetectionMarkKind.Spotted ? 12f : 16f;
+                bool revenge = m.kind == DetectionMarkKind.Revenge;
+                Vector2 p = PinToRim(new Vector2(local.x, local.z) * scale, revenge ? px * 1.15f : px, out _);
                 var icon = GetIcon(used++);
                 icon.gameObject.SetActive(true);
-                var rt = icon.rectTransform;
-                rt.anchoredPosition = p;
-                if (m.kind == DetectionMarkKind.Shot)
-                {
-                    ResetIconShape(icon);
-                    rt.localScale = Vector3.one * 0.9f;
-                }
-                else
-                {
-                    icon.sprite = null; // a plain square, turned into a diamond
-                    rt.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                    float s = m.kind == DetectionMarkKind.Spotted ? 0.8f : 1.15f + 0.15f * Mathf.Sin(Time.unscaledTime * 8f);
-                    rt.localScale = Vector3.one * s;
-                }
+                icon.rectTransform.anchoredPosition = p;
                 Color col = MarkColor(m.kind);
                 col.a *= MarkAlpha(m, now);
-                icon.color = col;
+                SetGlyph(icon, glyph, px, 0f, col);
+                if (revenge) icon.rectTransform.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.unscaledTime * 8f));
             }
             return used;
         }

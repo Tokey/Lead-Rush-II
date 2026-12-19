@@ -133,6 +133,49 @@ namespace LR2.World
                 $"loudAtShot={loud} suppressedFar={farSup} suppressedNear={nearSup} range={LR2.UI.HUDController.SuppressedMarkRange:0}m life={LR2.UI.HUDController.ShotMarkSeconds:0.0}s");
         }
 
+        /// <summary>
+        /// B331 stage 3: the minimap range follows the zoom setting (30, 40, 55 m); heading up turns the map by the
+        /// yaw with the arrow up, north up holds the map and turns the arrow; a scripted run starts from the defaults
+        /// (40 m, heading up) whatever the player saved; every icon shape builds.
+        /// </summary>
+        private void CheckMinimapSettings()
+        {
+            var hud = FindAnyObjectByType<LR2.UI.HUDController>();
+            if (hud == null) { Check(false, "Minimap.RangeAndNorthUp", "no hud"); return; }
+            int zoom0 = LR2Settings.MinimapZoom;
+            bool north0 = LR2Settings.MinimapNorthUp;
+            bool defaults = zoom0 == 1 && !north0;
+            float[] want = { 30f, 40f, 55f };
+            bool rangeOk = true;
+            string ranges = "";
+            for (int z = 0; z < want.Length; z++)
+            {
+                LR2Settings.MinimapZoom = z;
+                float r = hud.MinimapRangeMeters;
+                rangeOk &= Mathf.Abs(r - want[z]) < 0.01f;
+                ranges += (z > 0 ? "/" : "") + r.ToString("0");
+            }
+            LR2Settings.MinimapZoom = 1;
+            LR2Settings.MinimapNorthUp = false;
+            bool headRan = hud.QaMinimapAngles(out float mapH, out float arrowH, out float yawH);
+            bool headOk = headRan && Mathf.Abs(Mathf.DeltaAngle(mapH, yawH)) < 0.5f && Mathf.Abs(Mathf.DeltaAngle(arrowH, 0f)) < 0.5f;
+            LR2Settings.MinimapNorthUp = true;
+            bool northRan = hud.QaMinimapAngles(out float mapN, out float arrowN, out float yawN);
+            bool northOk = northRan && Mathf.Abs(Mathf.DeltaAngle(mapN, 0f)) < 0.5f && Mathf.Abs(Mathf.DeltaAngle(arrowN, -yawN)) < 0.5f;
+            LR2Settings.MinimapZoom = zoom0;
+            LR2Settings.MinimapNorthUp = north0;
+            hud.QaMinimapAngles(out _, out _, out _);
+            int glyphs = 0, glyphsOk = 0;
+            foreach (LR2.UI.MinimapGlyphs.Glyph g in Enum.GetValues(typeof(LR2.UI.MinimapGlyphs.Glyph)))
+            {
+                glyphs++;
+                if (LR2.UI.MinimapGlyphs.Get(g) != null) glyphsOk++;
+            }
+            Check(defaults && rangeOk && headOk && northOk && glyphsOk == glyphs, "Minimap.RangeAndNorthUp",
+                $"defaults={defaults} ranges={ranges}m headingUp(map={mapH:0.0} yaw={yawH:0.0} arrow={arrowH:0.0})={headOk} " +
+                $"northUp(map={mapN:0.0} arrow={arrowN:0.0} yaw={yawN:0.0})={northOk} glyphs={glyphsOk}/{glyphs}");
+        }
+
         private void Check(bool cond, string label, string detail)
         {
             _report.AppendLine($"  [{(cond ? "PASS" : "FAIL")}] {label}: {detail}");
@@ -1470,6 +1513,7 @@ namespace LR2.World
             // B331: one separate grenade recharge station per play map.
             Check(grenadeKind == 1, "AmmoStations.OneGrenadeStation", $"grenadeStations={grenadeKind}");
             CheckDetectionMarks();
+            CheckMinimapSettings();
             var afx = FindAnyObjectByType<AtmosphereFX>();
             var fh = FindAnyObjectByType<FireHazard>();
             Check(afx != null && fh != null, "Atmosphere.FogAndFireHazardsPresent",

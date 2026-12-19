@@ -86,7 +86,7 @@ namespace LR2.UI
         public RectTransform minimapIconRoot;
         public Image minimapIconTemplate;
         public float minimapRadius = 110f;
-        public float minimapRange = 32f;
+        // B331 stage 3: the range is a setting now (LR2Settings.MinimapRangeMeters, 40 m by default), not a saved field.
 
         [Header("Compass")]
         public RectTransform compassRoot;
@@ -1604,13 +1604,13 @@ namespace LR2.UI
             var data = MinimapData.Current;
             if (minimapRotator == null || _soldier == null) return;
             float yaw = _soldier.Yaw;
-            minimapRotator.localEulerAngles = new Vector3(0f, 0f, yaw);
+            Quaternion inv = ApplyMinimapTurn(yaw);   // B331 stage 3: heading up, or north up from the settings
+            float scale = minimapRadius / Mathf.Max(5f, MinimapRangeMeters);
 
             if (data != null && minimapImage != null && data.mapTexture != null)
             {
                 minimapImage.texture = data.mapTexture;
-                float ppm = minimapRadius / Mathf.Max(5f, minimapRange);
-                Vector2 size = data.WorldSize * ppm;
+                Vector2 size = data.WorldSize * scale;
                 minimapImage.rectTransform.sizeDelta = size;
                 Vector2 uv = data.WorldToUV(_soldier.transform.position);
                 minimapImage.rectTransform.anchoredPosition = new Vector2((0.5f - uv.x) * size.x, (0.5f - uv.y) * size.y);
@@ -1618,8 +1618,6 @@ namespace LR2.UI
 
             if (minimapIconTemplate == null || minimapIconRoot == null) return;
             int used = 0;
-            float scale = minimapRadius / Mathf.Max(5f, minimapRange);
-            Quaternion inv = Quaternion.Euler(0f, -yaw, 0f);
             foreach (var c in Combatant.All)
             {
                 if (c == null || c == _player || !c.IsAlive) continue;
@@ -1632,14 +1630,14 @@ namespace LR2.UI
                 bool visible = friendly || (drone && dist < 15f);
                 if (!visible) continue;
                 Vector3 local = inv * offset;
-                Vector2 p = new Vector2(local.x, local.z) * scale;
-                if (p.magnitude > minimapRadius - 6f) p = p.normalized * (minimapRadius - 6f);
+                float px = drone ? 9f : 13f;
+                Vector2 p = PinToRim(new Vector2(local.x, local.z) * scale, px, out _);
                 var icon = GetIcon(used++);
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = p;
-                icon.rectTransform.localScale = Vector3.one; // pooled: a crate or station icon may have left its scale
-                ResetIconShape(icon);                         // pooled: a mark may have left a diamond
-                icon.color = drone ? TeamUtil.DroneColor : TeamUtil.ColorFor(_player, c);
+                // B331 stage 3: a team mate is an arrow turned to where they face; a drone stays a dot
+                if (drone) SetGlyph(icon, MinimapGlyphs.Glyph.Dot, px, 0f, TeamUtil.DroneColor);
+                else SetGlyph(icon, MinimapGlyphs.Glyph.MateArrow, px, MapFacing(c.transform.eulerAngles.y), TeamUtil.ColorFor(_player, c));
             }
             used = DrawMinimapDetectionMarks(used, scale, inv);
             for (int ac = 0; ac < AmmoCrate.All.Count; ac++)
@@ -1648,20 +1646,16 @@ namespace LR2.UI
                 if (crate == null || !crate.gameObject.activeInHierarchy) continue;
                 Vector3 aOff = crate.transform.position - _soldier.transform.position;
                 Vector3 aLoc = inv * aOff;
-                Vector2 ap = new Vector2(aLoc.x, aLoc.z) * scale;
                 bool grenadeStation = crate.IsGrenadeStation;
-                if (ap.magnitude > minimapRadius - 7f)
-                {
-                    // B331: the one grenade station is always on the map, pinned to the rim when out of range.
-                    if (!grenadeStation) continue;
-                    ap = ap.normalized * (minimapRadius - 7f);
-                }
+                float apx = grenadeStation ? 17f : 13f;
+                Vector2 ap = PinToRim(new Vector2(aLoc.x, aLoc.z) * scale, apx, out bool apPinned);
+                // B331: the one grenade station is always on the map, pinned to the rim when out of range.
+                if (apPinned && !grenadeStation) continue;
                 var icon = GetIcon(used++);
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = ap;
-                icon.rectTransform.localScale = Vector3.one * (grenadeStation ? 1.15f : 0.85f);
-                ResetIconShape(icon);
-                icon.color = !crate.IsReady ? StationCoolingColor : grenadeStation ? GrenadeStationColor : Accent;
+                SetGlyph(icon, grenadeStation ? MinimapGlyphs.Glyph.Grenade : MinimapGlyphs.Glyph.Crate, apx, 0f,
+                    !crate.IsReady ? StationCoolingColor : grenadeStation ? GrenadeStationColor : Accent);
             }
             for (int i = used; i < _iconPool.Count; i++) _iconPool[i].gameObject.SetActive(false);
 
@@ -1672,8 +1666,7 @@ namespace LR2.UI
                 {
                     Vector3 fOff = flag.ActiveFlagPosition - _soldier.transform.position;
                     Vector3 fLoc = inv * fOff;
-                    Vector2 fp = new Vector2(fLoc.x, fLoc.z) * scale;
-                    if (fp.magnitude > minimapRadius - 8f) fp = fp.normalized * (minimapRadius - 8f);
+                    Vector2 fp = PinToRim(new Vector2(fLoc.x, fLoc.z) * scale, 18f * 1.18f, out _);
                     _flagMinimapIcon.gameObject.SetActive(true);
                     _flagMinimapIcon.rectTransform.anchoredPosition = fp;
                     float pulse = 1f + 0.18f * Mathf.Sin(Time.unscaledTime * 5f);
@@ -1887,8 +1880,7 @@ namespace LR2.UI
             {
                 _flagMinimapIcon = Instantiate(minimapIconTemplate, minimapIconRoot);
                 _flagMinimapIcon.name = "MinimapFlagIcon";
-                _flagMinimapIcon.rectTransform.sizeDelta = new Vector2(13f, 13f);
-                _flagMinimapIcon.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                SetGlyph(_flagMinimapIcon, MinimapGlyphs.Glyph.Flag, 18f, 0f, Accent); // B331 stage 3: a flag, not a diamond (diamonds are enemy news)
                 _flagMinimapIcon.gameObject.SetActive(false);
             }
         }

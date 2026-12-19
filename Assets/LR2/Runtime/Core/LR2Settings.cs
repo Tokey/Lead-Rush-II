@@ -111,6 +111,38 @@ namespace LR2.Core
                 SetB("v5.MinimapBottom", value);
             }
         }
+        private static bool? _cachedMinimapNorthUp;
+        private static int? _cachedMinimapZoom;
+
+        /// <summary>
+        /// B331 stage 3: the minimap keeps north up (on) or turns with the player (off, the default). A scripted run
+        /// always starts from the default and never writes the player's choice, so a check or a bench picture cannot
+        /// depend on what the player picked.
+        /// </summary>
+        public static bool MinimapNorthUp
+        {
+            get => _cachedMinimapNorthUp ??= !LR2RunFlags.IsAutomatedRun && GetB("v19.MinimapNorthUp", false);
+            set
+            {
+                _cachedMinimapNorthUp = value;
+                if (LR2RunFlags.IsAutomatedRun) Notify(); else SetB("v19.MinimapNorthUp", value);
+            }
+        }
+
+        /// <summary>B331 stage 3: minimap range, 0 close (30 m), 1 normal (40 m, the default), 2 wide (55 m).</summary>
+        public static int MinimapZoom
+        {
+            get => _cachedMinimapZoom ??= LR2RunFlags.IsAutomatedRun ? 1 : Mathf.Clamp(GetI("v19.MinimapZoom", 1), 0, 2);
+            set
+            {
+                int v = Mathf.Clamp(value, 0, 2);
+                _cachedMinimapZoom = v;
+                if (LR2RunFlags.IsAutomatedRun) Notify(); else SetI("v19.MinimapZoom", v);
+            }
+        }
+
+        /// <summary>Metres from the player to the minimap rim at the chosen zoom.</summary>
+        public static float MinimapRangeMeters => MinimapZoom == 0 ? 30f : MinimapZoom == 2 ? 55f : 40f;
         public static bool RayTracing { get => GetB("RayTracing", false); set => SetB("RayTracing", value); }
         public static bool HitmarkerSound { get => GetB("HitmarkerSound", true); set => SetB("HitmarkerSound", value); }
         /// <summary>Hitmarker visual design: 0 Sleek Vector (default), 1 Minimal Tactical, 2 Classic Bold.</summary>
@@ -232,10 +264,13 @@ namespace LR2.Core
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v18.LensStreak", "v15.UpscalerQuality", "v15.RtQuality",
-                         "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper" })
+                         "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper",
+                         "v5.MinimapBottom", "v19.MinimapNorthUp", "v19.MinimapZoom" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;
+            _cachedMinimapNorthUp = null;
+            _cachedMinimapZoom = null;
             _botDebugHudCliOverride = -1;
             Notify();
         }
@@ -262,6 +297,8 @@ namespace LR2.Core
             _botDebugHudCliOverride = -1;
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;
+            _cachedMinimapNorthUp = null;
+            _cachedMinimapZoom = null;
         }
     }
 }

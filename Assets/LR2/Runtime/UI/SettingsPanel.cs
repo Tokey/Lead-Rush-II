@@ -27,6 +27,9 @@ namespace LR2.UI
         public Toggle motionBlur;
         public Toggle filmGrain;
         public Toggle minimapBottom;   // B96
+        public Toggle minimapNorthUp;  // B331 stage 3
+        public Button minimapZoomPrev, minimapZoomNext;
+        public TMP_Text minimapZoomValue;
         public Slider hudMotion;       // B243
         public Slider lookStrength;    // B238
         public Toggle flagVisuals;     // B244
@@ -142,6 +145,7 @@ namespace LR2.UI
         private static readonly int[] PaperSteps = { 0, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 350, 400 };
         private static readonly string[] ColorBlindLabels = { "STANDARD", "COLOR-BLIND SAFE" };
         private static readonly string[] HitmarkerStyleLabels = { "SLEEK VECTOR", "MINIMAL TACTICAL", "CLASSIC BOLD" };
+        private static readonly string[] MinimapZoomLabels = { "CLOSE 30 M", "NORMAL 40 M", "WIDE 55 M" };
         private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
         private static readonly string[] BotDebugHudLabels = { "OFF", "FOLLOWED BOT", "ALL BOTS" };
         private static readonly string[] LlmModeLabels = { "OFF (RULES)", "COMMANDER (MACRO)", "TACTICAL MICRO", "AVATAR PILOT" };
@@ -197,6 +201,7 @@ namespace LR2.UI
             if (motionBlur != null) motionBlur.isOn = LR2Settings.MotionBlur;
             if (filmGrain != null) filmGrain.isOn = LR2Settings.FilmGrain;
             if (minimapBottom != null) minimapBottom.isOn = LR2Settings.MinimapBottom;
+            if (minimapNorthUp != null) minimapNorthUp.isOn = LR2Settings.MinimapNorthUp;
             if (flagVisuals != null) flagVisuals.isOn = LR2Settings.FlagVisuals;
             if (weaponEffects != null) weaponEffects.isOn = PlayerPrefs.GetInt(LR2WeaponFxSettings.PrefKey, 1) != 0;
             if (hitmarkerSound != null) hitmarkerSound.isOn = LR2Settings.HitmarkerSound;
@@ -299,6 +304,7 @@ namespace LR2.UI
             Hook(motionBlur, v => LR2Settings.MotionBlur = v);
             Hook(filmGrain, v => LR2Settings.FilmGrain = v);
             Hook(minimapBottom, v => LR2Settings.MinimapBottom = v);
+            Hook(minimapNorthUp, v => LR2Settings.MinimapNorthUp = v);
             Hook(flagVisuals, v => LR2Settings.FlagVisuals = v);
             Hook(weaponEffects, v => { LR2WeaponFxSettings.SetEnabled(v); LR2Settings.Save(); });
             Hook(hitmarkerSound, v => LR2Settings.HitmarkerSound = v);
@@ -343,6 +349,7 @@ namespace LR2.UI
                 () => ColorBlindLabels.Length, i => LR2Settings.ColorBlindMode = i);
             HookStep(hitmarkerStylePrev, hitmarkerStyleNext, () => Mathf.Clamp(LR2Settings.HitmarkerStyle, 0, HitmarkerStyleLabels.Length - 1),
                 () => HitmarkerStyleLabels.Length, i => LR2Settings.HitmarkerStyle = i);
+            HookStep(minimapZoomPrev, minimapZoomNext, () => LR2Settings.MinimapZoom, () => MinimapZoomLabels.Length, i => LR2Settings.MinimapZoom = i);
             HookStep(botDifficultyPrev, botDifficultyNext, () => Mathf.Clamp(LR2Settings.BotDifficulty, 0, DifficultyLabels.Length - 1),
                 () => DifficultyLabels.Length, i => LR2Settings.BotDifficulty = i);
             HookStep(botTeamModePrev, botTeamModeNext, () => Mathf.Clamp(LR2Settings.BotTeamMode, 0, LR2Session.BotTeamModeLabels.Length - 1),
@@ -521,6 +528,8 @@ namespace LR2.UI
                 colorBlindValue.text = ColorBlindLabels[Mathf.Clamp(LR2Settings.ColorBlindMode, 0, ColorBlindLabels.Length - 1)];
             if (hitmarkerStyleValue != null)
                 hitmarkerStyleValue.text = HitmarkerStyleLabels[Mathf.Clamp(LR2Settings.HitmarkerStyle, 0, HitmarkerStyleLabels.Length - 1)];
+            if (minimapZoomValue != null)
+                minimapZoomValue.text = MinimapZoomLabels[LR2Settings.MinimapZoom];
             if (botDifficultyValue != null)
                 botDifficultyValue.text = DifficultyLabels[Mathf.Clamp(LR2Settings.BotDifficulty, 0, DifficultyLabels.Length - 1)];
             if (botTeamModeValue != null)
