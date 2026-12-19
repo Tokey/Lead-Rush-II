@@ -134,7 +134,7 @@ namespace LR2.Net
                 }
                 // -lr2NetStudy rounds[,seconds[,order]]: the Turing test; this PC's player is the proctor, who joins is a playtester
                 string study = LR2RunFlags.Text("-lr2NetStudy", null);
-                if (!string.IsNullOrEmpty(study) && !study.StartsWith("-"))
+                if (LR2Edition.Research && !string.IsNullOrEmpty(study) && !study.StartsWith("-"))
                 {
                     string[] parts = study.Split(',');
                     L.turing = true; L.blind = true;
@@ -210,9 +210,12 @@ namespace LR2.Net
             yield return Shot("3_network");
             NetConsole.Instance.ShowPage(2);
             yield return Shot("4_conditions");
-            s.Lobby.turing = true; s.StudyDefaultRoles(); s.Lobby.mode = 0; s.MarkLobby();
-            NetConsole.Instance.ShowPage(3);
-            yield return Shot("5_turing");
+            if (LR2Edition.Research)
+            {
+                s.Lobby.turing = true; s.StudyDefaultRoles(); s.Lobby.mode = 0; s.MarkLobby();
+                NetConsole.Instance.ShowPage(3);
+                yield return Shot("5_turing");
+            }
             s.Lobby.turing = false; s.Lobby.mode = 1;
             foreach (var p in s.Lobby.players) p.role = NetRoles.Player;
             s.Lobby.settings.Apply("showNetGraph=true");

@@ -325,7 +325,8 @@ namespace LR2.Net
             if (Btn("LOBBY", 170f, _tab == Tab.Lobby)) _tab = Tab.Lobby;
             if (Btn("NETWORK SETTINGS", 250f, _tab == Tab.Network)) _tab = Tab.Network;
             if (Btn("CONDITIONS", 190f, _tab == Tab.Conditions)) _tab = Tab.Conditions;
-            if (Btn(L.turing ? "TURING TEST  ON" : "TURING TEST", 220f, _tab == Tab.Turing)) _tab = Tab.Turing;
+            if (LR2Edition.Research && Btn(L.turing ? "TURING TEST  ON" : "TURING TEST", 220f, _tab == Tab.Turing)) _tab = Tab.Turing;
+            if (!LR2Edition.Research && _tab == Tab.Turing) _tab = Tab.Lobby;
             GUILayout.FlexibleSpace();
             GUILayout.Label(L.serverName + "   port " + s.Port + (s.Role == NetRole.Host ? "   you are the host" : host ? "   you run this lobby" : ""), _dim, GUILayout.Height(40f));
             GUILayout.EndHorizontal();

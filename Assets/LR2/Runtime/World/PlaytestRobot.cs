@@ -49,7 +49,7 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!Requested || FindAnyObjectByType<PlaytestRobot>() != null) return;
+            if (!LR2Edition.Research || !Requested || FindAnyObjectByType<PlaytestRobot>() != null) return;
             var go = new GameObject("[LR2 PlaytestRobot]");
             DontDestroyOnLoad(go);
             go.AddComponent<PlaytestRobot>();

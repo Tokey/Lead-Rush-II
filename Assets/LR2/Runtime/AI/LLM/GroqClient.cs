@@ -5,6 +5,45 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
+#if LR2_PUBLIC
+namespace LR2.AI.LLM
+{
+    /// <summary>Public build (LR2_PUBLIC, see LR2Edition): no LLM bots, so no client for an outside service at all. The same
+    /// surface as the research build's Groq client, always without a key; Chat answers at once with an error.</summary>
+    public static class GroqClient
+    {
+        public sealed class Result
+        {
+            public bool ok;
+            public long status;
+            public string model;
+            public string content;
+            public string error;
+            public float seconds;
+            public int promptTokens, completionTokens;
+            public float retryAfter;
+            public string remainingRequests, remainingTokens;
+            public bool modelRejected;
+        }
+        public static int Requests => 0;
+        public static int Failures => 0;
+        public static int RateLimited => 0;
+        public static string KeySource => "none (public build)";
+        public static bool Busy => false;
+        public static bool HasKey => false;
+        public static string DefaultKeyPath => "";
+        public static string LoadKey() => null;
+        public static void ReloadKey() { }
+        public static bool CanSendNow => false;
+        public static IEnumerator Chat(string model, string system, string user, int maxTokens, float temperature, bool jsonMode,
+                                       Action<Result> done)
+        {
+            done?.Invoke(new Result { model = model, error = "LLM bots are not part of the public build" });
+            yield break;
+        }
+    }
+}
+#else
 namespace LR2.AI.LLM
 {
     /// <summary>
@@ -232,3 +271,4 @@ namespace LR2.AI.LLM
 #pragma warning restore 0649
     }
 }
+#endif

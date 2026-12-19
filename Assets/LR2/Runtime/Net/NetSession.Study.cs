@@ -78,7 +78,7 @@ namespace LR2.Net
                 L.timeLimitSeconds = Mathf.Clamp(t.timeLimitSeconds, 30f, 7200f);
                 L.respawnDelay = Mathf.Clamp(t.respawnDelay, 0f, 30f);
                 L.countdownSeconds = Mathf.Clamp(t.countdownSeconds, 0f, 30f);
-                L.turing = t.turing;
+                L.turing = t.turing && LR2Edition.Research;
                 L.rounds = Mathf.Clamp(t.rounds, 1, 40);
                 L.roundSeconds = Mathf.Clamp(t.roundSeconds, 10f, 3600f);
                 L.order = t.order;

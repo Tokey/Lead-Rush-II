@@ -281,8 +281,23 @@ namespace LR2.UI
                     : "HDR NEEDS A DISPLAY THAT WINDOWS RUNS IN HDR (Windows settings, System, Display, Use HDR).";
         }
 
+        /// <summary>Public build (LR2Edition): the LLM rows of the Gameplay tab are hidden and the right column says what is left.</summary>
+        private void HideLlmRows()
+        {
+            if (LR2Edition.Research || llmModeValue == null) return;
+            string[] names = { "LlmRight", "LlmKeyStatus", "Label_LLM CONTROL MODE", "Slot_LLM CONTROL MODE", "Label_LLM TEAMS", "Slot_LLM TEAMS",
+                               "Label_DECISION CADENCE", "Slot_DECISION CADENCE" };
+            foreach (var t in GetComponentsInChildren<Transform>(true))
+            {
+                if (System.Array.IndexOf(names, t.name) >= 0) t.gameObject.SetActive(false);
+                else if (t.name == "PlayRight" && t.TryGetComponent<TMP_Text>(out var h)) h.text = "MATCH OPTIONS";
+                else if (t.name == "MatchHint" && t.TryGetComponent<TMP_Text>(out var m)) m.text = "Match mode, map, bot tiers, score & time limits live in SKIRMISH.";
+            }
+        }
+
         private void UpdateLlmKeyNote()
         {
+            if (!LR2Edition.Research) return;
             if (llmKeyStatus == null) return;
             llmKeyStatus.text = LR2.AI.LLM.GroqClient.HasKey
                 ? "GROQ API: KEY READY (" + LR2.AI.LLM.GroqClient.KeySource + ")"
@@ -363,12 +378,16 @@ namespace LR2.UI
                 () => LR2Session.BotTeamModeLabels.Length, i => LR2Settings.BotTeamMode = i);
             HookStep(botDebugHudPrev, botDebugHudNext, () => Mathf.Clamp(LR2Settings.BotDebugHudMode, 0, BotDebugHudLabels.Length - 1),
                 () => BotDebugHudLabels.Length, i => LR2Settings.BotDebugHudMode = i);
+            HideLlmRows();
+            if (LR2Edition.Research)
+            {
             HookStep(llmModePrev, llmModeNext, () => Mathf.Clamp(LR2Settings.LlmMode, 0, LlmModeLabels.Length - 1),
                 () => LlmModeLabels.Length, i => LR2Settings.LlmMode = i);
             HookStep(llmTeamsPrev, llmTeamsNext, () => Mathf.Clamp(LR2Settings.LlmTeams, 0, LlmTeamLabels.Length - 1),
                 () => LlmTeamLabels.Length, i => LR2Settings.LlmTeams = i);
             HookStep(llmIntervalPrev, llmIntervalNext, () => Mathf.Clamp(LR2Settings.LlmIntervalIndex, 0, LlmIntervalLabels.Length - 1),
                 () => LlmIntervalLabels.Length, i => LR2Settings.LlmIntervalIndex = i);
+            }
             if (resetDefaultsButton != null) resetDefaultsButton.onClick.AddListener(ResetDefaults);
             if (resetBindingsButton != null) resetBindingsButton.onClick.AddListener(ResetKeybinds);
             if (tabButtons != null)

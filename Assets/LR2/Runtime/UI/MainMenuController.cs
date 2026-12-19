@@ -219,10 +219,13 @@ namespace LR2.UI
             _lobby.OnOptions = () => { _settingsReturn = _lobby.Group; SwitchLayer(settingsPanel, 1f); OnMenuShot?.Invoke(LR2.World.MenuCinematic.OptionsShot); };
             _lobby.OnRules = () => { _rulesFromLobby = true; OpenModeRules(SkirmishSetup.Mode); };
             _lobby.OnStart = mode => StartSkirmishMatch(mode, _lobby.IsSpectating);
-            _lobby.OnStartExperiment = cfg => ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
-            _lobby.OnStartTuringTest = cfg => TuringTestRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
-            _lobby.OnStartReplayViewer = info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play);
-            _lobby.OnStartSideBySide = cfg => ReplayStudio.StartSideBySide(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+            if (LR2.Core.LR2Edition.Research) // the public build has no experiments, Turing test or replay study
+            {
+                _lobby.OnStartExperiment = cfg => ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+                _lobby.OnStartTuringTest = cfg => TuringTestRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+                _lobby.OnStartReplayViewer = info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play);
+                _lobby.OnStartSideBySide = cfg => ReplayStudio.StartSideBySide(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+            }
             // B212 check: -lr2ReplayCheck <logs folder> opens WATCH MATCH on a logged match straight away (ReplayCheck.cs)
             LR2.World.ReplayCheck.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
             _lobby.OnModeChanged = mode => OnMenuShot?.Invoke((int)mode);
@@ -285,7 +288,7 @@ namespace LR2.UI
             var theme = Resources.Load<UITheme>("LR2/UITheme");
             Color accent = theme != null ? theme.accent : new Color(1f, 0.71f, 0.28f);
             float top = 252f;
-            top = Tile(duelButton, "play", "PLAY", "SKIRMISH  ·  EXPERIMENTS  ·  AI VS AI", 128f, top, accent, theme, true);
+            top = Tile(duelButton, "play", "PLAY", LR2.Core.LR2Edition.Research ? "SKIRMISH  ·  EXPERIMENTS  ·  AI VS AI" : "SKIRMISH  ·  AI VS AI SPECTATE", 128f, top, accent, theme, true);
             // B320: MULTIPLAYER. One of the mode buttons the lobby replaced becomes the tile.
             if (tdmButton != null && duelButton != null && tdmButton.transform.parent == duelButton.transform.parent)
             {

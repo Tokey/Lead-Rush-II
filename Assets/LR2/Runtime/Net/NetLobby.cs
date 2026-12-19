@@ -147,7 +147,7 @@ namespace LR2.Net
             version = r.I32(); serverName = r.String(); mapIndex = r.Byte(); mode = r.Byte(); scoreLimit = r.U16();
             timeLimitSeconds = r.F32(); respawnDelay = r.F32(); countdownSeconds = r.F32(); maxHumans = r.Byte();
             byte f = r.Byte();
-            inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0;
+            inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0 && LR2.Core.LR2Edition.Research; // the public build has no Turing test
             round = r.Byte(); rounds = r.Byte();
             roundSeconds = r.F32(); order = r.Byte(); orderText = r.String(); breakSeconds = r.F32();
             byte sf = r.Byte();

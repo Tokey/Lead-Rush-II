@@ -43,6 +43,7 @@ namespace LR2.AI.LLM
 
         public static LlmIntegrationMode Mode()
         {
+            if (!LR2Edition.Research) return LlmIntegrationMode.Off;     // public build: no LLM bots (LR2Edition)
             string raw = Arg("-lr2LlmMode");
             if (!string.IsNullOrWhiteSpace(raw))
             {
@@ -58,6 +59,7 @@ namespace LR2.AI.LLM
         public static List<TeamId> Teams()
         {
             var list = new List<TeamId>();
+            if (!LR2Edition.Research) return list;
             string raw = Arg("-lr2LlmTeams");
             if (string.IsNullOrWhiteSpace(raw))
             {
@@ -102,6 +104,7 @@ namespace LR2.AI.LLM
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
+            if (!LR2Edition.Research) return;     // public build: no LLM bots (LR2Edition)
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
             TryCreate();

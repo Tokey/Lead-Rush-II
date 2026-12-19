@@ -35,7 +35,7 @@ namespace LR2.World
         public static bool TryStartFromMenu(Func<TuringLogMatchInfo, bool> startViewer)
         {
             string dir = Arg("-lr2ReplayCheck");
-            if (string.IsNullOrEmpty(dir) || _started || startViewer == null) return false;
+            if (!LR2.Core.LR2Edition.Research || string.IsNullOrEmpty(dir) || _started || startViewer == null) return false;
             _started = true;
             var logs = TuringTestRunner.ScanAvailableLogs(dir);
             TuringLogMatchInfo pick = null;

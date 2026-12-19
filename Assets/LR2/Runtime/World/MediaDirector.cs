@@ -34,6 +34,7 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
+            if (!LR2Edition.Research) return; // the aim bench and media shoots are research tools
             var args = Environment.GetCommandLineArgs();
             string mode = Array.IndexOf(args, "-lr2AimBench") >= 0 ? "bench"
                         : Array.IndexOf(args, "-lr2MenuMedia") >= 0 ? "menu"

@@ -85,6 +85,10 @@ namespace LR2.UI
         };
         private static readonly string[] DiffIcons = { "rank1", "rank2", "rank3", "rank4", "rank5", "adaptive" };
         private static readonly string[] ArchIcons = { "player", "robot", "brain" };
+        // public build (LR2Edition): no research text, tabs or LLM rows
+        private const string LobbySubtitle = LR2Edition.Research
+            ? "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY"
+            : "SKIRMISH CUSTOM MATCHES  ·  BOTS, TEAMS, MAPS & AI VS AI SPECTATING";
         private static readonly string[] LlmShortNames = { "OFF", "COMMANDER", "MICRO", "PILOT" };
         private static readonly string[] ModeIcons = { "tdm", "ffa", "ctf", "duel", "drone" };
         private static readonly string[] PresetIcons = { "duel", "teams2", "teams3", "teams4", "ffa", "drone" };
@@ -120,15 +124,16 @@ namespace LR2.UI
             _lobbyTitle = Label(root, "COMBAT LOBBY", 48, Text, true);
             _lobbyTitle.overflowMode = TextOverflowModes.Overflow;
             Anchor(_lobbyTitle.rectTransform, 0.135f, 0.89f, 0.38f, 0.965f);
-            _lobbySubtitle = Label(root, "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY", 16, Dim);
+            _lobbySubtitle = Label(root, LobbySubtitle, 16, Dim);
             Anchor(_lobbySubtitle.rectTransform, 0.136f, 0.854f, 0.865f, 0.888f);
 
             _skirmishTabBtn = IconBtn(root, "tdm", "SKIRMISH", 18, () => SwitchSection(0), ButtonBg, Accent);
-            Anchor((RectTransform)_skirmishTabBtn.transform, 0.39f, 0.892f, 0.545f, 0.962f);
+            Anchor((RectTransform)_skirmishTabBtn.transform, 0.39f, 0.892f, LR2Edition.Research ? 0.545f : 0.625f, 0.962f);
             _spectateTabBtn = IconBtn(root, "spectate", "SPECTATE", 18, () => SwitchSection(1), ButtonBg, Accent);
-            Anchor((RectTransform)_spectateTabBtn.transform, 0.55f, 0.892f, 0.705f, 0.962f);
+            Anchor((RectTransform)_spectateTabBtn.transform, LR2Edition.Research ? 0.55f : 0.63f, 0.892f, LR2Edition.Research ? 0.705f : 0.865f, 0.962f); // public: two tabs fill the bar
             _experimentsTabBtn = IconBtn(root, "flask", "EXPERIMENTS", 18, () => SwitchSection(2), ButtonBg, Accent);
             Anchor((RectTransform)_experimentsTabBtn.transform, 0.71f, 0.892f, 0.865f, 0.962f);
+            _experimentsTabBtn.gameObject.SetActive(LR2Edition.Research);
 
             _skirmishRoot = Rect(root, "SkirmishTab");
             var sr = _skirmishRoot.rectTransform();
@@ -178,24 +183,35 @@ namespace LR2.UI
             _summary.alignment = TextAlignmentOptions.MidlineRight;
             Anchor(_summary.rectTransform, 0.255f, 0.035f, 0.655f, 0.1f);
 
-            _experimentsView = ExperimentsTabView.Create(root);
-            _experimentsView.OnBack = () => OnBack?.Invoke();
-            _experimentsView.OnStartExperiment = cfg => OnStartExperiment?.Invoke(cfg);
-            _experimentsView.OnModeChanged = m => OnModeChanged?.Invoke(m);
+            if (LR2Edition.Research)
+            {
+                _experimentsView = ExperimentsTabView.Create(root);
+                _experimentsView.OnBack = () => OnBack?.Invoke();
+                _experimentsView.OnStartExperiment = cfg => OnStartExperiment?.Invoke(cfg);
+                _experimentsView.OnModeChanged = m => OnModeChanged?.Invoke(m);
+            }
 
             _spectateSubBar = Rect(root, "SpectateSubBar");
-            Anchor(_spectateSubBar.rectTransform(), 0.555f, 0.850f, 0.865f, 0.888f);
+            Anchor(_spectateSubBar.rectTransform(), LR2Edition.Research ? 0.555f : 0.63f, 0.850f, 0.865f, 0.888f);
             _liveSpectateSubBtn = IconBtn(_spectateSubBar.transform, "spectate", "LIVE SPECTATE", 15, () => SwitchSpectateSubMode(false), ButtonBg, Accent);
             Anchor((RectTransform)_liveSpectateSubBtn.transform, 0f, 0f, 0.488f, 1f);
             _turingSubBtn = IconBtn(_spectateSubBar.transform, "brain", "TURING TEST", 15, () => SwitchSpectateSubMode(true), ButtonBg, Accent);
             Anchor((RectTransform)_turingSubBtn.transform, 0.512f, 0f, 1f, 1f);
 
-            _turingView = TuringTestTabView.Create(root);
-            _turingView.OnBack = () => OnBack?.Invoke();
-            _turingView.OnStartTuringTest = cfg => OnStartTuringTest?.Invoke(cfg);
-            _turingView.OnStartReplayViewer = info => OnStartReplayViewer?.Invoke(info);
-            _turingView.OnStartSideBySide = cfg => OnStartSideBySide?.Invoke(cfg);
-            _turingView.gameObject.SetActive(false);
+            if (LR2Edition.Research)
+            {
+                _turingView = TuringTestTabView.Create(root);
+                _turingView.OnBack = () => OnBack?.Invoke();
+                _turingView.OnStartTuringTest = cfg => OnStartTuringTest?.Invoke(cfg);
+                _turingView.OnStartReplayViewer = info => OnStartReplayViewer?.Invoke(info);
+                _turingView.OnStartSideBySide = cfg => OnStartSideBySide?.Invoke(cfg);
+                _turingView.gameObject.SetActive(false);
+            }
+            else
+            {
+                _turingSubBtn.gameObject.SetActive(false);
+                Anchor((RectTransform)_liveSpectateSubBtn.transform, 0f, 0f, 1f, 1f);
+            }
             _spectateSubBar.SetActive(false);
 
             SwitchSection(0);
@@ -212,14 +228,14 @@ namespace LR2.UI
 
         public void SwitchSpectateSubMode(bool turingTest)
         {
-            _spectateTuringMode = turingTest;
+            _spectateTuringMode = turingTest && LR2Edition.Research;
             SwitchSection(1);
         }
 
         internal void SwitchSection(int section)
         {
             bool wasSpectating = _activeSection == 1 && !_spectateTuringMode;
-            _activeSection = Mathf.Clamp(section, 0, 2);
+            _activeSection = Mathf.Clamp(section, 0, LR2Edition.Research ? 2 : 1);
             bool spectatingSection = _activeSection == 1;
             bool liveSpectating = spectatingSection && !_spectateTuringMode;
             bool turingMode = spectatingSection && _spectateTuringMode;
@@ -253,7 +269,7 @@ namespace LR2.UI
             else
             {
                 _lobbyTitle.text = "COMBAT LOBBY";
-                _lobbySubtitle.text = "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY";
+                _lobbySubtitle.text = LobbySubtitle;
                 _matchHeader.text = "MATCH";
                 _startLabel.text = "START";
             }
@@ -495,8 +511,9 @@ namespace LR2.UI
             // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, the sidearm included
             Row(() => "gun", () => "YOUR MUZZLE", () => LR2Session.MuzzleNames[LR2Session.SelectedMuzzle],
                 d => { LR2Session.SelectedMuzzle = (LR2Session.SelectedMuzzle + d + LR2Session.MuzzleNames.Length) % LR2Session.MuzzleNames.Length; Rebuild(); });
-            Row(() => "brain", () => "LLM BOT MODE", () => LlmShortNames[Mathf.Clamp(LR2Settings.LlmMode, 0, LlmShortNames.Length - 1)],
-                d => { LR2Settings.LlmMode = (LR2Settings.LlmMode + d + LlmShortNames.Length) % LlmShortNames.Length; Rebuild(); });
+            if (LR2Edition.Research)
+                Row(() => "brain", () => "LLM BOT MODE", () => LlmShortNames[Mathf.Clamp(LR2Settings.LlmMode, 0, LlmShortNames.Length - 1)],
+                    d => { LR2Settings.LlmMode = (LR2Settings.LlmMode + d + LlmShortNames.Length) % LlmShortNames.Length; Rebuild(); });
 
             var opt = IconBtn(pr, "gear", "OPTIONS", 21, () => OnOptions?.Invoke(), ButtonBg, Text);
             Anchor((RectTransform)opt.transform, 0.045f, 0.012f, 0.49f, 0.088f);

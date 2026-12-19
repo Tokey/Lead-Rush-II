@@ -16,16 +16,19 @@ namespace LR2.Game
         public int difficulty = 1;
         public TeamId team = TeamId.Bravo;
 
-        public int TopTypeIndex => (archetype == BotArchetype.HumanLike || archetype == BotArchetype.HumanFitted)
+        // public build (LR2Edition): no LLM bots, so a saved or received LLM bot plays as a human-like bot
+        public int TopTypeIndex => (archetype == BotArchetype.HumanLike || archetype == BotArchetype.HumanFitted
+                                    || !LR2.Core.LR2Edition.Research && archetype == BotArchetype.LlmEnhanced)
             ? 0 : (archetype == BotArchetype.DumbRobotic ? 1 : 2);
 
         public BotArchetype ResolvedArchetype => TopTypeIndex == 0
             ? (humanSubtype == HumanBotSubtype.Research ? BotArchetype.HumanLike : BotArchetype.HumanFitted)
-            : archetype;
+            : !LR2.Core.LR2Edition.Research && archetype == BotArchetype.LlmEnhanced ? BotArchetype.HumanFitted : archetype;
 
         public void SetTopType(int topIndex)
         {
-            int ti = ((topIndex % 3) + 3) % 3;
+            int n = SkirmishSetup.ArchetypeNames.Length;     // 2 in the public build: no LLM
+            int ti = ((topIndex % n) + n) % n;
             if (ti == 0) archetype = humanSubtype == HumanBotSubtype.Research ? BotArchetype.HumanLike : BotArchetype.HumanFitted;
             else if (ti == 1) archetype = BotArchetype.DumbRobotic;
             else archetype = BotArchetype.LlmEnhanced;
@@ -40,8 +43,10 @@ namespace LR2.Game
     {
         public const int MaxBots = 20;
         public static readonly string[] DifficultyNames = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
-        public static readonly string[] ArchetypeNames = { "HUMAN", "DUMB", "LLM" };
-        public static readonly string[] HumanSubtypeNames = { "RESEARCH", "TOKEY FIT", "PRO STYLE" };
+        public static readonly string[] ArchetypeNames = LR2.Core.LR2Edition.Research
+            ? new[] { "HUMAN", "DUMB", "LLM" } : new[] { "HUMAN", "DUMB" };
+        public static readonly string[] HumanSubtypeNames = LR2.Core.LR2Edition.Research
+            ? new[] { "RESEARCH", "TOKEY FIT", "PRO STYLE" } : new[] { "CLASSIC", "TOKEY FIT", "PRO STYLE" };
         public static readonly TeamId[] TeamChoices = { TeamId.None, TeamId.Alpha, TeamId.Bravo, TeamId.Charlie, TeamId.Delta };
         public static readonly GameModeType[] Modes =
             { GameModeType.TeamDeathmatch, GameModeType.FreeForAll, GameModeType.CaptureTheFlag, GameModeType.Duel, GameModeType.AimLab };

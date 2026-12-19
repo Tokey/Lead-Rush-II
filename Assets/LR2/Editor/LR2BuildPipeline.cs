@@ -204,7 +204,28 @@ namespace LR2.EditorTools
         }
 
         /// <summary>Builds the Windows 64-bit standalone executable into the configured build location.</summary>
-        public static bool BuildWindowsPlayer()
+        public static bool BuildWindowsPlayer() => BuildWindowsPlayer(false);
+
+        /// <summary>
+        /// 12-19: the public edition, "another non-research version (still log stuff) but remove the research stuff from there
+        /// and also remove llm bots from there". Same scenes and content; the player scripts compile with LR2_PUBLIC
+        /// (LR2Edition.Research == false), which hides the Experiments and Turing tabs, the LLM bot type and LLM settings,
+        /// stubs the LLM web client and turns off the research benches. Match logs, latency, hitch and network logs stay.
+        /// Default output: H:/Unity Projects/Builds/Lead Rush II Public/. No Turing study recordings are copied.
+        /// </summary>
+        public static bool BuildWindowsPublic() => BuildWindowsPlayer(true);
+
+        /// <summary>Batch entry for <see cref="BuildWindowsPublic"/>; -lr2BuildOut works as for the research build.</summary>
+        public static void BuildWindowsPublicBatch()
+        {
+            bool ok = BuildWindowsPublic();
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        [MenuItem("LR2/Build/Windows player (public, no research or LLM)")]
+        private static void BuildWindowsPublicMenu() => BuildWindowsPublic();
+
+        private static bool BuildWindowsPlayer(bool publicEdition)
         {
             ConfigureBuildIdentity();
             LR2BootScene.Ensure();   // B319: the boot scene first
@@ -225,7 +246,7 @@ namespace LR2.EditorTools
             // The build gets the values written in the scripts, not the ones Unity kept from an older import of a prefab.
             LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;
-            string outExe = "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
+            string outExe = publicEdition ? "H:/Unity Projects/Builds/Lead Rush II Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
             // -lr2BuildOut "<folder>/Lead Rush II.exe" (12-10): build straight into the developer's play folder or a bench copy.
             // Unity only replaces the exe and the *_Data folder, so the Data/ (logs, profiles) next to the exe is kept.
             var cli = Environment.GetCommandLineArgs();
@@ -241,8 +262,11 @@ namespace LR2.EditorTools
                 locationPathName = outExe,
                 target = BuildTarget.StandaloneWindows64,
                 // -lr2BuildDev (B236): a development build, only for the profiler (LR2ProfileReport). Never for play or benches.
-                options = Array.IndexOf(cli, "-lr2BuildDev") >= 0 ? BuildOptions.Development : BuildOptions.None
+                options = Array.IndexOf(cli, "-lr2BuildDev") >= 0 ? BuildOptions.Development : BuildOptions.None,
+                // the define only reaches this build's player scripts; the editor and saved settings are untouched
+                extraScriptingDefines = publicEdition ? new[] { "LR2_PUBLIC" } : null
             };
+            Debug.Log($"[LR2] Building the {(publicEdition ? "PUBLIC (no research, no LLM bots)" : "research")} edition -> {outExe}");
             LR2ShaderGuard.Begin();
             var report = BuildPipeline.BuildPlayer(opts);
             bool ok = report != null && report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
@@ -268,7 +292,7 @@ namespace LR2.EditorTools
                 // 12-11: recorded bots for the blind Turing study's "recorded bots" trials (bench runs of the current TOKEY
                 // FIT, staged in the gitignored <project>/Data/Logs/BotRecordings), so every trial can be a replay
                 string recSrc = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Data", "Logs", "BotRecordings");
-                if (Directory.Exists(recSrc))
+                if (!publicEdition && Directory.Exists(recSrc))
                 {
                     string recDst = Path.Combine(Path.GetDirectoryName(outExe) ?? ".", "Data", "Logs", "BotRecordings");
                     CopyDirectory(recSrc, recDst);
