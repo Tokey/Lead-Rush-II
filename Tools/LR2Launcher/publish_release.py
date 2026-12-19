@@ -7,7 +7,7 @@ update uploads and downloads only what changed.
 
   py -3 publish_release.py <public build folder> <version> --local <folder>     test release on disk (file:// URLs);
                                                                                run the launcher with LR2_LAUNCHER_MANIFEST=<folder>/lr2-manifest.json
-  py -3 publish_release.py <public build folder> <version> --publish [--notes "..."]
+  py -3 publish_release.py <public build folder> <version> --publish [--title "Alpha 1.1"] [--notes "..."]
                                                                                GitHub release "public-v<version>" on Tokey/Lead-Rush-II;
                                                                                token from GITHUB_TOKEN or the git credential helper
 
@@ -152,6 +152,7 @@ def main():
     g.add_argument("--local")
     g.add_argument("--publish", action="store_true")
     ap.add_argument("--notes", default="")
+    ap.add_argument("--title", default="", help='name players see, e.g. "Alpha 1.1" (default: the version)')
     a = ap.parse_args()
 
     root = os.path.abspath(a.build)
@@ -163,8 +164,9 @@ def main():
     tag = TAG_PREFIX + a.version
     token = None if a.local else gh_token()
     known = previous_manifest(a.local, token)
-    manifest = {"schema": SCHEMA, "minLauncher": MIN_LAUNCHER, "version": a.version, "edition": "public", "exe": "Lead Rush II.exe",
-                "notes": a.notes, "files": []}
+    title = a.title or a.version
+    manifest = {"schema": SCHEMA, "minLauncher": MIN_LAUNCHER, "version": title, "edition": "public", "exe": "Lead Rush II.exe",
+                "notes": "", "files": []}
     launcher_exe = None
     if not a.local:
         launcher_exe, manifest["launcher"] = launcher_info(tag)
@@ -215,7 +217,7 @@ def main():
                  "`Lead Rush II` folder next to itself, checks every file, and on later starts downloads only what changed.\n\n"
                  "The other files (`*.piece`, `lr2-manifest.json`) are the game in parts for the launcher; you do not need them by hand.")
         rel = api("POST", f"https://api.github.com/repos/{REPO}/releases", token,
-                  {"tag_name": tag, "target_commitish": "main", "name": f"Lead Rush II {a.version} (public)", "body": body,
+                  {"tag_name": tag, "target_commitish": "main", "name": f"Lead Rush II {title}", "body": body,
                    "draft": True, "prerelease": False})
     up = rel["upload_url"].split("{")[0]
 
