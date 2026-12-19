@@ -1408,7 +1408,16 @@ namespace LR2.World
             }
             Check(glassCount == 0 || glassRealistic == glassCount, "Glass.RealisticMaterialAndPanes",
                 $"panes={glassCount} realisticPanes={glassRealistic}");
-            Check(AmmoCrate.All.Count >= 2, "AmmoStations.MidMapPlaced", $"count={AmmoCrate.All.Count}");
+            int ammoKind = 0, grenadeKind = 0;
+            for (int ai = 0; ai < AmmoCrate.All.Count; ai++)
+            {
+                var crate = AmmoCrate.All[ai];
+                if (crate == null) continue;
+                if (crate.IsGrenadeStation) grenadeKind++; else ammoKind++;
+            }
+            Check(ammoKind >= 2, "AmmoStations.MidMapPlaced", $"ammoCrates={ammoKind}");
+            // B331: one separate grenade recharge station per play map.
+            Check(grenadeKind == 1, "AmmoStations.OneGrenadeStation", $"grenadeStations={grenadeKind}");
             var afx = FindAnyObjectByType<AtmosphereFX>();
             var fh = FindAnyObjectByType<FireHazard>();
             Check(afx != null && fh != null, "Atmosphere.FogAndFireHazardsPresent",

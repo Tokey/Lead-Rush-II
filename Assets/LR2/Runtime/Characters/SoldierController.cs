@@ -1303,6 +1303,18 @@ namespace LR2.Characters
             _grenadesLeft = grenadesPerLife; // B136
         }
 
+        /// <summary>B331 grenade station: top frags up to the cap of this life; returns how many were added.</summary>
+        public int TopUpGrenades()
+        {
+            if (IsDead || grenadesPerLife <= 0 || LR2.Game.MatchManager.IsAimLabActive) return 0;
+            int add = grenadesPerLife - _grenadesLeft;
+            if (add <= 0) return 0;
+            _grenadesLeft = grenadesPerLife;
+            return add;
+        }
+
+        public int GrenadesPerLife => grenadesPerLife;
+
         public int AddReserveAmmo(int rounds)
         {
             int accepted = 0;

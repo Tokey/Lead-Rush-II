@@ -97,6 +97,7 @@ namespace LR2.EditorTools
             MarkStatic(env);
             BuildNature();   // after MarkStatic: swaying plants must stay dynamic
 
+            PlacePendingGrenadeStation();   // B331: after decals and nature
             EliminateSceneClipping("LR2_Saltworks", _structures, _props, _nature, _spawns, _gameplay);
             SetupDestructibleProps(root);
 
@@ -2210,6 +2211,29 @@ namespace LR2.EditorTools
             c.transform.position = pos;
         }
 
+        /// <summary>
+        /// B331: the one grenade recharge station of a map. Placed a little off a flag anchor on a contested route, away
+        /// from both ammo crates and every spawn, at the floor height measured once (floor + 1 cm). Aim Lab gets none (no
+        /// grenades there). Only remembered here: <see cref="PlacePendingGrenadeStation"/> puts it in just before the
+        /// anti-clip step, after the decals and nature, so the station never changes where they land (a physics sync or an
+        /// extra collider here moved about 150 decals per map and the Saltworks trees in the first B331 build).
+        /// </summary>
+        private static Vector3? _pendingGrenadeStation;
+
+        private static void AddGrenadeStation(Vector3 pos) => _pendingGrenadeStation = pos;
+
+        private static void PlacePendingGrenadeStation()
+        {
+            if (_pendingGrenadeStation == null) return;
+            var pos = _pendingGrenadeStation.Value;
+            _pendingGrenadeStation = null;
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/LR2/Prefabs/Props/LR2_GrenadeStation.prefab");
+            if (prefab == null) { Debug.LogWarning("[LR2] B331: LR2_GrenadeStation.prefab missing; run the gameplay prefab step first."); return; }
+            var c = (GameObject)PrefabUtility.InstantiatePrefab(prefab, _gameplay);
+            c.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, 90f, 0f));
+            Debug.Log($"[LR2] B331 grenade station at {pos}");   // anti-clip next syncs physics and keeps props 1.7 m clear of it
+        }
+
         private static void AddPlayerClipBox(Vector2 playMin, Vector2 playMax, float height = 12f)
         {
             var clip = Child(_structures, "PlayerClip");
@@ -2321,6 +2345,8 @@ namespace LR2.EditorTools
                     c.transform.position = G(p);
                 }
             }
+            // B331: the grenade station in the Warehouse Bay, 2.5 m in from the floor anchor (0, -17)
+            AddGrenadeStation(new Vector3(0f, 0.11f, -14.5f));
 
             // Capture The Flag DM strategic zones (NavMesh plaza anchors) + harbour windblown mist & steam particles
             AddFlagAnchor(_gameplay, "Harbour Centre Plaza", G(new Vector3(0f, 0f, 8f)));

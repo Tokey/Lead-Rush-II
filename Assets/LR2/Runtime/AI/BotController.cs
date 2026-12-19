@@ -546,7 +546,9 @@ namespace LR2.AI
         private Vector3 _resupplyDestination;
         private float _nextCrateScanAt;
 
-        public bool NeedsResupply => Blackboard.armorBroken || Blackboard.lowAmmo;
+        public bool NeedsResupply => Blackboard.armorBroken || Blackboard.lowAmmo || Blackboard.noGrenades;
+        /// <summary>B331: does this bot still need what the given station hands out?</summary>
+        private bool NeedsStation(AmmoCrate c) => c != null && (c.IsGrenadeStation ? Blackboard.noGrenades : (Blackboard.armorBroken || Blackboard.lowAmmo));
         public AmmoCrate TargetResupplyCrate => _resupplyCrate;
 
         // movement
@@ -1020,7 +1022,7 @@ namespace LR2.AI
             if (_intent.goal == BotGoal.Resupply &&
                 (Blackboard.targetVisible || Blackboard.underFire || Blackboard.recentlyDamaged ||
                  _resupplyCrate == null || !_resupplyCrate.isActiveAndEnabled || !_resupplyCrate.IsReady ||
-                 (!Blackboard.armorBroken && !Blackboard.lowAmmo)))
+                 !NeedsStation(_resupplyCrate)))
             {
                 _resupplyCrate = null;
                 _nextThink = 0f;
@@ -1220,6 +1222,8 @@ namespace LR2.AI
             int lowAmmoCutoff = gun != null ? Mathf.Max(12, gun.MagazineSize) : 0;
             int maxCarry = gun != null && gun.Definition != null ? gun.MagazineSize + gun.Definition.startingReserve : 0;
             bb.lowAmmo = gun != null && gun.ReserveAmmo <= lowAmmoCutoff && (gun.AmmoInMagazine + gun.ReserveAmmo < maxCarry);
+            bb.noGrenades = Archetype != BotArchetype.DumbRobotic && Soldier.GrenadesPerLife > 0 && Soldier.GrenadesLeft <= 0
+                            && !LR2.Game.MatchManager.IsAimLabActive;
             bb.isReloading = gun != null && gun.IsReloading;
             bb.effectiveRange = gun != null && gun.Definition != null ? gun.Definition.effectiveRange : 30f;
             bb.lastDamageTime = health != null ? health.LastDamageTime : -999f;
@@ -3685,19 +3689,22 @@ namespace LR2.AI
         private void TryApplyDisengagedResupplyGoal(ref BotIntent intent, float now)
         {
             var bb = Blackboard;
-            if ((!bb.armorBroken && !bb.lowAmmo) || !IsDisengagedForResupply(bb, intent, Combatant))
+            if ((!bb.armorBroken && !bb.lowAmmo && !bb.noGrenades) || !IsDisengagedForResupply(bb, intent, Combatant))
             {
                 _resupplyCrate = null;
                 return;
             }
 
-            if (_resupplyCrate != null && (!_resupplyCrate.isActiveAndEnabled || !_resupplyCrate.IsReady))
+            if (_resupplyCrate != null && (!_resupplyCrate.isActiveAndEnabled || !_resupplyCrate.IsReady || !NeedsStation(_resupplyCrate)))
                 _resupplyCrate = null;
 
             if (_resupplyCrate == null && now >= _nextCrateScanAt)
             {
                 _nextCrateScanAt = now + 0.8f;
-                if (!TryPickReadyAmmoCrate(out _resupplyCrate, out _resupplyDestination))
+                // Ammo and armour first (B74b); the grenade station only when nothing else is needed (B331).
+                bool wantAmmo = bb.armorBroken || bb.lowAmmo;
+                if (!(wantAmmo && TryPickReadyAmmoCrate(AmmoCrate.Kind.Ammo, out _resupplyCrate, out _resupplyDestination))
+                    && !(bb.noGrenades && TryPickReadyAmmoCrate(AmmoCrate.Kind.Grenade, out _resupplyCrate, out _resupplyDestination)))
                     return;
             }
 
@@ -3712,7 +3719,7 @@ namespace LR2.AI
             intent.target = null;
         }
 
-        private bool TryPickReadyAmmoCrate(out AmmoCrate chosen, out Vector3 destination)
+        private bool TryPickReadyAmmoCrate(AmmoCrate.Kind kind, out AmmoCrate chosen, out Vector3 destination)
         {
             chosen = null;
             destination = Vector3.zero;
@@ -3722,7 +3729,7 @@ namespace LR2.AI
             for (int i = 0; i < AmmoCrate.All.Count; i++)
             {
                 var crate = AmmoCrate.All[i];
-                if (crate == null || !crate.isActiveAndEnabled || !crate.IsReady) continue;
+                if (crate == null || !crate.isActiveAndEnabled || !crate.IsReady || crate.StationKind != kind) continue;
 
                 Vector3 cratePos = crate.transform.position;
                 float dist = Vector3.Distance(myPos, cratePos);

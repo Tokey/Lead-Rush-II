@@ -3918,16 +3918,51 @@ namespace LR2.EditorTools
             SetField(ac, "indicator", il);
             SetField(ac, "indicatorRenderer", strip.GetComponent<Renderer>());
             box.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Metal;
-            SavePrefab(crate, PrefabDir + "/Props/LR2_AmmoCrate.prefab");
+            var cratePrefab = SavePrefab(crate, PrefabDir + "/Props/LR2_AmmoCrate.prefab");
+            BuildGrenadeStationPrefab(cratePrefab, matDir);
             AssetDatabase.SaveAssets();
-            Debug.Log("[LR2] Gameplay prefabs built (seeker drone, NATO tactical ammo crate).");
+            Debug.Log("[LR2] Gameplay prefabs built (seeker drone, NATO tactical ammo crate, grenade station).");
+        }
+
+        /// <summary>
+        /// B331: the one grenade recharge station per map. The ammo crate body with an amber strip and light and a FRAG
+        /// stencil, so it reads apart from the green-lit ammo crates at range; AmmoCrate kind Grenade, 45 s shared cooldown.
+        /// </summary>
+        private static void BuildGrenadeStationPrefab(GameObject cratePrefab, string matDir)
+        {
+            if (cratePrefab == null) return;
+            var go = (GameObject)Object.Instantiate(cratePrefab);
+            go.name = "LR2_GrenadeStation";
+            var amberStrip = SaveMaterial(NewEmissive(new Color(1f, 0.62f, 0.12f), new Color(1f, 0.55f, 0.1f), 2400f), matDir + "/M_GrenadeStation_Strip.mat");
+            var stencilTex = EnsureAmmoCrateStencilTexture(grenade: true);
+            var stencilRaw = NewLit(Color.white, 0.34f, 0.28f);
+            if (stencilTex != null) stencilRaw.SetTexture("_BaseColorMap", stencilTex);
+            var stencilMat = SaveMaterial(stencilRaw, matDir + "/M_GrenadeStation_Stencil.mat");
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name == "Strip") r.sharedMaterial = amberStrip;
+                else if (r.name.StartsWith("Stencil")) r.sharedMaterial = stencilMat;
+            }
+            var light = go.GetComponentInChildren<Light>(true);
+            if (light != null) light.color = new Color(1f, 0.6f, 0.18f);
+            var ac = go.GetComponent<AmmoCrate>();
+            if (ac != null)
+            {
+                var so = new SerializedObject(ac);
+                so.FindProperty("kind").enumValueIndex = (int)AmmoCrate.Kind.Grenade;
+                so.FindProperty("rounds").intValue = 0;
+                so.FindProperty("armor").floatValue = 0f;
+                so.FindProperty("cooldown").floatValue = 45f;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            SavePrefab(go, PrefabDir + "/Props/LR2_GrenadeStation.prefab");
         }
 
         /// <summary>Generates a crisp 512x256 weathered olive-steel NATO stencil placard for LR2_AmmoCrate.</summary>
-        private static Texture2D EnsureAmmoCrateStencilTexture()
+        private static Texture2D EnsureAmmoCrateStencilTexture(bool grenade = false)
         {
             const string dir = "Assets/LR2/Materials/Generated";
-            const string path = dir + "/T_AmmoCrate_Stencil.png";
+            string path = dir + (grenade ? "/T_GrenadeStation_Stencil.png" : "/T_AmmoCrate_Stencil.png");
             EnsureFolder(dir);
 
             const int W = 512, H = 256;
@@ -3986,9 +4021,26 @@ namespace LR2.EditorTools
                 FillRect(cx - 2, cy + 89, 4, 9, stencilCream, 0.95f);
                 FillRect(cx - 1, cy + 98, 2, 6, stencilCream, 0.95f);    // tip
             }
-            DrawCartridge(66, 76);
-            DrawCartridge(98, 76);
-            DrawCartridge(130, 76);
+            // B331 grenade station: three frag silhouettes (round body, spoon, ring) in place of the cartridges
+            void DrawFrag(int cx, int cy)
+            {
+                for (int yy = -26; yy <= 26; yy++)
+                {
+                    int half = Mathf.RoundToInt(Mathf.Sqrt(Mathf.Max(0f, 26f * 26f - yy * yy)) * 0.62f);
+                    FillRect(cx - half, cy + 34 + yy, half * 2, 1, stencilYellow, 0.95f);
+                }
+                FillRect(cx - 5, cy + 60, 10, 8, stencilCream, 0.95f);   // fuze head
+                FillRect(cx + 3, cy + 22, 5, 44, stencilCream, 0.95f);   // spoon down the side
+                FillRect(cx - 12, cy + 66, 7, 3, stencilCream, 0.95f);   // pull ring
+                FillRect(cx - 14, cy + 60, 3, 8, stencilCream, 0.95f);
+            }
+            if (grenade) { DrawFrag(66, 70); DrawFrag(102, 70); DrawFrag(138, 70); }
+            else
+            {
+                DrawCartridge(66, 76);
+                DrawCartridge(98, 76);
+                DrawCartridge(130, 76);
+            }
             // Vertical divider between icon and stencil typography
             FillRect(160, 56, 4, 148, stencilYellow, 0.78f);
 
@@ -4007,6 +4059,10 @@ namespace LR2.EditorTools
                 'Y' => new[] { "#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.." },
                 'N' => new[] { "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#" },
                 'T' => new[] { "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.." },
+                'F' => new[] { "#####", "#....", "#....", "####.", "#....", "#....", "#...." },
+                'G' => new[] { ".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###." },
+                'H' => new[] { "#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#" },
+                'D' => new[] { "####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####." },
                 '5' => new[] { "#####", "#....", "####.", "....#", "....#", "#...#", ".###." },
                 '6' => new[] { ".###.", "#....", "####.", "#...#", "#...#", "#...#", ".###." },
                 '4' => new[] { "#...#", "#...#", "#...#", "#####", "....#", "....#", "....#" },
@@ -4030,9 +4086,18 @@ namespace LR2.EditorTools
                 }
             }
 
-            DrawText("AMMO", 184, 214, 11, stencilYellow);
-            DrawText("5.56 / 5.45 NATO", 184, 122, 3, stencilCream);
-            DrawText("RESUPPLY", 184, 86, 4, stencilYellow);
+            if (grenade)
+            {
+                DrawText("FRAG", 184, 214, 11, stencilYellow);
+                DrawText("HAND GRENADE - HE", 184, 122, 3, stencilCream);
+                DrawText("RESUPPLY", 184, 86, 4, stencilYellow);
+            }
+            else
+            {
+                DrawText("AMMO", 184, 214, 11, stencilYellow);
+                DrawText("5.56 / 5.45 NATO", 184, 122, 3, stencilCream);
+                DrawText("RESUPPLY", 184, 86, 4, stencilYellow);
+            }
 
             tex.SetPixels32(px);
             tex.Apply(true, false);

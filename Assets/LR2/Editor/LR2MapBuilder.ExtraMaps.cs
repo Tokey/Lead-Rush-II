@@ -267,6 +267,7 @@ namespace LR2.EditorTools
 
             AddAmmoCrate(new Vector3(-5.5f, 0.01f, -2.5f));
             AddAmmoCrate(new Vector3(5.5f, 0.01f, 2.5f));
+            AddGrenadeStation(new Vector3(13.5f, 0.15f, -13.5f)); // B331: Southeast Crossing, 2.8 m in from its anchor
 
             // Moody overcast dusk HDRP lighting + streetlamps + alleyway/visibility fill + weather rain
             foreach (var (sx, sz) in new[] { (-8f, 8f), (8f, 8f), (-8f, -8f), (8f, -8f) })
@@ -292,6 +293,7 @@ namespace LR2.EditorTools
             AddMatchSystems(40f);
             MarkStatic(env);
 
+            PlacePendingGrenadeStation();   // B331: after decals
             EliminateSceneClipping("LR2_Deadsector", _structures, _props, null, _spawns, _gameplay);
             SetupDestructibleProps(root);
 
@@ -462,6 +464,7 @@ namespace LR2.EditorTools
 
             AddAmmoCrate(new Vector3(-10.5f, 0.01f, -5.5f));
             AddAmmoCrate(new Vector3(10.5f, 0.01f, 5.5f));
+            AddGrenadeStation(new Vector3(-15f, 0.01f, 3f)); // B331: West Turbine Aisle, off its anchor and the neutral spawn
 
             AddFlagAnchor(_gameplay, "Sunken Pipe Trench", new Vector3(0f, -1.48f, 0f));
             AddFlagAnchor(_gameplay, "North Refinery Bay", new Vector3(0f, 0.04f, 17.5f));
@@ -495,6 +498,7 @@ namespace LR2.EditorTools
             AddMatchSystems(38f);
             MarkStatic(env);
 
+            PlacePendingGrenadeStation();   // B331: after decals
             EliminateSceneClipping("LR2_Foundry", _structures, _props, null, _spawns, _gameplay);
             SetupDestructibleProps(root);
 
@@ -657,6 +661,7 @@ namespace LR2.EditorTools
 
             AddAmmoCrate(new Vector3(-8.5f, 0.01f, 0f));
             AddAmmoCrate(new Vector3(8.5f, 0.01f, 0f));
+            AddGrenadeStation(new Vector3(17f, 0.01f, 2.5f)); // B331: East Shatter Yard, 2.5 m off its anchor
 
             AddFlagAnchor(_gameplay, "Range Centre Line", new Vector3(0f, 0.04f, 0f));
             AddFlagAnchor(_gameplay, "West Overwatch Deck", new Vector3(-18f, 1.62f, 0f));
@@ -682,6 +687,7 @@ namespace LR2.EditorTools
             AddMatchSystems(30f);
             MarkStatic(env);
 
+            PlacePendingGrenadeStation();   // B331: after decals
             EliminateSceneClipping("LR2_TestRange", _structures, _props, null, _spawns, _gameplay);
             SetupDestructibleProps(root);
 

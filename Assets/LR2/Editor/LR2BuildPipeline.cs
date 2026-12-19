@@ -172,6 +172,9 @@ namespace LR2.EditorTools
                 int j = Array.IndexOf(a, "-lr2FingerprintLabel");
                 string label = j >= 0 && j + 1 < a.Length ? a[j + 1] : DateTime.Now.ToString("MMdd_HHmm");
                 ok &= Step("Fingerprint before", () => LR2MapGameplayFingerprint.Dump("pre_" + label));
+                // B331: -lr2GameplayPrefabs rebuilds the ammo crate and grenade station prefabs before the maps place them.
+                if (Array.IndexOf(a, "-lr2GameplayPrefabs") >= 0)
+                    ok &= Step("Gameplay prefabs", LR2ContentBuilder.BuildGameplayPrefabs);
                 if (maps.Contains(",saltworks,")) ok &= Step("Map: Saltworks", LR2MapBuilder.Build);
                 if (maps.Contains(",deadsector,")) ok &= Step("Map: Deadsector", LR2MapBuilder.BuildDeadsector);
                 if (maps.Contains(",foundry,")) ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);

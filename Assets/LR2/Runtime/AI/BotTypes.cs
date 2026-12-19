@@ -102,6 +102,7 @@ namespace LR2.AI
         public int ammoInMagazine;
         public int reserveAmmo;
         public bool lowAmmo;
+        public bool noGrenades;   // B331: a grenade thrower with none left (sends it to the grenade station when disengaged)
         public bool isReloading;
         public bool recentlyDamaged;
         public float lastDamageTime;

@@ -126,6 +126,9 @@ namespace LR2.UI
         private Image _flagFillFriendly;
         private Image _flagFillHostile;
         private TMP_Text _flagCompassMarker;
+        private TMP_Text _grenadeCompassMarker;          // B331: the grenade station on the compass strip
+        private static readonly Color GrenadeStationColor = new Color(1f, 0.62f, 0.15f, 1f);
+        private static readonly Color StationCoolingColor = new Color(0.55f, 0.55f, 0.55f, 0.45f);
         private Image _flagMinimapIcon;
 
         // ------------------------------------------------------------------ B88 score labels + B96 minimap placement
@@ -1628,6 +1631,7 @@ namespace LR2.UI
                 var icon = GetIcon(used++);
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = p;
+                icon.rectTransform.localScale = Vector3.one; // pooled: a crate or station icon may have left its scale
                 float pingAge = Time.time - c.LastLoudShotTime;
                 float fade = friendly || drone ? 1f : Mathf.Clamp01(1f - Mathf.Max(0f, pingAge - 1.4f) / 1.1f);
                 Color baseCol = drone ? TeamUtil.DroneColor : TeamUtil.ColorFor(_player, c);
@@ -1641,12 +1645,18 @@ namespace LR2.UI
                 Vector3 aOff = crate.transform.position - _soldier.transform.position;
                 Vector3 aLoc = inv * aOff;
                 Vector2 ap = new Vector2(aLoc.x, aLoc.z) * scale;
-                if (ap.magnitude > minimapRadius - 7f) continue;
+                bool grenadeStation = crate.IsGrenadeStation;
+                if (ap.magnitude > minimapRadius - 7f)
+                {
+                    // B331: the one grenade station is always on the map, pinned to the rim when out of range.
+                    if (!grenadeStation) continue;
+                    ap = ap.normalized * (minimapRadius - 7f);
+                }
                 var icon = GetIcon(used++);
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = ap;
-                icon.rectTransform.localScale = Vector3.one * 0.85f;
-                icon.color = crate.IsReady ? Accent : new Color(0.55f, 0.55f, 0.55f, 0.45f);
+                icon.rectTransform.localScale = Vector3.one * (grenadeStation ? 1.15f : 0.85f);
+                icon.color = !crate.IsReady ? StationCoolingColor : grenadeStation ? GrenadeStationColor : Accent;
             }
             for (int i = used; i < _iconPool.Count; i++) _iconPool[i].gameObject.SetActive(false);
 
@@ -1709,6 +1719,8 @@ namespace LR2.UI
                 label.canvasRenderer.SetAlpha(1f - Mathf.Pow(Mathf.Abs(rel) / half, 3f));
             }
 
+            UpdateGrenadeStationCompassMark(yaw, half, lag);
+
             if (_flagCompassMarker != null)
             {
                 var flag = FlagZoneController.Instance;
@@ -1731,6 +1743,52 @@ namespace LR2.UI
                 {
                     _flagCompassMarker.enabled = false;
                 }
+            }
+        }
+
+        /// <summary>B331: "FRAG 23m" under the compass toward the grenade station; grey with the seconds left while it recharges.</summary>
+        private void UpdateGrenadeStationCompassMark(float yaw, float half, float lag)
+        {
+            AmmoCrate station = null;
+            for (int i = 0; i < AmmoCrate.All.Count; i++)
+            {
+                var c = AmmoCrate.All[i];
+                if (c != null && c.IsGrenadeStation && c.gameObject.activeInHierarchy) { station = c; break; }
+            }
+            if (station == null || _soldier == null || compassRoot == null)
+            {
+                if (_grenadeCompassMarker != null) _grenadeCompassMarker.enabled = false;
+                return;
+            }
+            if (_grenadeCompassMarker == null)
+            {
+                var t = new GameObject("GrenadeStationCompassMarker").AddComponent<TextMeshProUGUI>();
+                t.transform.SetParent(compassRoot, false);
+                if (_compassLabels.Count > 0 && _compassLabels[0].Item1 != null) t.font = _compassLabels[0].Item1.font;
+                t.fontSize = 13f;
+                t.fontStyle = FontStyles.Bold;
+                t.alignment = TextAlignmentOptions.Center;
+                t.rectTransform.sizeDelta = new Vector2(110f, 22f);
+                t.raycastTarget = false;
+                _grenadeCompassMarker = t;
+            }
+            Vector3 dir = station.transform.position - _soldier.transform.position;
+            dir.y = 0f;
+            float sYaw = LR2Math.DirectionToYawPitch(dir.sqrMagnitude > 0.01f ? dir : Vector3.forward).x;
+            float rel = Mathf.DeltaAngle(yaw, sYaw);
+            bool vis = Mathf.Abs(rel) < half;
+            _grenadeCompassMarker.enabled = vis;
+            if (!vis) return;
+            _grenadeCompassMarker.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f + lag, -34f);
+            if (station.IsReady)
+            {
+                _grenadeCompassMarker.text = $"FRAG {dir.magnitude:0}m";
+                _grenadeCompassMarker.color = GrenadeStationColor;
+            }
+            else
+            {
+                _grenadeCompassMarker.text = $"FRAG {Mathf.CeilToInt(station.CooldownLeft01 * station.Cooldown)}s";
+                _grenadeCompassMarker.color = StationCoolingColor;
             }
         }
 
