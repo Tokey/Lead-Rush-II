@@ -25,12 +25,14 @@ namespace LR2.EditorTools;
 public static partial class LR2MapBuilder
 {
     // First half, clockwise (x right, z up); PointSymmetric appends the mirror (-x,-z) so the two spawn pockets are fair.
-    private static readonly Vector2[] B335DeadsectorOutline = PointSymmetric(
+    private static readonly Vector2[] B335DeadsectorOutline = Reshape(PointSymmetric(
         new Vector2(-8.5f, 32f), new Vector2(-3f, 33.5f), new Vector2(4f, 33f), new Vector2(8.5f, 32f),
         new Vector2(14f, 30f), new Vector2(20.5f, 28.5f), new Vector2(26f, 25.5f), new Vector2(28.5f, 21.5f),
         new Vector2(30f, 15f), new Vector2(32f, 8.5f), new Vector2(33.5f, 3f), new Vector2(33f, -4f),
         new Vector2(32f, -8.5f), new Vector2(30f, -15f), new Vector2(28.5f, -21.5f), new Vector2(25.5f, -26f),
-        new Vector2(20f, -28.5f), new Vector2(13.5f, -30f));
+        new Vector2(20f, -28.5f), new Vector2(13.5f, -30f)),
+        // B341 lobes (+) and bays (-) per half-ring point, from Logs/LR2_OutlineRoom
+        2.5f, 2.5f, 0.5f, -1.5f, 0f, -1.5f, 2f, 3.5f, 1f, 0f, 0f, 0f, 1.5f, 3f, 1.5f, 0f, 0f, 0f);
 
     /// <summary>Edge style of half-outline segment j (segment i and i+18 are point mirrors, so they share a style).</summary>
     private static EdgeKind B335DeadsectorKind(int i)
@@ -86,6 +88,7 @@ public static partial class LR2MapBuilder
         Pair("SM_Crate_01", new Vector3(-14.5f, 0f, 26.2f), -15f);
         Pair("SM_Barrel_02", new Vector3(-19.5f, 0f, 25.6f), 0f);
         B339DeadsectorCover();
+        LobeCover(3413, true);   // B341: cover in the new lobes
     }
 
     /// <summary>B339: tops up the audit's empty patches with point-mirrored breakable cover and two roofed wooden shelters (4 with mirrors).</summary>

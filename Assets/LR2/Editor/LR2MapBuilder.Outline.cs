@@ -329,6 +329,94 @@ namespace LR2.EditorTools
             Debug.Log($"[LR2] B335 edge: {walls} wall/fence pieces, {berms} rubble chunks, {conts} containers, {props} breakable cover pieces");
         }
 
+        // ----------------------------------------------------------------------------------------------- B341 lobes and bays
+
+        // the push used for each reshaped outline (no initializer: other files' static outlines call Reshape during type init)
+        private static Dictionary<Vector2[], float[]> _pushOf;
+
+        /// <summary>
+        /// B341 (the B335 outlines still read roundish): moves every outline point along its outward bisector by
+        /// push[i % push.Length] metres, + out (a lobe), - in (a bay). The pushes come from Logs/LR2_OutlineRoom (OutlineRoomBatch):
+        /// a lobe stays 1.5 m short of where the ground ends, a bay 2 m short of the nearest building, prop or spawn. With a
+        /// half-length push on a PointSymmetric outline both halves move alike (fair spawns).
+        /// </summary>
+        internal static Vector2[] Reshape(Vector2[] poly, params float[] push)
+        {
+            int n = poly.Length;
+            float area = SignedArea(poly);
+            var o = new Vector2[n];
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 prev = poly[(i + n - 1) % n], v = poly[i], next = poly[(i + 1) % n];
+                Vector2 outN = (OutwardNormal(prev, v, area) + OutwardNormal(v, next, area)).normalized;
+                o[i] = v + outN * push[i % push.Length];
+            }
+            if (_pushOf == null) _pushOf = new Dictionary<Vector2[], float[]>();
+            _pushOf[o] = push;
+            return o;
+        }
+
+        /// <summary>
+        /// B341: a small breakable group (a Jersey barrier and a crate) 3.4 m inside every lobe pushed 2 m or more, so the new
+        /// ground is not open. On a point-symmetric map a group is placed only when its mirror spot is free too. Call after the
+        /// map's own cover (the free check sees everything already built).
+        /// </summary>
+        internal static void LobeCover(int seed, bool pointSymmetric)
+        {
+            if (_outline == null || _pushOf == null || !_pushOf.TryGetValue(_outline, out var push)) return;
+            Physics.SyncTransforms();
+            var rnd = new System.Random(seed);
+            int n = _outline.Length, placed = 0, skipped = 0, mask = ~(1 << LR2Layers.PlayerClip);
+            float area = SignedArea(_outline);
+            var spawnPos = new List<Vector2>();
+            if (_spawns != null)
+                foreach (var sp in _spawns.GetComponentsInChildren<SpawnPoint>(true)) spawnPos.Add(new Vector2(sp.transform.position.x, sp.transform.position.z));
+
+            bool Free(Vector2 p, float r, out float y)
+            {
+                y = 0f;
+                if (!InPlay(p.x, p.y) || DistanceToOutline(_outline, p) < 2.2f) return false;
+                foreach (var s in spawnPos) if ((s - p).sqrMagnitude < 16f) return false;
+                if (!Physics.Raycast(new Vector3(p.x, 30f, p.y), Vector3.down, out var h, 40f, mask, QueryTriggerInteraction.Ignore)) return false;
+                if (h.normal.y < 0.8f || Mathf.Abs(h.point.y) > 1.5f) return false;
+                y = h.point.y;
+                return !Physics.CheckBox(new Vector3(p.x, y + 1.05f, p.y), new Vector3(r, 0.9f, r), Quaternion.identity, mask, QueryTriggerInteraction.Ignore);
+            }
+
+            var jersey = new Vector3(2.4f, 1.04f, 0.75f);
+            var crate = new Vector3(0.95f, 0.95f, 0.95f);
+            void Piece(bool isJersey, Vector2 p, float yaw)
+            {
+                float r = isJersey ? 1.3f : 0.65f;
+                if (!Free(p, r, out float y) || (pointSymmetric && !Free(-p, r, out _))) { skipped++; return; }
+                for (int s = 0; s < (pointSymmetric ? 2 : 1); s++)
+                {
+                    Vector2 q = s == 0 ? p : -p;
+                    Free(q, r, out float qy);
+                    var pos = new Vector3(q.x, s == 0 ? y : qy, q.y);
+                    float yw = yaw + (s == 0 ? 0f : 180f);
+                    if (isJersey) PropOrBox("SM_Jersey", "Barricade_Lobe_B341", _props, pos, yw, 1f, jersey, _m.concrete, SurfaceType.Concrete);
+                    else PropOrBox("SM_Crate_01", "Crate_Lobe_B341", _props, pos, yw, 1f, crate, _m.wood, SurfaceType.Wood);
+                    placed++;
+                }
+                Physics.SyncTransforms();
+            }
+
+            int last = pointSymmetric ? n / 2 : n;
+            for (int i = 0; i < last; i++)
+            {
+                if (push[i % push.Length] < 2f) continue;
+                Vector2 prev = _outline[(i + n - 1) % n], v = _outline[i], next = _outline[(i + 1) % n];
+                Vector2 outN = (OutwardNormal(prev, v, area) + OutwardNormal(v, next, area)).normalized;
+                Vector2 along = new Vector2(-outN.y, outN.x);
+                Vector2 c = v - outN * 3.4f;
+                float yaw = YawAlong(along) + (float)(rnd.NextDouble() * 24.0 - 12.0);
+                Piece(true, c, yaw);
+                Piece(false, c + along * (rnd.NextDouble() < 0.5 ? 1.9f : -1.9f) - outN * 0.9f, yaw + 15f);
+            }
+            Debug.Log($"[LR2] B341 lobe cover: {placed} pieces placed, {skipped} spots not free");
+        }
+
         /// <summary>Logs every spawn point outside the outline or within 2 m of its edge (B335 check).</summary>
         private static void CheckSpawnsInOutline()
         {

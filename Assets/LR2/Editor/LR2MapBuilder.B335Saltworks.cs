@@ -25,7 +25,7 @@ namespace LR2.EditorTools;
 /// </summary>
 public static partial class LR2MapBuilder
 {
-    private static readonly Vector2[] SaltworksOutline =
+    private static readonly Vector2[] SaltworksOutline = Reshape(new[]
     {
         new Vector2(-31f, 13f),     // 0  north-west fence stretch starts
         new Vector2(-29.5f, 20.5f),
@@ -51,7 +51,9 @@ public static partial class LR2MapBuilder
         new Vector2(-31.5f, -12f),  // 21 west bank
         new Vector2(-32f, -3f),
         new Vector2(-31f, 6f),
-    };
+    },
+        // B341 lobes (+) and bays (-) per point, from Logs/LR2_OutlineRoom
+        2.5f, 3.5f, 2.5f, 0f, 0f, 0f, 0f, 0f, 1f, 4f, 3f, 1f, 0f, 0f, -1.5f, 0f, 1.5f, 2.5f, 3f, 2f, -1f, -1.5f, 0f, 0f);
 
     /// <summary>Edge style per outline segment (index = start point), by the plan's table.</summary>
     private static EdgeKind B335SaltworksKind(int i, Vector2 a, Vector2 b)
@@ -117,6 +119,7 @@ public static partial class LR2MapBuilder
 
         AddPlayerClipBox(PlayMin, PlayMax, 12f);   // one strip per outline segment (outline is set), plus the roof
         B339SaltworksCover();
+        LobeCover(3414, false);   // B341: cover in the new lobes
     }
 
     /// <summary>

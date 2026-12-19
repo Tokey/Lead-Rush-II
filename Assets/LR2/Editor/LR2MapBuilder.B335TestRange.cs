@@ -25,11 +25,13 @@ namespace LR2.EditorTools;
 public static partial class LR2MapBuilder
 {
     // 16 points of the half ring (counter-clockwise from the east), mirrored by PointSymmetric into 32. Segments 4.7-10.5 m.
-    private static readonly Vector2[] B335TestRangeOutline = PointSymmetric(
+    private static readonly Vector2[] B335TestRangeOutline = Reshape(PointSymmetric(
         new Vector2(34.5f, 0.0f), new Vector2(35.5f, 10.5f), new Vector2(33.0f, 17.0f), new Vector2(30.0f, 22.0f),
         new Vector2(27.0f, 27.5f), new Vector2(21.5f, 29.5f), new Vector2(16.5f, 32.0f), new Vector2(9.0f, 33.0f),
         new Vector2(0.0f, 34.5f), new Vector2(-10.5f, 35.0f), new Vector2(-16.5f, 32.5f), new Vector2(-22.5f, 30.5f),
-        new Vector2(-26.0f, 27.0f), new Vector2(-31.0f, 22.0f), new Vector2(-33.5f, 18.0f), new Vector2(-34.5f, 10.0f));
+        new Vector2(-26.0f, 27.0f), new Vector2(-31.0f, 22.0f), new Vector2(-33.5f, 18.0f), new Vector2(-34.5f, 10.0f)),
+        // B341 lobes (+) and bays (-) per half-ring point, from Logs/LR2_OutlineRoom
+        1.5f, 2.5f, 1f, 0f, 0f, 0f, 3f, 2.5f, -1.5f, 0f, -1f, 1.5f, 3f, 0.5f, -2f, -2.5f);
 
     // Style per half-ring segment (index % 16): earth bank at the lean-to side, container wreck line and a roadblock in the
     // NE/SW diagonal, Jersey lines at the spawn shoulders, backstop berms behind the spawns, collapsed wall, bent fence.
@@ -67,6 +69,7 @@ public static partial class LR2MapBuilder
         }
         Debug.Log($"[LR2] B335 TestRange edge done: {B335TestRangeOutline.Length} outline points, {n} apron cover pieces");
         B339TestRangeCover();
+        LobeCover(3411, true);   // B341: cover in the new lobes
     }
 
     /// <summary>

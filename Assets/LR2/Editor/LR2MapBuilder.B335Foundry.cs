@@ -26,11 +26,13 @@ namespace LR2.EditorTools;
 public static partial class LR2MapBuilder
 {
     // half ring, clockwise from the north-west; PointSymmetric adds the mirror half
-    private static readonly Vector2[] B335FoundryOutline = PointSymmetric(
+    private static readonly Vector2[] B335FoundryOutline = Reshape(PointSymmetric(
         new Vector2(-17f, 31f), new Vector2(-9.5f, 32.3f), new Vector2(-1.5f, 32.5f), new Vector2(7f, 31.8f),
         new Vector2(14f, 30.6f), new Vector2(20.5f, 28.5f), new Vector2(26.5f, 24.5f), new Vector2(30.5f, 18.5f),
         new Vector2(32.8f, 11f), new Vector2(33.4f, 3f), new Vector2(32f, -4.5f), new Vector2(31.2f, -12.5f),
-        new Vector2(29.5f, -19.5f), new Vector2(25.5f, -25.5f));
+        new Vector2(29.5f, -19.5f), new Vector2(25.5f, -25.5f)),
+        // B341 lobes (+) and bays (-) per half-ring point, from Logs/LR2_OutlineRoom
+        2.5f, 1.5f, -2f, -2f, 0.5f, 2f, 0.5f, -1.5f, 0f, 2f, 2f, 0f, -1f, -0.5f);
 
     private static readonly EdgeKind[] B335FoundryKinds =
     {
@@ -78,6 +80,7 @@ public static partial class LR2MapBuilder
 
         Debug.Log($"[LR2] B335 Foundry: {B335FoundryOutline.Length} outline points, extra cover {placed} placed, {skipped} skipped");
         B339FoundryCover();
+        LobeCover(3412, true);   // B341: cover in the new lobes
     }
 
     /// <summary>B339: breakable cover clusters (jersey, crates, thin wooden walls) near the unbreakable-only areas, point-mirrored, plus roofed shelters.</summary>
