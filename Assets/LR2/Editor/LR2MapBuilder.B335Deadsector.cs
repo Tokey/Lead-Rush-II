@@ -85,5 +85,58 @@ public static partial class LR2MapBuilder
         Pair("SM_Jersey", new Vector3(-17f, 0f, 25.8f), 8f);        // shoulder lane between the NW ruin and the fence
         Pair("SM_Crate_01", new Vector3(-14.5f, 0f, 26.2f), -15f);
         Pair("SM_Barrel_02", new Vector3(-19.5f, 0f, 25.6f), 0f);
+        B339DeadsectorCover();
+    }
+
+    /// <summary>B339: tops up the audit's empty patches with point-mirrored breakable cover and two roofed wooden shelters (4 with mirrors).</summary>
+    private static void B339DeadsectorCover()
+    {
+        var cov = Child(_structures, "CoverB339");
+        int pieces = 0, clusters = 0, shelters = 0;
+        void PairJersey(string n, float x, float z, float yaw)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                float s = k == 0 ? 1f : -1f;
+                PropOrBox("SM_Jersey", $"Barricade_{n}{k}", _props, new Vector3(x * s, 0f, z * s), yaw + 180f * k, 1f,
+                    new Vector3(2.4f, 1.04f, 0.75f), _m.concrete, SurfaceType.Concrete);
+                pieces++;
+            }
+            clusters++;
+        }
+        void PairWall(string n, float x, float z, float len, float h, float yaw)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                float s = k == 0 ? 1f : -1f;
+                Box($"LowWall_{n}{k}", cov, new Vector3(x * s, h * 0.5f, z * s), new Vector3(len, h, 0.14f), _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw + 180f * k);
+                pieces++;
+            }
+            clusters++;
+        }
+        PairJersey("DsA", 7.5f, 16.5f, 80f);
+        PairJersey("DsB", 14f, 1.5f, 90f);
+        PairJersey("DsC", 17.5f, -5.5f, 90f);
+        PairJersey("DsD", 10f, 6f, 100f);
+        PairWall("DsE", 7.5f, 4.5f, 2.2f, 1.1f, 0f);
+        PairWall("DsF", 11.8f, 28.2f, 2.2f, 1.9f, 0f);
+
+        // Roofed lean-to shelters: back wall, one side wall, plank roof (bottom 2.4 m), corner post. Local frame: +z is the back.
+        void Shelter(string n, float x, float z, float yaw)
+        {
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            var c = new Vector3(x, 0f, z);
+            Vector3 W(float lx, float y, float lz) => c + q * new Vector3(lx, y, lz);
+            Box($"ShelterWallBack_{n}", cov, W(0f, 1.15f, 1.1f), new Vector3(2.8f, 2.3f, 0.12f), _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw);
+            Box($"ShelterWallSide_{n}", cov, W(-1.4f, 1.15f, 0f), new Vector3(0.12f, 2.3f, 2.2f), _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw);
+            Box($"Barricade_ShelterPost_{n}", cov, W(1.4f, 1.2f, -1.0f), new Vector3(0.15f, 2.4f, 0.15f), _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw);
+            Box($"Barricade_ShelterRoof{n}", cov, W(0f, 2.45f, 0f), new Vector3(3.2f, 0.1f, 2.6f), _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw);
+            shelters++; clusters++; pieces += 4;
+        }
+        Shelter("N0", 8f, 26f, 0f);
+        Shelter("N1", -8f, -26f, 180f);
+        Shelter("E0", 26f, -9.5f, 90f);
+        Shelter("E1", -26f, 9.5f, 270f);
+        Debug.Log($"[LR2] B339 Deadsector cover: {clusters} clusters, {pieces} pieces, {shelters} shelters");
     }
 }

@@ -66,5 +66,107 @@ public static partial class LR2MapBuilder
             }
         }
         Debug.Log($"[LR2] B335 TestRange edge done: {B335TestRangeOutline.Length} outline points, {n} apron cover pieces");
+        B339TestRangeCover();
+    }
+
+    /// <summary>
+    /// B339 Test Range cover pass: training range turned battleground. Clusters (wooden shooting booths, container + crates, garbage
+    /// skips with crate stacks, concrete block parapets, two roofed lean-tos). Everything is breakable: pack props under _props,
+    /// thin wood walls (CellWalls), Workbench/ConcreteBlock/Crate/Barricade named boxes. Pairs are point-mirrored (x,z) -> (-x,-z).
+    /// Local random only; Container() runs under a private _rnd.
+    /// </summary>
+    private static void B339TestRangeCover()
+    {
+        var rnd = new System.Random(33901);
+        var root = Child(_structures, "B339Cover");
+        int clusters = 0, pieces = 0, shelters = 0, uid = 0;
+
+        Vector3 W(Vector3 c, float yaw, float lx, float lz)
+        {
+            float r = yaw * Mathf.Deg2Rad, cs = Mathf.Cos(r), sn = Mathf.Sin(r);
+            return new Vector3(c.x + lx * cs + lz * sn, 0f, c.z - lx * sn + lz * cs);
+        }
+        void Wood(string nm, Vector3 c, float yaw, float lx, float lz, Vector3 size)
+        {
+            var p = W(c, yaw, lx, lz); p.y = size.y * 0.5f;
+            Box($"{nm}{uid++}", root, p, size, _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw);
+            pieces++;
+        }
+        void Block(Vector3 c, float yaw, float lx, float lz, float lyaw = 0f)
+        {
+            var p = W(c, yaw, lx, lz); p.y = 0.5f;
+            Box($"ConcreteBlock_P{uid++}", root, p, new Vector3(2.4f, 1.0f, 0.5f), _m.concrete, LR2Layers.Default, SurfaceType.Concrete, yaw + lyaw);
+            pieces++;
+        }
+        void Crate(Vector3 c, float yaw, float lx, float lz, float y = 0f, string pf = "SM_Crate_01")
+        {
+            var p = W(c, yaw, lx, lz); p.y = y;
+            PropOrBox(pf, $"Crate_B339_{uid++}", _props, p, yaw + (float)(rnd.NextDouble() * 30 - 15), 0.95f, new Vector3(0.95f, 0.9f, 0.95f), _m.wood, SurfaceType.Wood);
+            pieces++;
+        }
+        void Barrel(Vector3 c, float yaw, float lx, float lz, string pf = "SM_Barrel_01")
+        {
+            var p = W(c, yaw, lx, lz); p.y = 0f;
+            PropOrBox(pf, $"Barrel_B339_{uid++}", _props, p, yaw, 1f, new Vector3(0.6f, 0.95f, 0.6f), _m.rust, SurfaceType.Metal);
+            pieces++;
+        }
+        void Skip(Vector3 c, float yaw)
+        {
+            var p = W(c, yaw, 0f, 0f); p.y = 0f;
+            PropOrBox("SM_Trashcan", $"Crate_Skip_B339_{uid++}", _props, p, yaw, 1f, new Vector3(4f, 1.9f, 2.4f), _m.rust, SurfaceType.Metal);
+            pieces++;
+        }
+        void Booth(Vector3 c, float yaw)
+        {
+            Wood("BoothBackWall_", c, yaw, 0f, 0.7f, new Vector3(2.8f, 2.2f, 0.12f));
+            Wood("BoothDivider_", c, yaw, -1.4f, 0f, new Vector3(0.12f, 1.9f, 1.4f));
+            Wood("BoothDivider_", c, yaw, 1.4f, 0f, new Vector3(0.12f, 1.9f, 1.4f));
+            Wood("Workbench_Booth_", c, yaw, 0f, -0.75f, new Vector3(2.8f, 1.0f, 0.4f));
+        }
+        void Shelter(Vector3 c, float yaw)
+        {
+            // lean-to open to local -z: back wall, two side walls, plank roof (bottom 2.5 m, walk-under)
+            Wood("ShelterBackWall_", c, yaw, 0f, 1.2f, new Vector3(3.0f, 2.6f, 0.12f));
+            Wood("ShelterSideWall_", c, yaw, -1.44f, 0f, new Vector3(0.12f, 2.6f, 2.4f));
+            Wood("ShelterSideWall_", c, yaw, 1.44f, 0f, new Vector3(0.12f, 2.6f, 2.4f));
+            var rp = W(c, yaw, 0f, -0.1f); rp.y = 2.56f;
+            Box($"Barricade_ShelterRoof{shelters}", _structures, rp, new Vector3(3.4f, 0.12f, 3.0f), _m.wood, LR2Layers.Default, SurfaceType.Wood, yaw);
+            pieces++; shelters++;
+        }
+        void Pair(Vector3 c, float yaw, System.Action<Vector3, float> build)
+        {
+            build(c, yaw); clusters++;
+            build(new Vector3(-c.x, 0f, -c.z), yaw + 180f); clusters++;
+        }
+
+        Pair(new Vector3(28.5f, 0f, -3.5f), 90f, (c, y) => Booth(c, y));
+        Pair(new Vector3(28.5f, 0f, -13f), 90f, (c, y) =>
+        {
+            Wood("WoodScreen_", c, y, 0f, 0f, new Vector3(5.0f, 2.0f, 0.2f));
+            Crate(c, y, -2f, -3.5f); Crate(c, y, -2f, -3.5f, 0.9f);
+            Block(c, y, 2f, -3.5f);
+        });
+        Pair(new Vector3(10.5f, 0f, 13f), 0f, (c, y) => { Skip(c, y); Crate(c, y, -0.5f, -3.5f); Crate(c, y, -0.5f, -3.5f, 0.9f); });
+        Pair(new Vector3(11f, 0f, 5.5f), 90f, (c, y) => { Block(c, y, -2.2f, 0f); Block(c, y, 2.2f, -1.3f); Barrel(c, y, 0f, 1.7f); });
+        Pair(new Vector3(20f, 0f, 15.5f), 0f, (c, y) => { Block(c, y, -2.2f, 0f); Block(c, y, 2.2f, -1.3f); Crate(c, y, 0f, 1.9f, 0f, "SM_Crate_02"); });
+        Pair(new Vector3(7f, 0f, -29f), 0f, (c, y) => { Skip(c, y); Block(c, y, 0f, 2.6f); Crate(c, y, -3.2f, 0.4f); });
+        Pair(new Vector3(-8f, 0f, -28.5f), 180f, (c, y) => Shelter(c, y));   // opens toward the court
+        {
+            var c = new Vector3(26.5f, 0f, 9f);   // east-only yard (the empty NE quarter)
+            Crate(c, 0f, -1f, 0f); Crate(c, 0f, -1f, 0f, 0.9f);
+            Block(c, 0f, 1.6f, 0.8f, 90f); Barrel(c, 0f, -0.2f, 2.0f, "SM_Barrel_02"); Barrel(c, 0f, 0.7f, -1.9f);
+            clusters++;
+        }
+        // the yard's point mirror (-26.5, -9) is on the west BigPipe, so the west quarter gets its cover on both sides of the pipe
+        // (the cover audit's last open patch, x -33..-24, z -14..-2)
+        {
+            var w1 = new Vector3(-31f, 0f, -8.5f);
+            Crate(w1, 0f, 0f, -1f); Crate(w1, 0f, 0f, -1f, 0.9f);
+            Block(w1, 0f, 0.3f, 1.4f, 90f);
+            var w2 = new Vector3(-21.5f, 0f, -11f);
+            Block(w2, 0f, -1.2f, 0f); Crate(w2, 0f, 1.2f, 0.4f); Barrel(w2, 0f, 0.4f, -1.6f, "SM_Barrel_02");
+            clusters += 2;
+        }
+        Debug.Log($"[LR2] B339 TestRange cover: {clusters} clusters, {pieces} pieces, {shelters} shelters");
     }
 }
