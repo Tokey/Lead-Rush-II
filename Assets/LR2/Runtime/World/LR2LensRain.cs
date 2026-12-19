@@ -25,7 +25,9 @@ namespace LR2.World
 
         public static LR2LensRain Instance { get; private set; }
         public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && SystemInfo.supportsComputeShaders &&
-            LR2RunFlags.HasFlag("-lr2LensRain");   // hud25: only on request until a picture run has shown it
+            (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2LensRain") || LR2RunFlags.HasFlag("-lr2Look"));
+            // on by default since 12-19 (B306): the DLSS 5 add-on's in-game captures on Foundry showed the drops working
+            // (refraction, rims, glints, running drops); scripted runs get it on request only, like the rest of the new look
         private static bool? s_enabled;
         /// <summary>True while drops are on the lens (the old flat drops of the weather are left out then).</summary>
         public static bool Active => Instance != null && Instance._material != null;
