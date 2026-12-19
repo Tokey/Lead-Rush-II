@@ -669,7 +669,7 @@ namespace LR2Launcher
                         Ui(() => { _play.Enabled = Playable; _check.Enabled = true; });
                         return;
                     }
-                    _up.Status(string.Format("Update {0}: {1} files, {2:F1} GB to download.", _latest.Version, todo.Count, bytes / 1073741824.0));
+                    _up.Status(string.Format("Update {0}: {1} files changed ({2:F1} GB at most; parts you already have are not downloaded again).", _latest.Version, todo.Count, bytes / 1073741824.0));
                     Thread.Sleep(800);
                     _midUpdate = true;
                     _up.Apply(_latest, todo, state);
