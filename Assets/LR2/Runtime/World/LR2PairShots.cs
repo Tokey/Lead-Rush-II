@@ -940,6 +940,64 @@ namespace LR2.World
                 yield return Frames(30);
             }
 
+            // 4c-2. B275 for the bots (user 12-16: "add flinching to both player and enemy"): the same mirrored hits on a bot that
+            // stands still, measured on its head bone. "[LR2] PAIR FLINCHBOT <name> yaw <deg> pitch <deg>" against the head's own
+            // motion without a hit. Needs -lr2BodyMotion.
+            if (Wanted("flinchbot"))
+            {
+                SoldierController bot = null;
+                foreach (var c in Combatant.All)
+                {
+                    var s = c != null && c.IsAlive && !c.IsLocalPlayer ? c.GetComponent<SoldierController>() : null;
+                    if (s != null && s.Animator != null) { bot = s; break; }
+                }
+                if (bot == null) Debug.Log("[LR2] PAIR FLINCHBOT no bot");
+                else
+                {
+                    Debug.Log($"[LR2] PAIR FLINCHBOT {bot.name} body {(bot.Body != null ? "on" : "off")}");
+                    var brain = bot.GetComponent<BotController>();
+                    if (brain != null) brain.enabled = false;
+                    var bh = bot.GetComponent<Health>();
+                    Transform head = LR2Bones.Get(bot.Animator, HumanBodyBones.Head);
+                    if (head == null) head = bot.transform;
+                    foreach (var side in new[] { ("left shoulder, from the front", -1f, 1.42f, 0.2f, HitZone.UpperTorso), ("right shoulder, from the front", 1f, 1.42f, 0.2f, HitZone.UpperTorso),
+                                                 ("head, left side, from the front", -1f, 1.68f, 0.08f, HitZone.Head), ("head, right side, from the front", 1f, 1.68f, 0.08f, HitZone.Head) })
+                    {
+                        yield return Frames(90);
+                        if (bh == null || !bot.Combatant.IsAlive) { Debug.Log("[LR2] PAIR FLINCHBOT the bot is gone"); break; }
+                        Transform b = bot.transform;
+                        // the head's motion on its own first (breathing, idle), against the body's root
+                        float stillYaw = 0f, stillPitch = 0f;
+                        Quaternion h0 = Quaternion.Inverse(b.rotation) * head.rotation;
+                        for (int f = 0; f < 24; f++)
+                        {
+                            yield return new WaitForEndOfFrame();
+                            Vector3 e = (Quaternion.Inverse(h0) * (Quaternion.Inverse(b.rotation) * head.rotation)).eulerAngles;
+                            stillYaw = Mathf.Max(stillYaw, Mathf.Abs(Mathf.DeltaAngle(0f, e.y)));
+                            stillPitch = Mathf.Max(stillPitch, Mathf.Abs(Mathf.DeltaAngle(0f, e.x)));
+                        }
+                        h0 = Quaternion.Inverse(b.rotation) * head.rotation;
+                        Vector3 at = b.position + Vector3.up * side.Item3 + b.right * (side.Item2 * side.Item4);
+                        bh.CancelSpawnProtection();
+                        var info = new DamageInfo { amount = 28f, type = DamageType.Bullet, zone = side.Item5, point = at, normal = b.forward, direction = -b.forward, force = 20f };
+                        bh.ApplyDamage(ref info);
+                        float bestYaw = 0f, bestPitch = 0f;
+                        for (int f = 0; f < 24; f++)
+                        {
+                            yield return new WaitForEndOfFrame();
+                            Vector3 e = (Quaternion.Inverse(h0) * (Quaternion.Inverse(b.rotation) * head.rotation)).eulerAngles;
+                            float dy = Mathf.DeltaAngle(0f, e.y), dp = -Mathf.DeltaAngle(0f, e.x);
+                            if (Mathf.Abs(dy) > Mathf.Abs(bestYaw)) bestYaw = dy;
+                            if (Mathf.Abs(dp) > Mathf.Abs(bestPitch)) bestPitch = dp;
+                        }
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR FLINCHBOT {side.Item1}: head yaw {bestYaw:+0.00;-0.00} pitch {bestPitch:+0.00;-0.00} (still: yaw {stillYaw:0.00} pitch {stillPitch:0.00})"));
+                        bh.Heal(100f);
+                    }
+                    if (brain != null) brain.enabled = true;
+                }
+                yield return Frames(30);
+            }
+
             // 4d. B273: "[LR2] PAIR DROP <gun> <speed> m/s zero <m>: 25 m <cm>, 60 m <cm>, 100 m <cm>, 150 m <cm>" for every gun the
             // game knows, and which tracer runs. Needs -lr2BulletDrop (and -lr2TracerV2) in a scripted run.
             if (Wanted("drop"))
