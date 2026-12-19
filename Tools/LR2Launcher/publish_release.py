@@ -14,14 +14,19 @@ update uploads and downloads only what changed.
 Never shipped: logs, the build backup folders, launcher state, and the DLSS 5 mod (ReShade dxgi.dll, the RenoDX add-on and
 NVIDIA's nvngx_dlssnr.dll): their licences do not allow handing them out, players add them themselves.
 """
-import argparse, fnmatch, hashlib, json, os, shutil, subprocess, sys, urllib.request, urllib.error
+import argparse, fnmatch, hashlib, json, os, re, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 
 REPO = "Tokey/Lead-Rush-II"
 TAG_PREFIX = "public-v"
 PIECE = 256 * 1024 * 1024
+SCHEMA = 1                 # manifest format; LR2Launcher.cs Updater.Schema must be at least this
+MIN_LAUNCHER = "1.1.0.0"   # oldest launcher that reads this manifest correctly
+# Patterns match the path relative to the build folder (so "Logs" is only the top-level Logs folder) ...
 SKIP_DIRS = ["Data/Logs", "Logs", ".lr2-update", "*_BackUpThisFolder_ButDontShipItWithYourGame", "*_BurstDebugInformation_DoNotShip", "reshade-shaders", "DLSS5 Screenshots"]
-SKIP_FILES = ["dxgi.dll", "winmm.dll", "version.dll", "nvngx_dlssnr*.dll", "renodx-*", "ReShade*", "*.dlss5oneclick", "*.log",
-              "lr2-installed.json", "LR2Launcher.exe", "OptiScaler*", "*.addon64", "*.lr2new"]
+SKIP_FILES = ["dxgi.dll", "winmm.dll", "version.dll", "nvngx_dlssnr*.dll", "renodx-*", "ReShade*", "*.dlss5oneclick",
+              "lr2-installed.json", "LR2Launcher.exe*", "OptiScaler*", "*.addon64"]
+# ... except these, which match a file name anywhere
+SKIP_ANYWHERE = ["*.log", "*.lr2new", "*.part"]
 UA = {"User-Agent": "LR2-Publisher/1.0"}
 
 
@@ -30,9 +35,10 @@ def game_files(root):
     for d, dirs, files in os.walk(root):
         rel_d = os.path.relpath(d, root).replace("\\", "/")
         rel_d = "" if rel_d == "." else rel_d
-        dirs[:] = [x for x in dirs if not any(fnmatch.fnmatch((rel_d + "/" + x).lstrip("/"), p) or fnmatch.fnmatch(x, p) for p in SKIP_DIRS)]
+        dirs[:] = [x for x in dirs if not any(fnmatch.fnmatch((rel_d + "/" + x).lstrip("/"), p) for p in SKIP_DIRS)]
         for f in files:
-            if any(fnmatch.fnmatch(f, p) for p in SKIP_FILES):
+            rel = (rel_d + "/" + f).lstrip("/")
+            if any(fnmatch.fnmatch(rel, p) for p in SKIP_FILES) or any(fnmatch.fnmatch(f, p) for p in SKIP_ANYWHERE):
                 continue
             out.append((rel_d + "/" + f).lstrip("/"))
     return sorted(out)
@@ -68,7 +74,8 @@ def gh_token():
     sys.exit("no GitHub token (set GITHUB_TOKEN or sign in with git)")
 
 
-def api(method, url, token, body=None, data=None, ctype="application/json"):
+def api(method, url, token, body=None, data=None, ctype="application/json", tries=6):
+    """One GitHub call; 403/429 (rate limits) and 5xx/network errors are retried with backoff, honouring Retry-After."""
     headers = dict(UA, Accept="application/vnd.github+json")
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -76,36 +83,65 @@ def api(method, url, token, body=None, data=None, ctype="application/json"):
         data = json.dumps(body).encode()
     if data is not None:
         headers["Content-Type"] = ctype
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=600) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
+    for attempt in range(1, tries + 1):
+        try:
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=900) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            retry = e.code in (403, 429) or e.code >= 500
+            if not retry or attempt == tries:
+                raise
+            wait = int(e.headers.get("Retry-After") or 0) or min(5 * 2 ** attempt, 300)
+            print(f"  {method} {url.split('?')[0]} -> HTTP {e.code}, waiting {wait} s (try {attempt})")
+            time.sleep(wait)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt == tries:
+                raise
+            wait = min(5 * 2 ** attempt, 300)
+            print(f"  {method} {url.split('?')[0]} -> {e}, waiting {wait} s (try {attempt})")
+            time.sleep(wait)
 
 
-def previous_manifest(local_dir=None):
-    """Piece SHA-256 -> URL from the latest public release (or the local test folder)."""
+def previous_manifest(local_dir=None, token=None):
+    """Piece SHA-256 -> URL from every published public release (or the local test folder). Errors stop the publish:
+    a silent empty answer would upload the whole game again."""
     known = {}
-    try:
-        if local_dir:
-            p = os.path.join(local_dir, "lr2-manifest.json")
-            m = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
-        else:
-            m = None
-            for r in api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=30", None):
-                if r["draft"] or r["prerelease"] or not r["tag_name"].startswith(TAG_PREFIX):
-                    continue
-                a = next((a for a in r["assets"] if a["name"] == "lr2-manifest.json"), None)
-                if a:
-                    with urllib.request.urlopen(urllib.request.Request(a["browser_download_url"], headers=UA)) as f:
-                        m = json.loads(f.read())
-                    break
-        if m:
-            for f in m["files"]:
-                for p in f["pieces"]:
-                    known[p["sha256"]] = p["url"]
-    except urllib.error.URLError as e:
-        print("previous release not readable:", e)
+    if local_dir:
+        p = os.path.join(local_dir, "lr2-manifest.json")
+        if os.path.exists(p):
+            for f in json.load(open(p, encoding="utf-8"))["files"]:
+                for pc in f["pieces"]:
+                    known[pc["sha256"]] = pc["url"]
+        return known
+    rels = [r for r in api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100", token)
+            if not r["draft"] and not r["prerelease"] and r["tag_name"].startswith(TAG_PREFIX)]
+    # a piece URL counts only while some published release still holds that file
+    live = {x["browser_download_url"] for r in rels for x in r["assets"] if x["state"] == "uploaded"}
+    for r in rels:
+        a = next((a for a in r["assets"] if a["name"] == "lr2-manifest.json"), None)
+        if not a:
+            continue
+        m = json.loads(urllib.request.urlopen(urllib.request.Request(a["browser_download_url"], headers=UA), timeout=120).read())
+        for f in m["files"]:
+            for pc in f["pieces"]:
+                if pc["url"] in live:
+                    known.setdefault(pc["sha256"], pc["url"])
     return known
+
+
+def launcher_info(tag):
+    exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "LR2Launcher.exe")
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "LR2Launcher.cs")
+    if not os.path.exists(exe):
+        sys.exit("LR2Launcher.exe is missing: run build.bat first")
+    if os.path.getmtime(exe) < os.path.getmtime(src):
+        sys.exit("LR2Launcher.exe is older than LR2Launcher.cs: run build.bat first")
+    ver = re.search(r'AssemblyVersion\("([0-9.]+)"\)', open(src, encoding="utf-8").read()).group(1)
+    data = open(exe, "rb").read()
+    return exe, {"version": ver, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
+                 "url": f"https://github.com/{REPO}/releases/download/{tag}/LR2Launcher.exe"}
 
 
 def main():
@@ -121,10 +157,17 @@ def main():
     root = os.path.abspath(a.build)
     if not os.path.exists(os.path.join(root, "Lead Rush II.exe")):
         sys.exit("not a game folder: " + root)
+    if not re.fullmatch(r"[0-9A-Za-z.\-]{1,40}", a.version):
+        sys.exit("version: letters, digits, dots and dashes only")
     files = game_files(root)
-    known = previous_manifest(a.local)
     tag = TAG_PREFIX + a.version
-    manifest = {"version": a.version, "edition": "public", "exe": "Lead Rush II.exe", "notes": a.notes, "files": []}
+    token = None if a.local else gh_token()
+    known = previous_manifest(a.local, token)
+    manifest = {"schema": SCHEMA, "minLauncher": MIN_LAUNCHER, "version": a.version, "edition": "public", "exe": "Lead Rush II.exe",
+                "notes": a.notes, "files": []}
+    launcher_exe = None
+    if not a.local:
+        launcher_exe, manifest["launcher"] = launcher_info(tag)
     new_pieces = []          # (sha, size, file path, index)
     for rel in files:
         full = os.path.join(root, rel)
@@ -156,20 +199,73 @@ def main():
         print("local release written to", a.local)
         return
 
-    token = gh_token()
-    rel = api("POST", f"https://api.github.com/repos/{REPO}/releases", token,
-              {"tag_name": tag, "name": f"Lead Rush II {a.version} (public)", "body": a.notes or "Public edition. Install or update with LR2Launcher.exe.",
-               "draft": True, "prerelease": False})
+    # Re-runnable: a draft with this tag (from a stopped run) is reused and its finished uploads are kept.
+    rels = api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100", token)
+    same = [r for r in rels if r["tag_name"] == tag]
+    if any(not r["draft"] for r in same):
+        sys.exit(f"release {tag} is already published: pick a new version")
+    if same:
+        rel = same[0]
+        for extra in same[1:]:
+            api("DELETE", f"https://api.github.com/repos/{REPO}/releases/{extra['id']}", token)
+        print("resuming draft", rel["id"])
+    else:
+        body = a.notes or "Public edition."
+        body += ("\n\n**Install:** download `LR2Launcher.exe` below, put it in an empty folder and run it. It installs the game into a "
+                 "`Lead Rush II` folder next to itself, checks every file, and on later starts downloads only what changed.\n\n"
+                 "The other files (`*.piece`, `lr2-manifest.json`) are the game in parts for the launcher; you do not need them by hand.")
+        rel = api("POST", f"https://api.github.com/repos/{REPO}/releases", token,
+                  {"tag_name": tag, "target_commitish": "main", "name": f"Lead Rush II {a.version} (public)", "body": body,
+                   "draft": True, "prerelease": False})
     up = rel["upload_url"].split("{")[0]
+
+    def assets():
+        out, page = {}, 1
+        while True:
+            got = api("GET", f"https://api.github.com/repos/{REPO}/releases/{rel['id']}/assets?per_page=100&page={page}", token)
+            out.update({x["name"]: x for x in got})
+            if len(got) < 100:
+                return out
+            page += 1
+
+    def upload(name, data, ctype):
+        for attempt in range(1, 6):
+            have = assets().get(name)
+            if have and have["state"] == "uploaded" and have["size"] == len(data):
+                return
+            if have:   # half-made or wrong size: GitHub refuses a second asset of the same name
+                api("DELETE", f"https://api.github.com/repos/{REPO}/releases/assets/{have['id']}", token)
+            try:
+                t = time.time()
+                api("POST", f"{up}?name={urllib.parse.quote(name)}", token, data=data, ctype=ctype, tries=1)
+                if time.time() - t < 1.0:
+                    time.sleep(1.0)   # stay well under GitHub's content-creation rate limit
+                return
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                if attempt == 5:
+                    raise
+                print(f"  upload {name} failed ({e}), retry {attempt}")
+                time.sleep(min(10 * 2 ** attempt, 300))
+
+    done = assets()
     for k, (sha, size, full, i) in enumerate(new_pieces):
+        name = sha + ".piece"
+        if name in done and done[name]["state"] == "uploaded" and done[name]["size"] == size:
+            continue
+        data = read_piece(full, i)
+        if hashlib.sha256(data).hexdigest() != sha:   # the build folder changed after it was listed
+            sys.exit(f"{full} changed since it was hashed: stop, rebuild nothing, and run again")
         print(f"upload {k + 1}/{len(new_pieces)} {sha[:12]} {size / 2**20:.0f} MiB")
-        api("POST", f"{up}?name={sha}.piece", token, data=read_piece(full, i), ctype="application/octet-stream")
-    api("POST", f"{up}?name=lr2-manifest.json", token, data=json.dumps(manifest, indent=1).encode(), ctype="application/json")
-    launcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "LR2Launcher.exe")
-    if os.path.exists(launcher):
-        api("POST", f"{up}?name=LR2Launcher.exe", token, data=open(launcher, "rb").read(), ctype="application/octet-stream")
-    api("PATCH", f"https://api.github.com/repos/{REPO}/releases/{rel['id']}", token, {"draft": False})
-    print("published", rel["html_url"])
+        upload(name, data, "application/octet-stream")
+    upload("lr2-manifest.json", json.dumps(manifest, indent=1).encode(), "application/json")
+    upload("LR2Launcher.exe", open(launcher_exe, "rb").read(), "application/octet-stream")
+    have = assets()
+    missing = [n for n in [s + ".piece" for s, *_ in new_pieces] + ["lr2-manifest.json", "LR2Launcher.exe"]
+               if n not in have or have[n]["state"] != "uploaded"]
+    if missing:
+        sys.exit(f"{len(missing)} assets missing after upload (first: {missing[0]}); the draft stays, run again to finish")
+    done = api("PATCH", f"https://api.github.com/repos/{REPO}/releases/{rel['id']}", token, {"draft": False, "make_latest": "true"})
+    print("published", done["html_url"])
 
 
 if __name__ == "__main__":

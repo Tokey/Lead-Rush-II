@@ -18,12 +18,13 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Lead Rush II Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Lead Rush II")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 namespace LR2Launcher
 {
@@ -49,6 +50,18 @@ namespace LR2Launcher
         [DataMember(Name = "exe")] public string Exe;
         [DataMember(Name = "notes")] public string Notes;
         [DataMember(Name = "files")] public List<GameFile> Files;
+        [DataMember(Name = "schema")] public int Schema;
+        [DataMember(Name = "minLauncher")] public string MinLauncher;
+        [DataMember(Name = "launcher")] public LauncherInfo Launcher;
+    }
+
+    /// <summary>The launcher exe published with the release, so an older launcher can replace itself.</summary>
+    [DataContract] public class LauncherInfo
+    {
+        [DataMember(Name = "version")] public string Version;
+        [DataMember(Name = "sha256")] public string Sha256;
+        [DataMember(Name = "size")] public long Size;
+        [DataMember(Name = "url")] public string Url;
     }
 
     [DataContract] public class ReleaseAsset
@@ -71,6 +84,8 @@ namespace LR2Launcher
     {
         [DataMember(Name = "version")] public string Version;
         [DataMember(Name = "files")] public List<InstalledFile> Files = new List<InstalledFile>();
+        /// <summary>Set while an update is being installed: the folder may hold old and new files mixed, so PLAY waits until it finishes.</summary>
+        [DataMember(Name = "updating")] public bool Updating;
     }
 
     [DataContract] public class InstalledFile
@@ -117,6 +132,20 @@ namespace LR2Launcher
             return c;
         }
 
+        public const int Schema = 1;
+        public static readonly Version Mine = typeof(Updater).Assembly.GetName().Version;
+        private static readonly Regex HexSha = new Regex("^[0-9a-f]{64}$");
+        private static string DownloadPrefix { get { return "https://github.com/" + Repo + "/releases/download/"; } }
+        private bool _localTest;
+        /// <summary>Set by <see cref="Plan"/> when it had to hash a file again; the saved state is then refreshed.</summary>
+        public bool Rehashed;
+
+        private static int StatusOf(WebException e)
+        {
+            var r = e.Response as HttpWebResponse;
+            return r == null ? 0 : (int)r.StatusCode;
+        }
+
         /// <summary>The newest public release and its manifest, or null when there is none or GitHub cannot be reached.</summary>
         public Manifest FetchLatest(out string error)
         {
@@ -124,29 +153,147 @@ namespace LR2Launcher
             try
             {
                 ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;   // TLS 1.2
+                Manifest m = null;
                 // developer test: LR2_LAUNCHER_MANIFEST=<path or URL of a manifest> skips GitHub (publish_release.py --local)
                 string local = Environment.GetEnvironmentVariable("LR2_LAUNCHER_MANIFEST");
                 if (!string.IsNullOrEmpty(local))
-                    using (var c = Client()) return Json.Read<Manifest>(c.DownloadData(local));
-                byte[] list;
-                using (var c = Client())
                 {
-                    c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-                    list = c.DownloadData("https://api.github.com/repos/" + Repo + "/releases?per_page=30");
+                    _localTest = true;
+                    using (var c = Client()) m = Json.Read<Manifest>(c.DownloadData(local));
                 }
-                var releases = Json.Read<List<Release>>(list);
-                foreach (var r in releases)
+                else
                 {
-                    if (r.Draft || r.Prerelease || r.Tag == null || !r.Tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (r.Assets == null) continue;
-                    foreach (var a in r.Assets)
-                        if (a.Name == ManifestName)
-                            using (var c = Client()) return Json.Read<Manifest>(c.DownloadData(a.Url));
+                    // The "latest release" download link is served by GitHub's file servers without the API's limit of 60
+                    // requests an hour per address; the API is only the fallback, for when the newest release is not a public one.
+                    try { using (var c = Client()) m = Json.Read<Manifest>(c.DownloadData("https://github.com/" + Repo + "/releases/latest/download/" + ManifestName)); }
+                    catch (WebException e) { if (StatusOf(e) != 404) throw; }
+                    if (m == null) m = FetchFromApi(out error);
+                    if (m == null) return null;
                 }
-                error = "No public release yet.";
+                Validate(m);
+                return m;
+            }
+            catch (WebException ex)
+            {
+                int code = StatusOf(ex);
+                error = code == 403 || code == 429 ? "GitHub is limiting requests from this network; try again later." : "Could not reach GitHub (" + ex.Message + ").";
                 return null;
             }
-            catch (Exception ex) { error = "Could not reach GitHub (" + ex.Message + ")."; return null; }
+            catch (InvalidDataException ex) { error = "The release is not valid (" + ex.Message + ")."; return null; }
+            catch (Exception ex) { error = "Could not read the release (" + ex.Message + ")."; return null; }
+        }
+
+        private Manifest FetchFromApi(out string error)
+        {
+            error = null;
+            byte[] list;
+            using (var c = Client())
+            {
+                c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                list = c.DownloadData("https://api.github.com/repos/" + Repo + "/releases?per_page=100");
+            }
+            foreach (var r in Json.Read<List<Release>>(list))
+            {
+                if (r.Draft || r.Prerelease || r.Tag == null || !r.Tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                if (r.Assets == null) continue;
+                foreach (var a in r.Assets)
+                    if (a.Name == ManifestName && UrlOk(a.Url))
+                        using (var c = Client()) return Json.Read<Manifest>(c.DownloadData(a.Url));
+            }
+            error = "No public release yet.";
+            return null;
+        }
+
+        private bool UrlOk(string u)
+        {
+            return u != null && (u.StartsWith(DownloadPrefix, StringComparison.Ordinal) || (_localTest && u.StartsWith("file:", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        /// <summary>Rejects a manifest with paths outside the game folder, malformed hashes, foreign URLs or sizes that do not add up.</summary>
+        private void Validate(Manifest m)
+        {
+            if (m.Files == null || m.Files.Count == 0) throw new InvalidDataException("no files");
+            if (string.IsNullOrEmpty(m.Version) || m.Version.Length > 64) throw new InvalidDataException("no version");
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in m.Files)
+            {
+                if (f == null || f.Path == null || f.Pieces == null) throw new InvalidDataException("incomplete file entry");
+                Full(f.Path);
+                if (!seen.Add(f.Path)) throw new InvalidDataException("file listed twice: " + f.Path);
+                if (!HexSha.IsMatch(f.Sha256 ?? "")) throw new InvalidDataException("bad hash for " + f.Path);
+                long sum = 0;
+                foreach (var p in f.Pieces)
+                {
+                    if (p == null || !HexSha.IsMatch(p.Sha256 ?? "") || p.Size < 0 || !UrlOk(p.Url)) throw new InvalidDataException("bad piece in " + f.Path);
+                    sum += p.Size;
+                }
+                if (sum != f.Size) throw new InvalidDataException("pieces do not add up for " + f.Path);
+            }
+            if (m.Launcher != null && (!HexSha.IsMatch(m.Launcher.Sha256 ?? "") || !UrlOk(m.Launcher.Url))) m.Launcher = null;
+        }
+
+        /// <summary>True when this release needs a newer launcher than this one (a newer manifest format).</summary>
+        public static bool NeedsNewLauncher(Manifest m)
+        {
+            Version min;
+            return m.Schema > Schema || (m.MinLauncher != null && Version.TryParse(m.MinLauncher, out min) && min > Mine);
+        }
+
+        /// <summary>
+        /// When the release carries a newer launcher, downloads and checks it, then swaps it in place of this exe (a running exe
+        /// can be renamed on Windows). Returns the path to restart, or null when nothing changed.
+        /// </summary>
+        public string UpdateLauncher(Manifest m)
+        {
+            Version v;
+            if (m.Launcher == null || _localTest || !Version.TryParse(m.Launcher.Version ?? "", out v) || v <= Mine) return null;
+            string self = Process.GetCurrentProcess().MainModule.FileName;
+            string part = self + ".new", old = self + ".old";
+            Status("Updating the launcher to " + v + "...");
+            if (File.Exists(part)) File.Delete(part);
+            Download(m.Launcher.Url, part, 0, 0);
+            if (Sha256Of(part, null) != m.Launcher.Sha256) { File.Delete(part); throw new InvalidDataException("launcher check failed"); }
+            if (File.Exists(old)) File.Delete(old);
+            File.Move(self, old);
+            try { File.Move(part, self); }
+            catch { File.Move(old, self); throw; }
+            return self;
+        }
+
+        /// <summary>True when Lead Rush II runs from this install (an update would fail on its locked files).</summary>
+        public bool GameRunning()
+        {
+            string root = Path.GetFullPath(GameDir).TrimEnd('\\') + "\\";
+            foreach (var p in Process.GetProcessesByName("Lead Rush II"))
+            {
+                try
+                {
+                    string f = null;
+                    try { f = p.MainModule.FileName; } catch { return true; }   // path not readable: be safe
+                    if (f.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                finally { p.Dispose(); }
+            }
+            return false;
+        }
+
+        /// <summary>Bytes the update needs free: what the folder grows by, plus room for the biggest file's pieces and its new copy.</summary>
+        public long SpaceNeeded(List<GameFile> todo)
+        {
+            long grow = 0, biggest = 0;
+            foreach (var f in todo)
+            {
+                var fi = new FileInfo(Full(f.Path));
+                grow += Math.Max(0, f.Size - (fi.Exists ? fi.Length : 0));
+                biggest = Math.Max(biggest, f.Size);
+            }
+            return grow + 2 * biggest + (256L << 20);
+        }
+
+        public long FreeSpace()
+        {
+            try { Directory.CreateDirectory(GameDir); return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(GameDir))).AvailableFreeSpace; }
+            catch { return long.MaxValue; }
         }
 
         public InstalledState LoadState()
@@ -187,8 +334,14 @@ namespace LR2Launcher
 
         private string Full(string rel)
         {
-            string full = Path.GetFullPath(Path.Combine(GameDir, rel.Replace('/', Path.DirectorySeparatorChar)));
-            if (!full.StartsWith(Path.GetFullPath(GameDir), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("bad path in manifest: " + rel);
+            if (string.IsNullOrEmpty(rel) || Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0) throw new InvalidDataException("bad path in manifest: " + rel);
+            foreach (string part in rel.Split('/', '\\'))
+                if (part.Length == 0 || part == "." || part == "..") throw new InvalidDataException("bad path in manifest: " + rel);
+            if (rel.Equals(StateName, StringComparison.OrdinalIgnoreCase) || rel.StartsWith(".lr2-update", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("reserved path in manifest: " + rel);
+            string root = Path.GetFullPath(GameDir).TrimEnd('\\') + "\\";
+            string full = Path.GetFullPath(Path.Combine(GameDir, rel.Replace('/', '\\')));
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("bad path in manifest: " + rel);
             return full;
         }
 
@@ -198,6 +351,7 @@ namespace LR2Launcher
             var known = new Dictionary<string, InstalledFile>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in st.Files) known[f.Path] = f;
             var todo = new List<GameFile>();
+            Rehashed = false;
             foreach (var f in m.Files)
             {
                 string full = Full(f.Path);
@@ -210,6 +364,7 @@ namespace LR2Launcher
                     continue;
                 }
                 Status("Checking " + f.Path);
+                Rehashed = true;
                 string h = Sha256Of(full, null);
                 if (!string.Equals(h, f.Sha256, StringComparison.OrdinalIgnoreCase)) todo.Add(f);
             }
@@ -217,8 +372,14 @@ namespace LR2Launcher
         }
 
         /// <summary>Downloads and installs the files in <paramref name="todo"/>; pieces are kept until a file is complete, so a stopped update resumes.</summary>
-        public void Apply(Manifest m, List<GameFile> todo)
+        public void Apply(Manifest m, List<GameFile> todo, InstalledState st)
         {
+            // the exe goes in last, and the state says "updating" until Finish, so a stopped update is never played half-installed
+            todo = new List<GameFile>(todo);
+            int exeAt = todo.FindIndex(f => string.Equals(f.Path, m.Exe, StringComparison.OrdinalIgnoreCase));
+            if (exeAt >= 0) { var e = todo[exeAt]; todo.RemoveAt(exeAt); todo.Add(e); }
+            st.Updating = true;
+            SaveState(st);
             string cache = Path.Combine(GameDir, ".lr2-update");
             Directory.CreateDirectory(cache);
             long total = 0, done = 0;
@@ -237,10 +398,16 @@ namespace LR2Launcher
                     for (int attempt = 1; ; attempt++)
                     {
                         Status(string.Format("Downloading {0} of {1}: {2}{3}", idx, todo.Count, f.Path, attempt > 1 ? " (try " + attempt + ")" : ""));
-                        try { Download(p.Url, pp + ".part", done, total); }
-                        catch (Exception) { if (attempt >= 4 || Cancel) throw; Thread.Sleep(1500 * attempt); continue; }
-                        string h = Sha256Of(pp + ".part", null);
-                        if (h != p.Sha256) { File.Delete(pp + ".part"); if (attempt >= 4) throw new InvalidDataException("piece check failed: " + f.Path); continue; }
+                        string part = pp + ".part";
+                        bool whole = File.Exists(part) && new FileInfo(part).Length >= p.Size;
+                        if (!whole)
+                        {
+                            // a dropped download keeps its .part and the next try asks only for the rest (HTTP Range)
+                            try { Download(p.Url, part, done, total); }
+                            catch (Exception) { if (attempt >= 6 || Cancel) throw; Thread.Sleep(Math.Min(2000 * attempt, 10000)); continue; }
+                        }
+                        string h = Sha256Of(part, null);
+                        if (h != p.Sha256) { File.Delete(part); if (attempt >= 6) throw new InvalidDataException("piece check failed: " + f.Path); continue; }
                         if (File.Exists(pp)) File.Delete(pp);
                         File.Move(pp + ".part", pp);
                         break;
@@ -264,22 +431,32 @@ namespace LR2Launcher
 
         private void Download(string url, string to, long doneBefore, long total)
         {
+            long have = File.Exists(to) ? new FileInfo(to).Length : 0;
             var req = WebRequest.Create(url);
             req.Timeout = 60000;
             var http = req as HttpWebRequest;
-            if (http != null) { http.UserAgent = "LR2-Launcher/1.0"; http.ReadWriteTimeout = 60000; http.AllowAutoRedirect = true; }
-            using (var resp = req.GetResponse())
-            using (var s = resp.GetResponseStream())
-            using (var o = new FileStream(to, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            if (http != null)
             {
+                http.UserAgent = "LR2-Launcher/1.0"; http.ReadWriteTimeout = 60000; http.AllowAutoRedirect = true;
+                if (have > 0) http.AddRange(have);
+            }
+            using (var resp = req.GetResponse())
+            {
+                var hr = resp as HttpWebResponse;
+                bool append = have > 0 && hr != null && hr.StatusCode == HttpStatusCode.PartialContent;
+                if (!append) have = 0;
+                using (var s = resp.GetResponseStream())
+                using (var o = new FileStream(to, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+                {
                 var buf = new byte[1 << 20];
-                int n; long got = 0;
+                int n; long got = have;
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)
                 {
                     if (Cancel) throw new OperationCanceledException();
                     o.Write(buf, 0, n);
                     got += n;
                     Progress(doneBefore + got, total);
+                }
                 }
             }
         }
@@ -294,6 +471,7 @@ namespace LR2Launcher
             var st = new InstalledState { Version = m.Version };
             foreach (var f in m.Files)
             {
+                try { File.Delete(Full(f.Path) + ".lr2new"); } catch { }   // left by an update that was stopped while installing
                 var fi = new FileInfo(Full(f.Path));
                 st.Files.Add(new InstalledFile { Path = f.Path, Size = fi.Length, Ticks = fi.LastWriteTimeUtc.Ticks, Sha256 = f.Sha256 });
             }
@@ -312,6 +490,7 @@ namespace LR2Launcher
         private readonly Button _check = new Button();
         private readonly Updater _up;
         private Manifest _latest;
+        private volatile bool _midUpdate;
         private Thread _worker;
 
         private static readonly Color Bg = Color.FromArgb(18, 20, 24);
@@ -375,6 +554,9 @@ namespace LR2Launcher
 
         private bool Installed { get { return File.Exists(Path.Combine(_up.GameDir, "Lead Rush II.exe")); } }
 
+        /// <summary>Installed and no update stopped halfway (that would start old and new files mixed).</summary>
+        private bool Playable { get { return Installed && !_midUpdate; } }
+
         private void StartCheck()
         {
             if (_worker != null && _worker.IsAlive) return;
@@ -387,45 +569,78 @@ namespace LR2Launcher
         private void Work()
         {
             var state = _up.LoadState();
-            Ui(() => _version.Text = "Installed: " + (Installed ? (state.Version ?? "unknown version") : "not yet"));
+            _midUpdate = state.Updating;
+            Ui(() => _version.Text = "Installed: " + (Installed ? (state.Version ?? "unknown version") : "not yet") + "   (launcher " + Updater.Mine + ")");
             _up.Status("Looking for updates...");
             string err;
             _latest = _up.FetchLatest(out err);
             if (_latest == null)
             {
-                _up.Status(err + (Installed ? " You can still play the installed version." : ""));
-                Ui(() => { _play.Enabled = Installed; _check.Enabled = true; });
+                _up.Status(err + (Playable ? " You can still play the installed version." : _midUpdate ? " An update was stopped halfway; it finishes once GitHub can be reached." : ""));
+                Ui(() => { _play.Enabled = Playable; _check.Enabled = true; });
                 return;
             }
             try
             {
+                string restart = null;
+                try { restart = _up.UpdateLauncher(_latest); }
+                catch (Exception ex) { _up.Status("Launcher update skipped (" + ex.Message + ")."); Thread.Sleep(1200); }
+                if (restart != null)
+                {
+                    _up.Status("Launcher updated; restarting...");
+                    Ui(() => { Program.ReleaseLock(); Process.Start(restart, "--after-update"); Close(); });
+                    return;
+                }
+                if (Updater.NeedsNewLauncher(_latest))
+                {
+                    _up.Status("Update " + _latest.Version + " needs a newer launcher: download LR2Launcher.exe from github.com/" + Updater.Repo + "/releases");
+                    Ui(() => { _play.Enabled = Playable; _check.Enabled = true; });
+                    return;
+                }
                 var todo = _up.Plan(_latest, state);
                 if (todo.Count == 0)
                 {
-                    if (state.Version != _latest.Version) _up.Finish(_latest, state);
+                    if (state.Version != _latest.Version || state.Updating || _up.Rehashed) _up.Finish(_latest, state);
+                    _midUpdate = false;
                     _up.Status("Up to date (" + _latest.Version + ").");
                 }
                 else
                 {
                     long bytes = 0;
                     foreach (var f in todo) foreach (var p in f.Pieces) bytes += p.Size;
+                    if (_up.GameRunning())
+                    {
+                        _up.Status("Update " + _latest.Version + " is ready: close Lead Rush II, then press CHECK FOR UPDATES.");
+                        Ui(() => { _play.Enabled = false; _check.Enabled = true; });
+                        return;
+                    }
+                    long need = _up.SpaceNeeded(todo), free = _up.FreeSpace();
+                    if (free < need)
+                    {
+                        _up.Status(string.Format("Not enough disk space: the update needs {0:F1} GB free, the drive has {1:F1} GB.", need / 1073741824.0, free / 1073741824.0));
+                        Ui(() => { _play.Enabled = Playable; _check.Enabled = true; });
+                        return;
+                    }
                     _up.Status(string.Format("Update {0}: {1} files, {2:F1} GB to download.", _latest.Version, todo.Count, bytes / 1073741824.0));
                     Thread.Sleep(800);
-                    _up.Apply(_latest, todo);
+                    _midUpdate = true;
+                    _up.Apply(_latest, todo, state);
                     _up.Finish(_latest, state);
+                    _midUpdate = false;
                     _up.Status("Updated to " + _latest.Version + ".");
                 }
                 Ui(() => { _version.Text = "Installed: " + _latest.Version + (string.IsNullOrEmpty(_latest.Notes) ? "" : "   " + _latest.Notes); _bar.Value = 1000; });
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { _up.Status("Update stopped: " + ex.Message + " Press CHECK FOR UPDATES to resume."); }
-            Ui(() => { _play.Enabled = Installed; _check.Enabled = true; });
+            Ui(() => { _play.Enabled = Playable; _check.Enabled = true; });
         }
 
         private void Play()
         {
             string exe = Path.Combine(_up.GameDir, "Lead Rush II.exe");
             if (!File.Exists(exe)) { _status.Text = "The game is not installed yet."; return; }
+            if (_midUpdate) { _status.Text = "Finish the update first: press CHECK FOR UPDATES."; return; }
             Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = _up.GameDir, UseShellExecute = false });
             Close();
         }
@@ -435,27 +650,56 @@ namespace LR2Launcher
     {
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool AttachConsole(int pid);
 
+        private static Mutex _lock;
+
+        /// <summary>One launcher at a time: two would write the same files.</summary>
+        private static bool TakeLock(bool wait)
+        {
+            _lock = new Mutex(false, "Local\\LR2Launcher.TokeyLeadRushII");
+            try { return _lock.WaitOne(wait ? 20000 : 0); }
+            catch (AbandonedMutexException) { return true; }
+        }
+
+        public static void ReleaseLock()
+        {
+            try { if (_lock != null) _lock.ReleaseMutex(); } catch { }
+        }
+
         [STAThread]
         public static int Main(string[] args)
         {
-            // headless check for the developer: LR2Launcher.exe --check prints what an update would do and exits; --check --update also installs it
-            if (args.Length > 0 && args[0] == "--check")
+            bool afterUpdate = Array.IndexOf(args, "--after-update") >= 0;
+            try { string old = Process.GetCurrentProcess().MainModule.FileName + ".old"; if (File.Exists(old)) { if (afterUpdate) Thread.Sleep(500); File.Delete(old); } } catch { }
+            bool check = args.Length > 0 && args[0] == "--check";
+            if (check) AttachConsole(-1);
+            if (!TakeLock(afterUpdate))
             {
-                AttachConsole(-1);
+                if (check) Console.WriteLine("another launcher is running");
+                else MessageBox.Show("The Lead Rush II launcher is already open.", "Lead Rush II Launcher");
+                return 3;
+            }
+            // headless check for the developer: LR2Launcher.exe --check prints what an update would do and exits; --check --update also installs it
+            if (check)
+            {
                 var up = new Updater(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lead Rush II"));
                 up.Status = s => Console.WriteLine(s);
                 string err;
                 var m = up.FetchLatest(out err);
                 if (m == null) { Console.WriteLine(err); return 2; }
-                var todo = up.Plan(m, up.LoadState());
+                if (Updater.NeedsNewLauncher(m)) { Console.WriteLine("release " + m.Version + " needs a newer launcher"); return 4; }
+                var state = up.LoadState();
+                var todo = up.Plan(m, state);
                 long bytes = 0;
                 foreach (var f in todo) foreach (var p in f.Pieces) bytes += p.Size;
-                Console.WriteLine("latest " + m.Version + ": " + todo.Count + " files to update, " + bytes + " bytes");
+                Console.WriteLine("latest " + m.Version + ": " + todo.Count + " files to update, " + bytes + " bytes; launcher " + Updater.Mine +
+                    (m.Launcher != null ? ", release launcher " + m.Launcher.Version : "") + (state.Updating ? "; an update was stopped halfway" : ""));
                 if (args.Length > 1 && args[1] == "--update")
                 {
-                    var old = up.LoadState();
-                    up.Apply(m, todo);
-                    up.Finish(m, old);
+                    if (up.GameRunning()) { Console.WriteLine("the game is running: close it first"); return 5; }
+                    long need = up.SpaceNeeded(todo), free = up.FreeSpace();
+                    if (free < need) { Console.WriteLine("not enough disk space: need " + need + ", free " + free); return 6; }
+                    if (todo.Count > 0) up.Apply(m, todo, state);
+                    up.Finish(m, state);
                     Console.WriteLine("installed " + m.Version);
                 }
                 return 0;
@@ -463,6 +707,7 @@ namespace LR2Launcher
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new LauncherForm());
+            ReleaseLock();
             return 0;
         }
     }
