@@ -79,6 +79,7 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 
 ## Frame rate and display
 
+- [ ] **B336** DLSS 5 switch in the game (play folder with the mod). In a match, open Settings > Display, turn DLSS 5 NEURAL (MOD) on and off: does the look change at once (it should, through the F6 key the game sends while it has focus), or only after a restart?
 - [ ] **B259** HDR output to the display (user 12-15 23:01). On the HDR display, open Settings and read the HDR line (white/peak nits). Confirm the picture looks right in HDR (sun, lamps, no washed out UI) with Auto HDR and RTX HDR off, and say if white level 240 nits is right.
 - [ ] **B260** Own frame generation up to 4x that runs on an RTX 3080 (user 12-15 23:01). Play at 2x (default) and try 3x and 4x in Settings; say whether artifacts (HUD, thin lines, ghosting) are acceptable at 2x and whether 3x/4x are wanted at all.
 - [ ] **B261** NVIDIA Reflex with Boost (user 12-15 23:01). Play with Reflex on + Boost versus off and say whether mouse response feels snappier; check the log line shows 'on + Boost' on the RTX 3080.
