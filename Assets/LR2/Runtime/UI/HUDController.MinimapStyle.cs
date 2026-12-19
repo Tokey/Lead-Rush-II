@@ -60,6 +60,10 @@ namespace LR2.UI
                 oldArrow.gameObject.SetActive(false);
             }
 
+            // the floor-plan picture is light: the backing outside its edge goes nearly opaque so the world does not show through
+            var back = root.Find("MapBack") != null ? root.Find("MapBack").GetComponent<Image>() : null;
+            if (back != null) back.color = new Color(0.03f, 0.035f, 0.04f, 0.88f);
+
             var ring = root.Find("Ring") != null ? root.Find("Ring").GetComponent<Image>() : null;
             if (ring != null)
             {

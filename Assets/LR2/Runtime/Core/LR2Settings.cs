@@ -229,7 +229,7 @@ namespace LR2.Core
                 // another HDRP asset is active now (other SSGI/SSR/DXR support): re-apply the lighting for it
                 if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
             }
-            QualitySettings.vSyncCount = VSync ? 1 : 0;
+            ApplyVSync();
             Application.targetFrameRate = LR2GraphicsCli.FpsCap > 0 ? LR2GraphicsCli.FpsCap : FrameRateLimit > 0 ? FrameRateLimit : -1;
             AudioListener.volume = MuteForRun ? 0f : MasterVolume;
         }
@@ -276,6 +276,12 @@ namespace LR2.Core
         }
 
         public static void Save() => PlayerPrefs.Save();
+
+        /// <summary>
+        /// B333: the player's V-sync choice. SetQualityLevel loads the level's own vSyncCount, so every quality switch
+        /// (the settings, the performance governor stepping down or back) must call this after it.
+        /// </summary>
+        public static void ApplyVSync() => QualitySettings.vSyncCount = VSync ? 1 : 0;
 
         private static float GetF(string k, float d) => PlayerPrefs.GetFloat(Prefix + k, d);
         /// <summary>True when the player picked an upscaler; false while the game chooses (Auto).</summary>

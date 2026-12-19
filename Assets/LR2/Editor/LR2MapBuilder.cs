@@ -3129,34 +3129,8 @@ namespace LR2.EditorTools
         private static void BuildMinimap(string textureOutPath, Vector2 playMin, Vector2 playMax)
         {
             Vector2 min = playMin - new Vector2(3f, 3f), max = playMax + new Vector2(3f, 3f);
-            int w = 600, h = Mathf.RoundToInt(w * (max.y - min.y) / (max.x - min.x));
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            var heights = new float[w, h];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    float wx = Mathf.Lerp(min.x, max.x, (x + 0.5f) / w), wz = Mathf.Lerp(min.y, max.y, (y + 0.5f) / h);
-                    heights[x, y] = Physics.Raycast(new Vector3(wx, 18f, wz), Vector3.down, out var hit, 28f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.point.y : -2f;
-                }
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    float ht = heights[x, y];
-                    float edge = 0f;
-                    if (x > 0 && y > 0 && x < w - 1 && y < h - 1)
-                        edge = Mathf.Abs(heights[x + 1, y] - heights[x - 1, y]) + Mathf.Abs(heights[x, y + 1] - heights[x, y - 1]);
-                    Color c;
-                    if (ht < -1f) c = new Color(0.05f, 0.1f, 0.13f, 1f); // water
-                    else
-                    {
-                        float lum = 0.16f + Mathf.Clamp01(ht / 8f) * 0.42f;
-                        c = new Color(lum * 0.92f, lum, lum * 1.02f, 1f);
-                        if (edge > 0.4f) c = Color.Lerp(c, new Color(0.85f, 0.88f, 0.9f), 0.65f);
-                    }
-                    tex.SetPixel(x, y, c);
-                }
-            tex.Apply();
-            var saved = SaveTexture(tex, textureOutPath, false, false, false);
+            // B331 stage 3: the floor-plan bake (LR2MapBuilder.MinimapBake.cs), shared with the re-bake command
+            var saved = SaveMinimapTexture(BakeMinimapTexture(min, max), textureOutPath);
             var data = new GameObject("MinimapData").AddComponent<MinimapData>();
             data.transform.SetParent(_systems, false);
             data.mapTexture = saved;

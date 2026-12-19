@@ -142,6 +142,7 @@ namespace LR2.Core
             if (_forcedQualityLevel >= 0 && _baselineQualityLevel >= 0 && QualitySettings.GetQualityLevel() == _forcedQualityLevel)
             {
                 QualitySettings.SetQualityLevel(_baselineQualityLevel, true);
+                LR2Settings.ApplyVSync(); // B333: the level's own V-sync must not replace the player's choice
                 if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
             }
             _forcedQualityLevel = -1;
@@ -273,6 +274,7 @@ namespace LR2.Core
                     _baselineQualityLevel = current;
                     _forcedQualityLevel = q;
                     QualitySettings.SetQualityLevel(q, true);
+                    LR2Settings.ApplyVSync(); // B333: Balanced and Performant carried V-sync on; a step down turned it on mid-match
                     if (LR2RayTracingController.Instance != null) LR2RayTracingController.ApplyAll();
                 }
             }
