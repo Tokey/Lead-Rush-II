@@ -128,6 +128,7 @@ namespace LR2.UI
         private void OnDestroy()
         {
             DeathVision = 0f;
+            if (LR2.World.LR2Bokeh.Instance != null) LR2.World.LR2Bokeh.Set(0f, 1f, 0f, 0f, 1f, 0f);   // B334: no blur left over
             LR2Settings.Changed -= SyncSettingsEffects;
             GameEvents.Hit -= OnHit;
             GameEvents.NearMiss -= OnNearMiss;
@@ -225,11 +226,20 @@ namespace LR2.UI
                 {
                     _appliedBlur = blur;
                     _appliedNear = near;
-                    _blur.farMaxBlur = blur;
-                    _blur.nearMaxBlur = near;
-                    _blur.nearFocusStart.value = near > 0f ? AimBlurFrom : 0f;
-                    _blur.nearFocusEnd.value = near > 0f ? AimBlurTo : 0f;
-                    _blur.active = blur > 0f || near > 0f;
+                    if (LR2.World.LR2Bokeh.Enabled)
+                    {
+                        // B334: the disc bokeh at half size instead of HDRP's depth of field (the death view lagged)
+                        LR2.World.LR2Bokeh.Set(0f, 0.4f, blur, AimBlurFrom, AimBlurTo, near);
+                        _blur.active = false;
+                    }
+                    else
+                    {
+                        _blur.farMaxBlur = blur;
+                        _blur.nearMaxBlur = near;
+                        _blur.nearFocusStart.value = near > 0f ? AimBlurFrom : 0f;
+                        _blur.nearFocusEnd.value = near > 0f ? AimBlurTo : 0f;
+                        _blur.active = blur > 0f || near > 0f;
+                    }
                 }
             }
 

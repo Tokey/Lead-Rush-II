@@ -565,6 +565,7 @@ namespace LR2.EditorTools
             SelectorColRow(dispTab, "WHITE & HUD", rightCol, y, out s.hdrPaperPrev, out s.hdrPaperNext, out s.hdrPaperValue); y -= step;
             SelectorColRow(dispTab, "UPSCALER QUALITY", rightCol, y, out s.upscalerQualityPrev, out s.upscalerQualityNext, out s.upscalerQualityValue); y -= step;
             SelectorColRow(dispTab, "RAY TRACING DETAIL", rightCol, y, out s.rtQualityPrev, out s.rtQualityNext, out s.rtQualityValue); y -= step;
+            s.neuralRendering = ToggleColRow(dispTab, "DLSS 5 NEURAL (MOD)", rightCol, y); y -= step;
             s.hdrNote = Txt("HdrNote", dispTab, "", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y + 22f), new Vector2(620f, 180f), false, dim);
             s.hdrNote.textWrappingMode = TextWrappingModes.Normal;
             s.hdrNote.overflowMode = TextOverflowModes.Truncate;
@@ -604,14 +605,14 @@ namespace LR2.EditorTools
             (string action, string label)[] leftBinds = {
                 ("Move", "MOVE FORWARD"), ("Fire", "FIRE WEAPON"), ("Aim", "AIM DOWN SIGHTS"),
                 ("Sprint", "SPRINT"), ("Jump", "JUMP / MANTLE"), ("Reload", "RELOAD"),
-                ("Grenade", "THROW GRENADE"), ("FireMode", "FIRE MODE"), ("CycleScope", "SWITCH SIGHT (ADS)"),
+                ("Grenade", "THROW GRENADE · ALSO ALT"), ("FireMode", "FIRE MODE"), ("CycleScope", "SWITCH SIGHT (ADS)"),
                 ("Slot1", "PRIMARY WEAPON"), ("Slot2", "SIDEARM")
             };
             (string action, string label)[] rightBinds = {
                 ("Crouch", "CROUCH (TOGGLE)"), ("CrouchHold", "CROUCH HOLD · XX SLIDE"), ("Prone", "PRONE"),
                 ("LeanLeft", "LEAN LEFT"), ("LeanRight", "LEAN RIGHT"), ("Interact", "INTERACT / RESUPPLY"),
                 ("Laser", "TOGGLE LASER"), ("Inspect", "INSPECT / MODS"),
-                ("Slot3", "KNIFE"), ("Slot4", "TORCH")
+                ("Slot3", "KNIFE")
             };
             const float bindStep = 43f;
             const float bindStartY = -236f;

@@ -30,6 +30,25 @@ namespace LR2.Core
         public static bool HdriSkyActive { get; private set; }
         /// <summary>One line describing what was applied last (logged, shown by LightingShots).</summary>
         public static string LastState { get; private set; } = "";
+
+        // B334 (user 12-19: "whatever raytracing does. Try to do it normal lights. But more intense. So it looks even better than
+        // raytracing"). Paired pictures (Foundry, 12-19) showed what ray tracing adds: shade and rooms stay dark and deep, while the
+        // screen-space path lit every shaded wall with a strong cold bounce (the 2.25-2.65 indirect lift was set for ray traced
+        // light) and lost the contact darkness. Without ray tracing the raster look now takes the lift down, deepens the ambient
+        // occlusion and lengthens the contact shadows. -lr2NoRasterLook keeps the old raster values (A/B).
+        public static readonly bool RasterLookOff = Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoRasterLook") >= 0;
+        /// <summary>Factor on the indirect light the weather sets (1 with ray tracing).</summary>
+        public static float IndirectScale { get; private set; } = 1f;
+        // Second pictures (full look): the shaded walls still showed pale blotches and the containers glowed cyan without ray tracing:
+        // sky reflection that ray traced reflections block in the shade leaks through the screen-space fallback (the profiles lift
+        // reflections to 1.55), and that light lowers the exposure of the whole picture. The raster look cuts it too.
+        // -lr2RasterIndirect, -lr2RasterRefl, -lr2RasterAo, -lr2RasterAoDirect set the four numbers for a picture run.
+        private static readonly float RasterIndirect = LR2RunFlags.Number("-lr2RasterIndirect", 0.62f),
+            RasterRefl = LR2RunFlags.Number("-lr2RasterRefl", 0.5f), RasterAo = LR2RunFlags.Number("-lr2RasterAo", 1.7f),
+            RasterAoDirect = LR2RunFlags.Number("-lr2RasterAoDirect", 0.42f);
+        private const float RasterContactLength = 0.32f;
+        private static readonly Dictionary<VolumeProfile, Vector2> s_aoBase = new Dictionary<VolumeProfile, Vector2>();
+        private static readonly Dictionary<VolumeProfile, float> s_reflBase = new Dictionary<VolumeProfile, float>();
         /// <summary>Raised after the sky changed (WeatherSystem rebinds its sky references).</summary>
         public static event Action SkyChanged;
 
@@ -126,6 +145,8 @@ namespace LR2.Core
             bool rtGi = dxr && LR2GraphicsCli.RtPart("gi"), rtRefl = dxr && LR2GraphicsCli.RtPart("refl");
             bool rtAo = dxr && LR2GraphicsCli.RtPart("ao") && (full || LR2GraphicsCli.RtPartsPinned);
             bool rtSun = dxr && LR2Settings.RtSunShadows && LR2GraphicsCli.RtPart("sun");
+            bool raster = !dxr && tier >= 1 && !RasterLookOff;
+            IndirectScale = raster ? RasterIndirect : 1f;
 
             var volumes = FindObjectsByType<Volume>();
             for (int i = 0; i < volumes.Length; i++)
@@ -173,12 +194,21 @@ namespace LR2.Core
                 {
                     ao.rayTracing.Override(rtAo);
                     ao.quality.Override(tier);
+                    if (!s_aoBase.TryGetValue(profile, out var aoBase))
+                        s_aoBase[profile] = aoBase = new Vector2(ao.intensity.value, ao.directLightingStrength.value);
+                    ao.intensity.Override(raster ? Mathf.Min(4f, aoBase.x * RasterAo) : aoBase.x);
+                    ao.directLightingStrength.Override(raster ? Mathf.Max(aoBase.y, RasterAoDirect) : aoBase.y);
+                }
+                if (profile.TryGet<IndirectLightingController>(out var ilc))
+                {
+                    if (!s_reflBase.TryGetValue(profile, out var reflBase)) s_reflBase[profile] = reflBase = ilc.reflectionLightingMultiplier.value;
+                    ilc.reflectionLightingMultiplier.Override(raster ? reflBase * RasterRefl : reflBase);
                 }
                 if (profile.TryGet<ContactShadows>(out var cs))
                 {
                     cs.enable.Override(tier >= 1);
-                    cs.length.Override(0.15f);
-                    cs.opacity.Override(0.75f);
+                    cs.length.Override(raster ? RasterContactLength : 0.15f);
+                    cs.opacity.Override(raster ? 0.9f : 0.75f);
                     cs.sampleCount = tier >= 2 ? 10 : 6;
                 }
                 if (profile.TryGet<VolumetricClouds>(out var clouds))
@@ -191,7 +221,8 @@ namespace LR2.Core
             ApplySunShadows(rtSun);
             string sky = ApplySky(EffectiveSkyMode == 1);
             string state = $"quality {qName}, DXR {(dxr ? full ? "full" : "light" : "off")}, GI {(giOn ? (rtGi ? "ray traced" : "screen-space") : "off")}, " +
-                           $"RT reflections {(rtRefl ? "on" : "off")}, RT AO {(rtAo ? "on" : "off")}, RT sun shadows {(rtSun ? "on" : "off")}, sky {sky}";
+                           $"RT reflections {(rtRefl ? "on" : "off")}, RT AO {(rtAo ? "on" : "off")}, RT sun shadows {(rtSun ? "on" : "off")}, sky {sky}" +
+                           (raster ? ", raster look" : "");
             if (dxr && (LR2GraphicsCli.RtCull >= 0 || LR2GraphicsCli.RtShadowCull >= 0))
                 state += $", RT culling {(RTASCullingMode)Mathf.Max(0, LR2GraphicsCli.RtCull)} {LR2GraphicsCli.RtCullValue:0.##}, shadow culling {LR2GraphicsCli.RtShadowCull}";
             if (state != LastState) Debug.Log("[LR2] Lighting: " + state);   // Changed fires on every setting, log only news

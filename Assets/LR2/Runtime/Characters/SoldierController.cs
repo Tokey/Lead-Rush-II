@@ -476,7 +476,8 @@ namespace LR2.Characters
             if (settings == null || settings.weaponPrefabs == null) return;
 
             // Loadout slots: weaponPrefabs holds [0:Mk18, 1:Mk23, 2:AK12, 3:AK74N, 4:FAL, 5:Knife, 6:Torch, 7:SVD].
-            // Slot 0 = the chosen primary rifle (default MK18), 1 = MK23 sidearm, 2 = knife (key 3), 3 = torch (key 4) (B136).
+            // Slot 0 = the chosen primary rifle (default MK18), 1 = MK23 sidearm, 2 = knife (key 3) (B136). The torch (prefab 6) is
+            // no longer carried (B334, user 12-19: "Remove the torch from the selection").
             var spawnList = new List<GameObject>(4);
             if (settings.weaponPrefabs.Count >= 2)
             {
@@ -487,7 +488,7 @@ namespace LR2.Characters
                     : 0;
                 if (settings.weaponPrefabs[primaryIdx] != null) spawnList.Add(settings.weaponPrefabs[primaryIdx]);
                 if (settings.weaponPrefabs[1] != null) spawnList.Add(settings.weaponPrefabs[1]);
-                for (int extra = 5; extra < settings.weaponPrefabs.Count && extra <= 6; extra++)
+                for (int extra = 5; extra < settings.weaponPrefabs.Count && extra <= 5; extra++)
                     if (settings.weaponPrefabs[extra] != null) spawnList.Add(settings.weaponPrefabs[extra]);
             }
             else

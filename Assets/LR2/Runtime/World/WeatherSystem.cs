@@ -512,7 +512,8 @@ namespace LR2.World
             }
             PaceSkyUpdates();
             float bounceFlash = s_newLook ? 1f + 0.8f * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
-            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight)));
+            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight))
+                                                                                 * LR2.Core.LR2RayTracingController.IndirectScale);   // B334 raster look
 
             var cam = ActiveViewCamera();
             UpdateRain(effectiveRain, cam);

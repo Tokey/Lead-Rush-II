@@ -98,10 +98,51 @@ namespace LR2.World
             turning = turns; swinging = swings; swingDegrees = swing;
         }
 
+        // B334 (user 12-19: "Make texures around the light change colors drastically", and "lights that completely change color of
+        // objects like in cyberpunk or gta6"). Every lamp gets a colour of its own from its place (the same every match, no Random):
+        // sodium orange, cyan tube, emergency red, exit green, magenta neon, and about a third stay warm white so the maps stay
+        // believable. Light, glowing fixture and the fog it lights take that colour; a coloured lamp burns brighter, since a saturated
+        // colour carries less light, and floods what stands around it. -lr2LampColor 0 keeps the old white lamps, 2 colours every lamp.
+        private static readonly (Color c, float weight)[] Palette =
+        {
+            (new Color(1f, 0.42f, 0.08f), 0.20f),     // sodium
+            (new Color(0.15f, 0.85f, 1f), 0.15f),     // cyan tube
+            (new Color(1f, 0.07f, 0.05f), 0.12f),     // emergency red
+            (new Color(0.15f, 1f, 0.35f), 0.10f),     // exit green
+            (new Color(0.85f, 0.12f, 1f), 0.11f),     // magenta neon
+        };
+        private const float ColourBoost = 2.4f;
+        private static int s_colourMode = -1;
+
+        private void Colourise()
+        {
+            if (s_colourMode < 0) s_colourMode = Mathf.Clamp(Mathf.RoundToInt(LR2RunFlags.Number("-lr2LampColor", 1f)), 0, 2);
+            if (s_colourMode == 0 || lamp == null) return;
+            Vector3 p = transform.position;
+            uint h = (uint)(Mathf.RoundToInt(p.x * 31f) * 2654435761u ^ Mathf.RoundToInt(p.z * 37f) * 2246822519u ^ Mathf.RoundToInt(p.y * 41f) * 3266489917u);
+            h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+            float pick = (h & 0xffff) / 65536f, total = 0f;
+            foreach (var e in Palette) total += e.weight;
+            pick *= s_colourMode == 2 ? total : 1f;      // mode 2: every lamp coloured
+            foreach (var e in Palette)
+            {
+                if (pick < e.weight)
+                {
+                    lamp.useColorTemperature = false;
+                    lamp.color = e.c;
+                    _full *= ColourBoost;
+                    glowColor = e.c;
+                    return;
+                }
+                pick -= e.weight;
+            }
+        }
+
         private void Awake()
         {
             _block = new MaterialPropertyBlock();
             if (lamp != null) _full = lamp.intensity;
+            Colourise();
             Vector3 p = transform.position;
             _state = (uint)(Mathf.RoundToInt(p.x * 97f) * 73856093 ^ Mathf.RoundToInt(p.y * 89f) * 19349663 ^ Mathf.RoundToInt(p.z * 83f) * 83492791) | 1u;
             _slot = (int)(Draw() * 4f) & 3;

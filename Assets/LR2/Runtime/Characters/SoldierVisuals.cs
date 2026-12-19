@@ -48,7 +48,32 @@ namespace LR2.Characters
             if (enemyMask != null) enemyFaceMask = enemyMask;
         }
 
-        private void Awake() => _combatant = GetComponent<Combatant>();
+        private SoldierMarkings _markings;   // B334: armbands, ID patches, helmet strobe
+
+        private void Awake()
+        {
+            _combatant = GetComponent<Combatant>();
+            if (SoldierMarkings.Enabled)
+            {
+                // the marks copy a Lit material of this soldier: the team swap (robot look), else the uniform (military look, whose
+                // prefabs carry no team swaps: before 12-19 v4 the marks were never made there), else any Lit material on the body
+                Material src = teamSwaps != null && teamSwaps.Length > 0 && teamSwaps[0].friendly != null ? teamSwaps[0].friendly : friendlyUniform;
+                if (src == null)
+                    foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        if (r.GetComponentInParent<LR2.Weapons.LR2Item>(true) != null) continue;
+                        foreach (var m in r.sharedMaterials)
+                            if (m != null && m.shader != null && m.shader.name.EndsWith("/Lit")) { src = m; break; }
+                        if (src != null) break;
+                    }
+                if (src != null)
+                {
+                    SoldierMarkings.SetSource(src);
+                    _markings = GetComponent<SoldierMarkings>();
+                    if (_markings == null) _markings = gameObject.AddComponent<SoldierMarkings>();
+                }
+            }
+        }
 
         private void Start()
         {
@@ -126,6 +151,7 @@ namespace LR2.Characters
         private void ApplyUniform(Combatant local)
         {
             var team = TeamUtil.ColorTeam(local, _combatant);
+            if (_markings != null) _markings.Apply(team);
             if (teamSwaps != null && teamSwaps.Length > 0)
             {
                 bool tinted = team == TeamId.Charlie || team == TeamId.Delta;
@@ -163,7 +189,9 @@ namespace LR2.Characters
             if (!_uniformApplied) ApplyUniform(local);
             bool show = local != null && _combatant != null && local != _combatant && _combatant.IsAlive
                         && !TeamUtil.AreHostile(local, _combatant) && friendlyMarkerMaterial != null;
-            if (show && Vector3.Distance(local.EyePosition, transform.position) > maxMarkerDistance) show = false;
+            float dist = local != null ? Vector3.Distance(local.EyePosition, transform.position) : 0f;
+            if (_markings != null) _markings.Tick(show, dist);
+            if (show && dist > maxMarkerDistance) show = false;
 
             if (show && _marker == null) CreateMarker();
             if (_markerRenderer != null && _markerRenderer.enabled != show) _markerRenderer.enabled = show;

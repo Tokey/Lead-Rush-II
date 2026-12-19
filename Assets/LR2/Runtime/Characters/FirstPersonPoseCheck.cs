@@ -1163,7 +1163,7 @@ namespace LR2.Characters
             Note($"EXTRAS knife enemy hp+armour {hpBefore:0} -> {hpAfter:0} dead={(_enemy != null && _enemy.IsDead)}");
             yield return Capture("ex_10_knife_side", null, View.Side);
 
-            _cmd.weaponSlot = 3; yield return Wait(1.4f);
+            _cmd.weaponSlot = 3; yield return Wait(1.4f);     // B334: no torch any more; the check notes that slot 4 is empty
             var torch = _soldier.ActiveItem as LR2.Weapons.LR2Torch;
             Note($"EXTRAS slot 4 item={_soldier.ActiveItem?.DisplayName} lit={(torch != null && torch.IsLit)}");
             yield return Capture("ex_11_torch", "torch");

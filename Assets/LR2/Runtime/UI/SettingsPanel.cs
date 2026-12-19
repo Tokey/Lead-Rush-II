@@ -46,6 +46,7 @@ namespace LR2.UI
         public Toggle vsync;
         public Toggle showFps;
         public Toggle rayTracing;
+        public Toggle neuralRendering;   // B336: DLSS 5 mod switch (only live when the mod is in the game folder)
         public Button qualityPrev, qualityNext;
         public TMP_Text qualityValue;
         public Button antiAliasingPrev, antiAliasingNext;
@@ -210,6 +211,11 @@ namespace LR2.UI
             if (showFps != null) showFps.isOn = LR2Settings.ShowFps;
             if (laserSight != null) laserSight.isOn = LR2Settings.LaserEnabled;
             if (lensStreak != null) lensStreak.isOn = LR2Settings.LensStreak;
+            if (neuralRendering != null)
+            {
+                neuralRendering.interactable = LR2NeuralRendering.Available;
+                neuralRendering.SetIsOnWithoutNotify(LR2NeuralRendering.Enabled);
+            }
             if (rayTracing != null)
             {
                 bool supported = GraphicsPresetContract.SupportsRayTracing;
@@ -313,6 +319,7 @@ namespace LR2.UI
             Hook(showFps, v => LR2Settings.ShowFps = v);
             Hook(laserSight, v => LR2Settings.LaserEnabled = v);
             Hook(lensStreak, v => { LR2Settings.LensStreak = v; LR2.FX.LR2LensStreak.Apply(v); });
+            Hook(neuralRendering, v => { LR2NeuralRendering.Enabled = v; Load(); });
             Hook(rayTracing, v => { LR2Settings.RayTracing = v && GraphicsPresetContract.SupportsRayTracing; LR2Settings.Apply(); });
             // B213: the preset is stored as a preset and mapped to the engine level by name (it used to be stored as the level
             // index, which inverted LOW and HIGH); ULTRA is High Fidelity with ray tracing switched on

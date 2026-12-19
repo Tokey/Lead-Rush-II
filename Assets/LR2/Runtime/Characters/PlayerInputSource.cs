@@ -168,6 +168,30 @@ namespace LR2.Characters
             if (wasEnabled) target.Enable();
         }
 
+        // B334 (user 12-19: "Alt also fires grenades"): left Alt throws a grenade too, next to the rebindable key. A tap throws
+        // when Alt comes up, a press held for AltCommitSec throws then; Alt+Tab, Alt+F4, Alt+Enter or losing the window spoil the
+        // press, so leaving the game never throws one.
+        private const float AltCommitSec = 0.2f;
+        private float _altDownAt = -1f;
+        private bool _altSpoiled;
+
+        private bool LeftAltGrenade()
+        {
+            var kb = Keyboard.current;
+            if (kb == null) { _altDownAt = -1f; return false; }
+            var alt = kb.leftAltKey;
+            if (alt.wasPressedThisFrame) { _altDownAt = Time.unscaledTime; _altSpoiled = false; }
+            if (_altDownAt < 0f) return false;
+            if (!Application.isFocused || kb.tabKey.isPressed || kb.f4Key.isPressed || kb.enterKey.isPressed || kb.escapeKey.isPressed
+                || Time.unscaledTime - _altDownAt > 0.6f)              // not read for a while (menu): a stale press never throws
+                _altSpoiled = true;
+            bool released = alt.wasReleasedThisFrame || !alt.isPressed;
+            bool held = alt.isPressed && Time.unscaledTime - _altDownAt >= AltCommitSec;
+            if (!released && !held) return false;
+            _altDownAt = -1f;
+            return !_altSpoiled;
+        }
+
         private InputAction[] All() => new[]
         {
             _move, _look, _lookStick, _fire, _aim, _sprint, _jump, _crouch, _prone, _reload, _leanL, _leanR, _slot1, _slot2, _next,
@@ -264,7 +288,7 @@ namespace LR2.Characters
             }
             input.lean = (_leanR.IsPressed() ? 1f : 0f) - (_leanL.IsPressed() ? 1f : 0f);
 
-            input.grenade |= _grenade.WasPressedThisFrame();
+            input.grenade |= _grenade.WasPressedThisFrame() || LeftAltGrenade();
             input.cycleScope |= _cycleScope.WasPressedThisFrame();
             input.fireMode |= _fireMode.WasPressedThisFrame();
             input.inspect |= _inspect.WasPressedThisFrame();
@@ -281,7 +305,6 @@ namespace LR2.Characters
             if (_slot1.WasPressedThisFrame()) input.weaponSlot = 0;
             if (_slot2.WasPressedThisFrame()) input.weaponSlot = 1;
             if (_slot3.WasPressedThisFrame()) input.weaponSlot = 2; // B136: knife
-            if (_slot4.WasPressedThisFrame()) input.weaponSlot = 3; // B136: torch
             float scroll = _scroll.ReadValue<float>();
             input.nextWeapon |= _next.WasPressedThisFrame() || Mathf.Abs(scroll) > 0.1f;
         }
