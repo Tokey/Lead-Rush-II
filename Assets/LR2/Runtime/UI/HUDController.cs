@@ -16,7 +16,7 @@ namespace LR2.UI
     /// The in-game HUD. Auto-binds to the local player and MatchManager (works without one, too). All element
     /// references are assigned by the LR2 UI builder and remain editable in the Inspector.
     /// </summary>
-    public class HUDController : MonoBehaviour
+    public partial class HUDController : MonoBehaviour
     {
         [Header("Root")]
         public CanvasGroup hudGroup;
@@ -368,6 +368,7 @@ namespace LR2.UI
             GameEvents.ScoreAwarded += OnScore;
             GameEvents.MedalAwarded += OnMedal;
             GameEvents.MatchStateChanged += OnMatchState;
+            SubscribeDetectionMarks();
         }
 
         private void OnDisable()
@@ -378,6 +379,7 @@ namespace LR2.UI
             GameEvents.ScoreAwarded -= OnScore;
             GameEvents.MedalAwarded -= OnMedal;
             GameEvents.MatchStateChanged -= OnMatchState;
+            UnsubscribeDetectionMarks();
         }
 
         private Color Friendly => _theme != null ? _theme.friendly : TeamUtil.FriendlyColor;
@@ -390,7 +392,7 @@ namespace LR2.UI
             {
                 // AI vs AI: the HUD shows the soldier the spectator camera follows (health, ammo, hits), like a CS spectator
                 var t = LR2.Game.SpectatorCamera.Target;
-                if (t != _player) { _player = t; _soldier = t != null ? t.GetComponent<SoldierController>() : null; }
+                if (t != _player) { _player = t; _soldier = t != null ? t.GetComponent<SoldierController>() : null; OnHudViewpointChanged(); }
                 return;
             }
             if (_player != null && _soldier != null) return;
@@ -415,6 +417,7 @@ namespace LR2.UI
             UpdateMatchStatus(dt);
             UpdateCenter();
             UpdateFlagZoneHud(dt);
+            TickDetectionMarks();
             UpdateMinimap();
             UpdateCompass();
             UpdateMisc(dt);
@@ -1518,6 +1521,7 @@ namespace LR2.UI
         private void OnMatchState(MatchStateEvent e)
         {
             if (e.current == MatchState.Playing) _playingStartTime = Time.unscaledTime;
+            ClearDetectionMarks(); // B331: marks never carry over a countdown, a restart or the end of a match
         }
 
         private void UpdateMatchStatus(float dt)
@@ -1623,7 +1627,9 @@ namespace LR2.UI
                 bool drone = c.Team == TeamId.Hostile;
                 Vector3 offset = c.Position - _soldier.transform.position;
                 float dist = new Vector2(offset.x, offset.z).magnitude;
-                bool visible = friendly || (Time.time - c.LastLoudShotTime < 2.5f) || (drone && dist < 15f);
+                // B331 stage 2: an enemy no longer shows as a dot that follows it after a loud shot; its fire leaves
+                // a mark where it was fired (DrawMinimapDetectionMarks). LastLoudShotTime stays for the bots' senses.
+                bool visible = friendly || (drone && dist < 15f);
                 if (!visible) continue;
                 Vector3 local = inv * offset;
                 Vector2 p = new Vector2(local.x, local.z) * scale;
@@ -1632,12 +1638,10 @@ namespace LR2.UI
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = p;
                 icon.rectTransform.localScale = Vector3.one; // pooled: a crate or station icon may have left its scale
-                float pingAge = Time.time - c.LastLoudShotTime;
-                float fade = friendly || drone ? 1f : Mathf.Clamp01(1f - Mathf.Max(0f, pingAge - 1.4f) / 1.1f);
-                Color baseCol = drone ? TeamUtil.DroneColor : TeamUtil.ColorFor(_player, c);
-                baseCol.a *= fade;
-                icon.color = baseCol;
+                ResetIconShape(icon);                         // pooled: a mark may have left a diamond
+                icon.color = drone ? TeamUtil.DroneColor : TeamUtil.ColorFor(_player, c);
             }
+            used = DrawMinimapDetectionMarks(used, scale, inv);
             for (int ac = 0; ac < AmmoCrate.All.Count; ac++)
             {
                 var crate = AmmoCrate.All[ac];
@@ -1656,6 +1660,7 @@ namespace LR2.UI
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = ap;
                 icon.rectTransform.localScale = Vector3.one * (grenadeStation ? 1.15f : 0.85f);
+                ResetIconShape(icon);
                 icon.color = !crate.IsReady ? StationCoolingColor : grenadeStation ? GrenadeStationColor : Accent;
             }
             for (int i = used; i < _iconPool.Count; i++) _iconPool[i].gameObject.SetActive(false);
@@ -1719,6 +1724,7 @@ namespace LR2.UI
                 label.canvasRenderer.SetAlpha(1f - Mathf.Pow(Mathf.Abs(rel) / half, 3f));
             }
 
+            UpdateCompassMarkTicks(yaw, half, lag);
             UpdateGrenadeStationCompassMark(yaw, half, lag);
 
             if (_flagCompassMarker != null)

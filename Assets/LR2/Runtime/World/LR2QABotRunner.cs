@@ -82,6 +82,57 @@ namespace LR2.World
             if (_runtimeErrors <= 15) _report.AppendLine($"  ERR: {type} {msg}");
         }
 
+        /// <summary>
+        /// B331 stage 2: an enemy shot leaves a minimap mark where it was fired (it does not follow the shooter), and a
+        /// suppressed one only within 15 m. Shots go to the HUD alone, not through the global shot event.
+        /// </summary>
+        private void CheckDetectionMarks()
+        {
+            var hud = FindAnyObjectByType<LR2.UI.HUDController>();
+            var me = Combatant.FindLocalPlayer();
+            if (hud == null || me == null) { Check(false, "Detection.ShotMarks", $"hud={(hud != null)} localPlayer={(me != null)}"); return; }
+            Combatant near = null, far = null;
+            foreach (var c in Combatant.All)
+            {
+                if (c == null || c == me || !c.IsAlive || c.Team == TeamId.Hostile || !TeamUtil.AreHostile(me, c)) continue;
+                Vector3 d = c.Position - me.Position;
+                d.y = 0f;
+                if (d.magnitude > LR2.UI.HUDController.SuppressedMarkRange + 1f) { if (far == null) far = c; }
+                else if (d.magnitude < LR2.UI.HUDController.SuppressedMarkRange - 1f && near == null) near = c;
+            }
+            var probe = far != null ? far : near;
+            if (probe == null) { Check(false, "Detection.ShotMarks", "no enemy to test with"); return; }
+            hud.QaClearDetectionMarks();
+            Vector3 firedAt = probe.Position;
+            hud.QaInjectShot(probe, false);
+            bool loud = hud.TryGetDetectionMark(probe, out var kind, out var markPos) && kind == LR2.UI.HUDController.DetectionMarkKind.Shot
+                && (markPos - firedAt).sqrMagnitude < 0.0001f;
+            string farSup, nearSup = "n/a";
+            bool farOk, nearOk = true;
+            {
+                // A suppressed shot 20 m away: from a real far enemy, or the probe's shot placed there, since the bots
+                // may all be close when this runs.
+                hud.QaClearDetectionMarks();
+                var farShooter = far != null ? far : probe;
+                Vector3 flat = Vector3.ProjectOnPlane(me.transform.forward, Vector3.up);
+                if (flat.sqrMagnitude < 0.01f) flat = Vector3.forward;
+                Vector3? farAt = far != null ? (Vector3?)null : me.Position + flat.normalized * (LR2.UI.HUDController.SuppressedMarkRange + 5f);
+                hud.QaInjectShot(farShooter, true, farAt);
+                farOk = !hud.TryGetDetectionMark(farShooter, out _, out _);
+                farSup = (farOk ? "no mark" : "MARK") + (far != null ? "" : " (placed 20 m)");
+            }
+            if (near != null)
+            {
+                hud.QaClearDetectionMarks();
+                hud.QaInjectShot(near, true);
+                nearOk = hud.TryGetDetectionMark(near, out _, out _);
+                nearSup = nearOk ? "mark" : "NO MARK";
+            }
+            hud.QaClearDetectionMarks();
+            Check(loud && farOk && nearOk, "Detection.ShotMarks",
+                $"loudAtShot={loud} suppressedFar={farSup} suppressedNear={nearSup} range={LR2.UI.HUDController.SuppressedMarkRange:0}m life={LR2.UI.HUDController.ShotMarkSeconds:0.0}s");
+        }
+
         private void Check(bool cond, string label, string detail)
         {
             _report.AppendLine($"  [{(cond ? "PASS" : "FAIL")}] {label}: {detail}");
@@ -1418,6 +1469,7 @@ namespace LR2.World
             Check(ammoKind >= 2, "AmmoStations.MidMapPlaced", $"ammoCrates={ammoKind}");
             // B331: one separate grenade recharge station per play map.
             Check(grenadeKind == 1, "AmmoStations.OneGrenadeStation", $"grenadeStations={grenadeKind}");
+            CheckDetectionMarks();
             var afx = FindAnyObjectByType<AtmosphereFX>();
             var fh = FindAnyObjectByType<FireHazard>();
             Check(afx != null && fh != null, "Atmosphere.FogAndFireHazardsPresent",

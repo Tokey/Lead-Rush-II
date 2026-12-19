@@ -35,6 +35,12 @@ namespace LR2.AI
         }
 
         private static event Action<TeamId, Combatant, Combatant, Vector3> TeamSighting;
+        /// <summary>
+        /// B331 stage 2: a teamed bot's sight meter has just filled on an enemy (team, spotter, enemy, where). The HUD
+        /// shows it to that team as a spotted mark. Observer only: no bot reads it, so bot behaviour and the bench
+        /// stay as they are. Not raised when a bot is shot (OnDamaged shares that too, but it is no sighting).
+        /// </summary>
+        public static event Action<TeamId, Combatant, Combatant, Vector3> TeamSpotted;
 
         private const float VisionInterval = 0.1f;
         private const float ShareDelay = 0.6f;
@@ -220,7 +226,11 @@ namespace LR2.AI
                     rec.detection = Mathf.Min(1.25f, rec.detection + rate * step);
                     if (rec.detection >= 1f)
                     {
-                        if (!rec.visible) Share(c, c.Position);
+                        if (!rec.visible)
+                        {
+                            Share(c, c.Position);
+                            if (_self.Team != TeamId.None && _self.Team != TeamId.Hostile) TeamSpotted?.Invoke(_self.Team, _self, c, c.Position);
+                        }
                         rec.visible = true;
                         rec.lastSeenTime = now;
                         rec.lastKnownPosition = c.Position;
@@ -360,6 +370,6 @@ namespace LR2.AI
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => TeamSighting = null;
+        private static void ResetStatics() { TeamSighting = null; TeamSpotted = null; }
     }
 }
