@@ -23,6 +23,7 @@ namespace LR2.Weapons
 
         private LR2Firearm _firearm;
         private Transform _externalMuzzle;
+        private Transform _externalSight;   // B274: the copy's sight, so a killcam laser is zeroed like the live one
         private Transform _ignoreRoot;
         private bool _externalIsPlayer;
         private LineRenderer _beam;
@@ -95,9 +96,10 @@ namespace LR2.Weapons
             if (_dotMaterial != null) Destroy(_dotMaterial);
         }
 
-        public void SetExternalMuzzle(Transform muzzle, Transform ignoreRoot = null, bool isPlayerTeam = false)
+        public void SetExternalMuzzle(Transform muzzle, Transform ignoreRoot = null, bool isPlayerTeam = false, Transform sight = null)
         {
             _externalMuzzle = muzzle;
+            _externalSight = sight;
             _ignoreRoot = ignoreRoot;
             _externalIsPlayer = isPlayerTeam;
             _appliedColorValid = false;
@@ -125,6 +127,9 @@ namespace LR2.Weapons
         }
 
         private void OnEnable() => _nextColorSync = 0f;
+
+        // B274: a laser the killcam pauses (enabled = false) left its beam drawn at the last place, a second line in the replay
+        private void OnDisable() => SetVisible(false);
 
         private void SyncLaserColor()
         {
@@ -198,9 +203,12 @@ namespace LR2.Weapons
             // and the beam turned against the barrel. A laser is fixed to the gun, and it is zeroed to the gun's sight: the beam
             // now ends where the gun's own sight line ends. At the hip the dot goes where the gun points (sway, recoil, reload,
             // sprint all move it); while aiming it sits on the reticle, because the sight line is the line of the reticle.
-            if (owner != null && (owner.IsViewedFirstPerson || owner.Body != null))
+            // B274: the killcam copy has no owner; it is zeroed to its own copied sight, as the live gun was
+            Transform zeroSight = _externalMuzzle != null ? _externalSight
+                : (owner != null && (owner.IsViewedFirstPerson || owner.Body != null) ? _firearm.ActiveAimPointTransform : null);
+            if (zeroSight != null)
             {
-                var sight = _firearm.ActiveAimPointTransform;
+                var sight = zeroSight;
                 // only a device that points along the sight line is zeroed to it
                 if (sight != null && Vector3.Angle(sight.forward, muzzle.forward) < MaxZeroAngle)
                 {

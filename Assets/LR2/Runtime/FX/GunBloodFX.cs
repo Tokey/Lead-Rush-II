@@ -436,6 +436,9 @@ namespace LR2.FX
         private const int GridNx = 13;                              // +-26 mm across
         private const float GridNone = -10f;
         private float[] _grid;
+        // B216: which part of the gun is on top in each cell, so a drop is carried by the slide, bolt or magazine it landed on
+        private Transform[] _gridOwner;
+        private Transform _rasterOwner;
         private int _gridNz, _gridRenderers;
         private float _gridZ0;
         private Transform _gridRoot;
@@ -454,8 +457,8 @@ namespace LR2.FX
             _gridRenderers = usable;
             _gridZ0 = zMin - GridCell * 4f;
             _gridNz = Mathf.Clamp(Mathf.CeilToInt((zMax - zMin) / GridCell) + 8, 4, 260);
-            if (_grid == null || _grid.Length < GridNx * _gridNz) _grid = new float[GridNx * _gridNz];
-            for (int i = 0; i < _grid.Length; i++) _grid[i] = GridNone;
+            if (_grid == null || _grid.Length < GridNx * _gridNz) { _grid = new float[GridNx * _gridNz]; _gridOwner = new Transform[_grid.Length]; }
+            for (int i = 0; i < _grid.Length; i++) { _grid[i] = GridNone; _gridOwner[i] = null; }
 
             foreach (var r in renderers)
             {
@@ -473,6 +476,8 @@ namespace LR2.FX
                 }
                 else if (r.TryGetComponent<MeshFilter>(out var mf)) mesh = mf.sharedMesh;
                 if (mesh == null || !mesh.isReadable) continue;
+                // a skinned part moves by its bones, not its own transform: drops on it stay with the gun
+                _rasterOwner = r is SkinnedMeshRenderer ? root : r.transform;
 
                 Matrix4x4 m = root.worldToLocalMatrix * r.transform.localToWorldMatrix;
                 mesh.GetVertices(s_verts);
@@ -513,7 +518,7 @@ namespace LR2.FX
                     if (u < -0.001f || v < -0.001f || u + v > 1.001f) continue;
                     float y = u * a.y + v * b.y + (1f - u - v) * c.y;
                     int k = iz * GridNx + ix;
-                    if (y <= 0.095f && y > _grid[k]) _grid[k] = y;
+                    if (y <= 0.095f && y > _grid[k]) { _grid[k] = y; _gridOwner[k] = _rasterOwner; }
                 }
             }
         }
@@ -523,6 +528,13 @@ namespace LR2.FX
             if (_grid == null) return GridNone;
             int ix = Mathf.FloorToInt((x + GridNx * 0.5f * GridCell) / GridCell), iz = Mathf.FloorToInt((z - _gridZ0) / GridCell);
             return ix < 0 || iz < 0 || ix >= GridNx || iz >= _gridNz ? GridNone : _grid[iz * GridNx + ix];
+        }
+
+        private Transform GridOwnerAt(float x, float z)
+        {
+            if (_gridOwner == null) return null;
+            int ix = Mathf.FloorToInt((x + GridNx * 0.5f * GridCell) / GridCell), iz = Mathf.FloorToInt((z - _gridZ0) / GridCell);
+            return ix < 0 || iz < 0 || ix >= GridNx || iz >= _gridNz ? null : _gridOwner[iz * GridNx + ix];
         }
 
         /// <summary>Height and slope of the gun's top at a place, over a patch of +-half. False where the patch hangs over an edge.</summary>
@@ -719,7 +731,7 @@ namespace LR2.FX
                 if (slip.sqrMagnitude > 0.01f) slip.Normalize();
                 else slip = Vector3.zero;
 
-                _gunDrops.Add(new GunDroplet
+                var drop = new GunDroplet
                 {
                     go = go,
                     host = weaponRoot,
@@ -730,7 +742,23 @@ namespace LR2.FX
                     maxSlide = Random.Range(0.002f, 0.0045f) * invScale,
                     age = 0f,
                     lifetime = Random.Range(14f, 24f),
-                });
+                };
+                // B216: a drop on a part that moves (slide, bolt, magazine, charging handle) rides with that part
+                Transform part = haveGrid ? GridOwnerAt(localPos.x, localPos.z) : null;
+                if (part != null && part != weaponRoot && part.IsChildOf(weaponRoot) && part.lossyScale.x > 1e-6f)
+                {
+                    float k = weaponRoot.lossyScale.x / part.lossyScale.x;
+                    Vector3 slipWorld = weaponRoot.TransformDirection(slip);
+                    go.transform.SetParent(part, true);
+                    drop.host = part;
+                    drop.baseLocalPos = go.transform.localPosition;
+                    Vector3 sl = part.InverseTransformDirection(slipWorld);
+                    drop.localSlipDir = sl.sqrMagnitude > 1e-8f ? sl.normalized : Vector3.zero;
+                    drop.baseScale *= k;
+                    drop.slideSpeed *= k;
+                    drop.maxSlide *= k;
+                }
+                _gunDrops.Add(drop);
             }
         }
 

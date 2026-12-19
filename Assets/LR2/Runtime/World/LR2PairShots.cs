@@ -946,10 +946,16 @@ namespace LR2.World
             if (Wanted("flinchbot"))
             {
                 SoldierController bot = null;
-                foreach (var c in Combatant.All)
+                // earlier parts switch the other soldiers off (they leave Combatant.All): look in that list too, then bring one back
+                foreach (var c in _others.Concat(Combatant.All).Distinct())
                 {
                     var s = c != null && c.IsAlive && !c.IsLocalPlayer ? c.GetComponent<SoldierController>() : null;
                     if (s != null && s.Animator != null) { bot = s; break; }
+                }
+                if (bot != null && !bot.gameObject.activeSelf)
+                {
+                    Alone(bot.GetComponent<Combatant>());
+                    yield return Frames(20);   // the animator settles before the still baseline
                 }
                 if (bot == null) Debug.Log("[LR2] PAIR FLINCHBOT no bot");
                 else
@@ -1376,6 +1382,16 @@ namespace LR2.World
                         {
                             yield return Shot($"killcam_{k}", k == 0 ? 0.1f : 0.45f);
                             Debug.Log(FormattableString.Invariant($"[LR2] PAIR KILLCAM killcam_{k}: replay at {kd.DebugSampleTime - kd.DebugKillTime:+0.00;-0.00} s from the kill, fast track {(kd.DebugTrackUsed ? "used" : "not used")}"));
+                            if (k == 0)   // B274: every line drawn in the replay, to find a stray laser
+                                foreach (var lr in UnityEngine.Object.FindObjectsByType<LineRenderer>())
+                                    if (lr != null && lr.enabled && lr.gameObject.activeInHierarchy && lr.positionCount >= 2)
+                                    {
+                                        string path = lr.name;
+                                        for (var t = lr.transform.parent; t != null; t = t.parent) path = t.name + "/" + path;
+                                        Vector3 a0 = lr.GetPosition(0), a1 = lr.GetPosition(lr.positionCount - 1);
+                                        var wl = lr.GetComponentInParent<WeaponLaser>(true);
+                                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR KILLCAM line {path}: {a0} -> {a1}, world {lr.useWorldSpace}, laser {(wl != null ? (wl.enabled ? "on" : "paused") : "none")}"));
+                                    }
                         }
                     }
                 }

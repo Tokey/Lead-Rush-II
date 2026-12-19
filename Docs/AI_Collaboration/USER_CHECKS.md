@@ -23,6 +23,8 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 
 ## Animation and the body
 
+- [ ] **B275** Flinch: get shot in the shoulder and head and shoot bots there. Does the flinch come from the side that was hit, for you and for the bots?
+- [ ] **B274** Killcam: watch a few killcams. Does the killer's recoil and body motion feel like your own view does (only the inputs should differ)? A blue line is the victim's own laser; say if it bothers you.
 - [ ] **B217** Tactical reload looks janky; blend it without ruining Kinemation (user 12-13 16:57). Do tactical reloads with the AK-74N and MK18 and say whether they look smooth.
 - [ ] **B218** Weapon inspect animation during the 3-2-1 countdown or the first ~2 s of the match (user 12-13 16:57). Start a match and watch the countdown. Check the gun inspect plays, then blends out cleanly. Check it cancels on fire, ADS or sprint.
 - [ ] **B272** Death view: dark, blurred, without colour (user 12-16 03:07); gradual, from the eyes, going down with the body (user 12-17 20:25). Die in a real match and watch fall, floor, killcam/replay and respawn: does the darkening feel gradual with the body going down, and does it reset cleanly at respawn?
@@ -46,6 +48,7 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 
 ## Effects, weather and look
 
+- [ ] **B289** Lightning in a storm: is the crack and rumble immersive enough, does the shake keep your aim, and is the burnt mark on the ground right?
 - [ ] **B196** Grenade threat indicator (`LR2Grenade` + `HUDController`), sleek 3-style `HitFeedbackHUD` (`SLEEK VECTOR` / `MINIMAL TACTICAL` / `CLASSIC BOLD`, 5 intensity tiers incl. split cyan shield armor break & winged gold headshot kill) + `SettingsPanel` controls (`HitmarkerStyle`, `GrenadeIndicator`). Throw a grenade near yourself to see the threat indicator. Try the 3 hitmarker styles and the headshot and armor-break badges in Settings, and say if they look good.
 - [ ] **B219** War-torn look for the player: mask, body and uniform textures with dirt and wear (user 12-13 17:05). Look at the soldiers (enemy and your own side) in play and say if the war-torn look is right: grime, wear, and team colours still readable.
 - [ ] **B237** Realistic particle effects: muzzle flash, smoke, sparks, impacts and the other weapon and world effects (same user message as `B236`). Fire guns, throw grenades, shoot walls and judge whether muzzle flash, sparks, impacts, explosions look realistic.

@@ -1485,6 +1485,11 @@ namespace LR2.World
             var p = Instantiate(source, holder.transform);
             p.name = name;
             bool hasWeaponLaser = source.GetComponentInChildren<WeaponLaser>(true) != null;
+            // B274: the live gun's laser leaves its LaserOrigin and is zeroed to its sight; find both on the copy by path
+            // (the first "LaserEmitter" found could be one on an attachment that is not mounted, and an unzeroed beam ran off to the side)
+            var srcGun = source.GetComponentInChildren<LR2Firearm>(true);
+            string laserPath = srcGun != null ? RelativePath(source.transform, srcGun.LaserOrigin) : null;
+            string sightPath = srcGun != null ? RelativePath(source.transform, srcGun.ActiveAimPointTransform) : null;
             // B136: the robot puppet copies the whole soldier, whose scripts require each other (BotController -> SoldierController
             // -> SoldierMovement -> CharacterController): strip in passes, never a component another one still requires
             for (int pass = 0; pass < 6; pass++)
@@ -1545,7 +1550,9 @@ namespace LR2.World
             p.SetActive(true);
             if (hasWeaponLaser)
             {
-                Transform muzzle = null;
+                Transform muzzle = laserPath != null ? (laserPath.Length == 0 ? p.transform : p.transform.Find(laserPath)) : null;
+                Transform sight = sightPath != null ? (sightPath.Length == 0 ? p.transform : p.transform.Find(sightPath)) : null;
+                if (muzzle == null)
                 foreach (var t in p.GetComponentsInChildren<Transform>(true))
                 {
                     if (t.name == "LaserEmitter") { muzzle = t; break; } // B136: the laser device
@@ -1554,7 +1561,7 @@ namespace LR2.World
                 if (muzzle != null)
                 {
                     var wl = p.AddComponent<WeaponLaser>();
-                    wl.SetExternalMuzzle(muzzle, p.transform, isPlayerTeamLaser);
+                    wl.SetExternalMuzzle(muzzle, p.transform, isPlayerTeamLaser, sight);
                 }
             }
             return p;

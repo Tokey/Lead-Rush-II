@@ -49,6 +49,20 @@ namespace LR2.Core
         }
         private static string ShippedPath => Path.Combine(Application.streamingAssetsPath, FileName);
 
+        // B319: the shipped states come from one recording run per map: LR2_PSO_<api>.graphicsstate and LR2_PSO_<api>_<map>.graphicsstate
+        private static string[] ShippedPaths()
+        {
+            try
+            {
+                string dir = Application.streamingAssetsPath;
+                if (!Directory.Exists(dir)) return new[] { ShippedPath };
+                var found = Directory.GetFiles(dir, $"LR2_PSO_{SystemInfo.graphicsDeviceType}*.graphicsstate");
+                System.Array.Sort(found, System.StringComparer.Ordinal);
+                return found;
+            }
+            catch (System.Exception) { return new[] { ShippedPath }; }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_warm = null; s_trace = null; s_job = default; s_started = false; s_total = 0; s_hooked = false; }
 
@@ -70,7 +84,8 @@ namespace LR2.Core
                 {
                     var all = new GraphicsStateCollection();
                     int files = 0;
-                    foreach (var path in new[] { ShippedPath, UserPath })
+                    var paths = new System.Collections.Generic.List<string>(ShippedPaths()) { UserPath };
+                    foreach (var path in paths)
                     {
                         if (!File.Exists(path)) continue;
                         var c = new GraphicsStateCollection();
