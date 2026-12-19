@@ -24,7 +24,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Lead Rush II Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Lead Rush II")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 namespace LR2Launcher
 {
@@ -389,12 +389,25 @@ namespace LR2Launcher
             {
                 idx++;
                 var paths = new List<string>();
+                string installed = Full(f.Path);
+                long offset = 0;
                 foreach (var p in f.Pieces)
                 {
                     if (Cancel) throw new OperationCanceledException();
+                    long at = offset;
+                    offset += p.Size;
                     string pp = Path.Combine(cache, p.Sha256 + ".piece");
                     paths.Add(pp);
                     if (File.Exists(pp) && new FileInfo(pp).Length == p.Size && Sha256Of(pp, null) == p.Sha256) { done += p.Size; Progress(done, total); continue; }
+                    // an unchanged piece of a changed file is taken from the installed copy instead of downloaded again
+                    Status(string.Format("Checking {0} of {1}: {2}", idx, todo.Count, f.Path));
+                    if (FromOld(installed, at, p, pp + ".old"))
+                    {
+                        if (File.Exists(pp)) File.Delete(pp);
+                        File.Move(pp + ".old", pp);
+                        done += p.Size; Progress(done, total);
+                        continue;
+                    }
                     for (int attempt = 1; ; attempt++)
                     {
                         Status(string.Format("Downloading {0} of {1}: {2}{3}", idx, todo.Count, f.Path, attempt > 1 ? " (try " + attempt + ")" : ""));
@@ -427,6 +440,41 @@ namespace LR2Launcher
                 File.Move(tmp, full);
                 foreach (string pp in paths) { try { File.Delete(pp); } catch { } }
             }
+        }
+
+        /// <summary>
+        /// Copies piece <paramref name="p"/> from the installed older copy of a file when the bytes at the same offset have the
+        /// same SHA-256, so an update downloads only the pieces that changed. False (and nothing left behind) otherwise.
+        /// </summary>
+        private static bool FromOld(string oldFile, long offset, Piece p, string to)
+        {
+            bool ok = false;
+            try
+            {
+                var fi = new FileInfo(oldFile);
+                if (!fi.Exists || fi.Length < offset + p.Size) return false;
+                using (var sha = SHA256.Create())
+                using (var i = new FileStream(oldFile, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
+                using (var o = new FileStream(to, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+                {
+                    i.Seek(offset, SeekOrigin.Begin);
+                    var buf = new byte[1 << 20];
+                    long left = p.Size;
+                    while (left > 0)
+                    {
+                        int n = i.Read(buf, 0, (int)Math.Min(buf.Length, left));
+                        if (n <= 0) break;
+                        sha.TransformBlock(buf, 0, n, null, 0);
+                        o.Write(buf, 0, n);
+                        left -= n;
+                    }
+                    sha.TransformFinalBlock(buf, 0, 0);
+                    ok = left == 0 && Hex(sha.Hash) == p.Sha256;
+                }
+            }
+            catch { ok = false; }
+            if (!ok) { try { File.Delete(to); } catch { } }
+            return ok;
         }
 
         private void Download(string url, string to, long doneBefore, long total)
