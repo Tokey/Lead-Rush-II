@@ -9,6 +9,9 @@
 // GetCurrentExposureMultiplier() from ShaderVariables.hlsl (read from the HDRP package in this repo, line 436), so smoke follows
 // the eye adaptation like lit materials do. Radiance = albedo * irradiance / pi * exposure.
 // Particles must not roll: a rolled billboard would turn the light with it (the builder sets startRotation to 0).
+// 12-19: plus the brightest explosion flash (ExplosionFlash: _LR2FlashPos, _LR2FlashColor), as a point light with HDRP's range
+// window, through the same light atlas, with a floor of 0.35 so smoke around the flash is lit from inside. Without it a grenade's
+// own smoke stayed dark in front of the wall its flash lit.
 Shader "LR2/ParticleLit"
 {
     Properties
@@ -66,6 +69,8 @@ Shader "LR2/ParticleLit"
             float4 _LR2SunDir;     // xyz = unit vector to the sun in world space, w = sun scale for the viewer (1 outdoors, small indoors)
             float4 _LR2SunColor;   // rgb = sun colour * lux
             float4 _LR2Ambient;    // rgb = ambient irradiance in lux
+            float4 _LR2FlashPos;   // xyz = world position of the brightest explosion flash, w = its range (0 = none)
+            float4 _LR2FlashColor; // rgb = linear colour * candela
 
             struct Attributes
             {
@@ -82,6 +87,7 @@ Shader "LR2/ParticleLit"
                 float2 uv : TEXCOORD0;
                 float eyeDepth : TEXCOORD1;
                 float3 lightVS : TEXCOORD2;
+                float4 flash : TEXCOORD3;   // xyz = direction to the flash in view space, w = its irradiance factor (1 / d^2, windowed)
             };
 
             Varyings Vert(Attributes input)
@@ -95,6 +101,15 @@ Shader "LR2/ParticleLit"
                 o.eyeDepth = -TransformWorldToView(positionRWS).z;
                 // view space: +x right, +y up, +z toward the viewer (so a sun behind the camera has lightVS.z > 0 = lit from the front)
                 o.lightVS = TransformWorldToViewDir(_LR2SunDir.xyz, true);
+                o.flash = 0;
+                if (_LR2FlashPos.w > 0.0)
+                {
+                    float3 toFlash = GetCameraRelativePositionWS(_LR2FlashPos.xyz) - positionRWS;
+                    float d2 = max(dot(toFlash, toFlash), 0.25);
+                    float r2 = _LR2FlashPos.w * _LR2FlashPos.w;
+                    float win = saturate(1.0 - (d2 * d2) / (r2 * r2));
+                    o.flash = float4(TransformWorldToViewDir(toFlash, true), win * win / d2);
+                }
                 return o;
             }
 
@@ -114,6 +129,14 @@ Shader "LR2/ParticleLit"
 
                 float3 irradiance = _LR2SunColor.rgb * (sunTerm * _SunScale * _LR2SunDir.w * aboveHorizon)
                                   + _LR2Ambient.rgb * (_AmbientScale * (0.55 + 0.45 * tex.g));
+                if (i.flash.w > 0.0)
+                {
+                    float3 lf = i.flash.xyz;
+                    float3 wf = abs(lf);
+                    wf /= max(wf.x + wf.y + wf.z, 1e-4);
+                    float3 litF = float3(lf.x >= 0.0 ? pos.x : neg.x, lf.y >= 0.0 ? pos.y : neg.y, lf.z >= 0.0 ? pos.z : neg.z);
+                    irradiance += _LR2FlashColor.rgb * (i.flash.w * (0.35 + 0.65 * dot(wf, litF)));
+                }
                 float3 albedo = _Color.rgb * i.color.rgb;
                 float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetCurrentExposureMultiplier();
 

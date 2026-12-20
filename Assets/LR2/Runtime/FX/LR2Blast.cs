@@ -65,8 +65,17 @@ namespace LR2.FX
             if (lib.fire != null) s_fire = Glow(lib.fire, "Flame", 120, false, 2960006u, lib.fireTiles);
             // hud31: the grenade's own flash and flame, brighter than the fuel drums' (their materials are shared)
             if (lib.fireGlow != null) s_fragFlash = Glow(Brighter(lib.fireGlow, 2.4f), "Frag Flash", 60, false, 2960008u, Vector2Int.one);
-            if (lib.fire != null) s_fragFire = Glow(Brighter(lib.fire, 1.8f), "Frag Flame", 220, false, 2960009u, lib.fireTiles);
+            if (lib.fire != null) s_fragFire = Glow(Brighter(lib.fire, 1.8f), "Frag Flame", 220, false, 2960009u, lib.fireTiles, true);
             return true;
+        }
+
+        /// <summary>Checks (pair shots, frozen time): hides or shows the drawn particles of every system whose name holds
+        /// <paramref name="part"/> ("" = all of them).</summary>
+        public static void DebugHide(string part, bool hide)
+        {
+            if (s_root == null) return;
+            foreach (var r in s_root.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                if (part.Length == 0 || r.name.Contains(part)) r.enabled = !hide;
         }
 
         private static Material Brighter(Material m, float k)
@@ -185,7 +194,11 @@ namespace LR2.FX
         }
 
         /// <summary>Things that give light: sparks (thrown, they fall), the flash (stands where it is), flame (rolls and slows).</summary>
-        private static ParticleSystem Glow(Material mat, string name, int most, bool sparks, uint seed, Vector2Int tiles)
+        /// <param name="quick">12-19 (user: "the grenade fx in this build looks odd"): the grenade's flame is gone by 60 % of its life.
+        /// Flung wide and 2.4 times the size (hud36), its puffs ended as a thin orange haze several metres across: lost against the sky,
+        /// plain against a wall behind it, so for a tenth of a second the blast was a flat orange slab cut off at the wall's edges
+        /// (pair shots q116, the same frozen moment without the flames: no slab). Its first tenth of a second is as it was.</param>
+        private static ParticleSystem Glow(Material mat, string name, int most, bool sparks, uint seed, Vector2Int tiles, bool quick = false)
         {
             var ps = New(name, most, seed);
             var main = ps.main;
@@ -217,7 +230,8 @@ namespace LR2.FX
             else if (flame)
                 // white-yellow where it is born, orange, then the red of flame that is running out of gas
                 g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.95f, 0.8f), 0f), new GradientColorKey(new Color(1f, 0.7f, 0.32f), 0.3f), new GradientColorKey(new Color(0.95f, 0.45f, 0.15f), 0.7f), new GradientColorKey(new Color(0.5f, 0.3f, 0.2f), 1f) },
-                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.06f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+                    quick ? new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.05f), new GradientAlphaKey(0.75f, 0.25f), new GradientAlphaKey(0.25f, 0.45f), new GradientAlphaKey(0f, 0.6f) }
+                          : new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.06f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
             else
                 g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                     new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.35f, 0.4f), new GradientAlphaKey(0f, 1f) });

@@ -1241,8 +1241,10 @@ namespace LR2.World
                     else
                     {
                         onWeapon++;
-                        float gap = fx.GapToGun(r.transform.localPosition);
-                        if (float.IsNaN(gap)) { unknown++; if (fx.LastMeasuredTopY > -0.5f && r.transform.localPosition.y < fx.LastMeasuredTopY - 0.025f) underBarrel++; }
+                        // B216: a drop can sit on a moving part (slide, magazine): measure it in the gun's own space, not its parent's
+                        Vector3 onGun = itemTf != null ? itemTf.InverseTransformPoint(r.transform.position) : r.transform.localPosition;
+                        float gap = fx.GapToGun(onGun);
+                        if (float.IsNaN(gap)) { unknown++; if (fx.LastMeasuredTopY > -0.5f && onGun.y < fx.LastMeasuredTopY - 0.025f) underBarrel++; }
                         else if (gap < -0.005f) underBarrel++;
                         else if (gap > 0.006f) floating++;
                     }

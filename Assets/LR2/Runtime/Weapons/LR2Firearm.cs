@@ -2349,6 +2349,8 @@ namespace LR2.Weapons
                 float flashAds = owner.IsLocalPlayer ? AdsEased : 0f; // B242: smaller flash and light in the sight
                 if (!_suppressorFitted) muzzleFlash.Play(flashAds); // B136: a fitted suppressor hides the flash
                 else muzzleFlash.PlaySuppressed(flashAds);          // B242: v2 shows a small dim pop; the old look shows nothing
+                // 12-19 (user: BF6's muzzle flash lights the player orange): the shooter's own gun and hands, seen from their eyes
+                if (owner.IsViewedFirstPerson) LR2ShooterGlow.Shot(owner, Muzzle, transform, muzzleFlash.LastShare, AdsEased);
             }
             if (_gunParts != null) _gunParts.OnShot();
             if (shellEjector != null && definition != null && definition.audio != null)
@@ -2442,6 +2444,7 @@ namespace LR2.Weapons
             {
                 if (!suppressed) muzzleFlash.Play(aiming && firstPerson ? 1f : 0f);
                 else muzzleFlash.PlaySuppressed(aiming && firstPerson ? 1f : 0f);
+                if (firstPerson && Owner != null) LR2ShooterGlow.Shot(Owner, Muzzle, transform, muzzleFlash.LastShare, aiming ? 1f : 0f);
             }
             if (_gunParts != null) _gunParts.OnShot();
             if (shellEjector != null && definition != null && definition.audio != null)

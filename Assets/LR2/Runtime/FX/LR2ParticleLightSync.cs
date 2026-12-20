@@ -27,6 +27,19 @@ namespace LR2.FX
         [SerializeField, Range(0f, 1f)] private float indoorSunScale = 0.15f;
         [SerializeField, Min(0.05f)] private float refreshSeconds = 0.25f;
 
+        /// <summary>About how much light falls on the player now, in lux: half the sun (the side away from it gets none) plus the
+        /// sky, both cut to a tenth under a roof (no lamps: indoors the guess is rough). 2000 before the first frame. Used by
+        /// LR2ShooterGlow to set the muzzle glow on the player's own gun and hands against the light already there.</summary>
+        public static float SceneLux => _instance == null ? 2000f : _instance.Lux();
+
+        private float Lux()
+        {
+            float sun = Mathf.Max(_color.x, Mathf.Max(_color.y, _color.z)) * Mathf.Clamp01(_dir.y * 4f + 0.5f);
+            float sky = Mathf.Max(_ambient.x, Mathf.Max(_ambient.y, _ambient.z));
+            float inside = Mathf.InverseLerp(1f, indoorSunScale, _sunScale);     // 0 outdoors, 1 under a roof
+            return (sun * 0.5f * _sunScale + sky) * Mathf.Lerp(1f, 0.1f, inside);
+        }
+
         /// <summary>Position of the main camera as of the last frame (zero before the first one).</summary>
         public static Vector3 ViewPosition { get; private set; }
         public static bool HasView { get; private set; }

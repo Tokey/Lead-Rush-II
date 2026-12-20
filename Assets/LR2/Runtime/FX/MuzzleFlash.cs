@@ -55,6 +55,10 @@ namespace LR2.FX
         private bool _useV2;
         private float _lastSuppressedAt = -99f;
 
+        /// <summary>Strength of the last shot's flash before the sight scale: 1 for an open muzzle, less for a suppressed shot
+        /// (LR2ShooterGlow lights the shooter with it).</summary>
+        public float LastShare { get; private set; } = 1f;
+
         /// <summary>True when this flash plays the v2 look.</summary>
         public bool UsesV2 => _useV2;
 
@@ -103,6 +107,7 @@ namespace LR2.FX
         public void Play(float ads = 0f)
         {
             if (randomRoll) transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            LastShare = 1f;
             if (_useV2)
             {
                 ads = Mathf.Clamp01(ads);
@@ -132,12 +137,14 @@ namespace LR2.FX
         /// </summary>
         public void PlaySuppressed(float ads = 0f)
         {
+            LastShare = 0f;
             if (!_useV2 || suppressedSlots == null || suppressedSlots.Length == 0) return;
             if (randomRoll) transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
             v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, Mathf.Clamp01(ads));
             float now = Time.time;
             bool first = suppressedFirstSlots != null && suppressedFirstSlots.Length > 0 && now - _lastSuppressedAt >= firstPopAfter;
             _lastSuppressedAt = now;
+            LastShare = first ? 0.33f : 0.1f;
             EmitAll(first ? suppressedFirstSlots : suppressedSlots, Mathf.Clamp01(ads));
             PulseLight(first ? firstPopLightScale : suppressedLightScale, first ? lightDuration : suppressedLightDuration);
         }

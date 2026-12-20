@@ -220,6 +220,30 @@ namespace LR2.World
             }
         }
 
+        /// <summary>12-19 (user: "the grenade fx in this build looks odd"): the same frozen moment of a blast again with one part left
+        /// out at a time (flames, smoke, soot, dust, every particle, the flash lights), to find what draws the flat orange slab.</summary>
+        private IEnumerator BlastAB(string name)
+        {
+            float scale = Time.timeScale;
+            Time.timeScale = 0f;
+            var lights = new List<Light>();
+            foreach (var f in UnityEngine.Object.FindObjectsByType<LR2.FX.ExplosionFlash>())
+                if (f != null && f.TryGetComponent<Light>(out var l) && l.enabled) lights.Add(l);
+            Debug.Log($"[LR2] PAIR SHOTS blast A/B: {lights.Count} flash lights on, intensities {string.Join(", ", lights.Select(l => l.intensity.ToString("0")))}");
+            foreach (var part in new[] { "Flame", "Smoke", "Soot", "Dust", "", "light" })
+            {
+                if (part == "light") foreach (var l in lights) { if (l != null) l.enabled = false; }
+                else LR2.FX.LR2Blast.DebugHide(part, true);
+                yield return null;
+                _drawer.path = Path.Combine(_folder, name + "_no" + (part == "" ? "particles" : part.ToLowerInvariant()) + ".png");
+                yield return null;
+                while (_drawer.path != null) yield return null;
+                if (part == "light") foreach (var l in lights) { if (l != null) l.enabled = true; }
+                else LR2.FX.LR2Blast.DebugHide(part, false);
+            }
+            Time.timeScale = scale;
+        }
+
         // ---- the menu ------------------------------------------------------------------------------------------------------------------
 
         internal IEnumerator Menu(string folder)
@@ -691,7 +715,11 @@ namespace LR2.World
                     bool made = kind == 0 ? LR2.FX.LR2Blast.Frag(ahead) : LR2.FX.LR2Blast.Fuel(ahead, 1f);
                     if (kind == 0) LR2.FX.ExplosionFlash.Spawn(ahead + Vector3.up * 0.6f, new Color(1f, 0.84f, 0.62f), 900000f, 42f, 0.16f);
                     else LR2.FX.ExplosionFlash.Spawn(ahead + Vector3.up * 0.6f, new Color(1f, 0.62f, 0.32f), 90000f, 9f, 0.7f);
-                    for (int i = 0; i < waits.Length; i++) yield return Shot((kind == 0 ? "blast_frag_" : "blast_fuel_") + i, waits[i]);
+                    for (int i = 0; i < waits.Length; i++)
+                    {
+                        yield return Shot((kind == 0 ? "blast_frag_" : "blast_fuel_") + i, waits[i]);
+                        if (kind == 0 && i == 2 && LR2RunFlags.HasFlag("-lr2PairBlastAB")) yield return BlastAB("blast_frag_2");
+                    }
                     Debug.Log($"[LR2] PAIR SHOTS blast {(kind == 0 ? "frag" : "fuel")}: made {made}, particles in the air {LR2.FX.LR2Blast.Alive}");
                     yield return Frames(300);
                     // B220: what it left once the smoke has gone, from here and from 3.2 m looking down on it
@@ -749,7 +777,7 @@ namespace LR2.World
                 for (int i = 0; i < 4; i++)
                 {
                     yield return Shot($"fire_{i}", i * 2 * Step);
-                    Debug.Log($"[LR2] PAIR SHOTS fire_{i}: tracers {LR2.FX.LR2TracerFx.Describe()}; {gun.DescribeMuzzleFlash()}");
+                    Debug.Log($"[LR2] PAIR SHOTS fire_{i}: tracers {LR2.FX.LR2TracerFx.Describe()}; {gun.DescribeMuzzleFlash()}" + FormattableString.Invariant($"; shooter glow {LR2.FX.LR2ShooterGlow.Pulses} pulses, last {LR2.FX.LR2ShooterGlow.LastPeak:0} cd, scene {LR2.FX.LR2ParticleLightSync.SceneLux:0} lux"));
                 }
                 // -lr2PairLive (hud25, B308): the burst in real time and without pictures. Kinemation's recoil decides from the real
                 // time since the last round whether a round belongs to automatic fire; a picture run takes far longer than that
@@ -1071,6 +1099,11 @@ namespace LR2.World
                     sc.Teleport(at, outsideYaw + 200f);
                     At(outside, outsideYaw, lookDown);
                     yield return Shot("soldier" + tag, 2f);
+                    foreach (var mr in other.GetComponentsInChildren<Renderer>(true))   // the team marks as drawn (12-19 lights check)
+                        if (mr != null && mr.name.StartsWith("Mark ", StringComparison.Ordinal))
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS soldier mark {mr.name}: on {mr.enabled && mr.gameObject.activeInHierarchy}, material {(mr.sharedMaterial != null ? mr.sharedMaterial.name : "none")}, at {other.transform.InverseTransformPoint(mr.bounds.center)}, size {mr.bounds.size}, layer {mr.gameObject.layer}, screen {(Camera.main != null ? Camera.main.WorldToScreenPoint(mr.bounds.center) : Vector3.zero)}, seen {mr.isVisible}"));
+                    var marks = other.GetComponentInChildren<LR2.Characters.SoldierMarkings>(true);
+                    if (marks != null) Debug.Log($"[LR2] PAIR SHOTS soldier mark gaps (cm to the drawn body):{marks.GapReport()}");
                     sc.Teleport(at, outsideYaw + 25f);
                     yield return Shot("soldier_back" + tag, 1.2f);
                     Vector3 near = Ground(1.7f);
