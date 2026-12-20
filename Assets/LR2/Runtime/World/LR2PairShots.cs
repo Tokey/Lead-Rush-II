@@ -1310,6 +1310,23 @@ namespace LR2.World
                     Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_rain: rain {weather.EffectiveRain:0.00}, indoors {weather.CameraIndoors}, {(fx != null ? fx.DescribeDrops() : "no GunBloodFX")}"));
                     yield return Shot("drops_rain_b", 3f);
                     Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_rain_b: {(fx != null ? fx.DescribeDrops() : "no GunBloodFX")}"));
+                    // q141: the beads in a brighter light (the storm's are seen by lightning and lamps only)
+                    if (weather.ForceWeatherNow(WeatherKind.Drizzle))
+                    {
+                        yield return Frames(Mathf.CeilToInt(8f / Step));
+                        yield return Shot("drops_drizzle", 0f);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_drizzle: rain {weather.EffectiveRain:0.00}, {(fx != null ? fx.DescribeDrops() : "no GunBloodFX")}"));
+                        // q142: a lunge forward (about 1.2 g for 0.4 s, as a sprint starts) should send the bigger beads running back
+                        // toward the eye and leave small ones behind
+                        var joltCam = Camera.main;
+                        if (fx != null && joltCam != null)
+                        {
+                            fx.TestJolt(joltCam.transform.forward * 12f, 0.4f);
+                            yield return Frames(Mathf.CeilToInt(1.5f / Step));
+                            yield return Shot("drops_jolt", 0f);
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_jolt: {fx.DescribeDrops()}"));
+                        }
+                    }
                 }
             }
 

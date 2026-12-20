@@ -19,7 +19,7 @@ namespace LR2.FX
     /// </summary>
     public partial class GunBloodFX
     {
-        private struct ArmSpot { public Transform bone; public Vector3 local, normal; public bool glove; }
+        private struct ArmSpot { public Transform bone; public Vector3 local, normal; public bool glove; public Renderer r; public int sub; public Vector2 uv; }
         private struct ClothDrop
         {
             public GameObject go; public Renderer r; public Transform bone;
@@ -33,6 +33,7 @@ namespace LR2.FX
         private static readonly Color FreshBlood = new Color(0.50f, 0.02f, 0.018f, 1f), DryBlood = new Color(0.16f, 0.02f, 0.014f, 1f);
 
         private readonly List<ArmSpot> _armSpots = new List<ArmSpot>(2048);
+        private static readonly List<int> s_armTris = new List<int>(4096);
         private readonly List<ClothDrop> _clothDrops = new List<ClothDrop>(64);
         private readonly List<int> _seenSpots = new List<int>(1024), _litSpots = new List<int>(1024);
         private readonly int[] _clothCounts = new int[6];
@@ -65,11 +66,19 @@ namespace LR2.FX
         private void MeasureArms()
         {
             _armSpots.Clear();
+            // review q143: colours of materials gone with an earlier body
+            {
+                var dead = new List<Material>();
+                foreach (var k in _meanOf.Keys) if (k == null) dead.Add(k);
+                foreach (var k in _mapOf.Keys) if (k == null && !dead.Contains(k)) dead.Add(k);
+                foreach (var k in dead) { _meanOf.Remove(k); _mapOf.Remove(k); }
+            }
             _armsOf = _soldier;
             if (_soldier == null) return;
             var baked = new Mesh();
             var verts = new List<Vector3>();
             var norms = new List<Vector3>();
+            var uvs = new List<Vector2>();
             string seen = "";
             foreach (var smr in _soldier.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
@@ -88,6 +97,14 @@ namespace LR2.FX
                 smr.BakeMesh(baked, false);    // in the renderer's space without its scale, as SoldierMarkings does
                 baked.GetVertices(verts);
                 baked.GetNormals(norms);
+                baked.GetUVs(0, uvs);
+                // which sub-mesh (so which material: sleeve, glove, skin) each point belongs to, for the colour of water on it
+                var subOf = new int[verts.Count];
+                for (int sm = 0; sm < baked.subMeshCount; sm++)
+                {
+                    baked.GetTriangles(s_armTris, sm);
+                    foreach (int vi in s_armTris) if (vi >= 0 && vi < subOf.Length) subOf[vi] = sm;
+                }
                 var m = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
                 int before = _armSpots.Count;
                 for (int i = 0; i < verts.Count && i < weights.Length; i++)
@@ -103,6 +120,7 @@ namespace LR2.FX
                     _armSpots.Add(new ArmSpot
                     {
                         bone = bone, local = bone.InverseTransformPoint(p), normal = bone.InverseTransformDirection(n), glove = kind[bi] == 2,
+                        r = smr, sub = subOf[i], uv = i < uvs.Count ? uvs[i] : Vector2.zero,
                     });
                 }
                 if (_armSpots.Count > before) { _armLayer = smr.gameObject.layer; seen += $" {smr.name}({_armSpots.Count - before})"; }
@@ -264,11 +282,13 @@ namespace LR2.FX
                     Vector3 look = splat ? -nl : nl;
                     Vector3 hint = Mathf.Abs(look.y) > 0.95f ? Vector3.forward : Vector3.up;
                     go.transform.localRotation = Quaternion.LookRotation(look, hint) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
-                    go.AddComponent<MeshFilter>().sharedMesh = splat ? SplatMesh : _sphereMesh;
+                    go.AddComponent<MeshFilter>().sharedMesh = splat ? (water ? SoakMesh : SplatMesh) : _sphereMesh;
                     var mr = go.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = water ? (splat && _clothWetMat != null ? _clothWetMat : _gunWaterMat)
                                       : splat ? (_clothBloodMat != null ? _clothBloodMat : _gunSplatMat) : _gunBeadMat;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    // q141: rain soaking in, or a bead on a glove, is the colour of the cloth under it, wet (was one dark olive)
+                    if (water) SetWetColour(mr, WetColourAt(MaterialOf(s.r, s.sub), s.uv, s.glove && !splat ? 0.8f : 0.6f));
                     float flat = water ? 0.45f : 0.3f;
                     float sc = size * inv;
                     go.transform.localScale = splat ? new Vector3(sc, sc, sc) : new Vector3(sc, sc, sc * flat);

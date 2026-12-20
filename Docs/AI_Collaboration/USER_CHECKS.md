@@ -83,6 +83,7 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 - [ ] **B306** Rain and blood on the sleeves and gloves (user 12-19). In the rain under the open sky, dark wet patches spread on the tops of the sleeves and beads sit on the gloves; after a close kill, blood spots on the gloves and sleeves turn dark brown and stay about a minute.
 - [ ] **B326** Cloth on Foundry and Deadsector (user 12-19). Torn canvas hangs off the shelter roofs and tarps are lashed to some boundary fences; they move in the wind, more in a storm, and never pass through the fence.
 
+- [ ] **B269** Rain on the gun moves (user 12-20). In the rain under the open sky the beads on the top of the gun look like water (the metal under them, a bright highlight), not black dots; sprint, stop or fire and the bigger ones run along the gun and leave small beads behind.
 ## Menus, HUD and modes
 
 - [ ] **B207** Killcam as a true replay (every shooter's bullets, no killer-gun flinch), spectate mouse-motion pad, cracked-skull headshot badge (user 12-10 16:50-17:20). Die once and watch the killcam. Check that all shooters' bullets show and there is no killer-gun flinch. Check the cracked-skull badge on a headshot kill and the spectate mouse pad.

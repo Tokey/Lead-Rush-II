@@ -54,6 +54,7 @@ namespace LR2.FX
             public Vector3 trailFrom;
             public float stretch;       // the bead's own oval (kept when it grows or shrinks)
             public Renderer r;          // q139: blood dries on the gun as on the sleeves
+            public bool pinned;         // review q143: held at a lip, off the known surface or left as a trail bead; no jolt frees it early
         }
 
         private Combatant _player;
@@ -132,6 +133,7 @@ namespace LR2.FX
             if (_gunWaterMat != null) Destroy(_gunWaterMat);
             if (_gunSplatTex != null) Destroy(_gunSplatTex);
             if (_splatMeshes != null) foreach (var m in _splatMeshes) if (m != null) Destroy(m);
+            if (_soakMeshes != null) foreach (var m in _soakMeshes) if (m != null) Destroy(m);
             if (_gridBake != null) Destroy(_gridBake);
             if (_screenTexs != null)
             {
@@ -498,6 +500,10 @@ namespace LR2.FX
         // B216: which part of the gun is on top in each cell, so a drop is carried by the slide, bolt or magazine it landed on
         private Transform[] _gridOwner;
         private Transform _rasterOwner;
+        private Renderer _rasterRend;
+        private int _rasterSub;
+        private Renderer[] _gridRend;          // review q143: which renderer and which of its materials is on top, for the colour of
+        private int[] _gridSub;                // the water on it (a part can have several materials)
         private int _gridNz, _gridRenderers;
         private float _gridZ0;
         private Transform _gridRoot;
@@ -518,8 +524,14 @@ namespace LR2.FX
             _seenUntil = 0f;                                        // a new map: the squares the eye sees are listed again
             _gridZ0 = zMin - GridCell * 4f;
             _gridNz = Mathf.Clamp(Mathf.CeilToInt((zMax - zMin) / GridCell) + 8, 4, 260);
-            if (_grid == null || _grid.Length < GridNx * _gridNz) { _grid = new float[GridNx * _gridNz]; _gridOwner = new Transform[_grid.Length]; }
-            for (int i = 0; i < _grid.Length; i++) { _grid[i] = GridNone; _gridOwner[i] = null; }
+            if (_grid == null || _grid.Length < GridNx * _gridNz)
+            {
+                _grid = new float[GridNx * _gridNz];
+                _gridOwner = new Transform[_grid.Length];
+                _gridRend = new Renderer[_grid.Length];
+                _gridSub = new int[_grid.Length];
+            }
+            for (int i = 0; i < _grid.Length; i++) { _grid[i] = GridNone; _gridOwner[i] = null; _gridRend[i] = null; _gridSub[i] = 0; }
 
             foreach (var r in renderers)
             {
@@ -543,9 +555,11 @@ namespace LR2.FX
                 Matrix4x4 m = root.worldToLocalMatrix * r.transform.localToWorldMatrix;
                 mesh.GetVertices(s_verts);
                 for (int i = 0; i < s_verts.Count; i++) s_verts[i] = m.MultiplyPoint3x4(s_verts[i]);
+                _rasterRend = r;
                 for (int sub = 0; sub < mesh.subMeshCount; sub++)
                 {
                     if (mesh.GetTopology(sub) != MeshTopology.Triangles) continue;
+                    _rasterSub = sub;
                     mesh.GetTriangles(s_tris, sub);
                     for (int t = 0; t + 2 < s_tris.Count; t += 3)
                         RasterTop(s_verts[s_tris[t]], s_verts[s_tris[t + 1]], s_verts[s_tris[t + 2]]);
@@ -579,7 +593,7 @@ namespace LR2.FX
                     if (u < -0.001f || v < -0.001f || u + v > 1.001f) continue;
                     float y = u * a.y + v * b.y + (1f - u - v) * c.y;
                     int k = iz * GridNx + ix;
-                    if (y <= 0.095f && y > _grid[k]) { _grid[k] = y; _gridOwner[k] = _rasterOwner; }
+                    if (y <= 0.095f && y > _grid[k]) { _grid[k] = y; _gridOwner[k] = _rasterOwner; _gridRend[k] = _rasterRend; _gridSub[k] = _rasterSub; }
                 }
             }
         }
@@ -589,6 +603,25 @@ namespace LR2.FX
             if (_grid == null) return GridNone;
             int ix = Mathf.FloorToInt((x + GridNx * 0.5f * GridCell) / GridCell), iz = Mathf.FloorToInt((z - _gridZ0) / GridCell);
             return ix < 0 || iz < 0 || ix >= GridNx || iz >= _gridNz ? GridNone : _grid[iz * GridNx + ix];
+        }
+
+        private Material MaterialAt(float x, float z)
+        {
+            if (_gridRend == null) return null;
+            int ix = Mathf.FloorToInt((x + GridNx * 0.5f * GridCell) / GridCell), iz = Mathf.FloorToInt((z - _gridZ0) / GridCell);
+            if (ix < 0 || iz < 0 || ix >= GridNx || iz >= _gridNz) return null;
+            var r = _gridRend[iz * GridNx + ix];
+            return r != null ? MaterialOf(r, _gridSub[iz * GridNx + ix]) : null;
+        }
+
+        private static readonly List<Material> s_mats = new List<Material>(8);
+
+        /// <summary>The material a renderer draws a sub-mesh with (a mesh with more sub-meshes than materials draws the rest with the last).</summary>
+        private static Material MaterialOf(Renderer r, int sub)
+        {
+            if (r == null) return null;
+            r.GetSharedMaterials(s_mats);
+            return s_mats.Count == 0 ? null : s_mats[Mathf.Clamp(sub, 0, s_mats.Count - 1)];
         }
 
         private Transform GridOwnerAt(float x, float z)
@@ -637,10 +670,11 @@ namespace LR2.FX
         private Vector3 _seenEye;
         private float _seenUntil;
         private readonly int[] _gunCounts = new int[8];
+        private int _runs, _trails, _joins;     // q141: for the checks, the lens rules at work on the gun (runs, beads left, beads taken up)
         private Vector3 _gunDiagEye, _gunDiagAim;
 
         private string GunDiag() => System.FormattableString.Invariant(
-            $"gun top squares {_gunCounts[0]}: {_gunCounts[1]} seen; on an edge {_gunCounts[2]}, steep {_gunCounts[3]}, hidden {_gunCounts[4]}, in the sight window {_gunCounts[5]}, off the picture {_gunCounts[6]}, too near the eye {_gunCounts[7]}; eye ({_gunDiagEye.x:0.000},{_gunDiagEye.y:0.000},{_gunDiagEye.z:0.000}) aim ({_gunDiagAim.x:0.000},{_gunDiagAim.y:0.000},{_gunDiagAim.z:0.000}) map z {_gridZ0:0.000}..{_gridZ0 + _gridNz * GridCell:0.000}");
+            $"gun top squares {_gunCounts[0]}: {_gunCounts[1]} seen; on an edge {_gunCounts[2]}, steep {_gunCounts[3]}, hidden {_gunCounts[4]}, in the sight window {_gunCounts[5]}, off the picture {_gunCounts[6]}, too near the eye {_gunCounts[7]}; eye ({_gunDiagEye.x:0.000},{_gunDiagEye.y:0.000},{_gunDiagEye.z:0.000}) aim ({_gunDiagAim.x:0.000},{_gunDiagAim.y:0.000},{_gunDiagAim.z:0.000}) map z {_gridZ0:0.000}..{_gridZ0 + _gridNz * GridCell:0.000}; runs {_runs}, trail beads {_trails}, joined {_joins}; colours from{MeanColours()}");
 
         private void ListSeenCells(Transform root, Camera viewCam, Transform camT, Vector3 eyeLocal, Vector3 aimLocal, Vector3 fwd)
         {
@@ -910,6 +944,10 @@ namespace LR2.FX
                 mrDrop.sharedMaterial = water ? _gunWaterMat : bead ? _gunBeadMat : _gunSplatMat;
                 mrDrop.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mrDrop.receiveShadows = true;
+                if (water)
+                {
+                    SetWetColour(mrDrop, WetColourOf(haveGrid ? MaterialAt(localPos.x, localPos.z) : null, 0.82f));
+                }
 
                 // 12-19: half as big again as before (3-6 mm beads were a few pixels at 40 cm)
                 float localBase = size * invScale;
@@ -982,6 +1020,43 @@ namespace LR2.FX
         }
 
         private float _nextGunTint;
+        private Transform _accelRoot;
+        private Vector3 _gunPrevPos, _gunVelS, _gunAccel, _testAccel;
+        private float _testAccelUntil;
+        private bool _haveVel;
+
+        /// <summary>The gun's acceleration (world, m/s2), smoothed over about 60 ms; it is what throws drops along a level gun.</summary>
+        private void TrackGunAccel(float dt)
+        {
+            var root = _soldier != null && _soldier.ActiveItem != null ? _soldier.ActiveItem.transform : null;
+            if (root != _accelRoot || root == null)
+            {
+                // review q143: a new gun starts from its own speed, not from rest (a swap while running was read as a jolt)
+                _accelRoot = root;
+                _haveVel = false;
+                _gunAccel = Vector3.zero;
+                if (root != null) _gunPrevPos = root.position;
+                return;
+            }
+            if (dt <= 1e-5f) return;
+            Vector3 v = (root.position - _gunPrevPos) / dt;
+            _gunPrevPos = root.position;
+            if (v.sqrMagnitude > 30f * 30f) { _haveVel = false; _gunAccel = Vector3.zero; return; }   // a respawn or teleport
+            if (!_haveVel) { _gunVelS = v; _haveVel = true; return; }
+            // the speed over about 35 ms first, so a body moved in uneven steps does not ripple (review q143), then its change
+            Vector3 prev = _gunVelS;
+            _gunVelS = Vector3.Lerp(_gunVelS, v, 1f - Mathf.Exp(-dt / 0.035f));
+            Vector3 a = Vector3.ClampMagnitude((_gunVelS - prev) / dt, 25f);
+            if (Time.time < _testAccelUntil) a += _testAccel;
+            _gunAccel = Vector3.Lerp(_gunAccel, a, 1f - Mathf.Exp(-dt / 0.06f));
+        }
+
+        /// <summary>Checks: jolt the gun as a sprint stop does (an acceleration in m/s2, world), for a while.</summary>
+        public void TestJolt(Vector3 accel, float seconds)
+        {
+            _testAccel = accel;
+            _testAccelUntil = Time.time + seconds;
+        }
         private const string AnchorName = "[LR2_DropAnchor]";
 
         /// <summary>An empty child of a part of the gun whose scale undoes the part's own, so that it has the gun's (even) scale.</summary>
@@ -1003,6 +1078,7 @@ namespace LR2.FX
         private void UpdateGunDroplets(float dt)
         {
             float now = Time.time;
+            TrackGunAccel(dt);
             bool dryTick = now >= _nextGunTint;                     // the drying colour, ten times a second
             if (dryTick) _nextGunTint = now + 0.1f;
             for (int i = _gunDrops.Count - 1; i >= 0; i--)
@@ -1065,6 +1141,11 @@ namespace LR2.FX
         {
             // q135: blood is thick; it runs only from 8 mm and at half the pace (at 6.5 mm most of a splash ran off the gun in seconds)
             float runAt = (d.water ? 0.0045f : 0.008f) * (now < _shakeUntil ? 0.6f : 1f);
+            // q142: the hip view holds the gun nearly level, so gravity alone hardly pulls along its top (84 runs began, none went
+            // far enough to leave a bead). What moves drops on a real rifle is the rifle's own motion: the pull along the surface
+            // is gravity less the gun's acceleration, in g, so a sprint stop, a shot or a fast turn throws them along it
+            Vector3 slip = Vector3.ProjectOnPlane(d.host.InverseTransformDirection((Physics.gravity - _gunAccel) / 9.81f), d.localNormal);
+            float pull = slip.magnitude;
             if (d.runUntil > 0f && now >= d.runUntil)
             {
                 d.runUntil = 0f;
@@ -1073,18 +1154,20 @@ namespace LR2.FX
             }
             if (d.runUntil <= 0f)
             {
-                if (d.size < runAt || (now < d.waitUntil && now >= _shakeUntil)) return;
+                if (d.pinned && now >= d.waitUntil) d.pinned = false;
+                // a hard jolt moves smaller drops too, and does not wait for the last run to settle (unless the drop is pinned)
+                float need = runAt / Mathf.Max(1f, pull / 0.5f);
+                if (d.size < need || pull < 0.16f || (now < d.waitUntil && (d.pinned || (now >= _shakeUntil && pull < 0.5f)))) return;
                 d.runUntil = now + Random.Range(0.18f, 0.6f);
+                _runs++;
                 d.runSpeed = Random.Range(0.012f, 0.034f) * Mathf.Min(2.5f, d.size / runAt) * (now < _shakeUntil ? 1.6f : 1f) * (d.water ? 1f : 0.5f);
                 d.trailFrom = d.go.transform.localPosition;
             }
 
             var tr = d.go.transform;
-            Vector3 down = d.host.InverseTransformDirection(Vector3.down);
-            Vector3 slip = Vector3.ProjectOnPlane(down, d.localNormal);
-            if (slip.sqrMagnitude < 0.02f) { d.runUntil = 0f; d.waitUntil = now + 1f; return; }   // level: it stays
-            slip.Normalize();
-            Vector3 pos = tr.localPosition + slip * (d.runSpeed * dt * d.invScale);
+            if (pull < 0.1f) { d.runUntil = 0f; d.waitUntil = now + 0.5f; return; }   // the pull let go: it stops
+            slip /= pull;
+            Vector3 pos = tr.localPosition + slip * (d.runSpeed * Mathf.Clamp(pull / 0.35f, 0.6f, 2.5f) * dt * d.invScale);
             // a wobble across the slope, as the lens drops sway
             pos += Vector3.Cross(d.localNormal, slip) * (Mathf.Sin(now * 23f + self) * 0.15f * d.runSpeed * dt * d.invScale);
 
@@ -1094,7 +1177,7 @@ namespace LR2.FX
                 {
                     // off the gun: it drips off; at a step or a lip (or a moving part the height map saw elsewhere) it stops there
                     if (GridAt(pos.x, pos.z) <= GridNone + 1f) d.size = 0f;
-                    else { d.runUntil = 0f; d.waitUntil = now + Random.Range(1.5f, 4f); }
+                    else { d.runUntil = 0f; d.waitUntil = now + Random.Range(1.5f, 4f); d.pinned = true; }
                     return;
                 }
                 pos.y = y + 0.0008f;
@@ -1105,6 +1188,7 @@ namespace LR2.FX
             {
                 d.runUntil = 0f;
                 d.waitUntil = float.MaxValue;   // off the known surface: it stops where it is
+                d.pinned = true;
                 return;
             }
             tr.localPosition = pos;
@@ -1127,10 +1211,11 @@ namespace LR2.FX
                 float reach = (d.size + o.size) * 0.5f * d.invScale * 0.9f;
                 if ((o.go.transform.localPosition - pos).sqrMagnitude > reach * reach) continue;
                 // q139: five blood drops ran together into one 12 mm bead, a blob in the corner of the picture
-                d.size = Mathf.Min(d.water ? 0.012f : 0.009f, Mathf.Sqrt(d.size * d.size + o.size * o.size));
+                d.size = Mathf.Min(d.water ? 0.008f : 0.009f, Mathf.Sqrt(d.size * d.size + o.size * o.size));
                 d.lifetime = Mathf.Max(d.lifetime, d.age + 8f);
                 o.size = 0f;
                 o.go.SetActive(false);
+                _joins++;
                 _gunDrops[j] = o;
             }
         }
@@ -1146,13 +1231,20 @@ namespace LR2.FX
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = d.water ? _gunWaterMat : _gunBeadMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (d.r != null)
+            {
+                _wetBlock ??= new MaterialPropertyBlock();
+                d.r.GetPropertyBlock(_wetBlock);
+                mr.SetPropertyBlock(_wetBlock);                      // a trail is the colour of the drop that left it
+            }
+            _trails++;
             float sc = size * d.invScale;
             go.transform.localScale = new Vector3(sc, sc, sc * (d.water ? 0.5f : 0.34f));
             _gunDrops.Add(new GunDroplet
             {
                 go = go, host = d.host, baseLocalPos = at, baseScale = sc, age = 0f, lifetime = Random.Range(5f, 12f),
                 water = d.water, bead = true, onGrid = d.onGrid, localNormal = d.localNormal, size = size, invScale = d.invScale,
-                waitUntil = float.MaxValue, trailFrom = at, stretch = 1f, r = mr,
+                waitUntil = float.MaxValue, trailFrom = at, stretch = 1f, r = mr, pinned = true,
             });
         }
 
@@ -1165,9 +1257,10 @@ namespace LR2.FX
                 if (!o.water || o.go == null || o.size <= 0f) continue;
                 float reach = (o.size + size) * 0.5f * 0.9f;
                 if ((o.go.transform.position - world).sqrMagnitude > reach * reach) continue;
-                o.size = Mathf.Min(0.012f, Mathf.Sqrt(o.size * o.size + size * size));
+                o.size = Mathf.Min(0.008f, Mathf.Sqrt(o.size * o.size + size * size));     // q142: 12 mm beads near the eye were dark bubbles
                 o.lifetime = Mathf.Max(o.lifetime, o.age + 12f);
                 _gunDrops[j] = o;
+                _joins++;
                 return true;
             }
             return false;
@@ -1230,16 +1323,130 @@ namespace LR2.FX
             if (_gunSplatMat.HasProperty("_EmissiveColor")) _gunSplatMat.SetColor("_EmissiveColor", Color.black);
 
             _splatMeshes = new[] { MakeSplatMesh(109), MakeSplatMesh(211), MakeSplatMesh(307), MakeSplatMesh(419) };
+            _soakMeshes = new[] { MakeSplatMesh(523, false), MakeSplatMesh(617, false), MakeSplatMesh(733, false) };
         }
 
         private Mesh[] _splatMeshes;
         private static readonly Color GunFreshBlood = new Color(0.34f, 0.02f, 0.018f, 1f), GunDryBlood = new Color(0.12f, 0.022f, 0.014f, 1f);
 
         private Mesh SplatMesh => _splatMeshes != null && _splatMeshes.Length > 0 ? _splatMeshes[Random.Range(0, _splatMeshes.Length)] : _quadMesh;
+        private Mesh[] _soakMeshes;
+        private Mesh SoakMesh => _soakMeshes != null && _soakMeshes.Length > 0 ? _soakMeshes[Random.Range(0, _soakMeshes.Length)] : SplatMesh;
+
+        // q141 pictures: in daylight the rain on the gun read as black dots. A drop of water is clear: it shows what it lies on, a
+        // little darker, with the sky's highlight on top. Its colour is the mean colour of the surface under it (the material's
+        // colour times its texture), darkened as wet.
+        private readonly Dictionary<Material, Color> _meanOf = new Dictionary<Material, Color>();
+        private static readonly Color WetFallback = new Color(0.06f, 0.066f, 0.072f, 1f);
+        private MaterialPropertyBlock _wetBlock;
+
+        /// <summary>The colour of a drop of water on a surface: its mean colour, darker by a share (q142: water on metal hardly
+        /// darkens it, the bead shows by its highlight; cloth soaks and darkens more).</summary>
+        private Color WetColourOf(Material m, float keep)
+        {
+            if (m == null) return WetFallback;
+            if (!_meanOf.TryGetValue(m, out var c))
+            {
+                var map = ColourMapOf(m);
+                Color tex = Color.white;
+                if (map != null)
+                {
+                    float r = 0f, g = 0f, b = 0f;
+                    foreach (var q in map) { r += q.r; g += q.g; b += q.b; }
+                    tex = new Color(r / map.Length, g / map.Length, b / map.Length, 1f);
+                }
+                Color baseC = BaseColourOf(m);
+                c = new Color(baseC.r * tex.r, baseC.g * tex.g, baseC.b * tex.b, 1f);
+                _meanOf[m] = c;
+            }
+            return Wet(c, keep);
+        }
+
+        /// <summary>q144 pictures: one mean colour for a uniform's texture made grey spots on the green and khaki camo; on cloth the
+        /// colour is read where the drop lands (the texture read back once at 32 x 32, at the point's texture coordinate).</summary>
+        private Color WetColourAt(Material m, Vector2 uv, float keep)
+        {
+            var map = m != null ? ColourMapOf(m) : null;
+            if (map == null) return WetColourOf(m, keep);
+            string prop = m.HasProperty("_BaseColorMap") ? "_BaseColorMap" : "_MainTex";
+            Vector2 sc = m.GetTextureScale(prop), of = m.GetTextureOffset(prop);
+            float u = Mathf.Repeat(uv.x * sc.x + of.x, 1f), v = Mathf.Repeat(uv.y * sc.y + of.y, 1f);
+            Color tex = map[Mathf.Min(MapRes - 1, (int)(v * MapRes)) * MapRes + Mathf.Min(MapRes - 1, (int)(u * MapRes))];
+            Color baseC = BaseColourOf(m);
+            return Wet(new Color(baseC.r * tex.r, baseC.g * tex.g, baseC.b * tex.b, 1f), keep);
+        }
+
+        private static Color Wet(Color c, float keep) => new Color(c.r * keep, c.g * keep * 1.02f, c.b * keep * 1.05f, 1f);
+
+        private static Color BaseColourOf(Material m) =>
+            m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.HasProperty("_Color") ? m.GetColor("_Color") : Color.gray;
+
+        private const int MapRes = 32;
+        private readonly Dictionary<Material, Color[]> _mapOf = new Dictionary<Material, Color[]>();
+
+        private Color[] ColourMapOf(Material m)
+        {
+            if (_mapOf.TryGetValue(m, out var map)) return map;
+            Texture t = m.HasProperty("_BaseColorMap") ? m.GetTexture("_BaseColorMap") : m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+            map = t is Texture2D ? ReadBack(t, MapRes) : null;
+            _mapOf[m] = map;
+            return map;
+        }
+
+        /// <summary>Checks: the surfaces drops of water have taken their colour from.</summary>
+        private string MeanColours()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in _meanOf)
+                if (kv.Key != null && sb.Length < 300)
+                    sb.Append(System.FormattableString.Invariant($" {kv.Key.name}=({kv.Value.r:0.00},{kv.Value.g:0.00},{kv.Value.b:0.00})"));
+            return sb.ToString();
+        }
+
+        /// <summary>A texture's colours at res x res, read back once (the textures are not readable on the CPU); row 0 is the bottom,
+        /// as texture coordinates run. Null when it cannot be read.</summary>
+        private static Color[] ReadBack(Texture t, int res)
+        {
+            RenderTexture rt = null;
+            Texture2D tmp = null;
+            var prev = RenderTexture.active;
+            try
+            {
+                rt = RenderTexture.GetTemporary(res, res, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                Graphics.Blit(t, rt);
+                RenderTexture.active = rt;
+                tmp = new Texture2D(res, res, TextureFormat.RGBA32, false, false);
+                tmp.ReadPixels(new Rect(0, 0, res, res), 0, 0, false);
+                var px = tmp.GetPixels32();
+                var map = new Color[px.Length];
+                for (int i = 0; i < px.Length; i++) map[i] = new Color(px[i].r / 255f, px[i].g / 255f, px[i].b / 255f, 1f);
+                return map;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[LR2] GunBloodFX: cannot read the colours of {t.name}: {e.Message}");
+                return null;
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                if (tmp != null) Destroy(tmp);
+            }
+        }
+
+        private void SetWetColour(Renderer r, Color c)
+        {
+            if (r == null) return;
+            _wetBlock ??= new MaterialPropertyBlock();
+            _wetBlock.Clear();
+            _wetBlock.SetColor(ClothColorId, c);
+            r.SetPropertyBlock(_wetBlock);
+        }
 
         /// <summary>A splash of blood or a wet patch as a flat shape: a lobed blob and a few specks round it, in the plane of the quad
         /// (about 1 across) and seen from its -z side as the quad is, with the back drawn too.</summary>
-        private static Mesh MakeSplatMesh(int seed)
+        private static Mesh MakeSplatMesh(int seed, bool specks = true)
         {
             var rng = new System.Random(seed);
             var v = new List<Vector3>(80);
@@ -1263,9 +1470,9 @@ namespace LR2.FX
                     t.Add(c0); t.Add(a); t.Add(b);      // and the back
                 }
             }
-            Blob(Vector2.zero, 0.34f, 30, 0.38f);
-            int specks = 3 + rng.Next(4);
-            for (int s = 0; s < specks; s++)
+            Blob(Vector2.zero, 0.34f, 30, specks ? 0.38f : 0.16f);      // a soak spreads round, a splash in lobes
+            int speckCount = specks ? 3 + rng.Next(4) : 0;      // water soaking into cloth spreads, it does not spatter
+            for (int s = 0; s < speckCount; s++)
             {
                 float a = (float)rng.NextDouble() * 6.2831853f, d = 0.5f + (float)rng.NextDouble() * 0.4f;
                 Blob(new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d), 0.035f + (float)rng.NextDouble() * 0.05f, 9, 0.2f);
