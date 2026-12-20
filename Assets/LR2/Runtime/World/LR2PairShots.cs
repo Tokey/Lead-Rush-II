@@ -1330,6 +1330,105 @@ namespace LR2.World
                 }
             }
 
+            // 6b. B350 (user 12-20: "How can the tracers be more like bf6? And be more realistic? Also more hit particles"): hits on
+            // each kind of surface at 6 and 22 m, frame by frame, a body hit, then rounds that cross the view and rounds that
+            // pass close by, in the map's own light and again in a storm. -lr2PairHitsDark: only the storm. The view turns until
+            // both spots on the ground are in plain sight; "[LR2] PAIR HITS <tag>: ... screen <x> <y>" gives where the hit is.
+            if (Wanted("hits"))
+            {
+                bool darkOnly = LR2RunFlags.HasFlag("-lr2PairHitsDark");
+                // a way to look where both spots are on open ground and nothing stands between them and the eye
+                float hitYaw = outsideYaw;
+                Vector3 eye0 = outside + Vector3.up * 1.6f;
+                for (int k = 0; k < 24; k++)
+                {
+                    float yaw = outsideYaw + k * 15f;
+                    Vector3 f = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, sd = Vector3.Cross(Vector3.up, f);
+                    bool clear = true;
+                    foreach (float d in new[] { 6f, 22f })
+                    {
+                        Vector3 p = eye0 + f * d - sd * (d * 0.12f);
+                        if (!Physics.Raycast(p + Vector3.up * 4f, Vector3.down, out RaycastHit g, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                            || Mathf.Abs(g.point.y - outside.y) > 0.6f
+                            || Physics.Linecast(eye0, g.point + Vector3.up * 0.15f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                            || Physics.CheckSphere(g.point + Vector3.up * 1.2f, 1.0f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) { clear = false; break; }
+                    }
+                    if (clear) { hitYaw = yaw; break; }
+                }
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS looking {hitYaw:0} (map's way {outsideYaw:0})"));
+                for (int pass = darkOnly ? 1 : 0; pass < 2; pass++)
+                {
+                    string light = pass == 0 ? "day" : "storm";
+                    if (pass == 1)
+                    {
+                        if (weather == null || !weather.ForceWeatherNow(WeatherKind.Thunderstorm)) break;
+                        weather.StormFx?.Quiet(120f);
+                    }
+                    At(outside, hitYaw, 6f);
+                    yield return Frames(pass == 1 ? Mathf.CeilToInt(8f / Step) : 60);
+                    var cam = Camera.main;
+                    var view = cam != null ? cam.transform : null;
+                    if (view == null) { Debug.Log("[LR2] PAIR HITS no camera"); break; }
+                    Vector3 eye = view.position, ahead = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+                    Vector3 side = Vector3.Cross(Vector3.up, ahead);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS {light}: scene {LR2.FX.LR2ParticleLightSync.SceneLux:0} lux"));
+                    if (pass == 0)
+                    {
+                        foreach (var kind in new[] { SurfaceType.Concrete, SurfaceType.Metal, SurfaceType.Wood, SurfaceType.Dirt })
+                            foreach (float d in new[] { 6f, 22f })
+                            {
+                                Vector3 p = eye + ahead * d - side * (d * 0.12f);
+                                if (!Physics.Raycast(p + Vector3.up * 4f, Vector3.down, out RaycastHit g, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                                {
+                                    Debug.Log($"[LR2] PAIR HITS {kind} {d:0} m: no ground");
+                                    continue;
+                                }
+                                Vector3 from = eye + side * 0.15f - Vector3.up * 0.12f;
+                                Vector3 dir = (g.point - from).normalized;
+                                LR2.FX.ImpactSystem.SpawnBulletImpact(g.point, g.normal, dir, kind, false, null, true);
+                                string tag = $"hits_{light}_{kind.ToString().ToLowerInvariant()}_{d:0}";
+                                Vector3 sp = cam.WorldToViewportPoint(g.point);
+                                float t0 = Time.time;
+                                yield return Shot(tag + "_a", 0f);
+                                yield return Shot(tag + "_b", 4f * Step);
+                                yield return Shot(tag + "_c", 12f * Step);
+                                yield return Shot(tag + "_d", 30f * Step);
+                                yield return Shot(tag + "_e", 60f * Step);
+                                Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS {tag}: at {g.point:F1} screen {sp.x:0.000} {sp.y:0.000}, pictures over {Time.time - t0:0.00} s, {LR2.FX.ImpactSystem.DescribeHits()}"));
+                                yield return Frames(Mathf.CeilToInt(3f / Step));
+                            }
+                        // a body hit at 7 m, chest high, toward the left of the sight
+                        Vector3 body = eye + ahead * 7f - side * 1.0f - Vector3.up * 0.3f;
+                        LR2.FX.ImpactSystem.SpawnBlood(body, -ahead, ahead, false);
+                        Vector3 bp = cam.WorldToViewportPoint(body);
+                        yield return Shot("hits_day_blood_a", 0f);
+                        yield return Shot("hits_day_blood_b", 6f * Step);
+                        yield return Shot("hits_day_blood_c", 20f * Step);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS hits_day_blood: screen {bp.x:0.000} {bp.y:0.000}"));
+                        yield return Frames(Mathf.CeilToInt(2f / Step));
+                    }
+                    // rounds of the other side crossing the view 14 m ahead, one picture each while it flies; then a burst from 80 m
+                    // ahead that passes 1.2 m to the right of the eye
+                    for (int k = 0; k < 2; k++)
+                    {
+                        bool close = k == 1;
+                        string tag = $"hits_{light}_tracer_{(close ? "near" : "cross")}";
+                        float t0 = Time.time;
+                        for (int r = 0; r < 4; r++)
+                        {
+                            Vector3 from = close ? eye + ahead * 80f + side * (3f + r * 0.3f) + Vector3.up * 0.4f : eye + ahead * (14f + r) - side * (20f + r * 3f) + Vector3.up * (0.6f + r * 0.2f);
+                            Vector3 to = close ? eye - ahead * 30f + side * (1.2f + r * 0.1f) - Vector3.up * 1.5f : eye + ahead * (16f + r) + side * 60f + Vector3.up * (0.3f + r * 0.15f);
+                            LR2.FX.TracerSystem.Spawn(from, to, false, null, BulletPath.For(null, false), false);
+                            yield return Shot($"{tag}_{r}", 0f);
+                        }
+                        yield return Shot(tag + "_late", 3f * Step);
+                        yield return Shot(tag + "_smoke", 0.4f);
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS {tag}: over {Time.time - t0:0.00} s, tracers {LR2.FX.LR2TracerFx.Describe()}"));
+                        yield return Frames(Mathf.CeilToInt(2.5f / Step));
+                    }
+                }
+            }
+
             // 7. the thunderstorm
             if (Wanted("storm") && weather != null && weather.ForceWeatherNow(WeatherKind.Thunderstorm))
             {

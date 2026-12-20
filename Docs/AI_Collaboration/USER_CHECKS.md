@@ -84,6 +84,7 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 - [ ] **B326** Cloth on Foundry and Deadsector (user 12-19). Torn canvas hangs off the shelter roofs and tarps are lashed to some boundary fences; they move in the wind, more in a storm, and never pass through the fence.
 
 - [ ] **B269** Rain on the gun moves (user 12-20). In the rain under the open sky the beads on the top of the gun look like water (the metal under them, a bright highlight), not black dots; sprint, stop or fire and the bigger ones run along the gun and leave small beads behind.
+- [ ] **B350** Tracers and hits (user 12-20). Enemy rounds are solid glowing streaks with a white head, brighter in a storm or at night; a faint smoke line hangs behind them for a second. Shoot concrete, steel, wood and dirt near and far: dust puffs that hang and drift, an earth column from dirt, a flash and bouncing sparks from steel, pieces that land; far hits still show. A body hit is a dark lit mist, not bright red paint.
 ## Menus, HUD and modes
 
 - [ ] **B207** Killcam as a true replay (every shooter's bullets, no killer-gun flinch), spectate mouse-motion pad, cracked-skull headshot badge (user 12-10 16:50-17:20). Die once and watch the killcam. Check that all shooters' bullets show and there is no killer-gun flinch. Check the cracked-skull badge on a headshot kill and the spectate mouse pad.

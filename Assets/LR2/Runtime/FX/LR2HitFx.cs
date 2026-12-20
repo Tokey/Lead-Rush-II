@@ -1,0 +1,379 @@
+using System.Collections.Generic;
+using LR2.Combat;
+using LR2.Core;
+using UnityEngine;
+
+namespace LR2.FX
+{
+    /// <summary>
+    /// B350 (user 12-20: "How can the tracers be more like bf6? And be more realistic? Also more hit particles, realism and like bf6
+    /// too"). The hits of the weapon effects v2 (B254, built by LR2BulletHoleBuilder), changed on each pooled copy the first time it
+    /// is used, the way the big shooters show a hit:
+    /// <list type="bullet">
+    /// <item>A far hit is drawn larger: as it is at 8 m, twice as big at 34 m, at most 2.3 times. A miss at range still shows where
+    /// it went.</item>
+    /// <item>Broken pieces and sparks strike the ground and bounce instead of falling through it, then lie a moment before they go.
+    /// Steel throws more sparks, and they live longer.</item>
+    /// <item>Concrete, dirt and wood leave a cloud of dust that hangs for two to four seconds and drifts with the wind. q147 pictures:
+    /// the B254 dust was a few centimetres across and as pale as the ground, so at 6 m a hit showed little more than its hole and at
+    /// 22 m nothing after the first frame. Now every hit throws its own puffs (<see cref="Puffs"/>): a dense burst a quarter to half
+    /// a metre across that swells to well over a metre, in the colour of the surface and lit by the sun and the sky, plus a column
+    /// of earth thrown up from dirt. Exit holes throw less.</item>
+    /// <item>Stone and steel flash where the round strikes (drawn by the tracers, <see cref="LR2TracerFx.HitFlash"/>).</item>
+    /// <item>A body hit: the mist was flat red paint that glowed in the dark (an unlit material); it is now lit by the sun and the
+    /// sky like the dust, darker and thinner, and the drops fall and stop on the ground.</item>
+    /// </list>
+    /// Scripted runs keep the B254 hits unless <c>-lr2HitsV3</c> is set; <c>-lr2OldHits</c> turns this off in play.
+    /// </summary>
+    public static class LR2HitFx
+    {
+        private static int _on = -1;
+        private static readonly HashSet<GameObject> Ready = new HashSet<GameObject>();
+        private static readonly List<ParticleSystem> Systems = new List<ParticleSystem>(12);
+        // the "Cloud" child of each prepared copy, found once (a name read allocates)
+        private static readonly Dictionary<GameObject, ParticleSystem> CloudOf = new Dictionary<GameObject, ParticleSystem>();
+        private static float _windSet = -1f;
+        private static int _prepared, _hits, _puffs;
+        private static ParticleSystem _cloud, _column;
+        private static ParticleSystem.EmitParams _emit;
+        private static float _lastScale = 1f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
+
+        public static bool Enabled
+        {
+            get
+            {
+                if (_on < 0)
+                    _on = LR2WeaponFxSettings.Enabled && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2HitsV3"))
+                          && !LR2RunFlags.HasFlag("-lr2OldHits") ? 1 : 0;
+                return _on == 1;
+            }
+        }
+
+        /// <summary>How long a hit stays in the pool before it is put away (its dust and pieces must be gone by then).</summary>
+        public const float Lifetime = 4.6f;
+
+        public static string Describe() => Enabled
+            ? System.FormattableString.Invariant($"hits v3: {_hits} hits, {_prepared} copies changed, last size {_lastScale:0.00}, puffs {_puffs} ({(_cloud != null ? _cloud.particleCount : 0)} + {(_column != null ? _column.particleCount : 0)} in the air)")
+            : "hits v3 off";
+
+        /// <summary>Called by <see cref="ImpactSystem"/> right after the burst was taken from the pool.</summary>
+        public static void OnImpact(GameObject burst, Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole)
+        {
+            if (burst == null) return;
+            _hits++;
+            Prepare(burst, surface);
+            Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewPosition : point;
+            float distance = Vector3.Distance(eye, point);
+            // q148: at 22 m the dust at 1.55 times still read faintly; now 1.6 times there, 2.4 at 40 m and beyond
+            float scale = Mathf.Clamp(1f + (distance - 8f) / 22f, 1f, 2.5f);
+            burst.transform.localScale = Vector3.one * scale;
+            _lastScale = scale;
+
+            // the dust drifts with the wind (the weather blows along +x, as the rain does)
+            Vector3 wind = new Vector3(LR2.World.WeatherSystem.Wind * 1.4f, 0.12f, 0f);
+            if (CloudOf.TryGetValue(burst, out var ps) && ps != null)
+            {
+                var force = ps.forceOverLifetime;
+                force.enabled = true;
+                force.space = ParticleSystemSimulationSpace.World;
+                force.x = new ParticleSystem.MinMaxCurve(wind.x * 0.6f, wind.x * 1.1f);
+                force.y = new ParticleSystem.MinMaxCurve(wind.y * 0.5f, wind.y * 1.4f);
+                force.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+            }
+
+            Puffs(point, normal, direction, surface, exitHole, scale, distance);
+            if (exitHole) return;
+            // a round strikes stone or steel: a flash for a frame or two, larger when far so it reads
+            bool steel = surface == SurfaceType.Metal;
+            bool stone = surface == SurfaceType.Concrete || surface == SurfaceType.Default;
+            if ((steel || stone) && distance < 120f)
+                LR2TracerFx.HitFlash(point + normal * 0.03f, steel ? 1f : 0.55f, Mathf.Lerp(1f, 1.8f, Mathf.InverseLerp(8f, 50f, distance)));
+        }
+
+        /// <summary>Called by <see cref="ImpactSystem.SpawnBlood"/> right after the burst was taken from the pool.</summary>
+        public static void OnBlood(GameObject burst)
+        {
+            if (burst == null) return;
+            _hits++;
+            var lib = LR2FxLibrary.Instance;
+            var lit = lib != null ? lib.smokeLit : null;
+            if (lit == null) return;                // not marked: tried again on the next hit (review)
+            if (Ready.Count > 400) Forget();
+            if (!Ready.Add(burst)) return;
+            _prepared++;
+            burst.GetComponentsInChildren(true, Systems);
+            foreach (var ps in Systems)
+            {
+                string name = ps.gameObject.name;
+                var main = ps.main;
+                if (name == "Mist" || name == "Spray")
+                {
+                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = lit;
+                    LR2FxLibrary.ApplyFlipbook(ps, lib.smokeLitTiles);
+                    bool mist = name == "Mist";
+                    // q148: lit, the mist read near black at 7 m in daylight; a little lighter
+                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.5f : 0.68f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.38f : 0.52f));
+                    // a lit particle must not roll: the light would turn with it
+                    main.startRotation = 0f;
+                    var spin = ps.rotationOverLifetime;
+                    spin.enabled = false;
+                }
+                else if (name == "Drops")
+                {
+                    Bounce(ps, 0.04f, 0.92f, 0.5f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ the dust of a hit
+
+        /// <summary>Albedo and opacity of the dust each surface throws; alpha 0: none.</summary>
+        private static Color DustOf(SurfaceType s)
+        {
+            switch (s)
+            {
+                case SurfaceType.Dirt: return new Color(0.56f, 0.46f, 0.34f, 0.85f);
+                case SurfaceType.Wood: return new Color(0.74f, 0.64f, 0.50f, 0.55f);
+                case SurfaceType.Metal: return new Color(0.62f, 0.62f, 0.62f, 0.3f);
+                case SurfaceType.Glass: return new Color(0.86f, 0.88f, 0.9f, 0.3f);
+                case SurfaceType.Plastic: return new Color(0.7f, 0.7f, 0.7f, 0.35f);
+                case SurfaceType.Concrete:
+                case SurfaceType.Default: return new Color(0.80f, 0.77f, 0.72f, 0.8f);
+                default: return new Color(0f, 0f, 0f, 0f);
+            }
+        }
+
+        private static void Puffs(Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole, float scale, float distance)
+        {
+            Color dust = DustOf(surface);
+            if (dust.a <= 0f || distance > 140f) return;
+            if (_cloud == null) _cloud = MakeDust("[LR2 Hit Dust]", -0.015f, 3.2f, 480);
+            if (_cloud == null) return;
+            bool dirt = surface == SurfaceType.Dirt;
+            if (dirt && _column == null) _column = MakeDust("[LR2 Hit Earth]", 0.55f, 1.2f, 320);
+
+            Vector3 n = normal.sqrMagnitude > 0.01f ? normal.normalized : -direction;
+            // the dust leaves the hole along the face and back toward the shooter, as the round tore it out
+            Vector3 back = Vector3.Reflect(direction, n);
+            float drift = LR2.World.WeatherSystem.Wind * 1.1f;
+            if (Mathf.Abs(drift - _windSet) > 0.05f)
+            {
+                // the whole cloud drifts with the same wind; set only when it changed, so a gust does not jerk the old puffs
+                var wind = _cloud.forceOverLifetime;
+                wind.x = new ParticleSystem.MinMaxCurve(drift);
+                _windSet = drift;
+            }
+            // far away a little denser, so it reads against ground of nearly its own colour
+            float thick = Mathf.Lerp(1f, 1.25f, Mathf.InverseLerp(10f, 40f, distance));
+            int count = exitHole ? 2 : Random.Range(3, 6);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 v = (n * Random.Range(0.6f, 1.2f) + back * Random.Range(0.2f, 0.7f) + Random.insideUnitSphere * 0.45f).normalized;
+                _emit.position = point + n * 0.06f + Random.insideUnitSphere * 0.04f * scale;
+                _emit.velocity = v * Random.Range(1.2f, 4.2f) * (i == 0 ? 1.6f : 1f);
+                _emit.startSize = Random.Range(0.22f, 0.42f) * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? 1.3f : 1f);
+                _emit.startLifetime = Random.Range(1.6f, 3.4f);
+                float shade = Random.Range(0.88f, 1.06f);
+                _emit.startColor = new Color(dust.r * shade, dust.g * shade, dust.b * shade, Mathf.Min(1f, dust.a * thick * Random.Range(0.75f, 1f)));
+                _emit.rotation = 0f;
+                _cloud.Emit(_emit, 1);
+                _puffs++;
+            }
+            if (dirt && _column != null && !exitHole)
+            {
+                var earth = new Color(0.42f, 0.34f, 0.25f, 0.95f);
+                for (int i = Random.Range(6, 10); i > 0; i--)
+                {
+                    Vector3 v = (n + Random.insideUnitSphere * 0.28f).normalized;
+                    _emit.position = point + n * 0.04f + Random.insideUnitSphere * 0.03f * scale;
+                    _emit.velocity = v * Random.Range(3.5f, 8f);
+                    _emit.startSize = Random.Range(0.10f, 0.22f) * scale;
+                    _emit.startLifetime = Random.Range(0.7f, 1.4f);
+                    _emit.startColor = earth * Random.Range(0.85f, 1.1f);
+                    _emit.rotation = 0f;
+                    _column.Emit(_emit, 1);
+                    _puffs++;
+                }
+            }
+        }
+
+        /// <summary>One world-space system for the dust of every hit: lit like the smoke of the guns (LR2/ParticleLit, which must not
+        /// roll), a fixed picture of the sheet per puff, swelling as it slows and thins out.</summary>
+        private static ParticleSystem MakeDust(string name, float gravity, float drag, int max)
+        {
+            var lib = LR2FxLibrary.Instance;
+            if (lib == null || lib.smokeLit == null) return null;
+            // one kept from before a reset of the statics (it lives across scenes): use it again
+            var kept = GameObject.Find(name);
+            if (kept != null && kept.TryGetComponent(out ParticleSystem old)) return old;
+            var go = new GameObject(name);
+            Object.DontDestroyOnLoad(go);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = max;
+            main.gravityModifier = gravity;
+            main.startRotation = 0f;
+            var em = ps.emission;
+            em.enabled = false;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.03f), new GradientAlphaKey(0.55f, 0.3f), new GradientAlphaKey(0.22f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 12f), new Keyframe(0.1f, 2.1f, 5f, 2f), new Keyframe(1f, 4.2f, 1.4f, 0f)));
+            var lv = ps.limitVelocityOverLifetime;
+            lv.enabled = true;
+            lv.drag = drag;
+            var force = ps.forceOverLifetime;
+            force.enabled = true;
+            force.space = ParticleSystemSimulationSpace.World;
+            force.x = new ParticleSystem.MinMaxCurve(0f);
+            force.y = new ParticleSystem.MinMaxCurve(0f);
+            force.z = new ParticleSystem.MinMaxCurve(0f);
+            var sheet = ps.textureSheetAnimation;
+            var tiles = lib.smokeLitTiles;
+            if (tiles.x * tiles.y > 1)
+            {
+                sheet.enabled = true;
+                sheet.mode = ParticleSystemAnimationMode.Grid;
+                sheet.numTilesX = tiles.x;
+                sheet.numTilesY = tiles.y;
+                sheet.animation = ParticleSystemAnimationType.WholeSheet;
+                sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 0.999f);
+                sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+            }
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = lib.smokeLit;
+            r.sortMode = ParticleSystemSortMode.Distance;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.maxParticleSize = 0.6f;     // a puff right in front of the eye never covers more than this share of the screen
+            return ps;
+        }
+
+        private static bool IsPiece(string name)
+        {
+            switch (name)
+            {
+                case "Chips": case "Lumps": case "Grit": case "Splinters": case "Bits": case "Clods": case "Flakes": case "Shards": return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>Once per pooled copy: the changes stay with it for every later hit.</summary>
+        private static void Prepare(GameObject burst, SurfaceType surface)
+        {
+            if (Ready.Count > 400) Forget();
+            if (!Ready.Add(burst)) return;
+            _prepared++;
+            bool steel = surface == SurfaceType.Metal;
+            burst.GetComponentsInChildren(true, Systems);
+            foreach (var ps in Systems)
+            {
+                var main = ps.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                string name = ps.gameObject.name;
+                if (name == "Sparks")
+                {
+                    Bounce(ps, 0.42f, 0.3f, 0.4f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, steel ? 0.7f : 0.38f);
+                    main.gravityModifier = 1.35f;
+                    main.maxParticles = 64;
+                    if (steel) MoreOf(ps, 1.7f);
+                }
+                else if (IsPiece(name))
+                {
+                    // splinters and clods are light and dull; stone chips bounce a little more
+                    bool stone = name == "Chips" || name == "Lumps" || name == "Grit" || name == "Shards";
+                    Bounce(ps, stone ? 0.34f : 0.2f, stone ? 0.42f : 0.55f, 0.55f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(1.3f, 2.6f);
+                    // q147: at 6 m a chip was a few pixels; a third larger, so the pieces read as pieces
+                    main.startSize = Times(main.startSize, 1.35f);
+                }
+                else if (name == "Cloud")
+                {
+                    CloudOf[burst] = ps;
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.9f);
+                    main.gravityModifier = 0f;
+                    main.maxParticles = 24;
+                    MoreOf(ps, 1.5f);
+                    var size = ps.sizeOverLifetime;
+                    size.enabled = true;
+                    // grows fast while it is thrown, then slowly as it hangs
+                    size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 9f), new Keyframe(0.12f, 2.6f, 4f, 2f),
+                        new Keyframe(1f, 6.2f, 1.2f, 0f)));
+                    var col = ps.colorOverLifetime;
+                    col.enabled = true;
+                    var g = new Gradient();
+                    g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                        new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.04f), new GradientAlphaKey(0.62f, 0.3f), new GradientAlphaKey(0.3f, 0.65f), new GradientAlphaKey(0f, 1f) });
+                    col.color = g;
+                }
+                else if (name == "Jet")
+                {
+                    // the fast jet thins out sooner than the cloud, but not in a blink
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
+                }
+            }
+        }
+
+        private static void Forget()
+        {
+            Ready.RemoveWhere(g => g == null);      // copies of a map that was left
+            var gone = new List<GameObject>();
+            foreach (var kv in CloudOf) if (kv.Key == null) gone.Add(kv.Key);
+            foreach (var g in gone) CloudOf.Remove(g);
+        }
+
+        private static ParticleSystem.MinMaxCurve Times(ParticleSystem.MinMaxCurve c, float k)
+        {
+            switch (c.mode)
+            {
+                case ParticleSystemCurveMode.Constant: c.constant *= k; break;
+                case ParticleSystemCurveMode.TwoConstants: c.constantMin *= k; c.constantMax *= k; break;
+                default: c.curveMultiplier *= k; break;
+            }
+            return c;
+        }
+
+        private static void Bounce(ParticleSystem ps, float bounce, float dampen, float radius)
+        {
+            var c = ps.collision;
+            c.enabled = true;
+            c.type = ParticleSystemCollisionType.World;
+            c.mode = ParticleSystemCollisionMode.Collision3D;
+            c.quality = ParticleSystemCollisionQuality.Medium;
+            c.collidesWith = LR2Layers.EnvironmentMask;
+            c.enableDynamicColliders = false;
+            c.bounce = new ParticleSystem.MinMaxCurve(bounce * 0.7f, bounce * 1.3f);
+            c.dampen = new ParticleSystem.MinMaxCurve(dampen * 0.8f, dampen * 1.2f);
+            c.lifetimeLoss = 0f;
+            c.radiusScale = radius;
+            c.maxCollisionShapes = 32;
+            c.sendCollisionMessages = false;
+        }
+
+        private static void MoreOf(ParticleSystem ps, float k)
+        {
+            var em = ps.emission;
+            if (em.burstCount == 0) return;
+            var b = em.GetBurst(0);
+            short lo = (short)Mathf.RoundToInt(b.minCount * k), hi = (short)Mathf.RoundToInt(b.maxCount * k);
+            b.count = new ParticleSystem.MinMaxCurve(lo, hi);
+            em.SetBurst(0, b);
+            var main = ps.main;
+            main.maxParticles = Mathf.Max(main.maxParticles, hi + 4);
+        }
+    }
+}

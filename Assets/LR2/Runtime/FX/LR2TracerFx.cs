@@ -22,13 +22,21 @@ namespace LR2.FX
     /// Everything is drawn as one mesh of ribbons that always face the eye (LR2/Tracer), in one draw call per camera. Own rounds
     /// stay amber and the enemy's red (user 11-18). Scripted runs keep the old streak (<see cref="Tracer"/>) unless
     /// <c>-lr2Organic</c> or <c>-lr2TracerV2</c> is set.
+    /// <para>B350 (user 12-20: "How can the tracers be more like bf6? And be more realistic?"; the pictures showed thin red dashes
+    /// that broke apart in daylight and nearly vanished in a storm). A round in flight is now one even streak, a third wider, with a
+    /// white hot head; it tears apart only near the end of its tail. It glows more when the light around the player is low
+    /// (<c>_Boost</c>, up to 2.2 times at night), as a burning round does against the dark. A burning round leaves thin smoke that
+    /// spreads, drifts with the wind and is gone in one to two seconds (lit by the sun and the sky; fainter behind the own sight).
+    /// A hit on stone or steel flashes for a few hundredths of a second (<see cref="HitFlash"/>, called by <see cref="LR2HitFx"/>).</para>
     /// </summary>
     [DefaultExecutionOrder(905)]    // after the gun is in its final pose, like the old tracer
     public sealed class LR2TracerFx : MonoBehaviour
     {
-        private const int MaxFlights = 48, MaxSparks = 80;
-        private const int FlightPoints = 14, TrailPoints = 14;
-        private const int MaxVerts = (MaxFlights * (FlightPoints + 2) + MaxSparks * (TrailPoints + 3)) * 2;
+        private const int MaxFlights = 48, MaxSparks = 80, MaxSmokes = 48;
+        private const int FlightPoints = 14, TrailPoints = 14, SmokePoints = 18;
+        private const int MaxVerts = (MaxFlights * (FlightPoints + 2) + MaxSparks * (TrailPoints + 3) + MaxSmokes * (SmokePoints + 2)) * 2;
+        // B350: the three kinds of ribbon (burn.w in the shader)
+        private const float KindFlight = 0f, KindSpark = 1f, KindSmoke = 2f;
         private const float MaxStep = 0.009f;               // s, longest step of a flying crumb
         private const float FullDistance = 95f;             // m from the eye: no crumbs farther away
 
@@ -44,7 +52,17 @@ namespace LR2.FX
             public Vector3 along;   // direction of flight, world
             public Vector4 tint;    // colour of the glow, light
             public Vector4 shape;   // metres along the path, side (-1, 1), half width of the hot part (m), cap (1 in front, -1 behind)
-            public Vector4 burn;    // heat 0..1, seed, how torn 0..1, -
+            public Vector4 burn;    // heat 0..1 (smoke: age in s), seed, how torn 0..1, kind
+        }
+
+        /// <summary>B350: the smoke of one round, laid along its path as the round passes; drawn until the last of it is gone.</summary>
+        private struct Smoke
+        {
+            public Vector3 from, dir, u, v;
+            public BulletPath path;
+            public float total, start, head0, speed, age, life, density, seed;
+            /// <summary>Seconds until the last of it is gone.</summary>
+            public float Left => (total - head0) / speed + life - age;
         }
 
         private struct Flight
@@ -83,12 +101,14 @@ namespace LR2.FX
         private readonly Spark[] _sparks = new Spark[MaxSparks];
         private readonly Vector3[] _trailPos = new Vector3[MaxSparks * TrailPoints];
         private readonly Vector4[] _trailInfo = new Vector4[MaxSparks * TrailPoints];   // time, light, metres, -
-        private int _flightCount, _sparkCount;
+        private readonly Smoke[] _smokes = new Smoke[MaxSmokes];
+        private int _flightCount, _sparkCount, _smokeCount;
+        private float _boost = -1f;
 
         // one ribbon while it is being put together, head first
-        private readonly Vector3[] _p = new Vector3[FlightPoints + TrailPoints];
-        private readonly Vector4[] _q = new Vector4[FlightPoints + TrailPoints];        // light, heat, metres, torn
-        private readonly float[] _w = new float[FlightPoints + TrailPoints];
+        private readonly Vector3[] _p = new Vector3[FlightPoints + TrailPoints + SmokePoints];
+        private readonly Vector4[] _q = new Vector4[FlightPoints + TrailPoints + SmokePoints];        // light, heat, metres, torn
+        private readonly float[] _w = new float[FlightPoints + TrailPoints + SmokePoints];
 
         private NativeArray<Vert> _verts;
         private NativeArray<ushort> _indices;
@@ -123,7 +143,7 @@ namespace LR2.FX
             var r = _instance._renderer;
             var cam = Camera.main;
             var m = r != null ? r.sharedMaterial : null;
-            return System.FormattableString.Invariant($"rounds {_instance._flightCount}, burning {_instance._sparkCount}, drawn {(r != null && r.enabled)}, seen {(r != null && r.isVisible)}, layer {_instance.gameObject.layer} in view {(cam != null && (cam.cullingMask & (1 << _instance.gameObject.layer)) != 0)}, bounds {(r != null ? r.bounds.center.ToString("F1") + " size " + r.bounds.size.ToString("F1") : "-")}, material {(m != null ? m.name + " / " + (m.shader != null ? m.shader.name : "no shader") + " queue " + m.renderQueue : "none")}, mesh {(_instance._mesh != null ? _instance._mesh.vertexCount + " vertices, " + _instance._mesh.GetIndexCount(0) + " indices" : "none")}");
+            return System.FormattableString.Invariant($"rounds {_instance._flightCount}, burning {_instance._sparkCount}, smoke {_instance._smokeCount}, glow x{_instance._boost:0.00}, drawn {(r != null && r.enabled)}, seen {(r != null && r.isVisible)}, layer {_instance.gameObject.layer} in view {(cam != null && (cam.cullingMask & (1 << _instance.gameObject.layer)) != 0)}, bounds {(r != null ? r.bounds.center.ToString("F1") + " size " + r.bounds.size.ToString("F1") : "-")}, material {(m != null ? m.name + " / " + (m.shader != null ? m.shader.name : "no shader") + " queue " + m.renderQueue : "none")}, mesh {(_instance._mesh != null ? _instance._mesh.vertexCount + " vertices, " + _instance._mesh.GetIndexCount(0) + " indices" : "none")}");
         }
 
         /// <summary>Rounds in the air and burning pieces, for the checks.</summary>
@@ -141,6 +161,28 @@ namespace LR2.FX
             }
             _instance.Add(from, to, friendly, muzzle, path, own);
             return true;
+        }
+
+        /// <summary>
+        /// B350: the flash where a round strikes stone or steel, a few hundredths of a second long. <paramref name="heat"/> 1 for
+        /// steel (hot and yellow white), about 0.5 for stone; <paramref name="size"/> grows with the distance so a far hit still reads.
+        /// </summary>
+        public static void HitFlash(Vector3 at, float heat, float size)
+        {
+            if (!Enabled) return;
+            if (_instance == null)
+            {
+                var go = new GameObject("[LR2 Tracers]");
+                _instance = go.AddComponent<LR2TracerFx>();
+            }
+            _instance.AddSpark(new Spark
+            {
+                pos = at, vel = Vector3.zero, tint = Vector3.Lerp(new Vector3(1f, 0.46f, 0.16f), new Vector3(1f, 0.74f, 0.44f), heat),
+                drag = 400f, life = Random.Range(0.05f, 0.085f), light = Mathf.Lerp(1.0f, 2.1f, heat),
+                // the seed picks the lumps of the shader and sets sin(seed) = 1 (no flicker: full light); review: one fixed seed gave
+                // every flash the same shape
+                width = 0.009f * size * Mathf.Lerp(0.7f, 1f, heat), seed = 1.5708f + 6.2832f * Random.Range(0, 9), flicker = 0f, persist = 0.03f, solid = false
+            });
         }
 
         private void Awake()
@@ -163,6 +205,9 @@ namespace LR2.FX
             // hud24: lit from 0.35 m in front of the eye and full at 1.5 m (was 0.55 and 2.6): seen from behind the sight, the
             // near stretch of an own round is the only part of its line that stands off the aiming mark
             _renderer.sharedMaterial.SetVector("_NearFade", new Vector4(0.35f, 1.5f, 0f, 0f));
+            // B350: a stronger glow around the hot part, so the round reads as light and not as a red line
+            _renderer.sharedMaterial.SetFloat("_Halo", 4.6f);
+            LR2ParticleLightSync.Ensure();      // the smoke is lit by the sun and the sky it sets
             _upscaledLook = -1;
             _renderer.shadowCastingMode = ShadowCastingMode.Off;
             _renderer.receiveShadows = false;
@@ -199,9 +244,9 @@ namespace LR2.FX
                 from = from, to = to, muzzle = muzzle, path = path, own = own, total = total,
                 tint = friendly.HasValue ? (friendly.Value ? FriendlyTint : EnemyTint) : NeutralTint,
                 speed = Mathf.Clamp(path.Straight ? 640f : path.Speed * 1.16f, 420f, 780f) * Random.Range(0.96f, 1.04f),
-                length = (strong ? Random.Range(17f, 25f) : Random.Range(10f, 18f)) * (total < 25f ? 0.8f : 1f),
+                length = (strong ? Random.Range(15f, 22f) : Random.Range(10f, 16f)) * (total < 25f ? 0.8f : 1f),
                 light = strong ? Random.Range(1.05f, 1.4f) : Random.Range(0.62f, 0.98f),
-                width = strong ? Random.Range(0.0075f, 0.0098f) : Random.Range(0.0055f, 0.0078f),
+                width = (strong ? Random.Range(0.0075f, 0.0098f) : Random.Range(0.0055f, 0.0078f)) * 1.3f,
                 ignite = Mathf.Min(own ? Random.Range(0.25f, 0.7f) : Random.Range(0.5f, 3.2f), total * 0.3f),
                 seed = Random.value * 60f
             };
@@ -229,6 +274,7 @@ namespace LR2.FX
                 f.soft = !f.hard && s != SurfaceType.Water;
             }
             _flights[_flightCount++] = f;
+            if (total > 6f && LR2WeaponFxSettings.Enabled) AddSmoke(f, dir, own);
 
             // crumbs where it lights; not in front of the own sight
             if (!own && Near(from, 45f))
@@ -236,6 +282,28 @@ namespace LR2.FX
                     Crumb(from + dir * (f.ignite + Random.Range(0f, 0.9f)), dir * Random.Range(14f, 48f) + Random.insideUnitSphere * 4f,
                         f.tint, Random.Range(0.10f, 0.24f), Random.Range(0.2f, 0.5f) * f.light, false, 6.5f);
         }
+
+        private void AddSmoke(in Flight f, Vector3 dir, bool own)
+        {
+            LR2ParticleLightSync.Ensure();      // the smoke is lit by the sun and sky it sets (review wf_871237e0-8f6)
+            if (_smokeCount >= MaxSmokes)
+            {
+                // full in a big fight: the smoke nearest its end goes, not one still in the middle of its life
+                int soonest = 0;
+                for (int k = 1; k < _smokeCount; k++) if (_smokes[k].Left < _smokes[soonest].Left) soonest = k;
+                RemoveSmoke(soonest);
+            }
+            Vector3 u = Vector3.Cross(dir, Mathf.Abs(dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            _smokes[_smokeCount++] = new Smoke
+            {
+                from = f.from, dir = dir, u = u, v = Vector3.Cross(dir, u), path = f.path, total = f.total,
+                // behind the own sight the smoke starts further out and is fainter: it must not hide what the player aims at
+                start = Mathf.Min(f.ignite + (own ? 3f : 0.6f), f.total), head0 = f.head, speed = Mathf.Max(f.speed, 1f), age = 0f,
+                life = Random.Range(0.9f, 1.7f), density = (own ? 0.08f : 0.2f) * Random.Range(0.7f, 1.25f), seed = f.seed
+            };
+        }
+
+        private void RemoveSmoke(int i) => _smokes[i] = _smokes[--_smokeCount];
 
         private static bool Near(Vector3 p, float distance)
         {
@@ -327,12 +395,15 @@ namespace LR2.FX
         private void LateUpdate()
         {
             _vertCount = _indexCount = 0;
-            if (_flightCount == 0 && _sparkCount == 0)
+            if (_flightCount == 0 && _sparkCount == 0 && _smokeCount == 0)
             {
                 if (_renderer.enabled) _renderer.enabled = false;
                 return;
             }
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            // smoke first: it is blended over the scene, and the light of the rounds is added over it
+            for (int i = _smokeCount - 1; i >= 0; i--)
+                if (!DrawSmoke(i, dt)) RemoveSmoke(i);
             for (int i = _flightCount - 1; i >= 0; i--)
                 if (!Fly(ref _flights[i], dt)) RemoveFlight(i);
             int steps = Mathf.Max(1, Mathf.CeilToInt(dt / MaxStep));
@@ -356,6 +427,16 @@ namespace LR2.FX
                 _mesh.bounds = bounds;
             }
             _renderer.enabled = any;
+            if (any)
+            {
+                // B350: the same round glows more against the dark (storm, night, indoors), up to 2.2 times
+                float boost = Mathf.Clamp(Mathf.Pow(12000f / Mathf.Max(LR2ParticleLightSync.SceneLux, 1f), 0.16f), 1f, 2.2f);
+                if (Mathf.Abs(boost - _boost) > 0.02f)
+                {
+                    _boost = boost;
+                    _renderer.sharedMaterial.SetFloat("_Boost", boost);
+                }
+            }
             int up = Upscaled ? 1 : 0;
             if (any && up != _upscaledLook)
             {
@@ -413,10 +494,40 @@ namespace LR2.FX
                 float a = Mathf.PerlinNoise(f.seed, s * 0.31f) * 2f - 1f, b = Mathf.PerlinNoise(f.seed + 23.7f, s * 0.36f) * 2f - 1f;
                 _p[i] = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total) + (u * a + v * b) * (drift * 1.7f);
                 float heat = Mathf.Exp(-2.1f * old) * (1f - old * old);
-                _q[i] = new Vector4(f.light * flare * lit * linger * boost, heat, s, Mathf.Clamp01(old * 1.15f - 0.22f));
+                // B350: one even streak; only the end of the tail tears apart
+                _q[i] = new Vector4(f.light * flare * lit * linger * boost, heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
                 _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat);
             }
-            Write(FlightPoints, f.tint, f.seed);
+            Write(FlightPoints, f.tint, f.seed, KindFlight);
+            return true;
+        }
+
+        /// <summary>B350: the smoke of one round as it is now; false when the last of it is gone.</summary>
+        private bool DrawSmoke(int i, float dt)
+        {
+            ref Smoke s = ref _smokes[i];
+            // its own clock, on the same clamped steps as the round, so after a long frame it is not laid ahead of the round
+            s.age += dt;
+            float t = s.age;
+            float hi = Mathf.Min(s.head0 + s.speed * t, s.total);
+            float lo = Mathf.Max(s.start, s.head0 + s.speed * (t - s.life));   // smoke older than its life is gone
+            if (lo >= s.total - 0.05f) return false;
+            if (hi - lo < 0.3f) return true;
+            float wind = LR2.World.WeatherSystem.Wind * 0.9f;
+            for (int k = 0; k < SmokePoints; k++)
+            {
+                float m = Mathf.Lerp(hi, lo, k / (SmokePoints - 1f));
+                float age = Mathf.Max(0f, t - (m - s.head0) / s.speed);
+                float a = Mathf.PerlinNoise(s.seed + age * 0.45f, m * 0.18f) * 2f - 1f, b = Mathf.PerlinNoise(s.seed + 41.3f - age * 0.4f, m * 0.21f) * 2f - 1f;
+                _p[k] = s.from + s.dir * m + Vector3.up * (s.path.Bow(m, s.total) + 0.05f * age + 0.03f * age * age)
+                        + new Vector3(wind * age, 0f, 0f) + (s.u * a + s.v * b) * (0.012f + 0.07f * age);
+                float k01 = age / s.life;
+                float alpha = s.density * Mathf.Clamp01(age / 0.04f) * Mathf.Pow(Mathf.Max(0f, 1f - k01), 1.4f) * Mathf.Lerp(1f, 0.45f, k01)
+                              * Mathf.Clamp01((s.total - m) / 0.6f);
+                _q[k] = new Vector4(alpha, age, m, 0f);
+                _w[k] = 0.0035f + 0.03f * Mathf.Sqrt(age);
+            }
+            Write(SmokePoints, Vector3.one, s.seed, KindSmoke);
             return true;
         }
 
@@ -490,13 +601,13 @@ namespace LR2.FX
                 _w[1] = _w[0];
                 n = 2;
             }
-            Write(n, s.tint, s.seed);
+            Write(n, s.tint, s.seed, KindSpark);
         }
 
         private float _trailTime(int i, in Spark s, int k) => _trailInfo[i * TrailPoints + (s.first + Mathf.Max(0, k)) % TrailPoints].x;
 
         /// <summary>Puts the first n points of the scratch arrays (head first) into the mesh, with a round cap at both ends.</summary>
-        private void Write(int n, Vector3 tint, float seed)
+        private void Write(int n, Vector3 tint, float seed, float kind)
         {
             int needed = (n + 2) * 2;
             if (n < 2 || _vertCount + needed > MaxVerts) return;
@@ -513,7 +624,7 @@ namespace LR2.FX
                 {
                     pos = _p[k], along = along, tint = new Vector4(tint.x, tint.y, tint.z, _q[k].x),
                     shape = new Vector4(_q[k].z, -1f, _w[k], i < 0 ? 1f : i == n ? -1f : 0f),
-                    burn = new Vector4(_q[k].y, seed, _q[k].w, 0f)
+                    burn = new Vector4(_q[k].y, seed, _q[k].w, kind)
                 };
                 _verts[_vertCount++] = v;
                 v.shape.y = 1f;

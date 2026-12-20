@@ -37,6 +37,15 @@ namespace LR2.FX
         private static int _nextDecal;
         private static Transform _decalRoot;
         private static float _lastImpactSoundTime;
+        private static string _lastBurst = "none";
+
+        /// <summary>B350 check: the last burst and how many marks are on the walls.</summary>
+        public static string DescribeHits()
+        {
+            int on = 0;
+            for (int i = 0; i < Slots.Count; i++) if (Slots[i].active) on++;
+            return $"burst {_lastBurst}, marks {on}/{Slots.Count}, {LR2HitFx.Describe()}";
+        }
 
         public static void SpawnBulletImpact(
             Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole,
@@ -51,7 +60,11 @@ namespace LR2.FX
             // B254: in play the damage has depth and throws pieces; scripted runs keep the flat hole and the old effect
             bool deep = LR2WeaponFxSettings.Enabled;
             var burst = deep && fx.impactPrefabV2 != null ? fx.impactPrefabV2 : fx.impactPrefab;
-            if (burst != null) LR2Pool.Spawn(burst, point + normal * 0.01f, rot, 2.5f);
+            // B350: the hits v3 keep their dust and pieces longer and are changed on the copy just taken from the pool
+            bool v3 = deep && LR2HitFx.Enabled;
+            var spawned = burst != null ? LR2Pool.Spawn(burst, point + normal * 0.01f, rot, v3 ? LR2HitFx.Lifetime : 2.5f) : null;
+            if (v3) LR2HitFx.OnImpact(spawned, point, normal, direction, surface, exitHole);
+            _lastBurst = burst != null ? burst.name : "none";
             if (spawnDecal && deep && fx.holeMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
                 PlaceHole(fx, surface, point, normal, exitHole, lib, hitTarget);
             else if (spawnDecal && fx.decalMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
@@ -73,7 +86,8 @@ namespace LR2.FX
             if (prefab != null)
             {
                 Vector3 spawnPos = point + (normal.sqrMagnitude > 0.01f ? normal : -direction) * 0.05f;
-                LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
+                var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
+                if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
             }
             var set = headshot && lib.headshotImpact.IsValid ? lib.headshotImpact : lib.fleshImpact;
             LR2Audio.PlayAt(set, point, 1.35f);
