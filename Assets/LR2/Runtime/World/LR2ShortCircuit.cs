@@ -21,6 +21,12 @@ namespace LR2.World
     /// lamp, its clips torn here and there, and either lies out across the floor (seven in ten) or ends on the wall at hip
     /// height. A short throws jagged blue-white arcs from the bare end to the floor or the wall, a new shape every frame of
     /// the flash, now and then a long one that crawls up the wall.
+    ///
+    /// B351 (user 12-20: "The wire spark sfx too loud and visual effects are too less . Make sparks fall off."): the crack played at
+    /// up to 0.9 on every flick of a short (1 to 6 a short) and was clipped hard; it is now at most 0.4, quieter on the later flicks
+    /// of the same short, gone by 18 m, and softer in itself. A short throws two to three times the sparks, larger and with longer
+    /// streaks, and molten drops fall off the bare end: they drop, bounce on the floor and lie glowing a moment before they go out
+    /// (more of them from a cable whose lamp was shot out). Between shorts the end drips more often.
     /// </summary>
     public sealed class LR2ShortCircuit : MonoBehaviour
     {
@@ -39,17 +45,36 @@ namespace LR2.World
         public bool OnFloor => _onFloor;
         /// <summary>A short now, as strong as one set off by a soldier (checks).</summary>
         public void ForceShort() { StartBurst(1.4f); Flick(); UpdateCable(0f); }
+        /// <summary>B351: sparks and molten drops alive now (checks).</summary>
+        public string Describe()
+        {
+            string s = $"sparks {(_sparks != null ? _sparks.particleCount : -1)}, drops {(_drops != null ? _drops.particleCount : -1)}";
+            if (_drops == null || _drops.particleCount == 0) return s;
+            s_buf ??= new ParticleSystem.Particle[256];
+            int n = _drops.GetParticles(s_buf);
+            float lo = float.MaxValue, hi = float.MinValue; int still = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float y = s_buf[i].position.y;
+                lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
+                if (s_buf[i].velocity.sqrMagnitude < 0.04f) still++;
+            }
+            return s + System.FormattableString.Invariant($" (height {lo:0.00} to {hi:0.00} m, bare end at {_end.y:0.00}; {still} of {n} at rest)");
+        }
+        private static ParticleSystem.Particle[] s_buf;
         private static Material s_cable, s_arc;
         private static Texture2D s_arcTex;
         private static AudioClip[] s_zaps;
+        private static Material s_dropMat;
+        private static Texture2D s_dropTex;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_on = null; All.Clear(); Shorts = 0; s_cable = null; s_arc = null; s_arcTex = null; s_zaps = null; }
+        private static void ResetStatics() { s_on = null; All.Clear(); Shorts = 0; s_cable = null; s_arc = null; s_arcTex = null; s_zaps = null; s_dropMat = null; s_dropTex = null; }
 
         private LR2Lamp _lamp;
         private LineRenderer _line;
         private Light _light;
-        private ParticleSystem _sparks;
+        private ParticleSystem _sparks, _drops;
         private Vector3 _top, _end;                // where the cable leaves the lamp, and its bare end
         private Vector3 _wallN, _floorUp = Vector3.up;
         private bool _onFloor;                     // the end lies on the floor (else it ends on the wall)
@@ -59,7 +84,7 @@ namespace LR2.World
         private readonly Vector3[] _arcPts = new Vector3[ArcPoints];
         private uint _state;
         private float _next, _burstEnd, _flickAt, _flash, _sway, _cooldown, _dripAt;
-        private int _flicksLeft;
+        private int _flicksLeft, _flickNo;
         private float _strength = 1f;
 
         /// <summary>Puts cables beside the lamps of the map. Called once by the lamp set when the map starts.</summary>
@@ -251,13 +276,15 @@ namespace LR2.World
             m.startSize = new ParticleSystem.MinMaxCurve(0.014f, 0.034f);
             m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.92f, 0.75f), new Color(1f, 0.62f, 0.25f));
             m.gravityModifier = 1f;
-            m.maxParticles = 220;
+            m.maxParticles = 600;
             var em = _sparks.emission; em.enabled = false;
             var shp = _sparks.shape; shp.enabled = true; shp.shapeType = ParticleSystemShapeType.Sphere; shp.radius = 0.015f;
             var col = _sparks.collision;
             col.enabled = true; col.type = ParticleSystemCollisionType.World; col.mode = ParticleSystemCollisionMode.Collision3D;
             col.bounce = new ParticleSystem.MinMaxCurve(0.25f, 0.5f); col.dampen = new ParticleSystem.MinMaxCurve(0.3f, 0.6f);
-            col.lifetimeLoss = 0.25f; col.quality = ParticleSystemCollisionQuality.Medium; col.collidesWith = LR2Layers.EnvironmentMask;
+            // B351: High (a ray for each particle): at Medium (a coarse cache) small fast particles went through the floor (q152: drops
+            // found 3 to 7 m under it); the counts here are small and fall with distance
+            col.lifetimeLoss = 0.25f; col.quality = ParticleSystemCollisionQuality.High; col.collidesWith = LR2Layers.EnvironmentMask;
             var cl = _sparks.colorOverLifetime; cl.enabled = true;
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.95f, 0.85f), 0f), new GradientColorKey(new Color(1f, 0.55f, 0.18f), 0.45f), new GradientColorKey(new Color(0.8f, 0.2f, 0.05f), 1f) },
@@ -265,11 +292,53 @@ namespace LR2.World
             cl.color = g;
             var pr = sg.GetComponent<ParticleSystemRenderer>();
             pr.renderMode = ParticleSystemRenderMode.Stretch;
-            pr.velocityScale = 0.05f;
-            pr.lengthScale = 2f;
+            pr.velocityScale = 0.075f;      // B351: longer streaks
+            pr.lengthScale = 2.4f;
             pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var lib = LR2.FX.LR2FxLibrary.Instance;
             if (lib != null && lib.embers != null) pr.sharedMaterial = lib.embers;
+
+            // B351: molten drops that fall off the bare end, bounce and lie glowing on the floor before they go out
+            var dg = new GameObject("Molten Drops");
+            dg.transform.SetParent(sg.transform, false);
+            _drops = dg.AddComponent<ParticleSystem>();
+            _drops.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var dm = _drops.main;
+            dm.playOnAwake = false;
+            dm.loop = false;
+            dm.simulationSpace = ParticleSystemSimulationSpace.World;
+            dm.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.55f), new Color(1f, 0.55f, 0.2f));
+            dm.gravityModifier = 1f;
+            dm.maxParticles = 240;
+            var dem = _drops.emission; dem.enabled = false;
+            var dsh = _drops.shape; dsh.enabled = true; dsh.shapeType = ParticleSystemShapeType.Sphere; dsh.radius = 0.01f;
+            var dcol = _drops.collision;
+            dcol.enabled = true; dcol.type = ParticleSystemCollisionType.World; dcol.mode = ParticleSystemCollisionMode.Collision3D;
+            dcol.bounce = new ParticleSystem.MinMaxCurve(0.18f, 0.4f); dcol.dampen = new ParticleSystem.MinMaxCurve(0.45f, 0.75f);
+            dcol.lifetimeLoss = 0f; dcol.quality = ParticleSystemCollisionQuality.High; dcol.collidesWith = LR2Layers.EnvironmentMask;
+            dcol.radiusScale = 0.5f;
+            var dcl = _drops.colorOverLifetime; dcl.enabled = true;
+            var dgr = new Gradient();
+            // white hot as it falls, orange on the floor, a dull red ember at the end
+            dgr.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.93f, 0.8f), 0f), new GradientColorKey(new Color(1f, 0.6f, 0.2f), 0.25f), new GradientColorKey(new Color(1f, 0.42f, 0.1f), 0.6f), new GradientColorKey(new Color(0.7f, 0.12f, 0.03f), 1f) },
+                        new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.55f), new GradientAlphaKey(0.6f, 0.85f), new GradientAlphaKey(0f, 1f) });
+            dcl.color = dgr;
+            var dso = _drops.sizeOverLifetime; dso.enabled = true;
+            dso.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.55f));
+            var dpr = dg.GetComponent<ParticleSystemRenderer>();
+            dpr.renderMode = ParticleSystemRenderMode.Billboard;   // a stretched particle at rest can vanish; a drop is round anyway
+            dpr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // the spark texture is a thin line made to be stretched along the flight; a drop at rest needs a round dot (q151: drawn
+            // with the spark texture as a billboard, the drops were 1-2 px dashes nobody could see)
+            if (lib != null && lib.embers != null)
+            {
+                if (s_dropMat == null)
+                {
+                    s_dropMat = new Material(lib.embers) { name = "LR2 molten drop", hideFlags = HideFlags.HideAndDontSave };
+                    s_dropMat.SetTexture("_MainTex", DropTexture());
+                }
+                dpr.sharedMaterial = s_dropMat;
+            }
             UpdateCable(0f);
             All.Add(this);
         }
@@ -332,11 +401,31 @@ namespace LR2.World
                     _arcPts[i] = p;
                 }
                 lr.SetPositions(_arcPts);
-                float w = (a == 0 ? 0.014f : 0.008f) * (0.6f + 0.5f * _flash) * (crawl ? 1.3f : 1f);
+                float w = (a == 0 ? 0.018f : 0.01f) * (0.6f + 0.5f * _flash) * (crawl ? 1.3f : 1f);   // B351: a little wider
                 lr.startWidth = w;
                 lr.endWidth = w * 0.5f;
                 if (!lr.enabled) lr.enabled = true;
             }
+        }
+
+        /// <summary>B351: a molten drop: a hot round core with a short glow round it.</summary>
+        private static Texture2D DropTexture()
+        {
+            if (s_dropTex != null) return s_dropTex;
+            const int n = 32;
+            s_dropTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "LR2 drop", hideFlags = HideFlags.HideAndDontSave };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f, r2 = dx * dx + dy * dy;
+                    float a = Mathf.Clamp01(Mathf.Clamp01(1.4f - r2 * 6f) + 0.35f * Mathf.Exp(-r2 * 7f) * (1f - Mathf.Sqrt(Mathf.Min(r2, 1f))));
+                    byte b = (byte)Mathf.RoundToInt(a * 255f);
+                    px[y * n + x] = new Color32(b, b, b, b);
+                }
+            s_dropTex.SetPixels32(px);
+            s_dropTex.Apply(false, true);
+            return s_dropTex;
         }
 
         /// <summary>Across the arc: a hot white core with a blue glow either side.</summary>
@@ -380,7 +469,7 @@ namespace LR2.World
             {
                 // 12-19 (user: "open wires should also show falling particle of spark"): between the shorts the bare end keeps
                 // spitting a spark or two that falls and bounces; a cable whose lamp was shot out spits faster
-                _dripAt = now + (broken ? 0.07f + Draw() * 0.22f : 0.16f + Draw() * 0.55f);
+                _dripAt = now + (broken ? 0.05f + Draw() * 0.15f : 0.1f + Draw() * 0.35f);   // B351: more often
                 Drip();
             }
             _flash = Mathf.MoveTowards(_flash, 0f, dt / 0.045f);
@@ -407,9 +496,23 @@ namespace LR2.World
                 Vector3 side = new Vector3(Draw() - 0.5f, 0f, Draw() - 0.5f) * 0.9f + _wallN * (0.15f + Draw() * 0.35f);
                 ep.velocity = side + Vector3.up * (_onFloor ? 0.6f + Draw() * 1.1f : -0.2f + Draw() * 0.5f);
                 ep.startLifetime = 0.5f + Draw() * 0.9f;
-                ep.startSize = 0.016f + Draw() * 0.018f;
+                ep.startSize = 0.02f + Draw() * 0.022f;
                 _sparks.Emit(ep, 1);
             }
+            // B351: now and then a molten drop lets go of the end and falls
+            if (_drops != null && Draw() < 0.45f) Drop(ep, 1f);
+        }
+
+        /// <summary>B351: a molten drop off the bare end: it falls nearly straight, bounces once or twice and lies glowing.</summary>
+        private void Drop(ParticleSystem.EmitParams ep, float push)
+        {
+            ep.position = _end + (_onFloor ? Vector3.up * 0.02f : _wallN * 0.02f);
+            ep.applyShapeToPosition = true;
+            ep.velocity = new Vector3(Draw() - 0.5f, 0f, Draw() - 0.5f) * (0.5f * push) + _wallN * (Draw() * 0.3f * push)
+                          + Vector3.up * (_onFloor ? 0.4f + Draw() * 1.2f * push : -0.1f - Draw() * 0.3f);
+            ep.startLifetime = 1.4f + Draw() * 1.6f;
+            ep.startSize = 0.028f + Draw() * 0.03f;
+            _drops.Emit(ep, 1);
         }
 
         private void StartBurst(float strength)
@@ -418,33 +521,45 @@ namespace LR2.World
             _flicksLeft = 1 + (int)(Draw() * 5f);
             _burstEnd = Time.time + 0.06f + Draw() * 0.5f;
             _flickAt = Time.time;
+            _flickNo = 0;
             Shorts++;
         }
 
         private void Flick()
         {
             _flicksLeft--;
+            _flickNo++;
             _flickAt = Time.time + 0.025f + Draw() * 0.11f;
             _flash = 0.6f + Draw() * 0.4f;
             Vector3 at = _end;
-            if (_sparks != null)
+            var cam = LR2Math.CachedMainCamera();
+            float far = cam != null ? (cam.transform.position - _end).magnitude : 999f;
+            // B351: the sparks only within 60 m of the camera (a short far away is the flash alone), all of them up to 25 m and down
+            // to a third at 60 m, where each is a pixel or two; the molten drops only within 40 m, as the drips between shorts
+            if (_sparks != null && far < 60f)
             {
+                float share = Mathf.Lerp(1f, 0.33f, Mathf.InverseLerp(25f, 60f, far));
                 var ep = new ParticleSystem.EmitParams { applyShapeToPosition = true };
-                int n = 6 + (int)(Draw() * 22f * _strength);
+                // B351: two to three times the sparks, larger; most fly out and down and fall off (they went mostly up before)
+                int n = (int)((16f + Draw() * 44f * _strength) * share);
                 for (int i = 0; i < n; i++)
                 {
-                    Vector3 v = new Vector3(Draw() - 0.5f, Draw() * 0.8f - 0.1f, Draw() - 0.5f).normalized * (1.2f + Draw() * 3.8f);
-                    ep.velocity = v;
-                    ep.startLifetime = 0.25f + Draw() * 0.9f;
-                    ep.startSize = 0.014f + Draw() * 0.02f;
+                    Vector3 v = new Vector3(Draw() - 0.5f, Draw() * 1.1f - 0.6f, Draw() - 0.5f).normalized * (1.2f + Draw() * 4.6f);
+                    ep.velocity = v + (_onFloor ? Vector3.zero : _wallN * 0.6f);
+                    ep.startLifetime = 0.35f + Draw() * 1.1f;
+                    ep.startSize = 0.02f + Draw() * 0.03f;
                     _sparks.Emit(ep, 1);
                 }
+                if (_drops != null && far < 40f)
+                    for (int i = 3 + (int)(Draw() * 6f * _strength); i > 0; i--) Drop(ep, 1.6f);
             }
             var zaps = Zaps();
             if (zaps != null)
             {
                 var clip = zaps[(int)(Draw() * zaps.Length) % zaps.Length];
-                LR2Audio.PlayClip(clip, at, Mathf.Clamp01(0.55f + 0.35f * _strength * _flash), 0.9f + Draw() * 0.25f, 1.2f, 28f, 1f, AudioCategory.Sfx, 90);
+                // B351: was up to 0.9 on every flick; now at most 0.4, the later flicks of the same short quieter, gone by 18 m
+                float vol = Mathf.Clamp01(0.22f + 0.13f * _strength * _flash) * (_flickNo <= 1 ? 1f : 0.6f);
+                LR2Audio.PlayClip(clip, at, vol, 0.9f + Draw() * 0.25f, 0.9f, 18f, 1f, AudioCategory.Sfx, 90);
             }
             // the lamp beside it drops for the instant of the short
             if (_lamp != null) _lamp.Dip(0.12f);
@@ -474,7 +589,8 @@ namespace LR2.World
                     lp += 0.35f * (w - lp);
                     float buzz = Mathf.Sign(Mathf.Sin(2f * Mathf.PI * 100f * t)) * 0.18f + Mathf.Sin(2f * Mathf.PI * 300f * t) * 0.08f;
                     float shape = Mathf.Clamp01(t / 0.002f) * Mathf.Clamp01((dur - t) / 0.04f);
-                    d[i] = Mathf.Clamp((float)System.Math.Tanh((hp * env * 1.4f + lp * env * 0.5f + buzz * (0.4f + env)) * 1.3f) * shape * 0.9f, -0.98f, 0.98f);
+                    // B351: softer (was driven into tanh at 1.3 and scaled 0.9: a hard, clipped crack)
+                    d[i] = Mathf.Clamp((float)System.Math.Tanh((hp * env * 1.1f + lp * env * 0.45f + buzz * (0.3f + 0.8f * env)) * 0.9f) * shape * 0.6f, -0.9f, 0.9f);
                 }
                 s_zaps[k] = AudioClip.Create("LR2_ArcZap" + k, n, 1, sr, false);
                 s_zaps[k].SetData(d, 0);

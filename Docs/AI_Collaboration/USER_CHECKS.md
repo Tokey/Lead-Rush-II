@@ -85,6 +85,7 @@ Each of these rows is built and in the play build. Only you can judge it: how it
 
 - [ ] **B269** Rain on the gun moves (user 12-20). In the rain under the open sky the beads on the top of the gun look like water (the metal under them, a bright highlight), not black dots; sprint, stop or fire and the bigger ones run along the gun and leave small beads behind.
 - [ ] **B350** Tracers and hits (user 12-20). Enemy rounds are solid glowing streaks with a white head, brighter in a storm or at night; a faint smoke line hangs behind them for a second. Shoot concrete, steel, wood and dirt near and far: dust puffs that hang and drift, an earth column from dirt, a flash and bouncing sparks from steel, pieces that land; far hits still show. A body hit is a dark lit mist, not bright red paint.
+- [ ] **B351** Torn cables (user 12-20). The crack of a short is much quieter and fades sooner with distance. A short throws a big shower of sparks that fall off the bare end, and glowing drops land on the floor and cool from orange to red before they go out. Walk up to a cable to set one off.
 ## Menus, HUD and modes
 
 - [ ] **B207** Killcam as a true replay (every shooter's bullets, no killer-gun flinch), spectate mouse-motion pad, cracked-skull headshot badge (user 12-10 16:50-17:20). Die once and watch the killcam. Check that all shooters' bullets show and there is no killer-gun flinch. Check the cracked-skull badge on a headshot kill and the spectate mouse pad.

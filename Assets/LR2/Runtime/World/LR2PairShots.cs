@@ -196,6 +196,30 @@ namespace LR2.World
             Debug.Log($"[LR2] PAIR SHOTS film: {n} pictures, {Time.unscaledTime - start:0.0} s of the menu");
         }
 
+        private static ParticleSystem.Particle[] s_sunkBuf;
+
+        /// <summary>B351: of the particles that bounce (collision on) within 3 m of a hit on the ground, how many lie more than 25 cm
+        /// under it: the collision let them through the floor.</summary>
+        private static string Sunk(Vector3 at)
+        {
+            s_sunkBuf ??= new ParticleSystem.Particle[1024];
+            int all = 0, under = 0;
+            foreach (var ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>())
+            {
+                if (!ps.collision.enabled || ps.particleCount == 0) continue;
+                bool world = ps.main.simulationSpace == ParticleSystemSimulationSpace.World;
+                int n = ps.GetParticles(s_sunkBuf);
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 p = world ? s_sunkBuf[i].position : ps.transform.TransformPoint(s_sunkBuf[i].position);
+                    if (new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude > 9f) continue;
+                    all++;
+                    if (p.y < at.y - 0.25f) under++;
+                }
+            }
+            return $"bouncing pieces near {all}, under the ground {under}";
+        }
+
         private IEnumerator Shot(string name, float wait)
         {
             yield return Frames(Mathf.CeilToInt(wait / Step));
@@ -434,6 +458,12 @@ namespace LR2.World
                     yield return Shot($"wire_{shown}_rest", 2f);
                     cable.ForceShort();
                     yield return Shot($"wire_{shown}_arc", 0f);
+                    Debug.Log($"[LR2] PAIR SHOTS wire_{shown}_arc: {cable.Describe()}");
+                    // B351: the sparks falling off, then the molten drops lying on the floor
+                    yield return Shot($"wire_{shown}_fall", 0.25f);
+                    Debug.Log($"[LR2] PAIR SHOTS wire_{shown}_fall: {cable.Describe()}");
+                    yield return Shot($"wire_{shown}_floor", 1f);
+                    Debug.Log($"[LR2] PAIR SHOTS wire_{shown}_floor: {cable.Describe()}");
                     Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wire_{shown}: end {end.x:0.00},{end.y:0.00},{end.z:0.00} on the {(cable.OnFloor ? "floor" : "wall")}"));
                     shown++;
                 }
@@ -1394,7 +1424,7 @@ namespace LR2.World
                                 yield return Shot(tag + "_c", 12f * Step);
                                 yield return Shot(tag + "_d", 30f * Step);
                                 yield return Shot(tag + "_e", 60f * Step);
-                                Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS {tag}: at {g.point:F1} screen {sp.x:0.000} {sp.y:0.000}, pictures over {Time.time - t0:0.00} s, {LR2.FX.ImpactSystem.DescribeHits()}"));
+                                Debug.Log(FormattableString.Invariant($"[LR2] PAIR HITS {tag}: at {g.point:F1} screen {sp.x:0.000} {sp.y:0.000}, pictures over {Time.time - t0:0.00} s, {LR2.FX.ImpactSystem.DescribeHits()}, {Sunk(g.point)}"));
                                 yield return Frames(Mathf.CeilToInt(3f / Step));
                             }
                         // a body hit at 7 m, chest high, toward the left of the sight

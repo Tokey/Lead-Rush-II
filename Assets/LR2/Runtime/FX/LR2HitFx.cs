@@ -32,6 +32,10 @@ namespace LR2.FX
         private static readonly List<ParticleSystem> Systems = new List<ParticleSystem>(12);
         // the "Cloud" child of each prepared copy, found once (a name read allocates)
         private static readonly Dictionary<GameObject, ParticleSystem> CloudOf = new Dictionary<GameObject, ParticleSystem>();
+        // B351: the bouncing systems of each prepared copy, so a far hit can skip their collision
+        private static readonly Dictionary<GameObject, List<ParticleSystem>> BouncersOf = new Dictionary<GameObject, List<ParticleSystem>>();
+        /// <summary>Hits nearer than this have pieces that bounce; farther, the pieces are a pixel and fly without collision.</summary>
+        public const float BounceRange = 35f;
         private static float _windSet = -1f;
         private static int _prepared, _hits, _puffs;
         private static ParticleSystem _cloud, _column;
@@ -39,7 +43,7 @@ namespace LR2.FX
         private static float _lastScale = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
+        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); BouncersOf.Clear(); _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
 
         public static bool Enabled
         {
@@ -71,6 +75,16 @@ namespace LR2.FX
             float scale = Mathf.Clamp(1f + (distance - 8f) / 22f, 1f, 2.5f);
             burst.transform.localScale = Vector3.one * scale;
             _lastScale = scale;
+            if (BouncersOf.TryGetValue(burst, out var bouncers))
+            {
+                bool near = distance < BounceRange;
+                foreach (var b in bouncers)
+                {
+                    if (b == null) continue;
+                    var c = b.collision;
+                    if (c.enabled != near) c.enabled = near;
+                }
+            }
 
             // the dust drifts with the wind (the weather blows along +x, as the rain does)
             Vector3 wind = new Vector3(LR2.World.WeatherSystem.Wind * 1.4f, 0.12f, 0f);
@@ -287,6 +301,7 @@ namespace LR2.FX
                 if (name == "Sparks")
                 {
                     Bounce(ps, 0.42f, 0.3f, 0.4f);
+                    Keep(burst, ps);
                     main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, steel ? 0.7f : 0.38f);
                     main.gravityModifier = 1.35f;
                     main.maxParticles = 64;
@@ -297,6 +312,7 @@ namespace LR2.FX
                     // splinters and clods are light and dull; stone chips bounce a little more
                     bool stone = name == "Chips" || name == "Lumps" || name == "Grit" || name == "Shards";
                     Bounce(ps, stone ? 0.34f : 0.2f, stone ? 0.42f : 0.55f, 0.55f);
+                    Keep(burst, ps);
                     main.startLifetime = new ParticleSystem.MinMaxCurve(1.3f, 2.6f);
                     // q147: at 6 m a chip was a few pixels; a third larger, so the pieces read as pieces
                     main.startSize = Times(main.startSize, 1.35f);
@@ -334,6 +350,15 @@ namespace LR2.FX
             var gone = new List<GameObject>();
             foreach (var kv in CloudOf) if (kv.Key == null) gone.Add(kv.Key);
             foreach (var g in gone) CloudOf.Remove(g);
+            gone.Clear();
+            foreach (var kv in BouncersOf) if (kv.Key == null) gone.Add(kv.Key);
+            foreach (var g in gone) BouncersOf.Remove(g);
+        }
+
+        private static void Keep(GameObject burst, ParticleSystem ps)
+        {
+            if (!BouncersOf.TryGetValue(burst, out var list)) BouncersOf[burst] = list = new List<ParticleSystem>(4);
+            list.Add(ps);
         }
 
         private static ParticleSystem.MinMaxCurve Times(ParticleSystem.MinMaxCurve c, float k)
@@ -353,7 +378,9 @@ namespace LR2.FX
             c.enabled = true;
             c.type = ParticleSystemCollisionType.World;
             c.mode = ParticleSystemCollisionMode.Collision3D;
-            c.quality = ParticleSystemCollisionQuality.Medium;
+            // B351 (q153): at Medium (a coarse cache) 15 of 15 to 18 of 21 pieces near a hit on the ground went through it; High
+            // casts a ray for each particle. Far hits turn the collision off (BounceRange), so the rays stay near the player.
+            c.quality = ParticleSystemCollisionQuality.High;
             c.collidesWith = LR2Layers.EnvironmentMask;
             c.enableDynamicColliders = false;
             c.bounce = new ParticleSystem.MinMaxCurve(bounce * 0.7f, bounce * 1.3f);
