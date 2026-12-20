@@ -1266,7 +1266,9 @@ namespace LR2.World
                         else if (gap < -0.005f) underBarrel++;
                         else if (gap > 0.006f) floating++;
                     }
-                    if (cam != null && cam.transform.InverseTransformPoint(r.transform.position).z < 0.20f) nearLens++;
+                    // 12-20: the limit follows the placement (GunBloodFX.NearLimit, 7 cm): since q138 drops sit on the receiver top the hip view
+                    // shows, 7 to 20 cm from the eye, by design; the old 0.20 m failed those. 1 cm margin for the sway since the drop was placed.
+                    if (cam != null && cam.transform.InverseTransformPoint(r.transform.position).z < GunBloodFX.NearLimit(cam) - 0.01f) nearLens++;
                 }
                 Check(fx.ActiveGunDropletCount >= 3 && onWeapon >= 3 && detached == 0 && nearLens == 0 && underBarrel == 0 && floating == 0, "GunBlood.StuckToWeapon",
                     $"count={fx.ActiveGunDropletCount} onWeapon={onWeapon} detached={detached} nearLens={nearLens} underBarrel={underBarrel} floating={floating} unknown={unknown} inView={fx.CountVisibleDrops(cam)}");
@@ -2202,25 +2204,32 @@ namespace LR2.World
             var tacField = typeof(LR2Firearm).GetField("tacticalEndAfterMagIn", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
             float tacVal = gun != null && tacField != null ? (float)tacField.GetValue(gun) : 0f;
             bool tacFieldOk = tacVal >= 0.02f;
-            bool stayedPastMag = false;
+            bool stayedPastMag = false, started = false, seated = false;
+            float endAt = -1f, magIn = -1f;
             if (gun != null && gun.Definition != null && gun.Definition.audio != null)
             {
                 _cmd = new SoldierInput { absoluteLook = true, aimYaw = player.Yaw, fire = true };
                 yield return new WaitForSeconds(0.16f);
+                int before = gun.AmmoInMagazine;
                 _cmd = new SoldierInput { absoluteLook = true, aimYaw = player.Yaw, reload = true };
                 yield return new WaitForSeconds(0.05f);
                 _cmd = new SoldierInput { absoluteLook = true, aimYaw = player.Yaw };
-                float tStart = Time.time;
-                float expectedMagTime = 0.55f;
-                if (gun.Definition.audio.magInAt > 0.05f) expectedMagTime = gun.Definition.audio.magInAt;
-                while (Time.time - tStart < 1.8f && gun.IsReloading)
-                {
-                    if (Time.time - tStart >= expectedMagTime * 1.0f) stayedPastMag = true;
-                    yield return null;
-                }
+                // 12-20: the check compared seconds since the press with magInAt, a share of the clip (0.45), so it passed only when a frame
+                // fell in a window of about 0.15 s (it failed on 12-19 and 12-20). It now reads the point of the clip where this reload ends
+                // (_reloadEndAt, the same share as magInAt) and whether the magazine was really seated (ammo went up, not interrupted).
+                float wait = Time.time;
+                while (!gun.IsReloading && Time.time - wait < 0.3f) yield return null;
+                started = gun.IsReloading;
+                var endField = typeof(LR2Firearm).GetField("_reloadEndAt", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (started && endField != null) endAt = (float)endField.GetValue(gun);
+                wait = Time.time;
+                while (gun.IsReloading && Time.time - wait < 2.5f) yield return null;
+                seated = gun.AmmoInMagazine > before;
+                magIn = gun.Definition.audio.magInAt > 0.05f ? gun.Definition.audio.magInAt : 0.55f;
+                stayedPastMag = started && seated && endAt >= magIn + 0.02f - 0.0001f;
             }
             Check(tacFieldOk && stayedPastMag, "Reload.MagSeatsBeforeBlendOut",
-                $"tacticalEndAfterMagIn={tacVal:0.000} stayedPastMag={stayedPastMag}");
+                FormattableString.Invariant($"tacticalEndAfterMagIn={tacVal:0.000} started={started} seated={seated} endsAt={endAt:0.000} magIn={magIn:0.000} stayedPastMag={stayedPastMag}"));
 
             // 5. B140: Grenade throw sync & mega explosion stats/clip
             float relDelay = gun != null ? gun.GrenadeReleaseDelay(0.335f) : 0f;

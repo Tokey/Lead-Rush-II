@@ -413,6 +413,9 @@ namespace LR2.FX
         }
 
         public int ActiveGunDropletCount => _gunDrops.Count;
+        /// <summary>How near the eye a drop on the gun may sit (camera space z), as the placement uses it (q138: the receiver top the
+        /// hip view shows is 7 to 20 cm away). The QA check reads it, so the two cannot drift apart.</summary>
+        public static float NearLimit(Camera cam) => Mathf.Max(0.07f, (cam != null ? cam.nearClipPlane : 0.02f) * 2.5f);
         public float LastMeasuredTopY { get; private set; } = -1f;
 
         public float[] GetActiveGunDropletLocalY()
@@ -685,7 +688,7 @@ namespace LR2.FX
             _seenCells.Clear();
             int surf = 0, edge = 0, steep = 0, hidden = 0, axis = 0, off = 0, near = 0;
             float gx0 = -GridNx * 0.5f * GridCell;
-            float nearZ = Mathf.Max(0.07f, (viewCam != null ? viewCam.nearClipPlane : 0.02f) * 2.5f);
+            float nearZ = NearLimit(viewCam);
             for (int iz = 0; iz < _gridNz; iz++)
                 for (int ix = 0; ix < GridNx; ix++)
                 {
