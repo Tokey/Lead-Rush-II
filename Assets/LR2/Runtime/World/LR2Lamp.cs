@@ -107,15 +107,45 @@ namespace LR2.World
         // some places. make them a bit brighter"): street and yard light colours only: high-pressure sodium, its yellower cousin, a
         // deeper amber, and now and then a cool mercury/LED blue; no red, green, cyan or magenta. Each coloured lamp is lifted to the
         // same apparent brightness (Light / luminance), and every lamp, white ones too, burns 1.3 times brighter than before.
-        private static readonly (Color c, float weight)[] Palette =
+        // 12-19 (user: "some of the colored lights makes no sense... make sure if u put a light, it makes sense"): the colour comes
+        // from what the fixture is. Before, every lamp drew from one palette, so a fluorescent tube could burn sodium orange and the
+        // red warning beacon could turn blue. Now: a wall pack (the yard and street light of the maps) is sodium, sodium yellow,
+        // amber or now and then mercury blue-white; a bare bulb on a cord is warm incandescent, newer or older; a tube is
+        // fluorescent white, some cool white; the beacon keeps its red. What is left of each weight stays as the builder made it.
+        private static readonly (Color c, float weight)[] WallPalette =
         {
-            (new Color(1f, 0.50f, 0.12f), 0.28f),     // high-pressure sodium
-            (new Color(1f, 0.68f, 0.22f), 0.20f),     // sodium yellow
+            (new Color(1f, 0.50f, 0.12f), 0.34f),     // high-pressure sodium
+            (new Color(1f, 0.68f, 0.22f), 0.22f),     // sodium yellow
             (new Color(1f, 0.38f, 0.06f), 0.10f),     // amber
-            (new Color(0.45f, 0.68f, 1f), 0.10f),     // mercury / LED blue
+            (new Color(0.62f, 0.78f, 1f), 0.12f),     // mercury vapour, blue-white
         };
+        private static readonly (Color c, float weight)[] BulbPalette =
+        {
+            (new Color(1f, 0.70f, 0.40f), 0.30f),     // warm incandescent
+            (new Color(1f, 0.58f, 0.26f), 0.20f),     // an old bulb, deeper amber
+        };
+        private static readonly (Color c, float weight)[] TubePalette =
+        {
+            (new Color(0.86f, 0.94f, 1f), 0.25f),     // cool-white tube
+        };
+
+        /// <summary>What kind of fixture this is, from the name the map builder gave it (Lamp_Tube_3 and so on).</summary>
+        private enum Fixture { Other, Tube, Cage, Wall, Beacon }
+
+        private Fixture Kind
+        {
+            get
+            {
+                if (fault == LampFault.Beacon) return Fixture.Beacon;
+                string n = name;
+                if (n.StartsWith("Lamp_Tube", System.StringComparison.Ordinal)) return Fixture.Tube;
+                if (n.StartsWith("Lamp_Cage", System.StringComparison.Ordinal)) return Fixture.Cage;
+                if (n.StartsWith("Lamp_Wall", System.StringComparison.Ordinal)) return Fixture.Wall;
+                return Fixture.Other;
+            }
+        }
         private const float Light = 1.6f;      // apparent brightness of a coloured lamp, over a white one of the same power
-        private const float Brighter = 1.3f;   // every lamp (12-19)
+        private const float Brighter = 1.6f;   // every lamp (12-19: 1.3; 12-19 later, user: "the powered lights, make them brigherts a bit")
         private static float Boost(Color c) => Light / Mathf.Max(0.2f, 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b);
         private static int s_colourMode = -1;
 
@@ -123,13 +153,15 @@ namespace LR2.World
         {
             if (s_colourMode < 0) s_colourMode = Mathf.Clamp(Mathf.RoundToInt(LR2RunFlags.Number("-lr2LampColor", 1f)), 0, 2);
             if (s_colourMode == 0 || lamp == null) return;
+            var palette = Kind switch { Fixture.Wall => WallPalette, Fixture.Cage => BulbPalette, Fixture.Tube => TubePalette, _ => null };
+            if (palette == null) return;              // the beacon and anything unknown keep the builder's colour
             Vector3 p = transform.position;
             uint h = (uint)(Mathf.RoundToInt(p.x * 31f) * 2654435761u ^ Mathf.RoundToInt(p.z * 37f) * 2246822519u ^ Mathf.RoundToInt(p.y * 41f) * 3266489917u);
             h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
             float pick = (h & 0xffff) / 65536f, total = 0f;
-            foreach (var e in Palette) total += e.weight;
+            foreach (var e in palette) total += e.weight;
             pick *= s_colourMode == 2 ? total : 1f;      // mode 2: every lamp coloured
-            foreach (var e in Palette)
+            foreach (var e in palette)
             {
                 if (pick < e.weight)
                 {
@@ -151,6 +183,13 @@ namespace LR2.World
             Colourise();
             Vector3 p = transform.position;
             _state = (uint)(Mathf.RoundToInt(p.x * 97f) * 73856093 ^ Mathf.RoundToInt(p.y * 89f) * 19349663 ^ Mathf.RoundToInt(p.z * 83f) * 83492791) | 1u;
+            // 12-19: the light the fixture throws has its pattern (cage bars, wall-pack hood and prisms, tube bands, fresnel rings)
+            var cookie = Kind switch
+            {
+                Fixture.Cage => LR2LampCookies.Kind.Cage, Fixture.Wall => LR2LampCookies.Kind.Wall,
+                Fixture.Tube => LR2LampCookies.Kind.Tube, Fixture.Beacon => LR2LampCookies.Kind.Beacon, _ => (LR2LampCookies.Kind)(-1),
+            };
+            if ((int)cookie >= 0) _full *= LR2LampCookies.Apply(lamp, cookie, _state);
             _slot = (int)(Draw() * 4f) & 3;
             if (swinging != null) _rest = swinging.localRotation;
             if (body != null)
@@ -231,6 +270,93 @@ namespace LR2.World
         {
             if (glow != null && glow.Length > 0 && glow[0] != null) return glow[0].bounds.center;
             return (body != null ? body : transform).position;
+        }
+
+        // ---- what holds it (12-19, user: "there are floating lights") ------------------------------------------------------------
+
+        private static readonly RaycastHit[] s_hits = new RaycastHit[8];
+        internal bool Fallen => _fallen;
+
+        /// <summary>
+        /// True when the wall behind a wall lamp, the ceiling over a tube or a cage lamp, or the top under a beacon is there. The lamps
+        /// were placed against the maps as they stood then; a later change of a map, or a wall that breaks in play, can take that
+        /// away and leave the fixture in the air. Its own colliders do not count.
+        /// </summary>
+        internal bool Held()
+        {
+            Vector3 p = transform.position, f = transform.forward, from, dir;
+            float len;
+            switch (Kind)
+            {
+                case Fixture.Wall: from = p + f * 0.04f; dir = -f; len = 0.3f; break;
+                case Fixture.Cage: from = p - Vector3.up * 0.06f; dir = Vector3.up; len = 0.4f; break;
+                case Fixture.Tube: from = p + Vector3.up * 0.04f; dir = Vector3.up; len = 4f; break;   // up its rods to the ceiling
+                case Fixture.Beacon: from = p + Vector3.up * 0.06f; dir = Vector3.down; len = 0.4f; break;
+                default: return true;
+            }
+            int n = Physics.RaycastNonAlloc(from, dir, s_hits, len, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = s_hits[i].collider;
+                if (c == null || c.transform.IsChildOf(transform) || (body != null && c.transform.IsChildOf(body))) continue;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 12-19 (user: "the floating lights those are lame"): Proving Grounds' wall tops were shot away in bites after its lamps were
+        /// placed (B253). The bites are drawn only (the colliders kept the whole wall), so a lamp could hang beside a bite with
+        /// nothing drawn around it while <see cref="Held"/> still found the wall. This reads the drawn wall: the highest point of the
+        /// wall's mesh within 30 cm to either side of the lamp. A lamp whose top is less than 30 cm under it moves down to 45 cm
+        /// under it; with no room for that (under 2.1 m over the floor) it answers false and the lamp is taken out.
+        /// </summary>
+        internal bool UnderDrawnTop()
+        {
+            if (Kind != Fixture.Wall) return true;
+            Vector3 p = transform.position, n = transform.forward, along = Vector3.Cross(Vector3.up, n);
+            int hits = Physics.RaycastNonAlloc(p + n * 0.04f, -n, s_hits, 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+            Collider wall = null;
+            for (int i = 0; i < hits; i++)
+            {
+                var c = s_hits[i].collider;
+                if (c != null && !c.transform.IsChildOf(transform) && (body == null || !c.transform.IsChildOf(body))) { wall = c; break; }
+            }
+            if (wall == null || !wall.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null || !mf.sharedMesh.isReadable) return true;
+            var verts = mf.sharedMesh.vertices;
+            var m = mf.transform.localToWorldMatrix;
+            float top = float.MinValue;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 w = m.MultiplyPoint3x4(verts[i]) - p;
+                if (Mathf.Abs(Vector3.Dot(w, along)) > 0.3f || Mathf.Abs(Vector3.Dot(w, n)) > 0.8f) continue;
+                if (w.y > top) top = w.y;
+            }
+            if (top == float.MinValue) return true;          // nothing of the drawn wall beside it: leave it to Held
+            const float lampTop = 0.12f;                    // the hood over the lamp's middle
+            if (top >= lampTop + 0.3f) return true;          // whole wall above it
+            float drop = lampTop + 0.45f - top;              // down to 45 cm under the drawn top
+            if (!Physics.Raycast(p + Vector3.up * 0.1f, Vector3.down, out var floor, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                || floor.distance - 0.1f - drop < 2.1f) return false;
+            transform.position = p - Vector3.up * drop;     // the body, light and glass are under the root and go with it
+            Debug.Log($"[LR2] Lamps: {name} moved down {drop:0.00} m under the broken top of {wall.name}");
+            return true;
+        }
+
+        /// <summary>What held it is gone in play: the glass breaks and the fixture drops.</summary>
+        internal void LoseHold()
+        {
+            if (_fallen) return;
+            Vector3 away = Kind == Fixture.Wall ? transform.forward : Vector3.down;
+            if (!_broken) Break(Centre(), away);
+            Fall(away, Kind == Fixture.Wall ? 1.2f : 0.3f);
+        }
+
+        /// <summary>Held by nothing from the start: the lamp is taken out of the map before anyone sees it.</summary>
+        internal void Retire()
+        {
+            All.Remove(this);
+            Destroy(gameObject);
         }
 
         /// <summary>The glass breaks: a pop of light, sparks, then dark with a few sputters of the wiring.</summary>
@@ -338,7 +464,7 @@ namespace LR2.World
                 if (_sputters <= 0 && swinging == null) enabled = false;
                 return;
             }
-            if (now < _dipUntil) { Show(0.18f + 0.12f * Mathf.PerlinNoise(now * 90f, _slot)); return; }
+            if (now < _dipUntil) { Show(Mathf.PerlinNoise(now * 90f, _slot) > 0.62f ? 0.85f : 0f); return; }   // the short: hard off, a strike or two
             if (_dipUntil > 0f)
             {
                 _dipUntil = 0f;
@@ -361,8 +487,8 @@ namespace LR2.World
                 case LampFault.Buzz:
                     if (now >= _until)
                     {
-                        _lit = !_lit;                                           // a short dip, then even light for a while
-                        _target = _lit ? 1f : 0.45f + Draw() * 0.25f;
+                        _lit = !_lit;                                           // a short drop out, then even light for a while
+                        _target = _lit ? 1f : 0f;                               // 12-19 (user): a flicker goes fully dark
                         _until = now + (_lit ? 4f + Draw() * 9f : 0.05f + Draw() * 0.09f);
                     }
                     break;
@@ -371,7 +497,7 @@ namespace LR2.World
                     {
                         if (_lit && _flashes == 0)
                         {
-                            _lit = false; _target = 0.02f;                      // out
+                            _lit = false; _target = 0f;                         // out
                             _flashes = 3 + (int)(Draw() * 5f);
                             _until = now + 0.12f + Draw() * 0.5f;
                         }
@@ -385,7 +511,7 @@ namespace LR2.World
                         }
                         else
                         {
-                            _lit = false; _target = 0.03f;                      // and out again between two strikes
+                            _lit = false; _target = 0f;                         // and out again between two strikes
                             _until = now + 0.04f + Draw() * 0.16f;
                         }
                     }
@@ -394,7 +520,7 @@ namespace LR2.World
                     if (now >= _until)
                     {
                         _lit = !_lit;
-                        _target = _lit ? 0.7f + Draw() * 0.3f : 0.10f + Draw() * 0.12f;
+                        _target = _lit ? 0.7f + Draw() * 0.3f : 0f;
                         _until = now + (_lit ? 0.04f + Draw() * Draw() * 0.5f : 0.15f + Draw() * 1.3f);
                     }
                     break;
@@ -406,14 +532,22 @@ namespace LR2.World
             Show(_level * ripple * (1f + _kick));
         }
 
+        /// <summary>12-19 (user: "super dark when its not [sunny] so the lights ... pops"): every lamp burns up to this much brighter
+        /// in the dark (WeatherSystem.Night); LR2LampSet sets it and shows each lamp again when it moves.</summary>
+        internal static float NightGain = 1f;
+        private float _asked = 1f;
+        internal void Reshow() { _shown = -1f; Show(_asked); }
+
         private void Show(float level)
         {
+            _asked = level;
+            level *= NightGain;
             if (Mathf.Abs(level - _shown) < 0.004f) return;
             _shown = level;
             if (lamp != null) lamp.intensity = _full * level;
             if (glow == null) return;
-            // the ends of a working tube that is out still glow a little; broken glass is dark
-            Color c = glowColor * (glowNits * (_broken ? level : Mathf.Max(level, 0.015f)));
+            // 12-19 (user: "flickering lights should completely turn off"): out is out, the glass goes dark with the light
+            Color c = glowColor * (glowNits * level);
             _block.SetColor(EmissiveId, c);
             for (int i = 0; i < glow.Length; i++)
                 if (glow[i] != null) glow[i].SetPropertyBlock(_block);
@@ -431,7 +565,7 @@ namespace LR2.World
         private void Awake()
         {
             bool off = LR2RunFlags.HasFlag("-lr2NoLamps") || (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look"));
-            if (!off) { _hum = !LR2RunFlags.HasFlag(NoHumFlag); _cables = true; return; }
+            if (!off) { _hum = !LR2RunFlags.HasFlag(NoHumFlag); _cables = true; _live = true; return; }
             for (int i = 0; i < transform.childCount; i++) transform.GetChild(i).gameObject.SetActive(false);
         }
 
@@ -443,10 +577,54 @@ namespace LR2.World
         public const string NoHumFlag = "-lr2NoLampHum";
         private bool _cables;
 
-        private void Start()
+        private bool _live;
+        private int _holdIdx;
+        private float _nextHoldCheck;
+
+        private System.Collections.IEnumerator Start()
         {
+            if (!_live) yield break;
+            yield return null;                  // the breakable walls and what is added at runtime have set up
+            Physics.SyncTransforms();
+            RetireUnheld();
             // B304: the torn, shorting cables beside the lamps (once per map; every lamp has woken by now)
             if (_cables && LR2ShortCircuit.Count == 0) LR2ShortCircuit.Populate();
+        }
+
+        /// <summary>12-19 (user: "there are floating lights"): a lamp of this map with no wall or ceiling where it is fixed is
+        /// taken out, and the log names it.</summary>
+        private void RetireUnheld()
+        {
+            var lamps = LR2Lamp.Lamps;
+            var gone = new System.Text.StringBuilder();
+            int n = 0, total = 0;
+            for (int i = lamps.Count - 1; i >= 0; i--)
+            {
+                var l = lamps[i];
+                if (l == null || !l.gameObject.activeInHierarchy || !l.transform.IsChildOf(transform)) continue;
+                total++;
+                if (l.Held() && l.UnderDrawnTop()) continue;
+                n++;
+                Vector3 p = l.transform.position;
+                gone.Append($" {l.name} ({p.x:0.0}, {p.y:0.0}, {p.z:0.0})");
+                l.Retire();
+            }
+            Debug.Log(n == 0 ? $"[LR2] Lamps: all {total} are held by a wall or a ceiling"
+                             : $"[LR2] Lamps: {n} of {total} had nothing holding them and are left out:{gone}");
+        }
+
+        /// <summary>A few lamps every tenth of a second (each about once a second): one whose wall or ceiling broke away falls.</summary>
+        private void CheckHolds()
+        {
+            var lamps = LR2Lamp.Lamps;
+            int count = lamps.Count;
+            for (int k = 0; k < 3 && count > 0; k++)
+            {
+                _holdIdx = (_holdIdx + 1) % count;
+                var l = lamps[_holdIdx];
+                if (l == null || l.Fallen || !l.gameObject.activeInHierarchy) continue;
+                if (!l.Held()) l.LoseHold();
+            }
         }
         private const int HumVoices = 3;
         private const float HumReach = 8f, HumLevel = 0.085f;
@@ -456,8 +634,22 @@ namespace LR2.World
         private float _nextPick;
         private static AudioClip s_humClip, s_buzzClip;
 
+        private static float? s_nightLamps;
+        private static float NightLamps => s_nightLamps ??= LR2RunFlags.Number("-lr2NightLamps", 1.5f);
+
         private void Update()
         {
+            if (_live && Time.time >= _nextHoldCheck) { _nextHoldCheck = Time.time + 0.1f; CheckHolds(); }
+            if (_live)
+            {
+                float gain = Mathf.Lerp(1f, NightLamps, WeatherSystem.Night);
+                if (Mathf.Abs(gain - LR2Lamp.NightGain) > 0.02f || (gain == 1f && LR2Lamp.NightGain != 1f))
+                {
+                    LR2Lamp.NightGain = gain;
+                    var all = LR2Lamp.Lamps;
+                    for (int i = 0; i < all.Count; i++) if (all[i] != null && !all[i].Fallen) all[i].Reshow();
+                }
+            }
             if (!_hum) return;
             if (_voices == null) BuildHum();
             Vector3 ear = LR2.Audio.LR2Audio.ListenerPosition;

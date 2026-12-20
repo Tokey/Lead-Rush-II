@@ -137,9 +137,12 @@ namespace LR2.Core
                       : mp > 4.5f ? (int)(rt ? LR2UpscaleQuality.Performance : LR2UpscaleQuality.Quality)
                       : mp > 2.5f ? (int)(rt ? LR2UpscaleQuality.Balanced : LR2UpscaleQuality.Quality)
                       : (int)LR2UpscaleQuality.Quality;
+                    // 12-19 (user: "the game looks softer"): only Auto gives way to the governor. A step the player picked stays,
+                    // as the summary of FixedScale says; before, Balanced at 3440x1440 quietly became Performance (1720x720)
+                    // after one long stretch of frames, and stayed there.
+                    if (q < (int)LR2UpscaleQuality.Performance && GovernorScale < 0.9f)
+                        q = Mathf.Min((int)LR2UpscaleQuality.Performance, q + (GovernorScale < 0.8f ? 2 : 1));
                 }
-                if (q < (int)LR2UpscaleQuality.Performance && GovernorScale < 0.9f)
-                    q = Mathf.Min((int)LR2UpscaleQuality.Performance, q + (GovernorScale < 0.8f ? 2 : 1));
                 return (LR2UpscaleQuality)q;
             }
         }

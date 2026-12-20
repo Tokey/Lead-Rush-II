@@ -110,10 +110,17 @@ namespace LR2.UI
             }
             _motionBlur = profile.Add<MotionBlur>(false);
             _motionBlur.intensity.Override(0.25f);
+            // 12-19 (user: "the game looks softer"): moving things still blur, but turning the view smears the whole picture for
+            // a frame in a fast shooter. The camera's own turn is held to a trace of blur, its movement to a little.
+            _motionBlur.specialCameraClampMode.Override(CameraClampMode.SeparateTranslationAndRotation);
+            _motionBlur.cameraRotationVelocityClamp.Override(0.004f);
+            _motionBlur.cameraTranslationVelocityClamp.Override(0.02f);
             _motionBlur.active = false;
+            // 12-19 (user: "remove film grain."): this volume sits above every map, bodycam and menu volume (priority 100), so
+            // a grain of 0 here takes the grain out of all of them, whatever an older saved setting or profile says.
             _filmGrain = profile.Add<FilmGrain>(false);
-            _filmGrain.intensity.Override(0.18f);
-            _filmGrain.active = false;
+            _filmGrain.intensity.Override(0f);
+            _filmGrain.active = true;
             // B300 (user 12-18: "i dont see the death blacoout effect anymore"): the volume's own instance, not sharedProfile.
             // SkyCloudMotion read .profile of every volume with a sharedProfile, which clones it; the death view then wrote to a
             // profile nobody rendered (the hud22 check in the player's game: the view got exposure 0.10 while this set -1.94).
@@ -142,12 +149,6 @@ namespace LR2.UI
                 bool on = LR2Settings.MotionBlur;
                 _motionBlur.active = on;
                 _motionBlur.intensity.value = on ? 0.25f : 0f;
-            }
-            if (_filmGrain != null)
-            {
-                bool on = LR2Settings.FilmGrain;
-                _filmGrain.active = on;
-                _filmGrain.intensity.value = on ? 0.18f : 0f;
             }
         }
 

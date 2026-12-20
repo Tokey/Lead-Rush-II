@@ -143,7 +143,9 @@ namespace LR2.Core
 
         /// <summary>Metres from the player to the minimap rim at the chosen zoom.</summary>
         public static float MinimapRangeMeters => MinimapZoom == 0 ? 30f : MinimapZoom == 2 ? 55f : 40f;
-        public static bool RayTracing { get => GetB("RayTracing", false); set => SetB("RayTracing", value); }
+        /// <summary>12-19 (user, after trying both: "RT on vs off.... very minimal difference. lets go with off"): ray tracing is off
+        /// unless the player turns it on. New key, so a saved "on" from before that call starts off once.</summary>
+        public static bool RayTracing { get => GetB("v19.RayTracing", false); set => SetB("v19.RayTracing", value); }
         public static bool HitmarkerSound { get => GetB("HitmarkerSound", true); set => SetB("HitmarkerSound", value); }
         /// <summary>Hitmarker visual design: 0 Sleek Vector (default), 1 Minimal Tactical, 2 Classic Bold.</summary>
         public static int HitmarkerStyle { get => Mathf.Clamp(GetI("v10.HitmarkerStyle", 0), 0, 2); set => SetI("v10.HitmarkerStyle", Mathf.Clamp(value, 0, 2)); }
@@ -260,7 +262,7 @@ namespace LR2.Core
             foreach (var key in new[] { "MouseSensitivity", "v2.MouseSensitivity", "AdsSens", "v2.AdsSens", "FOV", "InvertY",
                          "v3.CameraShake", "v3.AntiAliasing", "v3.Upscaler", "v3.ColorBlind",
                          "MasterVol", "SfxVol", "MusicVol", "UiVol", "Quality", "VSync", "FpsLimit", "ShowFps",
-                         "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
+                         "MotionBlur", "v2.MotionBlur", "FilmGrain", "RayTracing", "v19.RayTracing", "HitmarkerSound", "v10.HitmarkerStyle", "v10.GrenadeIndicator", "v3.LaserEnabled", "v4.LaserEnabled", "BotDifficulty", "v10.BotDifficulty", "v3.BotTeamMode",
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v18.LensStreak", "v15.UpscalerQuality", "v15.RtQuality",

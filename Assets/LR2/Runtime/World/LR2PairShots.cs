@@ -1273,6 +1273,46 @@ namespace LR2.World
                 Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS rain_side: light {_drawer.light:0.000}, {LR2RainImpacts.Describe()}"));
             }
 
+            // 6e. 12-19 (user: "the blood and water droplet on top of the gun should be more on the visible surface", "make sure its seen by
+            // the player"): ten seconds of storm on a spot under the open sky, the eye looking a little down at the gun and the arm, then
+            // blood as from a kill at arm's length, fresh and 20 s later
+            if (Wanted("drops") && weather != null)
+            {
+                Vector3 open = outside;
+                bool found = false;
+                for (int i = 0; i < 80 && !found; i++)
+                {
+                    float a = i * 2.39996f, r = 1.5f + i * 0.5f;
+                    Vector3 p = outside + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    if (!Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out RaycastHit g, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.Raycast(g.point + Vector3.up * 0.5f, Vector3.up, 80f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (Physics.CheckSphere(g.point + Vector3.up * 1.1f, 0.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (UnityEngine.AI.NavMesh.SamplePosition(g.point, out var nh, 0.5f, UnityEngine.AI.NavMesh.AllAreas)) { open = nh.position; found = true; }
+                }
+                At(open, outsideYaw, 16f);
+                var fx = LR2.FX.GunBloodFX.Instance;
+                // blood first, in the light the map starts in
+                yield return Frames(30);
+                if (fx != null)
+                {
+                    fx.TestBlood();
+                    yield return Frames(3);
+                    yield return Shot("drops_blood", 0f);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_blood: open sky {found} at {open}, {fx.DescribeDrops()}"));
+                    yield return Shot("drops_blood_dry", 20f);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_blood_dry: {fx.DescribeDrops()}"));
+                }
+                if (weather.ForceWeatherNow(WeatherKind.Thunderstorm))
+                {
+                    weather.StormFx?.Quiet(90f);
+                    yield return Frames(Mathf.CeilToInt(10f / Step));
+                    yield return Shot("drops_rain", 0f);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_rain: rain {weather.EffectiveRain:0.00}, indoors {weather.CameraIndoors}, {(fx != null ? fx.DescribeDrops() : "no GunBloodFX")}"));
+                    yield return Shot("drops_rain_b", 3f);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_rain_b: {(fx != null ? fx.DescribeDrops() : "no GunBloodFX")}"));
+                }
+            }
+
             // 7. the thunderstorm
             if (Wanted("storm") && weather != null && weather.ForceWeatherNow(WeatherKind.Thunderstorm))
             {

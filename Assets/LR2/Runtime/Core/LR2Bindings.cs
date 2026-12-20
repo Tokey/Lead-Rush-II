@@ -152,6 +152,7 @@ namespace LR2.Core
             Add("OrderWheel", InputActionType.Button, "<Keyboard>/v", "<Gamepad>/leftShoulder");
             Add("FireMode", InputActionType.Button, "<Keyboard>/b", "<Gamepad>/dpad/left");
             Add("Inspect", InputActionType.Button, "<Keyboard>/i", "<Gamepad>/dpad/right");
+            Add("Map", InputActionType.Button, "<Keyboard>/m", "<Gamepad>/select");   // B331 stage 4: hold for the full map
             Add("NextWeapon", InputActionType.Button, "<Gamepad>/buttonNorth");
             Add("Scroll", InputActionType.Value, "<Mouse>/scroll/y");
 

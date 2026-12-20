@@ -172,7 +172,18 @@ namespace LR2.World
             _landed++;
             float u = Rnd(0f, 1f);
             float r = 0.0035f + 0.0115f * u * u * u;       // most are small
-            float x = Rnd(0.01f, 0.99f), y = Rnd(0.02f, 1.02f);
+            // 12-19 (user: "make water droplet on the screen be less in the middle because it may hamper with vision"): a drop that
+            // would land near the crosshair lands elsewhere nine times in ten (inside about a tenth of the screen height, fading out
+            // by 0.45), and the few that stay there are smaller. Drops that run down still cross the middle.
+            float x = 0f, y = 0f, keep = 1f;
+            for (int tries = 0; tries < 6; tries++)
+            {
+                x = Rnd(0.01f, 0.99f); y = Rnd(0.02f, 1.02f);
+                float cx = (x - 0.5f) * _aspect, cy = y - 0.5f;
+                keep = Mathf.Lerp(0.1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 0.45f, Mathf.Sqrt(cx * cx + cy * cy))));
+                if (Rnd(0f, 1f) < keep) break;
+            }
+            r *= Mathf.Lerp(0.55f, 1f, keep);
             for (int i = 0; i < _count; i++)
             {
                 ref Drop o = ref _drops[i];

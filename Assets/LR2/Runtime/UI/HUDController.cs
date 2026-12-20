@@ -369,6 +369,8 @@ namespace LR2.UI
             GameEvents.MedalAwarded += OnMedal;
             GameEvents.MatchStateChanged += OnMatchState;
             SubscribeDetectionMarks();
+            LR2Bindings.Changed += BindFullMapKey;
+            BindFullMapKey();
         }
 
         private void OnDisable()
@@ -380,6 +382,10 @@ namespace LR2.UI
             GameEvents.MedalAwarded -= OnMedal;
             GameEvents.MatchStateChanged -= OnMatchState;
             UnsubscribeDetectionMarks();
+            LR2Bindings.Changed -= BindFullMapKey;
+            _mapKey?.Disable();
+            _mapKey?.Dispose();
+            _mapKey = null;
         }
 
         private Color Friendly => _theme != null ? _theme.friendly : TeamUtil.FriendlyColor;
@@ -419,6 +425,7 @@ namespace LR2.UI
             UpdateFlagZoneHud(dt);
             TickDetectionMarks();
             UpdateMinimap();
+            UpdateFullMap();      // B331 stage 4: hold [M] / Back
             UpdateCompass();
             UpdateMisc(dt);
         }

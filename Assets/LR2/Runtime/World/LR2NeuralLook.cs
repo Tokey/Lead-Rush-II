@@ -39,7 +39,9 @@ namespace LR2.World
         public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoNeuralLook");
 
         private static readonly int IdSource = Shader.PropertyToID("_LR2NlSource"), IdMask = Shader.PropertyToID("_LR2NlMask"),
-            IdLut = Shader.PropertyToID("_LR2NlLut"), IdSubject = Shader.PropertyToID("_LR2NlSubject"), IdGrade = Shader.PropertyToID("_LR2NlGrade");
+            IdLut = Shader.PropertyToID("_LR2NlLut"), IdSubject = Shader.PropertyToID("_LR2NlSubject"), IdGrade = Shader.PropertyToID("_LR2NlGrade"),
+            IdSharpen = Shader.PropertyToID("_LR2NlSharpen");
+        private static float s_sharpenPin = float.NaN, s_sharpen, s_sharpenAt = -1f;
 
         private Material _material, _maskMat;
         private int _maskPass = -1;
@@ -55,7 +57,29 @@ namespace LR2.World
         private bool Active => !_testOff;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Instance = null; }
+        private static void ResetStatics() { Instance = null; s_sharpenPin = float.NaN; s_sharpenAt = -1f; }
+
+        /// <summary>
+        /// 12-19 (user: "the game looks softer for some reason", 3440x1440 with DLSS Balanced, the governor had stepped it to
+        /// Performance: 1720x720 drawn). DLSS adds no sharpening of its own any more, so the upscaled picture gets FSR 1's RCAS
+        /// in this pass: more the fewer pixels are drawn (0.45 at Quality, 0.5 Balanced, 0.55 Performance). Only after DLSS or
+        /// STP (TAA and FSR 1 sharpen already). <c>-lr2Sharpen X</c> pins it (0-1), <c>-lr2NoSharpen</c> turns it off; scripted
+        /// runs keep their pictures as they were unless <c>-lr2Look</c> or <c>-lr2Sharpen</c>.
+        /// </summary>
+        public static float SharpenAmount()
+        {
+            if (float.IsNaN(s_sharpenPin))
+                s_sharpenPin = LR2RunFlags.HasFlag("-lr2NoSharpen") ? 0f : LR2RunFlags.Number("-lr2Sharpen", -1f);
+            if (s_sharpenPin >= 0f) return Mathf.Clamp01(s_sharpenPin);
+            if (Time.unscaledTime < s_sharpenAt) return s_sharpen;
+            s_sharpenAt = Time.unscaledTime + 0.5f;
+            s_sharpen = 0f;
+            if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look")) return s_sharpen;
+            var kind = UpscalerBackend.ActiveKind;
+            if (kind != LR2UpscalerKind.DLSS && kind != LR2UpscalerKind.STP) return s_sharpen;
+            float drawn = Mathf.Clamp(UpscalerBackend.CurrentScalePercent / 100f, 0.33f, 1f);
+            return s_sharpen = Mathf.Clamp(0.25f + (1f - drawn) * 0.6f, 0.25f, 0.6f);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -213,7 +237,8 @@ namespace LR2.World
 
         private void DrawGrade(CustomPassContext ctx, ref RenderTexture copy)
         {
-            if ((_grade <= 0f || _lut == null) && _subject <= 0f || !Active || Skip(ctx)) return;
+            float sharp = SharpenAmount();
+            if ((_grade <= 0f || _lut == null) && _subject <= 0f && sharp <= 0f || !Active || Skip(ctx)) return;
             if (HDROutputSettings.main != null && HDROutputSettings.main.active) return;     // the table was fitted on SDR pictures
             var src = ctx.cameraColorBuffer != null ? ctx.cameraColorBuffer.rt : null;
             if (src == null) return;
@@ -236,6 +261,7 @@ namespace LR2.World
                 _maskScale.x / Mathf.Max(1f, rect.width), _maskScale.y / Mathf.Max(1f, rect.height)));
             cmd.SetGlobalTexture(IdLut, _lut != null ? (Texture)_lut : Texture2D.blackTexture);
             cmd.SetGlobalVector(IdGrade, new Vector4(_lut != null ? _grade : 0f, Mathf.Max(2, _lutSize), _test ? 1f : 0f, 0f));
+            cmd.SetGlobalVector(IdSharpen, new Vector4(sharp, 0f, src.width - 1, src.height - 1));
             CoreUtils.SetRenderTarget(cmd, ctx.cameraColorBuffer, ClearFlag.None);
             cmd.SetViewport(ctx.hdCamera.camera.pixelRect);
             cmd.DrawProcedural(Matrix4x4.identity, _material, 0, MeshTopology.Triangles, 3);

@@ -320,6 +320,11 @@ namespace LR2.World
             _ca.intensity.Override(g.aberration);
             _flare.intensity.Override(g.flareIntensity);
             _flare.streaksIntensity.Override(g.flareStreaks);
+            // 12-19 (user: "there are floating lights ... those are lame"): the flare's ghosts drew a soft orange disc in the air
+            // over every lamp and a second sun beside the sun (pictures q130 newlamp_0, _2, _4). The ghosts are off; the streaks stay.
+            _flare.firstFlareIntensity.Override(0f);
+            _flare.secondaryFlareIntensity.Override(0f);
+            _flare.warpedFlareIntensity.Override(0f);
         }
 
         private void CaptureBodycam()

@@ -19,7 +19,7 @@ namespace LR2.World
     /// <c>LR2ContentBuilder.BuildClothBatch</c>; without them nothing is made.
     /// </para>
     /// </summary>
-    public static class LR2ClothWind
+    public static partial class LR2ClothWind
     {
         public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoCloth") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Cloth"));
 
@@ -42,6 +42,8 @@ namespace LR2.World
         {
             s_cloths.Clear();
             s_hanging.Clear();
+            s_anchor.Clear();
+            s_tied.Clear();
             s_pole = null;
             Last = "";
             SceneManager.sceneLoaded -= OnLoaded;
@@ -50,9 +52,13 @@ namespace LR2.World
 
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (!Enabled || (scene.name != "LR2_TestRange" && scene.name != "LR2_Saltworks")) return;
+            if (!Enabled || (scene.name != "LR2_TestRange" && scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector")) return;
             s_cloths.RemoveAll(c => c == null);
             s_hanging.RemoveWhere(c => c == null);
+            s_tied.RemoveWhere(c => c == null);
+            var gone = new List<Cloth>();
+            foreach (var kv in s_anchor) if (kv.Key == null) gone.Add(kv.Key);
+            foreach (var g in gone) s_anchor.Remove(g);
             try { Build(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B326 cloth failed: " + e.Message); }
         }
@@ -77,6 +83,11 @@ namespace LR2.World
             else if (scene.name == "LR2_Saltworks")
             {
                 Quay(scene, root.transform, lib);
+            }
+            else
+            {
+                // 12-19: Foundry and Deadsector, from their shelter roofs and fences (LR2ClothWind.Yards.cs)
+                Yards(scene, root.transform, lib);
             }
             Last = $"{s_cloths.Count - before} pieces in {scene.name}";
             Debug.Log("[LR2] B326 cloth: " + Last);
@@ -153,6 +164,7 @@ namespace LR2.World
         /// </summary>
         private static void Piece(Transform root, string name, Vector3 at, Quaternion rot, float width, float height, int cols, int rows, Material mat, bool pinHoist)
         {
+            s_last = null;
             var go = new GameObject(name);
             go.transform.SetParent(root, false);
             go.transform.SetPositionAndRotation(at, rot);
@@ -213,6 +225,7 @@ namespace LR2.World
             cloth.coefficients = co;
             s_cloths.Add(cloth);
             if (!pinHoist) s_hanging.Add(cloth);
+            s_last = cloth;
         }
 
         private static Material PoleMaterial()
@@ -248,7 +261,7 @@ namespace LR2.World
                 for (int i = 0; i < s_cloths.Count; i++)
                 {
                     var c = s_cloths[i];
-                    if (c == null) continue;
+                    if (c == null || Unheld(c)) continue;
                     bool near = cam == null || (c.transform.position - eye).sqrMagnitude < SleepDistance * SleepDistance;
                     if (c.enabled != near) c.enabled = near;
                     if (!near) continue;

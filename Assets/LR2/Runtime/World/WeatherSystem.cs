@@ -85,10 +85,14 @@ namespace LR2.World
         private static float? s_stormSun, s_stormSkyEv, s_stormSkyMul, s_stormEv, s_stormBounce;
         private static float StormSun => s_stormSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormSun", 0.06f);
         private static float StormSkyEv => s_stormSkyEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyEv", 0f);
-        private static float StormSkyMul => s_stormSkyMul ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyMul", 6f);
-        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", 1.9f);
+        // 12-19 (user: "the maps lights needs to drastically change a lot when its fully overcast. its not as dark... its needs to
+        // be very dark and the lights in the game should shine through" and "super dark when its not so the lights the muzzle and
+        // what not pops"): the eye adapts back to most of the light the storm takes, so what is left of the change is what the
+        // compensation takes off. 1.9 stops (storm) and 1 (deck) read as a dull afternoon; now 3 and 2.4.
+        private static float StormSkyMul => s_stormSkyMul ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyMul", 3f);
+        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", 3f);
         private static float? s_stormRain;
-        private static float StormRain => s_stormRain ??= LR2.Core.LR2RunFlags.Number("-lr2StormRain", 0.35f);
+        private static float StormRain => s_stormRain ??= LR2.Core.LR2RunFlags.Number("-lr2StormRain", 0.2f);   // the rain is drawn without the eye: dimmer with the darker storm
         private float _rainDimmed;
         private static float StormBounce => s_stormBounce ??= LR2.Core.LR2RunFlags.Number("-lr2StormBounce", 0.4f);
         // B286 (user 12-17: "make it like a dark evening .... not all maps." / "or just add clouds to make it dark" / "then thunderstorm
@@ -98,8 +102,18 @@ namespace LR2.World
         // -lr2Dark 0|1 sets it by hand; the other numbers are for picture runs.
         private static float? s_darkSun, s_darkSky, s_darkEv, s_darkKelvin;
         private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", 0.05f);
-        private static float DarkSky => s_darkSky ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSky", 0.06f);
-        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", 1.0f);
+        private static float DarkSky => s_darkSky ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSky", 0.04f);
+        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", 2.4f);
+        private static float? s_clearLift, s_goldLift, s_nightBounce;
+        /// <summary>12-19 (user: "it needs to be brighter when the sun is out, brighter than now, golden hour ish"): stops added
+        /// under an open sky (none in the dark), and more in the golden light at the end of a match.</summary>
+        private static float ClearLift => s_clearLift ??= LR2.Core.LR2RunFlags.Number("-lr2ClearLift", 0.35f);
+        private static float GoldLift => s_goldLift ??= LR2.Core.LR2RunFlags.Number("-lr2GoldLift", 0.25f);
+        /// <summary>Share of the bounce light left under the full dark deck (the storm has its own, StormBounce).</summary>
+        private static float NightBounce => s_nightBounce ??= LR2.Core.LR2RunFlags.Number("-lr2NightBounce", 0.6f);
+        /// <summary>0 in clear light, 1 under the full deck or in the storm: lamps burn brighter with it and fill lights with no
+        /// fixture fade (LR2Lamp, LR2FillLights). 0 in scripted runs without -lr2Look.</summary>
+        public static float Night { get; private set; }
         private static float DarkKelvin => s_darkKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2DarkKelvin", 5600f);
         private static float? s_sunWarm, s_darkWarm;
         /// <summary>User 12-17 20:30: "while not dark, suns rays should hit yellow". The colour of the sun on a dark map while the
@@ -149,10 +163,10 @@ namespace LR2.World
                 // dark and wet from start to end: drizzle, thunderstorm, drizzle. The sky does not open
                 case "LR2_Deadsector": return new MatchArc { deck = 1f, deckAtEnd = 0.5f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.Overcast };
                 // a grey afternoon with rain in the middle, not dark, and a clear yellow end
-                case "LR2_Saltworks": return new MatchArc { deck = 0.45f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Drizzle, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true };
+                case "LR2_Saltworks": return new MatchArc { deck = 0.6f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Drizzle, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true };
                 // B306 (user 12-18: "test range also needs similar weather stuff, lights, and rain etc..."): a grey range, drizzle, a
                 // thunderstorm in the middle, drizzle again, and a clear yellow end (until 12-18: fog in the middle, no rain)
-                case "LR2_TestRange": return new MatchArc { deck = 0.75f, deckAtEnd = 0f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.DuskClear, goldEnd = true };
+                case "LR2_TestRange": return new MatchArc { deck = 0.9f, deckAtEnd = 0f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.DuskClear, goldEnd = true };
             }
             return default;
         }
@@ -299,6 +313,7 @@ namespace LR2.World
 
         private void OnDestroy()
         {
+            Night = 0f;
             LR2.Core.LR2RayTracingController.SkyChanged -= RebindSky;
             if (Instance == this) { Instance = null; LR2LookDirector.WeatherWarm = 0f; }
             RestoreWetSurfaces();
@@ -441,6 +456,7 @@ namespace LR2.World
                 : (a.kind == WeatherKind.Thunderstorm ? 1f - t : 0f) + (b.kind == WeatherKind.Thunderstorm ? t : 0f);
             _stormDeep = s_newLook ? Mathf.MoveTowards(_stormDeep, stormShare, Time.deltaTime / 6f) : 0f;
             float deep = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_stormDeep / 0.7f));
+            Night = s_newLook ? Mathf.Clamp01(Mathf.Max(deep, _dark)) : 0f;
             // The rain is drawn without the scene's light, so the exposure does not reach it: in the dim storm it has to be dimmed
             // by hand, or every streak stands in the dark like a white bar.
             float rainDim = Mathf.Max(deep, _dark);
@@ -457,7 +473,8 @@ namespace LR2.World
             EffectiveRain = effectiveRain;
             if (effectiveRain > 0.08f && LR2LensRain.Instance == null && LR2LensRain.Enabled) LR2LensRain.Ensure();   // B306: drops on the lens
             if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, 0.25f + effectiveRain * 0.70f);
-            if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark);
+            if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark)
+                + (s_newLook ? ClearLift * (1f - Night) + GoldLift * _gold : 0f);
             if (windZone != null)
             {
                 windZone.windMain = Wind * 2.5f;
@@ -474,7 +491,7 @@ namespace LR2.World
                 float stormSun = Mathf.Max(0.45f, sunK * Mathf.Lerp(1f, 0.72f, stormDark));
                 if (deep > 0f) stormSun = Mathf.Lerp(stormSun, StormSun, deep);      // B281: the sun is gone behind the storm
                 stormSun = Mathf.Min(stormSun, Mathf.Lerp(1f, DarkSun, _dark));
-                stormSun *= 1f + 0.3f * _gold;                                        // the last light of the match comes in strong
+                stormSun *= 1f + 0.5f * _gold;                                        // the last light of the match comes in strong (12-19: 0.3)
                 stormSun += _flash * 1.35f;
                 sun.intensity = _baseSun * stormSun;
                 if (s_newLook && sun.useColorTemperature)
@@ -491,13 +508,12 @@ namespace LR2.World
                 if (stormDark > 0.05f)
                 {
                     _fog.meanFreePath.value = Mathf.Max(45f, Mathf.Min(baseMfp, Mathf.Lerp(_baseMfp, Mathf.Max(_baseMfp * 0.75f, 75f), stormDark)));
-                    _fog.albedo.value = Color.Lerp(tint, new Color(0.38f, 0.44f, 0.52f), stormDark * 0.55f);
+                    tint = Color.Lerp(tint, new Color(0.38f, 0.44f, 0.52f), stormDark * 0.55f);
                 }
-                else
-                {
-                    _fog.meanFreePath.value = baseMfp;
-                    _fog.albedo.value = tint;
-                }
+                else _fog.meanFreePath.value = baseMfp;
+                // 12-19: in the dark the fog takes less of the sky's light, so it stays dark between the lamps instead of grey
+                float fogDim = Mathf.Lerp(1f, 0.55f, Night);
+                _fog.albedo.value = new Color(tint.r * fogDim, tint.g * fogDim, tint.b * fogDim, tint.a);
             }
             if (_hdriSky != null)
             {
@@ -512,7 +528,9 @@ namespace LR2.World
             }
             PaceSkyUpdates();
             float bounceFlash = s_newLook ? 1f + 0.8f * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
-            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight))
+            // 12-19: the cloud no longer adds bounce light in the dark (it did, up to 1.6 times), and the dark deck takes some away
+            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Lerp(1f, NightBounce, _dark)
+                                                                                 * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight * (1f - Night)))
                                                                                  * LR2.Core.LR2RayTracingController.IndirectScale);   // B334 raster look
 
             var cam = ActiveViewCamera();

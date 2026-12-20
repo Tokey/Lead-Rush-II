@@ -693,6 +693,7 @@ namespace LR2.Game
 
         /// <summary>The tower is shown and makes its own sounds at its own place; the 2D ticks of the old flag stay quiet.</summary>
         private bool TowerSpeaks => _visuals != null && _visuals.HasTower;
+        private static readonly Color ZoneLampColor = new Color(1f, 0.80f, 0.56f);   // a warm work lamp, about 3200 K
 
         private Transform _outerRingTf;
         private Transform _coreRingTf;
@@ -798,7 +799,12 @@ namespace LR2.Game
             if (_sparkMat != null) _sparkMat.SetColor("_Color", new Color(col.r, col.g, col.b, 0.78f));
             if (_zoneLight != null)
             {
-                _zoneLight.color = state == ZoneState.Contested && TowerSpeaks ? Color.Lerp(TeamUtil.FriendlyColor, FlagZoneVisuals.OwnerColor(-1f), 0.5f) : col;
+                // 12-19 (user: "why would there be a purble light in the middle suddenly... make sure if u put a light, it makes
+                // sense"): the light that falls on the plaza is the tower's work lamp, warm white, whoever holds it. Contested, it was
+                // the friendly blue and the enemy red mixed half and half, a purple flood over the middle of the map. The side colours
+                // stay on the tower's own strips, the ring on the ground and the HUD.
+                _zoneLight.useColorTemperature = false;
+                _zoneLight.color = ZoneLampColor;
                 bool tower = TowerSpeaks;
                 _zoneLight.intensity = tower ? 900f + 5200f * _visuals.LightLevel : 1500f * pulse;
                 _zoneLight.range = tower ? 14f : 10f;

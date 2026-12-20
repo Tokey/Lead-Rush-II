@@ -97,10 +97,28 @@ namespace LR2.World
                     ob.carveOnlyStationary = true;
                 }
 
-            // a warm lamp under the middle of the roof, no shadows (cost)
+            // a warm lamp under the middle of the roof, no shadows (cost). 12-19 (user: "there are floating lights"): the bulb hung
+            // half a metre under the sheet with nothing above it; now it hangs on a cord from a plate on the underside of the roof
+            const float lampZ = 0.4f;
+            float roofAt = (low + high) * 0.5f + lampZ * (high - low) / depth - 0.035f;   // underside of the sheet over the lamp
+            float bulbY = roofAt - 0.5f;
             var lamp = new GameObject("Shelter Lamp");
             lamp.transform.SetParent(go.transform, false);
-            lamp.transform.localPosition = new Vector3(0f, low - 0.25f, 0.4f);
+            lamp.transform.localPosition = new Vector3(0f, bulbY, lampZ);
+            void Hang(string partName, PrimitiveType shape, Vector3 at, Vector3 size)
+            {
+                var part = GameObject.CreatePrimitive(shape);
+                part.name = partName;
+                Object.Destroy(part.GetComponent<Collider>());
+                part.transform.SetParent(go.transform, false);
+                part.transform.localPosition = at;
+                part.transform.localScale = size;
+                part.GetComponent<MeshRenderer>().sharedMaterial = s_post;
+            }
+            float cordFrom = bulbY + 0.075f;
+            Hang("Ceiling Plate", PrimitiveType.Cylinder, new Vector3(0f, roofAt - 0.008f, lampZ), new Vector3(0.09f, 0.008f, 0.09f));
+            Hang("Cord", PrimitiveType.Cube, new Vector3(0f, (cordFrom + roofAt) * 0.5f, lampZ), new Vector3(0.012f, roofAt - cordFrom, 0.012f));
+            Hang("Socket", PrimitiveType.Cylinder, new Vector3(0f, bulbY + 0.058f, lampZ), new Vector3(0.042f, 0.022f, 0.042f));
             var light = lamp.AddComponent<Light>();
             light.type = LightType.Point;
             light.shadows = LightShadows.None;

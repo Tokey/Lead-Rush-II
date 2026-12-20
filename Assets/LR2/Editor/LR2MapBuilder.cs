@@ -2050,10 +2050,7 @@ namespace LR2.EditorTools
             ld.scale.Override(1.06f);
             var ca = bodycam.Add<ChromaticAberration>(true);
             ca.intensity.Override(_cfg.chromaticAberration);
-            var grain = bodycam.Add<FilmGrain>(true);
-            grain.type.Override(FilmGrainLookup.Medium3);
-            grain.intensity.Override(_cfg.filmGrain);
-            grain.response.Override(0.75f);
+            // 12-19 (user: "remove film grain."): no grain in the bodycam lens
             DisableMotionBlur(bodycam);
             var bvig = bodycam.Add<Vignette>(true);
             bvig.intensity.Override(Mathf.Clamp01(_cfg.vignette + 0.12f));
@@ -3329,8 +3326,7 @@ namespace LR2.EditorTools
             bloom.dirtIntensity.Override(0f);
             var vig = profile.Add<Vignette>(true);
             vig.intensity.Override(0.38f);
-            var grain = profile.Add<FilmGrain>(true);
-            grain.intensity.Override(0.25f);
+            // 12-19 (user: "remove film grain."): no grain in the menu either
             var dof = profile.Add<DepthOfField>(true);
             dof.focusMode.Override(DepthOfFieldMode.Manual);
             dof.nearFocusStart.Override(0f);

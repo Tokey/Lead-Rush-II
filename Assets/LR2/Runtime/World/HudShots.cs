@@ -85,6 +85,25 @@ namespace LR2.World
             }
             LR2Settings.MinimapZoom = zoom0;
             LR2Settings.MinimapNorthUp = north0;
+
+            // B331 stage 4: the full map held open, as [M] does, over the same marks
+            if (hud != null)
+            {
+                PlaceExampleMarks(hud);
+                hud.QaShowFullMap(true);
+                yield return new WaitForSecondsRealtime(0.3f);
+                yield return new WaitForEndOfFrame();
+                var full = ScreenCapture.CaptureScreenshotAsTexture();
+                if (full != null)
+                {
+                    float yaw = hud.QaMinimapAngles(out _, out _, out float y) ? y : float.NaN;
+                    string stem = $"{scene}_{full.width}x{full.height}_fullmap_yaw{yaw:0}";
+                    File.WriteAllBytes(Path.Combine(dir, stem + ".png"), full.EncodeToPNG());
+                    Destroy(full);
+                    Debug.Log($"[LR2] HudShots: {stem} open={hud.IsFullMapOpen}");
+                }
+                hud.QaShowFullMap(false);
+            }
             yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit();
         }

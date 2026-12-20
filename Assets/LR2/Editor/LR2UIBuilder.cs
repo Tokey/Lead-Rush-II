@@ -525,7 +525,7 @@ namespace LR2.EditorTools
             s.bodycamMotion = SliderColRow(gfxTab, "BODYCAM MOTION", leftCol, y, out s.bodycamMotionValue); y -= step;
             s.bodycamLook = ToggleColRow(gfxTab, "BODYCAM LENS LOOK", leftCol, y); y -= step;
             s.motionBlur = ToggleColRow(gfxTab, "MOTION BLUR", leftCol, y); y -= step;
-            s.filmGrain = ToggleColRow(gfxTab, "FILM GRAIN", leftCol, y); y -= step;
+            // 12-19 (user: "remove film grain."): no FILM GRAIN row; the game has no grain any more (CombatPostFX)
             s.lensStreak = ToggleColRow(gfxTab, "LENS STREAK", leftCol, y); y -= step; // B278
             // B213 lighting revamp: HDRI or physical sky, global illumination (SSGI / ray traced), ray-traced sun shadows
             SelectorColRow(gfxTab, "SKY", leftCol, y, out s.skyPrev, out s.skyNext, out s.skyValue); y -= step;
@@ -612,7 +612,7 @@ namespace LR2.EditorTools
                 ("Crouch", "CROUCH (TOGGLE)"), ("CrouchHold", "CROUCH HOLD · XX SLIDE"), ("Prone", "PRONE"),
                 ("LeanLeft", "LEAN LEFT"), ("LeanRight", "LEAN RIGHT"), ("Interact", "INTERACT / RESUPPLY"),
                 ("Laser", "TOGGLE LASER"), ("Inspect", "INSPECT / MODS"),
-                ("Slot3", "KNIFE")
+                ("Slot3", "KNIFE"), ("Map", "FULL MAP (HOLD)")
             };
             const float bindStep = 43f;
             const float bindStartY = -236f;

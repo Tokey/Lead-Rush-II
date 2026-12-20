@@ -176,6 +176,24 @@ namespace LR2.World
                 $"northUp(map={mapN:0.0} arrow={arrowN:0.0} yaw={yawN:0.0})={northOk} glyphs={glyphsOk}/{glyphs}");
         }
 
+        /// <summary>
+        /// B331 stage 4: the hold-[M] full map is shut until asked, opens with your arrow where your position maps
+        /// (within 1 px) and turned by your heading on a north-up map, shows the crates, station and flag, names the
+        /// areas when the map has them, and shuts again; the "Map" binding exists (M, pad Back).
+        /// </summary>
+        private void CheckFullMap()
+        {
+            var hud = FindAnyObjectByType<LR2.UI.HUDController>();
+            if (hud == null) { Check(false, "Minimap.FullMap", "no hud"); return; }
+            bool bound = LR2Bindings.GetAction("Map") != null;
+            bool ran = hud.QaFullMapCheck(out float posErr, out float turnErr, out int icons, out int labels, out bool shut0, out bool shut1);
+            int areas = 0;
+            foreach (var a in FlagAnchor.All) if (a != null && !string.IsNullOrEmpty(a.sectorName)) areas++;
+            bool ok = bound && ran && shut0 && shut1 && posErr < 1f && turnErr < 0.5f && icons >= AmmoCrate.All.Count && labels == areas;
+            Check(ok, "Minimap.FullMap",
+                $"bound={bound} drawn={ran} closedBefore={shut0} closedAfter={shut1} arrowOff={posErr:0.00}px turnOff={turnErr:0.00} icons={icons} (crates {AmmoCrate.All.Count}) areas={labels}/{areas}");
+        }
+
         private void Check(bool cond, string label, string detail)
         {
             _report.AppendLine($"  [{(cond ? "PASS" : "FAIL")}] {label}: {detail}");
@@ -1516,6 +1534,7 @@ namespace LR2.World
             Check(grenadeKind == 1, "AmmoStations.OneGrenadeStation", $"grenadeStations={grenadeKind}");
             CheckDetectionMarks();
             CheckMinimapSettings();
+            CheckFullMap();
             var afx = FindAnyObjectByType<AtmosphereFX>();
             var fh = FindAnyObjectByType<FireHazard>();
             Check(afx != null && fh != null, "Atmosphere.FogAndFireHazardsPresent",

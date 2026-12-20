@@ -58,7 +58,7 @@ namespace LR2.World
         private readonly LineRenderer[] _arcs = new LineRenderer[Arcs];
         private readonly Vector3[] _arcPts = new Vector3[ArcPoints];
         private uint _state;
-        private float _next, _burstEnd, _flickAt, _flash, _sway, _cooldown;
+        private float _next, _burstEnd, _flickAt, _flash, _sway, _cooldown, _dripAt;
         private int _flicksLeft;
         private float _strength = 1f;
 
@@ -114,6 +114,7 @@ namespace LR2.World
             c._onFloor = ((h >> 4) % 10u) < 7u;
             c.Route(top, floor.point, side * s);
             c._next = Time.time + 2f + c.Draw() * 8f;
+            c._dripAt = Time.time + c.Draw();
             c.Build(wallN);
             return true;
         }
@@ -247,10 +248,10 @@ namespace LR2.World
             m.simulationSpace = ParticleSystemSimulationSpace.World;
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 1.1f);
             m.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 4.5f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.02f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.014f, 0.034f);
             m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.92f, 0.75f), new Color(1f, 0.62f, 0.25f));
             m.gravityModifier = 1f;
-            m.maxParticles = 160;
+            m.maxParticles = 220;
             var em = _sparks.emission; em.enabled = false;
             var shp = _sparks.shape; shp.enabled = true; shp.shapeType = ParticleSystemShapeType.Sphere; shp.radius = 0.015f;
             var col = _sparks.collision;
@@ -264,8 +265,8 @@ namespace LR2.World
             cl.color = g;
             var pr = sg.GetComponent<ParticleSystemRenderer>();
             pr.renderMode = ParticleSystemRenderMode.Stretch;
-            pr.velocityScale = 0.03f;
-            pr.lengthScale = 1.5f;
+            pr.velocityScale = 0.05f;
+            pr.lengthScale = 2f;
             pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var lib = LR2.FX.LR2FxLibrary.Instance;
             if (lib != null && lib.embers != null) pr.sharedMaterial = lib.embers;
@@ -375,6 +376,13 @@ namespace LR2.World
                 _next = now + (broken ? 0.8f + Draw() * 2.2f : 3f + Draw() * 9f);
             }
             if (now < _burstEnd && now >= _flickAt && _flicksLeft > 0) Flick();
+            if (now >= _dripAt)
+            {
+                // 12-19 (user: "open wires should also show falling particle of spark"): between the shorts the bare end keeps
+                // spitting a spark or two that falls and bounces; a cable whose lamp was shot out spits faster
+                _dripAt = now + (broken ? 0.07f + Draw() * 0.22f : 0.16f + Draw() * 0.55f);
+                Drip();
+            }
             _flash = Mathf.MoveTowards(_flash, 0f, dt / 0.045f);
             if (_light != null)
             {
@@ -383,6 +391,25 @@ namespace LR2.World
                 if (on) _light.intensity = 26000f * _strength * _flash * _flash;
             }
             UpdateCable(dt);
+        }
+
+        /// <summary>One or two sparks off the bare end that drop to the floor, bounce and die. Only within 40 m of the camera.</summary>
+        private void Drip()
+        {
+            if (_sparks == null) return;
+            var cam = LR2Math.CachedMainCamera();
+            if (cam == null || (cam.transform.position - _end).sqrMagnitude > 1600f) return;
+            var ep = new ParticleSystem.EmitParams { applyShapeToPosition = true };
+            int n = Draw() < 0.3f ? 2 : 1;
+            for (int i = 0; i < n; i++)
+            {
+                // a little off the end, mostly down: on the wall they fall about a metre, on the floor they hop
+                Vector3 side = new Vector3(Draw() - 0.5f, 0f, Draw() - 0.5f) * 0.9f + _wallN * (0.15f + Draw() * 0.35f);
+                ep.velocity = side + Vector3.up * (_onFloor ? 0.6f + Draw() * 1.1f : -0.2f + Draw() * 0.5f);
+                ep.startLifetime = 0.5f + Draw() * 0.9f;
+                ep.startSize = 0.016f + Draw() * 0.018f;
+                _sparks.Emit(ep, 1);
+            }
         }
 
         private void StartBurst(float strength)
@@ -409,7 +436,7 @@ namespace LR2.World
                     Vector3 v = new Vector3(Draw() - 0.5f, Draw() * 0.8f - 0.1f, Draw() - 0.5f).normalized * (1.2f + Draw() * 3.8f);
                     ep.velocity = v;
                     ep.startLifetime = 0.25f + Draw() * 0.9f;
-                    ep.startSize = 0.008f + Draw() * 0.012f;
+                    ep.startSize = 0.014f + Draw() * 0.02f;
                     _sparks.Emit(ep, 1);
                 }
             }
