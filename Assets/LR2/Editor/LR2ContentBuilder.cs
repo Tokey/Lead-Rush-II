@@ -2926,7 +2926,10 @@ namespace LR2.EditorTools
                 int w = tex.width, h = tex.height;
                 var px = tex.GetPixels32();
                 wear = PrepareUniformWear(body, src, hostileFaction);   // B219
-                Color iffColor = hostileFaction ? new Color(0.50f, 0.14f, 0.12f, 1f) : new Color(0.19f, 0.36f, 0.56f, 1f);
+                // 12-19 (user: "The red on the back looks aweful", "do what [AAA games] do with skins"): no team colour on the body.
+                // The placards' bars were crimson (enemy) and blue (allied): now a plain matte velcro tab a shade off the vest's own
+                // Cordura, as on a real plate carrier; the factions are told apart by their uniforms and the HUD marker over teammates.
+                Color iffColor = hostileFaction ? new Color(0.115f, 0.118f, 0.125f, 1f) : new Color(0.27f, 0.29f, 0.22f, 1f);
                 Color rigTint = hostileFaction ? new Color(0.075f, 0.078f, 0.086f, 1f) : new Color(0.32f, 0.34f, 0.27f, 1f);
 
                 float Smooth(float e0, float e1, float val)

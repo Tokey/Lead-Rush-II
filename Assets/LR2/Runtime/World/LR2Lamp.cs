@@ -100,18 +100,23 @@ namespace LR2.World
 
         // B334 (user 12-19: "Make texures around the light change colors drastically", and "lights that completely change color of
         // objects like in cyberpunk or gta6"). Every lamp gets a colour of its own from its place (the same every match, no Random):
-        // sodium orange, cyan tube, emergency red, exit green, magenta neon, and about a third stay warm white so the maps stay
+        // sodium, sodium yellow, amber and some blue (12-19, below), and about a third stay warm white so the maps stay
         // believable. Light, glowing fixture and the fog it lights take that colour; a coloured lamp burns brighter, since a saturated
         // colour carries less light, and floods what stands around it. -lr2LampColor 0 keeps the old white lamps, 2 colours every lamp.
+        // 12-19 (user: "pink purple whatever lights too colorful.... make them yellow, orange, sodium ish to fit better, maybe blue in
+        // some places. make them a bit brighter"): street and yard light colours only: high-pressure sodium, its yellower cousin, a
+        // deeper amber, and now and then a cool mercury/LED blue; no red, green, cyan or magenta. Each coloured lamp is lifted to the
+        // same apparent brightness (Light / luminance), and every lamp, white ones too, burns 1.3 times brighter than before.
         private static readonly (Color c, float weight)[] Palette =
         {
-            (new Color(1f, 0.42f, 0.08f), 0.20f),     // sodium
-            (new Color(0.15f, 0.85f, 1f), 0.15f),     // cyan tube
-            (new Color(1f, 0.07f, 0.05f), 0.12f),     // emergency red
-            (new Color(0.15f, 1f, 0.35f), 0.10f),     // exit green
-            (new Color(0.85f, 0.12f, 1f), 0.11f),     // magenta neon
+            (new Color(1f, 0.50f, 0.12f), 0.28f),     // high-pressure sodium
+            (new Color(1f, 0.68f, 0.22f), 0.20f),     // sodium yellow
+            (new Color(1f, 0.38f, 0.06f), 0.10f),     // amber
+            (new Color(0.45f, 0.68f, 1f), 0.10f),     // mercury / LED blue
         };
-        private const float ColourBoost = 2.4f;
+        private const float Light = 1.6f;      // apparent brightness of a coloured lamp, over a white one of the same power
+        private const float Brighter = 1.3f;   // every lamp (12-19)
+        private static float Boost(Color c) => Light / Mathf.Max(0.2f, 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b);
         private static int s_colourMode = -1;
 
         private void Colourise()
@@ -130,7 +135,7 @@ namespace LR2.World
                 {
                     lamp.useColorTemperature = false;
                     lamp.color = e.c;
-                    _full *= ColourBoost;
+                    _full *= Boost(e.c);
                     glowColor = e.c;
                     return;
                 }
@@ -141,7 +146,8 @@ namespace LR2.World
         private void Awake()
         {
             _block = new MaterialPropertyBlock();
-            if (lamp != null) _full = lamp.intensity;
+            if (lamp != null) _full = lamp.intensity * Brighter;
+            glowNits *= Brighter;
             Colourise();
             Vector3 p = transform.position;
             _state = (uint)(Mathf.RoundToInt(p.x * 97f) * 73856093 ^ Mathf.RoundToInt(p.y * 89f) * 19349663 ^ Mathf.RoundToInt(p.z * 83f) * 83492791) | 1u;

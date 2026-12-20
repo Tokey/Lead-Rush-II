@@ -1106,6 +1106,27 @@ namespace LR2.World
                     if (marks != null) Debug.Log($"[LR2] PAIR SHOTS soldier mark gaps (cm to the drawn body):{marks.GapReport()}");
                     sc.Teleport(at, outsideYaw + 25f);
                     yield return Shot("soldier_back" + tag, 1.2f);
+                    // the back seen square (the aim pose turns the chest about 40 deg right of the feet), with the marks and without
+                    // them: which red is a mark and which is the uniform's own (12-19 user: "The red on the back looks aweful")
+                    sc.Teleport(at, outsideYaw - 35f);
+                    yield return Shot("soldier_back_square" + tag, 1.2f);
+                    var markRs = new List<Renderer>();
+                    foreach (var mr in other.GetComponentsInChildren<Renderer>(true))
+                        if (mr != null && mr.enabled && mr.name.StartsWith("Mark ", StringComparison.Ordinal)) { mr.enabled = false; markRs.Add(mr); }
+                    yield return Shot("soldier_back_square_nomarks" + tag, 0.3f);
+                    foreach (var mr in markRs) if (mr != null) mr.enabled = true;
+                    // the two factions in the same pose and light: the foe dressed in the allied uniform for a moment (12-19, user:
+                    // "do what [AAA games] do with skins": the factions are told apart by their uniforms)
+                    var svis = other.GetComponent<SoldierVisuals>();
+                    if (svis != null && mate == null && tag.Length == 0)
+                    {
+                        svis.ApplyMaterialsNow(true);
+                        yield return Shot("soldier_back_square_allied", 0.3f);
+                        sc.Teleport(at, outsideYaw + 200f);
+                        yield return Shot("soldier_allied", 1.2f);
+                        svis.ApplyMaterialsNow(false);
+                        yield return Shot("soldier_front_again", 0.3f);
+                    }
                     Vector3 near = Ground(1.7f);
                     sc.Teleport(near, outsideYaw + 160f);
                     At(outside, outsideYaw, Mathf.Clamp(lookDown + 18f, 10f, 40f));

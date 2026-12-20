@@ -12,12 +12,16 @@ namespace LR2.Characters
     /// pale patch on top of the helmet, and a small helmet strobe that blinks for teammates only (enemies never show one, so it gives
     /// nobody away). The pale parts carry brightness, not only colour, so a soldier stands out in rain and in shadow, where the old tint
     /// sank into the background. Built at runtime from the soldier's own bones and body mesh (no prefab rebuild): the sizes come from the
-    /// mesh around each bone. No colliders, no shadows, shared materials. <c>-lr2NoMarks</c> leaves them off (A/B pictures).
+    /// mesh around each bone. No colliders, no shadows, shared materials. Off unless <c>-lr2Marks</c> is given (12-19: AAA shooters carry no such marks).
     /// SoldierVisuals creates it and tells it the team.
     /// </summary>
     public sealed class SoldierMarkings : MonoBehaviour
     {
-        public static readonly bool Enabled = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lr2NoMarks") < 0;
+        // 12-19 (user: "Look at other AAA games and do what they do with skins this looks horrible"): no AAA realistic shooter puts
+        // team-coloured patches, LEDs or chemlights on its soldiers (research workflow wf_e2151120-5f2: CoD, Battlefield 6/2042,
+        // Siege, Sandstorm, Squad, Arma, CS2); the factions' uniforms and the HUD marker over teammates carry friend or foe. The
+        // marks stay for a look on request only: -lr2Marks.
+        public static readonly bool Enabled = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lr2Marks") >= 0;
 
         private enum Kind { Band, Stripe, Patch, Strobe, StrobeOff, Led, Chem, Cord }
 
@@ -288,16 +292,24 @@ namespace LR2.Characters
             Fit(ref atF, rotF, ref sizeF, "chest");
             var chestPatch = SkinnedPart("Mark Patch", s_cube ??= MeshOf(PrimitiveType.Cube), chest, atF, rotF, sizeF);
             _patch.Add(chestPatch); _headParts.Add(chestPatch);
+            // 12-19 (user: "The red on the back looks aweful"): no colour block and no stripe on the back. A team chemlight is zip-tied
+            // upright to the back plate's webbing, above the middle and off toward the left shoulder, the way units mark their men
+            // for the man behind; skinned like the plate, so it stays on it when the chest twists
             var rotB = OnSurface(chestMid - torsoFwd * back + spineUp * 0.02f, -torsoFwd, 0.005f, 0.09f, out var atB);
-            var sizeB = new Vector3(0.20f, 0.12f, 0.008f);   // an ID panel's size (8 x 5 in), not the plate's
-            Fit(ref atB, rotB, ref sizeB, "back");
-            _patch.Add(SkinnedPart("Mark Patch", s_cube, chest, atB, rotB, sizeB));
-            Vector3 stripeDown = rotB * Vector3.up;
-            var rotS = OnSurface(atB - stripeDown * (sizeB.y * 0.5f + 0.022f), -torsoFwd, 0.006f, 0.06f, out var atS);
-            var sizeS = new Vector3(sizeB.x, 0.018f, 0.008f);
-            Fit(ref atS, rotS, ref sizeS, "stripe");
-            sizeS.y = 0.018f;
-            _stripe.Add(SkinnedPart("Mark Stripe", s_cube, chest, atS, rotS, sizeS));
+            var sizeB = new Vector3(0.12f, 0.12f, 0.008f);
+            Fit(ref atB, rotB, ref sizeB, "back");   // the plate's middle
+            {
+                Vector3 acrossB = rotB * Vector3.right, upB = rotB * Vector3.up, nB = rotB * Vector3.forward;   // across: toward the left
+                Vector3 stickAt = atB + acrossB * (sizeB.x * 0.3f) + upB * 0.035f;
+                Vector3 stickN = nB;
+                if (Plate(stickAt, nB, ChemDia * 0.5f + 0.002f, 0.06f, out var sat, out var sn, out _)) { stickAt = sat; stickN = sn; }
+                else stickAt += nB * (ChemDia * 0.5f + 0.002f);
+                Vector3 along = Vector3.ProjectOnPlane(upB, stickN);
+                var stickRot = Quaternion.LookRotation(stickN, along.sqrMagnitude > 1e-4f ? along : upB);   // the cylinder's length is its y
+                var backStick = SkinnedPart("Mark Chemlight", s_cylinder ??= MeshOf(PrimitiveType.Cylinder), chest, stickAt, stickRot,
+                                            new Vector3(ChemDia, ChemLen * 0.5f, ChemDia));
+                _chem.Add(backStick);
+            }
 
             // the chemlight: a cord from the left hip with the stick at its end; the pivot turns, so the pair swings as one
             var hips = B(HumanBodyBones.Hips);
