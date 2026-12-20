@@ -133,8 +133,11 @@ namespace LR2.Weapons
         [SerializeField] private Transform muzzle;
         [SerializeField] private MuzzleFlash muzzleFlash;
         [SerializeField] private ShellEjector shellEjector;
-        [Tooltip("Bots see tracers more often so the player can read where fire comes from.")]
+        // user 12-20: "All bullets should be tracers": no longer read (every round draws one); kept so saved prefabs still load
+#pragma warning disable 0414
+        [Tooltip("Not used since 12-20: every round of everyone is a tracer.")]
         [SerializeField] private int botTracerEvery = 1;
+#pragma warning restore 0414
         [Tooltip("B136 (user 11-22: a laser device on every gun without one): where the beam leaves the gun. Null = the muzzle.")]
         [SerializeField] private Transform laserEmitter;
 
@@ -2326,17 +2329,17 @@ namespace LR2.Weapons
             if (NetAimOverride) { origin = NetAimOrigin; aimDir = NetAimDirection; } // B320
             float spread = CurrentSpread;
             int pellets = definition != null ? Mathf.Max(1, definition.pellets) : 1;
-            int tracerEvery = combatant != null && combatant.IsLocalPlayer
-                ? (definition != null ? definition.tracerEvery : 1)
-                : botTracerEvery;
-            bool tracer = tracerEvery > 0 && _shotCounter % tracerEvery == 0;
+            // user 12-20: "All bullets should be tracers": every round of the player, the bots and the other players, and every
+            // pellet of a gun that fires several (the network host already drew one per pellet); WeaponDefinition.tracerEvery
+            // and botTracerEvery are no longer read
+            const bool tracer = true;
 
             Vector3 firstEnd = Vector3.zero;
             bool haveEnd = false;
             for (int i = 0; i < pellets; i++)
             {
                 Vector3 dir = LR2Math.RandomInCone(aimDir, spread);
-                var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer && i == 0, gameObject, Muzzle, IsSuppressed);
+                var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer, gameObject, Muzzle, IsSuppressed);
                 if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; }
                 if (NetMode == NetGunMode.Predicted) NetShotFired?.Invoke(this, i, pellets, origin, dir, shot);
             }

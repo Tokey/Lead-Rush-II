@@ -110,8 +110,8 @@ namespace LR2.Weapons
 
         [Header("Presentation")]
         public WeaponAudioProfile audio;
-        [Tooltip("Spawn a visible tracer every N rounds (0 = never).")]
-        public int tracerEvery = 3;
+        [Tooltip("Not read since 12-20 (user: \"All bullets should be tracers\"): every round is a tracer. Kept so saved weapons still load.")]
+        public int tracerEvery = 1;
         public GameObject shellPrefab;
         public GameObject muzzleFlashPrefab;
 

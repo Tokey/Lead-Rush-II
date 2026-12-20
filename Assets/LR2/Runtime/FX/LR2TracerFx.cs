@@ -32,7 +32,8 @@ namespace LR2.FX
     [DefaultExecutionOrder(905)]    // after the gun is in its final pose, like the old tracer
     public sealed class LR2TracerFx : MonoBehaviour
     {
-        private const int MaxFlights = 48, MaxSparks = 80, MaxSmokes = 48;
+        // user 12-20: "All bullets should be tracers": room for every round of a 12-player fight in the air at once
+        private const int MaxFlights = 128, MaxSparks = 80, MaxSmokes = 48;
         private const int FlightPoints = 14, TrailPoints = 14, SmokePoints = 18;
         private const int MaxVerts = (MaxFlights * (FlightPoints + 2) + MaxSparks * (TrailPoints + 3) + MaxSmokes * (SmokePoints + 2)) * 2;
         // B350: the three kinds of ribbon (burn.w in the shader)
@@ -233,7 +234,18 @@ namespace LR2.FX
         {
             float total = Vector3.Distance(from, to);
             if (total < 1.5f) return;
-            if (_flightCount >= MaxFlights) RemoveFlight(0);
+            if (_flightCount >= MaxFlights)
+            {
+                // still full: the round nearest its target goes, not one that has just left a muzzle
+                int done = 0;
+                float most = -1f;
+                for (int k = 0; k < _flightCount; k++)
+                {
+                    float share = _flights[k].head / Mathf.Max(0.5f, _flights[k].total);
+                    if (share > most) { most = share; done = k; }
+                }
+                RemoveFlight(done);
+            }
             Vector3 dir = (to - from) / total;
 
             // No two rounds burn the same. One in four is a strong one, the others are a little weaker; nobody's fire gets so dim
