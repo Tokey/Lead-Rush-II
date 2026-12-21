@@ -5,7 +5,7 @@
 | Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Claude | 312 | 39 | +266.0 | +151.4 | -93.7 | **323.7** | +172.3 | +0.55 | 1.01 |
-| Gemini | 187 | 12 | +197.1 | +35.9 | -71.3 | **161.7** | +125.8 | +0.67 | 1.01 |
+| Gemini | 187 | 14 | +197.1 | +36.8 | -71.3 | **162.6** | +125.8 | +0.67 | 1.01 |
 | Copilot | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
 | Codex | 21 | 0 | +15.6 | +4.0 | -1.5 | **18.1** | +14.1 | +0.67 | 0.00 |
 
@@ -14,7 +14,7 @@
 | Group | Delivery items | Sweeps | Delivery credit (+) | Equal review & idea (+) | Defect penalties (-) | Balanced net | Pure delivery net | Net / item | Escaped / 10 items |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Claude Opus (5-5) | 265 | 25 | +222.5 | +133.5 | -74.1 | **281.9** | +148.4 | +0.56 | 0.94 |
-| Gemini Neon (xhigh + orch) | 80 | 9 | +92.8 | +22.8 | -23.5 | **92.0** | +69.2 | +0.87 | 0.75 |
+| Gemini Neon (xhigh + orch) | 80 | 11 | +92.8 | +23.7 | -23.5 | **92.9** | +69.2 | +0.87 | 0.75 |
 | Gemini Hydrogen (all tiers) | 88 | 3 | +82.6 | +10.1 | -28.0 | **64.8** | +54.6 | +0.62 | 0.62 |
 | Copilot (gpt-5.6-luna) | 39 | 9 | +31.4 | +11.9 | -8.0 | **35.4** | +23.4 | +0.60 | 0.51 |
 | Claude Fable (5-1 + 5-2) | 46 | 6 | +42.8 | +5.9 | -19.6 | **29.0** | +23.1 | +0.50 | 1.48 |
