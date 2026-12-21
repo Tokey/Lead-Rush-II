@@ -60,6 +60,11 @@ namespace LR2.World
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
             try { BreachBoundary(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B324 wall breaches failed: " + e); }
+            if (CellWall.CollapseOn)
+            {
+                LR2BreakSounds.WarmCrumble();
+                CellWall.WarmRebar();
+            }
         }
 
         private static void Prune()
@@ -435,6 +440,9 @@ namespace LR2.World
                     c1 = Mathf.Min(_nu, (k + 1) * _segCols),
                     dirty = true
                 };
+                part.mc.cookingOptions = MeshColliderCookingOptions.EnableMeshCleaning
+                    | MeshColliderCookingOptions.WeldColocatedVertices
+                    | MeshColliderCookingOptions.UseFastMidphase;
                 part.mr.sharedMaterials = mr.sharedMaterials;
                 part.mr.shadowCastingMode = mr.shadowCastingMode;
                 part.mr.receiveShadows = mr.receiveShadows;
@@ -945,21 +953,25 @@ namespace LR2.World
         private readonly List<Vector3> _v = new List<Vector3>();
         private readonly List<Vector3> _n = new List<Vector3>();
         private readonly List<Vector2> _uv = new List<Vector2>();
+        private readonly List<Vector4> _tan = new List<Vector4>();
         private readonly List<int> _t = new List<int>();
+        private readonly Dictionary<long, int> _open = new Dictionary<long, int>(32);
+        private readonly HashSet<long> _runs = new HashSet<long>();
+        private readonly List<long> _closing = new List<long>(32);
 
-        private Mesh BuildSegment(int c0, int c1)
+        private Mesh BuildSegment(int c0, int c1, int r0 = 0, int r1 = -1)
         {
-            _v.Clear(); _n.Clear(); _uv.Clear(); _t.Clear();
+            int row0 = Mathf.Max(0, r0);
+            int row1 = r1 < 0 ? _nv : Mathf.Min(_nv, r1);
+            _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear();
+            _open.Clear(); _runs.Clear(); _closing.Clear();
             float h = _thick * 0.5f;
 
             // the two big faces: runs of solid cells, merged upwards while the same run repeats
-            var open = new Dictionary<long, int>();
-            var runs = new List<long>();
-            var closing = new List<long>();
-            for (int j = 0; j <= _nv; j++)
+            for (int j = row0; j <= row1; j++)
             {
-                runs.Clear();
-                if (j < _nv)
+                _runs.Clear();
+                if (j < row1)
                 {
                     int i = c0;
                     while (i < c1)
@@ -967,20 +979,20 @@ namespace LR2.World
                         if (!S(i, j) || IsCrown(i, j)) { i++; continue; }
                         int a = i;
                         while (i < c1 && S(i, j) && !IsCrown(i, j)) i++;
-                        runs.Add(((long)a << 20) | (long)i);
+                        _runs.Add(((long)a << 20) | (long)i);
                     }
                 }
-                closing.Clear();
-                foreach (var kv in open) if (!runs.Contains(kv.Key)) closing.Add(kv.Key);
-                foreach (var key in closing)
+                _closing.Clear();
+                foreach (var kv in _open) if (!_runs.Contains(kv.Key)) _closing.Add(kv.Key);
+                foreach (var key in _closing)
                 {
-                    int a = (int)(key >> 20), b = (int)(key & 0xFFFFF), j0 = open[key];
+                    int a = (int)(key >> 20), b = (int)(key & 0xFFFFF), j0 = _open[key];
                     float u0 = a * _cu, u1 = b * _cu, v0 = j0 * _cv, v1 = j * _cv;
                     Quad(Unit(u0, v0, h), Unit(u0, v1, h), Unit(u1, v1, h), Unit(u1, v0, h), UnitDir(2), 2, +1);
                     Quad(Unit(u0, v0, -h), Unit(u0, v1, -h), Unit(u1, v1, -h), Unit(u1, v0, -h), -UnitDir(2), 2, -1);
-                    open.Remove(key);
+                    _open.Remove(key);
                 }
-                foreach (var key in runs) if (!open.ContainsKey(key)) open[key] = j;
+                foreach (var key in _runs) if (!_open.ContainsKey(key)) _open[key] = j;
             }
 
             // the top cells: up to the broken top's line on both faces, a sloped top between them
@@ -988,7 +1000,7 @@ namespace LR2.World
                 for (int i = c0; i < c1; i++)
                 {
                     int c = CrownOf(i);
-                    if (c < 0) continue;
+                    if (c < row0 || c >= row1) continue;
                     float u0 = i * _cu, u1 = (i + 1) * _cu, v0 = c * _cv, hl = BoundaryTop(i), hr = BoundaryTop(i + 1);
                     Quad(Unit(u0, v0, h), Unit(u0, hl, h), Unit(u1, hr, h), Unit(u1, v0, h), UnitDir(2), 2, +1);
                     Quad(Unit(u0, v0, -h), Unit(u0, hl, -h), Unit(u1, hr, -h), Unit(u1, v0, -h), -UnitDir(2), 2, -1);
@@ -999,7 +1011,7 @@ namespace LR2.World
                 }
 
             // tops and bottoms of solid cells next to empty ones
-            for (int j = 0; j < _nv; j++)
+            for (int j = row0; j < row1; j++)
             {
                 RowFaces(c0, c1, j, true, h);
                 if (j > 0) RowFaces(c0, c1, j, false, h);
@@ -1007,8 +1019,8 @@ namespace LR2.World
             // the sides along the length: at a hole's edge or the wall's end
             for (int i = c0; i < c1; i++)
             {
-                ColumnFaces(i, -1, h);
-                ColumnFaces(i, +1, h);
+                ColumnFaces(i, -1, h, row0, row1);
+                ColumnFaces(i, +1, h, row0, row1);
             }
 
             var m = new Mesh();
@@ -1016,8 +1028,8 @@ namespace LR2.World
             m.SetVertices(_v);
             m.SetNormals(_n);
             m.SetUVs(0, _uv);
+            m.SetTangents(_tan);
             m.SetTriangles(_t, 0);
-            if (_v.Count > 0) m.RecalculateTangents();
             m.RecalculateBounds();
             return m;
         }
@@ -1044,13 +1056,13 @@ namespace LR2.World
         private readonly List<Vector2> _ivOwn = new List<Vector2>(), _ivNext = new List<Vector2>();
 
         /// <summary>The solid stretches of column x at one of its side edges, bottom to top; its top cell reaches up to <paramref name="top"/>.</summary>
-        private void Stretches(int x, float top, List<Vector2> into)
+        private void Stretches(int x, float top, List<Vector2> into, int row0, int row1)
         {
             into.Clear();
             if (x < 0 || x >= _nu) return;
             int c = CrownOf(x);
-            int end = c >= 0 ? c : _nv;
-            int j = 0;
+            int end = c >= 0 ? Mathf.Min(c, row1) : row1;
+            int j = row0;
             while (j < end)
             {
                 if (!S(x, j)) { j++; continue; }
@@ -1058,19 +1070,19 @@ namespace LR2.World
                 while (j < end && S(x, j)) j++;
                 into.Add(new Vector2(a * _cv, j * _cv));
             }
-            if (c < 0) return;
+            if (c < row0 || c >= row1) return;
             float lo = c * _cv;
             if (into.Count > 0 && Mathf.Abs(into[into.Count - 1].y - lo) < 1e-5f) into[into.Count - 1] = new Vector2(into[into.Count - 1].x, top);
             else into.Add(new Vector2(lo, top));
         }
 
         /// <summary>The side faces of column i towards column i + side: where it is solid and the other column is not.</summary>
-        private void ColumnFaces(int i, int side, float h)
+        private void ColumnFaces(int i, int side, float h, int row0, int row1)
         {
             int edge = side < 0 ? i : i + 1;
             float u = edge * _cu, top = BoundaryTop(edge);
-            Stretches(i, top, _ivOwn);
-            Stretches(i + side, top, _ivNext);
+            Stretches(i, top, _ivOwn, row0, row1);
+            Stretches(i + side, top, _ivNext, row0, row1);
             Vector3 n = UnitDir(0) * side;
             foreach (var a in _ivOwn)
             {
@@ -1098,7 +1110,18 @@ namespace LR2.World
         {
             int b = _v.Count;
             _v.Add(p0); _v.Add(p1); _v.Add(p2); _v.Add(p3);
-            for (int k = 0; k < 4; k++) _n.Add(n);
+            Vector3 tanDir, bitanDir;
+            if (axis == 2) { tanDir = UnitDir(0) * sign; bitanDir = Vector3.up; }
+            else if (axis == 1)
+            {
+                Vector3 u0Dir = UnitDir(0);
+                tanDir = u0Dir - n * Vector3.Dot(u0Dir, n);
+                tanDir = tanDir.sqrMagnitude > 1e-8f ? tanDir.normalized : u0Dir;
+                bitanDir = UnitDir(2) * (-sign);
+            }
+            else { tanDir = UnitDir(2) * (-sign); bitanDir = Vector3.up; }
+            Vector4 tan = new Vector4(tanDir.x, tanDir.y, tanDir.z, Vector3.Dot(Vector3.Cross(n, tanDir), bitanDir) >= 0f ? 1f : -1f);
+            for (int k = 0; k < 4; k++) { _n.Add(n); _tan.Add(tan); }
             AddUv(p0, axis, sign); AddUv(p1, axis, sign); AddUv(p2, axis, sign); AddUv(p3, axis, sign);
             // Unity draws a triangle seen from the side its cross product points to
             if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), n) >= 0f)

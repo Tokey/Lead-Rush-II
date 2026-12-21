@@ -97,6 +97,7 @@ namespace LR2.World
 
         private void CollapseLate()
         {
+            if (HasPendingFall) { DrainPendingFall(FallFrameBudgetMs); return; }
             if (!_supportDue || Time.time < _nextSupport || !CollapseOn) return;
             _supportDue = false;
             _nextSupport = Time.time + 0.15f;
@@ -174,11 +175,13 @@ namespace LR2.World
             }
             if (fell > 0)
             {
+                float rebuilt = Time.realtimeSinceStartup;
+                int dirty = 0;
+                foreach (var seg in _segs) if (seg.dirty) dirty++;
                 RebuildDirty();
-                PruneStubs();
+                Debug.Log(System.FormattableString.Invariant($"[LR2] B329 wall rebuilt after the fall: {dirty} of {_segs.Length} parts, {(Time.realtimeSinceStartup - rebuilt) * 1000f:0.0} ms"));
                 // what the fall left without a hold (a tooth cut off, a bite under a column) is looked at next
-                _supportDue = true;
-                _nextSupport = Time.time + 0.12f;
+                if (!HasPendingFall) { _supportDue = true; _nextSupport = Time.time + 0.12f; }
             }
         }
 
@@ -210,12 +213,13 @@ namespace LR2.World
                 if (j > j1) j1 = j;
             }
             // the piece's mesh: the wall's own mesher over a grid that holds only these cells
+            if (_only == null || _only.Length != _solid.Length) _only = new bool[_solid.Length];
             var keep = _solid;
-            var only = new bool[keep.Length];
-            foreach (int k in cells) only[k] = true;
-            _solid = only;
-            Mesh mesh = BuildSegment(i0, i1 + 1);
+            foreach (int k in cells) _only[k] = true;
+            _solid = _only;
+            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1);
             _solid = keep;
+            foreach (int k in cells) _only[k] = false;
             foreach (int k in cells) SetEmpty(k % _nu, k / _nu);
             if (mesh.vertexCount == 0) { Destroy(mesh); return; }
             mesh.name = "B329 fallen piece of " + name;

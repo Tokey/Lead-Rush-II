@@ -2,7 +2,7 @@
 | Agent / model | Task credit (+) | Bug catches (+) | Suggestions (+) | Defect penalties (-) | Net adjusted score |
 |---|---:|---:|---:|---:|---:|
 | Claude · claude-opus-5-5 | +75.38 | +273.0 | +32.0 | -74.1 | **306.3** |
-| Gemini · gemini-4-neon-xhigh | +26.62 | +33.0 | +0.0 | -14.0 | **45.6** |
+| Gemini · gemini-4-neon-xhigh | +27.25 | +33.0 | +0.0 | -14.0 | **46.2** |
 | Copilot · gpt-5.6-luna | +24.75 | +18.0 | +0.0 | -8.0 | **34.8** |
 | Claude · claude-sonnet-5-5 | +5.00 | +18.0 | +0.0 | -0.0 | **23.0** |
 | Codex · gpt-6 | +10.50 | +12.0 | +0.0 | -1.0 | **21.5** |
