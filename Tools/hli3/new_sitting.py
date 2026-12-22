@@ -6,10 +6,12 @@ Docs/Research/HLI_v3/NEW_SITTING_PLAN_2026-12-22.md. Nothing here changes HLI v3
     py -3 Tools/hli3/new_sitting.py shift      every measure, new against old, in tolerances: MK18 only and all guns
     py -3 Tools/hli3/new_sitting.py detector   can a classifier tell this sitting from the three old ones?
     py -3 Tools/hli3/new_sitting.py open       what only this log can answer: aim line, trigger release, strafe keys, mouse counts, respawn
+    py -3 Tools/hli3/new_sitting.py only7      four things schema 7 can time: recoil answer, sight to shot, crosshair on body to shot, near misses; player and bots
     py -3 Tools/hli3/new_sitting.py guns       the player gun by gun
     py -3 Tools/hli3/new_sitting.py newref     a reference with this sitting in it, under a new name (v3.2), and the shipped benches on it
     py -3 Tools/hli3/new_sitting.py last       the held out matches, once, on the frozen references and on v3.2
 
+--bench <folder in Logs>   with only7: the same measures of a bench (schema 7)
 --standin nda4   uses an old session in place of the new one, to test this script. Its numbers mean nothing: that session is in the
                  references already.
 """
@@ -44,6 +46,7 @@ OUT = D.ROOT / "Logs" / "HLI3_sitting_1222"
 FROZEN_V3 = D.CACHE / "calibration_b8ea45c903-46b6df_f5.pkl"
 MK18 = 0.9                                         # share of the time a segment or window must hold the MK18
 STANDIN = None
+BENCH = None
 
 
 # ---------------------------------------------------------------------------------------------------- which matches
@@ -347,19 +350,91 @@ def cmd_open(a):
            "mouse reports: number, median ms between, share of one count or less": [(a_, round(b_, 2), round(c_, 3)) for a_, b_, c_ in reports],
            "death to respawn, s, the player": quant(dead_h), "death to respawn, s, bots": quant(dead_b)}
     print(json.dumps(res, indent=1))
-    only = _only_new()
-    print(only)
     keep("open", res)
 
 
-def _only_new() -> str:
-    """Measures the old logs could not give."""
-    _, c31 = frozen()
-    new = human(_each(matches(), V.extract_match))
-    fc = [c for c in F.feature_columns(new) if c not in c31["H"].columns or c31["H"][c].notna().sum() == 0]
-    if not fc:
-        return "no measure that only the new logs have"
-    return "measures only the new logs have:\n" + new[fc].describe(percentiles=[.1, .5, .9]).T[["count", "10%", "50%", "90%"]].round(3).to_string()
+def _rises(on, quiet, alive, life):
+    """Indices at which a state begins after at least `quiet` samples without it, in one life."""
+    out, last = [], -10 ** 9
+    idx = np.flatnonzero(on)
+    for i in idx:
+        if i - last > quiet and i >= quiet and alive[i - quiet:i + 1].all() and life[i - quiet] == life[i]:
+            out.append(i)
+        last = i
+    return out
+
+
+def _first_shot(i, t, fire, alive, limit):
+    """Seconds from sample i to the first sample with the trigger down, or nan when none comes or he dies."""
+    e = np.searchsorted(t, t[i] + limit)
+    for k in range(i, min(e, len(t))):
+        if not alive[k]:
+            return np.nan
+        if fire[k]:
+            return t[k] - t[i]
+    return np.nan
+
+
+def cmd_only7(a):
+    who = {}
+    for m in D.discover_bench(D.ROOT / "Logs" / BENCH, BENCH) if BENCH else matches():
+        raw = D.load_raw(m)
+        at = D.actor_table(raw).set_index("actor_id")
+        tk, rc, ev = raw["ticks"], raw["recoil"], raw["events"]
+        if "on_screen_mask" not in tk.columns:
+            continue
+        for aid, s in tk.groupby("participant_id"):
+            L = who.setdefault(at.loc[aid, "group"], {k: [] for k in ("yaw", "pitch", "seen", "seen_fired", "on", "on_fired", "miss", "miss_base")})
+            s = s.sort_values("match_time", kind="stable")
+            t = s["match_time"].to_numpy(float)
+            hz = 1.0 / float(np.median(np.diff(t)))
+            alive, fire = s["alive"].to_numpy() == 1, s["is_firing"].to_numpy() == 1
+            life = np.cumsum(np.r_[0, np.diff(alive.astype(np.int8)) != 0])
+            # 1 the answer to the kick, in the window after rounds 2 to 10 of a burst; quick turns to another target left out
+            r = rc[(rc["actor_id"] == aid) & (pd.to_numeric(rc["shot_idx"], errors="coerce").between(2, 10))]
+            if len(r):
+                v = r[["post_kick_yaw", "post_look_yaw", "post_kick_pitch", "post_pulldown_pitch"]].apply(pd.to_numeric, errors="coerce").dropna().to_numpy(float)
+                v = v[np.abs(v[:, 1]) < 3]
+                L["yaw"].append(v[:, :2])
+                L["pitch"].append(v[:, 2:])
+            # 2 somebody comes on the screen with a free line to the chest, after 0.5 s without: until the trigger goes down
+            seen = s["on_screen_mask"].to_numpy(np.int64) & s["chest_los_mask"].to_numpy(np.int64)
+            busy = np.convolve(fire, np.ones(int(0.3 * hz)), "full")[:len(fire)] > 0
+            for bit in range(16):
+                b = (seen >> bit) & 1
+                if bit + 1 != aid and b.any():
+                    for i in _rises(b == 1, int(0.5 * hz), alive, life):
+                        if not busy[i] and s["on_screen_mask"].iat[i] and (seen[max(0, i - int(0.5 * hz)):i] == 0).all():      # nobody else was there
+                            L["seen"].append(_first_shot(i, t, fire, alive, 2.0))
+            # 3 the crosshair comes onto a body, trigger up for 0.3 s: until the trigger goes down
+            for i in _rises(s["crosshair_target_id"].to_numpy() > 0, int(0.3 * hz), alive, life):
+                if not busy[i]:
+                    L["on"].append(_first_shot(i, t, fire, alive, 1.0))
+            # 4 a round passes him, the first in 2 s, nobody in view: how far he turns from 0.1 to 0.7 s after, and in the same time before
+            n = np.sort(pd.to_numeric(ev.loc[(ev["event_type"] == "NEAR_MISS") & (ev["actor_id"].astype(int) == aid), "match_time"]).to_numpy(float))
+            yaw = np.degrees(np.unwrap(np.radians(s["yaw"].to_numpy(float))))
+            vis = s["has_visible_enemy"].to_numpy() == 1
+            for x in n[np.r_[True, np.diff(n) > 2.0]] if len(n) else []:
+                i, j, k = np.searchsorted(t, [x + 0.1, x + 0.7, x - 0.6])
+                h = min(np.searchsorted(t, x), len(t) - 1)
+                if j < len(t) and k > 0 and alive[k:j].all() and not vis[k:h + 1].any():
+                    L["miss"].append(np.ptp(yaw[i:j]))
+                    L["miss_base"].append(np.ptp(yaw[k:h + 1]))
+    res = {}
+    for g, L in who.items():
+        o = {}
+        for k in ("yaw", "pitch"):
+            v = np.concatenate(L[k]) if L[k] else np.zeros((0, 2))
+            if len(v) > 50:
+                sl, ic = np.polyfit(v[:, 0], v[:, 1], 1)
+                o[f"answer to a {'sideways' if k == 'yaw' else 'upward'} kick, slope"] = [round(float(sl), 3), f"r {np.corrcoef(v.T)[0, 1]:.2f}", len(v)]
+        for k, name in (("seen", "on screen to trigger, s"), ("on", "crosshair on a body to trigger, s")):
+            v = np.array(L[k], float)
+            o[name] = {**quant(v), "of": len(v), "fired": round(float(np.isfinite(v).mean()), 3) if len(v) else None}
+        o["turn after a near miss, deg"], o["turn before it, deg"] = quant(L["miss"]), quant(L["miss_base"])
+        res[g] = o
+    print(json.dumps(res, indent=1))
+    keep("only7" + (f"_{BENCH}" if BENCH else ""), res)
 
 
 def cmd_guns(a):
@@ -483,8 +558,9 @@ def keep(name, obj):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["take", "score", "shift", "detector", "open", "guns", "newref", "last"])
+    ap.add_argument("step", choices=["take", "score", "shift", "detector", "open", "only7", "guns", "newref", "last"])
     ap.add_argument("--standin")
+    ap.add_argument("--bench")
     args = ap.parse_args()
-    STANDIN = args.standin
+    STANDIN, BENCH = args.standin, args.bench
     globals()["cmd_" + args.step](args)
