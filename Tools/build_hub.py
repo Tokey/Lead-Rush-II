@@ -459,6 +459,12 @@ def page_chunks(zones):
 
 
 # ----------------------------------------------------------------------------------------------------------- main
+def hli_rounds():
+    sys.path.insert(0, str(ROOT / "Tools/hli3"))
+    import rounds
+    return rounds.html()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--strict", action="store_true")
@@ -508,6 +514,8 @@ def main():
     zones, js_parts = [], [read(SRC / "js/00-core.js"), read(SRC / "js/10-ride.js")]
     for f in sorted((SRC / "tabs").glob("*.html")):
         raw = read(f)
+        if "<!--HLI_ROUNDS-->" in raw:      # the tables of the HLI rounds come from the stored round files
+            raw = raw.replace("<!--HLI_ROUNDS-->", hli_rounds())
         m = re.match(r'\s*<!--tab id="([a-z0-9]+)" nav="([^"]+)" title="([^"]+)" kicker="([^"]*)"-->', raw)
         if not m:
             builder.problems.append(f"{f.name}: missing <!--tab ...--> header")

@@ -1,0 +1,77 @@
+{
+ "name": "round5",
+ "time": "2026-12-22T17:16",
+ "asked": "Is it the loud guns that made the bots worse? The shipped profile and a set of repairs of the night before, each with and without the rule that a shot which is only heard does not count as an enemy who is seen.",
+ "decided": "",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "b0",
+   "what": "shipped profile",
+   "benches": [
+    "v5base1",
+    "v5b0_1",
+    "v5b0_2"
+   ],
+   "v32": [
+    77.83,
+    78.6,
+    77.9
+   ],
+   "v32_mean": 78.11,
+   "v32_sd": 0.43,
+   "v31_mean": 75.7,
+   "segments": 96.5,
+   "auc": 0.884,
+   "p_against_first": null
+  },
+  {
+   "arm": "b0h",
+   "what": "shipped profile, heard is not seen",
+   "benches": [
+    "v5b0h_1"
+   ],
+   "v32": [
+    87.0
+   ],
+   "v32_mean": 87.0,
+   "v32_sd": null,
+   "v31_mean": 84.27,
+   "segments": 96.5,
+   "auc": 0.762,
+   "p_against_first": 0.5
+  },
+  {
+   "arm": "al",
+   "what": "repairs of the night (trigger tail, sprint length, recoil, reload by fill)",
+   "benches": [
+    "v5al_1"
+   ],
+   "v32": [
+    79.9
+   ],
+   "v32_mean": 79.9,
+   "v32_sd": null,
+   "v31_mean": 76.9,
+   "segments": 95.8,
+   "auc": 0.86,
+   "p_against_first": 0.5
+  },
+  {
+   "arm": "alh",
+   "what": "repairs of the night, heard is not seen",
+   "benches": [
+    "v5alh_1"
+   ],
+   "v32": [
+    84.18
+   ],
+   "v32_mean": 84.18,
+   "v32_sd": null,
+   "v31_mean": 81.15,
+   "segments": 95.7,
+   "auc": 0.8,
+   "p_against_first": 0.5
+  }
+ ]
+}

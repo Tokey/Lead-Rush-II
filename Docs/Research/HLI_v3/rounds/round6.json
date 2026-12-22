@@ -1,0 +1,91 @@
+{
+ "name": "round6",
+ "time": "2026-12-22T17:22",
+ "asked": "Do the player's habits, set with knobs that exist already, lower the detector? All of t0 to t3 also carry four repairs of the night before.",
+ "decided": "Cut short after one turn: no arm beat b0h, and the four repairs of the night seem to cost points. One bench per arm decides nothing; the next round leaves them out and adds drifting habits.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "b0h",
+   "what": "shipped profile, heard is not seen",
+   "benches": [
+    "v5b0h_1",
+    "v5b0h_2"
+   ],
+   "v32": [
+    87.0,
+    85.29
+   ],
+   "v32_mean": 86.15,
+   "v32_sd": 1.21,
+   "v31_mean": 83.72,
+   "segments": 96.3,
+   "auc": 0.775,
+   "p_against_first": null
+  },
+  {
+   "arm": "t0",
+   "what": "b0h with the repairs of the night",
+   "benches": [
+    "v5t0_1"
+   ],
+   "v32": [
+    83.82
+   ],
+   "v32_mean": 83.82,
+   "v32_sd": null,
+   "v31_mean": 80.49,
+   "segments": 95.8,
+   "auc": 0.807,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "t1",
+   "what": "t0 with look settings",
+   "benches": [
+    "v5t1_1"
+   ],
+   "v32": [
+    84.6
+   ],
+   "v32_mean": 84.6,
+   "v32_sd": null,
+   "v31_mean": 83.43,
+   "segments": 96.3,
+   "auc": 0.8,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "t2",
+   "what": "t0 with gun and key settings",
+   "benches": [
+    "v5t2_1"
+   ],
+   "v32": [
+    83.64
+   ],
+   "v32_mean": 83.64,
+   "v32_sd": null,
+   "v31_mean": 80.28,
+   "segments": 96.0,
+   "auc": 0.812,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "t3",
+   "what": "t0 with both",
+   "benches": [
+    "v5t3_1"
+   ],
+   "v32": [
+    84.51
+   ],
+   "v32_mean": 84.51,
+   "v32_sd": null,
+   "v31_mean": 81.25,
+   "segments": 96.5,
+   "auc": 0.804,
+   "p_against_first": 0.6667
+  }
+ ]
+}

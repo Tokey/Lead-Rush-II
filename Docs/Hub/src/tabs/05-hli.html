@@ -199,10 +199,20 @@
 
 <section class="sec" id="hli-v31">
 <h2>HLI v3.1, a second score beside v3</h2>
-<p>Since 12-22 each bench also gets HLI v3.1. It keeps the gate out of the headline, repairs the detector and its control, scores 120 s segments and adds 3 measures. HLI v3 is computed and shown as before, and every figure on this page is HLI v3. On the 8 runs of one profile (the <code>v3i27</code> profile), HLI v3 had a mean of 81.00 with a standard deviation of 4.55, and HLI v3.1 a mean of 86.71 with 1.37.</p>
+<p>Since 12-22 each bench also gets HLI v3.1. It keeps the gate out of the headline, repairs the detector and its control, scores 120 s segments and adds 3 measures. HLI v3 is computed and shown as before, and every figure above is HLI v3. On the 8 runs of one profile (the <code>v3i27</code> profile), HLI v3 had a mean of 81.00 with a standard deviation of 4.55, and HLI v3.1 a mean of 86.71 with 1.37.</p>
 <div class="note"><b class="k">How to read the two</b>
 <p>The two scores use different rulers and must not be compared with each other. One run decides nothing: a profile is replaced only after 8 benches per arm run in turns, and the winner is run again. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it.</p></div>
 <p class="cap">Method: ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section "HLI v3.1". Every old bench with both numbers: ((Docs/Research/HLI_v3/V31_SCORES.md|V31_SCORES.md)).</p>
+</section>
+
+<section class="sec" id="hli-v32">
+<h2>HLI v3.2, against the newest matches</h2>
+<p>On 12-22 the player recorded 12 new matches on the current game. Four of them are held out until the last evaluation. The other eight entered the reference, and they count double. The detector compares MK18 windows only, and half of the weight of the player's side belongs to the new matches. HLI v3.2 is stricter than v3.1: the detector would read 0.509 for the player against 0.572 before. The target stays 90, which needs a detector AUC of about 0.69.</p>
+<p>The work goes in rounds. Several profiles play in turns, so that a slow hour of the PC touches all of them alike. The p value compares each profile with the first one of its round.</p>
+<!--HLI_ROUNDS-->
+<h3>Dark and light</h3>
+<p>The player reported that it was sometimes hard to see in the dark. In the eight matches 17.7 of 100 rounds hit in the dark and 22.0 in the light. The bots of the same matches hit with 15.8 and 15.9, because their eyes do not know the light. About 80 % of the player's time in these matches was dark, and the reference is thus mostly dark play.</p>
+<p class="cap">Method: ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section "HLI v3.2". All rounds: ((Docs/Research/HLI_v3/ROUNDS.md|ROUNDS.md)).</p>
 </section>
 
 <section class="sec" id="hli-limits">

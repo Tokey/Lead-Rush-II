@@ -35,6 +35,7 @@ param(
     [int]$AlphaDiff = 3,
     [int]$BravoDiff = 3,
     [int]$MapTimeoutSeconds = 420,
+    [int]$AtOnce = 1,           # maps played at the same time; only as many as still reach the frame rate cap (compare the samples/s lines)
     [int]$Width = 1720,         # 21:9 like the human recordings (3440x1440): the log's visibility cone follows the shape of the picture
     [int]$Height = 720,
     [int]$FpsCap = 145,          # bots aim once a frame, so a faster machine is another bot: the player's recordings ran at 93 to 164, middle 145
@@ -97,52 +98,70 @@ $started = Get-Date
 $i = 0
 $failed = @()
 $slow = @()   # maps whose sample rate fell below MinSampleHz (outside load on the machine; see HLI_V3_METHOD.md, v3i29-v3i31)
-foreach ($map in $Maps) {
-    $i++
-    $out = Join-Path $benchRoot ("M{0}_{1}" -f $i, $map)
-    $tel = Join-Path $telRoot ("Match{0:D2}" -f $i)
-    New-Item -ItemType Directory -Force -Path $out | Out-Null
-    New-Item -ItemType Directory -Force -Path $tel | Out-Null
-    $args = $(if ($Window) { '' } else { '-batchmode ' }) + "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
-        "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
-        "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
-        "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses -lr2Mute " +
-        "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical -lr2FpsCap $FpsCap$gunplayFlags " +
-        "-logFile `"$out\player.log`""
-    $t0 = Get-Date
-    $p = Start-Process -FilePath $Exe -ArgumentList $args -WorkingDirectory $buildDir -PassThru
-    Write-Output ("[{0:HH:mm:ss}] {1} {2}: player pid {3}" -f $t0, $Tag, $map, $p.Id)
-    if (-not $p.WaitForExit($MapTimeoutSeconds * 1000)) {
-        Write-Output "  timeout after $MapTimeoutSeconds s: stopping pid $($p.Id)"
-        Stop-Process -Id $p.Id -Force
-        $failed += $map
+$waiting = [System.Collections.Generic.Queue[string]]::new([string[]]$Maps)
+$running = @()
+while ($waiting.Count -gt 0 -or $running.Count -gt 0) {
+    while ($waiting.Count -gt 0 -and $running.Count -lt $AtOnce) {
+        $map = $waiting.Dequeue()
+        $i++
+        $out = Join-Path $benchRoot ("M{0}_{1}" -f $i, $map)
+        $tel = Join-Path $telRoot ("Match{0:D2}" -f $i)
+        New-Item -ItemType Directory -Force -Path $out | Out-Null
+        New-Item -ItemType Directory -Force -Path $tel | Out-Null
+        $args = $(if ($Window) { '' } else { '-batchmode ' }) + $(if ($AtOnce -ge 3) { '-job-worker-count 3 ' } else { '' }) + "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
+            "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
+            "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
+            "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses -lr2Mute " +
+            "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical -lr2FpsCap $FpsCap$gunplayFlags " +
+            "-logFile `"$out\player.log`""
+        $t0 = Get-Date
+        $p = Start-Process -FilePath $Exe -ArgumentList $args -WorkingDirectory $buildDir -PassThru
+        Write-Output ("[{0:HH:mm:ss}] {1} {2}: player pid {3}" -f $t0, $Tag, $map, $p.Id)
+        $null = $p.Handle        # keeps the exit code of a process that ends before it is asked
+        $running += [pscustomobject]@{ map = $map; out = $out; tel = $tel; t0 = $t0; p = $p }
     }
-    Start-Sleep -Seconds 2
-    # only what this run wrote: a tag run again must not be judged by the files of the earlier run
-    $meta = Get-ChildItem -Path $tel -Recurse -Filter 'Meta_*.json' -ErrorAction SilentlyContinue |
-        Where-Object { $_.LastWriteTime -ge $t0 } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    $exc = (Select-String -Path "$out\player.log" -Pattern 'Exception' -SimpleMatch -ErrorAction SilentlyContinue | Measure-Object).Count
-    if (-not $meta) { $failed += $map; Write-Output "  no telemetry for $map" }
-    else {
-        $m = Get-Content -LiteralPath $meta.FullName -Raw | ConvertFrom-Json
-        if ([int]$m.schemaVersion -ne $SchemaVersion) {
-            throw "$map was recorded in telemetry schema $($m.schemaVersion), not $SchemaVersion. Rebuild the bench copy of the player (or pass -SchemaVersion)."
+    Start-Sleep -Milliseconds 500
+    $done = @()
+    foreach ($r in $running) {
+        if ($r.p.HasExited) { $done += $r; continue }
+        if (((Get-Date) - $r.t0).TotalSeconds -gt $MapTimeoutSeconds) {
+            Write-Output "  $($r.map): timeout after $MapTimeoutSeconds s: stopping pid $($r.p.Id)"
+            Stop-Process -Id $r.p.Id -Force
+            $failed += $r.map
+            $done += $r
         }
-        # 12-21: the menu's saved lobby once replaced the bench's bots and added an idle player; such a bench measures nothing
-        $bots = @($m.rules.skirmishBots)
-        if (-not $m.rules.spectating -or $bots.Count -ne ($AlphaCount + $BravoCount)) {
-            throw "$map was played by $($bots.Count) bots (spectating=$($m.rules.spectating)), not by the $($AlphaCount + $BravoCount) bots of this bench."
-        }
-        # an older copy of the player passes over a flag it does not know without a word: its bots see by other rules than in a person's match
-        if (-not $LegacyGunplay -and $m.gunplayFlags.switches.'BotPerception.LiveSenses' -ne $true) {
-            throw "$map was played by a copy of the player that does not know -lr2LiveSenses. Make a new bench copy from the present build."
-        }
-        if ($m.completed -eq $false) { $failed += $map; Write-Output "  $map was saved unfinished ($($m.endReason)); the evaluator leaves it out" }
-        Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,
-            $m.durationSeconds, $m.measuredSampleHz, $m.counts.ticks, $exc, ((Get-Date) - $t0).TotalMinutes)
-        if ($m.measuredSampleHz -lt $MinSampleHz) {
-            $slow += ("{0} {1:N1} Hz" -f $map, $m.measuredSampleHz)
-            Write-Output ("  FRAME RATE WARNING: {0} sampled at {1:N1} Hz (below {2}); frame-rate-sensitive terms are not comparable" -f $map, $m.measuredSampleHz, $MinSampleHz)
+    }
+    if ($done.Count -eq 0) { continue }
+    $running = @($running | Where-Object { $done -notcontains $_ })
+    Start-Sleep -Seconds 1
+    foreach ($r in $done) {
+        $map = $r.map; $out = $r.out; $tel = $r.tel; $t0 = $r.t0
+        # only what this run wrote: a tag run again must not be judged by the files of the earlier run
+        $meta = Get-ChildItem -Path $tel -Recurse -Filter 'Meta_*.json' -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -ge $t0 } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $exc = (Select-String -Path "$out\player.log" -Pattern 'Exception' -SimpleMatch -ErrorAction SilentlyContinue | Measure-Object).Count
+        if (-not $meta) { $failed += $map; Write-Output "  no telemetry for $map" }
+        else {
+            $m = Get-Content -LiteralPath $meta.FullName -Raw | ConvertFrom-Json
+            if ([int]$m.schemaVersion -ne $SchemaVersion) {
+                throw "$map was recorded in telemetry schema $($m.schemaVersion), not $SchemaVersion. Rebuild the bench copy of the player (or pass -SchemaVersion)."
+            }
+            # 12-21: the menu's saved lobby once replaced the bench's bots and added an idle player; such a bench measures nothing
+            $bots = @($m.rules.skirmishBots)
+            if (-not $m.rules.spectating -or $bots.Count -ne ($AlphaCount + $BravoCount)) {
+                throw "$map was played by $($bots.Count) bots (spectating=$($m.rules.spectating)), not by the $($AlphaCount + $BravoCount) bots of this bench."
+            }
+            # an older copy of the player passes over a flag it does not know without a word: its bots see by other rules than in a person's match
+            if (-not $LegacyGunplay -and $m.gunplayFlags.switches.'BotPerception.LiveSenses' -ne $true) {
+                throw "$map was played by a copy of the player that does not know -lr2LiveSenses. Make a new bench copy from the present build."
+            }
+            if ($m.completed -eq $false) { $failed += $map; Write-Output "  $map was saved unfinished ($($m.endReason)); the evaluator leaves it out" }
+            Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,
+                $m.durationSeconds, $m.measuredSampleHz, $m.counts.ticks, $exc, ((Get-Date) - $t0).TotalMinutes)
+            if ($m.measuredSampleHz -lt $MinSampleHz) {
+                $slow += ("{0} {1:N1} Hz" -f $map, $m.measuredSampleHz)
+                Write-Output ("  FRAME RATE WARNING: {0} sampled at {1:N1} Hz (below {2}); frame-rate-sensitive terms are not comparable" -f $map, $m.measuredSampleHz, $MinSampleHz)
+            }
         }
     }
 }

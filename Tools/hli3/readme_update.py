@@ -17,8 +17,12 @@ md+="| Run | Time | TOKEY FIT HLI v3 | 80 % interval | Segment mean | Detector A
 md+="".join(f"| {r[0]} | {r[1]} | **{r[2]}** | {r[3]} | {r[4]} | {r[5]} | {r[6]} |\n" for r in rows)
 open(p,"w",encoding="utf-8",newline="").write(md)
 p="README.md"; s=open(p,encoding="utf-8",newline="").read()
-blk=(f"<!-- HLI3:BEGIN -->\n**Human-likeness (HLI v3, updated every iteration):** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best single run is **{best[2]}** (`{best[0]}`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. "
-     f"A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3 and v3.1 use different rulers and must not be compared with each other. "
+import os, sys
+sys.path.insert(0, os.path.join("Tools","hli3"))
+import rounds
+blk=(f"<!-- HLI3:BEGIN -->\n**Human-likeness (HLI v3.2, against the newest matches of the player, updated every iteration):** {rounds.sentence()}The target is 90, and one bench decides nothing. All rounds: **[ROUNDS.md](Docs/Research/HLI_v3/ROUNDS.md)**.\n\n"
+     f"On the older ruler, HLI v3, the last run of the series that ended on 12-14, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best single run is **{best[2]}** (`{best[0]}`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. "
+     f"A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3, v3.1 and v3.2 use different rulers and must not be compared with each other. "
      f"One run decides nothing: a profile is replaced only after 8 benches per arm run in turns. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. "
      f"See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated]({H})** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).\n<!-- HLI3:END -->\n\n")
 a=s.index("<!-- HLI3:BEGIN -->"); b=s.index("<!-- HLI3:END -->")+len("<!-- HLI3:END -->\n\n"); s=s[:a]+blk+s[b:]

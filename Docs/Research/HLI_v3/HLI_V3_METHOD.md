@@ -1589,6 +1589,41 @@ One definition is wanted for both sides: the angle from the line the next round 
 - **The `E_tremor` trips are not mostly sampling** (contrary to the section of v3i35). On the v3 reference 16.1 % of 726 bot segments trip against 1 of 80 player segments (on v3.1: 13.5 % against 2 of 70), at every frame rate. The bot's median tremor is right and its spread between segments is 2.5 times the player's, in both directions. A small sampling part exists. The cause is open.
 - **90 is a target of the formula**, not a measured point where a person cannot tell.
 
+## HLI v3.2 (12-22)
+
+Written by `claude-opus-5-6`. Code: [`Tools/hli3/v32.py`](../../../Tools/hli3/v32.py). HLI v3 and v3.1 stay as they are; every bench prints all three.
+
+On 2026-12-22 the player recorded a new sitting of 12 matches on the current game (log version 7, several guns). Four of them, chosen by a rule before the first log existed, are held out: they are neither read nor scored until the last evaluation. The other eight entered the reference. The player asked that the newest matches weigh more. The game has also changed since the older sittings, so the newest play is the fairest comparison for a bot of today.
+
+| Choice | Value | Reason |
+|---|---|---|
+| Reference of the measures | 37 old matches with weight 1, the 8 of the new sitting with weight 2 | The newest play counts double. |
+| Detector windows | MK18 only, on both sides | The bots carry the MK18 only. The player used an FAL, an AK12 and an AK74N as well, and a classifier would find the gun and not the player. |
+| Detector weights | on every map half of the weight of the player's side belongs to the newest sitting, half to all older ones | So the number of windows of a sitting does not decide its say. The new sitting has 0 windows with the MK18 on Deadsector, 19 on Foundry, 35 on Saltworks and 10 on TestRange. |
+| Control | one sitting of the player against the others, with the same weights | 3hjH 0.538, 2aiA 0.539, nda4 0.482, new sitting 0.477; mean 0.509. |
+| Bench | four maps at the same time, frame rate limited to 100 | The new sitting was logged at 97 to 107 samples a second (Saltworks 78 to 80), so bots and player now have nearly the same time step. |
+
+Everything else is v3.1.
+
+**v3.2 is the stricter ruler.** In v3.1 the player against himself reads an AUC of 0.572, in v3.2 0.509, because the sitting with the old gunplay no longer decides the mean. The same bot therefore gets a lower detector factor. With a segment mean of 96, a score of 90 needs a detector AUC of 0.69 or less.
+
+### Dark and light
+
+The player reported that it was sometimes hard to see in the dark. The match log holds the darkness once a second, so this can be measured ([`Tools/hli3/dark_light.py`](../../../Tools/hli3/dark_light.py), the eight matches that are not held out).
+
+| | Light | Dark | Dark / light, 90 % interval |
+|---|---|---|---|
+| Player, hits per 100 rounds | 22.0 | 17.7 | 0.79 (0.69 to 0.90) |
+| Bots of the same matches, hits per 100 rounds | 15.9 | 15.8 | 1.00 (0.91 to 1.14) |
+
+The bots are the control: nothing in their eyes or their aim knows the light, and they show no change, so the time in the match and the map are not the likely cause. The time from the first sight of an enemy to the first shot does not differ measurably (30 sightings in the light, 126 in the dark), nor do kills and deaths per minute.
+
+What this means for the index:
+
+- About 80 % of the player's time alive in the new sitting was dark, so the newest half of the reference is mostly dark play.
+- The bot benches run in bright light. For the bots this changes nothing today. As soon as a bot has a light term, its bench has to say in which light it was played.
+- The light is not a term of the index. Eight matches with 30 seconds of light each are too few for a reference of their own.
+
 ## How much play does a playstyle profile need?
 
 Future players record their own playstyle profile ("it needs to get enough data too"). The learning curve on the earlier 25-match `f1` calibration (`calibration_*_f1.pkl`) builds the reference and its calibration from k random matches, scores the rest on segment scores only (without the detector term), and repeats this 5 times ([sufficiency.json](sufficiency.json), `Tools/hli3/sufficiency.py`).

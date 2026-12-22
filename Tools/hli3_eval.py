@@ -307,6 +307,12 @@ def cmd_bench(a):
             print(f"  {LABEL.get(g, g):10s} {v31.line(r31)}")
             if g in res:
                 res[g]["v31"] = r31
+        from hli3 import v32
+        if v32.FILE.exists():      # v3.1 with the player's sitting of 12-22, which counts double
+            for g, r32 in v32.bench_scores(ms).items():
+                print(f"  {LABEL.get(g, g):10s} {v32.line(r32)}")
+                if g in res:
+                    res[g]["v32"] = r32
         (HLI_DIR / (f"{a.tag}_hli3_{F.FEATURE_VERSION}.json" if a.rescore else f"{a.tag}_hli3.json")).write_text(
             json.dumps(entry, indent=1), encoding="utf-8")
         out = DOC_DIR / "iterations" / (f"rescore_{F.FEATURE_VERSION}" if a.rescore else "") / f"{a.tag}.json"
@@ -468,23 +474,31 @@ def v31_value(tag: str):
     return r["v31"]["hli31"] if r and r["v31"] else float("nan")
 
 
+def v32_value(tag: str):
+    """HLI v3.2 of a bench, from its own record."""
+    f = DOC_DIR / "iterations" / f"{tag}.json"
+    r = json.loads(f.read_text(encoding="utf-8")).get("groups", {}).get("HumanFitted", {}).get("v32") if f.exists() else None
+    return r["hli32"] if r else float("nan")
+
+
 def cmd_compare(a):
     from hli3 import decide
+    value, name31 = (v32_value, "v3.2") if a.v32 else (v31_value, "v3.1")
     tags = [t for name in ("a", "b", "a2", "b2") for t in getattr(a, name).split(",") if t]
     twice = sorted({t for t in tags if tags.count(t) > 1})
     if twice:     # a bench counts once; the confirmation needs new runs
         raise SystemExit(f"tags listed more than once: {', '.join(twice)}")
-    missing = [t for t in tags if not np.isfinite(v31_value(t))]
+    missing = [t for t in tags if not np.isfinite(value(t))]
     if missing:
-        raise SystemExit(f"no HLI v3.1 for: {', '.join(missing)}")
-    cals = sorted({v31_calibration(t) for t in tags})
+        raise SystemExit(f"no HLI {name31} for: {', '.join(missing)}")
+    cals = [] if a.v32 else sorted({v31_calibration(t) for t in tags})
     if len(cals) > 1:
         raise SystemExit(f"the benches were scored on different v3.1 calibrations: {', '.join(cals)}")
-    arm = lambda tags: [v31_value(t) for t in tags.split(",") if t]
+    arm = lambda tags: [value(t) for t in tags.split(",") if t]
     for name in ("a", "b", "a2", "b2"):
         v = [x for x in arm(getattr(a, name)) if np.isfinite(x)]
         if v:
-            print(f"  {name:3s} n={len(v):2d} HLI v3.1 mean {np.mean(v):.2f} SD {np.std(v, ddof=1) if len(v) > 1 else 0:.2f}")
+            print(f"  {name:3s} n={len(v):2d} HLI {name31} mean {np.mean(v):.2f} SD {np.std(v, ddof=1) if len(v) > 1 else 0:.2f}")
     print(decide.decide(arm(a.a), arm(a.b), arm(a.a2), arm(a.b2)))
 
 
@@ -506,6 +520,7 @@ def main():
     k.add_argument("--b", required=True, help="bench tags of the new profile")
     k.add_argument("--a2", default="", help="confirmation runs of the present profile")
     k.add_argument("--b2", default="", help="confirmation runs of the new profile")
+    k.add_argument("--v32", action="store_true", help="compare HLI v3.2 instead of v3.1")
     a = ap.parse_args()
     {"compare": cmd_compare, "calibrate": cmd_calibrate, "bench": cmd_bench, "sessions": cmd_sessions, "history": cmd_history}[a.cmd](a)
 
