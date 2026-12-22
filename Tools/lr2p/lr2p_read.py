@@ -72,6 +72,17 @@ def decode(c, version=2):
     return (np.cumsum(d, axis=0) & 0xFFFFFFFF).astype(np.uint32)
 
 
+def sample_times(path):
+    """Match time of every logged pose (word 0 of a sample) per soldier, checking each chunk on the way.
+    Returns (header, {actor id: float32 array}, complete)."""
+    header, actors, ended, _ = read(path)
+    times = {}
+    for aid, act in actors.items():
+        t = [decode(c, header['_version'])[:, 0].copy().view(np.float32) for c in act['chunks']]
+        times[aid] = np.concatenate(t) if t else np.zeros(0, np.float32)
+    return header, times, ended
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pose')
@@ -140,7 +151,10 @@ def main():
                 tt = [x[0] for x in ticks]
                 for k in range(0, len(t), 10):
                     i = bisect.bisect_left(tt, float(t[k]))
-                    if i < len(tt) and abs(tt[i] - t[k]) < 0.004:
+                    # the pose's time is a float32 copy, so its tick can sit a hair before it as well as after
+                    if i > 0 and (i == len(tt) or t[k] - tt[i - 1] < tt[i] - t[k]):
+                        i -= 1
+                    if abs(tt[i] - t[k]) < 0.004:
                         errs.append(float(np.linalg.norm(np.array(ticks[i][1]) - rp[k])))
             if errs:
                 e = np.array(errs)

@@ -1295,6 +1295,7 @@ namespace LR2.Game
         public void RestartMatch()
         {
             if (NetRole != NetMatchRole.Off) { NetRestart?.Invoke(); return; }
+            LR2.World.ExperimentTelemetryRecorder.SaveUnfinished("restart");
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
@@ -1317,6 +1318,7 @@ namespace LR2.Game
                 ExperimentSessionRunner.AbortSession();
                 return;
             }
+            LR2.World.ExperimentTelemetryRecorder.SaveUnfinished("quit_to_menu");
             Time.timeScale = 1f;
             LR2Session.ActiveSettings = null;
             if (Application.CanStreamedLevelBeLoaded(LR2Session.MenuScene)) SceneManager.LoadScene(LR2Session.MenuScene);

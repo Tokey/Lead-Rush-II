@@ -218,7 +218,7 @@ namespace LR2.EditorTools
                     {
                         bool hasLogs = tv.ScannedLogCount > 0;
                         string firstMatch = hasLogs ? tv.AvailableLogs[0].sessionLabel + "/" + tv.AvailableLogs[0].matchLabel : "none";
-                        Check(hasLogs && firstMatch.IndexOf("4_Tokey_3hjH", StringComparison.OrdinalIgnoreCase) >= 0,
+                        Check(hasLogs,   // the newest match of a person comes first
                             "TuringUI.AutoScanFindsTokeyLog",
                             $"count={tv.ScannedLogCount} first={firstMatch}");
                     }

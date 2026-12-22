@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -80,6 +81,7 @@ namespace LR2.Characters
             _inspect = new InputAction("Inspect", InputActionType.Button, "<Keyboard>/i");
             _inspect.AddBinding("<Gamepad>/dpad/right");
 
+            ActionSet++;
             ApplyBindingsFromRegistry();
             LR2Bindings.Changed -= ApplyBindingsFromRegistry;
             LR2Bindings.Changed += ApplyBindingsFromRegistry;
@@ -211,9 +213,48 @@ namespace LR2.Characters
         private static float LookSensitivity(SoldierController soldier) =>
             LR2Settings.MouseSensitivity * (soldier.IsAiming ? LR2Settings.AdsSensitivityMultiplier * soldier.ScopeSensitivity : 1f);
 
+        // ------------------------------------------------------------------ for the match log (read only, the game uses none of this)
+        private int _logFrame = -1;      // the frame GetInput last filled the three values below
+        private Vector2 _logCounts;
+        private float _logDegPerCount, _logScroll;
+
+        // The soldier does not ask for input while he is dead, so on such a frame the device is read here instead: what the
+        // hand did must be in the log even when the game throws it away.
+        /// <summary>Mouse counts of this frame before any sensitivity, in the device's own sign. Also filled with the order wheel
+        /// open, while dead, paused or with a free cursor.</summary>
+        public Vector2 LastMouseCounts => _logFrame == Time.frameCount ? _logCounts : ReadCounts();
+        /// <summary>Degrees one mouse count turned the view this frame; 0 when the view did not take the mouse.</summary>
+        public float LastDegPerCount => _logFrame == Time.frameCount ? _logDegPerCount : 0f;
+        /// <summary>Scroll wheel of this frame, as the device reports it.</summary>
+        public float LastScroll => _logFrame == Time.frameCount ? _logScroll : ReadScroll();
+        /// <summary>Degrees per mouse count at sensitivity 1 (the prefab's number).</summary>
+        public float DegreesPerCountBase => degreesPerCount;
+        // the prefab's own switches count too, not only the player's settings
+        public bool EffectiveToggleAim => toggleAim || LR2Settings.ToggleAim;
+        public bool EffectiveToggleSprint => toggleSprint || LR2Settings.ToggleSprint;
+        public bool EffectiveAutoSprint => autoSprint || LR2Settings.AutoSprint;
+
+        /// <summary>Counts up when the actions are made anew, so that who listens to them can listen to the new ones.</summary>
+        public int ActionSet { get; private set; }
+
+        /// <summary>Every input action of this player with its name, for the key log and the bindings in the match's Meta file.</summary>
+        public IEnumerable<(string action, InputAction input)> NamedActions()
+        {
+            foreach (var a in All())
+                if (a != null) yield return (a.name, a);
+        }
+
+        private Vector2 ReadCounts() => _look != null && _look.enabled ? _look.ReadValue<Vector2>() : Vector2.zero;
+        private float ReadScroll() => _scroll != null && _scroll.enabled ? _scroll.ReadValue<float>() : 0f;
+
         public void GetInput(SoldierController soldier, ref SoldierInput input)
         {
             LastStickLook = Vector2.zero;
+            // before the early returns: the log wants the mouse also on frames whose input is thrown away
+            _logFrame = Time.frameCount;
+            _logCounts = ReadCounts();
+            _logScroll = ReadScroll();
+            _logDegPerCount = 0f;
             if (soldier == null || soldier.IsDead)
             {
                 _aimToggled = false;
@@ -221,7 +262,7 @@ namespace LR2.Characters
                 input.ClearAll();
                 return;
             }
-            bool gameplayFocused = (Cursor.lockState == CursorLockMode.Locked || LR2.World.LR2PresenterProbe.Driving) && Time.timeScale > 0f;
+            bool gameplayFocused = (Cursor.lockState == CursorLockMode.Locked || LR2.World.LR2PresenterProbe.Driving || LR2.World.LR2InputProbe.Driving) && Time.timeScale > 0f;
             if (!gameplayFocused)
             {
                 _aimToggled = false;
@@ -234,6 +275,8 @@ namespace LR2.Characters
 
             float sens = LookSensitivity(soldier);
             Vector2 counts = LR2FramePresenter.TestLook(out Vector2 test) ? test : _look.ReadValue<Vector2>();
+            _logCounts = counts;
+            _logDegPerCount = LR2.UI.OrderWheel.IsOpen ? 0f : degreesPerCount * sens;   // with the wheel open the view stands
             Vector2 mouse = counts * (degreesPerCount * sens);
             Vector2 stick = _lookStick.ReadValue<Vector2>();
             if (stick.magnitude < stickDeadzone) stick = Vector2.zero;

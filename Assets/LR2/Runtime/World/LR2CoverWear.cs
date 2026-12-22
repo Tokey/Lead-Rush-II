@@ -114,6 +114,7 @@ namespace LR2.World
                 if (cw == null) { mr.sharedMaterials = mats; plain++; continue; }
                 int gone = cw.Weather(seed, roofed);
                 cw.UseMaterials(mats);
+                cw.ForgetGone();   // old damage of the map, not of this match
                 cw.RebuildAll();
                 cells += gone;
                 walls++;

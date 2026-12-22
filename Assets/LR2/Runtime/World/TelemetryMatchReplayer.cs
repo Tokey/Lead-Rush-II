@@ -619,13 +619,23 @@ namespace LR2.World
             if (mm == null) return;
             FocalCombatant = null;
 
-            foreach (var actor in _actorList)
+            // Blind: the watched soldier comes first and is Subject_1, whoever he is, as in the live trials. By their numbers in the
+            // log the person was always 1, and the kill feed, the score line and the chat said so.
+            var order = new List<ActorMeta>(_actorList);
+            bool blind = !_spec.isPractice && !_spec.fullMatchViewer && !_spec.sideBySide;
+            if (blind)
+            {
+                int first = order.FindIndex(a => a.id == FocalActorId);
+                if (first > 0) { var watched = order[first]; order.RemoveAt(first); order.Insert(0, watched); }
+            }
+            int subject = 0;
+            foreach (var actor in order)
             {
                 if (actor.frames.Count == 0) continue;
                 var f0 = actor.frames[0];
                 string disp = _spec.isPractice
                     ? (actor.isHuman ? actor.name + " [HUMAN]" : actor.name)
-                    : $"Subject_{actor.id}";
+                    : $"Subject_{(blind ? ++subject : actor.id)}";
                 var c = mm.SpawnReplayParticipant(disp, actor.team, f0.pos, f0.yaw, actor.weaponIdx, actor.scopeIdx);
                 if (c == null) continue;
                 var sc = c.GetComponent<SoldierController>();
@@ -642,15 +652,21 @@ namespace LR2.World
                 actor.input = input;
                 actor.spawnedAlive = true;
                 actor.lastAppliedScope = actor.scopeIdx;
-                if (actor.id == FocalActorId || (FocalCombatant == null && actor.isHuman))
-                {
-                    FocalCombatant = c;
-                    FocalActorId = actor.id;
-                }
+                // Only the soldier the trial names. (Until 12-22 a person in the recording, always the first row, took the place
+                // of the recorded bot that was asked for: such a blind trial showed the person.)
+                if (actor.id == FocalActorId) FocalCombatant = c;
             }
 
-            if (FocalCombatant == null && _actorList.Count > 0)
-                FocalCombatant = _actorList[0].combatant;
+            if (FocalCombatant == null)
+            {
+                var other = _actorList.Find(a => a.isHuman && a.combatant != null) ?? _actorList.Find(a => a.combatant != null);
+                if (other != null)
+                {
+                    Debug.LogWarning($"[LR2 Replay] Participant {FocalActorId} is not in this recording; {(other.isHuman ? "the person" : "participant " + other.id)} is watched");
+                    FocalCombatant = other.combatant;
+                    FocalActorId = other.id;
+                }
+            }
 
             // B212: a match recorded with the pose log replays exactly what was drawn: the driver writes every soldier's
             // recorded transforms last in the frame, over this re-simulation (kept for timing, sounds and old logs)

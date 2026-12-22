@@ -35,7 +35,8 @@ from hli3 import score as S  # noqa: E402
 
 HLI_DIR = D.ROOT / "Logs" / "LR2_HLI_SelfImprove"
 HISTORY = HLI_DIR / "hli3_history.json"
-HUMAN_SOURCES = ("2aiA", "3hjH", "Rq4f", "nda4")
+# new1221 = every finished schema 7 recording from 12-21 on, found by itself (data.new_human_matches prints what it took)
+HUMAN_SOURCES = ("2aiA", "3hjH", "Rq4f", "nda4", "new1221")
 BOT_GROUPS = ("HumanFitted", "HumanLike", "LlmEnhanced", "DumbRobotic")
 LABEL = {"HumanFitted": "TOKEY FIT", "HumanLike": "HumanLike", "LlmEnhanced": "LLM", "DumbRobotic": "Dumb", "Human": "Human"}
 
@@ -77,7 +78,8 @@ def get_calibration(force=False, verbose=True):
     hm, df = human_table()
     fc = F.feature_columns(df)
     H = df[df["group"] == "Human"].copy()
-    key = _hash(H) + "_" + F.FEATURE_VERSION
+    files = hashlib.sha1("|".join(sorted(m.tag for m in hm)).encode()).hexdigest()[:6]   # changed logs, new key
+    key = f"{_hash(H)}-{files}_{F.FEATURE_VERSION}"
     p = D.CACHE / f"calibration_{key}.pkl"
     if p.exists() and not force:
         return pickle.load(open(p, "rb"))
@@ -273,6 +275,11 @@ def cmd_bench(a):
     hz = [m.meta.get("measuredSampleHz") for m in ms]
     print(f"HLI v3 bench {a.tag}: {len(ms)} maps, {len(df)} segments, sample rate {np.round(hz, 1).tolist()} Hz, "
           f"human recall {recall_summary(cal['loo1'])['mean']:.1f}")
+    schemas, gates = sorted({m.schema for m in ms}), sorted({m.gate for m in ms})
+    print(f"  telemetry schema {schemas}, visibility {gates}")
+    if "live_fov" in gates:
+        print("  ! schema 6 maps: visibility used the live camera field of view, so the in-view features do not compare "
+              "with the player's and the score is not comparable with other runs. Record the bench again.")
     res = {}
     for g in BOT_GROUPS:
         G = df[df["group"] == g]
@@ -282,7 +289,7 @@ def cmd_bench(a):
         print_group(g, res[g], show_tells=(g == "HumanFitted"))
     entry = {"tag": a.tag, "time": dt.datetime.now().isoformat(timespec="seconds"), "note": a.note, "tel": str(a.tel),
              "hz": hz, "maps": [m.scene for m in ms], "feature_version": F.FEATURE_VERSION, "calibration": cal["key"],
-             "groups": res}
+             "schema": schemas, "fov_gate": gates, "groups": res}
     if a.rescore:   # an older run scored again with the current features: kept apart from the run's own record
         entry["rescored_from"] = a.tag
         (HLI_DIR / f"{a.tag}_hli3_{F.FEATURE_VERSION}.json").write_text(json.dumps(entry, indent=1), encoding="utf-8")

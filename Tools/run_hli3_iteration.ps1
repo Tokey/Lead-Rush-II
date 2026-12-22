@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  One HLI v3 iteration: a visible 4-map FFA bot benchmark in the PLAYER build (full frame rate, like the human sessions),
+  One HLI v3 iteration: a 4-map FFA bot benchmark in the PLAYER build (full frame rate, like the human sessions),
   then the HLI v3 evaluator against the human reference (5_Tokey_2aiA first, 4_Tokey_3hjH, 4_Tokey_Rq4f).
 
 .DESCRIPTION
@@ -12,8 +12,11 @@
   Per map: "Lead Rush II.exe" -lr2AimBench ... -lr2QuitOnDone (MediaDirector.ConfigureBenchSkirmish + BenchRun).
   FFA, 2 HumanLike (Alpha) + 3 HumanFitted = TOKEY FIT (Bravo), difficulty 3, 120 s per map.
 
+  The bench plays the way the human recordings are played: the live gunplay flags are on (-LegacyGunplay turns them
+  off), the picture is 21:9 (1720x720) as in the human recordings, and each map must come out in the same telemetry schema as the recordings.
+
   Outputs
-    Logs\LR2_HLI3_Tel_<Tag>\Match0<i>\      telemetry (schema 5)
+    Logs\LR2_HLI3_Tel_<Tag>\Match0<i>\      telemetry (schema 7)
     Logs\LR2_HLI3_Bench_<Tag>\M<i>_<map>\   player.log + bench captures
     Logs\LR2_HLI_SelfImprove\<Tag>_profile.json, <Tag>_code\*.cs     exact profile + bot code of this iteration
     Logs\LR2_HLI_SelfImprove\<Tag>_hli3.json / .md                   evaluator output (also appended to hli3_history.json)
@@ -32,17 +35,25 @@ param(
     [int]$AlphaDiff = 3,
     [int]$BravoDiff = 3,
     [int]$MapTimeoutSeconds = 420,
-    [int]$Width = 1720,
+    [int]$Width = 1720,         # 21:9 like the human recordings (3440x1440): the log's visibility cone follows the shape of the picture
     [int]$Height = 720,
     [double]$MinSampleHz = 75,   # normal runs sample 82-153 Hz per map (v3i17-v3i28); below this a run was slowed by other load
     [string]$Exe = 'H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_HLI_Bench\Lead Rush II.exe',
     [string]$ProfileJson = '',
     [string]$Note = '',
-    [switch]$GunplayV2,
+    [int]$SchemaVersion = 7,     # the schema the human recordings are in; a bench build that writes another one is stale
+    [switch]$GunplayV2,          # accepted so old command lines still run: the live gunplay is on by default now
+    [switch]$LegacyGunplay,      # bench without the live gunplay flags
+    [switch]$Window,             # open a game window; the default runs without one (same sampling, nothing on the desktop)
     [switch]$SkipEval
 )
 
 $ErrorActionPreference = 'Stop'
+if ($GunplayV2 -and $LegacyGunplay) { throw 'Give -GunplayV2 or -LegacyGunplay, not both.' }
+$gunplayFlags = if ($LegacyGunplay) { '' } else {
+    ' -lr2RecoilV2 -lr2BodyMotion -lr2Organic -lr2BulletDrop -lr2ShotSeen -lr2Riser -lr2BareMuzzle -lr2Railing -lr2Shelters' +
+    ' -lr2Breach -lr2Collapse -lr2GrenadeProps -lr2BreakV2 -lr2ScopeView -lr2HandShift'   # everything a person's match has
+}
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 if (-not (Test-Path -LiteralPath $Exe)) { throw "Bench build not found: $Exe" }
@@ -70,11 +81,14 @@ $codeDir = Join-Path $hliDir "${Tag}_code"
 New-Item -ItemType Directory -Force -Path $codeDir | Out-Null
 foreach ($f in @('Assets\LR2\Runtime\AI\BotController.cs', 'Assets\LR2\Runtime\AI\TacticalBotBrain.cs',
                  'Assets\LR2\Runtime\AI\HumanBehaviorProfile.cs', 'Assets\LR2\Runtime\AI\BotPerception.cs',
-                 'Assets\LR2\Runtime\AI\AdaptiveDifficultyTracker.cs', 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.cs')) {
+                 'Assets\LR2\Runtime\AI\AdaptiveDifficultyTracker.cs', 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.cs',
+                 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.Input.cs',
+                 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.Save.cs',
+                 'Assets\LR2\Runtime\World\TelemetryStore.cs', 'Assets\LR2\Runtime\World\TelemetryMeta.cs')) {
     Copy-Item -LiteralPath (Join-Path $root $f) -Destination $codeDir -Force
 }
 $exeInfo = Get-Item -LiteralPath $Exe
-"exe=$Exe`nexeWritten=$($exeInfo.LastWriteTime.ToString('s'))`ndataWritten=$((Get-Item (Join-Path $buildDir 'Lead Rush II_Data')).LastWriteTime.ToString('s'))`ngitHead=$(git rev-parse --short HEAD)`nnote=$Note" |
+"exe=$Exe`nexeWritten=$($exeInfo.LastWriteTime.ToString('s'))`ndataWritten=$((Get-Item (Join-Path $buildDir 'Lead Rush II_Data')).LastWriteTime.ToString('s'))`ngitHead=$(git rev-parse --short HEAD)`nwindow=${Width}x$Height`ngunplayFlags=$gunplayFlags`nnote=$Note" |
     Set-Content -LiteralPath (Join-Path $hliDir "${Tag}_build.txt") -Encoding UTF8
 
 $started = Get-Date
@@ -87,10 +101,7 @@ foreach ($map in $Maps) {
     $tel = Join-Path $telRoot ("Match{0:D2}" -f $i)
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     New-Item -ItemType Directory -Force -Path $tel | Out-Null
-    $gunplayFlags = if ($GunplayV2) {
-        ' -lr2RecoilV2 -lr2BodyMotion -lr2Organic -lr2BulletDrop -lr2ShotSeen -lr2Riser -lr2BareMuzzle -lr2Railing -lr2Shelters'
-    } else { '' }
-    $args = "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
+    $args = $(if ($Window) { '' } else { '-batchmode ' }) + "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
         "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
         "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
         "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses -lr2Mute " +
@@ -105,11 +116,22 @@ foreach ($map in $Maps) {
         $failed += $map
     }
     Start-Sleep -Seconds 2
-    $meta = Get-ChildItem -Path $tel -Recurse -Filter 'Meta_*.json' -ErrorAction SilentlyContinue | Select-Object -First 1
+    # only what this run wrote: a tag run again must not be judged by the files of the earlier run
+    $meta = Get-ChildItem -Path $tel -Recurse -Filter 'Meta_*.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $t0 } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $exc = (Select-String -Path "$out\player.log" -Pattern 'Exception' -SimpleMatch -ErrorAction SilentlyContinue | Measure-Object).Count
     if (-not $meta) { $failed += $map; Write-Output "  no telemetry for $map" }
     else {
         $m = Get-Content -LiteralPath $meta.FullName -Raw | ConvertFrom-Json
+        if ([int]$m.schemaVersion -ne $SchemaVersion) {
+            throw "$map was recorded in telemetry schema $($m.schemaVersion), not $SchemaVersion. Rebuild the bench copy of the player (or pass -SchemaVersion)."
+        }
+        # 12-21: the menu's saved lobby once replaced the bench's bots and added an idle player; such a bench measures nothing
+        $bots = @($m.rules.skirmishBots)
+        if (-not $m.rules.spectating -or $bots.Count -ne ($AlphaCount + $BravoCount)) {
+            throw "$map was played by $($bots.Count) bots (spectating=$($m.rules.spectating)), not by the $($AlphaCount + $BravoCount) bots of this bench."
+        }
+        if ($m.completed -eq $false) { $failed += $map; Write-Output "  $map was saved unfinished ($($m.endReason)); the evaluator leaves it out" }
         Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,
             $m.durationSeconds, $m.measuredSampleHz, $m.counts.ticks, $exc, ((Get-Date) - $t0).TotalMinutes)
         if ($m.measuredSampleHz -lt $MinSampleHz) {

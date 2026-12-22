@@ -25,11 +25,19 @@ namespace LR2.World
         private Vector3 _scale0;
         private MaterialPropertyBlock _mpb;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        // for the match log: where the part hung before any part came off (each one that leaves shifts the sibling numbers)
+        private Transform _home;
+        private int _homeIndex;
 
         public bool Detached { get; private set; }
         public bool CanBeDamaged => !Detached;
 
-        private void Awake() { _hp = Mathf.Max(1f, maxHealth); }
+        private void Awake()
+        {
+            _hp = Mathf.Max(1f, maxHealth);
+            _home = transform.parent;
+            _homeIndex = transform.GetSiblingIndex();
+        }
 
         public float ApplyDamage(ref DamageInfo info)
         {
@@ -74,6 +82,14 @@ namespace LR2.World
             Bounds b = rend != null ? rend.bounds : new Bounds(transform.position, Vector3.one * 0.5f);
             Vector3 center = b.center;
             Vector3 ownerCenter = owner != null ? owner.transform.position : center;
+
+            if (GameEvents.WorldLogWanted)   // before the part leaves its place in the hierarchy
+                GameEvents.RaiseWorldLog(new WorldLogEvent
+                {
+                    type = "PROP_BREAK", actor = info.attacker, position = center,
+                    item = (_home != null ? WallBreach.PathOf(_home, true) + "/" : "") + name + "#" + _homeIndex,
+                    extra = collapse ? "by=collapse" : info.type == DamageType.Explosion ? "by=blast" : "by=bullet"
+                });
 
             transform.SetParent(null, true);
             gameObject.layer = LR2Layers.Debris;

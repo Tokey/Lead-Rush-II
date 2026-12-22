@@ -120,7 +120,8 @@ namespace LR2.Combat
                 GameEvents.RaiseHit(new HitEvent
                 {
                     attacker = info.attacker, victim = Owner, damage = 0f, blockedBySpawnShield = true, zone = info.zone,
-                    type = info.type, killed = false, point = info.point, direction = info.direction
+                    type = info.type, killed = false, point = info.point, direction = info.direction,
+                    weaponName = info.weaponName, distance = info.distance, penetrated = info.penetrated
                 });
                 return;
             }
@@ -136,7 +137,8 @@ namespace LR2.Combat
             if (raiseHit || killed) GameEvents.RaiseHit(new HitEvent
             {
                 attacker = info.attacker, victim = Owner, damage = total, armorDamage = toArmor, armorBroken = armorBroke,
-                zone = info.zone, type = info.type, killed = killed, point = info.point, direction = info.direction
+                zone = info.zone, type = info.type, killed = killed, point = info.point, direction = info.direction,
+                weaponName = info.weaponName, distance = info.distance, penetrated = info.penetrated
             });
             if (killed) Die(info);
         }
@@ -199,7 +201,10 @@ namespace LR2.Combat
                         type = info.type,
                         killed = false,
                         point = info.point,
-                        direction = info.direction
+                        direction = info.direction,
+                        weaponName = info.weaponName,
+                        distance = info.distance,
+                        penetrated = info.penetrated
                     });
                 }
                 return 0f;
@@ -265,7 +270,10 @@ namespace LR2.Combat
                 type = info.type,
                 killed = killed,
                 point = info.point,
-                direction = info.direction
+                direction = info.direction,
+                weaponName = info.weaponName,
+                distance = info.distance,
+                penetrated = info.penetrated
             });
 
             if (killed) Die(info);

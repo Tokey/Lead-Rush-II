@@ -37,7 +37,10 @@ namespace LR2.World
             string dir = Arg("-lr2ReplayCheck");
             if (!LR2.Core.LR2Edition.Research || string.IsNullOrEmpty(dir) || _started || startViewer == null) return false;
             _started = true;
-            var logs = TuringTestRunner.ScanAvailableLogs(dir);
+            var logs = TuringTestRunner.ScanAvailableLogs(dir, true);
+            // the scan looks into the game's own folders as well; the check is about the one it was given
+            string under = Path.GetFullPath(dir).TrimEnd('\\', '/');
+            logs.RemoveAll(l => !Path.GetFullPath(l.matchDir).StartsWith(under, StringComparison.OrdinalIgnoreCase));
             TuringLogMatchInfo pick = null;
             foreach (var l in logs)
                 if (PoseReplayDriver.PosePathFor(l.ticksCsvPath) != null) { pick = l; break; }
@@ -113,8 +116,11 @@ namespace LR2.World
                      $"bound={(drv != null ? drv.BoundActors : 0)} posed={(drv != null ? drv.ActorsPosedThisFrame : 0)} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
                 yield return new WaitForEndOfFrame();
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
-                File.WriteAllBytes(Path.Combine(_out, $"{tag}_{i:00}_{(view == 1 ? "eye" : "chase")}.png"), tex.EncodeToPNG());
-                Destroy(tex);
+                if (tex != null)   // null in -batchmode: no window, no picture, the notes still count
+                {
+                    File.WriteAllBytes(Path.Combine(_out, $"{tag}_{i:00}_{(view == 1 ? "eye" : "chase")}.png"), tex.EncodeToPNG());
+                    Destroy(tex);
+                }
                 yield return new WaitForSecondsRealtime(2.4f);
             }
             Note("replaycheck done");

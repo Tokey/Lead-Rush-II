@@ -1154,7 +1154,7 @@ namespace LR2.Weapons
                     UpdateAimPoint();
                     UpdateFieldOfView(Owner != null && Owner.IsAiming);
                 }
-                if (Owner != null) GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "OPTIC_SWITCH", value = ActiveScope != null ? ActiveScope.name : "Iron" });
+                LogSight(null);
             }
             if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position, 0.7f);
         }
@@ -1859,12 +1859,20 @@ namespace LR2.Weapons
                 UpdateScopeCameras();
                 UpdateFieldOfView(Owner != null && Owner.IsAiming);
                 if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position, 0.55f);
+                LogSight(_isPointAiming ? "PointAim" : null);
                 return;
             }
             if (_usingIronSights || scopeGroups.Count <= 1) return;
             _scopeIndex = (_scopeIndex + 1) % scopeGroups.Count;
             UpdateAimPoint();
             UpdateFieldOfView(Owner != null && Owner.IsAiming);
+            LogSight(null);
+        }
+
+        private void LogSight(string name)
+        {
+            if (Owner != null)
+                GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "OPTIC_SWITCH", value = name ?? (ActiveScope != null ? ActiveScope.name : "Iron") });
         }
 
         public override void OnChangeFireMode()
@@ -2155,6 +2163,9 @@ namespace LR2.Weapons
 
         /// <summary>Current per-shot vertical climb range in degrees (QA).</summary>
         public Vector2 PatternVerticalPerShot => _patternRuntime != null ? _patternRuntime.verticalRecoil : Vector2.zero;
+        public Vector2 PatternHorizontalPerShot => _patternRuntime != null ? _patternRuntime.horizontalRecoil : Vector2.zero;
+        /// <summary>What was special about the last round (B265), for the match log.</summary>
+        public ShotFeel LastShotFeel => _feel;
 
         private void StopRecoil()
         {
@@ -2209,7 +2220,9 @@ namespace LR2.Weapons
                 shooter = combatant, origin = origin, direction = direction, endPoint = shot.endPoint, hasEndPoint = true,
                 audibleRadius = radius, suppressed = suppressed, aiming = aiming, indoors = _indoors,
                 weaponName = definition != null ? definition.shortName : DisplayName,
-                audioProfile = definition != null ? definition.audio : null
+                audioProfile = definition != null ? definition.audio : null,
+                // the cone was drawn by the PC that fired, so it is not known here (NaN); this round is the direction given
+                roundDirection = direction, spreadDeg = float.NaN, pellets = definition != null ? Mathf.Max(1, definition.pellets) : 1
             });
             GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
             Fired?.Invoke();
@@ -2338,12 +2351,13 @@ namespace LR2.Weapons
             const bool tracer = true;
 
             Vector3 firstEnd = Vector3.zero;
+            Vector3 firstDir = aimDir;
             bool haveEnd = false;
             for (int i = 0; i < pellets; i++)
             {
                 Vector3 dir = LR2Math.RandomInCone(aimDir, spread);
                 var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer, gameObject, Muzzle, IsSuppressed);
-                if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; }
+                if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; firstDir = dir; }
                 if (NetMode == NetGunMode.Predicted) NetShotFired?.Invoke(this, i, pellets, origin, dir, shot);
             }
 
@@ -2427,7 +2441,11 @@ namespace LR2.Weapons
                 aiming = owner.IsAiming,
                 indoors = _indoors,
                 weaponName = definition != null ? definition.shortName : DisplayName,
-                audioProfile = definition != null ? definition.audio : null
+                audioProfile = definition != null ? definition.audio : null,
+                // for the match log: the cone this round was drawn from (read before this shot's bloom was added)
+                roundDirection = firstDir,
+                spreadDeg = spread,
+                pellets = pellets
             });
             GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
             Fired?.Invoke();
@@ -2711,6 +2729,7 @@ namespace LR2.Weapons
 
         private void OnDestroy()
         {
+            foreach (var view in _scopeViews) view.Release();
             if (_barrelSmokeMaterial != null) Destroy(_barrelSmokeMaterial);
             if (_barrelGlowMat != null) Destroy(_barrelGlowMat);
             if (_runtimeAdsSettings != null) Destroy(_runtimeAdsSettings);

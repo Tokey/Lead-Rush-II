@@ -295,6 +295,7 @@ namespace LR2.Game
             return path;
         }
 
+        /// <summary>Throws when the file cannot be written (open in Excel, disk full): the caller tells the player.</summary>
         public static void AppendSessionLogRow(string sessionLogPath, int sessionId, string runId, int matchIndex,
                                                string conditionTag, string label, string mapName, string modeName,
                                                bool blind, float durationS, int alphaScore, int bravoScore,
@@ -302,20 +303,13 @@ namespace LR2.Game
                                                int frameCount, float avgFrameMs, float p95FrameMs, float p99FrameMs, int slowFrames)
         {
             if (string.IsNullOrEmpty(sessionLogPath)) return;
-            try
-            {
-                var inv = CultureInfo.InvariantCulture;
-                string row = string.Format(inv,
-                    "{0},{1},{2},{3},{4},{5},{6},{7},{8:0.00},{9},{10},{11},{12},{13:0.00},{14:0.00},{15},{16:0.000},{17:0.000},{18:0.000},{19},{20}\n",
-                    sessionId, CsvEsc(runId), matchIndex, CsvEsc(conditionTag), CsvEsc(label), CsvEsc(mapName), CsvEsc(modeName),
-                    blind ? 1 : 0, durationS, alphaScore, bravoScore, hKills, hDeaths, hAccPct, hHsPct,
-                    frameCount, avgFrameMs, p95FrameMs, p99FrameMs, slowFrames, DateTime.Now.ToString("o", inv));
-                File.AppendAllText(sessionLogPath, row, new UTF8Encoding(false));
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"[LR2] Failed to append SessionLog row: {e.Message}");
-            }
+            var inv = CultureInfo.InvariantCulture;
+            string row = string.Format(inv,
+                "{0},{1},{2},{3},{4},{5},{6},{7},{8:0.00},{9},{10},{11},{12},{13:0.00},{14:0.00},{15},{16:0.000},{17:0.000},{18:0.000},{19},{20}\n",
+                sessionId, CsvEsc(runId), matchIndex, CsvEsc(conditionTag), CsvEsc(label), CsvEsc(mapName), CsvEsc(modeName),
+                blind ? 1 : 0, durationS, alphaScore, bravoScore, hKills, hDeaths, hAccPct, hHsPct,
+                frameCount, avgFrameMs, p95FrameMs, p99FrameMs, slowFrames, DateTime.Now.ToString("o", inv));
+            File.AppendAllText(sessionLogPath, row, new UTF8Encoding(false));
         }
 
         private static string CsvEsc(string s)

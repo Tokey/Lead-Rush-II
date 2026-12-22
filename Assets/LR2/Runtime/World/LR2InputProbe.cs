@@ -1,0 +1,182 @@
+using System;
+using System.Collections;
+using System.Globalization;
+using System.IO;
+using LR2.Combat;
+using LR2.Core;
+using LR2.Game;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+
+namespace LR2.World
+{
+    /// <summary>
+    /// A check of the match log's Input, Keys and Mouse files without a person: <c>-lr2InputProbe &lt;seconds&gt;</c> plugs in a mouse and a
+    /// keyboard that do not exist and sends reports a millisecond apart, presses and clicks through the Input System, the way a real one
+    /// does. What was sent is written to <c>&lt;-lr2OutDir&gt;/inputprobe.txt</c>, so that the files can be compared with it. Afterwards the match
+    /// ends as <c>-lr2InputProbeThen</c> says: <c>end</c> (default), <c>menu</c>, <c>restart</c> or <c>quit</c>, the last three leave a match unfinished.
+    /// <c>-lr2InputProbeScene LR2_Saltworks</c> loads that map first. Meant for a run without a window: with one, the player's own mouse would be locked to it.
+    /// </summary>
+    public sealed class LR2InputProbe : MonoBehaviour
+    {
+        /// <summary>True while the made-up devices play: without a window the pointer cannot be locked, and the game reads no look input.</summary>
+        public static bool Driving { get; private set; }
+
+        private Mouse _mouse;
+        private Keyboard _keyboard;
+        private MouseState _mouseState;
+        private KeyboardState _keys;
+        private long _reports, _edges;
+        private double _dx, _dy, _from, _sent;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Boot()
+        {
+            if (!LR2Edition.Research || LR2PresenterProbe.Arg("-lr2InputProbe") == null || FindAnyObjectByType<LR2InputProbe>() != null) return;
+            var go = new GameObject("[LR2 InputProbe]");
+            DontDestroyOnLoad(go);
+            go.AddComponent<LR2InputProbe>();
+        }
+
+        private IEnumerator Start()
+        {
+            float seconds = float.TryParse(LR2PresenterProbe.Arg("-lr2InputProbe"), NumberStyles.Float, CultureInfo.InvariantCulture, out float s) ? s : 20f;
+            string then = LR2PresenterProbe.Arg("-lr2InputProbeThen") ?? "end";
+            string scene = LR2PresenterProbe.Arg("-lr2InputProbeScene");
+            string logs = LR2PresenterProbe.Arg("-lr2TelemetryOut");
+            if (logs != null) ExperimentTelemetryRecorder.CliOutputRoot = logs;
+            if (scene != null && SceneManager.GetActiveScene().name != scene)
+            {
+                for (int i = 0; i < 5; i++) yield return null;      // the menu loads its saved lobby in its first frame
+                // the player and four fitted bots, everyone alone; -lr2InputProbeScore N ends the match by its score
+                SkirmishSetup.Active = true;
+                SkirmishSetup.PlayerSpectates = false;
+                SkirmishSetup.BlindMode = false;
+                SkirmishSetup.Mode = GameModeType.FreeForAll;
+                SkirmishSetup.Bots.Clear();
+                for (int i = 0; i < 4; i++) SkirmishSetup.Bots.Add(new SkirmishBot { team = TeamId.None, difficulty = 3 });
+                var rules = ScriptableObject.CreateInstance<MatchSettings>();
+                rules.mode = SkirmishSetup.Mode;
+                rules.scoreLimit = (int)LR2RunFlags.Number("-lr2InputProbeScore", 999f);
+                rules.timeLimitSeconds = 900f;
+                rules.countdownSeconds = 2f;
+                rules.spawnOrbs = false;
+                LR2Session.PendingSettings = rules;
+                yield return SceneManager.LoadSceneAsync(scene);
+            }
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            _mouse = InputSystem.AddDevice<Mouse>("LR2ProbeMouse");
+            _keyboard = InputSystem.AddDevice<Keyboard>("LR2ProbeKeyboard");
+            while (MatchManager.Instance == null || MatchManager.Instance.State != MatchState.Playing || Combatant.FindLocalPlayer() == null) yield return null;
+            Cursor.lockState = CursorLockMode.Locked;
+            Driving = true;
+            Key(UnityEngine.InputSystem.Key.W, true);           // held before the first probe step, released later
+            double from = _from = _sent = Time.realtimeSinceStartupAsDouble;
+            var steps = StartCoroutine(Presses());
+            while (Time.realtimeSinceStartupAsDouble - from < seconds && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing)
+            {
+                Move(Time.realtimeSinceStartupAsDouble);
+                yield return null;
+            }
+            StopCoroutine(steps);
+            Driving = false;
+            _keys = default;
+            InputSystem.QueueStateEvent(_keyboard, _keys);
+            _mouseState = default;
+            InputSystem.QueueStateEvent(_mouse, _mouseState);
+            yield return null;
+            yield return null;
+            string folder = LR2PresenterProbe.Arg("-lr2OutDir") ?? "Logs";
+            Directory.CreateDirectory(folder);
+            string line = string.Format(CultureInfo.InvariantCulture, "reports={0} dx={1:0} dy={2:0} key_and_button_edges={3} seconds={4:0.0} then={5}",
+                _reports, _dx, _dy, _edges, seconds, then);
+            File.WriteAllText(Path.Combine(folder, "inputprobe.txt"), line + "\n");
+            Debug.Log("[LR2] INPUT PROBE " + line);
+            var mm = MatchManager.Instance;
+            if (mm == null) yield break;
+            if (then == "menu") mm.QuitToMenu();
+            else if (then == "restart") mm.RestartMatch();
+            else if (then == "quit") Application.Quit(0);
+            else if (mm.State == MatchState.Playing) mm.EndMatch();
+            yield return new WaitForSecondsRealtime(then == "end" ? 12f : 6f);
+            Application.Quit(0);
+        }
+
+        /// <summary>Clicks of 60 to 200 ms, aiming, walking, a jump, a reload, a grenade and the scoreboard, over and over.</summary>
+        private IEnumerator Presses()
+        {
+            yield return Wait(0.5f);
+            Key(UnityEngine.InputSystem.Key.W, false);
+            while (true)
+            {
+                Button(MouseButton.Right, true);
+                yield return Wait(0.35f);
+                for (int i = 0; i < 5; i++)
+                {
+                    Button(MouseButton.Left, true);
+                    yield return Wait(0.06f + 0.035f * i);
+                    Button(MouseButton.Left, false);
+                    yield return Wait(0.12f);
+                }
+                Button(MouseButton.Right, false);
+                Key(UnityEngine.InputSystem.Key.D, true);
+                yield return Wait(0.4f);
+                Key(UnityEngine.InputSystem.Key.D, false);
+                Key(UnityEngine.InputSystem.Key.Space, true);
+                yield return Wait(0.1f);
+                Key(UnityEngine.InputSystem.Key.Space, false);
+                Key(UnityEngine.InputSystem.Key.Tab, true);
+                yield return Wait(0.3f);
+                Key(UnityEngine.InputSystem.Key.Tab, false);
+                Key(UnityEngine.InputSystem.Key.G, true);
+                yield return Wait(0.08f);
+                Key(UnityEngine.InputSystem.Key.G, false);
+                yield return Wait(0.9f);
+                Key(UnityEngine.InputSystem.Key.R, true);
+                yield return Wait(0.08f);
+                Key(UnityEngine.InputSystem.Key.R, false);
+                yield return Wait(1.2f);
+            }
+        }
+
+        /// <summary>One report per millisecond that has passed since the last one, at most 50.</summary>
+        private void Move(double now)
+        {
+            if (now - _sent > 0.05) _sent = now - 0.05;
+            while (_sent + 0.001 <= now)
+            {
+                _sent += 0.001;
+                float t = (float)(_sent - _from);
+                _mouseState.delta = new Vector2(Mathf.Round(4f * Mathf.Sin(t * 2.2f)), Mathf.Round(2f * Mathf.Cos(t * 1.3f)));
+                if (_mouseState.delta == Vector2.zero) continue;
+                _dx += _mouseState.delta.x;
+                _dy += _mouseState.delta.y;
+                _reports++;
+                InputSystem.QueueStateEvent(_mouse, _mouseState, _sent);
+            }
+        }
+
+        private static WaitForSecondsRealtime Wait(float seconds) => new WaitForSecondsRealtime(seconds);
+
+        private void Key(Key key, bool down)
+        {
+            _keys.Set(key, down);
+            _edges++;
+            InputSystem.QueueStateEvent(_keyboard, _keys);
+        }
+
+        private void Button(MouseButton button, bool down)
+        {
+            // in the order of time, as a real mouse sends them: the Input System drops a report that is older than the last one
+            double now = Time.realtimeSinceStartupAsDouble;
+            Move(now);
+            _sent = now;
+            _mouseState = _mouseState.WithButton(button, down);
+            _mouseState.delta = Vector2.zero;
+            _edges++;
+            InputSystem.QueueStateEvent(_mouse, _mouseState, now);
+        }
+    }
+}

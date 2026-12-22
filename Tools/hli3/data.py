@@ -5,17 +5,25 @@ Per-tick kinematics (angular speed, still-hand share, jitter, flick shape) would
 Every actor is therefore resampled to GRID_HZ by averaging inside each bin (a box low-pass, so the 150 Hz human data
 is not aliased) and holding the last value for states (sprint, ADS, ...). Look/recoil deltas are integrated, so the
 grid keeps the exact total rotation.
+
+Every match is read through telemetry_schema.load_match, so schema 5, 6 and 7 columns all mean the same thing here.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
+import sys
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # Tools, for the shared schema module
+import telemetry_schema as TS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILD_LOGS = Path(r"H:/Unity Projects/Builds/Lead Rush 2/Data/Logs/Experiments")
@@ -25,7 +33,10 @@ GRID_HZ = 40.0
 # Human sessions, newest gunplay first. weight = how much each session counts in the reference (user 12-10: the
 # 2aiA gunplay "works much better", so it leads; 3hjH had the old gunplay; Rq4f is one extra LLM match).
 # sessions played with the new gunplay (12-07 onward): the gunplay domains use only these
-NEW_GUNPLAY = ("2aiA", "nda4")
+NEW_GUNPLAY = ("2aiA", "nda4", "new1221")
+# new recordings are picked up by themselves from this day on (schema 7: finished matches with a person playing)
+NEW_HUMAN_SINCE = "20261221"
+NEW_HUMAN_MIN_ALIVE_S = 120.0
 HUMAN_SESSIONS = {
     "nda4": {"dir": BUILD_LOGS / "6_Tokey_nda4", "weight": 1.0, "gunplay": "v12.10"},   # user 12-11: new data set
     "2aiA": {"dir": BUILD_LOGS / "5_Tokey_2aiA", "weight": 1.0, "gunplay": "v12.07"},
@@ -34,7 +45,10 @@ HUMAN_SESSIONS = {
     # user 12-18 04:50: "after these gunplay fixes, i'll play more rounds with the new gun, you should modify hli again for that
     # too." Quick-play rounds are recorded under Skirmish (one adhoc folder per sitting); this set takes those played on build
     # hud25 or later (12-18 05:29 on: FAL/AK-74N recoil fix, recoil a little lower on every gun). Not yet in HUMAN_SOURCES.
-    "sk18": {"dirs": lambda: _skirmish_since("20261218_0529"), "weight": 1.0, "gunplay": "v12.18"},
+    # It ends before 12-21 so that no sitting is in two sets.
+    "sk18": {"dirs": lambda: _skirmish_since("20261218_0529", until=NEW_HUMAN_SINCE), "weight": 1.0, "gunplay": "v12.18"},
+    # every usable schema 7 recording from 12-21 on, found by itself (see new_human_matches)
+    "new1221": {"matches": lambda: new_human_matches(), "weight": 1.0, "gunplay": "v12.21"},
 }
 
 STATE_COLS = [
@@ -68,6 +82,10 @@ class Match:
     meta: dict = field(default_factory=dict)
     rating: float | None = None   # blind Turing rating of this match (human sessions)
     condition: str = ""
+    meta_file: Path | None = None     # which Meta of the folder: its files are read by the same tag
+    schema: int = 0
+    gate: str = "settings_fov"        # "live_fov" (schema 6): visibility is not comparable, never in a human reference
+    _tag: str = ""
 
     @property
     def key(self) -> str:
@@ -77,37 +95,70 @@ class Match:
     def scene(self) -> str:
         return self.meta.get("scene", "?")
 
+    @property
+    def tag(self) -> str:
+        """Fingerprint of the data and the loader, part of the cache folder name."""
+        if not self._tag:
+            self._tag = TS.cache_tag(self.path, self.meta_file)
+        return self._tag
 
-def _read_csv(p: Path, **kw) -> pd.DataFrame:
-    try:
-        return pd.read_csv(p, encoding="utf-8-sig", engine="pyarrow", **kw)
-    except Exception:
-        return pd.read_csv(p, encoding="utf-8-sig", low_memory=False, **kw)
+
+_SAID: set[str] = set()
 
 
-def _skirmish_since(stamp: str) -> list[Path]:
-    """Skirmish sittings (adhoc_YYYYMMDD_HHMMSS_...) that started at or after stamp (YYYYMMDD_HHMM)."""
+def _say(msg: str) -> None:
+    """Every match that is left out is named, but only once per run."""
+    if msg not in _SAID:
+        _SAID.add(msg)
+        print(msg, flush=True)
+
+
+def make_match(source: str, kind: str, idx: int, meta_file: Path, rating: float | None = None, condition: str = "") -> Match:
+    meta = TS.read_meta(meta_file)
+    version = TS.schema_of(meta)
+    return Match(source, kind, idx, meta_file.parent, meta, rating, condition, meta_file, version, TS.gate_of(version))
+
+
+def _skirmish_since(stamp: str, until: str = "99999999") -> list[Path]:
+    """Skirmish sittings (adhoc_YYYYMMDD_HHMMSS_...) that started at or after stamp (YYYYMMDD_HHMM), before until."""
     root = BUILD_LOGS.parent / "Skirmish"
     out = []
     for d in sorted(root.glob("adhoc_*")):
         m = re.match(r"adhoc_(\d{8}_\d{4})", d.name)
-        if m and m.group(1) >= stamp:
+        if m and stamp <= m.group(1) < until:
             out.append(d)
     return out
 
 
+def _reference_match(name: str, idx: int, md: Path, rating: float | None, condition: str) -> Match | None:
+    """A match of a named human set, or None (said why) when it must not be in a reference."""
+    meta_file = TS.find_meta(md)
+    m = make_match(name, "human_session", idx, meta_file, rating, condition)
+    why = TS.unfinished_reason(md, m.meta)
+    if why is None and m.gate == "live_fov":
+        why = "schema 6: visibility used the live camera field of view"
+    if why:
+        _say(f"  {name}: left out {md}: {why}")
+        return None
+    return m
+
+
 def discover_human(name: str) -> list[Match]:
     info = HUMAN_SESSIONS[name]
+    if "matches" in info:
+        return info["matches"]()
     if "dirs" in info:
         # several sittings: their matches are numbered in order of play
         out, idx = [], 0
         for d in info["dirs"]():
             for md in sorted(d.glob("match_*")):
                 if not list(md.glob("Meta_*.json")):
+                    _say(f"  {name}: left out {md}: no Meta_*.json (the save did not finish)")
                     continue
                 idx += 1
-                meta = json.loads(sorted(md.glob("Meta_*.json"))[0].read_text(encoding="utf-8-sig"))
-                out.append(Match(name, "human_session", idx, md, meta, None, d.name))
+                m = _reference_match(name, idx, md, None, d.name)
+                if m is not None:
+                    out.append(m)
         return out
     d = info["dir"]
     ratings = {}
@@ -118,14 +169,139 @@ def discover_human(name: str) -> list[Match]:
             ratings[int(row["queue_idx"])] = float(row["rating_0_100"])
     out = []
     for md in sorted(d.glob("match_*")):
-        m = re.match(r"match_(\d+)_(.+)", md.name)
-        if not m or not list(md.glob("Meta_*.json")):
+        mm = re.match(r"match_(\d+)_(.+)", md.name)
+        if not mm:
             continue
-        idx = int(m.group(1))
-        meta = json.loads(sorted(md.glob("Meta_*.json"))[0].read_text(encoding="utf-8-sig"))
-        out.append(Match(name, "human_session", idx, md, meta, ratings.get(idx), m.group(2)))
+        if not list(md.glob("Meta_*.json")):
+            _say(f"  {name}: left out {md}: no Meta_*.json (the save did not finish)")
+            continue
+        idx = int(mm.group(1))
+        m = _reference_match(name, idx, md, ratings.get(idx), mm.group(2))
+        if m is not None:
+            out.append(m)
     return out
 
+
+# ---------------------------------------------------------------------------------------------------- new recordings
+
+# command line flags that mean a script drove the run (LR2RunFlags.AutomationFlags): not a person playing
+_SCRIPTED_FLAGS = ("-batchmode", "-lr2aimbench", "-lr2menumedia", "-lr2killcammedia", "-lr2fxmedia", "-lr2fxshots",
+                   "-lr2capturemedia", "-lr2capturepreviews", "-lr2lightshots", "-lr2gifrun", "-lr2qabot", "-lr2robot",
+                   "-lr2posecheck", "-lr2replaycheck", "-lr2verify", "-lr2demoprobe", "-lr2deathtest", "-lr2gripcheck",
+                   "-lr2aimtest", "-lr2adswallcheck", "-lr2adswalkcheck", "-lr2extrascheck", "-lr2flipguard",
+                   "-lr2autoexit", "-lr2duration", "-lr2aimlabcheck", "-lr2presentdrive", "-lr2hudshots",
+                   "-lr2quickmatch", "-lr2netauto", "-lr2netbot", "-lr2server")
+
+
+def _scripted(meta: dict) -> str | None:
+    run = meta.get("run") if isinstance(meta.get("run"), dict) else {}
+    for value in (run.get("automationReason"), run.get("automation"), meta.get("automationReason")):
+        if isinstance(value, str) and value:
+            return value
+    cl = meta.get("commandLine")
+    words = (" ".join(map(str, cl)) if isinstance(cl, list) else str(cl or "")).lower().replace('"', " ").split()
+    return next((f for f in _SCRIPTED_FLAGS if f in words), None)
+
+
+def _played_on(sitting: Path, meta_file: Path, meta: dict) -> str:
+    """YYYYMMDD, local time: from the sitting's folder name, else the match start, else when the file was written."""
+    m = re.match(r"adhoc_(\d{8})_\d{4}", sitting.name)
+    if m:
+        return m.group(1)
+    started = str(meta.get("startedUtc") or "")
+    try:
+        t = dt.datetime.fromisoformat(started.replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=dt.timezone.utc)
+        return t.astimezone().strftime("%Y%m%d")
+    except ValueError:
+        return dt.datetime.fromtimestamp(meta_file.stat().st_mtime).strftime("%Y%m%d")
+
+
+def _judge_new(md: Path, sitting: Path) -> tuple[str | None, Path | None, str]:
+    """(why left out, or None when taken; the Meta file; what to say when taken). "old" = before the first day."""
+    if not list(md.glob("Meta_*.json")):
+        day = dt.datetime.fromtimestamp(md.stat().st_mtime).strftime("%Y%m%d")
+        return ("old" if day < NEW_HUMAN_SINCE else "no Meta_*.json (the save did not finish)"), None, ""
+    meta_file = TS.find_meta(md)
+    meta = TS.read_meta(meta_file)
+    if _played_on(sitting, meta_file, meta) < NEW_HUMAN_SINCE:
+        return "old", meta_file, ""
+    why = TS.unfinished_reason(md, meta)
+    if why:
+        return why, meta_file, ""
+    version = meta.get("schemaVersion")
+    if version != TS.CURRENT_SCHEMA:
+        extra = " (live field of view gate)" if version == 6 else ""
+        return f"schema {version}, needs {TS.CURRENT_SCHEMA}{extra}", meta_file, ""
+    if meta.get("completed") is not True:
+        return "Meta does not say completed=true", meta_file, ""
+    if list(md.glob("*.part")):
+        return "a file of the match was not finished (.part)", meta_file, ""
+    script = _scripted(meta)
+    if script:
+        return f"scripted run ({script})", meta_file, ""
+    su = TS.read_table(TS.file_of(meta_file, meta, "Summary"))
+    humans = su[su["is_human"].astype(int) == 1]
+    if not len(humans):
+        return "no human actor", meta_file, ""
+    t = TS.read_table(TS.file_of(meta_file, meta, "Ticks"), usecols=["participant_id", "match_time", "alive"])
+    best, shots = 0.0, 0
+    for _, h in humans.iterrows():
+        a = t[t["participant_id"] == int(h["participant_id"])].sort_values("match_time", kind="stable")
+        step = np.clip(np.diff(a["match_time"].to_numpy(np.float64), prepend=np.nan), 0.0, 0.5)
+        alive_s = float(np.nansum(step[a["alive"].to_numpy() == 1]))
+        if alive_s >= best:
+            best, shots = alive_s, int(h["shots"])
+    if best < NEW_HUMAN_MIN_ALIVE_S:
+        return f"the human was alive {best:.0f} s, needs {NEW_HUMAN_MIN_ALIVE_S:.0f}", meta_file, ""
+    if shots == 0:
+        return "the human never fired (an idle player slot)", meta_file, ""
+    return None, meta_file, f"{best:.0f} s alive, {shots} shots, {meta.get('scene', '?')}"
+
+
+@lru_cache(maxsize=None)
+def _scan_new() -> tuple:
+    logs = BUILD_LOGS.parent
+    taken, left, old, empty = [], [], 0, []
+    for root in (logs / "Skirmish", logs / "Experiments"):
+        if not root.is_dir():
+            left.append((root, "folder not found"))
+            continue
+        for sitting in sorted(p for p in root.iterdir() if p.is_dir()):
+            matches = sorted(p for p in sitting.glob("match_*") if p.is_dir())
+            if not matches:
+                empty.append(sitting)
+            for md in matches:
+                try:
+                    why, meta_file, note = _judge_new(md, sitting)
+                except Exception as ex:          # a broken match is reported, never dropped without a word
+                    why, meta_file, note = f"cannot be read: {type(ex).__name__}: {ex}", None, ""
+                if why == "old":
+                    old += 1
+                elif why:
+                    left.append((md, why))
+                else:
+                    taken.append((md, meta_file, note))
+    print(f"new human recordings from {NEW_HUMAN_SINCE} under {logs}: {len(taken)} taken, {len(left)} left out "
+          f"({old} older matches not considered)", flush=True)
+    for md, _, note in taken:
+        print(f"  taken     {md.parent.name}/{md.name}: {note}", flush=True)
+    for md, why in left:
+        print(f"  left out  {md.parent.name}/{md.name}: {why}", flush=True)
+    for sitting in empty:
+        m = re.match(r"adhoc_(\d{8})_", sitting.name)
+        if m and m.group(1) >= NEW_HUMAN_SINCE:
+            print(f"  left out  {sitting.name}: no match folders", flush=True)
+    return tuple((md, meta_file) for md, meta_file, _ in taken)
+
+
+def new_human_matches() -> list[Match]:
+    return [make_match("new1221", "human_session", i, meta_file, None, md.parent.name)
+            for i, (md, meta_file) in enumerate(_scan_new(), 1)]
+
+
+# ---------------------------------------------------------------------------------------------------- benches
 
 def discover_bench(tel_root: Path, source: str | None = None) -> list[Match]:
     tel_root = Path(tel_root)
@@ -133,8 +309,14 @@ def discover_bench(tel_root: Path, source: str | None = None) -> list[Match]:
     out = []
     metas = sorted(tel_root.rglob("Meta_*.json"))
     for i, mp in enumerate(metas, 1):
-        meta = json.loads(mp.read_text(encoding="utf-8-sig"))
-        out.append(Match(src, "bench", i, mp.parent, meta, None, meta.get("conditionTag", "")))
+        meta = TS.read_meta(mp)
+        why = TS.unfinished_reason(mp.parent, meta)
+        if why:
+            _say(f"  {src}: left out {mp.parent}: {why}")
+            continue
+        if sum(1 for o in metas if o.parent == mp.parent) > 1:
+            _say(f"  {src}: {mp.parent} holds more than one Meta file; each is scored as its own match")
+        out.append(make_match(src, "bench", i, mp, None, meta.get("conditionTag", "")))
     return out
 
 
@@ -148,7 +330,7 @@ def discover_all_benches() -> list[Match]:
 # ---------------------------------------------------------------------------------------------------- raw cache
 
 def _cache_dir(m: Match) -> Path:
-    return CACHE / m.source / f"m{m.idx:02d}"
+    return CACHE / m.source / f"m{m.idx:02d}_{m.tag}"
 
 
 def _codes(series: pd.Series) -> tuple[np.ndarray, list[str]]:
@@ -156,50 +338,82 @@ def _codes(series: pd.Series) -> tuple[np.ndarray, list[str]]:
     return cat.cat.codes.to_numpy(np.int16), list(cat.cat.categories)
 
 
+_RAW = ("ticks", "events", "flicks", "recoil", "summary", "keys")
+_TIMES = ("match_time", "real_time_s")     # kept at full precision: joins and press times use them
+
+
 def load_raw(m: Match, force: bool = False) -> dict:
-    """Ticks/events/flicks/recoil/summary for one match, cached as parquet."""
+    """Ticks/events/flicks/recoil/summary/keys for one match (schema 7 meaning), cached as parquet.
+    keys is empty when the match has no Keys file (bots only, or schema 6 and older)."""
     cd = _cache_dir(m)
-    files = {k: cd / f"{k}.parquet" for k in ("ticks", "events", "flicks", "recoil", "summary")}
+    files = {k: cd / f"{k}.parquet" for k in _RAW}
     if not force and all(f.exists() for f in files.values()) and (cd / "codes.json").exists():
         out = {k: pd.read_parquet(f) for k, f in files.items()}
         out["codes"] = json.loads((cd / "codes.json").read_text(encoding="utf-8"))
         return out
+    data = TS.load_match(m.path, meta_file=m.meta_file, include_unfinished=True)   # discovery already chose
+    keys = TS.load_keys(m.path, data["meta_file"])
+    if keys is None:
+        keys = pd.DataFrame(columns=TS.KEYS_HEADERS)
     cd.mkdir(parents=True, exist_ok=True)
-    g = lambda pat: sorted(m.path.glob(pat))[0]
-    t = _read_csv(g("Ticks_*.csv"))
+    t = data["ticks"]
     drop = [c for c in ("session_id", "run_id", "match_index", "condition_tag", "display_name", "team", "llm_mode",
                         "is_human", "archetype", "difficulty") if c in t.columns]
     t = t.drop(columns=drop)
     codes = {}
-    for c in ("weapon", "optic", "bot_goal", "bot_order", "bot_planned_action"):
+    for c in ("weapon", "optic", "bot_goal", "bot_order", "bot_planned_action", "crosshair_zone"):
         if c in t.columns:
             t[c + "_code"], codes[c] = _codes(t[c])
             t = t.drop(columns=[c])
     for c in t.columns:
+        if c in _TIMES or c.endswith("_mask"):
+            continue
         if t[c].dtype == np.float64:
             t[c] = t[c].astype(np.float32)
         elif t[c].dtype == np.int64:
             t[c] = t[c].astype(np.int32)
     t = t.sort_values(["participant_id", "match_time"], kind="stable").reset_index(drop=True)
-    ev = _read_csv(g("Events_*.csv"))
-    fl = _read_csv(g("Flicks_*.csv"))
-    rc = _read_csv(g("Recoil_*.csv"))
-    su = _read_csv(g("Summary_*.csv"))
-    for df in (ev, fl, rc, su):
+    ev, fl, rc, su = data["events"], data["flicks"], data["recoil"], data["summary"]
+    for df in (ev, fl, rc, su, keys):
         for c in ("session_id", "run_id", "condition_tag"):
             if c in df.columns:
                 df[c] = df[c].astype(str)
-    for df in (ev, fl, rc):
+    for df in (ev, fl, rc, keys):
         for c in df.columns:
-            if df[c].dtype == object:
+            if pd.api.types.is_string_dtype(df[c].dtype) or df[c].dtype == object:
                 df[c] = df[c].fillna("").astype(str)
-    t.to_parquet(files["ticks"], index=False)
-    ev.to_parquet(files["events"], index=False)
-    fl.to_parquet(files["flicks"], index=False)
-    rc.to_parquet(files["recoil"], index=False)
-    su.to_parquet(files["summary"], index=False)
-    (cd / "codes.json").write_text(json.dumps(codes), encoding="utf-8")
-    return {"ticks": t, "events": ev, "flicks": fl, "recoil": rc, "summary": su, "codes": codes}
+    out = {"ticks": t, "events": ev, "flicks": fl, "recoil": rc, "summary": su, "keys": keys}
+    for k in _RAW:
+        out[k].to_parquet(files[k], index=False)
+    ticks_file = TS.file_of(data["meta_file"], data["meta"], "Ticks")
+    st = ticks_file.stat()
+    (cd / "info.json").write_text(json.dumps({"folder": str(m.path), "ticks": ticks_file.name, "size": st.st_size,
+                                              "mtime_ns": st.st_mtime_ns, "schema": data["schema"],
+                                              "loader": TS.LOADER_VERSION, "gate": data["gate"],
+                                              "notes": data["notes"]}, indent=1), encoding="utf-8")
+    (cd / "codes.json").write_text(json.dumps(codes), encoding="utf-8")   # last: it marks the cache as complete
+    out["codes"] = codes
+    return out
+
+
+def local_human(raw: dict) -> int | None:
+    """The participant played on the recording PC (mouse data is written for that one only)."""
+    t = raw["ticks"]
+    if "look_deg_per_count" in t.columns:
+        ids = t.loc[t["look_deg_per_count"].notna(), "participant_id"].unique()
+        if len(ids) == 1:
+            return int(ids[0])
+    su = raw["summary"]
+    ids = su.loc[su["is_human"].astype(int) == 1, "participant_id"]
+    return int(ids.iloc[0]) if len(ids) == 1 else None
+
+
+def actor_keys(raw: dict, aid: int) -> pd.DataFrame | None:
+    """The Keys rows of this actor: only the local human has any."""
+    k = raw.get("keys")
+    if k is None or not len(k) or local_human(raw) != aid:
+        return None
+    return k
 
 
 def actor_table(raw: dict) -> pd.DataFrame:
@@ -296,7 +510,6 @@ def load_grid(m: Match, hz: float = GRID_HZ, force: bool = False) -> pd.DataFram
 
 
 if __name__ == "__main__":
-    import sys
     import time
     srcs = sys.argv[1:] or list(HUMAN_SESSIONS)
     for s in srcs:

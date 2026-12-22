@@ -112,6 +112,7 @@ namespace LR2.World
                 made++;
                 if (!cw.HasTopOutline) flat++;
                 holes += cw.CutBreaches(rnd, mid);
+                cw.ForgetGone();   // cut while the map loads, the same every match: no rows for the match log
                 cw.RebuildAll();
             }
             Last = $"{scene.name}: {made} of {walls.Count} outer walls rebuilt ({flat} without a stored top), {holes} breaches, {sw.Elapsed.TotalMilliseconds:F0} ms";
@@ -131,8 +132,9 @@ namespace LR2.World
         private static readonly Collider[] s_blast = new Collider[48];
         private static readonly HashSet<CellWall> s_blasted = new HashSet<CellWall>();
 
-        /// <summary>B329: a grenade or a burning drum went off at <paramref name="at"/>: building walls it reaches get a hole.</summary>
-        public static void OnBlast(Vector3 at, float power)
+        /// <summary>B329: a grenade or a burning drum went off at <paramref name="at"/>: building walls it reaches get a hole.
+        /// <paramref name="by"/> (who set it off, may be null) is only for the match log.</summary>
+        public static void OnBlast(Vector3 at, float power, Combatant by = null)
         {
             if (!CellWall.CollapseOn) return;
             int n = Physics.OverlapSphereNonAlloc(at, 2.6f, s_blast, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
@@ -153,7 +155,7 @@ namespace LR2.World
                     wall = CellWall.Make(box, box.gameObject.scene);
                     if (wall != null) { wall.RebuildAll(); s_pending.Remove(box); }
                 }
-                if (wall != null && s_blasted.Add(wall)) wall.OnBlast(at, power);
+                if (wall != null && s_blasted.Add(wall)) wall.OnBlast(at, power, by);
             }
         }
 
@@ -489,6 +491,7 @@ namespace LR2.World
         {
             if (!S(i, j)) return;
             _solid[j * _nu + i] = false;
+            if (GameEvents.WorldLogWanted) NoteGone(j * _nu + i);
             if (_chunkSolid != null) _chunkSolid[_chunk[j * _nu + i]]--;
             if (_crown != null && _crown[i] == j) _crown[i] = -1;
             int k = i / _segCols;
@@ -503,6 +506,77 @@ namespace LR2.World
             _segs[k].dirty = true;
             _anyDirty = true;
         }
+
+        // ------------------------------------------------------------------------------------------------ match log
+        // A replay cannot work out which cells went (spread, hit counts and random launches decide it), so the cells are logged.
+
+        /// <summary>Cells removed since the last WALL_CELLS row.</summary>
+        private List<int> _gone;
+        /// <summary>Who is behind what is removed now (null: not known, as for bullets), and behind the waiting cells.</summary>
+        private Combatant _cause, _goneBy;
+        private bool _goneMixed;
+        private float _nextCellsLog;
+        private string _logPath;
+
+        private string LogPath => _logPath ??= WallBreach.PathOf(transform, true);
+
+        private void NoteGone(int k)
+        {
+            _gone ??= new List<int>(64);
+            if (_gone.Count == 0)
+            {
+                _goneBy = _cause;
+                _goneMixed = false;
+                _ = LogPath;      // read now: the row may be written while the map is being taken down
+            }
+            else if (_cause != _goneBy) _goneMixed = true;
+            _gone.Add(k);
+        }
+
+        internal void ForgetGone() => _gone?.Clear();
+
+        /// <summary>The match log is about to close: write the cells that still wait for their row.</summary>
+        internal static void FlushAllCells()
+        {
+            foreach (var wall in FindObjectsByType<CellWall>(FindObjectsInactive.Include)) wall.FlushCells();
+        }
+
+        /// <summary>One WALL_CELLS row: the removed cells (index = row * nu + column) as runs, "start-count" joined by dots.</summary>
+        private void FlushCells()
+        {
+            if (_gone == null || _gone.Count == 0) return;
+            if (GameEvents.WorldLogWanted)
+            {
+                _gone.Sort();
+                var text = new System.Text.StringBuilder(64);
+                text.Append("nu=").Append(_nu).Append(";nv=").Append(_nv).Append(";cells=");
+                float u = 0f, v = 0f;
+                for (int a = 0; a < _gone.Count;)
+                {
+                    int b = a + 1;
+                    while (b < _gone.Count && _gone[b] == _gone[b - 1] + 1) b++;
+                    if (a > 0) text.Append('.');
+                    text.Append(_gone[a]);
+                    if (b - a > 1) text.Append('-').Append(b - a);
+                    for (; a < b; a++) { u += (_gone[a] % _nu + 0.5f) * _cu; v += (_gone[a] / _nu + 0.5f) * _cv; }
+                }
+                GameEvents.RaiseWorldLog(new WorldLogEvent
+                {
+                    type = "WALL_CELLS", actor = _goneMixed ? null : _goneBy, position = PlaneToWorld(u / _gone.Count, v / _gone.Count, 0f),
+                    size = _gone.Count, item = LogPath, extra = text.ToString()
+                });
+            }
+            _gone.Clear();
+            _nextCellsLog = Time.time + 0.08f;
+        }
+
+        private void LogHole(Vector3 at, float radius, string source)
+        {
+            if (!GameEvents.WorldLogWanted) return;
+            GameEvents.RaiseWorldLog(new WorldLogEvent { type = "WALL_HOLE", actor = _cause, position = at, size = radius, item = LogPath, extra = source });
+        }
+
+        private void OnDisable() => FlushCells();
 
         private Vector3 PlaneToWorld(float u, float v, float t) => transform.TransformPoint(Unit(u, v, t));
 
@@ -837,12 +911,13 @@ namespace LR2.World
 
         internal void OnBulletHit(Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface)
         {
+            _cause = null;   // the round does not say who fired it
             Vector2 p = PlanePoint(transform, _lenZ, point);
             // B329: a building's wall (not an outer wall) has no cap on its holes; they widen with every hit at their edge and join
             bool grow = Building && CollapseOn;
             if (grow) _lastShotNormal = normal;
             // where they shoot: the chunk under the hit counts it, and one at a free edge breaks off when it has had enough
-            if (grow && ChunksOn && ChunkHit(p, dir)) _supportDue = true;
+            if (grow && ChunksOn && ChunkHit(p, dir)) { _supportDue = true; _supportBy = null; }
             for (int h = 0; h < _holes.Count; h++)
             {
                 var hole = _holes[h];
@@ -857,7 +932,7 @@ namespace LR2.World
                 }
                 Carve(p, 0.035f, hole.seed + 7, hole.c, grow ? hole.r + 0.12f : MaxHoleRadius);
                 Opened(PlaneToWorld(hole.c.x, hole.c.y, 0f), hole.r, point, normal, dir, false);
-                if (grow) _supportDue = true;
+                if (grow) { _supportDue = true; _supportBy = null; }
                 return;
             }
             // close to a hole but not at its edge: wall that must stay, so holes never join into a gap a soldier fits through
@@ -880,7 +955,7 @@ namespace LR2.World
             _holes.Add(hole);
             Carve(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
             WallBreach.HolesOpened++;
-            GameEvents.RaiseWallDamaged(new WallDamagedEvent { kind = "WALL_HOLE", position = PlaneToWorld(centre.x, centre.y, 0f), size = hole.r, wallName = name });
+            LogHole(PlaneToWorld(centre.x, centre.y, 0f), hole.r, "src=bullet");
             Opened(PlaneToWorld(centre.x, centre.y, 0f), hole.r, point, normal, dir, true);
         }
 
@@ -918,6 +993,8 @@ namespace LR2.World
         private void LateUpdate()
         {
             if (Building) CollapseLate();
+            // cells that had to wait for the 0.08 s spacing and have no rebuild coming
+            if (!_anyDirty && _gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
             if (!_anyDirty || Time.time < _nextRebuild) return;
             RebuildDirty();
             _nextRebuild = Time.time + 0.08f;
@@ -949,6 +1026,7 @@ namespace LR2.World
                 if (old != null) Destroy(old);
             }
             if (_stubs.Count > 0) PruneStubs();
+            if (_gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
         }
 
         private readonly List<Vector3> _v = new List<Vector3>();

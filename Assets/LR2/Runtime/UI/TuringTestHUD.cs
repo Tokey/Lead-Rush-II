@@ -754,8 +754,8 @@ namespace LR2.UI
             if (cfg != null && cfg.showMoment && TuringTestRunner.SessionAllReplay && TuringTestRunner.IsReplayTrial(spec)
                 && spec.clipStartMode == TuringClipStartMode.AutoAction)
             {
-                var r0 = TelemetryMatchReplayer.Instance;
-                metaText = $"{metaText}  ·  {TuringMoments.Shown(spec.moment, r0)}";
+                // only what was asked for: whether such a moment was found depends on the soldier (that is in the results file)
+                metaText = $"{metaText}  ·  {TuringMoments.Label(spec.moment)}";
             }
             if (_lastTopMeta != metaText)
             {

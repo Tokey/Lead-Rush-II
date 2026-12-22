@@ -30,6 +30,7 @@ namespace LR2.Characters
         private Vector3[] _restLocalPos;
         private Quaternion[] _restLocalRot;
         private bool _restCaptured;
+        private readonly List<Collider> _belly = new List<Collider>();
 
         public void SetBones(List<RagdollBone> newBones)
         {
@@ -41,7 +42,40 @@ namespace LR2.Characters
         private void Awake()
         {
             CaptureRestPose();
+            CloseTorsoGap();
             SetKinematic(true);
+        }
+
+        /// <summary>
+        /// The hip box ends at the Spine bone and the chest box begins at the Chest bone, so the 6 to 9 cm between them belonged to
+        /// nobody and four of ten rounds aimed at the middle of the body went through it (found 12-21 in the match log's
+        /// crosshair_target_id). A box on each bone in between closes the gap. It has no body of its own, so the ragdoll is as before,
+        /// and it is off while the ragdoll falls.
+        /// </summary>
+        private void CloseTorsoGap()
+        {
+            Hitbox hips = null, chest = null;
+            foreach (var b in bones)
+            {
+                var hb = b != null && b.collider is BoxCollider ? b.collider.GetComponent<Hitbox>() : null;
+                if (hb == null) continue;
+                if (hb.Zone == HitZone.LowerTorso) hips = hb;
+                else if (hb.Zone == HitZone.UpperTorso) chest = hb;
+            }
+            if (hips == null || chest == null || !chest.transform.IsChildOf(hips.transform)) return;
+            Vector3 like = Vector3.Scale(((BoxCollider)chest.GetComponent<Collider>()).size, chest.transform.lossyScale);
+            for (Transform upper = chest.transform, t = upper.parent; t != null && t != hips.transform; upper = t, t = t.parent)
+            {
+                if (t.GetComponent<Collider>() != null) continue;
+                Vector3 to = t.InverseTransformPoint(upper.position);
+                float scale = Mathf.Max(0.0001f, Mathf.Abs(t.lossyScale.x));
+                var box = t.gameObject.AddComponent<BoxCollider>();
+                box.center = to * 0.5f;
+                // 1.5 cm into both neighbours, so that a bent back opens no wedge
+                box.size = new Vector3(like.x / scale, Mathf.Abs(to.y) + 0.03f / scale, like.z / scale);
+                t.gameObject.AddComponent<Hitbox>().Configure(hips.Owner, HitZone.LowerTorso);
+                _belly.Add(box);
+            }
         }
 
         /// <summary>Snapshots authored bone rest transforms before physics ragdoll activation (B136h).</summary>
@@ -119,6 +153,7 @@ namespace LR2.Characters
 
         private void SetKinematic(bool kinematic)
         {
+            foreach (var box in _belly) if (box != null) box.enabled = kinematic;
             foreach (var b in bones)
             {
                 if (b == null || b.body == null) continue;

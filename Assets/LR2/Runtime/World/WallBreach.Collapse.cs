@@ -37,6 +37,9 @@ namespace LR2.World
         private bool _supportDue;
         private float _nextSupport;
         private Vector3 _lastShotNormal = Vector3.up;
+        /// <summary>For the match log: who blew the hole that the next fall comes from (null: rounds, or not known), and who
+        /// is behind the pieces still waiting to fall.</summary>
+        private Combatant _supportBy, _fallBy;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetCollapse() { Collapses = 0; LastCollapse = ""; }
@@ -97,10 +100,11 @@ namespace LR2.World
 
         private void CollapseLate()
         {
-            if (HasPendingFall) { DrainPendingFall(FallFrameBudgetMs); return; }
+            if (HasPendingFall) { _cause = _fallBy; DrainPendingFall(FallFrameBudgetMs); return; }
             if (!_supportDue || Time.time < _nextSupport || !CollapseOn) return;
             _supportDue = false;
             _nextSupport = Time.time + 0.15f;
+            _cause = _supportBy;
             CheckSupport();
         }
 
@@ -262,12 +266,24 @@ namespace LR2.World
                 ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 4f), v1, 0f), Vector3.up, Vector3.down, _surface, true, null, false);
             LR2BreakSounds.Crumble(centre, area, _surface);
             Collapses++;
+            LogCollapse(centre, area, u0, v0, u1, v1);
             LastCollapse = System.FormattableString.Invariant($"{name}: {cells.Count} cells, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, mass {rb.mass:0}");
             Debug.Log("[LR2] B329 wall piece falls: " + LastCollapse);
         }
 
+        /// <summary>A WALL_COLLAPSE row: the rectangle on the wall in metres (u along its length, v up from its foot).</summary>
+        private void LogCollapse(Vector3 centre, float area, float u0, float v0, float u1, float v1)
+        {
+            if (!GameEvents.WorldLogWanted) return;
+            GameEvents.RaiseWorldLog(new WorldLogEvent
+            {
+                type = "WALL_COLLAPSE", actor = _cause, position = centre, size = area, item = LogPath,
+                extra = System.FormattableString.Invariant($"u0={u0:0.###};v0={v0:0.###};u1={u1:0.###};v1={v1:0.###}")
+            });
+        }
+
         /// <summary>A grenade or a burning drum went off near this building wall: a hole where the blast meets it.</summary>
-        internal void OnBlast(Vector3 at, float power)
+        internal void OnBlast(Vector3 at, float power, Combatant by = null)
         {
             if (!Building) return;
             Vector2 p = PlanePoint(transform, _lenZ, at);
@@ -279,11 +295,13 @@ namespace LR2.World
             if (r < 0.12f) return;
             var hole = new Hole { c = p, r = r, seed = WallBreach.StableHash(name) ^ (_holes.Count * 7919 + 31) };
             _holes.Add(hole);
+            _cause = _supportBy = by;
             Carve(hole.c, hole.r, hole.seed, hole.c, hole.r + 0.05f);
             if (r > BiggestHole) BiggestHole = r;
             _lastShotNormal = (at - onWall).sqrMagnitude > 1e-4f ? (at - onWall).normalized : WorldAxisT;
             WallBreach.HolesOpened++;
             Opened(onWall, r, onWall, _lastShotNormal, -_lastShotNormal, true);
+            LogHole(onWall, r, "src=blast");
             _supportDue = true;
         }
     }

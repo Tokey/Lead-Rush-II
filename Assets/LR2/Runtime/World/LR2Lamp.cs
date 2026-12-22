@@ -234,12 +234,13 @@ namespace LR2.World
             if (_fallen) return 0f;
             Vector3 dir = info.direction.sqrMagnitude > 1e-6f ? info.direction.normalized : Vector3.down;
             bool blast = info.type != DamageType.Bullet && info.amount > 25f;
+            string by = info.type == DamageType.Bullet ? "by=bullet" : "by=blast";
             if (!_broken)
             {
-                Break(info.point, dir);
-                if (blast) Fall(dir, 3.5f);
+                Break(info.point, dir, by, info.attacker);
+                if (blast) Fall(dir, 3.5f, by, info.attacker);
             }
-            else Fall(dir, blast ? 3.5f : 2.2f);
+            else Fall(dir, blast ? 3.5f : 2.2f, by, info.attacker);
             return info.amount;
         }
 
@@ -254,8 +255,8 @@ namespace LR2.World
                 float d = Vector3.Distance(c, e.position);
                 if (d > 7f) continue;
                 Vector3 away = d > 0.05f ? (c - e.position) / d : Vector3.up;
-                if (!l._broken) l.Break(c, away);
-                if (d < 4f) l.Fall(away, Mathf.Lerp(6f, 2.5f, d / 4f));
+                if (!l._broken) l.Break(c, away, "by=blast", e.source);
+                if (d < 4f) l.Fall(away, Mathf.Lerp(6f, 2.5f, d / 4f), "by=blast", e.source);
                 else l.Push(away, 30f);
             }
         }
@@ -348,8 +349,8 @@ namespace LR2.World
         {
             if (_fallen) return;
             Vector3 away = Kind == Fixture.Wall ? transform.forward : Vector3.down;
-            if (!_broken) Break(Centre(), away);
-            Fall(away, Kind == Fixture.Wall ? 1.2f : 0.3f);
+            if (!_broken) Break(Centre(), away, "by=wall", null);
+            Fall(away, Kind == Fixture.Wall ? 1.2f : 0.3f, "by=wall", null);
         }
 
         /// <summary>Held by nothing from the start: the lamp is taken out of the map before anyone sees it.</summary>
@@ -359,9 +360,17 @@ namespace LR2.World
             Destroy(gameObject);
         }
 
-        /// <summary>The glass breaks: a pop of light, sparks, then dark with a few sputters of the wiring.</summary>
-        private void Break(Vector3 at, Vector3 dir)
+        /// <summary>For the match log: what a lamp lights is what a player can see, and its state cannot be worked out later.</summary>
+        private void LogLamp(string type, string by, Combatant actor)
         {
+            if (!GameEvents.WorldLogWanted) return;
+            GameEvents.RaiseWorldLog(new WorldLogEvent { type = type, actor = actor, position = Centre(), item = WallBreach.PathOf(transform, true), extra = by });
+        }
+
+        /// <summary>The glass breaks: a pop of light, sparks, then dark with a few sputters of the wiring.</summary>
+        private void Break(Vector3 at, Vector3 dir, string by, Combatant actor)
+        {
+            LogLamp("LAMP_BREAK", by, actor);
             _broken = true;
             enabled = true;
             _popUntil = Time.time + 0.07f;
@@ -391,9 +400,10 @@ namespace LR2.World
         }
 
         /// <summary>The fixture is torn off and falls.</summary>
-        private void Fall(Vector3 dir, float speed)
+        private void Fall(Vector3 dir, float speed, string by, Combatant actor)
         {
             if (_fallen || body == null) return;
+            LogLamp("LAMP_FALL", by, actor);
             _fallen = true;
             if (lamp != null) lamp.enabled = false;
             if (mounts != null) for (int i = 0; i < mounts.Length; i++) if (mounts[i] != null) mounts[i].enabled = false;

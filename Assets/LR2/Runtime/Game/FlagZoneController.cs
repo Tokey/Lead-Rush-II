@@ -186,6 +186,35 @@ namespace LR2.Game
             }
             UpdateRingScale();
             if (_visuals != null) _visuals.Relocated(_activePos, _outerRadius, _coreRadius, initial);
+            _zoneNumber++;
+            LogZone();
+        }
+
+        // ---- match log: the next zone is picked with a random part and the progress depends on who stands in it, so neither
+        // can be worked out later
+        private int _zoneNumber, _zoneLogged;
+        private ZoneState _stateLogged = ZoneState.Idle;
+
+        /// <summary>One ZONE_ACTIVE row for the zone that is up: at once when it moves in play, else when play starts.</summary>
+        private void LogZone()
+        {
+            if (_zoneLogged == _zoneNumber || !GameEvents.WorldLogWanted) return;
+            var mm = MatchManager.Instance;
+            if (mm != null && mm.State != MatchState.Playing) return;
+            _zoneLogged = _zoneNumber;
+            GameEvents.RaiseWorldLog(new WorldLogEvent { type = "ZONE_ACTIVE", position = _activePos, size = _outerRadius, amount = _coreRadius, item = ActiveSectorName });
+        }
+
+        private void LogZoneState()
+        {
+            if (State == _stateLogged) return;
+            _stateLogged = State;
+            if (!GameEvents.WorldLogWanted) return;
+            GameEvents.RaiseWorldLog(new WorldLogEvent
+            {
+                type = "ZONE_STATE", actor = LeadingCombatant, position = _activePos, amount = Progress, item = ActiveSectorName,
+                extra = "state=" + State
+            });
         }
 
         private void Update()
@@ -193,9 +222,11 @@ namespace LR2.Game
             var mm = MatchManager.Instance;
             if (mm != null && mm.State != MatchState.Playing)
             {
+                _zoneLogged = 0;   // the next match logs its zone again
                 UpdateVisualRig(0f, ZoneState.Idle);
                 return;
             }
+            LogZone();
 
             if (Time.time >= _rotateAt && Time.time > _nextAutoAwardCooldown)
             {
@@ -208,6 +239,7 @@ namespace LR2.Game
 
             EvaluateCapture(Time.deltaTime);
             UpdateVisualRig(Progress, State);
+            LogZoneState();
         }
 
         /// <summary>

@@ -31,10 +31,8 @@ namespace LR2.World
     public sealed class LR2ModularDumpster : MonoBehaviour
     {
         public const string PrefabPath = "LR2/LR2_DumpsterModular";
-        public static bool Enabled =>
-            !LR2RunFlags.HasFlag("-lr2NoModularDumpster")
-            && ((!LR2RunFlags.HasFlag("-lr2AimBench") && !LR2GraphicsCli.LegacyLighting)
-                || LR2RunFlags.HasFlag("-lr2ModularDumpster"));
+        // Benches have it as well: a map measured there has to have the cover the player's map has.
+        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoModularDumpster");
 
         private LR2DumpsterPart[] _parts;
         private Collider _moveBlock;
@@ -55,7 +53,12 @@ namespace LR2.World
             if (!Enabled) return;
             GameObject prefab = null;
             int swapped = 0;
-            foreach (var dp in FindObjectsByType<DestructibleProp>(FindObjectsInactive.Exclude))
+            // in the order of their paths: the new dumpsters get their numbers from it, and the match log names them by these
+            var props = FindObjectsByType<DestructibleProp>(FindObjectsInactive.Exclude);
+            var paths = new string[props.Length];
+            for (int i = 0; i < props.Length; i++) paths[i] = props[i].name.StartsWith("SM_Trashcan", StringComparison.OrdinalIgnoreCase) ? WallBreach.PathOf(props[i].transform, true) : "";
+            Array.Sort(paths, props, StringComparer.Ordinal);
+            foreach (var dp in props)
             {
                 if (dp == null || dp.gameObject.scene != scene || !dp.name.StartsWith("SM_Trashcan", StringComparison.OrdinalIgnoreCase)) continue;
                 if (prefab == null) prefab = Resources.Load<GameObject>(PrefabPath);

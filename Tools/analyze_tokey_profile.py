@@ -27,6 +27,7 @@ from scipy import optimize, stats
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Tools"))
 import clay_style
+import telemetry_schema as TS
 
 GROUPS = ["Human", "HumanLike", "LlmEnhanced", "DumbRobotic"]
 GROUP_LABELS = {
@@ -315,6 +316,17 @@ def compute_hli_v2(ref_data, cand_data, ref_win, cand_win, is_self=False, is_dum
     }
 
 
+_ROWS = {}
+
+
+def match_rows(mdir: Path) -> dict:
+    """One match's rows with the schema 7 meaning whatever it was recorded with (telemetry_schema), read once."""
+    key = str(mdir)
+    if key not in _ROWS:
+        _ROWS[key] = TS.load_rows(mdir)
+    return _ROWS[key]
+
+
 def load_session_data(session_dir: Path, match_dirs=None):
     """Load a recorded session. match_dirs (optional) limits loading to a subset of its match_* folders,
     e.g. to score one half of the human's matches against the other half (fair self-similarity)."""
@@ -374,13 +386,18 @@ def load_session_data(session_dir: Path, match_dirs=None):
     per_match_actor_rows = []
 
     for m_idx, mdir in enumerate(match_dirs):
-        meta_p = sorted(mdir.glob("Meta_*.json"))[0]
-        meta = json.loads(meta_p.read_text(encoding="utf-8-sig"))
+        try:
+            data = match_rows(mdir)
+        except (TS.UnfinishedMatch, FileNotFoundError) as ex:   # m_idx stays the folder's place in the session
+            print(f"left out: {ex}")
+            continue
+        for note_ in data["notes"]:
+            print(f"  {mdir.name} (schema {data['schema']}): {note_}")
+        meta = data["meta"]
         scene = meta["scene"]
         dur = float(meta["durationSeconds"])
         hz = float(meta["measuredSampleHz"])
-        su_p = sorted(mdir.glob("Summary_*.csv"))[0]
-        s_rows = list(csv.DictReader(su_p.open("r", encoding="utf-8-sig", newline="")))
+        s_rows = data["summary"]
 
         actor_grp = {}
         tok_id = None
@@ -398,70 +415,67 @@ def load_session_data(session_dir: Path, match_dirs=None):
             else:
                 bot_arch = g
 
-        # Read Ticks
-        tp = sorted(mdir.glob("Ticks_*.csv"))[0]
+        # Ticks
         tok_ticks_for_join = []
         per_actor_ticks = defaultdict(list)
         w_counter = Counter()
-        with tp.open("r", encoding="utf-8-sig", newline="") as f:
-            rd = csv.DictReader(f)
-            for row in rd:
-                g = classify(row)
-                aid = int(row["participant_id"])
-                per_actor_ticks[(aid, g)].append(row)
-                if len(ticks_by_ma[(m_idx, aid, g)]) < 6500:  # cap uniform stride in RAM for C2ST
-                    pass
-                ticks_by_ma[(m_idx, aid, g)].append(row)
+        for row in data["ticks"]:
+            g = classify(row)
+            aid = int(row["participant_id"])
+            per_actor_ticks[(aid, g)].append(row)
+            if len(ticks_by_ma[(m_idx, aid, g)]) < 6500:  # cap uniform stride in RAM for C2ST
+                pass
+            ticks_by_ma[(m_idx, aid, g)].append(row)
 
-                if row["alive"] != "1":
-                    continue
-                gd = grp_data[g]
-                gd["alive_ticks"] += 1
-                spd = fval(row, "speed")
-                gd["speeds"].append(spd)
-                if row["is_aiming"] == "1":
-                    gd["ads_ticks"] += 1
-                if row["is_sprinting"] == "1":
-                    gd["sprint_ticks"] += 1
-                if row["is_crouching"] == "1":
-                    gd["crouch_ticks"] += 1
-                av = math.hypot(fval(row, "ang_vel_yaw"), fval(row, "ang_vel_pitch"))
-                if av < 2.0:
-                    gd["still_hands"] += 1
-                if gd["alive_ticks"] % 5 == 0:
-                    gd["pos_by_scene"][scene].append([fval(row, "pos_x"), fval(row, "pos_z")])
-                    gd["ang_vels_sample"].append(av)
+            if row["alive"] != "1":
+                continue
+            gd = grp_data[g]
+            gd["alive_ticks"] += 1
+            spd = fval(row, "speed")
+            gd["speeds"].append(spd)
+            if row["is_aiming"] == "1":
+                gd["ads_ticks"] += 1
+            if row["is_sprinting"] == "1":
+                gd["sprint_ticks"] += 1
+            if row["is_crouching"] == "1":
+                gd["crouch_ticks"] += 1
+            av = math.hypot(fval(row, "ang_vel_yaw"), fval(row, "ang_vel_pitch"))
+            if av < 2.0:
+                gd["still_hands"] += 1
+            if gd["alive_ticks"] % 5 == 0:
+                gd["pos_by_scene"][scene].append([fval(row, "pos_x"), fval(row, "pos_z")])
+                gd["ang_vels_sample"].append(av)
 
-                vis_fov = in_fov_combat(row)
-                if vis_fov:
-                    gd["combat_speeds"].append(spd)
-                    ey = fval(row, "err_yaw_deg")
-                    ep = fval(row, "err_pitch_deg")
-                    et = fval(row, "err_total_deg")
-                    gd["err_yaw"].append(ey)
-                    gd["err_pitch"].append(ep)
-                    gd["err_total"].append(et)
-                    lv = fval(row, "enemy_vel_lat")
-                    gd["lat_vel"].append(lv)
-                    if g == "Human":
-                        ed = fval(row, "nearest_enemy_dist")
-                        if 0 < ed < 95:
-                            tokey_eng_dists.append(ed)
-                        if len(tokey_tracking) < 25000 and abs(ey) < 25:
-                            tokey_tracking.append((lv, ey, abs(fval(row, "move_x")) > 0.25, fval(row, "is_aiming") == "1"))
-                else:
-                    gd["roam_speeds"].append(spd)
-                    if g == "Human":
-                        gd["roam_pitches"].append(fval(row, "pitch"))
-
+            vis_fov = in_fov_combat(row)
+            if vis_fov:
+                gd["combat_speeds"].append(spd)
+                ey = fval(row, "err_yaw_deg")
+                ep = fval(row, "err_pitch_deg")
+                et = fval(row, "err_total_deg")
+                gd["err_yaw"].append(ey)
+                gd["err_pitch"].append(ep)
+                gd["err_total"].append(et)
+                lv = fval(row, "enemy_vel_lat")
+                gd["lat_vel"].append(lv)
                 if g == "Human":
-                    w_counter[norm_weapon(row["weapon"])] += 1
-                    tok_ticks_for_join.append((
-                        fval(row, "match_time"),
-                        abs(fval(row, "move_x")),
-                        spd,
-                        int(row["is_aiming"]),
-                    ))
+                    ed = fval(row, "nearest_enemy_dist")
+                    if 0 < ed < 95:
+                        tokey_eng_dists.append(ed)
+                    if len(tokey_tracking) < 25000 and abs(ey) < 25:
+                        tokey_tracking.append((lv, ey, abs(fval(row, "move_x")) > 0.25, fval(row, "is_aiming") == "1"))
+            else:
+                gd["roam_speeds"].append(spd)
+                if g == "Human":
+                    gd["roam_pitches"].append(fval(row, "pitch"))
+
+            if g == "Human":
+                w_counter[norm_weapon(row["weapon"])] += 1
+                tok_ticks_for_join.append((
+                    fval(row, "match_time"),
+                    abs(fval(row, "move_x")),
+                    spd,
+                    int(row["is_aiming"]),
+                ))
 
         # Per-actor strafe Hz
         for (aid, g), arows in per_actor_ticks.items():
@@ -498,34 +512,30 @@ def load_session_data(session_dir: Path, match_dirs=None):
             grp_data[g]["alive_min"] += alive_s / 60.0
 
         # Flicks
-        fp = sorted(mdir.glob("Flicks_*.csv"))[0]
-        with fp.open("r", encoding="utf-8-sig", newline="") as f:
-            for r in csv.DictReader(f):
-                if r.get("is_combat") != "1":
-                    continue
-                g = classify(r)
-                fl = grp_data[g]["flicks"]
-                dur_f = fval(r, "duration_s")
-                ang_f = fval(r, "start_ang_deg")
-                pv_f = fval(r, "peak_ang_vel")
-                ttp_f = fval(r, "time_to_peak_frac")
-                str_f = fval(r, "straightness_ratio")
-                ovr_f = fval(r, "overshoot_deg")
-                fe_f = fval(r, "final_err_deg")
-                fl["dur"].append(dur_f)
-                fl["ang"].append(ang_f)
-                fl["peakV"].append(pv_f)
-                fl["ttp"].append(ttp_f)
-                fl["str"].append(str_f)
-                fl["over"].append(ovr_f)
-                fl["finErr"].append(fe_f)
-                if g == "Human":
-                    tokey_flick_raw.append((dur_f, ang_f, pv_f, ttp_f, str_f, ovr_f, fe_f))
+        for r in data["flicks"]:
+            if r.get("is_combat") != "1":
+                continue
+            g = classify(r)
+            fl = grp_data[g]["flicks"]
+            dur_f = fval(r, "duration_s")
+            ang_f = fval(r, "start_ang_deg")
+            pv_f = fval(r, "peak_ang_vel")
+            ttp_f = fval(r, "time_to_peak_frac")
+            str_f = fval(r, "straightness_ratio")
+            ovr_f = fval(r, "overshoot_deg")
+            fe_f = fval(r, "final_err_deg")
+            fl["dur"].append(dur_f)
+            fl["ang"].append(ang_f)
+            fl["peakV"].append(pv_f)
+            fl["ttp"].append(ttp_f)
+            fl["str"].append(str_f)
+            fl["over"].append(ovr_f)
+            fl["finErr"].append(fe_f)
+            if g == "Human":
+                tokey_flick_raw.append((dur_f, ang_f, pv_f, ttp_f, str_f, ovr_f, fe_f))
 
         # Events (reactions, grenades, reloads, ADS-strafe shot join)
-        ep = sorted(mdir.glob("Events_*.csv"))[0]
-        evs = list(csv.DictReader(ep.open("r", encoding="utf-8-sig", newline="")))
-        evs.sort(key=lambda x: fval(x, "match_time"))
+        evs = sorted(data["events"], key=lambda x: fval(x, "match_time"))
         last_acq = {}
         shot_times_tok = []
         hit_times_tok = []
@@ -548,7 +558,7 @@ def load_session_data(session_dir: Path, match_dirs=None):
             if g == "Human":
                 if et == "SHOT":
                     shot_times_tok.append(fval(er, "match_time"))
-                elif et == "HIT":
+                elif TS.gun_hit_row(er):
                     hit_times_tok.append(fval(er, "match_time"))
 
         tok_times = [t[0] for t in tok_ticks_for_join]
@@ -572,9 +582,8 @@ def load_session_data(session_dir: Path, match_dirs=None):
                 tokey_ads_move_acc[cat][1] += 1
 
         # Recoil bursts
-        rp = sorted(mdir.glob("Recoil_*.csv"))[0]
         bmax = defaultdict(int)
-        for r in csv.DictReader(rp.open("r", encoding="utf-8-sig", newline="")):
+        for r in data["recoil"]:
             g = classify(r)
             aid = ival(r, "actor_id")
             bid = ival(r, "burst_id")
@@ -601,6 +610,7 @@ def load_session_data(session_dir: Path, match_dirs=None):
         q_idx = int(q_parts[1]) if len(q_parts) > 1 and q_parts[1].isdigit() else m_idx + 1
         rat, note = ratings_by_queue.get(q_idx, (-1, ""))
         match_infos.append({
+            "m_idx": m_idx,
             "queue_idx": q_idx,
             "match_dir": mdir.name,
             "scene": scene,
@@ -692,7 +702,7 @@ def main():
     # Per-match HLI v2 against Tokey blind ratings
     per_match_hli = []
     for mi in match_infos:
-        m_idx = mi["queue_idx"] - 1
+        m_idx = mi["m_idx"]
         bot_g = mi["bot_arch"]
         # slice ticks & stats for that match
         m_ticks_ma = {k: v for k, v in ticks_by_ma.items() if k[0] == m_idx}
@@ -751,8 +761,8 @@ def main():
         cand_m["still_hand_frac"] = cand_m["still_hands"] / max(1, cand_m["alive_ticks"])
         # Load match flicks/recoil/events for accurate per-match HLI
         mdir = Path(args.session) / mi["match_dir"]
-        fp = sorted(mdir.glob("Flicks_*.csv"))[0]
-        for r in csv.DictReader(fp.open("r", encoding="utf-8-sig", newline="")):
+        data = match_rows(mdir)
+        for r in data["flicks"]:
             if r.get("is_combat") == "1" and classify(r) == bot_g:
                 cand_m["flicks"]["ttp"].append(fval(r, "time_to_peak_frac"))
                 cand_m["flicks"]["dur"].append(fval(r, "duration_s"))
@@ -761,9 +771,8 @@ def main():
         cand_m["flicks"] = {k: np.array(v, dtype=float) for k, v in cand_m["flicks"].items()}
         if len(cand_m["flicks"].get("ttp", [])) < 4:
             cand_m["flicks"] = grp_data[bot_g]["flicks"]
-        rp = sorted(mdir.glob("Recoil_*.csv"))[0]
         bm = defaultdict(int)
-        for r in csv.DictReader(rp.open("r", encoding="utf-8-sig", newline="")):
+        for r in data["recoil"]:
             if classify(r) == bot_g:
                 si = ival(r, "shot_idx")
                 bm[(ival(r, "actor_id"), ival(r, "burst_id"))] = max(bm[(ival(r, "actor_id"), ival(r, "burst_id"))], si)
@@ -771,8 +780,7 @@ def main():
                     cand_m["pull_gain_samples"].append(-fval(r, "raw_pulldown_pitch") / fval(r, "recoil_kick_pitch"))
         cand_m["burst_lens"] = np.array(list(bm.values()), dtype=float) if bm else grp_data[bot_g]["burst_lens"]
         cand_m["pull_gain"] = float(np.median(cand_m["pull_gain_samples"])) if cand_m["pull_gain_samples"] else grp_data[bot_g]["pull_gain"]
-        ep = sorted(mdir.glob("Events_*.csv"))[0]
-        evs = sorted(csv.DictReader(ep.open("r", encoding="utf-8-sig", newline="")), key=lambda x: fval(x, "match_time"))
+        evs = sorted(data["events"], key=lambda x: fval(x, "match_time"))
         la = {}
         bot_ids = {ival(r, "participant_id") for r in mi["summary_rows"] if classify(r) == bot_g}
         for er in evs:
@@ -911,8 +919,8 @@ def main():
     ax = axes[0, 1]
     ws = ["MK18", "AK-12", "AK-74N", "FAL", "SVD", "MK23"]
     w_exact = defaultdict(lambda: {"ads_s": 0, "ads_h": 0, "hip_s": 0, "hip_h": 0, "errs": [], "kicks": [], "pulls": []})
-    for mdir in Path(args.session).glob("match_*"):
-        for r in csv.DictReader(sorted(mdir.glob("Recoil_*.csv"))[0].open("r", encoding="utf-8-sig", newline="")):
+    for mi in match_infos:
+        for r in match_rows(Path(args.session) / mi["match_dir"])["recoil"]:
             if r["is_human"] != "1": continue
             w = norm_weapon(r["weapon"])
             hit = ival(r, "hit_target")

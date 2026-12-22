@@ -323,6 +323,7 @@ namespace LR2.World
             _fragCells.Clear();
             foreach (var kv in _pendingGroups) _pendingFall.Enqueue(new PendingPiece { fragments = kv.Value });
             _pendingGroups.Clear();
+            _fallBy = _cause;
 
             float u0 = fi0 * _cu, u1 = (fi1 + 1) * _cu, v0 = fj0 * _cv, v1 = (fj1 + 1) * _cv;
             float area = total * _cu * _cv;
@@ -349,7 +350,7 @@ namespace LR2.World
                 tRoughen = s_cost.Elapsed.TotalMilliseconds;
             }
             Collapses++;
-            GameEvents.RaiseWallDamaged(new WallDamagedEvent { kind = "WALL_COLLAPSE", position = centre, size = area, wallName = name });
+            LogCollapse(centre, area, u0, v0, u1, v1);
             int queued = _pendingFall.Count;
             // B329 hitch: the time of each stage of the fall (the wall's own rebuild after it is logged by the caller)
             LastCollapse = System.FormattableString.Invariant($"{name}: {total} cells in {live} pieces ({queued} queued) of {fragments} chunks, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, {(Time.realtimeSinceStartup - started) * 1000f:0.0} ms (group {tGroup:0.0}, spawn {tSpawn - tGroup:0.0}, dust and sound {tEffects - tSpawn:0.0}, roughen {tRoughen - tEffects:0.0}, stubs 0.0)");

@@ -32,6 +32,10 @@ namespace LR2.UI
             public float time;
             public float life;
             public DetectionMarkKind kind;
+            // match log: where and when the last row of this mark was written, and the life that row gave it
+            public bool logged;
+            public Vector3 loggedAt;
+            public float loggedUntil;
         }
 
         private readonly List<DetectionMark> _marks = new List<DetectionMark>(16);
@@ -149,6 +153,7 @@ namespace LR2.UI
         /// <summary>A source keeps one mark of each kind; a new one moves it and restarts its time.</summary>
         private void AddDetectionMark(Combatant source, Vector3 position, float life, DetectionMarkKind kind)
         {
+            if (MatchManager.IsAimLabActive) return;    // never shown there
             float now = Time.time;
             for (int i = 0; i < _marks.Count; i++)
             {
@@ -157,12 +162,36 @@ namespace LR2.UI
                 m.position = position;
                 m.time = now;
                 m.life = life;
+                LogMark(ref m);
                 _marks[i] = m;
                 return;
             }
             if (_marks.Count >= MaxDetectionMarks) _marks.RemoveAt(0);
-            _marks.Add(new DetectionMark { source = source, position = position, time = now, life = life, kind = kind });
+            var mark = new DetectionMark { source = source, position = position, time = now, life = life, kind = kind };
+            LogMark(ref mark);
+            _marks.Add(mark);
         }
+
+        /// <summary>
+        /// What the player is told about an enemy changes what they do, so a HUD_MARK row goes out when a mark appears or moves
+        /// more than 1 m from its last row. A mark that stays put but is kept alive gets one more whenever its end has moved by half a
+        /// second, or the log would have it gone while it is still on the screen.
+        /// </summary>
+        private void LogMark(ref DetectionMark m)
+        {
+            if (!GameEvents.WorldLogWanted) return;
+            if (m.logged && m.time + m.life < m.loggedUntil + 0.5f && (m.position - m.loggedAt).sqrMagnitude <= 1f) return;
+            m.logged = true;
+            m.loggedAt = m.position;
+            m.loggedUntil = m.time + m.life;
+            GameEvents.RaiseWorldLog(new WorldLogEvent
+            {
+                type = "HUD_MARK", actor = _player, target = m.source, position = m.position, size = m.life, item = MarkText(m.kind)
+            });
+        }
+
+        private static string MarkText(DetectionMarkKind kind) =>
+            kind == DetectionMarkKind.Revenge ? "Revenge" : kind == DetectionMarkKind.Spotted ? "Spotted" : "Shot";
 
         /// <summary>Once a frame: drop marks that ran out, and the marks of a source that died or left.</summary>
         private void TickDetectionMarks()

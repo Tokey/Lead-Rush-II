@@ -129,6 +129,14 @@ namespace LR2.World
             Vector3 center = b.center;
             Material chunkMat = ResolvePrimaryMaterial();
 
+            // for the match log: the cover is gone from here on, and a replay cannot tell which round did it
+            if (GameEvents.WorldLogWanted)
+                GameEvents.RaiseWorldLog(new WorldLogEvent
+                {
+                    type = "PROP_BREAK", actor = info.attacker, position = center, item = WallBreach.PathOf(transform, true),
+                    extra = info.type == DamageType.Explosion ? "by=blast" : "by=bullet"
+                });
+
             ImpactSystem.ClearDecalsUnder(transform, b);
             ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, surface, true, null, false);
             SpawnDebrisChunks(b, info.direction, chunkMat);
@@ -419,7 +427,7 @@ namespace LR2.World
 
         private void TriggerExplosion(Vector3 center, DamageInfo triggerInfo)
         {
-            WallBreach.OnBlast(center, 0.8f);   // B329: a burning drum opens the building wall beside it
+            WallBreach.OnBlast(center, 0.8f, triggerInfo.attacker);   // B329: a burning drum opens the building wall beside it
             // B112: the Particle Pack fireball (sized to the blast) and a light pulse; the old effect only without the pack
             var fxLib = LR2FxLibrary.Instance;
             // B296: in live play a ball of flame that rolls up and turns into black smoke (LR2Blast); automated runs as before
@@ -435,7 +443,7 @@ namespace LR2.World
             if (s != null) LR2Audio.PlayAt(s.orbExplode, center);
             if (Physics.Raycast(center + Vector3.up * 0.35f, Vector3.down, out var groundHit, 3.0f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 ImpactSystem.SpawnBulletImpact(groundHit.point, groundHit.normal, Vector3.down, SurfaceDetector.Detect(groundHit.collider), true, groundHit.transform, true);
-            GameEvents.RaiseNoise(triggerInfo.attacker, center, 48f, NoiseType.Explosion);
+            GameEvents.RaiseNoise(triggerInfo.attacker, center, 48f, NoiseType.Explosion, IsDrum(name) ? "drum" : "prop");
 
             var cols = Physics.OverlapSphere(center, blastRadius, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
             var damagedRoots = new HashSet<IDamageable>();

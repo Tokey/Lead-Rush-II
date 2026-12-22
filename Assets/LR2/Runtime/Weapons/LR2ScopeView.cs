@@ -40,7 +40,6 @@ namespace LR2.Weapons
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         private static readonly int GlassUnderId = Shader.PropertyToID("_GlassUnder"), CutoffId = Shader.PropertyToID("_AlphaCutoff");
         private static readonly int LensRadiusId = Shader.PropertyToID("_LensRadius");
-        private static readonly HashSet<RenderTexture> s_claimedRts = new HashSet<RenderTexture>();
         /// <summary>B294: no lit glass behind the lenses; the lens shows its own dark glass as before.</summary>
         public const string NoGlassFlag = "-lr2NoScopeGlass";
 
@@ -52,33 +51,14 @@ namespace LR2.Weapons
         private readonly HDAdditionalCameraData _hd;
         private readonly Renderer _lens;
         private readonly Renderer _glass;
-        private RenderTexture _clonedRt;
+        private readonly bool _ofCopy;          // the killcam's copy of a gun
+        private RenderTexture _ownPicture;
         private MaterialPropertyBlock _block;
         private int _drawn;
         private float _live = -1f;
 
-        private sealed class ScopeRtReleaser : MonoBehaviour
-        {
-            public RenderTexture ownedClone;
-            public RenderTexture claimedShared;
-            private void OnDestroy()
-            {
-                if (ownedClone != null)
-                {
-                    ownedClone.Release();
-                    Destroy(ownedClone);
-                    ownedClone = null;
-                }
-                if (claimedShared != null)
-                {
-                    s_claimedRts.Remove(claimedShared);
-                    claimedShared = null;
-                }
-            }
-        }
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; s_claimedRts.Clear(); }
+        private static void ResetStatics() { s_enabled = null; }
 
         internal LR2ScopeView(Camera camera)
         {
@@ -88,12 +68,12 @@ namespace LR2.Weapons
             if (scope != null) _lens = Lens(scope.transform);
             if (Enabled) Lighten(_hd, NotSeen);
             if (Enabled && _lens != null && !LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
-            EnsureUniqueTargetTexture();
         }
 
         private LR2ScopeView(Camera camera, Renderer lens)
         {
             Camera = camera;
+            _ofCopy = true;
             camera.TryGetComponent(out _hd);
             _lens = lens;
             if (_lens != null)
@@ -102,42 +82,36 @@ namespace LR2.Weapons
                 if (copied != null && copied.TryGetComponent<Renderer>(out var glass)) _glass = glass;
                 else if (!LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
             }
-            EnsureUniqueTargetTexture();
         }
 
-        private void EnsureUniqueTargetTexture()
+        /// <summary>
+        /// The scopes of one kind share one picture, which is enough while one player looks through one scope. In the side-by-side view of
+        /// the Turing test two can be open at once: there each open scope gets a picture of its own, made when it opens for the first time
+        /// and given back with the gun (<see cref="Release"/>). It must not belong to a component on the gun: a dying soldier's gun is copied
+        /// for the drop, and the copy took the living gun's picture with it when it was stripped (12-21).
+        /// </summary>
+        private void OwnPicture()
         {
-            if (Camera == null || Camera.targetTexture == null) return;
-            var orig = Camera.targetTexture;
-            bool needClone = s_claimedRts.Contains(orig)
-                || LR2.Game.SideBySideView.Instance != null
-                || LR2.Game.ReplayStudio.Mode == LR2.Game.ReplayStudioMode.SideBySide;
-            if (needClone)
-            {
-                var clone = new RenderTexture(orig.descriptor)
-                {
-                    name = orig.name + " (LR2 Clone)",
-                    hideFlags = HideFlags.HideAndDontSave
-                };
-                clone.Create();
-                Camera.targetTexture = clone;
-                _clonedRt = clone;
-                if (_lens != null)
-                {
-                    _block ??= new MaterialPropertyBlock();
-                    _lens.GetPropertyBlock(_block);
-                    _block.SetTexture(MainTexId, clone);
-                    _lens.SetPropertyBlock(_block);
-                }
-                var rel = Camera.gameObject.AddComponent<ScopeRtReleaser>();
-                rel.ownedClone = clone;
-            }
-            else
-            {
-                s_claimedRts.Add(orig);
-                var rel = Camera.gameObject.AddComponent<ScopeRtReleaser>();
-                rel.claimedShared = orig;
-            }
+            if (_ownPicture != null || _ofCopy || Camera.targetTexture == null) return;
+            if (LR2.Game.SideBySideView.Instance == null && LR2.Game.ReplayStudio.Mode != LR2.Game.ReplayStudioMode.SideBySide) return;
+            var shared = Camera.targetTexture;
+            _ownPicture = new RenderTexture(shared.descriptor) { name = shared.name + " (own)", hideFlags = HideFlags.HideAndDontSave };
+            Camera.targetTexture = _ownPicture;
+            if (_lens == null) return;
+            _block ??= new MaterialPropertyBlock();
+            _lens.GetPropertyBlock(_block);
+            _block.SetTexture(MainTexId, _ownPicture);
+            _lens.SetPropertyBlock(_block);
+        }
+
+        /// <summary>The gun goes away.</summary>
+        internal void Release()
+        {
+            if (_ownPicture == null) return;
+            if (Camera != null) { Camera.enabled = false; Camera.targetTexture = null; }
+            _ownPicture.Release();
+            UnityEngine.Object.Destroy(_ownPicture);
+            _ownPicture = null;
         }
 
         /// <summary>
@@ -225,6 +199,7 @@ namespace LR2.Weapons
             bool on = looked && (!Enabled || aiming || raised > 0.02f);
             if (Camera.enabled != on)
             {
+                if (on) OwnPicture();
                 Camera.enabled = on;
                 _drawn = 0;
                 if (on && Enabled) HDCamera.GetOrCreate(Camera).Reset();
@@ -237,7 +212,6 @@ namespace LR2.Weapons
             _live = live;
             _block ??= new MaterialPropertyBlock();
             _lens.GetPropertyBlock(_block);
-            if (_clonedRt != null) _block.SetTexture(MainTexId, _clonedRt);
             _block.SetFloat(LiveId, live);
             _block.SetFloat(GlassUnderId, _glass != null ? 1f : 0f);
             _lens.SetPropertyBlock(_block);

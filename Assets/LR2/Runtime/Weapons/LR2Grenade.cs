@@ -72,6 +72,35 @@ namespace LR2.Weapons
         private float _nextBeepAt;
         private bool _wasInBeepRange;
         private static readonly Collider[] Overlap = new Collider[128];
+        private static readonly HashSet<LR2.World.LR2DumpsterPart> s_parts = new HashSet<LR2.World.LR2DumpsterPart>();
+
+        /// <summary>The parts of a modular dumpster are no DestructibleProp. The dumpster does not shield its own parts; a wall between leaves a quarter.</summary>
+        private void DamageDumpsterParts(Vector3 pos, int n)
+        {
+            s_parts.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                var part = Overlap[i] != null ? Overlap[i].GetComponentInParent<LR2.World.LR2DumpsterPart>() : null;
+                if (part == null || !part.CanBeDamaged || !s_parts.Add(part)) continue;
+                Bounds box = Overlap[i].bounds;
+                Vector3 target = box.ClosestPoint(pos), dir = box.center - pos;
+                float dist = Vector3.Distance(pos, target);
+                float k = dist <= lethalRadius ? 1f : Mathf.Clamp01(1f - (dist - lethalRadius) / Mathf.Max(0.1f, maxRadius - lethalRadius));
+                if (k <= 0f) continue;
+                if (Physics.Linecast(pos, box.center, out var wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                {
+                    var other = wall.collider.GetComponentInParent<LR2.World.LR2DumpsterPart>();
+                    if (other == null || other.owner != part.owner) k *= 0.25f;
+                }
+                dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.up;
+                var info = new DamageInfo
+                {
+                    amount = maxDamage * k * k, type = DamageType.Explosion, zone = HitZone.Generic, attacker = _thrower, source = gameObject,
+                    weaponName = "Frag", point = target, normal = -dir, direction = dir, distance = dist, force = force * k
+                };
+                part.ApplyDamage(ref info);
+            }
+        }
         // hud29: the most speed a blast gives a light body, and the most a grenade may fly at (a throw is at most about 21 m/s)
         private const float BlastSpeedCap = 18f, MaxFlightSpeed = 35f;
         private static readonly System.Collections.Generic.HashSet<Rigidbody> s_pushed = new System.Collections.Generic.HashSet<Rigidbody>();
@@ -414,7 +443,7 @@ namespace LR2.Weapons
             _lastBounceSound = Time.time;
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.PlayAt(s.ammoPickup, transform.position, Mathf.Clamp01(c.relativeVelocity.magnitude / 10f) * 0.6f, 0f, true, 1.6f);
-            GameEvents.RaiseNoise(_thrower, transform.position, 12f, NoiseType.Impact);
+            GameEvents.RaiseNoise(_thrower, transform.position, 12f, NoiseType.Impact, "bounce");
         }
 
         private void Explode()
@@ -457,7 +486,7 @@ namespace LR2.Weapons
             }
 
             // B329: the walls of the buildings it reaches get a hole (single player; LR2.World.CellWall.CollapseOn)
-            LR2.World.WallBreach.OnBlast(pos, 1f);
+            LR2.World.WallBreach.OnBlast(pos, 1f, _thrower);
 
             // B220 12-18: the blast also breaks destructible props (crates, barrels, sandbags, lamps), which have no Health.
             // Distance to the nearest point of the prop's box; a wall between them leaves a quarter, as for soldiers.
@@ -469,7 +498,7 @@ namespace LR2.Weapons
                     var col = Overlap[i];
                     if (col == null) continue;
                     var prop = col.GetComponentInParent<LR2.World.DestructibleProp>();
-                    if (prop == null || !prop.CanBeDamaged || !s_props.Add(prop)) continue;
+                    if (prop == null || !prop.enabled || !prop.CanBeDamaged || !s_props.Add(prop)) continue;   // off: swapped for a dumpster
                     Vector3 target = col.bounds.ClosestPoint(pos);
                     float dist = Vector3.Distance(pos, target);
                     float k = dist <= lethalRadius ? 1f : Mathf.Clamp01(1f - (dist - lethalRadius) / Mathf.Max(0.1f, maxRadius - lethalRadius));
@@ -519,6 +548,7 @@ namespace LR2.Weapons
                 if (dir.sqrMagnitude < 1e-6f) dir = Vector3.up;
                 rb.AddForce(dir.normalized * BlastSpeedCap, ForceMode.VelocityChange);
             }
+            if (HitsProps) DamageDumpsterParts(pos, n);   // after the pushes: a part that comes off gets a push of its own
 
             var fx = LR2FxLibrary.Instance;
             // B296: in live play the look of a real fragmentation grenade (LR2Blast); the film fireball below stays for automated runs
@@ -552,7 +582,7 @@ namespace LR2.Weapons
                 PlayTieredDebrisAudio(pos);
             }
 
-            GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion);
+            GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion, "frag");
             Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range, {(Time.realtimeSinceStartup - blastStarted) * 1000f:0.0} ms");
 
             if (LR2BodyMotion.Enabled) LR2BodyMotion.Blast(pos);     // B274: the pressure reaches everybody, not only the player's camera

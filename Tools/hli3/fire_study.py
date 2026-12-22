@@ -11,6 +11,7 @@ import pandas as pd
 sys.path.insert(0, '.')
 import hli3_eval as E               # noqa: E402
 from hli3 import data as D          # noqa: E402
+from hli3 import presses as PR       # noqa: E402
 
 HZ = 40
 ERR_BINS = [0, 2, 4, 8, 15, 30, 60, 180]
@@ -27,6 +28,30 @@ def actors(matches, group):
                 if len(a) >= 600:
                     out.append(a)
     return out
+
+
+def key_holds(matches):
+    """Trigger hold times of the recording player from the Fire key itself (schema 7). Empty for older matches."""
+    holds = []
+    for m in matches:
+        raw = D.load_raw(m)
+        aid = D.local_human(raw)
+        keys = D.actor_keys(raw, aid) if aid is not None else None
+        if keys is None:
+            continue
+        t, ev = raw['ticks'], raw['events']
+        P = PR.press_table_keys(t[t.participant_id == aid].sort_values('match_time'),
+                                ev[(ev.event_type == 'SHOT') & (ev.actor_id == aid)].sort_values('match_time'), keys)
+        if P is not None:
+            holds += P.hold.tolist()
+    return np.asarray(holds, float)
+
+
+def warn_gate(tag, matches):
+    """Schema 6 saw with the live camera field of view (it narrows when aiming), so in-view numbers do not compare."""
+    n = sum(m.gate == 'live_fov' for m in matches)
+    if n:
+        print(f'  ! {tag}: {n} of {len(matches)} matches are schema 6; in view / out of view is not comparable')
 
 
 def runs(mask):
@@ -93,9 +118,16 @@ def study(name, A):
 
 
 def main():
-    study('player', actors(E.human_matches(), 'Human'))
+    humans = E.human_matches()
+    study('player', actors(humans, 'Human'))
+    holds = key_holds(humans)
+    if len(holds):
+        print(f'  press hold from the Fire key, {len(holds)} presses: p25/50/75/90 '
+              f'{np.percentile(holds, [25, 50, 75, 90]).round(3)}')
     for t in sys.argv[1].split(','):
-        study(t, actors(D.discover_bench(D.ROOT / 'Logs' / f'LR2_HLI3_Tel_{t}', t), 'HumanFitted'))
+        matches = D.discover_bench(D.ROOT / 'Logs' / f'LR2_HLI3_Tel_{t}', t)
+        warn_gate(t, matches)
+        study(t, actors(matches, 'HumanFitted'))
 
 
 if __name__ == '__main__':

@@ -136,6 +136,11 @@ namespace LR2.World
         private static float DarkAt => s_darkAt ??= LR2.Core.LR2RunFlags.Number("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
         public float DarkSkyWeight => _dark;
+        // for the match log's once-a-second WORLD row, with StormDeep, EffectiveRain, Night and LightningFlash
+        /// <summary>Weight of the dark cloud deck now, 0..1.</summary>
+        public float Darkness => _dark;
+        /// <summary>Weight of the clear yellow light at the end of a match now, 0..1.</summary>
+        public float Gold => _gold;
         private static bool DarkMap(string scene) => scene == "LR2_Foundry" || scene == "LR2_Deadsector";
 
         /// <summary>
@@ -250,6 +255,8 @@ namespace LR2.World
         private Vector3 _lastIndoorsPos;
         private float _flash;
         private readonly System.Random _noise = new System.Random();
+        private bool _startLogged;
+        private int _strikesLogged;
 
         private void Awake()
         {
@@ -335,18 +342,21 @@ namespace LR2.World
             for (int i = 0; i < presets.Length; i++)
             {
                 if (presets[i].kind != kind) continue;
+                int before = _to;
                 _from = _to = i;
                 _blend = 1f;
                 _blendTime = 0f;
                 _forced = true;                                  // a tool set the weather: the match no longer moves it
                 _nextChange = Time.time + Random.Range(holdTime.x, holdTime.y);
+                if (i != before) LogWeather(presets[before].name, 0f, "tool");
                 return true;
             }
             return false;
         }
 
-        /// <summary>Force a weather state (blends over transitionTime).</summary>
-        public void SetWeather(int index, float blendSeconds = 0f)
+        /// <summary>Force a weather state (blends over transitionTime). <paramref name="by"/> says who asked, for the match log:
+        /// arc, key, cycle or tool.</summary>
+        public void SetWeather(int index, float blendSeconds = 0f, string by = "tool")
         {
             if (presets.Length == 0) return;
             _from = _to;
@@ -354,6 +364,37 @@ namespace LR2.World
             _blend = 0f;
             _blendTime = blendSeconds;
             _nextChange = Time.time + transitionTime + Random.Range(holdTime.x, holdTime.y);
+            if (_to != _from) LogWeather(presets[_from].name, blendSeconds > 0f ? blendSeconds : transitionTime, by);
+        }
+
+        // ---- match log: the weather changes what a player can see, and the player can change it (F7)
+        private void LogWeather(string from, float blendSeconds, string by)
+        {
+            if (!LR2.Core.GameEvents.WorldLogWanted) return;
+            LR2.Core.GameEvents.RaiseWorldLog(new LR2.Core.WorldLogEvent
+            {
+                type = "WEATHER", item = presets[_to].name,
+                extra = FormattableString.Invariant($"from={from};blend_s={blendSeconds:0.##};by={by}")
+            });
+        }
+
+        /// <summary>One row with the weather a match starts in: the map set it before anything listened.</summary>
+        private void LogStartWeather()
+        {
+            bool logging = LR2.Core.GameEvents.WorldLogWanted;
+            if (logging)
+            {
+                var mm = LR2.Game.MatchManager.Instance;
+                logging = mm == null || mm.State == LR2.Core.MatchState.Playing;
+            }
+            if (logging && !_startLogged) LogWeather("", 0f, "start");
+            _startLogged = logging;
+        }
+
+        private void LogStrike(Vector3 at)
+        {
+            if (LR2.Core.GameEvents.WorldLogWanted)
+                LR2.Core.GameEvents.RaiseWorldLog(new LR2.Core.WorldLogEvent { type = "LIGHTNING", position = at });
         }
 
         /// <summary>
@@ -395,12 +436,13 @@ namespace LR2.World
                 : p < 0.865f ? PresetOf(_arc.ease)
                 : PresetOf(_arc.end);
             if (next < 0 || next == _to) return;
-            SetWeather(next, DarkAt >= 0f ? 0.1f : Mathf.Clamp(length * (p < 0.8f ? 0.095f : 0.06f), 6f, 60f));
+            SetWeather(next, DarkAt >= 0f ? 0.1f : Mathf.Clamp(length * (p < 0.8f ? 0.095f : 0.06f), 6f, 60f), "arc");
         }
 
         private void Update()
         {
             if (presets.Length == 0) return;
+            LogStartWeather();
             // B281: F7 calls the thunderstorm in (and sends it away again), so nobody has to wait for the weather to turn
             if (s_newLook && !LR2.Core.LR2RunFlags.IsAutomatedRun)
             {
@@ -413,7 +455,7 @@ namespace LR2.World
                         if ((presets[i].kind == WeatherKind.Thunderstorm) != stormNow && (stormNow ? presets[i].kind == WeatherKind.DuskClear : true)) want = i;
                     if (want >= 0)
                     {
-                        SetWeather(want);
+                        SetWeather(want, 0f, "key");
                         _arcHandsOffUntil = Time.time + 120f;       // the weather the player called stays for two minutes
                         LR2.UI.HUDController.Notify(stormNow ? "WEATHER CLEARING" : "STORM COMING");
                     }
@@ -424,7 +466,7 @@ namespace LR2.World
             {
                 int next = _to;
                 if (presets.Length > 1) while (next == _to) next = Random.Range(0, presets.Length);
-                SetWeather(next);
+                SetWeather(next, 0f, "cycle");
             }
             _blend = Mathf.MoveTowards(_blend, 1f, Time.deltaTime / Mathf.Max(0.1f, _blendTime > 0f ? _blendTime : transitionTime));
             float t = Mathf.SmoothStep(0f, 1f, _blend);
@@ -714,6 +756,7 @@ namespace LR2.World
                 if (_stormFx != null)
                 {
                     _stormFx.Tick(_stormDeep, ActiveViewCamera());
+                    if (_stormFx.Strikes != _strikesLogged) { _strikesLogged = _stormFx.Strikes; LogStrike(_stormFx.LastStrikePoint); }
                     _flash = _stormFx.Flash;
                     _nextStrike = float.MaxValue;
                     if (lightning != null) lightning.intensity = 0f;
@@ -727,6 +770,7 @@ namespace LR2.World
                 _nextStrike = Time.time + Random.Range(0.4f, 2f) * 60f / Mathf.Max(0.1f, perMinute);
                 TriggerThunderRain(0.95f, 38f);
                 StartCoroutine(Strike());
+                LogStrike(Vector3.zero);      // the old look's flash has no place on the map
             }
             // B257: this lamp in the sky has no shadows (HDRP draws them for one directional light only), so every strike lit all rooms
             // through their roofs, two to five times in half a second. In play the flash comes from the sun light, which roofs stop.

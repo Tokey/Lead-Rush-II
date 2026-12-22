@@ -78,6 +78,9 @@ namespace LR2.Weapons
             _busyUntil = _nextAttack;
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, 0.8f, 0f, false, 1.35f); // blade swish
+            // for the match log: a swing that misses leaves no other trace (a swing with no strike after it was cancelled)
+            if (GameEvents.WorldLogWanted)
+                GameEvents.RaiseWorldLog(new WorldLogEvent { type = "MELEE_SWING", actor = Owner.Combatant, position = Owner.AimOrigin, item = DisplayName });
             return true;
         }
 
@@ -135,6 +138,8 @@ namespace LR2.Weapons
                         distance = hit.distance,
                         force = 40f
                     };
+                    // logged before the damage, so the row stands before the hit and the kill it causes
+                    LogStrike(owner, hb.Combatant, point, hit.distance, "hit=soldier");
                     hb.ApplyDamage(ref info);
                     if (!LR2.World.KillcamDirector.IsPlaying && (Ballistics.NetHoldBlood == null || !Ballistics.NetHoldBlood(owner.Combatant)))
                         ImpactSystem.SpawnBlood(point, -dir, dir, false);
@@ -142,10 +147,22 @@ namespace LR2.Weapons
                     return;
                 }
                 // a wall or prop first: the blade stops there
+                LogStrike(owner, null, hit.distance > 0f ? hit.point : origin, hit.distance, "hit=world");
                 ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, dir, SurfaceDetector.Detect(hit.collider), false);
                 GameEvents.RaiseNoise(owner.Combatant, hit.point, 6f, NoiseType.Impact);
                 return;
             }
+            LogStrike(owner, null, origin + dir * range, range, "hit=none");
+        }
+
+        private void LogStrike(SoldierController owner, Combatant target, Vector3 at, float distance, string result)
+        {
+            if (!GameEvents.WorldLogWanted) return;
+            GameEvents.RaiseWorldLog(new WorldLogEvent
+            {
+                type = "MELEE_STRIKE", actor = owner.Combatant, target = target, position = at, size = distance,
+                item = DisplayName, extra = result
+            });
         }
 
         private void OnDestroy()

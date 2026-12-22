@@ -27,6 +27,7 @@ _REPO_ROOT = str(Path(__file__).resolve().parents[1])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 from Tools import clay_style  # noqa: E402
+from Tools import telemetry_schema as TS  # noqa: E402
 
 _BARS_L = clay_style.bar_colors("light")
 _SERIES_L = clay_style.series_styles("light")
@@ -124,6 +125,25 @@ def find_match_file(mdir: Path, *patterns):
             if p.exists():
                 return p
     return None
+
+
+def load_match_rows(mdir: Path, include_unfinished: bool = False):
+    """(ticks, events, flicks, recoil, summary) rows of one match, or None when it is left out (and why is printed).
+    Folders with a Meta are read through telemetry_schema, so every schema arrives with the same meaning."""
+    if find_match_file(mdir, "Meta_*.json") is not None and find_match_file(mdir, "Ticks_*.csv") is not None:
+        try:
+            m = TS.load_rows(mdir, include_unfinished=include_unfinished)
+        except (TS.UnfinishedMatch, FileNotFoundError) as ex:
+            print(f"left out: {ex}")
+            return None
+        for note in m["notes"]:
+            print(f"  {mdir.name} (schema {m['schema']}): {note}")
+        return m["ticks"], m["events"], m["flicks"], m["recoil"], m["summary"]
+    print(f"  {mdir.name}: no Meta, read as written (no schema repairs)")
+    names = (("Ticks_*.csv", "ticks.csv"), ("Events_*.csv", "events.csv"), ("Flicks_*.csv", "flicks.csv"),
+             ("Recoil_*.csv", "recoil_bursts.csv"), ("Summary_*.csv", "summary.csv"))
+    found = [find_match_file(mdir, *n) for n in names]
+    return tuple(load_csv(p) if p else [] for p in found)
 
 
 def discover_matches(root: Path):
@@ -267,6 +287,7 @@ def main():
     ap.add_argument("--out", default="", help="Output directory (defaults to <session>/analysis)")
     ap.add_argument("--reference", default="auto", choices=["auto", "Human", "HumanLike"],
                     help="Reference class ('Human' if human player telemetry present, else 'HumanLike')")
+    ap.add_argument("--include-unfinished", action="store_true", help="also read matches that were quit early")
     args = ap.parse_args()
 
     s_dir = Path(args.session)
@@ -289,7 +310,15 @@ def main():
     weapon_max_mag = defaultdict(int)
 
     frame_rows = []
-    for m_idx, mdir in enumerate(match_dirs):
+    loaded = []
+    for mdir in match_dirs:
+        rows = load_match_rows(mdir, args.include_unfinished)
+        if rows is not None:
+            loaded.append((mdir, rows))
+    if not loaded:
+        raise SystemExit(f"Every match under {s_dir} was left out")
+    match_dirs = [mdir for mdir, _ in loaded]
+    for m_idx, (mdir, (t_rows, ev_rows, fl_rows, rc_rows, su_rows)) in enumerate(loaded):
         meta_p = find_match_file(mdir, "Meta_*.json", "session_meta.json")
         m_bounds = {"minX": -45.0, "maxX": 45.0, "minZ": -45.0, "maxZ": 45.0}
         m_scene = mdir.name
@@ -306,8 +335,6 @@ def main():
         match_bounds[m_idx] = m_bounds
         match_scenes[m_idx] = m_scene
 
-        t_p = find_match_file(mdir, "Ticks_*.csv", "ticks.csv")
-        t_rows = load_csv(t_p) if t_p else []
         actor_group = {}
         for r in t_rows:
             r["_m"] = m_idx
@@ -321,45 +348,19 @@ def main():
             ticks_ma[(m_idx, aid, grp)].append(r)
             if grp != "Human" and r.get("bot_goal"):
                 goals_by_group[grp][r["bot_goal"]] += 1
-        f_p = find_match_file(mdir, "Flicks_*.csv", "flicks.csv")
-        for r in (load_csv(f_p) if f_p else []):
+        for r in fl_rows:
             r["_m"] = m_idx
             grp = classify_actor(r)
             flicks_by_group[grp].append(r)
-        rc_p = find_match_file(mdir, "Recoil_*.csv", "recoil_bursts.csv")
-        rc_rows = load_csv(rc_p) if rc_p else []
-        ev_p = find_match_file(mdir, "Events_*.csv", "events.csv")
-        ev_rows = load_csv(ev_p) if ev_p else []
-        # Cross-match SHOT -> HIT events chronologically (covers projectile travel > 80ms!)
-        hits_by_actor = defaultdict(list)
-        shots_by_actor = defaultdict(list)
         for er in ev_rows:
             er["_m"] = m_idx
             aid = int(er.get("actor_id", 0) or 0)
             if aid in actor_group:
                 events_by_group[actor_group[aid]].append(er)
-            if er.get("event_type") == "HIT":
-                hits_by_actor[aid].append(float(er["match_time"]))
-            elif er.get("event_type") == "SHOT":
-                shots_by_actor[aid].append(float(er["match_time"]))
-        shot_cursor = defaultdict(int)
-        for r in rc_rows:
+        for r in rc_rows:           # hit_target is already right: telemetry_schema rebuilds it from the HIT events
             r["_m"] = m_idx
-            if r.get("hit_target", "0") != "1":
-                aid = int(r["actor_id"])
-                idx = shot_cursor[aid]
-                shot_cursor[aid] = idx + 1
-                s_list = shots_by_actor.get(aid, [])
-                if idx < len(s_list):
-                    st = s_list[idx]
-                    for ht in hits_by_actor.get(aid, []):
-                        if -0.01 <= (ht - st) <= 0.25:
-                            r["hit_target"] = "1"
-                            break
-            grp = classify_actor(r)
-            recoils_by_group[grp].append(r)
-        su_p = find_match_file(mdir, "Summary_*.csv", "summary.csv")
-        for r in (load_csv(su_p) if su_p else []):
+            recoils_by_group[classify_actor(r)].append(r)
+        for r in su_rows:
             r["_m"] = m_idx
             summary_by_group[classify_actor(r)].append(r)
 

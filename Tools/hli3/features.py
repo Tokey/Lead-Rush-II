@@ -198,11 +198,40 @@ def grid_flicks(a: pd.DataFrame, valid: np.ndarray, thr=30.0, min_amp=5.0):
     return pd.DataFrame(out, columns=cols)
 
 
+# ---------------------------------------------------------------------------------------------------- trigger presses
+
+def press_fire_features(pr: pd.DataFrame | None) -> dict:
+    """f2: taps (< 0.25 s) against sprays, holds and click gaps, from a press table (presses.py)."""
+    if pr is None or len(pr) < 6:
+        return {k: NAN for k in ("H_tap_share", "H_tap_hold50", "H_spray_hold50", "H_tap_gap50", "H_spray_gap50")}
+    hold = pr["hold"].to_numpy(float)
+    tap = hold < PR.TAP_S
+    ng = pr["next_gap"].to_numpy(float)
+    okg = (ng > 0) & (ng < 1.5)
+    return {"H_tap_share": (tap.sum() + 0.5) / (len(tap) + 1.0),   # f3: smoothed share (empirical logit)
+            "H_tap_hold50": q(hold[tap], 50) if tap.sum() >= 3 else NAN,
+            "H_spray_hold50": q(hold[~tap], 50) if (~tap).sum() >= 3 else NAN,
+            "H_tap_gap50": q(ng[tap & okg], 50) if (tap & okg).sum() >= 3 else NAN,
+            "H_spray_gap50": q(ng[~tap & okg], 50) if (~tap & okg).sum() >= 3 else NAN}
+
+
+def press_tap_share(pr: pd.DataFrame | None, lo: float, hi: float) -> float:
+    """Tap share of the presses whose first shot was at [lo, hi) metres."""
+    if pr is None or not len(pr):
+        return NAN
+    pdist = pr["dist"].to_numpy(float)
+    m_ = (pdist >= lo) & (pdist < hi)
+    # f3: smoothed share (k + 0.5) / (n + 1): with 4-10 presses a raw 0 or 1 is mostly chance, and on the
+    # logit scale a raw 0 sat at the 0.01 clip, so any tap at all read as a large miss
+    ktap = float(np.sum(pr["hold"].to_numpy(float)[m_] < PR.TAP_S))
+    return (ktap + 0.5) / (m_.sum() + 1.0) if m_.sum() >= 4 else NAN
+
+
 # ---------------------------------------------------------------------------------------------------- one segment
 
 def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_all: pd.DataFrame,
                      fl: pd.DataFrame, rc: pd.DataFrame, aid: int, t0: float, t1: float, hires: bool,
-                     pr: pd.DataFrame | None = None) -> dict:
+                     pr: pd.DataFrame | None = None, pr_frames: pd.DataFrame | None = None) -> dict:
     f = {}
     V = a["valid"].to_numpy()
     secs_valid = V.sum() * DT
@@ -534,6 +563,8 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
         r2 = rc[rc["shot_idx"] >= 2]
         kick = -r2["recoil_kick_pitch"].to_numpy(dtype=float)
         pull = r2["raw_pulldown_pitch"].to_numpy(dtype=float)
+        ok_ = np.isfinite(kick) & np.isfinite(pull)    # an empty field means unknown (schema 7)
+        kick, pull = kick[ok_], pull[ok_]
         f["G_gain"] = float(pull.sum() / kick.sum()) if kick.sum() > 0.5 else NAN
         bg = []
         for _, b in r2.groupby("burst_id"):
@@ -552,7 +583,7 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
         hit_ = rc["hit_target"].to_numpy(dtype=float)
         si = rc["shot_idx"].to_numpy()
         for lab, lo, hi in (("1", 1, 1), ("2_4", 2, 4), ("5_9", 5, 9), ("10p", 10, 999)):
-            m_ = (si >= lo) & (si <= hi)
+            m_ = (si >= lo) & (si <= hi) & np.isfinite(hit_)
             f[f"G_hit_{lab}"] = float(hit_[m_].mean()) if m_.sum() >= 5 else NAN
         f["G_err_growth"], _ = linfit(si, np.hypot(rc["err_yaw_deg"], rc["err_pitch_deg"]), min_n=20)
     else:
@@ -600,20 +631,12 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
                   "H_crouch_fire"):
             f[k] = NAN
     f["H_isi_cv"] = mean(isicv)
-    # f2: trigger presses from the raw trigger state (presses.py): taps (< 0.25 s) vs sprays, holds and click gaps
-    if pr is not None and len(pr) >= 6:
-        hold = pr["hold"].to_numpy(float)
-        tap = hold < PR.TAP_S
-        ng = pr["next_gap"].to_numpy(float)
-        okg = (ng > 0) & (ng < 1.5)
-        f["H_tap_share"] = (tap.sum() + 0.5) / (len(tap) + 1.0)   # f3: smoothed share (empirical logit)
-        f["H_tap_hold50"] = q(hold[tap], 50) if tap.sum() >= 3 else NAN
-        f["H_spray_hold50"] = q(hold[~tap], 50) if (~tap).sum() >= 3 else NAN
-        f["H_tap_gap50"] = q(ng[tap & okg], 50) if (tap & okg).sum() >= 3 else NAN
-        f["H_spray_gap50"] = q(ng[~tap & okg], 50) if (~tap & okg).sum() >= 3 else NAN
-    else:
-        for k in ("H_tap_share", "H_tap_hold50", "H_spray_hold50", "H_tap_gap50", "H_spray_gap50"):
-            f[k] = NAN
+    # presses come from the Fire key when the match has Keys rows, else from the trigger state in the ticks; the
+    # ticks' own value is kept as frame_* (not a feature) so the two can be compared
+    if pr_frames is None:
+        pr_frames = pr
+    f.update(press_fire_features(pr))
+    f.update({f"frame_{k}": v for k, v in press_fire_features(pr_frames).items()})
     f["H_gap50"] = q(bgaps, 50) if len(bgaps) else NAN
 
     # ------------------------------------------------------------------ I engagements and line of sight
@@ -701,15 +724,8 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
     # f2: tap share and crosshair height vs chest (first shot of a burst, degrees, + = above) by range
     r1 = rc[rc["shot_idx"] == 1] if len(rc) and "dist_m" in rc.columns else None
     for lab, lo, hi in RANGE_BINS:
-        if pr is not None and len(pr):
-            pdist = pr["dist"].to_numpy(float)
-            m_ = (pdist >= lo) & (pdist < hi)
-            # f3: smoothed share (k + 0.5) / (n + 1): with 4-10 presses a raw 0 or 1 is mostly chance, and on the
-            # logit scale a raw 0 sat at the 0.01 clip, so any tap at all read as a large miss
-            ktap = float(np.sum(pr["hold"].to_numpy(float)[m_] < PR.TAP_S))
-            f[f"J_tap_{lab}"] = (ktap + 0.5) / (m_.sum() + 1.0) if m_.sum() >= 4 else NAN
-        else:
-            f[f"J_tap_{lab}"] = NAN
+        f[f"J_tap_{lab}"] = press_tap_share(pr, lo, hi)
+        f[f"frame_J_tap_{lab}"] = press_tap_share(pr_frames, lo, hi)
         if r1 is not None and len(r1):
             d1 = r1["dist_m"].to_numpy(float)
             m1 = (d1 >= lo) & (d1 < hi)
@@ -875,11 +891,16 @@ def extract_match(m: D.Match) -> list[dict]:
             continue
         info = at.loc[aid]
         ev_a = ev[ev["actor_id"] == aid]
-        ev_in_a = ev[(ev["event_type"] == "DAMAGE_TAKEN") & (ev["actor_id"] == aid)]
+        # schema 7 also logs damage a soldier did to himself (or with no attacker); older logs never had those rows
+        ev_in_a = ev[(ev["event_type"] == "DAMAGE_TAKEN") & (ev["actor_id"] == aid)
+                     & (ev["target_id"] > 0) & (ev["target_id"] != aid)]
         fl_a = fl[fl["actor_id"] == aid] if len(fl) else fl
         rc_a = rc[rc["actor_id"] == aid] if len(rc) else rc
-        pr_a = PR.press_table(tk[tk["participant_id"] == aid].sort_values("match_time"),
-                              ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time"))
+        tk_a = tk[tk["participant_id"] == aid].sort_values("match_time")
+        shots_a = ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time")
+        pr_a = PR.press_table(tk_a, shots_a, D.actor_keys(raw, int(aid)))
+        src = pr_a.attrs.get("source", "frames")
+        prf_a = PR.press_table_frames(tk_a, shots_a) if src == "keys" else pr_a
         for si, (t0, t1) in enumerate(match_segments(dur)):
             sl = a[(a["t"] >= t0) & (a["t"] < t1)].reset_index(drop=True)
             if sl["valid"].sum() < 20 * HZ:      # fewer than 20 s alive: too little to judge
@@ -888,11 +909,13 @@ def extract_match(m: D.Match) -> list[dict]:
             feats = segment_features(sl, in_t(ev_a), in_t(ev_in_a), in_t(ev), in_t(fl_a, "start_t") if len(fl_a) else fl_a,
                                      rc_a[(rc_a["burst_id"].isin(rc_a["burst_id"]))] if len(rc_a) == 0 else
                                      _recoil_slice(rc_a, ev_a, t0, t1), int(aid), t0, t1, hires,
-                                     pr=pr_a[(pr_a["t0"] >= t0) & (pr_a["t0"] < t1)])
+                                     pr=pr_a[(pr_a["t0"] >= t0) & (pr_a["t0"] < t1)],
+                                     pr_frames=prf_a[(prf_a["t0"] >= t0) & (prf_a["t0"] < t1)])
             row = {"source": m.source, "kind": m.kind, "match": m.key, "match_idx": m.idx, "scene": m.scene,
                    "condition": m.condition, "rating": m.rating, "actor_id": int(aid), "name": str(info["display_name"]),
                    "group": str(info["group"]), "difficulty": int(info["difficulty"]), "seg": si, "t0": t0, "t1": t1,
-                   "alive_s": float(sl["valid"].sum() * DT), "hz": hz}
+                   "alive_s": float(sl["valid"].sum() * DT), "hz": hz,
+                   "schema": m.schema, "fov_gate": m.gate, "press_src": src}
             row.update(feats)
             out.append(row)
     return out
@@ -926,7 +949,9 @@ def _recoil_slice(rc_a: pd.DataFrame, ev_a: pd.DataFrame, t0: float, t1: float) 
     return out
 
 
-FEATURE_VERSION = "f3"   # bump when a feature definition changes: cached per-match tables are then rebuilt
+# f4: inputs are repaired by the loader (dead rows, schema 6 meanings, hit_target), presses come from the Fire key when
+# recorded, and self damage is left out. Bump when a feature definition changes: cached per-match tables are rebuilt.
+FEATURE_VERSION = "f4"
 
 
 def load_features(m: D.Match, force: bool = False) -> pd.DataFrame:

@@ -256,7 +256,7 @@ namespace LR2.Game
                 };
                 health.ApplyDamage(ref info);
             }
-            GameEvents.RaiseNoise(_self, pos, 45f, NoiseType.Explosion);
+            GameEvents.RaiseNoise(_self, pos, 45f, NoiseType.Explosion, "drone");
             _health.Kill(DamageType.Explosion);
         }
 

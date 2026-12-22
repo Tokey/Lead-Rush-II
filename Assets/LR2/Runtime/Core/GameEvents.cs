@@ -22,6 +22,11 @@ namespace LR2.Core
         public bool killed;
         public Vector3 point;
         public Vector3 direction;
+        /// <summary>Copied from <see cref="DamageInfo"/> for the match log: what did the damage, from how far, and whether the
+        /// round came through cover.</summary>
+        public string weaponName;
+        public float distance;
+        public bool penetrated;
     }
 
     public struct KillEvent
@@ -45,6 +50,11 @@ namespace LR2.Core
         /// <summary>B132: where the first round ended (hit point or range limit), after spread; the killcam draws to it.</summary>
         public Vector3 endPoint;
         public bool hasEndPoint;
+        /// <summary>For the match log: the direction the first round left in (after spread), the half angle of the spread cone it
+        /// was drawn from, and the number of pellets.</summary>
+        public Vector3 roundDirection;
+        public float spreadDeg;
+        public int pellets;
         public float audibleRadius;
         public bool suppressed;
         public bool aiming;
@@ -59,6 +69,8 @@ namespace LR2.Core
         public Vector3 position;
         public float radius;
         public NoiseType type;
+        /// <summary>For the match log: what made it where the type is not enough ("frag", "drum", "drone", "bounce"); may be null.</summary>
+        public string tag;
     }
 
     public struct ScoreEvent
@@ -133,6 +145,23 @@ namespace LR2.Core
     }
 
     /// <summary>
+    /// Something in the world changed that a replay or an analysis cannot work out later: a wall lost cells, a prop broke, a lamp
+    /// went out, a knife was swung. Only the match log listens; raise it behind <see cref="GameEvents.WorldLogWanted"/>, so the
+    /// texts are not built when nothing is recorded. Texts must not hold commas, quotes or line breaks.
+    /// </summary>
+    public struct WorldLogEvent
+    {
+        public string type;          // event_type of the row
+        public Combatant actor;      // who did it; may be null
+        public Combatant target;     // may be null
+        public Vector3 position;
+        public float size;           // dist_m of the row (radius, area, cell count: see the event)
+        public float amount;         // damage of the row
+        public string item;          // weapon of the row (path of the wall or prop, name of the weather, ...)
+        public string extra;         // key=value;key=value
+    }
+
+    /// <summary>
     /// Global, allocation-free event hub. Every system (UI, AI, scoring, audio) listens here so that gameplay
     /// code never needs direct references to presentation code. Cleared automatically when play mode starts.
     /// </summary>
@@ -151,6 +180,7 @@ namespace LR2.Core
         public static event Action<AmmoResupplyEvent> AmmoResupplied;
         public static event Action<AttachmentChangedEvent> AttachmentChanged;
         public static event Action<WallDamagedEvent> WallDamaged;
+        public static event Action<WorldLogEvent> WorldLogged;
         public static event Action<Combatant> CombatantSpawned;
         public static event Action<Combatant> CombatantDespawned;
 
@@ -176,12 +206,15 @@ namespace LR2.Core
         public static void RaiseAmmoResupplied(in AmmoResupplyEvent e) => AmmoResupplied?.Invoke(e);
         public static void RaiseAttachmentChanged(in AttachmentChangedEvent e) => AttachmentChanged?.Invoke(e);
         public static void RaiseWallDamaged(in WallDamagedEvent e) => WallDamaged?.Invoke(e);
+        /// <summary>True while a match log listens; build the texts of a <see cref="WorldLogEvent"/> only then.</summary>
+        public static bool WorldLogWanted => WorldLogged != null;
+        public static void RaiseWorldLog(in WorldLogEvent e) => WorldLogged?.Invoke(e);
         public static void RaiseSpawned(Combatant c) => CombatantSpawned?.Invoke(c);
         public static void RaiseDespawned(Combatant c) => CombatantDespawned?.Invoke(c);
 
-        public static void RaiseNoise(Combatant source, Vector3 position, float radius, NoiseType type)
+        public static void RaiseNoise(Combatant source, Vector3 position, float radius, NoiseType type, string tag = null)
         {
-            Noise?.Invoke(new NoiseEvent { source = source, position = position, radius = radius, type = type });
+            Noise?.Invoke(new NoiseEvent { source = source, position = position, radius = radius, type = type, tag = tag });
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -200,6 +233,7 @@ namespace LR2.Core
             AmmoResupplied = null;
             AttachmentChanged = null;
             WallDamaged = null;
+            WorldLogged = null;
             CombatantSpawned = null;
             CombatantDespawned = null;
         }

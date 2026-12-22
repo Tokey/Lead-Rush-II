@@ -369,6 +369,8 @@ namespace LR2.World
             string benchScene = ArgVal(args, "-lr2BenchScene") ?? "LR2_Saltworks";
             if (MatchManager.Instance == null && !SceneManager.GetActiveScene().name.Equals(benchScene, StringComparison.OrdinalIgnoreCase))
             {
+                // the menu builds its lobby in its first frame and puts the player's saved bots and a player into SkirmishSetup
+                for (int i = 0; i < 5; i++) yield return null;
                 ConfigureBenchSkirmish(args);
                 SceneManager.LoadScene(benchScene);
                 float loadWait = Time.realtimeSinceStartup + 30f;

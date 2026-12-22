@@ -538,9 +538,16 @@ namespace LR2.Game
         /// <summary>Quit an experiment from the pause menu: end the session and go back to the main menu.</summary>
         public static void AbortSession()
         {
-            // Telemetry is written when a match ends, so the match that was quit has no data; say so.
+            // The match that was quit goes into a folder of its own, marked as unfinished; one that had hardly begun leaves nothing.
             if (IsSessionActive)
-                JustCompletedSummary = $"EXPERIMENT ENDED EARLY ({CurrentQueueIndex}/{MatchOrder.Length})  ·  FINISHED MATCHES SAVED TO {SessionDirPath}  ·  THE QUIT MATCH WAS NOT RECORDED";
+            {
+                // END SESSION is also a button of the end screen: then the match is finished and saved
+                bool over = MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Ended;
+                bool kept = !over && LR2.World.ExperimentTelemetryRecorder.WouldSaveUnfinished;
+                LR2.World.ExperimentTelemetryRecorder.SaveUnfinished("session_aborted");
+                JustCompletedSummary = $"EXPERIMENT ENDED EARLY ({CurrentQueueIndex + (over ? 1 : 0)}/{MatchOrder.Length})  ·  FINISHED MATCHES SAVED TO {SessionDirPath}" +
+                                       (over ? "" : kept ? "  ·  THE QUIT MATCH IS KEPT AS UNFINISHED" : "  ·  THE QUIT MATCH WAS NOT RECORDED");
+            }
             FinishSessionAndReturnToMenu();
         }
 

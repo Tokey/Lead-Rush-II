@@ -4,7 +4,8 @@ the gap between clicks, ADS, and which movement keys are held relative to the vi
     cd Tools && py -3 -m hli3.by_range --bench v3i03 v3i04            # writes Docs/Research/HLI_v3/BY_RANGE.md
 
 Definitions
-- press: one continuous run of the trigger state (ticks `is_firing`, ~150 Hz, OR-ed between samples) that fired a round.
+- press: the Fire key going down and up when the match has Keys rows (schema 7 human), else one continuous run of the
+  trigger state (ticks `is_firing`, ~150 Hz, OR-ed between samples); either way it fired a round.
   A tap is a press held < 0.25 s. Range = dist_m of the press's first SHOT. Gap = release -> next press (same life).
 - aim height: Recoil row err_pitch_deg (+ = crosshair above the chest) at shot_idx 1, as metres at the shot's range.
 - hit height: HIT pos_y minus the victim's feet at the nearest tick (standing victims only).
@@ -22,6 +23,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hli3 import data as D  # noqa: E402
+from hli3 import presses as PR  # noqa: E402
 
 BANDS = [(0, 8, "0-8 m"), (8, 15, "8-15 m"), (15, 25, "15-25 m"), (25, 40, "25-40 m"), (40, 999, "40+ m")]
 TAP_S = 0.25
@@ -51,24 +53,13 @@ def collect(ms: list[D.Match], groups: set[str]) -> dict[str, pd.DataFrame]:
                 continue
             tt = a.match_time.to_numpy(float)
             alive = a.alive.to_numpy() == 1
-            f = (a.is_firing.to_numpy() == 1) & alive
-            ads = a.is_aiming.to_numpy() == 1
             spd_t = a.speed.to_numpy(float)
             cr_t = (a.is_crouching.to_numpy() == 1) | (a.is_proning.to_numpy() == 1)
-            d = np.diff(np.r_[0, f.astype(np.int8), 0])
-            s_idx, e_idx = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
-            sa = sh[sh.actor_id == aid]
-            st, sd = sa.match_time.to_numpy(float), sa.dist_m.to_numpy(float)
-            prev_end, prev_life = -1e9, -1
-            life = np.cumsum(np.r_[0, np.diff(alive.astype(np.int8)) == 1])
-            for s, e in zip(s_idx, e_idx):
-                t0, t1 = tt[s], tt[min(e, len(tt) - 1)]
-                k = (st >= t0 - 0.03) & (st <= t1 + 0.01)
-                n = int(k.sum())
-                gap = t0 - prev_end if life[s] == prev_life else np.nan
-                prev_end, prev_life = t1, life[s]
-                if n:
-                    P.append((m.source, g, aid, t0, t1 - t0, n, sd[k][0], bool(ads[s]), gap, spd_t[s], bool(cr_t[s])))
+            sa = sh[sh.actor_id == aid].sort_values("match_time")
+            # one press table per match and soldier (presses.py): the Fire key when recorded, else the ticks
+            for r in PR.press_table(a, sa, D.actor_keys(raw, int(aid))).itertuples():
+                i = min(int(np.searchsorted(tt, r.t0 - 1e-4)), len(tt) - 1)
+                P.append((m.source, g, aid, r.t0, r.hold, r.shots, r.dist, r.ads, r.gap, r.next_gap, spd_t[i], bool(cr_t[i])))
             # look vs run, keys
             mv = alive & (a.has_visible_enemy.to_numpy() == 0) & (a.speed.to_numpy(float) > 1.5)
             if mv.any():
@@ -87,25 +78,22 @@ def collect(ms: list[D.Match], groups: set[str]) -> dict[str, pd.DataFrame]:
             if int(v.is_crouching.iloc[i]) == 1 or int(v.is_proning.iloc[i]) == 1:
                 continue
             H.append((g, r.dist_m, r.pos_y - float(v.pos_y.iloc[i]), str(r.zone)))
-        # crosshair height vs chest at the first shot of each burst (Recoil rows, one per SHOT, in order)
+        # crosshair height vs chest at the first shot of each burst (Recoil rows carry the shot's range)
         for c in ("actor_id", "shot_idx"):
             rc[c] = pd.to_numeric(rc[c], errors="coerce").fillna(-1).astype(int)
-        rc["err_pitch_deg"] = pd.to_numeric(rc["err_pitch_deg"], errors="coerce")
-        for aid, sa in sh.groupby("actor_id"):
+        for c in ("err_pitch_deg", "dist_m"):
+            rc[c] = pd.to_numeric(rc[c], errors="coerce")
+        for aid, ra in rc.groupby("actor_id"):
             g = grp(aid)
             if g not in groups:
                 continue
-            ra = rc[rc.actor_id == aid]
-            n = min(len(sa), len(ra))
-            if n == 0 or abs(len(sa) - len(ra)) > 2:
-                continue
-            dd, ee, fi = sa.dist_m.to_numpy()[:n], ra.err_pitch_deg.to_numpy()[:n], ra.shot_idx.to_numpy()[:n] == 1
+            dd, ee, fi = ra.dist_m.to_numpy(float), ra.err_pitch_deg.to_numpy(float), ra.shot_idx.to_numpy() == 1
             ok = np.isfinite(dd) & np.isfinite(ee) & (dd > 0.5) & (np.abs(ee) < 20)
             for k in np.flatnonzero(ok):
                 A.append((g, dd[k], dd[k] * math.tan(math.radians(ee[k])), bool(fi[k])))
-    Pf = pd.DataFrame(P, columns=["src", "group", "aid", "t0", "hold", "shots", "dist", "ads", "gap", "spd", "crouch"])
-    Pf = Pf.sort_values(["src", "aid", "t0"]).reset_index(drop=True)
-    Pf["next_gap"] = Pf.groupby(["src", "aid"]).gap.shift(-1)   # release -> next press of the same player
+    # next_gap = release -> next press of the same player, taken per match: a session's matches all start at 0 s
+    Pf = pd.DataFrame(P, columns=["src", "group", "aid", "t0", "hold", "shots", "dist", "ads", "gap", "next_gap",
+                                  "spd", "crouch"])
     return {
         "press": Pf,
         "aim": pd.DataFrame(A, columns=["group", "dist", "v", "first"]),

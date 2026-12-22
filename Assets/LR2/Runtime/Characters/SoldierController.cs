@@ -559,6 +559,15 @@ namespace LR2.Characters
             t.localRotation = Quaternion.identity;
         }
 
+        /// <summary>A dead soldier turns nothing and presses nothing: the match log and the input display read these, and until 12-21
+        /// they showed the last living frame until the respawn.</summary>
+        private void ClearLastInput()
+        {
+            LastRawLookDelta = LastRecoilKickDelta = LastPatternRecoilDelta = LastViewKickDelta = LastFlinchDelta = LastMoveInput = Vector2.zero;
+            LastLeanInput = 0f;
+            LastFireInput = false;
+        }
+
         private void Update()
         {
             if (!_initialized) return;
@@ -567,6 +576,7 @@ namespace LR2.Characters
 
             if (IsDead)
             {
+                ClearLastInput();
                 if (IsLocalPlayer) UpdateDeathCam();
                 return;
             }
@@ -848,7 +858,7 @@ namespace LR2.Characters
             deltaYaw += recYaw + flinchDelta.x;
             deltaPitch += recPitch + flinchDelta.y;
             LastRawLookDelta = new Vector2(rawYaw, rawPitch);
-            LastRecoilKickDelta = new Vector2(recYaw, recPitch);
+            LastRecoilKickDelta = new Vector2(recYaw + flinchDelta.x, recPitch + flinchDelta.y);   // everything that is not the player's hand
 
             _pitch = Mathf.Clamp(_pitch + deltaPitch, minPitch, maxPitch);
             _yawAccum += deltaYaw;

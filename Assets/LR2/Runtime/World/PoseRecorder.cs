@@ -36,6 +36,7 @@ namespace LR2.World
             public Transform[] tf;
             public GameObject[] go;
             public Transform[] parents;
+            public HashSet<Transform> known;
             public int n, words, frames, hierCount;
             public float nextRecountAt;
             public uint[] buf;
@@ -63,11 +64,14 @@ namespace LR2.World
             internal string headerJson;
             internal List<object> records;
             public int ActorCount;
+            public long Samples;
 
             /// <summary>Writes the log. <paramref name="ticksFile"/> (the Ticks CSV saved with it) goes into the header, so a replay
-            /// never pairs a pose log with another match's Ticks.</summary>
-            public void WriteTo(string path, string ticksFile)
+            /// never pairs a pose log with another match's Ticks.
+            /// Returns how many pieces could not be compressed and are missing.</summary>
+            public int WriteTo(string path, string ticksFile)
             {
+                int lost = 0;
                 using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
                 using var w = new BinaryWriter(fs, new UTF8Encoding(false));
                 w.Write(LR2PoseFormat.Magic);
@@ -92,7 +96,7 @@ namespace LR2.World
                     {
                         byte[] payload;
                         try { payload = c.data.Result; }   // waits for an encode still running
-                        catch (Exception ex) { Debug.LogWarning($"[LR2] Pose chunk {c.actorId}/{c.t0:F2}s lost: {ex.GetBaseException().Message}"); continue; }
+                        catch (Exception ex) { Debug.LogWarning($"[LR2] Pose chunk {c.actorId}/{c.t0:F2}s lost: {ex.GetBaseException().Message}"); lost++; continue; }
                         w.Write(LR2PoseFormat.RecChunk);
                         w.Write(c.actorId); w.Write(c.segment); w.Write(c.frames); w.Write(c.words);
                         w.Write(c.t0); w.Write(c.t1); w.Write(c.rawLen); w.Write(payload.Length); w.Write(c.crc);
@@ -100,6 +104,7 @@ namespace LR2.World
                     }
                 }
                 w.Write(LR2PoseFormat.RecEnd);
+                return lost;
             }
         }
 
@@ -109,6 +114,7 @@ namespace LR2.World
         private readonly List<Transform> _filtered = new List<Transform>(512);
         private float _nextSampleAt = -1f;
         private bool _finished;
+        private int _sampledFrame = -1;
         private int _hz;
         private float _aspect = -1f;
         private const string TicksToken = "\u0001TICKS\u0001";
@@ -139,12 +145,22 @@ namespace LR2.World
 
         private void LateUpdate()
         {
-            if (_finished || Time.timeScale <= 0f || Time.deltaTime <= 0f) return;
-            var rec = ExperimentTelemetryRecorder.Instance;
             var mm = MatchManager.Instance;
-            if (rec == null || mm == null || mm.State != MatchState.Playing || rec.MatchStartTime < 0f) return;
+            if (mm != null && mm.State == MatchState.Playing) SampleAll(false);
+        }
+
+        /// <summary>The poses of the frame the match ended in, for the last row of the Ticks. The match log calls it before it saves.</summary>
+        public void SampleLast() => SampleAll(true);
+
+        private void SampleAll(bool last)
+        {
+            if (_finished || Time.timeScale <= 0f || Time.deltaTime <= 0f || _sampledFrame == Time.frameCount) return;
+            var rec = ExperimentTelemetryRecorder.Instance;
+            double t = rec != null ? rec.MatchNow : -1;
+            if (t < 0) return;
+            _sampledFrame = Time.frameCount;
             float now = Time.time;
-            if (_hz > 0)
+            if (_hz > 0 && !last)
             {
                 if (_nextSampleAt < 0f) _nextSampleAt = now;
                 // half a frame of slack, so a frame landing a hair before the grid point is not pushed to the next one
@@ -152,7 +168,6 @@ namespace LR2.World
                 _nextSampleAt += 1f / _hz;
                 if (_nextSampleAt < now) _nextSampleAt = now + 1f / _hz;
             }
-            float t = now - rec.MatchStartTime;
             if (_aspect < 0f && Camera.main != null) _aspect = Camera.main.aspect;
             int count = rec.ActorCount;
             for (int i = 0; i < count; i++)
@@ -164,7 +179,7 @@ namespace LR2.World
                     _tracks[id] = tr;
                 }
                 tr.sc = sc;
-                Sample(tr, t);
+                Sample(tr, (float)t);
             }
         }
 
@@ -182,7 +197,7 @@ namespace LR2.World
             return false;
         }
 
-        private void CollectFiltered(Transform root, List<Transform> into)
+        private void CollectFiltered(Transform root, List<Transform> into, HashSet<Transform> known)
         {
             _walk.Clear();
             root.GetComponentsInChildren(true, _walk);   // root first, depth first
@@ -190,7 +205,8 @@ namespace LR2.World
             for (int i = 0; i < _walk.Count; i++)
             {
                 var t = _walk[i];
-                if (i == 0 || !IsTransientFx(root, t)) into.Add(t);
+                // a name is a new text on every read, and beads of rain or blood change the count several times a second
+                if (i == 0 || (known != null && known.Contains(t)) || !IsTransientFx(root, t)) into.Add(t);
             }
         }
 
@@ -203,7 +219,7 @@ namespace LR2.World
             {
                 if (root.parent == null && root.hierarchyCount != tr.hierCount)
                 {
-                    CollectFiltered(root, _filtered);
+                    CollectFiltered(root, _filtered, tr.known);
                     bool same = _filtered.Count == tr.n;
                     for (int i = 0; same && i < tr.n; i++) same = _filtered[i] == tr.tf[i];
                     if (same) tr.hierCount = root.hierarchyCount;
@@ -212,7 +228,7 @@ namespace LR2.World
                 else if (root.parent != null && Time.time >= tr.nextRecountAt)
                 {
                     tr.nextRecountAt = Time.time + 0.5f;
-                    CollectFiltered(root, _filtered);
+                    CollectFiltered(root, _filtered, tr.known);
                     bool same = _filtered.Count == tr.n;
                     for (int i = 0; same && i < tr.n; i++) same = _filtered[i] == tr.tf[i];
                     rebuild = !same;
@@ -272,11 +288,12 @@ namespace LR2.World
         private void BuildTable(Track tr, Transform root)
         {
             FlushChunk(tr);
-            CollectFiltered(root, _filtered);   // root first, depth first, transient FX excluded
+            CollectFiltered(root, _filtered, null);   // root first, depth first, transient FX excluded
             int n = _filtered.Count;
             tr.root = root;
             tr.n = n;
             tr.tf = _filtered.ToArray();
+            tr.known = new HashSet<Transform>(_filtered);
             tr.go = new GameObject[n];
             tr.parents = new Transform[n];
             var paths = new string[n];
@@ -352,7 +369,7 @@ namespace LR2.World
                 sb.Append("{\"id\":").Append(tr.actorId).Append(",\"name\":\"").Append(Escape(tr.name)).Append("\",\"transforms\":").Append(tr.n).Append('}');
             }
             sb.Append("]}");
-            return new Snapshot { headerJson = sb.ToString(), records = new List<object>(_records), ActorCount = _tracks.Count };
+            return new Snapshot { headerJson = sb.ToString(), records = new List<object>(_records), ActorCount = _tracks.Count, Samples = _framesRecorded };
         }
 
         private static string Escape(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace("\\", "\\\\").Replace("\"", "\\\"");

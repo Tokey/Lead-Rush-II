@@ -265,20 +265,19 @@ namespace LR2.UI
             _sbsModal.SetActive(false);
         }
 
+        /// <summary>A match counts as picked when it was chosen with the stepper or named in a preset. Otherwise the newest one is used, also when more are recorded later.</summary>
         public void RescanLogs(bool preserveSelection = true)
         {
-            string prevDir = preserveSelection ? _cfg?.sourceMatchDir : "";
+            string prevDir = preserveSelection && _cfg != null && _cfg.sourcePicked ? _cfg.sourceMatchDir : "";
             _logs.Clear();
             _logs.AddRange(TuringTestRunner.ScanAvailableLogs(_cfg != null ? _cfg.customLogsDir : null));
             _selectedLogIdx = 0;
             if (_logs.Count > 0)
             {
-                if (!string.IsNullOrEmpty(prevDir))
-                {
-                    int found = _logs.FindIndex(l => string.Equals(l.matchDir, prevDir, StringComparison.OrdinalIgnoreCase));
-                    if (found >= 0) _selectedLogIdx = found;
-                }
-                _cfg.sourceMatchDir = _logs[_selectedLogIdx].matchDir;
+                int found = string.IsNullOrEmpty(prevDir) ? -1 : _logs.FindIndex(l => string.Equals(l.matchDir, prevDir, StringComparison.OrdinalIgnoreCase));
+                _selectedLogIdx = Mathf.Max(0, found);
+                _cfg.sourcePicked = found >= 0;
+                _cfg.sourceMatchDir = found >= 0 ? prevDir : "";
             }
             else if (_cfg != null)
             {
@@ -311,7 +310,9 @@ namespace LR2.UI
 
             var saveBtn = IconBtn(br, "copy", "SAVE JSON", 14f, () =>
             {
-                string path = TuringTestRunner.SavePresetFile(_cfg);
+                var preset = _cfg.Clone();     // a preset names its match, also when it is simply the newest one now
+                if (_logs.Count > 0) preset.sourceMatchDir = _logs[Mathf.Clamp(_selectedLogIdx, 0, _logs.Count - 1)].matchDir;
+                string path = TuringTestRunner.SavePresetFile(preset);
                 _toastText = string.IsNullOrEmpty(path) ? "SAVE FAILED" : "SAVED PRESET JSON";
                 RefreshAll();
             }, ButtonBg, Text);
@@ -323,6 +324,7 @@ namespace LR2.UI
                 if (loaded != null)
                 {
                     _cfg = loaded;
+                    _cfg.sourcePicked = !string.IsNullOrEmpty(_cfg.sourceMatchDir);
                     RescanLogs(preserveSelection: true);
                     TuringTestRunner.SaveDraft(_cfg);
                     _toastText = "LOADED PRESET JSON";
@@ -372,6 +374,7 @@ namespace LR2.UI
             {
                 if (_logs.Count == 0) return;
                 _selectedLogIdx = (_selectedLogIdx + d + _logs.Count) % _logs.Count;
+                _cfg.sourcePicked = true;
                 _cfg.sourceMatchDir = _logs[_selectedLogIdx].matchDir;
                 SaveAndRefresh("");
             }, Cyan, () => "player");

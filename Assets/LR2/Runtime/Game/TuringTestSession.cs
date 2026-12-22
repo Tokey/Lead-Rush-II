@@ -123,6 +123,7 @@ namespace LR2.Game
     {
         public string configName = "TURING BLIND STUDY";
         public string sourceMatchDir = "";
+        public bool sourcePicked;       // named by a person; drafts of older versions hold the automatic choice
         public string customLogsDir = "";
         public TuringClipStartMode clipStartMode = TuringClipStartMode.AutoAction;
         public bool syncSettingsFromLog = true;
@@ -161,6 +162,7 @@ namespace LR2.Game
         {
             configName = configName,
             sourceMatchDir = sourceMatchDir,
+            sourcePicked = sourcePicked,
             customLogsDir = customLogsDir,
             clipStartMode = clipStartMode,
             syncSettingsFromLog = syncSettingsFromLog,
@@ -465,7 +467,7 @@ namespace LR2.Game
             cfg.fallbackBotCount = Mathf.Clamp(cfg.fallbackBotCount, 1, 10);
         }
 
-        public static List<TuringLogMatchInfo> ScanAvailableLogs(string customDir = null)
+        public static List<TuringLogMatchInfo> ScanAvailableLogs(string customDir = null, bool anySeat = false)
         {
             var results = new List<TuringLogMatchInfo>();
             var roots = new List<string>();
@@ -499,30 +501,33 @@ namespace LR2.Game
                 foreach (string metaPath in metas)
                 {
                     string dir = Path.GetDirectoryName(metaPath);
-                    if (string.IsNullOrEmpty(dir) || !seenDirs.Add(dir)) continue;
+                    if (string.IsNullOrEmpty(dir) || !seenDirs.Add(dir) || IsUnfinished(dir)) continue;
+                    // bench runs keep an idle local player in the match: a soldier that never moves is no person to judge
+                    if (!anySeat && dir.IndexOf("BotRecordings", StringComparison.OrdinalIgnoreCase) >= 0) continue;
 
                     string[] summaries = Directory.GetFiles(dir, "Summary_*.csv");
                     string[] ticks = Directory.GetFiles(dir, "Ticks_*.csv");
                     if (summaries.Length == 0 || ticks.Length == 0) continue;
                     string[] events = Directory.GetFiles(dir, "Events_*.csv");
 
-                    var info = ParseLogMatchInfo(dir, metaPath, summaries[0], ticks[0], events.Length > 0 ? events[0] : "");
+                    var info = ParseLogMatchInfo(dir, metaPath, summaries[0], ticks[0], events.Length > 0 ? events[0] : "", anySeat);
                     if (info != null) results.Add(info);
                 }
             }
 
             results.Sort((a, b) =>
             {
-                int aPref = a.sessionLabel.IndexOf("4_Tokey_3hjH", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 0;
-                int bPref = b.sessionLabel.IndexOf("4_Tokey_3hjH", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 0;
-                if (aPref != bPref) return bPref.CompareTo(aPref);
+                // newest first: old recordings were played with older guns
                 int c = b.lastWriteUtcTicks.CompareTo(a.lastWriteUtcTicks);
                 return c != 0 ? c : string.CompareOrdinal(a.matchDir, b.matchDir);
             });
             return results;
         }
 
-        private static TuringLogMatchInfo ParseLogMatchInfo(string dir, string metaPath, string summaryPath, string ticksPath, string eventsPath)
+        /// <summary>A match that was quit early keeps its log in a folder of its own; it is no material for a study.</summary>
+        private static bool IsUnfinished(string dir) => dir.TrimEnd('\\', '/').EndsWith("_unfinished", StringComparison.OrdinalIgnoreCase);
+
+        private static TuringLogMatchInfo ParseLogMatchInfo(string dir, string metaPath, string summaryPath, string ticksPath, string eventsPath, bool anySeat)
         {
             try
             {
@@ -532,6 +537,7 @@ namespace LR2.Game
                 int idxId = Array.IndexOf(sumCols, "participant_id");
                 int idxName = Array.IndexOf(sumCols, "display_name");
                 int idxHuman = Array.IndexOf(sumCols, "is_human");
+                int idxShots = Array.IndexOf(sumCols, "shots");
                 if (idxId < 0 || idxHuman < 0) return null;
 
                 int humanId = -1;
@@ -545,6 +551,8 @@ namespace LR2.Game
                     participantCount++;
                     if (vals[idxHuman].Trim() == "1" && humanId < 0)
                     {
+                        // a seat nobody played in (scripted runs) is not a person
+                        if (!anySeat && idxShots >= 0 && idxShots < vals.Length && vals[idxShots].Trim() == "0") return null;
                         int.TryParse(vals[idxId].Trim(), out humanId);
                         if (idxName >= 0 && idxName < vals.Length) humanName = vals[idxName].Trim();
                     }
@@ -552,6 +560,8 @@ namespace LR2.Game
                 if (humanId < 0) return null;
 
                 var meta = JsonUtility.FromJson<MetaJsonStub>(File.ReadAllText(metaPath)) ?? new MetaJsonStub();
+                // a drill on the target range is no match a person can be recognised in
+                if (!anySeat && string.Equals(meta.mode, "AimLab", StringComparison.OrdinalIgnoreCase)) return null;
                 int weaponIdx = 1;
                 string weaponName = LR2Session.PrimaryWeaponNames[weaponIdx];
                 int scopeIdx = 1;
@@ -693,6 +703,7 @@ namespace LR2.Game
             ExportedJsonPath = "";
 
             TuringLogMatchInfo logInfo = ResolveSourceMatchInfo(cfg);
+            if (logInfo != null) ActiveConfig.sourceMatchDir = logInfo.matchDir;   // the results say whose match it was, picked by hand or not
             Queue = BuildQueue(ActiveConfig, logInfo);
             SessionAllReplay = true;
             foreach (var q in Queue) if (!q.isPractice && !IsReplayTrial(q)) SessionAllReplay = false;
@@ -895,7 +906,7 @@ namespace LR2.Game
                 foreach (string metaPath in metas)
                 {
                     string dir = Path.GetDirectoryName(metaPath);
-                    if (string.IsNullOrEmpty(dir) || !seen.Add(dir)) continue;
+                    if (string.IsNullOrEmpty(dir) || !seen.Add(dir) || IsUnfinished(dir)) continue;
                     if (dir.IndexOf("TuringTests", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                     try
                     {
