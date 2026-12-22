@@ -997,12 +997,12 @@ namespace LR2.EditorTools
                                                        momentum = 0.5f, gun = 0.96f, aimPitch = 0.32f, aimBack = 0.35f, weld = 0.5f } },
             // B107: slower, distinct per-weapon cadence; damage tiers compensate for the slower cycle while staying near current
             // body-shot TTK against both 100 HP and 100 HP + 50 armor (discrete shot counts limit exact matching).
-            new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 37.5f, mid = 30f, far = 25f, hip = 2.2f,
+            new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 38f, mid = 32f, far = 27f, hip = 2.2f,
                              ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f,
                              recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.2f, yaw = 0.8f, roll = 2.5f, hipBack = 30f, hipPitch = 3.2f, hipRoll = 3.2f,
                                                        settle = 56f, climb = 0.60f, drift = 0.25f, punch = 0.24f, first = 1.5f,
                                                        momentum = 1f, gun = 1.03f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
-            new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, speed = 540f, near = 37.5f, mid = 30f, far = 25f,
+            new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, speed = 540f, near = 44f, mid = 38f, far = 32f,
                              ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.25f, patternH = 0.24f, adsRecoil = 0.46f,
                              rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
                              // B250 (user 12-15: "the hold pos of the ak 74 seems wrong. why is it held so low?"): the demo's
@@ -1013,7 +1013,7 @@ namespace LR2.EditorTools
                                                        settle = 58f, climb = 0.60f, drift = 0.25f, punch = 0.24f, first = 1.5f,
                                                        momentum = 1.05f, gun = 1.06f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 500f, speed = 560f, mag = 20, reserve = 80, maxReserve = 140,
-                             near = 48f, mid = 42f, far = 37.5f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
+                             near = 54f, mid = 48f, far = 40f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
                              pattern = 0.30f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
                              recoil = new RecoilKick { back = 25f, rise = 1.0f, side = 0.36f, pitch = 3.1f, yaw = 1.0f, roll = 3.2f, hipBack = 38f, hipPitch = 4.2f, hipRoll = 3.8f,
                                                        settle = 63f, climb = 0.90f, drift = 0.36f, punch = 0.36f, first = 1.5f,

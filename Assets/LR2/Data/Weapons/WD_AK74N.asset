@@ -26,11 +26,11 @@ MonoBehaviour:
   maxReserve: 210
   damageSteps:
   - maxDistance: 19.84
-    damage: 37.5
+    damage: 44
   - maxDistance: 40
-    damage: 30
+    damage: 38
   - maxDistance: 999
-    damage: 25
+    damage: 32
   headMultiplier: 1.5
   neckMultiplier: 1.2
   upperTorsoMultiplier: 1.1
