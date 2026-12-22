@@ -17,10 +17,11 @@ Archives also hold matches of schemas 2 to 6, which [Older schemas](#older-schem
 | `Meta` and the build stamp | [`TelemetryMeta.cs`](../Assets/LR2/Runtime/World/TelemetryMeta.cs), [`LR2BuildStamp.cs`](../Assets/LR2/Editor/LR2BuildStamp.cs) |
 | Pose log | [`PoseRecorder.cs`](../Assets/LR2/Runtime/World/PoseRecorder.cs), [`LR2PoseFormat.cs`](../Assets/LR2/Runtime/World/LR2PoseFormat.cs) |
 | Session folders and session files | [`ExperimentPaths.cs`](../Assets/LR2/Runtime/Game/ExperimentPaths.cs), [`ExperimentSession.cs`](../Assets/LR2/Runtime/Game/ExperimentSession.cs) |
+| [Network matches](#network-matches): bullets, connection, players, network settings | [`NetLog.cs`](../Assets/LR2/Runtime/Net/Game/NetLog.cs), [`ExperimentTelemetryRecorder.Net.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.Net.cs) |
 
 ## What is recorded
 
-A match is logged when it belongs to an Experiments session, when the setting `RecordTelemetry` is on, or when the command line asks for it (`-lr2RecordTelemetry` or a log folder). The setting is on by default. Its menu row, **RECORD TELEMETRY**, stands only in the AI vs AI section of the lobby and applies to the matches of every section. Replays, Turing test sessions and network matches (LAN and online) leave no match log.
+A match is logged when it belongs to an Experiments session, when the setting `RecordTelemetry` is on, or when the command line asks for it (`-lr2RecordTelemetry` or a log folder). The setting is on by default. Its menu row, **RECORD TELEMETRY**, stands only in the AI vs AI section of the lobby and applies to the matches of every section. Replays and Turing test sessions on one PC leave no match log. In a network match (LAN or online), every PC writes a log of its own, which [Network matches](#network-matches) describes.
 
 The rows begin with the first frame of play and end with the frame in which the match ends, that frame included. The countdown is not logged. By default, `Ticks` holds one row per soldier and rendered frame (`sampleHz: 0`). The Experiments tab also offers 60, 30 and 20 samples per second, and a preset file can hold any rate from 10 to 240. At such a fixed rate, the look deltas, the recoil deltas and the mouse counts of a row are sums over the frames of the sample, and a button counts as held when it was held in any of these frames. `measuredSampleHz` in `Meta` is the rate that was reached. The weather is logged once per second (`WORLD`), and the zone of a flag match four times per second (`ZONE`).
 
@@ -49,6 +50,7 @@ Data/
     │       ├── SessionLog_0_<operator>_<run>.csv
     │       └── match_01_adhoc/                            tag 0_<operator>_<run>_m01
     ├── AIvsAI/                                            matches without a player, same layout
+    ├── Multiplayer/                                       network matches, one folder per PC, see Network matches
     ├── Experiments/
     │   └── <session>_<operator>_<run>/                    one folder per session
     │       ├── SessionInfo_<session>_<operator>_<run>.csv
@@ -62,7 +64,7 @@ Data/
 
 `<operator>` is the player name (at most 24 characters), in which an underscore replaces every run of characters other than Latin letters, digits and hyphens. `<run>` consists of four random letters or digits. The time in the name of an ad hoc folder is the local time at which the save began; the start of play is `startedUtc` in `Meta`. A condition such as `player_h2_d0_l1_f0` names the role of the person (`player` or `aivsai`) and the number of `HumanLike`, `DumbRobotic`, `LlmEnhanced` and `HumanFitted` bots. In ad hoc matches, `condition_tag` is `skirmish`, `aivsai`, `aimlab` or `quickplay`.
 
-A log folder can be given on the command line (`-lr2TelemetryOut <dir>`, read by `-lr2AimBench` and `-lr2InputProbe` only). The files then go straight into `<dir>` with the tag `cli_<operator>_m01`. The session files go into the folder above it: `SessionInfo_0_<operator>_cli.csv`, which is written once, and `SessionLog_cli_<operator>.csv`. When a `Ticks` file with the same tag is already there, all files of the new match get the suffix `_2`, then `_3`, and so on.
+A log folder can be given on the command line (`-lr2TelemetryOut <dir>`, read by `-lr2AimBench`, `-lr2InputProbe` and network matches only; a network match makes `<dir>/Multiplayer`). In a run of the first two, the files go straight into `<dir>` with the tag `cli_<operator>_m01`. The session files go into the folder above it: `SessionInfo_0_<operator>_cli.csv`, which is written once, and `SessionLog_cli_<operator>.csv`. When a `Ticks` file with the same tag is already there, all files of the new match get the suffix `_2`, then `_3`, and so on.
 
 All files of one match share one tag:
 
@@ -164,6 +166,7 @@ A match that is left before its end is saved as well and marked as unfinished, p
 | `ended` | `true` | the match manager was already gone, so the cause is not known |
 | `restart`, `quit_to_menu`, `quit` | `false` | the match was restarted, left for the menu, or left by closing the game |
 | `session_aborted` | `false` | the Experiments session was aborted |
+| `left`, `returned_to_lobby` | `false` | a network match: this PC left it or lost the server, or the server took everybody back to the lobby |
 | `scene_unloaded` | `false` | the scene was unloaded in another way |
 
 A match whose end was reached in the same frame in which it was left counts as finished. The loader raises `UnfinishedMatch` for an unfinished match unless it is called with `include_unfinished=True`, and the HLI tools and the Turing test pass over it. A scripted run keeps an unfinished match only when a log folder is given on the command line. A crash or a killed process leaves no log, because the rows are in memory until the save. In an Experiments session, the screen after a quit match states whether it was kept (`THE QUIT MATCH IS KEPT AS UNFINISHED`) or not (`WAS NOT RECORDED`).
@@ -264,9 +267,149 @@ A log is written so that it can be passed on. In the command line, in the text s
 
 `has_visible_enemy` and the columns that belong to it use the rules of schema 5 (85 m, field of view of the setting). The masks and the columns of the aim target reach 260 m. In the rows of a dead soldier, look, recoil, buttons and perception are 0, `nearest_enemy_dist`, `near_cover_dist` and `crosshair_ray_dist` are -1, and the errors and the distance of the aim target are empty.
 
+## Network matches
+
+Since 2026-12-22, every PC of a network match (LAN or online) writes a log of its own into `Data/Logs/Multiplayer`. The server knows where every soldier was and what every bullet hit. A client knows what its player did, what it showed, and what the server told it. Each PC writes what it knows and leaves the other cells empty, so two PCs give two folders that complete each other. The server makes the id of the match and sends it with the lobby, and the folders of both PCs carry it.
+
+```text
+Data/Logs/Multiplayer/                                     on the PC of the server
+└── 20261222_201500_ab12/                                  one session: a server from its start until it closes
+    ├── SessionInfo_20261222_201500_ab12_host_p1.csv
+    ├── SessionLog_20261222_201500_ab12_host_p1.csv
+    ├── study_20261222_203000.csv                          the answers of a two-PC Turing test
+    ├── match_01_host_p1/                                  tag 20261222_201500_ab12_m01_host_p1
+    └── match_02_host_p1_unfinished/
+
+Data/Logs/Multiplayer/                                     on the PC of player 2
+└── 20261222_201500_ab12/
+    ├── SessionInfo_20261222_201500_ab12_client_p2.csv
+    ├── SessionLog_20261222_201500_ab12_client_p2.csv
+    └── match_01_client_p2/                                tag 20261222_201500_ab12_m01_client_p2
+```
+
+A session is named after the local time at which the server opened and four random characters. A match folder names the number of the match, the part of the PC in it, and the number of its player. `host` is a server with a player of its own, `server` a server without one (`-lr2Server`, HOST A FAIR GAME), and `client` everybody else. A player who leaves a running match and comes back gets a new number, so the second part of the match lies in another folder, for example `match_01_client_p4`. The files name a player by the number and by the name in the game, and never by an address.
+
+| File | `host` | `server` | `client` |
+|---|---|---|---|
+| `NetMeta_<tag>.json`, in place of `Meta` | yes | yes | yes |
+| `NetShots_<tag>.csv` | every bullet the server traced, and the reports it refused | as `host` | every bullet of its player, with the answer of the server |
+| `NetFrames_<tag>.csv` | up to 125 rows per second for each player on another PC | as `host` | one row for each sample of `Ticks` |
+| `Ticks`, `Events`, `Summary` | all soldiers | all soldiers, 120 samples per second | all soldiers |
+| `Flicks`, `Recoil` | its player and the bots of the server | the bots of the server | its player |
+| `Input`, `Keys`, `Mouse` | yes | no | yes |
+| `Pose` | yes | no | yes, as this PC drew them |
+| `Study_<tag>.csv` | in a two-PC Turing test | in a two-PC Turing test | no |
+
+`condition_tag` is `net_<role>_p<n>`, and `net_server` on a server without a player. `run_id` is the session, and `match_index` is the number of the match. The setting RECORD TELEMETRY of each PC decides about its match log. With the setting off, a client writes nothing, and a server still writes `NetShots` and `NetMeta` when the network setting `logShots` is on (the default) or a Turing test runs. A copy of the game that plays as a bot (`-lr2NetBot`) writes nothing, because the server on the same PC logs its soldier and its bullets. It writes as well when its command line holds `-lr2RecordTelemetry` or `-lr2TelemetryOut <dir>`. With a log folder on the command line, the sessions lie in `<dir>/Multiplayer`. A folder that cannot be written is replaced by the one in the user profile, as in every match. A network match has no saving screen, because it does not wait for one PC.
+
+### Numbers and clocks that both PCs share
+
+`participant_id` is the number that the server gave the player, so it names the same soldier on every PC and in every file. The soldier of a bot on the server has such a number as well. The numbers go from 1 to 31, because the masks in `Ticks` have one bit for each of them, and then start again with the free ones. A number that was in a match is not given to somebody else in the same match as long as another one is free.
+
+`server_time_s` is the clock of the match: the seconds since play began on the server. On the server it equals `real_time_s`. A client estimates it from the travel time of the packets, and `server_time_s = real_time_s + offsetSeconds` holds with the offset in `net.clock` of its `NetMeta`. The object also holds the lowest and the highest estimate of the match and their number (four per second). `match_time` and `real_time_s` begin at 0 on every PC when play begins there.
+
+A client shows the other soldiers in the past, at `view_time_s`, because their positions travel to it and wait for the interpolation. The row of `Ticks` in which it shows somebody else therefore belongs to the place that this soldier had on the server at the `view_time_s` of the same `frame` in `NetFrames`. Its own soldier is ahead of the server, because the client moves it at once.
+
+A bullet has the same `shooter_id` and `shot_seq` in the `NetShots` of the client and in that of the server.
+
+### Cells that stay empty
+
+- **A soldier whose player sits at another PC.** `Ticks` holds its body: name, team, place, speed, view, movement, stance, aiming, reloading, weapon, health, armor, kills, deaths and `move_state`. The columns of the look input, the recoil, the perception, the aim, the buttons and the ammunition are empty. Its `SHOT` has no target and no `err_deg`, `Events` holds no `TARGET_ACQUIRED` of it, and it has no rows in `Flicks` and `Recoil`. Its own PC has all of this.
+- **Every other soldier on a client.** `is_grounded` is empty too, and `Summary` holds no shots, hits and damage.
+- **What the own bullets of a client hit.** The server decides it. The columns `hit_*` in `Recoil` are empty, `SHOT` has no `hit=` in `extra`, and the answer to each bullet is in `NetShots`. The events `HIT`, `DAMAGE_TAKEN`, `KILL` and `DEATH` of a client stand at the time at which the word of the server came, one round trip after the shot.
+- **A client without weapon prediction** (network setting `predictWeapon` off). The server fires its gun, so its shots have a row in `Events` and none in `Recoil`, and its `NetShots` is empty. The bullets are in the `NetShots` of the server.
+
+### NetShots
+
+The first four columns are those of every table. A row is one bullet, and a shotgun shell has one row per pellet.
+
+| Column | On the server | On a client |
+|---|---|---|
+| `match_time`, `frame` | when the bullet was traced; empty in the rows of refused reports | when it was fired |
+| `server_time_s` | the same on the clock of the server | the same, as the client estimates it |
+| `shooter_id`, `shooter`, `kind` | number, name, and `Human`, `ClientBot` or `ServerBot` | its own |
+| `shot_seq` | number of the report; empty for the soldiers of the server, for refused reports and without weapon prediction | number of the report |
+| `lag_ms` | the lag that the techniques count with for this player | the same |
+| `incoming_delay_ms` | delay that the server adds to the commands of this player | empty |
+| `view_time_s` | the time that the shooter saw, on the clock of the server | the same |
+| `asked_ms`, `rewind_ms` | how far back the shooter saw, and how far back the server went | empty |
+| `rule` | why it went back or not: `Applied`, `Off`, `PingTooLow`, `PingTooHigh`, `OverCap`, `NotNeeded`, `CoverVeto`; `dead` for a report whose player was dead on the server by then, so that no bullet was traced for it; `rate`, `draw`, `reload`, `pellets`, `slot`, `broken` for refused reports | empty |
+| `view_extrapolated` | 1 when the shooter saw a guess beyond the newest packet | the same |
+| `bodies_posed` | number of bodies that were set back for this bullet | empty |
+| `victim_id` | who was hit, -1 for nobody | who was hit according to the answer; empty without one, and a bullet that hit nobody gets none |
+| `zone`, `damage`, `killed` | of this hit | of this hit |
+| `claimed_victim` | whom the client saw hit, -1 for nobody | the same |
+| `agrees` | 1 when both are the same | 1 when both are the same |
+| `answer_ms` | empty | time from the shot to the answer |
+| `settings_hash` | the network settings in force, see `net.settings` | the same |
+| `count` | 1, or the number of refused reports of this kind | 1 |
+
+The refused reports of a player come at the end of the match, or when the player leaves: one row for each `rule`, with the time of the last one in `server_time_s`.
+
+### NetFrames
+
+| Column | On the server, for a player on another PC | On a client |
+|---|---|---|
+| `match_time`, `real_time_s`, `frame` | as in `Ticks` | as in `Ticks` |
+| `player_id` | the player | its own player |
+| `server_time_s` | clock of the server | its estimate of this clock |
+| `view_time_s`, `view_extrapolated` | what the newest command says that the player saw | the time at which it shows the others, and 1 when that is beyond the newest packet |
+| `command_seq` | number of the last command that moved the soldier | number of the last command it made |
+| `rtt_ms` | ping of the player | round trip of its packets |
+| `interp_delay_ms`, `jitter_ms` | empty | delay of the interpolation, variation of the travel time |
+| `server_delay_ms` | delay that the server adds for this player, both ways together | the same, as the server says it |
+| `delay_in_ms`, `delay_out_ms` | the two parts of it | empty |
+| `queued_ms` | length of the commands that wait for their turn | empty |
+| `starved` | 1 when no command was there for this frame | the same, as the server says it |
+| `interacting` | 1 while the player meets somebody with more lag (adaptive delay) | the same, as the server says it |
+| `error_cm` | empty | distance between the own soldier as predicted and as the server had it |
+| `corrections`, `snaps` | empty | number of corrections and of jumps so far |
+| `loss_pct` | empty | lost packets |
+
+### NetMeta
+
+`NetMeta_<tag>.json` has the members of `Meta` and the object `net`. For a match without a match log it holds only the outcome, the build, the rules and `net`.
+
+| Member of `net` | Content |
+|---|---|
+| `protocol`, `match`, `session`, `matchNumber`, `matchSeed` | version of the network protocol, and which match it was; the same in the folders of all PCs |
+| `role`, `playerId` | whose log this is (`playerId` 0 on a server without a player) |
+| `clock` | `offsetSeconds`, `offsetLowest`, `offsetHighest`, `samples` |
+| `lobby` | map, mode, limits, `blind` and `turing` |
+| `study` | in a two-PC Turing test: round, number of rounds, `ownRole`, and `truth` (`person` or `bot`) on the server only |
+| `settings`, `settingsChanged` | the profile, the hash and every network setting (delay, compensation techniques, tick rates) at the start of the match, and each change with its time |
+| `players` | one entry for each number (a player who came back has two): number, name, `kind`, `playedBy`, kind and level of a bot (5 is the adaptive level, for which `difficulty` in the tables says 2), team, weapon, sight, when the player came and left, ping, and `condition`: the added delay, jitter, loss and the other values of the link in both directions, as they were when play began or when the player came |
+| `conditionsChanged` | each later change of such a condition with its time |
+| `totals` | server: `bulletsTraced`, `bulletsRewound`, `strikesRewound`, `reportsRefused` by kind; client: `corrections`, `snaps`, `predictedHits`, `deniedHits`, `stickyAimFrames`; both: `bulletsBent` |
+
+### Blind matches and the two-PC Turing test
+
+A PC whose player must not know who is a bot does not write it down. This holds for the playtester of a two-PC Turing test, and in a blind lobby for everybody but the one who runs it (the admin, or the proctor of the test). There, `is_human`, `archetype` and `difficulty` of the other soldiers are empty, and the event `ORDER_CALLED` does not name the bot that answered. In `net`, the other players have a number, a name, a team and the times at which they came and left. Everything else about them is empty, also `weapon` and `sight`, because the lobby knows these two for persons only. `conditionsChanged` and `truth` are empty as well. The log of the server holds all of it, so it belongs into the hands of the person who runs the test. With HOST A FAIR GAME, the log of the server lies on the PC that started it.
+
+The server writes the answers of a Turing test into `study_<time>.csv`, one row for each playtester and round. `match_id` names the match of the round, and the rows of a round also lie in its folder as `Study_<tag>.csv`.
+
+### Unfinished network matches
+
+A client that leaves or loses the server keeps its match as unfinished with the `endReason` `left`, and so does a server that closes. When the server takes everybody back to the lobby before the end, the reason is `returned_to_lobby`. The limit of 20 s holds here too. Of a shorter match, a server still keeps `NetShots` and `NetMeta` when a bullet was fired in it or a Turing test runs.
+
+### How the tools treat them
+
+One PC's half of a network match is no recording of a person or a bot in the sense of the HLI, since packets travelled between the shot and the hit and the other soldiers were shown in the past. The name `NetMeta` keeps these folders out of everything that looks for `Meta_*.json`: the HLI, the Turing test, Side by Side and the Replay Studio. `telemetry_schema.load_match` raises `NetworkMatch` (a kind of `UnfinishedMatch`) unless it is called with `include_network=True`.
+
+The validator takes network folders and checks the numbers, the names, the clock, the settings and the players in `net`. It also checks that a PC fills in no cell it cannot know, that no file holds an address, and that a blind PC names no bot. `join_network_match.py` lays the folders of a match side by side and changes nothing:
+
+```powershell
+py -3 Tools/validate_telemetry_schema.py "Data/Logs/Multiplayer/<session>"
+py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<folder of the same session from the other PC>" --out shots.csv
+```
+
+For each client it prints how many of its bullets the server traced, how many reports came when the player was dead on the server, how long a report travelled, and how far the soldiers it showed were from their place on the server at that time. `shots.csv` gets one row per bullet with both halves of it. The exit code is 1 when the half of the server is missing or when two halves contradict each other.
+
+Before 2026-12-22, a network match left no match log. The server wrote `NetLogs/shots_<time>.csv` and `NetLogs/study_<time>.csv` into the folder of the game in the user profile (`%USERPROFILE%\AppData\LocalLow\DefaultCompany\Lead Rush II`). These files stay there, and no tool reads them.
+
 ## Loader, checks and tests
 
-**Loader.** `telemetry_schema.load_match(<match folder>)` returns the tables `ticks`, `events`, `flicks`, `recoil` and `summary` with the meaning of schema 7, together with `meta`, `schema`, `gate` and `notes` (what was repaired and what could not be). `load_rows` returns the same as rows of text, `load_input`, `load_keys` and `load_mouse` read the three input files, and `headers(<kind>, <version>)` gives the exact header of a file.
+**Loader.** `telemetry_schema.load_match(<match folder>)` returns the tables `ticks`, `events`, `flicks`, `recoil` and `summary` with the meaning of schema 7, together with `meta`, `schema`, `gate` and `notes` (what was repaired and what could not be). `load_rows` returns the same as rows of text, `load_input`, `load_keys` and `load_mouse` read the three input files, and `headers(<kind>, <version>)` gives the exact header of a file. A [network match](#network-matches) is left out unless it is asked for.
 
 **Validator.** [`validate_telemetry_schema.py`](../Tools/validate_telemetry_schema.py) checks matches of every schema and changes nothing:
 
@@ -274,12 +417,12 @@ A log is written so that it can be passed on. In the command line, in the text s
 # one match, one session or any folder above them
 py -3 Tools/validate_telemetry_schema.py "Data/Logs/Skirmish/<adhoc folder>"
 
-# Skirmish, Experiments and AIvsAI, here or in another copy of the game
+# Skirmish, Experiments, AIvsAI and Multiplayer, here or in another copy of the game
 py -3 Tools/validate_telemetry_schema.py --all
 py -3 Tools/validate_telemetry_schema.py --all --logs-root "H:/Unity Projects/Builds/Lead Rush 2/Data/Logs"
 ```
 
-It prints one line per match, the errors, and a line that starts with `PASS` or `FAILED`; the exit code is 1 when there is any error. For every schema it checks the exact headers, the width and number of the rows, the members of `Meta` and the session files. With `--all`, a missing category folder is an error. `--check-poses` adds the header of the pose logs of schemas 5 and 6. A match of schema 7 is also checked against itself:
+It prints one line per match, the errors, and a line that starts with `PASS` or `FAILED`; the exit code is 1 when there is any error. For every schema it checks the exact headers, the width and number of the rows, the members of `Meta` and the session files. With `--all`, a missing category folder is an error, except for `Multiplayer`, which the first network match makes. `--check-poses` adds the header of the pose logs of schemas 5 and 6. A match of schema 7 is also checked against itself:
 
 - `Meta`: `completed` agrees with the name of the folder, the build stamp is there, `saveErrors` is empty, no `.part` file is left, and every file holds the number of rows that `Meta.files` states. A folder with data and without `Meta` is an error.
 - `Ticks`: `match_time` and `frame` never go back, each soldier has one row per frame, and the rows of the dead hold no input and no perception.
@@ -293,7 +436,7 @@ It prints one line per match, the errors, and a line that starts with `PASS` or 
 python -I Tools/lr2p/lr2p_read.py <folder>/Pose_<tag>.lr2p --ticks <folder>/Ticks_<tag>.csv [--json <out.json>]
 ```
 
-**Unit tests.** `py -3 -m unittest discover -s Tools/tests` tests the headers (also against the source of the recorder), the loader, the analysis of key presses, the pose reader with the `Ticks` of another match, the flags of the bench script against the code of the game, the choice of new recordings for the HLI, and the validator with one damaged match per check. The tests make their matches in a temporary folder and read no log.
+**Unit tests.** `py -3 -m unittest discover -s Tools/tests` tests the headers (also against the source of the recorder), the loader, the analysis of key presses, the pose reader with the `Ticks` of another match, the flags of the bench script against the code of the game, the choice of new recordings for the HLI, and the validator with one damaged match per check. The same is done for the two folders of a network match, together with the tool that joins them. The tests make their matches in a temporary folder and read no log.
 
 **Input probe.** [`LR2InputProbe.cs`](../Assets/LR2/Runtime/World/LR2InputProbe.cs) (Research edition) plays a match with a simulated mouse and keyboard, so that `Input`, `Keys` and `Mouse` can be compared with what was sent. It sends one mouse report per ms, clicks of 60 to 200 ms, aiming, walking, jumps, reloads, grenades and the scoreboard. It is made for a run without a window, and it counts as a scripted run.
 

@@ -290,6 +290,9 @@ namespace LR2.Weapons
         private int _burstRemaining;
         private float _nextShotTime;
         private float _lastShotTime = -10f;
+        /// <summary>B60e: for the trigger finger. When this gun last showed a round (its own, a replayed or a networked one).</summary>
+        public float TriggerShotAt { get; private set; } = -10f;
+        public bool TriggerHeld => _triggerHeld;
         private float _bloom;
         private bool _recoilActive;
         private int _shotCounter;
@@ -2452,6 +2455,7 @@ namespace LR2.Weapons
                 if (owner.IsViewedFirstPerson) LR2ShooterGlow.Shot(owner, Muzzle, transform, muzzleFlash.LastShare, AdsEased);
             }
             if (_gunParts != null) _gunParts.OnShot();
+            TriggerShotAt = Time.time;
             if (shellEjector != null && definition != null && definition.audio != null)
                 shellEjector.Eject(owner.Movement != null ? owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
             if (_weaponAnimator != null)
@@ -2550,6 +2554,7 @@ namespace LR2.Weapons
                 if (firstPerson && Owner != null) LR2ShooterGlow.Shot(Owner, Muzzle, transform, muzzleFlash.LastShare, aiming ? 1f : 0f);
             }
             if (_gunParts != null) _gunParts.OnShot();
+            TriggerShotAt = Time.time;
             if (shellEjector != null && definition != null && definition.audio != null)
                 shellEjector.Eject(Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero, definition.audio.shellCasings);
             if (_weaponAnimator != null) { _weaponAnimator.speed = 1f; _weaponAnimator.Play("Fire", 0, 0f); }
@@ -2997,15 +3002,30 @@ namespace LR2.Weapons
             _reloadCues[i] = cue;
         }
 
+        private const float OtherReloadFade = 4f, OtherReloadEnd = 6f;
+        private static bool? s_reloadCueCap;
+        private static bool ReloadCueCap => s_reloadCueCap ??= !LR2RunFlags.HasFlag("-lr2NoReloadCap") &&
+                                                               (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ReloadCap"));
+
         private void PlayReloadCues()
         {
             float elapsed = Time.time - _reloadStart;
+            // R37: another soldier's reload is heard up to 6 m and fades out over the last 2 m; closer than that, and the own
+            // reload, are as loud as before. What bots hear is the noise event of the reload, not these clips.
+            bool other = ReloadCueCap && Owner != null && !Owner.IsLocalPlayer && !Owner.IsViewedFirstPerson;
             for (int i = 0; i < _reloadCues.Length; i++)
             {
                 var cue = _reloadCues[i];
                 if (cue.clip == null || elapsed < cue.startAt) continue;
                 _reloadCues[i] = default;
-                LR2Audio.PlayClip(cue.clip, transform.position, cue.set.volume, cue.pitch, cue.set.minDistance, cue.set.maxDistance,
+                float volume = cue.set.volume;
+                if (other)
+                {
+                    float metres = Vector3.Distance(LR2Audio.ListenerPosition, transform.position);
+                    if (metres >= OtherReloadEnd) continue;
+                    volume *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(OtherReloadFade, OtherReloadEnd, metres));
+                }
+                LR2Audio.PlayClip(cue.clip, transform.position, volume, cue.pitch, cue.set.minDistance, cue.set.maxDistance,
                     cue.set.spatialBlend, cue.set.category, cue.set.priority);
             }
         }

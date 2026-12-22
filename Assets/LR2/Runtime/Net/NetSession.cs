@@ -622,16 +622,24 @@ namespace LR2.Net
             p.subtype = (byte)LR2.AI.HumanBotSubtype.TokeyFit;
         }
 
-        /// <summary>The next player id: 1 to 250, never one that is in use (the wire holds one byte, 255 is "nobody").</summary>
+        /// <summary>The highest player id. The match log keeps whom a soldier sees as one bit for each id, and it has 31 of them (the wire
+        /// holds one byte, 255 is "nobody").</summary>
+        private const int LastId = 31;
+
+        /// <summary>The next player id: never one that is in use, and one that was in the running match only when no other is free, because its
+        /// log would then mean two players by one number.</summary>
         private int NewId()
         {
-            for (int tries = 0; tries < 250; tries++)
+            int met = 0;
+            for (int tries = 0; tries < LastId; tries++)
             {
                 int id = _nextId;
-                _nextId = _nextId >= 250 ? 1 : _nextId + 1;
-                if (Lobby.Find(id) == null) return id;
+                _nextId = _nextId >= LastId ? 1 : _nextId + 1;
+                if (Lobby.Find(id) != null) continue;
+                if (NetLog.Current == null || !NetLog.Current.Met(id)) return id;
+                if (met == 0) met = id;
             }
-            return 250;
+            return met;
         }
 
         private ulong NextSeed()

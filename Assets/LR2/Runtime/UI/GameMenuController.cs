@@ -39,6 +39,8 @@ namespace LR2.UI
         public Button endMenuButton;
 
         public bool IsPaused { get; private set; }
+        /// <summary>B224: the frame the match went on in. The press that chose RESUME on a gamepad is also jump or crouch.</summary>
+        public static int ResumedFrame { get; private set; } = -1;
         private float _endShownAt = -1f;
         private float _aiAutoAdvanceAt = -1f;
         private bool _aiAutoAdvanceCancelled;
@@ -64,6 +66,9 @@ namespace LR2.UI
         private Vector2 _baseMenuPos, _baseMenuSize;
         private int _baseRestartSiblingIndex = -1;
         private int _baseMenuSiblingIndex = -1;
+        private LR2UIFocus _focus;
+        private Selectable _settingsFirst;
+        private const float ConfirmAfterSeconds = 5f; // B224: a match this young is not worth a question
 
         private void Awake()
         {
@@ -101,11 +106,66 @@ namespace LR2.UI
             Bind(resumeButton, Resume);
             Bind(settingsButton, () => { Show(pausePanel, false); Show(settingsPanel, true); });
             Bind(settingsBackButton, () => { Show(settingsPanel, false); Show(pausePanel, IsPaused); });
-            Bind(restartButton, () => { Resume(); MatchManager.Instance?.RestartMatch(); });
-            Bind(menuButton, () => { Resume(); MatchManager.Instance?.QuitToMenu(); });
-            Bind(quitButton, Quit);
+            Bind(restartButton, () => AskToLeave(Leave.Restart, restartButton));
+            Bind(menuButton, () => AskToLeave(Leave.Menu, menuButton));
+            Bind(quitButton, () => AskToLeave(Leave.Quit, quitButton));
+            var sp = settingsPanel != null ? settingsPanel.GetComponentInChildren<SettingsPanel>(true) : null;
+            if (sp != null && sp.tabButtons != null && sp.tabButtons.Length > 0) _settingsFirst = sp.tabButtons[0];
             Bind(endRestartButton, TriggerEndPrimaryAction);
             Bind(endMenuButton, TriggerEndSecondaryAction);
+        }
+
+        private enum Leave { Restart, Menu, Quit }
+
+        /// <summary>B224: Restart, Main Menu and Quit of the pause menu ask first when something would be lost.</summary>
+        private void AskToLeave(Leave what, Button from)
+        {
+            System.Action act = () =>
+            {
+                if (what == Leave.Quit) { Quit(); return; }
+                Resume();
+                if (what == Leave.Restart) MatchManager.Instance?.RestartMatch();
+                else MatchManager.Instance?.QuitToMenu();
+            };
+            var mm = MatchManager.Instance;
+            var role = MatchManager.NetRole;
+            bool session = TuringTestRunner.IsSessionActive || ExperimentSessionRunner.IsSessionActive;
+            bool running = mm != null && mm.State != MatchState.None && mm.State != MatchState.Ended;
+            bool played = running && mm.State == MatchState.Playing && mm.ElapsedPlayingSeconds > ConfirmAfterSeconds;
+            // a host leaving ends it for the others however young the match is; a client cannot restart at all
+            bool ask = role == MatchManager.NetMatchRole.Server ? running
+                : role == MatchManager.NetMatchRole.Client ? played && what != Leave.Restart
+                : session || (played && !ReplayStudio.IsActive);
+            if (!ask) { act(); return; }
+
+            string body = role == MatchManager.NetMatchRole.Server
+                    ? (what == Leave.Restart ? "The match restarts for everyone." : "The match ends for everyone.")
+                : role == MatchManager.NetMatchRole.Client ? "You leave the match. It goes on for the others."
+                : session && what != Leave.Restart ? "The session ends and the match in progress is lost."
+                : "The match in progress is lost.";
+            string title = what == Leave.Restart ? "RESTART MATCH" : what == Leave.Menu ? "LEAVE MATCH" : "QUIT THE GAME";
+            string action = what == Leave.Restart ? "RESTART" : what == Leave.Menu ? "MAIN MENU" : "QUIT";
+            LR2Confirm.Ask(title, body, action, from, act);
+        }
+
+        private float _endFocusFrom = -1f;
+        private void TickFocus(bool ended)
+        {
+            if (!ended) _endFocusFrom = -1f;
+            CanvasGroup screen = null;
+            Selectable first = null;
+            if (ended)
+            {
+                // a player still jumping when the match ends must not press PLAY AGAIN with the same button
+                if (endPanel != null && endPanel.alpha > 0.9f)
+                {
+                    if (_endFocusFrom < 0f) _endFocusFrom = Time.unscaledTime;
+                    if (Time.unscaledTime - _endFocusFrom > 1f) { screen = endPanel; first = endRestartButton; }
+                }
+            }
+            else if (settingsPanel != null && settingsPanel.alpha > 0.5f) { screen = settingsPanel; first = _settingsFirst; }
+            else if (IsPaused && pausePanel != null && pausePanel.alpha > 0.5f) { screen = pausePanel; first = resumeButton; }
+            _focus.Tick(screen, first);
         }
 
         private void TriggerEndPrimaryAction()
@@ -170,7 +230,19 @@ namespace LR2.UI
             var mm = MatchManager.Instance;
             bool ended = mm != null && mm.State == MatchState.Ended;
 
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && !ended)
+            if (LR2Confirm.Blocking)
+            {
+                // the match ended or another PC closed the menu while the question was open: drop it
+                if (ended || !IsPaused) LR2Confirm.Cancel();
+                if (!ended) return;
+            }
+            TickFocus(ended);
+
+            // B224: Start opens and closes the pause menu on a gamepad, east goes back inside it
+            var pad = LR2UIFocus.Enabled ? Gamepad.current : null;
+            bool padBack = pad != null && (pad.startButton.wasPressedThisFrame || (IsPaused && pad.buttonEast.wasPressedThisFrame));
+
+            if (((kb != null && kb.escapeKey.wasPressedThisFrame) || padBack) && !ended)
             {
                 if (settingsPanel != null && settingsPanel.alpha > 0.5f)
                 {
@@ -230,7 +302,11 @@ namespace LR2.UI
                 }
                 if (endPanel != null && endPanel.alpha > 0.9f && ExperimentSessionRunner.IsSessionActive && !_nextActionTriggered)
                 {
-                    if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+                    // with a button focused, Enter already presses it through the input module
+                    var es = UnityEngine.EventSystems.EventSystem.current;
+                    var held = LR2UIFocus.Enabled && es != null ? es.currentSelectedGameObject : null;
+                    bool onButton = held != null && held.activeInHierarchy && held.TryGetComponent<Button>(out _);
+                    if (!onButton && kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                     {
                         TriggerEndPrimaryAction();
                         return;
@@ -272,6 +348,8 @@ namespace LR2.UI
             AudioListener.pause = false;
             Show(pausePanel, false);
             Show(settingsPanel, false);
+            ResumedFrame = Time.frameCount;
+            _focus.Tick(null, null); // the focus must not stay on a hidden pause button
             var mm = MatchManager.Instance;
             if (mm == null || mm.State != MatchState.Ended)
             {

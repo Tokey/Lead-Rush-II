@@ -68,7 +68,7 @@ namespace LR2.Net
             public HumanBotSubtype subtype;
             public byte role;
             public double joined = double.NaN, left = double.NaN;
-            public NetCondition condition;
+            public NetCondition condition, atStart;     // as it is now, and as it was when play began or the player came
             public bool Ai => kind != NetPlayerKind.Human || pilot;
         }
 
@@ -215,6 +215,9 @@ namespace LR2.Net
             return null;
         }
 
+        /// <summary>A player with this number is in the match, or was in it.</summary>
+        public bool Met(int id) => Find(id) != null;
+
         /// <summary>Who plays a soldier: a person, or which kind of bot. False when this PC does not know it or must not say it.</summary>
         public bool DriverOf(int id, out bool ai, out BotArchetype archetype, out int difficulty)
         {
@@ -245,6 +248,7 @@ namespace LR2.Net
                         difficulty = Mathf.Clamp(p.difficulty, 0, 5), archetype = NetGame.ArchetypeOf(p), subtype = (HumanBotSubtype)Mathf.Clamp(p.subtype, 0, 2),
                         condition = p.condition != null ? p.condition.Clone() : new NetCondition()
                     };
+                    k.atStart = k.condition;
                     _players.Add(k);
                 }
                 k.team = p.team; k.weapon = p.weapon; k.scope = p.scope; k.pingMs = p.pingMs;
@@ -252,6 +256,7 @@ namespace LR2.Net
                 {
                     k.condition = p.condition.Clone();
                     if (Started) _conditionChanges.Add(new Json().Number("server_time_s", now).Whole("player", p.id).Raw("condition", ConditionJson(k.condition)).ToString());
+                    else k.atStart = k.condition;
                 }
             }
             foreach (var k in _players)
@@ -661,10 +666,11 @@ namespace LR2.Net
                     .Raw("difficulty", known && ai ? p.difficulty.ToString(Inv) : null)
                     .Text("studyRole", _turing ? RoleName(p.role) : null)
                     .Whole("team", p.team)
-                    .Text("weapon", Name(LR2Session.PrimaryWeaponNames, p.weapon)).Text("sight", Name(LR2Session.ScopeNames, p.scope))
+                    // the lobby holds no choice for a bot of the server: an empty place beside the names of the others would mark it
+                    .Text("weapon", known ? Name(LR2Session.PrimaryWeaponNames, p.weapon) : null).Text("sight", known ? Name(LR2Session.ScopeNames, p.scope) : null)
                     .Number("joined_s", p.joined).Number("left_s", p.left)
                     .Raw("pingMs", hidden || p.kind == NetPlayerKind.ServerBot ? null : p.pingMs.ToString(Inv))
-                    .Raw("condition", hidden || p.kind == NetPlayerKind.ServerBot ? null : ConditionJson(p.condition)).ToString());
+                    .Raw("condition", hidden || p.kind == NetPlayerKind.ServerBot ? null : ConditionJson(p.atStart)).ToString());
             }
             o.Raw("players", "[" + string.Join(", ", list) + "]");
             o.Raw("conditionsChanged", hidden ? null : "[" + string.Join(", ", _conditionChanges) + "]");

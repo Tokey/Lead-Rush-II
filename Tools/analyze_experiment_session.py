@@ -130,6 +130,9 @@ def find_match_file(mdir: Path, *patterns):
 def load_match_rows(mdir: Path, include_unfinished: bool = False):
     """(ticks, events, flicks, recoil, summary) rows of one match, or None when it is left out (and why is printed).
     Folders with a Meta are read through telemetry_schema, so every schema arrives with the same meaning."""
+    if find_match_file(mdir, "NetMeta_*.json") is not None:
+        print(f"left out: {mdir}: one PC's log of a network match")
+        return None
     if find_match_file(mdir, "Meta_*.json") is not None and find_match_file(mdir, "Ticks_*.csv") is not None:
         try:
             m = TS.load_rows(mdir, include_unfinished=include_unfinished)

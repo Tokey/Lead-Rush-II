@@ -133,7 +133,7 @@ Screenshots of each mode are in [Bot explainer, section 4d](LR2_Bot_Explainer.md
 - `Docs/AI_Collaboration/analysis/provenance.py` produces the decision provenance (who decided what), the atomic feature table page, figures and the animated chart.
 - `Docs/AI_Collaboration/RESEARCH_LOG.md` holds the narrative research and protocol evidence.
 - `Docs/Guides/LLM_BOT_IMPLEMENTATION.md` is the C# & Groq Cloud architecture tutorial for `GroqClient.cs` and `LLMCommander.cs`.
-- `Docs/LOGGING_AND_TELEMETRY.md` describes the match logs (schema 7): files, clocks, saving, unfinished matches and checks. `Docs/Research/DATA_COLUMNS.md` holds the meaning of every column, and `Docs/Research/HUMAN_LIKENESS_EVALUATION.md` the HLI formulas and the C1 to C3 heatmap results. The logs lie in `Data/` beside the executable, a layout modeled on `InvasionFramerate` (`SessionState.csv`, `Presets/`, `Profiles/human_behavior_fit.json`, `Logs/`).
+- `Docs/LOGGING_AND_TELEMETRY.md` describes the match logs (schema 7): files, clocks, saving, unfinished matches, network matches and checks. `Docs/Research/DATA_COLUMNS.md` holds the meaning of every column, and `Docs/Research/HUMAN_LIKENESS_EVALUATION.md` the HLI formulas and the C1 to C3 heatmap results. The logs lie in `Data/` beside the executable, a layout modeled on `InvasionFramerate` (`SessionState.csv`, `Presets/`, `Profiles/human_behavior_fit.json`, `Logs/`).
 - The standalone Windows build output path (`11.23.26.1+`) is `H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe`.
 - The play build (`12.15.26.4`, 12-15) is in `H:/Unity Projects/Builds/Lead Rush 2`. The build pipeline copies `Data/Logs/BotRecordings` (the recorded `TOKEY FIT` bench matches the Turing study replays, `TOKEYFIT_v3i27`) and `Data/Profiles/human_behavior_fit.json` (`v3i27` in `12.12.26.6`, Candidate P, `v3i74`/`v3i76` mean 79.43, in `12.15.26.1`) next to the exe. Shipping another run requires staging its telemetry folder under `<project>/Data/Logs/BotRecordings/`, deleting the old folder from both places, and rebuilding. When the run needs no new code, copying the profile and the recordings folder into the build's `Data/` does the same without a rebuild. The bench player is in `H:/Unity Projects/GitHub Repos/LeadRush 2/_Local/LR2_HLI_Bench`. Details are in [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md).
 
@@ -151,7 +151,7 @@ Screenshots of each mode are in [Bot explainer, section 4d](LR2_Bot_Explainer.md
 | `-lr2LlmTeams Alpha,Bravo`, `-lr2LlmMode Commander\|TacticalMicro\|AvatarPilot`, `-lr2LlmModel <name>`, `-lr2LlmInterval <s>`, `-lr2GroqKeyFile <path>` | LLM integration depth & model/interval switches; key reads from `GROQ_API_KEY`, `-lr2GroqKeyFile`, or fallback `groq_api_key.txt` |
 | `-lr2BenchArchetypes Alpha=DumbRobotic,Bravo=HumanLike`, `-lr2AlphaDiff 0..3`, `-lr2BravoDiff 0..3` | Assigns per-team `BotArchetype` (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`) and difficulty tier during `-lr2AimBench` |
 | `-lr2RecordTelemetry` | Writes the match log (schema 7, one row per soldier and rendered frame) also when the setting RECORD TELEMETRY is off. Matches of the Experiments tab are always logged. Files and saving are described in [Logging and telemetry](LOGGING_AND_TELEMETRY.md) |
-| `-lr2TelemetryOut <dir>` | With `-lr2AimBench` or `-lr2InputProbe`: switches the match log on and writes it into `<dir>`, the session files into the folder above it, and an unfinished match into `<dir>/match_unfinished` |
+| `-lr2TelemetryOut <dir>` | With `-lr2AimBench` or `-lr2InputProbe`: switches the match log on and writes it into `<dir>`, the session files into the folder above it, and an unfinished match into `<dir>/match_unfinished`. In a [network match](LOGGING_AND_TELEMETRY.md#network-matches): switches the match log on and writes it into `<dir>/Multiplayer/<session>/` |
 | `-lr2InputProbe <s>` | Plays with a simulated mouse and keyboard, so that the `Input`, `Keys` and `Mouse` files can be compared with what was sent. The page [Logging and telemetry](LOGGING_AND_TELEMETRY.md#loader-checks-and-tests) lists its flags |
 | `-lr2BotDebugHud [0\|1\|2]` | Session-only override (`BotDebugHudCliOverride`, not saved) for the bot debug HUD: `0` Off, `1` Followed bot (also the flag alone), `2` All bots with overhead badges; `F3` or **SETTINGS > GAMEPLAY > AI DEBUG HUD** still cycle it. See [Bot debug HUD](#bot-debug-hud-ai-vs-ai-b181) |
 | `-lr2NoCaptures`, `-lr2QuitOnDone` | HLI v3 bench switches (12-10): skip every screenshot burst (each full-window PNG, about 8 MB, stalls frames while the bots are measured) and quit when the bench ends. Used with `-lr2AimBench` by `Tools/run_hli3_iteration.ps1`. The editor batch build takes `-lr2BuildOut "<folder>/Lead Rush II.exe"` to build into the play folder or the bench copy |
@@ -211,7 +211,7 @@ The HLI compares bots with the logged matches of a person, and the Turing test r
 | The game is started normally, without any `-lr2` flag | The flags of scripted runs switch parts of the live game off and mark the match as scripted, and the HLI leaves scripted matches out. |
 | RECORD TELEMETRY is on (row in the AI vs AI section of the lobby, on by default) | Without it, a Skirmish match leaves no log. |
 | The pose log is on (setting `RecordPoses`, on by default and without a menu row) | The Turing test draws the recorded poses, and without them it has to simulate the body again from the rows of `Ticks`. |
-| Single player, in Skirmish or Experiments | A network match leaves no match log. |
+| Single player, in Skirmish or Experiments | In a network match every PC logs its own half, with the delay of the network in it. The HLI and the Turing test leave these folders out. |
 | YOUR WEAPON is MK18, YOUR SCOPE is HOLO (EOTECH) and YOUR MUZZLE is BARE MUZZLE, and the gun stays so for the whole match | In Skirmish and Experiments every bot carries the MK18 with the holographic sight and without a suppressor, so person and bot are compared with the same recoil, rate of fire and zoom. |
 | No setting is changed inside a match | The HLI computes its measures over parts of a match of about 120 s, so a sensitivity or a field of view that changes inside a match would mix two conditions in one value. |
 | The match is played to its end | A match that is left early is saved as unfinished, which the HLI and the Turing test pass over, and a match left in its first 20 s leaves nothing. |
@@ -382,6 +382,15 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2RingPx f`, `-lr2RingGain f` | `B306` (hud65): screen pixels per ring on the film of water (700; lower is more, 0 turns the rings off) and their brightness (1). Rings show on flat hard ground once the wetness passes 0.15, a third as many on soil. |
 | `-lr2WetBoost`, `-lr2WetOld`, `-lr2WetNow` | `B306`: the wet film of heavy rain: open ground to 0.65 of its dry colour, smoothness 0.92, a stronger coat; glass and other see-through materials left out. On in live play; `-lr2WetBoost` in automated runs; `-lr2WetOld` keeps the old numbers. `-lr2WetNow` (picture runs) makes the ground as wet as the rain at once. |
 | `-lr2PairParts rain` (with `-lr2RainImpacts -lr2WetNow`) | `B306`: picture run part: thunderstorm, `rain_view` from the eye, `rain_ground_0` to `_2` from 0.45 m above the ground three frames apart, `rain_ground_off` without splashes, `rain_down`, `rain_side`; logs rain, wetness, wet materials and the splash cache. Needs a map with a thunderstorm preset (not the Test Range). |
+| `-lr2RunOff`, `-lr2NoRunOff`, `-lr2RunOffGain X` | `B306`: water that runs off the map in rain and for about a minute after it (`LR2RunOff`, shader `Hidden/LR2/RunOff`): drops from edges with a ring where they land, and thin rivulets down the faces below. On in live play; `-lr2RunOff` in automated runs. `X` scales the brightness (1). |
+| `-lr2RunOffAB` (with `-lr2RunOff`) | `B306`: forces a storm, switches the water on and off every half second and logs both mean frame times every 10 s (`[LR2] B306 run-off cost: ...`). |
+| `-lr2PairParts runoff` (with `-lr2RunOff -lr2WetNow`) | `B306`: picture run part: three walls and three edges in light rain and in a storm, each with and without the water. |
+| `-lr2SandWear`, `-lr2NoSandWear` | `B220`: sacks lose grain through bullet holes, a small heap grows below, and the stack sags a little (`LR2SandWear`). Look only: health, collider and penetration stay. On in live play. `-lr2PairParts sacks` takes the pictures. |
+| `-lr2TriggerFinger`, `-lr2NoTriggerFinger` | `B60e`: the right index finger lies straight along the gun until a round is near, then goes to the trigger and bends with every round (`LR2TriggerFinger`). On in live play. `-lr2PairParts finger` takes pictures of the hand on all six guns. |
+| `-lr2ReloadCap`, `-lr2NoReloadCap` | `R37`: the reload sounds of other soldiers fade out between 4 m and 6 m. What bots hear does not change. On in live play. |
+| `-lr2Confirm`, `-lr2NoConfirm` | `B224`: Quit, Main Menu and Restart ask first when a match in progress would be lost (`LR2Confirm`). On in live play. |
+| `-lr2AutoFocus`, `-lr2NoAutoFocus` | `B224`: every menu screen opens with a focused button for keyboard and gamepad. On in live play. |
+| `-lr2MenuProbe` (with `-lr2Confirm -lr2AutoFocus`) | `B224`: Research edition. A keyboard and a gamepad that do not exist go through the main menu, a short match, its pause menu, the end screen and Quit; every step logs `[LR2] MENU PROBE ok` or `FAIL` and stands in `menuprobe.txt` in `-lr2OutDir`. About a minute. |
 | `-lr2Collapse`, `-lr2NoCollapse` | `B329`: building walls (not under `Structures/Boundary`) get shot holes that keep growing and join; what hangs over a hole beyond the span rule (0.9 m a side in masonry, 0.8 m wood, 1.2 m sheet metal) falls as one piece and breaks into rubble; grenades and burning drums open holes (`WallBreach.OnBlast`). Single player only (as the shot holes). On in live play; `-lr2Collapse` (with `-lr2Breach`) in automated runs; `-lr2NoCollapse` off. |
 | `-lr2NoWallChunks` | `B329` stage 1b: building walls break as one slab with straight sides again, not along their irregular chunks (blocks of about 42 by 32 cm in masonry, boards in wood, sheets in metal), and a chunk at a free edge no longer breaks off under fire. The log line of a fall gives cells, pieces, chunks and its time in ms. |
 | `-lr2PairParts collapse` (with `-lr2Breach -lr2Collapse`) | `B329`: picture run part: the building wall nearest the open place that has a clear place in front (room to stand, a line at eye height reaching the wall; both sides, 3.5 to 8 m), rounds at the rim of its hole from there until the part over it falls (`collapse_hits_a`/`_b`/`_c` at 0.2, 0.5, 0.8 m, `collapse_fall_0` to `_4`, `collapse_after`), then a grenade at the next building wall (`collapse_blast_*`); logs rounds, hole size and the fallen piece. |
@@ -414,7 +423,7 @@ Compare two fingerprints with `Tools/map_fingerprint_diff.py pre_<label> post_<l
 
 ## Multiplayer (`B320`, `B322`, 12-18)
 
-Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report to `Logs/LR2_NetTest/` beside the exe, and the server writes `NetLogs/shots_<time>.csv` and `NetLogs/study_<time>.csv` under the game's persistent data folder):
+Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report to `Logs/LR2_NetTest/` beside the exe). Every PC writes the log of a match into `Data/Logs/Multiplayer/<session>/` beside the exe, see [Network matches](LOGGING_AND_TELEMETRY.md#network-matches):
 
 | Flag | What it does |
 |---|---|
@@ -437,10 +446,19 @@ Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report
 
 `dotnet run -c Release --project Tools/nettest_shots -- 1000` tests the server's check of the shot reports in whole simulated games over a bad network (the number is games per group, 300 when left out). `dotnet run -c Release --project Tools/nettest_session` runs random Turing tests and plain games of the real session code, with crashes, leaving and joining again (28 s).
 
+Two commands look at the logs of network matches without changing them. The first checks one session folder, the second lays the folders of both PCs side by side: bullets, travel time of the reports, and how far the shown soldiers were from their place on the server.
+
+```powershell
+py -3 Tools/validate_telemetry_schema.py "Data/Logs/Multiplayer/<session>"
+py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<the same session from the other PC>" --out shots.csv
+```
+
 **What the files and the lobby do since 12-22.**
 
-- `study_<time>.csv` has three new last columns: `bot_archetype`, `bot_subtype` and `interrupted` (1 when the playtester or the proctor was found missing in that round).
-- `shots_<time>.csv` has a new last column `count`: 1 for a shot, and the number of refused reports of each kind in the closing rows.
+- The logs lie in `Data/Logs/Multiplayer/` in place of `NetLogs` in the user profile, one folder per PC and match, with the match log, the network settings and the conditions of the links.
+- `study_<time>.csv` names the match of each round (`match_id`) and has three new last columns: `bot_archetype`, `bot_subtype` and `interrupted` (1 when the playtester or the proctor was found missing in that round).
+- `NetShots_<tag>.csv` takes the place of `shots_<time>.csv`. Its last column `count` is 1 for a shot, and the number of refused reports of each kind in the closing rows.
+- Both PCs need the same build (network protocol 4).
 - The server measures the ping of every client itself.
 - Bots get neutral names. In a blind lobby the ready column shows only the own row.
 - A test waits at the question and in the pause while the playtester or the proctor is missing. Who joins again under the same name gets the old place back.

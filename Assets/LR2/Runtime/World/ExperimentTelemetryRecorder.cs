@@ -1577,6 +1577,7 @@ namespace LR2.World
         private void OnOrderCalled(Combatant leader, SquadCall call, string ackName)
         {
             if (!Recording || leader == null || !_trackers.TryGetValue(leader, out var tr)) return;
+            if (_net != null && _net.Hidden) ackName = null; // only a bot answers, so its name has no place on a PC that must not know (the chat leaves it out as well)
             AddEvent("ORDER_CALLED", tr.id, 0, leader.Position, YawOf(tr), PitchOf(tr), 0f, 0f, 0f, HitZone.UpperTorso, SquadOrders.Label(call), ackName);
         }
 

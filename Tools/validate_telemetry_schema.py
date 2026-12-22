@@ -5,14 +5,20 @@ Every match gets exact header, row width and row count checks. A schema 7 match 
 against Meta.files, kills and deaths against the Summary, hits against shots, Input, Keys and Mouse against each other
 and against the Ticks, pose times against Tick times. A file that Meta names and that is missing is an error, as is a
 match folder with data and no Meta; nothing is passed over. One line per match is printed, exit code 1 on any error.
+
+A network match has a folder for each PC (NetMeta_*.json in place of Meta_*.json). The rules of a single match do not hold
+for it: what the PC does not know has to be empty, a client hears of a hit later than of the shot, and no file may hold an
+address or, on the PC of a blind test, say who is a bot. Tools/join_network_match.py checks the PCs against each other.
 """
 
 import argparse
 import csv
 import json
+import re
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -23,6 +29,8 @@ import telemetry_schema as TS  # noqa: E402
 
 
 LOG_CATEGORIES = ("Skirmish", "Experiments", "AIvsAI")
+NET_CATEGORY = TS.MULTIPLAYER       # its folder is made by the first network match, so it may be missing
+NET_ROLES = ("host", "server", "client")
 
 SESSION_LOG_HEADERS = (
     "session_id,run_id,match_index,condition_tag,label,map,mode,blind_mode,duration_s,alpha_score,"
@@ -31,6 +39,12 @@ SESSION_LOG_HEADERS = (
 ).split(",")
 RATINGS_HEADERS = (
     "session_id,run_id,queue_idx,match_idx,label,condition,rating_0_100,note"
+).split(",")
+
+STUDY_HEADERS = (                   # the answers of a two-PC Turing test, on the PC of the server
+    "time,session,match_id,round,rounds,truth,playtester_id,playtester,guess,correct,confidence,answer_s,opponents,bot_level,"
+    "round_s,map,mode,profile,settings_hash,playtester_kills,playtester_deaths,opponent_kills,opponent_deaths,"
+    "playtester_ping_ms,opponent_ping_ms,playtester_condition,opponent_condition,bot_archetype,bot_subtype,interrupted"
 ).split(",")
 
 # schema 7: what a dead soldier's row must hold. Hands and eyes stop, so inputs and perception are 0, distances -1.
@@ -174,6 +188,18 @@ def validate_pose_header(path: Path, errors: List[str]) -> None:
 
 # ---------------------------------------------------------------------------------------------------- schema 7
 
+@dataclass
+class NetSide:
+    """Whose log of a network match this is."""
+    match: str = "?"
+    who: str = "?"                  # "host_p1", "server", "client_p2"
+    player: int = 0
+    client: bool = False
+    hidden: bool = False            # a blind test ran on this PC, so it must not say who is a bot
+    log: bool = False               # it holds a match log; a server can also keep its shots alone
+    remote: Set[int] = field(default_factory=set)       # soldiers whose hand is on another PC
+
+
 def _columns(path: Path, names: Sequence[str], errors: List[str]):
     """The named columns of a table as a DataFrame, or None when the file does not have them all."""
     try:
@@ -193,7 +219,7 @@ def _went_back(values) -> int:
     return int((np.diff(np.asarray(values, dtype=np.float64)) < 0).sum())
 
 
-def check_ticks(path: Path, errors: List[str]) -> Optional[object]:
+def check_ticks(path: Path, errors: List[str], net: Optional[NetSide] = None) -> Optional[object]:
     """Time and frame never go back for a soldier, one row per soldier and frame, dead rows hold nothing."""
     t = _columns(path, ("participant_id", "match_time", "frame", "alive") + DEAD_ZERO + DEAD_MINUS_ONE, errors)
     if t is None:
@@ -208,6 +234,8 @@ def check_ticks(path: Path, errors: List[str]) -> Optional[object]:
     if twice:
         errors.append("{}: {} rows repeat a participant and frame".format(path, twice))
     dead = t[t["alive"] == 0]
+    if net is not None:
+        dead = dead[~dead["participant_id"].isin(net.remote)]
     for columns, value in ((DEAD_ZERO, 0), (DEAD_MINUS_ONE, -1)):
         for column in columns:
             bad = int((~(dead[column] == value)).sum())
@@ -216,8 +244,9 @@ def check_ticks(path: Path, errors: List[str]) -> Optional[object]:
     return t
 
 
-def check_events(path: Path, meta: dict, summary, recoil, errors: List[str]) -> dict:
+def check_events(path: Path, meta: dict, summary, recoil, errors: List[str], net: Optional[NetSide] = None) -> dict:
     """Kills and deaths against the Summary, hits against shots, the Recoil hit flags against the SHOT rows."""
+    client = net is not None and net.client
     ev = _columns(path, ("match_time", "frame", "event_type", "actor_id", "target_id", "weapon", "extra"), errors)
     out = {}
     if ev is None:
@@ -233,13 +262,29 @@ def check_events(path: Path, meta: dict, summary, recoil, errors: List[str]) -> 
     hits = ev[TS.gun_hit_mask(ev)]
     shot_at = set(zip(shots["actor_id"], shots["frame"]))
     orphan = sum(1 for key in zip(hits["actor_id"], hits["frame"]) if key not in shot_at)
-    if orphan:
+    if orphan and not client:       # there the word of a hit comes a round trip after the shot
         errors.append("{}: {} gun HIT rows have no SHOT of the same actor and frame".format(path, orphan))
     shots_hit = shots[shots["extra"].fillna("").astype(str).str.contains(";hit=", regex=False)]
     out.update(shots=len(shots), gun_hits=len(hits), shots_hit=len(shots_hit))
+    if net is not None and net.hidden:
+        named = int(((kind == "ORDER_CALLED") & ev["extra"].notna()).sum())
+        if named:                   # only bots answer
+            errors.append("{}: a blind test ran on this PC, and {} ORDER_CALLED rows name the bot that answered".format(path, named))
 
-    if recoil is not None:
+    if recoil is not None and client:
+        # the server decides what was hit: NetShots has its word. Without weapon prediction it fires as well, and the shot has no row
+        named = int(recoil["hit_target"].notna().sum())
+        if named:
+            errors.append("{}: {} Recoil rows of a client say what was hit".format(path, named))
+        for aid, rows in recoil.groupby(recoil["actor_id"].astype(np.int64)):
+            fired = int((shots["actor_id"] == aid).sum())
+            if len(rows) > fired:
+                errors.append("{}: actor {} has {} SHOT rows and {} Recoil rows".format(path, aid, fired, len(rows)))
+    elif recoil is not None:
         actor = recoil["actor_id"].astype(np.int64)
+        if net is not None:         # how a gun kicked is known where it was fired
+            shots = shots[~shots["actor_id"].isin(net.remote)]
+            shots_hit = shots_hit[~shots_hit["actor_id"].isin(net.remote)]
         flagged = recoil["hit_target"] == 1
         if int(flagged.sum()) != len(shots_hit):
             errors.append("{}: {} Recoil rows have hit_target, {} SHOT rows have hit".format(path, int(flagged.sum()), len(shots_hit)))
@@ -253,6 +298,7 @@ def check_events(path: Path, meta: dict, summary, recoil, errors: List[str]) -> 
 
     if summary is None:
         return out
+    shots = ev[kind == "SHOT"]
     kills = ev[(kind == "KILL") & (ev["actor_id"] != ev["target_id"])]
     if "aimLab" not in meta:            # drones count as kills on the aim range only
         kills = kills[kills["target_id"] < DRONE_ID]
@@ -267,15 +313,20 @@ def check_events(path: Path, meta: dict, summary, recoil, errors: List[str]) -> 
         # of several kills in the frame that ended the match, those after the first are logged but no longer counted
         spare = max(0, int(((kills["actor_id"] == aid) & (kills["frame"] == last_frame)).sum()) - 1) if last_frame is not None else 0
         want_deaths = int((deaths["actor_id"] == aid).sum())
-        if not want_kills - spare <= int(row.kills) <= want_kills:
+        # a client that came into a running match has not seen all of them
+        if not client and not want_kills - spare <= int(row.kills) <= want_kills:
             errors.append("{}: participant {} has {} kills in the Summary, the events give {}".format(path, aid, int(row.kills), want_kills))
-        if int(row.deaths) != want_deaths:
+        if not client and int(row.deaths) != want_deaths:
             errors.append("{}: participant {} has {} deaths in the Summary and {} DEATH rows".format(path, aid, int(row.deaths), want_deaths))
-        fired, landed = int((shots["actor_id"] == aid).sum()), int((hits["actor_id"] == aid).sum())
-        if int(row.shots) != fired:
-            errors.append("{}: participant {} has {} shots in the Summary and {} SHOT rows".format(path, aid, int(row.shots), fired))
-        if int(row.hits) != landed:
-            errors.append("{}: participant {} has {} hits in the Summary and {} gun HIT rows".format(path, aid, int(row.hits), landed))
+        if client and aid in net.remote:
+            if row.shots == row.shots or row.hits == row.hits:      # a number is equal to itself, an empty cell is not
+                errors.append("{}: a client counts the shots of participant {}, who plays elsewhere".format(path, aid))
+        else:
+            fired, landed = int((shots["actor_id"] == aid).sum()), int((hits["actor_id"] == aid).sum())
+            if row.shots != fired:
+                errors.append("{}: participant {} has {} shots in the Summary and {} SHOT rows".format(path, aid, row.shots, fired))
+            if row.hits != landed:
+                errors.append("{}: participant {} has {} hits in the Summary and {} gun HIT rows".format(path, aid, row.hits, landed))
         totals = [totals[0] + int(row.kills), totals[1] + want_kills, totals[2] + int(row.deaths), totals[3] + want_deaths]
     out.update(kills=totals[0], kill_rows=totals[1], deaths=totals[2], death_rows=totals[3])
     return out
@@ -371,9 +422,180 @@ def check_pose(path: Path, meta: dict, ticks, errors: List[str]) -> dict:
     return {"pose": total, "pose_matched_pct": 100.0 * matched / total if total else 0.0}
 
 
-def validate_v7(match_dir: Path, meta_path: Path, meta: dict, errors: List[str]) -> dict:
+# ---------------------------------------------------------------------------------------------------- network matches
+
+ADDRESS = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
+
+
+def check_net_meta(match_dir: Path, meta_path: Path, meta: dict, errors: List[str]) -> NetSide:
+    """The ids say which match and whose log it is, the clock and the settings are there, and nothing names a PC or a hidden bot."""
+    side = NetSide(log="Ticks" in (meta.get("files") or {}))
+    net = meta.get("net")
+    if not isinstance(net, dict):
+        errors.append("{}: no net object".format(meta_path))
+        return side
+    side.match, role, number = str(net.get("match")), net.get("role"), net.get("matchNumber")
+    side.player = net["playerId"] if type(net.get("playerId")) is int else -1
+    side.client = role == "client"
+    side.who = "{}_p{}".format(role, side.player) if side.player else str(role)
+    if role not in NET_ROLES:
+        errors.append("{}: net.role must be one of {}".format(meta_path, ", ".join(NET_ROLES)))
+    if side.player < 0 or (role == "server") != (side.player == 0):
+        errors.append("{}: net.playerId {!r} does not fit the role {!r}".format(meta_path, net.get("playerId"), role))
+    if type(number) is not int or side.match != "{}_m{:02d}".format(net.get("session"), number):
+        errors.append("{}: net.match {!r} is not made of the session {!r} and the number {!r}".format(meta_path, side.match, net.get("session"), number))
+    else:
+        name = "match_{:02d}_{}".format(number, side.who)
+        if not re.fullmatch(re.escape(name) + r"(_\d+)?(_unfinished)?", match_dir.name):
+            errors.append("{}: the folder of this log is called {}".format(match_dir, name))
+    if not TS.tag_of(meta_path).startswith(side.match + "_" + side.who):
+        errors.append("{}: the file name is not made of {} and {}".format(meta_path, side.match, side.who))
+
+    clock = net.get("clock") if isinstance(net.get("clock"), dict) else {}
+    offsets = [clock.get(k) for k in ("offsetLowest", "offsetSeconds", "offsetHighest")]
+    known = all(isinstance(o, (int, float)) for o in offsets)
+    if side.client and clock.get("samples"):
+        if not known or not offsets[0] <= offsets[1] <= offsets[2]:
+            errors.append("{}: net.clock has samples and no offset in order: {}".format(meta_path, offsets))
+    elif not side.client and offsets != [0, 0, 0]:
+        errors.append("{}: the server's clock is the one of the match, its offset must be 0".format(meta_path))
+    settings = net.get("settings") if isinstance(net.get("settings"), dict) else {}
+    if not isinstance(settings.get("values"), dict) or not settings["values"] or type(settings.get("hash")) is not int:
+        errors.append("{}: net.settings must hold the hash and every value".format(meta_path))
+
+    players = [p for p in net.get("players") or [] if isinstance(p, dict)]
+    if side.player > 0 and not any(p.get("thisPc") for p in players):
+        errors.append("{}: net.players does not hold the player of this PC".format(meta_path))
+    if any(bool(p.get("thisPc")) != (p.get("id") == side.player) for p in players):
+        errors.append("{}: net.players marks somebody else as the player of this PC".format(meta_path))
+    others = [p for p in players if not p.get("thisPc")]
+    side.hidden = any(p.get("kind") is None for p in others)
+    if side.hidden:
+        # a bot of the server has no weapon and no sight in the lobby, so these two would tell it from a person as well
+        told = sorted({k for p in others for k in ("kind", "playedBy", "archetype", "subtype", "difficulty", "weapon", "sight", "pingMs", "condition")
+                       if p.get(k) is not None})
+        if told or net.get("conditionsChanged") is not None:
+            errors.append("{}: a blind test ran on this PC, and net tells of the others: {}".format(meta_path, ", ".join(told) or "conditionsChanged"))
+    study = net.get("study")
+    if role != "server" and role != "host" and isinstance(study, dict) and study.get("truth") is not None:
+        errors.append("{}: the truth of a round belongs into the log of the server only".format(meta_path))
+
+    actors = [a for a in meta.get("actors") or [] if isinstance(a, dict)]
+    side.remote = {int(a["id"]) for a in actors if a.get("remote") and type(a.get("id")) is int}
+    if side.hidden and any(a.get("isHuman") is not None or a.get("archetype") is not None or a.get("tier") is not None for a in actors if a.get("remote")):
+        errors.append("{}: a blind test ran on this PC, and actors tells of the others".format(meta_path))
+    # the names of people are those of the game; an address has no place anywhere
+    text = json.dumps([net, meta.get("commandLine"), meta.get("rules"), meta.get("saveErrors")])
+    found = ADDRESS.search(text)
+    if found:
+        errors.append("{}: holds an address ({}...)".format(meta_path, found.group(0).split(".")[0]))
+    return side
+
+
+def check_remote_ticks(path: Path, net: NetSide, errors: List[str]) -> None:
+    """A soldier that is played on another PC has the cells of its body and no others."""
+    if not net.remote:
+        return
+    try:
+        t = TS.read_table(path)
+    except Exception as exc:
+        errors.append("{}: cannot be read ({})".format(path, exc))
+        return
+    t = t[t["participant_id"].isin(net.remote)]
+    if not len(t):
+        return
+    said = [c for c in t.columns if c not in TS.REMOTE_TICK_COLUMNS and t[c].notna().any()]
+    if said:
+        errors.append("{}: soldiers that are played elsewhere have values in {}".format(path, ", ".join(said[:8])))
+    empty = ["weapon"]                                   # nothing in the hands for a moment
+    if net.client:
+        empty.append("is_grounded")                      # the server walks them, this PC only sets them down
+        if t["is_grounded"].notna().any():
+            errors.append("{}: a client says whether others stand on the ground".format(path))
+    if net.hidden:
+        empty += ["is_human", "archetype", "difficulty"]
+        if t[["is_human", "archetype", "difficulty"]].notna().any().any():
+            errors.append("{}: a blind test ran on this PC, and the rows of others tell who they are".format(path))
+    missing = [c for c in TS.REMOTE_TICK_COLUMNS if c not in empty and t[c].isna().any()]
+    if missing:
+        errors.append("{}: soldiers that are played elsewhere have rows without {}".format(path, ", ".join(missing[:8])))
+
+
+def check_net_shots(path: Path, net: NetSide, meta: dict, errors: List[str]) -> dict:
+    """A server names every bullet it traced, a client its own reports with the server's answer."""
+    s = _columns(path, ("match_time", "shooter_id", "kind", "shot_seq", "rule", "victim_id", "settings_hash", "count", "answer_ms"), errors)
+    if s is None:
+        return {}
+    block = meta["net"]
+    hashes = {block["settings"].get("hash")} | {c.get("hash") for c in block.get("settingsChanged") or []} if isinstance(block.get("settings"), dict) else set()
+    strange = sorted(set(s["settings_hash"].dropna().astype(np.int64)) - {h for h in hashes if type(h) is int})
+    if strange:
+        errors.append("{}: settings_hash {} is not one of the settings of the match".format(path, strange[0]))
+    ids = {p.get("id") for p in block.get("players") or []}
+    unknown = sorted(set(s["shooter_id"].dropna().astype(np.int64)) - ids)
+    if unknown:
+        errors.append("{}: shooter {} is not in net.players".format(path, unknown[0]))
+    back = _went_back(s["match_time"].dropna())
+    if back:
+        errors.append("{}: match_time goes back {} times".format(path, back))
+    numbered = s[s["shot_seq"].notna()]
+    twice = int(numbered.duplicated(["shooter_id", "shot_seq"]).sum())
+    if twice:
+        errors.append("{}: {} bullets have the number of another one of the same shooter".format(path, twice))
+    if net.client:
+        if (s["shooter_id"] != net.player).any():
+            errors.append("{}: a client reports the bullets of somebody else".format(path))
+        if s["rule"].notna().any():
+            errors.append("{}: a client names a rule of the server".format(path))
+        return {"net_shots": len(s), "net_hits": int(s["answer_ms"].notna().sum())}
+    if net.hidden and s["kind"].notna().any():
+        errors.append("{}: a blind test ran on this PC, and the shots tell who is a bot".format(path))
+    return {"net_shots": int(s["count"].sum()), "net_hits": int((s["victim_id"] > 0).sum())}
+
+
+def check_net_frames(path: Path, net: NetSide, meta: dict, ticks, errors: List[str]) -> dict:
+    """A client has one row for each sample of its Ticks, a server one for each player on another PC; and the clock of the match
+    is the one that Meta states."""
+    f = _columns(path, ("match_time", "real_time_s", "frame", "player_id", "server_time_s"), errors)
+    if f is None:
+        return {}
+    for who, rows in f.groupby("player_id", sort=True):
+        for column in ("match_time", "real_time_s", "frame"):
+            back = _went_back(rows[column])
+            if back:
+                errors.append("{}: {} goes back {} times for player {}".format(path, column, back, int(who)))
+    if net.client:
+        if (f["player_id"] != net.player).any():
+            errors.append("{}: a client writes the connection of somebody else".format(path))
+        if ticks is not None:
+            missing = len(np.setdiff1d(ticks["frame"].to_numpy(np.int64), f["frame"].to_numpy(np.int64)))
+            if missing:
+                errors.append("{}: {} Ticks frames have no row of the connection".format(path, missing))
+    elif not set(f["player_id"].astype(np.int64)) <= net.remote:
+        errors.append("{}: a server writes the connection of a player of its own".format(path))
+    offset = (meta["net"].get("clock") or {}).get("offsetSeconds")
+    gap = (f["server_time_s"] - f["real_time_s"]).dropna()
+    out = {"net_frames": len(f)}
+    if isinstance(offset, (int, float)) and len(gap):
+        out["net_offset"] = float(offset)
+        if abs(float(gap.median()) - offset) > 0.05:
+            errors.append("{}: server_time_s - real_time_s is {:.3f} s, net.clock says {:.3f} s".format(path, float(gap.median()), offset))
+    return out
+
+
+def validate_study(path: Path, errors: List[str]) -> None:
+    report_csv(path, STUDY_HEADERS, errors)
+
+
+# ---------------------------------------------------------------------------------------------------- one match of schema 7
+
+def validate_v7(match_dir: Path, meta_path: Path, meta: dict, errors: List[str], network: bool = False) -> dict:
     """The checks of a schema 7 match. Returns the numbers for its line."""
     numbers: dict = {}
+    net = check_net_meta(match_dir, meta_path, meta, errors) if network else None
+    log = net is None or net.log                    # a server can also keep nothing but its shots
+    if net is not None:
+        numbers["net"] = "{} as {}".format(net.match, net.who)
     completed = meta.get("completed")
     marked = match_dir.name.endswith("_unfinished") or match_dir.parent.name.endswith("_unfinished")
     if type(completed) is not bool:
@@ -402,9 +624,11 @@ def validate_v7(match_dir: Path, meta_path: Path, meta: dict, errors: List[str])
     if not isinstance(files, dict) or not files:
         errors.append("{}: files must be an object of row counts".format(meta_path))
         files = {}
-    tag = meta_path.stem[len("Meta_"):]
+    tag = TS.tag_of(meta_path)
     paths: Dict[str, Path] = {}
-    wanted = ["Ticks", "Events", "Flicks", "Recoil", "Summary"]
+    wanted = ["Ticks", "Events", "Flicks", "Recoil", "Summary"] if log else []
+    if net is not None:
+        wanted += ["NetShots", "NetFrames"] if log else ["NetShots"]
     for kind in wanted + [k for k in files if k not in wanted]:
         if kind == "Pose":
             continue                      # binary: checked below
@@ -430,13 +654,15 @@ def validate_v7(match_dir: Path, meta_path: Path, meta: dict, errors: List[str])
         numbers["rows_" + kind] = rows
         if kind in files and files[kind] != rows:
             errors.append("{}: {} rows, Meta.files says {}".format(path, rows, files[kind]))
-    for kind in ("Targets", "Input", "Keys", "Mouse"):   # a file beside the match that Meta does not count
+    for kind in ("Targets", "Input", "Keys", "Mouse", "NetShots", "NetFrames"):   # a file beside the match that Meta does not count
         stray = TS.file_of(meta_path, meta, kind)
         if kind not in files and stray.is_file():
             errors.append("{}: present but Meta.files does not count it".format(stray))
 
     counts = meta.get("counts")
-    if not isinstance(counts, dict):
+    if not log:
+        pass
+    elif not isinstance(counts, dict):
         errors.append("{}: counts must be an object".format(meta_path))
     else:
         for kind, key in (("Ticks", "ticks"), ("Events", "events"), ("Flicks", "flicks"), ("Recoil", "recoilShots"),
@@ -444,12 +670,21 @@ def validate_v7(match_dir: Path, meta_path: Path, meta: dict, errors: List[str])
             if "rows_" + kind in numbers and counts.get(key) != numbers["rows_" + kind]:
                 errors.append("{}: counts.{} is {}, the CSV has {} rows".format(meta_path, key, counts.get(key), numbers["rows_" + kind]))
 
-    ticks = check_ticks(paths["Ticks"], errors) if "Ticks" in paths else None
+    ticks = check_ticks(paths["Ticks"], errors, net) if "Ticks" in paths else None
     summary = _columns(paths["Summary"], ("participant_id", "is_human", "kills", "deaths", "shots", "hits"), errors) \
         if "Summary" in paths else None
     recoil = _columns(paths["Recoil"], ("actor_id", "hit_target"), errors) if "Recoil" in paths else None
     if "Events" in paths:
-        numbers.update(check_events(paths["Events"], meta, summary, recoil, errors))
+        numbers.update(check_events(paths["Events"], meta, summary, recoil, errors, net))
+    if net is not None and isinstance(meta.get("net"), dict):
+        if "Ticks" in paths:
+            check_remote_ticks(paths["Ticks"], net, errors)
+        if "NetShots" in paths:
+            numbers.update(check_net_shots(paths["NetShots"], net, meta, errors))
+        if "NetFrames" in paths:
+            numbers.update(check_net_frames(paths["NetFrames"], net, meta, ticks, errors))
+        for path in sorted(match_dir.glob("Study_*.csv")):
+            validate_study(path, errors)
 
     # a person at this PC leaves mouse counts in the Ticks, and then the three files of the hand must be there
     hand = False
@@ -501,6 +736,14 @@ def match_line(match_dir: Path, version, numbers: dict, errors: int) -> str:
         parts.append("mouse {} (gap {:.2f} %)".format(numbers["mouse"], numbers["mouse_gap_pct"]))
     if "pose" in numbers:
         parts.append("poses {} (on ticks {:.1f} %)".format(numbers["pose"], numbers["pose_matched_pct"]))
+    if "net" in numbers:
+        parts.append("network match {}".format(numbers["net"]))
+    if "net_shots" in numbers:
+        parts.append("net shots {} (on somebody {})".format(numbers["net_shots"], numbers["net_hits"]))
+    if "net_frames" in numbers:
+        parts.append("net frames {}".format(numbers["net_frames"]))
+    if "net_offset" in numbers:
+        parts.append("server clock {:+.3f} s".format(numbers["net_offset"]))
     if "build" in numbers:
         parts.append("build {}".format(numbers["build"]))
     if numbers.get("completed") is False:
@@ -512,7 +755,8 @@ def match_line(match_dir: Path, version, numbers: dict, errors: int) -> str:
 
 def validate_match(match_dir: Path, errors: List[str], expected_category: Optional[str], check_poses: bool = False) -> Optional[int]:
     before = len(errors)
-    meta_path = one_file(match_dir, "Meta_*.json", errors)
+    network = is_network_folder(match_dir)
+    meta_path = one_file(match_dir, "NetMeta_*.json" if network else "Meta_*.json", errors)
     if meta_path is None:
         print(match_line(match_dir, "?", {}, len(errors) - before))
         return None
@@ -528,9 +772,18 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
         print(match_line(match_dir, version, {}, len(errors) - before))
         return None
 
-    if version >= 4:
+    if network:
+        if version < 7 or meta.get("logCategory") != NET_CATEGORY:
+            errors.append("{}: a network match has schema 7 and logCategory {}".format(meta_path, NET_CATEGORY))
+        elif expected_category not in (None, NET_CATEGORY):
+            errors.append("{}: a network match in the folder {!r}".format(meta_path, expected_category))
+    elif TS.network_reason(meta):
+        errors.append("{}: a network match has its metadata in NetMeta_*.json, so that no analysis takes it".format(meta_path))
+    if version >= 4 and (not network or "Ticks" in (meta.get("files") or {})):
         category = meta.get("logCategory")
-        if category not in LOG_CATEGORIES:
+        if network:
+            pass
+        elif category not in LOG_CATEGORIES:
             errors.append("{}: schema {} logCategory must be one of {}".format(meta_path, version, LOG_CATEGORIES))
         elif expected_category is not None and category != expected_category:
             errors.append(
@@ -540,7 +793,7 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
             )
         if not isinstance(meta.get("debugHudSettings"), dict):
             errors.append("{}: schema {} debugHudSettings must be an object".format(meta_path, version))
-    if version >= 6:
+    if version >= 6 and (not network or "Ticks" in (meta.get("files") or {})):
         for req_str in ("buildVersion", "unityVersion"):
             if not isinstance(meta.get(req_str), str) or not meta.get(req_str):
                 errors.append("{}: schema {} {} must be a non-empty string".format(meta_path, version, req_str))
@@ -549,7 +802,7 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
                 errors.append("{}: schema {} {} must be an object".format(meta_path, version, req_obj))
 
     if version >= 7:
-        numbers = validate_v7(match_dir, meta_path, meta, errors)
+        numbers = validate_v7(match_dir, meta_path, meta, errors, network)
     else:
         numbers = validate_old(match_dir, meta_path, meta, version, errors, check_poses)
     print(match_line(match_dir, version, numbers, len(errors) - before))
@@ -596,6 +849,34 @@ def validate_old(match_dir: Path, meta_path: Path, meta: dict, version: int, err
     return {"rows_" + k: v for k, v in row_counts.items()}
 
 
+def is_network_folder(match_dir: Path) -> bool:
+    return any(next(match_dir.glob(kind + "_*"), None) is not None for kind in ("NetMeta", "NetShots", "NetFrames"))
+
+
+def validate_network_session(session_dir: Path, match_dirs: Sequence[Path], errors: List[str]) -> None:
+    """Beside the matches: one SessionInfo for each PC, its SessionLog, and the answers of a two-PC Turing test."""
+    for match_dir in match_dirs:
+        try:
+            meta = TS.read_meta(TS.find_meta(match_dir, include_network=True))
+            net = meta["net"]
+            who = "{}_{}".format(net["session"], net["role"]) + ("_p{}".format(net["playerId"]) if net["playerId"] else "")
+        except (OSError, ValueError, KeyError, TypeError):
+            continue                                # named already
+        info = session_dir / "SessionInfo_{}.csv".format(who)
+        if not info.is_file():
+            errors.append("{}: missing SessionInfo of the PC that wrote {}".format(info, match_dir.name))
+        log = session_dir / "SessionLog_{}.csv".format(who)
+        if meta.get("completed") and "Ticks" in (meta.get("files") or {}) and not log.is_file():
+            errors.append("{}: missing SessionLog of the PC that wrote {}".format(log, match_dir.name))
+    for info_path in sorted(session_dir.glob("SessionInfo_*.csv")):
+        if report_csv(info_path, ("key", "value"), errors) == 0:
+            errors.append("{}: SessionInfo has no key/value rows".format(info_path))
+    for log_path in sorted(session_dir.glob("SessionLog_*.csv")):
+        report_csv(log_path, SESSION_LOG_HEADERS, errors)
+    for study_path in sorted(session_dir.glob("study_*.csv")):
+        validate_study(study_path, errors)
+
+
 def validate_session_files(session_dir: Path, errors: List[str], required: bool = True) -> None:
     info_path = one_file(session_dir, "SessionInfo_*.csv", errors, required=required)
     if info_path is not None:
@@ -627,24 +908,31 @@ def validate_path(path: Path, errors: List[str], check_poses: bool = False) -> T
         return 0, []
 
     # a folder with data and no Meta (a save that died half way) is a match too, and an error
-    match_dirs = sorted({item.parent for pattern in ("Meta_*.json", "Ticks_*.csv", "Ticks_*.csv.part") for item in path.rglob(pattern)})
+    match_dirs = sorted({item.parent for pattern in ("Meta_*.json", "NetMeta_*.json", "Ticks_*.csv", "Ticks_*.csv.part", "NetShots_*.csv",
+                                                     "NetShots_*.csv.part") for item in path.rglob(pattern)})
     if not match_dirs:
         errors.append("{}: no match folders containing Meta_*.json".format(path))
         return 0, []
 
-    category = path.name if path.name in LOG_CATEGORIES else None
+    category = path.name if path.name in LOG_CATEGORIES + (NET_CATEGORY,) else None
     versions = []
     session_dirs: Dict[Path, bool] = {}     # session folder -> whether a finished match needs its session files
+    network_dirs: Dict[Path, List[Path]] = {}
     for match_dir in match_dirs:
         version = validate_match(match_dir, errors, category, check_poses=check_poses)
         if version is not None:
             versions.append(version)
+        if is_network_folder(match_dir):
+            network_dirs.setdefault(match_dir.parent, []).append(match_dir)
+            continue
         # a match that was quit early writes no session log row; on the command line it sits one level deeper
         unfinished = match_dir.name.endswith("_unfinished")
         session = match_dir.parent.parent if match_dir.name == "match_unfinished" else match_dir.parent
         session_dirs[session] = session_dirs.get(session, False) or not unfinished
     for session_dir, required in sorted(session_dirs.items()):
         validate_session_files(session_dir, errors, required=required)
+    for session_dir, dirs in sorted(network_dirs.items()):
+        validate_network_session(session_dir, dirs, errors)
 
     if path.name == "Logs":
         validate_session_state(path.parent / "SessionState.csv", errors)
@@ -653,13 +941,13 @@ def validate_path(path: Path, errors: List[str], check_poses: bool = False) -> T
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate one or more session folders or the three Data/Logs category folders."
+        description="Validate one or more session folders or the Data/Logs category folders."
     )
     parser.add_argument("paths", nargs="*", type=Path, help="session, category, or logs-root directory")
     parser.add_argument(
         "--all",
         action="store_true",
-        help="validate Data/Logs/Skirmish, Data/Logs/Experiments, and Data/Logs/AIvsAI",
+        help="validate Data/Logs/Skirmish, Data/Logs/Experiments, Data/Logs/AIvsAI and, when there is one, Data/Logs/Multiplayer",
     )
     parser.add_argument(
         "--logs-root",
@@ -683,8 +971,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     versions_seen = set()
     if args.all:
         validate_session_state(args.logs_root.parent / "SessionState.csv", errors)
-        for category in LOG_CATEGORIES:
+        for category in LOG_CATEGORIES + (NET_CATEGORY,):
             category_path = args.logs_root / category
+            if category == NET_CATEGORY and not category_path.is_dir():
+                continue
             if not category_path.is_dir():
                 errors.append("{}: required log category directory is missing".format(category_path))
                 continue

@@ -104,13 +104,14 @@ A local player is a soldier that the person at the PC controls. A spectated AI v
 ### 1.4 When a match is logged
 
 - **Experiments** are always logged. **Skirmish** and **AI vs AI** matches are logged while the setting `RecordTelemetry` is on, which is the default, or when the game was started with `-lr2RecordTelemetry`.
-- Network matches, Replay Studio, and Turing tests write no match log.
+- Replay Studio and Turing tests on one PC write no match log.
+- In a **network match**, every PC writes a log of its own to `Data/Logs/Multiplayer/<session>/`. The tables have the same columns, and four more files describe the bullets, the connection, the rounds of a two-PC Turing test, and the network settings. The section "Network matches" of `Docs/LOGGING_AND_TELEMETRY.md` lists them.
 - The recorder samples every rendered frame by default (`Meta.sampleHz` 0, shown as `1:1 FPS`). An experiment can ask for 60, 30, or 20 samples per second; a preset file can hold any rate from 10 to 240. At a fixed rate the turns and mouse counts of the frames between two samples are summed, `is_firing` and `input_mask` hold what happened in any of these frames, and the frame in which the match ends is sampled in any case. `Meta.measuredSampleHz` is the rate that was reached.
 - No sample is taken during a pause.
 
 ### 1.5 Matches that did not end, and saves that failed
 
-- A match that is left after at least 20 s of play is saved as well, in a folder of its own: `<match folder>_unfinished`, or the subfolder `match_unfinished` in a command-line run. Its Meta says `"completed": false` with the `endReason` `quit`, `restart`, `quit_to_menu`, `session_aborted`, or `scene_unloaded`. It adds no row to the SessionLog. `load_match()` refuses such a match with `UnfinishedMatch` unless it is called with `include_unfinished=True`. A scripted run saves an unfinished match only when it has a log folder of its own (`-lr2TelemetryOut`).
+- A match that is left after at least 20 s of play is saved as well, in a folder of its own: `<match folder>_unfinished`, or the subfolder `match_unfinished` in a command-line run. Its Meta says `"completed": false` with the `endReason` `quit`, `restart`, `quit_to_menu`, `session_aborted`, or `scene_unloaded`, and in a network match also `left` or `returned_to_lobby`. It adds no row to the SessionLog. `load_match()` refuses such a match with `UnfinishedMatch` unless it is called with `include_unfinished=True`. A scripted run saves an unfinished match only when it has a log folder of its own (`-lr2TelemetryOut`).
 - When the folder of the game cannot be written, or its drive is nearly full and that of the user profile has more room, the files go to `<persistentDataPath>/Data/Logs/<category>/adhoc_<operator>_<runId>/match_01_adhoc/` in the user profile. `Meta.saveErrors` names the reason.
 - With `-lr2TelemetryOut <dir>` the files of the match lie directly in `<dir>`. Its parent folder gets `SessionInfo_0_<operator>_cli.csv`, once, and `SessionLog_cli_<operator>.csv`.
 

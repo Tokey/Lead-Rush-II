@@ -20,6 +20,7 @@ namespace LR2.Net
         private static int _sessions;
         public static NetLog Current => null;
         public string match = "";
+        public bool Met(int id) => false;
         public static string NewSession() => "test_" + Interlocked.Increment(ref _sessions);
         public static string Shown(string path) => Path.GetFileName(path);
         public void AppendToMatch(string kind, string firstLine, string lines) { }

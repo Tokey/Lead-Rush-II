@@ -21,6 +21,9 @@ namespace LR2.UI
     public class SkirmishLobby : MonoBehaviour
     {
         public CanvasGroup Group { get; private set; }
+        /// <summary>B224: what the menu focuses, and a number that changes when the tabs swap the view.</summary>
+        internal Selectable FocusDefault => _startButton;
+        internal int FocusPart => _activeSection * 2 + (_spectateTuringMode ? 1 : 0);
         public bool IsSpectating => _activeSection == 1;
         public Action OnBack, OnOptions, OnRules;
         public Action<GameModeType> OnStart;

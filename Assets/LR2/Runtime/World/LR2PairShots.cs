@@ -1224,6 +1224,67 @@ namespace LR2.World
                 if (picks.Count > 0) { Alone(null); At(outside, outsideYaw); }
             }
 
+            // B60e: the right hand of a soldier from its right side and from above, for the five rifles and the pistol: at rest, in the
+            // sights, while it fires and at rest again (needs -lr2TriggerFinger; run it once without). On a stage above the map.
+            if (_parts != null && Wanted("finger"))
+            {
+                var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
+                var mirror = other != null ? other.GetComponentInChildren<GenericBoneMirror>(true) : null;
+                if (mirror != null)
+                {
+                    var sc = other.GetComponent<SoldierController>();
+                    Alone(other);
+                    var stage = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    stage.name = "[LR2 hand stage]";
+                    stage.transform.localScale = new Vector3(80f, 1f, 80f);
+                    Vector3 high = outside + Vector3.up * 60f;
+                    stage.transform.position = high - Vector3.up * 0.5f;
+                    Physics.SyncTransforms();
+                    high += Vector3.up * 0.05f;
+                    Vector3 ahead = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
+                    var before = sc.InputSource;
+                    var puppet = new Puppet();
+                    sc.InputSource = puppet;
+                    puppet.now.absoluteLook = true;
+                    puppet.now.aimYaw = outsideYaw + 90f;
+                    int guns = LR2Session.PrimaryWeaponNames.Length;
+                    for (int g = 0; g <= guns; g++)
+                    {
+                        if (g < guns) sc.CheckGiveGun(g);
+                        sc.Teleport(high + ahead * 3f, outsideYaw + 90f);
+                        At(high - ahead * 2f, outsideYaw);
+                        puppet.now.weaponSlot = g < guns ? 0 : 1;
+                        yield return Frames(150);
+                        var held = sc.ActiveFirearm;
+                        if (held == null) continue;
+                        string name = "finger_" + held.DisplayName.Replace(' ', '_');
+                        foreach (string pose in new[] { "rest", "aim", "fire", "again" })
+                        {
+                            puppet.now.aim = pose == "aim" || pose == "fire";
+                            puppet.now.fire = pose == "fire";
+                            yield return Frames(pose == "fire" ? 4 : pose == "again" ? 110 : 60);
+                            var knuckle = mirror.GetVisualBone(HumanBodyBones.RightIndexProximal);
+                            if (knuckle == null) break;
+                            for (int view = 0; view < 2; view++)
+                            {
+                                Vector3 at = knuckle.position, f = held.Muzzle != null ? held.Muzzle.forward : sc.AimDirection, r = Vector3.Cross(Vector3.up, f).normalized;
+                                Vector3 eye = at + (view == 0 ? r * 0.36f + Vector3.up * 0.03f : r * 0.2f + Vector3.up * 0.26f) + f * 0.04f;
+                                _drawer.pose = new Pose(eye, Quaternion.LookRotation(at + f * 0.04f - eye));
+                                yield return Shot($"{name}_{pose}_{(view == 0 ? "side" : "above")}", 0f);
+                            }
+                        }
+                        puppet.now.aim = puppet.now.fire = false;
+                        Debug.Log($"[LR2] PAIR SHOTS finger: {held.DisplayName}, {(LR2TriggerFinger.Enabled ? "on" : "off")}");
+                    }
+                    _drawer.pose = null;
+                    sc.InputSource = before;
+                    UnityEngine.Object.Destroy(stage);
+                    Alone(null);
+                    At(outside, outsideYaw);
+                }
+                else Debug.Log("[LR2] PAIR SHOTS finger: no live soldier");
+            }
+
             // B354: one soldier walks through every kind of movement while a camera goes along
             if (_parts != null && Wanted("legs")) yield return LegsFilm(outside, outsideYaw);
             if (_parts != null && Wanted("gun")) yield return GunFilm(outside, outsideYaw);
@@ -1364,6 +1425,101 @@ namespace LR2.World
                 At(outside, outsideYaw + 90f, -4f);
                 yield return Shot("rain_side", 0.3f);
                 Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS rain_side: light {_drawer.light:0.000}, {LR2RainImpacts.Describe()}"));
+            }
+
+            // 6d2. B306: drips and rivulets off the map's edges in a storm (needs -lr2RunOff), each place with and without them
+            foreach (var kind in new[] { WeatherKind.Drizzle, WeatherKind.Thunderstorm })
+            {
+                if (_parts == null || !Wanted("runoff") || weather == null || !weather.ForceWeatherNow(kind)) break;
+                At(outside, outsideYaw, 0f);
+                yield return Frames(900);
+                weather.StormFx?.Quiet(90f);
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS runoff: {LR2RunOff.Describe()}, rain {weather.EffectiveRain:0.00}, wet {weather.Wetness:0.00}"));
+                int drips = 0, runs = 0;
+                Vector3 before = Vector3.positiveInfinity;
+                foreach (var (place, low, normal) in new List<(Vector3, float, Vector3)>(LR2RunOff.Places()))
+                {
+                    bool wall = normal != Vector3.zero;
+                    if ((wall ? runs : drips) >= 3 || (place - before).sqrMagnitude < 36f) continue;
+                    // from the front of a face at eye height; a drip from the side with the free view
+                    float eyeY = Mathf.Max(low + 1.6f, place.y - (wall ? 1.2f : 1.0f));
+                    Vector3 target = new Vector3(place.x, wall ? place.y - 0.7f : place.y - 0.4f, place.z), eye = Vector3.zero;
+                    bool found = false;
+                    for (int k = 0; k < 12 && !found; k++)
+                    {
+                        Vector3 way = wall ? Quaternion.Euler(0f, (k % 2 == 0 ? 1f : -1f) * k * 5f, 0f) * new Vector3(normal.x, 0f, normal.z).normalized
+                                           : Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward;
+                        eye = new Vector3(place.x, eyeY, place.z) + way * (wall ? 1.7f : 2.2f);
+                        found = !Physics.Linecast(eye, target + way * 0.15f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && !Physics.CheckSphere(eye, 0.2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+                    }
+                    if (!found) continue;
+                    before = place;
+                    string name = (kind == WeatherKind.Drizzle ? "day_" : "storm_") + (wall ? $"wall_{runs++}" : $"drip_{drips++}");
+                    _drawer.pose = new Pose(eye, Quaternion.LookRotation(target - eye));
+                    yield return Frames(30);
+                    yield return Shot(name, 0f);
+                    yield return Shot(name + "_b", 0.15f);
+                    LR2RunOff.Hidden = true;
+                    yield return Frames(3);
+                    yield return Shot(name + "_off", 0f);
+                    LR2RunOff.Hidden = false;
+                    if (!wall)
+                    {
+                        _drawer.pose = new Pose(new Vector3(eye.x, low + 0.9f, eye.z), Quaternion.LookRotation(new Vector3(place.x, low, place.z) - new Vector3(eye.x, low + 0.9f, eye.z)));
+                        yield return Frames(4);
+                        yield return Shot(name + "_ring", 0f);
+                    }
+                }
+                _drawer.pose = null;
+                yield return Frames(4);
+                Debug.Log($"[LR2] PAIR SHOTS runoff: pictures of {drips} drips and {runs} rivulets");
+            }
+
+            // 6d3. B220: rounds into a stack of sacks or a sandbag (needs -lr2SandWear): before, during, after, and well worn
+            if (_parts != null && Wanted("sacks"))
+            {
+                int n = 0;
+                foreach (var prop in UnityEngine.Object.FindObjectsByType<DestructibleProp>().OrderBy(q => q.transform.position.x).ToList())
+                {
+                    if (n >= 3 || prop == null || LR2SandWear.Find(prop.transform) == null) continue;
+                    Debug.Log($"[LR2] PAIR SHOTS sacks: {prop.name} at {prop.transform.position}, layer {LayerMask.LayerToName(prop.gameObject.layer)}");
+                    var box = new Bounds(prop.transform.position, Vector3.zero);
+                    foreach (var r in prop.GetComponentsInChildren<Renderer>()) if (r.enabled) box.Encapsulate(r.bounds);
+                    Vector3 eye = Vector3.zero, aim = new Vector3(box.center.x, Mathf.Lerp(box.min.y, box.max.y, 0.62f), box.center.z);
+                    bool found = false;
+                    for (int k = 0; k < 72 && !found; k++)
+                    {
+                        eye = aim + Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward * (2.3f - 0.25f * (k / 12)) + Vector3.up * 0.2f;
+                        found = !Physics.CheckSphere(eye, 0.12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && Physics.Raycast(eye, aim - eye, out var first, 4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                                && first.collider.GetComponentInParent<DestructibleProp>() == prop;
+                    }
+                    if (!found) continue;
+                    _drawer.pose = new Pose(eye, Quaternion.LookRotation(aim - eye));
+                    yield return Shot($"sacks_{n}_before", 1f);
+                    foreach (int shots in new[] { 1, 2 })
+                    {
+                        for (int k = 0; k < shots; k++)
+                        {
+                            Vector3 dir = (aim + new Vector3((k - 1) * 0.12f * (shots - 1) / 2f, k * 0.06f, 0f) - eye).normalized;
+                            Ballistics.Fire(null, null, eye + dir * 0.3f, dir, eye, false, null);
+                            yield return Frames(6);
+                        }
+                        yield return Shot($"sacks_{n}_{shots}_pour", 0.6f);
+                        yield return Shot($"sacks_{n}_{shots}_after", 2.5f);
+                        if (shots == 2)     // the heaps on the floor below
+                        {
+                            _drawer.pose = new Pose(eye, Quaternion.LookRotation(aim + Vector3.down * 1.5f - eye));
+                            yield return Shot($"sacks_{n}_floor", 0.1f);
+                        }
+                    }
+                    bool batched = false;
+                    foreach (var r in prop.GetComponentsInChildren<Renderer>()) batched |= r.isPartOfStaticBatch;
+                    Debug.Log($"[LR2] PAIR SHOTS sacks_{n}: {prop.name} at {box.center}, size {box.size}, static batch {batched}");
+                    n++;
+                }
+                _drawer.pose = null;
+                yield return Frames(4);
+                Debug.Log($"[LR2] PAIR SHOTS sacks: {n} props");
             }
 
             // 6e. 12-19 (user: "the blood and water droplet on top of the gun should be more on the visible surface", "make sure its seen by

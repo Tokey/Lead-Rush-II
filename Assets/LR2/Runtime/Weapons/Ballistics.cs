@@ -174,7 +174,7 @@ namespace LR2.Weapons
                             if (shooter != null && applied > 0f) shooter.stats.shotsHit++;
                         }
                     }
-                    if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, hitSurface, false);
+                    if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, LR2.World.DestructibleProp.LookOf(col, hitSurface), false);
                     if (!isActor && !damageable.CanBeDamaged && penetrationLeft > 0.02f)
                     {
                         damageScale *= 0.78f;
@@ -188,7 +188,7 @@ namespace LR2.Weapons
 
                 // ---------------------------------------------------------------- world
                 var surface = SurfaceDetector.Detect(col);
-                if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, surface, false, null, true, col.transform);
+                if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, LR2.World.DestructibleProp.LookOf(col, surface), false, null, true, col.transform);
                 // B324: shots into one place of a wall open a hole after a while
                 LR2.World.WallBreach.OnBulletHit(col, hit.point, hit.normal, direction, surface);
                 var body = col.attachedRigidbody;
@@ -206,7 +206,7 @@ namespace LR2.Weapons
                         penetrationLeft -= thickness * cost;
                         damageScale *= def != null ? def.penetrationDamageScale : 0.6f;
                         penetrated = true;
-                        if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(exit.point, exit.normal, direction, surface, true, null, true, col.transform);
+                        if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(exit.point, exit.normal, direction, LR2.World.DestructibleProp.LookOf(col, surface), true, null, true, col.transform);
                         continue;
                     }
                 }

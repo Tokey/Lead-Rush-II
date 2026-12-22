@@ -34,6 +34,8 @@ namespace LR2.World
         private Vector3 _joltDir;
         private Renderer[] _renderers;
         private MaterialPropertyBlock _mpb;
+        private LR2SandWear.Bag _bag;       // B220: set at the first hit, when the prop is made of sacks
+        private bool _bagAsked;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
@@ -78,8 +80,40 @@ namespace LR2.World
             _joltTimer = 0.09f;
 
             if (_hp <= 0f) Shatter(info);
-            else UpdateDamageStage(info);
+            else
+            {
+                UpdateDamageStage(info);
+                if (info.type != DamageType.Explosion) WearBag(info);
+            }
             return applied;
+        }
+
+        // B220: a sack lets its filling run out of the hole and sags a little (look only)
+        private void WearBag(DamageInfo info)
+        {
+            if (IsBag) LR2SandWear.Hit(_bag, transform, info.point, info.normal, 1f - _hp / Mathf.Max(1f, maxHealth));
+        }
+
+        private bool IsBag
+        {
+            get
+            {
+                if (!_bagAsked)
+                {
+                    _bagAsked = true;
+                    _bag = LR2SandWear.Find(transform);
+                }
+                return _bag != null;
+            }
+        }
+
+        /// <summary>B220: what a hit on this collider looks like. Sacks on a pallet are Wood for the bullet (its way through is unchanged),
+        /// but no splinters come out of cloth: they give a little dust.</summary>
+        public static SurfaceType LookOf(Collider c, SurfaceType surface)
+        {
+            if (surface != SurfaceType.Wood || !LR2SandWear.Enabled || c == null) return surface;
+            var prop = c.GetComponentInParent<DestructibleProp>();
+            return prop != null && prop.IsBag ? SurfaceType.Fabric : surface;
         }
 
         private void UpdateDamageStage(DamageInfo info)
@@ -95,7 +129,7 @@ namespace LR2.World
             if (_renderers != null)
             {
                 if (_mpb == null) _mpb = new MaterialPropertyBlock();
-                float tint = stage == 1 ? 0.80f : 0.62f;
+                float tint = IsBag ? (stage == 1 ? 0.95f : 0.90f) : stage == 1 ? 0.80f : 0.62f;     // cloth shows holes, it does not char
                 for (int i = 0; i < _renderers.Length; i++)
                 {
                     var r = _renderers[i];
@@ -117,13 +151,14 @@ namespace LR2.World
 
             Vector3 fxPos = info.point.sqrMagnitude > 0.001f ? info.point : transform.position;
             Vector3 fxNorm = info.normal.sqrMagnitude > 0.001f ? info.normal : Vector3.up;
-            ImpactSystem.SpawnBulletImpact(fxPos, fxNorm, info.direction, surface, false, null, false);
+            ImpactSystem.SpawnBulletImpact(fxPos, fxNorm, info.direction, IsBag ? SurfaceType.Fabric : surface, false, null, false);
         }
 
         private void Shatter(DamageInfo info)
         {
             _destroyed = true;
             _joltTimer = 0f;
+            LR2SandWear.Broke(transform);
 
             Bounds b = ComputeWorldBounds();
             Vector3 center = b.center;
@@ -138,7 +173,7 @@ namespace LR2.World
                 });
 
             ImpactSystem.ClearDecalsUnder(transform, b);
-            ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, surface, true, null, false);
+            ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, IsBag ? SurfaceType.Fabric : surface, true, null, false);
             SpawnDebrisChunks(b, info.direction, chunkMat);
             LR2BreakSounds.Play(surface, center, b.size, explosive);   // B220: the pane breaking, a crate splitting, a drum's hull landing
             LR2RainImpacts.Invalidate(b);   // B306: the ground under it gets rain splashes again

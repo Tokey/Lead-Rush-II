@@ -99,6 +99,7 @@ namespace LR2.World
         /// <summary>A prop broke or a crater formed: the cells under these bounds are cast again.</summary>
         public static void Invalidate(Bounds b)
         {
+            LR2RunOff.Invalidate(b);   // what dripped or ran there goes with it
             if (_instance == null) return;
             _instance.QueueBounds(b);
         }

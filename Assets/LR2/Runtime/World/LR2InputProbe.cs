@@ -24,7 +24,7 @@ namespace LR2.World
     public sealed class LR2InputProbe : MonoBehaviour
     {
         /// <summary>True while the made-up devices play: without a window the pointer cannot be locked, and the game reads no look input.</summary>
-        public static bool Driving { get; private set; }
+        public static bool Driving { get; internal set; }
 
         private Mouse _mouse;
         private Keyboard _keyboard;

@@ -476,7 +476,7 @@ namespace LR2.Net
         private void TakeReport(Ent e, in ShotReport rep, double now)
         {
             if (!S.predictWeapon || e.sc == null || _mm.State != MatchState.Playing) return;
-            if (e.c == null || !e.c.IsAlive) { DenyDead(e); return; }
+            if (e.c == null || !e.c.IsAlive) { DenyDead(e, rep); return; }
             float length = rep.direction.sqrMagnitude; // 1 from this game; far too long, it would come out as no direction at all
             if (!Finite(rep.direction) || !Finite(rep.origin) || !(length >= 0.25f && length <= 4f)) { Refuse(e, RefusedBroken); return; }
             var gun = rep.slot < e.sc.Items.Count && rep.slot < ShotGate.Slots ? e.sc.Items[rep.slot] as LR2Firearm : null;
@@ -518,16 +518,16 @@ namespace LR2.Net
                     return;
                 }
                 e.due.Dequeue();
-                if (!alive) DenyDead(e);
+                if (!alive) DenyDead(e, rep);
                 else if (gun.Owner == null) Refuse(e, RefusedSlot);
                 else FireShot(e, gun, rep);
             }
         }
 
-        private void DenyDead(Ent e)
+        private void DenyDead(Ent e, in ShotReport rep)
         {
             ShotsDenied++;
-            LogShot(e, "dead", null, default, false);
+            LogShot(e, "dead", null, default, false, seq: rep.seq);
         }
 
         private void Refuse(Ent e, int kind)
@@ -923,7 +923,7 @@ namespace LR2.Net
             }
         }
 
-        private void LogShot(Ent e, string rule, Combatant victim, ShotResult result, bool traced = true, int count = 1, double at = -1.0)
+        private void LogShot(Ent e, string rule, Combatant victim, ShotResult result, bool traced = true, int count = 1, double at = -1.0, uint seq = 0)
         {
             if (_log == null || _log.Taken || !(S.logShots || _log.full)) return;
             var v = Find(victim);
@@ -933,6 +933,7 @@ namespace LR2.Net
             row.delayInMs = e.incomingDelayMs;
             row.rule = rule;
             row.count = count;
+            row.seq = seq;
             if (!traced) return;
             row.askedMs = _traceAskedMs;
             row.rewindMs = _traceRewindMs;
@@ -951,7 +952,7 @@ namespace LR2.Net
             row.viewTime = _log.ServerTime(e.shotViewTime);
             row.extrapolated = e.shotExtrapolated ? 1 : 0;
             row.claimed = e.claimVictim;
-            row.agrees = e.claimVictim == (v != null && result.hitCombatant ? v.id : -1) ? 1 : 0;
+            row.agrees = row.claimed == row.victim ? 1 : 0; // the same soldier, also when it took no damage (just respawned, or a team mate)
         }
     }
 }

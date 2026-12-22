@@ -481,6 +481,16 @@ namespace LR2.Characters
             };
         }
 
+        /// <summary>B60e, picture runs: puts another rifle into this soldier's hands.</summary>
+        internal void CheckGiveGun(int choice)
+        {
+            foreach (var item in _items) if (item != null) { item.gameObject.SetActive(false); Destroy(item.gameObject); }
+            PrimaryWeaponOverride = choice;
+            _activeIndex = 0;
+            InitializeWeapons();
+            EquipImmediate(0);
+        }
+
         private void InitializeWeapons()
         {
             _items.Clear();

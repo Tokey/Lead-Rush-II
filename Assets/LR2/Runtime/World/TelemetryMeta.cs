@@ -379,7 +379,7 @@ namespace LR2.World
             int difficulty = LR2Settings.BotDifficulty, teamMode = LR2Settings.BotTeamMode;
             o.Put("map", UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)
              .Put("netRole", MatchManager.NetRole)
-             .Put("session", TuringTestRunner.IsSessionActive ? "turing" : experiment ? "experiment" : skirmish ? "skirmish" : "quickplay")
+             .Put("session", MatchManager.NetRole != MatchManager.NetMatchRole.Off ? "network" : TuringTestRunner.IsSessionActive ? "turing" : experiment ? "experiment" : skirmish ? "skirmish" : "quickplay")
              .Put("playerTeam", mm != null && mm.LocalPlayer != null ? (object)mm.LocalPlayer.Team : null)
              .Put("spectating", skirmish && SkirmishSetup.PlayerSpectates)
              .Put("blind", SkirmishSetup.BlindMode || TuringTestRunner.IsBlindActive)

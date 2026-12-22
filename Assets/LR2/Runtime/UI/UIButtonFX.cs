@@ -14,6 +14,7 @@ namespace LR2.UI
 
         private static AudioClip _softHover, _softClick;
         private static float _lastHoverTime = -10f;
+        internal static bool Quiet; // B224: a focus set by the game makes no hover tick
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -21,6 +22,7 @@ namespace LR2.UI
             _softHover = null;
             _softClick = null;
             _lastHoverTime = -10f;
+            Quiet = false;
         }
 
         private void OnDisable()
@@ -57,7 +59,7 @@ namespace LR2.UI
         {
             _selected = true;
             // A mouse click selects the button too; the pointer already played its hover and click ticks.
-            if (!(eventData is PointerEventData)) PlayHoverTick();
+            if (!(eventData is PointerEventData) && !Quiet) PlayHoverTick();
         }
 
         public void OnDeselect(BaseEventData eventData) => _selected = false;

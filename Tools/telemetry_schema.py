@@ -14,6 +14,11 @@ Meaning after loading, whatever the schema:
 Not repairable: schema 6 chose who is visible with the live camera field of view (gate "live_fov"), so those matches
 are marked and must stay out of human reference sets. Its flick detector also ran on the look input instead of the
 view speed; the two agree closely and Flicks is left as written.
+
+Network matches (since 12-22) are written by every PC into Data/Logs/Multiplayer/<session>/match_<NN>_<who>. Such a
+folder is one PC's half: most cells of the soldiers played elsewhere are empty, and a client's rows are what it showed.
+Its metadata is called NetMeta_*.json, so whoever looks for Meta_*.json never meets one, and find_meta, load_match and
+unfinished_reason name it instead of handing it out. Tools/join_network_match.py lays two halves side by side.
 """
 
 from __future__ import annotations
@@ -32,10 +37,15 @@ SUPPORTED = (2, 3, 4, 5, 6, 7)
 BURST_GAP_S = 0.36
 LOS_RANGE_M = 85.0
 KINDS = ("ticks", "events", "flicks", "recoil", "summary")
+MULTIPLAYER = "Multiplayer"                      # logCategory of a network match, and the name of its log folder
 
 
 class UnfinishedMatch(Exception):
     """A match that was quit early: analysis skips it unless asked."""
+
+
+class NetworkMatch(UnfinishedMatch):
+    """One PC's log of a network match: analysis skips it as well unless asked."""
 
 
 # ---------------------------------------------------------------------------------------------------- headers
@@ -107,6 +117,23 @@ INPUT_HEADERS = (
 ).split(",")
 KEYS_HEADERS = "session_id,run_id,match_index,condition_tag,real_time_s,match_time,frame,action,control,down".split(",")
 MOUSE_HEADERS = "real_time_s,frame,dx_counts,dy_counts,buttons".split(",")
+NET_SHOT_HEADERS = (
+    "session_id,run_id,match_index,condition_tag,match_time,server_time_s,frame,shooter_id,shooter,kind,shot_seq,lag_ms,"
+    "incoming_delay_ms,view_time_s,asked_ms,rewind_ms,rule,view_extrapolated,bodies_posed,victim_id,zone,damage,killed,"
+    "claimed_victim,agrees,answer_ms,settings_hash,count"
+).split(",")
+NET_FRAME_HEADERS = (
+    "session_id,run_id,match_index,condition_tag,match_time,real_time_s,frame,player_id,server_time_s,view_time_s,"
+    "view_extrapolated,command_seq,rtt_ms,interp_delay_ms,jitter_ms,server_delay_ms,delay_in_ms,delay_out_ms,queued_ms,"
+    "starved,interacting,error_cm,corrections,snaps,loss_pct"
+).split(",")
+# all that a row of Ticks holds for a soldier that is played on another PC; every other cell of it is empty
+REMOTE_TICK_COLUMNS = (
+    "session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,"
+    "alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,"
+    "is_reloading,weapon,hp,armor,is_grounded,is_sliding,raw_wasd_x,raw_wasd_y,kills,deaths,frame,real_time_s,frame_dt_ms,"
+    "move_state"
+).split(",")
 
 
 def headers(kind: str, version: int) -> Optional[List[str]]:
@@ -130,7 +157,8 @@ def headers(kind: str, version: int) -> Optional[List[str]]:
     if kind == "Targets":
         return list(TARGET_HEADERS)
     if version >= 7:
-        return {"Input": INPUT_HEADERS, "Keys": KEYS_HEADERS, "Mouse": MOUSE_HEADERS}.get(kind)
+        return {"Input": INPUT_HEADERS, "Keys": KEYS_HEADERS, "Mouse": MOUSE_HEADERS, "NetShots": NET_SHOT_HEADERS,
+                "NetFrames": NET_FRAME_HEADERS}.get(kind)
     return None
 
 
@@ -143,12 +171,19 @@ def read_meta(path) -> dict:
     return meta
 
 
-def find_meta(match_dir) -> Path:
-    """The Meta file of a match folder; a re-run into the same folder leaves several, the newest is the one to read."""
-    metas = sorted(Path(match_dir).glob("Meta_*.json"), key=lambda p: (p.stat().st_mtime_ns, p.name))
-    if not metas:
+def find_meta(match_dir, include_network: bool = False) -> Path:
+    """The Meta file of a match folder; a re-run into the same folder leaves several, the newest is the one to read.
+    One PC's log of a network match has NetMeta_*.json in its place, which is handed out only when asked for."""
+    def newest(pattern):
+        return sorted(Path(match_dir).glob(pattern), key=lambda p: (p.stat().st_mtime_ns, p.name))[-1:]
+    found = newest("Meta_*.json")
+    if not found:
+        found = newest("NetMeta_*.json")
+        if found and not include_network:
+            raise NetworkMatch(f"{match_dir}: one PC's log of a network match")
+    if not found:
         raise FileNotFoundError(f"{match_dir}: no Meta_*.json")
-    return metas[-1]
+    return found[0]
 
 
 def schema_of(meta: dict) -> int:
@@ -162,7 +197,20 @@ def gate_of(version: int) -> str:
     return "live_fov" if version == 6 else "settings_fov"
 
 
+def network_reason(meta: dict) -> Optional[str]:
+    rules = meta.get("rules")
+    role = rules.get("netRole") if isinstance(rules, dict) else None
+    if meta.get("logCategory") == MULTIPLAYER or isinstance(meta.get("net"), dict) or role not in (None, "Off"):
+        return "one PC's log of a network match"
+    return None
+
+
 def unfinished_reason(match_dir, meta: dict) -> Optional[str]:
+    """Why no analysis takes this match, or None: it was quit early, or it is a network match."""
+    return network_reason(meta) or left_early(match_dir, meta)
+
+
+def left_early(match_dir, meta: dict) -> Optional[str]:
     d = Path(match_dir).resolve()
     if d.name.endswith("_unfinished") or d.parent.name.endswith("_unfinished"):
         return "folder name ends in _unfinished"
@@ -171,10 +219,15 @@ def unfinished_reason(match_dir, meta: dict) -> Optional[str]:
     return None
 
 
+def tag_of(meta_file) -> str:
+    """The end of every file name of the match: what follows Meta_ or NetMeta_."""
+    return Path(meta_file).stem.split("Meta_", 1)[1]
+
+
 def file_of(meta_file, meta: dict, kind: str) -> Path:
     """The file of this kind that belongs to this Meta (same tag), never just the first one in the folder."""
     meta_file = Path(meta_file)
-    tag = meta_file.stem[len("Meta_"):]
+    tag = tag_of(meta_file)
     if kind == "Ticks" and meta.get("ticksFile"):
         return meta_file.parent / str(meta["ticksFile"])
     if kind == "Pose":
@@ -215,13 +268,16 @@ def cache_tag(match_dir, meta_file=None) -> str:
 
 # ---------------------------------------------------------------------------------------------------- loading
 
-def load_match(match_dir, meta_file=None, include_unfinished: bool = False, kinds=KINDS) -> dict:
+def load_match(match_dir, meta_file=None, include_unfinished: bool = False, kinds=KINDS, include_network: bool = False) -> dict:
     """One match with the schema 7 meaning. Returns the tables named in kinds (and any a repair needed) plus
     meta, meta_file, schema, gate and notes (what was repaired or could not be)."""
-    meta_file = Path(meta_file) if meta_file else find_meta(match_dir)
+    meta_file = Path(meta_file) if meta_file else find_meta(match_dir, include_network)
     meta = read_meta(meta_file)
     version = schema_of(meta)
-    why = unfinished_reason(meta_file.parent, meta)
+    why = network_reason(meta)
+    if why and not include_network:
+        raise NetworkMatch(f"{meta_file.parent}: {why}")
+    why = left_early(meta_file.parent, meta)
     if why and not include_unfinished:
         raise UnfinishedMatch(f"{meta_file.parent}: {why}")
     need = set(kinds)
@@ -247,8 +303,8 @@ def load_match(match_dir, meta_file=None, include_unfinished: bool = False, kind
 
 
 def load_optional(match_dir, kind: str, meta_file=None) -> Optional[pd.DataFrame]:
-    """Input, Keys or Mouse of a match with a local human. None when the match has none; an error when Meta names
-    the file and it is not there."""
+    """Input, Keys or Mouse of a match with a local human, NetShots or NetFrames of a network match (give its meta_file).
+    None when the match has none; an error when Meta names the file and it is not there."""
     meta_file = Path(meta_file) if meta_file else find_meta(match_dir)
     meta = read_meta(meta_file)
     path = file_of(meta_file, meta, kind)

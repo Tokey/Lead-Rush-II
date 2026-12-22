@@ -580,6 +580,7 @@ namespace LR2.World
             UpdateGroundSplashesAndVisor(effectiveRain, cam);
             UpdateWorldWetness(effectiveRain);
             if (s_newLook) LR2RainImpacts.Tick(cam, effectiveRain, Wetness, rainLit);   // B306: splashes where the rain meets the ground
+            LR2RunOff.Tick(effectiveRain, Wetness, rainLit);                            // B306: drips from edges and rivulets down walls
             UpdateLightning(strikes);
         }
 

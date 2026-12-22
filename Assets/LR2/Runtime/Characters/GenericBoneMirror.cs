@@ -72,6 +72,7 @@ namespace LR2.Characters
         private AimedBone[] _aimedBones;
         private Palm _leftPalm, _rightPalm;
         private JumpViewDamper _jumpDamper;
+        private LR2TriggerFinger _triggerFinger;
         private Transform _vNeck, _vHead, _vSpine;
         private Vector3 _vSpineAt;              // the spine's own place in the visible hips
         private int _hipsIndex = -1;
@@ -241,6 +242,12 @@ namespace LR2.Characters
                     MatchHandSize(_leftPalm);
                     MatchHandSize(_rightPalm);
                 }
+                if (LR2TriggerFinger.Enabled)
+                {
+                    var tip = GetVisualBone(HumanBodyBones.RightIndexDistal);
+                    _triggerFinger = new LR2TriggerFinger(GetVisualBone(HumanBodyBones.RightIndexProximal),
+                        GetVisualBone(HumanBodyBones.RightIndexIntermediate), tip, tip != null ? NextJoint(tip) : null);
+                }
             }
             AlignPalm(_leftPalm);
             AlignPalm(_rightPalm);
@@ -254,6 +261,7 @@ namespace LR2.Characters
                 if (want.sqrMagnitude < 1e-10f || have.sqrMagnitude < 1e-10f) continue;
                 b.visual.rotation = Quaternion.FromToRotation(have, want) * b.visual.rotation;
             }
+            _triggerFinger?.Apply(_soldier, _bot);   // B60e
 
             // Feet go onto the robot's feet in world space (no foot sliding from the different leg lengths). The jump damper
             // moved the whole robot; the feet stay where the animation put them, so the legs take up the difference.

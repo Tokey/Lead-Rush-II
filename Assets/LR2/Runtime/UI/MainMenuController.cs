@@ -146,6 +146,8 @@ namespace LR2.UI
         private MatchSettings _runtimeAimLabSettings;
         private CanvasGroup _settingsReturn;
         private bool _rulesFromLobby;
+        private LR2UIFocus _focus;
+        private Selectable _settingsFirst;
 
         private string _duelBaseLabel;
         private string _ctfBaseLabel;
@@ -160,6 +162,7 @@ namespace LR2.UI
             Cursor.visible = true;
             var sp = settingsPanel != null ? settingsPanel.GetComponentInChildren<SettingsPanel>(true) : null;
             if (sp != null) sp.Load();
+            if (sp != null && sp.tabButtons != null && sp.tabButtons.Length > 0) _settingsFirst = sp.tabButtons[0];
             LR2Settings.Apply();
 
             Show(mainPanel, true);
@@ -184,7 +187,8 @@ namespace LR2.UI
             if (modeRulesButton != null) modeRulesButton.onClick.AddListener(() => OpenModeRules(_editingMode));
             if (settingsButton != null) settingsButton.onClick.AddListener(() => { SwitchLayer(settingsPanel, 1f); OnMenuShot?.Invoke(LR2.World.MenuCinematic.OptionsShot); });
             if (settingsBackButton != null) settingsBackButton.onClick.AddListener(ReturnFromSettings);
-            if (quitButton != null) quitButton.onClick.AddListener(Quit);
+            if (quitButton != null) quitButton.onClick.AddListener(() => LR2Confirm.Ask("QUIT THE GAME",
+                "Close the game and go back to the desktop.", "QUIT", quitButton, Quit));
 
             if (mapPrevButton != null) mapPrevButton.onClick.AddListener(() => StepMap(-1));
             if (mapNextButton != null) mapNextButton.onClick.AddListener(() => StepMap(1));
@@ -594,10 +598,22 @@ namespace LR2.UI
                 return;
             }
 
-            var kb = Keyboard.current;
-            if (kb == null || IsTypingInInputField()) return;
+            if (LR2Confirm.Blocking) return;
+            if (LR2.Net.NetConsole.Visible)
+            {
+                // it draws over the menu: a button left selected under it would still take Enter and the south button
+                _focus.Reset();
+                if (LR2UIFocus.Enabled && EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null)
+                    EventSystem.current.SetSelectedGameObject(null);
+                return;
+            }
+            TickFocus();
 
-            if (kb.escapeKey.wasPressedThisFrame)
+            var kb = Keyboard.current;
+            if (IsTypingInInputField()) return;
+
+            var pad = LR2UIFocus.Enabled ? Gamepad.current : null;
+            if ((kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.buttonEast.wasPressedThisFrame))
             {
                 if (settingsPanel != null && settingsPanel.alpha > 0.5f) ReturnFromSettings();
                 else if (modeRulesPanel != null && modeRulesPanel.alpha > 0.5f) ReturnFromModeRules();
@@ -605,6 +621,7 @@ namespace LR2.UI
                 else if (deployPanel != null && deployPanel.alpha > 0.5f) ReturnFromDeploy();
                 return;
             }
+            if (kb == null) return;
 
             // Review fix (12-14): with a button selected, the UI input module's Submit already clicks it on Enter; invoking
             // DEPLOY here as well started it twice or clicked two different buttons.
@@ -639,6 +656,20 @@ namespace LR2.UI
                     && duelButton != null && duelButton.interactable)
                     EventSystem.current.SetSelectedGameObject(duelButton.gameObject);
             }
+        }
+
+        /// <summary>B224: the focused button of the screen in front.</summary>
+        private void TickFocus()
+        {
+            var screen = _activeLayer;
+            Selectable first = null;
+            int part = 0;
+            if (screen == mainPanel) first = duelButton;
+            else if (screen == deployPanel) first = deployStartButton;
+            else if (screen == modeRulesPanel) first = modeRulesPlayButton;
+            else if (screen == settingsPanel) first = _settingsFirst;
+            else if (_lobby != null && screen == _lobby.Group) { first = _lobby.FocusDefault; part = _lobby.FocusPart; }
+            _focus.Tick(screen, first, part);
         }
 
         private void ReturnFromSettings()

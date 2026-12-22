@@ -262,7 +262,8 @@ namespace LR2.Characters
                 input.ClearAll();
                 return;
             }
-            bool gameplayFocused = (Cursor.lockState == CursorLockMode.Locked || LR2.World.LR2PresenterProbe.Driving || LR2.World.LR2InputProbe.Driving) && Time.timeScale > 0f;
+            bool gameplayFocused = (Cursor.lockState == CursorLockMode.Locked || LR2.World.LR2PresenterProbe.Driving || LR2.World.LR2InputProbe.Driving) && Time.timeScale > 0f
+                                   && Time.frameCount != LR2.UI.GameMenuController.ResumedFrame;
             if (!gameplayFocused)
             {
                 _aimToggled = false;
