@@ -44,6 +44,7 @@ UNTIL = "2026-12-24T00:00:00"
 LIST = D.ROOT / "Docs" / "Research" / "HLI_v3" / "sitting_2026-12-22.json"
 OUT = D.ROOT / "Logs" / "HLI3_sitting_1222"
 FROZEN_V3 = D.CACHE / "calibration_b8ea45c903-46b6df_f5.pkl"
+WEIGHT = 2.0                                       # of this sitting in v3.2 (user 12-22 16:11: "more priority to latest match"); the 12-07 and 12-10 sittings have 1, the oldest 0.5
 MK18 = 0.9                                         # share of the time a segment or window must hold the MK18
 STANDIN = None
 BENCH = None
@@ -76,16 +77,18 @@ def cmd_take(a):
                      "accuracy": st.get("acc"), "accepted": p.returncode in (0, 1), "held_out": False})
     # a match under review is taken unless a person writes its number into "refused" by cause, never by score
     old = json.loads(LIST.read_text(encoding="utf-8")) if LIST.exists() else {}
-    refused = old.get("refused", {})
+    refused, admitted = old.get("refused", {}), old.get("admitted", {})
     for r in rows:
         if r["folder"] in refused:
             r["accepted"] = False
+        if r["folder"] in admitted:              # refused by a rule of the plan only; taken by a person, with the cause written down
+            r["accepted"] = True
     for scene in sorted({r["map"] for r in rows}):
         mine = [r for r in rows if r["map"] == scene and r["accepted"]]
         if len(mine) >= 2:
             mine[1]["held_out"] = True
     LIST.write_text(json.dumps({"written": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "rule": "the second accepted match on each map, in the order "
-                                "of recording, is held out (NEW_SITTING_PLAN_2026-12-22.md)", "refused": refused, "matches": rows}, indent=1) + "\n",
+                                "of recording, is held out (NEW_SITTING_PLAN_2026-12-22.md)", "refused": refused, "admitted": admitted, "matches": rows}, indent=1) + "\n",
                     encoding="utf-8", newline="\n")
     for i, r in enumerate(rows, 1):
         print(f"{i:2d} {r['map']:15s} {r['verdict']:6s} {'HELD OUT' if r['held_out'] else 'used' if r['accepted'] else 'left out':8s} {str(r['gun']):22s} "
@@ -495,22 +498,32 @@ def new_reference(ms) -> dict:
     W = pd.concat([W0, no_gun(w[w["mk18"] >= MK18])], ignore_index=True)
     was = V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY
     V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY = tuple({*V.NEW_GUN, src}), {**V.SITTINGS, src: src}, tuple({*D.NEW_GUNPLAY, src})
+    names = (src, src + "_othergun")
+    kept = {n: D.HUMAN_SESSIONS.get(n) for n in names}
+    for n in names:
+        D.HUMAN_SESSIONS[n] = {**(kept[n] or {}), "weight": WEIGHT}
     try:
         out = V.fit(H, W)
         out["loo"] = S.human_loo(out["H"], out["fc"], 1.0, nested=True)
     finally:
         V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY = was
+        for n in names:
+            if kept[n] is None:
+                D.HUMAN_SESSIONS.pop(n, None)
+            else:
+                D.HUMAN_SESSIONS[n] = kept[n]
+    out["weight"] = WEIGHT
     out["key"] = "v3.2_" + "_".join(sorted(m.tag for m in ms))[:60]
     return out
 
 
 def reference_file():
-    return OUT / ("calibration32_standin.pkl" if STANDIN else "calibration32.pkl")
+    return OUT / f"calibration32{'_standin' if STANDIN else ''}_w{WEIGHT:g}.pkl"
 
 
 def cmd_newref(a):
     ms = matches()
-    print(f"v3.2: the 37 old matches and {len(ms)} of this sitting", flush=True)
+    print(f"v3.2: the 37 old matches and {len(ms)} of this sitting, which count {WEIGHT:g} times", flush=True)
     c32, (_, c31) = new_reference(ms), frozen()
     OUT.mkdir(parents=True, exist_ok=True)
     pickle.dump(c32, open(reference_file(), "wb"))
@@ -526,7 +539,7 @@ def cmd_newref(a):
         print("  ", rows[-1], flush=True)
     T = pd.DataFrame(rows, columns=["bench", "v3.1", "v3.2", "parts 3.1", "parts 3.2", "AUC 3.1", "AUC 3.2"])
     print(T.drop(columns="bench").agg(["mean", "std"]).round(3).to_string())
-    keep("newref", {"loo": v, "control": c32["control"], "auc_ref": c32["auc_ref"], "benches": rows})
+    keep(f"newref_w{WEIGHT:g}", {"weight": WEIGHT, "loo": v, "control": c32["control"], "auc_ref": c32["auc_ref"], "benches": rows})
 
 
 def cmd_last(a):
@@ -561,6 +574,7 @@ if __name__ == "__main__":
     ap.add_argument("step", choices=["take", "score", "shift", "detector", "open", "only7", "guns", "newref", "last"])
     ap.add_argument("--standin")
     ap.add_argument("--bench")
+    ap.add_argument("--weight", type=float, default=WEIGHT, help="of this sitting in the new reference")
     args = ap.parse_args()
-    STANDIN, BENCH = args.standin, args.bench
+    STANDIN, BENCH, WEIGHT = args.standin, args.bench, args.weight
     globals()["cmd_" + args.step](args)
