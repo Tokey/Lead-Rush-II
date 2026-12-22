@@ -315,6 +315,7 @@ namespace LR2.UI
         private void ShowExperimentCompletionBanner(string summaryText)
         {
             ExperimentSessionRunner.JustCompletedSummary = "";
+            TuringTestRunner.ClearBanner();
             if (mainPanel == null) return;
             var theme = Resources.Load<UITheme>("LR2/UITheme");
             Color accent = theme != null ? theme.accent : new Color(1f, 0.71f, 0.28f);

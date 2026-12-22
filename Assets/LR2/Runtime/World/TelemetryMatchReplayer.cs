@@ -25,6 +25,9 @@ namespace LR2.World
         public static TelemetryMatchReplayer Instance { get; private set; }
         public static bool IsPlaying => Instance != null && Instance._active;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { Instance = null; }
+
         private struct TickFrame
         {
             public float t;
@@ -74,6 +77,8 @@ namespace LR2.World
             public TeamId team;
             public int weaponIdx = 1;
             public int scopeIdx = 1;
+            public int lastAppliedScope = -1;
+            public bool hasPrimaryLoadout;
             public readonly List<TickFrame> frames = new List<TickFrame>(256);
             public int cursor;
             public SoldierController soldier;
@@ -534,6 +539,13 @@ namespace LR2.World
                     {
                         meta.weaponIdx = f.weaponIdx;
                         meta.scopeIdx = f.scopeIdx;
+                        if (f.slot == 0) meta.hasPrimaryLoadout = true;
+                    }
+                    else if (!meta.hasPrimaryLoadout && f.slot == 0)
+                    {
+                        meta.weaponIdx = f.weaponIdx;
+                        meta.scopeIdx = f.scopeIdx;
+                        meta.hasPrimaryLoadout = true;
                     }
                     meta.frames.Add(f);
                 }
@@ -629,6 +641,7 @@ namespace LR2.World
                 actor.combatant = c;
                 actor.input = input;
                 actor.spawnedAlive = true;
+                actor.lastAppliedScope = actor.scopeIdx;
                 if (actor.id == FocalActorId || (FocalCombatant == null && actor.isHuman))
                 {
                     FocalCombatant = c;
@@ -816,6 +829,12 @@ namespace LR2.World
                 m.input.weaponSlot = a.slot;
                 m.nextSlotSwitchAt = now + 0.9f;
             }
+            if (!UsingPoseLog && a.slot == 0 && a.scopeIdx != m.lastAppliedScope
+                && m.soldier.ActiveFirearm != null && m.soldier.ActiveFirearm.HasUnifiedScopes)
+            {
+                m.soldier.ActiveFirearm.ApplyScopeChoice(a.scopeIdx);
+                m.lastAppliedScope = a.scopeIdx;
+            }
             if (a.reloading && !m.prevReloading) m.input.reload = true;
             m.prevReloading = a.reloading;
 
@@ -837,7 +856,20 @@ namespace LR2.World
                             var gun = actor.soldier.ActiveFirearm;
                             bool fp = ViewedThroughEyes(actor.combatant);
                             Vector3 endPt = actor.soldier.AimOrigin + actor.soldier.AimDirection * (ev.distM > 0.5f ? ev.distM : 45f);
-                            gun.PlayReplayShotEffects(endPt, true, gun.IsSuppressed, actor.soldier.IsAiming, fp);
+                            bool suppressed = gun.IsSuppressed;
+                            if (!string.IsNullOrEmpty(ev.extra))
+                            {
+                                if (ev.extra.IndexOf("supp", StringComparison.OrdinalIgnoreCase) >= 0) suppressed = true;
+                                else if (ev.extra.IndexOf("loud", StringComparison.OrdinalIgnoreCase) >= 0) suppressed = false;
+                                int endIdx = ev.extra.IndexOf("end=", StringComparison.OrdinalIgnoreCase);
+                                if (endIdx >= 0)
+                                {
+                                    var parts = ev.extra.Substring(endIdx + 4).Split(';');
+                                    if (parts.Length >= 3 && TryFloat(parts[0], out float ex) && TryFloat(parts[1], out float ey) && TryFloat(parts[2], out float ez))
+                                        endPt = new Vector3(ex, ey, ez);
+                                }
+                            }
+                            gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
                         }
                         break;
 
@@ -847,7 +879,8 @@ namespace LR2.World
                         {
                             bool hs = ev.zone == HitZone.Head;
                             bool armorHit = ev.extra != null && ev.extra.IndexOf("armor=1", StringComparison.OrdinalIgnoreCase) >= 0;
-                            bool armorBroke = ev.extra != null && ev.extra.IndexOf("break=1", StringComparison.OrdinalIgnoreCase) >= 0;
+                            bool armorBroke = ev.extra != null && (ev.extra.IndexOf("break=1", StringComparison.OrdinalIgnoreCase) >= 0
+                                || ev.extra.IndexOf("armor_break", StringComparison.OrdinalIgnoreCase) >= 0);
                             HitFeedbackHUD.ShowReplayHit(hs, false, ev.pos + Vector3.up * 1.25f, armorHit, armorBroke, ev.damage);
                         }
                         break;
@@ -875,7 +908,12 @@ namespace LR2.World
                         break;
 
                     case "GRENADE_THROW":
-                        if (actor != null && actor.input != null) actor.input.grenade = true;
+                        if (actor != null && actor.input != null)
+                        {
+                            if (actor.soldier != null && actor.soldier.GrenadesLeft <= 0)
+                                actor.soldier.SetGrenadesLeft(1);
+                            actor.input.grenade = true;
+                        }
                         break;
                 }
             }

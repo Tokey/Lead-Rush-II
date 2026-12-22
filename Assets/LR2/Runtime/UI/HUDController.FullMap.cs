@@ -95,6 +95,8 @@ namespace LR2.UI
             if (_mapKey == null || !_mapKey.IsPressed()) return false;
             if (!Application.isFocused || _soldier == null || _soldier.IsDead) return false;
             if (MatchManager.IsAimLabActive || TacticalChatSystem.IsTyping || LR2.World.KillcamDirector.IsPlaying) return false;
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (es != null && es.currentSelectedGameObject != null && es.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return false;
             if (LR2.Game.TuringTestRunner.IsBlindActive) return false;
             var mm = MatchManager.Instance;
             if (mm != null && mm.State == MatchState.Ended) return false;
@@ -334,6 +336,7 @@ namespace LR2.UI
             // the named areas, the objective's own in the accent colour
             int labels = 0;
             string active = flag != null ? flag.ActiveSectorName : null;
+            if (compassTemplate != null)
             for (int fi = 0; fi < FlagAnchor.All.Count; fi++)
             {
                 var a = FlagAnchor.All[fi];

@@ -32,7 +32,11 @@ namespace LR2.FX
         private const float Range = 1.8f, Decay = 0.06f, MaxCandela = 60000f;
         private static readonly Color Colour = new Color(1f, 0.5f, 0.17f);   // powder flash: orange, a little yellow at the core
 
-        public static readonly bool Enabled = !LR2RunFlags.HasFlag("-lr2NoShooterGlow");
+        public static bool Enabled =>
+            !LR2RunFlags.HasFlag("-lr2NoShooterGlow")
+            && ((!LR2RunFlags.HasFlag("-lr2AimBench") && !LR2GraphicsCli.LegacyLighting)
+                || LR2RunFlags.HasFlag("-lr2Look")
+                || LR2RunFlags.HasFlag("-lr2ShooterGlow"));
         private static float s_scale = -1f;
         private static LR2ShooterGlow s_instance;
 

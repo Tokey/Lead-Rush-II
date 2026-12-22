@@ -23,6 +23,12 @@ namespace LR2.Game
     {
         public static SideBySideView Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { Instance = null; }
+
+        /// <summary>True when <paramref name="cam"/> is one of the two split-screen cameras.</summary>
+        public static bool IsPaneCamera(Camera cam) => Instance != null && cam != null && (cam == Instance._camL || cam == Instance._camR);
+
         /// <summary>True for the two soldiers watched through their eyes (SoldierController.IsViewedFirstPerson).</summary>
         public static bool IsEyeSubject(Combatant c) =>
             Instance != null && c != null && ReplayStudio.Config.view == SbsView.Eye && (c == Instance._left || c == Instance._right);
@@ -84,6 +90,8 @@ namespace LR2.Game
             if (ReplayStudio.LoopPass > 0 && ReplayStudio.SegmentIndex == 0) Cue($"CLIP ENDED  ·  REPLAYING FROM THE START  ·  REPLAY {ReplayStudio.LoopPass}");
             else if (pr != null && ReplayStudio.SegmentIndex > 0) Cue($"PART {ReplayStudio.SegmentIndex + 1} / {pr.segments.Count}  ·  THE SAME TWO KINDS OF PLAYER, NEXT MATCH");
             // a loop or the next part of a long showcase reloads the scene: carry the open decision over
+            if (ReplayStudio.RevealReady && ReplayStudio.PairIndex < ReplayStudio.Pairs.Count)
+                ReplayStudio.ClearReveal();
             if (ReplayStudio.LoopVerdictOpen)
             {
                 _verdictOpen = true;
@@ -129,7 +137,10 @@ namespace LR2.Game
             else if (shooter == v._right) { v._hitR = Time.unscaledTime; v._hitRKill = kill; v._hitRHead = headshot; }
         }
 
-        private void Awake() => Instance = this;
+        private void Awake()
+        {
+            Instance = this;
+        }
 
         private void OnEnable() => RenderPipelineManager.beginCameraRendering += OnBeginCamera;
 

@@ -116,6 +116,31 @@ namespace LR2.Game
     {
         public static ReplayStudioMode Mode { get; private set; }
         public static bool IsActive => Mode != ReplayStudioMode.None;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Mode = ReplayStudioMode.None;
+            PendingSpec = null;
+            Config = new SideBySideConfig();
+            Pairs.Clear();
+            Results.Clear();
+            PairIndex = 0;
+            SegmentIndex = 0;
+            WatchedBeforeSegment = 0f;
+            FirstSegmentStartT = -1f;
+            ShownMoment = "";
+            LoopPass = 0;
+            LoopPick = -1;
+            LoopConfidence = 3;
+            LoopDecideElapsed = 0f;
+            LoopVerdictOpen = false;
+            RevealReady = false;
+            ExportedCsvPath = "";
+            LastError = "";
+            _templateResolver = null;
+            _launchScene = null;
+        }
         public static TuringTrialSpec PendingSpec { get; private set; }
         public static SideBySideConfig Config { get; private set; } = new SideBySideConfig();
         public static readonly List<SideBySidePair> Pairs = new List<SideBySidePair>();
@@ -133,6 +158,7 @@ namespace LR2.Game
         public static float LoopDecideElapsed;
         public static bool LoopVerdictOpen;
         public static bool RevealReady { get; private set; }
+        public static void ClearReveal() => RevealReady = false;
         public static string ExportedCsvPath { get; private set; } = "";
         public static string LastError { get; private set; } = "";
         public static SideBySidePair CurrentPair => PairIndex >= 0 && PairIndex < Pairs.Count ? Pairs[PairIndex] : null;
@@ -560,7 +586,7 @@ namespace LR2.Game
             LR2Session.SelectedPrimaryWeapon = spec.weaponIndex;
             LR2Session.SelectedPrimaryScope = spec.scopeIndex;
             // the studio drives the clock; the match must neither end nor count down on its own
-            float limit = spec.durationSeconds + 600f;
+            float limit = 36000f;
             ModeRuleConfig rc = LR2Session.LoadModeRules(template);
             rc.scoreLimit = 9999;
             rc.timeLimitSeconds = limit;

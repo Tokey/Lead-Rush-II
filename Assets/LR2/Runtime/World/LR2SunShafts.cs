@@ -17,7 +17,11 @@ namespace LR2.World
     /// </summary>
     public sealed class LR2SunShafts : MonoBehaviour
     {
-        public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoShafts") && SystemInfo.supportsComputeShaders;
+        public static bool Enabled => s_enabled ??=
+            !LR2RunFlags.HasFlag("-lr2NoShafts")
+            && SystemInfo.supportsComputeShaders
+            && !LR2GraphicsCli.LegacyLighting
+            && (!LR2RunFlags.HasFlag("-lr2AimBench") || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2Shafts"));
         private static bool? s_enabled;
         public static LR2SunShafts Instance { get; private set; }
 
@@ -75,11 +79,17 @@ namespace LR2.World
             _volume.injectionPoint = CustomPassInjectionPoint.BeforePostProcess;
             _volume.customPasses.Add(new Pass { name = "LR2 sun shafts", targetColorBuffer = CustomPass.TargetBuffer.None,
                 targetDepthBuffer = CustomPass.TargetBuffer.None, clearFlags = ClearFlag.None });
-            SceneManager.activeSceneChanged += (a, b) => { _sun = null; _sunMax = 1f; _nextFind = 0f; };
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+        }
+
+        private void OnActiveSceneChanged(Scene a, Scene b)
+        {
+            _sun = null; _sunMax = 1f; _nextFind = 0f;
         }
 
         private void OnDestroy()
         {
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
             if (Instance == this) Instance = null;
             if (_material != null) Destroy(_material);
         }

@@ -11,6 +11,7 @@ using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
 using LR2.UI;
+using LR2.Weapons;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -111,6 +112,22 @@ namespace LR2.World
             public float crosshairRayDist;
             public float wallClearLeft;
             public float wallClearRight;
+            // Schema v6 new-gunplay, recoil/flinch split, sight offset, and UI overlay columns (71-90)
+            public float recoilPatDx, recoilPatDy;
+            public float viewKickDx, viewKickDy;
+            public float flinchDx, flinchDy;
+            public float bodyViewPitch, bodyViewYaw;
+            public float sightOffYawDeg, sightOffPitchDeg;
+            public float adsEased;
+            public bool isPointAiming;
+            public float spreadDeg;
+            public float fovDeg;
+            public int magCap;
+            public bool isSuppressed;
+            public int fireMode;
+            public int reloadKind;
+            public int grenadesLeft;
+            public int uiOverlayMask;
         }
 
         private struct TelemetryEvent
@@ -168,6 +185,17 @@ namespace LR2.World
             public float errYawDeg;
             public float errPitchDeg;
             public bool hitTarget;
+            // Schema v6 recoil attribution & context columns (20-29)
+            public float matchTime;
+            public float distM;
+            public float dtSincePrevShot;
+            public bool isSuppressed;
+            public int fireMode;
+            public string optic;
+            public float recoilPatPitch;
+            public float viewKickPitch;
+            public float flinchPitch;
+            public float sightOffPitchDeg;
         }
 
         private struct TargetTickSample
@@ -231,6 +259,9 @@ namespace LR2.World
             // Per-frame lossless delta accumulators flushed each telemetry sample
             public Vector2 accRawLook;
             public Vector2 accRecoil;
+            public Vector2 accRecoilPat;
+            public Vector2 accViewKick;
+            public Vector2 accFlinch;
             public bool accFire;
 
             public float prevYaw, prevPitch;
@@ -256,12 +287,15 @@ namespace LR2.World
             public float flickLowVelTimer;
             public float flickLastFastT, flickLastFastYaw, flickLastFastPitch, flickLastFastErr;
 
-            // Recoil burst tracker (pending record held until next shot or end-of-round flush so Queue<T> needs no random access)
+            // Recoil burst tracker (pending record held until next shot, burst timeout, state break, or end-of-round flush)
             public int burstId;
             public int burstShotIdx;
             public float lastShotTime = -999f;
             public float burstStartTime = -999f;
-            public float shotAccRecoilPitch, shotAccRawPitch, shotAccYawWeave;
+            public int lastAccFrame = -1;
+            public float recoilFlushWindow = 0.12f;
+            public float pendingBurstGap = 0.36f;
+            public float shotAccPatPitch, shotAccKickPitch, shotAccFlinchPitch, shotAccRawPitch, shotAccYawWeave;
             public bool hasPendingRecoil;
             public RecoilShotRecord pendingRecoil;
             public float shotFiredAt = -999f;
@@ -438,6 +472,10 @@ namespace LR2.World
             GameEvents.GrenadeThrown += OnGrenadeThrown;
             GameEvents.Noise += OnNoiseForReplay;
             GameEvents.DroneSpawned += OnDroneSpawned;
+            GameEvents.AmmoResupplied += OnAmmoResupplied;
+            GameEvents.AttachmentChanged += OnAttachmentChanged;
+            GameEvents.WallDamaged += OnWallDamaged;
+            SquadOrders.Called += OnOrderCalled;
             GameEvents.MatchStateChanged += OnMatchStateChanged;
         }
 
@@ -450,6 +488,10 @@ namespace LR2.World
             GameEvents.GrenadeThrown -= OnGrenadeThrown;
             GameEvents.Noise -= OnNoiseForReplay;
             GameEvents.DroneSpawned -= OnDroneSpawned;
+            GameEvents.AmmoResupplied -= OnAmmoResupplied;
+            GameEvents.AttachmentChanged -= OnAttachmentChanged;
+            GameEvents.WallDamaged -= OnWallDamaged;
+            SquadOrders.Called -= OnOrderCalled;
             GameEvents.MatchStateChanged -= OnMatchStateChanged;
         }
 
@@ -522,6 +564,7 @@ namespace LR2.World
             }
             var mm = MatchManager.Instance;
             if (mm == null || mm.State != MatchState.Playing) return;
+            if (Time.timeScale <= 0f || Time.deltaTime <= 0f) return;
             if (_matchStartTime < 0f) { _matchStartTime = Time.time; _lastSampleTime = Time.time; _nextSampleAt = Time.time; }
             _queues.FrameMs.Enqueue(Time.unscaledDeltaTime * 1000f);
             if (_trackerList.Count == 0) RefreshParticipants();
@@ -531,12 +574,9 @@ namespace LR2.World
             {
                 var tr = _trackerList[i];
                 if (tr.soldier == null) continue;
-                tr.accRawLook += tr.soldier.LastRawLookDelta;
-                tr.accRecoil += tr.soldier.LastRecoilKickDelta;
-                tr.accFire |= tr.soldier.LastFireInput;
-                tr.shotAccRecoilPitch += tr.soldier.LastRecoilKickDelta.y;
-                tr.shotAccRawPitch += tr.soldier.LastRawLookDelta.y;
-                tr.shotAccYawWeave += Mathf.Abs(tr.soldier.LastRawLookDelta.x);
+                AccumulateFrameLook(tr);
+                if (tr.hasPendingRecoil && Time.time - tr.lastShotTime >= tr.recoilFlushWindow)
+                    FlushPendingRecoil(tr);
             }
 
             if (_sampleHz <= 0)
@@ -599,43 +639,54 @@ namespace LR2.World
                 bool alive = c.IsAlive;
                 if (alive && !tr.prevAlive)
                     AddEvent(matchTime, "RESPAWN", tr.id, 0, c.Position, sc.Yaw, sc.Pitch, 0f, 0f, 0f, HitZone.UpperTorso, "", "");
+                if (!alive && tr.prevAlive && tr.hasPendingRecoil)
+                    FlushPendingRecoil(tr);
                 tr.prevAlive = alive;
 
                 float curYaw = sc.Yaw;
                 float curPitch = sc.Pitch;
                 float angVelYaw = Mathf.DeltaAngle(tr.prevYaw, curYaw) / intervalDt;
                 float angVelPitch = (curPitch - tr.prevPitch) / intervalDt;
+                float rawVelYaw = tr.accRawLook.x / intervalDt;
+                float rawVelPitch = tr.accRawLook.y / intervalDt;
                 tr.prevYaw = curYaw;
                 tr.prevPitch = curPitch;
 
-                // Find nearest hostile with FOV gating + 360-deg LOS + visible count (B183 E3 P1).
+                Vector2 aimYP = LR2Math.DirectionToYawPitch(sc.AimDirection);
+                float sightOffYaw = alive ? Mathf.DeltaAngle(curYaw, aimYP.x) : 0f;
+                float sightOffPitch = alive ? aimYP.y - curPitch : 0f;
+
+                // Find nearest hostile with active-FOV gating + 360-deg LOS + visible count (B183 E3 P1).
                 // In AimLab all targets sit at similar range on the plane, so pick the drone closest to the crosshair angle.
                 Combatant nearestInFov = null, nearestLos = null, nearestAny = null;
                 float distFov = 999f, bestAngleFov = 999f, distLos = 999f, distAny = 999f;
                 int visibleCount = 0;
-                float vertFovDeg = LR2Settings.VerticalFov(LR2Settings.FieldOfView, LR2Settings.FovReferenceAspect);
+                float activeVertFov = sc.ViewCamera != null ? sc.ViewCamera.fieldOfView : LR2Settings.VerticalFov(LR2Settings.FieldOfView, LR2Settings.FovReferenceAspect);
                 float aspect = Screen.height > 0 ? Screen.width / (float)Screen.height : LR2Settings.FovReferenceAspect;
-                float fovHalfHoriz = Mathf.Clamp(Camera.VerticalToHorizontalFieldOfView(vertFovDeg, aspect) * 0.5f, 35f, 75f);
-                float fovHalfVert = Mathf.Clamp(vertFovDeg * 0.5f, 22f, 45f);
-                Vector3 aimFwd = Quaternion.Euler(curPitch, curYaw, 0f) * Vector3.forward;
+                float fovHalfHoriz = Mathf.Clamp(Camera.VerticalToHorizontalFieldOfView(activeVertFov, aspect) * 0.5f, 10f, 75f);
+                float fovHalfVert = Mathf.Clamp(activeVertFov * 0.5f, 6f, 45f);
+                Vector3 aimFwd = sc.AimDirection.sqrMagnitude > 1e-4f ? sc.AimDirection.normalized : Quaternion.Euler(curPitch, curYaw, 0f) * Vector3.forward;
 
-                for (int j = 0; j < _trackerList.Count; j++)
+                if (alive)
                 {
-                    if (j == i) continue;
-                    var other = _trackerList[j].combatant;
-                    if (other == null || !other.IsAlive || !c.IsHostileTo(other)) continue;
-                    EvaluateHostileCandidate(sc, curYaw, curPitch, aimFwd, fovHalfHoriz, fovHalfVert, isAimLab, other,
-                        ref nearestInFov, ref distFov, ref bestAngleFov, ref nearestLos, ref distLos, ref nearestAny, ref distAny, ref visibleCount);
-                }
+                    for (int j = 0; j < _trackerList.Count; j++)
+                    {
+                        if (j == i) continue;
+                        var other = _trackerList[j].combatant;
+                        if (other == null || !other.IsAlive || !c.IsHostileTo(other)) continue;
+                        EvaluateHostileCandidate(sc, aimYP.x, aimYP.y, aimFwd, fovHalfHoriz, fovHalfVert, isAimLab, other,
+                            ref nearestInFov, ref distFov, ref bestAngleFov, ref nearestLos, ref distLos, ref nearestAny, ref distAny, ref visibleCount);
+                    }
 
-                // Also evaluate hostile target drones (TeamId.Hostile, e.g. AimLab or Skirmish orbs)
-                for (int j = 0; j < allCombatants.Count; j++)
-                {
-                    var other = allCombatants[j];
-                    if (other == null || other == c || other.Team != TeamId.Hostile || !other.IsAlive || !c.IsHostileTo(other)) continue;
-                    EnsureDroneTargetId(other, matchTime);
-                    EvaluateHostileCandidate(sc, curYaw, curPitch, aimFwd, fovHalfHoriz, fovHalfVert, isAimLab, other,
-                        ref nearestInFov, ref distFov, ref bestAngleFov, ref nearestLos, ref distLos, ref nearestAny, ref distAny, ref visibleCount);
+                    // Also evaluate hostile target drones (TeamId.Hostile, e.g. AimLab or Skirmish orbs)
+                    for (int j = 0; j < allCombatants.Count; j++)
+                    {
+                        var other = allCombatants[j];
+                        if (other == null || other == c || other.Team != TeamId.Hostile || !other.IsAlive || !c.IsHostileTo(other)) continue;
+                        EnsureDroneTargetId(other, matchTime);
+                        EvaluateHostileCandidate(sc, aimYP.x, aimYP.y, aimFwd, fovHalfHoriz, fovHalfVert, isAimLab, other,
+                            ref nearestInFov, ref distFov, ref bestAngleFov, ref nearestLos, ref distLos, ref nearestAny, ref distAny, ref visibleCount);
+                    }
                 }
 
                 bool hasLos360 = nearestLos != null;
@@ -646,16 +697,15 @@ namespace LR2.World
 
                 float errYaw = 0f, errPitch = 0f, errTotal = 0f, enemyLatVel = 0f;
                 Vector3 vel = sc.Movement != null ? sc.Movement.Velocity : c.Velocity;
-                if (nearest != null)
+                if (alive && nearest != null)
                 {
                     Vector3 aimPt = nearest.ChestPosition;
                     Vector3 dir = aimPt - sc.AimOrigin;
                     Vector2 targetYawPitch = LR2Math.DirectionToYawPitch(dir);
-                    // Pitch grows downward, so errPitch > 0 means the crosshair is above the target's chest; errYaw > 0 means right of it.
-                    errYaw = Mathf.DeltaAngle(targetYawPitch.x, curYaw);
-                    errPitch = targetYawPitch.y - curPitch;
-                    Vector3 fwd = Quaternion.Euler(curPitch, curYaw, 0f) * Vector3.forward;
-                    errTotal = Vector3.Angle(fwd, dir);
+                    // Pitch grows downward, so errPitch > 0 means the drawn sight line is above the target's chest; errYaw > 0 means right of it.
+                    errYaw = Mathf.DeltaAngle(targetYawPitch.x, aimYP.x);
+                    errPitch = targetYawPitch.y - aimYP.y;
+                    errTotal = Vector3.Angle(aimFwd, dir);
                     // Fix B183: signed lateral screen-plane target velocity relative to shooter velocity
                     Vector3 hDir = new Vector3(dir.x, 0f, dir.z);
                     if (hDir.sqrMagnitude > 0.001f)
@@ -694,7 +744,10 @@ namespace LR2.World
                 if (alive && !string.IsNullOrEmpty(curWeapon))
                 {
                     if (!string.IsNullOrEmpty(tr.prevWeapon) && curWeapon != tr.prevWeapon)
+                    {
+                        if (tr.hasPendingRecoil) FlushPendingRecoil(tr);
                         AddEvent(matchTime, "WEAPON_SWITCH", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, tr.prevWeapon);
+                    }
                     tr.prevWeapon = curWeapon;
                 }
                 if (sc.IsAiming != tr.prevAim) { AddEvent(matchTime, sc.IsAiming ? "ADS_IN" : "ADS_OUT", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, "", ""); tr.prevAim = sc.IsAiming; }
@@ -710,6 +763,7 @@ namespace LR2.World
                 int ammoNow = sc.ActiveFirearm != null ? sc.ActiveFirearm.AmmoInMagazine : 0;
                 if (sc.IsReloading && !tr.prevReload)
                 {
+                    if (tr.hasPendingRecoil) FlushPendingRecoil(tr);
                     tr.reloadStartAmmo = ammoNow;
                     AddEvent(matchTime, "RELOAD_START", tr.id, 0, c.Position, curYaw, curPitch, 0f, 0f, 0f, HitZone.UpperTorso, curWeapon, $"{ammoNow}");
                 }
@@ -721,17 +775,20 @@ namespace LR2.World
                 }
                 tr.prevReload = sc.IsReloading;
 
-                // Online Flick Segmentation (identical for Human & all Bots!)
-                UpdateFlickDetector(tr, matchTime, intervalDt, curYaw, curPitch, angVelYaw, angVelPitch, errTotal, anyVis, nearest);
+                // Online Flick Segmentation (driven by voluntary raw look velocity so recoil/flinch do not trigger fake flicks)
+                UpdateFlickDetector(tr, matchTime, intervalDt, curYaw, curPitch, rawVelYaw, rawVelPitch, errTotal, anyVis, nearest);
 
-                // Near cover probe
-                float nearCover = 12f;
-                for (int cIdx = 0; cIdx < CoverPoint.All.Count; cIdx++)
+                // Near cover probe (skip while dead)
+                float nearCover = alive ? 12f : -1f;
+                if (alive)
                 {
-                    var cp = CoverPoint.All[cIdx];
-                    if (cp == null) continue;
-                    float dc = Vector3.Distance(c.Position, cp.transform.position);
-                    if (dc < nearCover) nearCover = dc;
+                    for (int cIdx = 0; cIdx < CoverPoint.All.Count; cIdx++)
+                    {
+                        var cp = CoverPoint.All[cIdx];
+                        if (cp == null) continue;
+                        float dc = Vector3.Distance(c.Position, cp.transform.position);
+                        if (dc < nearCover) nearCover = dc;
+                    }
                 }
 
                 float spd = new Vector2(vel.x, vel.z).magnitude;
@@ -844,11 +901,34 @@ namespace LR2.World
                     deaths = c.stats.deaths,
                     crosshairRayDist = crosshairRayDist,
                     wallClearLeft = wallClearLeft,
-                    wallClearRight = wallClearRight
+                    wallClearRight = wallClearRight,
+                    recoilPatDx = tr.accRecoilPat.x,
+                    recoilPatDy = tr.accRecoilPat.y,
+                    viewKickDx = tr.accViewKick.x,
+                    viewKickDy = tr.accViewKick.y,
+                    flinchDx = tr.accFlinch.x,
+                    flinchDy = tr.accFlinch.y,
+                    bodyViewPitch = sc.Body != null ? sc.Body.ViewTurn.x : 0f,
+                    bodyViewYaw = sc.Body != null ? sc.Body.ViewTurn.y : 0f,
+                    sightOffYawDeg = sightOffYaw,
+                    sightOffPitchDeg = sightOffPitch,
+                    adsEased = sc.AimEased,
+                    isPointAiming = sc.ActiveFirearm != null && sc.ActiveFirearm.IsPointAiming,
+                    spreadDeg = sc.ActiveFirearm != null ? sc.ActiveFirearm.CurrentSpread : 0f,
+                    fovDeg = activeVertFov,
+                    magCap = sc.ActiveFirearm != null ? sc.ActiveFirearm.MagazineSize : 0,
+                    isSuppressed = sc.ActiveFirearm != null && sc.ActiveFirearm.IsSuppressed,
+                    fireMode = sc.ActiveFirearm != null ? (int)sc.ActiveFirearm.FireMode : 0,
+                    reloadKind = sc.ActiveFirearm != null && sc.IsReloading ? (sc.ActiveFirearm.IsTacticalReload ? 1 : 2) : 0,
+                    grenadesLeft = sc.GrenadesLeft,
+                    uiOverlayMask = UiOverlayMask(tr.isHuman, sc)
                 });
 
                 tr.accRawLook = Vector2.zero;
                 tr.accRecoil = Vector2.zero;
+                tr.accRecoilPat = Vector2.zero;
+                tr.accViewKick = Vector2.zero;
+                tr.accFlinch = Vector2.zero;
                 tr.accFire = false;
             }
         }
@@ -861,7 +941,7 @@ namespace LR2.World
             Vector3 toTarget = other.ChestPosition - sc.AimOrigin;
             float d = toTarget.magnitude;
             if (d < distAny) { distAny = d; nearestAny = other; }
-            if (d >= 85f) return;
+            if (d >= 260f) return;
 
             bool los = !Physics.Linecast(sc.AimOrigin, other.ChestPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)
                     || !Physics.Linecast(sc.AimOrigin, other.HeadPosition, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
@@ -1005,6 +1085,103 @@ namespace LR2.World
             }
         }
 
+        private static void AccumulateFrameLook(ActorTracker tr)
+        {
+            if (tr == null || tr.soldier == null || tr.lastAccFrame == Time.frameCount) return;
+            tr.lastAccFrame = Time.frameCount;
+            tr.accRawLook += tr.soldier.LastRawLookDelta;
+            tr.accRecoil += tr.soldier.LastRecoilKickDelta;
+            tr.accRecoilPat += tr.soldier.LastPatternRecoilDelta;
+            tr.accViewKick += tr.soldier.LastViewKickDelta;
+            tr.accFlinch += tr.soldier.LastFlinchDelta;
+            tr.accFire |= tr.soldier.LastFireInput;
+            if (tr.hasPendingRecoil)
+            {
+                tr.shotAccPatPitch += tr.soldier.LastPatternRecoilDelta.y;
+                tr.shotAccKickPitch += tr.soldier.LastViewKickDelta.y;
+                tr.shotAccFlinchPitch += tr.soldier.LastFlinchDelta.y;
+                tr.shotAccRawPitch += tr.soldier.LastRawLookDelta.y;
+                tr.shotAccYawWeave += Mathf.Abs(tr.soldier.LastRawLookDelta.x);
+            }
+        }
+
+        private void FlushPendingRecoil(ActorTracker tr)
+        {
+            if (tr == null || !tr.hasPendingRecoil) return;
+            var r = tr.pendingRecoil;
+            float pureKick = tr.shotAccPatPitch + tr.shotAccKickPitch;
+            r.recoilKickPitch = pureKick;
+            r.recoilPatPitch = tr.shotAccPatPitch;
+            r.viewKickPitch = tr.shotAccKickPitch;
+            r.flinchPitch = tr.shotAccFlinchPitch;
+            r.rawPulldownPitch = tr.shotAccRawPitch;
+            r.netPitchDrift = pureKick + tr.shotAccRawPitch;
+            r.yawWeave = tr.shotAccYawWeave;
+            _queues.Recoils.Enqueue(r);
+            tr.hasPendingRecoil = false;
+            tr.shotAccPatPitch = 0f;
+            tr.shotAccKickPitch = 0f;
+            tr.shotAccFlinchPitch = 0f;
+            tr.shotAccRawPitch = 0f;
+            tr.shotAccYawWeave = 0f;
+        }
+
+        private static HUDController s_hud;
+        private static float s_hudNextLookup;
+
+        private static int UiOverlayMask(bool isHuman, SoldierController sc)
+        {
+            int mask = 0;
+            if (isHuman && OrderWheel.IsOpen) mask |= 1;
+            if (isHuman)
+            {
+                if (s_hud == null && Time.unscaledTime >= s_hudNextLookup)
+                {
+                    s_hud = FindAnyObjectByType<HUDController>();
+                    s_hudNextLookup = Time.unscaledTime + 1f;
+                }
+                if (s_hud != null && s_hud.IsFullMapOpen) mask |= 2;
+            }
+            if (isHuman && LR2Settings.LaserEnabled) mask |= 4;
+            if (sc != null && sc.IsSprintOutBlocked) mask |= 8;
+            return mask;
+        }
+
+        private void OnAmmoResupplied(AmmoResupplyEvent e)
+        {
+            if (_isSaving || e.actor == null || !_trackers.TryGetValue(e.actor, out var tr)) return;
+            float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
+            AddEvent(matchTime, e.isGrenadeStation ? "GRENADE_RECHARGE" : "AMMO_RESUPPLY", tr.id, 0, e.position,
+                tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, 0f, 0f, e.amount,
+                HitZone.UpperTorso, e.isGrenadeStation ? "FragGrenade" : "", $"amt={e.amount}");
+        }
+
+        private void OnAttachmentChanged(AttachmentChangedEvent e)
+        {
+            if (_isSaving || e.actor == null || !_trackers.TryGetValue(e.actor, out var tr)) return;
+            float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
+            AddEvent(matchTime, e.kind ?? "ATTACHMENT_CHANGED", tr.id, 0, e.actor.Position,
+                tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, 0f, 0f, 0f,
+                HitZone.UpperTorso, tr.prevWeapon ?? "", e.value ?? "");
+        }
+
+        private void OnWallDamaged(WallDamagedEvent e)
+        {
+            if (_isSaving) return;
+            float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
+            AddEvent(matchTime, e.kind ?? "WALL_DAMAGED", 0, 0, e.position, 0f, 0f, e.size, 0f, 0f,
+                HitZone.UpperTorso, e.wallName ?? "", "");
+        }
+
+        private void OnOrderCalled(Combatant leader, SquadCall call, string ackName)
+        {
+            if (_isSaving || leader == null || !_trackers.TryGetValue(leader, out var tr)) return;
+            float matchTime = _matchStartTime >= 0f ? Time.time - _matchStartTime : 0f;
+            AddEvent(matchTime, "ORDER_CALLED", tr.id, 0, leader.Position,
+                tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, 0f, 0f, 0f,
+                HitZone.UpperTorso, SquadOrders.Label(call), ackName ?? "");
+        }
+
         private void OnShotFired(ShotEvent e)
         {
             if (_isSaving || e.shooter == null || !_trackers.TryGetValue(e.shooter, out var tr)) return;
@@ -1019,33 +1196,55 @@ namespace LR2.World
                 AddEvent(matchTime, "FIRST_SHOT_ON_TARGET", tr.id, TargetIdOf(tr.prevTarget), e.origin, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, fstDist, rLat, 0f, HitZone.UpperTorso, e.weaponName ?? "", "");
             }
 
-            if (Time.time - tr.lastShotTime > 0.36f)
+            // Credit the firing frame's look/recoil deltas to the previous shot before closing its window.
+            AccumulateFrameLook(tr);
+            // Close and flush the previous shot's post-shot recoil/pulldown window before opening this shot.
+            float dtSincePrev = tr.lastShotTime > -100f ? Mathf.Max(0f, Time.time - tr.lastShotTime) : -1f;
+            if (tr.hasPendingRecoil) FlushPendingRecoil(tr);
+            else
+            {
+                tr.shotAccPatPitch = 0f;
+                tr.shotAccKickPitch = 0f;
+                tr.shotAccFlinchPitch = 0f;
+                tr.shotAccRawPitch = 0f;
+                tr.shotAccYawWeave = 0f;
+            }
+
+            var gun = tr.soldier != null ? tr.soldier.ActiveFirearm : null;
+            int fireMode = gun != null ? (int)gun.FireMode : 0;
+            bool isSemi = fireMode == 0;
+            float burstGap = isSemi ? 0.55f : 0.36f;
+            if (dtSincePrev < 0f || dtSincePrev > burstGap)
             {
                 tr.burstId++;
                 tr.burstShotIdx = 1;
                 tr.burstStartTime = Time.time;
-                tr.shotAccRecoilPitch = 0f;
-                tr.shotAccRawPitch = 0f;
-                tr.shotAccYawWeave = 0f;
             }
             else
             {
                 tr.burstShotIdx++;
             }
             tr.lastShotTime = Time.time;
+            tr.pendingBurstGap = burstGap;
+            float rpm = gun != null && gun.Definition != null && gun.Definition.rpm > 1f ? gun.Definition.rpm : 600f;
+            tr.recoilFlushWindow = isSemi ? 0.13f : Mathf.Clamp(60f / rpm * 1.15f, 0.09f, 0.13f);
 
-            float errY = 0f, errP = 0f;
-            if (tr.prevTarget != null && tr.prevTarget.IsAlive && tr.soldier != null)
+            float errY = 0f, errP = 0f, sightOffP = 0f;
+            if (tr.soldier != null)
             {
-                Vector2 g = LR2Math.DirectionToYawPitch(tr.prevTarget.ChestPosition - tr.soldier.AimOrigin);
-                errY = Mathf.DeltaAngle(g.x, tr.soldier.Yaw);
-                errP = g.y - tr.soldier.Pitch;
+                Vector2 aimYP = LR2Math.DirectionToYawPitch(tr.soldier.AimDirection);
+                sightOffP = aimYP.y - tr.soldier.Pitch;
+                if (tr.prevTarget != null && tr.prevTarget.IsAlive)
+                {
+                    Vector2 g = LR2Math.DirectionToYawPitch(tr.prevTarget.ChestPosition - tr.soldier.AimOrigin);
+                    errY = Mathf.DeltaAngle(g.x, aimYP.x);
+                    errP = g.y - aimYP.y;
+                }
             }
-            if (tr.hasPendingRecoil)
-            {
-                _queues.Recoils.Enqueue(tr.pendingRecoil);
-                tr.hasPendingRecoil = false;
-            }
+            float shotDist = tr.prevTarget != null && tr.prevTarget.IsAlive && tr.soldier != null
+                ? Vector3.Distance(tr.soldier.AimOrigin, tr.prevTarget.ChestPosition)
+                : (e.hasEndPoint ? Vector3.Distance(e.origin, e.endPoint) : tr.prevTargetDist);
+            string opticName = gun != null ? (gun.ActiveScope != null ? gun.ActiveScope.name : "Iron") : "";
             tr.pendingRecoil = new RecoilShotRecord
             {
                 actorId = tr.id,
@@ -1057,23 +1256,20 @@ namespace LR2.World
                 weapon = e.weaponName ?? "",
                 isAds = e.aiming,
                 dtSinceBurstStart = Time.time - tr.burstStartTime,
-                recoilKickPitch = tr.shotAccRecoilPitch,
-                rawPulldownPitch = tr.shotAccRawPitch,
-                netPitchDrift = tr.shotAccRecoilPitch + tr.shotAccRawPitch,
-                yawWeave = tr.shotAccYawWeave,
                 errYawDeg = errY,
                 errPitchDeg = errP,
-                hitTarget = false
+                hitTarget = false,
+                matchTime = matchTime,
+                distM = shotDist,
+                dtSincePrevShot = dtSincePrev,
+                isSuppressed = e.suppressed,
+                fireMode = fireMode,
+                optic = opticName,
+                sightOffPitchDeg = sightOffP
             };
             tr.hasPendingRecoil = true;
-            tr.shotAccRecoilPitch = 0f;
-            tr.shotAccRawPitch = 0f;
-            tr.shotAccYawWeave = 0f;
             tr.shotFiredAt = Time.time;
 
-            float shotDist = tr.prevTarget != null && tr.prevTarget.IsAlive && tr.soldier != null
-                ? Vector3.Distance(tr.soldier.AimOrigin, tr.prevTarget.ChestPosition)
-                : (e.hasEndPoint ? Vector3.Distance(e.origin, e.endPoint) : tr.prevTargetDist);
             AddEvent(matchTime, "SHOT", tr.id, TargetIdOf(tr.prevTarget), e.origin, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, shotDist, Mathf.Sqrt(errY * errY + errP * errP), 0f, HitZone.UpperTorso, e.weaponName ?? "",
                 (e.suppressed ? "supp" : "loud") + (e.hasEndPoint
                     ? string.Format(CultureInfo.InvariantCulture, ";end={0:0.00};{1:0.00};{2:0.00}", e.endPoint.x, e.endPoint.y, e.endPoint.z) : ""));
@@ -1095,12 +1291,16 @@ namespace LR2.World
             }
             if (_trackers.TryGetValue(e.attacker, out var tr))
             {
-                tr.hits++;
+                bool blast = e.type == DamageType.Explosion;
+                bool frag = blast && Time.time - tr.lastGrenadeThrowAt < 6f;
                 tr.damageDealt += Mathf.Max(0f, e.damage);
-                if (e.zone == HitZone.Head) tr.headshots++;
-                if (tr.hasPendingRecoil && Time.time - tr.shotFiredAt < 0.35f)
+                // Only gun hits count toward bullet accuracy (avoids grenades inflating acc_pct past 100%).
+                if (!blast)
                 {
-                    tr.pendingRecoil.hitTarget = true;
+                    tr.hits++;
+                    if (e.zone == HitZone.Head) tr.headshots++;
+                    if (tr.hasPendingRecoil && Time.time - tr.shotFiredAt < 0.35f)
+                        tr.pendingRecoil.hitTarget = true;
                 }
                 if (e.victim != null && e.victim.Team == TeamId.Hostile) EnsureDroneTargetId(e.victim, matchTime);
                 float hitErrDeg = 0f;
@@ -1108,8 +1308,6 @@ namespace LR2.World
                     hitErrDeg = Vector3.Angle(tr.soldier.AimDirection, e.victim.ChestPosition - tr.soldier.AimOrigin);
                 // 12-11: grenade damage is tagged (it used to carry the thrower's gun name, so blast damage was invisible)
                 // (a blast within 6 s of this soldier's own throw is its frag; barrels and drones are "Explosion")
-                bool blast = e.type == DamageType.Explosion;
-                bool frag = blast && Time.time - tr.lastGrenadeThrowAt < 6f;
                 string hitExtra = e.armorBroken ? "armor_break" : (e.killed ? "lethal" : "");
                 if (blast) hitExtra = string.IsNullOrEmpty(hitExtra) ? "blast" : hitExtra + ";blast";
                 AddEvent(matchTime, "HIT", tr.id, TargetIdOf(e.victim), e.point, tr.soldier != null ? tr.soldier.Yaw : 0f, tr.soldier != null ? tr.soldier.Pitch : 0f, dist, hitErrDeg, e.damage, e.zone,
@@ -1267,10 +1465,7 @@ namespace LR2.World
             {
                 var tr = _trackerList[i];
                 if (tr.hasPendingRecoil)
-                {
-                    _queues.Recoils.Enqueue(tr.pendingRecoil);
-                    tr.hasPendingRecoil = false;
-                }
+                    FlushPendingRecoil(tr);
             }
 
             // Resolve session identity & InvasionFramerate-style Data/ output directory (only now, after round end!)
@@ -1306,6 +1501,10 @@ namespace LR2.World
             }
             var inv = CultureInfo.InvariantCulture;
 
+            // Flush every actor's final pending recoil shot before swapping queues.
+            for (int i = 0; i < _trackerList.Count; i++)
+                if (_trackerList[i].hasPendingRecoil) FlushPendingRecoil(_trackerList[i]);
+
             // O(1) swap of the queue struct for zero-copy background flushing
             TelemetryLogQueueBuffer flushQueues;
             lock (LlmLogSync)
@@ -1330,6 +1529,32 @@ namespace LR2.World
                 }
                 tr.snapLlmOrders = LlmOrdersReceived(tr.bot);
             }
+
+            string buildVersionSnap = Application.version;
+            string unityVersionSnap = Application.unityVersion;
+            string graphicsJsonSnap = string.Format(inv,
+                "{{\"preset\": \"{0}\", \"upscaler\": \"{1}\", \"upscalerScalePct\": {2:0.#}, \"rayTracing\": {3}, \"frameGen\": {4}, \"frameWarp\": {5}, \"reflexMode\": {6}, \"hdrActive\": {7}, \"neuralLook\": {8}, \"dlss5Mod\": {9}}}",
+                SafeJson(QualitySettings.names.Length > 0 ? QualitySettings.names[QualitySettings.GetQualityLevel()] : ""),
+                SafeJson(UpscalerBackend.ActiveUpscalerLabel()),
+                UpscalerBackend.CurrentScalePercent,
+                LR2RayTracingController.DxrActive ? "true" : "false",
+                LR2FramePresenter.IsShowing ? LR2Settings.FrameGeneration : 1,
+                LR2Settings.FrameWarp && LR2FramePresenter.IsShowing ? "true" : "false",
+                LR2Latency.ActiveMode,
+                LR2HdrOutput.Active ? "true" : "false",
+                LR2NeuralLook.Instance != null && LR2NeuralLook.Enabled ? "true" : "false",
+                LR2NeuralRendering.Enabled && LR2NeuralRendering.Available ? "true" : "false");
+            string gunplayJsonSnap = string.Format(inv,
+                "{{\"recoilV2\": {0}, \"bodyMotion\": {1}, \"shotVariety\": {2}, \"shotFromSeenSight\": {3}, \"bulletDrop\": {4}, \"wallBreach\": {5}, \"wallCollapse\": {6}, \"breakHull\": {7}, \"grenadeProps\": {8}}}",
+                LR2RecoilKickMotion.Enabled ? "true" : "false",
+                LR2BodyMotion.Enabled ? "true" : "false",
+                LR2ShotVariety.Enabled ? "true" : "false",
+                !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ShotSeen") ? "true" : "false",
+                BulletPath.Enabled ? "true" : "false",
+                WallBreach.Enabled ? "true" : "false",
+                CellWall.CollapseOn ? "true" : "false",
+                LR2.FX.LR2BreakHull.Enabled ? "true" : "false",
+                !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2GrenadeProps") ? "true" : "false");
 
             string matchLabel = expSpec != null
                 ? expSpec.label
@@ -1367,11 +1592,13 @@ namespace LR2.World
                 {
                     Directory.CreateDirectory(outDir);
                     string pTicks = ExperimentPaths.UniqueFile(outDir, "Ticks", idTag, ".csv");
-                    string pEvents = ExperimentPaths.UniqueFile(outDir, "Events", idTag, ".csv");
-                    string pFlicks = ExperimentPaths.UniqueFile(outDir, "Flicks", idTag, ".csv");
-                    string pRecoil = ExperimentPaths.UniqueFile(outDir, "Recoil", idTag, ".csv");
-                    string pSum = ExperimentPaths.UniqueFile(outDir, "Summary", idTag, ".csv");
-                    string pMeta = ExperimentPaths.UniqueFile(outDir, "Meta", idTag, ".json");
+                    string matchTag = Path.GetFileNameWithoutExtension(pTicks).Substring("Ticks_".Length);
+                    string pEvents = Path.Combine(outDir, $"Events_{matchTag}.csv");
+                    string pFlicks = Path.Combine(outDir, $"Flicks_{matchTag}.csv");
+                    string pRecoil = Path.Combine(outDir, $"Recoil_{matchTag}.csv");
+                    string pSum = Path.Combine(outDir, $"Summary_{matchTag}.csv");
+                    string pMeta = Path.Combine(outDir, $"Meta_{matchTag}.json");
+                    string pPoseName = "";
 
                     _saveStage = $"WRITING {Path.GetFileName(pTicks)} ({tickCountSnap:N0} ROWS)...";
                     _saveProgress = 0.18f;
@@ -1391,7 +1618,7 @@ namespace LR2.World
 
                     if (targetCountSnap > 0)
                     {
-                        string pTargets = ExperimentPaths.UniqueFile(outDir, "Targets", idTag, ".csv");
+                        string pTargets = Path.Combine(outDir, $"Targets_{matchTag}.csv");
                         _saveStage = $"WRITING {Path.GetFileName(pTargets)} ({targetCountSnap:N0} TARGET TICKS)...";
                         _saveProgress = 0.85f;
                         WriteTargetsCsv(pTargets, flushQueues.Targets, sessNumId, runId, matchIdx, condTag, inv);
@@ -1399,19 +1626,18 @@ namespace LR2.World
 
                     if (poseSnap != null && poseSnap.ActorCount > 0)
                     {
-                        // B212: every soldier's full transform tree, lossless (LR2PoseFormat); the Turing replay plays it back
-                        // named after the Ticks file actually written (Ticks_X_2.csv -> Pose_X_2.lr2p), never de-duplicated on its own
-                        string pPose = Path.Combine(Path.GetDirectoryName(pTicks) ?? outDir,
-                            "Pose_" + Path.GetFileNameWithoutExtension(pTicks).Substring("Ticks_".Length) + ".lr2p");
-                        _saveStage = $"WRITING {Path.GetFileName(pPose)} (FULL-BODY POSES)...";
+                        // B212: every soldier's full transform tree, lossless (LR2PoseFormat); matched to the shared matchTag.
+                        pPoseName = $"Pose_{matchTag}.lr2p";
+                        string pPose = Path.Combine(outDir, pPoseName);
+                        _saveStage = $"WRITING {pPoseName} (FULL-BODY POSES)...";
                         _saveProgress = 0.88f;
                         try { poseSnap.WriteTo(pPose, Path.GetFileName(pTicks)); }
-                        catch (Exception pex) { Debug.LogError($"[LR2] Pose log save failed: {pex}"); }
+                        catch (Exception pex) { pPoseName = ""; Debug.LogError($"[LR2] Pose log save failed: {pex}"); }
                     }
 
                     if (flushQueues.LlmCalls != null && flushQueues.LlmCalls.Count > 0)
                     {
-                        string pLlm = Path.Combine(outDir, $"LlmCalls_{idTag}.jsonl");
+                        string pLlm = Path.Combine(outDir, $"LlmCalls_{matchTag}.jsonl");
                         // AppendLlmCallLog writes late lines to this same file from the main thread under LlmLogSync;
                         // without the lock here its append hit a sharing violation and the line was dropped.
                         lock (LlmLogSync)
@@ -1430,7 +1656,8 @@ namespace LR2.World
                                         measuredHz, setMouseSens, setAdsMult, setFov, setInvertY,
                                         setBotDebugHudMode, setSpectatorViewMode, setRecordTelemetry,
                                         minX, maxX, minZ, maxZ, fCount, fAvg, fP95, fP99, slow33, avgCpuMs, avgGpuMs, p99GpuMs, sessionLogPath,
-                                        logCategory.ToString(), operatorRaw, inv);
+                                        logCategory.ToString(), operatorRaw,
+                                        buildVersionSnap, unityVersionSnap, Path.GetFileName(pTicks), pPoseName, graphicsJsonSnap, gunplayJsonSnap, inv);
 
                     _saveProgress = 1f;
                     _saveStage = "COMPLETE";
@@ -1540,11 +1767,11 @@ namespace LR2.World
             string sCond = SafeCsv(condTag);
             string sRun = SafeCsv(runId);
             using var w = new StreamWriter(path, false, new UTF8Encoding(false), 65536);
-            w.WriteLine("session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,raw_look_dx,raw_look_dy,recoil_dx,recoil_dy,ang_vel_yaw,ang_vel_pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,aim_blend,lean,is_firing,is_reloading,weapon,ammo_mag,hp,armor,has_visible_enemy,nearest_enemy_dist,err_yaw_deg,err_pitch_deg,err_total_deg,enemy_vel_lat,near_cover_dist,bot_goal,bot_order,is_flicking,has_los_360,visible_enemy_count,target_id,target_in_fov,is_grounded,is_sliding,raw_wasd_x,raw_wasd_y,incoming_hit_rel_yaw,incoming_hit_age_s,optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths,crosshair_ray_dist,wall_clear_left,wall_clear_right");
+            w.WriteLine("session_id,run_id,match_index,condition_tag,match_time,participant_id,display_name,is_human,archetype,difficulty,team,alive,pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,yaw,pitch,raw_look_dx,raw_look_dy,recoil_dx,recoil_dy,ang_vel_yaw,ang_vel_pitch,move_x,move_y,is_sprinting,is_crouching,is_proning,is_aiming,aim_blend,lean,is_firing,is_reloading,weapon,ammo_mag,hp,armor,has_visible_enemy,nearest_enemy_dist,err_yaw_deg,err_pitch_deg,err_total_deg,enemy_vel_lat,near_cover_dist,bot_goal,bot_order,is_flicking,has_los_360,visible_enemy_count,target_id,target_in_fov,is_grounded,is_sliding,raw_wasd_x,raw_wasd_y,incoming_hit_rel_yaw,incoming_hit_age_s,optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths,crosshair_ray_dist,wall_clear_left,wall_clear_right,recoil_pat_dx,recoil_pat_dy,view_kick_dx,view_kick_dy,flinch_dx,flinch_dy,body_view_pitch,body_view_yaw,sight_off_yaw_deg,sight_off_pitch_deg,ads_eased,is_point_aiming,spread_deg,fov_deg,mag_cap,is_suppressed,fire_mode,reload_kind,grenades_left,ui_overlay_mask");
             while (rows.Count > 0)
             {
                 var r = rows.Dequeue();
-                w.WriteLine(string.Format(inv,
+                w.Write(string.Format(inv,
                     "{0},{1},{2},{3},{4:0.000},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.000},{14:0.000},{15:0.000},{16:0.000},{17:0.000},{18:0.000},{19:0.00},{20:0.00},{21:0.0000},{22:0.0000},{23:0.0000},{24:0.0000},{25:0.00},{26:0.00},{27:0.000},{28:0.000},{29},{30},{31},{32},{33:0.000},{34:0.00},{35},{36},{37},{38},{39:0.0},{40:0.0},{41},{42:0.00},{43:0.00},{44:0.00},{45:0.00},{46:0.00},{47:0.00},{48},{49},{50},{51},{52},{53},{54},{55},{56},{57:0.00},{58:0.00},{59:0.0},{60:0.000},{61},{62},{63},{64},{65:0.000},{66},{67},{68:0.00},{69:0.00},{70:0.00}",
                     sessId, sRun, matchIdx, sCond,
                     r.matchTime, r.id, SafeCsv(r.name), r.isHuman ? 1 : 0, r.archetype, r.difficulty, r.team, r.alive ? 1 : 0,
@@ -1558,6 +1785,12 @@ namespace LR2.World
                     r.isGrounded ? 1 : 0, r.isSliding ? 1 : 0, r.rawWasd.x, r.rawWasd.y, r.incomingHitRelYaw, r.incomingHitAgeS,
                     SafeCsv(r.optic), r.virtualKeyMask, SafeCsv(r.botPlannedAction), r.llmMode, r.llmLastRttS, r.kills, r.deaths,
                     r.crosshairRayDist, r.wallClearLeft, r.wallClearRight));
+                w.WriteLine(string.Format(inv,
+                    ",{0:0.0000},{1:0.0000},{2:0.0000},{3:0.0000},{4:0.0000},{5:0.0000},{6:0.00},{7:0.00},{8:0.00},{9:0.00},{10:0.000},{11},{12:0.000},{13:0.0},{14},{15},{16},{17},{18},{19}",
+                    r.recoilPatDx, r.recoilPatDy, r.viewKickDx, r.viewKickDy, r.flinchDx, r.flinchDy,
+                    r.bodyViewPitch, r.bodyViewYaw, r.sightOffYawDeg, r.sightOffPitchDeg,
+                    r.adsEased, r.isPointAiming ? 1 : 0, r.spreadDeg, r.fovDeg, r.magCap,
+                    r.isSuppressed ? 1 : 0, r.fireMode, r.reloadKind, r.grenadesLeft, r.uiOverlayMask));
             }
         }
 
@@ -1599,15 +1832,17 @@ namespace LR2.World
             string sCond = SafeCsv(condTag);
             string sRun = SafeCsv(runId);
             using var w = new StreamWriter(path, false, new UTF8Encoding(false), 32768);
-            w.WriteLine("session_id,run_id,match_index,condition_tag,actor_id,is_human,archetype,difficulty,burst_id,shot_idx,weapon,is_ads,dt_since_burst_start,recoil_kick_pitch,raw_pulldown_pitch,net_pitch_drift,yaw_weave,err_yaw_deg,err_pitch_deg,hit_target");
+            w.WriteLine("session_id,run_id,match_index,condition_tag,actor_id,is_human,archetype,difficulty,burst_id,shot_idx,weapon,is_ads,dt_since_burst_start,recoil_kick_pitch,raw_pulldown_pitch,net_pitch_drift,yaw_weave,err_yaw_deg,err_pitch_deg,hit_target,match_time,dist_m,dt_since_prev_shot,is_suppressed,fire_mode,optic,recoil_pat_pitch,view_kick_pitch,flinch_pitch,sight_off_pitch_deg");
             while (rows.Count > 0)
             {
                 var r = rows.Dequeue();
                 w.WriteLine(string.Format(inv,
-                    "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.0000},{14:0.0000},{15:0.0000},{16:0.0000},{17:0.00},{18:0.00},{19}",
+                    "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12:0.000},{13:0.0000},{14:0.0000},{15:0.0000},{16:0.0000},{17:0.00},{18:0.00},{19},{20:0.000},{21:0.00},{22:0.000},{23},{24},{25},{26:0.0000},{27:0.0000},{28:0.0000},{29:0.00}",
                     sessId, sRun, matchIdx, sCond,
                     r.actorId, r.isHuman ? 1 : 0, r.archetype, r.difficulty, r.burstId, r.shotIdx, SafeCsv(r.weapon), r.isAds ? 1 : 0,
-                    r.dtSinceBurstStart, r.recoilKickPitch, r.rawPulldownPitch, r.netPitchDrift, r.yawWeave, r.errYawDeg, r.errPitchDeg, r.hitTarget ? 1 : 0));
+                    r.dtSinceBurstStart, r.recoilKickPitch, r.rawPulldownPitch, r.netPitchDrift, r.yawWeave, r.errYawDeg, r.errPitchDeg, r.hitTarget ? 1 : 0,
+                    r.matchTime, r.distM, r.dtSincePrevShot, r.isSuppressed ? 1 : 0, r.fireMode, SafeCsv(r.optic),
+                    r.recoilPatPitch, r.viewKickPitch, r.flinchPitch, r.sightOffPitchDeg));
             }
         }
 
@@ -1638,7 +1873,8 @@ namespace LR2.World
                                          float minX, float maxX, float minZ, float maxZ,
                                          int fCount, float fAvg, float fP95, float fP99, int slow33,
                                          float avgCpuMs, float avgGpuMs, float p99GpuMs, string sessionLogPath,
-                                         string logCategory, string operatorName, CultureInfo inv)
+                                         string logCategory, string operatorName,
+                                         string buildVersion, string unityVersion, string ticksFile, string poseFile, string graphicsJson, string gunplayFlagsJson, CultureInfo inv)
         {
             int alphaKills = 0, bravoKills = 0, hKills = 0, hDeaths = 0, hShots = 0, hHits = 0, hHs = 0;
             string sCond = SafeCsv(condTag);
@@ -1685,7 +1921,11 @@ namespace LR2.World
                     MatchManager.AimLabBotPos.x, MatchManager.AimLabBotPos.y, MatchManager.AimLabBotPos.z)
                 : "";
             string meta = "{\n" +
-                $"  \"schemaVersion\": 5,\n" +
+                $"  \"schemaVersion\": 6,\n" +
+                $"  \"buildVersion\": \"{SafeJson(buildVersion)}\",\n" +
+                $"  \"unityVersion\": \"{SafeJson(unityVersion)}\",\n" +
+                $"  \"ticksFile\": \"{SafeJson(ticksFile)}\",\n" +
+                $"  \"poseFile\": \"{SafeJson(poseFile)}\",\n" +
                 $"  \"sessionId\": {sessId},\n" +
                 $"  \"runId\": \"{SafeJson(runId)}\",\n" +
                 $"  \"operatorName\": \"{SafeJson(operatorName)}\",\n" +
@@ -1693,10 +1933,10 @@ namespace LR2.World
                 $"  \"debugHudSettings\": {{\"botDebugHudMode\": {botDebugHudMode}, \"spectatorViewMode\": {spectatorViewMode}, \"recordTelemetry\": {(recordTelemetry ? "true" : "false")}}},\n" +
                 $"  \"matchIndex\": {matchIdx},\n" +
                 $"  \"conditionTag\": \"{SafeJson(condTag)}\",\n" +
-                $"  \"scene\": \"{mapName}\",\n" +
-                $"  \"mode\": \"{modeName}\",\n" +
+                $"  \"scene\": \"{SafeJson(mapName)}\",\n" +
+                $"  \"mode\": \"{SafeJson(modeName)}\",\n" +
                 $"  \"label\": \"{SafeJson(matchLabel)}\",\n" +
-                $"  \"llmMode\": \"{llmMode}\",\n" +
+                $"  \"llmMode\": \"{SafeJson(llmMode)}\",\n" +
                 $"  \"blind\": {(blind ? "true" : "false")},\n" +
                 $"  \"durationSeconds\": {durationS.ToString("0.00", inv)},\n" +
                 $"  \"sampleHz\": {_sampleHz},\n" +
@@ -1704,6 +1944,8 @@ namespace LR2.World
                 $"  \"queueBacked\": true,\n" +
                 $"  \"measuredSampleHz\": {measuredHz.ToString("0.00", inv)},\n" +
                 $"  \"inputSettings\": {{\"mouseSensitivity\": {mouseSens.ToString("0.###", inv)}, \"adsSensitivityMult\": {adsSensMult.ToString("0.###", inv)}, \"fov\": {fovDeg.ToString("0.#", inv)}, \"invertY\": {(invertY ? "true" : "false")}}},\n" +
+                $"  \"graphics\": {graphicsJson},\n" +
+                $"  \"gunplayFlags\": {gunplayFlagsJson},\n" +
                 $"  \"bounds\": {{\"minX\": {minX.ToString("0.0", inv)}, \"maxX\": {maxX.ToString("0.0", inv)}, \"minZ\": {minZ.ToString("0.0", inv)}, \"maxZ\": {maxZ.ToString("0.0", inv)}}},\n" +
                 aimLabJson +
                 $"  \"frameDelivery\": {{\"frameCount\": {fCount}, \"avgFrameMs\": {fAvg.ToString("0.000", inv)}, \"p95FrameMs\": {fP95.ToString("0.000", inv)}, \"p99FrameMs\": {fP99.ToString("0.000", inv)}, \"slowFrames33ms\": {slow33}, \"avgCpuMs\": {avgCpuMs.ToString("0.000", inv)}, \"avgGpuMs\": {avgGpuMs.ToString("0.000", inv)}, \"p99GpuMs\": {p99GpuMs.ToString("0.000", inv)}}},\n" +

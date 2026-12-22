@@ -192,8 +192,14 @@ namespace LR2.FX
         /// a drizzle; under a roof none come and those there run off or dry. Landed in batches twice a second (the gun's height map
         /// is measured once per batch).
         /// </summary>
+        private static bool GunDropsEnabled =>
+            (!LR2RunFlags.HasFlag("-lr2AimBench") && !LR2GraphicsCli.LegacyLighting)
+            || LR2RunFlags.HasFlag("-lr2GunDrops")
+            || LR2RunFlags.HasFlag("-lr2PairShots");
+
         private void RainOnGun()
         {
+            if (!GunDropsEnabled) { _waterDue = 0f; return; }
             var ws = LR2.World.WeatherSystem.Instance;
             bool open = ws != null && !ws.CameraIndoors && ws.EffectiveRain > 0.1f && _player != null && _player.IsAlive
                         && _soldier != null && _soldier.ActiveItem != null && !LR2.World.KillcamDirector.IsPlaying;

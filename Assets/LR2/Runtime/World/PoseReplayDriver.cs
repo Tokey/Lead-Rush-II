@@ -245,6 +245,9 @@ namespace LR2.World
         private void Awake() { Instance = this; }
         private void OnDestroy() { if (Instance == this) Instance = null; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { Instance = null; }
+
         private void LateUpdate()
         {
             if (_rep == null) return;
@@ -333,6 +336,11 @@ namespace LR2.World
                     b.mirror.VisualHips.position += recFp ? shift : -shift;
                 }
             }
+            if ((flags & LR2PoseFormat.FlagAlive) == 0 && b.sc.IsDead)
+            {
+                foreach (var rb in b.sc.GetComponentsInChildren<Rigidbody>(true))
+                    if (rb != null && !rb.isKinematic) rb.isKinematic = true;
+            }
             var cam = b.sc.ViewCamera;
             if (cam != null && (flags & LR2PoseFormat.FlagCamera) != 0)
             {
@@ -342,13 +350,7 @@ namespace LR2.World
                 if (nData != null) fov = Mathf.Lerp(fov, LR2PoseFormat.U2F(nData[p + 15]), alpha);
                 if (fov > 1f)
                 {
-                    // same horizontal view as recorded, on this screen's aspect (the live game derives it from Camera.main too)
-                    float aNow = Camera.main != null ? Camera.main.aspect : _reader.RecordAspect;
-                    if (Mathf.Abs(aNow - _reader.RecordAspect) > 0.01f)
-                    {
-                        float h = 2f * Mathf.Atan(Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * _reader.RecordAspect);
-                        fov = 2f * Mathf.Atan(Mathf.Tan(h * 0.5f) / aNow) * Mathf.Rad2Deg;
-                    }
+                    // Hor+ parity with LR2Settings.VerticalFov: keep recorded vertical FOV across aspect ratios.
                     cam.fieldOfView = Mathf.Clamp(fov, 1f, 170f);
                 }
             }

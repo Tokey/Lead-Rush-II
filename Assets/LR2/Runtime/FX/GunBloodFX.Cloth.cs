@@ -49,7 +49,8 @@ namespace LR2.FX
         private MaterialPropertyBlock _clothBlock;
         private static int s_clothOn = -1;
 
-        private static bool ClothOn => (s_clothOn < 0 ? s_clothOn = LR2RunFlags.HasFlag("-lr2NoClothDrops") ? 0 : 1 : s_clothOn) == 1;
+        private static bool ClothOn =>
+            GunDropsEnabled && (s_clothOn < 0 ? s_clothOn = LR2RunFlags.HasFlag("-lr2NoClothDrops") ? 0 : 1 : s_clothOn) == 1;
 
         /// <summary>The bone carries a forearm or a hand (fingers included) of the drawn rig (mixamorig:LeftForeArm and so on).</summary>
         private static int ArmBone(Transform b)

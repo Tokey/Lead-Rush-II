@@ -239,6 +239,23 @@ namespace LR2.Game
                 Add("lr2.fov", LR2Settings.FieldOfView.ToString("0.#", inv));
                 Add("lr2.invertY", LR2Settings.InvertY);
                 Add("lr2.upscalerMode", LR2Settings.UpscalerMode);
+                Add("lr2.upscalerQuality", LR2Settings.UpscalerQuality);
+                Add("lr2.graphicsPreset", QualitySettings.names.Length > 0 ? QualitySettings.names[QualitySettings.GetQualityLevel()] : "");
+                Add("lr2.rayTracing", LR2Settings.RayTracing);
+                Add("lr2.frameGen", LR2Settings.FrameGeneration);
+                Add("lr2.frameWarp", LR2Settings.FrameWarp);
+                Add("lr2.reflexMode", LR2Settings.ReflexMode);
+                Add("lr2.hdrOutput", LR2Settings.HdrOutput);
+                Add("lr2.neuralLook", LR2.World.LR2NeuralLook.Enabled);
+                Add("lr2.dlss5Mod", LR2.Core.LR2NeuralRendering.Enabled && LR2.Core.LR2NeuralRendering.Available);
+                Add("lr2.minimapNorthUp", LR2Settings.MinimapNorthUp);
+                Add("lr2.minimapRange", LR2Settings.MinimapRangeMeters.ToString("0", inv));
+                Add("lr2.selectedMuzzle", LR2Session.SelectedMuzzle);
+                Add("lr2.recordPoses", LR2Settings.RecordPoses);
+                Add("lr2.poseHz", LR2Settings.PoseHz);
+                Add("lr2.toggleAim", LR2Settings.ToggleAim);
+                Add("lr2.toggleSprint", LR2Settings.ToggleSprint);
+                Add("lr2.laserEnabled", LR2Settings.LaserEnabled);
                 Add("lr2.recordTelemetry", LR2Settings.RecordTelemetry);
 
                 if (!string.IsNullOrEmpty(sessionConfigJson))

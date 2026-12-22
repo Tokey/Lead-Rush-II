@@ -338,6 +338,29 @@ namespace LR2.Game
 
         public static void ClearBanner() => JustCompletedSummary = "";
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            IsSessionActive = false;
+            IsScorecardReady = false;
+            SessionAllReplay = false;
+            _replayMissing = false;
+            ActiveConfig = null;
+            Queue = Array.Empty<TuringTrialSpec>();
+            CurrentTrialIndex = 0;
+            Ratings.Clear();
+            SessionDirPath = "";
+            ExportedCsvPath = "";
+            ExportedJsonPath = "";
+            SessionNumId = 0;
+            RunId = "";
+            JustCompletedSummary = "";
+            FocalSubject = null;
+            _templateResolver = null;
+            _launchScene = null;
+            _cachedTemplates.Clear();
+        }
+
         public static string PresetsDirectory
         {
             get
@@ -543,7 +566,7 @@ namespace LR2.Game
                         int tPid = Array.IndexOf(tCols, "participant_id");
                         int tWep = Array.IndexOf(tCols, "weapon");
                         int tOpt = Array.IndexOf(tCols, "optic");
-                        for (int k = 0; k < 60 && !sr.EndOfStream; k++)
+                        for (int k = 0; k < 600 && !sr.EndOfStream; k++)
                         {
                             string line = sr.ReadLine();
                             if (string.IsNullOrEmpty(line)) continue;
@@ -614,8 +637,8 @@ namespace LR2.Game
             string s = raw.ToUpperInvariant();
             if (s.Contains("IRON")) return 0;
             if (s.Contains("HOLO") || s.Contains("EOTECH")) return 1;
-            if (s.Contains("RED") || s.Contains("DOT")) return 2;
-            if (s.Contains("ACOG")) return 3;
+            if (s.Contains("RED") || s.Contains("DOT") || s.Contains("AIMPOINT")) return 2;
+            if (s.Contains("ACOG") || s.Contains("TRIJICON")) return 3;
             if (s.Contains("1P29")) return 4;
             if (s.Contains("SNIPER") || s.Contains("8X")) return 5;
             return 1;
@@ -648,9 +671,9 @@ namespace LR2.Game
 
             _templateResolver = templateResolver;
             _launchScene = launchScene;
-            _cachedTemplates.Clear();
             if (templateResolver != null)
             {
+                _cachedTemplates.Clear();
                 foreach (GameModeType gm in new[] { GameModeType.Duel, GameModeType.FreeForAll, GameModeType.TeamDeathmatch, GameModeType.CaptureTheFlag, GameModeType.AimLab })
                 {
                     try
@@ -1229,7 +1252,16 @@ namespace LR2.Game
             if (IsSessionActive && !IsScorecardReady && Ratings.Count > 0)
                 ExportResults();
             else if (IsSessionActive && !IsScorecardReady)
+            {
                 JustCompletedSummary = $"TURING TEST ENDED EARLY ({Ratings.Count} RATED)";
+                try
+                {
+                    if (!string.IsNullOrEmpty(SessionDirPath) && Directory.Exists(SessionDirPath)
+                        && Directory.GetFileSystemEntries(SessionDirPath).Length == 0)
+                        Directory.Delete(SessionDirPath, false);
+                }
+                catch { }
+            }
             ReturnToMenu();
         }
 

@@ -78,7 +78,13 @@ def main():
     ap.add_argument('--ticks')
     ap.add_argument('--json')
     a = ap.parse_args()
-    header, actors, ended, size = read(a.pose)
+    import os
+    failed = False
+    try:
+        header, actors, ended, size = read(a.pose)
+    except Exception as exc:
+        print(f'ERROR: {exc}', file=sys.stderr)
+        sys.exit(1)
     report = {'file': a.pose, 'bytes': size, 'complete': ended, 'version': header['_version'],
               'header': {k: v for k, v in header.items() if k not in ('frameLayout', '_version')}, 'actors': {}}
     roots = {}
@@ -88,7 +94,12 @@ def main():
         raw = sum(c['rawlen'] for c in act['chunks'])
         ts, rp, qn, flags = [], [], [], []
         for c in act['chunks']:
-            d = decode(c, header['_version'])
+            try:
+                d = decode(c, header['_version'])
+            except Exception as exc:
+                print(f'ERROR decoding actor {aid} seg {c["seg"]}: {exc}', file=sys.stderr)
+                failed = True
+                continue
             fl = d.view(np.float32)
             ts.append(fl[:, 0]); rp.append(fl[:, 1:4]); qn.append(np.linalg.norm(fl[:, 4:8], axis=1)); flags.append(d[:, 16])
         t = np.concatenate(ts) if ts else np.zeros(0)
@@ -108,7 +119,13 @@ def main():
         roots[aid] = (t, np.concatenate(rp) if rp else np.zeros((0, 3)))
         print(aid, r, flush=True)
     if a.ticks:
-        rows = list(csv.DictReader(open(a.ticks, encoding='utf-8')))
+        want_ticks = header.get('ticksFile')
+        got_ticks = os.path.basename(a.ticks)
+        if want_ticks and want_ticks != got_ticks:
+            print(f'ticksFile mismatch: pose header expects {want_ticks!r}, got {got_ticks!r}', file=sys.stderr)
+            report['ticks_file_mismatch'] = {'expected': want_ticks, 'actual': got_ticks}
+            failed = True
+        rows = list(csv.DictReader(open(a.ticks, encoding='utf-8-sig')))
         cols = rows[0].keys() if rows else []
         tcol = next((c for c in ('t', 'time', 'match_time', 't_match') if c in cols), None)
         pcols = next(((x, y, z) for x, y, z in (('pos_x', 'pos_y', 'pos_z'), ('x', 'y', 'z'), ('px', 'py', 'pz')) if x in cols), None)
@@ -134,6 +151,8 @@ def main():
     print('complete' if ended else 'NO END RECORD (truncated)', size, 'bytes')
     if a.json:
         json.dump(report, open(a.json, 'w'), indent=1)
+    if not ended or failed:
+        sys.exit(1)
 
 
 if __name__ == '__main__':

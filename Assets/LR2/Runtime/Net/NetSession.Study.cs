@@ -233,6 +233,11 @@ namespace LR2.Net
             {
                 if (p.kind == NetPlayerKind.ServerBot) continue;
                 p.role = p.isHost || p.admin ? NetRoles.Proctor : NetRoles.Playtester;
+                if (p.role == NetRoles.Proctor)
+                {
+                    p.archetype = (byte)LR2.AI.BotArchetype.HumanFitted;
+                    p.subtype = (byte)LR2.AI.HumanBotSubtype.TokeyFit;
+                }
             }
         }
 
@@ -342,6 +347,14 @@ namespace LR2.Net
             var w = Begin(NetMsg.Rating);
             w.Byte((byte)Lobby.round); w.Byte((byte)guess); w.Byte((byte)confidence);
             SendToServer(w, true);
+        }
+
+        private void StudyCheckAskingComplete()
+        {
+            if (Role != NetRole.Host || !Lobby.turing || (NetStudyPhase)Lobby.phase != NetStudyPhase.Asking) return;
+            foreach (var p in Lobby.players)
+                if (p.kind != NetPlayerKind.ServerBot && p.role == NetRoles.Playtester && !_studyAnswers.ContainsKey(p.id)) return;
+            StudyCloseRound();
         }
 
         private void TakeAnswer(NetPlayer from, byte guess, byte confidence)

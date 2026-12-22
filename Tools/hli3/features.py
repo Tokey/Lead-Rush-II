@@ -899,10 +899,20 @@ def extract_match(m: D.Match) -> list[dict]:
 
 
 def _recoil_slice(rc_a: pd.DataFrame, ev_a: pd.DataFrame, t0: float, t1: float) -> pd.DataFrame:
-    """Recoil rows have no timestamp: map bursts to segments by the order of the actor's SHOT events."""
+    """Slice an actor's recoil rows to [t0, t1). Schema v6 writes match_time directly; older logs map by SHOT order."""
+    if not len(rc_a):
+        return rc_a.iloc[0:0]
+    if "match_time" in rc_a.columns:
+        mt = pd.to_numeric(rc_a["match_time"], errors="coerce").to_numpy(dtype=float)
+        if np.isfinite(mt).any():
+            keep = (mt >= t0) & (mt < t1)
+            out = rc_a[keep].copy()
+            if "dist_m" in out.columns:
+                out["dist_m"] = pd.to_numeric(out["dist_m"], errors="coerce")
+            return out
     sh = ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time")
     shots = sh["match_time"].to_numpy()
-    if not len(shots) or not len(rc_a):
+    if not len(shots):
         return rc_a.iloc[0:0]
     r = rc_a.reset_index(drop=True)
     n = min(len(r), len(shots))

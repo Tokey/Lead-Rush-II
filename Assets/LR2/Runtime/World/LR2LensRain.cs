@@ -212,8 +212,10 @@ namespace LR2.World
                 float reach = (d.r + o.r) * 0.8f;
                 if (dx * dx + dy * dy > reach * reach) continue;
                 d.r = Mathf.Min(0.03f, Mathf.Sqrt(d.r * d.r + o.r * o.r));
+                int last = _count - 1;
                 Remove(k);
-                if (k < i) i--;
+                if (i == last) i = k;
+                else if (k < i) i--;
             }
         }
 
@@ -249,6 +251,7 @@ namespace LR2.World
         private void Draw(CustomPassContext ctx)
         {
             if (_count == 0 || _material == null || _buffer == null) return;
+            if (LR2.Game.SideBySideView.Instance != null) return;
             var cam = ctx.hdCamera.camera;
             if (cam == null || cam.cameraType != CameraType.Game || cam != Camera.main) return;   // picture runs draw the view into a texture
             int w = cam.pixelWidth, h = cam.pixelHeight;

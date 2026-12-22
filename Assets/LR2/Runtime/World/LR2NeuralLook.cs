@@ -36,10 +36,14 @@ namespace LR2.World
         private const float SubjectDarken = 0.05f;     // display (sRGB 0-1) units at full mask, from the midtones up
 
         public static LR2NeuralLook Instance { get; private set; }
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoNeuralLook");
+        public static bool Enabled =>
+            !LR2RunFlags.HasFlag("-lr2NoNeuralLook")
+            && !LR2GraphicsCli.LegacyLighting
+            && (!LR2RunFlags.HasFlag("-lr2AimBench") || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2NeuralLook"));
 
         private static readonly int IdSource = Shader.PropertyToID("_LR2NlSource"), IdMask = Shader.PropertyToID("_LR2NlMask"),
-            IdLut = Shader.PropertyToID("_LR2NlLut"), IdSubject = Shader.PropertyToID("_LR2NlSubject"), IdGrade = Shader.PropertyToID("_LR2NlGrade"),
+            IdLut = Shader.PropertyToID("_LR2NlLut"), IdSubject = Shader.PropertyToID("_LR2NlSubject"),
+            IdRect = Shader.PropertyToID("_LR2NlRect"), IdGrade = Shader.PropertyToID("_LR2NlGrade"),
             IdSharpen = Shader.PropertyToID("_LR2NlSharpen");
         private static float s_sharpenPin = float.NaN, s_sharpen, s_sharpenAt = -1f;
 
@@ -259,6 +263,7 @@ namespace LR2.World
             var rect = ctx.hdCamera.camera.pixelRect;
             cmd.SetGlobalVector(IdSubject, new Vector4(haveMask ? SubjectDarken * _subject : 0f, 0f,
                 _maskScale.x / Mathf.Max(1f, rect.width), _maskScale.y / Mathf.Max(1f, rect.height)));
+            cmd.SetGlobalVector(IdRect, new Vector4(rect.xMin, rect.yMin, rect.width, rect.height));
             cmd.SetGlobalTexture(IdLut, _lut != null ? (Texture)_lut : Texture2D.blackTexture);
             cmd.SetGlobalVector(IdGrade, new Vector4(_lut != null ? _grade : 0f, Mathf.Max(2, _lutSize), _test ? 1f : 0f, 0f));
             cmd.SetGlobalVector(IdSharpen, new Vector4(sharp, 0f, src.width - 1, src.height - 1));

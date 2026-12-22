@@ -49,10 +49,10 @@ namespace LR2.Net
         /// <summary>Host only: the transport's number for this player's connection, or -1.</summary>
         [NonSerialized] public int peer = -1;
 
-        public void Write(NetWriter w)
+        public void Write(NetWriter w, bool hidePilot = false)
         {
             w.I32(id); w.Byte((byte)kind); w.String(name); w.Byte(team);
-            w.Byte((byte)((ready ? 1 : 0) | (isHost ? 2 : 0) | (loaded ? 4 : 0) | (pilot ? 8 : 0) | (admin ? 16 : 0) | ((role & 3) << 5)));
+            w.Byte((byte)((ready ? 1 : 0) | (isHost ? 2 : 0) | (loaded ? 4 : 0) | (pilot && !hidePilot ? 8 : 0) | (admin ? 16 : 0) | ((role & 3) << 5)));
             w.SByte((sbyte)weapon); w.SByte((sbyte)scope); w.Byte((byte)difficulty); w.Byte(archetype); w.Byte(subtype);
             condition.Write(w);
             w.U16((ushort)Math.Max(0, Math.Min(65535, pingMs))); w.F32(lossPercent);
@@ -128,18 +128,21 @@ namespace LR2.Net
 
         public bool IsTeamMode => mode == 2;
 
-        public void Write(NetWriter w)
+        public void Write(NetWriter w, bool scrubSecrets = false)
         {
             w.I32(version); w.String(serverName); w.Byte((byte)mapIndex); w.Byte(mode); w.U16((ushort)scoreLimit);
             w.F32(timeLimitSeconds); w.F32(respawnDelay); w.F32(countdownSeconds); w.Byte((byte)maxHumans);
             w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0)));
             w.Byte((byte)round); w.Byte((byte)rounds);
-            w.F32(roundSeconds); w.Byte(order); w.String(orderText ?? ""); w.F32(breakSeconds);
+            w.F32(roundSeconds);
+            w.Byte(scrubSecrets ? (byte)2 : order);
+            w.String(scrubSecrets ? "" : (orderText ?? ""));
+            w.F32(breakSeconds);
             w.Byte((byte)((manualNext ? 1 : 0) | (askConfidence ? 2 : 0) | (reveal ? 4 : 0)));
             w.F32(answerSeconds); w.Byte(phase); w.Byte(phaseLeft); w.Byte(lastTruth);
             w.String(preset); w.String(settings.Serialize()); w.String(notice);
             w.Byte((byte)players.Count);
-            foreach (var p in players) p.Write(w);
+            foreach (var p in players) p.Write(w, hidePilot: scrubSecrets);
         }
 
         public void Read(ref NetReader r)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using LR2.AI;
 using LR2.AI.LLM;
 using LR2.Combat;
+using LR2.Core;
 using UnityEngine;
 
 namespace LR2.Game
@@ -52,6 +53,7 @@ namespace LR2.Game
         public bool spawnOrbs;
         public int playerWeapon;
         public int playerScope = 1;
+        public int playerMuzzle = -1;
         public LlmIntegrationMode llmMode = LlmIntegrationMode.Commander;
         public List<ExperimentBotSlot> bots = new List<ExperimentBotSlot>();
 
@@ -69,6 +71,7 @@ namespace LR2.Game
                 spawnOrbs = spawnOrbs,
                 playerWeapon = playerWeapon,
                 playerScope = playerScope,
+                playerMuzzle = playerMuzzle,
                 llmMode = llmMode,
                 bots = new List<ExperimentBotSlot>(bots.Count)
             };
@@ -218,8 +221,10 @@ namespace LR2.Game
                 foreach (var b in m.bots)
                 {
                     if (b == null) continue;
-                    if (b.archetype == BotArchetype.HumanFitted || (int)b.archetype < 0 || (int)b.archetype > 2)
+                    if ((int)b.archetype < 0 || (int)b.archetype > 3)
                         b.archetype = BotArchetype.HumanLike;
+                    if (!LR2Edition.Research && b.archetype == BotArchetype.LlmEnhanced)
+                        b.archetype = BotArchetype.HumanFitted;
                 }
             }
         }
@@ -615,8 +620,8 @@ namespace LR2.Game
             {
                 if (b == null) continue;
                 var st = (HumanBotSubtype)Mathf.Clamp((int)b.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
-                if (b.archetype == BotArchetype.HumanLike && b.humanSubtype == HumanBotSubtype.TokeyFit)
-                    st = HumanBotSubtype.Research;
+                if (b.archetype == BotArchetype.HumanFitted) st = HumanBotSubtype.TokeyFit;
+                else if (b.archetype == BotArchetype.HumanLike && b.humanSubtype == HumanBotSubtype.TokeyFit) st = HumanBotSubtype.Research;
                 SkirmishSetup.Bots.Add(new SkirmishBot
                 {
                     archetype = b.ResolvedArchetype,

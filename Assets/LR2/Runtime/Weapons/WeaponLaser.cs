@@ -251,7 +251,7 @@ namespace LR2.Weapons
             {
                 _dot.position = end - beamDir * 0.006f;
                 if (_spill != null) _spill.transform.position = end - beamDir * 0.07f;
-                var viewer = LR2Math.CachedMainCamera();
+                var viewer = LR2.Game.SideBySideView.Instance != null ? null : LR2Math.CachedMainCamera();
                 _dot.rotation = viewer != null ? Quaternion.LookRotation(viewer.transform.forward, viewer.transform.up)
                                                : Quaternion.LookRotation(-beamDir, Vector3.up);
             }

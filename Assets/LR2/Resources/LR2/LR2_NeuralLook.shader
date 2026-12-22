@@ -26,6 +26,7 @@ Shader "Hidden/LR2/NeuralLook"
         TEXTURE3D(_LR2NlLut);               // 17^3 offsets, sRGB space
         SAMPLER(sampler_LinearClamp);
         float4 _LR2NlSubject;               // darkening at full mask (sRGB units), unused, mask uv per screen pixel (x, y)
+        float4 _LR2NlRect;                  // camera pixelRect (xMin, yMin, width, height) for split-screen panes
         float4 _LR2NlGrade;                 // table strength, table size, test marker (-lr2NeuralFlip), unused
         float4 _LR2NlSharpen;               // sharpening 0..1, unused, last pixel (x, y) of the copy
 
@@ -72,7 +73,7 @@ Shader "Hidden/LR2/NeuralLook"
                 if (_LR2NlSharpen.x > 0.0) s = Sharpen(int2(px), s);
                 if (_LR2NlSubject.x > 0.0)
                 {
-                    float m = SAMPLE_TEXTURE2D_X_LOD(_LR2NlMask, sampler_LinearClamp, positionCS.xy * _LR2NlSubject.zw, 0).r;
+                    float m = SAMPLE_TEXTURE2D_X_LOD(_LR2NlMask, sampler_LinearClamp, (positionCS.xy - _LR2NlRect.xy) * _LR2NlSubject.zw, 0).r;
                     float v = (s.r + s.g + s.b) * (1.0 / 3.0);
                     s = saturate(s - _LR2NlSubject.x * m * smoothstep(0.2, 0.6, v) * float3(0.89, 1.03, 1.08));
                 }

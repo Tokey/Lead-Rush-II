@@ -38,7 +38,7 @@ GROUP_LABELS = {
 _LIGHT_SERIES = clay_style.series_styles("light")
 COLORS = {g: _LIGHT_SERIES[i][0] for i, g in enumerate(GROUPS)}
 MARKERS = {g: _LIGHT_SERIES[i][1] for i, g in enumerate(GROUPS)}
-WEAPONS = ["MK18", "AK-12", "AK-74N", "FAL", "MK23"]
+WEAPONS = ["MK18", "AK-12", "AK-74N", "FAL", "SVD", "MK23"]
 WEAP_COLORS = {w: _LIGHT_SERIES[i][0] for i, w in enumerate(WEAPONS)}
 WEAP_MARKERS = {w: _LIGHT_SERIES[i][1] for i, w in enumerate(WEAPONS)}
 
@@ -79,6 +79,7 @@ def norm_weapon(w):
         "AK12": "AK-12", "AK-12": "AK-12",
         "AK74N": "AK-74N", "AK-74N": "AK-74N", "AKS-74N": "AK-74N",
         "FAL": "FAL",
+        "SVD": "SVD", "Dragunov": "SVD",
         "Mk23": "MK23", "MK23": "MK23",
     }
     return m.get(w, w)
@@ -896,7 +897,7 @@ def main():
 
     # 2A: Per-weapon shot-by-shot vertical recoil kick vs Tokey raw pull-down
     ax = axes[0, 0]
-    for w in ["MK18", "AK-12", "AK-74N", "FAL"]:
+    for w in ["MK18", "AK-12", "AK-74N", "FAL", "SVD"]:
         shots_idx = sorted(k for k in tok_wrec[w].keys() if 2 <= k <= 10)
         kick_m = [np.mean([x[0] for x in tok_wrec[w][si]]) for si in shots_idx]
         pull_m = [np.mean([x[1] for x in tok_wrec[w][si]]) for si in shots_idx]
@@ -908,7 +909,7 @@ def main():
 
     # 2B: Tokey Accuracy & Error across weapons (Overall, ADS, Hip, Med Aim Error)
     ax = axes[0, 1]
-    ws = ["MK18", "AK-12", "AK-74N", "FAL", "MK23"]
+    ws = ["MK18", "AK-12", "AK-74N", "FAL", "SVD", "MK23"]
     w_exact = defaultdict(lambda: {"ads_s": 0, "ads_h": 0, "hip_s": 0, "hip_h": 0, "errs": [], "kicks": [], "pulls": []})
     for mdir in Path(args.session).glob("match_*"):
         for r in csv.DictReader(sorted(mdir.glob("Recoil_*.csv"))[0].open("r", encoding="utf-8-sig", newline="")):
@@ -1276,7 +1277,7 @@ def main():
                 "mean_pull_deg": round(float(np.mean(w_exact[w]["pulls"])) if w_exact[w]["pulls"] else 0, 3),
                 "med_shot_err_deg": round(float(np.median(w_exact[w]["errs"])) if w_exact[w]["errs"] else 0, 2),
             }
-            for w in ["MK18", "AK-12", "AK-74N", "FAL", "MK23"]
+            for w in ["MK18", "AK-12", "AK-74N", "FAL", "SVD", "MK23"]
         },
         "hli_v2_global": hli_global,
         "hli_v2_per_match": per_match_hli,

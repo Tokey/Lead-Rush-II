@@ -13,6 +13,9 @@ namespace LR2.Game
     {
         /// <summary>True while Alt is held: SpectatorCamera frees the cursor and ignores mouse look / clicks, so the bar can be clicked.</summary>
         public static bool CursorFree { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { CursorFree = false; }
         private static readonly float[] Speeds = { 0.25f, 0.5f, 1f, 2f, 4f };
         private LR2.UI.GameMenuController _menu;
         private TelemetryMatchReplayer _rep;

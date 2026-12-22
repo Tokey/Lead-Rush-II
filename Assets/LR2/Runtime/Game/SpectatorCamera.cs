@@ -21,6 +21,9 @@ namespace LR2.Game
         public enum ViewMode { Chase, Eye, Free }
 
         public static SpectatorCamera Instance { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { Instance = null; }
         /// <summary>The followed soldier (null in free cam): the HUD binds to it.</summary>
         public static Combatant Target => Instance != null && Instance._mode != ViewMode.Free ? Instance._target : null;
         public static bool HideCrosshair => Instance != null && Instance._mode != ViewMode.Eye;

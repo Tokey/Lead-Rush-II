@@ -12,7 +12,7 @@ sys.path.insert(0, '.')
 import hli3_eval as E               # noqa: E402
 from hli3 import data as D          # noqa: E402
 
-HZ = 60
+HZ = 40
 ERR_BINS = [0, 2, 4, 8, 15, 30, 60, 180]
 
 

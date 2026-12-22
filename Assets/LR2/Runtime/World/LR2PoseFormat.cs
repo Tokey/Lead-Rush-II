@@ -111,21 +111,21 @@ namespace LR2.World
             return buf;
         }
 
-        private static uint[] _crcTable;
+        private static readonly uint[] _crcTable = MakeCrcTable();
+        private static uint[] MakeCrcTable()
+        {
+            var table = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                table[i] = c;
+            }
+            return table;
+        }
         public static uint Crc32(byte[] data, int len)
         {
             var table = _crcTable;
-            if (table == null)
-            {
-                table = new uint[256];
-                for (uint i = 0; i < 256; i++)
-                {
-                    uint c = i;
-                    for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-                    table[i] = c;
-                }
-                _crcTable = table;
-            }
             uint crc = 0xFFFFFFFFu;
             for (int i = 0; i < len; i++) crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
             return crc ^ 0xFFFFFFFFu;

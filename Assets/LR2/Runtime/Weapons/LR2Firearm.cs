@@ -1137,6 +1137,7 @@ namespace LR2.Weapons
                 if (HasPackSuppressor || barrelAttachments.attachments.Count > 1) { barrelAttachments.CycleAttachments(_fpsAnimator); RefreshSuppressor(); }
                 else SetSuppressor(!_suppressorFitted);
                 if (Owner != null && Owner.IsLocalPlayer && !LR2RunFlags.IsAutomatedRun) LR2.Game.LR2Session.SelectedMuzzle = _suppressorFitted ? 1 : 0;
+                if (Owner != null) GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "SUPPRESSOR_TOGGLE", value = _suppressorFitted ? "1" : "0" });
             }
             else if (attachmentTypeIndex == 2) gripAttachments.CycleAttachments(_fpsAnimator);
             else
@@ -1153,6 +1154,7 @@ namespace LR2.Weapons
                     UpdateAimPoint();
                     UpdateFieldOfView(Owner != null && Owner.IsAiming);
                 }
+                if (Owner != null) GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "OPTIC_SWITCH", value = ActiveScope != null ? ActiveScope.name : "Iron" });
             }
             if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position, 0.7f);
         }
@@ -1873,6 +1875,7 @@ namespace LR2.Weapons
             else if (_fireMode != FireMode.Auto && canAuto) _fireMode = FireMode.Auto;
             else _fireMode = FireMode.Semi;
             if (_recoilAnimation != null) _recoilAnimation.fireMode = _fireMode;
+            if (Owner != null) GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "FIRE_MODE_SWITCH", value = _fireMode.ToString() });
             if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position);
             if (_gunParts != null && CanFireAuto && Owner != null && !IsReloading) Owner.PlaySelectorMotion();
         }

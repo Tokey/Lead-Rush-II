@@ -182,7 +182,8 @@ namespace LR2.UI
             }
 
             bool blindTuring = TuringTestRunner.IsBlindActive;
-            bool tab = kb != null && kb.tabKey.isPressed && !IsPaused && !ended && !blindTuring;
+            bool sideBySide = ReplayStudio.Mode == ReplayStudioMode.SideBySide;
+            bool tab = kb != null && kb.tabKey.isPressed && !IsPaused && !ended && !blindTuring && !sideBySide;
             Show(scoreboardPanel, tab);
             if (tab) FillScoreboard(scoreboardBody);
 
@@ -200,7 +201,7 @@ namespace LR2.UI
                 if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
                 if (!Cursor.visible) Cursor.visible = true;
 
-                if (TuringTestRunner.IsSessionActive)
+                if (TuringTestRunner.IsSessionActive || ReplayStudio.IsActive)
                 {
                     if (endPanel != null && endPanel.alpha > 0.01f) Show(endPanel, false);
                     return;

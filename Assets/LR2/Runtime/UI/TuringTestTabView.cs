@@ -439,7 +439,7 @@ namespace LR2.UI
                 () => "MAP: " + LR2Session.MapDisplayNames[Mathf.Clamp(_cfg.fallbackMapIndex, 0, LR2Session.MapDisplayNames.Length - 1)].Split('-')[0].Trim(),
                 d =>
                 {
-                    int n = LR2Session.MapScenes.Length;
+                    int n = Mathf.Max(1, LR2Session.MapScenes.Length - 1);
                     _cfg.fallbackMapIndex = (_cfg.fallbackMapIndex + d + n) % n;
                     SaveAndRefresh("");
                 }, Text);
@@ -460,7 +460,7 @@ namespace LR2.UI
                 () => $"{_cfg.fallbackBotCount} PARTICIPANTS",
                 d =>
                 {
-                    _cfg.fallbackBotCount = Mathf.Clamp(_cfg.fallbackBotCount + d, 2, 12);
+                    _cfg.fallbackBotCount = Mathf.Clamp(_cfg.fallbackBotCount + d, 1, 10);
                     SaveAndRefresh("");
                 }, Text);
 
@@ -547,7 +547,7 @@ namespace LR2.UI
                 () => SkirmishSetup.DifficultyNames[Mathf.Clamp(_cfg.dumbBotDifficulty, 0, SkirmishSetup.DifficultyNames.Length - 1)],
                 d =>
                 {
-                    int n = SkirmishSetup.DifficultyNames.Length;
+                    int n = Mathf.Min(5, SkirmishSetup.DifficultyNames.Length);
                     _cfg.dumbBotDifficulty = (_cfg.dumbBotDifficulty + d + n) % n;
                     SaveAndRefresh("");
                 }, Red);

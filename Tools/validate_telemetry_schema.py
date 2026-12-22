@@ -35,6 +35,28 @@ TICK_V5_APPEND = [
     "wall_clear_left",
     "wall_clear_right",
 ]
+TICK_V6_APPEND = [
+    "recoil_pat_dx",
+    "recoil_pat_dy",
+    "view_kick_dx",
+    "view_kick_dy",
+    "flinch_dx",
+    "flinch_dy",
+    "body_view_pitch",
+    "body_view_yaw",
+    "sight_off_yaw_deg",
+    "sight_off_pitch_deg",
+    "ads_eased",
+    "is_point_aiming",
+    "spread_deg",
+    "fov_deg",
+    "mag_cap",
+    "is_suppressed",
+    "fire_mode",
+    "reload_kind",
+    "grenades_left",
+    "ui_overlay_mask",
+]
 EVENT_HEADERS = (
     "session_id,run_id,match_index,condition_tag,match_time,event_type,actor_id,target_id,"
     "pos_x,pos_y,pos_z,yaw,pitch,dist_m,err_deg,damage,zone,weapon,extra"
@@ -49,6 +71,18 @@ RECOIL_HEADERS = (
     "shot_idx,weapon,is_ads,dt_since_burst_start,recoil_kick_pitch,raw_pulldown_pitch,"
     "net_pitch_drift,yaw_weave,err_yaw_deg,err_pitch_deg,hit_target"
 ).split(",")
+RECOIL_V6_APPEND = [
+    "match_time",
+    "dist_m",
+    "dt_since_prev_shot",
+    "is_suppressed",
+    "fire_mode",
+    "optic",
+    "recoil_pat_pitch",
+    "view_kick_pitch",
+    "flinch_pitch",
+    "sight_off_pitch_deg",
+]
 TARGET_HEADERS = (
     "session_id,run_id,match_index,condition_tag,match_time,target_id,target_type,alive,"
     "pos_x,pos_y,pos_z,vel_x,vel_y,vel_z,speed,hp,max_hp,radius_m,age_s"
@@ -150,7 +184,28 @@ def validate_jsonl(path: Path, errors: List[str]) -> int:
     return row_count
 
 
-def validate_match(match_dir: Path, errors: List[str], expected_category: Optional[str]) -> Optional[int]:
+def validate_pose_header(path: Path, errors: List[str]) -> None:
+    try:
+        data = path.read_bytes()
+        if len(data) < 10:
+            errors.append("{}: truncated LR2P file".format(path))
+            return
+        magic = int.from_bytes(data[0:4], "little")
+        if magic != 0x5032524C:
+            errors.append("{}: bad LR2P magic 0x{:08X}".format(path, magic))
+            return
+        hlen = int.from_bytes(data[6:10], "little", signed=True)
+        if hlen <= 0 or 10 + hlen > len(data):
+            errors.append("{}: invalid LR2P header length {}".format(path, hlen))
+            return
+        header = json.loads(data[10:10 + hlen].decode("utf-8"))
+        if not isinstance(header, dict):
+            errors.append("{}: LR2P header must be a JSON object".format(path))
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
+        errors.append("{}: {}".format(path, exc))
+
+
+def validate_match(match_dir: Path, errors: List[str], expected_category: Optional[str], check_poses: bool = False) -> Optional[int]:
     meta_path = one_file(match_dir, "Meta_*.json", errors)
     if meta_path is None:
         return None
@@ -159,8 +214,8 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
         return None
 
     version = meta.get("schemaVersion")
-    if type(version) is not int or version not in (2, 3, 4, 5):
-        errors.append("{}: unsupported schemaVersion {!r}; expected 2, 3, 4, or 5".format(meta_path, version))
+    if type(version) is not int or version not in (2, 3, 4, 5, 6):
+        errors.append("{}: unsupported schemaVersion {!r}; expected 2, 3, 4, 5, or 6".format(meta_path, version))
         return None
 
     if version == 2:
@@ -169,8 +224,11 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
         tick_headers = TICK_BASE
     elif version == 4:
         tick_headers = TICK_BASE + TICK_V4_APPEND
-    else:
+    elif version == 5:
         tick_headers = TICK_BASE + TICK_V4_APPEND + TICK_V5_APPEND
+    else:
+        tick_headers = TICK_BASE + TICK_V4_APPEND + TICK_V5_APPEND + TICK_V6_APPEND
+    recoil_headers = RECOIL_HEADERS + (RECOIL_V6_APPEND if version >= 6 else [])
     summary_headers = SUMMARY_BASE + (SUMMARY_V4_APPEND if version >= 4 else [])
     if version >= 4:
         category = meta.get("logCategory")
@@ -184,12 +242,19 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
             )
         if not isinstance(meta.get("debugHudSettings"), dict):
             errors.append("{}: schema {} debugHudSettings must be an object".format(meta_path, version))
+    if version >= 6:
+        for req_str in ("buildVersion", "unityVersion"):
+            if not isinstance(meta.get(req_str), str) or not meta.get(req_str):
+                errors.append("{}: schema {} {} must be a non-empty string".format(meta_path, version, req_str))
+        for req_obj in ("graphics", "gunplayFlags"):
+            if not isinstance(meta.get(req_obj), dict):
+                errors.append("{}: schema {} {} must be an object".format(meta_path, version, req_obj))
 
     expected_tables: Dict[str, Sequence[str]] = {
         "Ticks": tick_headers,
         "Events": EVENT_HEADERS,
         "Flicks": FLICK_HEADERS,
-        "Recoil": RECOIL_HEADERS,
+        "Recoil": recoil_headers,
         "Summary": summary_headers,
     }
     row_counts: Dict[str, int] = {}
@@ -202,6 +267,9 @@ def validate_match(match_dir: Path, errors: List[str], expected_category: Option
         row_counts["Targets"] = report_csv(targets_path, TARGET_HEADERS, errors)
     for calls_path in sorted(match_dir.glob("LlmCalls_*.jsonl")):
         validate_jsonl(calls_path, errors)
+    if check_poses:
+        for pose_path in sorted(match_dir.glob("Pose_*.lr2p")):
+            validate_pose_header(pose_path, errors)
 
     counts = meta.get("counts")
     if not isinstance(counts, dict):
@@ -250,7 +318,7 @@ def validate_session_state(path: Path, errors: List[str]) -> None:
         errors.append("{}: expected exactly one state row, found {}".format(path, row_count))
 
 
-def validate_path(path: Path, errors: List[str]) -> Tuple[int, List[int]]:
+def validate_path(path: Path, errors: List[str], check_poses: bool = False) -> Tuple[int, List[int]]:
     if not path.is_dir():
         errors.append("{}: not a directory".format(path))
         return 0, []
@@ -265,7 +333,7 @@ def validate_path(path: Path, errors: List[str]) -> Tuple[int, List[int]]:
     versions = []
     session_dirs = set()
     for match_dir in match_dirs:
-        version = validate_match(match_dir, errors, category)
+        version = validate_match(match_dir, errors, category, check_poses=check_poses)
         if version is not None:
             versions.append(version)
         session_dirs.add(match_dir.parent)
@@ -293,6 +361,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=Path("Data/Logs"),
         help="root used by --all (default: Data/Logs)",
     )
+    parser.add_argument(
+        "--check-poses",
+        action="store_true",
+        help="validate LR2P magic/header of Pose_*.lr2p files in validated match folders",
+    )
     args = parser.parse_args(argv)
     if args.all and args.paths:
         parser.error("provide either --all or positional paths, not both")
@@ -309,12 +382,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not category_path.is_dir():
                 errors.append("{}: required log category directory is missing".format(category_path))
                 continue
-            count, versions = validate_path(category_path, errors)
+            count, versions = validate_path(category_path, errors, check_poses=args.check_poses)
             match_count += count
             versions_seen.update(versions)
     else:
         for path in args.paths:
-            count, versions = validate_path(path, errors)
+            count, versions = validate_path(path, errors, check_poses=args.check_poses)
             match_count += count
             versions_seen.update(versions)
 

@@ -24,6 +24,9 @@ namespace LR2.World
     {
         public static PoseRecorder Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { Instance = null; }
+
         private class Track
         {
             public int actorId, segment = -1;
@@ -103,6 +106,7 @@ namespace LR2.World
         private readonly Dictionary<int, Track> _tracks = new Dictionary<int, Track>();
         private readonly List<object> _records = new List<object>(1024);
         private readonly List<Transform> _walk = new List<Transform>(512);
+        private readonly List<Transform> _filtered = new List<Transform>(512);
         private float _nextSampleAt = -1f;
         private bool _finished;
         private int _hz;
@@ -135,7 +139,7 @@ namespace LR2.World
 
         private void LateUpdate()
         {
-            if (_finished) return;
+            if (_finished || Time.timeScale <= 0f || Time.deltaTime <= 0f) return;
             var rec = ExperimentTelemetryRecorder.Instance;
             var mm = MatchManager.Instance;
             if (rec == null || mm == null || mm.State != MatchState.Playing || rec.MatchStartTime < 0f) return;
@@ -164,6 +168,32 @@ namespace LR2.World
             }
         }
 
+        private static bool IsTransientFx(Transform root, Transform t)
+        {
+            for (var c = t; c != null && c != root; c = c.parent)
+            {
+                string n = c.name;
+                if (n.StartsWith("[LR2_", StringComparison.Ordinal)
+                    || n == "Barrel Heat Glow"
+                    || n == "B329 rebar"
+                    || n == "HeldGrenadeVisual"
+                    || n == "Lens Glass") return true;
+            }
+            return false;
+        }
+
+        private void CollectFiltered(Transform root, List<Transform> into)
+        {
+            _walk.Clear();
+            root.GetComponentsInChildren(true, _walk);   // root first, depth first
+            into.Clear();
+            for (int i = 0; i < _walk.Count; i++)
+            {
+                var t = _walk[i];
+                if (i == 0 || !IsTransientFx(root, t)) into.Add(t);
+            }
+        }
+
         private void Sample(Track tr, float t)
         {
             if (tr.sc == null) { FlushChunk(tr); return; }
@@ -171,13 +201,21 @@ namespace LR2.World
             bool rebuild = tr.root != root || tr.tf == null;
             if (!rebuild)
             {
-                if (root.parent == null) rebuild = root.hierarchyCount != tr.hierCount;
-                else if (Time.time >= tr.nextRecountAt)
+                if (root.parent == null && root.hierarchyCount != tr.hierCount)
+                {
+                    CollectFiltered(root, _filtered);
+                    bool same = _filtered.Count == tr.n;
+                    for (int i = 0; same && i < tr.n; i++) same = _filtered[i] == tr.tf[i];
+                    if (same) tr.hierCount = root.hierarchyCount;
+                    else rebuild = true;
+                }
+                else if (root.parent != null && Time.time >= tr.nextRecountAt)
                 {
                     tr.nextRecountAt = Time.time + 0.5f;
-                    _walk.Clear();
-                    root.GetComponentsInChildren(true, _walk);
-                    rebuild = _walk.Count != tr.n;
+                    CollectFiltered(root, _filtered);
+                    bool same = _filtered.Count == tr.n;
+                    for (int i = 0; same && i < tr.n; i++) same = _filtered[i] == tr.tf[i];
+                    rebuild = !same;
                 }
                 for (int i = 1; !rebuild && i < tr.n; i++)
                     if (tr.tf[i] == null || tr.tf[i].parent != tr.parents[i]) rebuild = true;
@@ -234,12 +272,11 @@ namespace LR2.World
         private void BuildTable(Track tr, Transform root)
         {
             FlushChunk(tr);
-            _walk.Clear();
-            root.GetComponentsInChildren(true, _walk);   // root first, depth first
-            int n = _walk.Count;
+            CollectFiltered(root, _filtered);   // root first, depth first, transient FX excluded
+            int n = _filtered.Count;
             tr.root = root;
             tr.n = n;
-            tr.tf = _walk.ToArray();
+            tr.tf = _filtered.ToArray();
             tr.go = new GameObject[n];
             tr.parents = new Transform[n];
             var paths = new string[n];

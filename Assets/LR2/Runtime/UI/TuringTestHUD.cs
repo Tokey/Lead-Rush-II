@@ -98,6 +98,7 @@ namespace LR2.UI
 
         private int _lastTrialIdx = -999;
         private string _lastSceneName = "";
+        private MatchManager _lastMatchManager;
         private float _watchedSeconds;
         private bool _forcedEnded;
         private bool _practicePopulated;
@@ -130,7 +131,7 @@ namespace LR2.UI
         public string CurrentScorecardSummaryText => _scoreMeansText != null ? _scoreMeansText.text : "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => _instance = null;
+        private static void ResetStatics() { _instance = null; CursorFree = false; }
 
         public static TuringTestHUD Ensure()
         {
@@ -215,10 +216,12 @@ namespace LR2.UI
             _canvas.enabled = true;
             var spec = TuringTestRunner.CurrentTrial;
 
-            if (_lastTrialIdx != TuringTestRunner.CurrentTrialIndex || _lastSceneName != sceneName)
+            var curMm = MatchManager.Instance;
+            if (_lastTrialIdx != TuringTestRunner.CurrentTrialIndex || _lastSceneName != sceneName || _lastMatchManager != curMm)
             {
                 _lastTrialIdx = TuringTestRunner.CurrentTrialIndex;
                 _lastSceneName = sceneName;
+                _lastMatchManager = curMm;
                 _watchedSeconds = 0f;
                 _forcedEnded = false;
                 _practicePopulated = false;
@@ -788,7 +791,7 @@ namespace LR2.UI
         private void PopulatePracticeCard(TuringTrialSpec spec)
         {
             _practicePopulated = true;
-            bool isHumanSample = spec.source == TuringTrialSource.HumanLogPlayback || spec.trialIndex == 0;
+            bool isHumanSample = spec.source == TuringTrialSource.HumanLogPlayback;
             if (_practiceStripe != null) _practiceStripe.color = isHumanSample ? Cyan : Red;
 
             if (isHumanSample)

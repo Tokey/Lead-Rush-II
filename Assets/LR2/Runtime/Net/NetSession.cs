@@ -293,9 +293,8 @@ namespace LR2.Net
             {
                 _lobbyDirty = false;
                 _nextLobbySend = now + 0.1;
-                var w = Begin(NetMsg.LobbyState);
-                Lobby.Write(w);
-                SendAll(w, true);
+                foreach (var p in Lobby.players)
+                    if (p.peer >= 0) SendLobbyStateTo(p);
             }
         }
 
@@ -339,6 +338,24 @@ namespace LR2.Net
         {
             if (Role != NetRole.Client || _transport == null || Connecting) return;
             Raw(0, w.Data, w.Length, reliable);
+        }
+
+        private bool ShouldScrubFor(NetPlayer p) =>
+            p != null && Lobby.turing && p.role == NetRoles.Playtester && !p.admin && !p.isHost;
+
+        private void SendLobbyStateTo(NetPlayer p)
+        {
+            var w = Begin(NetMsg.LobbyState);
+            Lobby.Write(w, ShouldScrubFor(p));
+            SendTo(p, w, true);
+        }
+
+        private void SendLoadMatchTo(NetPlayer p)
+        {
+            var w = Begin(NetMsg.LoadMatch);
+            w.U32(MatchSeed);
+            Lobby.Write(w, ShouldScrubFor(p));
+            SendTo(p, w, true);
         }
 
         public void SendTo(NetPlayer player, NetWriter w, bool reliable) => SendTo(player, w.Data, w.Length, reliable);
@@ -448,10 +465,8 @@ namespace LR2.Net
             w.I32(p.id);
             w.F64(NetTime.Now);
             SendTo(p, w, true);
-            w = Begin(NetMsg.LobbyState);
-            Lobby.Write(w);
-            SendTo(p, w, true);
-            if (Lobby.inMatch && _matchStart != null) SendTo(p, _matchStart, _matchStart.Length, true);
+            SendLobbyStateTo(p);
+            if (Lobby.inMatch && _matchStart != null) SendLoadMatchTo(p);
             MarkLobby();
             PlayerJoined?.Invoke(p);
         }
@@ -506,6 +521,7 @@ namespace LR2.Net
             _links.Remove(peer);
             Lobby.players.Remove(link.player);
             EnsureAdmin();
+            StudyCheckAskingComplete();
             Debug.Log("[LR2] B320 net: " + link.player.name + " left (" + reason + ")");
             PlayerLeft?.Invoke(link.player);
             MarkLobby();
@@ -692,7 +708,7 @@ namespace LR2.Net
             var p = new NetPlayer
             {
                 id = NewId(), kind = NetPlayerKind.ServerBot, ready = true, team = team, difficulty = difficulty,
-                archetype = 1, subtype = 1
+                archetype = (byte)LR2.AI.BotArchetype.HumanLike, subtype = 0
             };
             p.name = "Bot " + p.id;
             Lobby.players.Add(p);
@@ -782,7 +798,8 @@ namespace LR2.Net
             w.U32(MatchSeed);
             Lobby.Write(w);
             _matchStart = w.ToArray();
-            SendAll(w, true);
+            foreach (var p in Lobby.players)
+                if (p.peer >= 0) SendLoadMatchTo(p);
             _lobbyDirty = false;
             LobbyChanged?.Invoke();
             BeginLoad();

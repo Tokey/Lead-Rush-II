@@ -28,7 +28,7 @@ namespace LR2.World
     public static class WallBreach
     {
         public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoBreach") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Breach"));
-        public static bool ShotHolesOn => Enabled && !LR2RunFlags.HasFlag("-lr2NoShotHoles") && LR2.Net.NetGame.Instance == null && !KillcamDirector.IsPlaying;
+        public static bool ShotHolesOn => Enabled && !LR2RunFlags.HasFlag("-lr2NoShotHoles") && LR2.Net.NetGame.Instance == null && !KillcamDirector.IsPlaying && !TelemetryMatchReplayer.IsPlaying;
         public static string Last { get; private set; } = "";
         public static int HolesOpened { get; internal set; }
 
@@ -880,6 +880,7 @@ namespace LR2.World
             _holes.Add(hole);
             Carve(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
             WallBreach.HolesOpened++;
+            GameEvents.RaiseWallDamaged(new WallDamagedEvent { kind = "WALL_HOLE", position = PlaneToWorld(centre.x, centre.y, 0f), size = hole.r, wallName = name });
             Opened(PlaneToWorld(centre.x, centre.y, 0f), hole.r, point, normal, dir, true);
         }
 

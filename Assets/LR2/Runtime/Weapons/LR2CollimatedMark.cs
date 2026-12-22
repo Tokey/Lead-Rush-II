@@ -16,14 +16,17 @@ namespace LR2.Weapons
     {
         /// <summary>The plane of a window and how its texture lies on it, in the space of the mesh.</summary>
         private struct Pane { public bool ok; public Vector3 at, normal, right, up; public Vector2 uv; }
+        private struct Request { public Renderer window; public Transform line; public Transform eye; }
 
+        private const int MaxTracked = 4;
         private static readonly int CenterId = Shader.PropertyToID("_CenterUV");
         private static readonly Dictionary<Mesh, Pane> Panes = new Dictionary<Mesh, Pane>();
         private static LR2CollimatedMark s_instance;
         private static MaterialPropertyBlock s_block;
 
-        private Renderer _window, _moved;
-        private Transform _line, _eye;
+        private readonly List<Request> _requests = new List<Request>(MaxTracked);
+        private readonly List<Renderer> _moved = new List<Renderer>(MaxTracked);
+        private readonly List<Renderer> _askedNow = new List<Renderer>(MaxTracked);
         private int _frame = -10;
 
         /// <summary>Degrees between the mark and the middle of the window in the last frame (checks).</summary>
@@ -35,6 +38,10 @@ namespace LR2.Weapons
             s_instance = null;
             Panes.Clear();
             Offset = Vector2.zero;
+            MarkWorld = Vector3.zero;
+            MarkFrame = -1;
+            MarkEye = Vector3.zero;
+            MarkLine = Vector3.zero;
         }
 
         /// <summary>Checks: where the mark was drawn in the world, and in which frame.</summary>
@@ -56,10 +63,21 @@ namespace LR2.Weapons
                 DontDestroyOnLoad(go);
                 s_instance = go.AddComponent<LR2CollimatedMark>();
             }
-            s_instance._window = window;
-            s_instance._line = line;
-            s_instance._eye = eye;
-            s_instance._frame = Time.frameCount;
+            if (s_instance._frame != Time.frameCount)
+            {
+                s_instance._requests.Clear();
+                s_instance._frame = Time.frameCount;
+            }
+            for (int i = 0; i < s_instance._requests.Count; i++)
+            {
+                if (s_instance._requests[i].window == window)
+                {
+                    s_instance._requests[i] = new Request { window = window, line = line, eye = eye };
+                    return true;
+                }
+            }
+            if (s_instance._requests.Count < MaxTracked)
+                s_instance._requests.Add(new Request { window = window, line = line, eye = eye });
             return true;
         }
 
@@ -99,30 +117,60 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
-            bool asked = Time.frameCount == _frame && _window != null && _line != null && _eye != null;
-            if (_moved != null && (!asked || _moved != _window)) Put(_moved, Own(_moved));
-            _moved = null;
-            if (!asked) { Offset = Vector2.zero; return; }
+            bool anyAsked = Time.frameCount == _frame && _requests.Count > 0;
+            _askedNow.Clear();
+            if (anyAsked)
+            {
+                for (int i = 0; i < _requests.Count; i++)
+                {
+                    var req = _requests[i];
+                    if (req.window != null && req.line != null && req.eye != null)
+                        _askedNow.Add(req.window);
+                }
+            }
+            for (int i = _moved.Count - 1; i >= 0; i--)
+            {
+                var r = _moved[i];
+                if (r == null) { _moved.RemoveAt(i); continue; }
+                if (!_askedNow.Contains(r))
+                {
+                    Put(r, Own(r));
+                    _moved.RemoveAt(i);
+                }
+            }
+            if (_askedNow.Count == 0) { Offset = Vector2.zero; return; }
 
-            var pane = PaneOf(_window);
-            Matrix4x4 toWindow = _window.transform.worldToLocalMatrix;
-            Vector3 from = toWindow.MultiplyPoint3x4(_eye.position), along = toWindow.MultiplyVector(_line.forward);
-            float down = Vector3.Dot(along, pane.normal);
-            if (Mathf.Abs(down) < 1e-12f) return;
-            float way = Vector3.Dot(pane.at - from, pane.normal) / down;
-            if (way <= 0f) return;                                  // the eye is in front of the window
-            Vector3 spot = from + along * way, on = spot - pane.at;
-            Vector2 uv = pane.uv + new Vector2(Vector3.Dot(on, pane.right), Vector3.Dot(on, pane.up));
-            if (!float.IsFinite(uv.x) || !float.IsFinite(uv.y)) return;
-            Put(_window, uv);
-            _moved = _window;
-            MarkWorld = _window.transform.TransformPoint(spot);
-            MarkFrame = Time.frameCount;
-            MarkEye = _eye.position;
-            MarkLine = _line.forward;
-            Vector3 middle = _window.bounds.center - _eye.position, mark = _window.transform.TransformPoint(spot) - _eye.position;
-            Vector3 a = _eye.InverseTransformDirection(middle.normalized), b = _eye.InverseTransformDirection(mark.normalized);
-            Offset = new Vector2(b.x - a.x, b.y - a.y) * Mathf.Rad2Deg;
+            bool recordedFirst = false;
+            for (int i = 0; i < _requests.Count; i++)
+            {
+                var req = _requests[i];
+                if (req.window == null || req.line == null || req.eye == null) continue;
+                var pane = PaneOf(req.window);
+                if (!pane.ok) continue;
+                Matrix4x4 toWindow = req.window.transform.worldToLocalMatrix;
+                Vector3 from = toWindow.MultiplyPoint3x4(req.eye.position), along = toWindow.MultiplyVector(req.line.forward);
+                float down = Vector3.Dot(along, pane.normal);
+                if (Mathf.Abs(down) < 1e-12f) continue;
+                float way = Vector3.Dot(pane.at - from, pane.normal) / down;
+                if (way <= 0f) continue;                                  // the eye is in front of the window
+                Vector3 spot = from + along * way, on = spot - pane.at;
+                Vector2 uv = pane.uv + new Vector2(Vector3.Dot(on, pane.right), Vector3.Dot(on, pane.up));
+                if (!float.IsFinite(uv.x) || !float.IsFinite(uv.y)) continue;
+                Put(req.window, uv);
+                if (!_moved.Contains(req.window)) _moved.Add(req.window);
+                if (!recordedFirst)
+                {
+                    recordedFirst = true;
+                    MarkWorld = req.window.transform.TransformPoint(spot);
+                    MarkFrame = Time.frameCount;
+                    MarkEye = req.eye.position;
+                    MarkLine = req.line.forward;
+                    Vector3 middle = req.window.bounds.center - req.eye.position, mark = MarkWorld - req.eye.position;
+                    Vector3 a = req.eye.InverseTransformDirection(middle.normalized), b = req.eye.InverseTransformDirection(mark.normalized);
+                    Offset = new Vector2(b.x - a.x, b.y - a.y) * Mathf.Rad2Deg;
+                }
+            }
+            if (!recordedFirst) Offset = Vector2.zero;
         }
 
         private static Vector2 Own(Renderer window)

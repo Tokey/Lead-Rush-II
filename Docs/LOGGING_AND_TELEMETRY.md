@@ -4,9 +4,9 @@ This page describes the telemetry layout and schemas written by the current logg
 
 ## Status and compatibility
 
-The current `ExperimentTelemetryRecorder` writes `schemaVersion: 5` (since Dec 7): 71 `Ticks` columns (schema 4's 68 plus `crosshair_ray_dist,wall_clear_left,wall_clear_right`), 31 `Summary` columns, an optional `Targets_*.csv` for Aim Lab and seeker drones, and `operatorName` in `Meta`. Schema 4 wrote 68 `Ticks` columns and 31 `Summary` columns. Archived sessions in `Data/Logs/` also include schema 2 and 3 logs. New output is categorized beneath `Data/Logs/Skirmish/`, `Data/Logs/Experiments/`, or `Data/Logs/AIvsAI/`; match metadata records the category and a `debugHudSettings` object. These facts are visible in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs), [`ExperimentPaths.cs`](../Assets/LR2/Runtime/Game/ExperimentPaths.cs), and [`ExperimentSession.cs`](../Assets/LR2/Runtime/Game/ExperimentSession.cs).
+The current `ExperimentTelemetryRecorder` writes `schemaVersion: 6` (since Dec 21): 91 `Ticks` columns (schema 5's 71 plus 20 gunplay, recoil-split, sight-offset, and overlay fields), 30 `Recoil` columns (schema 5's 20 plus 10 attribution and context fields), 31 `Summary` columns, an optional `Targets_*.csv` for Aim Lab and seeker drones, `operatorName`, `buildVersion`, `unityVersion`, `ticksFile`, `poseFile`, `graphics`, and `gunplayFlags` in `Meta`. Schema 5 wrote 71 `Ticks` columns and 20 `Recoil` columns; schema 4 wrote 68 `Ticks` columns and 31 `Summary` columns. Archived sessions in `Data/Logs/` also include schema 2, 3, 4, and 5 logs. New output is categorized beneath `Data/Logs/Skirmish/`, `Data/Logs/Experiments/`, or `Data/Logs/AIvsAI/`; match metadata records the category and a `debugHudSettings` object. These facts are visible in [`ExperimentTelemetryRecorder.cs`](../Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs), [`ExperimentPaths.cs`](../Assets/LR2/Runtime/Game/ExperimentPaths.cs), and [`ExperimentSession.cs`](../Assets/LR2/Runtime/Game/ExperimentSession.cs).
 
-The validator accepts schema 2 and 3 archives as well as schemas 4 and 5, applying each version's exact column counts and requiring `logCategory` and an object-valued `debugHudSettings` for schemas 4 and 5.
+The validator accepts schema 2 to 6 archives, applying each version's exact column counts and requiring `logCategory` and an object-valued `debugHudSettings` for schemas 4 to 6, plus `buildVersion`, `unityVersion`, `graphics`, and `gunplayFlags` for schema 6. Passing `--check-poses` also verifies LR2P magic bytes and header JSON on every `Pose_*.lr2p` file present.
 
 The live verification on `2026-12-02` followed `D157` (moving `LR2Settings` / `PlayerPrefs`, `tr.combatant.stats`, and `LLMCommander` snapshot reads onto the main thread before `Task.Run` in `ExperimentTelemetryRecorder`, plus saving `SkirmishSetup` before scene load in `MainMenuController.StartSkirmishMatch`). All three live match folders (`Skirmish`, `Experiments`, `AIvsAI`) were generated in Unity via `LR2VerificationAndMediaSuite` and verified with `python Tools/validate_telemetry_schema.py --all` (`PASS: 3 match folder(s) validated; schema version(s): 4`).
 
@@ -55,17 +55,29 @@ The Dec 11 changes apply from build `12.11.26.5` on (schema stays 5, the Replay 
 
 The Dec 12 changes apply from build `12.12.26.1` on (CSV schema stays 5). With telemetry on, every match also writes `Pose_<matchTag>.lr2p`: every soldier's full transform tree (~310 transforms: root, eye camera and FOV, every bone, gun and attachment, active bits) at 60 samples a second, lossless (float32 bits, integer delta, byte-plane shuffle, Deflate, CRC32 per 4 s chunk). It is named after the Ticks file actually written (`Ticks_X_2.csv` gives `Pose_X_2.lr2p`), and its header names that Ticks file. A 60 s, 4-soldier match was 18.2 MB in format v1 and 15.2 MB in v2 (8.6x smaller than the raw floats). Recording had no measurable frame cost. The switches are `LR2Settings.RecordPoses` (`v12.RecordPoses`, default on), `PoseHz` (`v12.PoseHz`, 60, 0 = every frame), `-lr2NoPoses`, `-lr2PoseHz N`. HLI benches pass `-lr2NoPoses`. Format, playback and checks are described in [`TURING_REPLAY_STUDIO.md`](Research/TURING_REPLAY_STUDIO.md#pose-log-replays-show-what-was-drawn-b212-build-1212261-on).
 
+The Dec 21 changes upgrade telemetry to `schemaVersion: 6` so new gunplay and HLI datasets can be collected without missing signals or cross-term contamination:
+
+- Pause guard in both `ExperimentTelemetryRecorder` and `PoseRecorder` skips sampling when `Time.timeScale <= 0` or `Time.deltaTime <= 0`, preventing duplicate timestamps during pauses.
+- Separated recoil, view kick, and flinch deltas in `SoldierController` (`LastPatternRecoilDelta`, `LastViewKickDelta`, `LastFlinchDelta`); `LastRecoilKickDelta` now excludes flinch while applying all three unchanged to the view.
+- Post-shot `Recoil_*.csv` windowing with once-per-frame `AccumulateFrameLook` (called before flushing in `OnShotFired`) and an RPM-bounded `recoilFlushWindow` (`0.13 s` semi, `clamp(60 / rpm * 1.15, 0.09, 0.13) s` automatic). Every shot including `shot_idx = 1` and trailing burst-end shots is captured without automatic downward recovery bleed, and `BeginSave()` flushes pending windows cleanly.
+- Voluntary `Flicks_*.csv` segmentation driven by `rawVelYaw` and `rawVelPitch` rather than post-recoil angular velocity.
+- Drawn-sight aim error (`sc.AimDirection`), active camera `fieldOfView` for `target_in_fov`, LOS cap raised from `85 m` to `260 m`, dead-actor zeroing for aim/cover/sight-offset probes, and explosion hits excluded from bullet hit/headshot accuracy counters.
+- New event types: `GRENADE_RECHARGE`, `AMMO_RESUPPLY`, `OPTIC_SWITCH`, `SUPPRESSOR_TOGGLE`, `FIRE_MODE_SWITCH`, `ORDER_CALLED`, `WALL_HOLE`, and `WALL_COLLAPSE` (`RELOAD_START` and `RELOAD_END` `extra` remain strictly numeric).
+- Single synchronized `matchTag` across `Ticks`, `Events`, `Flicks`, `Recoil`, `Summary`, `Meta`, `Targets`, `Pose`, and `LlmCalls`.
+- Rich `Meta_*.json` adds `buildVersion`, `unityVersion`, `ticksFile`, `poseFile`, `graphics`, and `gunplayFlags`, all captured on the main thread before `Task.Run`. `SessionInfo_*.csv` gains 17 additional `lr2.*` settings rows.
+- `PoseRecorder` filters transient FX children (`[LR2_*`, `Barrel Heat Glow`, `B329 rebar`, `HeldGrenadeVisual`, `Lens Glass`) and compares filtered transform lists before starting a new segment table, preventing B269 droplet hierarchy churn. `LR2PoseFormat` initializes its CRC table eagerly for thread safety across background chunk encodes.
+
 ## Match schemas
 
-| File | Schema 2 / 3 archives | Schema 4 | Schema 5 current writer (Dec 7+) |
-|---|---:|---:|---:|
-| `Ticks_*.csv` | Schema 2: 51 columns; schema 3: 61 columns | 68 columns; append `optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths` | 71 columns; append `crosshair_ray_dist,wall_clear_left,wall_clear_right` |
-| `Events_*.csv` | 19 columns | 19 columns | 19 columns; new event types `GRENADE_THROW`, `DRONE_SPAWN`, `SHIELD_BLOCK` (Dec 10), `GRENADE_EXPLODE`, `EXPLOSION` (Dec 11) |
-| `Flicks_*.csv` | 20 columns | 20 columns | 20 columns |
-| `Recoil_*.csv` | 20 columns | 20 columns | 20 columns |
-| `Targets_*.csv` | none | none | optional, 19 columns: drone/target id, type, alive, position, velocity, HP, radius, age |
-| `Summary_*.csv` | 26 columns | 31 columns; append `damage_dealt,damage_taken,reloads,llm_orders_received,log_category` | 31 columns |
-| `Meta_*.json` | Schema 2 or 3 | `schemaVersion: 4`, plus `logCategory` and `debugHudSettings` | `schemaVersion: 5`, plus `operatorName` and a `targetTicks` count |
+| File | Schema 2 / 3 archives | Schema 4 | Schema 5 (Dec 7+) | Schema 6 current writer (Dec 21+) |
+|---|---:|---:|---:|---:|
+| `Ticks_*.csv` | Schema 2: 51 cols; schema 3: 61 cols | 68 cols; append `optic,virtual_keymask,bot_planned_action,llm_mode,llm_last_rtt_s,kills,deaths` | 71 cols; append `crosshair_ray_dist,wall_clear_left,wall_clear_right` | 91 cols; append `recoil_pat_dx,recoil_pat_dy,view_kick_dx,view_kick_dy,flinch_dx,flinch_dy,body_view_pitch,body_view_yaw,sight_off_yaw_deg,sight_off_pitch_deg,ads_eased,is_point_aiming,spread_deg,fov_deg,mag_cap,is_suppressed,fire_mode,reload_kind,grenades_left,ui_overlay_mask` |
+| `Events_*.csv` | 19 cols | 19 cols | 19 cols; `GRENADE_THROW`, `DRONE_SPAWN`, `SHIELD_BLOCK`, `GRENADE_EXPLODE`, `EXPLOSION` | 19 cols; plus `GRENADE_RECHARGE`, `AMMO_RESUPPLY`, `OPTIC_SWITCH`, `SUPPRESSOR_TOGGLE`, `FIRE_MODE_SWITCH`, `ORDER_CALLED`, `WALL_HOLE`, `WALL_COLLAPSE` |
+| `Flicks_*.csv` | 20 cols | 20 cols | 20 cols | 20 cols (voluntary raw look velocity) |
+| `Recoil_*.csv` | 20 cols | 20 cols | 20 cols | 30 cols; append `match_time,dist_m,dt_since_prev_shot,is_suppressed,fire_mode,optic,recoil_pat_pitch,view_kick_pitch,flinch_pitch,sight_off_pitch_deg` |
+| `Targets_*.csv` | none | none | optional, 19 cols | optional, 19 cols |
+| `Summary_*.csv` | 26 cols | 31 cols | 31 cols | 31 cols |
+| `Meta_*.json` | Schema 2 or 3 | `schemaVersion: 4`, `logCategory`, `debugHudSettings` | `schemaVersion: 5`, `operatorName`, `targetTicks` | `schemaVersion: 6`, `buildVersion`, `unityVersion`, `ticksFile`, `poseFile`, `graphics`, `gunplayFlags` |
 
 The first 61 tick and 26 summary fields are documented in [`DATA_COLUMNS.md`](Research/DATA_COLUMNS.md), including the exact units and meaning of each base column. `Events`, `Flicks`, `Recoil`, and the session-level CSV headers are checked against the recorder's emitted headers by the validator.
 

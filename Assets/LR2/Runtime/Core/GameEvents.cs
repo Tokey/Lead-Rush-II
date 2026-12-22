@@ -109,6 +109,29 @@ namespace LR2.Core
         public bool isRangeTarget;
     }
 
+    public struct AmmoResupplyEvent
+    {
+        public Combatant actor;
+        public bool isGrenadeStation;
+        public int amount;
+        public Vector3 position;
+    }
+
+    public struct AttachmentChangedEvent
+    {
+        public Combatant actor;
+        public string kind;
+        public string value;
+    }
+
+    public struct WallDamagedEvent
+    {
+        public string kind;
+        public Vector3 position;
+        public float size;
+        public string wallName;
+    }
+
     /// <summary>
     /// Global, allocation-free event hub. Every system (UI, AI, scoring, audio) listens here so that gameplay
     /// code never needs direct references to presentation code. Cleared automatically when play mode starts.
@@ -125,6 +148,9 @@ namespace LR2.Core
         public static event Action<NearMissEvent> NearMiss;
         public static event Action<GrenadeThrownEvent> GrenadeThrown;
         public static event Action<DroneSpawnedEvent> DroneSpawned;
+        public static event Action<AmmoResupplyEvent> AmmoResupplied;
+        public static event Action<AttachmentChangedEvent> AttachmentChanged;
+        public static event Action<WallDamagedEvent> WallDamaged;
         public static event Action<Combatant> CombatantSpawned;
         public static event Action<Combatant> CombatantDespawned;
 
@@ -147,6 +173,9 @@ namespace LR2.Core
         public static void RaiseNearMiss(in NearMissEvent e) => NearMiss?.Invoke(e);
         public static void RaiseGrenadeThrown(in GrenadeThrownEvent e) => GrenadeThrown?.Invoke(e);
         public static void RaiseDroneSpawned(in DroneSpawnedEvent e) => DroneSpawned?.Invoke(e);
+        public static void RaiseAmmoResupplied(in AmmoResupplyEvent e) => AmmoResupplied?.Invoke(e);
+        public static void RaiseAttachmentChanged(in AttachmentChangedEvent e) => AttachmentChanged?.Invoke(e);
+        public static void RaiseWallDamaged(in WallDamagedEvent e) => WallDamaged?.Invoke(e);
         public static void RaiseSpawned(Combatant c) => CombatantSpawned?.Invoke(c);
         public static void RaiseDespawned(Combatant c) => CombatantDespawned?.Invoke(c);
 
@@ -168,6 +197,9 @@ namespace LR2.Core
             NearMiss = null;
             GrenadeThrown = null;
             DroneSpawned = null;
+            AmmoResupplied = null;
+            AttachmentChanged = null;
+            WallDamaged = null;
             CombatantSpawned = null;
             CombatantDespawned = null;
         }

@@ -31,7 +31,10 @@ namespace LR2.World
     public sealed class LR2ModularDumpster : MonoBehaviour
     {
         public const string PrefabPath = "LR2/LR2_DumpsterModular";
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoModularDumpster");
+        public static bool Enabled =>
+            !LR2RunFlags.HasFlag("-lr2NoModularDumpster")
+            && ((!LR2RunFlags.HasFlag("-lr2AimBench") && !LR2GraphicsCli.LegacyLighting)
+                || LR2RunFlags.HasFlag("-lr2ModularDumpster"));
 
         private LR2DumpsterPart[] _parts;
         private Collider _moveBlock;

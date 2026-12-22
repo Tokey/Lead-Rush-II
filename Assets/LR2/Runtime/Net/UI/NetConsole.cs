@@ -502,10 +502,13 @@ namespace LR2.Net
         // ---------------------------------------------------------------- the Turing test for two PCs
         private static readonly string[] OrderNames = { "PERSON FIRST, THEN IN TURN", "BOT FIRST, THEN IN TURN", "RANDOM, HALF OF EACH", "CUSTOM" };
         private static readonly float[] BreakSteps = { 0f, 3f, 5f, 8f, 10f, 15f, 20f, 30f, 60f };
+        private static readonly byte[] ProctorBotArchIds = { (byte)LR2.AI.BotArchetype.HumanFitted, (byte)LR2.AI.BotArchetype.HumanLike, (byte)LR2.AI.BotArchetype.DumbRobotic };
+        private static readonly string[] ProctorBotArchNames = { "TOKEY FIT", "HUMAN-LIKE", "DUMB" };
 
         private void DrawTuring(NetSession s, NetLobby L, bool host)
         {
             bool setup = host && !L.inMatch;
+            bool blindPlaytester = !host && L.turing && s.LocalPlayer != null && s.LocalPlayer.role == NetRoles.Playtester;
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(760f));
             GUILayout.Label("TURING TEST FOR TWO PCS", _h2);
@@ -519,21 +522,28 @@ namespace LR2.Net
             });
             Line("Rounds", L.rounds.ToString(CultureInfo.InvariantCulture), setup, d => { L.rounds = Mathf.Clamp(L.rounds + d, 1, 40); });
             Line("Round length", L.roundSeconds.ToString("0", CultureInfo.InvariantCulture) + " s", setup, d => { L.roundSeconds = Mathf.Clamp(L.roundSeconds + d * 15f, 15f, 1800f); });
-            Line("Order of rounds", OrderNames[Mathf.Clamp(L.order, 0, 3)], setup, d => { L.order = (byte)((L.order + d + 4) % 4); });
-            if (L.order == (byte)NetStudyOrder.Custom)
+            if (blindPlaytester)
             {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Custom order", _label, GUILayout.Width(230f));
-                if (setup)
-                {
-                    string text = GUILayout.TextField(L.orderText ?? "", 40, _field, GUILayout.Width(330f), GUILayout.Height(36f)).ToUpperInvariant();
-                    if (text != L.orderText) { L.orderText = text; s.MarkLobby(); }
-                }
-                else GUILayout.Label(L.orderText ?? "", _label);
-                GUILayout.EndHorizontal();
-                GUILayout.Label("P is a person round, B is a bot round. A text shorter than the number of rounds repeats.", _small);
+                GUILayout.Label("Round order and proctor bot settings are hidden for playtesters.", _small);
             }
-            else if (L.order == (byte)NetStudyOrder.Random) GUILayout.Label("The order is drawn when the test starts. Nobody sees it; the result file holds it.", _small);
+            else
+            {
+                Line("Order of rounds", OrderNames[Mathf.Clamp(L.order, 0, 3)], setup, d => { L.order = (byte)((L.order + d + 4) % 4); });
+                if (L.order == (byte)NetStudyOrder.Custom)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label("Custom order", _label, GUILayout.Width(230f));
+                    if (setup)
+                    {
+                        string text = GUILayout.TextField(L.orderText ?? "", 40, _field, GUILayout.Width(330f), GUILayout.Height(36f)).ToUpperInvariant();
+                        if (text != L.orderText) { L.orderText = text; s.MarkLobby(); }
+                    }
+                    else GUILayout.Label(L.orderText ?? "", _label);
+                    GUILayout.EndHorizontal();
+                    GUILayout.Label("P is a person round, B is a bot round. A text shorter than the number of rounds repeats.", _small);
+                }
+                else if (L.order == (byte)NetStudyOrder.Random) GUILayout.Label("The order is drawn when the test starts. Nobody sees it; the result file holds it.", _small);
+            }
             Line("Pause between rounds", L.manualNext ? "PROCTOR STARTS EACH" : L.breakSeconds.ToString("0", CultureInfo.InvariantCulture) + " s", host, d =>
             {
                 // the steps of the pause, and one step below the shortest: the proctor starts each round by hand
@@ -560,11 +570,21 @@ namespace LR2.Net
                 GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), p.id == s.LocalId ? _accentLabel : _label, GUILayout.Width(250f));
                 int d = Stepper(NetRoles.Names[Mathf.Clamp(p.role, 0, 2)], 150f, setup && L.turing);
                 if (d != 0) { p.role = (byte)((p.role + d + 3) % 3); s.MarkLobby(); }
-                if (p.role == NetRoles.Proctor && p.kind == NetPlayerKind.Human && host)
+                if (p.role == NetRoles.Proctor && p.kind == NetPlayerKind.Human && host && !blindPlaytester)
                 {
                     GUILayout.Label("bot", _dim, GUILayout.Width(40f));
                     int b = Stepper(BotLevels[Mathf.Clamp(p.difficulty, 0, 5)], 120f, host);
                     if (b != 0) { p.difficulty = (p.difficulty + b + 6) % 6; s.MarkLobby(); }
+                    int aIdx = Array.IndexOf(ProctorBotArchIds, p.archetype);
+                    if (aIdx < 0) aIdx = 0;
+                    int ad = Stepper(ProctorBotArchNames[aIdx], 130f, host);
+                    if (ad != 0)
+                    {
+                        int next = (aIdx + ad + ProctorBotArchIds.Length) % ProctorBotArchIds.Length;
+                        p.archetype = ProctorBotArchIds[next];
+                        p.subtype = p.archetype == (byte)LR2.AI.BotArchetype.HumanFitted ? (byte)LR2.AI.HumanBotSubtype.TokeyFit : (byte)0;
+                        s.MarkLobby();
+                    }
                 }
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
@@ -576,7 +596,7 @@ namespace LR2.Net
                 if (problem != null) GUILayout.Label(problem, _accentLabel);
                 if ((NetStudyPhase)L.phase != NetStudyPhase.Off) GUILayout.Label("The test is running: round " + L.round + " of " + L.rounds + ".", _accentLabel);
             }
-            if (host && !string.IsNullOrEmpty(s.StudySummary))
+            if (host && !blindPlaytester && !string.IsNullOrEmpty(s.StudySummary))
             {
                 GUILayout.Space(8f);
                 GUILayout.Label("ANSWERS", _h2);

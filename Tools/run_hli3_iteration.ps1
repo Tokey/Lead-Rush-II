@@ -38,6 +38,7 @@ param(
     [string]$Exe = 'H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_HLI_Bench\Lead Rush II.exe',
     [string]$ProfileJson = '',
     [string]$Note = '',
+    [switch]$GunplayV2,
     [switch]$SkipEval
 )
 
@@ -86,11 +87,14 @@ foreach ($map in $Maps) {
     $tel = Join-Path $telRoot ("Match{0:D2}" -f $i)
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     New-Item -ItemType Directory -Force -Path $tel | Out-Null
+    $gunplayFlags = if ($GunplayV2) {
+        ' -lr2RecoilV2 -lr2BodyMotion -lr2Organic -lr2BulletDrop -lr2ShotSeen -lr2Riser -lr2BareMuzzle -lr2Railing -lr2Shelters'
+    } else { '' }
     $args = "-screen-fullscreen 0 -screen-width $Width -screen-height $Height " +
         "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
         "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
         "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses -lr2Mute " +
-        "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical " +
+        "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical$gunplayFlags " +
         "-logFile `"$out\player.log`""
     $t0 = Get-Date
     $p = Start-Process -FilePath $Exe -ArgumentList $args -WorkingDirectory $buildDir -PassThru

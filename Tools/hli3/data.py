@@ -41,14 +41,22 @@ STATE_COLS = [
     "alive", "is_sprinting", "is_crouching", "is_proning", "is_aiming", "is_firing", "is_reloading", "has_visible_enemy",
     "has_los_360", "visible_enemy_count", "target_id", "target_in_fov", "is_grounded", "is_sliding", "is_flicking",
     "kills", "deaths", "ammo_mag", "weapon_code", "optic_code",
+    # Schema v6
+    "is_point_aiming", "mag_cap", "is_suppressed", "fire_mode", "reload_kind", "grenades_left", "ui_overlay_mask",
 ]
 MEAN_COLS = [
     "pos_x", "pos_y", "pos_z", "vel_x", "vel_y", "vel_z", "speed", "pitch", "move_x", "move_y", "raw_wasd_x", "raw_wasd_y",
     "aim_blend", "lean", "hp", "armor", "nearest_enemy_dist", "err_yaw_deg", "err_pitch_deg", "err_total_deg",
     "enemy_vel_lat", "near_cover_dist", "incoming_hit_rel_yaw", "incoming_hit_age_s", "crosshair_ray_dist",
     "wall_clear_left", "wall_clear_right",
+    # Schema v6
+    "body_view_pitch", "body_view_yaw", "sight_off_yaw_deg", "sight_off_pitch_deg", "ads_eased", "spread_deg", "fov_deg",
 ]
-SUM_COLS = ["raw_look_dx", "raw_look_dy", "recoil_dx", "recoil_dy"]
+SUM_COLS = [
+    "raw_look_dx", "raw_look_dy", "recoil_dx", "recoil_dy",
+    # Schema v6
+    "recoil_pat_dx", "recoil_pat_dy", "view_kick_dx", "view_kick_dy", "flinch_dx", "flinch_dy",
+]
 
 
 @dataclass

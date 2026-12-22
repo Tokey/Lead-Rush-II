@@ -164,9 +164,13 @@ namespace LR2.Characters
         public IReadOnlyList<LR2Item> Items => _items;
         public int ActiveSlot => _activeIndex;
         public float ScopeSensitivity => UserInput != null && _sensIndex >= 0 ? Mathf.Max(0.05f, UserInput.GetValue<float>(_sensIndex)) : 1f;
-        // B155 raw look / recoil split for zero-stutter experiment telemetry
+        // B155 raw look / recoil split for zero-stutter experiment telemetry (schema v6 splits pattern, view kick, and flinch)
         public Vector2 LastRawLookDelta { get; private set; }
         public Vector2 LastRecoilKickDelta { get; private set; }
+        public Vector2 LastPatternRecoilDelta { get; private set; }
+        public Vector2 LastViewKickDelta { get; private set; }
+        public Vector2 LastFlinchDelta { get; private set; }
+        public bool IsSprintOutBlocked => Time.time < _sprintOutUntil;
         public Vector2 LastMoveInput { get; private set; }
         public float LastLeanInput { get; private set; }
         public bool LastFireInput { get; private set; }
@@ -772,6 +776,9 @@ namespace LR2.Characters
             {
                 LastRawLookDelta = Vector2.zero;
                 LastRecoilKickDelta = Vector2.zero;
+                LastPatternRecoilDelta = Vector2.zero;
+                LastViewKickDelta = Vector2.zero;
+                LastFlinchDelta = Vector2.zero;
                 if (UserInput != null)
                 {
                     UserInput.SetValue(FPSANames.MouseDeltaInput, Vector4.zero);
@@ -793,6 +800,9 @@ namespace LR2.Characters
                 _yawAccum += dYaw;
                 transform.rotation = Quaternion.Euler(0f, _input.aimYaw, 0f);
                 _flinch = Vector2.zero; _kick = Vector2.zero; _kickApplied = Vector2.zero;
+                LastPatternRecoilDelta = Vector2.zero;
+                LastViewKickDelta = Vector2.zero;
+                LastFlinchDelta = Vector2.zero;
                 if (RecoilPattern != null) RecoilPattern.GetRecoilDelta(); // keep the pattern's own state moving
                 if (UserInput != null)
                 {
@@ -815,12 +825,12 @@ namespace LR2.Characters
             float rawYaw = deltaYaw, rawPitch = deltaPitch;
 
             // Kinemation recoil pattern (camera climb).
-            float recYaw = 0f, recPitch = 0f;
+            float patYaw = 0f, patPitch = 0f;
             if (RecoilPattern != null)
             {
                 Vector2 recoil = RecoilPattern.GetRecoilDelta();
-                recYaw += recoil.x;
-                recPitch += recoil.y;
+                patYaw = recoil.x;
+                patPitch = recoil.y;
             }
 
             // Flinch (aim punch) spring and per-shot view kick that recovers.
@@ -829,10 +839,14 @@ namespace LR2.Characters
             _kick = Vector2.Lerp(_kick, Vector2.zero, LR2Math.Damp(kickRecovery, dt));
             Vector2 kickDelta = kickTarget - _kickApplied;
             _kickApplied = kickTarget;
-            recYaw += kickDelta.x + _flinch.x * dt * flinchRecovery;
-            recPitch += kickDelta.y + _flinch.y * dt * flinchRecovery;
-            deltaYaw += recYaw;
-            deltaPitch += recPitch;
+            Vector2 flinchDelta = new Vector2(_flinch.x * dt * flinchRecovery, _flinch.y * dt * flinchRecovery);
+            LastPatternRecoilDelta = new Vector2(patYaw, patPitch);
+            LastViewKickDelta = kickDelta;
+            LastFlinchDelta = flinchDelta;
+            float recYaw = patYaw + kickDelta.x;
+            float recPitch = patPitch + kickDelta.y;
+            deltaYaw += recYaw + flinchDelta.x;
+            deltaPitch += recPitch + flinchDelta.y;
             LastRawLookDelta = new Vector2(rawYaw, rawPitch);
             LastRecoilKickDelta = new Vector2(recYaw, recPitch);
 

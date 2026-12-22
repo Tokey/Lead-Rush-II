@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using LR2.Audio;
 using LR2.Characters;
+using LR2.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -95,6 +96,13 @@ namespace LR2.Game
             float plates = soldier.Health != null ? soldier.Health.AddArmor(armor) : 0f;
             if (ammo <= 0 && plates <= 0f) return;
             _readyAt = Time.time + cooldown;
+            GameEvents.RaiseAmmoResupplied(new AmmoResupplyEvent
+            {
+                actor = soldier.GetComponent<Combat.Combatant>(),
+                isGrenadeStation = false,
+                amount = ammo,
+                position = transform.position
+            });
             var s = LR2CommonSounds.Instance;
             if (s != null)
             {
@@ -133,6 +141,13 @@ namespace LR2.Game
         private void MarkGrenadeRefill(SoldierController soldier, int added)
         {
             _readyAt = Time.time + cooldown;
+            GameEvents.RaiseAmmoResupplied(new AmmoResupplyEvent
+            {
+                actor = soldier.GetComponent<Combat.Combatant>(),
+                isGrenadeStation = true,
+                amount = added,
+                position = transform.position
+            });
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.PlayAt(s.ammoPickup, transform.position);
             var local = Combat.Combatant.FindLocalPlayer();

@@ -349,6 +349,7 @@ namespace LR2.World
                 tRoughen = s_cost.Elapsed.TotalMilliseconds;
             }
             Collapses++;
+            GameEvents.RaiseWallDamaged(new WallDamagedEvent { kind = "WALL_COLLAPSE", position = centre, size = area, wallName = name });
             int queued = _pendingFall.Count;
             // B329 hitch: the time of each stage of the fall (the wall's own rebuild after it is logged by the caller)
             LastCollapse = System.FormattableString.Invariant($"{name}: {total} cells in {live} pieces ({queued} queued) of {fragments} chunks, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, {(Time.realtimeSinceStartup - started) * 1000f:0.0} ms (group {tGroup:0.0}, spawn {tSpawn - tGroup:0.0}, dust and sound {tEffects - tSpawn:0.0}, roughen {tRoughen - tEffects:0.0}, stubs 0.0)");
