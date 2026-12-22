@@ -1,0 +1,11 @@
+<Project>
+  <!-- Build output goes to the temp folder, so the repository stays clean. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(TEMP)/lr2nettest_session/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(TEMP)/lr2nettest_session/bin/</BaseOutputPath>
+  </PropertyGroup>
+  <!-- The session speaks to the log of the match, which needs the engine: stand-ins for it. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)StubsLog.cs" />
+  </ItemGroup>
+</Project>

@@ -72,7 +72,9 @@ namespace LR2.Characters
         private AimedBone[] _aimedBones;
         private Palm _leftPalm, _rightPalm;
         private JumpViewDamper _jumpDamper;
-        private Transform _vNeck, _vHead;
+        private Transform _vNeck, _vHead, _vSpine;
+        private Vector3 _vSpineAt;              // the spine's own place in the visible hips
+        private int _hipsIndex = -1;
         private bool _headSought;
 
         public GameObject VisualRoot => visualRoot;
@@ -177,6 +179,21 @@ namespace LR2.Characters
                 vb.rotation = db.rotation * bindOffsets[i];
             }
 
+            // B354: the captured legs turn and shift the pelvis alone. The visible spine starts where it would without that, so chest,
+            // eye and hands stay together.
+            var legs = _soldier != null ? _soldier.Legs : null;
+            if (legs != null && legs.PelvisMoved)
+            {
+                if (_vSpine == null) { _vSpine = GetVisualBone(HumanBodyBones.Spine); _vSpineAt = _vSpine != null ? _vSpine.localPosition : Vector3.zero; _hipsIndex = IndexOf(HumanBodyBones.Hips); }
+                if (_vSpine != null && _vSpine.parent == visualHips && _hipsIndex >= 0 && _hipsIndex < bindOffsets.Length)
+                {
+                    Vector3 shift = _soldier.Body != null ? _soldier.Body.HipsShift : Vector3.zero;
+                    Vector3 local = Vector3.Scale(_vSpineAt, visualHips.lossyScale);
+                    _vSpine.position = legs.ClipHips + shift + legs.ClipHipsTurn * bindOffsets[_hipsIndex] * local;
+                }
+            }
+            else if (_vSpine != null) _vSpine.localPosition = _vSpineAt;
+
             // A ragdolled body only mirrors the live ragdoll bones; there is no gun to hold.
             bool dead = (_ragdoll != null && _ragdoll.IsActive) || (_soldier != null && _soldier.IsDead);
             if (dead) return;
@@ -241,6 +258,7 @@ namespace LR2.Characters
             // Feet go onto the robot's feet in world space (no foot sliding from the different leg lengths). The jump damper
             // moved the whole robot; the feet stay where the animation put them, so the legs take up the difference.
             Vector3 feetBack = _jumpDamper != null ? _jumpDamper.Shift : Vector3.zero;
+            if (legs != null) feetBack *= 1f - legs.Weight;          // these legs are placed in the world, after the damper
             if (body != null) feetBack += body.HipsShift;
             if (dLFoot != null && vLThigh != null && vLShin != null && vLFoot != null)
                 RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position - feetBack, dLFoot.rotation * lFootBindOffset, 1f);

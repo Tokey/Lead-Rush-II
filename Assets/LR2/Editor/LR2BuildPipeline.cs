@@ -230,6 +230,11 @@ namespace LR2.EditorTools
         {
             ConfigureBuildIdentity();
             LR2BootScene.Ensure();   // B319: the boot scene first
+            if (!File.Exists(LR2BootScene.Path))
+            {
+                Debug.LogError("[LR2] BUILD FAILED, no boot scene: saving the open scene was cancelled. Build again and choose Save or Don't Save.");
+                return false;
+            }
             var lost = LR2ScriptCheck.Lost();
             if (lost.Count > 0)
             {
@@ -271,7 +276,8 @@ namespace LR2.EditorTools
             LR2ShaderGuard.Begin();
             var report = BuildPipeline.BuildPlayer(opts);
             bool ok = report != null && report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
-            var empty = LR2ShaderGuard.Lost();
+            // only of a build that got to its end: one that stopped half way has counted passes before, but not yet after
+            var empty = ok ? LR2ShaderGuard.Lost() : new System.Collections.Generic.List<string>();
             if (empty.Count > 0)
             {
                 ok = false;   // B263: these would be magenta in the built game
@@ -280,6 +286,11 @@ namespace LR2.EditorTools
             Debug.Log($"[LR2] Windows Build result={report?.summary.result} size={report?.summary.totalSize} errors={report?.summary.totalErrors} -> {outExe}");
             if (ok)
             {
+                // B354: the licence of the motion capture data asks for the name of its maker wherever the data goes
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(outExe) ?? ".", "CREDITS.txt"),
+                    "LEAD RUSH II\r\n\r\nLeg motion made from The 100STYLE Dataset - Ian Mason, https://zenodo.org/records/8127870\r\n" +
+                    "Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/\r\nChanged: legs and pelvis only, scaled, 30 frames a second, packed.\r\n\r\n" +
+                    "Skies: Poly Haven, CC0. Fonts: Saira Stencil One and Barlow Condensed, SIL Open Font License 1.1.\r\n");
                 // B206: ship the fitted TOKEY FIT profile next to the exe (HumanBehaviorProfileLoader reads <exe dir>/Data/Profiles
                 // first). Without it a fresh build silently falls back to the compiled defaults, as the 12-10 2aiA session did.
                 string fit = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Data", "Profiles", "human_behavior_fit.json");

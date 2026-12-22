@@ -69,6 +69,9 @@ namespace LR2.Characters
         private float _seed;
         private int _lastStep;
         private bool _ready;
+        // B354: the beat of the camera follows the feet, and its size grows and fades instead of jumping
+        private float _bobSize, _bobSizeVel, _beatError;
+        private bool _stepped;
 
         private void Start()
         {
@@ -76,6 +79,7 @@ namespace LR2.Characters
             _health = _soldier != null ? _soldier.Health : null;
             if (_soldier == null) { enabled = false; return; }
             _soldier.Movement.Landed += OnLanded;
+            _soldier.Movement.Footstep += OnFootstep;
             if (_health != null) _health.Damaged += OnDamaged;
             _seed = Random.value * 50f;
             _lastYaw = _soldier.Yaw;
@@ -85,12 +89,32 @@ namespace LR2.Characters
 
         private void OnDestroy()
         {
-            if (_soldier != null && _soldier.Movement != null) _soldier.Movement.Landed -= OnLanded;
+            if (_soldier != null && _soldier.Movement != null)
+            {
+                _soldier.Movement.Landed -= OnLanded;
+                _soldier.Movement.Footstep -= OnFootstep;
+            }
             if (_health != null) _health.Damaged -= OnDamaged;
         }
 
         private void OnLanded(float speed) =>
             _impactVel -= Mathf.Clamp(speed, 0f, 14f) * (_soldier != null && (_soldier.IsLocalPlayer || _soldier.Body != null) ? playerLandingKick : landingKick) * 6f;
+
+        /// <summary>The view of a player (his own, or a soldier seen through the killcam).</summary>
+        private bool OnTheBeat => LR2Anim.CameraBeat && (_soldier.IsLocalPlayer || _soldier.Body != null);
+
+        /// <summary>
+        /// B354: the camera came down every 1.55 m while the feet came down every 1.12 to 1.48 m, so the picture, the sound and
+        /// the legs each had a beat of their own. The lowest point of the bob is at PI/2 + n*PI; the distance to the nearest one
+        /// is worked off after every footfall.
+        /// </summary>
+        private void OnFootstep(float speed)
+        {
+            if (!OnTheBeat) return;
+            float past = Mathf.Repeat(_phase - Mathf.PI * 0.5f, Mathf.PI);
+            _beatError = past < Mathf.PI * 0.5f ? -past : Mathf.PI - past;
+            _stepped = true;
+        }
 
         private void OnDamaged(DamageInfo info)
         {
@@ -104,6 +128,8 @@ namespace LR2.Characters
             _roll = _turnRoll = _accelTilt = 0f;
             _lastVel = Vector3.zero;
             _impact = _impactVel = _kick = _kickVel = _shake = 0f;
+            _bobSize = _bobSizeVel = _beatError = 0f;
+            _stepped = false;
             if (_soldier != null)
             {
                 _lastYaw = _soldier.Yaw;
@@ -143,6 +169,17 @@ namespace LR2.Characters
             // ---- stride bob: B50 cuts walk bob to ~1/3 for BF6/CoD tactility while keeping sprint energetic & ADS steady
             _phase += speed / Mathf.Max(0.5f, strideLength) * Mathf.PI * dt;
             float speed01 = Mathf.Clamp01(speed / 4f) * (sprinting ? sprintMultiplier : walkBobScale);
+            bool beat = OnTheBeat;
+            if (beat)
+            {
+                // the size went from 0.30 to 1.49 in the one frame a sprint began, and to nothing in the frame of a jump: 4 to 6 cm
+                float ease = !move.IsGrounded ? 0.08f : speed01 > _bobSize ? 0.12f : 0.18f;
+                _bobSize = Mathf.SmoothDamp(_bobSize, speed01, ref _bobSizeVel, ease, Mathf.Infinity, dt);
+                speed01 = _bobSize;
+                float fix = _beatError * (1f - Mathf.Exp(-dt / 0.10f));
+                _beatError -= fix;
+                _phase += fix;
+            }
             float s = Mathf.Sin(_phase);
             float c = Mathf.Cos(_phase * 2f);
             float down = (1f - c) * 0.5f;                         // 0 at mid-stride, 1 at each footfall
@@ -152,8 +189,9 @@ namespace LR2.Characters
             float bobY = s * bobYaw * speed01;
 
             int step = Mathf.FloorToInt(_phase / Mathf.PI);       // footfall
-            if (step != _lastStep && speed > 1f) _kickVel -= footfallKick * (sprinting ? 1.5f : 0.35f) * 10f;
+            if ((beat ? _stepped : step != _lastStep) && speed > 1f) _kickVel -= footfallKick * (sprinting ? 1.5f : 0.35f) * 10f;
             _lastStep = step;
+            _stepped = false;
 
             // ---- short rotational inertia (springs back fast)
             float yawVel = Mathf.DeltaAngle(_lastYaw, _soldier.Yaw) / Mathf.Max(dt, 0.002f);

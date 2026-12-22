@@ -342,6 +342,38 @@ _RAW = ("ticks", "events", "flicks", "recoil", "summary", "keys")
 _TIMES = ("match_time", "real_time_s")     # kept at full precision: joins and press times use them
 
 
+def aim_line_errors(ticks: pd.DataFrame, recoil: pd.DataFrame) -> int:
+    """The aim error against the line the next round leaves along, for everybody. From schema 6 on the person's round follows
+    the drawn sight, which moves against the view; the files measure err_* from the view, so his error would hold the sway of
+    the gun and a bot's would not. Changes both tables.
+
+    Schema 5 is NOT covered: his rounds already left along the sight then (a shot and its hit differ by a median of 0.44 deg
+    with sights up, 0.000 for every bot; a floor, only rounds that hit can be compared), but the sight offset was not logged.
+    So in schema 5 the player's aim error is from the view and cannot be converted; the bots have no offset, for them view
+    and aim line are one. Every number fitted to the schema 5 reference (E_err*) holds that difference."""
+    n = 0
+    if {"sight_off_yaw_deg", "sight_off_pitch_deg", "err_yaw_deg", "target_id"} <= set(ticks.columns):
+        oy = ticks["sight_off_yaw_deg"].fillna(0.0).to_numpy(np.float64)
+        op = ticks["sight_off_pitch_deg"].fillna(0.0).to_numpy(np.float64)
+        idx = np.flatnonzero((ticks["target_id"].to_numpy() != 0) & ((oy != 0) | (op != 0)))
+        if len(idx):
+            yaw, pitch = ticks["yaw"].to_numpy(np.float64)[idx], ticks["pitch"].to_numpy(np.float64)[idx]
+            ey, ep = ticks["err_yaw_deg"].to_numpy(np.float64)[idx], ticks["err_pitch_deg"].to_numpy(np.float64)[idx]
+            new = {"err_yaw_deg": TS._wrap180(ey + oy[idx]), "err_pitch_deg": ep - op[idx],
+                   "err_total_deg": TS._angle_between(yaw + oy[idx], pitch + op[idx], yaw - ey, pitch + ep)}
+            for c, v in new.items():
+                x = ticks[c].to_numpy(np.float64).copy()
+                x[idx] = v
+                ticks[c] = x
+            n = len(idx)
+    for c in ("yaw", "pitch"):      # Recoil has the same error against the round's own line in columns of its own
+        a, e = f"aim_err_{c}_deg", f"err_{c}_deg"
+        if a in recoil.columns and e in recoil.columns:
+            v = pd.to_numeric(recoil[a], errors="coerce")
+            recoil[e] = np.where(v.notna(), v, pd.to_numeric(recoil[e], errors="coerce"))
+    return n
+
+
 def load_raw(m: Match, force: bool = False) -> dict:
     """Ticks/events/flicks/recoil/summary/keys for one match (schema 7 meaning), cached as parquet.
     keys is empty when the match has no Keys file (bots only, or schema 6 and older)."""
@@ -356,10 +388,12 @@ def load_raw(m: Match, force: bool = False) -> dict:
     if keys is None:
         keys = pd.DataFrame(columns=TS.KEYS_HEADERS)
     cd.mkdir(parents=True, exist_ok=True)
+    if data["schema"] >= 6:
+        aim_line_errors(data["ticks"], data["recoil"])
     t = data["ticks"]
     drop = [c for c in ("session_id", "run_id", "match_index", "condition_tag", "display_name", "team", "llm_mode",
                         "is_human", "archetype", "difficulty") if c in t.columns]
-    t = t.drop(columns=drop)
+    t = t.drop(columns=drop).copy()
     codes = {}
     for c in ("weapon", "optic", "bot_goal", "bot_order", "bot_planned_action", "crosshair_zone"):
         if c in t.columns:

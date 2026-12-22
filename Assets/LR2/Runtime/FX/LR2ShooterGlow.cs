@@ -41,7 +41,7 @@ namespace LR2.FX
         private static LR2ShooterGlow s_instance;
 
         private Light _light;
-        private Transform _muzzle, _owner, _item;
+        private Transform _muzzle, _owner;
         private float _peak, _at;
         private readonly HashSet<Renderer> _dressed = new HashSet<Renderer>();
         private readonly List<Renderer> _found = new List<Renderer>(64);
@@ -63,7 +63,7 @@ namespace LR2.FX
             if (s_scale <= 0f) return;
             if (s_instance == null)
             {
-                var go = new GameObject("[LR2 Shooter Glow]") { hideFlags = HideFlags.DontSave };
+                var go = new GameObject("[LR2 Shooter Glow]");
                 DontDestroyOnLoad(go);
                 s_instance = go.AddComponent<LR2ShooterGlow>();
             }
@@ -89,7 +89,7 @@ namespace LR2.FX
         {
             if (owner.transform != _owner) { _owner = owner.transform; _dressed.Clear(); Dress(_owner); }
             // the gun every shot: a suppressor, sight or copy added since the last one gets the layer too (review 12-19)
-            if (item != null) { _item = item; Dress(item); }
+            if (item != null) Dress(item);
             float lux = LR2ParticleLightSync.SceneLux * Mathf.Lerp(Hip, Ads, Mathf.Clamp01(ads)) * share * s_scale * Random.Range(0.8f, 1f);
             _peak = Mathf.Min(lux * HandDistance * HandDistance, MaxCandela);
             _at = Time.time;
@@ -118,6 +118,7 @@ namespace LR2.FX
         /// on it would only be lit when that soldier is seen from their own eyes and fires).</summary>
         private void Dress(Transform root)
         {
+            if (_dressed.Count > 1024) _dressed.Clear();   // guns long gone fill it over a match; dressing one again does no harm
             root.GetComponentsInChildren(true, _found);
             foreach (var r in _found)
             {

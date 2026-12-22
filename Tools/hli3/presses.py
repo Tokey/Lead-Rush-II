@@ -1,11 +1,15 @@
 """Trigger presses: one row per press of the trigger that fired a round.
 
-Two sources. With Keys rows (schema 7, local human only) a press is the real Fire key going down and up, so holds and
-click gaps are exact device times. Without them it is a continuous run of is_firing in the ticks (~150 Hz): the trigger
-state is OR-ed over the frames between two samples, so a click shorter than one sample still shows, and holds are
-accurate to about one sample (7 ms).
-
-Used by features (f2: H_tap_*, J_tap_*) and by_range.py. A tap is a press held < TAP_S.
+Two sources, two uses:
+- press_table_frames: a continuous run of is_firing in the ticks (~150 Hz). The trigger state is OR-ed over the frames
+  between two samples, so a click shorter than one sample still shows, and holds are accurate to about one sample
+  (7 ms). Everybody has it. Whatever sets a person beside bots takes this one for both: the features (H_tap_*,
+  H_spray_*, J_tap_*) and by_range.py.
+- press_table_keys: the real Fire key going down and up (Keys rows, schema 7, local human only), with exact device
+  times. Bots have no keys, so these times would tell the two apart by the clock alone: only for questions about the
+  person (the keys_* columns, the last line of fire_study.py).
+A tap is a press held < TAP_S. In both tables gap = release -> this press within one life (NaN after a respawn) and
+next_gap = the gap of the following press.
 """
 from __future__ import annotations
 
@@ -17,19 +21,11 @@ COLS = ["t0", "hold", "shots", "dist", "ads", "gap", "next_gap"]
 PAUSE_S = 0.25   # real time ran this much past match time between two key rows: the match was paused in between
 
 
-def press_table(a: pd.DataFrame, shots: pd.DataFrame, keys: pd.DataFrame | None = None) -> pd.DataFrame:
-    """a: one actor's raw ticks (match_time, alive, is_firing, is_aiming), sorted by time.
-    shots: that actor's SHOT events (match_time, dist_m). keys: that actor's Keys rows, if recorded.
-    gap = release -> this press within one life (NaN after a respawn); next_gap = the gap of the following press.
-    attrs["source"] says which of the two sources was used ("keys" or "frames")."""
-    P = press_table_keys(a, shots, keys)
-    return press_table_frames(a, shots) if P is None else P
-
-
 def press_table_frames(a: pd.DataFrame, shots: pd.DataFrame) -> pd.DataFrame:
-    """Presses from the trigger state in the ticks."""
+    """Presses from the trigger state in the ticks. a: one actor's raw ticks (match_time, alive, is_firing, is_aiming),
+    sorted by time. shots: that actor's SHOT events (match_time, dist_m)."""
     if a is None or len(a) < 2 or "is_firing" not in a.columns:
-        return _done([], "frames")
+        return _done([])
     tt = a["match_time"].to_numpy(float)
     alive = a["alive"].to_numpy() == 1
     f = (a["is_firing"].to_numpy() == 1) & alive
@@ -47,11 +43,11 @@ def press_table_frames(a: pd.DataFrame, shots: pd.DataFrame) -> pd.DataFrame:
         prev_end, prev_life = t1, life[s]
         if n:
             rows.append((t0, t1 - t0, n, float(sd[k][0]), bool(ads[s]), gap))
-    return _done(rows, "frames")
+    return _done(rows)
 
 
 def press_table_keys(a: pd.DataFrame, shots: pd.DataFrame, keys: pd.DataFrame | None) -> pd.DataFrame | None:
-    """Presses from the Fire rows of the Keys file, or None when there are none (then use the frames)."""
+    """Presses from the Fire rows of the Keys file, or None when there are none."""
     if keys is None or not len(keys) or a is None or len(a) < 2 or "action" not in keys.columns:
         return None
     k = keys[keys["action"].astype(str) == "Fire"]
@@ -117,7 +113,7 @@ def press_table_keys(a: pd.DataFrame, shots: pd.DataFrame, keys: pd.DataFrame | 
         prev = (m1, r1, life[i1])
         if len(mine):
             rows.append((m0, hold, len(mine), float(sd[mine[0]]), bool(ads[i0]), gap))
-    return _done(rows, "keys")
+    return _done(rows)
 
 
 def _span(m0: float, r0: float, m1: float, r1: float) -> float:
@@ -132,8 +128,7 @@ def _shot_arrays(shots: pd.DataFrame):
     return shots["match_time"].to_numpy(float), shots["dist_m"].to_numpy(float)
 
 
-def _done(rows: list, source: str) -> pd.DataFrame:
+def _done(rows: list) -> pd.DataFrame:
     P = pd.DataFrame(rows, columns=COLS[:-1])
     P["next_gap"] = P["gap"].shift(-1)
-    P.attrs["source"] = source
     return P

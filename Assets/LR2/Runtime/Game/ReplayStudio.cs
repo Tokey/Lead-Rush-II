@@ -71,6 +71,8 @@ namespace LR2.Game
         public float seconds;
         public float startT = -1f;                // match time the clip starts at, fixed on first play so loops replay it
         public int weaponIndex = 1, scopeIndex = 1, participantCount = 5;
+        public int schema;                        // of the match log, and the build that wrote it
+        public string build = "";
     }
 
     /// <summary>One showcase: the recorded human and a recorded bot of the same match (more matches if it runs long).</summary>
@@ -102,6 +104,12 @@ namespace LR2.Game
         public float decideSeconds;
         public int loops;                          // times the showcase was replayed before the pick
         public string moment = "";
+        // what was shown: the two soldiers, every part as match|human|bot|start|seconds, and how it was replayed
+        public int humanId, botId;
+        public string parts = "";
+        public bool fromPoseLog;
+        public string recordingBuild = "";
+        public int recordingSchema;
     }
 
     /// <summary>
@@ -253,6 +261,7 @@ namespace LR2.Game
                 return false;
             }
             Reset();
+            LR2.World.TelemetryMatchReplayer.ForgetShownClips();
             Mode = ReplayStudioMode.SideBySide;
             Config = cfg;
             Pairs.AddRange(pairs);
@@ -266,6 +275,7 @@ namespace LR2.Game
         private class LogCandidate
         {
             public TuringLogMatchInfo info;
+            public int family;    // TuringTestRunner.RecordingFamily
             public int humanId;
             public readonly List<(int id, string name, string arch)> bots = new List<(int, string, string)>();
         }
@@ -274,9 +284,8 @@ namespace LR2.Game
             arch.IndexOf("Dumb", StringComparison.OrdinalIgnoreCase) >= 0 ? "Dumb"
             : arch.IndexOf("Llm", StringComparison.OrdinalIgnoreCase) >= 0 ? "LLM" : "HumanLike";
 
-        private static List<SideBySidePair> BuildPairs(SideBySideConfig cfg)
+        private static List<LogCandidate> Candidates(SideBySideConfig cfg, IEnumerable<TuringLogMatchInfo> logs)
         {
-            var logs = TuringTestRunner.ScanAvailableLogs(cfg.customLogsDir);
             var cands = new List<LogCandidate>();
             foreach (var info in logs)
             {
@@ -284,8 +293,51 @@ namespace LR2.Game
                 var c = ReadSummary(info, cfg);
                 if (c != null && c.humanId > 0 && c.bots.Count > 0) cands.Add(c);
             }
+            return cands;
+        }
+
+        private static List<SideBySidePair> BuildPairs(SideBySideConfig cfg)
+        {
+            var all = Candidates(cfg, TuringTestRunner.ScanAvailableLogs(cfg.customLogsDir));
             var pairs = new List<SideBySidePair>();
-            if (cands.Count == 0) return pairs;
+            // the new recordings first; older ones only when those do not fill the study (SetupNote says so on the settings page)
+            for (int family = 2; family >= 0 && pairs.Count < cfg.pairCount; family--)
+                AddPairs(cfg, all.FindAll(c => c.family == family), pairs);
+            Shuffle(pairs);
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                pairs[i].index = i;
+                pairs[i].moment = TuringMoments.ForIndex(cfg.moments, i);
+            }
+            return pairs;
+        }
+
+        /// <summary>What the settings page has to say about the recordings of the study: too few new ones, too few at all, or a person
+        /// with another gun than the bots. Else empty.</summary>
+        public static string SetupNote(SideBySideConfig cfg, IEnumerable<TuringLogMatchInfo> logs)
+        {
+            if (cfg == null || logs == null) return "";
+            var cands = Candidates(cfg, logs);
+            // without a limit the eight rounds of AddPairs take at least six from a match
+            int perMatch = cfg.maxPairsPerMatch > 0 ? cfg.maxPairsPerMatch : 6, left = cfg.pairCount;
+            var from = new int[3];
+            for (int family = 2; family >= 0; family--)
+            {
+                from[family] = Mathf.Min(left, perMatch * cands.FindAll(c => c.family == family).Count);
+                left -= from[family];
+            }
+            var notes = new List<string>();
+            int gun = cands.FindAll(c => c.info.GunGivesAway).Count;
+            if (gun > 0) notes.Add($"IN {gun} OF {cands.Count} MATCHES THE PERSON HAS ANOTHER GUN OR SIGHT THAN THE BOTS: THAT GIVES HIM AWAY.");
+            if (left > 0) notes.Add($"THE MATCHES HOLD ONLY {cfg.pairCount - left} OF {cfg.pairCount} SHOWCASES.");
+            if (from[1] + from[0] > 0)
+                notes.Add($"SHOWCASES FROM NEW RECORDINGS: {from[2]}, FROM OLDER ONES: {from[1]}" + (from[0] > 0 ? $", WITHOUT RECORDED POSES: {from[0]}" : "") + ".");
+            return string.Join(" ", notes);
+        }
+
+        private static void AddPairs(SideBySideConfig cfg, List<LogCandidate> cands, List<SideBySidePair> pairs)
+        {
+            if (cands.Count == 0) return;
             // Spread the pairs over the matches: walk a shuffled list of matches, a random bot from each, repeat if short.
             Shuffle(cands);
             var usedBot = new HashSet<string>();
@@ -304,9 +356,10 @@ namespace LR2.Game
                     perMatch[c.info.matchDir] = used + 1;
                     bool left = cfg.sides == SbsSides.HumanLeft || (cfg.sides == SbsSides.Random && UnityEngine.Random.value < 0.5f);
                     var pair = new SideBySidePair { index = pairs.Count, botArchetype = bot.arch, humanOnLeft = left, seconds = cfg.pairSeconds };
-                    float got = AddSegment(pair, c, bot, cfg.pairSeconds);
+                    bool goesOn = cfg.longClips == SbsLongClips.ContinueInNextMatch;
+                    float got = AddSegment(pair, c, bot, cfg.pairSeconds, goesOn);
                     // a long showcase carries on in other matches with a bot of the same kind (the human is the same player)
-                    if (cfg.longClips == SbsLongClips.ContinueInNextMatch)
+                    if (goesOn)
                     {
                         var pool = cands.FindAll(o => o != c && o.bots.Exists(b => ArchKey(b.arch) == ArchKey(bot.arch)));
                         Shuffle(pool);
@@ -315,26 +368,21 @@ namespace LR2.Game
                         {
                             var o = pool[pi++];
                             var ob = o.bots.FindAll(b => ArchKey(b.arch) == ArchKey(bot.arch));
-                            got += AddSegment(pair, o, ob[UnityEngine.Random.Range(0, ob.Count)], cfg.pairSeconds - got);
+                            got += AddSegment(pair, o, ob[UnityEngine.Random.Range(0, ob.Count)], cfg.pairSeconds - got, goesOn);
                         }
                     }
                     pair.seconds = got;
                     pairs.Add(pair);
                 }
             }
-            Shuffle(pairs);
-            for (int i = 0; i < pairs.Count; i++)
-            {
-                pairs[i].index = i;
-                pairs[i].moment = TuringMoments.ForIndex(cfg.moments, i);
-            }
-            return pairs;
         }
 
-        private static float AddSegment(SideBySidePair pair, LogCandidate c, (int id, string name, string arch) bot, float want)
+        private static float AddSegment(SideBySidePair pair, LogCandidate c, (int id, string name, string arch) bot, float want, bool goesOn)
         {
-            // a segment never asks for more than its match holds
-            float secs = Mathf.Min(want, Mathf.Max(15f, c.info.durationSeconds - 2f));
+            // a segment never asks for more than its match holds. A clip leaves out the time after a death, about half of a match;
+            // a showcase that goes on in the next match counts with that, one that stops with its match takes what there is.
+            float holds = goesOn ? c.info.durationSeconds * 0.55f : c.info.durationSeconds - 2f;
+            float secs = Mathf.Min(want, Mathf.Max(15f, holds));
             pair.segments.Add(new SideBySideSegment
             {
                 matchDir = c.info.matchDir,
@@ -352,7 +400,9 @@ namespace LR2.Game
                 seconds = secs,
                 weaponIndex = c.info.primaryWeaponIndex,
                 scopeIndex = c.info.opticIndex,
-                participantCount = c.info.participantCount
+                participantCount = c.info.participantCount,
+                schema = c.info.schema,
+                build = c.info.build
             });
             return secs;
         }
@@ -367,7 +417,7 @@ namespace LR2.Game
                 int cId = Array.IndexOf(h, "participant_id"), cName = Array.IndexOf(h, "display_name");
                 int cHum = Array.IndexOf(h, "is_human"), cArch = Array.IndexOf(h, "archetype");
                 if (cId < 0 || cHum < 0) return null;
-                var c = new LogCandidate { info = info };
+                var c = new LogCandidate { info = info, family = TuringTestRunner.RecordingFamily(info.schema, info.hasPose) };
                 for (int i = 1; i < lines.Length; i++)
                 {
                     var cols = lines[i].Split(',');
@@ -441,6 +491,13 @@ namespace LR2.Game
         {
             var p = CurrentPair;
             if (p == null) return true;
+            var parts = new List<string>();
+            foreach (var g in p.segments)
+                parts.Add(string.Join("|", TuringTestRunner.ShortMatchDir(g.matchDir), g.humanId.ToString(CultureInfo.InvariantCulture),
+                    g.botId.ToString(CultureInfo.InvariantCulture), g.startT < 0f ? "not shown" : g.startT.ToString("0.0", CultureInfo.InvariantCulture),
+                    g.seconds.ToString("0.0", CultureInfo.InvariantCulture)));
+            var first = p.segments.Count > 0 ? p.segments[0] : new SideBySideSegment();
+            var replay = LR2.World.TelemetryMatchReplayer.Instance;
             Results.Add(new SideBySideResult
             {
                 pairIndex = p.index,
@@ -455,7 +512,13 @@ namespace LR2.Game
                 watchedSeconds = WatchedBeforeSegment + watchedSeconds,
                 decideSeconds = decideSeconds,
                 loops = LoopPass,
-                moment = string.IsNullOrEmpty(ShownMoment) ? MomentLabel(p) : ShownMoment
+                moment = string.IsNullOrEmpty(ShownMoment) ? MomentLabel(p) : ShownMoment,
+                humanId = first.humanId,
+                botId = first.botId,
+                parts = string.Join(";", parts),
+                fromPoseLog = replay != null && replay.UsingPoseLog,
+                recordingBuild = first.build,
+                recordingSchema = first.schema
             });
             PairIndex++;
             SegmentIndex = 0;
@@ -489,7 +552,8 @@ namespace LR2.Game
                 string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
                 string path = Path.Combine(dir, $"SideBySide_{stamp}.csv");
                 var sb = new StringBuilder();
-                sb.AppendLine("pair,match,bot_archetype,human_side,picked_side,answered,correct,confidence,clip_start_s,watched_s,decide_s,pair_seconds,segments,loops,moment");
+                sb.AppendLine("pair,match,bot_archetype,human_side,picked_side,answered,correct,confidence,clip_start_s,watched_s,decide_s,pair_seconds,segments,loops,moment," +
+                              "human_id,bot_id,parts,from_pose_log,rec_build,rec_schema,test_build");
                 foreach (var r in Results)
                 {
                     var p = r.pairIndex < Pairs.Count ? Pairs[r.pairIndex] : null;
@@ -500,7 +564,9 @@ namespace LR2.Game
                         r.decideSeconds.ToString("0.0", CultureInfo.InvariantCulture),
                         (p != null ? p.seconds : 0f).ToString("0", CultureInfo.InvariantCulture),
                         (p != null ? p.segments.Count : 0).ToString(CultureInfo.InvariantCulture),
-                        r.loops.ToString(CultureInfo.InvariantCulture), r.moment));
+                        r.loops.ToString(CultureInfo.InvariantCulture), r.moment,
+                        r.humanId.ToString(CultureInfo.InvariantCulture), r.botId.ToString(CultureInfo.InvariantCulture), "\"" + r.parts + "\"",
+                        r.fromPoseLog ? "1" : "0", r.recordingBuild, r.recordingSchema.ToString(CultureInfo.InvariantCulture), TuringTestRunner.RunningBuild));
                 }
                 File.WriteAllText(path, sb.ToString());
                 File.WriteAllText(Path.ChangeExtension(path, ".config.json"), JsonUtility.ToJson(Config, true));
@@ -516,6 +582,7 @@ namespace LR2.Game
         {
             if (Mode == ReplayStudioMode.SideBySide && !RevealReady && Results.Count > 0) Export();
             Reset();
+            PlayerPicks.GiveBack();
             LLMCommanderConfig.ExperimentModeOverride = null;   // review r1: normal matches must get their LLM mode back
             SkirmishSetup.PlayerSpectates = false;
             SkirmishSetup.Active = false;
@@ -582,6 +649,7 @@ namespace LR2.Game
             try { template = _templateResolver != null ? _templateResolver(spec.mode) : null; } catch { }
             if (template == null && MatchManager.Instance != null) template = MatchManager.Instance.Settings;
 
+            PlayerPicks.PutAside();
             LR2Session.SelectedMapIndex = spec.mapIndex;
             LR2Session.SelectedPrimaryWeapon = spec.weaponIndex;
             LR2Session.SelectedPrimaryScope = spec.scopeIndex;

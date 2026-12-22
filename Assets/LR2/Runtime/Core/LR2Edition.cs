@@ -9,8 +9,8 @@ namespace LR2.Core
     /// <item>no LLM bots: the Groq client is a stub (no network code, no address), the LLM commander never starts, saved or
     /// networked LLM bots become ordinary human-like bots, and the LLM rows and choices are hidden;</item>
     /// <item>no research: the EXPERIMENTS tab, the solo TURING TEST, the two-PC Turing test (lobby tab, study panel, study
-    /// flags), the bench, QA, robot and replay-check runs are gone from menus and command line, and the build does not
-    /// carry the Turing study recordings;</item>
+    /// flags), the bench, robot, replay-check, pose-check and picture runs are gone from menus and command line (the QA bot
+    /// stays, it checks the public build), and the build does not carry the Turing study recordings;</item>
     /// <item>the logs stay: Player.log, the [LR2] lines, match logs, latency, hitch, performance and network logs.</item>
     /// </list>
     /// </summary>

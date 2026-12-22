@@ -164,7 +164,8 @@ namespace LR2.Net
         /// <summary>Scales the copies (attribute scaling: larger hit boxes for a shooter with more lag).</summary>
         public void Scale(float factor)
         {
-            for (int i = 0; i < _proxy.Length; i++) _proxy[i].localScale = _baseScale[i] * factor;
+            for (int i = 0; i < _proxy.Length; i++)
+                if (_proxy[i] != null) _proxy[i].localScale = _baseScale[i] * factor;
         }
 
         public bool IsPosed => _posed;
@@ -230,8 +231,9 @@ namespace LR2.Net
                 Vector3 centre = root + Vector3.up * 0.9f;
                 float along = Mathf.Clamp(Vector3.Dot(centre - origin, direction), 0f, range);
                 if ((origin + direction * along - centre).sqrMagnitude > 3.0f * 3.0f) continue;
+                if (!body.Pose(time)) continue;
+                _posed.Add(body); // first: End puts the size back for those in the list only
                 if (Mathf.Abs(boxScale - 1f) > 0.001f) body.Scale(boxScale);
-                if (body.Pose(time)) _posed.Add(body);
             }
             LastPosed = _posed.Count;
             Physics.SyncTransforms();

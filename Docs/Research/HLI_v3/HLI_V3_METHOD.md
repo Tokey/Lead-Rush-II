@@ -21,6 +21,8 @@ Gunplay changed between sessions, so the gunplay domains (E tracking, G recoil, 
 
 **Frame-rate fairness.** Human sessions log 142-165 samples/s, the old editor benches about 42/s and player benches 70-147/s. Every log is resampled to one 40 Hz grid before any measure is taken (bin means for positions and errors, unwrapped yaw, summed look/recoil deltas, held states). The first 0.5 s after a respawn and the last 0.1 s before a death are masked. The X domain (the game's own flick detector) is used only when a log was recorded at 100 Hz or more.
 
+**Presses since f5 (12-22).** Tap and hold times come from the trigger state in the Ticks for person and bots alike. The exact times of keyboard and mouse are kept beside them as `keys_*` columns and score nothing.
+
 **Segments.** A human match is cut into round(T/120 s) equal parts; a bench bot gives one 120 s segment per map. Segments with under 20 s alive are skipped.
 
 ## The equation
@@ -1292,7 +1294,7 @@ v3i34 is v3i33 with the close-range tremor knobs back at their defaults, far tre
 - The verifier rejected it for two reasons.
   - Its own recount of that cell gives a geometric ratio of 0.38 for v3i34 and v3i32, with 17-21 % of runs above 0.8. The player's ratio there is 0.30, with 15-16 % of runs above 0.8. The cell is not abnormal for the current profile.
   - The stretch test also halves the player's ratio, so it would push the bot below the player's band.
-- The high `E_tremor` gates in v3i34 are thus mostly sampling: a mean of 5-6 heavy-tailed run ratios. The player's data shows the same tail. No profile change was made. A code fix (a flick trigger scaled with target speed, or velocity feed-forward) is noted for later.
+- (Corrected 12-22: this did not hold over 726 segments, see [HLI v3.1](#hli-v31-12-22).) The high `E_tremor` gates in v3i34 are thus mostly sampling: a mean of 5-6 heavy-tailed run ratios. The player's data shows the same tail. No profile change was made. A code fix (a flick trigger scaled with target speed, or velocity feed-forward) is noted for later.
 
 **Baseline.** v3i35 ran the shipped v3i27 profile unchanged on bench build `12.12.26.8`, with every new knob at its default, and scored 82.65 (segments 95.3, p10 92.5, AUC 0.834).
 
@@ -1520,6 +1522,72 @@ The official formula is unchanged; the column without the gate is a diagnostic. 
 **Decision.** Candidate P is the shipped profile (`Data/Profiles/human_behavior_fit.json`; the v3i27 profile is kept as `human_behavior_fit_v3i27.json`). P adds the two habits the user asked for and the flick fix, its total equals the baseline within noise, and its mean without the gate and its detector AUC are the best of the three. The other knobs of N (aim hold and pause after loss of sight, sprint block, shorter hold after a kill, close-range re-aim, far tremor) match single habits but do not improve any total, so they stay off.
 
 **Independent evaluation of the method.** `Logs/hli_reeval/fable_max_evaluation.md` (evaluator `claude-fable-5-2`) concludes that HLI v3 measures the similarity of pooled statistics to one player and has not been shown to measure the judgement of an observer. The rating correlation of 0.758 over 37 matches falls to 0.285 without the 12 DumbRobotic matches, and no fitted bot has been rated. A single bench has a standard deviation of about 3.8, so the two-run rule cannot show gains under about 9 points. Its advice, in order of value: a blind rating study of the fitted bot, four pooled benches per arm with an alternating baseline, the gate out of the headline score, a held-out human session, and a per-event profile in place of one number. These changes to the method are open.
+
+## HLI v3.1 (12-22)
+
+Written by `claude-sonnet-5-6` after the full evaluation of 12-22 (actions S1 to S7). Code: [`Tools/hli3/v31.py`](../../../Tools/hli3/v31.py). HLI v3 above is unchanged and is computed and reported under its own name. All old benches with both numbers: [V31_SCORES.md](V31_SCORES.md). The two scores use different rulers: do not compare a number of one with a number of the other. One run decides nothing; a profile is replaced only after 8 benches per arm run in turns. v3.1 is not a share of being human: bad old bots read about 50 to 60 on it.
+
+Which tool writes what:
+
+| Written file | Tool | Needs a bench |
+|---|---|---|
+| [FEATURES.md](FEATURES.md) | `py -3 -m hli3.report` from `Tools/` | no, it reads the newest calibration |
+| [hli-v3-terms.html](hli-v3-terms.html) (HLI v3 only) | `Tools/hli3/explain_page.py`, also run by every bench | no, but a record of an older feature version is scored again |
+| [V31_SCORES.md](V31_SCORES.md) | `py -3 Tools/hli3/v31.py rescore` | scores every bench on the disk again; a new bench is not added by itself |
+| [ITERATIONS.md](ITERATIONS.md), `iterations/*.json` | `Tools/hli3_eval.py bench` | yes |
+| [README.md](README.md), the HLI block of the top `README.md` | `py -3 Tools/hli3/readme_update.py` (reads `v3i*` records only) | no |
+| `Lead_Rush_II_Explained.html` | `py -3 Tools/build_hub.py` (reads `v3i*` records only) | no |
+
+Calibration `bd8d4ed18c_f5x1`.
+
+### What differs, and why each choice was made
+
+| Choice | Value | Reason |
+|---|---|---|
+| Gate | not in the headline | It made 98.9 % of the run to run variance of the segment part (8 runs of one profile) and it tripped on the player's own fitted coefficients. |
+| Bounded gate (report only) | each measure at most 1 tolerance of excess, floor 0.8, fitted coefficients left out | So that one outlier cannot decide it. The cap and the floor are judgement, not fitted. They change no score. |
+| Fitted coefficients | `A_psd_slope`, `D_ms_slope`, `D_ms_icpt`, `D_dur_slope`, `D_fitts_a`, `D_fitts_b` | Slopes and intercepts, not measured quantities. Intercept and slope of one line move together, so one bad fit counted twice. They still count in the similarity part. |
+| Trips per 100 segments | beyond 3 tolerances, per biomechanics measure | The `E_tremor` tail is a real difference that the headline no longer holds. |
+| Segment length | 120 s; a last part under 110 s is dropped | A bench map is one 120 s segment. Before, human matches were cut into 100 or 150 s parts by a rounding accident. The player now has 70 segments instead of 80. |
+| Frozen player set | the 37 matches of 2aiA, nda4, 3hjH and Rq4f | A later recording must not lower every bot score through the detector. Adding one is a new version. |
+| Gunplay reference | the 23 segments of 2aiA and nda4 with the MK18 in the hands for 90 % of the time or more | The bots carry the MK18 only. |
+| Detector windows | 20 bot and 100 player windows per map, 10 draws | The AUC grows with the number of windows. A bench has 25 to 27 TOKEY FIT windows on each map, so 20 fits it; the player has 159 to 180. |
+| One candidate match per map in each draw | yes | So that 8 benches pooled look to the classifier like one bench. |
+| Detector control | one sitting of the player against the other sittings, built like the test, 30 draws; the mean of the three | The old control mixed sittings in both halves and so measured only noise. Values: 2aiA 0.49, nda4 0.55, 3hjH with Rq4f 0.67, mean 0.572. Three sittings make this poorly known, and 3hjH also had the old gunplay. |
+| Detector factor | C = (1 - AUC) / (1 - 0.572), clipped to 0 and 1, no floor, no added SD | The floor of 0.02 gave all old bot kinds one value. The SD was an allowance for the noise of the old control. The weight 0.15 is unchanged. |
+| Trigger release `H_release50` | median time the trigger stays down after the magazine runs out; at least 2 run-outs in a segment | The player lets go after about 0.39 s, the bot in the same frame. Part of the player's value may be a game rule; the schema 7 Keys file will decide. |
+| Strafe `B_strafe_norest` | share of left/right changes within 0.5 s with no frame at rest; at least 4 changes | Player 0.066, bot 0.66. The logged axis cannot tell a gap between the keys from an overlap. |
+| Still hand `A_hand_still` | share of 50 ms windows with no look input, nobody in view, not firing; at least 100 windows | Player 0.27, bot 0.15. The bot's motion is first put on a mouse grid of 0.042 deg per count, the smallest step in the player's logs, with the rest carried on. |
+| Category of the three | style (kappa 0.55, weight 1.0) | They are habits, not limits of the body. |
+
+The look sign flips of the evaluation are not a measure yet: they depend on the true count grid of the mouse, which needs the schema 7 Mouse file.
+
+### What it reads
+
+| | HLI v3 | HLI v3.1 |
+|---|---|---|
+| Shipped profile, mean of 8 runs | 81.00 | 86.71 |
+| Standard deviation between those runs | 4.55 | 1.37 |
+| Profiles of v3i16 to v3i26 against those 8 runs | 76.1 and 81.0 | 82.1 and 86.7 (Mann-Whitney p 0.002) |
+
+- The player, each match against the others (70 segments): mean 96.99, lowest 84.64, none under 80. With the v3 gate the lowest segment would be 36.0.
+- The player, one whole sitting held out of reference, tolerances, control and detector: 2aiA 97.9, nda4 97.3, 3hjH with Rq4f 90.6. The last one reads C 0.66: its control has only the two new-gunplay sittings, which read 0.39 and 0.47 against each other, so the floor of 0.5 is used.
+- The same 8 runs pooled 1, 2, 4 and 8 at a time give C 0.489, 0.465, 0.471 and 0.475. The spread is 0.024, a little over the 0.02 that was asked for. A single bench still reads C between 0.43 and 0.56.
+- `E_tremor` trips: bot 8.3 per 100 segments on the 8 shipped runs and 13.5 on the 726 segments of v3i16 to v3i76, the player 2.9 (2 of 70). The evaluation read 16 against 1 on the v3 reference.
+- The level (86.7) is 1.1 under the 87.8 the evaluation expected from the two repairs. One part of the reason is measured: a control cut to bench size reads 0.57, not the 0.69 of whole sittings. The other changes of v3.1 also move the level and were not separated.
+- At the bottom of the scale v3.1 reads far higher than v3: the old editor benches get 48 to 63 where v3 gave 2 to 48. Without gate and floor the similarity part of a bad bot is still near 85. Do not read a v3.1 of 55 as half human.
+- The editor benches iter1 to iter7 have matches of 60 to 90 s, shorter than a segment, so they have no v3.1.
+- Not done: a second player, any rating of a TOKEY FIT bot, a schema 7 match of the player (none is on disk), and so the aim error of the player against the aim line.
+
+### Aim error
+
+One definition is wanted for both sides: the angle from the line the next round leaves along. Schema 6 and later have it (`data.aim_line_errors`). Schema 5 does not log the sight offset, although rounds already left along the sight (median 0.44 deg between a shot and its hit with sights up, 0.000 for bots). The frozen reference is all schema 5, so the player's `E_err*` values are still from the view and cannot be repaired. The size of the effect on a score has not been measured.
+
+### Corrections to earlier statements in this file
+
+- **87.39 (v3i27) is a noise maximum.** It was the run the profile was chosen on. The seven later runs average 80.1.
+- **The `E_tremor` trips are not mostly sampling** (contrary to the section of v3i35). On the v3 reference 16.1 % of 726 bot segments trip against 1 of 80 player segments (on v3.1: 13.5 % against 2 of 70), at every frame rate. The bot's median tremor is right and its spread between segments is 2.5 times the player's, in both directions. A small sampling part exists. The cause is open.
+- **90 is a target of the formula**, not a measured point where a person cannot tell.
 
 ## How much play does a playstyle profile need?
 

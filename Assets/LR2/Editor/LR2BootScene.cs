@@ -21,6 +21,12 @@ namespace LR2.EditorTools
         {
             if (!File.Exists(Path))
             {
+                // the new scene takes the place of the open one, so changes in it are offered for saving first
+                if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                {
+                    Debug.LogWarning("[LR2] B319 boot scene not made (cancelled)");
+                    return;
+                }
                 var prev = EditorSceneManager.GetActiveScene().path;
                 var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var cam = new GameObject("Boot Camera").AddComponent<Camera>();

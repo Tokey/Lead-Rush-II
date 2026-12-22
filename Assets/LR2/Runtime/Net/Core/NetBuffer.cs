@@ -55,7 +55,7 @@ namespace LR2.Net
             Length += count;
         }
 
-        /// <summary>Time in seconds as 0.1 ms steps (about 59 hours in 32 bits).</summary>
+        /// <summary>Time in seconds as 0.1 ms steps (about 119 hours in 32 bits).</summary>
         public void Time(double seconds) => U32((uint)Math.Max(0.0, Math.Round(seconds * 10000.0)));
         /// <summary>An angle in degrees, any range, in 16 bits (0.0055 degree steps).</summary>
         public void Angle(float degrees)

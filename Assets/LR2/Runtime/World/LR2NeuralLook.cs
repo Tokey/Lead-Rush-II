@@ -42,8 +42,7 @@ namespace LR2.World
             && (!LR2RunFlags.HasFlag("-lr2AimBench") || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2NeuralLook"));
 
         private static readonly int IdSource = Shader.PropertyToID("_LR2NlSource"), IdMask = Shader.PropertyToID("_LR2NlMask"),
-            IdLut = Shader.PropertyToID("_LR2NlLut"), IdSubject = Shader.PropertyToID("_LR2NlSubject"),
-            IdRect = Shader.PropertyToID("_LR2NlRect"), IdGrade = Shader.PropertyToID("_LR2NlGrade"),
+            IdLut = Shader.PropertyToID("_LR2NlLut"), IdSubject = Shader.PropertyToID("_LR2NlSubject"), IdGrade = Shader.PropertyToID("_LR2NlGrade"),
             IdSharpen = Shader.PropertyToID("_LR2NlSharpen");
         private static float s_sharpenPin = float.NaN, s_sharpen, s_sharpenAt = -1f;
 
@@ -114,7 +113,9 @@ namespace LR2.World
         // After post-processing an upscaler (DLSS) has already made the colour buffer full display size while RTHandle scaling
         // still follows the render size, so an RTHandle copy and the default viewport covered only the render-size corner:
         // the picture came out squeezed into the bottom-left 70% with black around it (12-19 v4). This pass keeps a plain
-        // texture of the colour buffer's own size, copies 1:1 and draws over the camera's whole pixel rect.
+        // texture of the colour buffer's own size, copies 1:1 and draws over the camera's whole picture. That picture starts at the
+        // corner (0, 0) of the buffer for every camera: HDRP puts it into the camera's part of the screen in its last blit. Drawn at
+        // the camera's place on the screen, the right half of a split screen got none of this.
         private sealed class AfterPass : CustomPass
         {
             public RenderTexture copy;
@@ -260,15 +261,13 @@ namespace LR2.World
             cmd.SetGlobalTexture(IdSource, copy);
             bool haveMask = _mask != null && _maskFrame == Time.frameCount;
             cmd.SetGlobalTexture(IdMask, haveMask ? (RenderTargetIdentifier)_mask : TextureXR.GetBlackTexture());
-            var rect = ctx.hdCamera.camera.pixelRect;
-            cmd.SetGlobalVector(IdSubject, new Vector4(haveMask ? SubjectDarken * _subject : 0f, 0f,
-                _maskScale.x / Mathf.Max(1f, rect.width), _maskScale.y / Mathf.Max(1f, rect.height)));
-            cmd.SetGlobalVector(IdRect, new Vector4(rect.xMin, rect.yMin, rect.width, rect.height));
-            cmd.SetGlobalTexture(IdLut, _lut != null ? (Texture)_lut : Texture2D.blackTexture);
+            int w = Mathf.Max(1, ctx.hdCamera.camera.pixelWidth), h = Mathf.Max(1, ctx.hdCamera.camera.pixelHeight);
+            cmd.SetGlobalVector(IdSubject, new Vector4(haveMask ? SubjectDarken * _subject : 0f, 0f, _maskScale.x / w, _maskScale.y / h));
+            cmd.SetGlobalTexture(IdLut, _lut != null ? _lut : CoreUtils.blackVolumeTexture);
             cmd.SetGlobalVector(IdGrade, new Vector4(_lut != null ? _grade : 0f, Mathf.Max(2, _lutSize), _test ? 1f : 0f, 0f));
-            cmd.SetGlobalVector(IdSharpen, new Vector4(sharp, 0f, src.width - 1, src.height - 1));
+            cmd.SetGlobalVector(IdSharpen, new Vector4(sharp, 0f, Mathf.Min(src.width, w) - 1, Mathf.Min(src.height, h) - 1));
             CoreUtils.SetRenderTarget(cmd, ctx.cameraColorBuffer, ClearFlag.None);
-            cmd.SetViewport(ctx.hdCamera.camera.pixelRect);
+            cmd.SetViewport(new Rect(0f, 0f, w, h));
             cmd.DrawProcedural(Matrix4x4.identity, _material, 0, MeshTopology.Triangles, 3);
         }
     }

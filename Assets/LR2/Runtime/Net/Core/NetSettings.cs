@@ -291,12 +291,23 @@ namespace LR2.Net
             {
                 var t = o.Field.FieldType;
                 if (t == typeof(bool)) o.Field.SetValue(this, text == "1" || string.Equals(text, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(text, "on", StringComparison.OrdinalIgnoreCase));
-                else if (t == typeof(int)) o.Field.SetValue(this, (int)Math.Round(double.Parse(text, CultureInfo.InvariantCulture)));
-                else if (t == typeof(float)) o.Field.SetValue(this, float.Parse(text, CultureInfo.InvariantCulture));
+                else if (t == typeof(int))
+                {
+                    double d = Math.Round(double.Parse(text, CultureInfo.InvariantCulture));
+                    if (!(d >= int.MinValue && d <= int.MaxValue)) return false;
+                    o.Field.SetValue(this, (int)d);
+                }
+                else if (t == typeof(float))
+                {
+                    float f = float.Parse(text, CultureInfo.InvariantCulture);
+                    if (float.IsNaN(f) || float.IsInfinity(f)) return false;
+                    o.Field.SetValue(this, f);
+                }
                 else if (t.IsEnum)
                 {
-                    if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) o.Field.SetValue(this, Enum.ToObject(t, n));
-                    else o.Field.SetValue(this, Enum.Parse(t, text, true));
+                    object v = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Enum.ToObject(t, n) : Enum.Parse(t, text, true);
+                    if (!Enum.IsDefined(t, v)) return false;
+                    o.Field.SetValue(this, v);
                 }
                 else return false;
                 return true;
@@ -331,6 +342,25 @@ namespace LR2.Net
                 if (o != null && SetText(o, part.Substring(eq + 1).Trim())) applied++;
             }
             return applied;
+        }
+
+        /// <summary>Takes the settings that another PC sent. A value that differs from the one here is brought into the range its
+        /// page allows. A value that is the same stays, so what the server's owner set past a range by a run flag is kept.</summary>
+        public void TakeLimited(NetSettings sent)
+        {
+            foreach (var o in Options)
+            {
+                object v = o.Field.GetValue(sent);
+                if (Equals(v, o.Field.GetValue(this))) continue;
+                if (v is float f)
+                {
+                    if (float.IsNaN(f) || float.IsInfinity(f)) continue;
+                    v = Math.Max(o.Info.Min, Math.Min(o.Info.Max, f));
+                }
+                else if (v is int n) v = (int)Math.Max(o.Info.Min, Math.Min(o.Info.Max, n));
+                else if (v is Enum && !Enum.IsDefined(o.Field.FieldType, v)) continue;
+                o.Field.SetValue(this, v);
+            }
         }
 
         public NetSettings Clone()

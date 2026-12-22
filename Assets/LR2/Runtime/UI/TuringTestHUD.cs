@@ -346,7 +346,8 @@ namespace LR2.UI
 
             UpdateTopBar(spec, mm);
 
-            if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
+            // a clip that ran out of its match before the time was up ends the trial, or the soldiers would stand still until then
+            if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame || rep != null && rep.Finished)
                 FinishCurrentTrialEarly();
         }
 
@@ -792,11 +793,13 @@ namespace LR2.UI
         {
             _practicePopulated = true;
             bool isHumanSample = spec.source == TuringTrialSource.HumanLogPlayback;
-            if (_practiceStripe != null) _practiceStripe.color = isHumanSample ? Cyan : Red;
+            bool standIn = spec.source == TuringTrialSource.HumanBot;   // no log of a person was found
+            if (_practiceStripe != null) _practiceStripe.color = isHumanSample ? Cyan : standIn ? Accent : Red;
+            string done = $"PRACTICE {spec.trialIndex + 1} COMPLETE  ·  ";
 
             if (isHumanSample)
             {
-                _practiceTitle.text = "PRACTICE 1 COMPLETE  ·  REAL HUMAN PLAYBACK";
+                _practiceTitle.text = done + "REAL HUMAN PLAYBACK";
                 _practiceBody.text =
                     "You just watched a recorded REAL HUMAN player from match telemetry logs.\n\n" +
                     "Key human signatures to calibrate your eye on:\n" +
@@ -805,16 +808,28 @@ namespace LR2.UI
                     "  • Imperfect recoil recovery, counter-strafe hesitation, and contextual ADS/sprint shifts.\n\n" +
                     "Use this baseline when judging upcoming Blind Trials.";
             }
+            else if (standIn)
+            {
+                _practiceTitle.text = done + "HUMAN-FITTED BOT, NO HUMAN LOG FOUND";
+                _practiceBody.text =
+                    "You just watched a HUMAN-FITTED BOT, not a person. There is no recorded match of a real player, " +
+                    "so no trial of this session shows one.\n\n" +
+                    "What this bot takes over from real players:\n" +
+                    "  • Flicks that overshoot a little and are corrected.\n" +
+                    "  • Reaction delays and a limited field of view.\n" +
+                    "  • Imperfect recoil control.\n\n" +
+                    "For a real test play one match first: it is recorded, and this page then uses it.";
+            }
             else
             {
-                _practiceTitle.text = "PRACTICE 2 COMPLETE  ·  DUMB ROBOTIC BOT BASELINE";
+                _practiceTitle.text = done + "DUMB ROBOTIC BOT BASELINE";
                 _practiceBody.text =
                     "You just watched a simulated DUMB BOT baseline.\n\n" +
                     "Key synthetic bot giveaways to spot quickly:\n" +
                     "  • Instantaneous linear angular snapping with near-zero natural overshoot or micro-tremor.\n" +
                     "  • Mechanical burst cadences and rigid pitch/yaw locking onto targets.\n" +
                     "  • Predictable patrol waypoints and uniform reaction timing.\n\n" +
-                    "Next up: Main Blind Trials begin — identities and HUD giveaways will be hidden.";
+                    "Next up: Main Blind Trials begin. Identities and HUD giveaways will be hidden.";
             }
 
             int nextIdx = TuringTestRunner.CurrentTrialIndex + 1;

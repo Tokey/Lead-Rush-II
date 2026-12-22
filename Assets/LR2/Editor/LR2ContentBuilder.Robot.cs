@@ -59,6 +59,7 @@ namespace LR2.EditorTools
             var ctrl = CopyKinemationAsset<EditorAnimatorController>(GenericControllerPath, LR2GenericControllerPath);
             if (ctrl == null) { Debug.LogError("[LR2] B136: could not copy " + GenericControllerPath); return null; }
             ConfigureLocomotionSpeed(ctrl);
+            FixLocomotionClips(ctrl, new[] { PistolOverridePath, UnarmedOverridePath }); // B354
             return ctrl;
         }
 
@@ -71,11 +72,7 @@ namespace LR2.EditorTools
             if (!(src is AnimatorOverrideController) || string.IsNullOrEmpty(srcPath)) return src;
             var copy = CopyKinemationAsset<AnimatorOverrideController>(srcPath, DataDir + "/Characters/LR2_" + Path.GetFileName(srcPath));
             if (copy == null) return src;
-            var pairs = new List<KeyValuePair<AnimationClip, AnimationClip>>(copy.overridesCount);
-            copy.GetOverrides(pairs);
-            copy.runtimeAnimatorController = lr2Ctrl;
-            copy.ApplyOverrides(pairs);
-            EditorUtility.SetDirty(copy);
+            RebaseOverride(copy, lr2Ctrl);
             return copy;
         }
 

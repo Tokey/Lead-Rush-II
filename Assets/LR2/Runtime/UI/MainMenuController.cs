@@ -305,7 +305,7 @@ namespace LR2.UI
                 tdmButton.gameObject.SetActive(true);
                 tdmButton.onClick.RemoveAllListeners();
                 tdmButton.onClick.AddListener(() => LR2.Net.NetConsole.Show(null));
-                top = Tile(tdmButton, "tdm", "MULTIPLAYER", "HOST  ·  JOIN  ·  LAN  ·  NETWORK LAB", 86f, top, accent, theme, false);
+                top = Tile(tdmButton, "tdm", "MULTIPLAYER", LR2.Core.LR2Edition.Research ? "HOST  ·  JOIN  ·  LAN  ·  NETWORK LAB" : "HOST  ·  JOIN  ·  LAN", 86f, top, accent, theme, false);
             }
             top = Tile(settingsButton, "gear", "SETTINGS", "GRAPHICS  ·  CONTROLS  ·  AUDIO", 86f, top, accent, theme, false);
             Tile(quitButton, "power", "QUIT", "BACK TO THE DESKTOP", 86f, top, accent, theme, false);

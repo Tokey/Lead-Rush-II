@@ -737,6 +737,7 @@ namespace LR2.Weapons
             if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.VaryMotion(Owner.OwnMotion(equipMotion, true)) : equipMotion);
 
             _equipReadyAt = Time.time + (definition != null ? definition.equipTime : 0.5f);
+            _weight?.Raise();
             _triggerHeld = false;
             OnAimReleased();
             if (definition != null && definition.audio != null)
@@ -1399,7 +1400,7 @@ namespace LR2.Weapons
             if (!LR2RecoilKickMotion.Enabled || LR2RecoilKickMotion.Muted || definition == null || _sightPivotLink == null) return;
             if (Owner == null || !Owner.IsViewedFirstPerson) return;
             bool alive = LR2ShotVariety.Enabled;
-            _kickMotion ??= new LR2RecoilKickMotion(Mathf.RoundToInt(SpraySeed * 1000f) + (alive ? Environment.TickCount : 7));
+            _kickMotion ??= new LR2RecoilKickMotion(Mathf.RoundToInt(SpraySeed * 1000f) + (alive ? LR2Noise.Dice(0, 1) : 7));
             float side = Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f);
             if (alive) _kickMotion.Shot(definition.recoilKick, _feel, side);
             else _kickMotion.Shot(definition.recoilKick, 1f, side);
@@ -1409,11 +1410,88 @@ namespace LR2.Weapons
         private void DrawFeel(bool first)
         {
             if (!LR2ShotVariety.Enabled) { _feel = ShotFeel.Plain; return; }
-            _variety ??= new LR2ShotVariety(Environment.TickCount ^ GetHashCode());
+            _variety ??= new LR2ShotVariety(LR2Noise.Dice(GetHashCode(), 1));
             _feel = _variety.Next(first);
         }
 
         private void OnFootstep(float speed) => _hands?.Footstep(speed);
+
+        private LR2GunWeight _weight;
+        private SoldierMovement _weightFrom;
+        private void OnBodyJump() => _weight?.Jump();
+        private void OnBodyLand(float speed) => _weight?.Land(speed);
+
+        /// <summary>B354: the jumps and landings of the owner reach the gun while it is drawn with its weight.</summary>
+        private void FollowBody(SoldierMovement movement)
+        {
+            if (_weightFrom == movement) return;
+            if (_weightFrom != null) { _weightFrom.Jumped -= OnBodyJump; _weightFrom.Landed -= OnBodyLand; }
+            _weightFrom = movement;
+            if (_weightFrom != null) { _weightFrom.Jumped += OnBodyJump; _weightFrom.Landed += OnBodyLand; }
+        }
+
+        /// <summary>B354: moves the weight of the gun on by one frame. False when this gun is drawn without it.</summary>
+        private bool UpdateWeight(float dt)
+        {
+            var owner = Owner;
+            var link = _sightPivotLink;
+            // without the body springs the round takes another way to its line, which does not know the weight
+            bool on = LR2Anim.GunWeight && LR2BodyMotion.Enabled && !LR2RecoilKickMotion.Muted && definition != null && owner != null && !owner.IsDead &&
+                      owner.Movement != null && (owner.IsViewedFirstPerson || Embodied);
+            if (!on)
+            {
+                FollowBody(null);
+                _weight?.Clear();
+                link.weightMove = link.weightTurn = Vector3.zero;
+                link.weightCarry = 0f;
+                return false;
+            }
+            if (_weight == null) { _weight = new LR2GunWeight(LR2Noise.Dice(GetHashCode(), 17)); _weight.Raise(); }
+            FollowBody(owner.Movement);
+            _weight.Step(dt, AdsEased, owner.Movement.Velocity, owner.Yaw, owner.Movement.IsGrounded, owner.IsSprinting,
+                _triggerHeld || owner.IsAiming, IsReloading ? ReloadProgress / Mathf.Max(0.05f, _reloadEndAt) : -1f, owner.IsViewedFirstPerson);
+            link.weightMove = _weight.Move;
+            link.weightTurn = _weight.Turn;
+            link.weightCarry = _weight.Carry;
+            link.weightLook = Quaternion.Euler(owner.Pitch, owner.Yaw, 0f);
+            return true;
+        }
+
+        /// <summary>B354: takes the weight of the gun out of a point and a direction of the gun as it was drawn.</summary>
+        public void WithoutWeight(ref Vector3 origin, ref Vector3 direction)
+        {
+            var link = _sightPivotLink;
+            var bone = transform.parent;
+            if (link == null || bone == null || s_keepWeightInShot) return;
+            Quaternion turned = bone.rotation, back = Quaternion.Inverse(link.weightRotLocal);
+            Vector3 local = Quaternion.Inverse(turned) * (origin - bone.position);
+            origin = bone.position + turned * (back * (local - link.weightPosLocal));
+            direction = turned * (back * (Quaternion.Inverse(turned) * direction));
+        }
+
+        /// <summary>B354, checks: degrees and metres between the sight line without the weight, as the round takes it, and the line the gun
+        /// had before the weight was put on; and the degrees the weight turned it by. False while nothing is weighed.</summary>
+        public bool CheckWeight(out float degrees, out float metres, out float weighed)
+        {
+            degrees = metres = weighed = 0f;
+            var link = _sightPivotLink;
+            var bone = transform.parent;
+            if (link == null || bone == null || (link.weightRotLocal == Quaternion.identity && link.weightPosLocal == Vector3.zero)) return false;
+            if (!TryGetDrawnSightLine(out Vector3 from, out Vector3 line, out _)) return false;
+            // what moved the bone after the layer (the body springs), then the pose before the weight
+            Quaternion later = bone.rotation * Quaternion.Inverse(link.heavyPose.rotation);
+            Quaternion own = Quaternion.Inverse(bone.rotation);
+            Vector3 trueLine = later * (link.calmPose.rotation * (own * line));
+            Vector3 trueFrom = bone.position + later * (link.calmPose.position + link.calmPose.rotation * (own * (from - bone.position)) - link.heavyPose.position);
+            weighed = Mathf.Atan2(Vector3.Cross(trueLine, line).magnitude, Vector3.Dot(trueLine, line)) * Mathf.Rad2Deg;
+            WithoutWeight(ref from, ref line);
+            degrees = Mathf.Atan2(Vector3.Cross(trueLine, line).magnitude, Vector3.Dot(trueLine, line)) * Mathf.Rad2Deg;
+            metres = (from - trueFrom).magnitude;
+            return true;
+        }
+
+        // for the check of the check: with this flag the rounds must go elsewhere, or the comparison sees nothing
+        private static readonly bool s_keepWeightInShot = LR2RunFlags.HasFlag("-lr2WeightInShot");
 
         /// <summary>The steps of the owner reach the hands only while somebody looks through these eyes.</summary>
         private void FollowSteps(SoldierMovement movement)
@@ -1436,7 +1514,7 @@ namespace LR2.Weapons
                 HoldMark(Vector2.zero);
                 return false;
             }
-            _hands ??= new LR2HandNoise(Environment.TickCount ^ (GetHashCode() * 31));
+            _hands ??= new LR2HandNoise(LR2Noise.Dice(GetHashCode(), 31));
             FollowSteps(owner.Movement);
             float yaw = owner.Yaw, pitch = owner.Pitch, yawRate = 0f, pitchRate = 0f;
             if (_lastViewFrame == Time.frameCount - 1 && dt > 1e-4f)
@@ -1501,7 +1579,7 @@ namespace LR2.Weapons
             if (!_swayRead)
             {
                 _swayRead = true;
-                _swaySeed = GetHashCode() ^ Environment.TickCount;
+                _swaySeed = LR2Noise.Dice(GetHashCode(), 1);
                 _moveSwayPos = s.moveSwayPositionSpring; _moveSwayRot = s.moveSwayRotationSpring;
                 _aimSwayPos = s.aimSwayPositionSpring; _aimSwayRot = s.aimSwayRotationSpring;
             }
@@ -1533,8 +1611,8 @@ namespace LR2.Weapons
                       owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
             if (on) _kickMotion.Step(dt);
             else _kickMotion?.Clear();
-            bool hands = UpdateHands(dt);
-            link.kickOn = on || hands;
+            bool hands = UpdateHands(dt), weight = UpdateWeight(dt);
+            link.kickOn = on || hands || weight;
             link.kickFrame = Time.frameCount;
             float keep = SightSwingKeep();
             bool scope = !_isPointAiming && !_usingIronSights && _cachedScopeCam != null && ActiveScope != null;
@@ -2024,7 +2102,7 @@ namespace LR2.Weapons
             var data = _playerRecoilData;
             if (data != null && definition != null)
             {
-                _recoilRng ??= new System.Random(Environment.TickCount ^ (GetHashCode() * 769));
+                _recoilRng ??= new System.Random(LR2Noise.Dice(GetHashCode(), 769));
                 float Range(float a, float b) => Mathf.Lerp(a, b, (float)_recoilRng.NextDouble());
                 float Middle(Vector2 r) => (r.x + r.y) * 0.5f;
                 float Width(Vector4 r) => (Mathf.Abs(r.x) + Mathf.Abs(r.y) + Mathf.Abs(r.z) + Mathf.Abs(r.w)) * 0.25f;
@@ -2292,6 +2370,7 @@ namespace LR2.Weapons
                     _dryFiredThisPress = true;
                     if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.dryFire, transform.position);
                     DryFired?.Invoke();
+                    _weight?.DryFire();
                     StopRecoil();
                     if (ReserveAmmo > 0) Owner.RequestReload(); // CoD auto-reload on empty
                 }
@@ -2740,6 +2819,7 @@ namespace LR2.Weapons
             if (_sightPivotCacheSettings != null) Destroy(_sightPivotCacheSettings);
             if (_sightPivotApplySettings != null) Destroy(_sightPivotApplySettings);
             if (_adsCameraShakeRuntime != null) Destroy(_adsCameraShakeRuntime);
+            if (_shakeNow != null) Destroy(_shakeNow);
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
             if (_cameraSettle != null) Destroy(_cameraSettle);
@@ -2982,6 +3062,7 @@ namespace LR2.Weapons
             {
                 // Cut before the robot's recovery gun rotation at the tail of the clip and smoothly blend back to ready (B136k).
                 if (tactical) StopReloadClip(TacticalBlendOut);
+                else if (LR2Anim.Enabled) StopReloadClip(EmptyBlendOut);
                 else if (_playables != null) _playables.StopAnimation(EmptyBlendOut);
                 if (tactical)
                 {
@@ -2991,7 +3072,16 @@ namespace LR2.Weapons
                     if (_weaponAnimator != null) { _weaponAnimator.speed = 0f; _pendingEmptyAt = Time.time + TacticalBlendOut; }
                     SettleCameraReload(TacticalBlendOut);
                 }
-                else ResetWeaponAnimatorToRest("weapon animator bound (reload end)");
+                else
+                {
+                    if (LR2Anim.Enabled)
+                    {
+                        // B354: the camera went on playing the cut reload; now it settles with the arms
+                        ReloadSettleSeconds = EmptyBlendOut;
+                        SettleCameraReload(EmptyBlendOut);
+                    }
+                    ResetWeaponAnimatorToRest("weapon animator bound (reload end)");
+                }
             }
             else if (_weaponAnimator != null) _weaponAnimator.speed = 1f;
             AmmoChanged?.Invoke();
@@ -3017,7 +3107,10 @@ namespace LR2.Weapons
             StopReloadClip(InterruptBlendOut);
             ReloadSettleSeconds = InterruptBlendOut;
             SettleCameraReload(InterruptBlendOut);
-            ResetWeaponAnimatorToRest("weapon animator bound (reload interrupted)");
+            // B354: with the magazine in its place the parts of the gun stay where they are until the arms are back; before that a
+            // magazine would hang in the air, so they go to rest at once
+            if (seated && LR2Anim.Enabled && _weaponAnimator != null) { _weaponAnimator.speed = 0f; _pendingEmptyAt = Time.time + InterruptBlendOut; }
+            else ResetWeaponAnimatorToRest("weapon animator bound (reload interrupted)");
             if (seated)
             {
                 AmmoChanged?.Invoke();
@@ -3046,7 +3139,19 @@ namespace LR2.Weapons
             _triggerHeld = false;
             StopRecoil();
             _kickMotion?.Clear();
+            FollowBody(null);
             if (_sightPivotLink != null) { _sightPivotLink.kickOn = false; _sightPivotLink.kickTurnWorld = Quaternion.identity; }
+            // B354: a gun that is put away stays in the hands for 0.3 s, there the weight fades by itself; it is cleared when the gun comes up again
+            if (Owner == null || Owner.IsDead)
+            {
+                _weight?.Clear();
+                if (_sightPivotLink != null)
+                {
+                    _sightPivotLink.weightRotLocal = Quaternion.identity;
+                    _sightPivotLink.weightCarry = 0f;
+                    _sightPivotLink.weightMove = _sightPivotLink.weightTurn = _sightPivotLink.weightPosLocal = Vector3.zero;
+                }
+            }
             // B59a: Always release ADS on cancel/death/unequip so rebuilt playables never stay locked in ADS.
             OnAimReleased();
             bool wasReloading = IsReloading || _pendingEmptyAt > 0f;

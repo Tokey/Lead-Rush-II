@@ -2,9 +2,8 @@
 // applies the time-delay techniques and sends snapshots and events.
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Text;
+using KINEMATION.FPSAnimationFramework.Runtime.Playables;
 using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
@@ -43,6 +42,7 @@ namespace LR2.Net
         private TimeWarpRules.Reason _traceReason;
         private Ent _traceShooter;
         private bool _traceVeto;
+        private int _tracePosed; // bodies whose hit boxes stood in the past
 
         // totals for the HUD and the log
         public int ShotsTraced { get; private set; }
@@ -98,7 +98,7 @@ namespace LR2.Net
         private void SendSpawn(NetPlayer to, Ent e)
         {
             var w = _s.Begin(NetMsg.Spawn);
-            e.player.Write(w);
+            e.player.Write(w, hidePilot: _s.ShouldScrubFor(to));
             w.F32(e.c.Position.x); w.F32(e.c.Position.y); w.F32(e.c.Position.z);
             w.Angle(e.sc != null ? e.sc.Yaw : 0f);
             w.Bool(e.c.IsAlive);
@@ -108,7 +108,9 @@ namespace LR2.Net
         private void OnPlayerLeft(NetPlayer p)
         {
             if (p == null || !_matchRunning || _mm == null) return;
-            if (!_byId.ContainsKey(p.id)) return;
+            var gone = Find(p.id);
+            if (gone == null) return;
+            LogRefusals(gone);
             RemoveEnt(p.id);
             var w = _s.Begin(NetMsg.Despawn);
             w.Byte((byte)p.id);
@@ -157,25 +159,30 @@ namespace LR2.Net
                     double delay = e.incomingDelayMs * 0.001;
                     int n = r.Byte();
                     if (n > MaxCommandsPerPacket) return; // this game never sends more in one packet
+                    uint newest = 0;
                     for (int i = 0; i < n && r.Ok; i++)
                     {
                         var c = NetCommand.Read(ref r);
                         if (!r.Ok) break;
+                        newest = c.seq;
                         if (e.recvAny && (int)(c.seq - e.recvSeq) <= 0) continue;
                         e.recvAny = true; e.recvSeq = c.seq;
                         if (e.intake.Count < 2 * CommandQueue.MaxQueued) e.intake.Push(now, c, delay);
                     }
                     int m = r.Byte();
-                    if (m > MaxShotsPerPacket) return;
+                    if (!r.Ok || m > MaxShotsPerPacket) return;
+                    // a packet full of commands carries no reports: they come with the last one of that frame (ClientLate)
+                    bool room = n > 0 && n < CommandsPerPacket && m < ShotGate.ReportsPerPacket;
+                    double since = e.gate.PacketCame(now, newest, room, _s.LastTrip(from));
                     for (int i = 0; i < m && r.Ok; i++)
                     {
                         var rep = ReadShot(ref r);
                         if (!r.Ok) break;
+                        rep.since = since;
                         if ((int)(rep.seq - e.shotSeqSeen) <= 0) continue;
                         e.shotSeqSeen = rep.seq;
                         if (e.shotIntake.Count < 128) e.shotIntake.Push(now, rep, delay);
                     }
-                    e.lastCommandAt = now;
                     return;
                 }
                 case NetMsg.Order:
@@ -245,26 +252,18 @@ namespace LR2.Net
                 while (e.intake.TryPop(now, out var c)) e.queue.Enqueue(c);
                 e.queue.Drain(dt, slack, e.steps, out e.idle);
                 e.starved = e.steps.Count == 0;
-                bool reload = false;
-                for (int k = 0; k < e.steps.Count; k++)
-                {
-                    e.cmdInput.Take(e.steps[k]);
-                    reload |= e.steps[k].Has(NetCommand.Reload);
-                }
+                for (int k = 0; k < e.steps.Count; k++) e.cmdInput.Take(e.steps[k]);
                 if (!e.starved) e.lastStepAt = now;
                 else if (e.lastStepAt > 0.0 && now - e.lastStepAt > StaleCommandSeconds) e.cmdInput.Release();
                 if (e.idle > 0f && e.c != null && e.c.IsAlive && _mm.State == MatchState.Playing) e.idlePlaying += e.idle;
-                if (e.c == null || !e.c.IsAlive) { e.steps.Clear(); e.idle = 0f; }
+                if (e.c == null || !e.c.IsAlive) { e.steps.Clear(); e.idle = 0f; e.gate.Dead(now); }
                 if (!e.ready) continue;
+                FollowGun(e);
 
                 var gun = e.sc.ActiveFirearm;
-                if (gun != null)
+                if (gun != null && !st.predictWeapon)
                 {
-                    if (st.predictWeapon)
-                    {
-                        if (reload) gun.NetReload(); // the owner's PC decided to reload; the copy here follows
-                    }
-                    else if (e.cmdInput.any && (e.cmdInput.held.flags & NetCommand.HasAim) != 0)
+                    if (e.cmdInput.any && (e.cmdInput.held.flags & NetCommand.HasAim) != 0)
                     {
                         // the server pulls the trigger, from the place and direction the player's own screen had
                         var h = e.cmdInput.held;
@@ -280,8 +279,41 @@ namespace LR2.Net
                 }
 
                 e.shotIntake.Retime(delay);
-                while (e.shotIntake.TryPop(now, out var rep)) ProcessShot(e, rep);
+                while (e.shotIntake.TryPop(now, out var rep)) TakeReport(e, rep, now);
+                FireDue(e, now);
             }
+        }
+
+        /// <summary>
+        /// The gun of the copy here follows the one in the hands on the player's own PC. A key press can be lost with its packet, a
+        /// gun reloads by itself when it is empty, and R with a full magazine does nothing: each command also says which weapon
+        /// is in the hand and whether it reloads.
+        /// </summary>
+        private void FollowGun(Ent e)
+        {
+            if (e.steps.Count == 0) return;
+            var sc = e.sc;
+            for (int k = 0; k < e.steps.Count; k++)
+            {
+                int slot = e.steps[k].Slot;
+                bool other = slot >= 0 && slot < sc.Items.Count && slot != sc.ActiveSlot && !sc.IsSwitchingWeapon;
+                e.otherSlotFor = other ? e.otherSlotFor + e.steps[k].dt : 0f;
+            }
+            // after the key the two sides change at slightly different moments; longer than that, the key was lost
+            var held = e.cmdInput.held;
+            if (e.otherSlotFor > 0.15f && e.cmdInput.weaponSlot < 0) e.cmdInput.weaponSlot = held.Slot;
+
+            if (!S.predictWeapon) return; // the server's own gun: it reloads by the key and when it is empty
+            if ((held.flags & NetCommand.Reloading) == 0)
+            {
+                e.cmdInput.oneShots &= ~NetCommand.Reload; // the key did nothing on the player's PC
+                e.copyReloaded = false;
+                return;
+            }
+            var gun = sc.ActiveFirearm;
+            if (e.copyReloaded || gun == null || held.Slot != sc.ActiveSlot) return;
+            gun.NetReload();
+            e.copyReloaded = gun.IsReloading;
         }
 
         /// <summary>Called from the soldier's movement update: one whole step for each command to spend.</summary>
@@ -315,7 +347,9 @@ namespace LR2.Net
                 _snapAcc = Math.Min(_snapAcc - interval, interval);
                 _tick++;
                 SendSnapshots(now);
-                _fx.RemoveAll(f => _tick - f.tick >= 3);
+                int old = 0;
+                while (old < _fx.Count && _tick - _fx[old].tick >= 3) old++; // they lie in the order of their ticks
+                if (old > 0) _fx.RemoveRange(0, old);
             }
             for (int i = 0; i < _ents.Count; i++)
             {
@@ -431,50 +465,109 @@ namespace LR2.Net
         }
 
         // ================================================================ shots
-        private void ProcessShot(Ent e, in ShotReport rep)
+        /// <summary>Why a shot report was not accepted: the kinds of ShotGate in its order, then a weapon that is no gun of this
+        /// soldier, and numbers that are no line. The shot log and the test report count each kind.</summary>
+        private static readonly string[] RefusalNames = { "", "rate", "draw", "reload", "pellets", "slot", "broken" };
+        private const int RefusedSlot = 5, RefusedBroken = 6;
+        private readonly int[] _refusals = new int[RefusalNames.Length];
+
+        /// <summary>A shot report of another PC: can the player have fired it? The soldier here is no judge of that, its hands and its
+        /// magazine follow later; ShotGate is.</summary>
+        private void TakeReport(Ent e, in ShotReport rep, double now)
         {
-            if (!S.predictWeapon || e.sc == null || !e.ready || _mm.State != MatchState.Playing) return;
-            if (e.c == null || !e.c.IsAlive) { ShotsDenied++; LogShot(e, "dead", null, default); return; }
-            LR2Firearm gun = null;
-            if (rep.slot < e.sc.Items.Count) gun = e.sc.Items[rep.slot] as LR2Firearm;
-            if (gun == null) gun = e.sc.ActiveFirearm;
-            if (gun == null) return;
-            Vector3 dir = rep.direction;
-            if (!Finite(dir) || !Finite(rep.origin) || !(dir.sqrMagnitude >= 0.25f)) return;
-            dir.Normalize();
+            if (!S.predictWeapon || e.sc == null || _mm.State != MatchState.Playing) return;
+            if (e.c == null || !e.c.IsAlive) { DenyDead(e); return; }
+            float length = rep.direction.sqrMagnitude; // 1 from this game; far too long, it would come out as no direction at all
+            if (!Finite(rep.direction) || !Finite(rep.origin) || !(length >= 0.25f && length <= 4f)) { Refuse(e, RefusedBroken); return; }
+            var gun = rep.slot < e.sc.Items.Count && rep.slot < ShotGate.Slots ? e.sc.Items[rep.slot] as LR2Firearm : null;
+            if (gun == null) { Refuse(e, RefusedSlot); return; }
+            var why = e.gate.Take(now, rep.since, GateOf(gun), rep.slot, rep.pellet);
+            if (why != ShotGate.Refusal.None) { Refuse(e, (int)why); return; }
+            if (e.due.Count == 0) e.dueSince = now;
+            e.due.Enqueue(rep);
+        }
 
-            // rate: a gun fires no faster on the server than its definition allows (with room for a late burst)
+        /// <summary>The shortest times a gun allows. A sprint can cut a reload short as soon as the magazine sits; that is more than a
+        /// quarter of the reload clip for every gun.</summary>
+        private static ShotGate.Gun GateOf(LR2Firearm gun)
+        {
             var def = gun.Definition;
-            double nowT = FrameTime;
-            float perSecond = def != null ? 1f / Mathf.Max(0.02f, def.SecondsBetweenShots) : 10f;
-            float room = Mathf.Max(3f, perSecond * 0.6f);
-            e.shotTokens = Mathf.Min(room, e.shotTokens + (float)(nowT - e.shotTokensAt) * perSecond * 1.1f);
-            e.shotTokensAt = nowT;
-            if (rep.pellet == 0)
+            return new ShotGate.Gun
             {
-                if (e.shotTokens < 1f) { ShotsDenied++; LogShot(e, "rate", null, default); return; }
-                e.shotTokens -= 1f;
-                e.pelletBudget = def != null ? Mathf.Max(0, def.pellets - 1) : 0;
-            }
-            else
-            {
-                if (e.pelletBudget <= 0) { ShotsDenied++; LogShot(e, "rate", null, default); return; }
-                e.pelletBudget--;
-            }
+                interval = def != null ? Mathf.Max(0.02f, def.SecondsBetweenShots) : 0.1f,
+                reload = FPSAnimationAsset.IsValid(gun.ReloadClip) ? 0.25f * gun.ReloadClip.clip.length : def != null ? 0.5f * def.reloadTime : 1f,
+                draw = def != null ? 0.9f * def.equipTime : 0.45f,
+                magazine = gun.MagazineSize,
+                pellets = def != null ? def.pellets : 1
+            };
+        }
 
+        /// <summary>Fires the accepted reports in their order. A gun that the copy here has never held has no owner yet, and its bullet
+        /// would be nobody's: the copy draws it first (the key press was lost or is late).</summary>
+        private void FireDue(Ent e, double now)
+        {
+            while (e.due.Count > 0)
+            {
+                if (_mm.State != MatchState.Playing) { e.due.Clear(); return; } // the round before may have ended the match
+                var rep = e.due.Peek();
+                var gun = (LR2Firearm)e.sc.Items[rep.slot];
+                bool alive = e.c != null && e.c.IsAlive;
+                if (alive && gun.Owner == null && now - e.dueSince < 2.0)
+                {
+                    if (!e.sc.IsSwitchingWeapon) e.cmdInput.weaponSlot = rep.slot;
+                    return;
+                }
+                e.due.Dequeue();
+                if (!alive) DenyDead(e);
+                else if (gun.Owner == null) Refuse(e, RefusedSlot);
+                else FireShot(e, gun, rep);
+            }
+        }
+
+        private void DenyDead(Ent e)
+        {
+            ShotsDenied++;
+            LogShot(e, "dead", null, default, false);
+        }
+
+        private void Refuse(Ent e, int kind)
+        {
+            ShotsDenied++;
+            _refusals[kind]++;
+            e.refusedAt[kind] = FrameTime;
+            if (e.refused[kind]++ == 0)
+                Debug.Log("[LR2] B320 net: a shot report of player " + e.id + " (" + e.player.name + ") was refused: " + RefusalNames[kind] + ". The shot log gets the number of them.");
+        }
+
+        /// <summary>How many shot reports were refused for each reason, for the report of a scripted test.</summary>
+        public string RefusalText()
+        {
+            int dead = ShotsDenied;
+            var sb = new StringBuilder();
+            for (int k = 1; k < RefusalNames.Length; k++)
+            {
+                dead -= _refusals[k];
+                sb.Append(", ").Append(RefusalNames[k]).Append(' ').Append(_refusals[k]);
+            }
+            return "dead " + dead + sb;
+        }
+
+        private void FireShot(Ent e, LR2Firearm gun, in ShotReport rep)
+        {
             // the place the bullet starts: near the server's copy of the shooter and not on the far side of a wall
             Vector3 eye = e.c.EyePosition;
             Vector3 origin = rep.origin;
             if ((origin - eye).sqrMagnitude > 1.5f * 1.5f
                 || Physics.Linecast(eye, origin, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) origin = eye;
             e.shotCtx = true;
+            e.shotSeq = rep.seq;
             e.shotViewTime = rep.viewTime;
             e.shotExtrapolated = (rep.flags & 1) != 0;
             e.claimVictim = rep.victim;
             bool show = !_s.Dedicated;
             try
             {
-                gun.NetShot(origin, dir, (rep.flags & 2) != 0, (rep.flags & 4) != 0, show, show, rep.pellet == 0);
+                gun.NetShot(origin, rep.direction.normalized, (rep.flags & 2) != 0, (rep.flags & 4) != 0, show, show, rep.pellet == 0);
             }
             finally
             {
@@ -494,7 +587,8 @@ namespace LR2.Net
         private void BeforeTrace(Combatant shooter, WeaponDefinition def, Vector3 origin, ref Vector3 direction)
         {
             if (_traceRewound) _rewind.End(_traceScale); // an earlier trace did not finish
-            _traceRewound = false; _traceVeto = false;
+            if (_strikeRewound) AfterStrike();           // nor a strike
+            _traceRewound = false; _traceVeto = false; _tracePosed = 0;
             _traceScale = 1f;
             _traceAskedMs = 0f; _traceRewindMs = 0f;
             _traceReason = TimeWarpRules.Reason.NotNeeded;
@@ -535,7 +629,9 @@ namespace LR2.Net
             _rewind.Begin(shooter, at, origin, direction, range, _traceScale);
             _traceRewound = true;
             _traceRewindMs = (float)(rewind * 1000.0);
-            Magnetize(e, origin, ref direction, reach, true); // against the bodies the shooter saw
+            _tracePosed = _rewind.LastPosed;
+            Vector3 aimed = direction;
+            bool bent = Magnetize(e, origin, ref direction, reach, true); // against the bodies the shooter saw
 
             // cover veto: a target that has since reached cover is not hit from the past (favours the target a little)
             if (st.coverVeto && rewind * 1000.0 > st.coverVetoMs &&
@@ -548,6 +644,9 @@ namespace LR2.Net
                 {
                     _rewind.End(_traceScale);
                     _traceRewound = false; _traceVeto = true; _traceRewindMs = 0f;
+                    // the bullet flies in the present now, so not towards where the target was
+                    direction = aimed;
+                    if (bent) ShotsBent--;
                 }
             }
             if (_traceRewound) ShotsRewound++;
@@ -672,6 +771,7 @@ namespace LR2.Net
             w.F32(info.distance); w.F32(info.force);
             w.String(info.weaponName ?? "");
             w.Time(FrameTime);
+            w.U32(a != null && a.shotCtx ? a.shotSeq : 0u); // which of the shooter's reports this answers
             _s.SendAll(w, true);
         }
 
@@ -681,6 +781,13 @@ namespace LR2.Net
         {
             var e = Find(c);
             if (e == null) return;
+            if (e.remoteHuman)
+            {
+                e.gate.NewLife(NetTime.Now);
+                e.due.Clear();
+                e.otherSlotFor = 0f;
+                e.copyReloaded = false;
+            }
             var w = _s.Begin(NetMsg.Respawn);
             w.Byte((byte)e.id);
             w.F32(at.x); w.F32(at.y); w.F32(at.z);
@@ -705,6 +812,7 @@ namespace LR2.Net
         private void ServerStateChanged(MatchState state)
         {
             _stateDirty = true; _scoreDirty = true;
+            if (state == MatchState.Playing) _log?.PlayBegan();
             if (state == MatchState.Ended && _s != null) _s.StudyMatchEnded(this);
         }
 
@@ -717,6 +825,7 @@ namespace LR2.Net
             w.Bool(_mm.IsSuddenDeath);
             w.I16((short)_mm.GetTeamScore(TeamId.Alpha)); w.I16((short)_mm.GetTeamScore(TeamId.Bravo));
             w.I16((short)_mm.GetTeamScore(TeamId.Charlie)); w.I16((short)_mm.GetTeamScore(TeamId.Delta));
+            w.Time(_log != null && _log.Started ? _log.ServerStart : 0.0); // the logs of all PCs count from here
             if (to != null) _s.SendTo(to, w, true); else _s.SendAll(w, true);
         }
 
@@ -796,56 +905,53 @@ namespace LR2.Net
             }
         }
 
-        // ================================================================ the shot log (one row for each bullet the server traced)
-        private StreamWriter _log;
-        public string LogPath { get; private set; }
-
-        private void OpenLog()
+        // ================================================================ the shot log
+        // One row for each bullet the server traced and for each report of a dead player (count 1), and at the end of the match or when a
+        // player leaves one row for each kind of refused reports of that player: rule names the kind, count is their number.
+        internal void LogAllRefusals()
         {
-            CloseLog();
-            if (!S.logShots) return;
-            try
+            foreach (var e in _ents) LogRefusals(e);
+        }
+
+        private void LogRefusals(Ent e)
+        {
+            if (e.refused == null) return;
+            for (int k = 1; k < RefusalNames.Length; k++)
             {
-                string dir = Path.Combine(Application.persistentDataPath, "NetLogs");
-                Directory.CreateDirectory(dir);
-                LogPath = Path.Combine(dir, "shots_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".csv");
-                _log = new StreamWriter(LogPath, false, new UTF8Encoding(false));
-                _log.WriteLine("time_s,shooter_id,shooter,kind,lag_ms,incoming_delay_ms,asked_ms,rewind_ms,rule,view_extrapolated,bodies_posed,victim_id,zone,damage,killed,claimed_victim,agrees,settings_hash");
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning("[LR2] B320 net: no shot log (" + ex.Message + ")");
-                _log = null;
+                if (e.refused[k] > 0) LogShot(e, RefusalNames[k], null, default, false, e.refused[k], e.refusedAt[k]);
+                e.refused[k] = 0;
             }
         }
 
-        private void CloseLog()
+        private void LogShot(Ent e, string rule, Combatant victim, ShotResult result, bool traced = true, int count = 1, double at = -1.0)
         {
-            if (_log == null) return;
-            try { _log.Flush(); _log.Dispose(); } catch { }
-            _log = null;
-        }
-
-        private void LogShot(Ent e, string rule, Combatant victim, ShotResult result)
-        {
-            if (_log == null) return;
+            if (_log == null || _log.Taken || !(S.logShots || _log.full)) return;
             var v = Find(victim);
-            int claimed = e.shotCtx ? e.claimVictim : -2;
-            var ci = CultureInfo.InvariantCulture;
-            try
+            ref var row = ref _log.AddShot(e.id, at < 0.0 ? FrameTime : at);
+            if (at >= 0.0) { row.matchTime = double.NaN; row.frame = NetLog.None; } // happened earlier: only the server's clock was kept
+            row.lagMs = e.lagMs;
+            row.delayInMs = e.incomingDelayMs;
+            row.rule = rule;
+            row.count = count;
+            if (!traced) return;
+            row.askedMs = _traceAskedMs;
+            row.rewindMs = _traceRewindMs;
+            row.posed = _tracePosed;
+            row.victim = v != null ? v.id : -1;
+            row.damage = result.damage;
+            row.killed = result.killed ? 1 : 0;
+            if (victim != null) row.zone = result.zone.ToString();
+            if (!e.shotCtx)
             {
-                _log.WriteLine(string.Join(",",
-                    (FrameTime - _startedAt).ToString("F3", ci), e.id.ToString(ci), Csv(e.player.name), e.player.kind.ToString(),
-                    e.lagMs.ToString("F0", ci), e.incomingDelayMs.ToString("F0", ci), _traceAskedMs.ToString("F1", ci),
-                    _traceRewindMs.ToString("F1", ci), rule, e.shotCtx && e.shotExtrapolated ? "1" : "0", _rewind.LastPosed.ToString(ci),
-                    v != null ? v.id.ToString(ci) : "-1", victim != null ? result.zone.ToString() : "", result.damage.ToString("F1", ci),
-                    result.killed ? "1" : "0", claimed.ToString(ci),
-                    claimed == -2 ? "" : (claimed == (v != null && result.hitCombatant ? v.id : -1) ? "1" : "0"),
-                    S.Hash().ToString(ci)));
+                // weapon prediction off: the bullet was aimed by a command, which says what its player saw
+                if (e.remoteHuman) row.viewTime = _log.ServerTime(e.cmdInput.held.viewTime);
+                return;
             }
-            catch { }
+            row.seq = e.shotSeq;
+            row.viewTime = _log.ServerTime(e.shotViewTime);
+            row.extrapolated = e.shotExtrapolated ? 1 : 0;
+            row.claimed = e.claimVictim;
+            row.agrees = e.claimVictim == (v != null && result.hitCombatant ? v.id : -1) ? 1 : 0;
         }
-
-        private static string Csv(string s) => string.IsNullOrEmpty(s) ? "" : s.Replace(',', ' ').Replace('"', ' ');
     }
 }

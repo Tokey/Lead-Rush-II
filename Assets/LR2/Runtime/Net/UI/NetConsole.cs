@@ -411,7 +411,12 @@ namespace LR2.Net
                     int d = Stepper(BotLevels[Mathf.Clamp(p.difficulty, 0, 5)], 110f, true);
                     if (d != 0) { p.difficulty = (p.difficulty + d + 6) % 6; s.MarkLobby(); }
                 }
-                else GUILayout.Label(p.kind == NetPlayerKind.Human ? (p.ready ? "ready" : "not ready") : "", p.ready ? _label : _dim, GUILayout.Width(100f));
+                else
+                {
+                    // a bot never waits to be ready: where the bots are hidden, only the own row says it
+                    bool say = p.kind == NetPlayerKind.Human && (!blindForMe || mine);
+                    GUILayout.Label(say ? (p.ready ? "ready" : "not ready") : "", p.ready ? _label : _dim, GUILayout.Width(100f));
+                }
                 GUILayout.FlexibleSpace();
                 if (!blindForMe && p.kind != NetPlayerKind.ServerBot)
                 {
@@ -508,7 +513,9 @@ namespace LR2.Net
         private void DrawTuring(NetSession s, NetLobby L, bool host)
         {
             bool setup = host && !L.inMatch;
-            bool blindPlaytester = !host && L.turing && s.LocalPlayer != null && s.LocalPlayer.role == NetRoles.Playtester;
+            // the playtester does not see the order or the answers, also when the lobby is theirs
+            bool blindPlaytester = L.turing && s.LocalPlayer != null && s.LocalPlayer.role == NetRoles.Playtester;
+            bool testOver = (NetStudyPhase)L.phase == NetStudyPhase.Done;
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(760f));
             GUILayout.Label("TURING TEST FOR TWO PCS", _h2);
@@ -524,7 +531,9 @@ namespace LR2.Net
             Line("Round length", L.roundSeconds.ToString("0", CultureInfo.InvariantCulture) + " s", setup, d => { L.roundSeconds = Mathf.Clamp(L.roundSeconds + d * 15f, 15f, 1800f); });
             if (blindPlaytester)
             {
-                GUILayout.Label("Round order and proctor bot settings are hidden for playtesters.", _small);
+                GUILayout.Label("Round order and proctor bot settings are hidden for playtesters."
+                    + (host ? " Set them before you take this role: with RANDOM the order is not known to you either." : "")
+                    + (s.Role == NetRole.Host ? " This PC is the server, so its result file holds the truth of every round: do not open it before the test is over." : ""), _small);
             }
             else
             {
@@ -557,7 +566,7 @@ namespace LR2.Net
             Line("Time to answer", L.answerSeconds <= 0f ? "NO LIMIT" : L.answerSeconds.ToString("0", CultureInfo.InvariantCulture) + " s", host, d => { L.answerSeconds = Mathf.Clamp(L.answerSeconds + d * 15f, 0f, 300f); });
             Line("Tell the truth after each answer", L.reveal ? "ON" : "OFF", host, d => { L.reveal = !L.reveal; });
             GUILayout.Space(8f);
-            GUILayout.Label("Map, respawn time and countdown come from the LOBBY page; every network setting and each player's condition applies to the rounds. A round always runs its full length. The usual mode is 1V1 DUEL. The server writes one row for each answer to NetLogs/study_(time).csv, beside the shot log.", _small);
+            GUILayout.Label("Map, respawn time and countdown come from the LOBBY page; every network setting and each player's condition applies to the rounds. A round always runs its full length. The usual mode is 1V1 DUEL. The server writes one row for each answer to Data/Logs/Multiplayer/(session)/study_(time).csv, beside the folders of the matches.", _small);
             GUILayout.EndVertical();
 
             GUILayout.Space(30f);
@@ -570,21 +579,23 @@ namespace LR2.Net
                 GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), p.id == s.LocalId ? _accentLabel : _label, GUILayout.Width(250f));
                 int d = Stepper(NetRoles.Names[Mathf.Clamp(p.role, 0, 2)], 150f, setup && L.turing);
                 if (d != 0) { p.role = (byte)((p.role + d + 3) % 3); s.MarkLobby(); }
-                if (p.role == NetRoles.Proctor && p.kind == NetPlayerKind.Human && host && !blindPlaytester)
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+                if (p.role != NetRoles.Proctor || p.kind != NetPlayerKind.Human || !host || blindPlaytester) continue;
+                // a line of its own: beside the role it is wider than the column. Locked while the test runs, so every round of
+                // one test has the same bot
+                GUILayout.BeginHorizontal(_row, GUILayout.Height(44f));
+                GUILayout.Label("bot rounds", _dim, GUILayout.Width(110f));
+                int b = Stepper(BotLevels[Mathf.Clamp(p.difficulty, 0, 5)], 120f, setup);
+                if (b != 0) { p.difficulty = (p.difficulty + b + 6) % 6; s.MarkLobby(); }
+                int aIdx = Array.IndexOf(ProctorBotArchIds, p.archetype);
+                int ad = Stepper(aIdx < 0 ? "OTHER" : ProctorBotArchNames[aIdx], 130f, setup);
+                if (ad != 0)
                 {
-                    GUILayout.Label("bot", _dim, GUILayout.Width(40f));
-                    int b = Stepper(BotLevels[Mathf.Clamp(p.difficulty, 0, 5)], 120f, host);
-                    if (b != 0) { p.difficulty = (p.difficulty + b + 6) % 6; s.MarkLobby(); }
-                    int aIdx = Array.IndexOf(ProctorBotArchIds, p.archetype);
-                    if (aIdx < 0) aIdx = 0;
-                    int ad = Stepper(ProctorBotArchNames[aIdx], 130f, host);
-                    if (ad != 0)
-                    {
-                        int next = (aIdx + ad + ProctorBotArchIds.Length) % ProctorBotArchIds.Length;
-                        p.archetype = ProctorBotArchIds[next];
-                        p.subtype = p.archetype == (byte)LR2.AI.BotArchetype.HumanFitted ? (byte)LR2.AI.HumanBotSubtype.TokeyFit : (byte)0;
-                        s.MarkLobby();
-                    }
+                    int next = aIdx < 0 ? 0 : (aIdx + ad + ProctorBotArchIds.Length) % ProctorBotArchIds.Length;
+                    p.archetype = ProctorBotArchIds[next];
+                    p.subtype = p.archetype == (byte)LR2.AI.BotArchetype.HumanFitted ? (byte)LR2.AI.HumanBotSubtype.TokeyFit : (byte)0;
+                    s.MarkLobby();
                 }
                 GUILayout.FlexibleSpace();
                 GUILayout.EndHorizontal();
@@ -592,11 +603,14 @@ namespace LR2.Net
             GUILayout.Label("PLAYTESTER: plays every round and answers after each. PROCTOR: plays the person rounds; the bot of the level set here plays the proctor's soldier in the bot rounds. PLAYER: takes part, is never replaced and is not asked.", _small);
             if (L.turing)
             {
-                string problem = s.StudyProblem();
+                string problem = s.StudyRuns ? null : s.StudyProblem();
                 if (problem != null) GUILayout.Label(problem, _accentLabel);
-                if ((NetStudyPhase)L.phase != NetStudyPhase.Off) GUILayout.Label("The test is running: round " + L.round + " of " + L.rounds + ".", _accentLabel);
+                if (s.StudyRuns) GUILayout.Label("The test is running: round " + L.round + " of " + L.rounds + ".", _accentLabel);
+                else if (testOver) GUILayout.Label("The test is over.", _accentLabel);
+                string waits = s.StudyWaits();
+                if (waits != null) GUILayout.Label(waits, _dim);
             }
-            if (host && !blindPlaytester && !string.IsNullOrEmpty(s.StudySummary))
+            if (host && (!blindPlaytester || testOver) && !string.IsNullOrEmpty(s.StudySummary))
             {
                 GUILayout.Space(8f);
                 GUILayout.Label("ANSWERS", _h2);

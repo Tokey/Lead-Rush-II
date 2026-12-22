@@ -11,6 +11,9 @@ namespace LR2.World
     /// first match there that has a pose log), then alternates eye and chase view, captures a screenshot and logs which replay
     /// path drew the bodies every 3 s, and quits. <c>-lr2ReplayNoPoses</c> replays the same match the old way (re-simulated)
     /// for a side-by-side comparison. Output: &lt;-lr2OutDir&gt;/replaycheck.
+    /// <c>-lr2ReplayWorld</c> looks at what broke in that match instead (<see cref="WorldShots"/>); with it <c>-lr2Breach -lr2Look
+    /// -lr2WeaponFxV2</c>, so that the map has the old damage, the lamps and the dust of live play. A scripted run was played without the
+    /// old damage: its log also needs <c>-lr2NoCoverWear</c>.
     /// </summary>
     public class ReplayCheck : MonoBehaviour
     {
@@ -100,10 +103,19 @@ namespace LR2.World
         private IEnumerator Start()
         {
             float give = Time.realtimeSinceStartup + 90f;
-            while (Time.realtimeSinceStartup < give && (TelemetryMatchReplayer.Instance == null || TelemetryMatchReplayer.Instance.MatchTime < 2f))
+            while (Time.realtimeSinceStartup < give && (TelemetryMatchReplayer.Instance == null || TelemetryMatchReplayer.Instance.MatchTime < 2f
+                                                        || !TelemetryMatchReplayer.Instance.WorldSet))
                 yield return null;
             var rep = TelemetryMatchReplayer.Instance;
             if (rep == null) { Note("replay never started"); Application.Quit(4); yield break; }
+            Note("world: " + rep.WorldNote);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2ReplayWorld") >= 0)
+            {
+                yield return WorldShots(rep);
+                Note("replaycheck done");
+                Application.Quit(0);
+                yield break;
+            }
             for (int i = 0; i < 8; i++)
             {
                 var spec = SpectatorCamera.Instance;
@@ -123,8 +135,62 @@ namespace LR2.World
                 }
                 yield return new WaitForSecondsRealtime(2.4f);
             }
+            Note("world: " + rep.WorldNote);
             Note("replaycheck done");
             Application.Quit(0);
+        }
+
+        /// <summary>
+        /// The biggest wall falls of the match, a drum, a lamp and a dumpster, each seen by a camera of its own: before it, as it breaks,
+        /// 1.2 s later, the same place after a jump to 3 s later (broken at once, nothing in the air) and after a jump back (whole again).
+        /// </summary>
+        private IEnumerator WorldShots(TelemetryMatchReplayer rep)
+        {
+            var cam = new GameObject("[LR2 ReplayCheck Camera]").AddComponent<Camera>();
+            cam.depth = 100f;
+            cam.fieldOfView = 60f;
+            int n = 0;
+            foreach (var (t, pos, what) in rep.WorldMoments(4))
+            {
+                n++;
+                // from where it can be seen best: of twelve places round it the one with the longest free view
+                Vector3 from = pos + new Vector3(4f, 1f, 0f);
+                float free = 0f;
+                for (int k = 0; k < 12; k++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward;
+                    Vector3 near = pos + way * 0.7f;
+                    float far = Physics.Raycast(near, way, out var wall, 5.5f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? wall.distance - 0.3f : 5.5f;
+                    if (far > free) { free = far; from = near + way * far + Vector3.up * 0.4f; }
+                }
+                cam.transform.position = from;
+                cam.transform.LookAt(pos);
+                rep.SeekTo(Mathf.Max(0f, t - 0.7f));
+                yield return new WaitForSecondsRealtime(0.35f);
+                yield return Picture($"world_{n}_1_before");
+                while (rep != null && rep.MatchTime < t + 0.12f && !rep.Finished) yield return null;
+                yield return Picture($"world_{n}_2_breaks");
+                while (rep != null && rep.MatchTime < t + 1.2f && !rep.Finished) yield return null;
+                yield return Picture($"world_{n}_3_after");
+                rep.SeekTo(t + 3f);
+                yield return new WaitForSecondsRealtime(0.25f);
+                yield return Picture($"world_{n}_4_jumped_past");
+                rep.SeekTo(Mathf.Max(0f, t - 0.7f));
+                yield return new WaitForSecondsRealtime(0.25f);
+                yield return Picture($"world_{n}_5_jumped_back");
+                Note($"world {n}: {what} at t={t:F2}, place {pos}, seen from {from}, fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
+            }
+            Note($"{n} places; world: {rep.WorldNote}");
+            Destroy(cam.gameObject);
+        }
+
+        private IEnumerator Picture(string file)
+        {
+            yield return new WaitForEndOfFrame();
+            var tex = ScreenCapture.CaptureScreenshotAsTexture();
+            if (tex == null) yield break;
+            File.WriteAllBytes(Path.Combine(_out, file + ".png"), tex.EncodeToPNG());
+            Destroy(tex);
         }
 
         private void Note(string s)

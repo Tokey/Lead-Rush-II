@@ -55,6 +55,10 @@ namespace LR2.World
         private static readonly List<LR2Lamp> All = new List<LR2Lamp>();
         private static bool s_listening;
 
+        // GameEvents drops its listeners at the same moment; a flag left over from the last session would keep the lamps deaf
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { All.Clear(); s_listening = false; s_colourMode = -1; NightGain = 1f; }
+
         private MaterialPropertyBlock _block;
         private float _full, _level = 1f, _shown = -1f, _until, _target = 1f, _kick;
         private float _dipUntil;   // B304: a short in the torn cable beside the lamp drops it for an instant

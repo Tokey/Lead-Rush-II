@@ -447,7 +447,8 @@ namespace LR2.World
             _tracksSweptAt = now;
             _tracksGone.Clear();
             foreach (var kv in _tracks) if (kv.Key == null) _tracksGone.Add(kv.Key);
-            foreach (var key in _tracksGone) _tracks.Remove(key);
+            // a soldier taken out of the match for good: the recorded poses alone are a megabyte or two
+            foreach (var key in _tracksGone) { _tracks.Remove(key); _poses.Remove(key); _histories.Remove(key); }
         }
 
         /// <summary>B274 check: how far the old 60 per second pictures of a soldier stray from what was on the screen (LR2ViewTrack.Compare60).</summary>
@@ -1068,7 +1069,7 @@ namespace LR2.World
             Material Glow(Color c, float intensity)
             {
                 if (shader == null) return null;
-                var m = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                var m = new Material(shader);   // no hide flags: it goes with this map, the next one makes its own
                 m.SetColor("_Color", c);
                 m.SetFloat("_Intensity", intensity);
                 m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);

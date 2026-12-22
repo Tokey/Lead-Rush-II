@@ -11,6 +11,10 @@ namespace LR2.Weapons
     /// </summary>
     public static class LR2Noise
     {
+        /// <summary>B354: the dice of hands, recoil and body: another throw every time, or with <c>-lr2FixedFeel</c> always the same one, so
+        /// that two runs of a check can be compared round by round.</summary>
+        public static int Dice(int own, int salt) => LR2RunFlags.HasFlag("-lr2FixedFeel") ? 1234 + salt : Environment.TickCount ^ (own * salt);
+
         private static float At(int seed, int step)
         {
             unchecked

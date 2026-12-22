@@ -64,6 +64,7 @@ PROB = {
     "K_reload_tac", "K_reload_combat", "K_reload_cancel", "K_nade_blind", "K_lean_duty", "K_death_back",
     "K_death_reload", "K_death_sprint", "K_death_ads",
     "L_acc", "L_hs", "M_stay", "M_sprint_fire", "M_fire_reload", "M_still_move", "M_sprint_ads",
+    "A_hand_still", "B_strafe_norest",     # HLI v3.1 only (v31.py)
 }
 PROB_PREFIX = ("B_key_", "J_share_", "J_ads_", "J_acc_", "J_tap_")
 SIGNED_PREFIX = ("J_aimv_",)   # f2: crosshair height vs chest by range, degrees, either sign
@@ -303,6 +304,7 @@ def score_segments(ref: Reference, df: pd.DataFrame, q90: dict | None = None) ->
     gate = np.exp(-GATE_K * excess)
     out["gate"] = gate
     out["HLI_seg"] = 100.0 * gate * np.exp(logsum / np.maximum(wsum, 1e-9))
+    out["HLI_seg_nogate"] = 100.0 * np.exp(logsum / np.maximum(wsum, 1e-9))     # HLI v3.1 (v31.py)
     out = pd.concat([out, S.add_prefix("s_"), Z.add_prefix("z_")], axis=1)
     return out
 

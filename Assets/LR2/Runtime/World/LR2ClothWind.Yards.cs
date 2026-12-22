@@ -181,7 +181,9 @@ namespace LR2.World
             s_anchor.Remove(c);
             s_tied.Remove(c);
             s_hanging.Remove(c);
+            var mesh = c.TryGetComponent(out SkinnedMeshRenderer smr) ? smr.sharedMesh : null;
             Object.Destroy(c.gameObject);
+            if (mesh != null) Object.Destroy(mesh);   // the piece's own mesh (Piece), after the cloth that uses it
             return true;
         }
     }

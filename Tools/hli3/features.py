@@ -231,7 +231,7 @@ def press_tap_share(pr: pd.DataFrame | None, lo: float, hi: float) -> float:
 
 def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_all: pd.DataFrame,
                      fl: pd.DataFrame, rc: pd.DataFrame, aid: int, t0: float, t1: float, hires: bool,
-                     pr: pd.DataFrame | None = None, pr_frames: pd.DataFrame | None = None) -> dict:
+                     pr: pd.DataFrame | None = None, pr_keys: pd.DataFrame | None = None) -> dict:
     f = {}
     V = a["valid"].to_numpy()
     secs_valid = V.sum() * DT
@@ -631,12 +631,10 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
                   "H_crouch_fire"):
             f[k] = NAN
     f["H_isi_cv"] = mean(isicv)
-    # presses come from the Fire key when the match has Keys rows, else from the trigger state in the ticks; the
-    # ticks' own value is kept as frame_* (not a feature) so the two can be compared
-    if pr_frames is None:
-        pr_frames = pr
+    # presses of a person and of bots come from the same place, the trigger state in the ticks. The person's own from the
+    # Fire key are kept as keys_* (not a feature, empty for bots): device times, to look at the person alone
     f.update(press_fire_features(pr))
-    f.update({f"frame_{k}": v for k, v in press_fire_features(pr_frames).items()})
+    f.update({f"keys_{k}": v for k, v in press_fire_features(pr_keys).items()})
     f["H_gap50"] = q(bgaps, 50) if len(bgaps) else NAN
 
     # ------------------------------------------------------------------ I engagements and line of sight
@@ -725,7 +723,7 @@ def segment_features(a: pd.DataFrame, ev: pd.DataFrame, ev_in: pd.DataFrame, ev_
     r1 = rc[rc["shot_idx"] == 1] if len(rc) and "dist_m" in rc.columns else None
     for lab, lo, hi in RANGE_BINS:
         f[f"J_tap_{lab}"] = press_tap_share(pr, lo, hi)
-        f[f"frame_J_tap_{lab}"] = press_tap_share(pr_frames, lo, hi)
+        f[f"keys_J_tap_{lab}"] = press_tap_share(pr_keys, lo, hi)
         if r1 is not None and len(r1):
             d1 = r1["dist_m"].to_numpy(float)
             m1 = (d1 >= lo) & (d1 < hi)
@@ -898,9 +896,8 @@ def extract_match(m: D.Match) -> list[dict]:
         rc_a = rc[rc["actor_id"] == aid] if len(rc) else rc
         tk_a = tk[tk["participant_id"] == aid].sort_values("match_time")
         shots_a = ev_a[ev_a["event_type"] == "SHOT"].sort_values("match_time")
-        pr_a = PR.press_table(tk_a, shots_a, D.actor_keys(raw, int(aid)))
-        src = pr_a.attrs.get("source", "frames")
-        prf_a = PR.press_table_frames(tk_a, shots_a) if src == "keys" else pr_a
+        pr_a = PR.press_table_frames(tk_a, shots_a)
+        prk_a = PR.press_table_keys(tk_a, shots_a, D.actor_keys(raw, int(aid)))
         for si, (t0, t1) in enumerate(match_segments(dur)):
             sl = a[(a["t"] >= t0) & (a["t"] < t1)].reset_index(drop=True)
             if sl["valid"].sum() < 20 * HZ:      # fewer than 20 s alive: too little to judge
@@ -910,12 +907,12 @@ def extract_match(m: D.Match) -> list[dict]:
                                      rc_a[(rc_a["burst_id"].isin(rc_a["burst_id"]))] if len(rc_a) == 0 else
                                      _recoil_slice(rc_a, ev_a, t0, t1), int(aid), t0, t1, hires,
                                      pr=pr_a[(pr_a["t0"] >= t0) & (pr_a["t0"] < t1)],
-                                     pr_frames=prf_a[(prf_a["t0"] >= t0) & (prf_a["t0"] < t1)])
+                                     pr_keys=None if prk_a is None else prk_a[(prk_a["t0"] >= t0) & (prk_a["t0"] < t1)])
             row = {"source": m.source, "kind": m.kind, "match": m.key, "match_idx": m.idx, "scene": m.scene,
                    "condition": m.condition, "rating": m.rating, "actor_id": int(aid), "name": str(info["display_name"]),
                    "group": str(info["group"]), "difficulty": int(info["difficulty"]), "seg": si, "t0": t0, "t1": t1,
                    "alive_s": float(sl["valid"].sum() * DT), "hz": hz,
-                   "schema": m.schema, "fov_gate": m.gate, "press_src": src}
+                   "schema": m.schema, "fov_gate": m.gate}
             row.update(feats)
             out.append(row)
     return out
@@ -949,9 +946,10 @@ def _recoil_slice(rc_a: pd.DataFrame, ev_a: pd.DataFrame, t0: float, t1: float) 
     return out
 
 
-# f4: inputs are repaired by the loader (dead rows, schema 6 meanings, hit_target), presses come from the Fire key when
-# recorded, and self damage is left out. Bump when a feature definition changes: cached per-match tables are rebuilt.
-FEATURE_VERSION = "f4"
+# f4: inputs are repaired by the loader (dead rows, schema 6 meanings, hit_target) and self damage is left out.
+# f5: presses come from the ticks for everybody, also when the Fire key was recorded.
+# Bump when a feature definition changes: cached per-match tables are rebuilt.
+FEATURE_VERSION = "f5"
 
 
 def load_features(m: D.Match, force: bool = False) -> pd.DataFrame:

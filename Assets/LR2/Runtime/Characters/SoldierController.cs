@@ -105,6 +105,8 @@ namespace LR2.Characters
         public Camera ViewCamera { get; private set; }
         /// <summary>B274: the body that recoil, hits, landings and blasts push; null in scripted runs.</summary>
         public LR2BodyMotion Body { get; private set; }
+        /// <summary>B354: legs and hips from captured motion, null when they are switched off.</summary>
+        public LR2Legs Legs { get; private set; }
         public FPSControllerSettings Settings => settings;
 
         public ISoldierInputSource InputSource { get; set; }
@@ -378,6 +380,11 @@ namespace LR2.Characters
                 Body = TryGetComponent(out LR2BodyMotion body) ? body : gameObject.AddComponent<LR2BodyMotion>();
                 Body.Configure(this, _weaponBone);
             }
+            if (LR2Anim.Legs)
+            {
+                Legs = TryGetComponent(out LR2Legs legs) ? legs : gameObject.AddComponent<LR2Legs>();
+                Legs.Configure(this);
+            }
             // B136: LR2Bones also resolves the generic Kinemation robot (GetBoneTransform only works on humanoid avatars)
             if (eyeSocket == null)
             {
@@ -487,6 +494,8 @@ namespace LR2.Characters
             {
                 int[] rifleSlotMap = { 0, 2, 3, 4, 7 };
                 int choice = PrimaryWeaponOverride ?? (IsLocalPlayer ? LR2.Game.LR2Session.SelectedPrimaryWeapon : 0);
+                // B354, checks: -lr2CheckGun n gives the player that gun without touching the saved choice
+                if (IsLocalPlayer && LR2RunFlags.IsAutomatedRun && LR2RunFlags.HasFlag("-lr2CheckGun")) choice = (int)LR2RunFlags.Number("-lr2CheckGun", choice);
                 int primaryIdx = choice >= 0 && choice < rifleSlotMap.Length && rifleSlotMap[choice] < settings.weaponPrefabs.Count
                     ? rifleSlotMap[choice]
                     : 0;
@@ -707,6 +716,7 @@ namespace LR2.Characters
         {
             var gun = ActiveFirearm;
             if (gun == null || !Body.LookIsDrawn || !gun.TryGetDrawnSightLine(out Vector3 from, out Vector3 line, out bool lens)) return centre;
+            gun.WithoutWeight(ref from, ref line);   // B354
             if (lens)
             {
                 // the camera of a scope sits on the gun: aim at the point under its cross

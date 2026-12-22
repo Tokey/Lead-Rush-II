@@ -124,7 +124,10 @@ namespace LR2.Core
                     if (lines[i].TrimStart().StartsWith(Key + "=", StringComparison.Ordinal)) { at = i; break; }
                 string v = Key + "=" + (on ? "1" : "0");
                 if (at >= 0) lines[at] = v; else lines.Insert(sec + 1, v);
-                File.WriteAllLines(_ini, lines);
+                // written beside it and moved over: ReShade keeps all its settings in this file, a stop half way would lose them
+                string part = _ini + ".new";
+                File.WriteAllLines(part, lines);
+                File.Move(part, _ini, true);
             }
             catch (Exception e) { Debug.LogWarning("[LR2] DLSS 5: could not write ReShade.ini: " + e.Message); }
         }

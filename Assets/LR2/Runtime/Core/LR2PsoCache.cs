@@ -43,7 +43,7 @@ namespace LR2.Core
             {
                 var a = System.Environment.GetCommandLineArgs();
                 int i = System.Array.IndexOf(a, "-lr2PsoOut");
-                if (i >= 0 && i + 1 < a.Length) return a[i + 1];
+                if (i >= 0 && i + 1 < a.Length) return Path.GetFullPath(a[i + 1]);   // in full: Unity writes the file, .NET moves it
                 return LR2RunFlags.IsAutomatedRun ? Path.Combine(Application.temporaryCachePath, FileName) : Path.Combine(Application.persistentDataPath, FileName);
             }
         }
@@ -64,7 +64,22 @@ namespace LR2.Core
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_warm = null; s_trace = null; s_job = default; s_started = false; s_total = 0; s_hooked = false; }
+        private static void ResetStatics()
+        {
+            s_job.Complete();
+            Application.quitting -= Save;
+            SceneManager.sceneLoaded -= OnScene;
+            Drop(ref s_warm);
+            Drop(ref s_trace);
+            s_job = default; s_started = false; s_total = 0; s_hooked = false;
+        }
+
+        // a collection is a native object: without this it stays in memory until the next scene load clears unused objects away
+        private static void Drop(ref GraphicsStateCollection c)
+        {
+            if (c != null) Object.Destroy(c);
+            c = null;
+        }
 
         // scripted trace runs (a development build with -lr2PsoTrace) record from before the first scene; they never pass the boot screen
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -138,28 +153,44 @@ namespace LR2.Core
         private static void Save()
         {
             if (s_trace == null) return;
+            GraphicsStateCollection keep = null;
+            bool kept = true;
             try
             {
                 s_trace.EndTrace();
                 int fresh = s_trace.totalGraphicsStateCount + s_trace.computeVariantCount;
                 if (fresh > 0)
                 {
-                    var keep = new GraphicsStateCollection();
-                    if (File.Exists(UserPath)) keep.LoadFromFile(UserPath);
+                    string path = UserPath;
+                    keep = new GraphicsStateCollection();
+                    if (File.Exists(path) && !keep.LoadFromFile(path))
+                    {
+                        Debug.LogWarning("[LR2] B319 PSO file unreadable, written anew: " + Path.GetFileName(path));
+                        Drop(ref keep);
+                        keep = new GraphicsStateCollection();
+                    }
                     int before = keep.totalGraphicsStateCount + keep.computeVariantCount;
                     keep.Append(s_trace);
                     int after = keep.totalGraphicsStateCount + keep.computeVariantCount;
                     if (after > before)
                     {
-                        Directory.CreateDirectory(Path.GetDirectoryName(UserPath));
-                        bool ok = keep.SaveToFile(UserPath);
-                        Debug.Log($"[LR2] B319 PSO file {(ok ? "saved" : "NOT saved")}: {after} states ({after - before} new)");
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        // written beside the old file first: a crash while writing never leaves half a file
+                        string part = Path.ChangeExtension(path, ".new.graphicsstate");
+                        kept = keep.SaveToFile(part);
+                        if (kept) File.Move(part, path, true);
+                        Debug.Log($"[LR2] B319 PSO file {(kept ? "saved" : "NOT saved")}: {after} states ({after - before} new)");
                     }
                 }
-                s_trace = new GraphicsStateCollection();
-                if (!s_trace.BeginTrace()) s_trace = null;
             }
-            catch (System.Exception e) { Debug.LogWarning("[LR2] B319 PSO save: " + e.Message); }
+            catch (System.Exception e) { kept = false; Debug.LogWarning("[LR2] B319 PSO save: " + e.Message); }
+            finally
+            {
+                // recording goes on in any case; what could not be saved stays in the collection for the next try
+                Drop(ref keep);
+                if (kept) { Drop(ref s_trace); s_trace = new GraphicsStateCollection(); }
+                if (!s_trace.BeginTrace()) Drop(ref s_trace);
+            }
         }
     }
 }

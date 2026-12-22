@@ -11,11 +11,28 @@ namespace LR2.Net
         public double Min { get; private set; } = double.MaxValue;
         public int Samples { get; private set; }
 
-        public void Reset() { Rtt = Jitter = Last = 0.0; Min = double.MaxValue; Samples = 0; }
+        private double _best = double.MaxValue;
+
+        public void Reset() { Rtt = Jitter = Last = 0.0; Min = double.MaxValue; Samples = 0; _best = double.MaxValue; }
+
+        /// <summary>An answer that came this frame. After a PC has loaded a map the answers of the whole load come together: they
+        /// count as one measurement, the shortest of them, or the ping would be seconds too high at the start of the match.</summary>
+        public void Offer(double rttSeconds) { if (rttSeconds < _best) _best = rttSeconds; }
+
+        /// <summary>Once a frame: takes the measurement of the answers since the last call, if there were any.</summary>
+        public void Take()
+        {
+            if (_best == double.MaxValue) return;
+            Add(_best);
+            _best = double.MaxValue;
+        }
+
+        /// <summary>No connection lives that long without a word.</summary>
+        public const double MaxSeconds = 60.0;
 
         public void Add(double rttSeconds)
         {
-            if (rttSeconds < 0.0) return;
+            if (!(rttSeconds >= 0.0 && rttSeconds <= MaxSeconds)) return; // written so that a value that is no number goes out too
             Last = rttSeconds;
             if (rttSeconds < Min) Min = rttSeconds;
             if (Samples == 0) { Rtt = rttSeconds; Jitter = 0.0; }

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B320: the network session (lobby, map loads, the Turing test for two PCs) outside Unity. Run with "dotnet run -c Release" and this project. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>9</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0067</NoWarn>
+    <LR2Net Condition="'$(LR2Net)' == ''">../../Assets/LR2/Runtime/Net</LR2Net>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Stubs.cs" />
+    <Compile Include="$(LR2Net)/Core/*.cs" />
+    <Compile Include="$(LR2Net)/NetLobby.cs" />
+    <Compile Include="$(LR2Net)/NetSession.cs" />
+    <Compile Include="$(LR2Net)/NetSession.Study.cs" />
+  </ItemGroup>
+</Project>

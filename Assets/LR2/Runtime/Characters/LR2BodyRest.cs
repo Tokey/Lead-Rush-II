@@ -12,10 +12,13 @@ namespace LR2.Characters
     public sealed class LR2BodyRest : MonoBehaviour
     {
         public LR2BodyMotion Body { get; set; }
+        /// <summary>B354: the legs. They are posed before the body, so they are taken out after it.</summary>
+        public LR2Legs Legs { get; set; }
 
         private void Update()
         {
             if (Body != null) Body.PutBack();
+            if (Legs != null) Legs.PutBack();
         }
     }
 }

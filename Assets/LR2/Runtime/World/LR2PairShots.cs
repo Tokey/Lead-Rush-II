@@ -1224,6 +1224,10 @@ namespace LR2.World
                 if (picks.Count > 0) { Alone(null); At(outside, outsideYaw); }
             }
 
+            // B354: one soldier walks through every kind of movement while a camera goes along
+            if (_parts != null && Wanted("legs")) yield return LegsFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("gun")) yield return GunFilm(outside, outsideYaw);
+
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))
             {
@@ -1755,6 +1759,239 @@ namespace LR2.World
             }
         }
 
+        private sealed class Puppet : ISoldierInputSource
+        {
+            public SoldierInput now = SoldierInput.Empty;
+            public void GetInput(SoldierController soldier, ref SoldierInput input)
+            {
+                input = now;
+                now.jump = now.crouch = now.reload = now.slide = now.prone = false;
+                now.weaponSlot = -1;
+            }
+        }
+
+        /// <summary>
+        /// B354, <c>-lr2PairParts legs</c>: walks a soldier through starts, stops, side steps, turns and changes of direction. Every sixth
+        /// frame is a picture (<c>-lr2LegsEvery n</c>); <c>legs.tsv</c> holds feet and joints of every frame. Run it with and without
+        /// <c>-lr2NoLegs</c> and compare the tables with Tools/anim/legs_report.py.
+        /// </summary>
+        private IEnumerator LegsFilm(Vector3 outside, float outsideYaw)
+        {
+            var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
+            if (other == null) { Debug.Log("[LR2] PAIR SHOTS legs: no live soldier"); yield break; }
+            var sc = other.GetComponent<SoldierController>();
+            Alone(other);
+            var bot = other.GetComponent<BotController>();
+            if (bot != null) bot.enabled = false;
+            var puppet = new Puppet();
+            sc.InputSource = puppet;
+            At(outside - Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward * 6f, outsideYaw);
+            int every = Mathf.Max(1, (int)LR2RunFlags.Number("-lr2LegsEvery", 6f));
+            var animator = sc.Animator;
+            Transform B(HumanBodyBones b) => LR2Bones.Get(animator, b);
+            var toes = new[] { B(HumanBodyBones.LeftToes), B(HumanBodyBones.RightToes) };
+            var joints = new[] { B(HumanBodyBones.LeftUpperLeg), B(HumanBodyBones.RightUpperLeg), B(HumanBodyBones.LeftLowerLeg), B(HumanBodyBones.RightLowerLeg), B(HumanBodyBones.LeftFoot), B(HumanBodyBones.RightFoot), B(HumanBodyBones.Hips) };
+            var chest = B(HumanBodyBones.UpperChest) ?? B(HumanBodyBones.Chest);
+            var table = new StringBuilder("move\tframe\tx\ty\tz\tyaw\tspeed\tlx\tly\tlz\trx\try\trz\tweight\tnailedL\tnailedR\tjumps\tplaying\tcx\tcy\tcz\tqx\tqy\tqz\tqw");
+            for (int j = 0; j < joints.Length; j++) table.Append($"\tj{j}x\tj{j}y\tj{j}z\tj{j}w");
+            table.Append('\n');
+
+            // name, move, sprint, aim, crouched, seconds, camera (degrees round the soldier, seen from his look), turn (degrees a second)
+            var moves = new (string name, Vector2 move, bool sprint, bool aim, bool low, float seconds, float from, float turn)[]
+            {
+                ("start_ahead", new Vector2(0, 1), false, false, false, 1.6f, 90f, 0f), ("stop_ahead", default, false, false, false, 1.4f, 90f, 0f),
+                ("left", new Vector2(-1, 0), false, false, false, 1.6f, 20f, 0f), ("right_after_left", new Vector2(1, 0), false, false, false, 1.6f, 20f, 0f),
+                ("stop_right", default, false, false, false, 1.2f, 20f, 0f), ("back", new Vector2(0, -1), false, false, false, 1.6f, 90f, 0f),
+                ("ahead_left", new Vector2(-0.707f, 0.707f), false, false, false, 1.6f, 40f, 0f), ("ahead_right", new Vector2(0.707f, 0.707f), false, false, false, 1.6f, 40f, 0f),
+                ("back_left", new Vector2(-0.707f, -0.707f), false, false, false, 1.4f, 40f, 0f), ("sprint", new Vector2(0, 1), true, false, false, 1.8f, 90f, 0f),
+                ("stop_sprint", default, false, false, false, 1.4f, 90f, 0f), ("turn_180", default, false, false, false, 1.6f, 90f, 360f),
+                ("turn_slow", default, false, false, false, 2.4f, 90f, -45f), ("walk_and_turn", new Vector2(0, 1), false, false, false, 2.4f, 90f, 75f),
+                ("aim_ahead", new Vector2(0, 1), false, true, false, 1.6f, 90f, 0f), ("aim_left", new Vector2(-1, 0), false, true, false, 1.6f, 20f, 0f),
+                ("low_stand", default, false, false, true, 1.2f, 60f, 0f), ("low_ahead", new Vector2(0, 1), false, false, true, 1.6f, 90f, 0f),
+                ("low_left", new Vector2(-1, 0), false, false, true, 1.6f, 20f, 0f), ("stand_up", default, false, false, false, 1.2f, 60f, 0f),
+                // the name says which key is pressed in the first frame
+                ("jump_still", default, false, false, false, 1.4f, 90f, 0f), ("run_up", new Vector2(0, 1), false, false, false, 0.8f, 90f, 0f),
+                ("jump_run", new Vector2(0, 1), false, false, false, 1.4f, 90f, 0f), ("run_up2", new Vector2(0, 1), true, false, false, 1.2f, 90f, 0f),
+                ("slide_sprint", new Vector2(0, 1), true, false, false, 1.6f, 90f, 0f), ("after_slide", new Vector2(0, 1), false, false, false, 1.0f, 90f, 0f),
+                ("prone_down", default, false, false, false, 1.6f, 90f, 0f), ("prone_crawl", new Vector2(0, 1), false, false, false, 1.4f, 90f, 0f),
+                ("prone_up", default, false, false, false, 1.6f, 90f, 0f),
+            };
+            // an empty stage above the map: nothing to run into and nothing in front of the lens
+            var stage = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stage.name = "[LR2 legs stage]";
+            stage.layer = LayerMask.NameToLayer("Default");
+            stage.transform.localScale = new Vector3(60f, 1f, 60f);
+            outside += Vector3.up * 60f;
+            stage.transform.position = outside - Vector3.up * 0.5f;
+            var ground = UnityEngine.Object.FindObjectsByType<MeshRenderer>().Where(r => r.sharedMaterial != null && r.sharedMaterial.name.IndexOf("Concrete", StringComparison.OrdinalIgnoreCase) >= 0).FirstOrDefault();
+            if (ground != null) stage.GetComponent<MeshRenderer>().sharedMaterial = ground.sharedMaterial;
+            Physics.SyncTransforms();
+            outside += Vector3.up * 0.05f;
+            sc.Teleport(outside, outsideYaw);
+            float yaw = outsideYaw;
+            bool low = false;
+            int frame = 0, shot = 0;
+            puppet.now.absoluteLook = true;
+            puppet.now.aimYaw = yaw;
+            yield return Frames(90);
+            string doing = "";
+            _drawer.each = () =>
+            {
+                if (doing.Length == 0) return;
+                var legs = sc.Legs;
+                Vector3 at = sc.transform.position, l = toes[0].position, r = toes[1].position, c = chest != null ? chest.position : at;
+                Quaternion q = chest != null ? chest.rotation : Quaternion.identity;
+                table.Append(FormattableString.Invariant($"{doing}\t{Time.frameCount}\t{at.x:0.0000}\t{at.y:0.0000}\t{at.z:0.0000}\t{sc.Yaw:0.00}\t{sc.Movement.Speed:0.000}\t{l.x:0.0000}\t{l.y:0.0000}\t{l.z:0.0000}\t{r.x:0.0000}\t{r.y:0.0000}\t{r.z:0.0000}\t{(legs != null ? legs.Weight : 0f):0.00}\t{(legs != null && legs.Nailed(0) ? 1 : 0)}\t{(legs != null && legs.Nailed(1) ? 1 : 0)}\t{(legs != null ? legs.Jumps : 0)}\t{(legs != null ? legs.PlayingFrame : 0f):0.0}\t{c.x:0.0000}\t{c.y:0.0000}\t{c.z:0.0000}\t{q.x:0.00000}\t{q.y:0.00000}\t{q.z:0.00000}\t{q.w:0.00000}"));
+                foreach (var j in joints) { Quaternion t = j.localRotation; table.Append(FormattableString.Invariant($"\t{t.x:0.00000}\t{t.y:0.00000}\t{t.z:0.00000}\t{t.w:0.00000}")); }
+                table.Append('\n');
+            };
+            foreach (var m in moves)
+            {
+                doing = "";
+                // room for the next one: back to the middle when he is far off, in the same pose
+                if ((sc.transform.position - outside).magnitude > 20f)
+                {
+                    sc.Teleport(outside, yaw);
+                    puppet.now.move = default; puppet.now.sprint = false;
+                    yield return Frames(60);
+                }
+                int n = Mathf.RoundToInt(m.seconds / Step);
+                float turned = 0f;
+                doing = m.name;
+                for (int f = 0; f < n; f++, frame++)
+                {
+                    float by = m.turn * Step;
+                    if (m.name == "turn_180" && Mathf.Abs(turned + by) > 180f) by = 0f;
+                    turned += by;
+                    yaw += by;
+                    puppet.now.absoluteLook = true;
+                    puppet.now.aimYaw = yaw;
+                    puppet.now.aimPitch = 0f;
+                    puppet.now.move = m.move;
+                    puppet.now.sprint = m.sprint;
+                    puppet.now.aim = m.aim;
+                    if (f == 0)
+                    {
+                        puppet.now.jump = m.name.StartsWith("jump", StringComparison.Ordinal);
+                        puppet.now.slide = m.name.StartsWith("slide", StringComparison.Ordinal);
+                        puppet.now.prone = m.name == "prone_down" || m.name == "prone_up";
+                    }
+                    if (f == 0 && low != m.low) { puppet.now.crouch = true; low = m.low; }
+                    Quaternion side = Quaternion.Euler(0f, yaw + m.from, 0f);
+                    Vector3 middle = sc.transform.position + Vector3.up * 0.8f, eye = middle + side * Vector3.forward * 3.1f + Vector3.up * 0.35f;
+                    _drawer.pose = new Pose(eye, Quaternion.LookRotation(middle - eye));
+                    if (f % every == 0) _drawer.path = Path.Combine(_folder, $"legs_{shot++:000}_{m.name}_{f:000}.png");
+                    yield return null;
+                }
+            }
+            _drawer.each = null;
+            File.WriteAllText(Path.Combine(_folder, "legs.tsv"), table.ToString());
+            Debug.Log($"[LR2] PAIR SHOTS legs: {frame} frames, {shot} pictures, legs {(sc.Legs != null ? $"on, {sc.Legs.Jumps} changes of motion, {LR2Legs.MeanMicroseconds:0} us a frame" : "off")}");
+            _drawer.pose = null;
+            UnityEngine.Object.Destroy(stage);
+            Alone(null);
+            At(outside - Vector3.up * 60f, outsideYaw);
+        }
+
+        /// <summary>
+        /// B354, <c>-lr2PairParts gun</c>: the player's own gun through starts, stops, sprints, jumps, reloads and rounds, with the same
+        /// inputs every time. <c>gun.tsv</c> has one row a frame, <c>rounds.tsv</c> one a round. Run it with <c>-lr2BodyAnim -lr2BodyMotion</c>
+        /// and again with <c>-lr2BodyMotion</c> alone and compare with Tools/anim/gun_report.py: rounds, aim times and sprint to fire must be the same.
+        /// <c>-lr2WeightInShot</c> leaves the weight in the line of the round: then the comparison must fail, or it sees nothing.
+        /// </summary>
+        private IEnumerator GunFilm(Vector3 outside, float yaw)
+        {
+            var sc = _player;
+            var before = sc.InputSource;
+            var puppet = new Puppet();
+            var stage = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stage.name = "[LR2 gun stage]";
+            stage.layer = LayerMask.NameToLayer("Default");
+            stage.transform.localScale = new Vector3(80f, 1f, 80f);
+            outside += Vector3.up * 60f;
+            stage.transform.position = outside - Vector3.up * 0.5f;
+            Physics.SyncTransforms();
+            outside += Vector3.up * 0.05f;
+            int every = (int)LR2RunFlags.Number("-lr2GunEvery", 0f);
+            var frames = new StringBuilder("move\tframe\tads\tblend\tammo\treloading\tsprinting\tspeed\tax\tay\taz\tgx\tgy\tgz\tqx\tqy\tqz\tqw\tcx\tcy\tcz\n");
+            var rounds = new StringBuilder("move\tframe\tads\tox\toy\toz\tdx\tdy\tdz\n");
+            // move, sprint, aim, fire, reload, jump at the first frame; seconds
+            var steps = new (string name, Vector2 move, bool sprint, bool aim, bool fire, bool reload, bool jump, float seconds)[]
+            {
+                ("aim_still", default, false, true, false, false, false, 0.6f), ("fire_aimed", default, false, true, true, false, false, 0.5f), ("rest1", default, false, false, false, false, false, 0.7f),
+                ("left", new Vector2(-1, 0), false, false, false, false, false, 0.7f), ("right_reversal", new Vector2(1, 0), false, false, false, false, false, 0.12f),
+                ("reversal_aim_fire", new Vector2(1, 0), false, true, true, false, false, 0.5f), ("rest2", default, false, false, false, false, false, 0.5f),
+                ("left_fire_hip", new Vector2(-1, 0), false, false, true, false, false, 0.4f), ("rest3", default, false, false, false, false, false, 0.5f),
+                ("sprint1", new Vector2(0, 1), true, false, false, false, false, 1.2f), ("sprint_to_fire", new Vector2(0, 1), false, false, true, false, false, 0.5f),
+                ("sprint2", new Vector2(0, 1), true, false, false, false, false, 1.2f), ("sprint_to_aim", new Vector2(0, 1), false, true, true, false, false, 0.7f),
+                ("sprint3", new Vector2(0, 1), true, false, false, false, false, 1.0f), ("sprint_stop", default, false, false, false, false, false, 0.7f),
+                ("back", new Vector2(0, -1), false, false, false, false, false, 0.6f), ("jump", new Vector2(0, 1), false, false, false, false, true, 0.45f),
+                ("land_aim_fire", default, false, true, true, false, false, 0.8f), ("rest4", default, false, false, false, false, false, 0.5f),
+                ("reload_full", default, false, false, false, true, false, 3.4f), ("after_reload_aim_fire", new Vector2(-1, 0), false, true, true, false, false, 0.5f),
+                ("reload_cut", new Vector2(0, 1), false, false, false, true, false, 1.5f), ("reload_cut_sprint", new Vector2(0, 1), true, false, false, false, false, 0.6f),
+                ("empty_it", default, false, false, true, false, false, 4.2f), ("reload_empty", default, false, false, false, true, false, 4.2f),
+                ("after_empty_fire", default, false, true, true, false, false, 0.5f), ("end", default, false, false, false, false, false, 0.5f),
+            };
+            At(outside, yaw);
+            sc.InputSource = puppet;
+            puppet.now.absoluteLook = true;
+            puppet.now.aimYaw = yaw;
+            yield return Frames(60);
+            int slot = (int)LR2RunFlags.Number("-lr2CheckSlot", -1f);
+            if (slot >= 0) puppet.now.weaponSlot = slot;
+            yield return Frames(90);
+            var gun = sc.ActiveFirearm;
+            if (gun == null) { Debug.Log("[LR2] PAIR SHOTS gun: no gun"); yield break; }
+            string doing = "";
+            int k = 0, shot = 0, fired = 0;
+            Vector3 zero = outside;
+            float worstLine = 0f, worstPlace = 0f, mostWeight = 0f, mostWeightInSight = 0f;
+            Action onFired = () =>
+            {
+                Vector3 o = sc.AimOrigin - zero, d = sc.AimDirection;
+                rounds.Append(FormattableString.Invariant($"{doing}\t{k}\t{gun.AdsEased:0.0000}\t{o.x:0.00000}\t{o.y:0.00000}\t{o.z:0.00000}\t{d.x:0.0000000}\t{d.y:0.0000000}\t{d.z:0.0000000}\n"));
+                fired++;
+            };
+            gun.Fired += onFired;
+            _drawer.each = () =>
+            {
+                if (doing.Length == 0) return;
+                if (gun.CheckWeight(out float lineOff, out float placeOff, out float weighed))
+                {
+                    worstLine = Mathf.Max(worstLine, lineOff); worstPlace = Mathf.Max(worstPlace, placeOff); mostWeight = Mathf.Max(mostWeight, weighed);
+                    if (sc.AimBlend > 0.12f) mostWeightInSight = Mathf.Max(mostWeightInSight, weighed);
+                }
+                var cam = _drawer.view.transform;
+                Quaternion inv = Quaternion.Inverse(cam.rotation), q = inv * gun.transform.rotation;
+                Vector3 g = inv * (gun.transform.position - cam.position), c = cam.position - zero, a = sc.AimDirection;
+                frames.Append(FormattableString.Invariant($"{doing}\t{k}\t{gun.AdsEased:0.0000}\t{sc.AimBlend:0.0000}\t{gun.AmmoInMagazine}\t{(gun.IsReloading ? 1 : 0)}\t{(sc.IsSprinting ? 1 : 0)}\t{sc.Movement.Speed:0.000}\t{a.x:0.000000}\t{a.y:0.000000}\t{a.z:0.000000}\t{g.x:0.00000}\t{g.y:0.00000}\t{g.z:0.00000}\t{q.x:0.000000}\t{q.y:0.000000}\t{q.z:0.000000}\t{q.w:0.000000}\t{c.x:0.00000}\t{c.y:0.00000}\t{c.z:0.00000}\n"));
+            };
+            foreach (var m in steps)
+            {
+                int n = Mathf.RoundToInt(m.seconds / Step);
+                for (int f = 0; f < n; f++, k++)
+                {
+                    doing = m.name;
+                    UnityEngine.Random.InitState(1234 + k);
+                    puppet.now.absoluteLook = true;
+                    puppet.now.aimYaw = yaw; puppet.now.aimPitch = 0f;
+                    puppet.now.move = m.move; puppet.now.sprint = m.sprint; puppet.now.aim = m.aim; puppet.now.fire = m.fire;
+                    if (f == 0) { puppet.now.reload = m.reload; puppet.now.jump = m.jump; }
+                    if (every > 0 && f % every == 0) _drawer.path = Path.Combine(_folder, $"gun_{shot++:000}_{m.name}_{f:000}.png");
+                    yield return null;
+                }
+            }
+            _drawer.each = null;
+            gun.Fired -= onFired;
+            sc.InputSource = before;
+            File.WriteAllText(Path.Combine(_folder, "gun.tsv"), frames.ToString());
+            File.WriteAllText(Path.Combine(_folder, "rounds.tsv"), rounds.ToString());
+            Debug.Log($"[LR2] PAIR SHOTS gun: {gun.DisplayName}, {k} frames, {fired} rounds, weight {(LR2Anim.GunWeight ? "on" : "off")}");
+            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS gun check: the weight turned the gun by up to {mostWeight:0.00} deg ({mostWeightInSight:0.00} deg while rounds follow the sight); the line of the round is off by {worstLine:0.00000} deg and {worstPlace * 1000f:0.000} mm"));
+            UnityEngine.Object.Destroy(stage);
+            At(outside - Vector3.up * 60f, yaw);
+        }
+
         /// <summary>Without a window Unity draws no camera by itself. Every frame is drawn: exposure, smoothing and fog live on the pictures before.</summary>
         [DefaultExecutionOrder(30000)]
         private sealed class Drawer : MonoBehaviour
@@ -1764,6 +2001,8 @@ namespace LR2.World
             public string path;
             public float light;
             public Action keep;
+            /// <summary>B354: called after every picture, while the pose of the frame is still on the skeleton.</summary>
+            public Action each;
             /// <summary>B306: where the camera stands while it draws (a low view of the ground); null: where the player looks from.</summary>
             public Pose? pose;
 
@@ -1781,6 +2020,7 @@ namespace LR2.World
                 view.Render();
                 if (pose.HasValue) t.SetPositionAndRotation(was, wasRot);
                 Taking = null;
+                each?.Invoke();
                 if (path == null) return;
                 var old = RenderTexture.active;
                 RenderTexture.active = rt;

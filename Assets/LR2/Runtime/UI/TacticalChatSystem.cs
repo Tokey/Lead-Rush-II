@@ -206,7 +206,7 @@ namespace LR2.UI
             GameEvents.MatchStateChanged -= OnMatchStateChanged;
             SquadOrders.Called -= OnSquadCalled;
             if (Keyboard.current != null) Keyboard.current.onTextInput -= OnTextInputChar;
-            if (_typing && _playerSoldier != null) _playerSoldier.ControlsEnabled = true;
+            if (_typing) GiveBackControls();
         }
 
         private void OnTextInputChar(char ch)
@@ -308,7 +308,8 @@ namespace LR2.UI
 
         private void OnKilled(KillEvent e)
         {
-            if (e.killer == null || e.victim == null || e.killer == e.victim) return;
+            // the soldiers of a replay said nothing of the kind
+            if (e.killer == null || e.victim == null || e.killer == e.victim || LR2.World.TelemetryMatchReplayer.IsPlaying) return;
             string kName = e.killer.DisplayName;
             string vName = e.victim.DisplayName;
 
@@ -470,7 +471,7 @@ namespace LR2.UI
             {
                 _typing = false;
                 _draft = "";
-                if (_playerSoldier != null) _playerSoldier.ControlsEnabled = true;
+                GiveBackControls();
                 return;
             }
 
@@ -479,10 +480,17 @@ namespace LR2.UI
                 string msg = _draft.Trim();
                 _typing = false;
                 _draft = "";
-                if (_playerSoldier != null) _playerSoldier.ControlsEnabled = true;
+                GiveBackControls();
                 if (!string.IsNullOrEmpty(msg)) SubmitPlayerMessage(msg);
                 return;
             }
+        }
+
+        /// <summary>The soldier listens to the keys again, unless the match itself holds everybody still (countdown, round end).</summary>
+        private void GiveBackControls()
+        {
+            var mm = MatchManager.Instance;
+            if (_playerSoldier != null) _playerSoldier.ControlsEnabled = mm == null || mm.State == MatchState.Playing;
         }
 
         private void SubmitPlayerMessage(string msg)

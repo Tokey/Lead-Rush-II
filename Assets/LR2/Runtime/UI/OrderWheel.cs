@@ -79,12 +79,13 @@ namespace LR2.UI
             LR2Bindings.Changed -= Bind;
             Close();
             HoldFire = false;
-            _open?.Disable(); _stick?.Disable();
+            _open?.Disable(); _open?.Dispose(); _open = null;
+            _stick?.Disable(); _stick?.Dispose(); _stick = null;   // Bind makes both again
         }
 
         private void Bind()
         {
-            _open?.Disable();
+            _open?.Disable(); _open?.Dispose();
             _open = new InputAction("OrderWheel", InputActionType.Button, LR2Bindings.GetPrimaryBindingPath("OrderWheel", "<Keyboard>/v"));
             _open.AddBinding("<Gamepad>/leftShoulder");
             _open.Enable();

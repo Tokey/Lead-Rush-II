@@ -1,8 +1,23 @@
 # HLI v3: how human do the TOKEY FIT bots play?
 
-HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, `6_Tokey_nda4`, `4_Tokey_3hjH`, and `4_Tokey_Rq4f`; 37 matches, 80 segments on calibration `7f868fda2d_f3`) on 255 measures in 14 domains. It also runs a classifier test of whether a model can tell 10 s windows of bot play from the player's windows. On held-out segment recall, the player's own matches average 95.44 (2aiA 97.18, 3hjH 94.82, Rq4f 94.01, nda4 94.44). The goal is TOKEY FIT bots at 90 or more.
+HLI v3 compares bots with the player's own matches (`5_Tokey_2aiA`, `6_Tokey_nda4`, `4_Tokey_3hjH`, and `4_Tokey_Rq4f`; 37 matches, 80 segments on calibration `7f868fda2d_f3`) on 255 measures in 14 domains. It also runs a classifier test of whether a model can tell 10 s windows of bot play from the player's windows. On held-out segment recall, the player's own matches average 95.44 (2aiA 97.18, 3hjH 94.82, Rq4f 94.01, nda4 94.44). The goal is TOKEY FIT bots at 90 or more. That 90 is a target of this formula. It does not mean that a person cannot tell the bots from the player: no TOKEY FIT bot has been rated by anybody.
 
-**Now:** the latest run, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`); runs of the same profile differ by about 4 points (standard deviation). The latest per-segment mean is 85.0, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
+**Read this first (12-22).** The shipped profile stands near **80** on HLI v3 (8 runs: mean 81.0, standard deviation 4.55; 80.1 without the run it was chosen on) and near **87** on HLI v3.1 (standard deviation 1.37). **87.39 is a noise maximum**, the first run of a profile whose seven later runs average 80.1. The two scores use different rulers and must not be compared with each other. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. Benches made from 12-22 on run with the same game switches as a match of a person (`Tools/run_hli3_iteration.ps1`), so they do not compare with `v3i76` and earlier.
+
+## HLI v3.1, the repaired headline
+
+HLI v3 is computed and reported as before, so old results stay comparable. HLI v3.1 is printed beside it: no gate in the headline, a detector with fixed window counts and a control built like the test, 120 s segments, MK18-only gunplay reference, three more measures. The reasons are in [HLI_V3_METHOD.md](HLI_V3_METHOD.md#hli-v31-12-22). Every old bench with both: [V31_SCORES.md](V31_SCORES.md). Code: `Tools/hli3/v31.py`, self test `py -3 Tools/hli3/selftest31.py`.
+
+## When a profile may replace another
+
+1. No single bench decides anything.
+2. At least 8 benches per arm, run in turns (present, new, present, new), on one build and one calibration.
+3. The new profile has the higher mean HLI v3.1 and a two-sided permutation test gives p < 0.05.
+4. The winner is run again with 8 new benches per arm and passes again. Only then it ships.
+
+`py -3 Tools/hli3_eval.py compare --a <tags> --b <tags> --a2 <tags> --b2 <tags>` applies the rule. It cannot see whether the runs were taken in turns or on one build.
+
+**Latest run (HLI v3):** `v3i76` scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), the highest of many runs and so a noise maximum; runs of the same profile differ by about 4 points (standard deviation). The latest per-segment mean is 85.0, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.
 
 - [Method, diagnoses per iteration, and is HLI the right measure?](HLI_V3_METHOD.md)
 - [Every term of the newest run, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html) ([source](hli-v3-terms.html))

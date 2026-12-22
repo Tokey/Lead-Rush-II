@@ -48,8 +48,9 @@ namespace LR2.World
             Vector3 t = WorldAxisT;
             bool forward = Vector3.Dot(dir, t) >= 0f;
             _through = forward ? t : -t;
-            // rounds that go towards +t leave through the front face (0)
-            _exitFace = forward ? 0 : 1;
+            // rounds that go towards +t leave through the front face (0). The first cell that leaves settles it for good: the shape must
+            // follow from the cells and this one face, or a replay that jumps in would draw another wall
+            if (!_exitFixed && _emptied == 0) _exitFace = forward ? 0 : 1;
         }
 
         private void FlushDust()

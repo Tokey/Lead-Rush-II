@@ -17,7 +17,7 @@
 
 ## Tier 2 — Downloaded `.unitypackage` Packs in Local Unity Cache (`%AppData%\Unity\Asset Store-5.x\`)
 
-Observed directly in vendor subfolders under `C:\Users\soulr\AppData\Roaming\Unity\Asset Store-5.x\`:
+Observed directly in vendor subfolders under `%APPDATA%\Unity\Asset Store-5.x\`:
 
 | Package File | Size | Category | Why Better for Lead Rush II |
 |---|---|---|---|

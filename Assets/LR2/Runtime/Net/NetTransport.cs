@@ -22,6 +22,8 @@ namespace LR2.Net
         void Broadcast(byte[] data, int length, int port);
         int LocalPort { get; }
         int TransportRtt(int peer);
+        /// <summary>Milliseconds since this peer was last heard. A living connection is heard twice a second.</summary>
+        float SilentMs(int peer);
         INetTransportEvents Events { get; set; }
     }
 
@@ -112,6 +114,7 @@ namespace LR2.Net
         public void SendUnconnected(IPEndPoint to, byte[] data, int length) => _net?.SendUnconnectedMessage(data, 0, length, to);
         public void Broadcast(byte[] data, int length, int port) => _net?.SendBroadcast(data, 0, length, port);
         public int TransportRtt(int peer) => _peers.TryGetValue(peer, out var p) ? p.RoundTripTime : 0;
+        public float SilentMs(int peer) => _peers.TryGetValue(peer, out var p) ? p.TimeSinceLastPacket : float.MaxValue;
 
         // ---------------------------------------------------------------- LiteNetLib callbacks
         void INetEventListener.OnPeerConnected(NetPeer peer)

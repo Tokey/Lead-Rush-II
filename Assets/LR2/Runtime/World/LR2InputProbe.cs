@@ -17,8 +17,10 @@ namespace LR2.World
     /// keyboard that do not exist and sends reports a millisecond apart, presses and clicks through the Input System, the way a real one
     /// does. What was sent is written to <c>&lt;-lr2OutDir&gt;/inputprobe.txt</c>, so that the files can be compared with it. Afterwards the match
     /// ends as <c>-lr2InputProbeThen</c> says: <c>end</c> (default), <c>menu</c>, <c>restart</c> or <c>quit</c>, the last three leave a match unfinished.
-    /// <c>-lr2InputProbeScene LR2_Saltworks</c> loads that map first. Meant for a run without a window: with one, the player's own mouse would be locked to it.
+    /// <c>-lr2InputProbeScene LR2_Saltworks</c> loads that map first. <c>-lr2InputProbePause &lt;seconds&gt;</c> pauses the match twice, each time that long after play
+    /// began or went on; the mouse goes on over the menu. Meant for a run without a window: with one, the player's own mouse would be locked to it.
     /// </summary>
+    [DefaultExecutionOrder(-1000)]   // as the event system: a click on RESUME comes before the soldiers read their input
     public sealed class LR2InputProbe : MonoBehaviour
     {
         /// <summary>True while the made-up devices play: without a window the pointer cannot be locked, and the game reads no look input.</summary>
@@ -30,6 +32,7 @@ namespace LR2.World
         private KeyboardState _keys;
         private long _reports, _edges;
         private double _dx, _dy, _from, _sent;
+        private bool _clickResume;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -75,6 +78,8 @@ namespace LR2.World
             Key(UnityEngine.InputSystem.Key.W, true);           // held before the first probe step, released later
             double from = _from = _sent = Time.realtimeSinceStartupAsDouble;
             var steps = StartCoroutine(Presses());
+            float pauseAfter = LR2RunFlags.Number("-lr2InputProbePause", 0f);
+            if (pauseAfter > 0f) StartCoroutine(Pauses(pauseAfter));
             while (Time.realtimeSinceStartupAsDouble - from < seconds && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing)
             {
                 Move(Time.realtimeSinceStartupAsDouble);
@@ -139,6 +144,34 @@ namespace LR2.World
                 Key(UnityEngine.InputSystem.Key.R, false);
                 yield return Wait(1.2f);
             }
+        }
+
+        /// <summary>Two pauses of a second: Esc ends the first one, a click on RESUME the second.</summary>
+        private IEnumerator Pauses(float after)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                yield return Wait(after);
+                yield return StartCoroutine(Escape());
+                yield return Wait(1f);
+                if (i == 0) yield return StartCoroutine(Escape());
+                else _clickResume = true;
+            }
+        }
+
+        private void Update()
+        {
+            if (!_clickResume) return;
+            _clickResume = false;
+            var menu = FindAnyObjectByType<LR2.UI.GameMenuController>();
+            if (menu != null && menu.IsPaused && menu.resumeButton != null) menu.resumeButton.onClick.Invoke();
+        }
+
+        private IEnumerator Escape()
+        {
+            Key(UnityEngine.InputSystem.Key.Escape, true);
+            yield return Wait(0.1f);
+            Key(UnityEngine.InputSystem.Key.Escape, false);
         }
 
         /// <summary>One report per millisecond that has passed since the last one, at most 50.</summary>

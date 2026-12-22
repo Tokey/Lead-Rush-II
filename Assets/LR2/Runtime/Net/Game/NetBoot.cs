@@ -14,6 +14,7 @@
 //   -lr2NetBots n            host: n bots that run on the server
 //   -lr2NetMode n            host: 0 duel, 1 free-for-all, 2 team deathmatch
 //   -lr2NetTest seconds      play that long, write a report to Logs/LR2_NetTest, quit
+//   -lr2TelemetryOut folder  the logs of the matches go to <folder>/Multiplayer and not to Data/Logs/Multiplayer
 using System;
 using System.Collections;
 using System.Globalization;
@@ -44,6 +45,8 @@ namespace LR2.Net
             string shots = LR2RunFlags.Text("-lr2NetShots", null);
             bool fair = LR2RunFlags.HasFlag("-lr2NetFair");
             NetGame.AssistForAi = LR2RunFlags.HasFlag("-lr2NetAssistAi");
+            string logs = LR2RunFlags.Text("-lr2TelemetryOut", null);
+            if (!string.IsNullOrEmpty(logs) && (host || fair || !string.IsNullOrEmpty(join))) LR2.World.ExperimentTelemetryRecorder.CliOutputRoot = logs;
             if (!host && string.IsNullOrEmpty(join) && (fair || !string.IsNullOrEmpty(shots)))
             {
                 var sg = new GameObject("[LR2 NetBoot]");
@@ -93,7 +96,12 @@ namespace LR2.Net
                 if (!s.Host(port, _dedicated)) { Fail("could not host: " + s.Status); yield break; }
                 var L = s.Lobby;
                 // -lr2NetBot on the host: the AI plays the host's own soldier (a check of the host as an active player)
-                if (_bot && s.LocalPlayer != null) s.LocalPlayer.pilot = true;
+                if (_bot && s.LocalPlayer != null)
+                {
+                    s.LocalPlayer.pilot = true;
+                    // the plain bot of every client bot: test runs of different days stay comparable
+                    s.LocalPlayer.archetype = (byte)LR2.AI.BotArchetype.HumanLike; s.LocalPlayer.subtype = 0;
+                }
                 string map = LR2RunFlags.Text("-lr2NetHost", null);
                 if (!string.IsNullOrEmpty(map) && !map.StartsWith("-")) L.mapIndex = MapIndex(map, L.mapIndex);
                 string profile = LR2RunFlags.Text("-lr2NetProfile", null);
@@ -146,7 +154,8 @@ namespace LR2.Net
                         else { L.order = (byte)NetStudyOrder.Custom; L.orderText = parts[2]; }
                     }
                     L.breakSeconds = 3f;
-                    foreach (var p in L.players) if (p.kind == NetPlayerKind.Human) p.role = NetRoles.Proctor;
+                    foreach (var p in L.players)
+                        if (p.kind == NetPlayerKind.Human) { p.role = NetRoles.Proctor; NetSession.DefaultPilot(p); }
                 }
                 s.MarkLobby();
                 if (_dedicated && LR2RunFlags.HasFlag("-lr2ServerOwned")) StartCoroutine(QuitWhenEmpty(s));
@@ -306,7 +315,7 @@ namespace LR2.Net
             }
         }
 
-        private static int OrdersGiven;
+        private int OrdersGiven;
 
         // ================================================================ the scripted test
         /// <summary>-lr2NetBotWhy: one line per server bot and person: goal, distance, view cone, line of sight, detection.</summary>
@@ -426,12 +435,13 @@ namespace LR2.Net
             }
             if (game != null)
             {
+                // written when the match ends; this one is left in the middle, so its name gets "_unfinished" behind it
+                sb.AppendLine("log folder: " + (game.LogFolder ?? "none"));
                 sb.AppendLine("squad orders given here: " + OrdersGiven + "  heard: " + LR2.AI.SquadOrders.Heard + "  bots that took one: " + LR2.AI.SquadOrders.BotsOrdered);
                 if (game.IsServer)
                 {
-                    sb.AppendLine("bullets traced: " + game.ShotsTraced + "  with rewind: " + game.ShotsRewound + "  refused: " + game.ShotsDenied);
+                    sb.AppendLine("bullets traced: " + game.ShotsTraced + "  with rewind: " + game.ShotsRewound + "  refused: " + game.ShotsDenied + " (" + game.RefusalText() + ")");
                     sb.AppendLine("bent by magnetism: " + game.ShotsBent + "  knife strikes rewound: " + game.StrikesRewound);
-                    sb.AppendLine("shot log: " + (game.LogPath ?? "none"));
                 }
                 else
                 {

@@ -43,7 +43,8 @@ namespace LR2.World
             if (Instance != null || !Enabled) return;
             var shader = Shader.Find("Hidden/LR2/LensRain");
             if (shader == null) { s_enabled = false; Debug.Log("[LR2] Lens rain: shader missing, off"); return; }
-            var go = new GameObject("[LR2 Lens Rain]") { hideFlags = HideFlags.DontSave };
+            var go = new GameObject("[LR2 Lens Rain]");
+            DontDestroyOnLoad(go);
             Instance = go.AddComponent<LR2LensRain>();
             Instance._material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         }
@@ -148,7 +149,6 @@ namespace LR2.World
                         d = ref _drops[i];
                     }
                     Gather(i);
-                    d = ref _drops[i];
                     if (d.run <= 0f || d.r < 0.0065f) { d.run = 0f; d.wait = d.r < 0.0065f ? 1e9f : Rnd(0.15f, 1.3f); }
                 }
                 else if (d.r > 0.0095f)
@@ -163,6 +163,8 @@ namespace LR2.World
                     }
                 }
             }
+            // what running drops took with them: removing it inside the loop moved the last drop into its place, and the loop lost its own
+            for (int i = _count - 1; i >= 0; i--) if (_drops[i].alpha <= 0.01f) Remove(i);
             Upload();
         }
 
@@ -198,24 +200,21 @@ namespace LR2.World
             Add(new Drop { x = x, y = y, r = r, alpha = 1f, seed = Rnd(0f, 1f), life = Rnd(5f, 14f), wait = Rnd(0.3f, 2.5f), sway = Rnd(0.15f, 0.6f) });
         }
 
-        /// <summary>A running drop takes the drops it touches with it.</summary>
+        /// <summary>A running drop takes the drops it touches with it. They only go dry here; Update removes them after its loop.</summary>
         private void Gather(int i)
         {
+            ref Drop d = ref _drops[i];
             for (int k = _count - 1; k >= 0; k--)
             {
                 if (k == i) continue;
-                ref Drop d = ref _drops[i];
                 ref Drop o = ref _drops[k];
-                if (o.run > 0f || o.age < 0.25f && o.bead) continue;
+                if (o.run > 0f || o.alpha <= 0.01f || o.age < 0.25f && o.bead) continue;
                 float dx = (o.x - d.x) * _aspect, dy = o.y - d.y;
                 if (dy > d.r * 0.4f) continue;              // only what lies in its way
                 float reach = (d.r + o.r) * 0.8f;
                 if (dx * dx + dy * dy > reach * reach) continue;
                 d.r = Mathf.Min(0.03f, Mathf.Sqrt(d.r * d.r + o.r * o.r));
-                int last = _count - 1;
-                Remove(k);
-                if (i == last) i = k;
-                else if (k < i) i--;
+                o.alpha = 0f;
             }
         }
 

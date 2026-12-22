@@ -10,14 +10,16 @@ for f in sorted(glob.glob(it+"/v3i*.json")):
 rows.sort(key=lambda r:r[1]); best=max(rows,key=lambda r:r[2] or 0); last=rows[-1]
 H="https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html"
 p="Docs/Research/HLI_v3/README.md"; s=open(p,encoding="utf-8").read()
-head=s[:s.index("**Now:**")]
-md=head+(f"**Now:** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best single run is **{best[2]}** (`{best[0]}`); runs of the same profile differ by about 4 points (standard deviation). The latest per-segment mean is {last[4]}, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.\n\n")
+head=s[:s.index("**Latest run (HLI v3):**")]
+md=head+(f"**Latest run (HLI v3):** `{last[0]}` scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best single run is **{best[2]}** (`{best[0]}`), the highest of many runs and so a noise maximum; runs of the same profile differ by about 4 points (standard deviation). The latest per-segment mean is {last[4]}, so the detector term (0.5 = it cannot tell bots from the player) is what holds the score down.\n\n")
 md+=s[s.index("- [Method"):s.index("| Run |")]
 md+="| Run | Time | TOKEY FIT HLI v3 | 80 % interval | Segment mean | Detector AUC | What changed |\n|---|---|---|---|---|---|---|\n"
 md+="".join(f"| {r[0]} | {r[1]} | **{r[2]}** | {r[3]} | {r[4]} | {r[5]} | {r[6]} |\n" for r in rows)
 open(p,"w",encoding="utf-8",newline="").write(md)
 p="README.md"; s=open(p,encoding="utf-8",newline="").read()
-blk=(f"<!-- HLI3:BEGIN -->\n**Human-likeness (HLI v3, updated every iteration):** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best single run is **{best[2]}** (`{best[0]}`), and the target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. "
+blk=(f"<!-- HLI3:BEGIN -->\n**Human-likeness (HLI v3, updated every iteration):** the latest run, `{last[0]}`, scored **{last[2]}** (80 % interval {last[3]}, detector AUC {last[5]}). The best single run is **{best[2]}** (`{best[0]}`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. "
+     f"A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3 and v3.1 use different rulers and must not be compared with each other. "
+     f"One run decides nothing: a profile is replaced only after 8 benches per arm run in turns. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. "
      f"See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated]({H})** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).\n<!-- HLI3:END -->\n\n")
 a=s.index("<!-- HLI3:BEGIN -->"); b=s.index("<!-- HLI3:END -->")+len("<!-- HLI3:END -->\n\n"); s=s[:a]+blk+s[b:]
 open(p,"w",encoding="utf-8",newline="").write(s); print(last[:3], best[:3])

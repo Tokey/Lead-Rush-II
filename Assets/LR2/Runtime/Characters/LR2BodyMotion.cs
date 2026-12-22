@@ -136,7 +136,7 @@ namespace LR2.Characters
             // only a rig whose gun and eye hang from the spine can be moved this way (Kinemation's driver)
             _ready = _hips != null && _spine[0] != null && _spine[1] != null && _spine[2] != null && _gun != null && _gun.IsChildOf(_spine[2]) &&
                      _spine[0].IsChildOf(_hips) && soldier.ViewCamera != null;
-            _rng = new System.Random(Environment.TickCount ^ (GetHashCode() * 397));
+            _rng = new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 397));
             _noise = _rng.Next();
             _noiseAt = (float)_rng.NextDouble() * 500f;
             if (!_ready) return;

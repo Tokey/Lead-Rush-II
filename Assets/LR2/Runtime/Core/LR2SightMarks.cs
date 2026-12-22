@@ -55,7 +55,8 @@ namespace LR2.Core
             SceneMark(pass >= 0 && Working ? window : null);
         }
 
-        /// <summary>Switches the mark in the scene off for active windows, and on again for windows no longer asked for.</summary>
+        /// <summary>Switches the mark in the scene off for active windows, and on again for windows no longer asked for, and for all of
+        /// them once this post process stops answering.</summary>
         private static void SceneMark(Renderer off)
         {
             s_block ??= new MaterialPropertyBlock();
@@ -65,7 +66,7 @@ namespace LR2.Core
             {
                 if (r == null) { s_toClear.Add(r); continue; }
                 bool stillWanted = false;
-                for (int i = 0; i < s_marks.Count; i++) if (s_marks[i].renderer == r) { stillWanted = true; break; }
+                for (int i = 0; Working && i < s_marks.Count; i++) if (s_marks[i].renderer == r) { stillWanted = true; break; }
                 if (!stillWanted) s_toClear.Add(r);
             }
             for (int i = 0; i < s_toClear.Count; i++)

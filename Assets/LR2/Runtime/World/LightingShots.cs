@@ -18,7 +18,7 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!LR2GraphicsCli.LightShots || FindAnyObjectByType<LightingShots>() != null) return;
+            if (!LR2Edition.Research || !LR2GraphicsCli.LightShots || FindAnyObjectByType<LightingShots>() != null) return;
             var go = new GameObject("[LR2 LightingShots]");
             DontDestroyOnLoad(go);
             go.AddComponent<LightingShots>();

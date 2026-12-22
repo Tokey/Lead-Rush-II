@@ -35,7 +35,7 @@
 </div>
 <div class="stack">
 <p>Remote players use the soldier prefab of the bots with the artificial intelligence disabled, and the replicated state drives them through the input interface that the bots already use. Animation, audio and visual effects thus required no second implementation, and the local player keeps the first-person prefab of the single-player game.</p>
-<p>The core classes (buffers, clock, command queue, conditioner, delay rules and settings) compile outside Unity, and 37 automated checks in <code>Tools/nettest</code> verify these classes without the editor.</p>
+<p>The core classes (buffers, clock, command queue, conditioner, delay rules and settings) compile outside Unity, and 37 automated checks in <code>Tools/nettest</code> verify these classes without the editor. <code>Tools/nettest_shots</code> tests the server's check of shot reports in simulated games, and <code>Tools/nettest_session</code> runs random Turing tests and plain games of the session code.</p>
 </div>
 </div>
 </section>
@@ -260,7 +260,8 @@
 <p class="plain">In the network version of the [[Turing test|turing-test]], a playtester on one computer plays a series of duels and, after each duel, decides if the opponent was a person or a bot.</p>
 <p>The second computer belongs to the proctor, and the proctor plays during a person round. In a bot round, a bot with the selected difficulty controls the proctor's soldier on the proctor's computer, over the same connection and with the same network condition, while the proctor pretends to play. The playtester participates in each round, and a bot never replaces the playtester. Latency and latency compensation are the same in both kinds of round, so the behaviour of the opponent remains the only cue.</p>
 <p>The TURING TEST page configures the number of rounds (6 by default), the round length (120 s), the order of rounds (person first, bot first, random or a custom sequence), the pause between rounds, an optional confidence rating from 1 to 5, a time limit for the answer and the disclosure of the truth after each answer. A round always lasts the full length and has no score limit and no sudden death.</p>
-<p>The server writes one row per answer to <code>NetLogs/study_(time).csv</code>, with the truth, the answer, its correctness, the confidence, the response time, the bot's difficulty, the kills and deaths on both sides, the ping of the playtester and the hash of the network configuration.</p>
+<p>The server writes one row per answer to <code>NetLogs/study_(time).csv</code>, with the truth, the answer, its correctness, the confidence, the response time, the bot's difficulty, the kills and deaths on both sides, the ping of the playtester and the hash of the network configuration. The last columns name the archetype and subtype of the bot and mark a round in which the playtester or the proctor was found missing. The server measures each ping itself.</p>
+<p>Bots carry neutral names, and in a blind lobby each player sees only the own ready mark. The question and the pause wait while the playtester or the proctor is missing, and a player who joins again under the same name gets the old place back. The proctor can start the next round by hand without running the lobby.</p>
 </div>
 <figure class="figimg"><img data-img="Docs/Media/mp_turing.png" data-w="760" alt="The Turing test page of the multiplayer screen with the round settings on the left and the roles of the players on the right" loading="lazy">
 <figcaption class="cap">The TURING TEST page before a playtester has joined (capture from 2026-12-18). The zone <a href="#turing-what">Turing test</a> describes the single-computer form with recorded matches.</figcaption></figure>

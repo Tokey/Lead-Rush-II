@@ -196,9 +196,11 @@ namespace LR2.UI
             {
                 var other = mm.BestOpponentTeam(_player.Team);
                 bool watching = LR2.Game.SkirmishSetup.Active && LR2.Game.SkirmishSetup.PlayerSpectates;
-                _myScoreLabel.text = $"{(watching ? "WATCHING" : "YOUR TEAM")} \u00b7 {_player.Team.ToString().ToUpperInvariant()}";
-                SetScoreColors(TeamUtil.TeamColor(_player.Team), TeamUtil.TeamColor(other));
-                _enemyScoreLabel.text = $"ENEMY \u00b7 {other.ToString().ToUpperInvariant()}";
+                // a person is always in team Alpha, so a blind trial does not name the teams
+                bool blind = LR2.Game.TuringTestRunner.IsBlindActive;
+                _myScoreLabel.text = blind ? "WATCHING" : $"{(watching ? "WATCHING" : "YOUR TEAM")} \u00b7 {_player.Team.ToString().ToUpperInvariant()}";
+                SetScoreColors(blind ? Friendly : TeamUtil.TeamColor(_player.Team), blind ? Enemy : TeamUtil.TeamColor(other));
+                _enemyScoreLabel.text = blind ? "OTHER TEAM" : $"ENEMY \u00b7 {other.ToString().ToUpperInvariant()}";
                 return;
             }
             // Duel and free-for-all: you vs the best other player, with your place

@@ -36,6 +36,27 @@ namespace LR2.Net
 
         public NetLink Clone() => (NetLink)MemberwiseClone();
 
+        /// <summary>For values that another PC sent: each is brought into the range of the CONDITIONS page
+        /// (NetConsole.LinkRows), and one that is no number ends at the low end.</summary>
+        public void Limit()
+        {
+            delayMs = In(delayMs, 0f, 2000f);
+            jitterMs = In(jitterMs, 0f, 500f);
+            if (!Enum.IsDefined(typeof(NetJitterShape), jitterShape)) jitterShape = NetJitterShape.Normal;
+            jitterCorrelation = In(jitterCorrelation, 0f, 0.99f);
+            lossPercent = In(lossPercent, 0f, 90f);
+            if (!Enum.IsDefined(typeof(NetLossModel), lossModel)) lossModel = NetLossModel.Random;
+            burstLength = In(burstLength, 1f, 50f);
+            duplicatePercent = In(duplicatePercent, 0f, 50f);
+            reorderPercent = In(reorderPercent, 0f, 50f);
+            reorderMs = In(reorderMs, 0f, 500f);
+            rateKbps = In(rateKbps, 0f, 10000f);
+            spikeEverySeconds = In(spikeEverySeconds, 0f, 120f);
+            spikeMs = In(spikeMs, 0f, 5000f);
+        }
+
+        internal static float In(float v, float min, float max) => v >= min ? (v <= max ? v : max) : min;
+
         public void Write(NetWriter w)
         {
             w.F32(delayMs); w.F32(jitterMs); w.Byte((byte)jitterShape); w.F32(jitterCorrelation);
@@ -80,6 +101,15 @@ namespace LR2.Net
         public bool IsClean => up.IsClean && down.IsClean && inputDelayMs <= 0f;
 
         public NetCondition Clone() => new NetCondition { preset = preset, up = up.Clone(), down = down.Clone(), inputDelayMs = inputDelayMs };
+
+        /// <summary>For a condition that another PC sent (see NetLink.Limit).</summary>
+        public void Limit()
+        {
+            preset = preset ?? "Custom";
+            if (preset.Length > 24) preset = preset.Substring(0, 24);
+            up.Limit(); down.Limit();
+            inputDelayMs = NetLink.In(inputDelayMs, 0f, 500f);
+        }
 
         public void Write(NetWriter w) { w.String(preset); up.Write(w); down.Write(w); w.F32(inputDelayMs); }
         public void Read(ref NetReader r) { preset = r.String(); up.Read(ref r); down.Read(ref r); inputDelayMs = r.F32(); }
@@ -164,6 +194,9 @@ namespace LR2.Net
         public float ResendBaseMs = 100f;
         /// <summary>A rate-limited queue longer than this drops new packets (tail drop).</summary>
         public float MaxQueueMs = 400f;
+        /// <summary>More unreliable packets than this are never held (the slowest link the CONDITIONS page allows holds about
+        /// 2500 of the fastest sender). Reliable ones always are: a lost one would leave the two games in different states.</summary>
+        public const int MaxHeld = 4096;
 
         public long Sent, Lost, Duplicated, Reordered, Released;
         public double LastDelayMs;
@@ -259,7 +292,7 @@ namespace LR2.Net
             }
             else
             {
-                if (lost) { Lost++; return; }
+                if (lost || _queue.Count >= MaxHeld) { Lost++; return; }
                 release = now + hold + delay;
                 if (_rng.Chance(Link.reorderPercent * 0.01))
                 {

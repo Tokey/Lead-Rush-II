@@ -104,7 +104,10 @@ namespace LR2.World
             }
             if (_sun == null || !_sun.isActiveAndEnabled) { _weather = 0f; return; }
             // the weather dims the sun light under cloud and storm: the shafts go with it (squared, so overcast skies show none)
-            _sunMax = Mathf.Max(_sunMax, _sun.intensity);
+            // Measured against the sun without weather: lightning lifts the light far above that for a moment, and the highest value
+            // seen so far then kept the shafts at half their strength or less for the rest of the map
+            var ws = WeatherSystem.Instance;
+            _sunMax = ws != null && ws.SunLight == _sun && ws.BaseSunIntensity > 0f ? ws.BaseSunIntensity : Mathf.Max(_sunMax, _sun.intensity);
             float share = Mathf.Clamp01(_sun.intensity / _sunMax);
             _weather = share * share;
             _sunDir = -_sun.transform.forward;

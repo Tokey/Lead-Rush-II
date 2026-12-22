@@ -13,6 +13,10 @@ namespace LR2.Net
         /// <summary>Buttons that act once. They are merged when a command is dropped, and cleared when one is repeated.</summary>
         public const uint OneShots = Reload | Jump | Crouch | Prone | Slide | Interact | Grenade | CycleScope | FireMode | Inspect | NextWeapon;
         public const byte ViewExtrapolated = 1, HasAim = 2, Blocked = 4;
+        /// <summary>The state of the player's gun on their own PC: it reloads, and which weapon is in hand (<see cref="Slot"/>). A key
+        /// press is lost for good with its packet; the state comes again with the next one.</summary>
+        public const byte Reloading = 8, HasSlot = 16;
+        private const int SlotShift = 5; // two bits
 
         public uint seq;
         /// <summary>Duration in seconds (1 to 100 ms).</summary>
@@ -31,6 +35,10 @@ namespace LR2.Net
         public float aimOx, aimOy, aimOz, aimYaw, aimPitch;
 
         public bool Has(uint button) => (buttons & button) != 0;
+
+        /// <summary>The weapon slot in hand (0 to 3), or -1 when the command does not say.</summary>
+        public int Slot => (flags & HasSlot) != 0 ? (flags >> SlotShift) & 3 : -1;
+        public static byte SlotFlags(int slot) => slot >= 0 && slot <= 3 ? (byte)(HasSlot | (slot << SlotShift)) : (byte)0;
 
         public void Write(NetWriter w)
         {

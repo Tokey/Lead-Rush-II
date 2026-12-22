@@ -45,9 +45,10 @@ namespace LR2.Net
         private bool _ownFresh, _ownAny;
         private double _ownArrival;
         private readonly List<PendingFx> _fxPending = new List<PendingFx>(32);
-        private readonly List<(Combatant victim, double time)> _predHits = new List<(Combatant, double)>(8);
+        // hits that showed a mark from this PC's own test; shot is the number of the report (0 for the knife)
+        private readonly List<(Combatant victim, double time, uint shot)> _predHits = new List<(Combatant, double, uint)>(8);
         // hits whose blood and body reaction this PC showed from its own test (instant hit reaction)
-        private readonly List<(Combatant victim, double time)> _predReact = new List<(Combatant, double)>(8);
+        private readonly List<(Combatant victim, double time, uint shot)> _predReact = new List<(Combatant, double, uint)>(8);
         /// <summary>Scripted checks (-lr2NetAssistAi): sticky aim also acts on a soldier the AI plays.</summary>
         public static bool AssistForAi;
         /// <summary>Frames in which sticky aim slowed the view.</summary>
@@ -193,6 +194,7 @@ namespace LR2.Net
             }
             InterpDelayMs = (float)(delay * 1000.0);
             FrameTime = _clock.ArrivedNow(now) + rtt * 0.5;
+            if (_clock.Started) _log?.ClockSeen(FrameTime);
 
             var me = LocalEnt;
             if (me != null && me.ready)
@@ -219,7 +221,7 @@ namespace LR2.Net
                 }
             if (now - _lossWindowStart > 2.0)
             {
-                int span = _lossFirstTick >= 0 ? ((_lossLastTick - _lossFirstTick) & 0xFFFF) + 1 : 0;
+                int span = _lossFirstTick >= 0 ? (short)(_lossLastTick - _lossFirstTick) + 1 : 0;
                 MeasuredLossPercent = span > 4 ? Mathf.Clamp01(1f - (float)_lossCount / span) * 100f : 0f;
                 _lossWindowStart = now; _lossFirstTick = -1; _lossCount = 0;
             }
@@ -250,7 +252,7 @@ namespace LR2.Net
                 w.Byte((byte)n);
                 for (int i = start; i < start + n; i++) _window[i].Write(w);
                 start += n;
-                int m = start >= total ? Mathf.Min(_shotsOut.Count, 8) : 0;
+                int m = start >= total ? Mathf.Min(_shotsOut.Count, ShotGate.ReportsPerPacket) : 0;
                 w.Byte((byte)m);
                 for (int i = 0; i < m; i++) WriteShot(w, _shotsOut[i]);
                 _s.SendToServer(w, false);
@@ -289,7 +291,9 @@ namespace LR2.Net
             uint b = 0;
             if (input.fire) b |= NetCommand.Fire;
             if (input.aim) b |= NetCommand.Aim;
-            if (input.sprint) b |= NetCommand.Sprint;
+            // as this PC's own movement takes the key (SoldierController.UpdateActions); with the bare key the server ran on
+            // while the player here walked and fired
+            if (input.sprint && !input.fire && !input.aim && !sc.IsSwitchingWeapon && !sc.IsReloading) b |= NetCommand.Sprint;
             if (input.crouchHold) b |= NetCommand.CrouchHold;
             uint heldButtons = b;
             if (input.reload) b |= NetCommand.Reload;
@@ -308,6 +312,11 @@ namespace LR2.Net
             byte f = NetCommand.HasAim;
             if (_viewExtrap) f |= NetCommand.ViewExtrapolated;
             if (!sc.ControlsEnabled) f |= NetCommand.Blocked;
+            if (me.c != null && me.c.IsAlive)
+            {
+                f |= NetCommand.SlotFlags(sc.ActiveSlot);
+                if (sc.IsReloading) f |= NetCommand.Reloading;
+            }
             c.flags = f;
             Vector3 o = sc.AimOrigin - (me.c != null ? me.c.Position : sc.transform.position), d = sc.AimDirection;
             c.aimOx = o.x; c.aimOy = o.y; c.aimOz = o.z;
@@ -404,7 +413,8 @@ namespace LR2.Net
                 origin = origin, direction = direction, victim = v != null ? v.id : -1, zone = (byte)result.zone,
                 pellet = (byte)pellet, pellets = (byte)pellets, slot = (byte)me.sc.ActiveSlot
             });
-            if (_shotsOut.Count > 64) _shotsOut.RemoveAt(0);
+            _log?.OwnShot(me.id, _shotSeq, _viewTime, _viewExtrap, v != null ? v.id : -1, me.lagMs, FrameTime);
+            if (_shotsOut.Count > ShotGate.MaxWaiting) _shotsOut.RemoveAt(0);
         }
 
         private void ClientPredictedHit(Health health, DamageInfo info)
@@ -413,12 +423,13 @@ namespace LR2.Net
             if (me == null || info.attacker != me.c || _playingFx || health == null) return;
             bool bullet = info.type == DamageType.Bullet;
             if (!bullet && info.type != DamageType.Melee) return;
+            uint shot = bullet ? _shotSeq + 1 : 0u; // the report of this bullet is made right after this (ClientShotFired)
             if (S.concealHitReaction)
             {
                 // latency concealment: the target's body answers at once (the blood was drawn by the local test already)
                 var target = Find(health.Owner);
                 if (target != null && target.sc != null) target.sc.NetShowHit(info);
-                _predReact.Add((health.Owner, NetTime.Now));
+                _predReact.Add((health.Owner, NetTime.Now, shot));
             }
             if (!bullet) return;
             PredictedHits++;
@@ -429,7 +440,7 @@ namespace LR2.Net
                 attacker = info.attacker, victim = health.Owner, damage = info.amount, zone = info.zone, type = info.type,
                 killed = false, point = info.point, direction = info.direction
             });
-            _predHits.Add((health.Owner, NetTime.Now));
+            _predHits.Add((health.Owner, NetTime.Now, shot));
         }
 
         // ================================================================ everyone else
@@ -583,6 +594,11 @@ namespace LR2.Net
             }
         }
 
+        private void ClientStateChanged(MatchState state)
+        {
+            if (state == MatchState.Playing) _log?.PlayBegan();
+        }
+
         // ================================================================ messages from the server
         private void ClientMessage(byte msg, ref NetReader r)
         {
@@ -637,7 +653,9 @@ namespace LR2.Net
                     float countdown = r.F32(), remaining = r.F32(), elapsed = r.F32();
                     bool sudden = r.Bool();
                     int a = r.I16(), b = r.I16(), c = r.I16(), d = r.I16();
+                    double began = r.Time();
                     if (!r.Ok) return;
+                    _log?.ServerBegan(began);
                     if (_s.Lobby.IsTeamMode)
                     {
                         _mm.NetSetTeamScore(TeamId.Alpha, a); _mm.NetSetTeamScore(TeamId.Bravo, b);
@@ -692,6 +710,10 @@ namespace LR2.Net
                     int left = r.Byte();
                     if (e == null || e.sc == null || !r.Ok) return;
                     e.sc.NetThrowGrenade(origin, velocity);
+                    LR2.World.ExperimentTelemetryRecorder.NetGrenade(new GrenadeThrownEvent
+                    {
+                        thrower = e.c, origin = origin, velocity = velocity, yaw = e.sc.Yaw, pitch = e.sc.Pitch, grenadesRemaining = left
+                    });
                     if (e.local) e.sc.SetGrenadesLeft(left);
                     return;
                 }
@@ -711,6 +733,7 @@ namespace LR2.Net
             float distance = r.F32(), force = r.F32();
             string weapon = r.String();
             double at = r.Time();
+            uint shot = r.U32();
             if (v == null || v.hp == null || !r.Ok) return;
             if (at > v.lastHitTime) v.lastHitTime = at;
             if ((f & 2) != 0) FlushFx(v);
@@ -721,12 +744,13 @@ namespace LR2.Net
                 point = point, normal = -dir, direction = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward,
                 distance = distance, force = force, penetrated = (f & 4) != 0
             };
+            if (a != null && a.local) _log?.Answer(shot, v.id, zone, total, (f & 2) != 0);
             // this PC's own hit: blood and the body's answer were shown at once from the local test, or they come now
             if (a != null && a.local && (f & 8) == 0 && ((type == DamageType.Bullet && S.predictWeapon) || type == DamageType.Melee))
             {
                 bool shown = false;
                 for (int i = 0; i < _predReact.Count; i++)
-                    if (_predReact[i].victim == v.c) { _predReact.RemoveAt(i); shown = true; break; }
+                    if (_predReact[i].victim == v.c && _predReact[i].shot == shot) { _predReact.RemoveAt(i); shown = true; break; }
                 if (shown) { if (v.sc != null) v.sc.NetReactionShownFrame = Time.frameCount; }
                 else LR2.FX.ImpactSystem.SpawnBlood(point, -dir, dir, zone == HitZone.Head);
             }
@@ -734,8 +758,16 @@ namespace LR2.Net
             if (a != null && a.local && S.concealHitMark && (f & 8) == 0)
             {
                 for (int i = 0; i < _predHits.Count; i++)
-                    if (_predHits[i].victim == v.c) { _predHits.RemoveAt(i); raise = false; break; }
+                    if (_predHits[i].victim == v.c && _predHits[i].shot == shot) { _predHits.RemoveAt(i); raise = false; break; }
             }
+            // the match log takes every hit from here: the marks shown from this PC's own test are not the server's word
+            if (v.hp.IsAlive || (f & 8) != 0)
+                LR2.World.ExperimentTelemetryRecorder.NetHit(new HitEvent
+                {
+                    attacker = info.attacker, victim = v.c, damage = total, armorDamage = toArmor, armorBroken = (f & 1) != 0,
+                    blockedBySpawnShield = (f & 8) != 0, zone = zone, type = type, killed = (f & 2) != 0, point = point, direction = info.direction,
+                    weaponName = weapon, distance = distance, penetrated = info.penetrated
+                }, health);
             v.hp.ApplyReplicated(info, health, armor, total, toArmor, (f & 1) != 0, (f & 2) != 0, (f & 8) != 0, raise);
         }
 
@@ -763,9 +795,13 @@ namespace LR2.Net
                 OwnStarved = (own & 1) != 0;
                 OwnInteracting = (own & 2) != 0;
             }
-            if (_lossFirstTick < 0) _lossFirstTick = tick;
-            _lossLastTick = tick;
-            _lossCount++;
+            // snapshots of this window; one from before it, or the same one twice, says nothing about loss
+            if (_lossFirstTick < 0) { _lossFirstTick = _lossLastTick = tick; _lossCount = 1; }
+            else if (tick != _lossLastTick && (short)(tick - _lossFirstTick) > 0)
+            {
+                _lossCount++;
+                if ((short)(tick - _lossLastTick) > 0) _lossLastTick = tick;
+            }
 
             for (int i = 0; i < n && r.Ok; i++)
             {
@@ -821,7 +857,9 @@ namespace LR2.Net
                 if (!S.predictWeapon)
                 {
                     var gun = me.sc.ActiveFirearm;
-                    if (gun != null && !gun.IsReloading && !(S.concealGunEffects && me.sc.LastFireInput)) gun.NetSetAmmo(mag, reserve);
+                    // the numbers belong to the weapon in the hand on the server, which changes a little later than here
+                    bool same = ((_ownState.flags >> SlotShift) & 3) == me.sc.ActiveSlot;
+                    if (gun != null && same && !gun.IsReloading && !(S.concealGunEffects && me.sc.LastFireInput)) gun.NetSetAmmo(mag, reserve);
                 }
                 if (!me.sc.IsThrowingGrenade) me.sc.SetGrenadesLeft(grenades);
             }

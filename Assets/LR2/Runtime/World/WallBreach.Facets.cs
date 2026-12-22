@@ -22,7 +22,7 @@ namespace LR2.World
     public sealed partial class CellWall
     {
         /// <summary>Rises when the same cells would give another shape or another set of cells leaves (written to the match log's Meta).</summary>
-        public const int ShapeVersion = 2;
+        public const int ShapeVersion = 3;
 
         private static int s_jagged = -1;
         /// <summary>Broken edges along the material's facets, with an inner core and a set-back skin.</summary>
@@ -80,7 +80,7 @@ namespace LR2.World
 
         private static float H(int a, int b, int salt) => Hash01(a, b, salt);
 
-        private static int Pack(int a, int b, int c) => 1 + ((((a & 0x3FFF) << 17) | ((b & 0x1FFF) << 4) | (c & 15)) & 0x7FFFFFFE);
+        private static int Pack(int a, int b, int c) => 1 + ((((a & 0x3FFF) << 17) | ((b & 0x1FFF) << 4) | (c & 15)) & 0x7FFFFFFF);
 
         /// <summary>The facet at a point of the wall (metres along and up) and the facet's middle.</summary>
         private int FacetAt(float u, float v, out float fu, out float fv)

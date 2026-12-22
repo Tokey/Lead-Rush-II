@@ -151,7 +151,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Identical bot configurations show substantial score variance across repeated benches, and the 5 benches of the unchanged profile spanned {{hli.pool.base.lo}} to {{hli.pool.base.hi}}. This spread comes from randomness during matches in engagement frequency, in the number of tracking bouts per segment and in occasional gate trips.</p>
-<p>Single benches consequently cannot resolve improvements of 2 or 3 points. From 12-12 on, our protocol has required a minimum of 2 benches per candidate, and an independent review on 12-14 recommended 4 pooled benches per arm with an alternating baseline. Figure H11 simulates normally distributed draws with the mean and standard deviation of these 5 benches to estimate false-ranking rates for different effect sizes.</p>
+<p>Single benches consequently cannot resolve improvements of 2 or 3 points. From 12-12 on, our protocol has required a minimum of 2 benches per candidate, and an independent review on 12-14 recommended 4 pooled benches per arm with an alternating baseline. Since 12-22 the rule is 8 benches per arm, run in turns, judged on HLI v3.1. Figure H11 simulates normally distributed draws with the mean and standard deviation of these 5 benches to estimate false-ranking rates for different effect sizes.</p>
 </div>
 <figure class="ride" data-ride="hli-noise" data-basis="toy" data-title="The bench lottery" data-do="Run single benches, then raise the runs per arm and watch the wrong calls shrink.">
 <figcaption><b>Figure H11</b> shows simulated bench results, drawn from a normal distribution with the mean ({{hli.pool.base.mean}}) and standard deviation ({{hli.pool.base.sd}}) of the 5 actual benches of that profile, marked as ticks. The share of wrong calls is computed for a pair of profiles with true values that differ by the chosen amount.</figcaption>
@@ -197,6 +197,14 @@
 </div></details>
 </section>
 
+<section class="sec" id="hli-v31">
+<h2>HLI v3.1, a second score beside v3</h2>
+<p>Since 12-22 each bench also gets HLI v3.1. It keeps the gate out of the headline, repairs the detector and its control, scores 120 s segments and adds 3 measures. HLI v3 is computed and shown as before, and every figure on this page is HLI v3. On the 8 runs of one profile (the <code>v3i27</code> profile), HLI v3 had a mean of 81.00 with a standard deviation of 4.55, and HLI v3.1 a mean of 86.71 with 1.37.</p>
+<div class="note"><b class="k">How to read the two</b>
+<p>The two scores use different rulers and must not be compared with each other. One run decides nothing: a profile is replaced only after 8 benches per arm run in turns, and the winner is run again. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it.</p></div>
+<p class="cap">Method: ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section "HLI v3.1". Every old bench with both numbers: ((Docs/Research/HLI_v3/V31_SCORES.md|V31_SCORES.md)).</p>
+</section>
+
 <section class="sec" id="hli-limits">
 <h2>Methodological limitations</h2>
 <div class="cols">
@@ -206,9 +214,9 @@
 </div>
 <div class="stack">
 <div class="note"><b class="k">Status</b>
-<p>The target of {{hli.target}} remains unmet: benches of the shipped profile average about 80, with a best bench of {{hli.best.hli}} and a latest bench of {{hli.latest.hli}}. With no gate, fitted bots reach 96.2 to 96.4 over the {{hli.nfeat}} features, higher than the player's own level of {{hli.human}}. The remaining deficit lies in the detector term and in stochastic gate trips.</p></div>
+<p>The target of {{hli.target}} remains unmet: benches of the shipped profile average about 80 on HLI v3, with a best bench of {{hli.best.hli}} and a latest bench of {{hli.latest.hli}}. With no gate, fitted bots reach 96.2 to 96.4 over the {{hli.nfeat}} features, higher than the player's own level of {{hli.human}}. The remaining deficit lies in the detector term and in stochastic gate trips.</p></div>
 <div class="note"><b class="k">Advice of the evaluation, in order of value</b>
-<p>In order of value, the review advised a blind rating study of the fitted bot, 4 pooled benches per arm with an alternating baseline, removal of the gate from the headline score, a session of the player that is held out completely and a profile per event in place of one number. These methodological revisions remain open pending a developer decision.</p></div>
+<p>In order of value, the review advised a blind rating study of the fitted bot, 4 pooled benches per arm with an alternating baseline, removal of the gate from the headline score, a session of the player that is held out completely and a profile per event in place of one number. On 12-22 the gate left the headline of the new HLI v3.1, and the rule went to 8 benches per arm in turns. The blind rating study, a held-out session and a profile per event remain open.</p></div>
 </div>
 </div>
 <div class="quiz" data-quiz='[{"q":"A bot matches the player exactly on 254 measures. On one biomechanics measure it sits at z = 9. What happens to that segment?","a":["Nothing much, one measure of 255 hardly counts","The gate multiplies the segment by about 0.22","The detector factor C drops to 0.02"],"ok":1,"why":"The gate is exp(−0.25 · (9 − 3)) = 0.22. It multiplies the whole segment, however good the other measures are."},{"q":"The detector reaches an AUC of 0.50 on bot windows against player windows. What does that mean?","a":["The detector cannot tell them apart, so the factor C is 1","Half of the bot windows are detected, so half of the score is lost","The bots are exactly half as good as the player"],"ok":0,"why":"An AUC of 0.5 is guessing. Anything at or below the reference of 0.548 costs nothing."},{"q":"Two profiles are benched once each. One scores 82 and the other 79. What can be concluded?","a":["The first profile is better","The second profile is broken","Nothing yet, the gap is inside the spread of single runs"],"ok":2,"why":"Five runs of one unchanged profile ranged over more than 11 points, with a standard deviation near 4.4."},{"q":"Why is every log resampled to 40 Hz before it is measured?","a":["To make the files smaller","So that the frame rate of a recording cannot decide the score","Because the game runs at 40 frames per second"],"ok":1,"why":"Human sessions were logged near 150 samples per second and benches between 70 and 147. On one common grid the measures are comparable."}]'></div>

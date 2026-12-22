@@ -84,6 +84,13 @@ namespace LR2.FX
 
         // ------------------------------------------------------------------------------------------------ events
 
+        /// <summary>Takes away everything in the air and on the floor (a replay jump, a new scene).</summary>
+        public static void Clear()
+        {
+            foreach (var ps in new[] { s_dust, s_haze, s_bitsRed, s_bitsGrey, s_bitsWood, s_flakes })
+                if (ps != null) ps.Clear();
+        }
+
         /// <summary>One gone cell's place on the wall's middle plane; the caller fills this before an event.</summary>
         public static readonly System.Collections.Generic.List<Vector3> Places = new System.Collections.Generic.List<Vector3>(256);
 

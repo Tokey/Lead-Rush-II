@@ -1,11 +1,11 @@
 <!--tab id="start" nav="Start" title="Lead Rush II explained" kicker="the park map"-->
-<p class="lead">Lead Rush II is a first-person shooter that was built in Unity 6 and developed primarily by AI coding agents. The project was structured around an empirical test of whether a computer-controlled soldier can reproduce the play of a single person, and this document covers the game mechanics, bot control models, statistical evaluation and development process.</p>
+<p class="lead">Lead Rush II is a first-person shooter that was built in Unity 7 (beta) and developed primarily by AI coding agents. The project was structured around an empirical test of whether a computer-controlled soldier can reproduce the play of a single person, and this document covers the game mechanics, bot control models, statistical evaluation and development process.</p>
 
 <section class="sec" id="start-what">
 <h2>Project overview</h2>
 <div class="cards">
 <div class="card"><span class="tag">The game</span><h4>A shooter built from code</h4>
-<p>Our Unity 6 build has 5 modes, 5 maps and 5 firearms, with a full-body soldier viewed in first person and body-camera post-processing. Builder scripts generate each map, soldier, menu and audio file from source files in our repository.</p>
+<p>Our Unity 7 build has 5 modes, 5 maps and 6 firearms, with a full-body soldier viewed in first person and body-camera post-processing. Builder scripts generate each map, soldier, menu and audio file from source files in our repository.</p>
 <p><a href="#game">Game</a> · <a href="#maps">Maps and visuals</a></p></div>
 <div class="card"><span class="tag">The research</span><h4>Bots that play like one person</h4>
 <p>The developer records matches, and they are used to fit a behavioural profile for bots. The Human-Likeness Index scores how closely bot recordings match recordings of the player, with a blind viewing test for human judges running alongside the index.</p>
@@ -67,7 +67,7 @@
 <div class="stack">
 <p class="plain">All code and documentation described here reside in a single public repository, with editor builder scripts that regenerate playable scenes from source.</p>
 <ol class="steps">
-<li><div><b>Open the project</b> in Unity 6000.5.0f1 with HDRP version 17.5.</div></li>
+<li><div><b>Open the project</b> in Unity 7000.0.0b1 with HDRP version 17.7.</div></li>
 <li><div><b>Import third-party assets</b> next, as paid Asset Store packages are excluded from redistribution and are listed with their target folders in ((THIRD_PARTY_ASSETS.md|THIRD_PARTY_ASSETS.md)).</div></li>
 <li><div><b>Run LR2 &gt; Build Everything</b> so that the builder scripts generate textures, weapons, soldiers, menus, navigation meshes, minimaps and all scenes.</div></li>
 <li><div><b>Open the main menu scene</b> (<code>Assets/LR2/Scenes/LR2_MainMenu.unity</code>) and enter Play mode.</div></li>

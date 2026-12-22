@@ -40,7 +40,10 @@ namespace LR2.UI
         private readonly List<Action> _refresh = new List<Action>();
 
         private TMP_Text _logDetailsText;
+        private TMP_Text _noteText;       // how it works, or what this session has to fall back to
         private TMP_Text _footerSummary;
+        private List<TuringTestRunner.BotRecording> _recs;   // recorded bots, read when the page is open and needs them
+        private bool _opened;
         private Button _startBtn;
         private string _toastText = "";
 
@@ -58,6 +61,7 @@ namespace LR2.UI
 
         public void RefreshView()
         {
+            _opened = true;
             RescanLogs(preserveSelection: true);
             RefreshAll();
         }
@@ -247,7 +251,10 @@ namespace LR2.UI
                 string longNote = _sbs.longClips == SbsLongClips.CutAtMatchEnd
                     ? "a showcase stops at its match's end (matches are ~3 min)"
                     : "a long showcase goes on in other matches, with the same kind of bot";
-                total.text = $"~{_sbs.pairCount * _sbs.pairSeconds / 60f:0} MIN OF FOOTAGE (+ YOUR PICKS) · {longNote}";
+                total.text = $"~{_sbs.pairCount * _sbs.pairSeconds / 60f:0} MIN OF FOOTAGE (+ YOUR PICKS) · {longNote} · after a death both sides go on 8 s later";
+                if (_sbsModal == null || !_sbsModal.activeSelf) return;
+                string note = ReplayStudio.SetupNote(_sbs, _logs);
+                if (note.Length > 0) total.text += $"\n<color=#{ColorUtility.ToHtmlStringRGB(Accent)}>{note}</color>";
             });
             var cancel = IconBtn(pr, "back", "CLOSE", 16f, () => _sbsModal.SetActive(false), ButtonBg, Text);
             Anchor((RectTransform)cancel.transform, 0.025f, 0.030f, 0.33f, 0.120f);
@@ -269,6 +276,7 @@ namespace LR2.UI
         public void RescanLogs(bool preserveSelection = true)
         {
             string prevDir = preserveSelection && _cfg != null && _cfg.sourcePicked ? _cfg.sourceMatchDir : "";
+            _recs = null;
             _logs.Clear();
             _logs.AddRange(TuringTestRunner.ScanAvailableLogs(_cfg != null ? _cfg.customLogsDir : null));
             _selectedLogIdx = 0;
@@ -463,12 +471,16 @@ namespace LR2.UI
                 () => $"{_cfg.fallbackBotCount} PARTICIPANTS",
                 d =>
                 {
-                    _cfg.fallbackBotCount = Mathf.Clamp(_cfg.fallbackBotCount + d, 1, 10);
+                    _cfg.fallbackBotCount = Mathf.Clamp(_cfg.fallbackBotCount + d, TuringTestRunner.MinParticipants, TuringTestRunner.MaxFallbackParticipants);
                     SaveAndRefresh("");
                 }, Text);
 
-            var hint = Label(pr, "HOW IT WORKS: LOG CLIPS USE ACTUAL MOUSE TELEMETRY; SIM TRIALS MIRROR THE EXACT MAP & LOADOUT.", 12f, Dim);
-            Anchor(hint.rectTransform, 0.030f, 0.015f, 0.970f, 0.082f);
+            _noteText = Label(pr, HowItWorks, 12f, Dim);
+            _noteText.textWrappingMode = TextWrappingModes.Normal;
+            _noteText.enableAutoSizing = true;
+            _noteText.fontSizeMin = 9f;
+            _noteText.fontSizeMax = 12f;
+            Anchor(_noteText.rectTransform, 0.030f, 0.012f, 0.970f, 0.088f);
         }
 
         private void BuildRightColumn(RectTransform root)
@@ -596,6 +608,22 @@ namespace LR2.UI
             });
         }
 
+        private const string HowItWorks = "HOW IT WORKS: LOG CLIPS USE ACTUAL MOUSE TELEMETRY; SIM TRIALS MIRROR THE EXACT MAP & LOADOUT.";
+
+        /// <summary>Under the settings: where this session has to fall back to live bots, older recordings or shorter clips.</summary>
+        private void RefreshNote()
+        {
+            if (_noteText == null || !_opened) return;
+            string note = "";
+            if (_logs.Count > 0)
+            {
+                if (_cfg.botTrials == TuringBotTrialSource.Recorded) _recs ??= TuringTestRunner.ScanBotRecordings(_cfg);
+                note = TuringTestRunner.SetupNote(_cfg, _logs[Mathf.Clamp(_selectedLogIdx, 0, _logs.Count - 1)], _recs);
+            }
+            _noteText.text = note.Length > 0 ? note : HowItWorks;
+            _noteText.color = note.Length > 0 ? Accent : Dim;
+        }
+
         private int FallbackModeSlot()
         {
             for (int i = 0; i < FallbackModes.Length; i++)
@@ -635,6 +663,8 @@ namespace LR2.UI
                         $"{cur.participantCount} actors · {cur.durationSeconds:0}s  <color=#8FA0B4>({_logs.Count} found)</color>";
                 }
             }
+
+            RefreshNote();
 
             int main = TotalMainTrials();
             int prac = _cfg.practiceEnabled ? 2 : 0;

@@ -56,7 +56,7 @@
  },
  "unity": {
   "t": "Unity",
-  "d": "Unity is the game engine and editor used to build the game, here version 6000.5 with the HDRP renderer.",
+  "d": "Unity is the game engine and editor used to build the game, here version 7000.0 (Unity 7, beta) with the HDRP renderer.",
   "tab": "game-what"
  },
  "prefab": {

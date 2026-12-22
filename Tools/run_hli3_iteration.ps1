@@ -37,6 +37,7 @@ param(
     [int]$MapTimeoutSeconds = 420,
     [int]$Width = 1720,         # 21:9 like the human recordings (3440x1440): the log's visibility cone follows the shape of the picture
     [int]$Height = 720,
+    [int]$FpsCap = 145,          # bots aim once a frame, so a faster machine is another bot: the player's recordings ran at 93 to 164, middle 145
     [double]$MinSampleHz = 75,   # normal runs sample 82-153 Hz per map (v3i17-v3i28); below this a run was slowed by other load
     [string]$Exe = 'H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_HLI_Bench\Lead Rush II.exe',
     [string]$ProfileJson = '',
@@ -52,7 +53,8 @@ $ErrorActionPreference = 'Stop'
 if ($GunplayV2 -and $LegacyGunplay) { throw 'Give -GunplayV2 or -LegacyGunplay, not both.' }
 $gunplayFlags = if ($LegacyGunplay) { '' } else {
     ' -lr2RecoilV2 -lr2BodyMotion -lr2Organic -lr2BulletDrop -lr2ShotSeen -lr2Riser -lr2BareMuzzle -lr2Railing -lr2Shelters' +
-    ' -lr2Breach -lr2Collapse -lr2GrenadeProps -lr2BreakV2 -lr2ScopeView -lr2HandShift'   # everything a person's match has
+    ' -lr2Breach -lr2Collapse -lr2GrenadeProps -lr2BreakV2 -lr2ScopeView -lr2HandShift' +
+    ' -lr2LiveSenses -lr2CoverWear'   # everything a person's match has; the last two since 12-22: scores from before do not compare
 }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -88,7 +90,7 @@ foreach ($f in @('Assets\LR2\Runtime\AI\BotController.cs', 'Assets\LR2\Runtime\A
     Copy-Item -LiteralPath (Join-Path $root $f) -Destination $codeDir -Force
 }
 $exeInfo = Get-Item -LiteralPath $Exe
-"exe=$Exe`nexeWritten=$($exeInfo.LastWriteTime.ToString('s'))`ndataWritten=$((Get-Item (Join-Path $buildDir 'Lead Rush II_Data')).LastWriteTime.ToString('s'))`ngitHead=$(git rev-parse --short HEAD)`nwindow=${Width}x$Height`ngunplayFlags=$gunplayFlags`nnote=$Note" |
+"exe=$Exe`nexeWritten=$($exeInfo.LastWriteTime.ToString('s'))`ndataWritten=$((Get-Item (Join-Path $buildDir 'Lead Rush II_Data')).LastWriteTime.ToString('s'))`ngitHead=$(git rev-parse --short HEAD)`nwindow=${Width}x$Height`nfpsCap=$FpsCap`ngunplayFlags=$gunplayFlags`nnote=$Note" |
     Set-Content -LiteralPath (Join-Path $hliDir "${Tag}_build.txt") -Encoding UTF8
 
 $started = Get-Date
@@ -105,7 +107,7 @@ foreach ($map in $Maps) {
         "-lr2AimBench -lr2BenchScene $map -lr2BenchSeconds $BenchSeconds -lr2BenchMode FFA " +
         "-lr2AlphaCount $AlphaCount -lr2BravoCount $BravoCount -lr2BenchArchetypes $Archetypes " +
         "-lr2AlphaDiff $AlphaDiff -lr2BravoDiff $BravoDiff -lr2OutDir `"$out`" -lr2TelemetryOut `"$tel`" -lr2QuitOnDone -lr2NoCaptures -lr2NoPoses -lr2Mute " +
-        "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical$gunplayFlags " +
+        "-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical -lr2FpsCap $FpsCap$gunplayFlags " +
         "-logFile `"$out\player.log`""
     $t0 = Get-Date
     $p = Start-Process -FilePath $Exe -ArgumentList $args -WorkingDirectory $buildDir -PassThru
@@ -130,6 +132,10 @@ foreach ($map in $Maps) {
         $bots = @($m.rules.skirmishBots)
         if (-not $m.rules.spectating -or $bots.Count -ne ($AlphaCount + $BravoCount)) {
             throw "$map was played by $($bots.Count) bots (spectating=$($m.rules.spectating)), not by the $($AlphaCount + $BravoCount) bots of this bench."
+        }
+        # an older copy of the player passes over a flag it does not know without a word: its bots see by other rules than in a person's match
+        if (-not $LegacyGunplay -and $m.gunplayFlags.switches.'BotPerception.LiveSenses' -ne $true) {
+            throw "$map was played by a copy of the player that does not know -lr2LiveSenses. Make a new bench copy from the present build."
         }
         if ($m.completed -eq $false) { $failed += $map; Write-Output "  $map was saved unfinished ($($m.endReason)); the evaluator leaves it out" }
         Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,

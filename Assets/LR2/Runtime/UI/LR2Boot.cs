@@ -18,6 +18,7 @@ namespace LR2.UI
         public const string BootScene = "LR2_Boot";
         private const int StatesPerStep = 64;
         private const float MinShow = 0.8f;
+        private const float StallAfter = 30f;   // seconds without one new state before the menu opens without the rest
 
         public static bool IsBooting { get; private set; }
 
@@ -45,12 +46,24 @@ namespace LR2.UI
 
             LR2PsoCache.Begin();
             var op = SceneManager.LoadSceneAsync(LR2.Game.LR2Session.MenuScene);
+            if (op == null)     // the menu is not in this build; Unity has written why
+            {
+                IsBooting = false;
+                LR2LoadingIntro.SetBootProgress(0.02f, "THE MAIN MENU IS MISSING FROM THIS BUILD");
+                yield break;
+            }
             op.allowSceneActivation = false;
             bool warm = LR2PsoCache.Total > 0;
             float shareWarm = warm ? 0.6f : 0f;
+            int built = -1;
+            float still = 0f;
             while (!LR2PsoCache.Done || op.progress < 0.9f || Time.realtimeSinceStartup - t0 < MinShow)
             {
                 LR2PsoCache.Step(StatesPerStep);
+                // states from an older build or driver that never get ready must not hold the player on this screen
+                if (LR2PsoCache.Built != built || op.progress < 0.9f) { built = LR2PsoCache.Built; still = 0f; }
+                else still += Mathf.Min(Time.unscaledDeltaTime, 0.25f);
+                if (still > StallAfter) break;
                 float load = Mathf.Clamp01(op.progress / 0.9f);
                 float p = shareWarm * LR2PsoCache.Progress + (1f - shareWarm) * load;
                 string status = warm && !LR2PsoCache.Done
@@ -59,7 +72,8 @@ namespace LR2.UI
                 LR2LoadingIntro.SetBootProgress(Mathf.Lerp(0.02f, 0.95f, p), status);
                 yield return null;
             }
-            LR2PsoCache.Finish();
+            if (LR2PsoCache.Done) LR2PsoCache.Finish();
+            else Debug.LogWarning($"[LR2] B319 boot: no new state for {StallAfter:F0} s, going on with {LR2PsoCache.Built} of {LR2PsoCache.Total}");
             Debug.Log($"[LR2] B319 boot: menu loaded and {LR2PsoCache.Built} states built in {Time.realtimeSinceStartup - t0:F1} s");
             LR2LoadingIntro.SetBootProgress(0.96f, "LOADING  \u00b7  96%");
             IsBooting = false;

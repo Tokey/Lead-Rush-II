@@ -180,6 +180,18 @@ namespace LR2.UI
                 else if (IsPaused) Resume();
                 else Pause();
             }
+            // B224: a player without a mouse had no way into the pause menu. The first arrow or Tab press gives Resume the
+            // focus, as on the main menu. Mouse players see no highlight until they press one of these keys.
+            else if (kb != null && !ended && IsPaused && pausePanel != null && pausePanel.alpha > 0.5f
+                && (kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame))
+            {
+                var es = UnityEngine.EventSystems.EventSystem.current;
+                var sel = es != null ? es.currentSelectedGameObject : null;
+                // A button of the closed settings panel stays selected and active; only its canvas group is off.
+                var held = sel != null ? sel.GetComponent<Selectable>() : null;
+                if (es != null && (held == null || !held.IsActive() || !held.IsInteractable()) && resumeButton != null && resumeButton.interactable)
+                    es.SetSelectedGameObject(resumeButton.gameObject);
+            }
 
             bool blindTuring = TuringTestRunner.IsBlindActive;
             bool sideBySide = ReplayStudio.Mode == ReplayStudioMode.SideBySide;

@@ -29,11 +29,12 @@ namespace LR2.FX
         /// <summary>Whether the last hull was crushed from the mesh (true) or only squashed (false).</summary>
         public static bool LastCrushed { get; private set; }
 
-        private struct Hull { public GameObject go; public float until; public Vector3 scale; }
+        private struct Hull { public GameObject go; public Mesh mesh; public float until; public Vector3 scale; }
 
         private sealed class Runner : MonoBehaviour
         {
             private void LateUpdate() => Tick();
+            private void OnDestroy() { while (s_hulls.Count > 0) Drop(s_hulls.Count - 1); }   // the map goes: the list would keep the meshes
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -52,11 +53,7 @@ namespace LR2.FX
                 r.AddComponent<Runner>();
                 s_root = r.transform;
             }
-            if (s_hulls.Count >= Max)
-            {
-                if (s_hulls[0].go != null) Object.Destroy(s_hulls[0].go);
-                s_hulls.RemoveAt(0);
-            }
+            if (s_hulls.Count >= Max) Drop(0);
 
             // the drum's height axis: the local axis that points most nearly up
             Transform t = mf.transform;
@@ -105,7 +102,7 @@ namespace LR2.FX
                 rb.linearVelocity = push * (0.6f + 0.8f * H01(Next())) + Vector3.up * 0.4f;
                 rb.angularVelocity = Vector3.Cross(Vector3.up, push) * (2.5f + 1.5f * H01(Next()));
             }
-            s_hulls.Add(new Hull { go = go, until = Time.time + Stay, scale = scale });
+            s_hulls.Add(new Hull { go = go, mesh = crushed, until = Time.time + Stay, scale = scale });
             Left++;
         }
 
@@ -115,11 +112,19 @@ namespace LR2.FX
             for (int i = s_hulls.Count - 1; i >= 0; i--)
             {
                 var h = s_hulls[i];
-                if (h.go == null) { s_hulls.RemoveAt(i); continue; }
                 float left = h.until - now;
-                if (left <= 0f) { Object.Destroy(h.go); s_hulls.RemoveAt(i); continue; }
+                if (h.go == null || left <= 0f) { Drop(i); continue; }
                 if (left < Shrink) h.go.transform.localScale = h.scale * Mathf.Max(0.02f, left / Shrink);
             }
+        }
+
+        /// <summary>Takes a hull away, with the mesh that was made for it (none when it shows the prop's own mesh, only squashed).</summary>
+        private static void Drop(int i)
+        {
+            var h = s_hulls[i];
+            s_hulls.RemoveAt(i);
+            if (h.go != null) Object.Destroy(h.go);
+            if (h.mesh != null) Object.Destroy(h.mesh);
         }
 
         /// <summary>A crushed copy of <paramref name="src"/>, or null when its vertices cannot be read.</summary>

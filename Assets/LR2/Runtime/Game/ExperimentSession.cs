@@ -53,7 +53,7 @@ namespace LR2.Game
         public bool spawnOrbs;
         public int playerWeapon;
         public int playerScope = 1;
-        public int playerMuzzle = -1;
+        public int playerMuzzle = -1;   // -1: the lobby's YOUR MUZZLE when the session starts
         public LlmIntegrationMode llmMode = LlmIntegrationMode.Commander;
         public List<ExperimentBotSlot> bots = new List<ExperimentBotSlot>();
 
@@ -229,6 +229,14 @@ namespace LR2.Game
             }
         }
 
+        /// <summary>A preset from before 12-21 does not have the field. JsonUtility promises no value for a missing one, and 0 would be
+        /// the bare muzzle: a choice nobody made.</summary>
+        private static void MarkMissingMuzzle(ExperimentSessionConfig cfg, string json)
+        {
+            if (cfg?.matches == null || json.Contains("\"playerMuzzle\"")) return;
+            foreach (var m in cfg.matches) if (m != null) m.playerMuzzle = -1;
+        }
+
         public static ExperimentSessionConfig LoadDraft()
         {
             string json = PlayerPrefs.GetString(PrefKey, "");
@@ -240,6 +248,7 @@ namespace LR2.Game
                     if (cfg != null && cfg.matches != null && cfg.matches.Count > 0)
                     {
                         SanitizeDraftArchetypes(cfg);
+                        MarkMissingMuzzle(cfg, json);
                         if (PlayerPrefs.GetInt(UncappedTelemetryMigratedKey, 0) == 0)
                         {
                             PlayerPrefs.SetInt(UncappedTelemetryMigratedKey, 1);
@@ -292,8 +301,10 @@ namespace LR2.Game
                 if (files.Length == 0) return null;
                 Array.Sort(files, (a, b) => System.IO.File.GetLastWriteTimeUtc(b).CompareTo(System.IO.File.GetLastWriteTimeUtc(a)));
                 loadedPath = files[0];
-                var loaded = JsonUtility.FromJson<ExperimentSessionConfig>(System.IO.File.ReadAllText(files[0]));
+                string json = System.IO.File.ReadAllText(files[0]);
+                var loaded = JsonUtility.FromJson<ExperimentSessionConfig>(json);
                 SanitizeDraftArchetypes(loaded);
+                MarkMissingMuzzle(loaded, json);
                 return loaded;
             }
             catch (Exception) { return null; }
@@ -398,6 +409,8 @@ namespace LR2.Game
             _templateResolver = templateResolver;
             CacheTemplates(templateResolver);
             ActiveConfig = cfg.Clone();
+            // one muzzle for the whole session: the key that fits a suppressor inside a match writes the lobby's choice too
+            foreach (var m in ActiveConfig.matches) if (m.playerMuzzle < 0) m.playerMuzzle = LR2Session.SelectedMuzzle;
             Ratings.Clear();
             JustCompletedSummary = "";
 
@@ -417,14 +430,25 @@ namespace LR2.Game
             RunId = ExperimentPaths.NewRunId();
             string op = ExperimentPaths.OperatorFileTag;
             SessionId = $"{SessionNumId}_{op}_{RunId}";
-            SessionDirPath = ExperimentPaths.SessionLogDir(SessionNumId, RunId, ExperimentLogCategory.Experiments, op);
-            ExperimentPaths.WriteSessionInfoCsv(SessionDirPath, SessionNumId, RunId, JsonUtility.ToJson(ActiveConfig, false),
-                ExperimentLogCategory.Experiments);
-            SessionLogPath = ExperimentPaths.EnsureSessionLogFile(SessionDirPath, SessionId);
+            try { OpenSessionFolder(ExperimentPaths.SessionLogDir(SessionNumId, RunId, ExperimentLogCategory.Experiments, op)); }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+            {
+                // the folder of the game cannot be written: the session goes into the user's profile, as the log of a single match does
+                Debug.LogWarning($"[LR2] Experiment folder not writable ({ex.Message}); the session is saved in the user profile");
+                OpenSessionFolder(System.IO.Path.Combine(Application.persistentDataPath, "Data", "Logs", ExperimentLogCategory.Experiments.ToString(), SessionId));
+            }
             CurrentQueueIndex = 0;
             IsSessionActive = true;
 
             PrepareCurrentAndLaunch(launchScene);
+        }
+
+        /// <summary>The folder every match of the session is saved under. Throws when it cannot be written.</summary>
+        private static void OpenSessionFolder(string dir)
+        {
+            SessionLogPath = ExperimentPaths.EnsureSessionLogFile(dir, SessionId);
+            SessionDirPath = dir;
+            ExperimentPaths.WriteSessionInfoCsv(dir, SessionNumId, RunId, JsonUtility.ToJson(ActiveConfig, false), ExperimentLogCategory.Experiments);
         }
 
         public static void RecordBlindRating(float rating01, string note = "")
@@ -557,6 +581,7 @@ namespace LR2.Game
         /// </summary>
         public static void ClearSessionState()
         {
+            if (IsSessionActive) PlayerPicks.GiveBack();
             IsSessionActive = false;
             SkirmishSetup.BlindMode = false;
             SkirmishSetup.Active = false;
@@ -601,9 +626,11 @@ namespace LR2.Game
         private static void ApplyMatchSpecToRuntime(ExperimentMatchSpec m, out MatchSettings template)
         {
             template = m != null ? ResolveTemplateForMode(m.mode) : null;
+            PlayerPicks.PutAside();     // the player's own come back when the session ends
             LR2Session.SelectedMapIndex = m.mapIndex;
             LR2Session.SelectedPrimaryWeapon = m.playerWeapon;
             LR2Session.SelectedPrimaryScope = m.playerScope;
+            if (m.playerMuzzle >= 0) LR2Session.SelectedMuzzle = m.playerMuzzle;
 
             ModeRuleConfig rc = LR2Session.LoadModeRules(template);
             rc.scoreLimit = Mathf.Max(1, m.scoreLimit);

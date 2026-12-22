@@ -31,7 +31,8 @@ def actors(matches, group):
 
 
 def key_holds(matches):
-    """Trigger hold times of the recording player from the Fire key itself (schema 7). Empty for older matches."""
+    """Trigger hold times of the recording player from the Fire key itself (schema 7). Empty for older matches. About him
+    alone: bots have no keys, what compares with theirs is the hold on the common grid in study()."""
     holds = []
     for m in matches:
         raw = D.load_raw(m)

@@ -6,7 +6,8 @@ Decodes every chunk (raw Deflate, CRC32, byte-plane unshuffle, then the delta ag
 difference of the float bits in version 2, XOR in version 1), so a clean run proves
 the file is intact and decodable outside Unity. Prints per soldier: segments, transforms, samples, time span, sample
 rate, compressed bytes per sample, compression ratio, root quaternion norm range. With --ticks it compares the logged
-root position with the Ticks CSV position at the nearest tick (same match clock).
+root position with the Ticks CSV position at the nearest tick (same match clock). Exit code 1: the file is cut short or
+damaged, or the Ticks are not those of its match (another file name, no common times, or the soldiers stand elsewhere).
 Needs numpy.
 """
 import sys, json, struct, zlib, argparse, csv, bisect
@@ -14,6 +15,9 @@ import numpy as np
 
 MAGIC = 0x5032524C
 HEAD_WORDS = 17
+# p95 of the distance between a pose and its tick. A match and its own Ticks: under 0.001 m; two matches: tens of metres.
+# The file name does not tell them apart, two runs of the same bench write the same names
+ROOT_LIMIT_M = 0.05
 
 
 def read(path):
@@ -141,6 +145,7 @@ def main():
         tcol = next((c for c in ('t', 'time', 'match_time', 't_match') if c in cols), None)
         pcols = next(((x, y, z) for x, y, z in (('pos_x', 'pos_y', 'pos_z'), ('x', 'y', 'z'), ('px', 'py', 'pz')) if x in cols), None)
         idcol = 'participant_id' if 'participant_id' in cols else None
+        problem = None
         if tcol and pcols and idcol:
             errs = []
             for aid, (t, rp) in roots.items():
@@ -160,8 +165,16 @@ def main():
                 e = np.array(errs)
                 report['ticks_root_pos_err_m'] = dict(n=len(e), p50=round(float(np.median(e)), 4), p95=round(float(np.percentile(e, 95)), 4))
                 print('root position vs Ticks:', report['ticks_root_pos_err_m'])
+                if report['ticks_root_pos_err_m']['p95'] > ROOT_LIMIT_M:
+                    problem = f"these Ticks are of another match: the soldiers stand elsewhere (p95 {report['ticks_root_pos_err_m']['p95']} m)"
+            else:
+                problem = 'nothing to compare: no pose has a tick at its time'
         else:
-            print('ticks: columns not recognised', list(cols)[:12])
+            problem = f'the columns of the Ticks are not recognised: {list(cols)[:12]}'
+        if problem:
+            print(f'ERROR: {problem}', file=sys.stderr)
+            report['ticks_problem'] = problem
+            failed = True
     print('complete' if ended else 'NO END RECORD (truncated)', size, 'bytes')
     if a.json:
         json.dump(report, open(a.json, 'w'), indent=1)

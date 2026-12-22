@@ -163,7 +163,7 @@
     function counts(t) { var o = {}; TYPES.forEach(function (ty) { o[ty[0]] = cnt(s.ev[ty[0]], t, t + s.L); }); return o; }
     function scoreAt(t) {
       var c = counts(t), e = s.ev;
-      if (s.kind === 'int') return 0.15 * c.shot + c.hit + 3 * c.kill + 0.8 * c.taken + 2 * c.died + c.nade;
+      if (s.kind === 'int') return 0.15 * c.shot + c.hit + 3 * c.kill + c.nade;
       if (s.kind === 'calm') { var last = -99; e.died.forEach(function (d) { if (d < t) last = d; }); return cnt(e.shot, t - 2, t + s.L) === 0 && !c.hit && !c.kill && !c.taken && !c.died && t - last > 4 ? 1 : 0; }
       if (c.shot < 2 || c.hit + c.taken < 1) return 0;
       var first = 1e9; [e.shot, e.hit, e.taken].forEach(function (a) { for (var i = 0; i < a.length; i++) if (a[i] >= t) { if (a[i] < first) first = a[i]; break; } });
@@ -172,12 +172,20 @@
     }
     function calc() {
       s.sc = []; s.best = 0; s.fallback = false;
-      for (var t = 0; t <= T - s.L + 1e-6; t += 0.5) { var v = scoreAt(t); s.sc.push([t, v]); if (v > s.best) s.best = v; }
+      for (var t = 0; t <= T - s.L + 1e-6; t += 0.5) { var c = counts(t); s.sc.push([t, scoreAt(t), c.died, c.taken]); }
+      // windows with the fewest deaths first, as the game does
+      var fits = s.sc.filter(function (p) { return p[1] > 0; }), least = Math.min.apply(null, fits.map(function (p) { return p[2]; }));
+      s.from = fits.filter(function (p) { return p[2] === least; });
+      s.from.forEach(function (p) { if (p[1] > s.best) s.best = p[1]; });
       s.thr = s.kind === 'gun' ? 0.6 * s.best : s.kind === 'int' ? 0.85 * s.best : 1;
       if (s.best <= 0) s.fallback = true;
       s.pick = null;
     }
-    function eligible() { return s.fallback ? [] : s.sc.filter(function (p) { return p[1] >= s.thr && p[1] > 0; }); }
+    function eligible() {
+      if (s.fallback) return [];
+      var good = s.from.filter(function (p) { return p[1] >= s.thr; }), least = Math.min.apply(null, good.map(function (p) { return p[3]; }));
+      return good.filter(function (p) { return p[3] === least; });      // of those the ones with the fewest hits on him
+    }
     function draw() {
       var el = eligible();
       if (el.length) s.pick = el[Math.floor(R() * el.length)][0];

@@ -154,8 +154,12 @@ namespace LR2.AI
             if (HasNoise && now - NoiseTime > 10f) HasNoise = false;
         }
 
-        /// <summary>Off in automated runs (bench maps stay as they were) unless a network match is running.</summary>
-        private static bool KeepsFillingMeter() => !LR2RunFlags.IsAutomatedRun || LR2.Net.NetGame.Instance != null;
+        // read once: the memory rule asks for every bot, enemy and frame
+        private static readonly bool LiveSenses = !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2LiveSenses");
+
+        /// <summary>Off in automated runs, whose old results were made without it, unless <c>-lr2LiveSenses</c> asks for the rule of live
+        /// play (the bench does) or a network match is running.</summary>
+        private static bool KeepsFillingMeter() => LiveSenses || LR2.Net.NetGame.Instance != null;
 
         private ThreatRecord Get(Combatant c)
         {

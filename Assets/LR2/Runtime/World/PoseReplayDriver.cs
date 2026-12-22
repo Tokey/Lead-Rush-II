@@ -196,6 +196,7 @@ namespace LR2.World
             public Transform[] map;
             public GameObject[] go;
             public GenericBoneMirror mirror;
+            public Rigidbody[] bodies;   // of this death; null while he lives
         }
 
         private TelemetryMatchReplayer _rep;
@@ -240,6 +241,12 @@ namespace LR2.World
         {
             if (sc == null || _reader == null || !_reader.Actors.TryGetValue(actorId, out var log) || log.chunks.Count == 0) return;
             _binds.Add(new Binding { sc = sc, log = log, mirror = sc.GetComponentInChildren<GenericBoneMirror>(true) });
+        }
+
+        /// <summary>The soldier's gun got a part the log can name (a suppressor, another sight): his transforms are looked up again.</summary>
+        public void PartsChanged(int actorId)
+        {
+            foreach (var b in _binds) if (b.log.id == actorId) b.segment = -1;
         }
 
         private void Awake() { Instance = this; }
@@ -338,9 +345,12 @@ namespace LR2.World
             }
             if ((flags & LR2PoseFormat.FlagAlive) == 0 && b.sc.IsDead)
             {
-                foreach (var rb in b.sc.GetComponentsInChildren<Rigidbody>(true))
+                // every frame, as the ragdoll wakes its bodies some time after the death; found once per death
+                if (b.bodies == null) b.bodies = b.sc.GetComponentsInChildren<Rigidbody>(true);
+                foreach (var rb in b.bodies)
                     if (rb != null && !rb.isKinematic) rb.isKinematic = true;
             }
+            else b.bodies = null;
             var cam = b.sc.ViewCamera;
             if (cam != null && (flags & LR2PoseFormat.FlagCamera) != 0)
             {

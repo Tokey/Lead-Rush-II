@@ -19,7 +19,7 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2HudShots") < 0 || FindAnyObjectByType<HudShots>() != null) return;
+            if (!LR2Edition.Research || Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2HudShots") < 0 || FindAnyObjectByType<HudShots>() != null) return;
             var go = new GameObject("[LR2 HudShots]");
             DontDestroyOnLoad(go);
             go.AddComponent<HudShots>();

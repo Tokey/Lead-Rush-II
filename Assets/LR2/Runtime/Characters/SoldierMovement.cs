@@ -119,6 +119,7 @@ namespace LR2.Characters
         private float _mantleT;
 
         private static readonly int InAirHash = Animator.StringToHash("InAir");
+        private static readonly int JumpLoopHash = Animator.StringToHash("JumpLoop");
         private static readonly int MoveXHash = Animator.StringToHash("MoveX");
         private static readonly int MoveYHash = Animator.StringToHash("MoveY");
         private static readonly int VelocityHash = Animator.StringToHash("Velocity");
@@ -130,28 +131,20 @@ namespace LR2.Characters
 
         // Animation cadence: walkAnimReferenceSpeed (2.25) was replaced by stride matching below (11-18 04:25).
         [Header("Stride matching (B23/B50: feet must not skate)")]
-        [Tooltip("Ground speed the SPRINT clips cover at playback 1 (~4.75 m/s).")]
-        [SerializeField] private float sprintClipNaturalSpeed = 4.75f;
         [Tooltip("Largest share of the sprint stride blended into standing walk at full walk speed (a jog). Pose checks at 3.5 m/s: 0.20 -> 1.92 m/s foot slide (C7), 0.35 -> 0.69 m/s (C8); playback is capped at 1.5x, so zero slide needs ~0.55.")]
         [SerializeField, Range(0f, 0.6f)] private float walkSprintBlendMax = 0.56f;
-        // Ground speed the walk+sprint blend covers at playback 1, measured by the pose-check GAIT probe at 3.5 m/s:
-        // blend 0.20 -> 1.06 m/s (C7), 0.35 -> 1.89 (C8), 0.56 -> 2.58 (C9); blend 0 (slow walk) estimated.
-        private static readonly float[] StrideBlend = { 0f, 0.20f, 0.35f, 0.56f };
-        private static readonly float[] StrideSpeed = { 0.90f, 1.06f, 1.89f, 2.58f };
+        // B354: ground speed of the feet at playback 1, from the foot curves of the clips (they share one step rhythm now, so a
+        // blend covers the blend of their speeds). The table of before was measured on clips that beat against each other.
+        private const float StrideForward = 2.11f, StrideSprint = 4.63f, StrideSide = 2.77f, StrideBack = 2.11f;
 
         private float WalkStrideAt(float blend)
         {
-            blend = Mathf.Clamp01(blend);
-            for (int i = 1; i < StrideBlend.Length; i++)
-                if (blend <= StrideBlend[i])
-                    return Mathf.Lerp(StrideSpeed[i - 1], StrideSpeed[i], Mathf.InverseLerp(StrideBlend[i - 1], StrideBlend[i], blend));
-            // beyond the last measurement: continue the last slope toward the sprint clip's own stride
-            int n = StrideBlend.Length - 1;
-            float slope = (StrideSpeed[n] - StrideSpeed[n - 1]) / (StrideBlend[n] - StrideBlend[n - 1]);
-            return Mathf.Min(sprintClipNaturalSpeed, StrideSpeed[n] + slope * (blend - StrideBlend[n]));
+            float ahead = AnimatorVelocity.y >= 0f ? Mathf.Lerp(StrideForward, StrideSprint, Mathf.Clamp01(blend)) : StrideBack;
+            float x = AnimatorVelocity.x * AnimatorVelocity.x, y = AnimatorVelocity.y * AnimatorVelocity.y;
+            return x + y < 1e-4f ? ahead : (ahead * y + StrideSide * x) / (x + y);
         }
-        [SerializeField] private float sprintAnimReferenceSpeed = 4.75f;
-        [SerializeField] private float crouchAnimReferenceSpeed = 2.1f;
+        // the crouched clips cover 1.07 m/s; faster than 1.5 times they look rushed, so a little sliding is left at 2 m/s
+        private const float StrideCrouch = 1.33f;
         [SerializeField] private float proneAnimReferenceSpeed = 0.8f;
         private float _locoSpeed = 1f;
         private float _proneTransitionUntil;
@@ -159,6 +152,8 @@ namespace LR2.Characters
         private bool _lFootLifted, _rFootLifted;
         private float _footGroundY = 0.14f;
         private float _lastStepAt = -10f;
+        private SoldierController _soldier;
+        private int _plantsHeard;
 
         // ------------------------------------------------------------------ B320: network drive modes
         /// <summary>
@@ -850,8 +845,8 @@ namespace LR2.Characters
             _animator.SetFloat(SprintingHash, sprintWeight);
 
             float reference = Stance == SoldierStance.Prone ? proneAnimReferenceSpeed
-                : Stance == SoldierStance.Crouching ? crouchAnimReferenceSpeed
-                : State == SoldierMoveState.Sprinting ? sprintAnimReferenceSpeed
+                : Stance == SoldierStance.Crouching ? StrideCrouch
+                : State == SoldierMoveState.Sprinting ? StrideSprint
                 : WalkStrideAt(sprintWeight); // measured stride of the walk+sprint blend (no skating)
             float targetLoco = planar > 0.3f ? Mathf.Clamp(planar / Mathf.Max(0.1f, reference), 0.72f, 1.50f) : 1f;
             _locoSpeed = Mathf.Lerp(_locoSpeed, targetLoco, KMath.ExpDecayAlpha(8f, Dt));
@@ -875,7 +870,17 @@ namespace LR2.Characters
 
             // Synchronize footsteps to actual Humanoid driver foot touchdowns within [0.48*stride .. 1.25*stride]
             bool plantedByAnim = false;
-            if (Stance != SoldierStance.Prone && _leftFoot != null && _rightFoot != null && Now - _lastStepAt >= 0.20f)
+            // B354: with the captured legs the visible foot tells when it comes down (here the skeleton holds the pose of the clip)
+            var legs = _soldier != null ? _soldier.Legs : null;
+            if (legs != null && legs.Weight > 0.9f)
+            {
+                if (legs.Plants != _plantsHeard)
+                {
+                    _plantsHeard = legs.Plants;
+                    plantedByAnim = Now - _lastStepAt >= 0.20f && _strideAccum >= stride * 0.48f;
+                }
+            }
+            else if (Stance != SoldierStance.Prone && _leftFoot != null && _rightFoot != null && Now - _lastStepAt >= 0.20f)
             {
                 float ly = _leftFoot.position.y - transform.position.y;
                 float ry = _rightFoot.position.y - transform.position.y;
@@ -949,6 +954,7 @@ namespace LR2.Characters
             _animator = GetComponent<Animator>();
             _combatant = GetComponent<Combatant>();
             _health = GetComponent<Health>();
+            _soldier = GetComponent<SoldierController>();
         }
 
         private void Start()
@@ -1026,6 +1032,18 @@ namespace LR2.Characters
             LateSimulate();
         }
 
+        private int _airLayer = -2;
+
+        /// <summary>B354: walking off a ledge played the push-off of a jump. The soldier goes straight into the pose of the air.</summary>
+        private void FallPose()
+        {
+            if (_animator == null || !LR2.Core.LR2Anim.Enabled) return;
+            if (_airLayer == -2) _airLayer = _animator.GetLayerIndex("InAir");
+            if (_airLayer < 0 || !_animator.HasState(_airLayer, JumpLoopHash)) return;
+            _animator.SetBool(InAirHash, true);
+            _animator.CrossFadeInFixedTime(JumpLoopHash, 0.15f, _airLayer);
+        }
+
         private void LateSimulate()
         {
             if (State == SoldierMoveState.Mantling || !_controller.enabled) return;
@@ -1036,6 +1054,7 @@ namespace LR2.Characters
             {
                 State = SoldierMoveState.InAir;
                 if (_velocity.y > 0f) _velocity.y = 0f;
+                FallPose();
             }
             else if (State == SoldierMoveState.InAir && grounded && _velocity.y <= 0.01f)
             {

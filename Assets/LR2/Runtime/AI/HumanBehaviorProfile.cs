@@ -257,6 +257,34 @@ namespace LR2.AI
         public float reloadTopOffFrac = 0.72f;
         // upper limit on the recoil pull per kick (0.96 kept the bot from ever over-pulling as the player does)
         public float recoilCompMax = 0.96f;
+        // 12-22 B1 to B4 (HLI v3 evaluation, bots.md F6, F8, F15; check2 C16-C18). Every default is the old behaviour; only the
+        // fitted JSON turns them on, so the RESEARCH and PRO subtypes (built in code) do not change.
+        // B1 (check2 C17, player MK18 frames: sprays 1.16 s, bot 0.81): a press stays down until its drawn end. Once the enemy
+        // is gone (out of view, dead, or the aim over 25 deg off) the finger lifts after a lognormal draw with this median (s)
+        // (player, sprays released with no enemy in view: 0.36 s median, 0.64 s p90; the draw median is 0.45 because the planned
+        // end cuts it, which gives about 0.36 s median and 0.7 s p90). 0 = old (the fire gate is asked every frame).
+        public float pressLatchTailMedianSec = 0f;
+        public float pressLatchTailSigma = 0.5f;
+        // B2 (check2 C16, player sprint events: median 0.83 s, p90 2.36, 15 % under 0.3 s; bot 0.48 s, 38 %): each sprint draws
+        // a lognormal minimum length. Until then a path corner or a visible enemy does not end it; a shot, the sights, a
+        // reload, a wall or a path behind does. Median and sigma fitted so that the bot's own recorded sprints, extended by
+        // the draw, give the player's lengths. 0 = old.
+        public float sprintRunMedianSec = 0f;
+        public float sprintRunSigma = 0.8f;
+        public float sprintCornerMaxSec = 0.6f;      // longest time the keys are bent forward through one corner (a safety limit, not from the recordings)
+        // B3 (bots.md F8, player MK18 recoil rows: first-round pitch error -0.42 deg, bot -0.93). No new press while the view
+        // is more than this below the aim point and still moving up (waits 0.25 s at most). 0 = old.
+        public float recoilPressBelowDeg = 0f;
+        // from this many rounds of a string the pitch rests this far below the aim point, drawn per string (player rounds
+        // 6-12: median -0.54 deg, quartiles -1.08 and 0.00). Shots 0 or less = old (corrected to 0).
+        public int recoilRestFromShot = 0;
+        public float recoilRestBelowDeg = 0.7f, recoilRestBelowSdDeg = 0.5f;
+        // pull multiplier on rounds 3-5 (player pulls .37 .61 .49 deg against a .37 kick). Not bound by recoilCompMax. 1 = old.
+        public float recoilEarlyPullGain = 1f;
+        // B4 (player MK18 shot strings: share followed by a reload, by magazine sixths from empty to full .77 .76 .71 .50 .26
+        // .00; last shot to reload 0.29 s median). One draw per string. Empty array = old (reloadAmmoFrac, reloadTopOffFrac).
+        public float[] reloadProbByFill = new float[0];
+        public float reloadDrawDelayMedianSec = 0.32f, reloadDrawDelaySigma = 1.25f;
         // extra crosshair height below the chest in hip fire past ~9 m (player tracks 1.4 deg low in hip, 0.4-0.8 in ADS)
         public float aimLowHipExtraDeg = 0f;
         // 12-12 (v3i29): player err50 by range 15-25 / 25-40 / 40+ m = 2.91 / 4.14 / 6.97 deg; bot 2.40 / 2.49 / 2.32 (flat; |yaw| at 40+ m 5.25 vs 1.67).
@@ -535,6 +563,9 @@ namespace LR2.AI
         private static HumanBehaviorProfile _proStyle;
         private static bool _loaded;
 
+        /// <summary>The text <see cref="Current"/> was read from, null for the built-in numbers. The match log compares the file with it.</summary>
+        public static string LoadedText { get; private set; }
+
         public static HumanBehaviorProfile Current
         {
             get
@@ -644,6 +675,7 @@ namespace LR2.AI
         public static void Reload()
         {
             _loaded = true;
+            LoadedText = null;
             _cached = TryLoadFile(DataFitPath) ?? TryLoadFile(PlayerFitPath) ?? TryLoadFile(EditorFitPath) ?? new HumanBehaviorProfile();
         }
 
@@ -672,6 +704,7 @@ namespace LR2.AI
                     p.burstPauseSec = Mathf.Clamp(p.burstPauseSec, 0.12f, 2.5f);
                     p.adsRangeMeters = Mathf.Clamp(p.adsRangeMeters, 1.5f, 25f);
                     Debug.Log($"[LR2] Loaded HumanBehaviorProfile from {path} (source={p.sourceSession}, samples={p.humanSamplesUsed})");
+                    LoadedText = json;
                     return p;
                 }
             }
@@ -688,6 +721,7 @@ namespace LR2.AI
             _cached = null;
             _researchBaseline = null;
             _proStyle = null;
+            LoadedText = null;
             _loaded = false;
         }
     }

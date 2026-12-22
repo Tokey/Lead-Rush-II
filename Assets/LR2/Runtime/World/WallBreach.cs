@@ -55,7 +55,7 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             Prune();
-            if (mode == LoadSceneMode.Single) Breaches.Clear();
+            if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); }
             if (!Enabled) return;
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
             try { BreachBoundary(scene); }
@@ -556,7 +556,7 @@ namespace LR2.World
             {
                 _gone.Sort();
                 var text = new System.Text.StringBuilder(64);
-                text.Append("nu=").Append(_nu).Append(";nv=").Append(_nv).Append(";cells=");
+                text.Append("nu=").Append(_nu).Append(";nv=").Append(_nv).Append(";exit=").Append(_exitFace).Append(";cells=");
                 float u = 0f, v = 0f;
                 for (int a = 0; a < _gone.Count;)
                 {

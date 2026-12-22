@@ -259,6 +259,7 @@ namespace LR2.World
                 _telemetrySuffix = upArg.ToLowerInvariant();
             }
             _report.AppendLine($"=== LR2 QA BOT ({sceneName}) ===");
+            if (Application.isEditor) yield return SwitchHdrOff();
 
             // Pause-free deterministic test setup
             if (sceneName.Contains("MainMenu"))
@@ -687,6 +688,23 @@ namespace LR2.World
             return found;
         }
 
+        /// <summary>
+        /// The built game switches HDR off for a scripted run (LR2HdrOutput). In the editor that class does not run, and the project has HDR
+        /// on since B259: while the display runs in HDR, HDRP codes the picture of every game camera for the display, also one that is drawn
+        /// into a texture. The pictures of this check came out light and flat (first spot of Saltworks: mean 0.31 before B259, then 0.58 in
+        /// a window and 0.66 with -batchmode), and the numbers read from them said nothing about the game.
+        /// </summary>
+        private static IEnumerator SwitchHdrOff()
+        {
+            for (int i = 0; i < 60 && HdrPicture; i++)
+            {
+                if (!HDROutputSettings.main.HDRModeChangeRequested) HDROutputSettings.main.RequestHDRModeChange(false);
+                yield return null;
+            }
+        }
+
+        private static bool HdrPicture => HDROutputSettings.main != null && HDROutputSettings.main.active;
+
         private IEnumerator AuditVolumeAndVisibility(SoldierController player, string outDir, string sceneName)
         {
             // Check HDRP Volume lighting parameters
@@ -812,7 +830,10 @@ namespace LR2.World
                 }
             }
             Check(worstMean >= 0.05f, $"{sceneName}.VisibilityFloor", $"worstMeanLum={worstMean:0.000} (min 0.050)");
-            Check(worstContrast >= 0.025f, $"{sceneName}.EnemyReadability", $"worstEnemyContrast={worstContrast:0.000}");
+            // Read from a picture in HDR coding (see SwitchHdrOff) the number proves nothing, neither a pass nor a failure.
+            string how = HdrPicture ? "HDR picture, proves nothing" : Application.isBatchMode ? "batchmode" : "in a window";
+            if (WeatherSystem.Instance != null) how += ", " + WeatherSystem.Instance.ActiveWeatherKind;
+            Check(worstContrast >= 0.025f, $"{sceneName}.EnemyReadability", $"worstEnemyContrast={worstContrast:0.000} (min 0.025; {how})");
         }
 
         private IEnumerator AuditMuzzleFlashGlare(SoldierController player)
@@ -961,6 +982,8 @@ namespace LR2.World
 
             string worstAbsPose = LR2QAExtraChecks.CheckAbsoluteReloadPose(player);
             float worstAbsAng = 0f;
+            // The walking pass has its own worst angle. Before, only the standing pass was measured (D17).
+            float worstWalkAbsAng = 0f;
 
             IEnumerator RunReloadPass(bool walk, System.Action<float, float, float, float> onDone)
             {
@@ -995,10 +1018,11 @@ namespace LR2.World
                         maxAng = Mathf.Max(maxAng, bridge.LastGunAngle);
                         maxHand = Mathf.Max(maxHand, bridge.HandWeight);
                     }
-                    if (!walk && gun != null && gun.IsReloading && player.ViewTransform != null)
+                    if (gun != null && gun.IsReloading && player.ViewTransform != null)
                     {
                         float absAng = Vector3.Angle(gun.transform.forward, player.ViewTransform.forward);
-                        if (absAng >= worstAbsAng)
+                        if (walk) worstWalkAbsAng = Mathf.Max(worstWalkAbsAng, absAng);
+                        else if (absAng >= worstAbsAng)
                         {
                             worstAbsAng = absAng;
                             worstAbsPose = LR2QAExtraChecks.CheckAbsoluteReloadPose(player);
@@ -1034,8 +1058,8 @@ namespace LR2.World
             {
                 Check(peakIdleMag >= 0.04f && worstAbsAng <= 65f, "Reload.StationaryValid",
                     $"rig=robot magTravel={peakIdleMag:0.000}m worstAbsAng={worstAbsAng:0.0}deg");
-                Check(peakWalkMag >= 0.04f && worstAbsAng <= 65f, "Reload.WalkingNoFlip",
-                    $"rig=robot magTravel={peakWalkMag:0.000}m worstAbsAng={worstAbsAng:0.0}deg");
+                Check(peakWalkMag >= 0.04f && worstWalkAbsAng <= 65f, "Reload.WalkingNoFlip",
+                    $"rig=robot magTravel={peakWalkMag:0.000}m worstAbsAng={worstWalkAbsAng:0.0}deg");
             }
             CheckExtra(worstAbsPose);
             CheckExtra(LR2QAExtraChecks.CheckTacticalReload(gun, ammoAfterTactical, peakIdleCharge));

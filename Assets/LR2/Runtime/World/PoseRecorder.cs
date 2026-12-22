@@ -154,7 +154,8 @@ namespace LR2.World
 
         private void SampleAll(bool last)
         {
-            if (_finished || Time.timeScale <= 0f || Time.deltaTime <= 0f || _sampledFrame == Time.frameCount) return;
+            // the same frames as the Ticks: every frame in which the clock moved, also the one in which Esc stops it
+            if (_finished || Time.deltaTime <= 0f || _sampledFrame == Time.frameCount) return;
             var rec = ExperimentTelemetryRecorder.Instance;
             double t = rec != null ? rec.MatchNow : -1;
             if (t < 0) return;

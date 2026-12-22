@@ -396,6 +396,8 @@ namespace LR2.World
             if (dt > 0f)
             {
                 Soldiers();
+                // one stir map cannot cover both panes of a side-by-side trial: neither is stirred, so they look alike
+                if (LR2.Game.SideBySideView.Instance != null) _lines = 0;
                 MoveAir(eye, Mathf.Min(dt, 0.05f));
                 float wind = 0.05f + Mathf.Abs(WeatherSystem.Wind) * 0.10f;
                 _wind += new Vector4(wind * 0.090f, 0.012f * 0.090f, wind * 0.31f * 0.6f, -0.05f * 0.31f) * dt;
@@ -419,8 +421,13 @@ namespace LR2.World
 
         private void Show(Patch p, Vector3 eye, float dt)
         {
-            float dx = eye.x - p.place.x, dz = eye.z - p.place.z;
-            float far = Mathf.Max(0f, Mathf.Sqrt(dx * dx + dz * dz) - p.radius);
+            float dx = eye.x - p.place.x, dz = eye.z - p.place.z, near2 = dx * dx + dz * dz;
+            if (LR2.Game.SideBySideView.TryRightEye(out var other))
+            {
+                float ox = other.x - p.place.x, oz = other.z - p.place.z;
+                near2 = Mathf.Min(near2, ox * ox + oz * oz);
+            }
+            float far = Mathf.Max(0f, Mathf.Sqrt(near2) - p.radius);
             float fade = Mathf.Clamp01((FadeTo - far) / (FadeTo - FadeFrom)) * _gain;
             bool on = fade > 0.01f;
             if (p.view.enabled != on) p.view.enabled = on;

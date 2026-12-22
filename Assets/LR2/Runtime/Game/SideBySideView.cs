@@ -29,6 +29,14 @@ namespace LR2.Game
         /// <summary>True when <paramref name="cam"/> is one of the two split-screen cameras.</summary>
         public static bool IsPaneCamera(Camera cam) => Instance != null && cam != null && (cam == Instance._camL || cam == Instance._camR);
 
+        /// <summary>Where the right pane looks from; the left pane is Camera.main.</summary>
+        public static bool TryRightEye(out Vector3 at)
+        {
+            bool on = Instance != null && Instance._camR != null;
+            at = on ? Instance._camR.transform.position : default;
+            return on;
+        }
+
         /// <summary>True for the two soldiers watched through their eyes (SoldierController.IsViewedFirstPerson).</summary>
         public static bool IsEyeSubject(Combatant c) =>
             Instance != null && c != null && ReplayStudio.Config.view == SbsView.Eye && (c == Instance._left || c == Instance._right);
@@ -47,6 +55,8 @@ namespace LR2.Game
         private float _cueAge = 99f;  // 12-11: "the viewer knows when the clip ends and restarts"; review: counts unpaused time
         private bool _pausedNow;
         private string _cueText = "";
+        private int _cutsSeen;        // the clip left out the wait after a death: a short dark flash, as in a film cut
+        private float _cutAge = 99f;
         private Vector2 _revealScroll;
         private float _hitL = -9f, _hitR = -9f;
         private bool _hitLKill, _hitRKill, _hitLHead, _hitRHead;
@@ -186,6 +196,12 @@ namespace LR2.Game
             _pausedNow = paused;
             if (paused) return;
             _cueAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);   // a scene-load hitch does not eat the cue
+            _cutAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            if (_rep != null && _rep.CutsPassed != _cutsSeen)
+            {
+                _cutsSeen = _rep.CutsPassed;
+                _cutAge = 0f;
+            }
             // review r2: the pause menu re-locks the cursor when it closes; every panel here needs the mouse
             if (Cursor.lockState != CursorLockMode.None || !Cursor.visible)
             {
@@ -336,7 +352,7 @@ namespace LR2.Game
                 cam.nearClipPlane = 0.05f;
                 return;
             }
-            // dead: look down at the body from behind until the log respawns them
+            // dead: look down at the body from behind until the clip goes on after the respawn (TelemetryMatchReplayer.Clip.cs)
             Vector3 focus = c.transform.position + Vector3.up * 0.6f;
             float yaw = c.transform.eulerAngles.y;
             Vector3 pos = focus - Quaternion.Euler(22f, yaw, 0f) * Vector3.forward * 2.8f;
@@ -443,6 +459,9 @@ namespace LR2.Game
                 : _verdictOpen ? moment + (Cfg.loopUntilPicked ? $"{ends}  ·  then it replays" : $"{ends}  ·  then it freezes") + speed
                 : moment + $"{ends}  ·  F8 decide now  ·  Esc pause / quit" + speed;
             GUI.Label(new Rect(top.x, top.y + 28f, top.width, 22f), sub, _text);
+
+            if (_cutAge < 0.35f && !ReplayStudio.RevealReady && !_pausedNow)
+                Fill(new Rect(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.8f * (1f - _cutAge / 0.35f)));
 
             // restart / next-part cue: a short dark flash over both panes and a line in the middle
             float ca = _cueAge;

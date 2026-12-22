@@ -9,6 +9,7 @@ using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
+using LR2.Net;
 using LR2.UI;
 using KINEMATION.ProceduralRecoilAnimationSystem.Runtime;
 using LR2.Weapons;
@@ -23,7 +24,9 @@ namespace LR2.World
     /// folder of its own with "completed": false.
     /// <para>Schema 7 (12-21). Columns that existed in schema 5 mean what they meant there; schema 6 had changed several of them under
     /// the same names. The meaning of every column: Docs/LOGGING_AND_TELEMETRY.md.</para>
-    /// <para>Files: this one collects, .Save writes, .Input logs the hand of the local player.</para>
+    /// <para>Network matches (12-22): every PC writes a folder of its own under Multiplayer, with the ids, the clock and the players of
+    /// <see cref="NetLog"/>. A soldier whose hand is on another PC gets the columns of its body; the rest is in the log of that PC.</para>
+    /// <para>Files: this one collects, .Save writes, .Input logs the hand of the local player, .Net has what is different in a network match.</para>
     /// </summary>
     [DefaultExecutionOrder(10030)] // LateUpdate: after the body's motion (130), the bodycam (1100) and the camera shake (10000), before the pose log (10040)
     public partial class ExperimentTelemetryRecorder : MonoBehaviour
@@ -32,7 +35,8 @@ namespace LR2.World
         public static ExperimentTelemetryRecorder Instance { get; private set; }
         public bool IsSaving => _isSaving;
 
-        /// <summary>False from the end of a match until its files are written; the end screen waits for it.</summary>
+        /// <summary>False from the end of a match until its files are written; the end screen waits for it. A network match goes on without
+        /// this PC, so nothing waits there: its files are written beside whatever comes next.</summary>
         public static bool IsIdleOrSaveComplete
         {
             get
@@ -42,7 +46,7 @@ namespace LR2.World
                 if (mm != null && mm.State == MatchState.Ended && !Instance._saveStarted)
                 {
                     Instance._endRequested = true;   // LateUpdate of this frame starts the save
-                    return false;
+                    return Instance._net != null;
                 }
                 return !Instance._isSaving;
             }
@@ -175,6 +179,11 @@ namespace LR2.World
             public BotArchetype archetype;
             public int difficulty;
             public TeamId team;
+            public CombatantStats stats;        // stays when the soldier is gone (a player left a network match)
+            /// <summary>The hand of this soldier is on another PC of a network match: here is only its body.</summary>
+            public bool remote;
+            /// <summary>And nothing in the files says who plays it, because a blind test runs on this PC.</summary>
+            public bool hidden;
             public Action<SoldierController, SoldierInput> onInput;
 
             // Object.name makes a new text on every read; it is read again only when the thing changes
@@ -326,7 +335,9 @@ namespace LR2.World
         }
 
         public static ExperimentLogCategory CurrentLogCategory =>
-            ExperimentSessionRunner.IsSessionActive
+            MatchManager.NetRole != MatchManager.NetMatchRole.Off
+                ? ExperimentLogCategory.Multiplayer
+                : ExperimentSessionRunner.IsSessionActive
                 ? ExperimentLogCategory.Experiments
                 : (SkirmishSetup.Active && SkirmishSetup.PlayerSpectates ? ExperimentLogCategory.AIvsAI : ExperimentLogCategory.Skirmish);
 
@@ -364,11 +375,13 @@ namespace LR2.World
         public static bool ShouldRecordForMatch(bool recordTelemetry, bool isExperiment, bool cliOn) =>
             isExperiment || recordTelemetry || cliOn;
 
+        private static bool AskedOnCommandLine =>
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2RecordTelemetry") >= 0 || !string.IsNullOrEmpty(CliOutputRoot);
+
         public static void EnsureForMatch()
         {
             if (Instance != null) return;
-            bool cliOn = Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2RecordTelemetry") >= 0 || !string.IsNullOrEmpty(CliOutputRoot);
-            if (!ShouldRecordForMatch(LR2Settings.RecordTelemetry, ExperimentSessionRunner.IsSessionActive, cliOn)) return;
+            if (!ShouldRecordForMatch(LR2Settings.RecordTelemetry, ExperimentSessionRunner.IsSessionActive, AskedOnCommandLine)) return;
             var go = new GameObject("[LR2 Experiment Telemetry]");
             go.AddComponent<ExperimentTelemetryRecorder>();
         }
@@ -378,8 +391,9 @@ namespace LR2.World
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             s_matchOrdinal++;
-            PoseRecorder.EnsureFor(this);   // B212: lossless full-body pose log next to the CSVs
-            int cfgHz = ExperimentSessionRunner.IsSessionActive && ExperimentSessionRunner.ActiveConfig != null
+            JoinNetMatch();
+            if (!_noScreen) PoseRecorder.EnsureFor(this);   // B212: lossless full-body pose log next to the CSVs
+            int cfgHz = _noScreen ? NoScreenHz : ExperimentSessionRunner.IsSessionActive && ExperimentSessionRunner.ActiveConfig != null
                 ? ExperimentSessionRunner.ActiveConfig.telemetryHz
                 : 0;
             _sampleHz = cfgHz <= 0 ? 0 : Mathf.Clamp(cfgHz, 10, 240);
@@ -460,18 +474,29 @@ namespace LR2.World
 
         private void StartClock()
         {
-            _matchStart = Time.timeAsDouble;
-            _realStart = Time.realtimeSinceStartupAsDouble;
+            if (_net != null)
+            {
+                // the rows of the connection count from the same moment
+                _net.PlayBegan();
+                _matchStart = _net.MatchStart;
+                _realStart = _net.RealStart;
+            }
+            else
+            {
+                _matchStart = Time.timeAsDouble;
+                _realStart = Time.realtimeSinceStartupAsDouble;
+            }
             _startedUtc = DateTime.UtcNow;
             _lastSampleTime = _matchStart;
             _nextSampleAt = _matchStart;
             RefreshParticipants();
             foreach (var tr in _trackerList)
             {
-                // the soldiers are known since the countdown, in which the player may have looked around
+                // the soldiers are known since the countdown, in which the player may have looked around and pressed something
                 if (tr.soldier == null) continue;
                 tr.prevYaw = tr.soldier.Yaw;
                 tr.prevPitch = tr.soldier.Pitch;
+                tr.accInput = 0;
             }
             if (_settingsDirty)
             {
@@ -480,7 +505,7 @@ namespace LR2.World
                 _settingsStart = _settingsNow = TelemetryMeta.SettingsSnapshot();
             }
             HookInput();
-            _actorsAtStart = TelemetryMeta.ActorsJson(ActorList());
+            _actorsAtStart = ActorsJson();
         }
 
         private void OnMatchStateChanged(MatchStateEvent e)
@@ -504,11 +529,15 @@ namespace LR2.World
                 if (c == null || c.Team == TeamId.Hostile || _trackers.ContainsKey(c)) continue;
                 var sc = c.GetComponent<SoldierController>();
                 var bot = c.GetComponent<BotController>();
+                bool remote = _net != null && !c.IsLocalPlayer && (_netClient || c.IsRemoteHuman);
+                if (remote) bot = null;     // the one on this body is switched off
                 var tr = new ActorTracker
                 {
                     index = _trackerList.Count,
-                    id = _trackerList.Count + 1,
+                    id = _net != null ? c.NetId : _trackerList.Count + 1,   // in a network match the same number on every PC
                     combatant = c,
+                    stats = c.stats,
+                    remote = remote,
                     soldier = sc,
                     bot = bot,
                     displayName = c.DisplayName,
@@ -520,7 +549,8 @@ namespace LR2.World
                     prevPitch = sc != null ? sc.Pitch : 0f,
                     prevAlive = c.IsAlive
                 };
-                if (sc != null)
+                if (_net != null) ReadDriver(tr);
+                if (sc != null && !remote)
                 {
                     // one path for the player and the bots: the buttons their controller has just acted on
                     tr.onInput = (_, input) =>
@@ -536,10 +566,11 @@ namespace LR2.World
             }
         }
 
-        private List<(int id, Combatant c)> ActorList()
+        private List<(int id, Combatant c)> ActorList(bool remote = true)
         {
             var list = new List<(int, Combatant)>(_trackerList.Count);
-            foreach (var tr in _trackerList) list.Add((tr.id, tr.combatant));
+            foreach (var tr in _trackerList)
+                if (remote || !tr.remote) list.Add((tr.id, tr.combatant));
             return list;
         }
 
@@ -621,7 +652,7 @@ namespace LR2.World
                     // the code behind the first rows is compiled now and not in the first frame of play
                     _warm = true;
                     RefreshParticipants();
-                    TelemetryMeta.ActorsJson(ActorList());
+                    ActorsJson();
                 }
                 return;
             }
@@ -635,15 +666,18 @@ namespace LR2.World
         private void LogFrame()
         {
             StampPhysicsEvents();
-            bool stopped = Time.timeScale <= 0f || Time.deltaTime <= 0f;
+            // the clock tells and not the time scale: the frame in which Esc is pressed was still played, the menu stops the game at its end
+            bool stopped = Time.deltaTime <= 0f;
             NotePause(stopped);
             if (_settingsDirty) LogSettingChanges();
-            if (_trackerList.Count == 0) RefreshParticipants();
+            if (_net != null) FollowPlayers();
+            else if (_trackerList.Count == 0) RefreshParticipants();
             LogInputFrame(stopped);
+            // in a pause too: a click on RESUME gives the view back in that same frame, before the clock runs again
+            for (int i = 0; i < _trackerList.Count; i++) AccumulateFrame(_trackerList[i]);
             if (!stopped)
             {
                 _rows.frameMs.Add() = Time.unscaledDeltaTime * 1000f;
-                for (int i = 0; i < _trackerList.Count; i++) AccumulateFrame(_trackerList[i]);
 
                 double now = Time.timeAsDouble;
                 bool due = _sampleHz <= 0 || _endRequested || now >= _nextSampleAt;
@@ -657,6 +691,7 @@ namespace LR2.World
                         if (_nextSampleAt < now - _sampleInterval) _nextSampleAt = now + _sampleInterval;
                     }
                     SampleTick(now - _matchStart, interval);
+                    _net?.Frame();
                 }
                 PollWorld(now - _matchStart);
             }
@@ -666,7 +701,7 @@ namespace LR2.World
         private void AccumulateFrame(ActorTracker tr)
         {
             var sc = tr.soldier;
-            if (sc == null || sc.IsDead) return;
+            if (tr.remote || sc == null || sc.IsDead) return;
             tr.accRawLook += sc.LastRawLookDelta;
             tr.accRecoil += sc.LastRecoilKickDelta;
             tr.accPattern += sc.LastPatternRecoilDelta;
@@ -759,7 +794,11 @@ namespace LR2.World
             ReadCover();
             double real = RealNow;
             float dtMs = Time.unscaledDeltaTime * 1000f;
-            for (int i = 0; i < _trackerList.Count; i++) SampleActor(_trackerList[i], matchTime, real, dtMs, interval);
+            for (int i = 0; i < _trackerList.Count; i++)
+            {
+                if (_trackerList[i].remote) SampleBody(_trackerList[i], matchTime, real, dtMs);
+                else SampleActor(_trackerList[i], matchTime, real, dtMs, interval);
+            }
         }
 
         private void ReadCover()
@@ -822,7 +861,7 @@ namespace LR2.World
                 {
                     var o = _trackerList[j];
                     if (o == tr || !o.alive || !c.IsHostileTo(o.combatant)) continue;
-                    Look(view, o.combatant, o.chest, o.head, j, ref sight);
+                    Look(view, o.combatant, o.chest, o.head, o.id - 1, ref sight);
                 }
                 for (int j = 0; j < _drones.Count; j++)
                     if (_drones[j] != c && c.IsHostileTo(_drones[j])) Look(view, _drones[j], _drones[j].ChestPosition, _drones[j].HeadPosition, -1, ref sight);
@@ -867,17 +906,7 @@ namespace LR2.World
                 }
                 nearCover = Mathf.Sqrt(best);
 
-                tr.sampleCount++;
-                if (sc.IsCrouching) tr.crouchSamples++;
-                if (sc.IsAiming) tr.adsSamples++;
-                if (sc.IsSprinting) tr.sprintSamples++;
-                float mx = sc.LastMoveInput.x;
-                if (Mathf.Abs(mx) > 0.35f)
-                {
-                    float sign = Mathf.Sign(mx);
-                    if (tr.strafeSignPrev != 0f && sign != tr.strafeSignPrev) tr.strafeFlips++;
-                    tr.strafeSignPrev = sign;
-                }
+                CountStance(tr, sc);
             }
 
             ref var s = ref _rows.ticks.Add();
@@ -1009,6 +1038,20 @@ namespace LR2.World
             tr.accRawLook = tr.accRecoil = tr.accPattern = tr.accKick = tr.accFlinch = tr.accMouse = Vector2.zero;
             tr.accFire = false;
             tr.accInput = 0;
+        }
+
+        /// <summary>For the Summary: how a living soldier stood in this sample.</summary>
+        private static void CountStance(ActorTracker tr, SoldierController sc)
+        {
+            tr.sampleCount++;
+            if (sc.IsCrouching) tr.crouchSamples++;
+            if (sc.IsAiming) tr.adsSamples++;
+            if (sc.IsSprinting) tr.sprintSamples++;
+            float mx = sc.LastMoveInput.x;
+            if (Mathf.Abs(mx) <= 0.35f) return;
+            float sign = Mathf.Sign(mx);
+            if (tr.strafeSignPrev != 0f && sign != tr.strafeSignPrev) tr.strafeFlips++;
+            tr.strafeSignPrev = sign;
         }
 
         /// <summary>One soldier looks for one enemy: a clear line to the chest and to the head, and what follows from it.</summary>
@@ -1227,6 +1270,7 @@ namespace LR2.World
         private int TargetIdOf(Combatant c)
         {
             if (c == null) return 0;
+            if (_net != null) return c.NetId;
             if (_trackers.TryGetValue(c, out var tr)) return tr.id;
             return _droneTargetIds.TryGetValue(c, out int did) ? did : 0;
         }
@@ -1234,6 +1278,7 @@ namespace LR2.World
         private void OnShotFired(ShotEvent e)
         {
             if (!Recording || e.shooter == null || !_trackers.TryGetValue(e.shooter, out var tr) || tr.soldier == null) return;
+            if (_net != null && FiredElsewhere(tr)) { LogShotOnly(tr, e); return; }
             var sc = tr.soldier;
             double now = Time.timeAsDouble;
             float yaw = sc.Yaw, pitch = sc.Pitch;
@@ -1347,9 +1392,16 @@ namespace LR2.World
 
         private void OnHit(HitEvent e)
         {
+            // a client also shows hits that the server has not confirmed; its word comes through NetHit
+            if (!_netClient) LogHit(e, e.victim != null && e.victim.Health != null ? e.victim.Health.Current : 0f);
+        }
+
+        /// <param name="left">The victim's health after it.</param>
+        private void LogHit(in HitEvent e, float left)
+        {
             if (!Recording || e.victim == null) return;
             bool own = e.attacker == null || e.attacker == e.victim;
-            float dist = own ? 0f : Vector3.Distance(e.attacker.Position, e.victim.Position);
+            float dist = own ? 0f : _netClient ? e.distance : Vector3.Distance(e.attacker.Position, e.victim.Position);
             if (e.victim.Team == TeamId.Hostile) EnsureDroneTargetId(e.victim);
             string gunName = e.weaponName ?? "";
             if (!own && _trackers.TryGetValue(e.attacker, out var tr))
@@ -1369,6 +1421,9 @@ namespace LR2.World
                 {
                     tr.hits++;
                     if (e.zone == HitZone.Head) tr.headshots++;
+                }
+                if (e.type == DamageType.Bullet && !_netClient) // on a client the round left a while ago
+                {
                     if (tr.hitFrame != Time.frameCount) { tr.hitFrame = Time.frameCount; tr.hitDamage = 0f; tr.hitKill = tr.hitThroughCover = false; }
                     tr.hitTargetId = TargetIdOf(e.victim);
                     tr.hitZone = e.zone;
@@ -1376,7 +1431,8 @@ namespace LR2.World
                     tr.hitKill |= e.killed;
                     tr.hitThroughCover |= e.penetrated;
                 }
-                float err = tr.soldier != null ? Vector3.Angle(tr.soldier.AimDirection, e.victim.ChestPosition - tr.soldier.AimOrigin) : 0f;
+                float err = _netClient || tr.remote ? float.NaN      // the round was aimed earlier, or on another PC
+                    : tr.soldier != null ? Vector3.Angle(tr.soldier.AimDirection, e.victim.ChestPosition - tr.soldier.AimOrigin) : 0f;
                 var extra = Scratch();
                 // the words older tools look for come first
                 if (e.armorBroken) extra.Append("armor_break");
@@ -1398,9 +1454,8 @@ namespace LR2.World
                 hurt.lastIncomingHitTime = Time.timeAsDouble;
                 hurt.lastIncomingHitRelYaw = rel;
             }
-            float left = e.victim.Health != null ? Mathf.Max(0f, e.victim.Health.Current) : 0f;
             AddEvent("DAMAGE_TAKEN", hurt.id, TargetIdOf(e.attacker), e.victim.Position, vy, vp, dist, rel, e.damage, e.zone, "",
-                Num(left, "0") + ";arm=" + Num(e.armorDamage, "0.0") + ";type=" + e.type + ";gun=" + gunName);
+                Num(Mathf.Max(0f, left), "0") + ";arm=" + Num(e.armorDamage, "0.0") + ";type=" + e.type + ";gun=" + gunName);
         }
 
         private void OnKilled(KillEvent e)

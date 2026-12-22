@@ -9,6 +9,7 @@ using LR2.AI.LLM;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
+using LR2.Net;
 using LR2.UI;
 using TMPro;
 using UnityEngine;
@@ -76,6 +77,8 @@ namespace LR2.World
             public float durationS;
             public float avgCpuMs, avgGpuMs, p99GpuMs;
             public string metaHead, metaTail;       // the members of Meta before and after what the worker counts
+            public NetLog.Job net;                  // a network match: the bullets, the connection and the net part of Meta
+            public bool client;                     // of it: the server's word on a hit comes later than the row of the shot
             public readonly List<(string kind, long rows)> files = new List<(string, long)>();
             public readonly List<string> errors = new List<string>();
             public Action<float, string> progress = (_, __) => { };
@@ -93,7 +96,17 @@ namespace LR2.World
         private TextMeshProUGUI _overlayStatusText;
         private TextMeshProUGUI _overlaySubText;
 
-        private static void WaitForPendingWrite()
+        /// <summary>Files that are written beside those of the recorder: quitting waits for them too.</summary>
+        internal static void TrackWrite(Task task)
+        {
+            lock (s_pendingWrites)
+            {
+                s_pendingWrites.RemoveAll(t => t.IsCompleted);
+                s_pendingWrites.Add(task);
+            }
+        }
+
+        internal static void WaitForPendingWrite()
         {
             Task[] open;
             lock (s_pendingWrites) open = s_pendingWrites.FindAll(t => !t.IsCompleted).ToArray();
@@ -127,7 +140,7 @@ namespace LR2.World
         public static bool WouldSaveUnfinished => Instance != null && Instance.CanSaveUnfinished;
 
         private bool CanSaveUnfinished => Recording && MatchNow >= ShortestSavedMatch &&
-                                          (!LR2RunFlags.IsAutomatedRun || !string.IsNullOrEmpty(CliOutputRoot));
+                                          (!LR2RunFlags.IsAutomatedRun || !string.IsNullOrEmpty(CliOutputRoot) || (_net != null && _net.ServerAlone));
 
         private void SaveUnfinishedNow(string reason)
         {
@@ -150,17 +163,21 @@ namespace LR2.World
         private void StartSaving()
         {
             FlushWalls();
-            _isSaving = _saveStarted = true;
+            _saveStarted = true;
+            _isSaving = _net == null;   // a network match does not wait for this PC, so there is no saving screen in it
             _asyncDoneFlag = false;
             _saveHadErrors = false;
             _saveProgress = 0.05f;
             _saveStage = $"FLUSHING {_rows.ticks.Count:N0} QUEUED TICKS · PREPARING FILES...";
             _overlayShownAt = Time.unscaledTime;
             _overlayDoneAt = -1f;
+            // a fault in a picture or in the last pose must not cost the files of the match
+            try { if (_isSaving) EnsureSavingOverlay(); }
+            catch (Exception ex) { Debug.LogException(ex); }
+            try { if (PoseRecorder.Instance != null) PoseRecorder.Instance.SampleLast(); }   // the pose of the last tick
+            catch (Exception ex) { Debug.LogException(ex); }
             try
             {
-                EnsureSavingOverlay();
-                if (PoseRecorder.Instance != null) PoseRecorder.Instance.SampleLast();   // the pose of the last tick
                 var job = Collect(true, EndReason());
                 job.progress = (part, text) => { _saveProgress = part; _saveStage = text; };
                 Launch(job);
@@ -178,7 +195,8 @@ namespace LR2.World
         private void Launch(SaveJob job)
         {
             // replies of a language model that come in after the end belong into the same folder, under the same name
-            job.placed = (dir, tag) => { _matchOutDir = dir; _matchIdTag = tag; };
+            var net = _net;
+            job.placed = (dir, tag) => { _matchOutDir = dir; _matchIdTag = tag; _matchDirResolved = true; net?.Placed(dir); };
             var task = Task.Run(() =>
             {
                 try { Write(job); }
@@ -194,11 +212,7 @@ namespace LR2.World
                     _asyncDoneFlag = true; // this runs on a worker thread; Update() hides the overlay on the main thread
                 }
             });
-            lock (s_pendingWrites)
-            {
-                s_pendingWrites.RemoveAll(t => t.IsCompleted);
-                s_pendingWrites.Add(task);
-            }
+            TrackWrite(task);
         }
 
         private void Update()
@@ -213,11 +227,12 @@ namespace LR2.World
             }
         }
 
-        private static string EndReason()
+        internal static string EndReason()
         {
             var mm = MatchManager.Instance;
             if (mm == null) return "ended";
-            if (mm.TimeRemaining <= 0f) return "time_limit";
+            // a client's clock is set again only when it is off by half a second, so there it need not have run out to the end
+            if (mm.TimeRemaining <= (MatchManager.NetRole == MatchManager.NetMatchRole.Client ? 0.6f : 0f)) return "time_limit";
             if (mm.IsSuddenDeath) return "sudden_death";
             int best = 0;
             foreach (var p in mm.Participants)
@@ -232,10 +247,10 @@ namespace LR2.World
             {
                 CloseShot(tr, PostEnd.End);
                 if (tr.inFlick) EndFlick(tr, tr.flickLastFastT, tr.flickLastFastYaw, tr.flickLastFastPitch, tr.flickLastFastErr);
-                tr.snapHasCombatant = tr.combatant != null;
+                tr.snapHasCombatant = tr.combatant != null || _net != null;     // of a player who left a network match the last count stays
                 if (tr.snapHasCombatant)
                 {
-                    var st = tr.combatant.stats;
+                    var st = tr.stats;
                     tr.snapKills = st.kills;
                     tr.snapDeaths = st.deaths;
                     tr.snapAssists = st.assists;
@@ -272,6 +287,24 @@ namespace LR2.World
                 ? spec.label
                 : j.aimLab ? "AIM LAB" : SkirmishSetup.Active ? (SkirmishSetup.PlayerSpectates ? "AI VS AI" : "SKIRMISH") : "QUICKPLAY";
 
+            if (_net != null) PlaceNetMatch(j);
+            else PlaceMatch(j);
+
+            var perf = FindAnyObjectByType<PerformanceFrameTelemetry>();
+            if (perf != null && perf.TryGetSummary(out _, out _, out _, out _, out float cpu, out float gpu, out float gpu99, out _))
+            {
+                j.avgCpuMs = cpu;
+                j.avgGpuMs = gpu;
+                j.p99GpuMs = gpu99;
+            }
+            j.pose = PoseRecorder.Instance != null ? PoseRecorder.Instance.FinishForSave() : null;   // B212
+            BuildMeta(j, endReason);
+            j.rows = _rows;     // nothing is added after _saveStarted
+            return j;
+        }
+
+        private void PlaceMatch(SaveJob j)
+        {
             string operatorTag = ExperimentPaths.SanitizeFileToken(LR2Settings.PlayerName, "Operator");
             ExperimentLogCategory category;
             string spareRun = ExperimentPaths.NewRunId();
@@ -292,24 +325,10 @@ namespace LR2.World
                 Debug.LogWarning($"[LR2] Telemetry folder not writable ({ex.Message}); saving to {j.outDir}");
             }
             j.category = category.ToString();
-            if (!completed)
-            {
-                // a folder of its own, so no tool takes half a match for a whole one
-                j.outDir = string.IsNullOrEmpty(CliOutputRoot) ? j.outDir.TrimEnd('\\', '/') + "_unfinished" : Path.Combine(j.outDir, "match_unfinished");
-                j.spareDir += "_unfinished";
-            }
-
-            var perf = FindAnyObjectByType<PerformanceFrameTelemetry>();
-            if (perf != null && perf.TryGetSummary(out _, out _, out _, out _, out float cpu, out float gpu, out float gpu99, out _))
-            {
-                j.avgCpuMs = cpu;
-                j.avgGpuMs = gpu;
-                j.p99GpuMs = gpu99;
-            }
-            j.pose = PoseRecorder.Instance != null ? PoseRecorder.Instance.FinishForSave() : null;   // B212
-            BuildMeta(j, endReason);
-            j.rows = _rows;     // nothing is added after _saveStarted
-            return j;
+            if (j.completed) return;
+            // a folder of its own, so no tool takes half a match for a whole one
+            j.outDir = string.IsNullOrEmpty(CliOutputRoot) ? j.outDir.TrimEnd('\\', '/') + "_unfinished" : Path.Combine(j.outDir, "match_unfinished");
+            j.spareDir += "_unfinished";
         }
 
         /// <summary>Meta_*.json but for the counts. The keys of schema 6 keep their names and places.</summary>
@@ -389,13 +408,14 @@ namespace LR2.World
             t.Append("  \"presenter\": ").Append(TelemetryMeta.PresenterJson(_present)).Append(",\n");
             t.Append("  \"weather\": ").Append(TelemetryMeta.WeatherJson()).Append(",\n");
             t.Append("  \"botProfile\": ").Append(TelemetryMeta.BotProfileJson()).Append(",\n");
-            t.Append("  \"botNumbers\": ").Append(TelemetryMeta.BotNumbersJson(ActorList())).Append(",\n");
+            t.Append("  \"botNumbers\": ").Append(TelemetryMeta.BotNumbersJson(ActorList(false))).Append(",\n");
             t.Append("  \"actorsAtStart\": ").Append(_actorsAtStart).Append(",\n");
-            t.Append("  \"actors\": ").Append(TelemetryMeta.ActorsJson(ActorList())).Append(",\n");
+            t.Append("  \"actors\": ").Append(ActorsJson()).Append(",\n");
             t.Append("  \"weapons\": ").Append(TelemetryMeta.WeaponsJson(ActorList())).Append(",\n");
             t.Append("  \"settingsStart\": ").Append(TelemetryMeta.SettingsJson(_settingsStart)).Append(",\n");
-            t.Append("  \"settingsChanged\": [").Append(string.Join(", ", _settingChanges)).Append("]\n");
-            j.metaTail = t.ToString();
+            t.Append("  \"settingsChanged\": [").Append(string.Join(", ", _settingChanges)).Append("]");
+            if (j.net != null) t.Append(",\n  \"net\": ").Append(j.net.json);
+            j.metaTail = t.Append("\n").ToString();
         }
 
         private string AtStart(string setting, float now)
@@ -442,6 +462,7 @@ namespace LR2.World
             WriteFlicks(j);
             WriteRecoil(j);
             if (j.rows.targets.Count > 0) WriteTargets(j);
+            if (j.net != null) WriteNet(j);
             if (j.hasHand)
             {
                 j.progress(0.66f, $"WRITING Input, Keys AND Mouse ({j.rows.mouse.Count:N0} MOUSE REPORTS)...");
@@ -475,7 +496,7 @@ namespace LR2.World
                 }
             }
             WriteLlmCalls(j);
-            j.progress(0.94f, $"WRITING Summary AND Meta_{j.tag}.json...");
+            j.progress(0.94f, $"WRITING Summary AND {MetaName(j)}...");
             WriteSummary(j, out int alphaKills, out int bravoKills, out var human);
             FrameStats(j.rows.frameMs, out int frames, out float avgMs, out float p95Ms, out float p99Ms, out int slow33);
             try { WriteMeta(j, poseName, frames, avgMs, p95Ms, p99Ms, slow33); }
@@ -492,7 +513,8 @@ namespace LR2.World
             catch (Exception ex) { Failed(j, "SessionLog", ex); }
         }
 
-        /// <summary>A disk that runs full half way leaves a match without Summary and Meta, which no tool can find; better look first.</summary>
+        /// <summary>A disk that runs full half way leaves a match without Summary and Meta, which no tool can find; better look first.
+        /// The need is guessed high, so a drive that looks too small is left only for one with more room.</summary>
         private static bool HasRoom(SaveJob j)
         {
             try
@@ -500,7 +522,9 @@ namespace LR2.World
                 long need = 50_000_000 + j.rows.ticks.Count * 700L + j.rows.events.Count * 200L + j.rows.recoils.Count * 500L + j.rows.mouse.Count * 40L +
                             j.rows.input.Count * 250L + (j.pose != null ? j.pose.Samples * 1500L : 0L);
                 string root = Path.GetPathRoot(Path.GetFullPath(j.outDir));
-                if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\") || new DriveInfo(root).AvailableFreeSpace >= need) return true;
+                if (string.IsNullOrEmpty(root) || root.StartsWith("\\\\")) return true;
+                long free = new DriveInfo(root).AvailableFreeSpace;
+                if (free >= need || new DriveInfo(Path.GetPathRoot(Path.GetFullPath(j.spareDir))).AvailableFreeSpace <= free) return true;
                 j.errors.Add("the drive of the game is full");
                 return false;
             }
@@ -562,6 +586,7 @@ namespace LR2.World
                     {
                         ref var r = ref rows[i];
                         var a = j.actors[r.actor];
+                        if (a.remote) { WriteBody(f, r, a, archetype[r.actor], team[r.actor], j.texts[r.weapon], j.client); continue; }
                         f.Number(r.matchTime, 5).Whole(a.id).Text(a.displayName).Flag(a.isHuman).Text(archetype[r.actor]).Whole(a.difficulty).Text(team[r.actor]).Flag(r.alive);
                         f.Number(r.pos.x, 3).Number(r.pos.y, 3).Number(r.pos.z, 3).Number(r.vel.x, 3).Number(r.vel.y, 3).Number(r.vel.z, 3).Number(r.speed, 3);
                         f.Number(r.yaw, 4).Number(r.pitch, 4).Number(r.rawLookDx, 4).Number(r.rawLookDy, 4).Number(r.recoilDx, 4).Number(r.recoilDy, 4);
@@ -639,14 +664,17 @@ namespace LR2.World
                     var a = j.actors[r.actor];
                     f.Whole(a.id).Flag(a.isHuman).Text(a.archetype.ToString()).Whole(a.difficulty).Whole(r.burstId).Whole(r.shotIdx).Text(r.weapon).Flag(r.isAds);
                     f.Number(r.dtSinceBurstStart, 4).Number(r.preKickPitch, 4).Number(r.preRawPitch, 4).Number(r.preKickPitch + r.preRawPitch, 4).Number(r.preYawWeave, 4);
-                    f.Number(r.errYaw, 3).Number(r.errPitch, 3).Flag(r.hit);
+                    f.Number(r.errYaw, 3).Number(r.errPitch, 3);
+                    if (j.client) f.Empty(); else f.Flag(r.hit);
                     // schema 6
                     f.Number(r.matchTime, 5).Number(r.distM, 2).Number(r.dtSincePrevShot, 4).Flag(r.suppressed).Whole(r.fireMode).Text(r.optic);
                     f.Number(r.postPatPitch, 4).Number(r.postKickPitch, 4).Number(r.postFlinchPitch, 4).Number(r.sightOffPitch, 3);
                     // schema 7
                     f.Number(r.postSeconds, 4).Text(EndName(r.postEnd)).Number(r.postPatPitch + r.postKickPitch, 4).Number(r.postKickYaw, 4).Number(r.postRawPitch, 4);
-                    f.Number(r.postRawYaw, 4).Number(r.postYawWeave, 4).Whole(r.targetId).Flag(r.targetVisible).Whole(r.hitTargetId).Text(r.hit ? r.hitZone.ToString() : "");
-                    f.Number(r.hitDamage, 2).Flag(r.hitKill).Flag(r.hitThroughCover).Number(r.spread, 4).Number(r.sightOffYaw, 3).Number(r.aimErrYaw, 3).Number(r.aimErrPitch, 3);
+                    f.Number(r.postRawYaw, 4).Number(r.postYawWeave, 4).Whole(r.targetId).Flag(r.targetVisible);
+                    if (j.client) f.Empty().Empty().Empty().Empty().Empty();
+                    else f.Whole(r.hitTargetId).Text(r.hit ? r.hitZone.ToString() : "").Number(r.hitDamage, 2).Flag(r.hitKill).Flag(r.hitThroughCover);
+                    f.Number(r.spread, 4).Number(r.sightOffYaw, 3).Number(r.aimErrYaw, 3).Number(r.aimErrPitch, 3);
                     f.Number(r.aimYaw, 4).Number(r.aimPitch, 4).Number(r.roundYaw, 4).Number(r.roundPitch, 4).Whole(r.pellets).Whole(r.sprayIdx);
                     f.Number(r.patternPitch, 4).Number(r.patternYaw, 4).Number(r.punch, 4).Number(r.feelStrength, 4).Number(r.feelLean, 3).Number(r.feelSettle, 4);
                     f.Flag(r.pointAiming).Whole(r.ammoAfter).EndRow();
@@ -735,7 +763,7 @@ namespace LR2.World
             foreach (var a in j.actors)
             {
                 if (!a.snapHasCombatant) continue;
-                if (a.isHuman && person == null) person = a;
+                if (a.isHuman && !a.remote && person == null) person = a;
                 if (j.aimLab ? a.isHuman : a.team == TeamId.Alpha) alpha += a.snapKills;
                 else if (j.aimLab || a.team == TeamId.Bravo) bravo += a.snapKills;
             }
@@ -747,6 +775,7 @@ namespace LR2.World
                 foreach (var a in j.actors)
                 {
                     if (!a.snapHasCombatant) continue;
+                    if (a.remote) { WriteSummaryOfBody(f, a, j); continue; }
                     float n = Mathf.Max(1, a.sampleCount);
                     f.Whole(a.id).Text(a.displayName).Flag(a.isHuman).Text(a.archetype.ToString()).Whole(a.difficulty).Text(a.team.ToString());
                     f.Whole(a.snapKills).Whole(a.snapDeaths).Whole(a.snapAssists).Whole(a.snapScore).Number((float)a.snapKills / Mathf.Max(1, a.snapDeaths), 2);
@@ -800,7 +829,7 @@ namespace LR2.World
             m.Append("},\n  \"saveErrors\": [");
             for (int i = 0; i < j.errors.Count; i++) m.Append(i > 0 ? ", " : "").Append('"').Append(TelemetryMeta.Escape(j.errors[i])).Append('"');
             m.Append("],\n").Append(j.metaTail).Append("}\n");
-            string path = Path.Combine(j.outDir, $"Meta_{j.tag}.json");
+            string path = Path.Combine(j.outDir, MetaName(j));
             File.WriteAllText(path + ".part", m.ToString(), new UTF8Encoding(false));
             if (File.Exists(path)) File.Delete(path);
             File.Move(path + ".part", path);

@@ -64,7 +64,7 @@ namespace LR2.World
         {
             _laserOn = LR2Settings.LaserEnabled;
             foreach (var tr in _trackerList)
-                if (tr.isHuman && tr.soldier != null) { _human = tr; break; }
+                if (tr.isHuman && !tr.remote && tr.soldier != null) { _human = tr; break; }
             _hand = _human != null ? _human.soldier.GetComponent<PlayerInputSource>() : null;
             if (_hand == null) return;
             HookKeys();
@@ -220,7 +220,8 @@ namespace LR2.World
             if (_hookedSet != _hand.ActionSet) HookKeys();
             var sc = _human.soldier;
             Vector2 counts = _hand.LastMouseCounts;
-            if (!stopped) _human.accMouse += counts;
+            // in a pause the mouse moves the pointer, until the frame in which RESUME gives it back to the view
+            if (!stopped || _hand.LastDegPerCount > 0f) _human.accMouse += counts;
             bool alive = !sc.IsDead;
             ref var f = ref _rows.input.Add();
             f.matchTime = MatchNow;
@@ -234,7 +235,7 @@ namespace LR2.World
             f.scroll = _hand.LastScroll;
             f.stickYaw = _hand.LastStickLook.x;
             f.stickPitch = _hand.LastStickLook.y;
-            if (alive && !stopped) { f.lookYaw = sc.LastRawLookDelta.x; f.lookPitch = sc.LastRawLookDelta.y; }
+            if (alive) { f.lookYaw = sc.LastRawLookDelta.x; f.lookPitch = sc.LastRawLookDelta.y; }   // 0 in a pause, which gives the view no input
             f.degPerCount = _hand.LastDegPerCount;
             f.inputMask = alive && _human.inputFrame == Time.frameCount ? _human.inputNow : 0;
             f.gunMask = alive ? GunMask(sc, sc.ActiveFirearm) : 0;

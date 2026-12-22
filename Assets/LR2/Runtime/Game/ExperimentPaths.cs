@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 
 namespace LR2.Game
 {
-    public enum ExperimentLogCategory { Skirmish, Experiments, AIvsAI }
+    public enum ExperimentLogCategory { Skirmish, Experiments, AIvsAI, Multiplayer }
 
     /// <summary>
     /// Resolves Lead Rush II's external <c>Data/</c> research root beside the launched application
@@ -48,6 +48,9 @@ namespace LR2.Game
                 return d;
             }
         }
+
+        /// <summary>The logs folder in the user's profile, for a game folder that cannot be written. Not made here.</summary>
+        public static string SpareLogsRoot => Path.Combine(Application.persistentDataPath, "Data", "Logs");
 
         public static string CategoryLogsRoot(ExperimentLogCategory category)
         {
@@ -187,9 +190,10 @@ namespace LR2.Game
             return Path.Combine(dir, $"{prefix}_{idTag}_{Guid.NewGuid().ToString("N").Substring(0, 4)}{ext}");
         }
 
-        /// <summary>Writes hardware, OS, display, input hardware, LR2 settings, and active experiment config SHA-256 to <c>SessionInfo_&lt;id&gt;_&lt;runId&gt;.csv</c>.</summary>
+        /// <summary>Writes hardware, OS, display, input hardware, LR2 settings, and active experiment config SHA-256 to <c>SessionInfo_&lt;id&gt;_&lt;runId&gt;.csv</c>
+        /// (or <c>SessionInfo_&lt;fileTag&gt;.csv</c>).</summary>
         public static void WriteSessionInfoCsv(string dir, int sessionId, string runId, string sessionConfigJson = "",
-                                               ExperimentLogCategory category = ExperimentLogCategory.Skirmish)
+                                               ExperimentLogCategory category = ExperimentLogCategory.Skirmish, string fileTag = null)
         {
             try
             {
@@ -268,7 +272,7 @@ namespace LR2.Game
                     Add("config.sessionBytes", Encoding.UTF8.GetByteCount(sessionConfigJson));
                 }
 
-                string path = UniqueFile(dir, "SessionInfo", $"{sessionId}_{op}_{runId}", ".csv");
+                string path = UniqueFile(dir, "SessionInfo", fileTag ?? $"{sessionId}_{op}_{runId}", ".csv");
                 var sb = new StringBuilder();
                 sb.Append("key,value\n");
                 foreach (var kv in rows)

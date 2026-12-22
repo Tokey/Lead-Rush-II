@@ -294,8 +294,8 @@ namespace LR2.World
              .Put("keyboardLayout", keyboard != null ? keyboard.keyboardLayout : null)
              .Put("gamepad", Device(Gamepad.current))
              .Put("lookPath", "Input System mouse delta in raw device counts: no acceleration and no smoothing, the Windows pointer speed " +
-                              "does not apply. Degrees turned = counts * degreesPerCount * mouseSensitivity, while aiming also * " +
-                              "adsSensitivityMult * the sight's multiplier. A gamepad stick adds on top.");
+                              "does not apply. Degrees turned = counts * look_deg_per_count of the row. The settings in this block are those at " +
+                              "the save, settingsStart and settingsChanged hold the ones before. A gamepad stick adds on top.");
 
             var optics = new Dictionary<string, float> { { "Iron", 1f } };
             if (soldier != null)
@@ -457,7 +457,8 @@ namespace LR2.World
                 .Put("isHuman", c.IsHumanControlled)
                 .Put("team", c.Team)
                 .Put("archetype", bot != null ? (object)bot.Archetype : null)
-                .Put("subtype", bot != null && bot.Archetype != BotArchetype.DumbRobotic ? (object)bot.HumanSubtype : null)
+                // the lobby gives every bot a subtype, only these two archetypes play by it
+                .Put("subtype", bot != null && (bot.Archetype == BotArchetype.HumanLike || bot.Archetype == BotArchetype.HumanFitted) ? (object)bot.HumanSubtype : null)
                 .Put("tier", bot != null ? (object)bot.TierIndex : null)
                 .Put("adaptive", bot != null && bot.IsAdaptiveMode)
                 .Put("continuousTier", bot != null ? (object)bot.ContinuousTier : null)
@@ -510,8 +511,7 @@ namespace LR2.World
                 (path: HumanBehaviorProfileLoader.PlayerFitPath, label: "<persistentData>/LR2_Experiments/human_behavior_fit.json"),
                 (path: HumanBehaviorProfileLoader.EditorFitPath, label: "<project>/Logs/LR2_Experiments/human_behavior_fit.json")
             };
-            string file = "built-in", sha256 = null;
-            HumanBehaviorProfile onDisk = null;
+            string file = "built-in", sha256 = null, onDisk = null;
             foreach (var (path, label) in places)
             {
                 if (!File.Exists(path)) continue;
@@ -519,25 +519,24 @@ namespace LR2.World
                 {
                     byte[] bytes = File.ReadAllBytes(path);
                     string json = File.ReadAllText(path);
-                    if (string.IsNullOrWhiteSpace(json)) continue;
-                    onDisk = JsonUtility.FromJson<HumanBehaviorProfile>(json);
-                    if (onDisk == null) continue;
-                    file = label;
+                    if (string.IsNullOrWhiteSpace(json) || JsonUtility.FromJson<HumanBehaviorProfile>(json) == null) continue;
                     using (var sha = SHA256.Create())
                         sha256 = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                    file = label;
+                    onDisk = json;
                     break;
                 }
-                catch (Exception) { onDisk = null; }   // the loader passes over a broken file too
+                catch (Exception) { }   // the loader passes over a broken file too
             }
-            var expected = onDisk ?? new HumanBehaviorProfile();
             return new Obj()
                 .Put("file", file)
                 .Put("sha256", sha256)
                 .Put("sourceSession", loaded.sourceSession)
                 .Put("fittedAtUtc", loaded.fittedAtUtc)
                 .Put("humanSamplesUsed", loaded.humanSamplesUsed)
-                // false: the file was changed after the game had read it, so the hash is not of what the bots use
-                .Put("matchesLoaded", Fields(expected).ToString() == Fields(loaded).ToString())
+                // false: the file was changed after the game had read it, so the hash is not of what the bots use. The texts are compared
+                // and not the numbers, because the loader brings some of them into their limits
+                .Put("matchesLoaded", onDisk == HumanBehaviorProfileLoader.LoadedText)
                 .Raw("values", Fields(loaded).ToString())
                 .ToString();
         });
@@ -611,7 +610,7 @@ namespace LR2.World
         private static readonly string[] Switches =
         {
             "SoldierController.DeathEyes", "SoldierController.ItemFeedbackReset", "SoldierController.PerSoldierIkMotions",
-            "BotController.LegacyAim",
+            "BotController.LegacyAim", "BotPerception.LiveSenses",
             "LR2Firearm.StartBare", "LR2Firearm.GunPull", "LR2Firearm.s_linearReloadEnd",
             "LR2SightMarks.Enabled", "LR2ScopeView.Enabled", "LR2SightMirror.Enabled",
             "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
@@ -622,7 +621,8 @@ namespace LR2.World
             "LR2SoldierWet.Enabled", "LR2SunShafts.Enabled", "LR2TacticalGlows.Enabled", "LR2Vista.Enabled",
             "KillcamDirector.ViewTrackOn", "KillcamDirector.GrenadeCamOn", "SoldierMarkings.Enabled", "RetargetProxy.FlipGuardEnabled",
             "LR2PsoCache.WarmEnabled", "LR2HitchLog.On", "LR2RayTracingController.RasterLookOff",
-            "LR2RayTracingController.DxrActive", "LR2NeuralRendering.Enabled", "LR2NeuralRendering.Available"
+            "LR2RayTracingController.DxrActive", "LR2NeuralRendering.Enabled", "LR2NeuralRendering.Available",
+            "LR2Anim.Legs", "LR2Anim.CameraBeat", "LR2Anim.GunWeight"
         };
 
         /// <summary>The switches that change how guns, bodies, walls, bullets and bots behave, and the picture around them.</summary>
@@ -669,6 +669,8 @@ namespace LR2.World
                 .Put("bulletDrop", BulletPath.Enabled)
                 .Put("wallBreach", WallBreach.Enabled)
                 .Put("wallCollapse", collapse)
+                // which way walls break (squares 1, facets of the material 2 and up); the cells in WALL_CELLS belong to this shape
+                .Put("wallShapeVersion", CellWall.JaggedOn ? CellWall.ShapeVersion : 1)
                 .Put("breakHull", LR2.FX.LR2BreakHull.Enabled)
                 .Put("grenadeProps", Read(typeof(LR2Grenade), null, "HitsProps"))
                 // share of a hit's push that the player's own view and body take
@@ -694,13 +696,24 @@ namespace LR2.World
         {
             private int _samples, _showing;
             private double _shownFps, _renderedFps, _inputMs, _mouseMs;
+            private long _shown, _late, _shownBefore, _lateBefore;
             internal bool Seen => _showing > 0;
 
             public void Sample()
             {
+                var stats = LR2FramePresenter.Stats;
+                // its counters run on over RESTART and PLAY AGAIN: only what came since the sample before is of this match.
+                // A smaller number is that of a presenter started anew
+                if (_samples > 0)
+                {
+                    bool anew = stats.shown < _shownBefore || stats.late < _lateBefore;
+                    _shown += anew ? stats.shown : stats.shown - _shownBefore;
+                    _late += anew ? stats.late : stats.late - _lateBefore;
+                }
+                _shownBefore = stats.shown;
+                _lateBefore = stats.late;
                 _samples++;
                 if (!LR2FramePresenter.IsShowing) return;
-                var stats = LR2FramePresenter.Stats;
                 _showing++;
                 _shownFps += stats.shownFps;
                 _renderedFps += stats.renderedFps;
@@ -710,7 +723,8 @@ namespace LR2.World
 
             internal string Json()
             {
-                var o = new Obj().Put("samples", _samples).Put("showingShare", _samples > 0 ? (object)((double)_showing / _samples) : null);
+                var o = new Obj().Put("samples", _samples).Put("showingShare", _samples > 0 ? (object)((double)_showing / _samples) : null)
+                    .Put("shown", _shown).Put("late", _late);
                 if (_showing > 0)
                     o.Put("shownFps", _shownFps / _showing)
                      .Put("renderedFps", _renderedFps / _showing)
@@ -737,8 +751,9 @@ namespace LR2.World
                 .Put("renderedFps", numbers ? (object)stats.renderedFps : null)
                 .Put("inputToDisplayMs", numbers ? (object)stats.inputToDisplayMs : null)
                 .Put("mouseToDisplayMs", numbers ? (object)stats.mouseToDisplayMs : null)
-                .Put("shown", stats.shown)
-                .Put("late", stats.late)
+                // counted since the presenter was started, those of this match alone are in "match"
+                .Put("shown", numbers ? (object)stats.shown : null)
+                .Put("late", numbers ? (object)stats.late : null)
                 .Put("reflexMode", LR2Latency.ActiveMode);
             if (LR2Latency.ActiveMode > 0 && LR2PresentNative.LR2P_ReflexLatency(out double latency, out double card, out int _) > 0)
                 o.Put("reflexInputToRenderEndMs", latency).Put("reflexGpuMs", card);

@@ -9,7 +9,7 @@
 <p>The first-person camera sits at the eyes of a full-body soldier instead of rendering a separate pair of floating viewmodel arms. The arms, rifle, and legs seen on screen are identical to the mesh observed by other soldiers.</p></div>
 <div class="card"><span class="tag">Construction</span><h4>Built by scripts</h4>
 <img data-img="Docs/Media/gameplay_saltworks.png" data-w="560" alt="A fight on the Saltworks map with the heads-up display, the minimap and tracers" loading="lazy">
-<p>Editor builder scripts generate the maps, soldiers, weapons, menus, and audio from source files in Unity 6 (<code>6000.5.0f1</code>) using the [[HDRP|hdrp]] renderer. Running <code>LR2 &gt; Build Everything</code> regenerates the game from the repository.</p></div>
+<p>Editor builder scripts generate the maps, soldiers, weapons, menus, and audio from source files in Unity 7 (<code>7000.0.0b1</code>) using the [[HDRP|hdrp]] renderer. Running <code>LR2 &gt; Build Everything</code> regenerates the game from the repository.</p></div>
 <div class="card"><span class="tag">Purpose</span><h4>Made to be measured</h4>
 <img data-img="Docs/Media/lobby_experiments_tab.png" data-w="560" alt="The Experiments tab of the lobby with a queue of matches" loading="lazy">
 <p>Each match can be recorded sample by sample. The lobby provides an experiment queue for batch runs, bot-only spectator matches, and a blind viewing test for comparing human and bot play.</p></div>
@@ -172,24 +172,44 @@
 </div>
 </section>
 
+<section class="sec" id="game-motion">
+<h2>Legs and the weight of the gun</h2>
+<div class="cols">
+<div class="stack">
+<p class="plain">Since 12-22, the legs of every soldier follow recorded human motion, and a foot on the ground stays where it was put down (<code>B354</code>). Before, the game blended a few walking clips. Those clips had different step rhythms, so the feet slid over the floor (Figure G6).</p>
+<p>The method is called motion matching. The game carries 42.6 minutes of motion capture from the 100STYLE dataset by Ian Mason (CC BY 4.0). Every 0.13 s, or as soon as the way changes, the game searches these frames for the one whose feet, foot speed, pace and path over the next 0.6 s fit best, and fades to it. A foot that stands is then held at its place in the world until it lifts, and the leg is bent to reach it. Stops and turns on the spot are steps that the game plans itself. Figure G7 compares the speed of a standing foot before and after the change.</p>
+<p>Only the legs and the pelvis are replaced. The base of the spine goes back to its former place, so the chest, the eye, the arms and the line of fire stay as they were. In the air, in a slide, on a ledge and lying down, the former clips take over.</p>
+<p>The gun also has weight. It lags behind on a start, swings past on a stop and dips on a landing, and during a sprint its owner sees it carried across the chest. A round must not follow this movement. The game therefore stores what the weight did to the gun and takes it out of the sight line before each shot. In a check inside one run, the line of the round was off by at most 0.00008 deg and 0.004 mm for 6 guns. Aim time, the time from sprint to fire, ammunition and running speed were the same in all 1,654 frames of a scripted run with and without the new motion (see ((Docs/AI_Collaboration/specs/B354.md|the B354 spec))).</p>
+</div>
+<div class="stack">
+<figure class="ride" data-ride="game-legs" data-basis="toy" data-title="A foot that stands, and one that slides" data-do="Change the pace, switch the hold of the feet off, and look at the marks on the floor.">
+<figcaption><b>Figure G6</b> shows a walking figure from the side. The old blend plays a step made for 1.6 m/s, whatever the real pace is. The marks on the floor are the places that a standing foot touched. The figure is a sketch of the idea and not the code of the game (see <code>LR2Legs.cs</code>).</figcaption>
+</figure>
+<figure class="ride" data-ride="game-slide" data-basis="data" data-title="Speed of a foot while it is down" data-do="Hover over a pair of dots, or show the table.">
+<figcaption><b>Figure G7</b> shows how fast a foot moved over the floor while it was down, before and after the change, on a logarithmic scale. A scripted soldier walked each way in the editor at 60 f/s. Walking ahead while aiming did not improve.</figcaption>
+</figure>
+</div>
+</div>
+</section>
+
 <section class="sec" id="game-killcam">
 <h2>Killcam replay</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">After a player's death, the killcam replays the final moments from the killer's first-person perspective before respawning. To allow instant replay, the game maintains a 5.5 s ring buffer for each soldier at 60 samples per second (330 samples), with camera transforms, aim angles, and complete bone poses as depicted in Figure G6. The [[killcam|killcam]] begins 1.0 s after death and plays for 3.2 s, covering 2.0 s before the fatal shot and 0.95 s after. Up to 7 nearby soldiers and their projectiles appear in the replay too. Headshot kills add a 2.5 s bullet-cam sequence before respawn completes.</p>
+<p class="plain">After a player's death, the killcam replays the final moments from the killer's first-person perspective before respawning. To allow instant replay, the game maintains a 5.5 s ring buffer for each soldier at 60 samples per second (330 samples), with camera transforms, aim angles, and complete bone poses as depicted in Figure G8. The [[killcam|killcam]] begins 1.0 s after death and plays for 3.2 s, covering 2.0 s before the fatal shot and 0.95 s after. Up to 7 nearby soldiers and their projectiles appear in the replay too. Headshot kills add a 2.5 s bullet-cam sequence before respawn completes.</p>
 <p>The replay draws render-only copies of the soldiers and their guns, with the gameplay scripts removed. Since B321 the gun copies also keep the parts that move with the aim. The glass of a holographic or red dot sight reflects the sky when the gun is held at the hip but turns clear once the sight is raised, a magnified scope shows an image while the killer looks through the scope, and each part keeps the shadow setting from live play. Each copy reproduces the aim recorded by the soldier, with the sight shown as the killer saw it, including on the clients of a network match.</p>
 </div>
 <figure class="ride" data-ride="game-killcam" data-basis="rule" data-title="What happens after a death" data-do="Choose the kind of kill, play the sequence, and see which part of the memory is replayed.">
-<figcaption><b>Figure G6</b> shows the sequence after a death, with the timings of the game. The upper strip shows the ring memory of the killer (implemented in <code>KillcamDirector.cs</code>).</figcaption>
+<figcaption><b>Figure G8</b> shows the sequence after a death, with the timings of the game. The upper strip shows the ring memory of the killer (implemented in <code>KillcamDirector.cs</code>).</figcaption>
 </figure>
 </div>
 </section>
 
 <section class="sec" id="game-controls">
 <h2>Controls</h2>
-<p>Matches can be played with a keyboard and mouse or with gamepads, and all 21 actions are rebindable in settings, with toggle options for aiming, sprinting and automatic sprinting. Figure G7 shows the default keyboard layout. During the final 3 s of the match countdown and each time I is pressed during a match, the soldier enters Kinemation's weapon inspect pose, and fire or aim input ends the pose at once. While inspecting, keys 1, 2 and 3 cycle barrel, grip and optic attachments where available.</p>
+<p>Matches can be played with a keyboard and mouse or with gamepads, and all 21 actions are rebindable in settings, with toggle options for aiming, sprinting and automatic sprinting. Figure G9 shows the default keyboard layout. During the final 3 s of the match countdown and each time I is pressed during a match, the soldier enters Kinemation's weapon inspect pose, and fire or aim input ends the pose at once. While inspecting, keys 1, 2 and 3 cycle barrel, grip and optic attachments where available.</p>
 <figure class="ride" data-ride="game-keys" data-basis="rule" data-title="The keyboard" data-do="Press a key on the picture, or on the real keyboard while the picture has the focus.">
-<figcaption><b>Figure G7</b> shows the default keyboard bindings (described in ((README.md|README.md)), section "Controls").</figcaption>
+<figcaption><b>Figure G9</b> shows the default keyboard bindings (described in ((README.md|README.md)), section "Controls").</figcaption>
 </figure>
 <div class="note"><b class="k">Orders by chat</b><p>In team modes, players press T to open chat and issue keyword-matched orders (<b>flank</b> left or right, <b>hold</b>, <b>push</b> to the flag or forward, and <b>regroup</b>), and teammates obey these orders for 12 s with no language model involved. Bots also post brief status lines.</p></div>
 </section>
@@ -199,7 +219,7 @@
 <div class="cols">
 <div class="stack">
 <p>The heads-up display shows silhouettes of the weapon and a shape for each grenade left instead of text (<code>B247</code>). The HUD elements move only after player actions: the ammunition count jumps with a shot, the health bar leaves a trail after each hit, and the elements stay still when no event occurs (<code>B243</code>).</p>
-<p>The settings menu has 5 persistent tabs (GAMEPLAY, GRAPHICS, CONTROLS, KEYBINDS, and AUDIO), summarized in the table below. Field of view ([[FOV|fov]]) is specified as a horizontal angle from 65 to 120 deg for a 16:9 aspect ratio, and the engine keeps the resulting vertical angle for all aspect ratios with the [[Hor+|hor-plus]] rule shown in Figure G8.</p>
+<p>The settings menu has 5 persistent tabs (GAMEPLAY, GRAPHICS, CONTROLS, KEYBINDS, and AUDIO), summarized in the table below. Field of view ([[FOV|fov]]) is specified as a horizontal angle from 65 to 120 deg for a 16:9 aspect ratio, and the engine keeps the resulting vertical angle for all aspect ratios with the [[Hor+|hor-plus]] rule shown in Figure G10.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Tab</th><th>What it holds</th></tr></thead>
 <tbody>
@@ -211,7 +231,7 @@
 </tbody></table></div>
 </div>
 <figure class="ride" data-ride="game-fov" data-basis="rule" data-title="Field of view" data-do="Change the setting and the shape of the screen.">
-<figcaption><b>Figure G8</b> shows the camera angle that results from the FOV setting for screens with different shapes. The setting is the horizontal angle on a 16:9 screen (from <code>LR2Settings.cs</code>).</figcaption>
+<figcaption><b>Figure G10</b> shows the camera angle that results from the FOV setting for screens with different shapes. The setting is the horizontal angle on a 16:9 screen (from <code>LR2Settings.cs</code>).</figcaption>
 </figure>
 </div>
 <div class="quiz" data-quiz='[{"q":"A soldier has full health and full armour. The AK-12 hits the upper torso at 10 m, 41.25 damage per hit. How many hits are needed?","a":["3 hits","4 hits","5 hits"],"ok":1,"why":"100 health and 50 armour are 150 points. Three hits take 123.75, so the fourth hit kills."},{"q":"Two teammates stand in the core of the flag zone and one enemy stands in the core too. What happens to the bar?","a":["It stands still, the zone is contested","It fills for the two teammates","It empties, the enemy counts double"],"ok":1,"why":"The forces of teammates add up to 4.5 and the enemy side counts its closest soldier, 2.25. The difference of 2.25 is larger than 0.65, so the zone is not contested and the bar fills."},{"q":"Which of the two comes back without help?","a":["Armour, after 4 s","Health, after 4 s without damage","Both, at an ammo crate only"],"ok":1,"why":"Health regenerates at 55 points per second after 4.0 s without damage. Armour returns only at an ammo crate."},{"q":"The FOV setting is 90 deg. What does a 21:9 screen show compared with a 16:9 screen?","a":["The same picture, stretched","Less at the top and at the bottom","More to the left and to the right"],"ok":2,"why":"The vertical angle is kept, so a wider screen adds view at the sides."}]'></div>

@@ -39,8 +39,8 @@ from Tools import clay_style  # noqa: E402
 
 BQNQ_DIR = r"H:\Unity Projects\Builds\Lead Rush 2\Data\Logs\2_bqnq"
 LLM_LOG_DIR = os.path.expanduser(r"~\AppData\LocalLow\DefaultCompany\Lead Rush II\LLM")
-SCRATCH_ANALYZER_DIR = r"C:\Users\soulr\.gemini\antigravity\brain\756ef51c-9cb8-47e2-9c41-ab2dbb5aea2c\scratch\bqnq_full_analysis"
-SCRATCH_EMBED_JSON = r"C:\Users\soulr\.gemini\antigravity\brain\756ef51c-9cb8-47e2-9c41-ab2dbb5aea2c\scratch\bqnq_embed_data.json"
+SCRATCH_ANALYZER_DIR = os.path.expanduser("~") + r"\.gemini\antigravity\brain\756ef51c-9cb8-47e2-9c41-ab2dbb5aea2c\scratch\bqnq_full_analysis"
+SCRATCH_EMBED_JSON = os.path.expanduser("~") + r"\.gemini\antigravity\brain\756ef51c-9cb8-47e2-9c41-ab2dbb5aea2c\scratch\bqnq_embed_data.json"
 
 EXP_OUT = os.path.join(REPO, "Docs", "Media", "experiments")
 LLM_OUT = os.path.join(REPO, "Docs", "Media", "llm")

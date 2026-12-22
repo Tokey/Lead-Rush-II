@@ -377,7 +377,7 @@ namespace LR2.UI
                 SaveAndRebuild();
             }, () => "score");
 
-            Cell(0.025f, 0.635f, 0.485f, 0.720f, "YOUR WEAPON", () =>
+            Cell(0.025f, 0.635f, 0.335f, 0.720f, "YOUR WEAPON", () =>
             {
                 var m = CurrentMatch(); if (m == null) return "-";
                 return LR2Session.PrimaryWeaponNames[Mathf.Clamp(m.playerWeapon, 0, LR2Session.PrimaryWeaponNames.Length - 1)];
@@ -389,7 +389,7 @@ namespace LR2.UI
                 SaveAndRebuild();
             }, () => "gun");
 
-            Cell(0.51f, 0.635f, 0.975f, 0.720f, "YOUR SCOPE", () =>
+            Cell(0.345f, 0.635f, 0.655f, 0.720f, "YOUR SCOPE", () =>
             {
                 var m = CurrentMatch(); if (m == null) return "-";
                 return LR2Session.ScopeNames[Mathf.Clamp(m.playerScope, 0, LR2Session.ScopeNames.Length - 1)];
@@ -400,6 +400,19 @@ namespace LR2.UI
                 m.playerScope = (m.playerScope + d + n) % n;
                 SaveAndRebuild();
             }, () => "mode");
+
+            // -1: the choice of the lobby
+            Cell(0.665f, 0.635f, 0.975f, 0.720f, "YOUR MUZZLE", () =>
+            {
+                var m = CurrentMatch(); if (m == null) return "-";
+                return LR2Session.MuzzleNames[Mathf.Clamp(m.playerMuzzle >= 0 ? m.playerMuzzle : LR2Session.SelectedMuzzle, 0, LR2Session.MuzzleNames.Length - 1)];
+            }, d =>
+            {
+                var m = CurrentMatch(); if (m == null) return;
+                int n = LR2Session.MuzzleNames.Length;
+                m.playerMuzzle = ((m.playerMuzzle >= 0 ? m.playerMuzzle : LR2Session.SelectedMuzzle) + d + n) % n;
+                SaveAndRebuild();
+            }, () => "gun");
 
             Cell(0.025f, 0.545f, 0.485f, 0.630f, "RESPAWN DELAY", () =>
             {
@@ -489,7 +502,7 @@ namespace LR2.UI
                     if (m == cur) continue;
                     m.aiVsAi = cur.aiVsAi; m.mode = cur.mode; m.mapIndex = cur.mapIndex; m.scoreLimit = cur.scoreLimit;
                     m.timeLimitSeconds = cur.timeLimitSeconds; m.respawnDelay = cur.respawnDelay; m.llmMode = cur.llmMode;
-                    m.playerWeapon = cur.playerWeapon; m.playerScope = cur.playerScope;
+                    m.playerWeapon = cur.playerWeapon; m.playerScope = cur.playerScope; m.playerMuzzle = cur.playerMuzzle;
                 }
                 _toastText = "SETTINGS COPIED TO ALL MATCHES";
                 SaveAndRebuild();

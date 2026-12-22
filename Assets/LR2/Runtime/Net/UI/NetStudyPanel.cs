@@ -54,7 +54,7 @@ namespace LR2.Net
                 img.raycastTarget = true;
             }
             if (_blocker != null && _blocker.activeSelf != modal) _blocker.SetActive(modal);
-            if (!active) { _autoAt = -1f; return; }
+            if (!active) { _autoAt = -1f; _forRound = -1; return; } // the next test can begin with the round the last one ended with
             if (modal) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             if (s.Lobby.round != _forRound) { _forRound = s.Lobby.round; _guess = 0; _confidence = 0; _autoAt = -1f; }
 
@@ -145,6 +145,7 @@ namespace LR2.Net
             GUI.Box(area, GUIContent.none, _panel);
             GUILayout.BeginArea(new Rect(area.x + 34f, area.y + 24f, area.width - 68f, area.height - 48f));
             string truth = L.lastTruth == 1 ? "In that round you played against a person." : L.lastTruth == 2 ? "In that round you played against a bot." : null;
+            string waits = s.StudyWaits();
 
             if (tester)
             {
@@ -179,26 +180,28 @@ namespace LR2.Net
                 {
                     GUILayout.Label(roundText + " IS DONE", _h1);
                     if (truth != null) GUILayout.Label(truth, _text);
-                    GUILayout.Label(L.manualNext ? "The next round starts when the proctor is ready." : "The next round starts in " + L.phaseLeft + " s.", _text);
+                    GUILayout.Label(waits ?? (L.manualNext ? "The next round starts when the proctor is ready." : "The next round starts in " + L.phaseLeft + " s."), _text);
                 }
                 else
                 {
                     GUILayout.Label("THE TEST IS OVER", _h1);
                     if (truth != null) GUILayout.Label(truth, _text);
                     GUILayout.Label("Thank you for playing.", _text);
+                    GUILayout.FlexibleSpace();
+                    if (s.CanEdit && Btn("BACK TO THE LOBBY", 320f, 64f)) s.ReturnToLobby();
                 }
             }
             else
             {
                 GUILayout.Label(phase == NetStudyPhase.Done ? "THE TEST IS OVER" : roundText, _h1);
-                if (phase == NetStudyPhase.Asking) GUILayout.Label("The playtester is answering.", _text);
+                if (phase == NetStudyPhase.Asking) GUILayout.Label(waits ?? "The playtester is answering.", _text);
                 else if (phase == NetStudyPhase.Break)
-                    GUILayout.Label(L.manualNext ? "Start the next round when both of you are ready." : "The next round starts in " + L.phaseLeft + " s.", _text);
+                    GUILayout.Label(waits ?? (L.manualNext ? "Start the next round when both of you are ready." : "The next round starts in " + L.phaseLeft + " s."), _text);
                 GUILayout.Space(8f);
                 GUILayout.Label(string.IsNullOrEmpty(s.StudySummary) ? "No answers yet." : s.StudySummary, _dim);
                 GUILayout.FlexibleSpace();
                 GUILayout.BeginHorizontal();
-                if (phase == NetStudyPhase.Break && L.manualNext && s.CanEdit && Btn("START ROUND " + (L.round + 1), 320f, 64f, true)) s.StudyNext();
+                if (phase == NetStudyPhase.Break && L.manualNext && s.CanStartRound && Btn("START ROUND " + (L.round + 1), 320f, 64f, true, waits == null)) s.StudyNext();
                 if (s.CanEdit && Btn(phase == NetStudyPhase.Done ? "BACK TO THE LOBBY" : "STOP THE TEST", 320f, 64f)) s.ReturnToLobby();
                 GUILayout.EndHorizontal();
             }

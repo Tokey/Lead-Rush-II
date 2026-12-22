@@ -352,6 +352,12 @@ namespace LR2.AI
         private float _aimLowNoiseZ;
         private float _triggerReleaseAt = -1f;
         private float _pressReleaseAt = -1f;
+        private float _latchOffAt = -1f;               // 12-22 B1: when the finger lifts after the enemy is gone (-1: it is not gone)
+        private float _sprintCommitUntil, _sprintBentSince = -1f;   // 12-22 B2: drawn minimum end of this sprint; keys bent since
+        private int _stringShots;                      // 12-22 B3: rounds fired in the current string
+        private float _sprayRestDeg;                   // 12-22 B3: where this string's pitch rests, deg below the aim point
+        private float _belowSince = -1f;               // 12-22 B3: the press has waited for the pitch since then
+        private bool _reloadDrawYes;                   // 12-22 B4: the draw for the string that ended last
         private bool _pressIsTap, _pressPlannedRelease;
         private float _flickBetaA = 4.05f, _flickBetaB = 3.05f, _postFlickCleanUntil;
         private float _lastTargetAcquireAt = -999f;
@@ -869,6 +875,10 @@ namespace LR2.AI
             _burstShotsLeft = 0;
             _pressReleaseAt = _triggerReleaseAt = -1f;
             _prevFireOut = _pressPlannedRelease = false;
+            _latchOffAt = _sprintBentSince = _belowSince = -1f;
+            _sprintCommitUntil = _sprayRestDeg = 0f;
+            _stringShots = 0;
+            _reloadDrawYes = false;
             _combatStress = 0f;
             _lastSteer = Vector3.zero;
             _stuckTimer = 0f;
@@ -1171,6 +1181,8 @@ namespace LR2.AI
                 wantSprint = _slideFrame || ((noCombatSprintAllowed || microSprint) && !Blackboard.targetVisible && !threatClose &&
                                              !postCombatGrace && !inActiveEngage && !stuckSlow && forwardOnlyMove);
             }
+            if (fitMove != null && fitMove.sprintRunMedianSec > 0f)
+                wantSprint = HoldDrawnSprint(fitMove, ref input, wantSprint, stuckSlow || lostSettle, now);
             if (!_wasSprintingInput && wantSprint && !_slideFrame && now < _sprintExitCooldownUntil)
                 wantSprint = false;
             if (_wasSprintingInput && !wantSprint)
@@ -1200,6 +1212,54 @@ namespace LR2.AI
                 _stuckTimer = 0f;
                 _debugSprintInput = false;
             }
+        }
+
+        /// <summary>
+        /// 12-22 B2: a sprint that has begun runs for at least its drawn time. Path corners (which turn the keys into a pure
+        /// strafe for a moment) are sprinted through with the keys bent to the forward diagonal; a visible enemy does not end
+        /// it before the first shot or the sights.
+        /// </summary>
+        private bool HoldDrawnSprint(HumanBehaviorProfile fit, ref SoldierInput input, bool wantSprint, bool blocked, float now)
+        {
+            if (!_wasSprintingInput)
+            {
+                if (wantSprint)
+                {
+                    _sprintCommitUntil = now + Mathf.Clamp(fit.sprintRunMedianSec * Mathf.Exp(fit.sprintRunSigma * Gauss()), 0.15f, 4f);
+                    _sprintBentSince = -1f;
+                }
+                return wantSprint;
+            }
+            if (now >= _sprintCommitUntil) return wantSprint;
+            if (blocked || input.fire || input.aim || input.reload || input.crouch || input.prone || _intent.throwGrenade ||
+                input.move.sqrMagnitude < 0.25f || input.move.y < -0.35f)
+            {
+                _sprintCommitUntil = 0f;
+                return wantSprint;
+            }
+            if (input.move.y > 0.65f && Mathf.Abs(input.move.x) < 0.74f)
+            {
+                _sprintBentSince = -1f;
+                return true;
+            }
+            if (_sprintBentSince < 0f) _sprintBentSince = now;
+            // review: in Engage the side keys are the fight strafe, not a path corner; and the bend must not lead off an edge
+            if (_intent.goal == BotGoal.Engage || BentSprintBlocked(input.move.x) || now - _sprintBentSince > fit.sprintCornerMaxSec)
+            {
+                _sprintCommitUntil = 0f;
+                return wantSprint;
+            }
+            input.move = Mathf.Abs(input.move.x) < 0.2f ? Vector2.up : new Vector2(Mathf.Sign(input.move.x) * 0.707f, 0.707f);
+            return true;
+        }
+
+        /// <summary>Review 12-22: a navmesh edge (wall or drop) within 1.5 m, as in BackBlocked, on the forward diagonal of the bent keys.</summary>
+        private bool BentSprintBlocked(float keyX)
+        {
+            Vector3 dir = transform.forward + transform.right * (Mathf.Abs(keyX) < 0.2f ? 0f : Mathf.Sign(keyX));
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f || !NavMesh.SamplePosition(transform.position, out var nh, 0.6f, NavMesh.AllAreas)) return false;
+            return NavMesh.Raycast(nh.position, nh.position + dir.normalized * 1.5f, out _, NavMesh.AllAreas);
         }
 
         // ------------------------------------------------------------------ blackboard / directives
@@ -2184,6 +2244,8 @@ namespace LR2.AI
                     float zeta = engaging ? 0.84f : 1.0f;
                     float yawErr = rawYawErr;
                     float pitchErr = rawPitchErr;
+                    // 12-22 B3: later rounds of a string rest a little below the aim point (pitch is positive downward)
+                    if (activeSpray && fit.recoilRestFromShot > 0 && _stringShots >= fit.recoilRestFromShot) pitchErr += _sprayRestDeg;
                     if (activeSpray)
                     {
                         // Damp closed-loop downward pull during active spray so feedforward pull settles cleanly near 0.62 gain
@@ -2246,6 +2308,7 @@ namespace LR2.AI
                             float openGain = Mathf.Clamp((Soldier.IsAiming ? fit.recoilCompGain : fit.recoilCompGainHip) * recoilMult, 0.08f, Mathf.Max(0.08f, fit.recoilCompMax));
                             float wander = 0.85f + 0.30f * Mathf.PerlinNoise(now * 2.1f, _noiseSeed + 31f);
                             float pullGain = fit.recoilCompMax > 0.96f ? Mathf.Min(openGain * wander, fit.recoilCompMax) : openGain * wander;
+                            if (_stringShots >= 2 && _stringShots <= 4) pullGain *= fit.recoilEarlyPullGain;   // 12-22 B3: the pull of rounds 3 to 5
                             pitchStepDeg += pullGain * kickRate * dt;
                             float sprayWeaveYaw = (Mathf.PerlinNoise(now * 5.2f, _noiseSeed + 73f) - 0.5f) * 2f * 2.4f * dt;
                             yawStepDeg += sprayWeaveYaw;
@@ -3066,7 +3129,7 @@ namespace LR2.AI
                 }
                 aimWithinBrakeCone = fit != null ? (rayDist <= capR * 1.55f && angle <= fitTol * 1.80f) : (angle <= tolerance * 2.0f);
                 bool midSprayHold = fit != null && _burstShotsLeft > 0 && angle <= Mathf.Max(fitTol * 4.5f, 20.0f);
-                if (fit != null && _burstShotsLeft > 0 && angle > Mathf.Max(fitTol * 5.2f, 25.0f)) EndBurstEarly(fit, now);
+                if (fit != null && _burstShotsLeft > 0 && angle > Mathf.Max(fitTol * 5.2f, 25.0f) && !PressLatched(fit, now)) EndBurstEarly(fit, now);
 
                 if (onTarget || flickShot || midSprayHold)
                 {
@@ -3078,7 +3141,8 @@ namespace LR2.AI
                             fit.triggerDelayMedianSec * Mathf.Exp(fit.triggerDelaySigma * Gauss()), 0.020f, 0.24f);
                     }
                     bool triggerReady = fit == null || flickShot || _burstShotsLeft > 0 || now >= _triggerDelayUntil;
-                    if (triggerReady && now >= _burstPauseUntil)
+                    if (triggerReady && now >= _burstPauseUntil
+                        && !(fit != null && _burstShotsLeft <= 0 && StillClosingFromBelow(fit, gatedTargetDir, input.look.y, now)))
                     {
                         if (_burstShotsLeft <= 0)
                         {
@@ -3098,6 +3162,7 @@ namespace LR2.AI
                                     : Mathf.Clamp(fit.sprayHoldSec * Mathf.Exp(fit.sprayHoldSigma * Gauss()), 0.26f, 3.5f);
                                 _pressReleaseAt = now + hold;
                                 _burstShotsLeft = 999;
+                                _latchOffAt = -1f;
                             }
                             else if (fit != null)
                             {
@@ -3151,6 +3216,30 @@ namespace LR2.AI
                 fire = true;
             }
 
+            // 12-22 B1: the planned press is kept (before the reload rules, which run only while the trigger is up)
+            if (fit != null && PressLatched(fit, now) && _intent.allowFire && !_intent.throwGrenade && !_intent.forceReload &&
+                gun != null && !gun.IsReloading && gun.AmmoInMagazine > 0)
+            {
+                bool gone = !visible || target == null || !target.IsAlive ||
+                            Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) > 25f;
+                if (!gone) _latchOffAt = -1f;
+                else if (_latchOffAt < 0f)
+                    _latchOffAt = now + Mathf.Clamp(fit.pressLatchTailMedianSec * Mathf.Exp(fit.pressLatchTailSigma * Gauss()), 0.02f, 1.2f);
+                if (!gone || now < Mathf.Max(_latchOffAt, _lostFireUntil))
+                {
+                    fire = true;
+                    _burstShotsLeft = 999;
+                }
+                else
+                {
+                    fire = false;
+                    _burstShotsLeft = 0;
+                    _pressPlannedRelease = true;   // the tail is the release lag
+                    _onTargetEnteredAt = -1f;
+                    _burstPauseUntil = Mathf.Max(_burstPauseUntil, now + Mathf.Clamp(fit.sprayGapSec * Mathf.Exp(fit.sprayGapSigma * Gauss()), 0.03f, 1.5f));
+                }
+            }
+
             // Reload discipline: post-spray reloads + disengaged tactical top-offs around ~15-20 rounds remaining
             float reloadFrac = fit != null ? fit.reloadAmmoFrac : 0.35f;
             if (gun != null && !gun.IsReloading)
@@ -3176,6 +3265,27 @@ namespace LR2.AI
                     }
                     else input.reload = true;
                 }
+                else if (fit != null && fit.reloadProbByFill != null && fit.reloadProbByFill.Length > 0)
+                {
+                    // 12-22 B4: one draw per shot string by how full the magazine is, at the player's delay after the last round
+                    if (!fire && (!visible || _burstShotsLeft <= 0) && _lastOwnShotAt > 0f && gun.ReserveAmmo > 0)
+                    {
+                        if (_postBurstReloadRolledForShotAt < _lastOwnShotAt)
+                        {
+                            _postBurstReloadRolledForShotAt = _lastOwnShotAt;
+                            int bins = fit.reloadProbByFill.Length;
+                            int bin = Mathf.Clamp((int)(gun.AmmoInMagazine / (float)Mathf.Max(1, gun.MagazineSize) * bins), 0, bins - 1);
+                            _reloadDrawYes = gun.AmmoInMagazine < gun.MagazineSize && Random.value < fit.reloadProbByFill[bin];
+                            _postBurstReloadReadyAt = _lastOwnShotAt + Mathf.Clamp(fit.reloadDrawDelayMedianSec * Mathf.Exp(fit.reloadDrawDelaySigma * Gauss()), 0.08f, 3f);
+                            _postBurstReloadAllowVisible = Random.value < fit.reloadWhileVisibleProb;
+                        }
+                        // review: a full magazine ends the draw (the wish would stay on every frame and stop all sprints); with the
+                        // enemy in view the string must be over (0.25 s without a round, as measured), not between two taps
+                        if (_reloadDrawYes && gun.AmmoInMagazine < gun.MagazineSize && now >= _postBurstReloadReadyAt && now >= _postKillHoldUntil &&
+                            (!visible || (_postBurstReloadAllowVisible && now - _lastOwnShotAt >= 0.25f)))
+                            input.reload = true;
+                    }
+                }
                 else if (fit != null && !fire && (!visible || _burstShotsLeft <= 0) && now >= _postKillHoldUntil &&
                          ((bb.ammo01 < reloadFrac) || (!visible && bb.TimeSinceSeen > 0.40f && bb.ammo01 < fit.reloadTopOffFrac)) && gun.ReserveAmmo > 0)
                 {
@@ -3193,6 +3303,7 @@ namespace LR2.AI
                     input.reload = true;
                 }
             }
+            if (gun != null && gun.IsReloading) _reloadDrawYes = false;   // review: the drawn reload has started
             if (_intent.throwGrenade) input.grenade = true;
             if (fit != null && fit.grenadeStopSec > 0f && _intent.throwGrenade && now >= _grenadeStopUntil) _grenadeStopUntil = now + fit.grenadeStopSec;
             if (_intent.forceReload && gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize && gun.ReserveAmmo > 0)
@@ -3774,6 +3885,12 @@ namespace LR2.AI
                 _sprintAfterShotDelay = Random.Range(fit.sprintAfterShotMinSec, Mathf.Max(fit.sprintAfterShotMinSec, fit.sprintAfterShotMaxSec));
             _lastOwnShotAt = now;
             _lastShotFiredAt = now;
+            if (firstShotOfBurst)
+            {
+                _stringShots = 0;
+                _sprayRestDeg = fit != null && fit.recoilRestFromShot > 0 ? fit.recoilRestBelowDeg + fit.recoilRestBelowSdDeg * Gauss() : 0f;
+            }
+            _stringShots++;
             _sprayHeat = Mathf.Clamp01(_sprayHeat + (Soldier.IsAiming ? 0.11f : 0.16f));
             if (firstShotOfBurst && !dumb)
             {
@@ -3804,6 +3921,24 @@ namespace LR2.AI
                     _burstPauseUntil = now + pause;
                 }
             }
+        }
+
+        /// <summary>12-22 B1: a timed press is down and has not reached its drawn end.</summary>
+        private bool PressLatched(HumanBehaviorProfile fit, float now) =>
+            fit.pressModel && fit.pressLatchTailMedianSec > 0f && _prevFireOut && _burstShotsLeft > 0 && _pressReleaseAt > now;
+
+        /// <summary>12-22 B3: the view is still under the aim point and rising, so a press now would open the string low.</summary>
+        private bool StillClosingFromBelow(HumanBehaviorProfile fit, Vector3 goalDir, float lookPitchStep, float now)
+        {
+            if (fit.recoilPressBelowDeg <= 0f) return false;
+            float below = LR2Math.DirectionToYawPitch(Soldier.AimDirection).y - LR2Math.DirectionToYawPitch(goalDir).y;
+            if (below <= fit.recoilPressBelowDeg || lookPitchStep > -3f * Time.deltaTime)
+            {
+                _belowSince = -1f;
+                return false;
+            }
+            if (_belowSince < 0f || now - _belowSince > 0.6f) _belowSince = now;   // older than that: left over from another fight
+            return now - _belowSince < 0.25f;
         }
 
         /// <summary>

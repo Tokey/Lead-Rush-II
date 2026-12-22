@@ -19,6 +19,8 @@ namespace LR2.FX
         private const int MaxGunDroplets = 28;
         /// <summary>12-19: water beads in the rain have their own cap, so the rain does not wash a hit's blood away.</summary>
         private const int MaxGunWater = 44;
+        /// <summary>The beads a running drop leaves behind may go this far past the two caps; then it leaves none.</summary>
+        private const int TrailRoom = 24;
         private const float WaterPerSecond = 6f;
 
         private struct ScreenDroplet
@@ -1206,8 +1208,7 @@ namespace LR2.FX
             if ((pos - d.trailFrom).magnitude > d.size * d.invScale * 1.5f && d.size > runAt * 0.7f)
             {
                 float small = d.size * Random.Range(0.26f, 0.36f);
-                Trail(d, d.trailFrom, small);
-                d.size = Mathf.Sqrt(Mathf.Max(0f, d.size * d.size - small * small));
+                if (Trail(d, d.trailFrom, small)) d.size = Mathf.Sqrt(Mathf.Max(0f, d.size * d.size - small * small));
                 d.trailFrom = pos;
             }
 
@@ -1229,8 +1230,13 @@ namespace LR2.FX
             }
         }
 
-        private void Trail(GunDroplet d, Vector3 at, float size)
+        /// <summary>Leaves a bead where a running drop has been; false when enough of its kind are on the gun. None is taken off to make
+        /// room: this runs inside the loop over the drops.</summary>
+        private bool Trail(GunDroplet d, Vector3 at, float size)
         {
+            int same = 0;
+            for (int q = 0; q < _gunDrops.Count; q++) if (_gunDrops[q].water == d.water) same++;
+            if (same >= (d.water ? MaxGunWater : MaxGunDroplets) + TrailRoom) return false;
             var go = new GameObject(d.water ? "[LR2_WaterBead]" : "[LR2_BloodBead]");
             go.layer = d.go.layer;
             go.transform.SetParent(d.host, false);
@@ -1255,6 +1261,7 @@ namespace LR2.FX
                 water = d.water, bead = true, onGrid = d.onGrid, localNormal = d.localNormal, size = size, invScale = d.invScale,
                 waitUntil = float.MaxValue, trailFrom = at, stretch = 1f, r = mr, pinned = true,
             });
+            return true;
         }
 
         /// <summary>A new bead of rain that lands on one already there makes it bigger instead.</summary>

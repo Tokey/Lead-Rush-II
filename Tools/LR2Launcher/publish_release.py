@@ -12,7 +12,8 @@ update uploads and downloads only what changed.
                                                                                token from GITHUB_TOKEN or the git credential helper
 
 Never shipped: logs, the build backup folders, launcher state, and the DLSS 5 mod (ReShade dxgi.dll, the RenoDX add-on and
-NVIDIA's nvngx_dlssnr.dll): their licences do not allow handing them out, players add them themselves.
+NVIDIA's nvngx_dlssnr.dll): their licences do not allow handing them out, players add them themselves. Files named like an API key
+are left out wherever they lie.
 """
 import argparse, fnmatch, hashlib, json, os, re, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 
@@ -22,12 +23,24 @@ PIECE = 256 * 1024 * 1024
 SCHEMA = 1                 # manifest format; LR2Launcher.cs Updater.Schema must be at least this
 MIN_LAUNCHER = "1.1.0.0"   # oldest launcher that reads this manifest correctly
 # Patterns match the path relative to the build folder (so "Logs" is only the top-level Logs folder) ...
-SKIP_DIRS = ["Data/Logs", "Logs", ".lr2-update", "*_BackUpThisFolder_ButDontShipItWithYourGame", "*_BurstDebugInformation_DoNotShip", "reshade-shaders", "DLSS5 Screenshots"]
-SKIP_FILES = ["dxgi.dll", "winmm.dll", "version.dll", "nvngx_dlssnr*.dll", "renodx-*", "ReShade*", "*.dlss5oneclick",
-              "lr2-installed.json", "LR2Launcher.exe*", "OptiScaler*", "*.addon64"]
+SKIP_DIRS = ["Data/Logs", "Data/Presets", "Logs", ".lr2-update", "*_BackUpThisFolder_ButDontShipItWithYourGame", "*_BurstDebugInformation_DoNotShip", "reshade-shaders", "DLSS5 Screenshots"]
+SKIP_FILES = ["dxgi.dll", "d3d11.dll", "d3d12.dll", "dinput8.dll", "winmm.dll", "version.dll", "renodx-*", "ReShade*", "*.dlss5oneclick",
+              "Data/SessionState.csv", "lr2-installed.json", "LR2Launcher.exe*", "OptiScaler*"]
 # ... except these, which match a file name anywhere
-SKIP_ANYWHERE = ["*.log", "*.lr2new", "*.part"]
+SKIP_ANYWHERE = ["*.log", "*.lr2new", "*.part", "*.pdb", "*.addon*", "nvngx_dlssnr*", "*groq*key*", "*api_key*", "*apikey*"]
 UA = {"User-Agent": "LR2-Publisher/1.0"}
+
+
+class TokenStaysHome(urllib.request.HTTPRedirectHandler):
+    """An answer that sends us to another host, or to plain http, does not get the token along (urllib copies every header)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(new.full_url)[:2] != urllib.parse.urlsplit(req.full_url)[:2]:
+            new.remove_header("Authorization")
+        return new
+
+
+urllib.request.install_opener(urllib.request.build_opener(TokenStaysHome))
 
 
 def game_files(root):
@@ -93,7 +106,8 @@ def api(method, url, token, body=None, data=None, ctype="application/json", trie
             retry = e.code in (403, 429) or e.code >= 500
             if not retry or attempt == tries:
                 raise
-            wait = int(e.headers.get("Retry-After") or 0) or min(5 * 2 ** attempt, 300)
+            after = e.headers.get("Retry-After") or ""      # seconds; the other form, a date, falls back to our own wait
+            wait = int(after) if after.isdigit() and int(after) > 0 else min(5 * 2 ** attempt, 300)
             print(f"  {method} {url.split('?')[0]} -> HTTP {e.code}, waiting {wait} s (try {attempt})")
             time.sleep(wait)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
@@ -102,6 +116,16 @@ def api(method, url, token, body=None, data=None, ctype="application/json", trie
             wait = min(5 * 2 ** attempt, 300)
             print(f"  {method} {url.split('?')[0]} -> {e}, waiting {wait} s (try {attempt})")
             time.sleep(wait)
+
+
+def releases(token):
+    out, page = [], 1
+    while True:
+        got = api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100&page={page}", token)
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
 
 
 def previous_manifest(local_dir=None, token=None):
@@ -115,7 +139,7 @@ def previous_manifest(local_dir=None, token=None):
                 for pc in f["pieces"]:
                     known[pc["sha256"]] = pc["url"]
         return known
-    rels = [r for r in api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100", token)
+    rels = [r for r in releases(token)
             if not r["draft"] and not r["prerelease"] and r["tag_name"].startswith(TAG_PREFIX)]
     # a piece URL counts only while some published release still holds that file
     live = {x["browser_download_url"] for r in rels for x in r["assets"] if x["state"] == "uploaded"}
@@ -140,6 +164,9 @@ def launcher_info(tag):
         sys.exit("LR2Launcher.exe is older than LR2Launcher.cs: run build.bat first")
     ver = re.search(r'AssemblyVersion\("([0-9.]+)"\)', open(src, encoding="utf-8").read()).group(1)
     data = open(exe, "rb").read()
+    # git gives both files the same age: ask the exe itself. An old exe sent out under a new number would update itself forever.
+    if ("Assembly Version\0" + ver).encode("utf-16-le") not in data:
+        sys.exit(f"LR2Launcher.exe is not version {ver} like LR2Launcher.cs: run build.bat first")
     return exe, {"version": ver, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data),
                  "url": f"https://github.com/{REPO}/releases/download/{tag}/LR2Launcher.exe"}
 
@@ -174,7 +201,7 @@ def main():
     for rel in files:
         full = os.path.join(root, rel)
         whole, pcs = pieces_of(full)
-        entry = {"path": rel, "size": os.path.getsize(full), "sha256": whole, "pieces": []}
+        entry = {"path": rel, "size": sum(n for _, n in pcs), "sha256": whole, "pieces": []}
         for i, (sha, size) in enumerate(pcs):
             url = known.get(sha)
             if url is None:
@@ -202,8 +229,7 @@ def main():
         return
 
     # Re-runnable: a draft with this tag (from a stopped run) is reused and its finished uploads are kept.
-    rels = api("GET", f"https://api.github.com/repos/{REPO}/releases?per_page=100", token)
-    same = [r for r in rels if r["tag_name"] == tag]
+    same = [r for r in releases(token) if r["tag_name"] == tag]
     if any(not r["draft"] for r in same):
         sys.exit(f"release {tag} is already published: pick a new version")
     if same:

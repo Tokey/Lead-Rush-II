@@ -191,6 +191,7 @@ namespace LR2.World
             if (s_hooked) SceneManager.sceneLoaded -= OnSceneLoaded;
             s_hooked = false;
             ShotStrength = -1f;
+            WeatherWarm = 0f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

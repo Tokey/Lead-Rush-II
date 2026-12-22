@@ -4,8 +4,8 @@ the gap between clicks, ADS, and which movement keys are held relative to the vi
     cd Tools && py -3 -m hli3.by_range --bench v3i03 v3i04            # writes Docs/Research/HLI_v3/BY_RANGE.md
 
 Definitions
-- press: the Fire key going down and up when the match has Keys rows (schema 7 human), else one continuous run of the
-  trigger state (ticks `is_firing`, ~150 Hz, OR-ed between samples); either way it fired a round.
+- press: one continuous run of the trigger state (ticks `is_firing`, ~150 Hz, OR-ed between samples) that fired a round,
+  for the player and for bots alike (the player's Fire key has finer times, which bots do not have: presses.py).
   A tap is a press held < 0.25 s. Range = dist_m of the press's first SHOT. Gap = release -> next press (same life).
 - aim height: Recoil row err_pitch_deg (+ = crosshair above the chest) at shot_idx 1, as metres at the shot's range.
 - hit height: HIT pos_y minus the victim's feet at the nearest tick (standing victims only).
@@ -56,8 +56,8 @@ def collect(ms: list[D.Match], groups: set[str]) -> dict[str, pd.DataFrame]:
             spd_t = a.speed.to_numpy(float)
             cr_t = (a.is_crouching.to_numpy() == 1) | (a.is_proning.to_numpy() == 1)
             sa = sh[sh.actor_id == aid].sort_values("match_time")
-            # one press table per match and soldier (presses.py): the Fire key when recorded, else the ticks
-            for r in PR.press_table(a, sa, D.actor_keys(raw, int(aid))).itertuples():
+            # one press table per match and soldier (presses.py)
+            for r in PR.press_table_frames(a, sa).itertuples():
                 i = min(int(np.searchsorted(tt, r.t0 - 1e-4)), len(tt) - 1)
                 P.append((m.source, g, aid, r.t0, r.hold, r.shots, r.dist, r.ads, r.gap, r.next_gap, spd_t[i], bool(cr_t[i])))
             # look vs run, keys

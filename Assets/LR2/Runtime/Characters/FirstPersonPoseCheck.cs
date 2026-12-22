@@ -52,7 +52,7 @@ namespace LR2.Characters
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!Requested || FindAnyObjectByType<FirstPersonPoseCheck>() != null) return;
+            if (!LR2Edition.Research || !Requested || FindAnyObjectByType<FirstPersonPoseCheck>() != null) return;
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {

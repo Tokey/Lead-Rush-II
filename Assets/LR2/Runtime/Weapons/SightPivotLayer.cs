@@ -84,6 +84,21 @@ namespace LR2.Weapons
         /// <summary>The turn the kick gave the gun in the last evaluation, in world space.</summary>
         public Quaternion kickTurnWorld = Quaternion.identity;
 
+        // ---- B354, the weight of the gun at the hip (LR2GunWeight): goes on after everything else and can be taken off exactly
+        /// <summary>Metres in the view: to the right, up, ahead.</summary>
+        public Vector3 weightMove;
+        /// <summary>Degrees the gun turns about the shoulder: x muzzle up, y to the right, z roll.</summary>
+        public Vector3 weightTurn;
+        /// <summary>0..1: the gun is carried in front of its owner's chest in a sprint (LR2GunWeight.CarryPlace).</summary>
+        public float weightCarry;
+        /// <summary>The look of the owner. The Camera bone tips some 40 degrees forward in a sprint, so it cannot say where up is on the screen.</summary>
+        public Quaternion weightLook = Quaternion.identity;
+        /// <summary>What the weight did to the gun in the last evaluation, in the weapon bone's own space.</summary>
+        public Quaternion weightRotLocal = Quaternion.identity;
+        public Vector3 weightPosLocal;
+        /// <summary>The weapon bone before the weight and after it, world space (checks).</summary>
+        public Pose calmPose = Pose.identity, heavyPose = Pose.identity;
+
         // ---- diagnostics (the aim audit reads them)
         /// <summary>Last correction in metres, world space, before the weight.</summary>
         public Vector3 lastCorrection;
@@ -241,6 +256,8 @@ namespace LR2.Weapons
         private TransformStreamHandle _aimHandle;
         private TransformStreamHandle _leftHandHandle;   // B321
         private bool _leftBound;
+        private TransformStreamHandle _collarHandle, _shoulderHandle;  // B354: left collar bone and the joint of the upper arm
+        private bool _shoulderBound;
         private int _aimingWeightIndex;
         private float _easedWeight;
         private bool _bound;
@@ -271,7 +288,54 @@ namespace LR2.Weapons
                 _weaponHandle.SetPosition(stream, _weaponHandle.GetPosition(stream) + calm * _recoilPos);
                 _weaponHandle.SetRotation(stream, calm * _recoilRot);
             }
+            Weigh(stream);
             SupportHand(stream);
+        }
+
+        /// <summary>B354: the sprint clip swings the left shoulder forward and up beside the eye, where the sleeve would cover a quarter of the
+        /// screen. While the gun is carried in view the collar bone keeps the joint under and behind the eye; the arm is solved after this.</summary>
+        private void LowerShoulder(AnimationStream stream, Quaternion look, Vector3 eye, float weight)
+        {
+            Vector3 collar = _collarHandle.GetPosition(stream), joint = _shoulderHandle.GetPosition(stream);
+            Vector3 rel = Quaternion.Inverse(look) * (joint - eye), want = LR2GunWeight.ShoulderLimit;
+            rel.y = Mathf.Min(rel.y, want.y);
+            rel.z = Mathf.Min(rel.z, want.z);
+            Quaternion turn = Quaternion.FromToRotation(joint - collar, eye + look * rel - collar);
+            turn.ToAngleAxis(out float angle, out Vector3 axis);
+            if (angle < 0.05f || float.IsNaN(axis.x) || float.IsInfinity(axis.x)) return;
+            turn = Quaternion.AngleAxis(Mathf.Min(angle, LR2GunWeight.ShoulderTurn) * weight, axis);
+            _collarHandle.SetRotation(stream, turn * _collarHandle.GetRotation(stream));
+        }
+
+        /// <summary>B354: the last thing done to the gun. Kept in the space of the weapon bone, because the body springs still move the bone
+        /// after this layer, and the line of the round has to be read without the weight (LR2Firearm.WithoutWeight).</summary>
+        private void Weigh(AnimationStream stream)
+        {
+            var link = _link;
+            link.weightRotLocal = Quaternion.identity;
+            link.weightPosLocal = Vector3.zero;
+            if (!link.kickOn || (link.weightMove == Vector3.zero && link.weightTurn == Vector3.zero && link.weightCarry <= 0f)) return;
+            Vector3 wp = _weaponHandle.GetPosition(stream);
+            Quaternion wr = _weaponHandle.GetRotation(stream), cr = link.weightLook;
+            Vector3 bore = link.hasPivot ? wr * link.axisLocal : cr * Vector3.forward;
+            Vector3 pivot = wp - bore * ButtBehindGrip;
+            Quaternion turn = cr * Quaternion.Euler(-link.weightTurn.x, link.weightTurn.y, link.weightTurn.z) * Quaternion.Inverse(cr);
+            Vector3 to = pivot + turn * (wp - pivot);
+            if (link.weightCarry > 0f)
+            {
+                Vector3 cp = _aimHandle.GetPosition(stream), rel = Quaternion.Inverse(cr) * (to - cp);
+                Vector3 swing = Vector3.ClampMagnitude(rel - LR2GunWeight.ClipPlace, 0.15f) * LR2GunWeight.CarrySwing;
+                to = cp + cr * Vector3.Lerp(rel, LR2GunWeight.CarryPlace + swing, link.weightCarry);
+                if (_shoulderBound) LowerShoulder(stream, cr, cp, link.weightCarry);
+            }
+            to += cr * link.weightMove;
+            _weaponHandle.SetPosition(stream, to);
+            _weaponHandle.SetRotation(stream, turn * wr);
+            Quaternion inv = Quaternion.Inverse(wr);
+            link.weightRotLocal = inv * turn * wr;
+            link.weightPosLocal = inv * (to - wp);
+            link.calmPose = new Pose(wp, wr);
+            link.heavyPose = new Pose(to, turn * wr);
         }
 
         /// <summary>
@@ -428,6 +492,15 @@ namespace LR2.Weapons
             {
                 _leftHandHandle = jobData.animator.BindStreamTransform(leftIk);
                 _leftBound = true;
+            }
+            _shoulderBound = false;
+            var collar = LR2.Characters.LR2Bones.Get(jobData.animator, HumanBodyBones.LeftShoulder);
+            var joint = LR2.Characters.LR2Bones.Get(jobData.animator, HumanBodyBones.LeftUpperArm);
+            if (collar != null && joint != null)
+            {
+                _collarHandle = jobData.animator.BindStreamTransform(collar);
+                _shoulderHandle = jobData.animator.BindStreamTransform(joint);
+                _shoulderBound = true;
             }
             _bound = true;
         }

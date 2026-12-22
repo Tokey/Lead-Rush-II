@@ -11,9 +11,12 @@ namespace LR2.Net
         public const byte Welcome = 1, LobbyState = 2, LobbyRequest = 3, LoadMatch = 4, Loaded = 5, Spawn = 6, Hit = 7, Respawn = 8,
                           MatchState = 9, Score = 10, Award = 11, ReturnToLobby = 12, Chat = 13, Blast = 14, Despawn = 15,
                           LobbyEdit = 16, Notice = 17, Rating = 18, Study = 19, Feed = 20, LobbyAction = 21, Order = 22;
+        // Ping and Pong go both ways: a client times the server for its clock, and the server times each client for the rules
         public const byte Commands = 32, Snapshot = 33, Ping = 34, Pong = 35, Status = 36;
 
-        public const int Protocol = 2;
+        /// <summary>3: the server measures the pings itself, commands carry the state of the gun, a hit names its shot.
+        /// 4: the lobby names the log of the match, and the state of the match says when play began.</summary>
+        public const int Protocol = 4;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";
@@ -43,7 +46,9 @@ namespace LR2.Net
         /// <summary>The Turing test: 0 a player, 1 the playtester, 2 the proctor (see NetRoles).</summary>
         public byte role;
         public NetCondition condition = new NetCondition();
+        /// <summary>The round trip as the server measured it, in ms.</summary>
         public int pingMs;
+        /// <summary>As the player's own PC counted it: shown, never used by a rule.</summary>
         public float lossPercent;
 
         /// <summary>Host only: the transport's number for this player's connection, or -1.</summary>
@@ -77,6 +82,10 @@ namespace LR2.Net
     public sealed class NetLobby
     {
         public string serverName = "Lead Rush II";
+        /// <summary>The name of the logs of all matches until this server closes, the same on every PC (NetLog), and the number of the
+        /// match in it, from 1. The server sets both.</summary>
+        public string logSession = "";
+        public int matchNo;
         public int mapIndex;
         /// <summary>0 duel, 1 free-for-all, 2 team deathmatch (the values of GameModeType).</summary>
         public byte mode = 2;
@@ -130,7 +139,7 @@ namespace LR2.Net
 
         public void Write(NetWriter w, bool scrubSecrets = false)
         {
-            w.I32(version); w.String(serverName); w.Byte((byte)mapIndex); w.Byte(mode); w.U16((ushort)scoreLimit);
+            w.I32(version); w.String(serverName); w.String(logSession); w.U16((ushort)matchNo); w.Byte((byte)mapIndex); w.Byte(mode); w.U16((ushort)scoreLimit);
             w.F32(timeLimitSeconds); w.F32(respawnDelay); w.F32(countdownSeconds); w.Byte((byte)maxHumans);
             w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0)));
             w.Byte((byte)round); w.Byte((byte)rounds);
@@ -147,7 +156,7 @@ namespace LR2.Net
 
         public void Read(ref NetReader r)
         {
-            version = r.I32(); serverName = r.String(); mapIndex = r.Byte(); mode = r.Byte(); scoreLimit = r.U16();
+            version = r.I32(); serverName = r.String(); logSession = r.String(); matchNo = r.U16(); mapIndex = r.Byte(); mode = r.Byte(); scoreLimit = r.U16();
             timeLimitSeconds = r.F32(); respawnDelay = r.F32(); countdownSeconds = r.F32(); maxHumans = r.Byte();
             byte f = r.Byte();
             inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0 && LR2.Core.LR2Edition.Research; // the public build has no Turing test

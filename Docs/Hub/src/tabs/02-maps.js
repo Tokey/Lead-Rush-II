@@ -274,7 +274,89 @@
     show();
   });
 
-  /* ---------- M7: sound delay and occlusion ---------- */
+  /* ---------- M7: a brick wall that breaks (toy) ---------- */
+  LR.ride('maps-breach', function (ctx) {
+    var C = 0.04, NX = 96, NY = 60, SPAN = 0.9, solid = new Uint8Array(NX * NY), mode = 1, shots = 0, fallen = 0, falling = [], dust = [], rnd = LR.rng(7), dirty = true, pic = null, sc = 1, ox = 0, oy = 0;
+    /* half bricks: 3 cells wide, 2 high, every second course set over by half of one */
+    function facet(i, j) { var b = Math.floor(j / 2), sh = b & 1 ? 3 : 0; return b * 1000 + Math.floor((i + sh) / 3); }
+    function centre(id) { var b = Math.floor(id / 1000), a = id % 1000; return { x: (a * 3 + 1.5 - (b & 1 ? 3 : 0)) * C, y: (b * 2 + 1) * C }; }
+    function shade(id) { var v = Math.sin(id * 12.9898) * 43758.5453; return v - Math.floor(v); }
+    function dig(px, py, r) {
+      var n = 0, seen = {};
+      for (var j = 0; j < NY; j++) for (var i = 0; i < NX; i++) {
+        if (!solid[j * NX + i]) continue;
+        var x = (i + 0.5) * C, y = (j + 0.5) * C;
+        if (mode) { var id = facet(i, j); if (!(id in seen)) { var c = centre(id); seen[id] = Math.hypot(c.x - px, c.y - py) < r * (0.8 + 0.4 * shade(id + 3)); } if (!seen[id]) continue; }
+        else if (Math.hypot(x - px, y - py) > r) continue;
+        solid[j * NX + i] = 0; n++;
+      }
+      for (var k = 0; k < 6 + r * 30; k++) dust.push({ x: px + (rnd() - 0.5) * r * 2, y: py + (rnd() - 0.5) * r * 2, r: 0.04 + rnd() * r * 0.5, t: 0, l: 0.8 + rnd() * 1.4 });
+      return n;
+    }
+    function carry() {
+      /* cheapest way through solid cells to the foot: up costs nothing, sideways and down cost their length */
+      var D = new Float32Array(NX * NY).fill(99), q = [], i, h0 = 0;
+      for (i = 0; i < NX; i++) if (solid[i]) { D[i] = 0; q.push(i); }
+      while (h0 < q.length) {
+        var c = q[h0++], x = c % NX, y = (c - x) / NX;
+        [[1, 0, C], [-1, 0, C], [0, 1, 0], [0, -1, C]].forEach(function (s) {
+          var a = x + s[0], b = y + s[1], n = b * NX + a; if (a < 0 || b < 0 || a >= NX || b >= NY || !solid[n]) return;
+          var d = D[c] + s[2]; if (d < D[n] - 1e-5) { D[n] = d; q.push(n); }
+        });
+      }
+      var out = []; for (i = 0; i < NX * NY; i++) if (solid[i] && D[i] > SPAN) out.push(i);
+      if (mode && out.length) { var ids = {}; out.forEach(function (c) { ids[facet(c % NX, Math.floor(c / NX))] = 1; }); out = []; for (i = 0; i < NX * NY; i++) if (solid[i] && ids[facet(i % NX, Math.floor(i / NX))]) out.push(i); }
+      if (out.length < 4) return;
+      var mx = 0, my = 0; out.forEach(function (c) { solid[c] = 0; mx += c % NX; my += Math.floor(c / NX); }); mx = (mx / out.length + 0.5) * C; my = (my / out.length + 0.5) * C;
+      fallen += out.length * C * C; falling.push({ cells: out, mx: mx, my: my, y: 0, v: 0, a: 0, w: (rnd() - 0.5) * 0.5, t: 0 });
+      out.forEach(function (c) { var x = c % NX, y = Math.floor(c / NX); if (rnd() < 0.1) dust.push({ x: x * C, y: y * C, r: 0.05 + rnd() * 0.1, t: 0, l: 1 + rnd() * 1.6 }); });
+    }
+    function hole(i, j) { return i >= 0 && j >= 0 && i < NX && j < NY && !solid[j * NX + i]; }
+    function cell(g, i, j, x, y, w, edge) { g.fillStyle = edge ? 'hsl(16,30%,' + (27 + 8 * shade(i * 7 + j * 131)) + '%)' : 'hsl(14,38%,' + (40 + 12 * shade(facet(i, j))) + '%)'; g.fillRect(x, y, w, w); }
+    var V = ctx.canvas({ ratio: 0.66, min: 230, max: 420, drag: false, label: 'A brick wall that can be shot' }, function (g, W, H) {
+      sc = Math.min((W - 16) / (NX * C), (H - 34) / (NY * C)); ox = (W - NX * C * sc) / 2; oy = H - 22;
+      var w = C * sc, i, j;
+      if (dirty || !pic || pic.W !== W || pic.H !== H) {
+        var d = Math.min(2, window.devicePixelRatio || 1); if (!pic) pic = document.createElement('canvas');
+        pic.width = W * d; pic.height = H * d; pic.W = W; pic.H = H; var p = pic.getContext('2d'); p.setTransform(d, 0, 0, d, 0, 0);
+        for (j = 0; j < NY; j++) for (i = 0; i < NX; i++) if (solid[j * NX + i]) {
+          var e = mode && (hole(i - 1, j) || hole(i + 1, j) || hole(i, j - 1) || hole(i, j + 1) || (shade(i + j * 97) < 0.35 && (hole(i - 2, j) || hole(i + 2, j) || hole(i, j + 2) || hole(i, j - 2))));
+          cell(p, i, j, ox + i * w, oy - (j + 1) * w, w + 0.4, e);
+          p.fillStyle = 'rgba(205,196,182,0.75)';
+          if (!e && j % 2 === 0) p.fillRect(ox + i * w, oy - j * w - Math.max(1, w * 0.16), w + 0.4, Math.max(1, w * 0.16));
+          if (!e && (i + (Math.floor(j / 2) & 1 ? 3 : 0)) % 6 === 0) p.fillRect(ox + i * w, oy - (j + 1) * w, Math.max(1, w * 0.16), w + 0.4);
+        }
+        dirty = false;
+      }
+      g.drawImage(pic, 0, 0, W, H);
+      falling.forEach(function (f) {
+        g.save(); g.globalAlpha = LR.clamp(2.2 - f.t, 0, 1); g.translate(ox + f.mx * sc, oy - (f.my + f.y) * sc); g.rotate(f.a);
+        f.cells.forEach(function (c) { var a = c % NX, b = Math.floor(c / NX); cell(g, a, b, (a * C - f.mx) * sc, -((b + 1) * C - f.my) * sc, w + 0.4, false); });
+        g.restore();
+      });
+      g.strokeStyle = LR.c('axis'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, oy); g.lineTo(W, oy); g.stroke();
+      dust.forEach(function (p) { var q = p.t / p.l; g.fillStyle = 'rgba(176,160,142,' + 0.34 * (1 - q) + ')'; g.beginPath(); g.arc(ox + p.x * sc, oy - p.y * sc, p.r * sc * (1 + q * 2.4), 0, 6.283); g.fill(); });
+    });
+    var ro = ctx.readouts([{ k: 'n', label: 'Shots and grenades' }, { k: 'o', label: 'Wall that is gone', hot: true }, { k: 'f', label: 'Fell as one part' }]);
+    function show() { var n = 0; for (var i = 0; i < solid.length; i++) n += solid[i]; ro.set('n', String(shots)); ro.set('o', F((NX * NY - n) * C * C) + ' m\u00b2'); ro.set('f', F(fallen) + ' m\u00b2'); dirty = true; V.redraw(); }
+    var L = ctx.loop(function (dt) {
+      if (!falling.length && !dust.length) return;
+      falling.forEach(function (f) { f.t += dt; f.v -= 9.8 * dt; f.y += f.v * dt; f.a += f.w * dt; if (f.y < -f.my + 0.15) { f.y = -f.my + 0.15; f.v = 0; f.w = 0; if (!f.hit) { f.hit = true; for (var k = 0; k < 26; k++) dust.push({ x: f.mx + (rnd() - 0.5) * 1.8, y: rnd() * 0.15, r: 0.1 + rnd() * 0.12, t: 0, l: 1.2 + rnd() * 1.8 }); } } });
+      falling = falling.filter(function (f) { return f.t < 2.2; });
+      dust.forEach(function (p) { p.t += dt; p.y = Math.max(0, p.y - 0.12 * dt); }); dust = dust.filter(function (p) { return p.t < p.l; });
+      V.redraw();
+    });
+    function hit(x, y, r) { shots++; if (dig(x, y, r)) carry(); show(); }
+    function reset() { solid.fill(1); shots = 0; fallen = 0; falling = []; dust = []; show(); }
+    V.pointer({ down: function (p) { L.play(); hit((p.x - ox) / sc, (oy - p.y) / sc, 0.11); } });
+    ctx.seg({ label: 'Edge', options: [[1, 'Along the bricks'], [0, 'Squares, as before']], value: 1, on: function (v) { mode = v; reset(); } });
+    ctx.button('Fire 10 rounds', function () { L.play(); var x = 0.7 + rnd() * 2.4, y = 0.6 + rnd() * 1.2; for (var k = 0; k < 10; k++) hit(x + (rnd() - 0.5) * 0.5, y + (rnd() - 0.5) * 0.35, 0.1); }, 'go');
+    ctx.button('Throw a grenade', function () { L.play(); hit(0.6 + rnd() * 2.6, 0.2 + rnd() * 0.5, 0.62); });
+    ctx.button('New wall', reset);
+    reset();
+  });
+
+  /* ---------- M8: sound delay and occlusion ---------- */
   LR.ride('maps-sound', function (ctx) {
     var s = { d: 70, occ: 0, src: 70, t: -1, ac: null };
     var CUT = [null, 3200, 1100], OCC = ['Open air', 'Partly blocked', 'Behind a wall'];

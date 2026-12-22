@@ -1,5 +1,5 @@
-"""Tests of the telemetry loader, the key-based presses, the new-recording pickup and the validator, on small made-up
-matches written to a temp folder. No game data is read or written.
+"""Tests of the telemetry loader, the trigger presses, the new-recording pickup, the validator, the pose reader and the
+flags of the bench script, on small made-up matches written to a temp folder. No game data is read or written.
 
     py -3 -m unittest discover -s Tools/tests
 """
@@ -16,6 +16,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -26,9 +27,11 @@ sys.path.insert(0, str(TOOLS))
 import telemetry_schema as TS                 # noqa: E402
 import validate_telemetry_schema as VAL       # noqa: E402
 from hli3 import data as D                    # noqa: E402
+from hli3 import features as F                # noqa: E402
 from hli3 import presses as PR                # noqa: E402
 
-RECORDER = TOOLS.parent / "Assets" / "LR2" / "Runtime" / "World" / "ExperimentTelemetryRecorder.Save.cs"
+RUNTIME = TOOLS.parent / "Assets" / "LR2" / "Runtime"
+RECORDER = RUNTIME / "World" / "ExperimentTelemetryRecorder.Save.cs"
 TAG = "0_P_abcd_m01"
 DT, FRAME0, FRAMES = 0.01, 100, 200
 HUMAN, BOT = 1, 2
@@ -326,30 +329,51 @@ class Loader(TempCase):
 
 
 class Presses(TempCase):
-    def test_keys_give_the_exact_hold_and_the_frames_stay_for_comparison(self):
+    def tables(self):
         md = make_match(self.root)
         m = TS.load_match(md)
-        t = m["ticks"][m["ticks"]["participant_id"].astype(int) == HUMAN]
-        shots = m["events"][m["events"]["event_type"] == "SHOT"]
-        keyed = PR.press_table(t, shots, TS.load_keys(md))
-        self.assertEqual(keyed.attrs["source"], "keys")
+        ticks = m["ticks"][m["ticks"]["participant_id"].astype(int) == HUMAN]
+        return ticks, m["events"][m["events"]["event_type"] == "SHOT"], TS.load_keys(md)
+
+    def test_keys_give_the_exact_hold_and_the_ticks_whole_samples(self):
+        t, shots, keys = self.tables()
+        keyed = PR.press_table_keys(t, shots, keys)
         np.testing.assert_allclose(keyed["hold"], [0.035, 0.34], atol=1e-6)
         self.assertEqual(keyed["shots"].tolist(), [1, 4])
         self.assertAlmostEqual(keyed["gap"].iloc[1], 1.00 - 0.535, places=6)
         self.assertEqual(keyed["ads"].tolist(), [False, True])
-        framed = PR.press_table(t, shots)
-        self.assertEqual(framed.attrs["source"], "frames")
+        framed = PR.press_table_frames(t, shots)
         self.assertEqual(framed["shots"].tolist(), [1, 4])
-        self.assertAlmostEqual(framed["hold"].iloc[0], 0.03, places=6)
+        np.testing.assert_allclose(framed["hold"], [0.03, 0.40], atol=1e-6)
+        self.assertIsNone(PR.press_table_keys(t, shots, keys[keys["action"] != "Fire"]))
 
     def test_a_pause_inside_a_press_is_not_held_time(self):
-        md = make_match(self.root)
-        m = TS.load_match(md)
-        t = m["ticks"][m["ticks"]["participant_id"].astype(int) == HUMAN]
-        shots = m["events"][m["events"]["event_type"] == "SHOT"]
-        keys = TS.load_keys(md)
+        t, shots, keys = self.tables()
         keys.loc[keys.index[-1], "real_time_s"] = 31.34        # 30 s of pause before the release
-        self.assertAlmostEqual(PR.press_table(t, shots, keys)["hold"].iloc[1], 0.34, places=6)
+        self.assertAlmostEqual(PR.press_table_keys(t, shots, keys)["hold"].iloc[1], 0.34, places=6)
+
+    def test_the_features_take_everybodys_presses_from_the_ticks(self):
+        """The Fire key is finer than a frame: a person measured by it could be told from a bot by the clock alone."""
+        md = make_match(self.root)
+        edit_rows(md, "Ticks", lambda rows: [r | {"is_firing": 1} if int(r["participant_id"]) == BOT and int(r["frame"]) in
+                                             (200, 201) else r for r in rows])
+        edit_rows(md, "Events", lambda rows: rows + [event(TS.headers("Events", 7), 201, "SHOT", BOT, HUMAN, "MK18", "", 0, 10)])
+        got = {}
+
+        def take(*args, pr=None, pr_keys=None):
+            got[args[6]] = (pr, pr_keys)
+            return {}
+        meta = json.loads((md / f"Meta_{TAG}.json").read_text(encoding="utf-8"))
+        m = D.Match("made_up", "human_session", 1, md, meta=meta, meta_file=md / f"Meta_{TAG}.json", schema=7)
+        with mock.patch.object(D, "CACHE", self.root / "cache"), mock.patch.object(F, "segment_features", take), \
+                mock.patch.object(F, "HZ", 0.01):              # so that two seconds are long enough to judge
+            F.extract_match(m)
+        person, keyed = got[HUMAN]
+        np.testing.assert_allclose(person["hold"], [0.03, 0.40], atol=1e-6)
+        np.testing.assert_allclose(keyed["hold"], [0.035, 0.34], atol=1e-6)
+        bot, none = got[BOT]
+        np.testing.assert_allclose(bot["hold"], [0.02], atol=1e-6)
+        self.assertIsNone(none)
 
 
 class NewRecordings(TempCase):
@@ -407,6 +431,40 @@ class Validator(TempCase):
         code, said = validate(md.parent)
         self.assertEqual(code, 0, said)
         self.assertEqual((len(TS.load_keys(md)), len(TS.load_mouse(md))), (0, 0))
+
+    def test_a_match_with_a_pause_passes(self):
+        """In a pause the frames and the Input file go on, the clock and the other files stand still."""
+        md = make_match(self.root)
+        last, frames = 160, 40                                 # the last frame played before the pause, and its length
+
+        def later(rows):
+            for r in rows:
+                if int(r["frame"]) > last:
+                    r.update(frame=int(r["frame"]) + frames, real_time_s=round(float(r["real_time_s"]) + frames * DT, 5))
+
+        def with_pause(rows):
+            later(rows)
+            row = next(r for r in rows if int(r["frame"]) == last)
+            still = [row | {"frame": last + k, "real_time_s": round(when(last) + k * DT, 5), "time_scale": 0, "mouse_dx_counts": 0,
+                            "mouse_dy_counts": 0} for k in range(1, frames + 1)]
+            return sorted(rows + still, key=lambda r: int(r["frame"]))
+
+        def with_events(rows):
+            later(rows)
+            h = TS.headers("Events", 7)
+            marks = [event(h, last, "PAUSE") | {"frame": last + 1},
+                     event(h, last + 1, "RESUME", damage=frames * DT) | {"frame": last + frames + 1}]
+            return sorted(rows + marks, key=lambda r: int(r["frame"]))
+        for kind in ("Ticks", "Keys", "Mouse"):
+            edit_rows(md, kind, later)
+        edit_rows(md, "Input", with_pause)
+        edit_rows(md, "Events", with_events)
+        meta = json.loads((md / f"Meta_{TAG}.json").read_text(encoding="utf-8"))
+        edit_meta(md, files={**meta["files"], "Input": FRAMES + frames, "Events": meta["files"]["Events"] + 2},
+                  counts={**meta["counts"], "events": meta["counts"]["events"] + 2}, pauseCount=1, pausedSeconds=frames * DT)
+        code, said = validate(md.parent)
+        self.assertEqual(code, 0, said)
+        self.assertIn(f"input {FRAMES + frames} (tick frames missing 0)", said)
 
     def fails(self, expect: str, damage) -> None:
         md = make_match(self.root)
@@ -485,6 +543,63 @@ class Validator(TempCase):
 
     def test_leftover_part_file(self):
         self.fails("never finished", lambda md: (md / f"Input_{TAG}.csv.part").write_bytes(b"x"))
+
+
+class PoseReader(TempCase):
+    """lr2p_read.py --ticks: two runs of one bench write the same file names, so the name alone proves nothing."""
+
+    def read(self, md: Path) -> tuple[int, str, dict]:
+        said, report = io.StringIO(), self.root / "report.json"
+        args = ["lr2p_read.py", str(md / f"Pose_{TAG}.lr2p"), "--ticks", str(md / f"Ticks_{TAG}.csv"), "--json", str(report)]
+        code = 0
+        with mock.patch.object(sys, "argv", args), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            try:
+                VAL.lr2p_read.main()
+            except SystemExit as stop:
+                code = stop.code
+        return code, said.getvalue(), json.loads(report.read_text(encoding="utf-8"))
+
+    def test_the_ticks_of_the_same_match_pass(self):
+        code, said, report = self.read(make_match(self.root))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(report["ticks_root_pos_err_m"]["p95"], 0)
+        self.assertNotIn("ticks_problem", report)
+
+    def test_the_ticks_of_another_match_fail(self):
+        md = make_match(self.root)
+        edit_rows(md, "Ticks", lambda rows: [r | {"pos_x": "0.2"} for r in rows])
+        code, said, report = self.read(md)
+        self.assertEqual(code, 1, said)
+        self.assertIn("another match", report["ticks_problem"])
+
+    def test_ticks_without_a_common_time_fail(self):
+        md = make_match(self.root)
+        write_pose(md / f"Pose_{TAG}.lr2p", f"Ticks_{TAG}.csv", 100.0)
+        code, said, report = self.read(md)
+        self.assertEqual(code, 1, said)
+        self.assertIn("no pose has a tick at its time", report["ticks_problem"])
+
+    def test_a_table_without_positions_fails(self):
+        md = make_match(self.root)
+        (md / f"Ticks_{TAG}.csv").write_bytes((md / f"Events_{TAG}.csv").read_bytes())
+        code, said, report = self.read(md)
+        self.assertEqual(code, 1, said)
+        self.assertIn("not recognised", report["ticks_problem"])
+
+
+class BenchScript(unittest.TestCase):
+    def test_the_game_knows_every_gunplay_flag_of_the_bench(self):
+        """A flag with a slip of the pen is no error in the game: the bench would silently play by other rules than a person."""
+        script = (TOOLS / "run_hli3_iteration.ps1").read_text(encoding="utf-8")
+        start = script.index("$gunplayFlags = if")
+        flags = set(re.findall(r"-lr2\w+", script[start:script.index("\n}", start)]))
+        self.assertLessEqual({"-lr2LiveSenses", "-lr2CoverWear", "-lr2Breach"}, flags)
+        code = "".join(p.read_text(encoding="utf-8", errors="replace") for p in RUNTIME.rglob("*.cs"))
+        self.assertEqual([f for f in sorted(flags) if f'"{f}"' not in code], [])
+        # what the script refuses an older copy of the player by: the name under which Meta gives the switch
+        asked = re.findall(r"gunplayFlags\.switches\.'([\w.]+)'", script)
+        self.assertEqual(asked, ["BotPerception.LiveSenses"])
+        self.assertIn(f'"{asked[0]}"', code)
 
 
 if __name__ == "__main__":

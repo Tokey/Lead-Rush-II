@@ -20,13 +20,13 @@ namespace LR2.World
     /// and locks SpectatorCamera onto the recorded focal human actor.
     /// </summary>
     [DefaultExecutionOrder(560)]
-    public class TelemetryMatchReplayer : MonoBehaviour
+    public partial class TelemetryMatchReplayer : MonoBehaviour
     {
         public static TelemetryMatchReplayer Instance { get; private set; }
         public static bool IsPlaying => Instance != null && Instance._active;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Instance = null; }
+        private static void ResetStatics() { Instance = null; s_shown.Clear(); }
 
         private struct TickFrame
         {
@@ -51,6 +51,7 @@ namespace LR2.World
             public bool sliding;   // 12-11: slide, lean and weapon slot are replayed too
             public float lean;
             public int slot;       // 0 primary, 1 sidearm, 2 knife / melee
+            public bool suppressed;
         }
 
         private struct ReplayEvent
@@ -90,6 +91,9 @@ namespace LR2.World
             public bool prevSliding;
             public float nextStanceToggleAt;
             public float nextSlotSwitchAt;
+            public float killedAt = -1f;   // time of his last KILL row that was played
+            public LR2Firearm muzzleGun;   // the gun whose muzzle was set last, and to what
+            public bool muzzle;
         }
 
         private class ReplayInputSource : ISoldierInputSource
@@ -141,10 +145,13 @@ namespace LR2.World
         private float _clipStartT;
         private float _clipElapsed;
         private float _clipDuration;
-        private float _logEndT;
+        private float _logStartT, _logEndT;
         private bool _active;
+        private bool _jumped = true;   // the clip starts, or the clock was set: whoever is dead now died earlier
         private int _spawnFrame;
         private bool _viewerTargetSet;
+        private bool _logsMuzzle;      // the Ticks say whether a suppressor is on
+        private PoseReplayDriver _poses;
 
         public float ClipElapsed => _clipElapsed;
         public float ClipDuration => _clipDuration;
@@ -176,6 +183,7 @@ namespace LR2.World
 
         private void OnDestroy()
         {
+            _world?.End();
             if (Instance == this) Instance = null;
             _active = false;
         }
@@ -192,16 +200,24 @@ namespace LR2.World
             }
 
             LoadSummary(spec);
+            _world = new ReplayWorld(this, spec);
+            LoadEvents(spec);
+            // a match shorter than the clip: the clip ends with it, instead of showing soldiers that stand still
+            if (!spec.fullMatchViewer && _logEndT > _logStartT + 5f) _clipDuration = Mathf.Min(_clipDuration, _logEndT - _logStartT);
             FindClipWindow(spec);
             if (spec.fixedClipStartT >= 0f) _clipStartT = spec.fixedClipStartT;   // a loop replays the same window
             if (spec.fullMatchViewer) _clipDuration = Mathf.Max(spec.durationSeconds, _logEndT - _clipStartT + 0.5f);
-            LoadTicksWindow(spec);
-            LoadEventsWindow(spec);
+            float clipEnd = CutFrom(_clipStartT);
+            if (!spec.fullMatchViewer) EndWithTheMatch(ref clipEnd);
+            NoteShown(spec, clipEnd);
+            LoadTicksWindow(spec, clipEnd);
+            _world.Window(_clipStartT, clipEnd + 1f, _logEndT);
             SpawnReplayActors();
 
             _eventCursor = 0;
             while (_eventCursor < _events.Count && _events[_eventCursor].t < _clipStartT)
                 _eventCursor++;
+            FindThrows(_clipStartT);
 
             _clipElapsed = 0f;
             _active = _actorList.Count > 0;
@@ -249,224 +265,10 @@ namespace LR2.World
             }
         }
 
-        private void FindClipWindow(TuringTrialSpec spec)
-        {
-            float minT = 0f, maxT = spec.durationSeconds;
-            var focalActionTimes = new List<float>();
-            var subjEvents = new List<SubjEvent>();   // 12-11 moments: combat events by or on the watched subjects
-
-            if (!string.IsNullOrEmpty(spec.eventsCsvPath) && File.Exists(spec.eventsCsvPath))
-            {
-                using (var sr = new StreamReader(spec.eventsCsvPath))
-                {
-                    string hdrLine = sr.ReadLine();
-                    if (!string.IsNullOrEmpty(hdrLine))
-                    {
-                        var hdr = hdrLine.Split(',');
-                        int iTime = Array.IndexOf(hdr, "match_time");
-                        int iType = Array.IndexOf(hdr, "event_type");
-                        int iActor = Array.IndexOf(hdr, "actor_id");
-                        int iTarget = Array.IndexOf(hdr, "target_id");
-                        float firstT = -1f, lastT = 0f;
-                        while (!sr.EndOfStream)
-                        {
-                            string line = sr.ReadLine();
-                            if (string.IsNullOrEmpty(line)) continue;
-                            var cols = line.Split(',');
-                            if (cols.Length <= Mathf.Max(iTime, iActor)) continue;
-                            if (!TryFloat(cols[iTime], out float t)) continue;
-                            if (firstT < 0f) firstT = t;
-                            if (t > lastT) lastT = t;
-                            if (iActor >= 0 && int.TryParse(cols[iActor], out int aid) && iType >= 0
-                                && (aid == FocalActorId || aid == spec.pairLeftActorId || aid == spec.pairRightActorId))
-                            {
-                                string et = cols[iType].Trim();
-                                if (et == "SHOT" || et == "HIT" || et == "KILL" || et == "GRENADE_THROW")
-                                    focalActionTimes.Add(t);
-                            }
-                            if (iType >= 0 && iActor >= 0 && cols.Length > iType)
-                            {
-                                string et = cols[iType].Trim();
-                                int k = et == "SHOT" ? 0 : et == "HIT" ? 1 : et == "KILL" ? 2 : et == "GRENADE_THROW" ? 3 : -1;
-                                if (k >= 0)
-                                {
-                                    int.TryParse(cols[iActor], out int ea);
-                                    int etg = -1;
-                                    if (iTarget >= 0 && iTarget < cols.Length) int.TryParse(cols[iTarget], out etg);
-                                    if (IsSubject(spec, ea) || ((k == 1 || k == 2) && IsSubject(spec, etg)))
-                                        subjEvents.Add(new SubjEvent { t = t, kind = k, actor = ea, target = etg });
-                                }
-                            }
-                        }
-                        if (firstT >= 0f) minT = firstT;
-                        if (lastT > minT + 5f) maxT = Mathf.Max(maxT, lastT);
-                        _logEndT = lastT;
-                    }
-                }
-            }
-
-            float availMaxStart = Mathf.Max(minT, maxT - _clipDuration);
-            if (availMaxStart <= minT + 0.5f || spec.clipStartMode == TuringClipStartMode.Beginning)
-            {
-                _clipStartT = minT;
-                return;
-            }
-
-            if (spec.clipStartMode == TuringClipStartMode.Random)
-            {
-                _clipStartT = UnityEngine.Random.Range(minT, availMaxStart);
-                return;
-            }
-
-            // 12-11 moments: a chosen kind of window (gunfight / intense / calm), scored for the watched subject(s)
-            if (spec.moment != TuringMoment.Busiest && PickMomentWindow(spec, subjEvents, minT, availMaxStart)) return;
-            ChosenMoment = TuringMoment.Busiest;
-
-            // AutoAction: find window starting inside [minT, availMaxStart] maximizing combat events over the clip duration.
-            if (focalActionTimes.Count == 0)
-            {
-                _clipStartT = minT;
-                return;
-            }
-            float bestStart = minT;
-            int bestCount = -1;
-            int right = 0;
-            var starts = new List<(float s, int n)>();
-            for (int left = 0; left < focalActionTimes.Count; left++)
-            {
-                float s = Mathf.Clamp(focalActionTimes[left] - 1.5f, minT, availMaxStart);
-                while (right < focalActionTimes.Count && focalActionTimes[right] <= s + _clipDuration)
-                    right++;
-                int cnt = right - left;
-                starts.Add((s, cnt));
-                if (cnt > bestCount)
-                {
-                    bestCount = cnt;
-                    bestStart = s;
-                }
-            }
-            _clipStartT = bestStart;
-            if (spec.sideBySide && starts.Count > 1)
-            {
-                // a side-by-side pair takes a random busy window (at least 60 % of the busiest), so repeated pairs from one
-                // match do not all show the same fight
-                var good = starts.FindAll(w => w.n >= Mathf.CeilToInt(bestCount * 0.6f));
-                if (good.Count > 0) _clipStartT = good[UnityEngine.Random.Range(0, good.Count)].s;
-            }
-        }
-
-        private struct SubjEvent { public float t; public int kind, actor, target; }   // kind: 0 shot, 1 hit, 2 kill, 3 grenade
-
-        /// <summary>The kind of moment the clip shows, and whether a window of that kind was found (false: the closest one).</summary>
-        public TuringMoment ChosenMoment { get; private set; } = TuringMoment.Busiest;
-        public bool MomentFits { get; private set; } = true;
-
-        private bool IsSubject(TuringTrialSpec spec, int id) =>
-            id > 0 && (spec.sideBySide ? id == spec.pairLeftActorId || id == spec.pairRightActorId : id == FocalActorId);
-
-        /// <summary>
-        /// 12-11 (user: "pick meaningful moments, and moments that are similar for both bot and the player: gunfight, intense
-        /// moments, slow moments"). Every 0.5 s start is scored per subject from the logged events: GUNFIGHT = a fight that
-        /// starts a few seconds in (own shots plus hits given or taken); INTENSE = the most combat (hits, kills, damage taken,
-        /// deaths, grenades); CALM = no shots, no damage, no death, alive throughout. Side by side, a window must fit both
-        /// soldiers (the lower of the two scores) when bothSameMoment, else either. A random window among the good ones keeps
-        /// repeated clips from one match apart. Returns false (old choice) if no window scores at all.
-        /// </summary>
-        private bool PickMomentWindow(TuringTrialSpec spec, List<SubjEvent> ev, float minT, float maxStart)
-        {
-            ChosenMoment = spec.moment;
-            MomentFits = true;
-            var subs = new List<int>();
-            if (spec.sideBySide) { if (spec.pairLeftActorId > 0) subs.Add(spec.pairLeftActorId); if (spec.pairRightActorId > 0) subs.Add(spec.pairRightActorId); }
-            else if (FocalActorId > 0) subs.Add(FocalActorId);
-            if (subs.Count == 0) return false;
-            ev.Sort((a, b) => a.t.CompareTo(b.t));
-            float L = _clipDuration;
-            var starts = new List<float>();
-            for (float st = minT; st <= maxStart + 0.001f; st += 0.5f) starts.Add(st);
-            if (starts.Count == 0) starts.Add(minT);
-            var both = new float[starts.Count];
-            var either = new float[starts.Count];
-            for (int w = 0; w < starts.Count; w++)
-            {
-                float lo = starts[w], hi = lo + L;
-                float mn = float.MaxValue, sum = 0f;
-                foreach (int id in subs)
-                {
-                    int shots = 0, hits = 0, kills = 0, taken = 0, died = 0, nades = 0;
-                    float firstFight = -1f, lastDeathBefore = -999f;
-                    foreach (var e in ev)
-                    {
-                        if (e.kind == 2 && e.target == id && e.t <= lo && e.t > lastDeathBefore) lastDeathBefore = e.t;
-                        if (e.t < lo - (spec.moment == TuringMoment.Calm ? 2f : 0f) || e.t > hi) continue;
-                        bool inWin = e.t >= lo;
-                        if (e.actor == id)
-                        {
-                            if (e.kind == 0) shots++;   // calm also looks 2 s back: no shots just before the clip
-                            else if (e.kind == 1 && inWin) hits++;
-                            else if (e.kind == 2 && inWin) kills++;
-                            else if (e.kind == 3 && inWin) nades++;
-                            if (inWin && e.kind <= 1 && firstFight < 0f) firstFight = e.t - lo;
-                        }
-                        if (e.target == id && (e.kind == 1 || e.kind == 2))
-                        {
-                            if (e.kind == 1) taken++; else died++;
-                            if (inWin && firstFight < 0f) firstFight = e.t - lo;
-                        }
-                    }
-                    float sc;
-                    switch (spec.moment)
-                    {
-                        case TuringMoment.Gunfight:
-                            bool fight = shots >= 2 && (hits + taken) >= 1;
-                            // the fight should start 1-6 s in, so the clip shows the lead-up and the whole exchange
-                            float lead = firstFight < 0f ? 0f : firstFight < 1f ? 0.4f : firstFight <= 6f ? 1f : firstFight <= 0.45f * L ? 0.6f : 0.2f;
-                            sc = fight ? (1f + 0.15f * Mathf.Min(hits + taken + 2 * kills, 10)) * lead : 0f;
-                            break;
-                        case TuringMoment.Intense:
-                            sc = 0.15f * shots + hits + 3f * kills + 0.8f * taken + 2f * died + nades;
-                            break;
-                        default:   // calm: no shots, no damage either way, alive throughout and not just respawned
-                            bool calm = shots == 0 && hits == 0 && kills == 0 && taken == 0 && died == 0 && lo - lastDeathBefore > 4f;
-                            sc = calm ? 1f : 0f;
-                            break;
-                    }
-                    mn = Mathf.Min(mn, sc);
-                    sum += sc;
-                }
-                both[w] = mn;
-                either[w] = sum / subs.Count;
-            }
-            float[] use = spec.bothSameMoment ? both : either;
-            float best = 0f;
-            foreach (float v in use) best = Mathf.Max(best, v);
-            if (best <= 0f && spec.bothSameMoment) { use = either; foreach (float v in use) best = Mathf.Max(best, v); MomentFits = false; }
-            if (best <= 0f)
-            {
-                MomentFits = false;
-                if (spec.moment != TuringMoment.Calm) return false;
-                // no calm window at all: the one with the least combat
-                float least = float.MaxValue; int li = 0;
-                for (int w = 0; w < starts.Count; w++)
-                {
-                    int n = 0;
-                    foreach (var e in ev) if (e.t >= starts[w] && e.t <= starts[w] + L) n++;
-                    if (n < least) { least = n; li = w; }
-                }
-                _clipStartT = starts[li];
-                return true;
-            }
-            float keep = spec.moment == TuringMoment.Intense ? 0.85f : spec.moment == TuringMoment.Gunfight ? 0.6f : 1f;
-            var good = new List<int>();
-            for (int w = 0; w < use.Length; w++) if (use[w] >= keep * best) good.Add(w);
-            _clipStartT = starts[good[UnityEngine.Random.Range(0, good.Count)]];
-            return true;
-        }
-
-        private void LoadTicksWindow(TuringTrialSpec spec)
+        private void LoadTicksWindow(TuringTrialSpec spec, float clipEnd)
         {
             float winLo = _clipStartT - 0.5f;
-            float winHi = _clipStartT + _clipDuration + 1.0f;
+            float winHi = clipEnd + 1.0f;
 
             using (var sr = new StreamReader(spec.ticksCsvPath))
             {
@@ -498,6 +300,8 @@ namespace LR2.World
                 int cOpt = Array.IndexOf(h, "optic");
                 int cSlide = Array.IndexOf(h, "is_sliding");
                 int cLean = Array.IndexOf(h, "lean");
+                int cSup = Array.IndexOf(h, "is_suppressed");
+                _logsMuzzle = cSup >= 0;
 
                 while (!sr.EndOfStream)
                 {
@@ -533,7 +337,8 @@ namespace LR2.World
                         scopeIdx = cOpt >= 0 && cOpt < cols.Length ? TuringTestRunner.MapScopeIndex(cols[cOpt]) : meta.scopeIdx,
                         sliding = cSlide >= 0 && cSlide < cols.Length && cols[cSlide].Trim() == "1",
                         lean = GetF(cols, cLean),
-                        slot = cWep >= 0 && cWep < cols.Length ? WeaponSlotOf(cols[cWep]) : 0
+                        slot = cWep >= 0 && cWep < cols.Length ? WeaponSlotOf(cols[cWep]) : 0,
+                        suppressed = cSup >= 0 && cSup < cols.Length && cols[cSup].Trim() == "1"
                     };
                     if (meta.frames.Count == 0)
                     {
@@ -552,12 +357,14 @@ namespace LR2.World
             }
         }
 
-        private void LoadEventsWindow(TuringTrialSpec spec)
+        /// <summary>The event rows a replay uses, of the whole match: the choice of the clip needs them, and what happened before the
+        /// clip has left its marks on the world.</summary>
+        private void LoadEvents(TuringTrialSpec spec)
         {
             _events.Clear();
+            _logStartT = -1f;
+            _logEndT = 0f;
             if (string.IsNullOrEmpty(spec.eventsCsvPath) || !File.Exists(spec.eventsCsvPath)) return;
-            float winLo = _clipStartT - 0.5f;
-            float winHi = _clipStartT + _clipDuration + 1.0f;
 
             using (var sr = new StreamReader(spec.eventsCsvPath))
             {
@@ -586,10 +393,18 @@ namespace LR2.World
                     var cols = line.Split(',');
                     if (cols.Length <= Mathf.Max(cT, cType)) continue;
                     if (!TryFloat(cols[cT], out float t)) continue;
-                    if (t < winLo) continue;
-                    if (t > winHi) break;
-
+                    if (_logStartT < 0f) _logStartT = t;
+                    _logEndT = Mathf.Max(_logEndT, t);
+                    string raw = cols[cType].Trim(), type = UsedType(raw);
                     int aid = cAct >= 0 && int.TryParse(cols[cAct], out int a) ? a : 0;
+                    if (type == null)
+                    {
+                        if (ReplayWorld.Wants(raw))
+                            _world.Add(raw, t, aid, new Vector3(GetF(cols, cPx), GetF(cols, cPy), GetF(cols, cPz)), GetF(cols, cDist),
+                                       cWep >= 0 && cWep < cols.Length ? cols[cWep].Trim() : "", cExt >= 0 && cExt < cols.Length ? cols[cExt].Trim() : "");
+                        continue;
+                    }
+
                     int tid = cTgt >= 0 && int.TryParse(cols[cTgt], out int tg) ? tg : 0;
                     HitZone hz = HitZone.UpperTorso;
                     if (cZone >= 0 && cZone < cols.Length) Enum.TryParse<HitZone>(cols[cZone].Trim(), true, out hz);
@@ -597,7 +412,7 @@ namespace LR2.World
                     _events.Add(new ReplayEvent
                     {
                         t = t,
-                        type = cols[cType].Trim(),
+                        type = type,
                         actorId = aid,
                         targetId = tid,
                         pos = new Vector3(GetF(cols, cPx), GetF(cols, cPy), GetF(cols, cPz)),
@@ -609,8 +424,20 @@ namespace LR2.World
                         weapon = cWep >= 0 && cWep < cols.Length ? cols[cWep].Trim() : "",
                         extra = cExt >= 0 && cExt < cols.Length ? cols[cExt].Trim() : ""
                     });
+                    if (type == "GRENADE_THROW") _world.NoteThrow(_events[_events.Count - 1].extra);
+                    // rows written inside a physics step can carry a slightly earlier time than the row before
+                    for (int i = _events.Count - 1; i > 0 && _events[i].t < _events[i - 1].t; i--)
+                        (_events[i], _events[i - 1]) = (_events[i - 1], _events[i]);
                 }
             }
+        }
+
+        /// <summary>The rows a replay plays or chooses its clip by; the others (sounds, near misses, sight, marks) are left in the file.</summary>
+        private static readonly string[] UsedTypes = { "SHOT", "HIT", "KILL", "RESPAWN", "JUMP", "GRENADE_THROW" };
+        private static string UsedType(string type)
+        {
+            foreach (string u in UsedTypes) if (u == type) return u;
+            return null;
         }
 
         private void SpawnReplayActors()
@@ -671,11 +498,11 @@ namespace LR2.World
             // B212: a match recorded with the pose log replays exactly what was drawn: the driver writes every soldier's
             // recorded transforms last in the frame, over this re-simulation (kept for timing, sounds and old logs)
             string posePath = ReplayStudio.Config.usePoseLogs && !ReplayCheck.NoPoseReplay ? PoseReplayDriver.PosePathFor(_spec.ticksCsvPath) : null;
-            var poseDriver = PoseReplayDriver.Attach(this, posePath, _spec.ticksCsvPath);
-            if (poseDriver != null)
+            _poses = PoseReplayDriver.Attach(this, posePath, _spec.ticksCsvPath);
+            if (_poses != null)
                 foreach (var actor in _actorList)
-                    if (actor.soldier != null) poseDriver.Bind(actor.id, actor.soldier);
-            UsingPoseLog = poseDriver != null && poseDriver.BoundActors > 0;
+                    if (actor.soldier != null) _poses.Bind(actor.id, actor.soldier);
+            UsingPoseLog = _poses != null && _poses.BoundActors > 0;
 
             _spawnFrame = Time.frameCount;
             if (_spec.sideBySide)
@@ -723,8 +550,14 @@ namespace LR2.World
         public void SeekTo(float matchTime)
         {
             if (!_active) return;
-            float t = Mathf.Clamp(matchTime, _clipStartT, _clipStartT + _clipDuration);
-            _clipElapsed = t - _clipStartT;
+            _clipElapsed = ElapsedAt(matchTime);
+            JumpTo(MatchTime, news: false);
+        }
+
+        /// <summary>Everything as it was at this time of the log. <paramref name="news"/>: the clip itself leaves out a dead time, so
+        /// who died in it is told; after a seek or at the start of a loop it is not.</summary>
+        private void JumpTo(float t, bool news)
+        {
             foreach (var m in _actorList)
             {
                 if (m.frames.Count == 0) continue;
@@ -737,6 +570,7 @@ namespace LR2.World
                 m.cursor = lo;
                 m.prevReloading = m.frames[lo].reloading;
                 m.prevSliding = m.frames[lo].sliding;
+                m.killedAt = -1f;
             }
             int elo = 0, ehi = _events.Count;
             while (elo < ehi)
@@ -745,10 +579,40 @@ namespace LR2.World
                 if (_events[mid].t <= t) elo = mid + 1; else ehi = mid;
             }
             _eventCursor = elo;
+            FindThrows(t);
+            _jumped = !news;
             for (int i = 0; i < _actorList.Count; i++) UpdateActor(_actorList[i], t, applyTransform: true);
+            _jumped = false;
+            RecountScore(t);
+            if (_world != null && _world.Ready) WorldStep(t, jump: true);
         }
 
-        public float MatchTime => _clipStartT + _clipElapsed;
+        /// <summary>Kills and deaths of the clip up to now. Set after every jump: a clip that starts over would count its kills
+        /// again in every round.</summary>
+        private void RecountScore(float t)
+        {
+            var mm = MatchManager.Instance;
+            foreach (var m in _actorList) if (m.combatant != null) m.combatant.stats.Reset();
+            var teams = new Dictionary<TeamId, int>();
+            foreach (var m in _actorList) if (m.combatant != null && m.combatant.Team != TeamId.None) teams[m.combatant.Team] = 0;
+            for (int i = 0; i < _events.Count && _events[i].t <= t; i++)
+            {
+                var ev = _events[i];
+                if (ev.type != "KILL" || ev.t < _clipStartT) continue;
+                if (!_actors.TryGetValue(ev.targetId, out var victim) || victim.combatant == null) continue;
+                victim.combatant.stats.deaths++;
+                victim.combatant.stats.currentStreak = 0;
+                if (ev.actorId == ev.targetId || !_actors.TryGetValue(ev.actorId, out var by) || by.combatant == null) continue;
+                var st = by.combatant.stats;
+                st.kills++;
+                st.currentStreak++;
+                st.bestStreak = Mathf.Max(st.bestStreak, st.currentStreak);
+                if (by.combatant.Team != TeamId.None) teams[by.combatant.Team]++;
+            }
+            // in a flag match the captures count too, and those are not in the kills
+            if (mm != null && mm.IsTeamMode && mm.Settings != null && !mm.Settings.IsFlagMode)
+                foreach (var team in teams) mm.NetSetTeamScore(team.Key, team.Value);
+        }
 
         private static int WeaponSlotOf(string raw)
         {
@@ -772,19 +636,29 @@ namespace LR2.World
                 SpectatorCamera.Instance.SetViewTransient(vc.viewerStartView);
                 if (FocalCombatant != null) SpectatorCamera.Instance.SetTarget(FocalCombatant);
             }
+            float before = MatchTime;
             _clipElapsed = Mathf.Min(_clipElapsed + Time.deltaTime, _clipDuration);
-            float targetT = _clipStartT + _clipElapsed;
+            float targetT = MatchTime;
+            if (CrossesCut(before, targetT))
+            {
+                CutsPassed++;
+                JumpTo(targetT, news: true);
+            }
 
             for (int i = 0; i < _actorList.Count; i++)
                 UpdateActor(_actorList[i], targetT, applyTransform: true);
+            if (_jumped) { _jumped = false; RecountScore(targetT); }
 
+            bool set = _world != null && !_world.Ready && Time.frameCount >= _spawnFrame + WorldSetUpFrames;
+            if (_world != null && _world.Ready && _world.Grenades) StartThrows(targetT);
             ProcessEvents(targetT);
+            if (set || _world != null && _world.Ready) WorldStep(targetT, jump: set);
         }
 
         private void LateUpdate()
         {
             if (!_active) return;
-            float targetT = _clipStartT + _clipElapsed;
+            float targetT = MatchTime;
             for (int i = 0; i < _actorList.Count; i++)
                 UpdateActor(_actorList[i], targetT, applyTransform: true);
         }
@@ -801,10 +675,13 @@ namespace LR2.World
             float span = Mathf.Max(0.0001f, b.t - a.t);
             float u = Mathf.Clamp01((targetT - a.t) / span);
 
-            bool shouldBeAlive = a.alive;
+            bool shouldBeAlive = a.alive && m.killedAt < a.t;   // a kill that was played counts before the next row says so
             if (!shouldBeAlive && m.soldier.Health != null && m.soldier.Health.IsAlive)
             {
-                m.soldier.Health.Kill(DamageType.Bullet);
+                // The first row that says dead has the time of the KILL row, and rows are applied before events: ask the log who
+                // it was. (Until 12-22 nobody was credited: the feed named no killer and every score stayed 0, unlike a live trial.)
+                if (_jumped) m.soldier.Health.Kill(DamageType.Bullet);
+                else m.soldier.Health.Die(DeathOf(m, targetT));
             }
             else if (shouldBeAlive && m.soldier.Health != null && !m.soldier.Health.IsAlive)
             {
@@ -845,17 +722,84 @@ namespace LR2.World
                 m.input.weaponSlot = a.slot;
                 m.nextSlotSwitchAt = now + 0.9f;
             }
-            if (!UsingPoseLog && a.slot == 0 && a.scopeIdx != m.lastAppliedScope
-                && m.soldier.ActiveFirearm != null && m.soldier.ActiveFirearm.HasUnifiedScopes)
-            {
-                m.soldier.ActiveFirearm.ApplyScopeChoice(a.scopeIdx);
-                m.lastAppliedScope = a.scopeIdx;
-            }
+            if (a.slot == m.soldier.ActiveSlot) FitParts(m, a);
             if (a.reloading && !m.prevReloading) m.input.reload = true;
             m.prevReloading = a.reloading;
 
             if (m.soldier.Health != null) m.soldier.Health.SetHealthAndArmorForReplay(a.hp, a.armor);
             if (m.soldier.ActiveFirearm != null) m.soldier.ActiveFirearm.SetReplayAmmo(a.ammoMag);
+        }
+
+        /// <summary>The muzzle and the sight of the gun in his hands, as logged. Also with a pose log: that moves and shows the parts it
+        /// finds, but a suppressor is built when it is fitted, and the iron-sight body and the sight picture are the gun's own.</summary>
+        private void FitParts(ActorMeta m, in TickFrame a)
+        {
+            var gun = m.soldier.ActiveFirearm;
+            if (gun == null) return;
+            bool changed = false;
+            if (_logsMuzzle && (gun != m.muzzleGun || a.suppressed != m.muzzle))
+            {
+                m.muzzleGun = gun;
+                m.muzzle = a.suppressed;   // tried once: a gun that cannot do it is not asked again every frame
+                if (gun.IsSuppressed != a.suppressed) changed = gun.SetSuppressor(a.suppressed);
+            }
+            if (a.slot == 0 && a.scopeIdx != m.lastAppliedScope && gun.HasUnifiedScopes)
+            {
+                gun.ApplyScopeChoice(a.scopeIdx);
+                m.lastAppliedScope = a.scopeIdx;
+                changed = true;
+            }
+            if (changed && _poses != null) _poses.PartsChanged(m.id);
+        }
+
+        /// <summary>What ended this life: the soldier's last KILL row up to now.</summary>
+        private DamageInfo DeathOf(ActorMeta m, float targetT)
+        {
+            int row = -1;
+            for (int i = _eventCursor; i < _events.Count && _events[i].t <= targetT + 0.02f; i++)
+                if (_events[i].targetId == m.id && _events[i].type == "KILL") row = i;
+            for (int i = Mathf.Min(_eventCursor, _events.Count) - 1; i >= 0 && row < 0; i--)
+                if (_events[i].targetId == m.id && _events[i].type == "KILL") row = i;
+            if (row >= 0) return KillInfo(_events[row], m);
+            return new DamageInfo { amount = 100f, type = DamageType.Bullet, point = m.soldier.transform.position, weaponName = nameof(DamageType.Bullet) };
+        }
+
+        private DamageInfo KillInfo(in ReplayEvent ev, ActorMeta victim)
+        {
+            var killer = _actors.TryGetValue(ev.actorId, out var by) ? by.combatant : null;
+            // logs before schema 7 do not say what kind of damage it was
+            if (!Enum.TryParse(ExtraField(ev.extra, "type"), out DamageType type))
+                type = ev.weapon.IndexOf("frag", StringComparison.OrdinalIgnoreCase) >= 0 || ev.weapon.IndexOf("explo", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? DamageType.Explosion : DamageType.Bullet;
+            Vector3 chest = victim.combatant != null ? victim.combatant.ChestPosition : ev.pos + Vector3.up * 1.25f;
+            return new DamageInfo
+            {
+                attacker = killer,
+                amount = 100f,
+                type = type,
+                zone = ev.zone,
+                weaponName = ev.weapon,
+                point = chest,
+                direction = killer != null && killer != victim.combatant && type == DamageType.Bullet ? chest - killer.ChestPosition : Vector3.zero,
+                distance = ev.distM,
+                penetrated = ExtraField(ev.extra, "wb") == "1"
+            };
+        }
+
+        /// <summary>The value of key= in an extra column (fields are parted by ;), or null.</summary>
+        internal static string ExtraField(string extra, string key)
+        {
+            if (string.IsNullOrEmpty(extra)) return null;
+            int i = 0;
+            while (i < extra.Length)
+            {
+                int end = extra.IndexOf(';', i);
+                if (end < 0) end = extra.Length;
+                if (end - i > key.Length && extra[i + key.Length] == '=' && string.CompareOrdinal(extra, i, key, 0, key.Length) == 0)
+                    return extra.Substring(i + key.Length + 1, end - i - key.Length - 1);
+                i = end + 1;
+            }
+            return null;
         }
 
         private void ProcessEvents(float targetT)
@@ -877,13 +821,7 @@ namespace LR2.World
                             {
                                 if (ev.extra.IndexOf("supp", StringComparison.OrdinalIgnoreCase) >= 0) suppressed = true;
                                 else if (ev.extra.IndexOf("loud", StringComparison.OrdinalIgnoreCase) >= 0) suppressed = false;
-                                int endIdx = ev.extra.IndexOf("end=", StringComparison.OrdinalIgnoreCase);
-                                if (endIdx >= 0)
-                                {
-                                    var parts = ev.extra.Substring(endIdx + 4).Split(';');
-                                    if (parts.Length >= 3 && TryFloat(parts[0], out float ex) && TryFloat(parts[1], out float ey) && TryFloat(parts[2], out float ez))
-                                        endPt = new Vector3(ex, ey, ez);
-                                }
+                                if (TryPoint(ev.extra, "end=", out Vector3 end)) endPt = end;
                             }
                             gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
                         }
@@ -902,20 +840,14 @@ namespace LR2.World
                         break;
 
                     case "KILL":
-                        if (_spec != null && _spec.sideBySide && actor != null) SideBySideView.NotifyHit(actor.combatant, ev.zone == HitZone.Head, true);
-                        if (actor != null && actor.combatant != null && actor.combatant == HudSubject)
+                        bool other = ev.actorId != ev.targetId;   // his own grenade is no hit to mark
+                        if (other && _spec != null && _spec.sideBySide && actor != null) SideBySideView.NotifyHit(actor.combatant, ev.zone == HitZone.Head, true);
+                        if (other && actor != null && actor.combatant != null && actor.combatant == HudSubject)
                             HitFeedbackHUD.ShowReplayHit(ev.zone == HitZone.Head, true, ev.pos + Vector3.up * 1.3f, false, false, ev.damage);
-                        if (_actors.TryGetValue(ev.targetId, out var victim) && victim.soldier != null && victim.soldier.Health != null && victim.soldier.Health.IsAlive)
+                        if (_actors.TryGetValue(ev.targetId, out var victim) && victim.soldier != null && victim.soldier.Health != null)
                         {
-                            victim.soldier.Health.Die(new DamageInfo
-                            {
-                                attacker = actor != null ? actor.combatant : null,
-                                amount = 100f,
-                                point = ev.pos,
-                                zone = ev.zone,
-                                weaponName = ev.weapon,
-                                type = DamageType.Bullet
-                            });
+                            victim.killedAt = ev.t;
+                            if (victim.soldier.Health.IsAlive) victim.soldier.Health.Die(KillInfo(ev, victim));
                         }
                         break;
 
@@ -924,7 +856,13 @@ namespace LR2.World
                         break;
 
                     case "GRENADE_THROW":
-                        if (actor != null && actor.input != null)
+                        if (_world != null && _world.Grenades)
+                        {
+                            // his arm has moved already (StartThrows); this is the moment the grenade leaves the hand
+                            if (_world.Ready && actor != null && actor.soldier != null && TryPoint(ev.extra, "vel=", out Vector3 vel))
+                                _world.Throw(ev.actorId, actor.soldier, ev.pos, vel, ev.t);
+                        }
+                        else if (actor != null && actor.input != null)
                         {
                             if (actor.soldier != null && actor.soldier.GrenadesLeft <= 0)
                                 actor.soldier.SetGrenadesLeft(1);

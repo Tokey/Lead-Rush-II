@@ -24,7 +24,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Lead Rush II Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Lead Rush II")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 
 namespace LR2Launcher
 {
@@ -125,14 +125,34 @@ namespace LR2Launcher
 
         public Updater(string gameDir) { GameDir = gameDir; }
 
-        private static WebClient Client()
+        private sealed class Web : WebClient
         {
-            var c = new WebClient();
+            public bool AnyScheme;
+            protected override WebResponse GetWebResponse(WebRequest request)
+            {
+                var r = base.GetWebResponse(request);
+                if (!AnyScheme) OnlyHttps(r);
+                return r;
+            }
+        }
+
+        private WebClient Client()
+        {
+            var c = new Web { AnyScheme = _localTest };
             c.Headers[HttpRequestHeader.UserAgent] = "LR2-Launcher/1.0";
             return c;
         }
 
+        /// <summary>GitHub sends every download on to its file servers; an answer that came over plain http in the end is refused.</summary>
+        private static void OnlyHttps(WebResponse r)
+        {
+            if (r.ResponseUri.Scheme == Uri.UriSchemeHttps) return;
+            r.Close();
+            throw new InvalidDataException("the answer did not come over https");
+        }
+
         public const int Schema = 1;
+        private const long MaxSize = 1L << 40;   // no file is near a terabyte, and sums of sizes under it cannot overflow
         public static readonly Version Mine = typeof(Updater).Assembly.GetName().Version;
         private static readonly Regex HexSha = new Regex("^[0-9a-f]{64}$");
         private static string DownloadPrefix { get { return "https://github.com/" + Repo + "/releases/download/"; } }
@@ -186,19 +206,23 @@ namespace LR2Launcher
         private Manifest FetchFromApi(out string error)
         {
             error = null;
-            byte[] list;
-            using (var c = Client())
+            for (int page = 1; page <= 10; page++)      // newest first, 100 a page
             {
-                c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-                list = c.DownloadData("https://api.github.com/repos/" + Repo + "/releases?per_page=100");
-            }
-            foreach (var r in Json.Read<List<Release>>(list))
-            {
-                if (r.Draft || r.Prerelease || r.Tag == null || !r.Tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-                if (r.Assets == null) continue;
-                foreach (var a in r.Assets)
-                    if (a.Name == ManifestName && UrlOk(a.Url))
-                        using (var c = Client()) return Json.Read<Manifest>(c.DownloadData(a.Url));
+                List<Release> list;
+                using (var c = Client())
+                {
+                    c.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                    list = Json.Read<List<Release>>(c.DownloadData("https://api.github.com/repos/" + Repo + "/releases?per_page=100&page=" + page));
+                }
+                foreach (var r in list)
+                {
+                    if (r.Draft || r.Prerelease || r.Tag == null || !r.Tag.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (r.Assets == null) continue;
+                    foreach (var a in r.Assets)
+                        if (a.Name == ManifestName && UrlOk(a.Url))
+                            using (var c = Client()) return Json.Read<Manifest>(c.DownloadData(a.Url));
+                }
+                if (list.Count < 100) break;
             }
             error = "No public release yet.";
             return null;
@@ -218,18 +242,17 @@ namespace LR2Launcher
             foreach (var f in m.Files)
             {
                 if (f == null || f.Path == null || f.Pieces == null) throw new InvalidDataException("incomplete file entry");
-                Full(f.Path);
-                if (!seen.Add(f.Path)) throw new InvalidDataException("file listed twice: " + f.Path);
+                if (!seen.Add(Full(f.Path))) throw new InvalidDataException("file listed twice: " + f.Path);
                 if (!HexSha.IsMatch(f.Sha256 ?? "")) throw new InvalidDataException("bad hash for " + f.Path);
                 long sum = 0;
                 foreach (var p in f.Pieces)
                 {
-                    if (p == null || !HexSha.IsMatch(p.Sha256 ?? "") || p.Size < 0 || !UrlOk(p.Url)) throw new InvalidDataException("bad piece in " + f.Path);
+                    if (p == null || !HexSha.IsMatch(p.Sha256 ?? "") || p.Size < 0 || p.Size > MaxSize || !UrlOk(p.Url)) throw new InvalidDataException("bad piece in " + f.Path);
                     sum += p.Size;
                 }
                 if (sum != f.Size) throw new InvalidDataException("pieces do not add up for " + f.Path);
             }
-            if (m.Launcher != null && (!HexSha.IsMatch(m.Launcher.Sha256 ?? "") || !UrlOk(m.Launcher.Url))) m.Launcher = null;
+            if (m.Launcher != null && (!HexSha.IsMatch(m.Launcher.Sha256 ?? "") || !UrlOk(m.Launcher.Url) || m.Launcher.Size <= 0 || m.Launcher.Size > MaxSize)) m.Launcher = null;
         }
 
         /// <summary>True when this release needs a newer launcher than this one (a newer manifest format).</summary>
@@ -251,7 +274,7 @@ namespace LR2Launcher
             string part = self + ".new", old = self + ".old";
             Status("Updating the launcher to " + v + "...");
             if (File.Exists(part)) File.Delete(part);
-            Download(m.Launcher.Url, part, 0, 0);
+            Download(m.Launcher.Url, part, m.Launcher.Size, 0, 0);
             if (Sha256Of(part, null) != m.Launcher.Sha256) { File.Delete(part); throw new InvalidDataException("launcher check failed"); }
             if (File.Exists(old)) File.Delete(old);
             File.Move(self, old);
@@ -299,8 +322,13 @@ namespace LR2Launcher
         public InstalledState LoadState()
         {
             string p = Path.Combine(GameDir, StateName);
-            try { if (File.Exists(p)) return Json.Read<InstalledState>(File.ReadAllBytes(p)); } catch { }
-            return new InstalledState();
+            InstalledState s = null;
+            try { if (File.Exists(p)) s = Json.Read<InstalledState>(File.ReadAllBytes(p)); } catch { }
+            // the reader does not run the field initialisers: a damaged file can give a state without a list. Then every file is hashed again
+            if (s == null) s = new InstalledState();
+            if (s.Files == null) s.Files = new List<InstalledFile>();
+            s.Files.RemoveAll(f => f == null || f.Path == null);
+            return s;
         }
 
         private void SaveState(InstalledState s)
@@ -337,11 +365,13 @@ namespace LR2Launcher
             if (string.IsNullOrEmpty(rel) || Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0) throw new InvalidDataException("bad path in manifest: " + rel);
             foreach (string part in rel.Split('/', '\\'))
                 if (part.Length == 0 || part == "." || part == "..") throw new InvalidDataException("bad path in manifest: " + rel);
-            if (rel.Equals(StateName, StringComparison.OrdinalIgnoreCase) || rel.StartsWith(".lr2-update", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("reserved path in manifest: " + rel);
             string root = Path.GetFullPath(GameDir).TrimEnd('\\') + "\\";
             string full = Path.GetFullPath(Path.Combine(GameDir, rel.Replace('/', '\\')));
             if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("bad path in manifest: " + rel);
+            // asked of the finished path: Windows drops dots and spaces at the end of a name
+            string inside = full.Substring(root.Length);
+            if (inside.Equals(StateName, StringComparison.OrdinalIgnoreCase) || inside.StartsWith(".lr2-update", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("reserved path in manifest: " + rel);
             return full;
         }
 
@@ -416,7 +446,7 @@ namespace LR2Launcher
                         if (!whole)
                         {
                             // a dropped download keeps its .part and the next try asks only for the rest (HTTP Range)
-                            try { Download(p.Url, part, done, total); }
+                            try { Download(p.Url, part, p.Size, done, total); }
                             catch (Exception) { if (attempt >= 6 || Cancel) throw; Thread.Sleep(Math.Min(2000 * attempt, 10000)); continue; }
                         }
                         string h = Sha256Of(part, null);
@@ -477,7 +507,8 @@ namespace LR2Launcher
             return ok;
         }
 
-        private void Download(string url, string to, long doneBefore, long total)
+        /// <param name="max">The size the release lists; an answer that goes on after it is stopped.</param>
+        private void Download(string url, string to, long max, long doneBefore, long total)
         {
             long have = File.Exists(to) ? new FileInfo(to).Length : 0;
             var req = WebRequest.Create(url);
@@ -490,6 +521,7 @@ namespace LR2Launcher
             }
             using (var resp = req.GetResponse())
             {
+                if (!_localTest) OnlyHttps(resp);
                 var hr = resp as HttpWebResponse;
                 bool append = have > 0 && hr != null && hr.StatusCode == HttpStatusCode.PartialContent;
                 if (!append) have = 0;
@@ -501,6 +533,7 @@ namespace LR2Launcher
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)
                 {
                     if (Cancel) throw new OperationCanceledException();
+                    if (got + n > max) throw new InvalidDataException("more data than the release lists");
                     o.Write(buf, 0, n);
                     got += n;
                     Progress(doneBefore + got, total);

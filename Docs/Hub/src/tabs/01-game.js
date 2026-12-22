@@ -319,4 +319,87 @@
     ctx.slider({ label: 'FOV setting (horizontal, 16:9)', min: 65, max: 120, step: 1, value: st.h, unit: 'deg', on: function (v) { st.h = v; V.redraw(); } });
     ctx.seg({ label: 'Screen', options: [[4 / 3, '4:3'], [16 / 10, '16:10'], [16 / 9, '16:9'], [21 / 9, '21:9'], [32 / 9, '32:9']], value: st.asp, on: function (v) { st.asp = v; V.redraw(); } });
   });
+
+  /* ---------- G6: a foot that stands, and one that slides (toy) ---------- */
+  LR.ride('game-legs', function (ctx) {
+    var CLIP = 1.6, DUTY = 0.6, THIGH = 0.45, SHIN = 0.45, HIP = 0.86;
+    var st = { v: 2.6, hold: true, go: true }, now = 0, x = 0, ph = 0, marks = [], feet = [{ o: 0 }, { o: 0.5 }], slid = 0, slideV = 0;
+    feet.forEach(function (f) { f.x = 0; f.y = 0; f.down = false; f.px = 0; });
+    function cadence() { return st.hold ? 0.55 + 0.32 * Math.max(0.3, now) : 0.55 + 0.32 * CLIP; }   /* steps of one leg per second */
+    function stride() { return (st.hold ? now : CLIP) / cadence(); }                                  /* way of the body in one cycle */
+    var ro = ctx.readouts([{ k: 'v', label: 'Pace of the body' }, { k: 's', label: 'Speed of the standing foot', hot: true }, { k: 'd', label: 'Slid in the last 10 m' }]);
+    var V = ctx.canvas({ ratio: 0.52, min: 220, max: 330, label: 'Side view of a walking figure with marks of its feet on the floor' }, function (g, W, H) {
+      var sc = H * 0.46, fy = H - 44, ox = W * 0.45, X = function (w) { return ox + (w - x) * sc; }, Y = function (m) { return fy - m * sc; }, i;
+      g.strokeStyle = LR.c('grid'); g.lineWidth = 1;
+      for (i = Math.floor(x - W / sc); i < x + W / sc; i++) { g.beginPath(); g.moveTo(X(i), fy); g.lineTo(X(i) - 14, fy + 22); g.stroke(); }
+      g.strokeStyle = LR.c('axis'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, fy); g.lineTo(W, fy); g.stroke();
+      marks.forEach(function (m) { g.fillStyle = LR.alpha(LR.c(m.b - m.a > 0.06 ? 's2' : 's3'), 0.85); g.fillRect(X(m.a) - 3, fy + 4 + m.i * 8, Math.max(6, (m.b - m.a) * sc + 6), 5); });
+      var bob = now > 0.2 ? 0.02 * Math.cos(ph * 12.566) : 0, hx = X(x), hy = Y(HIP + bob);
+      feet.forEach(function (f, n) {
+        var fx = X(f.x), fyy = Y(f.y + 0.06), dx = (fx - hx) / sc, dy = (fyy - hy) / sc, d = LR.clamp(Math.sqrt(dx * dx + dy * dy), 0.2, THIGH + SHIN - 0.004);
+        var a = Math.atan2(dy, dx), k = Math.acos(LR.clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1)), kx = hx + Math.cos(a - k) * THIGH * sc, ky = hy + Math.sin(a - k) * THIGH * sc;
+        g.strokeStyle = LR.c(n ? 'muted' : 'ink'); g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(hx, hy); g.lineTo(kx, ky); g.lineTo(fx, fyy); g.stroke();
+        g.lineWidth = 6; g.strokeStyle = f.down ? LR.c(st.hold || Math.abs(now - CLIP) < 0.05 ? 's3' : 's2') : LR.c(n ? 'muted' : 'ink'); g.beginPath(); g.moveTo(fx - 3, fyy + 3); g.lineTo(fx + 0.17 * sc, fyy + (f.down ? 3 : 7)); g.stroke();
+      });
+      g.strokeStyle = LR.c('ink'); g.lineWidth = 13; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + now * 2.2, Y(HIP + 0.5 + bob)); g.stroke();
+      g.fillStyle = LR.c('ink'); g.beginPath(); g.arc(hx + now * 2.6 + 2, Y(HIP + 0.72 + bob), 0.115 * sc, 0, 6.283); g.fill();
+    });
+    function step(dt) {
+      var want = st.go ? st.v : 0; now += LR.clamp(want - now, -6 * dt, 6 * dt);
+      x += now * dt;
+      var moving = now > 0.15 || !st.hold && st.go; if (moving) ph = (ph + cadence() * dt) % 1;
+      var S = stride(), sv = 0, any = false;
+      feet.forEach(function (f, n) {
+        var p = (ph + f.o) % 1, was = f.down, old = f.x; f.down = p < DUTY || !moving;
+        if (f.down) {
+          if (!was) { if (st.hold) f.x = x + S * DUTY / 2; else f.x = x + CLIP / cadence() * (DUTY / 2 - p); marks.push({ a: f.x, b: f.x, i: n }); old = f.x; }
+          else if (!st.hold && moving) f.x = x + CLIP / cadence() * (DUTY / 2 - p);
+          f.y = 0; var m = marks.filter(function (q) { return q.i === n; }).pop();
+          if (m) { m.a = Math.min(m.a, f.x); m.b = Math.max(m.b, f.x); }
+          if (!any && was) { sv = Math.abs(f.x - old) / dt; any = true; slid += Math.abs(f.x - old); }
+          f.px = f.x;
+        } else {
+          var q = (p - DUTY) / (1 - DUTY), e = q * q * (3 - 2 * q), to = st.hold ? x + S * (DUTY / 2 + (1 - DUTY) * (1 - q)) : x + S * DUTY / 2;
+          f.x = LR.lerp(st.hold ? f.px : x - S * DUTY / 2, to, e); f.y = 0.12 * Math.sin(q * 3.1416);
+        }
+      });
+      slideV += (sv - slideV) * Math.min(1, dt * 8);
+      marks = marks.filter(function (m) { return m.b > x - 9; });
+      slid *= Math.exp(-now * dt / 10);
+      ro.set('v', F(now, 1) + ' m/s'); ro.set('s', F(slideV, 2) + ' m/s'); ro.set('d', F(slid, 1) + ' m');
+      V.redraw();
+    }
+    ctx.seg({ label: 'Feet', options: [[1, 'Held in place'], [0, 'Old blend']], value: 1, on: function (v) { st.hold = !!v; } });
+    ctx.slider({ label: 'Pace', min: 0.6, max: 5, step: 0.1, dec: 1, unit: 'm/s', value: st.v, on: function (v) { st.v = v; } });
+    ctx.toggle({ label: 'Stand still', value: false, on: function (v) { st.go = !v; } });
+    ctx.legend([{ c: 's3', label: 'Foot in place' }, { c: 's2', label: 'Foot slides' }]);
+    ctx.loop(step);
+    step(0.016);
+  });
+
+  /* ---------- G7: speed of a standing foot, before and after (measured, specs/B354.md) ---------- */
+  LR.ride('game-slide', function (ctx) {
+    var D = [['Start ahead', 1.35, 0.17], ['Step left', 5.61, 0.12], ['Back', 2.73, 0.15], ['Ahead and left', 2.05, 0.02], ['Ahead and right', 2.12, 0.38], ['Sprint', 13.4, 0.49], ['Crouched ahead', 6.66, 0.77], ['Walk and turn', 0.73, 0.48], ['Walk, aiming', 0.14, 0.21]], on = -1;
+    var ro = ctx.readouts([{ k: 'n', label: 'Way' }, { k: 'b', label: 'Before' }, { k: 'a', label: 'Now', hot: true }]);
+    var LO = Math.log(0.01), HI = Math.log(20);
+    var V = ctx.svg({ ratio: 0.62, min: 300, max: 400, label: 'Speed of a standing foot before and after, by direction' }, function (svg, W, Hh) {
+      var L = 112, R = W - 16, T = 10, B = Hh - 40, rowH = (B - T) / D.length, X = function (v) { return L + (R - L) * (Math.log(v) - LO) / (HI - LO); };
+      [0.01, 0.1, 1, 10].forEach(function (t) { LR.vline(svg, X(t), T, B, 'st-grid'); LR.label(svg, X(t), B + 16, String(t), '', 'middle'); });
+      LR.label(svg, (L + R) / 2, Hh - 6, 'Speed of a standing foot (m/s)', '', 'middle');
+      D.forEach(function (d, i) {
+        var y = T + rowH * (i + 0.5), g = LR.h('g', { onmouseenter: function () { pick(i); }, onclick: function () { pick(i); } });
+        g.appendChild(LR.h('rect', { x: 0, y: y - rowH / 2, width: W, height: rowH, class: 'f-raised', opacity: i === on ? 0.7 : 0 }));
+        svg.appendChild(g);
+        LR.label(g, L - 8, y + 4, d[0], i === on ? 't-ink' : '', 'end');
+        g.appendChild(LR.h('line', { x1: X(d[1]), x2: X(d[2]), y1: y, y2: y, class: 'st-axis', 'stroke-width': 2 }));
+        LR.dot(g, X(d[1]), y, 5, 'f-s2'); LR.dot(g, X(d[2]), y, 5, 'f-s1');
+      });
+    });
+    function pick(i) { if (i === on) return; on = i; var d = D[i]; ro.set('n', d[0]); ro.set('b', F(d[1]) + ' m/s'); ro.set('a', F(d[2]) + ' m/s'); V.redraw(); }
+    ctx.legend([{ c: 's2', label: 'Before' }, { c: 's1', label: 'Now' }]);
+    ctx.button('Next way', function () { pick((on + 1) % D.length); });
+    ctx.table([{ label: 'Way' }, { label: 'Before (m/s)', r: 1 }, { label: 'Now (m/s)', r: 1 }], function () { return D.map(function (d) { return [d[0], F(d[1]), F(d[2])]; }); });
+    pick(5);
+  });
 })();

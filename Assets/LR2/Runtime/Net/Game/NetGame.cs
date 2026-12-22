@@ -48,7 +48,6 @@ namespace LR2.Net
             public double shotViewTime;
             public bool shotExtrapolated;
             public int claimVictim = -1;
-            public double lastCommandAt;
             public double lastOrderAt;   // B322: squad orders from this player (at most two a second)
             public bool interacting;
             public float atdWanted;
@@ -57,9 +56,15 @@ namespace LR2.Net
             public bool starved;
             public double lastStepAt;     // when a command of this player was last spent
             public double idlePlaying;    // seconds stepped with no input while alive in a running match
-            public float shotTokens = 3f; // rate gate for reported shots
-            public double shotTokensAt;
-            public int pelletBudget;      // further pellets of the last accepted shot
+            public ShotGate gate;         // can the player's gun have fired what their PC reports?
+            public Queue<ShotReport> due; // accepted reports; one waits until the copy here has drawn that gun once
+            public double dueSince;
+            public int[] refused;         // reports not accepted, by kind (RefusalNames)
+            public double[] refusedAt;    // when the newest one of each kind came
+            public uint shotSeq;          // number of the report whose bullet flies now (shotCtx)
+            public float otherSlotFor;    // seconds of commands that name another weapon than the copy here holds
+            public bool copyReloaded;     // the copy here has answered the reload that the commands show
+            public double nextLogAt;      // the next row of this player's connection in the log
 
             // ---- client, someone else's soldier
             public TimedRing<RepState> ring;
@@ -96,6 +101,7 @@ namespace LR2.Net
             public int victim;  // what the shooter's own PC hit (-1 nothing)
             public byte zone;
             public byte pellet, pellets, slot;
+            public double since; // server only: the earliest time it can have been fired (ShotGate)
         }
 
         // snapshot flag bits
@@ -127,7 +133,7 @@ namespace LR2.Net
         /// <summary>Called before the map loads. Sets the rules the match scene reads when it starts.</summary>
         public static void Prepare(NetSession s)
         {
-            Shutdown();
+            Shutdown("restart");
             var go = new GameObject("[LR2 NetGame]");
             DontDestroyOnLoad(go);
             var g = go.AddComponent<NetGame>();
@@ -135,6 +141,7 @@ namespace LR2.Net
             g._s = s;
             g._server = s.Role == NetRole.Host;
             Instance = g;
+            g._log = NetLog.Begin(s, g);
             NetConsole.Ensure();
             NetHud.Ensure();
             NetStudyPanel.Ensure();
@@ -190,13 +197,16 @@ namespace LR2.Net
                 Ballistics.NetHoldBlood = g.ClientHoldBlood;
                 LR2.AI.SquadOrders.NetSend = g.ClientSendOrder;
                 LR2Firearm.NetShotFired = g.ClientShotFired;
+                MatchManager.NetStateChanged = g.ClientStateChanged;
             }
             g.OnSettingsChanged();
         }
 
-        public static void Shutdown()
+        /// <summary>The match is over for this PC. <paramref name="why"/> goes into the log of a match that had not ended.</summary>
+        public static void Shutdown(string why = null)
         {
             var g = Instance;
+            if (g != null) g.CloseLog(why); // while the match still stands
             Instance = null;
             MatchManager.NetRole = MatchManager.NetMatchRole.Off;
             MatchManager.NetSpawnAll = null;
@@ -232,9 +242,8 @@ namespace LR2.Net
             GameEvents.GrenadeThrown -= g.ServerGrenade;
             GameEvents.Killed -= g.ServerKilled;
             g._rewind.Clear();
-            g.CloseLog();
             if (g._frameCapSet) Application.targetFrameRate = g._frameCapBefore;
-            Destroy(g.gameObject);
+            if (!g._gone) Destroy(g.gameObject);
         }
 
         private void Quit()
@@ -260,15 +269,12 @@ namespace LR2.Net
             Health.NetFriendlyFire = st.friendlyFire;
             LR2Firearm.NetConcealEffects = st.concealGunEffects;
             LR2.World.KillcamDirector.NetDisabled = !st.killcam;
-            if (!LR2RunFlags.IsAutomatedRun || st.frameRateCap > 0)
+            if (st.frameRateCap > 0)
             {
-                if (st.frameRateCap > 0)
-                {
-                    if (!_frameCapSet) { _frameCapSet = true; _frameCapBefore = Application.targetFrameRate; }
-                    Application.targetFrameRate = st.frameRateCap;
-                }
-                else if (_frameCapSet) { _frameCapSet = false; Application.targetFrameRate = _frameCapBefore; }
+                if (!_frameCapSet) { _frameCapSet = true; _frameCapBefore = Application.targetFrameRate; }
+                Application.targetFrameRate = st.frameRateCap;
             }
+            else if (_frameCapSet) { _frameCapSet = false; Application.targetFrameRate = _frameCapBefore; }
             foreach (var e in _ents)
             {
                 // a client gets new player records with every lobby update: follow the new one
@@ -276,6 +282,7 @@ namespace LR2.Net
                 if (p != null) e.player = p;
                 if (e.ready) Configure(e);
             }
+            _log?.LobbyChanged();
         }
 
         // ================================================================ the match scene started
@@ -293,7 +300,6 @@ namespace LR2.Net
             if (_server)
             {
                 foreach (var p in _s.Lobby.players) ServerSpawn(p);
-                OpenLog();
             }
             else
             {
@@ -305,6 +311,13 @@ namespace LR2.Net
 
         private static TeamId TeamOf(NetPlayer p, bool teamMode) => !teamMode ? TeamId.None : p.team == 2 ? TeamId.Bravo : TeamId.Alpha;
 
+        /// <summary>The bot type of a player's record. The public build has no LLM bots (as SkirmishBot.ResolvedArchetype).</summary>
+        internal static BotArchetype ArchetypeOf(NetPlayer p)
+        {
+            var type = (BotArchetype)Mathf.Clamp(p.archetype, 0, 3);
+            return type == BotArchetype.LlmEnhanced && !LR2Edition.Research ? BotArchetype.HumanFitted : type;
+        }
+
         /// <summary>Makes the soldier for a lobby player on this PC.</summary>
         private Ent MakeEnt(NetPlayer p, Vector3 pos, float yaw)
         {
@@ -314,7 +327,7 @@ namespace LR2.Net
             bool aiHere = _server && p.kind == NetPlayerKind.ServerBot;
             var team = TeamOf(p, _s.Lobby.IsTeamMode);
             var c = _mm.SpawnNetParticipant(p.id, p.name, team, local, aiHere, human, pos, yaw,
-                Mathf.Clamp(p.difficulty, 0, 5), (BotArchetype)Mathf.Clamp(p.archetype, 0, 3), (HumanBotSubtype)Mathf.Clamp(p.subtype, 0, 2));
+                Mathf.Clamp(p.difficulty, 0, 5), ArchetypeOf(p), (HumanBotSubtype)Mathf.Clamp(p.subtype, 0, 2));
             if (c == null) return null;
             var e = new Ent
             {
@@ -339,6 +352,10 @@ namespace LR2.Net
                     e.steps = new List<NetCommand>(8);
                     e.atd = new AdaptiveDelayController();
                     e.outLine = new DelayLine<byte[]>();
+                    e.gate = new ShotGate(NetTime.Now);
+                    e.due = new Queue<ShotReport>();
+                    e.refused = new int[RefusalNames.Length];
+                    e.refusedAt = new double[RefusalNames.Length];
                     if (e.sc != null) e.sc.InputSource = e.cmdInput; // before the soldier's Start picks the (disabled) bot AI
                 }
                 _rewind.Add(c);
@@ -430,8 +447,7 @@ namespace LR2.Net
             bool want = _s.BotClient || e.player.pilot;
             if (want == e.c.IsAiPiloted) return;
             if (want)
-                _mm.NetMakeAiPilot(e.c, Mathf.Clamp(e.player.difficulty, 0, 5), (BotArchetype)Mathf.Clamp(e.player.archetype, 0, 3),
-                    (HumanBotSubtype)Mathf.Clamp(e.player.subtype, 0, 2));
+                _mm.NetMakeAiPilot(e.c, Mathf.Clamp(e.player.difficulty, 0, 5), ArchetypeOf(e.player), (HumanBotSubtype)Mathf.Clamp(e.player.subtype, 0, 2));
             else _mm.NetEndAiPilot(e.c);
             e.delayed = null; // the input source changed; the delay wrapper is rebuilt around the new one
         }
@@ -440,7 +456,7 @@ namespace LR2.Net
         private void Update()
         {
             if (_s == null || !_matchRunning || _mm == null) return;
-            double now = NetTime.Now;
+            double now = _frameNow = NetTime.Now;
             for (int i = 0; i < _ents.Count; i++)
             {
                 var e = _ents[i];
@@ -457,9 +473,97 @@ namespace LR2.Net
             if (_s == null || !_matchRunning || _mm == null) return;
             if (_server) ServerLate();
             else ClientLate();
+            // when no match log has taken it
+            if (_mm.State == MatchState.Ended && !LR2.World.ExperimentTelemetryRecorder.HoldsNetMatch) _log?.Finish(true, LR2.World.ExperimentTelemetryRecorder.EndReason());
         }
 
-        /// <summary>The lag the techniques use for a player, by the lobby's measure (round trip or one way).</summary>
+        // ================================================================ the log
+        private NetLog _log;
+        /// <summary>The folder where the log of this match is, or will be.</summary>
+        public string LogFolder => _log?.Folder;
+
+        private void CloseLog(string why)
+        {
+            var log = _log;
+            if (log == null) return;
+            if (why == null) why = _s == null || _s.Role == NetRole.Off ? "left" : "returned_to_lobby";
+            try
+            {
+                LR2.World.ExperimentTelemetryRecorder.NetMatchOver(why);
+                bool ended = _mm != null && _mm.State == MatchState.Ended;
+                log.Finish(ended, ended ? LR2.World.ExperimentTelemetryRecorder.EndReason() : why);
+            }
+            catch (Exception e) { Debug.LogException(e); } // the way out of the match goes on
+            log.Release();
+            _log = null;
+        }
+
+        private double _frameNow;
+
+        /// <summary>One frame of the connection for the log. A client writes its own in every frame it shows, because the time at which it
+        /// shows the others changes with each; a server writes one for each player on another PC, at most 125 a second.</summary>
+        internal void LogFrame()
+        {
+            double now = NetTime.Now;
+            if (!_server)
+            {
+                ref var r = ref _log.AddFrame(_log.playerId);
+                if (_clock.Started)
+                {
+                    r.serverTime = _log.ServerTime(FrameTime + (now - _frameNow));
+                    r.viewTime = _log.ServerTime(_viewTime);
+                    r.extrapolated = _viewExtrap ? 1 : 0;
+                }
+                r.command = _seq;
+                r.rttMs = (float)(_s.Rtt.Rtt * 1000.0);
+                r.interpMs = InterpDelayMs;
+                r.jitterMs = JitterMs;
+                r.delayMs = OwnDelayMs;
+                r.starved = OwnStarved ? 1 : 0;
+                r.interacting = OwnInteracting ? 1 : 0;
+                r.errorCm = LastErrorCm;
+                r.corrections = Corrections;
+                r.snaps = Snaps;
+                r.lossPct = MeasuredLossPercent;
+                return;
+            }
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                if (!e.remoteHuman || now < e.nextLogAt) continue;
+                e.nextLogAt = Math.Max(e.nextLogAt + 0.008, now - 0.008);
+                ref var r = ref _log.AddFrame(e.id);
+                r.serverTime = _log.ServerTime(now);
+                if (e.cmdInput.any)
+                {
+                    r.viewTime = _log.ServerTime(e.cmdInput.held.viewTime);
+                    r.extrapolated = (e.cmdInput.held.flags & NetCommand.ViewExtrapolated) != 0 ? 1 : 0;
+                }
+                r.command = e.queue.LastStepped;
+                r.rttMs = e.player.pingMs;
+                r.delayMs = e.incomingDelayMs + e.outgoingDelayMs;
+                r.delayInMs = e.incomingDelayMs;
+                r.delayOutMs = e.outgoingDelayMs;
+                r.queuedMs = (float)(e.queue.QueuedSeconds * 1000.0);
+                r.starved = e.starved ? 1 : 0;
+                r.interacting = e.interacting ? 1 : 0;
+            }
+        }
+
+        /// <summary>What this PC counted in the match, for the log.</summary>
+        internal string TotalsJson()
+        {
+            var o = new NetLog.Json().Whole("bulletsBent", ShotsBent);
+            if (!_server)
+                return o.Whole("corrections", Corrections).Whole("snaps", Snaps).Whole("predictedHits", PredictedHits).Whole("deniedHits", DeniedHits)
+                    .Whole("stickyAimFrames", StickyFrames).ToString();
+            var refused = new NetLog.Json();
+            int dead = ShotsDenied;
+            for (int k = 1; k < RefusalNames.Length; k++) { dead -= _refusals[k]; refused.Whole(RefusalNames[k], _refusals[k]); }
+            return o.Whole("bulletsTraced", ShotsTraced).Whole("bulletsRewound", ShotsRewound).Whole("strikesRewound", StrikesRewound)
+                .Raw("reportsRefused", refused.Whole("dead", dead).ToString()).ToString();
+        }
+
         // ================================================================ control assistance (server and the shooter's own PC)
         private static readonly RaycastHit[] AssistHits = new RaycastHit[32];
         /// <summary>Bullets that bullet magnetism bent onto a target.</summary>
@@ -527,6 +631,7 @@ namespace LR2.Net
             return true;
         }
 
+        /// <summary>The lag the techniques use for a player, by the lobby's measure (round trip or one way).</summary>
         private float LagOf(Ent e)
         {
             if (e.player == null || e.player.kind == NetPlayerKind.ServerBot) return 0f;
@@ -565,9 +670,13 @@ namespace LR2.Net
             else ClientMessage(msg, ref r);
         }
 
+        private bool _gone;
+
+        /// <summary>Destroyed by something else than Shutdown: the hooks in the rest of the game do not outlive the match.</summary>
         private void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            _gone = true;
+            if (Instance == this) Shutdown();
         }
     }
 
