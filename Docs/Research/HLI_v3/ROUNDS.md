@@ -2,6 +2,18 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round8 (2026-12-22 18:22)
+
+Do the look settings, with drifting habits (m1) or at a middle size without them (p1), beat the profile without them?
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| b0h | shipped profile, heard is not seen | 8 | **83.98** | 1.82 | 87.0, 85.29, 84.19, 82.72, 83.06, 85.43, 81.58, 82.6 | 81.38 | 96.2 | 0.808 |  |
+| m1 | b0h with look settings and drifting habits | 6 | **84.8** | 1.79 | 85.66, 87.4, 83.25, 85.57, 82.46, 84.47 | 82.63 | 95.9 | 0.791 | 0.345 |
+| p1 | b0h with look settings at a middle size | 4 | **82.71** | 1.25 | 84.39, 82.8, 81.45, 82.21 | 81.45 | 96.2 | 0.826 | 0.2828 |
+
+No. 18 benches: m1 is 0.8 points above b0h (p 0.35), p1 1.3 below (p 0.28), both inside the noise of about 1.8 points per bench. Settings of the rules that exist are used up; b0h, about 6 points above the shipped profile, stays the base. The next round needs new rules in the bot: the view that stops dead when an enemy appears, the enemy watched too exactly during a reload, and the forward key let go too early at middle range. Two more benches of p1 ran too slowly and are left out; the Saltworks game of v5p1_4 had 69 samples per second.
+
 ## round7 (2026-12-22 17:54)
 
 Do habits that drift during a match (mood) lower the detector, alone and with the look and gun settings?
