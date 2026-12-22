@@ -1,0 +1,43 @@
+{
+ "turn_p50": {
+  "min": 8.1,
+  "max": 16.8,
+  "median": 12.6
+ },
+ "turn_p99": {
+  "min": 389.0,
+  "max": 590.3,
+  "median": 465.75
+ },
+ "ads_share": {
+  "min": 0.111,
+  "max": 0.4,
+  "median": 0.2715
+ },
+ "sprint_share": {
+  "min": 0.082,
+  "max": 0.367,
+  "median": 0.1615
+ },
+ "fire_share": {
+  "min": 0.159,
+  "max": 0.38,
+  "median": 0.28600000000000003
+ },
+ "still_share": {
+  "min": 0.09,
+  "max": 0.294,
+  "median": 0.179
+ },
+ "shots_pm": {
+  "min": 92.7,
+  "max": 239.0,
+  "median": 171.4
+ },
+ "acc": {
+  "min": 0.149,
+  "max": 0.28400000000000003,
+  "median": 0.1975
+ },
+ "_source": "36 Experiments matches (3hjH, 2aiA, nda4), human Tokey, accept_match.py --stats"
+}

@@ -25,3 +25,13 @@ Build: the Research build of 12-22 12:33 in the play folder, match log schema 7.
 
 - It is the same person. It says nothing about whether the score knows other people as human.
 - Held out matches of the same sitting can show a break. They are not an independent last test; that needs another day.
+
+## Addition at 15:15, before the first log was written: other guns
+
+The user: "i'll have diff weapons too." The rule for the held out matches stays as it is, whatever the gun.
+
+- Moving, looking, reacting and aiming at a target are taken from all accepted matches, with the gun noted beside every shift.
+- Tapping, recoil, reloading and trigger measures are compared gun by gun. The gunplay reference stays MK18 only (parts in which the MK18 is in the hands for 90 % of the time or more), because the bots carry nothing else.
+- The other guns become a first table of the player by gun. They give no gunplay score, since there is no bot and no old match to compare them with.
+- In the detector, a window with another gun than the MK18 is left out: otherwise it would find the gun and not the person. The result with all guns is printed beside it.
+- Shift of a measure (step 3) first with MK18 matches only, then with all. A difference between the two is the gun, not the sitting.
