@@ -1,0 +1,211 @@
+{
+  "generated": "2026-12-22",
+  "model": "claude-fable-5-2",
+  "report": "session notes: REPORT.md",
+  "note": "Priority 1 = first. No expected effect is measured; score effects follow from re-scoring cached data, bot effects are estimates. 'checked' says whether the evidence passed a refutation pass.",
+  "actions": [
+    {
+      "id": "S1", "area": "score", "priority": 1, "checked": true,
+      "title": "Take the gate out of the headline, bound it, drop fitted coefficients from it, report trips per 100 segments",
+      "files": ["Tools/hli3/score.py", "Tools/hli3/gate_trips.py", "Tools/hli3/report.py", "Docs/Research/HLI_v3/HLI_V3_METHOD.md"],
+      "expected_effect": "Bench SD of totals 3.6 -> about 1.4; bot level +5 by formula (78.3 -> 83.1); human segment at 31.8 gone; reference effect at 12 matches SD 3.1 -> 0.4",
+      "test": "Re-score the 61 cached benches: SD of the 8 same-profile runs under 1.5; no held-out human segment under 80; E_tremor trip rate still printed (bot about 16, human about 1 per 100 segments)"
+    },
+    {
+      "id": "S2", "area": "score", "priority": 1, "checked": true,
+      "title": "Detector at fixed window counts on both sides, frozen human window set, same map mix, control built like the test, AUC with SD, no 0.02 floor",
+      "files": ["Tools/hli3/score.py", "Tools/hli3_eval.py", "Tools/hli3/detector_study.py"],
+      "expected_effect": "C independent of bench length and of later recordings; level by formula +4.5 from the control (AUC_ref 0.55 -> about 0.69), minus up to 7 if the window count is set high",
+      "test": "Same bots at 1, 2, 4, 8 benches give C within 0.02; bench-sized held-out human groups read C near 1"
+    },
+    {
+      "id": "S3", "area": "score", "priority": 1, "checked": true,
+      "title": "Decision rule: no single-bench decisions, alternating arms, at least 8 benches per arm after S1, re-run a chosen profile before it ships",
+      "files": ["Docs/Research/HLI_v3/README.md", "Docs/Research/HLI_v3/ITERATIONS.md", "Tools/hli3_eval.py"],
+      "expected_effect": "Ends shipping on noise maxima (v3i27: 87.4 on the selection run, 80.1 on seven later runs); 2 points become resolvable at 80 % power",
+      "test": "Base arm against itself gives no 'win' in 20 simulated tries of the rule on cached benches"
+    },
+    {
+      "id": "S4", "area": "score", "priority": 2, "checked": true,
+      "title": "Reference hygiene: fixed segment cut for bench and reference, MK18-only gunplay reference, re-score old benches on every new calibration",
+      "files": ["Tools/hli3/data.py", "Tools/hli3/score.py", "Tools/hli3/features.py"],
+      "expected_effect": "Removes a segment-length bias of up to 1.8 points and the gun mix in tap share, kick and reload rate",
+      "test": "All reference segments one length; player tap share by gun no longer needed to explain the gap table"
+    },
+    {
+      "id": "S5", "area": "score", "priority": 2, "checked": true,
+      "title": "One aim-error definition for both sides and both schemas; correct the schema 5 sentence in aim_line_errors",
+      "files": ["Tools/hli3/data.py", "Tools/hli3/features.py"],
+      "expected_effect": "The human's sight offset (median 0.44 deg, a floor) no longer sits in the bot's aim target; size unknown",
+      "test": "First schema 7 human match scored against the view and against the aim line; table of shifts per measure"
+    },
+    {
+      "id": "S6", "area": "score", "priority": 2, "checked": true,
+      "title": "New measures on both sides: trigger release after the last round, strafe change with no rest, still hand while roaming (look sign flips wait for the Mouse file)",
+      "files": ["Tools/hli3/features.py", "Tools/hli3/presses.py", "Tools/hli3/catalog.py"],
+      "expected_effect": "Three measures with little or no overlap between player and bot (418 ms vs 8 ms; 6.5 % vs 61.8 %; 0.26-0.28 vs 0.11-0.17)",
+      "test": "Values on the first schema 7 human match equal the schema 5 values; bot look input put on the mouse count grid first"
+    },
+    {
+      "id": "S7", "area": "score", "priority": 2, "checked": true,
+      "title": "Correct the documents: 87.39 is a noise maximum, E_tremor trips are not sampling, 90 is a formula target, TOKEY FIT exists in live matches since 12-18",
+      "files": ["Docs/Research/HLI_v3/README.md", "Docs/Research/HLI_v3/HLI_V3_METHOD.md", "Docs/Research/HUMAN_LIKENESS_EVALUATION.md"],
+      "expected_effect": "Readers stop taking 87 or 90 at face value",
+      "test": "Read-through against REPORT.md sections 3, 4 and 9"
+    },
+    {
+      "id": "S8", "area": "score", "priority": 3, "checked": false,
+      "title": "Bench hygiene: fixed seeds, build stamp written by the running player, benches on the present game",
+      "files": ["Tools/hli3_eval.py", "Assets/LR2/Runtime/Game/MatchManager.cs", "Assets/LR2/Runtime/World/ExperimentTelemetryRecorder.cs"],
+      "expected_effect": "A later bench result can be traced to a build and repeated",
+      "test": "Two runs with one seed give equal totals; build stamp in Meta equals the running player"
+    },
+    {
+      "id": "R1", "area": "study", "priority": 1, "checked": true,
+      "title": "Reference recordings: 12 matches, 4 maps x 3, 4 opponents, 300 s, MK18 + holographic sight, aspect 2.39, at least 90 Hz, old respawn rule; 4 hold-out matches named beforehand",
+      "files": ["session notes: human_ref/accept_match.py"],
+      "expected_effect": "A fourth sitting for the detector control, schema 7 human values, an MK18-only gunplay reference",
+      "test": "accept_match.py --plan per match; all twelve on the shipped reference: mean near 95.7, a mean under 88 is a break"
+    },
+    {
+      "id": "R2", "area": "study", "priority": 1, "checked": true,
+      "title": "First new match: check frame rate, peak turn speed (389-590 expected), schema 7 files, window aspect, DEATH to RESPAWN times before recording the rest",
+      "files": [],
+      "expected_effect": "Tells whether the 12-18 drop in turn speed came from the build or frame rate; if so the new matches cannot join the old reference",
+      "test": "Peak turn speed (99th percentile in 50 ms bins) inside 389-590 deg/s at 4 opponents"
+    },
+    {
+      "id": "R3", "area": "study", "priority": 2, "checked": true,
+      "title": "After the recordings: shift table per measure, detector of the new sitting against the old three, human values of the open measures, then reference 37 + 8 and a new 8-bench baseline",
+      "files": ["Tools/hli3_eval.py", "Tools/hli3/data.py"],
+      "expected_effect": "A reference and a baseline that later changes can be compared with",
+      "test": "New sitting against the old ones reads AUC 0.61-0.79; all cached benches re-scored on the new calibration"
+    },
+    {
+      "id": "B1", "area": "bots", "priority": 2, "checked": true,
+      "title": "Keep the planned trigger press (latch it; end on empty magazine, death or a drawn early release)",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs"],
+      "expected_effect": "Spray median 0.81 -> about 1.16 s, p90 1.53 -> about 2.6 s; estimate +0.5 to +1 HLI",
+      "test": "Shot strings of 5 or more rounds from SHOT events, MK18 only: 0.96 -> 1.30 s and 10 -> 14.5 rounds"
+    },
+    {
+      "id": "B2", "area": "bots", "priority": 2, "checked": true,
+      "title": "Sprint with a drawn minimum length, through path corners, until the first shot",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs"],
+      "expected_effect": "Sprint median 0.48 -> 0.83 s; under 0.3 s 38 -> 15 %; ends in a shot 6.4 -> 26 %; 18.7 -> 11.2 sprints a minute; estimate +0.5 HLI",
+      "test": "The four sprint measures from SPRINT_IN/OUT and SHOT events on 8 benches"
+    },
+    {
+      "id": "B3", "area": "bots", "priority": 3, "checked": true,
+      "title": "Recoil: no press while the pitch still closes from below, pull from round 2-3, small error allowed after round 5",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs", "Data/Profiles/human_behavior_fit.json"],
+      "expected_effect": "Pull begins at round 3-4 instead of 6; first-round pitch error -0.92 -> about -0.4 deg; estimate +0.3 to +0.5 HLI",
+      "test": "Pull-down per round and pitch error per round, sights up, MK18 only"
+    },
+    {
+      "id": "B4", "area": "bots", "priority": 3, "checked": true,
+      "title": "Reload like the player: a draw after a fight by magazine fill",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs", "Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs", "Data/Profiles/human_behavior_fit.json"],
+      "expected_effect": "Reloads 4.5 -> about 6.7 a minute (player on MK18); estimate +0.4 HLI",
+      "test": "RELOAD_START events per alive minute on 8 benches"
+    },
+    {
+      "id": "B5", "area": "bots", "priority": 3, "checked": true,
+      "title": "Tremor: inspect raw tracking runs first, then one continuous band-limited hand noise on the count grid that keeps real rest",
+      "files": ["Tools/hli3/tremor_trace.py", "Assets/LR2/Runtime/AI/BotController.cs"],
+      "expected_effect": "SD of log E_tremor between segments 0.67 -> about 0.3; trips 16 -> under 3 per 100 segments; up to +3 on the present formula, about 0 after S1",
+      "test": "Spread between segments, trips per 100, and still hand while roaming at 0.26-0.28"
+    },
+    {
+      "id": "B6", "area": "bots", "priority": 3, "checked": true,
+      "title": "Strafe change with a short rest of the axis and trigger held after the last round, both after the Keys file settles the open cause",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs"],
+      "expected_effect": "Same-frame swaps 61.8 -> about 6.5 %; trigger release 8 ms -> some hundred ms; candidate cause of the detector's key tell (untested)",
+      "test": "The two measures of S6; pooled detector AUC at fixed window counts"
+    },
+    {
+      "id": "B7", "area": "bots", "priority": 4, "checked": true,
+      "title": "Play by map and by match: map-dependent sprint share and key mix, slow component of view pitch, tap or spray lean per match (in place of 20-60 s states)",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs", "Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs", "Data/Profiles/human_behavior_fit.json"],
+      "expected_effect": "The checked route to the detector besides B6; size unknown, may be 0",
+      "test": "Share of window variance between maps 0.03-0.09 -> 0.12-0.30; pitch lag correlation -> about 0.5; pooled AUC at fixed windows"
+    },
+    {
+      "id": "B8", "area": "bots", "priority": 4, "checked": true,
+      "title": "Flick variety: continuous spread of time to peak, small corrections in place of the frozen dwell",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs", "Assets/LR2/Runtime/AI/HumanBehaviorProfile.cs"],
+      "expected_effect": "D_ttp_sd (z -2.1 to -4.0), D_subs_mean, D_over_rate toward 0; estimate +0.5 HLI",
+      "test": "The three D measures on 8 benches, same sign no longer in 9 of 9"
+    },
+    {
+      "id": "B9", "area": "bots", "priority": 4, "checked": true,
+      "title": "Look where enemies come from while roaming, with no use of true positions",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs", "Assets/LR2/Runtime/AI/BotPerception.cs"],
+      "expected_effect": "First-sight aim error 30.7 -> about 18 deg (player 16.4); estimate +0.3 HLI",
+      "test": "E_acq_err50 on 8 benches; reaction-time measures unchanged"
+    },
+    {
+      "id": "B10", "area": "bots", "priority": 3, "checked": false,
+      "title": "Re-fit hit and aim numbers after the hit-box fix on schema 7 recordings (shot line to sight line); mark old hit, damage and K/D measures as not comparable",
+      "files": ["Data/Profiles/human_behavior_fit.json", "Assets/LR2/Runtime/Characters/SoldierController.cs", "Tools/hli3/features.py"],
+      "expected_effect": "Prevents a silent rise of bot hits; size unknown",
+      "test": "Hit rate by height of the shot line on the first schema 7 match, player against bot"
+    },
+    {
+      "id": "B11", "area": "bots", "priority": 3, "checked": true,
+      "title": "Bench the grenade rate in the present game (grenades are limited per life since B331)",
+      "files": ["Assets/LR2/Runtime/AI/BotController.cs"],
+      "expected_effect": "Confirms or loses the one proven gain of v3i68-76 (4.3 -> 6.3 a minute, player 6.4)",
+      "test": "GRENADE_THROW events per alive minute on the new baseline"
+    },
+    {
+      "id": "T1", "area": "study", "priority": 2, "checked": true,
+      "title": "Clip picker: 10-15 s clips, watched soldier alive throughout, not within 2 s of a respawn, fixed clip list for all raters",
+      "files": ["Assets/LR2/Runtime/Game/TuringTestSession.cs", "Assets/LR2/Runtime/Game/ReplayStudio.cs", "Assets/LR2/Runtime/Game/SideBySideView.cs"],
+      "expected_effect": "Removes a perfect source label (bots dead 2.00 s, player 4.20 s median, one overlap in 589 deaths)",
+      "test": "No offered clip holds a death or starts within 2 s of a respawn"
+    },
+    {
+      "id": "T2", "area": "study", "priority": 3, "checked": false,
+      "title": "Measure the respawn rule in one test match before relying on RESPAWN 8.0 s",
+      "files": ["Assets/LR2/Runtime/World/KillcamDirector.cs", "Assets/LR2/Runtime/Game/MatchManager.cs"],
+      "expected_effect": "Tells whether the respawn label can be closed without code; such matches never join the reference",
+      "test": "DEATH to RESPAWN in Events equal for the player and the bots"
+    },
+    {
+      "id": "T3", "area": "study", "priority": 2, "checked": true,
+      "title": "Study clips: player and bot from the same match and build, both with MK18 and holographic sight",
+      "files": [],
+      "expected_effect": "Removes gun, build and render path as source labels",
+      "test": "Inventory of the clips: one build, one gun"
+    },
+    {
+      "id": "T4", "area": "study", "priority": 3, "checked": false,
+      "title": "Ratings files with rater, match folder, soldier id, clip start and length, build; no slider that starts at 50",
+      "files": ["Assets/LR2/Runtime/Game/TuringTestSession.cs", "Assets/LR2/Runtime/Game/ReplayStudio.cs", "Assets/LR2/Runtime/Net/NetSession.Study.cs"],
+      "expected_effect": "A rating can be joined to the score of the clip it was given for",
+      "test": "A script joins every rating row to its HLI window"
+    },
+    {
+      "id": "T5", "area": "study", "priority": 3, "checked": true,
+      "title": "First rating of TOKEY FIT by people: outside raters (12 or more), the owner analysed apart; the two-PC live test as the quickest route",
+      "files": ["Assets/LR2/Runtime/Net/NetSession.Study.cs"],
+      "expected_effect": "First human judgement of the fitted bot; one rater with 20 pairs has power 0.25 at a true accuracy of 0.65",
+      "test": "A study_*.csv with rounds; Dumb catch trials above 80 % correct"
+    },
+    {
+      "id": "T6", "area": "study", "priority": 4, "checked": true,
+      "title": "A second and a third human player, 5 matches each, same build",
+      "files": [],
+      "expected_effect": "The only way to learn whether HLI scores other people as human and to measure the between-player prior",
+      "test": "Their matches scored on the reference; prior compared with the measured spread"
+    },
+    {
+      "id": "T7", "area": "study", "priority": 5, "checked": false,
+      "title": "Validation of HLI against raters: at least 6 bot versions spread over HLI 0-85, per-clip scores, mixed model fixed beforehand",
+      "files": [],
+      "expected_effect": "A test of the score against judgement; inside 70-85 nothing is detectable",
+      "test": "Rank test over versions; HLI slope with source in the model"
+    }
+  ]
+}

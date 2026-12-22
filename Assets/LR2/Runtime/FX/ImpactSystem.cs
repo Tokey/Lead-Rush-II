@@ -49,7 +49,7 @@ namespace LR2.FX
 
         public static void SpawnBulletImpact(
             Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole,
-            Transform hitTarget = null, bool spawnDecal = true)
+            Transform hitTarget = null, bool spawnDecal = true, Transform struck = null)
         {
             if (surface == SurfaceType.Metal && !exitHole) LR2.World.MapAmbientFx.Instance?.OnMetalHit(point, normal); // B112 pipe steam
             var lib = SurfaceLibrary.Instance;
@@ -63,7 +63,7 @@ namespace LR2.FX
             // B350: the hits v3 keep their dust and pieces longer and are changed on the copy just taken from the pool
             bool v3 = deep && LR2HitFx.Enabled;
             var spawned = burst != null ? LR2Pool.Spawn(burst, point + normal * 0.01f, rot, v3 ? LR2HitFx.Lifetime : 2.5f) : null;
-            if (v3) LR2HitFx.OnImpact(spawned, point, normal, direction, surface, exitHole);
+            if (v3) LR2HitFx.OnImpact(spawned, point, normal, direction, surface, exitHole, struck != null ? struck : hitTarget);
             _lastBurst = burst != null ? burst.name : "none";
             if (spawnDecal && deep && fx.holeMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
                 PlaceHole(fx, surface, point, normal, exitHole, lib, hitTarget);

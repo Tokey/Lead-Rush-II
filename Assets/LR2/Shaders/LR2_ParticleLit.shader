@@ -22,6 +22,7 @@ Shader "LR2/ParticleLit"
         _SunScale ("Sun scale", Range(0, 2)) = 1
         _AmbientScale ("Ambient scale", Range(0, 2)) = 1
         _SoftFade ("Soft particle fade distance (m, 0 = off)", Float) = 0.08
+        _NearFade ("Fade towards the eye over this distance from 0.25 m on (0 = off)", Float) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 5
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 10
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
@@ -60,6 +61,7 @@ Shader "LR2/ParticleLit"
                 float _SunScale;
                 float _AmbientScale;
                 float _SoftFade;
+                float _NearFade;
                 float _SrcBlend;
                 float _DstBlend;
                 float _Cull;
@@ -146,6 +148,7 @@ Shader "LR2/ParticleLit"
                     float sceneEye = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams);
                     a *= saturate((sceneEye - i.eyeDepth) / _SoftFade);
                 }
+                if (_NearFade > 0.0001) a *= saturate((i.eyeDepth - 0.25) / _NearFade);
                 return float4(rgb, a);
             }
             ENDHLSL

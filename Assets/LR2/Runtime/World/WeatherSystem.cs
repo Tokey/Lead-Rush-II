@@ -1073,11 +1073,37 @@ namespace LR2.World
             }
         }
 
+        /// <summary>B352: the wet copy of each material by shelter, as handed out when the map started.</summary>
+        private readonly System.Collections.Generic.Dictionary<(Material, int), Material> _wetCopies = new System.Collections.Generic.Dictionary<(Material, int), Material>(64);
+
+        /// <summary>The copy of a material that gets wet in the rain, for something that first appears during play (the inside of a
+        /// broken wall). The material itself when nothing gets wet yet: the collection at the start of the map swaps it then.</summary>
+        public static Material WetVersionOf(Material m, Bounds where)
+        {
+            var ws = Instance;
+            if (ws == null || m == null || !ws._wetTargetsCollected || m.shader == null || !m.shader.name.Contains("Lit")) return m;
+            int shelter = s_newLook ? ShelterOf(where) : 0;
+            if (ws._wetCopies.TryGetValue((m, shelter), out var have) && have != null) return have;
+            var clone = new Material(m) { name = m.name + " (WetRuntime)", hideFlags = HideFlags.DontSave };
+            ws._wetCopies[(m, shelter)] = clone;
+            ws._runtimeWetMatClones.Add(clone);
+            var rec = new WetMatRecord { mat = clone, exposure = ShelterWet[shelter] };
+            if (clone.HasProperty("_BaseColor")) { rec.hasBaseColor = true; rec.origColor = clone.GetColor("_BaseColor"); }
+            if (clone.HasProperty("_Smoothness")) { rec.hasSmoothness = true; rec.origSmoothness = clone.GetFloat("_Smoothness"); }
+            if (clone.HasProperty("_SmoothnessRemapMin")) { rec.hasRemapMin = true; rec.origRemapMin = clone.GetFloat("_SmoothnessRemapMin"); }
+            if (clone.HasProperty("_SmoothnessRemapMax")) { rec.hasRemapMax = true; rec.origRemapMax = clone.GetFloat("_SmoothnessRemapMax"); }
+            if (clone.HasProperty("_CoatMask")) { rec.hasCoatMask = true; rec.origCoatMask = clone.GetFloat("_CoatMask"); }
+            ws._wetMats.Add(rec);
+            ws._appliedWetness = -1f;      // applied to all of them again in the next frame, this one included
+            return clone;
+        }
+
         private void CollectWetSurfaceTargets()
         {
             _wetTargetsCollected = true;
             RestoreWetSurfaces();
-            var matToClone = new System.Collections.Generic.Dictionary<(Material, int), Material>(64);
+            var matToClone = _wetCopies;
+            matToClone.Clear();
             int[] byShelter = new int[3];
             // B306: which materials the wet look does not reach (shaders without "Lit" in the name), said once in the log
             var other = new System.Collections.Generic.HashSet<Material>();

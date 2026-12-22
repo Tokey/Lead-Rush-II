@@ -64,6 +64,7 @@ namespace LR2.World
             {
                 LR2BreakSounds.WarmCrumble();
                 CellWall.WarmRebar();
+                _ = LR2WallDust.Enabled;     // makes its systems
             }
         }
 
@@ -137,6 +138,7 @@ namespace LR2.World
         public static void OnBlast(Vector3 at, float power, Combatant by = null)
         {
             if (!CellWall.CollapseOn) return;
+            LR2WallDust.Shaken(at, power);
             int n = Physics.OverlapSphereNonAlloc(at, 2.6f, s_blast, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
             s_blasted.Clear();
             for (int i = 0; i < n; i++)
@@ -424,6 +426,7 @@ namespace LR2.World
                 }
             }
             _surface = SurfaceDetector.Detect(box);
+            InitJagged();
 
             _segCols = Mathf.Max(1, Mathf.RoundToInt(SegmentLength / _cu));
             int nSeg = (_nu + _segCols - 1) / _segCols;
@@ -445,7 +448,7 @@ namespace LR2.World
                 part.mc.cookingOptions = MeshColliderCookingOptions.EnableMeshCleaning
                     | MeshColliderCookingOptions.WeldColocatedVertices
                     | MeshColliderCookingOptions.UseFastMidphase;
-                part.mr.sharedMaterials = mr.sharedMaterials;
+                part.mr.sharedMaterials = _drawMats;
                 part.mr.shadowCastingMode = mr.shadowCastingMode;
                 part.mr.receiveShadows = mr.receiveShadows;
                 part.mr.lightProbeUsage = mr.lightProbeUsage;
@@ -491,13 +494,17 @@ namespace LR2.World
         {
             if (!S(i, j)) return;
             _solid[j * _nu + i] = false;
+            _emptied++;
+            if (_dustOn) _dustCells.Add(j * _nu + i);
             if (GameEvents.WorldLogWanted) NoteGone(j * _nu + i);
             if (_chunkSolid != null) _chunkSolid[_chunk[j * _nu + i]]--;
             if (_crown != null && _crown[i] == j) _crown[i] = -1;
             int k = i / _segCols;
             MarkDirty(k);
-            if (i % _segCols == 0) MarkDirty(k - 1);
-            if (i % _segCols == _segCols - 1) MarkDirty(k + 1);
+            // the skin comes off up to SkinReach cells round a hole, also across the joint to the next part
+            int by = _jagged && HasCore ? SkinReach : 1;
+            if (i % _segCols < by) MarkDirty(k - 1);
+            if (i % _segCols >= _segCols - by) MarkDirty(k + 1);
         }
 
         private void MarkDirty(int k)
@@ -916,6 +923,14 @@ namespace LR2.World
             // B329: a building's wall (not an outer wall) has no cap on its holes; they widen with every hit at their edge and join
             bool grow = Building && CollapseOn;
             if (grow) _lastShotNormal = normal;
+            if (dir.sqrMagnitude > 1e-6f) SetThrough(dir);
+            _dustOn = LR2WallDust.Enabled;
+            HitWall(p, point, normal, dir, surface, grow);
+            _dustOn = false;
+        }
+
+        private void HitWall(Vector2 p, Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface, bool grow)
+        {
             // where they shoot: the chunk under the hit counts it, and one at a free edge breaks off when it has had enough
             if (grow && ChunksOn && ChunkHit(p, dir)) { _supportDue = true; _supportBy = null; }
             for (int h = 0; h < _holes.Count; h++)
@@ -927,10 +942,12 @@ namespace LR2.World
                 {
                     hole.r = Mathf.Min(limit, hole.r + (grow ? Grow(hole.r) : 0.018f));
                     _holes[h] = hole;
-                    Carve(hole.c, hole.r, hole.seed, hole.c, grow ? hole.r + 0.05f : MaxHoleRadius);
+                    if (_jagged) CarveFacets(hole.c, hole.r, hole.seed, hole.c, grow ? 99f : MaxHoleRadius);
+                    else Carve(hole.c, hole.r, hole.seed, hole.c, grow ? hole.r + 0.05f : MaxHoleRadius);
                     if (grow && hole.r > BiggestHole) BiggestHole = hole.r;
                 }
-                Carve(p, 0.035f, hole.seed + 7, hole.c, grow ? hole.r + 0.12f : MaxHoleRadius);
+                if (_jagged) FacetHit(p, hole.c, grow ? hole.r + 0.25f : MaxHoleRadius - FacetSize * 0.4f);
+                else Carve(p, 0.035f, hole.seed + 7, hole.c, grow ? hole.r + 0.12f : MaxHoleRadius);
                 Opened(PlaneToWorld(hole.c.x, hole.c.y, 0f), hole.r, point, normal, dir, false);
                 if (grow) { _supportDue = true; _supportBy = null; }
                 return;
@@ -953,7 +970,14 @@ namespace LR2.World
         {
             var hole = new Hole { c = centre, r = 0.06f, seed = WallBreach.StableHash(name) ^ (_holes.Count * 7919) };
             _holes.Add(hole);
-            Carve(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
+            if (dir.sqrMagnitude > 1e-6f) SetThrough(dir);
+            bool was = _dustOn;
+            _dustOn = LR2WallDust.Enabled;
+            if (_jagged) CarveFacets(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
+            else Carve(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
+            _dustOn = was;
+            // the hole is at least as wide as the facet that went
+            BiggestHole = Mathf.Max(BiggestHole, _jagged ? Mathf.Max(hole.r, FacetSize * 0.5f) : hole.r);
             WallBreach.HolesOpened++;
             LogHole(PlaneToWorld(centre.x, centre.y, 0f), hole.r, "src=bullet");
             Opened(PlaneToWorld(centre.x, centre.y, 0f), hole.r, point, normal, dir, true);
@@ -980,7 +1004,7 @@ namespace LR2.World
         private void Opened(Vector3 centre, float r, Vector3 point, Vector3 normal, Vector3 dir, bool first)
         {
             ImpactSystem.ClearDecalsNear(centre, r + 0.06f, WorldAxisT, _thick * 0.5f + 0.25f);
-            if (!first) return;
+            if (!first || LR2WallDust.Enabled) return;    // B352: what left the wall makes the dust (FlushDust)
             // dust out of the far side
             Vector3 t = WorldAxisT;
             float through = Mathf.Abs(Vector3.Dot(dir.normalized, t));
@@ -992,6 +1016,7 @@ namespace LR2.World
 
         private void LateUpdate()
         {
+            if (_dustCells.Count > 0) FlushDust();
             if (Building) CollapseLate();
             // cells that had to wait for the 0.08 s spacing and have no rebuild coming
             if (!_anyDirty && _gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
@@ -1008,6 +1033,7 @@ namespace LR2.World
 
         private void RebuildDirty()
         {
+            if (_jagged) SkinStepNow();
             _anyDirty = false;
             for (int k = 0; k < _segs.Length; k++)
             {
@@ -1038,10 +1064,11 @@ namespace LR2.World
         private readonly HashSet<long> _runs = new HashSet<long>();
         private readonly List<long> _closing = new List<long>(32);
 
-        private Mesh BuildSegment(int c0, int c1, int r0 = 0, int r1 = -1)
+        private Mesh BuildSegment(int c0, int c1, int r0 = 0, int r1 = -1, bool piece = false)
         {
             int row0 = Mathf.Max(0, r0);
             int row1 = r1 < 0 ? _nv : Mathf.Min(_nv, r1);
+            if (_jagged) return BuildJagged(c0, c1, row0, row1, piece);
             _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear();
             _open.Clear(); _runs.Clear(); _closing.Clear();
             float h = _thick * 0.5f;

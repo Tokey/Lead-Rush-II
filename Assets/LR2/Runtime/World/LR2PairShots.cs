@@ -335,6 +335,51 @@ namespace LR2.World
                 }
             }
 
+            // B353: the low haze: under a lamp, by a steam leak, in the sun and in the shade; then after somebody ran through and after a blast
+            if (_parts != null && Wanted("haze"))
+            {
+                Debug.Log("[LR2] PAIR SHOTS haze: " + LR2GroundHaze.Describe());
+                var done = new Dictionary<string, int>();
+                foreach (var (place, radius, kind) in new List<(Vector3, float, string)>(LR2GroundHaze.Places()))
+                {
+                    done.TryGetValue(kind, out int have);
+                    if (have >= (kind == "lamp" ? 3 : 2)) continue;
+                    // the side with the longest free view of the patch
+                    Vector3 best = Vector3.zero;
+                    float free = 0f;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        Vector3 way = Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward;
+                        float len = Physics.Raycast(place + Vector3.up * 1.3f, way, out var stop, radius + 2.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? stop.distance - 0.4f : radius + 2.5f;
+                        if (len > free + 0.05f) { free = len; best = way; }
+                    }
+                    if (free < 2f) continue;
+                    done[kind] = have + 1;
+                    string name = $"haze_{kind}_{have}";
+                    Vector3 stand = place + best * free;
+                    At(new Vector3(stand.x, place.y + 0.05f, stand.z), Quaternion.LookRotation(-best).eulerAngles.y);
+                    stand -= best * 1.1f;           // in front of the player's own arms
+                    _drawer.pose = new Pose(stand + Vector3.up * 1.55f, Quaternion.LookRotation(place + Vector3.up * 0.2f - (stand + Vector3.up * 1.55f)));
+                    yield return Shot(name, 2.5f);
+                    if (have == 0)
+                    {
+                        Vector3 cross = Vector3.Cross(Vector3.up, best), from = place - cross * radius * 0.8f;
+                        for (int f = 0; f < 45; f++)
+                        {
+                            Vector3 a = from + cross * (radius * 1.6f * f / 45f), b = from + cross * (radius * 1.6f * (f + 1) / 45f);
+                            LR2GroundHaze.TestRun(a, b, Step);
+                            yield return null;
+                        }
+                        yield return Shot(name + "_run", 0f);
+                        yield return Frames(200);
+                        LR2GroundHaze.Blast(place, 5.5f, 1f);
+                        yield return Shot(name + "_blast", 0.35f);
+                    }
+                    _drawer.pose = null;
+                    yield return Frames(4);
+                }
+            }
+
             // 1c. B324: the breaches of the outer walls, from 4 m inside the map, at most four
             if (Wanted("breach"))
             {
@@ -629,15 +674,29 @@ namespace LR2.World
                         if (shotAt < at.Length && big >= (shotAt == 0 ? 0.2f : shotAt == 1 ? 0.5f : 0.8f))
                         {
                             yield return Shot(at[shotAt], 0f);
-                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {at[shotAt]}: {rounds} rounds, {hitWall} on the wall, biggest hole {big:0.00} m"));
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {at[shotAt]}: {rounds} rounds, {hitWall} on the wall, biggest hole {big:0.00} m, wall dust {LR2.FX.LR2WallDust.PuffsSent} puffs {LR2.FX.LR2WallDust.BitsSent} bits sent, {LR2.FX.LR2WallDust.Alive} alive"));
+                            // B352: the edge of the break from close by and at a slant, where a stair or a flat cut shows
+                            Vector3 rim = aim + axisL * (big * 0.8f);
+                            _drawer.pose = new Pose(rim - face * 0.75f - axisL * 0.75f + Vector3.up * 0.15f, Quaternion.LookRotation(face * 0.75f + axisL * 0.75f - Vector3.up * 0.15f));
+                            yield return Frames(80);
+                            yield return Shot("collapse_close_" + (char)('a' + shotAt), 0f);
+                            _drawer.pose = null;
+                            yield return Frames(4);
                             shotAt++;
                         }
                     }
                     var cw = target.GetComponent<CellWall>();
                     Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse: {rounds} rounds, {hitWall} on the wall, biggest hole {(cw != null ? cw.BiggestHole : 0f):0.00} m, building {(cw != null && cw.Building)}, chunks shot off {CellWall.ChunksKnocked}, falls {CellWall.Collapses - before}: {CellWall.LastCollapse}"));
-                    for (int i = 0; i < 5; i++) yield return Shot($"collapse_fall_{i}", 0.15f);
+                    for (int i = 0; i < 9; i++) yield return Shot($"collapse_fall_{i}", 0.15f);
                     yield return Shot("collapse_after", 2.5f);
-                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse_after: falling pieces {LR2FallingWall.Live}"));
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS collapse_after: falling pieces {LR2FallingWall.Live}, wall dust {LR2.FX.LR2WallDust.PuffsSent} puffs {LR2.FX.LR2WallDust.BitsSent} bits sent, {LR2.FX.LR2WallDust.Alive} alive"));
+                    // B352: the finished opening from the side and the rubble under it
+                    _drawer.pose = new Pose(aim - face * 1.5f - axisL * 1.6f + Vector3.up * 0.35f, Quaternion.LookRotation(face * 1.5f + axisL * 1.6f));
+                    yield return Shot("collapse_after_side", 0.6f);
+                    _drawer.pose = new Pose(aim - face * 2.2f + Vector3.up * 0.4f, Quaternion.LookRotation(face * 2.2f - Vector3.up * 1.9f));
+                    yield return Shot("collapse_after_foot", 0.2f);
+                    _drawer.pose = null;
+                    yield return Frames(4);
                     // a grenade at the foot of the next building wall
                     BoxCollider next = null;
                     Vector3 st3 = default, lk = default;

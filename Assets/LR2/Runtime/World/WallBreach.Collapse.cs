@@ -171,7 +171,13 @@ namespace LR2.World
                 }
                 if (worst <= limit) continue;
                 // a few loose cells at a hole's edge crumble to dust; a real piece falls
-                if (_fallCells.Count < 24) { foreach (int k in _fallCells) SetEmpty(k % _nu, k / _nu); continue; }
+                if (_fallCells.Count < 24)
+                {
+                    _dustOn = LR2WallDust.Enabled;
+                    foreach (int k in _fallCells) SetEmpty(k % _nu, k / _nu);
+                    _dustOn = false;
+                    continue;
+                }
                 if (!(ChunksOn && FallInChunks(_fallCells))) Fall(_fallCells);
                 fell++;
                 // the fall changed the wall under the other groups found in this pass: they are found again in the next one
@@ -221,7 +227,7 @@ namespace LR2.World
             var keep = _solid;
             foreach (int k in cells) _only[k] = true;
             _solid = _only;
-            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1);
+            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true);
             _solid = keep;
             foreach (int k in cells) _only[k] = false;
             foreach (int k in cells) SetEmpty(k % _nu, k / _nu);
@@ -236,7 +242,8 @@ namespace LR2.World
             go.transform.localScale = transform.lossyScale;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = _orig.sharedMaterials;
+            r.sharedMaterials = PieceMaterials;
+            r.renderingLayerMask = _orig.renderingLayerMask;
             r.shadowCastingMode = ShadowCastingMode.On;
             var box = go.AddComponent<BoxCollider>();
             Vector3 a = Unit(u0, v0, -_thick * 0.5f), b = Unit(u1, v1, _thick * 0.5f);
@@ -251,7 +258,8 @@ namespace LR2.World
             rb.linearVelocity = side * 0.4f + Vector3.down * 0.5f;
             rb.angularVelocity = Vector3.Cross(Vector3.up, side) * Random.Range(0.6f, 1.2f);
             var fall = go.AddComponent<LR2FallingWall>();
-            fall.Setup(_orig.sharedMaterials[0], _surface, area, _thick, Mathf.Max(u1 - u0, v1 - v0));
+            fall.Setup(RubbleMat, _surface, area, _thick, Mathf.Max(u1 - u0, v1 - v0));
+            fall.Dust = DustKind;
 
             // what the wall gave no longer hides anyone, and its marks go with it
             float reach = Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f;
@@ -262,7 +270,13 @@ namespace LR2.World
             }
             ImpactSystem.ClearDecalsNear(centre, reach, WorldAxisT, _thick * 0.5f + 0.25f);
             // dust along the break
-            for (int d = 0; d < 4; d++)
+            if (LR2WallDust.Enabled)
+            {
+                LR2WallDust.Places.Clear();
+                foreach (int k in cells) if (LR2WallDust.Places.Count < 200) LR2WallDust.Places.Add(PlaneToWorld((k % _nu + 0.5f) * _cu, (k / _nu + 0.5f) * _cv, 0f));
+                LR2WallDust.Seam(DustKind, side, _thick, area);
+            }
+            else for (int d = 0; d < 4; d++)
                 ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 4f), v1, 0f), Vector3.up, Vector3.down, _surface, true, null, false);
             LR2BreakSounds.Crumble(centre, area, _surface);
             Collapses++;
@@ -296,9 +310,14 @@ namespace LR2.World
             var hole = new Hole { c = p, r = r, seed = WallBreach.StableHash(name) ^ (_holes.Count * 7919 + 31) };
             _holes.Add(hole);
             _cause = _supportBy = by;
-            Carve(hole.c, hole.r, hole.seed, hole.c, hole.r + 0.05f);
-            if (r > BiggestHole) BiggestHole = r;
             _lastShotNormal = (at - onWall).sqrMagnitude > 1e-4f ? (at - onWall).normalized : WorldAxisT;
+            SetThrough(-_lastShotNormal);
+            _dustOn = LR2WallDust.Enabled;
+            _dustPower = 1.7f;
+            if (_jagged) CarveFacets(hole.c, hole.r, hole.seed, hole.c, 99f);
+            else Carve(hole.c, hole.r, hole.seed, hole.c, hole.r + 0.05f);
+            _dustOn = false;
+            if (r > BiggestHole) BiggestHole = r;
             WallBreach.HolesOpened++;
             Opened(onWall, r, onWall, _lastShotNormal, -_lastShotNormal, true);
             LogHole(onWall, r, "src=blast");
@@ -341,9 +360,19 @@ namespace LR2.World
             if (c.relativeVelocity.magnitude > (sibling ? 3.5f : 1.6f) || Time.time - _born > 0.6f * _breakAfter) Break();
         }
 
+        /// <summary>What the wall was made of, for the dust it loses.</summary>
+        internal LR2WallDust.Kind Dust;
+        private float _nextTrail;
+        private Renderer _drawn;
+
         private void Update()
         {
-            if (!_broken && Time.time - _born > 2.5f * _breakAfter) Break();
+            if (!_broken && Time.time - _born > 2.5f * _breakAfter) { Break(); return; }
+            if (_broken || Time.time < _nextTrail) return;
+            _nextTrail = Time.time + 0.07f;
+            if (_drawn == null) _drawn = GetComponentInChildren<Renderer>();
+            var body = GetComponent<Rigidbody>();
+            if (_drawn != null && body != null && body.linearVelocity.sqrMagnitude > 0.6f) LR2WallDust.Trail(Dust, _drawn.bounds, body.linearVelocity);
         }
 
         private static void Track(GameObject go)
@@ -392,7 +421,9 @@ namespace LR2.World
             }
             if (any)
             {
-                for (int d = 0; d < 2; d++)
+                bool dust = LR2WallDust.Enabled;
+                if (dust) LR2WallDust.Landed(Dust, b, _area, body != null ? body.linearVelocity.magnitude : 3f);
+                for (int d = 0; d < 2 && !dust; d++)
                     ImpactSystem.SpawnBulletImpact(new Vector3(F(b.min.x, b.max.x), b.min.y + 0.1f, F(b.min.z, b.max.z)), Vector3.up, Vector3.down, _surface, true, null, false);
                 LR2RainImpacts.Invalidate(b);
             }
@@ -439,7 +470,9 @@ namespace LR2.World
                 while (s_rubble.Count > MaxRubble) { var old = s_rubble.Dequeue(); if (old != null) Destroy(old); }
             }
             // dust where it hit
-            for (int d = 0; d < 3; d++)
+            bool dust = LR2WallDust.Enabled;
+            if (dust) LR2WallDust.Landed(Dust, b, _area, v.magnitude);
+            for (int d = 0; d < 3 && !dust; d++)
                 ImpactSystem.SpawnBulletImpact(new Vector3(F(b.min.x, b.max.x), b.min.y + 0.1f, F(b.min.z, b.max.z)), Vector3.up, Vector3.down, _surface, true, null, false);
             LR2RainImpacts.Invalidate(b);
             Destroy(gameObject);

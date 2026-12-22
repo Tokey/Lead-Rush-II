@@ -77,6 +77,16 @@ namespace LR2.EditorTools
 
             lib.smokeLit = SmokeLitMaterial();
             lib.smokeLitTiles = new Vector2Int(4, 4);
+            // B352: what a broken wall shows inside
+            const string env = "Assets/LR2/Materials/Environment/M_LR2_";
+            Material Env(string n) => AssetDatabase.LoadAssetAtPath<Material>(env + n + ".mat");
+            lib.wallCoreRed = Env("WallCoreBrick");
+            lib.wallCoreGrey = Env("WallCoreGrey");
+            lib.wallMortar = Env("WallMortar");
+            lib.wallPiece = Env("WallPiece");
+            lib.wallCoat = Env("WT_RubbleCoat");
+            lib.wallBareBrick = Env("WT_Brick");
+            lib.wallSplinter = Env("RS_FloorPlanks");
             BuildScopeGlass(lib);   // B294
             BuildSightMirror(lib);  // B297
             BuildSuppressorSteel(lib);  // B298

@@ -82,6 +82,20 @@ namespace LR2.FX
         [Tooltip("B298: the steel of the suppressor that LR2SuppressorPart builds for guns without one of their own.")]
         public Material suppressorSteel;
 
+        [Header("Broken walls (B352)")]
+        [Tooltip("The inside of a broken wall and its rubble: brick walls (also under a coat), concrete and blocks, the coat itself.")]
+        public Material wallCoreRed;
+        public Material wallCoreGrey;
+        /// <summary>The mortar of a brick wall, seen where the break runs along a joint.</summary>
+        public Material wallMortar;
+        /// <summary>Not drawn itself: keeps the variant of HDRP/Lit in the build that falling pieces use (the picture fixed to the piece).</summary>
+        public Material wallPiece;
+        public Material wallCoat;
+        [Tooltip("The brickwork that shows where the coat of render has come off.")]
+        public Material wallBareBrick;
+        [Tooltip("Splinters of broken boards.")]
+        public Material wallSplinter;
+
         [Header("Unity Particle Pack (B112, re-materialised by PackFx)")]
         public GameObject packExplosion;        // TinyExplosion: gas cylinders and other explosive props
         public GameObject packEnergyExplosion;  // EnergyExplosion: seeker drones

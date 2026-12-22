@@ -286,6 +286,7 @@ namespace LR2.Game
             if (LR2.World.KillcamDirector.Instance == null)
                 new GameObject("[LR2 Killcam]").AddComponent<LR2.World.KillcamDirector>();
             LR2.World.MapAmbientFx.Ensure();
+            LR2.World.LR2GroundHaze.Ensure();
             LR2.World.SkyCloudMotion.Ensure();
             LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
             // a replay (Turing trial or Replay Studio) must not record its puppets as a new telemetry log

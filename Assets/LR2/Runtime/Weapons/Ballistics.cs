@@ -188,7 +188,7 @@ namespace LR2.Weapons
 
                 // ---------------------------------------------------------------- world
                 var surface = SurfaceDetector.Detect(col);
-                if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, surface, false);
+                if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, surface, false, null, true, col.transform);
                 // B324: shots into one place of a wall open a hole after a while
                 LR2.World.WallBreach.OnBulletHit(col, hit.point, hit.normal, direction, surface);
                 var body = col.attachedRigidbody;
@@ -206,7 +206,7 @@ namespace LR2.Weapons
                         penetrationLeft -= thickness * cost;
                         damageScale *= def != null ? def.penetrationDamageScale : 0.6f;
                         penetrated = true;
-                        if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(exit.point, exit.normal, direction, surface, true);
+                        if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(exit.point, exit.normal, direction, surface, true, null, true, col.transform);
                         continue;
                     }
                 }

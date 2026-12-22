@@ -79,13 +79,16 @@ namespace LR2.World
             if (_chunk != null) return;
             bool wood = _surface == SurfaceType.Wood || _surface == SurfaceType.Plastic, metal = _surface == SurfaceType.Metal;
             float wantX = wood ? 0.22f : metal ? 0.70f : 0.42f, wantY = wood ? 1.10f : metal ? 0.90f : 0.32f;
+            // B352: boards that lie across the wall break off along their grain
+            bool lying = _jagged && Kind == WallKind.PlankH;
+            if (lying) { wantX = 1.10f; wantY = 0.30f; }
             _gx = Mathf.Clamp(Mathf.RoundToInt(_len / wantX), 1, 250);
             _gy = Mathf.Clamp(Mathf.RoundToInt(_height / wantY), 1, 250);
             _sx = _len / _gx;
             _sy = _height / _gy;
             Vector3 at = transform.position;
             _chunkSeed = WallBreach.StableHash(name) ^ (Mathf.RoundToInt(at.x * 10f) * 73856093) ^ (Mathf.RoundToInt(at.z * 10f) * 19349663);
-            float jx = wood ? 0.10f : 0.30f, jy = wood ? 0.38f : 0.28f;
+            float jx = lying ? 0.38f : wood ? 0.10f : 0.30f, jy = lying ? 0.10f : wood ? 0.38f : 0.28f;
             float invSx = 1f / _sx, invSy = 1f / _sy;
             var siteX = new float[_gx * _gy];
             var siteY = new float[_gx * _gy];
@@ -112,10 +115,12 @@ namespace LR2.World
                 {
                     int k = rowOff + i;
                     if (!_solid[k]) continue;
-                    float x = (i + 0.5f) * _cu;
+                    float x = (i + 0.5f) * _cu, yc = y;
+                    // B352: a facet belongs to one chunk as a whole, so chunks part along bricks, plates and splinters
+                    if (_jagged) FacetAt(x, y, out x, out yc);
                     // the border wanders (noise of about 25 cm) and frays (a third of a cell)
-                    float qx = (x + (Mathf.PerlinNoise(x * 4f + seedF, y * 4f + 3.1f) - 0.5f) * 2f * warp + (Hash01(i, j, _chunkSeed) - 0.5f) * 0.35f * _cu) * invSx;
-                    float qy = (y + (Mathf.PerlinNoise(x * 4f + 9.7f, y * 4f + seedF) - 0.5f) * 2f * warp) * invSy;
+                    float qx = (x + (Mathf.PerlinNoise(x * 4f + seedF, yc * 4f + 3.1f) - 0.5f) * 2f * warp + (_jagged ? 0f : (Hash01(i, j, _chunkSeed) - 0.5f) * 0.35f * _cu)) * invSx;
+                    float qy = (yc + (Mathf.PerlinNoise(x * 4f + 9.7f, yc * 4f + seedF) - 0.5f) * 2f * warp) * invSy;
                     int b0 = Mathf.Clamp(Mathf.FloorToInt(qy), 0, _gy - 1);
                     int best = 0;
                     float bestD = float.MaxValue;
@@ -154,10 +159,11 @@ namespace LR2.World
         private void ChunkRange(int c, out int i0, out int i1, out int j0, out int j1)
         {
             int a = c % _gx, b = c / _gx;
-            i0 = Mathf.Max(0, Mathf.FloorToInt((a - 1.3f) * _sx / _cu));
-            i1 = Mathf.Min(_nu - 1, Mathf.CeilToInt((a + 2.8f) * _sx / _cu));
-            j0 = Mathf.Max(0, Mathf.FloorToInt((b - 1.3f) * _sy / _cv));
-            j1 = Mathf.Min(_nv - 1, Mathf.CeilToInt((b + 2.3f) * _sy / _cv));
+            float more = _jagged ? 0.25f : 0f;     // half a facet lies past the points that chose the chunk
+            i0 = Mathf.Max(0, Mathf.FloorToInt(((a - 1.3f) * _sx - more) / _cu));
+            i1 = Mathf.Min(_nu - 1, Mathf.CeilToInt(((a + 2.8f) * _sx + more) / _cu));
+            j0 = Mathf.Max(0, Mathf.FloorToInt(((b - 1.3f) * _sy - more) / _cv));
+            j1 = Mathf.Min(_nv - 1, Mathf.CeilToInt(((b + 2.3f) * _sy + more) / _cv));
         }
 
         // ------------------------------------------------------------------------------------------------ where they shoot
@@ -170,6 +176,7 @@ namespace LR2.World
         {
             EnsureChunks();
             int i = Mathf.Clamp(Mathf.FloorToInt(p.x / _cu), 0, _nu - 1), j = Mathf.Clamp(Mathf.FloorToInt(p.y / _cv), 0, _nv - 1);
+            if (_jagged && !SolidNear(p, out i, out j)) return false;
             int k = j * _nu + i;
             if (!_solid[k])
             {
@@ -230,7 +237,7 @@ namespace LR2.World
                        Vector3.Cross(Vector3.up, through) * Random.Range(1.5f, 4f) + Random.insideUnitSphere * 1.5f, 0.35f);
             else Destroy(piece.go);
             Return(cells);
-            ImpactSystem.SpawnBulletImpact(centre + through * (_thick * 0.5f), through, push, _surface, true, null, false);
+            if (!LR2WallDust.Enabled) ImpactSystem.SpawnBulletImpact(centre + through * (_thick * 0.5f), through, push, _surface, true, null, false);
             LR2BreakSounds.ChunkOff(centre, _surface);
             ImpactSystem.ClearDecalsNear(centre, Mathf.Max(_sx, _sy), WorldAxisT, _thick * 0.5f + 0.25f);
             ChunksKnocked++;
@@ -292,7 +299,8 @@ namespace LR2.World
             }
 
             // the cells of the chunks that go: the group's own and what those chunks hold of the standing wall beside it
-            int reachI = Mathf.CeilToInt(4.1f * _sx / _cu), reachJ = Mathf.CeilToInt(2.7f * _sy / _cv);
+            float past = _jagged ? 0.25f : 0f;
+            int reachI = Mathf.CeilToInt((4.1f * _sx + past) / _cu), reachJ = Mathf.CeilToInt((2.7f * _sy + past) / _cv);
             int i0 = Mathf.Max(0, gi0 - reachI), i1 = Mathf.Min(_nu - 1, gi1 + reachI), j0 = Mathf.Max(0, gj0 - reachJ), j1 = Mathf.Min(_nv - 1, gj1 + reachJ);
             foreach (var l in _fragCells.Values) Return(l);
             _fragCells.Clear();
@@ -331,15 +339,19 @@ namespace LR2.World
             Vector3 side = Vector3.Dot(_lastShotNormal, WorldAxisT) >= 0f ? WorldAxisT : -WorldAxisT;
             _pendingFi0 = fi0; _pendingFi1 = fi1; _pendingFj0 = fj0; _pendingFj1 = fj1;
             _pendingV0 = v0; _pendingV1 = v1; _pendingSide = side;
-            _pendingStubs = _surface != SurfaceType.Wood && _surface != SurfaceType.Plastic && _surface != SurfaceType.Metal && _thick >= 0.15f;
+            _pendingStubs = _surface != SurfaceType.Wood && _surface != SurfaceType.Plastic && _surface != SurfaceType.Metal && _thick >= 0.15f
+                            && !(_jagged && (Kind == WallKind.Brick || Kind == WallKind.Render));      // brickwork has no steel in it
 
+            bool newDust = LR2WallDust.Enabled;
+            if (newDust) SeamPlaces(fi0, fi1, fj0, fj1);      // while the falling cells are still in the wall
             double tGroup = s_cost.Elapsed.TotalMilliseconds;
             int live = 0, fragments = 0;
             SpawnPendingBatch(FallFrameBudgetMs, ref live, ref fragments);
             double tSpawn = s_cost.Elapsed.TotalMilliseconds;
 
             SwitchOffCover(centre, Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f);
-            for (int d = 0; d < 3; d++)
+            if (newDust) LR2WallDust.Seam(DustKind, side, _thick, area);
+            for (int d = 0; d < 3 && !newDust; d++)
                 ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 3f), Mathf.Lerp(v0, v1, Hash01(d, Collapses, _chunkSeed)), 0f), side, Vector3.down, _surface, true, null, false);
             LR2BreakSounds.Crumble(centre, area, _surface);
             double tEffects = s_cost.Elapsed.TotalMilliseconds;
@@ -446,7 +458,7 @@ namespace LR2.World
             }
             var keep = _solid;
             _solid = _only;
-            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1);
+            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true);
             _solid = keep;
             foreach (int k in cells) _only[k] = false;
             if (mesh.vertexCount == 0) { Destroy(mesh); return false; }
@@ -456,7 +468,8 @@ namespace LR2.World
             go.transform.SetParent(piece.go.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = _orig.sharedMaterials;
+            r.sharedMaterials = PieceMaterials;
+            r.renderingLayerMask = _orig.renderingLayerMask;
             r.shadowCastingMode = ShadowCastingMode.On;
             var box = go.AddComponent<BoxCollider>();
             Vector3 a = Unit(i0 * _cu, j0 * _cv, -_thick * 0.5f), b = Unit((i1 + 1) * _cu, (j1 + 1) * _cv, _thick * 0.5f);
@@ -464,7 +477,9 @@ namespace LR2.World
             // the cells fill about two thirds of their box: a box that size lands and stacks without holding the others up
             box.size = new Vector3(Mathf.Abs(b.x - a.x), Mathf.Abs(b.y - a.y), Mathf.Abs(b.z - a.z)) * 0.8f;
             float area = cells.Count * _cu * _cv;
-            go.AddComponent<LR2WallChunk>().Setup(mesh, Mathf.Clamp(area * _thick * 160f, 2f, 120f));
+            var part = go.AddComponent<LR2WallChunk>();
+            part.Setup(mesh, Mathf.Clamp(area * _thick * 160f, 2f, 120f));
+            part.Dust = DustKind;
             piece.area += area;
             piece.cells += cells.Count;
             piece.uSum += uSum;
@@ -482,7 +497,8 @@ namespace LR2.World
             rb.linearVelocity = velocity;
             rb.angularVelocity = spin;
             var fall = piece.go.AddComponent<LR2FallingWall>();
-            fall.Setup(_orig.sharedMaterials[0], _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
+            fall.Setup(RubbleMat, _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
+            fall.Dust = DustKind;
             fall.InChunks(breakAfter);
         }
 
@@ -502,6 +518,7 @@ namespace LR2.World
         private void RoughenEdge(int i0, int i1, int j0, int j1)
         {
             int a0 = Mathf.Max(0, i0 - 4), a1 = Mathf.Min(_nu - 1, i1 + 4), b0 = Mathf.Max(0, j0 - 4), b1 = Mathf.Min(_nv - 1, j1 + 4);
+            if (_jagged) { _dustOn = LR2WallDust.Enabled; RoughenFacets(a0, a1, b0, b1); _dustOn = false; return; }
             float s = (Collapses * 31 + (_chunkSeed & 255)) * 0.173f;
             for (int pass = 0; pass < 2; pass++)
             {
@@ -640,6 +657,22 @@ namespace LR2.World
             _since = Time.time;
             enabled = true;
         }
+
+        /// <summary>The first hard landing raises a little dust of its own.</summary>
+        private void OnCollisionEnter(Collision c)
+        {
+            if (_dusted || _body == null || Time.time - _since < 0.1f) return;
+            float speed = c.relativeVelocity.magnitude;
+            if (speed < 1.8f || Time.frameCount == s_dustFrame) return;
+            _dusted = true;
+            s_dustFrame = Time.frameCount;       // one a frame: a whole wall lands at once
+            var b = GetComponent<Renderer>().bounds;
+            LR2WallDust.Landed(Dust, b, Mathf.Clamp(b.size.x * b.size.y + b.size.y * b.size.z, 0.02f, 0.3f), speed);
+        }
+
+        internal LR2WallDust.Kind Dust;
+        private bool _dusted;
+        private static int s_dustFrame;
 
         private void Update()
         {

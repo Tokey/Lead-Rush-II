@@ -32,6 +32,7 @@ namespace LR2.FX
         private static readonly List<ParticleSystem> Systems = new List<ParticleSystem>(12);
         // the "Cloud" child of each prepared copy, found once (a name read allocates)
         private static readonly Dictionary<GameObject, ParticleSystem> CloudOf = new Dictionary<GameObject, ParticleSystem>();
+        private static readonly Dictionary<GameObject, ParticleSystem> JetOf = new Dictionary<GameObject, ParticleSystem>();
         // B351: the bouncing systems of each prepared copy, so a far hit can skip their collision
         private static readonly Dictionary<GameObject, List<ParticleSystem>> BouncersOf = new Dictionary<GameObject, List<ParticleSystem>>();
         /// <summary>Hits nearer than this have pieces that bounce; farther, the pieces are a pixel and fly without collision.</summary>
@@ -43,7 +44,7 @@ namespace LR2.FX
         private static float _lastScale = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); BouncersOf.Clear(); _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
+        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); JetOf.Clear(); BouncersOf.Clear(); _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
 
         public static bool Enabled
         {
@@ -64,7 +65,7 @@ namespace LR2.FX
             : "hits v3 off";
 
         /// <summary>Called by <see cref="ImpactSystem"/> right after the burst was taken from the pool.</summary>
-        public static void OnImpact(GameObject burst, Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole)
+        public static void OnImpact(GameObject burst, Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole, Transform struck = null)
         {
             if (burst == null) return;
             _hits++;
@@ -98,7 +99,9 @@ namespace LR2.FX
                 force.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             }
 
-            Puffs(point, normal, direction, surface, exitHole, scale, distance);
+            Color dust = LR2WallDust.HitDust(struck, surface, point, DustOf(surface));
+            Tint(burst, surface, dust);
+            Puffs(point, normal, direction, surface, exitHole, scale, distance, dust);
             if (exitHole) return;
             // a round strikes stone or steel: a flash for a frame or two, larger when far so it reads
             bool steel = surface == SurfaceType.Metal;
@@ -156,14 +159,29 @@ namespace LR2.FX
                 case SurfaceType.Glass: return new Color(0.86f, 0.88f, 0.9f, 0.3f);
                 case SurfaceType.Plastic: return new Color(0.7f, 0.7f, 0.7f, 0.35f);
                 case SurfaceType.Concrete:
-                case SurfaceType.Default: return new Color(0.80f, 0.77f, 0.72f, 0.8f);
+                case SurfaceType.Default: return new Color(0.68f, 0.65f, 0.60f, 0.7f);
                 default: return new Color(0f, 0f, 0f, 0f);
             }
         }
 
-        private static void Puffs(Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole, float scale, float distance)
+        /// <summary>The jet and the cloud of the burst itself take the colour of what was struck (the prefabs have one for all stone).</summary>
+        private static void Tint(GameObject burst, SurfaceType surface, Color dust)
         {
-            Color dust = DustOf(surface);
+            if (surface != SurfaceType.Concrete && surface != SurfaceType.Default) return;
+            if (JetOf.TryGetValue(burst, out var jet) && jet != null)
+            {
+                var m = jet.main;
+                m.startColor = new Color(dust.r * 1.04f, dust.g * 1.04f, dust.b * 1.04f, 0.45f);
+            }
+            if (CloudOf.TryGetValue(burst, out var cloud) && cloud != null)
+            {
+                var m = cloud.main;
+                m.startColor = new Color(dust.r, dust.g, dust.b, 0.26f);
+            }
+        }
+
+        private static void Puffs(Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole, float scale, float distance, Color dust)
+        {
             if (dust.a <= 0f || distance > 140f) return;
             if (_cloud == null) _cloud = MakeDust("[LR2 Hit Dust]", -0.015f, 3.2f, 480);
             if (_cloud == null) return;
@@ -184,6 +202,8 @@ namespace LR2.FX
             // far away a little denser, so it reads against ground of nearly its own colour
             float thick = Mathf.Lerp(1f, 1.25f, Mathf.InverseLerp(10f, 40f, distance));
             int count = exitHole ? 2 : Random.Range(3, 6);
+            // a long burst into one place: the dust that hangs there already is enough, or the wall is not seen
+            if (_cloud.particleCount > 45) count = Mathf.Max(1, count / 2);
             for (int i = 0; i < count; i++)
             {
                 Vector3 v = (n * Random.Range(0.6f, 1.2f) + back * Random.Range(0.2f, 0.7f) + Random.insideUnitSphere * 0.45f).normalized;
@@ -264,8 +284,9 @@ namespace LR2.FX
                 sheet.numTilesX = tiles.x;
                 sheet.numTilesY = tiles.y;
                 sheet.animation = ParticleSystemAnimationType.WholeSheet;
-                sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 0.999f);
-                sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+                // Unity 7 beta: a range in startFrame only ever gives the first pictures; a constant range over the life gives all
+                sheet.startFrame = new ParticleSystem.MinMaxCurve(0f);
+                sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);
             }
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = lib.smokeLit;
@@ -338,6 +359,7 @@ namespace LR2.FX
                 }
                 else if (name == "Jet")
                 {
+                    JetOf[burst] = ps;
                     // the fast jet thins out sooner than the cloud, but not in a blink
                     main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
                 }
@@ -349,7 +371,7 @@ namespace LR2.FX
             Ready.RemoveWhere(g => g == null);      // copies of a map that was left
             var gone = new List<GameObject>();
             foreach (var kv in CloudOf) if (kv.Key == null) gone.Add(kv.Key);
-            foreach (var g in gone) CloudOf.Remove(g);
+            foreach (var g in gone) { CloudOf.Remove(g); JetOf.Remove(g); }
             gone.Clear();
             foreach (var kv in BouncersOf) if (kv.Key == null) gone.Add(kv.Key);
             foreach (var g in gone) BouncersOf.Remove(g);
