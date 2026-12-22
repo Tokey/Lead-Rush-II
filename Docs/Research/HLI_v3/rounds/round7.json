@@ -1,0 +1,83 @@
+{
+ "name": "round7",
+ "time": "2026-12-22T17:54",
+ "asked": "Do habits that drift during a match (mood) lower the detector, alone and with the look and gun settings?",
+ "decided": "Cut short after two turns. Drifting habits alone change nothing. With the look settings (m1) the mean is higher, but two benches decide nothing: m1 plays on in round 9. The second bench of m2 is left out, because it ran at 54 samples per second on Saltworks while other work used the PC; the second bench of m1 had 70 there, also under the wanted 75.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "b0h",
+   "what": "shipped profile, heard is not seen",
+   "benches": [
+    "v5b0h_1",
+    "v5b0h_2",
+    "v5b0h_3",
+    "v5b0h_4"
+   ],
+   "v32": [
+    87.0,
+    85.29,
+    84.19,
+    82.72
+   ],
+   "v32_mean": 84.8,
+   "v32_sd": 1.81,
+   "v31_mean": 82.55,
+   "segments": 96.4,
+   "auc": 0.797,
+   "p_against_first": null
+  },
+  {
+   "arm": "m0",
+   "what": "b0h with drifting habits",
+   "benches": [
+    "v5m0_1",
+    "v5m0_2"
+   ],
+   "v32": [
+    84.18,
+    83.19
+   ],
+   "v32_mean": 83.69,
+   "v32_sd": 0.7,
+   "v31_mean": 81.47,
+   "segments": 96.0,
+   "auc": 0.81,
+   "p_against_first": 0.5333
+  },
+  {
+   "arm": "m1",
+   "what": "m0 with look settings",
+   "benches": [
+    "v5m1_1",
+    "v5m1_2"
+   ],
+   "v32": [
+    85.66,
+    87.4
+   ],
+   "v32_mean": 86.53,
+   "v32_sd": 1.23,
+   "v31_mean": 83.49,
+   "segments": 96.2,
+   "auc": 0.768,
+   "p_against_first": 0.2667
+  },
+  {
+   "arm": "m2",
+   "what": "m1 with gun settings",
+   "benches": [
+    "v5m2_1"
+   ],
+   "v32": [
+    84.64
+   ],
+   "v32_mean": 84.64,
+   "v32_sd": null,
+   "v31_mean": 81.09,
+   "segments": 95.6,
+   "auc": 0.792,
+   "p_against_first": 1.0
+  }
+ ]
+}
