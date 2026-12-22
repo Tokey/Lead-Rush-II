@@ -38,8 +38,9 @@ from hli3 import score as S  # noqa: E402
 
 HLI_DIR = D.ROOT / "Logs" / "LR2_HLI_SelfImprove"
 HISTORY = HLI_DIR / "hli3_history.json"
-# new1221 = every finished schema 7 recording from 12-21 on, found by itself (data.new_human_matches prints what it took)
-HUMAN_SOURCES = ("2aiA", "3hjH", "Rq4f", "nda4", "new1221")
+# Frozen on 12-22: new recordings used to join by themselves ("new1221"), which would have moved HLI v3 and taken in the matches that are
+# held out. They are evaluated by hli3/new_sitting.py and get a version of their own.
+HUMAN_SOURCES = ("2aiA", "3hjH", "Rq4f", "nda4")
 BOT_GROUPS = ("HumanFitted", "HumanLike", "LlmEnhanced", "DumbRobotic")
 LABEL = {"HumanFitted": "TOKEY FIT", "HumanLike": "HumanLike", "LlmEnhanced": "LLM", "DumbRobotic": "Dumb", "Human": "Human"}
 
