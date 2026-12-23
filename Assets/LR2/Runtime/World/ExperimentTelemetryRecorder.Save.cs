@@ -945,7 +945,7 @@ namespace LR2.World
             _overlayStatusText = stGo.AddComponent<TextMeshProUGUI>();
             if (theme != null && theme.bodyFont != null) _overlayStatusText.font = theme.bodyFont;
             _overlayStatusText.fontSize = 20f;
-            _overlayStatusText.color = new Color(1f, 1f, 1f, 0.78f);
+            _overlayStatusText.color = new Color(1f, 1f, 1f, 0.95f);
             _overlayStatusText.alignment = TextAlignmentOptions.Center;
             var srt = _overlayStatusText.rectTransform;
             srt.anchorMin = new Vector2(0.15f, 0.40f); srt.anchorMax = new Vector2(0.85f, 0.47f); srt.offsetMin = srt.offsetMax = Vector2.zero;
@@ -954,9 +954,9 @@ namespace LR2.World
             subGo.transform.SetParent(_overlayGo.transform, false);
             _overlaySubText = subGo.AddComponent<TextMeshProUGUI>();
             if (theme != null && theme.bodyFont != null) _overlaySubText.font = theme.bodyFont;
-            _overlaySubText.text = "WRITING BACKGROUND CSV FILES TO PREVENT IN-MATCH STUTTER";
-            _overlaySubText.fontSize = 15f;
-            _overlaySubText.color = new Color(1f, 1f, 1f, 0.42f);
+            _overlaySubText.text = "THE LOG OF THIS MATCH IS WRITTEN NOW, SO THE MATCH ITSELF RAN SMOOTHLY";
+            _overlaySubText.fontSize = 18f;
+            _overlaySubText.color = new Color(1f, 1f, 1f, 0.8f);
             _overlaySubText.alignment = TextAlignmentOptions.Center;
             var surt = _overlaySubText.rectTransform;
             surt.anchorMin = new Vector2(0.15f, 0.34f); surt.anchorMax = new Vector2(0.85f, 0.39f); surt.offsetMin = surt.offsetMax = Vector2.zero;

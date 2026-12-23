@@ -40,11 +40,11 @@ namespace LR2.UI
         private Color Accent => _theme != null ? _theme.accent : new Color(1f, 0.71f, 0.28f);
         private Color Text => _theme != null ? _theme.text : new Color(1f, 1f, 1f, 0.92f);
         private Color Dim => _theme != null ? _theme.textDim : new Color(1f, 1f, 1f, 0.55f);
-        private static readonly Color Panel = new Color(0.035f, 0.045f, 0.055f, 0.64f);
-        private static readonly Color ButtonBg = new Color(0.14f, 0.16f, 0.18f, 0.68f);
-        private static readonly Color RowColor = new Color(1f, 1f, 1f, 0.055f);
-        private static readonly Color SelColor = new Color(0.95f, 0.65f, 0.22f, 0.20f);
-        private static readonly Color Chip = new Color(0f, 0f, 0f, 0.45f);
+        private static readonly Color Panel = new Color(0.028f, 0.034f, 0.042f, 0.94f);
+        private static readonly Color ButtonBg = LR2UIPolish.ButtonFace;
+        private static readonly Color RowColor = new Color(0.062f, 0.070f, 0.082f, 0.72f);
+        private static readonly Color SelColor = new Color(0.30f, 0.20f, 0.07f, 0.92f);
+        private static readonly Color Chip = new Color(0.008f, 0.01f, 0.013f, 0.72f);
         private static readonly string[] ArchShort = { "HUMAN", "DUMB", "LLM" };
         private static readonly Color[] ArchColors =
         {
@@ -97,7 +97,8 @@ namespace LR2.UI
             Anchor((RectTransform)start.transform, 0.65f, 0.03f, 0.865f, 0.105f);
             start.GetComponentInChildren<TMP_Text>().color = new Color(0.05f, 0.05f, 0.05f);
 
-            _footerSummary = Label(root, "", 14, Dim);
+            _footerSummary = Label(root, "", 18, new Color(1f, 1f, 1f, 0.9f));
+            LR2UIPolish.OnScene(_footerSummary);
             _footerSummary.alignment = TextAlignmentOptions.MidlineRight;
             Anchor(_footerSummary.rectTransform, 0.352f, 0.032f, 0.64f, 0.102f);
 
@@ -127,9 +128,6 @@ namespace LR2.UI
             Anchor(bar.rectTransform, 0.135f, 0.772f, 0.865f, 0.848f);
             AddAccentTopBar(bar.rectTransform, Accent);
             var br = bar.rectTransform;
-            var bStrip = Img(br, "TopAccent", new Color(Accent.r, Accent.g, Accent.b, 0.85f));
-            bStrip.raycastTarget = false;
-            Anchor(bStrip.rectTransform, 0f, 0.96f, 1f, 1f);
 
             Stepper(br, 0.01f, 0.16f, 0.34f, 0.84f, () => ExperimentSessionRunner.TemplateNames[_templateIdx], d =>
             {
@@ -137,7 +135,7 @@ namespace LR2.UI
                 RefreshStatic();
             }, Accent, () => "flask");
 
-            var apply = IconBtn(br, "play", "LOAD TMPL", 16, () =>
+            var apply = IconBtn(br, "play", "LOAD", 18, () =>
             {
                 _cfg = ExperimentSessionRunner.BuildTemplate(_templateIdx);
                 _selectedMatch = 0;
@@ -146,7 +144,7 @@ namespace LR2.UI
             }, ButtonBg, Accent);
             Anchor((RectTransform)apply.transform, 0.348f, 0.16f, 0.455f, 0.84f);
 
-            var saveBtn = IconBtn(br, "copy", "SAVE JSON", 15, () =>
+            var saveBtn = IconBtn(br, "copy", "SAVE JSON", 17, () =>
             {
                 string p = ExperimentSessionRunner.SavePresetFile(_cfg);
                 _toastText = string.IsNullOrEmpty(p) ? "SAVE FAILED" : "SAVED PRESET JSON";
@@ -154,7 +152,7 @@ namespace LR2.UI
             }, ButtonBg, Text);
             Anchor((RectTransform)saveBtn.transform, 0.463f, 0.16f, 0.568f, 0.84f);
 
-            var loadBtn = IconBtn(br, "rules", "LOAD JSON", 15, () =>
+            var loadBtn = IconBtn(br, "rules", "LOAD JSON", 17, () =>
             {
                 var loaded = ExperimentSessionRunner.LoadLatestPresetFile(out _);
                 if (loaded != null && loaded.matches != null && loaded.matches.Count > 0)
@@ -169,7 +167,7 @@ namespace LR2.UI
                     _toastText = "NO SAVED JSON FOUND";
                     RefreshStatic();
                 }
-            }, ButtonBg, Dim);
+            }, ButtonBg, Text);
             Anchor((RectTransform)loadBtn.transform, 0.574f, 0.16f, 0.678f, 0.84f);
 
             Stepper(br, 0.686f, 0.16f, 0.788f, 0.84f, () => _cfg.blindCondition ? "BLIND ON" : "BLIND OFF", d =>
@@ -194,11 +192,8 @@ namespace LR2.UI
         {
             var panel = Img(root, "QueuePanel", Panel);
             Anchor(panel.rectTransform, 0.135f, 0.122f, 0.455f, 0.762f);
-            AddAccentTopBar(panel.rectTransform, new Color(0.36f, 0.80f, 0.96f, 1f));
+            AddAccentTopBar(panel.rectTransform, Accent);
             var pr = panel.rectTransform;
-            var qStrip = Img(pr, "TopAccent", new Color(Accent.r, Accent.g, Accent.b, 0.85f));
-            qStrip.raycastTarget = false;
-            Anchor(qStrip.rectTransform, 0f, 0.993f, 1f, 1f);
 
             Icon(pr, "rules", Accent, 0.03f, 0.918f, 0.085f, 0.982f);
             _queueTitle = Label(pr, "MATCH QUEUE", 23, Text, true);
@@ -226,7 +221,7 @@ namespace LR2.UI
             _queueScroll.viewport = vr; _queueScroll.content = _queueContent; _queueScroll.horizontal = false;
             _queueScroll.movementType = ScrollRect.MovementType.Clamped; _queueScroll.scrollSensitivity = 36f;
 
-            var add1 = IconBtn(pr, "plus", "ADD MATCH", 15, () =>
+            var add1 = IconBtn(pr, "plus", "ADD MATCH", 16, () =>
             {
                 var baseSpec = CurrentMatch() != null ? CurrentMatch().Clone() : ExperimentSessionRunner.BuildTemplate(3).matches[0];
                 baseSpec.label = $"MATCH {_cfg.matches.Count + 1:00}";
@@ -236,10 +231,10 @@ namespace LR2.UI
             }, ButtonBg, Accent);
             Anchor((RectTransform)add1.transform, 0.02f, 0.02f, 0.30f, 0.098f);
 
-            var add4H = IconBtn(pr, "player", "+4 HUMAN", 14, () => AppendBatchMatches(BotArchetype.HumanFitted, LlmIntegrationMode.Off, 4), ButtonBg, ArchColors[0]);
+            var add4H = IconBtn(pr, "player", "4 HUMAN", 16, () => AppendBatchMatches(BotArchetype.HumanFitted, LlmIntegrationMode.Off, 4), ButtonBg, ArchColors[0]);
             Anchor((RectTransform)add4H.transform, 0.31f, 0.02f, 0.56f, 0.098f);
 
-            var add4L = IconBtn(pr, "brain", "+4 LLM", 14, () => AppendBatchMatches(BotArchetype.LlmEnhanced, LlmIntegrationMode.Person, 4), ButtonBg, ArchColors[2]);
+            var add4L = IconBtn(pr, "brain", "4 LLM", 16, () => AppendBatchMatches(BotArchetype.LlmEnhanced, LlmIntegrationMode.Person, 4), ButtonBg, ArchColors[2]);
             Anchor((RectTransform)add4L.transform, 0.57f, 0.02f, 0.80f, 0.098f);
 
             var clr = IconBtn(pr, "trash", "", 15, () =>
@@ -276,9 +271,6 @@ namespace LR2.UI
             Anchor(panel.rectTransform, 0.465f, 0.122f, 0.865f, 0.762f);
             AddAccentTopBar(panel.rectTransform, Accent);
             var pr = panel.rectTransform;
-            var cStrip = Img(pr, "TopAccent", new Color(0.38f, 0.80f, 0.96f, 0.85f));
-            cStrip.raycastTarget = false;
-            Anchor(cStrip.rectTransform, 0f, 0.993f, 1f, 1f);
 
             Icon(pr, "mode", Accent, 0.025f, 0.918f, 0.07f, 0.982f);
             _rosterTitle = Label(pr, "MATCH CONFIG", 22, Text, true);
@@ -302,9 +294,9 @@ namespace LR2.UI
             // 2-column compact stepper rows (4 rows, y: 0.545..0.900)
             void Cell(float x0, float y0, float x1, float y1, string lbl, Func<string> val, Action<int> step, Func<string> icon = null)
             {
-                var t = Label(pr, lbl, 12, Dim);
-                Anchor(t.rectTransform, x0, y1 - 0.026f, x1, y1);
-                Stepper(pr, x0, y0, x1, y1 - 0.026f, val, step, Text, icon);
+                var t = Label(pr, lbl, 18, new Color(1f, 1f, 1f, 0.8f));
+                Anchor(t.rectTransform, x0, y1 - 0.037f, x1, y1);
+                Stepper(pr, x0, y0, x1, y1 - 0.037f, val, step, Text, icon);
             }
 
             Cell(0.025f, 0.815f, 0.485f, 0.900f, "MODE", () =>
@@ -387,7 +379,7 @@ namespace LR2.UI
                 int n = LR2Session.PrimaryWeaponNames.Length;
                 m.playerWeapon = (m.playerWeapon + d + n) % n;
                 SaveAndRebuild();
-            }, () => "gun");
+            });
 
             Cell(0.345f, 0.635f, 0.655f, 0.720f, "YOUR SCOPE", () =>
             {
@@ -399,7 +391,7 @@ namespace LR2.UI
                 int n = LR2Session.ScopeNames.Length;
                 m.playerScope = (m.playerScope + d + n) % n;
                 SaveAndRebuild();
-            }, () => "mode");
+            });
 
             // -1: the choice of the lobby
             Cell(0.665f, 0.635f, 0.975f, 0.720f, "YOUR MUZZLE", () =>
@@ -412,7 +404,7 @@ namespace LR2.UI
                 int n = LR2Session.MuzzleNames.Length;
                 m.playerMuzzle = ((m.playerMuzzle >= 0 ? m.playerMuzzle : LR2Session.SelectedMuzzle) + d + n) % n;
                 SaveAndRebuild();
-            }, () => "gun");
+            });
 
             Cell(0.025f, 0.545f, 0.485f, 0.630f, "RESPAWN DELAY", () =>
             {
@@ -437,7 +429,7 @@ namespace LR2.UI
             }, () => "clock");
 
             // Bot roster bar inside match
-            var rHead = Label(pr, "BOTS IN THIS MATCH (TYPE / DIFFICULTY / TEAM)", 13, Dim);
+            var rHead = Label(pr, "BOTS IN THIS MATCH", 17, Text);
             Anchor(rHead.rectTransform, 0.025f, 0.492f, 0.56f, 0.536f);
 
             Stepper(pr, 0.57f, 0.492f, 0.77f, 0.536f, () => "ALL TYPE", d =>
@@ -451,7 +443,7 @@ namespace LR2.UI
                 SaveAndRebuild();
             }, Accent);
 
-            Stepper(pr, 0.78f, 0.492f, 0.975f, 0.536f, () => "ALL DIFF", d =>
+            Stepper(pr, 0.78f, 0.492f, 0.975f, 0.536f, () => "ALL SKILL", d =>
             {
                 var m = CurrentMatch(); if (m == null || m.bots.Count == 0) return;
                 int diffCount = SkirmishSetup.DifficultyNames.Length;
@@ -477,7 +469,7 @@ namespace LR2.UI
             _rosterScroll.viewport = rvr; _rosterScroll.content = _rosterContent; _rosterScroll.horizontal = false;
             _rosterScroll.movementType = ScrollRect.MovementType.Clamped; _rosterScroll.scrollSensitivity = 36f;
 
-            var addBot = IconBtn(pr, "plus", "+ BOT", 16, () =>
+            var addBot = IconBtn(pr, "plus", "ADD BOT", 17, () =>
             {
                 var m = CurrentMatch(); if (m == null || m.bots.Count >= SkirmishSetup.MaxBots) return;
                 bool tMode = m.mode != GameModeType.FreeForAll && m.mode != GameModeType.Duel && m.mode != GameModeType.AimLab;
@@ -486,7 +478,7 @@ namespace LR2.UI
             }, ButtonBg, Accent);
             Anchor((RectTransform)addBot.transform, 0.025f, 0.02f, 0.28f, 0.098f);
 
-            var bal = IconBtn(pr, "balance", "BALANCE", 15, () =>
+            var bal = IconBtn(pr, "balance", "BALANCE", 17, () =>
             {
                 var m = CurrentMatch(); if (m == null) return;
                 for (int i = 0; i < m.bots.Count; i++) m.bots[i].team = (i % 2 == 0) ? TeamId.Bravo : TeamId.Alpha;
@@ -494,7 +486,7 @@ namespace LR2.UI
             }, ButtonBg, Text);
             Anchor((RectTransform)bal.transform, 0.295f, 0.02f, 0.58f, 0.098f);
 
-            var copyAll = IconBtn(pr, "copy", "APPLY ROSTER TO ALL", 14, () =>
+            var copyAll = IconBtn(pr, "copy", "COPY SETUP TO ALL", 16, () =>
             {
                 var cur = CurrentMatch(); if (cur == null) return;
                 foreach (var m in _cfg.matches)
@@ -566,6 +558,8 @@ namespace LR2.UI
                 row.gameObject.AddComponent<LayoutElement>().preferredHeight = 62f;
                 var b = row.gameObject.AddComponent<Button>();
                 b.onClick.AddListener(() => { _selectedMatch = idx; _toastText = ""; RebuildAll(); });
+                LR2UIPolish.States(b, false);
+                row.gameObject.AddComponent<LR2FocusMark>();
 
                 var rr = row.rectTransform;
                 var num = Label(rr, $"{i + 1:00}", 21, sel ? Accent : Dim, true);
@@ -574,7 +568,7 @@ namespace LR2.UI
                 string who = m.aiVsAi ? "AIvAI" : "PLAY";
                 string mapShort = LR2Session.MapScenes[Mathf.Clamp(m.mapIndex, 0, LR2Session.MapScenes.Length - 1)].Replace("LR2_", "");
                 string archHint = m.bots.Count > 0 ? ArchShort[m.bots[0].TopTypeIndex] : "-";
-                var title = Label(rr, $"{m.label}\n<color=#{Hex(Dim)}><size=75%>{who} · {m.bots.Count} {archHint} · {mapShort}</size></color>", 16, Text);
+                var title = Label(rr, $"{m.label}\n<color=#{Hex(Dim)}><size=92%>{who} · {m.bots.Count} {archHint} · {mapShort}</size></color>", 18, Text);
                 title.textWrappingMode = TextWrappingModes.Normal;
                 Anchor(title.rectTransform, 0.14f, 0.05f, 0.67f, 0.95f);
 
@@ -585,12 +579,13 @@ namespace LR2.UI
                 }, Chip, Accent);
                 Anchor((RectTransform)dup.transform, 0.68f, 0.16f, 0.775f, 0.84f);
 
-                var up = Btn(rr, "^", 16, () =>
+                var up = IconBtn(rr, "chev-left", "", 16, () =>
                 {
                     if (idx <= 0) return;
                     (_cfg.matches[idx - 1], _cfg.matches[idx]) = (_cfg.matches[idx], _cfg.matches[idx - 1]);
                     _selectedMatch = idx - 1; SaveAndRebuild();
-                }, Chip);
+                }, Chip, Text);
+                up.transform.GetChild(1).localEulerAngles = new Vector3(0f, 0f, -90f); // the left chevron turned: up
                 Anchor((RectTransform)up.transform, 0.785f, 0.16f, 0.875f, 0.84f);
 
                 var del = IconBtn(rr, "trash", "", 14, () =>
@@ -599,7 +594,7 @@ namespace LR2.UI
                     _cfg.matches.RemoveAt(idx);
                     _selectedMatch = Mathf.Clamp(_selectedMatch, 0, _cfg.matches.Count - 1);
                     SaveAndRebuild();
-                }, new Color(1f, 0.3f, 0.27f, 0.22f), new Color(1f, 0.5f, 0.45f));
+                }, LR2UIPolish.DangerFace, new Color(1f, 0.5f, 0.45f));
                 Anchor((RectTransform)del.transform, 0.885f, 0.16f, 0.98f, 0.84f);
             }
         }
@@ -672,11 +667,11 @@ namespace LR2.UI
                 }
                 else
                 {
-                    var ffaLbl = Label(rr, "SOLO / FFA", 14, Dim);
+                    var ffaLbl = Label(rr, "NO TEAM", 17, Dim);
                     Anchor(ffaLbl.rectTransform, 0.715f, 0f, 0.91f, 1f);
                 }
 
-                var del = IconBtn(rr, "trash", "", 13, () => { m.bots.Remove(bot); SaveAndRebuild(); }, new Color(1f, 0.3f, 0.27f, 0.18f), new Color(1f, 0.5f, 0.45f));
+                var del = IconBtn(rr, "trash", "", 13, () => { m.bots.Remove(bot); SaveAndRebuild(); }, LR2UIPolish.DangerFace, new Color(1f, 0.5f, 0.45f));
                 Anchor((RectTransform)del.transform, 0.92f, 0.14f, 0.988f, 0.86f);
             }
         }
@@ -686,16 +681,16 @@ namespace LR2.UI
         {
             var box = Img(parent, "Stepper", Chip);
             Anchor(box.rectTransform, x0, y0, x1, y1);
-            var prev = IconBtn(box.rectTransform, "chev-left", "", 22, () => step(-1), new Color(1f, 1f, 1f, 0.06f), Text);
+            var prev = IconBtn(box.rectTransform, "chev-left", "", 22, () => step(-1), LR2UIPolish.ArrowFace, Text);
             Anchor((RectTransform)prev.transform, 0f, 0f, 0.16f, 1f);
-            var next = IconBtn(box.rectTransform, "chev-right", "", 22, () => step(1), new Color(1f, 1f, 1f, 0.06f), Text);
+            var next = IconBtn(box.rectTransform, "chev-right", "", 22, () => step(1), LR2UIPolish.ArrowFace, Text);
             Anchor((RectTransform)next.transform, 0.84f, 0f, 1f, 1f);
             Color col = vc ?? Text;
             Image ic = null;
-            if (icon != null) { ic = Icon(box.rectTransform, icon(), col, 0.17f, 0.18f, 0.27f, 0.82f); }
+            if (icon != null) { ic = Icon(box.rectTransform, icon(), col, 0.17f, 0.22f, 0.25f, 0.78f); }
             var v = Label(box.rectTransform, value(), 17, col, true);
-            v.enableAutoSizing = true; v.fontSizeMin = 10f; v.fontSizeMax = 16f; v.alignment = TextAlignmentOptions.Center;
-            Anchor(v.rectTransform, icon != null ? 0.26f : 0.16f, 0f, 0.84f, 1f);
+            v.enableAutoSizing = true; v.fontSizeMin = 16f; v.fontSizeMax = 18f; v.alignment = TextAlignmentOptions.Center;
+            Anchor(v.rectTransform, icon != null ? 0.27f : 0.17f, 0f, 0.83f, 1f);
             if (!_rebuilding)
                 _refresh.Add(() =>
                 {
@@ -713,10 +708,7 @@ namespace LR2.UI
             var ic = Icon((RectTransform)b.transform, icon, iconColor, iconOnly ? 0.2f : 0.06f, 0.2f, iconOnly ? 0.8f : 0.06f, 0.8f);
             if (!iconOnly)
             {
-                var rt = ic.rectTransform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f); rt.pivot = new Vector2(0f, 0.5f);
-                rt.sizeDelta = new Vector2(size * 1.15f, size * 1.15f); rt.anchoredPosition = new Vector2(size * 0.55f, 0f);
-                label.rectTransform.offsetMin = new Vector2(size * 1.45f, 0f);
+                LR2IconLabel.On(b, ic, label, size * 1.2f);
             }
             return b;
         }
@@ -733,13 +725,11 @@ namespace LR2.UI
         {
             var img = Img(parent, "Btn_" + text, bg);
             var b = img.gameObject.AddComponent<Button>();
-            var cb = b.colors;
-            cb.normalColor = Color.white; cb.highlightedColor = new Color(1.7f, 1.6f, 1.4f, 2.4f);
-            cb.pressedColor = new Color(1.2f, 1.2f, 1.2f, 3f); cb.selectedColor = Color.white; cb.fadeDuration = 0.08f;
-            b.colors = cb;
+            LR2UIPolish.States(b, bg.r > 0.8f && bg.a > 0.6f);
+            b.gameObject.AddComponent<LR2FocusMark>();
             b.onClick.AddListener(() => onClick());
             var l = Label(img.rectTransform, text, size, Text, true);
-            l.alignment = TextAlignmentOptions.Center; l.enableAutoSizing = true; l.fontSizeMin = 10f; l.fontSizeMax = size;
+            l.alignment = TextAlignmentOptions.Center; l.enableAutoSizing = true; l.fontSizeMin = 16f; l.fontSizeMax = size;
             Anchor(l.rectTransform, 0f, 0f, 1f, 1f);
             return b;
         }

@@ -148,25 +148,59 @@ namespace LR2.UI
                 var t = Instantiate(modeText, row.transform.parent);
                 t.name = name;
                 t.text = "";
-                t.fontSize = 15f;
+                t.fontSize = 18f;
                 t.enableAutoSizing = false;
-                t.alignment = TextAlignmentOptions.BottomLeft;
+                t.alignment = TextAlignmentOptions.MidlineLeft;
                 t.color = new Color(color.r, color.g, color.b, 0.95f);
                 t.overflowMode = TextOverflowModes.Ellipsis;
                 var rt = t.rectTransform;
                 var rowRt = row.rectTransform;
                 rt.anchorMin = rt.anchorMax = rowRt.anchorMin;
                 rt.pivot = new Vector2(0f, 0f);
-                rt.anchoredPosition = new Vector2(90f, rowRt.anchoredPosition.y + 3f);
-                rt.sizeDelta = new Vector2(205f, 20f);
+                rt.anchoredPosition = new Vector2(62f, rowRt.anchoredPosition.y - 13f);
+                rt.sizeDelta = new Vector2(248f, 26f);
                 return t;
             }
+            LayScoreBlock();
             _myScoreLabel = Label("MyScoreLabel", myScoreText, myScoreText.color);
             _enemyScoreLabel = Label("EnemyScoreLabel", enemyScoreText, enemyScoreText.color);
             if (limitText != null)
             {
-                limitText.rectTransform.sizeDelta = new Vector2(280f, 24f);
-                limitText.fontSize = 15f;
+                limitText.rectTransform.pivot = new Vector2(0f, 0.5f);
+                limitText.rectTransform.anchoredPosition = new Vector2(0f, -132f);
+                limitText.rectTransform.sizeDelta = new Vector2(300f, 24f);
+                limitText.alignment = TextAlignmentOptions.MidlineLeft;
+                limitText.fontSize = 18f;
+                limitText.color = new Color(1f, 1f, 1f, 0.9f);
+            }
+        }
+
+        /// <summary>
+        /// The score block of the prefab had its names on top of the bars and nothing behind it, so a bright sky swallowed it. Now each
+        /// side is one line, number and name, with its bar under it, on a thin dark plate. The block keeps its place and its width.
+        /// </summary>
+        private void LayScoreBlock()
+        {
+            var root = (RectTransform)myScoreText.transform.parent;
+            var plate = LR2UIPolish.Picture(root, "Plate", new Color(0.012f, 0.016f, 0.022f, 0.86f));
+            plate.transform.SetAsFirstSibling();
+            plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(0f, 1f);
+            plate.rectTransform.anchoredPosition = new Vector2(-14f, 10f);
+            plate.rectTransform.sizeDelta = new Vector2(328f, 162f);
+            if (modeText != null) modeText.color = new Color(1f, 1f, 1f, 0.94f);
+            int bar = 0;
+            float[] rows = { -56f, -96f };
+            foreach (Transform c in root)
+                if (c.name == "BarBack" && bar < 2) PlaceBar((RectTransform)c, rows[bar++]);
+            if (myScoreBar != null) PlaceBar(myScoreBar.rectTransform, rows[0]);
+            if (enemyScoreBar != null) PlaceBar(enemyScoreBar.rectTransform, rows[1]);
+            myScoreText.rectTransform.anchoredPosition = new Vector2(30f, rows[0]);
+            enemyScoreText.rectTransform.anchoredPosition = new Vector2(30f, rows[1]);
+
+            void PlaceBar(RectTransform rt, float row)
+            {
+                rt.anchoredPosition = new Vector2(150f, row - 19f);
+                rt.sizeDelta = new Vector2(300f, 4f);
             }
         }
 
@@ -177,15 +211,17 @@ namespace LR2.UI
             return n + (n % 10 == 1 ? "ST" : n % 10 == 2 ? "ND" : n % 10 == 3 ? "RD" : "TH");
         }
 
-        private static string Short(string s) => string.IsNullOrEmpty(s) ? "-" : (s.Length > 14 ? s.Substring(0, 13) + "\u2026" : s);
+        private static string Short(string s) => string.IsNullOrEmpty(s) ? "-" : (s.Length > 20 ? s.Substring(0, 19) + "\u2026" : s);
 
         /// <summary>B116: score numbers and their labels wear the team colours they stand for.</summary>
         private void SetScoreColors(Color mine, Color theirs)
         {
             if (myScoreText != null) myScoreText.color = mine;
             if (enemyScoreText != null) enemyScoreText.color = theirs;
-            if (_myScoreLabel != null) _myScoreLabel.color = new Color(mine.r, mine.g, mine.b, 0.85f);
-            if (_enemyScoreLabel != null) _enemyScoreLabel.color = new Color(theirs.r, theirs.g, theirs.b, 0.85f);
+            if (_myScoreLabel != null) _myScoreLabel.color = new Color(1f, 1f, 1f, 0.9f);
+            if (_enemyScoreLabel != null) _enemyScoreLabel.color = new Color(1f, 1f, 1f, 0.9f);
+            if (myScoreBar != null) myScoreBar.color = mine;       // the bar was amber beside a blue number
+            if (enemyScoreBar != null) enemyScoreBar.color = theirs;
         }
 
         private void UpdateScoreLabels(MatchManager mm)
@@ -277,6 +313,7 @@ namespace LR2.UI
         private void Awake()
         {
             _theme = Resources.Load<UITheme>("LR2/UITheme");
+            _menus = GetComponent<GameMenuController>();
             if (killFeedTemplate != null) killFeedTemplate.gameObject.SetActive(false);
             if (popupTemplate != null) popupTemplate.gameObject.SetActive(false);
             if (damageIndicatorTemplate != null) damageIndicatorTemplate.gameObject.SetActive(false);
@@ -311,11 +348,20 @@ namespace LR2.UI
             if (hitmarker != null) hitmarker.enabled = false;
             BuildGrenadeIndicators();
             EnsureWeaponIcons();
+            // soft shade under the numbers of the fight: white digits on a noon sky or a white wall
+            if (magText != null) LR2UIPolish.SoftPlate(magText.transform.parent, new Vector2(90f, -14f), new Vector2(480f, 260f), 0.5f);
+            if (healthText != null) LR2UIPolish.SoftPlate(healthText.transform.parent, new Vector2(0f, 8f), new Vector2(480f, 130f), 0.5f);
+            if (reserveText != null) reserveText.color = new Color(1f, 1f, 1f, 0.86f);
+            LR2UIPolish.AllOnScene(hudGroup != null ? hudGroup.transform : transform); // before the feed copies its template
+            _barRoots = new[] { myScoreText != null ? myScoreText.transform.parent : null, compassRoot, killFeedRoot,
+                                magText != null ? magText.transform.parent : null, healthText != null ? healthText.transform.parent : null, medalGroup != null ? medalGroup.transform : null };
             _life = HudLife.Attach(this); // B243: reaction motion; everything it needs is above
         }
 
         private HitFeedbackHUD _hitFeedback;
         private HudLife _life;
+        private bool _hudPaused;
+        private GameMenuController _menus;
 
         /// <summary>B243: the soldier and combatant this HUD shows (the spectated bot while watching), for HudLife.</summary>
         internal SoldierController LifeSoldier => _soldier;
@@ -602,7 +648,7 @@ namespace LR2.UI
             }
             public string Text { get => _text; set => _text = value; }
         }
-        private Kept _keptMode, _keptTimer, _keptLimit, _keptFlagMark, _keptFragMark, _keptFlagTitle, _keptFlagNote, _keptFlagSub, _keptRespawn;
+        private Kept _keptMode, _keptTimer, _keptLimit, _keptFlagMark, _keptFragMark, _keptFlagTitle, _keptFlagNote, _keptFlagSub, _keptRespawn, _keptKiller;
 
         private static string CachedNumber(int n)
         {
@@ -955,7 +1001,7 @@ namespace LR2.UI
                 at.pivot = Vector2.zero;
                 at.sizeDelta = new Vector2(80f, 28f);
                 at.anchoredPosition = new Vector2(82f, 0f);
-                armorText.fontSize = healthText.fontSize * 0.62f;
+                armorText.fontSize = healthText.fontSize * 0.74f;
                 armorText.alignment = TextAlignmentOptions.BottomLeft;
                 armorText.text = "50";
             }
@@ -1135,10 +1181,10 @@ namespace LR2.UI
                 var lbl = lblGo.AddComponent<TextMeshProUGUI>();
                 var lrt = (RectTransform)lblGo.transform;
                 lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0.5f);
-                lrt.anchoredPosition = new Vector2(0f, -31f);
-                lrt.sizeDelta = new Vector2(72f, 20f);
+                lrt.anchoredPosition = new Vector2(0f, -36f);
+                lrt.sizeDelta = new Vector2(84f, 28f);
                 if (_theme != null && _theme.bodyFont != null) lbl.font = _theme.bodyFont;
-                lbl.fontSize = 12.5f;
+                lbl.fontSize = 22f;
                 lbl.fontStyle = FontStyles.Bold;
                 lbl.alignment = TextAlignmentOptions.Center;
                 lbl.raycastTarget = false;
@@ -1472,6 +1518,12 @@ namespace LR2.UI
                 cursorX -= 10f;
                 AddSegment("Victim", ColoredName(e.victim));
             }
+            // the line has to be read against a noon sky as well
+            var plate = LR2UIPolish.Picture(entry.transform, "Plate", new Color(0.012f, 0.016f, 0.022f, 0.9f));
+            plate.transform.SetAsFirstSibling();
+            plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(1f, 0.5f);
+            plate.rectTransform.anchoredPosition = new Vector2(8f, 0f);
+            plate.rectTransform.sizeDelta = new Vector2(16f - cursorX, 31f);
         }
 
         private void UpdateFeed()
@@ -1532,6 +1584,7 @@ namespace LR2.UI
             }
 
             if (medalText == null || medalGroup == null) return;
+            if (GameMenuController.ScoreboardShown || GameMenuController.EndShown) { medalGroup.alpha = 0f; return; } // the banner stood on the title of the score list
             float since = Time.unscaledTime - _medalShownAt;
             if (since > 1.9f && _medalQueue.Count > 0)
             {
@@ -1601,6 +1654,7 @@ namespace LR2.UI
             if (centerText == null) return;
             var mm = MatchManager.Instance;
             string main = "", sub = "";
+            float size = 72f;
             if (mm != null && mm.State == MatchState.Countdown)
             {
                 main = CachedNumber(Mathf.CeilToInt(mm.CountdownRemaining));
@@ -1613,13 +1667,21 @@ namespace LR2.UI
             else if (_player != null && !_player.IsAlive && (mm == null || mm.State == MatchState.Playing))
             {
                 var killer = _player.Health != null ? _player.Health.LastDamage.attacker : null;
-                main = killer != null && killer != _player ? $"KILLED BY {ColoredName(killer)}" : "YOU DIED";
+                if (killer != null && killer != _player)
+                {
+                    if (!_keptKiller.Fits(0, killer.DisplayName)) _keptKiller.Text = $"KILLED BY {ColoredName(killer)}";
+                    main = _keptKiller.Text;
+                }
+                else main = "YOU DIED";
+                size = 46f;
                 float r = mm != null ? mm.GetRespawnRemaining(_player) : 0f;
                 int seconds = Mathf.CeilToInt(r);
                 if (r > 0f && !_keptRespawn.Fits(seconds)) _keptRespawn.Text = $"RESPAWNING IN {seconds}";
                 sub = r > 0f ? _keptRespawn.Text : "";
             }
             centerText.text = main;
+            if (subText != null) subText.color = new Color(1f, 1f, 1f, 0.95f);
+            if (centerText.fontSize != size) centerText.fontSize = size; // the name of a killer went across half of the view
             if (subText != null) subText.text = sub;
         }
 
@@ -1741,10 +1803,23 @@ namespace LR2.UI
             }
         }
 
+        private Transform[] _barRoots;
+        private bool _barRootsHidden;
+
+        /// <summary>The black bars of the killcam cut the score, the compass, the feed, the health and the ammo in two: these rest while it plays.</summary>
+        private void HideBehindKillcamBars()
+        {
+            bool hide = LR2.World.KillcamDirector.IsPlaying;
+            if (_barRoots == null || hide == _barRootsHidden) return;
+            _barRootsHidden = hide;
+            foreach (var r in _barRoots) if (r != null) r.localScale = hide ? Vector3.zero : Vector3.one;
+        }
+
         private void BuildCompass()
         {
             if (compassTemplate == null || compassRoot == null) return;
             compassTemplate.gameObject.SetActive(false);
+            LR2UIPolish.SoftPlate(compassRoot, new Vector2(0f, 1f), new Vector2(compassWidth + 280f, 58f), 0.8f);
             string[] cardinals = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
             for (int i = 0; i < 24; i++)
             {
@@ -1753,7 +1828,7 @@ namespace LR2.UI
                 t.gameObject.SetActive(true);
                 bool cardinal = i % 3 == 0;
                 t.text = cardinal ? cardinals[i / 3] : angle.ToString("0");
-                t.fontSize = cardinal ? compassTemplate.fontSize * 1.25f : compassTemplate.fontSize * 0.8f;
+                t.fontSize = cardinal ? compassTemplate.fontSize * 1.25f : Mathf.Max(18f, compassTemplate.fontSize * 0.8f);
                 t.alpha = 1f;
                 _compassLabels.Add((t, angle));
             }
@@ -1825,10 +1900,11 @@ namespace LR2.UI
                 var t = new GameObject("GrenadeStationCompassMarker").AddComponent<TextMeshProUGUI>();
                 t.transform.SetParent(compassRoot, false);
                 if (_compassLabels.Count > 0 && _compassLabels[0].Item1 != null) t.font = _compassLabels[0].Item1.font;
-                t.fontSize = 13f;
-                t.fontStyle = FontStyles.Bold;
+                if (_theme != null && _theme.bodyFont != null) t.font = _theme.bodyFont;
+                LR2UIPolish.OnScene(t);
+                t.fontSize = 18f;
                 t.alignment = TextAlignmentOptions.Center;
-                t.rectTransform.sizeDelta = new Vector2(110f, 22f);
+                t.rectTransform.sizeDelta = new Vector2(150f, 26f);
                 t.raycastTarget = false;
                 _grenadeCompassMarker = t;
             }
@@ -1865,19 +1941,19 @@ namespace LR2.UI
             var rt = root.AddComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.anchoredPosition = new Vector2(0f, -124f);
-            rt.sizeDelta = new Vector2(440f, 54f);
+            rt.sizeDelta = new Vector2(480f, 74f);
             _flagHudGroup = root.AddComponent<CanvasGroup>();
             _flagHudGroup.alpha = 0f;
             _flagHudGroup.interactable = false;
             _flagHudGroup.blocksRaycasts = false;
 
             var bg = root.AddComponent<Image>();
-            bg.color = new Color(0.04f, 0.06f, 0.09f, 0.72f);
+            bg.color = new Color(0.03f, 0.035f, 0.045f, 0.86f);
 
             var titleGo = new GameObject("Title").AddComponent<TextMeshProUGUI>();
             titleGo.transform.SetParent(root.transform, false);
-            titleGo.fontSize = 15f;
-            titleGo.fontStyle = FontStyles.Bold;
+            if (_theme != null && _theme.headingFont != null) titleGo.font = _theme.headingFont;
+            titleGo.fontSize = 22f;
             titleGo.alignment = TextAlignmentOptions.Center;
             titleGo.color = Color.white;
             var tRt = titleGo.rectTransform;
@@ -1920,9 +1996,10 @@ namespace LR2.UI
 
             var subGo = new GameObject("Sub").AddComponent<TextMeshProUGUI>();
             subGo.transform.SetParent(root.transform, false);
-            subGo.fontSize = 12.5f;
+            if (_theme != null && _theme.bodyFont != null) subGo.font = _theme.bodyFont;
+            subGo.fontSize = 18f;
             subGo.alignment = TextAlignmentOptions.Center;
-            subGo.color = new Color(0.8f, 0.85f, 0.9f, 0.92f);
+            subGo.color = new Color(1f, 1f, 1f, 0.9f);
             var sRt = subGo.rectTransform;
             sRt.anchorMin = new Vector2(0f, 0f);
             sRt.anchorMax = new Vector2(1f, 0.34f);
@@ -1933,8 +2010,8 @@ namespace LR2.UI
             {
                 var cGo = new GameObject("FlagCompassMarker").AddComponent<TextMeshProUGUI>();
                 cGo.transform.SetParent(compassRoot, false);
-                cGo.fontSize = 14f;
-                cGo.fontStyle = FontStyles.Bold;
+                if (_theme != null && _theme.headingFont != null) cGo.font = _theme.headingFont;
+                cGo.fontSize = 18f;
                 cGo.alignment = TextAlignmentOptions.Center;
                 cGo.enabled = false;
                 cGo.rectTransform.sizeDelta = new Vector2(100f, 24f);
@@ -2017,13 +2094,17 @@ namespace LR2.UI
             {
                 bodycamOverlay.enabled = false; // REC overlay removed (user request)
             }
+            HideBehindKillcamBars();
             if (hudGroup != null)
             {
                 var mm = MatchManager.Instance;
                 // 12-11: the side-by-side Turing view draws its own two panes; the player HUD stays hidden
                 bool panes = LR2.Game.SideBySideView.Instance != null;
                 float target = (mm != null && mm.State == MatchState.Ended) || panes ? 0f : 1f;
-                hudGroup.alpha = panes ? 0f : Mathf.MoveTowards(hudGroup.alpha, target, dt * 3f);
+                // the pause menu stood on top of the score, the chat and the crosshair
+                bool paused = _menus != null && _menus.IsPaused;
+                hudGroup.alpha = panes || paused ? 0f : _hudPaused ? target : Mathf.MoveTowards(hudGroup.alpha, target, dt * 3f);
+                _hudPaused = paused;
             }
         }
     }

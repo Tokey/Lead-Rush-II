@@ -46,9 +46,11 @@ namespace LR2.Net
             _ready = true;
             _white = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
             _white.SetPixel(0, 0, Color.white); _white.Apply();
-            _text = new GUIStyle { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight, normal = { textColor = Color.white } };
-            _small = new GUIStyle { fontSize = 16, alignment = TextAnchor.UpperLeft, normal = { textColor = new Color(1f, 1f, 1f, 0.9f) } };
-            _big = new GUIStyle { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 0.45f, 0.3f) } };
+            var theme = Resources.Load<LR2.UI.UITheme>("LR2/UITheme");
+            Font font = theme != null && theme.bodyFont != null ? theme.bodyFont.sourceFontFile : null;
+            _text = new GUIStyle { font = font, fontSize = 22, alignment = TextAnchor.MiddleRight, normal = { textColor = Color.white } };
+            _small = new GUIStyle { font = font, fontSize = 22, alignment = TextAnchor.UpperLeft, normal = { textColor = new Color(1f, 1f, 1f, 0.9f) } };
+            _big = new GUIStyle { font = font, fontSize = 30, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 0.45f, 0.3f) } };
         }
 
         private void Box(Rect r, Color c)
@@ -62,8 +64,13 @@ namespace LR2.Net
         private void Shadowed(Rect r, string s, GUIStyle st, Color c)
         {
             var old = st.normal.textColor;
-            st.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
-            GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st);
+            // a dark rim on all sides: one shadow at the lower right left the other edges open on a bright sky
+            st.normal.textColor = new Color(0f, 0f, 0f, 0.95f);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI * 0.25f;
+                GUI.Label(new Rect(r.x + Mathf.Cos(a) * 1.8f, r.y + Mathf.Sin(a) * 1.8f, r.width, r.height), s, st);
+            }
             st.normal.textColor = c;
             GUI.Label(r, s, st);
             st.normal.textColor = old;

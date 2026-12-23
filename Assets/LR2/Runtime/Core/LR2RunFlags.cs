@@ -17,7 +17,7 @@ namespace LR2.Core
             "-lr2CapturePreviews", "-lr2LightShots", "-lr2GifRun", "-lr2QaBot", "-lr2Robot", "-lr2PoseCheck",
             "-lr2ReplayCheck", "-lr2Verify", "-lr2DemoProbe", "-lr2DeathTest", "-lr2GripCheck", "-lr2AimTest",
             "-lr2AdsWallCheck", "-lr2AdsWalkCheck", "-lr2ExtrasCheck", "-lr2FlipGuard", "-lr2AutoExit", "-lr2Duration",
-            "-lr2AimLabCheck", "-lr2PresentDrive", "-lr2InputProbe", "-lr2HudShots", "-lr2QuickMatch",
+            "-lr2AimLabCheck", "-lr2PresentDrive", "-lr2InputProbe", "-lr2HudShots", "-lr2QuickMatch", "-lr2UiTour",
             // B320: scripted network runs, the AI-played client and the server without a player
             "-lr2NetAuto", "-lr2NetBot", "-lr2Server",
         };

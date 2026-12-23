@@ -392,25 +392,30 @@ namespace LR2.Game
         {
             if (_box != null) return;
             _bg = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
-            _bg.SetPixel(0, 0, new Color(0.03f, 0.04f, 0.05f, 0.72f));
+            _bg.SetPixel(0, 0, new Color(0.02f, 0.025f, 0.032f, 0.86f));
             _bg.Apply();
             _whiteTex = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
             _whiteTex.SetPixel(0, 0, Color.white);
             _whiteTex.Apply();
+            // the theme's fonts, and text colours turned to gamma (IMGUI shows them as given: the team colours came out nearly black)
+            var theme = Resources.Load<LR2.UI.UITheme>("LR2/UITheme");
+            Font font = theme != null && theme.bodyFont != null ? theme.bodyFont.sourceFontFile : null;
+            Font heading = theme != null && theme.headingFont != null ? theme.headingFont.sourceFontFile : null;
+            if (heading == null) heading = font;
             _box = new GUIStyle { normal = { background = _bg }, padding = new RectOffset(14, 14, 10, 10) };
-            _head = new GUIStyle { fontSize = 15, fontStyle = FontStyle.Bold, normal = { textColor = new Color(1f, 0.74f, 0.32f) } };
-            _row = new GUIStyle { fontSize = 13, richText = true, normal = { textColor = new Color(0.88f, 0.90f, 0.92f) } };
-            _hint = new GUIStyle(_row) { fontSize = 12, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.75f, 0.78f, 0.80f, 0.9f) } };
-            _rowTitle = new GUIStyle(_row) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
-            _rowTiny = new GUIStyle(_row) { fontSize = 11, alignment = TextAnchor.MiddleCenter };
-            _row12 = new GUIStyle(_row) { fontSize = 12 };
-            _row11 = new GUIStyle(_row) { fontSize = 11 };
+            _head = new GUIStyle { font = heading, fontSize = 18, normal = { textColor = LR2.UI.LR2UIPolish.Amber.gamma } };
+            _row = new GUIStyle { font = font, fontSize = 18, richText = true, normal = { textColor = new Color(1f, 1f, 1f, 0.94f) } };
+            _hint = new GUIStyle(_row) { fontSize = 18, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 1f, 1f, 0.8f) } };
+            _rowTitle = new GUIStyle(_row) { fontSize = 24, alignment = TextAnchor.MiddleCenter };
+            _rowTiny = new GUIStyle(_row) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            _row12 = new GUIStyle(_row) { fontSize = 18 };
+            _row11 = new GUIStyle(_row) { fontSize = 16 };
             _num = new GUIStyle(_row) { alignment = TextAnchor.MiddleRight };
-            _dim = new GUIStyle(_row) { normal = { textColor = new Color(0.6f, 0.63f, 0.65f) } };
-            _dimNum = new GUIStyle(_num) { normal = { textColor = new Color(0.6f, 0.63f, 0.65f) } };
+            _dim = new GUIStyle(_row) { normal = { textColor = new Color(1f, 1f, 1f, 0.76f) } };
+            _dimNum = new GUIStyle(_num) { normal = { textColor = new Color(1f, 1f, 1f, 0.76f) } };
         }
 
-        private static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+        private static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c.gamma);
 
         private void OnGUI()
         {
@@ -426,21 +431,21 @@ namespace LR2.Game
             if (_target != null && _mode != ViewMode.Free)
             {
                 string hp = _target.Health != null ? $"{Mathf.CeilToInt(_target.Health.Current)} HP" : "";
-                string team = _target.Team == TeamId.None ? "FREE FOR ALL" : TeamUtil.DisplayName(_target.Team);
+                string team = _target.Team == TeamId.None ? "FREE FOR ALL" : TeamUtil.ShortName(_target.Team);
                 var bc = TargetBot;
                 bool isAdp = bc != null && bc.IsAdaptiveMode;
-                float cardH = isAdp ? 108f : 64f;
+                float cardH = isAdp ? 120f : 72f;
                 var cardRect = new Rect(w * 0.5f - 240f, 104f, 480f, cardH);
                 GUI.Box(cardRect, GUIContent.none, _box);
                 GUILayout.BeginArea(new Rect(cardRect.x + 10f, cardRect.y + 6f, cardRect.width - 20f, cardRect.height - 12f));
-                GUILayout.Label($"<color=#{Hex(TeamUtil.ColorFor(null, _target))}>{team}</color>   {_target.DisplayName}   <color=#9AA0A6>{(_target.IsAlive ? hp : "KIA")}</color>", _rowTitle);
-                GUILayout.Label($"{(_mode == ViewMode.Chase ? "CHASE CAM" : "EYE VIEW")}   {(_auto ? "AUTO DIRECTOR ON" : "MANUAL")}", _hint);
+                GUILayout.Label($"<color=#{Hex(TeamUtil.ColorFor(null, _target))}>{team}</color>   {_target.DisplayName}   <color=#CDD1D4>{(_target.IsAlive ? hp : "KIA")}</color>", _rowTitle);
+                GUILayout.Label($"{(_mode == ViewMode.Chase ? "CHASE CAMERA" : "EYE VIEW")}   {(_auto ? "CHANGES BY ITSELF" : "YOU CHOOSE")}", _hint);
                 GUILayout.EndArea();
 
                 if (isAdp)
                 {
                     var snap = LR2.AI.AdaptiveDifficultyTracker.GetSnapshot(bc);
-                    float bx = cardRect.x + 18f, by = cardRect.y + 62f, bw = cardRect.width - 36f, bh = 8f;
+                    float bx = cardRect.x + 18f, by = cardRect.y + 72f, bw = cardRect.width - 36f, bh = 8f;
                     GUI.color = new Color(0.14f, 0.17f, 0.22f, 0.95f);
                     GUI.DrawTexture(new Rect(bx, by, bw, bh), _whiteTex);
 
@@ -466,7 +471,7 @@ namespace LR2.Game
 
                     string arrow = snap.lastDelta > 0.01f ? $"<color=#5CE88A>+{snap.lastDelta:0.00}</color>"
                                  : snap.lastDelta < -0.01f ? $"<color=#FFB84D>{snap.lastDelta:0.00}</color>"
-                                 : "<color=#9AA0A6>0.00</color>";
+                                 : "<color=#CDD1D4>0.00</color>";
                     GUI.Label(new Rect(bx, by + 13f, bw, 22f),
                         $"<color=#6CE5FF>ADP SPECTRUM</color>  <b>{snap.currentTier:0.00}</b>/4.00 ({LR2.AI.AdaptiveDifficultyTracker.FormatTierLabel(snap.currentTier)})  {arrow}  <color=#AAB4C2>{snap.reason} · {snap.counterTag}</color>",
                         _rowTiny);
@@ -518,7 +523,7 @@ namespace LR2.Game
                 }
             }
 
-            const float rowH = 22f, pad = 14f, tw = 340f;
+            const float rowH = 26f, pad = 14f, tw = 340f;
             float adpExtraH = firstAdp != null ? 44f : 0f;
             float th = pad + 26f + rowH + order.Count * rowH + (teams.Count > 0 ? 10f + teams.Count * rowH : 0f) + adpExtraH + pad;
             var area = new Rect(w - tw - 20f, 196f, tw, th);
@@ -552,7 +557,7 @@ namespace LR2.Game
                 y += 10f;
                 foreach (var t in teams)
                 {
-                    GUI.Label(new Rect(x0, y, 200f, rowH), $"<color=#{Hex(TeamUtil.TeamColor(t))}>{TeamUtil.DisplayName(t)}</color>", _row);
+                    GUI.Label(new Rect(x0, y, 200f, rowH), $"<color=#{Hex(TeamUtil.TeamColor(t))}>{TeamUtil.ShortName(t)}</color>", _row);
                     GUI.Label(new Rect(area.x + right[5] - 120f, y, 120f, rowH), $"{mm.GetTeamScore(t)} / {mm.ScoreLimit}", num);
                     y += rowH;
                 }
@@ -568,12 +573,13 @@ namespace LR2.Game
                     _row12);
                 y += 18f;
                 GUI.Label(new Rect(x0, y, tw - pad * 2f, 18f),
-                    $"<color=#9AA0A6>{snap.reason} ({snap.counterTag})</color>",
+                    $"<color=#CDD1D4>{snap.reason} ({snap.counterTag})</color>",
                     _row11);
             }
 
-            GUI.Label(new Rect(0f, 1080f - 40f, w, 24f),
-                "LMB / RMB  switch soldier     V  chase / eye / free     SPACE  auto director     F3  AI HUD     [ / ]  nudge ADP     SCROLL  zoom", _hint);
+            GUI.Box(new Rect(w * 0.5f - 470f, 1080f - 52f, 940f, 36f), GUIContent.none, _box);
+            GUI.Label(new Rect(0f, 1080f - 52f, w, 36f),
+                "LMB, RMB  next soldier       V  camera       SPACE  change by itself       SCROLL  zoom       F3  bot details       [ ]  bot skill", _hint);
         }
     }
 }

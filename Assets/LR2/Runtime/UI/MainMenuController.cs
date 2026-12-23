@@ -171,7 +171,7 @@ namespace LR2.UI
             Show(settingsPanel, false);
             Show(loadingPanel, false);
             _activeLayer = mainPanel;
-            if (versionText != null) versionText.text = $"LR2.{Application.version}";
+            if (versionText != null) { versionText.text = $"LR2.{Application.version}"; versionText.color = new Color(1f, 1f, 1f, 0.9f); LR2UIPolish.OnScene(versionText); }
 
             CacheBaseModeLabels();
             LR2.World.MenuCinematic.Ensure();
@@ -316,6 +316,13 @@ namespace LR2.UI
             top = Tile(settingsButton, "gear", "SETTINGS", "GRAPHICS  ·  CONTROLS  ·  AUDIO", 86f, top, accent, theme, false);
             Tile(quitButton, "power", "QUIT", "BACK TO THE DESKTOP", 86f, top, accent, theme, false);
             BuildCallsignField(theme, accent);
+            // the title and the field's name stand on the picture itself: a dark rim keeps them readable on a bright scene
+            foreach (var path in new[] { "Title", "Callsign/Caption" })
+            {
+                var text = mainPanel.transform.Find(path);
+                if (text == null) continue;
+                LR2UIPolish.OnScene(text.GetComponent<TMP_Text>());
+            }
         }
 
         private void ShowExperimentCompletionBanner(string summaryText)
@@ -373,7 +380,7 @@ namespace LR2.UI
             if (theme != null && theme.headingFont != null) cap.font = theme.headingFont;
             cap.text = "CALLSIGN"; // user 11-20: no hint line
             cap.richText = true;
-            cap.fontSize = 17f;
+            cap.fontSize = 18f;
             cap.color = accent;
             cap.characterSpacing = 3f;
             cap.alignment = TextAlignmentOptions.BottomLeft;
@@ -391,7 +398,7 @@ namespace LR2.UI
             frt.pivot = new Vector2(0.5f, 0.5f);
             frt.offsetMin = frt.offsetMax = Vector2.zero;
             var bg = go.GetComponent<Image>();
-            if (bg != null) { bg.sprite = null; bg.color = new Color(0.03f, 0.036f, 0.043f, 0.74f); }
+            if (bg != null) { bg.sprite = null; bg.color = new Color(0.03f, 0.036f, 0.043f, 0.88f); }
             TileImage(go.transform, "Edge", null, accent, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(3f, 0f));
             var icon = TileImage(go.transform, "Icon", LR2Icons.Get("player"), new Color(1f, 1f, 1f, 0.78f), new Vector2(0f, 0.5f),
                                  new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(32f, 0f), new Vector2(30f, 30f));
@@ -462,7 +469,7 @@ namespace LR2.UI
             rt.anchoredPosition = new Vector2(66f, top);
 
             var bg = b.GetComponent<Image>();
-            if (bg != null) bg.color = primary ? new Color(0.10f, 0.08f, 0.045f, 0.74f) : new Color(0.03f, 0.036f, 0.043f, 0.62f);
+            if (bg != null) bg.color = primary ? new Color(0.10f, 0.08f, 0.045f, 0.88f) : new Color(0.03f, 0.036f, 0.043f, 0.82f);
             var cb = b.colors;
             cb.normalColor = Color.white;
             cb.highlightedColor = new Color(1.7f, 1.6f, 1.4f, 1.25f);
@@ -518,8 +525,10 @@ namespace LR2.UI
             if (theme != null && theme.bodyFont != null) sub.font = theme.bodyFont;
             else if (label != null) sub.font = label.font;
             sub.text = subtitle;
-            sub.fontSize = primary ? 18f : 15.5f;
-            sub.color = new Color(1f, 1f, 1f, primary ? 0.72f : 0.58f);
+            sub.fontSize = 18f;
+            LR2UIPolish.OnScene(sub);
+            LR2UIPolish.OnScene(label);
+            sub.color = new Color(1f, 1f, 1f, primary ? 0.92f : 0.85f);
             sub.characterSpacing = 2f;
             sub.alignment = TextAlignmentOptions.TopLeft;
             sub.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1068,8 +1077,55 @@ namespace LR2.UI
             if (deployPanel != null) LoadDeployLobby(_deployMode);
         }
 
+        /// <summary>The rules panel as it leaves the prefab, in the look of the lobby and the settings: only places, sizes and colours.</summary>
+        private void PolishModeRules()
+        {
+            if (modeRulesPanel == null) return;
+            var t = modeRulesPanel.transform;
+            LR2UIPolish.Rows(t, 644f, 54f);
+            // the two cards stood 28 units left of the middle, and the rows left the lower half of the screen empty
+            foreach (Transform c in t)
+            {
+                if (!c.name.StartsWith("Label_") && !c.name.StartsWith("Slot_") && !c.name.StartsWith("Value_") && !c.name.StartsWith("Band_")) continue;
+                var rt = (RectTransform)c;
+                var p = rt.anchoredPosition;
+                rt.anchoredPosition = new Vector2(p.x + 28f, -306f + (p.y + 266f) * (76f / 62f));
+            }
+            foreach (var name in new[] { "RulesLeftCard", "RulesRightCard" })
+            {
+                var card = t.Find(name) as RectTransform;
+                if (card == null) continue;
+                card.anchoredPosition = new Vector2(name == "RulesLeftCard" ? -420f : 420f, -500f);
+                card.sizeDelta = new Vector2(700f, 480f);
+                if (card.TryGetComponent<Image>(out var bg)) bg.color = LR2UIPolish.Card;
+            }
+            var tabs = new[] { modeRulesDuelTab, modeRulesCtfTab, modeRulesFfaTab, modeRulesTdmTab };
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                if (tabs[i] == null) continue;
+                LR2UIPolish.Button(tabs[i], false, 20f);
+                tabs[i].gameObject.AddComponent<LR2FocusMark>();
+                LR2UIPolish.Place(tabs[i], -420f + i * 280f, -188f);
+            }
+            var hint = t.Find("AutoSaveHint") as RectTransform;
+            if (hint != null)
+            {
+                hint.anchorMin = hint.anchorMax = new Vector2(0.5f, 1f);
+                hint.anchoredPosition = new Vector2(0f, -778f);
+                if (hint.TryGetComponent<TMP_Text>(out var ht)) { ht.text = "EVERY MODE KEEPS ITS OWN RULES. CHANGES ARE SAVED AT ONCE."; ht.color = new Color(1f, 1f, 1f, 0.7f); }
+            }
+            LR2UIPolish.Button(modeRulesResetButton, false, 24f);
+            LR2UIPolish.Button(modeRulesPlayButton, true, 24f);
+            LR2UIPolish.Button(modeRulesBackButton, false, 24f);
+            LR2UIPolish.Place(modeRulesResetButton, -310f, -312f);
+            LR2UIPolish.Place(modeRulesPlayButton, 0f, -312f);
+            LR2UIPolish.Place(modeRulesBackButton, 310f, -312f);
+            if (modeRulesPlayButton != null) modeRulesPlayButton.gameObject.AddComponent<LR2FocusMark>();
+        }
+
         private void BindModeRulesUI()
         {
+            PolishModeRules();
             if (modeRulesDuelTab != null) modeRulesDuelTab.onClick.AddListener(() => { _editingMode = GameModeType.Duel; LoadModeIntoEditor(_editingMode); });
             if (modeRulesCtfTab != null) modeRulesCtfTab.onClick.AddListener(() => { _editingMode = GameModeType.CaptureTheFlag; LoadModeIntoEditor(_editingMode); });
             if (modeRulesFfaTab != null) modeRulesFfaTab.onClick.AddListener(() => { _editingMode = GameModeType.FreeForAll; LoadModeIntoEditor(_editingMode); });
@@ -1236,6 +1292,10 @@ namespace LR2.UI
             bool dronesOn = isAimLab || _editingRules.spawnOrbs;
             if (rulesMaxOrbsSlider != null) rulesMaxOrbsSlider.interactable = dronesOn;
             if (rulesOrbIntervalSlider != null) rulesOrbIntervalSlider.interactable = dronesOn;
+            LR2UIPolish.SliderState(rulesEnemyBotsSlider);
+            LR2UIPolish.SliderState(rulesFriendlyBotsSlider);
+            LR2UIPolish.SliderState(rulesMaxOrbsSlider);
+            LR2UIPolish.SliderState(rulesOrbIntervalSlider);
             if (rulesMaxOrbsValue != null) rulesMaxOrbsValue.text = dronesOn ? _editingRules.maxOrbs.ToString() : "OFF";
             if (rulesOrbIntervalValue != null) rulesOrbIntervalValue.text = dronesOn ? (isAimLab ? $"{_editingRules.orbSpawnInterval:0.00} S" : $"{Mathf.RoundToInt(_editingRules.orbSpawnInterval)} S") : "OFF";
             if (rulesBotDiffValueText != null)
@@ -1257,14 +1317,7 @@ namespace LR2.UI
         private static void HighlightTab(Button tab, bool active)
         {
             if (tab == null) return;
-            var cb = tab.colors;
-            cb.normalColor = active ? new Color(1f, 0.9f, 0.7f, 1f) : Color.white;
-            cb.selectedColor = cb.normalColor;
-            tab.colors = cb;
-            var img = tab.GetComponent<Image>();
-            if (img != null) img.color = active ? new Color(0.28f, 0.22f, 0.12f, 0.96f) : new Color(0.07f, 0.08f, 0.09f, 0.82f);
-            var lbl = tab.GetComponentInChildren<TMP_Text>(true);
-            if (lbl != null) lbl.color = active ? new Color(1f, 0.78f, 0.35f, 1f) : Color.white;
+            LR2UIPolish.Tab(tab, active);
         }
 
         // ------------------------------------------------------------------ launch

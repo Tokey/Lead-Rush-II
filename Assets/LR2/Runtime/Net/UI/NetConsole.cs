@@ -40,8 +40,8 @@ namespace LR2.Net
 
         // styles
         private bool _stylesReady;
-        private GUIStyle _panel, _h1, _h2, _label, _dim, _button, _buttonOn, _field, _row, _small, _accentLabel;
-        private Texture2D _texPanel, _texRow, _texBtn, _texBtnHover, _texBtnOn, _texField;
+        private GUIStyle _panel, _h1, _h2, _label, _dim, _button, _buttonOn, _field, _row, _small, _accentLabel, _value, _valueOff;
+        private Texture2D _texPanel, _texRow, _texBtn, _texBtnHover, _texBtnOn, _texField, _texShade, _texLine, _texLeft, _texRight;
         private Color _accent = new Color(1f, 0.71f, 0.28f);
 
         private const string AddressKey = "LR2.Net.LastAddress";
@@ -155,30 +155,40 @@ namespace LR2.Net
             _stylesReady = true;
             var theme = Resources.Load<LR2.UI.UITheme>("LR2/UITheme");
             if (theme != null) _accent = theme.accent;
-            _texPanel = Tex(new Color(0.035f, 0.042f, 0.05f, 0.96f));
-            _texRow = Tex(new Color(1f, 1f, 1f, 0.045f));
-            _texBtn = Tex(new Color(1f, 1f, 1f, 0.09f));
-            _texBtnHover = Tex(new Color(_accent.r, _accent.g, _accent.b, 0.35f));
-            _texBtnOn = Tex(new Color(_accent.r, _accent.g, _accent.b, 0.85f));
-            _texField = Tex(new Color(0f, 0f, 0f, 0.55f));
-            Font font = null;
+            _texShade = Tex(new Color(0f, 0f, 0f, 0.62f));
+            _texLine = Tex(_accent);
+            _texPanel = Tex(new Color(0.028f, 0.034f, 0.042f, 0.985f));
+            _texRow = Tex(new Color(0.062f, 0.070f, 0.082f, 1f));
+            _texBtn = Tex(LR2.UI.LR2UIPolish.ButtonFace);
+            _texBtnHover = Tex(new Color(0.23f, 0.24f, 0.25f, 1f));
+            _texBtnOn = Tex(new Color(_accent.r, _accent.g, _accent.b, 0.95f));
+            _texField = Tex(new Color(0.008f, 0.01f, 0.013f, 1f));
+            _texLeft = LR2.UI.LR2Icons.Get("chev-left").texture;
+            _texRight = LR2.UI.LR2Icons.Get("chev-right").texture;
+            Font font = null, heading = null;
             if (theme != null && theme.bodyFont != null) font = theme.bodyFont.sourceFontFile;
+            if (theme != null && theme.headingFont != null) heading = theme.headingFont.sourceFontFile;
+            if (heading == null) heading = font;
+            // IMGUI takes text colours as they are shown, not as linear light: without the turn to gamma amber came out orange
+            Color text = new Color(1f, 1f, 1f, 0.94f), dim = new Color(1f, 1f, 1f, 0.76f), amber = _accent.gamma, onAmber = LR2.UI.LR2UIPolish.OnAmber;
             _panel = new GUIStyle { normal = { background = _texPanel }, padding = new RectOffset(26, 26, 20, 20) };
-            _label = new GUIStyle { font = font, fontSize = 19, normal = { textColor = new Color(1f, 1f, 1f, 0.92f) }, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip, padding = new RectOffset(4, 4, 2, 2) };
-            _dim = new GUIStyle(_label) { fontSize = 16, normal = { textColor = new Color(1f, 1f, 1f, 0.55f) }, wordWrap = true };
-            _small = new GUIStyle(_dim) { fontSize = 15, wordWrap = true, alignment = TextAnchor.UpperLeft };
-            _h1 = new GUIStyle(_label) { fontSize = 40, fontStyle = FontStyle.Bold, normal = { textColor = Color.white } };
-            _h2 = new GUIStyle(_label) { fontSize = 22, fontStyle = FontStyle.Bold, normal = { textColor = _accent } };
-            _accentLabel = new GUIStyle(_label) { normal = { textColor = _accent } };
+            _label = new GUIStyle { font = font, fontSize = 20, normal = { textColor = text }, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip, padding = new RectOffset(4, 4, 2, 2) };
+            _dim = new GUIStyle(_label) { fontSize = 18, normal = { textColor = dim }, wordWrap = true };
+            _small = new GUIStyle(_dim) { fontSize = 18, wordWrap = true, alignment = TextAnchor.UpperLeft };
+            _h1 = new GUIStyle(_label) { font = heading, fontSize = 42, normal = { textColor = Color.white } };
+            _h2 = new GUIStyle(_label) { font = heading, fontSize = 21, normal = { textColor = amber } };
+            _accentLabel = new GUIStyle(_label) { normal = { textColor = amber } };
+            _value = new GUIStyle(_label) { alignment = TextAnchor.MiddleCenter, fontSize = 19, normal = { background = _texField, textColor = text } };
+            _valueOff = new GUIStyle(_value) { normal = { background = _texField, textColor = dim } };
             _button = new GUIStyle(_label)
             {
-                alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, normal = { background = _texBtn, textColor = Color.white },
-                hover = { background = _texBtnHover, textColor = Color.white }, active = { background = _texBtnOn, textColor = Color.black },
+                font = heading, fontSize = 18, alignment = TextAnchor.MiddleCenter, normal = { background = _texBtn, textColor = text },
+                hover = { background = _texBtnHover, textColor = Color.white }, active = { background = _texBtnOn, textColor = onAmber },
                 padding = new RectOffset(12, 12, 6, 6), margin = new RectOffset(3, 3, 3, 3)
             };
-            _buttonOn = new GUIStyle(_button) { normal = { background = _texBtnOn, textColor = Color.black }, hover = { background = _texBtnOn, textColor = Color.black } };
+            _buttonOn = new GUIStyle(_button) { normal = { background = _texBtnOn, textColor = onAmber }, hover = { background = _texBtnOn, textColor = onAmber } };
             _field = new GUIStyle(_label) { normal = { background = _texField, textColor = Color.white }, focused = { background = _texField, textColor = Color.white }, padding = new RectOffset(10, 10, 6, 6), margin = new RectOffset(3, 3, 3, 3) };
-            _row = new GUIStyle { normal = { background = _texRow }, margin = new RectOffset(0, 0, 2, 2), padding = new RectOffset(8, 8, 3, 3) };
+            _row = new GUIStyle { normal = { background = _texRow }, margin = new RectOffset(0, 0, 2, 2), padding = new RectOffset(12, 12, 4, 4) };
         }
 
         private static Texture2D Tex(Color c)
@@ -197,7 +207,9 @@ namespace LR2.Net
             float W = Screen.width / k;
             float w = Mathf.Min(1640f, W - 60f);
             var area = new Rect((W - w) * 0.5f, 60f, w, 960f);
+            GUI.DrawTexture(new Rect(0f, 0f, W, 1080f), _texShade); // the title screen shone through beside and behind the panel
             GUI.Box(area, GUIContent.none, _panel);
+            GUI.DrawTexture(new Rect(area.x, area.y, area.width, 3f), _texLine);
             GUILayout.BeginArea(new Rect(area.x + 26f, area.y + 18f, area.width - 52f, area.height - 36f));
             var s = NetSession.Ensure();
             GUILayout.BeginHorizontal();
@@ -224,11 +236,23 @@ namespace LR2.Net
         /// <summary>"&lt; value &gt;": returns -1, 0 or +1.</summary>
         private int Stepper(string value, float width, bool enabled)
         {
+            const float arrow = 34f;
+            var r = GUILayoutUtility.GetRect(width + arrow * 2f, 34f, _button, GUILayout.Width(width + arrow * 2f), GUILayout.Height(34f));
+            GUI.Label(new Rect(r.x + arrow, r.y, r.width - arrow * 2f, r.height), value, enabled ? _value : _valueOff);
+            bool was = GUI.enabled;
+            GUI.enabled = was && enabled;
             int d = 0;
-            if (Btn("<", 34f, false, enabled, 32f)) d = -1;
-            GUILayout.Label(value, enabled ? _accentLabel : _label, GUILayout.Width(width), GUILayout.Height(32f));
-            if (Btn(">", 34f, false, enabled, 32f)) d = 1;
+            if (Arrow(new Rect(r.x, r.y, arrow, r.height), _texLeft)) d = -1;
+            if (Arrow(new Rect(r.xMax - arrow, r.y, arrow, r.height), _texRight)) d = 1;
+            GUI.enabled = was;
             return d;
+        }
+
+        private bool Arrow(Rect r, Texture2D icon)
+        {
+            bool hit = GUI.Button(r, GUIContent.none, _button);
+            if (GUI.enabled) GUI.DrawTexture(new Rect(r.center.x - 8f, r.center.y - 8f, 16f, 16f), icon, ScaleMode.ScaleToFit);
+            return hit;
         }
 
         // ---------------------------------------------------------------- not connected
@@ -243,7 +267,7 @@ namespace LR2.Net
             GUILayout.Label("HOST", _h2);
             GUILayout.Label("Your PC runs the match. Friends join with your address: on the same network the game is found by itself (ports 27500 to 27507, or the port typed here); over the internet they need your public address and the port forwarded (UDP).", _small);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Port", _label, GUILayout.Width(70f));
+            GUILayout.Label("Port", _label, GUILayout.Width(70f), GUILayout.Height(36f));
             _port = GUILayout.TextField(_port, 5, _field, GUILayout.Width(110f), GUILayout.Height(36f));
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
@@ -263,7 +287,7 @@ namespace LR2.Net
             GUILayout.Space(14f);
             GUILayout.Label("JOIN BY ADDRESS", _h2);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Address", _label, GUILayout.Width(90f));
+            GUILayout.Label("Address", _label, GUILayout.Width(90f), GUILayout.Height(36f));
             _address = GUILayout.TextField(_address, 64, _field, GUILayout.Width(300f), GUILayout.Height(36f));
             GUILayout.EndHorizontal();
             GUILayout.Label("An address may carry its port, as in 192.168.1.20:27500. Without one the port above is used.", _small);
@@ -402,7 +426,7 @@ namespace LR2.Net
             {
                 bool mine = p.id == s.LocalId;
                 GUILayout.BeginHorizontal(_row, GUILayout.Height(44f));
-                GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), mine ? _accentLabel : _label, GUILayout.Width(250f));
+                GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), mine ? _accentLabel : _label, GUILayout.Width(250f), GUILayout.Height(36f));
                 string kind = blindForMe ? "PLAYER" : p.kind == NetPlayerKind.Human ? "PERSON" : p.kind == NetPlayerKind.ServerBot ? "BOT ON SERVER" : "BOT CLIENT";
                 GUILayout.Label(kind, _dim, GUILayout.Width(130f));
                 if (L.IsTeamMode)
@@ -442,8 +466,8 @@ namespace LR2.Net
             {
                 GUILayout.BeginHorizontal();
                 bool room = L.players.Count < NetLobby.MaxPlayers;
-                if (Btn("+ BOT ON THE SERVER", 260f, false, room)) s.AddServerBot();
-                if (Btn("+ BOT AS A CLIENT", 240f, false, room)) s.AddClientBot();
+                if (Btn("ADD A SERVER BOT", 260f, false, room)) s.AddServerBot();
+                if (Btn("ADD A CLIENT BOT", 240f, false, room)) s.AddClientBot();
                 if (Btn("FILL WITH BOTS", 200f, false, room)) s.FillBots();
                 GUILayout.EndHorizontal();
                 GUILayout.Label("A bot on the server has no lag. A bot as a client is a second copy of the game on this PC: it plays through a real connection, so the CONDITIONS page can give it latency, jitter and loss.", _small);
@@ -457,7 +481,7 @@ namespace LR2.Net
             GUILayout.Label("MATCH", _h2);
             int maps = Mathf.Min(4, LR2Session.MapDisplayNames.Length);
             bool setup = host && !L.inMatch; // map and mode belong to the match that runs: they change in the lobby only
-            Line("Map", LR2Session.MapDisplayNames[Mathf.Clamp(L.mapIndex, 0, maps - 1)], setup, d => { L.mapIndex = (L.mapIndex + d + maps) % maps; });
+            Line("Map", LR2Session.MapDisplayNames[Mathf.Clamp(L.mapIndex, 0, maps - 1)].Split('-')[0].Trim().ToUpperInvariant(), setup, d => { L.mapIndex = (L.mapIndex + d + maps) % maps; });
             Line("Mode", ModeNames[Mathf.Clamp(L.mode, 0, 2)], setup, d => { L.mode = (byte)((L.mode + d + 3) % 3); });
             Line("Score to win", L.scoreLimit.ToString(CultureInfo.InvariantCulture), setup, d => { L.scoreLimit = Mathf.Clamp(L.scoreLimit + d * 5, 5, 200); });
             Line("Time limit", (L.timeLimitSeconds / 60f).ToString("0", CultureInfo.InvariantCulture) + " min", setup, d => { L.timeLimitSeconds = Mathf.Clamp(L.timeLimitSeconds + d * 60f, 60f, 3600f); });
@@ -484,11 +508,11 @@ namespace LR2.Net
                 int wi = me.weapon >= 0 ? me.weapon : LR2Session.SelectedPrimaryWeapon;
                 int si = me.scope >= 0 ? me.scope : LR2Session.SelectedPrimaryScope;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Weapon", _label, GUILayout.Width(170f));
+                GUILayout.Label("Weapon", _label, GUILayout.Width(170f), GUILayout.Height(36f));
                 int d1 = Stepper(LR2Session.PrimaryWeaponNames[Mathf.Clamp(wi, 0, wn - 1)], 200f, true);
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Sight", _label, GUILayout.Width(170f));
+                GUILayout.Label("Sight", _label, GUILayout.Width(170f), GUILayout.Height(36f));
                 int d2 = Stepper(LR2Session.ScopeNames[Mathf.Clamp(si, 0, sn - 1)], 200f, true);
                 GUILayout.EndHorizontal();
                 int nw = (wi + d1 + wn) % wn, ns = (si + d2 + sn) % sn;
@@ -507,7 +531,7 @@ namespace LR2.Net
             void Line(string label, string value, bool can, Action<int> change)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(label, _label, GUILayout.Width(170f));
+                GUILayout.Label(label, _label, GUILayout.Width(170f), GUILayout.Height(36f));
                 int d = Stepper(value, 230f, can);
                 GUILayout.EndHorizontal();
                 if (d != 0) { change(d); s.MarkLobby(); }
@@ -551,7 +575,7 @@ namespace LR2.Net
                 if (L.order == (byte)NetStudyOrder.Custom)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label("Custom order", _label, GUILayout.Width(230f));
+                    GUILayout.Label("Custom order", _label, GUILayout.Width(230f), GUILayout.Height(36f));
                     if (setup)
                     {
                         string text = GUILayout.TextField(L.orderText ?? "", 40, _field, GUILayout.Width(330f), GUILayout.Height(36f)).ToUpperInvariant();
@@ -586,7 +610,7 @@ namespace LR2.Net
             {
                 if (p.kind == NetPlayerKind.ServerBot) continue;
                 GUILayout.BeginHorizontal(_row, GUILayout.Height(44f));
-                GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), p.id == s.LocalId ? _accentLabel : _label, GUILayout.Width(250f));
+                GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), p.id == s.LocalId ? _accentLabel : _label, GUILayout.Width(250f), GUILayout.Height(36f));
                 int d = Stepper(NetRoles.Names[Mathf.Clamp(p.role, 0, 2)], 150f, setup && L.turing);
                 if (d != 0) { p.role = (byte)((p.role + d + 3) % 3); s.MarkLobby(); }
                 GUILayout.FlexibleSpace();
@@ -632,7 +656,7 @@ namespace LR2.Net
             void Line(string label, string value, bool can, Action<int> change)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(label, _label, GUILayout.Width(300f));
+                GUILayout.Label(label, _label, GUILayout.Width(300f), GUILayout.Height(36f));
                 int d = Stepper(value, 300f, can);
                 GUILayout.EndHorizontal();
                 if (d != 0) { change(d); s.MarkLobby(); }
@@ -663,7 +687,7 @@ namespace LR2.Net
                 if (o.Info.Group != _group) continue;
                 GUILayout.BeginVertical(_row);
                 GUILayout.BeginHorizontal(GUILayout.Height(36f));
-                GUILayout.Label(o.Info.Label, _label, GUILayout.Width(420f));
+                GUILayout.Label(o.Info.Label, _label, GUILayout.Width(420f), GUILayout.Height(36f));
                 if (DrawValue(L.settings, o.Field, o.Info.Min, o.Info.Max, o.Info.Step, host, shift))
                 {
                     L.preset = "Custom";
@@ -806,13 +830,13 @@ namespace LR2.Net
 
             _scrollCond = GUILayout.BeginScrollView(_scrollCond, GUILayout.Height(640f));
             GUILayout.BeginHorizontal(_row, GUILayout.Height(36f));
-            GUILayout.Label("Input delay, ms (on the player's own PC)", _label, GUILayout.Width(420f));
+            GUILayout.Label("Input delay, ms (on the player's own PC)", _label, GUILayout.Width(420f), GUILayout.Height(36f));
             changed |= DrawValue(c, typeof(NetCondition).GetField("inputDelayMs"), 0f, 500f, 5f, host, shift);
             GUILayout.EndHorizontal();
             if (!sel.isHost)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("", _label, GUILayout.Width(420f));
+                GUILayout.Label("", _label, GUILayout.Width(420f), GUILayout.Height(36f));
                 GUILayout.Label("TO THE SERVER", _h2, GUILayout.Width(380f));
                 GUILayout.Label("FROM THE SERVER", _h2, GUILayout.Width(380f));
                 GUILayout.EndHorizontal();
@@ -822,7 +846,7 @@ namespace LR2.Net
                     if (f == null) continue;
                     GUILayout.BeginVertical(_row);
                     GUILayout.BeginHorizontal(GUILayout.Height(36f));
-                    GUILayout.Label(row.label, _label, GUILayout.Width(420f));
+                    GUILayout.Label(row.label, _label, GUILayout.Width(420f), GUILayout.Height(36f));
                     GUILayout.BeginHorizontal(GUILayout.Width(380f));
                     changed |= DrawValue(c.up, f, row.min, row.max, row.step, host, shift);
                     GUILayout.EndHorizontal();

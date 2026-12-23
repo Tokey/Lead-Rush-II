@@ -50,10 +50,10 @@ namespace LR2.UI
 
         private static readonly string[] Tips =
         {
-            "Suppressive fire and close-quarters engagements dynamically escalate the combat score.",
-            "Supersonic crack and whizz cues locate incoming fire before you spot the muzzle.",
-            "Aim down sights to tighten grouping and suppress vertical climb at range.",
-            "Clean reloads keep mobility uninterrupted — listen for magazine seat and bolt lock.",
+            "The music follows the fight: it grows with every shot near you.",
+            "A crack beside your head tells you where the shot came from before you see the flash.",
+            "Aim down the sight at range. The gun climbs less and the rounds stay together.",
+            "You can walk while you reload. Listen for the magazine and the bolt.",
         };
 
         private static bool IsAutomatedRunner()
@@ -464,13 +464,13 @@ namespace LR2.UI
 
             // Quiet minimal brand mark top-left (strictly outside centered column)
             _brandText = MakeText("BrandWordmark", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, -42f),
-                new Vector2(320f, 26f), 13f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.34f), TextAlignmentOptions.Left, 6f, false, 0f, bodyFont);
+                new Vector2(320f, 30f), 18f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Left, 6f, false, 0f, bodyFont);
             _brandText.text = "LEAD RUSH II";
 
             // Center non-overlapping editorial stack (+84 / +30 / -24 bar / -56)
             Vector2 mid = new Vector2(0.5f, 0.5f);
             _eyebrowText = MakeText("Eyebrow", mid, new Vector2(0.5f, 0.5f), new Vector2(0f, 84f),
-                new Vector2(760f, 26f), 12f, FontStyles.Normal, new Color(0.79f, 0.60f, 0.31f, 0.92f), TextAlignmentOptions.Center, 8f, true, 9f, bodyFont);
+                new Vector2(760f, 30f), 20f, FontStyles.Normal, new Color(1f, 0.71f, 0.28f, 1f), TextAlignmentOptions.Center, 8f, true, 18f, bodyFont);
 
             _titleText = MakeText("Title", mid, new Vector2(0.5f, 0.5f), new Vector2(0f, 30f),
                 new Vector2(860f, 66f), 44f, FontStyles.Normal, new Color(0.95f, 0.96f, 0.97f, 1f), TextAlignmentOptions.Center, 5f, true, 26f, headingFont);
@@ -482,12 +482,12 @@ namespace LR2.UI
             bgRt.anchorMin = bgRt.anchorMax = mid;
             bgRt.pivot = new Vector2(0.5f, 0.5f);
             bgRt.anchoredPosition = new Vector2(0f, -24f);
-            bgRt.sizeDelta = new Vector2(420f, 2f);
+            bgRt.sizeDelta = new Vector2(520f, 4f);
             _barBg = barBg;
 
             var barFill = new GameObject("BarFill").AddComponent<Image>();
             barFill.transform.SetParent(barBg.transform, false);
-            barFill.color = new Color(0.89f, 0.66f, 0.29f, 1f);
+            barFill.color = new Color(1f, 0.71f, 0.28f, 1f);
             barFill.type = Image.Type.Filled;
             barFill.fillMethod = Image.FillMethod.Horizontal;
             barFill.fillOrigin = (int)Image.OriginHorizontal.Left;
@@ -496,10 +496,10 @@ namespace LR2.UI
             _progressFill = barFill;
 
             _statusText = MakeText("Status", mid, new Vector2(0.5f, 0.5f), new Vector2(0f, -56f),
-                new Vector2(820f, 26f), 13f, FontStyles.Normal, new Color(0.58f, 0.62f, 0.66f, 0.95f), TextAlignmentOptions.Center, 3f, true, 10f, bodyFont);
+                new Vector2(820f, 30f), 20f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.76f), TextAlignmentOptions.Center, 3f, true, 18f, bodyFont);
 
             _tipText = MakeText("Tip", new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 58f),
-                new Vector2(860f, 48f), 13.5f, FontStyles.Normal, new Color(0.43f, 0.47f, 0.52f, 0.88f), TextAlignmentOptions.Center, 0.8f, false, 0f, bodyFont);
+                new Vector2(1000f, 56f), 21f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Center, 0.8f, false, 0f, bodyFont);
             _tipText.textWrappingMode = TextWrappingModes.Normal;
         }
 

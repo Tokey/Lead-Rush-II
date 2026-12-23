@@ -73,15 +73,20 @@ namespace LR2.Game
                 _white = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
                 _white.SetPixel(0, 0, Color.white);
                 _white.Apply();
-                _text = new GUIStyle { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(0.95f, 0.96f, 0.97f) } };
-                _hint = new GUIStyle { fontSize = 12, alignment = TextAnchor.MiddleRight, normal = { textColor = new Color(0.78f, 0.8f, 0.83f, 0.95f) } };
+                _text = new GUIStyle { fontSize = 21, alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(0.95f, 0.96f, 0.97f).gamma } };
+                _hint = new GUIStyle { fontSize = 18, alignment = TextAnchor.MiddleRight, normal = { textColor = new Color(0.78f, 0.8f, 0.83f, 1f).gamma } };
+                var theme = Resources.Load<LR2.UI.UITheme>("LR2/UITheme");
+                var font = theme != null && theme.bodyFont != null ? theme.bodyFont.sourceFontFile : null;
+                if (font != null) { _text.font = font; _hint.font = font; }
             }
-            float w = Screen.width, h = Screen.height;
-            var bar = new Rect(w * 0.18f, h - 46f, w * 0.64f, 10f);
+            float s = Screen.height / 1080f; // the same letter size on every screen
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1f));
+            float w = Screen.width / s, h = 1080f;
+            var bar = new Rect((w - 1240f) * 0.5f, h - 50f, 1240f, 10f);
             float u = _rep.ClipDuration > 0f ? Mathf.Clamp01(_rep.ClipElapsed / _rep.ClipDuration) : 0f;
             var old = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, 0.65f);
-            GUI.DrawTexture(new Rect(bar.x - 8f, bar.y - 30f, bar.width + 16f, 50f), _white);
+            GUI.color = new Color(0.02f, 0.026f, 0.034f, 0.86f);
+            GUI.DrawTexture(new Rect(bar.x - 8f, bar.y - 38f, bar.width + 16f, 58f), _white);
             GUI.color = new Color(1f, 1f, 1f, 0.22f);
             GUI.DrawTexture(bar, _white);
             GUI.color = new Color(1f, 0.65f, 0.16f, 0.95f);
@@ -95,9 +100,9 @@ namespace LR2.Game
             }
             float t = _rep.ClipElapsed, d = _rep.ClipDuration;
             string state = _paused ? "PAUSED" : $"{Speeds[_speedIdx]:0.##}x";
-            GUI.Label(new Rect(bar.x, bar.y - 28f, 300f, 24f), $"REPLAY  {Fmt(t)} / {Fmt(d)}   {state}", _text);
-            GUI.Label(new Rect(bar.x + bar.width - 620f, bar.y - 28f, 620f, 24f),
-                "K pause · J/L ±10 s · , . speed · Home restart · hold Alt + click bar to seek · mouse/arrows follow · V view · F free", _hint);
+            GUI.Label(new Rect(bar.x, bar.y - 34f, 255f, 30f), $"REPLAY  {Fmt(t)} / {Fmt(d)}   {state}", _text);
+            GUI.Label(new Rect(bar.x + bar.width - 980f, bar.y - 34f, 980f, 30f),
+                "K PAUSE  ·  J / L 10 S BACK / ON  ·  , / . SPEED  ·  HOME RESTART  ·  ALT + CLICK SEEK  ·  ARROWS FOLLOW  ·  V VIEW  ·  F FREE", _hint);
         }
 
         private static string Fmt(float s) => $"{Mathf.FloorToInt(s / 60f)}:{s % 60f:00}";

@@ -21,6 +21,7 @@ namespace LR2.UI
         /// <summary>True while the wheel is open and until the left mouse button that closed it is let go.</summary>
         public static bool HoldFire { get; private set; }
 
+        private const string WheelHint = "POINT AND LET GO  ·  ESC CANCELS";
         private const float Radius = 190f, Inner = 62f, PickDistance = 26f, CursorLimit = 140f;
         private static Sprite _disc;
 
@@ -49,7 +50,7 @@ namespace LR2.UI
             float a = pick * 360f / SquadOrders.Wheel.Length * Mathf.Deg2Rad;
             _cursor = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 100f;
             _pick = pick;
-            _hint.text = "point, then let go\nEsc: cancel";
+            _hint.text = WheelHint;
             Paint();
             _group.alpha = 1f;
         }
@@ -169,7 +170,7 @@ namespace LR2.UI
             _labels = new TextMeshProUGUI[n];
             for (int i = 0; i < n; i++)
             {
-                var w = Circle(rt, "Wedge" + i, Radius * 2f, new Color(0.05f, 0.07f, 0.09f, 0.78f));
+                var w = Circle(rt, "Wedge" + i, Radius * 2f, new Color(0.03f, 0.035f, 0.045f, 0.92f));
                 w.type = Image.Type.Filled;
                 w.fillMethod = Image.FillMethod.Radial360;
                 w.fillOrigin = (int)Image.Origin360.Top;
@@ -183,12 +184,16 @@ namespace LR2.UI
             for (int i = 0; i < n; i++)
             {
                 float a = i * step * Mathf.Deg2Rad, r = (Radius + Inner) * 0.5f + 4f;
-                _labels[i] = Text(rt, "Label" + i, 19f, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r, new Vector2(118f, 52f), FontStyles.Bold);
+                _labels[i] = Text(rt, "Label" + i, 21f, new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r, new Vector2(118f, 52f), FontStyles.Bold);
+                _labels[i].lineSpacing = -28f;
                 _labels[i].text = SquadOrders.Label(SquadOrders.Wheel[i]).Replace(" ", "\n");
             }
-            _centre = Text(rt, "Centre", 15f, new Vector2(0f, 8f), new Vector2(Inner * 1.8f, 40f), FontStyles.Bold);
-            _hint = Text(rt, "Hint", 11f, new Vector2(0f, -18f), new Vector2(Inner * 1.9f, 30f), FontStyles.Normal);
-            _hint.color = new Color(0.75f, 0.8f, 0.86f, 0.85f);
+            _centre = Text(rt, "Centre", 19f, Vector2.zero, new Vector2(Inner * 1.8f, 56f), FontStyles.Bold);
+            _centre.lineSpacing = -28f;
+            _hint = Text(rt, "Hint", 20f, new Vector2(0f, -Radius - 26f), new Vector2(480f, 30f), FontStyles.Normal);
+            if (_theme != null && _theme.bodyFont != null) _hint.font = _theme.bodyFont;
+            _hint.color = Color.white;
+            LR2UIPolish.OnScene(_hint);
 
             var p = Circle(rt, "Pointer", 10f, Color.white);
             _pointer = p.rectTransform;
@@ -263,7 +268,7 @@ namespace LR2.UI
             _cursor = Vector2.zero;
             _pick = -1;
             bool team = MatchManager.Instance != null && MatchManager.Instance.IsTeamMode;
-            _hint.text = team ? "point, then let go\nEsc: cancel" : "no team in this mode";
+            _hint.text = team ? WheelHint : "NO TEAM IN THIS MODE";
             Paint();
         }
 
@@ -285,7 +290,7 @@ namespace LR2.UI
             for (int i = 0; i < _wedges.Length; i++)
             {
                 bool on = i == _pick;
-                _wedges[i].color = on ? new Color(accent.r, accent.g, accent.b, 0.92f) : new Color(0.05f, 0.07f, 0.09f, 0.78f);
+                _wedges[i].color = on ? new Color(accent.r, accent.g, accent.b, 0.92f) : new Color(0.03f, 0.035f, 0.045f, 0.90f);
                 _labels[i].color = on ? new Color(0.06f, 0.06f, 0.06f, 1f) : Color.white;
             }
             _centre.text = _pick >= 0 ? SquadOrders.Label(SquadOrders.Wheel[_pick]) : "ORDERS";

@@ -293,7 +293,7 @@ namespace LR2.UI
             {
                 if (System.Array.IndexOf(names, t.name) >= 0) t.gameObject.SetActive(false);
                 else if (t.name == "PlayRight" && t.TryGetComponent<TMP_Text>(out var h)) h.text = "MATCH OPTIONS";
-                else if (t.name == "MatchHint" && t.TryGetComponent<TMP_Text>(out var m)) m.text = "Match mode, map, bot tiers, score & time limits live in SKIRMISH.";
+                else if (t.name == "MatchHint" && t.TryGetComponent<TMP_Text>(out var m)) m.text = "Mode, map, bots, score and time limit are set in SKIRMISH.";
             }
         }
 
@@ -302,8 +302,8 @@ namespace LR2.UI
             if (!LR2Edition.Research) return;
             if (llmKeyStatus == null) return;
             llmKeyStatus.text = LR2.AI.LLM.GroqClient.HasKey
-                ? "GROQ API: KEY READY (" + LR2.AI.LLM.GroqClient.KeySource + ")"
-                : "GROQ API: NO KEY (save groq_api_key.txt in AppData/LocalLow/DefaultCompany/Lead Rush II)";
+                ? "GROQ KEY FOUND: THE LLM BOTS CAN PLAY."
+                : "NO GROQ KEY. Save groq_api_key.txt in AppData/LocalLow/DefaultCompany/Lead Rush II.";
         }
 
         private static readonly string[] ChatToneLabels = { "LOBBY", "CLEAN", "OFF" };
@@ -341,6 +341,7 @@ namespace LR2.UI
         private void Awake()
         {
             AddChatRow();
+            Polish();
             Hook(sensitivity, v => LR2Settings.MouseSensitivity = v);
             Hook(adsSensitivity, v => LR2Settings.AdsSensitivityMultiplier = v);
             Hook(fieldOfView, v => LR2Settings.FieldOfView = v);
@@ -451,10 +452,112 @@ namespace LR2.UI
                 if (tabPanels[i] != null) tabPanels[i].SetActive(i == _activeTab);
                 if (tabButtons != null && i < tabButtons.Length && tabButtons[i] != null)
                 {
-                    var img = tabButtons[i].targetGraphic as Graphic;
-                    if (img != null) img.color = (i == _activeTab) ? new Color(1f, 0.71f, 0.28f, 0.92f) : new Color(0.11f, 0.13f, 0.16f, 0.88f);
+                    LR2UIPolish.Tab(tabButtons[i], i == _activeTab);
                 }
             }
+            // AUDIO has one column: its card stands in the middle and the empty right card is hidden
+            bool single = _activeTab == AudioTab;
+            LR2UIPolish.Place(_leftCard, single ? 0f : -420f, CardY);
+            LR2UIPolish.Place(_rightCard, 420f, CardY);
+            if (_rightCard != null) _rightCard.gameObject.SetActive(!single);
+        }
+
+        // ------------------------------------------------------------------ look
+        private const int AudioTab = 5;
+        private const float CardY = -490f, TabShift = -14f;
+        private Transform _leftCard, _rightCard;
+
+        /// <summary>The panel as it leaves the prefab, brought to the look of the rest of the menus (LR2UIPolish): only places, sizes and colours.</summary>
+        private void Polish()
+        {
+            var t = transform;
+            _leftCard = t.Find("LeftColCard");
+            _rightCard = t.Find("RightColCard");
+            foreach (var card in new[] { _leftCard, _rightCard })
+            {
+                if (card == null) continue;
+                var rt = (RectTransform)card;
+                rt.sizeDelta = new Vector2(720f, 626f);
+                if (card.TryGetComponent<Image>(out var bg)) bg.color = LR2UIPolish.Card;
+            }
+            if (tabButtons != null)
+                foreach (var b in tabButtons)
+                {
+                    LR2UIPolish.Button(b, false, 20f);
+                    if (b != null) b.gameObject.AddComponent<LR2FocusMark>();
+                }
+            if (tabPanels != null)
+                for (int i = 0; i < tabPanels.Length; i++)
+                {
+                    if (tabPanels[i] == null) continue;
+                    var root = (RectTransform)tabPanels[i].transform;
+                    LR2UIPolish.Rows(root, 664f, i == 4 ? 39f : 46f);
+                    root.anchoredPosition = new Vector2(i == AudioTab ? 420f : 0f, TabShift);
+                }
+            LR2UIPolish.Button(resetDefaultsButton, false, 24f);
+            LR2UIPolish.Place(resetDefaultsButton, -165f, -338f);
+            var back = t.Find("Button_Back");
+            if (back != null && back.TryGetComponent<Button>(out var bb))
+            {
+                LR2UIPolish.Button(bb, false, 24f);
+                LR2UIPolish.Place(bb, 165f, -338f);
+            }
+            if (resetBindingsButton != null)
+            {
+                LR2UIPolish.Button(resetBindingsButton, false, 18f);
+                LR2UIPolish.Place(resetBindingsButton, 551f, -164f); // under the right column, below its last key
+                ((RectTransform)resetBindingsButton.transform).sizeDelta = new Vector2(402f, 40f);
+            }
+            if (rebindStatusText != null)
+            {
+                rebindStatusText.fontSize = 18f;
+                rebindStatusText.rectTransform.anchoredPosition = new Vector2(-420f, -752f);
+                rebindStatusText.rectTransform.sizeDelta = new Vector2(664f, 28f);
+                rebindStatusText.text = "CLICK A KEY TO CHANGE IT. ESC CANCELS.";
+            }
+            foreach (var note in new[] { smoothnessNote, hdrNote, upscalerStatusNote })
+                if (note != null) { note.fontSize = 18f; note.color = new Color(1f, 1f, 1f, 0.74f); }
+            if (upscalerStatusNote != null) { upscalerStatusNote.enableAutoSizing = true; upscalerStatusNote.fontSizeMin = 16f; upscalerStatusNote.fontSizeMax = 18f; }
+            if (tabPanels != null && tabPanels.Length > 0 && tabPanels[0] != null)
+            {
+                var hint = tabPanels[0].transform.Find("MatchHint");
+                if (hint != null && hint.TryGetComponent<TMP_Text>(out var ht)) ht.color = new Color(1f, 1f, 1f, 0.74f);
+            }
+        }
+
+        /// <summary>The key list on the CONTROLS tab, from the keys that are really bound (the text in the prefab named old keys).</summary>
+        private void RefreshControlsList()
+        {
+            var hint = tabPanels != null && tabPanels.Length > 3 && tabPanels[3] != null ? tabPanels[3].transform.Find("CtrlHint") : null;
+            if (hint == null || !hint.TryGetComponent<TMP_Text>(out var text)) return;
+            string K(string action)
+            {
+                string k = LR2Bindings.GetDisplayString(action, 0);
+                return string.IsNullOrEmpty(k) ? "-" : k.ToUpperInvariant();
+            }
+            var sb = new System.Text.StringBuilder(1200);
+            void Line(string what, string keys) => sb.Append("<color=#FFFFFFB0>").Append(what).Append("</color><pos=52%>").Append(keys).Append('\n');
+            Line("Move", K("Move") + ", A, S, D");
+            Line("Sprint", K("Sprint"));
+            Line("Jump, climb", K("Jump"));
+            Line("Crouch, hold crouch", K("Crouch") + ", " + K("CrouchHold"));
+            Line("Slide", K("CrouchHold") + " twice");
+            Line("Prone", K("Prone"));
+            Line("Lean left, right", K("LeanLeft") + ", " + K("LeanRight"));
+            Line("Fire, aim", K("Fire") + ", " + K("Aim"));
+            Line("Reload, fire mode", K("Reload") + ", " + K("FireMode"));
+            Line("Grenade", K("Grenade"));
+            Line("Switch sight, laser", K("CycleScope") + ", " + K("Laser"));
+            Line("Look at the weapon", K("Inspect"));
+            Line("Weapons, knife, torch", K("Slot1") + ", " + K("Slot2") + ", " + K("Slot3") + ", " + K("Slot4"));
+            Line("Ammo box", K("Interact"));
+            Line("Squad orders, chat", K("OrderWheel") + ", T");
+            Line("Full map, scoreboard", K("Map") + ", TAB");
+            text.text = sb.ToString();
+            text.fontSize = 20f;
+            text.lineSpacing = 24f;
+            text.color = new Color(1f, 1f, 1f, 0.94f);
+            text.rectTransform.sizeDelta = new Vector2(664f, 560f);
         }
 
         private void StartRebind(KeybindSlot slot)
@@ -474,7 +577,7 @@ namespace LR2.UI
                 {
                     _activeRebind = null;
                     RefreshKeybindLabels();
-                    if (rebindStatusText != null) rebindStatusText.text = "REBIND CANCELLED · CLICK ANY ACTION TO REBIND";
+                    if (rebindStatusText != null) rebindStatusText.text = "NOT CHANGED. CLICK A KEY TO CHANGE IT.";
                 });
         }
 
@@ -498,6 +601,7 @@ namespace LR2.UI
                     slot.label.text = string.IsNullOrEmpty(key) ? "-" : key.ToUpperInvariant();
                 }
             }
+            RefreshControlsList();
         }
 
         private void HookStep(Button prev, Button next, System.Func<int> getIndex, System.Func<int> getCount, System.Action<int> applyIndex)

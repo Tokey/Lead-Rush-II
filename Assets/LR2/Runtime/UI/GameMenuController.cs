@@ -67,6 +67,8 @@ namespace LR2.UI
         private int _baseRestartSiblingIndex = -1;
         private int _baseMenuSiblingIndex = -1;
         private LR2UIFocus _focus;
+        /// <summary>Scripted pictures (LR2UiTour): shows the scoreboard as holding Tab does.</summary>
+        internal bool PictureScoreboard;
         private Selectable _settingsFirst;
         private const float ConfirmAfterSeconds = 5f; // B224: a match this young is not worth a question
 
@@ -76,6 +78,7 @@ namespace LR2.UI
             Show(settingsPanel, false);
             Show(scoreboardPanel, false);
             Show(endPanel, false);
+            Polish();
             if (endScoreboard != null)
             {
                 _baseScoreboardPos = endScoreboard.rectTransform.anchoredPosition;
@@ -113,6 +116,42 @@ namespace LR2.UI
             if (sp != null && sp.tabButtons != null && sp.tabButtons.Length > 0) _settingsFirst = sp.tabButtons[0];
             Bind(endRestartButton, TriggerEndPrimaryAction);
             Bind(endMenuButton, TriggerEndSecondaryAction);
+        }
+
+        /// <summary>True while the score list is on the screen (the HUD keeps its medal banner off it).</summary>
+        public static bool ScoreboardShown { get; private set; }
+        /// <summary>The end screen stands: the last hit marker and the medal of the fight go.</summary>
+        public static bool EndShown { get; private set; }
+
+        private LR2ScoreTable _tabTable, _endTable;
+        private TMP_Text _pauseHint;
+
+        /// <summary>The panels as they leave the prefab, in the look of the lobby and the settings: only places, sizes and colours.</summary>
+        private void Polish()
+        {
+            foreach (var b in new[] { resumeButton, settingsButton, restartButton, menuButton, quitButton, endRestartButton, endMenuButton })
+            {
+                LR2UIPolish.Button(b, b == resumeButton || b == endRestartButton, 26f);
+                if (b != null) b.gameObject.AddComponent<LR2FocusMark>();
+            }
+            if (pausePanel != null && pausePanel.transform.Find("ControlsHint") is Transform hint && hint.TryGetComponent<TMP_Text>(out _pauseHint))
+            {
+                _pauseHint.fontSize = 20f;
+                _pauseHint.color = new Color(1f, 1f, 1f, 0.92f);
+            }
+            // titles and lines that stand on the shaded picture of the match
+            foreach (var g in new[] { pausePanel, scoreboardPanel, endPanel })
+                if (g != null) foreach (var t in g.GetComponentsInChildren<TMP_Text>(true)) if (t.GetComponentInParent<Selectable>(true) == null) LR2UIPolish.OnScene(t);
+            if (scoreboardTitle != null) scoreboardTitle.rectTransform.anchoredPosition += new Vector2(0f, 24f);
+            // the end screen had 400 units for the list: twelve names came out at 15 points. Title and line go up, the list gets 500; the
+            // title stays under the black bar of a killcam that still runs.
+            if (endTitle != null) { endTitle.rectTransform.anchoredPosition = new Vector2(0f, 354f); endTitle.fontSize = 100f; }
+            if (endSubtitle != null) endSubtitle.rectTransform.anchoredPosition = new Vector2(0f, 286f);
+            if (endScoreboard != null)
+            {
+                endScoreboard.rectTransform.anchoredPosition = new Vector2(0f, 5f);
+                endScoreboard.rectTransform.sizeDelta = new Vector2(900f, 502f);
+            }
         }
 
         private enum Leave { Restart, Menu, Quit }
@@ -267,8 +306,10 @@ namespace LR2.UI
 
             bool blindTuring = TuringTestRunner.IsBlindActive;
             bool sideBySide = ReplayStudio.Mode == ReplayStudioMode.SideBySide;
-            bool tab = kb != null && kb.tabKey.isPressed && !IsPaused && !ended && !blindTuring && !sideBySide;
+            bool tab = (PictureScoreboard || (kb != null && kb.tabKey.isPressed)) && !IsPaused && !ended && !blindTuring && !sideBySide;
             Show(scoreboardPanel, tab);
+            ScoreboardShown = tab;
+            EndShown = ended && endPanel != null && endPanel.alpha > 0.01f;
             if (tab) FillScoreboard(scoreboardBody);
 
             if (ended)
@@ -338,7 +379,15 @@ namespace LR2.UI
             }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (_pauseHint != null)
+                _pauseHint.text = $"SCORES  <color=#FFB547>TAB</color>      MAP  <color=#FFB547>{KeyName("Map")}</color>      ORDERS  <color=#FFB547>{KeyName("OrderWheel")}</color>      CHAT  <color=#FFB547>T</color>      EVERY KEY IS IN THE SETTINGS";
             Show(pausePanel, true);
+        }
+
+        private static string KeyName(string action)
+        {
+            string k = LR2Bindings.GetDisplayString(action, 0);
+            return string.IsNullOrEmpty(k) ? "-" : k.ToUpperInvariant();
         }
 
         public void Resume()
@@ -448,10 +497,6 @@ namespace LR2.UI
                     endSubtitle.text = mvp;
                 }
             }
-            FillScoreboard(endScoreboard);
-            string llm = LR2.AI.LLM.LLMCommander.EndLine();
-            if (llm.Length > 0 && endScoreboard != null) endScoreboard.text += "<color=#9AA0A6><size=64%>" + llm + "</size></color>";
-
             if (ExperimentSessionRunner.IsSessionActive) BuildOrUpdateExperimentEndBar();
             else
             {
@@ -463,14 +508,14 @@ namespace LR2.UI
                     {
                         var lbl = endRestartButton.GetComponentInChildren<TMP_Text>(true);
                         if (lbl != null) lbl.text = "RETRY";
-                        var bg = endRestartButton.GetComponent<Image>();
-                        if (bg != null) bg.color = new Color(0.28f, 0.21f, 0.08f, 0.96f);
                         endRestartButton.transform.SetAsLastSibling();
                         var es = UnityEngine.EventSystems.EventSystem.current;
                         if (es != null) es.SetSelectedGameObject(endRestartButton.gameObject);
                     }
                 }
             }
+            FillScoreboard(endScoreboard); // last: the table takes the size the lines above gave its box
+            _endTable?.Note(LR2.AI.LLM.LLMCommander.EndLine());
         }
 
         private void RestoreStandardEndLayout()
@@ -540,8 +585,8 @@ namespace LR2.UI
 
             if (endScoreboard != null)
             {
-                endScoreboard.rectTransform.anchoredPosition = new Vector2(0f, 44f);
-                endScoreboard.rectTransform.sizeDelta = new Vector2(960f, 300f);
+                endScoreboard.rectTransform.anchoredPosition = new Vector2(0f, 70f);
+                endScoreboard.rectTransform.sizeDelta = new Vector2(960f, 372f);
                 endScoreboard.fontSize = 26f;
                 endScoreboard.overflowMode = TextOverflowModes.Truncate;
             }
@@ -573,7 +618,7 @@ namespace LR2.UI
                 _expBarGo = new GameObject("ExperimentEndBar", typeof(RectTransform), typeof(Image));
                 _expBarGo.transform.SetParent(endPanel.transform, false);
                 var bgImg = _expBarGo.GetComponent<Image>();
-                bgImg.color = new Color(0.04f, 0.05f, 0.065f, 0.92f);
+                bgImg.color = new Color(0.028f, 0.034f, 0.042f, 0.95f);
                 bgImg.raycastTarget = false; // never block clicks on action buttons below or sibling controls
 
                 var stGo = new GameObject("Status", typeof(RectTransform));
@@ -590,7 +635,7 @@ namespace LR2.UI
                 hGo.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.14f);
                 var htGo = new GameObject("Text", typeof(RectTransform)); htGo.transform.SetParent(hGo.transform, false);
                 var ht = htGo.AddComponent<TextMeshProUGUI>(); if (theme != null && theme.headingFont != null) ht.font = theme.headingFont;
-                ht.text = "PAUSE AUTO"; ht.fontSize = 15f; ht.color = Color.white; ht.alignment = TextAlignmentOptions.Center;
+                ht.text = "PAUSE AUTO"; ht.fontSize = 18f; ht.color = Color.white; ht.alignment = TextAlignmentOptions.Center;
                 ht.raycastTarget = false;
                 ht.rectTransform.anchorMin = Vector2.zero; ht.rectTransform.anchorMax = Vector2.one; ht.rectTransform.offsetMin = ht.rectTransform.offsetMax = Vector2.zero;
                 _holdAutoBtn = hGo.GetComponent<Button>();
@@ -608,28 +653,28 @@ namespace LR2.UI
                 var rl = _ratePromptGo.AddComponent<TextMeshProUGUI>();
                 if (theme != null && theme.bodyFont != null) rl.font = theme.bodyFont;
                 rl.text = "DID BOTS FEEL HUMAN?";
-                rl.fontSize = 15f;
-                rl.color = new Color(1f, 1f, 1f, 0.85f);
+                rl.fontSize = 20f;
+                rl.color = new Color(1f, 1f, 1f, 0.95f);
                 rl.alignment = TextAlignmentOptions.MidlineLeft;
                 rl.raycastTarget = false;
                 rl.rectTransform.anchorMin = new Vector2(0.025f, 0.08f);
-                rl.rectTransform.anchorMax = new Vector2(0.255f, 0.48f);
+                rl.rectTransform.anchorMax = new Vector2(0.20f, 0.48f);
                 rl.rectTransform.offsetMin = rl.rectTransform.offsetMax = Vector2.zero;
 
                 _rateMinLabelGo = new GameObject("RateMin", typeof(RectTransform));
                 _rateMinLabelGo.transform.SetParent(_expBarGo.transform, false);
                 var minT = _rateMinLabelGo.AddComponent<TextMeshProUGUI>();
-                if (theme != null && theme.headingFont != null) minT.font = theme.headingFont;
-                minT.text = "0% ROBOT"; minT.fontSize = 13f; minT.color = new Color(0.96f, 0.45f, 0.38f);
+                if (theme != null && theme.bodyFont != null) minT.font = theme.bodyFont;
+                minT.text = "0% ROBOT"; minT.fontSize = 19f; minT.color = new Color(0.96f, 0.45f, 0.38f);
                 minT.alignment = TextAlignmentOptions.MidlineRight; minT.raycastTarget = false;
-                minT.rectTransform.anchorMin = new Vector2(0.26f, 0.08f); minT.rectTransform.anchorMax = new Vector2(0.355f, 0.48f);
+                minT.rectTransform.anchorMin = new Vector2(0.205f, 0.08f); minT.rectTransform.anchorMax = new Vector2(0.295f, 0.48f);
                 minT.rectTransform.offsetMin = minT.rectTransform.offsetMax = Vector2.zero;
 
                 var sliderGo = new GameObject("RateSlider", typeof(RectTransform), typeof(Slider));
                 sliderGo.transform.SetParent(_expBarGo.transform, false);
                 var slRt = (RectTransform)sliderGo.transform;
-                slRt.anchorMin = new Vector2(0.365f, 0.11f);
-                slRt.anchorMax = new Vector2(0.735f, 0.45f);
+                slRt.anchorMin = new Vector2(0.305f, 0.11f);
+                slRt.anchorMax = new Vector2(0.67f, 0.45f);
                 slRt.offsetMin = slRt.offsetMax = Vector2.zero;
 
                 var bgGo = new GameObject("Background", typeof(RectTransform), typeof(Image));
@@ -682,10 +727,10 @@ namespace LR2.UI
                 _rateMaxLabelGo = new GameObject("RateMax", typeof(RectTransform));
                 _rateMaxLabelGo.transform.SetParent(_expBarGo.transform, false);
                 var maxT = _rateMaxLabelGo.AddComponent<TextMeshProUGUI>();
-                if (theme != null && theme.headingFont != null) maxT.font = theme.headingFont;
-                maxT.text = "100% HUMAN"; maxT.fontSize = 13f; maxT.color = new Color(0.42f, 0.82f, 1f);
+                if (theme != null && theme.bodyFont != null) maxT.font = theme.bodyFont;
+                maxT.text = "100% HUMAN"; maxT.fontSize = 19f; maxT.color = new Color(0.42f, 0.82f, 1f);
                 maxT.alignment = TextAlignmentOptions.MidlineLeft; maxT.raycastTarget = false;
-                maxT.rectTransform.anchorMin = new Vector2(0.745f, 0.08f); maxT.rectTransform.anchorMax = new Vector2(0.845f, 0.48f);
+                maxT.rectTransform.anchorMin = new Vector2(0.68f, 0.08f); maxT.rectTransform.anchorMax = new Vector2(0.785f, 0.48f);
                 maxT.rectTransform.offsetMin = maxT.rectTransform.offsetMax = Vector2.zero;
 
                 var valGo = new GameObject("RateValue", typeof(RectTransform));
@@ -693,11 +738,11 @@ namespace LR2.UI
                 _rateValueText = valGo.AddComponent<TextMeshProUGUI>();
                 if (theme != null && theme.headingFont != null) _rateValueText.font = theme.headingFont;
                 _rateValueText.text = "50% · DRAG";
-                _rateValueText.fontSize = 15f;
+                _rateValueText.fontSize = 19f;
                 _rateValueText.color = accent;
                 _rateValueText.alignment = TextAlignmentOptions.MidlineRight;
                 _rateValueText.raycastTarget = false;
-                _rateValueText.rectTransform.anchorMin = new Vector2(0.85f, 0.08f);
+                _rateValueText.rectTransform.anchorMin = new Vector2(0.785f, 0.08f);
                 _rateValueText.rectTransform.anchorMax = new Vector2(0.98f, 0.48f);
                 _rateValueText.rectTransform.offsetMin = _rateValueText.rectTransform.offsetMax = Vector2.zero;
 
@@ -767,54 +812,29 @@ namespace LR2.UI
                 _expStatusText.text = $"EXPERIMENT MATCH {cur} / {tot}  ·  {(ExperimentSessionRunner.ActiveConfig != null && ExperimentSessionRunner.ActiveConfig.blindCondition ? "BLIND CONDITION" : spec?.label)}  ·  CSV SAVED  ·  [ENTER] NEXT";
         }
 
+        private string _titleOf;
+
         private void FillScoreboard(TMP_Text target)
         {
             if (target == null) return;
             var mm = MatchManager.Instance;
-            bool aimLab = mm != null && mm.IsAimLabMode;
-            var list = new List<Combatant>();
-            if (mm != null) list.AddRange(mm.Participants);
-            else foreach (var c in Combatant.All) if (c != null && c.Team != TeamId.Hostile) list.Add(c);
-            list.RemoveAll(c => c == null);
-            if (aimLab)
+            bool end = target == endScoreboard;
+            var table = end ? _endTable : _tabTable;
+            if (table == null)
             {
-                list.Sort((a, b) =>
-                {
-                    int k = b.stats.kills.CompareTo(a.stats.kills);
-                    if (k != 0) return k;
-                    int acc = b.stats.Accuracy.CompareTo(a.stats.Accuracy);
-                    return acc != 0 ? acc : b.stats.score.CompareTo(a.stats.score);
-                });
+                table = LR2ScoreTable.In(target);
+                if (end) _endTable = table; else _tabTable = table;
             }
-            else
+            table.Refresh(mm, end);
+            if (end) return;
+            if (scoreboardTitle != null && mm != null && mm.Settings != null)
             {
-                list.Sort((a, b) => b.stats.score != a.stats.score ? b.stats.score.CompareTo(a.stats.score) : b.stats.kills.CompareTo(a.stats.kills));
-            }
-
-            var local = Combatant.FindLocalPlayer();
-            var sb = new StringBuilder();
-            if (aimLab)
-            {
-                sb.Append("<color=#9AA0A6><size=76%>PLAYER<pos=34%>DRONES<pos=48%>ACC (H/S)<pos=70%>STREAK<pos=83%>DRONES/M</size></color>\n");
-                foreach (var c in list)
+                if (!ReferenceEquals(_titleOf, mm.Settings.displayName))
                 {
-                    Color col = c == local ? new Color(1f, 0.75f, 0.3f) : TeamUtil.ColorFor(local, c);
-                    sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{c.DisplayName}</color>")
-                      .Append($"<pos=34%>{c.stats.kills}<pos=48%>{c.stats.Accuracy * 100f:0.0}% ({c.stats.shotsHit}/{c.stats.shotsFired})<pos=70%>{c.stats.bestStreak}<pos=83%>{mm.GetAimLabDronesPerMinute(c):0.1}\n");
+                    _titleOf = mm.Settings.displayName;
+                    scoreboardTitle.text = _titleOf.ToUpperInvariant();
                 }
             }
-            else
-            {
-                sb.Append("<color=#9AA0A6><size=80%>PLAYER<pos=55%>K<pos=65%>D<pos=75%>A<pos=87%>SCORE</size></color>\n");
-                foreach (var c in list)
-                {
-                    Color col = c == local ? new Color(1f, 0.75f, 0.3f) : TeamUtil.ColorFor(local, c);
-                    sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{c.DisplayName}</color>")
-                      .Append($"<pos=55%>{c.stats.kills}<pos=65%>{c.stats.deaths}<pos=75%>{c.stats.assists}<pos=87%>{c.stats.score}\n");
-                }
-            }
-            target.text = sb.ToString();
-            if (scoreboardTitle != null && mm != null && mm.Settings != null) scoreboardTitle.text = mm.Settings.displayName.ToUpperInvariant();
         }
     }
 }

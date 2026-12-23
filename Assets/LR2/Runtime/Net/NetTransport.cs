@@ -64,13 +64,18 @@ namespace LR2.Net
             };
         }
 
+        // the picture tour (LR2UiTour) stays on this PC: no question from the firewall and no answer to other PCs
+        private bool Bind(int port) => LR2.World.LR2UiTour.Active
+            ? _net.Start(System.Net.IPAddress.Loopback, System.Net.IPAddress.IPv6Loopback, port)
+            : _net.Start(port);
+
         public bool StartHost(int port, int maxPeers)
         {
             Stop();
             _host = true;
             _maxPeers = maxPeers;
             _net = Make();
-            return _net.Start(port);
+            return Bind(port);
         }
 
         public bool StartClient()
@@ -78,7 +83,7 @@ namespace LR2.Net
             Stop();
             _host = false;
             _net = Make();
-            return _net.Start();
+            return Bind(0);
         }
 
         public void Connect(string address, int port, byte[] hello, int helloLength)

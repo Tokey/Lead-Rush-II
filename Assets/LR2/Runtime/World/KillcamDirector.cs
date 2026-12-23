@@ -1948,7 +1948,7 @@ namespace LR2.World
                 rt.anchorMin = new Vector2(0f, yMin);
                 rt.anchorMax = new Vector2(1f, yMax);
                 rt.offsetMin = rt.offsetMax = Vector2.zero;
-                b.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.85f);
+                b.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.95f);
             }
             Bar(0f, 0.09f);
             Bar(0.91f, 1f);
@@ -1973,9 +1973,9 @@ namespace LR2.World
                 t.raycastTarget = false;
                 return t;
             }
-            _title = Label("Title", 0.955f, 36f, new Color(0.95f, 0.30f, 0.24f, 0.96f), titleFont, 5f);
+            _title = Label("Title", 0.955f, 36f, new Color(1f, 0.44f, 0.38f, 1f), titleFont, 5f);
             _title.text = "KILLCAM";
-            _info = Label("Info", 0.045f, 21f, new Color(0.94f, 0.95f, 0.96f, 0.92f), infoFont, 1.5f);
+            _info = Label("Info", 0.045f, 22f, new Color(0.94f, 0.95f, 0.96f, 0.92f), infoFont, 1.5f);
 
             // Adaptive Spectrum indicator pill (only shown when killed by an Adaptive bot)
             _adaptiveRoot = new GameObject("AdaptivePill", typeof(RectTransform), typeof(Image));
@@ -1985,7 +1985,7 @@ namespace LR2.World
             aRt.anchorMax = new Vector2(0.5f, 0.095f);
             aRt.pivot = new Vector2(0.5f, 0f);
             aRt.anchoredPosition = Vector2.zero;
-            aRt.sizeDelta = new Vector2(780f, 36f);
+            aRt.sizeDelta = new Vector2(900f, 42f);
             _adaptiveRoot.GetComponent<Image>().color = new Color(0.03f, 0.045f, 0.065f, 0.88f);
 
             var trackGo = new GameObject("Track", typeof(RectTransform), typeof(Image));
@@ -2018,7 +2018,7 @@ namespace LR2.World
             lRt.offsetMin = lRt.offsetMax = Vector2.zero;
             _adaptiveLabel = aLblGo.GetComponent<TextMeshProUGUI>();
             if (infoFont != null) _adaptiveLabel.font = infoFont;
-            _adaptiveLabel.fontSize = 14f;
+            _adaptiveLabel.fontSize = 18f;
             _adaptiveLabel.alignment = TextAlignmentOptions.Center;
             _adaptiveLabel.color = new Color(0.94f, 0.96f, 0.98f, 0.96f);
             _adaptiveLabel.raycastTarget = false;

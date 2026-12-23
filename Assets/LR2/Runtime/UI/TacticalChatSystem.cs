@@ -104,12 +104,26 @@ namespace LR2.UI
             if (_inputText != null) _inputText.text = "> " + _draft + "_";
         }
 
+        /// <summary>Scripted pictures (LR2UiTour): the input line as it looks while typing; null puts it away.</summary>
+        internal void ShowTypingForPicture(string draft)
+        {
+            _typing = draft != null;
+            _draft = draft ?? "";
+            _lastActivityAt = Time.unscaledTime;
+            if (_inputText != null) _inputText.text = draft != null ? $"> {draft}_" : "";
+        }
+
+        /// <summary>Scripted pictures (LR2UiTour): one line in the box, as a player or a commander would have written it.</summary>
+        internal void PostForPicture(string sender, Color color, string body) => Post(sender, color, body);
+
         private void BuildUI(RectTransform rt)
         {
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.30f);
             rt.pivot = new Vector2(0f, 0f);
             rt.anchoredPosition = new Vector2(28f, 0f);
-            rt.sizeDelta = new Vector2(470f, 165f);
+            rt.sizeDelta = new Vector2(BoxWidth, 60f);
+            var theme = Resources.Load<UITheme>("LR2/UITheme");
+            var font = theme != null ? theme.bodyFont : null;
 
             _group = rt.gameObject.AddComponent<CanvasGroup>();
             _group.alpha = 0f;
@@ -117,7 +131,7 @@ namespace LR2.UI
             _group.blocksRaycasts = false;
 
             var bg = rt.gameObject.AddComponent<Image>();
-            bg.color = new Color(0.025f, 0.032f, 0.044f, 0.62f);
+            bg.color = new Color(0.012f, 0.016f, 0.022f, 0.86f);
 
             for (int i = 0; i < MaxVisibleLines; i++)
             {
@@ -127,12 +141,14 @@ namespace LR2.UI
                 lrt.anchorMin = lrt.anchorMax = new Vector2(0f, 1f);
                 lrt.pivot = new Vector2(0f, 1f);
                 lrt.anchoredPosition = new Vector2(10f, -8f - i * 24f);
-                lrt.sizeDelta = new Vector2(450f, 23f);
+                lrt.sizeDelta = new Vector2(BoxWidth - 24f, 24f);
                 var txt = lGo.AddComponent<TextMeshProUGUI>();
-                txt.fontSize = 14.5f;
-                txt.alignment = TextAlignmentOptions.MidlineLeft;
-                txt.textWrappingMode = TextWrappingModes.NoWrap;
-                txt.overflowMode = TextOverflowModes.Ellipsis;
+                if (font != null) txt.font = font;
+                txt.fontSize = 20f;
+                txt.color = new Color(1f, 1f, 1f, 0.92f);
+                txt.alignment = TextAlignmentOptions.TopLeft;
+                txt.textWrappingMode = TextWrappingModes.Normal;
+                txt.overflowMode = TextOverflowModes.Truncate;
                 txt.richText = true;
                 txt.text = "";
                 _lines.Add(txt);
@@ -143,8 +159,8 @@ namespace LR2.UI
             var irt = (RectTransform)inGo.transform;
             irt.anchorMin = irt.anchorMax = new Vector2(0f, 0f);
             irt.pivot = new Vector2(0f, 0f);
-            irt.anchoredPosition = new Vector2(8f, 6f);
-            irt.sizeDelta = new Vector2(454f, 26f);
+            irt.anchoredPosition = new Vector2(0f, -36f);
+            irt.sizeDelta = new Vector2(BoxWidth, 32f);
             _inputGroup = inGo.AddComponent<CanvasGroup>();
             _inputGroup.alpha = 0f;
 
@@ -159,7 +175,8 @@ namespace LR2.UI
             itRt.offsetMin = new Vector2(8f, 0f);
             itRt.offsetMax = new Vector2(-8f, 0f);
             _inputText = itGo.AddComponent<TextMeshProUGUI>();
-            _inputText.fontSize = 14.5f;
+            if (font != null) _inputText.font = font;
+            _inputText.fontSize = 20f;
             _inputText.alignment = TextAlignmentOptions.MidlineLeft;
             _inputText.color = Color.white;
 
@@ -168,12 +185,34 @@ namespace LR2.UI
             var hRt = (RectTransform)hGo.transform;
             hRt.anchorMin = hRt.anchorMax = new Vector2(0f, 0f);
             hRt.pivot = new Vector2(0f, 0f);
-            hRt.anchoredPosition = new Vector2(10f, 7f);
-            hRt.sizeDelta = new Vector2(450f, 20f);
+            hRt.anchoredPosition = new Vector2(12f, 8f);
+            hRt.sizeDelta = new Vector2(BoxWidth - 24f, 24f);
             _hintText = hGo.AddComponent<TextMeshProUGUI>();
-            _hintText.fontSize = 12f;
-            _hintText.color = new Color(0.7f, 0.76f, 0.84f, 0.72f);
-            _hintText.text = "[T] CHAT  ·  [V] ORDERS: RUSH / FLANK / COVER / FOLLOW / HOLD";
+            if (font != null) _hintText.font = font;
+            _hintText.fontSize = 18f;
+            _hintText.color = new Color(1f, 1f, 1f, 0.62f);
+            _hintText.text = ""; // no help line under the chat: the pause menu and the settings name the keys
+        }
+
+        private const float BoxWidth = 456f, FootHeight = 6f;
+
+        /// <summary>
+        /// Runs only when a line was added: each line takes one or two rows of text, the newest stands at the bottom, and the box is just
+        /// as high as its lines. Long lines used to be cut at the right edge and the box was as high as five lines when it held one.
+        /// </summary>
+        private void LayLines()
+        {
+            const float width = BoxWidth - 24f, oneLine = 25f;
+            float total = 0f;
+            for (int i = 0; i < _history.Count && i < _lines.Count; i++)
+            {
+                var t = _lines[i];
+                float h = t.GetPreferredValues(t.text, width, 1000f).y > oneLine * 1.4f ? oneLine * 2f : oneLine;
+                t.rectTransform.anchoredPosition = new Vector2(12f, -10f - total);
+                t.rectTransform.sizeDelta = new Vector2(width, h + 2f);
+                total += h + 4f;
+            }
+            ((RectTransform)transform).sizeDelta = new Vector2(BoxWidth, 10f + total + FootHeight);
         }
 
         private void OnMatchStateChanged(MatchStateEvent e)
@@ -207,7 +246,7 @@ namespace LR2.UI
             HandlePlayerChatInput(now);
 
             float idleAge = now - _lastActivityAt;
-            float targetAlpha = _typing ? 1f : idleAge < 7.5f ? 0.96f : 0.22f;
+            float targetAlpha = _typing ? 1f : idleAge < 7.5f ? 1f : 0f; // gone after some seconds, back with the next line
             if (_history.Count == 0 && !_typing) targetAlpha = 0f;
             if (_group != null) _group.alpha = Mathf.MoveTowards(_group.alpha, targetAlpha, Time.unscaledDeltaTime * 5f);
             if (_inputGroup != null) _inputGroup.alpha = _typing ? 1f : 0f;
@@ -348,13 +387,14 @@ namespace LR2.UI
                 {
                     var e = _history[i];
                     string hex = ColorUtility.ToHtmlStringRGB(e.color);
-                    _lines[i].text = $"<color=#{hex}><b>{e.sender}</b></color>: {e.body}";
+                    _lines[i].text = $"<color=#{hex}>{e.sender}</color>  {e.body}";
                 }
                 else
                 {
                     _lines[i].text = "";
                 }
             }
+            LayLines();
         }
     }
 }

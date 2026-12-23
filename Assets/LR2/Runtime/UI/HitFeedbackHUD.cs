@@ -305,8 +305,10 @@ namespace LR2.UI
             _zoneRT = NewRect("HitZoneTag", _centerRoot, new Vector2(0f, -44f));
             _zoneRT.sizeDelta = new Vector2(260f, 32f);
             _zoneLabel = _zoneRT.gameObject.AddComponent<TextMeshProUGUI>();
-            _zoneLabel.fontSize = 17f;
-            _zoneLabel.fontStyle = FontStyles.Bold;
+            var theme = Resources.Load<UITheme>("LR2/UITheme"); // these were the only texts of the HUD in the engine's default font
+            if (theme != null && theme.headingFont != null) _zoneLabel.font = theme.headingFont;
+            LR2UIPolish.OnScene(_zoneLabel);
+            _zoneLabel.fontSize = 22f;
             _zoneLabel.characterSpacing = 4f;
             _zoneLabel.alignment = TextAlignmentOptions.Center;
             _zoneLabel.raycastTarget = false;
@@ -319,8 +321,9 @@ namespace LR2.UI
                 var prt = NewRect("DamagePopup" + i, _root, Vector2.zero);
                 prt.sizeDelta = new Vector2(88f, 30f);
                 var ptmp = prt.gameObject.AddComponent<TextMeshProUGUI>();
-                ptmp.fontSize = 14f;
-                ptmp.fontStyle = FontStyles.Bold;
+                if (theme != null && theme.bodyFont != null) ptmp.font = theme.bodyFont;
+                LR2UIPolish.OnScene(ptmp);
+                ptmp.fontSize = 22f;
                 ptmp.alignment = TextAlignmentOptions.Center;
                 ptmp.raycastTarget = false;
                 ptmp.color = new Color(1f, 1f, 1f, 0f);
@@ -444,9 +447,9 @@ namespace LR2.UI
             {
                 _zoneLabel.text = _lastZoneText;
                 if (style == 2)
-                    _zoneLabel.fontSize = killed ? (head ? 24f : 21f) : head ? 20f : armorBroke ? 18f : 15f;
+                    _zoneLabel.fontSize = killed ? 24f : 22f;
                 else
-                    _zoneLabel.fontSize = killed ? (head ? 23f : 20f) : head ? 19f : armorBroke ? 16.5f : 14f;
+                    _zoneLabel.fontSize = killed ? 23f : 22f;
             }
 
             if (killed)
@@ -507,7 +510,7 @@ namespace LR2.UI
                 slot.tmp.text = overrideText;
             else
                 slot.tmp.SetText("{0}", Mathf.Max(1, Mathf.RoundToInt(damage)));
-            slot.tmp.fontSize = !string.IsNullOrEmpty(overrideText) ? 12.5f : (head && killed) ? 19.0f : killed ? 17.0f : head ? 16.5f : (armorBroke || armorHit) ? 14.5f : 13.5f;
+            slot.tmp.fontSize = (head && killed) ? 26f : killed || head ? 24f : 22f;
             slot.color = (head && killed) ? Color.Lerp(killC, headC, 0.45f)
                        : killed ? killC
                        : head ? headC
@@ -538,6 +541,8 @@ namespace LR2.UI
 
         private void Update()
         {
+            bool end = GameMenuController.EndShown; // the marker of the last round stood on the score list
+            if (_root != null && end != _root.localScale.x < 0.5f) _root.localScale = end ? Vector3.zero : Vector3.one;
             if (_settled) return;
             if (_arms == null || _arms.Length < 4 || _arms[0] == null || _skullRT == null || _skull == null || _skullRim == null)
                 return;
@@ -854,7 +859,11 @@ namespace LR2.UI
                 activePopups++;
                 float dx = popItem.velPx.x * pt;
                 float dy = popItem.velPx.y * pt - 28f * pt * pt;
-                popItem.rt.anchoredPosition = new Vector2((vp.x - 0.5f) * dmgCanvasSize.x + dx, (vp.y - 0.5f) * dmgCanvasSize.y + dy);
+                var at = new Vector2((vp.x - 0.5f) * dmgCanvasSize.x + dx, (vp.y - 0.5f) * dmgCanvasSize.y + dy);
+                // the number steps aside where it would stand on the word under the marker (HEADSHOT KILL is 190 wide)
+                if (_zoneRT != null && _zoneLabel != null && _zoneLabel.color.a > 0.05f && Mathf.Abs(at.y - _zoneRT.anchoredPosition.y) < 27f && Mathf.Abs(at.x) < 122f)
+                    at.x = popItem.velPx.x >= 0f ? 122f : -122f;
+                popItem.rt.anchoredPosition = at;
                 float peak = popItem.baseScale > 1.02f ? 1.52f : 1.38f;
                 float rest = popItem.baseScale > 1.02f ? 1.04f : 1.00f;
                 float scl = pt < 0.08f ? Mathf.Lerp(peak, rest, pt / 0.08f) : rest;

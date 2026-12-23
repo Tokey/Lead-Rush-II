@@ -93,6 +93,10 @@ namespace LR2.UI
         private bool _inputsMouseLayout;
         private RectTransform _mouseRt;
         private const float MouseWidgetWidth = 190f;
+        /// <summary>12-22 (user: "make sure all ui texts are perfectly readable"): the panels are laid out small and drawn this
+        /// much larger, so their 12.4 to 13.2 point texts come out at 16 to 17 of the 1080 high canvas.</summary>
+        private const float TextScale = 1.3f;
+        private const float WireWidth = 540f;
         private const float MouseWidgetGap = 10f;
         private TMP_Text _inputsReadoutText;
         private readonly Image[] _keyBg = new Image[KeycapCount];
@@ -941,6 +945,7 @@ namespace LR2.UI
             AppendF2(_sbRight, LastFrameCostMs);
             _sbRight.Append(" ms</color>");
             if (_rightText != null) _rightText.SetText(_sbRight);
+            FitPanel();
         }
 
         private void RefreshNoBotPanel(int mode, int totalBots)
@@ -954,6 +959,7 @@ namespace LR2.UI
             _sbRight.Clear();
             _sbRight.Append("Press F3 to cycle Off / Followed / All Bots.\nPress LMB/RMB or V to follow a soldier.");
             if (_rightText != null) _rightText.SetText(_sbRight);
+            FitPanel();
         }
 
         /// <summary>Who an LLM bot is, the plan he plays by and where it came from.</summary>
@@ -1014,10 +1020,11 @@ namespace LR2.UI
             _panelRt = (RectTransform)pGo.transform;
             _panelRt.anchorMin = _panelRt.anchorMax = new Vector2(0f, 1f);
             _panelRt.pivot = new Vector2(0f, 1f);
-            _panelRt.anchoredPosition = new Vector2(22f, -156f);
+            _panelRt.anchoredPosition = new Vector2(22f, -200f);
             _panelRt.sizeDelta = new Vector2(612f, 322f);
+            _panelRt.localScale = Vector3.one * TextScale;
             var bg = pGo.GetComponent<Image>();
-            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.95f);
             bg.raycastTarget = false;
 
             var sGo = new GameObject("TeamStripe", typeof(RectTransform), typeof(Image));
@@ -1031,13 +1038,13 @@ namespace LR2.UI
             _accentStripe = sGo.GetComponent<Image>();
             _accentStripe.raycastTarget = false;
 
-            _headerText = MakeTmp("Header", _panelRt, new Vector2(14f, -8f), new Vector2(588f, 24f), 13.2f, true);
+            _headerText = MakeTmp("Header", _panelRt, new Vector2(14f, -8f), new Vector2(588f, 24f), 13.2f, false);
             _headerText.enableAutoSizing = true;
-            _headerText.fontSizeMin = 10.5f;
+            _headerText.fontSizeMin = 12.4f;
             _headerText.fontSizeMax = 13.2f;
             _headerText.textWrappingMode = TextWrappingModes.NoWrap;
             _leftText = MakeTmp("Thinking", _panelRt, new Vector2(14f, -36f), new Vector2(316f, 278f), 12.6f, false);
-            _rightText = MakeTmp("TimersAndTimeline", _panelRt, new Vector2(336f, -36f), new Vector2(266f, 278f), 12.2f, false);
+            _rightText = MakeTmp("TimersAndTimeline", _panelRt, new Vector2(336f, -36f), new Vector2(266f, 278f), 12.4f, false);
 
             BuildInputsPanel(cGo.transform);
             BuildWirePanel(cGo.transform);
@@ -1054,14 +1061,15 @@ namespace LR2.UI
             _inputsPanelRt.pivot = new Vector2(0.5f, 0f);
             _inputsPanelRt.anchoredPosition = new Vector2(0f, 48f);
             _inputsPanelRt.sizeDelta = new Vector2(720f, 66f);
+            _inputsPanelRt.localScale = Vector3.one * TextScale;
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.95f);
             bg.raycastTarget = false;
 
-            _inputsReadoutText = MakeTmp("InputsReadout", _inputsPanelRt, new Vector2(14f, -6f), new Vector2(692f, 20f), 11.8f, true);
+            _inputsReadoutText = MakeTmp("InputsReadout", _inputsPanelRt, new Vector2(14f, -6f), new Vector2(692f, 20f), 12.6f, false);
             _inputsReadoutText.enableAutoSizing = true;
-            _inputsReadoutText.fontSizeMin = 9.5f;
-            _inputsReadoutText.fontSizeMax = 11.8f;
+            _inputsReadoutText.fontSizeMin = 12.4f;
+            _inputsReadoutText.fontSizeMax = 12.6f;
 
             float x = 14f; // same left margin as the readout line
             float rowRight = x;
@@ -1088,8 +1096,8 @@ namespace LR2.UI
                 lRt.offsetMin = new Vector2(2f, 1f);
                 lRt.offsetMax = new Vector2(-2f, -1f);
                 var lTxt = lGo.GetComponent<TextMeshProUGUI>();
-                if (_theme != null) lTxt.font = _theme.headingFont != null ? _theme.headingFont : _theme.bodyFont;
-                lTxt.fontSize = 11.2f;
+                if (_theme != null && _theme.bodyFont != null) lTxt.font = _theme.bodyFont;
+                lTxt.fontSize = 12.4f;
                 lTxt.fontStyle = FontStyles.Bold;
                 lTxt.alignment = TextAlignmentOptions.Center;
                 lTxt.richText = false;
@@ -1122,11 +1130,11 @@ namespace LR2.UI
             if (_inputsPanelRt == null) return;
             _inputsPanelWidth = mouseShown ? _inputsWidthNoMouseKeys : _inputsWidthAllKeys;
             _inputsPanelRt.sizeDelta = new Vector2(_inputsPanelWidth, 66f);
-            _inputsPanelRt.anchoredPosition = new Vector2(mouseShown ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f : 0f, 48f);
+            _inputsPanelRt.anchoredPosition = new Vector2(mouseShown ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f * TextScale : 0f, 48f);
             if (_inputsReadoutText != null) _inputsReadoutText.rectTransform.sizeDelta = new Vector2(_inputsPanelWidth - 28f, 20f);
             // right of the key strip: strip centre is at -(gap + width) / 2, so its right edge is at (strip - gap - width) / 2
             if (_mouseRt != null)
-                _mouseRt.anchoredPosition = new Vector2((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap, 48f);
+                _mouseRt.anchoredPosition = new Vector2(((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap) * TextScale, 48f);
         }
 
         // ------------------------------------------------------------------ mouse widget
@@ -1155,9 +1163,10 @@ namespace LR2.UI
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0f, 0f);
             rt.sizeDelta = new Vector2(MouseWidgetWidth, 66f);
+            rt.localScale = Vector3.one * TextScale;
             LayoutInputsRow(_inputsMouseLayout); // places the widget right of the strip
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.95f);
             bg.raycastTarget = false;
 
             // look-delta pad (centre = still hands)
@@ -1174,11 +1183,11 @@ namespace LR2.UI
             _mouseDot.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
             // buttons: LMB (fire) and RMB (ADS)
-            _mouseLmb = MakeMouseImage("LMB", rt, new Vector2(94f, 50f), new Vector2(50f, 22f), KeyBgIdle);
-            _mouseRmb = MakeMouseImage("RMB", rt, new Vector2(150f, 50f), new Vector2(50f, 22f), KeyBgIdle);
+            _mouseLmb = MakeMouseImage("LMB", rt, new Vector2(94f, 51f), new Vector2(50f, 22f), KeyBgIdle);
+            _mouseRmb = MakeMouseImage("RMB", rt, new Vector2(150f, 51f), new Vector2(50f, 22f), KeyBgIdle);
             _mouseLmbTxt = MakeMouseLabel(_mouseLmb.rectTransform, "LMB");
             _mouseRmbTxt = MakeMouseLabel(_mouseRmb.rectTransform, "RMB");
-            _mouseReadout = MakeTmp("MouseReadout", rt, new Vector2(66f, -38f), new Vector2(122f, 26f), 10.5f, false);
+            _mouseReadout = MakeTmp("MouseReadout", rt, new Vector2(66f, -29f), new Vector2(122f, 36f), 12.4f, false);
             _mouseReadout.textWrappingMode = TextWrappingModes.Normal;
             go.SetActive(false);
         }
@@ -1192,8 +1201,8 @@ namespace LR2.UI
             lRt.anchorMax = Vector2.one;
             lRt.offsetMin = lRt.offsetMax = Vector2.zero;
             var t = lGo.GetComponent<TextMeshProUGUI>();
-            if (_theme != null) t.font = _theme.headingFont != null ? _theme.headingFont : _theme.bodyFont;
-            t.fontSize = 11.2f;
+            if (_theme != null && _theme.bodyFont != null) t.font = _theme.bodyFont;
+            t.fontSize = 12.4f;
             t.fontStyle = FontStyles.Bold;
             t.alignment = TextAlignmentOptions.Center;
             t.richText = false;
@@ -1276,10 +1285,11 @@ namespace LR2.UI
             _wirePanelRt = (RectTransform)go.transform;
             _wirePanelRt.anchorMin = _wirePanelRt.anchorMax = new Vector2(1f, 1f);
             _wirePanelRt.pivot = new Vector2(1f, 1f);
-            _wirePanelRt.anchoredPosition = new Vector2(-20f, -540f);
-            _wirePanelRt.sizeDelta = new Vector2(468f, 324f);
+            _wirePanelRt.anchoredPosition = new Vector2(-20f, -500f);
+            _wirePanelRt.localScale = Vector3.one * TextScale;
+            _wirePanelRt.sizeDelta = new Vector2(WireWidth, 344f);
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.88f);
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.95f);
             bg.raycastTarget = false;
 
             var sGo = new GameObject("WireStripe", typeof(RectTransform), typeof(Image));
@@ -1293,12 +1303,12 @@ namespace LR2.UI
             _wireStripe = sGo.GetComponent<Image>();
             _wireStripe.raycastTarget = false;
 
-            _wireHeaderText = MakeTmp("WireHeader", _wirePanelRt, new Vector2(12f, -7f), new Vector2(446f, 22f), 12.6f, true);
+            _wireHeaderText = MakeTmp("WireHeader", _wirePanelRt, new Vector2(12f, -7f), new Vector2(WireWidth - 22f, 22f), 12.6f, false);
             _wireHeaderText.enableAutoSizing = true;
-            _wireHeaderText.fontSizeMin = 9.8f;
+            _wireHeaderText.fontSizeMin = 12.4f;
             _wireHeaderText.fontSizeMax = 12.6f;
 
-            _wireBodyText = MakeTmp("WireBody", _wirePanelRt, new Vector2(12f, -32f), new Vector2(446f, 284f), 10.9f, false);
+            _wireBodyText = MakeTmp("WireBody", _wirePanelRt, new Vector2(12f, -32f), new Vector2(WireWidth - 22f, 304f), 12.4f, false);
             _wireBodyText.textWrappingMode = TextWrappingModes.Normal;
         }
 
@@ -1397,7 +1407,7 @@ namespace LR2.UI
                 if (_wireCompactState != 1)
                 {
                     _wireCompactState = 1;
-                    _wirePanelRt.sizeDelta = new Vector2(468f, 98f);
+                    _wirePanelRt.sizeDelta = new Vector2(WireWidth, 98f);
                 }
                 if (_wireStripe != null) _wireStripe.color = new Color(0.35f, 0.65f, 0.95f, 0.95f);
                 _sbWire.Clear();
@@ -1420,7 +1430,7 @@ namespace LR2.UI
             if (_wireCompactState != 0)
             {
                 _wireCompactState = 0;
-                _wirePanelRt.sizeDelta = new Vector2(468f, 324f);
+                _wirePanelRt.sizeDelta = new Vector2(WireWidth, 344f);
             }
             if (_wireStripe != null)
                 _wireStripe.color = llm.RequestInFlight ? new Color(1f, 0.72f, 0.22f, 1f)
@@ -1529,12 +1539,20 @@ namespace LR2.UI
             return t;
         }
 
+        /// <summary>The panel ends below its text; at its full height it stood on the chat.</summary>
+        private void FitPanel()
+        {
+            if (_panelRt == null || _leftText == null || _rightText == null) return;
+            float h = Mathf.Clamp(Mathf.Ceil(Mathf.Max(_leftText.preferredHeight, _rightText.preferredHeight)) + 48f, 120f, 322f);
+            if (Mathf.Abs(_panelRt.sizeDelta.y - h) > 1f) _panelRt.sizeDelta = new Vector2(_panelRt.sizeDelta.x, h);
+        }
+
         private void ApplyDockPosition()
         {
             bool bottom = LR2Settings.MinimapBottom;
             if (_panelRt == null || bottom == _lastMinimapBottom) return;
             _lastMinimapBottom = bottom;
-            _panelRt.anchoredPosition = bottom ? new Vector2(22f, -156f) : new Vector2(352f, -156f);
+            _panelRt.anchoredPosition = bottom ? new Vector2(22f, -200f) : new Vector2(352f, -200f);
             _panelRt.sizeDelta = bottom ? new Vector2(612f, 322f) : new Vector2(536f, 322f);
         }
 
@@ -1634,10 +1652,11 @@ namespace LR2.UI
             var go = new GameObject("BotBadge_" + _badgePool.Count, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             var rt = (RectTransform)go.transform;
-            rt.sizeDelta = new Vector2(188f, 34f);
+            rt.sizeDelta = new Vector2(204f, 36f);
+            rt.localScale = Vector3.one * TextScale;
             rt.pivot = new Vector2(0.5f, 0f);
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.74f);
+            bg.color = new Color(0.02f, 0.028f, 0.04f, 0.95f);
             bg.raycastTarget = false;
 
             var tGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -1649,7 +1668,7 @@ namespace LR2.UI
             trt.offsetMax = new Vector2(-6f, -2f);
             var txt = tGo.GetComponent<TextMeshProUGUI>();
             if (_theme != null && _theme.bodyFont != null) txt.font = _theme.bodyFont;
-            txt.fontSize = 11.5f;
+            txt.fontSize = 12.4f;
             txt.fontStyle = FontStyles.Bold;
             txt.alignment = TextAlignmentOptions.Center;
             txt.richText = false;

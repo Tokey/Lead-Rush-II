@@ -78,22 +78,25 @@ namespace LR2.Net
             _stylesReady = true;
             var theme = Resources.Load<LR2.UI.UITheme>("LR2/UITheme");
             if (theme != null) _accent = theme.accent;
-            Font font = null;
+            Font font = null, heading = null;
             if (theme != null && theme.bodyFont != null) font = theme.bodyFont.sourceFontFile;
+            if (theme != null && theme.headingFont != null) heading = theme.headingFont.sourceFontFile;
+            if (heading == null) heading = font;
+            Color amber = _accent.gamma, onAmber = LR2.UI.LR2UIPolish.OnAmber; // OnGUI takes text colours as shown, not as linear light
             _panel = new GUIStyle { normal = { background = Tex(new Color(0.035f, 0.042f, 0.05f, 0.97f)) }, padding = new RectOffset(34, 34, 26, 26) };
             _text = new GUIStyle { font = font, fontSize = 22, wordWrap = true, normal = { textColor = new Color(1f, 1f, 1f, 0.92f) }, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(4, 4, 4, 4) };
-            _dim = new GUIStyle(_text) { fontSize = 18, normal = { textColor = new Color(1f, 1f, 1f, 0.6f) }, alignment = TextAnchor.UpperLeft };
-            _h1 = new GUIStyle(_text) { fontSize = 38, fontStyle = FontStyle.Bold, normal = { textColor = _accent } };
-            _banner = new GUIStyle(_text) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            _dim = new GUIStyle(_text) { fontSize = 18, normal = { textColor = new Color(1f, 1f, 1f, 0.78f) }, alignment = TextAnchor.UpperLeft };
+            _h1 = new GUIStyle(_text) { font = heading, fontSize = 38, normal = { textColor = amber } };
+            _banner = new GUIStyle(_text) { fontSize = 22, alignment = TextAnchor.MiddleCenter, wordWrap = false };
             var on = Tex(new Color(_accent.r, _accent.g, _accent.b, 0.9f));
             _button = new GUIStyle(_text)
             {
-                alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false,
-                normal = { background = Tex(new Color(1f, 1f, 1f, 0.1f)), textColor = Color.white },
-                hover = { background = Tex(new Color(_accent.r, _accent.g, _accent.b, 0.35f)), textColor = Color.white },
-                active = { background = on, textColor = Color.black }, margin = new RectOffset(5, 5, 5, 5)
+                font = heading, alignment = TextAnchor.MiddleCenter, wordWrap = false,
+                normal = { background = Tex(LR2.UI.LR2UIPolish.ButtonFace), textColor = Color.white },
+                hover = { background = Tex(new Color(0.23f, 0.24f, 0.25f, 1f)), textColor = Color.white },
+                active = { background = on, textColor = onAmber }, margin = new RectOffset(5, 5, 5, 5)
             };
-            _buttonOn = new GUIStyle(_button) { normal = { background = on, textColor = Color.black }, hover = { background = on, textColor = Color.black } };
+            _buttonOn = new GUIStyle(_button) { normal = { background = on, textColor = onAmber }, hover = { background = on, textColor = onAmber } };
         }
 
         private static Texture2D Tex(Color c)
@@ -131,12 +134,9 @@ namespace LR2.Net
                 if (me != null && me.role == NetRoles.Proctor)
                     line += me.pilot ? "   ·   THE AI PLAYS FOR YOU. KEEP YOUR HANDS ON THE CONTROLS." : "   ·   YOU PLAY THIS ROUND.";
                 var r = new Rect(W * 0.5f - 480f, 92f, 960f, 30f);
-                var old = _banner.normal.textColor;
-                _banner.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
-                GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), line, _banner);
-                _banner.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+                float lw = _banner.CalcSize(new GUIContent(line)).x + 40f;
+                GUI.Box(new Rect(W * 0.5f - lw * 0.5f, r.y - 2f, lw, 34f), GUIContent.none, _panel);
                 GUI.Label(r, line, _banner);
-                _banner.normal.textColor = old;
                 GUI.matrix = Matrix4x4.identity;
                 return;
             }
