@@ -13,33 +13,64 @@
 
   /* ---------- H1: where the score stands ---------- */
   LR.ride('hli-now', function (ctx) {
-    var L = H.latest, B = H.best, P = H.pools.P || H.pools.base, view = 'latest';
-    var ro = ctx.readouts([{ k: 'bot', label: 'Fitted bots', hot: true }, { k: 'gap', label: 'Distance to the target' }, { k: 'hum', label: 'The player, held out', v: F(H.human_mean) }, { k: 'old', label: 'Older rule bots, same bench', v: L.hl == null ? 'n/a' : F(L.hl, 1) }]);
-    var V = ctx.svg({ ratio: 0.2, min: 176, max: 196 }, function (svg, W, Hh) {
-      var x0 = 18, x1 = W - 18, y = Hh - 40, X = function (v) { return x0 + (x1 - x0) * v / 100; };
-      var val, lo, hi, name;
-      if (view === 'latest') { val = L.hli; lo = L.lo; hi = L.hi; name = 'Newest run ' + L.tag; }
-      else if (view === 'pool') { val = P.mean; lo = P.lo; hi = P.hi; name = 'Shipped profile, mean of ' + P.n; }
-      else { val = B.hli; lo = B.lo; hi = B.hi; name = 'Best run ' + B.tag; }
-      svg.appendChild(h('line', { x1: x0, x2: x1, y1: y, y2: y, class: 'st-axis' }));
-      for (var t = 0; t <= 100; t += 10) {
-        svg.appendChild(h('line', { x1: X(t), x2: X(t), y1: y, y2: y + 5, class: 'st-axis' }));
-        if (W > 520 || t % 20 === 0) LR.label(svg, X(t), y + 19, String(t), '', 'middle');
+    var N = H.now, me = N.shipped, view = 'now', size = { now: 250, judges: 250, tried: 30 + 19 * N.arms.length };
+    var NAMES = { b0h: 'In the game now', b0: 'Before the hearing fix', al: 'Gun and sprint fixes only', alh: 'Gun and sprint fixes', t0: 'Same fixes, less pull', t1: 'Mouse settings', t2: 'Gun and key settings', t3: 'Mouse, gun, key settings', m0: 'Changing mood',
+      m1: 'Changing mood, mouse', m2: 'Changing mood, mouse, gun', p1: 'Mouse settings, milder', c2k: 'New rules: keys (2 forms)', c2v: 'New rules: mouse', c2: 'New rules: all', cL: 'First rules: mouse', cK: 'First rules: keys', cG: 'First rules: gun', c1a: 'First rules: all' };
+    function axis(svg, X, y, from, to, step, d) {
+      svg.appendChild(h('line', { x1: X(from), x2: X(to), y1: y, y2: y, class: 'st-axis' }));
+      for (var i = 0, n = Math.round((to - from) / step); i <= n; i++) {
+        var t = from + i * step;
+        svg.appendChild(h('line', { x1: X(t), x2: X(t), y1: y, y2: y + 5, class: 'st-axis' })); LR.label(svg, X(t), y + 19, F(t, d), '', 'middle');
       }
-      LR.vline(svg, X(H.human_mean), y - 104, y, 'st-axis');
-      LR.label(svg, X(H.human_mean) - 6, y - 96, 'The player ' + F(H.human_mean), 't-ink', 'end');
-      LR.vline(svg, X(H.target), y - 78, y, 'st-ref');
-      LR.label(svg, X(H.target) - 6, y - 70, 'Target ' + H.target, 't-ink', 'end');
-      LR.dot(svg, X(H.human_mean), y, 5, 'f-ink');
-      if (L.hl != null) { LR.dot(svg, X(L.hl), y, 5, 'f-muted'); LR.label(svg, X(L.hl) + 9, y - 10, 'Older rule bots ' + F(L.hl, 1), '', 'start'); }
-      if (lo != null && hi != null) svg.appendChild(h('line', { x1: X(lo), x2: X(hi), y1: y + 30, y2: y + 30, class: 'st-s1', style: 'stroke-width:4;stroke-linecap:round' }));
-      if (lo != null && hi != null) LR.label(svg, X(lo) - 6, y + 34, view === 'pool' ? 'range of its runs' : '80 % interval', '', 'end');
-      LR.vline(svg, X(val), y - 46, y, 'st-s1');
-      LR.label(svg, X(val) - 6, y - 38, name + '  ' + F(val), 't-b', 'end');
-      LR.dot(svg, X(val), y, 7, 'f-s1');
-      ro.set('bot', F(val)); ro.set('gap', F(H.target - val, 1) + ' points');
-    });
-    ctx.seg({ label: 'Show', options: [['latest', 'Newest run'], ['pool', 'Shipped profile, pooled'], ['best', 'Best single run']], value: view, on: function (v) { view = v; V.redraw(); } });
+    }
+    function range(svg, X, y, m, cls) { if (m.n > 1) svg.appendChild(h('line', { x1: X(m.lo), x2: X(m.hi), y1: y, y2: y, class: 'st-' + cls, style: 'stroke-width:4;stroke-linecap:round;opacity:.45' })); }
+    var draw = {
+      now: function (svg, W, Hh) {
+        var x0 = 14, x1 = W - 22, y = Hh - 30, X = function (v) { return x0 + (x1 - x0) * v / 100; };
+        LR.vline(svg, X(N.target), 66, y, 'st-ref'); LR.label(svg, X(N.target) - 6, 76, 'Target ' + N.target, 't-ink', 'end');
+        axis(svg, X, y, 0, 100, 20, 0);
+        [['The player', N.player.hli, null, 'ink', 'detector part counted as perfect'], ['TOKEY FIT, the bot in the game', me.hli, me, 's1', me.n + ' test runs'],
+          ['RESEARCH bots', N.research.hli, N.research, 'muted', N.research.n + ' test runs'], ['DUMB bots', N.dumb.hli, N.dumb, 'muted', N.dumb.n + ' test run']].forEach(function (r, i) {
+          var yy = 40 + i * (y - 52) / 3, right = r[1] < 50;
+          LR.label(svg, right ? X(r[2] ? r[2].hi : r[1]) + 12 : X(r[2] ? r[2].lo : r[1]) - 12, yy + 4, r[0] + '  ' + F(r[1], 1), r[3] === 's1' ? 't-b' : 't-ink', right ? 'start' : 'end');
+          if (r[2]) range(svg, X, yy, r[2], r[3]);
+          if (r[3] === 's1') me.scores.forEach(function (v) { LR.dot(svg, X(v), yy, 2.5, 'f-s1'); });
+          LR.hover(LR.dot(svg, X(r[1]), yy, 7, 'f-' + r[3]), function () { return [r[0] + ': ' + F(r[1], 1), r[4]].concat(r[2] && r[2].n > 1 ? ['from ' + F(r[2].lo, 1) + ' to ' + F(r[2].hi, 1)] : []); });
+        });
+      },
+      judges: function (svg, W) {
+        var x0 = 14, x1 = W - 22;
+        function part(y, title, X, from, to, step, d, marks) {
+          LR.label(svg, x0, y - 62, title, 't-b', 'start');
+          axis(svg, X, y, from, to, step, d);
+          marks.forEach(function (m) { LR.vline(svg, X(m[1]), y - m[3], y, m[2] === 'ref' ? 'st-ref' : 'st-axis'); LR.label(svg, X(m[1]) + (m[4] === 'end' ? -5 : 5), y - m[3] + 9, m[0] + ' ' + F(m[1], m[5]), m[2] === 's1' ? 't-b' : 't-ink', m[4]); if (m[2] !== 'ref') LR.dot(svg, X(m[1]), y, 6, 'f-' + m[2]); });
+        }
+        part(86, 'Habits: the player\'s own matches reach ' + F(N.player.seg, 1), function (v) { return x0 + (x1 - x0) * (v - 60) / 40; }, 60, 100, 10, 0,
+          [['The player', N.player.seg, 'ink', 48, 'end', 1], ['The bot', me.seg, 's1', 30, 'end', 1], ['RESEARCH', N.research.seg, 'muted', 14, 'end', 1]]);
+        part(206, W < 520 ? 'Detector (AUC): the bot must move right' : 'Detector (AUC): how well it spots the bot. The bot must move to the right', function (v) { return x0 + (x1 - x0) * (1 - v) / 0.5; }, 1, 0.5, -0.1, 1,
+          [['Only guessing', N.player.auc, 'ink', 48, 'end', 2], ['Needed', N.need_auc, 'ref', 30, 'end', 2], ['The bot', me.auc, 's1', 14, 'end', 2], ['RESEARCH', N.research.auc, 'muted', 48, 'start', 2]]);
+      },
+      tried: function (svg, W, Hh) {
+        var x0 = Math.min(200, W * 0.46), x1 = W - 46, y = Hh - 26, X = function (v) { return x0 + (x1 - x0) * (v - 70) / 20; };
+        axis(svg, X, y, 70, 90, 5, 0);
+        LR.vline(svg, X(me.hli), 4, y, 'st-axis'); LR.vline(svg, X(N.target), 4, y, 'st-ref');
+        N.arms.slice().sort(function (a, b) { return b.hli - a.hli; }).forEach(function (a, i) {
+          var yy = 12 + i * (y - 16) / N.arms.length, mine = a.arm === me.arm, cls = mine ? 's1' : 'muted';
+          LR.label(svg, x0 - 12, yy + 4, NAMES[a.arm] || a.arm, mine ? 't-b' : '', 'end');
+          range(svg, X, yy, a, cls);
+          LR.hover(LR.dot(svg, X(a.hli), yy, mine ? 6 : 4.5, 'f-' + cls), function () { return [(NAMES[a.arm] || a.arm) + ': ' + F(a.hli, 1), a.n + (a.n > 1 ? ' test runs, ' + F(a.lo, 1) + ' to ' + F(a.hi, 1) : ' test run'), 'Detector AUC ' + F(a.auc)]; });
+          LR.label(svg, X(a.hi) + 10, yy + 4, F(a.hli, 1), mine ? 't-b' : '', 'start');
+        });
+      }
+    };
+    var SAY = {
+      now: 'The bot in the game is far above the RESEARCH bots and still short of the target line.',
+      judges: 'In its habits the bot is almost at the level of the player. The detector is what still gives it away: it reads ' + F(me.auc) + ', and ' + F(N.target, 0) + ' points need ' + F(N.need_auc) + '.',
+      tried: 'Versions with one test run can be lucky: single runs of the bot in the game went from ' + F(me.lo, 1) + ' to ' + F(me.hi, 1) + '. The vertical lines mark the bot in the game and the target.'
+    };
+    var o = { ratio: 0, min: size[view], max: size[view] }, V = ctx.svg(o, function (svg, W, Hh) { draw[view](svg, W, Hh); });
+    ctx.say(SAY[view]);
+    ctx.seg({ label: 'Show', options: [['now', 'The scores'], ['judges', 'The two judges'], ['tried', 'What was tried']], value: view, on: function (v) { view = v; o.min = o.max = V.H = size[v]; V.redraw(); ctx.say(SAY[v]); } });
   });
 
   /* ---------- H2: the scoring line ---------- */
@@ -125,7 +156,7 @@
     var detail = h('div', { class: 'detail', 'aria-live': 'polite' });
     function showDetail() {
       LR.clear(detail);
-      if (!sel) { detail.appendChild(h('p', { class: 'cap', text: 'Press a domain row to see its weakest measures in the newest valid run.' })); return; }
+      if (!sel) { detail.appendChild(h('p', { class: 'cap', text: 'Press a domain row to see its weakest measures in the last run on HLI v3.' })); return; }
       var d = doms.filter(function (x) { return x.d === sel; })[0], r = runOf(cur);
       detail.appendChild(h('h5', { text: d.d + '  ' + d.name }));
       detail.appendChild(h('dl', { class: 'kv' }, [h('dt', { text: 'Weight' }), h('dd', { text: F(d.w, 2) }), h('dt', { text: 'Measures' }), h('dd', { text: String(d.n) }),
@@ -273,7 +304,7 @@
     function preset(auc) { var d = Math.max(0, LR.nq(auc) * Math.SQRT2); sl.set(d, true); st.d = d; V.redraw(); }
     ctx.button('Chance, 0.50', function () { preset(0.5); });
     ctx.button('Needed for 90, 0.72', function () { preset(0.72); });
-    ctx.button('Newest run, ' + F(H.latest.auc, 3), function () { preset(H.latest.auc); }, 'go');
+    ctx.button('Last run on v3, ' + F(H.latest.auc, 3), function () { preset(H.latest.auc); }, 'go');
     ctx.button('First run, ' + F(RUNS[0].auc, 3), function () { preset(Math.min(0.988, RUNS[0].auc)); });
     ctx.table([{ label: 'Window feature the detector used' }, { label: 'Share of its gain', r: 1 }, { label: 'Player, median', r: 1 }, { label: 'Bots, median', r: 1 }], function () {
       return (D.det || []).map(function (t) { return [t[0], F(100 * t[1], 1) + ' %', F(t[2], 3), F(t[3], 3)]; });
@@ -300,7 +331,7 @@
     s1 = ctx.slider({ label: 'Segment mean', min: 40, max: 100, step: 0.1, value: st.seg, dec: 1, on: function (v) { st.seg = v; V.redraw(); } });
     s2 = ctx.slider({ label: 'Detector AUC', min: 0.45, max: 1, step: 0.001, value: st.auc, dec: 3, on: function (v) { st.auc = v; V.redraw(); } });
     function load(seg, auc) { st.seg = seg; st.auc = auc; s1.set(seg, true); s2.set(auc, true); V.redraw(); }
-    ctx.button('Newest run ' + L.tag, function () { load(L.seg, L.auc); }, 'go');
+    ctx.button('Last run on v3 ' + L.tag, function () { load(L.seg, L.auc); }, 'go');
     ctx.button('Best run ' + B.tag, function () { load(B.seg, B.auc); });
     if (P.seg) ctx.button('Shipped profile, pooled', function () { load(P.seg, P.auc); });
     ctx.button('No gate trips, 96.3', function () { load(96.3, st.auc); });

@@ -471,6 +471,7 @@ def main():
     args = ap.parse_args()
 
     hli = load_hli()
+    hli["now"] = {k: v for k, v in json.loads(read(ROOT / "Docs/Research/HLI_v3/overview.json")).items() if k != "benches"}  # Tools/hli3/overview.py
     ledgers = load_ledgers()
     now = datetime.datetime.now()
     glossary = {}
@@ -493,7 +494,10 @@ def main():
                 "pool": {k: {"mean": round(v["mean"], 1), "sd": round(v["sd"], 1) if v["sd"] is not None else None, "n": v["n"], "auc": round(v["auc"], 2),
                              "seg": v["seg"], "nogate": round(v["nogate"], 1), "lo": round(v["lo"], 1), "hi": round(v["hi"], 1)} for k, v in hli["pools"].items()},
                 "nfeat": len(hli["detail"]["features"]), "ndom": len(hli["detail"]["domains"]), "calib": hli["detail"]["calibration"],
-                "nhseg": len(hli["detail"]["hsegs"])},
+                "nhseg": len(hli["detail"]["hsegs"]),
+                "now": {**{k: v for k, v in hli["now"].items() if k != "arms"}, "round_time": hli["now"]["round_time"].replace("T", " "), "round": hli["now"]["round"].replace("round", ""),
+                        "auc_text": f'{hli["now"]["shipped"]["auc"]:.2f}', "auc_in_100": round(100 * hli["now"]["shipped"]["auc"]),
+                        "need_text": f'{hli["now"]["need_auc"]:.2f}'}},
         "led": {k: {"n": v["n"], "from": (v.get("span") or [None, None])[0], "to": (v.get("span") or [None, None])[1]} for k, v in ledgers.items() if isinstance(v, dict)},
         "x": extra,
         "p": dict({k[0]: nice(k[1]) for k in data["profile"]["knobs"]}, n=data["profile"]["n"],

@@ -1,0 +1,596 @@
+{
+ "written": "2026-12-23T00:17",
+ "calibration": "v3.3",
+ "target": 90,
+ "player": {
+  "seg": 97.2,
+  "hli": 97.6,
+  "auc": 0.5,
+  "segments": 98
+ },
+ "shipped": {
+  "arm": "b0h",
+  "tags": [
+   "v5b0h_1",
+   "v5b0h_2",
+   "v5b0h_3",
+   "v5b0h_4",
+   "v5b0h_5",
+   "v5b0h_6",
+   "v5b0h_7",
+   "v5b0h_8",
+   "v5b0h_9",
+   "v7b0h_1"
+  ],
+  "scores": [
+   84.55,
+   84.22,
+   81.4,
+   83.68,
+   81.56,
+   82.2,
+   80.43,
+   80.83,
+   80.35,
+   81.59
+  ],
+  "n": 10,
+  "hli": 82.1,
+  "sd": 1.5,
+  "lo": 80.3,
+  "hi": 84.5,
+  "seg": 96.7,
+  "auc": 0.837
+ },
+ "need_auc": 0.7,
+ "gap": 7.9,
+ "detector_costs": 15,
+ "versions": {
+  "v3": 75.6,
+  "v31": 81.3,
+  "v32": 83.8,
+  "v33": 82.1
+ },
+ "before": {
+  "n": 3,
+  "hli": 77.0,
+  "sd": 0.8,
+  "lo": 76.4,
+  "hi": 77.9,
+  "seg": 97.0,
+  "auc": 0.896
+ },
+ "rival": {
+  "arm": "m1",
+  "n": 6,
+  "hli": 83.0,
+  "sd": 1.6,
+  "lo": 80.5,
+  "hi": 85.2,
+  "seg": 96.3,
+  "auc": 0.821,
+  "p": 0.31
+ },
+ "others": 19,
+ "single_top": 83.8,
+ "research": {
+  "n": 10,
+  "hli": 39.5,
+  "sd": 4.7,
+  "lo": 31.1,
+  "hi": 45.7,
+  "seg": 86.1,
+  "auc": 0.997
+ },
+ "dumb": {
+  "n": 1,
+  "hli": 0.0,
+  "sd": null,
+  "lo": 0.0,
+  "hi": 0.0,
+  "seg": 65.8,
+  "auc": 1.0
+ },
+ "rounds": 5,
+ "round": "round9",
+ "round_time": "2026-12-22T21:22",
+ "benches_of_rounds": 41,
+ "arms": [
+  {
+   "arm": "b0",
+   "what": "shipped profile",
+   "round": "round5",
+   "n": 3,
+   "hli": 77.0,
+   "sd": 0.8,
+   "lo": 76.4,
+   "hi": 77.9,
+   "seg": 97.0,
+   "auc": 0.896
+  },
+  {
+   "arm": "b0h",
+   "what": "shipped profile, heard is not seen",
+   "round": "round9",
+   "n": 10,
+   "hli": 82.1,
+   "sd": 1.5,
+   "lo": 80.3,
+   "hi": 84.5,
+   "seg": 96.7,
+   "auc": 0.837
+  },
+  {
+   "arm": "al",
+   "what": "repairs of the night (trigger tail, sprint length, recoil, reload by fill)",
+   "round": "round5",
+   "n": 1,
+   "hli": 78.4,
+   "sd": null,
+   "lo": 78.4,
+   "hi": 78.4,
+   "seg": 96.3,
+   "auc": 0.878
+  },
+  {
+   "arm": "alh",
+   "what": "repairs of the night, heard is not seen",
+   "round": "round5",
+   "n": 1,
+   "hli": 81.1,
+   "sd": null,
+   "lo": 81.1,
+   "hi": 81.1,
+   "seg": 96.2,
+   "auc": 0.847
+  },
+  {
+   "arm": "t0",
+   "what": "b0h with the repairs of the night",
+   "round": "round6",
+   "n": 1,
+   "hli": 80.9,
+   "sd": null,
+   "lo": 80.9,
+   "hi": 80.9,
+   "seg": 96.5,
+   "auc": 0.851
+  },
+  {
+   "arm": "t1",
+   "what": "t0 with look settings",
+   "round": "round6",
+   "n": 1,
+   "hli": 83.5,
+   "sd": null,
+   "lo": 83.5,
+   "hi": 83.5,
+   "seg": 96.7,
+   "auc": 0.819
+  },
+  {
+   "arm": "t2",
+   "what": "t0 with gun and key settings",
+   "round": "round6",
+   "n": 1,
+   "hli": 83.8,
+   "sd": null,
+   "lo": 83.8,
+   "hi": 83.8,
+   "seg": 96.5,
+   "auc": 0.813
+  },
+  {
+   "arm": "t3",
+   "what": "t0 with both",
+   "round": "round6",
+   "n": 1,
+   "hli": 83.3,
+   "sd": null,
+   "lo": 83.3,
+   "hi": 83.3,
+   "seg": 97.1,
+   "auc": 0.825
+  },
+  {
+   "arm": "m0",
+   "what": "b0h with drifting habits",
+   "round": "round7",
+   "n": 2,
+   "hli": 82.5,
+   "sd": 0.8,
+   "lo": 81.9,
+   "hi": 83.1,
+   "seg": 96.6,
+   "auc": 0.831
+  },
+  {
+   "arm": "m1",
+   "what": "m0 with look settings",
+   "round": "round8",
+   "n": 6,
+   "hli": 83.0,
+   "sd": 1.6,
+   "lo": 80.5,
+   "hi": 85.2,
+   "seg": 96.3,
+   "auc": 0.821
+  },
+  {
+   "arm": "m2",
+   "what": "m1 with gun settings",
+   "round": "round7",
+   "n": 1,
+   "hli": 82.0,
+   "sd": null,
+   "lo": 82.0,
+   "hi": 82.0,
+   "seg": 96.0,
+   "auc": 0.832
+  },
+  {
+   "arm": "p1",
+   "what": "b0h with look settings at a middle size",
+   "round": "round8",
+   "n": 4,
+   "hli": 81.9,
+   "sd": 1.2,
+   "lo": 81.0,
+   "hi": 83.4,
+   "seg": 96.7,
+   "auc": 0.84
+  },
+  {
+   "arm": "c2k",
+   "what": "b0h with the player's way of using the keys",
+   "round": "round9",
+   "n": 2,
+   "hli": 80.7,
+   "sd": 2.6,
+   "lo": 78.9,
+   "hi": 82.6,
+   "seg": 97.0,
+   "auc": 0.856
+  },
+  {
+   "arm": "c2v",
+   "what": "b0h with rules for the view (contact, after a string, reload, after a kill)",
+   "round": "round9",
+   "n": 1,
+   "hli": 73.5,
+   "sd": null,
+   "lo": 73.5,
+   "hi": 73.5,
+   "seg": 94.7,
+   "auc": 0.913
+  },
+  {
+   "arm": "c2",
+   "what": "view, look, keys and mood together",
+   "round": "round9",
+   "n": 1,
+   "hli": 73.7,
+   "sd": null,
+   "lo": 73.7,
+   "hi": 73.7,
+   "seg": 95.3,
+   "auc": 0.915
+  },
+  {
+   "arm": "cL",
+   "what": "only the first look rules",
+   "round": "round9",
+   "n": 1,
+   "hli": 79.5,
+   "sd": null,
+   "lo": 79.5,
+   "hi": 79.5,
+   "seg": 96.8,
+   "auc": 0.87
+  },
+  {
+   "arm": "cK",
+   "what": "only the first key rules",
+   "round": "round9",
+   "n": 1,
+   "hli": 74.6,
+   "sd": null,
+   "lo": 74.6,
+   "hi": 74.6,
+   "seg": 96.3,
+   "auc": 0.912
+  },
+  {
+   "arm": "cG",
+   "what": "only the first gun rules",
+   "round": "round9",
+   "n": 1,
+   "hli": 76.2,
+   "sd": null,
+   "lo": 76.2,
+   "hi": 76.2,
+   "seg": 95.4,
+   "auc": 0.894
+  },
+  {
+   "arm": "c1a",
+   "what": "all first rules together",
+   "round": "round9",
+   "n": 2,
+   "hli": 72.2,
+   "sd": 1.1,
+   "lo": 71.4,
+   "hi": 73.0,
+   "seg": 94.8,
+   "auc": 0.923
+  }
+ ],
+ "ratings": {
+  "fit": "100 and 95",
+  "pro": "100",
+  "research": "99",
+  "dumb": "0"
+ },
+ "benches": {
+  "v5base1/HumanFitted": {
+   "hli": 77.9,
+   "seg": 96.9,
+   "auc": 0.887
+  },
+  "v5b0_1/HumanFitted": {
+   "hli": 76.39,
+   "seg": 96.9,
+   "auc": 0.901
+  },
+  "v5b0_2/HumanFitted": {
+   "hli": 76.62,
+   "seg": 97.3,
+   "auc": 0.901
+  },
+  "v5b0h_1/HumanFitted": {
+   "hli": 84.55,
+   "seg": 96.8,
+   "auc": 0.804
+  },
+  "v5b0h_2/HumanFitted": {
+   "hli": 84.22,
+   "seg": 96.7,
+   "auc": 0.807
+  },
+  "v5b0h_3/HumanFitted": {
+   "hli": 81.4,
+   "seg": 97.2,
+   "auc": 0.851
+  },
+  "v5b0h_4/HumanFitted": {
+   "hli": 83.68,
+   "seg": 96.7,
+   "auc": 0.816
+  },
+  "v5b0h_5/HumanFitted": {
+   "hli": 81.56,
+   "seg": 96.3,
+   "auc": 0.841
+  },
+  "v5b0h_6/HumanFitted": {
+   "hli": 82.2,
+   "seg": 96.8,
+   "auc": 0.837
+  },
+  "v5b0h_7/HumanFitted": {
+   "hli": 80.43,
+   "seg": 96.3,
+   "auc": 0.855
+  },
+  "v5b0h_8/HumanFitted": {
+   "hli": 80.83,
+   "seg": 96.7,
+   "auc": 0.854
+  },
+  "v5b0h_9/HumanFitted": {
+   "hli": 80.35,
+   "seg": 96.5,
+   "auc": 0.858
+  },
+  "v7b0h_1/HumanFitted": {
+   "hli": 81.59,
+   "seg": 96.5,
+   "auc": 0.843
+  },
+  "v5al_1/HumanFitted": {
+   "hli": 78.38,
+   "seg": 96.3,
+   "auc": 0.878
+  },
+  "v5alh_1/HumanFitted": {
+   "hli": 81.06,
+   "seg": 96.2,
+   "auc": 0.847
+  },
+  "v5t0_1/HumanFitted": {
+   "hli": 80.91,
+   "seg": 96.5,
+   "auc": 0.851
+  },
+  "v5t1_1/HumanFitted": {
+   "hli": 83.48,
+   "seg": 96.7,
+   "auc": 0.819
+  },
+  "v5t2_1/HumanFitted": {
+   "hli": 83.78,
+   "seg": 96.5,
+   "auc": 0.813
+  },
+  "v5t3_1/HumanFitted": {
+   "hli": 83.31,
+   "seg": 97.1,
+   "auc": 0.825
+  },
+  "v5m0_1/HumanFitted": {
+   "hli": 83.12,
+   "seg": 96.7,
+   "auc": 0.824
+  },
+  "v5m0_2/HumanFitted": {
+   "hli": 81.94,
+   "seg": 96.4,
+   "auc": 0.837
+  },
+  "v5m1_1/HumanFitted": {
+   "hli": 83.92,
+   "seg": 96.3,
+   "auc": 0.808
+  },
+  "v5m1_2/HumanFitted": {
+   "hli": 85.19,
+   "seg": 97.1,
+   "auc": 0.797
+  },
+  "v5m1_3/HumanFitted": {
+   "hli": 82.66,
+   "seg": 96.1,
+   "auc": 0.824
+  },
+  "v5m1_4/HumanFitted": {
+   "hli": 83.62,
+   "seg": 95.9,
+   "auc": 0.808
+  },
+  "v5m1_5/HumanFitted": {
+   "hli": 80.5,
+   "seg": 96.3,
+   "auc": 0.855
+  },
+  "v5m1_6/HumanFitted": {
+   "hli": 82.09,
+   "seg": 96.3,
+   "auc": 0.834
+  },
+  "v5m2_1/HumanFitted": {
+   "hli": 82.02,
+   "seg": 96.0,
+   "auc": 0.832
+  },
+  "v5p1_2/HumanFitted": {
+   "hli": 83.38,
+   "seg": 96.8,
+   "auc": 0.821
+  },
+  "v5p1_4/HumanFitted": {
+   "hli": 80.96,
+   "seg": 96.7,
+   "auc": 0.852
+  },
+  "v5p1_5/HumanFitted": {
+   "hli": 80.97,
+   "seg": 97.2,
+   "auc": 0.856
+  },
+  "v5p1_6/HumanFitted": {
+   "hli": 82.13,
+   "seg": 96.0,
+   "auc": 0.831
+  },
+  "v6c2k_1/HumanFitted": {
+   "hli": 82.58,
+   "seg": 97.0,
+   "auc": 0.834
+  },
+  "v7c2k_1/HumanFitted": {
+   "hli": 78.86,
+   "seg": 97.1,
+   "auc": 0.878
+  },
+  "v7c2v_1/HumanFitted": {
+   "hli": 73.49,
+   "seg": 94.7,
+   "auc": 0.913
+  },
+  "v7c2_1/HumanFitted": {
+   "hli": 73.65,
+   "seg": 95.3,
+   "auc": 0.915
+  },
+  "v5cL_1/HumanFitted": {
+   "hli": 79.5,
+   "seg": 96.8,
+   "auc": 0.87
+  },
+  "v5cK_1/HumanFitted": {
+   "hli": 74.63,
+   "seg": 96.3,
+   "auc": 0.912
+  },
+  "v5cG_1/HumanFitted": {
+   "hli": 76.17,
+   "seg": 95.4,
+   "auc": 0.894
+  },
+  "v5c1a_1/HumanFitted": {
+   "hli": 71.43,
+   "seg": 94.6,
+   "auc": 0.927
+  },
+  "v5c1a_2/HumanFitted": {
+   "hli": 72.98,
+   "seg": 95.0,
+   "auc": 0.918
+  },
+  "v5b0h_1/HumanLike": {
+   "hli": 45.31,
+   "seg": 85.5,
+   "auc": 0.994
+  },
+  "v5b0h_2/HumanLike": {
+   "hli": 43.69,
+   "seg": 87.4,
+   "auc": 0.996
+  },
+  "v5b0h_3/HumanLike": {
+   "hli": 31.1,
+   "seg": 85.6,
+   "auc": 0.999
+  },
+  "v5b0h_4/HumanLike": {
+   "hli": 41.28,
+   "seg": 87.0,
+   "auc": 0.997
+  },
+  "v5b0h_5/HumanLike": {
+   "hli": 37.59,
+   "seg": 86.2,
+   "auc": 0.998
+  },
+  "v5b0h_6/HumanLike": {
+   "hli": 45.67,
+   "seg": 85.6,
+   "auc": 0.994
+  },
+  "v5b0h_7/HumanLike": {
+   "hli": 40.09,
+   "seg": 85.9,
+   "auc": 0.997
+  },
+  "v5b0h_8/HumanLike": {
+   "hli": 38.6,
+   "seg": 87.7,
+   "auc": 0.998
+  },
+  "v5b0h_9/HumanLike": {
+   "hli": 37.68,
+   "seg": 84.4,
+   "auc": 0.998
+  },
+  "v7b0h_1/HumanLike": {
+   "hli": 34.33,
+   "seg": 86.0,
+   "auc": 0.999
+  },
+  "dumb3/DumbRobotic": {
+   "hli": 0.0,
+   "seg": 65.8,
+   "auc": 1.0
+  }
+ }
+}
