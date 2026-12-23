@@ -265,6 +265,10 @@ namespace LR2.World
             Rumble(hole.center, 0.3f, 40f);
         }
 
+        /// <summary>What a roof throws up when it goes: dust that rolls over its edge and rubble round it, seen from the whole map.</summary>
+        protected void RoofDust(Broken roof, Vector3 d, LR2Fallout.Kind kind, int seed, float since, bool hurts) =>
+            LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(roof.hole.x, roof.top + 0.02f, roof.hole.z), along = d * 1.2f, push = d, kind = kind, power = 0.6f, wide = 0.9f, seed = seed * 4 + 3 }, since, hurts, _by);
+
         protected void WholeRoof(Broken roof)
         {
             if (roof == null) return;

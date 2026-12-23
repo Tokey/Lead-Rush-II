@@ -456,6 +456,7 @@ namespace LR2.World
                 case RoofGoes:
                     if (_roof == null) break;
                     BreakRoof(_roof, _d, _seed, _quiet);
+                    RoofDust(_roof, _d, _site.kind, _seed, _quiet ? Mathf.Max(0f, t - c.t) : 0f, !_replay);
                     if (!_replay) foreach (var wall in _site.walls)
                     {
                         var w = transform.parent.Find(wall.path);
@@ -475,7 +476,7 @@ namespace LR2.World
                     Vector3 at = W(c.at);
                     at.y = GroundAt(at, 2.7f);
                     if (b.body == _dentOf) Dent(true);
-                    LR2Fallout.Drop(new LR2Fallout.Blow { at = at, along = _frame * b.along, push = _d, kind = _site.kind, power = b.power, seed = _seed * 4 + c.part }, _quiet ? Mathf.Max(0f, t - c.t) : 0f, !_replay, _by);
+                    LR2Fallout.Drop(new LR2Fallout.Blow { at = at, along = _frame * b.along, push = _d, kind = _site.kind, power = b.power, wide = b.wide, seed = _seed * 4 + c.part }, _quiet ? Mathf.Max(0f, t - c.t) : 0f, !_replay, _by);
                     if (now)
                     {
                         LR2LevoSounds.Crash(at + Vector3.up * 0.5f, Mathf.Lerp(0.7f, 1f, b.power), Mathf.Lerp(1.1f, 0.9f, b.power));

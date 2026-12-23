@@ -12,8 +12,8 @@ namespace LR2.World
     /// moment between 50 and 60 % of its time (or of its score limit, if the leader gets there first), lightning hits the large thing of
     /// the map and brings it down. Share, notice and fall are drawn once at the start by whoever runs the match and are in the
     /// BIG_STANDS row.
-    /// <para>Notice: 25 to 40 s before, a storm cell comes nearer: thunder from far off, then closer and closer, a gust, the light goes down
-    /// a little (<see cref="WeatherSystem.StormCell"/>; no rain that the map would not have). Then the bolt, 2 s of creaking, the fall. The
+    /// <para>Notice: 25 to 40 s before, a storm cell comes nearer: thunder from far off, then closer and closer, a gust, the clouds grow
+    /// (<see cref="WeatherSystem.StormCell"/>: the light on the ground stays; no rain that the map would not have). Then the bolt, 2 s of creaking, the fall. The
     /// bolt hurts nobody. If the thing has fallen before, nothing of this happens.</para>
     /// Not in a replay (the log has the bolt and the fall), not in network matches (<see cref="LR2Levolution.Enabled"/>), in automated runs
     /// only with <c>-lr2LevoAt seconds</c>, which sets the moment of the strike by hand.

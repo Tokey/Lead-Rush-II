@@ -42,7 +42,7 @@ namespace LR2.World
             {
                 // the bolt and the first lean are high up, the rest is where it lands
                 float high = stack.Top.y - foot.y, k = steel == null ? 0f : Mathf.Clamp01((stack.Seconds - 3f) / 3f);
-                Vector3 look = steel == null ? foot + d * 4.5f + Vector3.up * 5f : Vector3.Lerp(foot + d * 3f + Vector3.up * high * 0.52f, centre + Vector3.up * 2.2f, k);
+                Vector3 look = steel == null ? foot + d * 6f + Vector3.up * 4.5f : Vector3.Lerp(foot + d * 3f + Vector3.up * high * 0.52f, centre + Vector3.up * 2.2f, k);
                 return new Pose(places[i], Quaternion.LookRotation(look - places[i]));
             }
             IEnumerator Both(string name)
@@ -94,6 +94,8 @@ namespace LR2.World
                     yield return Frames(12);
                     yield return Both("bolt");
                     ws?.StormFx?.Hold(0f);
+                    // the bolt stood there for a second instead of a blink: the eye gets used to the day again first
+                    yield return Frames(Mathf.RoundToInt(3f / Step));
                     stack.Begin(way, 77, null, replay: false, lightning: true);
                     Debug.Log($"[LR2] PAIR SHOTS levolution: bolt drawn {drawn}");
                 }
@@ -134,14 +136,20 @@ namespace LR2.World
             // what is there now: from the other side of the wall, along the way it opened, and a section from 3 m
             Vector3 cover = stack.CoverAt(0), second = stack.CoverAt(1);
             Vector3 across = Vector3.Cross(Vector3.up, d);
-            _drawer.pose = new Pose(cover + across * 3.2f + Vector3.up * 0.7f, Quaternion.LookRotation(-across * 3.2f - Vector3.up * 0.6f));
+            _drawer.pose = Beside(cover, across, 4f, 6f);
             yield return Shot("levo_cover", 0.5f);
-            _drawer.pose = new Pose(cover - d * 2.2f - across * 2.4f + Vector3.up * 0.8f, Quaternion.LookRotation(d * 6f + across * 2f + Vector3.up * 0.2f));
+            _drawer.pose = Beside(second, d, 4f, 7f);
             yield return Shot("levo_way_out", 0.5f);
-            _drawer.pose = new Pose(second + d * 3.6f + across * 1.6f + Vector3.up * 0.8f, Quaternion.LookRotation(-d * 6f - across * 2.4f + Vector3.up * 0.8f));
+            _drawer.pose = Beside(cover, -d, 5f, 9f);
             yield return Shot("levo_way_in", 0.5f);
-            _drawer.pose = new Pose(second + d * 1.2f - across * 2.2f + Vector3.up * 0.7f, Quaternion.LookRotation(-d * 1.6f + across * 1.2f + Vector3.up * 2.6f));
-            yield return Shot("levo_roof", 0.5f);
+            Vector3 lies = steel != null ? centre : foot + d * 7.8f;
+            _drawer.pose = Beside(lies + Vector3.up * 0.3f, -across, 6f, 10f, 1.75f);
+            yield return Shot("levo_rubble", 0.5f);
+            if (steel == null)
+            {
+                _drawer.pose = new Pose(second + d * 1.2f - across * 2.2f + Vector3.up * 0.7f, Quaternion.LookRotation(-d * 1.6f + across * 1.2f + Vector3.up * 2.6f));
+                yield return Shot("levo_roof", 0.5f);
+            }
             _drawer.pose = View(0);
             yield return Frames(Mathf.RoundToInt(5f / Step));
             yield return Both("smoke_15s");
@@ -166,34 +174,67 @@ namespace LR2.World
         /// <summary>The side of a square foot that looks this way.</summary>
         private static Vector3 Flat4(Vector3 d) => Mathf.Abs(d.x) > Mathf.Abs(d.z) ? new Vector3(Mathf.Sign(d.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(d.z));
 
-        /// <summary>Two eyes on the floor from which most of the shaft and of the place where it will lie can be seen, a good angle apart.</summary>
+        /// <summary>Two eyes on the floor, 18 to 30 m from the place where it lands, that see the shaft and that place, with nothing close in
+        /// front of them and a good angle between them.</summary>
         private static List<Vector3> LevoPlaces(Vector3 foot, Vector3 d, Vector3 centre, LR2BigThing thing)
         {
             var found = new List<(Vector3 at, float score, float turn)>();
-            for (int a = 0; a < 360; a += 12)
-                for (float far = 13f; far <= (thing is LR2BigFall ? 32f : 24f); far += 2.5f)
+            Vector3 lands = centre == foot ? foot + d * 7.8f : centre;
+            float high = thing.Top.y - foot.y;
+            for (int a = 0; a < 360; a += 6)
+                for (float far = 14f; far <= 32f; far += 1.5f)
                 {
                     Vector3 o = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
-                    if (!NavMesh.SamplePosition(centre + o * far, out var hit, 1.2f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - foot.y) > 0.6f) continue;
-                    Vector3 eye = hit.position + Vector3.up * 1.6f;
-                    float s = 0f;
-                    float high = thing.Top.y - foot.y;
-                    foreach (float y in new[] { 0.11f, 0.28f, 0.48f, 0.7f, 0.93f })
-                        if (Seen(eye, foot + Vector3.up * (y * high))) s += 1f;
+                    if (!NavMesh.SamplePosition(lands + o * far, out var hit, 1f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - foot.y) > 2f) continue;
+                    Vector3 eye = hit.position + Vector3.up * 1.65f;
+                    if (Physics.CheckSphere(eye, 0.45f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    float open = Mathf.Min(OpenView(eye, lands + Vector3.up * 2.2f, 6f), OpenView(eye, foot + d * 3f + Vector3.up * high * 0.52f, 6f)), s = 5f * open;
+                    foreach (float y in new[] { 0.11f, 0.28f, 0.48f, 0.7f, 0.93f }) if (Seen(eye, foot + Vector3.up * (y * high))) s += 0.7f;
                     foreach (float t in new[] { -3f, 0f, 3f })
-                        if (Seen(eye, (centre == foot ? foot + d * 7.8f : centre) + d * t + Vector3.up * 1.6f)) s += 0.8f;
-                    s += 0.8f * Mathf.Abs(Vector3.Cross(o, d).y) - 0.05f * Mathf.Abs(far - 18f);      // it falls across the picture
-                    if (Physics.CheckSphere(eye, 0.4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        foreach (float y in new[] { 0.7f, 2.2f }) if (Seen(eye, lands + d * t + Vector3.up * y)) s += 1f;
+                    // it falls across the picture, not at the eye
+                    s += 1.2f * Mathf.Abs(Vector3.Cross(o, d).y) - 0.25f * Mathf.Max(0f, 18f - far) - 0.1f * Mathf.Max(0f, far - 27f);
                     found.Add((eye, s, a));
                 }
             found.Sort((x, y) => y.score.CompareTo(x.score));
             var picked = new List<Vector3>();
             if (found.Count == 0) return picked;
             picked.Add(found[0].at);
+            float second = 0f;
             foreach (var f in found)
-                if (Mathf.Abs(Mathf.DeltaAngle(f.turn, found[0].turn)) > 60f) { picked.Add(f.at); break; }
-            Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: looks from {string.Join(" and ", picked)}, best score {found[0].score:0.0} of 8.2"));
+                if (Mathf.Abs(Mathf.DeltaAngle(f.turn, found[0].turn)) > 50f) { picked.Add(f.at); second = f.score; break; }
+            Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: looks from {string.Join(" and ", picked)}, scores {found[0].score:0.0} and {second:0.0} of 15.7, lands at {lands}"));
             return picked;
+        }
+
+        /// <summary>Share of the middle of a view in which nothing stands nearer than <paramref name="least"/> metres.</summary>
+        private static float OpenView(Vector3 eye, Vector3 look, float least)
+        {
+            Quaternion q = Quaternion.LookRotation(look - eye);
+            int open = 0;
+            for (int x = -2; x <= 2; x++)
+                for (int y = -1; y <= 1; y++)
+                    if (!Physics.Raycast(eye, q * Quaternion.Euler(y * 12f, x * 13f, 0f) * Vector3.forward, least, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) open++;
+            return open / 15f;
+        }
+
+        /// <summary>A free place some metres from something, on the side of <paramref name="side"/> if there is one, that sees it.</summary>
+        private static Pose Beside(Vector3 it, Vector3 side, float from, float to, float eyeHigh = 1.6f)
+        {
+            float best = float.MinValue;
+            Vector3 at = it + side.normalized * from + Vector3.up * 1.6f;
+            for (int a = 0; a < 360; a += 10)
+                for (float far = from; far <= to + 0.01f; far += 0.5f)
+                {
+                    Vector3 o = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
+                    Vector3 p = it + o * far + Vector3.up * 1.5f;
+                    if (!Physics.Raycast(p, Vector3.down, out var floor, 6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || floor.normal.y < 0.7f) continue;
+                    Vector3 eye = floor.point + Vector3.up * eyeHigh;
+                    if (Physics.CheckSphere(eye, 0.35f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    float s = 3f * OpenView(eye, it, 2.2f) + (Seen(eye, it) ? 4f : 0f) + Vector3.Dot(o, side.normalized);
+                    if (s > best) { best = s; at = eye; }
+                }
+            return new Pose(at, Quaternion.LookRotation(it - at));
         }
 
         private static bool Seen(Vector3 eye, Vector3 at) =>

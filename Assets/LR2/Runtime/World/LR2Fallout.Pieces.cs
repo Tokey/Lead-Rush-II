@@ -16,7 +16,7 @@ namespace LR2.World
     {
         private const float Tick = 1f / 30f, LongestFlight = 6f, OneHitIn = 0.3f;
 
-        private struct Form { public Vector3[] v, n; public Vector2[] uv; public int[] tri; public Vector3 half; public float kg; }
+        private struct Form { public Vector3[] v, n; public Vector2[] uv; public int[] tri; public Vector3 half; public float kg; public bool strewn; }
 
         private struct Bit
         {
@@ -25,7 +25,7 @@ namespace LR2.World
             public Form form;
             public int first;                    // its first corner in the mesh
             public float mass, wide;
-            public byte state;                   // 0 waits, 1 flies, 2 lies, 3 lies and is written
+            public byte state;                   // 0 waits, 1 flies, 2 lies, 3 lies and is written, 4 is strewn soon
         }
 
         private sealed class Heap
@@ -63,14 +63,14 @@ namespace LR2.World
             // how many of each for a whole fall: large and small lumps, long steel, sheets, cables, crumbs
             if (kind == Kind.Brick)
             {
-                AddHeap("bricks", brick, (260, Bricks), (90, HalfBricks));
-                AddHeap("broken brick", core, (170, HalfBricks), (26, Lumps), (170, Crumbs));
+                AddHeap("bricks", brick, (330, Bricks), (130, HalfBricks));
+                AddHeap("broken brick", core, (230, HalfBricks), (60, Lumps), (14, Slabs), (520, Crumbs));
             }
             else
             {
-                AddHeap("concrete", core, (kind == Kind.Concrete ? 60 : 22, Lumps), (kind == Kind.Concrete ? 190 : 90, Small), (150, Crumbs));
-                AddHeap("steel", steel, (52, Braces), (18, Sheets));
-                AddHeap("dark steel", dark, (30, Rods), (16, Cables), (24, Bolts));
+                AddHeap("concrete", core, (kind == Kind.Concrete ? 130 : 115, Lumps), (kind == Kind.Concrete ? 22 : 18, Slabs), (kind == Kind.Concrete ? 260 : 240, Small), (560, Crumbs));
+                AddHeap("steel", steel, (95, Braces), (34, Sheets));
+                AddHeap("dark steel", dark, (80, Rods), (26, Cables), (40, Bolts));
             }
         }
 
@@ -150,8 +150,9 @@ namespace LR2.World
             _hurts = hurts;
             _by = by;
             if (_flightEnds < 0f) _clock = Time.time - since;
-            // the share of the whole that this blow gets: a fall has about 2.6 full blows
-            float share = b.power / 2.6f;
+            // the share of the whole that this blow gets: a fall has about 2.8 full blows
+            float share = b.power / 2.8f;
+            Vector3 line = b.along.sqrMagnitude > 0.01f ? b.along.normalized : b.push, beside = Vector3.Cross(Vector3.up, line).normalized;
             float side = Mathf.Max(0.4f, b.along.magnitude * 0.25f);
             for (int q = 0; q < _heaps.Count; q++)
             {
@@ -166,11 +167,20 @@ namespace LR2.World
                     float volume = 8f * p.form.half.x * p.form.half.y * p.form.half.z;
                     p.mass = p.form.kg > 0f ? p.form.kg : Mathf.Clamp(volume * (b.kind == Kind.Brick ? 1900f : 2300f) * 0.8f, 0.02f, 60f);
                     // most stay near; the light and the lucky go far
-                    float a = R(s, 1, 0f, Mathf.PI * 2f), reach = Mathf.Pow(R(s, 2, 0f, 1f), 2.1f), light = Mathf.Clamp01(1.25f - size * 1.6f);
+                    float a = R(s, 1, 0f, Mathf.PI * 2f), reach = Mathf.Pow(R(s, 2, 0f, 1f), 1.7f), light = Mathf.Clamp01(1.25f - size * 1.6f);
                     var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                    float fast = (1.4f + 7.4f * reach * light + 2.6f * reach) * Mathf.Lerp(0.75f, 1.1f, b.power) * (1f + 0.35f * Vector3.Dot(dir, b.push));
+                    float fast = (1.9f + 6.6f * reach * light + 2.6f * reach) * Mathf.Lerp(0.75f, 1.1f, b.power) * (1f + 0.35f * Vector3.Dot(dir, b.push));
                     float up = R(s, 3, 0.18f, 0.95f);
-                    p.at = b.at + b.along * R(s, 4, -1f, 1f) + new Vector3(dir.x, 0f, dir.z) * R(s, 5, 0.1f, side + 0.6f) + Vector3.up * (0.12f + R(s, 6, 0f, 0.9f));
+                    p.at = b.at + b.along * R(s, 4, -1f, 1f) + new Vector3(dir.x, 0f, dir.z) * R(s, 5, 0.1f, side + 0.6f) + Vector3.up * (0.12f + R(s, 6, 0f, 0.9f)) + beside * (Vector3.Dot(dir, beside) < 0f ? -b.wide : b.wide);
+                    if (p.form.strewn)
+                    {
+                        // crumbs: too small to be seen flying, they lie there when the dust opens
+                        p.speed = dir * (Mathf.Lerp(9f, 13f, b.power) * Mathf.Pow(R(s, 13, 0.004f, 1f), 0.75f));
+                        p.turn = Quaternion.Euler(0f, R(s, 7, 0f, 360f), 0f);
+                        p.at.y = b.at.y + 0.7f;
+                        p.state = 4;
+                        continue;
+                    }
                     p.was = p.at;
                     p.speed = dir * (fast * Mathf.Cos(up)) + Vector3.up * (fast * Mathf.Sin(up) + 0.6f);
                     p.turn = p.before = Quaternion.Euler(R(s, 7, 0f, 360f), R(s, 8, 0f, 360f), R(s, 9, 0f, 360f));
@@ -186,7 +196,15 @@ namespace LR2.World
         {
             if (_flightEnds < 0f) return;
             float now = Time.time;
-            bool any = true;
+            bool any = true, strews = false;
+            int still = now - _clock > 1f ? 5000 : 70;       // so many crumbs in a frame, all at once when a replay jumps
+            foreach (var h in _heaps)
+                for (int i = 0; i < h.next; i++)
+                    if (h.bits[i].state == 4)
+                    {
+                        if (still-- <= 0) { strews = true; break; }
+                        Strew(ref h.bits[i]);
+                    }
             for (int guard = 0; _clock + Tick <= now && any && guard < 400; guard++)
             {
                 _clock += Tick;
@@ -202,7 +220,22 @@ namespace LR2.World
             }
             float k = Mathf.Clamp01((now - _clock) / Tick);
             foreach (var h in _heaps) Write(h, k);
-            if (!any) { _flightEnds = -1f; _clock = now; }
+            if (!any) { _clock = now; if (!strews) _flightEnds = -1f; }
+        }
+
+        /// <summary>A crumb goes to its place at once: as far as nothing stands in the way, and down to the floor.</summary>
+        private static void Strew(ref Bit p)
+        {
+            Vector3 way = p.speed;
+            float l = way.magnitude;
+            way /= Mathf.Max(0.01f, l);
+            if (Physics.Raycast(p.at, way, out var wall, l, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) l = Mathf.Max(0f, wall.distance - 0.08f - 0.25f * (l - wall.distance) / (1f + l - wall.distance));
+            Vector3 from = p.at + way * l;
+            p.at = Vector3.down * 50f;
+            p.state = 2;
+            if (!Physics.Raycast(from, Vector3.down, out var floor, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || floor.normal.y < 0.6f) return;
+            p.at = floor.point + floor.normal * (p.form.half.y * 0.7f);
+            p.turn = Quaternion.FromToRotation(Vector3.up, floor.normal) * p.turn;
         }
 
         private void Move(ref Bit p, bool last)
@@ -333,15 +366,17 @@ namespace LR2.World
             return f;
         }
 
+        /// <summary>A broken plate of concrete, a step or two across.</summary>
+        private static Form Slabs(int k) => Rock(k, new Vector3(F(k, 40, 0.32f, 0.62f), F(k, 41, 0.07f, 0.13f), F(k, 42, 0.25f, 0.5f)), 0.5f);
         private static Form Lumps(int k) => Rock(k, new Vector3(F(k, 40, 0.09f, 0.24f), F(k, 41, 0.06f, 0.15f), F(k, 42, 0.08f, 0.2f)), 0.42f);
         private static Form Small(int k) => Rock(k, new Vector3(F(k, 40, 0.03f, 0.09f), F(k, 41, 0.02f, 0.06f), F(k, 42, 0.03f, 0.08f)), 0.42f);
-        private static Form Crumbs(int k) => Rock(k, new Vector3(F(k, 40, 0.01f, 0.03f), F(k, 41, 0.008f, 0.02f), F(k, 42, 0.01f, 0.028f)), 0.45f);
+        private static Form Crumbs(int k) { var f = Rock(k, new Vector3(F(k, 40, 0.014f, 0.05f), F(k, 41, 0.01f, 0.028f), F(k, 42, 0.014f, 0.045f)), 0.45f); f.strewn = true; return f; }
 
         /// <summary>A brace torn out of a girder, bent once.</summary>
         private static Form Braces(int k)
         {
             var s = new LR2SteelShape(1);
-            float l = F(k, 40, 0.35f, 0.95f), bend = F(k, 41, 0.1f, 0.5f), t = F(k, 42, 0.05f, 0.075f);
+            float l = F(k, 40, 0.5f, 1.6f), bend = F(k, 41, 0.1f, 0.5f), t = F(k, 42, 0.05f, 0.075f);
             Vector3 a = new Vector3(-l * 0.55f, 0f, 0f), b = new Vector3(l * F(k, 43, -0.15f, 0.25f), 0f, bend * l * 0.6f), c = new Vector3(l * 0.5f, 0f, -bend * l * 0.2f);
             s.Bar(0, a, b, t);
             s.Bar(0, b, c, t);
@@ -362,7 +397,7 @@ namespace LR2.World
         private static Form Rods(int k)
         {
             var s = new LR2SteelShape(1);
-            float l = F(k, 40, 0.25f, 0.8f), b = F(k, 41, -0.2f, 0.2f);
+            float l = F(k, 40, 0.35f, 1.0f), b = F(k, 41, -0.2f, 0.2f);
             s.Bar(0, new Vector3(-l, 0f, 0f), new Vector3(0f, 0f, b), 0.018f);
             s.Bar(0, new Vector3(0f, 0f, b), new Vector3(l, 0f, -b * 0.5f), 0.018f);
             return Heavy(s, 2f * l * 2f);

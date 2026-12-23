@@ -15,7 +15,7 @@ namespace LR2.World
     /// little smoke goes up there for the rest of the match.
     /// <para>The dust is a function of the time since the blow alone, and the pieces fly in fixed steps from fixed numbers, so a replay
     /// can be put to any moment. Everything is made while the map loads (<see cref="Prepare"/>). A soldier 15 m away can be seen again
-    /// after about 7 s: the numbers in <see cref="FrontAlpha"/> and <see cref="Haze"/> are held to that (checked outside the game).</para>
+    /// some 5 s after the blow: the numbers in <see cref="LR2FalloutCloud"/> and <see cref="Haze"/> are held to that (measured outside the game).</para>
     /// Only what <see cref="LR2Levolution"/> builds calls this. The look of it needs the weapon effects v2; the pieces and their hits do not.
     /// </summary>
     internal sealed partial class LR2Fallout : MonoBehaviour
@@ -28,22 +28,15 @@ namespace LR2.World
             public Vector3 at, along, push;      // on the ground; half its length; flat direction in which it was going
             public Kind kind;
             public float power;                  // 1: a chimney's section, a counterweight; 0.4 a boom's end
+            public float wide;                   // half the width of what lies there: the pieces start beside it
             public int seed;
         }
 
-        private const int MaxPuffs = 110, Rays = 24, Veils = 26, Motes = 70, MaxMarks = 5;
-        private const float FrontLife = 13f, HangLife = 92f;
-
-        private struct Puff
-        {
-            public Vector3 from, dir;
-            public float reach, born, size, alpha, climb, life, shade;
-            public uint look;
-            public Color own;                    // alpha 0: the dust of the place
-        }
+        private const int MaxPuffs = 160, Rays = LR2FalloutCloud.Rays, Veils = 9, Motes = 70, MaxMarks = 5;
+        private const float FrontLife = 16f, HangLife = 92f;
 
         private static LR2Fallout s_it;
-        private readonly List<Puff> _puffs = new List<Puff>(MaxPuffs);
+        private readonly List<LR2FalloutCloud.Puff> _puffs = new List<LR2FalloutCloud.Puff>(MaxPuffs);
         private ParticleSystem _front, _hang, _dots;
         private readonly ParticleSystem.Particle[] _p = new ParticleSystem.Particle[MaxPuffs + Veils + Motes];
         private Material _frontMat, _dotMat;
@@ -56,7 +49,7 @@ namespace LR2.World
         private int _marksUsed;
         private Material _markMat;
         private Texture2D _markTex;
-        private static readonly float[] s_free = new float[Rays];
+        private static readonly float[] s_low = new float[Rays], s_over = new float[Rays];
 
         /// <summary>For the log and the picture runs.</summary>
         public static string Describe() => s_it == null ? "no fallout"
@@ -108,10 +101,10 @@ namespace LR2.World
             if (s_it == null || s_it._front == null) return;
             colour.a = 1f;
             for (int i = 0; i < puffs && s_it._puffs.Count < MaxPuffs; i++)
-                s_it._puffs.Add(new Puff
+                s_it._puffs.Add(new LR2FalloutCloud.Puff
                 {
-                    from = at, dir = new Vector3(R(puffs, i, -1f, 1f), 0f, R(puffs, i + 50, -1f, 1f)), reach = size * 1.6f, born = Time.time + i * 0.35f, size = size * R(puffs, i + 70, 0.8f, 1.5f),
-                    climb = R(puffs, i + 90, 1.5f, 4f), alpha = 0.30f, life = FrontLife + 1f, shade = 1f, look = (uint)(i * 6151 + 11), own = colour
+                    from = at, dir = new Vector3(R(puffs, i, -1f, 1f), 0f, R(puffs, i + 50, -1f, 1f)), reach = size * 1.6f, born = Time.time + i * 0.35f, size = size * R(puffs, i + 70, 1.6f, 2.8f),
+                    high = R(puffs, i + 90, 1.5f, 4f), alpha = 0.34f, hold = 1.5f, thins = 3f, life = 13f, shade = 1f, look = (uint)(i * 6151 + 11), own = colour
                 });
         }
 
@@ -132,14 +125,11 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ how thick, by time
 
-        /// <summary>The front: up within 0.2 s, thick for 2 s, one tenth after 7 s.</summary>
-        public static float FrontAlpha(float t) => t <= 0f ? 0f : Mathf.Clamp01(t / 0.2f) * (t < 1.6f ? 1f : Mathf.Exp(-(t - 1.6f) / 2.2f)) * Mathf.Clamp01((FrontLife - t) / 3f);
-
         /// <summary>What hangs in the air afterwards, 0..1.</summary>
         public static float Haze(float t) => t <= 0f ? 0f : Mathf.SmoothStep(0f, 1f, t / 5f) * Mathf.Exp(-Mathf.Max(0f, t - 5f) / 27f) * Mathf.Clamp01((HangLife - t) / 20f);
 
         /// <summary>Metres one can look through the haze at its thickest (the light falls to 1/e).</summary>
-        public const float ThickestPath = 45f;
+        public const float ThickestPath = 60f;
 
         private static float R(int seed, int n, float a, float b) => Mathf.Lerp(a, b, LR2ShellMesh.Rnd(seed, n, 5171));
 
@@ -150,53 +140,29 @@ namespace LR2.World
             Color colour = ColourOf(b.kind);
             var weather = WeatherSystem.Instance;
             // wet ground binds some of it, but what was inside the thing is dry
-            float dry = weather != null ? Mathf.Lerp(1f, 0.72f, weather.Wetness) : 1f, much = b.power * dry * (b.kind == Kind.Water ? 0.55f : 1f);
+            float dry = weather != null ? Mathf.Lerp(1f, 0.72f, weather.Wetness) : 1f, much = b.power * dry * (b.kind == Kind.Water ? 0.85f : 1f);
             float born = Time.time - since;
             if (since < FrontLife)
             {
-                float far = Mathf.Lerp(9f, 21f, b.power);
-                Vector3 eye = b.at + Vector3.up * 0.9f;
                 for (int i = 0; i < Rays; i++)
                 {
                     float a = i * Mathf.PI * 2f / Rays;
-                    s_free[i] = Physics.Raycast(eye, new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)), out var hit, far + 2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance : far + 2f;
-                }
-                int n = Mathf.RoundToInt(Mathf.Lerp(12f, 30f, b.power));
-                for (int i = 0; i < n && _puffs.Count < MaxPuffs; i++)
-                {
-                    float a = (i + R(b.seed, i, -0.4f, 0.4f)) * Mathf.PI * 2f / n;
                     var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                    int ray = Mathf.RoundToInt(Mathf.Repeat(a, Mathf.PI * 2f) / (Mathf.PI * 2f) * Rays) % Rays;
-                    float free = Mathf.Min(s_free[ray], Mathf.Min(s_free[(ray + 1) % Rays], s_free[(ray + Rays - 1) % Rays]) + 1.5f);
-                    float want = far * R(b.seed, i + 100, 0.45f, 1f) * (1f + 0.25f * Vector3.Dot(dir, b.push)), reach = Mathf.Min(want, Mathf.Max(0.3f, free - 1.3f));
-                    _puffs.Add(new Puff
-                    {
-                        from = b.at + b.along * R(b.seed, i + 200, -0.9f, 0.9f), dir = dir, reach = reach, born = born, size = R(b.seed, i + 300, 2.6f, 4.2f),
-                        // what a wall stops goes up along it
-                        climb = 0.25f + 2.6f * Mathf.Clamp01(1f - reach / Mathf.Max(1f, want)), alpha = 0.42f * Mathf.Clamp01(much + 0.15f), life = FrontLife,
-                        shade = R(b.seed, i + 400, 0.86f, 1.05f), look = (uint)(b.seed * 31 + i * 7919 + 1)
-                    });
+                    s_low[i] = Way(b.at + Vector3.up * 0.7f, dir);
+                    s_over[i] = Way(b.at + Vector3.up * 2.5f, dir);
                 }
-                // the middle goes up: over head height after two seconds, and it stays there longest
-                int up = Mathf.RoundToInt(10f * b.power);
-                for (int i = 0; i < up && _puffs.Count < MaxPuffs; i++)
-                    _puffs.Add(new Puff
-                    {
-                        from = b.at + b.along * R(b.seed, i + 500, -1f, 1f) + Vector3.up * R(b.seed, i + 520, 0.6f, 2f), dir = new Vector3(R(b.seed, i + 540, -1f, 1f), 0f, R(b.seed, i + 560, -1f, 1f)),
-                        reach = 2.4f, born = born, size = R(b.seed, i + 580, 3f, 4.6f), climb = R(b.seed, i + 600, 3.5f, 7.5f), alpha = 0.30f * much, life = 26f,
-                        shade = R(b.seed, i + 620, 0.9f, 1.05f), look = (uint)(b.seed * 37 + i * 6007 + 3)
-                    });
+                LR2FalloutCloud.Make(_puffs, MaxPuffs, b.at, b.along, b.push, b.power, Mathf.Clamp01(0.25f + 0.75f * much), b.seed, born, s_low, s_over);
                 if (since < 0.5f)
                 {
                     LR2GroundHaze.Blast(b.at + Vector3.up * 0.3f, Mathf.Lerp(6f, 13f, b.power), Mathf.Lerp(0.8f, 1.6f, b.power));
                     for (int i = 0; i < 3; i++)
                     {
                         Vector3 at = b.at + b.along * (i - 1) * 0.8f + b.push * (i * 1.5f);
-                        LR2GroundHaze.AddSmoke(at, 4.5f, 1.1f * much, colour, 5f);
+                        LR2GroundHaze.AddSmoke(at, 5.5f, 0.6f * much, colour, 5f);
                     }
                 }
             }
-            if (since < 60f) LR2GroundHaze.AddSmoke(b.at, 5.5f, 0.9f * much * (1f - since / 60f), colour, 60f - since);
+            if (since < 60f) LR2GroundHaze.AddSmoke(b.at, 6f, 0.6f * much * (1f - since / 60f), colour, 60f - since);
             if (_hangPower <= 0f || Time.time - _hangFrom > HangLife)
             {
                 _hangFrom = born;
@@ -204,11 +170,18 @@ namespace LR2.World
                 _hangPower = much;
                 _hangColour = colour;
             }
-            else _hangPower = Mathf.Min(1f, _hangPower + 0.4f * much);
+            else
+            {
+                _hangPower = Mathf.Min(1f, _hangPower + 0.4f * much);
+                if (b.at.y < _hangAt.y - 1f) _hangAt = b.at;       // the roof went first, the rest is on the ground
+            }
             _smokes.Add((b.at + b.along * 0.5f, colour));
             _nextWisp = Time.time + 20f;
             Mark(b);
         }
+
+        private static float Way(Vector3 eye, Vector3 dir) =>
+            Physics.Raycast(eye, dir, out var hit, 26f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance : 26f;
 
         private void LateUpdate()
         {
@@ -238,15 +211,10 @@ namespace LR2.World
                 var p = _puffs[i];
                 float t = now - p.born;
                 if (t > p.life) { _puffs.RemoveAt(i); continue; }
-                bool rises = p.life > FrontLife;
-                float alpha = p.alpha * (rises ? Mathf.Clamp01(t / 0.5f) * Mathf.Exp(-t / 6f) * Mathf.Clamp01((p.life - t) / 6f) : FrontAlpha(t));
-                if (alpha < 0.004f) continue;
-                float gone = 1f - Mathf.Exp(-t / 1.5f), size = p.size * (0.45f + 0.75f * (1f - Mathf.Exp(-t / 2.2f)) + 0.02f * t);
-                Vector3 at = p.from + p.dir * (p.reach * gone) + Vector3.up * (size * 0.30f + p.climb * (1f - Mathf.Exp(-t / 3f)));
-                if (t > 3f) at.x += wind * 0.35f * (t - 3f) * (rises ? 1f : 0.4f);
+                if (!LR2FalloutCloud.At(p, t, wind, out Vector3 at, out float size, out float alpha)) continue;
                 // no puff right in front of the eye: it would fill the picture and cost the most
                 float near = (at - eye).magnitude;
-                alpha *= Mathf.Clamp01((near - size * 0.35f) / 1.5f);
+                alpha *= Mathf.Clamp01((near - size * 0.12f) / (size * 0.3f));
                 if (alpha < 0.004f) continue;
                 if (p.own.a > 0f) Put(n++, at, size, new Color(p.own.r, p.own.g, p.own.b, alpha), p.look);
                 else Put(n++, at, size, new Color(c.r * p.shade, c.g * p.shade, c.b * p.shade, alpha), p.look);
@@ -262,7 +230,7 @@ namespace LR2.World
             _p[i].startColor = c;
             _p[i].randomSeed = look;
             _p[i].startLifetime = 1000f;
-            _p[i].remainingLifetime = 1000f * (1f - ((look * 2654435761u) >> 8 & 0xFFFF) / 65536f * 0.998f) - 0.5f;      // which picture of the sheet
+            _p[i].remainingLifetime = 1000f * (1f - (LR2FalloutCloud.Picture(look) + 0.5f) / 16f);      // which picture of the sheet
         }
 
         private void Hang(float now)
@@ -288,9 +256,9 @@ namespace LR2.World
             float wind = WeatherSystem.Wind;
             for (int i = 0; i < Veils; i++)
             {
-                float a = i * 2.39996f, r = 21f * Mathf.Sqrt((i + 0.5f) / Veils), breathe = 0.7f + 0.3f * Mathf.Sin(now * 0.21f + i * 1.7f);
+                float a = i * 2.39996f, r = 17f * Mathf.Sqrt((i + 0.5f) / Veils), breathe = 0.7f + 0.3f * Mathf.Sin(now * 0.21f + i * 1.7f);
                 var at = new Vector3(Mathf.Cos(a) * r + wind * 0.22f * t, R(i, 71, 2.7f, 5.8f), Mathf.Sin(a) * r);
-                Put(i, _hangAt + at, R(i, 72, 4.2f, 6.4f), new Color(_hangColour.r, _hangColour.g, _hangColour.b, 0.075f * k * breathe * (1.15f - r / 30f)), (uint)(i * 7919 + 13));
+                Put(i, _hangAt + at, R(i, 72, 6.5f, 9f), new Color(_hangColour.r, _hangColour.g, _hangColour.b, 0.13f * k * breathe * (1.15f - r / 30f)), (uint)(i * 7919 + 13));
             }
             _hang.SetParticles(_p, Veils);
             // fine grains in the light round the eye
@@ -310,12 +278,13 @@ namespace LR2.World
         private void MakeDust(LR2FxLibrary lib)
         {
             _frontMat = new Material(lib.smokeLit) { name = lib.smokeLit.name + " (fallout)", hideFlags = HideFlags.DontSave };
-            _frontMat.SetFloat("_SoftFade", 1.1f);
+            _frontMat.SetFloat("_SoftFade", 1.5f);
+            _frontMat.SetFloat("_AmbientScale", 1.25f);       // tall and pale: it gets the sky from all sides
             _frontMat.SetFloat("_NearFade", 1.8f);
             _dotMat = new Material(lib.smokeLit) { name = lib.smokeLit.name + " (fallout grains)", hideFlags = HideFlags.DontSave };
             _dotMat.SetFloat("_SoftFade", 0.02f);
             _dotMat.SetFloat("_NearFade", 0.3f);
-            _front = System_("Front", lib, _frontMat, MaxPuffs, 0.75f);
+            _front = System_("Front", lib, _frontMat, MaxPuffs, 0.95f);
             _hang = System_("Hang", lib, _frontMat, Veils, 0.8f);
             _dots = System_("Grains", lib, _dotMat, Motes, 0.05f);
             var go = new GameObject("Hanging dust");
@@ -409,9 +378,9 @@ namespace LR2.World
                     float tongue = 0.62f + 0.34f * Mathf.PerlinNoise(Mathf.Cos(a) * 2.2f + 7f, Mathf.Sin(a) * 2.2f + 3f);
                     float body = Mathf.SmoothStep(1f, 0f, r / tongue);
                     float patch = 0.55f + 0.6f * Mathf.PerlinNoise(u * 5f + 20f, v * 5f + 9f) * Mathf.PerlinNoise(u * 13f + 2f, v * 13f + 31f) * 2f;
-                    float speck = LR2ShellMesh.Rnd(x, y, 5) < 0.05f * (1f - r) ? 0.75f : 0f;
-                    float cover = Mathf.Clamp01(Mathf.Max(body * patch * 0.62f, r < 0.97f ? speck : 0f));
-                    float shade = 0.86f + 0.2f * LR2ShellMesh.Rnd(x / 2, y / 2, 6);
+                    float speck = LR2ShellMesh.Rnd(x, y, 5) < 0.09f * (1f - r) ? 0.85f : 0f;
+                    float cover = Mathf.Clamp01(Mathf.Max(body * patch * 0.95f, r < 0.97f ? speck : 0f));
+                    float shade = (speck > 0f ? 0.62f : 0.86f) + 0.24f * LR2ShellMesh.Rnd(x / 2, y / 2, 6);
                     px[y * size + x] = new Color(c.r * shade, c.g * shade, c.b * shade, cover);
                 }
             return px;
@@ -422,10 +391,10 @@ namespace LR2.World
             if (_markMat == null || _marksUsed >= MaxMarks) return;
             for (int i = 0; i < _marksUsed; i++) if ((_marks[i].transform.position - b.at).sqrMagnitude < 9f) return;
             var d = _marks[_marksUsed++];
-            float size = Mathf.Lerp(7f, 14f, b.power);
+            float size = Mathf.Lerp(12f, 24f, b.power);
             d.transform.SetPositionAndRotation(b.at + Vector3.up * 0.1f, Quaternion.Euler(90f, R(b.seed, 700, 0f, 360f), 0f));
             d.size = new Vector3(size, size, 1.3f);
-            d.fadeFactor = 0.9f;
+            d.fadeFactor = 1f;
             d.gameObject.SetActive(true);
         }
 

@@ -21,6 +21,8 @@ namespace LR2.World
         private float _baseShape = 0.855f;
         private float _baseErosion = 0.88f;
         private float _baseMultiScatter = 0.50f;
+        private float _baseShadow = -1f;
+        private const float CellClouds = 0.65f;
         private float _seed;
 
         public bool HasVolumetricClouds => _clouds != null;
@@ -117,6 +119,9 @@ namespace LR2.World
             float windFactor = WeatherSystem.Wind;
             float flash = w != null ? w.LightningFlash : 0f;
             float stormTarget = w != null ? w.CloudStormWeight : Mathf.Clamp01(rain * 0.85f);
+            // 12-23, the storm cell of the match: the clouds one sees grow, the light on the ground does not follow (their shadow gets thinner)
+            float cell = WeatherSystem.StormCell;
+            stormTarget = Mathf.Max(stormTarget, CellClouds * cell);
             // a clip of a replay begins in the middle of a match: its sky stands as it was, it does not close in the first 7 s
             var replay = TelemetryMatchReplayer.Instance;
             bool begins = replay != null && replay.Holding;
@@ -134,6 +139,11 @@ namespace LR2.World
 
             if (_clouds != null)
             {
+                if (cell > 0f || _baseShadow >= 0f)
+                {
+                    if (_baseShadow < 0f) _baseShadow = _clouds.shadowOpacity.value;
+                    _clouds.shadowOpacity.Override(_baseShadow * (1f - 0.7f * cell));
+                }
                 _clouds.globalWindSpeed.value = CustomWind(_speed);
                 _clouds.orientation.value = CustomWind(Mathf.Repeat(dir, 360f));
                 _clouds.verticalShapeWindSpeed.value = Mathf.Lerp(3f, 18f, _storm);

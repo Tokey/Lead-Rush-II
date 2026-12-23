@@ -6,7 +6,7 @@ namespace LR2.World
     /// <summary>The steel structures and their places. All lengths are in the frame of the structure: x along the fall, y up, z across.</summary>
     internal sealed partial class LR2BigFall
     {
-        internal struct Blow { public int body; public float above, power; public Vector3 at, along; }
+        internal struct Blow { public int body; public float above, power, wide; public Vector3 at, along; }
         internal struct WallHit { public string path; public Vector3 at; public float power; }
 
         internal sealed class Site
@@ -44,8 +44,8 @@ namespace LR2.World
                 blows = new[]
                 {
                     new Blow { body = LR2LevoPlans.CraneJibTip, above = 5.6f },
-                    new Blow { body = LR2LevoPlans.CraneCounter, above = 0.12f, power = 1f, at = new Vector3(23.7f, 0f, 0f), along = new Vector3(0.8f, 0f, 0f) },
-                    new Blow { body = LR2LevoPlans.CraneHigh, above = 7.0f, power = 0.55f, at = new Vector3(20.2f, 0f, 0f), along = new Vector3(1.2f, 0f, 0f) },
+                    new Blow { body = LR2LevoPlans.CraneCounter, above = 0.12f, power = 1f, wide = 0.85f, at = new Vector3(23.7f, 0f, 0f), along = new Vector3(0.8f, 0f, 0f) },
+                    new Blow { body = LR2LevoPlans.CraneHigh, above = 7.0f, power = 0.75f, wide = 0.3f, at = new Vector3(20.2f, 0f, 0f), along = new Vector3(1.2f, 0f, 0f) },
                 },
                 roof = "Structures/TransitDepot_NW/RoofWest", roofHole = new Vector3(23.9f, 4.14f, 0f), holeLong = 2.3f, holeWide = 1.7f,
                 walls = new[]
@@ -65,9 +65,9 @@ namespace LR2.World
                 dangerFrom = new Vector3(6.5f, 0f, 0f), dangerTo = new Vector3(23.5f, 0f, 0f), dangerWide = 3.9f, smokeFrom = new Vector3(8f, 0f, 0f), smokeTo = new Vector3(21f, 0f, 0f),
                 blows = new[]
                 {
-                    new Blow { body = LR2LevoPlans.BoomLoad, above = 0.12f, power = 1f, along = new Vector3(0f, 0f, 2.6f) },
+                    new Blow { body = LR2LevoPlans.BoomLoad, above = 0.12f, power = 1f, wide = 1.35f, along = new Vector3(0f, 0f, 2.6f) },
                     new Blow { body = LR2LevoPlans.BoomMid, above = 5.3f },
-                    new Blow { body = LR2LevoPlans.BoomTip, above = 2.0f, power = 0.65f, at = new Vector3(21.2f, 0f, 0f), along = new Vector3(0.8f, 0f, 0f) },
+                    new Blow { body = LR2LevoPlans.BoomTip, above = 2.0f, power = 0.7f, wide = 0.5f, at = new Vector3(21.2f, 0f, 0f), along = new Vector3(0.8f, 0f, 0f) },
                 },
                 moments = new[] { 0.6f, 1.6f, 2.3f, 2.8f, 3.1f, 3.4f, 3.8f, 4.3f, 4.7f, 5.0f, 5.3f, 5.5f, 6.2f, 9f }
             },
@@ -81,8 +81,8 @@ namespace LR2.World
                 dangerFrom = new Vector3(2f, 0f, 0f), dangerTo = new Vector3(18.5f, 0f, 0f), dangerWide = 3.4f, smokeFrom = new Vector3(6f, 0f, 0f), smokeTo = new Vector3(17f, 0f, 0f),
                 blows = new[]
                 {
-                    new Blow { body = LR2LevoPlans.TowerTank, above = 0.12f, power = 1f, along = new Vector3(1.2f, 0f, 0f) },
-                    new Blow { body = LR2LevoPlans.TowerTank, above = 0.02f, power = 0.4f, at = new Vector3(8.5f, 0f, 0f), along = new Vector3(3f, 0f, 0f) },
+                    new Blow { body = LR2LevoPlans.TowerTank, above = 0.12f, power = 1f, wide = 2.1f, along = new Vector3(1.2f, 0f, 0f) },
+                    new Blow { body = LR2LevoPlans.TowerTank, above = 0.02f, power = 0.6f, wide = 1.7f, at = new Vector3(8.5f, 0f, 0f), along = new Vector3(3f, 0f, 0f) },
                 },
                 moments = new[] { 0.6f, 1.6f, 2.3f, 3.2f, 4.0f, 4.6f, 5.1f, 5.5f, 5.8f, 6.0f, 6.2f, 6.6f, 7.4f, 11f }
             },

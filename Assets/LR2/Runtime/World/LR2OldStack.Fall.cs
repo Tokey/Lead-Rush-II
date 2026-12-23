@@ -236,6 +236,7 @@ namespace LR2.World
                 _roofGone = true;
                 _speed *= 0.75f;
                 BreakRoof(_roof, _d, _seed, _quiet);
+                RoofDust(_roof, _d, LR2Fallout.Kind.Brick, _seed, _quiet ? Mathf.Max(0f, Time.time - _began - _sim) : 0f, !_replay);
             }
             while (w.wall != null && _strike < StrikeAt.Length && Under(1, w.wallAt) < _foot.y + StrikeAt[_strike])
             {
@@ -290,7 +291,7 @@ namespace LR2.World
             LR2Fallout.Drop(new LR2Fallout.Blow
             {
                 at = new Vector3(_rest[k].position.x, _ground[k], _rest[k].position.z), along = lies.normalized * Half, push = _d,
-                kind = LR2Fallout.Kind.Brick, power = bursts ? 1f : 0.45f, seed = _seed * 4 + k
+                kind = LR2Fallout.Kind.Brick, power = bursts ? 0.9f : 0.4f, wide = 0.9f, seed = _seed * 4 + k
             }, _quiet ? Mathf.Max(0f, Time.time - _began - _sim) : 0f, !_replay, _by);
             if (!_replay)
             {

@@ -38,11 +38,12 @@ namespace LR2.World
     {
         public static float Wind { get; private set; } = 0.3f;
         public static WeatherSystem Instance { get; private set; }
-        /// <summary>12-22, <see cref="LR2LevoStrike"/>: how near the storm cell is that brings the lightning of the match, 0..1. It draws the
-        /// cloud deck over the map up to <see cref="CellDeck"/> where it is thinner, never the other way, and brings no rain. And the
-        /// gust that runs ahead of it, on top of the wind.</summary>
+        /// <summary>12-22, <see cref="LR2LevoStrike"/>: how near the storm cell is that brings the lightning of the match, 0..1. It thickens the
+        /// clouds one sees (<see cref="SkyCloudMotion"/>) and nothing else: sun, sky light, exposure and lamps stay as the map has them at
+        /// that moment, and the map's own deck does not close any further while the cell is there, so nobody is harder to see for
+        /// it (12-23). It brings no rain. And the gust that runs ahead of it, on top of the wind.</summary>
         internal static float StormCell, Gust;
-        private const float CellDeck = 0.85f;
+        private float _cellGone = -999f;
         /// <summary>B213: the sun light this system dims for storms, and its storm-free intensity (the HDRI sky lux is derived from
         /// it, so a settings change mid-storm does not bake the storm into the sky's base).</summary>
         public Light SunLight => sun;
@@ -459,11 +460,19 @@ namespace LR2.World
             float gold = _arc.goldEnd ? Mathf.SmoothStep(0f, 1f, (p - 0.87f) / 0.06f) : 0f;
             _gold = DarkAt >= 0f ? gold : Mathf.MoveTowards(_gold, gold, Time.deltaTime / 6f);
             // the deck never jumps, also when a new match sets the clock back
-            float deck = Mathf.Max(_darkMap * want, CellDeck * StormCell);
-            _dark = DarkAt >= 0f ? deck : Mathf.MoveTowards(_dark, deck, Time.deltaTime / 8f);
+            float deck = _darkMap * want;
+            if (DarkAt >= 0f) _dark = deck;
+            else
+            {
+                // the light stays what it was when the storm cell came (a match that points end early can have it while the deck still
+                // closes); afterwards the deck closes slowly
+                bool cell = StormCell > 0.01f;
+                if (cell) { _cellGone = Time.time; deck = Mathf.Min(deck, _dark); }
+                _dark = Mathf.MoveTowards(_dark, deck, Time.deltaTime / (deck > _dark && Time.time - _cellGone < 60f ? 45f : 8f));
+            }
             LR2LookDirector.WeatherWarm = DarkWarm * _dark + GoldWarm * (1f - Mathf.SmoothStep(0f, 1f, _dark)) + 8f * _gold;
 
-            if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f) return;
+            if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;
             // the change to the end weather starts early enough to be over when the last 7 % begin
             int next = p <= 0f ? _startPreset
                 : p < 0.09f ? PresetOf(_arc.build)
