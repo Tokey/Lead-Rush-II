@@ -39,6 +39,12 @@ namespace LR2.Weapons
     /// 0.25 to 0.8, as the light on the soldiers) and with the sight; by day and at the hip it is exactly 1. "Or maybe soldiers
     /// more env less" (19:24): so the glass itself gives only a little, and the light on the soldiers rises while it is raised
     /// (<see cref="Raised"/>, read by <see cref="LR2.World.LR2SoldierRim"/>).</para>
+    /// <para>12-22 20:30 (user: "the rds and holo, when not ads, insted of making them look yello, make them look purple/blusih
+    /// iridecent optics type, and when looked through, keep current", "instead of making the entire game brighter, when ads, just make
+    /// the ads sight bright, keep rest as is"): the warm filter is there with the sight raised only. At the hip the glass is a coated
+    /// optic: a clear, faintly cool filter, a thin film that shines blue, violet and pink (<c>_Film</c> in the shader), and a mirror
+    /// light whose colour follows the angle it is seen at. In the dark the raised glass makes up for the brightness the picture no
+    /// longer gains (<see cref="LR2.World.LR2AimExposure"/>).</para>
     /// Off: <c>-lr2NoSightMirror</c>. Automated runs have it only with <c>-lr2ScopeView</c>, like the scope glass.
     /// </summary>
     [DisallowMultipleComponent]
@@ -47,20 +53,30 @@ namespace LR2.Weapons
         public const string OffFlag = "-lr2NoSightMirror";
         private const string PaneName = "LR2_SightGlass", MirrorName = "Glass Mirror";
         private const float HipFrom = 0.36f, AimedAt = 0.22f;      // metres from the eye to the pane
-        private static readonly Color Hip = new Color(0.16f, 0.22f, 0.42f, 1f), Aimed = new Color(0f, 0f, 0f, 1f);
+        private static readonly Color HipFront = new Color(0.08f, 0.14f, 0.52f, 1f), HipSlant = new Color(0.27f, 0.10f, 0.55f, 1f), Aimed = new Color(0f, 0f, 0f, 1f);
         private const float MirrorOffAt = 0.4f;     // share of the way into the sight where the mirror is switched off
         // the pane (LR2/SightGlass): filter and sheen; alpha = how much of each
-        private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
+        private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), HipTint = new Color(0.86f, 0.86f, 1f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
         private const float TintAimed = 1f, SheenAimed = 0f;
         /// <summary>How much brighter the scene is through the raised glass in full darkness (<c>-lr2SightNight</c>, 1 = off).</summary>
-        private static readonly float NightGain = Mathf.Clamp(LR2RunFlags.Number("-lr2SightNight", 1.35f), 1f, 4f);
+        private static readonly float NightGain = Mathf.Clamp(LR2RunFlags.Number("-lr2SightNight", 2.2f), 1f, 4f);
         /// <summary>How far the player looks through a see-through sight now: 0 at the hip or with another sight, 1 with the glass before the eye.</summary>
         public static float Raised => !Plain && Time.frameCount - s_raisedFrame <= 1 ? s_raised : 0f;
         /// <summary>The glass as it was before 12-22 (test pictures without and with).</summary>
         public static bool Plain;
-        private static float s_raised;
+        private static float s_raised, s_glassHalf;
+        private static Vector3 s_glassAt;
+        /// <summary>Is <paramref name="place"/> seen through the raised glass? 1 inside its opening, 0 a little outside.</summary>
+        public static float Through(Vector3 eye, Vector3 place)
+        {
+            if (Raised <= 0f) return 0f;
+            Vector3 glass = s_glassAt - eye;
+            float half = Mathf.Atan2(s_glassHalf, Mathf.Max(glass.magnitude, 0.05f)) * Mathf.Rad2Deg;
+            return Mathf.InverseLerp(half * 1.15f, half * 0.9f, Vector3.Angle(glass, place - eye));
+        }
         private static int s_raisedFrame = -10;
-        private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen");
+        private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen"), FilmId = Shader.PropertyToID("_Film");
+        private const float FilmDay = 0.12f, FilmNight = 0.04f;    // of the exposed picture
 
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView"));
         private static bool? s_enabled;
@@ -73,7 +89,7 @@ namespace LR2.Weapons
         private Renderer _renderer, _pane;
         private LR2Firearm _gun;
         private MaterialPropertyBlock _block, _paneBlock;
-        private float _shown = -1f, _shownDark = -1f;
+        private float _shown = -1f, _shownDark = -1f, _slant;
         // B321: a copy of the gun in the killcam has no gun script; the replay gives the aim
         private bool _replay;
         private float _replayAim;
@@ -158,7 +174,17 @@ namespace LR2.Weapons
             }
             float aimed = _replay ? Mathf.Clamp01(_replayAim) : _gun != null ? Mathf.Clamp01(_gun.AdsEased)
                 : s_eye != null ? Mathf.InverseLerp(HipFrom, AimedAt, Vector3.Distance(s_eye.transform.position, transform.position)) : 0f;
-            if (s_eye != null && aimed > 0.01f && (s_eye.transform.position - transform.position).sqrMagnitude < 0.36f * 0.36f) { s_raised = aimed; s_raisedFrame = Time.frameCount; }
+            if (s_eye != null && aimed > 0.01f && (s_eye.transform.position - transform.position).sqrMagnitude < 0.36f * 0.36f) 
+            {
+                s_raised = aimed;
+                s_raisedFrame = Time.frameCount;
+                var box = (_pane != null ? _pane : _renderer).bounds;
+                s_glassAt = box.center;
+                s_glassHalf = Mathf.Max(box.extents.x, box.extents.y, box.extents.z);
+            }
+            // the colour of the coating follows the angle it is seen at (0 straight, 1 from 60 degrees on)
+            float slant = s_eye != null && aimed < 0.99f ? Mathf.InverseLerp(1f, 0.5f, Mathf.Abs(Vector3.Dot((s_eye.transform.position - transform.position).normalized, transform.forward))) : 0f;
+            if (Mathf.Abs(slant - _slant) > 0.03f) { _slant = slant; _shown = -1f; }
             if (Mathf.Abs(aimed - _shown) < 0.01f && Mathf.Abs(Dark - _shownDark) < 0.01f) return;
             Show(aimed);
         }
@@ -174,16 +200,17 @@ namespace LR2.Weapons
             _block ??= new MaterialPropertyBlock();
             float m = Mathf.Clamp01(aimed / MirrorOffAt);
             _renderer.enabled = m < 0.999f;
-            _block.SetColor(SpecId, Color.Lerp(Hip, Aimed, m * m * (3f - 2f * m)));
+            _block.SetColor(SpecId, Color.Lerp(Color.Lerp(HipFront, HipSlant, _slant), Aimed, m * m * (3f - 2f * m)));
             _renderer.SetPropertyBlock(_block);
             if (_pane == null) return;
             _paneBlock ??= new MaterialPropertyBlock();
-            var t = PaneTint; t.a = Mathf.Lerp(1f, TintAimed, aimed);
+            var t = Color.Lerp(HipTint, PaneTint, aimed); t.a = Mathf.Lerp(1f, TintAimed, aimed);
             float gain = Mathf.Lerp(1f, NightGain, aimed * _shownDark);
             if (gain > 1.001f) { float a = t.a; t = (t.linear * gain).gamma; t.a = a; }
             var sh = PaneSheen; sh.a = Mathf.Lerp(1f, SheenAimed, aimed);
             _paneBlock.SetColor(TintId, t);
             _paneBlock.SetColor(SheenId, sh);
+            _paneBlock.SetFloat(FilmId, Mathf.Lerp(FilmDay, FilmNight, _shownDark) * (1f - m) * (1f - m));
             _pane.SetPropertyBlock(_paneBlock);
         }
     }

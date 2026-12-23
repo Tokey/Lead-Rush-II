@@ -18,7 +18,7 @@ namespace LR2.AI
     {
         private const int SkillTierCount = 5;
         private static readonly float[] DumbFixedReactionSecByTier = { 0.68f, 0.46f, 0.34f, 0.24f, 0.22f };
-        private static readonly float[] DumbAimConeDegByTier = { 6.50f, 4.50f, 3.60f, 2.50f, 2.30f };   // 12-22: x 1.35, level with the RESEARCH bots (12.7 against 13.5 hits per 100 rounds, K/D 0.98 against 1.01)
+        private static readonly float[] DumbAimConeDegByTier = { 5.70f, 4.00f, 3.15f, 2.20f, 2.00f };   // 12-22: x 1.35 was a little too much against the player (12.9 hits per 100 rounds, K/D 0.86; the others 15.6 to 19.7 and 0.92 to 0.96), now x 1.19
         private static readonly float[] DumbSlewDegPerSecByTier = { 110f, 165f, 210f, 265f, 295f };
         private static readonly float[] TrackingLateralNoiseMetersByTier = { 0.85f, 0.42f, 0.22f, 0.14f, 0.045f };
         private static readonly float[] TrackingVerticalNoiseMetersByTier = { 0.64f, 0.30f, 0.16f, 0.10f, 0.035f };

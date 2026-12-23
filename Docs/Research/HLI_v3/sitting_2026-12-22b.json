@@ -1,0 +1,274 @@
+{
+ "written": "2026-12-22 20:46",
+ "rule": "the second accepted match on each map, in the order of recording, is held out (NEW_SITTING_PLAN_2026-12-22.md)",
+ "refused": {},
+ "admitted": {},
+ "matches": [
+  {
+   "folder": "8_Tokey_iKCo/match_01_player_h4_d0_l0_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T00:36:22",
+   "map": "LR2_Deadsector",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 262 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['ProAggressive', 'ProAggressive', 'ProAggressive', 'ProAggressive']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 1.0,
+   "hz": 99.8,
+   "turn_p99": 380.0,
+   "kills": 18,
+   "deaths": 13,
+   "accuracy": 0.157,
+   "accepted": true,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_02_player_h0_d0_l4_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T00:40:53",
+   "map": "LR2_TestRange",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 272 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['LlmEnhanced', 'LlmEnhanced', 'LlmEnhanced', 'LlmEnhanced']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 1.0,
+   "hz": 108.7,
+   "turn_p99": 546.1,
+   "kills": 22,
+   "deaths": 15,
+   "accuracy": 0.135,
+   "accepted": true,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_03_player_h4_d0_l0_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T00:45:33",
+   "map": "LR2_Saltworks",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "78 Hz (the reference sessions ran at 93-165 Hz; the 12-18 Skirmish matches at 53-92)",
+    "ended after 281 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['Research', 'Research', 'Research', 'Research']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_AK74N(Clone)",
+   "gun_share": 1.0,
+   "hz": 77.9,
+   "turn_p99": 396.1,
+   "kills": 19,
+   "deaths": 10,
+   "accuracy": 0.192,
+   "accepted": true,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_04_player_h0_d0_l4_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T00:50:20",
+   "map": "LR2_Foundry",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 248 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['LlmEnhanced', 'LlmEnhanced', 'LlmEnhanced', 'LlmEnhanced']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 1.0,
+   "hz": 99.2,
+   "turn_p99": 408.9,
+   "kills": 16,
+   "deaths": 14,
+   "accuracy": 0.122,
+   "accepted": true,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_05_player_h0_d0_l0_f4",
+   "root": "Experiments",
+   "started": "2026-12-23T00:54:36",
+   "map": "LR2_TestRange",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 230 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['TokeyFit', 'TokeyFit', 'TokeyFit', 'TokeyFit']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 1.0,
+   "hz": 106.1,
+   "turn_p99": 658.6,
+   "kills": 15,
+   "deaths": 11,
+   "accuracy": 0.155,
+   "accepted": true,
+   "held_out": true
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_06_player_h0_d4_l0_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T00:58:35",
+   "map": "LR2_Saltworks",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "79 Hz (the reference sessions ran at 93-165 Hz; the 12-18 Skirmish matches at 53-92)",
+    "opponents ['DumbRobotic', 'DumbRobotic', 'DumbRobotic', 'DumbRobotic']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_FAL(Clone)",
+   "gun_share": 1.0,
+   "hz": 79.4,
+   "turn_p99": 499.9,
+   "kills": 25,
+   "deaths": 14,
+   "accuracy": 0.214,
+   "accepted": true,
+   "held_out": true
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_07_player_h0_d4_l0_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T01:03:43",
+   "map": "LR2_TestRange",
+   "verdict": "reject",
+   "fail": [
+    "time limit 240 s, plan says 300"
+   ],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 240 s (endReason 'time_limit'): a score-limit end cuts the last segment short",
+    "opponents ['DumbRobotic', 'DumbRobotic', 'DumbRobotic', 'DumbRobotic']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 1.0,
+   "hz": 105.4,
+   "turn_p99": 546.1,
+   "kills": 24,
+   "deaths": 9,
+   "accuracy": 0.158,
+   "accepted": false,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_08_player_h0_d0_l0_f4",
+   "root": "Experiments",
+   "started": "2026-12-23T01:07:52",
+   "map": "LR2_Saltworks",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "81 Hz (the reference sessions ran at 93-165 Hz; the 12-18 Skirmish matches at 53-92)",
+    "opponents ['TokeyFit', 'TokeyFit', 'TokeyFit', 'TokeyFit']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 0.978,
+   "hz": 81.5,
+   "turn_p99": 498.0,
+   "kills": 17,
+   "deaths": 14,
+   "accuracy": 0.163,
+   "accepted": true,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_09_player_h0_d4_l0_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T01:13:00",
+   "map": "LR2_Foundry",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 269 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['DumbRobotic', 'DumbRobotic', 'DumbRobotic', 'DumbRobotic']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 0.98,
+   "hz": 102.4,
+   "turn_p99": 460.7,
+   "kills": 25,
+   "deaths": 9,
+   "accuracy": 0.193,
+   "accepted": true,
+   "held_out": true
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_10_player_h0_d0_l0_f4",
+   "root": "Experiments",
+   "started": "2026-12-23T01:17:38",
+   "map": "LR2_Foundry",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 250 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['TokeyFit', 'TokeyFit', 'TokeyFit', 'TokeyFit']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_AK12(Clone)",
+   "gun_share": 1.0,
+   "hz": 101.6,
+   "turn_p99": 498.0,
+   "kills": 16,
+   "deaths": 14,
+   "accuracy": 0.178,
+   "accepted": true,
+   "held_out": false
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_11_player_h0_d0_l0_f4",
+   "root": "Experiments",
+   "started": "2026-12-23T01:21:55",
+   "map": "LR2_Deadsector",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "opponents ['TokeyFit', 'TokeyFit', 'TokeyFit', 'TokeyFit']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 0.986,
+   "hz": 103.1,
+   "turn_p99": 421.9,
+   "kills": 18,
+   "deaths": 12,
+   "accuracy": 0.199,
+   "accepted": true,
+   "held_out": true
+  },
+  {
+   "folder": "8_Tokey_iKCo/match_12_player_h0_d4_l0_f0",
+   "root": "Experiments",
+   "started": "2026-12-23T01:27:01",
+   "map": "LR2_Deadsector",
+   "verdict": "review",
+   "fail": [],
+   "warn": [
+    "build not clean (dirty True, stamp matches code True): the code that ran is not one commit",
+    "ended after 278 s (endReason 'score_limit'): a score-limit end cuts the last segment short",
+    "opponents ['DumbRobotic', 'DumbRobotic', 'DumbRobotic', 'DumbRobotic']: the plan had 2 TOKEY FIT + 1 HumanLike (RESEARCH) + 1 Dumb; note it beside the match"
+   ],
+   "gun": "LR2_Mk18(Clone)",
+   "gun_share": 1.0,
+   "hz": 101.9,
+   "turn_p99": 485.6,
+   "kills": 19,
+   "deaths": 13,
+   "accuracy": 0.206,
+   "accepted": true,
+   "held_out": false
+  }
+ ]
+}

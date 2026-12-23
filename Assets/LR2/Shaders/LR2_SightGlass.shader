@@ -7,6 +7,10 @@
 //      sunlight. A little more of it at a slant, toward the top of the pane and at the rim.
 //   2. the reflection: a little light added, next to none when the pane is looked through straight (aiming) and more at
 //      a slant (gun at the hip), brighter where the mirrored direction points at the sky.
+// 12-22 (user: "the rds and holo, when not ads, insted of making them look yello, make them look purple/blusih iridecent optics
+// type"): _Film is the coating of real optics, a film some 100 nm thin. Light mirrored at its front and at its back adds up or
+// cancels by its wavelength and by the length of the way through the film, so the glass shines blue to violet and turns to
+// pink where it is seen at a slant. LR2SightMirror gives it at the hip and takes it away while the sight is raised.
 // Mesh: uv = position in the opening (0..1 across its width and height), uv2.x = 1 at the middle of the opening and 0 at
 // its rim.
 Shader "LR2/SightGlass"
@@ -17,6 +21,7 @@ Shader "LR2/SightGlass"
         [HDR] _Sheen ("Colour of the reflection; alpha = how much (0 = none)", Color) = (0.03, 0.034, 0.04, 1)
         _EdgeDark ("Darker toward the rim (0 = even)", Range(0, 1)) = 0.12
         _EdgeWidth ("Width of the darker rim, as a share of the way to the middle", Range(0.02, 1)) = 0.16
+        _Film ("Light of the thin coating, blue to violet to pink (0 = none)", Range(0, 0.5)) = 0
     }
 
     SubShader
@@ -35,6 +40,7 @@ Shader "LR2/SightGlass"
             float4 _Sheen;
             float _EdgeDark;
             float _EdgeWidth;
+            float _Film;
         CBUFFER_END
 
         struct Attributes
@@ -78,6 +84,13 @@ Shader "LR2/SightGlass"
         float Smudge(float2 uv)
         {
             return VNoise(uv * 4.0 + 3.7) * 0.6 + VNoise(uv * 9.0 + 1.3) * 0.4;
+        }
+
+        // What a thin film mirrors of each colour. nd = thickness times refractive index in nanometres, c = cosine inside the film.
+        float3 ThinFilm(float nd, float c)
+        {
+            float3 way = 12.566371 * nd * c / float3(650.0, 532.0, 450.0);
+            return 0.5 - 0.5 * cos(way);
         }
 
         Varyings Vert(Attributes input)
@@ -146,6 +159,13 @@ Shader "LR2/SightGlass"
                 float slant = 1.0 - abs(nv);
                 float amount = 0.08 + 1.92 * slant * slant * slant;
                 float3 sheen = _Sheen.rgb * (_Sheen.a * lerp(0.35, 1.0, sky) * amount * (0.7 + 0.6 * Smudge(i.uv)));
+                // the coating: thicker toward the bottom of the pane, uneven by a few nanometres; the eye sees the change as the gun moves
+                float inside = sqrt(1.0 - (1.0 - nv * nv) * 0.52);      // 1 / 1.38 squared, magnesium fluoride
+                float nd = 312.0 - 28.0 * (i.uv.y - 0.5) + 14.0 * (i.uv.x - 0.5) + 10.0 * (Smudge(i.uv * 0.6) - 0.5);
+                float3 film = ThinFilm(nd, inside);     // 275 nm of way: purple, 290: violet, 305: blue
+                film *= film / max(max(film.r, max(film.g, film.b)), 1e-3);     // several layers, as real coatings have: purer colours, less veil
+                float rim = 1.0 - saturate(i.inward / 0.5);
+                sheen += film * (_Film * lerp(0.45, 1.0, sky) * (0.30 + 1.6 * slant) * (1.0 + 0.6 * rim * rim));
                 return float4(sheen, 0.0);
             }
             ENDHLSL

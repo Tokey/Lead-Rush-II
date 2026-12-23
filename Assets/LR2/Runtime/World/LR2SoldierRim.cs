@@ -45,8 +45,9 @@ namespace LR2.World
         private const float InTheSun = 0.16f;           // share of the light for a soldier the sun reaches: he is lit already, and stays as he was
         private const float Reach = 150f;               // metres
         // the player aims, with any sight ("Or maybe soldiers more env less", "keep the soldier already lit. Raise it even higher on ads",
-        // 12-22 19:24 to 19:26): this much more light on them, on top of what they have from the hip
-        private static readonly float OnAds = Mathf.Clamp(LR2RunFlags.Number("-lr2SoldierRimAds", 2f), 1f, 4f);
+        // 12-22 19:24 to 19:26): this much more light on them, on top of what they have from the hip. Since 20:30 only on those seen through the
+        // sight ("just make the ads sight bright, keep rest as is"); the glass itself brightens everything behind it (LR2SightMirror, 2.2 times)
+        private static readonly float OnAds = Mathf.Clamp(LR2RunFlags.Number("-lr2SoldierRimAds", 1.25f), 1f, 4f);
         private float _aim;
         // where the two lights stand: degrees round the soldier from straight behind him, and above the horizon; share of the two
         private const float Aside = 60f, Above = 40f, AboveLean = 5f, Share = 0.675f, ShareLean = 0.325f;
@@ -128,6 +129,7 @@ namespace LR2.World
             public bool against;                // he stands before light
             public int looks;                   // that said something else than against, in a row
             public float open = 1f;             // follows against
+            public float sight;                 // 1 while he is seen through the raised sight
             // of this frame
             public bool shown;
             public Vector3 at, way;
@@ -250,6 +252,7 @@ namespace LR2.World
             for (int i = 0; i < _all.Count; i++)
             {
                 Look(_all[i], now, dt, eye, ahead, toSun, i);
+                if (_all[i].shown) _all[i].sight = Mathf.MoveTowards(_all[i].sight, lens != null && Within(lens, _all[i].at) ? 1f : LR2SightMirror.Through(eye, _all[i].at), dt / 0.12f);
                 var c = _all[i].controller;
                 if (_all[i].own && !LR2SightMirror.Plain && c != null && c.ActiveFirearm != null && _all[i].who.IsAlive) _aim = Mathf.Max(_aim, Mathf.Clamp01(c.ActiveFirearm.AdsEased));
             }
@@ -288,7 +291,7 @@ namespace LR2.World
                 var o = _all[i];
                 if (o != s && o.shown) together += o.life * o.open * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.8f, 1.6f, Vector3.Distance(o.at, s.at))));
             }
-            lux *= 1f + (OnAds - 1f) * _aim;
+            lux *= 1f + (OnAds - 1f) * _aim * s.sight;
             lux *= _dark * Strength * s.life * s.open * Mathf.Lerp(1f, InTheSun, s.sun) * Mathf.InverseLerp(Reach, Reach * 0.85f, s.far) / together;
             return lux > 0.02f ? lux : 0f;
         }

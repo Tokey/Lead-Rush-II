@@ -2319,6 +2319,8 @@ namespace LR2.World
         /// </summary>
         private IEnumerator ThroughSight(string name)
         {
+            yield return Shot(name + "_hip", 1.5f);
+            float hip = LR2AimExposure.Read;
             _steer(default, false, true, false);
             yield return Frames(150);
             float scale = Time.timeScale;
@@ -2333,7 +2335,7 @@ namespace LR2.World
             Time.timeScale = scale;
             _steer(default, false, false, false);
             yield return Frames(60);
-            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {name}: sight raised {raised:0.00}, night {WeatherSystem.Night:0.00}, eye to glass {LR2SightMirror.Nearest:0.00} m"));
+            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {name}: sight raised {raised:0.00}, night {WeatherSystem.Night:0.00}, eye to glass {LR2SightMirror.Nearest:0.00} m, exposure hip {hip:0.00} EV, aiming {LR2AimExposure.Read:0.00} EV"));
         }
 
         private IEnumerator FallFilm(Vector3 outside, float yaw)
