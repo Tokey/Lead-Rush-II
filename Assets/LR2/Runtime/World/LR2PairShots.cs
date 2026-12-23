@@ -22,7 +22,7 @@ namespace LR2.World
     /// soldier, an explosion, a thunderstorm. <c>-lr2PresentDrive LR2_MainMenu</c> takes the menu's scene. The file uses nothing that belongs to
     /// one render pipeline, so both versions run the same code. <c>-lr2StudySize 1920x1080</c>, <c>-lr2PairParts spawn,lamp,at,…</c>, <c>-lr2PairAt "x,y,z,yaw,pitch;…"</c>.
     /// </summary>
-    internal sealed class LR2PairShots
+    internal sealed partial class LR2PairShots
     {
         internal static bool Asked => LR2RunFlags.HasFlag("-lr2PairShots");
 
@@ -1295,6 +1295,8 @@ namespace LR2.World
             if (_parts != null && Wanted("wall")) yield return WallFilm(outside, outsideYaw);
             if (_parts != null && Wanted("pistol")) yield return PistolCheck(outside, outsideYaw);
             if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("tac")) yield return TacFilm(outside, outsideYaw);     // LR2PairShots.Tac.cs
+            if (_parts != null && Wanted("state")) yield return StateFilm(outside, outsideYaw); // LR2PairShots.States.cs
 
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))

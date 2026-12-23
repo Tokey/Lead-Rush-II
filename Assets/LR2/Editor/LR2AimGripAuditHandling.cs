@@ -312,6 +312,7 @@ namespace LR2.EditorTools
                 }
                 float progress0 = gun.ReloadProgress;
                 var profile = gun.Definition != null ? gun.Definition.audio : null;
+                float outAt = gun.ReloadMagOutAt, inAt = gun.ReloadMagInAt;     // 12-22: a tactical reload can follow a time curve
                 _reloadT0 = Time.time;
                 _reloadSampling = true;
                 float t0 = Time.time, duration = 0f;
@@ -322,7 +323,7 @@ namespace LR2.EditorTools
                 }
                 float lasted = Time.time - t0;
                 _reloadSampling = false;
-                ReportReload(gunName, empty, duration, lasted, progress0, profile);
+                ReportReload(gunName, empty, duration, lasted, progress0, profile, outAt, inAt);
                 yield return Wait(0.6f);
             }
 
@@ -342,7 +343,7 @@ namespace LR2.EditorTools
                 });
             }
 
-            private void ReportReload(string gunName, bool empty, float duration, float lasted, float progress0, WeaponAudioProfile profile)
+            private void ReportReload(string gunName, bool empty, float duration, float lasted, float progress0, WeaponAudioProfile profile, float outAt, float inAt)
             {
                 string kind = empty ? "empty" : "tactical";
                 int n = _reloadSamples.Count;
@@ -419,7 +420,7 @@ namespace LR2.EditorTools
                 if (profile != null && duration > 0f)
                 {
                     float At(float share) => (share - progress0) * duration;
-                    float dOut = At(profile.magOutAt) - magLeaves, dIn = At(profile.magInAt) - magSeats, dBolt = At(profile.boltAt) - boltShuts;
+                    float dOut = At(outAt) - magLeaves, dIn = At(inAt) - magSeats, dBolt = At(profile.boltAt) - boltShuts;
                     clicks = $"; sound against the part (+ = sound later): magazine out {dOut * 1000f:+0;-0;0} ms, in {dIn * 1000f:+0;-0;0} ms" + (empty ? $", bolt {dBolt * 1000f:+0;-0;0} ms" : "");
                     soundOff = Mathf.Abs(dOut) > 0.08f || Mathf.Abs(dIn) > 0.08f || (empty && Mathf.Abs(dBolt) > 0.08f);
                 }

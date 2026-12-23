@@ -22,10 +22,10 @@ static class Program
         new GunData { name = name, rpm = rpm, magazine = magazine, clip = clip, seat = seat };
     static readonly GunData[] Rifles =
     {
-        Gun("AK12", 600, 30, 4.467, 1.24), Gun("AK74N", 550, 30, 4.467, 1.24), Gun("FAL", 500, 20, 3.667, 1.26),
-        Gun("Mk18", 700, 30, 2.85, 0.86), Gun("SVD", 280, 10, 4.467, 1.24)
+        Gun("AK12", 600, 30, 4.467, 1.09), Gun("AK74N", 550, 30, 4.467, 1.09), Gun("FAL", 500, 20, 3.667, 1.11),
+        Gun("Mk18", 700, 30, 2.85, 0.74), Gun("SVD", 280, 10, 4.467, 1.09)
     };
-    static readonly GunData Pistol = Gun("Mk23", 300, 12, 3.1, 0.91);
+    static readonly GunData Pistol = Gun("Mk23", 300, 12, 3.1, 0.80);   // all 12-22: LR2ReloadTiming; 1.24, 1.26, 0.86 and 0.91 before
 
     enum Player { Honest, DoubleRate, NoReload, DoubleRateNoReload, NoDrawTime }
     enum Line { Presets, Anything, RoundTrip, DeepQueue }

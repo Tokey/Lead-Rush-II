@@ -137,6 +137,17 @@ namespace LR2.Characters
             }
         }
 
+        /// <summary>12-22: nothing of this is seen through a sight. Left as it was, the first frame after aiming took everything the soldier had
+        /// turned since the sight came up for one flick, and the springs went on from where they had stopped.</summary>
+        private void RestInTheSight()
+        {
+            _lastYaw = _soldier.Yaw;
+            _lastPitch = _soldier.Pitch;
+            _lastVel = _soldier.Movement.Velocity;
+            _sway = _swayVel = Vector2.zero;
+            _kick = _kickVel = _impact = _impactVel = _turnRoll = _accelTilt = _bobSize = _bobSizeVel = _beatError = 0f;
+        }
+
         private void LateUpdate()
         {
             if (!_ready || _soldier.IsDead) return;
@@ -160,11 +171,16 @@ namespace LR2.Characters
                 k = intensity * LR2Settings.BodycamMotion * (1f - adsT);
                 if (_soldier.AimBlend >= FullAdsBlend) k = 0f;
             }
-            if (k <= MinStrength) return;
+            if (k <= MinStrength)
+            {
+                if (LR2Anim.StateFlow) RestInTheSight();
+                return;
+            }
 
             var move = _soldier.Movement;
-            float speed = move.IsGrounded ? move.Speed : 0f;
-            bool sprinting = _soldier.IsSprinting;
+            bool stands = move.IsGrounded || move.StepsDown;       // 12-22: a step down does not interrupt the stride
+            float speed = stands ? move.Speed : 0f;
+            bool sprinting = move.BodySprint;
 
             // ---- stride bob: B50 cuts walk bob to ~1/3 for BF6/CoD tactility while keeping sprint energetic & ADS steady
             _phase += speed / Mathf.Max(0.5f, strideLength) * Mathf.PI * dt;
@@ -173,7 +189,7 @@ namespace LR2.Characters
             if (beat)
             {
                 // the size went from 0.30 to 1.49 in the one frame a sprint began, and to nothing in the frame of a jump: 4 to 6 cm
-                float ease = !move.IsGrounded ? 0.08f : speed01 > _bobSize ? 0.12f : 0.18f;
+                float ease = !stands ? 0.08f : speed01 > _bobSize ? 0.12f : 0.18f;
                 _bobSize = Mathf.SmoothDamp(_bobSize, speed01, ref _bobSizeVel, ease, Mathf.Infinity, dt);
                 speed01 = _bobSize;
                 float fix = _beatError * (1f - Mathf.Exp(-dt / 0.10f));

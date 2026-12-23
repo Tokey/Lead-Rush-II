@@ -57,7 +57,7 @@ namespace LR2.Weapons
         {
             _hitAt = -1f;
             if (unEquipClip != null && _playables != null) _playables.PlayAnimation(unEquipClip);
-            else if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.VaryMotion(Owner.OwnMotion(unEquipMotion)));
+            else if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.LowerMotion(unEquipMotion));
         }
 
         public override bool OnFirePressed()

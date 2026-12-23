@@ -198,6 +198,19 @@ namespace LR2.Characters
         private float _playablesWeightVelocity;
         private const float PlayablesSmoothTime = 0.07f; // ~95 % in 0.17 s, like SprintWeightTau, from rest
 
+        // 12-22 (LR2Anim.StateFlow): one curve for everything that changes when a sprint begins or ends. The run in the spine, the gate of the
+        // arms, the hold pose of the gun, look, stabilisation and the place of the carried gun each faded at a pace of their own: at the end of a
+        // sprint the gun first swung out by up to 40 degrees and only then came up, and the eye was pulled back 25 cm at full speed. 95 % of
+        // the way are done after 0.24 s into a sprint, 0.21 s out of it, 0.18 s for a soldier who wants to fight; the gun is up sooner than before.
+        private const float SprintOutTau = 0.045f, FightOutTau = 0.038f, StopTau = 0.065f;     // the walk goes on, he shoots or aims, he stands
+        private const float SprintArms = 0.22f;     // share of the gun's hold pose a sprint takes out of the arms; a slide or prone takes all
+        private const float LeanTau = 0.060f;       // 95 % in 0.28 s (before 0.43 s, but at full speed in the first frame)
+        private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide;
+        private float _bodyArms = SprintArms, _slideFromArms;
+        private DrivenInput _armsInput, _lookInput, _stabInput, _leanInput;
+        /// <summary>0..1: how much of the sprint is in the body and in the hands in this frame.</summary>
+        public float SprintShare => Mathf.Clamp01(_sprintGlide.x);
+
         /// <summary>The IK motion most recently linked for this soldier (equip, aim, stop, lean...) and when; read by QA traces.</summary>
         public string LastIkMotion { get; private set; } = "";
         public float LastIkMotionTime { get; private set; }
@@ -444,8 +457,9 @@ namespace LR2.Characters
 
         private void InitializeMovement()
         {
-            Movement.onJump = () => PlayTransitionMotion(settings != null ? settings.jumpingMotion : null);
-            Movement.onLanded = () => PlayTransitionMotion(settings != null ? settings.jumpingMotion : null);
+            // 12-22: a small step down (SoldierMovement.StepsDown) is no jump; its landing is felt through Landed, by body, camera and gun
+            Movement.onJump = () => { if (!Movement.StepsDown) PlayTransitionMotion(settings != null ? settings.jumpingMotion : null); };
+            Movement.onLanded = () => { if (!Movement.StepsDown) PlayTransitionMotion(settings != null ? settings.jumpingMotion : null); };
             Movement.onCrouch = () => PlayTransitionMotion(settings != null ? settings.crouchingMotion : null);
             Movement.onUncrouch = () => PlayTransitionMotion(settings != null ? settings.crouchingMotion : null);
             Movement.onProneStarted = () => PlayTransitionMotion(settings != null ? settings.crouchingMotion : null);
@@ -639,6 +653,7 @@ namespace LR2.Characters
             UpdateAim(); // before the gun ticks: a shot fired this frame must use this frame's look, not last frame's
             UpdateActions();
             UpdateWeaponSwitch();
+            if (LR2Anim.StateFlow) StepSprint(Time.deltaTime);
             if (ActiveItem != null) ActiveItem.Tick(Time.deltaTime);
 
             UpdateBodyCurveGates();
@@ -651,7 +666,8 @@ namespace LR2.Characters
             _playablesWeight = Mathf.SmoothDamp(_playablesWeight, playablesTarget, ref _playablesWeightVelocity, PlayablesSmoothTime);
             _lookWeight = Mathf.Lerp(_lookWeight, _lookTarget, ease);
             _stabWeight = Mathf.Lerp(_stabWeight, _stabTarget, ease);
-            if (UserInput != null)
+            if (LR2Anim.StateFlow) FlowWeights(Time.deltaTime);
+            else if (UserInput != null)
             {
                 UserInput.SetValue(FPSANames.PlayablesWeight, _playablesWeight);
                 UserInput.SetValue("LookLayerWeight", _lookWeight);
@@ -924,9 +940,14 @@ namespace LR2.Characters
             // Lean (Kinemation lean layer: +Z rotation = lean LEFT, so Q (-1) -> +leanAngle, E (+1) -> -leanAngle)
             if (UserInput != null && settings != null && !Mathf.Approximately(_input.lean, _lastLean))
             {
-                UserInput.SetValue(FPSANames.LeanInput, -_input.lean * settings.leanAngle);
+                if (!LR2Anim.StateFlow) UserInput.SetValue(FPSANames.LeanInput, -_input.lean * settings.leanAngle);
                 PlayTransitionMotion(settings.leanMotion);
                 _lastLean = _input.lean;
+            }
+            if (LR2Anim.StateFlow && UserInput != null && settings != null)
+            {
+                _leanGlide.Step(-_input.lean * settings.leanAngle, LeanTau, Time.deltaTime, 0.01f);
+                SetNow(ref _leanInput, FPSANames.LeanInput, _leanGlide.x);
             }
 
             UpdateGrenadeThrow();
@@ -1377,6 +1398,7 @@ namespace LR2.Characters
         private void PlayTransitionMotion(FPSAnimatorLayerSettings layerSettings)
         {
             if (layerSettings == null || FPSAnimator == null) return;
+            if (_switching && LR2Anim.StateFlow) return;     // 12-22: the gun is on its way down (LowerMotion); a stop or a crouch would bring it up again
             // 11-27: a motion linked blends from the result Kinemation's motion layer last read back from its job. In the first
             // two frames of a new life that is still the result from before death, so ADS held through a respawn swapped the
             // equip motion for the aiming motion with a 36 deg / 23 cm jump. Such a motion waits until the equip motion has
@@ -1517,6 +1539,50 @@ namespace LR2.Characters
             return own;
         }
 
+        private readonly HashSet<IkMotionLayerSettings> _lowerings = new HashSet<IkMotionLayerSettings>();
+
+        /// <summary>
+        /// 12-22: the way down of a gun before another one comes up. Kinemation's motion waits a quarter of a second at the ready place and is out
+        /// of sight after 0.75 s, but the guns change after equipDelay (0.3 s): the rifle turned into the pistol in full view. This is
+        /// the way down cut out of the same motion, done when the guns change. The change itself takes as long as before.
+        /// </summary>
+        public IkMotionLayerSettings LowerMotion(IkMotionLayerSettings shared)
+        {
+            var own = OwnMotion(shared);
+            if (own == null || own == shared || !LR2Anim.StateFlow) return VaryMotion(own);
+            if (!_lowerings.Add(own)) return own;
+            float seconds = 0.93f * (settings != null ? settings.equipDelay : 0.3f);
+            // Kinemation blends into a motion along a straight line. Over the whole way down, and with the motion divided by that line, what is
+            // left of the last motion dies out evenly and the way down begins softly.
+            own.blendTime = seconds;
+            own.playRate = 1f;
+            var r = own.rotationCurves; var t = own.translationCurves;
+            own.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(r.x, seconds), y = WayDown(r.y, seconds), z = WayDown(r.z, seconds) };
+            own.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(t.x, seconds), y = WayDown(t.y, seconds), z = WayDown(t.z, seconds) };
+            return own;
+        }
+
+        private static AnimationCurve WayDown(AnimationCurve motion, float seconds)
+        {
+            if (motion == null || motion.length == 0) return motion;
+            const float Leaves = 0.30f, Gone = 0.72f, Haste = 2f;      // seconds of the motion; how much of the way lies in its first half
+            const int n = 10;
+            var keys = new Keyframe[n + 1];
+            float start = motion.Evaluate(Leaves), whole = 1f - (1f + Haste) * Mathf.Exp(-Haste);
+            for (int i = 1; i <= n; i++)
+            {
+                float u = i / (float)n, way = (1f - (1f + Haste * u) * Mathf.Exp(-Haste * u)) / whole;
+                float value = motion.Evaluate(Mathf.Lerp(Leaves, Gone, way)) - start * (1f - Mathf.SmoothStep(0f, 1f, u));
+                keys[i] = new Keyframe(u * seconds, value / u);
+            }
+            for (int i = 0; i <= n; i++)
+            {
+                int a = Mathf.Max(0, i - 1), b = Mathf.Min(n, i + 1);
+                keys[i].inTangent = keys[i].outTangent = (keys[b].value - keys[a].value) / (keys[b].time - keys[a].time);
+            }
+            return new AnimationCurve(keys);
+        }
+
         private void OnSprintStarted()
         {
             // B16/D40: sprint interrupts the reload (COD); before this the reload kept running hidden in the sprint carry.
@@ -1623,9 +1689,15 @@ namespace LR2.Characters
             float rawFullBody = Animator != null ? Animator.GetFloat(FullBodyWeightHash) : 0f;
             float rawProne = Animator != null ? Animator.GetFloat(ProneWeightHash) : 0f;
             bool proneMotion = IsProning || DriverInProneMotion();
-            bool armsFollowBody = IsSprinting || proneMotion || (Movement != null && Movement.State == SoldierMoveState.Sliding);
+            bool flow = LR2Anim.StateFlow, running = flow && Movement != null ? Movement.BodySprint : IsSprinting;
+            bool armsFollowBody = running || proneMotion || (Movement != null && Movement.State == SoldierMoveState.Sliding);
             float step = Time.deltaTime / CurveGateSeconds;
-            _fullBodyGate = Mathf.MoveTowards(_fullBodyGate, armsFollowBody ? 1f : 0f, step);
+            if (flow)
+            {
+                _gateGlide.Step(armsFollowBody ? 1f : 0f, armsFollowBody ? SoldierMovement.SprintInTau : LeaveTau, Time.deltaTime, 0.0005f);
+                _fullBodyGate = Mathf.Clamp01(_gateGlide.x);
+            }
+            else _fullBodyGate = Mathf.MoveTowards(_fullBodyGate, armsFollowBody ? 1f : 0f, step);
             _proneGate = Mathf.MoveTowards(_proneGate, proneMotion ? 1f : 0f, step);
             float fullBody = Mathf.Clamp01(rawFullBody) * _fullBodyGate;
             // 12-11: a slide lets its clip carry the arms only slideFullBodyCap of the way (eased, so sprint -> slide does not snap)
@@ -1641,9 +1713,14 @@ namespace LR2.Characters
                 _slideClock = 0f;
                 _slideFromBody = FullBodyWeightEffective;
                 _slideFromSprint = _sprintPoseFade;
+                _slideFromArms = _bodyArms;
             }
             else _slideClock += Time.deltaTime;
             float slideBlend = sliding ? Mathf.SmoothStep(0f, 1f, _slideClock / SlideBlendSeconds) : 1f;
+            // 12-22: how much of the gun's hold pose the body takes: it goes over with the slide and does not fall to nothing first
+            if (sliding) _bodyArms = Mathf.Lerp(_slideFromArms, 1f, slideBlend);
+            else if (proneMotion) _bodyArms = Mathf.MoveTowards(_bodyArms, 1f, Time.deltaTime / ProneFullBodySeconds);
+            else if (running || FullBodyWeightEffective < 0.01f) _bodyArms = Mathf.MoveTowards(_bodyArms, SprintArms, Time.deltaTime / 0.15f);
             FullBodyWeightEffective = proneMotion
                 ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / ProneFullBodySeconds)
                 : slideBlend < 1f ? Mathf.Lerp(_slideFromBody, Mathf.Min(Mathf.Clamp01(rawFullBody), slideFullBodyCap), slideBlend)
@@ -1655,11 +1732,83 @@ namespace LR2.Characters
                 _lr2Playables.ProneOverride = ProneWeightEffective;
                 // Gate SprintPoseWeight to actual sprinting so walking's stride blend never masks TurnLayer.
                 // A slide ends the sprint in one frame, so there the weight fades instead of switching off.
+                if (flow && (running || (!sliding && !slideEase)))
+                {
+                    // 12-22: on the curve of the sprint. The clip's own value came in one frame at the start and was gone in one at the end, and with
+                    // it the turn of the hips (Kinemation's turn layer).
+                    _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) * SprintShare : 0f;
+                    _lr2Playables.SprintPoseOverride = _sprintPoseFade;
+                    return;
+                }
                 if (IsSprinting) _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) : 0f;
                 else if (slideBlend < 1f) _sprintPoseFade = Mathf.Lerp(_slideFromSprint, 0f, slideBlend);
                 else _sprintPoseFade = slideEase ? Mathf.MoveTowards(_sprintPoseFade, 0f, Time.deltaTime / SlideEaseSeconds) : 0f;
                 _lr2Playables.SprintPoseOverride = IsSprinting ? -1f : _sprintPoseFade;
             }
+        }
+
+        // ------------------------------------------------------------------ 12-22: from one state to the next (LR2Anim.StateFlow)
+
+        /// <summary>How fast the run leaves a body: sooner when the soldier wants to shoot or aim, later when he stops, where the way of the head is longer.</summary>
+        private float LeaveTau => _input.fire || _input.aim || Time.time < _sprintOutUntil ? FightOutTau : Movement != null && !Movement.IsMoving ? StopTau : SprintOutTau;
+
+        /// <summary>Moves the one curve of the sprint on by a frame, before the gun reads it.</summary>
+        private void StepSprint(float dt)
+        {
+            if (Movement == null) return;
+            float leave = LeaveTau;
+            Movement.SprintOutTau = leave;
+            _sprintGlide.Step(Movement.BodySprint ? 1f : 0f, Movement.BodySprint ? SoldierMovement.SprintInTau : leave, dt, 0.0005f);
+        }
+
+        /// <summary>Hands the weights of a sprint, a slide or a prone soldier to Kinemation.</summary>
+        private void FlowWeights(float dt)
+        {
+            bool carried = _slideClock >= 0f || _slideCapGate > 0f || _proneGate > 0f;       // these change on straight lines: round their corners
+            _armsGlide.Step(1f - FullBodyWeightEffective * _bodyArms, carried ? 0.035f : 0.010f, dt, 0.0005f);
+            if (UserInput == null) return;
+            SetNow(ref _armsInput, FPSANames.PlayablesWeight, Mathf.Clamp01(_armsGlide.x));
+            SetNow(ref _lookInput, "LookLayerWeight", 1f - 0.2f * SprintShare);
+            SetNow(ref _stabInput, FPSANames.StabilizationWeight, 1f - 0.22f * SprintShare);
+        }
+
+        /// <summary>A number of Kinemation's input controller; most of them follow their target with an exponential of their own (7 a second).</summary>
+        private struct DrivenInput { public int index; public float follow, target; public bool known; }
+
+        /// <summary>
+        /// Sets the target so that the number is <paramref name="want"/> in this very frame. The curves of LR2Glide start and end softly; behind a
+        /// second exponential they would only come late. Does nothing while the number stands where it should.
+        /// </summary>
+        private void SetNow(ref DrivenInput input, string name, float want)
+        {
+            if (!input.known)
+            {
+                input.known = true;
+                input.index = UserInput.GetPropertyIndex(name);
+                input.target = float.NaN;
+                var config = UserInput.GetConfig();
+                if (config != null) foreach (var p in config.floatProperties) if (p.name == name) input.follow = p.interpolationSpeed;
+            }
+            if (input.index < 0) return;
+            float now = UserInput.GetValue<float>(input.index);
+            bool direct = input.follow <= 0f;
+            if (now == want && (direct || input.target == want)) return;
+            float share = 1f - Mathf.Exp(-input.follow * Time.deltaTime);
+            input.target = direct || share < 1e-4f || Mathf.Abs(want - now) < 1e-5f ? want : now + (want - now) / share;
+            UserInput.SetValue(input.index, input.target);
+        }
+
+        /// <summary>A new life, or none: every curve at rest, and no target that stood ahead of its number (<see cref="SetNow"/>) stays behind.</summary>
+        private void ResetFlow()
+        {
+            _sprintGlide = _gateGlide = _leanGlide = default;
+            _armsGlide = new LR2Glide(1f);
+            _bodyArms = SprintArms;
+            _armsInput.target = _lookInput.target = _stabInput.target = _leanInput.target = float.NaN;
+            if (UserInput == null || !LR2Anim.StateFlow) return;
+            UserInput.SetValue("LookLayerWeight", 1f);
+            UserInput.SetValue(FPSANames.StabilizationWeight, 1f);
+            UserInput.SetValue(FPSANames.LeanInput, 0f);
         }
 
         /// <summary>
@@ -1673,6 +1822,7 @@ namespace LR2.Characters
             _lookWeight = _lookTarget = _stabWeight = _stabTarget = _playablesWeight = 1f; // a new life starts settled
             _playablesWeightVelocity = 0f;
             _lastLean = 0f;
+            ResetFlow();
             if (UserInput != null)
             {
                 UserInput.SetValue(FPSANames.StabilizationWeight, 1f);
@@ -1732,6 +1882,7 @@ namespace LR2.Characters
             Movement.ResetState();
             Movement.enabled = false;
             _controller.enabled = false;
+            ResetFlow();
 
             if (GetComponent<PainVoice>() == null)
             {

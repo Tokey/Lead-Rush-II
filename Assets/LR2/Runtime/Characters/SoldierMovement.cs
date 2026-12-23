@@ -114,6 +114,26 @@ namespace LR2.Characters
         private float _lastFallSpeed;
         private bool _initialized;
 
+        // 12-22 (LR2Anim.StateFlow): a small step down is not a fall. Half of the times the player left the ground in a sprint he was in the
+        // air for less than 0.19 s, and each time the run ended, the gun came up, the pose of a fall played, he stood for one frame and ran
+        // on. The state of the soldier (what he may do, the log) is as before; only his body goes on as on the ground for this long.
+        private const float StepDownSeconds = 0.30f;
+        private const float StopCountsAfter = 0.10f;    // half of the player's stops are gaps under 0.1 s between two keys: no stop
+        public const float SprintInTau = 0.050f;
+        private bool _stepDown, _ranOff;
+        private float _airSince, _stillSince = -1f, _sprintBlendSpeed;
+        private LR2Glide _walkSize, _walkWay;           // the walk as the body shows it: how much, and which way (degrees, 0 = ahead, plus = right)
+        private float _walkGoal;
+        private Vector2 _walkInput;                     // the walk as it was before; the sway of the gun still goes by it
+        /// <summary>Time constant (s) in which the run leaves the body; SoldierController makes it shorter for a soldier who wants to fight.</summary>
+        public float SprintOutTau { get; set; } = 0.045f;
+        /// <summary>He went over an edge a moment ago and his body goes on as on the ground (never in a jump or a longer fall). Still true in the
+        /// frame in which he lands.</summary>
+        public bool StepsDown => _stepDown;
+        /// <summary>The sprint as the body shows it: the state, and a step down in the middle of it.</summary>
+        public bool BodySprint => State == SoldierMoveState.Sprinting ||
+                                  (_stepDown && _ranOff && (_sprintRequested || DriveMode == Drive.External) && _inputDirection.y > 0.35f);
+
         // Mantle
         private Vector3 _mantleStart, _mantleEnd;
         private float _mantleT;
@@ -184,7 +204,8 @@ namespace LR2.Characters
             else if (_ownClock)
             {
                 float d = Time.time - _ownTime;
-                _proneTransitionUntil += d; _lastSprintTime += d; _slideStartedAt += d; _lastStepAt += d;
+                _proneTransitionUntil += d; _lastSprintTime += d; _slideStartedAt += d; _lastStepAt += d; _airSince += d;
+                _stillSince = -1f;
                 _ownClock = false;
             }
             if (_controller != null && State != SoldierMoveState.Mantling) _controller.enabled = mode != Drive.External;
@@ -232,19 +253,26 @@ namespace LR2.Characters
             }
             if (_extState != State)
             {
-                if (_extState == SoldierMoveState.InAir) Jumped?.Invoke();
+                if (_extState == SoldierMoveState.InAir && !StepOff(_netVelocity.y)) Jumped?.Invoke();
                 if (_extState == SoldierMoveState.Mantling) { MantleStarted?.Invoke(); onJump?.Invoke(); }
                 bool landed = State == SoldierMoveState.Mantling || State == SoldierMoveState.InAir;
                 State = _extState;
                 if (_cachedState != State) OnMovementStateChanged();
                 if (landed && State != SoldierMoveState.InAir && State != SoldierMoveState.Mantling) Landed?.Invoke(0f);
             }
+            if (_stepDown && State != SoldierMoveState.InAir) _stepDown = false;
+            else if (_stepDown && (_netVelocity.y > 1f || Now - _airSince > StepDownSeconds))
+            {
+                _stepDown = false;      // a jump whose speed came in a later packet, or a fall deeper than a step
+                if (_netVelocity.y > 1f) { Jumped?.Invoke(); onJump?.Invoke(); }
+                else FallPose();
+            }
             if (State != SoldierMoveState.Sliding && State != SoldierMoveState.Mantling && State != SoldierMoveState.InAir)
             {
                 if (Stance == SoldierStance.Prone) _desiredGait = Gait(GaitKind.Prone);
                 else if (Stance == SoldierStance.Crouching) _desiredGait = Gait(GaitKind.Crouch);
             }
-            bool moving = IsMoving;
+            bool moving = MovesOn();
             if (_wasMoving != moving)
             {
                 if (moving) onStartMoving?.Invoke();
@@ -323,6 +351,7 @@ namespace LR2.Characters
             }
 
             State = SoldierMoveState.InAir;
+            _stepDown = false;
             _velocity.y = movementSettings != null ? movementSettings.jumpHeight : 5.5f;
             Jumped?.Invoke();
             return true;
@@ -454,6 +483,8 @@ namespace LR2.Characters
             // 11-27: dying on the move left this true, so the first frame of the next life fired onStopMoving and the
             // stop lurch replaced the equip motion (the gun swung 58 deg off the aim line right after respawn).
             _wasMoving = false;
+            _stepDown = false;
+            _stillSince = -1f;
             _sprintRequested = false;
             _airborneTime = 0f;
             _proneTransitionUntil = 0f;
@@ -474,7 +505,9 @@ namespace LR2.Characters
         /// (sprint blend, move vector, playback speed), so the next frame starts from the standing idle.</summary>
         public void ResetAnimatorParams()
         {
-            AnimatorVelocity = Vector2.zero;
+            AnimatorVelocity = _walkInput = Vector2.zero;
+            _walkSize = _walkWay = default;
+            _sprintBlendSpeed = 0f;
             _locoSpeed = 1f;
             if (_inputController != null) _inputController.SetValue(FPSANames.MoveInput, Vector4.zero);
             if (_animator == null || !_animator.isActiveAndEnabled || _animator.runtimeAnimatorController == null) return;
@@ -784,6 +817,7 @@ namespace LR2.Characters
             _mantleT = 0f;
             _velocity = Vector3.zero;
             State = SoldierMoveState.Mantling;
+            _stepDown = false;
             _controller.enabled = false;
             MantleStarted?.Invoke();
             onJump?.Invoke();
@@ -817,13 +851,15 @@ namespace LR2.Characters
         {
             if (_animator == null) return;
             var animatorVelocity = Now < _proneTransitionUntil ? Vector2.zero : _inputDirection;
-            animatorVelocity *= State is SoldierMoveState.InAir or SoldierMoveState.Mantling ? 0f : 1f;
-            AnimatorVelocity = Vector2.Lerp(AnimatorVelocity, animatorVelocity, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt));
+            bool flow = LR2Anim.StateFlow, inAir = State == SoldierMoveState.InAir && !_stepDown;
+            animatorVelocity *= inAir || State == SoldierMoveState.Mantling ? 0f : 1f;
+            _walkInput = Vector2.Lerp(_walkInput, animatorVelocity, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt));
+            AnimatorVelocity = flow ? WalkOn(animatorVelocity) : _walkInput;
 
             _animator.SetFloat(MoveXHash, AnimatorVelocity.x);
             _animator.SetFloat(MoveYHash, AnimatorVelocity.y);
             _animator.SetFloat(VelocityHash, AnimatorVelocity.magnitude);
-            _animator.SetBool(InAirHash, State == SoldierMoveState.InAir);
+            _animator.SetBool(InAirHash, inAir);
             _animator.SetBool(MovingHash, IsMoving);
 
             float planar = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
@@ -831,29 +867,67 @@ namespace LR2.Characters
             float t = KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt);
             // Gently blend forward walking partway toward the upright sprint clip (natural ~4.75 m/s) for a full stride
             // without pulling the rifle down off-screen into sprint carry.
-            float targetSprint = State == SoldierMoveState.Sprinting ? 1f
+            bool running = BodySprint;
+            float targetSprint = running ? 1f
                 : (Stance == SoldierStance.Standing && _inputDirection.y > 0.35f && planar > 1.8f
                     ? Mathf.Clamp01((planar - 1.8f) / 1.7f) * walkSprintBlendMax
                     : 0f);
             // B233: the slide's own cross-fade takes the running pose out; dropping the blend weight as well doubled the speed
             // of the change and moved the gun 7 degrees in the first 10 ms.
-            if (State == SoldierMoveState.Sliding && Now - _slideStartedAt < 0.30f) targetSprint = sprintWeight;
-            // B90: the sprint pose blends in about twice as fast as before (95 % in ~0.15 s) so sprint starts feel snappy
-            float sprintT = targetSprint > sprintWeight ? KMath.ExpDecayAlpha(20f, Dt) : t;
-            sprintWeight = Mathf.Lerp(sprintWeight, targetSprint, sprintT);
-            if (targetSprint <= 0f && sprintWeight < 0.004f) sprintWeight = 0f;
+            bool slideHolds = State == SoldierMoveState.Sliding && Now - _slideStartedAt < 0.30f;
+            if (slideHolds) targetSprint = sprintWeight;
+            if (flow)
+            {
+                // 12-22: this weight is the spine, the head and the share of the arms the run has. As an exponential it left at full speed in the
+                // first frame of every end of a sprint: the eye was pulled back 25 cm in a tenth of a second and the gun was thrown out.
+                if (slideHolds) _sprintBlendSpeed = 0f;
+                else
+                {
+                    var glide = new LR2Glide { x = sprintWeight, v = _sprintBlendSpeed };
+                    glide.Step(targetSprint, targetSprint > sprintWeight ? SprintInTau : SprintOutTau, Dt, 0.0005f);
+                    sprintWeight = Mathf.Clamp01(glide.x);
+                    _sprintBlendSpeed = glide.v;
+                }
+            }
+            else
+            {
+                // B90: the sprint pose blends in about twice as fast as before (95 % in ~0.15 s) so sprint starts feel snappy
+                float sprintT = targetSprint > sprintWeight ? KMath.ExpDecayAlpha(20f, Dt) : t;
+                sprintWeight = Mathf.Lerp(sprintWeight, targetSprint, sprintT);
+                if (targetSprint <= 0f && sprintWeight < 0.004f) sprintWeight = 0f;
+            }
             _animator.SetFloat(SprintingHash, sprintWeight);
 
             float reference = Stance == SoldierStance.Prone ? proneAnimReferenceSpeed
                 : Stance == SoldierStance.Crouching ? StrideCrouch
-                : State == SoldierMoveState.Sprinting ? StrideSprint
+                : running ? StrideSprint
                 : WalkStrideAt(sprintWeight); // measured stride of the walk+sprint blend (no skating)
             float targetLoco = planar > 0.3f ? Mathf.Clamp(planar / Mathf.Max(0.1f, reference), 0.72f, 1.50f) : 1f;
             _locoSpeed = Mathf.Lerp(_locoSpeed, targetLoco, KMath.ExpDecayAlpha(8f, Dt));
             _animator.SetFloat(LocoSpeedHash, _locoSpeed);
 
             if (_inputController != null)
-                _inputController.SetValue(FPSANames.MoveInput, new Vector4(AnimatorVelocity.x, AnimatorVelocity.y));
+                _inputController.SetValue(FPSANames.MoveInput, new Vector4(_walkInput.x, _walkInput.y));
+        }
+
+        /// <summary>
+        /// 12-22: the walk as size and direction, each on its own glide. The middle of the blend is the soldier on the spot, and his hips are 8 to
+        /// 11 cm higher than in the run (crouched: 29 cm lower than in the walk). A walk turned round went straight through it: seven times a
+        /// minute the eye went up 9 cm and down again within a tenth of a second. Now the body goes round, over "ahead" where both ways are as
+        /// long. The legs (LR2Legs) go by the real speed and see nothing of this.
+        /// </summary>
+        private Vector2 WalkOn(Vector2 goal)
+        {
+            float pace = 1f / Mathf.Max(0.5f, _desiredGait.velocitySmoothing), size = goal.magnitude;
+            if (size > 0.05f) _walkGoal = Mathf.Atan2(goal.x, goal.y) * Mathf.Rad2Deg;
+            float way = Mathf.DeltaAngle(0f, _walkWay.x), turn = _walkGoal - way;
+            if (Mathf.Abs(turn) > 210f) turn -= Mathf.Sign(turn) * 360f;
+            _walkWay.x = way;
+            _walkWay.Step(way + turn, pace * Mathf.Clamp01(_walkSize.x), Dt);    // the smaller the walk, the sooner; out of the stand at once
+            _walkSize.Step(size, 0.63f * pace, Dt);
+            if (_walkSize.x < 0f) _walkSize = default;
+            float r = _walkWay.x * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(r), Mathf.Cos(r)) * _walkSize.x;
         }
 
         private void UpdateFootsteps()
@@ -1005,8 +1079,9 @@ namespace LR2.Characters
 
             UpdateMovementState();
             if (_cachedState != State) OnMovementStateChanged();
+            if (State != SoldierMoveState.InAir) _stepDown = false;
 
-            bool moving = IsMoving;
+            bool moving = MovesOn();
             if (_wasMoving != moving)
             {
                 if (moving) onStartMoving?.Invoke();
@@ -1044,6 +1119,23 @@ namespace LR2.Characters
             _animator.CrossFadeInFixedTime(JumpLoopHash, 0.15f, _airLayer);
         }
 
+        /// <summary>He leaves the ground out of a run or a walk and not in a jump: for as long as a step takes, his body goes on as on the ground.</summary>
+        private bool StepOff(float up)
+        {
+            _ranOff = State == SoldierMoveState.Sprinting;
+            _stepDown = LR2Anim.StateFlow && up < 1f && (_ranOff || State == SoldierMoveState.Walking);
+            _airSince = Now;
+            return _stepDown;
+        }
+
+        /// <summary>He moves, or he has let go of the keys only a moment ago: half of the player's stops are gaps between two keys.</summary>
+        private bool MovesOn()
+        {
+            if (IsMoving) { _stillSince = -1f; return true; }
+            if (_stillSince < 0f) _stillSince = Now;
+            return LR2Anim.StateFlow && _wasMoving && Now - _stillSince < StopCountsAfter;
+        }
+
         private void LateSimulate()
         {
             if (State == SoldierMoveState.Mantling || !_controller.enabled) return;
@@ -1052,15 +1144,21 @@ namespace LR2.Characters
 
             if (State != SoldierMoveState.InAir && !grounded && _airborneTime > 0.12f)
             {
+                bool step = StepOff(0f);
                 State = SoldierMoveState.InAir;
                 if (_velocity.y > 0f) _velocity.y = 0f;
-                FallPose();
+                if (!step) FallPose();
             }
             else if (State == SoldierMoveState.InAir && grounded && _velocity.y <= 0.01f)
             {
                 State = SoldierMoveState.Idle;
                 HandleLanding();
                 _airborneTime = 0f;
+            }
+            else if (_stepDown && State == SoldierMoveState.InAir && Now - _airSince > StepDownSeconds)
+            {
+                _stepDown = false;      // deeper than a step: he falls
+                FallPose();
             }
 
             if (grounded && State != SoldierMoveState.InAir) _airborneTime = 0f;

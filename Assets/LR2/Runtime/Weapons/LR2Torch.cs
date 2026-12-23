@@ -49,7 +49,7 @@ namespace LR2.Weapons
 
         public override void OnUnEquip()
         {
-            if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.VaryMotion(Owner.OwnMotion(unEquipMotion)));
+            if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.LowerMotion(unEquipMotion));
         }
 
         public override bool OnFirePressed()

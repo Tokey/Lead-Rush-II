@@ -175,7 +175,7 @@ namespace LR2.Weapons
                 BoltTravel = back * _boltBack.magnitude * _bolt.parent.lossyScale.x;
                 if (BoltTravel > MaxBoltTravel) MaxBoltTravel = BoltTravel;
             }
-            if (_magazine != null)
+            if (_magazine != null && !_gun.MagazineMoving)
             {
                 float shake = since < 0.3f ? Mathf.Exp(-MagazineShakeDecay * since) * Mathf.Sin(2f * Mathf.PI * _shakeHz * (since + FirstFrameLead)) : 0f;
                 _magazine.localPosition = _magazineRest + _magazineShakeNow * shake;

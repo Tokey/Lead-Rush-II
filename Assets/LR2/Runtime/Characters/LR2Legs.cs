@@ -229,7 +229,7 @@ namespace LR2.Characters
 
         private bool Wants =>
             _movement.Stance != SoldierStance.Prone && !_soldier.IsProning &&
-            _movement.State != SoldierMoveState.InAir && _movement.State != SoldierMoveState.Sliding && _movement.State != SoldierMoveState.Mantling;
+            (_movement.State != SoldierMoveState.InAir || _movement.StepsDown) && _movement.State != SoldierMoveState.Sliding && _movement.State != SoldierMoveState.Mantling;
 
         private void LateUpdate()
         {

@@ -72,7 +72,7 @@ namespace LR2.Characters
             }
 
             var state = move.State;
-            bool air = state == SoldierMoveState.InAir;
+            bool air = state == SoldierMoveState.InAir && !move.StepsDown;     // 12-22: a step down has no jump animation to damp
             bool low = _soldier.IsCrouching || _soldier.IsProning;
             // a soldier who leaves the ground crouched (off a ledge) changes pose for real: leave that fall alone
             if (air && !_wasAir) _skipThisAir = low;

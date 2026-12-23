@@ -31,7 +31,7 @@ namespace LR2.Weapons
         public static readonly Vector3 ClipPlace = new Vector3(-0.105f, -0.23f, 0.098f);
         public static readonly float CarrySwing = LR2RunFlags.Number("-lr2CarrySwing", 0.45f);
         private static readonly Vector3 CarryTurn = new Vector3(LR2RunFlags.Number("-lr2CarryUp", 16f), 0f, LR2RunFlags.Number("-lr2CarryRoll", 0f));
-        private float _carry, _carryV;
+        private float _carry, _carryV, _own = -1f;
         /// <summary>0..1: how far the gun is carried in the sprint's place.</summary>
         public float Carry { get; private set; }
 
@@ -87,7 +87,8 @@ namespace LR2.Weapons
         /// <param name="ads">0 = at the hip, 1 = in the sight.</param>
         /// <param name="wanted">The trigger is held or the sight is on its way up: what the sprint left in the hands goes at once.</param>
         /// <param name="reload">0..1 while the magazine is changed, below 0 otherwise.</param>
-        public void Step(float dt, float ads, Vector3 velocity, float yaw, bool grounded, bool sprinting, bool wanted, float reload, bool ownView)
+        /// <param name="share">0..1: how much of the sprint is in the body (SoldierController.SprintShare), below 0: found here.</param>
+        public void Step(float dt, float ads, Vector3 velocity, float yaw, bool grounded, bool sprinting, bool wanted, float reload, bool ownView, float share = -1f)
         {
             if (dt <= 0f) return;
             dt = Mathf.Min(dt, 0.05f);
@@ -126,7 +127,14 @@ namespace LR2.Weapons
             }
 
             // up with the arms, and gone sooner than the shortest wait between a sprint and a round
-            _carry = Mathf.SmoothDamp(_carry, sprinting && ownView ? 1f : 0f, ref _carryV, sprinting ? 0.12f : wanted ? 0.045f : 0.09f, Mathf.Infinity, dt);
+            if (share >= 0f)
+            {
+                // 12-22: on the one curve of the sprint, like the arms, the spine and the look, so the gun goes one way and not three after each other
+                _own = _own < 0f ? ownView ? 1f : 0f : Mathf.MoveTowards(_own, ownView ? 1f : 0f, dt / 0.2f);
+                _carry = share * Mathf.SmoothStep(0f, 1f, _own);
+                _carryV = 0f;
+            }
+            else _carry = Mathf.SmoothDamp(_carry, sprinting && ownView ? 1f : 0f, ref _carryV, sprinting ? 0.12f : wanted ? 0.045f : 0.09f, Mathf.Infinity, dt);
 
             if (_raiseIn > 0f && (_raiseIn -= dt) <= 0f) _raise.Push(new Vector3(-1.5f, 0.4f * Side(), 0.9f * Side()) * Vary(), 4f, 0.5f);
             _raise.Step(Vector3.zero, 4f, 0.5f, dt);
@@ -150,7 +158,7 @@ namespace LR2.Weapons
         {
             _shift = _land = _landTurn = _sprint = _sprintTurn = _click = _raise = default;
             _roll = default;
-            _fresh = true; _wasSprinting = false; _raiseIn = -1f; _hold = 0f; _carry = _carryV = Carry = 0f;
+            _fresh = true; _wasSprinting = false; _raiseIn = -1f; _hold = 0f; _carry = _carryV = Carry = 0f; _own = -1f;
             Move = default; Turn = default;
         }
     }

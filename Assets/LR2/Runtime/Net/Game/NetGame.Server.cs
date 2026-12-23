@@ -488,7 +488,7 @@ namespace LR2.Net
         }
 
         /// <summary>The shortest times a gun allows. A sprint can cut a reload short as soon as the magazine sits; that is more than a
-        /// quarter of the reload clip for every gun.</summary>
+        /// quarter of the reload clip, only 0.03 s less with the AK's clip (since 12-22). The gate's second of patience covers it.</summary>
         private static ShotGate.Gun GateOf(LR2Firearm gun)
         {
             var def = gun.Definition;

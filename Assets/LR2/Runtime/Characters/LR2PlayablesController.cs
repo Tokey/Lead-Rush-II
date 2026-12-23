@@ -43,6 +43,71 @@ namespace LR2.Characters
         /// <summary>True while an eased stop is running.</summary>
         public bool IsEasingOut => _easeStart >= 0f;
 
+        // 12-22: a clip whose time is set from outside in every frame (the time curve of a tactical reload, LR2ReloadTiming), and its end in
+        // one frame (LR2ReloadReturn carries gun and hands on from there). Kinemation's own fades go by the time of the clip, so they
+        // follow. A driven clip nobody sets for ten frames runs on by itself, so that it cannot stay in the hands.
+        private Playable _drivenSlot, _drivenOverride;
+        private double _drivenSpeed = 1d;
+        private int _drivenFrame;
+        private bool _driving;
+
+        /// <summary>12-22: from now on <see cref="DriveAnimation"/> sets the time of the clip that was just started.</summary>
+        public bool BeginDrive()
+        {
+            EndDrive();
+            var slot = TopInput(_slotMixer.mixer);
+            if (!Application.isPlaying || !slot.IsValid()) return false;
+            var ovr = TopInput(_overrideMixer.mixer);
+            _drivenSlot = slot;
+            _drivenSpeed = slot.GetSpeed();
+            // the override copy of the same clip was started in the same call; anything else in that mixer is left alone
+            _drivenOverride = ovr.IsValid() && System.Math.Abs(ovr.GetTime() - slot.GetTime()) < 0.001 ? ovr : Playable.Null;
+            _drivenSlot.SetSpeed(0d);
+            if (_drivenOverride.IsValid()) _drivenOverride.SetSpeed(0d);
+            _drivenFrame = Time.frameCount;
+            return _driving = true;
+        }
+
+        /// <summary>12-22: the place of the driven clip in this frame, seconds of the clip.</summary>
+        public void DriveAnimation(float clipTime)
+        {
+            if (!_driving) return;
+            if (_drivenSlot.IsValid()) _drivenSlot.SetTime(clipTime);
+            if (_drivenOverride.IsValid()) _drivenOverride.SetTime(clipTime);
+            _drivenFrame = Time.frameCount;
+        }
+
+        private void EndDrive()
+        {
+            if (!_driving) return;
+            _driving = false;
+            if (_drivenSlot.IsValid()) _drivenSlot.SetSpeed(_drivenSpeed);
+            if (_drivenOverride.IsValid()) _drivenOverride.SetSpeed(_drivenSpeed);
+            _drivenSlot = _drivenOverride = Playable.Null;
+        }
+
+        /// <summary>
+        /// 12-22: takes the playing animation out in this frame, clip and curves. The mixers are run here and not in Update, because
+        /// Kinemation's layers may read the curves before this class's Update, and a stopped clip's curves stand at their end.
+        /// </summary>
+        public void CutAnimation()
+        {
+            StopAnimation(0f);
+            if (!Application.isPlaying) return;
+            _slotMixer.Update();
+            _overrideMixer.Update();
+        }
+
+        /// <summary>12-22: true once the clip that was just started has its full weight. The mixers are run here for the reason given at
+        /// <see cref="CutAnimation"/>: clip and curves come in with the same frame.</summary>
+        public bool OpenAnimation()
+        {
+            if (!Application.isPlaying) return false;
+            _slotMixer.Update();
+            _overrideMixer.Update();
+            return _slotMixer.BlendInWeight > 0.999f;
+        }
+
         /// <summary>
         /// B217: stops the playing animation with a smoothstep fade over <paramref name="seconds"/> of game time, the clip held
         /// (it moves on by <paramref name="clipAdvance"/> seconds of clip time in all).
@@ -50,6 +115,7 @@ namespace LR2.Characters
         public void StopAnimationEased(float seconds, float clipAdvance = 0.02f)
         {
             CancelEase();
+            EndDrive();
             var slot = TopInput(_slotMixer.mixer);
             if (!Application.isPlaying || !slot.IsValid() || seconds <= 0.02f) { base.StopAnimation(seconds); return; }
             _easeSlot = slot;
@@ -71,12 +137,14 @@ namespace LR2.Characters
         public override void StopAnimation(float blendOutTime)
         {
             CancelEase();
+            EndDrive();
             base.StopAnimation(blendOutTime);
         }
 
         public override bool PlayAnimation(FPSAnimationAsset asset, float startTime = 0f)
         {
             CancelEase();
+            EndDrive();
             return base.PlayAnimation(asset, startTime);
         }
 
@@ -92,7 +160,29 @@ namespace LR2.Characters
                 if (_easeOverride.IsValid()) { _easeOverride.SetTime(_easeOverrideT0 + adv); live = true; }
                 if (u >= 1f || !live) _easeStart = -1f;
             }
+            if (_driving && Time.frameCount - _drivenFrame > 10) EndDrive();
+            var poses = _overlayPoseMixer.mixer;
+            bool newPose = _overlayPoseMixer.BlendInWeight < 1f && Application.isPlaying && LR2.Core.LR2Anim.StateFlow && poses.IsValid();
+            int count = newPose ? Mathf.Min(_poseWeights.Length, poses.GetInputCount()) : 0;
+            for (int i = 0; i < count; i++) _poseWeights[i] = poses.GetInputWeight(i);
             base.Update();
+            if (newPose) KeepOldPose(count);
+        }
+
+        private readonly float[] _poseWeights = new float[3];
+
+        /// <summary>
+        /// 12-22: Kinemation takes the old hold pose out while the new one comes in. The one lies over the other, so in the middle of the fade
+        /// a quarter of the bare arms below both came through: at every respawn and every change of guns the gun swung out (AK 14 degrees,
+        /// MK18 4) and back within 0.15 s. The old pose now stays as it is until the new one covers it; then Kinemation removes it as before.
+        /// </summary>
+        private void KeepOldPose(int count)
+        {
+            var poses = _overlayPoseMixer.mixer;
+            int top = count - 1;
+            while (top > 0 && !poses.GetInput(top).IsValid()) top--;
+            for (int i = 0; i < top; i++)
+                if (poses.GetInput(i).IsValid()) poses.SetInputWeight(i, _poseWeights[i]);
         }
 
         /// <summary>Ends a running eased stop; a clip still connected gets its speed back so Kinemation's fade can finish.</summary>
