@@ -52,6 +52,18 @@ namespace LR2.World
             }
         }
 
+        /// <summary>The curtain opens: the large thing of the map is put where it is at this moment (it was left alone behind it).</summary>
+        private void WorldFall(float t)
+        {
+            try { _world.FallAt(t); }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[LR2 Replay] The world of the match is no longer replayed: " + e);
+                _world.End();
+                _world = null;
+            }
+        }
+
         private void FindThrows(float t)
         {
             _throwCursor = 0;
@@ -211,6 +223,8 @@ namespace LR2.World
         }
 
         private Row _bigFall;
+        private float _came;                    // how long its storm cell was on its way, 0: no lightning
+        private int _bigSeed;
 
         /// <summary>
         /// In a match the storm throws its bolts mostly where the player looks: in the new recordings 43 % of them came down in the
@@ -385,6 +399,14 @@ namespace LR2.World
             WeatherSystem.StrikesFromLog = _weather && _lightLogged && _schema >= 7;
             LR2Levolution.ReplayPrepare(_rows.Exists(r => r.kind == Kind.BigStands));      // a match from before 12-22 had no such thing
             _bigFall = _rows.Find(r => r.kind == Kind.BigFall);
+            if (_bigFall != null && TelemetryMatchReplayer.ExtraField(_bigFall.extra, "by") == "lightning")
+            {
+                LR2BigThing.Read(_bigFall.extra, out _, out _bigSeed);
+                // logs of the first day have it only as the plan of the BIG_STANDS row
+                _came = Number(_bigFall.extra, "came");
+                if (!(_came > 0f)) _came = Number(_rows.Find(r => r.kind == Kind.BigStands)?.extra, "notice");
+                if (!(_came > 0f)) _came = 30f;
+            }
             MixStrikes();
             var missing = new List<string>();
             foreach (var r in _rows)
@@ -602,14 +624,20 @@ namespace LR2.World
                 if (_rows[i].kind == Kind.Collapse) Stubs(i);
             foreach (var p in _props) Show(p, p.goneAt > t);
             foreach (var d in _dumpsters) Show(d, t);
-            var big = _rows.Find(r => r.kind == Kind.BigFall);
-            if (big != null && big.t > t) big = null;
-            LR2Levolution.ReplaySet(big?.extra, big != null ? t - big.t : 0f);
+            if (!TelemetryMatchReplayer.IsHolding) FallAt(t);       // behind a curtain the clock of the fall would run on: put right when it opens
             ShowLamps(t);
             if (_weather) WeatherAt(t);
             _cursor = 0;
             while (_cursor < _rows.Count && _rows[_cursor].t <= t) _cursor++;
             Clock(t);
+        }
+
+        /// <summary>The large thing of the map as it was at this time.</summary>
+        internal void FallAt(float t)
+        {
+            var big = _rows.Find(r => r.kind == Kind.BigFall);
+            if (big != null && big.t > t) big = null;
+            LR2Levolution.ReplaySet(big?.extra, big != null ? t - big.t : 0f);
         }
 
         /// <summary>What the time before the jump left lying about or in the air.</summary>
@@ -882,7 +910,7 @@ namespace LR2.World
             // the clock of the replay, which the viewer sets to that of the match.
             if (!_lightLogged) return;
             float cell = WeatherSystem.StormCell;
-            if (_bigFall != null) LR2LevoStrike.Replay(t - _bigFall.t, TelemetryMatchReplayer.ExtraField(_bigFall.extra, "by") == "lightning");
+            if (_bigFall != null) LR2LevoStrike.Replay(t - _bigFall.t, _came, _bigSeed);
             bool same = Mathf.Abs(cell - WeatherSystem.StormCell) < 0.0005f;
             if (_rain.Count > 0) WeatherSystem.s_rainAt = RainAt(t);
             float p = _darkLogged ? Mathf.Clamp01(t / _limit) : 0f;      // a scripted match had no arc: the light of its start
@@ -970,7 +998,7 @@ namespace LR2.World
             // a network match that began meanwhile has set it for itself already
             if (Grenades && LR2.Net.NetGame.Instance == null) SoldierController.NetGrenadesFromServer = false;
             WeatherSystem.s_darkAt = WeatherSystem.s_rainAt = null;
-            WeatherSystem.StormCell = 0f;
+            WeatherSystem.StormCell = WeatherSystem.Gust = 0f;
             LR2RunOff.Begin(0f);
             WeatherSystem.StrikesFromLog = false;
         }

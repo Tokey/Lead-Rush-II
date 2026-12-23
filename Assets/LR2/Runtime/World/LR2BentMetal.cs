@@ -33,7 +33,7 @@ namespace LR2.World
     public sealed partial class LR2BentMetal : MonoBehaviour
     {
         /// <summary>Goes up when the same shots give other railings than before; it is in the match log's Meta (bentMetal).</summary>
-        public const int ShapeVersion = 1;
+        public const int ShapeVersion = 2;
 
         private const int MostPieces = 60;
         private const float FrameBudgetMs = 0.6f, SettleTime = 0.32f;
@@ -229,8 +229,12 @@ namespace LR2.World
             }
         }
 
+        /// <summary>Rounds leave their mark in the metal here: not in a network match, and in a replay only if its match had it. Everywhere else
+        /// the railing stays whole and gets the marks of every other thing.</summary>
+        private static bool Reacts => LR2.Net.NetGame.Instance == null && (TelemetryMatchReplayer.Instance == null || s_replay);
+
         /// <summary>True for a part of a railing: its bullet marks are in the metal, so no mark is laid over it.</summary>
-        public static bool Marks(Transform struck) => Instance != null && struck != null && (Instance._own.Contains(struck) || struck.parent == Instance.transform);
+        public static bool Marks(Transform struck) => Instance != null && struck != null && Reacts && (Instance._own.Contains(struck) || struck.parent == Instance.transform);
 
         // ------------------------------------------------------------------------------------------------ what comes from the match
 
@@ -369,6 +373,7 @@ namespace LR2.World
             {
                 Original(v, true);
                 if (v.go != null) v.go.SetActive(false);
+                foreach (var x in v.boxes) x.enabled = false;      // a replay went back: the map's own boxes are on again
                 return;
             }
             if (b.nodes.Count == 0) b.Trace(_yard.bars);

@@ -74,6 +74,7 @@ namespace LR2.World
 
         public override Vector3 Foot => _foot;
         public override Vector3 Top => W(_site.strike);
+        protected override Vector3 TopNow => On(_site.struck, _site.strike);
         public override int Ways => 3;
         public override bool Stands => _phase == Phase.Stands;
         public override bool IsDown => _phase == Phase.Down;
@@ -137,6 +138,7 @@ namespace LR2.World
             }
             LR2Fallout.Prepare(go.transform, site.kind, null, LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.wallCoreGrey != null ? LR2FxLibrary.Instance.wallCoreGrey : mats[2], mats[0], mats[1]);
             LR2LevoSounds.Warm(site.kind == LR2Fallout.Kind.Water);
+            f.MakeFires(0.6f);
             if (site.grenades) GameEvents.Noise += f.Heard;
             return f;
         }
@@ -265,10 +267,13 @@ namespace LR2.World
 
         private void Update()
         {
+            Work();
             if (_phase == Phase.Falls) { Run(Time.time - _began); return; }
             if (_phase == Phase.Down)
             {
-                if (_replay || _freed || Time.time - _downAt < 0.4f) return;
+                if (_replay) return;
+                if (_coverNext < _solids.Count) { NextCover(); return; }
+                if (_freed || Time.time - _downAt < 0.4f) return;
                 _freed = true;
                 Free();
                 return;
@@ -302,6 +307,7 @@ namespace LR2.World
             _freed = false;
             _nextHit = 0f;
             _nextSparks = 0.15f;
+            _torn = 0;
             if (!replay)
             {
                 LogFall(way, seed, _site.high, (float)LR2LevoPlans.Creak, 1f, lightning);
@@ -310,9 +316,28 @@ namespace LR2.World
                 float last = 0f;
                 foreach (var c in _cues[way]) if (c.what == Lands) last = Mathf.Max(last, c.t);
                 LR2LevoDanger.Set(W(_site.dangerFrom), W(_site.dangerTo), _site.dangerWide, Time.time + last + 1f);
+                GetReady(way);
+            }
+            if (lightning)
+            {
+                s_hits.Clear();
+                foreach (var c in _cues[way]) if (c.what == Lands) s_hits.Add(c.t);
+                Bolt(seed, _site.letsGo, s_hits, LandsRound, _site.kind == LR2Fallout.Kind.Water && s_hits.Count > 0 ? s_hits[0] : 1e9f);
             }
             if (!_quiet) LR2LevoSounds.Groan(W(new Vector3(0f, _site.high * 0.4f, 0f)), 1f);
             return true;
+        }
+
+        private static readonly List<float> s_hits = new List<float>(4);
+        private int _torn, _coverNext;
+
+        protected override void WallsOf(int way, List<BoxCollider> to)
+        {
+            foreach (var wall in _site.walls)
+            {
+                var w = transform.parent.Find(wall.path);
+                if (w != null && w.TryGetComponent(out BoxCollider box)) to.Add(box);
+            }
         }
 
         /// <summary>What happens when, read from the finished track.</summary>
@@ -412,6 +437,7 @@ namespace LR2.World
             if (first) foreach (var s in _solids) if (s.section >= 0 && t >= (float)LR2LevoPlans.Creak) s.hard.enabled = false;
             if (t >= (float)LR2LevoPlans.Creak) foreach (var s in _solids) if (s.section >= 0 && s.hard.enabled) s.hard.enabled = false;
             Pose(Mathf.Min(t, Runs));
+            FollowTop(t);
             var cues = _cues[_way];
             while (_cue < cues.Count && t >= cues[_cue].t) Happens(cues[_cue++], t);
             if (!_replay && t >= _nextHit && t > (float)LR2LevoPlans.Creak) { _nextHit = t + 1f / 30f; Crush(t); }
@@ -432,7 +458,7 @@ namespace LR2.World
 
         private void Happens(in Cue c, float t)
         {
-            long from = LR2HitchLog.Begin;
+            long from = LR2LevoClock.Begin;
             bool now = !_quiet;
             switch (c.what)
             {
@@ -460,7 +486,7 @@ namespace LR2.World
                     if (!_replay) foreach (var wall in _site.walls)
                     {
                         var w = transform.parent.Find(wall.path);
-                        if (w != null && w.TryGetComponent(out BoxCollider box)) CellWall.Strike(box, FaceOf(w, W(wall.at), _foot), wall.power, _by);
+                        if (w != null && w.TryGetComponent(out BoxCollider box)) HitWall(box, FaceOf(w, W(wall.at), _foot), wall.power);
                     }
                     if (now) LR2LevoSounds.Crash(W(c.at), 0.9f, 0.92f);
                     break;
@@ -476,6 +502,8 @@ namespace LR2.World
                     Vector3 at = W(c.at);
                     at.y = GroundAt(at, 2.7f);
                     if (b.body == _dentOf) Dent(true);
+                    Torn(_torn, at, _frame * (_torn == 0 ? Vector3.forward : Vector3.back), Mathf.Abs(b.along.z) + b.wide + 0.9f, c.t, _seed);
+                    _torn++;
                     LR2Fallout.Drop(new LR2Fallout.Blow { at = at, along = _frame * b.along, push = _d, kind = _site.kind, power = b.power, wide = b.wide, seed = _seed * 4 + c.part }, _quiet ? Mathf.Max(0f, t - c.t) : 0f, !_replay, _by);
                     if (now)
                     {
@@ -492,11 +520,14 @@ namespace LR2.World
                     break;
                 }
             }
-            LR2HitchLog.Took("a part of the large steel fall", from);
+            LR2LevoClock.Took(s_whats[c.what], from);
         }
+
+        private static readonly string[] s_whats = { "a rope parts", "it lets go", "a part slams down", "the roof goes", "a large part lands" };
 
         private void Finish()
         {
+            long clock = LR2LevoClock.Begin;
             _phase = Phase.Down;
             _downAt = Time.time;
             Pose(Runs);
@@ -516,13 +547,30 @@ namespace LR2.World
                 }
             }
             Physics.SyncTransforms();
-            foreach (var s in _solids) if (s.cover && s.section >= 0 && !_replay) AsCover(s);
+            _coverNext = 0;
             Vector3 from = W(_site.dangerFrom), to = W(_site.dangerTo);
             LR2RainImpacts.Invalidate(new Bounds((from + to) * 0.5f, new Vector3(Mathf.Abs(to.x - from.x) + 6f, 12f, Mathf.Abs(to.z - from.z) + 6f)));
+            LR2LevoClock.Took("the wreck lies: solid", clock);
+            clock = LR2LevoClock.Begin;
             if (!_quiet) LR2LingerSmoke.Fallen(W(_site.smokeFrom), W(_site.smokeTo), 2f, new Color(0.60f, 0.57f, 0.53f, 0.85f));
+            LR2LevoClock.Took("the wreck lies: smoke", clock);
             if (_replay) return;
             Free();
             Debug.Log(FormattableString.Invariant($"[LR2] Levolution: {_site.name} is down, cover at {CoverAt(0)}, {LR2Fallout.Describe()}"));
+        }
+
+        /// <summary>The places to hide behind it, one part in a frame.</summary>
+        private void NextCover()
+        {
+            while (_coverNext < _solids.Count)
+            {
+                var s = _solids[_coverNext++];
+                if (!s.cover || s.section < 0) continue;
+                long from = LR2LevoClock.Begin;
+                AsCover(s);
+                LR2LevoClock.Took("places to hide", from);
+                return;
+            }
         }
 
         private static Bounds Box(Solid s)
@@ -649,7 +697,7 @@ namespace LR2.World
             _quiet = true;
             try
             {
-                if (!Begin(way, seed, null, replay: true, lightning: false)) return;
+                if (!Begin(way, seed, null, replay: true, lightning: ByLightning(extra))) return;
                 _began = Time.time - since;
                 Run(since);
             }
@@ -660,6 +708,7 @@ namespace LR2.World
         {
             if (_phase == Phase.Stands) return;
             _phase = Phase.Stands;
+            Calm();
             foreach (var s in _sections) { s.at.localPosition = s.home; s.at.localRotation = Quaternion.identity; }
             foreach (var l in _lines) Lay(l, W(l.pa), W(l.pb));
             Dent(false);

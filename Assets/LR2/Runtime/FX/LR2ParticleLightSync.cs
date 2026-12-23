@@ -86,12 +86,19 @@ namespace LR2.FX
                 _nextRefresh = Time.unscaledTime + refreshSeconds;
                 Refresh();
             }
+            // a flash of the storm is over in a tenth of a second: while one lasts the sun is read in every frame
+            var weather = WeatherSystem.Instance;
+            bool flash = weather != null && weather.LightningFlash > 0.004f;
+            if (flash || _flash) ReadSun();
+            _flash = flash;
             _sunScale = Mathf.MoveTowards(_sunScale, _sunScaleTarget, Time.unscaledDeltaTime * 2f);
             _dir.w = _sunScale;
             Push();
         }
 
-        private void Refresh()
+        private bool _flash;
+
+        private void ReadSun()
         {
             if (_sun == null)
             {
@@ -109,6 +116,11 @@ namespace LR2.FX
                 // sky tint: slightly blue, so shadowed smoke is cooler than the sunlit side
                 _ambient.x = 0.78f * amb; _ambient.y = 0.88f * amb; _ambient.z = 1.0f * amb;
             }
+        }
+
+        private void Refresh()
+        {
+            ReadSun();
             var cam = Camera.main;
             // five raycasts at 4 Hz at most; the bots' guns share the answer for the player's position
             _sunScaleTarget = cam != null && LR2Audio.IsIndoors(cam.transform.position) ? indoorSunScale : 1f;

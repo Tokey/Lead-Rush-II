@@ -64,6 +64,8 @@ namespace LR2.World
                 RestOf(k);
             }
             _hall = null;
+            _torn = 0;
+            _topLay = Vector3.zero;
             if (!replay)
             {
                 var wall = _site.ways[way].wall;
@@ -73,10 +75,55 @@ namespace LR2.World
                 LR2Levolution.Last = System.FormattableString.Invariant($"way {way} ({_site.ways[way].azimuth:0} deg), seed {seed}, pressure {Pressure:0.00}, {_carry.Count} of {_carryAll} columns left");
                 Debug.Log("[LR2] Levolution: the old stack goes: " + LR2Levolution.Last);
             }
+            if (!replay) GetReady(way);
+            if (lightning)
+            {
+                s_hits.Clear();
+                s_hits.Add(_roof != null && _roof.way == way ? 5.76f : 5.70f);
+                Poses();
+                Bolt(seed, Warn, s_hits, _foot + _d * 7.8f, 1e9f);
+            }
             if (!_quiet) LR2StackSounds.Groan(_foot + Vector3.up * 3f);
             // who stands where it will lie sees it lean: bots leave (LR2LevoDanger does nothing at any other time)
             if (!replay) LR2LevoDanger.Set(_foot + _d * 2f, _foot + _d * 14.6f, 3.2f, Time.time + Warn + 4f);
             return true;
+        }
+
+        private static readonly List<float> s_hits = new List<float>(2);
+        private int _torn;
+        private Vector3 _topLay;
+
+        /// <summary>The rim of the shaft; when that has burst, among its bricks on the ground.</summary>
+        protected override Vector3 TopNow
+        {
+            get
+            {
+                const int k = LR2StackShape.Sections - 1;
+                if (_phase == Phase.Stands) return Top;
+                // on the side that looks up when it lies
+                if (_part[k] == Part.Held) return _pose[k].position + _pose[k].rotation * (Vector3.up * (Half + 0.03f) - _d * (LR2StackShape.RadiusAt(LR2StackShape.Height) - 0.08f));
+                if (_topLay == Vector3.zero)
+                {
+                    _topLay = _rest[k].position + _rest[k].rotation * (Vector3.up * (Half * 0.8f));
+                    _topLay.y = _ground[k] + 0.12f;
+                }
+                return _topLay;
+            }
+        }
+
+        protected override void WallsOf(int way, List<BoxCollider> to)
+        {
+            Vector3 d = Flat(_site.ways[way].azimuth);
+            // the last one is made first
+            foreach (var wall in _walls)
+            {
+                Vector3 side = wall.position - _foot;
+                side.y = 0f;
+                if (Vector3.Dot(side.normalized, d) >= 0.35f && wall.TryGetComponent(out BoxCollider box)) to.Add(box);
+            }
+            var name = _site.ways[way].wall;
+            var t = name != null ? transform.parent.Find(name) : null;
+            if (t != null && t.TryGetComponent(out BoxCollider hall)) to.Add(hall);
         }
 
         private float R(int k, float a, float b) => Of(_seed, k, a, b);
@@ -98,6 +145,7 @@ namespace LR2.World
         {
             int steps = 0;
             while (_sim < t && _phase == Phase.Falls && steps++ < 1200) Step();
+            FollowTop(t);
             if (_phase != Phase.Falls) return;
             Show();
             if (_quiet || !_loose || Time.time < _nextTrail) return;
@@ -190,7 +238,6 @@ namespace LR2.World
             Shed(ShaftY + 0.05f, 0.3f + 0.7f * k);
             if (n % 2 == 1) Shed(ShaftY + 2f * LR2StackShape.SectionHeight, 0.3f * k);
             Rumble(_foot, 0.05f + 0.09f * k, 30f);
-            if (n == 3 && !_replay && _hall != null) CellWall.Strike(_hall, Vector3.zero, 0f, _by);      // only made breakable: here nobody sees the work it takes
         }
 
         /// <summary>The shaft leaves the foot.</summary>
@@ -214,7 +261,7 @@ namespace LR2.World
                 Vector3 side = _walls[i].position - _foot;
                 side.y = 0f;
                 if (Vector3.Dot(side.normalized, _d) < 0.35f || !_walls[i].TryGetComponent(out BoxCollider box)) continue;
-                CellWall.Strike(box, new Vector3(_walls[i].position.x, _foot.y + FootHeight - 0.35f, _walls[i].position.z) + side.normalized * FootThick * 0.5f, 1.1f, _by);
+                HitWall(box, new Vector3(_walls[i].position.x, _foot.y + FootHeight - 0.35f, _walls[i].position.z) + side.normalized * FootThick * 0.5f, 1.1f);
             }
         }
 
@@ -244,7 +291,7 @@ namespace LR2.World
                 _strike++;
                 if (!_quiet) Rumble(at, 0.25f, 40f);
                 if (_replay || _hall == null) continue;
-                CellWall.Strike(_hall, FaceOf(_hall.transform, at, _foot), 1.5f, _by);
+                HitWall(_hall, FaceOf(_hall.transform, at, _foot), 1.5f);
             }
         }
 
@@ -252,7 +299,7 @@ namespace LR2.World
 
         private void Touch(int k)
         {
-            long from = LR2HitchLog.Begin;
+            long from = LR2LevoClock.Begin;
             _touchAt[k] = _sim;
             _from[k] = _pose[k];
             ImpactSystem.ClearDecalsUnder(_section[k], new Bounds(_pose[k].position, Vector3.one * 0.1f));
@@ -298,7 +345,8 @@ namespace LR2.World
                 GameEvents.RaiseNoise(_by, _rest[k].position + Vector3.up * 0.4f, 60f, NoiseType.Explosion, "collapse");
                 UnderIt(k);
             }
-            LR2HitchLog.Took("a part of the old stack lands", from);
+            if (!bursts) { Torn(_torn, new Vector3(_rest[k].position.x, _ground[k], _rest[k].position.z), Vector3.Cross(Vector3.up, lies).normalized * (_torn == 0 ? 1f : -1f), LR2StackShape.RadiusOf(k) + 1.1f, _sim, _seed); _torn++; }
+            LR2LevoClock.Took(bursts ? "a section of the shaft bursts" : "a section of the shaft lands", from);
         }
 
         private void Lie(int k)
@@ -309,6 +357,7 @@ namespace LR2.World
 
         private void Finish()
         {
+            long clock = LR2LevoClock.Begin;
             _phase = Phase.Down;
             _downAt = Time.time;
             for (int k = 0; k < LR2StackShape.Sections; k += 2)
@@ -321,7 +370,10 @@ namespace LR2.World
             Physics.SyncTransforms();
             Vector3 from = _foot + _d * 3f, to = _foot + _d * 14f;
             LR2RainImpacts.Invalidate(new Bounds((from + to) * 0.5f, new Vector3(Mathf.Abs(to.x - from.x) + 3f, 4f, Mathf.Abs(to.z - from.z) + 3f)));
+            LR2LevoClock.Took("the shaft lies: solid", clock);
+            clock = LR2LevoClock.Begin;
             if (!_quiet) LR2LingerSmoke.Fallen(from, to, 2f, new Color(0.62f, 0.55f, 0.49f, 0.85f));
+            LR2LevoClock.Took("the shaft lies: smoke", clock);
             if (_replay) return;
             Free();
             Debug.Log(System.FormattableString.Invariant($"[LR2] Levolution: the old stack is down after {_sim:0.00} s, roof {(_roofGone ? "broken" : "whole")}, {_strike} blows on a wall, cover at {_rest[0].position} and {_rest[2].position}"));
@@ -466,7 +518,7 @@ namespace LR2.World
             _quiet = true;
             try
             {
-                if (!Begin(way, seed, null, replay: true, lightning: false)) return;
+                if (!Begin(way, seed, null, replay: true, lightning: ByLightning(extra))) return;
                 _began = Time.time - since;
                 Run(since);
             }
@@ -478,6 +530,7 @@ namespace LR2.World
         {
             if (_phase == Phase.Stands) return;
             _phase = Phase.Stands;
+            Calm();
             for (int k = 0; k < LR2StackShape.Sections; k++)
             {
                 _part[k] = Part.Held;

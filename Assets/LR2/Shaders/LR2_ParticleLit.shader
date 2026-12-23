@@ -12,6 +12,8 @@
 // 12-19: plus the brightest explosion flash (ExplosionFlash: _LR2FlashPos, _LR2FlashColor), as a point light with HDRP's range
 // window, through the same light atlas, with a floor of 0.35 so smoke around the flash is lit from inside. Without it a grenade's
 // own smoke stayed dark in front of the wall its flash lit.
+// 12-23: plus up to eight lamps, fires and flashes near the dust of a large fall (LR2DustLights), only for materials with _LampScale over 0
+// (default 0: guns, hits and steam look as before). For each pixel, softened within a metre: dust scatters, there is no hard core.
 Shader "LR2/ParticleLit"
 {
     Properties
@@ -23,6 +25,7 @@ Shader "LR2/ParticleLit"
         _AmbientScale ("Ambient scale", Range(0, 2)) = 1
         _SoftFade ("Soft particle fade distance (m, 0 = off)", Float) = 0.08
         _NearFade ("Fade towards the eye over this distance from 0.25 m on (0 = off)", Float) = 0
+        _LampScale ("Light of the lamps near by (0 = off)", Range(0, 4)) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 5
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 10
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
@@ -62,6 +65,7 @@ Shader "LR2/ParticleLit"
                 float _AmbientScale;
                 float _SoftFade;
                 float _NearFade;
+                float _LampScale;
                 float _SrcBlend;
                 float _DstBlend;
                 float _Cull;
@@ -73,6 +77,9 @@ Shader "LR2/ParticleLit"
             float4 _LR2Ambient;    // rgb = ambient irradiance in lux
             float4 _LR2FlashPos;   // xyz = world position of the brightest explosion flash, w = its range (0 = none)
             float4 _LR2FlashColor; // rgb = linear colour * candela
+            float4 _LR2NearPos[8];   // xyz = world position, w = range; set by LR2DustLights
+            float4 _LR2NearColor[8]; // rgb = linear colour * candela
+            float4 _LR2NearInfo;     // x = how many
 
             struct Attributes
             {
@@ -90,6 +97,7 @@ Shader "LR2/ParticleLit"
                 float eyeDepth : TEXCOORD1;
                 float3 lightVS : TEXCOORD2;
                 float4 flash : TEXCOORD3;   // xyz = direction to the flash in view space, w = its irradiance factor (1 / d^2, windowed)
+                float3 positionRWS : TEXCOORD4;
             };
 
             Varyings Vert(Attributes input)
@@ -98,6 +106,7 @@ Shader "LR2/ParticleLit"
                 UNITY_SETUP_INSTANCE_ID(input);
                 float3 positionRWS = TransformObjectToWorld(input.positionOS);
                 o.positionCS = TransformWorldToHClip(positionRWS);
+                o.positionRWS = positionRWS;
                 o.color = input.color;
                 o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
                 o.eyeDepth = -TransformWorldToView(positionRWS).z;
@@ -138,6 +147,23 @@ Shader "LR2/ParticleLit"
                     wf /= max(wf.x + wf.y + wf.z, 1e-4);
                     float3 litF = float3(lf.x >= 0.0 ? pos.x : neg.x, lf.y >= 0.0 ? pos.y : neg.y, lf.z >= 0.0 ? pos.z : neg.z);
                     irradiance += _LR2FlashColor.rgb * (i.flash.w * (0.35 + 0.65 * dot(wf, litF)));
+                }
+                if (_LampScale > 0.0 && tex.a * i.color.a > 0.004)
+                {
+                    int lamps = min((int)(_LR2NearInfo.x + 0.5), 8);
+                    [loop] for (int k = 0; k < lamps; k++)
+                    {
+                        float3 to = GetCameraRelativePositionWS(_LR2NearPos[k].xyz) - i.positionRWS;
+                        float d2 = dot(to, to);
+                        float r2 = _LR2NearPos[k].w * _LR2NearPos[k].w;
+                        float win = saturate(1.0 - (d2 * d2) / max(r2 * r2, 1e-4));
+                        if (win <= 0.0) continue;
+                        float3 lk = TransformWorldToViewDir(to, true);
+                        float3 wk = abs(lk);
+                        wk /= max(wk.x + wk.y + wk.z, 1e-4);
+                        float3 litK = float3(lk.x >= 0.0 ? pos.x : neg.x, lk.y >= 0.0 ? pos.y : neg.y, lk.z >= 0.0 ? pos.z : neg.z);
+                        irradiance += _LR2NearColor[k].rgb * (_LampScale * win * win / (d2 + 1.0) * (0.45 + 0.55 * dot(wk, litK)));
+                    }
                 }
                 float3 albedo = _Color.rgb * i.color.rgb;
                 float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetCurrentExposureMultiplier();

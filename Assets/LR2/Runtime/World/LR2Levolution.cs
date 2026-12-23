@@ -170,7 +170,7 @@ namespace LR2.World
         internal static void ReplayFall(string extra)
         {
             foreach (var s in Stacks)
-                if (s != null && s.gameObject.activeSelf && LR2BigThing.Read(extra, out int way, out int seed)) s.Begin(way, seed, null, replay: true, lightning: false);
+                if (s != null && s.gameObject.activeSelf && LR2BigThing.Read(extra, out int way, out int seed)) s.Begin(way, seed, null, replay: true, lightning: LR2BigThing.ByLightning(extra));
         }
     }
 }

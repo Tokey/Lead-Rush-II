@@ -16,6 +16,7 @@ namespace LR2.World
         /// still at each moment while both pictures are taken (<c>levo_a_*</c>, <c>levo_b_*</c>, the number is the time since the
         /// warning in tenths of a second). Then the way it opened from inside and outside, a lying section from close by, the smoke 15 and 40 s later, and the
         /// jumps of a replay: back up, half way down, all down.
+        /// <para>After a bolt each soft flash of the storm is held at its peak for a picture too (<c>levo_a_075f</c>).</para>
         /// <para>On the other maps, and on Foundry with <c>-lr2LevoBolt</c>, lightning does it: the storm cell (<c>warning</c>), the bolt held at
         /// its peak, then the fall of that structure at its own moments, its cover and the way it opened. With <c>-lr2LevoAt s</c> the strike of
         /// a running match does it instead of the film (the pictures wait for it).</para>
@@ -120,7 +121,12 @@ namespace LR2.World
             }
             _drawer.pose = View(0);
             float slowest = 0f;
-            foreach (float when in stack.Moments)
+            // the moments of the thing itself, and each soft flash of the storm held at its peak (levo_a_075f)
+            var moments = new List<(float at, int flash)>();
+            foreach (float m in stack.Moments) moments.Add((m, -1));
+            for (int i = 0; i < LR2LevoFlicker.All.Count; i++) moments.Add((LR2LevoFlicker.Peak(LR2LevoFlicker.All[i]), i));
+            moments.Sort((x, y) => x.at.CompareTo(y.at));
+            foreach (var (when, flash) in moments)
             {
                 for (int guard = 0; guard < 900 && stack.Seconds < when; guard++)
                 {
@@ -128,9 +134,12 @@ namespace LR2.World
                     yield return null;
                     slowest = Mathf.Max(slowest, Time.realtimeSinceStartup - from);
                 }
-                yield return Both(Mathf.RoundToInt(when * 10f).ToString("000"));
+                LR2LevoFlicker.Show = flash;
+                yield return Both(Mathf.RoundToInt(when * 10f).ToString("000") + (flash >= 0 ? "f" : ""));
+                LR2LevoFlicker.Show = -1;
+                if (flash >= 0) Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: flash {flash} at {when:0.00} s with {LR2LevoFlicker.All[flash].strength:0.00} of the bolt, {LR2DustLights.Describe()}, {stack.Fires()}"));
             }
-            Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: {LR2Levolution.Last}; down {stack.IsDown}, slowest frame on the way {slowest * 1000f:0} ms, wall falls {CellWall.Collapses}, ways through walls {CellWall.PathsMade}, {LR2LingerSmoke.Describe()}, {LR2Fallout.Describe()}"));
+            Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: {LR2Levolution.Last}; down {stack.IsDown}, slowest frame on the way {slowest * 1000f:0} ms, wall falls {CellWall.Collapses}, ways through walls {CellWall.PathsMade}, {LR2LingerSmoke.Describe()}, {LR2Fallout.Describe()}, {LR2DustLights.Describe()}, {stack.Fires()}; {LR2LevoClock.Describe()}"));
 
             WeatherSystem.StormCell = 0f;
             // what is there now: from the other side of the wall, along the way it opened, and a section from 3 m
@@ -160,11 +169,11 @@ namespace LR2.World
             LR2WallDust.Clear();
             stack.ReplaySet(null, 0f);
             yield return Both("jump_whole");
-            stack.ReplaySet($"way={way};seed=77", stack.Moments[6]);
+            stack.ReplaySet($"way={way};seed=77{(bolt ? ";by=lightning" : "")}", stack.Moments[6]);
             yield return Both("jump_half");
             yield return Frames(Mathf.RoundToInt(3f / Step));
             yield return Both("jump_half_then");
-            stack.ReplaySet($"way={way};seed=77", 60f);
+            stack.ReplaySet($"way={way};seed=77{(bolt ? ";by=lightning" : "")}", 60f);
             yield return Both("jump_down");
             _drawer.pose = null;
             At(outside, outsideYaw);
@@ -174,27 +183,35 @@ namespace LR2.World
         /// <summary>The side of a square foot that looks this way.</summary>
         private static Vector3 Flat4(Vector3 d) => Mathf.Abs(d.x) > Mathf.Abs(d.z) ? new Vector3(Mathf.Sign(d.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(d.z));
 
-        /// <summary>Two eyes on the floor, 18 to 30 m from the place where it lands, that see the shaft and that place, with nothing close in
-        /// front of them and a good angle between them.</summary>
+        /// <summary>Two eyes, 14 to 34 m from the place where it lands (on the floor, or as from a window 2 or 4 m higher), that see the whole path of
+        /// the top from up there to the ground, with nothing close in front of them, no fire in the way and a good angle between them.</summary>
         private static List<Vector3> LevoPlaces(Vector3 foot, Vector3 d, Vector3 centre, LR2BigThing thing)
         {
             var found = new List<(Vector3 at, float score, float turn)>();
             Vector3 lands = centre == foot ? foot + d * 7.8f : centre;
-            float high = thing.Top.y - foot.y;
+            float high = thing.Top.y - foot.y, reach = Mathf.Max(8f, Vector3.Dot(lands - foot, d) * 1.15f);
+            var path = new List<Vector3>();
+            for (int i = 0; i <= 5; i++) path.Add(foot + d * (reach * Mathf.Sin(i * 0.3f)) + Vector3.up * Mathf.Max(1.6f, high * 0.96f * Mathf.Cos(i * 0.3f)));
+            var fires = Fires();
             for (int a = 0; a < 360; a += 6)
-                for (float far = 14f; far <= 32f; far += 1.5f)
+                for (float far = 14f; far <= 34f; far += 2f)
                 {
                     Vector3 o = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
                     if (!NavMesh.SamplePosition(lands + o * far, out var hit, 1f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - foot.y) > 2f) continue;
-                    Vector3 eye = hit.position + Vector3.up * 1.65f;
-                    if (Physics.CheckSphere(eye, 0.45f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
-                    float open = Mathf.Min(OpenView(eye, lands + Vector3.up * 2.2f, 6f), OpenView(eye, foot + d * 3f + Vector3.up * high * 0.52f, 6f)), s = 5f * open;
-                    foreach (float y in new[] { 0.11f, 0.28f, 0.48f, 0.7f, 0.93f }) if (Seen(eye, foot + Vector3.up * (y * high))) s += 0.7f;
-                    foreach (float t in new[] { -3f, 0f, 3f })
-                        foreach (float y in new[] { 0.7f, 2.2f }) if (Seen(eye, lands + d * t + Vector3.up * y)) s += 1f;
-                    // it falls across the picture, not at the eye
-                    s += 1.2f * Mathf.Abs(Vector3.Cross(o, d).y) - 0.25f * Mathf.Max(0f, 18f - far) - 0.1f * Mathf.Max(0f, far - 27f);
-                    found.Add((eye, s, a));
+                    foreach (float up in s_eyes)
+                    {
+                        Vector3 eye = hit.position + Vector3.up * up;
+                        if (Physics.CheckSphere(eye, 0.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || Physics.Linecast(hit.position + Vector3.up * 0.5f, eye, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        Vector3 low = lands + Vector3.up * 2.2f, tall = foot + d * 3f + Vector3.up * high * 0.52f;
+                        float s = 6f * Mathf.Min(OpenView(eye, low, 9f), OpenView(eye, tall, 9f));
+                        foreach (var p in path) if (Seen(eye, p)) s += 1f;
+                        foreach (float t in new[] { -4f, 0f, 4f })
+                            foreach (float y in new[] { 0.7f, 2.2f }) if (Seen(eye, lands + d * t + Vector3.up * y)) s += 0.8f;
+                        // it falls across the picture, not at the eye
+                        s += 1.2f * Mathf.Abs(Vector3.Cross(o, d).y) - 0.25f * Mathf.Max(0f, 18f - far) - 0.1f * Mathf.Max(0f, far - 27f) - 0.35f * (up - s_eyes[0]);
+                        s -= Mathf.Max(InTheWay(fires, eye, low), InTheWay(fires, eye, tall));
+                        found.Add((eye, s, a));
+                    }
                 }
             found.Sort((x, y) => y.score.CompareTo(x.score));
             var picked = new List<Vector3>();
@@ -203,25 +220,48 @@ namespace LR2.World
             float second = 0f;
             foreach (var f in found)
                 if (Mathf.Abs(Mathf.DeltaAngle(f.turn, found[0].turn)) > 50f) { picked.Add(f.at); second = f.score; break; }
-            Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: looks from {string.Join(" and ", picked)}, scores {found[0].score:0.0} and {second:0.0} of 15.7, lands at {lands}"));
+            Debug.Log(System.FormattableString.Invariant($"[LR2] PAIR SHOTS levolution: looks from {string.Join(" and ", picked)}, scores {found[0].score:0.0} and {second:0.0} of 18.0, lands at {lands}"));
             return picked;
         }
 
-        /// <summary>Share of the middle of a view in which nothing stands nearer than <paramref name="least"/> metres.</summary>
+        private static readonly float[] s_eyes = { 1.65f, 3.6f, 5.6f };
+
+        private static List<Vector3> Fires()
+        {
+            var l = new List<Vector3>();
+            foreach (var f in Object.FindObjectsByType<FireHazard>()) l.Add(f.transform.position + Vector3.up);
+            return l;
+        }
+
+        /// <summary>What a fire near the eye costs a place: its flames, smoke and light fill the picture, and what is behind them stays black.</summary>
+        private static float InTheWay(List<Vector3> fires, Vector3 eye, Vector3 look)
+        {
+            float worst = 0f;
+            foreach (var f in fires)
+            {
+                Vector3 to = f - eye;
+                float far = to.magnitude, off = Vector3.Angle(to, look - eye);
+                if (far < 13f && off < 52f) worst = Mathf.Max(worst, 6f * (1f - far / 13f) + 2f);
+            }
+            return worst;
+        }
+
+        /// <summary>Share of a view in which nothing stands nearer than <paramref name="least"/> metres.</summary>
         private static float OpenView(Vector3 eye, Vector3 look, float least)
         {
             Quaternion q = Quaternion.LookRotation(look - eye);
             int open = 0;
-            for (int x = -2; x <= 2; x++)
+            for (int x = -3; x <= 3; x++)
                 for (int y = -1; y <= 1; y++)
-                    if (!Physics.Raycast(eye, q * Quaternion.Euler(y * 12f, x * 13f, 0f) * Vector3.forward, least, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) open++;
-            return open / 15f;
+                    if (!Physics.Raycast(eye, q * Quaternion.Euler(y * 12f, x * 14f, 0f) * Vector3.forward, least, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) open++;
+            return open / 21f;
         }
 
         /// <summary>A free place some metres from something, on the side of <paramref name="side"/> if there is one, that sees it.</summary>
         private static Pose Beside(Vector3 it, Vector3 side, float from, float to, float eyeHigh = 1.6f)
         {
             float best = float.MinValue;
+            var fires = Fires();
             Vector3 at = it + side.normalized * from + Vector3.up * 1.6f;
             for (int a = 0; a < 360; a += 10)
                 for (float far = from; far <= to + 0.01f; far += 0.5f)
@@ -231,7 +271,7 @@ namespace LR2.World
                     if (!Physics.Raycast(p, Vector3.down, out var floor, 6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || floor.normal.y < 0.7f) continue;
                     Vector3 eye = floor.point + Vector3.up * eyeHigh;
                     if (Physics.CheckSphere(eye, 0.35f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
-                    float s = 3f * OpenView(eye, it, 2.2f) + (Seen(eye, it) ? 4f : 0f) + Vector3.Dot(o, side.normalized);
+                    float s = 3f * OpenView(eye, it, 2.2f) + (Seen(eye, it) ? 4f : 0f) + Vector3.Dot(o, side.normalized) - InTheWay(fires, eye, it);
                     if (s > best) { best = s; at = eye; }
                 }
             return new Pose(at, Quaternion.LookRotation(it - at));

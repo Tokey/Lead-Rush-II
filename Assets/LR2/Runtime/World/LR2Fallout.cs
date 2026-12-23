@@ -32,13 +32,15 @@ namespace LR2.World
             public int seed;
         }
 
-        private const int MaxPuffs = 160, Rays = LR2FalloutCloud.Rays, Veils = 9, Motes = 70, MaxMarks = 5;
-        private const float FrontLife = 16f, HangLife = 92f;
+        private const int MaxPuffs = 210, Rays = LR2FalloutCloud.Rays, Veils = 15, Motes = 70, MaxMarks = 5;
+        private const float FrontLife = 16f, HangLife = 100f;
+        // the light of lamps and fires in the dust, over what one surface would get: it goes from grain to grain (LR2DustLights)
+        private const float LampScale = 1.7f;
 
         private static LR2Fallout s_it;
         private readonly List<LR2FalloutCloud.Puff> _puffs = new List<LR2FalloutCloud.Puff>(MaxPuffs);
         private ParticleSystem _front, _hang, _dots;
-        private readonly ParticleSystem.Particle[] _p = new ParticleSystem.Particle[MaxPuffs + Veils + Motes];
+        private readonly ParticleSystem.Particle[] _p = new ParticleSystem.Particle[Drops + Hops];     // the most that any of the systems has
         private Material _frontMat, _dotMat;
         private LocalVolumetricFog _fog;
         private Vector3 _hangAt;
@@ -46,7 +48,9 @@ namespace LR2.World
         private Color _hangColour;
         private readonly List<(Vector3 at, Color colour)> _smokes = new List<(Vector3, Color)>();
         private readonly DecalProjector[] _marks = new DecalProjector[MaxMarks];
+        private readonly float[] _markSize = new float[MaxMarks];
         private int _marksUsed;
+        private float _findLamps;
         private Material _markMat;
         private Texture2D _markTex;
         private static readonly float[] s_low = new float[Rays], s_over = new float[Rays];
@@ -71,6 +75,8 @@ namespace LR2.World
             if (lib == null || lib.smokeLit == null || !LR2WeaponFxSettings.Enabled) return;
             LR2ParticleLightSync.Ensure();
             s_it.MakeDust(lib);
+            if (kind == Kind.Water) s_it.MakeWater(lib);
+            s_it._findLamps = Time.time + 3f;
             s_it.MakeMarks(lib, kind);
         }
 
@@ -90,9 +96,14 @@ namespace LR2.World
         public static void Drop(in Blow b, float since, bool hurts, Combatant by)
         {
             if (s_it == null) return;
+            long from = LR2LevoClock.Begin;
             s_it.Throw(b, since, hurts, by);
+            LR2LevoClock.Took("pieces thrown", from);
             if (s_it._front == null) return;
+            from = LR2LevoClock.Begin;
             s_it.Dust(b, since);
+            LR2LevoClock.Took("dust set off", from);
+            if (b.kind == Kind.Water && b.power > 0.8f) s_it.Spill(b, since);
         }
 
         /// <summary>A little smoke of its own colour off a hot or crushed place, for some 12 s.</summary>
@@ -108,6 +119,18 @@ namespace LR2.World
                 });
         }
 
+        /// <summary>Its n-th object is on for a frame with nothing to see in it, the one before goes off; false when there is none left.</summary>
+        public static bool Warm(int n)
+        {
+            var f = s_it;
+            if (f == null || f._marksUsed > 0 || f._flightEnds >= 0f || f._puffs.Count > 0) return false;
+            GameObject At(int i) => i < 0 ? null : i < f._heaps.Count ? f._heaps[i].go : i == f._heaps.Count ? f._marks[0] != null ? f._marks[0].gameObject : null : i == f._heaps.Count + 1 ? f._wave : null;
+            GameObject was = At(n - 1), now = At(n);
+            if (was != null) was.SetActive(false);
+            if (now != null) now.SetActive(true);
+            return n < f._heaps.Count + 2;
+        }
+
         /// <summary>Nothing has fallen (a replay goes back).</summary>
         public static void Clear()
         {
@@ -121,15 +144,17 @@ namespace LR2.World
             s_it.TakeBackPieces();
             if (s_it._front != null) { s_it._front.Clear(); s_it._hang.Clear(); s_it._dots.Clear(); }
             if (s_it._fog != null) s_it._fog.gameObject.SetActive(false);
+            s_it.DryWater();
+            LR2DustLights.Off();
         }
 
         // ------------------------------------------------------------------------------------------------ how thick, by time
 
         /// <summary>What hangs in the air afterwards, 0..1.</summary>
-        public static float Haze(float t) => t <= 0f ? 0f : Mathf.SmoothStep(0f, 1f, t / 5f) * Mathf.Exp(-Mathf.Max(0f, t - 5f) / 27f) * Mathf.Clamp01((HangLife - t) / 20f);
+        public static float Haze(float t) => t <= 0f ? 0f : Mathf.SmoothStep(0f, 1f, t / 5f) * Mathf.Exp(-Mathf.Max(0f, t - 5f) / 38f) * Mathf.Clamp01((HangLife - t) / 20f);
 
         /// <summary>Metres one can look through the haze at its thickest (the light falls to 1/e).</summary>
-        public const float ThickestPath = 60f;
+        public const float ThickestPath = 55f;
 
         private static float R(int seed, int n, float a, float b) => Mathf.Lerp(a, b, LR2ShellMesh.Rnd(seed, n, 5171));
 
@@ -177,17 +202,25 @@ namespace LR2.World
             }
             _smokes.Add((b.at + b.along * 0.5f, colour));
             _nextWisp = Time.time + 20f;
-            Mark(b);
+            Mark(b, since);
         }
 
         private static float Way(Vector3 eye, Vector3 dir) =>
-            Physics.Raycast(eye, dir, out var hit, 26f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance : 26f;
+            Physics.Raycast(eye, dir, out var hit, 30f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance : 30f;
 
         private void LateUpdate()
         {
+            long from = LR2LevoClock.Begin;
+            bool flies = _flightEnds >= 0f;
             Fly();
+            if (flies) LR2LevoClock.Took("pieces in the air", from);
             if (_front == null) return;
             float now = Time.time;
+            if (_findLamps > 0f && now >= _findLamps) { _findLamps = -1f; LR2DustLights.Find(); }
+            bool hangs = _hangPower > 0f && now - _hangFrom < HangLife;
+            if (hangs || _puffs.Count > 0) LR2DustLights.Tick(hangs ? _hangAt : _puffs[0].from);
+            else LR2DustLights.Off();
+            if (_spillFrom > -900f || _wetGrows >= 0f) Water(now);
             if (_smokes.Count > 0 && now >= _nextWisp)
             {
                 // a little goes on rising out of the heap until the match is over
@@ -256,9 +289,9 @@ namespace LR2.World
             float wind = WeatherSystem.Wind;
             for (int i = 0; i < Veils; i++)
             {
-                float a = i * 2.39996f, r = 17f * Mathf.Sqrt((i + 0.5f) / Veils), breathe = 0.7f + 0.3f * Mathf.Sin(now * 0.21f + i * 1.7f);
-                var at = new Vector3(Mathf.Cos(a) * r + wind * 0.22f * t, R(i, 71, 2.7f, 5.8f), Mathf.Sin(a) * r);
-                Put(i, _hangAt + at, R(i, 72, 6.5f, 9f), new Color(_hangColour.r, _hangColour.g, _hangColour.b, 0.13f * k * breathe * (1.15f - r / 30f)), (uint)(i * 7919 + 13));
+                float a = i * 2.39996f, r = 22f * Mathf.Sqrt((i + 0.5f) / Veils), breathe = 0.7f + 0.3f * Mathf.Sin(now * 0.21f + i * 1.7f);
+                var at = new Vector3(Mathf.Cos(a) * r + wind * 0.22f * t, R(i, 71, 1.8f, 5.6f), Mathf.Sin(a) * r);
+                Put(i, _hangAt + at, R(i, 72, 7.5f, 11f), new Color(_hangColour.r, _hangColour.g, _hangColour.b, 0.17f * k * breathe * (1.15f - r / 36f)), (uint)(i * 7919 + 13));
             }
             _hang.SetParticles(_p, Veils);
             // fine grains in the light round the eye
@@ -281,9 +314,11 @@ namespace LR2.World
             _frontMat.SetFloat("_SoftFade", 1.5f);
             _frontMat.SetFloat("_AmbientScale", 1.25f);       // tall and pale: it gets the sky from all sides
             _frontMat.SetFloat("_NearFade", 1.8f);
+            _frontMat.SetFloat("_LampScale", LampScale);
             _dotMat = new Material(lib.smokeLit) { name = lib.smokeLit.name + " (fallout grains)", hideFlags = HideFlags.DontSave };
             _dotMat.SetFloat("_SoftFade", 0.02f);
             _dotMat.SetFloat("_NearFade", 0.3f);
+            _dotMat.SetFloat("_LampScale", LampScale);
             _front = System_("Front", lib, _frontMat, MaxPuffs, 0.95f);
             _hang = System_("Hang", lib, _frontMat, Veils, 0.8f);
             _dots = System_("Grains", lib, _dotMat, Motes, 0.05f);
@@ -293,7 +328,7 @@ namespace LR2.World
             _fog = go.AddComponent<LocalVolumetricFog>();
             _fog.parameters = new LocalVolumetricFogArtistParameters(Color.grey, ThickestPath, 0f)
             {
-                size = new Vector3(58f, 9f, 58f), positiveFade = new Vector3(0.42f, 0.5f, 0.42f), negativeFade = new Vector3(0.42f, 0.05f, 0.42f), distanceFadeStart = 90f, distanceFadeEnd = 120f,
+                size = new Vector3(66f, 10f, 66f), positiveFade = new Vector3(0.42f, 0.5f, 0.42f), negativeFade = new Vector3(0.42f, 0.05f, 0.42f), distanceFadeStart = 90f, distanceFadeEnd = 120f,
                 blendingMode = LocalVolumetricFogBlendingMode.Additive, falloffMode = LocalVolumetricFogFalloffMode.Linear
             };
         }
@@ -345,12 +380,12 @@ namespace LR2.World
             if (lib.blastScorch == null || kind == Kind.Water && lib.blastScorch == null) return;
             const int s = 256;
             _markTex = new Texture2D(s, s, TextureFormat.RGBA32, true, false) { name = "LR2 fallout dust", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4, hideFlags = HideFlags.DontSave };
-            _markTex.SetPixels32(MarkPixels(s, kind == Kind.Water ? new Color(0.16f, 0.15f, 0.14f) : ColourOf(kind)));
+            _markTex.SetPixels32(MarkPixels(s, kind == Kind.Water ? new Color(0.13f, 0.12f, 0.11f) : ColourOf(kind), kind == Kind.Water));
             _markTex.Apply(true, true);
             _markMat = new Material(lib.blastScorch) { name = "LR2 fallout dust (runtime)", hideFlags = HideFlags.DontSave };
             if (_markMat.HasProperty("_BaseColorMap")) _markMat.SetTexture("_BaseColorMap", _markTex);
             if (_markMat.HasProperty("_BaseColor")) _markMat.SetColor("_BaseColor", Color.white);
-            if (_markMat.HasProperty("_Smoothness")) _markMat.SetFloat("_Smoothness", kind == Kind.Water ? 0.86f : 0.04f);
+            if (_markMat.HasProperty("_Smoothness")) _markMat.SetFloat("_Smoothness", kind == Kind.Water ? 0.9f : 0.04f);
             for (int i = 0; i < MaxMarks; i++)
             {
                 var go = new GameObject("Dust on the ground");
@@ -363,12 +398,13 @@ namespace LR2.World
                 d.endAngleFade = 80f;
                 d.drawDistance = 200f;
                 d.fadeScale = 0.9f;
+                d.fadeFactor = 0f;
                 _marks[i] = d;
             }
         }
 
         /// <summary>Dust as it settles: thick in the middle, blown out in tongues, with grit in it; the sheet ends in single specks, no edge.</summary>
-        public static Color32[] MarkPixels(int size, Color c)
+        public static Color32[] MarkPixels(int size, Color c, bool wet = false)
         {
             var px = new Color32[size * size];
             for (int y = 0; y < size; y++)
@@ -378,7 +414,8 @@ namespace LR2.World
                     float tongue = 0.62f + 0.34f * Mathf.PerlinNoise(Mathf.Cos(a) * 2.2f + 7f, Mathf.Sin(a) * 2.2f + 3f);
                     float body = Mathf.SmoothStep(1f, 0f, r / tongue);
                     float patch = 0.55f + 0.6f * Mathf.PerlinNoise(u * 5f + 20f, v * 5f + 9f) * Mathf.PerlinNoise(u * 13f + 2f, v * 13f + 31f) * 2f;
-                    float speck = LR2ShellMesh.Rnd(x, y, 5) < 0.09f * (1f - r) ? 0.85f : 0f;
+                    if (wet) patch = 0.86f + 0.14f * Mathf.Min(1f, patch);
+                    float speck = !wet && LR2ShellMesh.Rnd(x, y, 5) < 0.09f * (1f - r) ? 0.85f : 0f;
                     float cover = Mathf.Clamp01(Mathf.Max(body * patch * 0.95f, r < 0.97f ? speck : 0f));
                     float shade = (speck > 0f ? 0.62f : 0.86f) + 0.24f * LR2ShellMesh.Rnd(x / 2, y / 2, 6);
                     px[y * size + x] = new Color(c.r * shade, c.g * shade, c.b * shade, cover);
@@ -386,12 +423,14 @@ namespace LR2.World
             return px;
         }
 
-        private void Mark(in Blow b)
+        private void Mark(in Blow b, float since)
         {
             if (_markMat == null || _marksUsed >= MaxMarks) return;
             for (int i = 0; i < _marksUsed; i++) if ((_marks[i].transform.position - b.at).sqrMagnitude < 9f) return;
             var d = _marks[_marksUsed++];
-            float size = Mathf.Lerp(12f, 24f, b.power);
+            float size = b.kind == Kind.Water ? Mathf.Lerp(12f, 27f, b.power) : Mathf.Lerp(14f, 27f, b.power);
+            _markSize[_marksUsed - 1] = size;
+            if (b.kind == Kind.Water) { if (_wetGrows < 0f) _wetGrows = Time.time - since; size *= 0.22f; }
             d.transform.SetPositionAndRotation(b.at + Vector3.up * 0.1f, Quaternion.Euler(90f, R(b.seed, 700, 0f, 360f), 0f));
             d.size = new Vector3(size, size, 1.3f);
             d.fadeFactor = 1f;
@@ -405,6 +444,8 @@ namespace LR2.World
             if (_markMat != null) Destroy(_markMat);
             if (_markTex != null) Destroy(_markTex);
             FreePieces();
+            FreeWater();
+            LR2DustLights.Off();
             if (s_it == this) s_it = null;
         }
     }

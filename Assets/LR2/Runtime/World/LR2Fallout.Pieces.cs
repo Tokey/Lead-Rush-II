@@ -26,6 +26,7 @@ namespace LR2.World
             public int first;                    // its first corner in the mesh
             public float mass, wide;
             public byte state;                   // 0 waits, 1 flies, 2 lies, 3 lies and is written, 4 is strewn soon
+            public float due;                    // strewn at this time, when the dust has come so far
         }
 
         private sealed class Heap
@@ -64,17 +65,24 @@ namespace LR2.World
             if (kind == Kind.Brick)
             {
                 AddHeap("bricks", brick, (330, Bricks), (130, HalfBricks));
-                AddHeap("broken brick", core, (230, HalfBricks), (60, Lumps), (14, Slabs), (520, Crumbs));
+                AddHeap("broken brick", core, (230, HalfBricks), (60, Lumps), (14, Slabs));
+                // what lies all over the place afterwards; it is not seen flying, the dust comes first
+                AddHeap("bricks that lie about", brick, (260, Lies(Bricks)), (240, Lies(HalfBricks)));
+                AddHeap("rubble that lies about", core, (330, Lies(HalfBricks)), (110, Lies(Lumps)), (260, Lies(Small)), (620, Crumbs));
             }
             else
             {
-                AddHeap("concrete", core, (kind == Kind.Concrete ? 130 : 115, Lumps), (kind == Kind.Concrete ? 22 : 18, Slabs), (kind == Kind.Concrete ? 260 : 240, Small), (560, Crumbs));
+                AddHeap("concrete", core, (kind == Kind.Concrete ? 130 : 115, Lumps), (kind == Kind.Concrete ? 22 : 18, Slabs), (kind == Kind.Concrete ? 260 : 240, Small));
                 AddHeap("steel", steel, (95, Braces), (34, Sheets));
                 AddHeap("dark steel", dark, (80, Rods), (26, Cables), (40, Bolts));
+                AddHeap("rubble that lies about", core, (kind == Kind.Concrete ? 210 : 140, Lies(Lumps)), (kind == Kind.Concrete ? 420 : 300, Lies(Small)), (640, Crumbs));
+                AddHeap("steel that lies about", steel, (70, Lies(Braces)), (24, Lies(Sheets)));
+                AddHeap("dark steel that lies about", dark, (90, Lies(Rods)), (18, Lies(Cables)), (120, Lies(Bolts)));
             }
         }
 
         private delegate Form Maker(int k);
+        private static Maker Lies(Maker of) => k => { var f = of(k + 1777); f.strewn = true; return f; };
 
         private void AddHeap(string name, Material mat, params (int count, Maker maker)[] what)
         {
@@ -103,6 +111,7 @@ namespace LR2.World
             var uv = new Vector2[corners];
             var tan = new Vector4[corners];
             var tri = new int[tris];
+            if (corners > 65000) Debug.LogWarning($"[LR2] Levolution: too many corners in the heap of {name}");
             int c = 0, t = 0;
             for (int i = 0; i < all; i++)
             {
@@ -174,10 +183,12 @@ namespace LR2.World
                     p.at = b.at + b.along * R(s, 4, -1f, 1f) + new Vector3(dir.x, 0f, dir.z) * R(s, 5, 0.1f, side + 0.6f) + Vector3.up * (0.12f + R(s, 6, 0f, 0.9f)) + beside * (Vector3.Dot(dir, beside) < 0f ? -b.wide : b.wide);
                     if (p.form.strewn)
                     {
-                        // crumbs: too small to be seen flying, they lie there when the dust opens
-                        p.speed = dir * (Mathf.Lerp(9f, 13f, b.power) * Mathf.Pow(R(s, 13, 0.004f, 1f), 0.75f));
+                        // small ones, too many to fly: they lie there when the dust opens, thinner further out, the smallest furthest
+                        float far = Mathf.Lerp(8f, 15f, b.power) * Mathf.Lerp(1f, 0.72f, Mathf.Clamp01(size * 1.6f)) * Mathf.Pow(R(s, 13, 0.004f, 1f), 0.8f);
+                        p.speed = dir * far;
+                        p.due = Time.time - since + 0.12f + far * 0.055f;
                         p.turn = Quaternion.Euler(0f, R(s, 7, 0f, 360f), 0f);
-                        p.at.y = b.at.y + 0.7f;
+                        p.at.y = b.at.y + 0.9f;
                         p.state = 4;
                         continue;
                     }
@@ -197,11 +208,12 @@ namespace LR2.World
             if (_flightEnds < 0f) return;
             float now = Time.time;
             bool any = true, strews = false;
-            int still = now - _clock > 1f ? 5000 : 70;       // so many crumbs in a frame, all at once when a replay jumps
+            int still = now - _clock > 1f ? 9000 : 45;       // so many in a frame (two rays each), all at once when a replay jumps
             foreach (var h in _heaps)
                 for (int i = 0; i < h.next; i++)
                     if (h.bits[i].state == 4)
                     {
+                        if (h.bits[i].due > now) { strews = true; continue; }
                         if (still-- <= 0) { strews = true; break; }
                         Strew(ref h.bits[i]);
                     }
@@ -219,11 +231,13 @@ namespace LR2.World
                     }
             }
             float k = Mathf.Clamp01((now - _clock) / Tick);
+            long from = LR2LevoClock.Begin;
             foreach (var h in _heaps) Write(h, k);
+            LR2LevoClock.Took("meshes of the pieces", from);
             if (!any) { _clock = now; if (!strews) _flightEnds = -1f; }
         }
 
-        /// <summary>A crumb goes to its place at once: as far as nothing stands in the way, and down to the floor.</summary>
+        /// <summary>What is strewn goes to its place at once: as far as nothing stands in the way, and down to the floor.</summary>
         private static void Strew(ref Bit p)
         {
             Vector3 way = p.speed;
@@ -233,10 +247,14 @@ namespace LR2.World
             Vector3 from = p.at + way * l;
             p.at = Vector3.down * 50f;
             p.state = 2;
-            if (!Physics.Raycast(from, Vector3.down, out var floor, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || floor.normal.y < 0.6f) return;
-            p.at = floor.point + floor.normal * (p.form.half.y * 0.7f);
+            if (!Physics.Raycast(from, Vector3.down, out var floor, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || floor.normal.y < 0.6f || Goes(floor.collider)) return;
+            // sunk a little into the dirt: a brick rests on its face, bent steel on its lowest edge
+            p.at = floor.point + floor.normal * (p.form.half.y * (p.form.half.y > 0.03f ? 0.86f : 0.7f));
             p.turn = Quaternion.FromToRotation(Vector3.up, floor.normal) * p.turn;
         }
+
+        /// <summary>Something that can break or roll away: what lay on it would hang in the air then.</summary>
+        private static bool Goes(Collider c) => c != null && (c.attachedRigidbody != null || c.GetComponentInParent<DestructibleProp>() != null);
 
         private void Move(ref Bit p, bool last)
         {
@@ -254,7 +272,15 @@ namespace LR2.World
                 p.at = hit.point + hit.normal * (thin + 0.004f);
                 p.speed = along * 0.52f - hit.normal * (into * 0.24f);
                 p.spin *= 0.55f;
-                if (hit.normal.y > 0.6f && p.speed.sqrMagnitude < 0.9f)
+                if (hit.normal.y > 0.6f && p.speed.sqrMagnitude < 0.9f && Goes(hit.collider))
+                {
+                    // it slides off a crate
+                    Vector3 off = hit.point - hit.collider.bounds.center;
+                    off.y = 0f;
+                    p.speed = (off.sqrMagnitude > 1e-4f ? off.normalized : Vector3.right) * 1.5f + Vector3.up * 0.7f;
+                    if (last) { p.at = Vector3.down * 50f; p.state = 2; }
+                }
+                else if (hit.normal.y > 0.6f && p.speed.sqrMagnitude < 0.9f)
                 {
                     // on its flattest side, turned as it came
                     Vector3 flat = p.form.half.y <= p.form.half.x && p.form.half.y <= p.form.half.z ? Vector3.up : p.form.half.x <= p.form.half.z ? Vector3.right : Vector3.forward;
@@ -272,7 +298,7 @@ namespace LR2.World
         private void Meets(in Bit p, Vector3 step, float l)
         {
             float speed = p.speed.magnitude, harm = Harm(p.mass, speed);
-            if (harm <= 0f) return;
+            if (harm <= 0f || !LR2BigThing.Playing) return;       // after the end of the match nobody is hurt any more
             for (int i = Combatant.All.Count - 1; i >= 0; i--)
             {
                 var c = Combatant.All[i];

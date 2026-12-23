@@ -194,6 +194,37 @@ namespace LR2.World
             return (_state >> 8) * (1f / 16777216f);
         }
 
+        /// <summary>The rubber of a cable (also of the ones that a large fall tears out).</summary>
+        internal static Material CableMaterial()
+        {
+            if (s_cable != null) return s_cable;
+            var sh = Shader.Find("HDRP/Lit");
+            if (sh == null) return null;
+            s_cable = new Material(sh) { name = "LR2 cable (runtime)" };
+            s_cable.SetColor("_BaseColor", new Color(0.035f, 0.035f, 0.04f, 1f));
+            s_cable.SetFloat("_Smoothness", 0.55f);
+            s_cable.SetFloat("_Metallic", 0f);
+            return s_cable;
+        }
+
+        internal static Material ArcMaterial()
+        {
+            if (s_arc != null) return s_arc;
+            var sh = Shader.Find("LR2/ParticleUnlit");
+            if (sh == null) return null;
+            s_arcTex = ArcTexture();
+            s_arc = new Material(sh) { name = "LR2 arc (runtime)", hideFlags = HideFlags.HideAndDontSave };
+            s_arc.SetTexture("_MainTex", s_arcTex);
+            s_arc.SetColor("_Color", new Color(0.62f, 0.76f, 1f, 1f));
+            s_arc.SetFloat("_Intensity", 40f);
+            s_arc.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            s_arc.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            s_arc.renderQueue = 3100;
+            return s_arc;
+        }
+
+        internal static AudioClip Zap() { var z = Zaps(); return z != null && z.Length > 1 ? z[1] : null; }
+
         private void Build(Vector3 wallN)
         {
             _line = gameObject.AddComponent<LineRenderer>();
@@ -201,35 +232,10 @@ namespace LR2.World
             _line.useWorldSpace = true;
             _line.numCapVertices = 2;
             _line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-            if (s_cable == null)
-            {
-                var sh = Shader.Find("HDRP/Lit");
-                if (sh != null)
-                {
-                    s_cable = new Material(sh) { name = "LR2 cable (runtime)" };
-                    s_cable.SetColor("_BaseColor", new Color(0.035f, 0.035f, 0.04f, 1f));
-                    s_cable.SetFloat("_Smoothness", 0.55f);
-                    s_cable.SetFloat("_Metallic", 0f);
-                }
-            }
-            _line.sharedMaterial = s_cable;
+            _line.sharedMaterial = CableMaterial();
             _line.widthMultiplier = 0.012f;
 
-            if (s_arc == null)
-            {
-                var sh = Shader.Find("LR2/ParticleUnlit");
-                if (sh != null)
-                {
-                    s_arcTex = ArcTexture();
-                    s_arc = new Material(sh) { name = "LR2 arc (runtime)", hideFlags = HideFlags.HideAndDontSave };
-                    s_arc.SetTexture("_MainTex", s_arcTex);
-                    s_arc.SetColor("_Color", new Color(0.62f, 0.76f, 1f, 1f));
-                    s_arc.SetFloat("_Intensity", 40f);
-                    s_arc.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    s_arc.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
-                    s_arc.renderQueue = 3100;
-                }
-            }
+            ArcMaterial();
             for (int i = 0; i < Arcs; i++)
             {
                 var ag = new GameObject("Arc " + i);

@@ -19,6 +19,7 @@ namespace LR2.World
             public Action<LR2BigFall> shapes;
             public int paint, dark, concrete, white, glass, extra, swings = -1;      // materials of that crane
             public LR2Fallout.Kind kind;
+            public int struck;                           // the part that lightning hits
             public Vector3 strike, weakAt, dangerFrom, dangerTo, smokeFrom, smokeTo;
             public float dangerWide;
             public Blow[] blows;
@@ -39,7 +40,7 @@ namespace LR2.World
                 scene = "LR2_Deadsector", name = "tower crane", crane = "SM_Crane_01", replaces = true,
                 foot = new Vector3(-38.16f, 0f, 38.77f), azimuth = 138.1f, high = (float)LR2LevoPlans.ApexY, letsGo = 2.6f, over = 9.6f, lean = 2.2f,
                 plan = LR2LevoPlans.TowerCrane, shapes = Crane, paint = 1, dark = 4, concrete = 0, white = 2, glass = 3, extra = 2, kind = LR2Fallout.Kind.Concrete,
-                strike = new Vector3(0f, (float)LR2LevoPlans.ApexY + 0.1f, 0f), weakAt = new Vector3(0.8f, (float)LR2LevoPlans.MastKnee, 0f),
+                strike = new Vector3(0f, (float)LR2LevoPlans.ApexY + 0.1f, 0f), struck = LR2LevoPlans.CraneHead, weakAt = new Vector3(0.8f, (float)LR2LevoPlans.MastKnee, 0f),
                 dangerFrom = new Vector3(17f, 0f, 0f), dangerTo = new Vector3(27f, 0f, 0f), dangerWide = 4.2f, smokeFrom = new Vector3(21.5f, 0f, 0f), smokeTo = new Vector3(26f, 0f, 0f),
                 blows = new[]
                 {
@@ -61,7 +62,7 @@ namespace LR2.World
                 scene = "LR2_Saltworks", name = "quay crane", crane = "SM_Crane_02", replaces = true,
                 foot = new Vector3(11f, 0.03f, 31.2f), azimuth = 196.4f, high = 28.6f, letsGo = 2.55f, over = 6.6f, lean = 0.8f,
                 plan = LR2LevoPlans.QuayCrane, shapes = Quay, paint = 3, dark = 7, concrete = 6, white = 4, glass = 5, extra = 0, swings = LR2LevoPlans.BoomLoad, kind = LR2Fallout.Kind.Steel,
-                strike = Tip(LR2LevoPlans.BoomLong) + Vector3.up * 0.7f, weakAt = new Vector3(-3.4f, 14f, 0f),
+                strike = Tip(LR2LevoPlans.BoomLong) + Vector3.up * 0.7f, struck = LR2LevoPlans.BoomTip, weakAt = new Vector3(-3.4f, 14f, 0f),
                 dangerFrom = new Vector3(6.5f, 0f, 0f), dangerTo = new Vector3(23.5f, 0f, 0f), dangerWide = 3.9f, smokeFrom = new Vector3(8f, 0f, 0f), smokeTo = new Vector3(21f, 0f, 0f),
                 blows = new[]
                 {
@@ -77,7 +78,7 @@ namespace LR2.World
                 scene = "LR2_TestRange", name = "water tower", crane = "SM_Crane_01", grenades = true,
                 foot = new Vector3(33f, 0f, 3f), azimuth = 285f, high = 14.6f, letsGo = 2.05f, over = 7.8f, lean = 3f,
                 plan = LR2LevoPlans.WaterTower, shapes = Tower, paint = 4, dark = 4, concrete = 0, white = 2, glass = 3, extra = 1, kind = LR2Fallout.Kind.Water,
-                strike = new Vector3(0f, 15.3f, 0f), weakAt = new Vector3(1.6f, 0.5f, 0f),
+                strike = new Vector3(0f, 15.3f, 0f), struck = LR2LevoPlans.TowerTank, weakAt = new Vector3(1.6f, 0.5f, 0f),
                 dangerFrom = new Vector3(2f, 0f, 0f), dangerTo = new Vector3(18.5f, 0f, 0f), dangerWide = 3.4f, smokeFrom = new Vector3(6f, 0f, 0f), smokeTo = new Vector3(17f, 0f, 0f),
                 blows = new[]
                 {

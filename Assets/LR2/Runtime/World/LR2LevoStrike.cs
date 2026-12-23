@@ -27,6 +27,8 @@ namespace LR2.World
         public static string Drawn { get; private set; } = "";
         /// <summary>For checks: seconds until the bolt, -1 when none is on its way.</summary>
         public static float Left { get; private set; } = -1f;
+        /// <summary>How long the storm cell was on its way before the bolt, for the BIG_FALL row; 0: there was none.</summary>
+        public static float Came { get; private set; }
 
         // how near the thunder is after which part of the notice, metres
         private static readonly float[] At = { 0f, 0.28f, 0.52f, 0.72f, 0.88f }, Far = { 2600f, 1500f, 800f, 420f, 230f };
@@ -43,7 +45,7 @@ namespace LR2.World
         public static bool Wanted => !LR2RunFlags.IsAutomatedRun || Forced > 0f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Drawn = ""; Pending = false; Left = -1f; s_forced = float.NaN; }
+        private static void ResetStatics() { Came = 0f; s_replayAt = float.NaN; Drawn = ""; Pending = false; Left = -1f; s_forced = float.NaN; }
 
         private void Awake() => Pending = Wanted;
 
@@ -54,6 +56,7 @@ namespace LR2.World
             WeatherSystem.Gust = 0f;
             Drawn = "";
             Left = -1f;
+            Came = 0f;
         }
 
         // ------------------------------------------------------------------------------------------------ when (numbers only, checked outside the game)
@@ -122,19 +125,37 @@ namespace LR2.World
                 _least = Mathf.Min(notice, LeastNotice);
                 _strikesAt = Mathf.Max(at, elapsed + _least);
                 _step = 0;
-                Storm()?.Quiet(_strikesAt - elapsed + 9f);
+                Storm()?.Quiet(_strikesAt - elapsed + 15f);       // the fall has flashes of its own (LR2LevoFlicker)
                 Debug.Log(FormattableString.Invariant($"[LR2] Levolution: a storm cell comes, lightning in {_strikesAt - elapsed:0.0} s (share {_share:0.000}, {elapsed:0} of {limit:0} s, leader {lead:0} of {mm.ScoreLimit})"));
             }
             float all = Mathf.Max(0.1f, _strikesAt - _comesAt), k = Mathf.Clamp01((elapsed - _comesAt) / all);
             Left = _strikesAt - elapsed;
-            WeatherSystem.StormCell = Mathf.SmoothStep(0f, 1f, k * 1.6f);
-            // one gust in the middle, the stronger one just before the bolt
-            WeatherSystem.Gust = 0.35f * Mathf.Exp(-Sq((k - 0.45f) / 0.1f)) + 0.8f * Mathf.Exp(-Sq((k - 0.9f) / 0.08f));
-            if (_step < At.Length && k >= At[_step]) Nearer(thing, _step++);
+            Blows(k);
+            if (_step < At.Length && k >= At[_step])
+            {
+                Nearer(thing, _seed, _step++);
+                thing.GetReady(WayOf(thing));
+            }
             if (elapsed >= _strikesAt) Hit(thing);
         }
 
         private static float Sq(float v) => v * v;
+
+        /// <summary>Cell and gusts at this part of the notice, 0..1.</summary>
+        private static void Blows(float k)
+        {
+            WeatherSystem.StormCell = Mathf.SmoothStep(0f, 1f, k * 1.6f);
+            // one gust in the middle, the stronger one just before the bolt
+            WeatherSystem.Gust = 0.35f * Mathf.Exp(-Sq((k - 0.45f) / 0.1f)) + 0.8f * Mathf.Exp(-Sq((k - 0.9f) / 0.08f));
+        }
+
+        /// <summary>The cell moves on, so many seconds after the bolt was called.</summary>
+        private static void Goes(float after)
+        {
+            float gone = after / 25f;
+            WeatherSystem.StormCell = Mathf.Clamp01(1f - gone);
+            WeatherSystem.Gust = 0.5f * Mathf.Clamp01(1f - gone * 6f);
+        }
 
         private void Stop()
         {
@@ -144,6 +165,8 @@ namespace LR2.World
             if (_phase == Phase.Comes) _phase = Phase.Done;
         }
 
+        private int WayOf(LR2BigThing thing) => _seed % Mathf.Max(1, thing.Ways);
+
         private static LR2BigThing Target()
         {
             foreach (var s in LR2Levolution.Stacks) if (s != null && s.isActiveAndEnabled && s.Stands) return s;
@@ -152,12 +175,12 @@ namespace LR2.World
 
         private static LR2StormFx Storm() => WeatherSystem.Instance != null ? WeatherSystem.Instance.StormFx : null;
 
-        private void Nearer(LR2BigThing thing, int step)
+        private static void Nearer(LR2BigThing thing, int seed, int step)
         {
             // it comes from behind the thing that it will hit
             Vector3 from = thing.Foot;
             from.y = 0f;
-            float turn = Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg + LR2ShellMesh.Rnd(_seed, step, 61) * 50f - 25f;
+            float turn = Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg + LR2ShellMesh.Rnd(seed, step, 61) * 50f - 25f;
             WeatherSystem.Instance?.Thunderhead(Quaternion.Euler(0f, turn, 0f) * Vector3.forward, Far[step]);
             if (step == 1 || step == 3) LR2LevoSounds.Gust(LR2.Audio.LR2Audio.ListenerPosition + Vector3.up * 9f + thing.Foot.normalized * 12f, step == 1 ? 0.35f : 0.6f);
         }
@@ -166,6 +189,7 @@ namespace LR2.World
         {
             _phase = Phase.Done;
             Left = -1f;
+            Came = Mathf.Max(0.1f, _strikesAt - _comesAt);
             bool seen = WeatherSystem.Instance != null && WeatherSystem.Instance.StrikeThing(thing.Top);
             _boltAt = Time.time + (seen ? LR2StormFx.Leader : 0f);
             _by = Time.time;
@@ -179,20 +203,35 @@ namespace LR2.World
             if (_boltAt >= 0f && Time.time >= _boltAt)
             {
                 _boltAt = -1f;
-                if (_thing != null && _thing.Stands) _thing.Begin(_seed % Mathf.Max(1, _thing.Ways), _seed, null, replay: false, lightning: true);
+                if (_thing != null && _thing.Stands) _thing.Begin(WayOf(_thing), _seed, null, replay: false, lightning: true);
             }
             if (_thing == null) return;
             // the cell moves on
-            float gone = (Time.time - _by) / 25f;
-            WeatherSystem.StormCell = Mathf.Clamp01(1f - gone);
-            WeatherSystem.Gust = 0.5f * Mathf.Clamp01(1f - gone * 6f);
-            if (gone >= 1f) _thing = null;
+            Goes(Time.time - _by);
+            if (Time.time - _by >= 25f) _thing = null;
         }
 
-        /// <summary>The storm cell of a match that is watched again: the same, from the time of its fall.</summary>
-        internal static void Replay(float since, bool lightning)
+        private static float s_replayAt = float.NaN;
+
+        /// <summary>The notice of a match that is watched again, the same as it was: cell, gusts and the thunder that comes nearer.</summary>
+        /// <param name="since">Seconds after the BIG_FALL row, which is written when the bolt lands; below 0 before it.</param>
+        /// <param name="came">How long the cell was on its way (<see cref="Came"/>).</param>
+        internal static void Replay(float since, float came, int seed)
         {
-            WeatherSystem.StormCell = !lightning || since < -30f || since > 25f ? 0f : since < 0f ? Mathf.SmoothStep(0f, 1f, (since + 30f) / 19f) : Mathf.Clamp01(1f - since / 25f);
+            float after = since + LR2StormFx.Leader, k = (after + came) / came, was = s_replayAt;
+            s_replayAt = k;
+            if (came <= 0f || k < 0f || after > 25f) { WeatherSystem.StormCell = WeatherSystem.Gust = 0f; return; }
+            if (after >= 0f) { Goes(after); return; }
+            Blows(k);
+            if (!(k > was) || (k - was) * came > 0.6f) return;      // a jump: what thundered before it is over
+            for (int i = 0; i < At.Length; i++)
+            {
+                if (k < At[i] || was >= At[i]) continue;
+                var thing = Target();
+                if (thing == null) return;
+                if (i == 0) Storm()?.Quiet(came + 15f);
+                Nearer(thing, seed, i);
+            }
         }
     }
 }

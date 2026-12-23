@@ -54,7 +54,7 @@ namespace LR2.World
                 && int.TryParse(TelemetryMatchReplayer.ExtraField(extra, "seed"), NumberStyles.Integer, CultureInfo.InvariantCulture, out seed);
         }
 
-        protected static bool Playing { get { var match = MatchManager.Instance; return match == null || match.State == MatchState.Playing; } }
+        internal static bool Playing { get { var match = MatchManager.Instance; return match == null || match.State == MatchState.Playing; } }
 
         /// <summary>The row that says it stands, once, when the match clock runs: before that the log drops the row, and a replay would take the
         /// thing away. The moment of the lightning is in it too.</summary>
@@ -77,6 +77,7 @@ namespace LR2.World
                 {
                     type = "BIG_FALL", actor = _by, position = Foot, size = height, item = WallBreach.PathOf(transform, true),
                     extra = System.FormattableString.Invariant($"way={way};seed={seed};yaw={AzimuthOf(way):0};warn={warn:0.0};press={Mathf.Min(pressure, 99f):0.00}") + (lightning ? ";by=lightning" : "")
+                        + (lightning && LR2LevoStrike.Came > 0f ? System.FormattableString.Invariant($";came={LR2LevoStrike.Came:0.00}") : "")
                 });
             GameEvents.RaiseNoise(_by, Foot + Vector3.up * 2f, 40f, NoiseType.Impact, "stack");
             LR2Levolution.Falls++;
@@ -110,13 +111,14 @@ namespace LR2.World
 
         protected void Kill(Combatant c, Vector3 push)
         {
-            if (c.Health == null) return;
+            if (c.Health == null || !Playing) return;          // the results are on the screen: nobody dies any more
             Hurt(c, 1000f, push);
             if (c.IsAlive) c.Health.Kill(DamageType.Environment);      // his own side set it off, or nobody is known
         }
 
         protected void Hurt(Combatant c, float amount, Vector3 push)
         {
+            if (!Playing) return;
             var info = new DamageInfo
             {
                 amount = amount, type = DamageType.Environment, zone = HitZone.Generic, attacker = _by, source = gameObject, weaponName = Cause,
@@ -155,9 +157,9 @@ namespace LR2.World
                 }
                 else if (wallPower <= 0f) { }
                 else if (col is BoxCollider box && box.attachedRigidbody == null && box.GetComponent<MeshRenderer>() != null && CellWall.IsWallShape(box.transform, box, out _))
-                    CellWall.Strike(box, FaceOf(box.transform, at, Foot), wallPower, _by);
+                    HitWall(box, FaceOf(box.transform, at, Foot), wallPower);
                 else if (WallBreach.Owners.TryGetValue(col, out var wall) && wall != null && wall.transform != keep && s_struck.Add(wall))
-                    CellWall.Strike(wall.GetComponent<BoxCollider>(), FaceOf(wall.transform, at, Foot), wallPower, _by);
+                    HitWall(wall.GetComponent<BoxCollider>(), FaceOf(wall.transform, at, Foot), wallPower);
             }
             s_struck.Clear();
         }
@@ -174,6 +176,156 @@ namespace LR2.World
             c.SetActive(true);
             return c;
         }
+
+        // ------------------------------------------------------------------------------------------------ walls, one after the other
+
+        private struct WallBlow { public BoxCollider box; public Vector3 at; public float power; }
+        private readonly Queue<WallBlow> _blows = new Queue<WallBlow>();
+        private readonly List<BoxCollider> _make = new List<BoxCollider>();
+        private float _nextMake;
+        private int _warm;
+
+        /// <summary>The walls that this way will hit for certain.</summary>
+        protected abstract void WallsOf(int way, List<BoxCollider> to);
+
+        /// <summary>To make a wall breakable takes some ms (its mesh is cut into cells): the walls in the way are made one by one while the storm comes
+        /// nearer, or while the thing still creaks if nothing announced it.</summary>
+        internal void GetReady(int way)
+        {
+            _make.Clear();
+            WallsOf(way, _make);
+        }
+
+        /// <summary>A wall takes a blow in one of the next frames; never two in the same one.</summary>
+        protected void HitWall(BoxCollider box, Vector3 at, float power)
+        {
+            if (box != null) _blows.Enqueue(new WallBlow { box = box, at = at, power = power });
+        }
+
+        /// <summary>One piece of waiting work, first thing in every frame.</summary>
+        protected void Work()
+        {
+            if (_warm >= 0 && Time.timeSinceLevelLoad > 1.5f && Stands) { if (!Warm(_warm++)) _warm = -1; return; }
+            if (_blows.Count > 0)
+            {
+                long from = LR2LevoClock.Begin;
+                var b = _blows.Peek();
+                if (b.box != null && !b.box.TryGetComponent(out CellWall _))
+                {
+                    bool made = CellWall.Strike(b.box, b.at, 0f, _by);
+                    LR2LevoClock.Took("a wall made breakable", from);
+                    if (!made) _blows.Dequeue();
+                    return;
+                }
+                _blows.Dequeue();
+                if (b.box != null) CellWall.Strike(b.box, b.at, b.power, _by);
+                LR2LevoClock.Took("a wall takes a blow", from);
+                return;
+            }
+            if (_make.Count == 0 || Time.time < _nextMake) return;
+            _nextMake = Time.time + 0.12f;
+            var box = _make[_make.Count - 1];
+            _make.RemoveAt(_make.Count - 1);
+            if (box == null || box.TryGetComponent(out CellWall _)) return;
+            long start = LR2LevoClock.Begin;
+            CellWall.Strike(box, box.bounds.center, 0f, _by);
+            LR2LevoClock.Took("a wall made breakable", start);
+        }
+
+        /// <summary>What is switched on for the first time in a fall is on for one frame each soon after the map was loaded, with nothing to
+        /// see: its objects wake, its meshes and shaders are on the graphics card before they are needed.</summary>
+        private bool Warm(int n)
+        {
+            long from = LR2LevoClock.Begin;
+            bool more = true;
+            if (n < 6)
+            {
+                var f = n < 2 ? _top : _cables[(n - 2) / 2];
+                if (f != null) { if ((n & 1) == 0) f.Wake(); else f.Out(); }
+            }
+            else if (n == 6)
+            {
+                var lib = LR2FxLibrary.Instance;
+                if (lib != null && lib.packSparks != null) PackFx.Spawn(lib.packSparks, Foot + Vector3.down * 40f, Quaternion.identity, 1f, 0.5f);
+            }
+            else more = LR2Fallout.Warm(n - 7);
+            LR2LevoClock.Took("made ready at load", from);
+            return more;
+        }
+
+        // ------------------------------------------------------------------------------------------------ what the bolt leaves: fire, sparks, a storm that goes on
+
+        private LR2LevoFire _top;
+        private readonly LR2LevoFire[] _cables = new LR2LevoFire[2];
+        private float _topOut;
+
+        /// <summary>The place that the bolt hit, wherever that is now.</summary>
+        protected abstract Vector3 TopNow { get; }
+
+        protected void MakeFires(float size)
+        {
+            _top = LR2LevoFire.Make(this, "Fire where it was hit", false, size);
+            for (int i = 0; i < _cables.Length; i++) _cables[i] = LR2LevoFire.Make(this, "Torn cable", true, 0.35f);
+        }
+
+        /// <summary>Lightning did it: the storm flickers over the whole fall and the top burns. <paramref name="tips"/>, <paramref name="hits"/>:
+        /// seconds after the bolt; <paramref name="topOut"/>: when the fire at the top goes out with a hiss.</summary>
+        protected void Bolt(int seed, float tips, List<float> hits, Vector3 lands, float topOut)
+        {
+            LR2LevoFlicker.Begin(this, seed, tips, hits, lands);
+            if (WeatherSystem.Instance != null) WeatherSystem.Instance.StormFx?.Quiet((hits.Count > 0 ? hits[hits.Count - 1] : 6f) + 7f);
+            _topOut = topOut;
+            if (_top != null) _top.Go(TopNow, 0f, seed, Vector3.forward);
+        }
+
+        protected void FollowTop(float t)
+        {
+            if (_top == null || !_top.Burns) return;
+            if (t >= _topOut) { _top.Out(); return; }
+            Vector3 p = TopNow;
+            p.y = Mathf.Max(p.y, Foot.y + 0.06f);
+            _top.At = p;
+        }
+
+        /// <summary>A cable of the thing, or of a lamp that it tore down, lies beside the wreck and shorts. <paramref name="clear"/>: so far from the
+        /// middle it is out from under it. The second one looks for a place under the open sky.</summary>
+        protected void Torn(int n, Vector3 at, Vector3 away, float clear, float from, int seed)
+        {
+            if (n < 0 || n >= _cables.Length || _cables[n] == null) return;
+            int solid = LR2Layers.EnvironmentMask;
+            for (int pass = n == 1 ? 0 : 1; pass < 2; pass++)
+                for (int k = 0; k < 18; k++)
+                {
+                    float turn = ((k % 6 + 1) / 2) * ((k & 1) == 0 ? 22f : -22f);
+                    Vector3 way = Quaternion.AngleAxis(turn, Vector3.up) * away, p = at + way * (clear + 0.7f * (k / 6));
+                    p.y = GroundAt(p, 0.35f);
+                    if (Physics.CheckSphere(p + Vector3.up * 0.4f, 0.26f, solid, QueryTriggerInteraction.Ignore)) continue;
+                    if (pass == 0 ? Physics.Raycast(p + Vector3.up * 0.4f, Vector3.up, 30f, solid, QueryTriggerInteraction.Ignore)
+                                  : Physics.Linecast(new Vector3(at.x, p.y + 1.2f, at.z), p + Vector3.up * 0.4f, solid, QueryTriggerInteraction.Ignore)) continue;
+                    _cables[n].Go(p + Vector3.up * 0.03f, from, seed * 4 + n, way);
+                    return;
+                }
+        }
+
+        /// <summary>It stands again (a replay went back): nothing burns, no storm.</summary>
+        protected void Calm()
+        {
+            LR2LevoFlicker.End();
+            _blows.Clear();
+            _make.Clear();
+            if (_top != null) _top.Out();
+            foreach (var c in _cables) if (c != null) c.Out();
+        }
+
+        /// <summary>For the picture runs.</summary>
+        internal string Fires()
+        {
+            int n = _top != null && _top.Burns ? 1 : 0;
+            foreach (var c in _cables) if (c != null && c.Burns) n++;
+            return n + " fires burn";
+        }
+
+        internal static bool ByLightning(string extra) => TelemetryMatchReplayer.ExtraField(extra, "by") == "lightning";
 
         // ------------------------------------------------------------------------------------------------ a roof with a hole
 

@@ -12,7 +12,7 @@ namespace LR2.World
     /// The weather system owns it and asks it in every frame; it draws no number from UnityEngine.Random (own hash sequence), adds
     /// no collider, and does not exist in automated runs without the new look. Bolts are for the eye only: nobody is hurt.
     /// </summary>
-    internal sealed class LR2StormFx
+    internal sealed partial class LR2StormFx
     {
         public const string OffFlag = "-lr2NoStormFx";
         public const string SoftFlag = "-lr2SoftStorm";
@@ -185,8 +185,8 @@ namespace LR2.World
             lightGo.transform.SetParent(_root.transform, false);
             _light = lightGo.AddComponent<Light>();
             _light.type = LightType.Spot;
-            _light.spotAngle = 150f;
-            _light.innerSpotAngle = 120f;
+            _light.spotAngle = BoltAngle;
+            _light.innerSpotAngle = BoltInner;
             _light.color = new Color(0.78f, 0.86f, 1f);
             _light.range = 260f;
             // from above and with shadows: a roof stops it, so no room lights up through its ceiling (B257)
@@ -198,6 +198,7 @@ namespace LR2.World
             hd.SetShadowResolution(1024);
             hd.volumetricDimmer = 0.25f;
             _light.enabled = false;
+            BuildFlicker(shader);
             _crack = CrackClip();
         }
 
@@ -349,7 +350,7 @@ namespace LR2.World
                 }
             }
             float bolt = DrawBolt(cam, now);
-            Flash = Mathf.Max(DrawCloud(cam, now), bolt);
+            Flash = Mathf.Max(Mathf.Max(DrawCloud(cam, now), DrawFlicker(cam)), bolt);
             // the flash in the eye: up at once with every stroke, and the view stays closed down a moment after it
             float seen = bolt * _strikeNear * (LR2Audio.ListenerIndoors ? 0.35f : 1f);
             _dim = Mathf.Max(_dim * Mathf.Exp(-Time.deltaTime / DimSeconds), seen);
@@ -585,6 +586,7 @@ namespace LR2.World
             // the lamp hangs in the channel above the place and looks down on it
             Vector3 lamp = _mainPts[MainPoints - 1 - MainPoints / 7];
             lamp.y = Mathf.Max(lamp.y, point.y + 35f);
+            BoltLamp();
             _light.transform.position = lamp;
             _light.transform.rotation = Quaternion.LookRotation((point - lamp).normalized, Vector3.forward);
 
@@ -1010,6 +1012,7 @@ namespace LR2.World
             ViewExposure = 0f;
             if (_root != null) UnityEngine.Object.Destroy(_root);
             for (int i = 0; i < Glows; i++) if (_glowM[i] != null) UnityEngine.Object.Destroy(_glowM[i]);
+            for (int i = 0; i < 2; i++) if (_softM[i] != null) UnityEngine.Object.Destroy(_softM[i]);
             if (_mainMat != null) UnityEngine.Object.Destroy(_mainMat);
             if (_branchMat != null) UnityEngine.Object.Destroy(_branchMat);
             if (_crawlMat != null) UnityEngine.Object.Destroy(_crawlMat);

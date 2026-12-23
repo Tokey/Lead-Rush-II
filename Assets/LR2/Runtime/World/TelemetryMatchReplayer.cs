@@ -642,7 +642,9 @@ namespace LR2.World
                 if (FocalCombatant != null) SpectatorCamera.Instance.SetTarget(FocalCombatant);
             }
             float before = MatchTime;
+            bool held = Holding;
             Hold();
+            if (held && !Holding && _world != null && _world.Ready) WorldFall(before);
             if (!Holding) _clipElapsed = Mathf.Min(_clipElapsed + Time.deltaTime, _clipDuration);
             float targetT = MatchTime;
             if (CrossesCut(before, targetT))

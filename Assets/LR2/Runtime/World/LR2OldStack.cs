@@ -92,6 +92,9 @@ namespace LR2.World
                 if (site.ways[w].roof != null) stack._roof = stack.MakeRoof(w, Drawn(parent, site.ways[w].roof), site.ways[w].roofHole, site.ways[w].azimuth, site.ways[w].holeLong, site.ways[w].holeWide, core == brick ? null : lib.wallCoreGrey);
             stack.KeepOut();
             stack.Measure(first: true);
+            stack.MakeFires(0.7f);
+            GameEvents.Noise += stack.Heard;
+            GameEvents.ShotFired += stack.Shot;
             LR2Fallout.Prepare(go.transform, LR2Fallout.Kind.Brick, CellWall.MovingVersionOf(brick), CellWall.MovingVersionOf(core), null, null);
             return stack;
         }
@@ -178,6 +181,8 @@ namespace LR2.World
 
         private void OnDestroy()
         {
+            GameEvents.Noise -= Heard;
+            GameEvents.ShotFired -= Shot;
             LR2Levolution.Stacks.Remove(this);
             foreach (var m in _whole) if (m != null) Destroy(m);
             if (_lies != null) foreach (var m in _lies) if (m != null) Destroy(m);
@@ -191,6 +196,7 @@ namespace LR2.World
 
         private void Update()
         {
+            Work();
             if (_phase == Phase.Falls) { Run(Time.time - _began); return; }
             if (_phase == Phase.Down) { AfterDown(); return; }
             if (Time.time < _nextLook) return;
@@ -198,8 +204,26 @@ namespace LR2.World
             Look();
         }
 
+        // the last time that something struck the foot. Bricks also come loose by themselves up to two seconds after a blast: that is the same wound
+        private float _blowAt = -99f, _lookedAt;
+
+        private void Heard(NoiseEvent e)
+        {
+            if (_phase == Phase.Stands && e.type == NoiseType.Explosion && (e.position - _foot).sqrMagnitude < 36f) _blowAt = Time.time;
+        }
+
+        private void Shot(ShotEvent e)
+        {
+            if (_phase != Phase.Stands || _woundAt < 0f) return;
+            Vector3 d = e.roundDirection.sqrMagnitude > 0.1f ? e.roundDirection : e.direction;
+            var foot = new Bounds(_foot + Vector3.up * (FootHeight * 0.5f), new Vector3(FootSide + 0.4f, FootHeight + 0.4f, FootSide + 0.4f));
+            if (foot.IntersectRay(new Ray(e.origin, d))) _blowAt = Time.time;
+        }
+
         private void Look()
         {
+            float before = _lookedAt;
+            _lookedAt = Time.time;
             if (!Playing) return;
             LogStands(ShaftY + LR2StackShape.Height);
             int gone = 0;
@@ -213,7 +237,8 @@ namespace LR2.World
             Vector3 middle = Measure(first: false);
             float left = _carry.Count / (float)_carryAll;
             if (_woundAt < 0f && _carry.Count <= _carryAll - Wound) _woundAt = Time.time;
-            if (_woundAt >= 0f && Time.time - _woundAt < 0.4f) _afterWound = _carry.Count;
+            // a column that is lost without a new blow belongs to the wound before
+            if (_woundAt >= 0f && (Time.time - _woundAt < 0.4f || _blowAt < before - 0.1f)) _afterWound = _carry.Count;
             bool again = _woundAt >= 0f && _carry.Count <= _afterWound - More;
             if ((Pressure < BreaksAt || !again) && left > LeastLeft)
             {
