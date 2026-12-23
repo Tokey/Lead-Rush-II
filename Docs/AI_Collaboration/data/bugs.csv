@@ -395,3 +395,8 @@ D393,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The undo of the
 D394,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The comparison run did not take the lens drops away when the rain began during the match (B319),,,,high,fix written
 D395,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The memory line of the hitch log counted the texts of the log itself (B319),,,,high,fix written
 D396,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,A hole whose fall ended during a killcam got no way through for bots; bent bars stood elsewhere in a replay (B329),,,,high,fix written
+D397,2026-12-22 16:45,user,,,escaped,Bots threw no grenades: the RESEARCH profile had a grenade rate of 0 since 12-10 (commit ae64d52c) and LLM bots had no profile (B356),,,,high,fix written
+D398,2026-12-22 16:45,user,,,escaped,The pistol without a suppressor sounded suppressed (B358),C229,Claude,claude-fable-5-2,low,fix written
+D399,2026-12-22 17:27,claude-self,Claude,claude-opus-5-6,check,PRO STYLE chosen in the EXPERIMENTS tab played as TOKEY FIT (B366),,,,high,fix written
+D400,2026-12-23 03:06,user,,,escaped,With a display that follows the game the presenter's measured refresh time crept from 6 to 22 ms and Reflex held the game at 44.6 fps (B386),,,,high,fix written
+D401,2026-12-23 13:00,claude-self,Claude,claude-opus-5-6,check,"Ray traced light turned the picture black: the detail meshes had 8-bit signed tangents, which Unity's ray tracing reads as zero (B381)",C375,Claude,claude-opus-5-6,high,fix written

@@ -1,17 +1,44 @@
 <!--tab id="start" nav="Start" title="Lead Rush II explained" kicker="the park map"-->
 <p class="lead">Lead Rush II is a first-person shooter that was built in Unity 7 (beta) and developed primarily by AI coding agents. The project was structured around an empirical test of whether a computer-controlled soldier can reproduce the play of a single person, and this document covers the game mechanics, bot control models, statistical evaluation and development process.</p>
 
+<section class="sec" id="start-news">
+<h2>What is new</h2>
+<p class="plain">The newest public release is <b>Alpha 1.8</b> (2026-12-23). These are the main changes since 2026-12-18.</p>
+<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))">
+<div class="card"><span class="tag">12-23 · Alpha 1.8</span><h4>More detail on every map</h4>
+<p>Buildings and props now have frames, pipes, doors and boards. Explosions and falling walls raise dust that flows through doors and holes. Each map has a burning missile crater.</p>
+<p><a href="#maps">Maps, light and sound</a></p></div>
+<div class="card"><span class="tag">12-23</span><h4>The maps break apart</h4>
+<p>Midway through a match on a combat map, lightning brings down a tall structure. Brick walls break brick by brick, and metal rails bend where they are shot.</p>
+<p><a href="#maps">Maps, light and sound</a></p></div>
+<div class="card"><span class="tag">12-22</span><h4>Soldiers move more naturally</h4>
+<p>Leg movement now comes from recordings of a real person's movement (motion capture). Planted feet slide far less, and the gun has weight.</p>
+<p><a href="#game">The game</a></p></div>
+<div class="card"><span class="tag">12-23</span><h4>Closer matches against bots</h4>
+<p>Bots set to adaptive difficulty now follow the score and keep a match close. Recruit and Regular are easier in matches without an adaptive bot.</p>
+<p><a href="#bots">How the bots behave</a></p></div>
+<div class="card"><span class="tag">12-18 to 12-19</span><h4>Network play</h4>
+<p>Up to 12 players and bots can share a match, over a local network or a direct internet address. Each method that hides network delay can be switched on or off.</p>
+<p><a href="#net">Multiplayer</a></p></div>
+<div class="card"><span class="tag">12-22 to 12-23</span><h4>A newer test of the bots</h4>
+<p>The score now compares the bot with newer matches of the player. The bot in the game scores {{hli.now.shipped.hli}} out of 100, and the target is {{hli.now.target}}.</p>
+<p><a href="#hli">Human-Likeness Index</a></p></div>
+</div>
+<div class="note"><b class="k">How to get the game</b><p>Download <a href="https://github.com/Tokey/Lead-Rush-II/releases/latest/download/LR2Launcher.exe">LR2Launcher.exe</a> from the <a href="https://github.com/Tokey/Lead-Rush-II/releases/latest">latest release</a>, put it in an empty folder, run it and press PLAY. It installs about 4.1 GB and later downloads only the files that changed. It needs 64-bit Windows 10 or 11. The launcher is not signed, so Windows may ask for confirmation ("More info", then "Run anyway").</p>
+<p>This public edition has matches against bots, spectating and network play on the four combat maps. It leaves out the research tools (the experiments and the Turing test) and the bots that use a language model.</p></div>
+</section>
+
 <section class="sec" id="start-what">
 <h2>Project overview</h2>
 <div class="cards">
 <div class="card"><span class="tag">The game</span><h4>A shooter built from code</h4>
-<p>Our Unity 7 build has 5 modes, 5 maps and 6 firearms, with a full-body soldier viewed in first person and body-camera post-processing. Builder scripts generate each map, soldier, menu and audio file from source files in our repository.</p>
-<p><a href="#game">Game</a> · <a href="#maps">Maps and visuals</a></p></div>
+<p>The game has 5 modes, 5 maps (4 for combat and 1 for aim training) and 6 firearms. The player sees through the eyes of a full-body soldier, with the look of a body camera. Network play holds up to 12 players and bots.</p>
+<p><a href="#game">Game</a> · <a href="#maps">Maps and visuals</a> · <a href="#net">Multiplayer</a></p></div>
 <div class="card"><span class="tag">The research</span><h4>Bots that play like one person</h4>
-<p>The developer records matches, and they are used to fit a behavioural profile for bots. The Human-Likeness Index scores how closely bot recordings match recordings of the player, with a blind viewing test for human judges running alongside the index.</p>
+<p>The developer records matches, and a bot is tuned to play the same way. A score from 0 to 100, the Human-Likeness Index, says how close the bot comes. A blind viewing test lets human judges check the same question.</p>
 <p><a href="#bots">Bots</a> · <a href="#llm">LLM bots</a> · <a href="#hli">HLI</a> · <a href="#turing">Turing test</a> · <a href="#data">Telemetry</a></p></div>
 <div class="card"><span class="tag">The process</span><h4>Four AI agents, one repository</h4>
-<p>Claude, Gemini, Copilot and Codex worked on a single repository via a shared coordination board, and project ledgers record each task, defect, prompt and design decision.</p>
+<p>Claude, Gemini, Copilot and Codex have worked on one repository through a shared board. Most of the recent work was done by Claude. Ledgers record the tasks, defects, prompts and design decisions.</p>
 <p><a href="#qa">QA</a> · <a href="#agents">AI agents</a> · <a href="#timeline">Timeline</a></p></div>
 </div>
 <div class="tiles">
@@ -20,14 +47,14 @@
 <div class="tile"><span class="l">Defects in the ledger</span><span class="v num">{{led.bugs.n}}</span><span class="s">through {{led.bugs.to}}</span></div>
 <div class="tile"><span class="l">Prompts logged</span><span class="v num">{{led.prompts.n}}</span><span class="s">through {{led.prompts.to}}</span></div>
 <div class="tile"><span class="l">Features traced to their origin</span><span class="v num">{{led.features.n}}</span><span class="s">through {{led.features.to}}</span></div>
-<div class="tile hot"><span class="l">HLI of the newest bench</span><span class="v num">{{hli.latest.hli}}</span><span class="s">{{hli.latest.tag}}, target {{hli.target}}</span></div>
+<div class="tile hot"><span class="l">HLI of the bot in the game</span><span class="v num">{{hli.now.shipped.hli}}</span><span class="s">version 3.3, target {{hli.now.target}}</span></div>
 </div>
 <p class="cap">Repository counts were read when the page was built. This build was from {{build.date}} (commit <code>{{build.commit}}</code>), but each ledger file ends on the date listed above.</p>
 </section>
 
 <section class="sec" id="start-loop">
 <h2>Research loop</h2>
-<p>Development of fitted bots followed an iterative cycle of recording a player, extracting parameters, running bot matches and scoring their output. Figure S1 diagrams a single round of the cycle, and the cycle has run {{hli.n}} times with the current index.</p>
+<p>A bot is improved in a loop: record the player, measure the habits, tune the bot, let it play and score the result. Figure S1 shows one round of the loop. A test run of bot matches is called a bench. Version 3 of the index scored {{hli.n}} benches up to 12-14. Since then, {{hli.now.rounds}} rounds with {{hli.now.benches_of_rounds}} test runs compared the bot in the game with other versions of it.</p>
 <figure class="ride" data-ride="start-loop" data-basis="toy" data-title="The research loop" data-do="Press each station, or let the token travel, and follow one round of the loop.">
 <figcaption><b>Figure S1</b> shows a single round of the research loop, with each station explained in a separate zone. The side track is the blind viewing test, and it checks the index against a human judge.</figcaption>
 </figure>
@@ -72,8 +99,8 @@
 <li><div><b>Run LR2 &gt; Build Everything</b> so that the builder scripts generate textures, weapons, soldiers, menus, navigation meshes, minimaps and all scenes.</div></li>
 <li><div><b>Open the main menu scene</b> (<code>Assets/LR2/Scenes/LR2_MainMenu.unity</code>) and enter Play mode.</div></li>
 </ol>
-<p>The excluded commercial packages are the Kinemation animation framework, environment packs from Leartes Studios and ScansFactory, a menu element pack and a private sound effects library. The repository also includes two open fonts (Saira Stencil One and Barlow Condensed) and 4 CC0 sky panoramas from Poly Haven, but recorded player matches remain local to the developer machine.</p>
-<p>Play builds use a four-part version string such as <code>12.12.26.6</code>, with month, day, year and daily build number encoded in each string. Table S1 lists the primary reference documents in the repository, and Figure S2 shows the top-level directory layout.</p>
+<p>Among the excluded packages are the Kinemation animation framework, environment packs from Leartes Studios and ScansFactory, a menu element pack and a private library of sound effects. The repository does include two open fonts, and sky photos, 3D models and instrument samples that are free to use (CC0). Recorded matches of the player stay on the computer of the developer.</p>
+<p>Public releases are named Alpha with a number, such as Alpha 1.8. Builds for development carry a four-part version such as <code>12.12.26.6</code> (month, day, year and build number of the day). Table S1 lists the primary reference documents in the repository, and Figure S2 shows the top-level directory layout.</p>
 <div class="tablewrap"><table style="min-width:480px">
 <thead><tr><th>Question</th><th>Document</th></tr></thead>
 <tbody>
@@ -103,20 +130,24 @@
 
 <section class="sec" id="start-status">
 <h2>Current status</h2>
+<p class="cap">State on 2026-12-23.</p>
 <div class="cols">
 <div class="note"><b class="k">Working</b>
 <ul>
-<li>The game is playable in 5 modes and on 5 maps, and the lobby offers 3 bot types (HUMAN in 3 variants, DUMB and LLM) at 5 fixed difficulty levels or at an adaptive level.</li>
-<li>Matches can also be recorded during play as per-frame samples, discrete events, flicks, recoil traces and lossless skeletal logs of each soldier.</li>
-<li>Fitted bots match the reference player across the {{hli.nfeat}} measured features about as closely as separate matches of the player match each other.</li>
-<li>The blind viewing test and the replay studio both work, and both ship with recorded matches.</li>
+<li>The game is playable in 5 modes and on 5 maps. The lobby offers 3 kinds of bot (HUMAN in 3 variants, DUMB and LLM) at 5 fixed difficulty levels or at an adaptive level.</li>
+<li>Network play works for up to 12 players and bots, and the public edition installs and updates through its launcher.</li>
+<li>Matches can be recorded in detail, from every mouse movement and key press to the pose of every soldier.</li>
+<li>In habits such as movement, aim and reloads, the fitted bot scores {{hli.now.shipped.seg}} where the matches of the player score {{hli.now.player.seg}}.</li>
+<li>The blind viewing test and the replay studio work in the research build.</li>
 </ul></div>
 <div class="note"><b class="k">Not yet</b>
 <ul>
-<li>The HLI target of {{hli.target}} remains unmet: runs of the shipped profile average near 80, and the highest single run reached {{hli.best.hli}}.</li>
-<li>Human judges have not yet rated fitted bots in a blind study, so for fitted bots the index remains uncalibrated against human perception.</li>
-<li>The reference dataset came from a single player, and profiles for additional players are planned.</li>
-<li>The LLM-driven bots function but remain constrained by both rate limits and response latency on the free service tier.</li>
+<li>The target of {{hli.now.target}} is not reached: the bot in the game scores {{hli.now.shipped.hli}}, the mean of {{hli.now.shipped.n}} test runs. A program that learns to spot the bot can still tell it from the player too often.</li>
+<li>A newer version of the bot scores {{hli.now.rival.hli}} on {{hli.now.rival.n}} test runs. It is not in the game yet, because it needs more runs and a final check on matches that were held back.</li>
+<li>No blind study with other people has been run. So far only the player has rated how human the bots feel, in a few matches.</li>
+<li>Network play has been tested on one computer. A match between two separate computers has not been recorded yet.</li>
+<li>The reference comes from a single player. Profiles of other players are planned.</li>
+<li>The bots that use a language model work, but the free service limits how often and how fast the model answers.</li>
 </ul></div>
 </div>
 <div class="quiz" data-quiz='[{"q":"What does the Human-Likeness Index compare a bot with?","a":["With the average of many players","With the recorded play of one person","With the best bot so far"],"ok":1,"why":"The reference is the recorded play of the developer. Profiles of other players are planned."},{"q":"A ride is marked Toy model. What does that say about its numbers?","a":["They are measured in the project","They are the constants of the game","They illustrate an idea and are not measurements"],"ok":2,"why":"Only rides marked Real data show measured numbers, and rides marked Game rule use the real constants."}]'></div>

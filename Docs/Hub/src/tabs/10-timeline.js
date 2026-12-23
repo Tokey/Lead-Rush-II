@@ -4,7 +4,7 @@
   'use strict';
   var LR = window.LR, h = LR.h;
   function led() { return (LR.data && LR.data.ledgers) || {}; }
-  var D0 = Date.UTC(2026, 10, 16), NDAY = 30;
+  var D0 = Date.UTC(2026, 10, 16), NDAY = 38;
   function di(md) { var p = md.split('-'); return Math.round((Date.UTC(2026, +p[0] - 1, +p[1]) - D0) / 864e5); }
   function md(i) { var d = new Date(D0 + i * 864e5); return ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
   var AREA = { game: ['Game', 's1', 'game'], maps: ['Maps and look', 's6', 'maps'], bots: ['Bots', 's2', 'bots'], llm: ['LLM bots', 's7', 'llm'], hli: ['HLI', 's3', 'hli'], tools: ['Recorder and replays', 's4', 'data'], qa: ['QA', 's5', 'qa'], agents: ['Agents and process', 's8', 'agents'] };
@@ -65,7 +65,22 @@
     ['12-15', 'evening', 'game', 'New rifle, stronger recoil, softer corners', 'The SVD joins as the fifth rifle (B235), all guns kick harder (B251), bolts move and reloads follow the hands (B248, B249), the HUD shows gun icons (B247), and walls and steps get rounded edges with 0 changed lines in the gameplay fingerprint (B239).'],
     ['12-15', '19:05', 'maps', 'A tower to capture', 'The flag becomes a tower with lights and sound (B252). It shows who holds the point and how far the capture is.'],
     ['12-15', 'evening', 'maps', 'No perfect wall left', 'All five maps get broken wall tops, holes, cracks, rust, and rubble at the foot of the most broken walls (B253, B255). On the four maps of the bot bench the gameplay fingerprint shows 0 differing lines.'],
-    ['12-15', 'evening', 'game', 'Bullet holes with depth', 'A shot leaves a crater, torn metal, or splintered wood with a depth that follows the view, and more shots into one spot break the surface further (B254).']
+    ['12-15', 'evening', 'game', 'Bullet holes with depth', 'A shot leaves a crater, torn metal, or splintered wood with a depth that follows the view, and more shots into one spot break the surface further (B254).'],
+    ['12-16', '', 'game', 'Toward Unity 7', 'The project is upgraded for a trial of the Unity 7 beta, with a restore point before the step.'],
+    ['12-17', '', 'maps', 'Weather that follows the match', 'One project on Unity 7 beta with HDRP. The weather now follows the match clock and differs from map to map, lamps can be shot out, and dying is gradual.'],
+    ['12-18', '', 'game', 'Network play', 'A multiplayer mode for up to 12 players and bots, with each method that hides network delay as a switch.'],
+    ['12-18', '', 'maps', 'Walls that come down', 'Gunfire and grenades open holes in the walls of buildings, and what hangs over a hole falls.'],
+    ['12-19', '', 'game', 'A public edition', 'A launcher installs the game from the releases of the repository and keeps it up to date. Alpha 1 is published.'],
+    ['12-19', '', 'maps', 'Maps that are not boxes', 'The four combat maps get uneven outlines with bays and bulges, and new breakable cover.'],
+    ['12-20', '', 'game', 'Tracers and hits', 'Each bullet is a solid tracer, and hits throw dust, pieces and sparks. Alpha 1.2 to 1.4 are published.'],
+    ['12-21', '', 'tools', 'A fuller match log', 'Telemetry reaches schema 6 with 91 tick columns. Alpha 1.5 and 1.6 are published.'],
+    ['12-22', '', 'tools', 'Every key and mouse report', 'Telemetry schema 7 also records each mouse report and key press, and keeps matches that were left early.'],
+    ['12-22', '', 'game', 'Legs from motion capture', 'Legs follow recorded human motion, the gun gets weight, and the tactical reload ends in one movement.'],
+    ['12-22', '', 'maps', 'Walls break along their material', 'Holes follow bricks, blocks, plates and boards, and a low haze lies on the maps.'],
+    ['12-22', 'evening', 'hli', 'New matches, new rulers', 'The player records new matches. HLI v3.2 and v3.3 compare the bot with them.'],
+    ['12-23', '', 'maps', 'Structures come down', 'Lightning brings down a tall structure on each combat map, brick walls break brick by brick and railings bend.'],
+    ['12-23', '', 'hli', 'Round 11', 'A test version that replays pieces of the player\'s own play, with the reload habit, reads 88.4 on HLI v3.3. The bot in the game reads 82.4.'],
+    ['12-23', '', 'maps', 'Detail, dust and craters', 'Buildings and props get modelled parts with levels of detail, dust is simulated, and each combat map gets a burning crater.']
   ];
   E.forEach(function (e) { e.day = di(e[0]); });
 
@@ -81,8 +96,8 @@
       det.appendChild(h('p', { style: 'margin-top:6px' }, h('a', { href: '#' + AREA[e[2]][2], text: 'Open ' + AREA[e[2]][0] })));
       if (V) V.redraw();
     }
-    var V = ctx.svg({ ratio: 0.62, min: 290, max: 340, label: 'Milestones by day and subject from 2026-11-16 to 2026-12-15' }, function (svg, W, H) {
-      var A = LR.axes(svg, W, H, { m: [10, 12, 26, 12], x: { d: [-0.7, NDAY - 0.3], ticks: [0, 7, 14, 21, 28], fmt: md, grid: true }, y: { d: [0, ORDER.length], ticks: [] } });
+    var V = ctx.svg({ ratio: 0.62, min: 290, max: 340, label: 'Milestones by day and subject from 2026-11-16 to 2026-12-23' }, function (svg, W, H) {
+      var A = LR.axes(svg, W, H, { m: [10, 12, 26, 12], x: { d: [-0.7, NDAY - 0.3], ticks: [0, 7, 14, 21, 28, 35], fmt: md, grid: true }, y: { d: [0, ORDER.length], ticks: [] } });
       var slot = {};
       ORDER.forEach(function (k, r) { LR.label(svg, A.x0 + 2, A.Y(ORDER.length - r) + 11, AREA[k][0], s.area === k ? 't-ink t-b' : ''); });
       E.forEach(function (e, i) {
@@ -133,7 +148,7 @@
           LR.hit(g, A.X(i) - (A.x1 - A.x0) / NDAY / 2, A.y1, (A.x1 - A.x0) / NDAY, A.y0 - A.y1, function () { return ['2026-' + md(i), v + ' ' + c[3]]; }, null, md(i) + ': ' + v + ' ' + c[3]);
         });
       });
-      [0, 7, 14, 21, 28].forEach(function (t) { var x = 34 + (W - 44) * (t + 0.7) / (NDAY + 0.4); LR.label(svg, x, H - 6, md(t), '', 'middle'); });
+      [0, 7, 14, 21, 28, 35].forEach(function (t) { var x = 34 + (W - 44) * (t + 0.7) / (NDAY + 0.4); LR.label(svg, x, H - 6, md(t), '', 'middle'); });
     });
     ctx.seg({ label: 'Show', options: [[-1, 'All four'], [0, 'Prompts'], [1, 'Tasks'], [2, 'Defects'], [3, 'Features']], value: -1, on: function (v) { s.one = v; show(); } });
     ctx.table([{ label: 'Day' }, { label: 'Prompts', r: true }, { label: 'Tasks', r: true }, { label: 'Defects', r: true }, { label: 'Features', r: true }], function () { var out = []; for (var i = 0; i < NDAY; i++) if (S[0][1][i] + S[1][1][i] + S[2][1][i] + S[3][1][i]) out.push(['2026-' + md(i), String(S[0][1][i]), String(S[1][1][i]), String(S[2][1][i]), String(S[3][1][i])]); return out; });

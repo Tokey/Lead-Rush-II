@@ -32,7 +32,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 - **Dust that is simulated** (`B383`), "Fill it with heavy and realistic dust/smoke simulation." The dust of explosions and falling walls flows around walls, through doors and through fresh holes, then settles. It costs about 0.3 ms per frame. Bullet hits stay thin so that aiming stays clear.
 - **A burning crater on every map** (`B384`). Each map has a missile crater with rubble, small fires and smoke. Fire now does little damage and shows it with its own effect.
 
-**Earlier (`2026-12-22`, public release Alpha 1.7):**
+**Earlier (`2026-12-22` to `12-23`, first public in Alpha 1.8):**
 - **A storm that brings a structure down on every map** (12-23, `B376`). In the developer's words, "Have levolution events in all the maps." At 50 to 60 % of a match, lightning strikes a tall structure and it falls. Cables tear, fires start, water runs out of a broken tower, and dust rolls through the streets. Whoever stands under it dies, and flying pieces do damage. What fell stays there as new cover.
 - **Brick walls break brick by brick** (`B377`), "Break it like real bricks too". The rim of a hole follows the joints. Single bricks, halves and clumps fly out on both sides and stay as low heaps. Metal rails dent, bend and break where they are hit (`B378`).
 - **Finer hits and tracers** (`B387`). The pieces and the dust of a hit are about half as large and clear in about a second, and the streak of a bullet is thinner, "so aiming feels sharp".
@@ -245,15 +245,15 @@ The leg motion uses "The 100STYLE Dataset - Ian Mason", licensed under [CC BY 4.
 
 ### By the numbers
 
-Tasks, defects and prompts are counted through **`2026-12-15`** from the [ledgers](Docs/AI_Collaboration/data), features through `2026-11-24`
-([PROMPTS.md](Docs/AI_Collaboration/PROMPTS.md), [features.csv](Docs/AI_Collaboration/data/features.csv)) and board items from [AGENT_COORDINATION.md](AGENT_COORDINATION.md).
+Counted on `2026-12-23`: tasks and defects run to `12-23`, prompts to `12-18` and features to `11-24`, from the [ledgers](Docs/AI_Collaboration/data)
+([PROMPTS.md](Docs/AI_Collaboration/PROMPTS.md), [features.csv](Docs/AI_Collaboration/data/features.csv)) and git.
 
-| Developer prompts | Tasks completed / ready | Defects logged | Features traced | Commits |
+| Developer prompts | Tasks finished or in test | Defects logged | Features traced | Commits |
 |---:|---:|---:|---:|---:|
-| **627** (`637` sections) | **374** (`391` ledger rows) | **221** | **287** | **250+** |
+| **859** verbatim (`883` rows) | **528** (`561` ledger rows) | **401** | **287** | **356** |
 
-- The task rows by agent are Claude `212`, Gemini `117`, Copilot `42`, Codex `20` (`374` verified/delivered/ready-for-review + `11` partial/compiled/generated = `385` submitted, plus `1` open and `5` reopened out of `391` rows; all difficulty-rated, the rows since 12-13 by one agent only). The defects are `218` logged (`D1–D218`), with `72` developer-reported and `146` found by AI review, QA, runtime checks or push checks.
-- The scope is 30 calendar days (`2026-11-16` to `12-15`), 4 AI agents, 5 maps (4 combat maps and the Aim Lab), `SKIRMISH` / `SPECTATE` / `EXPERIMENTS` lobby with 4 bot archetypes (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`), `schemaVersion: 5` telemetry at one sample per frame (or a fixed 20 to 60 Hz) with a lossless pose log, 76 HLI v3 bench runs and live Groq LLM benchmarks (`38,405` exact API tokens across `M1–M8` + `C3`, plus `95,125` across `2_bqnq`).
+- The task rows by agent are Claude `376`, Gemini `123`, Copilot `42`, Codex `20`. By outcome: `163` ready for review, `156` delivered, `105` verified, `99` in test and `5` done; the other `33` are partial, in progress, reopened, open or planned. Of the `401` defects (`D01` to `D401`), `79` were reported by the developer and `322` found by AI review, checks or the push gate; `361` are fixed, `28` have a fix written and `12` are open.
+- The scope is 38 calendar days (`2026-11-16` to `12-23`), 4 AI agents, 5 maps (4 combat maps and the Aim Lab), network play for up to 12, 4 bot archetypes (`HumanLike`, `DumbRobotic`, `LlmEnhanced`, `HumanFitted`), match log schema 7 with a lossless pose log, 76 HLI v3 bench runs up to 12-14 and the later rounds in [ROUNDS.md](Docs/Research/HLI_v3/ROUNDS.md), and live Groq LLM benchmarks (`38,405` exact API tokens across `M1–M8` + `C3`, plus `95,125` across `2_bqnq`).
 
 The update notes to 11-29 are **[2026-11-29](Docs/Updates/2026-11-29.md)** (rear sight clearance `B180`, bot debug HUD `B181`, killcam gun jerk `B182`, human bot fitted to the developer's play `B183`) · **[2026-11-24 (`11.24.26.1`)](Docs/Updates/2026-11-24.md)** (Dual-tab `SKIRMISH` | `EXPERIMENTS` lobby + `AI VS AI` moved `B153`, `InvasionFramerate`-modeled `Data/` zero-stutter telemetry + Saving overlay `B155`, K/D-matched `DumbRobotic` + solo 1v1/FFA LLM `B154`, 5-pillar HLI / C2ST / 20 Hz heatmaps and `HumanFitted` profile loader `B152`/`B156`/`B157`, 9-maneuver animated + heatmap HTML lab `B158`) · earlier: [2026-11-23 (`11.23.26.1`)](Docs/Updates/2026-11-23.md), [2026-11-22](Docs/Updates/2026-11-22.md), [2026-11-20](Docs/Updates/2026-11-20.md), [2026-11-19](Docs/Updates/2026-11-19.md).
 

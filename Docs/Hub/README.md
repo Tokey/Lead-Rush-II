@@ -18,7 +18,7 @@ The page is generated. Edits go into the sources below, never into the output fi
 | What the game records | Every file of a match, column by column, and the checks |
 | How the game is tested | Gates, the Unity lock, pose checks, the defect ledger, the protocol periods |
 | How AI agents build the game | The board, the rules, prompts, provenance, scores, tokens, energy and water |
-| Four weeks, day by day | The timeline and the daily counts of the ledgers |
+| Five weeks, day by day | The timeline and the daily counts of the ledgers |
 | Glossary | Every term of the page |
 
 Each interactive figure is a "ride" with a number. A ride is marked as real data, as a rule of the game, or as a toy model, so that a reader can see which numbers are measurements.

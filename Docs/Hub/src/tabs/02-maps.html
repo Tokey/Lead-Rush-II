@@ -132,6 +132,21 @@
 </div>
 </section>
 
+<section class="sec" id="maps-levolution">
+<h2>Structures that come down, bricks and rails</h2>
+<p class="plain">Since 12-23, lightning brings down one large structure on each of the four combat maps, between 50 and 60 % of a match (<code>B376</code>). A storm cell comes nearer for 25 to 40 s before the strike.</p>
+<p>The structure is a tower crane on Deadsector, a quay crane with its container on Saltworks, a water tower on the test range and an old brick chimney of 14.5 m on Foundry. Cables tear, small fires start and dust rolls through the streets. A soldier under a large part dies, flying pieces hurt, and what fell stays as new cover. Grenades at the foot can bring down the chimney and the water tower earlier. The fall follows from the damage and one number, both written to the match log, so a replay shows the same fall. It does not happen in network matches yet (see <code>LR2Levolution.cs</code>).</p>
+<p>Brick walls, bare or plastered, now break brick by brick (<code>B377</code>). The rim of a hole follows the joints, and single bricks, halves and clumps fly out on both sides and stay as low heaps. Falling masonry can hurt and even kill. Metal railings bend, tear and part where they are shot (<code>B378</code>).</p>
+</section>
+
+<section class="sec" id="maps-detail">
+<h2>Detail, dust and fire</h2>
+<p class="plain">Since 12-23, buildings and props carry modelled parts: frames, bolts, hinges, pipes, gutters, boards and wires, plus 25 free models from Poly Haven (<code>B381</code>).</p>
+<p>A part hangs on the wall behind it and falls when that piece of wall is shot away. Each new part has simpler versions for longer distances and disappears when it is too small to see (<code>B382</code>). In a test on the computer of the developer, the detail cost less than 0.1 ms per frame.</p>
+<p>The dust of explosions, falling walls and falling structures is simulated as moving air on the graphics card (<code>B383</code>). It rolls over the ground, round corners and through new holes, hides what is behind it for some seconds and thins out within a minute. Bots look through the same dust. The cost is about 0.3 ms per frame, and bullet hits stay thin so that aiming stays clear.</p>
+<p>Each combat map also has a new part with a burning missile crater: rubble, small fires, a black column of smoke and embers (<code>B384</code>). Fire now does little damage, 3 health per second in the middle of the crater, and it shows the burn with its own effect (see <code>LR2BlastSite.cs</code> and <code>FireHazard.cs</code>).</p>
+</section>
+
 <section class="sec" id="maps-sound">
 <h2>Acoustic propagation and music</h2>
 <div class="cols">

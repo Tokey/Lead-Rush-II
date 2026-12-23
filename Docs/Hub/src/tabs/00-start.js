@@ -7,7 +7,7 @@
   var ZONE_TEXT = {
     game: 'Modes, weapons, damage, health, the soldier and its camera, controls.',
     net: 'The multiplayer mode: every latency compensation technique as a switch, network conditions, bots and the Turing test for two PCs.',
-    maps: 'The five maps, lighting, weather, sound, and how the frame rate is protected.',
+    maps: 'The five maps, breakable walls, lighting, weather, sound, and how the frame rate is protected.',
     bots: 'How a rule-based bot sees, decides, aims and moves, and how it is fitted to a person.',
     llm: 'Bots that take orders from a language model: three modes, their limits, the results.',
     hli: 'The Human-Likeness Index: every step of the formula and every bench run.',
@@ -31,8 +31,8 @@
 
   LR.ride('start-loop', function (ctx) {
     var ST = [
-      ['Play', 'matches are recorded', 'The developer plays blind matches against bots. One session is 12 matches of about 3 minutes. Four sessions, 37 matches, form the reference today.', 'data'],
-      ['Measure', '255 habits per segment', 'Each match is cut into segments of about 120 s. For each segment 255 habits are measured, such as how fast the view pans or how long a spray lasts.', 'hli-pipeline'],
+      ['Play', 'matches are recorded', 'The developer plays blind matches against bots. One sitting is 12 matches of about 3 minutes. The reference holds 37 matches of four earlier sessions and 16 matches of 2026-12-22, and the newer ones count more. Another 8 matches of that day are held back for a last test.', 'data'],
+      ['Measure', 'over 250 habits', 'Each match is cut into segments of about 120 s. For each segment more than 250 habits are measured, such as how fast the view pans or how long a spray lasts.', 'hli-pipeline'],
       ['Fit', 'about 200 bot knobs', 'The bot has a profile with about 200 numbers: reaction time, flick speed, pan rhythm, grenade timing. They are set so that the bot shows the same habits.', 'bots'],
       ['Bench', '4 maps, 120 s each', 'A build of the game plays by itself: 3 fitted bots on each of 4 maps for 120 s, with telemetry on.', 'hli-runs'],
       ['Score', 'HLI from 0 to 100', 'The bench logs are scored against the reference. The record names the habits that still differ, and those decide what is fitted next.', 'hli-idea']
@@ -87,11 +87,12 @@
       ['Lead_Rush_II_Explained.html', 0, 'This page as one file. It is generated; the sources are in Docs/Hub/src.', 'Tools/build_hub.py', 'start'],
       ['README.md', 0, 'The front page of the repository with screenshots, numbers and links.', 'The agents, after every finished feature', 'start'],
       ['AGENT_COORDINATION.md', 0, 'The board: the only state the agents share besides the code. Who works on what, who holds the editor, what needs review.', 'Every agent, in small signed edits', 'agents'],
-      ['Assets/LR2/Runtime/', 0, 'The code of the game, by area: AI, Audio, Characters, Combat, Core, FX, Game, UI, Weapons, World.', 'The agents', 'game'],
+      ['Assets/LR2/Runtime/', 0, 'The code of the game, by area: AI, Audio, Characters, Combat, Core, FX, Game, Net, UI, Weapons, World.', 'The agents', 'game'],
       ['Assets/LR2/Runtime/AI/', 1, 'Senses, brain and hands of the bots, the profile of human habits, and the LLM client.', 'The agents', 'bots'],
+      ['Assets/LR2/Runtime/Net/', 1, 'Network play: the lobby, the server and the methods that hide network delay.', 'The agents', 'net'],
       ['Assets/LR2/Runtime/World/', 1, 'The recorder of matches, the killcam, weather, and the playtest robot.', 'The agents', 'data'],
       ['Assets/LR2/Editor/', 0, 'Builder scripts for maps, soldiers, weapons and menus, and the test tools of the QA zone.', 'The agents', 'qa'],
-      ['Assets/LR2/Scenes/', 0, 'The generated scenes: main menu, Saltworks, Deadsector, Foundry, Blackline (file name TestRange) and Aim Lab, with their navigation meshes.', 'The builder scripts', 'maps'],
+      ['Assets/LR2/Scenes/', 0, 'The generated scenes: main menu, Saltworks, Deadsector, Foundry, Blackline (file name TestRange) and Aim Lab, with their navigation meshes, and a small boot scene.', 'The builder scripts', 'maps'],
       ['Assets/LR2/Data/', 0, 'Definitions of weapons, sound profiles, difficulty levels of the bots and rules of the modes.', 'The builder scripts and the agents', 'game'],
       ['Data/Profiles/', 0, 'The fitted profile of the human bot, human_behavior_fit.json.', 'The fitting tools of the index', 'bots'],
       ['Data/Logs/', 0, 'Recorded matches. Recordings of the player are ignored by git and stay on the machine of the developer.', 'The game', 'data'],
@@ -99,7 +100,7 @@
       ['Docs/AI_Collaboration/', 0, 'The study of the collaboration: protocol, research log, ledgers as CSV files, analysis scripts and figures.', 'The agents and the analysis scripts', 'agents'],
       ['Docs/Presentation/', 0, 'A deck of 57 slides for a talk of one hour, as a web page and as a PowerPoint file, with an appendix of the numbers behind the slides. The slides are from 12-02 and quote version 2 of the index.', 'Tools/build_presentation.py', 'start'],
       ['Docs/Hub/src/', 0, 'The sources of this page: one HTML file and one script per zone, the glossaries, the style sheets.', 'Claude', 'start'],
-      ['Tools/', 0, 'Scripts outside Unity: the bench and scoring of the index, the checker of recordings, the map fingerprint comparison, and the builder of this page.', 'The agents', 'qa'],
+      ['Tools/', 0, 'Scripts outside Unity: the bench and scoring of the index, the checker of recordings, the map fingerprint comparison, the launcher of the public edition, and the builder of this page.', 'The agents', 'qa'],
       ['THIRD_PARTY_ASSETS.md', 0, 'The packages that are not in the repository, with their folders, and the licences of the fonts and skies that are.', 'The agents', 'start']
     ];
     var s = { i: 2 }, list = h('div', { class: 'pipeline' }), det = h('div', { class: 'detail', 'aria-live': 'polite' }), btns = [];

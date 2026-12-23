@@ -218,7 +218,7 @@
 
   /* ---------- T4: better than guessing ---------- */
   LR.ride('turing-sxs', function (ctx) {
-    var s = { n: 18, k: 11, len: 90 }, kS = null;
+    var s = { n: 18, k: 11, len: 120 }, kS = null;
     var ro = ctx.readouts([{ k: 'a', label: 'Correct picks' }, { k: 'p', label: 'Chance of at least this many by guessing', hot: true }, { k: 'need', label: 'Needed for a chance below 5 %' }, { k: 't', label: 'Viewing time' }]);
     function pmf(n) { var p = [], c = 1, i; for (i = 0; i <= n; i++) { p.push(c * Math.pow(0.5, n)); c = c * (n - i) / (i + 1); } return p; }
     var V = ctx.svg({ ratio: 0.46, min: 230, max: 300, label: 'Chance of each number of correct picks for a viewer who guesses' }, function (svg, W, H) {
