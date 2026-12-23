@@ -115,10 +115,10 @@ namespace LR2.EditorTools
             var layout = new List<VertexAttributeDescriptor>
             {
                 new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm16, 4)
+                new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float16, 4)
             };
             int stride = 20, tangent = -1, colour = -1, uv = -1;
-            if (T != null) { layout.Add(new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4)); tangent = stride; stride += 4; }
+            if (T != null) { layout.Add(new VertexAttributeDescriptor(VertexAttribute.Tangent, VertexAttributeFormat.Float16, 4)); tangent = stride; stride += 8; }
             if (C != null) { layout.Add(new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4)); colour = stride; stride += 4; }
             // half floats are too coarse here: the photo textures repeat over many metres and have 4096 pixels
             if (Uv != null) { layout.Add(new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2)); uv = stride; stride += 8; }
@@ -140,12 +140,16 @@ namespace LR2.EditorTools
                 else { n = N[from]; if (Uv != null) c = Uv[from]; }
                 Float(v, at, P[from].x); Float(v, at + 4, P[from].y); Float(v, at + 8, P[from].z);
                 n = n.sqrMagnitude > 1e-12f ? n.normalized : Vector3.up;
-                Short(v, at + 12, n.x); Short(v, at + 14, n.y); Short(v, at + 16, n.z);
+                Half(v, at + 12, n.x); Half(v, at + 14, n.y); Half(v, at + 16, n.z);
                 if (tangent >= 0)
                 {
                     Vector3 t = T[from];
-                    t = (t - n * Vector3.Dot(n, t)).normalized;
-                    v[at + tangent] = Small(t.x); v[at + tangent + 1] = Small(t.y); v[at + tangent + 2] = Small(t.z); v[at + tangent + 3] = Small(T[from].w);
+                    t -= n * Vector3.Dot(n, t);
+                    // a corner whose normal turned towards its tangent: any direction in the face, never none (ray tracing makes a black picture of it)
+                    t = t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.Cross(n, Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                    // half floats, as Unity stores its own combined meshes: ray tracing reads a direction of 8 signed bits as nothing, and one of 16 signed
+                    // bits breaks when the mesh goes into a static batch (black patches in the ray traced light, 12-23)
+                    Half(v, at + tangent, t.x); Half(v, at + tangent + 2, t.y); Half(v, at + tangent + 4, t.z); Half(v, at + tangent + 6, T[from].w < 0f ? -1f : 1f);
                 }
                 if (colour >= 0) { v[at + colour] = C[from].r; v[at + colour + 1] = C[from].g; v[at + colour + 2] = C[from].b; v[at + colour + 3] = C[from].a; }
                 if (uv >= 0) { Float(v, at + uv, c.x); Float(v, at + uv + 4, c.y); }
@@ -209,7 +213,6 @@ namespace LR2.EditorTools
         internal const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontResetBoneBounds;
 
         private static void Float(byte[] to, int at, float f) => BitConverter.TryWriteBytes(new Span<byte>(to, at, 4), f);
-        private static void Short(byte[] to, int at, float f) => BitConverter.TryWriteBytes(new Span<byte>(to, at, 2), (short)Mathf.RoundToInt(Mathf.Clamp(f, -1f, 1f) * 32767f));
-        private static byte Small(float f) => unchecked((byte)(sbyte)Mathf.RoundToInt(Mathf.Clamp(f, -1f, 1f) * 127f));
+        private static void Half(byte[] to, int at, float f) => BitConverter.TryWriteBytes(new Span<byte>(to, at, 2), Mathf.FloatToHalf(f));
     }
 }

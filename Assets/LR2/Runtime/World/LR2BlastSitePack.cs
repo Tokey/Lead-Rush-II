@@ -5,12 +5,12 @@ using UnityEngine;
 
 namespace LR2.World
 {
-    /// <summary>12-23: the rubble of <see cref="LR2BlastSiteMesh"/> as it goes to the graphics card: per cell one list of corners (16 bytes each, equal
+    /// <summary>12-23: the rubble of <see cref="LR2BlastSiteMesh"/> as it goes to the graphics card: per cell one list of corners (28 bytes each: ray tracing cannot read directions of 8 signed bits, equal
     /// ones once), per material and level one range of the index list. Runs on the worker thread.</summary>
     public sealed class LR2BlastSitePack
     {
-        [StructLayout(LayoutKind.Sequential)]
-        public struct Corner { public Vector3 P; public uint N, T; }
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        public struct Corner { public Vector3 P; public ulong N, T; }
 
         public sealed class Cell
         {
@@ -32,17 +32,17 @@ namespace LR2.World
         private readonly struct Key : IEquatable<Key>
         {
             private readonly int _x, _y, _z;
-            private readonly uint _n;
-            public Key(Vector3 p, uint n) { _x = Mathf.RoundToInt(p.x * 4096f); _y = Mathf.RoundToInt(p.y * 4096f); _z = Mathf.RoundToInt(p.z * 4096f); _n = n; }
+            private readonly ulong _n;
+            public Key(Vector3 p, ulong n) { _x = Mathf.RoundToInt(p.x * 4096f); _y = Mathf.RoundToInt(p.y * 4096f); _z = Mathf.RoundToInt(p.z * 4096f); _n = n; }
             public bool Equals(Key o) => _x == o._x && _y == o._y && _z == o._z && _n == o._n;
             public override bool Equals(object o) => o is Key k && Equals(k);
-            public override int GetHashCode() => unchecked(((_x * 73856093) ^ (_y * 19349663) ^ (_z * 83492791)) + (int)_n * 486187739);
+            public override int GetHashCode() => unchecked(((_x * 73856093) ^ (_y * 19349663) ^ (_z * 83492791)) + _n.GetHashCode() * 486187739);
         }
 
-        private static uint Small(Vector3 n, float w)
+        private static ulong Small(Vector3 n, float w)
         {
-            uint B(float v) => (uint)(byte)(sbyte)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * 127f);
-            return B(n.x) | (B(n.y) << 8) | (B(n.z) << 16) | (B(w) << 24);
+            ulong B(float v) => (ushort)(short)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * 32767f);
+            return B(n.x) | (B(n.y) << 16) | (B(n.z) << 32) | (B(w) << 48);
         }
 
         /// <summary>What throws the shadow: places only, all materials in one, from the second level on. One draw a cell and shadow map instead of
@@ -104,7 +104,7 @@ namespace LR2.World
                             if (o < 0)
                             {
                                 Vector3 q = p.P[i], n = p.N[i];
-                                uint sn = Small(n, 0f);
+                                ulong sn = Small(n, 0f);
                                 var key = new Key(q, sn);
                                 if (!known.TryGetValue(key, out o))
                                 {

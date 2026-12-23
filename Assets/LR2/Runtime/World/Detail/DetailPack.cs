@@ -13,9 +13,9 @@ namespace LR2.World.Detail
     {
         public Vector3 p;
         public short nx, ny, nz, nw;
-        public sbyte tx, ty, tz, tw;
+        public short tx, ty, tz, tw;     // 16 bits: the ray traced light of Unity reads 8 signed bits as nothing, and the picture went black
         public float u, v;
-        public const int Bytes = 32;
+        public const int Bytes = 36;
     }
 
     /// <summary>
@@ -274,7 +274,7 @@ namespace LR2.World.Detail
                         if (world) { x = m.MultiplyPoint3x4(x) - g.Origin; w = m.MultiplyVector(w); t = m.MultiplyVector(t); }
                         o.V[v++] = new DetailVertex
                         {
-                            p = x, nx = Part16(w.x), ny = Part16(w.y), nz = Part16(w.z), tx = Part8(t.x), ty = Part8(t.y), tz = Part8(t.z), tw = q.Tan[i].w < 0f ? (sbyte)-127 : (sbyte)127,
+                            p = x, nx = Part16(w.x), ny = Part16(w.y), nz = Part16(w.z), tx = Part16(t.x), ty = Part16(t.y), tz = Part16(t.z), tw = q.Tan[i].w < 0f ? (short)-32767 : (short)32767,
                             u = q.Uv[i].x - u0, v = q.Uv[i].y - v0
                         };
                         lo = Vector3.Min(lo, x); hi = Vector3.Max(hi, x);
@@ -333,6 +333,5 @@ namespace LR2.World.Detail
         }
 
         private static short Part16(float f) => (short)Mathf.RoundToInt(Mathf.Clamp(f, -1f, 1f) * 32767f);
-        private static sbyte Part8(float f) => (sbyte)Mathf.RoundToInt(Mathf.Clamp(f, -1f, 1f) * 127f);
     }
 }

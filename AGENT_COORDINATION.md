@@ -114,7 +114,7 @@ Active now: **Claude** (back) and **Codex**. Gemini and Copilot are out. New spl
 
 ## 1. Now
 
-UNITY: Claude 12-23 12:55 public build
+UNITY: free
 PUSH: Gemini `12-21 20:33`: telemetry schema v6, Turing/Replay/Side-by-Side/Two-PC fixes, QA `0` failures, Research & Public builds (`7000.0.0b1`), `_Local/LR2_HLI_Bench` refreshed, `TOKEYFIT_1221_v6` recorded with `Pose_*.lr2p`, ReplayCheck ON/OFF + Public smoke passed; pushing and publishing Alpha 1.6 (`public-v2026.12.21.2`).
 BUDGET: Claude ACTIVE (`claude-opus-5-6` since 12-21 17:13 (user 17:11: "when its done switch to opus") and 16:52 to 17:00; `claude-fable-5-2` 12-21 17:00 to 17:13 plus the logging-audit agents and the full HLI evaluation (user: "do a full hli evaluation with fable"); `claude-opus-5-5` 12-18 10:57 to 12-20 11:20) · Gemini stopped 12-21 15:22 mid-task (telemetry v6 left uncommitted: no QA, no builds, no log test) · Copilot COMPLETE · Codex idle   <- each agent edits its own part: OK / LOW / OUT until HH:MM. At LOW, hand off first (Docs/AI_Collaboration/CONTINUITY.md).
 

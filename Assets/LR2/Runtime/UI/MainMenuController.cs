@@ -232,6 +232,8 @@ namespace LR2.UI
             }
             // B212 check: -lr2ReplayCheck <logs folder> opens WATCH MATCH on a logged match straight away (ReplayCheck.cs)
             LR2.World.ReplayCheck.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
+            // 12-23: -lr2Trailer <shots.json> films shots of a logged match (LR2TrailerRig.cs)
+            LR2.World.LR2TrailerRig.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
             // 12-22: -lr2SbsCheck <logs folder> plays and measures a piece of every side by side pair (SideBySideCheck.cs)
             LR2.World.SideBySideCheck.TryStartFromMenu((cfg, pairs) => ReplayStudio.Begin(cfg, pairs, m => SettingsFor(m) ?? duelSettings, Play));
             // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);

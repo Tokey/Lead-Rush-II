@@ -72,7 +72,7 @@ namespace LR2.Game
 
         private void OnGUI()
         {
-            if (_rep == null) return;
+            if (_rep == null || LR2TrailerRig.NoOverlay) return;
             if (_text == null)
             {
                 _white = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };

@@ -64,6 +64,8 @@ namespace LR2.World
         }
 
         /// <summary>A bots-only match folder (no human row in Summary) as a viewer entry that follows the first soldier.</summary>
+        internal static TuringLogMatchInfo MatchOf(string dir) => BotOnlyMatch(dir);
+
         private static TuringLogMatchInfo BotOnlyMatch(string dir)
         {
             try
@@ -109,6 +111,7 @@ namespace LR2.World
             var rep = TelemetryMatchReplayer.Instance;
             if (rep == null) { Note("replay never started"); Application.Quit(4); yield break; }
             Note("world: " + rep.WorldNote);
+            LR2RtTest.Begin();
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2ReplayWorld") >= 0)
             {
                 yield return WorldShots(rep);

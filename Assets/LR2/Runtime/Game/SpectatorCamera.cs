@@ -419,6 +419,7 @@ namespace LR2.Game
 
         private void OnGUI()
         {
+            if (LR2.World.LR2TrailerRig.NoOverlay) return;
             if (Paused || LR2.World.KillcamDirector.IsPlaying || TuringTestRunner.IsSessionActive) return;
             var mm = MatchManager.Instance;
             if (mm == null || mm.State == MatchState.Ended) return;

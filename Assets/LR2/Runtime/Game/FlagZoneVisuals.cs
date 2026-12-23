@@ -321,7 +321,7 @@ namespace LR2.Game
 
         private void UpdateMarker(float prog, FlagZoneController.ZoneState state, Color owner, float blink, float pulse)
         {
-            if (_cam == null) { _markerRenderer.enabled = false; return; }
+            if (_cam == null || LR2.World.LR2TrailerRig.NoMarks) { _markerRenderer.enabled = false; return; }
             Vector3 camPos = _cam.transform.position;
             Vector3 mp = transform.position + Vector3.up * (TowerTop + markerHeight);
             _markerTf.position = mp;

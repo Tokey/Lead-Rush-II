@@ -193,6 +193,8 @@ The following command-line switches apply to one run only (never saved to Player
 | `-lr2LightShots` | with `-lr2AimBench -lr2BenchScene X`: the same views with the physical and the HDRI sky (toward the sun, under the sun, N/E/S/W, plus the player's view) into `<-lr2OutDir>/lightshots` |
 | `-lr2NoPoses`, `-lr2PoseHz N` | do not record the pose log, or record it at N samples per second (0 = every rendered frame, at most 240; the default is 60) |
 | `-lr2ReplayCheck <logs folder>` | open WATCH MATCH on the first logged match with a pose log, screenshot eye and chase view every 3 s, log the replay path, quit (`<-lr2OutDir>/replaycheck`) |
+| `-lr2Trailer <shots.json>` | film shots of a logged match for a trailer (`World/LR2TrailerRig.cs`, research edition): the match is replayed in the picture of this build at a fixed step per frame, each shot becomes a video through ffmpeg (HDR10 with `-lr2Hdr 1`) and a sound file. Cameras: `eye` (first person with HUD), `orbit` (round one or two soldiers, picks an angle with free sight), `follow`, `point`, `path`; slow motion with `slowAt`, `slow`, `slowFor`. `"stills": true` takes three pictures per shot. Not a scripted run: every live effect is on. Add `-lr2Mute -lr2BotDebugHud 0 -popupwindow` |
+| `-lr2RtTest <words>` | with `-lr2ReplayCheck`: take parts of the scene out of ray tracing to find what breaks the ray traced light (`World/LR2RtTest.cs`). Meshes in ray tracing need normals and tangents as SNorm16 or floats: SNorm8 reads as zero and turns the picture black |
 | `-lr2ReplayNoPoses` | replay without the pose log (the old re-simulation), for comparison |
 | `-lr2NoPerfGovernor` | disable `LR2PerformanceGovernor` for this run (`B226`) |
 
