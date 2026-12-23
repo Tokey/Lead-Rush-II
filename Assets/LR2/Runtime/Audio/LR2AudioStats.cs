@@ -34,12 +34,10 @@ namespace LR2.Audio
         private static bool _loaded;
 
         private static readonly Regex EntryRegex = new Regex(
-            "\"(?<key>[^\"]+)\"\\s*:\\s*\\{(?<body>[^\\}]*)\\}",
-            RegexOptions.Compiled);
+            "\"(?<key>[^\"]+)\"\\s*:\\s*\\{(?<body>[^\\}]*)\\}");
 
         private static readonly Regex FieldRegex = new Regex(
-            "\"(?<name>[A-Za-z0-9_]+)\"\\s*:\\s*(?<val>-?\\d+(?:\\.\\d+)?)",
-            RegexOptions.Compiled);
+            "\"(?<name>[A-Za-z0-9_]+)\"\\s*:\\s*(?<val>-?\\d+(?:\\.\\d+)?)");
 
         public static int Count
         {
@@ -83,6 +81,8 @@ namespace LR2.Audio
             return fallback;
         }
 
+        // at the start of the program: the first shot of a match waited 50 ms for this table (most of it for compiling the two patterns)
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void EnsureLoaded()
         {
             if (_loaded) return;

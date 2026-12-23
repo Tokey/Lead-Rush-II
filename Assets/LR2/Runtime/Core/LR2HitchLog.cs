@@ -259,6 +259,9 @@ namespace LR2.Core
                 _asked = GC.GetTotalAllocatedBytes(false);
                 _nextLine = Time.unscaledTime + 10f;
                 Load.Start();
+#if !UNITY_EDITOR
+                LR2JitNames.Begin();
+#endif
                 Debug.Log(FormattableString.Invariant($"[LR2] HITCH log on: frames over {_limit * 1000f:0.#} ms are listed with what happened in them"));
             }
 
@@ -278,6 +281,11 @@ namespace LR2.Core
                 int methods = (int)System.Runtime.JitInfo.GetCompiledMethodCount(true), fresh = methods - _compiledMethods;
                 _compiled = compiled;
                 _compiledMethods = methods;
+#if !UNITY_EDITOR
+                string names = LR2JitNames.Take(took > _limit && fresh > 20);
+#else
+                const string names = "";
+#endif
                 if (Time.frameCount > 30)
                 {
                     _frames++;
@@ -302,7 +310,7 @@ namespace LR2.Core
                             s_inLong.TryGetValue(s_nowList[i], out int n);
                             s_inLong[s_nowList[i]] = n + 1;
                         }
-                        Debug.Log(FormattableString.Invariant($"[LR2] HITCH frame {Time.frameCount - 1}: {took * 1000f:0.0} ms at {Time.unscaledTime:0.00} s; in it: {(s_now.Length > 0 ? s_now.ToString() : "nothing marked")}{(gc ? FormattableString.Invariant($" garbage collection {(full != _full ? "(full) " : "")}{pausing:0.0} ms;") : "")}{(compiling > 0.4 ? FormattableString.Invariant($" {fresh} methods compiled {compiling:0.0} ms;") : "")} the frame before: {(s_before.Length > 0 ? s_before : "nothing marked")} | at work {worked:0.0} ms, other programs {Load.Others * 100.0:0} % | {phases}{sums}"));
+                        Debug.Log(FormattableString.Invariant($"[LR2] HITCH frame {Time.frameCount - 1}: {took * 1000f:0.0} ms at {Time.unscaledTime:0.00} s; in it: {(s_now.Length > 0 ? s_now.ToString() : "nothing marked")}{(gc ? FormattableString.Invariant($" garbage collection {(full != _full ? "(full) " : "")}{pausing:0.0} ms;") : "")}{(compiling > 0.4 ? FormattableString.Invariant($" {fresh} methods compiled {compiling:0.0} ms;") : "")} the frame before: {(s_before.Length > 0 ? s_before : "nothing marked")} | at work {worked:0.0} ms, other programs {Load.Others * 100.0:0} % | {phases}{sums}") + names);
                     }
                 }
                 _collections = collections;

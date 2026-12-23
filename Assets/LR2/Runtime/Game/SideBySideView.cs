@@ -458,9 +458,28 @@ namespace LR2.Game
             GUI.color = old;
         }
 
+        private static bool s_labelsWarm;
+
+        /// <summary>Every style writes one line behind the curtain, far too faint to see: the first text of all took 160 ms (its fonts are
+        /// made and 500 methods compiled), and that was the first frame of the first showcase.</summary>
+        private void WarmLabels()
+        {
+            if (s_labelsWarm || Event.current.type != EventType.Repaint) return;
+            s_labelsWarm = true;
+            Styles();
+            var old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 0.002f);
+            const string all = "<b>\u266a AB</b> ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 \u00b7 % / + - : , . ( ) [ ] ? '";
+            var r = new Rect(0f, 0f, Screen.width, 60f);
+            foreach (var style in new[] { _title, _text, _big, _small, _btn, _btnOn }) GUI.Label(r, all, style);
+            GUI.Box(r, GUIContent.none, _box);
+            GUI.color = old;
+        }
+
         private void OnGUI()
         {
             // this is drawn over every canvas: not over the loading curtain, and not over the pause menu and its buttons
+            if (LR2.UI.LR2LoadingIntro.IsOpaque) WarmLabels();
             if (_pausedNow || LR2.UI.LR2LoadingIntro.IsCoveringScreen) return;
             if (Scripted && Event.current.isMouse) { Event.current.Use(); return; }
             Styles();
