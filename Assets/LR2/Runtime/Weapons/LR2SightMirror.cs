@@ -45,6 +45,10 @@ namespace LR2.Weapons
     /// optic: a clear, faintly cool filter, a thin film that shines blue, violet and pink (<c>_Film</c> in the shader), and a mirror
     /// light whose colour follows the angle it is seen at. In the dark the raised glass makes up for the brightness the picture no
     /// longer gains (<see cref="LR2.World.LR2AimExposure"/>).</para>
+    /// <para>12-22 21:00 (user, with a picture of a coated scope lens: "the optics should look like this. the glare. current glare looks
+    /// cheap"; "increase the contrast of the view too. lil bit"): the glare is worked out in the pane's shader now, as a bulged lens
+    /// with two coated faces in a tube; the lit mirror only keeps the glints of the sun and the lamps. The raised glass adds a
+    /// little contrast. The scope lens gets the same coating at the hip (<see cref="LR2ScopeView"/>).</para>
     /// Off: <c>-lr2NoSightMirror</c>. Automated runs have it only with <c>-lr2ScopeView</c>, like the scope glass.
     /// </summary>
     [DisallowMultipleComponent]
@@ -53,7 +57,7 @@ namespace LR2.Weapons
         public const string OffFlag = "-lr2NoSightMirror";
         private const string PaneName = "LR2_SightGlass", MirrorName = "Glass Mirror";
         private const float HipFrom = 0.36f, AimedAt = 0.22f;      // metres from the eye to the pane
-        private static readonly Color HipFront = new Color(0.08f, 0.14f, 0.52f, 1f), HipSlant = new Color(0.27f, 0.10f, 0.55f, 1f), Aimed = new Color(0f, 0f, 0f, 1f);
+        private static readonly Color HipFront = new Color(0.02f, 0.04f, 0.13f, 1f), HipSlant = new Color(0.07f, 0.03f, 0.14f, 1f), Aimed = new Color(0f, 0f, 0f, 1f);
         private const float MirrorOffAt = 0.4f;     // share of the way into the sight where the mirror is switched off
         // the pane (LR2/SightGlass): filter and sheen; alpha = how much of each
         private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), HipTint = new Color(0.86f, 0.86f, 1f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
@@ -76,7 +80,11 @@ namespace LR2.Weapons
         }
         private static int s_raisedFrame = -10;
         private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen"), FilmId = Shader.PropertyToID("_Film");
-        private const float FilmDay = 0.12f, FilmNight = 0.04f;    // of the exposed picture
+        private static readonly int CoatId = Shader.PropertyToID("_Coat"), ContrastId = Shader.PropertyToID("_Contrast"), RoundId = Shader.PropertyToID("_Round");
+        private const float FilmDay = 1f, FilmNight = 0.8f;    // times what the coated lens mirrors; that light fits the place by itself
+        /// <summary>Contrast added to the view through the raised glass (<c>-lr2SightContrast</c>, 0 = off).</summary>
+        private static readonly float Contrast = Mathf.Clamp01(LR2RunFlags.Number("-lr2SightContrast", 0.25f));
+        private float _round = 2f;
 
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView"));
         private static bool? s_enabled;
@@ -123,6 +131,7 @@ namespace LR2.Weapons
                 mirror._renderer = r;
                 mirror._gun = gun.GetComponentInParent<LR2Firearm>();
                 if (pane.TryGetComponent<Renderer>(out var pr) && pr.sharedMaterial != null && pr.sharedMaterial.HasProperty(TintId)) mirror._pane = pr;
+                mirror._round = Shape(mesh.sharedMesh);
                 mirror.Show(0f);
                 made++;
             }
@@ -148,6 +157,7 @@ namespace LR2.Weapons
                 m._renderer = m.GetComponent<Renderer>();
                 var pane = m.transform.parent;
                 m._pane = pane != null && pane.TryGetComponent<Renderer>(out var pr) && pr.sharedMaterial != null && pr.sharedMaterial.HasProperty(TintId) ? pr : null;
+                if (m.TryGetComponent<MeshFilter>(out var mf)) m._round = Shape(mf.sharedMesh);
                 if (m._renderer != null) m.Show(0f);
             }
             return list;
@@ -189,6 +199,13 @@ namespace LR2.Weapons
             Show(aimed);
         }
 
+        /// <summary>2 for a round opening (red dot), 5 for the window of a holographic sight: from how much wider than high it is.</summary>
+        private static float Shape(Mesh pane)
+        {
+            Vector3 s = pane != null ? pane.bounds.size : Vector3.one;
+            return Mathf.Lerp(2f, 5f, Mathf.InverseLerp(1.08f, 1.25f, Mathf.Max(s.x, s.y) / Mathf.Max(Mathf.Min(s.x, s.y), 1e-5f)));
+        }
+
         /// <summary>0 by day, 1 in full darkness.</summary>
         private static float Dark => Plain || LR2.World.WeatherSystem.Instance == null ? 0f
             : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.8f, LR2.World.WeatherSystem.Night));
@@ -210,7 +227,10 @@ namespace LR2.Weapons
             var sh = PaneSheen; sh.a = Mathf.Lerp(1f, SheenAimed, aimed);
             _paneBlock.SetColor(TintId, t);
             _paneBlock.SetColor(SheenId, sh);
-            _paneBlock.SetFloat(FilmId, Mathf.Lerp(FilmDay, FilmNight, _shownDark) * (1f - m) * (1f - m));
+            _paneBlock.SetFloat(FilmId, Plain ? 0f : Mathf.Lerp(FilmDay, FilmNight, _shownDark) * (1f - m) * (1f - m));
+            _paneBlock.SetFloat(CoatId, Plain ? 0f : (1f - m) * (1f - m));
+            _paneBlock.SetFloat(ContrastId, Plain ? 0f : Contrast * aimed);
+            _paneBlock.SetFloat(RoundId, _round);
             _pane.SetPropertyBlock(_paneBlock);
         }
     }

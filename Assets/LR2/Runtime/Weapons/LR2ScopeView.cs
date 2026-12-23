@@ -38,6 +38,7 @@ namespace LR2.Weapons
 
         private static readonly int LiveId = Shader.PropertyToID("_Live");
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        private static readonly int FilmId = Shader.PropertyToID("_Film"), CoatId = Shader.PropertyToID("_Coat"), EdgeId = Shader.PropertyToID("_EdgeDark");
         private static readonly int GlassUnderId = Shader.PropertyToID("_GlassUnder"), CutoffId = Shader.PropertyToID("_AlphaCutoff");
         private static readonly int LensRadiusId = Shader.PropertyToID("_LensRadius");
         /// <summary>B294: no lit glass behind the lenses; the lens shows its own dark glass as before.</summary>
@@ -51,6 +52,8 @@ namespace LR2.Weapons
         private readonly HDAdditionalCameraData _hd;
         private readonly Renderer _lens;
         private readonly Renderer _glass;
+        private readonly Renderer _coat;        // the coating over the glass (12-22)
+        private MaterialPropertyBlock _coatBlock;
         private readonly bool _ofCopy;          // the killcam's copy of a gun
         private RenderTexture _ownPicture;
         private MaterialPropertyBlock _block;
@@ -68,6 +71,7 @@ namespace LR2.Weapons
             if (scope != null) _lens = Lens(scope.transform);
             if (Enabled) Lighten(_hd, NotSeen);
             if (Enabled && _lens != null && !LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
+            _coat = Coat(_glass);
         }
 
         private LR2ScopeView(Camera camera, Renderer lens)
@@ -81,6 +85,7 @@ namespace LR2.Weapons
                 var copied = _lens.transform.Find("Lens Glass");
                 if (copied != null && copied.TryGetComponent<Renderer>(out var glass)) _glass = glass;
                 else if (!LR2RunFlags.HasFlag(NoGlassFlag)) _glass = Glass(_lens, camera.transform);
+                _coat = Coat(_glass);
             }
         }
 
@@ -166,7 +171,83 @@ namespace LR2.Weapons
             var block = new MaterialPropertyBlock();
             block.SetFloat(CutoffId, 1f - radius / 0.75f);   // the alpha of the glass texture is 1 - r / 0.75 (LR2FxTextures.ScopeGlass)
             r.SetPropertyBlock(block);
+            AddCoat(go, r, mesh.sharedMesh, radius, away);
             return r;
+        }
+
+        private const string CoatName = "Lens Coat";
+        private static Material s_coat;
+        private static readonly Dictionary<Mesh, Mesh> s_discs = new Dictionary<Mesh, Mesh>();
+
+        private static Renderer Coat(Renderer glass)
+        {
+            var t = glass != null ? glass.transform.Find(CoatName) : null;
+            return t != null && t.TryGetComponent<Renderer>(out var r) ? r : null;
+        }
+
+        /// <summary>
+        /// 12-22 (user, with a picture of a coated scope lens: "the optics should look like this. the glare."): the coating of the
+        /// reflex sights (LR2/SightGlass) on a round pane before the dark glass, so the lens shines teal, blue and violet at the hip.
+        /// </summary>
+        private static void AddCoat(GameObject glass, Renderer like, Mesh quad, float radius, Transform away)
+        {
+            if (LR2RunFlags.HasFlag(LR2SightMirror.OffFlag)) return;
+            Bounds b = quad.bounds;
+            // the lens is flat along one axis of its mesh, not the same one for every scope; the coat faces along its own z axis
+            int thin = b.size.x < b.size.y ? (b.size.x < b.size.z ? 0 : 2) : (b.size.y < b.size.z ? 1 : 2);
+            Vector3 facing = thin == 0 ? Vector3.right : thin == 1 ? Vector3.up : Vector3.forward;
+            Quaternion turn = Quaternion.LookRotation(facing, thin == 1 ? Vector3.forward : Vector3.up);
+            var across = new Vector2(Mathf.Abs(Vector3.Dot(turn * Vector3.right, b.size)), Mathf.Abs(Vector3.Dot(turn * Vector3.up, b.size)));
+            if (b.size[thin] > 0.35f * Mathf.Min(across.x, across.y))
+            {
+                Debug.LogWarning($"[LR2] Lens Coat: the lens {quad.name} is not flat ({b.size.x:G3} x {b.size.y:G3} x {b.size.z:G3}), no coating");
+                return;
+            }
+            if (s_coat == null)
+            {
+                var shader = Shader.Find("LR2/SightGlass");
+                if (shader == null) return;
+                s_coat = new Material(shader) { name = "Lens Coat (made)", hideFlags = HideFlags.HideAndDontSave };
+                s_coat.SetColor("_Tint", Color.white);
+                s_coat.SetColor("_Sheen", new Color(0f, 0f, 0f, 0f));
+                s_coat.SetFloat("_EdgeDark", 0.35f);
+                s_coat.SetFloat("_Round", 2f);
+                s_coat.SetFloat("_Coat", 1f);
+                s_coat.SetFloat("_Film", 1f);
+            }
+            if (!s_discs.TryGetValue(quad, out var disc) || disc == null) s_discs[quad] = disc = Disc(across * radius);
+            var go = new GameObject(CoatName) { layer = glass.layer };
+            go.transform.SetParent(glass.transform, false);
+            go.transform.localPosition = b.center;
+            go.transform.localRotation = turn;
+            go.transform.position -= away.forward * 0.0005f;     // before the lens: closed, it leaves a dot in the middle
+            go.AddComponent<MeshFilter>().sharedMesh = disc;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = s_coat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.renderingLayerMask = like.renderingLayerMask;
+            r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+        }
+
+        /// <summary>A round pane as LR2/SightGlass wants it: uv across the opening, uv2.x 1 in the middle and 0 at the rim.</summary>
+        private static Mesh Disc(Vector2 half)
+        {
+            const int n = 48;
+            var v = new Vector3[n + 1]; var normal = new Vector3[n + 1]; var uv = new Vector2[n + 1]; var uv2 = new Vector2[n + 1]; var tri = new int[n * 3];
+            for (int k = 0; k <= n; k++)
+            {
+                float a = k * Mathf.PI * 2f / n;
+                Vector2 p = k == n ? Vector2.zero : new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                v[k] = new Vector3(p.x * half.x, p.y * half.y, 0f);
+                normal[k] = Vector3.forward;
+                uv[k] = p * 0.5f + new Vector2(0.5f, 0.5f);
+                uv2[k] = new Vector2(k == n ? 1f : 0f, 0f);
+                if (k < n) { tri[k * 3] = n; tri[k * 3 + 1] = (k + 1) % n; tri[k * 3 + 2] = k; }
+            }
+            var m = new Mesh { name = "Lens Coat (made)", hideFlags = HideFlags.HideAndDontSave };
+            m.vertices = v; m.normals = normal; m.uv = uv; m.uv2 = uv2; m.triangles = tri;
+            m.RecalculateBounds();
+            return m;
         }
 
         private static Renderer Lens(Transform scope)
@@ -216,6 +297,13 @@ namespace LR2.Weapons
             _block.SetFloat(GlassUnderId, _glass != null ? 1f : 0f);
             _lens.SetPropertyBlock(_block);
             if (_glass != null && _glass.enabled != live < 0.995f) _glass.enabled = live < 0.995f;
+            if (_coat == null) return;
+            _coat.enabled = live < 0.995f;
+            _coatBlock ??= new MaterialPropertyBlock();
+            _coatBlock.SetFloat(FilmId, 1f - live);
+            _coatBlock.SetFloat(CoatId, 1f - live);
+            _coatBlock.SetFloat(EdgeId, 0.35f * (1f - live));
+            _coat.SetPropertyBlock(_coatBlock);
         }
     }
 }
