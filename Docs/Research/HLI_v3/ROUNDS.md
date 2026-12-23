@@ -2,6 +2,17 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round13 (2026-12-23 16:18)
+
+Is g1 really better than the bot in the game, b0h? First set: eight benches each, in turns, on one build.
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| b0h | shipped profile, everything by rule | 8 | **83.32** | 1.3 | 81.77, 83.59, 85.24, 81.9, 82.12, 83.22, 84.61, 84.08 | 81.07 | 95.7 | 0.813 |  |
+| g1 | pieces of the player's own play, with his reload habit and repaired keys | 8 | **87.72** | 1.26 | 89.27, 88.52, 85.16, 88.47, 86.83, 87.96, 87.87, 87.67 | 84.03 | 96.5 | 0.748 | 0.0003 |
+
+Yes, for this set. On HLI v3.3, the ruler that decides, g1 reads 89.2 (85.2 to 91.7, detector AUC 0.721) and b0h 82.0 (79.4 to 84.2, AUC 0.834); every bench of g1 is above every bench of b0h (permutation test p = 0.0001). The rule asks for a second set of eight each that says the same before a profile comes into the game. That set runs on the new build, into which the code of g1 was merged.
+
 ## round12 (2026-12-23 15:38)
 
 Do repairs of the recorded keys (at walls, at respawn, between two recorded pieces) help the version with the player's own play?
