@@ -224,6 +224,7 @@ namespace LR2.World
         /// <summary>The group of cells leaves the wall as one piece that drops, tips and breaks where it lands.</summary>
         private void Fall(List<int> cells)
         {
+            if (Bricked) { FallInBricks(cells); return; }
             int i0 = _nu, i1 = -1, j0 = _nv, j1 = -1;
             foreach (int k in cells)
             {
@@ -271,6 +272,7 @@ namespace LR2.World
             var fall = go.AddComponent<LR2FallingWall>();
             fall.Setup(RubbleMat, _surface, area, _thick, Mathf.Max(u1 - u0, v1 - v0));
             fall.Dust = DustKind;
+            fall.By = _cause;
 
             // what the wall gave no longer hides anyone, and its marks go with it
             float reach = Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f;
@@ -299,6 +301,7 @@ namespace LR2.World
         /// <summary>A WALL_COLLAPSE row: the rectangle on the wall in metres (u along its length, v up from its foot).</summary>
         private void LogCollapse(Vector3 centre, float area, float u0, float v0, float u1, float v1)
         {
+            if (Bricked) _rowFall = FallOf(u0, v0, u1, v1);
             if (!GameEvents.WorldLogWanted) return;
             GameEvents.RaiseWorldLog(new WorldLogEvent
             {
@@ -376,18 +379,32 @@ namespace LR2.World
 
         /// <summary>What the wall was made of, for the dust it loses.</summary>
         internal LR2WallDust.Kind Dust;
+        /// <summary>Who brought it down (null: rounds, or not known).</summary>
+        internal Combatant By;
         private float _nextTrail;
         private Renderer _drawn;
 
         private void Update()
         {
             if (!_broken && Time.time - _born > 2.5f * _breakAfter) { Break(); return; }
+            if (!_broken && LR2BrickFall.DebrisHurts) Crush();
             if (_broken || Time.time < _nextTrail) return;
             _nextTrail = Time.time + 0.07f;
             if (_drawn == null) _drawn = GetComponentInChildren<Renderer>();
             var body = GetComponent<Rigidbody>();
             if (_drawn != null && body != null && body.linearVelocity.sqrMagnitude > 0.6f) LR2WallDust.Trail(Dust, _drawn.bounds, body.linearVelocity);
         }
+
+        /// <summary>A soldier under it is hit by all of it.</summary>
+        private void Crush()
+        {
+            var body = GetComponent<Rigidbody>();
+            if (body == null || body.linearVelocity.sqrMagnitude < 9f) return;
+            _parts ??= GetComponentsInChildren<Renderer>();
+            foreach (var part in _parts) if (part != null) LR2BrickFall.Crush(part.bounds, body.linearVelocity, _area * _thick * (_surface == SurfaceType.Wood || _surface == SurfaceType.Plastic ? 550f : 1800f), By);
+        }
+
+        private Renderer[] _parts;
 
         private static void Track(GameObject go)
         {

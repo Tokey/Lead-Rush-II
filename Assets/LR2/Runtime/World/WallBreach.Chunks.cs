@@ -286,8 +286,8 @@ namespace LR2.World
             float cu = 0f, cv = 0f;
             foreach (int q in cells) { cu += (q % _nu + 0.5f) * _cu; cv += (q / _nu + 0.5f) * _cv; }
             Vector3 centre = PlaneToWorld(cu / cells.Count, cv / cells.Count, 0f);
-            var piece = NewPiece();
-            bool solidPiece = AddFragment(piece, cells);
+            var piece = Bricked ? null : NewPiece();
+            bool solidPiece = piece != null && AddFragment(piece, cells);
             foreach (int q in cells) SetEmpty(q % _nu, q / _nu);
             // the wall's collider takes the new shape before the piece gets its body, or the piece starts inside the wall and is thrown out
             RebuildDirty();
@@ -295,7 +295,7 @@ namespace LR2.World
             if (solidPiece)
                 Launch(piece, through * Random.Range(0.9f, 1.6f) + Vector3.down * 0.3f + WorldAxisL * Random.Range(-0.3f, 0.3f),
                        Vector3.Cross(Vector3.up, through) * Random.Range(1.5f, 4f) + Random.insideUnitSphere * 1.5f, 0.35f);
-            else Destroy(piece.go);
+            else if (piece != null) Destroy(piece.go);
             Return(cells);
             if (!LR2WallDust.Enabled) ImpactSystem.SpawnBulletImpact(centre + through * (_thick * 0.5f), through, push, _surface, true, null, false);
             LR2BreakSounds.ChunkOff(centre, _surface);
@@ -363,11 +363,13 @@ namespace LR2.World
             foreach (var l in _fragCells.Values) Return(l);
             _fragCells.Clear();
             int total = 0, fi0 = _nu, fi1 = -1, fj0 = _nv, fj1 = -1;
+            var all = Bricked ? Borrow() : null;
             for (int j = j0; j <= j1; j++)
                 for (int i = i0; i <= i1; i++)
                 {
                     int k = j * _nu + i;
                     if (!_solid[k] || !_take.Contains(_chunk[k])) continue;
+                    if (all != null) { all.Add(k); total++; continue; }
                     int key = Key(_chunk[k], f, oa, ob);
                     if (!_fragCells.TryGetValue(key, out var list)) { list = Borrow(); _fragCells[key] = list; }
                     list.Add(k);
@@ -377,6 +379,12 @@ namespace LR2.World
                     if (j < fj0) fj0 = j;
                     if (j > fj1) fj1 = j;
                 }
+            if (all != null)
+            {
+                if (total > 0) FallInBricks(all);
+                Return(all);
+                return total > 0;
+            }
             if (total == 0) return false;
 
             _pendingGroups.Clear();
@@ -571,6 +579,7 @@ namespace LR2.World
             var fall = piece.go.AddComponent<LR2FallingWall>();
             fall.Setup(RubbleMat, _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
             fall.Dust = DustKind;
+            fall.By = _cause;
             fall.InChunks(breakAfter);
         }
 

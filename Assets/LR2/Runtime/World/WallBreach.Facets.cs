@@ -21,8 +21,9 @@ namespace LR2.World
     /// </summary>
     public sealed partial class CellWall
     {
-        /// <summary>Rises when the same cells would give another shape or another set of cells leaves (written to the match log's Meta).</summary>
-        public const int ShapeVersion = 3;
+        /// <summary>Rises when the same cells would give another shape or another set of cells leaves (written to the match log's Meta).
+        /// 4: brick walls lose bricks that nothing carries, and whole ones under fire.</summary>
+        public static int ShapeVersion => BricksOn ? 4 : 3;
 
         private static int s_jagged = -1;
         /// <summary>Broken edges along the material's facets, with an inner core and a set-back skin.</summary>
@@ -330,6 +331,8 @@ namespace LR2.World
             FacetAt((i + 0.5f) * _cu, (j + 0.5f) * _cv, out float fu, out float fv);
             if ((new Vector2(fu, fv) - limitC).magnitude > limitR) return;
             EmptyFacet(id, i, j);
+            // bricks: every second time the other half comes out with it
+            if (Bricked && H(id, _wallSeed, 81) < 0.5f && (new Vector2(fu, fv) - limitC).magnitude + 0.12f <= limitR) EmptyFacet(((id - 1) ^ 1) + 1, i, j);
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]

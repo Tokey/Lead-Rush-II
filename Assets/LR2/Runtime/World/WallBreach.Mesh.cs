@@ -61,6 +61,7 @@ namespace LR2.World
             if ((Kind == WallKind.Brick || Kind == WallKind.Render) && lib.wallMortar != null) _mortarMat = WeatherSystem.WetVersionOf(lib.wallMortar, b);
             _drawMats = WithCore(_orig.sharedMaterials[0]);
             if (PieceUv) foreach (var m in _drawMats) PieceVersionOf(m);      // made now, not in the frame the first piece falls
+            InitBricks();
         }
 
         private Material[] WithCore(Material wall) => _mortarMat != null

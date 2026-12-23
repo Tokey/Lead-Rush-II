@@ -133,6 +133,16 @@ namespace LR2.FX
             Played++;
         }
 
+        /// <summary>12-22: a loose brick or clump lands: the material's own impact, quiet for one brick, lower and louder for a clump.</summary>
+        public static void BrickDown(Vector3 at, SurfaceType surface, float mass, float speed)
+        {
+            if (!Enabled) return;
+            var fx = SurfaceLibrary.Instance != null ? SurfaceLibrary.Instance.Get(surface) : null;
+            if (fx == null || fx.impactSound == null || !fx.impactSound.IsValid) return;
+            float big = Mathf.Clamp01((mass - 2f) / 20f);
+            LR2Audio.PlayAt(fx.impactSound, at, Mathf.Lerp(0.22f, 0.6f, big) * Mathf.Clamp(speed / 4f, 0.5f, 1.3f), 0f, false, Mathf.Lerp(0.95f, 0.62f, big) * (0.93f + 0.14f * ((Played * 7919 + Time.frameCount * 31) % 101) / 100f));
+        }
+
         private static AudioClip MakeCrumble(int seed)
         {
             const float length = 2.8f;

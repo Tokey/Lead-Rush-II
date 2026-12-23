@@ -650,6 +650,8 @@ namespace LR2.World
                 .Put("WallBreach.ShotHolesOn", shotHoles)
                 .Put("CellWall.CollapseOn", collapse)
                 .Put("CellWall.ChunksOn", collapse && !Flag("-lr2NoWallChunks"))
+                .Put("CellWall.BricksOn", CellWall.BricksOn)
+                .Put("LR2BrickFall.DebrisHurts", LR2BrickFall.DebrisHurts)
                 // these are decided inside methods; the same conditions as there
                 .Put("LR2Firearm.Riser", !Flag("-lr2NoRiser") && (!automated || Flag("-lr2Riser")))
                 .Put("LR2Firearm.ForceSuppressor", Flag("-lr2Suppressor"))

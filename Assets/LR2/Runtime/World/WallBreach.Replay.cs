@@ -38,13 +38,14 @@ namespace LR2.World
             _wholeSolid = (bool[])_solid.Clone();
             _wholeCrown = (int[])_crown?.Clone();
             _wholeEmptied = _emptied;
-            if (pieces && Building) EnsureChunks();
+            if (pieces && Building && !Bricked) EnsureChunks();
         }
 
         /// <summary>The wall as it stood after the first <paramref name="rows"/> of these rows: no dust, no sound, nothing falls.</summary>
-        internal void ReplayShow(List<int[]> gone, int rows)
+        internal void ReplayShow(List<int[]> gone, int rows, float t)
         {
             ReplayReady(false);
+            if (Bricked) { ShowBricks(gone, rows, t); return; }
             while (_replayFall.Count > 0) foreach (var cells in _replayFall.Dequeue()) Return(cells);
             var want = (bool[])_wholeSolid.Clone();
             int empty = _wholeEmptied;
@@ -76,6 +77,7 @@ namespace LR2.World
         internal void ReplayBreak(int[] cells, Vector3 way, bool blast, Vector4 fall, Vector3 hole)
         {
             if (cells == null) return;
+            if (Bricked) { BreakBricks(cells, blast); return; }
             if (way.sqrMagnitude > 1e-6f) SetThrough(way);
             bool falls = _chunk != null && fall.z > fall.x;
             _groupShare.Clear();

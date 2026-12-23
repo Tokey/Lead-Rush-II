@@ -338,6 +338,29 @@ namespace LR2.World
             return cells.ToArray();
         }
 
+        /// <summary>For a wall of bricks: what each of its rows of cells came with (the hole of a blast or the fall logged since the row
+        /// before it, and which way the blow went). Worked out once, so a jump and the running clip break it the same way.</summary>
+        private List<CellWall.BrickRow> BrickRows(Wall w)
+        {
+            var rows = new List<CellWall.BrickRow>(w.cells.Count);
+            Vector3 hole = Vector3.zero, through = w.wall.ThroughWorld;
+            Vector4 fall = Vector4.zero;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var r = _rows[i];
+                if (r.thing != w) continue;
+                if (r.kind == Kind.Hole && TelemetryMatchReplayer.ExtraField(r.extra, "src") == "blast") hole = CellWall.HoleOf(w.wall.ReplayPlane(r.pos), r.size);
+                else if (r.kind == Kind.Collapse) fall = CellWall.FallOf(Number(r.extra, "u0"), Number(r.extra, "v0"), Number(r.extra, "u1"), Number(r.extra, "v1"));
+                if (r.kind != Kind.Cells || r.cells == null) continue;
+                Vector3 way = BlastNear(i, r.pos, 4.5f, out Vector3 from) ? r.pos - from : _rep.ShotWay(r.t, r.pos);
+                float side = Vector3.Dot(way, through);
+                rows.Add(new CellWall.BrickRow { t = r.t, hole = hole, fall = fall, side = Mathf.Abs(side) < 1e-4f ? 0 : side > 0f ? 1 : -1 });
+                hole = Vector3.zero;
+                fall = Vector4.zero;
+            }
+            return rows;
+        }
+
         /// <summary>The bent bars that the fall of this row left in the edge.</summary>
         private void Stubs(int index)
         {
@@ -399,6 +422,7 @@ namespace LR2.World
                 bool inClip = false;
                 foreach (float t in w.at) inClip |= t > _from;
                 w.wall.ReplayReady(inClip);
+                if (w.wall.Bricked) w.wall.ReplayBricks(BrickRows(w));
             }
             foreach (var d in _dumpsters) d.spare = Copy(d.live);
             if (_walls.Count > 0)
@@ -572,7 +596,7 @@ namespace LR2.World
                 w.fallAt = w.holeAt = float.MinValue;
                 w.stubs = 0;
                 w.wall.ReplayClearStubs();
-                w.wall.ReplayShow(w.cells, rows);
+                w.wall.ReplayShow(w.cells, rows, t);
             }
             for (int i = 0; i < _rows.Count && _rows[i].t <= t; i++)
                 if (_rows[i].kind == Kind.Collapse) Stubs(i);

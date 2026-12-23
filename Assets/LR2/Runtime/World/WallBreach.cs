@@ -64,6 +64,7 @@ namespace LR2.World
             {
                 LR2BreakSounds.WarmCrumble();
                 CellWall.WarmRebar();
+                if (CellWall.BricksOn) LR2BrickFall.Warm();
                 _ = LR2WallDust.Enabled;     // makes its systems
             }
         }
@@ -437,7 +438,7 @@ namespace LR2.World
             _surface = SurfaceDetector.Detect(box);
             InitJagged();
 
-            _segCols = Mathf.Max(1, Mathf.RoundToInt(SegmentLength / _cu));
+            _segCols = Bricked ? _nu : Mathf.Max(1, Mathf.RoundToInt(SegmentLength / _cu));
             int nSeg = (_nu + _segCols - 1) / _segCols;
             _segs = new Segment[nSeg];
             for (int k = 0; k < nSeg; k++)
@@ -471,10 +472,12 @@ namespace LR2.World
             mr.enabled = false;
             box.enabled = false;
             InitCollapse();
+            if (Bricked) StartBricks();
         }
 
         private void OnDestroy()
         {
+            DropBricks();
             DestroyStubs();
             DropStanding();
             DropSkin();
@@ -509,7 +512,7 @@ namespace LR2.World
             if (_tryOut) return;      // only worked out ahead (WorkOutStanding)
             _emptied++;
             if (_dustOn) _dustCells.Add(j * _nu + i);
-            if (GameEvents.WorldLogWanted) NoteGone(j * _nu + i);
+            if (GameEvents.WorldLogWanted || Bricked) NoteGone(j * _nu + i);
             if (_chunkSolid != null) _chunkSolid[_chunk[j * _nu + i]]--;
             if (_crown != null && _crown[i] == j) _crown[i] = -1;
             int k = i / _segCols;
@@ -598,10 +601,12 @@ namespace LR2.World
             }
             _gone.Clear();
             _nextCellsLog = Time.time + 0.08f;
+            if (Bricked) BrickRowOut();
         }
 
         private void LogHole(Vector3 at, float radius, string source)
         {
+            if (Bricked && source == "src=blast") NoteHole(at, radius);
             if (!GameEvents.WorldLogWanted) return;
             GameEvents.RaiseWorldLog(new WorldLogEvent { type = "WALL_HOLE", actor = _cause, position = at, size = radius, item = LogPath, extra = source });
         }
@@ -781,7 +786,7 @@ namespace LR2.World
                 }
         }
 
-        private static float Hash01(int i, int j, int seed)
+        internal static float Hash01(int i, int j, int seed)
         {
             unchecked
             {
@@ -1048,6 +1053,7 @@ namespace LR2.World
             from = LR2.Core.LR2HitchLog.Begin;
             if (Building) CollapseLate();
             LR2.Core.LR2HitchLog.Took("wall support", from);
+            if (Bricked) { BricksLate(); return; }
             // cells that had to wait for the 0.08 s spacing and have no rebuild coming
             if (!_anyDirty && _gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
             if (!_anyDirty || Time.time < _nextRebuild) { SkinLater(); return; }
@@ -1066,6 +1072,7 @@ namespace LR2.World
 
         private void RebuildDirty()
         {
+            if (Bricked) return;       // drawn when its row is out (BricksLate)
             if (_jagged) SkinStepNow();
             _anyDirty = false;
             for (int k = 0; k < _segs.Length; k++)

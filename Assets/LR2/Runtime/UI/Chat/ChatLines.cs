@@ -335,8 +335,8 @@ namespace LR2.UI.Chat
                 stop following me
                 leave me alone {lol}
                 go bother someone else
-                r Many: {d} times
-                r Many: {d} times {bro}
+                r Many: thats {d} times
+                r Many: {d} times already {bro}
                 r: obsessed
                 r: are you hunting me
                 r: rent free
@@ -571,7 +571,7 @@ namespace LR2.UI.Chat
                 r: again {lol}
                 r: {d} now
                 r: thats {d}
-                r: {d} times {bro}
+                r: thats {d} times {bro}
                 r: {d}-0 [maybe |]stop
                 r: {nick} again
                 r: hi again

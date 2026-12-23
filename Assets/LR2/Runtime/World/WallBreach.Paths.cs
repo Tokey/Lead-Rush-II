@@ -54,7 +54,7 @@ namespace LR2.World
                 _pathsDue = Building;
             }
             // a fall can end during a killcam: its way is looked for afterwards
-            if (!_pathsDue || Time.time < _pathsAt || _anyDirty || HasPendingFall || KillcamDirector.IsPlaying) return;
+            if (!_pathsDue || Time.time < _pathsAt || _anyDirty || BricksBusy || HasPendingFall || KillcamDirector.IsPlaying) return;
             _pathsDue = false;
             if (!PathsOn) return;
             long from = LR2HitchLog.Begin;
