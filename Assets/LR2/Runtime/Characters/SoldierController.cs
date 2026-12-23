@@ -1739,13 +1739,18 @@ namespace LR2.Characters
 
             if (CameraController != null) CameraController.enabled = false;
             SetHeadHidden(false);
+            if (_ragdoll != null) _ragdoll.BackToDrawn();
             if (IsLocalPlayer)
                 BeginDeathCam();
             if (FPSAnimator != null) FPSAnimator.enabled = false;
+            long from = LR2.Core.LR2HitchLog.Begin;
             if (_ragdoll != null) _ragdoll.Activate(info);
             else if (Animator != null) Animator.enabled = false;
+            LR2.Core.LR2HitchLog.Took("ragdoll start", from);
 
+            from = LR2.Core.LR2HitchLog.Begin;
             DropWeapon(info);
+            LR2.Core.LR2HitchLog.Took("gun dropped", from);
             Died?.Invoke(this, info);
         }
 
@@ -1763,19 +1768,7 @@ namespace LR2.Characters
             if (ahead < 0.28f) dropPos += fwd * (0.28f - ahead);
             float height = dropPos.y - transform.position.y;
             dropPos.y = transform.position.y + Mathf.Clamp(height, 0.25f, 1.45f);
-            _droppedWeapon = Instantiate(item.gameObject, dropPos, item.transform.rotation);
-            foreach (var b in _droppedWeapon.GetComponentsInChildren<MonoBehaviour>(true)) Destroy(b);
-            foreach (var a in _droppedWeapon.GetComponentsInChildren<Animator>(true)) Destroy(a);
-            foreach (var l in _droppedWeapon.GetComponentsInChildren<Light>(true)) Destroy(l);
-            foreach (var p in _droppedWeapon.GetComponentsInChildren<ParticleSystem>(true)) Destroy(p.gameObject);
-            // the MK18 carries four scope cameras (Camera is not a MonoBehaviour, so the strip above kept them): a dropped
-            // copy must not render anything
-            foreach (var cam in _droppedWeapon.GetComponentsInChildren<Camera>(true)) { cam.enabled = false; cam.targetTexture = null; }
-            // the laser beam and dot are plain renderers (the WeaponLaser script itself is stripped above), so a dead soldier's
-            // dropped gun kept a frozen beam (user 11-18: "turn off enemies laser once they die")
-            foreach (var lr in _droppedWeapon.GetComponentsInChildren<LineRenderer>(true)) Destroy(lr);
-            foreach (var t in _droppedWeapon.GetComponentsInChildren<Transform>(true))
-                if (t != null && (t.name == "LaserDot" || t.name == "LaserBeam" || t.name == "Barrel Heat Glow")) Destroy(t.gameObject);
+            _droppedWeapon = s_wholeGunDrop ? WholeGunCopy(item.gameObject, dropPos) : GunShell(item.transform, dropPos);
             SetLayerRecursive(_droppedWeapon.transform, LR2Layers.Debris);
             var bounds = new Bounds(_droppedWeapon.transform.position, Vector3.zero);
             foreach (var r in _droppedWeapon.GetComponentsInChildren<Renderer>())
@@ -1794,6 +1787,69 @@ namespace LR2.Characters
             rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 3.5f;
             Destroy(_droppedWeapon, droppedWeaponLifetime);
             item.gameObject.SetActive(false);
+        }
+
+        // -lr2WholeGunDrop: the way until 12-22, kept to compare the cost
+        private static readonly bool s_wholeGunDrop = LR2.Core.LR2RunFlags.HasFlag("-lr2WholeGunDrop");
+
+        /// <summary>
+        /// B290: only what is seen of the gun, one plain object per shown part. A copy of the whole gun woke every script, animator
+        /// and scope camera on it just to remove them again, in the very frame in which the ragdoll starts.
+        /// </summary>
+        private static GameObject GunShell(Transform gun, Vector3 at)
+        {
+            var shell = new GameObject(gun.name + " (dropped)");
+            shell.transform.SetPositionAndRotation(at, gun.rotation);
+            shell.transform.localScale = gun.lossyScale;
+            Matrix4x4 toGun = gun.worldToLocalMatrix;
+            foreach (var r in gun.GetComponentsInChildren<Renderer>(false))
+            {
+                // the laser of a dead soldier goes out with them (user 11-18), and no glow or smoke lies on the floor
+                if (!r.enabled || r.name == "LaserDot" || r.name == "LaserBeam" || r.name == "Barrel Heat Glow") continue;
+                Mesh mesh;
+                Vector3 scale = r.transform.lossyScale;
+                if (r is SkinnedMeshRenderer skin)
+                {
+                    if (skin.sharedMesh == null) continue;
+                    mesh = new Mesh { name = skin.sharedMesh.name + " (dropped)" };
+                    skin.BakeMesh(mesh, true);
+                }
+                else if (r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null) mesh = filter.sharedMesh;
+                else continue;
+                var part = new GameObject(r.name);
+                var t = part.transform;
+                t.SetParent(shell.transform, false);
+                t.localPosition = toGun.MultiplyPoint3x4(r.transform.position);
+                t.localRotation = Quaternion.Inverse(gun.rotation) * r.transform.rotation;
+                Vector3 of = gun.lossyScale;
+                t.localScale = new Vector3(scale.x / of.x, scale.y / of.y, scale.z / of.z);
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var shown = part.AddComponent<MeshRenderer>();
+                shown.sharedMaterials = r.sharedMaterials;
+                shown.shadowCastingMode = r.shadowCastingMode;
+                shown.receiveShadows = r.receiveShadows;
+                shown.renderingLayerMask = r.renderingLayerMask;
+                if (r is SkinnedMeshRenderer) part.AddComponent<LR2OwnMesh>().mesh = mesh;
+            }
+            return shell;
+        }
+
+        private GameObject WholeGunCopy(GameObject gun, Vector3 at)
+        {
+            _droppedWeapon = Instantiate(gun, at, gun.transform.rotation);
+            foreach (var b in _droppedWeapon.GetComponentsInChildren<MonoBehaviour>(true)) Destroy(b);
+            foreach (var a in _droppedWeapon.GetComponentsInChildren<Animator>(true)) Destroy(a);
+            foreach (var l in _droppedWeapon.GetComponentsInChildren<Light>(true)) Destroy(l);
+            foreach (var p in _droppedWeapon.GetComponentsInChildren<ParticleSystem>(true)) Destroy(p.gameObject);
+            // the MK18 carries four scope cameras (Camera is not a MonoBehaviour, so the strip above kept them): a dropped
+            // copy must not render anything
+            foreach (var cam in _droppedWeapon.GetComponentsInChildren<Camera>(true)) { cam.enabled = false; cam.targetTexture = null; }
+            // the laser beam and dot are plain renderers (the WeaponLaser script itself is stripped above), so a dead soldier's
+            // dropped gun kept a frozen beam (user 11-18: "turn off enemies laser once they die")
+            foreach (var lr in _droppedWeapon.GetComponentsInChildren<LineRenderer>(true)) Destroy(lr);
+            foreach (var t in _droppedWeapon.GetComponentsInChildren<Transform>(true))
+                if (t != null && (t.name == "LaserDot" || t.name == "LaserBeam" || t.name == "Barrel Heat Glow")) Destroy(t.gameObject);
+            return _droppedWeapon;
         }
 
         private static void SetLayerRecursive(Transform t, int layer)
@@ -1966,6 +2022,7 @@ namespace LR2.Characters
         public void Respawn(Vector3 position, float yaw)
         {
             LR2.Core.LR2HitchLog.Mark("respawn");
+            long all = LR2.Core.LR2HitchLog.Begin;
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
             bool wasDead = IsDead;
             // B136h: Restore bone rest transforms + rebind Animator BEFORE rebuilding Kinemation playables so
@@ -1982,7 +2039,9 @@ namespace LR2.Characters
             if (Animator != null)
             {
                 Animator.enabled = true;
+                long from = LR2.Core.LR2HitchLog.Begin;
                 if (wasDead) Animator.Rebind();
+                LR2.Core.LR2HitchLog.Took("animator bound", from);
             }
             if (CameraController != null) CameraController.enabled = true;
 
@@ -2004,7 +2063,9 @@ namespace LR2.Characters
                 if (wasDead)
                 {
                     LR2.Core.LR2HitchLog.Mark("animation graph rebuilt");
+                    long from = LR2.Core.LR2HitchLog.Begin;
                     FPSAnimator.RebuildPlayables();
+                    LR2.Core.LR2HitchLog.Took("graph built", from);
                     // Force synchronous unlink so EquipImmediate(0) rebuilds every procedural layer (Turn/Collision/Sway/ADS)
                     // with fresh TransformStreamHandles after Animator.Rebind() instead of early-returning on the same profile.
                     if (ActiveFirearm != null) ActiveFirearm.UnlinkForRespawn();
@@ -2015,14 +2076,19 @@ namespace LR2.Characters
             RefillAmmo();
             foreach (var item in _items) // a new life starts with cold barrels (the gun in the hands at death kept its glow)
                 if (item is LR2Firearm gun) gun.ClearBarrelHeat();
+            long equip = LR2.Core.LR2HitchLog.Begin;
             EquipImmediate(0);
+            LR2.Core.LR2HitchLog.Took("first gun", equip);
             ForceResetAimState();
             ResetAnimationState();
             RefreshKinemationForNewLife();
             if (Combatant != null) Combatant.SpawnTime = Time.time;
             ConfigureRole();
+            long told = LR2.Core.LR2HitchLog.Begin;
             Respawned?.Invoke(this);
             GameEvents.RaiseSpawned(Combatant);
+            LR2.Core.LR2HitchLog.Took("respawn told", told);
+            LR2.Core.LR2HitchLog.Took("respawn in all", all);
         }
     }
 }

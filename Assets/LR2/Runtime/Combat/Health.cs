@@ -290,7 +290,8 @@ namespace LR2.Combat
             info.victim = Owner;
             if (Owner != null) Owner.LastDeathTime = Time.time;
 
-            Died?.Invoke(info);
+            if (LR2.Core.LR2HitchLog.On) LR2.Core.LR2HitchLog.Raise(Died, info);
+            else Died?.Invoke(info);
             GameEvents.RaiseKilled(new KillEvent
             {
                 killer = info.attacker,

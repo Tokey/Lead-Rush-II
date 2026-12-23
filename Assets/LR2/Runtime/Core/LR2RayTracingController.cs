@@ -281,7 +281,18 @@ namespace LR2.Core
             // ray-traced shadows of a directional light go through the screen-space shadow path
             if (hd.useRayTracedShadows != rayTraced) hd.useRayTracedShadows = rayTraced;
             if (hd.useScreenSpaceShadows != rayTraced) hd.useScreenSpaceShadows = rayTraced;
+            // B220: the volumes of all maps switched contact shadows on, but no light asked for them, so none was ever drawn. They close
+            // the gap between a thing and its shadow map shadow; a ray traced shadow has no such gap.
+            bool contact = ContactShadowsOn && !rayTraced && !s_contactOff;
+            if (hd.useContactShadow.useOverride && hd.useContactShadow.@override == contact) return;
+            hd.useContactShadow.useOverride = true;
+            hd.useContactShadow.@override = contact;
         }
+
+        private static bool ContactShadowsOn => !LR2RunFlags.HasFlag("-lr2NoContactShadows") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ContactShadows") || LR2RunFlags.HasFlag("-lr2CompareAB"));
+        private static bool s_contactOff;
+        /// <summary>For the comparison runs: takes the sun's contact shadows away and gives them back.</summary>
+        internal static void TestContactShadows(bool off) { s_contactOff = off; ApplyAll(); }
 
         private static Cubemap LoadCube(LR2SkyCatalog.Hdri h) => LoadCube(h, out _);
 

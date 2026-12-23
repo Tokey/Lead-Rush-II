@@ -73,7 +73,7 @@ def tick_rows(version: int) -> list:
             row = base(header, match_time=when(frame), participant_id=aid, display_name="P" if human else "Bot",
                        is_human=int(human), archetype="Human" if human else "HumanFitted", team="Alpha" if human else "Bravo",
                        alive=int(alive), weapon="MK18", optic="Iron", hp=100 if alive else 0, ammo_mag=30,
-                       nearest_enemy_dist=10 if alive else -1, near_cover_dist=2 if alive else -1, bot_goal="",
+                       nearest_enemy_dist=10 if alive else -1, near_cover_dist=2 if alive else -1, crosshair_ray_dist=20 if alive else -1, bot_goal="",
                        bot_order="", bot_planned_action="", llm_mode="")
             if version >= 7:
                 row.update(frame=frame, real_time_s=when(frame), crosshair_zone="", scope_fov_deg="",

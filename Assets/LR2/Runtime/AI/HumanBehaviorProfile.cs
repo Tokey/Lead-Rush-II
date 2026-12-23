@@ -346,6 +346,15 @@ namespace LR2.AI
         // v3i29: step-pan share while sprinting; step pans pull sprint view offsets to 0-15 deg (51 % of time vs 32 % asked; view spread 10 vs 28 deg). -1 = use scanPanStepProb (old).
         public float scanSprintPanStepProb = -1f;
         public float scanPanStepMedianDeg = 36f, scanPanStepSigma = 0.8f, scanPanStepPriorWeight = 1f;
+        // 12-22: the player's next turn goes on to the side of the last one in 0.56 of the cases (8 matches of today, 0.52 before), the
+        // bots' in 0.37 to 0.41: they look left, right, left. Added to the score of every candidate on the side of the last pan; 0 = old
+        public float scanSameSideBonus = 0f;
+        // 12-22: habits that drift per match, per life and every moodSec seconds (FitMood); 0 = always the same, as before. moodPitchDeg is an SD in
+        // degrees, the others are SDs of the natural logarithm of a factor on: look pauses, look speed, aim error, trigger times, stops and keys
+        public float moodSec = 0f, moodLook = 0.35f, moodLookSpeed = 0.15f, moodPitchDeg = 3.5f, moodAim = 0.5f, moodFire = 0.35f, moodKeys = 0.35f;
+
+        /// <summary>A copy of its own (the lists stay shared, nobody writes into them).</summary>
+        public HumanBehaviorProfile Copy() => (HumanBehaviorProfile)MemberwiseClone();
         // v3i42: sprint-only step-pan size (median deg, lognormal sigma). Median <= 0 = old (shared with walking). Same Gauss() call count.
         public float scanSprintPanStepMedianDeg = 0f, scanSprintPanStepSigma = 0.6f;
         // v3i24: walking with an enemy out of view but recently seen (85 % of the player's walking time is within 3 s of a
@@ -358,6 +367,10 @@ namespace LR2.AI
         // last known spot. 0 = old behaviour.
         public float engageHeardLookSkipFrac = 0f;
         public float engageHeardLookOwnSeenSec = 1.5f;
+        // 12-22: 1 = a shot that is only heard, or told by a teammate, does not count as seeing the enemy. Since the guns start with a bare
+        // muzzle they are heard at 70 m instead of 24.5 m, and every shot anywhere held the bot in the fight goal: 70 % of its time against 58 %
+        // before, walking at 3 m/s (sprint share 0.15, the player 0.27). With 1 it runs to the sound and fights whom it sees or who hits it. 0 = old.
+        public float heardIsNotSeen = 0f;
         // v3i25: walking in the 1-3 s after an enemy was in view the player pans 49 times a minute (62 later, 69 in the first
         // second); the bot's look-around pans at one rate (76 and 74). Multiplies the walking gap between pans while an enemy
         // was seen < 3 s ago or a noise heard < 2 s ago. 1 = old.
@@ -619,7 +632,15 @@ namespace LR2.AI
             fittedPlaystyle = false,
             jumpRatePerMin = 0.8f,
             slideRatePerMin = 0.25f,
-            grenadeRatePerMin = 0f,
+            // 12-22 (user: "bots did not use grenade ... fix that"): 0 since 12-10. About half of the fitted player's rate; the moments (after a
+            // burst, just after the enemy left view, seldom at a sprint or while firing) are the measured ones, as no study gives them.
+            grenadeRatePerMin = 3.0f,
+            grenadeFollowupProb = 0.25f,
+            grenadeFiringScale = 0.33f,
+            grenadeAfterShotScale = 3.5f,
+            grenadeLostFreshScale = 2.6f,
+            grenadeLostScale = 2.0f,
+            grenadeSprintScale = 0.15f,
             headshotProb = 0.14f,
             tierScale = new[] { 0.72f, 0.86f, 0.96f, 1.04f, 1.32f }
         };

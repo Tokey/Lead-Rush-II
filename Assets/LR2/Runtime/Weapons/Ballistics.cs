@@ -188,7 +188,9 @@ namespace LR2.Weapons
 
                 // ---------------------------------------------------------------- world
                 var surface = SurfaceDetector.Detect(col);
+                long lookFrom = LR2.Core.LR2HitchLog.Begin;
                 if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, LR2.World.DestructibleProp.LookOf(col, surface), false, null, true, col.transform);
+                LR2.Core.LR2HitchLog.Took("bullet impact look", lookFrom);
                 // B324: shots into one place of a wall open a hole after a while
                 LR2.World.WallBreach.OnBulletHit(col, hit.point, hit.normal, direction, surface);
                 var body = col.attachedRigidbody;
@@ -219,7 +221,8 @@ namespace LR2.Weapons
             }
 
             NetAfterTrace?.Invoke(shooter, result);
-            ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed);
+            // a round that flies the same with and without a suppressor (the pistol's) also passes with the same sound (12-22)
+            ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed && BulletPath.SlowedBySuppressor(def));
             if (shooter != null && shooter.IsLocalPlayer) { LastPlayerEnd = result.endPoint; LastPlayerShotFrame = Time.frameCount; }
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay
             if (spawnTracer && !LR2.World.KillcamDirector.IsPlaying)

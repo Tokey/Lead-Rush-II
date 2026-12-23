@@ -98,9 +98,19 @@ namespace LR2.World
         /// <summary>One side of the span a lintel of this material carries over a hole before it breaks.</summary>
         private float SpanLimit => _surface == SurfaceType.Wood ? 0.8f : _surface == SurfaceType.Metal ? 1.2f : 0.9f;
 
+        // The time limits of this work hold for a frame, not for each wall: two walls hit by one blast take turns.
+        private static int s_workFrame = -1;
+
         private void CollapseLate()
         {
-            if (HasPendingFall) { _cause = _fallBy; DrainPendingFall(FallFrameBudgetMs); return; }
+            // the flags last: this runs for every building wall in every frame
+            if (HasPendingFall || _chunk == null && (_map != null || _earlyHits.Count > 0 || _supportDue) && ChunksOn)
+            {
+                if (s_workFrame == Time.frameCount) return;
+                s_workFrame = Time.frameCount;
+            }
+            if (HasPendingFall) { _cause = _fallBy; DrainPendingFall(); return; }
+            if (MapChunks()) return;
             if (!_supportDue || Time.time < _nextSupport || !CollapseOn) return;
             _supportDue = false;
             _nextSupport = Time.time + 0.15f;
@@ -114,6 +124,7 @@ namespace LR2.World
         private readonly Stack<int> _stack = new Stack<int>();
 
         /// <summary>Finds the hanging groups of cells that nothing holds and lets them fall.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void CheckSupport()
         {
             if (_footHeld == null) return;
@@ -183,7 +194,7 @@ namespace LR2.World
                 // the fall changed the wall under the other groups found in this pass: they are found again in the next one
                 break;
             }
-            if (fell > 0)
+            if (fell > 0 && !_fallWaiting)
             {
                 float rebuilt = Time.realtimeSinceStartup;
                 int dirty = 0;
@@ -296,6 +307,9 @@ namespace LR2.World
             });
         }
 
+        /// <summary>Radius of the hole of a blast right at the wall, and how far a blast still opens one, m (until 12-22 0.75 and 2.5; user: "make the grenade damage walls a bit more").</summary>
+        internal const float BlastHole = 1.05f, BlastReach = 3.4f;
+
         /// <summary>A grenade or a burning drum went off near this building wall: a hole where the blast meets it.</summary>
         internal void OnBlast(Vector3 at, float power, Combatant by = null)
         {
@@ -305,7 +319,7 @@ namespace LR2.World
             p.y = Mathf.Clamp(p.y, 0f, _height);
             Vector3 onWall = PlaneToWorld(p.x, p.y, 0f);
             float d = Mathf.Max(0f, Vector3.Distance(at, onWall) - _thick * 0.5f);   // past the end or above the top counts as far
-            float r = Mathf.Lerp(0.75f, 0.2f, Mathf.Clamp01(d / 2.5f)) * power * (_surface == SurfaceType.Wood ? 1.3f : _surface == SurfaceType.Metal ? 0.8f : 1f) * Mathf.Clamp(0.3f / _thick, 0.6f, 1.3f);
+            float r = Mathf.Lerp(BlastHole, 0.25f, Mathf.Clamp01(d / BlastReach)) * power * (_surface == SurfaceType.Wood ? 1.3f : _surface == SurfaceType.Metal ? 0.8f : 1f) * Mathf.Clamp(0.3f / _thick, 0.6f, 1.3f);
             if (r < 0.12f) return;
             var hole = new Hole { c = p, r = r, seed = WallBreach.StableHash(name) ^ (_holes.Count * 7919 + 31) };
             _holes.Add(hole);

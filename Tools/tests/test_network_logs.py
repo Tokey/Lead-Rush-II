@@ -439,9 +439,29 @@ class Join(T.TempCase):
         self.assertEqual(code, 0, said)
         self.assertIn("4 reported, 4 traced by the server, 3 on somebody for the client, 2 for the server", said)
         self.assertIn("a report travelled median 45.0, 5 to 95 % 45.0 to 45.0 ms", said)
-        self.assertRegex(said, r"others  median 0\.\d, 5 to 95 % 0\.\d to 0\.\d cm")          # the clocks and the view times put everybody where the server had them
+        self.assertRegex(said, r"others  median 0\.\d, 5 to 95 % 0\.\d to 0\.\d cm.*best fit at view_time_s \+0 ms")      # the clocks and the view times put everybody where the server had them
         table = pd.read_csv(out)
         self.assertEqual((len(table), table["found_in"].unique().tolist(), table["server_agrees"].tolist()), (4, ["both"], [1, 1, 0, 1]))
+
+    def test_a_picture_that_is_older_than_it_says(self):
+        host, client = self.pair()
+
+        def late(r):
+            if r["participant_id"] != str(CLIENT):
+                r.update({c: str(v) for c, v in place(int(r["participant_id"]), float(r["real_time_s"]) + OFFSET - BEHIND - 0.024).items()})
+        client.edit("Ticks", late)
+        code, said = self.join(host, client)
+        self.assertEqual(code, 0, said)
+        self.assertIn("best fit at view_time_s -24 ms", said)
+
+    def test_a_client_that_never_fired(self):
+        host, client = self.pair()
+        header = client.file("NetShots").read_text(encoding="utf-8").splitlines()[0]
+        client.file("NetShots").write_bytes((header + "\r\n").encode())
+        host.edit("NetShots", lambda r: r.update(shooter_id=str(BOT), shooter=NAMES[BOT], shot_seq="") if r["shooter_id"] == str(CLIENT) else None)
+        code, said = self.join(host, client)
+        self.assertEqual(code, 0, said)
+        self.assertIn("0 reported, 0 traced by the server", said)
 
     def test_a_report_that_was_lost(self):
         host, client = self.pair()

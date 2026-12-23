@@ -46,6 +46,8 @@ namespace LR2.World
         public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoGroundHaze") && LR2WeaponFxSettings.Enabled && !Application.isMobilePlatform
             && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2GroundHaze"));
+        /// <summary>For a comparison of what the haze costs (LR2CompareRun).</summary>
+        internal static bool Hidden;
         private static bool? s_enabled;
 
         private readonly List<Patch> _patches = new List<Patch>(MaxPatches);
@@ -74,7 +76,7 @@ namespace LR2.World
             IdLine = Shader.PropertyToID("_HazeLine"), IdPush = Shader.PropertyToID("_HazePush"), IdGive = Shader.PropertyToID("_HazeGive");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Instance = null; }
+        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; }
 
         /// <summary>Called when a match starts, next to the other small effects of a map.</summary>
         public static void Ensure()
@@ -429,7 +431,7 @@ namespace LR2.World
             }
             float far = Mathf.Max(0f, Mathf.Sqrt(near2) - p.radius);
             float fade = Mathf.Clamp01((FadeTo - far) / (FadeTo - FadeFrom)) * _gain;
-            bool on = fade > 0.01f;
+            bool on = fade > 0.01f && !Hidden;
             if (p.view.enabled != on) p.view.enabled = on;
             if (!on) return;
             p.sunNow = Mathf.MoveTowards(p.sunNow, p.sun, dt * 0.5f);

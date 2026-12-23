@@ -824,6 +824,7 @@ namespace LR2.World
                                 if (TryPoint(ev.extra, "end=", out Vector3 end)) endPt = end;
                             }
                             gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
+                            LR2.Audio.LR2ScorePlayer.NoteReplayShot(actor.combatant, suppressed);
                         }
                         break;
 

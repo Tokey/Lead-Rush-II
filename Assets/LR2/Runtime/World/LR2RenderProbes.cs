@@ -208,6 +208,8 @@ namespace LR2.World
                     now[i] = 0;
                     if (!rec[i].Valid || rec[i].Count == 0) continue;
                     var s = rec[i].GetSample(rec[i].Count - 1);
+                    // some markers of this Unity version give broken values, far longer than the frame they were in
+                    if (s.Value < 0 || s.Value / 1e6 > Time.unscaledDeltaTime * 2000.0 + 50.0) continue;
                     now[i] = s.Value / 1e6;
                     sum[i] += now[i]; hits[i] += s.Count;
                 }

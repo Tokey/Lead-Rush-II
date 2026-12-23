@@ -296,7 +296,7 @@ A session is named after the local time at which the server opened and four rand
 | `NetFrames_<tag>.csv` | up to 125 rows per second for each player on another PC | as `host` | one row for each sample of `Ticks` |
 | `Ticks`, `Events`, `Summary` | all soldiers | all soldiers, 120 samples per second | all soldiers |
 | `Flicks`, `Recoil` | its player and the bots of the server | the bots of the server | its player |
-| `Input`, `Keys`, `Mouse` | yes | no | yes |
+| `Input`, `Keys`, `Mouse` | when a person plays | no | when a person plays |
 | `Pose` | yes | no | yes, as this PC drew them |
 | `Study_<tag>.csv` | in a two-PC Turing test | in a two-PC Turing test | no |
 
@@ -308,7 +308,7 @@ A session is named after the local time at which the server opened and four rand
 
 `server_time_s` is the clock of the match: the seconds since play began on the server. On the server it equals `real_time_s`. A client estimates it from the travel time of the packets, and `server_time_s = real_time_s + offsetSeconds` holds with the offset in `net.clock` of its `NetMeta`. The object also holds the lowest and the highest estimate of the match and their number (four per second). `match_time` and `real_time_s` begin at 0 on every PC when play begins there.
 
-A client shows the other soldiers in the past, at `view_time_s`, because their positions travel to it and wait for the interpolation. The row of `Ticks` in which it shows somebody else therefore belongs to the place that this soldier had on the server at the `view_time_s` of the same `frame` in `NetFrames`. Its own soldier is ahead of the server, because the client moves it at once.
+A client shows the other soldiers in the past, at `view_time_s`, because their positions travel to it and wait for the interpolation. The row of `Ticks` in which it shows somebody else therefore belongs to the place that this soldier had on the server at the `view_time_s` of the same `frame` in `NetFrames`. Two things blur this a little. The server stamps a frame at its start and writes the row of `Ticks` at its end, a few milliseconds later. After a guess (`view_extrapolated` is 1), the wrong part of the place fades within about 0.1 s (network setting `convergenceMs`). Its own soldier is ahead of the server, because the client moves it at once.
 
 A bullet has the same `shooter_id` and `shot_seq` in the `NetShots` of the client and in that of the server.
 
@@ -327,7 +327,7 @@ The first four columns are those of every table. A row is one bullet, and a shot
 |---|---|---|
 | `match_time`, `frame` | when the bullet was traced; empty in the rows of refused reports | when it was fired |
 | `server_time_s` | the same on the clock of the server | the same, as the client estimates it |
-| `shooter_id`, `shooter`, `kind` | number, name, and `Human`, `ClientBot` or `ServerBot` | its own |
+| `shooter_id`, `shooter`, `kind` | number, name, and `Human`, `ClientBot` or `ServerBot`. This is the place in the lobby: a person's place stays `Human` when the AI plays it, see `playedBy` in `net.players` | its own |
 | `shot_seq` | number of the report; empty for the soldiers of the server, for refused reports and without weapon prediction | number of the report |
 | `lag_ms` | the lag that the techniques count with for this player | the same |
 | `incoming_delay_ms` | delay that the server adds to the commands of this player | empty |
@@ -378,9 +378,9 @@ The refused reports of a player come at the end of the match, or when the player
 | `lobby` | map, mode, limits, `blind` and `turing` |
 | `study` | in a two-PC Turing test: round, number of rounds, `ownRole`, and `truth` (`person` or `bot`) on the server only |
 | `settings`, `settingsChanged` | the profile, the hash and every network setting (delay, compensation techniques, tick rates) at the start of the match, and each change with its time |
-| `players` | one entry for each number (a player who came back has two): number, name, `kind`, `playedBy`, kind and level of a bot (5 is the adaptive level, for which `difficulty` in the tables says 2), team, weapon, sight, when the player came and left, ping, and `condition`: the added delay, jitter, loss and the other values of the link in both directions, as they were when play began or when the player came |
+| `players` | one entry for each number (a player who came back has two): number, name, `kind` (the place in the lobby), `playedBy` (`person` or `ai`; the AI also plays the place of the proctor in a bot round of the Turing test, and that of a person with `-lr2NetBot`), kind and level of a bot (5 is the adaptive level, for which `difficulty` in the tables says 2), team, weapon, sight, when the player came and left, ping, and `condition`: the added delay, jitter, loss and the other values of the link in both directions, as they were when play began or when the player came |
 | `conditionsChanged` | each later change of such a condition with its time |
-| `totals` | server: `bulletsTraced`, `bulletsRewound`, `strikesRewound`, `reportsRefused` by kind; client: `corrections`, `snaps`, `predictedHits`, `deniedHits`, `stickyAimFrames`; both: `bulletsBent` |
+| `totals` | server: `bulletsTraced`, `bulletsRewound`, `strikesRewound`, `reportsRefused` by kind; client: `corrections`, `snaps`, `predictedHits` (bullets that hit somebody on this PC), `deniedHits` (those of them that the server did not confirm within about a second), `stickyAimFrames`; both: `bulletsBent` |
 
 ### Blind matches and the two-PC Turing test
 
@@ -403,7 +403,7 @@ py -3 Tools/validate_telemetry_schema.py "Data/Logs/Multiplayer/<session>"
 py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<folder of the same session from the other PC>" --out shots.csv
 ```
 
-For each client it prints how many of its bullets the server traced, how many reports came when the player was dead on the server, how long a report travelled, and how far the soldiers it showed were from their place on the server at that time. `shots.csv` gets one row per bullet with both halves of it. The exit code is 1 when the half of the server is missing or when two halves contradict each other.
+For each client it prints how many of its bullets the server traced, how many reports came when the player was dead on the server, how long a report travelled, and how far the soldiers it showed were from their place on the server at that time. The best fit says by how many milliseconds the picture of running soldiers was older (below 0) or newer than `view_time_s`; the server goes back to this time when it tests a shot, so the value belongs near 0. `shots.csv` gets one row per bullet with both halves of it. The exit code is 1 when the half of the server is missing or when two halves contradict each other.
 
 Before 2026-12-22, a network match left no match log. The server wrote `NetLogs/shots_<time>.csv` and `NetLogs/study_<time>.csv` into the folder of the game in the user profile (`%USERPROFILE%\AppData\LocalLow\DefaultCompany\Lead Rush II`). These files stay there, and no tool reads them.
 

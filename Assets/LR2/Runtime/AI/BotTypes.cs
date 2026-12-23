@@ -113,6 +113,7 @@ namespace LR2.AI
         public bool targetVisible;
         public Vector3 targetLastKnown;
         public float targetLastSeenTime = -999f;
+        public float targetLastInfoTime = -999f;   // seen, felt, heard or told; differs from the line above only with the profile's heardIsNotSeen
         public float targetDistance;
         public int knownEnemies;
 
@@ -129,6 +130,8 @@ namespace LR2.AI
         public BotDifficulty difficulty;
 
         public float TimeSinceSeen => time - targetLastSeenTime;
+        /// <summary>Since the last sign of the target of any kind. A heard shot says where to run, not that a fight is on.</summary>
+        public float TimeSinceInfo => time - targetLastInfoTime;
 
         [Serializable]
         private struct Snapshot

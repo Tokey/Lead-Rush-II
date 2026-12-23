@@ -986,7 +986,7 @@ namespace LR2.Net
                 string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
                 string name = FreeCallsign();
                 var info = new System.Diagnostics.ProcessStartInfo(exe,
-                    "-lr2NetJoin 127.0.0.1:" + Port + " -lr2NetBot -lr2NetName \"" + name + "\" -lr2Mute -screen-fullscreen 0 -screen-width 640 -screen-height 360")
+                    "-lr2NetJoin 127.0.0.1:" + Port + " -lr2NetBot -lr2BareMuzzle -lr2NetName \"" + name + "\" -lr2Mute -screen-fullscreen 0 -screen-width 640 -screen-height 360")
                 {
                     UseShellExecute = false
                 };

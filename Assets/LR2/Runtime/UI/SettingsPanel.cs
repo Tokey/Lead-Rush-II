@@ -94,6 +94,7 @@ namespace LR2.UI
         public Toggle grenadeIndicator;
         public Toggle laserSight;
         public Toggle lensStreak;   // B278
+        public Toggle deepLook;     // B337
         [Header("LLM Integration (B151)")]
         public Button llmModePrev, llmModeNext;
         public TMP_Text llmModeValue;
@@ -211,6 +212,7 @@ namespace LR2.UI
             if (showFps != null) showFps.isOn = LR2Settings.ShowFps;
             if (laserSight != null) laserSight.isOn = LR2Settings.LaserEnabled;
             if (lensStreak != null) lensStreak.isOn = LR2Settings.LensStreak;
+            if (deepLook != null) deepLook.isOn = LR2Settings.DeepLook;
             if (neuralRendering != null)
             {
                 neuralRendering.interactable = LR2NeuralRendering.Available;
@@ -333,6 +335,7 @@ namespace LR2.UI
             Hook(vsync, v => { LR2Settings.VSync = v; LR2Settings.Apply(); });
             Hook(showFps, v => LR2Settings.ShowFps = v);
             Hook(laserSight, v => LR2Settings.LaserEnabled = v);
+            Hook(deepLook, v => LR2Settings.DeepLook = v);
             Hook(lensStreak, v => { LR2Settings.LensStreak = v; LR2.FX.LR2LensStreak.Apply(v); });
             Hook(neuralRendering, v => { LR2NeuralRendering.Enabled = v; Load(); });
             Hook(rayTracing, v => { LR2Settings.RayTracing = v && GraphicsPresetContract.SupportsRayTracing; LR2Settings.Apply(); });

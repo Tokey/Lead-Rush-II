@@ -589,6 +589,13 @@ namespace LR2.UI
             return field != null && field.isFocused;
         }
 
+        /// <summary>The first screen of the menu shows: there is nothing to go back to.</summary>
+        internal bool AtRoot => mainPanel != null && mainPanel.alpha > 0.5f
+            && (settingsPanel == null || settingsPanel.alpha <= 0.5f)
+            && (modeRulesPanel == null || modeRulesPanel.alpha <= 0.5f)
+            && (deployPanel == null || deployPanel.alpha <= 0.5f)
+            && (_lobby == null || _lobby.Group.alpha <= 0.5f);
+
         private void Update()
         {
             if (_isLoading)
@@ -636,11 +643,7 @@ namespace LR2.UI
                 return;
             }
 
-            bool onRootMenu = mainPanel != null && mainPanel.alpha > 0.5f
-                && (settingsPanel == null || settingsPanel.alpha <= 0.5f)
-                && (modeRulesPanel == null || modeRulesPanel.alpha <= 0.5f)
-                && (deployPanel == null || deployPanel.alpha <= 0.5f)
-                && (_lobby == null || _lobby.Group.alpha <= 0.5f);
+            bool onRootMenu = AtRoot;
 
             // Arrow keys also move the UI selection; they cycle the map only when no other control has focus.
             bool mapKeysFree = !hasSelection || (mapPrevButton != null && selected == mapPrevButton.gameObject)

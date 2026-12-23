@@ -35,6 +35,8 @@ namespace LR2.World
 
         private const int MaxFragments = 48, MaxPieces = 12;
         private const float FallFrameBudgetMs = 4f;
+        /// <summary>For the pieces of a fall that are made while it still hangs in the wall.</summary>
+        private const float PrepareFrameBudgetMs = 2.5f;
         private ushort[] _chunk;
         private int[] _chunkSolid;
         private ushort[] _chunkHits;
@@ -48,8 +50,16 @@ namespace LR2.World
         private readonly Dictionary<int, List<List<int>>> _pendingGroups = new Dictionary<int, List<List<int>>>();
         private readonly Queue<PendingPiece> _pendingFall = new Queue<PendingPiece>();
         private int _pendingFi0, _pendingFi1, _pendingFj0, _pendingFj1;
-        private float _pendingV0, _pendingV1;
-        private Vector3 _pendingSide;
+        private float _pendingV0, _pendingV1, _pendingArea;
+        private Vector3 _pendingSide, _pendingCentre;
+        // B290: the pieces are made out of sight, a few ms in a frame, and let go together when the last one is ready
+        private bool _fallWaiting;
+        private FallingPiece _making;
+        private List<List<int>> _makingParts;
+        private int _makingAt, _fallFrames;
+        private double _fallMs;
+        private readonly List<FallingPiece> _ready = new List<FallingPiece>();
+        private readonly List<int> _fallLeaves = new List<int>();
         private bool _pendingStubs;
         private readonly List<(GameObject bar, int cell)> _stubs = new List<(GameObject, int)>();
         private static readonly Stack<List<int>> s_lists = new Stack<List<int>>();
@@ -66,7 +76,7 @@ namespace LR2.World
             public int cells, fragments;
         }
 
-        private bool HasPendingFall => _pendingFall.Count > 0 || _pendingStubs;
+        private bool HasPendingFall => _fallWaiting || _pendingStubs;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetChunks() { ChunksKnocked = 0; s_lists.Clear(); }
@@ -77,6 +87,40 @@ namespace LR2.World
         private void EnsureChunks()
         {
             if (_chunk != null) return;
+            StartChunks();
+            while (_mapRow < _nv) MapRow(_mapRow++);
+            FinishChunks();
+        }
+
+        // The map of a big wall takes 10 to 15 ms (B290). It is made over a few frames from the wall's first hole on; rounds that land
+        // before it is there count when it is.
+        private const float MapFrameBudgetMs = 2.5f;
+        private ushort[] _map;
+        private float[] _siteX, _siteY;
+        private int _mapRow;
+        private readonly List<(Vector2 p, Vector3 dir)> _earlyHits = new List<(Vector2, Vector3)>();
+
+        /// <summary>True while the chunk map is being made: nothing breaks off or falls until it is there.</summary>
+        private bool MapChunks()
+        {
+            if (_chunk != null || _map == null && _earlyHits.Count == 0 && !_supportDue) return false;
+            if (!ChunksOn) return false;
+            if (_map == null) StartChunks();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (_mapRow < _nv && clock.Elapsed.TotalMilliseconds < MapFrameBudgetMs) MapRow(_mapRow++);
+            if (_mapRow < _nv) return true;
+            FinishChunks();
+            _dustOn = LR2WallDust.Enabled;
+            for (int n = 0; n < _earlyHits.Count; n++) if (ChunkHit(_earlyHits[n].p, _earlyHits[n].dir)) _supportDue = true;
+            _dustOn = false;
+            _earlyHits.Clear();
+            return false;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        private void StartChunks()
+        {
+            if (_map != null) return;
             bool wood = _surface == SurfaceType.Wood || _surface == SurfaceType.Plastic, metal = _surface == SurfaceType.Metal;
             float wantX = wood ? 0.22f : metal ? 0.70f : 0.42f, wantY = wood ? 1.10f : metal ? 0.90f : 0.32f;
             // B352: boards that lie across the wall break off along their grain
@@ -89,57 +133,68 @@ namespace LR2.World
             Vector3 at = transform.position;
             _chunkSeed = WallBreach.StableHash(name) ^ (Mathf.RoundToInt(at.x * 10f) * 73856093) ^ (Mathf.RoundToInt(at.z * 10f) * 19349663);
             float jx = lying ? 0.38f : wood ? 0.10f : 0.30f, jy = lying ? 0.10f : wood ? 0.38f : 0.28f;
-            float invSx = 1f / _sx, invSy = 1f / _sy;
-            var siteX = new float[_gx * _gy];
-            var siteY = new float[_gx * _gy];
+            _siteX = new float[_gx * _gy];
+            _siteY = new float[_gx * _gy];
             for (int b = 0; b < _gy; b++)
                 for (int a = 0; a < _gx; a++)
                 {
                     // every second course half a block along, as bricks and blocks are laid
                     float bond = (b & 1) == 1 ? 0.5f : 0f;
                     int idx = b * _gx + a;
-                    siteX[idx] = a + bond + 0.5f + (Hash01(a, b, _chunkSeed) - 0.5f) * 2f * jx;
-                    siteY[idx] = b + 0.5f + (Hash01(a, b, _chunkSeed + 17) - 0.5f) * 2f * jy;
+                    _siteX[idx] = a + bond + 0.5f + (Hash01(a, b, _chunkSeed) - 0.5f) * 2f * jx;
+                    _siteY[idx] = b + 0.5f + (Hash01(a, b, _chunkSeed + 17) - 0.5f) * 2f * jy;
                 }
-            int n = _nu * _nv;
-            _chunk = new ushort[n];
-            _chunkSolid = new int[_gx * _gy];
+            _map = new ushort[_nu * _nv];
+            _mapRow = 0;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        private void FinishChunks()
+        {
+            var solid = new int[_gx * _gy];
+            for (int k = 0; k < _map.Length; k++) if (_solid[k]) solid[_map[k]]++;
             _chunkHits = new ushort[_gx * _gy];
-            float seedF = (_chunkSeed & 1023) * 0.37f;
-            float warp = wood ? 0.02f : 0.07f;
-            for (int j = 0; j < _nv; j++)
+            _chunkSolid = solid;
+            _chunk = _map;
+            _map = null;
+            _siteX = _siteY = null;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        private void MapRow(int j)
+        {
+            bool wood = _surface == SurfaceType.Wood || _surface == SurfaceType.Plastic;
+            float invSx = 1f / _sx, invSy = 1f / _sy, seedF = (_chunkSeed & 1023) * 0.37f, warp = wood ? 0.02f : 0.07f;
+            if (_jagged) _facet ??= new int[_nu * _nv];
+            float y = (j + 0.5f) * _cv;
+            int rowOff = j * _nu;
+            for (int i = 0; i < _nu; i++)
             {
-                float y = (j + 0.5f) * _cv;
-                int rowOff = j * _nu;
-                for (int i = 0; i < _nu; i++)
+                int k = rowOff + i;
+                if (!_solid[k]) continue;
+                float x = (i + 0.5f) * _cu, yc = y;
+                // B352: a facet belongs to one chunk as a whole, so chunks part along bricks, plates and splinters
+                if (_jagged) _facet[k] = FacetAt(x, y, out x, out yc);
+                // the border wanders (noise of about 25 cm) and frays (a third of a cell)
+                float qx = (x + (Mathf.PerlinNoise(x * 4f + seedF, yc * 4f + 3.1f) - 0.5f) * 2f * warp + (_jagged ? 0f : (Hash01(i, j, _chunkSeed) - 0.5f) * 0.35f * _cu)) * invSx;
+                float qy = (yc + (Mathf.PerlinNoise(x * 4f + 9.7f, yc * 4f + seedF) - 0.5f) * 2f * warp) * invSy;
+                int b0 = Mathf.Clamp(Mathf.FloorToInt(qy), 0, _gy - 1);
+                int best = 0;
+                float bestD = float.MaxValue;
+                for (int b = Mathf.Max(0, b0 - 1); b <= Mathf.Min(_gy - 1, b0 + 1); b++)
                 {
-                    int k = rowOff + i;
-                    if (!_solid[k]) continue;
-                    float x = (i + 0.5f) * _cu, yc = y;
-                    // B352: a facet belongs to one chunk as a whole, so chunks part along bricks, plates and splinters
-                    if (_jagged) FacetAt(x, y, out x, out yc);
-                    // the border wanders (noise of about 25 cm) and frays (a third of a cell)
-                    float qx = (x + (Mathf.PerlinNoise(x * 4f + seedF, yc * 4f + 3.1f) - 0.5f) * 2f * warp + (_jagged ? 0f : (Hash01(i, j, _chunkSeed) - 0.5f) * 0.35f * _cu)) * invSx;
-                    float qy = (yc + (Mathf.PerlinNoise(x * 4f + 9.7f, yc * 4f + seedF) - 0.5f) * 2f * warp) * invSy;
-                    int b0 = Mathf.Clamp(Mathf.FloorToInt(qy), 0, _gy - 1);
-                    int best = 0;
-                    float bestD = float.MaxValue;
-                    for (int b = Mathf.Max(0, b0 - 1); b <= Mathf.Min(_gy - 1, b0 + 1); b++)
+                    int a0 = Mathf.FloorToInt(qx - ((b & 1) == 1 ? 0.5f : 0f));
+                    int bOff = b * _gx;
+                    for (int a = a0 - 1; a <= a0 + 1; a++)
                     {
-                        int a0 = Mathf.FloorToInt(qx - ((b & 1) == 1 ? 0.5f : 0f));
-                        int bOff = b * _gx;
-                        for (int a = a0 - 1; a <= a0 + 1; a++)
-                        {
-                            if (a < 0 || a >= _gx) continue;
-                            int idx = bOff + a;
-                            float dx = qx - siteX[idx], dy = qy - siteY[idx];
-                            float d = dx * dx + dy * dy;
-                            if (d < bestD) { bestD = d; best = idx; }
-                        }
+                        if (a < 0 || a >= _gx) continue;
+                        int idx = bOff + a;
+                        float dx = qx - _siteX[idx], dy = qy - _siteY[idx];
+                        float d = dx * dx + dy * dy;
+                        if (d < bestD) { bestD = d; best = idx; }
                     }
-                    _chunk[k] = (ushort)best;
-                    _chunkSolid[best]++;
                 }
+                _map[k] = (ushort)best;
             }
         }
 
@@ -174,7 +229,11 @@ namespace LR2.World
         /// </summary>
         private bool ChunkHit(Vector2 p, Vector3 dir)
         {
-            EnsureChunks();
+            if (_chunk == null)
+            {
+                if (_earlyHits.Count < 64) _earlyHits.Add((p, dir));
+                return false;
+            }
             int i = Mathf.Clamp(Mathf.FloorToInt(p.x / _cu), 0, _nu - 1), j = Mathf.Clamp(Mathf.FloorToInt(p.y / _cv), 0, _nv - 1);
             if (_jagged && !SolidNear(p, out i, out j)) return false;
             int k = j * _nu + i;
@@ -188,6 +247,7 @@ namespace LR2.World
                 else return false;
             }
             int c = _chunk[k];
+            if (_fallWaiting && _take.Contains(c)) return false;     // on its way down already
             int need = ChunkHitsToBreak();
             if (_chunkHits[c] < ushort.MaxValue) _chunkHits[c]++;
             if (_chunkHits[c] < need) return false;
@@ -258,15 +318,13 @@ namespace LR2.World
 
         /// <summary>
         /// The hanging group comes down along the chunks: a chunk that is mostly in the group goes whole, a chunk that is mostly
-        /// held stays whole. False when no chunk qualifies (a thin sliver): the caller lets the cells fall as they are.
+        /// held stays whole. False when no chunk qualifies (a thin sliver): the caller lets the cells fall as they are. This only
+        /// works out what goes; the pieces are made in the next frames (<see cref="PrepareFall"/>) and then let go at once.
         /// </summary>
-        private static readonly System.Diagnostics.Stopwatch s_cost = new System.Diagnostics.Stopwatch();
-
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private bool FallInChunks(List<int> group)
         {
-            if (_pendingFall.Count > 0) DrainPendingFall(float.MaxValue);
-            float started = Time.realtimeSinceStartup;
-            s_cost.Restart();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             EnsureChunks();
             _groupShare.Clear();
             int gi0 = _nu, gi1 = -1, gj0 = _nv, gj1 = -1;
@@ -342,89 +400,103 @@ namespace LR2.World
             _pendingStubs = _surface != SurfaceType.Wood && _surface != SurfaceType.Plastic && _surface != SurfaceType.Metal && _thick >= 0.15f
                             && !(_jagged && (Kind == WallKind.Brick || Kind == WallKind.Render));      // brickwork has no steel in it
 
+            _pendingArea = area;
+            _pendingCentre = centre;
+            _fallWaiting = true;
+            _fallNo = Collapses;
+            _fallFrames = 0;
+            _fallMs = clock.Elapsed.TotalMilliseconds;
+            return true;
+        }
+
+        /// <summary>One frame's share of what hangs: pieces are made until the time is up, and in the frame after the last one they go.</summary>
+        private void DrainPendingFall()
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (!_fallWaiting)
+            {
+                Stubs(_pendingFi0, _pendingFi1, _pendingFj0, _pendingFj1, _pendingSide);
+                _pendingStubs = false;
+                _supportDue = true;
+                _nextSupport = Time.time + 0.12f;
+                Debug.Log(System.FormattableString.Invariant($"[LR2] B329 wall stubs batch: {clock.Elapsed.TotalMilliseconds:0.0} ms"));
+                return;
+            }
+            if (_making == null && _pendingFall.Count == 0)
+            {
+                if (!StandingReady()) { _fallFrames++; _fallMs += clock.Elapsed.TotalMilliseconds; return; }
+                LetGo(clock);
+                return;
+            }
+            PrepareFall(clock);
+            _fallFrames++;
+            _fallMs += clock.Elapsed.TotalMilliseconds;
+        }
+
+        private void PrepareFall(System.Diagnostics.Stopwatch clock)
+        {
+            do
+            {
+                if (_making == null)
+                {
+                    if (_pendingFall.Count == 0) return;
+                    _makingParts = _pendingFall.Dequeue().fragments;
+                    _makingAt = 0;
+                    _making = NewPiece();
+                    _making.go.SetActive(false);
+                }
+                var cells = _makingParts[_makingAt++];
+                AddFragment(_making, cells);
+                _fallLeaves.AddRange(cells);
+                Return(cells);
+                if (_makingAt < _makingParts.Count) continue;
+                if (_making.fragments > 0) _ready.Add(_making);
+                else Destroy(_making.go);
+                _making = null;
+            }
+            while (clock.Elapsed.TotalMilliseconds < PrepareFrameBudgetMs);
+        }
+
+        private void LetGo(System.Diagnostics.Stopwatch clock)
+        {
+            int fi0 = _pendingFi0, fi1 = _pendingFi1, fj0 = _pendingFj0, fj1 = _pendingFj1, fragments = 0;
+            float u0 = fi0 * _cu, u1 = (fi1 + 1) * _cu, v0 = _pendingV0, v1 = _pendingV1, area = _pendingArea;
+            Vector3 centre = _pendingCentre, side = _pendingSide;
+            _fallWaiting = false;
             bool newDust = LR2WallDust.Enabled;
             if (newDust) SeamPlaces(fi0, fi1, fj0, fj1);      // while the falling cells are still in the wall
-            double tGroup = s_cost.Elapsed.TotalMilliseconds;
-            int live = 0, fragments = 0;
-            SpawnPendingBatch(FallFrameBudgetMs, ref live, ref fragments);
-            double tSpawn = s_cost.Elapsed.TotalMilliseconds;
-
+            foreach (int k in _fallLeaves) SetEmpty(k % _nu, k / _nu);
             SwitchOffCover(centre, Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f);
             if (newDust) LR2WallDust.Seam(DustKind, side, _thick, area);
             for (int d = 0; d < 3 && !newDust; d++)
                 ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 3f), Mathf.Lerp(v0, v1, Hash01(d, Collapses, _chunkSeed)), 0f), side, Vector3.down, _surface, true, null, false);
             LR2BreakSounds.Crumble(centre, area, _surface);
-            double tEffects = s_cost.Elapsed.TotalMilliseconds;
-            double tRoughen = tEffects, tEdge = tEffects;
-            if (_pendingFall.Count == 0)
-            {
-                RoughenEdge(fi0, fi1, fj0, fj1);
-                tRoughen = s_cost.Elapsed.TotalMilliseconds;
-            }
+            LR2.Audio.LR2ScorePlayer.NoteCollapse(centre, area);
+            RoughenEdge(fi0, fi1, fj0, fj1);
             Collapses++;
             LogCollapse(centre, area, u0, v0, u1, v1);
-            int queued = _pendingFall.Count;
-            // B329 hitch: the time of each stage of the fall (the wall's own rebuild after it is logged by the caller)
-            LastCollapse = System.FormattableString.Invariant($"{name}: {total} cells in {live} pieces ({queued} queued) of {fragments} chunks, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, {(Time.realtimeSinceStartup - started) * 1000f:0.0} ms (group {tGroup:0.0}, spawn {tSpawn - tGroup:0.0}, dust and sound {tEffects - tSpawn:0.0}, roughen {tRoughen - tEffects:0.0}, stubs 0.0)");
+            double tCells = clock.Elapsed.TotalMilliseconds;
+            // the wall's colliders take the new shape before the pieces get their bodies, or the pieces start inside the wall
+            RebuildDirty();
+            DropStanding();
+            double tWall = clock.Elapsed.TotalMilliseconds;
+            foreach (var piece in _ready)
+            {
+                fragments += piece.fragments;
+                piece.go.SetActive(true);
+                float high = Mathf.InverseLerp(v0, v1, piece.vSum / piece.cells);
+                Vector3 vel = side * Mathf.Lerp(0.15f, 0.9f, high) * Random.Range(0.7f, 1.3f) + Vector3.down * Random.Range(0.3f, 0.8f) + WorldAxisL * Random.Range(-0.35f, 0.35f);
+                Vector3 spin = Vector3.Cross(Vector3.up, side) * Random.Range(0.3f, 1.5f) * Mathf.Lerp(0.6f, 1.3f, high) + Random.insideUnitSphere * 0.6f;
+                Launch(piece, vel, spin, 1f);
+            }
+            double tAll = clock.Elapsed.TotalMilliseconds;
+            // B329/B290 hitch: what each stage took, and over how many frames the pieces were made before
+            LastCollapse = System.FormattableString.Invariant($"{name}: {_fallLeaves.Count} cells in {_ready.Count} pieces of {fragments} chunks, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, {tAll:0.0} ms (cells, dust and sound {tCells:0.0}, wall {tWall - tCells:0.0} with {_aheadUsed} parts made before, pieces {tAll - tWall:0.0}), made before in {_fallMs:0.0} ms over {_fallFrames} frames");
             Debug.Log("[LR2] B329 wall piece falls: " + LastCollapse);
-            return true;
-        }
-
-        private void SpawnPendingBatch(float budgetMs, ref int live, ref int fragments)
-        {
-            var batchTimer = System.Diagnostics.Stopwatch.StartNew();
-            int spawned = 0;
-            bool capped = budgetMs < 1e6f;
-            while (_pendingFall.Count > 0 && (spawned == 0 || (batchTimer.Elapsed.TotalMilliseconds < budgetMs && (!capped || spawned < 3))))
-            {
-                var pending = _pendingFall.Dequeue();
-                var piece = NewPiece();
-                int pieceFrags = 0;
-                for (int fi = 0; fi < pending.fragments.Count; fi++)
-                {
-                    var cells = pending.fragments[fi];
-                    if (AddFragment(piece, cells)) pieceFrags++;
-                    foreach (int k in cells) SetEmpty(k % _nu, k / _nu);
-                    Return(cells);
-                }
-                if (pieceFrags > 0)
-                {
-                    float high = Mathf.InverseLerp(_pendingV0, _pendingV1, piece.vSum / piece.cells);
-                    Vector3 vel = _pendingSide * Mathf.Lerp(0.15f, 0.9f, high) * Random.Range(0.7f, 1.3f) + Vector3.down * Random.Range(0.3f, 0.8f) + WorldAxisL * Random.Range(-0.35f, 0.35f);
-                    Vector3 spin = Vector3.Cross(Vector3.up, _pendingSide) * Random.Range(0.3f, 1.5f) * Mathf.Lerp(0.6f, 1.3f, high) + Random.insideUnitSphere * 0.6f;
-                    Launch(piece, vel, spin, 1f);
-                    live++;
-                    fragments += pieceFrags;
-                    spawned++;
-                }
-                else Destroy(piece.go);
-            }
-        }
-
-        private void DrainPendingFall(float budgetMs)
-        {
-            if (_pendingFall.Count > 0)
-            {
-                int live = 0, fragments = 0;
-                var timer = System.Diagnostics.Stopwatch.StartNew();
-                SpawnPendingBatch(budgetMs, ref live, ref fragments);
-                if (_pendingFall.Count == 0)
-                {
-                    RoughenEdge(_pendingFi0, _pendingFi1, _pendingFj0, _pendingFj1);
-                    if (!_pendingStubs) { _supportDue = true; _nextSupport = Time.time + 0.12f; }
-                }
-                RebuildDirty();
-                Debug.Log(System.FormattableString.Invariant($"[LR2] B329 wall fall batch: {live} pieces ({fragments} chunks, {_pendingFall.Count} left), {timer.Elapsed.TotalMilliseconds:0.0} ms"));
-            }
-            else if (_pendingStubs)
-            {
-                var timer = System.Diagnostics.Stopwatch.StartNew();
-                Stubs(_pendingFi0, _pendingFi1, _pendingFj0, _pendingFj1, _pendingSide);
-                _pendingStubs = false;
-                _supportDue = true;
-                _nextSupport = Time.time + 0.12f;
-                Debug.Log(System.FormattableString.Invariant($"[LR2] B329 wall stubs batch: {timer.Elapsed.TotalMilliseconds:0.0} ms"));
-            }
+            _ready.Clear();
+            _fallLeaves.Clear();
+            // what the fall left without a hold (a tooth cut off, a bite under a column) is looked at next
+            if (!_pendingStubs) { _supportDue = true; _nextSupport = Time.time + 0.12f; }
         }
 
         /// <summary>The block of 2^shift by 2^shift chunks a chunk lies in (shift 0: the chunk itself).</summary>
@@ -543,7 +615,8 @@ namespace LR2.World
         private void Stubs(int i0, int i1, int j0, int j1, Vector3 side)
         {
             if (!RebarReady()) return;
-            var rnd = new System.Random(_chunkSeed ^ (Collapses * 7919));
+            // from the logged rectangle, so a replay puts the same bars in the same places
+            var rnd = new System.Random(_chunkSeed ^ (i0 * 73856093) ^ (i1 * 19349663) ^ (j0 * 83492791) ^ (j1 * 7919));
             int want = rnd.Next(2, 5), made = 0;
             for (int attempt = 0; attempt < 40 && made < want; attempt++)
             {
@@ -627,6 +700,11 @@ namespace LR2.World
                 var p = _pendingFall.Dequeue();
                 for (int i = 0; i < p.fragments.Count; i++) Return(p.fragments[i]);
             }
+            if (_making != null) { Destroy(_making.go); _making = null; }
+            foreach (var piece in _ready) Destroy(piece.go);
+            _ready.Clear();
+            _fallLeaves.Clear();
+            _fallWaiting = false;
             _pendingStubs = false;
             foreach (var (bar, _) in _stubs) if (bar != null) Destroy(bar);
             _stubs.Clear();

@@ -21,6 +21,7 @@ namespace LR2.FX
     /// <item><see cref="Trail"/> and <see cref="Landed"/>: what a falling piece loses on its way, and the low wide cloud that rolls
     /// out where it lands, the second and larger one of a collapse.</item>
     /// <item><see cref="Shaken"/>: a blast shakes thin dust off the faces around it.</item>
+    /// <item><see cref="Muzzle"/>: the gas of a shot blows dust off the ground or a wall close to the muzzle.</item>
     /// </list>
     /// The dust is dense for a moment and gone soon (most of it in one to three seconds), in the colour of the wall and lit like the
     /// other smoke. The bits are real lit stone of the wall's own core. One set of systems for the whole scene, sent by hand:
@@ -54,6 +55,8 @@ namespace LR2.FX
             s_failed = false;
             s_windSet = -9f;
             PuffsSent = BitsSent = 0;
+            System.Array.Clear(s_spots, 0, s_spots.Length);
+            s_muzzleOff = null;
         }
 
         /// <summary>Makes the systems (called while a map loads, so the first break does not pay for it).</summary>
@@ -211,6 +214,67 @@ namespace LR2.FX
                 }
                 for (int n = 0; n < 4; n++) Bit(Kind.Concrete, hit.point + hit.normal * 0.05f + Ball() * 0.4f, hit.normal * R(0.3f, 1.4f), Skewed(0.008f, 0.03f));
             }
+        }
+
+        // loose dust left under the muzzles: the first rounds take most of it, it settles again in a few seconds
+        private struct Spot { public Vector3 at; public float left, seen; }
+        private static readonly Spot[] s_spots = new Spot[12];
+        private static int s_nextSpot;
+        private static bool? s_muzzleOff;
+
+        /// <summary>
+        /// B290 (plan, 1.3): a shot fired close over the ground or along a wall blows dust off it. It runs out to the sides and stays
+        /// low, so it does not stand in the line of sight, and the same place gives less with every round.
+        /// Off with <c>-lr2NoMuzzleDust</c>.
+        /// </summary>
+        public static void Muzzle(Vector3 muzzle, Vector3 ahead, bool suppressed)
+        {
+            s_muzzleOff ??= LR2RunFlags.HasFlag("-lr2NoMuzzleDust");
+            if (s_muzzleOff.Value || !Enabled) return;
+            float near = Nearness(muzzle);
+            if (near < 0.75f) return;                                    // nobody sees it from 40 m
+            Vector3 right = Vector3.Cross(Vector3.up, ahead);
+            if (right.sqrMagnitude < 1e-4f) return;
+            right.Normalize();
+            Gust(muzzle, ahead, Vector3.down, 0.7f, suppressed);
+            Gust(muzzle, ahead, Next() < 0.5f ? right : -right, 0.4f, suppressed);
+        }
+
+        private static void Gust(Vector3 muzzle, Vector3 ahead, Vector3 to, float reach, bool suppressed)
+        {
+            // the gas goes ahead of the muzzle before it spreads
+            if (!Physics.Raycast(muzzle, (to + ahead * 0.35f).normalized, out var hit, reach, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return;
+            var surface = SurfaceDetector.Detect(hit.collider);
+            if (surface != SurfaceType.Concrete && surface != SurfaceType.Default && surface != SurfaceType.Dirt) return;
+            var weather = WeatherSystem.Instance;
+            if (weather != null && weather.Wetness > 0.25f && !LR2Audio.IsIndoors(hit.point + hit.normal * 0.3f)) return;     // wet dust stays down
+
+            int spot = -1;
+            for (int i = 0; i < s_spots.Length; i++)
+                if (s_spots[i].seen > 0f && (s_spots[i].at - hit.point).sqrMagnitude < 0.5f * 0.5f) { spot = i; break; }
+            if (spot < 0)
+            {
+                spot = s_nextSpot++ % s_spots.Length;
+                s_spots[spot] = new Spot { at = hit.point, left = 1f };
+            }
+            else s_spots[spot].left = Mathf.Min(1f, s_spots[spot].left + (Time.time - s_spots[spot].seen) * 0.22f);
+            s_spots[spot].seen = Mathf.Max(0.001f, Time.time);
+            float loose = s_spots[spot].left, power = (1f - 0.7f * hit.distance / reach) * (suppressed ? 0.55f : 1f);
+            s_spots[spot].left = loose * 0.80f;
+            if (loose * power < 0.08f) return;
+
+            Vector3 n = hit.normal, along = Vector3.ProjectOnPlane(ahead, n).normalized, aside = Vector3.Cross(n, along);
+            Color dust = surface == SurfaceType.Dirt ? new Color(0.55f, 0.47f, 0.37f, 0.8f) : HitDust(hit.transform, surface, hit.point + n * 0.2f, new Color(0.6f, 0.57f, 0.53f, 0.8f));
+            int puffs = loose > 0.6f ? 4 : 2;
+            for (int i = 0; i < puffs; i++)
+            {
+                float side = (i & 1) == 0 ? 1f : -1f;
+                Vector3 way = aside * (side * R(0.7f, 1.2f)) + along * R(0.1f, 0.8f) + n * R(0.02f, 0.16f);
+                Puff(s_dust, hit.point + n * 0.03f + aside * (side * R(0.04f, 0.16f)) + along * R(0f, 0.25f), way * (R(1.6f, 3.6f) * power),
+                     R(0.5f, 1.3f), R(0.07f, 0.13f) * (0.8f + 0.4f * power), dust, R(0.22f, 0.42f) * loose * power);
+            }
+            if (Next() < 0.5f * loose)
+                Bit(Kind.Concrete, hit.point + n * 0.02f + along * R(0f, 0.2f), (aside * R(-1f, 1f) + along * R(0.2f, 1f)) * R(0.5f, 1.6f) + n * R(0.5f, 1.4f), R(0.004f, 0.011f));
         }
 
         // ------------------------------------------------------------------------------------------------ one particle

@@ -17,7 +17,8 @@ namespace LR2.Characters
     /// The bone hitboxes double as ragdoll bodies: kinematic + Hitbox layer while alive (raycast only), dynamic +
     /// Ragdoll layer when dead. The killing bullet's impulse is applied at the hit point.
     /// </summary>
-    public class SoldierRagdoll : MonoBehaviour
+    [DefaultExecutionOrder(140)]     // the speeds of the parts are measured on the drawn pose, after the legs (125) and the body's own motion (130)
+    public partial class SoldierRagdoll : MonoBehaviour
     {
         [SerializeField] private List<RagdollBone> bones = new List<RagdollBone>();
         [SerializeField] private float impulseScale = 1.35f;
@@ -106,7 +107,8 @@ namespace LR2.Characters
 
             Physics.SyncTransforms();
             SetKinematic(false);
-            Rigidbody closest = null;
+            bool aimed = LivingFall && info.zone != HitZone.Generic;
+            RagdollBone struck = null;
             float best = float.MaxValue;
             foreach (var b in bones)
             {
@@ -114,23 +116,31 @@ namespace LR2.Characters
                 b.body.linearVelocity = velocity;
                 b.body.angularVelocity = Vector3.zero;
                 float d = (b.body.worldCenterOfMass - info.point).sqrMagnitude;
+                // first the parts of the zone that was hit: the middle of an arm that holds the rifle is often nearer than that of the chest
+                if (aimed && (b.collider == null || !b.collider.TryGetComponent(out Hitbox box) || box.Zone != info.zone)) d += 100f;
                 if (d < best)
                 {
                     best = d;
-                    closest = b.body;
+                    struck = b;
                 }
             }
 
-            if (closest != null && info.direction.sqrMagnitude > 0.001f)
+            BeginFall(info, struck?.body);
+            if (struck != null && info.direction.sqrMagnitude > 0.001f)
             {
                 float impulse = Mathf.Min(maxImpulse, Mathf.Max(info.force, 25f) * impulseScale);
-                closest.AddForceAtPosition(info.direction.normalized * impulse, info.point, ForceMode.Impulse);
+                Vector3 at = info.point;
+                // network copy or replay: the point is beside the part, and a push there whirls the body round
+                if (aimed && struck.collider != null && (struck.collider.ClosestPoint(at) - at).sqrMagnitude > 0.05f * 0.05f) at = struck.body.worldCenterOfMass;
+                struck.body.AddForceAtPosition(info.direction.normalized * impulse, at, ForceMode.Impulse);
             }
             IsActive = true;
         }
 
         public void Deactivate()
         {
+            _toneFor = 0f;
+            _seen = false;
             SetKinematic(true);
             RestoreRestPose();
             Physics.SyncTransforms();

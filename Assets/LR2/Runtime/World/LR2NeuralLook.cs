@@ -36,7 +36,9 @@ namespace LR2.World
         private const float SubjectDarken = 0.05f;     // display (sRGB 0-1) units at full mask, from the midtones up
 
         public static LR2NeuralLook Instance { get; private set; }
-        public static bool Enabled =>
+        /// <summary>B337: the look is drawn. The player can switch it off in the settings; scripted runs do not read that.</summary>
+        public static bool Enabled => Allowed && (LR2RunFlags.IsAutomatedRun || LR2Settings.DeepLook);
+        private static bool Allowed =>
             !LR2RunFlags.HasFlag("-lr2NoNeuralLook")
             && !LR2GraphicsCli.LegacyLighting
             && (!LR2RunFlags.HasFlag("-lr2AimBench") || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2NeuralLook"));
@@ -58,6 +60,9 @@ namespace LR2.World
         private int _maskFrame = -1;
         private bool _test, _testOff;
         private bool Active => !_testOff;
+        /// <summary>The setting: off leaves only the sharpening after the upscaler.</summary>
+        private bool _look = true;
+        private void ReadSetting() => _look = Enabled;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { Instance = null; s_sharpenPin = float.NaN; s_sharpenAt = -1f; }
@@ -87,7 +92,7 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (Instance != null || !Enabled) return;
+            if (Instance != null || !Allowed) return;
             var shader = Shader.Find("Hidden/LR2/NeuralLook");
             if (shader == null) { Debug.Log("[LR2] Neural look: shader missing, off"); return; }
             var go = new GameObject("[LR2 Neural Look]") { hideFlags = HideFlags.DontSave };
@@ -130,6 +135,8 @@ namespace LR2.World
             _grade = Mathf.Max(0f, LR2RunFlags.Number("-lr2NeuralGrade", 1f) * all);
             _test = LR2RunFlags.HasFlag("-lr2NeuralFreeze");
             if (_test) StartCoroutine(FreezeTest());
+            ReadSetting();
+            LR2Settings.Changed += ReadSetting;
             LoadLut();
             var unlit = Shader.Find("HDRP/Unlit");
             if (unlit != null)
@@ -198,6 +205,7 @@ namespace LR2.World
 
         private void OnDestroy()
         {
+            LR2Settings.Changed -= ReadSetting;
             if (_material != null) Destroy(_material);
             if (_maskMat != null) Destroy(_maskMat);
             if (_lut != null) Destroy(_lut);
@@ -229,7 +237,7 @@ namespace LR2.World
 
         private void DrawMask(CustomPassContext ctx, RTHandle mask)
         {
-            if (_subject <= 0f || _maskPass < 0 || mask == null || mask.rt == null || !Active || Skip(ctx)) return;
+            if (!_look || _subject <= 0f || _maskPass < 0 || mask == null || mask.rt == null || !Active || Skip(ctx)) return;
             var cmd = ctx.cmd;
             CoreUtils.SetRenderTarget(cmd, mask, ctx.cameraDepthBuffer, ClearFlag.Color, Color.clear);
             var state = new RenderStateBlock(RenderStateMask.Depth) { depthState = new DepthState(false, CompareFunction.LessEqual) };
@@ -243,7 +251,7 @@ namespace LR2.World
         private void DrawGrade(CustomPassContext ctx, ref RenderTexture copy)
         {
             float sharp = SharpenAmount();
-            if ((_grade <= 0f || _lut == null) && _subject <= 0f && sharp <= 0f || !Active || Skip(ctx)) return;
+            if ((!_look || (_grade <= 0f || _lut == null) && _subject <= 0f) && sharp <= 0f || !Active || Skip(ctx)) return;
             if (HDROutputSettings.main != null && HDROutputSettings.main.active) return;     // the table was fitted on SDR pictures
             var src = ctx.cameraColorBuffer != null ? ctx.cameraColorBuffer.rt : null;
             if (src == null) return;
@@ -264,7 +272,7 @@ namespace LR2.World
             int w = Mathf.Max(1, ctx.hdCamera.camera.pixelWidth), h = Mathf.Max(1, ctx.hdCamera.camera.pixelHeight);
             cmd.SetGlobalVector(IdSubject, new Vector4(haveMask ? SubjectDarken * _subject : 0f, 0f, _maskScale.x / w, _maskScale.y / h));
             cmd.SetGlobalTexture(IdLut, _lut != null ? _lut : CoreUtils.blackVolumeTexture);
-            cmd.SetGlobalVector(IdGrade, new Vector4(_lut != null ? _grade : 0f, Mathf.Max(2, _lutSize), _test ? 1f : 0f, 0f));
+            cmd.SetGlobalVector(IdGrade, new Vector4(_look && _lut != null ? _grade : 0f, Mathf.Max(2, _lutSize), _test ? 1f : 0f, 0f));
             cmd.SetGlobalVector(IdSharpen, new Vector4(sharp, 0f, Mathf.Min(src.width, w) - 1, Mathf.Min(src.height, h) - 1));
             CoreUtils.SetRenderTarget(cmd, ctx.cameraColorBuffer, ClearFlag.None);
             cmd.SetViewport(new Rect(0f, 0f, w, h));

@@ -366,3 +366,32 @@ D364,2026-12-22 09:36,claude-self,Claude,claude-opus-5-6,check,"Rivulets hung in
 D365,2026-12-22 09:44,claude-self,Claude,claude-opus-5-6,check,"The beads of the rivulets had a comb of bright lines: the random seed was interpolated between corners (B306 run-off)",C327,Claude,claude-sonnet-5-6,high,fixed
 D366,2026-12-22 09:49,claude-self,Claude,claude-opus-5-6,check,"The grain that runs out of a sack was black (triangles wound inside out), and the sacks threw wood splinters (B220)",C327,Claude,claude-sonnet-5-6,high,fixed
 D367,2026-12-22 12:26,claude-self,Claude,claude-opus-5-6,review,"On a gamepad the press on RESUME also made the soldier jump, and a jump at the end of a match could press PLAY AGAIN (B224)",C326,Claude,claude-sonnet-5-6,high,fixed
+D368,2026-12-22 12:50,claude-self,Claude,claude-opus-5-6,check,"A wall that came down took 12 to 40 ms per frame for about five frames: its pieces and what stands were built in the frames of the fall (B329)",,,,high,fixed
+D369,2026-12-22 12:55,claude-self,Claude,claude-opus-5-6,check,"The first use of a letter in a match drew it into the font texture: one frame of 15 to 17 ms (B290)",,,,high,fixed
+D370,2026-12-22 13:01,review-agent,Claude,claude-opus-5-6,review,"After one frame that came late a network client drew running soldiers about 24 ms (median 9 cm) behind the place the server had them, for the rest of the match (B320)",,,,high,fixed
+D371,2026-12-22 13:01,review-agent,Claude,claude-opus-5-6,review,"The count of hits a client showed and the server refused was always 0 in network matches (B320)",,,,high,fixed
+D372,2026-12-22 13:05,claude-self,Claude,claude-opus-5-6,check,"The list of shader states of B319 was never recorded, so every effect was built at its first use in a match: frames of 20 to 35 ms",,,,high,open
+D373,2026-12-22 14:05,claude-self,Claude,claude-opus-5-6,check,"Contact shadows were on in the volumes but no light used them, so none was ever drawn (B220)",,,,high,fixed
+D374,2026-12-22 13:45,claude-self,Claude,claude-opus-5-6,check,"The first shot of a match made all 40 sound voices in one frame: 47 ms (B290)",,,,high,fixed
+D375,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,The warning beep of a grenade hung its sound voice under the grenade; when it went off the voice stayed in the pool switched off and swallowed every later sound that got it (150 to 730 a match),,,,high,fix written
+D376,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,"A blast went on through the hole it had just made: walls, crates and dumpster parts behind an unhurt wall were hit as if it was not there (B329)",,,,high,fix written
+D377,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,The compile-ahead thread missed methods with long loops and lists of the game's structs: up to 250 ms of compiling at the first wall blast (B290),,,,high,fix written
+D378,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,When two walls came down close together the parts made ahead for the second were thrown away and built again in one frame (B329/B290),,,,high,fix written
+D379,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,The time limits of the wall work held for each wall and not for a frame (B290),,,,high,fix written
+D380,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,"Muzzle dust at a wall came for one round and then stopped, or never came (B290)",,,,high,fix written
+D381,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,A foot jumped up to 9.7 cm in the first frame of a start: left over ground clearance and the lift of a pulled foot (B354),,,,high,fix written
+D382,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,On a steep stair at a run a foot more than 42 cm above the soldier found no ground and went through the steps (B354),,,,medium,fix written
+D383,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,The validator failed matches in which the player died with point aim on; the recorder wrote it for the dead (B224),,,,high,fix written
+D384,2026-12-22 14:36,review-agent,Claude,claude-opus-5-6,review,Comparison runs of the contact shadows compared off with off in automated runs (B220),,,,high,fix written
+D385,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,"The push of a round went to the part whose middle is nearest to the hole, often an arm that holds the rifle when the chest was hit (B290)",,,,high,fix written
+D386,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The speeds a body keeps at death came from the legs of the clip and not from the drawn legs; his own turn was counted the wrong way (B290),,,,high,fix written
+D387,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The held muscles turned the whole body from outside when the hips were turned against the chest at death (B290),,,,medium,fix written
+D388,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,After a frag or a fire the fall started from the pose of the clip: the legs jumped in that frame (B354),,,,high,fix written
+D389,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,A pulled foot hopped up 3 to 5 cm in one frame when the motion changed (B354),,,,high,fix written
+D390,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,"One case on the floor sent the mesh of 200 cases to the graphics card, and a case on a wall stayed in the air when the wall went (B290)",,,,medium,fix written
+D391,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,A bot on the way through a hole ran to the middle of the map when the wall renewed that way (B329),,,,high,fix written
+D392,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,A dead or fighting bot kept a hole in a wall closed for all other bots (B329),,,,high,fix written
+D393,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The undo of the precompile tool could lose plain libraries or put old ones into a new build (B319),,,,high,fix written
+D394,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The comparison run did not take the lens drops away when the rain began during the match (B319),,,,high,fix written
+D395,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,The memory line of the hitch log counted the texts of the log itself (B319),,,,high,fix written
+D396,2026-12-22 15:27,review-agent,Claude,claude-opus-5-6,review,A hole whose fall ended during a killcam got no way through for bots; bent bars stood elsewhere in a replay (B329),,,,high,fix written

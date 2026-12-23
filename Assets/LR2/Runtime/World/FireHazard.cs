@@ -92,13 +92,15 @@ namespace LR2.World
             ApplyDamageTick();
         }
 
+        private static readonly System.Collections.Generic.HashSet<SoldierController> s_damaged = new System.Collections.Generic.HashSet<SoldierController>();
         private void ApplyDamageTick()
         {
             int count = Physics.OverlapSphereNonAlloc(
                 transform.position, damageRadius, _overlaps, LR2Layers.CharacterMask, QueryTriggerInteraction.Ignore);
 
             float amount = damagePerSecond * damageInterval;
-            var damaged = new System.Collections.Generic.HashSet<SoldierController>();
+            var damaged = s_damaged;
+            damaged.Clear();
             for (int i = 0; i < count; i++)
             {
                 if (_overlaps[i] == null) continue;

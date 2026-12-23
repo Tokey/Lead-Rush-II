@@ -1287,7 +1287,12 @@ namespace LR2.World
 
             // B354: one soldier walks through every kind of movement while a camera goes along
             if (_parts != null && Wanted("legs")) yield return LegsFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("fall")) yield return FallFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("litter")) yield return LitterFilm();
             if (_parts != null && Wanted("gun")) yield return GunFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("wall")) yield return WallFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("pistol")) yield return PistolCheck(outside, outsideYaw);
+            if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
 
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))
@@ -1473,6 +1478,38 @@ namespace LR2.World
                 _drawer.pose = null;
                 yield return Frames(4);
                 Debug.Log($"[LR2] PAIR SHOTS runoff: pictures of {drips} drips and {runs} rivulets");
+            }
+
+            // 6d2b. B290: dust off the ground under a muzzle: a burst from low over the ground, from the shooter's eye and from the side
+            if (_parts != null && Wanted("muzzledust"))
+            {
+                Vector3 ground = outside, ahead = Vector3.forward;
+                float free = 0f;
+                for (int k = 0; k < 12; k++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward;
+                    float len = Physics.Raycast(outside + Vector3.up * 0.5f, way, out var stop, 20f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? stop.distance : 20f;
+                    if (len > free) { free = len; ahead = way; }
+                }
+                if (Physics.Raycast(outside + Vector3.up, Vector3.down, out var floor, 4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) ground = floor.point;
+                Vector3 muzzle = ground + ahead * 0.75f + Vector3.up * 0.26f, side = Vector3.Cross(Vector3.up, ahead);
+                foreach (bool own in new[] { true, false })
+                {
+                    Vector3 eye = own ? ground + Vector3.up * 0.36f : ground + ahead * 1.1f + side * 2.6f + Vector3.up * 0.7f;
+                    _drawer.pose = new Pose(eye, own ? Quaternion.LookRotation(ahead) : Quaternion.LookRotation(muzzle + Vector3.up * 0.05f - eye));
+                    yield return Shot(own ? "muzzledust_eye_before" : "muzzledust_side_before", 4.5f);
+                    int sent = LR2.FX.LR2WallDust.PuffsSent;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        LR2.FX.LR2WallDust.Muzzle(muzzle, ahead, false);
+                        yield return Frames(5);
+                        if (k == 0 || k == 5) yield return Shot((own ? "muzzledust_eye_" : "muzzledust_side_") + (k + 1), 0f);
+                    }
+                    yield return Shot(own ? "muzzledust_eye_after" : "muzzledust_side_after", 0.7f);
+                    Debug.Log($"[LR2] PAIR SHOTS muzzledust: {LR2.FX.LR2WallDust.PuffsSent - sent} puffs, surface {SurfaceDetector.Detect(floor.collider)}");
+                }
+                _drawer.pose = null;
+                yield return Frames(4);
             }
 
             // 6d3. B220: rounds into a stack of sacks or a sandbag (needs -lr2SandWear): before, during, after, and well worn
@@ -1840,7 +1877,7 @@ namespace LR2.World
                         for (int k = 0; k < 6 && KillcamDirector.IsPlaying; k++)
                         {
                             yield return Shot($"killcam_{k}", k == 0 ? 0.1f : 0.45f);
-                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR KILLCAM killcam_{k}: replay at {kd.DebugSampleTime - kd.DebugKillTime:+0.00;-0.00} s from the kill, fast track {(kd.DebugTrackUsed ? "used" : "not used")}"));
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR KILLCAM killcam_{k}: replay at {kd.DebugSampleTime - kd.DebugKillTime:+0.00;-0.00} s from the kill, fast track {(kd.DebugTrackUsed ? "used" : "not used")}; {LR2SoldierRim.Describe()}"));
                             if (k == 0)   // B274: every line drawn in the replay, to find a stray laser
                                 foreach (var lr in UnityEngine.Object.FindObjectsByType<LineRenderer>())
                                     if (lr != null && lr.enabled && lr.gameObject.activeInHierarchy && lr.positionCount >= 2)
@@ -2050,6 +2087,293 @@ namespace LR2.World
         }
 
         /// <summary>
+        /// B290, <c>-lr2PairParts fall</c>: one soldier dies in five ways, each time without and with the living fall, on an empty stage.
+        /// Pictures from the side at fixed frames after the shot; the log has the height of his hips and the fastest part, so a body
+        /// that is torn about by its joints shows as a number.
+        /// </summary>
+        /// <summary>B290: the three fullest heaps of paper and leaves of the map: close, from the eye of somebody who stands, and a blast in the middle.</summary>
+        private IEnumerator LitterFilm()
+        {
+            var places = LR2Litter.Places().ToList();
+            Debug.Log("[LR2] PAIR SHOTS " + LR2Litter.Describe());
+            for (int n = 0; n < 3 && places.Count > 0; n++)
+            {
+                Vector3 heap = places.OrderByDescending(p => places.Count(q => (q - p).sqrMagnitude < 1.5f * 1.5f)).First();
+                places.RemoveAll(q => (q - heap).sqrMagnitude < 12f * 12f);
+                // the side with the most room to look from
+                Vector3 back = Vector3.back;
+                float room = 0f;
+                for (int k = 0; k < 12; k++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward;
+                    float free = Physics.SphereCast(heap + Vector3.up * 0.8f, 0.25f, way, out var hit, 5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance : 5f;
+                    if (free > room) { room = free; back = way; }
+                }
+                Vector3 close = heap + back * Mathf.Min(1.1f, room * 0.8f) + Vector3.up * 0.7f, eye = heap + back * Mathf.Min(4f, room * 0.85f) + Vector3.up * 1.65f;
+                _drawer.pose = new Pose(close, Quaternion.LookRotation(heap - close));
+                yield return Shot($"litter_{n}_close", 2f);
+                _drawer.pose = new Pose(eye, Quaternion.LookRotation(heap + Vector3.up * 0.4f - eye));
+                yield return Shot($"litter_{n}_eye", 1f);
+                LR2Litter.TestBlast(heap + back * 0.5f + Vector3.up * 0.1f);
+                int[] at = { 4, 12, 30, 70, 160 };
+                for (int i = 0, was = 0; i < at.Length; was = at[i++])
+                {
+                    yield return Frames(at[i] - was);
+                    yield return Shot($"litter_{n}_blast_{at[i]:000}", 0f);
+                }
+                Debug.Log("[LR2] PAIR SHOTS " + LR2Litter.Describe());
+            }
+            _drawer.pose = null;
+            yield return Frames(4);
+        }
+
+        /// <summary>
+        /// User 12-22 ("during dark times, the players are hard to see"), <c>-lr2PairParts dark -lr2Look -lr2SoldierRim</c>: a soldier in the
+        /// shade in the darkest weather of the map, two places each at 10, 20, 40 and about 70 m, then one before a wall in the light, where he
+        /// should stay a dark shape. Both uniforms, every picture with and without the light of <see cref="LR2SoldierRim"/> in the same frozen
+        /// moment. The log has a line for each pair with his contrast against what is round him (<see cref="LR2ContrastProbe"/>) and
+        /// <c>dark.tsv</c> all numbers. The weather stays dark for what comes after it (<c>dark,killcam</c>).
+        /// </summary>
+        private IEnumerator DarkFilm(Vector3 outside, float yaw)
+        {
+            var weather = WeatherSystem.Instance;
+            var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null && c.GetComponent<SoldierVisuals>() != null);
+            if (weather == null || weather.SunLight == null || other == null || !LR2SoldierRim.Enabled || !LR2RunFlags.HasFlag("-lr2Look"))
+            {
+                Debug.Log($"[LR2] PAIR SHOTS dark: nothing done, it needs a map with weather, a live soldier, -lr2Look and -lr2SoldierRim ({LR2SoldierRim.Describe()})");
+                yield break;
+            }
+            Debug.Log("[LR2] PAIR SHOTS dark, by day: " + LR2SoldierRim.Describe());
+            if (!LR2RunFlags.HasFlag("-lr2DarkAt")) WeatherSystem.s_darkAt = 0.5f;
+            weather.ForceWeatherNow(_scene == "LR2_Saltworks" ? WeatherKind.Drizzle : WeatherKind.Thunderstorm);
+            yield return Frames(540);
+            weather.StormFx?.Quiet(900f);
+
+            // where he can stand and who sees him there: random places of the floor, 16 directions, the walls and the lamps
+            Vector3 toSun = -weather.SunLight.transform.forward;
+            var lamps = LR2Lamp.Lamps.Where(l => l != null && l.Burning > 0.05f).Select(l => l.Place).ToList();
+            lamps.AddRange(UnityEngine.Object.FindObjectsByType<FireHazard>().Select(f => f.transform.position + Vector3.up));
+            const QueryTriggerInteraction Solid = QueryTriggerInteraction.Ignore;
+            int mask = LR2Layers.EnvironmentMask;
+            bool Shade(Vector3 p) => Physics.Raycast(p, toSun, 250f, mask, Solid);
+            float Lamp(Vector3 p)           // metres to the nearest lamp or fire that reaches the place, 25 for none
+            {
+                float near = 25f;
+                foreach (var l in lamps)
+                {
+                    Vector3 to = p - l;
+                    if (to.magnitude < near && !Physics.Raycast(l, to.normalized, Mathf.Max(0f, to.magnitude - 0.35f), mask, Solid)) near = to.magnitude;
+                }
+                return near;
+            }
+            var floor = NavMesh.CalculateTriangulation();
+            var area = new float[floor.indices.Length / 3];
+            float whole = 0f;
+            Vector3 mid = Vector3.zero;
+            var spawns = UnityEngine.Object.FindObjectsByType<SpawnPoint>();
+            foreach (var s in spawns) mid += s.transform.position / spawns.Length;
+            float edge = spawns.Length > 0 ? spawns.Max(s => (s.transform.position - mid).magnitude) + 5f : 60f;
+            for (int i = 0; i < area.Length; i++)
+            {
+                Vector3 a = floor.vertices[floor.indices[i * 3]], b = floor.vertices[floor.indices[i * 3 + 1]], c = floor.vertices[floor.indices[i * 3 + 2]];
+                whole += ((a + b + c) / 3f - mid).magnitude < edge ? Vector3.Cross(b - a, c - a).magnitude * 0.5f : 0f;
+                area[i] = whole;
+            }
+            var random = new System.Random(5);
+            float[] far = { 10f, 20f, 40f, 70f };
+            var found = new List<(int kind, float score, Vector3 feet, Vector3 eye, float behind, float lampBehind, bool sunBehind)>();
+            for (int n = 0; n < 700 && whole > 0f; n++)
+            {
+                float pick = (float)random.NextDouble() * whole;
+                int t = Array.FindIndex(area, x => x >= pick);
+                if (t < 0) continue;
+                float u = (float)random.NextDouble(), v = (float)random.NextDouble();
+                if (u + v > 1f) { u = 1f - u; v = 1f - v; }
+                Vector3 o = floor.vertices[floor.indices[t * 3]], feet = o + (floor.vertices[floor.indices[t * 3 + 1]] - o) * u + (floor.vertices[floor.indices[t * 3 + 2]] - o) * v;
+                Vector3 chest = feet + Vector3.up * 1.2f;
+                if (Physics.CheckCapsule(feet + Vector3.up * 0.55f, feet + Vector3.up * 1.6f, 0.4f, mask, Solid) || !Shade(chest)) continue;
+                float lamp = Lamp(chest);
+                if (lamp < 7f) continue;
+                for (int d = 0; d < 16; d++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, d * 22.5f, 0f) * Vector3.forward;
+                    float free = Physics.Raycast(chest, way, out var stop, 80f, mask, Solid) ? stop.distance : 80f;
+                    if (free < 9f || !Physics.Raycast(chest, -way, out var wall, 40f, mask, Solid) || wall.distance < 1.2f) continue;
+                    Vector3 beside = wall.point + wall.normal * 0.06f;
+                    bool sun = !Shade(beside);
+                    float glow = Lamp(beside);
+                    for (int k = 0; k < 5; k++)     // the fourth takes what there is from 50 to 72 m; the fifth is the lit wall, from 14 to 24 m
+                    {
+                        float want = k == 3 ? Mathf.Min(72f, free - 1f) : k == 4 ? Mathf.Min(22f, free - 1f) : far[k];
+                        if (want > free - 0.8f || want < (k == 3 ? 50f : k == 4 ? 14f : 0f)) continue;
+                        bool lit = sun || glow < 4f;
+                        if (k == 4 ? !lit || wall.distance > 14f : sun || glow < 9f) continue;
+                        if (!NavMesh.SamplePosition(feet + way * want, out var place, 1.5f, NavMesh.AllAreas)) continue;
+                        Vector3 eye = place.position + Vector3.up * 1.6f, side = Vector3.Cross(Vector3.up, way) * 0.4f;
+                        if (Physics.CheckCapsule(place.position + Vector3.up * 0.55f, eye, 0.35f, mask, Solid)) continue;
+                        if (Physics.Linecast(eye, feet + Vector3.up * 0.25f, mask, Solid) || Physics.Linecast(eye, feet + Vector3.up * 1.75f, mask, Solid)
+                            || Physics.Linecast(eye, chest + side, mask, Solid) || Physics.Linecast(eye, chest - side, mask, Solid)) continue;
+                        float score = (wall.distance < 12f ? 3f : 0f) + Mathf.Min(lamp, 20f) * 0.1f + (k == 4 ? (sun ? 3f : 4f - glow) : Mathf.Min(glow, 20f) * 0.1f) + (float)random.NextDouble() * 2f;
+                        found.Add((k, score, feet, place.position, wall.distance, glow, sun));
+                    }
+                }
+                if (n % 50 == 49) yield return null;
+            }
+
+            var sc = other.GetComponent<SoldierController>();
+            var looks = other.GetComponent<SoldierVisuals>();
+            Alone(other);
+            var body = other.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r => r.enabled && r.sharedMesh != null && r.GetComponentInParent<LR2Item>() == null).OrderByDescending(r => r.sharedMesh.vertexCount).FirstOrDefault();
+            var probe = new GameObject("[LR2 contrast]").AddComponent<LR2ContrastProbe>();
+            probe.view = _drawer.view;
+            probe.on = true;
+            bool[] him = null;
+            string check = "", state = "";
+            _drawer.each = () =>
+            {
+                if (_drawer.path == null || !_drawer.path.EndsWith("_with.png", StringComparison.Ordinal) || body == null) return;
+                him = probe.Read(_rt.width, _rt.height, body.bones, out check);
+                state = LR2SoldierRim.Describe();
+            };
+            Color32[] Picture(string name)
+            {
+                var t = new Texture2D(2, 2, TextureFormat.RGB24, false);
+                t.LoadImage(File.ReadAllBytes(Path.Combine(_folder, name + ".png")));
+                var px = t.GetPixels32();
+                UnityEngine.Object.Destroy(t);
+                return px;
+            }
+            var table = new StringBuilder("picture\tdistance\tbehind\tlit_wall\ttall\tpixels\tedge_without\tedge_with\trms_without\trms_with\tweber_without\tweber_with\tclutter\tsoldier_without\tsoldier_with\tbrightest_without\tbrightest_with\tring\tring_light\tpicture_95\telsewhere\n");
+            var sums = new float[2, 5];     // in the shade, before the lit wall: pairs, edge without, with, RMS without, with
+            for (int k = 0; k < 5; k++)
+            {
+                Vector3 last = default;
+                for (int turn = 0; turn < (k == 4 ? 1 : 2); turn++)
+                {
+                    var rest = found.Where(f => f.kind == k && (turn == 0 || (f.feet - last).magnitude > 15f)).ToList();
+                    if (rest.Count == 0) { Debug.Log($"[LR2] PAIR SHOTS dark: no {(turn == 0 ? "" : "second ")}place {(k == 4 ? "before a wall in the light" : $"at {far[k]:0} m")}"); continue; }
+                    var at = rest.OrderByDescending(f => f.score).First();
+                    last = at.feet;
+                    Vector3 to = at.feet + Vector3.up * 1.1f - (at.eye + Vector3.up * 1.62f);
+                    float toYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, down = -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
+                    // three quarters to the camera; the camera looks a little past him, so that he is clear of the own gun
+                    sc.Teleport(at.feet + Vector3.up * 0.05f, toYaw + 215f);
+                    At(at.eye + Vector3.up * 0.03f, toYaw + 6.5f, down + 4.5f);
+                    for (int uniform = 0; uniform < 2; uniform++)
+                    {
+                        looks.ApplyMaterialsNow(uniform == 0);
+                        yield return Frames(uniform == 0 ? 200 : 100);
+                        yield return new WaitForSecondsRealtime(2.6f);      // the light looks at the uniform every two seconds
+                        float scale = Time.timeScale;
+                        Time.timeScale = 0f;
+                        yield return Frames(40);        // the smoothing over the pictures before settles
+                        string name = $"dark_{(k == 4 ? "litwall" : $"{to.magnitude:00}m_{turn + 1}")}_{(uniform == 0 ? "allied" : "enemy")}";
+                        him = null;
+                        yield return Shot(name + "_with", 0f);
+                        LR2SoldierRim.Hidden = true;
+                        yield return Frames(40);
+                        yield return Shot(name + "_without", 0f);
+                        LR2SoldierRim.Hidden = false;
+                        Time.timeScale = scale;
+                        if (him == null) { Debug.Log($"[LR2] PAIR SHOTS {name}: not measured, {check}"); continue; }
+                        Color32[] lit = Picture(name + "_with"), plain = Picture(name + "_without");
+                        var b = LR2ContrastProbe.Measure(lit, him, _rt.width, _rt.height);
+                        var a = LR2ContrastProbe.Measure(plain, him, _rt.width, _rt.height);
+                        float off = LR2ContrastProbe.Elsewhere(lit, plain, him, _rt.width, _rt.height, out float top);
+                        int row = k == 4 ? 1 : 0;
+                        sums[row, 0]++; sums[row, 1] += a.edge; sums[row, 2] += b.edge; sums[row, 3] += a.rms; sums[row, 4] += b.rms;
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {name}: {to.magnitude:0.0} m, a wall {at.behind:0.0} m behind him {(k == 4 ? (at.sunBehind ? "in the sun" : "by a lamp") : "in the shade")}, {b.tall} pixels tall; without > with the light: edge {a.edge:0.00} > {b.edge:0.00}, RMS {a.rms:0.00} > {b.rms:0.00}, Weber {a.weber:+0.00;-0.00} > {b.weber:+0.00;-0.00}, pattern round him {b.clutter:0.00}; on the screen he {a.soldier:0.000} > {b.soldier:0.000}, his brightest tenth {a.brightest:0.000} > {b.brightest:0.000}, round him {b.ring:0.000} ({b.light:0.00} of it light), 95 percent of the picture under {top:0.000}; the rest of the picture differs by {off:0.000} of 255; {check}; {state}"));
+                        table.Append(FormattableString.Invariant($"{name}\t{to.magnitude:0.0}\t{at.behind:0.0}\t{row}\t{b.tall}\t{b.pixels}\t{a.edge:0.000}\t{b.edge:0.000}\t{a.rms:0.000}\t{b.rms:0.000}\t{a.weber:0.000}\t{b.weber:0.000}\t{b.clutter:0.000}\t{a.soldier:0.000}\t{b.soldier:0.000}\t{a.brightest:0.000}\t{b.brightest:0.000}\t{b.ring:0.000}\t{b.light:0.000}\t{top:0.000}\t{off:0.000}\n"));
+                    }
+                }
+            }
+            File.WriteAllText(Path.Combine(_folder, "dark.tsv"), table.ToString());
+            for (int i = 0; i < 2; i++)
+                if (sums[i, 0] > 0f) Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS dark {_scene}, {(i == 0 ? "in the shade" : "before a wall in the light")}: mean of {sums[i, 0]:0} pairs, without > with: edge {sums[i, 1] / sums[i, 0]:0.00} > {sums[i, 2] / sums[i, 0]:0.00}, RMS {sums[i, 3] / sums[i, 0]:0.00} > {sums[i, 4] / sums[i, 0]:0.00}"));
+            _drawer.each = null;
+            UnityEngine.Object.Destroy(probe.gameObject);
+            looks.RefreshUniform();
+            Alone(null);
+            At(outside, yaw);
+            yield return Frames(4);
+        }
+
+        private IEnumerator FallFilm(Vector3 outside, float yaw)
+        {
+            var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
+            if (other == null) { Debug.Log("[LR2] PAIR SHOTS fall: no live soldier"); yield break; }
+            var sc = other.GetComponent<SoldierController>();
+            Alone(other);
+            var bot = other.GetComponent<BotController>();
+            if (bot != null) bot.enabled = false;
+            var puppet = new Puppet();
+            sc.InputSource = puppet;
+            At(outside - Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 6f, yaw);
+            var stage = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stage.name = "[LR2 fall stage]";
+            stage.layer = LayerMask.NameToLayer("Default");
+            stage.transform.localScale = new Vector3(60f, 1f, 60f);
+            Vector3 ground = outside + Vector3.up * 60f;
+            stage.transform.position = ground - Vector3.up * 0.5f;
+            Physics.SyncTransforms();
+            ground += Vector3.up * 0.05f;
+            var hips = LR2Bones.Get(sc.Animator, HumanBodyBones.Hips);
+            var ragdoll = sc.GetComponent<SoldierRagdoll>();
+            int[] at = { 1, 4, 8, 13, 20, 30, 45, 70 };
+            // name, how he moves, sprint, aim, where he is hit, from which side the round comes (degrees round his look)
+            var ways = new (string name, Vector2 move, bool sprint, bool aim, HumanBodyBones bone, HitZone zone, float from)[]
+            {
+                ("stand_chest", default, false, true, HumanBodyBones.Chest, HitZone.UpperTorso, 0f),
+                ("run_chest", new Vector2(0f, 1f), false, false, HumanBodyBones.Chest, HitZone.UpperTorso, 0f),
+                ("sprint_leg", new Vector2(0f, 1f), true, false, HumanBodyBones.LeftUpperLeg, HitZone.Leg, 30f),
+                ("walk_head", new Vector2(0f, 1f), false, true, HumanBodyBones.Head, HitZone.Head, 0f),
+                ("left_side", new Vector2(-1f, 0f), false, false, HumanBodyBones.RightUpperArm, HitZone.Arm, 90f),
+            };
+            foreach (var w in ways)
+                foreach (bool living in new[] { false, true })
+                {
+                    SoldierRagdoll.Test(living);
+                    puppet.now = SoldierInput.Empty;
+                    puppet.now.absoluteLook = true;
+                    puppet.now.aimYaw = yaw;
+                    if (sc.IsDead) sc.Respawn(ground, yaw); else sc.Teleport(ground, yaw);     // not Revive first: Respawn would take him for living
+                    sc.ControlsEnabled = true;
+                    other.Health.CancelSpawnProtection();
+                    yield return Frames(45);
+                    puppet.now.move = w.move;
+                    puppet.now.sprint = w.sprint;
+                    puppet.now.aim = w.aim;
+                    yield return Frames(Mathf.RoundToInt(0.9f / Step));
+                    var struck = LR2Bones.Get(sc.Animator, w.bone);
+                    Vector3 from = Quaternion.Euler(0f, yaw + w.from, 0f) * Vector3.forward, middle = sc.transform.position + Vector3.up * 0.7f;
+                    // he goes on a little: the camera looks where he comes down
+                    Vector3 ahead = Quaternion.Euler(0f, yaw, 0f) * new Vector3(w.move.x, 0f, w.move.y) * 0.8f;
+                    Vector3 eye = middle + ahead + Quaternion.Euler(0f, yaw + (w.move.x != 0f ? 10f : 75f), 0f) * Vector3.forward * 4.2f + Vector3.up * 0.5f;
+                    _drawer.pose = new Pose(eye, Quaternion.LookRotation(middle + ahead - Vector3.up * 0.25f - eye));
+                    Physics.SyncTransforms();
+                    var part = struck != null ? ragdoll.Bones.FirstOrDefault(b => b != null && b.collider != null && b.collider.transform == struck) : null;
+                    Vector3 point = part != null ? part.collider.ClosestPoint(part.collider.bounds.center + from * 2f) : middle;
+                    var info = new DamageInfo { amount = 9999f, type = DamageType.Bullet, zone = w.zone, point = point, normal = from, direction = -from, force = 85f };
+                    other.Health.ApplyDamage(ref info);
+                    string tag = $"fall_{w.name}_{(living ? "new" : "old")}";
+                    var heights = new StringBuilder();
+                    float fastest = 0f;
+                    for (int f = 1, k = 0; f <= at[at.Length - 1]; f++)
+                    {
+                        if (f == at[k]) { _drawer.path = Path.Combine(_folder, $"{tag}_{f:00}.png"); k++; heights.Append(FormattableString.Invariant($" {hips.position.y - ground.y:0.00}")); }
+                        yield return null;
+                        foreach (var b in ragdoll.Bones) if (b != null && b.body != null) fastest = Mathf.Max(fastest, b.body.linearVelocity.magnitude);
+                    }
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {tag}: dead {sc.IsDead}, height of the hips{heights} m, fastest part {fastest:0.0} m/s"));
+                }
+            SoldierRagdoll.Test(null);
+            _drawer.pose = null;
+            UnityEngine.Object.Destroy(stage);
+            Alone(null);
+            At(outside, yaw);
+        }
+
+        /// <summary>
         /// B354, <c>-lr2PairParts gun</c>: the player's own gun through starts, stops, sprints, jumps, reloads and rounds, with the same
         /// inputs every time. <c>gun.tsv</c> has one row a frame, <c>rounds.tsv</c> one a round. Run it with <c>-lr2BodyAnim -lr2BodyMotion</c>
         /// and again with <c>-lr2BodyMotion</c> alone and compare with Tools/anim/gun_report.py: rounds, aim times and sprint to fire must be the same.
@@ -2146,6 +2470,292 @@ namespace LR2.World
             Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS gun check: the weight turned the gun by up to {mostWeight:0.00} deg ({mostWeightInSight:0.00} deg while rounds follow the sight); the line of the round is off by {worstLine:0.00000} deg and {worstPlace * 1000f:0.000} mm"));
             UnityEngine.Object.Destroy(stage);
             At(outside - Vector3.up * 60f, yaw);
+        }
+
+        /// <summary>
+        /// User 12-22 ("while hitting walls ... it takes the weapon back way too much"), <c>-lr2PairParts wall</c>: a wall comes nearer to the
+        /// player's gun and stands at an angle, he aims and fires at it, walks and sprints into it, slides along it and passes posts; then another
+        /// soldier at the wall, seen from the side. Run it with <c>-lr2GunAtWall</c> and again with <c>-lr2OldWallTuck</c>. One line in the log for each step, <c>wall.tsv</c> has one
+        /// row a frame. <c>-lr2CheckGun n</c> or <c>-lr2CheckSlot 1</c> choose the gun, <c>-lr2GunEvery n</c> takes pictures of the moving steps.
+        /// </summary>
+        private IEnumerator WallFilm(Vector3 outside, float yaw)
+        {
+            const float Touch = 0.43f;                       // from the middle of the body to the wall when he leans on it
+            var stone = UnityEngine.Object.FindObjectsByType<MeshRenderer>().Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name.IndexOf("Concrete", StringComparison.OrdinalIgnoreCase) >= 0);
+            var root = new GameObject("[LR2 wall stage]");
+            GameObject Block(Transform under, Vector3 at, Vector3 size)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                g.layer = LayerMask.NameToLayer("Default");
+                g.transform.SetParent(under, false);
+                g.transform.localPosition = at;
+                g.transform.localScale = size;
+                if (stone != null) g.GetComponent<MeshRenderer>().sharedMaterial = stone;
+                return g;
+            }
+            Vector3 feet = outside + Vector3.up * 60f;
+            Quaternion ahead = Quaternion.Euler(0f, yaw, 0f);
+            Block(root.transform, feet - Vector3.up * 0.5f, new Vector3(80f, 1f, 80f));
+            var wall = Block(root.transform, feet, new Vector3(8f, 4f, 0.3f)).transform;
+            var posts = new GameObject("posts").transform;
+            posts.SetParent(root.transform, false);
+            for (int i = 0; i < 14; i++) Block(posts, new Vector3(0.3f + i * 0.33f, 1.5f, 0f), new Vector3(0.08f, 3f, 0.08f));
+            feet += Vector3.up * 0.05f;
+
+            // distance from the middle of the body to the wall (0 none, below 0 as it stands), degrees it is turned out of the look (90 = along
+            // the wall on the right), pitch of the look (down is positive)
+            var steps = new (string name, float body, float angle, float pitch, Vector2 move, bool aim, bool fire, float seconds)[]
+            {
+                ("open", 0f, 0f, 0f, default, false, false, 1.5f), ("open_aim", 0f, 0f, 0f, default, true, false, 1f), ("open_let_go", 0f, 0f, 0f, default, false, false, 1f),
+                ("ahead_100cm", 1f, 0f, 0f, default, false, false, 1f), ("ahead_75cm", 0.75f, 0f, 0f, default, false, false, 1f), ("ahead_60cm", 0.6f, 0f, 0f, default, false, false, 1f),
+                ("ahead_50cm", 0.5f, 0f, 0f, default, false, false, 1f), ("touch", Touch, 0f, 0f, default, false, false, 1f),
+                ("touch_look_up", Touch, 0f, -3f, default, false, false, 1f), ("touch_look_down", Touch, 0f, 3f, default, false, false, 1f),
+                ("touch_aim", Touch, 0f, 0f, default, true, false, 1f), ("touch_let_go", Touch, 0f, 0f, default, false, false, 1f),
+                ("right_45", Touch, 45f, 0f, default, false, false, 1f), ("left_45", Touch, -45f, 0f, default, false, false, 1f), ("along_right", Touch, 85f, 0f, default, false, false, 1f),
+                ("rest", 0f, 0f, 0f, default, false, false, 1f), ("open_aim_fire", 0f, 0f, 0f, default, true, true, 0.4f), ("rest", 0f, 0f, 0f, default, false, false, 1.5f),
+                ("touch_rest", Touch, 0f, 0f, default, false, false, 1f), ("touch_aim_fire", Touch, 0f, 0f, default, true, true, 0.4f), ("touch_rest", Touch, 0f, 0f, default, false, false, 1.5f),
+                ("touch_fire_hip", Touch, 0f, 0f, default, false, true, 0.3f), ("rest", 0f, 0f, 0f, default, false, false, 1f),
+                ("walk_in", 2.2f, 0f, 0f, new Vector2(0f, 1f), false, false, 1.2f), ("walk_back", -1f, 0f, 0f, new Vector2(0f, -1f), false, false, 0.8f),
+                ("sprint_in", 4f, 0f, 0f, new Vector2(0f, 1f), false, false, 1.6f), ("slide_45", Touch, 45f, 0f, new Vector2(0f, 1f), false, false, 1.2f),
+                ("past_posts", 0f, 0f, 0f, new Vector2(1f, 0f), false, false, 1.2f),
+            };
+            var table = new StringBuilder("who\tstep\tframe\tads\tdegrees\tright\tup\tahead\tqx\tqy\tqz\tqw\tin_wall\thands\n");
+            Vector3 face = default, normal = Vector3.zero, openAt = default;
+            Quaternion openTurn = Quaternion.identity, lastTurn = Quaternion.identity;
+            SoldierController sc = _player;
+            LR2Firearm gun = null;
+            Transform[] hands = null, grips = null;
+            string doing = "", who = "own";
+            float fastest = 0f, slip = 0f, deg = 0f, back = 0f, deep = 0f, off = 0f, worstLine = 0f, worstPlace = 0f, most = 0f, mostInSight = 0f;
+            int k = 0, shot = 0, rounds = 0;
+            void Use(SoldierController holder)
+            {
+                sc = holder;
+                gun = sc.ActiveFirearm;
+                hands = new[] { LR2Bones.Get(sc.Animator, HumanBodyBones.LeftHand), LR2Bones.Get(sc.Animator, HumanBodyBones.RightHand) };
+                grips = gun != null && gun.transform.parent != null ? new[] { gun.transform.parent.Find("IK LeftHand"), gun.transform.parent.Find("IK RightHand") } : new Transform[2];
+            }
+            void Put(Vector3 at, float body, float angle)
+            {
+                if (body < 0f) return;
+                wall.gameObject.SetActive(body > 0f);
+                Quaternion to = ahead * Quaternion.Euler(0f, angle, 0f);
+                normal = body > 0f ? to * Vector3.back : Vector3.zero;
+                face = at - normal * body;
+                wall.SetPositionAndRotation(face - normal * 0.15f + Vector3.up * 2f, to);
+                Physics.SyncTransforms();
+            }
+            void Measure()
+            {
+                if (doing.Length == 0 || gun == null) return;
+                bool own = sc == _player;
+                if (own && gun.CheckWeight(out float lineOff, out float placeOff, out float turned))
+                {
+                    worstLine = Mathf.Max(worstLine, lineOff); worstPlace = Mathf.Max(worstPlace, placeOff); most = Mathf.Max(most, turned);
+                    if (sc.AimBlend > 0.12f) mostInSight = Mathf.Max(mostInSight, turned);
+                }
+                Quaternion look = own ? _drawer.view.transform.rotation : Quaternion.Euler(sc.Pitch, sc.Yaw, 0f), inv = Quaternion.Inverse(look);
+                Vector3 at = inv * (gun.transform.position - (own ? _drawer.view.transform.position : sc.transform.position + Vector3.up * 1.5f));
+                Quaternion turn = inv * gun.transform.rotation;
+                if (doing == "open") { openAt = at; openTurn = turn; }
+                deg = Quaternion.Angle(openTurn, turn);
+                back = (openAt.z - at.z) * 100f;
+                if (k > 0) fastest = Mathf.Max(fastest, Quaternion.Angle(lastTurn, turn) / Step);
+                lastTurn = turn;
+                deep = normal != Vector3.zero ? Vector3.Dot(face - gun.Muzzle.position, normal) * 100f : 0f;
+                float loose = 0f;
+                for (int i = 0; i < 2; i++) if (hands[i] != null && grips[i] != null) loose = Mathf.Max(loose, Vector3.Distance(hands[i].position, grips[i].position) * 1000f);
+                slip = Mathf.Max(slip, loose);
+                table.Append(FormattableString.Invariant($"{who}\t{doing}\t{k}\t{gun.AdsEased:0.000}\t{deg:0.00}\t{at.x:0.0000}\t{at.y:0.0000}\t{at.z:0.0000}\t{turn.x:0.00000}\t{turn.y:0.00000}\t{turn.z:0.00000}\t{turn.w:0.00000}\t{deep:0.0}\t{loose:0.0}\n"));
+            }
+            void Tell()
+            {
+                string sight = "";
+                if (gun.AdsEased > 0.99f && gun.TryGetDrawnSightLine(out _, out Vector3 line, out _)) sight = FormattableString.Invariant($", sight {Vector3.Angle(line, _drawer.view.transform.forward):0.00} deg off the look");
+                string fired = rounds > 0 ? FormattableString.Invariant($", {rounds} rounds up to {off:0.000} deg off the look") : "";
+                string probe = gun.AtWall != null ? FormattableString.Invariant($", layer {gun.AtWall.weight:0.00} {(gun.AtWall.hit ? $"wall {gun.AtWall.free * 100f:0} cm ahead of the bone" : "no wall")}") : ", old layer";
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wall {who} {gun.DisplayName} {doing}: {deg:0.0} deg from the open pose, {back:0.0} cm back, muzzle {(normal != Vector3.zero ? $"{deep:0.0} cm in the wall" : "free")}, fastest {fastest:0} deg/s, hands up to {slip:0.0} mm off the grips") + sight + fired + probe);
+                fastest = slip = off = 0f;
+                k = rounds = 0;
+            }
+
+            var before = _player.InputSource;
+            var puppet = new Puppet();
+            At(feet, yaw);
+            _player.InputSource = puppet;
+            puppet.now.absoluteLook = true;
+            puppet.now.aimYaw = yaw;
+            Put(feet, 0f, 0f);
+            posts.gameObject.SetActive(false);
+            yield return Frames(60);
+            int slot = (int)LR2RunFlags.Number("-lr2CheckSlot", -1f), every = (int)LR2RunFlags.Number("-lr2GunEvery", 0f);
+            if (slot >= 0) puppet.now.weaponSlot = slot;
+            yield return Frames(120);
+            Use(_player);
+            if (gun == null) Debug.Log("[LR2] PAIR SHOTS wall: no gun");
+            else
+            {
+                Action onFired = () => { rounds++; off = Mathf.Max(off, Vector3.Angle(_player.AimDirection, Quaternion.Euler(_player.Pitch, _player.Yaw, 0f) * Vector3.forward)); };
+                gun.Fired += onFired;
+                _drawer.each = Measure;
+                foreach (var m in steps)
+                {
+                    bool moves = m.move != default;
+                    if (moves && m.body >= 0f)
+                    {
+                        doing = "";
+                        puppet.now.move = default;
+                        puppet.now.sprint = false;
+                        At(feet, yaw);
+                        yield return Frames(30);
+                    }
+                    Put(feet, m.body, m.angle);
+                    posts.gameObject.SetActive(m.name == "past_posts");
+                    posts.SetPositionAndRotation(feet + ahead * new Vector3(0f, 0f, 0.55f), ahead);
+                    Physics.SyncTransforms();
+                    int n = Mathf.RoundToInt(m.seconds / Step);
+                    for (int f = 0; f < n; f++, k++)
+                    {
+                        doing = m.name;
+                        puppet.now.absoluteLook = true;
+                        puppet.now.aimYaw = yaw; puppet.now.aimPitch = m.pitch;
+                        puppet.now.move = m.move; puppet.now.sprint = m.name == "sprint_in"; puppet.now.aim = m.aim; puppet.now.fire = m.fire;
+                        bool keep = moves || m.fire ? every > 0 && f % every == 0 : f == n - 1 && m.name != "rest" && m.name != "touch_rest";
+                        if (keep) _drawer.path = Path.Combine(_folder, $"wall_{shot++:00}_{m.name}{(moves || m.fire ? $"_{f:000}" : "")}.png");
+                        yield return null;
+                    }
+                    Tell();
+                }
+                doing = "";
+                gun.Fired -= onFired;
+                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wall check: wall and weight turned the gun by up to {most:0.00} deg ({mostInSight:0.00} deg while rounds follow the sight); the line of the round is off by {worstLine:0.00000} deg and {worstPlace * 1000f:0.000} mm"));
+            }
+            _player.InputSource = before;
+
+            // somebody else at the wall: the same rule, seen from the side
+            var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
+            if (other == null) Debug.Log("[LR2] PAIR SHOTS wall: no live soldier");
+            else
+            {
+                Alone(other);
+                Put(feet, 0f, 0f);
+                At(feet - ahead * Vector3.forward * 6f, yaw);
+                var his = other.GetComponent<SoldierController>();
+                his.InputSource = puppet;
+                puppet.now = SoldierInput.Empty;
+                puppet.now.absoluteLook = true;
+                puppet.now.aimYaw = yaw;
+                his.Teleport(feet, yaw);
+                _drawer.pose = new Pose(feet + ahead * new Vector3(2.0f, 1.45f, -0.35f), Quaternion.Euler(3f, yaw - 80f, 0f));
+                yield return Frames(120);
+                Use(his);
+                who = "other";
+                _drawer.each = Measure;
+                if (gun != null)
+                    foreach (var (name, body) in new[] { ("open", 0f), ("ahead_100cm", 1f), ("ahead_75cm", 0.75f), ("ahead_60cm", 0.6f), ("touch", Touch) })
+                    {
+                        Put(feet, body, 0f);
+                        for (int f = 0; f < 60; f++, k++)
+                        {
+                            doing = name;
+                            if (f == 59) _drawer.path = Path.Combine(_folder, $"wall_{shot++:00}_other_{name}.png");
+                            yield return null;
+                        }
+                        Tell();
+                    }
+                doing = "";
+                _drawer.pose = null;
+                Alone(null);
+            }
+            _drawer.each = null;
+            File.WriteAllText(Path.Combine(_folder, "wall.tsv"), table.ToString());
+            Debug.Log($"[LR2] PAIR SHOTS wall: {(LR2GunAtWall.Enabled ? "new way" : "old layer")}, {shot} pictures");
+            UnityEngine.Object.Destroy(root);
+            At(outside, yaw);
+        }
+
+        /// <summary>
+        /// User 12-22 ("by default make it equip surpressior and the current sound is great"), <c>-lr2PairParts pistol -lr2BareMuzzle</c>: the
+        /// player draws the pistol, fires two rounds, takes the suppressor off with the attachment key, fires two, puts it on again and fires two;
+        /// then another soldier 6 m ahead does the same, and his pistol is told what is on its muzzle as the copy of a network player's is. With
+        /// <c>-lr2AudioCapture folder</c> the list of sounds (audio_events.jsonl) has a line "mark" before each pair of rounds.
+        /// </summary>
+        private IEnumerator PistolCheck(Vector3 outside, float yaw)
+        {
+            string told = "";
+            Action<ShotEvent> onShot = e => told += FormattableString.Invariant($", round {(e.suppressed ? "suppressed" : "open")} heard to {e.audibleRadius:0.0} m");
+            var pistols = _others.Concat(Combatant.All).Where(c => c != null).Distinct().Select(c => c.GetComponent<SoldierController>()).Where(s => s != null)
+                .SelectMany(s => s.Items).OfType<LR2Firearm>().Where(g => g.IsSidearm).ToList();
+            Debug.Log($"[LR2] PAIR SHOTS pistol: {pistols.Count(g => g.SuppressedWhenDrawn)} of {pistols.Count} start with the suppressor ({(LR2Firearm.StartBare ? "start of live play" : "start of the pack")}), lobby muzzle {LR2Session.SelectedMuzzle}");
+
+            IEnumerator Try(SoldierController sc, string who)
+            {
+                var before = sc.InputSource;
+                var puppet = new Puppet();
+                puppet.now.absoluteLook = true;
+                puppet.now.aimYaw = yaw;
+                puppet.now.weaponSlot = 1;
+                sc.InputSource = puppet;
+                yield return Frames(120);
+                var gun = sc.ActiveFirearm;
+                if (gun == null || !gun.IsSidearm) { Debug.Log($"[LR2] PAIR SHOTS pistol {who}: not in the hand"); sc.InputSource = before; yield break; }
+                for (int k = 0; k < 3; k++)
+                {
+                    if (k > 0)
+                    {
+                        // as the player does it: into the inspect pose, the key of the barrel, out of the pose
+                        puppet.now.inspect = true; yield return null; puppet.now.inspect = false; yield return Frames(50);
+                        puppet.now.attachmentSlot = 1; yield return null; puppet.now.attachmentSlot = -1; yield return Frames(5);
+                        puppet.now.inspect = true; yield return null; puppet.now.inspect = false; yield return Frames(60);
+                    }
+                    string now = gun.IsSuppressed ? "suppressed" : "bare", flash = "";
+                    yield return Shot($"pistol_{who}_{k}_{now}", 0f);
+                    LR2.Audio.LR2AudioCapture.LogEvent($"{who} {now}", "mark", 0f, 0f, 0f, 0f, false, false, false);
+                    told = "";
+                    for (int r = 0; r < 2; r++)
+                    {
+                        puppet.now.fire = true;
+                        yield return Shot($"pistol_{who}_{k}_{now}_fire_{r}", 0f);
+                        puppet.now.fire = false;
+                        flash = gun.DescribeMuzzleFlash();
+                        yield return Frames(r == 0 ? 15 : 60);
+                    }
+                    var icon = LR2.UI.HudIcons.WeaponSprite(gun.DisplayName, gun.IsSuppressed);
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS pistol {who} {k}: {now}, muzzle {Vector3.Distance(gun.Muzzle.position, gun.BareMuzzlePosition):0.000} m ahead of the bare one, icon {(icon != null ? icon.name : "none")}, speed {BulletPath.For(gun.Definition, gun.IsSuppressed).Speed:0} m/s") + told + "; " + flash);
+                }
+                if (who != "own")
+                {
+                    var mode = gun.NetMode;
+                    gun.NetMode = LR2Firearm.NetGunMode.Puppet;
+                    gun.NetShot(sc.AimOrigin, Vector3.up, false, false, false, false, false);
+                    bool off = !gun.IsSuppressed;
+                    gun.NetShot(sc.AimOrigin, Vector3.up, true, false, false, false, false);
+                    Debug.Log($"[LR2] PAIR SHOTS pistol as the copy of a network player's: a bare shot takes the suppressor off {off}, a suppressed one puts it on {gun.IsSuppressed}");
+                    gun.NetMode = mode;
+                }
+                sc.InputSource = before;
+            }
+
+            GameEvents.ShotFired += onShot;
+            At(outside, yaw);
+            yield return Frames(60);
+            yield return Try(_player, "own");
+            var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
+            if (other == null) Debug.Log("[LR2] PAIR SHOTS pistol: no other live soldier");
+            else
+            {
+                Alone(other);
+                At(outside, yaw);
+                Vector3 there = outside + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 6f;
+                other.GetComponent<SoldierController>().Teleport(there, yaw);
+                _drawer.pose = new Pose(there + Quaternion.Euler(0f, yaw, 0f) * new Vector3(1.7f, 1.5f, 1.2f), Quaternion.Euler(4f, yaw - 110f, 0f));
+                yield return Try(other.GetComponent<SoldierController>(), "other");
+                _drawer.pose = null;
+                Debug.Log("[LR2] PAIR SHOTS pistol in Meta: " + TelemetryMeta.ActorsJson(new[] { (1, _player.Combatant), (2, other) }));
+                Alone(null);
+            }
+            GameEvents.ShotFired -= onShot;
+            At(outside, yaw);
         }
 
         /// <summary>Without a window Unity draws no camera by itself. Every frame is drawn: exposure, smoothing and fog live on the pictures before.</summary>

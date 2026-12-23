@@ -151,7 +151,7 @@ namespace LR2.AI
 
                 if (dir.utility == BotUtilityAction.ThrowFrag && !Mathf.Approximately(_lastUtilityDirectiveUntil, bb.directiveUntil))
                 {
-                    if (bb.target != null && (bb.targetVisible || bb.TimeSinceSeen < 12f) && bb.targetDistance >= 7f && bb.targetDistance <= 28f)
+                    if (bb.target != null && (bb.targetVisible || bb.TimeSinceInfo < 12f) && bb.targetDistance >= 7f && bb.targetDistance <= 28f)
                     {
                         _lastUtilityDirectiveUntil = bb.directiveUntil;
                         intent.throwGrenade = true;
@@ -170,6 +170,7 @@ namespace LR2.AI
                         {
                             var eng = Engage(bb, intent, now, false);
                             if (holdFire) eng.allowFire = false;
+                            else TryQueueProactiveGrenade(bb, ref eng, fit, now);
                             return eng;
                         }
                         SetGoal(BotGoal.HoldPosition, now);
@@ -206,12 +207,14 @@ namespace LR2.AI
                         }
                         intent.forceAds = false;
                         TrySetWatchLookPoint(ref intent, bb, bb.target != null ? bb.targetLastKnown : (dir.watch != Vector3.zero ? dir.watch : dir.position), now);
+                        TryQueueProactiveGrenade(bb, ref intent, fit, now);
                         return intent;
                     case BotOrder.MoveTo:
                         if (bb.targetVisible && (bb.targetDistance < 25f || dir.aggression > 0.2f))
                         {
                             var eng = Engage(bb, intent, now, true);
                             if (holdFire) eng.allowFire = false;
+                            else TryQueueProactiveGrenade(bb, ref eng, fit, now);
                             return eng;
                         }
                         SetGoal(BotGoal.MoveTo, now);
@@ -220,6 +223,7 @@ namespace LR2.AI
                         intent.hasDestination = true;
                         intent.destination = dir.position;
                         intent.allowSprint = dir.aggression >= -0.3f;
+                        TryQueueProactiveGrenade(bb, ref intent, fit, now);
                         return intent;
                     case BotOrder.Attack:
                         if (dir.target != null && dir.target.IsAlive)
@@ -228,6 +232,7 @@ namespace LR2.AI
                             {
                                 var eng = Engage(bb, intent, now, true);
                                 if (holdFire) eng.allowFire = false;
+                                else TryQueueProactiveGrenade(bb, ref eng, fit, now);
                                 return eng;
                             }
                             SetGoal(BotGoal.Hunt, now);
@@ -237,6 +242,7 @@ namespace LR2.AI
                             intent.destination = dir.target.Position;
                             intent.allowSprint = true;
                             intent.target = dir.target;
+                            TryQueueProactiveGrenade(bb, ref intent, fit, now);
                             return intent;
                         }
                         break;
@@ -319,7 +325,7 @@ namespace LR2.AI
             if (now < _flankUntil) return Flank(bb, intent, now);
 
             // ---------------------------------------------------------- 5. hunt last known position (with tactical corner slicing & peek discipline)
-            if (bb.target != null && bb.TimeSinceSeen < 10f)
+            if (bb.target != null && bb.TimeSinceInfo < 10f)
             {
                 SetGoal(BotGoal.Hunt, now);
                 intent.goal = BotGoal.Hunt;
@@ -358,7 +364,7 @@ namespace LR2.AI
             {
                 Vector3 fPos = flag.ActiveFlagPosition;
                 float distToFlag = Vector3.Distance(bb.position, fPos);
-                if (!bb.targetVisible && (bb.target == null || bb.TimeSinceSeen > 3.2f || distToFlag > flag.ActiveRadius * 0.7f))
+                if (!bb.targetVisible && (bb.target == null || bb.TimeSinceInfo > 3.2f || distToFlag > flag.ActiveRadius * 0.7f))
                     return ObjectiveFlag(bb, intent, flag, selfCombatant, now, urgent: false);
             }
 
@@ -633,7 +639,7 @@ namespace LR2.AI
             if (moveDir.sqrMagnitude < 0.25f) moveDir = Vector3.forward;
             else moveDir.Normalize();
 
-            if (bb.target != null && bb.TimeSinceSeen < 10f)
+            if (bb.target != null && bb.TimeSinceInfo < 10f)
             {
                 Vector3 toLkp = bb.targetLastKnown - bb.position;
                 toLkp.y = 0f;
@@ -706,7 +712,7 @@ namespace LR2.AI
         {
             if (LR2.Net.NetGame.Instance == null || _bot == null) return false;
             if (_contactAt < 0f) _contactAt = bb.time;
-            if (bb.target != null) _contactAt = Mathf.Max(_contactAt, bb.time - bb.TimeSinceSeen);
+            if (bb.target != null) _contactAt = Mathf.Max(_contactAt, bb.time - bb.TimeSinceInfo);
             if (bb.time - _contactAt < NetSearchAfter) return false;
             var self = _bot.Combatant;
             TeamId own = self != null ? self.Team : TeamId.None;
@@ -977,7 +983,7 @@ namespace LR2.AI
                 LookAtThreat(ref intent, bb);
                 return intent;
             }
-            if (bb.target != null && bb.TimeSinceSeen < 8f)
+            if (bb.target != null && bb.TimeSinceInfo < 8f)
             {
                 SetGoal(BotGoal.Hunt, now);
                 CurrentReason = "Dumb: hunt";

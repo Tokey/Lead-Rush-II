@@ -35,6 +35,8 @@ namespace LR2.Net
         private bool _inMatchWhenOpened;
         private string _hint = "";
         private bool _wasInMatch;
+        private float _leaveUntil;
+        private bool _leaveSure;
 
         // styles
         private bool _stylesReady;
@@ -365,9 +367,17 @@ namespace LR2.Net
             }
             GUILayout.FlexibleSpace();
             if (!string.IsNullOrEmpty(L.notice)) GUILayout.Label(L.notice, _accentLabel, GUILayout.Height(50f));
-            if (!string.IsNullOrEmpty(_hint)) GUILayout.Label(_hint, _dim, GUILayout.Height(50f), GUILayout.MaxWidth(520f));
-            if (Btn(s.Role == NetRole.Host ? "CLOSE THE GAME" : "LEAVE", 220f, false, true, 50f))
+            // B224: a slip of the mouse must not end a match, or a lobby others wait in. The question of the menus would lie under
+            // this screen (IMGUI draws last), so the button itself asks and takes the second press. Decided once a frame, at the
+            // layout pass: a label that comes or goes between the passes is an error in IMGUI.
+            bool asks = InMatch || (s.Role == NetRole.Host && L.players.Count > 1);
+            if (Event.current.type == EventType.Layout) _leaveSure = asks && Time.unscaledTime < _leaveUntil;
+            string hint = !_leaveSure ? _hint : s.Role == NetRole.Host ? "The game closes for everyone." : "You leave the match. It goes on for the others.";
+            if (!string.IsNullOrEmpty(hint)) GUILayout.Label(hint, _dim, GUILayout.Height(50f), GUILayout.MaxWidth(520f));
+            if (Btn(_leaveSure ? "SURE? PRESS AGAIN" : s.Role == NetRole.Host ? "CLOSE THE GAME" : "LEAVE", 220f, _leaveSure, true, 50f))
             {
+                if (asks && !_leaveSure) { _leaveUntil = Time.unscaledTime + 4f; GUIUtility.ExitGUI(); }
+                _leaveUntil = 0f;
                 s.Leave();
                 if (!InMatch) s.StartBrowse();
             }

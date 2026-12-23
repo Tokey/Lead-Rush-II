@@ -209,6 +209,11 @@ namespace LR2.Weapons
         public override string DisplayName => definition != null ? definition.displayName : base.DisplayName;
         /// <summary>B136: the definition says so, or a suppressor is the active barrel attachment.</summary>
         public bool IsSuppressed => (definition != null && definition.suppressed) || _suppressorFitted;
+        /// <summary>The pistol (12-22): it has a start muzzle of its own; the muzzle chosen in the lobby is the primary gun's.</summary>
+        public bool IsSidearm => definition != null && definition.weaponClass == WeaponClass.Pistol;
+        /// <summary>Like <see cref="IsSuppressed"/>, but also right for a gun that is still in its holster: a gun gets its start
+        /// muzzle only when it is drawn for the first time.</summary>
+        public bool SuppressedWhenDrawn => _bareStartDone ? IsSuppressed : (definition != null && definition.suppressed) || (StartMuzzle ?? PackStartsSuppressed);
         public override bool HasEditableAttachments => kinemationAttachments &&
             (scopeGroups.Count > 0 || barrelAttachments.attachments.Count > 1 || gripAttachments.attachments.Count > 1 || muzzle != null);
         public override float GrenadeThrowDuration => FPSAnimationAsset.IsValid(grenadeClip) && grenadeClip.clip != null
@@ -347,6 +352,8 @@ namespace LR2.Weapons
         private SightPivotLink _sightPivotLink;
         private SightPivotCacheSettings _sightPivotCacheSettings;
         private SightPivotApplySettings _sightPivotApplySettings;
+        private LR2WallLink _wallLink;                // the gun at a wall (LR2GunAtWall), null with Kinemation's own layer
+        private LR2WallSettings _wallSettings;
         private FPSCameraShake _adsCameraShakeRuntime;
         private bool _pivotFeel;
         private LR2RecoilKickMotion _kickMotion;
@@ -365,6 +372,8 @@ namespace LR2.Weapons
 
         /// <summary>B233: the sight pivot of this gun (null when it is switched off). The aim audit reads its diagnostics.</summary>
         public SightPivotLink SightPivot => _sightPivotLink;
+        /// <summary>What a wall does to this gun right now (null with the old layer). For checks.</summary>
+        public LR2WallLink AtWall => _wallLink;
         // The curve Kinemation's ADS layer applies to its linear aiming weight (see SetAdsCurve): which way it was built
         // and the point (weight, eased value) it starts from.
         private bool _adsCurveIn = true;
@@ -1040,18 +1049,39 @@ namespace LR2.Weapons
         }
 
         /// <summary>
-        /// B298 / B291: the muzzle a gun starts with. The player's guns take the choice of the lobby ("YOUR MUZZLE"); the bots'
-        /// guns start bare (their shots are loud, the flash shows). Automated runs keep the pack's start (the suppressor is the
-        /// first barrel choice of the pack) unless they ask: <c>-lr2BareMuzzle</c> bare, <c>-lr2Suppressor</c> suppressed on
-        /// every gun, the built one included. <c>-lr2StartSuppressed</c> gives the pack's start everywhere.
+        /// B298 / B291: the muzzle a gun starts with. The player's primary gun takes the choice of the lobby ("YOUR MUZZLE"); the
+        /// bots' primary guns start bare (their shots are loud, the flash shows). The pistol has its suppressor on from the start,
+        /// whoever carries it (<see cref="SidearmStartsSuppressed"/>). Automated runs keep the pack's start (the suppressor is the
+        /// first barrel choice of the pack) unless they ask: <c>-lr2BareMuzzle</c> the start of live play, <c>-lr2Suppressor</c>
+        /// suppressed on every gun, the built one included. <c>-lr2StartSuppressed</c> gives the pack's start everywhere.
         /// </summary>
         private void ApplyStartMuzzle()
         {
-            if (LR2RunFlags.HasFlag("-lr2Suppressor")) { SetSuppressor(true); return; }
-            if (!StartBare) return;
-            bool want = !LR2RunFlags.IsAutomatedRun && Owner != null && Owner.IsLocalPlayer && LR2.Game.LR2Session.SelectedMuzzle == 1;
-            if (!want) { TryFitBareMuzzle(); return; }
-            if (!SetSuppressor(true)) Debug.LogWarning($"[LR2] {name}: the suppressor could not be fitted");
+            bool? suppressor = StartMuzzle;
+            if (suppressor == null) return;
+            if (suppressor == false) TryFitBareMuzzle();
+            else if (!SetSuppressor(true)) Debug.LogWarning($"[LR2] {name}: the suppressor could not be fitted");
+        }
+
+        /// <summary>True: this gun starts with a suppressor, false: bare, null: as the pack has it.</summary>
+        private bool? StartMuzzle
+        {
+            get
+            {
+                if (LR2RunFlags.HasFlag("-lr2Suppressor")) return true;
+                if (!StartBare) return null;
+                if (IsSidearm && SidearmStartsSuppressed) return true;
+                return !LR2RunFlags.IsAutomatedRun && Owner != null && Owner.IsLocalPlayer && LR2.Game.LR2Session.SelectedMuzzle == 1;
+            }
+        }
+
+        private bool PackStartsSuppressed
+        {
+            get
+            {
+                var first = barrelAttachments != null && barrelAttachments.attachments.Count > 0 ? barrelAttachments.attachments[0] : null;
+                return first != null && IsSuppressorName(first.name);
+            }
         }
 
         private void RefreshSuppressor()
@@ -1140,7 +1170,8 @@ namespace LR2.Weapons
                 // B298: a gun without a suppressor in its pack fits the built one on the same key
                 if (HasPackSuppressor || barrelAttachments.attachments.Count > 1) { barrelAttachments.CycleAttachments(_fpsAnimator); RefreshSuppressor(); }
                 else SetSuppressor(!_suppressorFitted);
-                if (Owner != null && Owner.IsLocalPlayer && !LR2RunFlags.IsAutomatedRun) LR2.Game.LR2Session.SelectedMuzzle = _suppressorFitted ? 1 : 0;
+                // the lobby's choice is the primary gun's: the key on the pistol leaves it alone (12-22)
+                if (Owner != null && Owner.IsLocalPlayer && !IsSidearm && !LR2RunFlags.IsAutomatedRun) LR2.Game.LR2Session.SelectedMuzzle = _suppressorFitted ? 1 : 0;
                 if (Owner != null) GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "SUPPRESSOR_TOGGLE", value = _suppressorFitted ? "1" : "0" });
             }
             else if (attachmentTypeIndex == 2) gripAttachments.CycleAttachments(_fpsAnimator);
@@ -1302,6 +1333,7 @@ namespace LR2.Weapons
                         }
                     }
                     InsertSightPivotLayers();
+                    InsertWallLayer();
                 }
                 _entity.animatorProfile = _runtimeProfile;
             }
@@ -1346,6 +1378,30 @@ namespace LR2.Weapons
                 if (list[i] is KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer.IkLayerSettings) { ikIndex = i; break; }
             if (ikIndex < 0) list.Add(_sightPivotApplySettings);
             else list.Insert(ikIndex, _sightPivotApplySettings);
+        }
+
+        /// <summary>
+        /// User 12-22, "it takes the weapon back way too much": the wall layer takes the place of the collision layer of the pack, with its
+        /// weights (nothing at full aim, nothing in a sprint), but as the last one before the arms are solved.
+        /// </summary>
+        private void InsertWallLayer()
+        {
+            if (!LR2GunAtWall.Enabled || _wallSettings != null) return;
+            if (!(_runtimeCollisionSettings is KINEMATION.FPSAnimationFramework.Runtime.Layers.CollisionLayer.CollisionLayerSettings old)) return;
+            var list = _runtimeProfile.settings;
+            if (!list.Remove(old)) return;
+
+            _wallLink = new LR2WallLink { gun = this, sight = _sightPivotLink };
+            _wallSettings = ScriptableObject.CreateInstance<LR2WallSettings>();
+            _wallSettings.name = $"Wall_{name}_Runtime";
+            _wallSettings.hideFlags = HideFlags.HideAndDontSave;
+            _wallSettings.rigAsset = old.rigAsset;
+            _wallSettings.weaponIkBone = old.weaponIkBone;
+            _wallSettings.alpha = old.alpha;
+            _wallSettings.curveBlending = old.curveBlending;
+            _wallSettings.link = _wallLink;
+            int ik = list.FindLastIndex(s => s is KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer.IkLayerSettings);
+            list.Insert(ik < 0 ? list.Count : ik, _wallSettings);
         }
 
         /// <summary>
@@ -1460,26 +1516,33 @@ namespace LR2.Weapons
             return true;
         }
 
-        /// <summary>B354: takes the weight of the gun out of a point and a direction of the gun as it was drawn.</summary>
+        /// <summary>B354: takes the weight of the gun, and what a wall did to it, out of a point and a direction of the gun as it was drawn.</summary>
         public void WithoutWeight(ref Vector3 origin, ref Vector3 direction)
         {
             var link = _sightPivotLink;
             var bone = transform.parent;
-            if (link == null || bone == null || s_keepWeightInShot) return;
-            Quaternion turned = bone.rotation, back = Quaternion.Inverse(link.weightRotLocal);
-            Vector3 local = Quaternion.Inverse(turned) * (origin - bone.position);
-            origin = bone.position + turned * (back * (local - link.weightPosLocal));
-            direction = turned * (back * (Quaternion.Inverse(turned) * direction));
+            if (bone == null || s_keepWeightInShot) return;
+            Vector3 at = bone.position;
+            Quaternion turned = bone.rotation, back = Quaternion.Inverse(turned);
+            Vector3 local = back * (origin - at), line = back * direction;
+            // in the order opposite to the layers: the wall went on last
+            if (_wallLink != null) { turned *= Quaternion.Inverse(_wallLink.rotLocal); at -= turned * _wallLink.posLocal; }
+            if (link != null) { turned *= Quaternion.Inverse(link.weightRotLocal); at -= turned * link.weightPosLocal; }
+            origin = at + turned * local;
+            direction = turned * line;
         }
 
-        /// <summary>B354, checks: degrees and metres between the sight line without the weight, as the round takes it, and the line the gun
-        /// had before the weight was put on; and the degrees the weight turned it by. False while nothing is weighed.</summary>
+        /// <summary>B354, checks: degrees and metres between the sight line without the weight and the wall, as the round takes it, and the line
+        /// the gun had before they were put on; and the degrees they turned it by. False while there is neither.</summary>
         public bool CheckWeight(out float degrees, out float metres, out float weighed)
         {
             degrees = metres = weighed = 0f;
             var link = _sightPivotLink;
             var bone = transform.parent;
-            if (link == null || bone == null || (link.weightRotLocal == Quaternion.identity && link.weightPosLocal == Vector3.zero)) return false;
+            if (link == null || bone == null) return false;
+            bool weight = link.weightRotLocal != Quaternion.identity || link.weightPosLocal != Vector3.zero;
+            bool wall = _wallLink != null && (_wallLink.rotLocal != Quaternion.identity || _wallLink.posLocal != Vector3.zero);
+            if (!weight && !wall) return false;
             if (!TryGetDrawnSightLine(out Vector3 from, out Vector3 line, out _)) return false;
             // what moved the bone after the layer (the body springs), then the pose before the weight
             Quaternion later = bone.rotation * Quaternion.Inverse(link.heavyPose.rotation);
@@ -2138,12 +2201,20 @@ namespace LR2.Weapons
         /// <summary>
         /// B291 (user 12-18: "i dont see any muzzle flash, nor smoke disperse"): every rifle of the pack has its suppressor as the
         /// first barrel choice, and a suppressor hides the flash and the side jets. Live play now starts every gun with the bare
-        /// muzzle; the suppressor is still one press away (attachment editing, key 1). Automated runs keep the old start
-        /// (<c>-lr2BareMuzzle</c> turns it on there, <c>-lr2StartSuppressed</c> gives the old start everywhere).
+        /// muzzle (since 12-22 every gun but the pistol); the suppressor is still one press away (attachment editing, key 1).
+        /// Automated runs keep the old start (<c>-lr2BareMuzzle</c> turns the start of live play on there,
+        /// <c>-lr2StartSuppressed</c> gives the old start everywhere).
         /// </summary>
         public static bool StartBare => s_startBare ??= !LR2RunFlags.HasFlag("-lr2StartSuppressed") &&
                                                         (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2BareMuzzle"));
         private static bool? s_startBare;
+
+        /// <summary>
+        /// 12-22 (user: "by default make it equip surpressior and the current sound is great"): the pistol starts with its
+        /// suppressor on, for everybody who carries it. <c>-lr2PistolBare</c> lets it start like the primary guns, as until 12-22.
+        /// </summary>
+        public static bool SidearmStartsSuppressed => s_sidearmSuppressed ??= !LR2RunFlags.HasFlag("-lr2PistolBare");
+        private static bool? s_sidearmSuppressed;
         private bool _bareStartDone;
 
         /// <summary>
@@ -2156,7 +2227,7 @@ namespace LR2.Weapons
         private static float s_gunPull = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetGunPull() { s_gunPull = -1f; s_startBare = null; }
+        private static void ResetGunPull() { s_gunPull = -1f; s_startBare = null; s_sidearmSuppressed = null; }
 
         /// <summary>Per-gun copy of the Kinemation recoil pattern, so per-weapon and ADS scaling never touch the shared demo asset.</summary>
         private RecoilPatternSettings RuntimePattern()
@@ -2281,6 +2352,8 @@ namespace LR2.Weapons
         {
             var owner = Owner;
             var combatant = owner != null ? owner.Combatant : null;
+            // 12-22: the other PCs do not get the attachment key, so the shot tells their copy of the gun what is on its muzzle
+            if (NetMode == NetGunMode.Puppet && suppressed != IsSuppressed) SetSuppressor(suppressed);
             var shot = Ballistics.Fire(combatant, definition, origin, direction, Muzzle.position, tracer, gameObject, Muzzle, suppressed);
             if (effects)
             {
@@ -2403,6 +2476,7 @@ namespace LR2.Weapons
 
         private void Shoot()
         {
+            long stage = LR2.Core.LR2HitchLog.Begin;
             if (_pendingEmptyAt > 0f) ResetWeaponAnimatorToRest("weapon animator bound (shot while settling)");
             EnsureHeatFX();
             if (Time.time - _lastHeatShotTime > HeatPause)
@@ -2432,6 +2506,8 @@ namespace LR2.Weapons
             // and botTracerEvery are no longer read
             const bool tracer = true;
 
+            LR2.Core.LR2HitchLog.Took("shot heat", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
             Vector3 firstEnd = Vector3.zero;
             Vector3 firstDir = aimDir;
             bool haveEnd = false;
@@ -2445,6 +2521,8 @@ namespace LR2.Weapons
 
             if (definition != null) _bloom = Mathf.Min(definition.maxBloom, _bloom + definition.bloomPerShot);
 
+            LR2.Core.LR2HitchLog.Took("shot bullet", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
             // Visuals / Kinemation
             if (muzzleFlash != null)
             {
@@ -2454,6 +2532,7 @@ namespace LR2.Weapons
                 // 12-19 (user: BF6's muzzle flash lights the player orange): the shooter's own gun and hands, seen from their eyes
                 if (owner.IsViewedFirstPerson) LR2ShooterGlow.Shot(owner, Muzzle, transform, muzzleFlash.LastShare, AdsEased);
             }
+            LR2WallDust.Muzzle(Muzzle.position, Muzzle.forward, _suppressorFitted);     // B290
             if (_gunParts != null) _gunParts.OnShot();
             TriggerShotAt = Time.time;
             if (shellEjector != null && definition != null && definition.audio != null)
@@ -2500,7 +2579,11 @@ namespace LR2.Weapons
             if (!body) StartKick();
             else if (definition != null && owner.Body != null) owner.Body.Shot(definition.recoilKick, _feel, Mathf.Clamp(_sprayWeaveNow / 0.6f, -1f, 1f), owner.IsAiming);
 
+            LR2.Core.LR2HitchLog.Took("shot look", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
             PlayShotAudio();
+            LR2.Core.LR2HitchLog.Took("shot sound", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
             _lastShotTime = Time.time;
 
             // Gameplay events
@@ -2533,6 +2616,7 @@ namespace LR2.Weapons
             GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
             Fired?.Invoke();
             AmmoChanged?.Invoke();
+            LR2.Core.LR2HitchLog.Took("shot told", stage);
         }
 
         public void SetReplayAmmo(int mag)
@@ -2553,6 +2637,7 @@ namespace LR2.Weapons
                 else muzzleFlash.PlaySuppressed(aiming && firstPerson ? 1f : 0f);
                 if (firstPerson && Owner != null) LR2ShooterGlow.Shot(Owner, Muzzle, transform, muzzleFlash.LastShare, aiming ? 1f : 0f);
             }
+            LR2WallDust.Muzzle(mPos, Muzzle.forward, suppressed);
             if (_gunParts != null) _gunParts.OnShot();
             TriggerShotAt = Time.time;
             if (shellEjector != null && definition != null && definition.audio != null)
@@ -2575,14 +2660,27 @@ namespace LR2.Weapons
                 StartKick();
             }
             if (definition != null && definition.audio != null)
-                PlayWeaponShotAudio(definition.audio, mPos, firstPerson, suppressed, aiming, LR2Audio.IsIndoors(mPos), true, 0f, _shotCounter++, false);
+            {
+                Vector3 from = SoundAt();
+                PlayWeaponShotAudio(definition.audio, from, firstPerson, suppressed, aiming, LR2Audio.IsIndoors(from), true, 0f, _shotCounter++, false);
+            }
+        }
+
+        /// <summary>Where a shot sounds from: the muzzle, or the near side of the wall it is in. A gun held level against a wall
+        /// (LR2GunAtWall) would take the sound of the room behind it.</summary>
+        private Vector3 SoundAt()
+        {
+            Vector3 pos = Muzzle.position, ahead = transform.forward;
+            if (LR2GunAtWall.Enabled && Physics.Linecast(transform.position - ahead * LR2WallTuck.Behind, pos, out var wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                pos = wall.point - ahead * 0.05f;
+            return pos;
         }
 
         private void PlayShotAudio()
         {
             if (definition == null || definition.audio == null) return;
             var a = definition.audio;
-            Vector3 pos = Muzzle.position;
+            Vector3 pos = SoundAt();
             var combatant = Owner != null ? Owner.Combatant : null;
             _indoors = LR2GunAudio.GetShooterIndoors(GetHashCode(), pos);
             float overheat = Mathf.Clamp01((_barrelHeat - 0.30f) / 0.70f);
@@ -2823,6 +2921,8 @@ namespace LR2.Weapons
             if (_runtimeViewSettings != null) Destroy(_runtimeViewSettings);
             if (_sightPivotCacheSettings != null) Destroy(_sightPivotCacheSettings);
             if (_sightPivotApplySettings != null) Destroy(_sightPivotApplySettings);
+            if (_wallSettings != null) Destroy(_wallSettings);
+            if (_wallLink != null) { _wallLink.gun = null; _wallLink.sight = null; }   // JobRef keeps the link, it must not keep the gun
             if (_adsCameraShakeRuntime != null) Destroy(_adsCameraShakeRuntime);
             if (_shakeNow != null) Destroy(_shakeNow);
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
@@ -3165,6 +3265,7 @@ namespace LR2.Weapons
             if (Owner == null || Owner.IsDead)
             {
                 _weight?.Clear();
+                _wallLink?.Clear();
                 if (_sightPivotLink != null)
                 {
                     _sightPivotLink.weightRotLocal = Quaternion.identity;

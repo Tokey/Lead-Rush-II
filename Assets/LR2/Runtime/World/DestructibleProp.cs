@@ -462,7 +462,6 @@ namespace LR2.World
 
         private void TriggerExplosion(Vector3 center, DamageInfo triggerInfo)
         {
-            WallBreach.OnBlast(center, 0.8f, triggerInfo.attacker);   // B329: a burning drum opens the building wall beside it
             // B112: the Particle Pack fireball (sized to the blast) and a light pulse; the old effect only without the pack
             var fxLib = LR2FxLibrary.Instance;
             // B296: in live play a ball of flame that rolls up and turns into black smoke (LR2Blast); automated runs as before
@@ -512,6 +511,8 @@ namespace LR2.World
                 };
                 dmg.ApplyDamage(ref splash);
             }
+            // B329: a burning drum opens the building wall beside it; last, so that nobody behind the wall is hit through the new hole
+            WallBreach.OnBlast(center, 0.8f, triggerInfo.attacker);
         }
     }
 }

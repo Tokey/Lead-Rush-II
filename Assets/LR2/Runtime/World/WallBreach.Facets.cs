@@ -266,6 +266,7 @@ namespace LR2.World
         /// A hole of radius <paramref name="r"/> round <paramref name="c"/>: every facet whose middle lies inside a wandering outline
         /// goes, and always the one under the middle. With <paramref name="limitR"/> no facet goes that would reach past it.
         /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void CarveFacets(Vector2 c, float r, int seed, Vector2 limitC, float limitR)
         {
             float s = (seed & 1023) * 0.613f, size = FacetSize, far = r * 1.3f + size * 1.6f;
@@ -296,6 +297,7 @@ namespace LR2.World
 
         /// <summary>The solid cell a round struck: the one under the point, else the nearest of those around it (the drawn edge lies
         /// up to half a cell from the cells' own).</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private bool SolidNear(Vector2 p, out int i, out int j)
         {
             i = Mathf.Clamp(Mathf.FloorToInt(p.x / _cu), 0, _nu - 1);
@@ -330,6 +332,7 @@ namespace LR2.World
             EmptyFacet(id, i, j);
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void EmptyFacet(int id, int i, int j)
         {
             int ru = Mathf.CeilToInt(0.46f / _cu), rv = Mathf.CeilToInt((Kind == WallKind.PlankV ? 0.46f : 0.25f) / _cv);
@@ -341,6 +344,7 @@ namespace LR2.World
         private readonly HashSet<int> _loose = new HashSet<int>();
 
         /// <summary>The new edge round something that fell: single facets break out of it, now and then a second one behind.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void RoughenFacets(int a0, int a1, int b0, int b1)
         {
             for (int pass = 0; pass < 2; pass++)
@@ -355,7 +359,7 @@ namespace LR2.World
                         bool rim = (i > 0 && !_solid[k - 1]) || (i < _nu - 1 && !_solid[k + 1]) || (j > 0 && !_solid[k - _nu]) || (j < _nv - 1 && !_solid[k + _nu]);
                         if (!rim) continue;
                         int id = FacetId(k);
-                        if (H(id, Collapses, 71 + pass) < share) _loose.Add(id);
+                        if (H(id, _fallNo, 71 + pass) < share) _loose.Add(id);
                     }
                 if (_loose.Count == 0) continue;
                 for (int j = b0; j <= b1; j++)

@@ -1174,7 +1174,7 @@ namespace LR2.World
                     // Driven snapshots already hold Kinemation weapon/camera shake; only add legacy shake when undriven.
                     if (playLegacyKinemationShake) PlayReplayShake();
                     // The live CameraShake would stack on a camera whose recorded shake is already real: off by default.
-                    if (stackLiveCameraShakeOnReplay) CameraShake.ReplayShot(_killerGunDef, aimBlend > 0.5f);
+                    if (stackLiveCameraShakeOnReplay) CameraShake.ReplayShot(_killerGunDef, aimBlend > 0.5f, s.suppressed);
                 }
 
                 Vector3 muzzle = muzzleTf != null
@@ -1187,7 +1187,11 @@ namespace LR2.World
                 if (flashes != null)
                 {
                     for (int m = 0; m < flashes.Length; m++)
-                        if (flashes[m] != null) flashes[m].Play();
+                        if (flashes[m] != null)
+                        {
+                            if (s.suppressed) flashes[m].PlaySuppressed(); // 12-22: the pistol starts with its suppressor
+                            else flashes[m].Play();
+                        }
                 }
                 var gun = isKiller && _killer != null ? _killer.ActiveFirearm : null;
                 var profile = s.audioProfile != null ? s.audioProfile
@@ -1612,6 +1616,9 @@ namespace LR2.World
             _killerMirrors = LR2SightMirror.TakeOver(_killerGunPuppet);
             _victimMirrors = LR2SightMirror.TakeOver(_victimGunPuppet);
             _killerScopes = LR2ScopeView.ForCopy(_killerGunPuppet);
+            // 12-22: in the dark the replay shows the others as the live view does; the arms and the gun it looks over stay as they are
+            LR2SoldierRim.OwnCopy(_killerPuppet, _killerGunPuppet);
+            LR2SoldierRim.Copy(_victimPuppet, _victimGunPuppet);
             _puppetMuzzle = null;
             _puppetMuzzleFlashes = _killerGunPuppet != null ? _killerGunPuppet.GetComponentsInChildren<MuzzleFlash>(true) : null;
             if (_killerGunPuppet != null)
@@ -1694,6 +1701,7 @@ namespace LR2.World
                 a.gun = gunSrc != null ? MakePuppet(gunSrc, "KillcamPuppet_ExtraGun_" + a.sc.name, false, keepMuzzleFlash: true, isPlayerTeamLaser: green) : null;
                 a.flashes = a.gun != null ? a.gun.GetComponentsInChildren<MuzzleFlash>(true) : null;
                 a.mirrors = LR2SightMirror.TakeOver(a.gun);
+                LR2SoldierRim.Copy(a.body, a.gun);
                 if (a.gun != null)
                     foreach (var t in a.gun.GetComponentsInChildren<Transform>(true))
                         if (t.name == "Muzzle") { a.muzzle = t; break; }
@@ -1931,7 +1939,7 @@ namespace LR2.World
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;   // B224: 1920 x 1080 units always fit, also on an ultrawide screen
             void Bar(float yMin, float yMax)
             {
                 var b = new GameObject("Bar", typeof(RectTransform), typeof(Image));

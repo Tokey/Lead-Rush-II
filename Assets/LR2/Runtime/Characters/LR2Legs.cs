@@ -28,6 +28,8 @@ namespace LR2.Characters
         private const float LetGo = 0.30f;                  // metres a nailed foot may be away from where the motion wants it
         private const float HipReach = 0.055f, MaxHipTurn = 62f;
         private const float StepSeconds = 0.27f;
+        private const float LiftHalf = 0.03f;               // seconds: how softly a foot pulled off its place comes up
+        private const float Clearance = 0.028f;             // metres a foot that swings past keeps from the ground
 
         private sealed class Foot
         {
@@ -48,6 +50,7 @@ namespace LR2.Characters
             public Vector3 nail;
             public float nailYaw;
             public float ground, groundSpeed;
+            public float clear, clearSpeed, lift, liftSpeed;
             public bool haveGround;
             // a step on the spot
             public float step = -1f, stepLift;
@@ -70,6 +73,7 @@ namespace LR2.Characters
         private float _weight;
         private Vector3 _lastAt;
         private Vector3 _speed;                             // planar, world, a little smoothed
+        private float _rise, _run;                          // metres a second up and over the ground, a little smoothed
         private float _legYaw, _legYawSpeed;                // degrees, world
         private int _mode;                                  // 0 ahead, 1 to the right, -1 to the left, 2 back
         private bool _moving;
@@ -251,8 +255,12 @@ namespace LR2.Characters
 
             Vector3 at = transform.position;
             if ((at - _lastAt).sqrMagnitude > 1f) _fresh = true;                   // a new life or a big correction
+            Vector3 gone = _fresh || dt < 1e-4f ? Vector3.zero : (at - _lastAt) / dt;
             _lastAt = at;
             if (_fresh) Begin(at);
+            float soon = 1f - Mathf.Exp(-dt / 0.12f);
+            _rise += (gone.y - _rise) * soon;
+            _run += (new Vector2(gone.x, gone.z).magnitude - _run) * soon;
 
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
             Steer(data, dt);
@@ -271,6 +279,7 @@ namespace LR2.Characters
             _speed = Vector3.ProjectOnPlane(_movement.Velocity, Vector3.up);
             _moving = _speed.magnitude > 0.45f;
             _stillFor = 0f;
+            _rise = _run = 0f;
             _frame = -1f;
             _stride = 1f; _strideSpeed = _bend = _bendSpeed = _drop = _dropSpeed = 0f;
             _hipYawOff = _hipYawOffSpeed = 0f;
@@ -287,6 +296,7 @@ namespace LR2.Characters
                 f.offYaw = f.offYawSpeed = f.offPitch = f.offPitchSpeed = f.offKnee = f.offKneeSpeed = 0f;
                 f.nailed = false;
                 f.haveGround = false;
+                f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
                 f.step = -1f;
             }
         }
@@ -378,7 +388,7 @@ namespace LR2.Characters
                 var f = _feet[s];
                 Goal(s, ahead, turned, out Vector3 ball, out float yaw, out float pitch, out float knee, out bool stands);
                 Vector3 want = at + legs * ball;
-                float ground = Ground(f, want, at.y, dt);
+                float ground = Ground(f, want, at, dt);
                 want.y = ground + f.ballHeight + Mathf.Max(0f, ball.y);
                 float wantYaw = _legYaw + yaw;
 
@@ -409,13 +419,25 @@ namespace LR2.Characters
                     f.ball = want + f.off;
                     f.ball.y = Mathf.Max(f.ball.y, ground + f.ballHeight);
                     f.yaw = wantYaw + f.offYaw;
+                    // the captured people walked on a smooth floor in soft shoes and let a foot brush over it: in a crouch it went
+                    // along the ground at 7 m/s. A foot that swings fast stays a little above it, one that comes down slowly does not.
+                    float fast = dt > 0f ? new Vector2(f.ball.x - before.x, f.ball.z - before.z).magnitude / dt : 0f;
+                    Spring(ref f.clear, ref f.clearSpeed, stands ? 0f : Clearance * Mathf.Clamp01((fast - 0.6f) / 1.8f), 0.022f, dt);
+                    if (f.clear > 1e-4f)
+                    {
+                        float over = f.ball.y - ground - f.ballHeight, gap = over - f.clear, soft = 0.35f * f.clear;
+                        f.ball.y = ground + f.ballHeight + 0.5f * (over + f.clear + Mathf.Sqrt(gap * gap + soft * soft));
+                    }
+                    float lift = 0f;
                     if (f.catching)
                     {
                         // pulled off its place while the motion says it stands: a quick step to where it belongs, not nailed again on the spot
                         float away = new Vector2(f.off.x, f.off.z).magnitude;
-                        f.ball.y += Mathf.Min(0.07f, 0.3f * away);
+                        lift = Mathf.Min(0.07f, 0.3f * away);
                         if (!stands || (away < 0.05f && Mathf.Abs(f.offYaw) < 8f)) f.catching = false;
                     }
+                    Spring(ref f.lift, ref f.liftSpeed, lift, LiftHalf, dt);
+                    f.ball.y += f.lift;
                     if (stands && !f.catching && f.ball.y < ground + f.ballHeight + 0.035f)
                     {
                         f.nailed = true;
@@ -428,6 +450,7 @@ namespace LR2.Characters
                 {
                     f.ball = new Vector3(f.nail.x, Mathf.Lerp(f.ball.y, ground + f.ballHeight, 1f - Mathf.Exp(-dt / 0.03f)), f.nail.z);
                     f.yaw = f.nailYaw;
+                    f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
                 }
                 f.pitch = pitch + f.offPitch;
                 f.knee = knee + f.offKnee;
@@ -546,6 +569,7 @@ namespace LR2.Characters
         private static void Leave(Foot f, Vector3 want, float yaw, float pitch, float knee)
         {
             f.off = f.ball - want; f.offSpeed = Vector3.zero;
+            f.off.y -= f.lift;      // the lift is put on again in the same frame
             f.offYaw = Mathf.DeltaAngle(yaw, f.yaw); f.offYawSpeed = 0f;
             f.offPitch = Mathf.DeltaAngle(pitch, f.pitch); f.offPitchSpeed = 0f;
             f.offKnee = Mathf.DeltaAngle(knee, f.knee); f.offKneeSpeed = 0f;
@@ -586,9 +610,10 @@ namespace LR2.Characters
                 var f = _feet[s];
                 Stance(s, out Vector3 spot, out float yaw, out float knee);
                 Vector3 want = at + legs * spot;
-                float ground = Ground(f, want, at.y, dt), wantYaw = _legYaw + yaw;
+                float ground = Ground(f, want, at, dt), wantYaw = _legYaw + yaw;
                 want.y = ground + f.ballHeight;
                 Fade(f, dt);
+                f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
                 if (f.step >= 0f)
                 {
                     f.step = Mathf.Min(1f, f.step + dt / StepSeconds);
@@ -772,11 +797,16 @@ namespace LR2.Characters
         }
 
         /// <summary>Height of the ground under a foot: stairs, rubble and slopes, as far as a leg can follow.</summary>
-        private float Ground(Foot f, Vector3 under, float root, float dt)
+        private float Ground(Foot f, Vector3 under, Vector3 at, float dt)
         {
-            float g = root;
-            if (Physics.Raycast(new Vector3(under.x, root + 0.55f, under.z), Vector3.down, out var hit, 1.0f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
-                && hit.normal.y > 0.6f && hit.point.y > root - 0.32f && hit.point.y < root + 0.42f) g = hit.point.y;
+            float root = at.y, g = root;
+            // up and down a stair the next step under a long stride is higher or lower by what he climbs on the way there
+            float ahead = _run > 0.5f ? Vector3.Dot(under - at, _speed.normalized) * Mathf.Clamp(_rise / _run, -0.8f, 0.8f) : 0f;
+            float up = Mathf.Max(0f, ahead), down = Mathf.Max(0f, -ahead);
+            // only the step on the line he climbs, not the top of a crate behind the kerb
+            float most = Mathf.Max(0.42f, ahead + 0.34f), least = Mathf.Min(-0.32f, ahead - 0.32f);
+            if (Physics.Raycast(new Vector3(under.x, root + 0.55f + up, under.z), Vector3.down, out var hit, 1.0f + up + down, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
+                && hit.normal.y > 0.6f && hit.point.y > root + least && hit.point.y < root + most) g = hit.point.y;
             if (!f.haveGround) { f.haveGround = true; f.ground = g; f.groundSpeed = 0f; }
             Spring(ref f.ground, ref f.groundSpeed, g, 0.035f, dt);
             return f.ground;

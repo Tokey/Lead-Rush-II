@@ -287,6 +287,8 @@ namespace LR2.Game
                 new GameObject("[LR2 Killcam]").AddComponent<LR2.World.KillcamDirector>();
             LR2.World.MapAmbientFx.Ensure();
             LR2.World.LR2GroundHaze.Ensure();
+            LR2.World.LR2Litter.Ensure();
+            LR2.Audio.LR2Audio.Prewarm();
             LR2.World.SkyCloudMotion.Ensure();
             LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
             // a replay (Turing trial or Replay Studio) must not record its puppets as a new telemetry log
@@ -889,12 +891,18 @@ namespace LR2.Game
         private void ProcessRespawns()
         {
             if (_respawnAt.Count == 0) return;
-            List<Combatant> ready = null;
-            foreach (var kv in _respawnAt)
-                if (Time.time >= kv.Value) (ready ??= new List<Combatant>()).Add(kv.Key);
-            if (ready == null) return;
-            foreach (var c in ready)
+            // one soldier per frame, the longest waiting first: each costs about 5 ms, and three at once were seen as a stutter
+            while (true)
             {
+                bool any = false;
+                Combatant c = null;
+                float due = Time.time;
+                foreach (var kv in _respawnAt)
+                    if (kv.Value <= due) { any = true; due = kv.Value; c = kv.Key; }
+                if (!any) return;
+                // the player never waits behind a bot: his killcam ends with his time, and a frame of the dead view would show
+                var me = Combatant.FindLocalPlayer();
+                if (me != null && _respawnAt.TryGetValue(me, out float mine) && mine <= Time.time) c = me;
                 _respawnAt.Remove(c);
                 if (c == null) continue;
                 var soldier = c.GetComponent<SoldierController>();
@@ -905,6 +913,7 @@ namespace LR2.Game
                 soldier.Respawn(at, sp != null ? sp.transform.eulerAngles.y : 0f);
                 soldier.ControlsEnabled = State == MatchState.Playing;
                 NetRespawned?.Invoke(c, at, sp != null ? sp.transform.eulerAngles.y : 0f);
+                return;
             }
         }
 

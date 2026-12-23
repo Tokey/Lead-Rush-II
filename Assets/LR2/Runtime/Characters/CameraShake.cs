@@ -227,10 +227,10 @@ namespace LR2.Characters
         }
 
         /// <summary>Killcam: the same shot shake as the live player for a replayed shot of <paramref name="def"/>.</summary>
-        public static void ReplayShot(LR2.Weapons.WeaponDefinition def, bool aiming)
+        public static void ReplayShot(LR2.Weapons.WeaponDefinition def, bool aiming, bool suppressed = false)
         {
             if (Instance == null) return;
-            AddTrauma(Instance.ShotTrauma(def, aiming, def != null && def.suppressed));
+            AddTrauma(Instance.ShotTrauma(def, aiming, suppressed || (def != null && def.suppressed)));
         }
 
         /// <summary>Killcam: replayed damage trauma and flinch jolt matching live play (B186).</summary>

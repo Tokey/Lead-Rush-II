@@ -22,7 +22,10 @@ namespace LR2.Weapons
         private const float DragLength = 420f;
         /// <summary>Length of the straight pieces the path is searched in. A piece is never more than 2 mm beside the curve.</summary>
         public const float Step = 20f;
-        private const float SuppressedSpeed = 0.82f;
+        private const float SuppressedSpeed = 0.82f, SoundSpeed = 343f;
+        /// <summary>A suppressor slows the round down, but not one that is slower than sound anyway: the pistol (270 m/s) shoots to
+        /// the same place with and without it (12-22, its suppressor is on from the start now; 221 m/s would fall 5 cm more at 50 m).</summary>
+        public static bool SlowedBySuppressor(WeaponDefinition def) => def == null || def.muzzleVelocity > SoundSpeed;
 
         private readonly float _speed;
         private readonly float _slope;
@@ -50,7 +53,7 @@ namespace LR2.Weapons
         public static BulletPath For(WeaponDefinition def, bool suppressed)
         {
             if (!Enabled || def == null || def.muzzleVelocity < 50f) return default;
-            return new BulletPath(def.muzzleVelocity * (suppressed ? SuppressedSpeed : 1f), def.zeroDistance);
+            return new BulletPath(def.muzzleVelocity * (suppressed && SlowedBySuppressor(def) ? SuppressedSpeed : 1f), def.zeroDistance);
         }
 
         public bool Straight => _speed <= 0f;

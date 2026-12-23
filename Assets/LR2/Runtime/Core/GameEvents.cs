@@ -194,7 +194,11 @@ namespace LR2.Core
                 catch (Exception ex) { Debug.LogException(ex); }
             }
         }
-        public static void RaiseKilled(in KillEvent e) => Killed?.Invoke(e);
+        public static void RaiseKilled(in KillEvent e)
+        {
+            if (LR2HitchLog.On) LR2HitchLog.Raise(Killed, e);
+            else Killed?.Invoke(e);
+        }
         public static void RaiseShotFired(in ShotEvent e) => ShotFired?.Invoke(e);
         public static void RaiseNoise(in NoiseEvent e) => Noise?.Invoke(e);
         public static void RaiseScore(in ScoreEvent e) => ScoreAwarded?.Invoke(e);

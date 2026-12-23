@@ -36,6 +36,7 @@ namespace LR2.World
         private byte[] _far = System.Array.Empty<byte>();
         private bool[] _bareF = System.Array.Empty<bool>(), _bareB = System.Array.Empty<bool>();
         private bool[] _used = System.Array.Empty<bool>();
+        private bool[] _plainF = System.Array.Empty<bool>(), _plainB = System.Array.Empty<bool>(), _near = System.Array.Empty<bool>();
         private bool _pieceMesh, _worldUv;
 
         /// <summary>Cells round a hole that can lose their skin.</summary>
@@ -125,28 +126,64 @@ namespace LR2.World
         /// <summary>The materials the wall is drawn with now (the rain swaps them for wet copies on the parts).</summary>
         private Material[] DrawnMaterials => _segs != null && _segs.Length > 0 && _segs[0].mr != null ? _segs[0].mr.sharedMaterials : _drawMats;
 
-        /// <summary>How far the skin has come off round the holes: more once a hole is big. Four steps; a step redraws the wall.</summary>
+        /// <summary>How far the skin has come off round the holes: more once a hole is big. Four steps; a step redraws the wall,
+        /// a part per frame.</summary>
         private void SkinStepNow()
         {
             if (!HasCore) return;
-            float r = Mathf.Sqrt(_emptied * _cu * _cv / Mathf.PI);
-            int step = r < 0.1f ? 0 : r < 0.25f ? 1 : r < 0.5f ? 2 : 3;
+            int step = SkinStepFor(_emptied);
             if (step <= _skinStep) return;
             _skinStep = step;
-            for (int k = 0; k < _segs.Length; k++) MarkDirty(k);
+            for (int k = 0; k < _segs.Length; k++) MarkSkin(k);
+        }
+
+        private int SkinStepFor(int emptied)
+        {
+            float r = Mathf.Sqrt(emptied * _cu * _cv / Mathf.PI);
+            return r < 0.1f ? 0 : r < 0.25f ? 1 : r < 0.5f ? 2 : 3;
         }
 
         private float SkinDepth => Kind == WallKind.Render ? 0.017f : Kind == WallKind.Brick ? 0.010f : 0.014f;
 
         private int R(int i, int j) => (j - _ry0) * _rw + (i - _rx0);
 
-        /// <summary>Which cells of the region have lost their skin, front and back.</summary>
+        /// <summary>Which cells of the region have lost their skin, front and back, and which are part of the untouched flat wall.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void FindBare(int c0, int c1, int r0, int r1)
+        {
+            FindSkin(c0, c1, r0, r1);
+            FindPlain(_bareF, _plainF);
+            FindPlain(_bareB, _plainB);
+        }
+
+        /// <summary>A cell is plain when neither it nor one of the eight round it is gone or bare.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        private void FindPlain(bool[] bare, bool[] plain)
+        {
+            for (int y = 0; y < _rh; y++)
+            {
+                int j = y + _ry0, row = y * _rw;
+                bool inside = j >= 0 && j < _nv;
+                for (int x = 0; x < _rw; x++)
+                {
+                    int i = x + _rx0;
+                    plain[row + x] = inside && i >= 0 && i < _nu && (!_solid[j * _nu + i] || bare[row + x]);
+                }
+                for (int x = 0; x < _rw; x++)
+                    _near[row + x] = plain[row + x] || (x > 0 && plain[row + x - 1]) || (x < _rw - 1 && plain[row + x + 1]);
+            }
+            for (int y = 0; y < _rh; y++)
+                for (int x = 0, q = y * _rw; x < _rw; x++, q++)
+                    plain[q] = !(_near[q] || (y > 0 && _near[q - _rw]) || (y < _rh - 1 && _near[q + _rw]));
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        private void FindSkin(int c0, int c1, int r0, int r1)
         {
             int m = HasCore ? SkinReach + 1 : 1;
             _rx0 = c0 - m; _ry0 = r0 - m; _rw = c1 - c0 + 2 * m; _rh = r1 - r0 + 2 * m;
             int n = _rw * _rh;
-            if (_bareF.Length < n) { _bareF = new bool[n]; _bareB = new bool[n]; _far = new byte[n]; _used = new bool[n]; }
+            if (_bareF.Length < n) { _bareF = new bool[n]; _bareB = new bool[n]; _far = new byte[n]; _used = new bool[n]; _plainF = new bool[n]; _plainB = new bool[n]; _near = new bool[n]; }
             System.Array.Clear(_bareF, 0, n);
             System.Array.Clear(_bareB, 0, n);
             if (!HasCore) return;
@@ -326,6 +363,7 @@ namespace LR2.World
             return Inside(x, y, u, v, (0.5f - at) * _thick);
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private Mesh BuildJagged(int c0, int c1, int r0, int r1, bool piece)
         {
             _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear(); _tCore.Clear(); _tUnder.Clear(); _tMortar.Clear();
@@ -416,17 +454,7 @@ namespace LR2.World
         }
 
         /// <summary>A cell whose face is part of the untouched flat wall.</summary>
-        private bool Plain(int i, int j, bool[] bare)
-        {
-            if (bare[R(i, j)]) return false;
-            for (int y = j - 1; y <= j + 1; y++)
-                for (int x = i - 1; x <= i + 1; x++)
-                {
-                    if (x < 0 || y < 0 || x >= _nu || y >= _nv) continue;
-                    if (!_solid[y * _nu + x] || bare[R(x, y)]) return false;
-                }
-            return true;
-        }
+        private bool Plain(int i, int j, bool[] bare) => (bare == _bareF ? _plainF : _plainB)[R(i, j)];
 
         private void Step(int x0, int y0, int x1, int y1, int face, Vector3 look)
         {
@@ -483,6 +511,7 @@ namespace LR2.World
             }
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void EndRow(int j, int y, int c0, int c1, Vector3 look)
         {
             for (int i = c0; i < c1;)

@@ -372,6 +372,7 @@ namespace LR2.World
             var o = settings != null ? Fields(settings) : new Obj();
             bool skirmish = SkirmishSetup.Active;
             bool experiment = ExperimentSessionRunner.IsSessionActive;
+            var net = MatchManager.NetRole != MatchManager.NetMatchRole.Off ? LR2.Net.NetLog.Current : null;    // there the lobby counts, not this PC's menu
             if (settings != null) o.Put("effectiveBotTeamAlignment", settings.EffectiveBotTeamAlignment);
             if (mm != null)
                 o.Put("isTeamMode", mm.IsTeamMode)
@@ -382,11 +383,12 @@ namespace LR2.World
              .Put("session", MatchManager.NetRole != MatchManager.NetMatchRole.Off ? "network" : TuringTestRunner.IsSessionActive ? "turing" : experiment ? "experiment" : skirmish ? "skirmish" : "quickplay")
              .Put("playerTeam", mm != null && mm.LocalPlayer != null ? (object)mm.LocalPlayer.Team : null)
              .Put("spectating", skirmish && SkirmishSetup.PlayerSpectates)
-             .Put("blind", SkirmishSetup.BlindMode || TuringTestRunner.IsBlindActive)
-             // where the bots come from: the lobby's own list, or the numbers of the rules (friendlyBots, enemyBots) and these settings
-             .Put("botsFrom", skirmish ? "skirmishBots" : "settings");
+             .Put("blind", net != null ? net.Blind : SkirmishSetup.BlindMode || TuringTestRunner.IsBlindActive)
+             // where the bots come from: the players of the network match (net.players), the lobby's own list, or the numbers of the
+             // rules (friendlyBots, enemyBots) and these settings
+             .Put("botsFrom", net != null ? "network" : skirmish ? "skirmishBots" : "settings");
             if (skirmish) o.Put("skirmishBots", SkirmishSetup.Bots);
-            else
+            else if (net == null)
                 o.Put("botDifficulty", difficulty)
                  .Put("botDifficultyName", Name(SkirmishSetup.DifficultyNames, difficulty))
                  .Put("botTeamMode", teamMode)
@@ -467,7 +469,7 @@ namespace LR2.World
                 // the sight as the Ticks column "optic" names it
                 .Put("optic", primary == null ? null : primary.ActiveScope != null ? primary.ActiveScope.name : "Iron")
                 .Put("suppressed", primary != null && primary.IsSuppressed)
-                .Put("secondarySuppressed", secondary != null && secondary.IsSuppressed)
+                .Put("secondarySuppressed", secondary != null && secondary.SuppressedWhenDrawn)   // it may still be in its holster
                 .ToString();
         }
 
@@ -611,18 +613,19 @@ namespace LR2.World
         {
             "SoldierController.DeathEyes", "SoldierController.ItemFeedbackReset", "SoldierController.PerSoldierIkMotions",
             "BotController.LegacyAim", "BotPerception.LiveSenses",
-            "LR2Firearm.StartBare", "LR2Firearm.GunPull", "LR2Firearm.s_linearReloadEnd",
+            "LR2Firearm.StartBare", "LR2Firearm.SidearmStartsSuppressed", "LR2Firearm.GunPull", "LR2Firearm.s_linearReloadEnd",
             "LR2SightMarks.Enabled", "LR2ScopeView.Enabled", "LR2SightMirror.Enabled",
             "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
             "LR2ShooterGlow.Enabled", "LR2ShutterSkew.Enabled", "GunBloodFX.GunDropsEnabled", "GunBloodFX.ClothOn",
             "LR2Bokeh.Enabled", "LR2ClothWind.Enabled", "LR2CoverWear.Enabled", "LR2FillLights.Enabled", "LR2LensRain.Enabled",
             "LR2ModularDumpster.Enabled", "LR2NeuralLook.Enabled", "LR2Puddles.Enabled", "LR2QuayRailing.Enabled",
             "LR2RainImpacts.Enabled", "LR2RangeShelters.Enabled", "LR2RangeWeather.Enabled", "LR2ShortCircuit.Enabled",
+            "LR2SoldierRim.Enabled", "LR2SoldierRim.Strength",
             "LR2SoldierWet.Enabled", "LR2SunShafts.Enabled", "LR2TacticalGlows.Enabled", "LR2Vista.Enabled",
             "KillcamDirector.ViewTrackOn", "KillcamDirector.GrenadeCamOn", "SoldierMarkings.Enabled", "RetargetProxy.FlipGuardEnabled",
             "LR2PsoCache.WarmEnabled", "LR2HitchLog.On", "LR2RayTracingController.RasterLookOff",
             "LR2RayTracingController.DxrActive", "LR2NeuralRendering.Enabled", "LR2NeuralRendering.Available",
-            "LR2Anim.Legs", "LR2Anim.CameraBeat", "LR2Anim.GunWeight"
+            "LR2Anim.Legs", "LR2Anim.CameraBeat", "LR2Anim.GunWeight", "LR2GunAtWall.Enabled"
         };
 
         /// <summary>The switches that change how guns, bodies, walls, bullets and bots behave, and the picture around them.</summary>

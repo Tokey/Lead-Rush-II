@@ -431,7 +431,7 @@ namespace LR2.EditorTools
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;   // B224: 1920 x 1080 units always fit, also on an ultrawide screen
             go.AddComponent<GraphicRaycaster>();
             return canvas;
         }
@@ -566,6 +566,7 @@ namespace LR2.EditorTools
             SelectorColRow(dispTab, "UPSCALER QUALITY", rightCol, y, out s.upscalerQualityPrev, out s.upscalerQualityNext, out s.upscalerQualityValue); y -= step;
             SelectorColRow(dispTab, "RAY TRACING DETAIL", rightCol, y, out s.rtQualityPrev, out s.rtQualityNext, out s.rtQualityValue); y -= step;
             s.neuralRendering = ToggleColRow(dispTab, "DLSS 5 NEURAL (MOD)", rightCol, y); y -= step;
+            s.deepLook = ToggleColRow(dispTab, "DLSS 5 STYLE LOOK", rightCol, y); y -= step;     // B337
             s.hdrNote = Txt("HdrNote", dispTab, "", 18f, TextAlignmentOptions.TopLeft, new Vector2(0.5f, 1f), new Vector2(rightCol, y + 22f), new Vector2(620f, 180f), false, dim);
             s.hdrNote.textWrappingMode = TextWrappingModes.Normal;
             s.hdrNote.overflowMode = TextOverflowModes.Truncate;

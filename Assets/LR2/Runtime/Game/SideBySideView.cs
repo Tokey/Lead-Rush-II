@@ -41,6 +41,14 @@ namespace LR2.Game
         public static bool IsEyeSubject(Combatant c) =>
             Instance != null && c != null && ReplayStudio.Config.view == SbsView.Eye && (c == Instance._left || c == Instance._right);
 
+        /// <summary>The two soldiers on screen (the music follows the one it is hotter for).</summary>
+        public static bool TrySubjects(out Combatant left, out Combatant right)
+        {
+            left = Instance != null ? Instance._left : null;
+            right = Instance != null ? Instance._right : null;
+            return left != null;
+        }
+
         private TelemetryMatchReplayer _rep;
         private Combatant _left, _right;
         private SoldierController _scL, _scR;
@@ -141,6 +149,7 @@ namespace LR2.Game
         /// <summary>Called by the replayer for every HIT / KILL event (per-pane hit markers when Config.hitMarkers).</summary>
         public static void NotifyHit(Combatant shooter, bool headshot, bool kill)
         {
+            if (!kill) LR2.Audio.LR2ScorePlayer.NoteReplayHit(shooter);
             var v = Instance;
             if (v == null || shooter == null) return;
             if (shooter == v._left) { v._hitL = Time.unscaledTime; v._hitLKill = kill; v._hitLHead = headshot; }

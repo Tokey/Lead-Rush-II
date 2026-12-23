@@ -69,6 +69,7 @@ namespace LR2.Audio
 
             LastClipIndex.Clear();
             ShooterSpaceByGun.Clear();
+            PistolProfiles.Clear();
 
             _transientCrackUnsup = null;
             _transientCrackSup = null;
@@ -151,6 +152,15 @@ namespace LR2.Audio
         {
             if (a == null) return;
 
+            // 12-22 (user: "by default make it equip surpressior and the current sound is great"): with its suppressor on, the
+            // pistol plays what the bare pistol played until now, to the shooter and to everybody else; without it, the shot of
+            // an open .45 (LR2PistolShot). Its set of suppressed recordings (B302) stays in the profile and is not played.
+            if (IsPistol(a))
+            {
+                if (!suppressed) a = LR2PistolShot.Open(a);
+                suppressed = false;
+            }
+
             float heatPitch = overheat > 0f
                 ? Mathf.Lerp(1f, 1.16f, overheat) * (1f + NextFloat(-0.03f, 0.07f) * overheat)
                 : 1f;
@@ -178,14 +188,21 @@ namespace LR2.Audio
         /// -11.4 against -12.0 dB, pistol -12.4 against -10.9), and the open shots were not brought up. User 12-18: "suppressed ones should
         /// still be very loud, just different." A suppressed rifle with supersonic rounds is still about 135 dB at the ear: the open
         /// shots are now 2 to 6 dB louder recordings (limiter, B302), the suppressed rifle shot plays 2.5 dB under its own level
-        /// (0.75) with a shorter, duller echo and its action more audible. A suppressed pistol keeps its full shot and a louder echo.
+        /// (0.75) with a shorter, duller echo and its action more audible. The pistol is not here any more: see PlayWeaponShotAudio.
         /// <c>-lr2SupLevel n</c> sets the rifles' share in picture runs.
         /// </summary>
-        public static float SuppressedLevel(WeaponAudioProfile a) =>
-            a != null && a.name != null && a.name.IndexOf("Pistol", StringComparison.OrdinalIgnoreCase) >= 0 ? 1f : RifleSuppressedLevel;
+        public static float SuppressedLevel(WeaponAudioProfile a) => a != null && IsPistol(a) ? 1f : RifleSuppressedLevel;
         private static float? s_supLevel;
         private static float RifleSuppressedLevel => s_supLevel ??= Mathf.Clamp(LR2RunFlags.Number("-lr2SupLevel", 0.75f), 0.05f, 1f);
-        private static bool IsPistol(WeaponAudioProfile a) => SuppressedLevel(a) >= 0.99f;
+
+        /// <summary>The pistol's profile, by its name. Kept per profile, because asking an asset for its name makes a new string.</summary>
+        private static bool IsPistol(WeaponAudioProfile a)
+        {
+            if (!PistolProfiles.TryGetValue(a, out bool pistol))
+                PistolProfiles[a] = pistol = a.name.IndexOf("Pistol", StringComparison.OrdinalIgnoreCase) >= 0;
+            return pistol;
+        }
+        private static readonly Dictionary<WeaponAudioProfile, bool> PistolProfiles = new Dictionary<WeaponAudioProfile, bool>(8);
 
         private static void PlayFirstPersonShot(
             WeaponAudioProfile a, Vector3 pos, bool suppressed, bool aiming, bool indoors,
@@ -195,8 +212,12 @@ namespace LR2.Audio
             float bodyDelay = EnableLayerVariation ? NextFloat(0f, 0.002f) : 0f;
             float mechDelay = EnableLayerVariation ? NextFloat(0f, 0.003f) : 0f;
             float tailDelay = EnableLayerVariation ? NextFloat(0.004f, 0.011f) : 0f;
+            bool open45 = LR2PistolShot.IsOpen(a);
+            if (open45) mechDelay += LR2PistolShot.SlideAt;
 
-            if (EnableLayerVariation)
+            // the open .45 has a hard front of its own: a second one at the same moment only makes the limiter pull down the first
+            // 5 ms of the shot (-6.0 dB instead of -2.7)
+            if (EnableLayerVariation && !open45)
             {
                 AudioClip crack = GetTransientCrackClip(suppressed);
                 float crackVol = suppressed ? 0.22f : (firstShot ? 0.52f : 0.44f);
@@ -258,14 +279,15 @@ namespace LR2.Audio
             if (!suppressed && overheat > 0.25f && a.fireMech.IsValid)
                 PlaySet(a.fireMech, "shot.mech.hot", pos, 0.44f * overheat, 1.48f + overheat * 0.18f, 0.012f, true, 64);
 
-            if (shotCounter % 2 == 0 || !triggerHeld)
+            // every shot of the open .45 rolls away (it is one shot at a time); the other guns have it on every second round
+            bool secondRound = shotCounter % 2 == 0 || !triggerHeld;
+            if (secondRound || open45)
             {
-                // B302: the suppressed pistol's echo was set to 0.18 / 0.24 in its profile and went under; 2.6 times that now
-                float tailVol = suppressed ? (indoors ? 0.72f : 0.60f) * (IsPistol(a) ? 2.6f : 1f) : 1f;
+                float tailVol = suppressed ? (indoors ? 0.72f : 0.60f) : 1f;
                 PlaySpaceTail(a, pos, suppressed, indoors, true, tailVol, 1f + overheat * (suppressed ? 0.06f : 0.08f), tailDelay);
                 if (suppressed && hasDistinctBulletFire)
                     PlaySpaceTail(a, pos, false, indoors, true, indoors ? 0.34f : 0.26f, 1.08f + overheat * 0.06f, tailDelay);
-                if (!suppressed)
+                if (!suppressed && secondRound)
                     PlayEchoes(pos, a.TailFor(indoors), indoors, shotCounter);
             }
 
@@ -359,16 +381,19 @@ namespace LR2.Audio
                     2.5f, 14f, 1f, a.fireMech.category, 124, travelDelay + NextFloat(0f, 0.003f), null, false);
             }
 
-            // Far guns: supersonic crack arrives ahead of the speed-of-sound muzzle thump.
+            // Far guns: supersonic crack arrives ahead of the speed-of-sound muzzle thump. (The round of the open .45 is slower than
+            // its own sound: no crack runs ahead of it, its far clips carry the whole shot.)
+            bool open45 = LR2PistolShot.IsOpen(a);
             if (EnableLayerVariation && dist >= 20f && dist <= 130f && activeVoices < 33)
             {
                 float dist01 = Mathf.Clamp01((dist - 20f) / 110f);
                 float crackDelay = dist / SupersonicCrackSpeed;
                 int crackPrio = dist < 55f ? 105 : 158;
-                LR2Audio.PlayClipWithTag(
-                    GetDistantCrackClip(), "npc.far.crack", pos,
-                    Mathf.Lerp(0.40f, 0.14f, dist01), NextFloat(0.92f, 1.08f),
-                    6f, 160f, 1f, AudioCategory.Weapons, crackPrio, crackDelay, null, false);
+                if (!open45)
+                    LR2Audio.PlayClipWithTag(
+                        GetDistantCrackClip(), "npc.far.crack", pos,
+                        Mathf.Lerp(0.40f, 0.14f, dist01), NextFloat(0.92f, 1.08f),
+                        6f, 160f, 1f, AudioCategory.Weapons, crackPrio, crackDelay, null, false);
 
                 if (activeVoices < 31)
                 {
@@ -379,7 +404,7 @@ namespace LR2.Audio
                 }
             }
 
-            if (dist < 42f && (shotCounter % 2 == 0 || !triggerHeld))
+            if (dist < 42f && (shotCounter % 2 == 0 || !triggerHeld || open45))
                 PlaySpaceTail(a, pos, false, indoors, false, 0.68f, 1f, travelDelay);
 
             if (!EnableHdrMixing && dist < 20f)
@@ -638,6 +663,7 @@ namespace LR2.Audio
             return Mathf.Clamp(Mathf.Pow(10f, diffDb / 20f), 1f, 1.45f);
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetTransientCrackClip(bool suppressed)
         {
             if (suppressed && _transientCrackSup != null) return _transientCrackSup;
@@ -673,6 +699,7 @@ namespace LR2.Audio
             return clip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetDistantCrackClip()
         {
             if (_distantCrackClip != null) return _distantCrackClip;
@@ -699,6 +726,7 @@ namespace LR2.Audio
             return _distantCrackClip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetDistantThumpClip()
         {
             if (_distantThumpClip != null) return _distantThumpClip;
@@ -727,6 +755,7 @@ namespace LR2.Audio
             return _distantThumpClip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public static AudioClip GetLowAmmoMechClip()
         {
             if (_lowAmmoMechClip != null) return _lowAmmoMechClip;
@@ -751,6 +780,7 @@ namespace LR2.Audio
             return _lowAmmoMechClip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public static AudioClip GetExplosionRingClip()
         {
             if (_explosionRingClip != null) return _explosionRingClip;
@@ -771,6 +801,7 @@ namespace LR2.Audio
             return _explosionRingClip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetCasingSurfaceClip(SurfaceType surface)
         {
             int idx = (int)surface;

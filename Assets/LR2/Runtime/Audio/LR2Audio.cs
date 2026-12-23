@@ -840,6 +840,35 @@ namespace LR2.Audio
             ActiveTailVoices.Clear();
         }
 
+        /// <summary>B290: makes all voices while a map loads. Each has a low pass and a reverb filter, and making a few of them at the
+        /// first shots of a match took up to 47 ms.</summary>
+        public static void Prewarm()
+        {
+            EnsureRoot();
+            while (Voices.Count < MaxVoices) NewVoice();
+            LR2PistolShot.Prepare();             // the open pistol shot is made here and not at its first round (12-22)
+        }
+
+        private static AudioSource NewVoice()
+        {
+            var go = new GameObject("Voice");
+            go.SetActive(false);                 // or the new source starts to play with no clip and writes a warning
+            go.transform.SetParent(_root, false);
+            var src = go.AddComponent<AudioSource>();
+            src.playOnAwake = false;
+            var lpf = go.AddComponent<AudioLowPassFilter>();
+            lpf.cutoffFrequency = 22000f;
+            lpf.lowpassResonanceQ = 1f;
+            lpf.enabled = false;
+            var rev = go.AddComponent<AudioReverbFilter>();
+            rev.enabled = false;
+            go.SetActive(true);
+            Voices.Add(src);
+            Filters[src] = lpf;
+            ReverbFilters[src] = rev;
+            return src;
+        }
+
         private static AudioSource GetVoice(int priority, float perceivedAudibility)
         {
             EnsureRoot();
@@ -854,23 +883,7 @@ namespace LR2.Audio
                 if (!v.isPlaying && Time.unscaledTime >= StartTime(v)) return v;
             }
 
-            if (Voices.Count < MaxVoices)
-            {
-                var go = new GameObject("Voice");
-                go.transform.SetParent(_root, false);
-                var src = go.AddComponent<AudioSource>();
-                src.playOnAwake = false;
-                var lpf = go.AddComponent<AudioLowPassFilter>();
-                lpf.cutoffFrequency = 22000f;
-                lpf.lowpassResonanceQ = 1f;
-                lpf.enabled = false;
-                var rev = go.AddComponent<AudioReverbFilter>();
-                rev.enabled = false;
-                Voices.Add(src);
-                Filters[src] = lpf;
-                ReverbFilters[src] = rev;
-                return src;
-            }
+            if (Voices.Count < MaxVoices) return NewVoice();
 
             // Steal the lowest-priority (highest priority integer), quietest/oldest active voice eligible for preemption.
             AudioSource victim = null;

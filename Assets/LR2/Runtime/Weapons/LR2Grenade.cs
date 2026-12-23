@@ -75,9 +75,10 @@ namespace LR2.Weapons
         private static readonly HashSet<LR2.World.LR2DumpsterPart> s_parts = new HashSet<LR2.World.LR2DumpsterPart>();
 
         /// <summary>The parts of a modular dumpster are no DestructibleProp. The dumpster does not shield its own parts; a wall between leaves a quarter.</summary>
-        private void DamageDumpsterParts(Vector3 pos, int n)
+        private void FindDumpsterParts(Vector3 pos, int n)
         {
             s_parts.Clear();
+            s_partBlows.Clear();
             for (int i = 0; i < n; i++)
             {
                 var part = Overlap[i] != null ? Overlap[i].GetComponentInParent<LR2.World.LR2DumpsterPart>() : null;
@@ -98,9 +99,13 @@ namespace LR2.Weapons
                     amount = maxDamage * k * k, type = DamageType.Explosion, zone = HitZone.Generic, attacker = _thrower, source = gameObject,
                     weaponName = "Frag", point = target, normal = -dir, direction = dir, distance = dist, force = force * k
                 };
-                part.ApplyDamage(ref info);
+                s_partBlows.Add((part, info));
             }
         }
+
+        // Settled while every wall still stands, given after the walls have opened: a blast does not go on through its own hole.
+        private static readonly List<(LR2.World.DestructibleProp prop, DamageInfo info)> s_propBlows = new List<(LR2.World.DestructibleProp, DamageInfo)>();
+        private static readonly List<(LR2.World.LR2DumpsterPart part, DamageInfo info)> s_partBlows = new List<(LR2.World.LR2DumpsterPart, DamageInfo)>();
         // hud29: the most speed a blast gives a light body, and the most a grenade may fly at (a throw is at most about 21 m/s)
         private const float BlastSpeedCap = 18f, MaxFlightSpeed = 35f;
         private static readonly System.Collections.Generic.HashSet<Rigidbody> s_pushed = new System.Collections.Generic.HashSet<Rigidbody>();
@@ -130,6 +135,7 @@ namespace LR2.Weapons
             GetWarningBeepClip(true);
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public static AudioClip GetMegaBoomClip()
         {
             if (_megaBoomClip != null) return _megaBoomClip;
@@ -161,6 +167,7 @@ namespace LR2.Weapons
             return _megaBoomClip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetBlastCrackClip()
         {
             if (_blastCrackClip != null) return _blastCrackClip;
@@ -188,6 +195,7 @@ namespace LR2.Weapons
         /// Synthesizes 3 distinct falling broken-debris audio tiers after detonation:
         /// Tier 1 = fine grit/sand/glass patter, Tier 2 = medium brick/concrete/metal scatter, Tier 3 = heavy rubble thuds & settling chunks.
         /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetDebrisTierClip(int tier)
         {
             if (tier == 1 && _debrisTier1Fine != null) return _debrisTier1Fine;
@@ -254,6 +262,7 @@ namespace LR2.Weapons
             return clip;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static AudioClip GetWarningBeepClip(bool finalUrgent)
         {
             if (finalUrgent && _warningBeepFinalClip != null) return _warningBeepFinalClip;
@@ -430,7 +439,7 @@ namespace LR2.Weapons
             if (dist <= lethalRadius) vol = Mathf.Min(1.0f, vol + 0.12f);
 
             LR2Audio.PlayClip(GetWarningBeepClip(finalUrgent), transform.position, vol, pitch,
-                5.0f, warnRange + 6.0f, 0.55f, AudioCategory.Weapons, 36, 0f, transform, true);
+                5.0f, warnRange + 6.0f, 0.55f, AudioCategory.Weapons, 36, 0f, null, true);   // no parent: a voice under a grenade that goes off was lost for the match
 
             float interval = finalUrgent ? 0.135f : Mathf.Lerp(0.088f, 0.46f, frac * frac);
             if (dist <= lethalRadius) interval *= 0.85f;
@@ -453,6 +462,7 @@ namespace LR2.Weapons
             Vector3 pos = transform.position + Vector3.up * 0.12f;
             _track?.Blast(pos, transform);
             float blastStarted = Time.realtimeSinceStartup;
+            long stage = LR2.Core.LR2HitchLog.Begin;
 
             var hit = new HashSet<Health>();
             int n = Physics.OverlapSphereNonAlloc(pos, maxRadius, Overlap, ~0, QueryTriggerInteraction.Ignore);
@@ -485,13 +495,15 @@ namespace LR2.Weapons
                 health.ApplyDamage(ref info);
             }
 
-            // B329: the walls of the buildings it reaches get a hole (single player; LR2.World.CellWall.CollapseOn)
-            LR2.World.WallBreach.OnBlast(pos, 1f, _thrower);
+            LR2.Core.LR2HitchLog.Took("blast on soldiers", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
 
             // B220 12-18: the blast also breaks destructible props (crates, barrels, sandbags, lamps), which have no Health.
             // Distance to the nearest point of the prop's box; a wall between them leaves a quarter, as for soldiers.
+            s_propBlows.Clear();
             if (HitsProps)
             {
+                FindDumpsterParts(pos, n);
                 s_props.Clear();
                 for (int i = 0; i < n; i++)
                 {
@@ -523,9 +535,22 @@ namespace LR2.Weapons
                         distance = dist,
                         force = force * k
                     };
-                    prop.ApplyDamage(ref info);
+                    s_propBlows.Add((prop, info));
                 }
             }
+
+            // B329: the walls of the buildings it reaches get a hole (single player; LR2.World.CellWall.CollapseOn)
+            LR2.Core.LR2HitchLog.Took("blast finds props", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
+            LR2.World.WallBreach.OnBlast(pos, 1f, _thrower);
+            LR2.Core.LR2HitchLog.Took("blast on walls", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
+            foreach (var blow in s_propBlows)
+            {
+                var info = blow.info;
+                if (blow.prop != null && blow.prop.CanBeDamaged) blow.prop.ApplyDamage(ref info);
+            }
+            s_propBlows.Clear();
 
             // hud29: a light body near the blast (another grenade 0.4 kg, a lamp, debris) took force x 5.2 = 728 N s as it was:
             // a grenade 3 m away left at about 1300 m/s (a bot's frag went off 370 m away in the user's hud25 game). Where the
@@ -548,8 +573,18 @@ namespace LR2.Weapons
                 if (dir.sqrMagnitude < 1e-6f) dir = Vector3.up;
                 rb.AddForce(dir.normalized * BlastSpeedCap, ForceMode.VelocityChange);
             }
-            if (HitsProps) DamageDumpsterParts(pos, n);   // after the pushes: a part that comes off gets a push of its own
+            if (HitsProps)
+            {
+                foreach (var blow in s_partBlows)      // after the pushes: a part that comes off gets a push of its own
+                {
+                    var info = blow.info;
+                    if (blow.part != null && blow.part.CanBeDamaged) blow.part.ApplyDamage(ref info);
+                }
+                s_partBlows.Clear();
+            }
 
+            LR2.Core.LR2HitchLog.Took("blast on props", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
             var fx = LR2FxLibrary.Instance;
             // B296: in live play the look of a real fragmentation grenade (LR2Blast); the film fireball below stays for automated runs
             bool real = LR2Blast.Frag(pos);
@@ -567,6 +602,8 @@ namespace LR2.Weapons
             if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.88f, 0.7f), 4800000f, 85f, 0.3f);   // white-hot, gone in a third of a second (B302 brighter; hud31 twice that, "the hdr flash should also be more intense"; hud36 half again, "even bigger")
             else ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
 
+            LR2.Core.LR2HitchLog.Took("blast look", stage);
+            stage = LR2.Core.LR2HitchLog.Begin;
             var s = LR2CommonSounds.Instance;
             if (real && PlayRecordedBlast(pos, s, _thrower)) { }
             else
@@ -583,6 +620,7 @@ namespace LR2.Weapons
             }
 
             GameEvents.RaiseNoise(_thrower, pos, audibleRadius, NoiseType.Explosion, "frag");
+            LR2.Core.LR2HitchLog.Took("blast sound", stage);
             Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range, {(Time.realtimeSinceStartup - blastStarted) * 1000f:0.0} ms");
 
             if (LR2BodyMotion.Enabled) LR2BodyMotion.Blast(pos);     // B274: the pressure reaches everybody, not only the player's camera

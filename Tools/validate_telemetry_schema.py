@@ -53,8 +53,12 @@ DEAD_ZERO = (
     "view_kick_dy", "flinch_dx", "flinch_dy", "is_firing", "move_x", "move_y", "raw_wasd_x", "raw_wasd_y", "lean",
     "input_mask", "has_visible_enemy", "has_los_360", "visible_enemy_count", "target_id", "target_in_fov",
     "err_yaw_deg", "err_pitch_deg", "err_total_deg", "enemy_vel_lat",
+    "hp", "armor", "vel_x", "vel_y", "vel_z", "speed", "is_sprinting", "is_crouching", "is_proning", "is_sliding", "is_aiming",
+    "aim_blend", "ads_eased", "is_flicking", "is_reloading", "reload_kind", "reload_progress", "gun_mask",
+    "move_state", "virtual_keymask", "body_view_yaw", "body_view_pitch", "chest_los_mask", "head_los_mask", "on_screen_mask",
+    "aim_target_id", "crosshair_target_id", "bot_threat_id", "bot_detection", "bot_known_enemies",
 )
-DEAD_MINUS_ONE = ("nearest_enemy_dist", "near_cover_dist")
+DEAD_MINUS_ONE = ("nearest_enemy_dist", "near_cover_dist", "crosshair_ray_dist")
 DRONE_ID = 1001                 # participant ids at and above this are drones
 CAPTURE_REASON = "TOWER CAPTURED"   # a flag capture adds 3 kills that have no KILL row
 CAPTURE_KILLS = 3
@@ -238,7 +242,10 @@ def check_ticks(path: Path, errors: List[str], net: Optional[NetSide] = None) ->
         dead = dead[~dead["participant_id"].isin(net.remote)]
     for columns, value in ((DEAD_ZERO, 0), (DEAD_MINUS_ONE, -1)):
         for column in columns:
-            bad = int((~(dead[column] == value)).sum())
+            wrong = ~(dead[column] == value)
+            if column.startswith("bot_"):
+                wrong &= dead[column].notna()       # empty for a person, who has no bot's mind to log
+            bad = int(wrong.sum())
             if bad:
                 errors.append("{}: {} rows of dead soldiers have {} other than {}".format(path, bad, column, value))
     return t

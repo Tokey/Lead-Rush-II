@@ -969,7 +969,7 @@ namespace LR2.World
             s.degPerCount = hand ? _hand.LastDegPerCount : float.NaN;
             if (gun != null)
             {
-                s.pointAiming = gun.IsPointAiming;
+                s.pointAiming = alive && gun.IsPointAiming;
                 s.spread = gun.CurrentSpread;
                 s.magCap = gun.MagazineSize;
                 s.suppressed = gun.IsSuppressed;

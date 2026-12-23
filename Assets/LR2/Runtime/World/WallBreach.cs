@@ -55,7 +55,7 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             Prune();
-            if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); }
+            if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); CellWall.NewMap(); }
             if (!Enabled) return;
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
             try { BreachBoundary(scene); }
@@ -139,25 +139,31 @@ namespace LR2.World
         {
             if (!CellWall.CollapseOn) return;
             LR2WallDust.Shaken(at, power);
-            int n = Physics.OverlapSphereNonAlloc(at, 2.6f, s_blast, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+            int n = Physics.OverlapSphereNonAlloc(at, CellWall.BlastReach + 0.1f, s_blast, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
             s_blasted.Clear();
+            // nothing else between the blast and a wall; settled for all of them before the first one opens
             for (int i = 0; i < n; i++)
             {
                 var col = s_blast[i];
                 if (col == null) continue;
-                // nothing else between the blast and this wall
-                Vector3 near = col.bounds.ClosestPoint(at);
-                Vector3 way = near - at;
-                if (way.magnitude > 0.06f && Physics.Raycast(at, way.normalized, out var first, way.magnitude - 0.05f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && first.collider != col) continue;
+                Vector3 way = col.bounds.ClosestPoint(at) - at;
+                if (way.magnitude > 0.06f && Physics.Raycast(at, way.normalized, out var first, way.magnitude - 0.05f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && first.collider != col) s_blast[i] = null;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var col = s_blast[i];
+                if (col == null) continue;
                 CellWall wall = null;
+                bool made = false;
                 if (Owners.TryGetValue(col, out var owned)) wall = owned;
                 else if (col is BoxCollider box && box.attachedRigidbody == null && box.GetComponent<MeshRenderer>() != null
                          && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform))
                 {
                     wall = CellWall.Make(box, box.gameObject.scene);
-                    if (wall != null) { wall.RebuildAll(); s_pending.Remove(box); }
+                    if (wall != null) { made = true; s_pending.Remove(box); }
                 }
                 if (wall != null && s_blasted.Add(wall)) wall.OnBlast(at, power, by);
+                if (made) wall.RebuildAll();     // once, with the hole in it
             }
         }
 
@@ -184,11 +190,13 @@ namespace LR2.World
             Vector3 s = box.transform.lossyScale;
             int need = CellWall.HitsToOpen(surface, lenZ ? s.x : s.z);
             if (!CellWall.Cluster(hits, p, out Vector2 centre, need)) return;
+            long from = LR2.Core.LR2HitchLog.Begin;
             var wall = CellWall.Make(box, box.gameObject.scene);
             if (wall == null) { s_pending.Remove(box); return; }
-            wall.RebuildAll();
             wall.OpenShotHole(centre, point, normal, dir);
+            wall.RebuildAll();       // once, with the hole in it
             s_pending.Remove(box);
+            LR2.Core.LR2HitchLog.Took("wall made breakable", from);
         }
 
         // ------------------------------------------------------------------------------------------------ wall tops
@@ -283,7 +291,7 @@ namespace LR2.World
         public const float MinHoleGap = 0.65f;
         public const int MaxShotHoles = 24;
 
-        private struct Segment { public GameObject go; public MeshFilter mf; public MeshRenderer mr; public MeshCollider mc; public int c0, c1; public bool dirty; }
+        private struct Segment { public GameObject go; public MeshFilter mf; public MeshRenderer mr; public MeshCollider mc; public int c0, c1; public bool dirty, skin; }
         private struct Hole { public Vector2 c; public float r; public int seed; }
 
         private BoxCollider _box;
@@ -300,7 +308,7 @@ namespace LR2.World
         private readonly List<Hole> _holes = new List<Hole>();
         private readonly List<Vector3> _hits = new List<Vector3>();
         private float _nextRebuild;
-        private bool _anyDirty;
+        private bool _anyDirty, _anySkin;
         public bool HasTopOutline { get; private set; }
 
         private static Material s_rebar;
@@ -379,6 +387,7 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ set up
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void Init(BoxCollider box, MeshRenderer mr, bool lenZ, Scene scene)
         {
             _box = box;
@@ -467,6 +476,9 @@ namespace LR2.World
         private void OnDestroy()
         {
             DestroyStubs();
+            DropStanding();
+            DropSkin();
+            DropWays();
             if (_segs == null) return;
             foreach (var s in _segs)
             {
@@ -494,6 +506,7 @@ namespace LR2.World
         {
             if (!S(i, j)) return;
             _solid[j * _nu + i] = false;
+            if (_tryOut) return;      // only worked out ahead (WorkOutStanding)
             _emptied++;
             if (_dustOn) _dustCells.Add(j * _nu + i);
             if (GameEvents.WorldLogWanted) NoteGone(j * _nu + i);
@@ -501,10 +514,12 @@ namespace LR2.World
             if (_crown != null && _crown[i] == j) _crown[i] = -1;
             int k = i / _segCols;
             MarkDirty(k);
-            // the skin comes off up to SkinReach cells round a hole, also across the joint to the next part
-            int by = _jagged && HasCore ? SkinReach : 1;
-            if (i % _segCols < by) MarkDirty(k - 1);
-            if (i % _segCols >= _segCols - by) MarkDirty(k + 1);
+            if (i % _segCols < 1) MarkDirty(k - 1);
+            if (i % _segCols >= _segCols - 1) MarkDirty(k + 1);
+            if (!_jagged || !HasCore) return;
+            // the skin comes off up to SkinReach cells round a hole, also across the joint to the next part: looks only, so it may wait
+            if (i % _segCols < SkinReach) MarkSkin(k - 1);
+            if (i % _segCols >= _segCols - SkinReach) MarkSkin(k + 1);
         }
 
         private void MarkDirty(int k)
@@ -512,6 +527,14 @@ namespace LR2.World
             if (k < 0 || k >= _segs.Length) return;
             _segs[k].dirty = true;
             _anyDirty = true;
+            if (k == _skinOf) _skinStale = true;
+        }
+
+        private void MarkSkin(int k)
+        {
+            if (k < 0 || k >= _segs.Length || _segs[k].dirty) return;
+            _segs[k].skin = true;
+            _anySkin = true;
         }
 
         // ------------------------------------------------------------------------------------------------ match log
@@ -831,6 +854,7 @@ namespace LR2.World
             return m;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private static void FixWinding(Mesh m)
         {
             var v = m.vertices;
@@ -983,6 +1007,7 @@ namespace LR2.World
             Opened(PlaneToWorld(centre.x, centre.y, 0f), hole.r, point, normal, dir, true);
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void Carve(Vector2 c, float r, int seed, Vector2 limitC, float limitR)
         {
             float s = (seed & 1023) * 0.613f;
@@ -1016,18 +1041,26 @@ namespace LR2.World
 
         private void LateUpdate()
         {
+            PathsLate();      // has a mark of its own
+            long from = LR2.Core.LR2HitchLog.Begin;
             if (_dustCells.Count > 0) FlushDust();
+            LR2.Core.LR2HitchLog.Took("wall dust", from);
+            from = LR2.Core.LR2HitchLog.Begin;
             if (Building) CollapseLate();
+            LR2.Core.LR2HitchLog.Took("wall support", from);
             // cells that had to wait for the 0.08 s spacing and have no rebuild coming
             if (!_anyDirty && _gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
-            if (!_anyDirty || Time.time < _nextRebuild) return;
+            if (!_anyDirty || Time.time < _nextRebuild) { SkinLater(); return; }
+            from = LR2.Core.LR2HitchLog.Begin;
             RebuildDirty();
+            LR2.Core.LR2HitchLog.Took("wall mesh", from);
             _nextRebuild = Time.time + 0.08f;
         }
 
         public void RebuildAll()
         {
             for (int k = 0; k < _segs.Length; k++) _segs[k].dirty = true;
+            _skinStale = true;
             RebuildDirty();
         }
 
@@ -1040,16 +1073,9 @@ namespace LR2.World
                 if (!_segs[k].dirty) continue;
                 var seg = _segs[k];
                 seg.dirty = false;
-                var old = seg.mf.sharedMesh;
-                var mesh = BuildSegment(seg.c0, seg.c1);
-                mesh.name = "B324 " + name + " part " + k;
-                // a new mesh each time, so the ray tracing structure takes the new shape
-                seg.mf.sharedMesh = mesh;
-                seg.mc.sharedMesh = null;
-                seg.mc.sharedMesh = mesh.vertexCount > 0 ? mesh : null;
-                seg.mr.enabled = mesh.vertexCount > 0;
+                seg.skin = false;
                 _segs[k] = seg;
-                if (old != null) Destroy(old);
+                PutMesh(k, TakeStanding(k) ?? BuildSegment(seg.c0, seg.c1));
             }
             if (_stubs.Count > 0) PruneStubs();
             if (_gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
@@ -1064,6 +1090,7 @@ namespace LR2.World
         private readonly HashSet<long> _runs = new HashSet<long>();
         private readonly List<long> _closing = new List<long>(32);
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private Mesh BuildSegment(int c0, int c1, int r0 = 0, int r1 = -1, bool piece = false)
         {
             int row0 = Mathf.Max(0, r0);
@@ -1140,6 +1167,7 @@ namespace LR2.World
             return m;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void RowFaces(int c0, int c1, int j, bool up, float h)
         {
             int jn = up ? j + 1 : j - 1;

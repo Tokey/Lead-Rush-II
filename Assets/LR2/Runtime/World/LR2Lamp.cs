@@ -85,6 +85,16 @@ namespace LR2.World
         private int _bodyLayer;
         private Rigidbody _rb;
 
+        /// <summary>For a replay: dark, without the pop and the sparks. A fallen lamp is marked, or the next blast near it lets it
+        /// fall out of the air.</summary>
+        internal void ShowBroken(bool fallen)
+        {
+            _broken = true;
+            _fallen = fallen;
+            _sputters = 0;
+            _popUntil = 0f;
+        }
+
         public bool Broken => _broken;
         public bool CanBeDamaged => !_fallen;
 
@@ -426,7 +436,7 @@ namespace LR2.World
         }
 
         /// <summary>Whole again, at the start of a match.</summary>
-        private void Restore()
+        internal void Restore()     // also called by the replay (TelemetryMatchReplayer.World)
         {
             if (!_broken && !_fallen) return;
             if (_fallen && body != null)

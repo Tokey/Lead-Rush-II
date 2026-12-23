@@ -45,8 +45,9 @@ namespace LR2.Net
         private bool _ownFresh, _ownAny;
         private double _ownArrival;
         private readonly List<PendingFx> _fxPending = new List<PendingFx>(32);
-        // hits that showed a mark from this PC's own test; shot is the number of the report (0 for the knife)
-        private readonly List<(Combatant victim, double time, uint shot)> _predHits = new List<(Combatant, double, uint)>(8);
+        // bullets that hit somebody in this PC's own test and wait for the server's word; shot is the number of the report, marked says
+        // that the hit mark was shown already
+        private readonly List<(Combatant victim, double time, uint shot, bool marked)> _predHits = new List<(Combatant, double, uint, bool)>(8);
         // hits whose blood and body reaction this PC showed from its own test (instant hit reaction)
         private readonly List<(Combatant victim, double time, uint shot)> _predReact = new List<(Combatant, double, uint)>(8);
         /// <summary>Scripted checks (-lr2NetAssistAi): sticky aim also acts on a soldier the AI plays.</summary>
@@ -215,9 +216,9 @@ namespace LR2.Net
             for (int i = _predHits.Count - 1; i >= 0; i--)
                 if (now - _predHits[i].time > confirmWait)
                 {
-                    _predHits.RemoveAt(i);
                     DeniedHits++;
-                    if (st.deniedMark == NetDeniedMark.ShowDenied) LastDeniedAt = now;
+                    if (_predHits[i].marked && st.deniedMark == NetDeniedMark.ShowDenied) LastDeniedAt = now;
+                    _predHits.RemoveAt(i);
                 }
             if (now - _lossWindowStart > 2.0)
             {
@@ -433,79 +434,76 @@ namespace LR2.Net
             }
             if (!bullet) return;
             PredictedHits++;
-            if (!S.concealHitMark) return;
+            bool mark = S.concealHitMark;
+            _predHits.Add((health.Owner, NetTime.Now, shot, mark));
+            if (!mark) return;
             // latency concealment: the hit mark shows at once; the server's verdict follows
             GameEvents.RaiseHit(new HitEvent
             {
                 attacker = info.attacker, victim = health.Owner, damage = info.amount, zone = info.zone, type = info.type,
                 killed = false, point = info.point, direction = info.direction
             });
-            _predHits.Add((health.Owner, NetTime.Now, shot));
         }
 
         // ================================================================ everyone else
+        /// <summary>Someone else's soldier at a time on the server's clock, from the snapshots that are here now. True when the place is a
+        /// guess beyond the newest one.</summary>
+        private bool ReplicaAt(Ent e, double time, out RepState s, out Vector3 pos)
+        {
+            var st = S;
+            s = e.ring.Newest;
+            pos = s.pos;
+            if (st.remoteMode == NetRemoteMode.LatestState || e.ring.Count == 1) return false;
+            double past = time - e.ring.NewestTime;
+            if (past > 0.0)
+            {
+                bool between = st.remoteMode == NetRemoteMode.Interpolation;
+                if (between && !st.extrapolateWhenStarved) return false;
+                float ahead = Mathf.Min((float)past, Mathf.Max(0f, st.extrapolationLimitMs) * 0.001f);
+                pos = Extrapolate(e, ahead);
+                return between || ahead > 0.001f;
+            }
+            e.ring.Bracket(time, out int a, out int b, out double t);
+            float tt = Mathf.Clamp01((float)t);
+            var A = e.ring.ValueAt(a); var B = e.ring.ValueAt(b);
+            s = tt < 0.5f ? A : B;
+            if ((B.pos - A.pos).sqrMagnitude > 36f || ((A.flags ^ B.flags) & FAlive) != 0) { pos = B.pos; return false; } // a respawn or a teleport is not a slide
+            float span = (float)(e.ring.TimeAt(b) - e.ring.TimeAt(a));
+            pos = st.interpMethod == NetInterpMethod.Hermite && span > 1e-4f
+                ? Hermite(A.pos, A.vel * span, B.pos, B.vel * span, tt)
+                : Vector3.LerpUnclamped(A.pos, B.pos, tt);
+            s.yaw = Mathf.LerpAngle(A.yaw, B.yaw, tt);
+            s.pitch = Mathf.Lerp(A.pitch, B.pitch, tt);
+            s.vel = Vector3.Lerp(A.vel, B.vel, tt);
+            s.move = Vector2.Lerp(A.move, B.move, tt);
+            return false;
+        }
+
         private void PlaceReplica(Ent e, float dt)
         {
             if (!e.ready || e.ring == null || e.ring.Count == 0 || e.c == null || e.mv == null) return;
             var st = S;
-            RepState s;
-            Vector3 pos;
-            bool extrap = false;
-            var newest = e.ring.Newest;
-            double newestT = e.ring.NewestTime;
-            float limit = Mathf.Max(0f, st.extrapolationLimitMs) * 0.001f;
-            if (st.remoteMode == NetRemoteMode.LatestState || e.ring.Count == 1)
-            {
-                s = newest; pos = s.pos;
-            }
-            else if (st.remoteMode == NetRemoteMode.Extrapolation)
-            {
-                float ahead = Mathf.Clamp((float)(_viewTime - newestT), 0f, limit);
-                s = newest; pos = Extrapolate(e, ahead);
-                extrap = ahead > 0.001f;
-            }
-            else
-            {
-                e.ring.Bracket(_viewTime, out int a, out int b, out double t);
-                if (t > 1.0)
-                {
-                    s = newest;
-                    if (st.extrapolateWhenStarved) { pos = Extrapolate(e, Mathf.Clamp((float)(_viewTime - newestT), 0f, limit)); extrap = true; }
-                    else pos = newest.pos;
-                }
-                else
-                {
-                    float tt = Mathf.Clamp01((float)t);
-                    var A = e.ring.ValueAt(a); var B = e.ring.ValueAt(b);
-                    s = tt < 0.5f ? A : B;
-                    if ((B.pos - A.pos).sqrMagnitude > 36f || ((A.flags ^ B.flags) & FAlive) != 0) pos = B.pos; // a respawn or a teleport is not a slide
-                    else
-                    {
-                        float span = (float)(e.ring.TimeAt(b) - e.ring.TimeAt(a));
-                        pos = st.interpMethod == NetInterpMethod.Hermite && span > 1e-4f
-                            ? Hermite(A.pos, A.vel * span, B.pos, B.vel * span, tt)
-                            : Vector3.LerpUnclamped(A.pos, B.pos, tt);
-                        s.yaw = Mathf.LerpAngle(A.yaw, B.yaw, tt);
-                        s.pitch = Mathf.Lerp(A.pitch, B.pitch, tt);
-                        s.vel = Vector3.Lerp(A.vel, B.vel, tt);
-                        s.move = Vector2.Lerp(A.move, B.move, tt);
-                    }
-                }
-            }
+            bool extrap = ReplicaAt(e, _viewTime, out RepState s, out Vector3 pos);
 
             bool serverAlive = (s.flags & FAlive) != 0;
             if (!e.c.IsAlive || !serverAlive) { e.shownValid = false; e.lastFlags = s.flags; return; }
 
-            // after a stretch of extrapolation the shown place is blended to the right one, not snapped
+            // after a stretch of extrapolation the shown place is blended to the right one, not snapped. What fades is the distance
+            // from the path as it is known now: a blend toward the soldier himself stays behind him for as long as he runs, and
+            // the server looks for him where he was at the view time
             bool converge = (extrap || e.extrapolating || st.remoteMode == NetRemoteMode.Extrapolation) && st.convergenceMs > 1f && e.shownValid;
-            if (converge && (pos - e.shownPos).sqrMagnitude < 9f)
+            e.extrapolating = extrap;
+            if (converge)
             {
-                float k = 1f - Mathf.Exp(-dt * 3f / (st.convergenceMs * 0.001f));
-                Vector3 blended = Vector3.Lerp(e.shownPos, pos, k);
-                e.extrapolating = extrap || (blended - pos).sqrMagnitude > 0.01f * 0.01f;
-                pos = blended;
+                ReplicaAt(e, e.shownAt, out _, out Vector3 was);
+                Vector3 off = e.shownPos - was;
+                if (off.sqrMagnitude < 9f)
+                {
+                    off *= Mathf.Exp(-dt * 3f / (st.convergenceMs * 0.001f));
+                    pos += off;
+                    if (off.sqrMagnitude > 0.01f * 0.01f) e.extrapolating = true;
+                }
             }
-            else e.extrapolating = extrap;
 
             SetPosition(e, pos);
             e.mv.SetExternalState(s.vel, (SoldierMoveState)((s.flags >> StateShift) & 7), (SoldierStance)((s.flags >> StanceShift) & 3), s.move);
@@ -520,6 +518,7 @@ namespace LR2.Net
             if ((rose & FThrowing) != 0) { e.sc.SetGrenadesLeft(Mathf.Max(1, e.sc.GrenadesLeft)); inp.grenade = true; }
             e.lastFlags = s.flags;
             e.shownPos = pos;
+            e.shownAt = _viewTime;
             e.shownValid = true;
         }
 
@@ -755,10 +754,10 @@ namespace LR2.Net
                 else LR2.FX.ImpactSystem.SpawnBlood(point, -dir, dir, zone == HitZone.Head);
             }
             bool raise = true;
-            if (a != null && a.local && S.concealHitMark && (f & 8) == 0)
+            if (a != null && a.local && (f & 8) == 0)
             {
                 for (int i = 0; i < _predHits.Count; i++)
-                    if (_predHits[i].victim == v.c && _predHits[i].shot == shot) { _predHits.RemoveAt(i); raise = false; break; }
+                    if (_predHits[i].victim == v.c && _predHits[i].shot == shot) { raise = !_predHits[i].marked; _predHits.RemoveAt(i); break; }
             }
             // the match log takes every hit from here: the marks shown from this PC's own test are not the server's word
             if (v.hp.IsAlive || (f & 8) != 0)

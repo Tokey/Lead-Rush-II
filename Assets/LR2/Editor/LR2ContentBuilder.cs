@@ -844,6 +844,8 @@ namespace LR2.EditorTools
                     wv.fireTail.volume = ownTail ? 0.42f : 0.15f;
                     wv.fireTailInterior.volume = ownTail ? 0.5f : 0.2f;
                     wv.fireNpcDistant.volume = ownTail ? 0.45f : 0.2f;
+                    // The four suppressed sets of the pistol are not played since 12-22 (LR2GunAudio): with its suppressor on it
+                    // plays the sets above, without it the shot that LR2PistolShot makes while a map loads.
                     if (wv.fireTailSuppressed != null) wv.fireTailSuppressed.volume = 0.18f;
                     if (wv.fireTailInteriorSuppressed != null) wv.fireTailInteriorSuppressed.volume = 0.24f;
                 }

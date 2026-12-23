@@ -654,7 +654,8 @@ namespace LR2.Game
             {
                 if (b == null) continue;
                 var st = (HumanBotSubtype)Mathf.Clamp((int)b.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
-                if (b.archetype == BotArchetype.HumanFitted) st = HumanBotSubtype.TokeyFit;
+                // 12-22: PRO STYLE keeps its kind (before, it became TOKEY FIT here); only the old mark "fitted but research" means TOKEY FIT
+                if (b.archetype == BotArchetype.HumanFitted && st == HumanBotSubtype.Research) st = HumanBotSubtype.TokeyFit;
                 else if (b.archetype == BotArchetype.HumanLike && b.humanSubtype == HumanBotSubtype.TokeyFit) st = HumanBotSubtype.Research;
                 SkirmishSetup.Bots.Add(new SkirmishBot
                 {

@@ -79,6 +79,7 @@ namespace LR2.World
             var first = Held;
             yield return Press(Key.DownArrow);
             Check(Held != null && Held != first, $"down moves the focus on the first press ({HeldName})");
+            Check(LR2MenuHints.Shown != null && LR2MenuHints.Shown.StartsWith("ARROWS") && !LR2MenuHints.Shown.Contains("BACK"), $"the line names the keys, without a way back ({LR2MenuHints.Shown})");
             LR2UIFocus.Select(menu.quitButton.gameObject);
             yield return Press(Key.Enter);
             Check(LR2Confirm.IsOpen && HeldName == "Button_Cancel", $"QUIT asks, with CANCEL focused ({HeldName})");
@@ -86,6 +87,7 @@ namespace LR2.World
             Check(!LR2Confirm.IsOpen && Held == menu.quitButton.gameObject, $"Escape closes the question, the focus is back on QUIT ({HeldName})");
             yield return Press(GamepadButton.South);
             Check(LR2Confirm.IsOpen, "south on QUIT asks as well");
+            Check(LR2MenuHints.Shown != null && LR2MenuHints.Shown.Contains("B  BACK"), $"the line follows the gamepad and names the way back ({LR2MenuHints.Shown})");
             yield return Press(GamepadButton.South);
             Check(!LR2Confirm.IsOpen, "south on CANCEL closes the question");
             LR2UIFocus.Select(menu.settingsButton.gameObject);

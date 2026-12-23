@@ -62,6 +62,8 @@ namespace LR2.Audio
         private LR2MusicStemDeck[] _decks;
         private LR2.Characters.SoldierController _playerSoldier;
         private LR2.Combat.Combatant _soldierLookedFor;
+        private LR2ScorePlayer _score;
+        private bool _armed;
 
         /// <summary>Current smoothed combat intensity 0..1.</summary>
         public float Intensity => _intensity;
@@ -176,6 +178,15 @@ namespace LR2.Audio
             combatCeiling = Mathf.Clamp(combatCeiling, 0.36f, 0.52f);
             overdriveCeiling = Mathf.Clamp(overdriveCeiling, 0.34f, 0.50f);
 
+            // 12-22: the music is composed live (LR2ScorePlayer). This director then loads nothing and only waits in case the score fails
+            _score = LR2ScorePlayer.TryStart();
+            if (_score == null) Arm();
+        }
+
+        /// <summary>Starts the loops: in scripted runs, with -lr2OldMusic, or when the live score cannot play.</summary>
+        private void Arm()
+        {
+            _armed = true;
             LoadSharedClips();
             BuildSources();
 
@@ -548,7 +559,7 @@ namespace LR2.Audio
         /// <summary>Allows runtime gameplay or QA tests to nudge combat intensity cleanly.</summary>
         public void NotifyCombatEvent(float impulse, float holdSeconds)
         {
-            if (_isMenuScene || _outcomeTriggered) return;
+            if (!_armed || _isMenuScene || _outcomeTriggered) return;
             float prevTarget = _targetIntensity;
             float progScale = Mathf.Lerp(0.65f, 1.15f, MatchProgress);
             _targetIntensity = Mathf.Clamp01(Mathf.Max(_targetIntensity + impulse * 0.65f * progScale, Mathf.Min(1f, _intensity + impulse * progScale)));
@@ -690,6 +701,12 @@ namespace LR2.Audio
 
         private void Update()
         {
+            if (!_armed)
+            {
+                if (_score != null && _score.Failed == null) return;
+                Debug.LogWarning("[LR2] score: it cannot play (" + (_score != null ? _score.Failed : "it is gone") + "), the old loops take over");
+                Arm();
+            }
             float dt = Time.unscaledDeltaTime;
             if (dt <= 0f) return;
 

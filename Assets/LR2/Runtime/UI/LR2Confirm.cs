@@ -115,7 +115,7 @@ namespace LR2.UI
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;   // B224: 1920 x 1080 units always fit, also on an ultrawide screen
             var p = go.AddComponent<LR2Confirm>();
 
             var shade = Box("Shade", go.transform, new Color(0.01f, 0.012f, 0.015f, 0.78f), Vector2.zero, Vector2.zero);

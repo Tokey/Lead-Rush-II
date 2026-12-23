@@ -18,7 +18,7 @@ namespace LR2.AI
     {
         private const int SkillTierCount = 5;
         private static readonly float[] DumbFixedReactionSecByTier = { 0.68f, 0.46f, 0.34f, 0.24f, 0.22f };
-        private static readonly float[] DumbAimConeDegByTier = { 4.80f, 3.35f, 2.65f, 1.85f, 1.70f };
+        private static readonly float[] DumbAimConeDegByTier = { 6.50f, 4.50f, 3.60f, 2.50f, 2.30f };   // 12-22: x 1.35, level with the RESEARCH bots (12.7 against 13.5 hits per 100 rounds, K/D 0.98 against 1.01)
         private static readonly float[] DumbSlewDegPerSecByTier = { 110f, 165f, 210f, 265f, 295f };
         private static readonly float[] TrackingLateralNoiseMetersByTier = { 0.85f, 0.42f, 0.22f, 0.14f, 0.045f };
         private static readonly float[] TrackingVerticalNoiseMetersByTier = { 0.64f, 0.30f, 0.16f, 0.10f, 0.035f };
@@ -29,6 +29,7 @@ namespace LR2.AI
         private static readonly float[] TrackingSpringFrequencyByTier = { 4.2f, 6.4f, 9.0f, 11.8f, 17.5f };
         private static readonly int[] DumbBurstSizeByTier = { 3, 4, 5, 6, 7 };
         private static readonly float[] FitCapsuleRadiusMetersByTier = { 0.72f, 0.48f, 0.36f, 0.28f, 0.16f };
+        private static readonly float[] DumbAimReadSecByTier = { 0.42f, 0.34f, 0.28f, 0.22f, 0.16f };
         private static readonly float[] DumbBurstPauseSecByTier = { 0.48f, 0.31f, 0.24f, 0.19f, 0.16f };
         private static readonly float[] HumanReactMultByTier = { 2.35f, 1.42f, 1.10f, 1.00f, 0.44f };
         private static readonly float[] HumanHeadshotMultByTier = { 0.35f, 0.65f, 0.86f, 1.00f, 1.45f };
@@ -64,11 +65,13 @@ namespace LR2.AI
         [SerializeField] private bool drawGizmos = true;
 
         [Header("Human Behavior Fit (B183)")]
-        [Tooltip("HumanLike and HumanFitted share the developer fit; LlmEnhanced and DumbRobotic keep their own behavior.")]
+        [Tooltip("HumanLike has the published-studies profile, HumanFitted and LlmEnhanced the developer fit; DumbRobotic keeps its own behavior.")]
         [SerializeField] private bool useHumanFitProfile = true;
-        [Tooltip("Override HumanBehaviorProfileLoader.Current with the inline inspectorFitProfile below for fast tuning.")]
+        [Tooltip("Override HumanBehaviorProfileLoader.Current with inspectorFitProfile, set by a test script.")]
         [SerializeField] private bool useInspectorFitOverride;
-        [SerializeField] private HumanBehaviorProfile inspectorFitProfile = new HumanBehaviorProfile();
+        // not stored in scenes and prefabs: a new knob in the profile would change the layout of every stored bot, and a player with
+        // a newer game library than its scenes (the quick HLI benches) would read them wrongly
+        [System.NonSerialized] private HumanBehaviorProfile inspectorFitProfile = new HumanBehaviorProfile();
 
         public BotDifficulty Difficulty { get => difficulty; set => difficulty = value; }
         public BotArchetype Archetype { get; set; } = BotArchetype.HumanFitted;
@@ -721,7 +724,7 @@ namespace LR2.AI
                 return Mathf.Clamp(farLow + _aimLowNoiseZ * sdLow, -maxHighDeg, maxLowFit);
             }
             float scale = isAds ? (hfit != null ? hfit.aimHeightAdsScale : 0.14f) : 1.0f;
-            return Mathf.Clamp(_aimHeightBiasDeg * scale, -maxHighDeg, maxLowDeg);
+            return Mathf.Clamp((_aimHeightBiasDeg + 0.5f * MoodPitchDeg(Time.time)) * scale, -maxHighDeg, maxLowDeg);
         }
 
         private static float RayDistanceToSegment(Vector3 rayOrigin, Vector3 rayDir, Vector3 segA, Vector3 segB)
@@ -754,13 +757,18 @@ namespace LR2.AI
 
         private HumanBehaviorProfile ActiveFitProfile(bool dumb)
         {
-            bool humanArchetype = Archetype == BotArchetype.HumanLike || Archetype == BotArchetype.HumanFitted;
+            // 12-22 (user: "the llm bot currently doesnt look human enough", "Fine if it plays like me"): the model gives the orders of an LLM bot,
+            // its hands, eyes and grenades are those of the fitted bot. Before, it ran on the oldest body, which no recording had shaped.
+            bool humanArchetype = Archetype == BotArchetype.HumanLike || Archetype == BotArchetype.HumanFitted || Archetype == BotArchetype.LlmEnhanced;
             if (dumb || !humanArchetype || !useHumanFitProfile) return null;
             if (useInspectorFitOverride && inspectorFitProfile != null) return inspectorFitProfile;
             if (Archetype == BotArchetype.HumanLike) return HumanBehaviorProfileLoader.ResearchBaseline;
             if (HumanSubtype == HumanBotSubtype.ProAggressive) return HumanBehaviorProfileLoader.ProStyle;
-            return HumanBehaviorProfileLoader.Current;
+            var current = HumanBehaviorProfileLoader.Current;
+            return current != null && current.moodSec > 0f ? (_mood ??= new FitMood()).Of(current, Time.time) : current;
         }
+        private FitMood _mood;      // 12-22: this bot's own copy of the profile, whose habits drift (moodSec > 0)
+        private float MoodPitchDeg(float now) => _mood != null ? _mood.PitchDeg(now) : 0f;
         private float FitSkillFor(HumanBehaviorProfile fit, float tierF) => fit != null ? fit.TierSkillContinuous(tierF) : 1f;
 
         private void RefreshAdaptiveProfile(float now)
@@ -796,6 +804,7 @@ namespace LR2.AI
             Brain.Initialize(this);
             EnsureHealthSubscription();
             if (Soldier != null) Soldier.Respawned += OnRespawned;
+            if (Soldier != null) Soldier.Died += OnOwnDeath;
             GameEvents.Killed += OnCombatantKilled;
         }
 
@@ -803,6 +812,7 @@ namespace LR2.AI
         {
             GameEvents.Killed -= OnCombatantKilled;
             if (Soldier != null) Soldier.Respawned -= OnRespawned;
+            if (Soldier != null) Soldier.Died -= OnOwnDeath;
             Perception?.Dispose();
             Perception = null;
             if (_subscribedGun != null) _subscribedGun.Fired -= OnGunFired;
@@ -842,6 +852,19 @@ namespace LR2.AI
             _postKillLookDir = Soldier != null && Soldier.AimDirection.sqrMagnitude > 0.01f ? Soldier.AimDirection.normalized : transform.forward;
         }
 
+        private void OnOwnDeath(SoldierController s, DamageInfo info)
+        {
+            // only one bot at a time is let onto a link: a dead one must not keep a way through a wall occupied until he is back
+            if (Agent != null && Agent.isActiveAndEnabled && Agent.isOnOffMeshLink) Agent.ResetPath();
+        }
+
+        /// <summary>Off the link: it is free for the next one. Warp, not ResetPath: after ResetPath the engine counts him on the floor behind the wall.</summary>
+        private void LeaveLink()
+        {
+            Agent.Warp(transform.position);
+            _nextRepath = 0f;
+        }
+
         private void OnRespawned(SoldierController s)
         {
             Perception?.Clear();
@@ -851,6 +874,7 @@ namespace LR2.AI
             _spawnLookHoldUntil = _spawnMoveHoldUntil = 0f;
             _lostViewHoldUntil = _lostNoFwdUntil = _lostFireUntil = _postKillNoFwdUntil = 0f;
             _sprintAfterShotDelay = 0.16f;
+            _mood?.NewLife();
             var spawnFit = ActiveFitProfile(false);
             if (spawnFit != null && spawnFit.spawnLookDelayMean > 0f)
             {
@@ -1079,7 +1103,9 @@ namespace LR2.AI
             }
 
             Vector3 fwd = transform.forward, right = transform.right;
-            input.move = Vector2.ClampMagnitude(new Vector2(Vector3.Dot(worldMove, right), Vector3.Dot(worldMove, fwd)), 1f);
+            input.move = Archetype == BotArchetype.DumbRobotic
+                ? MachineWalk(worldMove)
+                : Vector2.ClampMagnitude(new Vector2(Vector3.Dot(worldMove, right), Vector3.Dot(worldMove, fwd)), 1f);
             var fitMove = ActiveFitProfile(Archetype == BotArchetype.DumbRobotic);
             if (fitMove != null && fitMove.quantizeWasdInput)
             {
@@ -1302,7 +1328,9 @@ namespace LR2.AI
                 bb.target = best.combatant;
                 bb.targetVisible = best.visible;
                 bb.targetLastKnown = best.visible ? best.combatant.Position : best.lastKnownPosition;
-                bb.targetLastSeenTime = best.visible ? now : best.LastInfoTime;
+                bb.targetLastInfoTime = best.visible ? now : best.LastInfoTime;
+                var senses = ActiveProfile;
+                bb.targetLastSeenTime = !best.visible && senses != null && senses.heardIsNotSeen > 0f ? best.LastContactTime : bb.targetLastInfoTime;
                 bb.targetDistance = Vector3.Distance(transform.position, bb.targetLastKnown);
             }
             else
@@ -1375,6 +1403,13 @@ namespace LR2.AI
 
             if ((navDest - _lastDestination).sqrMagnitude > 1f || now >= _nextRepath)
             {
+                if (Agent.isOnOffMeshLink)
+                {
+                    // not through the hole yet and the goal lies on this side: off the link, or he runs to its far end first
+                    var here = Agent.currentOffMeshLinkData;
+                    bool ThisSide(Vector3 p) => (p - here.startPos).sqrMagnitude < (p - here.endPos).sqrMagnitude;
+                    if (here.valid && here.owner is LR2.World.CellWall && ThisSide(transform.position) && ThisSide(navDest)) LeaveLink();
+                }
                 _lastDestination = navDest;
                 _nextRepath = now + 0.6f;
                 if (NavMesh.SamplePosition(navDest, out var dest, 3f, NavMesh.AllAreas))
@@ -1384,9 +1419,20 @@ namespace LR2.AI
             if (Agent.isOnOffMeshLink)
             {
                 var link = Agent.currentOffMeshLinkData;
-                Vector3 toEnd = link.endPos - transform.position;
-                toEnd.y = 0f;
-                if (toEnd.magnitude < 0.6f) Agent.CompleteOffMeshLink();
+                Vector3 toEnd = link.endPos - transform.position, across = link.endPos - link.startPos;
+                toEnd.y = across.y = 0f;
+                // the wall took the link away under him (everything in it is zero then), or a fight has led him off it
+                if (!link.valid || (link.owner is LR2.World.CellWall && toEnd.magnitude > across.magnitude + 1f))
+                {
+                    LeaveLink();
+                    _lastSteer = Vector3.zero;
+                    return Vector3.zero;
+                }
+                if (toEnd.magnitude < 0.6f)
+                {
+                    Agent.CompleteOffMeshLink();
+                    LR2.World.CellWall.WalkedThrough(link.owner, name);
+                }
                 _lastSteer = toEnd.sqrMagnitude > 0.001f ? toEnd.normalized : Vector3.zero;
                 return _lastSteer;
             }
@@ -1471,6 +1517,21 @@ namespace LR2.AI
             return Mathf.Lerp(_fittedCdf[k], _fittedCdf[k + 1], f - k);
         }
 
+        /// <summary>DUMB bots walk like a machine: turn on the spot to the heading of the path, then straight ahead; in a fight only straight at the target or not at all.</summary>
+        private Vector2 MachineWalk(Vector3 worldMove)
+        {
+            worldMove.y = 0f;
+            if (worldMove.sqrMagnitude <= 0.04f) return Vector2.zero;
+            float goal = _machineHasHeading ? _machineHeading : Mathf.Atan2(worldMove.x, worldMove.z) * Mathf.Rad2Deg;
+            float off = Mathf.Abs(Mathf.DeltaAngle(Soldier.Yaw, goal));
+            return off <= (_machineHasHeading ? 1.5f : 30f) ? Vector2.up : Vector2.zero;
+        }
+
+        private const float MachineHeadingStepDeg = 9f;
+        private float _machineHeading, _machineReadAt;
+        private bool _machineHasHeading, _machineOnTarget;
+        private Vector2 _machineAim;
+
         private void UpdateAimDumb(ref SoldierInput input, Vector3 worldMove, float now, float dt)
         {
             var bb = Blackboard;
@@ -1494,24 +1555,32 @@ namespace LR2.AI
             if (_wasVisible && !bb.targetVisible) _lostSightTime = now;
             _wasVisible = bb.targetVisible;
 
+            // 12-22 (user: "Make the dumb bot be even more robotic"): the view is a turret. In a fight the direction to the target is read
+            // on a fixed clock and the view goes there at one constant rate and stops; on the way it holds the heading of the path, level.
+            bool onTarget = engaging && target != null && bb.targetVisible;
+            Vector3 flatMove = new Vector3(worldMove.x, 0f, worldMove.z);
             Vector3 lookPoint;
             bool hasLook = true;
-            if (engaging && target != null && bb.targetVisible)
+            if (onTarget)
                 lookPoint = _useHead ? target.HeadPosition : target.ChestPosition;
+            else if (flatMove.sqrMagnitude > 0.04f)
+            {
+                float wish = Mathf.Atan2(flatMove.x, flatMove.z) * Mathf.Rad2Deg;
+                if (!_machineHasHeading || Mathf.Abs(Mathf.DeltaAngle(_machineHeading, wish)) > MachineHeadingStepDeg) _machineHeading = wish;
+                _machineHasHeading = true;
+                lookPoint = eye + Quaternion.Euler(0f, _machineHeading, 0f) * Vector3.forward * 6f;
+            }
             else if (_intent.hasLookPoint)
-                lookPoint = new Vector3(_intent.lookPoint.x, eye.y - 0.1f, _intent.lookPoint.z);
-            else if (NavCorners() >= 2)
-                lookPoint = new Vector3(_cornerBuf[1].x, eye.y - 0.1f, _cornerBuf[1].z);
-            else if (worldMove.sqrMagnitude > 0.01f)
-                lookPoint = eye + worldMove * 6f;
+                lookPoint = new Vector3(_intent.lookPoint.x, eye.y, _intent.lookPoint.z);
             else
             {
                 lookPoint = eye + transform.forward * 6f;
                 hasLook = false;
             }
+            if (onTarget || flatMove.sqrMagnitude <= 0.04f) _machineHasHeading = false;
 
             Vector2 desired = LR2Math.DirectionToYawPitch(lookPoint - eye);
-            if (!hasLook) desired.y = 0f;
+            if (!onTarget) desired.y = 0f;
 
             // Rigid discrete cone jump every 0.62s calibrated per difficulty tier (no Perlin tremor, no wrist bow, no bell curve)
             if (now >= _dumbNextErrorAt)
@@ -1520,8 +1589,18 @@ namespace LR2.AI
                 float ang = Random.value * Mathf.PI * 2f;
                 float rad = Mathf.Sqrt(Random.value) * SampleCurve(DumbAimConeDegByTier, tierF);
                 _dumbErr = new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad);
+                _machineReadAt = 0f;
             }
-            if (engaging && bb.targetVisible) desired += _dumbErr;
+            if (onTarget)
+            {
+                if (!_machineOnTarget || now >= _machineReadAt)
+                {
+                    _machineReadAt = now + SampleCurve(DumbAimReadSecByTier, tierF);
+                    _machineAim = desired + _dumbErr;
+                }
+                desired = _machineAim;
+            }
+            _machineOnTarget = onTarget;
 
             float maxStep = SampleCurve(DumbSlewDegPerSecByTier, tierF) * dt;
             float dy = Mathf.Clamp(Mathf.DeltaAngle(Soldier.Yaw, desired.x), -maxStep, maxStep);
@@ -1795,7 +1874,7 @@ namespace LR2.AI
                 {
                     // B183 P2.7: natural downward pitch ~3.5 deg with ~4 deg terrain/attention wander instead of dead-flat horizon lock
                     float pitchWander = (Mathf.PerlinNoise(now * 0.42f, _noiseSeed + 17f) - 0.5f) * 2f * fit.offCombatPitchSdDeg;
-                    float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander, -4f, 16f);
+                    float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander + MoodPitchDeg(now), -6f, 18f);
                     desired.y = hasLook ? Mathf.Clamp(desired.y + targetDown, -45f, 45f) : targetDown;
                 }
                 else if (engaging && !bb.targetVisible && !holdingPostKillAim && !holdingLostAim && fit.engageUnseenPitchFrac > 0f
@@ -1804,7 +1883,7 @@ namespace LR2.AI
                     // v3i24: hunting an enemy out of view, the player looks 2-3 deg lower than the bot (walking pitch p50 3.7-5.0
                     // vs 1.6-2.0 deg within 3 s of a sighting, 85 % of their walking time); the off-combat look-down, scaled
                     float pitchWander = (Mathf.PerlinNoise(now * 0.42f, _noiseSeed + 17f) - 0.5f) * 2f * fit.offCombatPitchSdDeg;
-                    float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander, -4f, 16f) * fit.engageUnseenPitchFrac;
+                    float targetDown = Mathf.Clamp(_offCombatPitchBiasDeg + pitchWander + MoodPitchDeg(now), -6f, 18f) * fit.engageUnseenPitchFrac;
                     desired.y = hasLook ? Mathf.Clamp(desired.y + targetDown, -45f, 45f) : targetDown;
                 }
             }
@@ -2396,7 +2475,7 @@ namespace LR2.AI
         {
             var bb = Blackboard;
             Vector3 p;
-            if (bb.target != null && bb.TimeSinceSeen < 8f) p = bb.targetLastKnown;
+            if (bb.target != null && bb.TimeSinceInfo < 8f) p = bb.targetLastKnown;
             else if (bb.hasNoise && now - bb.noiseTime < 5f) p = bb.noisePosition;
             else if (_intent.hasLookPoint) p = _intent.lookPoint;
             else { yaw = 0f; return false; }
@@ -2482,6 +2561,8 @@ namespace LR2.AI
             return _routeOk[k];
         }
 
+        private float _scanLastPanSide;     // side of the last look turn (1 right, -1 left, 0 none yet)
+
         /// <summary>Next pan's world yaw: 16 jittered directions around the run direction, the threat direction and straight
         /// ahead, scored by sightline length, offset from the run direction, turn size and threat, then softmax-sampled.
         /// A due look-behind restricts the choice to open directions behind.</summary>
@@ -2535,6 +2616,7 @@ namespace LR2.AI
                                 // where it lands: openness and the player's time share of that offset
                                 float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) + fit.scanPanStepPriorWeight * Mathf.Log(ScanOffsetPrior(priorTab, offC));
                                 if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
+                                if (fit.scanSameSideBonus != 0f && _scanLastPanSide * Mathf.DeltaAngle(curYaw, yC) > 0f) sc += fit.scanSameSideBonus;
                                 _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
                             }
                         }
@@ -2577,6 +2659,7 @@ namespace LR2.AI
                                 float sc = fit.scanOpenWeight * Mathf.Log(1f + dC) - fit.scanTurnCost * turnC / 90f;
                                 if (draws > 1 && hasThreat && Mathf.Abs(Mathf.DeltaAngle(yC, threatYaw)) < 25f) sc += fit.scanThreatBonus;
                                 if (turnC < 12f) sc -= 1.5f;
+                                if (fit.scanSameSideBonus != 0f && _scanLastPanSide * Mathf.DeltaAngle(curYaw, yC) > 0f) sc += fit.scanSameSideBonus;
                                 _pCandYaw[nc] = yC; _pCandD[nc] = dC; _pCandS[nc] = sc; nc++;
                             }
                         }
@@ -2751,6 +2834,7 @@ namespace LR2.AI
                 _scanLookPitch = curPitch;
                 _scanRestUntil = now + Random.Range(0.03f, 0.15f);
                 _scanNextPanAt = now + Random.Range(0.05f, 0.40f);
+                _scanLastPanSide = 0f;
                 if (_spawnPanNow) { _spawnPanNow = false; _scanNextPanAt = now; _scanRestUntil = now; }   // the orienting turn starts as the spawn hold ends
                 _scanAltPanAt = -1f;   // wf46
                 _scanJit = Vector2.zero;
@@ -2885,6 +2969,7 @@ namespace LR2.AI
                     _scanLookPitch = Mathf.Clamp(basePitch + Gauss() * fit.scanPitchSdDeg, -25f, 35f);
                     float turn = Mathf.DeltaAngle(curYaw, goalYaw);
                     float size = Mathf.Abs(turn);
+                    if (size > 10f) _scanLastPanSide = Mathf.Sign(turn);
                     // the vertical part of a sideways pan (dy): ~sqrt(size), heavy-tailed, drifting down; corrections re-centre later
                     float dy = fit.scanPanDownBiasDeg * Mathf.Sqrt(size / 35f) + LaplaceSample(fit.scanPanDyScale * Mathf.Sqrt(size));
                     float pitchGoal = Mathf.Clamp(curPitch + dy + (_scanLookPitch - curPitch) * 0.3f, -30f, 40f);

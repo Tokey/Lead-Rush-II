@@ -173,7 +173,7 @@ namespace LR2.Net
                 string logs = LR2.World.ExperimentTelemetryRecorder.CliOutputRoot; // a scripted run that names the folder of its logs
                 logs = string.IsNullOrEmpty(logs) ? "" : " -lr2TelemetryOut \"" + logs.TrimEnd('\\') + "\"";
                 var info = new System.Diagnostics.ProcessStartInfo(exe,
-                    "-lr2Server -lr2ServerOwned -lr2NetPort " + port.ToString(CultureInfo.InvariantCulture)
+                    "-lr2Server -lr2ServerOwned -lr2BareMuzzle -lr2NetPort " + port.ToString(CultureInfo.InvariantCulture)
                     // a backslash before the closing quote would take the quote, and the flags after it, into the name
                     + " -lr2NetName \"" + LocalName.Replace("\"", "").TrimEnd('\\') + "\"" + logs + " -lr2Mute -screen-fullscreen 0 -screen-width 640 -screen-height 360")
                 {

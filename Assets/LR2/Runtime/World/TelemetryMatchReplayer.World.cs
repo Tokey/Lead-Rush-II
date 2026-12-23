@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using LR2.Audio;
 using LR2.Characters;
@@ -507,6 +506,7 @@ namespace LR2.World
             foreach (var f in _flying) if (f.grenade != null) UnityEngine.Object.Destroy(f.grenade.gameObject);
             _flying.Clear();
             LR2WallDust.Clear();
+            LR2FloorBrass.Clear();
             foreach (var body in UnityEngine.Object.FindObjectsByType<Rigidbody>())
             {
                 string n = body.name;
@@ -577,13 +577,6 @@ namespace LR2.World
             }
         }
 
-        // LR2Lamp mends its lamps at the start of a match and has no other way to be told
-        private static readonly MethodInfo s_mend = typeof(LR2Lamp).GetMethod("Restore", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-        private static readonly FieldInfo s_broken = typeof(LR2Lamp).GetField("_broken", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo s_fallen = typeof(LR2Lamp).GetField("_fallen", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo s_sputters = typeof(LR2Lamp).GetField("_sputters", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo s_popUntil = typeof(LR2Lamp).GetField("_popUntil", BindingFlags.Instance | BindingFlags.NonPublic);
-
         private void ShowLamps(float t)
         {
             foreach (var l in _lamps)
@@ -593,19 +586,16 @@ namespace LR2.World
                 bool isDown = l.lamp.Fallen || !l.lamp.gameObject.activeSelf;
                 if (l.lamp.Broken == broken && isDown == down) continue;
                 l.lamp.gameObject.SetActive(true);
-                s_mend?.Invoke(l.lamp, null);
+                l.lamp.Restore();
                 if (!broken) continue;
-                s_broken?.SetValue(l.lamp, true);       // dark, without the pop and the sparks
-                s_sputters?.SetValue(l.lamp, 0);
-                s_popUntil?.SetValue(l.lamp, 0f);
+                l.lamp.ShowBroken(down);
                 l.lamp.enabled = true;
                 if (!down) continue;
-                s_fallen?.SetValue(l.lamp, true);       // or the next blast near it lets it fall out of the air
                 l.lamp.gameObject.SetActive(false);     // where it lay is not in the log
             }
             // a drum that went off in the replay reaches lamps too
             foreach (var lamp in LR2Lamp.Lamps.ToArray())
-                if (lamp != null && lamp.Broken && !_lamps.Exists(l => l.lamp == lamp)) s_mend?.Invoke(lamp, null);
+                if (lamp != null && lamp.Broken && !_lamps.Exists(l => l.lamp == lamp)) lamp.Restore();
         }
 
         // ------------------------------------------------------------------------------------------------ in its time
@@ -765,13 +755,6 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ weather, light and clock
 
-        // the place in the match that the light is drawn for; private there
-        private static readonly FieldInfo s_darkAt = typeof(WeatherSystem).GetField("s_darkAt", BindingFlags.Static | BindingFlags.NonPublic);
-        private static readonly FieldInfo s_blend = typeof(WeatherSystem).GetField("_blend", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly FieldInfo s_stormDeep = typeof(WeatherSystem).GetField("_stormDeep", BindingFlags.Instance | BindingFlags.NonPublic);
-        // not SetWetnessForWarmup: that throws the wet copies of all materials away, and the broken walls keep theirs
-        private static readonly PropertyInfo s_wetness = typeof(WeatherSystem).GetProperty("Wetness");
-
         /// <summary>The match clock drives the dark of the storm and the gold at the end.</summary>
         private void PinLight(float t)
         {
@@ -781,7 +764,7 @@ namespace LR2.World
             float p = _darkLogged ? Mathf.Clamp01(t / _limit) : 0f;      // a scripted match had no arc: the light of its start
             if (Mathf.Abs(p - _pinned) < 0.0005f) return;
             _pinned = p;
-            s_darkAt?.SetValue(null, (float?)p);
+            WeatherSystem.s_darkAt = p;
         }
 
         private static int Preset(WeatherSystem ws, string name) => string.IsNullOrEmpty(name) ? -1 : Array.FindIndex(ws.presets, p => p.name == name);
@@ -815,15 +798,15 @@ namespace LR2.World
             if (done < 1f)
             {
                 ws.SetWeather(to, took);
-                s_blend?.SetValue(ws, done);
+                ws._blend = done;
             }
             float storm = Mathf.SmoothStep(0f, 1f, done);
             storm = (ws.presets[to].kind == WeatherKind.Thunderstorm ? storm : 0f) + (from >= 0 && ws.presets[from].kind == WeatherKind.Thunderstorm ? 1f - storm : 0f);
-            s_stormDeep?.SetValue(ws, storm);
+            ws._stormDeep = storm;
             // the shower a match begins with
             if (t < 34f && soon > ws.presets[to].rain + 0.2f) ws.TriggerThunderRain(soon, 38f - t);
             else ws.EndThunderRain();
-            s_wetness?.SetValue(ws, wet);        // on the ground and the walls from the next frame on
+            ws.Wetness = wet;        // on the ground and the walls from the next frame on
         }
 
         /// <summary>How wet the ground is after some seconds of this rain (the rule of WeatherSystem).</summary>
@@ -854,7 +837,7 @@ namespace LR2.World
         {
             // a network match that began meanwhile has set it for itself already
             if (Grenades && LR2.Net.NetGame.Instance == null) SoldierController.NetGrenadesFromServer = false;
-            s_darkAt?.SetValue(null, null);
+            WeatherSystem.s_darkAt = null;
         }
     }
 }

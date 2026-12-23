@@ -78,7 +78,7 @@ namespace LR2.World
         /// <summary>B281: how far the thunderstorm has come in, 0..1 (0 in automated runs without the new look).</summary>
         public float StormDeep => _stormDeep;
         internal LR2StormFx StormFx => _stormFx;
-        private float _stormDeep;
+        internal float _stormDeep;      // internal, with s_darkAt and _blend: a replay sets them from the log
         private LR2StormFx _stormFx;
         private bool _stormFxTried;
         // B281: the light of a thunderstorm at its full weight (numbers after the flags, for picture runs)
@@ -131,7 +131,7 @@ namespace LR2.World
         private int _startPreset;
         /// <summary>B286: how much of the dark deck hangs over the map before the match (the middle has all of it, the end is set per map).</summary>
         private const float ArcBefore = 0.12f;
-        private static float? s_darkAt;
+        internal static float? s_darkAt;
         /// <summary><c>-lr2DarkAt 0.5</c> pins the place in the match the weather is drawn for (0 start, 1 end), for pictures.</summary>
         private static float DarkAt => s_darkAt ??= LR2.Core.LR2RunFlags.Number("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
@@ -177,7 +177,7 @@ namespace LR2.World
         }
         private int PresetOf(WeatherKind kind) { for (int i = 0; i < presets.Length; i++) if (presets[i].kind == kind) return i; return -1; }
         public float CloudStormWeight { get; private set; }
-        public float Wetness { get; private set; }
+        public float Wetness { get; internal set; }
         public bool CameraIndoors => _cameraIndoors;
         public bool IsNearRainPlaying => _rainNear != null && _rainNear.isPlaying;
         public bool IsHighRainPlaying => rain != null && rain.isPlaying;
@@ -240,7 +240,8 @@ namespace LR2.World
         private bool _visorInited;
 
         private int _from, _to;
-        private float _blend = 1f, _blendTime, _nextChange, _nextStrike = float.MaxValue;
+        internal float _blend = 1f;
+        private float _blendTime, _nextChange, _nextStrike = float.MaxValue;
         private float _baseSun, _baseMfp, _baseExposure, _baseHdriExposure, _baseHdriMult, _basePhysExposure, _basePhysAerosol, _baseIndirectDiffuse = 2.25f;
         private Fog _fog;
         private Exposure _exposureOverride;

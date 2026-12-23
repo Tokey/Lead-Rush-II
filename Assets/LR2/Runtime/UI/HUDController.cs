@@ -587,6 +587,23 @@ namespace LR2.UI
             _lastReloadFill = -1f;
         }
 
+        /// <summary>A text of the HUD that changes far less often than the frames that show it: it is put together only when the number
+        /// behind it changed (B290). The label is still written every frame, so another writer cannot leave an old text behind.</summary>
+        private struct Kept
+        {
+            private string _text, _about;
+            private long _key;
+            public bool Fits(long key, string about = null)
+            {
+                if (_text != null && _key == key && ReferenceEquals(_about, about)) return true;
+                _key = key;
+                _about = about;
+                return false;
+            }
+            public string Text { get => _text; set => _text = value; }
+        }
+        private Kept _keptMode, _keptTimer, _keptLimit, _keptFlagMark, _keptFragMark, _keptFlagTitle, _keptFlagNote, _keptFlagSub, _keptRespawn;
+
         private static string CachedNumber(int n)
         {
             if (n >= 0 && n < NumberStrings.Length) return NumberStrings[n] ??= n.ToString();
@@ -904,7 +921,7 @@ namespace LR2.UI
             tc = Color.Lerp(tc, new Color(1f, 0.25f, 0.18f, vis), _armorFlash);
             if (armorText != null)
             {
-                armorText.text = Mathf.CeilToInt(armor).ToString();
+                armorText.text = CachedNumber(Mathf.CeilToInt(armor));
                 armorText.color = tc;
                 float shake = _armorFlash * _armorFlash * 4f;
                 armorText.rectTransform.anchoredPosition = new Vector2(82f + Mathf.Sin(Time.unscaledTime * 90f) * shake, 0f);
@@ -1000,7 +1017,7 @@ namespace LR2.UI
             }
             if (healthText != null)
             {
-                healthText.text = Mathf.CeilToInt(n * 100f).ToString();
+                healthText.text = CachedNumber(Mathf.CeilToInt(n * 100f));
                 healthText.color = alive && n < 0.35f
                     ? Color.Lerp(Enemy, Color.white, 0.25f + 0.25f * Mathf.Sin(Time.unscaledTime * 7f))
                     : Color.white;
@@ -1537,19 +1554,26 @@ namespace LR2.UI
         {
             var mm = MatchManager.Instance;
             bool has = mm != null && mm.Settings != null;
-            if (modeText != null) modeText.text = has ? (mm.IsSuddenDeath ? "SUDDEN DEATH" : mm.Settings.displayName.ToUpperInvariant()) : "TRAINING";
+            if (modeText != null)
+            {
+                string mode = has ? mm.Settings.displayName : null;
+                if (mode != null && !_keptMode.Fits(0, mode)) _keptMode.Text = mode.ToUpperInvariant();
+                modeText.text = !has ? "TRAINING" : mm.IsSuddenDeath ? "SUDDEN DEATH" : mode != null ? _keptMode.Text : "";
+            }
             if (!has) return;
             float tr = Mathf.Max(0f, mm.State == MatchState.Countdown ? mm.Settings.timeLimitSeconds : mm.TimeRemaining);
             if (timerText != null)
             {
-                timerText.text = $"{Mathf.FloorToInt(tr / 60f)}:{Mathf.FloorToInt(tr % 60f):00}";
+                int left = Mathf.FloorToInt(tr);
+                if (!_keptTimer.Fits(left)) _keptTimer.Text = $"{left / 60}:{left % 60:00}";
+                timerText.text = _keptTimer.Text;
                 timerText.color = tr < 30f && mm.State == MatchState.Playing ? Enemy : Color.white;
             }
             int mine = mm.GetDisplayScore(_player);
             int theirs = mm.GetBestOpponentScore(_player);
             int limit = Mathf.Max(1, mm.ScoreLimit);
-            if (myScoreText != null) myScoreText.text = mine.ToString();
-            if (enemyScoreText != null) enemyScoreText.text = theirs.ToString();
+            if (myScoreText != null) myScoreText.text = CachedNumber(mine);
+            if (enemyScoreText != null) enemyScoreText.text = CachedNumber(theirs);
             if (myScoreBar != null) myScoreBar.fillAmount = Mathf.MoveTowards(myScoreBar.fillAmount, (float)mine / limit, dt * 3.5f);
             if (enemyScoreBar != null) enemyScoreBar.fillAmount = Mathf.MoveTowards(enemyScoreBar.fillAmount, (float)theirs / limit, dt * 3.5f);
             // B88: set once per frame here only (a second, throttled writer made "15" and "FIRST TO 15" flicker, user 11-19)
@@ -1559,13 +1583,15 @@ namespace LR2.UI
                 {
                     bool hasScoreLimit = mm.Settings.scoreLimit > 0;
                     bool hasTimeLimit = mm.Settings.timeLimitSeconds > 0f;
-                    limitText.text = hasScoreLimit && hasTimeLimit ? $"FIRST TO {limit} DRONES OR 0:00"
-                        : hasScoreLimit ? $"FIRST TO {limit} DRONES" : "ENDS AT 0:00";
+                    if (!_keptLimit.Fits(limit * 4L + (hasScoreLimit ? 2 : 0) + (hasTimeLimit ? 1 : 0), "drones"))
+                        _keptLimit.Text = hasScoreLimit && hasTimeLimit ? $"FIRST TO {limit} DRONES OR 0:00"
+                            : hasScoreLimit ? $"FIRST TO {limit} DRONES" : "ENDS AT 0:00";
                 }
                 else
                 {
-                    limitText.text = $"FIRST TO {limit}";
+                    if (!_keptLimit.Fits(limit)) _keptLimit.Text = $"FIRST TO {limit}";
                 }
+                limitText.text = _keptLimit.Text;
             }
             UpdateScoreLabels(mm);
         }
@@ -1577,7 +1603,7 @@ namespace LR2.UI
             string main = "", sub = "";
             if (mm != null && mm.State == MatchState.Countdown)
             {
-                main = Mathf.CeilToInt(mm.CountdownRemaining).ToString();
+                main = CachedNumber(Mathf.CeilToInt(mm.CountdownRemaining));
                 sub = "MATCH STARTS IN";
             }
             else if (mm != null && mm.State == MatchState.Playing && Time.unscaledTime - _playingStartTime < 1.4f)
@@ -1589,7 +1615,9 @@ namespace LR2.UI
                 var killer = _player.Health != null ? _player.Health.LastDamage.attacker : null;
                 main = killer != null && killer != _player ? $"KILLED BY {ColoredName(killer)}" : "YOU DIED";
                 float r = mm != null ? mm.GetRespawnRemaining(_player) : 0f;
-                sub = r > 0f ? $"RESPAWNING IN {Mathf.CeilToInt(r)}" : "";
+                int seconds = Mathf.CeilToInt(r);
+                if (r > 0f && !_keptRespawn.Fits(seconds)) _keptRespawn.Text = $"RESPAWNING IN {seconds}";
+                sub = r > 0f ? _keptRespawn.Text : "";
             }
             centerText.text = main;
             if (subText != null) subText.text = sub;
@@ -1743,7 +1771,9 @@ namespace LR2.UI
                     if (vis)
                     {
                         _flagCompassMarker.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f + lag, -18f);
-                        _flagCompassMarker.text = $"+ {dir.magnitude:0}m";
+                        int metres = Mathf.RoundToInt(dir.magnitude);
+                        if (!_keptFlagMark.Fits(metres)) _keptFlagMark.Text = $"+ {metres}m";
+                        _flagCompassMarker.text = _keptFlagMark.Text;
                         _flagCompassMarker.color = flag.State == FlagZoneController.ZoneState.Contested ? Accent : new Color(0.28f, 0.85f, 1f, 1f);
                     }
                 }
@@ -1790,12 +1820,16 @@ namespace LR2.UI
             _grenadeCompassMarker.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f + lag, -34f);
             if (station.IsReady)
             {
-                _grenadeCompassMarker.text = $"FRAG {dir.magnitude:0}m";
+                int metres = Mathf.RoundToInt(dir.magnitude);
+                if (!_keptFragMark.Fits(metres, "m")) _keptFragMark.Text = $"FRAG {metres}m";
+                _grenadeCompassMarker.text = _keptFragMark.Text;
                 _grenadeCompassMarker.color = GrenadeStationColor;
             }
             else
             {
-                _grenadeCompassMarker.text = $"FRAG {Mathf.CeilToInt(station.CooldownLeft01 * station.Cooldown)}s";
+                int seconds = Mathf.CeilToInt(station.CooldownLeft01 * station.Cooldown);
+                if (!_keptFragMark.Fits(seconds, "s")) _keptFragMark.Text = $"FRAG {seconds}s";
+                _grenadeCompassMarker.text = _keptFragMark.Text;
                 _grenadeCompassMarker.color = StationCoolingColor;
             }
         }
@@ -1907,27 +1941,36 @@ namespace LR2.UI
             if (_flagFillFriendly != null) _flagFillFriendly.fillAmount = Mathf.Clamp01(prog);
             if (_flagFillHostile != null) _flagFillHostile.fillAmount = Mathf.Clamp01(-prog);
 
-            string multNote = flag.LocalPlayerInside
-                ? (flag.LocalPlayerDistance <= flag.CoreRadius
-                    ? $"CORE {flag.LocalPlayerSpeedMult:0.0}x FAST"
-                    : $"PERIMETER {flag.LocalPlayerSpeedMult:0.0}x")
-                : $"{flag.LocalPlayerDistance:0}m AWAY";
+            bool inside = flag.LocalPlayerInside, core = flag.LocalPlayerDistance <= flag.CoreRadius;
+            int amount = Mathf.FloorToInt((inside ? flag.LocalPlayerSpeedMult * 10f : flag.LocalPlayerDistance) + 0.5f);
+            if (!_keptFlagNote.Fits(amount, inside ? core ? "core" : "perimeter" : "away"))
+                _keptFlagNote.Text = !inside ? $"{amount}m AWAY"
+                    : core ? $"CORE {amount * 0.1f:0.0}x FAST" : $"PERIMETER {amount * 0.1f:0.0}x";
+            string multNote = _keptFlagNote.Text;
 
             string stateStr = flag.State switch
             {
                 FlagZoneController.ZoneState.Contested => "CONTESTED — GET CLOSER!",
-                FlagZoneController.ZoneState.Capturing => $"CAPTURING  ({multNote})",
+                FlagZoneController.ZoneState.Capturing => multNote,     // set in brackets below, only when it changed
                 FlagZoneController.ZoneState.Losing => "ENEMY CAPTURING",
                 _ => multNote
             };
 
             if (_flagTitleText != null)
             {
-                _flagTitleText.text = $"TOWER // {flag.ActiveSectorName.ToUpperInvariant()}";
+                string sector = flag.ActiveSectorName;
+                if (!_keptFlagTitle.Fits(0, sector)) _keptFlagTitle.Text = $"TOWER // {sector.ToUpperInvariant()}";
+                _flagTitleText.text = _keptFlagTitle.Text;
                 _flagTitleText.color = flag.State == FlagZoneController.ZoneState.Contested ? Accent : Color.white;
             }
             if (_flagSubText != null)
-                _flagSubText.text = $"{stateStr}   |   NEXT ROTATION {Mathf.CeilToInt(flag.RotationRemaining)}s";
+            {
+                int next = Mathf.CeilToInt(flag.RotationRemaining);
+                bool capturing = flag.State == FlagZoneController.ZoneState.Capturing;
+                if (!_keptFlagSub.Fits(next * 2L + (capturing ? 1 : 0), stateStr))
+                    _keptFlagSub.Text = $"{(capturing ? $"CAPTURING  ({stateStr})" : stateStr)}   |   NEXT ROTATION {next}s";
+                _flagSubText.text = _keptFlagSub.Text;
+            }
         }
 
         // ------------------------------------------------------------------ misc

@@ -70,6 +70,7 @@ namespace LR2.Net
             public TimedRing<RepState> ring;
             public NetReplicaInput repInput;
             public Vector3 shownPos;
+            public double shownAt;        // the view time it was shown for
             public bool shownValid;
             public bool extrapolating;
             public ushort lastFlags;

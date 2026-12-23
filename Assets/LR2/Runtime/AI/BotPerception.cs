@@ -12,6 +12,7 @@ namespace LR2.AI
         public Vector3 lastKnownPosition;
         public float lastSeenTime = -999f;
         public float lastHeardTime = -999f;
+        public float lastFeltTime = -999f;    // a round of this enemy hit me or passed close
         public float detection;     // 0..1+, >= 1 means spotted
         public bool visible;
         public bool aware;
@@ -19,6 +20,8 @@ namespace LR2.AI
         public bool attackedMe;
 
         public float LastInfoTime => Mathf.Max(lastSeenTime, lastHeardTime);
+        /// <summary>Seen, or felt as a hit or a near miss. Not: heard somewhere, or told by a teammate.</summary>
+        public float LastContactTime => Mathf.Max(lastSeenTime, lastFeltTime);
     }
 
     /// <summary>
@@ -352,6 +355,7 @@ namespace LR2.AI
             var rec = Get(e.shooter);
             rec.aware = true;
             rec.detection = Mathf.Max(rec.detection, 0.9f);
+            rec.lastFeltTime = Time.time;
             if (!rec.visible)
             {
                 rec.lastKnownPosition = e.shooter.Position;
@@ -369,7 +373,7 @@ namespace LR2.AI
             rec.attackedMe = true;
             rec.detection = Mathf.Max(rec.detection, 1f);
             rec.lastKnownPosition = info.attacker.Position;
-            rec.lastHeardTime = Time.time;
+            rec.lastHeardTime = rec.lastFeltTime = Time.time;
             Share(info.attacker, info.attacker.Position);
         }
 
