@@ -305,6 +305,7 @@ namespace LR2.Game
             _teamScore[TeamId.Charlie] = 0;
             _teamScore[TeamId.Delta] = 0;
             SpawnParticipants();
+            SoftTier.Apply(this, difficulties);      // 12-23: easier Recruit and Regular in a match of one's own
             if (Settings.IsFlagMode && FlagZoneController.Instance == null)
                 new GameObject("[LR2 FlagZone]").AddComponent<FlagZoneController>();
             TimeRemaining = Settings.timeLimitSeconds;
@@ -831,8 +832,6 @@ namespace LR2.Game
                     bot.Archetype = archetype;
                     bot.HumanSubtype = archetype == BotArchetype.HumanLike ? HumanBotSubtype.Research : humanSubtype;
                     if (difficultyIndex >= 0) bot.AdaptiveOverride = isAdaptive; // per-slot difficulty beats the global one
-                    if (!isAdaptive && difficulties.Length > 1)       // 12-23: easier Recruit and Regular in a match of one's own
-                        bot.PlaySofter(SoftTier.For(baseTier, team, LocalPlayer != null ? LocalPlayer.Team : TeamId.Alpha), difficulties[0], difficulties[1]);
                 }
             }
             _participants.Add(c);

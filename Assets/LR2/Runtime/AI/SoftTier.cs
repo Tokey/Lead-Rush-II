@@ -8,7 +8,7 @@ namespace LR2.AI
     /// <summary>
     /// 12-23 (user: "also recruit needs to be even easier maybe?"): in a match that somebody plays for himself, Recruit and Regular play below their
     /// old levels. The scale of the levels goes on under 0 (the old Recruit) down to -1. Experiments, Turing tests, network matches,
-    /// replays, automated runs, AI against AI, the player's own team and all levels from Hardened up keep their numbers: nothing in here runs for them.
+    /// replays, automated runs, AI against AI, matches with an adaptive bot, the player's own team and all levels from Hardened up keep their numbers: nothing in here runs for them.
     /// </summary>
     public static class SoftTier
     {
@@ -28,6 +28,25 @@ namespace LR2.AI
                 && !ReplayStudio.IsActive
                 && !SkirmishSetup.PlayerSpectates
                 && !MatchManager.IsAimLabActive;
+        }
+
+        /// <summary>
+        /// Once per match, after everybody is there. With an adaptive bot in the match all keep their old numbers: the adaptive rule holds the score
+        /// then, and a rival Recruit that is easier still takes so much weight from it that the player wins four of five such matches.
+        /// </summary>
+        public static void Apply(MatchManager match, BotDifficulty[] tiers)
+        {
+            if (match == null || tiers == null || tiers.Length < 2 || !OwnMatch("-lr2SoftTiers")) return;
+            var bots = new System.Collections.Generic.List<BotController>();
+            foreach (var c in match.Participants)
+            {
+                var b = c != null && !c.IsLocalPlayer ? c.GetComponent<BotController>() : null;
+                if (b == null) continue;
+                if (b.PlaysAdaptive) return;
+                bots.Add(b);
+            }
+            var side = match.LocalPlayer != null ? match.LocalPlayer.Team : TeamId.Alpha;
+            foreach (var b in bots) b.PlaySofter(For(b.TierIndex, b.Combatant != null ? b.Combatant.Team : TeamId.None, side), tiers[0], tiers[1]);
         }
 
         /// <summary>The level a bot of this tier plays at, or NaN when it keeps the old one.</summary>

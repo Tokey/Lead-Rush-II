@@ -269,7 +269,7 @@ One row per soldier and sample, for living and dead soldiers (Section 3.4). The 
 | 117 | `bot_threat_id` | id | | Enemy that the perception of the bot ranks first; 0 = none; empty for the player |
 | 118 | `bot_detection` | 0 to 1.25 | 3 | How far the bot has noticed that enemy; from 1 on the enemy counts as spotted; empty for the player |
 | 119 | `bot_known_enemies` | count | | Enemies that the bot knows of; empty for the player |
-| 120 | `bot_tier_cont` | -0.8 to 4 | 2 | Tier of the bot; for an adaptive bot the tier it has at this moment; empty for the player. Since 12-23, in a match that somebody plays for themselves outside of an experiment, a rival Recruit has -0.8 and a rival Regular 0.15 here, and an adaptive bot can go below 0 (the old Recruit). `difficulty` keeps the tier of the lobby |
+| 120 | `bot_tier_cont` | -0.8 to 4 | 2 | Tier of the bot; for an adaptive bot the tier it has at this moment; empty for the player. Since 12-23, in a match that somebody plays for themselves outside of an experiment, an adaptive bot can go below 0 (the old Recruit); in such a match without adaptive bots a rival Recruit has -0.8 and a rival Regular 0.15 here. `difficulty` keeps the tier of the lobby |
 
 ### 3.2 Bit tables
 
