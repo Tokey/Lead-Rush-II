@@ -354,6 +354,7 @@ namespace LR2.UI
             _usedBadges = 0;
             IsOverlayVisible = true;
             _hiddenState = false;
+            if (_rowY != RowY) LayoutInputsRow(_inputsMouseLayout);
             if (_canvas != null && !_canvas.enabled) _canvas.enabled = true;
             if (_badgeCanvas != null)
             {
@@ -1130,12 +1131,16 @@ namespace LR2.UI
             if (_inputsPanelRt == null) return;
             _inputsPanelWidth = mouseShown ? _inputsWidthNoMouseKeys : _inputsWidthAllKeys;
             _inputsPanelRt.sizeDelta = new Vector2(_inputsPanelWidth, 66f);
-            _inputsPanelRt.anchoredPosition = new Vector2(mouseShown ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f * TextScale : 0f, 48f);
+            _inputsPanelRt.anchoredPosition = new Vector2(mouseShown ? -(MouseWidgetGap + MouseWidgetWidth) * 0.5f * TextScale : 0f, _rowY = RowY);
             if (_inputsReadoutText != null) _inputsReadoutText.rectTransform.sizeDelta = new Vector2(_inputsPanelWidth - 28f, 20f);
             // right of the key strip: strip centre is at -(gap + width) / 2, so its right edge is at (strip - gap - width) / 2
             if (_mouseRt != null)
-                _mouseRt.anchoredPosition = new Vector2(((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap) * TextScale, 48f);
+                _mouseRt.anchoredPosition = new Vector2(((_inputsPanelWidth - MouseWidgetGap - MouseWidgetWidth) * 0.5f + MouseWidgetGap) * TextScale, _rowY);
         }
+
+        private float _rowY;
+        /// <summary>Above the line of keys, or above the higher bar of the replay viewer.</summary>
+        private static float RowY => LR2.Game.ReplayViewerHUD.Shown ? 98f : 48f;
 
         // ------------------------------------------------------------------ mouse widget
         private Image MakeMouseImage(string objName, RectTransform parent, Vector2 pos, Vector2 size, Color col)

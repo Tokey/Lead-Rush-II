@@ -88,7 +88,11 @@ namespace LR2.Game
 
             // which way the bodies are drawn, and the build: for reports
             _tiny = LR2UIKit.At(LR2UIKit.Label(_root, _rep != null ? $"{(_rep.UsingPoseLog ? "POSE LOG" : "RE-SIM")}  \u00b7  v{Application.version}" : "",
-                14f, new Color(1f, 1f, 1f, 0.4f), false, TextAlignmentOptions.BottomLeft), Vector2.zero, new Vector2(14f, 8f), new Vector2(420f, 20f)).rectTransform;
+                16f, new Color(1f, 1f, 1f, 0.8f), false, TextAlignmentOptions.MidlineLeft), Vector2.zero, new Vector2(14f, 8f), new Vector2(420f, 24f)).rectTransform;
+            var tiny = _tiny.GetComponent<TMP_Text>();
+            var under = LR2UIKit.At(LR2UIKit.Box(_root, "TinyPlate", LR2UIKit.PanelThin), Vector2.zero, new Vector2(6f, 7f), new Vector2(Mathf.Ceil(tiny.GetPreferredValues(tiny.text).x) + 16f, 26f));
+            under.transform.SetSiblingIndex(_tiny.GetSiblingIndex());
+            if (_rep == null) under.gameObject.SetActive(false);
 
             _cueBox = LR2UIKit.At(LR2UIKit.Box(_root, "Cue", LR2UIKit.Panel), Mid, new Vector2(0f, 220f), new Vector2(900f, 52f));
             LR2UIKit.At(LR2UIKit.Box(_cueBox.transform, "Side", LR2UIKit.Accent), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(5f, 52f));
@@ -241,7 +245,7 @@ namespace LR2.Game
                     says = $"{kinds[i - 1]} FOOLED YOU";
                 }
                 LR2UIKit.At(LR2UIKit.Label(card.transform, value, 40f, i == 0 ? LR2UIKit.Accent : LR2UIKit.Text, true), Top, new Vector2(0f, -12f), new Vector2(cw - 16f, 50f));
-                LR2UIKit.At(LR2UIKit.Label(card.transform, says, 17f, LR2UIKit.Dim), Bottom, new Vector2(0f, 12f), new Vector2(cw - 16f, 24f));
+                LR2UIKit.At(LR2UIKit.Label(card.transform, says, 18f, LR2UIKit.Dim), Bottom, new Vector2(0f, 12f), new Vector2(cw - 16f, 24f));
             }
 
             bool sure = Cfg.askConfidence;
@@ -250,7 +254,7 @@ namespace LR2.Game
             float[] wide = { 50f, 170f, 170f, 140f, 190f, 140f, 250f };
             const float Row = 40f;
             for (int c = 0; c < at.Length; c++)
-                LR2UIKit.At(LR2UIKit.Label(_resultCard, heads[c], 16f, LR2UIKit.Dim, false, TextAlignmentOptions.MidlineLeft), new Vector2(0f, 1f), new Vector2(46f + at[c], -204f), new Vector2(wide[c], 28f));
+                LR2UIKit.At(LR2UIKit.Label(_resultCard, heads[c], 18f, LR2UIKit.Dim, false, TextAlignmentOptions.MidlineLeft), new Vector2(0f, 1f), new Vector2(46f + at[c], -204f), new Vector2(wide[c], 28f));
             LR2UIKit.At(LR2UIKit.Box(_resultCard, "Line", LR2UIKit.Line), new Vector2(0f, 1f), new Vector2(34f, -233f), new Vector2(W - 68f, 1f));
 
             var view = LR2UIKit.At(LR2UIKit.Box(_resultCard, "Rows", new Color(0f, 0f, 0f, 0.004f)), new Vector2(0f, 1f), new Vector2(34f, -236f), new Vector2(W - 68f, 500f));
@@ -278,7 +282,7 @@ namespace LR2.Game
                 Cell(6, MatchName(x), LR2UIKit.Dim);
             }
             if (!string.IsNullOrEmpty(ReplayStudio.ExportedCsvPath))
-                LR2UIKit.At(LR2UIKit.Label(_resultCard, "SAVED AS  " + Path.GetFileName(ReplayStudio.ExportedCsvPath), 16f, LR2UIKit.Dim, false, TextAlignmentOptions.MidlineLeft),
+                LR2UIKit.At(LR2UIKit.Label(_resultCard, "SAVED AS  " + Path.GetFileName(ReplayStudio.ExportedCsvPath), 18f, LR2UIKit.Dim, false, TextAlignmentOptions.MidlineLeft),
                             Vector2.zero, new Vector2(34f, 38f), new Vector2(760f, 30f));
             LR2UIKit.Press(_resultCard, "BACK TO MENU", 25f, new Vector2(1f, 0f), new Vector2(-34f, 24f), new Vector2(360f, 58f), ReplayStudio.ExitToMenu, primary: true);
         }

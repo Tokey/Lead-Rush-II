@@ -199,7 +199,7 @@ namespace LR2.UI
                 if (endPanel != null && endPanel.alpha > 0.9f)
                 {
                     if (_endFocusFrom < 0f) _endFocusFrom = Time.unscaledTime;
-                    if (Time.unscaledTime - _endFocusFrom > 1f) { screen = endPanel; first = endRestartButton; }
+                    if (Time.unscaledTime - _endFocusFrom > 1f && !TacticalChatSystem.EnterStillComing) { screen = endPanel; first = endRestartButton; }
                 }
             }
             else if (settingsPanel != null && settingsPanel.alpha > 0.5f) { screen = settingsPanel; first = _settingsFirst; }
@@ -281,7 +281,9 @@ namespace LR2.UI
             var pad = LR2UIFocus.Enabled ? Gamepad.current : null;
             bool padBack = pad != null && (pad.startButton.wasPressedThisFrame || (IsPaused && pad.buttonEast.wasPressedThisFrame));
 
-            if (((kb != null && kb.escapeKey.wasPressedThisFrame) || padBack) && !ended)
+            // Escape that closes an open chat line does only that, whichever of the two components runs first
+            bool chatHasEscape = TacticalChatSystem.IsTyping || TacticalChatSystem.ClosedFrame == Time.frameCount;
+            if (((kb != null && kb.escapeKey.wasPressedThisFrame && !chatHasEscape) || padBack) && !ended)
             {
                 if (settingsPanel != null && settingsPanel.alpha > 0.5f)
                 {
@@ -347,7 +349,7 @@ namespace LR2.UI
                     var es = UnityEngine.EventSystems.EventSystem.current;
                     var held = LR2UIFocus.Enabled && es != null ? es.currentSelectedGameObject : null;
                     bool onButton = held != null && held.activeInHierarchy && held.TryGetComponent<Button>(out _);
-                    if (!onButton && kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+                    if (!onButton && kb != null && !TacticalChatSystem.EnterStillComing && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                     {
                         TriggerEndPrimaryAction();
                         return;

@@ -274,7 +274,7 @@ namespace LR2.Game
                         float scroll = mouse.scroll.ReadValue().y;
                         if (Mathf.Abs(scroll) > 0.01f) _dist = Mathf.Clamp(_dist - Mathf.Sign(scroll) * 0.4f, 1.4f, 9f);
                     }
-                    if (kb != null)
+                    if (kb != null && !LR2.UI.TacticalChatSystem.IsTyping)     // letters of a chat line are no commands
                     {
                         if (!turingActive || camLock == TuringCameraLockMode.AllowSwitch)
                             if (kb.vKey.wasPressedThisFrame) SetView(turingActive ? (_mode == ViewMode.Eye ? (int)ViewMode.Chase : (int)ViewMode.Eye) : ((int)_mode + 1) % 3, !turingActive);
@@ -315,7 +315,7 @@ namespace LR2.Game
         private void LateUpdate()
         {
             var kb = Keyboard.current;
-            bool input = !Paused && !MatchEnded;
+            bool input = !Paused && !MatchEnded && !LR2.UI.TacticalChatSystem.IsTyping;
             float dt = Time.unscaledDeltaTime;
 
             if (_mode == ViewMode.Free || _target == null)
@@ -577,6 +577,7 @@ namespace LR2.Game
                     _row11);
             }
 
+            if (ReplayViewerHUD.Shown) return;     // its bar stands here and names the keys
             GUI.Box(new Rect(w * 0.5f - 470f, 1080f - 52f, 940f, 36f), GUIContent.none, _box);
             GUI.Label(new Rect(0f, 1080f - 52f, w, 36f),
                 "LMB, RMB  next soldier       V  camera       SPACE  change by itself       SCROLL  zoom       F3  bot details       [ ]  bot skill", _hint);

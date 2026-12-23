@@ -77,14 +77,15 @@ namespace LR2.UI
                 _mapNorth.name = "NorthMark";
                 _mapNorth.gameObject.SetActive(true);
                 _mapNorth.text = "N";
-                _mapNorth.fontSize = 15f;
+                _mapNorth.fontSize = 19f;
                 _mapNorth.fontStyle = FontStyles.Bold;
                 _mapNorth.alignment = TextAlignmentOptions.Center;
-                _mapNorth.color = new Color(0.93f, 0.93f, 0.88f, 0.9f);
+                _mapNorth.color = new Color(1f, 1f, 1f, 1f);
+                LR2UIPolish.OnScene(_mapNorth);
                 _mapNorth.raycastTarget = false;
                 var nrt = _mapNorth.rectTransform;
                 nrt.anchorMin = nrt.anchorMax = nrt.pivot = new Vector2(0.5f, 0.5f);
-                nrt.sizeDelta = new Vector2(22f, 22f);
+                nrt.sizeDelta = new Vector2(26f, 26f);
                 nrt.anchoredPosition = new Vector2(0f, 82f); // clear of the bezel notches (they start at 102 px)
                 nrt.localScale = Vector3.one;
                 _mapNorth.enabled = true;
@@ -137,7 +138,7 @@ namespace LR2.UI
         private static readonly Color SupplyPlate = new Color(0.03f, 0.035f, 0.04f, 0.88f);
         private static readonly Color AmmoColor = new Color(0.95f, 0.96f, 0.92f, 1f);
         private static readonly Color CoolingText = new Color(0.8f, 0.82f, 0.84f, 1f);
-        private static readonly Color LabelStrip = new Color(0.03f, 0.035f, 0.04f, 0.72f);
+        private static readonly Color LabelStrip = new Color(0.02f, 0.024f, 0.03f, 0.92f);
         private static readonly Color CoolingOnPlate = new Color(0.62f, 0.64f, 0.66f, 0.75f);
 
         /// <summary>Ammo white, grenades orange, grey while it fills up again.</summary>

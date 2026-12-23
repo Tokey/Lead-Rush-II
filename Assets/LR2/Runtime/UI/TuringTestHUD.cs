@@ -476,9 +476,12 @@ namespace LR2.UI
             }
             if (docked)
             {
-                _verdictCard.anchorMin = new Vector2(0.485f, -0.128f);
-                _verdictCard.anchorMax = new Vector2(1.105f, 0.672f);
-                _verdictCard.localScale = Vector3.one * 0.63f;
+                // the right and the lower edge of the shrunk card stand at 1 and 2 % of the screen
+                const float w = 0.62f, h = 0.80f;
+                float x = 0.99f - w * 0.5f * DockedScale, y = 0.02f + h * 0.5f * DockedScale;
+                _verdictCard.anchorMin = new Vector2(x - w * 0.5f, y - h * 0.5f);
+                _verdictCard.anchorMax = new Vector2(x + w * 0.5f, y + h * 0.5f);
+                _verdictCard.localScale = Vector3.one * DockedScale;
             }
             else
             {
@@ -532,6 +535,7 @@ namespace LR2.UI
 
         private void BuildVerdictPanel(RectTransform root)
         {
+            _least = CardText;
             var dim = Img(root, "VerdictOverlay", new Color(0.02f, 0.025f, 0.035f, 0.82f));
             Stretch(dim.rectTransform);
             _verdictPanel = dim.gameObject;
@@ -624,6 +628,7 @@ namespace LR2.UI
             _submitVerdictBtn = Btn(cr, "NEXT", 20f, SubmitVerdict,
                 new Color(Accent.r, Accent.g, Accent.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
             Anchor((RectTransform)_submitVerdictBtn.transform, 0.585f, 0.025f, 0.97f, 0.110f);
+            _least = SmallText;
         }
 
         private void BuildScorecardPanel(RectTransform root)
@@ -806,7 +811,7 @@ namespace LR2.UI
             }
             else if (standIn)
             {
-                _practiceTitle.text = done + "HUMAN-FITTED BOT, NO HUMAN LOG FOUND";
+                _practiceTitle.text = done + "HUMAN-FITTED BOT";
                 _practiceBody.text =
                     "You just watched a HUMAN-FITTED BOT, not a person. There is no recorded match of a real player, " +
                     "so no trial of this session shows one.\n\n" +
@@ -1102,14 +1107,19 @@ namespace LR2.UI
             var l = Label(img.rectTransform, text, size, textCol, true);
             l.alignment = TextAlignmentOptions.Center;
             l.enableAutoSizing = true;
-            l.fontSizeMin = 10f;
-            l.fontSizeMax = size;
+            l.fontSizeMin = 16f;
+            l.fontSizeMax = l.fontSize;
             Stretch(l.rectTransform);
             return b;
         }
 
+        /// <summary>Nothing of this HUD is smaller than this. The verdict card is shrunk while a clip loops behind it, so its texts are larger.</summary>
+        private const float SmallText = 18f, CardText = 24f, DockedScale = 0.68f;
+        private float _least = SmallText;
+
         private TMP_Text Label(Transform parent, string text, float size, Color color, bool heading = false)
         {
+            if (size < _least) { size = _least; heading = false; }     // the stencil font is for titles, buttons and numbers
             var go = new GameObject("Text", typeof(RectTransform));
             go.transform.SetParent(parent, false);
             var t = go.AddComponent<TextMeshProUGUI>();

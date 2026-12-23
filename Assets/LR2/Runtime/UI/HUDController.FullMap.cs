@@ -21,8 +21,10 @@ namespace LR2.UI
     public partial class HUDController
     {
         private const float FullMapFade = 0.08f;      // s, in and out
-        private const float FullMapHeight = 0.80f;    // of the HUD's height
+        private const float FullMapHeight = 0.78f;    // of the HUD's height
         private const float FullMapMaxWidth = 0.86f;  // of the HUD's width
+        private const float FullMapDown = 24f;        // below the middle: the compass and the first lines of the feed stay free
+        private const float ChatRight = 496f;         // the chat box ends at 484 from the left; the map begins beside it where it can
 
         private RectTransform _fullRoot, _fullFrame, _fullIconRoot;
         private RawImage _fullImage;
@@ -183,6 +185,8 @@ namespace LR2.UI
             // you keep shooting with it open
             if (crosshairGroup != null && crosshairGroup.transform.parent == parent) crosshairGroup.transform.SetAsLastSibling();
             if (hitmarker != null && hitmarker.transform.parent == parent) hitmarker.transform.SetAsLastSibling();
+            // more than three kills in a few seconds: the lines have plates of their own and stay readable on the map
+            if (killFeedRoot != null && killFeedRoot.parent == parent) killFeedRoot.SetAsLastSibling();
         }
 
         private TMP_Text NewFullLabel(Transform parent, float size)
@@ -202,7 +206,7 @@ namespace LR2.UI
             t.outlineColor = new Color32(0, 0, 0, 220);
             var rt = t.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(260f, 26f);
+            rt.sizeDelta = new Vector2(300f, 28f);
             rt.localScale = Vector3.one;
             rt.localRotation = Quaternion.identity;
             return t;
@@ -250,7 +254,7 @@ namespace LR2.UI
         /// is full again. A new text only when it says something else.</summary>
         private void SupplyLabel(int index, Vector2 at, bool grenades, int say, bool ready)
         {
-            while (_supplyLabels.Count <= index) _supplyLabels.Add(new SupplyText { text = NewFullLabel(_fullIconRoot, 14f) });
+            while (_supplyLabels.Count <= index) _supplyLabels.Add(new SupplyText { text = NewFullLabel(_fullIconRoot, 17f) });
             var l = _supplyLabels[index];
             if (!l.text.gameObject.activeSelf) l.text.gameObject.SetActive(true);
             l.text.rectTransform.anchoredPosition = at;
@@ -268,7 +272,7 @@ namespace LR2.UI
 
         private TMP_Text FullLabel(int index)
         {
-            while (_fullLabels.Count <= index) _fullLabels.Add(NewFullLabel(_fullIconRoot, 15f));
+            while (_fullLabels.Count <= index) _fullLabels.Add(NewFullLabel(_fullIconRoot, 18f));
             return _fullLabels[index];
         }
 
@@ -284,6 +288,8 @@ namespace LR2.UI
             if (w > area.width * FullMapMaxWidth) { w = area.width * FullMapMaxWidth; h = w * world.y / world.x; }
             var size = new Vector2(w, h);
             _fullFrame.sizeDelta = size + new Vector2(16f, 16f);
+            float leftEdge = (area.width - w) * 0.5f - 8f;
+            _fullFrame.anchoredPosition = new Vector2(Mathf.Clamp(ChatRight - leftEdge, 0f, Mathf.Max(0f, leftEdge - 20f)), -FullMapDown);
             _fullImage.texture = data.mapTexture;
             _fullImage.rectTransform.sizeDelta = size;
             _fullIconRoot.sizeDelta = size;
@@ -305,7 +311,8 @@ namespace LR2.UI
                     _fullTitle.text = sector != null ? "OBJECTIVE  " + sector : "";
                 }
                 _fullTitle.rectTransform.anchoredPosition = new Vector2(-w * 0.5f, h * 0.5f + 12f);
-                _fullNorth.rectTransform.anchoredPosition = new Vector2(0f, h * 0.5f + 24f);
+                _fullNorth.rectTransform.anchoredPosition = new Vector2(0f, h * 0.5f - 18f); // inside: above the map it stood on the marks of the compass
+                Strip(_fullNorth, _strips.ContainsKey(_fullNorth));
             }
 
             int used = 0;
@@ -341,7 +348,7 @@ namespace LR2.UI
                 if (compassTemplate == null) continue;
                 int say = !crate.IsReady ? -Mathf.Max(1, Mathf.CeilToInt(crate.CooldownLeft01 * crate.Cooldown))
                     : crate == nearAmmo || crate == nearGrenades ? 1 + Mathf.RoundToInt(Vector3.Distance(crate.transform.position, _soldier.transform.position)) : 0;
-                SupplyLabel(supplies++, at - new Vector2(0f, 25f * iconScale), station, say, crate.IsReady);
+                SupplyLabel(supplies++, at - new Vector2(0f, 16f * iconScale + 13f), station, say, crate.IsReady);
             }
             for (int i = supplies; i < _supplyLabels.Count; i++)
                 HideLabel(_supplyLabels[i].text);
@@ -405,13 +412,14 @@ namespace LR2.UI
                 if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
                 bool same = t.text == a.sectorName;
                 if (!same) t.text = a.sectorName;
-                Vector2 at = Px(a.transform.position) + new Vector2(0f, 18f * iconScale);
+                Vector2 at = Px(a.transform.position) + new Vector2(0f, 20f * iconScale);
                 for (int ac = 0; ac < AmmoCrate.All.Count; ac++)            // a crate in the way: the name goes over its mark
                 {
                     var crate = AmmoCrate.All[ac];
                     if (crate == null || !crate.gameObject.activeInHierarchy) continue;
                     Vector2 c = Px(crate.transform.position), d = at - c;
-                    if (Mathf.Abs(d.x) < 80f * iconScale && d.y > -40f * iconScale && d.y < 29f * iconScale) at.y = c.y + 29f * iconScale;
+                    float half = t.preferredWidth * 0.5f + 6f, over = 16f * iconScale + 13f; // the name and what stands under the mark are 23 high
+                    if (Mathf.Abs(d.x) < half + 60f && d.y > -over - 24f && d.y < over) at.y = c.y + over;
                 }
                 t.rectTransform.anchoredPosition = at;
                 Strip(t, same);

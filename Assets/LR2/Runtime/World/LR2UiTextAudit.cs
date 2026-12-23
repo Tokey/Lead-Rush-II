@@ -18,7 +18,7 @@ namespace LR2.World
     /// The contrast is taken from pictures. A plain white and then a plain black sheet stand behind the whole interface in place
     /// of the scene, which no map can be brighter or darker than, each once with the texts and once without them. What the texts change
     /// gives their letters; the letters are compared with the pixels right around them, so a plate or a dark rim counts and
-    /// nothing has to be guessed. <c>-lr2UiAuditFast</c> with it leaves the contrast out (0), for large screens. OnGUI texts cannot be listed; their styles are written with size and colours instead.
+    /// nothing has to be guessed. <c>-lr2UiAuditFast</c> instead leaves the contrast out (0), for large screens. OnGUI texts cannot be listed; their styles are written with size and colours instead.
     /// </summary>
     public sealed class LR2UiTextAudit
     {
@@ -29,7 +29,7 @@ namespace LR2.World
         private GameObject _sheet;
         private Image _sheetImage;
 
-        public static bool Wanted => LR2RunFlags.HasFlag("-lr2UiAudit");
+        public static bool Wanted => LR2RunFlags.HasFlag("-lr2UiAudit") || LR2RunFlags.HasFlag("-lr2UiAuditFast");
 
         public LR2UiTextAudit(string dir) => _path = Path.Combine(dir, "text.tsv");
 

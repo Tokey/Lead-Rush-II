@@ -128,7 +128,7 @@ namespace LR2.UI
         private TMP_Text _flagCompassMarker;
         private TMP_Text _grenadeCompassMarker;          // B331: the grenade station on the compass strip
         private static readonly Color GrenadeStationColor = new Color(1f, 0.62f, 0.15f, 1f);
-        private static readonly Color StationCoolingColor = new Color(0.55f, 0.55f, 0.55f, 0.45f);
+        private static readonly Color StationCoolingColor = new Color(0.8f, 0.82f, 0.84f, 1f);
         private Image _flagMinimapIcon;
 
         // ------------------------------------------------------------------ B88 score labels + B96 minimap placement
@@ -319,7 +319,11 @@ namespace LR2.UI
             if (damageIndicatorTemplate != null) damageIndicatorTemplate.gameObject.SetActive(false);
             if (minimapIconTemplate != null) minimapIconTemplate.gameObject.SetActive(false);
             if (hitmarker != null) hitmarker.color = new Color(1f, 1f, 1f, 0f);
-            if (medalGroup != null) medalGroup.alpha = 0f;
+            if (medalGroup != null)
+            {
+                medalGroup.alpha = 0f;
+                if (LR2.Game.TuringTestRunner.IsSessionActive) ((RectTransform)medalGroup.transform).anchoredPosition -= new Vector2(0f, 90f); // the bar of the study stands there
+            }
             // B136j: Keep weapon name + grenade badge well above the large magazine readout even on un-rebuilt scenes.
             if (weaponName != null && magText != null)
             {
@@ -354,7 +358,7 @@ namespace LR2.UI
             if (reserveText != null) reserveText.color = new Color(1f, 1f, 1f, 0.86f);
             LR2UIPolish.AllOnScene(hudGroup != null ? hudGroup.transform : transform); // before the feed copies its template
             _barRoots = new[] { myScoreText != null ? myScoreText.transform.parent : null, compassRoot, killFeedRoot,
-                                magText != null ? magText.transform.parent : null, healthText != null ? healthText.transform.parent : null, medalGroup != null ? medalGroup.transform : null };
+                                magText != null ? magText.transform.parent : null, healthText != null ? healthText.transform.parent : null };
             _life = HudLife.Attach(this); // B243: reaction motion; everything it needs is above
         }
 
@@ -963,7 +967,7 @@ namespace LR2.UI
             if (_armorBack != null)
                 _armorBack.color = Color.Lerp(new Color(0f, 0f, 0f, 0.45f * vis), new Color(0.85f, 0.12f, 0.08f, 0.75f * vis), _armorFlash);
 
-            var tc = n > 0.001f ? new Color(armorColor.r, armorColor.g, armorColor.b, vis) : new Color(1f, 1f, 1f, 0.35f * vis);
+            var tc = n > 0.001f ? new Color(armorColor.r, armorColor.g, armorColor.b, vis) : new Color(1f, 1f, 1f, 0.72f * vis);
             tc = Color.Lerp(tc, new Color(1f, 0.25f, 0.18f, vis), _armorFlash);
             if (armorText != null)
             {
@@ -1407,7 +1411,19 @@ namespace LR2.UI
         {
             if (c == null) return "";
             Color col = c == _player ? Accent : TeamUtil.ColorFor(_player, c);
-            return $"<color=#{ColorUtility.ToHtmlStringRGB(col)}>{c.DisplayName}</color>";
+            return $"<color=#{ColorUtility.ToHtmlStringRGB(NameColor(col))}>{c.DisplayName}</color>";
+        }
+
+        /// <summary>
+        /// The colour of a side for thin letters on a dark plate. The red and the blue of the marks give 3 to 1 there; mixed with a
+        /// little white they keep their hue and reach 4.5 to 1.
+        /// </summary>
+        private static Color NameColor(Color col)
+        {
+            Color lin = col.linear;
+            float light = 0.2126f * lin.r + 0.7152f * lin.g + 0.0722f * lin.b;
+            const float Enough = 0.37f;
+            return light >= Enough ? col : Color.Lerp(lin, Color.white, (Enough - light) / (1f - light)).gamma;
         }
 
         private void OnKilled(KillEvent e)
@@ -1417,20 +1433,20 @@ namespace LR2.UI
             Sprite causeIcon = HudIcons.KillCauseSprite(e.weaponName, e.type, _grenadeIconSprite);
             var t = Instantiate(killFeedTemplate, killFeedRoot);
             t.gameObject.SetActive(true);
-            CanvasGroup cg = null;
+            CanvasGroup cg = (t.gameObject.TryGetComponent<CanvasGroup>(out var hasCanvasGroup11) ? hasCanvasGroup11 : t.gameObject.AddComponent<CanvasGroup>());
+            cg.interactable = false;
+            cg.blocksRaycasts = false;
             if (causeIcon != null)
             {
-                cg = (t.gameObject.TryGetComponent<CanvasGroup>(out var hasCanvasGroup11) ? hasCanvasGroup11 : t.gameObject.AddComponent<CanvasGroup>());
-                cg.interactable = false;
-                cg.blocksRaycasts = false;
                 BuildKillFeedEntryWithIcon(t, e, causeIcon);
             }
             else
             {
                 string weapon = string.IsNullOrEmpty(e.weaponName) ? "" : e.weaponName.ToUpperInvariant();
-                t.text = e.killer != null && e.killer != e.victim
+                string line = e.killer != null && e.killer != e.victim
                     ? $"{ColoredName(e.killer)}  <color=#C8C8C8><size=80%>[{weapon}]</size></color>{(e.headshot ? " <color=#FFD27A><size=75%>HEADSHOT</size></color>" : "")}  {ColoredName(e.victim)}"
                     : $"{ColoredName(e.victim)}  <color=#C8C8C8><size=80%>[{weapon}]</size></color>";
+                BuildKillFeedEntryWithIcon(t, e, null, line);
             }
             t.transform.SetAsFirstSibling();
             _feed.Insert(0, (t, cg, Time.unscaledTime));
@@ -1451,17 +1467,27 @@ namespace LR2.UI
             }
         }
 
-        private void BuildKillFeedEntryWithIcon(TMP_Text entry, KillEvent e, Sprite icon)
+        private void BuildKillFeedEntryWithIcon(TMP_Text entry, KillEvent e, Sprite icon, string wordsOnly = null)
         {
             entry.text = "";
             float cursorX = 0f;
             var srcShadow = killFeedTemplate.GetComponent<Shadow>();
 
-            void AddSegment(string segName, string content)
+            // two very long names would reach into the compass: such a line gets smaller names (never under 18) instead of a cut
+            float nameSize = killFeedTemplate.fontSize;
+            if (wordsOnly == null && e.killer != null && e.killer != e.victim && compassRoot != null)
+            {
+                float names = killFeedTemplate.GetPreferredValues(e.killer.DisplayName).x + killFeedTemplate.GetPreferredValues(e.victim.DisplayName).x;
+                float room = ((RectTransform)compassRoot.GetComponentInParent<Canvas>(true).transform).rect.width * 0.5f - compassWidth * 0.5f - 42f - 40f - (e.headshot ? 220f : 130f);
+                if (names > room) nameSize = Mathf.Max(18f, Mathf.Floor(nameSize * room / names));
+            }
+
+            void AddSegment(string segName, string content, float size = 0f)
             {
                 var seg = Instantiate(killFeedTemplate, entry.transform);
                 seg.name = segName;
                 seg.gameObject.SetActive(true);
+                if (size > 0f) seg.fontSize = size;
                 seg.text = content;
                 seg.alignment = TextAlignmentOptions.Right;
                 seg.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1499,9 +1525,10 @@ namespace LR2.UI
                 cursorX -= w;
             }
 
-            if (e.killer != null && e.killer != e.victim)
+            if (wordsOnly != null) AddSegment("Words", wordsOnly);
+            else if (e.killer != null && e.killer != e.victim)
             {
-                AddSegment("Victim", ColoredName(e.victim));
+                AddSegment("Victim", ColoredName(e.victim), nameSize);
                 cursorX -= 10f;
                 if (e.headshot)
                 {
@@ -1510,7 +1537,7 @@ namespace LR2.UI
                 }
                 AddIconSegment();
                 cursorX -= 10f;
-                AddSegment("Killer", ColoredName(e.killer));
+                AddSegment("Killer", ColoredName(e.killer), nameSize);
             }
             else
             {
@@ -1519,7 +1546,7 @@ namespace LR2.UI
                 AddSegment("Victim", ColoredName(e.victim));
             }
             // the line has to be read against a noon sky as well
-            var plate = LR2UIPolish.Picture(entry.transform, "Plate", new Color(0.012f, 0.016f, 0.022f, 0.9f));
+            var plate = LR2UIPolish.Picture(entry.transform, "Plate", new Color(0.012f, 0.016f, 0.022f, 0.94f));
             plate.transform.SetAsFirstSibling();
             plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = plate.rectTransform.pivot = new Vector2(1f, 0.5f);
             plate.rectTransform.anchoredPosition = new Vector2(8f, 0f);
@@ -1584,7 +1611,7 @@ namespace LR2.UI
             }
 
             if (medalText == null || medalGroup == null) return;
-            if (GameMenuController.ScoreboardShown || GameMenuController.EndShown) { medalGroup.alpha = 0f; return; } // the banner stood on the title of the score list
+            if (GameMenuController.ScoreboardShown || GameMenuController.EndShown || IsFullMapOpen || LR2.World.KillcamDirector.IsPlaying) { medalGroup.alpha = 0f; return; } // the banner stood on the title of the score list
             float since = Time.unscaledTime - _medalShownAt;
             if (since > 1.9f && _medalQueue.Count > 0)
             {
@@ -1680,9 +1707,35 @@ namespace LR2.UI
                 sub = r > 0f ? _keptRespawn.Text : "";
             }
             centerText.text = main;
+            ShadeCenter(main, size);
             if (subText != null) subText.color = new Color(1f, 1f, 1f, 0.95f);
             if (centerText.fontSize != size) centerText.fontSize = size; // the name of a killer went across half of the view
             if (subText != null) subText.text = sub;
+        }
+
+        private Image _centerShade;
+        private string _centerShaded = "";
+
+        /// <summary>A soft dark strip behind KILLED BY and the countdown, as wide as the words. It is laid out only when they change.</summary>
+        private void ShadeCenter(string main, float size)
+        {
+            if (ReferenceEquals(main, _centerShaded)) return;
+            _centerShaded = main;
+            bool on = main.Length > 0;
+            if (_centerShade == null)
+            {
+                if (!on) return;
+                _centerShade = LR2UIPolish.SoftPlate(centerText.transform.parent, Vector2.zero, Vector2.zero, 0.72f, keepEdge: true);
+                _centerShade.name = "CenterShade";
+                _centerShade.rectTransform.anchorMin = centerText.rectTransform.anchorMin;
+                _centerShade.rectTransform.anchorMax = centerText.rectTransform.anchorMax;
+                _centerShade.rectTransform.pivot = centerText.rectTransform.pivot;
+            }
+            _centerShade.enabled = on;
+            if (!on) return;
+            centerText.fontSize = size;
+            _centerShade.rectTransform.anchoredPosition = centerText.rectTransform.anchoredPosition;
+            _centerShade.rectTransform.sizeDelta = new Vector2(centerText.GetPreferredValues(main).x + 90f, size * 1.5f);
         }
 
         // ------------------------------------------------------------------ minimap / compass
@@ -1819,7 +1872,8 @@ namespace LR2.UI
         {
             if (compassTemplate == null || compassRoot == null) return;
             compassTemplate.gameObject.SetActive(false);
-            LR2UIPolish.SoftPlate(compassRoot, new Vector2(0f, 1f), new Vector2(compassWidth + 280f, 58f), 0.8f);
+            // one dark strip as wide as the numbers, down to the marks of the grenades and the flag under them
+            LR2UIPolish.SoftPlate(compassRoot, new Vector2(0f, -13f), new Vector2(compassWidth + 84f, 88f), 0.86f, keepEdge: true);
             string[] cardinals = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
             for (int i = 0; i < 24; i++)
             {
@@ -1848,7 +1902,8 @@ namespace LR2.UI
                 if (!vis) continue;
                 label.rectTransform.anchoredPosition = new Vector2(rel / half * compassWidth * 0.5f + lag, 0f);
                 // B236: the fade goes to the canvas renderer. label.alpha builds the text again, for about ten labels in every frame of a turn.
-                label.canvasRenderer.SetAlpha(1f - Mathf.Pow(Mathf.Abs(rel) / half, 3f));
+                // Whole until close to the end of the strip: with the old slow fade a third of the numbers was too faint to read.
+                label.canvasRenderer.SetAlpha(Mathf.Clamp01((1f - Mathf.Abs(rel) / half) * 16f));
             }
 
             UpdateCompassMarkTicks(yaw, half, lag);

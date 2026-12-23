@@ -8,6 +8,8 @@ using LR2.Game;
 using LR2.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
 namespace LR2.World
@@ -16,7 +18,7 @@ namespace LR2.World
     /// 12-22 (user: "try to make the overall ui even better"): <c>-lr2UiTour</c> walks through every screen and saves a PNG of
     /// each to &lt;-lr2OutDir&gt;/uitour, then quits: title, lobby, spectate, experiments, settings tabs, multiplayer pages,
     /// a match (HUD, hit, low health, chat, order wheel, scoreboard, map), pause, confirm panel, end screen, loading curtain
-    /// and the spectator view. <c>-lr2UiParts menu,net,match,spec,ffa,ctf,duel,range,exp,killcam,botinfo,blind,study</c> picks parts (without it the first four). Give it -lr2Confirm and -lr2AutoFocus to
+    /// and the spectator view. <c>-lr2UiParts menu,net,match,spec,ffa,ctf,duel,range,exp,killcam,botinfo,blind,study,turing,viewer,cost,chatkeys</c> picks parts (without it the first four). Give it -lr2Confirm and -lr2AutoFocus to
     /// see the panel and the keyboard focus. Research edition only; inert without the flag.
     /// The multiplayer pages open a socket on this PC only (127.0.0.1), so Windows asks nothing and no other PC sees it.
     /// </summary>
@@ -93,6 +95,10 @@ namespace LR2.World
             if (parts.Contains("killcam")) yield return Killcam();
             if (parts.Contains("botinfo")) yield return BotInfo();
             if (parts.Contains("blind")) yield return Blind();
+            if (parts.Contains("chatkeys")) yield return ChatKeys();
+            if (parts.Contains("cost")) yield return Cost();
+            if (parts.Contains("turing")) yield return Turing();
+            if (parts.Contains("viewer")) yield return Viewer();
             Debug.Log("[LR2] UiTour: done");
             Application.Quit();
         }
@@ -436,17 +442,73 @@ namespace LR2.World
             yield return Leave(mm);
         }
 
+        /// <summary>Presses keys as a player would: the keys of the chat must not reach the menus, nor the other way round. Writes PASS or FAIL lines.</summary>
+        private IEnumerator ChatKeys()
+        {
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            yield return Load(false, false);
+            var mm = MatchManager.Instance;
+            var gm = FindAnyObjectByType<GameMenuController>();
+            if (mm == null || gm == null) yield break;
+            _keepAlive = true;
+            yield return Until(() => mm.State == MatchState.Playing, 20f);
+            yield return Wait(1f);
+            var me = Combatant.FindLocalPlayer().GetComponent<LR2.Characters.SoldierController>();
+            yield return Press(Key.T);
+            Say("T opens the line", TacticalChatSystem.IsTyping && !me.ControlsEnabled);
+            yield return Press(Key.Escape);
+            Say("Escape closes the line only", !TacticalChatSystem.IsTyping && !gm.IsPaused && me.ControlsEnabled);
+            yield return Press(Key.Escape);
+            Say("Escape again pauses", gm.IsPaused);
+            yield return Press(Key.T);
+            Say("T does nothing in the pause", !TacticalChatSystem.IsTyping);
+            gm.Resume();
+            yield return Wait(0.3f);
+            Say("the soldier listens after the pause", me.ControlsEnabled && !TacticalChatSystem.IsTyping);
+            yield return Press(Key.T);
+            gm.Pause();
+            yield return Wait(0.3f);
+            Say("a pause closes an open line", !TacticalChatSystem.IsTyping);
+            gm.Resume();
+            yield return Wait(0.3f);
+            Say("and gives the controls back", me.ControlsEnabled);
+            yield return Press(Key.T);
+            Say("T opens the line again", TacticalChatSystem.IsTyping);
+            mm.EndMatch();
+            yield return null;
+            Say("the end of the match closes the line", !TacticalChatSystem.IsTyping);
+            yield return Press(Key.Enter);
+            yield return Wait(1f);
+            Say("Enter did not start the next match", mm != null && mm.State == MatchState.Ended);
+            yield return Until(() => gm == null || gm.endPanel.alpha > 0.9f, 25f);
+            yield return Leave(mm);
+        }
+
+        private static void Say(string what, bool ok) => Debug.Log($"[LR2] UiTour: {(ok ? "PASS" : "FAIL")} {what}");
+
+        private static IEnumerator Press(Key key)
+        {
+            var kb = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(kb, new KeyboardState(key));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(kb, new KeyboardState());
+            yield return null;
+            yield return Wait(0.2f);
+        }
+
         /// <summary>A blind experiment of two matches: the view during the first, its scores, and the end with the question.</summary>
         private IEnumerator Experiment()
         {
             var lobby = FindAnyObjectByType<SkirmishLobby>(FindObjectsInactive.Include);
             if (lobby == null || lobby.OnStartExperiment == null) yield break;
+            int bots = Mathf.Clamp(Mathf.RoundToInt(LR2RunFlags.Number("-lr2UiBots", 11f)), 1, 20);
             var cfg = new ExperimentSessionConfig { sessionName = "UI TOUR", blindCondition = true };
             for (int m = 0; m < 2; m++)
             {
                 var spec = ExperimentSessionRunner.MakeMatch("MATCH 0" + (m + 1), false, GameModeType.TeamDeathmatch, 0, 900, 300f, LR2.AI.LLM.LlmIntegrationMode.Off);
                 spec.bots.Clear();
-                for (int i = 0; i < 11; i++) spec.bots.Add(new ExperimentBotSlot { team = i % 2 == 0 ? TeamId.Bravo : TeamId.Alpha, difficulty = 1 });
+                for (int i = 0; i < bots; i++) spec.bots.Add(new ExperimentBotSlot { team = i % 2 == 0 ? TeamId.Bravo : TeamId.Alpha, difficulty = 1 });
                 cfg.matches.Add(spec);
             }
             lobby.OnStartExperiment(cfg);
@@ -495,6 +557,170 @@ namespace LR2.World
             yield return Leave(mm);
         }
 
+        /// <summary>The page of the Turing test with the matches in -lr2UiLogs.</summary>
+        private IEnumerator TuringPage(Action<TuringTestTabView> got)
+        {
+            var lobby = FindAnyObjectByType<SkirmishLobby>(FindObjectsInactive.Include);
+            FindAnyObjectByType<MainMenuController>().duelButton.onClick.Invoke();
+            yield return Wait(1.2f);
+            lobby.SwitchSection(1);
+            lobby.SwitchSpectateSubMode(true);
+            yield return Wait(0.6f);
+            var page = FindAnyObjectByType<TuringTestTabView>();
+            if (page != null)
+            {
+                page.Config.customLogsDir = LR2RunFlags.Text("-lr2UiLogs", "");
+                page.RefreshView();
+                yield return Wait(0.3f);
+            }
+            got(page);
+        }
+
+        /// <summary>The Turing session: its page, the settings of the replay studio, a practice clip, a blind clip with its verdict, the answers.</summary>
+        private IEnumerator Turing()
+        {
+            TuringTestTabView page = null;
+            yield return TuringPage(p => page = p);
+            if (page == null) yield break;
+            Debug.Log($"[LR2] UiTour: {page.ScannedLogCount} matches for the Turing test");
+            yield return Shot("turing_page");
+            foreach (var t in page.GetComponentsInChildren<Transform>(true))
+                if (t.name == "SideBySideModal")
+                {
+                    t.gameObject.SetActive(true);
+                    page.RefreshAll();
+                    yield return Wait(0.3f);
+                    yield return Shot("turing_studio");
+                    t.gameObject.SetActive(false);
+                    break;
+                }
+            var cfg = page.Config.Clone();
+            cfg.practiceEnabled = true;
+            cfg.practiceHumanSeconds = cfg.practiceDumbSeconds = cfg.mainTrialSeconds = 15f;
+            cfg.humanPlaybackTrials = 1;
+            cfg.humanBotTrials = 1;
+            cfg.llmBotTrials = cfg.dumbBotTrials = 0;
+            page.OnStartTuringTest?.Invoke(cfg);
+            bool practiced = false, judged = false;
+            for (int i = 0; i < 8; i++)
+            {
+                yield return Until(() => LR2LoadingIntro.IsCoveringScreen, 6f);
+                TuringTestHUD hud = null;
+                yield return Until(() => (hud = FindAnyObjectByType<TuringTestHUD>()) != null && !LR2LoadingIntro.IsCoveringScreen, 45f);
+                if (hud == null) yield break;
+                yield return Wait(3f);
+                bool practice = TuringTestRunner.CurrentTrial != null && TuringTestRunner.CurrentTrial.isPractice;
+                if (practice && !practiced || !practice && !judged) yield return Shot(practice ? "turing_practice" : "turing_clip");
+                hud.FinishCurrentTrialEarly();
+                yield return Wait(0.8f);
+                if (practice)
+                {
+                    if (!practiced) yield return Shot("turing_practice_card");
+                    practiced = true;
+                    hud.AdvancePracticeForAudit();
+                    continue;
+                }
+                if (!judged) yield return Shot("turing_verdict");
+                judged = true;
+                bool last = TuringTestRunner.CurrentTrialIndex + 1 >= TuringTestRunner.Queue.Length;
+                hud.SubmitVerdictForAudit(true, 60f, 3);
+                if (!last) continue;
+                yield return Wait(1f);
+                yield return Shot("turing_answers");
+                break;
+            }
+            TuringTestRunner.ReturnToMenu();
+            yield return Until(() => InMenu, 40f);
+            yield return Wait(1f);
+        }
+
+        /// <summary>WATCH MATCH: a recorded match with its time line.</summary>
+        private IEnumerator Viewer()
+        {
+            TuringTestTabView page = null;
+            yield return TuringPage(p => page = p);
+            if (page == null || page.AvailableLogs.Count == 0) { Debug.LogWarning("[LR2] UiTour: no recorded match (-lr2UiLogs)"); yield break; }
+            page.OnStartReplayViewer?.Invoke(page.AvailableLogs[0]);
+            yield return Until(() => FindAnyObjectByType<ReplayViewerHUD>() != null && !LR2LoadingIntro.IsCoveringScreen, 60f);
+            yield return Wait(3f);
+            yield return Shot("replay_viewer");
+        }
+
+        /// <summary>
+        /// What the HUD costs: the same view with the whole HUD (its scripts and its canvas) on and off in turns, 24 blocks of 60 frames.
+        /// It also counts which texts and which layouts are built again, and by whom.
+        /// </summary>
+        private IEnumerator Cost()
+        {
+            yield return Load(false, false);
+            var mm = MatchManager.Instance;
+            var hud = FindAnyObjectByType<HUDController>();
+            if (mm == null || hud == null) yield break;
+            _keepAlive = true;
+            yield return Until(() => mm.State == MatchState.Playing, 20f);
+            yield return Wait(6f);
+            var canvas = hud.GetComponentInParent<Canvas>(true) ?? hud.GetComponentInChildren<Canvas>(true);
+            var texts = new System.Collections.Generic.Dictionary<string, int>();
+            var layouts = new System.Collections.Generic.Dictionary<string, int>();
+            int frames = 0;
+            Action<UnityEngine.Object> built = o =>
+            {
+                if (o is TMPro.TMP_Text t) { string k = $"{(t.transform.parent != null ? t.transform.parent.name : "")}/{t.name}"; texts.TryGetValue(k, out int n); texts[k] = n + 1; }
+            };
+            TMPro.TMPro_EventManager.TEXT_CHANGED_EVENT.Add(built);
+            foreach (var g in hud.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+            {
+                string k = $"{(g.transform.parent != null ? g.transform.parent.name : "")}/{g.name}";
+                g.RegisterDirtyLayoutCallback(() => { layouts.TryGetValue(k, out int n); layouts[k] = n + 1; });
+            }
+            for (; frames < 300; frames++) yield return null;
+            TMPro.TMPro_EventManager.TEXT_CHANGED_EVENT.Remove(built);
+            foreach (var (what, list) in new[] { ("text", texts), ("layout", layouts) })
+            {
+                var top = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, int>>(list);
+                top.Sort((a, b) => b.Value - a.Value);
+                int all = 0;
+                foreach (var p in top) all += p.Value;
+                Debug.Log($"[LR2] UiTour: cost {what} built again {all} times in {frames} frames");
+                for (int i = 0; i < Mathf.Min(8, top.Count); i++) Debug.Log($"[LR2] UiTour: cost {what} {top[i].Value} x {top[i].Key}");
+            }
+
+            var parts = new System.Collections.Generic.List<Behaviour>(hud.GetComponentsInChildren<MonoBehaviour>(false));
+            parts.RemoveAll(b => !b.enabled);
+            var on = new System.Collections.Generic.List<float>();
+            var off = new System.Collections.Generic.List<float>();
+            var cpuOn = new System.Collections.Generic.List<float>();
+            var cpuOff = new System.Collections.Generic.List<float>();
+            var gpuOn = new System.Collections.Generic.List<float>();
+            var gpuOff = new System.Collections.Generic.List<float>();
+            var timing = new FrameTiming[1];
+            long memory = 0;
+            int counted = 0;
+            for (int block = 0; block < 24; block++)
+            {
+                bool show = block % 2 == 0;
+                if (canvas != null) canvas.enabled = show;
+                foreach (var b in parts) if (b != null && !(b is UnityEngine.UI.Graphic)) b.enabled = show;
+                for (int i = 0; i < 20; i++) yield return null;
+                long before = GC.GetTotalMemory(false);
+                for (int i = 0; i < 60; i++)
+                {
+                    yield return null;
+                    (show ? on : off).Add(Time.unscaledDeltaTime * 1000f);
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, timing) == 0) continue;
+                    (show ? cpuOn : cpuOff).Add((float)timing[0].cpuMainThreadFrameTime);
+                    (show ? gpuOn : gpuOff).Add((float)timing[0].gpuFrameTime);
+                }
+                long grown = GC.GetTotalMemory(false) - before;
+                if (grown > 0) { memory += show ? grown : -grown; counted++; }
+            }
+            float Mid(System.Collections.Generic.List<float> l) { if (l.Count == 0) return 0f; l.Sort(); return l[l.Count / 2]; }
+            Debug.Log($"[LR2] UiTour: cost {Screen.width}x{Screen.height} middle frame with HUD {Mid(on):F3} ms, without {Mid(off):F3} ms; main thread {Mid(cpuOn):F3} / {Mid(cpuOff):F3} ms; graphics card {Mid(gpuOn):F3} / {Mid(gpuOff):F3} ms; memory per frame about {(counted > 0 ? memory / (12f * 60f) : 0f):F0} bytes more with it");
+            yield return Shot("cost");
+            yield return Leave(mm);
+        }
+
         /// <summary>The side by side study, driven by -lr2SbsCheck on its own: a picture every 2 s.</summary>
         private IEnumerator Study()
         {
@@ -503,6 +729,18 @@ namespace LR2.World
             {
                 yield return Wait(2f);
                 yield return Shot("study_" + i);
+                if (i != 1 || SideBySideView.Instance == null) continue;
+                // F8: the question card with nothing picked yet, then with a pick
+                if (Keyboard.current != null) InputSystem.EnableDevice(Keyboard.current);
+                SideBySideView.Scripted = false;
+                InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+                yield return Press(Key.F8);
+                yield return Wait(0.6f);
+                yield return Shot("study_question");
+                yield return Press(Key.A);
+                yield return Wait(0.3f);
+                yield return Shot("study_picked");
+                SideBySideView.Scripted = true;
             }
         }
 

@@ -15,7 +15,10 @@ namespace LR2.Game
         public static bool CursorFree { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { CursorFree = false; }
+        private static void ResetStatics() { CursorFree = false; Shown = false; }
+
+        /// <summary>True in a full match replay: this bar takes the foot of the screen, so the spectator line stays away and the bot details stand higher.</summary>
+        public static bool Shown { get; private set; }
         private static readonly float[] Speeds = { 0.25f, 0.5f, 1f, 2f, 4f };
         private LR2.UI.GameMenuController _menu;
         private TelemetryMatchReplayer _rep;
@@ -29,6 +32,7 @@ namespace LR2.Game
             var go = new GameObject("[LR2 Replay Viewer HUD]");
             var hud = go.AddComponent<ReplayViewerHUD>();
             hud._rep = rep;
+            Shown = true;
             // start at the speed set in the Replay Studio dialog (nearest step)
             float want = ReplayStudio.Config != null ? ReplayStudio.Config.viewerSpeed : 1f;
             for (int i = 0; i < Speeds.Length; i++)
@@ -40,6 +44,7 @@ namespace LR2.Game
         {
             if (_white != null) Destroy(_white);
             CursorFree = false;
+            Shown = false;
             Time.timeScale = 1f;
         }
 
@@ -82,7 +87,7 @@ namespace LR2.Game
             float s = Screen.height / 1080f; // the same letter size on every screen
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1f));
             float w = Screen.width / s, h = 1080f;
-            var bar = new Rect((w - 1240f) * 0.5f, h - 50f, 1240f, 10f);
+            var bar = new Rect((w - 1120f) * 0.5f, h - 50f, 1120f, 10f);
             float u = _rep.ClipDuration > 0f ? Mathf.Clamp01(_rep.ClipElapsed / _rep.ClipDuration) : 0f;
             var old = GUI.color;
             GUI.color = new Color(0.02f, 0.026f, 0.034f, 0.86f);
@@ -101,8 +106,8 @@ namespace LR2.Game
             float t = _rep.ClipElapsed, d = _rep.ClipDuration;
             string state = _paused ? "PAUSED" : $"{Speeds[_speedIdx]:0.##}x";
             GUI.Label(new Rect(bar.x, bar.y - 34f, 255f, 30f), $"REPLAY  {Fmt(t)} / {Fmt(d)}   {state}", _text);
-            GUI.Label(new Rect(bar.x + bar.width - 980f, bar.y - 34f, 980f, 30f),
-                "K PAUSE  ·  J / L 10 S BACK / ON  ·  , / . SPEED  ·  HOME RESTART  ·  ALT + CLICK SEEK  ·  ARROWS FOLLOW  ·  V VIEW  ·  F FREE", _hint);
+            GUI.Label(new Rect(bar.x + bar.width - 870f, bar.y - 34f, 870f, 30f),
+                "K PAUSE  ·  J / L 10 S BACK / ON  ·  , / . SPEED  ·  HOME RESTART  ·  ALT + CLICK SEEK  ·  ARROWS FOLLOW  ·  V VIEW  ·  F FREE  ·  F3 DETAILS", _hint);
         }
 
         private static string Fmt(float s) => $"{Mathf.FloorToInt(s / 60f)}:{s % 60f:00}";

@@ -4,6 +4,7 @@ using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
+using LR2.World;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -68,6 +69,13 @@ namespace LR2.UI
 
         /// <summary>B322: true while the player types a chat line (the order wheel stays shut).</summary>
         public static bool IsTyping => Instance != null && Instance._typing;
+
+        /// <summary>The frame in which Escape closed the line: the same press must not open the pause menu too.</summary>
+        public static int ClosedFrame { get; private set; } = -1;
+
+        /// <summary>The end of the match took an open line away: the Enter meant for it comes a moment later and is not for the end screen.</summary>
+        public static bool EnterStillComing => Time.unscaledTime < s_lineCutAt + 2.5f;
+        private static float s_lineCutAt = -100f;
 
         private void OnEnable()
         {
@@ -217,8 +225,17 @@ namespace LR2.UI
 
         private void OnMatchStateChanged(MatchStateEvent e)
         {
-            if (e.current == MatchState.Playing)
-                Enqueue(0.9f, "COMMS", new Color(0.95f, 0.74f, 0.28f), "Press [T] to chat.");
+            // a line that is still open would send its Enter to the buttons of the end screen as well
+            if (e.current == MatchState.Ended && _typing) { CloseLine(); s_lineCutAt = Time.unscaledTime; }
+            if (e.current != MatchState.Playing || TelemetryMatchReplayer.IsPlaying || ReplayStudio.IsActive || TuringTestRunner.IsSessionActive) return;     // no help line in a recording
+            bool net = MatchManager.NetRole != MatchManager.NetMatchRole.Off;
+            if (net && _netNoteShown) return;
+            _netNoteShown = net;
+            var mm = MatchManager.Instance;
+            // only squad orders travel in a network match: say so, or the player believes the others read along
+            Enqueue(0.9f, "COMMS", new Color(0.95f, 0.74f, 0.28f), !net ? "Press [T] to chat."
+                : mm != null && mm.IsTeamMode ? "Press [T] for squad orders. Other text stays on this PC."
+                : "Chat text stays on this PC in a network match.");
         }
 
         private void Update()
@@ -284,23 +301,45 @@ namespace LR2.UI
             }
         }
 
+        private GameMenuController _menu;
+        private bool _netNoteShown;
+
+        /// <summary>A menu, a question or the network window stands over the match, or the picture is a recording: letters are not for the chat.</summary>
+        private bool ChatShut()
+        {
+            if (_menu == null) _menu = FindAnyObjectByType<GameMenuController>();
+            return (_menu != null && _menu.IsPaused) || LR2Confirm.Blocking || LR2.Net.NetConsole.Visible
+                || TelemetryMatchReplayer.IsPlaying || ReplayStudio.IsActive;
+        }
+
+        private void CloseLine()
+        {
+            _typing = false;
+            _draft = "";
+            GiveBackControls();
+        }
+
         private void HandlePlayerChatInput(float now)
         {
             var kb = Keyboard.current;
             if (kb == null || LR2.Game.SideBySideView.Instance != null) return;     // nobody to write to, and the chat is hidden
+            if (!_typing && !kb.tKey.wasPressedThisFrame) return;
+            if (ChatShut())
+            {
+                if (_typing) CloseLine();
+                return;
+            }
 
             if (!_typing)
             {
-                if (kb.tKey.wasPressedThisFrame)     // also while dead: that is when people write
-                {
-                    var mm = MatchManager.Instance;
-                    if (mm != null && mm.State == MatchState.Ended) return;
-                    _typing = true;
-                    _draft = "";
-                    _lastActivityAt = now;
-                    if (_playerSoldier != null) _playerSoldier.ControlsEnabled = false;
-                    if (_inputText != null) _inputText.text = "> _";
-                }
+                // also while dead: that is when people write
+                var mm = MatchManager.Instance;
+                if (mm != null && mm.State == MatchState.Ended) return;
+                _typing = true;
+                _draft = "";
+                _lastActivityAt = now;
+                if (_playerSoldier != null) _playerSoldier.ControlsEnabled = false;
+                if (_inputText != null) _inputText.text = "> _";
                 return;
             }
 
@@ -308,18 +347,15 @@ namespace LR2.UI
             if (_playerSoldier != null && _playerSoldier.ControlsEnabled && !LR2RunFlags.IsAutomatedRun) _playerSoldier.ControlsEnabled = false;    // a respawn in the middle of the line
             if (kb.escapeKey.wasPressedThisFrame)
             {
-                _typing = false;
-                _draft = "";
-                GiveBackControls();
+                CloseLine();
+                ClosedFrame = Time.frameCount;
                 return;
             }
 
             if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
             {
                 string msg = _draft.Trim();
-                _typing = false;
-                _draft = "";
-                GiveBackControls();
+                CloseLine();
                 if (!string.IsNullOrEmpty(msg)) SubmitPlayerMessage(msg);
                 return;
             }

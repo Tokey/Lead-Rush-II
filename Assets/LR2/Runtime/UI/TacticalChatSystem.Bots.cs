@@ -39,6 +39,7 @@ namespace LR2.UI
             {
                 if (LR2Settings.ChatTone == (int)ChatTone.Off || MatchManager.IsAimLabActive) return false;
                 if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Chat")) return false;
+                if (MatchManager.NetRole != MatchManager.NetMatchRole.Off) return false;      // lines are not sent: every PC would make up its own
                 if (SideBySideView.Instance != null || TelemetryMatchReplayer.IsPlaying || ReplayStudio.IsActive || TuringTestRunner.IsSessionActive) return false;
                 return !NetBlind;
             }

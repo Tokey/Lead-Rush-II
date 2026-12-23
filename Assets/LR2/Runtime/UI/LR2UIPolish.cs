@@ -232,7 +232,7 @@ namespace LR2.UI
         // ------------------------------------------------------------------ text over the open scene
         private static readonly System.Collections.Generic.Dictionary<TMP_FontAsset, Material> s_rims = new System.Collections.Generic.Dictionary<TMP_FontAsset, Material>();
         private static readonly System.Collections.Generic.Dictionary<TMP_FontAsset, Material> s_thinRims = new System.Collections.Generic.Dictionary<TMP_FontAsset, Material>();
-        private static Sprite s_soft;
+        private static Sprite s_soft, s_softEdge;
 
         /// <summary>
         /// A dark rim around the letters, for text that stands on the picture of the match. The Shadow components of the prefab do
@@ -272,7 +272,8 @@ namespace LR2.UI
         }
 
         /// <summary>A dark plate without edges, for lines in the open such as the compass.</summary>
-        public static Image SoftPlate(Transform parent, Vector2 pos, Vector2 size, float alpha)
+        /// <param name="keepEdge">The soft edge stays 28 wide and 10 high at any size, so the plate is whole up to there.</param>
+        public static Image SoftPlate(Transform parent, Vector2 pos, Vector2 size, float alpha, bool keepEdge = false)
         {
             if (s_soft == null)
             {
@@ -289,9 +290,12 @@ namespace LR2.UI
                 tex.Apply(false, true);
                 s_soft = Sprite.Create(tex, new Rect(0f, 0f, W, H), new Vector2(0.5f, 0.5f));
                 s_soft.hideFlags = HideFlags.HideAndDontSave;
+                s_softEdge = Sprite.Create(tex, new Rect(0f, 0f, W, H), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(29f, 10f, 29f, 10f));
+                s_softEdge.hideFlags = HideFlags.HideAndDontSave;
             }
             var img = Picture(parent, "SoftPlate", new Color(0.006f, 0.008f, 0.011f, alpha));
-            img.sprite = s_soft;
+            img.sprite = keepEdge ? s_softEdge : s_soft;
+            if (keepEdge) img.type = Image.Type.Sliced;
             img.rectTransform.anchoredPosition = pos;
             img.rectTransform.sizeDelta = size;
             img.transform.SetAsFirstSibling();
