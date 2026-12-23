@@ -1,5 +1,5 @@
 {
- "written": "2026-12-23T17:18",
+ "written": "2026-12-23T18:35",
  "calibration": "v3.3",
  "target": 90,
  "player": {
@@ -62,7 +62,7 @@
   "seg": 96.9,
   "auc": 0.717
  },
- "public": {
+ "old": {
   "arm": "b0h",
   "n": 32,
   "hli": 82.4,

@@ -11,7 +11,7 @@ Does the second set say the same? Eight new benches each, in turns, on the new b
 | b0h | shipped profile, everything by rule | 8 | **84.23** | 1.23 | 84.09, 82.51, 85.57, 84.99, 83.19, 85.22, 85.41, 82.87 | 81.78 | 95.8 | 0.8 |  |
 | g1 | pieces of the player's own play, with his reload habit and repaired keys | 8 | **87.72** | 1.6 | 90.23, 85.74, 88.74, 86.8, 87.12, 89.57, 86.44, 87.13 | 83.98 | 96.3 | 0.746 | 0.0002 |
 
-Yes. On HLI v3.3 g1 reads 89.1 (86.9 to 92.4, detector AUC 0.722) and b0h 82.7 (80.4 to 84.7, AUC 0.825), p = 0.0001. Over both sets all 16 benches of g1 (mean 89.1) are above all 16 of b0h (82.3). The last exam used the held out matches of the player, which no piece and no reference had seen (held_exam.py, run once): detector AUC 0.64 for g1 and 0.86 for b0h, p = 0.0001; on the matches that were known 0.61 and 0.78. Passed. g1 is in the research build of the developer since 12-23; the public edition keeps b0h, because g1 needs a file made of the player's recordings.
+Yes. On HLI v3.3 g1 reads 89.1 (86.9 to 92.4, detector AUC 0.722) and b0h 82.7 (80.4 to 84.7, AUC 0.825), p = 0.0001. Over both sets all 16 benches of g1 (mean 89.1) are above all 16 of b0h (82.3). The last exam used the held out matches of the player, which no piece and no reference had seen (held_exam.py, run once): detector AUC 0.64 for g1 and 0.86 for b0h, p = 0.0001; on the matches that were known 0.61 and 0.78. Passed. g1 is in the game since 12-23: in the research build and, by the decision of the player whose recordings it plays, in the public edition Alpha 1.9.
 
 ## round13 (2026-12-23 16:18)
 
