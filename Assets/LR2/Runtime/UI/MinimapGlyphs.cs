@@ -25,6 +25,7 @@ namespace LR2.UI
             Flag,              // capture tower
             Cone,              // your view, soft wedge under the arrow
             Frame,             // the bezel round the map
+            Plate,             // dark cut plate under ammo and grenades
         }
 
         private static readonly Sprite[] Cache = new Sprite[Enum.GetValues(typeof(Glyph)).Length];
@@ -71,9 +72,24 @@ namespace LR2.UI
                 case Glyph.Cross:
                     return BakeShape("LR2_MapGlyph_Cross", 64, 16f, (u, v) =>
                         Mathf.Min(SdRotBox(u, v, 0f, 0f, D45, 0.85f, 0.13f), SdRotBox(u, v, 0f, 0f, -D45, 0.85f, 0.13f)));
-                case Glyph.Crate:
-                    return BakeShape("LR2_MapGlyph_Crate", 64, 13f, (u, v) =>
-                        Mathf.Min(Mathf.Abs(SdBox(u, v, 0.56f, 0.46f)) - 0.1f, SdBox(u, v, 0.56f, 0.07f)));
+                case Glyph.Crate:       // three cartridges side by side: ammo at one look (until 12-22 a small box with a line)
+                    return BakeShape("LR2_MapGlyph_Ammo", 96, 18f, (u, v) =>
+                    {
+                        float d = 9f;
+                        for (int i = -1; i <= 1; i++)
+                        {
+                            float x = u - i * 0.52f;
+                            float brass = SdBox(x, v + 0.32f, 0.17f, 0.36f);
+                            float rim = SdBox(x, v + 0.74f, 0.2f, 0.05f);
+                            // the bullet: narrows to a round tip
+                            float tip = v < 0.12f ? SdBox(x, v - 0.12f, 0.13f, 0.02f)
+                                : Mathf.Abs(x) - 0.14f * Mathf.Sqrt(Mathf.Max(0f, 1f - (v - 0.12f) / 0.68f)) + (v > 0.8f ? v - 0.8f : 0f);
+                            d = Mathf.Min(d, Mathf.Min(brass, Mathf.Min(rim, tip)));
+                        }
+                        return d;
+                    });
+                case Glyph.Plate:
+                    return BakeShape("LR2_MapGlyph_Plate", 64, 26f, (u, v) => SdBox(u, v, 0.72f, 0.72f) - 0.1f);
                 case Glyph.Grenade:
                     return BakeShape("LR2_MapGlyph_Grenade", 64, 17f, (u, v) =>
                     {

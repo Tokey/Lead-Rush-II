@@ -1634,6 +1634,23 @@ namespace LR2.UI
             return _iconPool[index];
         }
 
+        /// <summary>The nearest crate of ammo, or of grenades: a ready one before one that still fills up.</summary>
+        private AmmoCrate NearestSupply(bool grenades)
+        {
+            AmmoCrate best = null;
+            float bestAt = float.MaxValue;
+            Vector3 me = _soldier.transform.position;
+            for (int i = 0; i < AmmoCrate.All.Count; i++)
+            {
+                var c = AmmoCrate.All[i];
+                if (c == null || c.IsGrenadeStation != grenades || !c.gameObject.activeInHierarchy) continue;
+                Vector3 d = c.transform.position - me;
+                float at = d.x * d.x + d.z * d.z + (c.IsReady ? 0f : 1e6f);
+                if (at < bestAt) { bestAt = at; best = c; }
+            }
+            return best;
+        }
+
         private void UpdateMinimap()
         {
             if (MatchManager.IsAimLabActive != _layoutAimLab) ApplyHudLayout();
@@ -1677,6 +1694,8 @@ namespace LR2.UI
                 else SetGlyph(icon, MinimapGlyphs.Glyph.MateArrow, px, MapFacing(c.transform.eulerAngles.y), TeamUtil.ColorFor(_player, c));
             }
             used = DrawMinimapDetectionMarks(used, scale, inv);
+            // ammo and grenades on a dark plate; the nearest ammo that is ready is always on the map, as the grenade station is
+            AmmoCrate nearAmmo = NearestSupply(grenades: false);
             for (int ac = 0; ac < AmmoCrate.All.Count; ac++)
             {
                 var crate = AmmoCrate.All[ac];
@@ -1684,15 +1703,18 @@ namespace LR2.UI
                 Vector3 aOff = crate.transform.position - _soldier.transform.position;
                 Vector3 aLoc = inv * aOff;
                 bool grenadeStation = crate.IsGrenadeStation;
-                float apx = grenadeStation ? 17f : 13f;
+                const float apx = 21f;
                 Vector2 ap = PinToRim(new Vector2(aLoc.x, aLoc.z) * scale, apx, out bool apPinned);
                 // B331: the one grenade station is always on the map, pinned to the rim when out of range.
-                if (apPinned && !grenadeStation) continue;
+                if (apPinned && !grenadeStation && crate != nearAmmo) continue;
+                var plate = GetIcon(used++);
+                plate.gameObject.SetActive(true);
+                plate.rectTransform.anchoredPosition = ap;
+                SetGlyph(plate, MinimapGlyphs.Glyph.Plate, apx, 0f, SupplyPlate);
                 var icon = GetIcon(used++);
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = ap;
-                SetGlyph(icon, grenadeStation ? MinimapGlyphs.Glyph.Grenade : MinimapGlyphs.Glyph.Crate, apx, 0f,
-                    !crate.IsReady ? StationCoolingColor : grenadeStation ? GrenadeStationColor : Accent);
+                SetGlyph(icon, grenadeStation ? MinimapGlyphs.Glyph.Grenade : MinimapGlyphs.Glyph.Crate, 16f, 0f, SupplyColor(crate));
             }
             for (int i = used; i < _iconPool.Count; i++) _iconPool[i].gameObject.SetActive(false);
 

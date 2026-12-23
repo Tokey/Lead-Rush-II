@@ -208,6 +208,30 @@ namespace LR2.UI
             return t;
         }
 
+        private readonly Dictionary<TMP_Text, Image> _strips = new Dictionary<TMP_Text, Image>(16);
+
+        /// <summary>A dark strip right behind a label, as wide as its words: white and grey text stays readable on the light map.</summary>
+        private void Strip(TMP_Text t, bool fits)
+        {
+            if (!_strips.TryGetValue(t, out var strip))
+            {
+                strip = NewMapImage("FullMapStrip", t.transform.parent, Glyph.Dot, 10f, LabelStrip);
+                strip.sprite = null;                                        // a plain rectangle
+                strip.transform.SetSiblingIndex(t.transform.GetSiblingIndex());
+                _strips[t] = strip;
+                fits = false;
+            }
+            if (!strip.gameObject.activeSelf) strip.gameObject.SetActive(true);
+            strip.rectTransform.anchoredPosition = t.rectTransform.anchoredPosition;
+            if (!fits) strip.rectTransform.sizeDelta = new Vector2(t.preferredWidth + 12f, t.fontSize + 5f);
+        }
+
+        private void HideLabel(TMP_Text t)
+        {
+            if (t.gameObject.activeSelf) t.gameObject.SetActive(false);
+            if (_strips.TryGetValue(t, out var strip) && strip.gameObject.activeSelf) strip.gameObject.SetActive(false);
+        }
+
         private Image FullIcon(int index)
         {
             while (_fullIcons.Count <= index)
@@ -217,6 +241,29 @@ namespace LR2.UI
                 _fullIcons.Add(img);
             }
             return _fullIcons[index];
+        }
+
+        private sealed class SupplyText { public TMP_Text text; public int said = int.MinValue; public bool grenades; }
+        private readonly List<SupplyText> _supplyLabels = new List<SupplyText>(8);
+
+        /// <summary>The line under a crate. <paramref name="say"/>: 0 only the name, above 0 the metres plus one, below 0 the seconds until it
+        /// is full again. A new text only when it says something else.</summary>
+        private void SupplyLabel(int index, Vector2 at, bool grenades, int say, bool ready)
+        {
+            while (_supplyLabels.Count <= index) _supplyLabels.Add(new SupplyText { text = NewFullLabel(_fullIconRoot, 14f) });
+            var l = _supplyLabels[index];
+            if (!l.text.gameObject.activeSelf) l.text.gameObject.SetActive(true);
+            l.text.rectTransform.anchoredPosition = at;
+            bool same = l.said == say && l.grenades == grenades;
+            if (!same)
+            {
+                l.said = say;
+                l.grenades = grenades;
+                string name = grenades ? "GRENADES" : "AMMO";
+                l.text.text = say == 0 ? name : say > 0 ? $"{name}  {say - 1} m" : $"{name}  {-say} s";
+            }
+            Strip(l.text, same);
+            l.text.color = !ready ? CoolingText : grenades ? GrenadeStationColor : AmmoColor;
         }
 
         private TMP_Text FullLabel(int index)
@@ -274,17 +321,30 @@ namespace LR2.UI
                     icon.rectTransform.anchoredPosition = Px(sp.transform.position);
                     SetGlyph(icon, Glyph.Dot, 7f * iconScale, 0f, new Color(Friendly.r, Friendly.g, Friendly.b, 0.45f));
                 }
+            // ammo and grenades: a mark on a dark plate with its name; the nearest of each says how far, an empty one how long it still takes
+            AmmoCrate nearAmmo = NearestSupply(grenades: false), nearGrenades = NearestSupply(grenades: true);
+            int supplies = 0;
             for (int ac = 0; ac < AmmoCrate.All.Count; ac++)
             {
                 var crate = AmmoCrate.All[ac];
                 if (crate == null || !crate.gameObject.activeInHierarchy) continue;
                 bool station = crate.IsGrenadeStation;
+                Vector2 at = Px(crate.transform.position);
+                var plate = FullIcon(used++);
+                plate.gameObject.SetActive(true);
+                plate.rectTransform.anchoredPosition = at;
+                SetGlyph(plate, Glyph.Plate, 32f * iconScale, 0f, SupplyPlate);
                 var icon = FullIcon(used++);
                 icon.gameObject.SetActive(true);
-                icon.rectTransform.anchoredPosition = Px(crate.transform.position);
-                SetGlyph(icon, station ? Glyph.Grenade : Glyph.Crate, (station ? 20f : 15f) * iconScale, 0f,
-                    !crate.IsReady ? StationCoolingColor : station ? GrenadeStationColor : Accent);
+                icon.rectTransform.anchoredPosition = at;
+                SetGlyph(icon, station ? Glyph.Grenade : Glyph.Crate, 24f * iconScale, 0f, SupplyColor(crate));
+                if (compassTemplate == null) continue;
+                int say = !crate.IsReady ? -Mathf.Max(1, Mathf.CeilToInt(crate.CooldownLeft01 * crate.Cooldown))
+                    : crate == nearAmmo || crate == nearGrenades ? 1 + Mathf.RoundToInt(Vector3.Distance(crate.transform.position, _soldier.transform.position)) : 0;
+                SupplyLabel(supplies++, at - new Vector2(0f, 25f * iconScale), station, say, crate.IsReady);
             }
+            for (int i = supplies; i < _supplyLabels.Count; i++)
+                HideLabel(_supplyLabels[i].text);
             var flag = FlagZoneController.Instance;
             if (flag != null)
             {
@@ -343,12 +403,22 @@ namespace LR2.UI
                 if (a == null || string.IsNullOrEmpty(a.sectorName)) continue;
                 var t = FullLabel(labels++);
                 if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
-                if (t.text != a.sectorName) t.text = a.sectorName;
-                t.rectTransform.anchoredPosition = Px(a.transform.position) + new Vector2(0f, 18f * iconScale);
+                bool same = t.text == a.sectorName;
+                if (!same) t.text = a.sectorName;
+                Vector2 at = Px(a.transform.position) + new Vector2(0f, 18f * iconScale);
+                for (int ac = 0; ac < AmmoCrate.All.Count; ac++)            // a crate in the way: the name goes over its mark
+                {
+                    var crate = AmmoCrate.All[ac];
+                    if (crate == null || !crate.gameObject.activeInHierarchy) continue;
+                    Vector2 c = Px(crate.transform.position), d = at - c;
+                    if (Mathf.Abs(d.x) < 80f * iconScale && d.y > -40f * iconScale && d.y < 29f * iconScale) at.y = c.y + 29f * iconScale;
+                }
+                t.rectTransform.anchoredPosition = at;
+                Strip(t, same);
                 t.color = a.sectorName == active ? Accent : new Color(0.94f, 0.94f, 0.9f, 0.9f);
             }
             for (int i = labels; i < _fullLabels.Count; i++)
-                if (_fullLabels[i].gameObject.activeSelf) _fullLabels[i].gameObject.SetActive(false);
+                HideLabel(_fullLabels[i]);
 
             // you, last, on top: north up, so the arrow and the wedge turn by your heading
             float yaw = _soldier.Yaw;

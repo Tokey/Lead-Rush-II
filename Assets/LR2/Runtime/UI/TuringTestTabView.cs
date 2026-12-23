@@ -16,17 +16,15 @@ namespace LR2.UI
     /// </summary>
     public class TuringTestTabView : MonoBehaviour
     {
-        private static readonly Color Panel = new Color(0.05f, 0.06f, 0.08f, 0.88f);
-        private static readonly Color SubCard = new Color(0.08f, 0.095f, 0.12f, 0.85f);
-        private static readonly Color ButtonBg = new Color(0.11f, 0.135f, 0.175f, 0.90f);
-        private static readonly Color Chip = new Color(0.10f, 0.12f, 0.155f, 0.92f);
-        private static readonly Color Accent = new Color(0.95f, 0.65f, 0.16f, 1f);
-        private static readonly Color Cyan = new Color(0.36f, 0.80f, 0.96f, 1f);
-        private static readonly Color Purple = new Color(0.75f, 0.56f, 1f, 1f);
-        private static readonly Color Green = new Color(0.32f, 0.86f, 0.56f, 1f);
-        private static readonly Color Red = new Color(0.96f, 0.42f, 0.36f, 1f);
-        private static readonly Color Text = new Color(0.93f, 0.95f, 0.97f, 1f);
-        private static readonly Color Dim = new Color(0.58f, 0.64f, 0.72f, 1f);
+        private static readonly Color Panel = new Color(0.03f, 0.035f, 0.045f, 0.90f);
+        private static readonly Color SubCard = new Color(0.055f, 0.06f, 0.07f, 0.88f);
+        private static Color ButtonBg => LR2UIKit.Raised;
+        private static readonly Color Chip = new Color(0.075f, 0.082f, 0.092f, 0.94f);
+        private static Color Accent => LR2UIKit.Accent;
+        private static Color Green => LR2UIKit.Good;
+        private static Color Red => LR2UIKit.Bad;
+        private static Color Text => LR2UIKit.Text;
+        private static Color Dim => LR2UIKit.Dim;
 
         private static readonly string[] ClipStartNames = { "AUTO ACTION", "BEGINNING", "RANDOM CLIP" };
         private static readonly string[] CameraLockNames = { "LOCKED: 1P EYE", "LOCKED: CHASE", "ALLOW SWITCH [V]" };
@@ -154,7 +152,7 @@ namespace LR2.UI
         private void SbsHeader(RectTransform p, int col, int row, string text)
         {
             float y0 = SbsRowTop - row * SbsRowPitch;
-            var l = Label(p, text, 13f, Purple, true);
+            var l = Label(p, text, 13f, Accent, true);
             Anchor(l.rectTransform, col == 0 ? 0.025f : 0.515f, y0, col == 0 ? 0.485f : 0.975f, y0 + SbsRowH);
         }
 
@@ -164,7 +162,7 @@ namespace LR2.UI
             float x = col == 0 ? 0.025f : 0.515f;
             var l = Label(p, label, 12.5f, Text);
             Anchor(l.rectTransform, x, y0, x + 0.185f, y0 + SbsRowH);
-            Stepper(p, x + 0.19f, y0, x + 0.46f, y0 + SbsRowH, val, d => { step(d); ReplayStudio.SaveConfig(_sbs); RefreshAll(); }, Purple);
+            Stepper(p, x + 0.19f, y0, x + 0.46f, y0 + SbsRowH, val, d => { step(d); ReplayStudio.SaveConfig(_sbs); RefreshAll(); }, Accent);
         }
 
         private static string OnOff(bool b) => b ? "ON" : "OFF";
@@ -179,7 +177,7 @@ namespace LR2.UI
             _sbsModal = dim.gameObject;
             var panel = Img(dim.rectTransform, "Panel", Panel);
             Anchor(panel.rectTransform, 0.14f, 0.05f, 0.86f, 0.95f);
-            AddAccentTopBar(panel.rectTransform, Purple);
+            AddAccentTopBar(panel.rectTransform, Accent);
             var pr = panel.rectTransform;
             var head = Label(pr, "REPLAY STUDIO SETTINGS", 20f, Text, true);
             Anchor(head.rectTransform, 0.025f, 0.935f, 0.975f, 0.985f);
@@ -265,7 +263,7 @@ namespace LR2.UI
                 OnStartSideBySide?.Invoke(_sbs);
                 if (!ReplayStudio.IsActive && !string.IsNullOrEmpty(ReplayStudio.LastError)) { _toastText = ReplayStudio.LastError; RefreshAll(); }
                 else _sbsModal.SetActive(false);
-            }, new Color(Purple.r, Purple.g, Purple.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
+            }, new Color(Accent.r, Accent.g, Accent.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
             Anchor((RectTransform)go.transform, 0.36f, 0.030f, 0.975f, 0.120f);
             var goLbl = go.GetComponentInChildren<TMP_Text>();
             if (goLbl != null) goLbl.color = new Color(0.05f, 0.05f, 0.05f);
@@ -300,7 +298,7 @@ namespace LR2.UI
             AddAccentTopBar(bar.rectTransform, Accent);
             var br = bar.rectTransform;
 
-            var badge = Icon(br, "spectate", Purple, 0.012f, 0.20f, 0.042f, 0.80f);
+            var badge = Icon(br, "spectate", Accent, 0.012f, 0.20f, 0.042f, 0.80f);
             var title = Label(br, "BLIND TURING STUDY", 17f, Text, true);
             Anchor(title.rectTransform, 0.048f, 0.10f, 0.300f, 0.90f);
 
@@ -310,10 +308,10 @@ namespace LR2.UI
                 if (_logs.Count == 0) { _toastText = "NO LOG MATCH TO WATCH"; RefreshAll(); return; }
                 OnStartReplayViewer?.Invoke(_logs[Mathf.Clamp(_selectedLogIdx, 0, _logs.Count - 1)]);
                 if (!ReplayStudio.IsActive && !string.IsNullOrEmpty(ReplayStudio.LastError)) { _toastText = ReplayStudio.LastError; RefreshAll(); }
-            }, ButtonBg, Cyan);
+            }, ButtonBg, Accent);
             Anchor((RectTransform)watchBtn.transform, 0.306f, 0.16f, 0.432f, 0.84f);
 
-            var sbsBtn = IconBtn(br, "play", "SIDE-BY-SIDE", 14f, () => { if (_sbsModal != null) { _sbsModal.SetActive(true); RefreshAll(); } }, ButtonBg, Purple);
+            var sbsBtn = IconBtn(br, "play", "SIDE-BY-SIDE", 14f, () => { if (_sbsModal != null) { _sbsModal.SetActive(true); RefreshAll(); } }, ButtonBg, Accent);
             Anchor((RectTransform)sbsBtn.transform, 0.438f, 0.16f, 0.565f, 0.84f);
 
             var saveBtn = IconBtn(br, "copy", "SAVE JSON", 14f, () =>
@@ -342,7 +340,7 @@ namespace LR2.UI
                     _toastText = "NO PRESET JSON FOUND";
                 }
                 RefreshAll();
-            }, ButtonBg, Cyan);
+            }, ButtonBg, Accent);
             Anchor((RectTransform)loadBtn.transform, 0.684f, 0.16f, 0.790f, 0.84f);
 
             var resetBtn = IconBtn(br, "respawn", "RESET", 14f, () =>
@@ -361,10 +359,10 @@ namespace LR2.UI
         {
             var panel = Img(root, "TuringSourcePracticePanel", Panel);
             Anchor(panel.rectTransform, 0.135f, 0.122f, 0.495f, 0.760f);
-            AddAccentTopBar(panel.rectTransform, Cyan);
+            AddAccentTopBar(panel.rectTransform, Accent);
             var pr = panel.rectTransform;
 
-            Icon(pr, "player", Cyan, 0.025f, 0.922f, 0.072f, 0.978f);
+            Icon(pr, "player", Accent, 0.025f, 0.922f, 0.072f, 0.978f);
             var head = Label(pr, "PLAYER TELEMETRY LOG & PRACTICE SETUP", 20f, Text, true);
             Anchor(head.rectTransform, 0.082f, 0.916f, 0.975f, 0.984f);
 
@@ -385,13 +383,13 @@ namespace LR2.UI
                 _cfg.sourcePicked = true;
                 _cfg.sourceMatchDir = _logs[_selectedLogIdx].matchDir;
                 SaveAndRefresh("");
-            }, Cyan, () => "player");
+            }, Accent, () => "player");
 
             var rescan = IconBtn(pr, "respawn", "RESCAN", 14f, () =>
             {
                 RescanLogs(preserveSelection: true);
                 SaveAndRefresh($"FOUND {_logs.Count} LOG MATCH(ES)");
-            }, ButtonBg, Cyan);
+            }, ButtonBg, Accent);
             Anchor((RectTransform)rescan.transform, 0.775f, 0.800f, 0.970f, 0.862f);
 
             var detailBox = Img(pr, "LogDetailBox", SubCard);
@@ -416,19 +414,19 @@ namespace LR2.UI
                 () => _cfg.showMoment ? "MOMENT NAME: SHOWN" : "MOMENT NAME: HIDDEN",
                 _ => { _cfg.showMoment = !_cfg.showMoment; SaveAndRefresh(""); }, Text);
 
-            var pracHead = Label(pr, "PRACTICE (LABELED) · BOT SOURCE · LOOPING", 13f, Cyan, true);
+            var pracHead = Label(pr, "PRACTICE (LABELED) · BOT SOURCE · LOOPING", 13f, Accent, true);
             Anchor(pracHead.rectTransform, 0.030f, 0.514f, 0.970f, 0.556f);
 
             Stepper(pr, 0.030f, 0.442f, 0.495f, 0.506f,
                 () => _cfg.practiceEnabled ? "PRACTICE: ON" : "PRACTICE: OFF",
-                _ => { _cfg.practiceEnabled = !_cfg.practiceEnabled; SaveAndRefresh(""); }, Cyan);
+                _ => { _cfg.practiceEnabled = !_cfg.practiceEnabled; SaveAndRefresh(""); }, Accent);
             Stepper(pr, 0.505f, 0.442f, 0.970f, 0.506f,
                 () => _cfg.botTrials == TuringBotTrialSource.Recorded ? "BOTS: RECORDED (REPLAYED)" : "BOTS: LIVE",
                 _ => { _cfg.botTrials = _cfg.botTrials == TuringBotTrialSource.Recorded ? TuringBotTrialSource.Live : TuringBotTrialSource.Recorded; SaveAndRefresh(""); }, Accent);
 
             Stepper(pr, 0.030f, 0.368f, 0.495f, 0.432f,
                 () => $"PRACTICE HUMAN: {_cfg.practiceHumanSeconds:0} SEC",
-                d => { _cfg.practiceHumanSeconds = Mathf.Clamp(_cfg.practiceHumanSeconds + d * 15f, 15f, 300f); SaveAndRefresh(""); }, Cyan);
+                d => { _cfg.practiceHumanSeconds = Mathf.Clamp(_cfg.practiceHumanSeconds + d * 15f, 15f, 300f); SaveAndRefresh(""); }, Accent);
             Stepper(pr, 0.505f, 0.368f, 0.970f, 0.432f,
                 () => $"PRACTICE DUMB: {_cfg.practiceDumbSeconds:0} SEC",
                 d => { _cfg.practiceDumbSeconds = Mathf.Clamp(_cfg.practiceDumbSeconds + d * 15f, 15f, 300f); SaveAndRefresh(""); }, Red);
@@ -500,7 +498,7 @@ namespace LR2.UI
             RowStepper(pr, 0.794f, 0.858f, "REAL HUMAN PLAYBACKS",
                 () => $"{_cfg.humanPlaybackTrials} TRIAL(S)",
                 d => { _cfg.humanPlaybackTrials = Mathf.Clamp(_cfg.humanPlaybackTrials + d, 0, 6); SaveAndRefresh(""); },
-                Cyan);
+                Accent);
 
             RowStepper(pr, 0.720f, 0.784f, "HUMAN-LIKE BOTS",
                 () => $"{_cfg.humanBotTrials} TRIAL(S)",
@@ -510,7 +508,7 @@ namespace LR2.UI
             RowStepper(pr, 0.646f, 0.710f, "LLM BOTS",
                 () => $"{_cfg.llmBotTrials} TRIAL(S)",
                 d => { _cfg.llmBotTrials = Mathf.Clamp(_cfg.llmBotTrials + d, 0, 6); SaveAndRefresh(""); },
-                Purple);
+                Accent);
 
             RowStepper(pr, 0.572f, 0.636f, "DUMB BOTS",
                 () => $"{_cfg.dumbBotTrials} TRIAL(S)",
@@ -548,7 +546,7 @@ namespace LR2.UI
                     int nxt = (cur + d + 4) % 4;
                     _cfg.llmMode = (LlmIntegrationMode)(nxt + 1);
                     SaveAndRefresh("");
-                }, Purple);
+                }, Accent);
             Stepper(pr, 0.700f, 0.294f, 0.970f, 0.358f,
                 () => SkirmishSetup.DifficultyNames[Mathf.Clamp(_cfg.llmDifficulty, 0, SkirmishSetup.DifficultyNames.Length - 1)],
                 d =>
@@ -595,7 +593,7 @@ namespace LR2.UI
                 }
             });
 
-            var blindBtn = IconBtn(pr, "spectate", "BLIND MODE: ON", 15f, () => { _cfg.blindHideIdentity = !_cfg.blindHideIdentity; SaveAndRefresh(""); }, ButtonBg, Purple);
+            var blindBtn = IconBtn(pr, "spectate", "BLIND MODE: ON", 15f, () => { _cfg.blindHideIdentity = !_cfg.blindHideIdentity; SaveAndRefresh(""); }, ButtonBg, Accent);
             Anchor((RectTransform)blindBtn.transform, 0.505f, 0.015f, 0.970f, 0.064f);
             var blindLbl = blindBtn.GetComponentInChildren<TMP_Text>();
             _refresh.Add(() =>
@@ -603,7 +601,7 @@ namespace LR2.UI
                 if (blindLbl != null)
                 {
                     blindLbl.text = _cfg.blindHideIdentity ? "BLIND MODE: ON" : "BLIND MODE: OFF";
-                    blindLbl.color = _cfg.blindHideIdentity ? Purple : Dim;
+                    blindLbl.color = _cfg.blindHideIdentity ? Accent : Dim;
                 }
             });
         }
@@ -733,8 +731,9 @@ namespace LR2.UI
             cb.highlightedColor = new Color(1.6f, 1.5f, 1.35f, 1.8f);
             cb.pressedColor = new Color(1.1f, 1.1f, 1.1f, 2f);
             cb.selectedColor = Color.white;
-            cb.fadeDuration = 0.08f;
+            cb.fadeDuration = 0.05f;
             b.colors = cb;
+            LR2UIKit.Dress(img);
             b.onClick.AddListener(() => onClick?.Invoke());
 
             var l = Label(img.rectTransform, text, size, Text, true);

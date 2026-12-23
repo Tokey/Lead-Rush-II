@@ -25,17 +25,14 @@ namespace LR2.UI
         private static TuringTestHUD _instance;
         public static TuringTestHUD Instance => _instance;
 
-        private static readonly Color PanelBg = new Color(0.055f, 0.068f, 0.088f, 0.94f);
-        private static readonly Color SubCardBg = new Color(0.082f, 0.098f, 0.125f, 0.95f);
-        private static readonly Color ChipBg = new Color(0.11f, 0.135f, 0.175f, 0.92f);
-        private static readonly Color ChipActiveBg = new Color(0.95f, 0.65f, 0.16f, 0.24f);
-        private static readonly Color Accent = new Color(0.95f, 0.65f, 0.16f, 1f);
-        private static readonly Color Cyan = new Color(0.36f, 0.80f, 0.96f, 1f);
-        private static readonly Color Green = new Color(0.32f, 0.86f, 0.56f, 1f);
-        private static readonly Color Red = new Color(0.96f, 0.42f, 0.36f, 1f);
-        private static readonly Color Purple = new Color(0.75f, 0.56f, 1f, 1f);
-        private static readonly Color TextCol = new Color(0.94f, 0.96f, 0.98f, 1f);
-        private static readonly Color DimCol = new Color(0.62f, 0.68f, 0.76f, 1f);
+        private static Color PanelBg => LR2UIKit.Panel;
+        private static readonly Color SubCardBg = new Color(0.055f, 0.06f, 0.07f, 0.9f);
+        private static Color ChipBg => LR2UIKit.Raised;
+        private static Color Accent => LR2UIKit.Accent;
+        private static Color Green => LR2UIKit.Good;
+        private static Color Red => LR2UIKit.Bad;
+        private static Color TextCol => LR2UIKit.Text;
+        private static Color DimCol => LR2UIKit.Dim;
 
         private static readonly string[] CueLabels =
         {
@@ -510,9 +507,9 @@ namespace LR2.UI
 
             var card = Img(dim.rectTransform, "PracticeCard", PanelBg);
             Anchor(card.rectTransform, 0.24f, 0.20f, 0.76f, 0.80f);
-            _practiceStripe = AddAccentStripe(card.rectTransform, Cyan);
+            _practiceStripe = AddAccentStripe(card.rectTransform, Accent);
 
-            var badge = Label(card.rectTransform, "CALIBRATION BRIEFING · PRACTICE PHASE", 14f, Cyan, true);
+            var badge = Label(card.rectTransform, "PRACTICE", 14f, Accent, true);
             Anchor(badge.rectTransform, 0.04f, 0.89f, 0.96f, 0.96f);
 
             _practiceTitle = Label(card.rectTransform, "PRACTICE COMPLETE", 30f, TextCol, true);
@@ -528,7 +525,7 @@ namespace LR2.UI
             _practiceNextHint = Label(card.rectTransform, "", 15f, DimCol);
             Anchor(_practiceNextHint.rectTransform, 0.04f, 0.14f, 0.96f, 0.23f);
 
-            var contBtn = Btn(card.rectTransform, "CONTINUE TO NEXT STEP", 22f, AdvancePracticeForAudit,
+            var contBtn = Btn(card.rectTransform, "CONTINUE", 22f, AdvancePracticeForAudit,
                 new Color(Accent.r, Accent.g, Accent.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
             Anchor((RectTransform)contBtn.transform, 0.30f, 0.035f, 0.70f, 0.125f);
         }
@@ -543,7 +540,7 @@ namespace LR2.UI
             var card = Img(dim.rectTransform, "VerdictCard", PanelBg);
             Anchor(card.rectTransform, 0.19f, 0.10f, 0.81f, 0.90f);
             _verdictCard = card.rectTransform;
-            AddAccentStripe(card.rectTransform, Purple);
+            AddAccentStripe(card.rectTransform, Accent);
             var cr = card.rectTransform;
 
             _verdictHeader = Label(cr, "BLIND VERDICT", 26f, TextCol, true);
@@ -554,19 +551,19 @@ namespace LR2.UI
             Anchor(_verdictWatchedText.rectTransform, 0.73f, 0.905f, 0.97f, 0.980f);
 
             // 1. Binary choice
-            var q1 = Label(cr, "1. WHO CONTROLLED THIS SUBJECT?", 15f, DimCol, true);
+            var q1 = Label(cr, "1.  WHO PLAYED THIS SOLDIER", 15f, DimCol, true);
             Anchor(q1.rectTransform, 0.03f, 0.835f, 0.97f, 0.890f);
 
-            _humanChoiceBtn = Btn(cr, "REAL HUMAN  (RECORDED PLAYER)", 20f, () => SelectBinaryChoice(true), ChipBg, TextCol);
+            _humanChoiceBtn = Btn(cr, "HUMAN", 28f, () => SelectBinaryChoice(true), ChipBg, TextCol);
             Anchor((RectTransform)_humanChoiceBtn.transform, 0.03f, 0.715f, 0.485f, 0.830f);
             _humanChoiceBg = _humanChoiceBtn.GetComponent<Image>();
 
-            _botChoiceBtn = Btn(cr, "AI BOT  (SYNTHETIC AGENT)", 20f, () => SelectBinaryChoice(false), ChipBg, TextCol);
+            _botChoiceBtn = Btn(cr, "BOT", 28f, () => SelectBinaryChoice(false), ChipBg, TextCol);
             Anchor((RectTransform)_botChoiceBtn.transform, 0.515f, 0.715f, 0.97f, 0.830f);
             _botChoiceBg = _botChoiceBtn.GetComponent<Image>();
 
             // 2. Human-Likeness slider
-            var q2 = Label(cr, "2. HUMAN-LIKENESS SCORE", 15f, DimCol, true);
+            var q2 = Label(cr, "2.  HOW HUMAN DID IT LOOK", 15f, DimCol, true);
             Anchor(q2.rectTransform, 0.03f, 0.640f, 0.56f, 0.695f);
 
             _likenessValueText = Label(cr, "50% · BORDERLINE", 18f, Accent, true);
@@ -579,11 +576,11 @@ namespace LR2.UI
 
             _likenessSlider = CreateSlider(cr, 0.165f, 0.555f, 0.825f, 0.630f, v => RefreshLikenessText(v));
 
-            var lMax = Label(cr, "100% HUMAN", 14f, Cyan, true);
+            var lMax = Label(cr, "100% HUMAN", 14f, Accent, true);
             Anchor(lMax.rectTransform, 0.835f, 0.555f, 0.97f, 0.630f);
 
             // 3. Confidence (1-5)
-            var q3 = Label(cr, "3. CONFIDENCE LEVEL", 15f, DimCol, true);
+            var q3 = Label(cr, "3.  HOW SURE ARE YOU", 15f, DimCol, true);
             Anchor(q3.rectTransform, 0.03f, 0.440f, 0.36f, 0.525f);
 
             for (int i = 0; i < 5; i++)
@@ -598,7 +595,7 @@ namespace LR2.UI
             }
 
             // 4. Behavioral cues
-            var q4 = Label(cr, "4. KEY BEHAVIORAL CUES OBSERVED (OPTIONAL MULTI-SELECT)", 15f, DimCol, true);
+            var q4 = Label(cr, "4.  WHAT GAVE IT AWAY (OPTIONAL)", 15f, DimCol, true);
             Anchor(q4.rectTransform, 0.03f, 0.365f, 0.97f, 0.420f);
 
             for (int i = 0; i < CueLabels.Length; i++)
@@ -616,7 +613,7 @@ namespace LR2.UI
             }
 
             // 5. Optional notes
-            var q5 = Label(cr, "5. NOTES", 15f, DimCol, true);
+            var q5 = Label(cr, "5.  NOTES", 15f, DimCol, true);
             Anchor(q5.rectTransform, 0.03f, 0.130f, 0.18f, 0.205f);
             _notesInput = CreateNotesField(cr, 0.19f, 0.130f, 0.97f, 0.205f);
 
@@ -624,7 +621,7 @@ namespace LR2.UI
             _verdictWarningText = Label(cr, "", 15f, Red, true);
             Anchor(_verdictWarningText.rectTransform, 0.03f, 0.025f, 0.57f, 0.105f);
 
-            _submitVerdictBtn = Btn(cr, "SUBMIT VERDICT & CONTINUE", 20f, SubmitVerdict,
+            _submitVerdictBtn = Btn(cr, "NEXT", 20f, SubmitVerdict,
                 new Color(Accent.r, Accent.g, Accent.b, 0.94f), new Color(0.05f, 0.05f, 0.05f));
             Anchor((RectTransform)_submitVerdictBtn.transform, 0.585f, 0.025f, 0.97f, 0.110f);
         }
@@ -637,17 +634,17 @@ namespace LR2.UI
 
             var card = Img(dim.rectTransform, "ScorecardCard", PanelBg);
             Anchor(card.rectTransform, 0.10f, 0.06f, 0.90f, 0.94f);
-            AddAccentStripe(card.rectTransform, Green);
+            AddAccentStripe(card.rectTransform, Accent);
             var cr = card.rectTransform;
 
-            var title = Label(cr, "TURING TEST COMPLETE  ·  GROUND TRUTH REVEAL & SCORECARD", 26f, TextCol, true);
+            var title = Label(cr, "THE ANSWERS", 26f, TextCol, true);
             Anchor(title.rectTransform, 0.025f, 0.915f, 0.975f, 0.980f);
 
             // 4 KPI cards
-            _scoreKpiAcc = MakeKpiCard(cr, "OVERALL ACCURACY", Accent, 0.025f, 0.255f);
-            _scoreKpiHuman = MakeKpiCard(cr, "HUMAN RECALL", Cyan, 0.265f, 0.495f);
-            _scoreKpiBot = MakeKpiCard(cr, "BOT DETECTION", Purple, 0.505f, 0.735f);
-            _scoreKpiFool = MakeKpiCard(cr, "HUMAN-BOT FOOL RATE", Green, 0.745f, 0.975f);
+            _scoreKpiAcc = MakeKpiCard(cr, "RIGHT", Accent, 0.025f, 0.255f);
+            _scoreKpiHuman = MakeKpiCard(cr, "HUMANS FOUND", TextCol, 0.265f, 0.495f);
+            _scoreKpiBot = MakeKpiCard(cr, "BOTS FOUND", TextCol, 0.505f, 0.735f);
+            _scoreKpiFool = MakeKpiCard(cr, "FOOLED BY HUMAN BOTS", TextCol, 0.745f, 0.975f);
 
             var meansBg = Img(cr, "MeansStrip", SubCardBg);
             Anchor(meansBg.rectTransform, 0.025f, 0.700f, 0.975f, 0.762f);
@@ -729,7 +726,7 @@ namespace LR2.UI
         private void UpdateTopBar(TuringTrialSpec spec, MatchManager mm)
         {
             if (spec == null) return;
-            _topBarStripe.color = spec.isPractice ? Cyan : (TuringTestRunner.IsBlindActive ? Purple : Accent);
+            _topBarStripe.color = Accent;
             if (_lastTopTitle != spec.blindLabel)
             {
                 _lastTopTitle = spec.blindLabel;
@@ -748,7 +745,7 @@ namespace LR2.UI
             if (spec.isPractice || !TuringTestRunner.IsBlindActive)
                 subjStr = TuringTestRunner.FocalSubject != null ? $"SUBJECT: {TuringTestRunner.FocalSubject.DisplayName}" : TuringTestRunner.DescribeSource(spec);
             else
-                subjStr = "IDENTITY HIDDEN · OBSERVE AIM, FLICK & MOVEMENT";
+                subjStr = "HUMAN OR BOT";
 
             string metaText = $"{camStr}  ·  {subjStr}";
             if (cfg != null && cfg.showMoment && TuringTestRunner.SessionAllReplay && TuringTestRunner.IsReplayTrial(spec)
@@ -793,7 +790,7 @@ namespace LR2.UI
             _practicePopulated = true;
             bool isHumanSample = spec.source == TuringTrialSource.HumanLogPlayback;
             bool standIn = spec.source == TuringTrialSource.HumanBot;   // no log of a person was found
-            if (_practiceStripe != null) _practiceStripe.color = isHumanSample ? Cyan : standIn ? Accent : Red;
+            if (_practiceStripe != null) _practiceStripe.color = isHumanSample ? Accent : standIn ? Accent : Red;
             string done = $"PRACTICE {spec.trialIndex + 1} COMPLETE  ·  ";
 
             if (isHumanSample)
@@ -860,16 +857,12 @@ namespace LR2.UI
             if (_humanChoiceBg != null)
             {
                 bool on = _chosenHuman.HasValue && _chosenHuman.Value;
-                _humanChoiceBg.color = on ? new Color(Cyan.r, Cyan.g, Cyan.b, 0.30f) : ChipBg;
-                var txt = _humanChoiceBtn != null ? _humanChoiceBtn.GetComponentInChildren<TMP_Text>() : null;
-                if (txt != null) txt.color = on ? Cyan : TextCol;
+                LR2UIKit.Choice(_humanChoiceBg, _humanChoiceBtn != null ? _humanChoiceBtn.GetComponentInChildren<TMP_Text>() : null, on);
             }
             if (_botChoiceBg != null)
             {
                 bool on = _chosenHuman.HasValue && !_chosenHuman.Value;
-                _botChoiceBg.color = on ? new Color(Red.r, Red.g, Red.b, 0.30f) : ChipBg;
-                var txt = _botChoiceBtn != null ? _botChoiceBtn.GetComponentInChildren<TMP_Text>() : null;
-                if (txt != null) txt.color = on ? Red : TextCol;
+                LR2UIKit.Choice(_botChoiceBg, _botChoiceBtn != null ? _botChoiceBtn.GetComponentInChildren<TMP_Text>() : null, on);
             }
         }
 
@@ -878,9 +871,7 @@ namespace LR2.UI
             for (int i = 0; i < 5; i++)
             {
                 bool on = _confidence == (i + 1);
-                if (_confBgs[i] != null) _confBgs[i].color = on ? ChipActiveBg : ChipBg;
-                var t = _confBtns[i] != null ? _confBtns[i].GetComponentInChildren<TMP_Text>() : null;
-                if (t != null) t.color = on ? Accent : TextCol;
+                LR2UIKit.Choice(_confBgs[i], _confBtns[i] != null ? _confBtns[i].GetComponentInChildren<TMP_Text>() : null, on);
             }
         }
 
@@ -896,9 +887,7 @@ namespace LR2.UI
             foreach (var (btn, bg, cue) in _cueChips)
             {
                 bool on = _selectedCues.Contains(cue);
-                if (bg != null) bg.color = on ? new Color(Accent.r, Accent.g, Accent.b, 0.25f) : ChipBg;
-                var t = btn != null ? btn.GetComponentInChildren<TMP_Text>() : null;
-                if (t != null) t.color = on ? Accent : DimCol;
+                LR2UIKit.Choice(bg, btn != null ? btn.GetComponentInChildren<TMP_Text>() : null, on);
             }
         }
 
@@ -912,7 +901,7 @@ namespace LR2.UI
                 : pct < 75 ? "HUMAN-LIKE"
                 : "REAL HUMAN";
             _likenessValueText.text = $"{pct}% · {tag}";
-            _likenessValueText.color = pct >= 56 ? Cyan : (pct <= 44 ? Red : Accent);
+            _likenessValueText.color = Accent;
         }
 
         private void SubmitVerdict()
@@ -921,7 +910,7 @@ namespace LR2.UI
             if (!_chosenHuman.HasValue)
             {
                 if (_verdictWarningText != null)
-                    _verdictWarningText.text = "SELECT 'REAL HUMAN' OR 'AI BOT' ABOVE BEFORE SUBMITTING.";
+                    _verdictWarningText.text = "PICK HUMAN OR BOT FIRST";
                 return;
             }
 
@@ -971,7 +960,7 @@ namespace LR2.UI
             foreach (var r in TuringTestRunner.Ratings)
             {
                 if (r.isPractice) continue;
-                var row = Img(_scoreRowsContent, "RevealRow", new Color(0.10f, 0.12f, 0.16f, 0.85f));
+                var row = Img(_scoreRowsContent, "RevealRow", LR2UIKit.Row);
                 row.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
                 var rr = row.rectTransform;
 
@@ -993,13 +982,13 @@ namespace LR2.UI
                 }
                 else
                 {
-                    outcomeStr = r.trueSource != TuringTrialSource.HumanLogPlayback ? "BOT FOOLED YOU!" : "MISSED HUMAN";
+                    outcomeStr = r.trueSource != TuringTrialSource.HumanLogPlayback ? "BOT FOOLED YOU" : "MISSED HUMAN";
                     outcomeCol = r.trueSource == TuringTrialSource.HumanBot ? Accent : Red;
                 }
 
                 AddCellText(rr, r.blindLabel, 0.02f, 0.23f, TextCol);
-                AddCellText(rr, truthStr, 0.23f, 0.50f, r.trueSource == TuringTrialSource.HumanLogPlayback ? Cyan : TextCol);
-                AddCellText(rr, guessStr, 0.50f, 0.64f, r.guessedHuman ? Cyan : Purple);
+                AddCellText(rr, truthStr, 0.23f, 0.50f, r.trueSource == TuringTrialSource.HumanLogPlayback ? Accent : TextCol);
+                AddCellText(rr, guessStr, 0.50f, 0.64f, TextCol);
                 AddCellText(rr, $"{r.humanLikeness0to100:0}%", 0.64f, 0.76f, TextCol);
                 AddCellText(rr, $"{r.confidence1to5}/5", 0.76f, 0.84f, DimCol);
                 AddCellText(rr, outcomeStr, 0.84f, 0.98f, outcomeCol, true);
@@ -1081,7 +1070,7 @@ namespace LR2.UI
             Anchor(vpRt, 0.02f, 0.08f, 0.98f, 0.92f);
             vp.AddComponent<RectMask2D>();
 
-            var ph = Label(vpRt, "Optional notes (e.g. overshoot arcs, instant snaps, reaction latency)...", 15f, DimCol);
+            var ph = Label(vpRt, "Anything else you noticed (optional)", 15f, DimCol);
             Stretch(ph.rectTransform);
 
             var txt = Label(vpRt, "", 15f, TextCol);
@@ -1105,8 +1094,9 @@ namespace LR2.UI
             cb.highlightedColor = new Color(1.22f, 1.22f, 1.22f, 1f);
             cb.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
             cb.selectedColor = Color.white;
-            cb.fadeDuration = 0.08f;
+            cb.fadeDuration = 0.05f;
             b.colors = cb;
+            LR2UIKit.Dress(img);
             b.onClick.AddListener(() => onClick?.Invoke());
 
             var l = Label(img.rectTransform, text, size, textCol, true);

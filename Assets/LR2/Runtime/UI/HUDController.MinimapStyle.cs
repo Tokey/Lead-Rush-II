@@ -134,6 +134,16 @@ namespace LR2.UI
             return pinned ? p.normalized * max : p;
         }
 
+        private static readonly Color SupplyPlate = new Color(0.03f, 0.035f, 0.04f, 0.88f);
+        private static readonly Color AmmoColor = new Color(0.95f, 0.96f, 0.92f, 1f);
+        private static readonly Color CoolingText = new Color(0.8f, 0.82f, 0.84f, 1f);
+        private static readonly Color LabelStrip = new Color(0.03f, 0.035f, 0.04f, 0.72f);
+        private static readonly Color CoolingOnPlate = new Color(0.62f, 0.64f, 0.66f, 0.75f);
+
+        /// <summary>Ammo white, grenades orange, grey while it fills up again.</summary>
+        private static Color SupplyColor(LR2.Game.AmmoCrate crate) =>
+            !crate.IsReady ? CoolingOnPlate : crate.IsGrenadeStation ? GrenadeStationColor : AmmoColor;
+
         /// <summary>
         /// Pooled icons change role from frame to frame (mate, mark, crate): shape, size, turn and scale are all set on
         /// every use, so nothing from the last role is left on it.

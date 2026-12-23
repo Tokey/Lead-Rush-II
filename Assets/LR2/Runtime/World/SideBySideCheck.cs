@@ -861,7 +861,7 @@ namespace LR2.World
             var seen = new List<string>();
             foreach (var g in FindObjectsByType<UnityEngine.UI.Graphic>())
             {
-                if (!g.isActiveAndEnabled || g.canvas == null || g.canvas.renderMode == RenderMode.WorldSpace || g.color.a < 0.02f || g.canvasRenderer.GetInheritedAlpha() < 0.02f || g.canvasRenderer.cull) continue;
+                if (!g.isActiveAndEnabled || g.canvas == null || g.canvas.rootCanvas.name == SideBySideView.CanvasName || g.canvas.renderMode == RenderMode.WorldSpace || g.color.a < 0.02f || g.canvasRenderer.GetInheritedAlpha() < 0.02f || g.canvasRenderer.cull) continue;
                 string text = g is TMPro.TMP_Text t ? t.text : "";
                 if (g is TMPro.TMP_Text && string.IsNullOrWhiteSpace(text)) continue;
                 string what = g.canvas.rootCanvas.name + "/" + g.name + (text.Length > 0 ? "=" + text : "");
