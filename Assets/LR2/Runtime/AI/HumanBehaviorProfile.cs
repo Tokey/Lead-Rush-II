@@ -17,7 +17,7 @@ namespace LR2.AI
     /// session <c>4_Tokey_3hjH</c>, while <see cref="HumanBehaviorProfileLoader.ResearchBaseline"/> preserves the literature baseline.
     /// </summary>
     [Serializable]
-    public class HumanBehaviorProfile
+    public partial class HumanBehaviorProfile
     {
         public string sourceSession = "4_Tokey_3hjH_tokey_fit_v15";
         public string fittedAtUtc = "2026-12-07T18:35:00+00:00";
@@ -690,6 +690,7 @@ namespace LR2.AI
         };
 
         public static string DataFitPath => Path.Combine(LR2.Game.ExperimentPaths.ProfilesRoot, "human_behavior_fit.json");
+        public static string FragmentsPath => Path.Combine(LR2.Game.ExperimentPaths.ProfilesRoot, "look_fragments.bin");   // LookFragments.cs
         public static string EditorFitPath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "LR2_Experiments", "human_behavior_fit.json"));
         public static string PlayerFitPath => Path.Combine(Application.persistentDataPath, "LR2_Experiments", "human_behavior_fit.json");
 

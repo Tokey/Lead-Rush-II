@@ -82,13 +82,11 @@ foreach ($d in @($benchRoot, $telRoot, $hliDir)) { New-Item -ItemType Directory 
 Copy-Item -LiteralPath $benchProfile -Destination (Join-Path $hliDir "${Tag}_profile.json") -Force
 $codeDir = Join-Path $hliDir "${Tag}_code"
 New-Item -ItemType Directory -Force -Path $codeDir | Out-Null
-foreach ($f in @('Assets\LR2\Runtime\AI\BotController.cs', 'Assets\LR2\Runtime\AI\TacticalBotBrain.cs',
-                 'Assets\LR2\Runtime\AI\HumanBehaviorProfile.cs', 'Assets\LR2\Runtime\AI\BotPerception.cs',
-                 'Assets\LR2\Runtime\AI\AdaptiveDifficultyTracker.cs', 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.cs',
+foreach ($f in @('Assets\LR2\Runtime\AI\*.cs', 'Assets\LR2\Runtime\AI\LLM\*.cs', 'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.cs',
                  'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.Input.cs',
                  'Assets\LR2\Runtime\World\ExperimentTelemetryRecorder.Save.cs',
                  'Assets\LR2\Runtime\World\TelemetryStore.cs', 'Assets\LR2\Runtime\World\TelemetryMeta.cs')) {
-    Copy-Item -LiteralPath (Join-Path $root $f) -Destination $codeDir -Force
+    Copy-Item -Path (Join-Path $root $f) -Destination $codeDir -Force
 }
 $exeInfo = Get-Item -LiteralPath $Exe
 "exe=$Exe`nexeWritten=$($exeInfo.LastWriteTime.ToString('s'))`ndataWritten=$((Get-Item (Join-Path $buildDir 'Lead Rush II_Data')).LastWriteTime.ToString('s'))`ngitHead=$(git rev-parse --short HEAD)`nwindow=${Width}x$Height`nfpsCap=$FpsCap`ngunplayFlags=$gunplayFlags`nnote=$Note" |

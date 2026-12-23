@@ -4,7 +4,8 @@
   python Tools/llm_people_table.py            reads Data/LlmPeople/people.json, writes two files in Assets/LR2/Runtime/AI
 
 Only knobs that HumanBehaviorProfile has are written. The others (rules that did not pass their bench) are named in the head of the
-file; when such a rule comes into the game one day, run this again.
+file. The knobs of NOT_ACCEPTED are in the game's code but switched off, and count as not there; when such a rule passes its bench,
+move its field out of those files (or change NOT_ACCEPTED) and run this again.
 """
 import json
 import re
@@ -14,6 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 AI = ROOT / "Assets/LR2/Runtime/AI"
 TRAITS = ["skill", "hand", "view", "keys", "haste", "drive", "steady", "nades"]
 SCALES = {"add": "Add", "log": "Log", "logit": "Logit", "logitShiftOfList": "LogitList", "logShiftOfList": "LogList", "addShiftOfList": "AddList"}
+# parts of the profile whose rules are off in the shipped bot: the LLM bots must not get them
+NOT_ACCEPTED = ("HumanBehaviorProfile.Habits.cs", "HumanBehaviorProfile.Fragments.cs")
 # numbers of the list "fixed" that only make sense with a rule the game does not have
 NOT_WITHOUT_RULE = {"ContinuousTier": "held by BotController.ContinuousTier", "grenadeStopSec": "needs grenadeStopProb: people stand for half of their throws, the game could only do it for all"}
 
@@ -22,6 +25,8 @@ def fields():
     """Every number, switch and list of the profile."""
     out = {}
     for f in sorted(AI.glob("HumanBehaviorProfile*.cs")):
+        if f.name in NOT_ACCEPTED:
+            continue
         text = f.read_text(encoding="utf-8").split("public static class HumanBehaviorProfileLoader")[0]
         for m in re.finditer(r"^\s*public (float|bool|int)(\[\])? ([^;(){}]*(?:\{[^}]*\})?[^;(){}]*);", text, re.M):
             kind = m.group(1) + (m.group(2) or "")

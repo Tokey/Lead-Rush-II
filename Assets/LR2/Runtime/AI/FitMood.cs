@@ -82,6 +82,17 @@ namespace LR2.AI
             _own.adsRangeMeters = p.adsRangeMeters * Mathf.Sqrt(stop);
             _own.strafeSwitchHz = p.strafeSwitchHz * keys;
             _own.fightFwdKeepProb = Mathf.Clamp01(p.fightFwdKeepProb * keys);
+
+            // the habits of HumanBehaviorProfile.Habits.cs drift along with their group
+            _own.scanSprintMainSeqK = p.scanSprintMainSeqK * speed;
+            _own.scanSteerGlide = p.scanSteerGlide * speed;
+            if (p.scanMicroProb < 1f) _own.scanMicroProb = Mathf.Clamp01(p.scanMicroProb / look);
+            _own.adsRaiseErrMedianDeg = p.adsRaiseErrMedianDeg * Mathf.Sqrt(aim);
+            _own.keySideHoldSec = p.keySideHoldSec / Mathf.Sqrt(keys);
+            _own.fightForwardShare = Mathf.Min(0.9f, p.fightForwardShare * keys);
+            _own.fightForwardShareAimed = Mathf.Min(0.6f, p.fightForwardShareAimed * keys);
+            _own.fightSideGapSec = p.fightSideGapSec * stop;
+            _own.fightSideGapSightsSec = p.fightSideGapSightsSec * stop;
             return _own;
         }
     }

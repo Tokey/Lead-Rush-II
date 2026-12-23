@@ -114,6 +114,8 @@ InitTestScene*.unity*
 # Local-only folders / generated IDE files
 # _Local: older builds, the bench copy, backups and work copies (see Docs/TOOLING.md). Never run `git clean -x` here.
 /_Local/
+# recorded pieces of the bot (LookFragments): made of private recordings, never in the repo
+/Data/Profiles/*.bin
 /HDRP_Screenshots/
 /_LR2Staging/
 /_Backups/
