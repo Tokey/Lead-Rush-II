@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rounds  # noqa: E402
 
 OUT = rounds.DIR.parent / "overview.json"
-SHIPPED = "b0h"                                     # the arm that is in the game: Data/Profiles/human_behavior_fit.json
+SHIPPED = "g1"                                      # the arm in the research build of the owner since 12-23: Data/Profiles/human_behavior_fit_pieces.json + look_fragments.bin
+PUBLIC = "b0h"                                      # the arm in the public edition: Data/Profiles/human_behavior_fit.json
 DUMB = ["dumb3"]                                    # the bench of the DUMB settings that are in the game
 FORMS = {"c2k": 2}                                  # arms whose benches come from more than one form of the profile
 OMEGA = 0.15                                        # weight of the detector in the score
@@ -88,10 +89,12 @@ def main():
                 "v32": round(float(np.mean([g["v32"]["hli32"] for g in it])), 1), "v33": ship["hli"]}
     # the detector AUC that a score of 90 needs with the segments of the shipped bot
     need = 1 - (1 - cal["auc_ref"]) * (0.90 / (ship["seg"] / 100) ** (1 - OMEGA)) ** (1 / OMEGA)
+    ex = json.loads((rounds.DIR.parent / "held_exam.json").read_text(encoding="utf-8"))
     out = {
         "written": datetime.now().isoformat(timespec="minutes"), "calibration": cal["version"], "target": 90,
         "player": {"seg": round(seg, 1), "hli": round(100 * (seg / 100) ** (1 - OMEGA), 1), "auc": round(cal["auc_ref"], 2), "segments": int(len(cal["loo"]))},
         "shipped": {"arm": SHIPPED, "tags": arms[SHIPPED]["tags"], "scores": [have[f"{t}/HumanFitted"]["hli"] for t in arms[SHIPPED]["tags"]], **ship},
+        "public": {"arm": PUBLIC, **pool(arms[PUBLIC]["tags"], "HumanFitted")}, "exam": {k: {a: round(ex[k][f"{a}_mean"], 2) for a in ("b0h", "g1")} for k in ("held", "used")},
         "need_auc": round(need, 2), "gap": round(90 - ship["hli"], 1), "detector_costs": round(top - ship["hli"]), "versions": versions,
         "before": before, "rival": {"arm": rival["arm"], **pool(rival["tags"], "HumanFitted"), "p": round(p, 2)}, "others": len(arms) - 1 + sum(n - 1 for a, n in FORMS.items() if a in arms),
         "single_top": round(max(own(a)[0] for a in arms.values() if len(a["tags"]) == 1), 1),

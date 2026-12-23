@@ -2,6 +2,17 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round14 (2026-12-23 17:05)
+
+Does the second set say the same? Eight new benches each, in turns, on the new build with the merged code.
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| b0h | shipped profile, everything by rule | 8 | **84.23** | 1.23 | 84.09, 82.51, 85.57, 84.99, 83.19, 85.22, 85.41, 82.87 | 81.78 | 95.8 | 0.8 |  |
+| g1 | pieces of the player's own play, with his reload habit and repaired keys | 8 | **87.72** | 1.6 | 90.23, 85.74, 88.74, 86.8, 87.12, 89.57, 86.44, 87.13 | 83.98 | 96.3 | 0.746 | 0.0002 |
+
+Yes. On HLI v3.3 g1 reads 89.1 (86.9 to 92.4, detector AUC 0.722) and b0h 82.7 (80.4 to 84.7, AUC 0.825), p = 0.0001. Over both sets all 16 benches of g1 (mean 89.1) are above all 16 of b0h (82.3). The last exam used the held out matches of the player, which no piece and no reference had seen (held_exam.py, run once): detector AUC 0.64 for g1 and 0.86 for b0h, p = 0.0001; on the matches that were known 0.61 and 0.78. Passed. g1 is in the research build of the developer since 12-23; the public edition keeps b0h, because g1 needs a file made of the player's recordings.
+
 ## round13 (2026-12-23 16:18)
 
 Is g1 really better than the bot in the game, b0h? First set: eight benches each, in turns, on one build.

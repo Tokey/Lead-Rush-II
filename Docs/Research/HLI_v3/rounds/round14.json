@@ -1,0 +1,69 @@
+{
+ "name": "round14",
+ "time": "2026-12-23T17:05",
+ "asked": "Does the second set say the same? Eight new benches each, in turns, on the new build with the merged code.",
+ "decided": "Yes. On HLI v3.3 g1 reads 89.1 (86.9 to 92.4, detector AUC 0.722) and b0h 82.7 (80.4 to 84.7, AUC 0.825), p = 0.0001. Over both sets all 16 benches of g1 (mean 89.1) are above all 16 of b0h (82.3). The last exam used the held out matches of the player, which no piece and no reference had seen (held_exam.py, run once): detector AUC 0.64 for g1 and 0.86 for b0h, p = 0.0001; on the matches that were known 0.61 and 0.78. Passed. g1 is in the research build of the developer since 12-23; the public edition keeps b0h, because g1 needs a file made of the player's recordings.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "b0h",
+   "what": "shipped profile, everything by rule",
+   "benches": [
+    "v12b0h_1",
+    "v12b0h_2",
+    "v12b0h_3",
+    "v12b0h_4",
+    "v12b0h_5",
+    "v12b0h_6",
+    "v12b0h_7",
+    "v12b0h_8"
+   ],
+   "v32": [
+    84.09,
+    82.51,
+    85.57,
+    84.99,
+    83.19,
+    85.22,
+    85.41,
+    82.87
+   ],
+   "v32_mean": 84.23,
+   "v32_sd": 1.23,
+   "v31_mean": 81.78,
+   "segments": 95.8,
+   "auc": 0.8,
+   "p_against_first": null
+  },
+  {
+   "arm": "g1",
+   "what": "pieces of the player's own play, with his reload habit and repaired keys",
+   "benches": [
+    "v12g1_1",
+    "v12g1_2",
+    "v12g1_3",
+    "v12g1_4",
+    "v12g1_5",
+    "v12g1_6",
+    "v12g1_7",
+    "v12g1_8"
+   ],
+   "v32": [
+    90.23,
+    85.74,
+    88.74,
+    86.8,
+    87.12,
+    89.57,
+    86.44,
+    87.13
+   ],
+   "v32_mean": 87.72,
+   "v32_sd": 1.6,
+   "v31_mean": 83.98,
+   "segments": 96.3,
+   "auc": 0.746,
+   "p_against_first": 0.0002
+  }
+ ]
+}
