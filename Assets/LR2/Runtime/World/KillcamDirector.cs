@@ -210,6 +210,7 @@ namespace LR2.World
         private bool _killerPoseSaved, _killerAgentWasEnabled;
         private NavMeshAgent _killerAgent;
         private Canvas _canvas;
+        private LR2.UI.GameMenuController _menus;
         private TMP_Text _title, _info, _adaptiveLabel;
         private GameObject _adaptiveRoot;
         private RectTransform _adaptivePrevDot, _adaptiveNowDot;
@@ -768,6 +769,8 @@ namespace LR2.World
                 _kcFrames = 0; _kcSumMs = 0f; _kcWorstMs = 0f; _kcSlow = 0;
             }
             if (!_playing) return;
+            if (_menus == null) _menus = FindAnyObjectByType<LR2.UI.GameMenuController>();
+            if (_canvas != null) _canvas.enabled = _menus == null || !_menus.IsPaused;     // the bars lie over every menu
             KillcamFrameTime();
             if (_victim == null || _victim.ViewCamera == null || Time.time >= _endAt)
             {
