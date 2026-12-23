@@ -23,8 +23,8 @@ namespace LR2.World
     /// light, so a soldier in the shade was within one step of 255 of the wall behind him. A fixed strength cannot be right, because the
     /// exposure moves by four stops between two views. So the light is set from the exposure the camera has at that moment (one texel,
     /// read back from the graphics card): the brightest tenth of the soldier comes to <see cref="Close"/> of the exposed picture up to
-    /// 8 m and to <see cref="Distant"/> from 70 m on (sRGB 0.09 to 0.21, where lit ground in the same pictures has 0.21 to 0.27). It is
-    /// never more light than the sun gives in the open at that moment, and who stands in the sun gets a third of it.</para>
+    /// 8 m and to <see cref="Distant"/> from 70 m on (2.2 times the first values since 12-22 19:20, owner: "Can the visibility be more improved?"; his brightest tenth comes to sRGB 0.29). It is
+    /// never more light than 13 times what the sun of the storm gives at that moment, and who stands in the sun gets a sixth of it.</para>
     /// <para>Only before something dark: in front of a wall in the light of a lamp a soldier in the shade is a dark shape, the best outline
     /// there is, and light would take it away. So the picture around every soldier is looked at eight times a second (<see cref="Squares"/>),
     /// and his light goes out while more than half of it is brighter than <see cref="LightBehind"/>.</para>
@@ -40,10 +40,14 @@ namespace LR2.World
         public const uint Bit = 1u << 4;
 
         // the exposed picture is scene light times exposure: 1 would be white, the mean of a dark picture is 0.018
-        private const float Close = 0.026f, Distant = 0.075f, CloseTo = 8f, DistantFrom = 70f;
+        private const float Close = 0.057f, Distant = 0.165f, CloseTo = 8f, DistantFrom = 70f;
         private const float NightFrom = 0.25f, NightFull = 0.8f;
-        private const float InTheSun = 0.35f;           // share of the light for a soldier the sun reaches: he is lit already
+        private const float InTheSun = 0.16f;           // share of the light for a soldier the sun reaches: he is lit already, and stays as he was
         private const float Reach = 150f;               // metres
+        // the player aims, with any sight ("Or maybe soldiers more env less", "keep the soldier already lit. Raise it even higher on ads",
+        // 12-22 19:24 to 19:26): this much more light on them, on top of what they have from the hip
+        private static readonly float OnAds = Mathf.Clamp(LR2RunFlags.Number("-lr2SoldierRimAds", 2f), 1f, 4f);
+        private float _aim;
         // where the two lights stand: degrees round the soldier from straight behind him, and above the horizon; share of the two
         private const float Aside = 60f, Above = 40f, AboveLean = 5f, Share = 0.675f, ShareLean = 0.325f;
         private const float Wide = 2.8f, Deep = 3.4f;   // metres of parallel light around one soldier, standing or prone with the gun held out
@@ -58,7 +62,7 @@ namespace LR2.World
 
         private static bool? s_on;
         // 12-22, first pictures in the game: held to the light of the sun (1 x) he gained next to nothing (visible edge 0.48 to 0.52), the sun of the storm is that weak
-        private static readonly float OverSun = LR2RunFlags.Number("-lr2SoldierRimOverSun", 6f);
+        private static readonly float OverSun = LR2RunFlags.Number("-lr2SoldierRimOverSun", 13f);
         private static float? s_strength;
         /// <summary>False by launch flags or in a scripted run. Nothing is lit by day either way.</summary>
         public static bool Enabled => s_on ??= !LR2RunFlags.HasFlag("-lr2NoSoldierRim")
@@ -242,7 +246,13 @@ namespace LR2.World
 
             Vector3 eye = cam.transform.position, ahead = cam.transform.forward;
             ahead.y = 0f;
-            for (int i = 0; i < _all.Count; i++) Look(_all[i], now, dt, eye, ahead, toSun, i);
+            _aim = LR2SightMirror.Raised;       // also the killer's sight in the kill replay
+            for (int i = 0; i < _all.Count; i++)
+            {
+                Look(_all[i], now, dt, eye, ahead, toSun, i);
+                var c = _all[i].controller;
+                if (_all[i].own && !LR2SightMirror.Plain && c != null && c.ActiveFirearm != null && _all[i].who.IsAlive) _aim = Mathf.Max(_aim, Mathf.Clamp01(c.ActiveFirearm.AdsEased));
+            }
             if (!Hidden && weather.LightningFlash < 0.02f) Peek(cam, lens, now);
 
             _shownCount = _litCount = _againstCount = 0;
@@ -278,6 +288,7 @@ namespace LR2.World
                 var o = _all[i];
                 if (o != s && o.shown) together += o.life * o.open * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.8f, 1.6f, Vector3.Distance(o.at, s.at))));
             }
+            lux *= 1f + (OnAds - 1f) * _aim;
             lux *= _dark * Strength * s.life * s.open * Mathf.Lerp(1f, InTheSun, s.sun) * Mathf.InverseLerp(Reach, Reach * 0.85f, s.far) / together;
             return lux > 0.02f ? lux : 0f;
         }

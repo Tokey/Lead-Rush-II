@@ -32,6 +32,7 @@ namespace LR2.World
         private const float Step = 1f / 60f;
 
         private SoldierController _player;
+        private Action<Vector2, bool, bool, bool> _steer;
         private string _folder, _scene;
         private RenderTexture _rt;
         private Drawer _drawer;
@@ -286,6 +287,7 @@ namespace LR2.World
         internal IEnumerator Run(SoldierController player, Vector3 outside, float outsideYaw, string folder, string scene, Action<Vector2, bool, bool, bool> steer, Action<float> look)
         {
             _player = player;
+            _steer = steer;
             Yard(ref outside, ref outsideYaw);
             Open(folder, scene, player.ViewCamera);
             steer(default, false, false, false);
@@ -2144,6 +2146,11 @@ namespace LR2.World
                 yield break;
             }
             Debug.Log("[LR2] PAIR SHOTS dark, by day: " + LR2SoldierRim.Describe());
+            if (LR2SightMirror.Count > 0 || LR2RunFlags.HasFlag("-lr2ScopeView"))
+            {
+                At(outside, yaw);
+                yield return ThroughSight("day_sight");
+            }
             if (!LR2RunFlags.HasFlag("-lr2DarkAt")) WeatherSystem.s_darkAt = 0.5f;
             weather.ForceWeatherNow(_scene == "LR2_Saltworks" ? WeatherKind.Drizzle : WeatherKind.Thunderstorm);
             yield return Frames(540);
@@ -2275,6 +2282,14 @@ namespace LR2.World
                         yield return Shot(name + "_without", 0f);
                         LR2SoldierRim.Hidden = false;
                         Time.timeScale = scale;
+                        if (k == 1 && LR2RunFlags.HasFlag("-lr2ScopeView"))
+                        {
+                            At(at.eye + Vector3.up * 0.03f, toYaw, down);
+                            var keep = him;
+                            yield return ThroughSight($"dark_sight_{turn + 1}_{(uniform == 0 ? "allied" : "enemy")}");
+                            him = keep;
+                            At(at.eye + Vector3.up * 0.03f, toYaw + 6.5f, down + 4.5f);
+                        }
                         if (him == null) { Debug.Log($"[LR2] PAIR SHOTS {name}: not measured, {check}"); continue; }
                         Color32[] lit = Picture(name + "_with"), plain = Picture(name + "_without");
                         var b = LR2ContrastProbe.Measure(lit, him, _rt.width, _rt.height);
@@ -2296,6 +2311,29 @@ namespace LR2.World
             Alone(null);
             At(outside, yaw);
             yield return Frames(4);
+        }
+
+        /// <summary>
+        /// The view through the raised see-through sight, without and with what the glass does in the dark (user 12-22 19:22: "just make the
+        /// scene a bit brighter through the lens", "Or maybe soldiers more env less"). By day both pictures must be the same.
+        /// </summary>
+        private IEnumerator ThroughSight(string name)
+        {
+            _steer(default, false, true, false);
+            yield return Frames(150);
+            float scale = Time.timeScale;
+            Time.timeScale = 0f;
+            yield return Frames(40);
+            yield return Shot(name + "_with", 0f);
+            float raised = LR2SightMirror.Raised;
+            LR2SightMirror.Plain = true;
+            yield return Frames(40);
+            yield return Shot(name + "_without", 0f);
+            LR2SightMirror.Plain = false;
+            Time.timeScale = scale;
+            _steer(default, false, false, false);
+            yield return Frames(60);
+            Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS {name}: sight raised {raised:0.00}, night {WeatherSystem.Night:0.00}, eye to glass {LR2SightMirror.Nearest:0.00} m"));
         }
 
         private IEnumerator FallFilm(Vector3 outside, float yaw)

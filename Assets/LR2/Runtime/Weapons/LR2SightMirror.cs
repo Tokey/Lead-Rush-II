@@ -32,6 +32,13 @@ namespace LR2.Weapons
     /// no glare", "clear yellow/warm filter, glare only when not ads."): a clear warm filter (99, 97.5, 92 percent of red, green
     /// and blue) at the hip and aimed; the blue is in the glare only, which is stronger at the hip and gone 40 percent of the way
     /// into the sight.</para>
+    /// <para>12-22 19:22 (user: "Is there any way to improve light while looked through the ads and holo? Like night driving glass. We
+    /// already have yellow tone, just make the scene a bit brighter through the lens"; before: "make sure the bright version doesn't get
+    /// ruined"): in the dark the raised glass lets through <see cref="NightGain"/> times the light, in the same warm tone. The filter
+    /// multiplies the picture before the tone curve, so more than 1 is possible. It comes with the night (<see cref="LR2.World.WeatherSystem.Night"/>
+    /// 0.25 to 0.8, as the light on the soldiers) and with the sight; by day and at the hip it is exactly 1. "Or maybe soldiers
+    /// more env less" (19:24): so the glass itself gives only a little, and the light on the soldiers rises while it is raised
+    /// (<see cref="Raised"/>, read by <see cref="LR2.World.LR2SoldierRim"/>).</para>
     /// Off: <c>-lr2NoSightMirror</c>. Automated runs have it only with <c>-lr2ScopeView</c>, like the scope glass.
     /// </summary>
     [DisallowMultipleComponent]
@@ -45,6 +52,14 @@ namespace LR2.Weapons
         // the pane (LR2/SightGlass): filter and sheen; alpha = how much of each
         private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
         private const float TintAimed = 1f, SheenAimed = 0f;
+        /// <summary>How much brighter the scene is through the raised glass in full darkness (<c>-lr2SightNight</c>, 1 = off).</summary>
+        private static readonly float NightGain = Mathf.Clamp(LR2RunFlags.Number("-lr2SightNight", 1.35f), 1f, 4f);
+        /// <summary>How far the player looks through a see-through sight now: 0 at the hip or with another sight, 1 with the glass before the eye.</summary>
+        public static float Raised => !Plain && Time.frameCount - s_raisedFrame <= 1 ? s_raised : 0f;
+        /// <summary>The glass as it was before 12-22 (test pictures without and with).</summary>
+        public static bool Plain;
+        private static float s_raised;
+        private static int s_raisedFrame = -10;
         private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen");
 
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView"));
@@ -58,13 +73,13 @@ namespace LR2.Weapons
         private Renderer _renderer, _pane;
         private LR2Firearm _gun;
         private MaterialPropertyBlock _block, _paneBlock;
-        private float _shown = -1f;
+        private float _shown = -1f, _shownDark = -1f;
         // B321: a copy of the gun in the killcam has no gun script; the replay gives the aim
         private bool _replay;
         private float _replayAim;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; s_eye = null; s_nearFrame = -1; Count = 0; Nearest = -1f; }
+        private static void ResetStatics() { s_enabled = null; s_eye = null; s_nearFrame = -1; Count = 0; Nearest = -1f; Plain = false; s_raised = 0f; s_raisedFrame = -10; }
 
         /// <summary>Gives every sight pane under <paramref name="gun"/> its mirror, once. Returns how many were added.</summary>
         public static int Attach(Transform gun)
@@ -143,13 +158,19 @@ namespace LR2.Weapons
             }
             float aimed = _replay ? Mathf.Clamp01(_replayAim) : _gun != null ? Mathf.Clamp01(_gun.AdsEased)
                 : s_eye != null ? Mathf.InverseLerp(HipFrom, AimedAt, Vector3.Distance(s_eye.transform.position, transform.position)) : 0f;
-            if (Mathf.Abs(aimed - _shown) < 0.01f) return;
+            if (s_eye != null && aimed > 0.01f && (s_eye.transform.position - transform.position).sqrMagnitude < 0.36f * 0.36f) { s_raised = aimed; s_raisedFrame = Time.frameCount; }
+            if (Mathf.Abs(aimed - _shown) < 0.01f && Mathf.Abs(Dark - _shownDark) < 0.01f) return;
             Show(aimed);
         }
+
+        /// <summary>0 by day, 1 in full darkness.</summary>
+        private static float Dark => Plain || LR2.World.WeatherSystem.Instance == null ? 0f
+            : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.8f, LR2.World.WeatherSystem.Night));
 
         private void Show(float aimed)
         {
             _shown = aimed;
+            _shownDark = Dark;
             _block ??= new MaterialPropertyBlock();
             float m = Mathf.Clamp01(aimed / MirrorOffAt);
             _renderer.enabled = m < 0.999f;
@@ -158,6 +179,8 @@ namespace LR2.Weapons
             if (_pane == null) return;
             _paneBlock ??= new MaterialPropertyBlock();
             var t = PaneTint; t.a = Mathf.Lerp(1f, TintAimed, aimed);
+            float gain = Mathf.Lerp(1f, NightGain, aimed * _shownDark);
+            if (gain > 1.001f) { float a = t.a; t = (t.linear * gain).gamma; t.a = a; }
             var sh = PaneSheen; sh.a = Mathf.Lerp(1f, SheenAimed, aimed);
             _paneBlock.SetColor(TintId, t);
             _paneBlock.SetColor(SheenId, sh);
