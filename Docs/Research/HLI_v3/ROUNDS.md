@@ -2,6 +2,30 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round11 (2026-12-23 08:45)
+
+Does looking at the places where enemies usually appear help the version with the player's reload habit?
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| f10 | pieces of the player's own play, with his reload habit | 4 | **88.69** | 1.0 | 89.83, 88.41, 89.04, 87.47 | 85.46 | 96.6 | 0.731 |  |
+| f13 | f10 that also looks at the places where enemies appear | 4 | **85.77** | 1.01 | 86.71, 84.6, 85.24, 86.51 | 83.09 | 96.9 | 0.789 | 0.0286 |
+
+No. On the stricter score v3.3 the new look rule reaches 87.7 against 88.5 for f10 in the same hour, and on v3.2 it is lower in every bench. f10 stays the best version: 88.4 on v3.3 over seven benches, against 82.4 for the bot in the game. The next step is to find what the detector still sees in f10.
+
+## round10 (2026-12-23 06:38)
+
+Does a bot that replays short pieces of the player's own mouse and key recordings, chosen to fit its situation, beat the profile that makes them by rule?
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| b0h | shipped profile, everything by rule | 6 | **84.55** | 1.64 | 87.51, 82.75, 84.63, 84.8, 84.16, 83.47 | 82.25 | 96.1 | 0.797 |  |
+| f8 | look and keys from the player's recordings, first working form (f7 and f8) | 4 | **84.53** | 2.44 | 87.3, 81.46, 84.12, 85.26 | 83.32 | 96.1 | 0.797 | 1.0 |
+| f9 | f8 with three engine faults repaired and a price on calm seconds and wild flicks | 3 | **86.88** | 1.5 | 88.6, 86.21, 85.83 | 83.26 | 96.5 | 0.764 | 0.0952 |
+| f10 | f9 with the player's habit of reloading half full magazines | 3 | **87.91** | 1.96 | 89.2, 88.88, 85.66 | 85.58 | 96.4 | 0.743 | 0.0476 |
+
+Yes. On HLI v3.3, the ruler that decides, f9 scores 87.9 (88.3, 87.8, 87.7) and f10 88.3 (90.6, 88.0, 86.3) beside 82.9 for the shipped profile in the same hour (83.9, 82.7, 82.0). One bench of f10 is the first ever above 90, but the lead of f10 over f9 is well inside the noise. Neither goes into the game yet: that takes more benches and the exam on the matches of the player that were held out. The largest difference left is where the bots look when an enemy comes into view: 37 to 40 degrees away, the player 14 to 22 (measured on the form before f9). The next round works on that. A fault found on the way: one match of the first f10 bench had been saved in another folder because two games wrote the same file at the same moment; the bench was scored again with all four maps (90.6; 92.7 with three maps was not valid).
+
 ## round9 (2026-12-22 21:22)
 
 Do new rules for the view, the keys and the gun, measured from the player's own matches, beat the profile without them?

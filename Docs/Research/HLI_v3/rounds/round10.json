@@ -1,0 +1,97 @@
+{
+ "name": "round10",
+ "time": "2026-12-23T06:38",
+ "asked": "Does a bot that replays short pieces of the player's own mouse and key recordings, chosen to fit its situation, beat the profile that makes them by rule?",
+ "decided": "Yes. On HLI v3.3, the ruler that decides, f9 scores 87.9 (88.3, 87.8, 87.7) and f10 88.3 (90.6, 88.0, 86.3) beside 82.9 for the shipped profile in the same hour (83.9, 82.7, 82.0). One bench of f10 is the first ever above 90, but the lead of f10 over f9 is well inside the noise. Neither goes into the game yet: that takes more benches and the exam on the matches of the player that were held out. The largest difference left is where the bots look when an enemy comes into view: 37 to 40 degrees away, the player 14 to 22 (measured on the form before f9). The next round works on that. A fault found on the way: one match of the first f10 bench had been saved in another folder because two games wrote the same file at the same moment; the bench was scored again with all four maps (90.6; 92.7 with three maps was not valid).",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "b0h",
+   "what": "shipped profile, everything by rule",
+   "benches": [
+    "v8b0h_1",
+    "v8b0h_2",
+    "v8b0h_3",
+    "v8b0h_4",
+    "v8b0h_5",
+    "v8b0h_6"
+   ],
+   "v32": [
+    87.51,
+    82.75,
+    84.63,
+    84.8,
+    84.16,
+    83.47
+   ],
+   "v32_mean": 84.55,
+   "v32_sd": 1.64,
+   "v31_mean": 82.25,
+   "segments": 96.1,
+   "auc": 0.797,
+   "p_against_first": null
+  },
+  {
+   "arm": "f8",
+   "what": "look and keys from the player's recordings, first working form (f7 and f8)",
+   "benches": [
+    "v8f7_1",
+    "v8f8_1",
+    "v8f8_2",
+    "v8f8_3"
+   ],
+   "v32": [
+    87.3,
+    81.46,
+    84.12,
+    85.26
+   ],
+   "v32_mean": 84.53,
+   "v32_sd": 2.44,
+   "v31_mean": 83.32,
+   "segments": 96.1,
+   "auc": 0.797,
+   "p_against_first": 1.0
+  },
+  {
+   "arm": "f9",
+   "what": "f8 with three engine faults repaired and a price on calm seconds and wild flicks",
+   "benches": [
+    "v8f9_1",
+    "v8f9_2",
+    "v8f9_3"
+   ],
+   "v32": [
+    88.6,
+    86.21,
+    85.83
+   ],
+   "v32_mean": 86.88,
+   "v32_sd": 1.5,
+   "v31_mean": 83.26,
+   "segments": 96.5,
+   "auc": 0.764,
+   "p_against_first": 0.0952
+  },
+  {
+   "arm": "f10",
+   "what": "f9 with the player's habit of reloading half full magazines",
+   "benches": [
+    "v8f10_1",
+    "v8f10_2",
+    "v8f10_3"
+   ],
+   "v32": [
+    89.2,
+    88.88,
+    85.66
+   ],
+   "v32_mean": 87.91,
+   "v32_sd": 1.96,
+   "v31_mean": 85.58,
+   "segments": 96.4,
+   "auc": 0.743,
+   "p_against_first": 0.0476
+  }
+ ]
+}

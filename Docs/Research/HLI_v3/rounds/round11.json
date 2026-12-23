@@ -1,0 +1,53 @@
+{
+ "name": "round11",
+ "time": "2026-12-23T08:45",
+ "asked": "Does looking at the places where enemies usually appear help the version with the player's reload habit?",
+ "decided": "No. On the stricter score v3.3 the new look rule reaches 87.7 against 88.5 for f10 in the same hour, and on v3.2 it is lower in every bench. f10 stays the best version: 88.4 on v3.3 over seven benches, against 82.4 for the bot in the game. The next step is to find what the detector still sees in f10.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "f10",
+   "what": "pieces of the player's own play, with his reload habit",
+   "benches": [
+    "v9f10_1",
+    "v9f10_2",
+    "v9f10_3",
+    "v9f10_4"
+   ],
+   "v32": [
+    89.83,
+    88.41,
+    89.04,
+    87.47
+   ],
+   "v32_mean": 88.69,
+   "v32_sd": 1.0,
+   "v31_mean": 85.46,
+   "segments": 96.6,
+   "auc": 0.731,
+   "p_against_first": null
+  },
+  {
+   "arm": "f13",
+   "what": "f10 that also looks at the places where enemies appear",
+   "benches": [
+    "v9f13_1",
+    "v9f13_2",
+    "v9f13_3",
+    "v9f13_4"
+   ],
+   "v32": [
+    86.71,
+    84.6,
+    85.24,
+    86.51
+   ],
+   "v32_mean": 85.77,
+   "v32_sd": 1.01,
+   "v31_mean": 83.09,
+   "segments": 96.9,
+   "auc": 0.789,
+   "p_against_first": 0.0286
+  }
+ ]
+}

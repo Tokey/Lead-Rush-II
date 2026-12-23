@@ -1,5 +1,5 @@
 {
- "written": "2026-12-23T00:17",
+ "written": "2026-12-23T10:10",
  "calibration": "v3.3",
  "target": 90,
  "player": {
@@ -20,7 +20,13 @@
    "v5b0h_7",
    "v5b0h_8",
    "v5b0h_9",
-   "v7b0h_1"
+   "v7b0h_1",
+   "v8b0h_1",
+   "v8b0h_2",
+   "v8b0h_3",
+   "v8b0h_4",
+   "v8b0h_5",
+   "v8b0h_6"
   ],
   "scores": [
    84.55,
@@ -32,24 +38,30 @@
    80.43,
    80.83,
    80.35,
-   81.59
+   81.59,
+   84.95,
+   82.61,
+   81.86,
+   83.88,
+   82.7,
+   82.04
   ],
-  "n": 10,
-  "hli": 82.1,
+  "n": 16,
+  "hli": 82.4,
   "sd": 1.5,
   "lo": 80.3,
-  "hi": 84.5,
-  "seg": 96.7,
-  "auc": 0.837
+  "hi": 85.0,
+  "seg": 96.6,
+  "auc": 0.832
  },
  "need_auc": 0.7,
- "gap": 7.9,
+ "gap": 7.6,
  "detector_costs": 15,
  "versions": {
-  "v3": 75.6,
-  "v31": 81.3,
-  "v32": 83.8,
-  "v33": 82.1
+  "v3": 74.4,
+  "v31": 81.7,
+  "v32": 84.1,
+  "v33": 82.4
  },
  "before": {
   "n": 3,
@@ -61,25 +73,25 @@
   "auc": 0.896
  },
  "rival": {
-  "arm": "m1",
-  "n": 6,
-  "hli": 83.0,
-  "sd": 1.6,
-  "lo": 80.5,
-  "hi": 85.2,
-  "seg": 96.3,
-  "auc": 0.821,
-  "p": 0.31
+  "arm": "f10",
+  "n": 7,
+  "hli": 88.4,
+  "sd": 1.3,
+  "lo": 86.3,
+  "hi": 90.6,
+  "seg": 97.0,
+  "auc": 0.738,
+  "p": 0.0
  },
- "others": 19,
+ "others": 23,
  "single_top": 83.8,
  "research": {
-  "n": 10,
+  "n": 16,
   "hli": 39.5,
-  "sd": 4.7,
+  "sd": 4.2,
   "lo": 31.1,
   "hi": 45.7,
-  "seg": 86.1,
+  "seg": 85.9,
   "auc": 0.997
  },
  "dumb": {
@@ -91,10 +103,10 @@
   "seg": 65.8,
   "auc": 1.0
  },
- "rounds": 5,
- "round": "round9",
- "round_time": "2026-12-22T21:22",
- "benches_of_rounds": 41,
+ "rounds": 7,
+ "round": "round11",
+ "round_time": "2026-12-23T08:45",
+ "benches_of_rounds": 65,
  "arms": [
   {
    "arm": "b0",
@@ -111,14 +123,14 @@
   {
    "arm": "b0h",
    "what": "shipped profile, heard is not seen",
-   "round": "round9",
-   "n": 10,
-   "hli": 82.1,
+   "round": "round10",
+   "n": 16,
+   "hli": 82.4,
    "sd": 1.5,
    "lo": 80.3,
-   "hi": 84.5,
-   "seg": 96.7,
-   "auc": 0.837
+   "hi": 85.0,
+   "seg": 96.6,
+   "auc": 0.832
   },
   {
    "arm": "al",
@@ -323,6 +335,54 @@
    "hi": 73.0,
    "seg": 94.8,
    "auc": 0.923
+  },
+  {
+   "arm": "f8",
+   "what": "look and keys from the player's recordings, first working form (f7 and f8)",
+   "round": "round10",
+   "n": 4,
+   "hli": 84.7,
+   "sd": 1.1,
+   "lo": 83.1,
+   "hi": 85.4,
+   "seg": 96.7,
+   "auc": 0.8
+  },
+  {
+   "arm": "f9",
+   "what": "f8 with three engine faults repaired and a price on calm seconds and wild flicks",
+   "round": "round10",
+   "n": 3,
+   "hli": 87.9,
+   "sd": 0.3,
+   "lo": 87.7,
+   "hi": 88.3,
+   "seg": 97.0,
+   "auc": 0.747
+  },
+  {
+   "arm": "f10",
+   "what": "f9 with the player's habit of reloading half full magazines",
+   "round": "round11",
+   "n": 7,
+   "hli": 88.4,
+   "sd": 1.3,
+   "lo": 86.3,
+   "hi": 90.6,
+   "seg": 97.0,
+   "auc": 0.738
+  },
+  {
+   "arm": "f13",
+   "what": "f10 that also looks at the places where enemies appear",
+   "round": "round11",
+   "n": 4,
+   "hli": 87.6,
+   "sd": 1.3,
+   "lo": 85.9,
+   "hi": 89.0,
+   "seg": 97.5,
+   "auc": 0.759
   }
  ],
  "ratings": {
@@ -591,6 +651,156 @@
    "hli": 0.0,
    "seg": 65.8,
    "auc": 1.0
+  },
+  "v8b0h_1/HumanFitted": {
+   "hli": 84.95,
+   "seg": 96.8,
+   "auc": 0.797
+  },
+  "v8b0h_2/HumanFitted": {
+   "hli": 82.61,
+   "seg": 96.2,
+   "auc": 0.826
+  },
+  "v8b0h_3/HumanFitted": {
+   "hli": 81.86,
+   "seg": 96.5,
+   "auc": 0.839
+  },
+  "v8b0h_4/HumanFitted": {
+   "hli": 83.88,
+   "seg": 96.8,
+   "auc": 0.813
+  },
+  "v8b0h_5/HumanFitted": {
+   "hli": 82.7,
+   "seg": 96.8,
+   "auc": 0.831
+  },
+  "v8b0h_6/HumanFitted": {
+   "hli": 82.04,
+   "seg": 96.3,
+   "auc": 0.835
+  },
+  "v8f7_1/HumanFitted": {
+   "hli": 85.26,
+   "seg": 97.0,
+   "auc": 0.795
+  },
+  "v8f8_1/HumanFitted": {
+   "hli": 83.07,
+   "seg": 96.3,
+   "auc": 0.82
+  },
+  "v8f8_2/HumanFitted": {
+   "hli": 85.39,
+   "seg": 96.6,
+   "auc": 0.788
+  },
+  "v8f8_3/HumanFitted": {
+   "hli": 84.93,
+   "seg": 96.9,
+   "auc": 0.799
+  },
+  "v8f9_1/HumanFitted": {
+   "hli": 88.29,
+   "seg": 96.8,
+   "auc": 0.738
+  },
+  "v8f9_2/HumanFitted": {
+   "hli": 87.79,
+   "seg": 97.7,
+   "auc": 0.76
+  },
+  "v8f9_3/HumanFitted": {
+   "hli": 87.73,
+   "seg": 96.5,
+   "auc": 0.744
+  },
+  "v8f10_1/HumanFitted": {
+   "hli": 90.61,
+   "seg": 96.5,
+   "auc": 0.684
+  },
+  "v8f10_2/HumanFitted": {
+   "hli": 88.03,
+   "seg": 97.2,
+   "auc": 0.748
+  },
+  "v8f10_3/HumanFitted": {
+   "hli": 86.29,
+   "seg": 97.2,
+   "auc": 0.78
+  },
+  "v8b0h_1/HumanLike": {
+   "hli": 40.5,
+   "seg": 84.0,
+   "auc": 0.997
+  },
+  "v8b0h_2/HumanLike": {
+   "hli": 41.05,
+   "seg": 86.3,
+   "auc": 0.997
+  },
+  "v8b0h_3/HumanLike": {
+   "hli": 45.19,
+   "seg": 85.8,
+   "auc": 0.994
+  },
+  "v8b0h_4/HumanLike": {
+   "hli": 35.9,
+   "seg": 85.5,
+   "auc": 0.999
+  },
+  "v8b0h_5/HumanLike": {
+   "hli": 38.22,
+   "seg": 85.9,
+   "auc": 0.998
+  },
+  "v8b0h_6/HumanLike": {
+   "hli": 35.33,
+   "seg": 85.2,
+   "auc": 0.999
+  },
+  "v9f10_1/HumanFitted": {
+   "hli": 87.95,
+   "seg": 96.9,
+   "auc": 0.746
+  },
+  "v9f10_2/HumanFitted": {
+   "hli": 88.08,
+   "seg": 97.4,
+   "auc": 0.751
+  },
+  "v9f10_3/HumanFitted": {
+   "hli": 89.22,
+   "seg": 97.1,
+   "auc": 0.724
+  },
+  "v9f10_4/HumanFitted": {
+   "hli": 88.82,
+   "seg": 97.0,
+   "auc": 0.73
+  },
+  "v9f13_1/HumanFitted": {
+   "hli": 88.01,
+   "seg": 97.4,
+   "auc": 0.752
+  },
+  "v9f13_2/HumanFitted": {
+   "hli": 85.93,
+   "seg": 97.3,
+   "auc": 0.787
+  },
+  "v9f13_3/HumanFitted": {
+   "hli": 87.69,
+   "seg": 97.7,
+   "auc": 0.763
+  },
+  "v9f13_4/HumanFitted": {
+   "hli": 88.96,
+   "seg": 97.5,
+   "auc": 0.735
   }
  }
 }
