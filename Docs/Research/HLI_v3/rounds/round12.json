@@ -1,0 +1,75 @@
+{
+ "name": "round12",
+ "time": "2026-12-23T15:38",
+ "asked": "Do repairs of the recorded keys (at walls, at respawn, between two recorded pieces) help the version with the player's own play?",
+ "decided": "Probably, but it is not shown yet. On HLI v3.3, the ruler that decides, g1 reads 89.9 (92.1, 92.0, 87.7, 88.0), g2 89.4 and f10 87.6 in the same hours; with four benches each this can be chance (p 0.20 and 0.17). The held trigger of g2 brings nothing on top, so g1 goes on alone. It now plays eight benches in turns with the bot in the game, b0h. If it is really better, a second set of eight on the new build must say the same before it comes into the game.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "f10",
+   "what": "pieces of the player's own play, with his reload habit",
+   "benches": [
+    "v10f10_1",
+    "v10f10_2",
+    "v10f10_3",
+    "v10f10_4"
+   ],
+   "v32": [
+    86.88,
+    86.27,
+    87.64,
+    91.38
+   ],
+   "v32_mean": 88.04,
+   "v32_sd": 2.29,
+   "v31_mean": 83.81,
+   "segments": 97.0,
+   "auc": 0.748,
+   "p_against_first": null
+  },
+  {
+   "arm": "g1",
+   "what": "f10 with repaired keys: at walls, at respawn, between two pieces",
+   "benches": [
+    "v10g1_2",
+    "v10g1_3",
+    "v10g1_4",
+    "v10g1_5"
+   ],
+   "v32": [
+    90.66,
+    89.17,
+    87.8,
+    87.05
+   ],
+   "v32_mean": 88.67,
+   "v32_sd": 1.59,
+   "v31_mean": 84.41,
+   "segments": 96.3,
+   "auc": 0.726,
+   "p_against_first": 0.4857
+  },
+  {
+   "arm": "g2",
+   "what": "g1 that keeps the trigger down for a moment when the enemy goes out of sight",
+   "benches": [
+    "v10g2_2",
+    "v10g2_3",
+    "v10g2_4",
+    "v10g2_5"
+   ],
+   "v32": [
+    90.09,
+    89.56,
+    88.31,
+    88.39
+   ],
+   "v32_mean": 89.09,
+   "v32_sd": 0.88,
+   "v31_mean": 83.94,
+   "segments": 96.7,
+   "auc": 0.726,
+   "p_against_first": 0.3429
+  }
+ ]
+}

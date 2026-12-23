@@ -2,6 +2,18 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round12 (2026-12-23 15:38)
+
+Do repairs of the recorded keys (at walls, at respawn, between two recorded pieces) help the version with the player's own play?
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| f10 | pieces of the player's own play, with his reload habit | 4 | **88.04** | 2.29 | 86.88, 86.27, 87.64, 91.38 | 83.81 | 97.0 | 0.748 |  |
+| g1 | f10 with repaired keys: at walls, at respawn, between two pieces | 4 | **88.67** | 1.59 | 90.66, 89.17, 87.8, 87.05 | 84.41 | 96.3 | 0.726 | 0.4857 |
+| g2 | g1 that keeps the trigger down for a moment when the enemy goes out of sight | 4 | **89.09** | 0.88 | 90.09, 89.56, 88.31, 88.39 | 83.94 | 96.7 | 0.726 | 0.3429 |
+
+Probably, but it is not shown yet. On HLI v3.3, the ruler that decides, g1 reads 89.9 (92.1, 92.0, 87.7, 88.0), g2 89.4 and f10 87.6 in the same hours; with four benches each this can be chance (p 0.20 and 0.17). The held trigger of g2 brings nothing on top, so g1 goes on alone. It now plays eight benches in turns with the bot in the game, b0h. If it is really better, a second set of eight on the new build must say the same before it comes into the game.
+
 ## round11 (2026-12-23 08:45)
 
 Does looking at the places where enemies usually appear help the version with the player's reload habit?
