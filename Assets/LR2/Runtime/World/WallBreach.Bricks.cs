@@ -103,14 +103,30 @@ namespace LR2.World
             _groundAsked = true;
         }
 
-        /// <summary>The answers as heights over the wall's foot; places behind something count as blocked.</summary>
-        private float[] Ground()
+        /// <summary>Takes the answers; they are worked out on the worker.</summary>
+        private GroundHits Ground()
         {
             if (!_groundAsked) return null;
+            long from = LR2HitchLog.Begin;
             _groundJob.Complete();
             _groundAsked = false;
+            var g = new GroundHits { _groundHit = _groundHit.ToArray(), _gnx = _gnx, _gnw = _gnw, _len = _len, _thick = _thick, foot = PlaneToWorld(0f, 0f, 0f).y };
+            _groundAsk.Dispose();
+            _groundHit.Dispose();
+            LR2HitchLog.Took("bricks ground", from);
+            return g;
+        }
+
+        private sealed class GroundHits
+        {
+        public RaycastHit[] _groundHit;
+        public int _gnx, _gnw;
+        public float _len, _thick, foot;
+
+        /// <summary>The answers as heights over the wall's foot; places behind something count as blocked.</summary>
+        public void Into(LR2BrickWork work)
+        {
             var y = new float[_gnx * _gnw];
-            float foot = PlaneToWorld(0f, 0f, 0f).y;
             int down = y.Length;
             for (int n = 0; n < down; n++) y[n] = _groundHit[n].normal.sqrMagnitude > 0.1f ? _groundHit[n].point.y - foot : LR2BrickWork.Blocked;
             for (int j = 0; j < _gnw; j++)
@@ -127,9 +143,8 @@ namespace LR2.World
                     }
                     if (shut) y[j * _gnx + i] = LR2BrickWork.Blocked;
                 }
-            _groundAsk.Dispose();
-            _groundHit.Dispose();
-            return y;
+            work.SetGround(y, _gnx, _gnw, GroundStep);
+        }
         }
 
         // ------------------------------------------------------------------------------------------------ one row, on a worker thread
@@ -143,10 +158,10 @@ namespace LR2.World
             public bool[] before, after;
             public LR2BrickWork.Row row;
             public int no;
-            public float[] ground;
+            public GroundHits ground;
             public LR2BrickWork.Piece[] pieces;      // given: this row was worked out before
             public bool seekLoose;
-            public Combatant by;
+            public Combatant by, cause;      // whose it is when it hurts; whom the log names for what comes loose after it
             public readonly List<(float t, int cell)> loose = new List<(float, int)>();
             public LR2BrickMesher drawn;
             private int _left;
@@ -167,7 +182,7 @@ namespace LR2.World
                 var j = (BrickJob)o;
                 try
                 {
-                    if (j.ground != null) j.work.SetGround(j.ground, j.gnx, j.gnw, GroundStep);
+                    j.ground?.Into(j.work);
                     j.pieces ??= j.work.Plan(j.before, j.after, j.row);
                     if (j.seekLoose) j.work.Unheld(j.after, j.no, j.loose);
                 }
@@ -183,10 +198,13 @@ namespace LR2.World
                 Interlocked.Decrement(ref j._left);
             };
 
-            public int gnx, gnw;
+            public LR2BrickFall.Hands hands;
+            public bool ready;
         }
 
         private static readonly Stack<LR2BrickMesher> s_meshers = new Stack<LR2BrickMesher>();
+        private const int MesherRoom = 24000;
+        internal static void WarmMeshers() { while (s_meshers.Count < 2) s_meshers.Push(new LR2BrickMesher(MesherRoom)); }
         private readonly Queue<BrickJob> _brickRows = new Queue<BrickJob>();
         private BrickJob _brickJob;
         private Mesh _brickMesh, _brickShape;
@@ -212,18 +230,25 @@ namespace LR2.World
         private void BrickRowOut()
         {
             if (!isActiveAndEnabled) return;
-            var row = new BrickRow { hole = _rowHole, fall = _rowFall, side = Vector3.Dot(_through, WorldAxisT) >= 0f ? 1 : -1 };
+            var row = new BrickRow { hole = _rowHole, fall = _rowFall, side = BlowSide };
             _rowHole = Vector3.zero;
             _rowFall = Vector4.zero;
-            AddRow(row, null, _goneMixed ? null : _goneBy, CollapseOn);
+            // the match goes on behind a killcam: what hangs loose is looked for then too, and let go after it
+            AddRow(row, null, _lastBy, _goneMixed ? null : _goneBy, CollapseOn || KillcamDirector.IsPlaying && FallsLater);
         }
 
-        private void AddRow(BrickRow row, LR2BrickWork.Piece[] known, Combatant by, bool seekLoose)
+        /// <summary>What <see cref="CollapseOn"/> says once a killcam that plays now is over.</summary>
+        private static bool FallsLater => WallBreach.Enabled && !TelemetryMatchReplayer.IsPlaying && LR2.Net.NetGame.Instance == null && !LR2RunFlags.HasFlag("-lr2NoShotHoles")
+                                          && !LR2RunFlags.HasFlag("-lr2NoCollapse") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Collapse"));
+
+        private int BlowSide => Vector3.Dot(_through, WorldAxisT) >= 0f ? 1 : -1;
+
+        private void AddRow(BrickRow row, LR2BrickWork.Piece[] known, Combatant by, Combatant cause, bool seekLoose)
         {
             var after = (bool[])_solid.Clone();
             _brickRows.Enqueue(new BrickJob
             {
-                work = _work, before = _lastRow, after = after, no = _rowNo++, pieces = known, by = by, seekLoose = seekLoose,
+                work = _work, before = _lastRow, after = after, no = _rowNo++, pieces = known, by = by, cause = cause, seekLoose = seekLoose,
                 row = new LR2BrickWork.Row { hole = row.hole, fall = row.fall, side = row.side, exitFace = _exitFace, before = _lastRowGone, after = _emptied }
             });
             _lastRow = after;
@@ -247,17 +272,20 @@ namespace LR2.World
                 LR2HitchLog.Took("bricks asked", from);
                 return;
             }
+            // a step a frame: the picture, the shape for rounds, the objects of the pieces while that one is cooked, and then all is shown
             if (!_brickCooking)
             {
                 if (!_brickJob.Done) return;
+                if (_brickMesh == null) { MakeBrickMesh(_brickJob); return; }
+                MakeBrickShape(_brickJob);
                 long from = LR2HitchLog.Begin;
-                MakeBrickMesh(_brickJob);
                 _brickCook = _brickShape.vertexCount > 0 ? new CookJob { mesh = _brickShape.GetEntityId(), options = _segs[0].mc.cookingOptions }.Schedule() : default;
                 JobHandle.ScheduleBatchedJobs();
                 _brickCooking = true;
-                LR2HitchLog.Took("bricks mesh", from);
+                LR2HitchLog.Took("bricks cook asked", from);
                 return;
             }
+            if (!_brickJob.ready) { _brickJob.ready = LR2BrickFall.Prepare(ref _brickJob.hands, this, _work, _brickJob.pieces, Matter); return; }
             if (!_brickCook.IsCompleted) return;
             long put = LR2HitchLog.Begin;
             _brickCook.Complete();
@@ -266,29 +294,27 @@ namespace LR2.World
             _brickJob = null;
             KeepReplayed(done);
             PutBricks();
-            if (done.pieces != null && done.pieces.Length > 0) LR2BrickFall.Let(this, _work, done.pieces, Time.time, done.by, Matter);
+            LR2HitchLog.Took("bricks shown", put);
+            if (done.pieces != null && done.pieces.Length > 0) LR2BrickFall.Let(this, _work, done.pieces, Time.time, done.by, Matter, done.hands);
             if (done.loose.Count > 0)
             {
-                _looseBy = done.by;
+                _looseBy = done.cause;
                 foreach (var l in done.loose) _looseCells.Add((Time.time + l.t, l.cell));
             }
             _anyDirty = _gone != null && _gone.Count > 0 || BricksBusy;
-            LR2HitchLog.Took("bricks shown", put);
         }
 
         private void Ready(BrickJob j)
         {
             j.ground = Ground();
-            j.gnx = _gnx;
-            j.gnw = _gnw;
-            j.drawn = s_meshers.Count > 0 ? s_meshers.Pop() : new LR2BrickMesher();
+            j.drawn = s_meshers.Count > 0 ? s_meshers.Pop() : new LR2BrickMesher(MesherRoom);
         }
 
         private void MakeBrickMesh(BrickJob j)
         {
             if (j.fault != null) Debug.LogWarning("[LR2] bricks of " + name + ": " + j.fault);
+            long from = LR2HitchLog.Begin;
             var d = j.drawn;
-            j.drawn = null;
             var m = new Mesh { name = "LR2 bricks of " + name };
             if (d.v.Count > 65000) m.indexFormat = IndexFormat.UInt32;
             m.SetVertices(d.v);
@@ -298,14 +324,23 @@ namespace LR2.World
             m.subMeshCount = 4;
             for (int s = 0; s < 4; s++) m.SetTriangles(d.t[s], s, false);
             m.bounds = new Bounds(Vector3.zero, Vector3.one * 1.02f);
-            // rounds and feet meet flat boxes without chamfers and joints
+            _brickMesh = m;
+            LR2HitchLog.Took("bricks mesh", from);
+        }
+
+        /// <summary>Rounds and feet meet flat boxes without chamfers and joints.</summary>
+        private void MakeBrickShape(BrickJob j)
+        {
+            long from = LR2HitchLog.Begin;
+            var d = j.drawn;
+            j.drawn = null;
             var c = new Mesh { name = "LR2 bricks of " + name + " (solid)" };
             if (d.cv.Count > 65000) c.indexFormat = IndexFormat.UInt32;
             c.SetVertices(d.cv);
             c.SetTriangles(d.ct, 0);
-            _brickMesh = m;
             _brickShape = c;
             if (s_meshers.Count < 4) s_meshers.Push(d);
+            LR2HitchLog.Took("bricks shape", from);
         }
 
         private void PutBricks()
@@ -351,6 +386,8 @@ namespace LR2.World
             if (_brickMesh != null) Destroy(_brickMesh);
             if (_brickShape != null) Destroy(_brickShape);
             _brickRows.Clear();
+            LR2BrickFall.PutAway(_brickJob?.hands);
+            _brickJob = null;
             if (_segs != null && _segs[0].mc != null && _segs[0].mc.sharedMesh != null) Destroy(_segs[0].mc.sharedMesh);
         }
 
@@ -435,7 +472,8 @@ namespace LR2.World
         internal void ReplayBricks(List<BrickRow> rows)
         {
             if (_work == null) return;
-            int side = 1;
+            // logs from before 12-23 do not say it: the face the blow came out of
+            int side = _exitFace == 0 ? 1 : -1;
             for (int n = 0; n < rows.Count; n++) { var r = rows[n]; if (r.side == 0) r.side = side; else side = r.side; rows[n] = r; }
             _replayRows = rows;
         }
@@ -458,7 +496,7 @@ namespace LR2.World
                 if (r >= _replayPieces.Count)
                 {
                     var ground = Ground();
-                    if (ground != null) _work.SetGround(ground, _gnx, _gnw, GroundStep);
+                    ground?.Into(_work);
                     _replayPieces.Add(_work.Plan(before, cells, new LR2BrickWork.Row { hole = row.hole, fall = row.fall, side = row.side, exitFace = _exitFace, before = was, after = empty }));
                 }
                 LR2BrickFall.Let(this, _work, _replayPieces[r], Time.time - Mathf.Max(0f, t - row.t), null, Matter);
@@ -485,6 +523,7 @@ namespace LR2.World
             Ready(j);
             j.Now();
             MakeBrickMesh(j);
+            MakeBrickShape(j);
             PutBricks();
         }
 
@@ -505,7 +544,7 @@ namespace LR2.World
             _gone?.Clear();
             if (!falls && !blast && now.Count >= 24) LR2BreakSounds.ChunkOff(PlaneToWorld((now[0] % _nu + 0.5f) * _cu, (now[0] / _nu + 0.5f) * _cv, 0f), _surface);
             Return(now);
-            AddRow(row, r < _replayPieces.Count ? _replayPieces[r] : null, null, false);
+            AddRow(row, r < _replayPieces.Count ? _replayPieces[r] : null, null, null, false);
             _replayWait.Enqueue(r);
         }
 
@@ -530,6 +569,7 @@ namespace LR2.World
                 if (_brickJob == null) { _brickJob = _brickRows.Dequeue(); Ready(_brickJob); _brickJob.Now(); }
                 while (!_brickJob.Done) Thread.Sleep(0);
                 if (_brickJob.drawn != null && s_meshers.Count < 4) s_meshers.Push(_brickJob.drawn);
+                LR2BrickFall.PutAway(_brickJob.hands);
                 KeepReplayed(_brickJob);
                 _brickJob = null;
             }

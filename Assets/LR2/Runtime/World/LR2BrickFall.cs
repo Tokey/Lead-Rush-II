@@ -16,13 +16,13 @@ namespace LR2.World
     /// User 12-22: "kill people if they get crushed under. Similar to bf6. Debris damage": a soldier in the way of a piece is hurt by
     /// its mass and speed, read off its known path. Goes through <see cref="Health.ApplyDamage"/> with the cause of damage "DEBRIS"
     /// that props have had, credited to whoever broke the wall. Automated runs only with <c>-lr2DebrisDamage</c>; off with
-    /// <c>-lr2NoDebrisDamage</c>; never in a replay, where the hits of the log decide.
+    /// <c>-lr2NoDebrisDamage</c>; never in a replay, where the hits of the log decide. The match goes on behind a killcam, so there it hurts too.
     /// </summary>
     public sealed class LR2BrickFall : MonoBehaviour
     {
         internal struct Look { public Material brickOf, coatOf; public uint layers; public LR2WallDust.Kind dust; public SurfaceType surface; }
 
-        private const int Bodies = 250, PerMesh = 90;
+        private const int Bodies = LR2BrickWork.Bodies, PerMesh = 90;
         /// <summary>Pieces in the air and lying (checks).</summary>
         public static int Flying => s_one != null ? s_one._air.Count : 0;
         public static int Lying { get; private set; }
@@ -35,7 +35,69 @@ namespace LR2.World
         private static LR2BrickFall s_one;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_shapes = null; s_one = null; Lying = 0; s_hurt = -1; s_hitAt.Clear(); s_near.Clear(); }
+        private static void ResetStatics() { s_shapes = null; s_own.Clear(); s_room.Clear(); s_one = null; Lying = 0; s_hurt = -1; s_hitAt.Clear(); s_near.Clear(); }
+
+        // a brick in the hand is seen from closer than a wall: its relief is drawn a little flatter
+        private const float Relief = 0.75f;
+        private static readonly Dictionary<Material, Material> s_own = new Dictionary<Material, Material>();
+
+        /// <summary>The wall's material for loose pieces, brought up to date with it (the rain changes it).</summary>
+        private static Material Own(Material wall)
+        {
+            var from = CellWall.MovingVersionOf(wall);
+            if (from == null) return null;
+            if (!s_own.TryGetValue(from, out var mine) || mine == null) s_own[from] = mine = new Material(from) { name = from.name + " (loose)", hideFlags = HideFlags.DontSave };
+            else mine.CopyPropertiesFromMaterial(from);
+            if (mine.HasProperty("_NormalScale")) mine.SetFloat("_NormalScale", from.GetFloat("_NormalScale") * Relief);
+            return mine;
+        }
+
+        /// <summary>
+        /// While the map loads: shapes, objects, room for the first meshes. Then, once there is a camera, one brick of every kind of
+        /// wall of this map is drawn for four frames, 0.3 mm small: the graphics card makes its programs for them now and not in the frame
+        /// of the first grenade.
+        /// </summary>
+        internal static void WarmForMap()
+        {
+            Warm();
+            CellWall.WarmMeshers();
+            for (int i = s_room.Count; i < 3; i++) s_room.Push(new Room());
+            var kinds = new List<Material>();
+            foreach (var r in FindObjectsByType<MeshRenderer>())
+            {
+                var m = r.sharedMaterial;
+                if (m != null && !kinds.Contains(m) && (m.name.Contains("WT_Brick") || m.name.Contains("WT_Render")) && kinds.Count < 8) kinds.Add(m);
+            }
+            var lib = LR2FxLibrary.Instance;
+            if (kinds.Count > 0 && lib != null) foreach (var m in new[] { lib.wallBareBrick, lib.wallCoreRed, lib.wallMortar }) if (m != null && !kinds.Contains(m)) kinds.Add(m);
+            if (kinds.Count > 0) s_one.StartCoroutine(s_one.FirstLook(kinds));
+        }
+
+        private System.Collections.IEnumerator FirstLook(List<Material> kinds)
+        {
+            Camera cam = null;
+            for (int n = 0; n < 900 && cam == null; n++) { yield return null; cam = Camera.main; }
+            if (cam == null) yield break;
+            var shown = new List<Body>();
+            foreach (var m in kinds)
+            {
+                if (_pool.Count == 0) break;
+                var b = _pool.Pop();
+                b.mf.sharedMesh = s_shapes[0].mesh;
+                b.mr.sharedMaterial = Own(m);
+                b.tf.localScale = Vector3.one * 0.0013f;
+                b.mr.enabled = true;
+                shown.Add(b);
+            }
+            for (int n = 0; n < 4 && cam != null; n++)
+            {
+                // moving, so that the pass for moving things is made too
+                var c = cam.transform;
+                for (int i = 0; i < shown.Count; i++) shown[i].tf.position = c.position + c.forward * 1.2f + c.right * (0.004f * i + 0.001f * n) - c.up * 0.1f;
+                yield return null;
+            }
+            foreach (var b in shown) Back(b);
+        }
 
         /// <summary>Makes the shapes and the objects of the pool, on the first wall that is hit; about 10 ms, or while a map loads.</summary>
         internal static void Warm()
@@ -82,9 +144,15 @@ namespace LR2.World
 
         private sealed class Body { public GameObject go; public Transform tf; public MeshFilter mf; public MeshRenderer mr; }
         private readonly Stack<Body> _pool = new Stack<Body>(Bodies);
+        private int _made;
+        private const int MostBodies = 800;
+
+        /// <summary>One from the pool, or a new one when several walls break at once; null past the limit.</summary>
+        private Body Take() => _pool.Count > 0 ? _pool.Pop() : _made < MostBodies ? NewBody() : null;
 
         private Body NewBody()
         {
+            _made++;
             var go = new GameObject("LR2 brick") { layer = LR2Layers.Debris };
             go.transform.SetParent(transform, false);
             var b = new Body { go = go, tf = go.transform, mf = go.AddComponent<MeshFilter>(), mr = go.AddComponent<MeshRenderer>() };
@@ -127,14 +195,14 @@ namespace LR2.World
             public float nextBake;
         }
 
-        private sealed class Batch { public GameObject go; public Mesh mesh; public readonly List<LR2BrickWork.Piece> pieces = new List<LR2BrickWork.Piece>(PerMesh); }
+        private sealed class Batch { public GameObject go; public MeshFilter mf; public MeshRenderer mr; public Mesh mesh; public readonly List<LR2BrickWork.Piece> pieces = new List<LR2BrickWork.Piece>(PerMesh); }
 
         private Heap Of(CellWall wall, LR2BrickWork work, Look look)
         {
             foreach (var h in _heaps) if (h.wall == wall) return h;
             var heap = new Heap { wall = wall, work = work, look = look, freshAt = Time.time };
-            heap.brick = CellWall.MovingVersionOf(look.brickOf);
-            heap.coat = CellWall.MovingVersionOf(look.coatOf);
+            heap.brick = Own(look.brickOf);
+            heap.coat = Own(look.coatOf);
             heap.both = new[] { heap.brick, heap.coat };
             heap.brickOnly = new[] { heap.brick };
             heap.coatOnly = new[] { heap.coat };
@@ -142,28 +210,70 @@ namespace LR2.World
             return heap;
         }
 
+        /// <summary>The objects of the pieces of one row, made ready while the wall's new shape is on its way.</summary>
+        internal sealed class Hands { internal readonly List<object> of = new List<object>(256); internal int at; }
+        private const int HandsPerFrame = 80;
+
+        /// <summary>Gets some more objects ready, unseen; true when all are.</summary>
+        internal static bool Prepare(ref Hands hands, CellWall wall, LR2BrickWork work, LR2BrickWork.Piece[] pieces, in Look look)
+        {
+            if (pieces == null || pieces.Length == 0) return true;
+            long from = LR2HitchLog.Begin;
+            Warm();
+            hands ??= new Hands();
+            var heap = s_one.Of(wall, work, look);
+            for (int n = 0; n < HandsPerFrame && hands.at < pieces.Length; hands.at++)
+            {
+                ref var p = ref pieces[hands.at];
+                Body body = null;
+                if (!p.late && (body = s_one.Take()) != null) { s_one.Dress(body, heap, p); body.tf.SetPositionAndRotation(p.from, p.fromQ); n++; }
+                hands.of.Add(body);
+            }
+            LR2HitchLog.Took("bricks hands", from);
+            return hands.at >= pieces.Length;
+        }
+
+        /// <summary>The row does not happen after all.</summary>
+        internal static void PutAway(Hands hands)
+        {
+            if (hands == null || s_one == null) return;
+            foreach (var h in hands.of) s_one.Back((Body)h);
+            hands.of.Clear();
+        }
+
+        private void Dress(Body b, Heap heap, in LR2BrickWork.Piece p)
+        {
+            b.mf.sharedMesh = ShapeOf(p).mesh;
+            if (p.skin != 0) b.mr.sharedMaterials = heap.both;
+            else b.mr.sharedMaterials = p.coat ? heap.coatOnly : heap.brickOnly;
+            b.mr.renderingLayerMask = heap.look.layers;
+            b.tf.localScale = new Vector3(1f, 1f, p.deep);
+        }
+
         /// <summary>These pieces leave the wall; <paramref name="start"/> lies in the past when a replay jumps in.</summary>
-        internal static void Let(CellWall wall, LR2BrickWork work, LR2BrickWork.Piece[] pieces, float start, Combatant by, Look look)
+        internal static void Let(CellWall wall, LR2BrickWork work, LR2BrickWork.Piece[] pieces, float start, Combatant by, Look look, Hands hands = null)
         {
             if (pieces == null || pieces.Length == 0) return;
+            long from = LR2HitchLog.Begin;
             Warm();
             var heap = s_one.Of(wall, work, look);
             float age = Time.time - start;
             for (int i = 0; i < pieces.Length; i++)
             {
-                var p = pieces[i];
-                if (age >= p.t0 + p.tg + p.t3) { heap.down.Add(p); continue; }
-                var f = new Flight { heap = heap, p = p, start = start, was = p.from, by = by };
+                ref var p = ref pieces[i];
+                var body = hands != null && i < hands.of.Count ? (Body)hands.of[i] : null;
+                if (age >= p.t0 + p.tg + p.t3)
+                {
+                    s_one.Back(body);
+                    if (!p.ends) heap.down.Add(p);
+                    continue;
+                }
+                var f = new Flight { heap = heap, p = p, start = start, was = p.from, by = by, body = body };
                 if (age > p.t0 + p.tg) f.touched = 1;
                 if (age > p.t0 + p.tg + p.t1) f.touched = 2;
-                if (s_one._pool.Count > 0)
+                if (f.body == null && (!p.late || age >= p.t0) && (f.body = s_one.Take()) != null) s_one.Dress(f.body, heap, p);
+                if (f.body != null)
                 {
-                    f.body = s_one._pool.Pop();
-                    f.body.mf.sharedMesh = ShapeOf(p).mesh;
-                    if (p.skin != 0) f.body.mr.sharedMaterials = heap.both;
-                    else f.body.mr.sharedMaterials = p.coat ? heap.coatOnly : heap.brickOnly;
-                    f.body.mr.renderingLayerMask = look.layers;
-                    f.body.tf.localScale = new Vector3(1f, 1f, p.deep);
                     work.Pose(p, age, out var at, out var q);
                     f.body.tf.SetPositionAndRotation(at, q);
                     f.body.mr.enabled = true;
@@ -173,6 +283,7 @@ namespace LR2.World
             }
             heap.nextBake = Time.time + 0.3f;
             s_one.enabled = true;
+            LR2HitchLog.Took("bricks let go", from);
         }
 
         /// <summary>Replay: what came out of this wall is taken away.</summary>
@@ -194,16 +305,17 @@ namespace LR2.World
         {
             if (s_one == null) return;
             foreach (var h in s_one._heaps)
-                if (h.wall == wall && h.down.Count > 0) { StartBake(h, true); s_one.Take(h); }
+                if (h.wall == wall && h.down.Count > 0) { StartBake(h, true); while (h.bake != null) s_one.Take(h); }
         }
 
         private void Drop(Heap h)
         {
             foreach (var b in h.held) Back(b);
             if (h.bake != null) foreach (var b in h.bake.held) Back(b);
+            // a worker may still be at it: its arrays are not used again
             h.bake = null;
             foreach (var b in h.full) Drop(b);
-            Drop(h.open);
+            if (h.open != null && !h.full.Contains(h.open)) Drop(h.open);
         }
 
         private static void Drop(Batch b)
@@ -246,8 +358,8 @@ namespace LR2.World
                 if (Time.time - h.freshAt > 5f)
                 {
                     h.freshAt = Time.time;
-                    CellWall.MovingVersionOf(h.look.brickOf);
-                    if (h.look.coatOf != h.look.brickOf) CellWall.MovingVersionOf(h.look.coatOf);
+                    Own(h.look.brickOf);
+                    if (h.look.coatOf != h.look.brickOf) Own(h.look.coatOf);
                 }
                 if (h.bake != null) { busy = true; if (h.bake.Done) Take(h); }
                 else if (h.down.Count > 0) { busy = true; if (Time.time >= h.nextBake || h.down.Count > 60) StartBake(h, false); }
@@ -269,17 +381,24 @@ namespace LR2.World
             {
                 var f = _air[i];
                 float t = now - f.start;
+                // a brick of a clump that has not met the ground yet
+                if (f.p.late && t < f.p.t0) continue;
                 bool moves = f.heap.work.Pose(f.p, t, out Vector3 at, out Quaternion q);
+                if (f.body == null && f.p.late && moves && f.touched == 0 && (f.body = Take()) != null) { Dress(f.body, f.heap, f.p); f.body.mr.enabled = true; f.was = at; }
                 if (f.body != null) f.body.tf.SetPositionAndRotation(at, q);
                 float own = t - f.p.t0;
-                if (hurts && own > 0f && own < f.p.tg + f.p.t2) Hit(f, at, (at - f.was) / dt, own < f.p.tg);
+                if (hurts && f.body != null && own > 0f && own < f.p.tg + f.p.t2) Hit(f, at, (at - f.was) / dt, own < f.p.tg);
                 if (f.touched == 0 && f.p.tg > 0f && own >= f.p.tg) { f.touched = 1; Broke(f, at); }
                 if (f.touched < 2 && own >= f.p.tg + f.p.t1) { f.touched = 2; Knock(f, at); }
                 f.was = at;
                 _air[i] = f;
                 if (moves) continue;
-                f.heap.down.Add(f.p);
-                if (f.body != null) f.heap.held.Add(f.body);
+                if (f.p.ends) Back(f.body);
+                else
+                {
+                    f.heap.down.Add(f.p);
+                    if (f.body != null) f.heap.held.Add(f.body);
+                }
                 int last = _air.Count - 1;
                 _air[i] = _air[last];
                 _air.RemoveAt(last);
@@ -316,6 +435,7 @@ namespace LR2.World
             public readonly List<Part> parts = new List<Part>();
             public readonly List<Body> held = new List<Body>();
             private int _busy;
+            public int taken;
             public bool Done => Volatile.Read(ref _busy) == 0;
             public void Start() { _busy = 1; ThreadPool.UnsafeQueueUserWorkItem(o => ((Bake)o).Run(), this); }
             public void Run()
@@ -327,20 +447,33 @@ namespace LR2.World
             public string fault;
         }
 
+        /// <summary>Arrays a heap's mesh is worked out in, used again and again.</summary>
+        private sealed class Room
+        {
+            public Vector3[] v = new Vector3[12000], n = new Vector3[12000];
+            public Vector4[] tan = new Vector4[12000];
+            public Vector2[] uv = new Vector2[12000];
+            public int[] t = new int[18000], coat = new int[6000];
+            public static void Fit<T>(ref T[] a, int n) { if (a.Length < n) a = new T[n + n / 4]; }
+        }
+        private static readonly Stack<Room> s_room = new Stack<Room>();
+
         private sealed class Part
         {
             public Batch batch;
-            public Vector3[] v, n;
-            public Vector4[] tan;
-            public Vector2[] uv;
-            public int[] t, coat;
+            public Room room;
+            public int nv, nt, nc;
             public Bounds bounds;
 
             public void Build()
             {
-                int nv = 0, nt = 0, nc = 0;
+                nv = nt = nc = 0;
                 foreach (var p in batch.pieces) { var s = ShapeOf(p); nv += s.v.Length; nt += s.t.Length; nc += s.coat.Length; }
-                v = new Vector3[nv]; n = new Vector3[nv]; tan = new Vector4[nv]; uv = new Vector2[nv]; t = new int[nt]; coat = new int[nc];
+                Room.Fit(ref room.v, nv); Room.Fit(ref room.n, nv); Room.Fit(ref room.tan, nv); Room.Fit(ref room.uv, nv); Room.Fit(ref room.t, nt); Room.Fit(ref room.coat, nc);
+                Vector3[] v = room.v, n = room.n;
+                var tan = room.tan;
+                var uv = room.uv;
+                int[] t = room.t, coat = room.coat;
                 int a = 0, b = 0, c = 0;
                 Vector3 lo = Vector3.one * 1e9f, hi = -lo;
                 foreach (var p in batch.pieces)
@@ -378,7 +511,7 @@ namespace LR2.World
             {
                 if (h.open != null && h.open.pieces.Count >= PerMesh)
                 {
-                    if (more) bake.parts.Add(new Part { batch = h.open });
+                    if (more) bake.parts.Add(new Part { batch = h.open, room = s_room.Count > 0 ? s_room.Pop() : new Room() });
                     h.full.Add(h.open);
                     h.open = null;
                 }
@@ -387,7 +520,7 @@ namespace LR2.World
                 more = true;
                 Lying++;
             }
-            if (more) bake.parts.Add(new Part { batch = h.open });
+            if (more) bake.parts.Add(new Part { batch = h.open, room = s_room.Count > 0 ? s_room.Pop() : new Room() });
             h.down.Clear();
             bake.held.AddRange(h.held);
             h.held.Clear();
@@ -395,44 +528,58 @@ namespace LR2.World
             if (now) bake.Run(); else bake.Start();
         }
 
+        /// <summary>One finished mesh a frame goes to the graphics card; with the last one the objects go back.</summary>
         private void Take(Heap h)
         {
             var bake = h.bake;
+            if (bake.fault != null) { Debug.LogWarning("[LR2] heap of bricks: " + bake.fault); bake.fault = null; }
+            if (bake.taken < bake.parts.Count)
+            {
+                long from = LR2HitchLog.Begin;
+                Show(h, bake.parts[bake.taken++]);
+                LR2HitchLog.Took("bricks heap mesh", from);
+            }
+            if (bake.taken < bake.parts.Count) return;
+            foreach (var b in bake.held) Back(b);
             h.bake = null;
             h.nextBake = Time.time + 0.6f;
-            if (bake.fault != null) Debug.LogWarning("[LR2] heap of bricks: " + bake.fault);
-            foreach (var p in bake.parts)
+        }
+
+        private void Show(Heap h, Part p)
+        {
+            var room = p.room;
+            if (p.nv > 0)
             {
-                if (p.t == null || p.v.Length == 0) continue;
                 var m = new Mesh { name = "LR2 heap of bricks" };
-                if (p.v.Length > 65000) m.indexFormat = IndexFormat.UInt32;
-                m.SetVertices(p.v);
-                m.SetNormals(p.n);
-                m.SetTangents(p.tan);
-                m.SetUVs(0, p.uv);
-                bool both = p.t.Length > 0 && p.coat.Length > 0;
+                if (p.nv > 65000) m.indexFormat = IndexFormat.UInt32;
+                m.SetVertices(room.v, 0, p.nv);
+                m.SetNormals(room.n, 0, p.nv);
+                m.SetTangents(room.tan, 0, p.nv);
+                m.SetUVs(0, room.uv, 0, p.nv);
+                bool both = p.nt > 0 && p.nc > 0;
                 m.subMeshCount = both ? 2 : 1;
-                m.SetTriangles(p.t.Length > 0 ? p.t : p.coat, 0, false);
-                if (both) m.SetTriangles(p.coat, 1, false);
+                m.SetTriangles(p.nt > 0 ? room.t : room.coat, 0, p.nt > 0 ? p.nt : p.nc, 0, false);
+                if (both) m.SetTriangles(room.coat, 0, p.nc, 1, false);
                 m.bounds = p.bounds;
                 var b = p.batch;
                 if (b.go == null)
                 {
                     b.go = new GameObject("LR2 heap of bricks") { layer = LR2Layers.Debris };
                     b.go.transform.SetParent(transform, false);
-                    b.go.AddComponent<MeshFilter>();
-                    var r = b.go.AddComponent<MeshRenderer>();
-                    r.renderingLayerMask = h.look.layers;
-                    r.shadowCastingMode = ShadowCastingMode.On;
-                    r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                    b.mf = b.go.AddComponent<MeshFilter>();
+                    b.mr = b.go.AddComponent<MeshRenderer>();
+                    b.mr.renderingLayerMask = h.look.layers;
+                    b.mr.shadowCastingMode = ShadowCastingMode.On;
+                    b.mr.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
                 }
                 if (b.mesh != null) Destroy(b.mesh);
                 b.mesh = m;
-                b.go.GetComponent<MeshFilter>().sharedMesh = m;
-                b.go.GetComponent<MeshRenderer>().sharedMaterials = both ? h.both : p.t.Length > 0 ? h.brickOnly : h.coatOnly;
+                b.mf.sharedMesh = m;
+                b.mr.sharedMaterials = both ? h.both : p.nt > 0 ? h.brickOnly : h.coatOnly;
                 LR2RainImpacts.Invalidate(p.bounds);
             }
-            foreach (var b in bake.held) Back(b);
+            p.room = null;
+            if (s_room.Count < 4) s_room.Push(room);
         }
 
         // ------------------------------------------------------------------------------------------------ who is hit
@@ -444,7 +591,7 @@ namespace LR2.World
             get
             {
                 if (s_hurt < 0) s_hurt = !LR2RunFlags.HasFlag("-lr2NoDebrisDamage") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DebrisDamage")) ? 1 : 0;
-                return s_hurt == 1 && !TelemetryMatchReplayer.IsPlaying && !KillcamDirector.IsPlaying && LR2.Net.NetGame.Instance == null;
+                return s_hurt == 1 && !TelemetryMatchReplayer.IsPlaying && LR2.Net.NetGame.Instance == null;
             }
         }
 

@@ -15,7 +15,9 @@ namespace LR2.World
     internal sealed partial class LR2BrickWork
     {
         public const float G = 0.03f, Beside = 1.5f, Away = 5f, Blocked = 1e6f, Gravity = 9.81f;
-        public const int MostInRow = 230, MostInWall = 900;
+        public const int MostInRow = 230, MostAtRest = 440, MostInWall = 1100, Bodies = 320;
+        /// <summary>A heap is no higher than this over the floor under it, and no steeper than this (35 degrees); nothing lies steeper than <see cref="MostTilt"/>.</summary>
+        public const float HeapHigh = 0.6f, HeapSteep = 0.58f, MostTilt = 0.62f;
 
         /// <summary>What is known of a row besides its cells.</summary>
         public struct Row
@@ -30,6 +32,8 @@ namespace LR2.World
         {
             public int shape;
             public bool coat;
+            public bool late;                       // not there before t0: a brick of a clump that broke on the ground
+            public bool ends;                       // breaks where it meets the ground (at t3): its bricks go on, it does not
             public byte skin;                       // coat that still sticks to it: 1 on its front, 2 on its back
             public float deep;                      // scale through the leaf
             public float mass, groupMass;
@@ -46,7 +50,7 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ the ground
 
-        private float[] _ground;
+        private float[] _ground, _floor;
         private int _gu, _gw;
         public int GroundU => _gu;
         public int GroundW => _gw;
@@ -69,6 +73,7 @@ namespace LR2.World
                     float t = (j + 0.5f) * G - Away;
                     _ground[j * _gu + i] = Mathf.Abs(t) < thick * 0.5f + 0.015f ? Blocked : h;
                 }
+            _floor = (float[])_ground.Clone();
         }
 
         /// <summary>The heap so far.</summary>
@@ -76,6 +81,41 @@ namespace LR2.World
         {
             int i = Mathf.FloorToInt((u + Beside) / G), j = Mathf.FloorToInt((w + Away) / G);
             return i < 0 || i >= _gu || j < 0 || j >= _gw ? Blocked : _ground[j * _gu + i];
+        }
+
+        /// <summary>What was there before the heap.</summary>
+        public float FloorAt(float u, float w)
+        {
+            int i = Mathf.FloorToInt((u + Beside) / G), j = Mathf.FloorToInt((w + Away) / G);
+            return i < 0 || i >= _gu || j < 0 || j >= _gw ? Blocked : _floor[j * _gu + i];
+        }
+
+        /// <summary>The height round a place; Blocked when something stands there.</summary>
+        private float Round(float u, float w)
+        {
+            float a = GroundAt(u, w), b = GroundAt(u + 0.06f, w), c = GroundAt(u - 0.06f, w), d = GroundAt(u, w + 0.06f), e = GroundAt(u, w - 0.06f);
+            return Mathf.Max(Mathf.Max(a, b), Mathf.Max(Mathf.Max(c, d), e)) >= Blocked ? Blocked : (a + b + c + d + e) * 0.2f;
+        }
+
+        /// <summary>
+        /// The way down the heap from here: false where the ground is no steeper than <paramref name="steep"/> (35 degrees for a piece
+        /// that looks for a place), so what lands on a slope that is full goes on down to its foot.
+        /// </summary>
+        private bool Downhill(Vector2 at, float turn, float steep, out Vector2 to)
+        {
+            to = at;
+            float h = Round(at.x, at.y), most = steep;
+            if (h >= Blocked) return false;
+            for (int n = 0; n < 24; n++)
+            {
+                float far = n < 12 ? 0.24f : 0.45f, x = Mathf.Cos(turn + n * 0.5235988f), w = Mathf.Sin(turn + n * 0.5235988f);
+                float low = Round(at.x + x * far, at.y + w * far);
+                if (low >= Blocked || (h - low) / far <= most) continue;
+                if (Round(at.x + x * 0.12f, at.y + w * 0.12f) >= Blocked) continue;
+                most = (h - low) / far;
+                to = new Vector2(at.x + x * 0.12f, at.y + w * 0.12f);
+            }
+            return most > steep;
         }
 
         /// <summary>Where the wall is gone down to its foot pieces can lie in its place.</summary>
@@ -91,7 +131,7 @@ namespace LR2.World
                 for (int v = 0, c = Mathf.Min(nu - 1, (int)(u / cu)); open && v < nv && v * cv < 0.5f; v++) open = !solid[v * nu + c];
                 if (!open) continue;
                 for (int j = j0; j <= j1; j++)
-                    if (_ground[j * _gu + i] >= Blocked && Mathf.Abs((j + 0.5f) * G - Away) < thick * 0.5f + 0.02f) _ground[j * _gu + i] = 0f;
+                    if (_ground[j * _gu + i] >= Blocked && Mathf.Abs((j + 0.5f) * G - Away) < thick * 0.5f + 0.02f) _ground[j * _gu + i] = _floor[j * _gu + i] = 0f;
             }
         }
 
@@ -103,7 +143,7 @@ namespace LR2.World
             public Vector4[] bricks;
             public Vector3 half;
             public float mass;
-            public int kind;          // 0 brick, 1 half, 2 clump, 3 crumb, 4 plate of the coat
+            public int kind;          // 0 brick, 1 half, 2 clump, 3 crumb, 4 plate of the coat, 5 a patch of crushed mortar and brick dust
         }
 
         // bricks of a clump: half bricks along, courses up (the same on even and odd courses)
@@ -122,16 +162,16 @@ namespace LR2.World
             new[] { 0, 0, -1, 1 },
             new[] { 0, 0, 2, 0 },
         };
-        private const int Wholes = 5, Halves = 6, Crumbs = 4, Plates = 4;
+        private const int Wholes = 8, Halves = 6, Crumbs = 4, Plates = 4, Spills = 4;
         private const int FirstHalf = Wholes, FirstClump = FirstHalf + Halves;
-        private static readonly int FirstCrumb = FirstClump + Clumps.Length, FirstPlate = FirstCrumb + Crumbs;
+        private static readonly int FirstCrumb = FirstClump + Clumps.Length, FirstPlate = FirstCrumb + Crumbs, FirstSpill = FirstPlate + Plates;
         public static readonly Shape[] Shapes = MakeShapes();
         private static readonly float[] HalfLong = { 0.40f, 0.52f, 0.63f };
 
         private static Shape[] MakeShapes()
         {
             const float BL = Pitch - Joint, BH = Course - Joint, Density = 1800f;
-            var all = new Shape[Wholes + Halves + Clumps.Length + Crumbs + Plates];
+            var all = new Shape[Wholes + Halves + Clumps.Length + Crumbs + Plates + Spills];
             for (int k = 0; k < Wholes; k++)
                 all[k] = new Shape { kind = 0, bricks = new[] { new Vector4(-BL * 0.5f, 0f, BL, 0f) }, half = new Vector3(BL, BH, LeafDeep) * 0.5f, mass = BL * BH * LeafDeep * Density };
             for (int k = 0; k < Halves; k++)
@@ -160,17 +200,25 @@ namespace LR2.World
                 var half = new Vector3(0.055f + 0.028f * k, 0.045f + 0.018f * ((k + 1) % 4), CoatThick * 0.5f);
                 all[FirstClump + Clumps.Length + Crumbs + k] = new Shape { kind = 4, bricks = new[] { new Vector4(-half.x, 0f, half.x * 2f, 0f) }, half = half, mass = 8f * half.x * half.y * half.z * Density };
             }
+            for (int k = 0; k < Spills; k++)
+            {
+                var half = new Vector3(0.18f + 0.07f * k, 0.15f + 0.06f * k, 0.012f);
+                all[FirstSpill + k] = new Shape { kind = 5, bricks = new[] { new Vector4(-half.x, 0f, half.x * 2f, 0f) }, half = half, mass = 0.5f };
+            }
             return all;
         }
 
-        // columns and courses of the picture whose bricks are whole and without a crack
-        private static readonly int[] Clean = { 5, 13, 6, 12, 11, 40, 10, 41, 6, 17, 10, 43, 13, 34, 8, 46, 8, 18, 14, 18, 12, 33, 9, 32, 3, 32, 8, 0, 13, 3, 1, 20, 5, 40, 12, 44 };
+        // columns and courses of the picture whose bricks are whole, without a crack, and smooth in the relief too
+        private static readonly int[] Clean = { 7, 17, 2, 31, 4, 3, 1, 36, 2, 15, 11, 44, 3, 0, 2, 21, 8, 35, 5, 3, 15, 42, 0, 10, 4, 8, 11, 34, 15, 22, 13, 35, 15, 39, 2, 23, 7, 42, 4, 5, 5, 5, 7, 39, 2, 7, 2, 6, 9, 20, 8, 3, 15, 24, 1, 45 };
+        // the burnt ones with a pitted relief: one brick in eight, as in the wall
+        private static readonly int[] Pitted = { 9, 6, 2, 10, 12, 42, 11, 43, 2, 0, 5, 42, 2, 27, 8, 40 };
 
         /// <summary>The triangles of a shape, about its middle.</summary>
         public static void DrawShape(LR2BrickMesher m, int shape)
         {
             var s = Shapes[shape];
             m.ForPiece();
+            if (s.kind == 5) { DrawSpill(m, shape); return; }
             var c = new Vector3[8];
             var cut = new float[8];
             var mats = new int[6];
@@ -181,9 +229,10 @@ namespace LR2.World
                 bool crumb = s.kind == 3, plate = s.kind == 4;
                 float hy = s.kind == 2 ? (Course - Joint) * 0.5f : s.half.y, hz = s.half.z;
                 Vector3 mid = new Vector3(b.x + b.z * 0.5f, b.y, 0f);
-                int look = 2 * Mathf.Min(Clean.Length / 2 - 1, (int)(R(i, 1) * (Clean.Length / 2)));
-                m.Look(mid, Clean[look], Clean[look + 1]);
-                bool brokenEnd = s.kind == 1, spalled = s.kind == 0 && shape >= 3;
+                var from = (s.kind == 2 ? R(i, 18) < 0.125f : shape == Wholes - 1 || shape == FirstHalf) ? Pitted : Clean;
+                int look = 2 * Mathf.Min(from.Length / 2 - 1, (int)(R(i, 1) * (from.Length / 2)));
+                m.Look(mid, from[look], from[look + 1]);
+                bool brokenEnd = s.kind == 1, spalled = s.kind == 0 && (shape == 3 || shape == 4);
                 float turn = s.kind == 2 ? (R(i, 2) - 0.5f) * 0.03f : 0f, push = s.kind == 2 ? (R(i, 3) - 0.5f) * 0.006f : 0f;
                 for (int k = 0; k < 8; k++)
                 {
@@ -235,6 +284,25 @@ namespace LR2.World
                 if (s.kind < 2 && R(i, 16) < 0.4f)
                     m.Lump(LR2BrickMesher.Mortar, new Vector3(b.x - 0.007f, b.y - hy * 0.8f, -zi * 0.8f), new Vector3(b.x + 0.003f, b.y + hy * 0.7f, zi * 0.6f), 63 & ~2, 0.006f, i * 17 + 6);
             }
+        }
+
+        /// <summary>A flat patch of crushed mortar, 2 cm high in its middle, with a ragged edge that goes into the ground.</summary>
+        private static void DrawSpill(LR2BrickMesher m, int shape)
+        {
+            const int Sides = 15, Rings = 4;
+            var half = Shapes[shape].half;
+            Vector3 P(int ring, int k)
+            {
+                k %= Sides;
+                float f = ring / (float)Rings, a = k * 6.2831853f / Sides, edge = 0.62f + 0.38f * CellWall.Hash01(k, shape, 5200), h = CellWall.Hash01(k, shape * 8 + ring, 5201);
+                return new Vector3(Mathf.Cos(a) * half.x * f * Mathf.Lerp(1f, edge, f), Mathf.Sin(a) * half.y * f * Mathf.Lerp(1f, edge, f), ring == Rings ? -0.012f : (0.018f * (1f - f * f) + 0.010f * h) - 0.004f);
+            }
+            for (int ring = 0; ring < Rings; ring++)
+                for (int k = 0; k < Sides; k++)
+                {
+                    if (ring > 0) m.Triangle(LR2BrickMesher.Mortar, P(ring, k), P(ring + 1, k), P(ring, k + 1), Vector3.forward);
+                    m.Triangle(LR2BrickMesher.Mortar, P(ring, k + 1), P(ring + 1, k), P(ring + 1, k + 1), Vector3.forward);
+                }
         }
 
         /// <summary>The coat that still sticks to the front (or the back) of a brick or a clump, broken off along its joints.</summary>
@@ -298,7 +366,10 @@ namespace LR2.World
                 for (int s = 0; s < _slots; s++) { bool f = _was.leaf[l][s] && !_is.leaf[l][s] && _cellsIn[s] + _cellsIn[s ^ 1] > 0; _free[l][s] = f; if (f) bricks++; }
             OpenFoot(after);
             _out.Clear();
-            if (bricks == 0 || _laidDown >= MostInWall) return System.Array.Empty<Piece>();
+            // a part of the wall that falls always has its pieces: they are what is seen of it and what hurts
+            int room = MostInWall - _laidDown;
+            if (row.fall.z > row.fall.x) room = Mathf.Max(room, 120);
+            if (bricks == 0 || room <= 0) return System.Array.Empty<Piece>();
 
             for (int l = 0; l < leaves; l++)
                 for (int b = _b0; b < _b0 + _rows; b++)
@@ -330,7 +401,7 @@ namespace LR2.World
                     }
 
             // too many for one row: the smallest go as dust
-            int most = Mathf.Min(MostInRow, MostInWall - _laidDown);
+            int most = Mathf.Min(MostInRow, room);
             if (_out.Count > most)
             {
                 _order.Clear();
@@ -342,19 +413,151 @@ namespace LR2.World
                 _out.AddRange(keep);
             }
             Sections(row);
+            for (int i = 0; i < _out.Count; i++) { var p = _out[i]; Launch(ref p); _out[i] = p; }
+            _done.Clear();
+            BreakClumps(row.fall.z > row.fall.x);
             // the first to come down lies lowest
             _order.Clear();
-            for (int i = 0; i < _out.Count; i++) { var p = _out[i]; Launch(ref p); _out[i] = p; _order.Add((p.tg + p.t1 + 1e-6f * i, i)); }
+            for (int i = 0; i < _out.Count; i++) _order.Add((_out[i].t0 + _out[i].tg + _out[i].t1 + 1e-6f * i, i));
             _order.Sort();
-            var done = new List<Piece>(_out.Count);
+            int rest = 0, mostAtRest = Mathf.Min(MostAtRest, room);
             foreach (var o in _order)
             {
                 var p = _out[o.at];
-                // where something stands close to the wall on that side it comes out on the other one
-                if (LayDown(ref p, o.at, false) || LayDown(ref p, o.at, true)) done.Add(p);
+                if (rest < mostAtRest && Rests(ref p, o.at)) rest++;
+                else
+                {
+                    // no room for it: it is dust where it comes down
+                    if (p.late) continue;
+                    p.ends = true;
+                    Fall(ref p, o.at, 0f);
+                }
+                _done.Add(p);
             }
-            _laidDown += done.Count;
-            return done.ToArray();
+            _laidDown += rest;
+            Spill(bricks, rest);
+            return _done.ToArray();
+        }
+
+        private readonly List<Piece> _done = new List<Piece>(512), _kids = new List<Piece>(512);
+
+        /// <summary>A place for it: as it is, on the other side when something stands close to the wall on this one, or what is left of it.</summary>
+        private bool Rests(ref Piece p, int no)
+        {
+            var was = p;
+            if (LayDown(ref p, no, false)) return true;
+            p = was;
+            if (LayDown(ref p, no, true)) return true;
+            p = was;
+            if (!p.late || Shapes[p.shape].kind > 1) return false;
+            // a crumb still finds a place where a brick does not
+            p.shape = FirstCrumb + (no & 3);
+            p.deep = 1f; p.skin = 0; p.mass = Shapes[p.shape].mass;
+            if (LayDown(ref p, no, false)) return true;
+            p = was;
+            return false;
+        }
+
+        /// <summary>
+        /// Most clumps do not outlive the ground: each flies on to where it meets it and is gone there, and its bricks, halves and
+        /// crumbs go on from the places they have in it. What is under the top of a heap anyway is not made.
+        /// </summary>
+        private void BreakClumps(bool fall)
+        {
+            _kids.Clear();
+            int inClumps = 0, others = 0;
+            for (int i = 0; i < _out.Count; i++) { var s = Shapes[_out[i].shape]; if (s.kind == 2) inClumps += s.bricks.Length; else others++; }
+            float make = Mathf.Min(1f, Mathf.Max(0f, MostAtRest - others) / Mathf.Max(1f, inClumps * 0.8f));
+            for (int i = _out.Count - 1; i >= 0; i--)
+            {
+                var p = _out[i];
+                var s = Shapes[p.shape];
+                if (s.kind != 2) continue;
+                float R(int n) => Rnd(i, (int)(p.t3 * 40f) + n * 131, 930);
+                float stays = s.bricks.Length >= 6 ? 0.03f : s.bricks.Length > 3 ? 0.10f : s.bricks.Length == 3 ? 0.16f : 0.28f;
+                if (R(0) < (fall ? stays : stays + 0.25f)) continue;
+                float u = p.t3, v = p.t2;
+                Fall(ref p, i, fall ? 0.3f * R(1) * R(2) : 0f);
+                p.ends = true;
+                _done.Add(p);
+                _out.RemoveAt(i);
+                Vector3 along = axL * Vector3.Dot(p.v1, axL) + axT * Vector3.Dot(p.v1, axT);
+                float to = Vector3.Dot(p.v1, axT) >= 0f ? 1f : -1f;
+                for (int k = 0; k < s.bricks.Length; k++)
+                {
+                    float Q(int n) => Rnd(i * 8 + k, (int)(u * 40f) + n * 131, 940);
+                    if (Q(0) > make) continue;
+                    float dice = Q(1);
+                    if (dice > 0.92f) continue;
+                    int shape = dice < 0.46f ? (int)(Q(2) * (Wholes - 0.001f)) : dice < 0.76f ? FirstHalf + (int)(Q(2) * (Halves - 0.001f)) : FirstCrumb + (int)(Q(2) * (Crumbs - 0.001f));
+                    var t = Shapes[shape];
+                    var q = new Piece { shape = shape, late = true, deep = t.kind < 3 ? p.deep : 1f, t0 = p.t0 + p.tg + p.t1, t3 = u + k * 0.07f, t2 = v };
+                    q.mass = t.mass * q.deep;
+                    if (p.skin != 0 && t.kind < 3 && Q(3) < 0.6f) q.skin = p.skin;
+                    q.from = p.b1 + p.toQ * new Vector3(s.bricks[k].x + s.bricks[k].z * 0.5f, s.bricks[k].y, 0f);
+                    q.from.y = Mathf.Max(q.from.y, foot.y + 0.04f);
+                    q.fromQ = p.toQ;
+                    // the most of it on the way the clump had, a third back through the gap
+                    float way = Q(4) < 0.34f ? -to : to;
+                    q.v1 = along * 0.35f + axT * (way * (0.3f + 2.7f * Q(5) * Q(5))) + axL * ((Q(6) - 0.5f) * 2.6f) + Vector3.up * (0.5f + 1.5f * Q(7));
+                    Launch(ref q);
+                    _kids.Add(q);
+                }
+            }
+            _out.AddRange(_kids);
+        }
+
+        /// <summary>The way of a piece that ends where it meets the ground, <paramref name="over"/> metres of heap already there.</summary>
+        private void Fall(ref Piece p, int no, float over)
+        {
+            Vector2 start = OnGround(p.at), speed = new Vector2(Vector3.Dot(p.v1, axL), Vector3.Dot(p.v1, axT)), land = start;
+            for (int i = 1; i <= 10; i++)
+            {
+                Vector2 q = start + speed * (p.t1 * i * 0.1f);
+                if (Mathf.Abs(q.y) > thick * 0.5f + 0.02f && GroundAt(q.x, q.y) >= Blocked) break;
+                land = q;
+            }
+            float g = GroundAt(land.x, land.y);
+            if (g >= Blocked) g = 0f;
+            p.b1 = World(land, Mathf.Min(g + over, Mathf.Max(0.05f, p.at.y - foot.y - 0.05f)) + 0.06f);
+            float vy = p.v1.y, high = Mathf.Max(0f, p.at.y - p.b1.y);
+            p.t1 = Mathf.Max(0.06f, (vy + Mathf.Sqrt(vy * vy + 2f * Gravity * high)) / Gravity);
+            p.v1 = Arc(p.at, p.b1, p.t1);
+            p.t2 = p.t3 = p.t1;
+            p.b2 = p.to = p.b1;
+            float a = Rnd(no, (int)(land.x * 50f), 950), b = Rnd(no, (int)(land.x * 50f), 951);
+            p.axis = (axL * (a < 0.5f ? 1f : -1f) + axT * (b - 0.5f) + Vector3.up * (a - 0.5f)).normalized;
+            p.angle = 0.25f + 1.1f * b * Mathf.Clamp01(p.t1 * 2.5f);
+            p.toQ = About(p.axis, p.angle) * p.atQ;
+        }
+
+        /// <summary>Crushed mortar on the ground under, between and beside the pieces of this row.</summary>
+        private void Spill(int bricks, int rest)
+        {
+            int many = Mathf.Min(26, bricks / 9), n0 = _done.Count;
+            for (int k = 0; k < many * 3 && many > 0 && rest > 0; k++)
+            {
+                float R(int n) => Rnd(k * 7 + n, bricks, 960);
+                var by = _done[(int)(R(0) * (n0 - 0.001f))];
+                if (by.ends) continue;
+                Vector2 at = OnGround(by.to) + new Vector2(R(1) - 0.5f, R(2) - 0.5f) * 0.3f;
+                int shape = FirstSpill + (int)(R(3) * (Spills - 0.001f));
+                float wide = Shapes[shape].half.x, floor = FloorAt(at.x, at.y);
+                bool flat = floor < Blocked;
+                for (int c = 0; c < 8 && flat; c++) { float x = at.x + Mathf.Cos(c * 0.7854f) * wide, w = at.y + Mathf.Sin(c * 0.7854f) * wide; flat = Mathf.Abs(FloorAt(x, w) - floor) < 0.02f; }
+                if (!flat) continue;
+                float yaw = R(4) * 6.2831853f;
+                Vector3 X = axL * Mathf.Cos(yaw) + axT * Mathf.Sin(yaw);
+                var p = new Piece { shape = shape, late = true, deep = 1f, mass = 0.1f, to = World(at, floor), toQ = From(X, Vector3.Cross(Vector3.up, X), Vector3.up), t0 = by.t0 + by.tg + by.t1, t1 = 0.3f, t2 = 0.3f, t3 = 0.3f };
+                // it comes up out of the ground as the dust settles
+                p.from = p.at = p.to + Vector3.down * 0.03f;
+                p.fromQ = p.atQ = p.toQ;
+                p.b1 = p.b2 = p.to;
+                p.v1 = Arc(p.at, p.to, p.t1);
+                p.axis = Vector3.up;
+                _done.Add(p);
+                if (--many <= 0) break;
+            }
         }
 
         private static int HalfOf(float share) => share < 0.46f ? 0 : share < 0.58f ? 1 : 2;
@@ -532,7 +735,7 @@ namespace LR2.World
                 var s = kv.Value;
                 int key = kv.Key, r = key / 4096;
                 float R(int n) => Rnd(key, 3, 710 + n);
-                float away = _out[s.own[0]].gw, high = Mathf.InverseLerp(row.fall.y, row.fall.w, (s.v0 + s.v1) * 0.5f);
+                float away = _out[s.own[0]].gw * (R(9) < 0.3f ? -1f : 1f), high = Mathf.InverseLerp(row.fall.y, row.fall.w, (s.v0 + s.v1) * 0.5f);
                 Vector3 pivot = foot + axL * ((s.u0 + s.u1) * 0.5f) + Vector3.up * s.v0;
                 Vector3 v = axT * (away * Mathf.Lerp(0.25f, 1.1f, high) * (0.7f + 0.6f * R(0))) + Vector3.down * (0.2f + 0.4f * R(1)) + axL * ((R(2) - 0.5f) * 0.5f);
                 float w = away * (0.35f + 1.3f * R(3)) * Mathf.Lerp(0.6f, 1.2f, high), t0 = 0.05f * R(4) + 0.04f * r;
@@ -649,7 +852,7 @@ namespace LR2.World
 
             // how it lies: bricks mostly on their bed or their long side, clumps on the face
             float yaw = R(4) * 6.2832f, pick = R(5);
-            bool onFace = s.kind == 2 ? s.bricks.Length > 2 || pick < 0.7f : s.kind == 4 || pick > 0.62f;
+            bool onFace = s.kind == 2 || s.kind == 4 || pick > 0.62f;
             float hz = s.half.z * p.deep, tall = onFace ? hz : s.half.y;
             _feet.Clear();
             if (onFace)
@@ -660,8 +863,11 @@ namespace LR2.World
 
             float sx = 0f, sy = 0f, y = 0f;
             bool lies = false;
-            for (int n = 0; n < 44; n++)
+            int slides = 0;
+            for (int n = 0; n < 60 && !lies; n++)
             {
+                // down the slope of the heap to where it is flat enough to stay
+                for (; slides < 90 && Downhill(at, yaw, HeapSteep, out Vector2 lower); slides++) at = lower;
                 if (!Under(at, yaw, reach))
                 {
                     // part of it would be in the wall or another thing: a little further out, and turned along it
@@ -671,14 +877,15 @@ namespace LR2.World
                     continue;
                 }
                 y = Lowest(7, out sx, out sy);
-                float slope = Mathf.Sqrt(sx * sx + sy * sy);
-                lies = true;
-                if (slope < (n < 14 ? 0.62f : 0.85f)) break;
-                // too steep to lie on: it slides on
+                float slope = Mathf.Sqrt(sx * sx + sy * sy), tip = 0f;
+                foreach (var f in _feet) tip = Mathf.Max(tip, Mathf.Abs(sx * f.x) + Mathf.Abs(sx) * f.z + Mathf.Abs(sy * f.y) + Mathf.Abs(sy) * f.w);
+                bool tooHigh = y + tip + 2f * tall > Mathf.Min(FloorAt(at.x, at.y), 1e3f) + HeapHigh;
+                if (slope < 0.45f && !tooHigh) { lies = true; break; }
                 float cy = Mathf.Cos(yaw), si = Mathf.Sin(yaw);
-                Vector2 fall = new Vector2(-(sx * cy - sy * si), -(sx * si + sy * cy)) / slope;
-                if (n > 14) fall.y += side * 0.7f;
-                Vector2 next = at + fall * (n > 14 ? 0.09f : 0.06f);
+                Vector2 go = slope > 0.05f ? new Vector2(-(sx * cy - sy * si), -(sx * si + sy * cy)) / slope : new Vector2(R(9) - 0.5f, side);
+                // a full heap: on to its edge
+                if (tooHigh || n > 14) go.y += side * 0.7f;
+                Vector2 next = at + go * (tooHigh ? 0.12f : 0.07f);
                 at = GroundAt(next.x, next.y) >= Blocked ? at + new Vector2(0f, side * 0.06f) : next;
             }
             if (!lies || !Under(at, yaw, reach)) return false;
@@ -698,8 +905,9 @@ namespace LR2.World
                 _feet.AddRange(_lay);
                 if (!free) break;
             }
-            if (sx * sx + sy * sy > 1.4f) { float k = 1.18f / Mathf.Sqrt(sx * sx + sy * sy); sx *= k; sy *= k; y = Over(sx, sy); }
+            if (sx * sx + sy * sy > MostTilt * MostTilt) return false;
 
+            float g1 = GroundAt(land.x, land.y);
             // the heap grows by it: its top where that is over the cell, or its side
             float up = Mathf.Sqrt(1f + sx * sx + sy * sy), top = 2f * tall * up, lean = 2f * tall / up, lx = Mathf.Sqrt(1f + sx * sx), ly = Mathf.Sqrt(1f + sy * sy);
             Cells(at, yaw, reach + lean, Mathf.Min(0.06f, lean * Mathf.Max(Mathf.Abs(sx), Mathf.Abs(sy))));
@@ -738,15 +946,14 @@ namespace LR2.World
 
             // the arcs: down, a hop, a smaller one, and still
             Vector3 b1 = World(land, 0f);
-            float g1 = GroundAt(land.x, land.y);
-            b1.y = Mathf.Max(p.to.y, foot.y + (g1 >= Blocked ? 0f : Mathf.Min(g1, p.to.y - foot.y + 0.1f)) + tall * 0.8f);
+            b1.y = Mathf.Max(p.to.y, foot.y + (g1 >= Blocked ? 0f : g1) + tall * 0.8f);
             float vy = p.v1.y, high = p.at.y - b1.y;
             p.t1 = high > 0.01f || vy > 0.5f ? (vy + Mathf.Sqrt(Mathf.Max(0.01f, vy * vy + 2f * Gravity * Mathf.Max(0f, high)))) / Gravity : 0.09f;
             p.t1 = Mathf.Max(0.06f, p.t1);
             p.v1 = Arc(p.at, b1, p.t1);
             Vector3 b2 = Vector3.Lerp(b1, p.to, 0.8f);
             b2.y = p.to.y;
-            float T2 = Mathf.Clamp(hop, 0.07f, 0.42f), T3 = T2 * 0.42f;
+            float T2 = Mathf.Max(Mathf.Clamp(hop, 0.07f, 0.42f), Mathf.Min(0.7f, (at - land).magnitude / 2.4f)), T3 = Mathf.Min(0.2f, T2 * 0.42f);
             p.b1 = b1;
             p.b2 = b2;
             p.v2 = Arc(b1, b2, T2);
@@ -888,7 +1095,7 @@ namespace LR2.World
             else { b = p.b2; v = p.v3; s = t - p.t2; }
             at = b + v * s + Vector3.down * (0.5f * Gravity * s * s);
             // most of the turning in the air, the last of it dies out in the hops
-            float a = t / p.t3, first = p.t1 / p.t3, k = a < first ? a / first * 0.8f : 0.8f + 0.2f * (1f - (1f - (a - first) / (1f - first)) * (1f - (a - first) / (1f - first)));
+            float a = t / p.t3, first = p.t1 / p.t3, k = p.ends ? a : a < first ? a / first * 0.8f : 0.8f + 0.2f * (1f - (1f - (a - first) / (1f - first)) * (1f - (a - first) / (1f - first)));
             q = About(p.axis, p.angle * k) * p.atQ;
             return true;
         }

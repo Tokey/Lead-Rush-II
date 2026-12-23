@@ -272,7 +272,7 @@ namespace LR2.World
             var fall = go.AddComponent<LR2FallingWall>();
             fall.Setup(RubbleMat, _surface, area, _thick, Mathf.Max(u1 - u0, v1 - v0));
             fall.Dust = DustKind;
-            fall.By = _cause;
+            fall.By = _lastBy;
 
             // what the wall gave no longer hides anyone, and its marks go with it
             float reach = Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f;
@@ -326,7 +326,7 @@ namespace LR2.World
             if (r < 0.12f) return;
             var hole = new Hole { c = p, r = r, seed = WallBreach.StableHash(name) ^ (_holes.Count * 7919 + 31) };
             _holes.Add(hole);
-            _cause = _supportBy = by;
+            _cause = _supportBy = _lastBy = by;
             _lastShotNormal = (at - onWall).sqrMagnitude > 1e-4f ? (at - onWall).normalized : WorldAxisT;
             SetThrough(-_lastShotNormal);
             _dustOn = LR2WallDust.Enabled;

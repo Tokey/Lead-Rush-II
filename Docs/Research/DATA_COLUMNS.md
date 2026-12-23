@@ -488,7 +488,7 @@ The position is the flag. The progress runs from -1 to 1 and is seen from the lo
 |---|---|---|---|---|---|---|
 | `PROP_BREAK` | a prop breaks | attacker, 0 = not known | its centre | | path of the prop in the scene | `by=bullet`, `by=blast`, or, for the parts of a dumpster, also `by=collapse` |
 | `LAMP_BREAK`, `LAMP_FALL` | a lamp goes out, falls down | attacker, 0 = not known | its centre | | path of the lamp | `by=bullet`, `by=blast`, or `by=wall` (what held it is gone) |
-| `WALL_CELLS` | cells of a wall are removed; at most one row per wall in 0.08 s | who caused all of them; 0 for bullets and for several causes | middle of the cells | count of the cells | path of the wall | `nu=<columns>;nv=<rows>;exit=<0 or 1, the face of the wall that the first shots came out of; since 12-22>;cells=<runs>` |
+| `WALL_CELLS` | cells of a wall are removed; at most one row per wall in 0.08 s | who caused all of them; 0 for bullets and for several causes | middle of the cells | count of the cells | path of the wall | `nu=<columns>;nv=<rows>;exit=<0 or 1, the face of the wall that the first shots came out of; since 12-22>;side=<1 or -1, brick walls since 12-23: the blow went towards the front or the back>;cells=<runs>` |
 | `WALL_HOLE` | a hole opens in a wall | thrower; 0 for bullets | its centre | its radius in m | path of the wall | `src=bullet` or `src=blast` |
 | `WALL_COLLAPSE` | a piece of a wall falls | who caused it; 0 = not known | centre of the piece | its area in m² | path of the wall | `u0=;v0=;u1=;v1=`, the rectangle on the wall in m |
 | `WEATHER` | the weather changes; the first row is at the start of play | 0 | | | name of the new preset | `from=<preset before>;blend_s=<s>;by=<cause>` |

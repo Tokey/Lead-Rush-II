@@ -64,7 +64,7 @@ namespace LR2.World
             {
                 LR2BreakSounds.WarmCrumble();
                 CellWall.WarmRebar();
-                if (CellWall.BricksOn) LR2BrickFall.Warm();
+                if (CellWall.BricksOn) LR2BrickFall.WarmForMap();
                 _ = LR2WallDust.Enabled;     // makes its systems
             }
         }
@@ -160,20 +160,26 @@ namespace LR2.World
                 else if (col is BoxCollider box && box.attachedRigidbody == null && box.GetComponent<MeshRenderer>() != null
                          && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform))
                 {
+                    long from = LR2.Core.LR2HitchLog.Begin;
                     wall = CellWall.Make(box, box.gameObject.scene);
+                    LR2.Core.LR2HitchLog.Took("wall made breakable", from);
                     if (wall != null) { made = true; s_pending.Remove(box); }
                 }
+                long hit = LR2.Core.LR2HitchLog.Begin;
                 if (wall != null && s_blasted.Add(wall)) wall.OnBlast(at, power, by);
+                LR2.Core.LR2HitchLog.Took("wall blasted", hit);
+                hit = LR2.Core.LR2HitchLog.Begin;
                 if (made) wall.RebuildAll();     // once, with the hole in it
+                LR2.Core.LR2HitchLog.Took("wall built anew", hit);
             }
         }
 
         /// <summary>Called by Ballistics for a bullet that stopped in the world.</summary>
-        public static void OnBulletHit(Collider col, Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface)
+        public static void OnBulletHit(Collider col, Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface, Combatant by = null)
         {
             if (col == null || !ShotHolesOn) return;
             if (surface == SurfaceType.Glass || surface == SurfaceType.Water || surface == SurfaceType.Fabric || surface == SurfaceType.Flesh) return;
-            if (Owners.TryGetValue(col, out var owned) && owned != null) { owned.OnBulletHit(point, normal, dir, surface); return; }
+            if (Owners.TryGetValue(col, out var owned) && owned != null) { owned.OnBulletHit(point, normal, dir, surface, by); return; }
 
             var box = col as BoxCollider;
             if (box == null || box.attachedRigidbody != null || box.GetComponent<MeshRenderer>() == null) return;
@@ -194,6 +200,7 @@ namespace LR2.World
             long from = LR2.Core.LR2HitchLog.Begin;
             var wall = CellWall.Make(box, box.gameObject.scene);
             if (wall == null) { s_pending.Remove(box); return; }
+            wall.HitBy(by);
             wall.OpenShotHole(centre, point, normal, dir);
             wall.RebuildAll();       // once, with the hole in it
             s_pending.Remove(box);
@@ -547,6 +554,9 @@ namespace LR2.World
         private List<int> _gone;
         /// <summary>Who is behind what is removed now (null: not known, as for bullets), and behind the waiting cells.</summary>
         private Combatant _cause, _goneBy;
+        /// <summary>Who hit this wall last, with a round or a blast: what falls out of it and hurts somebody is his. Not in the log's rows.</summary>
+        private Combatant _lastBy;
+        internal void HitBy(Combatant by) => _lastBy = by;
         private bool _goneMixed;
         private float _nextCellsLog;
         private string _logPath;
@@ -582,7 +592,10 @@ namespace LR2.World
             {
                 _gone.Sort();
                 var text = new System.Text.StringBuilder(64);
-                text.Append("nu=").Append(_nu).Append(";nv=").Append(_nv).Append(";exit=").Append(_exitFace).Append(";cells=");
+                text.Append("nu=").Append(_nu).Append(";nv=").Append(_nv).Append(";exit=").Append(_exitFace);
+                // which way the blow went (1 the wall's front): a wall of bricks throws its pieces that way in a replay too
+                if (Bricked) text.Append(";side=").Append(BlowSide);
+                text.Append(";cells=");
                 float u = 0f, v = 0f;
                 for (int a = 0; a < _gone.Count;)
                 {
@@ -945,9 +958,10 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ shot holes
 
-        internal void OnBulletHit(Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface)
+        internal void OnBulletHit(Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface, Combatant by = null)
         {
-            _cause = null;   // the round does not say who fired it
+            _cause = null;   // the rows of the log name nobody for rounds
+            _lastBy = by;
             Vector2 p = PlanePoint(transform, _lenZ, point);
             // B329: a building's wall (not an outer wall) has no cap on its holes; they widen with every hit at their edge and join
             bool grow = Building && CollapseOn;

@@ -579,7 +579,7 @@ namespace LR2.World
             var fall = piece.go.AddComponent<LR2FallingWall>();
             fall.Setup(RubbleMat, _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
             fall.Dust = DustKind;
-            fall.By = _cause;
+            fall.By = _lastBy;
             fall.InChunks(breakAfter);
         }
 

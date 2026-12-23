@@ -192,7 +192,7 @@ namespace LR2.Weapons
                 if (!LR2.World.KillcamDirector.IsPlaying) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, LR2.World.DestructibleProp.LookOf(col, surface), false, null, true, col.transform);
                 LR2.Core.LR2HitchLog.Took("bullet impact look", lookFrom);
                 // B324: shots into one place of a wall open a hole after a while
-                LR2.World.WallBreach.OnBulletHit(col, hit.point, hit.normal, direction, surface);
+                LR2.World.WallBreach.OnBulletHit(col, hit.point, hit.normal, direction, surface, shooter);
                 var body = col.attachedRigidbody;
                 if (body != null && !body.isKinematic) body.AddForceAtPosition(direction * 6f, hit.point, ForceMode.Impulse);
                 GameEvents.RaiseNoise(shooter, hit.point, 6f, NoiseType.Impact);

@@ -13,13 +13,21 @@ namespace LR2.World
         /// <summary>Sub-meshes: the wall's face, the inside of a brick, the bare brickwork under a coat, mortar.</summary>
         public const int Face = 0, Core = 1, Under = 2, Mortar = 3;
 
-        public readonly List<Vector3> v = new List<Vector3>(4096), n = new List<Vector3>(4096);
-        public readonly List<Vector4> tan = new List<Vector4>(4096);
-        public readonly List<Vector2> uv = new List<Vector2>(4096);
-        public readonly List<int>[] t = { new List<int>(8192), new List<int>(8192), new List<int>(2048), new List<int>(4096) };
+        public readonly List<Vector3> v, n;
+        public readonly List<Vector4> tan;
+        public readonly List<Vector2> uv;
+        public readonly List<int>[] t;
         /// <summary>The same wall for rounds and feet: flat boxes without chamfers and mortar.</summary>
-        public readonly List<Vector3> cv = new List<Vector3>(2048);
-        public readonly List<int> ct = new List<int>(4096);
+        public readonly List<Vector3> cv;
+        public readonly List<int> ct;
+
+        /// <summary>With room for about this many points: one that need not grow leaves nothing to collect.</summary>
+        public LR2BrickMesher(int room = 4096)
+        {
+            v = new List<Vector3>(room); n = new List<Vector3>(room); tan = new List<Vector4>(room); uv = new List<Vector2>(room);
+            t = new[] { new List<int>(room), new List<int>(room), new List<int>(room / 2), new List<int>(room) };
+            cv = new List<Vector3>(room / 2); ct = new List<int>(room);
+        }
 
         // the wall the points belong to
         private bool _lenZ, _flip, _worldUv, _loose;
@@ -80,7 +88,7 @@ namespace LR2.World
                 if (z >= x && z >= y) { at = new Vector2(q.x, q.y); tx = Vector3.right; }
                 else if (y >= x) { at = new Vector2(q.x, q.z * 0.55f); tx = Vector3.right; }
                 else { at = new Vector2(q.z, q.y); tx = Vector3.forward; }
-                uv.Add(mat == Mortar ? MortarAt + new Vector2(Mathf.Repeat(p.x + 0.3f * p.z + 0.2f, 0.4f) - 0.2f, Mathf.Repeat(p.y + 0.5f * p.z + 0.07f, 0.14f) - 0.07f)
+                uv.Add(mat == Mortar ? MortarAt + new Vector2(Mathf.PingPong(p.x + 0.3f * p.z + 0.2f, 0.4f) - 0.2f, Mathf.PingPong(p.y + 0.5f * p.z + 0.07f, 0.14f) - 0.07f)
                      : mat == Core ? RawAt + new Vector2(Mathf.Clamp(at.x, -0.08f, 0.08f), Mathf.Clamp(at.y, -0.065f, 0.065f)) : _pu + at);
                 Vector3 g = tx - nor * Vector3.Dot(tx, nor);
                 g = g.sqrMagnitude > 1e-8f ? g.normalized : Vector3.up;

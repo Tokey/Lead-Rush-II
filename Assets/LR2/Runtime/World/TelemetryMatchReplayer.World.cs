@@ -366,9 +366,10 @@ namespace LR2.World
                 if (r.kind == Kind.Hole && TelemetryMatchReplayer.ExtraField(r.extra, "src") == "blast") hole = CellWall.HoleOf(w.wall.ReplayPlane(r.pos), r.size);
                 else if (r.kind == Kind.Collapse) fall = CellWall.FallOf(Number(r.extra, "u0"), Number(r.extra, "v0"), Number(r.extra, "u1"), Number(r.extra, "v1"));
                 if (r.kind != Kind.Cells || r.cells == null) continue;
+                int logged = Whole(r.extra, "side");      // since 12-23; before that it is guessed from the blast or the round
                 Vector3 way = BlastNear(i, r.pos, 4.5f, out Vector3 from) ? r.pos - from : _rep.ShotWay(r.t, r.pos);
                 float side = Vector3.Dot(way, through);
-                rows.Add(new CellWall.BrickRow { t = r.t, hole = hole, fall = fall, side = Mathf.Abs(side) < 1e-4f ? 0 : side > 0f ? 1 : -1 });
+                rows.Add(new CellWall.BrickRow { t = r.t, hole = hole, fall = fall, side = logged != 0 ? logged : Mathf.Abs(side) < 1e-4f ? 0 : side > 0f ? 1 : -1 });
                 hole = Vector3.zero;
                 fall = Vector4.zero;
             }

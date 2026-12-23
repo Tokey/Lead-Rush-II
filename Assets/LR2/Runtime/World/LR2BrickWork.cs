@@ -51,25 +51,32 @@ namespace LR2.World
             _cellsIn = new byte[_slots];
         }
 
-        private bool _laid;
+        private volatile bool _laid;
 
-        /// <summary>Which brick each cell belongs to (the rule of CellWall.FacetAt); about 1 ms, in the first job.</summary>
+        /// <summary>
+        /// Which brick each cell belongs to (the rule of CellWall.FacetAt). Worked out once, by the worker that needs it first; the other
+        /// one waits here until the tables are full.
+        /// </summary>
         private void Lay()
         {
             if (_laid) return;
-            _laid = true;
-            for (int j = 0; j < nv; j++)
+            lock (_cellSlot)
             {
-                float V = V0 + (j + 0.5f) * cv;
-                int b = Mathf.FloorToInt(V / Course);
-                float s = (b & 1) * Pitch * 0.5f, y = V / Course - b;
-                for (int i = 0; i < nu; i++)
+                if (_laid) return;
+                for (int j = 0; j < nv; j++)
                 {
-                    float x = (U0 + Us * (i + 0.5f) * cu - s) / Pitch;
-                    int a = Mathf.FloorToInt(x), k = Slot(a, b, x - a > CrackAt(a, b, y) ? 1 : 0);
-                    _cellSlot[j * nu + i] = k;
-                    _cellsIn[k]++;
+                    float V = V0 + (j + 0.5f) * cv;
+                    int b = Mathf.FloorToInt(V / Course);
+                    float s = (b & 1) * Pitch * 0.5f, y = V / Course - b;
+                    for (int i = 0; i < nu; i++)
+                    {
+                        float x = (U0 + Us * (i + 0.5f) * cu - s) / Pitch;
+                        int a = Mathf.FloorToInt(x), k = Slot(a, b, x - a > CrackAt(a, b, y) ? 1 : 0);
+                        _cellSlot[j * nu + i] = k;
+                        _cellsIn[k]++;
+                    }
                 }
+                _laid = true;
             }
         }
 
