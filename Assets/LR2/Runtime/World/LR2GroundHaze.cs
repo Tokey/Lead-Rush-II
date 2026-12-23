@@ -26,7 +26,7 @@ namespace LR2.World
     /// <item><see cref="AddSmoke"/>: smoke of destruction; the same air carries it.</item>
     /// </list>
     /// Look only: bots do not see it and nothing is logged. Off with <c>-lr2NoGroundHaze</c>; scripted runs need <c>-lr2Look</c> or
-    /// <c>-lr2GroundHaze</c>. <c>-lr2HazeGain X</c> makes it thicker or thinner (1), <c>-lr2HazeSteps N</c> sets the steps along the line
+    /// <c>-lr2GroundHaze</c>. <c>-lr2HazeGain X</c> makes it thicker or thinner (1.35 since 12-23, before 1), <c>-lr2HazeSteps N</c> sets the steps along the line
     /// of sight (12, 8 below the highest quality).
     /// </summary>
     public sealed partial class LR2GroundHaze : MonoBehaviour
@@ -127,7 +127,7 @@ namespace LR2.World
             // the lamps and the pipes of the map set themselves up in the first frames
             yield return null;
             yield return null;
-            _gain = Mathf.Clamp(LR2RunFlags.Number("-lr2HazeGain", 1f), 0f, 4f);
+            _gain = Mathf.Clamp(LR2RunFlags.Number("-lr2HazeGain", 1.35f), 0f, 4f);
             _steps = Mathf.Clamp((int)LR2RunFlags.Number("-lr2HazeSteps", QualitySettings.GetQualityLevel() == 0 ? 12f : 8f), 4, 32);
             _cmd = new CommandBuffer { name = "LR2 ground fog air" };
             _box = Box();
