@@ -283,7 +283,7 @@ namespace LR2.FX
         private static float Nearness(Vector3 at)
         {
             if (!LR2ParticleLightSync.HasView) return 1f;
-            return 1f - Mathf.Clamp01((Vector3.Distance(at, LR2ParticleLightSync.ViewPosition) - 22f) / 75f);
+            return 1f - Mathf.Clamp01((Vector3.Distance(at, LR2ParticleLightSync.ViewNear(at)) - 22f) / 75f);
         }
 
         /// <summary>The colour of the dust: the wall's own, paler, as ground stone is; darker under a roof, where the sky that lights

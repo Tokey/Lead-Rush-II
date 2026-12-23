@@ -29,10 +29,11 @@ namespace LR2.World
             && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2RunOff"));
         private static LR2RunOff s_instance;
+        private static float s_begin;
         private static readonly int IdRun = Shader.PropertyToID("_LR2RunOff");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; s_instance = null; Hidden = false; }
+        private static void ResetStatics() { s_enabled = null; s_instance = null; s_begin = 0f; Hidden = false; }
 
         private Material _material;
         private Mesh _mesh;
@@ -76,6 +77,7 @@ namespace LR2.World
                 if (shader == null || !shader.isSupported) { Debug.LogWarning("[LR2] B306 run-off: shader Hidden/LR2/RunOff missing or not supported"); s_enabled = false; return; }
                 s_instance = new GameObject("[LR2 Run Off]").AddComponent<LR2RunOff>();
                 s_instance._material = new Material(shader) { name = "LR2 Run Off (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                s_instance._amount = s_begin;
                 s_instance._gain = Mathf.Clamp(LR2RunFlags.Number("-lr2RunOffGain", 1f), 0f, 6f);
                 s_instance._compare = LR2RunFlags.HasFlag("-lr2RunOffAB");
                 s_instance.StartCoroutine(s_instance.Build());
@@ -83,12 +85,24 @@ namespace LR2.World
             s_instance.Show(rain, wetness, lit);
         }
 
+        /// <summary>The water that runs off after so many seconds of this rain: it comes with the rain in about ten seconds and thins out
+        /// over about a minute after it.</summary>
+        internal static float After(float amount, float rain, float seconds)
+        {
+            float want = rain > 0.08f ? 0.35f + 0.65f * Mathf.Clamp01(rain) : 0f;
+            return Mathf.MoveTowards(amount, want, seconds * (want > amount ? 0.1f : 1f / 60f));
+        }
+
+        /// <summary>A replay begins in the middle of a match, where the water runs already.</summary>
+        internal static void Begin(float amount)
+        {
+            s_begin = amount;
+            if (s_instance != null) s_instance._amount = amount;
+        }
+
         private void Show(float rain, float wetness, float lit)
         {
-            // comes with the rain in about ten seconds, thins out over about a minute after it
-            bool raining = rain > 0.08f;
-            float want = raining ? 0.35f + 0.65f * Mathf.Clamp01(rain) : 0f;
-            _amount = Mathf.MoveTowards(_amount, want, Time.deltaTime * (want > _amount ? 0.1f : 1f / 60f));
+            _amount = After(_amount, rain, Time.deltaTime);
             if (!_ready) return;
             if (_compare) Compare();
             // one upload a frame, however many pieces of a wall broke in it

@@ -70,7 +70,7 @@ namespace LR2.FX
             if (burst == null) return;
             _hits++;
             Prepare(burst, surface);
-            Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewPosition : point;
+            Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewNear(point) : point;
             float distance = Vector3.Distance(eye, point);
             // q148: at 22 m the dust at 1.55 times still read faintly; now 1.6 times there, 2.4 at 40 m and beyond
             float scale = Mathf.Clamp(1f + (distance - 8f) / 22f, 1f, 2.5f);

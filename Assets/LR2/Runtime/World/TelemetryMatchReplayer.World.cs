@@ -28,6 +28,8 @@ namespace LR2.World
 
         /// <summary>What of the match's world this replay shows, in one line (for checks).</summary>
         public string WorldNote => _world != null ? _world.Note : "off";
+        /// <summary>For the check: what of the world is not as the log has it at this moment ("" = all is).</summary>
+        internal string WorldWrong() => _world == null ? "no world" : _world.Ready ? _world.Wrong(MatchTime) : "not set up";
         /// <summary>False in the first frames of a replay, while its map still sets itself up.</summary>
         internal bool WorldSet => _world == null || _world.Ready;
         internal List<(float t, Vector3 pos, string what)> WorldMoments(int falls) => _world != null && _world.Ready ? _world.Moments(falls) : new List<(float, Vector3, string)>();
@@ -127,7 +129,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike }
 
         private sealed class Row
         {
@@ -186,10 +188,12 @@ namespace LR2.World
         private readonly List<Dumpster> _dumpsters = new List<Dumpster>();
         private readonly List<Lamp> _lamps = new List<Lamp>();
         private readonly List<Flying> _flying = new List<Flying>();
-        private int _cursor, _skipped, _sets;
+        private readonly List<Vector2> _rain = new List<Vector2>();      // time and rain of the WORLD rows
+        private int _cursor, _skipped, _sets, _rainRow;
         private float _from, _until = float.MaxValue, _pinned = -1f;
         private int _schema;
         private bool _blastsLogged, _throwsLogged, _lightLogged, _darkLogged;
+        private readonly bool _blind;
 
         public bool Ready { get; private set; }
         /// <summary>The log says where every grenade left the hand, where it went off and what it broke, so the replay shows those. With an
@@ -201,7 +205,21 @@ namespace LR2.World
             _rep = rep;
             _weather = spec.fullMatchViewer || spec.sideBySide || spec.matchWeather;
             _clock = spec.fullMatchViewer;
+            _blind = !spec.fullMatchViewer;
             ReadMeta(spec);
+        }
+
+        /// <summary>
+        /// In a match the storm throws its bolts mostly where the player looks: in the new recordings 43 % of them came down in the
+        /// picture of the person and 29 % in that of a bot. Where nobody may know who he is they change places with each other: the bolts
+        /// of the match at their times, but not in his view.
+        /// </summary>
+        private void MixStrikes()
+        {
+            var strikes = _rows.FindAll(r => r.kind == Kind.Strike);
+            if (!_blind || strikes.Count < 2) return;
+            var places = strikes.ConvertAll(r => r.pos);
+            for (int i = 0; i < strikes.Count; i++) strikes[i].pos = places[(i + strikes.Count / 2) % strikes.Count];
         }
 
         private void ReadMeta(TuringTrialSpec spec)
@@ -262,6 +280,7 @@ namespace LR2.World
                 case "WORLD": return Kind.Air;
                 case "GRENADE_EXPLODE": return Kind.Blast;
                 case "EXPLOSION": return Kind.Explosion;
+                case "LIGHTNING": return Kind.Strike;
                 default: return Kind.None;
             }
         }
@@ -272,7 +291,12 @@ namespace LR2.World
         {
             var kind = KindOf(type);
             if (kind == Kind.Blast) _blastsLogged = true;
-            if (kind == Kind.Air) { _lightLogged = true; _darkLogged |= Number(extra, "dark") > 0f; }
+            if (kind == Kind.Air)
+            {
+                _lightLogged = true;
+                _darkLogged |= Number(extra, "dark") > 0f;
+                if (TelemetryMatchReplayer.ExtraField(extra, "rain") != null) _rain.Add(new Vector2(t, Number(extra, "rain")));
+            }
             _rows.Add(new Row { t = t, kind = kind, actor = actor, pos = pos, size = size, item = item, extra = extra });
             // rows of one moment stay in the order of the file: what a blast did comes before the blast
             for (int i = _rows.Count - 1; i > 0 && _rows[i].t < _rows[i - 1].t; i--)
@@ -329,6 +353,8 @@ namespace LR2.World
         {
             Ready = true;
             float started = Time.realtimeSinceStartup;
+            WeatherSystem.StrikesFromLog = _weather && _lightLogged && _schema >= 7;
+            MixStrikes();
             var missing = new List<string>();
             foreach (var r in _rows)
             {
@@ -381,6 +407,57 @@ namespace LR2.World
         public string Note =>
             $"{_walls.Count} walls, {_props.Count} props, {_dumpsters.Count} dumpsters, {_lamps.Count} lamps, grenades {(Grenades ? "as logged" : "thrown again")}, " +
             $"weather {(_weather && _lightLogged ? $"of the match ({_limit:0} s)" : "of the replay's own clock")}, {_cursor} of {_rows.Count} rows, {_skipped} left out, {_sets} jumps";
+
+        /// <summary>The walls, props, lamps and the weather against the rows up to this time.</summary>
+        public string Wrong(float t)
+        {
+            var wrong = new List<string>();
+            foreach (var w in _walls)
+            {
+                int rows = 0;
+                while (rows < w.at.Count && w.at[rows] <= t) rows++;
+                int cells = w.wall != null ? w.wall.ReplayWrong(w.cells, rows) : 1;
+                if (cells > 0) wrong.Add($"{(w.wall != null ? w.wall.name : "a wall")}: {cells} cells");
+            }
+            foreach (var p in _props)
+                if (p.prop != null && (p.goneAt > t) != (p.prop.gameObject.activeInHierarchy && !p.shattered)) wrong.Add("prop " + p.prop.name);
+            foreach (var l in _lamps)
+                if (l.lamp != null && (l.breakAt <= t || l.fallAt <= t) != l.lamp.Broken) wrong.Add("lamp " + l.lamp.name);
+            var ws = WeatherSystem.Instance;
+            if (_weather && ws != null)
+            {
+                Row now = null;
+                foreach (var r in _rows) if (r.t > t) break; else if (r.kind == Kind.Weather) now = r;
+                if (now != null && ws.TargetName != now.item) wrong.Add($"weather {ws.TargetName}, logged {now.item}");
+                AirWrong(t, ws, wrong);
+            }
+            if (_schema >= 7 && _skipped > 0.02f * _rows.Count) wrong.Add($"{_skipped} of {_rows.Count} rows have no place on this map");
+            return string.Join("; ", wrong);
+        }
+
+        /// <summary>Light and rain against the two WORLD rows around this time.</summary>
+        private void AirWrong(float t, WeatherSystem ws, List<string> wrong)
+        {
+            Row a = null, b = null;
+            foreach (var r in _rows)
+            {
+                if (r.kind != Kind.Air) continue;
+                b = r;
+                if (r.t > t) break;
+                a = r;
+            }
+            if (a == null) return;
+            float between = Mathf.InverseLerp(a.t, b.t, t);
+            void Same(string what, float now)
+            {
+                float want = Mathf.Lerp(Number(a.extra, what), Number(b.extra, what), between);
+                if (Mathf.Abs(now - want) > 0.06f) wrong.Add(FormattableString.Invariant($"{what} {now:0.00}, logged {want:0.00}"));
+            }
+            if (_darkLogged) Same("dark", ws.Darkness);
+            Same("gold", ws.Gold);
+            Same("storm", ws.StormDeep);
+            Same("rain", ws.EffectiveRain);
+        }
 
         private object Find(Row r)
         {
@@ -697,6 +774,10 @@ namespace LR2.World
                     if (_weather) Change(r);
                     break;
 
+                case Kind.Strike:
+                    if (WeatherSystem.StrikesFromLog && WeatherSystem.Instance != null) WeatherSystem.Instance.StrikeFromLog(r.pos);
+                    break;
+
                 case Kind.Blast:
                     if (!Grenades) break;
                     int own = _flying.FindIndex(f => f.actor == r.actor);
@@ -761,10 +842,21 @@ namespace LR2.World
             // Older logs do not hold the light. Pinned, the sky would change its weather in a tenth of a second, so there it is left to
             // the clock of the replay, which the viewer sets to that of the match.
             if (!_lightLogged) return;
+            if (_rain.Count > 0) WeatherSystem.s_rainAt = RainAt(t);
             float p = _darkLogged ? Mathf.Clamp01(t / _limit) : 0f;      // a scripted match had no arc: the light of its start
             if (Mathf.Abs(p - _pinned) < 0.0005f) return;
             _pinned = p;
             WeatherSystem.s_darkAt = p;
+        }
+
+        /// <summary>The rain of this moment as logged. The start of a match and every strike bring 38 s of heavy rain; until 12-22 a clip that
+        /// began inside such a shower was dry where the match had the most rain (246 to 282 s into a match with a storm).</summary>
+        private float RainAt(float t)
+        {
+            while (_rainRow + 1 < _rain.Count && _rain[_rainRow + 1].x <= t) _rainRow++;
+            while (_rainRow > 0 && _rain[_rainRow].x > t) _rainRow--;
+            Vector2 a = _rain[_rainRow], b = _rain[Mathf.Min(_rainRow + 1, _rain.Count - 1)];
+            return Mathf.Lerp(a.y, b.y, Mathf.InverseLerp(a.x, b.x, t));
         }
 
         private static int Preset(WeatherSystem ws, string name) => string.IsNullOrEmpty(name) ? -1 : Array.FindIndex(ws.presets, p => p.name == name);
@@ -775,20 +867,19 @@ namespace LR2.World
             var ws = WeatherSystem.Instance;
             if (ws == null) return;
             Row now = null;
-            float wet = 0f, rain = 0f, soon = 0f, at = 0f;
+            float wet = 0f, runs = 0f, rain = 0f, at = 0f;
             foreach (var r in _rows)
             {
-                if (r.t > t + 4f) break;
-                if (r.kind == Kind.Air) soon = Mathf.Max(soon, Number(r.extra, "rain"));
-                if (r.t > t) continue;
+                if (r.t > t) break;
                 if (r.kind == Kind.Weather) now = r;
                 if (r.kind != Kind.Air) continue;
-                if (r.t < t - 4f) soon = 0f;
                 wet = Wet(wet, rain, r.t - at);
+                runs = LR2RunOff.After(runs, rain, r.t - at);
                 at = r.t;
                 rain = Number(r.extra, "rain");
             }
             wet = Wet(wet, rain, t - at);
+            runs = LR2RunOff.After(runs, rain, t - at);
             int to = now != null ? Preset(ws, now.item) : -1;
             if (to < 0) return;           // a log without weather
             float took = Number(now.extra, "blend_s"), done = took > 0f ? Mathf.Clamp01((t - now.t) / took) : 1f;
@@ -803,10 +894,9 @@ namespace LR2.World
             float storm = Mathf.SmoothStep(0f, 1f, done);
             storm = (ws.presets[to].kind == WeatherKind.Thunderstorm ? storm : 0f) + (from >= 0 && ws.presets[from].kind == WeatherKind.Thunderstorm ? 1f - storm : 0f);
             ws._stormDeep = storm;
-            // the shower a match begins with
-            if (t < 34f && soon > ws.presets[to].rain + 0.2f) ws.TriggerThunderRain(soon, 38f - t);
-            else ws.EndThunderRain();
+            ws.EndThunderRain();     // the shower that this map began with: the rain is that of the log (RainAt)
             ws.Wetness = wet;        // on the ground and the walls from the next frame on
+            LR2RunOff.Begin(runs);
         }
 
         /// <summary>How wet the ground is after some seconds of this rain (the rule of WeatherSystem).</summary>
@@ -837,7 +927,9 @@ namespace LR2.World
         {
             // a network match that began meanwhile has set it for itself already
             if (Grenades && LR2.Net.NetGame.Instance == null) SoldierController.NetGrenadesFromServer = false;
-            WeatherSystem.s_darkAt = null;
+            WeatherSystem.s_darkAt = WeatherSystem.s_rainAt = null;
+            LR2RunOff.Begin(0f);
+            WeatherSystem.StrikesFromLog = false;
         }
     }
 }

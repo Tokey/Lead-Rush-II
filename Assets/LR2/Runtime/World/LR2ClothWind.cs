@@ -256,13 +256,11 @@ namespace LR2.World
                 dir = Quaternion.Euler(0f, (Mathf.PerlinNoise(t * 0.05f, 1.3f) - 0.5f) * 50f, 0f) * dir;
                 Vector3 push = dir * ((4f + 14f * wind) * gust);
                 Vector3 flutter = new Vector3(1f, 0.6f, 1f) * (2f + 10f * wind) * gust;
-                var cam = LR2Math.CachedMainCamera();
-                Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
                 for (int i = 0; i < s_cloths.Count; i++)
                 {
                     var c = s_cloths[i];
                     if (c == null || Unheld(c)) continue;
-                    bool near = cam == null || (c.transform.position - eye).sqrMagnitude < SleepDistance * SleepDistance;
+                    bool near = LR2Math.NearView(c.transform.position, SleepDistance);
                     if (c.enabled != near) c.enabled = near;
                     if (!near) continue;
                     bool hanging = s_hanging.Contains(c);

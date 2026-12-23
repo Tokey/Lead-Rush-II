@@ -116,8 +116,7 @@ namespace LR2.FX
 
         private static void FootstepParticles(Vector3 position, SurfaceType surface, float intensity)
         {
-            var cam = Camera.main;
-            if (cam == null || (position - cam.transform.position).sqrMagnitude > 35f * 35f) return;
+            if (!LR2Math.NearestEye(position, out Vector3 eye) || (position - eye).sqrMagnitude > 35f * 35f) return;
             var weather = LR2.World.WeatherSystem.Instance;
             if (weather != null && weather.Wetness > 0.25f && !LR2Audio.IsIndoors(position + Vector3.up * 0.4f))
             {
@@ -419,6 +418,19 @@ namespace LR2.FX
                 baseSize = size
             };
             Slots[slotIndex] = slot;
+        }
+
+        /// <summary>A replay goes to another moment: the marks of what it showed until now go away.</summary>
+        public static void ClearMarks()
+        {
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                var slot = Slots[i];
+                if (!slot.active) continue;
+                Release(ref slot);
+                Slots[i] = slot;
+            }
+            foreach (var c in Cracks) if (c.go != null) c.go.SetActive(false);
         }
 
         /// <summary>B324: a wall opened under these marks: the bullet-hole decals within <paramref name="radius"/> go away.</summary>

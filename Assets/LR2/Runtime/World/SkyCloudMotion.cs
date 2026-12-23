@@ -117,7 +117,10 @@ namespace LR2.World
             float windFactor = WeatherSystem.Wind;
             float flash = w != null ? w.LightningFlash : 0f;
             float stormTarget = w != null ? w.CloudStormWeight : Mathf.Clamp01(rain * 0.85f);
-            _storm = Mathf.MoveTowards(_storm, stormTarget, Time.deltaTime * 0.14f);
+            // a clip of a replay begins in the middle of a match: its sky stands as it was, it does not close in the first 7 s
+            var replay = TelemetryMatchReplayer.Instance;
+            bool begins = replay != null && replay.Holding;
+            _storm = begins ? stormTarget : Mathf.MoveTowards(_storm, stormTarget, Time.deltaTime * 0.14f);
             // B281: a thunderstorm closes the sky: a thick dark deck without a gap
             float deep = w != null ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(w.StormDeep / 0.7f)) : 0f;
 
@@ -126,7 +129,7 @@ namespace LR2.World
                             + (Mathf.PerlinNoise(t * 0.25f, 5.7f) - 0.5f) * 0.25f * _storm;
             float baseWind = Mathf.Lerp(42f, 185f, Mathf.Clamp01(Mathf.Max(_storm, windFactor * 0.65f)));
             float targetSpeed = baseWind * Mathf.Max(0.4f, gust);
-            _speed = _speed < 0f ? targetSpeed : Mathf.Lerp(_speed, targetSpeed, 1f - Mathf.Exp(-Time.deltaTime * 0.7f));
+            _speed = begins || _speed < 0f ? targetSpeed : Mathf.Lerp(_speed, targetSpeed, 1f - Mathf.Exp(-Time.deltaTime * 0.7f));
             float dir = 232f + (Mathf.PerlinNoise(t * 0.012f, 7.7f) - 0.5f) * (24f + 42f * _storm);
 
             if (_clouds != null)

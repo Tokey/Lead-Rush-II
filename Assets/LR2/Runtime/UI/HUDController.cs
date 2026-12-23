@@ -1999,8 +1999,9 @@ namespace LR2.UI
             {
                 var mm = MatchManager.Instance;
                 // 12-11: the side-by-side Turing view draws its own two panes; the player HUD stays hidden
-                float target = (mm != null && mm.State == MatchState.Ended) || LR2.Game.SideBySideView.Instance != null ? 0f : 1f;
-                hudGroup.alpha = Mathf.MoveTowards(hudGroup.alpha, target, dt * 3f);
+                bool panes = LR2.Game.SideBySideView.Instance != null;
+                float target = (mm != null && mm.State == MatchState.Ended) || panes ? 0f : 1f;
+                hudGroup.alpha = panes ? 0f : Mathf.MoveTowards(hudGroup.alpha, target, dt * 3f);
             }
         }
     }

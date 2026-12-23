@@ -69,5 +69,19 @@ namespace LR2.Core
             _cachedMainCam = Camera.main;
             return _cachedMainCam;
         }
+
+        /// <summary>The eye nearest to a point: that of the main camera, or side by side that of the right half when it is nearer. (Until
+        /// 12-22 every effect with a reach followed the left half only.) False without a camera.</summary>
+        public static bool NearestEye(Vector3 p, out Vector3 eye)
+        {
+            var cam = CachedMainCamera();
+            eye = cam != null ? cam.transform.position : default;
+            if (!LR2.Game.SideBySideView.TryRightEye(out Vector3 right)) return cam != null;
+            if (cam == null || (right - p).sqrMagnitude < (eye - p).sqrMagnitude) eye = right;
+            return true;
+        }
+
+        /// <summary>True within this distance of an eye, and without a camera.</summary>
+        public static bool NearView(Vector3 p, float distance) => !NearestEye(p, out Vector3 eye) || (eye - p).sqrMagnitude < distance * distance;
     }
 }

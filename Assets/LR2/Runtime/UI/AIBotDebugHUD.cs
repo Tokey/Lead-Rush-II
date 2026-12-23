@@ -295,6 +295,7 @@ namespace LR2.UI
         {
             if (MatchManager.Instance == null) return false;
             if (TuringTestRunner.IsSessionActive) return false;
+            if (ReplayStudio.Mode == ReplayStudioMode.SideBySide) return false;     // it would name the bot of the pair
             return DevFlagRequested || SpectatorCamera.Instance != null || (SkirmishSetup.Active && SkirmishSetup.PlayerSpectates);
         }
 

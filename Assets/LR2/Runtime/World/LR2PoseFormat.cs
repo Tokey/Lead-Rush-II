@@ -77,10 +77,16 @@ namespace LR2.World
         }
 
         /// <summary>Inverse of <see cref="Encode"/>: frames x words samples, bit-identical to what was recorded. Version 1 logs
-        /// (XOR deltas) decode too.</summary>
-        public static uint[] Decode(byte[] comp, int compOffset, int compLen, int frames, int words, int rawLen, uint crc, int version = Version)
+        /// (XOR deltas) decode too. Any thread may call it. <paramref name="into"/>: an old array that is big enough is used again.</summary>
+        public static uint[] Decode(byte[] comp, int compOffset, int compLen, int frames, int words, int rawLen, uint crc, int version = Version, uint[] into = null)
         {
-            var raw = new byte[rawLen];
+            var raw = System.Buffers.ArrayPool<byte>.Shared.Rent(rawLen);
+            try { return Decode(raw, comp, compOffset, compLen, frames, words, rawLen, crc, version, into); }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(raw); }
+        }
+
+        private static uint[] Decode(byte[] raw, byte[] comp, int compOffset, int compLen, int frames, int words, int rawLen, uint crc, int version, uint[] into)
+        {
             using (var ms = new MemoryStream(comp, compOffset, compLen, false))
             using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
             {
@@ -94,7 +100,7 @@ namespace LR2.World
                 if (got != rawLen) throw new InvalidDataException($"LR2P chunk short: {got} of {rawLen} bytes");
             }
             if (Crc32(raw, rawLen) != crc) throw new InvalidDataException("LR2P chunk CRC mismatch");
-            var buf = new uint[frames * words];
+            var buf = into != null && into.Length >= frames * words ? into : new uint[frames * words];
             for (int j = 0; j < words; j++)
             {
                 int plane0 = (j * 4) * frames;

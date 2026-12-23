@@ -74,6 +74,7 @@ namespace LR2.World
             {
                 plants = _plants,
                 camPos = cam != null ? cam.transform.position : Vector3.zero,
+                otherEye = LR2.Game.SideBySideView.TryRightEye(out Vector3 right) ? right : new Vector3(0f, -9999f, 0f),
                 hasCam = cam != null,
                 frameParity = Time.frameCount & 1,
                 time = Time.time * frequency * (0.7f + wind * 0.8f),
@@ -85,7 +86,7 @@ namespace LR2.World
         private struct Sway : IJobParallelForTransform
         {
             [ReadOnly] public NativeArray<Plant> plants;
-            public Vector3 camPos;
+            public Vector3 camPos, otherEye;     // otherEye: the right half side by side
             public bool hasCam;
             public int frameParity;
             public float time, a;
@@ -96,7 +97,7 @@ namespace LR2.World
                 var p = plants[i];
                 if (hasCam)
                 {
-                    float sqrDist = (t.position - camPos).sqrMagnitude;
+                    float sqrDist = Mathf.Min((t.position - camPos).sqrMagnitude, (t.position - otherEye).sqrMagnitude);
                     if (sqrDist > 900f) return; // > 30m: skip distant non-visible transform updates
                     // B290: plants at 18 to 30 m moved on every second frame only, which showed as a flutter at a high frame rate
                 }

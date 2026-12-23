@@ -49,9 +49,21 @@ namespace LR2.World
         public static bool Show = true;
 
         private static LR2RainImpacts _instance;
+        // side by side the right eye has a cache and a renderer of its own, each shown to its own camera only (LR2.Game.SideBySideView)
+        private static LR2RainImpacts _right;
+        private MaterialPropertyBlock _own;      // the right one's numbers; the first writes them for every shader, as before
+        private bool _meshBorrowed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Show = true; FocusOverride = null; _instance = null; }
+        private static void ResetStatics() { s_enabled = null; Show = true; FocusOverride = null; _instance = _right = null; }
+
+        /// <summary>Called before each of the two cameras of the side by side view is culled.</summary>
+        internal static void ShowTo(bool rightEye)
+        {
+            if (_right == null || _instance == null) return;
+            _instance._renderer.forceRenderingOff = rightEye;
+            _right._renderer.forceRenderingOff = !rightEye;
+        }
 
         private Mesh _mesh;
         private MeshRenderer _renderer;
@@ -84,9 +96,11 @@ namespace LR2.World
         public static void Tick(Camera cam, float rain, float wetness, float lit)
         {
             if (!Enabled) return;
+            var other = LR2.Game.SideBySideView.RightCamera;
             if (_instance == null)
             {
-                if (rain < 0.05f || cam == null) return;
+                // side by side they are made behind the loading curtain, whether it rains then or not: 40 ms of work
+                if ((rain < 0.05f && other == null) || cam == null) return;
                 var shader = Resources.Load<Shader>("LR2/LR2_RainImpacts");
                 if (shader == null || !shader.isSupported) { Debug.LogWarning("[LR2] B306 rain splashes: shader Hidden/LR2/RainImpacts missing or not supported"); s_enabled = false; return; }
                 var go = new GameObject("[LR2 Rain Impacts]");
@@ -94,6 +108,14 @@ namespace LR2.World
                 _instance.Build(shader);
             }
             _instance.Step(cam, rain, wetness, lit);
+            if (other == null) return;
+            if (_right == null)
+            {
+                _right = new GameObject("[LR2 Rain Impacts, right half]").AddComponent<LR2RainImpacts>();
+                _right._own = new MaterialPropertyBlock();
+                _right.Build(_instance._material.shader);
+            }
+            _right.Step(other, rain, wetness, lit);
         }
 
         /// <summary>A prop broke or a crater formed: the cells under these bounds are cast again.</summary>
@@ -102,6 +124,7 @@ namespace LR2.World
             LR2RunOff.Invalidate(b);   // what dripped or ran there goes with it
             if (_instance == null) return;
             _instance.QueueBounds(b);
+            if (_right != null) _right.QueueBounds(b);
         }
 
         public static string Describe()
@@ -133,31 +156,9 @@ namespace LR2.World
 
             int splashes = Quads[0] + Quads[1] + Quads[2];
             int total = splashes + RingQuads[0] + RingQuads[1] + RingQuads[2];
-            var verts = new Vector3[total * 4];
-            var uv0 = new Vector4[total * 4];
-            var uv1 = new Vector4[total * 4];
-            var idx = new int[total * 6];
-            var rng = new System.Random(3060421);
-            int q = 0;
-            for (int ring = 0; ring < 2; ring++)
-            for (int t = 0; t < Tiers; t++)
-                for (int n = 0; n < (ring == 0 ? Quads[t] : RingQuads[t]); n++, q++)
-                {
-                    float phase = (float)rng.NextDouble(), per = (float)rng.NextDouble();
-                    for (int c = 0; c < 4; c++)
-                    {
-                        uv0[q * 4 + c] = new Vector4(c == 0 || c == 3 ? -1f : 1f, c >= 2 ? 1f : 0f, phase, per);
-                        uv1[q * 4 + c] = new Vector4(t, q, ring, 0f);
-                    }
-                    idx[q * 6 + 0] = q * 4; idx[q * 6 + 1] = q * 4 + 1; idx[q * 6 + 2] = q * 4 + 2;
-                    idx[q * 6 + 3] = q * 4; idx[q * 6 + 4] = q * 4 + 2; idx[q * 6 + 5] = q * 4 + 3;
-                }
-            _mesh = new Mesh { name = "LR2 Rain Impacts", indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.HideAndDontSave };
-            _mesh.vertices = verts;
-            _mesh.SetUVs(0, uv0);
-            _mesh.SetUVs(1, uv1);
-            _mesh.SetTriangles(idx, 0, false);
-            _mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 200f);   // the object follows the camera; the shader places every quad
+            _meshBorrowed = _instance != null && _instance != this && _instance._mesh != null;
+            if (_meshBorrowed) _mesh = _instance._mesh;
+            else _mesh = MakeMesh(total);
 
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             _renderer = gameObject.AddComponent<MeshRenderer>();
@@ -178,6 +179,36 @@ namespace LR2.World
                 _ringCap[t] = Mathf.Max(1e-3f, RingQuads[t] * RingShare / (tile * tile));
             }
             Debug.Log(System.FormattableString.Invariant($"[LR2] B306 rain splashes made: {splashes} splash quads and {total - splashes} ring quads, cache {N}x{N * Tiers}, cells {CellSize[0]}/{CellSize[1]}/{CellSize[2]} m"));
+        }
+
+        private static Mesh MakeMesh(int total)
+        {
+            var verts = new Vector3[total * 4];
+            var uv0 = new Vector4[total * 4];
+            var uv1 = new Vector4[total * 4];
+            var idx = new int[total * 6];
+            var rng = new System.Random(3060421);
+            int q = 0;
+            for (int ring = 0; ring < 2; ring++)
+            for (int t = 0; t < Tiers; t++)
+                for (int n = 0; n < (ring == 0 ? Quads[t] : RingQuads[t]); n++, q++)
+                {
+                    float phase = (float)rng.NextDouble(), per = (float)rng.NextDouble();
+                    for (int c = 0; c < 4; c++)
+                    {
+                        uv0[q * 4 + c] = new Vector4(c == 0 || c == 3 ? -1f : 1f, c >= 2 ? 1f : 0f, phase, per);
+                        uv1[q * 4 + c] = new Vector4(t, q, ring, 0f);
+                    }
+                    idx[q * 6 + 0] = q * 4; idx[q * 6 + 1] = q * 4 + 1; idx[q * 6 + 2] = q * 4 + 2;
+                    idx[q * 6 + 3] = q * 4; idx[q * 6 + 4] = q * 4 + 2; idx[q * 6 + 5] = q * 4 + 3;
+                }
+            var mesh = new Mesh { name = "LR2 Rain Impacts", indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.HideAndDontSave };
+            mesh.vertices = verts;
+            mesh.SetUVs(0, uv0);
+            mesh.SetUVs(1, uv1);
+            mesh.SetTriangles(idx, 0, false);
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 200f);   // the object follows the camera; the shader places every quad
+            return mesh;
         }
 
         private void Step(Camera cam, float rain, float wetness, float lit)
@@ -215,9 +246,23 @@ namespace LR2.World
             float gain = _optGain;
             float k = 1.25f * lit * gain;
 
+            for (int t = 0; t < Tiers; t++) _winV[t] = new Vector4(_win[t].x, _win[t].y, 0f, 0f);
+            if (_own != null)
+            {
+                _own.SetVectorArray(IdTier, _tierV);
+                _own.SetVectorArray(IdRange, _rangeV);
+                _own.SetVectorArray(IdWin, _winV);
+                _own.SetVector(IdA, new Vector4(Time.time, _density, size, fog));
+                _own.SetVector(IdCol, new Vector4(0.886f * k, 0.94f * k, 1.0f * k, 0.6f));
+                _own.SetTexture(IdCache, _cache);
+                _own.SetVector(IdRing, new Vector4(_ringDensity, RingCycle, size, 0.26f * ringGain));
+                _own.SetVector(IdRingCap, _ringCap);
+                _renderer.SetPropertyBlock(_own);
+                _renderer.enabled = rainK > 0f;
+                return;
+            }
             Shader.SetGlobalVectorArray(IdTier, _tierV);
             Shader.SetGlobalVectorArray(IdRange, _rangeV);
-            for (int t = 0; t < Tiers; t++) _winV[t] = new Vector4(_win[t].x, _win[t].y, 0f, 0f);
             Shader.SetGlobalVectorArray(IdWin, _winV);
             Shader.SetGlobalVector(IdA, new Vector4(Time.time, _density, size, fog));
             Shader.SetGlobalVector(IdCol, new Vector4(0.886f * k, 0.94f * k, 1.0f * k, 0.6f));
@@ -335,10 +380,11 @@ namespace LR2.World
             if (_jobCount > 0) _job.Complete();
             if (_cmds.IsCreated) _cmds.Dispose();
             if (_hits.IsCreated) _hits.Dispose();
-            if (_mesh != null) Destroy(_mesh);
+            if (_mesh != null && !_meshBorrowed) Destroy(_mesh);
             if (_material != null) Destroy(_material);
             if (_cache != null) Destroy(_cache);
             if (_instance == this) _instance = null;
+            if (_right == this) _right = null;
         }
     }
 }

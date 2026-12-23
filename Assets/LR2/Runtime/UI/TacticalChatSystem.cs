@@ -449,7 +449,7 @@ namespace LR2.UI
         private void HandlePlayerChatInput(float now)
         {
             var kb = Keyboard.current;
-            if (kb == null) return;
+            if (kb == null || LR2.Game.SideBySideView.Instance != null) return;     // nobody to write to, and the chat is hidden
 
             if (!_typing)
             {

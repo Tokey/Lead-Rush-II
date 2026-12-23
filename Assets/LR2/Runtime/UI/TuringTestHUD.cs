@@ -295,7 +295,7 @@ namespace LR2.UI
                     bool typing = _notesInput != null && _notesInput.isFocused;
                     if (kb != null && kb.f8Key.wasPressedThisFrame) { _loopVerdictOpen = true; _panelHidden = false; }
                     if (kb != null && !typing && kb.hKey.wasPressedThisFrame && _loopVerdictOpen) _panelHidden = !_panelHidden;
-                    if (mm == null || mm.State == MatchState.Playing) _watchedSeconds += Time.unscaledDeltaTime;
+                    if ((mm == null || mm.State == MatchState.Playing) && !rep.Holding) _watchedSeconds += Time.unscaledDeltaTime;
                 }
                 CursorFree = _loopVerdictOpen && !_panelHidden;
                 if (_loopVerdictOpen)
@@ -340,7 +340,7 @@ namespace LR2.UI
             }
 
             ShowOnly(_topBar);
-            if (Time.timeScale > 0.01f && (mm == null || mm.State == MatchState.Playing))
+            if (Time.timeScale > 0.01f && (mm == null || mm.State == MatchState.Playing) && !TelemetryMatchReplayer.IsHolding)
                 _watchedSeconds += Time.unscaledDeltaTime;
 
             UpdateTopBar(spec, mm);

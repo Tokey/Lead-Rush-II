@@ -791,6 +791,8 @@ namespace LR2.Game
             CurrentTrialIndex = 0;
             IsSessionActive = true;
             JustCompletedSummary = "";
+            Application.quitting -= ExportUnfinished;
+            Application.quitting += ExportUnfinished;
 
             LaunchCurrentTrial();
         }
@@ -1478,6 +1480,12 @@ namespace LR2.Game
             Cursor.visible = true;
             if (Application.CanStreamedLevelBeLoaded(LR2Session.MenuScene))
                 SceneManager.LoadScene(LR2Session.MenuScene);
+        }
+
+        /// <summary>QUIT in the pause menu or a closed window: what was rated so far is kept.</summary>
+        private static void ExportUnfinished()
+        {
+            if (IsSessionActive && !IsScorecardReady && Ratings.Count > 0) ExportResults();
         }
 
         public static void AbortSession()

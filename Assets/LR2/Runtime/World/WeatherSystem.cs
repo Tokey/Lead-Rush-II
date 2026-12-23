@@ -132,6 +132,8 @@ namespace LR2.World
         /// <summary>B286: how much of the dark deck hangs over the map before the match (the middle has all of it, the end is set per map).</summary>
         private const float ArcBefore = 0.12f;
         internal static float? s_darkAt;
+        /// <summary>The rain of a match that is replayed, as its log has it (null: the rain of the weather and of its showers).</summary>
+        internal static float? s_rainAt;
         /// <summary><c>-lr2DarkAt 0.5</c> pins the place in the match the weather is drawn for (0 start, 1 end), for pictures.</summary>
         private static float DarkAt => s_darkAt ??= LR2.Core.LR2RunFlags.Number("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
@@ -340,6 +342,9 @@ namespace LR2.World
 
         private void OnApplicationQuit() => RestoreWetSurfaces();
 
+        /// <summary>The weather that is there or on its way, as the match log names it.</summary>
+        internal string TargetName => presets.Length > 0 ? presets[_to].name : "";
+
         /// <summary>QA / features page: switch to the first preset of <paramref name="kind"/> immediately (no blend).</summary>
         public bool ForceWeatherNow(WeatherKind kind)
         {
@@ -393,6 +398,14 @@ namespace LR2.World
             }
             if (logging && !_startLogged) LogWeather("", 0f, "start");
             _startLogged = logging;
+        }
+
+        /// <summary>A replay whose log holds the lightning of the match: the storm throws no bolts of its own (LR2StormFx).</summary>
+        internal static bool StrikesFromLog;
+
+        internal void StrikeFromLog(Vector3 at)
+        {
+            if (_stormFx != null && at != Vector3.zero) _stormFx.StrikeAt(ActiveViewCamera(), at);     // (the flash of the old look has no place)
         }
 
         private void LogStrike(Vector3 at)
@@ -451,7 +464,7 @@ namespace LR2.World
             if (s_newLook && !LR2.Core.LR2RunFlags.IsAutomatedRun)
             {
                 var kb = UnityEngine.InputSystem.Keyboard.current;
-                if (kb != null && kb.f7Key.wasPressedThisFrame && _blend >= 1f)
+                if (kb != null && kb.f7Key.wasPressedThisFrame && _blend >= 1f && !TelemetryMatchReplayer.IsPlaying)     // a replay has the weather of its match
                 {
                     bool stormNow = presets[_to].kind == WeatherKind.Thunderstorm;
                     int want = -1;
@@ -496,7 +509,7 @@ namespace LR2.World
                 float fadeOut = Mathf.Clamp01((_thunderRainUntil - Time.time) / 5f);
                 thunderK = _thunderRainBoost * fadeIn * fadeOut;
             }
-            float effectiveRain = Mathf.Clamp01(Mathf.Max(rainK, thunderK));
+            float effectiveRain = s_rainAt ?? Mathf.Clamp01(Mathf.Max(rainK, thunderK));
             // B281: the light goes while the storm is still coming in: fully dim at 70 % of the way, before the rain is at its heaviest
             float stormShare = a.kind == WeatherKind.Thunderstorm && b.kind == WeatherKind.Thunderstorm ? 1f
                 : (a.kind == WeatherKind.Thunderstorm ? 1f - t : 0f) + (b.kind == WeatherKind.Thunderstorm ? t : 0f);
@@ -583,6 +596,7 @@ namespace LR2.World
             var cam = ActiveViewCamera();
             UpdateRain(effectiveRain, cam);
             UpdateGroundSplashesAndVisor(effectiveRain, cam);
+            RainOfTheRightHalf(effectiveRain);
             UpdateWorldWetness(effectiveRain);
             if (s_newLook) LR2RainImpacts.Tick(cam, effectiveRain, Wetness, rainLit);   // B306: splashes where the rain meets the ground
             LR2RunOff.Tick(effectiveRain, Wetness, rainLit);                            // B306: drips from edges and rivulets down walls
@@ -677,13 +691,60 @@ namespace LR2.World
                     if (_rainNear.isPlaying) EmitRain(_rainNear, new Vector3(10f, 1f, 10f), 0f, nearRain * 950f, wx, 17f, 21f, 0.45f, 0.7f, ref _rainNearAcc);
                 }
             }
-            if (_rainSource != null)
+            if (_rainSource != null && (s_oneRain == true || !LR2.Game.SideBySideView.IsMutedCamera(cam)))
             {
                 bool indoors = cam != null ? _cameraIndoors : LR2Audio.IsIndoors(LR2Audio.ListenerPosition);
                 float mix = LR2Audio.CategoryVolume(AudioCategory.Ambience) / 0.68f;
                 _rainSource.volume = Mathf.Lerp(_rainSource.volume, amount * rainVolume * mix * (indoors ? 0.45f : 1f), 1f - Mathf.Exp(-2f * Time.deltaTime));
                 if (_rainLowPass != null) _rainLowPass.cutoffFrequency = Mathf.Lerp(_rainLowPass.cutoffFrequency, indoors ? 1400f : 7000f, 1f - Mathf.Exp(-3f * Time.deltaTime));
             }
+        }
+
+        // ---- side by side (12-22: until then it rained around the left eye only, and the right half was dry as soon as the two
+        // soldiers were 20 m apart). The falling rain, the rings and the test for a roof are done once more around the right eye.
+        // About 0.2 ms of processor time in full rain (60 more rays and 5000 more drops), only in that view; -lr2OneRain leaves it out.
+        private struct RainEye
+        {
+            public ParticleSystem far, near;
+            public bool indoors;
+            public float nextCheck, acc, nearAcc, splashAcc;
+            public Vector3 checkedAt;
+        }
+        private RainEye _otherEye;
+        private static bool? s_oneRain;
+
+        private void SwapEyes()
+        {
+            (rain, _otherEye.far) = (_otherEye.far, rain);
+            (_rainNear, _otherEye.near) = (_otherEye.near, _rainNear);
+            (_cameraIndoors, _otherEye.indoors) = (_otherEye.indoors, _cameraIndoors);
+            (_nextIndoorsCheck, _otherEye.nextCheck) = (_otherEye.nextCheck, _nextIndoorsCheck);
+            (_lastIndoorsPos, _otherEye.checkedAt) = (_otherEye.checkedAt, _lastIndoorsPos);
+            (_rainAcc, _otherEye.acc) = (_otherEye.acc, _rainAcc);
+            (_rainNearAcc, _otherEye.nearAcc) = (_otherEye.nearAcc, _rainNearAcc);
+            (_splashAcc, _otherEye.splashAcc) = (_otherEye.splashAcc, _splashAcc);
+        }
+
+        private void RainOfTheRightHalf(float amount)
+        {
+            var cam = LR2.Game.SideBySideView.RightCamera;
+            if (cam == null || rain == null || _rainNear == null || (s_oneRain ??= LR2.Core.LR2RunFlags.HasFlag("-lr2OneRain"))) return;
+            if (_otherEye.far == null)
+            {
+                ParticleSystem Copy(ParticleSystem of)
+                {
+                    var p = Instantiate(of, of.transform.parent);
+                    p.name = of.name + " (right half)";
+                    p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    return p;
+                }
+                _otherEye.far = Copy(rain);
+                _otherEye.near = Copy(_rainNear);
+            }
+            SwapEyes();
+            UpdateRain(amount, cam);
+            UpdateGroundSplashesAndVisor(amount, cam);
+            SwapEyes();
         }
 
         private ParticleSystem.EmitParams _rainEmit;
@@ -1326,7 +1387,7 @@ namespace LR2.World
         private void OnGUI()
         {
             if (Application.isBatchMode || EffectiveRain < 0.25f || _dropletTex == null) return;
-            if (LR2LensRain.Active) return;     // B306: real drops on the lens replace these flat ones
+            if (LR2LensRain.Active || LR2.Game.SideBySideView.Instance != null) return;     // B306: real drops on the lens replace these flat ones; two halves have no glass
             var cam = ActiveViewCamera();
             if (cam == null) return;
             // Subtle peripheral visor droplets only when outdoors under open rain

@@ -124,7 +124,7 @@ namespace LR2.FX
             float t = Mathf.Clamp01((heat - StartHeat) / (FullHeat - StartHeat));
             float level = t * t * (3f - 2f * t) * Mathf.Lerp(MildShare, 1f, Mathf.Clamp01(glow / 0.12f));
             if (level > 0f && LR2ParticleLightSync.HasView &&
-                (LR2ParticleLightSync.ViewPosition - tip).sqrMagnitude > MaxDistance * MaxDistance) level = 0f;
+                (LR2ParticleLightSync.ViewNear(tip) - tip).sqrMagnitude > MaxDistance * MaxDistance) level = 0f;
             Level = level * Mathf.Clamp01(1f - 1.8f * ads);
 
             if (level <= 0f)

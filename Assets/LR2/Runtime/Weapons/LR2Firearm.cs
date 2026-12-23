@@ -2662,7 +2662,7 @@ namespace LR2.Weapons
             if (definition != null && definition.audio != null)
             {
                 Vector3 from = SoundAt();
-                PlayWeaponShotAudio(definition.audio, from, firstPerson, suppressed, aiming, LR2Audio.IsIndoors(from), true, 0f, _shotCounter++, false);
+                PlayWeaponShotAudio(definition.audio, from, firstPerson && (Owner == null || Owner.IsHeardFirstPerson), suppressed, aiming, LR2Audio.IsIndoors(from), true, 0f, _shotCounter++, false);
             }
         }
 
@@ -2684,7 +2684,7 @@ namespace LR2.Weapons
             var combatant = Owner != null ? Owner.Combatant : null;
             _indoors = LR2GunAudio.GetShooterIndoors(GetHashCode(), pos);
             float overheat = Mathf.Clamp01((_barrelHeat - 0.30f) / 0.70f);
-            bool firstPerson = Owner != null ? Owner.IsViewedFirstPerson : (combatant != null && combatant.IsLocalPlayer);
+            bool firstPerson = Owner != null ? Owner.IsHeardFirstPerson : (combatant != null && combatant.IsLocalPlayer);
             bool aiming = Owner != null && Owner.IsAiming;
             bool firstShot = Time.time - _lastShotTime > 0.35f;
             LR2GunAudio.PlayWeaponShotAudio(a, pos, firstPerson, _suppressorFitted, aiming, _indoors, firstShot, overheat, _shotCounter, _triggerHeld, AmmoInMagazine, MagazineSize);
@@ -3112,7 +3112,7 @@ namespace LR2.Weapons
             float elapsed = Time.time - _reloadStart;
             // R37: another soldier's reload is heard up to 6 m and fades out over the last 2 m; closer than that, and the own
             // reload, are as loud as before. What bots hear is the noise event of the reload, not these clips.
-            bool other = ReloadCueCap && Owner != null && !Owner.IsLocalPlayer && !Owner.IsViewedFirstPerson;
+            bool other = ReloadCueCap && Owner != null && !Owner.IsLocalPlayer && !Owner.IsHeardFirstPerson;
             for (int i = 0; i < _reloadCues.Length; i++)
             {
                 var cue = _reloadCues[i];

@@ -79,10 +79,9 @@ namespace LR2.FX
         private void LateUpdate()
         {
             if (_renderer == null || !_renderer.enabled) return;
-            Camera view = Camera.main;
-            if (view == null) return;
-            // Upright and turned toward the camera: hot air rises along the world's up, whatever the gun's roll.
-            Vector3 toCamera = view.transform.position - transform.position;
+            if (!LR2.Core.LR2Math.NearestEye(transform.position, out Vector3 eye)) return;
+            // Upright and turned toward the camera (side by side the nearer one): hot air rises along the world's up.
+            Vector3 toCamera = eye - transform.position;
             toCamera.y = 0f;
             if (toCamera.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(toCamera, Vector3.up);
         }

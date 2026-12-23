@@ -37,6 +37,9 @@ namespace LR2.Game
             return on;
         }
 
+        /// <summary>The camera of the right pane (null without this view); the left one is Camera.main.</summary>
+        public static Camera RightCamera => Instance != null ? Instance._camR : null;
+
         /// <summary>True for the two soldiers watched through their eyes (SoldierController.IsViewedFirstPerson).</summary>
         public static bool IsEyeSubject(Combatant c) =>
             Instance != null && c != null && ReplayStudio.Config.view == SbsView.Eye && (c == Instance._left || c == Instance._right);
@@ -48,6 +51,32 @@ namespace LR2.Game
             right = Instance != null ? Instance._right : null;
             return left != null;
         }
+
+        /// <summary>The watched soldier of the half that is not heard. Both are seen through their eyes, but only one has the viewer's
+        /// ears: the shots, steps and reloads of the other come from where he is (SoldierController.IsHeardFirstPerson).</summary>
+        public static bool IsMutedSubject(Combatant c) => Instance != null && c != null && c == (Instance._audioRight ? Instance._left : Instance._right);
+
+        /// <summary>The camera of the half that is not heard: no sound is judged from there.</summary>
+        public static bool IsMutedCamera(Camera cam) => Instance != null && cam != null && cam == (Instance._audioRight ? Instance._camL : Instance._camR);
+
+        /// <summary>Where the ears are (the warning of a grenade that lands near).</summary>
+        public static bool TryEars(out Vector3 at)
+        {
+            var cam = Instance == null ? null : Instance._audioRight ? Instance._camR : Instance._camL;
+            at = cam != null ? cam.transform.position : default;
+            return cam != null;
+        }
+
+        // ---- the automatic check (LR2.World.SideBySideCheck) does here what a judge does with the keys and the mouse
+        /// <summary>The check is at the controls: whatever comes from the keyboard and the mouse of this PC does nothing here.</summary>
+        internal static bool Scripted;
+        internal Camera LeftCamera => _camL;
+        internal bool VerdictOpen => _verdictOpen;
+        internal bool AnswerShown => _answerShown;
+        internal void Hear(bool right) => SetAudio(right);
+        internal void DecideNow() { if (!_verdictOpen) OpenVerdict(early: true); }
+        internal void Choose(int side, int confidence) { _pick = side; _confidence = confidence; }
+        internal void PressEnter() { if (_answerShown) Advance(); else if (_verdictOpen && _pick >= 0) Submit(); }
 
         private TelemetryMatchReplayer _rep;
         private Combatant _left, _right;
@@ -118,6 +147,7 @@ namespace LR2.Game
                 _decideElapsed = ReplayStudio.LoopDecideElapsed;
             }
             Time.timeScale = Cfg.playbackSpeed;
+            AudioListener.pause = false;      // the pause menu of the showcase before may have been open while this map was loading
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -144,6 +174,7 @@ namespace LR2.Game
             _audioRight = right;
             if (_listenerL != null) _listenerL.enabled = !right;
             if (_listenerR != null) _listenerR.enabled = right;
+            LR2.Audio.LR2Audio.ListenerChanged();
         }
 
         /// <summary>Called by the replayer for every HIT / KILL event (per-pane hit markers when Config.hitMarkers).</summary>
@@ -183,6 +214,8 @@ namespace LR2.Game
             bool eye = Cfg.view == SbsView.Eye;
             if (cam == _camL) { Hide(_scL, eye); Hide(_scR, false); }
             else if (cam == _camR) { Hide(_scL, false); Hide(_scR, eye); }
+            else return;
+            LR2RainImpacts.ShowTo(cam == _camR);
         }
 
         private static void Hide(SoldierController sc, bool hidden)
@@ -204,6 +237,11 @@ namespace LR2.Game
             bool paused = MenuPaused();
             _pausedNow = paused;
             if (paused) return;
+            if (_rep != null && _rep.Holding)      // behind the loading curtain: nothing to judge yet, no clock runs
+            {
+                if (!Mathf.Approximately(Time.timeScale, Cfg.playbackSpeed)) Time.timeScale = Cfg.playbackSpeed;
+                return;
+            }
             _cueAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);   // a scene-load hitch does not eat the cue
             _cutAge += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (_rep != null && _rep.CutsPassed != _cutsSeen)
@@ -218,7 +256,7 @@ namespace LR2.Game
                 Cursor.visible = true;
             }
             bool answering = _answerShown || ReplayStudio.RevealReady;
-            if (kb != null)
+            if (kb != null && !Scripted)
             {
                 if (kb.digit1Key.wasPressedThisFrame) SetAudio(false);
                 if (kb.digit2Key.wasPressedThisFrame) SetAudio(true);
@@ -265,12 +303,7 @@ namespace LR2.Game
                             enabled = false;
                             return;
                         }
-                        if (_rep.ClipDuration > 1f)
-                        {
-                            ReplayStudio.NoteInPlaceLoop();
-                            _rep.SeekTo(_rep.ClipStartT);              // same window again, no reload
-                            Cue($"CLIP ENDED  ·  REPLAYING FROM THE START  ·  REPLAY {ReplayStudio.LoopPass}");
-                        }
+                        if (_rep.ClipDuration > 1f) Again("CLIP ENDED");
                         else { _frozen = true; clipRuns = false; }     // review: a clip under 1 s would restart every frame
                     }
                     else
@@ -283,6 +316,34 @@ namespace LR2.Game
             // the pause menu resets the time scale when it closes; keep the chosen speed (or the freeze)
             float want = clipRuns ? Cfg.playbackSpeed : 0f;
             if (!Mathf.Approximately(Time.timeScale, want)) Time.timeScale = want;
+        }
+
+        /// <summary>The same window again, without a load.</summary>
+        private void Again(string why)
+        {
+            ReplayStudio.NoteInPlaceLoop();
+            _rep.SeekTo(_rep.ClipStartT);
+            Cue($"{why}  ·  REPLAYING FROM THE START  ·  REPLAY {ReplayStudio.LoopPass}");
+        }
+
+        /// <summary>RESTART in the pause menu: this showcase from its beginning, with the same seconds of the match, and what was watched
+        /// stays counted. (Until 12-22 the map was loaded again, with other seconds of the match drawn by lot.)</summary>
+        public static bool RestartShowcase()
+        {
+            var v = Instance;
+            if (v == null || ReplayStudio.Mode != ReplayStudioMode.SideBySide) return false;
+            var p = ReplayStudio.CurrentPair;
+            if (p == null || ReplayStudio.RevealReady || v._answerShown || v._rep == null || v._rep.Holding) return true;   // the answer is known, or it has not begun
+            v._verdictOpen = v._frozen = false;
+            v._pick = -1;
+            v._decideElapsed = 0f;
+            if (p.segments.Count > 1)
+            {
+                v.SaveCarry();
+                ReplayStudio.RestartPair(v._watched);
+            }
+            else if (v._rep.ClipDuration > 1f) v.Again("RESTART");
+            return true;
         }
 
         private void Cue(string text)
@@ -399,6 +460,9 @@ namespace LR2.Game
 
         private void OnGUI()
         {
+            // this is drawn over every canvas: not over the loading curtain, and not over the pause menu and its buttons
+            if (_pausedNow || LR2.UI.LR2LoadingIntro.IsCoveringScreen) return;
+            if (Scripted && Event.current.isMouse) { Event.current.Use(); return; }
             Styles();
             float w = Screen.width, h = Screen.height;
             Fill(new Rect(w * 0.5f - 2f, 0f, 4f, h), new Color(0f, 0f, 0f, 0.9f));

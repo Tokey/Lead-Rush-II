@@ -21,7 +21,7 @@ namespace LR2.Characters
         [Tooltip("Higher = smoother (more history), lower = less ghosting.")]
         [Range(0.6f, 0.95f)] public float taaBaseBlend = 0.9f;
 
-        private Camera _applied, _appliedMain;
+        private Camera _applied, _appliedMain, _appliedRight;
         private int _appliedMode = -1;
         private int _appliedUpscaler = -1;
         private int _appliedActiveKind = -1;
@@ -65,12 +65,15 @@ namespace LR2.Characters
             Camera view = sc != null && sc.ViewCamera != null && sc.ViewCamera.targetTexture == null ? sc.ViewCamera : null;
             Camera main = Camera.main;
             if (main != null && main.targetTexture != null) main = null;
-            if (view == _applied && main == _appliedMain && mode == _appliedMode && upscaler == _appliedUpscaler && activeKind == _appliedActiveKind && scaleStep == _appliedScaleStep) return;
+            Camera right = LR2.Game.SideBySideView.RightCamera;     // until 12-22 only the left half got the player's setting
+            if (view == _applied && main == _appliedMain && right == _appliedRight && mode == _appliedMode && upscaler == _appliedUpscaler && activeKind == _appliedActiveKind && scaleStep == _appliedScaleStep) return;
 
             if (view != null) Apply(view, mode, upscaler);
             if (main != null && main != view) Apply(main, mode, upscaler);
+            if (right != null) Apply(right, mode, upscaler);
             _applied = view;
             _appliedMain = main;
+            _appliedRight = right;
             _appliedMode = mode;
             _appliedUpscaler = upscaler;
             _appliedActiveKind = activeKind;

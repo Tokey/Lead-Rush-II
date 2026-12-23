@@ -24,6 +24,8 @@ namespace LR2.UI
     {
         public static LR2LoadingIntro Instance { get; private set; }
         public static bool IsCoveringScreen => Instance != null && Instance._covering;
+        /// <summary>Nothing of the game can be seen: the curtain is up and has not begun to open.</summary>
+        public static bool IsOpaque => Instance != null && Instance._covering && (Instance._group == null || Instance._group.alpha > 0.99f);
         public static bool HasTitlePromptSupport => true;
         public static bool IsShowingTitleScreen => Instance != null && Instance._titlePromptActive;
 
@@ -96,6 +98,32 @@ namespace LR2.UI
             if (Instance._titleText != null) Instance._titleText.text = CleanDisplayTitle(mapDisplayName, "COMBAT ZONE");
             if (Instance._statusText != null) Instance._statusText.text = $"PREPARING ARENA  \u00b7  {Mathf.RoundToInt(p * 100f)}%";
             Instance.SetProgress(p);
+        }
+
+        /// <summary>Loads a map from inside a match (the next showcase side by side): the curtain first, then the load beside it, so
+        /// that the last picture does not stand on the screen. Without a curtain (scripted runs) at once.</summary>
+        public static void LoadMap(string sceneName, string mapDisplayName)
+        {
+            if (Instance == null || IsAutomatedRunner()) { SceneManager.LoadScene(sceneName); return; }
+            if (Instance._activeRoutine != null) Instance.StopCoroutine(Instance._activeRoutine);     // the curtain of the map before may still be opening
+            Instance._activeRoutine = null;
+            BeginSceneTransition(mapDisplayName);
+            LR2Audio.MenuQuiet = true;      // the soldiers of the old map are silent until it is gone, as those of the menu
+            Instance.StartCoroutine(Instance.LoadMapRoutine(sceneName, mapDisplayName));
+        }
+
+        private IEnumerator LoadMapRoutine(string sceneName, string mapDisplayName)
+        {
+            yield return null;              // the curtain is on the screen
+            var before = Application.backgroundLoadingPriority;
+            Application.backgroundLoadingPriority = ThreadPriority.High;      // nothing else can be seen meanwhile
+            var op = SceneManager.LoadSceneAsync(sceneName);
+            while (op != null && !op.isDone)
+            {
+                SetTransitionProgress(op.progress / 0.9f, mapDisplayName);
+                yield return null;
+            }
+            Application.backgroundLoadingPriority = before;
         }
 
         /// <summary>B31: Shows or hides the minimalistic title/loading screen on demand for deterministic QA & README capture.</summary>
@@ -318,6 +346,17 @@ namespace LR2.UI
                 float p = Mathf.Clamp01(0.78f + 0.22f * ((Time.unscaledTime - tStart) / minHold));
                 SetProgress(p);
                 yield return null;
+            }
+            // side by side: two cameras, the walls and the light of that moment. The curtain opens when the pictures come evenly
+            if (isGameplay && LR2.Game.ReplayStudio.Mode == LR2.Game.ReplayStudioMode.SideBySide)
+            {
+                int even = 0;
+                float latest = Time.unscaledTime + 4f;
+                while (even < 12 && Time.unscaledTime < latest)
+                {
+                    yield return null;
+                    even = Time.unscaledDeltaTime < 0.04f ? even + 1 : 0;
+                }
             }
             SetProgress(1f);
             if (_statusText != null) _statusText.text = "DEPLOYMENT READY";

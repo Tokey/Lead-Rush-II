@@ -319,8 +319,7 @@ namespace LR2.FX
 
         private static bool Near(Vector3 p, float distance)
         {
-            var cam = LR2Math.CachedMainCamera();
-            return cam == null || (cam.transform.position - p).sqrMagnitude < distance * distance;
+            return LR2Math.NearView(p, distance);
         }
 
         private void Arrive(ref Flight f)

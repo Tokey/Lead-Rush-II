@@ -269,7 +269,7 @@ namespace LR2.World
         private static bool Stuck(Scrap s) => s.open && WeatherSystem.Instance != null && WeatherSystem.Instance.Wetness > 0.3f;
 
         /// <summary>Too far away to be seen: nothing is moved there.</summary>
-        private static bool Hidden(Vector3 p) => LR2ParticleLightSync.HasView && (LR2ParticleLightSync.ViewPosition - p).sqrMagnitude > DrawTo * DrawTo;
+        private static bool Hidden(Vector3 p) => LR2ParticleLightSync.HasView && (LR2ParticleLightSync.ViewNear(p) - p).sqrMagnitude > DrawTo * DrawTo;
 
         private void Throw(Scrap s, Vector3 speed)
         {
@@ -324,17 +324,16 @@ namespace LR2.World
         private void Near()
         {
             if (!LR2ParticleLightSync.HasView) return;
-            Vector3 eye = LR2ParticleLightSync.ViewPosition;
             bool looked = false;
             for (int n = Mathf.CeilToInt(_all.Count * 0.1f); n > 0; n--)
             {
                 _drawAt = (_drawAt + 1) % _all.Count;
                 var s = _all[_drawAt];
-                float reach = s.leaf ? DrawTo * 0.65f : DrawTo, far = (s.at - eye).sqrMagnitude;
+                float reach = s.leaf ? DrawTo * 0.65f : DrawTo, far = (s.at - LR2ParticleLightSync.ViewNear(s.at)).sqrMagnitude;
                 bool show = far < reach * reach;
                 if (s.view.enabled != show) s.view.enabled = show;
                 // carried off: back to its place while nobody is near either of the two
-                if (!show && !s.flies && (s.at - s.home).sqrMagnitude > 25f && (s.home - eye).sqrMagnitude > reach * reach)
+                if (!show && !s.flies && (s.at - s.home).sqrMagnitude > 25f && (s.home - LR2ParticleLightSync.ViewNear(s.home)).sqrMagnitude > reach * reach)
                 {
                     Home(s);
                     s.open = !LR2Audio.IsIndoors(s.at);

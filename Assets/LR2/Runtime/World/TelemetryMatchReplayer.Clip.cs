@@ -53,12 +53,38 @@ namespace LR2.World
         /// <summary>How often the clip has left out a dead time so far.</summary>
         public int CutsPassed { get; private set; }
 
+        /// <summary>The clip has not begun. Until 12-22 its clock ran behind the loading curtain: the first second or more of every
+        /// showcase was never seen, and the map set itself up while the clip played.</summary>
+        public bool Holding { get; private set; }
+        private float _heldFrom = -1f;
+        private const float LongestHold = 15f;
+
+        /// <summary>A clip waits behind the loading curtain and its match clock stands still.</summary>
+        public static bool IsHolding => Instance != null && Instance.Holding;
+
+        /// <summary>A live trial plays behind its curtain, with its shots in the ear and its clock running. So a blind trial waits only
+        /// when all trials of the session are recordings: next to live ones it would be known by its silence and its full clock.</summary>
+        private bool WaitsForCurtain => _spec.sideBySide || !_spec.fullMatchViewer && TuringTestRunner.SessionAllReplay;
+
+        /// <summary>The soldiers stand in the first picture of the clip, in silence, until the curtain opens on the finished map. The
+        /// viewer of a whole match and scripted runs (no curtain) go on at once.</summary>
+        private void Hold()
+        {
+            if (!Holding) return;
+            if (_heldFrom < 0f) _heldFrom = Time.unscaledTime;
+            Holding = (!WorldSet || LR2.UI.LR2LoadingIntro.IsOpaque) && Time.unscaledTime - _heldFrom < LongestHold;
+            LR2.Audio.LR2Audio.MenuQuiet = Holding;
+        }
+
         private float LogTime(float elapsed)
         {
             float t = _clipStartT + elapsed;
             for (int i = 0; i < _cuts.Count && t >= _cuts[i].x; i++) t += _cuts[i].y - _cuts[i].x;
             return t;
         }
+
+        /// <summary>For the check: the time of the log so many seconds into the clip.</summary>
+        internal float LogTimeAt(float elapsed) => LogTime(elapsed);
 
         private float ElapsedAt(float logTime) => Mathf.Clamp(Shown(_clipStartT, logTime), 0f, _clipDuration);
 
@@ -199,6 +225,7 @@ namespace LR2.World
         {
             var w = new ClipWindow { start = start, end = CutFrom(start) };
             float lo = start, hi = _logEndT > _logStartT ? Mathf.Min(w.end, _logEndT) : w.end, worst = float.MaxValue, sum = 0f;
+            w.end = hi;      // a soldier who is not back before the match ends made the clip endless, so it never counted as shown before
             w.len = Shown(lo, hi);
             foreach (int id in ids)
             {

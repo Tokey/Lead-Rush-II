@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using LR2.Characters;
 using LR2.Game;
 using UnityEngine;
@@ -10,7 +11,7 @@ namespace LR2.World
 {
     /// <summary>
     /// B212: reads an LR2P pose log (<see cref="LR2PoseFormat"/>). Chunks stay compressed in memory and are decoded on demand
-    /// (two per soldier cached), so a whole match costs about the file size.
+    /// (two per soldier cached, the next one on another thread), so a whole match costs about the file size.
     /// </summary>
     public sealed class PoseLogReader
     {
@@ -35,8 +36,9 @@ namespace LR2.World
             public int id;
             public readonly Dictionary<int, Table> tables = new Dictionary<int, Table>();
             public readonly List<Chunk> chunks = new List<Chunk>();
-            internal Chunk cacheA, cacheB;
+            internal Chunk cacheA, cacheB, ahead;
             internal uint[] dataA, dataB;
+            internal Task<uint[]> aheadData;
         }
 
         private byte[] _bytes;
@@ -145,6 +147,9 @@ namespace LR2.World
             return a;
         }
 
+        /// <summary>For the check: a chunk in an array of its own, past the cache. Any thread may call it.</summary>
+        internal uint[] Copy(Chunk c) => LR2PoseFormat.Decode(_bytes, c.offset, c.compLen, c.frames, c.words, c.rawLen, c.crc, FormatVersion);
+
         /// <summary>Decoded samples of a chunk (frames x words, float bits), from a two-entry cache.</summary>
         public uint[] Data(ActorLog a, Chunk c)
         {
@@ -152,16 +157,56 @@ namespace LR2.World
             if (a.cacheA == c) return a.dataA;
             if (a.cacheB == c) return a.dataB;
             uint[] d;
-            try { d = LR2PoseFormat.Decode(_bytes, c.offset, c.compLen, c.frames, c.words, c.rawLen, c.crc, FormatVersion); }
+            try
+            {
+                if (a.ahead == c)
+                {
+                    var ready = a.aheadData;
+                    a.ahead = null;
+                    a.aheadData = null;
+                    d = ready.GetAwaiter().GetResult();
+                }
+                else d = Decode(c);
+            }
             catch (Exception ex)
             {
                 c.bad = true;   // a damaged chunk is skipped (the re-simulated pose shows there), and logged once
                 Debug.LogWarning($"[LR2 Replay] Pose chunk of soldier {a.id} at {c.t0:F2}s is damaged, skipped: {ex.Message}");
                 return null;
             }
+            Free(a.dataB);
             a.cacheB = a.cacheA; a.dataB = a.dataA;
             a.cacheA = c; a.dataA = d;
             return d;
+        }
+
+        /// <summary>
+        /// Decodes a chunk on another thread, so that the frame that needs it finds it ready. One takes 7 ms (up to 30), and those of all
+        /// bots of a match end in the same frame: until 12-22 a replay had a frame that was 30 to 80 ms longer every four seconds.
+        /// </summary>
+        public void Ahead(ActorLog a, int index)
+        {
+            if (index < 0 || index >= a.chunks.Count) return;
+            var c = a.chunks[index];
+            if (c.bad || a.ahead == c || a.cacheA == c || a.cacheB == c) return;
+            if (a.aheadData != null)
+            {
+                if (!a.aheadData.IsCompleted) return;
+                if (a.aheadData.Status == TaskStatus.RanToCompletion) Free(a.aheadData.Result);   // the clock was set: not needed any more
+            }
+            a.ahead = c;
+            a.aheadData = Task.Run(() => Decode(c));
+        }
+
+        // the arrays (2 MB each) go round: the one a soldier no longer needs takes the next chunk
+        private readonly Stack<uint[]> _free = new Stack<uint[]>();
+        private void Free(uint[] data) { if (data != null) lock (_free) _free.Push(data); }
+
+        private uint[] Decode(Chunk c)
+        {
+            uint[] into = null;
+            lock (_free) if (_free.Count > 0) into = _free.Pop();
+            return LR2PoseFormat.Decode(_bytes, c.offset, c.compLen, c.frames, c.words, c.rawLen, c.crc, FormatVersion, into);
         }
 
         /// <summary>Index of the last chunk starting at or before <paramref name="t"/> (-1 if none).</summary>
@@ -203,6 +248,7 @@ namespace LR2.World
         private PoseLogReader _reader;
         private readonly List<Binding> _binds = new List<Binding>();
         public static PoseReplayDriver Instance { get; private set; }
+        internal PoseLogReader Reader => _reader;
         public int BoundActors => _binds.Count;
         /// <summary>Soldiers whose last frame came from the pose log (shown on the replay HUD).</summary>
         public int ActorsPosedThisFrame { get; private set; }
@@ -260,6 +306,8 @@ namespace LR2.World
             if (_rep == null) return;
             float t = _rep.MatchTime;
             int posed = 0;
+            for (int i = 0; i < _binds.Count; i++)     // after a jump of the clock every soldier needs another chunk: all at the same time
+                _reader.Ahead(_binds[i].log, PoseLogReader.ChunkAt(_binds[i].log, t));
             for (int i = 0; i < _binds.Count; i++)
             {
                 try { if (Apply(_binds[i], t)) posed++; }
@@ -282,6 +330,7 @@ namespace LR2.World
             var c = log.chunks[ci];
             var data = _reader.Data(log, c);
             if (data == null) return false;
+            if (t > c.t0 + 0.4f + 0.2f * (log.id & 7)) _reader.Ahead(log, ci + 1);     // one soldier after the other
             int w = c.words;
             // last sample at or before t in this chunk
             int k = 0;

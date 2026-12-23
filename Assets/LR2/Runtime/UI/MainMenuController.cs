@@ -232,6 +232,8 @@ namespace LR2.UI
             }
             // B212 check: -lr2ReplayCheck <logs folder> opens WATCH MATCH on a logged match straight away (ReplayCheck.cs)
             LR2.World.ReplayCheck.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
+            // 12-22: -lr2SbsCheck <logs folder> plays and measures a piece of every side by side pair (SideBySideCheck.cs)
+            LR2.World.SideBySideCheck.TryStartFromMenu((cfg, pairs) => ReplayStudio.Begin(cfg, pairs, m => SettingsFor(m) ?? duelSettings, Play));
             // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);
             // the lobby's saved choices are used but not changed
             LR2.World.LR2QuickMatch.TryStartFromMenu(() =>
@@ -1292,7 +1294,10 @@ namespace LR2.UI
                 Debug.LogError($"[LR2] Scene '{targetScene}' is not in Build Settings. Run LR2 > Build Everything.");
                 return;
             }
-            LR2Session.PrepareConfiguredMatch(settings);
+            // a replay or a trial of the blind test has made its rules already (no countdown, no end); the saved rules would put
+            // the player's own back: 5 s without controls and his score and time limit in the middle of the first showcase
+            if (LR2Session.PendingSettings == null || !(ReplayStudio.IsActive || TuringTestRunner.IsSessionActive))
+                LR2Session.PrepareConfiguredMatch(settings);
             LR2.World.LR2QuickMatch.Apply(LR2Session.PendingSettings);
             LR2Settings.Save();
             Show(mainPanel, false);

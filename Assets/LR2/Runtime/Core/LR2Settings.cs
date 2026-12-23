@@ -242,7 +242,7 @@ namespace LR2.Core
         static void MuteAtStartup() { if (MuteForRun) AudioListener.volume = 0f; }
 
         static int _muteForRun = -1;
-        /// <summary>Background test runs make no sound (user 12-13): -lr2Mute, any -lr2AimBench run, or batch mode.</summary>
+        /// <summary>Background test runs make no sound (user 12-13): -lr2Mute, any -lr2AimBench or -lr2SbsCheck run, or batch mode.</summary>
         public static bool MuteForRun
         {
             get
@@ -252,6 +252,7 @@ namespace LR2.Core
                     bool mute = Application.isBatchMode;
                     foreach (var a in System.Environment.GetCommandLineArgs())
                         if (string.Equals(a, "-lr2Mute", System.StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(a, "-lr2SbsCheck", System.StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(a, "-lr2AimBench", System.StringComparison.OrdinalIgnoreCase)) { mute = true; break; }
                     _muteForRun = mute ? 1 : 0;
                 }

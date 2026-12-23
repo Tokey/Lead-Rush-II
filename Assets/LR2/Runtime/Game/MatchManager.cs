@@ -366,6 +366,7 @@ namespace LR2.Game
                     break;
 
                 case MatchState.Playing:
+                    if (LR2.World.TelemetryMatchReplayer.IsHolding) break;     // a clip has not begun, nor has its time
                     ElapsedPlayingSeconds += Time.deltaTime;
                     TimeRemaining -= Time.deltaTime;
                     if (NetRole == NetMatchRole.Client) { TimeRemaining = Mathf.Max(0f, TimeRemaining); break; } // the server runs the match
@@ -1307,6 +1308,7 @@ namespace LR2.Game
         public void RestartMatch()
         {
             if (NetRole != NetMatchRole.Off) { NetRestart?.Invoke(); return; }
+            if (SideBySideView.RestartShowcase()) return;
             LR2.World.ExperimentTelemetryRecorder.SaveUnfinished("restart");
             Time.timeScale = 1f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);

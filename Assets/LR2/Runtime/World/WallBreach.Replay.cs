@@ -187,6 +187,18 @@ namespace LR2.World
             LR2WallDust.Seam(DustKind, _replaySide, _thick, cells.Count * _cu * _cv);
         }
 
+        /// <summary>For the check: cells that are not as these rows leave them (0 while a fall is still on its way).</summary>
+        internal int ReplayWrong(List<int[]> gone, int rows)
+        {
+            if (_wholeSolid == null || _replayFall.Count > 0) return 0;
+            var want = (bool[])_wholeSolid.Clone();
+            for (int r = 0; r < rows && r < gone.Count; r++)
+                foreach (int k in gone[r]) if (k >= 0 && k < want.Length) want[k] = false;
+            int wrong = 0;
+            for (int k = 0; k < want.Length; k++) if (want[k] != _solid[k]) wrong++;
+            return wrong;
+        }
+
         internal void ReplayCrumble(Vector3 at, float area) => LR2BreakSounds.Crumble(at, area, _surface);
 
         internal void ReplayClearStubs() => DestroyStubs();

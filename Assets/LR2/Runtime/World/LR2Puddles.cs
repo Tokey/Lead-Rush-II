@@ -144,12 +144,11 @@ namespace LR2.World
             }
             if (rings == null || cam == null || shown < 0.2f || rain < 0.05f) return;
             _rings += Time.deltaTime * 90f * rain * shown;
-            Vector3 eye = cam.transform.position;
             while (_rings >= 1f)
             {
                 _rings -= 1f;
                 int i = _noise.Next(_count);
-                if (i >= _count || (_at[i] - eye).sqrMagnitude > 22f * 22f) continue;
+                if (i >= _count || !LR2Math.NearView(_at[i], 22f)) continue;
                 float r = _size[i] * 0.42f * Mathf.Lerp(0.5f, 1f, shown) * Mathf.Sqrt(Rnd(0f, 1f)), a = Rnd(0f, Mathf.PI * 2f);
                 emit.position = _at[i] + new Vector3(Mathf.Cos(a) * r, 0.03f, Mathf.Sin(a) * r);
                 emit.velocity = Vector3.zero;

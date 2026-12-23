@@ -129,6 +129,14 @@ namespace LR2.Audio
         public static float HdrCullThreshold { get; private set; }
         public static int ActiveTailCount => ActiveTailVoices.Count;
         public static float ListenerIndoorBlend => _listenerIndoorBlend;
+        /// <summary>The ears moved to another camera: look for the listener now, not at the next search.</summary>
+        public static void ListenerChanged()
+        {
+            _listener = null;
+            _nextListenerSearch = 0f;
+            _nextListenerIndoorProbe = -1f;
+        }
+
         public static bool HasActiveListener
         {
             get
@@ -136,7 +144,9 @@ namespace LR2.Audio
                 if ((_listener == null || !_listener.isActiveAndEnabled) && Time.unscaledTime >= _nextListenerSearch)
                 {
                     _nextListenerSearch = Time.unscaledTime + 0.5f;
-                    _listener = Object.FindAnyObjectByType<AudioListener>();
+                    _listener = null;      // side by side there are two, one of them off: a search for any can return that one
+                    foreach (var l in Object.FindObjectsByType<AudioListener>())
+                        if (l.isActiveAndEnabled) { _listener = l; break; }
                 }
                 if (_listener != null && _listener != _limiterAttachedFor && _listener.isActiveAndEnabled)
                 {

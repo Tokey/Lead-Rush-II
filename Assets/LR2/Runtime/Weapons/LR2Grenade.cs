@@ -407,9 +407,12 @@ namespace LR2.Weapons
             }
             else
             {
-                Camera cam = Camera.main;
-                if (cam == null) return;
-                listenerPos = cam.transform.position;
+                if (!LR2.Game.SideBySideView.TryEars(out listenerPos))
+                {
+                    Camera cam = Camera.main;
+                    if (cam == null) return;
+                    listenerPos = cam.transform.position;
+                }
             }
 
             float minAge = (local != null && _thrower == local) ? 0.38f : 0.08f;

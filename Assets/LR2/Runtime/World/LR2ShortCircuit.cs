@@ -486,8 +486,7 @@ namespace LR2.World
         private void Drip()
         {
             if (_sparks == null) return;
-            var cam = LR2Math.CachedMainCamera();
-            if (cam == null || (cam.transform.position - _end).sqrMagnitude > 1600f) return;
+            if (!LR2Math.NearestEye(_end, out Vector3 eye) || (eye - _end).sqrMagnitude > 1600f) return;
             var ep = new ParticleSystem.EmitParams { applyShapeToPosition = true };
             int n = Draw() < 0.3f ? 2 : 1;
             for (int i = 0; i < n; i++)
@@ -532,8 +531,7 @@ namespace LR2.World
             _flickAt = Time.time + 0.025f + Draw() * 0.11f;
             _flash = 0.6f + Draw() * 0.4f;
             Vector3 at = _end;
-            var cam = LR2Math.CachedMainCamera();
-            float far = cam != null ? (cam.transform.position - _end).magnitude : 999f;
+            float far = LR2Math.NearestEye(_end, out Vector3 eye) ? (eye - _end).magnitude : 999f;
             // B351: the sparks only within 60 m of the camera (a short far away is the flash alone), all of them up to 25 m and down
             // to a third at 60 m, where each is a pixel or two; the molten drops only within 40 m, as the drips between shorts
             if (_sparks != null && far < 60f)

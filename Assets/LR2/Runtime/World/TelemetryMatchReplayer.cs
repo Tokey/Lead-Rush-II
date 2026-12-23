@@ -6,6 +6,7 @@ using LR2.AI;
 using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
+using LR2.FX;
 using LR2.Game;
 using LR2.UI;
 using LR2.Weapons;
@@ -94,6 +95,8 @@ namespace LR2.World
             public float killedAt = -1f;   // time of his last KILL row that was played
             public LR2Firearm muzzleGun;   // the gun whose muzzle was set last, and to what
             public bool muzzle;
+            public string gunText, sightText;   // of the row read last, and what they stand for
+            public int gunIs, slotIs, sightIs;
         }
 
         private class ReplayInputSource : ISoldierInputSource
@@ -184,6 +187,7 @@ namespace LR2.World
         private void OnDestroy()
         {
             _world?.End();
+            if (Holding) LR2.Audio.LR2Audio.MenuQuiet = false;
             if (Instance == this) Instance = null;
             _active = false;
         }
@@ -222,6 +226,7 @@ namespace LR2.World
             _clipElapsed = 0f;
             _active = _actorList.Count > 0;
             IsLoadedCleanly = _active;
+            Holding = _active && WaitsForCurtain;     // from here on: the match clock would run in the very first frame
         }
 
         private void LoadSummary(TuringTrialSpec spec)
@@ -270,75 +275,69 @@ namespace LR2.World
             float winLo = _clipStartT - 0.5f;
             float winHi = clipEnd + 1.0f;
 
-            using (var sr = new StreamReader(spec.ticksCsvPath))
+            using (var row = new TicksWindow(spec.ticksCsvPath, winLo))
             {
-                string hdrLine = sr.ReadLine();
-                if (string.IsNullOrEmpty(hdrLine)) return;
-                var h = hdrLine.Split(',');
-                int cT = Array.IndexOf(h, "match_time");
-                int cPid = Array.IndexOf(h, "participant_id");
-                int cAlive = Array.IndexOf(h, "alive");
-                int cPx = Array.IndexOf(h, "pos_x");
-                int cPy = Array.IndexOf(h, "pos_y");
-                int cPz = Array.IndexOf(h, "pos_z");
-                int cVx = Array.IndexOf(h, "vel_x");
-                int cVy = Array.IndexOf(h, "vel_y");
-                int cVz = Array.IndexOf(h, "vel_z");
-                int cYaw = Array.IndexOf(h, "yaw");
-                int cPit = Array.IndexOf(h, "pitch");
-                int cMx = Array.IndexOf(h, "move_x");
-                int cMy = Array.IndexOf(h, "move_y");
-                int cSpr = Array.IndexOf(h, "is_sprinting");
-                int cCr = Array.IndexOf(h, "is_crouching");
-                int cPr = Array.IndexOf(h, "is_proning");
-                int cAim = Array.IndexOf(h, "is_aiming");
-                int cRel = Array.IndexOf(h, "is_reloading");
-                int cWep = Array.IndexOf(h, "weapon");
-                int cAmmo = Array.IndexOf(h, "ammo_mag");
-                int cHp = Array.IndexOf(h, "hp");
-                int cArm = Array.IndexOf(h, "armor");
-                int cOpt = Array.IndexOf(h, "optic");
-                int cSlide = Array.IndexOf(h, "is_sliding");
-                int cLean = Array.IndexOf(h, "lean");
-                int cSup = Array.IndexOf(h, "is_suppressed");
+                int cPid = row.Column("participant_id");
+                int cAlive = row.Column("alive");
+                int cPx = row.Column("pos_x");
+                int cPy = row.Column("pos_y");
+                int cPz = row.Column("pos_z");
+                int cVx = row.Column("vel_x");
+                int cVy = row.Column("vel_y");
+                int cVz = row.Column("vel_z");
+                int cYaw = row.Column("yaw");
+                int cPit = row.Column("pitch");
+                int cMx = row.Column("move_x");
+                int cMy = row.Column("move_y");
+                int cSpr = row.Column("is_sprinting");
+                int cCr = row.Column("is_crouching");
+                int cPr = row.Column("is_proning");
+                int cAim = row.Column("is_aiming");
+                int cRel = row.Column("is_reloading");
+                int cWep = row.Column("weapon");
+                int cAmmo = row.Column("ammo_mag");
+                int cHp = row.Column("hp");
+                int cArm = row.Column("armor");
+                int cOpt = row.Column("optic");
+                int cSlide = row.Column("is_sliding");
+                int cLean = row.Column("lean");
+                int cSup = row.Column("is_suppressed");
                 _logsMuzzle = cSup >= 0;
 
-                while (!sr.EndOfStream)
+                while (row.Next())
                 {
-                    string line = sr.ReadLine();
-                    if (string.IsNullOrEmpty(line)) continue;
-                    var cols = line.Split(',');
-                    if (cols.Length <= Mathf.Max(cT, cPid)) continue;
-                    if (!TryFloat(cols[cT], out float t)) continue;
-                    if (t < winLo) continue;
+                    float t = row.Time;
                     if (t > winHi) break;
-                    if (!int.TryParse(cols[cPid].Trim(), out int pid)) continue;
+                    if (!row.TryWhole(cPid, out int pid)) continue;
                     if (!_actors.TryGetValue(pid, out var meta)) continue;
+                    string gun = row.Text(cWep, meta.gunText), sight = row.Text(cOpt, meta.sightText);
+                    if (gun != meta.gunText) { meta.gunText = gun; meta.gunIs = TuringTestRunner.MapWeaponIndex(gun); meta.slotIs = WeaponSlotOf(gun); }
+                    if (sight != meta.sightText) { meta.sightText = sight; meta.sightIs = TuringTestRunner.MapScopeIndex(sight); }
 
                     var f = new TickFrame
                     {
                         t = t,
-                        alive = cAlive >= 0 && cols[cAlive].Trim() == "1",
-                        pos = new Vector3(GetF(cols, cPx), GetF(cols, cPy), GetF(cols, cPz)),
-                        vel = new Vector3(GetF(cols, cVx), GetF(cols, cVy), GetF(cols, cVz)),
-                        yaw = GetF(cols, cYaw),
-                        pitch = GetF(cols, cPit),
-                        moveX = GetF(cols, cMx),
-                        moveY = GetF(cols, cMy),
-                        sprint = cSpr >= 0 && cols[cSpr].Trim() == "1",
-                        crouch = cCr >= 0 && cols[cCr].Trim() == "1",
-                        prone = cPr >= 0 && cols[cPr].Trim() == "1",
-                        aim = cAim >= 0 && cols[cAim].Trim() == "1",
-                        reloading = cRel >= 0 && cols[cRel].Trim() == "1",
-                        ammoMag = cAmmo >= 0 && int.TryParse(cols[cAmmo], out int am) ? am : 30,
-                        hp = GetF(cols, cHp, 100f),
-                        armor = GetF(cols, cArm, 50f),
-                        weaponIdx = cWep >= 0 && cWep < cols.Length ? TuringTestRunner.MapWeaponIndex(cols[cWep]) : meta.weaponIdx,
-                        scopeIdx = cOpt >= 0 && cOpt < cols.Length ? TuringTestRunner.MapScopeIndex(cols[cOpt]) : meta.scopeIdx,
-                        sliding = cSlide >= 0 && cSlide < cols.Length && cols[cSlide].Trim() == "1",
-                        lean = GetF(cols, cLean),
-                        slot = cWep >= 0 && cWep < cols.Length ? WeaponSlotOf(cols[cWep]) : 0,
-                        suppressed = cSup >= 0 && cSup < cols.Length && cols[cSup].Trim() == "1"
+                        alive = row.Yes(cAlive),
+                        pos = new Vector3(row.Number(cPx), row.Number(cPy), row.Number(cPz)),
+                        vel = new Vector3(row.Number(cVx), row.Number(cVy), row.Number(cVz)),
+                        yaw = row.Number(cYaw),
+                        pitch = row.Number(cPit),
+                        moveX = row.Number(cMx),
+                        moveY = row.Number(cMy),
+                        sprint = row.Yes(cSpr),
+                        crouch = row.Yes(cCr),
+                        prone = row.Yes(cPr),
+                        aim = row.Yes(cAim),
+                        reloading = row.Yes(cRel),
+                        ammoMag = row.TryWhole(cAmmo, out int am) ? am : 30,
+                        hp = row.Number(cHp, 100f),
+                        armor = row.Number(cArm, 50f),
+                        weaponIdx = gun != null ? meta.gunIs : meta.weaponIdx,
+                        scopeIdx = sight != null ? meta.sightIs : meta.scopeIdx,
+                        sliding = row.Yes(cSlide),
+                        lean = row.Number(cLean),
+                        slot = gun != null ? meta.slotIs : 0,
+                        suppressed = row.Yes(cSup)
                     };
                     if (meta.frames.Count == 0)
                     {
@@ -446,14 +445,17 @@ namespace LR2.World
             if (mm == null) return;
             FocalCombatant = null;
 
-            // Blind: the watched soldier comes first and is Subject_1, whoever he is, as in the live trials. By their numbers in the
-            // log the person was always 1, and the kill feed, the score line and the chat said so.
+            // Blind: the watched soldier comes first and is Subject_1, whoever he is, as in the live trials (side by side A is 1 and B
+            // is 2). By their numbers in the log the person was always 1, and the kill feed, the score line and the chat said so.
             var order = new List<ActorMeta>(_actorList);
-            bool blind = !_spec.isPractice && !_spec.fullMatchViewer && !_spec.sideBySide;
+            bool blind = !_spec.isPractice && !_spec.fullMatchViewer;
             if (blind)
             {
-                int first = order.FindIndex(a => a.id == FocalActorId);
-                if (first > 0) { var watched = order[first]; order.RemoveAt(first); order.Insert(0, watched); }
+                foreach (int id in _spec.sideBySide ? new[] { _spec.pairRightActorId, _spec.pairLeftActorId } : new[] { FocalActorId })
+                {
+                    int first = order.FindIndex(a => a.id == id);
+                    if (first > 0) { var watched = order[first]; order.RemoveAt(first); order.Insert(0, watched); }
+                }
             }
             int subject = 0;
             foreach (var actor in order)
@@ -579,6 +581,7 @@ namespace LR2.World
                 if (_events[mid].t <= t) elo = mid + 1; else ehi = mid;
             }
             _eventCursor = elo;
+            if (!news) ImpactSystem.ClearMarks();       // another moment: its holes are not made yet, or long faded
             FindThrows(t);
             _jumped = !news;
             for (int i = 0; i < _actorList.Count; i++) UpdateActor(_actorList[i], t, applyTransform: true);
@@ -637,7 +640,8 @@ namespace LR2.World
                 if (FocalCombatant != null) SpectatorCamera.Instance.SetTarget(FocalCombatant);
             }
             float before = MatchTime;
-            _clipElapsed = Mathf.Min(_clipElapsed + Time.deltaTime, _clipDuration);
+            Hold();
+            if (!Holding) _clipElapsed = Mathf.Min(_clipElapsed + Time.deltaTime, _clipDuration);
             float targetT = MatchTime;
             if (CrossesCut(before, targetT))
             {
@@ -816,19 +820,21 @@ namespace LR2.World
                             var gun = actor.soldier.ActiveFirearm;
                             bool fp = ViewedThroughEyes(actor.combatant);
                             Vector3 endPt = actor.soldier.AimOrigin + actor.soldier.AimDirection * (ev.distM > 0.5f ? ev.distM : 45f);
-                            bool suppressed = gun.IsSuppressed;
+                            bool suppressed = gun.IsSuppressed, endLogged = false;
                             if (!string.IsNullOrEmpty(ev.extra))
                             {
                                 if (ev.extra.IndexOf("supp", StringComparison.OrdinalIgnoreCase) >= 0) suppressed = true;
                                 else if (ev.extra.IndexOf("loud", StringComparison.OrdinalIgnoreCase) >= 0) suppressed = false;
-                                if (TryPoint(ev.extra, "end=", out Vector3 end)) endPt = end;
+                                if (TryPoint(ev.extra, "end=", out Vector3 end)) { endPt = end; endLogged = true; }
                             }
                             gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
                             LR2.Audio.LR2ScorePlayer.NoteReplayShot(actor.combatant, suppressed);
+                            if (Marks) MarkShot(_eventCursor - 1, endPt, endLogged, actor.soldier);
                         }
                         break;
 
                     case "HIT":
+                        if (Marks) MarkHit(ev, actor);
                         if (_spec != null && _spec.sideBySide && actor != null) SideBySideView.NotifyHit(actor.combatant, ev.zone == HitZone.Head, false);
                         if (actor != null && actor.combatant != null && actor.combatant == HudSubject)
                         {
@@ -836,7 +842,7 @@ namespace LR2.World
                             bool armorHit = ev.extra != null && ev.extra.IndexOf("armor=1", StringComparison.OrdinalIgnoreCase) >= 0;
                             bool armorBroke = ev.extra != null && (ev.extra.IndexOf("break=1", StringComparison.OrdinalIgnoreCase) >= 0
                                 || ev.extra.IndexOf("armor_break", StringComparison.OrdinalIgnoreCase) >= 0);
-                            HitFeedbackHUD.ShowReplayHit(hs, false, ev.pos + Vector3.up * 1.25f, armorHit, armorBroke, ev.damage);
+                            HitFeedbackHUD.ShowReplayHit(hs, false, ev.pos, armorHit, armorBroke, ev.damage);     // the point of the hit, as in a live match
                         }
                         break;
 

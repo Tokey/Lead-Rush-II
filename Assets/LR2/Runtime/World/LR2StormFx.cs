@@ -337,7 +337,7 @@ namespace LR2.World
                 }
                 // B289 (user 12-18: "I need lightning strikes on the groud, during the strom"): from the middle of the storm on, a
                 // strike every 7 to 18 s (B281: 16 to 38 s and only over 0.8, so a match saw a handful)
-                if (storm < 0.55f) _nextStrike = -1f;
+                if (storm < 0.55f || WeatherSystem.StrikesFromLog) _nextStrike = -1f;
                 else
                 {
                     if (_nextStrike < 0f) _nextStrike = now + Range(3f, 9f);

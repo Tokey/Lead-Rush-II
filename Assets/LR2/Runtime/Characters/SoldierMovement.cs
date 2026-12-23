@@ -918,7 +918,7 @@ namespace LR2.Characters
             if (Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore))
                 surface = SurfaceDetector.Detect(hit.collider);
             var sc = GetComponent<SoldierController>();
-            bool local = sc != null ? sc.IsViewedFirstPerson : (_combatant != null && _combatant.IsLocalPlayer);
+            bool local = sc != null ? sc.IsHeardFirstPerson : (_combatant != null && _combatant.IsLocalPlayer);
             ImpactSystem.PlayFootstep(transform.position, surface, intensity, local);
         }
 

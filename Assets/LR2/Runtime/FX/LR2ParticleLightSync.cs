@@ -43,6 +43,9 @@ namespace LR2.FX
         /// <summary>Position of the main camera as of the last frame (zero before the first one).</summary>
         public static Vector3 ViewPosition { get; private set; }
         public static bool HasView { get; private set; }
+        /// <summary>The view nearest to a point: side by side the right half has an eye of its own.</summary>
+        public static Vector3 ViewNear(Vector3 at) =>
+            LR2.Game.SideBySideView.TryRightEye(out Vector3 right) && (right - at).sqrMagnitude < (ViewPosition - at).sqrMagnitude ? right : ViewPosition;
 
         private Light _sun;
         private float _nextRefresh;
@@ -106,6 +109,8 @@ namespace LR2.FX
             var cam = Camera.main;
             // five raycasts at 4 Hz at most; the bots' guns share the answer for the player's position
             _sunScaleTarget = cam != null && LR2Audio.IsIndoors(cam.transform.position) ? indoorSunScale : 1f;
+            // two halves share the one value: the mean of both places
+            if (LR2.Game.SideBySideView.TryRightEye(out Vector3 right)) _sunScaleTarget = 0.5f * (_sunScaleTarget + (LR2Audio.IsIndoors(right) ? indoorSunScale : 1f));
         }
 
         private void Push()

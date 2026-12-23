@@ -35,7 +35,7 @@ namespace LR2.Game
         public TuringMomentMode moments = TuringMomentMode.AllInTurn;            // gunfight / intense / calm / all in turn ...
         public bool bothSameMoment = true;        // both soldiers in that kind of moment at once (else either)
         public bool showMoment = true;            // name the kind of moment on screen
-        public int maxPairsPerMatch = 2;          // 0 = no limit
+        public int maxPairsPerMatch = 3;          // 0 = no limit; 3: six matches with equal guns fill a study of 18
         // ---- how it is shown
         public SbsView view = SbsView.Eye;
         public SbsSides sides = SbsSides.Random;
@@ -260,6 +260,13 @@ namespace LR2.Game
                 LastError = string.IsNullOrEmpty(cfg.sessionFilter) ? "NO HUMAN MATCH LOGS WITH THOSE BOTS FOUND" : $"NO HUMAN MATCHES WITH THOSE BOTS IN {cfg.sessionFilter}";
                 return false;
             }
+            return Begin(cfg, pairs, templateResolver, launch);
+        }
+
+        /// <summary>Starts with showcases that are chosen already (StartSideBySide, and the check: LR2.World.SideBySideCheck).</summary>
+        internal static bool Begin(SideBySideConfig cfg, List<SideBySidePair> pairs, Func<GameModeType, MatchSettings> templateResolver, Action<MatchSettings> launch)
+        {
+            if (pairs.Count == 0) return false;
             Reset();
             LR2.World.TelemetryMatchReplayer.ForgetShownClips();
             Mode = ReplayStudioMode.SideBySide;
@@ -268,8 +275,46 @@ namespace LR2.Game
             _templateResolver = templateResolver;
             _launchScene = launch;
             PairIndex = 0;
+            Application.quitting -= ExportUnfinished;
+            Application.quitting += ExportUnfinished;    // QUIT in the pause menu or a closed window: the picks so far are kept
+            ExportedCsvPath = "";
+            s_stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
             LaunchSegment();
             return true;
+        }
+
+        /// <summary>For the check: what a study with these settings would show.</summary>
+        internal static List<SideBySidePair> Plan(SideBySideConfig cfg) => BuildPairs(Sanitize(cfg));
+
+        /// <summary>For the check: every person recorded under a folder with every bot of his match. The first round has each match once,
+        /// the next one has other bots; the sides take turns.</summary>
+        internal static List<SideBySidePair> PairsUnder(string folder, SideBySideConfig cfg)
+        {
+            string under = Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            var cands = Candidates(cfg, TuringTestRunner.ScanAvailableLogs(folder));
+            cands.RemoveAll(c => !(Path.GetFullPath(c.info.matchDir) + Path.DirectorySeparatorChar).StartsWith(under, StringComparison.OrdinalIgnoreCase));
+            cands.Sort((a, b) => string.CompareOrdinal(a.info.matchDir, b.info.matchDir));
+            var pairs = new List<SideBySidePair>();
+            for (int round = 0, before = -1; pairs.Count > before; round++)
+            {
+                before = pairs.Count;
+                for (int i = 0; i < cands.Count; i++)
+                {
+                    var c = cands[i];
+                    if (round >= c.bots.Count) continue;
+                    var bot = c.bots[(round + i) % c.bots.Count];
+                    var pair = new SideBySidePair { index = pairs.Count, botArchetype = bot.arch, humanOnLeft = (pairs.Count + round) % 2 == 0, moment = TuringMoment.Gunfight };
+                    pair.seconds = AddSegment(pair, c, bot, cfg.pairSeconds, false);
+                    pairs.Add(pair);
+                }
+            }
+            return pairs;
+        }
+
+        /// <summary>Leaving before the last showcase: what was rated is written.</summary>
+        private static void ExportUnfinished()
+        {
+            if (Mode == ReplayStudioMode.SideBySide && !RevealReady && Results.Count > 0) Export();
         }
 
         private class LogCandidate
@@ -300,9 +345,13 @@ namespace LR2.Game
         {
             var all = Candidates(cfg, TuringTestRunner.ScanAvailableLogs(cfg.customLogsDir));
             var pairs = new List<SideBySidePair>();
-            // the new recordings first; older ones only when those do not fill the study (SetupNote says so on the settings page)
+            // the new recordings first; older ones only when those do not fill the study (SetupNote says so on the settings page).
+            // Of each kind the matches come first in which the person had the gun of the bots: another gun tells who he is.
             for (int family = 2; family >= 0 && pairs.Count < cfg.pairCount; family--)
-                AddPairs(cfg, all.FindAll(c => c.family == family), pairs);
+            {
+                AddPairs(cfg, all.FindAll(c => c.family == family && !c.info.GunGivesAway), pairs);
+                AddPairs(cfg, all.FindAll(c => c.family == family && c.info.GunGivesAway), pairs);
+            }
             Shuffle(pairs);
             for (int i = 0; i < pairs.Count; i++)
             {
@@ -318,8 +367,8 @@ namespace LR2.Game
         {
             if (cfg == null || logs == null) return "";
             var cands = Candidates(cfg, logs);
-            // without a limit the eight rounds of AddPairs take at least six from a match
-            int perMatch = cfg.maxPairsPerMatch > 0 ? cfg.maxPairsPerMatch : 6, left = cfg.pairCount;
+            // without a limit AddPairs takes one from a match in each of its eight rounds
+            int perMatch = cfg.maxPairsPerMatch > 0 ? cfg.maxPairsPerMatch : 8, left = cfg.pairCount;
             var from = new int[3];
             for (int family = 2; family >= 0; family--)
             {
@@ -328,7 +377,14 @@ namespace LR2.Game
             }
             var notes = new List<string>();
             int gun = cands.FindAll(c => c.info.GunGivesAway).Count;
-            if (gun > 0) notes.Add($"IN {gun} OF {cands.Count} MATCHES THE PERSON HAS ANOTHER GUN OR SIGHT THAN THE BOTS: THAT GIVES HIM AWAY.");
+            if (gun > 0)
+            {
+                // BuildPairs begins with the new matches with equal guns: how many of each fill the study alone
+                int alike = cands.FindAll(c => c.family == 2 && !c.info.GunGivesAway).Count;
+                int need = alike > 0 ? Mathf.CeilToInt(cfg.pairCount / (float)alike) : int.MaxValue;
+                notes.Add($"IN {gun} OF {cands.Count} MATCHES THE PERSON HAS ANOTHER GUN OR SIGHT THAN THE BOTS: "
+                          + (need <= perMatch ? "THEY ARE LEFT OUT." : "THAT GIVES HIM AWAY." + (need <= 6 ? $" MAX PER MATCH {need} LEAVES THEM OUT." : "")));
+            }
             if (left > 0) notes.Add($"THE MATCHES HOLD ONLY {cfg.pairCount - left} OF {cfg.pairCount} SHOWCASES.");
             if (from[1] + from[0] > 0)
                 notes.Add($"SHOWCASES FROM NEW RECORDINGS: {from[2]}, FROM OLDER ONES: {from[1]}" + (from[0] > 0 ? $", WITHOUT RECORDED POSES: {from[0]}" : "") + ".");
@@ -349,10 +405,10 @@ namespace LR2.Game
                     if (pairs.Count >= cfg.pairCount) break;
                     perMatch.TryGetValue(c.info.matchDir, out int used);
                     if (cfg.maxPairsPerMatch > 0 && used >= cfg.maxPairsPerMatch) continue;
-                    var bot = c.bots[UnityEngine.Random.Range(0, c.bots.Count)];
-                    string key = c.info.matchDir + "#" + bot.id;
-                    if (usedBot.Contains(key) && round < 3) continue;
-                    usedBot.Add(key);
+                    var unseen = c.bots.FindAll(b => !usedBot.Contains(c.info.matchDir + "#" + b.id));
+                    if (unseen.Count == 0) unseen = c.bots;          // every bot of the match was shown: again, at another moment
+                    var bot = unseen[UnityEngine.Random.Range(0, unseen.Count)];
+                    usedBot.Add(c.info.matchDir + "#" + bot.id);
                     perMatch[c.info.matchDir] = used + 1;
                     bool left = cfg.sides == SbsSides.HumanLeft || (cfg.sides == SbsSides.Random && UnityEngine.Random.value < 0.5f);
                     var pair = new SideBySidePair { index = pairs.Count, botArchetype = bot.arch, humanOnLeft = left, seconds = cfg.pairSeconds };
@@ -525,9 +581,9 @@ namespace LR2.Game
             WatchedBeforeSegment = 0f;
             FirstSegmentStartT = -1f;
             ClearLoopState();
+            Export();         // after every answer, into the same file: a crash in the next showcase takes none of them
             if (PairIndex >= Pairs.Count)
             {
-                Export();
                 RevealReady = true;
                 return true;
             }
@@ -543,14 +599,23 @@ namespace LR2.Game
             return m == TuringMomentMode.MatchStart || m == TuringMomentMode.Random ? TuringMoments.Label(m) : TuringMoments.Label(p.moment);
         }
 
+        /// <summary>The check writes its made-up answers here, and none among those of the study.</summary>
+        internal static string ExportTo;
+        private static string s_stamp = "";      // the study's start, in the name of its file
+
         public static void Export()
+        {
+            if (Export(() => ExportTo ?? Path.Combine(TuringTestRunner.TuringLogsRoot, "SideBySide")) || ExportTo != null) return;
+            Export(() => Path.Combine(ExperimentPaths.SpareLogsRoot, "TuringTests", "SideBySide"));     // the game's folder cannot be written
+        }
+
+        private static bool Export(Func<string> folder)
         {
             try
             {
-                string dir = Path.Combine(TuringTestRunner.TuringLogsRoot, "SideBySide");
+                string dir = folder();
                 Directory.CreateDirectory(dir);
-                string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-                string path = Path.Combine(dir, $"SideBySide_{stamp}.csv");
+                string path = Path.Combine(dir, $"SideBySide_{s_stamp}.csv");
                 var sb = new StringBuilder();
                 sb.AppendLine("pair,match,bot_archetype,human_side,picked_side,answered,correct,confidence,clip_start_s,watched_s,decide_s,pair_seconds,segments,loops,moment," +
                               "human_id,bot_id,parts,from_pose_log,rec_build,rec_schema,test_build");
@@ -571,16 +636,18 @@ namespace LR2.Game
                 File.WriteAllText(path, sb.ToString());
                 File.WriteAllText(Path.ChangeExtension(path, ".config.json"), JsonUtility.ToJson(Config, true));
                 ExportedCsvPath = path;
+                return true;
             }
             catch (Exception e)
             {
                 Debug.LogWarning("[LR2 SideBySide] export failed: " + e.Message);
+                return false;
             }
         }
 
         public static void ExitToMenu()
         {
-            if (Mode == ReplayStudioMode.SideBySide && !RevealReady && Results.Count > 0) Export();
+            ExportUnfinished();
             Reset();
             PlayerPicks.GiveBack();
             LLMCommanderConfig.ExperimentModeOverride = null;   // review r1: normal matches must get their LLM mode back
@@ -686,7 +753,8 @@ namespace LR2.Game
             }
             else
             {
-                SceneManager.LoadScene(LR2Session.CurrentMapScene);
+                if (SideBySideView.Instance != null) SideBySideView.Instance.enabled = false;   // its showcase is over: no key, no clock, no second load
+                LR2.UI.LR2LoadingIntro.LoadMap(LR2Session.CurrentMapScene, LR2Session.MapDisplayNames[LR2Session.SelectedMapIndex]);
             }
         }
 

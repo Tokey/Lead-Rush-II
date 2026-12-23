@@ -148,6 +148,8 @@ namespace LR2.Characters
                               (LR2.Game.SpectatorCamera.Instance != null &&
                                LR2.Game.SpectatorCamera.Instance.CurrentView == LR2.Game.SpectatorCamera.ViewMode.Eye &&
                                LR2.Game.SpectatorCamera.Target == Combatant));
+        /// <summary>His own sounds are at the viewer's ears: whoever is seen through his eyes, but side by side only the half that is heard.</summary>
+        public bool IsHeardFirstPerson => IsViewedFirstPerson && !LR2.Game.SideBySideView.IsMutedSubject(Combatant);
         public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
             firstPersonHidden[0] != null && firstPersonHidden[0].shadowCastingMode == ShadowCastingMode.ShadowsOnly;
         public bool IsSwitchingWeapon => _switching;
@@ -1015,7 +1017,7 @@ namespace LR2.Characters
             }
             PlayAimingMotion();
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(aim ? s.adsIn : s.adsOut, transform.position, IsViewedFirstPerson ? 1f : 0.6f);
+            if (s != null) LR2Audio.PlayAt(aim ? s.adsIn : s.adsOut, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
         }
 
         // ADS settle (11-27). Kinemation's aiming motion tips and rolls the gun by up to 2.7 deg as it comes up. Played at the
@@ -1207,7 +1209,7 @@ namespace LR2.Characters
             _throwRelease = _throwStart + Mathf.Clamp(item.GrenadeReleaseDelay(grenadeReleaseAt), 0.12f, dur * 0.85f);
             SpawnHeldGrenade();
             var cs = LR2CommonSounds.Instance;
-            if (cs != null && IsViewedFirstPerson) LR2Audio.PlayAt(cs.weaponSwap, transform.position, 0.65f, 0f, true, 1.35f);
+            if (cs != null && IsHeardFirstPerson) LR2Audio.PlayAt(cs.weaponSwap, transform.position, 0.65f, 0f, true, 1.35f);
         }
 
         private void SpawnHeldGrenade()
@@ -1316,7 +1318,7 @@ namespace LR2.Characters
             _pendingIndex = index;
             _switchAt = Time.time + (settings != null ? settings.equipDelay : 0.3f);
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsViewedFirstPerson ? 1f : 0.6f);
+            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
         }
 
         private void UpdateWeaponSwitch()
