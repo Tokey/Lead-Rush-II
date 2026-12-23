@@ -20,7 +20,7 @@ namespace LR2.World
     /// <summary>
     /// 12-22 (owner: "make sure, Turing side by side runs flawlessly with new data"): plays a piece of every pair of a sitting in the real
     /// side by side view, and compares what is drawn with the log.
-    /// <c>-lr2SbsCheck &lt;folder&gt; [-lr2SbsPairs 1-4] [-lr2OutDir &lt;folder&gt;]</c>: the folder of a sitting, or one with several. The first
+    /// <c>-lr2SbsCheck &lt;folder&gt; [-lr2SbsPairs 1-4] [-lr2SbsSeconds 15] [-lr2OutDir &lt;folder&gt;]</c>: the folder of a sitting, or one with several. The first
     /// round of pairs has every match once, each with another of its bots; the numbers after it are the other bots. Without
     /// -lr2SbsPairs: the first round (12 matches take about 4 minutes).
     /// It is not one of the scripted runs of <see cref="LR2RunFlags"/>: curtain, light, weather and effects are those of the owner's
@@ -41,7 +41,7 @@ namespace LR2.World
         private const float MaxViewDegrees = 0.5f, MaxEyeCm = 1f, MaxFov = 0.2f, MaxMuzzleMm = 10f;
         private const float MaxPlaceCm = 30f, MeanPlaceCm = 6f;      // Ticks and pose log are not sampled in the same frame
         private const float MaxWrongSeconds = 1.6f;           // a change of the gun takes this long
-        private const float ClipSeconds = 15f;
+        private static readonly float ClipSeconds = Mathf.Clamp(LR2RunFlags.Number("-lr2SbsSeconds", 15f), 15f, 600f);
 
         private static SideBySideCheck s_run;
         private static bool s_over;
@@ -270,7 +270,7 @@ namespace LR2.World
                 }
             }
             if (kind == 1 && death > 0f && death < end - ClipSeconds) { r.scene = "death"; r.at = death; g.startT = death - 3.5f; }
-            else if (kind == 2 && end > 40f) { r.scene = "end"; r.at = end - 1.5f; g.startT = end - 6f; }
+            else if (kind == 2 && end > 40f) { r.scene = "end"; r.at = end - 1.5f; g.startT = Mathf.Max(0f, end - 14f); }
             else if (kind == 3 && world > 0f && world < end - ClipSeconds)
             {
                 r.scene = rank == 4 ? "wall" : rank == 3 ? "grenade" : rank == 2 ? "lightning" : "prop";
@@ -320,7 +320,7 @@ namespace LR2.World
             _timing = true;
 
             // a plain piece, through the moment it was chosen for
-            yield return Until(() => rep.ClipElapsed > 2.2f, 20f, "the clip stands still");
+            yield return Until(() => rep.ClipElapsed > 2.2f || ReplayStudio.LoopPass > 0, 20f, "the clip stands still");
             yield return Picture(r, "a");
             int pass = ReplayStudio.LoopPass;
             float until = r.scene == "death" ? 7f : r.scene == "end" ? 999f : 5f;      // the end of the match: until the clip begins again

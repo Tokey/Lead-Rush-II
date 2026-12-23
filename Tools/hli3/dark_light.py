@@ -1,7 +1,8 @@
 """The player in the dark against the player in the light, inside the matches of the sitting of 2026-12-22 (user 12-22: "in dark i had difficulty
 seeing sometimes ... Can you see any perf difference for me, dark vs light?"). The bots of the same matches are the control: their eyes know no light.
 
-    py -3 -X utf8 Tools/hli3/dark_light.py            the 8 matches that are not held out
+    py -3 -X utf8 Tools/hli3/dark_light.py            the 8 matches of the afternoon that are not held out
+    py -3 -X utf8 Tools/hli3/dark_light.py evening    the matches of the evening (soldiers easier to see in the dark since 8de0288e)
 
 Darkness: the value WeatherSystem.Night (0 day, 1 deepest night), written once a second in the WORLD rows of the match log.
 Every difference is computed inside a match and then averaged, so maps, guns and bot kinds do not mix with the light; the error comes from
@@ -23,10 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 warnings.filterwarnings("ignore")
 
 from hli3 import data as D  # noqa: E402
-import new_sitting as NS  # noqa: E402
+if "evening" in sys.argv or __import__("os").environ.get("LR2_DARK_SITTING") == "evening":
+    __import__("os").environ["LR2_DARK_SITTING"] = "evening"      # the worker processes read it
+    from v33 import NB as NS  # noqa: E402
+else:
+    import new_sitting as NS  # noqa: E402
 
 LIGHT, DARK = 0.45, 0.85          # below / above: the two groups; between them dusk, not used (Saltworks never gets darker than 0.6: its dusk counts as dark there)
-OUT = D.ROOT / "Logs" / "HLI3_sitting_1222"
+OUT = NS.OUT
 
 
 def night_of(ev):
@@ -129,7 +134,7 @@ def measures(R, A) -> dict:
 
 def main():
     k = range(len(NS.matches()))
-    with ProcessPoolExecutor(4) as ex:
+    with ProcessPoolExecutor(3) as ex:
         parts = list(ex.map(one, k))
     R, A = pd.concat([p[2] for p in parts]), pd.concat([p[3] for p in parts])
     names = {p[0]: p[1] for p in parts}

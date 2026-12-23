@@ -25,7 +25,7 @@ namespace LR2.Game
     {
         // ---- what the side-by-side study shows
         public int pairCount = 18;                // showcases per session, 1-30
-        public float pairSeconds = 90f;           // footage per showcase, 15 s - 30 min (18 x 90 s ~ 30 min with the picks)
+        public float pairSeconds = 120f;          // footage per showcase, 15 s - 30 min (18 x 2 min ~ 40 min with the picks; user 12-22: "the view needs to be longer for turing")
         public SbsLongClips longClips = SbsLongClips.CutAtMatchEnd;  // a showcase longer than its match: stop, or carry on in the next
         public bool includeHumanLike = true;
         public bool includeLlm = true;
