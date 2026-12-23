@@ -27,6 +27,10 @@ namespace LR2.FX
     /// </summary>
     public static class LR2HitFx
     {
+        // B387 (user 12-23: "the hit particle have way too much after effect, they look cool, just make them finer (thinner) ... so
+        // aiming feels sharp"): the same spray with as many pieces, each of them finer, and the dust thin and gone in about a second.
+        private const float FinePiece = 0.62f, FineSpark = 0.6f, FineDust = 0.42f, FineMist = 0.42f;
+
         private static int _on = -1;
         private static readonly HashSet<GameObject> Ready = new HashSet<GameObject>();
         private static readonly List<ParticleSystem> Systems = new List<ParticleSystem>(12);
@@ -58,7 +62,7 @@ namespace LR2.FX
         }
 
         /// <summary>How long a hit stays in the pool before it is put away (its dust and pieces must be gone by then).</summary>
-        public const float Lifetime = 4.6f;
+        public const float Lifetime = 2.6f;
 
         public static string Describe() => Enabled
             ? System.FormattableString.Invariant($"hits v3: {_hits} hits, {_prepared} copies changed, last size {_lastScale:0.00}, puffs {_puffs} ({(_cloud != null ? _cloud.particleCount : 0)} + {(_column != null ? _column.particleCount : 0)} in the air)")
@@ -73,7 +77,8 @@ namespace LR2.FX
             Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewNear(point) : point;
             float distance = Vector3.Distance(eye, point);
             // q148: at 22 m the dust at 1.55 times still read faintly; now 1.6 times there, 2.4 at 40 m and beyond
-            float scale = Mathf.Clamp(1f + (distance - 8f) / 22f, 1f, 2.5f);
+            // B387: up to 1.6 times (was 2.5): a far hit must not cover the one who is aimed at
+            float scale = Mathf.Clamp(1f + (distance - 10f) / 45f, 1f, 1.6f);
             burst.transform.localScale = Vector3.one * scale;
             _lastScale = scale;
             if (BouncersOf.TryGetValue(burst, out var bouncers))
@@ -107,7 +112,7 @@ namespace LR2.FX
             bool steel = surface == SurfaceType.Metal;
             bool stone = surface == SurfaceType.Concrete || surface == SurfaceType.Default;
             if ((steel || stone) && distance < 120f)
-                LR2TracerFx.HitFlash(point + normal * 0.03f, steel ? 1f : 0.55f, Mathf.Lerp(1f, 1.8f, Mathf.InverseLerp(8f, 50f, distance)));
+                LR2TracerFx.HitFlash(point + normal * 0.03f, steel ? 1f : 0.55f, 0.65f * Mathf.Lerp(1f, 1.6f, Mathf.InverseLerp(8f, 50f, distance)));
         }
 
         /// <summary>Called by <see cref="ImpactSystem.SpawnBlood"/> right after the burst was taken from the pool.</summary>
@@ -132,9 +137,11 @@ namespace LR2.FX
                     LR2FxLibrary.ApplyFlipbook(ps, lib.smokeLitTiles);
                     bool mist = name == "Mist";
                     // q148: lit, the mist read near black at 7 m in daylight; a little lighter
-                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.5f : 0.68f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.38f : 0.52f));
+                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
+                    main.startSize = Times(main.startSize, FineMist);
+                    main.startLifetime = Times(main.startLifetime, 0.7f);
                     var spin = ps.rotationOverLifetime;
                     spin.enabled = false;
                 }
@@ -142,6 +149,7 @@ namespace LR2.FX
                 {
                     Bounce(ps, 0.04f, 0.92f, 0.5f);
                     main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+                    main.startSize = Times(main.startSize, 0.75f);
                 }
             }
         }
@@ -171,12 +179,12 @@ namespace LR2.FX
             if (JetOf.TryGetValue(burst, out var jet) && jet != null)
             {
                 var m = jet.main;
-                m.startColor = new Color(dust.r * 1.04f, dust.g * 1.04f, dust.b * 1.04f, 0.45f);
+                m.startColor = new Color(dust.r * 1.04f, dust.g * 1.04f, dust.b * 1.04f, 0.36f);
             }
             if (CloudOf.TryGetValue(burst, out var cloud) && cloud != null)
             {
                 var m = cloud.main;
-                m.startColor = new Color(dust.r, dust.g, dust.b, 0.26f);
+                m.startColor = new Color(dust.r, dust.g, dust.b, 0.15f);
             }
         }
 
@@ -203,16 +211,16 @@ namespace LR2.FX
             float thick = Mathf.Lerp(1f, 1.25f, Mathf.InverseLerp(10f, 40f, distance));
             int count = exitHole ? 2 : Random.Range(3, 6);
             // a long burst into one place: the dust that hangs there already is enough, or the wall is not seen
-            if (_cloud.particleCount > 45) count = Mathf.Max(1, count / 2);
+            if (_cloud.particleCount > 24) count = Mathf.Max(1, count / 2);
             for (int i = 0; i < count; i++)
             {
                 Vector3 v = (n * Random.Range(0.6f, 1.2f) + back * Random.Range(0.2f, 0.7f) + Random.insideUnitSphere * 0.45f).normalized;
                 _emit.position = point + n * 0.06f + Random.insideUnitSphere * 0.04f * scale;
                 _emit.velocity = v * Random.Range(1.2f, 4.2f) * (i == 0 ? 1.6f : 1f);
-                _emit.startSize = Random.Range(0.22f, 0.42f) * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? 1.3f : 1f);
-                _emit.startLifetime = Random.Range(1.6f, 3.4f);
+                _emit.startSize = Random.Range(0.22f, 0.42f) * FineDust * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? 1.3f : 1f);
+                _emit.startLifetime = Random.Range(0.55f, 1.15f);
                 float shade = Random.Range(0.88f, 1.06f);
-                _emit.startColor = new Color(dust.r * shade, dust.g * shade, dust.b * shade, Mathf.Min(1f, dust.a * thick * Random.Range(0.75f, 1f)));
+                _emit.startColor = new Color(dust.r * shade, dust.g * shade, dust.b * shade, Mathf.Min(1f, dust.a * thick * Random.Range(0.5f, 0.72f)));
                 _emit.rotation = 0f;
                 _cloud.Emit(_emit, 1);
                 _puffs++;
@@ -225,8 +233,8 @@ namespace LR2.FX
                     Vector3 v = (n + Random.insideUnitSphere * 0.28f).normalized;
                     _emit.position = point + n * 0.04f + Random.insideUnitSphere * 0.03f * scale;
                     _emit.velocity = v * Random.Range(3.5f, 8f);
-                    _emit.startSize = Random.Range(0.10f, 0.22f) * scale;
-                    _emit.startLifetime = Random.Range(0.7f, 1.4f);
+                    _emit.startSize = Random.Range(0.045f, 0.10f) * scale;
+                    _emit.startLifetime = Random.Range(0.45f, 0.9f);
                     _emit.startColor = earth * Random.Range(0.85f, 1.1f);
                     _emit.rotation = 0f;
                     _column.Emit(_emit, 1);
@@ -325,6 +333,7 @@ namespace LR2.FX
                     Keep(burst, ps);
                     main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, steel ? 0.7f : 0.38f);
                     main.gravityModifier = 1.35f;
+                    main.startSize = Times(main.startSize, FineSpark);
                     main.maxParticles = 64;
                     if (steel) MoreOf(ps, 1.7f);
                 }
@@ -334,22 +343,23 @@ namespace LR2.FX
                     bool stone = name == "Chips" || name == "Lumps" || name == "Grit" || name == "Shards";
                     Bounce(ps, stone ? 0.34f : 0.2f, stone ? 0.42f : 0.55f, 0.55f);
                     Keep(burst, ps);
-                    main.startLifetime = new ParticleSystem.MinMaxCurve(1.3f, 2.6f);
-                    // q147: at 6 m a chip was a few pixels; a third larger, so the pieces read as pieces
-                    main.startSize = Times(main.startSize, 1.35f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
+                    // q147 made them a third larger; B387: finer again, the fine grit in greater number
+                    main.startSize = Times(main.startSize, FinePiece);
+                    if (name == "Grit" || name == "Bits") MoreOf(ps, 1.6f);
                 }
                 else if (name == "Cloud")
                 {
                     CloudOf[burst] = ps;
-                    main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.9f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.3f);
+                    main.startSize = Times(main.startSize, 0.6f);
                     main.gravityModifier = 0f;
                     main.maxParticles = 24;
-                    MoreOf(ps, 1.5f);
                     var size = ps.sizeOverLifetime;
                     size.enabled = true;
                     // grows fast while it is thrown, then slowly as it hangs
-                    size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 9f), new Keyframe(0.12f, 2.6f, 4f, 2f),
-                        new Keyframe(1f, 6.2f, 1.2f, 0f)));
+                    size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 9f), new Keyframe(0.12f, 2.2f, 3f, 1.5f),
+                        new Keyframe(1f, 4f, 0.9f, 0f)));
                     var col = ps.colorOverLifetime;
                     col.enabled = true;
                     var g = new Gradient();
@@ -361,7 +371,8 @@ namespace LR2.FX
                 {
                     JetOf[burst] = ps;
                     // the fast jet thins out sooner than the cloud, but not in a blink
-                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.4f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.65f);
+                    main.startSize = Times(main.startSize, 0.6f);
                 }
             }
         }

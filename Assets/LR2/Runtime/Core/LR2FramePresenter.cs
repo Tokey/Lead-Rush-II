@@ -101,8 +101,8 @@ namespace LR2.Core
 
         // ------------------------------------------------------------------ settings
         /// <summary>Most pictures for each rendered one, 1 to 4 (1 = no generated pictures).</summary>
-        public static int WantedFactor => LR2GraphicsCli.FrameGen > 0 ? LR2GraphicsCli.FrameGen : Scripted ? 1 : LR2Settings.FrameGeneration;
-        public static bool WantedWarp => LR2GraphicsCli.FrameWarp >= 0 ? LR2GraphicsCli.FrameWarp == 1 : !Scripted && LR2Settings.FrameWarp;
+        public static int WantedFactor => LR2GraphicsCli.FrameGen > 0 ? LR2GraphicsCli.FrameGen : Scripted || LR2GSync.Active ? 1 : LR2Settings.FrameGeneration;
+        public static bool WantedWarp => LR2GraphicsCli.FrameWarp >= 0 ? LR2GraphicsCli.FrameWarp == 1 : !Scripted && !LR2GSync.Active && LR2Settings.FrameWarp;
         private static bool Scripted => LR2RunFlags.IsAutomatedRun;
 
         private void OnEnable()

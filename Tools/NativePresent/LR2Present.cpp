@@ -320,7 +320,7 @@ private:
 
     // timing
     HANDLE m_timer = nullptr;
-    double m_period = 1.0 / 60, m_lastSync = 0, m_margin = 0.003, m_latency = 0, m_dt = 1.0 / 60;
+    double m_period = 1.0 / 60, m_nominal = 1.0 / 60, m_lastSync = 0, m_margin = 0.003, m_latency = 0, m_dt = 1.0 / 60;
     struct Pending { UINT id; double target; };
     std::vector<Pending> m_pending;
     int m_lag = 0, m_lateCount = 0, m_judged = 0, m_minLate = 99;
@@ -520,6 +520,7 @@ bool Presenter::CreateSwapChain()
     mode.dmSize = sizeof mode;
     if (GetMonitorInfoW(MonitorFromWindow(m_window, MONITOR_DEFAULTTONEAREST), &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
         m_period = 1.0 / mode.dmDisplayFrequency;
+    m_nominal = m_period;
     m_lastSync = Now();
     return true;
 }
@@ -956,7 +957,10 @@ void Presenter::UpdateTiming()
     if (n > 60)
     {
         double p = QpcSeconds(st.SyncQPCTime.QuadPart - m_firstSync) / n;
-        if (p > m_period * 0.8 && p < m_period * 1.25) m_period = p;
+        // B386: measured against the display's own mode, never against the last measurement. A display that follows the game (G-Sync)
+        // refreshes when a picture comes; the old check let the period creep from 6 to 22 ms over a session, and Reflex, which
+        // allows one rendered picture per refresh, then held the game at 44 pictures a second.
+        if (p > m_nominal * 0.94 && p < m_nominal * 1.06) m_period = p;
         if (n > 2000) { m_firstSync = st.SyncQPCTime.QuadPart; m_firstRefresh = st.SyncRefreshCount; }
     }
     m_lastSync = sync;

@@ -66,6 +66,7 @@ namespace LR2.UI
         public Button frameGenPrev, frameGenNext;
         public TMP_Text frameGenValue;
         public Toggle frameWarp;
+        [System.NonSerialized] public Toggle gsync;     // B388: made by AddGSyncRow; not in the prefab, so a library alone can be swapped
         public Button reflexPrev, reflexNext;
         public TMP_Text reflexValue;
         public TMP_Text smoothnessNote;
@@ -226,8 +227,13 @@ namespace LR2.UI
             }
             if (frameWarp != null)
             {
-                frameWarp.interactable = LR2PresentNative.Ready;
-                frameWarp.isOn = LR2Settings.FrameWarp;
+                frameWarp.interactable = LR2PresentNative.Ready && !LR2GSync.Active;
+                frameWarp.isOn = LR2Settings.FrameWarp && !LR2GSync.Active;
+            }
+            if (gsync != null)
+            {
+                gsync.interactable = LR2GSync.Possible;
+                gsync.isOn = LR2GSync.Possible && LR2Settings.GSync;
             }
             if (hdrOutput != null) hdrOutput.isOn = LR2Settings.HdrOutput;
             if (globalIllumination != null) globalIllumination.isOn = LR2Settings.GlobalIllumination;
@@ -272,8 +278,10 @@ namespace LR2.UI
                 string reflex = !LR2PresentNative.Ready ? "" : LR2PresentNative.Reflex
                     ? "\nREFLEX keeps the game from queueing frames. BOOST keeps the card's clock up."
                     : "\nREFLEX needs an NVIDIA card.";
+                if (LR2GSync.Active)
+                    gen = "G-SYNC IS ON. The game runs as fast as it can. Below the refresh rate of the display, the display follows the game, so nothing tears. FRAME GENERATION and FRAME WARP show pictures at the fixed rate of the display, so they are off meanwhile.";
                 var st = LR2FramePresenter.Last;
-                string now = st.shown > 0 ? $"\n\nLAST MATCH: {st.renderedFps:0} rendered and {st.shownFps:0} shown frames a second, mouse to display {st.mouseToDisplayMs:0} ms." : "";
+                string now = st.shown > 0 && !LR2GSync.Active ? $"\n\nLAST MATCH: {st.renderedFps:0} rendered and {st.shownFps:0} shown frames a second, mouse to display {st.mouseToDisplayMs:0} ms." : "";
                 smoothnessNote.text = gen + reflex + now;
             }
             if (hdrNote != null)
@@ -310,6 +318,28 @@ namespace LR2.UI
         private Button _chatTonePrev, _chatToneNext;
         private TMP_Text _chatToneValue;
 
+        /// <summary>B388: the row for G-Sync, a copy of FRAME WARP under REFLEX (the prefab has none yet).</summary>
+        private void AddGSyncRow()
+        {
+            const string like = "FRAME WARP", key = "G-SYNC";
+            if (gsync != null || frameWarp == null || reflexValue == null) return;
+            var slot = frameWarp.transform.parent as RectTransform;
+            var root = slot != null ? slot.parent as RectTransform : null;
+            var label = root != null ? root.Find("Label_" + like) as RectTransform : null;
+            var last = root != null ? root.Find("Label_NVIDIA REFLEX") as RectTransform : null;
+            if (label == null || last == null || slot.name != "Slot_" + like) return;
+            float step = label.anchoredPosition.y - last.anchoredPosition.y;
+            var newLabel = Instantiate(label, root);
+            var newSlot = Instantiate(slot, root);
+            newLabel.name = "Label_" + key;
+            newSlot.name = "Slot_" + key;
+            newLabel.anchoredPosition = label.anchoredPosition + Vector2.down * (2f * step);
+            newSlot.anchoredPosition = slot.anchoredPosition + Vector2.down * (2f * step);
+            if (newLabel.TryGetComponent<TMP_Text>(out var text)) text.text = key;
+            gsync = newSlot.GetComponentInChildren<Toggle>(true);
+            if (smoothnessNote != null) smoothnessNote.rectTransform.anchoredPosition += Vector2.down * step;
+        }
+
         /// <summary>CHAT TONE on the GAMEPLAY tab, copied from the row MINIMAP RANGE, so that the prefab stays as it is. In the right column
         /// below the LLM rows, or in their place in the edition that has none.</summary>
         private void AddChatRow()
@@ -341,6 +371,7 @@ namespace LR2.UI
         private void Awake()
         {
             AddChatRow();
+            AddGSyncRow();
             Polish();
             Hook(sensitivity, v => LR2Settings.MouseSensitivity = v);
             Hook(adsSensitivity, v => LR2Settings.AdsSensitivityMultiplier = v);
@@ -388,6 +419,7 @@ namespace LR2.UI
                     Load();   // the level changed: refresh the ray tracing toggles and labels
                 });
             Hook(frameWarp, v => LR2Settings.FrameWarp = v);
+            Hook(gsync, v => { LR2Settings.GSync = v; LR2Settings.Apply(); Load(); _nextNotes = 0f; });
             Hook(hdrOutput, v => { LR2Settings.HdrOutput = v; _nextNotes = 0f; });
             HookStep(frameGenPrev, frameGenNext, () => LR2Settings.FrameGeneration - 1, () => FrameGenLabels.Length, i => LR2Settings.FrameGeneration = i + 1);
             HookStep(reflexPrev, reflexNext, () => LR2Settings.ReflexMode, () => ReflexLabels.Length, i => LR2Settings.ReflexMode = i);
@@ -672,7 +704,7 @@ namespace LR2.UI
             if (upscalerValue != null)
                 upscalerValue.text = UpscalerLabels[Mathf.Clamp(LR2Settings.UpscalerMode, 0, UpscalerLabels.Length - 1)];
             if (frameGenValue != null)
-                frameGenValue.text = LR2PresentNative.Ready ? FrameGenLabels[LR2Settings.FrameGeneration - 1] : "NOT AVAILABLE";
+                frameGenValue.text = !LR2PresentNative.Ready ? "NOT AVAILABLE" : LR2GSync.Active ? "OFF (G-SYNC)" : FrameGenLabels[LR2Settings.FrameGeneration - 1];
             if (reflexValue != null)
                 reflexValue.text = LR2PresentNative.Reflex ? ReflexLabels[LR2Settings.ReflexMode] : "NOT AVAILABLE";
             if (hdrPeakValue != null)

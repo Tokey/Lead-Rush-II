@@ -207,7 +207,10 @@ namespace LR2.FX
             // near stretch of an own round is the only part of its line that stands off the aiming mark
             _renderer.sharedMaterial.SetVector("_NearFade", new Vector4(0.35f, 1.5f, 0f, 0f));
             // B350: a stronger glow around the hot part, so the round reads as light and not as a red line
-            _renderer.sharedMaterial.SetFloat("_Halo", 4.6f);
+            _renderer.sharedMaterial.SetFloat("_Halo", 3.4f);
+            // B387 (user 12-23: "the bullet to make it a bit thinner. so aiming feels sharp"): a finer line with a tighter glow
+            _renderer.sharedMaterial.SetFloat("_HaloSize", 5.5f);
+            _renderer.sharedMaterial.SetFloat("_MinPixels", 0.62f);
             LR2ParticleLightSync.Ensure();      // the smoke is lit by the sun and the sky it sets
             _upscaledLook = -1;
             _renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -258,7 +261,7 @@ namespace LR2.FX
                 speed = Mathf.Clamp(path.Straight ? 640f : path.Speed * 1.16f, 420f, 780f) * Random.Range(0.96f, 1.04f),
                 length = (strong ? Random.Range(15f, 22f) : Random.Range(10f, 16f)) * (total < 25f ? 0.8f : 1f),
                 light = strong ? Random.Range(1.05f, 1.4f) : Random.Range(0.62f, 0.98f),
-                width = (strong ? Random.Range(0.0075f, 0.0098f) : Random.Range(0.0055f, 0.0078f)) * 1.3f,
+                width = (strong ? Random.Range(0.0075f, 0.0098f) : Random.Range(0.0055f, 0.0078f)) * 0.85f,
                 ignite = Mathf.Min(own ? Random.Range(0.25f, 0.7f) : Random.Range(0.5f, 3.2f), total * 0.3f),
                 seed = Random.value * 60f
             };
@@ -272,7 +275,7 @@ namespace LR2.FX
                 float fast = f.speed;
                 f.speed = Mathf.Min(fast, Mathf.Max(150f, total / 0.085f));
                 f.length = Mathf.Lerp(Mathf.Min(f.length, 3.2f), f.length, Mathf.InverseLerp(0.25f, 1f, f.speed / fast));
-                f.width *= 1.5f;
+                f.width *= 1.15f;        // B387: was 1.5
                 f.light *= 1.3f;
             }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
@@ -363,7 +366,7 @@ namespace LR2.FX
             AddSpark(new Spark
             {
                 pos = at, vel = vel, tint = Vector3.Lerp(tint, new Vector3(1f, 0.34f, 0.08f), 0.35f), drag = drag, life = life, light = light,
-                width = Random.Range(0.0016f, 0.0034f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f, solid = solid
+                width = Random.Range(0.0012f, 0.0024f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f, solid = solid
             });
         }
 

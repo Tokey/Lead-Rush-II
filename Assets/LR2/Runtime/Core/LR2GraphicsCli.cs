@@ -43,7 +43,7 @@ namespace LR2.Core
         private static int _rtCull = -1, _rtShadowCull = -1, _dlssPreset = -1;
         private static float _rtCullValue = -1f;
         private static string _rtParts;
-        private static int _frameGen = -1, _frameWarp = -1, _reflex = -1, _hdr = -1, _presentCheck, _presentDump;
+        private static int _frameGen = -1, _frameWarp = -1, _reflex = -1, _hdr = -1, _gsync = -1, _presentCheck, _presentDump;
         private static float _presentCheckAt = 20f, _testMouse;
         private static int _queuedFrames = -1;
         private static bool _presentLog, _presentDebug;
@@ -55,7 +55,7 @@ namespace LR2.Core
             _parsed = false; _qualityIndex = -1; _sky = -1; _qualityName = null;
             _upscaler = _upscalerQuality = _rtQuality = _fpsCap = -1; _clusterRange = -1f; _rtParts = null;
             _rtCull = _rtShadowCull = _dlssPreset = -1; _rtCullValue = -1f;
-            _frameGen = _frameWarp = _reflex = _hdr = -1; _presentCheck = _presentDump = 0; _presentCheckAt = 20f; _testMouse = 0f;
+            _frameGen = _frameWarp = _reflex = _hdr = _gsync = -1; _presentCheck = _presentDump = 0; _presentCheckAt = 20f; _testMouse = 0f;
             _presentLog = _presentDebug = false; _presentFolder = null; _queuedFrames = -1;
         }
 
@@ -85,6 +85,7 @@ namespace LR2.Core
                 else if (Eq(a, "-lr2FrameWarp") && next != null) _frameWarp = Number(next, 0, 1);
                 else if (Eq(a, "-lr2Reflex") && next != null) _reflex = Number(next, 0, 2);
                 else if (Eq(a, "-lr2Hdr") && next != null) _hdr = Number(next, 0, 1);
+                else if (Eq(a, "-lr2GSync") && next != null) _gsync = Number(next, 0, 1);
                 else if (Eq(a, "-lr2QueuedFrames") && next != null) _queuedFrames = Number(next, 1, 4);
                 else if (Eq(a, "-lr2PresentLog")) _presentLog = true;
                 else if (Eq(a, "-lr2PresentDebug")) _presentDebug = true;
@@ -177,6 +178,7 @@ namespace LR2.Core
         public static int FrameWarp { get { Parse(); return _frameWarp; } }
         public static int Reflex { get { Parse(); return _reflex; } }
         public static int Hdr { get { Parse(); return _hdr; } }
+        public static int GSync { get { Parse(); return _gsync; } }
         public static bool PresentLog { get { Parse(); return _presentLog; } }
         public static bool PresentDebug { get { Parse(); return _presentDebug; } }
         public static int PresentCheck { get { Parse(); return _presentCheck; } }

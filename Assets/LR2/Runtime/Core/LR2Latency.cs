@@ -109,6 +109,9 @@ namespace LR2.Core
             if (!LR2PresentNative.Reflex) want = 0;
             // while the presenter shows its pictures, a rendered one for every refresh of the display is the most that can be seen
             double period = LR2FramePresenter.IsShowing ? LR2FramePresenter.Stats.periodMs : 0;
+            // B386: never slower than the display's own rate; a display that follows the game made the measured period creep up
+            double hz = Screen.currentResolution.refreshRateRatio.value;
+            if (hz > 40 && period > 1000.0 / hz) period = 1000.0 / hz;
             int interval = want > 0 && period > 1 && period < 50 ? (int)(period * 1000) : 0;
             if (want == ActiveMode && Math.Abs(interval - _interval) < 60) return;
             if (LR2PresentNative.LR2P_ReflexMode(want > 0 ? 1 : 0, want > 1 ? 1 : 0, interval) == 0)
@@ -127,6 +130,7 @@ namespace LR2.Core
             if (Time.unscaledTime >= _nextApply)
             {
                 _nextApply = Time.unscaledTime + 1f;   // an experiment may have begun, or the presenter may have started
+                LR2GSync.Tick();
                 Apply();
             }
             if (ActiveMode > 0 || LR2FramePresenter.IsShowing) LR2PresentNative.LR2P_PumpMouse();

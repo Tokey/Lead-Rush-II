@@ -53,6 +53,8 @@ namespace LR2.Core
         public static bool FrameWarp { get => GetB("v16.FrameWarp", true); set => SetB("v16.FrameWarp", value); }
         /// <summary>B261: NVIDIA Reflex Low Latency: 0 off, 1 on, 2 on + Boost (default; does nothing on other cards).</summary>
         public static int ReflexMode { get => Mathf.Clamp(GetI("v16.Reflex", 2), 0, 2); set => SetI("v16.Reflex", Mathf.Clamp(value, 0, 2)); }
+        /// <summary>B388: the display follows the game (LR2GSync); frame generation and frame warp are off meanwhile. Does nothing where the driver has no G-Sync.</summary>
+        public static bool GSync { get => GetB("v23.GSync", true); set => SetB("v23.GSync", value); }
         /// <summary>B259: real HDR output when Windows runs the display in HDR (LR2HdrOutput).</summary>
         public static bool HdrOutput { get => GetB("v16.Hdr", true); set => SetB("v16.Hdr", value); }
         /// <summary>B259: brightest spot the display can show, in nits. 0 = what the display reports, else 600.</summary>
@@ -273,7 +275,7 @@ namespace LR2.Core
                          "v4.ToggleAim", "v4.ToggleSprint", "v4.AutoSprint",
                          "v6.LlmMode", "v21.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v18.LensStreak", "v20.DeepLook", "v15.UpscalerQuality", "v15.RtQuality",
-                         "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper",
+                         "v23.GSync", "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper",
                          "v5.MinimapBottom", "v19.MinimapNorthUp", "v19.MinimapZoom", "v22.ChatTone" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
