@@ -293,13 +293,19 @@ namespace LR2.EditorTools
                     "Skies: Poly Haven, CC0. Fonts: Saira Stencil One and Barlow Condensed, SIL Open Font License 1.1.\r\n");
                 // B206: ship the fitted TOKEY FIT profile next to the exe (HumanBehaviorProfileLoader reads <exe dir>/Data/Profiles
                 // first). Without it a fresh build silently falls back to the compiled defaults, as the 12-10 2aiA session did.
-                string fit = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Data", "Profiles", "human_behavior_fit.json");
+                string profiles = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Data", "Profiles");
+                // 12-23: the bot that plays recorded pieces, in both editions (owner: "Yes put that in the public edition pls"). Its profile only goes
+                // out together with the pieces; on a computer without them (git leaves them out) the older profile is shipped.
+                string pieces = Path.Combine(profiles, "look_fragments.bin"), withPieces = Path.Combine(profiles, "human_behavior_fit_pieces.json");
+                bool recorded = File.Exists(pieces) && File.Exists(withPieces);
+                string fit = recorded ? withPieces : Path.Combine(profiles, "human_behavior_fit.json");
                 if (File.Exists(fit))
                 {
                     string dstDir = Path.Combine(Path.GetDirectoryName(outExe) ?? ".", "Data", "Profiles");
                     Directory.CreateDirectory(dstDir);
                     File.Copy(fit, Path.Combine(dstDir, "human_behavior_fit.json"), true);
-                    Debug.Log($"[LR2] Copied fitted profile -> {dstDir}");
+                    if (recorded) File.Copy(pieces, Path.Combine(dstDir, "look_fragments.bin"), true);
+                    Debug.Log($"[LR2] Copied fitted profile{(recorded ? " with the recorded pieces" : "")} -> {dstDir}");
                 }
                 // 12-11: recorded bots for the blind Turing study's "recorded bots" trials (bench runs of the current TOKEY
                 // FIT, staged in the gitignored <project>/Data/Logs/BotRecordings), so every trial can be a replay
