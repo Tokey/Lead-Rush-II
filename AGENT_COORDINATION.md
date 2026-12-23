@@ -659,6 +659,7 @@ task quality per agent and model (chart in [Docs/AI_Collaboration](Docs/AI_Colla
 | B380 | UI | "Make sure all ui texts are perfectly readable. Menu, ingame, all modes" (user 12-22 23:49) | Claude | claude-opus-5-6 | - | IN PROGRESS | - | 12-22 23:52 | with the overall UI pass: size, contrast and cut texts measured, not judged by eye |
 | B381 | world | "All the 3d models in the build, needs much more 3d detail. So maybe redraw all building and all items that are low poly. Try to make them as detailed as possible without significant overhead." (user 12-23 00:52) | Claude | claude-opus-5-6 | - | IN PROGRESS | - | 12-23 00:55 | survey first (three agents: what is low poly, which models are at hand or free, cost and technique); colliders, sight lines and the map fingerprint stay as they are |
 | B382 | performance | "Do proper LOD or its modern alternative. Have quite a few. Research on 3d model optimization techniques apply all that are relevant to our game. Do these two changes first." (user 12-23 00:55) | Claude | claude-opus-5-6 | - | IN PROGRESS | - | 12-23 00:56 | together with B381, both before all other open work |
+| B383 | effects | "Fill it with heavy and realistic dust/smoke simulation." (user 12-23 01:17, right after the brick walls and falls) | Claude | claude-opus-5-6 | - | IN PROGRESS | - | 12-23 01:18 | read as: broken walls, falls and blasts fill with simulated volumetric dust and smoke that flows round walls and through holes, takes light and shadow, and is pushed by blasts and people; one agent |
 
 ## 4. Ownership (who may edit what)
 
