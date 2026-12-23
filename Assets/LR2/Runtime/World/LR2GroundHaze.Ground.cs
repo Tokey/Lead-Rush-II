@@ -338,7 +338,7 @@ namespace LR2.World
             return t;
         }
 
-        private static bool Hit(ColliderHit h) => h.collider != null;
+        internal static bool Hit(ColliderHit h) => h.collider != null;
 
         private void Pack(int i)
         {
@@ -585,10 +585,10 @@ namespace LR2.World
             return m;
         }
 
-        private const int NoiseCells = 64;
+        internal const int NoiseCells = 64;
 
         /// <summary>The wisps, 64 x 64 x 64, repeats without a seam: red soft clumps in three sizes, green billows (round, with thin gaps). On a worker thread.</summary>
-        private static byte[] MakeNoise()
+        internal static byte[] MakeNoise()
         {
             const int S = NoiseCells;
             var a = new float[S * S * S];

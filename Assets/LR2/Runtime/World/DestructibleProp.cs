@@ -41,6 +41,9 @@ namespace LR2.World
 
         public bool CanBeDamaged => !_destroyed;
 
+        /// <summary>12-23: detail was hung on it (LR2Detail); it gets darker with the prop.</summary>
+        internal void RefreshRenderers() => _renderers = GetComponentsInChildren<Renderer>(true);
+
         private void Awake()
         {
             _hp = Mathf.Max(1f, maxHealth);
@@ -134,6 +137,7 @@ namespace LR2.World
                 {
                     var r = _renderers[i];
                     if (r == null || r is ParticleSystemRenderer) continue;
+                    if (r.name.StartsWith("LR2D_", System.StringComparison.Ordinal)) { DarkenEach(r, tint); continue; }
                     var mat = r.sharedMaterial;
                     Color baseCol = Color.white;
                     if (mat != null)
@@ -152,6 +156,20 @@ namespace LR2.World
             Vector3 fxPos = info.point.sqrMagnitude > 0.001f ? info.point : transform.position;
             Vector3 fxNorm = info.normal.sqrMagnitude > 0.001f ? info.normal : Vector3.up;
             ImpactSystem.SpawnBulletImpact(fxPos, fxNorm, info.direction, IsBag ? SurfaceType.Fabric : surface, false, null, false);
+        }
+
+        /// <summary>Detail has several materials in one renderer (boards, frame, steel); each keeps its own colour.</summary>
+        private void DarkenEach(Renderer r, float tint)
+        {
+            var mats = r.sharedMaterials;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                if (mats[m] == null || !mats[m].HasProperty(BaseColorId)) continue;
+                Color c = mats[m].GetColor(BaseColorId);
+                r.GetPropertyBlock(_mpb, m);
+                _mpb.SetColor(BaseColorId, new Color(c.r * tint, c.g * tint * 0.96f, c.b * tint * 0.93f, c.a));
+                r.SetPropertyBlock(_mpb, m);
+            }
         }
 
         private void Shatter(DamageInfo info)

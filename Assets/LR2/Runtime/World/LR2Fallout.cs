@@ -56,11 +56,12 @@ namespace LR2.World
         private static readonly float[] s_low = new float[Rays], s_over = new float[Rays];
 
         /// <summary>For the log and the picture runs.</summary>
+        internal static bool Lit { get; private set; }     // it keeps LR2DustLights going
         public static string Describe() => s_it == null ? "no fallout"
             : System.FormattableString.Invariant($"fallout: {s_it._puffs.Count} puffs, {Flying} of {Thrown} pieces in the air, hits {Hits}, haze {Haze(Time.time - s_it._hangFrom) * s_it._hangPower:0.00}, {s_it._marksUsed} marks");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_it = null; Hits = 0; }
+        private static void ResetStatics() { s_it = null; Hits = 0; Lit = false; }
 
         /// <summary>Makes all of it for a structure under <paramref name="owner"/> (dies with the map).</summary>
         public static void Prepare(Transform owner, Kind kind, Material brick, Material core, Material steel, Material dark)
@@ -102,6 +103,7 @@ namespace LR2.World
             if (s_it._front == null) return;
             from = LR2LevoClock.Begin;
             s_it.Dust(b, since);
+            LR2DustSim.Fell(b.at, b.along, b.push, b.wide, b.power, (int)b.kind, b.seed, since);
             LR2LevoClock.Took("dust set off", from);
             if (b.kind == Kind.Water && b.power > 0.8f) s_it.Spill(b, since);
         }
@@ -219,7 +221,8 @@ namespace LR2.World
             if (_findLamps > 0f && now >= _findLamps) { _findLamps = -1f; LR2DustLights.Find(); }
             bool hangs = _hangPower > 0f && now - _hangFrom < HangLife;
             if (hangs || _puffs.Count > 0) LR2DustLights.Tick(hangs ? _hangAt : _puffs[0].from);
-            else LR2DustLights.Off();
+            else if (!LR2DustSim.Busy) LR2DustLights.Off();
+            Lit = hangs || _puffs.Count > 0;
             if (_spillFrom > -900f || _wetGrows >= 0f) Water(now);
             if (_smokes.Count > 0 && now >= _nextWisp)
             {
@@ -247,7 +250,7 @@ namespace LR2.World
                 if (!LR2FalloutCloud.At(p, t, wind, out Vector3 at, out float size, out float alpha)) continue;
                 // no puff right in front of the eye: it would fill the picture and cost the most
                 float near = (at - eye).magnitude;
-                alpha *= Mathf.Clamp01((near - size * 0.12f) / (size * 0.3f));
+                alpha *= Mathf.Clamp01((near - size * 0.12f) / (size * 0.3f)) * (p.own.a > 0f ? 1f : LR2DustSim.Edge(at, 0.2f));     // the simulated dust stands there
                 if (alpha < 0.004f) continue;
                 if (p.own.a > 0f) Put(n++, at, size, new Color(p.own.r, p.own.g, p.own.b, alpha), p.look);
                 else Put(n++, at, size, new Color(c.r * p.shade, c.g * p.shade, c.b * p.shade, alpha), p.look);
@@ -268,7 +271,7 @@ namespace LR2.World
 
         private void Hang(float now)
         {
-            float t = now - _hangFrom, k = t < HangLife ? Haze(t) * _hangPower : 0f;
+            float t = now - _hangFrom, k = t < HangLife ? Haze(t) * _hangPower * LR2DustSim.Edge(_hangAt, 0.45f) : 0f;
             if (_fog != null)
             {
                 bool on = k > 0.012f;
@@ -446,6 +449,7 @@ namespace LR2.World
             FreePieces();
             FreeWater();
             LR2DustLights.Off();
+            Lit = false;
             if (s_it == this) s_it = null;
         }
     }

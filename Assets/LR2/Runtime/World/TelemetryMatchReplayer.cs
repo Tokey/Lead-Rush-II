@@ -361,6 +361,8 @@ namespace LR2.World
         private void LoadEvents(TuringTrialSpec spec)
         {
             _events.Clear();
+            LR2SiteGate.ReplayBegin(spec.metaJsonPath, spec.eventsCsvPath);      // the map as it was in that match
+            LR2DustSim.ReplayBegin(spec.metaJsonPath, spec.eventsCsvPath);
             LR2BentMetal.ReplayBegin(spec.metaJsonPath, spec.eventsCsvPath);
             _logStartT = -1f;
             _logEndT = 0f;
@@ -834,6 +836,7 @@ namespace LR2.World
                             gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
                             LR2.Audio.LR2ScorePlayer.NoteReplayShot(actor.combatant, suppressed);
                             LR2GroundHaze.ReplayShot(actor.soldier.AimOrigin, endPt, suppressed);
+                            LR2DustSim.Shot(actor.soldier.AimOrigin, endPt, suppressed);
                             if (Marks) MarkShot(_eventCursor - 1, endPt, endLogged, actor.soldier);
                         }
                         break;

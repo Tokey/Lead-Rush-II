@@ -734,6 +734,12 @@ namespace LR2.Net
             double at = r.Time();
             uint shot = r.U32();
             if (v == null || v.hp == null || !r.Ok) return;
+            if ((f & 16) != 0)
+            {
+                // a fire took a little (Health.Burn): a row in the match log, nothing on the screen
+                LR2.World.ExperimentTelemetryRecorder.NetHit(new HitEvent { victim = v.c, damage = total, zone = zone, type = type, point = point, direction = dir, weaponName = weapon }, health);
+                return;
+            }
             if (at > v.lastHitTime) v.lastHitTime = at;
             if ((f & 2) != 0) FlushFx(v);
             var a = attackerId == 255 ? null : Find(attackerId);

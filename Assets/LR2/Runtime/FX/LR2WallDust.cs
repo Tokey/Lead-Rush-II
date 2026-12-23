@@ -94,6 +94,7 @@ namespace LR2.FX
             foreach (var ps in new[] { s_dust, s_haze, s_bitsRed, s_bitsGrey, s_bitsWood, s_flakes })
                 if (ps != null) ps.Clear();
             LR2LingerSmoke.Clear();
+            LR2DustSim.Clear();
         }
 
         /// <summary>One gone cell's place on the wall's middle plane; the caller fills this before an event.</summary>
@@ -106,6 +107,7 @@ namespace LR2.FX
         public static void Broke(Kind kind, Vector3 through, float thick, float area, float power)
         {
             if (Places.Count == 0 || area <= 0f || !Enabled) return;
+            LR2DustSim.Broke(kind, through, area, power, Places);
             float near = Nearness(Places[0]);
             if (near <= 0f) return;
             Color dust = DustOf(kind, Places[0]);
@@ -135,6 +137,7 @@ namespace LR2.FX
         public static void Seam(Kind kind, Vector3 side, float thick, float area)
         {
             if (Places.Count == 0 || !Enabled) return;
+            LR2DustSim.Seam(kind, side, area, Places);
             float near = Nearness(Places[0]);
             if (near <= 0f) return;
             Color dust = DustOf(kind, Places[0]);
@@ -170,6 +173,7 @@ namespace LR2.FX
         public static void Landed(Kind kind, Bounds b, float area, float speed)
         {
             if (!Enabled) return;
+            LR2DustSim.Landed(kind, b, area, speed);
             float near = Nearness(b.center);
             if (near <= 0f) return;
             Color dust = DustOf(kind, b.center);
@@ -333,6 +337,8 @@ namespace LR2.FX
         private static void Puff(ParticleSystem ps, Vector3 at, Vector3 velocity, float life, float size, Color c, float alpha)
         {
             if (ps == null) return;
+            alpha *= LR2DustSim.Edge(at, ps == s_haze ? 0f : 0.35f);      // where the simulation has the dust only the fine edge is left
+            if (alpha < 0.004f) return;
             float wind = WeatherSystem.Wind;
             if (Mathf.Abs(wind - s_windSet) > 0.05f)
             {
@@ -550,6 +556,7 @@ namespace LR2.FX
         {
             if (s_box != null) return s_box;
             var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            tmp.SetActive(false); // it lives to the end of the frame: never drawn (no material of its own) and nothing hits it
             s_box = tmp.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(tmp);
             return s_box;

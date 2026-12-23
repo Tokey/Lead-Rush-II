@@ -19,8 +19,8 @@ namespace LR2.EditorTools
     /// </summary>
     public static class LR2WallTopExport
     {
-        private const string OutPath = "Assets/LR2/Resources/LR2WallTops.txt";
-        private const float Step = 0.05f;
+        internal const string OutPath = "Assets/LR2/Resources/LR2WallTops.txt";
+        internal const float Step = 0.05f;
         private static readonly string[] Maps = { "LR2_Saltworks", "LR2_Foundry", "LR2_Deadsector", "LR2_TestRange", "LR2_AimLab" };
 
         public static void ExportBatch()
@@ -79,7 +79,7 @@ namespace LR2.EditorTools
         }
 
         /// <summary>The same test as the game's: an upright thin box with a unit mesh (LR2.World.CellWall.IsWallBox).</summary>
-        private static bool IsWall(BoxCollider box, out bool lengthOnZ)
+        internal static bool IsWall(BoxCollider box, out bool lengthOnZ)
         {
             lengthOnZ = false;
             if (box == null || box.isTrigger) return false;
@@ -90,7 +90,7 @@ namespace LR2.EditorTools
             return LR2.World.CellWall.IsWallShape(box.transform, box, out lengthOnZ);
         }
 
-        private static string PathOf(Transform t)
+        internal static string PathOf(Transform t)
         {
             var parts = new List<string>();
             for (var c = t; c != null; c = c.parent) parts.Add(c.name + "#" + c.GetSiblingIndex());
@@ -104,7 +104,7 @@ namespace LR2.EditorTools
         /// vertex near each step; a flat wall with few vertices on its top edge (a door or window cut into the mesh) then got its
         /// lower corners as the top, and a building wall turned into a breakable one drew a jagged top under the roof.
         /// </summary>
-        private static float[] TopOutline(Mesh mesh, Vector3 scale, bool lengthOnZ)
+        internal static float[] TopOutline(Mesh mesh, Vector3 scale, bool lengthOnZ)
         {
             if (mesh == null || !mesh.isReadable) return null;
             float len = lengthOnZ ? scale.z : scale.x;

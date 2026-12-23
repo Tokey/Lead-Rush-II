@@ -1339,6 +1339,9 @@ namespace LR2.World
             if (_parts != null && Wanted("rails")) yield return RailsFilm(outside, outsideYaw); // LR2PairShots.Rails.cs
             if (_parts != null && Wanted("levolution")) yield return LevolutionFilm(outside, outsideYaw); // LR2PairShots.Levolution.cs
             if (_parts != null && Wanted("bricks")) yield return BrickFilm(outside, outsideYaw); // LR2PairShots.Bricks.cs
+            if (_parts != null && Wanted("site")) yield return SiteFilm(outside, outsideYaw); // LR2PairShots.Site.cs
+            if (_parts != null && Wanted("detail")) yield return DetailFilm(outside, outsideYaw); // LR2PairShots.Detail.cs
+            if (_parts != null && Wanted("dust")) yield return DustFilm(outside, outsideYaw); // LR2PairShots.Dust.cs
 
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))

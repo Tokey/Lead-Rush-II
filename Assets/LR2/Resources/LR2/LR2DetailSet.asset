@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dbbe306aa0984c8f85855d42d2605027, type: 3}
+  m_Name: LR2DetailSet
+  m_EditorClassIdentifier: LR2.Runtime::LR2.World.Detail.LR2DetailSet
+  materials:
+  - {fileID: 2100000, guid: 3a52e9af6a5b4b340a99fbac9551e038, type: 2}
+  - {fileID: 2100000, guid: 1d681cdfa3de00b4eb63ad7951b3ed67, type: 2}
+  - {fileID: 2100000, guid: 87e751c853d183540a83116a1baf2134, type: 2}
+  - {fileID: 2100000, guid: 6e61db49d02ad9047abbc3655eaea173, type: 2}
+  - {fileID: 2100000, guid: 7ad75d223eb653f4390d9cd99a958243, type: 2}
+  - {fileID: 2100000, guid: a23ef3bad826c8e43a15bb517c013ff4, type: 2}
+  - {fileID: 2100000, guid: f8694f5264185fd4a8a05ab7047aabb0, type: 2}
+  - {fileID: 2100000, guid: 121bdecf07dda8a409f53c2cac001b69, type: 2}

@@ -671,6 +671,7 @@ namespace LR2.Characters
         private static Mesh MeshOf(PrimitiveType type)
         {
             var go = GameObject.CreatePrimitive(type);
+            go.SetActive(false);   // never drawn, nothing hits it
             var m = go.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(go);
             return m;

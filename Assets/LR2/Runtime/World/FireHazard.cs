@@ -11,6 +11,9 @@ namespace LR2.World
     /// <summary>
     /// Trigger-volume fire hazard. Applies damage through the normal Health path and creates a
     /// self-contained flame, smoke, flickering-light, and optional crackle-loop presentation.
+    /// <para>12-23: with <see cref="LR2FireKit"/> (everywhere but in scripted runs) the fire is drawn, lit and heard through <see cref="LR2FireShow"/>
+    /// and burns through <see cref="LR2Burning"/>: 3 health a second at the barrel, 1 at arm's length, no hit. The numbers of the scene
+    /// (14 a second, 1.65 m) then only count for the old fire.</para>
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Collider))]
@@ -38,6 +41,8 @@ namespace LR2.World
         private ParticleSystem _shimmerParticles;
         private Material _shimmerMaterial;
         private AudioSource _crackle;
+        private LR2FireShow _show;
+        private bool _small;       // the few points of LR2Burning instead of the own damage
 
         private void Reset()
         {
@@ -52,11 +57,29 @@ namespace LR2.World
             var trigger = GetComponent<Collider>();
             trigger.isTrigger = true;
             _seed = Random.value * 100f;
-            BuildPresentation();
+            _small = LR2FireKit.SmallHeat;
+            if (LR2FireKit.Enabled && LR2FireKit.Ready()) BuildShow();
+            else BuildPresentation();
+        }
+
+        /// <summary>A barrel in which something burns: one flame of about a metre out of its mouth, licks along the rim, a thin dark column.</summary>
+        private void BuildShow()
+        {
+            Vector3 p = transform.position;
+            int seed = Mathf.RoundToInt(p.x * 13f) * 7919 ^ Mathf.RoundToInt(p.z * 13f) * 104729;
+            _show = new LR2FireShow(transform, seed);
+            _show.Tall(new Vector3(0f, -0.10f, 0f), 0.95f, 0.46f, 0.95f, false, 1);
+            _show.Smoke.Stream(new Vector3(0f, 0.75f, 0f), 12, 0.17f, 6.5f, 1.8f, 0.45f, 0.37f, 0, 0, -0.5f);
+            _show.Smoke.Stream(Vector3.zero, 4, 0.16f, 1.8f, 1.1f, 0.3f, 0.71f, 2, 0, 0.1f);
+            _show.Build(new Bounds(Vector3.up * 1.4f, new Vector3(5f, 5f, 5f)), new Bounds(Vector3.up * 6f, new Vector3(26f, 14f, 26f)), 120f, true);
+            _show.Lamp(Vector3.up * 0.7f, 0.5f, Mathf.Max(22000f, lightIntensity / (4f * Mathf.PI)), Mathf.Max(9f, lightRange), true);      // the maps ask for 80 to 520 candela, which nobody saw beside their lamps
+            _show.Sound(Vector3.up * 0.2f, 0.42f, 1.6f, 26f);
         }
 
         private void OnEnable()
         {
+            if (_small) LR2Burning.Add(this, transform.position, 0.95f, 1.2f);
+            if (_show != null) { _show.Visible(true); return; }
             _nextDamageAt = Time.time;
             if (_flameParticles != null) _flameParticles.Play();
             if (_smokeParticles != null) _smokeParticles.Play();
@@ -66,6 +89,8 @@ namespace LR2.World
 
         private void OnDisable()
         {
+            if (_small) LR2Burning.Remove(this);
+            if (_show != null) { _show.Visible(false); return; }
             if (_flameParticles != null) _flameParticles.Stop();
             if (_smokeParticles != null) _smokeParticles.Stop();
             if (_shimmerParticles != null) _shimmerParticles.Stop();
@@ -75,10 +100,12 @@ namespace LR2.World
         private void OnDestroy()
         {
             if (_shimmerMaterial != null) Destroy(_shimmerMaterial);
+            _show?.Drop();
         }
 
         private void Update()
         {
+            if (_show != null) { _show.Tick(); return; }
             if (_flameLight != null)
             {
                 float noise = Mathf.PerlinNoise(Time.time * 8f, _seed);
@@ -87,7 +114,7 @@ namespace LR2.World
                     Mathf.Clamp01(1f - flickerAmount + flickerAmount * (noise * 0.65f + second * 0.35f));
             }
 
-            if (Time.time < _nextDamageAt) return;
+            if (_small || Time.time < _nextDamageAt) return;
             _nextDamageAt = Time.time + damageInterval;
             ApplyDamageTick();
         }

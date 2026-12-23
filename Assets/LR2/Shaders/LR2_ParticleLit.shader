@@ -53,6 +53,7 @@ Shader "LR2/ParticleLit"
 
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/LR2_DustFront.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -108,6 +109,7 @@ Shader "LR2/ParticleLit"
                 o.positionCS = TransformWorldToHClip(positionRWS);
                 o.positionRWS = positionRWS;
                 o.color = input.color;
+                o.color.a *= LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(positionRWS));     // the simulated dust before it
                 o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
                 o.eyeDepth = -TransformWorldToView(positionRWS).z;
                 // view space: +x right, +y up, +z toward the viewer (so a sun behind the camera has lightVS.z > 0 = lit from the front)

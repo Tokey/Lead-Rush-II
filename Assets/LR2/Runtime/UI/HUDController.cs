@@ -1055,6 +1055,26 @@ namespace LR2.UI
             return _shieldSprite;
         }
 
+        private Image _burning;
+
+        /// <summary>12-23: a small flame to the right of the health bar while the own clothes burn or smoulder. It breathes with the fire.</summary>
+        private void UpdateBurning(bool alive)
+        {
+            float heat = alive ? LR2.FX.LR2BurnFx.Own : 0f;
+            if (_burning == null)
+            {
+                if (heat <= 0.02f || healthFill == null) return;
+                _burning = MakeHudImage("Burning", healthFill.rectTransform, HudIcons.FireSprite(), LR2UIKit.Accent, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(9f, 3f), new Vector2(20f, 20f));
+                _burning.preserveAspect = true;
+            }
+            bool on = heat > 0.02f;
+            if (_burning.enabled != on) _burning.enabled = on;
+            if (!on) return;
+            var c = LR2UIKit.Accent;
+            c.a = Mathf.Clamp01(heat * 2.2f) * (0.80f + 0.20f * Mathf.Sin(Time.unscaledTime * 5.2f));
+            _burning.color = c;
+        }
+
         private void UpdateHealth(float dt)
         {
             var health = _player != null ? _player.Health : null;
@@ -1074,6 +1094,7 @@ namespace LR2.UI
             }
 
             UpdateArmor(health, alive, dt);
+            UpdateBurning(alive);
 
             _damageFlash = Mathf.MoveTowards(_damageFlash, 0f, dt * 1.6f);
             float low = alive ? Mathf.Clamp01((0.55f - n) / 0.55f) : 0f;

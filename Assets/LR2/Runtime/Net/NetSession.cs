@@ -470,6 +470,7 @@ namespace LR2.Net
             var w = Begin(NetMsg.LoadMatch);
             w.U32(MatchSeed);
             Lobby.Write(w, ShouldScrubFor(p));
+            w.Byte((byte)(LR2.World.LR2SiteGate.NetOpen ? 1 : 0));
             SendTo(p, w, true);
         }
 
@@ -863,6 +864,7 @@ namespace LR2.Net
                 {
                     MatchSeed = r.U32();
                     Lobby.Read(ref r);
+                    LR2.World.LR2SiteGate.NetOpen = r.Remaining > 0 && r.Byte() != 0;
                     LobbyChanged?.Invoke();
                     BeginLoad();
                     return;
@@ -1055,9 +1057,11 @@ namespace LR2.Net
             Lobby.inMatch = true;
             Lobby.matchNo++;
             Lobby.version++;
+            LR2.World.LR2SiteGate.NetOpen = LR2.World.LR2SiteGate.OwnWish;      // the host decides for everybody
             var w = Begin(NetMsg.LoadMatch);
             w.U32(MatchSeed);
             Lobby.Write(w);
+            w.Byte((byte)(LR2.World.LR2SiteGate.NetOpen ? 1 : 0));
             _matchStart = w.ToArray();
             foreach (var p in Lobby.players)
                 if (p.peer >= 0) SendLoadMatchTo(p);

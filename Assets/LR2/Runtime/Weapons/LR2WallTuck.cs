@@ -20,10 +20,7 @@ namespace LR2.Weapons
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() { s_on = null; s_amount = null; }
 
-        public static bool Enabled => s_on ??= !LR2RunFlags.HasFlag("-lr2OldWallTuck") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2GunAtWall") || ServesPeople);
-        /// <summary>A server program that waits for its players looks like a scripted run to itself. It decides their hits with its own
-        /// bodies, so a soldier's arms have to lie there as the players see them.</summary>
-        private static bool ServesPeople => LR2RunFlags.HasFlag("-lr2Server") && !LR2RunFlags.HasFlag("-lr2NetAuto") && !LR2RunFlags.HasFlag("-lr2NetTest");
+        public static bool Enabled => s_on ??= !LR2RunFlags.HasFlag("-lr2OldWallTuck") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2GunAtWall") || LR2RunFlags.ServesPeople);      // a server decides hits with its own bodies: the arms lie there as the players see them
         /// <summary>1 as built, 0 = the gun does not move at a wall.</summary>
         public static float Amount => s_amount ??= Mathf.Clamp(LR2RunFlags.Number("-lr2WallTuck", 1f), 0f, 3f);
     }

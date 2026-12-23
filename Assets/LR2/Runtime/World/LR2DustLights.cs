@@ -70,6 +70,7 @@ namespace LR2.World
             Shader.SetGlobalVectorArray(ColorId, s_color);
             Shader.SetGlobalVector(InfoId, new Vector4(n, 0f, 0f, 0f));
             s_on = true;
+            s_given = n;
         }
 
         public static void Off()
@@ -89,6 +90,15 @@ namespace LR2.World
             s_pos[n] = new Vector4(p.x, p.y, p.z, l.range);
             s_color[n] = new Vector4(c.r * power, c.g * power, c.b * power, 0f);
         }
+
+        /// <summary>The same lamps for the dust simulation (LR2DustSim), after <paramref name="n"/> of its own; the count of all.</summary>
+        internal static int Copy(Vector4[] pos, Vector4[] color, int n)
+        {
+            for (int i = 0; s_on && i < s_given && n < pos.Length; i++, n++) { pos[n] = s_pos[i]; color[n] = s_color[i]; }
+            return n;
+        }
+
+        private static int s_given;
 
         private static void Look(Vector3 middle, bool atOnce)
         {

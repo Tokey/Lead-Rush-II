@@ -140,6 +140,7 @@ namespace LR2.FX
         public static void Wreck(Vector3 centre, Vector3 size, SurfaceType surface)
         {
             if (surface == SurfaceType.Glass || surface == SurfaceType.Plastic || size.x * size.y * size.z < 0.25f || !Enabled || !Ready()) return;
+            LR2DustSim.Wrecked(centre, size, surface);
             Vector3 foot = Floor(centre);
             Color c = surface == SurfaceType.Wood ? new Color(0.58f, 0.50f, 0.40f, 0.8f) : surface == SurfaceType.Metal ? new Color(0.42f, 0.38f, 0.34f, 0.8f) : new Color(0.62f, 0.60f, 0.56f, 0.8f);
             Add(new Source { at = foot, radius = Mathf.Clamp(Mathf.Max(size.x, size.z) * 0.4f, 0.3f, 1f), strength = 0.35f, seconds = 11f, every = 0.8f, rise = 0.35f, life = 6f, size = 0.45f, colour = c, dust = true });
@@ -393,6 +394,7 @@ namespace LR2.FX
 
         private static void Send(ParticleSystem ps, Vector3 at, Vector3 velocity, float life, float size, Color c, float alpha)
         {
+            if (s_it == null || ps != s_it._far) alpha *= LR2DustSim.Edge(at, 0.35f);
             if (alpha < 0.004f) return;
             float shade = R(0.88f, 1.06f);
             var ep = new ParticleSystem.EmitParams

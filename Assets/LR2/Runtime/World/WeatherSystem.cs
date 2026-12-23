@@ -1223,7 +1223,7 @@ namespace LR2.World
                     if (m == null || m.shader == null) continue;
                     string sName = m.shader.name;
                     bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
-                    if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
+                    if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { if (sName == "Hidden/InternalErrorShader") Debug.LogWarning($"[LR2] no shader: material {m.name} on {r.name} (under {(r.transform.parent != null ? r.transform.parent.name : "nothing")})"); otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
                     if (m == _runtimeRainMat || m == _runtimeSplashMat || m == _runtimeRippleMat) continue;
                     // B306: rain on glass does not make it darker and sharper; glass and other see-through surfaces stay as they are
                     // (only the transparent queues: cut-out leaves, fences and grates are opaque at 2450 and get wet)

@@ -1,0 +1,559 @@
+// Dust and smoke of destruction (12-23; user: "Fill it with heavy and realistic dust/smoke simulation"). Driven by LR2DustSim.
+//
+// One cloud is a box of air that stands where something large happens. Two grids over the same box:
+//   coarse (0.2 m at a wall, 0.4 m at a large fall)   speed of the air, heat, pressure, colour, light
+//   fine   (half of that)                             how much dust there is, in 1/m: what one looks through is exp(-sum of it)
+// A step: Curl, Move (the air carries itself, dust weighs it down, heat lifts it, wind, sources), Div, Press (many times), Free (it goes round
+// solid things), Tint (colour, and where new dust comes out), Fwd and Carry (the air carries the dust; there and back again, so
+// that edges stay sharp: MacCormack), Low (dust on the coarse grid), Sum (for the processor), then the light: Sun, Lamps.
+// Only cells From..To are worked on: the box grows with the cloud. Textures of the working set are shared between clouds, so cells outside hold
+// rubbish and nobody may read them.
+// Solid cells come from a bit map of the whole level (LR2DustSim.Level), made once and kept up when a wall breaks.
+#pragma kernel Place
+#pragma kernel Open
+#pragma kernel Wipe
+#pragma kernel Curl
+#pragma kernel Move
+#pragma kernel Div
+#pragma kernel Press
+#pragma kernel Free
+#pragma kernel Tint
+#pragma kernel Fwd
+#pragma kernel Carry
+#pragma kernel Low
+#pragma kernel Sum
+#pragma kernel Sun
+#pragma kernel Lamps
+#pragma kernel Shift
+#pragma only_renderers d3d11 vulkan metal
+
+#define SOURCES 32
+#define LAMPS 8
+#define ROOM 0.2          // share of the light of the sky that is left where none of it gets in directly: walls and floors throw it on
+
+SamplerState sampler_LinearClamp;
+SamplerState sampler_LinearRepeat;
+
+// ---- the box
+int4 _N;               // coarse cells
+int4 _From, _To;       // coarse cells worked on now
+int4 _OldFrom, _OldTo; // and in the step before: only there the old state is good
+float4 _Corner;        // xyz world position of the box, w = coarse cell (m)
+float4 _Step;          // x = seconds, y = running time, z = share of the sharp transport, w = how grown up the cloud is (s)
+float4 _Air;           // xyz wind (m/s), w = curl that is given back
+float4 _Fall;          // x = weight of dust (m/s2 for 1/m), y = settling speed, z = thinning 1/s, w = thinning of thick dust
+float4 _Base;          // the colour of dust that no source has coloured yet
+int _Pass;
+
+// ---- what pushes and what smokes: capsules a..b
+int _Sources;
+float4 _SrcA[SOURCES]; // xyz, radius
+float4 _SrcB[SOURCES]; // xyz, dust 1/m per second (below 0: clears a way, share per second)
+float4 _SrcV[SOURCES]; // speed it gives the air, share of the air it takes along in this step
+float4 _SrcC[SOURCES]; // colour, how fast the air swells there (1/s)
+float4 _SrcD[SOURCES]; // x = heat per second, y = how lumpy, z = outward speed, w = seed
+
+// ---- the level
+StructuredBuffer<uint> _Level;
+int4 _LevelN;          // cells of the level; w = how many of its cells make a coarse one (1 or 2)
+int4 _LevelFrom;       // the box in it
+float4 _SunWay;        // to the sun, w = cell of the level (m)
+
+int _LampCount;
+float4 _LampPos[LAMPS];    // xyz, range
+float4 _LampColor[LAMPS];  // candela
+
+RWTexture3D<float> _SolidOut;
+Texture3D<float> _Solid;
+RWTexture3D<float2> _OpenOut;
+RWTexture3D<float4> _LightOut;
+Texture3D<float2> _Open;
+RWTexture3D<float4> _VecOut;
+Texture3D<float4> _Speed, _Turn;
+RWTexture3D<float> _OneOut;
+Texture3D<float> _DivIn;
+RWTexture3D<float> _Pressure;
+Texture3D<float> _PressIn;
+Texture3D<float4> _TintIn;
+RWTexture3D<float4> _TintOut;
+Texture3D<float> _Rate, _Fine, _Fine1, _Dense;
+Texture3D<float2> _Noise;
+RWStructuredBuffer<uint> _SumOut;
+Texture3D<float4> _ShiftIn;
+
+// ------------------------------------------------------------------------------------------------ small helpers
+
+bool Inside(int3 c, int3 a, int3 b) { return all(c >= a) && all(c < b); }
+bool Hard(int3 c) { return any(c < 0) || any(c >= _N.xyz) ? false : _Solid.Load(int4(c, 0)) > 0.5; }
+float3 World(float3 cell) { return _Corner.xyz + cell * _Corner.w; }
+
+// a place in coarse cells, kept inside the good part of the old state
+float3 OldUv(float3 cell, float rim) { return clamp(cell, _OldFrom.xyz + rim, _OldTo.xyz - rim) / _N.xyz; }
+float3 NowUv(float3 cell, float rim) { return clamp(cell, _From.xyz + rim, _To.xyz - rim) / _N.xyz; }
+
+float3 Noise3(float3 p)
+{
+    return float3(_Noise.SampleLevel(sampler_LinearRepeat, p, 0).r, _Noise.SampleLevel(sampler_LinearRepeat, p.yzx + 0.37, 0).r, _Noise.SampleLevel(sampler_LinearRepeat, p.zxy + 0.71, 0).r) * 2.0 - 1.0;
+}
+
+// nearest point of source k: x = distance in radii, yzw = unit vector away from it
+float4 Beside(int k, float3 p)
+{
+    float3 a = _SrcA[k].xyz, ab = _SrcB[k].xyz - a, ap = p - a;
+    float l2 = dot(ab, ab);
+    float3 o = ap - ab * (l2 > 1e-6 ? saturate(dot(ap, ab) / l2) : 0.0);
+    float d = length(o);
+    return float4(d / _SrcA[k].w, d > 1e-4 ? o / d : float3(0, 1, 0));
+}
+
+bool LevelHard(int3 m)
+{
+    if (any(m < 0) || any(m >= _LevelN.xyz)) return m.y < 0;
+    uint i = (uint)m.x + (uint)_LevelN.x * ((uint)m.y + (uint)_LevelN.y * (uint)m.z);
+    return (_Level[i >> 5] >> (i & 31)) & 1;
+}
+
+// ------------------------------------------------------------------------------------------------ the place
+
+[numthreads(8, 8, 8)]
+void Place(uint3 id : SV_DispatchThreadID)
+{
+    if (any((int3)id >= _N.xyz)) return;
+    int s = _LevelN.w;
+    int3 m = _LevelFrom.xyz + (int3)id * s;
+    int n = 0;
+    for (int k = 0; k < s * s * s; k++) n += LevelHard(m + int3((uint)k % (uint)s, ((uint)k / (uint)s) % (uint)s, (uint)k / (uint)(s * s)));
+    // a wall of one small cell fills half of a large one: it must hold; a door must stay open
+    _SolidOut[id] = n * 2 >= s * s * s ? 1.0 : 0.0;
+}
+
+float Way(float3 m, float3 dir, int steps, float grow)
+{
+    float t = 1.6, ds = 1.0;
+    for (int i = 0; i < steps; i++)
+    {
+        float3 q = m + dir * t;
+        if (q.y >= _LevelN.y) return 1.0;
+        if (LevelHard((int3)floor(q))) return 0.0;
+        t += ds;
+        ds = min(ds * grow, 2.0);
+    }
+    return 1.0;
+}
+
+// what of the sun and of the sky gets here past walls and roofs
+[numthreads(8, 8, 8)]
+void Open(uint3 id : SV_DispatchThreadID)
+{
+    if (any((int3)id >= _N.xyz)) return;
+    float3 m = _LevelFrom.xyz + (id + 0.5) * _LevelN.w;
+    float sun = _SunWay.y > 0.02 ? Way(m, _SunWay.xyz, 110, 1.012) : 0.0;
+    // straight up, five ways at half height, five low ones (what comes in through a window); every cell of eight is turned by a little, and Sun
+    // takes the mean of neighbours: else the light in a room has steps
+    float sky = Way(m, float3(0.02, 1, 0.01), 40, 1.05) * 0.2, turned = dot((float3)(id & 1), float3(1, 2, 4)) * 0.157;
+    for (int k = 0; k < 5; k++)
+    {
+        float a = k * 1.2566 + turned, s, c;
+        sincos(a, s, c);
+        sky += Way(m, float3(c * 0.68, 0.73, s * 0.68), 32, 1.06) * 0.1;
+        sincos(a + 0.63, s, c);
+        sky += Way(m, float3(c * 0.95, 0.30, s * 0.95), 40, 1.06) * 0.06;
+    }
+    _OpenOut[id] = float2(sun, saturate(sky));
+}
+
+// a new cloud: _Pass 0 = a field of vectors, 1 = of numbers, 2 = the colour
+[numthreads(8, 8, 8)]
+void Wipe(uint3 id : SV_DispatchThreadID)
+{
+    if (_Pass == 0) _VecOut[id] = 0.0;
+    else if (_Pass == 2) _VecOut[id] = float4(_Base.rgb, 1.0);
+    else _OneOut[id] = 0.0;
+}
+
+// ------------------------------------------------------------------------------------------------ the air
+
+float4 SpeedAt(int3 c, float3 mine)
+{
+    if (!Inside(c, _OldFrom.xyz, _OldTo.xyz)) return float4(mine, 0);
+    return _Speed.Load(int4(c, 0));
+}
+
+[numthreads(8, 8, 8)]
+void Curl(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + (int3)id;
+    if (!Inside(c, _From.xyz, _To.xyz)) return;
+    if (Hard(c)) { _VecOut[c] = 0.0; return; }
+    float3 mine = SpeedAt(c, float3(0, 0, 0)).xyz;
+    float3 r = SpeedAt(c + int3(1, 0, 0), mine).xyz, l = SpeedAt(c - int3(1, 0, 0), mine).xyz;
+    float3 u = SpeedAt(c + int3(0, 1, 0), mine).xyz, d = SpeedAt(c - int3(0, 1, 0), mine).xyz;
+    float3 f = SpeedAt(c + int3(0, 0, 1), mine).xyz, b = SpeedAt(c - int3(0, 0, 1), mine).xyz;
+    float3 w = float3((u.z - d.z) - (f.y - b.y), (f.x - b.x) - (r.z - l.z), (r.y - l.y) - (u.x - d.x)) * (0.5 / _Corner.w);
+    _VecOut[c] = float4(w, length(w));
+}
+
+float TurnAt(int3 c) { return _Turn.Load(int4(clamp(c, _From.xyz, _To.xyz - 1), 0)).w; }
+
+[numthreads(8, 8, 8)]
+void Move(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + (int3)id;
+    if (!Inside(c, _From.xyz, _To.xyz)) return;
+    if (Hard(c)) { _VecOut[c] = 0.0; return; }
+    float dt = _Step.x, h = _Corner.w;
+    float3 at = c + 0.5, p = World(at);
+    float3 here = _Speed.SampleLevel(sampler_LinearClamp, OldUv(at, 0.5), 0).xyz;
+    float3 mid = _Speed.SampleLevel(sampler_LinearClamp, OldUv(at - here * (0.5 * dt / h), 0.5), 0).xyz;
+    float4 u = _Speed.SampleLevel(sampler_LinearClamp, OldUv(at - mid * (dt / h), 0.5), 0);
+
+    // it slows down: small rolls that the grid cannot hold
+    u.xyz *= exp(-0.12 * dt) / (1.0 + 0.02 * length(u.xyz) * dt / h);
+    u.w *= exp(-0.45 * dt);
+    float dust = Inside(c, _OldFrom.xyz, _OldTo.xyz) ? _Dense.Load(int4(c, 0)) : 0.0;
+    u.y += dt * (u.w - _Fall.x * min(dust, 4.0));
+
+    // what the grid takes from the rolls is given back
+    float3 slope = float3(TurnAt(c + int3(1, 0, 0)) - TurnAt(c - int3(1, 0, 0)), TurnAt(c + int3(0, 1, 0)) - TurnAt(c - int3(0, 1, 0)), TurnAt(c + int3(0, 0, 1)) - TurnAt(c - int3(0, 0, 1)));
+    slope /= length(slope) + 0.4;
+    float4 turn = _Turn.Load(int4(c, 0));
+    u.xyz += cross(slope, turn.xyz * min(1.0, 14.0 / max(turn.w, 1e-3))) * (_Air.w * h * dt);
+    // and moving dust breaks up by itself
+    float fast = length(u.xyz);
+    float3 stir = Noise3(p * 0.23 + float3(0.0, _Step.y * 0.11, 0.0)) + 0.8 * Noise3(p * 0.61 - float3(_Step.y * 0.17, 0.0, 0.0));
+    u.xyz += stir * (dt * min(fast * 2.2 + 0.12, 11.0) * saturate(dust * 6.0));
+
+    float3 wind = _Air.xyz * _Open.Load(int4(c, 0)).y;
+    bool floor_ = Hard(c - int3(0, 1, 0));
+    if (floor_) { u.xz *= exp(-1.1 * dt); wind *= 0.35; }
+    u.xyz += (wind - u.xyz) * float3(1, 0.4, 1) * (1.0 - exp(-0.28 * dt));
+
+    bool lumps = false;
+    float3 tongue = 0.0;
+    for (int k = 0; k < _Sources; k++)
+    {
+        float4 o = Beside(k, p);
+        if (o.x > 1.7) continue;
+        float w = exp(-2.0 * o.x * o.x);
+        float3 want = _SrcV[k].xyz + o.yzw * (_SrcD[k].z * min(o.x * 1.5, 1.0));
+        [branch] if (!lumps) { lumps = true; tongue = Noise3(p * 0.37 + _SrcD[k].w) * 0.6 + Noise3(p * 1.13 - _SrcD[k].w) * 0.55; }     // the same for all: it is six looks
+        want += tongue * length(want);       // tongues, not a ball
+        u.xyz = lerp(u.xyz, want, saturate(w * 1.3) * _SrcV[k].w);
+        u.w += _SrcD[k].x * w * dt;
+    }
+    fast = length(u.xyz);
+    float most = min(28.0, 7.0 * h / dt);
+    if (fast > most) u.xyz *= most / fast;
+    u.w = clamp(u.w, 0.0, 12.0);
+    _VecOut[c] = u;
+}
+
+float3 SolidSpeed(int3 c, float3 mine) { return Hard(c) ? float3(0, 0, 0) : Inside(c, _From.xyz, _To.xyz) ? _Speed.Load(int4(c, 0)).xyz : mine; }
+
+// how much more air runs out than in, and what swells
+[numthreads(8, 8, 8)]
+void Div(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + (int3)id;
+    if (!Inside(c, _From.xyz, _To.xyz)) return;
+    if (!Inside(c, _OldFrom.xyz, _OldTo.xyz) || Hard(c)) _Pressure[c] = 0.0;
+    if (Hard(c)) { _OneOut[c] = 0.0; return; }
+    float3 mine = _Speed.Load(int4(c, 0)).xyz;
+    float d = SolidSpeed(c + int3(1, 0, 0), mine).x - SolidSpeed(c - int3(1, 0, 0), mine).x
+            + SolidSpeed(c + int3(0, 1, 0), mine).y - SolidSpeed(c - int3(0, 1, 0), mine).y
+            + SolidSpeed(c + int3(0, 0, 1), mine).z - SolidSpeed(c - int3(0, 0, 1), mine).z;
+    d *= 0.5 / _Corner.w;
+    float3 p = World(c + 0.5);
+    for (int k = 0; k < _Sources; k++)
+        if (_SrcC[k].w != 0.0) d -= _SrcC[k].w * smoothstep(1.15, 0.75, Beside(k, p).x);
+    _OneOut[c] = d * _Corner.w * _Corner.w;
+}
+
+float PressAt(int3 c, float mine) { return Hard(c) ? mine : Inside(c, _From.xyz, _To.xyz) ? _Pressure[c] : 0.0; }
+
+// every second cell in turn (_Pass 0, 1), each step goes further than it should: many times fewer passes
+[numthreads(4, 8, 8)]
+void Press(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + int3(id.x * 2, id.y, id.z);
+    c.x += (c.y + c.z + _Pass) & 1;
+    if (!Inside(c, _From.xyz, _To.xyz) || Hard(c)) return;
+    float mine = _Pressure[c];
+    float sum = PressAt(c + int3(1, 0, 0), mine) + PressAt(c - int3(1, 0, 0), mine) + PressAt(c + int3(0, 1, 0), mine)
+              + PressAt(c - int3(0, 1, 0), mine) + PressAt(c + int3(0, 0, 1), mine) + PressAt(c - int3(0, 0, 1), mine);
+    _Pressure[c] = lerp(mine, (sum - _DivIn.Load(int4(c, 0))) / 6.0, 1.7);
+}
+
+float PressIn(int3 c, float mine) { return Hard(c) ? mine : Inside(c, _From.xyz, _To.xyz) ? _PressIn.Load(int4(c, 0)) : 0.0; }
+
+[numthreads(8, 8, 8)]
+void Free(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + (int3)id;
+    if (!Inside(c, _From.xyz, _To.xyz)) return;
+    if (Hard(c)) { _VecOut[c] = 0.0; return; }
+    float mine = _PressIn.Load(int4(c, 0));
+    float3 slope = float3(PressIn(c + int3(1, 0, 0), mine) - PressIn(c - int3(1, 0, 0), mine), PressIn(c + int3(0, 1, 0), mine) - PressIn(c - int3(0, 1, 0), mine),
+                          PressIn(c + int3(0, 0, 1), mine) - PressIn(c - int3(0, 0, 1), mine));
+    float4 u = _Speed.Load(int4(c, 0));
+    u.xyz -= slope * (0.5 / _Corner.w);
+    // nothing runs into a wall
+    if (Hard(c + int3(1, 0, 0))) u.x = min(u.x, 0.0);
+    if (Hard(c - int3(1, 0, 0))) u.x = max(u.x, 0.0);
+    if (Hard(c + int3(0, 1, 0))) u.y = min(u.y, 0.0);
+    if (Hard(c - int3(0, 1, 0))) u.y = max(u.y, 0.0);
+    if (Hard(c + int3(0, 0, 1))) u.z = min(u.z, 0.0);
+    if (Hard(c - int3(0, 0, 1))) u.z = max(u.z, 0.0);
+    _VecOut[c] = u;
+}
+
+// ------------------------------------------------------------------------------------------------ the dust
+
+// _Pass 0: how much comes out in each coarse cell. _Pass 1: the colour, on a grid of half as many cells each way
+[numthreads(8, 8, 8)]
+void Tint(uint3 id : SV_DispatchThreadID)
+{
+    if (_Pass == 0)
+    {
+        int3 c = _From.xyz + (int3)id;
+        if (!Inside(c, _From.xyz, _To.xyz)) return;
+        float rate = 0.0, clear = 0.0;
+        float3 p = World(c + 0.5);
+        for (int k = 0; k < _Sources; k++)
+        {
+            float x = Beside(k, p).x;
+            if (x > 1.6) continue;
+            float w = exp(-2.2 * x * x);
+            if (_SrcB[k].w < 0.0) { clear += _SrcB[k].w * smoothstep(1.3, 0.5, x); continue; }
+            // it comes out in lumps, not as a ball
+            float n = _Noise.SampleLevel(sampler_LinearRepeat, p * 0.31 + _SrcD[k].w, 0).g;
+            rate += _SrcB[k].w * w * lerp(1.0, saturate(n * 2.6 - 0.55) * 1.7, _SrcD[k].y);
+        }
+        _OneOut[c] = Hard(c) ? 0.0 : clear < -0.01 ? clear : rate;
+        return;
+    }
+    int3 q = (_From.xyz >> 1) + (int3)id;
+    if (!Inside(q, _From.xyz >> 1, _To.xyz >> 1)) return;
+    float3 at = q * 2.0 + 1.0, p2 = World(at);
+    float3 u = _Speed.SampleLevel(sampler_LinearClamp, NowUv(at, 0.5), 0).xyz;
+    float4 t = _TintIn.SampleLevel(sampler_LinearClamp, OldUv(at - u * (_Step.x / _Corner.w), 1.0), 0);
+    if (!Inside(q, _OldFrom.xyz >> 1, _OldTo.xyz >> 1)) t = _Base;
+    float dust = _Dense.SampleLevel(sampler_LinearClamp, OldUv(at, 0.5), 0) + 0.02;
+    float add = 0.0;
+    float3 sum = 0.0;
+    for (int j = 0; j < _Sources; j++)
+    {
+        if (_SrcB[j].w <= 0.0) continue;
+        float x = Beside(j, p2).x;
+        if (x > 2.6) continue;
+        float w = exp(-0.9 * x * x) * _SrcB[j].w * _Step.x;
+        add += w;
+        sum += _SrcC[j].rgb * w;
+    }
+    if (add > 0.0) t.rgb = lerp(t.rgb, sum / add, add / (add + dust));
+    _TintOut[q] = float4(t.rgb, 1.0);
+}
+
+// back along the way of the air; at = fine cell, in coarse cells
+float3 Back(float3 at, float dt)
+{
+    float k = dt / _Corner.w;
+    float3 fall = float3(0, _Fall.y, 0);
+    float3 u = _Speed.SampleLevel(sampler_LinearClamp, NowUv(at, 0.5), 0).xyz - fall;
+    u = _Speed.SampleLevel(sampler_LinearClamp, NowUv(at - u * (0.5 * k), 0.5), 0).xyz - fall;
+    return at - u * k;
+}
+
+[numthreads(8, 8, 8)]
+void Fwd(uint3 id : SV_DispatchThreadID)
+{
+    int3 f = _From.xyz * 2 + (int3)id;
+    if (!Inside(f, _From.xyz * 2, _To.xyz * 2)) return;
+    if (Hard(f >> 1)) { _OneOut[f] = 0.0; return; }
+    _OneOut[f] = _Fine.SampleLevel(sampler_LinearClamp, OldUv(Back((f + 0.5) * 0.5, _Step.x), 0.25), 0);
+}
+
+float Side(int3 f, int3 d)
+{
+    // what lies beside a solid cell: a thin wall keeps its two sides apart
+    int3 a = f + d * 2, b = f - d * 2;
+    if (Hard(a >> 1) || !Inside(a, _OldFrom.xyz * 2, _OldTo.xyz * 2)) return 0.0;
+    float x = _Fine.Load(int4(a, 0));
+    if (Hard(b >> 1) || !Inside(b, _OldFrom.xyz * 2, _OldTo.xyz * 2)) return x;
+    return min(x, _Fine.Load(int4(b, 0)));
+}
+
+[numthreads(8, 8, 8)]
+void Carry(uint3 id : SV_DispatchThreadID)
+{
+    int3 f = _From.xyz * 2 + (int3)id;
+    if (!Inside(f, _From.xyz * 2, _To.xyz * 2)) return;
+    if (Hard(f >> 1))
+    {
+        // the face of a wall or of the ground has what lies beside it: else there would be a clear gap along it
+        float s = max(max(max(Side(f, int3(1, 0, 0)), Side(f, int3(-1, 0, 0))), max(Side(f, int3(0, 1, 0)), Side(f, int3(0, -1, 0)))), max(Side(f, int3(0, 0, 1)), Side(f, int3(0, 0, -1))));
+        _OneOut[f] = s;
+        return;
+    }
+    float dt = _Step.x;
+    float3 at = (f + 0.5) * 0.5, back = Back(at, dt);
+    float d = _Fine.SampleLevel(sampler_LinearClamp, OldUv(back, 0.25), 0);
+    if (_Step.z > 0.0 && d > 0.0005)
+    {
+        // there and back again: what the grid blurred on the way is put right, within what stood there
+        float3 q = back * 2.0 - 0.5;
+        int3 b = (int3)floor(q);
+        if (Inside(b, _OldFrom.xyz * 2, _OldTo.xyz * 2 - 1) && Inside(f, _OldFrom.xyz * 2, _OldTo.xyz * 2))
+        {
+            float3 on = 2.0 * at - back;
+            float again = _Fine1.SampleLevel(sampler_LinearClamp, NowUv(on, 0.25), 0), was = _Fine.Load(int4(f, 0));
+            float lo = 1e9, hi = -1e9;
+            for (int k = 0; k < 8; k++)
+            {
+                float v = _Fine.Load(int4(b + int3(k & 1, (k >> 1) & 1, k >> 2), 0));
+                lo = min(lo, v); hi = max(hi, v);
+            }
+            d = lerp(d, clamp(d + 0.5 * (was - again), lo, hi), _Step.z);
+        }
+    }
+    [branch] if (_Sources > 0)
+    {
+        float rate = _Rate.SampleLevel(sampler_LinearClamp, NowUv(at, 0.5), 0);
+        if (rate > 0.0)
+        {
+            float3 p = World(at);
+            float n = _Noise.SampleLevel(sampler_LinearRepeat, p * 0.83 + _Step.y * 0.7, 0).g;
+            d += rate * dt * (0.25 + 1.5 * n * n);
+        }
+        else if (rate < 0.0) d *= exp(rate * dt);
+    }
+    d *= exp(-_Fall.z * dt) / (1.0 + _Fall.w * d * dt);
+    // the box ends where nobody sees it
+    float3 rim = min(at, _N.xyz - at);
+    float edge = min(rim.x, min(rim.z, _N.y - at.y));
+    d *= exp(-dt * 5.0 * saturate(1.0 - edge / 7.0));
+    _OneOut[f] = d < 0.0008 ? 0.0 : min(d, 6.0);
+}
+
+[numthreads(8, 8, 8)]
+void Low(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + (int3)id;
+    if (!Inside(c, _From.xyz, _To.xyz)) return;
+    _OneOut[c] = _Fine.SampleLevel(sampler_LinearClamp, (c + 0.5) / _N.xyz, 0);      // the middle of eight fine cells
+}
+
+// for the processor: the mean of 4 x 4 x 4 cells, in thousandths; empty outside the worked part
+[numthreads(4, 4, 4)]
+void Sum(uint3 id : SV_DispatchThreadID)
+{
+    int3 n = _N.xyz >> 2;
+    if (any((int3)id >= n)) return;
+    int3 c = (int3)id * 4;
+    float sum = 0.0;
+    if (Inside(c, _From.xyz, _To.xyz))
+        for (int k = 0; k < 8; k++)
+            sum += _Dense.SampleLevel(sampler_LinearClamp, NowUv(c + float3(1 + 2 * (k & 1), 1 + 2 * ((k >> 1) & 1), 1 + 2 * (k >> 2)), 0.5), 0);
+    _SumOut[id.x + n.x * (id.y + n.y * id.z)] = (uint)(sum * 125.0 + 0.5);
+}
+
+// ------------------------------------------------------------------------------------------------ the light
+
+float DenseAt(float3 at) { return Inside((int3)at, _From.xyz, _To.xyz) ? _Dense.SampleLevel(sampler_LinearClamp, at / _N.xyz, 0) : 0.0; }
+
+// x: the sun through dust and past walls, exp(-0.25 depth); y: the sky, dimmed by dust all round; z: the sun through dust alone
+[numthreads(8, 8, 8)]
+void Sun(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = _From.xyz + (int3)id;
+    if (!Inside(c, _From.xyz, _To.xyz)) return;
+    float3 at = c + 0.5;
+    float2 open = _Open.Load(int4(c, 0));
+    if (Hard(c))
+    {
+        // the light beside a wall is that of the air in front of it
+        float2 best = 0.0;
+        best = max(best, _Open.Load(int4(min(c + int3(0, 1, 0), _N.xyz - 1), 0)));
+        best = max(best, max(_Open.Load(int4(min(c + int3(1, 0, 0), _N.xyz - 1), 0)), _Open.Load(int4(max(c - int3(1, 0, 0), 0), 0))));
+        best = max(best, max(_Open.Load(int4(min(c + int3(0, 0, 1), _N.xyz - 1), 0)), _Open.Load(int4(max(c - int3(0, 0, 1), 0), 0))));
+        open = best;
+    }
+    else
+    {
+        float n = 1.0;
+        static const int3 beside[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
+        for (int j = 0; j < 6; j++)
+        {
+            int3 b = clamp(c + beside[j], 0, _N.xyz - 1);
+            if (!Hard(b)) { open += _Open.Load(int4(b, 0)); n += 1.0; }
+        }
+        open /= n;
+    }
+    open.y = lerp(ROOM, 1.0, open.y);
+    float deep = 0.0;
+    if (open.x > 0.0 || Hard(c))
+    {
+        float t = 1.2, ds = 1.2;           // the first bit is worked out in the picture, on the fine grid
+        for (int i = 0; i < 11; i++)
+        {
+            deep += DenseAt(at + _SunWay.xyz * (t + ds * 0.5)) * ds;
+            t += ds; ds *= 1.28;
+        }
+    }
+    deep *= _Corner.w;
+    static const float3 ways[5] = { float3(0, 1, 0), float3(0.8, 0.55, 0.2), float3(-0.8, 0.55, -0.2), float3(-0.2, 0.55, 0.8), float3(0.2, 0.55, -0.8) };
+    float sky = 0.0;
+    for (int k = 0; k < 5; k++)
+    {
+        float s = DenseAt(at + ways[k] * 1.5) * 1.8 + DenseAt(at + ways[k] * 4.0) * 3.4 + DenseAt(at + ways[k] * 8.5) * 5.5;
+        sky += exp(-0.42 * s * _Corner.w);
+    }
+    float through = exp(-0.25 * deep);
+    _LightOut[c] = float4(through * open.x, sky * 0.2 * open.y, through, 1.0);
+}
+
+// lamps, fires, flashes: irradiance, on half as many cells each way, with the shadows of walls and of the dust itself
+[numthreads(8, 8, 8)]
+void Lamps(uint3 id : SV_DispatchThreadID)
+{
+    int3 q = (_From.xyz >> 1) + (int3)id;
+    if (!Inside(q, _From.xyz >> 1, _To.xyz >> 1)) return;
+    float3 at = q * 2.0 + 1.0, p = World(at), sum = 0.0;
+    for (int k = 0; k < _LampCount; k++)
+    {
+        float3 to = _LampPos[k].xyz - p;
+        float d2 = dot(to, to), r2 = _LampPos[k].w * _LampPos[k].w;
+        float win = saturate(1.0 - (d2 * d2) / max(r2 * r2, 1e-4));
+        if (win <= 0.0) continue;
+        float len = sqrt(d2) / _Corner.w, deep = 0.0;
+        float3 dir = to / max(sqrt(d2), 1e-3);
+        const int S = 14;
+        float ds = min(len, 40.0) / S;
+        bool shut = false;
+        for (int i = 0; i < S; i++)
+        {
+            float3 x = at + dir * ((i + 0.5) * ds);
+            if (any(x < 0.0) || any(x >= _N.xyz)) break;
+            if (i > 0 && (i + 1.5) * ds < len - 1.5 && Hard((int3)x)) { shut = true; break; }
+            deep += DenseAt(x);
+        }
+        // light goes from grain to grain, so it comes round further than it would in a straight line
+        if (!shut) sum += _LampColor[k].rgb * (win * win / (d2 + 0.35) * (0.35 * exp(-deep * ds * _Corner.w) + 0.65 * exp(-0.35 * deep * ds * _Corner.w)));
+    }
+    _VecOut[q] = float4(min(sum, 60000.0), 1.0);
+}
+
+// how far the air has carried the finest threads (m), on half as many cells each way; w: rubs out
+[numthreads(8, 8, 8)]
+void Shift(uint3 id : SV_DispatchThreadID)
+{
+    int3 q = (_From.xyz >> 1) + (int3)id;
+    if (!Inside(q, _From.xyz >> 1, _To.xyz >> 1)) return;
+    if (_Pass == 1) { _VecOut[q] = 0.0; return; }
+    float3 at = q * 2.0 + 1.0;
+    float3 u = _Speed.SampleLevel(sampler_LinearClamp, NowUv(at, 0.5), 0).xyz;
+    float3 s = _ShiftIn.SampleLevel(sampler_LinearClamp, OldUv(at - u * (_Step.x / _Corner.w), 1.0), 0).xyz;
+    if (!Inside(q, _OldFrom.xyz >> 1, _OldTo.xyz >> 1)) s = 0.0;
+    s += u * _Step.x;
+    _VecOut[q] = float4(clamp(s, -8.0, 8.0), 0.0);
+}

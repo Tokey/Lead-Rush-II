@@ -21,6 +21,13 @@ namespace LR2.World
         {
             ["contact"] = LR2RayTracingController.TestContactShadows,
             ["haze"] = off => LR2GroundHaze.Hidden = off,
+            ["site"] = off => LR2BlastSite.Hidden = off,
+            ["lod"] = off => LR2LodSwitch.Hidden = off,
+            ["detail"] = off => Detail.LR2Detail.Hidden = off,
+            // what the levels save: with "off" all detail is drawn at its finest level, so the number is below zero
+            ["detaillod"] = off => Detail.LR2Detail.ForcedLevel = off ? 0 : -1,
+            ["stress"] = off => Detail.LR2Detail.StressHidden = off,      // -lr2DetailStress
+            ["dustsim"] = off => LR2DustSim.Hidden = off,
             ["runoff"] = off => LR2RunOff.Hidden = off,
             ["soldierrim"] = off => LR2SoldierRim.Hidden = off,
             ["shafts"] = off => Pass("LR2 sun shafts", off),
@@ -74,7 +81,7 @@ namespace LR2.World
             int i = Array.IndexOf(a, "-lr2CompareAB");
             if (i < 0 || i + 1 >= a.Length) return;
             var names = new List<string>();
-            foreach (string one in a[i + 1] == "all" ? new List<string>(Parts.Keys).ToArray() : a[i + 1].Split(','))
+            foreach (string one in a[i + 1] == "all" ? new List<string>(Parts.Keys).FindAll(p => p != "detaillod" && p != "stress").ToArray() : a[i + 1].Split(','))
             {
                 if (Parts.ContainsKey(one)) names.Add(one);
                 else Debug.LogWarning("[LR2] COMPARE: no such part " + one + "; there are: " + string.Join(", ", Parts.Keys));
@@ -135,7 +142,7 @@ namespace LR2.World
                 if (_skip-- > 0 || Time.unscaledDeltaTime > 0.04f) return;
                 _frameSum += Time.unscaledDeltaTime * 1000.0;
                 _frames++;
-                if (FrameTimingManager.GetLatestTimings(1, _timing) > 0 && _timing[0].gpuFrameTime > 0.01) { _cardSum += _timing[0].gpuFrameTime; _cards++; }
+                if (FrameTimingManager.GetLatestTimings(1, _timing) > 0 && _timing[0].gpuFrameTime > 0.01 && _timing[0].gpuFrameTime < 1000.0) { _cardSum += _timing[0].gpuFrameTime; _cards++; }
                 return;
             }
             if (_off)

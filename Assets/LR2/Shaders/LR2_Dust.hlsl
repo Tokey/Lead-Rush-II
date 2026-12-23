@@ -1,0 +1,119 @@
+// The picture of the dust of destruction (LR2DustSim, LR2_DustSim.compute): one walk along a line of sight through one cloud.
+// Used by LR2_Dust.shader, and outside the game by the offline pictures. Needs no include of HDRP.
+#ifndef LR2_DUST_HLSL
+#define LR2_DUST_HLSL
+
+SamplerState sampler_LR2_LinearClamp;
+SamplerState sampler_LR2_LinearRepeat;
+
+Texture3D<float> _LR2DustFine;     // dust, 1/m
+Texture3D<float> _LR2DustCoarse;   // the same on cells twice as large
+Texture3D<float4> _LR2DustSun;     // x: exp(-0.25 depth) toward the sun, 0 in the shade of walls; y: sky; z: the first without the walls
+Texture3D<float4> _LR2DustLamp;    // irradiance of lamps, fires and flashes
+Texture3D<float4> _LR2DustTint;    // colour
+Texture3D<float4> _LR2DustShiftA, _LR2DustShiftB;
+Texture3D<float2> _LR2DustNoise;   // r soft clumps, g billows; repeats
+float4 _LR2DustBox;                // corner, coarse cell (m)
+float4 _LR2DustN;                  // coarse cells, w = most steps
+float4 _LR2DustFrom, _LR2DustTo;   // corners of the part that holds dust (world)
+float4 _LR2DustLook;               // x = lamps are on, y = share of the second shift, z = dust as thick as this is the body of the cloud (1/m), thinner its skin, w = angle of one pixel (rad)
+float4 _LR2DustSunColor;           // lux
+float4 _LR2DustSunWay;             // to the sun
+float4 _LR2DustAmbient;            // lux
+
+float LR2DustHG(float c, float g)
+{
+    float k = 1.0 + g * g - 2.0 * g * c;
+    return (1.0 - g * g) / (k * sqrt(k));          // 1 for even scattering
+}
+
+// light in rgb (irradiance times albedo; the caller brings exposure and 1/pi), cover in a. mid = distance of what one sees
+float4 LR2DustMarch(float3 eye, float3 rd, float solid, float jitter, out float mid)
+{
+    mid = 0.0;
+    float3 inv = 1.0 / float3(abs(rd.x) < 1e-5 ? 1e-5 : rd.x, abs(rd.y) < 1e-5 ? 1e-5 : rd.y, abs(rd.z) < 1e-5 ? 1e-5 : rd.z);
+    float3 a = (_LR2DustFrom.xyz - eye) * inv, b = (_LR2DustTo.xyz - eye) * inv, n0 = min(a, b), n1 = max(a, b);
+    float t = max(max(n0.x, n0.y), max(n0.z, 0.12)), end = min(min(n1.x, n1.y), min(n1.z, solid));
+    if (end <= t) return 0.0;
+
+    float h = _LR2DustBox.w, fine = h * 0.5;
+    float3 size = 1.0 / (_LR2DustN.xyz * h);
+    float c = dot(rd, _LR2DustSunWay.xyz);
+    // grains of some hundredths of a millimetre throw light forward; what went from grain to grain a few times goes everywhere
+    float p1 = 0.80 * LR2DustHG(c, 0.62) + 0.20 * LR2DustHG(c, -0.25), p2 = LR2DustHG(c, 0.32), p3 = LR2DustHG(c, 0.10);
+    float3 toSun = _LR2DustSunWay.xyz * fine;
+
+    float T = 1.0, sunSum = 0.0, seen = 0.0;
+    float3 light = 0.0;
+    int most = (int)_LR2DustN.w;
+    // no step longer than needed to get through with the steps there are, none shorter than the grid has detail
+    float base = max(fine * 0.9, (end - t) / (most * 1.6)), ds = base;
+    t += jitter * base;
+    float wall = 0.0;
+    [loop] for (int i = 0; i < most && t < end; i++)
+    {
+        float3 p = eye + rd * t, uv = (p - _LR2DustBox.xyz) * size;
+        float d = _LR2DustCoarse.SampleLevel(sampler_LR2_LinearClamp, uv, 0);
+        if (d < 0.0015)
+        {
+            // clear air: longer steps until there is something again
+            ds = min(ds * 1.35, h * 2.2);
+            t += ds;
+            continue;
+        }
+        if (ds > base * 1.5) { t -= ds * 0.6; ds = base; if (t > 0.2) { p = eye + rd * t; uv = (p - _LR2DustBox.xyz) * size; } }
+        ds = max(base, t * _LR2DustLook.w * 2.0) * (1.0 + 1.2 * (1.0 - T));
+
+        // threads finer than the grid; they go where the air went. Two sets take turns, each starts anew while only the other is seen
+        float crease = 1.0;
+        float near = saturate(1.35 - t * 0.055 / max(fine, 0.1) * 0.1);
+        [branch] if (near > 0.01)
+        {
+            bool second = frac(i * 0.618 + jitter) < _LR2DustLook.y;
+            float3 s = second ? _LR2DustShiftB.SampleLevel(sampler_LR2_LinearClamp, uv, 0).xyz : _LR2DustShiftA.SampleLevel(sampler_LR2_LinearClamp, uv, 0).xyz;
+            float3 q = (p - s) * (0.1 / fine);
+            float2 v = _LR2DustNoise.SampleLevel(sampler_LR2_LinearRepeat, q * 0.29 + (second ? 0.37 : 0.0), 0);
+            float2 w = _LR2DustNoise.SampleLevel(sampler_LR2_LinearRepeat, q * 0.93 + v.r * 0.12, 0);
+            float n = v.g * 0.46 + w.g * 0.34 + v.r * 0.20;
+            // folds: the place that is asked is pushed about by the threads, so thick dust has lobes as well
+            uv += (float3(v.r, w.g, v.g) - 0.5) * (float3(5.0, 3.6, 5.0) * fine * near) * size;
+            d = _LR2DustFine.SampleLevel(sampler_LR2_LinearClamp, uv, 0);
+            // the body stays, its skin is cut into lobes with a clear edge, and what is thin all over into threads
+            float body = d / _LR2DustLook.z, cut = saturate(1.12 - n * 1.15) * near;
+            d *= smoothstep(cut * 0.95, cut * 0.95 + 0.38, body) * lerp(1.0, 0.45 + 1.1 * n, near);
+            crease = lerp(1.0, saturate(0.35 + 1.05 * n), near * 0.8);      // less light gets down between two lobes
+        }
+        else d = _LR2DustFine.SampleLevel(sampler_LR2_LinearClamp, uv, 0);
+        d *= saturate((t - 0.12) * 1.4);
+        if (d > 0.002)
+        {
+            float step_ = min(ds, end - t);
+            float2 sky = _LR2DustSun.SampleLevel(sampler_LR2_LinearClamp, uv, 0).xy;
+            float lit = 0.0;
+            [branch] if (sky.x > 0.004 && T > 0.03)
+            {
+                // the first bit of the way to the sun on the fine grid: this is what shows every fold
+                float l = (_LR2DustFine.SampleLevel(sampler_LR2_LinearClamp, uv + toSun * 0.9 * size, 0) * 0.9 + _LR2DustFine.SampleLevel(sampler_LR2_LinearClamp, uv + toSun * 2.2 * size, 0) * 1.4) * fine;
+                float x = sky.x * exp(-0.25 * l);
+                float x2 = x * x;
+                lit = p1 * x2 * x2 * 0.34 + p2 * pow(x, 1.7) * 0.36 + p3 * pow(x, 0.62) * 0.26;
+            }
+            float keep = exp(-d * step_);
+            float w0 = T * (1.0 - keep);
+            sunSum += w0 * lit * crease;
+            float3 E = _LR2DustAmbient.rgb * (sky.y * crease);
+            [branch] if (_LR2DustLook.x > 0.5) E += _LR2DustLamp.SampleLevel(sampler_LR2_LinearClamp, uv, 0).rgb;
+            light += w0 * E;
+            seen += w0 * t;
+            T *= keep;
+            if (T < 0.015) { T = 0.0; break; }
+        }
+        t += ds;
+    }
+    float cover = 1.0 - T;
+    if (cover < 0.002) return 0.0;
+    mid = seen / max(cover, 1e-4);
+    float4 tint = _LR2DustTint.SampleLevel(sampler_LR2_LinearClamp, (eye + rd * mid - _LR2DustBox.xyz) * size, 0);
+    return float4((light + _LR2DustSunColor.rgb * sunSum) * tint.rgb, cover);
+}
+#endif

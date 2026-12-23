@@ -67,6 +67,7 @@ namespace LR2.World
             }
             _dustCells.Clear();
             RebuildAll();
+            SayRedrawn(true);
         }
 
         /// <summary>

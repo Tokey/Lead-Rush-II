@@ -38,6 +38,48 @@ Downloaded unmodified (4k Radiance `.hdr`, MD5-checked against the Poly Haven AP
 disc is clamped at import (`LR2HdriImport.cs`), not in the files. `Tools/hdri/hdri_measure.py` reproduces the sun direction and
 sky lux values in `LR2SkyCatalog.cs`.
 
+### CC0 instrument samples (Public Domain, Included in Repo)
+
+The music kits `Assets/StreamingAssets/LR2/Score/*.lrk` are made by `Tools/music/` from sample libraries whose license files all are CC0 1.0:
+**Versilian Community Sample Library** (VCSL), **VSCO 2 Community Edition**, and the drum, bass, guitar and string libraries
+**Big Rusty Drums**, **Frankensnare**, **Growlybass**, **Guitars** and **String Cyborgs** (sfzinstruments). The samples are cut, mixed and processed.
+
+### CC0 3D models (Public Domain, Included in Repo)
+
+25 models of [Poly Haven](https://polyhaven.com/models) stand on the walls, under the roofs and on the racks of the four maps. The site gives all
+of its assets under [CC0 1.0](https://polyhaven.com/license). Folder: `Assets/LR2/Props/CC0/<folder>/`.
+
+| Folder | Model | Author | Source | License |
+|---|---|---|---|---|
+| `aircon` | **Exterior Aircon Unit** | Monsta3D | https://polyhaven.com/a/exterior_aircon_unit | CC0 1.0 |
+| `powerbox` | **Power Box 01** | Rico Cilliers (Modeling & Texturing), Yann Kervran (Rigging) | https://polyhaven.com/a/power_box_01 | CC0 1.0 |
+| `crane` | **Overhead Crane** | Timothy3D | https://polyhaven.com/a/overhead_crane | CC0 1.0 |
+| `shutwin` | **Rollershutter Window 01** | MP | https://polyhaven.com/a/rollershutter_window_01 | CC0 1.0 |
+| `shutdoor` | **Rollershutter Door** | MP | https://polyhaven.com/a/rollershutter_door | CC0 1.0 |
+| `ladder` | **Modular Fire Escape** | Juniix | https://polyhaven.com/a/modular_fire_escape | CC0 1.0 |
+| `valverun` | **Modular Industrial Pipes 01** | Jorge Camacho | https://polyhaven.com/a/modular_industrial_pipes_01 | CC0 1.0 |
+| `flood` | **Flood Lights** | James Ray Cock | https://polyhaven.com/a/flood_lights | CC0 1.0 |
+| `duct` | **Modular Airduct Circular 01** | Riley Queen | https://polyhaven.com/a/modular_airduct_circular_01 | CC0 1.0 |
+| `seclight` | **Security Light** | Maximilian Schuster | https://polyhaven.com/a/security_light | CC0 1.0 |
+| `walllamp` | **Industrial Wall Lamp** | Kuutti Siitonen | https://polyhaven.com/a/industrial_wall_lamp | CC0 1.0 |
+| `camera` | **Security Camera 01** | Alexander Otterbeck (Modeling & Texturing), Yann Kervran (Rigging) | https://polyhaven.com/a/security_camera_01 | CC0 1.0 |
+| `halllamp` | **Hanging Industrial Lamp** | Kuutti Siitonen | https://polyhaven.com/a/hanging_industrial_lamp | CC0 1.0 |
+| `tube` | **Mounted Fluorescent Lights** | Ulan Cabanilla | https://polyhaven.com/a/mounted_fluorescent_lights | CC0 1.0 |
+| `alarm` | **Fire Alarm** | Slinc | https://polyhaven.com/a/fire_alarm | CC0 1.0 |
+| `jerrycan` | **Metal Jerrycan Green** | Ulan Cabanilla | https://polyhaven.com/a/metal_jerrycan_green | CC0 1.0 |
+| `gasbottle` | **Propane Tank** | Slinc | https://polyhaven.com/a/propane_tank | CC0 1.0 |
+| `toolbox` | **Metal Toolbox** | Mateusz Sadek | https://polyhaven.com/a/metal_toolbox | CC0 1.0 |
+| `toolchest` | **Metal Tool Chest** | Yann Kervran (Rigging), John Hutcheson (Modeling & Texturing) | https://polyhaven.com/a/metal_tool_chest | CC0 1.0 |
+| `ammobox` | **Ammo Box** | DanKit | https://polyhaven.com/a/ammo_box | CC0 1.0 |
+| `cement` | **Cement Bag** | PierreB3D | https://polyhaven.com/a/cement_bag | CC0 1.0 |
+| `tyre` | **Old Tyre** | MP | https://polyhaven.com/a/old_tyre | CC0 1.0 |
+| `crowbar` | **Crowbar 01** | Alexander Otterbeck | https://polyhaven.com/a/crowbar_01 | CC0 1.0 |
+| `sledge` | **Sledgehammer 01** | Dylan Guzman | https://polyhaven.com/a/sledgehammer_01 | CC0 1.0 |
+| `vice` | **Bench Vice 01** | Yann Kervran (Rigging), Antanas Kep (Modeling & Texturing) | https://polyhaven.com/a/bench_vice_01 | CC0 1.0 |
+
+Changed from the originals: only the parts that the game needs, fewer triangles and four further levels made in Blender, new origins, the door shutter 15 % less deep; the 1k pictures
+(MD5-checked against the Poly Haven API) are packed as colour, normal and HDRP mask. `LR2Cc0Import.cs` makes the meshes and materials from them.
+
 ### CC BY 4.0 motion capture (Included in Repo)
 
 | Files | Content | License |

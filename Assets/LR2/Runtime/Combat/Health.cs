@@ -69,6 +69,7 @@ namespace LR2.Combat
 
         private float _invulnerableUntil;
         private bool _regenActive;
+        private float _burnUntil = -999f;
         private bool _needsReplenishSfx;
 
         public float MaxHealth
@@ -147,7 +148,7 @@ namespace LR2.Combat
         {
             if (NetClient) return; // health comes from the server
             if (!IsAlive || !regenerate || Current >= maxHealth) return;
-            if (Time.time - LastDamageTime < regenDelay) return;
+            if (Time.time - LastDamageTime < regenDelay || Time.time < _burnUntil) return;
             if (!_regenActive)
             {
                 _regenActive = true;
@@ -280,6 +281,26 @@ namespace LR2.Combat
             return total;
         }
 
+        /// <summary>Server: a fire took health (victim, how much). Only the match log of the clients wants to know.</summary>
+        public static Action<Health, float> NetBurnt;
+
+        /// <summary>
+        /// 12-23 (owner: "make fire damage minimal but have a different visual effect for it"): heat takes a little health and nothing else
+        /// happens. No hit is raised, so nobody flinches, bleeds, sees red or gets a marker, and bots do not think they are shot at. It never
+        /// goes under <paramref name="least"/>, so a fire alone does not kill. Health comes back 1.5 s after the last of it.
+        /// </summary>
+        /// <returns>What it took.</returns>
+        public float Burn(float amount, float least)
+        {
+            if (NetClient || LR2.World.TelemetryMatchReplayer.IsPlaying || !IsAlive || IsInvulnerable || amount <= 0f) return 0f;
+            _burnUntil = Time.time + 1.5f;
+            _regenActive = false;
+            float took = Mathf.Min(amount, Current - least);
+            if (took <= 0f) return 0f;
+            Current -= took;
+            return took;
+        }
+
         public void Die(DamageInfo info)
         {
             if (!IsAlive) return;
@@ -347,6 +368,7 @@ namespace LR2.Combat
             _regenActive = false;
             _needsReplenishSfx = false;
             LastDamageTime = -999f;
+            _burnUntil = -999f;
             _invulnerableUntil = Time.time + spawnProtection;
             Revived?.Invoke();
         }

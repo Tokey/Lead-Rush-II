@@ -197,7 +197,7 @@ namespace LR2.UI
             return _explosionSprite;
         }
 
-        private static Sprite FireSprite()
+        internal static Sprite FireSprite()
         {
             if (_fireSprite != null) return _fireSprite;
             _fireSprite = BuildProcedural("LR2_Icon_Fire", (u, v) =>

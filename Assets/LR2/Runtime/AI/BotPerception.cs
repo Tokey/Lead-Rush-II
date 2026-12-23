@@ -259,12 +259,13 @@ namespace LR2.AI
 
         private static bool HasLos(Vector3 from, Vector3 to)
         {
-            return !Physics.Linecast(from, to, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
+            return !Physics.Linecast(from, to, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)
+                && LR2.World.LR2DustSim.Through(from, to) > LR2.World.LR2DustPlan.BotsSee;       // what hides them from the player hides the player from them
         }
 
         private ThreatRecord PickBest(float now)
         {
-            ThreatRecord best = null;
+            ThreatRecord best = null, held = null;
             float bestScore = float.MinValue;
             Vector3 pos = _bot.transform.position;
             bool fastHuman = IsFastHumanVision();
@@ -282,6 +283,7 @@ namespace LR2.AI
                     float bias = CloseMatch.TargetBias(_bot, r, now, BestThreat);      // 12-23: how many go for the player at once
                     if (float.IsNaN(bias)) continue;
                     score += bias;
+                    if (bias < 0f && r.visible) held = r;
                 }
                 if (LR2.Game.MatchManager.IsAimLabActive)
                 {
@@ -299,6 +301,7 @@ namespace LR2.AI
                     best = r;
                 }
             }
+            if (held != null && best != null && !best.visible) return held;      // nobody looks past a player in plain view for somebody he remembers
             return best;
         }
 

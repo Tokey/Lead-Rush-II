@@ -175,6 +175,7 @@ namespace LR2.Net
             if (g._server)
             {
                 Health.NetDamageApplied = g.ServerDamage;
+                Health.NetBurnt = g.ServerBurnt;
                 Health.NetShieldBlocked = g.ServerShield;
                 Health.NetDamageScale = g.ServerDamageScale;
                 Ballistics.NetBeforeTrace = g.BeforeTrace;
@@ -223,6 +224,7 @@ namespace LR2.Net
             Health.NetClient = false;
             Health.NetFriendlyFire = null;
             Health.NetDamageApplied = null;
+            Health.NetBurnt = null;
             Health.NetShieldBlocked = null;
             Health.NetDamageScale = null;
             Health.NetPredictedHit = null;

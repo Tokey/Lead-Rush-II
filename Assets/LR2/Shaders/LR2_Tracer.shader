@@ -42,6 +42,7 @@ Shader "LR2/Tracer"
 
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/LR2_DustFront.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _NearFade;
@@ -99,6 +100,7 @@ Shader "LR2/Tracer"
 
                 o.positionCS = TransformWorldToHClip(p);
                 o.tint = float4(v.tint.rgb, v.tint.a * light * smoothstep(_NearFade.x, _NearFade.y, depth));
+                o.tint.a *= LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(p));     // the simulated dust before it
                 o.shape = float4(v.shape.x, v.shape.y, v.shape.w, depth);
                 o.burn = v.burn;
                 o.toEye = toEye;

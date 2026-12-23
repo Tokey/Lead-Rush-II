@@ -356,6 +356,7 @@ namespace LR2.World
             if (oldShape != null) Destroy(oldShape);
             if (_brickShape.vertexCount == 0) Destroy(_brickShape);
             _brickMesh = _brickShape = null;
+            SayRedrawn();
             if (!_box.enabled) return;
             // the first broken shape takes the place of the wall as built
             _orig.enabled = false;
@@ -517,6 +518,7 @@ namespace LR2.World
                 var shape = _segs[0].mc.sharedMesh;
                 _segs[0].mc.sharedMesh = null;
                 if (shape != null) Destroy(shape);
+                SayRedrawn(true);
                 return;
             }
             var j = new BrickJob { work = _work, before = cells, after = cells, pieces = System.Array.Empty<LR2BrickWork.Piece>(), row = new LR2BrickWork.Row { exitFace = _exitFace, before = empty, after = empty } };
@@ -525,6 +527,7 @@ namespace LR2.World
             MakeBrickMesh(j);
             MakeBrickShape(j);
             PutBricks();
+            SayRedrawn(true);
         }
 
         /// <summary>The row <paramref name="cells"/> of the log happens now.</summary>

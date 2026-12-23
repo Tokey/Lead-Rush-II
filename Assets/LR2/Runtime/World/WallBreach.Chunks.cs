@@ -661,6 +661,7 @@ namespace LR2.World
             if (s_cylinder == null)
             {
                 var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                tmp.SetActive(false);   // never drawn, nothing hits it
                 s_cylinder = tmp.GetComponent<MeshFilter>().sharedMesh;
                 Destroy(tmp);
             }

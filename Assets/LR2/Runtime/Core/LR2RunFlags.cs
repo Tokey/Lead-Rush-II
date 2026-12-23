@@ -66,6 +66,9 @@ namespace LR2.Core
 
         public static bool IsAutomatedRun => AutomationReason != null;
 
+        /// <summary>A server program that waits for its players: it looks like a scripted run to itself, but follows the rules of live play.</summary>
+        public static bool ServesPeople => HasFlag("-lr2Server") && !HasFlag("-lr2NetAuto") && !HasFlag("-lr2NetTest");
+
         public static bool HasFlag(string flag)
         {
             var args = Environment.GetCommandLineArgs();

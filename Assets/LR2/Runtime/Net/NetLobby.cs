@@ -15,8 +15,9 @@ namespace LR2.Net
         public const byte Commands = 32, Snapshot = 33, Ping = 34, Pong = 35, Status = 36;
 
         /// <summary>3: the server measures the pings itself, commands carry the state of the gun, a hit names its shot.
-        /// 4: the lobby names the log of the match, and the state of the match says when play began.</summary>
-        public const int Protocol = 4;
+        /// 4: the lobby names the log of the match, and the state of the match says when play began.
+        /// 5: the start of a match says whether the map has its blast site (LR2SiteGate); an older build does not know that part.</summary>
+        public const int Protocol = 5;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";

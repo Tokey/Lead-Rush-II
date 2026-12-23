@@ -630,7 +630,23 @@ namespace LR2.World
             if (_weather) WeatherAt(t);
             _cursor = 0;
             while (_cursor < _rows.Count && _rows[_cursor].t <= t) _cursor++;
+            DustBefore(t);
             Clock(t);
+        }
+
+        /// <summary>What broke in the last minute before this time still hangs in the air (LR2DustSim).</summary>
+        private void DustBefore(float t)
+        {
+            for (int i = _cursor - 1; i >= 0 && _rows[i].t > t - 60f; i--)
+            {
+                var r = _rows[i];
+                if (r.kind == Kind.Blast) LR2DustSim.PastBlast(r.pos, t - r.t);
+                else if (r.kind == Kind.Collapse && r.thing is Wall w && w.wall != null)
+                {
+                    Transform at = w.wall.transform;
+                    LR2DustSim.PastWall((int)w.wall.DustKind, r.pos, at.lossyScale.x < at.lossyScale.z ? at.right : at.forward, r.size, t - r.t);
+                }
+            }
         }
 
         /// <summary>The large thing of the map as it was at this time.</summary>

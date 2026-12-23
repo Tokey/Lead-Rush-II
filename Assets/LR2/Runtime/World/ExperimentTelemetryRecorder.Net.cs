@@ -160,6 +160,14 @@ namespace LR2.World
             if (Instance != null && Instance._netClient) Instance.LogHit(e, left);
         }
 
+        /// <summary>12-23: a fire took a little health (LR2Burning, once a second and soldier). The same DAMAGE_TAKEN row as fire always made: no
+        /// attacker, zone LowerTorso, type Environment, gun Fire. It is not a hit and is not in the sums of Summary.</summary>
+        internal static void Burnt(Combatant victim, float amount, float left)
+        {
+            if (Instance != null && !Instance._netClient)
+                Instance.LogHit(new HitEvent { victim = victim, damage = amount, zone = HitZone.LowerTorso, type = DamageType.Environment, weaponName = "Fire", point = victim.Position, direction = Vector3.up }, left);
+        }
+
         /// <summary>Client: the server threw a grenade for somebody. No event of the game tells it here.</summary>
         internal static void NetGrenade(in GrenadeThrownEvent e)
         {

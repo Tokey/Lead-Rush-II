@@ -287,6 +287,7 @@ namespace LR2.Game
                 new GameObject("[LR2 Killcam]").AddComponent<LR2.World.KillcamDirector>();
             LR2.World.MapAmbientFx.Ensure();
             LR2.World.LR2GroundHaze.Ensure();
+            LR2.World.LR2DustSim.Ensure();
             LR2.World.LR2Litter.Ensure();
             LR2.Audio.LR2Audio.Prewarm();
             LR2.World.SkyCloudMotion.Ensure();

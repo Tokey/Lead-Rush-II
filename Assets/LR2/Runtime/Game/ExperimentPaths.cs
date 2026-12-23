@@ -291,15 +291,20 @@ namespace LR2.Game
             string path = Path.Combine(dir, $"SessionLog_{idTag}.csv");
             if (!File.Exists(path))
             {
-                File.WriteAllText(path,
+                try
+                {
+                    // another game that saves into the same folder may be writing the same line right now: then the file is there, and all is well
+                    using var file = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false));
+                    file.Write(
                     "session_id,run_id,match_index,condition_tag,label,map,mode,blind_mode,duration_s,alpha_score,bravo_score," +
-                    "human_kills,human_deaths,human_acc_pct,human_hs_pct,frame_count,avg_frame_ms,p95_frame_ms,p99_frame_ms,slow_frames_33ms,written_iso\n",
-                    new UTF8Encoding(false));
+                    "human_kills,human_deaths,human_acc_pct,human_hs_pct,frame_count,avg_frame_ms,p95_frame_ms,p99_frame_ms,slow_frames_33ms,written_iso\n");
+                }
+                catch (IOException) when (File.Exists(path)) { }
             }
             return path;
         }
 
-        /// <summary>Throws when the file cannot be written (open in Excel, disk full): the caller tells the player.</summary>
+        /// <summary>Throws when the file cannot be written for half a second (open in Excel, disk full): the caller tells the player.</summary>
         public static void AppendSessionLogRow(string sessionLogPath, int sessionId, string runId, int matchIndex,
                                                string conditionTag, string label, string mapName, string modeName,
                                                bool blind, float durationS, int alphaScore, int bravoScore,
@@ -313,7 +318,11 @@ namespace LR2.Game
                 sessionId, CsvEsc(runId), matchIndex, CsvEsc(conditionTag), CsvEsc(label), CsvEsc(mapName), CsvEsc(modeName),
                 blind ? 1 : 0, durationS, alphaScore, bravoScore, hKills, hDeaths, hAccPct, hHsPct,
                 frameCount, avgFrameMs, p95FrameMs, p99FrameMs, slowFrames, DateTime.Now.ToString("o", inv));
-            File.AppendAllText(sessionLogPath, row, new UTF8Encoding(false));
+            for (int i = 0; ; i++)
+            {
+                try { File.AppendAllText(sessionLogPath, row, new UTF8Encoding(false)); return; }
+                catch (IOException) when (i < 10 && File.Exists(sessionLogPath)) { System.Threading.Thread.Sleep(50); }     // held for a moment by a scanner or by another game; this runs on the thread that saves
+            }
         }
 
         private static string CsvEsc(string s)

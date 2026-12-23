@@ -134,7 +134,7 @@ namespace LR2.EditorTools
                 wood = PhotoMat("M_LR2_Wood", "T_Planks01_B", "T_Planks01_N", "T_Planks01_ORM", false, 0.7f, new Color(0.75f, 0.72f, 0.68f)),
                 salt = PhotoMat("M_LR2_Gravel", "T_Mud_BC", "T_Mud_N", "T_Mud_ARD", true, 0.45f, new Color(0.8f, 0.78f, 0.72f)),
                 curb = PhotoMat("M_LR2_SafetyYellow", "T_Concrete_BC", "T_Concrete_N", "T_Concrete_ORM", false, 0.45f, new Color(0.76f, 0.63f, 0.20f)),
-                darkMetal = PhotoMat("M_LR2_DarkMetal", "T_Steel_BC", "T_Steel_N", "T_Steel_ORM", false, 0.9f, new Color(0.22f, 0.23f, 0.24f)),
+                darkMetal = Painted(PhotoMat("M_LR2_DarkMetal", "T_Steel_BC", "T_Steel_N", "T_Steel_ORM", false, 0.9f, new Color(0.36f, 0.37f, 0.385f)), 0.55f),
                 steelGrate = PhotoMat("M_LR2_Grate", "T_Metalplane_BC", "T_Metalplane_N", "T_Metalplane_ORM", false, 0.8f, new Color(0.6f, 0.6f, 0.6f)),
                 glass = dirtyGlass,
                 water = FindLeartes("M_Ocean") ?? SaveMaterial(NewLit(new Color(0.03f, 0.07f, 0.08f), 0.96f), MatDir + "/M_LR2_Water.mat"),
@@ -263,6 +263,14 @@ namespace LR2.EditorTools
             }
             _detailMap = AssetDatabase.LoadAssetAtPath<Texture2D>(outPath);
             return _detailMap;
+        }
+
+        /// <summary>Painted steel: with full metal it only shows what it mirrors, and that was black on Saltworks in broad day.</summary>
+        private static Material Painted(Material m, float metal)
+        {
+            m.SetFloat("_MetallicRemapMax", metal);
+            UnityEditor.EditorUtility.SetDirty(m);
+            return m;
         }
 
         /// <summary>HDRP/Lit triplanar material from a photoscan texture set. altBase: base colour if it lives under another name.</summary>

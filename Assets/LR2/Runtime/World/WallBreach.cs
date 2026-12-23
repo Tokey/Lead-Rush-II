@@ -892,6 +892,7 @@ namespace LR2.World
             if (s_cylinder == null)
             {
                 var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                tmp.SetActive(false);   // never drawn, nothing hits it
                 s_cylinder = tmp.GetComponent<MeshFilter>().sharedMesh;
                 Destroy(tmp);
             }
@@ -1099,6 +1100,7 @@ namespace LR2.World
                 PutMesh(k, TakeStanding(k) ?? BuildSegment(seg.c0, seg.c1));
             }
             if (_stubs.Count > 0) PruneStubs();
+            SayRedrawn();      // WallBreach.Detail.cs
             if (_gone != null && _gone.Count > 0 && Time.time >= _nextCellsLog) FlushCells();
         }
 

@@ -617,10 +617,10 @@ namespace LR2.World
             "BotController.LegacyAim", "BotPerception.LiveSenses",
             "LR2Firearm.StartBare", "LR2Firearm.SidearmStartsSuppressed", "LR2Firearm.GunPull", "LR2Firearm.s_linearReloadEnd",
             "LR2SightMarks.Enabled", "LR2ScopeView.Enabled", "LR2SightMirror.Enabled",
-            "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
+            "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2FireKit.Enabled", "LR2FireKit.SmallHeat", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
             "LR2ShooterGlow.Enabled", "LR2ShutterSkew.Enabled", "GunBloodFX.GunDropsEnabled", "GunBloodFX.ClothOn",
             "LR2Bokeh.Enabled", "LR2ClothWind.Enabled", "LR2CoverWear.Enabled", "LR2FillLights.Enabled", "LR2LensRain.Enabled",
-            "LR2Levolution.Enabled", "LR2LevoStrike.Wanted", "LR2LingerSmoke.Enabled",
+            "LR2Levolution.Enabled", "LR2LevoStrike.Wanted", "LR2LingerSmoke.Enabled", "LR2DustSim.Enabled",
             "LR2ModularDumpster.Enabled", "LR2NeuralLook.Enabled", "LR2Puddles.Enabled", "LR2QuayRailing.Enabled",
             "LR2RainImpacts.Enabled", "LR2RangeShelters.Enabled", "LR2RangeWeather.Enabled", "LR2ShortCircuit.Enabled",
             "LR2SoldierRim.Enabled", "LR2SoldierRim.Strength",
@@ -681,6 +681,9 @@ namespace LR2.World
                 .Put("wallShapeVersion", CellWall.JaggedOn ? CellWall.ShapeVersion : 1)
                 // railings that bend and break: the version of their shapes, 0 off (a replay reckons them again from SHOT and the blasts)
                 .Put("bentMetal", LR2BentMetal.InForce)
+                // the part of the map behind the old edge where a missile hit: 0 the old edge, else the version of the part
+                .Put("blastSite", LR2SiteGate.InForce)
+                .Put("detail", Detail.LR2Detail.InForce)      // drawn detail of the map: its version, 0 off
                 .Put("breakHull", LR2.FX.LR2BreakHull.Enabled)
                 .Put("grenadeProps", Read(typeof(LR2Grenade), null, "HitsProps"))
                 // share of a hit's push that the player's own view and body take

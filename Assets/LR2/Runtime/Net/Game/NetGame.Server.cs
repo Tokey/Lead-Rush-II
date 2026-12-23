@@ -754,7 +754,14 @@ namespace LR2.Net
 
         private void ServerShield(Health health, DamageInfo info) => SendHit(health, info, 0f, 0f, false, false, true);
 
-        private void SendHit(Health health, DamageInfo info, float total, float toArmor, bool armorBroke, bool killed, bool shield)
+        /// <summary>12-23: what a fire took in the last second. The health itself is in every snapshot; this is for the match logs only (bit 16).</summary>
+        private void ServerBurnt(Health health, float total)
+        {
+            var info = new DamageInfo { amount = total, type = DamageType.Environment, zone = HitZone.LowerTorso, weaponName = "Fire", direction = Vector3.up, point = health.transform.position };
+            SendHit(health, info, total, 0f, false, false, false, true);
+        }
+
+        private void SendHit(Health health, DamageInfo info, float total, float toArmor, bool armorBroke, bool killed, bool shield, bool burnt = false)
         {
             var v = health != null ? Find(health.Owner) : null;
             if (v == null) return;
@@ -763,7 +770,7 @@ namespace LR2.Net
             w.Byte((byte)v.id);
             w.Byte((byte)(a != null ? a.id : 255));
             w.Byte((byte)info.type); w.Byte((byte)info.zone);
-            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0)));
+            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0)));
             w.F32(total); w.F32(toArmor);
             w.F32(killed ? 0f : Mathf.Max(0f, health.Current)); w.F32(health.Armor);
             w.F32(info.point.x); w.F32(info.point.y); w.F32(info.point.z);

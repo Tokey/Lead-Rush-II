@@ -88,7 +88,7 @@ namespace LR2.World
         {
             var t = l.transform;
             if (t.GetComponentInChildren<Renderer>(true) != null) return true;
-            if (t.GetComponentInParent<LR2Lamp>(true) != null || t.GetComponentInParent<FireHazard>(true) != null) return true;
+            if (t.GetComponentInParent<LR2Lamp>(true) != null || t.GetComponentInParent<FireHazard>(true) != null || t.GetComponentInParent<LR2BlastSite>(true) != null) return true;
             if (t.GetComponentInParent<ParticleSystem>(true) != null || t.GetComponentInChildren<ParticleSystem>(true) != null) return true;
             var p = t.parent;
             if (p != null)

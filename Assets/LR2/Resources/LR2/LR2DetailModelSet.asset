@@ -1,0 +1,117 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f5b02873a7824bb089e4685cb98efbbe, type: 3}
+  m_Name: LR2DetailModelSet
+  m_EditorClassIdentifier: LR2.Runtime::LR2.World.Detail.LR2DetailModelSet
+  models:
+  - id: aircon
+    mesh: {fileID: 4300000, guid: 4228679aff0131243ae5292503154800, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 01efcb6153ee6be4ea284522aa36399c, type: 2}
+  - id: powerbox
+    mesh: {fileID: 4300000, guid: 6431efe395f70a243a6a8b8ff816110f, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 8d74af2d69972624aad1e6c50f17e157, type: 2}
+  - id: crane
+    mesh: {fileID: 4300000, guid: e46c5f86ab7d48b49910af14c1168000, type: 2}
+    materials:
+    - {fileID: 2100000, guid: f7cd4581589e1d145be29fea4b7e04fb, type: 2}
+    - {fileID: 2100000, guid: 4211fa864dbdd2945be18ff844705073, type: 2}
+  - id: shutwin
+    mesh: {fileID: 4300000, guid: c415aa1db17125740875d9f579648212, type: 2}
+    materials:
+    - {fileID: 2100000, guid: b808eecb04636aa4d8134795dbe6e443, type: 2}
+  - id: shutdoor
+    mesh: {fileID: 4300000, guid: 6d5be750f3eab124b877ed57ca514239, type: 2}
+    materials:
+    - {fileID: 2100000, guid: a0b865d53b9c589498eb85ddcebbb547, type: 2}
+  - id: ladder
+    mesh: {fileID: 4300000, guid: 21ce5c3ac9a12314f8730f3b4a1fa63f, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 42c920e2c87d9454c8f6a9e20757bd66, type: 2}
+  - id: valverun
+    mesh: {fileID: 4300000, guid: 688b01531549fcb408a522b3efb7d895, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 9475e0a552e6ec9438e6fd7324211fbc, type: 2}
+    - {fileID: 2100000, guid: 69c7e3ddc97a78e459b2260fbcdfa37e, type: 2}
+  - id: flood
+    mesh: {fileID: 4300000, guid: d3fe1257b1130dd4b9995199e902de4e, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 323d1ea19af47ce45a9373dd59ece194, type: 2}
+  - id: duct
+    mesh: {fileID: 4300000, guid: b1c569328262a2046a6018946b9e752c, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 04e2d6510f346d549a4963b6f93b9cac, type: 2}
+  - id: seclight
+    mesh: {fileID: 4300000, guid: 0e10d2f74c4a51545818e2ed44851337, type: 2}
+    materials:
+    - {fileID: 2100000, guid: abda13613461d3d498876a2f322f7218, type: 2}
+  - id: walllamp
+    mesh: {fileID: 4300000, guid: aa20cc71793d83947afe3add75b51669, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 41bf8ce5a72898e409c7e988c4d00ffc, type: 2}
+  - id: camera
+    mesh: {fileID: 4300000, guid: 1110d25d56d86ba48ac40f67ca58a034, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 040c544a33f8d824cb2cf9718ecc495b, type: 2}
+  - id: halllamp
+    mesh: {fileID: 4300000, guid: 618b0898adabfa542b16234d09caea03, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 0529ab895c815cb42a442dd96b81c285, type: 2}
+  - id: tube
+    mesh: {fileID: 4300000, guid: 645296248ddf5ba488c2fa86ea293765, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 2aaa81b9bbd88874aa0329b5faa2e549, type: 2}
+  - id: alarm
+    mesh: {fileID: 4300000, guid: dc5a298bf001dbd41b115bae4aaca5c2, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 6ab64a1d69e718f45841543b361cbf0e, type: 2}
+  - id: jerrycan
+    mesh: {fileID: 4300000, guid: 97db5aa55e3bb1d468b10b7b0c375e44, type: 2}
+    materials:
+    - {fileID: 2100000, guid: d276725c1c2fb784f85ad91a004bc2d7, type: 2}
+  - id: gasbottle
+    mesh: {fileID: 4300000, guid: 2692df85ea3c78041ac5452d90d28176, type: 2}
+    materials:
+    - {fileID: 2100000, guid: d629bb36d46021f47aa9d85e3712c79c, type: 2}
+  - id: toolbox
+    mesh: {fileID: 4300000, guid: 418aafb9ffb7b754987fabdbe72afeda, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 8a2e3c755756a3d40a52b640dbbe0ba2, type: 2}
+  - id: toolchest
+    mesh: {fileID: 4300000, guid: 760ec458068e1874faf0de35044a3ac9, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 0818921b618b9ae49a8b6d45d9dbd3bc, type: 2}
+  - id: ammobox
+    mesh: {fileID: 4300000, guid: 8e841a2f7aebd9b44ad4e5fe76644630, type: 2}
+    materials:
+    - {fileID: 2100000, guid: b5376ed7f9d470443bd7fde2e0cae74d, type: 2}
+  - id: cement
+    mesh: {fileID: 4300000, guid: bf54bd5b2746edb479e409de68018845, type: 2}
+    materials:
+    - {fileID: 2100000, guid: d7d39cd570a0cf14f9362b69f6154062, type: 2}
+  - id: tyre
+    mesh: {fileID: 4300000, guid: 61be160a3dda6674a8001457bf99b5a3, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 9b3e6729c656124489cb6aca6d51de2c, type: 2}
+  - id: crowbar
+    mesh: {fileID: 4300000, guid: 5f61f0d849b56c04a884f7c7e6fc6f90, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 7b8b107ade1106c4799516e0538ac58d, type: 2}
+  - id: sledge
+    mesh: {fileID: 4300000, guid: 73d4fb2d23a48624e81a11f1ab7ad18f, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 4859add3613cd6745beb71299af641d8, type: 2}
+  - id: vice
+    mesh: {fileID: 4300000, guid: bb7158b45ece74c40aabe1c4900922ac, type: 2}
+    materials:
+    - {fileID: 2100000, guid: b6f6028c809c455438ea0f3c6c7dff33, type: 2}

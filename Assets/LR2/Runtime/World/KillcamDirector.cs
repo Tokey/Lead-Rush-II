@@ -1870,7 +1870,8 @@ namespace LR2.World
             var kBot = _killer != null ? _killer.GetComponent<LR2.AI.BotController>() : null;
             if (_adaptiveRoot != null)
             {
-                if (kBot != null && kBot.IsAdaptiveMode)
+                // B385: under the new rule the level shows how the match is kept close, and a player who reads that feels it; it is in the match log
+                if (kBot != null && kBot.IsAdaptiveMode && !LR2.AI.CloseMatch.On)
                 {
                     var snap = LR2.AI.AdaptiveDifficultyTracker.GetSnapshot(kBot);
                     _kcStartReal = Time.unscaledTime;
@@ -1887,8 +1888,7 @@ namespace LR2.World
                         _adaptiveLabel.text =
                             $"<color=#6CE5FF>ADAPTIVE SPECTRUM</color>  <b>{snap.previousTier:0.00}→{snap.currentTier:0.00}</b> " +
                             $"({LR2.AI.AdaptiveDifficultyTracker.FormatTierLabel(snap.currentTier)})  {sign}{snap.lastDelta:0.00}" +
-                            // B385: the new rule keeps a match close, and a player who reads why feels it; the reason is in the match log
-                            (LR2.AI.CloseMatch.On ? "" : $"  ·  <color=#C6CFD8>{snap.reason.ToUpperInvariant()} · {snap.counterTag}</color>");
+                            $"  ·  <color=#C6CFD8>{snap.reason.ToUpperInvariant()} · {snap.counterTag}</color>";
                     }
                 }
                 else

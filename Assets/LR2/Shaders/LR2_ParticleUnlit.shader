@@ -39,6 +39,7 @@ Shader "LR2/ParticleUnlit"
 
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Assets/LR2/Shaders/LR2_DustFront.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -71,6 +72,7 @@ Shader "LR2/ParticleUnlit"
                 float4 color : COLOR;
                 float2 uv : TEXCOORD0;
                 float eyeDepth : TEXCOORD1;
+                float front : TEXCOORD2;     // what the simulated dust before it lets through
             };
 
             Varyings Vert(Attributes input)
@@ -82,6 +84,7 @@ Shader "LR2/ParticleUnlit"
                 o.color = input.color;
                 o.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
                 o.eyeDepth = -TransformWorldToView(positionRWS).z;
+                o.front = LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(positionRWS));
                 return o;
             }
 
@@ -115,6 +118,8 @@ Shader "LR2/ParticleUnlit"
                     if (_DstBlend == 1.0 || _Cover > 0.0) c.rgb *= fade;
                     c.a *= fade;
                 }
+                if (_DstBlend == 1.0 || _Cover > 0.0 || _PremultiplyAlpha > 0.5) c.rgb *= i.front;
+                c.a *= i.front;
                 return c;
             }
             ENDHLSL

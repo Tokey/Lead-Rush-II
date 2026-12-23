@@ -35,7 +35,9 @@ namespace LR2.AI
         private static float _nextTick, _startBase, _startPlayer;
         private static int _seed;
         private static Combatant _topRival;
-        private static bool _saved, _hunterLimits;
+        private static bool _saved, _hunterLimits, _fired;
+        private static float _baseSum;
+        private static int _baseCount;
         private static string _slot = "";
 
         /// <summary>The new rule leads this match.</summary>
@@ -86,7 +88,7 @@ namespace LR2.AI
                 if (b == null) continue;
                 bool hostile = TeamUtil.AreHostile(_me, c);
                 if (hostile) rivals++;
-                if (b.PlaysAdaptive) adaptive++;
+                if (hostile && b.PlaysAdaptive) adaptive++;       // adaptive team mates alone have nobody to be close to
                 if (hostile && (b.PlaysAdaptive || !float.IsNaN(b.SoftLevel))) _hunterLimits = true;
                 _rivals[c] = new Rival { bot = b };
             }
@@ -102,8 +104,9 @@ namespace LR2.AI
             }
             _seed = LR2RunFlags.IsAutomatedRun ? (int)LR2RunFlags.Number("-lr2CloseMatch", 1f) : System.Environment.TickCount;
             _rule = new CloseMatchRule(_seed, mm.ScoreLimit, mm.Settings != null ? mm.Settings.timeLimitSeconds : 600f, _startBase, _startPlayer);
-            _nextTick = 0f;
-            _saved = false;
+            _nextTick = _baseSum = 0f;
+            _baseCount = 0;
+            _saved = _fired = false;
             Application.quitting -= Save;      // the game may be closed in the middle of a match
             Application.quitting += Save;
             Debug.Log($"[LR2] close match rule on: {_slot}, {rivals} rivals, start level {_startBase:0.00}, player level {_startPlayer:0.00}");
@@ -111,12 +114,15 @@ namespace LR2.AI
 
         private static void Save()
         {
-            if (_rule == null || _saved || LR2RunFlags.IsAutomatedRun || _rule.Seconds < 60f) return;
+            if (_rule == null || _saved || LR2RunFlags.IsAutomatedRun || _rule.Seconds < 60f || !_fired || _baseCount == 0) return;      // nobody at the mouse teaches nothing
             _saved = true;
-            PlayerPrefs.SetFloat(Key + "Player", Mathf.Lerp(_startPlayer, _rule.PlayerLevel, 0.7f));
-            PlayerPrefs.SetFloat(Key + _slot, Mathf.Lerp(_startBase, _rule.Base, 0.7f));
+            PlayerPrefs.SetFloat(Key + "Player", Learned(_startPlayer, _rule.PlayerLevel));
+            PlayerPrefs.SetFloat(Key + _slot, Learned(_startBase, _baseSum / _baseCount));     // the mean: its last value hangs on how the match ended
             PlayerPrefs.Save();
         }
+
+        /// <summary>One match moves what is kept by half a level at most.</summary>
+        private static float Learned(float from, float to) => Mathf.MoveTowards(from, Mathf.Lerp(from, to, 0.7f), 0.5f);
 
         public static void Killed(in KillEvent e)
         {
@@ -135,6 +141,9 @@ namespace LR2.AI
             float mine = _match.GetDisplayScore(_me), rival = _match.GetBestOpponentScore(_me);
             _rule.Tick(_match.ElapsedPlayingSeconds, mine, rival);
             _rule.Log(mine, rival);
+            _baseSum += _rule.Base;
+            _baseCount++;
+            _fired |= _me.stats.shotsFired > 0;
 
             _topRival = null;
             float best = 0f;
