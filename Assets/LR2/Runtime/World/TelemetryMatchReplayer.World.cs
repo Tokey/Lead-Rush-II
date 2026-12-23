@@ -129,7 +129,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall }
 
         private sealed class Row
         {
@@ -281,6 +281,8 @@ namespace LR2.World
                 case "GRENADE_EXPLODE": return Kind.Blast;
                 case "EXPLOSION": return Kind.Explosion;
                 case "LIGHTNING": return Kind.Strike;
+                case "BIG_STANDS": return Kind.BigStands;
+                case "BIG_FALL": return Kind.BigFall;
                 default: return Kind.None;
             }
         }
@@ -355,6 +357,7 @@ namespace LR2.World
             float started = Time.realtimeSinceStartup;
             WeatherSystem.StrikesFromLog = _weather && _lightLogged && _schema >= 7;
             MixStrikes();
+            LR2Levolution.ReplayPrepare(_rows.Exists(r => r.kind == Kind.BigStands));      // a match from before 12-22 had no such thing
             var missing = new List<string>();
             foreach (var r in _rows)
             {
@@ -570,6 +573,9 @@ namespace LR2.World
                 if (_rows[i].kind == Kind.Collapse) Stubs(i);
             foreach (var p in _props) Show(p, p.goneAt > t);
             foreach (var d in _dumpsters) Show(d, t);
+            var big = _rows.Find(r => r.kind == Kind.BigFall);
+            if (big != null && big.t > t) big = null;
+            LR2Levolution.ReplaySet(big?.extra, big != null ? t - big.t : 0f);
             ShowLamps(t);
             if (_weather) WeatherAt(t);
             _cursor = 0;
@@ -776,6 +782,10 @@ namespace LR2.World
 
                 case Kind.Strike:
                     if (WeatherSystem.StrikesFromLog && WeatherSystem.Instance != null) WeatherSystem.Instance.StrikeFromLog(r.pos);
+                    break;
+
+                case Kind.BigFall:
+                    LR2Levolution.ReplayFall(r.extra);
                     break;
 
                 case Kind.Blast:

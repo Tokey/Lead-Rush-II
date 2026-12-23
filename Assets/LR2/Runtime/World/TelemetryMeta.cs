@@ -463,7 +463,7 @@ namespace LR2.World
                 .Put("subtype", bot != null && (bot.Archetype == BotArchetype.HumanLike || bot.Archetype == BotArchetype.HumanFitted) ? (object)bot.HumanSubtype : null)
                 .Put("tier", bot != null ? (object)bot.TierIndex : null)
                 .Put("adaptive", bot != null && bot.IsAdaptiveMode)
-                .Put("continuousTier", bot != null ? (object)bot.ContinuousTier : null)
+                .Put("continuousTier", bot != null ? (object)bot.DifficultyTier : null)
                 .Put("primary", primary != null ? primary.DisplayName : null)
                 .Put("secondary", secondary != null ? secondary.DisplayName : null)
                 // the sight as the Ticks column "optic" names it
@@ -618,6 +618,7 @@ namespace LR2.World
             "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
             "LR2ShooterGlow.Enabled", "LR2ShutterSkew.Enabled", "GunBloodFX.GunDropsEnabled", "GunBloodFX.ClothOn",
             "LR2Bokeh.Enabled", "LR2ClothWind.Enabled", "LR2CoverWear.Enabled", "LR2FillLights.Enabled", "LR2LensRain.Enabled",
+            "LR2Levolution.Enabled", "LR2LingerSmoke.Enabled",
             "LR2ModularDumpster.Enabled", "LR2NeuralLook.Enabled", "LR2Puddles.Enabled", "LR2QuayRailing.Enabled",
             "LR2RainImpacts.Enabled", "LR2RangeShelters.Enabled", "LR2RangeWeather.Enabled", "LR2ShortCircuit.Enabled",
             "LR2SoldierRim.Enabled", "LR2SoldierRim.Strength",
@@ -888,6 +889,9 @@ namespace LR2.World
             }
             return s_types.TryGetValue(name, out var type) ? type : null;
         }
+
+        /// <summary>The LLM bots of the match: who each was, what the language model gave them, what is left of the limits.</summary>
+        public static string LlmJson() => Safe("LLM bots", LR2.AI.LLM.LLMCommander.MetaJson);
 
         private static string Safe(string what, Func<string> make)
         {

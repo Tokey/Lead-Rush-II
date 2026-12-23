@@ -1,46 +1,38 @@
 using System.Collections;
 using System.Collections.Generic;
-using LR2.Audio;
 using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using LR2.FX;
 using UnityEngine;
-using UnityEngine.AI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 
 namespace LR2.World
 {
     /// <summary>
-    /// B353 (user 12-22: "constant slight dust steam fog like bf6, always on some parts of the map, not too thick, only on bottom, faint
-    /// but reactive", "needs to be especially visible under light"): thin dust, and steam near the leaking pipes, that lies on the
-    /// floor in some places of every map.
+    /// B353, rebuilt 12-22 (user: "try to make it look like real fog, bf6 comes close, try to be better and make them displaced like IRL,
+    /// when walking or shooting through"; before: "always on some parts of the map, not too thick, only on bottom, faint but reactive",
+    /// "especially visible under light"): thin dust, and steam near the leaking pipes, that lies on the floor.
     /// <list type="bullet">
-    /// <item>Where: about twenty flat patches of 4 to 8 m, found once per map (always the same ones): first under the lamps, then under
-    /// the steam leaks, then scattered. Only on level floor. Knee high, and never thicker than a set share of the picture.</item>
-    /// <item>Light: the sun, the sky, up to four lamps a patch, explosions and muzzle flashes light it from inside. A lamp that is
-    /// shot out leaves its patch dark.</item>
-    /// <item>What stirs it: soldiers who walk or run through it, rounds that pass low over the floor, the blast of a muzzle near the
-    /// ground, impacts, grenades, walls that come down. A small map round the viewer keeps the air speed, how far the haze is blown
-    /// away and the dust thrown up; it closes again in a few seconds.</item>
+    /// <item>Where: banks in about twenty places of a map (always the same ones): first under the lamps, then under the steam leaks, then
+    /// scattered. How far a bank reaches is measured as one walks, so it goes round walls and crates and through doors
+    /// (LR2GroundHaze.Ground). Knee high; whatever is seen above the knee stays clear.</item>
+    /// <item>Motion: a small simulation of the air over the whole map (0.2 m cells, one map for every camera). Soldiers tear a lane with
+    /// a rolling edge on both sides, rounds pull a thin tunnel that curls shut, a muzzle near the floor blows the fog ahead, grenades and
+    /// falling walls push a ring. The air runs round walls. A gap closes slowly from the sides.</item>
+    /// <item>Light: the sun through HDRP's shadow maps, the sky, all lamps near the viewer with the shadows of walls and crates, muzzle
+    /// flashes, explosions. Brightest when one looks toward the light. A lamp that is shot out leaves its bank dark.</item>
+    /// <item><see cref="AddSmoke"/>: smoke of destruction; the same air carries it.</item>
     /// </list>
     /// Look only: bots do not see it and nothing is logged. Off with <c>-lr2NoGroundHaze</c>; scripted runs need <c>-lr2Look</c> or
-    /// <c>-lr2GroundHaze</c>. <c>-lr2HazeGain X</c> makes it thicker or thinner (1).
+    /// <c>-lr2GroundHaze</c>. <c>-lr2HazeGain X</c> makes it thicker or thinner (1), <c>-lr2HazeSteps N</c> sets the steps along the line
+    /// of sight (12, 8 below the highest quality).
     /// </summary>
-    public sealed class LR2GroundHaze : MonoBehaviour
+    public sealed partial class LR2GroundHaze : MonoBehaviour
     {
-        private const int MaxPatches = 22, Cells = 256, MaxLines = 24, MaxLamps = 4;
-        private const float MapSize = 51.2f, FadeFrom = 34f, FadeTo = 52f;
-
-        private sealed class Patch
-        {
-            public Vector3 place;
-            public float radius, height, density, sun, sunNow;
-            public bool steam, lamp;
-            public MeshRenderer view;
-            public readonly List<Light> lights = new List<Light>(MaxLamps);
-        }
+        private const int Cells = 320, LightCells = 160, MaxLines = 48, MaxLamps = 36, MaxSmokes = 24, MaxRounds = 8, PressSteps = 12;
+        private const float FadeFrom = 34f, FadeTo = 52f, Height = 0.62f, SmokeHeight = 2.4f, ShiftTime = 4.5f;
 
         public static LR2GroundHaze Instance { get; private set; }
         public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoGroundHaze") && LR2WeaponFxSettings.Enabled && !Application.isMobilePlatform
@@ -48,32 +40,55 @@ namespace LR2.World
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2GroundHaze"));
         /// <summary>For a comparison of what the haze costs (LR2CompareRun).</summary>
         internal static bool Hidden;
+        /// <summary>The map is surveyed and the fog is drawn (some sixty frames after a match started).</summary>
+        internal static bool Ready => Instance != null && Instance._ready;
         private static bool? s_enabled;
 
-        private readonly List<Patch> _patches = new List<Patch>(MaxPatches);
+        // what pushes the air this frame
         private readonly Vector4[] _line = new Vector4[MaxLines], _push = new Vector4[MaxLines], _give = new Vector4[MaxLines];
         private int _lines;
+        private readonly Vector4[] _smokeAt = new Vector4[MaxSmokes], _smokeColor = new Vector4[MaxSmokes];
+        private int _smokes;
         private readonly Vector4[] _lampPos = new Vector4[MaxLamps], _lampColor = new Vector4[MaxLamps], _lampDir = new Vector4[MaxLamps];
-        private readonly Dictionary<Combatant, Vector3> _was = new Dictionary<Combatant, Vector3>();
+        private readonly Vector4[] _roundA = new Vector4[MaxRounds], _roundB = new Vector4[MaxRounds];
+
+        private struct Step { public Vector3 at; public float walked; }
+        private readonly Dictionary<Combatant, Step> _was = new Dictionary<Combatant, Step>();
+        private struct Round { public Vector3 a, b; public float born; }
+        private readonly Round[] _rounds = new Round[MaxRounds];
+        private int _nextRound;
+        private struct Flash { public Vector3 at; public float born; }
+        private readonly Flash[] _flashes = new Flash[3];
+        private int _nextFlash;
+        private struct Source { public Vector3 at; public float radius, amount, born, seconds; public Color color; }
+        private readonly List<Source> _sources = new List<Source>(16);
+        private readonly List<Vector3> _leaks = new List<Vector3>();
+        private float _smokeUntil = -1f;
+
         private Material _mat;
         private Mesh _box;
-        private Texture2D _noise;
-        private RenderTexture _now, _next;
+        private Texture2D _ground, _crest;
+        private Texture3D _noise;
+        private RenderTexture _air, _airNext, _press, _pressNext, _source, _fill, _fillNext, _shift, _shiftNext, _smoke, _smokeNext, _light, _lightFrom;
         private CommandBuffer _cmd;
-        private MaterialPropertyBlock _block;
-        private Vector2 _corner;
-        private Vector4 _wind;
-        private float _gain = 1f, _muzzleAt = -9f, _wetness;
-        private Vector3 _muzzle;
-        private int _turn;
-        private bool _ready;
+        private CustomPassVolume _volume;
+        private Vector2 _drift;
+        private float _gain = 1f, _wetness, _phase, _change;
+        private int _steps = 12;
+        private bool _ready, _cleared;
 
-        private static readonly int IdPlace = Shader.PropertyToID("_HazePlace"), IdLook = Shader.PropertyToID("_HazeLook"), IdColor = Shader.PropertyToID("_HazeColor"),
-            IdLampPos = Shader.PropertyToID("_HazeLampPos"), IdLampColor = Shader.PropertyToID("_HazeLampColor"), IdLampDir = Shader.PropertyToID("_HazeLampDir"),
-            IdStir = Shader.PropertyToID("_HazeStir"), IdStirAt = Shader.PropertyToID("_HazeStirAt"), IdWind = Shader.PropertyToID("_HazeWind"),
-            IdMuzzlePos = Shader.PropertyToID("_HazeMuzzlePos"), IdMuzzleColor = Shader.PropertyToID("_HazeMuzzleColor"),
-            IdOld = Shader.PropertyToID("_HazeOld"), IdStep = Shader.PropertyToID("_HazeStep"), IdCorner = Shader.PropertyToID("_HazeCorner"), IdCount = Shader.PropertyToID("_HazeCount"),
-            IdLine = Shader.PropertyToID("_HazeLine"), IdPush = Shader.PropertyToID("_HazePush"), IdGive = Shader.PropertyToID("_HazeGive");
+        private static int Id(string name) => Shader.PropertyToID("_LR2Fog" + name);
+        private static readonly int IdGround = Id("Ground"), IdCrest = Id("Crest"), IdNoise = Id("Noise"), IdFill = Id("Fill"), IdShift = Id("Shift"), IdSmoke = Id("Smoke"), IdLight = Id("Light"), IdLightFrom = Id("LightFrom"),
+            IdMap = Id("Map"), IdSlab = Id("Slab"), IdLook = Id("Look"), IdColor = Id("Color"), IdDrift = Id("Drift"), IdFade = Id("Fade"),
+            IdRoundA = Id("RoundA"), IdRoundB = Id("RoundB"), IdRounds = Id("Rounds"),
+            IdStep = Id("Step"), IdWind = Id("Wind"), IdLine = Id("Line"), IdPush = Id("Push"), IdGive = Id("Give"),
+            IdAirOld = Id("AirOld"), IdSource = Id("Source"), IdPressOld = Id("PressOld"), IdFillOld = Id("FillOld"), IdShiftOld = Id("ShiftOld"), IdSmokeOld = Id("SmokeOld"),
+            IdSmokeAt = Id("SmokeAt"), IdSmokeColor = Id("SmokeColor"), IdSmokes = Id("Smokes"),
+            IdLampPos = Id("LampPos"), IdLampColor = Id("LampColor"), IdLampDir = Id("LampDir"), IdLampGrid = Id("LampGrid"), IdLampPart = Id("LampPart"),
+            IdHalfDepth = Id("HalfDepth"), IdHalf = Id("Half"), IdHalfSize = Id("HalfSize"),
+            IdFlashPos = Shader.PropertyToID("_LR2FlashPos"), IdFlashColor = Shader.PropertyToID("_LR2FlashColor");
+        // the passes of the shader, in order
+        private const int PassDepth = 1, PassMarch = 2, PassCompose = 3, PassAir = 4, PassSource = 5, PassPress = 6, PassFree = 7, PassCarry = 8, PassShift = 9, PassSmoke = 10, PassLamps = 11;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; }
@@ -92,34 +107,51 @@ namespace LR2.World
 
         private string Text()
         {
-            int lamp = 0, steam = 0, seen = 0;
-            foreach (var p in _patches) { if (p.lamp) lamp++; if (p.steam) steam++; if (p.view != null && p.view.enabled) seen++; }
-            return $"ground haze: {_patches.Count} patches ({lamp} under lamps, {steam} steam), {seen} near";
+            int lamp = 0, steam = 0;
+            foreach (var p in _places) { if (p.lamp) lamp++; if (p.steam) steam++; }
+            return System.FormattableString.Invariant($"ground haze: {_places.Count} banks ({lamp} under lamps, {steam} steam) on {_side:0.0} m, cells of {_cell:0.000} m, {_foggy * 100f / (Cells * Cells):0.0} % of the map, {_solid} solid cells, {_lamps.Count} lamps, floor {_low:0.00} to {_high:0.00}, {_steps} steps");
         }
 
         /// <summary>For the picture runs: the places, brightest kind first.</summary>
         public static IEnumerable<(Vector3 place, float radius, string kind)> Places()
         {
             if (Instance == null) yield break;
-            foreach (var p in Instance._patches) yield return (p.place, p.radius, p.lamp ? "lamp" : p.steam ? "steam" : p.sun > 0.5f ? "sun" : "shade");
+            foreach (var p in Instance._places) yield return (p.place, p.radius, p.lamp ? "lamp" : p.steam ? "steam" : p.sun > 0.5f ? "sun" : "shade");
         }
 
         private void Awake() => Instance = this;
 
         private IEnumerator Start()
         {
+            var noise = System.Threading.Tasks.Task.Run(MakeNoise);
             // the lamps and the pipes of the map set themselves up in the first frames
             yield return null;
             yield return null;
             _gain = Mathf.Clamp(LR2RunFlags.Number("-lr2HazeGain", 1f), 0f, 4f);
-            _block = new MaterialPropertyBlock();
-            _cmd = new CommandBuffer { name = "LR2 ground haze" };
+            _steps = Mathf.Clamp((int)LR2RunFlags.Number("-lr2HazeSteps", QualitySettings.GetQualityLevel() == 0 ? 12f : 8f), 4, 32);
+            _cmd = new CommandBuffer { name = "LR2 ground fog air" };
             _box = Box();
-            _noise = Noise();
-            _mat.SetTexture("_HazeNoise", _noise);
-            _now = Map("LR2 haze stir a");
-            _next = Map("LR2 haze stir b");
+            MakeMaps();
             FindPlaces();
+            yield return Survey();
+            while (!noise.IsCompleted) yield return null;
+            if (noise.IsFaulted) { Debug.LogWarning("[LR2] B353 ground haze off: " + noise.Exception); yield break; }
+            _noise = new Texture3D(NoiseCells, NoiseCells, NoiseCells, TextureFormat.RG16, true)
+            { name = "LR2 fog noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.DontSave };
+            _noise.SetPixelData(noise.Result, 0);
+            _noise.Apply(true, true);
+            _mat.SetTexture(IdNoise, _noise);
+            _mat.SetTexture(IdGround, _ground);
+            _mat.SetTexture(IdCrest, _crest);
+            _mat.SetVector(IdMap, new Vector4(_corner.x, _corner.y, 1f / _side, _cell));
+
+            _volume = gameObject.AddComponent<CustomPassVolume>();
+            _volume.isGlobal = true;
+            // before all transparent things: the glass and the dot of a sight stay in front of it. Before the picture that refracting glass
+            // shows is taken, too, or the fog behind a window would be missing in the pane.
+            _volume.injectionPoint = CustomPassInjectionPoint.BeforePreRefraction;
+            _volume.customPasses.Add(new Pass { name = "LR2 ground fog", targetColorBuffer = CustomPass.TargetBuffer.None, targetDepthBuffer = CustomPass.TargetBuffer.None, clearFlags = ClearFlag.None });
+            _smokeUntil = Time.time;            // the smoke pass runs once now, not for the first time with the first grenade
             GameEvents.ShotFired += OnShot;
             GameEvents.Noise += OnNoise;
             _ready = true;
@@ -134,254 +166,193 @@ namespace LR2.World
             if (_mat != null) Destroy(_mat);
             if (_box != null) Destroy(_box);
             if (_noise != null) Destroy(_noise);
-            if (_now != null) { _now.Release(); Destroy(_now); }
-            if (_next != null) { _next.Release(); Destroy(_next); }
+            if (_ground != null) Destroy(_ground);
+            if (_crest != null) Destroy(_crest);
+            foreach (var t in new[] { _air, _airNext, _press, _pressNext, _source, _fill, _fillNext, _shift, _shiftNext, _smoke, _smokeNext, _light, _lightFrom })
+                if (t != null) { t.Release(); Destroy(t); }
             _cmd?.Release();
-        }
-
-        // ------------------------------------------------------------------------------------------------ where it lies
-
-        private void FindPlaces()
-        {
-            var rng = new System.Random(WallBreach.StableHash(gameObject.scene.name) & 0x7FFFFFFF);
-            var lamps = new List<Light>();
-            foreach (var l in FindObjectsByType<Light>())
-            {
-                if (!l.enabled || l.intensity <= 0f || (l.type != LightType.Point && l.type != LightType.Spot)) continue;
-                // lights with no lamp to be seen are kept out of the fog as well (LR2FillLights)
-                if (l.TryGetComponent(out HDAdditionalLightData hd) && !hd.affectsVolumetric) continue;
-                if (l.GetComponentInParent<Combatant>() != null) continue;
-                lamps.Add(l);
-            }
-            // a fixed order: the search returns them in any
-            lamps.Sort((a, b) => Order(a.transform.position, b.transform.position));
-            Shuffle(lamps, rng);
-            foreach (var l in lamps)
-            {
-                if (_patches.Count >= 10) break;
-                Vector3 p = l.transform.position;
-                Vector3 aim = l.type == LightType.Spot && l.transform.forward.y < -0.2f ? l.transform.forward : Vector3.down;
-                if (Physics.Raycast(p + aim * 0.35f, aim, out var hit, 9f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
-                    && Add(hit.point, Mathf.Lerp(3.8f, 6f, (float)rng.NextDouble()), false, true, rng)) continue;
-            }
-            var spots = MapAmbientFx.Instance != null ? MapAmbientFx.Instance.SteamSpots : new List<(Vector3 point, Vector3 normal)>();
-            foreach (var (point, normal) in spots)
-                if (Physics.Raycast(point + normal * 0.6f, Vector3.down, out var hit, 6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                    Add(hit.point, 4.5f, true, false, rng);
-
-            var tri = NavMesh.CalculateTriangulation();
-            int count = tri.indices.Length / 3;
-            for (int tries = 0; tries < 260 && count > 0 && _patches.Count < MaxPatches; tries++)
-            {
-                int t = rng.Next(count) * 3;
-                float a = (float)rng.NextDouble(), b = (float)rng.NextDouble();
-                if (a + b > 1f) { a = 1f - a; b = 1f - b; }
-                Vector3 v0 = tri.vertices[tri.indices[t]], v1 = tri.vertices[tri.indices[t + 1]], v2 = tri.vertices[tri.indices[t + 2]];
-                Vector3 p = v0 + (v1 - v0) * a + (v2 - v0) * b;
-                if (Physics.Raycast(p + Vector3.up * 0.8f, Vector3.down, out var hit, 2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                    Add(hit.point, Mathf.Lerp(4.5f, 8f, (float)rng.NextDouble()), false, false, rng);
-            }
-            foreach (var p in _patches) Lamps(p, lamps);
-        }
-
-        private static int Order(Vector3 a, Vector3 b)
-        {
-            int c = a.x.CompareTo(b.x);
-            if (c == 0) c = a.z.CompareTo(b.z);
-            return c != 0 ? c : a.y.CompareTo(b.y);
-        }
-
-        private static void Shuffle(List<Light> list, System.Random rng)
-        {
-            for (int i = list.Count - 1; i > 0; i--)
-            {
-                int j = rng.Next(i + 1);
-                (list[i], list[j]) = (list[j], list[i]);
-            }
-        }
-
-        private static readonly List<float> s_floor = new List<float>(16);
-
-        /// <summary>A patch here, if the floor is level enough and no other lies there already.</summary>
-        private bool Add(Vector3 at, float radius, bool steam, bool lamp, System.Random rng)
-        {
-            foreach (var p in _patches)
-                if (Mathf.Abs(p.place.y - at.y) < 2f && new Vector2(p.place.x - at.x, p.place.z - at.z).magnitude < (p.radius + radius) * 0.72f) return false;
-            s_floor.Clear();
-            s_floor.Add(at.y);
-            int asked = 0;
-            for (int ring = 0; ring < 2; ring++)
-                for (int k = 0; k < 8; k++)
-                {
-                    float ang = (k + ring * 0.5f) * Mathf.PI / 4f, r = radius * (ring == 0 ? 0.4f : 0.75f);
-                    Vector3 from = at + new Vector3(Mathf.Cos(ang) * r, 0.7f, Mathf.Sin(ang) * r);
-                    asked++;
-                    if (Physics.Raycast(from, Vector3.down, out var hit, 1.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) s_floor.Add(hit.point.y);
-                }
-            s_floor.Sort();
-            float floor = s_floor[s_floor.Count / 2];
-            int level = 0;
-            foreach (float y in s_floor) if (Mathf.Abs(y - floor) < 0.18f) level++;
-            if (level < (asked + 1) * 0.6f) return false;
-
-            var patch = new Patch
-            {
-                place = new Vector3(at.x, floor, at.z), radius = radius, steam = steam, lamp = lamp,
-                height = (steam ? 0.95f : 0.62f) + 0.2f * (float)rng.NextDouble(),
-                density = (steam ? 1.0f : 0.70f) * (0.8f + 0.5f * (float)rng.NextDouble()),
-            };
-            patch.sun = patch.sunNow = Sun(patch);
-            var go = new GameObject("Haze " + _patches.Count);
-            go.transform.SetParent(transform, false);
-            go.transform.position = patch.place + Vector3.up * (patch.height * 0.75f - 0.03f);
-            go.transform.localScale = new Vector3(radius * 2f, patch.height * 1.5f + 0.06f, radius * 2f);
-            go.AddComponent<MeshFilter>().sharedMesh = _box;
-            var r2 = go.AddComponent<MeshRenderer>();
-            r2.sharedMaterial = _mat;
-            r2.shadowCastingMode = ShadowCastingMode.Off;
-            r2.receiveShadows = false;
-            r2.lightProbeUsage = LightProbeUsage.Off;
-            r2.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            r2.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-            r2.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
-            r2.enabled = false;
-            patch.view = r2;
-            _patches.Add(patch);
-            return true;
-        }
-
-        /// <summary>The share of a patch the sun reaches (five lines toward it; under a roof none).</summary>
-        private static float Sun(Patch p)
-        {
-            var weather = WeatherSystem.Instance;
-            var sun = weather != null && weather.SunLight != null ? weather.SunLight : RenderSettings.sun;
-            if (sun == null) return LR2Audio.IsIndoors(p.place + Vector3.up) ? 0f : 1f;
-            Vector3 to = -sun.transform.forward;
-            if (to.y <= 0.02f) return 0f;
-            int free = 0;
-            for (int k = 0; k < 5; k++)
-            {
-                float ang = k * Mathf.PI / 2f, r = k == 4 ? 0f : p.radius * 0.5f;
-                Vector3 from = p.place + new Vector3(Mathf.Cos(ang) * r, 0.35f, Mathf.Sin(ang) * r);
-                if (!Physics.Raycast(from, to, 120f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) free++;
-            }
-            return free / 5f;
-        }
-
-        private static void Lamps(Patch p, List<Light> lamps)
-        {
-            Vector3 mid = p.place + Vector3.up * 0.4f;
-            var near = new List<(float power, Light light)>();
-            foreach (var l in lamps)
-            {
-                Vector3 to = l.transform.position - mid;
-                float d = to.magnitude;
-                if (d > l.range + p.radius * 0.6f || d < 0.05f) continue;
-                if (Physics.Raycast(mid, to / d, d - 0.45f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
-                near.Add((l.intensity / Mathf.Max(1f, d * d), l));
-            }
-            near.Sort((a, b) => b.power.CompareTo(a.power));
-            for (int i = 0; i < near.Count && i < MaxLamps; i++) p.lights.Add(near[i].light);
+            DropSurvey();
         }
 
         // ------------------------------------------------------------------------------------------------ what stirs it
 
-        private void Stir(Vector3 a, Vector3 b, float radius, float along, float outward, float share, float away, float up)
+        /// <summary>
+        /// Something pushes the air on the way from a to b. along / side = speed it gives the air (m/s), share = how much of the air it takes
+        /// along; outward = a blast, speed at <paramref name="radius"/>; torn = share of the fog it tears away, piled = what it heaps up
+        /// beside itself, whirl = how whirled up the fog is then (higher, looser).
+        /// </summary>
+        private void Stir(Vector3 a, Vector3 b, float radius, float along, float side, float outward, float share, float torn, float piled, float whirl)
         {
             if (_lines >= MaxLines) return;
             _line[_lines] = new Vector4(a.x, a.z, b.x, b.z);
-            _push[_lines] = new Vector4(radius, along, outward, share);
-            _give[_lines++] = new Vector4(away, up, 0f, 0f);
+            _push[_lines] = new Vector4(Mathf.Max(radius, _cell * 1.1f), along, side, outward);
+            _give[_lines++] = new Vector4(share, Mathf.Clamp01(torn), piled, Mathf.Clamp01(whirl));
         }
 
-        /// <summary>The nearest patch whose layer this point is in or just above.</summary>
-        private bool InHaze(Vector3 at, float above, float beside = 0f)
+        private void Puff(Vector3 at, float radius, float amount, Color linear)
         {
-            foreach (var p in _patches)
-            {
-                float y = at.y - p.place.y;
-                if (y < -0.6f || y > above) continue;
-                float dx = at.x - p.place.x, dz = at.z - p.place.z, r = p.radius + beside;
-                if (dx * dx + dz * dz < r * r) return true;
-            }
-            return false;
+            if (_smokes >= MaxSmokes || amount <= 0f) return;
+            _smokeAt[_smokes] = new Vector4(at.x, at.z, Mathf.Max(radius, _cell * 1.1f), amount);
+            _smokeColor[_smokes++] = new Vector4(linear.r, linear.g, linear.b, 0f);
+            _smokeUntil = Time.time + 20f;
         }
+
+        // rain binds the dust; what lies there then is vapour
+        private static readonly Color s_dust = new Color(0.66f, 0.58f, 0.47f), s_vapour = new Color(0.80f, 0.82f, 0.84f);
 
         private void OnShot(ShotEvent e)
         {
-            if (!_ready) return;
-            Vector3 from = e.origin, dir = (e.roundDirection.sqrMagnitude > 0.5f ? e.roundDirection : e.direction).normalized;
-            if (InHaze(from, 2.2f, 2f) && !e.suppressed) { _muzzle = from + dir * 0.6f; _muzzleAt = Time.time; }
+            Vector3 dir = (e.roundDirection.sqrMagnitude > 0.5f ? e.roundDirection : e.direction).normalized;
+            Fired(e.origin, dir, e.hasEndPoint ? Vector3.Distance(e.origin, e.endPoint) : 60f, e.suppressed);
+        }
+
+        /// <summary>A shot of a recorded match (side by side view, replays): there the guns raise no events.</summary>
+        internal static void ReplayShot(Vector3 from, Vector3 end, bool suppressed)
+        {
+            if (Instance != null) Instance.Fired(from, (end - from).normalized, Vector3.Distance(from, end), suppressed);
+        }
+
+        private void Fired(Vector3 from, Vector3 dir, float length, bool suppressed)
+        {
+            if (!_ready || Hidden) return;
+            if (!suppressed && Near(from, 2.2f)) { _flashes[_nextFlash] = new Flash { at = from + dir * 0.6f, born = Time.time }; _nextFlash = (_nextFlash + 1) % _flashes.Length; }
             // the blast of the muzzle, when the gun is near the ground
-            if (InHaze(from, 1.25f)) Stir(from + dir * 0.4f, from + dir * 2.4f, 0.55f, 3.2f, 0.6f, 0.7f, 0.55f, 0.05f);
-            // a round that passes low draws a furrow
-            Vector3 end = e.hasEndPoint ? e.endPoint : from + dir * 60f;
-            float len = Vector3.Distance(from, end);
-            foreach (var p in _patches)
+            if (InHaze(from, 1.25f))
             {
-                Vector3 flat = p.place - from; flat.y = 0f;
-                Vector2 d2 = new Vector2(dir.x, dir.z);
-                float h = d2.magnitude;
-                if (h < 0.05f) continue;
-                float mid = Mathf.Clamp((flat.x * dir.x + flat.z * dir.z) / (h * h), 0f, len);
-                Vector3 close = from + dir * mid;
-                float ox = close.x - p.place.x, oz = close.z - p.place.z, off2 = ox * ox + oz * oz;
-                if (off2 > p.radius * p.radius) continue;
-                float half = Mathf.Sqrt(p.radius * p.radius - off2) / h;
-                float t0 = Mathf.Max(0.5f, mid - half), t1 = Mathf.Min(len, mid + half);
-                if (t1 <= t0) continue;
-                // only where the round is no higher than the layer
-                float y0 = from.y + dir.y * t0 - p.place.y, y1 = from.y + dir.y * t1 - p.place.y, top = p.height + 0.25f;
-                if (y0 > top && y1 > top) continue;
-                if (y0 > top) t0 = Mathf.Lerp(t0, t1, (y0 - top) / (y0 - y1));
-                else if (y1 > top) t1 = Mathf.Lerp(t0, t1, (top - y0) / (y1 - y0));
-                Stir(from + dir * t0, from + dir * t1, 0.28f, 2.2f, 0.5f, 0.6f, 0.6f, 0f);
+                float low = Mathf.InverseLerp(1.25f, 0.3f, from.y - Floor(from));
+                Stir(from + dir * 0.3f, from + dir * 1.8f, 0.42f, 6.5f * (0.4f + 0.6f * low), 0f, 1.6f * low, 0.8f, 0.35f + 0.45f * low, 0f, 0.7f);
+                Puff(from + dir * 0.7f, 0.55f, 0.05f * low * low * (1f - 0.8f * _wetness), Color.Lerp(s_dust, s_vapour, _wetness));
+            }
+            // a round that passes low: the part of its way that lies in the fog
+            Tunnel(from, dir, Mathf.Min(length, 90f));
+        }
+
+        private void Tunnel(Vector3 from, Vector3 dir, float length)
+        {
+            const float Look = 0.6f;
+            float t0 = -1f, t1 = 0f;
+            int left = 2;
+            for (float t = 0.5f; ; t += Look)
+            {
+                bool last = t >= length;
+                bool inside = !last && InHaze(from + dir * t, 0.9f);
+                if (inside) { if (t0 < 0f) t0 = t; t1 = Mathf.Min(length, t + Look); }
+                else if (t0 >= 0f)
+                {
+                    Vector3 a = from + dir * t0, b = from + dir * t1;
+                    float low = Mathf.InverseLerp(0.95f, 0.25f, Mathf.Min(a.y - Floor(a), b.y - Floor(b)));
+                    // the air behind a round follows it and rolls to one side
+                    Stir(a, b, 0.24f, 4.5f, (_nextRound & 1) == 0 ? 1.5f : -1.5f, 0f, 0.65f, 0.35f + 0.45f * low, 0.45f * low, 0.45f);
+                    _rounds[_nextRound] = new Round { a = a, b = b, born = Time.time };
+                    _nextRound = (_nextRound + 1) % MaxRounds;
+                    t0 = -1f;
+                    if (--left == 0) return;
+                }
+                if (last) return;
             }
         }
 
         private void OnNoise(NoiseEvent e)
         {
-            if (!_ready) return;
+            if (!_ready || Hidden) return;
             if (e.type == NoiseType.Explosion) Blast(e.position, 5.5f, 1f);
-            else if (e.type == NoiseType.Impact && InHaze(e.position, 0.8f)) Stir(e.position, e.position, 0.5f, 0f, 1.6f, 0.5f, 0.2f, 0.22f);
+            else if (e.type == NoiseType.Impact && InHaze(e.position, 0.8f))
+            {
+                Stir(e.position, e.position, 0.3f, 0f, 0f, 1.4f, 0f, 0.3f, 0f, 0.6f);
+                Puff(e.position, 0.35f, 0.10f, Color.Lerp(s_dust, s_vapour, _wetness));
+            }
         }
 
-        /// <summary>A blast, or tons of brick that land: the haze is driven out and dust goes up in a ring round it.</summary>
+        /// <summary>A blast, or tons of brick that land: the fog is driven out in a ring and dust goes up in it.</summary>
         public static void Blast(Vector3 at, float reach, float power)
         {
             var h = Instance;
-            if (h == null || !h._ready || !h.InHaze(at, 3f, reach)) return;
-            h.Stir(at, at, reach, 0f, 9f * power, 0.95f, 0.9f * power, 0f);
-            for (int k = 0; k < 4; k++)
+            if (h == null || !h._ready || Hidden) return;
+            h.LookAgain(at, reach);
+            float y = at.y - h.Floor(at);
+            if (y < -1f || y > 3f || !h.Inside(at)) return;
+            float near = Mathf.InverseLerp(3f, 1f, y);
+            h.Stir(at, at, reach * 0.35f, 0f, 0f, 9f * power * near, 0f, 0.6f * power * near, 0f, 0.9f * near);
+            Color dust = Color.Lerp(s_dust, s_vapour, h._wetness * 0.7f);
+            for (int k = 0; k < 5; k++)
+                h.Puff(at + Quaternion.Euler(0f, 31f + k * 72f, 0f) * Vector3.forward * (reach * (k % 2 == 0 ? 0.16f : 0.30f)), reach * 0.2f, 0.34f * power * near, dust);
+        }
+
+        /// <summary>
+        /// Smoke or dust that comes out of a place and is carried by the air of the map: round walls, through doors, torn by whoever runs
+        /// through. For destruction (walls, drums, wrecks).
+        /// </summary>
+        /// <param name="at">Where it comes out, no more than about 3.5 m over the ground floor (the upper storeys have no air map: nothing happens there).</param>
+        /// <param name="radius">Of the place it comes out of (m).</param>
+        /// <param name="amount">How much in all: 0.2 a thin veil, 1 a thick cloud about 2 m high. It spreads, and thins out by a third in some 1.5 s.</param>
+        /// <param name="colour">As seen in white light (an ordinary colour; the light is added here).</param>
+        /// <param name="seconds">How long it keeps coming, most of it at the start; 0 = at once.</param>
+        public static void AddSmoke(Vector3 at, float radius, float amount, Color colour, float seconds)
+        {
+            var h = Instance;
+            if (h == null || !h._ready || Hidden || amount <= 0f || !h.Inside(at)) return;
+            float y = at.y - h.Floor(at);
+            if (y < -1f || y > 3.5f) return;
+            if (h._sources.Count >= 16) h._sources.RemoveAt(0);
+            h._sources.Add(new Source { at = at, radius = Mathf.Clamp(radius, 0.2f, 6f), amount = Mathf.Min(amount, 3f), color = colour.linear, born = Time.time, seconds = Mathf.Max(0.05f, seconds) });
+        }
+
+        private void Smoulder(float dt)
+        {
+            for (int i = _sources.Count - 1; i >= 0; i--)
             {
-                Vector3 p = at + Quaternion.Euler(0f, 45f + k * 90f, 0f) * Vector3.forward * (reach * 0.45f);
-                h.Stir(p, p, reach * 0.4f, 0f, 0f, 0f, 0f, 0.7f * power);
+                var s = _sources[i];
+                float age = Time.time - s.born, x0 = Mathf.Clamp01((age - dt) / s.seconds), x1 = Mathf.Clamp01(age / s.seconds);
+                // falls off evenly to nothing: the share that came until x is x (2 - x)
+                float share = x1 * (2f - x1) - x0 * (2f - x0);
+                Puff(s.at, s.radius, s.amount * share, s.color);
+                float push = Mathf.Min(1f, s.amount) * (1f - x1);
+                if (push > 0.03f) Stir(s.at, s.at, s.radius, 0f, 0f, 1.4f * push * Mathf.Min(1f, dt * 8f), 0f, 0f, 0f, 0.5f * push);
+                if (age > s.seconds) _sources.RemoveAt(i);
             }
+            // the leaking pipes feed their banks
+            foreach (var at in _leaks) Puff(at, 0.7f, 0.11f * dt, s_vapour);
         }
 
         /// <summary>For the picture runs: somebody runs from a to b.</summary>
         internal static void TestRun(Vector3 a, Vector3 b, float dt)
         {
-            if (Instance != null && Instance._ready) Instance.Stir(a, b, 0.75f, 4.4f, 1.8f, 0.6f, 0.85f, 3.2f * dt);
+            if (Instance == null || !Instance._ready) return;
+            float walked = Instance._testWalked += Vector3.Distance(a, b);
+            Instance.Runner(a, b, Vector3.Distance(a, b) / Mathf.Max(1e-4f, dt), walked, dt);
+        }
+        private float _testWalked;
+
+        /// <summary>For the picture runs: a round from a to b.</summary>
+        internal static void TestRound(Vector3 a, Vector3 b)
+        {
+            if (Instance != null && Instance._ready) Instance.Tunnel(a, (b - a).normalized, Vector3.Distance(a, b));
         }
 
-        private void Soldiers()
+        private void Runner(Vector3 a, Vector3 b, float speed, float walked, float dt)
+        {
+            float k = Mathf.Clamp01(speed / 5.5f);
+            // the body takes the air along and the legs throw it left and right in turn: the edges of the lane roll up behind
+            float swing = Mathf.Sin(walked * (Mathf.PI * 2f / 2.6f));
+            Vector3 step = b - a, across = Vector3.Cross(Vector3.up, step).normalized * (0.10f * swing);
+            Stir(a - step + across, b + across, 0.32f + 0.10f * k, speed * 0.85f, swing * (0.5f + 1.6f * k), 0f, 0.6f, 0.35f + 0.55f * k, 0.38f * k, 0.25f + 0.55f * k);
+            if (k > 0.5f) Puff(b, 0.4f, 0.5f * k * k * dt * (1f - 0.8f * _wetness), Color.Lerp(s_dust, s_vapour, _wetness));
+        }
+
+        private void Soldiers(float dt)
         {
             var all = Combatant.All;
-            float dt = Mathf.Max(1e-4f, Time.deltaTime);
             for (int i = 0; i < all.Count; i++)
             {
                 var c = all[i];
                 if (c == null) continue;
                 Vector3 p = c.transform.position;
-                if (!_was.TryGetValue(c, out var old)) { _was[c] = p; continue; }
-                _was[c] = p;
-                Vector3 step = p - old;
-                float speed = new Vector2(step.x, step.z).magnitude / dt;
+                if (!_was.TryGetValue(c, out var old)) { _was[c] = new Step { at = p }; continue; }
+                Vector3 step = p - old.at;
+                float way = new Vector2(step.x, step.z).magnitude, speed = way / dt;
+                _was[c] = new Step { at = p, walked = Mathf.Repeat(old.walked + Mathf.Min(way, 1f), 260f) };
                 if (speed < 0.4f || speed > 14f || !c.IsAlive || !InHaze(p, 1f)) continue;
-                float k = Mathf.Clamp01(speed / 5.5f);
-                // the legs push the haze ahead and aside; running opens a lane and kicks up a little dust
-                Stir(old - step * 2f, p, 0.50f + 0.25f * k, speed * 0.8f, 0.6f + 1.2f * k, 0.6f, 0.30f + 0.55f * k, 3.2f * k * k * dt);
+                Runner(old.at, p, speed, old.walked, dt);
             }
             if (_was.Count > 96) _was.Clear();
         }
@@ -390,58 +361,86 @@ namespace LR2.World
 
         private void LateUpdate()
         {
-            if (!_ready || _patches.Count == 0) return;
+            if (!_ready) return;
+            if (_volume.enabled == Hidden) _volume.enabled = !Hidden;
+            if (Hidden) { _lines = _smokes = 0; return; }
             float dt = Time.deltaTime;
             Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewPosition : Vector3.zero;
             var weather = WeatherSystem.Instance;
             _wetness = weather != null ? weather.Wetness : 0f;
+            CheckAgain();
             if (dt > 0f)
             {
-                Soldiers();
-                // one stir map cannot cover both panes of a side-by-side trial: neither is stirred, so they look alike
-                if (LR2.Game.SideBySideView.Instance != null) _lines = 0;
-                MoveAir(eye, Mathf.Min(dt, 0.05f));
-                float wind = 0.05f + Mathf.Abs(WeatherSystem.Wind) * 0.10f;
-                _wind += new Vector4(wind * 0.090f, 0.012f * 0.090f, wind * 0.31f * 0.6f, -0.05f * 0.31f) * dt;
-                _wind = new Vector4(Mathf.Repeat(_wind.x, 1f), Mathf.Repeat(_wind.y, 1f), Mathf.Repeat(_wind.z, 1f), Mathf.Repeat(_wind.w, 1f));
-                _mat.SetVector(IdWind, _wind);
-            }
-            float flash = 1f - (Time.time - _muzzleAt) / 0.07f;
-            _mat.SetVector(IdMuzzlePos, new Vector4(_muzzle.x, _muzzle.y, _muzzle.z, flash > 0f ? 5f : 0f));
-            if (flash > 0f)
-            {
-                // against the light that is there already: seen at night and indoors, faint in the sun
-                float cd = Mathf.Clamp(LR2ParticleLightSync.SceneLux * 0.5f, 60f, 2500f) * flash;
-                _mat.SetVector(IdMuzzleColor, new Vector4(cd, cd * 0.55f, cd * 0.22f, 0f));
+                Soldiers(dt);
+                Smoulder(dt);
+                Lamps(eye);
+                MoveAir(Mathf.Min(dt, 0.05f));
             }
 
-            // one patch a frame asks for the sun again
-            _turn = (_turn + 1) % _patches.Count;
-            _patches[_turn].sun = Sun(_patches[_turn]);
-            foreach (var p in _patches) Show(p, eye, dt);
+            Color c = Color.Lerp(s_dust, s_vapour, _wetness);
+            bool smoke = Time.time < _smokeUntil;
+            _mat.SetVector(IdColor, new Vector4(c.r, c.g, c.b, smoke ? 1f : 0f));
+            _mat.SetVector(IdSlab, new Vector4(_low, _high, Height, smoke ? SmokeHeight : Height * 1.25f * 1.55f * 1.15f));
+            _mat.SetVector(IdLook, new Vector4(0.52f * _gain, Mathf.Min(0.30f * Mathf.Max(1f, _gain), 0.6f), 0.08f, _steps));
+            _mat.SetVector(IdFade, new Vector4(FadeTo, 1f / (FadeTo - FadeFrom), 0f, 0f));
+            Rounds();
+
+            // the camera of a scope runs no custom passes: it gets the fog as a thing in the scene (where the scope view is off, in scripted
+            // runs, it runs them as every camera does). Side by side both halves may look through one.
+            if (!LR2.Weapons.LR2ScopeView.Enabled || !_cleared) return;
+            var scopes = LR2.Weapons.LR2ScopeView.Live;
+            for (int i = scopes.Count - 1; i >= 0; i--)
+            {
+                var scope = scopes[i];
+                if (scope == null) { scopes.RemoveAt(i); continue; }
+                if (!scope.isActiveAndEnabled) continue;
+                var rp = new RenderParams(_mat)
+                {
+                    camera = scope, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, lightProbeUsage = LightProbeUsage.Off, motionVectorMode = MotionVectorGenerationMode.Camera,
+                    worldBounds = new Bounds(new Vector3(_corner.x + _side * 0.5f, (_low + _high) * 0.5f, _corner.y + _side * 0.5f), new Vector3(_side, _high - _low + SmokeHeight * 2f, _side)),
+                };
+                Graphics.RenderMesh(rp, _box, 0, Matrix4x4.identity);
+            }
         }
 
-        private void Show(Patch p, Vector3 eye, float dt)
+        /// <summary>The tunnels of the last rounds: open at once, shut after a good second.</summary>
+        private void Rounds()
         {
-            float dx = eye.x - p.place.x, dz = eye.z - p.place.z, near2 = dx * dx + dz * dz;
-            if (LR2.Game.SideBySideView.TryRightEye(out var other))
-            {
-                float ox = other.x - p.place.x, oz = other.z - p.place.z;
-                near2 = Mathf.Min(near2, ox * ox + oz * oz);
-            }
-            float far = Mathf.Max(0f, Mathf.Sqrt(near2) - p.radius);
-            float fade = Mathf.Clamp01((FadeTo - far) / (FadeTo - FadeFrom)) * _gain;
-            bool on = fade > 0.01f && !Hidden;
-            if (p.view.enabled != on) p.view.enabled = on;
-            if (!on) return;
-            p.sunNow = Mathf.MoveTowards(p.sunNow, p.sun, dt * 0.5f);
-            Color dust = new Color(0.66f, 0.58f, 0.47f), steam = new Color(0.80f, 0.82f, 0.84f);
-            // rain binds the dust; what lies there then is vapour
-            Color c = p.steam ? steam : Color.Lerp(dust, steam, _wetness);
             int n = 0;
-            for (int i = 0; i < p.lights.Count; i++)
+            for (int i = 0; i < MaxRounds; i++)
             {
-                var l = p.lights[i];
+                var r = _rounds[i];
+                float age = Time.time - r.born;
+                if (r.born <= 0f || age > 1.3f || age < 0f) continue;
+                float x = age / 1.3f;
+                _roundA[n] = new Vector4(r.a.x, r.a.y, r.a.z, 0.15f + 0.12f * Mathf.SmoothStep(0f, 1f, x * 3f) - 0.09f * x);
+                _roundB[n++] = new Vector4(r.b.x, r.b.y, r.b.z, (1f - x) * (1f - x) * 0.95f);
+            }
+            _mat.SetInt(IdRounds, n);
+            if (n == 0) return;
+            _mat.SetVectorArray(IdRoundA, _roundA);
+            _mat.SetVectorArray(IdRoundB, _roundB);
+        }
+
+        /// <summary>Lamps light the fog this much more than they would: it has to show most where light falls through it.</summary>
+        private const float LampGain = 4.2f;
+        private float _nextRank;
+        private Vector3 _rankEye;
+        private int _lampCount;
+
+        private void Lamps(Vector3 eye)
+        {
+            // the lamps nearest to the viewer (and to the other half of a side by side view)
+            if (_lamps.Count > MaxLamps - 4 && Time.time >= _nextRank)
+            {
+                _nextRank = Time.time + 0.7f;
+                _rankEye = eye;
+                _lamps.Sort(_byDistance ??= (a, b) => Away(a).CompareTo(Away(b)));
+            }
+            int n = 0;
+            for (int i = 0; i < _lamps.Count && n < MaxLamps - 4; i++)
+            {
+                var l = _lamps[i];
                 if (l == null || !l.isActiveAndEnabled || l.intensity <= 0f) continue;
                 Color k = l.color.linear;
                 if (l.useColorTemperature) k *= Mathf.CorrelatedColorTemperatureToRGB(l.colorTemperature);
@@ -451,123 +450,152 @@ namespace LR2.World
                 float outer = spot ? Mathf.Cos(l.spotAngle * 0.5f * Mathf.Deg2Rad) : -2f, inner = spot ? Mathf.Cos(Mathf.Min(l.innerSpotAngle, l.spotAngle * 0.9f) * 0.5f * Mathf.Deg2Rad) : 0f;
                 _lampPos[n] = new Vector4(at.x, at.y, at.z, l.range);
                 _lampColor[n] = new Vector4(k.r * power, k.g * power, k.b * power, outer);
-                _lampDir[n] = new Vector4(dir.x, dir.y, dir.z, spot ? 1f / Mathf.Max(0.01f, inner - outer) : 0f);
-                n++;
+                _lampDir[n++] = new Vector4(dir.x, dir.y, dir.z, spot ? 1f / Mathf.Max(0.01f, inner - outer) : 0f);
             }
-            _block.Clear();
-            _block.SetVector(IdPlace, new Vector4(p.place.x, p.place.y, p.place.z, p.radius));
-            _block.SetVector(IdLook, new Vector4(p.height, p.density * fade, p.sunNow, p.steam ? 0.34f : 0.26f));
-            _block.SetVector(IdColor, new Vector4(c.r, c.g, c.b, n));
-            _block.SetVectorArray(IdLampPos, _lampPos);
-            _block.SetVectorArray(IdLampColor, _lampColor);
-            _block.SetVectorArray(IdLampDir, _lampDir);
-            p.view.SetPropertyBlock(_block);
+            // muzzle flashes: against the light that is there already, so seen at night and indoors, faint in the sun
+            float cd = Mathf.Clamp(LR2ParticleLightSync.SceneLux * 0.5f, 60f, 2500f);
+            foreach (var f in _flashes)
+            {
+                float lit = 1f - (Time.time - f.born) / 0.07f;
+                if (f.born <= 0f || lit <= 0f || lit > 1f) continue;
+                _lampPos[n] = new Vector4(f.at.x, f.at.y, f.at.z, 5f);
+                _lampColor[n] = new Vector4(cd * lit, cd * lit * 0.55f, cd * lit * 0.22f, -2f);
+                _lampDir[n++] = Vector4.zero;
+            }
+            // the brightest explosion (ExplosionFlash)
+            Vector4 boom = Shader.GetGlobalVector(IdFlashPos);
+            if (boom.w > 0f && n < MaxLamps)
+            {
+                Vector4 k = Shader.GetGlobalVector(IdFlashColor);
+                _lampPos[n] = boom;
+                _lampColor[n] = new Vector4(k.x, k.y, k.z, -2f);
+                _lampDir[n++] = Vector4.zero;
+            }
+            _lampCount = n;
         }
 
-        /// <summary>Lamps light the haze this much more than they would: it has to show most where light falls through it.</summary>
-        private const float LampGain = 3f;
-
-        private void MoveAir(Vector3 eye, float dt)
+        private System.Comparison<Light> _byDistance;
+        private float Away(Light l)
         {
-            float cell = MapSize / Cells;
-            var corner = new Vector2(Mathf.Floor((eye.x - MapSize * 0.5f) / cell) * cell, Mathf.Floor((eye.z - MapSize * 0.5f) / cell) * cell);
-            Vector2 moved = (corner - _corner) / MapSize;
-            _corner = corner;
-            _mat.SetTexture(IdOld, _now);
-            _mat.SetVector(IdStep, new Vector4(moved.x, moved.y, dt, MapSize));
-            _mat.SetVector(IdCorner, new Vector4(corner.x, corner.y, 0f, 0f));
-            _mat.SetInt(IdCount, _lines);
+            if (l == null) return float.MaxValue;
+            Vector3 p = l.transform.position;
+            float d = (p - _rankEye).sqrMagnitude;
+            return LR2.Game.SideBySideView.TryRightEye(out Vector3 other) ? Mathf.Min(d, (p - other).sqrMagnitude) : d;
+        }
+
+        private void MoveAir(float dt)
+        {
+            float speed = 0.05f + Mathf.Abs(WeatherSystem.Wind) * 0.10f;
+            Vector2 wind = new Vector2(0.99f, 0.13f) * speed;
+            _drift += wind * dt;
+            _change += dt * (0.55f + Mathf.Abs(WeatherSystem.Wind) * 0.6f);
+            // the wisps are carried twice, each for some seconds: one starts anew while only the other is seen
+            float before = _phase;
+            _phase = Mathf.Repeat(_phase + dt / ShiftTime, 1f);
+            float keepA = _phase < before ? 0f : 1f, keepB = before < 0.5f && _phase >= 0.5f ? 0f : 1f;
+            float first = 1f - Mathf.Abs(2f * _phase - 1f);
+            _mat.SetVector(IdDrift, new Vector4(_drift.x, _drift.y, _change, 1f - first));
+            _mat.SetVector(IdStep, new Vector4(dt, keepA, keepB, _lines));
+            _mat.SetVector(IdWind, new Vector4(wind.x, wind.y, 0f, 0f));
             _mat.SetVectorArray(IdLine, _line);
             _mat.SetVectorArray(IdPush, _push);
             _mat.SetVectorArray(IdGive, _give);
+
             _cmd.Clear();
-            _cmd.SetRenderTarget(_next);
-            _cmd.DrawProcedural(Matrix4x4.identity, _mat, 1, MeshTopology.Triangles, 3);
-            Graphics.ExecuteCommandBuffer(_cmd);
-            (_now, _next) = (_next, _now);
-            _mat.SetTexture(IdStir, _now);
-            _mat.SetVector(IdStirAt, new Vector4(corner.x, corner.y, 1f / MapSize, 1f));
-            _lines = 0;
-        }
-
-        // ------------------------------------------------------------------------------------------------ made once
-
-        private static RenderTexture Map(string name)
-        {
-            var t = new RenderTexture(Cells, Cells, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
-            { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, useMipMap = false, hideFlags = HideFlags.DontSave };
-            t.Create();
-            var old = RenderTexture.active;
-            RenderTexture.active = t;
-            GL.Clear(false, true, Color.clear);
-            RenderTexture.active = old;
-            return t;
-        }
-
-        private static Mesh Box()
-        {
-            var m = new Mesh { name = "LR2 haze box", hideFlags = HideFlags.DontSave };
-            const float h = 0.5f;
-            m.vertices = new[]
+            if (!_cleared)
             {
-                new Vector3(-h, -h, -h), new Vector3(h, -h, -h), new Vector3(h, h, -h), new Vector3(-h, h, -h),
-                new Vector3(-h, -h, h), new Vector3(h, -h, h), new Vector3(h, h, h), new Vector3(-h, h, h),
-            };
-            m.triangles = new[] { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 0, 4, 7, 0, 7, 3 };
-            m.RecalculateBounds();
-            return m;
-        }
-
-        /// <summary>Two soft noises that repeat without a seam (red large, green finer), 128 x 128.</summary>
-        private static Texture2D Noise()
-        {
-            const int S = 128;
-            var px = new Color32[S * S];
-            var a = Layered(S, 4, 4, 11);
-            var b = Layered(S, 8, 4, 57);
-            for (int i = 0; i < px.Length; i++) px[i] = new Color32((byte)(a[i] * 255f), (byte)(b[i] * 255f), 0, 255);
-            var t = new Texture2D(S, S, TextureFormat.RGBA32, false, true) { name = "LR2 haze noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
-            t.SetPixels32(px);
-            t.Apply(false, true);
-            return t;
-        }
-
-        private static float[] Layered(int size, int period, int octaves, int seed)
-        {
-            var v = new float[size * size];
-            float lo = float.MaxValue, hi = float.MinValue;
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
+                // a map that lost its content (or is new) starts empty: always as much fog as always, no wind of its own
+                _cleared = true;
+                foreach (var t in new[] { _air, _airNext, _press, _pressNext, _source, _fill, _fillNext, _shift, _shiftNext, _smoke, _smokeNext, _light, _lightFrom })
                 {
-                    float sum = 0f, amp = 1f;
-                    int p = period;
-                    for (int o = 0; o < octaves; o++, p *= 2, amp *= 0.5f)
-                    {
-                        float fx = (float)x / size * p, fy = (float)y / size * p;
-                        int ix = (int)fx, iy = (int)fy;
-                        float tx = fx - ix, ty = fy - iy;
-                        tx = tx * tx * (3f - 2f * tx);
-                        ty = ty * ty * (3f - 2f * ty);
-                        float n = Mathf.Lerp(Mathf.Lerp(At(ix, iy, p, seed + o), At(ix + 1, iy, p, seed + o), tx),
-                            Mathf.Lerp(At(ix, iy + 1, p, seed + o), At(ix + 1, iy + 1, p, seed + o), tx), ty);
-                        sum += n * amp;
-                    }
-                    v[y * size + x] = sum;
-                    lo = Mathf.Min(lo, sum);
-                    hi = Mathf.Max(hi, sum);
+                    _cmd.SetRenderTarget(t);
+                    _cmd.ClearRenderTarget(false, true, Color.clear);
                 }
-            for (int i = 0; i < v.Length; i++) v[i] = (v[i] - lo) / (hi - lo);
-            return v;
+            }
+            Draw(PassAir, IdAirOld, _air, _airNext);
+            (_air, _airNext) = (_airNext, _air);
+            Draw(PassSource, IdAirOld, _air, _source);
+            _cmd.SetGlobalTexture(IdSource, _source);
+            for (int i = 0; i < PressSteps; i++)
+            {
+                Draw(PassPress, IdPressOld, _press, _pressNext);
+                (_press, _pressNext) = (_pressNext, _press);
+            }
+            _cmd.SetGlobalTexture(IdPressOld, _press);
+            Draw(PassFree, IdAirOld, _air, _airNext);
+            (_air, _airNext) = (_airNext, _air);
+            _cmd.SetGlobalTexture(IdAirOld, _air);
+            Draw(PassCarry, IdFillOld, _fill, _fillNext);
+            (_fill, _fillNext) = (_fillNext, _fill);
+            Draw(PassShift, IdShiftOld, _shift, _shiftNext);
+            (_shift, _shiftNext) = (_shiftNext, _shift);
+            if (Time.time < _smokeUntil + 0.5f)
+            {
+                _mat.SetInt(IdSmokes, _smokes);
+                _mat.SetVectorArray(IdSmokeAt, _smokeAt);
+                _mat.SetVectorArray(IdSmokeColor, _smokeColor);
+                Draw(PassSmoke, IdSmokeOld, _smoke, _smokeNext);
+                (_smoke, _smokeNext) = (_smokeNext, _smoke);
+            }
+            _mat.SetVector(IdLampGrid, new Vector4(LightCells, _lampCount, 0f, 0f));
+            _mat.SetVectorArray(IdLampPos, _lampPos);
+            _mat.SetVectorArray(IdLampColor, _lampColor);
+            _mat.SetVectorArray(IdLampDir, _lampDir);
+            _cmd.SetGlobalFloat(IdLampPart, 0f);
+            _cmd.SetRenderTarget(_light);
+            _cmd.DrawProcedural(Matrix4x4.identity, _mat, PassLamps, MeshTopology.Triangles, 3);
+            _cmd.SetGlobalFloat(IdLampPart, 1f);
+            _cmd.SetRenderTarget(_lightFrom);
+            _cmd.DrawProcedural(Matrix4x4.identity, _mat, PassLamps, MeshTopology.Triangles, 3);
+            Graphics.ExecuteCommandBuffer(_cmd);
+
+            _mat.SetTexture(IdFill, _fill);
+            _mat.SetTexture(IdShift, _shift);
+            _mat.SetTexture(IdSmoke, _smoke);
+            _mat.SetTexture(IdLight, _light);
+            _mat.SetTexture(IdLightFrom, _lightFrom);
+            _lines = _smokes = 0;
         }
 
-        private static float At(int x, int y, int period, int seed)
+        private void Draw(int pass, int oldId, RenderTexture old, RenderTexture target)
         {
-            unchecked
-            {
-                uint h = (uint)((x % period) * 374761393 + (y % period) * 668265263 + seed * 1274126177);
-                h = (h ^ (h >> 13)) * 1274126177u;
-                return ((h ^ (h >> 16)) & 0xFFFF) / 65535f;
-            }
+            _cmd.SetGlobalTexture(oldId, old);
+            _cmd.SetRenderTarget(target);
+            _cmd.DrawProcedural(Matrix4x4.identity, _mat, pass, MeshTopology.Triangles, 3);
+        }
+
+        private sealed class Pass : CustomPass
+        {
+            protected override void Execute(CustomPassContext ctx) { if (Instance != null) Instance.Picture(ctx); }
+        }
+
+        private void Picture(CustomPassContext ctx)
+        {
+            if (!_ready || Hidden || !_cleared || _mat == null) return;
+            var cam = ctx.hdCamera.camera;
+            if (cam == null || cam.cameraType != CameraType.Game) return;
+            if (KillcamDirector.IsPlaying && cam != Camera.main) return;
+            // the size the scene is drawn at now (one half of the screen side by side, less than the screen with DLSS): _ScreenSize in the shader
+            int w = Mathf.Max(4, (ctx.hdCamera.actualWidth + 1) / 2), h = Mathf.Max(4, (ctx.hdCamera.actualHeight + 1) / 2);
+            var cmd = ctx.cmd;
+            // made for the full size of the view and drawn into a corner: the adaptive resolution would ask for a new texture at every step
+            int fullW = Mathf.Max(w, (cam.pixelWidth + 1) / 2), fullH = Mathf.Max(h, (cam.pixelHeight + 1) / 2);
+            var part = new Rect(0f, 0f, w, h);
+            cmd.GetTemporaryRT(IdHalfDepth, fullW, fullH, 0, FilterMode.Point, UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat);
+            cmd.GetTemporaryRT(IdHalf, fullW, fullH, 0, FilterMode.Point, UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat);
+            cmd.SetGlobalVector(IdHalfSize, new Vector4(w, h, 1f / w, 1f / h));
+            cmd.SetRenderTarget(IdHalfDepth);
+            cmd.SetViewport(part);
+            cmd.DrawProcedural(Matrix4x4.identity, _mat, PassDepth, MeshTopology.Triangles, 3);
+            cmd.SetGlobalTexture(IdHalfDepth, IdHalfDepth);
+            cmd.SetRenderTarget(IdHalf);
+            cmd.SetViewport(part);
+            cmd.DrawProcedural(Matrix4x4.identity, _mat, PassMarch, MeshTopology.Triangles, 3);
+            cmd.SetGlobalTexture(IdHalf, IdHalf);
+            CoreUtils.SetRenderTarget(cmd, ctx.cameraColorBuffer, ClearFlag.None);
+            cmd.DrawProcedural(Matrix4x4.identity, _mat, PassCompose, MeshTopology.Triangles, 3);
+            cmd.ReleaseTemporaryRT(IdHalfDepth);
+            cmd.ReleaseTemporaryRT(IdHalf);
         }
     }
 }

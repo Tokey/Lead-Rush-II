@@ -58,7 +58,7 @@ namespace LR2.UI
             new Color(0.28f, 0.92f, 0.68f),
             new Color(1.00f, 0.76f, 0.28f)
         };
-        private static readonly string[] LlmDepthNames = { "OFF", "COMMANDER", "MICRO", "PILOT" };
+        private static readonly string[] LlmDepthNames = { "OFF", "COMMANDER", "MICRO", "PILOT", "PERSON" };
         private static readonly int[] HzChoices = { 0, 60, 30, 20 };
 
         public static ExperimentsTabView Create(Transform parent)
@@ -239,7 +239,7 @@ namespace LR2.UI
             var add4H = IconBtn(pr, "player", "+4 HUMAN", 14, () => AppendBatchMatches(BotArchetype.HumanFitted, LlmIntegrationMode.Off, 4), ButtonBg, ArchColors[0]);
             Anchor((RectTransform)add4H.transform, 0.31f, 0.02f, 0.56f, 0.098f);
 
-            var add4L = IconBtn(pr, "brain", "+4 LLM", 14, () => AppendBatchMatches(BotArchetype.LlmEnhanced, LlmIntegrationMode.Commander, 4), ButtonBg, ArchColors[2]);
+            var add4L = IconBtn(pr, "brain", "+4 LLM", 14, () => AppendBatchMatches(BotArchetype.LlmEnhanced, LlmIntegrationMode.Person, 4), ButtonBg, ArchColors[2]);
             Anchor((RectTransform)add4L.transform, 0.57f, 0.02f, 0.80f, 0.098f);
 
             var clr = IconBtn(pr, "trash", "", 15, () =>
@@ -358,11 +358,11 @@ namespace LR2.UI
             Cell(0.025f, 0.725f, 0.485f, 0.810f, "LLM INTEGRATION DEPTH", () =>
             {
                 var m = CurrentMatch(); if (m == null) return "OFF";
-                return LlmDepthNames[Mathf.Clamp((int)m.llmMode, 0, 3)];
+                return LlmDepthNames[Mathf.Clamp((int)m.llmMode, 0, LlmDepthNames.Length - 1)];
             }, d =>
             {
                 var m = CurrentMatch(); if (m == null) return;
-                m.llmMode = (LlmIntegrationMode)(((int)m.llmMode + d + 4) % 4);
+                m.llmMode = (LlmIntegrationMode)(((int)m.llmMode + d + LlmDepthNames.Length) % LlmDepthNames.Length);
                 SaveAndRebuild();
             }, () => "brain");
 
@@ -447,7 +447,7 @@ namespace LR2.UI
                 int next = (cur + d + ArchShort.Length) % ArchShort.Length;
                 foreach (var b in m.bots) b.SetTopType(next);
                 if (next == 2 && m.llmMode == LlmIntegrationMode.Off)
-                    m.llmMode = LlmIntegrationMode.Commander;
+                    m.llmMode = LlmIntegrationMode.Person;
                 SaveAndRebuild();
             }, Accent);
 
@@ -632,7 +632,7 @@ namespace LR2.UI
                         int next = (ai + d + ArchShort.Length) % ArchShort.Length;
                         bot.SetTopType(next);
                         if (next == 2 && m.llmMode == LlmIntegrationMode.Off)
-                            m.llmMode = LlmIntegrationMode.Commander;
+                            m.llmMode = LlmIntegrationMode.Person;
                         SaveAndRebuild();
                     }, ArchColors[ai]);
                     int st = Mathf.Clamp((int)bot.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
@@ -651,7 +651,7 @@ namespace LR2.UI
                         int next = (ai + d + ArchShort.Length) % ArchShort.Length;
                         bot.SetTopType(next);
                         if (next == 2 && m.llmMode == LlmIntegrationMode.Off)
-                            m.llmMode = LlmIntegrationMode.Commander;
+                            m.llmMode = LlmIntegrationMode.Person;
                         SaveAndRebuild();
                     }, ArchColors[ai]);
                 }

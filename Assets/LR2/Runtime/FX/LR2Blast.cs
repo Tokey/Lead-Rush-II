@@ -400,6 +400,7 @@ namespace LR2.FX
                 Send(s_soot, mid + d * R(0.3f, 2.1f), new Vector3(R(-0.3f, 0.3f), R(0.5f, 1.1f), R(-0.3f, 0.3f)), R(3.6f, 5.6f), R(1.1f, 1.6f) * Smoke, Grey(0.26f, 0.38f, 0.04f, R(0.4f, 0.55f)), R(0f, 6.28f));
             }
             Ground(pos, 2.0f, 40, 42, 54);
+            if (mark || !LR2.World.KillcamDirector.IsPlaying) LR2LingerSmoke.Crater(pos);      // the killcam shows a blast again: its crater smokes already
             if (mark) LR2BlastScorch.Mark(pos, 1.9f, false);   // B220: the burn it leaves on the floor and the walls (not again in the killcam)
             return true;
         }
@@ -433,6 +434,7 @@ namespace LR2.FX
             }
             Ground(pos, k, 18, 14, 22);
             LR2BlastScorch.Mark(pos, 1.5f * k, true);
+            LR2LingerSmoke.Burnt(pos, k);
             return true;
         }
     }

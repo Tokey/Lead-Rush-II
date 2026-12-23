@@ -414,6 +414,7 @@ namespace LR2.World
             t.Append("  \"weapons\": ").Append(TelemetryMeta.WeaponsJson(ActorList())).Append(",\n");
             t.Append("  \"settingsStart\": ").Append(TelemetryMeta.SettingsJson(_settingsStart)).Append(",\n");
             t.Append("  \"settingsChanged\": [").Append(string.Join(", ", _settingChanges)).Append("]");
+            if (MindMatch.AnyPeople) t.Append(",\n  \"llm\": ").Append(TelemetryMeta.LlmJson());
             if (j.net != null) t.Append(",\n  \"net\": ").Append(j.net.json);
             j.metaTail = t.Append("\n").ToString();
         }

@@ -449,6 +449,8 @@ namespace LR2.UI
                 }
             }
             FillScoreboard(endScoreboard);
+            string llm = LR2.AI.LLM.LLMCommander.EndLine();
+            if (llm.Length > 0 && endScoreboard != null) endScoreboard.text += "<color=#9AA0A6><size=64%>" + llm + "</size></color>";
 
             if (ExperimentSessionRunner.IsSessionActive) BuildOrUpdateExperimentEndBar();
             else

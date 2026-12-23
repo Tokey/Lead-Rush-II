@@ -984,7 +984,7 @@ namespace LR2.World
                 s.botGoal = (int)tr.bot.Intent.goal;
                 s.botOrder = (int)(tr.bot.Blackboard.hasDirective ? tr.bot.Blackboard.directive.order : BotOrder.None);
                 s.llmRtt = LastLlmRttFor(tr.bot);
-                s.botTier = tr.bot.IsAdaptiveMode ? tr.bot.ContinuousTier : tr.bot.TierIndex;
+                s.botTier = tr.bot.IsAdaptiveMode ? tr.bot.DifficultyTier : tr.bot.TierIndex;
                 var senses = alive ? tr.bot.Perception : null;   // of the dead it still holds what they saw last
                 if (!alive) s.botDetection = 0f;
                 if (senses != null)

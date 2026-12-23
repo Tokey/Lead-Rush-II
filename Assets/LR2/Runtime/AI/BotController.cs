@@ -14,7 +14,7 @@ namespace LR2.AI
     /// </summary>
     [RequireComponent(typeof(SoldierController))]
     [DisallowMultipleComponent]
-    public class BotController : MonoBehaviour, ISoldierInputSource
+    public partial class BotController : MonoBehaviour, ISoldierInputSource
     {
         private const int SkillTierCount = 5;
         private static readonly float[] DumbFixedReactionSecByTier = { 0.68f, 0.46f, 0.34f, 0.24f, 0.22f };
@@ -78,7 +78,7 @@ namespace LR2.AI
         public HumanBotSubtype HumanSubtype { get; set; } = HumanBotSubtype.TokeyFit;
         public int TierIndex { get; set; } = 1;
         public bool IsAdaptiveMode => _isAdaptiveMode;
-        public float ContinuousTier => _isAdaptiveMode ? AdaptiveDifficultyTracker.GetBotSpectrumTier(this) : Mathf.Clamp(TierIndex, 0, SkillTierCount - 1);
+        public float ContinuousTier => Archetype == BotArchetype.LlmEnhanced && PeopleOn ? 3f : DifficultyTier;   // BotController.Person.cs
         public HumanBehaviorProfile ActiveProfile => ActiveFitProfile(Archetype == BotArchetype.DumbRobotic);
         public bool IsFlickingNow => _flickActive;
         public float TimeSinceLastTargetAcquire => Time.time - _lastTargetAcquireAt;
@@ -762,6 +762,7 @@ namespace LR2.AI
             bool humanArchetype = Archetype == BotArchetype.HumanLike || Archetype == BotArchetype.HumanFitted || Archetype == BotArchetype.LlmEnhanced;
             if (dumb || !humanArchetype || !useHumanFitProfile) return null;
             if (useInspectorFitOverride && inspectorFitProfile != null) return inspectorFitProfile;
+            if (Archetype == BotArchetype.LlmEnhanced && PersonBody(Time.time) is HumanBehaviorProfile person) return person;   // one person of the population
             if (Archetype == BotArchetype.HumanLike) return HumanBehaviorProfileLoader.ResearchBaseline;
             if (HumanSubtype == HumanBotSubtype.ProAggressive) return HumanBehaviorProfileLoader.ProStyle;
             var current = HumanBehaviorProfileLoader.Current;
@@ -1049,7 +1050,8 @@ namespace LR2.AI
             Perception.Tick(dt);
             UpdateBlackboard(now);
             bool visNow = Blackboard.targetVisible && Blackboard.target != null;
-            if (visNow && (!_prevBbTargetVisible || Blackboard.target != _prevBbTarget))
+            bool decides = Mind != null && Mind.Step(now);   // an LLM bot with a mind thinks anew when he has decided something, not the moment somebody shows up
+            if (decides || (visNow && (!_prevBbTargetVisible || Blackboard.target != _prevBbTarget) && (Mind == null || Mind.core == null)))
                 _nextThink = 0f;
             _prevBbTargetVisible = visNow;
             _prevBbTarget = Blackboard.target;
@@ -1171,6 +1173,7 @@ namespace LR2.AI
                               || (_intent.goal == BotGoal.Hunt && highSprintProfile && Blackboard.targetDistance > 5.0f)
                               || (_intent.goal == BotGoal.Investigate && highSprintProfile && Agent != null && Agent.hasPath && Agent.remainingDistance > 4.5f && !Blackboard.targetVisible)
                               || (highSprintProfile && (_intent.goal == BotGoal.Patrol || _intent.goal == BotGoal.MoveTo) && Agent != null && Agent.hasPath && Agent.remainingDistance > 2.6f && !Blackboard.targetVisible);
+            if (Mind != null && Mind.core != null && !_intent.allowSprint && _intent.goal != BotGoal.Retreat && _intent.goal != BotGoal.Flank) urgentSprint = false;   // his plan says walk
             bool noCombatSprintAllowed = _intent.allowSprint;
             // LR2_FPSAnimator_Generic only has straight-forward C_Rifle_Sprint_Fwd (no diagonal sprint clips), so
             // require forward-dominant input (prevents 45 deg diagonal sprint skating & 67.5 deg WASD chatter) and
@@ -1192,6 +1195,7 @@ namespace LR2.AI
                     float sprintMult = SampleCurve(HumanSprintMultByTier, ContinuousTier);
                     float boost = highSprintProfile ? (_intent.allowSprint ? 5.6f : 3.8f) : (_intent.allowSprint ? 1.35f : 0.70f);
                     float p = Mathf.Clamp01(fitMove.sprintShareNoCombat * sprintMult * boost);
+                    if (Mind != null) p = Mathf.Clamp01(p * Mind.SprintScale);
                     _noCombatSprintActive = Random.value < p;
                 }
                 noCombatSprintAllowed = urgentSprint || _noCombatSprintActive;

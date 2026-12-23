@@ -13,7 +13,9 @@ using UnityEngine.SceneManagement;
 
 namespace LR2.AI.LLM
 {
-    public enum LlmIntegrationMode { Off = 0, Commander = 1, TacticalMicro = 2, AvatarPilot = 3 }
+    /// <summary>How deep the model goes into the play. Person (12-22) is the mode of new matches: one request for all LLM bots asks for a plan
+    /// with conditions, and every bot carries his own out with a human delay (LLMCommander.Person.cs). The three before it stay for comparison.</summary>
+    public enum LlmIntegrationMode { Off = 0, Commander = 1, TacticalMicro = 2, AvatarPilot = 3, Person = 4 }
 
     /// <summary>
     /// B127 + B151: which teams get an LLM controller, integration depth (Commander / TacticalMicro / AvatarPilot),
@@ -25,9 +27,11 @@ namespace LR2.AI.LLM
         public const string PrefTeams = "LR2.LLM.Teams";
         public const string PrefModel = "LR2.LLM.Model";
         /// <summary>Tried in order; a model Groq rejects (unknown or retired) falls through to the next.</summary>
-        public static readonly string[] DefaultModels = { "openai/gpt-oss-20b", "llama-3.1-8b-instant", "llama-3.3-70b-versatile" };
+        public static readonly string[] DefaultModels = { "openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b" };
+        /// <summary>One request for all bots every minute or so: the better model first. Every model has its own limits for the minute and the day.</summary>
+        public static readonly string[] PersonModels = { "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b" };
         /// <summary>Lowest-latency ordering for fast Avatar Pilot action-chunk synthesis.</summary>
-        public static readonly string[] FastPilotModels = { "llama-3.1-8b-instant", "openai/gpt-oss-20b", "llama-3.3-70b-versatile" };
+        public static readonly string[] FastPilotModels = { "openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b" };
         /// <summary>B153/B154 runtime experiment override (cleared on subsystem init / menu load).</summary>
         public static LlmIntegrationMode? ExperimentModeOverride;
 
@@ -47,12 +51,12 @@ namespace LR2.AI.LLM
             string raw = Arg("-lr2LlmMode");
             if (!string.IsNullOrWhiteSpace(raw))
             {
-                if (int.TryParse(raw.Trim(), out int n)) return (LlmIntegrationMode)Mathf.Clamp(n, 0, 3);
+                if (int.TryParse(raw.Trim(), out int n)) return (LlmIntegrationMode)Mathf.Clamp(n, 0, (int)LlmIntegrationMode.Person);
                 if (Enum.TryParse(raw.Trim(), true, out LlmIntegrationMode parsed)) return parsed;
             }
             if (ExperimentModeOverride.HasValue) return ExperimentModeOverride.Value;
             if (!string.IsNullOrWhiteSpace(Arg("-lr2LlmTeams")))
-                return LR2Settings.LlmMode > 0 ? (LlmIntegrationMode)LR2Settings.LlmMode : LlmIntegrationMode.Commander;
+                return LR2Settings.LlmMode > 0 && LR2Settings.LlmMode < (int)LlmIntegrationMode.Person ? (LlmIntegrationMode)LR2Settings.LlmMode : LlmIntegrationMode.Commander;
             return (LlmIntegrationMode)LR2Settings.LlmMode;
         }
 
@@ -79,7 +83,7 @@ namespace LR2.AI.LLM
 
         public static string[] Models(LlmIntegrationMode mode = LlmIntegrationMode.Commander)
         {
-            string[] baseList = mode == LlmIntegrationMode.AvatarPilot ? FastPilotModels : DefaultModels;
+            string[] baseList = mode == LlmIntegrationMode.AvatarPilot ? FastPilotModels : mode == LlmIntegrationMode.Person ? PersonModels : DefaultModels;
             string m = Arg("-lr2LlmModel") ?? PlayerPrefs.GetString(PrefModel, "");
             if (string.IsNullOrWhiteSpace(m)) return baseList;
             var list = new List<string> { m.Trim() };
@@ -124,7 +128,13 @@ namespace LR2.AI.LLM
             float until = Time.realtimeSinceStartup + 20f;
             while (MatchManager.Instance == null && Time.realtimeSinceStartup < until) yield return null;
             if (MatchManager.Instance == null) { Destroy(gameObject); yield break; }   // menu or a non-match scene
-            while (MatchManager.Instance != null && MatchManager.Instance.State != MatchState.Playing) yield return null;
+            bool ready = MatchManager.NetRole == MatchManager.NetMatchRole.Client;
+            float lookAt = Time.time + 0.5f;
+            while (MatchManager.Instance != null && MatchManager.Instance.State != MatchState.Playing)
+            {
+                if (!ready && Time.time >= lookAt) { ready = MindMatch.Prepare(); lookAt = Time.time + 0.5f; }
+                yield return null;
+            }
             if (MatchManager.Instance == null) { Destroy(gameObject); yield break; }
             yield return new WaitForSeconds(0.5f);
 
@@ -144,10 +154,22 @@ namespace LR2.AI.LLM
             }
 
             LlmIntegrationMode activeMode = LLMCommanderConfig.Mode();
-            if ((byTeam.Count > 0 || soloLlm.Count > 0) && activeMode == LlmIntegrationMode.Off)
-                activeMode = LlmIntegrationMode.Commander;
+            bool llmBots = byTeam.Count > 0 || soloLlm.Count > 0;
+            if (activeMode == LlmIntegrationMode.Person || (llmBots && activeMode == LlmIntegrationMode.Off))
+            {
+                // this mode is for LLM bots only and asks for all of them at once; in a network match only the server asks
+                bool minds = false;
+                if (MatchManager.NetRole != MatchManager.NetMatchRole.Client)
+                {
+                    foreach (var lst in byTeam.Values) foreach (var b in lst) minds |= b.Mind != null;
+                    foreach (var b in soloLlm) minds |= b.Mind != null;
+                }
+                if (minds) gameObject.AddComponent<LLMCommander>().InitPersons();
+                else Destroy(gameObject);
+                yield break;
+            }
 
-            if (byTeam.Count > 0 || soloLlm.Count > 0)
+            if (llmBots)
             {
                 foreach (var kv in byTeam)
                     gameObject.AddComponent<LLMCommander>().InitTeamSubset(kv.Key, activeMode, kv.Value);
@@ -179,7 +201,7 @@ namespace LR2.AI.LLM
     /// still aim, shoot, take cover and reload themselves; orders last 1.6 intervals, so a slow or failed reply only means the
     /// bots fall back to their own brains. Every exchange is logged (never the key) for the comparison with non-LLM bots.
     /// </summary>
-    public class LLMCommander : MonoBehaviour
+    public partial class LLMCommander : MonoBehaviour
     {
         public static readonly List<LLMCommander> All = new List<LLMCommander>();
 
@@ -295,21 +317,27 @@ namespace LR2.AI.LLM
 
         private void InitInternal(TeamId team, LlmIntegrationMode mode, BotController solo, HashSet<BotController> subset)
         {
-            Team = team;
-            Mode = mode == LlmIntegrationMode.Off ? LlmIntegrationMode.Commander : mode;
             _soloBot = solo;
             _subsetBots = subset;
+            string tag = InitCommon(team, mode == LlmIntegrationMode.Off || mode == LlmIntegrationMode.Person ? LlmIntegrationMode.Commander : mode);
+            Debug.Log($"[LR2] LLM {Mode} for {tag}: models {string.Join(", ", _models)}, every {Interval:0.0}s, key from {(GroqClient.HasKey ? GroqClient.KeySource : "nowhere")}");
+            StartCoroutine(Loop());
+        }
+
+        private string InitCommon(TeamId team, LlmIntegrationMode mode)
+        {
+            Team = team;
+            Mode = mode;
             Interval = LLMCommanderConfig.Interval(Mode);
             _models = LLMCommanderConfig.Models(Mode);
             ComputeBounds();
             string dir = Application.isEditor ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "LR2_LLM"))
                                               : Path.Combine(Application.persistentDataPath, "LLM");
             try { Directory.CreateDirectory(dir); } catch (Exception) { }
-            string tag = _soloBot != null && _soloBot.Combatant != null ? _soloBot.Combatant.DisplayName.Replace(' ', '_') : team.ToString();
+            string tag = mode == LlmIntegrationMode.Person ? "All" : _soloBot != null && _soloBot.Combatant != null ? _soloBot.Combatant.DisplayName.Replace(' ', '_') : team.ToString();
             _logPath = Path.Combine(dir, $"llm_{tag}_{DateTime.Now:yyyyMMdd_HHmmss}.jsonl");
             All.Add(this);
-            Debug.Log($"[LR2] LLM {Mode} for {tag}: models {string.Join(", ", _models)}, every {Interval:0.0}s, key from {(GroqClient.HasKey ? GroqClient.KeySource : "nowhere")}");
-            StartCoroutine(Loop());
+            return tag;
         }
 
         private void OnDestroy()
@@ -440,6 +468,7 @@ namespace LR2.AI.LLM
         private bool ControlsBot(Combatant c, BotController bot)
         {
             if (c == null || !c.IsAlive || bot == null) return false;
+            if (Asker != null) return bot.Mind != null;
             if (_soloBot != null) return bot == _soloBot;
             if (c.Team != Team) return false;
             return _subsetBots == null || _subsetBots.Contains(bot);
@@ -880,18 +909,18 @@ namespace LR2.AI.LLM
             return sb.ToString();
         }
 
-        private void Log(float sentAt, string state, GroqClient.Result r, int issued, int rejected, string note)
+        private void Log(float sentAt, string state, GroqClient.Result r, int issued, int rejected, string note, string more = "", int longest = 4000)
         {
             var inv = CultureInfo.InvariantCulture;
             // The whole reply goes into the log (the study counts orders from it); Clean() is the 140-char chat version.
-            string reply = r != null && r.content != null ? JsonText(r.content, 4000) : "";
+            string reply = r != null && r.content != null ? JsonText(r.content, longest) : "";
             string line = "{\"t\":" + sentAt.ToString("0.0", inv) + ",\"team\":\"" + Team + "\",\"model\":\"" + Model +
                           "\",\"status\":" + (r != null ? r.status : 0) + ",\"ok\":" + (r != null && r.ok ? "true" : "false") +
                           ",\"seconds\":" + (r != null ? r.seconds.ToString("0.00", inv) : "0") +
                           ",\"promptTokens\":" + (r != null ? r.promptTokens : 0) + ",\"completionTokens\":" + (r != null ? r.completionTokens : 0) +
                           ",\"remainingRequests\":\"" + (r?.remainingRequests ?? "") + "\",\"remainingTokens\":\"" + (r?.remainingTokens ?? "") +
                           "\",\"issued\":" + issued + ",\"rejected\":" + rejected + ",\"note\":\"" + JsonText(note, 1000) +
-                          "\",\"reply\":\"" + reply + "\",\"state\":" + state + "}";
+                          "\",\"reply\":\"" + reply + "\",\"state\":" + state + more + "}";
             if (!string.IsNullOrEmpty(_logPath))
             {
                 try { File.AppendAllText(_logPath, line + "\n"); }

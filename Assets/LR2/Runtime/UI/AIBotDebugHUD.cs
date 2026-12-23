@@ -844,6 +844,7 @@ namespace LR2.UI
                        .Append(" · poll ");
                 AppendF1(_sbLeft, llm.NextCallTimeLeft);
                 _sbLeft.Append("s</color>\n");
+                if (bot.Mind is BotMind mind) AppendMind(_sbLeft, mind);
             }
             if (bot.ActiveMicroAction != BotMicroActionKind.None)
             {
@@ -954,6 +955,25 @@ namespace LR2.UI
             _sbRight.Append("Press F3 to cycle Off / Followed / All Bots.\nPress LMB/RMB or V to follow a soldier.");
             if (_rightText != null) _rightText.SetText(_sbRight);
         }
+
+        /// <summary>Who an LLM bot is, the plan he plays by and where it came from.</summary>
+        private static void AppendMind(StringBuilder sb, BotMind mind)
+        {
+            var core = mind.core;
+            if (core == null) return;
+            if (mind != _mindShown || core.Plan != _planShown)
+            {
+                _mindShown = mind;
+                _planShown = core.Plan;
+                _mindText = "<color=#80E5FF><b>WHO:</b> " + mind.key + ", " + mind.person.character + "\n<b>PLAN" + (core.Plan.fromModel ? " (LLM):</b> " : " (OWN):</b> ") +
+                            core.Plan.Short(MindMatch.Map) + "</color>\n";
+            }
+            sb.Append(_mindText);
+        }
+
+        private static BotMind _mindShown;
+        private static LlmPlan _planShown;
+        private static string _mindText = "";
 
         private static LLMCommander FindLlmFor(BotController bot)
         {
@@ -1421,6 +1441,7 @@ namespace LR2.UI
             AppendF1(_sbWire, llm.NextCallTimeLeft);
             _sbWire.Append("s  ·  Calls ").Append(llm.Decisions - llm.Failures).Append('/').Append(llm.Decisions)
                    .Append(" OK (429: ").Append(llm.RateLimitCount).Append(" · IRQ: ").Append(llm.InterruptsTriggered).Append(")\n");
+            if (llm.Asker != null) _sbWire.Append("<color=#9AA6B2>").Append(llm.Asker.StateLine(false)).Append("</color>\n");
 
             if (!GroqClient.HasKey)
             {
@@ -1796,6 +1817,7 @@ namespace LR2.UI
             LlmIntegrationMode.Commander => "Commander",
             LlmIntegrationMode.TacticalMicro => "TacticalMicro",
             LlmIntegrationMode.AvatarPilot => "AvatarPilot",
+            LlmIntegrationMode.Person => "Person",
             _ => "Off",
         };
 

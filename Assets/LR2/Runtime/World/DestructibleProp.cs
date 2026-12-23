@@ -176,6 +176,7 @@ namespace LR2.World
             ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, IsBag ? SurfaceType.Fabric : surface, true, null, false);
             SpawnDebrisChunks(b, info.direction, chunkMat);
             LR2BreakSounds.Play(surface, center, b.size, explosive);   // B220: the pane breaking, a crate splitting, a drum's hull landing
+            if (!explosive) LR2LingerSmoke.Wreck(center, b.size, surface);
             LR2RainImpacts.Invalidate(b);   // B306: the ground under it gets rain splashes again
 
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;

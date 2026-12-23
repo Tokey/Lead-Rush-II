@@ -544,8 +544,8 @@ namespace LR2.UI
                 () => _cfg.llmMode.ToString().ToUpperInvariant(),
                 d =>
                 {
-                    int cur = Mathf.Clamp((int)_cfg.llmMode, 1, 3) - 1;
-                    int nxt = (cur + d + 3) % 3;
+                    int cur = Mathf.Clamp((int)_cfg.llmMode, 1, 4) - 1;
+                    int nxt = (cur + d + 4) % 4;
                     _cfg.llmMode = (LlmIntegrationMode)(nxt + 1);
                     SaveAndRefresh("");
                 }, Purple);

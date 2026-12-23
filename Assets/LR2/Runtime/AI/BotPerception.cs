@@ -28,7 +28,7 @@ namespace LR2.AI
     /// Bot senses: vision with a human-like detection meter, hearing (GameEvents.Noise), damage/near-miss awareness,
     /// team callouts (delayed sharing) and short-term memory of last known positions.
     /// </summary>
-    public class BotPerception : IDisposable
+    public partial class BotPerception : IDisposable
     {
         private struct PendingShare
         {
@@ -304,6 +304,7 @@ namespace LR2.AI
         private void OnTeamSighting(TeamId team, Combatant spotter, Combatant enemy, Vector3 position)
         {
             if (spotter == _self || team != _self.Team || enemy == null) return;
+            if (_bot.Mind != null) { PersonCall(_bot.Mind, enemy, position); return; }
             _pending.Add(new PendingShare { enemy = enemy, position = position, applyAt = Time.time + ShareDelay });
         }
 
@@ -325,6 +326,7 @@ namespace LR2.AI
             if (dist > e.radius * hearing) return;
 
             if (e.source != null && !_self.IsHostileTo(e.source)) return;
+            if (_bot.Mind != null) { PersonNoise(_bot.Mind, e, dist); return; }
             float now = Time.time;
             Vector3 fuzz = UnityEngine.Random.insideUnitSphere * Mathf.Min(6f, dist * 0.08f);
             fuzz.y = 0f;
@@ -352,6 +354,7 @@ namespace LR2.AI
         {
             if (e.listener != _self || e.shooter == null || !_self.IsHostileTo(e.shooter)) return;
             LastNearMissTime = Time.time;
+            if (_bot.Mind != null) { PersonFelt(_bot.Mind, e.shooter, false); return; }
             var rec = Get(e.shooter);
             rec.aware = true;
             rec.detection = Mathf.Max(rec.detection, 0.9f);
@@ -368,6 +371,12 @@ namespace LR2.AI
             _nextVision = 0f;
             if (info.direction.sqrMagnitude > 0.001f) LastDamageDirection = info.direction;
             if (info.attacker == null || info.attacker == _self || !_self.IsHostileTo(info.attacker)) return;
+            if (_bot.Mind != null)
+            {
+                PersonFelt(_bot.Mind, info.attacker, true);
+                Share(info.attacker, Get(info.attacker).lastKnownPosition);
+                return;
+            }
             var rec = Get(info.attacker);
             rec.aware = true;
             rec.attackedMe = true;

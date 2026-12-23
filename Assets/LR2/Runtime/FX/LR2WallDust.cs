@@ -82,6 +82,7 @@ namespace LR2.FX
             s_bitsGrey = Bits("Bits grey", lib.wallCoreGrey, 420, false);
             s_bitsWood = Bits("Bits wood", lib.wallSplinter, 260, true);
             s_flakes = Flakes(lib.wallCoat != null ? lib.wallCoat : lib.wallCoreGrey);
+            LR2LingerSmoke.Ready();
             return true;
         }
 
@@ -92,6 +93,7 @@ namespace LR2.FX
         {
             foreach (var ps in new[] { s_dust, s_haze, s_bitsRed, s_bitsGrey, s_bitsWood, s_flakes })
                 if (ps != null) ps.Clear();
+            LR2LingerSmoke.Clear();
         }
 
         /// <summary>One gone cell's place on the wall's middle plane; the caller fills this before an event.</summary>
@@ -182,6 +184,7 @@ namespace LR2.FX
                 Vector3 o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Puff(s_dust, foot + o * (reach * R(0.2f, 1f)), (o * R(1.4f, 4.6f) + Vector3.up * R(0.15f, 1.3f)) * hard, R(1.2f, 3f), R(0.28f, 0.6f) * (0.7f + Mathf.Min(1f, area)), dust, R(0.5f, 0.9f));
             }
+            LR2LingerSmoke.Rubble(foot, area, dust);
             if (area > 0.2f) Puff(s_haze, foot + Vector3.up * 0.5f, Ball() * 0.3f, R(3.5f, 6f), R(1.6f, 2.4f), dust, 0.12f);
             int bits = Mathf.CeilToInt(Mathf.Clamp(3f + area * 34f, 3f, 28f) * Mathf.Lerp(0.3f, 1f, near));
             for (int i = 0; i < bits; i++)

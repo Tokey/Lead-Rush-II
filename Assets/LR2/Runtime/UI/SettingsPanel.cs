@@ -150,7 +150,7 @@ namespace LR2.UI
         private static readonly string[] MinimapZoomLabels = { "CLOSE 30 M", "NORMAL 40 M", "WIDE 55 M" };
         private static readonly string[] DifficultyLabels = { "RECRUIT", "REGULAR", "HARDENED", "VETERAN", "GOD", "ADAPTIVE" };
         private static readonly string[] BotDebugHudLabels = { "OFF", "FOLLOWED BOT", "ALL BOTS" };
-        private static readonly string[] LlmModeLabels = { "OFF (RULES)", "COMMANDER (MACRO)", "TACTICAL MICRO", "AVATAR PILOT" };
+        private static readonly string[] LlmModeLabels = { "OFF (RULES)", "COMMANDER (MACRO)", "TACTICAL MICRO", "AVATAR PILOT", "PERSON (OWN PLANS)" };
         private static readonly string[] LlmTeamLabels = { "NONE", "ALPHA TEAM", "BRAVO TEAM", "BOTH TEAMS" };
         private static readonly string[] LlmIntervalLabels = { "5s (FAST)", "8s (TACTICAL)", "12s (MACRO)", "18s (LIGHT)" };
         private bool _loading;

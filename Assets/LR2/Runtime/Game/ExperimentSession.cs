@@ -54,7 +54,7 @@ namespace LR2.Game
         public int playerWeapon;
         public int playerScope = 1;
         public int playerMuzzle = -1;   // -1: the lobby's YOUR MUZZLE when the session starts
-        public LlmIntegrationMode llmMode = LlmIntegrationMode.Commander;
+        public LlmIntegrationMode llmMode = LlmIntegrationMode.Person;
         public List<ExperimentBotSlot> bots = new List<ExperimentBotSlot>();
 
         public ExperimentMatchSpec Clone()
@@ -126,6 +126,7 @@ namespace LR2.Game
     {
         public const string PrefKey = "LR2.v1.ExperimentSession";
         private const string UncappedTelemetryMigratedKey = "LR2.v5.TelemetryUncappedMigrated";
+        private const string LlmPersonMigratedKey = "LR2.v21.LlmPersonDraft";
 
         public static readonly string[] TemplateNames =
         {
@@ -258,11 +259,19 @@ namespace LR2.Game
                                 SaveDraft(cfg);
                             }
                         }
+                        // 12-22: Commander was what every new match got, so in a draft from before it is nobody's choice; once only, presets keep theirs
+                        if (PlayerPrefs.GetInt(LlmPersonMigratedKey, 0) == 0)
+                        {
+                            PlayerPrefs.SetInt(LlmPersonMigratedKey, 1);
+                            foreach (var m in cfg.matches) if (m != null && m.llmMode == LlmIntegrationMode.Commander) m.llmMode = LlmIntegrationMode.Person;
+                            SaveDraft(cfg);
+                        }
                         return cfg;
                     }
                 }
                 catch (Exception) { }
             }
+            PlayerPrefs.SetInt(LlmPersonMigratedKey, 1);      // no draft from before: a Commander in the one made now is somebody's choice
             return BuildTemplate(0);
         }
 
@@ -330,7 +339,7 @@ namespace LR2.Game
                         norm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanLike, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
                         cfg.matches.Add(norm);
 
-                        var llm = MakeMatch($"LLM #{i + 1}", false, GameModeType.TeamDeathmatch, i % combatMaps, 15, 180f, LlmIntegrationMode.Commander);
+                        var llm = MakeMatch($"LLM #{i + 1}", false, GameModeType.TeamDeathmatch, i % combatMaps, 15, 180f, LlmIntegrationMode.Person);
                         llm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.LlmEnhanced, difficulty = i < 2 ? 1 : 3, team = TeamId.Alpha });
                         llm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.LlmEnhanced, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
                         llm.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.LlmEnhanced, difficulty = i < 2 ? 1 : 3, team = TeamId.Bravo });
@@ -348,7 +357,7 @@ namespace LR2.Game
                     string[] tags = { "HUMAN A", "HUMAN B", "DUMB A", "DUMB B", "LLM A", "LLM B" };
                     for (int i = 0; i < archs.Length; i++)
                     {
-                        var m = MakeMatch($"DUEL {tags[i]}", false, GameModeType.Duel, i % 2, 10, 150f, archs[i] == BotArchetype.LlmEnhanced ? LlmIntegrationMode.Commander : LlmIntegrationMode.Off);
+                        var m = MakeMatch($"DUEL {tags[i]}", false, GameModeType.Duel, i % 2, 10, 150f, archs[i] == BotArchetype.LlmEnhanced ? LlmIntegrationMode.Person : LlmIntegrationMode.Off);
                         m.bots.Add(new ExperimentBotSlot { archetype = archs[i], difficulty = 1 + (i % 2) * 2, team = TeamId.None });
                         cfg.matches.Add(m);
                     }
@@ -364,7 +373,7 @@ namespace LR2.Game
                     for (int i = 0; i < 4; i++)
                     {
                         BotArchetype alphaArch = i >= 2 ? BotArchetype.LlmEnhanced : BotArchetype.DumbRobotic;
-                        var m = MakeMatch(i >= 2 ? $"AIvsAI LLM #{i - 1}" : $"AIvsAI DUMB #{i + 1}", true, GameModeType.TeamDeathmatch, i % benchMaps, 25, 120f, i >= 2 ? LlmIntegrationMode.Commander : LlmIntegrationMode.Off);
+                        var m = MakeMatch(i >= 2 ? $"AIvsAI LLM #{i - 1}" : $"AIvsAI DUMB #{i + 1}", true, GameModeType.TeamDeathmatch, i % benchMaps, 25, 120f, i >= 2 ? LlmIntegrationMode.Person : LlmIntegrationMode.Off);
                         for (int k = 0; k < 4; k++)
                         {
                             m.bots.Add(new ExperimentBotSlot { archetype = alphaArch, difficulty = 1, team = TeamId.Alpha });

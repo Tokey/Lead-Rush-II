@@ -34,11 +34,17 @@ namespace LR2.AI.LLM
         public static string DefaultKeyPath => "";
         public static string LoadKey() => null;
         public static void ReloadKey() { }
+        public static bool StandIn => false;
         public static bool CanSendNow => false;
         public static IEnumerator Chat(string model, string system, string user, int maxTokens, float temperature, bool jsonMode,
                                        Action<Result> done)
         {
             done?.Invoke(new Result { model = model, error = "LLM bots are not part of the public build" });
+            yield break;
+        }
+        public static IEnumerator Post(string body, Action<LlmReply> done)
+        {
+            done?.Invoke(new LlmReply { kind = LlmAnswer.NoNet, error = "LLM bots are not part of the public build" });
             yield break;
         }
     }
@@ -55,11 +61,12 @@ namespace LR2.AI.LLM
     ///
     /// The API key is read from, in order: the environment variable GROQ_API_KEY, the file given by -lr2GroqKeyFile, or the
     /// first line of &lt;Application.persistentDataPath&gt;/groq_api_key.txt. It is never written, logged or sent anywhere but
-    /// the Authorization header to api.groq.com. Keep it out of the repository.
+    /// the Authorization header to api.groq.com. Keep it out of the repository. With another address on the command line
+    /// (<see cref="LlmEndpoint"/>) it is not even read.
     /// </summary>
     public static class GroqClient
     {
-        public const string Endpoint = "https://api.groq.com/openai/v1/chat/completions";
+        public const string Endpoint = LlmEndpoint.Service;
         public const string KeyFileName = "groq_api_key.txt";
 
         public sealed class Result
@@ -90,6 +97,12 @@ namespace LR2.AI.LLM
         private static float _blockedUntil;
         private static float _lastRequestAt = -999f;
 
+        private static string _url;
+        /// <summary>Where the questions go; "" = nowhere, the address on the command line cannot be used.</summary>
+        private static string Url => _url ??= LlmEndpoint.Of(Environment.GetCommandLineArgs());
+        /// <summary>True when the command line names another address than the service: the key stays unread then.</summary>
+        public static bool StandIn => !LlmEndpoint.IsService(Url);
+
         public static bool HasKey => !string.IsNullOrEmpty(LoadKey());
 
         /// <summary>Where the game looks for the key file on this machine (outside the project).</summary>
@@ -99,6 +112,11 @@ namespace LR2.AI.LLM
         {
             if (_keyLoaded) return _key;
             _keyLoaded = true;
+            if (StandIn)
+            {
+                KeySource = Url.Length > 0 ? "none needed (stand-in)" : "none, the address of " + LlmEndpoint.Flag + " cannot be used";
+                return _key = Url.Length > 0 ? "none" : null;
+            }
             string k = Environment.GetEnvironmentVariable("GROQ_API_KEY");
             if (!string.IsNullOrWhiteSpace(k)) { _key = k.Trim(); KeySource = "environment GROQ_API_KEY"; return _key; }
             var args = Environment.GetCommandLineArgs();
@@ -164,6 +182,42 @@ namespace LR2.AI.LLM
             _lastRequestAt = -999f;
         }
 
+        /// <summary>Sends one finished body (LlmWire.Body) and hands over the answer as it came. When to ask and which model is the matter of
+        /// LlmAsker. Calls <paramref name="done"/> exactly once.</summary>
+        public static IEnumerator Post(string body, Action<LlmReply> done)
+        {
+            string key = LoadKey();
+            if (string.IsNullOrEmpty(key)) { done(new LlmReply { kind = LlmAnswer.BadKey, error = "no Groq API key" }); yield break; }
+            Busy = true;
+            _lastRequestAt = Time.realtimeSinceStartup;
+            Requests++;
+            LlmReply r;
+            if (Url.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
+            {
+                var asked = System.Threading.Tasks.Task.Run(() => LlmEndpoint.PostLocal(Url, body, RequestTimeoutSeconds));
+                while (!asked.IsCompleted) yield return null;
+                r = asked.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? asked.Result : new LlmReply { kind = LlmAnswer.NoNet, error = "no connection" };
+            }
+            else
+            {
+                using var req = new UnityWebRequest(Url, "POST");
+                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
+                req.downloadHandler = new DownloadHandlerBuffer();
+                req.SetRequestHeader("Content-Type", "application/json");
+                req.SetRequestHeader("Authorization", "Bearer " + key);
+                req.timeout = RequestTimeoutSeconds;
+                yield return req.SendWebRequest();
+                float seconds = Time.realtimeSinceStartup - _lastRequestAt;
+                bool none = req.result == UnityWebRequest.Result.ConnectionError;
+                r = LlmWire.Read(none ? 0 : (int)req.responseCode, req.downloadHandler.text, req.GetResponseHeader, req.error,
+                                 none && seconds > RequestTimeoutSeconds - 1.5f, seconds);
+            }
+            Busy = false;
+            if (r.status == 429) RateLimited++;
+            if (!r.HasText) Failures++;
+            done(r);
+        }
+
         /// <summary>One chat completion. Calls <paramref name="done"/> exactly once.</summary>
         public static IEnumerator Chat(string model, string system, string user, int maxTokens, float temperature, bool jsonMode,
                                        Action<Result> done)
@@ -172,6 +226,18 @@ namespace LR2.AI.LLM
             string key = LoadKey();
             if (string.IsNullOrEmpty(key)) { r.error = "no Groq API key (GROQ_API_KEY, -lr2GroqKeyFile or " + KeyFileName + ")"; done(r); yield break; }
             while (!CanSendNow) yield return null;
+            if (Url.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
+            {
+                LlmReply local = null;
+                yield return Post(LlmWire.Body(model, system, user, maxTokens, temperature, jsonMode), a => local = a);
+                r.ok = local.Ok; r.status = local.status; r.content = local.content; r.seconds = (float)local.seconds;
+                r.promptTokens = local.promptTokens; r.completionTokens = local.completionTokens;
+                r.modelRejected = local.kind == LlmAnswer.Gone;
+                if (!r.ok) r.error = local.error;
+                if (local.status == 429) _blockedUntil = Time.realtimeSinceStartup + (r.retryAfter = Mathf.Clamp((float)local.waitSec, 2f, 120f));
+                done(r);
+                yield break;
+            }
 
             var body = new StringBuilder(256 + system.Length + user.Length);
             body.Append("{\"model\":\"").Append(Esc(model)).Append("\",\"temperature\":")
@@ -188,7 +254,7 @@ namespace LR2.AI.LLM
             _lastRequestAt = Time.realtimeSinceStartup;
             Requests++;
             float t0 = Time.realtimeSinceStartup;
-            using (var req = new UnityWebRequest(Endpoint, "POST"))
+            using (var req = new UnityWebRequest(Url, "POST"))
             {
                 req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body.ToString()));
                 req.downloadHandler = new DownloadHandlerBuffer();
@@ -220,7 +286,7 @@ namespace LR2.AI.LLM
                 {
                     string msg = null;
                     try { var err = JsonUtility.FromJson<Resp>(text); msg = err != null && err.error != null ? err.error.message : null; } catch (Exception) { }
-                    r.error = $"HTTP {req.responseCode} {(msg ?? req.error)}";
+                    r.error = $"HTTP {req.responseCode} {LlmWire.Masked(msg ?? req.error)}";
                     if (req.responseCode == 429)
                     {
                         RateLimited++;

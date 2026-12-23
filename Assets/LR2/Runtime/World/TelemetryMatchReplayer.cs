@@ -829,6 +829,7 @@ namespace LR2.World
                             }
                             gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
                             LR2.Audio.LR2ScorePlayer.NoteReplayShot(actor.combatant, suppressed);
+                            LR2GroundHaze.ReplayShot(actor.soldier.AimOrigin, endPt, suppressed);
                             if (Marks) MarkShot(_eventCursor - 1, endPt, endLogged, actor.soldier);
                         }
                         break;

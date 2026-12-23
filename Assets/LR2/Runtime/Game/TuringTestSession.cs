@@ -146,7 +146,7 @@ namespace LR2.Game
 
         public HumanBotSubtype humanBotSubtype = HumanBotSubtype.TokeyFit;
         public int humanBotDifficulty = 3;
-        public LlmIntegrationMode llmMode = LlmIntegrationMode.Commander;
+        public LlmIntegrationMode llmMode = LlmIntegrationMode.Person;
         public int llmDifficulty = 3;
         public int dumbBotDifficulty = 3;
 
@@ -220,7 +220,7 @@ namespace LR2.Game
         public int participantCount = 5;
         public HumanBotSubtype humanSubtype = HumanBotSubtype.TokeyFit;
         public int difficulty = 3;
-        public LlmIntegrationMode llmMode = LlmIntegrationMode.Commander;
+        public LlmIntegrationMode llmMode = LlmIntegrationMode.Person;
         public int weaponIndex = 1;
         public int scopeIndex = 1;
         public TuringClipStartMode clipStartMode = TuringClipStartMode.AutoAction;
@@ -436,11 +436,18 @@ namespace LR2.Game
                     if (cfg != null)
                     {
                         SanitizeConfig(cfg);
+                        // 12-22: Commander was the default, so in a draft from before it is nobody's choice; once only, presets keep theirs
+                        if (PlayerPrefs.GetInt("LR2.v21.LlmPersonTuringDraft", 0) == 0)
+                        {
+                            PlayerPrefs.SetInt("LR2.v21.LlmPersonTuringDraft", 1);
+                            if (cfg.llmMode == LlmIntegrationMode.Commander) { cfg.llmMode = LlmIntegrationMode.Person; SaveDraft(cfg); }
+                        }
                         return cfg;
                     }
                 }
                 catch { }
             }
+            PlayerPrefs.SetInt("LR2.v21.LlmPersonTuringDraft", 1);      // no draft from before: a Commander in the one made now is somebody's choice
             var def = new TuringTestConfig();
             SanitizeConfig(def);
             return def;

@@ -48,6 +48,9 @@ namespace LR2.Weapons
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView");
         private static bool? s_enabled;
 
+        /// <summary>The cameras behind the lenses looked through now: one, or two in the side-by-side view; a gun that is gone leaves a dead
+        /// entry. The ground fog draws itself for them, because they run no custom passes (<see cref="Enabled"/>).</summary>
+        internal static readonly List<Camera> Live = new List<Camera>(2);
         internal readonly Camera Camera;
         private readonly HDAdditionalCameraData _hd;
         private readonly Renderer _lens;
@@ -61,7 +64,7 @@ namespace LR2.Weapons
         private float _live = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; }
+        private static void ResetStatics() { s_enabled = null; Live.Clear(); }
 
         internal LR2ScopeView(Camera camera)
         {
@@ -280,6 +283,8 @@ namespace LR2.Weapons
             bool on = looked && (!Enabled || aiming || raised > 0.02f);
             if (Camera.enabled != on)
             {
+                Live.Remove(Camera);
+                if (on) Live.Add(Camera);
                 if (on) OwnPicture();
                 Camera.enabled = on;
                 _drawn = 0;

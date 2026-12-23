@@ -340,6 +340,7 @@ namespace LR2.World
             // B353: the low haze: under a lamp, by a steam leak, in the sun and in the shade; then after somebody ran through and after a blast
             if (_parts != null && Wanted("haze"))
             {
+                for (int f = 0; f < 900 && LR2GroundHaze.Instance != null && !LR2GroundHaze.Ready; f++) yield return null;      // the survey of the map
                 Debug.Log("[LR2] PAIR SHOTS haze: " + LR2GroundHaze.Describe());
                 var done = new Dictionary<string, int>();
                 foreach (var (place, radius, kind) in new List<(Vector3, float, string)>(LR2GroundHaze.Places()))
@@ -373,9 +374,47 @@ namespace LR2.World
                             yield return null;
                         }
                         yield return Shot(name + "_run", 0f);
+                        yield return Shot(name + "_runlate", 1.5f);         // the lane rolls up and closes from the sides
+                        yield return Frames(200);
+                        // three rounds low through the bank: seen from the side, then along their way
+                        for (int r = 0; r < 3; r++)
+                        {
+                            Vector3 low = place + Vector3.up * 0.28f + best * (0.5f * (r - 1));
+                            LR2GroundHaze.TestRound(low - cross * radius, low + cross * radius);
+                            yield return Frames(6);
+                        }
+                        yield return Shot(name + "_rounds", 0.1f);
+                        yield return Frames(200);
+                        for (int r = 0; r < 3; r++)
+                        {
+                            LR2GroundHaze.TestRound(stand + Vector3.up * 1.2f + cross * (0.35f * (r - 1)), place - best * radius * 0.7f + Vector3.up * 0.1f + cross * (0.8f * (r - 1)));
+                            yield return Frames(6);
+                        }
+                        yield return Shot(name + "_roundsahead", 0.1f);
                         yield return Frames(200);
                         LR2GroundHaze.Blast(place, 5.5f, 1f);
                         yield return Shot(name + "_blast", 0.35f);
+                        yield return Frames(400);
+                        LR2GroundHaze.AddSmoke(place, 1.2f, 1f, new Color(0.45f, 0.43f, 0.40f), 3f);
+                        yield return Shot(name + "_smoke", 2f);
+                        yield return Frames(900);
+                        // a soldier in the middle of the bank, standing and crouched: chest and head have to stay clear
+                        var who = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
+                        if (who != null)
+                        {
+                            var there = who.GetComponent<SoldierController>();
+                            Alone(who);
+                            float yaw = Quaternion.LookRotation(best).eulerAngles.y;
+                            var before = there.InputSource;
+                            var puppet = new Puppet();
+                            there.InputSource = puppet;
+                            there.Teleport(place + Vector3.up * 0.05f, yaw);
+                            yield return Shot(name + "_soldier", 2.5f);
+                            puppet.now.crouchHold = true;
+                            yield return Shot(name + "_soldier_low", 2.5f);
+                            there.InputSource = before;
+                            Alone(null);
+                        }
                     }
                     _drawer.pose = null;
                     yield return Frames(4);
@@ -1297,6 +1336,7 @@ namespace LR2.World
             if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
             if (_parts != null && Wanted("tac")) yield return TacFilm(outside, outsideYaw);     // LR2PairShots.Tac.cs
             if (_parts != null && Wanted("state")) yield return StateFilm(outside, outsideYaw); // LR2PairShots.States.cs
+            if (_parts != null && Wanted("levolution")) yield return LevolutionFilm(outside, outsideYaw); // LR2PairShots.Levolution.cs
 
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))

@@ -9,7 +9,7 @@ namespace LR2.AI
     /// Default bot brain: utility-style goal selection with hysteresis, re-evaluated ~4 times per second.
     /// Retreat-to-regen > directives > engage > take cover > hunt last-known > investigate noise > follow leader > patrol.
     /// </summary>
-    public class TacticalBotBrain : IBotBrain
+    public partial class TacticalBotBrain : IBotBrain
     {
         private BotController _bot;
         private BotGoal _goal;
@@ -111,6 +111,11 @@ namespace LR2.AI
             var fit = _bot != null ? _bot.ActiveProfile : HumanBehaviorProfileLoader.Current;
             float prefRange = fit != null ? Mathf.Clamp(fit.preferredRangeMeters, 8f, 35f) : 20f;
             intent.desiredRange = prefRange * Mathf.Lerp(1.08f, 0.85f, aggression);
+
+            // An LLM bot with a mind of its own (mode Person) carries out its plan in TacticalBotBrain.Person.cs; an order of its squad leader goes on below.
+            var mind = _bot != null ? _bot.Mind : null;
+            if (mind != null && mind.core != null && !(bb.hasDirective && now < bb.directiveUntil && bb.directive.order != BotOrder.FreeRoam))
+                return ThinkPerson(mind, bb, intent, fit, now);
 
             // ---------------------------------------------------------- 1. retreat only at critical HP (B183 P2.9: keep fighting at low HP)
             float retreatAt = Mathf.Min(d != null ? d.retreatHealth : 0.38f, bb.targetVisible ? 0.22f : 0.32f);

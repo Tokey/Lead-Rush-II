@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests of the LLM bots' backend outside Unity: the plan reader, the budget, the head of a person, and the whole way over HTTP
+       against the stand-in server (Tools/llm_standin.py). Run with "dotnet run" and this project; see Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>9</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmPerson.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/HumanPopulation.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/HumanPopulation.Table.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmJson.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmPlan.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmPrompt.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmWire.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmEndpoint.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmBudget.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/LlmAsker.cs" />
+    <Compile Include="../../Assets/LR2/Runtime/AI/LLM/MindCore.cs" />
+  </ItemGroup>
+</Project>

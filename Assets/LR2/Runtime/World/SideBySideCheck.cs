@@ -107,7 +107,7 @@ namespace LR2.World
         {
             public int placeFar; public string placeNote = "";
             public float placeSum, placeMax, viewMax, eyeMax, fovMax, muzzleMax;
-            public int places, views, muzzles, arms;                        // arms: how often a gun was in his hands when the muzzle was asked for
+            public int places, views, muzzles, arms, waited;                        // arms: how often a gun was in his hands when the muzzle was asked for; waited: frames in which he was dead and there was nothing to compare
             public float gunWrong, sightWrong, muffleWrong, lifeWrong;      // longest time in a row, s
             public float gunSince = -1f, sightSince = -1f, muffleSince = -1f, lifeSince = -1f;
         }
@@ -716,7 +716,7 @@ namespace LR2.World
                 var a = _ticks[_tick];
                 var b = _ticks[Mathf.Min(_tick + 1, _ticks.Count - 1)];
                 Wrong(a.alive == _sc.IsDead, ref e.lifeSince, ref e.lifeWrong);
-                if (!a.alive || !b.alive || _sc.IsDead) { e.gunSince = e.sightSince = e.muffleSince = -1f; return false; }
+                if (!a.alive || !b.alive || _sc.IsDead) { e.waited++; e.gunSince = e.sightSince = e.muffleSince = -1f; return false; }
 
                 var gun = _sc.ActiveItem;
                 Wrong(a.gun.Length > 0 && (gun == null || gun.name != a.gun), ref e.gunSince, ref e.gunWrong);
@@ -894,7 +894,7 @@ namespace LR2.World
             {
                 var s = r.seen[i];
                 string side = i == 0 ? "left " : "right ";
-                Not(s.places == 0 || poses && (s.views == 0 || s.arms > 4 && s.muzzles == 0), $"{side}was not compared: {s.places} places, {s.views} views, {s.muzzles} muzzles");
+                Not(s.places == 0 && s.waited < 20 || s.places > 0 && poses && (s.views == 0 || s.arms > 4 && s.muzzles == 0), $"{side}was not compared: {s.places} places, {s.views} views, {s.muzzles} muzzles");
                 Not(s.placeMax > MaxPlaceCm || s.places > 0 && s.placeSum / s.places > MeanPlaceCm, $"{side}place {N(s.placeSum / Mathf.Max(1, s.places))} cm, up to {N(s.placeMax)}{(s.placeFar > 0 ? $", {s.placeFar} frames of {s.places} over the limit" : "")}{s.placeNote}");
                 Not(s.viewMax > MaxViewDegrees, $"{side}view {N(s.viewMax, "0.00")} degrees off");
                 Not(s.eyeMax > MaxEyeCm, $"{side}eye {N(s.eyeMax)} cm off");

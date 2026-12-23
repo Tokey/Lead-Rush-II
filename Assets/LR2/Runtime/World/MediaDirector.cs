@@ -557,7 +557,7 @@ namespace LR2.World
                 foreach (var c in Combatant.All) if (c != null && c.Team == t) { k += c.stats.kills; d += c.stats.deaths; n++; }
                 if (n == 0) continue;
                 LR2.AI.LLM.LLMCommander cmd = null;
-                foreach (var lc in LR2.AI.LLM.LLMCommander.All) if (lc != null && lc.Team == t) cmd = lc;
+                foreach (var lc in LR2.AI.LLM.LLMCommander.All) if (lc != null && lc.Leads(t)) cmd = lc;
                 teams.AppendLine(FormattableString.Invariant($"{t},{(cmd != null ? "LLM " + cmd.Model : "rules")},{k},{d},{(d > 0 ? (float)k / d : k):0.00},{(mmEnd != null ? mmEnd.GetTeamScore(t) : 0)}"));
             }
             foreach (var lc in LR2.AI.LLM.LLMCommander.All)
@@ -577,7 +577,7 @@ namespace LR2.World
                 int bi = bn.LastIndexOf('['), bj = bn.LastIndexOf(']');
                 string tier = bi >= 0 && bj > bi ? bn.Substring(bi + 1, bj - bi - 1) : "BOT";
                 LR2.AI.LLM.LLMCommander cmd = null;
-                foreach (var lc in LR2.AI.LLM.LLMCommander.All) if (lc != null && lc.Team == c.Team) cmd = lc;
+                foreach (var lc in LR2.AI.LLM.LLMCommander.All) if (lc != null && (lc.Asker != null ? c.GetComponent<LR2.AI.BotController>().Mind != null : lc.Team == c.Team)) cmd = lc;
                 float acc = c.stats.shotsFired > 0 ? (float)c.stats.shotsHit / c.stats.shotsFired : 0f;
                 float bkd = c.stats.deaths > 0 ? (float)c.stats.kills / c.stats.deaths : c.stats.kills;
                 botsSb.AppendLine(FormattableString.Invariant($"{c.Team},{(cmd != null ? "LLM" : "rules")},\"{bn.Replace('"', '\'')}\",{tier},{c.stats.shotsFired},{c.stats.shotsHit},{acc:0.000},{c.stats.kills},{c.stats.deaths},{bkd:0.00},{c.stats.headshots}"));

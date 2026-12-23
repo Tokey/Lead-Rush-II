@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using LR2.AI;
+using LR2.AI.LLM;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
@@ -92,7 +93,7 @@ namespace LR2.UI
         private const string LobbySubtitle = LR2Edition.Research
             ? "SKIRMISH CUSTOM MATCHES  ·  CONTROLLED EXPERIMENTS, AI VS AI BENCH & TURING TELEMETRY"
             : "SKIRMISH CUSTOM MATCHES  ·  BOTS, TEAMS, MAPS & AI VS AI SPECTATING";
-        private static readonly string[] LlmShortNames = { "OFF", "COMMANDER", "MICRO", "PILOT" };
+        private static readonly string[] LlmShortNames = { "OFF", "COMMANDER", "MICRO", "PILOT", "PERSON" };
         private static readonly string[] ModeIcons = { "tdm", "ffa", "ctf", "duel", "drone" };
         private static readonly string[] PresetIcons = { "duel", "teams2", "teams3", "teams4", "ffa", "drone" };
 
@@ -353,7 +354,7 @@ namespace LR2.UI
                 int cur = SkirmishSetup.Bots.Count > 0 ? SkirmishSetup.Bots[0].TopTypeIndex : 0;
                 int next = (cur + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
                 foreach (var b in SkirmishSetup.Bots) b.SetTopType(next);
-                if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = 1;
+                if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = (int)LlmIntegrationMode.Person;
                 Rebuild();
             }, null, () => SkirmishSetup.Bots.Count > 0 ? ArchIcons[SkirmishSetup.Bots[0].TopTypeIndex] : null);
             Stepper(pr, 0.66f, 0.918f, 0.975f, 0.982f, () => AllDifficultyLabel(), d =>
@@ -632,7 +633,7 @@ namespace LR2.UI
                 {
                     int next = (a0 + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
                     bot.SetTopType(next);
-                    if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = 1;
+                    if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = (int)LlmIntegrationMode.Person;
                     Rebuild();
                 }, ArchColors[a0], () => ArchIcons[a0]);
                 int st = Mathf.Clamp((int)bot.humanSubtype, 0, SkirmishSetup.HumanSubtypeNames.Length - 1);
@@ -653,10 +654,10 @@ namespace LR2.UI
                     bot.SetTopType(next);
                     Rebuild();
                 }, ArchColors[a0], () => ArchIcons[a0]);
-                int lm = Mathf.Clamp(LR2Settings.LlmMode <= 0 ? 1 : LR2Settings.LlmMode, 1, LlmShortNames.Length - 1);
+                int lm = Mathf.Clamp(LR2Settings.LlmMode <= 0 ? (int)LlmIntegrationMode.Person : LR2Settings.LlmMode, 1, LlmShortNames.Length - 1);
                 Stepper(r, 0.22f, 0.07f, 0.435f, 0.47f, () => LlmShortNames[lm], d =>
                 {
-                    int next = 1 + ((lm - 1 + d + 3) % 3);
+                    int next = 1 + ((lm - 1 + d + LlmShortNames.Length - 1) % (LlmShortNames.Length - 1));
                     LR2Settings.LlmMode = next;
                     Rebuild();
                 }, ArchColors[2]);
@@ -667,7 +668,7 @@ namespace LR2.UI
                 {
                     int next = (a0 + d + SkirmishSetup.ArchetypeNames.Length) % SkirmishSetup.ArchetypeNames.Length;
                     bot.SetTopType(next);
-                    if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = 1;
+                    if (next == 2 && LR2Settings.LlmMode == 0) LR2Settings.LlmMode = (int)LlmIntegrationMode.Person;
                     Rebuild();
                 }, ArchColors[a0], () => ArchIcons[a0]);
             }

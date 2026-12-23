@@ -25,6 +25,8 @@ A match is logged when it belongs to an Experiments session, when the setting `R
 
 The rows begin with the first frame of play and end with the frame in which the match ends, that frame included. The countdown is not logged. By default, `Ticks` holds one row per soldier and rendered frame (`sampleHz: 0`). The Experiments tab also offers 60, 30 and 20 samples per second, and a preset file can hold any rate from 10 to 240. At such a fixed rate, the look deltas, the recoil deltas and the mouse counts of a row are sums over the frames of the sample, and a button counts as held when it was held in any of these frames. `measuredSampleHz` in `Meta` is the rate that was reached. The weather is logged once per second (`WORLD`), and the zone of a flag match four times per second (`ZONE`).
 
+Something large that can be brought down leaves two rows in `Events`, from 2026-12-22 on: `BIG_STANDS` once when the match begins (it stands on this map; `dist_m` is its height, `weapon` its path) and `BIG_FALL` at the start of the warning before it falls, 2.2 s before it leaves its foot. The extra column of `BIG_FALL` holds `way`, `seed`, `yaw` (degrees), `warn` (s) and `press` (pressure on what was left of the foot, 1 as built); `way` and `seed` alone decide the whole fall. A log without `BIG_STANDS` is from a match without it. The holes, props and deaths that the fall causes have their usual rows (`WALL_HOLE`, `WALL_CELLS`, `PROP_BREAK`, `KILL` with the weapon `CHIMNEY`), and each part that lands leaves an `EXPLOSION` row with `src=collapse`.
+
 Both editions of the game write the same files in the same schema. They differ in what can be played and in the update rate of far bots:
 
 | | Research edition | Public edition (`LR2_PUBLIC`) |
