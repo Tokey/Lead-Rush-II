@@ -2,6 +2,23 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round9 (2026-12-22 21:22)
+
+Do new rules for the view, the keys and the gun, measured from the player's own matches, beat the profile without them?
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| b0h | shipped profile, heard is not seen | 2 | **82.88** | 0.21 | 83.03, 82.73 | 80.99 | 95.9 | 0.823 |  |
+| c2k | b0h with the player's way of using the keys | 2 | **82.45** | 2.31 | 84.08, 80.82 | 80.51 | 96.6 | 0.834 | 1.0 |
+| c2v | b0h with rules for the view (contact, after a string, reload, after a kill) | 1 | **75.91** |  | 75.91 | 75.32 | 94.0 | 0.889 | 0.6667 |
+| c2 | view, look, keys and mood together | 1 | **72.86** |  | 72.86 | 72.05 | 94.5 | 0.918 | 0.6667 |
+| cL | only the first look rules | 1 | **80.74** |  | 80.74 | 79.33 | 96.2 | 0.853 | 0.6667 |
+| cK | only the first key rules | 1 | **77.48** |  | 77.48 | 76.01 | 95.7 | 0.885 | 0.6667 |
+| cG | only the first gun rules | 1 | **78.61** |  | 78.61 | 73.9 | 94.8 | 0.867 | 0.6667 |
+| c1a | all first rules together | 2 | **72.38** | 1.86 | 71.07, 73.7 | 69.77 | 94.1 | 0.919 | 0.3333 |
+
+No. Every new rule made the bot easier to tell apart, although each of them brought its own numbers closer to the player: the rules draw their values one by one, so the look comes out too smooth and too regular. No bench may decide alone, but none of these profiles is near b0h, which stays. In the player's own twelve matches of the evening the same bot was rated 95 to 100 by the player. New ruler HLI v3.3 with these matches in it: b0h 82.1 (10 benches, SD 1.6, detector AUC 0.837), m1 83.9 (3 benches); the detector now reads 0.50 for the player. The next round plays pieces of the player's own mouse movements that fit the situation, instead of making them by rule.
+
 ## round8 (2026-12-22 18:22)
 
 Do the look settings, with drifting habits (m1) or at a middle size without them (p1), beat the profile without them?

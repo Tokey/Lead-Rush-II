@@ -1,0 +1,143 @@
+{
+ "name": "round9",
+ "time": "2026-12-22T21:22",
+ "asked": "Do new rules for the view, the keys and the gun, measured from the player's own matches, beat the profile without them?",
+ "decided": "No. Every new rule made the bot easier to tell apart, although each of them brought its own numbers closer to the player: the rules draw their values one by one, so the look comes out too smooth and too regular. No bench may decide alone, but none of these profiles is near b0h, which stays. In the player's own twelve matches of the evening the same bot was rated 95 to 100 by the player. New ruler HLI v3.3 with these matches in it: b0h 82.1 (10 benches, SD 1.6, detector AUC 0.837), m1 83.9 (3 benches); the detector now reads 0.50 for the player. The next round plays pieces of the player's own mouse movements that fit the situation, instead of making them by rule.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "b0h",
+   "what": "shipped profile, heard is not seen",
+   "benches": [
+    "v5b0h_9",
+    "v7b0h_1"
+   ],
+   "v32": [
+    83.03,
+    82.73
+   ],
+   "v32_mean": 82.88,
+   "v32_sd": 0.21,
+   "v31_mean": 80.99,
+   "segments": 95.9,
+   "auc": 0.823,
+   "p_against_first": null
+  },
+  {
+   "arm": "c2k",
+   "what": "b0h with the player's way of using the keys",
+   "benches": [
+    "v6c2k_1",
+    "v7c2k_1"
+   ],
+   "v32": [
+    84.08,
+    80.82
+   ],
+   "v32_mean": 82.45,
+   "v32_sd": 2.31,
+   "v31_mean": 80.51,
+   "segments": 96.6,
+   "auc": 0.834,
+   "p_against_first": 1.0
+  },
+  {
+   "arm": "c2v",
+   "what": "b0h with rules for the view (contact, after a string, reload, after a kill)",
+   "benches": [
+    "v7c2v_1"
+   ],
+   "v32": [
+    75.91
+   ],
+   "v32_mean": 75.91,
+   "v32_sd": null,
+   "v31_mean": 75.32,
+   "segments": 94.0,
+   "auc": 0.889,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "c2",
+   "what": "view, look, keys and mood together",
+   "benches": [
+    "v7c2_1"
+   ],
+   "v32": [
+    72.86
+   ],
+   "v32_mean": 72.86,
+   "v32_sd": null,
+   "v31_mean": 72.05,
+   "segments": 94.5,
+   "auc": 0.918,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "cL",
+   "what": "only the first look rules",
+   "benches": [
+    "v5cL_1"
+   ],
+   "v32": [
+    80.74
+   ],
+   "v32_mean": 80.74,
+   "v32_sd": null,
+   "v31_mean": 79.33,
+   "segments": 96.2,
+   "auc": 0.853,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "cK",
+   "what": "only the first key rules",
+   "benches": [
+    "v5cK_1"
+   ],
+   "v32": [
+    77.48
+   ],
+   "v32_mean": 77.48,
+   "v32_sd": null,
+   "v31_mean": 76.01,
+   "segments": 95.7,
+   "auc": 0.885,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "cG",
+   "what": "only the first gun rules",
+   "benches": [
+    "v5cG_1"
+   ],
+   "v32": [
+    78.61
+   ],
+   "v32_mean": 78.61,
+   "v32_sd": null,
+   "v31_mean": 73.9,
+   "segments": 94.8,
+   "auc": 0.867,
+   "p_against_first": 0.6667
+  },
+  {
+   "arm": "c1a",
+   "what": "all first rules together",
+   "benches": [
+    "v5c1a_1",
+    "v5c1a_2"
+   ],
+   "v32": [
+    71.07,
+    73.7
+   ],
+   "v32_mean": 72.38,
+   "v32_sd": 1.86,
+   "v31_mean": 69.77,
+   "segments": 94.1,
+   "auc": 0.919,
+   "p_against_first": 0.3333
+  }
+ ]
+}
