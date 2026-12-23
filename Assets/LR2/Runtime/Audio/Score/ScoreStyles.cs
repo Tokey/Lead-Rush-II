@@ -7,12 +7,16 @@ namespace LR2.Score
 
     public enum ScoreScale : byte { Aeolian, Dorian, Phrygian, Harmonic, Count }
 
-    /// <summary>Drum grammars. Each match writes its own patterns inside the rules of a grammar.</summary>
-    public enum GrooveKind : byte { FourFloor, HalfTime, Broken, Toms, Industrial, Electro, Straight, Count }
+    /// <summary>Drum grammars of a rock band. Each match writes its own patterns inside the rules of a grammar.</summary>
+    public enum GrooveKind : byte { Rock, Drive, Gallop, HalfTime, Toms, Punk, Stomp, Count }
 
-    public enum BassKind : byte { Rolling, OffBeat, Gallop, Riff, Long, Eighths, Pulse, Count }
+    /// <summary>What the picked bass does under the riff: straight eighths, the riff itself, long roots, the gallop.</summary>
+    public enum BassKind : byte { Eighths, Lock, Root, Gallop, Count }
 
-    public enum OstinatoKind : byte { PedalLine, Neighbour, Dotted, Octaves, Falling, Count }
+    /// <summary>How a guitar riff is built. The last two are chords for the wide parts.</summary>
+    public enum RiffKind : byte { Chug, Gallop, Pedal, Stomp, Run, Ring, Down, Count }
+
+    public enum OstinatoKind : byte { Eighths, Sixteenths, Octaves, Neighbour, Falling, Count }
 
     /// <summary>Weights and limits of one map. Every weight is relative: 1 = usual, 0 = never.</summary>
     public sealed class ScoreStyle
@@ -22,90 +26,104 @@ namespace LR2.Score
         public float[] modes;        // by ScoreScale
         public float[] grooves;      // by GrooveKind
         public float[] basses;       // by BassKind
+        public float[] riffs;        // by RiffKind, the first five
         public float[] ostinatos;    // by OstinatoKind
+        public float down;           // share of the wide parts in struck eighths instead of ringing chords
         public float light;          // -1 dark .. 1 open: which chords the map leans to
         public float grit;           // share of the distorted bass
         public float metal, toms;    // how early they enter
-        public float lead, arp, stab, strings, brass, ostinato, warm;   // how often each colour is chosen
-        public float swing;          // delay of every second 16th, share of a 16th
+        public float lead, arp, strings, brass, ostinato, warm;   // how often each colour is chosen (brass and warm chords: 0, the kits leave them out)
         public float leadSpace;      // share of the phrases without a tune
         public float topsCap;        // energy the hats see at most (keeps room for steps and shots)
         public float pedal;          // share of chord paths over a held bass note
-        public int motifColour;      // semitone above the tonic that the motif likes to touch (1 flat second, 2 ninth, 6 tritone, 8 flat sixth, 9 dorian sixth)
+        public int motifColour;      // semitone above the tonic that the riff and the motif like to touch (1 flat second, 3 third, 6 tritone, 8 flat sixth, 10 flat seventh)
         public int leadShift;        // semitones: a map may sing lower than the others
         public int rootLow;          // lowest note of the bass register
+        public float[] tonics;       // weight of each first key, by semitone from C: a riff wants the open low string
     }
 
     public static class ScoreStyles
     {
         // order of the weights:            Aeolian Dorian Phrygian Harmonic
-        // grooves:                          4floor half broken toms industrial electro straight
-        // basses:                           rolling offbeat gallop riff long eighths pulse
-        // ostinatos:                        pedalline neighbour dotted octaves falling
+        // grooves:                          rock drive gallop halftime toms punk stomp
+        // basses:                           eighths lock root gallop
+        // riffs:                            chug gallop pedal stomp run
+        // ostinatos:                        eighths sixteenths octaves neighbour falling
+        // tonics:                           c c# d d# e f f# g g# a a# b
 
-        /// <summary>Salt heaps by the sea in low gold light: wide and cold, driving, open fifths, high strings.</summary>
+        /// <summary>Salt heaps by the sea in low gold light: wide open strings, driving eighths, ringing chords, octave tunes.</summary>
         private static readonly ScoreStyle Saltworks = new ScoreStyle
         {
-            map = "Saltworks", bpmLow = 117f, bpmHigh = 125f,
-            modes = new[] { 3.0f, 3.0f, 0.6f, 0.2f },
-            grooves = new[] { 3.0f, 1.0f, 1.7f, 0.8f, 0.4f, 1.7f, 1.5f },
-            basses = new[] { 2.4f, 1.4f, 1.1f, 2.0f, 1.0f, 1.4f, 1.3f },
-            ostinatos = new[] { 2.0f, 0.7f, 2.0f, 1.0f, 1.4f },
-            light = 0.18f, grit = 0.45f, metal = 0.45f, toms = 0.6f,
-            lead = 1.0f, arp = 0.7f, stab = 0.8f, strings = 1.1f, brass = 0.5f, ostinato = 1.0f, warm = 1.1f,
-            swing = 0.05f, leadSpace = 0.42f, topsCap = 0.95f, pedal = 0.45f, motifColour = 2, leadShift = 0, rootLow = 28
+            map = "Saltworks", bpmLow = 126f, bpmHigh = 136f,
+            modes = new[] { 4.0f, 0.8f, 0.8f, 0.2f },
+            grooves = new[] { 2.6f, 3.0f, 1.4f, 0.4f, 0.8f, 0.7f, 0.8f },
+            basses = new[] { 3.0f, 1.6f, 0.5f, 0.8f },
+            riffs = new[] { 1.8f, 1.2f, 3.0f, 0.8f, 1.4f },
+            ostinatos = new[] { 2.0f, 1.2f, 1.2f, 0.6f, 1.2f },
+            down = 0.30f, light = 0.10f, grit = 0.55f, metal = 0.15f, toms = 0.7f,
+            lead = 1.1f, arp = 1.0f, strings = 0.8f, brass = 0f, ostinato = 0.8f, warm = 0f,
+            leadSpace = 0.42f, topsCap = 0.95f, pedal = 0.15f, motifColour = 8, leadShift = 0, rootLow = 26,
+            tonics = new[] { 0f, 0f, 1.4f, 0f, 4f, 0.5f, 1.4f, 0f, 0f, 1f, 0f, 0f }
         };
 
-        /// <summary>Abandoned blocks under sodium lamps: gritty, broken beats, distrust, flat seconds.</summary>
+        /// <summary>Abandoned blocks under sodium lamps: low, mean, tight muted strings, flat seconds, a synth pulse behind.</summary>
         private static readonly ScoreStyle Deadsector = new ScoreStyle
         {
-            map = "Deadsector", bpmLow = 108f, bpmHigh = 116f,
-            modes = new[] { 2.4f, 0.5f, 3.0f, 0.3f },
-            grooves = new[] { 1.1f, 2.0f, 3.0f, 0.6f, 1.2f, 3.0f, 0.9f },
-            basses = new[] { 1.1f, 0.6f, 0.8f, 3.6f, 1.3f, 0.9f, 1.7f },
-            ostinatos = new[] { 1.4f, 2.0f, 1.2f, 1.4f, 1.0f },
-            light = -0.20f, grit = 0.90f, metal = 0.85f, toms = 0.5f,
-            lead = 0.85f, arp = 0.5f, stab = 1.3f, strings = 0.5f, brass = 0.5f, ostinato = 1.0f, warm = 0.6f,
-            swing = 0.10f, leadSpace = 0.48f, topsCap = 0.95f, pedal = 0.55f, motifColour = 1, leadShift = -3, rootLow = 28
+            map = "Deadsector", bpmLow = 116f, bpmHigh = 125f,
+            modes = new[] { 1.8f, 0.2f, 4.0f, 0.3f },
+            grooves = new[] { 3.0f, 1.8f, 1.2f, 0.5f, 0.7f, 0.3f, 1.4f },
+            basses = new[] { 1.8f, 3.0f, 0.5f, 0.8f },
+            riffs = new[] { 3.4f, 1.3f, 1.4f, 1.1f, 1.4f },
+            ostinatos = new[] { 1.6f, 1.6f, 1.0f, 1.8f, 0.8f },
+            down = 0.35f, light = -0.25f, grit = 0.95f, metal = 0.45f, toms = 0.6f,
+            lead = 0.85f, arp = 0.7f, strings = 0.7f, brass = 0f, ostinato = 1.3f, warm = 0f,
+            leadSpace = 0.50f, topsCap = 0.95f, pedal = 0.20f, motifColour = 1, leadShift = -3, rootLow = 26,
+            tonics = new[] { 0f, 0f, 3.4f, 0.8f, 3.0f, 1f, 0.8f, 0f, 0f, 0f, 0f, 0f }
         };
 
-        /// <summary>Hammers and hot steel: heavy, slower, toms and metal, low brass and strings.</summary>
+        /// <summary>Hammers and hot steel: the heaviest, slow and square, big toms, anvils on the backbeat, tritones.</summary>
         private static readonly ScoreStyle Foundry = new ScoreStyle
         {
-            map = "Foundry", bpmLow = 104f, bpmHigh = 112f,
-            modes = new[] { 2.4f, 0.5f, 2.0f, 1.0f },
-            grooves = new[] { 1.2f, 2.2f, 0.7f, 3.0f, 3.0f, 0.8f, 0.9f },
-            basses = new[] { 0.8f, 0.4f, 1.9f, 1.6f, 1.6f, 2.0f, 2.0f },
-            ostinatos = new[] { 2.4f, 1.6f, 1.2f, 0.8f, 1.2f },
-            light = -0.12f, grit = 0.65f, metal = 1.3f, toms = 1.3f,
-            lead = 0.6f, arp = 0.25f, stab = 0.7f, strings = 1.0f, brass = 1.3f, ostinato = 1.5f, warm = 0.6f,
-            swing = 0.0f, leadSpace = 0.50f, topsCap = 0.85f, pedal = 0.50f, motifColour = 8, leadShift = -5, rootLow = 28
+            map = "Foundry", bpmLow = 110f, bpmHigh = 119f,
+            modes = new[] { 2.2f, 0.1f, 3.0f, 0.8f },
+            grooves = new[] { 2.2f, 1.0f, 2.2f, 1.1f, 1.5f, 0.1f, 2.2f },
+            basses = new[] { 1.2f, 3.4f, 0.8f, 1.2f },
+            riffs = new[] { 2.4f, 2.6f, 0.7f, 2.0f, 0.8f },
+            ostinatos = new[] { 2.4f, 0.8f, 0.8f, 1.6f, 1.0f },
+            down = 0.20f, light = -0.15f, grit = 0.85f, metal = 1.2f, toms = 1.3f,
+            lead = 0.7f, arp = 0.45f, strings = 0.8f, brass = 0f, ostinato = 0.8f, warm = 0f,
+            leadSpace = 0.52f, topsCap = 0.88f, pedal = 0.25f, motifColour = 6, leadShift = -5, rootLow = 26,
+            tonics = new[] { 0f, 0f, 4.0f, 1.0f, 2.4f, 0.6f, 0f, 0f, 0f, 0f, 0f, 0f }
         };
 
-        /// <summary>Lit lanes and steel targets: exact, quick, clean lines, little drama.</summary>
+        /// <summary>Lit lanes and steel targets: the fastest, exact running eighths, gallops, clean edges, little drama.</summary>
         private static readonly ScoreStyle TestRange = new ScoreStyle
         {
-            map = "TestRange", bpmLow = 122f, bpmHigh = 130f,
-            modes = new[] { 2.2f, 3.2f, 0.3f, 0.0f },
-            grooves = new[] { 3.0f, 0.6f, 1.6f, 0.4f, 0.6f, 1.6f, 2.0f },
-            basses = new[] { 2.6f, 2.2f, 0.9f, 1.4f, 0.4f, 1.6f, 1.6f },
-            ostinatos = new[] { 1.6f, 0.5f, 2.2f, 1.6f, 1.0f },
-            light = 0.10f, grit = 0.30f, metal = 0.35f, toms = 0.35f,
-            lead = 0.75f, arp = 0.95f, stab = 0.9f, strings = 0.6f, brass = 0.25f, ostinato = 1.1f, warm = 0.9f,
-            swing = 0.03f, leadSpace = 0.52f, topsCap = 0.90f, pedal = 0.45f, motifColour = 9, leadShift = 0, rootLow = 28
+            map = "TestRange", bpmLow = 138f, bpmHigh = 149f,
+            modes = new[] { 4.0f, 1.2f, 0.6f, 0.0f },
+            grooves = new[] { 2.0f, 3.4f, 1.6f, 0.1f, 0.4f, 2.4f, 0.4f },
+            basses = new[] { 4.0f, 1.2f, 0.2f, 0.8f },
+            riffs = new[] { 2.2f, 1.6f, 2.0f, 0.3f, 2.2f },
+            ostinatos = new[] { 2.4f, 1.0f, 1.6f, 0.4f, 0.8f },
+            down = 0.60f, light = 0.05f, grit = 0.45f, metal = 0.10f, toms = 0.45f,
+            lead = 0.8f, arp = 0.8f, strings = 0.4f, brass = 0f, ostinato = 1.0f, warm = 0f,
+            leadSpace = 0.52f, topsCap = 0.92f, pedal = 0.10f, motifColour = 10, leadShift = 0, rootLow = 26,
+            tonics = new[] { 0f, 0f, 0.8f, 0f, 3.4f, 0.4f, 2.0f, 0.6f, 0f, 1.4f, 0f, 0f }
         };
 
-        /// <summary>The menu: the same world before the match, a slower piece that goes through a form of its own.</summary>
+        /// <summary>The menu: the same band before the match, slow burning, a clean guitar over a drone, then the weight comes in.</summary>
         private static readonly ScoreStyle Menu = new ScoreStyle
         {
-            map = "Menu", bpmLow = 104f, bpmHigh = 112f,
-            modes = new[] { 3.0f, 2.0f, 0.8f, 0.4f },
-            grooves = new[] { 1.6f, 2.2f, 1.2f, 0.9f, 0.5f, 1.6f, 0.8f },
-            basses = new[] { 1.6f, 0.6f, 0.8f, 1.8f, 1.8f, 1.4f, 1.6f },
-            ostinatos = new[] { 2.0f, 1.0f, 1.8f, 0.8f, 1.4f },
-            light = 0.0f, grit = 0.45f, metal = 0.5f, toms = 0.7f,
-            lead = 1.2f, arp = 0.7f, stab = 0.6f, strings = 1.2f, brass = 0.8f, ostinato = 1.1f, warm = 1.1f,
-            swing = 0.04f, leadSpace = 0.34f, topsCap = 0.70f, pedal = 0.45f, motifColour = 2, leadShift = -2, rootLow = 28
+            map = "Menu", bpmLow = 96f, bpmHigh = 104f,
+            modes = new[] { 3.4f, 0.4f, 1.6f, 0.4f },
+            grooves = new[] { 2.4f, 1.4f, 0.4f, 1.6f, 1.6f, 0.0f, 1.0f },
+            basses = new[] { 2.4f, 1.6f, 1.6f, 0.0f },
+            riffs = new[] { 2.2f, 0.4f, 3.0f, 1.6f, 0.8f },
+            ostinatos = new[] { 2.4f, 1.0f, 1.0f, 1.0f, 1.4f },
+            down = 0.10f, light = -0.05f, grit = 0.55f, metal = 0.2f, toms = 0.8f,
+            lead = 1.3f, arp = 1.8f, strings = 1.1f, brass = 0f, ostinato = 0.8f, warm = 0f,
+            leadSpace = 0.32f, topsCap = 0.72f, pedal = 0.30f, motifColour = 8, leadShift = -2, rootLow = 26,
+            tonics = new[] { 0f, 0f, 2.4f, 0f, 4f, 0f, 0.8f, 0f, 0f, 0.6f, 0f, 0f }
         };
 
         /// <summary>The style of a map by its scene name; anything unknown plays like Saltworks.</summary>

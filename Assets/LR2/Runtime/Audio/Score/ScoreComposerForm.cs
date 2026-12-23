@@ -74,7 +74,7 @@ namespace LR2.Score
         private readonly sbyte[] _padLast = new sbyte[4];
 
         // ---------- figures in use
-        private int _groove, _bass, _ostA, _ostB, _arp, _stab;
+        private int _groove, _bass, _ostA, _ostB, _arp;
         private Part _colours;
         private readonly int[] _partAge = new int[16];
         private LeadForm _lastForm, _formBefore;
@@ -94,7 +94,7 @@ namespace LR2.Score
             _formPart = FormPart.Opening; _stage = 0; _keyStage = 0; _turnsDone = 0; _driveBars = 0;
             _lastBlock = -1; _block = PickBlock(ref r); _blockStep = 0; _phraseNo = 0; _menuStep = 0; _afterCount = 0; _waitCount = 0;
             _phrase = null; _cut = false; _cutAt = -1; _wantedSet = false; _tunesInRow = 0; _sinceTheme = 0; _altScene = 0UL; _final = _lastTen = _over = false;
-            _groove = 0; _bass = 0; _ostA = 0; _ostB = 1; _arp = 0; _stab = 0; _colours = Part.None; Array.Clear(_partAge, 0, _partAge.Length);
+            _groove = 0; _bass = 0; _ostA = 0; _ostB = 1; _arp = 0; _colours = Part.None; Array.Clear(_partAge, 0, _partAge.Length);
             _lastForm = _formBefore = LeadForm.Rest; _climb = 0; _lastCycle = null; _stringsLast = 0;
             Array.Clear(_padLast, 0, 4); Array.Clear(_lastFills, 0, _lastFills.Length);
             Array.Clear(_grooveHeard, 0, GroovesMade); _grooveHeard[0] = 1; Array.Clear(_ostHeard, 0, OstinatosMade);
@@ -169,12 +169,12 @@ namespace LR2.Score
             {
                 case Role.Countdown: floor = 0.20f; break;
                 case Role.Open: floor = 0.24f; break;
-                case Role.Build: floor = 0.29f; break;
+                case Role.Build: floor = 0.27f; break;
                 case Role.FinalLift: case Role.FinalDrive: floor = 0.66f; break;
                 case Role.LastTen: floor = 0.74f; break;
                 case Role.Sudden: floor = 0.52f; break;
                 case Role.Break: floor = 0.16f; break;
-                default: floor = 0.27f + 0.07f * st.progress; break;
+                default: floor = 0.23f + 0.08f * st.progress; break;
             }
             if (_formPart == FormPart.Driving)
             {
@@ -323,20 +323,20 @@ namespace LR2.Score
             string Text(Motif m) { string s = ""; for (int i = 0; i < m.count; i++) s += $" {m.deg[i]}@{m.pos[i]}+{m.len[i]}"; return FormattableString.Invariant($"{m.span}:{s} ({m.score:F2})"); }
             Trace("motif," + Text(_motif)); Trace("motif2," + Text(_motif2));
             for (int i = 0; i < Stages; i++) Trace($"key,{i},{_keys[i].tonic},{_keys[i].mode}");
+            foreach (Riff f in _riffs)
+            {
+                string t = "";
+                for (int s = 0; s < RiffGrid; s++) t += (s % 16 == 0 ? " |" : s % 4 == 0 ? " " : "") + (f.stroke[s] == Stroke.Rest ? "." : f.stroke[s] == Stroke.Mute ? "x" : (f.stroke[s] == Stroke.Chord ? "" : "'") + f.semi[s]);
+                Trace($"riff,{f.id},{f.kind},{t}");
+            }
             foreach (Groove g in _grooves)
             {
-                Trace($"groove,{g.id},{g.kind},{_basses[g.id * 2].kind},{_basses[g.id * 2 + 1].kind}");
+                Trace($"groove,{g.id},{g.kind},{_basses[g.id * 2]},{_basses[g.id * 2 + 1]}");
                 for (int l = 0; l < Lanes; l++)
                 {
                     string t = "";
                     for (int s = 0; s < Grid; s++) { float v = g.vel[l * Grid + s]; t += (s % 16 == 0 ? "|" : s % 4 == 0 ? " " : "") + (v <= 0f ? "." : ((int)(g.need[l * Grid + s] * 9.99f)).ToString()); }
                     Trace($"lane,{g.id},{(Lane)l},{t}");
-                }
-                for (int k = 0; k < 2; k++)
-                {
-                    BassFigure f = _basses[g.id * 2 + k]; string t = "", n = "";
-                    for (int s = 0; s < Grid; s++) { string gap = s % 16 == 0 ? "|" : s % 4 == 0 ? " " : ""; t += gap + (f.vel[s] <= 0f ? "." : "R85741wa4"[(int)f.tone[s]].ToString()); n += gap + (f.vel[s] <= 0f ? "." : ((int)(f.need[s] * 9.99f)).ToString()); }
-                    Trace($"bass,{g.id},{f.kind},{t},{n}");
                 }
             }
         }
@@ -346,7 +346,7 @@ namespace LR2.Score
             string chords = "";
             for (int h = 0; h < p.bars * 2; h++) if (!p.sameAs[h]) chords += (chords == "" ? "" : " ") + h + ":" + p.chord[h].root + "/" + p.chord[h].bass + "t" + p.chord[h].type;
             Half a = p.half[0], z = p.half[1];
-            Trace(FormattableString.Invariant($"phrase,{p.number},{p.startBar},{p.bars},{p.role},{_formPart},{p.tonic},{p.mode},{chords},{a.groove.kind}#{a.groove.id}v{a.groove.change}>{z.groove.change},{a.bass.kind}#{a.bass.id}v{a.bass.change}>{z.bass.change},{a.ostA.kind}#{a.ostA.id}v{a.ostA.change}>{z.ostA.change},{((p.parts | p.partsLate) & ~Part.Bass).ToString().Replace(", ", "+")},{p.form},{p.fillMid}/{p.fillEnd},{p.crash:F2},{_bpm:F2}"));
+            Trace(FormattableString.Invariant($"phrase,{p.number},{p.startBar},{p.bars},{p.role},{_formPart},{p.tonic},{p.mode},{chords},{a.groove.kind}#{a.groove.id}v{a.groove.change}>{z.groove.change},{a.bass}>{z.bass},{a.riff.kind}#{a.riff.id},{a.ostA.kind}#{a.ostA.id}v{a.ostA.change}>{z.ostA.change},{((p.parts | p.partsLate) & ~Part.Bass).ToString().Replace(", ", "+")},{p.form},{p.fillMid}/{p.fillEnd},{p.crash:F2},{_bpm:F2}"));
         }
 
         private void ChooseHarmony(PhrasePlan p, Role role, in ScoreState st, float e)
@@ -354,18 +354,17 @@ namespace LR2.Score
             CycleUse use;
             switch (role)
             {
-                case Role.Contrast: use = CycleUse.Contrast; break;
+                case Role.Contrast: case Role.Full: use = CycleUse.Contrast; break;       // the wide part has a path of its own
                 case Role.Pulse: case Role.Space: case Role.Creep: case Role.Open: case Role.Countdown: case Role.Sudden: use = CycleUse.Suspense; break;
                 case Role.Break: case Role.End: case Role.After: use = CycleUse.Break; break;
                 case Role.Lift: case Role.Turn: case Role.FinalLift: case Role.LastTen: use = CycleUse.Lift; break;
                 case Role.FinalDrive: use = CycleUse.Final; break;
-                case Role.Strip: use = _lastCycle != null ? _lastCycle.use : CycleUse.Main; break;
                 default: use = CycleUse.Main; break;
             }
             // ahead the chords open, behind they darken
             float lean = Playing ? _lean : 0f, want = _style.light + 0.75f * lean - 0.12f * _dark;
             if (st.phase == ScorePhase.Won) want = 0.5f; else if (st.phase == ScorePhase.Lost) want = -0.6f;
-            if (use == CycleUse.Main || use == CycleUse.Contrast)
+            if (use == CycleUse.Main)
             {
                 if (lean > 0.2f && _rng.Chance(0.35f + lean)) use = CycleUse.Light;
                 else if (lean < -0.2f && _rng.Chance(0.35f - lean)) use = CycleUse.Dark;
@@ -373,7 +372,7 @@ namespace LR2.Score
             Cycle c;
             // a path of chords belongs to its scene: it comes again with other figures before the next one is opened
             bool same = _lastCycle != null && _lastCycle.id / CyclesPerStage == _stage && _phraseNo > 1 && _lastCycle.use != CycleUse.Suspense && _lastCycle.use != CycleUse.Break && _lastCycle.use != CycleUse.Lift;
-            bool keep = same && ((role == Role.Vary || role == Role.Add || role == Role.Strip) && _lastCycle.heard < 4 || (role == Role.Full || role == Role.State) && _back && _lastCycle.heard < 5 && Math.Abs(_lastCycle.light - want) < 0.45f);
+            bool keep = same && (use == CycleUse.Contrast) == (_lastCycle.use == CycleUse.Contrast) && ((role == Role.Vary || role == Role.Add || role == Role.Strip) && _lastCycle.heard < 4 || (role == Role.Full || role == Role.State) && _back && _lastCycle.heard < 5 && Math.Abs(_lastCycle.light - want) < 0.45f);
             c = keep ? _lastCycle : PickCycle(use, want, ref _rng);
             c.heard++; _lastCycle = c; p.cycle = c;
             for (int h = 0; h < p.bars * 2; h++)
@@ -386,7 +385,7 @@ namespace LR2.Score
             {
                 // the room after the last chord still holds that chord
                 bool lost = st.phase == ScorePhase.Lost;
-                var last = new Chord { root = (sbyte)(lost ? 8 : 0), bass = (sbyte)(lost ? 8 : 0), type = (byte)(lost ? 3 : st.phase == ScorePhase.Won ? 6 : 7), light = lost ? -0.4f : 0.3f };
+                var last = new Chord { root = (sbyte)(lost ? 8 : 0), bass = (sbyte)(lost ? 8 : 0), type = (byte)(st.phase == ScorePhase.Draw ? 7 : 8), light = lost ? -0.4f : 0.3f };
                 foreach (int t in ChordTones[last.type]) last.mask |= (ushort)(1 << Pc(last.root + t));
                 for (int h = 0; h < 4 && h < p.bars * 2; h++) { p.chord[h] = last; p.sameAs[h] = h > 0; }
                 if (p.bars > 2) p.sameAs[4] = false;
@@ -413,7 +412,7 @@ namespace LR2.Score
                 if (cost < bestCost) { bestCost = cost; best = root; }
             }
             int at = Pc(shift + best);
-            int[] tones = best == 7 ? ChordTones[11] : best == 10 ? ChordTones[6] : ChordTones[4];
+            int[] tones = ChordTones[8];
             var c = new Chord { root = (sbyte)at, bass = (sbyte)at, tension = 0.9f, light = 0.2f };
             foreach (int t in tones) c.mask |= (ushort)(1 << Pc(at + t));
             int from = p.bars * 2 - (p.bars > 4 ? 4 : 2);
@@ -422,31 +421,36 @@ namespace LR2.Score
 
         private void ChooseFigures(PhrasePlan p, Role role, PhrasePlan last, float e)
         {
-            // a groove stays for 16 to 24 bars with one change per phrase; contrast and turning points bring another one
+            // a scene is one riff with its beat and its bass: verse and wide part, 16 to 32 bars; the next verse may open another one
             if (last != null) _sceneBars += Math.Max(0, p.startBar - last.startBar);
-            bool fresh = last == null || role == Role.FinalLift || Leaves(last.role) || (role == Role.Sudden && last.role != Role.Sudden) || _sceneBars >= 32
-                || (_sceneBars >= 14 && !_back && (role == Role.Contrast || role == Role.State || role == Role.Full));
+            bool verse = role == Role.State || role == Role.Vary || role == Role.Add || role == Role.Contrast;
+            bool fresh = last == null || role == Role.FinalLift || Leaves(last.role) || (role == Role.Sudden && last.role != Role.Sudden) || _sceneBars >= 40
+                || (_sceneBars >= 16 && !_back && (role == Role.State || (verse && last.role == Role.Full)));
             if (fresh) _sceneBars = 0;
             if (fresh && last != null)
             {
-                // not what was heard last or most, and not the same grammar twice in a row; every second drive has its own four
-                int half = _turnsDone % 2 == 0 ? 0 : 4;
-                for (int i = 0; i < GroovesMade; i++)
-                    _w[i] = i == _groove ? 0f : (i / 4 == half / 4 ? 1f : 0.22f) * (_grooves[i].kind == _grooves[_groove].kind ? 0.08f : 1f) / (1f + 1.5f * _grooveHeard[i]) * Suits(_grooves[i].kind);
-                int g = _rng.Pick(_w, GroovesMade);
+                // the first riff is the one of the match: it comes back between the others, and the end belongs to it
+                int g = 0;
+                if (role != Role.FinalLift || _groove == 0)
+                {
+                    int half = _turnsDone % 2 == 0 ? 0 : 4;
+                    for (int i = 0; i < GroovesMade; i++)
+                        _w[i] = i == _groove ? 0f : (i / 4 == half / 4 ? 1f : 0.22f) * (_grooves[i].kind == _grooves[_groove].kind ? 0.3f : 1f) / (1f + 1.5f * _grooveHeard[i]) * Suits(_grooves[i].kind);
+                    if (_groove != 0) _w[0] = Math.Max(_w[0], 0.9f);
+                    g = _rng.Pick(_w, GroovesMade);
+                }
                 _groove = g; _bass = PickBass(g);
                 _grooveHeard[g]++;
-                _stab = g * 2 + _rng.Int(2);
                 // another scene, another band: some instruments take the sound of the other palette
                 for (int i = 0; i < (int)Ins.Count; i++)
                     if (_insAlt[i] != _ins[i] && _rng.Chance(0.5f)) _altScene ^= 1UL << i;
             }
             p.alt = _altScene;
             if (last != null && !fresh && role == Role.Add && _rng.Chance(0.4f)) _bass = _groove * BassesPerGroove + (_bass % BassesPerGroove + 1) % BassesPerGroove;
-            if (last == null || (fresh || role == Role.Contrast || role == Role.Creep || (_sceneBars >= 12 && role == Role.State))) 
+            if (last == null || fresh || role == Role.Contrast || role == Role.Creep)
             {
-                _ostA = PickOstinato(_grooves[_groove], _basses[_bass], _ostA, -1);
-                _ostB = PickOstinato(_grooves[_groove], _basses[_bass], _ostB, (int)_ostinatos[_ostA].kind);
+                _ostA = PickOstinato(_ostA, -1);
+                _ostB = PickOstinato(_ostB, (int)_ostinatos[_ostA].kind);
                 _arp = (_arp + 1 + _rng.Int(ArpsMade - 1)) % ArpsMade;
             }
             Half a = p.half[0], b = p.half[1];
@@ -454,38 +458,41 @@ namespace LR2.Score
             int change = changed ? 1 + _rng.Int(GrooveChanges - 1) : 0;
             if (changed && change == _grooveChange) change = 1 + change % (GrooveChanges - 1);
             _grooveChange = change;
+            bool wide = role == Role.Full || role == Role.FinalDrive || (role == Role.Contrast && _rng.Chance(0.6f));
+            a.riff = b.riff = wide ? _riffs[GroovesMade + (_groove + _turnsDone) % WideRiffs] : _riffs[_groove];
             a.groove.CopyFrom(_grooves[_groove]);
             if (change > 0) VaryGroove(a.groove, change, ref _rng);
-            a.bass.CopyFrom(_basses[_bass]);
-            if (changed && _rng.Chance(0.6f)) VaryBass(a.bass, 1 + _rng.Int(BassChanges - 1), ref _rng);
-            a.ostA.CopyFrom(_ostinatos[_ostA]); a.ostB.CopyFrom(_ostinatos[_ostB]); a.arp.CopyFrom(_arps[_arp]); a.stab.CopyFrom(_stabs[_stab]);
-            if (changed) { VaryFigure(a.ostA, _rng.Int(FigureChanges), ref _rng); VaryFigure(a.ostB, _rng.Int(FigureChanges), ref _rng); if (_rng.Chance(0.5f)) VaryFigure(a.arp, 1 + _rng.Int(2) * 4, ref _rng); }
+            if (wide) Tops(a.groove, 0, a.groove.open == 0 ? 2 : a.groove.open, 1);
+            a.bass = _basses[_bass]; b.bass = p.bars > 4 && _rng.Chance(0.25f) ? _basses[_bass ^ 1] : a.bass;
+            a.ostA.CopyFrom(_ostinatos[_ostA]); a.ostB.CopyFrom(_ostinatos[_ostB]); a.arp.CopyFrom(_arps[_arp]);
+            if (changed) { VaryFigure(a.ostA, _rng.Int(FigureChanges), ref _rng); VaryFigure(a.ostB, _rng.Int(FigureChanges), ref _rng); if (_rng.Chance(0.4f)) VaryFigure(a.arp, 5, ref _rng); }
             if (role == Role.LastTen || role == Role.Sudden) a.ostA.pedal = true;
             // the second half says the same with one thing changed
             b.groove.CopyFrom(a.groove);
             if (p.bars > 4) VaryGroove(b.groove, 1 + _rng.Int(GrooveChanges - 1), ref _rng);
-            b.bass.CopyFrom(a.bass); if (p.bars > 4) VaryBass(b.bass, 1 + _rng.Int(BassChanges - 1), ref _rng);
-            b.ostA.CopyFrom(a.ostA); if (p.bars > 4 && _rng.Chance(0.6f)) VaryFigure(b.ostA, 1 + _rng.Int(FigureChanges - 1), ref _rng);
-            b.ostB.CopyFrom(a.ostB); if (p.bars > 4 && _rng.Chance(0.6f)) VaryFigure(b.ostB, 1 + _rng.Int(FigureChanges - 1), ref _rng);
-            b.arp.CopyFrom(a.arp); if (p.bars > 4 && _rng.Chance(0.5f)) VaryFigure(b.arp, 3, ref _rng);
-            b.stab.CopyFrom(_stabs[p.bars > 4 && _rng.Chance(0.4f) ? _stab ^ 1 : _stab]);
+            b.ostA.CopyFrom(a.ostA); if (p.bars > 4 && _rng.Chance(0.5f)) VaryFigure(b.ostA, 1 + _rng.Int(FigureChanges - 1), ref _rng);
+            b.ostB.CopyFrom(a.ostB); if (p.bars > 4 && _rng.Chance(0.5f)) VaryFigure(b.ostB, 1 + _rng.Int(FigureChanges - 1), ref _rng);
+            b.arp.CopyFrom(a.arp);
         }
         /// <summary>Who pushes gets the grammars that run, who holds the ones that wait and weigh.</summary>
         private float Suits(GrooveKind kind)
         {
-            bool runs = kind == GrooveKind.FourFloor || kind == GrooveKind.Broken || kind == GrooveKind.Electro || kind == GrooveKind.Straight;
+            bool runs = kind == GrooveKind.Rock || kind == GrooveKind.Drive || kind == GrooveKind.Gallop || kind == GrooveKind.Punk;
             return Playing ? (float)Math.Exp((runs ? 1.8 : -1.8) * (_push - 0.5f)) : 1f;
         }
 
         /// <summary>Of the basses written for a groove the busier one for a player who pushes, the sparer one for a player who holds.</summary>
         private int PickBass(int groove)
         {
-            int first = groove * BassesPerGroove, a = BassNotes(_basses[first], 0.6f), b = BassNotes(_basses[first + 1], 0.6f);
-            int busy = a >= b ? first : first + 1, spare = a >= b ? first + 1 : first;
+            int first = groove * BassesPerGroove;
+            bool turned = Busy[(int)_basses[first]] < Busy[(int)_basses[first + 1]];
+            int busy = turned ? first + 1 : first, spare = turned ? first : first + 1;
             if (Playing && _push > 0.62f && _rng.Chance(0.75f)) return busy;
             if (Playing && _push < 0.38f && _rng.Chance(0.75f)) return spare;
             return first + (_grooveHeard[groove] + _rng.Int(2)) % BassesPerGroove;
         }
+
+        private static readonly int[] Busy = { 2, 1, 0, 3 };     // by BassKind
 
         private int _grooveChange, _sceneBars;
         private ulong _altScene;
@@ -494,12 +501,12 @@ namespace LR2.Score
 
         // ---------------------------------------------------------------- who plays
 
-        private static readonly Part[] Colours = { Part.OstA, Part.OstB, Part.Arp, Part.PadWarm, Part.Stab, Part.Strings, Part.Brass };
-        private static readonly float[] ColourNeed = { 0.14f, 0.50f, 0.36f, 0.24f, 0.44f, 0.46f, 0.66f };
+        private static readonly Part[] Colours = { Part.OstA, Part.OstB, Part.Arp, Part.PadWarm, Part.Strings, Part.Brass };
+        private static readonly float[] ColourNeed = { 0.10f, 0.52f, 0.10f, 0.20f, 0.36f, 0.66f };
 
         private float ColourWeight(int i)
         {
-            switch (i) { case 0: return 1.5f * _style.ostinato; case 1: return 0.7f * _style.ostinato; case 2: return _style.arp; case 3: return _style.warm; case 4: return _style.stab; case 5: return _style.strings; default: return _style.brass; }
+            switch (i) { case 0: return 1.5f * _style.ostinato; case 1: return 0.7f * _style.ostinato; case 2: return _style.arp; case 3: return _style.warm; case 4: return _style.strings; default: return _style.brass; }
         }
 
         /// <summary>The set of colours changes by one or two voices per phrase: what has played longest leaves, what was silent longest comes in.</summary>
@@ -512,8 +519,8 @@ namespace LR2.Score
                 if ((_colours & Colours[i]) != 0 && ColourNeed[i] > level + 0.06f) { _colours &= ~Colours[i]; _partAge[i] = -1; }
                 if ((_colours & Colours[i]) != 0) { count++; _partAge[i]++; } else _partAge[i]--;
             }
-            int want = (int)Math.Round(0.5f + 4.0f * level + (Playing ? 0.8f * st.progress + 0.8f * (st.flow - 0.4f) : 0f)) + (role == Role.Full || role == Role.FinalDrive ? 1 : role == Role.Space || role == Role.Break ? -1 : 0);
-            want = Math.Max(1, Math.Min(6, want));
+            int want = (int)Math.Round(0.7f + 2.2f * level + (Playing ? 0.6f * st.progress + 0.6f * (st.flow - 0.4f) : 0f)) + (role == Role.Full || role == Role.FinalDrive ? 1 : role == Role.Space || role == Role.Break ? -1 : 0);
+            want = Math.Max(1, Math.Min(4, want));       // the guitars are the band, these are the colours behind it
             if (count >= want || (count > 1 && _rng.Chance(0.55f)))
             {
                 int oldest = -1;
@@ -530,8 +537,9 @@ namespace LR2.Score
                 if (_w[add] <= 0f) break;
                 _colours |= Colours[add]; _partAge[add] = 1; count++;
             }
-            Part parts = Part.Bass | _colours;
-            int room = BassNotes(p.half[0].bass, level) >= 18 ? 1 : 2, moving = 0;
+            Part parts = Part.Bass | Part.Riff | _colours;
+            if (level > 0.55f) parts &= ~Part.Arp;      // the clean guitar has no place beside the loud ones
+            int room = level > 0.42f ? 1 : 2, moving = 0;
             for (int i = 0; i < 3; i++) if ((parts & Colours[i]) != 0) moving++;
             while (moving > room)
             {
@@ -539,29 +547,29 @@ namespace LR2.Score
                 for (int i = 0; i < 3; i++) if ((parts & Colours[i]) != 0 && (drop < 0 || _partAge[i] > _partAge[drop])) drop = i;
                 parts &= ~Colours[drop]; moving--;
             }
-            bool grit = e > 0.56f ? _rng.Chance(0.35f + 0.65f * _style.grit) : e > 0.42f && _rng.Chance(0.5f * _style.grit);
+            bool grit = e > 0.50f ? _rng.Chance(0.40f + 0.60f * _style.grit) : e > 0.38f && _rng.Chance(0.5f * _style.grit);
             if (grit) parts |= Part.Grit;
             if ((parts & Part.PadWarm) == 0 || e < 0.34f || _dark > 0.6f) parts |= Part.PadDark;
-            if (e < 0.30f || p.half[0].groove.kind == GrooveKind.HalfTime && e < 0.62f) parts |= Part.Sub;
+            if (e < 0.30f) parts |= Part.Sub;
             if (e < 0.42f || role == Role.Break || role == Role.Space) parts |= Part.Tex1;
             if (st.storm > 0.35f || (role == Role.Creep || role == Role.Sudden) && _rng.Chance(0.7f)) parts |= Part.Tex2;
             switch (role)
             {
                 case Role.Strip:
-                    // less is a change too: drums and bass alone, or no kick, or the floor alone
+                    // less is a change too: drums and bass alone, guitars without the foot, the riff bare, toms under it
                     p.strip = _rng.Int(4);
                     if (p.strip == _lastStrip) p.strip = (p.strip + 1) % 4;
                     _lastStrip = p.strip;
                     if (p.strip == 0) parts &= Part.Bass | Part.Grit | Part.OstA;
-                    else if (p.strip == 1) parts &= ~(Part.Brass | Part.Stab | Part.Strings);
-                    else if (p.strip == 2) parts = (parts & (Part.Bass | Part.Grit)) | Part.Tex1;
+                    else if (p.strip == 1) parts &= ~(Part.Brass | Part.Strings | Part.OstB);
+                    else if (p.strip == 2) parts = (parts & (Part.Bass | Part.Grit | Part.Riff)) | Part.Tex1;
                     else parts &= ~(Part.Arp | Part.OstB | Part.PadWarm | Part.Brass);
                     break;
-                case Role.Space: parts = (parts & ~(Part.Grit | Part.Stab | Part.Brass | Part.Arp)) | Part.Tex1 | Part.PadDark | Part.Sub; break;
-                case Role.Break: parts = (parts & ~(Part.Grit | Part.Stab | Part.Brass | Part.OstB)) | Part.PadWarm | Part.PadDark | Part.Sub | Part.Tex1; break;
-                case Role.End: case Role.After: parts = Part.PadDark | Part.PadWarm | Part.Sub | Part.Tex1 | (role == Role.After ? Part.Strings : 0); break;
-                case Role.Countdown: parts = Part.Bass | Part.PadDark | Part.Sub | Part.Tex1; break;
-                case Role.FinalDrive: parts |= Part.OstA | Part.Brass; break;
+                case Role.Space: parts = (parts & ~(Part.Grit | Part.Brass | Part.Riff)) | Part.Arp | Part.Tex1 | Part.PadDark | Part.Sub; break;
+                case Role.Break: parts = (parts & ~(Part.Grit | Part.Brass | Part.OstB)) | Part.Arp | Part.PadDark | Part.Sub | Part.Tex1; break;
+                case Role.End: case Role.After: parts = Part.PadDark | Part.PadWarm | Part.Sub | Part.Tex1 | (role == Role.After ? Part.Strings | Part.Arp : 0); break;
+                case Role.Countdown: parts = Part.Bass | Part.Riff | Part.PadDark | Part.Sub | Part.Tex1; break;
+                case Role.FinalDrive: parts |= Part.OstA; break;
                 case Role.LastTen: parts |= Part.OstA | Part.OstB; parts &= ~Part.PadWarm; break;
                 case Role.Sudden: parts = (parts & ~(Part.PadWarm | Part.Arp | Part.Strings)) | Part.OstA | Part.PadDark; break;
             }
@@ -576,9 +584,6 @@ namespace LR2.Score
             }
         }
         private int _lastStrip = -1;
-
-        /// <summary>Notes the bass plays in two bars at this energy.</summary>
-        private static int BassNotes(BassFigure f, float e) { int n = 0; for (int s = 0; s < Grid; s++) if (f.vel[s] > 0f && f.need[s] <= e) n++; return n; }
 
         // ---------------------------------------------------------------- tune, fills
 
@@ -600,7 +605,7 @@ namespace LR2.Score
                 case Role.Contrast: W(LeadForm.Sequence, 1.1f); W(LeadForm.Invert, 0.7f); W(LeadForm.Call, 0.8f); W(LeadForm.Fragment, 0.6f); W(LeadForm.Rest, rest * 0.6f); break;
                 case Role.Strip: W(LeadForm.BassTune, p.strip == 2 ? 3f : 0.7f); W(LeadForm.Rest, rest * 1.2f); W(LeadForm.Hint, 0.4f); break;
                 case Role.Lift: case Role.Turn: W(LeadForm.Fragment, 1f); W(LeadForm.Sequence, 1f); W(LeadForm.Augment, 0.6f); W(LeadForm.Rest, rest * 0.4f); break;
-                case Role.Full: W(LeadForm.Octaves, 1.3f); W(LeadForm.Augment, 0.8f); W(LeadForm.Sequence, 0.7f); W(LeadForm.Statement, 0.5f); W(LeadForm.Rest, rest * 0.4f); break;
+                case Role.Full: W(LeadForm.Octaves, 1.8f); W(LeadForm.Augment, 0.5f); W(LeadForm.Sequence, 0.7f); W(LeadForm.Statement, 0.5f); W(LeadForm.Rest, rest * 0.4f); break;
                 case Role.Pulse: W(LeadForm.Rest, 1.4f); W(LeadForm.Hint, 0.6f); break;
                 case Role.Space: W(LeadForm.Hint, 1f); W(LeadForm.Augment, 0.6f); W(LeadForm.Rest, 0.3f); break;
                 case Role.Creep: W(LeadForm.Rest, 0.8f); W(LeadForm.Invert, 0.8f); W(LeadForm.BassTune, 0.3f); break;
@@ -655,7 +660,7 @@ namespace LR2.Score
             if (role == Role.Break || role == Role.Creep) { p.fillEnd = _rng.Chance(0.5f) ? Fill.TomRun : Fill.Snare16; p.fillEndStep = 8; p.fillEndSize = 0.9f; p.riser = role == Role.Break; }
             if (role == Role.LastTen) { p.fillEnd = Fill.None; }
             bool arrives = role == Role.Full || role == Role.FinalLift || role == Role.FinalDrive || role == Role.Contrast || (role == Role.State && last != null && (Leaves(last.role) || last.role == Role.Build));
-            if (arrives && e > 0.40f && bar - _crashBar >= 8) { p.crash = 0.50f + 0.35f * e; _crashBar = bar; }
+            if (e > 0.40f && role != Role.Strip && role != Role.Break && role != Role.Space && bar - _crashBar >= 4) { p.crash = (arrives ? 0.54f : 0.42f) + 0.34f * e; _crashBar = bar; }
             p.softStart = role == Role.Open || role == Role.Space || role == Role.Break || role == Role.Countdown;
             p.sweepFrom = role == Role.Strip || role == Role.Creep || role == Role.Build || role == Role.Break ? -0.14f : role == Role.Lift || role == Role.Turn ? -0.06f : 0f;
             p.sweepTo = role == Role.Strip || role == Role.Creep || role == Role.Build || role == Role.Lift || role == Role.Turn ? 0.06f : 0f;
@@ -697,8 +702,9 @@ namespace LR2.Score
             else if (p.bars >= 8 && b.inPhrase == 3) { b.fill = p.fillMid; b.fillStep = p.fillMid == Fill.None ? 16 : p.fillMidStep; b.fillSize = 0.62f; }
             if (b.bar == _fillBar) { b.fill = _fillKind; b.fillStep = _fillFrom; b.fillSize = 1f; }
             b.crash = b.inPhrase == 0 ? p.crash : 0f;
+            b.wash = p.Half(b.inPhrase).riff.Wide && b.energy > 0.70f && (b.inPhrase == 4 || (b.inPhrase % 2 == 0 && b.inPhrase > 0 && b.energy > 0.86f));
 
-            // how the player plays: pushing makes it syncopated and dense, holding makes a dry pulse
+            // how the player plays: pushing makes it dense, holding makes a dry pulse
             float push = Playing ? st.aggression - 0.5f : 0f, hold = Playing ? Clamp01(1f - st.aggression * 2.2f) * Clamp01(1f - _hot * 1.3f) : 0f;
             float tops = 0.10f * push + (st.sprinting ? 0.08f : 0f) - (st.aiming ? 0.10f : 0f);
             float weight = 0.14f * st.storm + 0.05f * st.dark;
@@ -730,7 +736,7 @@ namespace LR2.Score
                     break;
                 case Role.Break:
                     for (int l = 0; l < Lanes; l++) b.mute[l] = l != (int)Lane.HatC && l != (int)Lane.Perc1 && l != (int)Lane.Shaker && (l != (int)Lane.Kick || b.inPhrase < p.bars / 2);
-                    b.parts &= b.inPhrase < p.bars / 2 ? ~Part.Bass : ~Part.None;
+                    b.parts &= b.inPhrase < p.bars / 2 ? ~(Part.Bass | Part.Riff) : ~Part.None;       // the muted guitar comes in under the clean one
                     break;
                 case Role.Countdown:
                     b.mute[(int)Lane.Snare] = b.mute[(int)Lane.Clap] = b.mute[(int)Lane.HatO] = b.mute[(int)Lane.Ghost] = true;
@@ -751,8 +757,9 @@ namespace LR2.Score
             b.drumGain = 0.80f + 0.20f * x;
             b.bassLift = 0.05f * push; b.bassGain = 0.80f + 0.16f * x; b.bassCut = 0.50f + 0.30f * x + sweep - night;
             b.ostLift = 0.04f * push; b.ostGain = 0.74f + 0.16f * x; b.ostCut = 0.62f + 0.26f * x + sweep - night;
-            b.padGain = 0.86f + 0.10f * x + 0.16f * Stillness(role); b.padCut = 0.56f + 0.24f * x + 0.5f * sweep - night;
-            b.stabCut = 0.64f + 0.24f * x + sweep - night;
+            b.padGain = 0.94f - 0.22f * x + 0.16f * Stillness(role);       // drones step back when the guitars open up
+             b.padCut = 0.56f + 0.24f * x + 0.5f * sweep - night;
+            b.gtrGain = 0.72f + 0.30f * x; b.gtrCut = Clamp01(0.44f + 0.72f * x + 0.8f * sweep - night);
             // a firefight at arm's length keeps its place in the middle of the sound: the tune steps back a little there
             b.leadGain = (0.92f + 0.08f * x) * (1f - 0.16f * Clamp01((st.contact - 0.7f) * 3f)); b.leadCut = -night + 0.06f * (x - 0.6f);
             b.brassGain = 0.84f + 0.16f * x; b.stringsGain = 0.84f + 0.14f * x;
@@ -783,8 +790,7 @@ namespace LR2.Score
             m.lead = 0.84f + 0.16f * x + 0.15f * still;
             m.fx = 0.90f + 0.10f * x + 0.20f * still;
             m.cutoff = Clamp01(0.86f + 0.16f * x - 0.05f * _dark - 0.10f * low - (st.aiming ? 0.02f : 0f) - 0.03f * st.indoors);
-            GrooveKind k = b.phrase.Half(b.inPhrase).groove.kind;
-            m.sideChain = !b.floor ? 0.10f : (k == GrooveKind.FourFloor || k == GrooveKind.Industrial ? 0.36f : 0.24f) + 0.12f * x;
+            m.sideChain = 0.10f + 0.06f * x;        // only room for the foot, nothing that pumps
             m.width = 0.88f + 0.20f * x + 0.10f * Clamp01(_lean) - 0.14f * st.indoors - (st.aiming ? 0.08f : 0f) - 0.12f * low;
             if (b.dead) { m.drums = 0.86f; m.bass = 0.90f; m.cutoff = 0.68f; m.width = 0.75f; m.harmony = 1f; }
             return m;
@@ -813,6 +819,9 @@ namespace LR2.Score
                 }
                 if (b.crash > 0f && (p.role == Role.FinalLift || p.role == Role.FinalDrive || (p.number > 0 && p.softStart == false && Leaves(_phrases[(p.number - 1) & (Ring - 1)].role))))
                     Add(ScoreLayer.Fx, Ins.Impact, At(b, 0), 2.5, 60f, 0.66f);
+                // the pick runs down the low string into the next part
+                if (b.inPhrase == p.bars - 1 && b.EnergyAt(8) > 0.52f && (p.role == Role.Lift || p.role == Role.Turn || p.role == Role.FinalLift || p.role == Role.Break))
+                    Add(ScoreLayer.Fx, Ins.Scrape, At(b, 8), bar * 0.5, 60f, 0.58f, (p.number & 1) == 0 ? -0.5f : 0.5f, 0.9f);
             }
             if ((_mask & ScoreLayer.Heart) != 0 && _state.alive && Playing && _state.health < 0.36f)
             {

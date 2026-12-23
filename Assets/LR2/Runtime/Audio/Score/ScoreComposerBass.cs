@@ -2,29 +2,10 @@ using System;
 
 namespace LR2.Score
 {
-    // Everything that repeats and moves the piece forward under the tune: bass, ostinato, arpeggio, chord stabs.
-    // The bass is written onto the kick of its groove and names the chord; the ostinato keeps a cell for 4 or 8 bars and then changes by rule.
+    // Everything that repeats and moves the piece forward beside the guitars: picked bass, synth pulse, second muted guitar, clean guitar, drones.
+    // The bass is picked and locks with the riff and the kick; the synth pulse keeps a cell for 4 or 8 bars and then changes by rule.
     public sealed partial class ScoreComposer
     {
-        /// <summary>What a note of the bass is, so that one figure fits every chord.</summary>
-        private enum Tone : byte { Root, Octave, Fifth, Seventh, Third, Above, Below, Approach, Fourth }
-
-        private sealed class BassFigure
-        {
-            public readonly Tone[] tone = new Tone[Grid];
-            public readonly float[] vel = new float[Grid], need = new float[Grid], len = new float[Grid];
-            public readonly bool[] slide = new bool[Grid];
-            public BassKind kind;
-            public int id, change;
-            public void Clear() { Array.Clear(vel, 0, Grid); Array.Clear(need, 0, Grid); Array.Clear(len, 0, Grid); Array.Clear(slide, 0, Grid); Array.Clear(tone, 0, Grid); }
-            public void Set(int s, Tone t, float v, float n, float l) { tone[s] = t; vel[s] = v; need[s] = n; len[s] = l; slide[s] = false; }
-            public void CopyFrom(BassFigure o)
-            {
-                Array.Copy(o.tone, tone, Grid); Array.Copy(o.vel, vel, Grid); Array.Copy(o.need, need, Grid); Array.Copy(o.len, len, Grid); Array.Copy(o.slide, slide, Grid);
-                kind = o.kind; id = o.id; change = o.change;
-            }
-        }
-
         /// <summary>A repeating line in steps of the scale above the root of the chord.</summary>
         private sealed class Figure
         {
@@ -44,26 +25,19 @@ namespace LR2.Score
             }
         }
 
-        private const int BassesPerGroove = 2, OstinatosMade = 8, ArpsMade = 5, StabsMade = GroovesMade * 2;
-        private readonly BassFigure[] _basses = new BassFigure[GroovesMade * BassesPerGroove];
+        private const int BassesPerGroove = 2, OstinatosMade = 8, ArpsMade = 5;
+        private readonly BassKind[] _basses = new BassKind[GroovesMade * BassesPerGroove];
         private readonly Figure[] _ostinatos = new Figure[OstinatosMade];
         private readonly Figure[] _arps = new Figure[ArpsMade];
-        private readonly Figure[] _stabs = new Figure[StabsMade];
-        private BassFigure _tryBass;
 
-        private static readonly float[] RiffAt = { 1f, .12f, .45f, .50f, .10f, .25f, .60f, .55f, .30f, .28f, .65f, .55f, .08f, .30f, .62f, .40f };
-        private static readonly float[] StabAt = { .5f, .1f, .4f, 1f, .2f, .3f, 1.2f, .7f, .3f, .3f, .9f, .8f, .2f, .4f, 1f, .3f };
-
-        // which basses suit which grammar (rows GrooveKind, columns BassKind: rolling offbeat gallop riff long eighths pulse)
+        // which basses suit which riff (rows RiffKind, columns BassKind: eighths lock root gallop)
         private static readonly float[][] BassFit =
         {
-            new[] { 1.6f, 1.4f, 0.8f, 0.7f, 0.2f, 0.8f, 1.1f },
-            new[] { 0.2f, 0.1f, 0.3f, 1.5f, 2.0f, 0.5f, 0.8f },
-            new[] { 0.4f, 0.4f, 0.3f, 2.0f, 0.7f, 0.6f, 0.9f },
-            new[] { 0.3f, 0.2f, 1.2f, 0.6f, 1.6f, 1.2f, 1.2f },
-            new[] { 0.8f, 0.6f, 1.3f, 0.7f, 0.6f, 1.2f, 1.8f },
-            new[] { 0.4f, 0.4f, 0.5f, 2.2f, 0.4f, 0.7f, 1.1f },
-            new[] { 0.4f, 0.3f, 1.5f, 1.1f, 0.2f, 2.0f, 0.9f }
+            new[] { 1.4f, 1.4f, 0.5f, 0.3f },
+            new[] { 0.9f, 1.4f, 0.3f, 2.0f },
+            new[] { 2.0f, 0.5f, 0.6f, 0.2f },
+            new[] { 0.5f, 2.4f, 0.7f, 0.1f },
+            new[] { 0.6f, 2.4f, 0.1f, 0.0f }
         };
 
         private void PlanFigures(ref ScoreRandom r)
@@ -73,234 +47,20 @@ namespace LR2.Score
                 BassKind first = BassKind.Count;
                 for (int k = 0; k < BassesPerGroove; k++)
                 {
-                    BassKind kind = BassKind.Riff;
-                    for (int t = 0; t < 8; t++)
-                    {
-                        for (int i = 0; i < (int)BassKind.Count; i++) _w[i] = _style.basses[i] * BassFit[(int)_grooves[g].kind][i];
-                        kind = (BassKind)r.Pick(_w, (int)BassKind.Count);
-                        if (kind != first) break;
-                    }
-                    first = kind;
-                    BassFigure f = _basses[g * BassesPerGroove + k];
-                    MakeBass(f, kind, _grooves[g], ref r);
-                    f.id = g * BassesPerGroove + k;
+                    for (int i = 0; i < (int)BassKind.Count; i++) _w[i] = (BassKind)i == first ? 0f : _style.basses[i] * BassFit[(int)_riffs[g].kind][i];
+                    first = _basses[g * BassesPerGroove + k] = (BassKind)r.Pick(_w, (int)BassKind.Count);
                 }
             }
             for (int i = 0; i < OstinatosMade; i++)
             {
-                var kind = OstinatoKind.PedalLine;
+                var kind = OstinatoKind.Eighths;
                 for (int t = 0; t < 6; t++) { kind = (OstinatoKind)r.Pick(_style.ostinatos, (int)OstinatoKind.Count); if (i == 0 || kind != _ostinatos[i - 1].kind) break; }
                 MakeOstinato(_ostinatos[i], kind, ref r); _ostinatos[i].id = i;
             }
             for (int i = 0; i < ArpsMade; i++) { MakeArp(_arps[i], ref r); _arps[i].id = i; }
-            for (int i = 0; i < StabsMade; i++) { MakeStab(_stabs[i], _grooves[i / 2], ref r); _stabs[i].id = i; }
         }
 
         // ---------------------------------------------------------------- bass
-
-        private void MakeBass(BassFigure f, BassKind kind, Groove g, ref ScoreRandom r)
-        {
-            f.Clear(); f.kind = kind; f.change = 0;
-            switch (kind)
-            {
-                case BassKind.Rolling:
-                {
-                    bool three = r.Chance(0.65f);
-                    int octaves = r.Chance(0.6f) ? 1 << r.Int(4) | 1 << r.Int(4) : 0;
-                    for (int s = 0; s < Grid; s++)
-                    {
-                        int q = s % 4;
-                        if (q == 0 || (q == 1 && !three)) continue;
-                        Tone t = q == 2 && ((octaves >> (s / 4 % 4)) & 1) != 0 ? Tone.Octave : Tone.Root;
-                        f.Set(s, t, q == 2 ? 0.92f : q == 3 ? 0.74f : 0.62f, q == 2 ? 0.05f : q == 3 ? 0.14f : 0.32f, 0.82f);
-                    }
-                    Turn(f, ref r);
-                    break;
-                }
-                case BassKind.OffBeat:
-                {
-                    bool up = r.Chance(0.5f);
-                    for (int s = 0; s < Grid; s++)
-                    {
-                        if (s % 4 == 2) f.Set(s, up && s % 8 == 6 ? Tone.Octave : Tone.Root, 0.94f, 0.04f, 1.7f);
-                        else if (s % 8 == 7 || (s % 16 == 11 && up)) f.Set(s, Tone.Root, 0.62f, 0.48f, 0.8f);
-                    }
-                    Turn(f, ref r);
-                    break;
-                }
-                case BassKind.Gallop:
-                {
-                    for (int s = 0; s < Grid; s++)
-                    {
-                        int q = s % 4;
-                        if (q == 1) continue;
-                        f.Set(s, Tone.Root, q == 0 ? 0.95f : q == 2 ? 0.64f : 0.74f, q == 0 ? 0.04f : q == 2 ? 0.18f : 0.12f, q == 0 ? 1.5f : 0.85f);
-                    }
-                    if (r.Chance(0.6f)) { f.tone[12] = r.Chance(0.5f) ? Tone.Third : Tone.Below; f.tone[14] = f.tone[12]; f.tone[15] = f.tone[12]; }
-                    Turn(f, ref r);
-                    break;
-                }
-                case BassKind.Eighths:
-                {
-                    for (int s = 0; s < Grid; s += 2)
-                    {
-                        int a = s % 16;
-                        bool accent = a == 0 || a == 6 || a == 12;
-                        f.Set(s, Tone.Root, accent ? 0.95f : 0.72f, s % 4 == 0 ? 0.04f : 0.10f, accent ? 1.8f : 1.4f);
-                    }
-                    if (r.Chance(0.5f)) f.tone[14] = r.Chance(0.5f) ? Tone.Below : Tone.Third;
-                    if (r.Chance(0.5f)) f.tone[22] = Tone.Octave;
-                    Turn(f, ref r);
-                    break;
-                }
-                case BassKind.Pulse:
-                {
-                    byte[] groups = Groups[r.Int(Groups.Length)];
-                    Tone color = r.Chance(0.5f) ? Tone.Octave : r.Chance(0.5f) ? Tone.Fifth : Tone.Root;
-                    for (int bar = 0; bar < 2; bar++)
-                    {
-                        int s = bar * 16, i = 0;
-                        while (s < bar * 16 + 16)
-                        {
-                            int n = groups[i % groups.Length];
-                            for (int k = 0; k < n && s < bar * 16 + 16; k++, s++)
-                                f.Set(s, k == 0 && i > 0 && i % 2 == 0 ? color : Tone.Root, k == 0 ? 0.94f : k == 2 ? 0.62f : 0.54f, k == 0 ? 0.04f : s % 2 == 0 ? 0.10f : 0.24f, 0.72f);
-                            i++;
-                        }
-                    }
-                    Turn(f, ref r);
-                    break;
-                }
-                case BassKind.Long:
-                {
-                    for (int bar = 0; bar < 2; bar++)
-                    {
-                        int o = bar * 16, tail = 10 + r.Int(5);
-                        f.Set(o, Tone.Root, 0.92f, 0f, tail - 1.2f);
-                        f.Set(o + tail, bar == 1 ? Tone.Approach : r.Chance(0.5f) ? Tone.Root : Tone.Below, 0.78f, 0.24f, Math.Min(3f, 15.4f - tail));
-                        if (tail <= 12 && r.Chance(0.6f)) f.Set(o + 14, bar == 1 ? Tone.Approach : Tone.Seventh, 0.70f, 0.40f, 1.6f);
-                        if (r.Chance(0.4f)) f.slide[o + tail] = true;
-                    }
-                    break;
-                }
-                default: MakeRiff(f, g, ref r); break;
-            }
-            f.kind = kind;
-        }
-
-        /// <summary>The last notes of the second bar walk to the next chord.</summary>
-        private void Turn(BassFigure f, ref ScoreRandom r)
-        {
-            int how = r.Int(4);
-            int last = 31; while (last > 24 && f.vel[last] <= 0f) last--;
-            int before = last - 1; while (before > 23 && f.vel[before] <= 0f) before--;
-            if (how == 0) { f.tone[last] = Tone.Approach; }
-            else if (how == 1) { f.tone[before] = Tone.Seventh; f.tone[last] = Tone.Approach; }
-            else if (how == 2) { f.tone[before] = Tone.Fifth; f.tone[last] = Tone.Seventh; }
-            else { f.tone[before] = Tone.Third; f.tone[last] = Tone.Above; }
-        }
-
-        /// <summary>A two bar riff on the kick: many are drawn, the one with the best balance of weight, holes and pitches is kept.</summary>
-        private void MakeRiff(BassFigure f, Groove g, ref ScoreRandom r)
-        {
-            float best = -99f;
-            for (int t = 0; t < 70; t++)
-            {
-                BassFigure c = _tryBass;
-                c.Clear(); c.kind = BassKind.Riff;
-                bool same = r.Chance(0.65f);
-                for (int bar = 0; bar < 2; bar++)
-                    for (int s = 0; s < 16; s++)
-                    {
-                        int i = bar * 16 + s;
-                        bool kick = g.Vel(Lane.Kick, i) > 0f, snare = g.Vel(Lane.Snare, i) > 0f;
-                        float p = kick ? 0.86f : RiffAt[s] * 0.62f;
-                        if (snare) p *= 0.25f;
-                        bool on = s == 0 && bar == 0 || (bar == 1 && same && s < 9 ? c.vel[s] > 0f : r.Chance(p));
-                        if (on) c.Set(i, Tone.Root, kick || s % 4 == 0 ? 0.92f : 0.76f, kick ? Math.Min(0.30f, g.need[i]) : 0.12f + 0.42f * r.Value, 1f);
-                    }
-                Tone last = Tone.Root;
-                int roots = 0, all = 0, kinds = 0, sync = 0, gapMax = 0, prev = -1, seen = 0, fast = 0;
-                for (int i = 0; i < Grid; i++)
-                {
-                    if (c.vel[i] <= 0f) continue;
-                    if (prev >= 0) { int gap = i - prev; c.len[prev] = gap >= 4 ? gap * 0.80f : gap * r.Range(0.58f, 0.92f); gapMax = Math.Max(gapMax, gap); if (gap == 1) fast++; }
-                    prev = i;
-                    bool strong = i % 4 == 0 || g.Vel(Lane.Kick, i) > 0f;
-                    Tone tone;
-                    if (i == 0 || i == 16) tone = Tone.Root;
-                    else if (i >= 16 && i % 16 < 9 && same) tone = c.tone[i - 16];
-                    else if (last != Tone.Root && r.Chance(0.62f)) tone = Tone.Root;
-                    else
-                    {
-                        float v = r.Value;
-                        float root = strong ? 0.70f : 0.42f;
-                        tone = v < root ? Tone.Root : v < root + 0.14f ? Tone.Octave : v < root + 0.26f ? Tone.Seventh : v < root + 0.34f ? Tone.Fifth : v < root + 0.44f ? Tone.Third : v < root + 0.50f ? Tone.Below : Tone.Fourth;
-                    }
-                    c.tone[i] = tone; last = tone;
-                    all++; if (tone == Tone.Root) roots++; else if ((seen >> (int)tone & 1) == 0) { seen |= 1 << (int)tone; kinds++; }
-                    if (i % 2 == 1 || i % 4 == 2) sync++;
-                }
-                if (prev >= 0) c.len[prev] = Math.Min(4f, (32 - prev) * 0.8f);
-                if (prev >= 28 && r.Chance(0.6f)) c.tone[prev] = Tone.Approach;
-                float share = roots / (float)Math.Max(1, all);
-                float score = -0.25f * Math.Abs(all - 14.5f) - 3f * Math.Abs(share - 0.62f) - 0.5f * Math.Abs(kinds - 2.6f) - 2f * Math.Abs(sync / (float)Math.Max(1, all) - 0.52f) - (gapMax > 6 ? 1.5f : 0f) - (gapMax < 3 ? 1f : 0f) - 0.16f * Math.Max(0, fast - 4) + 0.7f * r.Value;
-                if (score > best) { best = score; f.CopyFrom(c); }
-            }
-            // one long note may slide
-            for (int i = 0; i < Grid; i++) if (f.vel[i] > 0f && f.len[i] >= 3f && r.Chance(0.3f)) { f.slide[i] = true; break; }
-        }
-
-        private const int BassChanges = 5;
-
-        private void VaryBass(BassFigure f, int change, ref ScoreRandom r)
-        {
-            f.change = change;
-            switch (change)
-            {
-                case 1: Turn(f, ref r); break;                                                                    // another way out
-                case 2: for (int s = 0; s < Grid; s++) if (s % 4 != 0 && f.need[s] > 0.05f) f.need[s] += 0.18f; break;   // thinner
-                case 3:                                                                                            // one beat an octave up
-                {
-                    int at = 4 * (1 + r.Int(7));
-                    for (int s = at; s < at + 4 && s < Grid; s++) if (f.tone[s] == Tone.Root) f.tone[s] = Tone.Octave;
-                    break;
-                }
-                case 4:                                                                                            // answer: the second halves change places
-                    for (int s = 8; s < 16; s++)
-                    {
-                        int o = s + 16;
-                        Tone t = f.tone[s]; f.tone[s] = f.tone[o] == Tone.Approach ? Tone.Below : f.tone[o]; f.tone[o] = t;
-                        float v = f.vel[s]; f.vel[s] = f.vel[o]; f.vel[o] = v;
-                        float n = f.need[s]; f.need[s] = f.need[o]; f.need[o] = n;
-                        float l = f.len[s]; f.len[s] = f.len[o]; f.len[o] = l;
-                    }
-                    break;
-            }
-        }
-
-        /// <summary>Midi note of the bass for a tone of the figure over a chord; the register is one octave from the lowest note of the style.</summary>
-        private int BassNote(Tone tone, in Chord c, in Chord next, int tonic, ScoreScale mode)
-        {
-            int root = Fold(tonic + c.bass, _style.rootLow, _style.rootLow + 11), semis = root - tonic;
-            switch (tone)
-            {
-                case Tone.Octave: return root + 12;
-                case Tone.Fifth: return tonic + NearestTone(c, semis + 7, -1);
-                case Tone.Third: return tonic + NearestTone(c, semis + 3, 1);
-                case Tone.Seventh: return tonic + ScaleNear(mode, c, semis + 10);
-                case Tone.Fourth: return tonic + ScaleNear(mode, c, semis + 5);
-                case Tone.Above: return tonic + ScaleNear(mode, c, semis + 2);
-                case Tone.Below: return tonic + ScaleNear(mode, c, semis - 2);
-                case Tone.Approach:
-                {
-                    int to = Fold(tonic + next.bass, _style.rootLow, _style.rootLow + 11);
-                    if (to == root) return tonic + ScaleNear(mode, c, semis - 2);
-                    return to > root ? tonic + ScaleNear(mode, next, to - tonic - 2) : tonic + ScaleNear(mode, next, to - tonic + 2);
-                }
-                default: return root;
-            }
-        }
 
         /// <summary>The nearest note of the scale (semitones above the tonic).</summary>
         private static int ScaleNear(ScoreScale mode, in Chord c, int semis)
@@ -315,6 +75,36 @@ namespace LR2.Score
             return semis;
         }
 
+        private const float BassNeed = 0.35f;
+
+        /// <summary>What the bass plays on one 16th: straight eighths that lean on the accents of the riff, the riff itself, long roots or the gallop.</summary>
+        private static bool BassStroke(BassKind kind, Riff f, int i, out int semis, out float vel, out float need, out float len)
+        {
+            int s = i & 15, q = s & 3;
+            semis = 0; vel = 0f; need = BassNeed; len = 1.8f;
+            switch (kind)
+            {
+                case BassKind.Lock:
+                    if (f.stroke[i] == Stroke.Rest) return false;
+                    semis = f.semi[i]; vel = f.Accent(i) ? 0.95f : q == 0 ? 0.82f : 0.72f; need = Math.Max(BassNeed, f.need[i] + 0.06f); len = f.Accent(i) ? f.len[i] : Math.Min(1.6f, f.len[i]);
+                    return true;
+                case BassKind.Root:
+                    if (s != 0 && !(f.Accent(i) && s >= 6 && q % 2 == 0)) return false;
+                    semis = s == 0 ? 0 : f.semi[i]; vel = s == 0 ? 0.94f : 0.82f; need = s == 0 ? BassNeed - 0.05f : 0.42f; len = 15f;
+                    return true;
+                case BassKind.Gallop:
+                    if (q == 1) return false;
+                    vel = q == 0 ? 0.94f : q == 2 ? 0.76f : 0.70f; need = q == 3 ? 0.52f : BassNeed; len = q == 2 ? 0.95f : q == 3 ? 0.9f : 1.7f;
+                    if (f.Accent(i)) semis = f.semi[i];
+                    return true;
+                default:
+                    if (q % 2 != 0) return false;
+                    vel = s % 8 == 0 ? 0.95f : q == 0 ? 0.86f : 0.76f; need = q == 0 ? BassNeed : BassNeed + 0.02f;
+                    if (f.kind != RiffKind.Pedal && f.Accent(i)) { semis = f.semi[i]; vel = 0.94f; }
+                    return true;
+            }
+        }
+
         private void WriteBass(BarPlan b)
         {
             if ((_mask & ScoreLayer.Bass) == 0) return;
@@ -322,41 +112,41 @@ namespace LR2.Score
             ScoreRandom r = ScoreRandom.For(_seed, b.bar, 40);
             if ((b.parts & Part.Sub) != 0) WriteSub(b);
             if (!(b.floor || b.quietBass) || (b.parts & Part.Bass) == 0 || b.tuneInBass) return;
-            BassFigure f = p.Half(b.inPhrase).bass;
-            int offset = (b.inPhrase & 1) * 16;
-            bool grit = (b.parts & Part.Grit) != 0, turns = p.ChangesAt(b.inPhrase, 8);
+            Half half = p.Half(b.inPhrase);
+            Riff f = half.riff;
+            BassKind kind = b.dead ? BassKind.Root : f.Wide && half.bass != BassKind.Gallop ? BassKind.Eighths : half.bass;
+            int from = (b.inPhrase & 3) * 16;
+            bool grit = (b.parts & Part.Grit) != 0;
             for (int s = 0; s < 16; s++)
             {
                 float human = r.Bell(), jitter = r.Bell();
-                int i = offset + s;
-                float v = f.vel[i];
-                float e = b.EnergyAt(s), over = e + b.bassLift - f.need[i];
-                // the chord changes in the middle of the bar and the figure has nothing to say there: the new root is struck
-                bool strike = turns && s == 8 && !Speaks(b, f, i) && !Speaks(b, f, i + 1) && !Speaks(b, f, i + 2);
-                if (strike) { v = 0.88f; over = 0.2f; }
-                if (v <= 0f || over < 0f) continue;
+                if (!BassStroke(kind, f, from + s, out int semis, out float v, out float need, out float len)) continue;
+                float e = b.EnergyAt(s), over = b.dead ? 0.2f : e + b.bassLift - need;
+                if (over < 0f) continue;
                 if (s >= b.fillStep && (b.fill == Fill.Stop || (b.fill == Fill.KickOut && s >= 12))) continue;
                 Chord c = p.At(b.inPhrase, s), next = p.At(b.inPhrase, 16);
-                int midi = BassNote(strike ? Tone.Root : f.tone[i], c, next, p.tonic, p.mode);
-                float len = Math.Min(f.len[i], 16f - s + (f.kind == BassKind.Long ? 0f : 0.5f));
-                if (strike) { int n = 1; while (s + n < 16 && !Speaks(b, f, i + n)) n++; len = f.kind == BassKind.Long ? n * 0.9f : Math.Min(3f, n * 0.8f); }
-                if (turns && s < 8) len = Math.Min(len, 8f - s);
-                if (b.dry > 0f && f.kind != BassKind.Long) len *= 1f - 0.35f * b.dry;
-                bool accent = v >= 0.85f;
-                bool held = f.kind == BassKind.Long || len >= 5f;
-                Ins ins = held && !grit ? Ins.BassSus : grit ? Ins.BassGrit : Ins.BassPluck;
-                float cut = Clamp01(b.bassCut + (accent ? 0.05f : -0.02f) + 0.02f * human);
-                v *= (0.66f + 0.36f * e) * Math.Min(1f, 0.70f + 3f * over) * (1f + 0.04f * human) * b.bassGain;
-                float slide = f.slide[i] && !strike && !(turns && s < 8) ? BassNote(Tone.Root, next, next, p.tonic, p.mode) : 0f;
-                if (slide == midi) slide = 0f;
-                double at = At(b, s) + SwingAt(b, s, 0.6f) + 0.0018 * jitter;
-                Add(ScoreLayer.Bass, ins, at, len * StepSeconds(b), midi, v, 0f, cut, slide);
-                // the plucked string stays under the distorted one, so that the note keeps its floor
-                if (grit && !held && accent) Add(ScoreLayer.Bass, Ins.BassPluck, at, len * StepSeconds(b), midi, v * 0.62f, 0f, Clamp01(cut - 0.10f));
+                int left = 1;
+                while (s + left < 16 && !(BassStroke(kind, f, from + s + left, out _, out _, out float n, out _) && (b.dead || b.EnergyAt(s + left) + b.bassLift >= n))) left++;
+                len = Math.Min(len, left);
+                if (b.fill == Fill.Stop && s < b.fillStep) len = Math.Min(len, b.fillStep - s);
+                if (b.dry > 0f && kind != BassKind.Root) len *= 1f - 0.30f * b.dry;
+                // the riff stands on the root of the chord; a plain eighth may hold the pedal under it
+                int bottom = Fold(p.tonic + (semis == 0 && kind == BassKind.Eighths ? c.bass : c.root), _style.rootLow, _style.rootLow + 11);
+                int midi = bottom + RiffStep(p.mode, c, semis);
+                // the last stroke of the bar steps to a new root
+                if (s >= 14 && semis == 0 && kind != BassKind.Root && next.bass != c.bass && (b.inPhrase & 1) == 1)
+                {
+                    int to = Fold(p.tonic + next.bass, _style.rootLow, _style.rootLow + 11);
+                    if (Math.Abs(to - bottom) > 2) midi = p.tonic + ScaleNear(p.mode, next, to - p.tonic + (to > bottom ? -2 : 2));
+                }
+                while (midi > 48) midi -= 12;
+                bool held = len >= 5f;
+                Ins ins = grit ? Ins.BassGrit : held ? Ins.BassSus : Ins.BassPluck;
+                float cut = Clamp01(b.bassCut + (v >= 0.85f ? 0.05f : -0.02f) + 0.02f * human);
+                v *= (0.68f + 0.34f * e) * Math.Min(1f, 0.78f + 3f * over) * (1f + 0.045f * human) * b.bassGain;
+                Add(ScoreLayer.Bass, ins, At(b, s) + 0.0022 * jitter, len * StepSeconds(b), midi, v, 0f, cut);
             }
         }
-
-        private static bool Speaks(BarPlan b, BassFigure f, int i) => f.vel[i] > 0f && b.EnergyAt(i & 15) + b.bassLift >= f.need[i];
 
         /// <summary>One low held note per chord: the floor of the quiet parts, a second floor under half time.</summary>
         private void WriteSub(BarPlan b)
@@ -391,73 +181,50 @@ namespace LR2.Score
             int shift = r.Int(line.Length);
             switch (kind)
             {
-                case OstinatoKind.PedalLine:
+                case OstinatoKind.Eighths:
+                case OstinatoKind.Sixteenths:
                 {
-                    // accents carry the line, the notes between them hold the pedal
-                    byte[] groups = Groups[r.Int(Groups.Length)];
+                    // the pulse of a machine: one note, straight, a few of them move
                     f.cell = r.Chance(0.6f) ? 16 : 32;
-                    int n = 0;
-                    for (int bar = 0; bar < f.cell / 16; bar++)
+                    int by = kind == OstinatoKind.Eighths ? 2 : 1, every = r.Chance(0.5f) ? 8 : 4, n = shift;
+                    for (int s = 0; s < f.cell; s += by)
                     {
-                        int s = 0;
-                        for (int i = 0; i < groups.Length && s < 16; i++, n++)
-                        {
-                            f.Set(bar * 16 + s, line[(n + shift) % line.Length], 0.88f, 0.08f + 0.02f * i, 1.2f, true);
-                            for (int k = 1; k < groups[i] && s + k < 16; k++)
-                                if (r.Chance(0.88f)) f.Set(bar * 16 + s + k, 0, k == 2 ? 0.56f : 0.48f, (s + k) % 2 == 0 ? 0.18f : 0.32f, 0.8f, false);
-                            s += groups[i];
-                        }
+                        bool a = s % every == every - 2 && s % 16 >= 6 || s % 16 == 0;
+                        f.Set(s, a && s % 16 != 0 ? line[n++ % line.Length] : 0, a ? 0.84f : s % 4 == 0 ? 0.66f : s % 2 == 0 ? 0.56f : 0.44f, s % 2 == 0 ? 0.06f : 0.24f, by == 2 ? 1.4f : 0.8f, a);
                     }
                     break;
                 }
                 case OstinatoKind.Neighbour:
                 {
-                    // one note and the two beside it
+                    // one note and the two beside it, in eighths
                     f.cell = 16;
-                    int up = r.Int(3), down = 4 + r.Int(3), far = 12 + r.Int(3);
-                    for (int s = 0; s < 16; s++)
+                    int up = 1 + r.Int(3), down = 4 + r.Int(3);
+                    for (int s = 0; s < 16; s += 2)
                     {
-                        int d = s / 2 == up + 1 ? 1 : s / 2 == down ? -1 : s >= far && r.Chance(0.8f) ? 4 - (s - far) : 0;
-                        bool a = d != 0 || s == 0 || s == 6;
-                        if (s % 2 == 1 && !a && r.Chance(0.35f)) continue;
-                        f.Set(s, d, a ? 0.84f : 0.54f, s % 2 == 0 ? 0.10f : 0.32f, a ? 1.4f : 0.8f, a);
-                    }
-                    break;
-                }
-                case OstinatoKind.Dotted:
-                {
-                    // three against four: accents every third 16th run across the bar line
-                    f.cell = r.Chance(0.55f) ? 24 : r.Chance(0.5f) ? 12 : 16;
-                    int n = 0;
-                    for (int s = 0; s < f.cell; s++)
-                    {
-                        if (s % 3 == 0) f.Set(s, line[(n++ + shift) % line.Length] + (n % 4 == 0 ? 3 : 0), 0.86f, 0.10f, 1.6f, true);
-                        else if (s % 3 == 2 && r.Chance(0.7f)) f.Set(s, 0, 0.46f, 0.36f, 0.8f, false);
+                        int d = s / 2 == up ? 1 : s / 2 == down ? -1 : 0;
+                        f.Set(s, d, d != 0 ? 0.84f : s % 4 == 0 ? 0.68f : 0.56f, 0.08f, 1.5f, d != 0 || s == 0);
                     }
                     break;
                 }
                 case OstinatoKind.Octaves:
                 {
                     f.cell = 16;
-                    for (int s = 0; s < 16; s++)
+                    for (int s = 0; s < 16; s += 2)
                     {
-                        bool high = s % 4 == 2 || (s % 8 == 7);
-                        int d = high ? (s >= 12 ? 6 : 7) : s >= 14 ? 4 : 0;
-                        f.Set(s, d, high ? 0.82f : s % 4 == 0 ? 0.70f : 0.46f, s % 2 == 0 ? 0.10f : 0.34f, 0.9f, high || s == 0);
+                        bool high = s % 4 == 2;
+                        f.Set(s, high ? (s >= 12 ? 4 : 7) : 0, high ? 0.78f : 0.70f, 0.08f, 1.3f, high || s == 0);
                     }
                     break;
                 }
                 default:
                 {
-                    // a line that comes down step by step, every tone repeated against the pedal
+                    // a line that comes down step by step, every tone against the pedal
                     f.cell = 32;
-                    int top = 5 + r.Int(4), step = r.Chance(0.5f) ? 4 : 8;
-                    for (int s = 0; s < 32; s++)
+                    int top = 5 + r.Int(4);
+                    for (int s = 0; s < 32; s += 2)
                     {
-                        int k = s / step, d = top - k;
-                        bool a = s % step == 0 || s % 4 == (step == 4 ? 3 : 2);
-                        if (!a && r.Chance(0.15f)) continue;
-                        f.Set(s, a ? d : 0, a ? 0.84f : 0.48f, s % 2 == 0 ? 0.10f : 0.30f, a ? 1.3f : 0.8f, a);
+                        bool a = s % 8 == 0 || s % 8 == 6;
+                        f.Set(s, a ? top - s / 8 : 0, a ? 0.82f : 0.54f, 0.08f, 1.4f, a);
                     }
                     break;
                 }
@@ -479,7 +246,7 @@ namespace LR2.Score
                     break;
                 }
                 case 2: for (int s = 0; s < Grid; s++) if (!f.accent[s]) f.need[s] += 0.24f; break;               // thin out
-                case 3: for (int s = 0; s < f.cell; s++) if (f.vel[s] <= 0f) f.Set(s, 0, 0.42f, 0.30f, 0.8f, false); break;   // no holes
+                case 3: for (int s = 0; s < f.cell; s++) if (f.vel[s] <= 0f) f.Set(s, 0, 0.42f, s % 2 == 0 ? 0.20f : 0.40f, 0.8f, false); break;   // no holes
                 case 4:     // answer: the second half turns the line upside down
                     for (int s = f.cell / 2; s < f.cell; s++) if (f.accent[s]) f.deg[s] = (sbyte)(6 - f.deg[s] > 7 ? 7 : Math.Max(-2, 6 - f.deg[s]));
                     break;
@@ -497,45 +264,27 @@ namespace LR2.Score
             Array.Copy(_fDeg, f.deg, f.cell); Array.Copy(_fVel, f.vel, f.cell); Array.Copy(_fNeed, f.need, f.cell); Array.Copy(_fLen, f.len, f.cell); Array.Copy(_fAcc, f.accent, f.cell);
         }
 
-        /// <summary>Order of chord tones for the arpeggio: broken, with holes, never the plain ladder up or down.</summary>
+        /// <summary>The clean guitar: a broken open chord in eighths with one tone of the mode that does not belong, let ring; its echo does the rest.</summary>
         private void MakeArp(Figure f, ref ScoreRandom r)
         {
-            f.Clear(); f.kind = OstinatoKind.Dotted;
-            f.cell = r.Chance(0.4f) ? 12 : 16;
-            int pulses = 8 + r.Int(4), turn = r.Int(16);
-            int last = -1, before = -2;
-            for (int s = 0; s < f.cell; s++)
+            f.Clear(); f.kind = OstinatoKind.Eighths;
+            f.cell = r.Chance(0.5f) ? 16 : 32;
+            sbyte[] hand = Hands[r.Int(Hands.Length)];
+            int colour = r.Chance(0.5f) ? 5 : r.Chance(0.5f) ? 2 : 1, at = 1 + r.Int(6), skip = r.Chance(0.5f) ? 7 : 3;
+            for (int s = 0; s < f.cell; s += 2)
             {
-                if (!Euclid(s, pulses, f.cell, turn)) continue;
-                int d = 0;
-                for (int t = 0; t < 12; t++)
-                {
-                    d = r.Int(5);
-                    bool ladder = d - last == last - before && Math.Abs(d - last) == 1;
-                    if (d != last && !ladder) break;
-                }
-                before = last; last = d;
-                bool a = s % 3 == 0;
-                f.Set(s, d, a ? 0.72f : 0.50f, s % 2 == 0 ? 0.20f : 0.38f, 1.1f, a);
+                int e = s / 2 % 8;
+                bool answer = s >= 16;
+                if (e == skip && r.Chance(0.6f)) continue;
+                int d = e == at && !answer || e == ((at + 3) & 7) && answer ? colour : hand[(e + (answer ? 2 : 0)) & 7];
+                f.Set(s, d, e == 0 ? 0.78f : e % 2 == 0 ? 0.64f : 0.54f, e % 2 == 0 ? 0.08f : 0.16f, 5.5f, e == 0);
             }
         }
-
-        private void MakeStab(Figure f, Groove g, ref ScoreRandom r)
+        // steps of the scale above the root: root 0 and 7, fifth 4 and 11
+        private static readonly sbyte[][] Hands =
         {
-            f.Clear(); f.cell = 32;
-            int hits = 3 + r.Int(4);
-            for (int bar = 0; bar < 2; bar++)
-            {
-                for (int s = 0; s < 16; s++) _w[s] = StabAt[s] * (g.Vel(Lane.Snare, bar * 16 + s) > 0f ? 0.3f : 1f) * (g.Vel(Lane.Kick, bar * 16 + s) > 0f ? 1.5f : 1f);
-                for (int n = 0; n < (bar == 0 ? hits / 2 : hits - hits / 2); n++)
-                {
-                    int s = r.Pick(_w, 16);
-                    if (_w[s] <= 0f) break;
-                    _w[s] = 0f; if (s > 0) _w[s - 1] = 0f; if (s < 15) _w[s + 1] = 0f;
-                    f.Set(bar * 16 + s, 0, 0.82f, 0.46f + 0.07f * n, r.Chance(0.3f) ? 4.5f : r.Chance(0.5f) ? 2.4f : 1.2f, true);
-                }
-            }
-        }
+            new sbyte[] { 0, 4, 7, 11, 7, 4, 7, 4 }, new sbyte[] { 0, 7, 4, 7, 11, 7, 4, 7 }, new sbyte[] { 0, 4, 11, 7, 0, 4, 7, 4 }, new sbyte[] { 0, 7, 11, 4, 7, 11, 4, 7 }, new sbyte[] { 0, 4, 7, 4, 0, 11, 7, 4 }
+        };
 
         /// <summary>Step of the scale the chord stands on, kept near the tonic so that the line does not jump with the chord.</summary>
         private static int RootDegree(ScoreScale mode, in Chord c)
@@ -548,26 +297,10 @@ namespace LR2.Score
 
         private readonly byte[] _ostHeard = new byte[OstinatosMade];
 
-        /// <summary>How well the accents of a line sit on the drums and the bass of a scene. Three against four is welcome, a 16th beside the kick is not.</summary>
-        private static float Fits(Figure f, Groove g, BassFigure b)
+        /// <summary>The next line for the pulse: those heard least first, never the one that plays now.</summary>
+        private int PickOstinato(int not, int kindNot)
         {
-            float s = 0f; int n = 0;
-            for (int i = 0; i < Grid; i++)
-            {
-                int k = i % f.cell;
-                if (f.vel[k] <= 0f || !f.accent[k]) continue;
-                n++;
-                if (Strong(g, b, i)) s += 1f; else if (Strong(g, b, (i + 31) % 32) || Strong(g, b, (i + 1) % 32)) s -= 0.35f; else s += 0.15f;
-            }
-            return s / Math.Max(1, n) + (f.cell % 16 != 0 ? 0.30f : 0f);
-        }
-        private static bool Strong(Groove g, BassFigure b, int i) => (g.Vel(Lane.Kick, i) > 0f && g.need[i] < 0.6f) || g.Vel(Lane.Snare, i) > 0f || (b.vel[i] >= 0.85f && b.need[i] < 0.6f);
-
-        /// <summary>The line that suits the scene best among those heard least; never the one that plays now.</summary>
-        private int PickOstinato(Groove g, BassFigure b, int not, int kindNot)
-        {
-            for (int i = 0; i < OstinatosMade; i++)
-                _w[i] = i == not || i == _ostA ? 0f : (float)Math.Exp(2.6 * Fits(_ostinatos[i], g, b)) / (1f + 1.2f * _ostHeard[i]) * ((int)_ostinatos[i].kind == kindNot ? 0.3f : 1f);
+            for (int i = 0; i < OstinatosMade; i++) _w[i] = i == not || i == _ostA ? 0f : 1f / (1f + 1.2f * _ostHeard[i]) * ((int)_ostinatos[i].kind == kindNot ? 0.3f : 1f);
             int k = _rng.Pick(_w, OstinatosMade);
             _ostHeard[k]++;
             return k;
@@ -601,7 +334,7 @@ namespace LR2.Score
                 int semis = ScaleStep(p.mode, root + f.deg[i] + up, c);
                 if (f.accent[i] ? !c.Has(semis) && Rubs(c, semis) : Rubs(c, semis) && f.deg[i] == 0) semis = NearestTone(c, semis, -1);
                 v *= (0.60f + 0.40f * e) * Math.Min(1f, 0.68f + 3f * over) * (1f + 0.05f * human) * b.ostGain;
-                double at = At(b, s) + SwingAt(b, s, 0.6f) + 0.0032 * jitter;
+                double at = At(b, s) + 0.0032 * jitter;
                 Add(ScoreLayer.Ostinato, ins, at, f.len[i] * StepSeconds(b), baseNote + semis, v, salt == 41 ? -0.18f : 0.22f, Clamp01(b.ostCut + (f.accent[i] ? 0.05f : -0.03f)));
             }
         }
@@ -611,7 +344,8 @@ namespace LR2.Score
             PhrasePlan p = b.phrase;
             Figure f = p.Half(b.inPhrase).arp;
             ScoreRandom r = ScoreRandom.For(_seed, b.bar, 43);
-            if (!b.floor) return;
+            if (!b.floor && !b.quietPulse) return;
+            int home = Fold(p.tonic, 47, 58);
             for (int s = 0; s < 16; s++)
             {
                 float human = r.Bell(), jitter = r.Bell();
@@ -620,14 +354,13 @@ namespace LR2.Score
                 if (v <= 0f) continue;
                 float e = b.EnergyAt(s) + b.ostLift, over = e - f.need[i];
                 if (over < 0f || (s >= b.fillStep && b.fill == Fill.Stop)) continue;
-                int slot = p.Slot(b.inPhrase, s);
-                // the ladder: the three upper voices of the pad, then the same an octave up
-                int k = f.deg[i] + b.climb, midi = p.pad[slot * 4 + 4 + 1 + k % 3] + 12 * (k / 3);
-                while (midi > 74) midi -= 12;
-                while (midi < 52) midi += 12;
+                Chord c = p.At(b.inPhrase, s);
+                int semis = ScaleStep(p.mode, RootDegree(p.mode, c) + f.deg[i], c), midi = home + semis;
+                while (midi > 76) midi -= 12;
+                while (midi < 47) midi += 12;
                 v *= (0.56f + 0.36f * e) * (1f + 0.06f * human) * b.ostGain;
                 float sweep = (float)Math.Sin((b.inPhrase * 16 + s) * Math.PI / (p.bars * 16));
-                Add(ScoreLayer.Ostinato, Ins.Arp, At(b, s) + SwingAt(b, s, 0.8f) + 0.003 * jitter, f.len[i] * StepSeconds(b), midi, v, (s % 6 < 3 ? -0.32f : 0.32f), Clamp01(b.ostCut - 0.10f + 0.16f * sweep));
+                Add(ScoreLayer.Ostinato, Ins.Arp, At(b, s) + 0.003 * jitter, f.len[i] * StepSeconds(b), midi, v, 0.34f, Clamp01(b.ostCut + 0.06f + 0.08f * sweep));
             }
         }
 
@@ -645,28 +378,6 @@ namespace LR2.Score
                     int slot = p.Slot(b.inPhrase, h * 8);
                     WritePad(b, slot, At(b, h * 8), steps * StepSeconds(b), h == 0 && b.inPhrase == 0 && p.softStart ? 1.2f : 0.18f);
                 }
-            if ((b.parts & Part.Stab) != 0 && b.floor)
-            {
-                Figure f = p.Half(b.inPhrase).stab;
-                int offset = (b.inPhrase & 1) * 16;
-                ScoreRandom r = ScoreRandom.For(_seed, b.bar, 44);
-                for (int s = 0; s < 16; s++)
-                {
-                    float human = r.Bell();
-                    float v = f.vel[offset + s];
-                    float e = b.EnergyAt(s);
-                    if (v <= 0f || e < f.need[offset + s] || (s >= b.fillStep && b.fill == Fill.Stop)) continue;
-                    int slot = p.Slot(b.inPhrase, s);
-                    v *= (0.60f + 0.34f * e) * (1f + 0.04f * human);
-                    float len = Math.Min(f.len[offset + s], p.StepsLeft(b.inPhrase, s, 64) - s % 8);        // not into the next chord
-                    PadVoices(p, slot, b.parts);
-                    for (int k = 1; k < 4; k++)
-                    {
-                        int midi = Settle(p.pad[slot * 4 + 4 + k], 48, 72, true);
-                        if (midi > 0) Add(ScoreLayer.Harmony, Ins.Stab, At(b, s) + SwingAt(b, s, 0.5f) + 0.0015 * k, len * StepSeconds(b), midi, v * (k == 3 ? 0.86f : 0.74f), (k - 2) * 0.22f, Clamp01(b.stabCut));
-                    }
-                }
-            }
         }
 
         private void WritePad(BarPlan b, int slot, double at, double seconds, float attack)

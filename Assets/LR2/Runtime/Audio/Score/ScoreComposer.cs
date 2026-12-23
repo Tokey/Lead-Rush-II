@@ -37,7 +37,8 @@ namespace LR2.Score
     /// <summary>
     /// Writes the music of the game bar by bar while the match is played. Three speeds: within one beat (React: accents, filter, what plays at all),
     /// at the next phrase (StartPhrase: role, chords, figures, tune), over the match (form: keys, turning points, the last 30 seconds).
-    /// Rule by rule in the other files: Harmony, Drums, Bass, Motif, Form, React; the character of the maps in ScoreStyles.
+    /// It writes for a rock band: guitars, picked bass, drums; synth pulse, drone and clean guitar are the colour behind it. Straight time, open fifths.
+    /// Rule by rule in the other files: Harmony, Riff, Drums, Bass, Motif, Form, React; the character of the maps in ScoreStyles.
     /// Everything is allocated in Begin.
     /// </summary>
     public sealed partial class ScoreComposer : IScoreComposer
@@ -45,27 +46,30 @@ namespace LR2.Score
         internal enum Ins : byte
         {
             Kick, Kick2, Snare, Snare2, Clap, TomL, TomM, TomH, BigDrum, MetalA, MetalB, HatC, HatO, Ride, Shaker, Perc1, Perc2, Crash,
-            BassSus, BassPluck, BassGrit, OstA, OstB, Arp, PadDark, PadWarm, Strings, Brass, LeadA, LeadB, Stab, Riser, Downlift, Impact, Sub, Texture1, Texture2, Heartbeat, Count
+            BassSus, BassPluck, BassGrit, OstA, OstB, Arp, PadDark, PadWarm, Strings, Brass, LeadA, LeadB, Stab, Riser, Downlift, Impact, Sub, Texture1, Texture2, Heartbeat,
+            GtrMute, GtrChord, GtrNote, Scrape, Count
         }
 
         private static readonly string[] InsNames =
         {
             "kick", "kick2", "snare", "snare2", "clap", "tomL", "tomM", "tomH", "bigdrum", "metalA", "metalB", "hatC", "hatO", "ride", "shaker", "perc1", "perc2", "crash",
-            "bassSus", "bassPluck", "bassGrit", "ostA", "ostB", "arp", "padDark", "padWarm", "strings", "brass", "leadA", "leadB", "stab", "riser", "downlift", "impact", "sub", "texture1", "texture2", "heartbeat"
+            "bassSus", "bassPluck", "bassGrit", "ostA", "ostB", "arp", "padDark", "padWarm", "strings", "brass", "leadA", "leadB", "stab", "riser", "downlift", "impact", "sub", "texture1", "texture2", "heartbeat",
+            "gtrMute", "gtrChord", "gtrNote", "scrape"
         };
 
         [Flags]
         internal enum Part : uint
         {
-            None = 0, Bass = 1, Grit = 2, Sub = 4, OstA = 8, OstB = 16, Arp = 32, PadDark = 64, PadWarm = 128, Strings = 256, Brass = 512, Stab = 1024, Tex1 = 2048, Tex2 = 4096
+            None = 0, Bass = 1, Grit = 2, Sub = 4, OstA = 8, OstB = 16, Arp = 32, PadDark = 64, PadWarm = 128, Strings = 256, Brass = 512, Tex1 = 2048, Tex2 = 4096, Riff = 8192
         }
 
         /// <summary>The figures of one half of a phrase (4 bars).</summary>
         private sealed class Half
         {
             public readonly Groove groove = new Groove();
-            public readonly BassFigure bass = new BassFigure();
-            public readonly Figure ostA = new Figure(), ostB = new Figure(), arp = new Figure(), stab = new Figure();
+            public BassKind bass;
+            public Riff riff;                                       // one of the riffs of the match, never written to
+            public readonly Figure ostA = new Figure(), ostB = new Figure(), arp = new Figure();
         }
 
         private sealed class PhrasePlan
@@ -112,9 +116,11 @@ namespace LR2.Score
             public Fill fill; public int fillStep; public float fillSize, crash;
             public Part parts;
             public int climb;
+            public float gtrGain, gtrCut;
+            public bool wash;                                       // a second crash inside a wide part
             public readonly bool[] mute = new bool[Lanes];
             public readonly float[] lift = new float[Lanes];
-            public float drumGain, bassLift, bassCut, bassGain, dry, ostLift, ostGain, ostCut, padGain, padCut, stabCut, leadGain, leadCut, brassGain, stringsGain;
+            public float drumGain, bassLift, bassCut, bassGain, dry, ostLift, ostGain, ostCut, padGain, padCut, leadGain, leadCut, brassGain, stringsGain;
             public ScoreMix mix;
             public float EnergyAt(float step) => energy + (energyEnd - energy) * step * 0.0625f;
             public double End => start + spb * beats;
@@ -156,11 +162,10 @@ namespace LR2.Score
                 for (int i = 0; i < _cycles.Length; i++) _cycles[i] = new Cycle();
                 _tryCycle = new Cycle(); _bestCycle = new Cycle();
                 for (int i = 0; i < _grooves.Length; i++) _grooves[i] = new Groove();
-                for (int i = 0; i < _basses.Length; i++) _basses[i] = new BassFigure();
-                _tryBass = new BassFigure();
+                for (int i = 0; i < _riffs.Length; i++) _riffs[i] = new Riff();
+                _tryRiff = new Riff();
                 for (int i = 0; i < _ostinatos.Length; i++) _ostinatos[i] = new Figure();
                 for (int i = 0; i < _arps.Length; i++) _arps[i] = new Figure();
-                for (int i = 0; i < _stabs.Length; i++) _stabs[i] = new Figure();
                 _allocated = true;
             }
             _seed = setup.seed ^ MapHash(setup.map);
@@ -172,6 +177,7 @@ namespace LR2.Score
             ReadKit(kit);
             PlanHarmony(ref _rng);
             PlanMotifs(ref _rng);
+            PlanRiffs(ref _rng);
             PlanGrooves(ref _rng);
             PlanFigures(ref _rng);
             PlanForm(ref _rng);
@@ -236,6 +242,7 @@ namespace LR2.Score
             _out = notes; _mask = mask; _from = from; _again = again; _limit = b.limit; _alt = b.phrase.alt;
             WriteDrums(b);
             WriteBass(b);
+            WriteRiff(b);
             WriteOstinato(b);
             WriteHarmony(b);
             WriteLead(b);
@@ -245,11 +252,10 @@ namespace LR2.Score
 
         private double At(BarPlan b, float step) => b.start + step * b.spb * 0.25;
         private double StepSeconds(BarPlan b) => b.spb * 0.25;
-        private double SwingAt(BarPlan b, int step, float share) => (step & 1) == 0 ? 0.0 : _style.swing * share * b.spb * 0.25;
         private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
         private static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
 
-        private static bool Pitched(Ins ins) => ins >= Ins.BassSus && ins <= Ins.Stab || ins == Ins.Sub;
+        private static bool Pitched(Ins ins) => ins >= Ins.BassSus && ins <= Ins.Stab || ins == Ins.Sub || ins >= Ins.GtrMute && ins <= Ins.GtrNote;
 
         private void Add(short layer, Ins ins, double start, double length, float midi, float vel, float pan = 0f, float cut = 1f, float slide = 0f, float attack = 0f, float release = 0f)
         {

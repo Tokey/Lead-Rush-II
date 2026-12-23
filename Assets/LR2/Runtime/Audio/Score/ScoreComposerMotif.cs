@@ -32,10 +32,10 @@ namespace LR2.Score
         private readonly Motif _tryMotif = new Motif();
         private readonly int[] _formHeard = new int[(int)LeadForm.Count];
 
-        private static readonly short[] NoteLens = { 2, 3, 4, 6, 8, 12 };
-        private static readonly float[] NoteLenWeight = { 2.6f, 2.4f, 2.4f, 2.6f, 2.0f, 0.8f };
-        private static readonly short[] StartAt = { 0, 2, 4, 3, 6 };
-        private static readonly float[] StartWeight = { 3f, 1.6f, 1.2f, 0.7f, 0.7f };
+        private static readonly short[] NoteLens = { 2, 4, 6, 8, 12 };
+        private static readonly float[] NoteLenWeight = { 2.4f, 3.0f, 2.2f, 2.2f, 0.8f };
+        private static readonly short[] StartAt = { 0, 2, 4, 6 };
+        private static readonly float[] StartWeight = { 3f, 1.6f, 1.2f, 0.7f };
 
         // heads of tunes that everybody knows, as semitone steps: the motif may not begin like one of them
         private static readonly int[][] KnownHeads =
@@ -144,9 +144,9 @@ namespace LR2.Score
             if (tops > 1) s -= 0.5f;
             // it ends where the ear can rest, or on a tone that asks
             int end = Pc(Semi(scale, m.deg[n - 1]));
-            s += end == 0 || end == 7 ? 0.7f : end == 3 || end == 2 || end == 10 ? 0.4f : -0.4f;
+            s += end == 0 || end == 7 ? 0.7f : end == 3 || end == 10 || end == 1 ? 0.4f : -0.4f;
             // rhythm: some of it against the beat, one long note, not all alike, room to breathe at the end
-            s += sync == 0 ? -1.4f : sync <= 3 ? 0.6f : -0.2f;
+            s += sync == 0 ? -0.6f : sync <= 2 ? 0.6f : -0.4f;
             s -= equalMax >= 4 ? 1.2f : equalMax == 3 ? 0.4f : 0f;
             s -= shorts > 2 ? 0.8f * (shorts - 2) : 0f;
             s += m.len[longest] >= 6 ? 0.7f : -0.6f;
@@ -300,8 +300,8 @@ namespace LR2.Score
                     break;
                 }
                 case LeadForm.Augment:
-                    how.voice = _style.brass >= _style.strings && energy > 0.5f || (odd && energy > 0.55f) ? Voice.Brass : Voice.Strings;
-                    how.mean = 0; how.climb = Math.Min(2, how.climb); how.low = how.voice == Voice.Brass ? 46 : 58; how.stretch = steps / (float)_motif.span >= 4f ? 4f : 2f; how.vel = 0.78f; how.need = 0.10f; how.top = how.voice == Voice.Brass ? 67 : 79; how.up = 0;
+                    how.voice = energy > 0.55f ? Voice.LeadA : Voice.Strings;
+                    how.mean = 0; how.climb = Math.Min(2, how.climb); how.low = 58; how.stretch = steps / (float)_motif.span >= 4f && how.voice == Voice.Strings ? 4f : 2f; how.vel = 0.78f; how.need = 0.10f; how.top = 79; how.up = 0;
                     if (_motif.span * how.stretch > steps) how.stretch = steps / (float)_motif.span;
                     Place(p, _motif, 0, how, ref r);
                     break;
@@ -331,7 +331,7 @@ namespace LR2.Score
                 case LeadForm.Call:
                 {
                     int half = Math.Max(1, _motif.count / 2);
-                    Setting h = how; h.voice = energy > 0.6f && _style.brass > 0.4f ? Voice.Brass : Voice.OstB; h.low = h.voice == Voice.Brass ? 46 : 55; h.top = h.voice == Voice.Brass ? 65 : 76; h.first = half; h.vel = 0.80f; h.up = 0; h.mean = 0;
+                    Setting h = how; h.voice = Voice.OstB; h.low = 55; h.top = 76; h.first = half; h.vel = 0.80f; h.up = 0; h.mean = 0;
                     how.notes = half + 1;
                     for (int at = 0, k = 0; at < steps - 16; at += 32, k++)
                     {
@@ -440,7 +440,7 @@ namespace LR2.Score
                 short layer = t.voice == Voice.BassTune ? ScoreLayer.Bass : t.voice == Voice.Strings || t.voice == Voice.Brass ? ScoreLayer.Harmony : ScoreLayer.Lead;
                 if ((layer & _mask) == 0) continue;
                 float v = t.vel * (0.74f + 0.28f * e) * (1f + 0.035f * human);
-                double at = At(b, s) + SwingAt(b, s, 0.5f) + (t.len >= 4f ? 0.006 : 0.0035) * jitter;
+                double at = At(b, s) + (t.len >= 4f ? 0.006 : 0.0035) * jitter;
                 double len = t.len * StepSeconds(b);
                 Ins ins;
                 switch (t.voice)

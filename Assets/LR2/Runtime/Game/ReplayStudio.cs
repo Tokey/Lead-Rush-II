@@ -56,6 +56,7 @@ namespace LR2.Game
         public float viewerSpeed = 1f;
         public bool viewerHitMarkers = true;
         public string customLogsDir = "";
+        public int saved = 0;                     // 1: settings saved since 12-22 (before that 90 s was the usual length)
         // B212: play the recorded full-body poses (Pose_*.lr2p) when a match has them; off = re-simulate from the Ticks CSV
         public bool usePoseLogs = true;
     }
@@ -205,6 +206,11 @@ namespace LR2.Game
         public static SideBySideConfig Sanitize(SideBySideConfig c)
         {
             c ??= new SideBySideConfig();
+            if (c.saved < 1)
+            {
+                if (Mathf.Approximately(c.pairSeconds, 90f)) c.pairSeconds = 120f;
+                c.saved = 1;
+            }
             c.pairCount = Mathf.Clamp(c.pairCount, 1, 30);
             c.pairSeconds = Mathf.Clamp(c.pairSeconds, 15f, 1800f);
             c.maxPairsPerMatch = Mathf.Clamp(c.maxPairsPerMatch, 0, 6);

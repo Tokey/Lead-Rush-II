@@ -80,13 +80,13 @@ namespace LR2.Score
             new[] { 0, 5, 7, 10 },      // 11 fourths with the flat seventh
             new[] { 0, 2, 7, 10 }       // 12 ninth and flat seventh without a third
         };
-        // How often each type is taken where the mode allows it. Plain major triads are rare on purpose: the open ones keep the piece serious.
-        private static readonly float[] TypeWeight = { 3.0f, 1.8f, 1.8f, 1.2f, 0.9f, 1.8f, 1.6f, 0.9f, 0.5f, 0.5f, 0.8f, 0.7f, 0.9f };
+        // How often each type is taken where the mode allows it. A rock band stands on roots and fifths: no sevenths, no ninths, a third only now and then.
+        private static readonly float[] TypeWeight = { 0.35f, 0f, 0f, 0.10f, 0f, 0f, 0f, 0.25f, 4.0f, 0f, 0f, 0f, 0f };
 
         // from, to, weight times ten; roots in semitones above the tonic
         private static readonly int[][] Edges =
         {
-            new[] { 0,8,30, 0,10,24, 0,5,22, 0,3,14, 0,7,16, 0,2,4,  3,10,20, 3,5,15, 3,8,20, 3,0,10, 3,7,8,  5,0,20, 5,7,18, 5,10,14, 5,8,12, 5,3,10,
+            new[] { 0,8,30, 0,10,24, 0,5,22, 0,3,14, 0,7,16,  3,10,20, 3,5,15, 3,8,20, 3,0,10, 3,7,8,  5,0,20, 5,7,18, 5,10,14, 5,8,12, 5,3,10,
                     7,8,20, 7,0,22, 7,5,10, 7,10,6, 7,3,8,  8,10,24, 8,0,14, 8,5,14, 8,7,14, 8,3,8,  10,0,24, 10,8,14, 10,5,12, 10,3,10, 10,7,8,  2,7,20, 2,0,10, 2,5,6 },
             new[] { 0,5,30, 0,10,20, 0,2,16, 0,7,15, 0,3,15,  2,0,10, 2,5,12, 2,7,14, 2,3,14, 2,10,8,  3,5,20, 3,0,10, 3,10,15, 3,2,10,
                     5,0,20, 5,10,18, 5,7,10, 5,3,10, 5,2,6,  7,5,14, 7,0,20, 7,10,10, 7,3,10,  10,0,22, 10,5,15, 10,7,8, 10,3,12 },
@@ -112,10 +112,15 @@ namespace LR2.Score
         };
 
         // half bars per chord, by use; the first number is the length of the cycle in half bars
+        // the verse stands on the riff: long on the tonic, away only at the end
         private static readonly byte[][] MainSteps =
         {
-            new byte[] { 8, 4, 4 }, new byte[] { 8, 4, 2, 2 }, new byte[] { 8, 2, 2, 2, 2 }, new byte[] { 8, 6, 2 }, new byte[] { 8, 2, 2, 4 }, new byte[] { 8, 3, 3, 2 },
-            new byte[] { 16, 8, 4, 4 }, new byte[] { 16, 4, 4, 4, 4 }, new byte[] { 16, 6, 6, 4 }, new byte[] { 16, 6, 2, 6, 2 }, new byte[] { 16, 8, 6, 2 }, new byte[] { 16, 4, 4, 6, 2 }
+            new byte[] { 8, 6, 2 }, new byte[] { 8, 4, 4 }, new byte[] { 16, 12, 4 }, new byte[] { 16, 12, 2, 2 }, new byte[] { 16, 14, 2 }, new byte[] { 16, 8, 4, 4 }, new byte[] { 16, 8, 8 }, new byte[] { 16, 8, 6, 2 }
+        };
+        // the wide part moves
+        private static readonly byte[][] WideSteps =
+        {
+            new byte[] { 8, 2, 2, 2, 2 }, new byte[] { 8, 4, 2, 2 }, new byte[] { 8, 2, 2, 4 }, new byte[] { 16, 4, 4, 4, 4 }, new byte[] { 16, 4, 4, 6, 2 }, new byte[] { 16, 4, 4, 4, 2, 2 }, new byte[] { 8, 4, 4 }
         };
         private static readonly byte[][] SlowSteps = { new byte[] { 16, 16 }, new byte[] { 16, 8, 8 }, new byte[] { 16, 12, 4 }, new byte[] { 16, 8, 4, 4 }, new byte[] { 8, 8 } };
         private static readonly byte[][] LiftSteps = { new byte[] { 8, 4, 4 }, new byte[] { 8, 2, 2, 2, 2 }, new byte[] { 8, 4, 2, 2 }, new byte[] { 8, 3, 3, 2 } };
@@ -125,7 +130,7 @@ namespace LR2.Score
 
         private void PlanHarmony(ref ScoreRandom r)
         {
-            _keys[0].tonic = _style.rootLow + r.Int(12);
+            _keys[0].tonic = Fold(r.Pick(_style.tonics, 12) + 24, _style.rootLow, _style.rootLow + 11);
             _keys[0].mode = (ScoreScale)r.Pick(_style.modes, (int)ScoreScale.Count);
             for (int i = 1; i < Stages; i++)
             {
@@ -135,6 +140,7 @@ namespace LR2.Score
                 {
                     int to = Fold(_keys[i - 1].tonic + KeySteps[t], _style.rootLow, _style.rootLow + 11);
                     float w = KeySteps[t + 1] * (0.35f + r.Value);
+                    if (_style.tonics[Pc(to)] <= 0f) w *= 0.45f;      // a riff wants a low string
                     for (int k = 0; k < i; k++) if (_keys[k].tonic == to) w *= k == i - 2 ? 0.1f : 0.5f;
                     if (w > bestW) { bestW = w; best = to; }
                 }
@@ -178,7 +184,7 @@ namespace LR2.Score
 
         private void DrawCycle(Cycle c, ScoreScale mode, CycleUse use, float light, ref ScoreRandom r)
         {
-            byte[][] steps = use == CycleUse.Suspense || use == CycleUse.Break ? SlowSteps : use == CycleUse.Lift ? LiftSteps : use == CycleUse.Final ? FinalSteps : MainSteps;
+            byte[][] steps = use == CycleUse.Suspense || use == CycleUse.Break ? SlowSteps : use == CycleUse.Lift ? LiftSteps : use == CycleUse.Final ? FinalSteps : use == CycleUse.Contrast ? WideSteps : MainSteps;
             byte[] step = steps[r.Int(steps.Length)];
             c.use = use; c.total = step[0]; c.count = step.Length - 1;
             for (int i = 0; i < c.count; i++) c.halves[i] = step[i + 1];
@@ -200,18 +206,6 @@ namespace LR2.Score
                 sum += c.chord[i].light * c.halves[i];
             }
             c.light = sum / Math.Max(1, c.total);
-            if (!c.pedal)
-            {
-                // an inversion where it makes the bass walk
-                for (int i = 1; i < c.count; i++)
-                {
-                    int from = c.chord[i - 1].bass, to = c.chord[i].root;
-                    if (Distance(from, to) <= 2 || !r.Chance(0.35f)) continue;
-                    int third = Pc(c.chord[i].root + (c.chord[i].Has(c.chord[i].root + 3) ? 3 : 4)), fifth = Pc(c.chord[i].root + 7);
-                    if (c.chord[i].Has(third) && Distance(from, third) <= 2 && third != from) c.chord[i].bass = (sbyte)third;
-                    else if (c.chord[i].Has(fifth) && Distance(from, fifth) <= 2 && fifth != from) c.chord[i].bass = (sbyte)fifth;
-                }
-            }
         }
 
         private int NextRoot(ScoreScale mode, int root, float light, ref ScoreRandom r)
@@ -239,16 +233,15 @@ namespace LR2.Score
                 bool fits = true;
                 foreach (int s in ChordTones[t]) if (((scale >> Pc(root + s)) & 1) == 0) { fits = false; break; }
                 float w = fits ? TypeWeight[t] : 0f;
-                if (use == CycleUse.Break || use == CycleUse.Suspense) w *= t == 2 || t == 5 || t == 6 || t == 12 || t == 11 ? 1.9f : t == 0 || t == 3 ? 0.6f : 1f;
-                if (use == CycleUse.Final) w *= t == 0 || t == 8 || t == 6 || t == 3 ? 1.6f : 0.6f;
-                if (first && root == 0 && (t == 7 || t == 11 || t == 8)) w *= 0.3f;
+                if (use == CycleUse.Break || use == CycleUse.Suspense) w *= t == 0 ? 0.6f : 1f;
+                if (use == CycleUse.Final) w *= t == 8 ? 1.6f : 0.6f;
+                if (first && root == 0 && t == 7) w *= 0.3f;
                 _w2[t] = w;
             }
             int type = r.Pick(_w2, ChordTones.Length);
             var c = new Chord { root = (sbyte)root, bass = (sbyte)root, type = (byte)type, tension = Math.Max(0f, NodeTension[(int)mode][root]), light = NodeLight[(int)mode][root] };
             foreach (int s in ChordTones[type]) c.mask |= (ushort)(1 << Pc(root + s));
-            if (type == 5 || type == 6 || type == 2) c.light += 0.08f;
-            if (type == 7 || type == 11) c.tension += 0.1f;
+            if (type == 7) c.tension += 0.1f;
             return c;
         }
         private readonly float[] _w2 = new float[16];

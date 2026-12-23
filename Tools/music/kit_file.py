@@ -18,7 +18,7 @@ from kit_dsp import SR, resample, todb, db
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 NAMES = ('kick kick2 snare snare2 clap tomL tomM tomH bigdrum metalA metalB hatC hatO ride shaker perc1 perc2 crash bassSus bassPluck '
-         'bassGrit ostA ostB arp padDark padWarm strings brass leadA leadB stab riser downlift impact sub texture1 texture2 heartbeat').split()
+         'bassGrit ostA ostB arp padDark padWarm strings brass leadA leadB stab riser downlift impact sub texture1 texture2 heartbeat gtrMute gtrChord gtrNote scrape').split()
 DRUMS = set(NAMES[:18])
 
 

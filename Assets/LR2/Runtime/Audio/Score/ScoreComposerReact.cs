@@ -269,8 +269,8 @@ namespace LR2.Score
             double at = NextGrid(cur, now, 2, out int step);
             float e = cur.energy, v = 0.66f + 0.26f * e;
             PhrasePlan p = cur.phrase;
-            int slot = p.Slot(cur.inPhrase, Math.Min(15, step));
             Chord c = p.At(cur.inPhrase, Math.Min(15, step));
+            int chord = GuitarRoot(p.tonic, c);
             int root = Fold(p.tonic + c.bass, _style.rootLow, _style.rootLow + 11);
             Open(notes);
             switch (_killAccent++ % 5)
@@ -279,9 +279,7 @@ namespace LR2.Score
                     Add(Accent, Ins.Snare2, at, 0.3, 60f, v); Add(Accent, Ins.BigDrum, at, 0.6, 60f, v * 0.9f);
                     break;
                 case 1:
-                    Add(Accent, Ins.Clap, at, 0.3, 60f, v * 0.9f, 0.05f);
-                    PadVoices(p, slot, cur.parts);
-                    for (int k = 1; k < 4; k++) { int m = Settle(p.pad[slot * 4 + 4 + k], 48, 67, true); if (m > 0) Add(Accent, Ins.Stab, at, 2.4 * StepSeconds(cur), m, v * 0.78f, (k - 2) * 0.2f, 0.80f); }
+                    Add(Accent, Ins.Snare2, at, 0.3, 60f, v * 0.8f, 0.05f); Hit(cur, at, 2.4f, chord, v);
                     break;
                 case 2:
                     Add(Accent, Ins.TomL, at, 0.5, 60f, v, 0.2f); Add(Accent, Ins.TomM, at - 0.022, 0.4, 60f, v * 0.6f, -0.15f); Add(Accent, Ins.MetalA, at, 0.6, 60f, v * 0.6f, -0.3f);
@@ -290,12 +288,19 @@ namespace LR2.Score
                     Add(Accent, Ins.BassGrit, at, 3 * StepSeconds(cur), root + 12, v * 0.9f, 0f, 0.82f); Add(Accent, Ins.Snare2, at, 0.3, 60f, v * 0.8f);
                     break;
                 default:
-                    Add(Accent, Ins.BigDrum, at, 0.6, 60f, v); Add(Accent, Ins.Brass, at, 5 * StepSeconds(cur), root + 12, v * 0.72f, 0f, 0.80f); Add(Accent, Ins.Brass, at, 5 * StepSeconds(cur), p.tonic + NearestTone(c, root + 19 - p.tonic, -1), v * 0.62f, 0.1f, 0.80f);
+                    Add(Accent, Ins.BigDrum, at, 0.6, 60f, v); Hit(cur, at, 5f, chord, v * 0.95f);
                     break;
             }
             if (head) { Add(Accent, Ins.MetalB, at, 0.2, 60f, 0.62f, 0.25f); Add(Accent, Ins.Snare2, at - 0.028, 0.1, 60f, 0.42f, -0.1f); }
             if (e > 0.45f && step % 4 != 0) Add(Accent, Ins.HatO, at, 0.3, 60f, 0.5f, 0.18f);
             Close();
+        }
+
+        /// <summary>A power chord of both guitars.</summary>
+        private void Hit(BarPlan cur, double at, float steps, int midi, float v)
+        {
+            Add(Accent, Ins.GtrChord, at, steps * StepSeconds(cur), midi, v * 0.86f, -0.7f, 0.94f);
+            Add(Accent, Ins.GtrChord, at + 0.004, steps * StepSeconds(cur), midi, v * 0.86f, 0.7f, 0.94f);
         }
 
         private void HitTaken(BarPlan cur, double now, float size, List<NoteEvent> notes)
@@ -310,20 +315,22 @@ namespace LR2.Score
             {
                 // a low semitone, gone after an eighth; only at the first hit of a burst
                 _lastGrind = now;
-                int root = Fold(p.tonic + c.bass, 40, 51);
-                Add(Accent, Ins.Brass, at, 2.4 * StepSeconds(cur), root, 0.40f + 0.18f * size, -0.15f, 0.70f, 0f, 0f, 0.12f);
-                Add(Accent, Ins.Brass, at, 2.4 * StepSeconds(cur), root + 1, 0.34f + 0.16f * size, 0.15f, 0.70f, 0f, 0f, 0.12f);
+                int root = GuitarRoot(p.tonic, c);
+                Add(Accent, Ins.GtrNote, at, 1.9 * StepSeconds(cur), root, 0.62f + 0.20f * size, -0.7f, 0.80f, 0f, 0f, 0.06f);
+                Add(Accent, Ins.GtrNote, at + 0.003, 1.9 * StepSeconds(cur), root + 1, 0.58f + 0.20f * size, 0.7f, 0.80f, 0f, 0f, 0.06f);
             }
             Close();
         }
 
         private void Ruffle(BarPlan cur, double now, float size, List<NoteEvent> notes)
         {
-            double at = NextGrid(cur, now, 1, out _), half = StepSeconds(cur) * 0.5;
-            bool up = (_killAccent + (int)(now * 7.0)) % 2 == 0;
-            Ins ins = up ? Ins.Shaker : Ins.HatC;
+            // something flies past: the hand scratches over dead strings, twice or three times, from one side to the other
+            double at = NextGrid(cur, now, 1, out int step);
+            PhrasePlan p = cur.phrase;
+            int root = GuitarRoot(p.tonic, p.At(cur.inPhrase, Math.Min(15, step))) + 12, n = size > 0.6f ? 3 : 2;
+            float side = (_killAccent + (int)(now * 7.0)) % 2 == 0 ? -0.6f : 0.6f;
             Open(notes);
-            for (int k = 0; k < 5; k++) Add(Accent, ins, at + k * half, 0.08, 60f, (0.20f + 0.16f * size) * (up ? 0.5f + 0.14f * k : 1.1f - 0.16f * k), up ? -0.5f + 0.25f * k : 0.5f - 0.25f * k);
+            for (int k = 0; k < n; k++) Add(Accent, Ins.GtrMute, at + k * StepSeconds(cur), 0.045, root, (0.34f + 0.22f * size) * (1f - 0.12f * k), side * (1f - k), 0.84f);
             Close();
         }
 
@@ -376,7 +383,7 @@ namespace LR2.Score
             Close();
         }
 
-        /// <summary>The lead changes hands: strings that open upwards, or low brass that closes.</summary>
+        /// <summary>The lead changes hands: feedback that opens upwards, or a low chord that swells and shuts.</summary>
         private void Swell(BarPlan cur, double now, bool lost, List<NoteEvent> notes)
         {
             double at = NextGrid(cur, now, 2, out int step), end = cur.End;
@@ -387,9 +394,9 @@ namespace LR2.Score
             Open(notes);
             if (lost)
             {
-                int root = Fold(p.tonic + c.bass, 40, 51);
-                Add(Accent, Ins.Brass, at, len, root, 0.62f, -0.1f, 0.74f, 0f, (float)(len * 0.7), 0.3f);
-                Add(Accent, Ins.Brass, at, len, p.tonic + NearestTone(c, root + 7 - p.tonic, -1), 0.54f, 0.15f, 0.74f, 0f, (float)(len * 0.7), 0.3f);
+                int root = GuitarRoot(p.tonic, c);
+                Add(Accent, Ins.GtrChord, at, len, root, 0.60f, -0.5f, 0.76f, 0f, (float)(len * 0.7), 0.2f);
+                Add(Accent, Ins.GtrChord, at, len, root, 0.60f, 0.5f, 0.76f, 0f, (float)(len * 0.7), 0.2f);
             }
             else
             {
@@ -533,7 +540,7 @@ namespace LR2.Score
             int tonic = cur.phrase.tonic;
             ScoreScale mode = cur.phrase.mode;
             bool won = st.phase == ScorePhase.Won, lost = st.phase == ScorePhase.Lost;
-            // won: home, open, with the ninth; lost: the flat sixth under the same tonic; draw: a fourth that is not resolved
+            // won: home, open fifths; lost: the flat sixth; draw: a fourth that is not resolved
             int bassSemis = won ? 0 : lost ? 8 : 0;
             int[] tones = won ? WonTones : lost ? LostTones : DrawTones;
             int bass = Fold(tonic + bassSemis, _style.rootLow, _style.rootLow + 11), mid = Fold(tonic, 48, 59);
@@ -550,8 +557,11 @@ namespace LR2.Score
                 int m = mid + tones[k];
                 Add(ScoreLayer.Harmony, Ins.PadDark, at, ring, m, 0.62f, (k - 1.5f) * 0.2f, 0.74f, 0f, 0.01f, 1.6f);
                 Add(ScoreLayer.Harmony, Ins.Strings, at, ring, m + 12, 0.58f, (1.5f - k) * 0.25f, 0.84f, 0f, 0.05f, 1.8f);
-                if (k < 3) Add(ScoreLayer.Harmony, Ins.Brass, at, ring * 0.5, m, lost ? 0.62f : 0.76f, (k - 1) * 0.2f, 0.82f, 0f, 0f, 0.9f);
             }
+            var last = new Chord { root = (sbyte)bassSemis };
+            int low = GuitarRoot(tonic, last);
+            Add(ScoreLayer.Ostinato, Ins.GtrChord, at, ring, low, lost ? 0.80f : 0.94f, -0.84f, lost ? 0.86f : 1f, 0f, 0f, 1.2f);
+            Add(ScoreLayer.Ostinato, Ins.GtrChord, at + 0.005, ring, low, lost ? 0.80f : 0.94f, 0.84f, lost ? 0.86f : 1f, 0f, 0f, 1.2f);
             // the tune closes on its last tone
             int end = Fold(tonic, 60 + _style.leadShift, 71 + _style.leadShift);
             Add(ScoreLayer.Lead, Ins.LeadA, at, ring * 0.7, lost ? end + 8 - 12 : won ? end : end + 5, 0.64f, 0f, 0.78f, 0f, 0f, 1.2f);
@@ -571,6 +581,6 @@ namespace LR2.Score
                 }
             else _cut = true;
         }
-        private static readonly int[] WonTones = { 0, 7, 14, 19 }, LostTones = { 0, 3, 8, 12 }, DrawTones = { 0, 5, 7, 14 };
+        private static readonly int[] WonTones = { 0, 7, 12, 19 }, LostTones = { 8, 15, 20 }, DrawTones = { 0, 5, 12, 17 };
     }
 }

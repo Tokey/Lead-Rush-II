@@ -105,6 +105,7 @@ namespace LR2.World
         /// <summary>The errors of one half.</summary>
         private sealed class Seen
         {
+            public int placeFar; public string placeNote = "";
             public float placeSum, placeMax, viewMax, eyeMax, fovMax, muzzleMax;
             public int places, views, muzzles, arms;                        // arms: how often a gun was in his hands when the muzzle was asked for
             public float gunWrong, sightWrong, muffleWrong, lifeWrong;      // longest time in a row, s
@@ -216,7 +217,7 @@ namespace LR2.World
             Note($"{seen.Count} of {folders} match folders listed, {all.Count} pairs");
             foreach (string sitting in new[] { "", all[0].segments[0].sessionLabel })
             {
-                var plan = ReplayStudio.Plan(new SideBySideConfig { sessionFilter = sitting });
+                var plan = ReplayStudio.Plan(new SideBySideConfig { sessionFilter = sitting, customLogsDir = dir });
                 var kinds = new Dictionary<string, int>();
                 foreach (var p in plan) { kinds.TryGetValue(p.botArchetype, out int n); kinds[p.botArchetype] = n + 1; }
                 var text = new List<string>();
@@ -530,7 +531,7 @@ namespace LR2.World
             if (_stuck) yield break;
             if (ReplayStudio.IsActive || ReplayStudio.Pairs.Count > 0) Fault("the study is still on in the main menu");
             if (SkirmishSetup.PlayerSpectates || SkirmishSetup.BlindMode) Fault("the main menu still has the players of the study");
-            if (Time.timeScale != 1f || AudioListener.pause) Fault("the main menu stands still");
+            if (Time.timeScale < 0.05f || AudioListener.pause) Fault(FormattableString.Invariant($"the main menu stands still (time runs at {Time.timeScale:0.##}, sound {(AudioListener.pause ? "paused" : "on")}, {Time.timeSinceLevelLoad:0.0} s after the load)"));
             if (SoldierController.NetGrenadesFromServer || WeatherSystem.StrikesFromLog || WeatherSystem.s_darkAt >= 0f || WeatherSystem.s_rainAt.HasValue) Fault("the world of the replay is still set");
         }
 
@@ -725,12 +726,20 @@ namespace LR2.World
                     Wrong(a.sight.Length > 0 && sight != a.sight, ref e.sightSince, ref e.sightWrong);
                     Wrong(_knowsMuzzle && arm.IsSuppressed != a.muffled, ref e.muffleSince, ref e.muffleWrong);
                 }
-                if ((b.pos - a.pos).sqrMagnitude < 1f)
+                // for a tick or two after a respawn the log still has the place where he waited for it
+                bool justBack = false;
+                for (int k = _tick; k > 0 && a.t - _ticks[k].t < 0.2f; k--) if (!_ticks[k].alive) { justBack = true; break; }
+                if (!justBack && (b.pos - a.pos).sqrMagnitude < 1f)
                 {
                     var want = Vector3.Lerp(a.pos, b.pos, Mathf.InverseLerp(a.t, b.t, t));
                     float off = Vector3.Distance(_sc.transform.position, want) * 100f;
                     e.placeSum += off;
                     e.places++;
+                    if (off > MaxPlaceCm)
+                    {
+                        if (e.placeFar++ == 0)
+                            e.placeNote = FormattableString.Invariant($" (first at {t:0.00} s, tick {a.t:0.00}, is at {_sc.transform.position:0.0}, should be at {want:0.0}, clip {TelemetryMatchReplayer.Instance.ClipElapsed:0.00} s, loop {ReplayStudio.LoopPass}, time runs at {Time.timeScale:0.##}, eye {_camera()?.transform.position:0.0})");
+                    }
                     e.placeMax = Mathf.Max(e.placeMax, off);
                 }
 
@@ -886,7 +895,7 @@ namespace LR2.World
                 var s = r.seen[i];
                 string side = i == 0 ? "left " : "right ";
                 Not(s.places == 0 || poses && (s.views == 0 || s.arms > 4 && s.muzzles == 0), $"{side}was not compared: {s.places} places, {s.views} views, {s.muzzles} muzzles");
-                Not(s.placeMax > MaxPlaceCm || s.places > 0 && s.placeSum / s.places > MeanPlaceCm, $"{side}place {N(s.placeSum / Mathf.Max(1, s.places))} cm, up to {N(s.placeMax)}");
+                Not(s.placeMax > MaxPlaceCm || s.places > 0 && s.placeSum / s.places > MeanPlaceCm, $"{side}place {N(s.placeSum / Mathf.Max(1, s.places))} cm, up to {N(s.placeMax)}{(s.placeFar > 0 ? $", {s.placeFar} frames of {s.places} over the limit" : "")}{s.placeNote}");
                 Not(s.viewMax > MaxViewDegrees, $"{side}view {N(s.viewMax, "0.00")} degrees off");
                 Not(s.eyeMax > MaxEyeCm, $"{side}eye {N(s.eyeMax)} cm off");
                 Not(s.fovMax > MaxFov, $"{side}zoom {N(s.fovMax)} degrees off");

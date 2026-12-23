@@ -1,7 +1,7 @@
-"""Builds the instrument kits of the live score (LR2.Score): py make_kit.py [nightdrive|warmachine|<map>|maps] [instrument ...]
+"""Builds the instrument kits of the live score (LR2.Score): py make_kit.py [band|rust|nightdrive|warmachine|<map>|maps] [instrument ...]
 
-Two palettes with the same 38 names: night drive (dark electro) and war machine (strings, big drums, metal, brass), and one kit.json for every
-map that points into them. Recorded sounds are CC0 (fetch_samples.py, list in the notes), the rest is synthesis of this folder.
+Palettes: band (guitars, picked bass, live kick and snare: what the maps play), rust (the same guitars through a darker amplifier), night drive
+(synth pulse, drones, cymbals, toms) and war machine (big drums, metal, brass), and one kit.json for every map that points into them. Recorded sounds are CC0 (fetch_samples.py, list in the notes), the rest is synthesis of this folder.
 Output: <repo>/_Local/AudioSources/score_kits/Score/<kit>/ (kit.json, FLAC). check_kit.py measures it, `render pack` makes the files of the game.
 Everything is seeded by its name: the same sources give the same kit again.
 """
@@ -24,7 +24,7 @@ RATE = dict(tomL=32000, tomM=32000, tomH=32000, bigdrum=32000, snare2=32000, ris
 AIR = dict(hatC=5, hatO=5, ride=5, shaker=4, crash=4, snare=2.5, snare2=2.5, clap=2.5)
 
 # Room for the steps of an enemy (1.2 to 6 kHz): a wide dip in everything that plays for long and has teeth there.
-DIP = dict(bassGrit=-4, bassPluck=-2.5, stab=-3, ostA=-2, ostB=-4, arp=-3, strings=-8, brass=-3, padWarm=-3)
+DIP = dict(bassGrit=-6, bassPluck=-2.5, stab=-3, ostA=-2, ostB=-4, arp=-5, strings=-8, brass=-3, padWarm=-3, gtrMute=-6, gtrChord=-6, gtrNote=-6, leadA=-5, leadB=-2.5)
 
 
 def slim(name, x, rate, loop):
@@ -48,10 +48,11 @@ def makers(kit):
     import kit_drums
     import kit_fx
     import kit_orch
+    import kit_rock
     import kit_synth
-    drums = {'nightdrive': kit_drums.NIGHT, 'warmachine': kit_drums.WAR}.get(kit, {})
+    drums = {'nightdrive': kit_drums.NIGHT, 'warmachine': kit_drums.WAR, 'band': kit_rock.DRUMS}.get(kit, {})
     out = {n: (fn, 'drums', 'oneshot', choke, None, lufs, 0.1, None, None) for n, (fn, lufs, choke) in drums.items()}
-    for table in {'nightdrive': (kit_synth.NIGHT, kit_orch.NIGHT, kit_fx.NIGHT), 'warmachine': (kit_orch.WAR, kit_fx.WAR)}.get(kit, (kit_fx.MAPS.get(kit, {}),)):
+    for table in {'nightdrive': (kit_synth.NIGHT, kit_orch.NIGHT, kit_fx.NIGHT), 'warmachine': (kit_orch.WAR, kit_fx.WAR), 'band': (kit_rock.BAND,), 'rust': (kit_rock.RUST,)}.get(kit, (kit_fx.MAPS.get(kit, {}),)):
         for n, (fn, bus, mode, release, lufs, win, low, high) in table.items():
             out[n] = (fn, bus, mode, 0, release, lufs, win, low, high)
     return out
@@ -73,7 +74,7 @@ def build(kit, names=None):
             else:
                 x, rate = slim(n, s[0], SR, None)
                 inst.add(x, 60, vel=s[1], rr=s[2], rate=rate)
-        inst.finish(lufs=lufs + (3.0 if n in ONE else 0.0), win=win, note=f'{time.time() - t:.0f} s')
+        inst.finish(lufs=lufs + (3.0 if n in ONE and kit not in ('band', 'rust') else 0.0), win=win, note=f'{time.time() - t:.0f} s')
 
 
 if __name__ == '__main__':
@@ -83,7 +84,7 @@ if __name__ == '__main__':
         import kit_maps
         kit_maps.build_maps()
     else:
-        for k in ([a[0]] if a else ['nightdrive', 'warmachine']):
+        for k in ([a[0]] if a else ['nightdrive', 'warmachine', 'band', 'rust']):
             build(k, a[1:])
         import kit_maps
         kit_maps.build_maps()

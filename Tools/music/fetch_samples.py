@@ -58,7 +58,7 @@ LIBS = {
         r'Samples/(14a|14t|16|20m)_(basic|tight)/(top|btm|oh)/sn_vl\d+_rr\d\.flac', r'Samples/14a_rimshot/(top|btm|oh)/.*\.flac', r'Samples/xtra_claps/.*\.flac',
     ]),
     'growlybass': ('sfzinstruments/karoryfer.growlybass', 'CC0 1.0', [r'sustain/.*_(f|ff)_rr\d\.wav', r'staccato/.*\.wav', r'scrape/.*\.wav']),
-    'guitars': ('sfzinstruments/karoryfer.black-and-green-guitars', 'CC0 1.0', [r'Samples/(black|green)/stac/.*\.wav']),
+    'guitars': ('sfzinstruments/karoryfer.black-and-green-guitars', 'CC0 1.0', [r'Samples/(black|green)/stac/.*\.wav', r'Samples/(black|green)/ord/twang_[a-g]b?[3-7]_f_rr\d\.wav']),
     'stringcyborgs': ('sfzinstruments/karoryfer.string-cyborgs', 'CC0 1.0', [r'Samples/(ironface|blackheart)/(?!singlecycle|.*single_cycle).*\.wav']),
 }
 
