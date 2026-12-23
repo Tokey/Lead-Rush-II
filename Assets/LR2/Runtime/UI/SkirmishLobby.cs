@@ -579,10 +579,13 @@ namespace LR2.UI
                     ? "SPECTATING  ·  AIM LAB DRONE SHOOTOUT  ·  BOT VS BOT"
                     : "YOU VS RIVAL BOT  ·  AIM LAB DRONE SHOOTOUT  ·  NO MOVEMENT";
             if (_activeSection == 1) return $"SPECTATING  ·  {SkirmishSetup.ModeNames[ModeIndex()]}  ·  {bots} BOTS";
-            if (!SkirmishSetup.IsTeamGame) return $"YOU  ·  FREE FOR ALL  ·  {bots} BOTS";
+            string adaptive = "";
+            foreach (var b in SkirmishSetup.Bots)
+                if (b.difficulty == 5) { adaptive = "\n<size=85%>ADAPTIVE: BOTS EASE OFF WHEN YOU ARE BEHIND AND PUSH WHEN YOU LEAD</size>"; break; }
+            if (!SkirmishSetup.IsTeamGame) return $"YOU  ·  FREE FOR ALL  ·  {bots} BOTS" + adaptive;
             int teams = SkirmishSetup.TeamCount;
             string kind = teams >= 4 ? "4-WAY" : teams == 3 ? "3-WAY" : teams == 2 ? "2 TEAMS" : "1 TEAM";
-            return $"YOU  ·  {kind} {SkirmishSetup.ModeNames[ModeIndex()]}  ·  {bots} BOTS";
+            return $"YOU  ·  {kind} {SkirmishSetup.ModeNames[ModeIndex()]}  ·  {bots} BOTS" + adaptive;
         }
 
         private static void SyncMapForMode(GameModeType mode)

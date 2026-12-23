@@ -154,6 +154,7 @@ namespace LR2.AI
             foreach (var c in _toRemove) _threats.Remove(c);
 
             BestThreat = PickBest(now);
+            if (CloseMatch.Directs) CloseMatch.Chose(_bot, BestThreat, now);
             if (HasNoise && now - NoiseTime > 10f) HasNoise = false;
         }
 
@@ -276,6 +277,12 @@ namespace LR2.AI
                 float score = (r.visible ? 100f : 0f) - dist * (fastHuman ? 1.15f : 0.6f) - age * 4f;
                 if (r == BestThreat) score += (fastHuman ? 8f : 18f);             // hysteresis: keep current target
                 if (r.attackedMe && now - r.lastSeenTime < 4f) score += 25f;
+                if (CloseMatch.Directs)
+                {
+                    float bias = CloseMatch.TargetBias(_bot, r, now, BestThreat);      // 12-23: how many go for the player at once
+                    if (float.IsNaN(bias)) continue;
+                    score += bias;
+                }
                 if (LR2.Game.MatchManager.IsAimLabActive)
                 {
                     Vector3 view = _self.ViewDirection.sqrMagnitude > 0.01f ? _self.ViewDirection : _bot.transform.forward;
@@ -327,6 +334,7 @@ namespace LR2.AI
 
             if (e.source != null && !_self.IsHostileTo(e.source)) return;
             if (_bot.Mind != null) { PersonNoise(_bot.Mind, e, dist); return; }
+            if (CloseMatch.Directs && CloseMatch.LeavesNoise(_bot, e.source, dist)) return;
             float now = Time.time;
             Vector3 fuzz = UnityEngine.Random.insideUnitSphere * Mathf.Min(6f, dist * 0.08f);
             fuzz.y = 0f;

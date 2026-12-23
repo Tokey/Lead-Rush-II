@@ -31,7 +31,7 @@ namespace LR2.AI
 
         /// <summary>The difficulty of this bot from 0 to 4. An LLM bot plays all formulas of the tier at 3, where they are neutral
         /// (<see cref="ContinuousTier"/>), because his difficulty is already in who he is.</summary>
-        public float DifficultyTier => _isAdaptiveMode ? AdaptiveDifficultyTracker.GetBotSpectrumTier(this) : Mathf.Clamp(TierIndex, 0, SkillTierCount - 1);
+        public float DifficultyTier => _isAdaptiveMode ? AdaptiveDifficultyTracker.GetBotSpectrumTier(this) : float.IsNaN(SoftLevel) ? Mathf.Clamp(TierIndex, 0, SkillTierCount - 1) : SoftLevel;
 
         private static int _peopleOn = -1;
         /// <summary>False with <c>-lr2LlmBody fitted</c>: all LLM bots then have the one body of the fitted profile, as on 12-22.</summary>

@@ -1886,8 +1886,9 @@ namespace LR2.World
                         string sign = snap.lastDelta >= 0f ? "+" : "";
                         _adaptiveLabel.text =
                             $"<color=#6CE5FF>ADAPTIVE SPECTRUM</color>  <b>{snap.previousTier:0.00}→{snap.currentTier:0.00}</b> " +
-                            $"({LR2.AI.AdaptiveDifficultyTracker.FormatTierLabel(snap.currentTier)})  {sign}{snap.lastDelta:0.00}  ·  " +
-                            $"<color=#C6CFD8>{snap.reason.ToUpperInvariant()} · {snap.counterTag}</color>";
+                            $"({LR2.AI.AdaptiveDifficultyTracker.FormatTierLabel(snap.currentTier)})  {sign}{snap.lastDelta:0.00}" +
+                            // B385: the new rule keeps a match close, and a player who reads why feels it; the reason is in the match log
+                            (LR2.AI.CloseMatch.On ? "" : $"  ·  <color=#C6CFD8>{snap.reason.ToUpperInvariant()} · {snap.counterTag}</color>");
                     }
                 }
                 else

@@ -39,6 +39,7 @@ namespace LR2.AI
 
         private static float SampleCurve(float[] arr, float tierF)
         {
+            if (tierF < 0f) return SoftTier.Below(arr[0], arr[1], tierF);      // 12-23: only in a match of one's own
             float t = Mathf.Clamp(tierF, 0f, arr.Length - 1);
             int i0 = Mathf.Clamp(Mathf.FloorToInt(t), 0, arr.Length - 1);
             int i1 = Mathf.Min(arr.Length - 1, i0 + 1);
@@ -47,6 +48,7 @@ namespace LR2.AI
 
         private static int SampleCurveInt(int[] arr, float tierF)
         {
+            if (tierF < 0f) return Mathf.RoundToInt(SoftTier.Below(arr[0], arr[1], tierF));
             float t = Mathf.Clamp(tierF, 0f, arr.Length - 1);
             int i0 = Mathf.Clamp(Mathf.FloorToInt(t), 0, arr.Length - 1);
             int i1 = Mathf.Min(arr.Length - 1, i0 + 1);
@@ -78,6 +80,23 @@ namespace LR2.AI
         public HumanBotSubtype HumanSubtype { get; set; } = HumanBotSubtype.TokeyFit;
         public int TierIndex { get; set; } = 1;
         public bool IsAdaptiveMode => _isAdaptiveMode;
+        /// <summary>The same from the first moment of a match on.</summary>
+        public bool PlaysAdaptive => AdaptiveOverride ?? (LR2Settings.BotDifficulty == 5);
+        /// <summary>12-23: the level of an adaptive bot in a match with <see cref="CloseMatch"/>.</summary>
+        public float CloseLevel { get; private set; } = 2f;
+        /// <summary>12-23: the level at which this Recruit or Regular really plays (<see cref="SoftTier"/>), or NaN: the level of its tier.</summary>
+        public float SoftLevel { get; private set; } = float.NaN;
+        private BotDifficulty _softDiff;
+
+        /// <summary>An easier Recruit or Regular, set by the match when the bot is made.</summary>
+        public void PlaySofter(float level, BotDifficulty recruit, BotDifficulty regular)
+        {
+            if (float.IsNaN(level) || PlaysAdaptive || difficulty == null) return;
+            var numbers = SoftTier.Numbers(level, recruit, regular, difficulty.displayName);
+            if (numbers == null) return;
+            SoftLevel = level;
+            difficulty = _softDiff = numbers;
+        }
         public float ContinuousTier => Archetype == BotArchetype.LlmEnhanced && PeopleOn ? 3f : DifficultyTier;   // BotController.Person.cs
         public HumanBehaviorProfile ActiveProfile => ActiveFitProfile(Archetype == BotArchetype.DumbRobotic);
         public bool IsFlickingNow => _flickActive;
@@ -777,6 +796,7 @@ namespace LR2.AI
             _isAdaptiveMode = AdaptiveOverride ?? (LR2Settings.BotDifficulty == 5);
             if (!_isAdaptiveMode) return;
             AdaptiveDifficultyTracker.TickSpectrum(now);
+            if (CloseMatch.On && now >= _nextAdaptiveRefresh) CloseLevel = CloseMatch.LevelOf(this, now);
             if (_runtimeAdaptiveDiff == null)
             {
                 _runtimeAdaptiveDiff = ScriptableObject.CreateInstance<BotDifficulty>();
@@ -792,6 +812,7 @@ namespace LR2.AI
         private void OnDestroy()
         {
             if (_runtimeAdaptiveDiff != null) Destroy(_runtimeAdaptiveDiff);
+            if (_softDiff != null) Destroy(_softDiff);
         }
 
         private void OnEnable()
@@ -1682,7 +1703,8 @@ namespace LR2.AI
                     bool sameTargetQuickRepeek = highFit && target == _lastTarget && (now - _lostSightTime < 2.4f) && eccDeg < 42f;
                     bool midFightSwitch = highFit && (now - _lastOwnShotAt < 1.65f) && eccDeg < 34f;
                     bool primedContinuation = (sameTargetQuickRepeek || midFightSwitch) && tierF >= 2.2f;
-                    bool fastPreAim = highFit && tierF >= 2.2f && (primedContinuation || (eccDeg < 22f && Random.value < fit.unprimedFastPreAimProb));
+                    // 12-23: with the new adaptive rule a small step over level 2.2 no longer brings these instant shots all at once
+                    bool fastPreAim = highFit && tierF >= 2.2f && (!CloseMatch.On || Random.value < Mathf.Clamp01((tierF - 2.0f) / 1.2f)) && (primedContinuation || (eccDeg < 22f && Random.value < fit.unprimedFastPreAimProb));
                     if (fit != null && target == _lastTarget && now - _lostSightTime < 2.2f && eccDeg < 18f)
                         baseReact *= 0.68f;
                     bool primed = (now - _lastOwnShotAt < 1.0f) || eccDeg < 15f;
@@ -1703,6 +1725,7 @@ namespace LR2.AI
                             : now;
                         float minReact = fit != null ? Mathf.Max(0.175f, floorSec) : 0.145f;
                         float maxReact = highFit ? (primed ? 0.65f : 1.08f) : (primed ? 0.52f : 0.68f);
+                        if (tierF < 0f) maxReact *= 1f - 0.4f * tierF;
                         float primedScale = (fit != null && primed) ? 0.82f : 1.00f;
                         _reactionReadyAt = now + Mathf.Clamp(baseReact * eccFactor * primedScale, minReact, maxReact);
                     }
@@ -1710,6 +1733,7 @@ namespace LR2.AI
                     float hsProb = fit != null
                         ? Mathf.Clamp(fit.headshotProb * SampleCurve(HumanHeadshotMultByTier, tierF), 0.04f, 0.42f)
                         : (d != null ? d.headshotChance : 0.08f);
+                    if (tierF < 0f) hsProb *= Mathf.Max(0f, 1f + 2f * tierF);      // no head shots by plan from level -0.5 down
                     _useHead = Random.value < hsProb;
                     _aimLowNoiseZ = fit == null ? 0f : (fit.aimLowSdM > 0f ? Mathf.Clamp(Gauss(), -2f, 2f) : Gauss());
                     _flickActive = false;
@@ -2369,7 +2393,7 @@ namespace LR2.AI
                     }
                     else
                     {
-                        float effW = engaging ? SampleCurve(TrackingSpringFrequencyByTier, tierF) : Mathf.Clamp(w * 0.82f, 4.8f, 7.0f);
+                        float effW = engaging ? Mathf.Max(3.2f, SampleCurve(TrackingSpringFrequencyByTier, tierF)) : Mathf.Clamp(w * 0.82f, 4.8f, 7.0f);
                         float cDt = Mathf.Min(dt, 0.10f);
                         float f = 1f + 2f * zeta * effW * cDt;
                         float oo = effW * effW;
@@ -3140,6 +3164,7 @@ namespace LR2.AI
                     float gap = _pressIsTap
                         ? Mathf.Clamp(fit.tapGapSec * Mathf.Exp(fit.tapGapSigma * Gauss()), 0.02f, 0.5f)
                         : Mathf.Clamp(fit.sprayGapSec * Mathf.Exp(fit.sprayGapSigma * Gauss()), 0.03f, 1.5f);
+                    if (tierF < 0f) gap = Mathf.Max(gap, -0.35f * tierF);          // and a breath between them
                     _burstPauseUntil = Mathf.Max(_burstPauseUntil, now + gap);
                 }
             }
@@ -3250,6 +3275,7 @@ namespace LR2.AI
                                 float hold = _pressIsTap
                                     ? Mathf.Clamp(fit.tapHoldSec * Mathf.Exp(fit.tapHoldSigma * Gauss()), 0.06f, 0.24f)
                                     : Mathf.Clamp(fit.sprayHoldSec * Mathf.Exp(fit.sprayHoldSigma * Gauss()), 0.26f, 3.5f);
+                                if (tierF < 0f && !_pressIsTap) hold *= 1f + 0.45f * tierF;      // shorter bursts
                                 _pressReleaseAt = now + hold;
                                 _burstShotsLeft = 999;
                                 _latchOffAt = -1f;

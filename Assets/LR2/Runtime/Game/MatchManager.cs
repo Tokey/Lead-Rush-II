@@ -831,6 +831,8 @@ namespace LR2.Game
                     bot.Archetype = archetype;
                     bot.HumanSubtype = archetype == BotArchetype.HumanLike ? HumanBotSubtype.Research : humanSubtype;
                     if (difficultyIndex >= 0) bot.AdaptiveOverride = isAdaptive; // per-slot difficulty beats the global one
+                    if (!isAdaptive && difficulties.Length > 1)       // 12-23: easier Recruit and Regular in a match of one's own
+                        bot.PlaySofter(SoftTier.For(baseTier, team, LocalPlayer != null ? LocalPlayer.Team : TeamId.Alpha), difficulties[0], difficulties[1]);
                 }
             }
             _participants.Add(c);
@@ -886,6 +888,7 @@ namespace LR2.Game
             if (nearest < 999f) score += nearest < 18f ? nearest * 2f - 40f : Mathf.Min(nearest, 40f);
             if (Physics.CheckCapsule(p + Vector3.up * 0.4f, p + Vector3.up * 1.6f, 0.4f, LR2Layers.CharacterMask, QueryTriggerInteraction.Ignore)) score -= 200f;
             if (Time.time - sp.lastUsedTime < 4f) score -= 30f;
+            if (CloseMatch.On) score += CloseMatch.SpawnBonus(who, p, nearest);
             return score + Random.value * 6f;
         }
 
@@ -1302,6 +1305,7 @@ namespace LR2.Game
             var prev = State;
             State = state;
             NetStateChanged?.Invoke(state);
+            CloseMatch.StateChanged(state);      // 12-23: does nothing but in a match that somebody plays for himself
             GameEvents.RaiseMatchState(new MatchStateEvent { previous = prev, current = state });
         }
 

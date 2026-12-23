@@ -272,8 +272,14 @@ namespace LR2.AI
             // ---------------------------------------------------------- 2.5 urgent CTF flag contest (stop hostile near-capture before distant hunting)
             var flag = LR2.Game.FlagZoneController.Instance;
             var selfCombatant = _bot != null ? _bot.Combatant : null;
+            float urgentAt = 0.35f;
+            if (flag != null && CloseMatch.On && _bot != null)      // 12-23: points of an adaptive match come from the zone too
+            {
+                if (CloseMatch.StaysOffZone(_bot, flag.ActiveFlagPosition)) flag = null;
+                else urgentAt = CloseMatch.ZoneAlarm(_bot, urgentAt);
+            }
             if (flag != null && flag.IsHostileCapturingOrContesting(selfCombatant, out float flagUrgency)
-                && flagUrgency >= 0.35f && (!bb.targetVisible || bb.targetDistance > 14f))
+                && flagUrgency >= urgentAt && (!bb.targetVisible || bb.targetDistance > 14f))
             {
                 return ObjectiveFlag(bb, intent, flag, selfCombatant, now, urgent: true);
             }
@@ -310,7 +316,7 @@ namespace LR2.AI
                         ? Mathf.Lerp(4.0f, 7.2f, AdaptiveDifficultyTracker.PlayerRushTendency01)
                         : 6f);
                 if (d != null && now - _targetAnchorTime > antiCampFlankWindow && now > _nextFlankAllowed && Random.value < (fit != null && fit.fittedPlaystyle ? Mathf.Max(0.45f, d.flankChance) : d.flankChance)
-                    && TryPickFlank(bb, out var flank))
+                    && !(CloseMatch.On && CloseMatch.GoesEasyOn(_bot, bb.target)) && TryPickFlank(bb, out var flank))
                 {
                     _flankDest = flank;
                     _flankUntil = now + 9f;
@@ -490,6 +496,7 @@ namespace LR2.AI
             if (_bot.Archetype == BotArchetype.DumbRobotic || LR2.Game.MatchManager.IsAimLabActive) return;
             if (_bot.Soldier == null || _bot.Soldier.GrenadesLeft <= 0 || _bot.Soldier.IsThrowingGrenade) return;
             if (bb.target == null || (bb.underFire && bb.health01 < 0.30f)) return;
+            if (CloseMatch.On && CloseMatch.GoesEasyOn(_bot, bb.target)) return;
             if (bb.targetVisible && _bot.TimeSinceLastTargetAcquire < 1.10f && bb.targetDistance < 16f) return;
 
             float d = Vector3.Distance(bb.position, bb.targetLastKnown);
@@ -517,6 +524,7 @@ namespace LR2.AI
             float tier = _bot.ContinuousTier;
             float tierMult = Mathf.Lerp(0.35f, 1.45f, Mathf.Clamp01(tier / 4.0f));
             if (_bot.IsAdaptiveMode && AdaptiveDifficultyTracker.PlayerRushTendency01 < 0.35f) tierMult *= 1.25f;
+            if (tier < 0f) tierMult *= Mathf.Max(0.2f, 1f + tier);      // 12-23: an easy Recruit throws rarely
             float effPerMin = Mathf.Clamp(fit.grenadeRatePerMin * tierMult, 0.2f, 11.5f);
             float meanInterval = 60f / effPerMin;
             const float checkDt = 0.45f;
@@ -535,7 +543,7 @@ namespace LR2.AI
             {
                 QueueFrag(bb, ref intent, d, flushCover ? "Frag: flush cover" : "Frag: pressure lane");
                 _nextProactiveGrenadeAt = now + Mathf.Max(2.1f, meanInterval * Random.Range(0.20f, 0.42f));
-                if (fit.grenadeFollowupProb > 0f && Random.value < fit.grenadeFollowupProb)
+                if (tier >= 0f && fit.grenadeFollowupProb > 0f && Random.value < fit.grenadeFollowupProb)
                     _grenadeFollowupAt = now + Random.Range(0.6f, 1.1f);
             }
             else

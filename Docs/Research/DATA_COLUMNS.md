@@ -269,7 +269,7 @@ One row per soldier and sample, for living and dead soldiers (Section 3.4). The 
 | 117 | `bot_threat_id` | id | | Enemy that the perception of the bot ranks first; 0 = none; empty for the player |
 | 118 | `bot_detection` | 0 to 1.25 | 3 | How far the bot has noticed that enemy; from 1 on the enemy counts as spotted; empty for the player |
 | 119 | `bot_known_enemies` | count | | Enemies that the bot knows of; empty for the player |
-| 120 | `bot_tier_cont` | 0 to 4 | 2 | Tier of the bot; for an adaptive bot the tier it has at this moment; empty for the player |
+| 120 | `bot_tier_cont` | -0.8 to 4 | 2 | Tier of the bot; for an adaptive bot the tier it has at this moment; empty for the player. Since 12-23, in a match that somebody plays for themselves outside of an experiment, a rival Recruit has -0.8 and a rival Regular 0.15 here, and an adaptive bot can go below 0 (the old Recruit). `difficulty` keeps the tier of the lobby |
 
 ### 3.2 Bit tables
 
@@ -728,7 +728,7 @@ One JSON object, written after all other files of the match. The keys of schema 
 
 | Member | Meaning |
 |---|---|
-| `rules` | Every field of the match settings (`displayName`, `description`, `mode`, `scoreLimit`, `timeLimitSeconds`, `countdownSeconds`, `respawnDelay`, `friendlyBots`, `enemyBots`, `spawnOrbs`, `maxOrbs`, `orbSpawnInterval`, and the others), and what follows from them: `effectiveBotTeamAlignment`, `isTeamMode`, `suddenDeathSeconds`, `map`, `netRole`, `session`, `playerTeam`, `spectating`, `blind`. `botsFrom` says where the bots come from: `skirmishBots` (then the list `skirmishBots`), `settings` (then `botDifficulty`, `botDifficultyName`, `botTeamMode`, `botTeamModeName`), or `network` (then see `net.players`). An experiment adds `experimentMatch` |
+| `rules` | Every field of the match settings (`displayName`, `description`, `mode`, `scoreLimit`, `timeLimitSeconds`, `countdownSeconds`, `respawnDelay`, `friendlyBots`, `enemyBots`, `spawnOrbs`, `maxOrbs`, `orbSpawnInterval`, and the others), and what follows from them: `effectiveBotTeamAlignment`, `isTeamMode`, `suddenDeathSeconds`, `map`, `netRole`, `session`, `playerTeam`, `spectating`, `blind`. `botsFrom` says where the bots come from: `skirmishBots` (then the list `skirmishBots`), `settings` (then `botDifficulty`, `botDifficultyName`, `botTeamMode`, `botTeamModeName`), or `network` (then see `net.players`). An experiment adds `experimentMatch` `adaptiveRule` is there only for a live match with adaptive bots since 12-23: the rule (`rule`, `seed`, `kind`), the levels at its start and end, and `rows`, one entry every 2 s with the fields that `columns` names (score of the player, score of the strongest rival, wanted share, level of the rivals and of the team mates, and how many may go for the player at once) |
 | `result` | `endReason`, `ended`, `teamMode`, `winnerTeam`, `winnerName`, `draw`, `localPlayerWon`, `suddenDeath`, `playingSeconds`, `timeRemaining`, `teamScores`. The winner fields are `null` when the match did not come to an end |
 | `actorsAtStart`, `actors` | One object per participant, at the start of play and at the end: `id` (the participant id of the CSV files), `name`, `isHuman`, `team`, `archetype`, `subtype`, `tier`, `adaptive`, `continuousTier`, `primary`, `secondary`, `optic`, `suppressed`, `secondarySuppressed`. `archetype`, `subtype`, `tier`, and `continuousTier` are `null` for the player, and `subtype` is `null` for `DumbRobotic` and `LlmEnhanced` bots |
 | `weapons` | One object per kind of gun in the match: every number of its definition, `asset`, and `users` (participant ids) |
@@ -885,6 +885,9 @@ Two things cannot be repaired. Schema 6 chose who is in view with the live field
 | `-lr2BenchMode <CTF or FFA>` | Capture the Flag or Free-For-All; without it Team Deathmatch |
 | `-lr2BenchArchetypes Alpha=DumbRobotic,Bravo=HumanLike` | Archetype of the bots of each team; default `HumanLike` |
 | `-lr2AlphaDiff <0 to 5>`, `-lr2BravoDiff <0 to 5>` | Tier of the bots of a team; 5 = adaptive. Without it the bots of a team get the tiers 0 to 3 in turn |
+| `-lr2CloseMatch [seed]` | Adaptive bots of a scripted run follow the rule of live play (`Meta.rules.adaptiveRule`). In AI vs AI the first bot that is not adaptive stands for the player |
+| `-lr2SoftTiers` | Rival Recruits and Regulars of a scripted run play at the easier levels of live play |
+| `-lr2OldAdaptive` | Adaptive bots follow the old rule (before 12-23) in live play as well |
 | `-lr2AlphaCount <0 to 12>`, `-lr2BravoCount <0 to 12>` | Bots of a team; default 4 |
 | `-lr2NoCaptures` | The bench takes no pictures |
 | `-lr2QuitOnDone` | Closes the game after the bench |

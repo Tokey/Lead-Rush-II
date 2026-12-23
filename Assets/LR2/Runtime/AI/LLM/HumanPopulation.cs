@@ -72,6 +72,7 @@ namespace LR2.AI.LLM
         /// <summary>The skill of this person among all people (normal number) at a difficulty from 0 to 4.</summary>
         public static float Skill(Draw d, float tier)
         {
+            if (tier < 0f) return Clip(SkillOfTier[0] + 0.6f * Math.Max(-1f, tier) + SkillSpread * d.traits[0]);      // 12-23: an easier Recruit (SoftTier)
             float t = Math.Min(4f, Math.Max(0f, float.IsNaN(tier) ? 3f : tier));
             int i = Math.Min(3, (int)t);
             return Clip(SkillOfTier[i] + (SkillOfTier[i + 1] - SkillOfTier[i]) * (t - i) + SkillSpread * d.traits[0]);

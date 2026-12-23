@@ -204,10 +204,11 @@ namespace LR2.AI
             return c != null ? GetOrCreateBotState(c) : _global;
         }
 
-        public static float GetBotSpectrumTier(BotController bot) => ResolveStateForBot(bot).currentTier;
+        public static float GetBotSpectrumTier(BotController bot) => CloseMatch.On && bot != null ? bot.CloseLevel : ResolveStateForBot(bot).currentTier;
 
         public static SpectrumSnapshot GetSnapshot(BotController bot = null)
         {
+            if (CloseMatch.On) return CloseMatch.Snapshot(bot != null ? bot.Combatant : null);
             var st = ResolveStateForBot(bot);
             return new SpectrumSnapshot
             {
@@ -223,6 +224,7 @@ namespace LR2.AI
 
         public static SpectrumSnapshot GetSnapshotForCombatant(Combatant c)
         {
+            if (CloseMatch.On) return CloseMatch.Snapshot(c);
             var st = ResolveStateForCombatant(c);
             return new SpectrumSnapshot
             {
@@ -262,6 +264,7 @@ namespace LR2.AI
         public static void TickSpectrum(float now)
         {
             EnsureSubscribed();
+            if (CloseMatch.On) { CloseMatch.Tick(now); return; }      // 12-23: a match that somebody plays for himself
             if (now < _nextPeriodicTick) return;
             _nextPeriodicTick = now + 1.25f;
 
@@ -451,6 +454,7 @@ namespace LR2.AI
         private static void OnKilled(KillEvent e)
         {
             if (e.victim == null || e.killer == null) return;
+            CloseMatch.Killed(in e);
             float now = Time.time;
 
             if (e.victim.IsLocalPlayer)
@@ -566,11 +570,12 @@ namespace LR2.AI
             if (dst == null) return;
             EnsureSubscribed();
 
-            var st = ResolveStateForBot(bot);
-            float tierF = st.currentTier;
+            bool close = CloseMatch.On && bot != null;
+            float tierF = close ? bot.CloseLevel : ResolveStateForBot(bot).currentTier;
             float s = Mathf.Clamp01(tierF / MaxTier);
-            float hsBonus = HasLocalHumanPlayer() ? Mathf.Clamp01(PlayerHeadshotRate01 * 1.4f) : 0f;
-            float accBonus = HasLocalHumanPlayer() ? Mathf.Clamp01((PlayerAccuracy01 - 0.20f) * 1.3f) : 0f;
+            // the new rule does not answer a player's good aim with more head shots and strafing of the bots
+            float hsBonus = !close && HasLocalHumanPlayer() ? Mathf.Clamp01(PlayerHeadshotRate01 * 1.4f) : 0f;
+            float accBonus = !close && HasLocalHumanPlayer() ? Mathf.Clamp01((PlayerAccuracy01 - 0.20f) * 1.3f) : 0f;
 
             dst.displayName = "Adaptive";
             dst.reactionTime = new Vector2(Sample(ReactMinAnchors, tierF), Sample(ReactMaxAnchors, tierF));
@@ -601,6 +606,7 @@ namespace LR2.AI
             dst.burstPause = new Vector2(Mathf.Lerp(0.36f, 0.11f, s), Mathf.Lerp(0.64f, 0.22f, s));
             dst.retreatHealth = Mathf.Lerp(0.28f, 0.44f, s);
             dst.useCoverChance = Mathf.Lerp(0.38f, 0.86f, s);
+            if (tierF < 0f) SoftTier.Ease(dst, -tierF);      // only the new rule goes under 0
         }
     }
 }
