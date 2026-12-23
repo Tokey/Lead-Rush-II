@@ -1387,7 +1387,8 @@ namespace LR2.AI
 
             bool hasDest = _intent.hasDestination;
             Vector3 navDest = _intent.destination;
-            if (TryGetActiveMicroStep(now, out var mStep))
+            if (LR2.World.LR2LevoDanger.Active && LR2.World.LR2LevoDanger.Leave(transform.position, ref hasDest, ref navDest)) { }      // something large comes down there (12-22)
+            else if (TryGetActiveMicroStep(now, out var mStep))
             {
                 if (mStep.kind == BotMicroActionKind.SprintTo) { hasDest = true; navDest = mStep.targetPos; }
                 else if (mStep.kind == BotMicroActionKind.HoldAngle || mStep.kind == BotMicroActionKind.ProneAmbush)

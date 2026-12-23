@@ -141,6 +141,9 @@ namespace LR2.Core
             }
         }
 
+        /// <summary>What the bots write in the chat: 0 lobby (default: swear words with a star, insults), 1 clean (neither), 2 off.</summary>
+        public static int ChatTone { get => Mathf.Clamp(GetI("v22.ChatTone", 0), 0, 2); set => SetI("v22.ChatTone", Mathf.Clamp(value, 0, 2)); }
+
         /// <summary>Metres from the player to the minimap rim at the chosen zoom.</summary>
         public static float MinimapRangeMeters => MinimapZoom == 0 ? 30f : MinimapZoom == 2 ? 55f : 40f;
         /// <summary>12-19 (user, after trying both: "RT on vs off.... very minimal difference. lets go with off"): ray tracing is off
@@ -271,7 +274,7 @@ namespace LR2.Core
                          "v6.LlmMode", "v21.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v18.LensStreak", "v20.DeepLook", "v15.UpscalerQuality", "v15.RtQuality",
                          "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper",
-                         "v5.MinimapBottom", "v19.MinimapNorthUp", "v19.MinimapZoom" })
+                         "v5.MinimapBottom", "v19.MinimapNorthUp", "v19.MinimapZoom", "v22.ChatTone" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;

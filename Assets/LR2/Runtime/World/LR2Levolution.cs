@@ -8,14 +8,18 @@ using UnityEngine.SceneManagement;
 namespace LR2.World
 {
     /// <summary>
-    /// 12-22 (brief "more destruction"): one large thing on a map that the players can bring down, and that changes the map when it falls.
-    /// On Foundry an old brick chimney (<see cref="LR2OldStack"/>) between the yard and the north pump hall.
+    /// 12-22 (brief "more destruction"; user: "Have levolution events in all the maps"): one large thing on each map that comes down once in a
+    /// match and changes the map. On Foundry an old brick chimney (<see cref="LR2OldStack"/>) between the yard and the north pump hall, on
+    /// Deadsector the tower crane behind the north west corner, on Saltworks a quay crane with a container on its hook, on the test range a
+    /// water tower (<see cref="LR2BigFall"/>). Lightning brings it down between 50 and 60 % of the match (<see cref="LR2LevoStrike"/>);
+    /// grenades at the foot can do it before, at the chimney and the tower.
     /// <para>Built while the map loads, as <see cref="LR2RangeShelters"/>: the map file, its fingerprint and every automated run stay as they
     /// were. It falls when too little of its foot is left; what breaks the foot are the holes of <see cref="WallBreach"/> (grenades, burning
     /// drums, rounds). Which way it goes and how it breaks up come from the wound and one number, both in the BIG_FALL row, so a replay of
     /// the match shows the same fall. A match log without a BIG_STANDS row is from before: its replay takes the chimney away.</para>
     /// Off with <c>-lr2NoLevolution</c>; automated runs only with <c>-lr2Levolution</c> (it falls only with <c>-lr2Breach -lr2Collapse</c> too).
-    /// Not in network matches: the server does not decide holes and falls yet; <see cref="Fall"/> takes what it would have to send.
+    /// Not in network matches: the server does not decide holes and falls yet; <see cref="Fall"/> takes what it would have to send (and the
+    /// moment of the bolt, for the notice before it).
     /// </summary>
     public static class LR2Levolution
     {
@@ -26,7 +30,8 @@ namespace LR2.World
         public static int Falls { get; internal set; }
         /// <summary>What happened last, for the log and the picture runs.</summary>
         public static string Last { get; internal set; } = "";
-        internal static readonly List<LR2OldStack> Stacks = new List<LR2OldStack>();
+        internal static readonly List<LR2BigThing> Stacks = new List<LR2BigThing>();
+        private static GameObject s_strike;
 
         /// <summary>One way a stack may fall: checked on the map to be clear of the places where soldiers appear.</summary>
         internal sealed class Way
@@ -85,29 +90,57 @@ namespace LR2.World
             Stacks.Clear();
             Falls = 0;
             Last = "";
-            if (!Enabled) return;
-            foreach (var site in Sites)
-                if (site.scene == scene.name) Make(site, scene);
+            if (Enabled) Make(scene);
         }
 
-        private static void Make(Site site, Scene scene)
+        private static void Make(Scene scene)
         {
             float from = Time.realtimeSinceStartup;
             try
             {
-                var stack = LR2OldStack.Build(site, scene);
-                if (stack == null) { Debug.LogWarning($"[LR2] Levolution: {scene.name} has no place for the old stack"); return; }
-                Stacks.Add(stack);
-                LR2StackSounds.Warm();
-                _ = LR2WallDust.Enabled;       // makes its systems
-                Debug.Log(System.FormattableString.Invariant($"[LR2] Levolution: old stack on {scene.name} at {site.foot}, {(Time.realtimeSinceStartup - from) * 1000f:0} ms"));
+                LR2BigThing thing = null;
+                bool known = false;
+                foreach (var site in Sites)
+                {
+                    if (site.scene != scene.name) continue;
+                    known = true;
+                    thing = LR2OldStack.Build(site, scene);
+                    LR2StackSounds.Warm();
+                }
+                foreach (var site in LR2BigFall.Sites)
+                {
+                    if (site.scene != scene.name) continue;
+                    known = true;
+                    thing = LR2BigFall.Build(site, scene);
+                }
+                if (!known) return;
+                if (thing == null) { Debug.LogWarning($"[LR2] Levolution: {scene.name} has no place for its large thing"); return; }
+                Stacks.Add(thing);
+                float built = Time.realtimeSinceStartup;
+                LR2LevoSounds.WarmGust();
+                _ = LR2WallDust.Enabled && LR2WallDust.Ready();
+                LR2LingerSmoke.Ready();
+                if (s_strike == null)
+                {
+                    s_strike = new GameObject("[LR2 Levolution]");
+                    SceneManager.MoveGameObjectToScene(s_strike, scene);
+                    s_strike.AddComponent<LR2LevoStrike>();
+                }
+                Debug.Log(System.FormattableString.Invariant($"[LR2] Levolution: {thing.GetType().Name} on {scene.name} at {thing.Foot}, built in {(built - from) * 1000f:0} ms, dust and gust {(Time.realtimeSinceStartup - built) * 1000f:0} ms"));
             }
             catch (System.Exception e) { Debug.LogWarning("[LR2] Levolution failed: " + e); }
         }
 
         /// <summary>Brings a stack down now: the same three numbers give the same fall on every machine.</summary>
         internal static bool Fall(int stack, int way, int seed, Combatant by) =>
-            stack >= 0 && stack < Stacks.Count && Stacks[stack] != null && Stacks[stack].Begin(way, seed, by, replay: false);
+            stack >= 0 && stack < Stacks.Count && Stacks[stack] != null && Stacks[stack].Begin(way, seed, by, replay: false, lightning: false);
+
+        /// <summary>The place where lightning hits the large thing of this map (a replay knows its bolt by it).</summary>
+        internal static bool IsTop(Vector3 at)
+        {
+            foreach (var s in Stacks) if (s != null && (s.Top - at).sqrMagnitude < 4f) return true;
+            return false;
+        }
 
         // ------------------------------------------------------------------------------------------------ replays
 
@@ -117,8 +150,7 @@ namespace LR2.World
         {
             if (stood && Stacks.Count == 0)
             {
-                var scene = SceneManager.GetActiveScene();
-                foreach (var site in Sites) if (site.scene == scene.name) Make(site, scene);
+                Make(SceneManager.GetActiveScene());
             }
             foreach (var s in Stacks)
             {
@@ -138,7 +170,7 @@ namespace LR2.World
         internal static void ReplayFall(string extra)
         {
             foreach (var s in Stacks)
-                if (s != null && s.gameObject.activeSelf && LR2OldStack.Read(extra, out int way, out int seed)) s.Begin(way, seed, null, replay: true);
+                if (s != null && s.gameObject.activeSelf && LR2BigThing.Read(extra, out int way, out int seed)) s.Begin(way, seed, null, replay: true, lightning: false);
         }
     }
 }

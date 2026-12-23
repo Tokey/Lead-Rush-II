@@ -30,7 +30,6 @@ namespace LR2.World
         private float _began, _sim, _turn, _speed, _lag, _slideX, _slideY, _slideV, _nextTrail, _downAt;
         private int _way, _seed, _crack, _strike, _steps;
         private bool _loose, _replay, _quiet, _roofGone, _freed;
-        private Combatant _by;
         private Vector3 _d, _axis;
         private readonly Part[] _part = new Part[LR2StackShape.Sections];
         private readonly float[] _touchAt = new float[LR2StackShape.Sections], _ground = new float[LR2StackShape.Sections];
@@ -38,23 +37,13 @@ namespace LR2.World
         private readonly List<GameObject> _after = new List<GameObject>();       // clips, floor cuts and cover of the lying sections
         private readonly List<GameObject> _coverOff = new List<GameObject>();
         private BoxCollider _hall;
-        private static readonly RaycastHit[] s_down = new RaycastHit[24];
-        private static readonly Collider[] s_under = new Collider[48];
-        private static readonly HashSet<CellWall> s_struck = new HashSet<CellWall>();
 
         /// <summary>Seconds since the warning began; runs on after the fall (checks).</summary>
-        public float Seconds => _phase == Phase.Stands ? 0f : Time.time - _began;
+        public override float Seconds => _phase == Phase.Stands ? 0f : Time.time - _began;
         /// <summary>Where the two sections that stay in one piece lie (checks).</summary>
-        public Vector3 CoverAt(int which) => _rest[which * 2].position;
+        public override Vector3 CoverAt(int which) => _rest[which * 2].position;
 
-        internal static bool Read(string extra, out int way, out int seed)
-        {
-            way = seed = 0;
-            return int.TryParse(TelemetryMatchReplayer.ExtraField(extra, "way"), NumberStyles.Integer, CultureInfo.InvariantCulture, out way)
-                && int.TryParse(TelemetryMatchReplayer.ExtraField(extra, "seed"), NumberStyles.Integer, CultureInfo.InvariantCulture, out seed);
-        }
-
-        internal bool Begin(int way, int seed, Combatant by, bool replay)
+        internal override bool Begin(int way, int seed, Combatant by, bool replay, bool lightning)
         {
             if (_phase != Phase.Stands || way < 0 || way >= _site.ways.Length) return false;
             _phase = Phase.Falls;
@@ -80,22 +69,17 @@ namespace LR2.World
                 var wall = _site.ways[way].wall;
                 var t = wall != null ? transform.parent.Find(wall) : null;
                 if (t != null) _hall = t.GetComponent<BoxCollider>();
-                if (GameEvents.WorldLogWanted)
-                    GameEvents.RaiseWorldLog(new WorldLogEvent
-                    {
-                        type = "BIG_FALL", actor = by, position = _foot, size = ShaftY + LR2StackShape.Height, item = WallBreach.PathOf(transform, true),
-                        extra = System.FormattableString.Invariant($"way={way};seed={seed};yaw={_site.ways[way].azimuth:0};warn={Warn:0.0};press={Mathf.Min(Pressure, 99f):0.00}")
-                    });
-                GameEvents.RaiseNoise(by, _foot + Vector3.up * 2f, 40f, NoiseType.Impact, "stack");
-                LR2Levolution.Falls++;
+                LogFall(way, seed, ShaftY + LR2StackShape.Height, Warn, Pressure, lightning);
                 LR2Levolution.Last = System.FormattableString.Invariant($"way {way} ({_site.ways[way].azimuth:0} deg), seed {seed}, pressure {Pressure:0.00}, {_carry.Count} of {_carryAll} columns left");
                 Debug.Log("[LR2] Levolution: the old stack goes: " + LR2Levolution.Last);
             }
             if (!_quiet) LR2StackSounds.Groan(_foot + Vector3.up * 3f);
+            // who stands where it will lie sees it lean: bots leave (LR2LevoDanger does nothing at any other time)
+            if (!replay) LR2LevoDanger.Set(_foot + _d * 2f, _foot + _d * 14.6f, 3.2f, Time.time + Warn + 4f);
             return true;
         }
 
-        private float R(int k, float a, float b) => Mathf.Lerp(a, b, LR2ShellMesh.Rnd(_seed, k, 919));
+        private float R(int k, float a, float b) => Of(_seed, k, a, b);
 
         private void RestOf(int k)
         {
@@ -106,21 +90,6 @@ namespace LR2.World
             _ground[k] = g;
             at.y = g + r - 0.07f;
             _rest[k] = new Pose(at, Quaternion.AngleAxis(90f + R(k * 8 + 2, -2.5f, 2.5f), Vector3.Cross(Vector3.up, way)) * Quaternion.AngleAxis(R(k * 8 + 3, -22f, 22f), Vector3.up));
-        }
-
-        /// <summary>The ground itself, under whatever stands on it.</summary>
-        private float GroundAt(Vector3 at)
-        {
-            int n = Physics.RaycastNonAlloc(new Vector3(at.x, _foot.y + 2.8f, at.z), Vector3.down, s_down, 5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
-            // something may lie under the ground too: the lowest thing at about this height, and only without one a deeper one (a trench)
-            float low = float.MaxValue, deep = float.MinValue;
-            for (int i = 0; i < n; i++)
-            {
-                if (s_down[i].collider == null || s_down[i].collider.transform.IsChildOf(transform)) continue;
-                float y = s_down[i].point.y;
-                if (y > _foot.y - 0.35f) low = Mathf.Min(low, y); else deep = Mathf.Max(deep, y);
-            }
-            return low < float.MaxValue ? Mathf.Min(low, _foot.y + 1.2f) : deep > float.MinValue ? Mathf.Max(deep, _foot.y - 1.2f) : _foot.y;
         }
 
         // ------------------------------------------------------------------------------------------------ the fall itself
@@ -266,7 +235,7 @@ namespace LR2.World
             {
                 _roofGone = true;
                 _speed *= 0.75f;
-                RoofBreaks();
+                BreakRoof(_roof, _d, _seed, _quiet);
             }
             while (w.wall != null && _strike < StrikeAt.Length && Under(1, w.wallAt) < _foot.y + StrikeAt[_strike])
             {
@@ -274,45 +243,8 @@ namespace LR2.World
                 _strike++;
                 if (!_quiet) Rumble(at, 0.25f, 40f);
                 if (_replay || _hall == null) continue;
-                CellWall.Strike(_hall, FaceOf(_hall.transform, at), 1.5f, _by);
+                CellWall.Strike(_hall, FaceOf(_hall.transform, at, _foot), 1.5f, _by);
             }
-        }
-
-        /// <summary>The place on a wall's face, on the side of the stack, at the height of <paramref name="at"/>.</summary>
-        private Vector3 FaceOf(Transform wall, Vector3 at)
-        {
-            Vector3 p = wall.InverseTransformPoint(at), from = wall.InverseTransformPoint(_foot), s = wall.lossyScale;
-            for (int i = 0; i < 3; i++) p[i] = Mathf.Clamp(p[i], -0.5f, 0.5f);
-            int thin = s.x < s.z ? 0 : 2;
-            p[thin] = from[thin] < 0f ? -0.5f : 0.5f;
-            return wall.TransformPoint(p);
-        }
-
-        private void RoofBreaks()
-        {
-            Bounds hole = new Bounds(_site.ways[_way].roofHole, new Vector3(6.5f, 0.4f, 6.5f));
-            var mats = _roof.drawn.sharedMaterials;
-            mats[0] = _roof.wasDrawn.sharedMaterial;          // the rain swaps it for a copy
-            mats[1] = WeatherSystem.WetVersionOf(mats[1], hole);
-            _roof.drawn.sharedMaterials = mats;
-            _roof.rest.SetActive(true);
-            _roof.wasSolid.enabled = false;
-            _roof.wasDrawn.enabled = false;
-            ImpactSystem.ClearDecalsUnder(null, hole);
-            if (_quiet) return;
-            LR2RainImpacts.Invalidate(hole);
-            Material moves = CellWall.MovingVersionOf(mats[0]);
-            for (int i = 0; i < _roof.pieces.Count; i++)
-                Release(_roof.pieces[i], new Pose(_roof.pieces[i].at, Quaternion.identity), new[] { moves, mats[1] },
-                    Vector3.down * R(200 + i, 2f, 5f) + _d * R(220 + i, 0.5f, 2.5f), 2.5f, i);
-            if (LR2WallDust.Enabled)
-            {
-                LR2WallDust.Places.Clear();
-                foreach (var p in _roof.pieces) LR2WallDust.Places.Add(p.at);
-                LR2WallDust.Seam(LR2WallDust.Kind.Concrete, _d, 0.2f, 5f);
-            }
-            LR2BreakSounds.Crumble(hole.center, 3f, SurfaceType.Concrete);
-            Rumble(hole.center, 0.3f, 40f);
         }
 
         // ------------------------------------------------------------------------------------------------ on the ground
@@ -353,6 +285,13 @@ namespace LR2.World
                 if (k == 2 || k == 0) LR2StackSounds.Crash(_rest[k].position + Vector3.up * 0.5f, k == 2 ? 1f : 0.8f, k == 2 ? 0.94f : 1.06f);
                 Rumble(_rest[k].position, 0.3f, 45f);
             }
+            Vector3 lies = _rest[k].rotation * Vector3.up;
+            lies.y = 0f;
+            LR2Fallout.Drop(new LR2Fallout.Blow
+            {
+                at = new Vector3(_rest[k].position.x, _ground[k], _rest[k].position.z), along = lies.normalized * Half, push = _d,
+                kind = LR2Fallout.Kind.Brick, power = bursts ? 1f : 0.45f, seed = _seed * 4 + k
+            }, _quiet ? Mathf.Max(0f, Time.time - _began - _sim) : 0f, !_replay, _by);
             if (!_replay)
             {
                 GameEvents.RaiseNoise(_by, _rest[k].position + Vector3.up * 0.4f, 60f, NoiseType.Explosion, "collapse");
@@ -365,17 +304,6 @@ namespace LR2.World
         {
             _part[k] = Part.Lies;
             _pose[k] = _rest[k];
-        }
-
-        private static void Release(Loose p, Pose at, Material[] mats, Vector3 velocity, float spin, int n)
-        {
-            if (p.go == null) return;
-            p.go.transform.SetParent(null, true);
-            p.go.transform.SetPositionAndRotation(at.position, at.rotation);
-            p.drawn.sharedMaterials = mats;
-            p.go.SetActive(true);
-            p.body.linearVelocity = velocity;
-            p.body.angularVelocity = new Vector3(LR2ShellMesh.Rnd(n, 1, 9) - 0.5f, LR2ShellMesh.Rnd(n, 2, 9) - 0.5f, LR2ShellMesh.Rnd(n, 3, 9) - 0.5f) * (2f * spin);
         }
 
         private void Finish()
@@ -432,14 +360,8 @@ namespace LR2.World
                 Vector3 to = (i & 1) == 0 ? side : -side;
                 Vector3 at = _rest[k].position + along * ((i < 2 ? 1f : -1f) * (Half - 0.3f)) + to * (r + 0.5f);
                 at.y = _ground[k];
-                if (!NavMesh.SamplePosition(at, out var hit, 0.6f, NavMesh.AllAreas) || Physics.CheckSphere(hit.position + Vector3.up * 0.9f, 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
-                var c = new GameObject("StackCover");
-                c.SetActive(false);
-                c.transform.SetParent(transform, false);
-                c.transform.SetPositionAndRotation(hit.position, Quaternion.LookRotation(-to, Vector3.up));
-                c.AddComponent<CoverPoint>().crouchCover = false;
-                c.SetActive(true);
-                _after.Add(c);
+                var c = Cover(at, to);
+                if (c != null) _after.Add(c);
             }
         }
 
@@ -474,28 +396,11 @@ namespace LR2.World
                         Vector3 m = _pose[k].position + up * (q * Half * 0.5f);
                         float x = m.x - p.x, z = m.z - p.z;
                         if (x * x + z * z > (r + 0.2f) * (r + 0.2f) || m.y - r > p.y + 1.7f || m.y + r < p.y) continue;
-                        Kill(c);
+                        Kill(c, _d);
                         break;
                     }
                 }
             }
-        }
-
-        private void Kill(Combatant c)
-        {
-            if (c.Health == null) return;
-            Hurt(c, 1000f, _by);
-            if (c.IsAlive) c.Health.Kill(DamageType.Environment);      // his own side set it off, or nobody is known
-        }
-
-        private void Hurt(Combatant c, float amount, Combatant by)
-        {
-            var info = new DamageInfo
-            {
-                amount = amount, type = DamageType.Environment, zone = HitZone.Generic, attacker = by, source = gameObject, weaponName = "CHIMNEY",
-                point = c.Position + Vector3.up * 1.4f, normal = Vector3.up, direction = (Vector3.down + _d * 0.4f).normalized, force = 60f
-            };
-            c.Health.ApplyDamage(ref info);
         }
 
         /// <summary>Everything where this section lands: soldiers beside it are hit by pieces, props break, walls take the blow.</summary>
@@ -507,33 +412,11 @@ namespace LR2.World
                 var c = Combatant.All[i];
                 if (c == null || !c.IsAlive || c.Health == null || c.Position.y > _ground[k] + 2.5f || c.Position.y < _ground[k] - 1f) continue;
                 float far = Away(k, c.Position);
-                if (far < r + 0.15f) { if (_part[k] != Part.Burst || far < r * 0.7f) Kill(c); else Hurt(c, 60f, _by); }
-                else if (far < r + 2.2f && !Physics.Linecast(_rest[k].position + Vector3.up * 0.5f, c.Position + Vector3.up * 1.2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                    Hurt(c, Mathf.Lerp(45f, 8f, (far - r) / 2.2f), _by);
+                if (far < r + 0.15f) { if (_part[k] != Part.Burst || far < r * 0.7f) Kill(c, _d); else Hurt(c, 60f, _d); }
             }
             Vector3 along = _rest[k].rotation * Vector3.up * (Half - 0.2f);
             int n = Physics.OverlapCapsuleNonAlloc(_rest[k].position - along, _rest[k].position + along, r, s_under, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++)
-            {
-                var col = s_under[i];
-                s_under[i] = null;
-                if (col == null || !col.enabled || !col.gameObject.activeInHierarchy || col.transform.IsChildOf(transform) || col == _hall) continue;
-                var prop = col.GetComponentInParent<DestructibleProp>();
-                if (prop != null && prop.CanBeDamaged)
-                {
-                    var info = new DamageInfo
-                    {
-                        amount = 1e5f, type = DamageType.Explosion, zone = HitZone.Generic, attacker = _by, source = gameObject, weaponName = "CHIMNEY",
-                        point = col.bounds.center, normal = Vector3.up, direction = (_d + Vector3.down).normalized, force = 80f
-                    };
-                    prop.ApplyDamage(ref info);
-                }
-                else if (col is BoxCollider box && box.attachedRigidbody == null && box.GetComponent<MeshRenderer>() != null && CellWall.IsWallShape(box.transform, box, out _))
-                    CellWall.Strike(box, FaceOf(box.transform, _rest[k].position), 1.2f, _by);
-                else if (WallBreach.Owners.TryGetValue(col, out var wall) && wall != null && wall.transform != (_hall != null ? _hall.transform : null) && s_struck.Add(wall))
-                    CellWall.Strike(wall.GetComponent<BoxCollider>(), FaceOf(wall.transform, _rest[k].position), 1.2f, _by);
-            }
-            s_struck.Clear();
+            BreakUnder(n, _rest[k].position, _d, 1.2f, _hall != null ? _hall.transform : null);
         }
 
         /// <summary>Nobody stays inside: who is still in a lying section goes to the nearest free floor beside it.</summary>
@@ -573,23 +456,16 @@ namespace LR2.World
             Free();
         }
 
-        private static void Rumble(Vector3 at, float amount, float reach)
-        {
-            float far = LR2ParticleLightSync.HasView ? Vector3.Distance(at, LR2ParticleLightSync.ViewNear(at)) : 0f;
-            CameraShake.AddRumble(amount * Mathf.Clamp01(1f - far / reach));
-        }
-
         // ------------------------------------------------------------------------------------------------ a replay goes to a moment
 
-        /// <summary>As it was so many seconds after the row, at once and in silence; a null row: it stands.</summary>
-        internal void ReplaySet(string extra, float since)
+        internal override void ReplaySet(string extra, float since)
         {
             Whole();
             if (extra == null || !Read(extra, out int way, out int seed)) return;
             _quiet = true;
             try
             {
-                if (!Begin(way, seed, null, replay: true)) return;
+                if (!Begin(way, seed, null, replay: true, lightning: false)) return;
                 _began = Time.time - since;
                 Run(since);
             }
@@ -616,24 +492,12 @@ namespace LR2.World
             _cap.gameObject.layer = gameObject.layer;
             _cap.SetPositionAndRotation(_capHome.position, _capHome.rotation);
             _cap.gameObject.SetActive(true);
-            if (_roof != null)
-            {
-                foreach (var p in _roof.pieces) TakeBack(p);
-                _roof.wasDrawn.enabled = true;
-                _roof.wasSolid.enabled = true;
-                _roof.rest.SetActive(false);
-            }
+            WholeRoof(_roof);
+            LR2Fallout.Clear();
             foreach (var go in _after) if (go != null) Destroy(go);
             _after.Clear();
             foreach (var go in _coverOff) if (go != null) go.SetActive(true);
             _coverOff.Clear();
-        }
-
-        private void TakeBack(Loose p)
-        {
-            if (p.go == null) return;
-            p.go.SetActive(false);
-            p.go.transform.SetParent(transform, false);
         }
     }
 }

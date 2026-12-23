@@ -32,18 +32,20 @@ namespace LR2.AI
             }
         }
 
-        public static string Ack(SquadCall c)
+        private static readonly string[] AckRush = { "omw", "going", "pushing" }, AckLeft = { "going left", "ok left", "taking left" },
+            AckRight = { "going right", "ok right", "taking right" }, AckCover = { "got u", "covering", "i got you" },
+            AckFollow = { "behind you", "omw", "with you" }, AckHold = { "holding", "ok", "staying here" }, AckOther = { "ok" };
+
+        /// <summary>The answer to an order, as short as people type it in a fight. <paramref name="turn"/> counts the answers, so that the same
+        /// order is not answered in the same words the next time.</summary>
+        public static string Ack(SquadCall c, int turn)
         {
-            switch (c)
+            var words = c switch
             {
-                case SquadCall.Rush: return "Copy, pushing in with you!";
-                case SquadCall.FlankRight: return "Copy, swinging wide right!";
-                case SquadCall.FlankLeft: return "Copy, swinging wide left!";
-                case SquadCall.CoverMe: return "Got your back, watching your front!";
-                case SquadCall.FollowMe: return "On you, moving up!";
-                case SquadCall.Hold: return "Holding this angle, call when you push!";
-                default: return "Copy.";
-            }
+                SquadCall.Rush => AckRush, SquadCall.FlankLeft => AckLeft, SquadCall.FlankRight => AckRight, SquadCall.CoverMe => AckCover,
+                SquadCall.FollowMe => AckFollow, SquadCall.Hold => AckHold, _ => AckOther
+            };
+            return words[turn % words.Length];
         }
 
         /// <summary>Network client: sends the order to the server and returns true; the server applies it and tells everyone.</summary>

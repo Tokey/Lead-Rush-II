@@ -22,7 +22,7 @@ namespace LR2.World
     /// This part: how it is built and watched. The fall is in LR2OldStack.Fall.cs.
     /// Cost: standing, 13 draw calls (about 14,000 triangles) and one look at four numbers every quarter of a second.
     /// </summary>
-    internal sealed partial class LR2OldStack : MonoBehaviour
+    internal sealed partial class LR2OldStack : LR2BigThing
     {
         private const float FootSide = 2.4f, FootHeight = 3.2f, FootThick = 0.36f, CapHeight = 0.25f, ShaftY = FootHeight + CapHeight;
         private const float BreaksAt = 2.45f, CreaksAt = 1.7f, LeastLeft = 0.45f, LookEvery = 0.25f;
@@ -46,33 +46,20 @@ namespace LR2.World
         private readonly List<Loose>[] _pieces = { null, new List<Loose>(), null, new List<Loose>() };
         private Broken _roof;                                   // of the one way that goes through a building
 
-        /// <summary>A piece that waits, switched off, for its section to break up.</summary>
-        private struct Loose { public GameObject go; public Rigidbody body; public MeshRenderer drawn; public Mesh mesh; public Vector3 at; public Quaternion turn; }
-
-        private sealed class Broken
-        {
-            public int way;
-            public GameObject rest;
-            public Mesh mesh;
-            public MeshRenderer wasDrawn, drawn;
-            public Collider wasSolid;
-            public float top;
-            public readonly List<Loose> pieces = new List<Loose>();
-        }
-
         private float _nextLook, _whole0, _woundAt = -1f;
         private int _goneSeen, _carryAll, _afterWound;
-        private bool _creaked, _standsLogged;
+        private bool _creaked;
         private readonly List<Vector3> _carry = new List<Vector3>(200);
 
-        public Vector3 Foot => _foot;
-        public int Ways => _site.ways.Length;
-        public bool Stands => _phase == Phase.Stands;
-        public bool IsDown => _phase == Phase.Down;
+        public override Vector3 Foot => _foot;
+        public override Vector3 Top => _foot + Vector3.up * (ShaftY + LR2StackShape.Height);
+        public override int Ways => _site.ways.Length;
+        public override bool Stands => _phase == Phase.Stands;
+        public override bool IsDown => _phase == Phase.Down;
+        public override float[] Moments => new[] { 0.8f, 1.7f, 2.3f, 3.6f, 4.4f, 4.9f, 5.2f, 5.45f, 5.7f, 5.9f, 6.3f, 7.2f, 9f, 12f };
         /// <summary>How hard what is left of the foot is pressed, 1 as built (checks).</summary>
         public float Pressure { get; private set; } = 1f;
-        public float AzimuthOf(int way) => _site.ways[way].azimuth;
-        private static Vector3 Flat(float azimuth) => new Vector3(Mathf.Sin(azimuth * Mathf.Deg2Rad), 0f, Mathf.Cos(azimuth * Mathf.Deg2Rad));
+        public override float AzimuthOf(int way) => _site.ways[way].azimuth;
 
         // ------------------------------------------------------------------------------------------------ built
 
@@ -102,16 +89,11 @@ namespace LR2.World
             stack.MakeFoot(brick, slab);
             stack.MakeShaft(CellWall.MovingVersionOf(brick), CellWall.MovingVersionOf(core));
             for (int w = 0; w < site.ways.Length; w++)
-                if (site.ways[w].roof != null) stack.MakeRoof(w, Drawn(parent, site.ways[w].roof), core == brick ? null : lib.wallCoreGrey);
+                if (site.ways[w].roof != null) stack._roof = stack.MakeRoof(w, Drawn(parent, site.ways[w].roof), site.ways[w].roofHole, site.ways[w].azimuth, site.ways[w].holeLong, site.ways[w].holeWide, core == brick ? null : lib.wallCoreGrey);
             stack.KeepOut();
             stack.Measure(first: true);
+            LR2Fallout.Prepare(go.transform, LR2Fallout.Kind.Brick, CellWall.MovingVersionOf(brick), CellWall.MovingVersionOf(core), null, null);
             return stack;
-        }
-
-        private static MeshRenderer Drawn(Transform parent, string path)
-        {
-            var t = path != null ? parent.Find(path) : null;
-            return t != null ? t.GetComponent<MeshRenderer>() : null;
         }
 
         private GameObject Box(string name, Vector3 at, Vector3 size, Material m)
@@ -178,53 +160,6 @@ namespace LR2.World
             }
         }
 
-        private Loose Piece(string name, LR2ShellMesh shape, Material[] mats, Vector3 at, Quaternion turn, float density)
-        {
-            var go = new GameObject(name) { layer = LR2Layers.Debris };
-            go.SetActive(false);
-            go.transform.SetParent(transform, false);
-            var mesh = shape.ToMesh("LR2 " + name);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterials = mats;
-            var box = go.AddComponent<BoxCollider>();
-            box.center = mesh.bounds.center;
-            box.size = Vector3.Scale(mesh.bounds.size, new Vector3(0.72f, 0.72f, 0.8f));
-            var rb = go.AddComponent<Rigidbody>();
-            rb.mass = Mathf.Clamp(box.size.x * box.size.y * box.size.z * density, 15f, 600f);
-            rb.maxDepenetrationVelocity = 2f;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
-            return new Loose { go = go, body = rb, drawn = mr, mesh = mesh, at = at, turn = turn };
-        }
-
-        private void MakeRoof(int way, MeshRenderer roof, Material core)
-        {
-            if (roof == null || !roof.TryGetComponent(out Collider solid)) return;
-            var w = _site.ways[way];
-            var shape = new LR2StackShape.Roof(roof.bounds, w.roofHole, Flat(w.azimuth), w.holeLong, w.holeWide, 8);
-            var b = new Broken { way = way, wasDrawn = roof, wasSolid = solid, top = roof.bounds.max.y };
-            b.rest = new GameObject(roof.name + "Broken") { layer = roof.gameObject.layer };
-            b.rest.SetActive(false);
-            b.rest.transform.SetParent(roof.transform.parent, false);
-            b.rest.transform.SetPositionAndRotation(roof.bounds.center, Quaternion.identity);
-            var mesh = shape.Rest().ToMesh("LR2 roof with a hole");
-            Physics.BakeMesh(mesh.GetEntityId(), false);
-            b.mesh = mesh;
-            b.rest.AddComponent<MeshFilter>().sharedMesh = mesh;
-            b.drawn = b.rest.AddComponent<MeshRenderer>();
-            b.drawn.sharedMaterials = new[] { roof.sharedMaterial, core != null ? core : roof.sharedMaterial };
-            b.drawn.renderingLayerMask = roof.renderingLayerMask;
-            b.rest.AddComponent<MeshCollider>().sharedMesh = mesh;
-            b.rest.AddComponent<SurfaceIdentifier>().surface = SurfaceDetector.Detect(solid);
-            Material moves = CellWall.MovingVersionOf(roof.sharedMaterial);
-            for (int k = 0; k < shape.Pieces; k++)
-            {
-                var piece = shape.Piece(k, out Vector3 at);
-                if (piece != null) b.pieces.Add(Piece("Stack roof piece", piece, new[] { moves, b.drawn.sharedMaterials[1] }, at, Quaternion.identity, 900f));
-            }
-            _roof = b;
-        }
-
         /// <summary>Nobody walks into the hollow foot; the bots' floor ends at it.</summary>
         private void KeepOut()
         {
@@ -246,15 +181,6 @@ namespace LR2.World
             LR2Levolution.Stacks.Remove(this);
             foreach (var m in _whole) if (m != null) Destroy(m);
             if (_lies != null) foreach (var m in _lies) if (m != null) Destroy(m);
-            void Drop(List<Loose> l)
-            {
-                if (l == null) return;
-                foreach (var p in l)
-                {
-                    if (p.mesh != null) Destroy(p.mesh);
-                    if (p.go != null) Destroy(p.go);
-                }
-            }
             foreach (var l in _pieces) Drop(l);
             if (_roof == null) return;
             Drop(_roof.pieces);
@@ -274,19 +200,8 @@ namespace LR2.World
 
         private void Look()
         {
-            var match = MatchManager.Instance;
-            bool playing = match == null || match.State == MatchState.Playing;
-            if (!playing) return;
-            // only once its clock runs: before that the log drops the row, and a replay would take the chimney away
-            if (!_standsLogged && GameEvents.WorldLogWanted && ExperimentTelemetryRecorder.Instance != null && ExperimentTelemetryRecorder.Instance.MatchNow >= 0)
-            {
-                _standsLogged = true;
-                GameEvents.RaiseWorldLog(new WorldLogEvent
-                {
-                    type = "BIG_STANDS", position = _foot, size = ShaftY + LR2StackShape.Height, item = WallBreach.PathOf(transform, true),
-                    extra = "ways=" + _site.ways.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                });
-            }
+            if (!Playing) return;
+            LogStands(ShaftY + LR2StackShape.Height);
             int gone = 0;
             for (int i = 0; i < _walls.Length; i++)
             {
@@ -311,7 +226,7 @@ namespace LR2.World
             Combatant by = null;
             foreach (var c in _cells) if (c != null && c.BlastBy != null) by = c.BlastBy;
             int seed = (gone * 7919 ^ Mathf.RoundToInt(middle.x * 1000f) * 31 ^ Mathf.RoundToInt(middle.z * 1000f)) & 0xFFFF;
-            Begin(WayFor(_foot - middle, seed), seed, by, replay: false);
+            Begin(WayFor(_foot - middle, seed), seed, by, replay: false, lightning: false);
         }
 
         /// <summary>The pressure on the worst loaded column, 1 as built. Returns the middle of what carries.</summary>

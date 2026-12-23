@@ -618,7 +618,7 @@ namespace LR2.World
             "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
             "LR2ShooterGlow.Enabled", "LR2ShutterSkew.Enabled", "GunBloodFX.GunDropsEnabled", "GunBloodFX.ClothOn",
             "LR2Bokeh.Enabled", "LR2ClothWind.Enabled", "LR2CoverWear.Enabled", "LR2FillLights.Enabled", "LR2LensRain.Enabled",
-            "LR2Levolution.Enabled", "LR2LingerSmoke.Enabled",
+            "LR2Levolution.Enabled", "LR2LevoStrike.Wanted", "LR2LingerSmoke.Enabled",
             "LR2ModularDumpster.Enabled", "LR2NeuralLook.Enabled", "LR2Puddles.Enabled", "LR2QuayRailing.Enabled",
             "LR2RainImpacts.Enabled", "LR2RangeShelters.Enabled", "LR2RangeWeather.Enabled", "LR2ShortCircuit.Enabled",
             "LR2SoldierRim.Enabled", "LR2SoldierRim.Strength",
@@ -675,6 +675,8 @@ namespace LR2.World
                 .Put("wallCollapse", collapse)
                 // which way walls break (squares 1, facets of the material 2 and up); the cells in WALL_CELLS belong to this shape
                 .Put("wallShapeVersion", CellWall.JaggedOn ? CellWall.ShapeVersion : 1)
+                // railings that bend and break: the version of their shapes, 0 off (a replay reckons them again from SHOT and the blasts)
+                .Put("bentMetal", LR2BentMetal.InForce)
                 .Put("breakHull", LR2.FX.LR2BreakHull.Enabled)
                 .Put("grenadeProps", Read(typeof(LR2Grenade), null, "HitsProps"))
                 // share of a hit's push that the player's own view and body take

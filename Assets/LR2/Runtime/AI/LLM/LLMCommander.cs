@@ -360,7 +360,7 @@ namespace LR2.AI.LLM
                     {
                         _toldNoKey = true;
                         Debug.LogWarning($"[LR2] LLM commander {Team}: no Groq API key. Set GROQ_API_KEY or put the key in {GroqClient.DefaultKeyPath}");
-                        Say($"No LLM key: {TeamUtil.DisplayName(Team)} bots fight on their own.");
+                        LR2.UI.TacticalChatSystem.Instance?.PostNote("No LLM key: the bots play on their own.");
                     }
                     yield return new WaitForSeconds(5f);
                     GroqClient.ReloadKey();
@@ -656,11 +656,12 @@ namespace LR2.AI.LLM
             if (reply == null) return (0, 0, null, "empty JSON");
             int issued = 0, rejected = 0;
             var reasons = new List<string>();
+            Array.Clear(_given, 0, _given.Length);
             if (reply.orders != null)
                 foreach (var o in reply.orders)
                 {
                     string why = Issue(o);
-                    if (why == null) issued++;
+                    if (why == null) { issued++; _given[(int)LR2.UI.Chat.ChatCall.OrderOf(o.order)]++; }
                     else { rejected++; if (reasons.Count < 4) reasons.Add($"{o?.bot}:{why}"); }
                 }
             return (issued, rejected, reply.plan, reasons.Count > 0 ? string.Join("; ", reasons) : null);
@@ -867,17 +868,18 @@ namespace LR2.AI.LLM
             _boundsMin = mn; _boundsMax = mx;
         }
 
-        private void Say(string text)
+        /// <summary>How many bots got which kind of order from the last reply (places as in ChatCall.Order).</summary>
+        private readonly int[] _given = new int[6];
+
+        /// <summary>The chat shows the team mates a call of two or three words for the order that most bots got; the plan stays in the log.</summary>
+        private void Say(string plan)
         {
             var chat = LR2.UI.TacticalChatSystem.Instance;
             if (chat == null) return;
-            string sender = _soloBot != null && _soloBot.Combatant != null
-                ? _soloBot.Combatant.DisplayName
-                : $"{TeamUtil.DisplayName(Team).ToUpperInvariant()} CMD";
-            Color col = Team == TeamId.None ? TeamUtil.EnemyColor : TeamUtil.TeamColor(Team);
-            chat.PostCommander(sender, col, Clean(text));
+            int most = 0;
+            for (int i = 1; i < _given.Length; i++) if (_given[i] > _given[most] || most == 0 && _given[i] > 0) most = i;
+            if (most > 0) chat.CallPlan(Team, _soloBot != null ? _soloBot.Combatant : null, plan, (LR2.UI.Chat.ChatCall.Order)most);
         }
-
         private static string Clean(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
@@ -912,7 +914,7 @@ namespace LR2.AI.LLM
         private void Log(float sentAt, string state, GroqClient.Result r, int issued, int rejected, string note, string more = "", int longest = 4000)
         {
             var inv = CultureInfo.InvariantCulture;
-            // The whole reply goes into the log (the study counts orders from it); Clean() is the 140-char chat version.
+            // The whole reply goes into the log (the study counts orders from it); Clean() is the 140-char version for the prompt.
             string reply = r != null && r.content != null ? JsonText(r.content, longest) : "";
             string line = "{\"t\":" + sentAt.ToString("0.0", inv) + ",\"team\":\"" + Team + "\",\"model\":\"" + Model +
                           "\",\"status\":" + (r != null ? r.status : 0) + ",\"ok\":" + (r != null && r.ok ? "true" : "false") +

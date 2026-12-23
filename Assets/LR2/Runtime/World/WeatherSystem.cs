@@ -38,6 +38,11 @@ namespace LR2.World
     {
         public static float Wind { get; private set; } = 0.3f;
         public static WeatherSystem Instance { get; private set; }
+        /// <summary>12-22, <see cref="LR2LevoStrike"/>: how near the storm cell is that brings the lightning of the match, 0..1. It draws the
+        /// cloud deck over the map up to <see cref="CellDeck"/> where it is thinner, never the other way, and brings no rain. And the
+        /// gust that runs ahead of it, on top of the wind.</summary>
+        internal static float StormCell, Gust;
+        private const float CellDeck = 0.85f;
         /// <summary>B213: the sun light this system dims for storms, and its storm-free intensity (the HDRI sky lux is derived from
         /// it, so a settings change mid-storm does not bake the storm into the sky's base).</summary>
         public Light SunLight => sun;
@@ -405,8 +410,20 @@ namespace LR2.World
 
         internal void StrikeFromLog(Vector3 at)
         {
-            if (_stormFx != null && at != Vector3.zero) _stormFx.StrikeAt(ActiveViewCamera(), at);     // (the flash of the old look has no place)
+            if (_stormFx != null && at != Vector3.zero) _stormFx.StrikeAt(ActiveViewCamera(), at, LR2Levolution.IsTop(at));     // (the flash of the old look has no place)
         }
+
+        /// <summary>12-22: the bolt on the large thing of the map; false when this run draws no bolts (the fall comes all the same).</summary>
+        internal bool StrikeThing(Vector3 top)
+        {
+            var cam = ActiveViewCamera();
+            if (_stormFx == null || cam == null) return false;
+            _stormFx.StrikeAt(cam, top, true);
+            return true;
+        }
+
+        /// <summary>12-22: a flash and its thunder in that direction, so many metres away.</summary>
+        internal void Thunderhead(Vector3 toward, float metres) => _stormFx?.Thunderhead(ActiveViewCamera(), toward, metres);
 
         private void LogStrike(Vector3 at)
         {
@@ -442,7 +459,8 @@ namespace LR2.World
             float gold = _arc.goldEnd ? Mathf.SmoothStep(0f, 1f, (p - 0.87f) / 0.06f) : 0f;
             _gold = DarkAt >= 0f ? gold : Mathf.MoveTowards(_gold, gold, Time.deltaTime / 6f);
             // the deck never jumps, also when a new match sets the clock back
-            _dark = DarkAt >= 0f ? _darkMap * want : Mathf.MoveTowards(_dark, _darkMap * want, Time.deltaTime / 8f);
+            float deck = Mathf.Max(_darkMap * want, CellDeck * StormCell);
+            _dark = DarkAt >= 0f ? deck : Mathf.MoveTowards(_dark, deck, Time.deltaTime / 8f);
             LR2LookDirector.WeatherWarm = DarkWarm * _dark + GoldWarm * (1f - Mathf.SmoothStep(0f, 1f, _dark)) + 8f * _gold;
 
             if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f) return;
@@ -500,7 +518,7 @@ namespace LR2.World
 
             // gusts on top of the base wind
             float gust = Mathf.PerlinNoise(Time.time * 0.13f, 3.7f);
-            Wind = Mathf.Clamp01(windK * (0.65f + gust * 0.7f));
+            Wind = Mathf.Clamp01(windK * (0.65f + gust * 0.7f) + Gust * 0.6f);
 
             float thunderK = 0f;
             if (Time.time < _thunderRainUntil)

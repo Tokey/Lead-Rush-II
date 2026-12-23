@@ -37,6 +37,7 @@ namespace LR2.World
         /// <summary>The walls, props, lamps, grenades and weather of this moment. Any fault in it ends the world replay, not the clip.</summary>
         private void WorldStep(float t, bool jump)
         {
+            LR2BentMetal.ReplayStep(t, jump);
             if (_world == null) return;
             try
             {
@@ -209,6 +210,8 @@ namespace LR2.World
             ReadMeta(spec);
         }
 
+        private Row _bigFall;
+
         /// <summary>
         /// In a match the storm throws its bolts mostly where the player looks: in the new recordings 43 % of them came down in the
         /// picture of the person and 29 % in that of a bot. Where nobody may know who he is they change places with each other: the bolts
@@ -216,7 +219,8 @@ namespace LR2.World
         /// </summary>
         private void MixStrikes()
         {
-            var strikes = _rows.FindAll(r => r.kind == Kind.Strike);
+            // the bolt that brings something down stays where it is: the fall begins with it (12-22)
+            var strikes = _rows.FindAll(r => r.kind == Kind.Strike && !LR2Levolution.IsTop(r.pos));
             if (!_blind || strikes.Count < 2) return;
             var places = strikes.ConvertAll(r => r.pos);
             for (int i = 0; i < strikes.Count; i++) strikes[i].pos = places[(i + strikes.Count / 2) % strikes.Count];
@@ -356,8 +360,9 @@ namespace LR2.World
             Ready = true;
             float started = Time.realtimeSinceStartup;
             WeatherSystem.StrikesFromLog = _weather && _lightLogged && _schema >= 7;
-            MixStrikes();
             LR2Levolution.ReplayPrepare(_rows.Exists(r => r.kind == Kind.BigStands));      // a match from before 12-22 had no such thing
+            _bigFall = _rows.Find(r => r.kind == Kind.BigFall);
+            MixStrikes();
             var missing = new List<string>();
             foreach (var r in _rows)
             {
@@ -852,9 +857,12 @@ namespace LR2.World
             // Older logs do not hold the light. Pinned, the sky would change its weather in a tenth of a second, so there it is left to
             // the clock of the replay, which the viewer sets to that of the match.
             if (!_lightLogged) return;
+            float cell = WeatherSystem.StormCell;
+            if (_bigFall != null) LR2LevoStrike.Replay(t - _bigFall.t, TelemetryMatchReplayer.ExtraField(_bigFall.extra, "by") == "lightning");
+            bool same = Mathf.Abs(cell - WeatherSystem.StormCell) < 0.0005f;
             if (_rain.Count > 0) WeatherSystem.s_rainAt = RainAt(t);
             float p = _darkLogged ? Mathf.Clamp01(t / _limit) : 0f;      // a scripted match had no arc: the light of its start
-            if (Mathf.Abs(p - _pinned) < 0.0005f) return;
+            if (Mathf.Abs(p - _pinned) < 0.0005f && same) return;
             _pinned = p;
             WeatherSystem.s_darkAt = p;
         }
@@ -938,6 +946,7 @@ namespace LR2.World
             // a network match that began meanwhile has set it for itself already
             if (Grenades && LR2.Net.NetGame.Instance == null) SoldierController.NetGrenadesFromServer = false;
             WeatherSystem.s_darkAt = WeatherSystem.s_rainAt = null;
+            WeatherSystem.StormCell = 0f;
             LR2RunOff.Begin(0f);
             WeatherSystem.StrikesFromLog = false;
         }

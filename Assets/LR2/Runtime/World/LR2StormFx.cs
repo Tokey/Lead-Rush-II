@@ -321,7 +321,7 @@ namespace LR2.World
             float now = Time.time;
             // B289: what the strike does when its crack arrives, and where the bolt meets the ground
             if (_arriveAt >= 0f && now >= _arriveAt) { _arriveAt = -1f; Arrive(_arriveDist); }
-            if (_groundAt >= 0f && now >= _groundAt) { _groundAt = -1f; GroundHit(_groundPoint); }
+            if (_groundAt >= 0f && now >= _groundAt) { _groundAt = -1f; if (_groundIsTop) TopHit(_groundPoint); else GroundHit(_groundPoint); }
             TickScorch(now);
             if (storm <= 0.06f || cam == null)
             {
@@ -366,7 +366,7 @@ namespace LR2.World
         // ------------------------------------------------------------------------------------------------ flashes in the clouds
 
         /// <summary>A flash inside the clouds. <paramref name="toward"/>: a direction for picture runs, null for a place of its own.</summary>
-        public void CloudFlash(Camera cam, float storm, Vector3? toward)
+        public void CloudFlash(Camera cam, float storm, Vector3? toward, float far = 0f)
         {
             if (cam == null || _root == null) return;
             // far off and low over the horizon while the storm is still coming, overhead once it is here
@@ -380,6 +380,7 @@ namespace LR2.World
                 dir = Quaternion.Euler(-el, az, 0f) * Vector3.forward;
             }
             float metres = Mathf.Lerp(Range(3500f, 8000f), Range(500f, 2600f), near);
+            if (far > 0f) metres = far;
             _cloudDir = dir;
             _cloudSize = Mathf.Lerp(Range(0.10f, 0.16f), Range(0.22f, 0.40f), near);
             _cloudScene = Mathf.Lerp(0.10f, 0.42f, near) * Range(0.6f, 1f);
@@ -479,10 +480,25 @@ namespace LR2.World
             return true;
         }
 
-        /// <summary>A bolt on this place.</summary>
-        public void StrikeAt(Camera cam, Vector3 point)
+        /// <summary>How long the leader feels its way down before the first stroke.</summary>
+        public const float Leader = 0.12f;
+
+        /// <summary>12-22, the storm cell of <see cref="LR2LevoStrike"/>: a flash in the clouds over there and its thunder, so many metres away.</summary>
+        public void Thunderhead(Camera cam, Vector3 toward, float metres)
         {
             if (cam == null || _root == null) return;
+            float near = Mathf.InverseLerp(2600f, 230f, metres);
+            toward.y = 0f;
+            CloudFlash(cam, Mathf.Lerp(0.3f, 0.7f, near), toward.normalized + Vector3.up * Mathf.Lerp(0.16f, 0.5f, near), metres);
+        }
+
+        /// <summary>A bolt on this place. <paramref name="aimed"/>: the one that hits the top of something large (12-22): the bolt and its light as
+        /// always with one or two return strokes, sparks there, but no glow in the air round the place, nothing in the exposure
+        /// of the view, no mark on the ground and no rain of its own.</summary>
+        public void StrikeAt(Camera cam, Vector3 point, bool aimed = false)
+        {
+            if (cam == null || _root == null) return;
+            _groundIsTop = aimed;
             float az = Range(0f, 360f) * Mathf.Deg2Rad, lean = Range(40f, 120f);
             float height = Mathf.Min(Range(170f, 260f), cam.farClipPlane * 0.6f);
             Vector3 top = point + new Vector3(Mathf.Sin(az) * lean, height, Mathf.Cos(az) * lean);
@@ -548,12 +564,12 @@ namespace LR2.World
             }
             _branchCount = n;
             float dist = Vector3.Distance(cam.transform.position, point);
-            _strikeNear = Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(150f, 30f, dist));
+            _strikeNear = aimed ? 0f : Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(150f, 30f, dist));
             _boltWidth = Mathf.Clamp(dist * 0.011f, 0.5f, 3f);
             float now = Time.time;
             _boltStart = now;
-            _boltLeader = _soft ? 0.05f : 0.12f;   // B289: long enough to see the web feel its way down
-            _strokes = _soft ? 1 : 2 + (int)(Next() * 2.99f);
+            _boltLeader = _soft ? 0.05f : Leader;   // B289: long enough to see the web feel its way down
+            _strokes = _soft ? 1 : 2 + (int)(Next() * (aimed ? 1.99f : 2.99f));
             float t = now + _boltLeader;
             for (int i = 0; i < _strokes; i++)
             {
@@ -573,11 +589,11 @@ namespace LR2.World
             _light.transform.rotation = Quaternion.LookRotation((point - lamp).normalized, Vector3.forward);
 
             // where it lands, and where it leaves the cloud
-            Glow(Glows - 1, point + Vector3.up * 1.2f, true, Mathf.Clamp(dist * 0.09f, 5f, 16f), now + _boltLeader, 0.10f);
+            if (!aimed) Glow(Glows - 1, point + Vector3.up * 1.2f, true, Mathf.Clamp(dist * 0.09f, 5f, 16f), now + _boltLeader, 0.10f);
             Vector3 topDir = (top - cam.transform.position).normalized;
             Glow(Glows - 2, topDir, false, 0.30f, now + _boltLeader, 0.09f);
             _cloudScene = 0f;
-            _weather.TriggerThunderRain(0.95f, 38f);
+            if (!aimed) _weather.TriggerThunderRain(0.95f, 38f);
             Thunder(Vector3.Distance(LR2Audio.ListenerPosition, point), true, point);
             _groundAt = now + _boltLeader;
             _groundPoint = point;
@@ -602,6 +618,19 @@ namespace LR2.World
             }
             Scorch(point);
         }
+
+        /// <summary>12-22: the top of a steel mast or a chimney: a short hard light, sparks that rain down, a little smoke where it burnt.</summary>
+        private void TopHit(Vector3 point)
+        {
+            LR2.FX.ExplosionFlash.Spawn(point, new Color(0.78f, 0.85f, 1f), 2.4e6f * _lightGain, 70f, 0.12f);
+            var lib = LR2.FX.LR2FxLibrary.Instance;
+            if (lib != null && lib.packSparks != null)
+                for (int i = 0; i < 4; i++)
+                    LR2.FX.PackFx.Spawn(lib.packSparks, point + Vector3.up * 0.1f, Quaternion.LookRotation(new Vector3(Range(-1f, 1f), Range(-0.4f, 0.9f), Range(-1f, 1f))), Range(2f, 3.4f), 3f);
+            LR2Fallout.Smoulder(point, new Color(0.16f, 0.15f, 0.145f), 0.5f, 9);
+        }
+
+        private bool _groundIsTop;
 
         // B289: the mark on the ground: a burnt branching figure that stays a while, and its core that glows and cools
         private const int Scorches = 4;

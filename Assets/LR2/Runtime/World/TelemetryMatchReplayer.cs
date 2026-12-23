@@ -361,6 +361,7 @@ namespace LR2.World
         private void LoadEvents(TuringTrialSpec spec)
         {
             _events.Clear();
+            LR2BentMetal.ReplayBegin(spec.metaJsonPath, spec.eventsCsvPath);
             _logStartT = -1f;
             _logEndT = 0f;
             if (string.IsNullOrEmpty(spec.eventsCsvPath) || !File.Exists(spec.eventsCsvPath)) return;
@@ -396,6 +397,7 @@ namespace LR2.World
                     _logEndT = Mathf.Max(_logEndT, t);
                     string raw = cols[cType].Trim(), type = UsedType(raw);
                     int aid = cAct >= 0 && int.TryParse(cols[cAct], out int a) ? a : 0;
+                    LR2BentMetal.ReplayRow(raw, t, new Vector3(GetF(cols, cPx), GetF(cols, cPy), GetF(cols, cPz)), cWep >= 0 && cWep < cols.Length ? cols[cWep].Trim() : "", cExt >= 0 && cExt < cols.Length ? cols[cExt].Trim() : "");
                     if (type == null)
                     {
                         if (ReplayWorld.Wants(raw))

@@ -306,8 +306,41 @@ namespace LR2.UI
                 : "GROQ API: NO KEY (save groq_api_key.txt in AppData/LocalLow/DefaultCompany/Lead Rush II)";
         }
 
+        private static readonly string[] ChatToneLabels = { "LOBBY", "CLEAN", "OFF" };
+        private Button _chatTonePrev, _chatToneNext;
+        private TMP_Text _chatToneValue;
+
+        /// <summary>CHAT TONE on the GAMEPLAY tab, copied from the row MINIMAP RANGE, so that the prefab stays as it is. In the right column
+        /// below the LLM rows, or in their place in the edition that has none.</summary>
+        private void AddChatRow()
+        {
+            const string like = "MINIMAP RANGE", key = "CHAT TONE";
+            if (minimapZoomValue == null || _chatToneValue != null) return;
+            var slot = minimapZoomValue.transform.parent as RectTransform;
+            var root = slot != null ? slot.parent : null;
+            var label = root != null ? root.Find("Label_" + like) as RectTransform : null;
+            if (label == null || slot.name != "Slot_" + like) return;
+            float y = LR2Edition.Research ? -640f : -372f;
+            var right = root.Find("Label_LLM CONTROL MODE") as RectTransform;
+            if (right == null) return;
+            float left = right.anchoredPosition.x;
+            var newLabel = Instantiate(label, root);
+            var newSlot = Instantiate(slot, root);
+            newLabel.name = "Label_" + key;
+            newSlot.name = "Slot_" + key;
+            newLabel.anchoredPosition = new Vector2(left, y);
+            newSlot.anchoredPosition = new Vector2(left + slot.anchoredPosition.x - label.anchoredPosition.x, y);
+            if (newLabel.TryGetComponent<TMP_Text>(out var text)) text.text = key;
+            var buttons = newSlot.GetComponentsInChildren<Button>(true);
+            if (buttons.Length == 2) { _chatTonePrev = buttons[0]; _chatToneNext = buttons[1]; }
+            var value = newSlot.Find(minimapZoomValue.name);
+            if (value != null) _chatToneValue = value.GetComponent<TMP_Text>();
+            HookStep(_chatTonePrev, _chatToneNext, () => LR2Settings.ChatTone, () => ChatToneLabels.Length, i => LR2Settings.ChatTone = i);
+        }
+
         private void Awake()
         {
+            AddChatRow();
             Hook(sensitivity, v => LR2Settings.MouseSensitivity = v);
             Hook(adsSensitivity, v => LR2Settings.AdsSensitivityMultiplier = v);
             Hook(fieldOfView, v => LR2Settings.FieldOfView = v);
@@ -559,6 +592,8 @@ namespace LR2.UI
                 hitmarkerStyleValue.text = HitmarkerStyleLabels[Mathf.Clamp(LR2Settings.HitmarkerStyle, 0, HitmarkerStyleLabels.Length - 1)];
             if (minimapZoomValue != null)
                 minimapZoomValue.text = MinimapZoomLabels[LR2Settings.MinimapZoom];
+            if (_chatToneValue != null)
+                _chatToneValue.text = ChatToneLabels[LR2Settings.ChatTone];
             if (botDifficultyValue != null)
                 botDifficultyValue.text = DifficultyLabels[Mathf.Clamp(LR2Settings.BotDifficulty, 0, DifficultyLabels.Length - 1)];
             if (botTeamModeValue != null)

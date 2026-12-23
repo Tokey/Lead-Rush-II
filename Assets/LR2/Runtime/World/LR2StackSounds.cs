@@ -11,7 +11,7 @@ namespace LR2.World
     /// </summary>
     internal static class LR2StackSounds
     {
-        private const int Rate = 32000;
+        internal const int Rate = 32000;
         private static AudioClip s_groan, s_creak, s_crash;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -31,7 +31,7 @@ namespace LR2.World
         public static void Groan(Vector3 at) => Play(s_groan, at, 1f, 1f, 12f, 160f);
         public static void Crash(Vector3 at, float volume, float pitch) => Play(s_crash, at, volume, pitch, 16f, 260f);
 
-        private static void Play(AudioClip clip, Vector3 at, float volume, float pitch, float min, float max)
+        internal static void Play(AudioClip clip, Vector3 at, float volume, float pitch, float min, float max)
         {
             if (clip != null && LR2BreakSounds.Enabled) LR2Audio.PlayClip(clip, at, volume, pitch, min, max, 1f, AudioCategory.Sfx, 40, 0f, null, true);
         }
@@ -90,7 +90,7 @@ namespace LR2.World
             return Finish(d, "LR2 stack crash");
         }
 
-        private static void Ring(float[] d, float t0, float amp, float f, float tau)
+        internal static void Ring(float[] d, float t0, float amp, float f, float tau)
         {
             int s0 = Mathf.RoundToInt(t0 * Rate);
             if (s0 >= d.Length) return;
@@ -100,7 +100,7 @@ namespace LR2.World
         }
 
         /// <summary>Noise through a resonator at <paramref name="centre"/>; held for dur, then it dies away with tau.</summary>
-        private static void Band(float[] d, float t0, float dur, float amp, float centre, float q, float tau, System.Random rng)
+        internal static void Band(float[] d, float t0, float dur, float amp, float centre, float q, float tau, System.Random rng)
         {
             int s0 = Mathf.RoundToInt(t0 * Rate);
             if (s0 >= d.Length) return;
@@ -116,7 +116,7 @@ namespace LR2.World
             }
         }
 
-        private static AudioClip Finish(float[] d, string name)
+        internal static AudioClip Finish(float[] d, string name)
         {
             float peak = 1e-4f;
             foreach (float v in d) peak = Mathf.Max(peak, Mathf.Abs(v));

@@ -13,6 +13,8 @@ namespace LR2.World
         private const int Seed = 4711;
         /// <summary>The bricks are 24 cm long: the way round is a whole number of them.</summary>
         private const float Girth = 22 * 0.24f;
+        /// <summary>Where it breaks, it breaks between bricks: half bricks of 12 cm round the shaft, courses of 7.6 cm (7.1 and the joint).</summary>
+        private const int Halves = 44, Courses = 36;
 
         public static float RadiusAt(float y) => Mathf.Lerp(FootRadius, TopRadius, Mathf.Clamp01(y / Height));
         public static float RadiusOf(int section) => RadiusAt((section + 0.5f) * SectionHeight);
@@ -38,6 +40,21 @@ namespace LR2.World
             };
         }
 
+        /// <summary>Corner of the brickwork: no wobble, only the tilt of single bricks.</summary>
+        private static LR2ShellMesh.Node Joint(int i, int row)
+        {
+            float t = i * Mathf.PI * 2f / Halves, y = row * SectionHeight / Courses, r = RadiusAt(y) + (LR2ShellMesh.Rnd(i % Halves, row, Seed + 3) - 0.5f) * 0.006f;
+            var n = new Vector3(Mathf.Cos(t), 0f, Mathf.Sin(t));
+            return new LR2ShellMesh.Node
+            {
+                outer = n * r + Vector3.up * y, inner = n * (r - Thick) + Vector3.up * y,
+                normal = new Vector3(n.x, (FootRadius - TopRadius) / Height, n.z).normalized, uv = new Vector2(i / (float)Halves * Girth, y)
+            };
+        }
+
+        /// <summary>The half brick at which the whole brick begins that this cell belongs to: every second course is half a brick further.</summary>
+        private static int BrickOf(int i, int j) => ((i + (j & 1)) >> 1 << 1) - (j & 1);
+
         private static Vector3 Middle(int section) => Vector3.up * ((section + 0.5f) * SectionHeight);
 
         /// <summary>One section; its own middle is the origin, y along the shaft. The broken one has lost bites at both ends and has a hole
@@ -47,7 +64,8 @@ namespace LR2.World
             var m = new LR2ShellMesh();
             m.Frame(Middle(section), Vector3.right, Vector3.up, Vector3.forward);
             int low = section * Up;
-            m.Add(Around, Up, true, (i, j) => !broken || Left(section, i, j, hole), (i, j) => Corner(i, low + j), false);
+            if (broken) m.Add(Halves, Courses, true, (i, j) => Left(section, BrickOf(i, j), j, hole), (i, j) => Joint(i, section * Courses + j), false);
+            else m.Add(Around, Up, true, (i, j) => true, (i, j) => Corner(i, low + j), false);
             if (section == Sections - 1 && !broken)       // two courses that stand out under the rim
                 m.Ring(Vector3.up * (Height - 0.42f), TopRadius - 0.02f, TopRadius + 0.09f, 0.3f, Around, _ => 0f, m.Skin);
             return m;
@@ -56,31 +74,32 @@ namespace LR2.World
         /// <summary>The cells a section keeps when it lands in one piece.</summary>
         private static bool Left(int section, int i, int j, float hole)
         {
-            // how many courses the edge has lost: slow waves round the shaft, no single teeth
-            int bite(int end)
+            // how many courses the edge has lost: slow waves round the shaft
+            float at = Mathf.Repeat(i + 1f, Halves) / Halves * Around;
+            float bite(int end)
             {
-                int lump = i / 4;
+                int lump = (int)(at / 4f);
                 float a = LR2ShellMesh.Rnd(lump, section, 90 + end), b = LR2ShellMesh.Rnd((lump + 1) % (Around / 4), section, 90 + end);
-                return (int)(4.2f * Mathf.Pow(Mathf.Lerp(a, b, (i % 4) / 4f), 1.4f));
+                return 10.8f * Mathf.Pow(Mathf.Lerp(a, b, at / 4f - lump), 1.4f) + 1.6f * LR2ShellMesh.Rnd(i + Halves, j, section + 40);
             }
-            if (j < bite(0) || j >= Up - bite(1)) return false;
-            float cj = Up * (0.35f + 0.3f * LR2ShellMesh.Rnd(section, 6, 6));
-            float x = Mathf.Repeat(i + 0.5f - hole / (Mathf.PI * 2f) * Around + Around * 0.5f, Around) - Around * 0.5f;
+            if (j < bite(0) || j >= Courses - bite(1)) return false;
+            float cj = Courses * (0.35f + 0.3f * LR2ShellMesh.Rnd(section, 6, 6));
+            float x = Mathf.Repeat(at - hole / (Mathf.PI * 2f) * Around + Around * 0.5f, Around) - Around * 0.5f;
             x /= 2.6f;
-            float y = (j + 0.5f - cj) / 2.3f;
-            return x * x + y * y > 0.75f + 0.5f * LR2ShellMesh.Rnd(i, j, section);
+            float y = (j + 0.5f - cj) / 5.9f;
+            return x * x + y * y > 0.75f + 0.5f * LR2ShellMesh.Rnd(i + Halves, j, section);
         }
 
         /// <summary>One piece of a section that broke up: x and y along its face, z out of it, round its own middle.</summary>
         public static LR2ShellMesh Piece(int section, int[] of, int piece, out Vector3 middle, out Vector3 outward)
         {
-            int low = section * Up, n = 0;
+            int low = section * Courses, n = 0;
             Vector3 sum = Vector3.zero;
-            for (int j = 0; j < Up; j++)
-                for (int i = 0; i < Around; i++)
+            for (int j = 0; j < Courses; j++)
+                for (int i = 0; i < Halves; i++)
                 {
-                    if (of[j * Around + i] != piece) continue;
-                    var c = Corner(i, low + j);
+                    if (of[j * Halves + i] != piece) continue;
+                    var c = Joint(i, low + j);
                     sum += (c.outer + c.inner) * 0.5f;
                     n++;
                 }
@@ -91,13 +110,25 @@ namespace LR2.World
             outward = new Vector3(sum.x, 0f, sum.z);
             outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : Vector3.forward;
             m.Frame(sum, Vector3.Cross(Vector3.up, outward), Vector3.up, outward);
-            m.Add(Around, Up, true, (i, j) => of[j * Around + i] == piece, (i, j) => Corner(i, low + j), false);
+            m.Add(Halves, Courses, true, (i, j) => of[j * Halves + i] == piece, (i, j) => Joint(i, low + j), false);
             middle = sum - Middle(section);
             return m;
         }
 
-        public static int[] PiecesOf(int section) =>
-            LR2ShellMesh.Pieces(Around, Up, true, Girth / Around, SectionHeight / Up, PieceCount, 300 + section, (i, j) => true);
+        public static int[] PiecesOf(int section)
+        {
+            var of = LR2ShellMesh.Pieces(Halves, Courses, true, Girth / Halves, SectionHeight / Courses, PieceCount, 300 + section, (i, j) => true);
+            var whole = new int[of.Length];
+            for (int j = 0; j < Courses; j++)
+                for (int i = 0; i < Halves; i++)
+                {
+                    // a brick goes with one piece; every sixth along a border has come loose and flies by itself (LR2Fallout)
+                    int b = (BrickOf(i, j) + Halves) % Halves, own = of[j * Halves + b];
+                    bool border = own != of[j * Halves + (b + 1) % Halves] || j > 0 && own != of[(j - 1) * Halves + b] || j < Courses - 1 && own != of[(j + 1) * Halves + b];
+                    whole[j * Halves + i] = border && LR2ShellMesh.Rnd(b, j, section + 60) < 0.17f ? -1 : own;
+                }
+            return whole;
+        }
 
         // ------------------------------------------------------------------------------------------------ a roof with a hole
 

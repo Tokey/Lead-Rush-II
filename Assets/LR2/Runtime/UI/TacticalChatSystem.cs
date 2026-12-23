@@ -12,11 +12,10 @@ using UnityEngine.UI;
 namespace LR2.UI
 {
     /// <summary>
-    /// Live in-match tactical &amp; banter chat room: bots trash-talk opponents and each other on kills with human typing
-    /// latency, teammate bots suggest tactical TDM plans, CTF zone calls alert pushes, and players can press T to chat
-    /// or send quick squad commands ("flank", "hold", "push", "flag").
+    /// The text chat: its box, the player's own line (T), squad orders by chat ("flank", "hold", "push", "flag") and the calls of the
+    /// capture tower. What the bots write is in TacticalChatSystem.Bots.cs and UI/Chat.
     /// </summary>
-    public class TacticalChatSystem : MonoBehaviour
+    public partial class TacticalChatSystem : MonoBehaviour
     {
         private struct ChatEntry
         {
@@ -48,129 +47,12 @@ namespace LR2.UI
         private bool _typing;
         private string _draft = "";
         private float _lastActivityAt = -20f;
-        private float _nextAutoBanterAt;
-        private float _nextSquadPlanAt;
+        private float _nextContestedCall;
+        private int _acks;
         private string _lastZoneName;
         private FlagZoneController.ZoneState _lastZoneState = FlagZoneController.ZoneState.Idle;
 
         private const int MaxVisibleLines = 5;
-
-        // ------------------------------------------------------------------ B105 banter library
-        // User 11-19: "improve the diss dialogue library. make it realistic with censored slangs if used", then "not always slangs,
-        // sometimes normal. gg at the end of the match. and not as frequent as now". Lobby talk the way players actually type it:
-        // mostly plain lines, a censored-slang line about a quarter of the time, never slurs or jabs at who someone is. {0} = the
-        // other player, {1} = the victim in bot-vs-bot lines.
-        private const float SpicyChance = 0.25f;
-
-        private static readonly string[] KillPlayerClean =
-        {
-            "sit down {0}", "ez", "too slow {0}", "check your corners next time {0}", "caught you reloading {0}",
-            "nice try {0}", "wide peek, wide punish", "thanks for standing still {0}", "you peeked the wrong guy {0}",
-            "back to spawn {0}", "crosshair placement diff", "that angle is mine {0}", "you jiggle peeked into my crosshair lol",
-            "should have waited for your team {0}", "good fight {0}, not good enough", "pre-aimed you {0}", "lol {0} ran straight at me",
-            "nt {0}", "next time try cover {0}", "free kill, ty {0}"
-        };
-
-        private static readonly string[] KillPlayerSpicy =
-        {
-            "get f***ing clapped {0}", "sh*t peek {0} lmao", "bro you are NOT him", "skill issue {0}", "{0} whiffed every shot lmaooo",
-            "your crosshair was on my feet {0}", "stay mad {0}", "{0} put the controller down lol", "rent free {0}",
-            "who taught you to peek like that, d*mn", "{0} is cooked", "sit the h*ll down {0}"
-        };
-
-        private static readonly string[] HeadshotClean =
-        {
-            "headshot. sit down {0}", "right in the lid {0}", "one tap {0}", "tap tap, lights out {0}", "dome'd", "{0} never saw it",
-            "head was right there {0}", "clean one tap"
-        };
-
-        private static readonly string[] HeadshotSpicy =
-        {
-            "one tap, no f***ing chance {0}", "head popped lmao", "{0} got deleted", "beamed. d*mn that felt good"
-        };
-
-        private static readonly string[] BotVsBotClean =
-        {
-            "{1} were you shooting at birds?", "back to spawn {1}", "somebody tell {1} ADS helps", "easy pick on {1}",
-            "{1} really swung that wide with 20 hp", "my lane, {1}", "{1} you reloaded in the open lol", "nt {1}",
-            "{1} you were one shot, I saw it", "that flank was mine {1}"
-        };
-
-        private static readonly string[] BotVsBotSpicy =
-        {
-            "{1} you are dog water today lol", "sh*t peek {1}", "{1} got clapped", "wtf was that spray {1}"
-        };
-
-        private static readonly string[] KilledByPlayerClean =
-        {
-            "nice shot {0}", "ok {0} is locked in today", "how did {0} win that", "fair play {0}", "good flick {0}",
-            "I had you {0}...", "you got lucky {0}", "running it back {0}", "{0} is actually good", "respect {0}, clean trade",
-            "lag", "my bad, aim went on vacation", "bro I hit you like 4 times {0}", "who is this {0} guy",
-            "that off-angle again {0}?", "ok that prefire was dirty {0}"
-        };
-
-        private static readonly string[] KilledByPlayerSpicy =
-        {
-            "wtf was that {0}", "lucky a** shot {0}", "nah that flick was f***ing disgusting", "h*ll no", "{0} is cheating 100% (jk)",
-            "sh*t, I fumbled that", "f*** it, running it back"
-        };
-
-        private static readonly string[] RevengeLines =
-        {
-            "got you back {0}", "payback {0}", "that's for earlier {0}", "remember me {0}?", "one each {0}", "we're even {0}"
-        };
-
-        private static readonly string[] StreakLines =
-        {
-            "three down", "who's next", "on a streak, come get me", "they keep running at me lol", "five. somebody stop me"
-        };
-
-        private static readonly string[] IdleClean =
-        {
-            "who's hiding behind those containers", "peek mid already, I'm bored", "anyone holding the long lane?", "quiet round lol",
-            "where is everyone", "this map is huge for 8 people", "ok who has the sniper angle", "flag's up, anyone going?"
-        };
-
-        private static readonly string[] IdleSpicy = { "bro where the h*ll is everybody", "stop camping lmao, come fight" };
-
-        private static readonly string[] MatchEndLines =
-        {
-            "gg", "gg", "gg", "ggs", "gg wp", "gg all", "good games", "gg, close one", "gg go next", "ggwp everyone", "gg {0}, you were cracked",
-            "gg, rematch?", "gg. that last fight was wild"
-        };
-
-        // B105 pacing: a global gap between banter lines plus a per-bot gap (was a line on most kills)
-        private float _nextBanterAllowedAt;
-        private readonly Dictionary<Combatant, float> _botQuietUntil = new Dictionary<Combatant, float>();
-        private readonly Dictionary<Combatant, Combatant> _lastKillerOf = new Dictionary<Combatant, Combatant>();
-        private readonly Dictionary<Combatant, int> _killsSinceDeath = new Dictionary<Combatant, int>();
-
-        private static string PickLine(string[] clean, string[] spicy) =>
-            spicy != null && spicy.Length > 0 && Random.value < SpicyChance ? spicy[Random.Range(0, spicy.Length)] : clean[Random.Range(0, clean.Length)];
-
-        private bool BanterAllowed(Combatant speaker)
-        {
-            float now = Time.unscaledTime;
-            if (now < _nextBanterAllowedAt) return false;
-            if (speaker != null && _botQuietUntil.TryGetValue(speaker, out float q) && now < q) return false;
-            return true;
-        }
-
-        private void MarkBanter(Combatant speaker)
-        {
-            float now = Time.unscaledTime;
-            _nextBanterAllowedAt = now + Random.Range(9f, 15f);
-            if (speaker != null) _botQuietUntil[speaker] = now + Random.Range(25f, 40f);
-        }
-
-        private static readonly string[] TdmSquadPlans =
-        {
-            "Holding mid sightline — push opposite flank on my contact!",
-            "Enemies stacking tight; let's pinch from two angles.",
-            "I'm anchoring rear cover while you pressure forward.",
-            "Got eyes on movement near center — stacking up with you!",
-            "Rotating to crossfire; flush them out toward my lane."
-        };
 
         public static TacticalChatSystem Mount(Transform hudParent)
         {
@@ -181,11 +63,8 @@ namespace LR2.UI
             return chat;
         }
 
-        /// <summary>The live chat feed in this scene (B127: the LLM commanders post their plans here).</summary>
+        /// <summary>The live chat feed in this scene (the LLM commanders call their plans here: CallPlan).</summary>
         public static TacticalChatSystem Instance { get; private set; }
-
-        /// <summary>B127: a commander's line in the feed, shown at once.</summary>
-        public void PostCommander(string sender, Color color, string body) => Enqueue(0f, sender, color, body);
 
         /// <summary>B322: true while the player types a chat line (the order wheel stays shut).</summary>
         public static bool IsTyping => Instance != null && Instance._typing;
@@ -196,6 +75,7 @@ namespace LR2.UI
             GameEvents.Killed += OnKilled;
             GameEvents.MatchStateChanged += OnMatchStateChanged;
             SquadOrders.Called += OnSquadCalled;
+            ListenForChat(true);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTextInputChar;
         }
 
@@ -205,6 +85,7 @@ namespace LR2.UI
             GameEvents.Killed -= OnKilled;
             GameEvents.MatchStateChanged -= OnMatchStateChanged;
             SquadOrders.Called -= OnSquadCalled;
+            ListenForChat(false);
             if (Keyboard.current != null) Keyboard.current.onTextInput -= OnTextInputChar;
             if (_typing) GiveBackControls();
         }
@@ -297,79 +178,8 @@ namespace LR2.UI
 
         private void OnMatchStateChanged(MatchStateEvent e)
         {
-            if (e.current == MatchState.Ended) PostMatchGG();
             if (e.current == MatchState.Playing)
-            {
-                _nextSquadPlanAt = Time.unscaledTime + 5.5f;
-                _nextAutoBanterAt = Time.unscaledTime + 11f;
-                Enqueue(0.9f, "COMMS", new Color(0.95f, 0.74f, 0.28f), "Live tactical comms online. Press [T] to chat or issue squad calls.");
-            }
-        }
-
-        private void OnKilled(KillEvent e)
-        {
-            // the soldiers of a replay said nothing of the kind
-            if (e.killer == null || e.victim == null || e.killer == e.victim || LR2.World.TelemetryMatchReplayer.IsPlaying) return;
-            string kName = e.killer.DisplayName;
-            string vName = e.victim.DisplayName;
-
-            // bookkeeping for revenge and streak lines
-            bool revenge = _lastKillerOf.TryGetValue(e.killer, out var killedMeLast) && killedMeLast == e.victim;
-            _lastKillerOf[e.victim] = e.killer;
-            _lastKillerOf.Remove(e.killer);
-            _killsSinceDeath[e.victim] = 0;
-            _killsSinceDeath.TryGetValue(e.killer, out int streak);
-            _killsSinceDeath[e.killer] = ++streak;
-
-            if (!e.killer.IsLocalPlayer && e.victim.IsLocalPlayer)
-            {
-                if (!BanterAllowed(e.killer)) return;
-                string line;
-                if (revenge && Random.value < 0.6f) line = RevengeLines[Random.Range(0, RevengeLines.Length)];
-                else
-                {
-                    if (Random.value > 0.33f) return;
-                    line = e.headshot && Random.value < 0.6f ? PickLine(HeadshotClean, HeadshotSpicy) : PickLine(KillPlayerClean, KillPlayerSpicy);
-                }
-                MarkBanter(e.killer);
-                Enqueue(Random.Range(1.0f, 2.4f), kName, ColorOf(e.killer), string.Format(line, vName));
-            }
-            else if (!e.killer.IsLocalPlayer && !e.victim.IsLocalPlayer)
-            {
-                if (!BanterAllowed(e.killer)) return;
-                string line;
-                if ((streak == 3 || streak == 5) && Random.value < 0.5f) line = StreakLines[Random.Range(0, StreakLines.Length)];
-                else
-                {
-                    if (Random.value > 0.12f) return;
-                    line = PickLine(BotVsBotClean, BotVsBotSpicy);
-                }
-                MarkBanter(e.killer);
-                Enqueue(Random.Range(1.1f, 2.6f), kName, ColorOf(e.killer), string.Format(line, kName, vName));
-            }
-            else if (e.killer.IsLocalPlayer && !e.victim.IsLocalPlayer)
-            {
-                if (!BanterAllowed(e.victim) || Random.value > 0.22f) return;
-                string line = PickLine(KilledByPlayerClean, KilledByPlayerSpicy);
-                MarkBanter(e.victim);
-                Enqueue(Random.Range(1.2f, 2.8f), vName, ColorOf(e.victim), string.Format(line, kName));
-            }
-        }
-
-        /// <summary>B105: when the match ends, a few players type "gg" (staggered like real typing).</summary>
-        private void PostMatchGG()
-        {
-            var speakers = new List<Combatant>();
-            foreach (var c in Combatant.All) if (c != null && !c.IsLocalPlayer) speakers.Add(c);
-            int n = Mathf.Min(speakers.Count, Random.Range(2, 5));
-            string playerName = _playerCombatant != null ? _playerCombatant.DisplayName : "Operator";
-            for (int i = 0; i < n; i++)
-            {
-                int k = Random.Range(i, speakers.Count);
-                (speakers[i], speakers[k]) = (speakers[k], speakers[i]);
-                string line = MatchEndLines[Random.Range(0, MatchEndLines.Length)];
-                Enqueue(0.8f + i * Random.Range(0.6f, 1.4f), speakers[i].DisplayName, ColorOf(speakers[i]), string.Format(line, playerName));
-            }
+                Enqueue(0.9f, "COMMS", new Color(0.95f, 0.74f, 0.28f), "Press [T] to chat.");
         }
 
         private void Update()
@@ -391,7 +201,9 @@ namespace LR2.UI
                 }
             }
 
-            PollSquadAndFlagCallouts(now);
+            PollFlagCallouts(now);
+            FollowTheMatch();
+            ShowAfterTheEnd();
             HandlePlayerChatInput(now);
 
             float idleAge = now - _lastActivityAt;
@@ -402,7 +214,14 @@ namespace LR2.UI
             if (_hintText != null) _hintText.enabled = !_typing && _history.Count > 0;
         }
 
-        private void PollSquadAndFlagCallouts(float now)
+        /// <summary>The HUD fades out when the match is over, and with it went every "gg". The chat stays, except where another view has taken over.</summary>
+        private void ShowAfterTheEnd()
+        {
+            var mm = MatchManager.Instance;
+            if (_group != null) _group.ignoreParentGroups = _ended && _engine != null && mm != null && mm.State == MatchState.Ended && BotsMayWrite;
+        }
+
+        private void PollFlagCallouts(float now)
         {
             var mm = MatchManager.Instance;
             if (mm == null || mm.State != MatchState.Playing) return;
@@ -414,35 +233,15 @@ namespace LR2.UI
                 {
                     _lastZoneName = flag.ActiveSectorName;
                     Enqueue(0.8f, "TOWER HQ", new Color(0.28f, 0.85f, 1f),
-                        $"New capture tower at {flag.ActiveSectorName}! Crash inner ring for 2.25x capture!");
+                        $"New tower: {flag.ActiveSectorName}. The inner ring captures 2.25x.");
                 }
-                else if (_lastZoneState != flag.State && flag.State == FlagZoneController.ZoneState.Contested && Random.value < 0.7f)
+                else if (_lastZoneState != flag.State && flag.State == FlagZoneController.ZoneState.Contested && now >= _nextContestedCall)
                 {
+                    _nextContestedCall = now + 15f;
                     Enqueue(0.6f, "SECTOR", new Color(1f, 0.72f, 0.28f),
-                        $"{flag.ActiveSectorName} contested — push closer to overpower perimeter campers!");
+                        $"{flag.ActiveSectorName} is contested.");
                 }
                 _lastZoneState = flag.State;
-            }
-
-            if (mm.IsTeamMode && now >= _nextSquadPlanAt)
-            {
-                _nextSquadPlanAt = now + Random.Range(45f, 75f); // B105: less chatter (22-34 s before)
-                Combatant ally = FindFriendlyBot();
-                if (ally != null)
-                {
-                    string plan = TdmSquadPlans[Random.Range(0, TdmSquadPlans.Length)];
-                    Enqueue(0.2f, ally.DisplayName + " [TEAM]", TeamUtil.FriendlyColor, plan);
-                }
-            }
-            else if (!mm.IsTeamMode && now >= _nextAutoBanterAt)
-            {
-                _nextAutoBanterAt = now + Random.Range(60f, 110f); // B105: less chatter (26-40 s before)
-                Combatant enemy = FindAnyBot();
-                if (enemy != null && BanterAllowed(enemy))
-                {
-                    MarkBanter(enemy);
-                    Enqueue(0.2f, enemy.DisplayName, ColorOf(enemy), PickLine(IdleClean, IdleSpicy));
-                }
             }
         }
 
@@ -453,7 +252,7 @@ namespace LR2.UI
 
             if (!_typing)
             {
-                if (kb.tKey.wasPressedThisFrame && (_playerSoldier == null || !_playerSoldier.IsDead))
+                if (kb.tKey.wasPressedThisFrame)     // also while dead: that is when people write
                 {
                     var mm = MatchManager.Instance;
                     if (mm != null && mm.State == MatchState.Ended) return;
@@ -467,6 +266,7 @@ namespace LR2.UI
             }
 
             _lastActivityAt = now;
+            if (_playerSoldier != null && _playerSoldier.ControlsEnabled && !LR2RunFlags.IsAutomatedRun) _playerSoldier.ControlsEnabled = false;    // a respawn in the middle of the line
             if (kb.escapeKey.wasPressedThisFrame)
             {
                 _typing = false;
@@ -509,14 +309,7 @@ namespace LR2.UI
                 return;
             }
 
-            Combatant responder = FindAnyBot();
-            if (responder != null)
-            {
-                string reply = lower.Contains("gg") ? "gg, tight rounds!" :
-                               lower.Contains("nice") ? "appreciate it, watch this next angle" :
-                               "talk all you want, peek mid then 👀";
-                Enqueue(Random.Range(1.0f, 1.9f), responder.DisplayName, ColorOf(responder), reply);
-            }
+            TellBots(msg);
         }
 
         /// <summary>B322: an order was given (here or on another PC). Team mates read it; the first bot that took it answers.</summary>
@@ -528,35 +321,7 @@ namespace LR2.UI
             Post(leader.DisplayName + " [ORDER]", TeamUtil.FriendlyColor, SquadOrders.Label(call));
             var net = LR2.Net.NetSession.Instance;
             bool blind = net != null && net.Lobby != null && net.Lobby.blind;
-            if (!string.IsNullOrEmpty(ackName) && !blind) Enqueue(0.7f, ackName + " [TEAM]", TeamUtil.FriendlyColor, SquadOrders.Ack(call));
-        }
-
-        private System.Collections.Generic.List<Combatant> FindFriendlyBots()
-        {
-            var list = new System.Collections.Generic.List<Combatant>();
-            if (_playerCombatant == null) return list;
-            foreach (var c in Combatant.All)
-                if (c != null && c != _playerCombatant && c.IsAlive && !TeamUtil.AreHostile(_playerCombatant, c) && c.GetComponent<BotController>() != null)
-                    list.Add(c);
-            list.Sort((x, y) => Vector3.Distance(x.Position, _playerCombatant.Position).CompareTo(Vector3.Distance(y.Position, _playerCombatant.Position)));
-            return list;
-        }
-
-        private Combatant FindFriendlyBot()
-        {
-            if (_playerCombatant == null) return null;
-            foreach (var c in Combatant.All)
-                if (c != null && c != _playerCombatant && c.IsAlive && !TeamUtil.AreHostile(_playerCombatant, c) && c.GetComponent<BotController>() != null)
-                    return c;
-            return null;
-        }
-
-        private Combatant FindAnyBot()
-        {
-            foreach (var c in Combatant.All)
-                if (c != null && !c.IsLocalPlayer && c.GetComponent<BotController>() != null)
-                    return c;
-            return null;
+            if (!string.IsNullOrEmpty(ackName) && !blind) Enqueue(1.1f, ackName + " [TEAM]", TeamUtil.FriendlyColor, SquadOrders.Ack(call, _acks++));
         }
 
         private Color ColorOf(Combatant c)
