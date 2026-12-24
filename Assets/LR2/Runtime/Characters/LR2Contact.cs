@@ -25,7 +25,7 @@ namespace LR2.Characters
         // The capsule touches a wall at about 0.42 m and stands 0.80 m from the middle of a soldier
         private const float CastRadius = 0.2f, CastReach = 0.45f, TouchWall = 0.48f, TouchSoldier = 0.85f;
         private const float SideOffset = 0.30f, SideReach = 0.45f, ClearReach = 0.75f, SideSpeed = 2f;
-        private const float Cooldown = 0.35f, Least = 1f, HardSpeed = 4.5f, LoudSpeed = 2.5f, LoudRadius = 4f;
+        private const float Cooldown = 0.35f, Radius = 0.38f, Least = 1f, HardSpeed = 4.5f, LoudSpeed = 2.5f, LoudRadius = 4f;
 
         private static readonly RaycastHit[] Hits = new RaycastHit[12];
         private static readonly ProfilerMarker Marker = new ProfilerMarker("LR2.Contact");
@@ -201,6 +201,32 @@ namespace LR2.Characters
                 nearest = hit;
             }
             return best < float.MaxValue;
+        }
+
+        /// <summary>The nearest other soldier who stands in the way of a ray: a post of 0.38 m from his feet to his height.</summary>
+        public static bool SoldierOn(SoldierController own, Vector3 from, Vector3 along, float length, out float distance, out Vector3 normal)
+        {
+            distance = length;
+            normal = default;
+            bool found = false;
+            float flat = along.x * along.x + along.z * along.z;
+            if (flat < 0.04f) return false;
+            foreach (var other in All)
+            {
+                var him = other._soldier;
+                if (him == null || him == own || him.IsDead || him.IsProning) continue;
+                Vector3 to = other.transform.position - from;
+                if (to.x * to.x + to.z * to.z > 9f) continue;
+                float middle = (to.x * along.x + to.z * along.z) / flat;
+                float aside = to.x * to.x + to.z * to.z - middle * middle * flat, room = Radius * Radius - aside;
+                if (room <= 0f) continue;
+                float at = middle - Mathf.Sqrt(room / flat), y = along.y * at - to.y;
+                if (at <= 0f || at >= distance || y < 0f || y > (him.IsCrouching ? 1.25f : 1.8f)) continue;
+                distance = at;
+                normal = new Vector3(along.x * at - to.x, 0f, along.z * at - to.z).normalized;
+                found = true;
+            }
+            return found;
         }
 
         private void Knock(Vector3 point, Vector3 way, float into, int side, Collider struck, SoldierController other)

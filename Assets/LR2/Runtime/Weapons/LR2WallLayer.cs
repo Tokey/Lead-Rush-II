@@ -81,7 +81,7 @@ namespace LR2.Weapons
             if (_fresh) { _share = new LR2Glide(goal); _fresh = false; }
             else _share.Step(goal, goal > 0f ? ShareInTau : busy ? BusyTau : ShareOutTau, dt, 0.001f);
 
-            ready.Step(hit, free, normal, _normalWorld.y, _person, _lowOnly, _tip, wrist, owner.Pitch, boneAt.y - at.y, LR2GunAtWall.Amount, dt);
+            ready.Step(hit, free, normal, _person, _lowOnly, _tip, wrist, LR2GunAtWall.Amount, dt);
         }
 
         /// <summary>One ray along the bore as the gun would lie without the wall, so the tuck never moves its own probe.</summary>
@@ -116,12 +116,21 @@ namespace LR2.Weapons
             Vector3 ahead = boneTurn * Vector3.forward, side = boneTurn * Vector3.right;
             RaycastHit near = default;
             for (int ray = -1; ray <= 1; ray++)
-                if (Nearest(owner.transform, from + side * (ray * Aside), ahead, LR2WallTuck.Behind + reach, LR2Layers.EnvironmentMask | LR2Layers.CharacterMask, out var found) &&
+                if (Nearest(owner.transform, from + side * (ray * Aside), ahead, LR2WallTuck.Behind + reach, LR2Layers.EnvironmentMask, out var found) &&
                     found.distance < best)
                 {
                     best = found.distance;
                     near = found;
                 }
+
+            // soldiers by their own list, not by the physics (see LR2Contact)
+            Vector3 normalNear = near.normal;
+            if (LR2Contact.SoldierOn(owner, from, ahead, Mathf.Min(best, LR2WallTuck.Behind + reach), out float soldier, out Vector3 toward))
+            {
+                best = soldier;
+                normalNear = toward;
+                _person = true;
+            }
 
             if ((Time.frameCount + gun.GetHashCode() & 0x7fffffff) % 3 == 0)
             {
@@ -146,8 +155,7 @@ namespace LR2.Weapons
             {
                 hit = true;
                 free = best - LR2WallTuck.Behind;
-                _normalWorld = near.normal;
-                _person = near.collider.gameObject.layer == LR2Layers.Character;
+                _normalWorld = normalNear;
             }
             else if (_lowHit)
             {
