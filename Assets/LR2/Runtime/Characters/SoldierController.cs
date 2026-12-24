@@ -1030,7 +1030,7 @@ namespace LR2.Characters
 
             UpdateGrenadeThrow();
             if (item == null) return;
-            _wallGate.Step(this);
+            _wallGate.Step(this, _input.lean);
 
             // B218: any player combat or swap input cancels countdown intro inspect immediately with zero delay.
             // B233: also while the return clip is still playing, and the pose is dropped (not played out for 3 s).

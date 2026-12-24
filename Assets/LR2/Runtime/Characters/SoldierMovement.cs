@@ -361,6 +361,13 @@ namespace LR2.Characters
             return true;
         }
 
+        /// <summary>A server that spends the landing and the crouch just after it in one frame: the key came before the first of the two was
+        /// stepped and did nothing, while the client rolled.</summary>
+        public void RollIfJustAsked()
+        {
+            if (CrouchAskedAgo <= 0f) TryLateRoll();
+        }
+
         /// <summary>A client's own soldier: the server rolls and this one does not, a moment after his landing.</summary>
         public void CatchUpRoll()
         {

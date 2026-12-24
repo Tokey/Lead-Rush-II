@@ -205,7 +205,8 @@ namespace LR2.Characters
             var state = _movement.State;
             bool rolling = state == SoldierMoveState.Rolling;
             // a far bot is left alone, but not in a roll: it moves his hit boxes far
-            if (!LR2MoveRules.Falls || _soldier.IsProning || _soldier.ReplayPoseBypass || _soldier.ViewCamera == null ||
+            // (going prone in a landing: what is left of it dies away in Advance, the eye would jump 40 cm)
+            if (!LR2MoveRules.Falls || _soldier.ReplayPoseBypass || _soldier.ViewCamera == null ||
                 !rolling && _bot != null && _bot.IsDistantOffscreenThrottled) { Calm(); return; }
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;
@@ -385,7 +386,7 @@ namespace LR2.Characters
 
         private void Advance(SoldierMoveState state, float dt)
         {
-            bool air = state == SoldierMoveState.InAir && !_movement.StepsDown;
+            bool air = state == SoldierMoveState.InAir && !_movement.StepsDown && _movement.Stance != SoldierStance.Prone;
             float air01 = 0f, long01 = 0f, reach01 = 0f;
             if (air)
             {

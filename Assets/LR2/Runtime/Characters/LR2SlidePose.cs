@@ -100,7 +100,7 @@ namespace LR2.Characters
             if (!_ready) return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f) return;
-            if (_soldier.IsDead || _soldier.IsProning || _soldier.ReplayPoseBypass || _soldier.ViewCamera == null || _movement.State == SoldierMoveState.Rolling ||
+            if (_soldier.IsDead || _soldier.ReplayPoseBypass || _soldier.ViewCamera == null || _movement.State == SoldierMoveState.Rolling ||
                 _bot != null && _bot.IsDistantOffscreenThrottled) { Calm(); return; }
 
             Transform eye = _soldier.ViewCamera.transform;
@@ -130,6 +130,7 @@ namespace LR2.Characters
                 _gunTurn1 = _gunTurn2 = gunLiveTurn;
             }
             _over = slides && !_movement.SlideRising ? -1f : _over < 0f ? 0f : _over + dt;
+            if (_soldier.IsProning && _over >= 0f) _over = Mathf.Max(_over, RiseSeconds);       // down again out of the get-up: hand over softly
             if (_over >= RiseSeconds + LeaveSeconds) { Calm(); Remember(live, dt); return; }
 
             Vector3 hips = undo * (_hips.position - root);
