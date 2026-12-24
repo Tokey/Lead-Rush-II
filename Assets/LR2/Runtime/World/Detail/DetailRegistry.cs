@@ -9,7 +9,7 @@ namespace LR2.World.Detail
         public static readonly IDetailFamily[] All =
         {
             new DetailOpenings(), new DetailRoofs(), new DetailServices(), new DetailContainers(), new DetailBarriers(), new DetailCrates(),
-            new DetailMachines(), new DetailShelters(), new DetailStairs(), new DetailRails(), new DetailGround(), new DetailModels()
+            new DetailMachines(), new DetailShelters(), new DetailStairs(), new DetailRails(), new DetailGround(), new DetailModels(), new DetailWrecks()
         };
 
         /// <summary>One host drawn by one family.</summary>
