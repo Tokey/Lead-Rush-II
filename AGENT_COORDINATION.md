@@ -36,6 +36,8 @@ BUDGET: Claude ACTIVE (`claude-opus-5-6`, easier work to `claude-sonnet-5-6`). G
 - **Dust on a server without a player (`-lr2Server`):** should it also have dust that blocks sight? (12-23)
 - **Experiment sessions:** should bots there be blocked by dust? (12-23)
 - **Fires in the dark:** how bright should they light it? (12-23)
+- **`LR2_LAUNCHER_MANIFEST` in the released launcher:** this environment variable points it to another update list. Useful for tests; keep it in the public launcher? (12-23)
+- **Delay compensation with three or more players:** the added delay goes back slower than the setting says (`AdaptiveDelay.cs`). Correct it, or leave it because old matches were played so? (12-23)
 
 ## 3. Tracker
 

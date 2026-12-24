@@ -34,7 +34,7 @@ Play folder build of 2026-12-23 or newer.
 16. **Walls, bricks, rails, craters.** They break where they are hit, and look real when broken. (B324, B327, B377, B378)
 17. **Dust and ground fog.** They flow, fill rooms, and move away from people and shots. (B296, B301, B362, B383)
 18. **The burning crater** outside the old edge of each map. (B384)
-19. **Detail of the maps.** Nothing pops when you come nearer. (B252, B253, B255, B315, B323, B325, B326, B347, B381, B382)
+19. **Detail of the maps.** Nothing pops when you come nearer. New: wrecked cars, bus, tram and truck, chimneys, silos, and broken towers behind Deadsector. (B252, B253, B255, B315, B323, B325, B326, B335, B347, B381, B382)
 20. **Soldiers in the dark.** Easy enough to see, and still real. (B370)
 
 ## Death and replay
@@ -50,4 +50,4 @@ Play folder build of 2026-12-23 or newer.
 
 24. **Bots.** Your score swings between 40 and 55 % in an adaptive match, Recruit is easy, the robots are as strong as the others, all of them throw grenades, the TOKEY FIT bot feels like you. (B356, B367, B385, B389)
 25. **Studies.** The queue of 12 matches with the MK18, the Turing test side by side with 2 minutes for each pair. (B365, B366, B373)
-26. **Two PCs.** A match with a second person. (B320, B321)
+26. **Two PCs.** A match with a second person. Walls, props and lamps break in the same places on both, the big event too, and a grenade goes off in the same place on both. (B320, B321, B329, B392)

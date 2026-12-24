@@ -417,7 +417,7 @@ namespace LR2.EditorTools
             // B335: WallE removed
             AddPlayerClipBox(pMin, pMax, 11f);
 
-            Prop("SM_Silo", _background, new Vector3(-46f, 0f, 15f), 0f, 1.2f, false);
+            // SM_Silo is left out: it is the pack's label, the word "Silo" in big letters
             Prop("SM_Slio1", _background, new Vector3(-46f, 0f, -15f), 45f, 1.2f, false);
             Prop("SM_Slio2", _background, new Vector3(46f, 0f, 14f), 20f, 1.2f, false);
             Prop("SM_CylenderBuilding", _background, new Vector3(46f, 0f, -14f), 0f, 1.1f, false);
@@ -544,7 +544,7 @@ namespace LR2.EditorTools
             // B335: W wall removed
             // B335: E wall removed
             foreach (var (tx, tz, pn, yaw) in new[] {
-                (-38f, 38f, "SM_Silo", 0f), (38f, 38f, "SM_Slio1", 90f),
+                (-38f, 38f, "SM_Slio2", 0f), (38f, 38f, "SM_Slio1", 90f),
                 (-38f, -38f, "SM_CylenderBuilding", 45f), (38f, -38f, "SM_MainBuilding2", -90f)
             })
             {

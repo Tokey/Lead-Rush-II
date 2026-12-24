@@ -9,7 +9,8 @@ namespace LR2.World.Detail
     {
         /// <summary>
         /// Some large buildings behind the maps are single parts of a modular set (<c>SM_MainBuilding*</c>). One that has nothing under it, like
-        /// the canopy east of Deadsector, hung in the sky. It is not drawn while the detail is seen; the scene is not changed.
+        /// the canopy east of Deadsector, hung in the sky. <c>SM_Silo</c> is no silo at all: it is the label of the asset pack's overview, the
+        /// word "Silo" in letters two metres high, and it stood on three maps. Neither is drawn while the detail is seen; the scene is not changed.
         /// </summary>
         private void HideFloatingBackdrop()
         {
@@ -18,15 +19,16 @@ namespace LR2.World.Detail
             foreach (var root in gameObject.scene.GetRootGameObjects())
                 foreach (var t in root.GetComponentsInChildren<Transform>())
                 {
-                    if (t.parent == null || t.parent.name != "Background" || !t.name.StartsWith("SM_MainBuilding", StringComparison.Ordinal)) continue;
+                    bool label = t.name == "SM_Silo" && (t.parent == null || t.parent.name != "SM_Silo");
+                    if (!label && (t.parent == null || t.parent.name != "Background" || !t.name.StartsWith("SM_MainBuilding", StringComparison.Ordinal))) continue;
                     var drawn = t.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
-                    if (drawn.Count == 0 || drawn.Min(r => r.bounds.min.y) < 1.5f) continue;
+                    if (drawn.Count == 0 || !label && drawn.Min(r => r.bounds.min.y) < 1.5f) continue;
                     names += " " + t.name;
                     foreach (var r in drawn) parts.Add(new Old { renderer = r, mode = r.shadowCastingMode, off = true });
                 }
             if (parts.Count == 0) return;
             _old[-1] = parts;      // no host has a number below zero
-            Debug.Log("[LR2] Detail: not drawn, they hang in the air:" + names);
+            Debug.Log("[LR2] Detail: not drawn (hangs in the air, or a label):" + names);
         }
     }
 }

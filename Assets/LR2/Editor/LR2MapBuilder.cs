@@ -1768,7 +1768,7 @@ namespace LR2.EditorTools
             var bg = _background;
             int found = 0;
             void P(string n, Vector3 p, float yaw, float s = 1f) { if (Prop(n, bg, p.y == 0f ? G(p) : p, yaw, s, false) != null) found++; }
-            P("SM_Silo", new Vector3(-12f, 0f, -36f), 0f, 1.2f);
+            // SM_Silo is left out: it is the pack's label, the word "Silo" in big letters
             P("SM_Slio1", new Vector3(-2f, 0f, -38f), 30f, 1.2f);
             P("SM_Slio2", new Vector3(9f, 0f, -35f), 60f, 1.2f);
             P("SM_CylenderBuilding", new Vector3(22f, 0f, -36f), 0f, 1f);
