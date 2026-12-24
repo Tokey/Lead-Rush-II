@@ -1,28 +1,32 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace LR2.World.Detail
 {
     public sealed partial class LR2Detail
     {
         /// <summary>
-        /// The skyline of the wrecks family takes the place of the tidy boxes of the scene (<c>SkyTower_*</c>): their renderers are off
-        /// while the detail is seen. The scene is not changed, and without the family they stay.
+        /// Some large buildings behind the maps are single parts of a modular set (<c>SM_MainBuilding*</c>). One that has nothing under it, like
+        /// the canopy east of Deadsector, hung in the sky. It is not drawn while the detail is seen; the scene is not changed.
         /// </summary>
-        private void HideOldSkyline()
+        private void HideFloatingBackdrop()
         {
-            bool drawn = false;
-            foreach (var d in _plan) drawn |= d.Family.Id == "wrecks" && !d.Empty;
-            if (!drawn) return;
-            var boxes = new List<Old>();
+            var parts = new List<Old>();
+            string names = "";
             foreach (var root in gameObject.scene.GetRootGameObjects())
-                foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
-                    if (r.name.StartsWith("SkyTower_", StringComparison.Ordinal) && r.GetComponent<Collider>() == null)
-                        boxes.Add(new Old { renderer = r, mode = r.shadowCastingMode, off = true });
-            // no host has a number below zero
-            if (boxes.Count > 0) _old[-1] = boxes;
+                foreach (var t in root.GetComponentsInChildren<Transform>())
+                {
+                    if (t.parent == null || t.parent.name != "Background" || !t.name.StartsWith("SM_MainBuilding", StringComparison.Ordinal)) continue;
+                    var drawn = t.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
+                    if (drawn.Count == 0 || drawn.Min(r => r.bounds.min.y) < 1.5f) continue;
+                    names += " " + t.name;
+                    foreach (var r in drawn) parts.Add(new Old { renderer = r, mode = r.shadowCastingMode, off = true });
+                }
+            if (parts.Count == 0) return;
+            _old[-1] = parts;      // no host has a number below zero
+            Debug.Log("[LR2] Detail: not drawn, they hang in the air:" + names);
         }
     }
 }

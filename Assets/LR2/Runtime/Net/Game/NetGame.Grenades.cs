@@ -15,6 +15,11 @@ namespace LR2.Net
         private byte _nadeNo, _flightNo;
         private bool _flightSeen;
         private double _nextFlight;
+        private int _blasts;
+        private float _gapSum, _gapMax;
+
+        /// <summary>For the report of a scripted run: how far a client's grenade was from the server's when it went off.</summary>
+        public string GrenadeNote => _blasts == 0 ? "none" : System.FormattableString.Invariant($"{_blasts} went off, gap before it mean {_gapSum / _blasts:0.00} m, max {_gapMax:0.00} m");
 
         /// <summary>The server: the grenade that this soldier has just thrown gets its number.</summary>
         private byte NumberGrenade(Combatant thrower)
@@ -95,6 +100,11 @@ namespace LR2.Net
             var p = new Vector3(r.F32(), r.F32(), r.F32());
             if (!r.Ok) return;
             var g = GrenadeOf(number);
+            if (g != null)
+            {
+                float gap = Vector3.Distance(g.transform.position, p);
+                _blasts++; _gapSum += gap; _gapMax = Mathf.Max(_gapMax, gap);
+            }
             // thrown before this PC came in
             if (g == null && by != null && by.sc != null) g = by.sc.NetThrowGrenade(p, Vector3.zero);
             if (g != null) g.NetExplode(p);

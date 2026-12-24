@@ -43,6 +43,7 @@ namespace LR2.World.Detail
             bool Blown(Vector3 p) { foreach (var h in holes) if ((p - new Vector3(h.x, h.y, h.z)).sqrMagnitude < h.w * h.w) return true; return false; }
 
             s.Begin(mat, false, 0f, false);
+            s.Uv(new Vector2(0.37f, 0.37f), default);      // a coarser picture, or the same stains stand in every window bay
             s.Group(100 + Quarter(x, z));
             {
                 var rr = new DetailRng(seed, 40);
@@ -61,7 +62,7 @@ namespace LR2.World.Detail
                         int high = Mathf.Min(Column(i), Column(i + 1));
                         float x0 = i * bay, x1 = x0 + bay;
                         // the dark inside, set back from the frame
-                        s.Mat(DetailMat.DarkMetal);
+                        s.Mat(DetailMat.Rubber);       // dark and without shine: metal glittered in a low sun
                         float back = seen ? 1.1f : 0.05f, hh = Mathf.Max(0, high - 1) * FloorH;
                         if (hh > 0f) s.Quad(O + along * x0 - n * back, O + along * x1 - n * back, O + along * x1 - n * back + Vector3.up * hh, O + along * x0 - n * back + Vector3.up * hh, seen ? n : -n);
                         if (!seen) continue;
@@ -74,10 +75,10 @@ namespace LR2.World.Detail
                             bool gone = Blown(P((x0 + x1) * 0.5f, y + 1.6f)) || k >= high;
                             float roll = rr.Next();
                             // the floor slab stands a hand's width proud of the wall
-                            if (k > 0 && (!gone || roll < 0.6f))
+                            if (k > 0 && (!gone || roll < (k >= high ? 0.25f : 0.6f)))
                             {
                                 // a broken one hangs on the post that still stands, left or right
-                                float x0b = x0, x1b = x1, part = gone ? bay * (0.3f + rr.Next() * 0.7f) : bay;
+                                float x0b = x0, x1b = x1, part = gone ? bay * (k >= high ? 0.15f + rr.Next() * 0.35f : 0.3f + rr.Next() * 0.7f) : bay;
                                 if (Column(i) >= k) x1b = x0 + part; else x0b = x1 - part;
                                 s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y + 0.14f, -0.22f), P(x0b, y + 0.14f, -0.22f), n);
                                 s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, 0.9f), P(x0b, y - 0.14f, 0.9f), Vector3.down);
@@ -240,6 +241,7 @@ namespace LR2.World.Detail
         {
             s.AtWorld(At(x, -0.3f, z, 0f));
             s.Begin(DetailMat.Concrete, false, 0f, false);
+            s.Uv(new Vector2(0.37f, 0.37f), default);
             s.Group(100 + Quarter(x, z));
             {
                 const int sides = 14;

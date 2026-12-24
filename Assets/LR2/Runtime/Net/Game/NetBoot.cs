@@ -442,6 +442,7 @@ namespace LR2.Net
                 // written when the match ends; this one is left in the middle, so its name gets "_unfinished" behind it
                 sb.AppendLine("log folder: " + (game.LogFolder ?? "none"));
                 sb.AppendLine("network walls: " + game.WorldNote);
+                if (!game.IsServer) sb.AppendLine("grenades: " + game.GrenadeNote);
                 sb.AppendLine("squad orders given here: " + OrdersGiven + "  heard: " + LR2.AI.SquadOrders.Heard + "  bots that took one: " + LR2.AI.SquadOrders.BotsOrdered);
                 if (game.IsServer)
                 {

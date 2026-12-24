@@ -63,21 +63,20 @@ namespace LR2.World.Detail
             foreach (var p in s.Pieces) if (p.Group == 0) p.Group = number;
         }
 
-        // the eight tidy boxes of the old skyline are hidden at run time (LR2Detail); this is the broken city in their place.
-        // The big buildings at 49 m west, east and north stay, so the towers stand behind and between them.
+        // behind the pale houses that ring the map at 45 m, so the city goes on and is worse off the farther it is
         private static void DeadsectorSky(DetailSink s)
         {
             Tower(s, -62f, -27f, 13f, 11f, 11, DetailMat.Concrete, 501, 8f);
-            Tower(s, -78f, 19f, 17f, 13f, 15, DetailMat.Paint, 502, -14f);
+            Tower(s, -78f, 19f, 17f, 13f, 15, DetailMat.Concrete, 502, -14f);
             Tower(s, -55f, 52f, 11f, 11f, 9, DetailMat.Concrete, 503, 27f);
             Tower(s, -24f, 72f, 15f, 10f, 13, DetailMat.Concrete, 504, -6f, 3.5f);
-            Tower(s, 13f, 98f, 16f, 16f, 17, DetailMat.Paint, 505, 19f);
+            Tower(s, 13f, 98f, 16f, 16f, 17, DetailMat.Concrete, 505, 19f);
             Tower(s, 43f, 61f, 12f, 12f, 8, DetailMat.Concrete, 506, -31f);
-            Tower(s, 74f, 33f, 14f, 12f, 14, DetailMat.Paint, 507, 11f);
+            Tower(s, 74f, 33f, 14f, 12f, 14, DetailMat.Concrete, 507, 11f);
             Tower(s, 66f, -13f, 11f, 9f, 10, DetailMat.Concrete, 508, -9f);
             Tower(s, 92f, -44f, 18f, 14f, 15, DetailMat.Concrete, 509, 24f);
             Tower(s, 33f, -64f, 14f, 11f, 12, DetailMat.Concrete, 510, 15f, -4f);
-            Tower(s, -9f, -83f, 17f, 12f, 16, DetailMat.Paint, 511, -22f);
+            Tower(s, -9f, -83f, 17f, 12f, 16, DetailMat.Concrete, 511, -22f);
             Tower(s, -41f, -60f, 10f, 10f, 7, DetailMat.Concrete, 512, 38f);
             Crane(s, -68f, -5f, 36f, -35f, 520);
         }

@@ -299,7 +299,7 @@ namespace LR2.World.Detail
             // the old look goes only where the new one is really there
             foreach (var d in _plan)
                 if (!d.Empty && d.Family.Replaces(d.Host) && DetailRegistry.MayReplace(d.Host)) foreach (var h in d.Shown) ToShadow(h, d.Family.OwnShadow);
-            HideOldSkyline();
+            HideFloatingBackdrop();
             Spots.Clear();
             foreach (var d in _plan)
                 if (!d.Empty) foreach (var h in d.Shown) Spots.Add(new Spot { family = d.Family.Id, host = h, low = d.Low, high = d.High });
