@@ -61,6 +61,9 @@ namespace LR2.Characters
         private const float SlideRollIn = 0.035f, SlideRollOut = 0.055f;    // LR2Glide: 95 % in 0.17 and 0.26 s
         private const float StairBob = 1.6f, StairKickImpulse = 13.8f;      // the impulse gives the spring of the kick a peak of 0.4 deg
         private const float KerbRise = 0.06f, KerbMax = 0.42f, KerbTau = 0.07f;
+        // the capsule rounds over an edge in several frames, the later ones under KerbRise: they belong to the same kerb
+        private const float KerbGoesOn = 0.15f, KerbLeast = 0.004f;
+        private float _sinceKerb = 1f;
         private LR2Glide _slideRoll, _kerb;
         private float _stairs, _stairKick, _stairKickVel;
         private Vector3 _feetWere;
@@ -143,6 +146,7 @@ namespace LR2.Characters
             _slideRoll = default;
             _stairs = _stairKick = _stairKickVel = 0f;
             _kerb = default;
+            _sinceKerb = 1f;
             _wasGrounded = false;
             if (_soldier != null)
             {
@@ -177,14 +181,18 @@ namespace LR2.Characters
             // from rest: an exponential let the eye go at full speed, 5 cm in the first frame after a high kerb
             _kerb.Step(0f, KerbTau, dt, 0.001f);
             if (moved.sqrMagnitude > 1f) { _kerb = default; return; }           // a teleport
-            if (!was || !grounded || moved.y <= KerbRise || !OnTheBeat || !LR2MoveRules.StairHold) return;
+            _sinceKerb += dt;
+            bool goesOn = _sinceKerb < KerbGoesOn;
+            if (!was || !grounded || moved.y <= (goesOn ? KerbLeast : KerbRise) || !OnTheBeat || !LR2MoveRules.StairHold) return;
             if (LR2.World.LR2Stairs.On(feet, out _)) return;
             float slope = 0f;
             if (Physics.Raycast(feet + Vector3.up * 0.3f, Vector3.down, out var hit, 0.7f, LR2Layers.GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)
                 && hit.normal.y > 0.3f)
                 slope = Mathf.Max(0f, -(hit.normal.x * moved.x + hit.normal.z * moved.z) / hit.normal.y);
             float kerb = moved.y - slope;
-            if (kerb > KerbRise) _kerb.x = Mathf.Min(KerbMax, _kerb.x + kerb);
+            if (kerb > KerbRise) _sinceKerb = 0f;
+            else if (!goesOn || kerb <= KerbLeast) return;
+            _kerb.x = Mathf.Min(KerbMax, _kerb.x + kerb);
         }
 
         private void LateUpdate()

@@ -114,7 +114,7 @@ Result Run(string name, Func<float, Cmd> script, float dur, float from, bool pri
         var target = (q * new Vector3(c.input.x, 0, c.input.y)) * speed;
         vel = Vector3.Lerp(vel, target, 1 - MathF.Exp(-smoothing * dt));
         pos += vel * dt;
-        pos.y = LR2Stairs.Line(pos.z);
+        pos.y = LR2Stairs.Ride(pos.z);
         mv.Velocity = vel; mv.IsMoving = moving; mv.IsAimingSlowdown = c.ads;
         mv.Stance = c.crouch ? SoldierStance.Crouching : SoldierStance.Standing; sc.IsCrouching = c.crouch;
         mv.State = sprint ? SoldierMoveState.Sprinting : moving ? SoldierMoveState.Walking : SoldierMoveState.Idle;
@@ -147,6 +147,7 @@ Result Run(string name, Func<float, Cmd> script, float dur, float from, bool pri
             if (havePrev) r.hipStep = MathF.Max(r.hipStep, Vector3.Distance(hips.position - pos, prevHips - prevPos));
             r.shift = MathF.Max(r.shift, Vector3.Distance(hips.position, clipHips));
             if (!nl && !nr) both++;
+            r.low = MathF.Max(r.low, clipHips.y - hips.position.y);
             for (int s = 0; s < 2; s++)
             {
                 var ball = (Vector3)FF(s, "ball");
@@ -157,8 +158,15 @@ Result Run(string name, Func<float, Cmd> script, float dur, float from, bool pri
                 bool low = h < 0.026f + 0.015f;
                 if (low && prevLow[s]) { downWay += new Vector2(toes[s].x - prevToe[s].x, toes[s].z - prevToe[s].z).magnitude; downN++; }
                 prevLow[s] = low; prevToe[s] = toes[s];
-                if ((bool)FF(s, "nailed")) { contactN++; if (MathF.Abs(h - 0.026f) < 0.03f) onTread++; }
-                if (h - 0.026f < -0.04f) inTread++;
+                bool onFlight = !LR2Stairs.Present || toes[s].z > LR2Stairs.Z0 && toes[s].z < LR2Stairs.Z0 + LR2Stairs.Run;
+                if (onFlight && (bool)FF(s, "nailed")) { contactN++; if (MathF.Abs(h - 0.026f) < 0.03f) onTread++; }
+                if (onFlight && h - 0.026f < -0.04f) inTread++;
+                if (onFlight) r.deep = MathF.Max(r.deep, 0.026f - h);
+                // the heel of a foot that stands: under the ankle, 10 cm below it
+                var ankle = b[s == 0 ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot].position;
+                if (LR2Stairs.Present && (bool)FF(s, "nailed") && ankle.z > LR2Stairs.Z0 && ankle.z < LR2Stairs.Z0 + LR2Stairs.Run &&
+                    LR2Stairs.TryTread(new Vector3(ankle.x, pos.y, ankle.z), out float under, out _, out _, out _, out _))
+                    r.heel = MathF.Max(r.heel, under - (ankle.y - 0.106f));
             }
             float frame = legs.PlayingFrame;
             if (!legs.Standing && frame >= 0 && prevFrame >= 0 && frame > prevFrame && frame - prevFrame < 1.4f && vel.magnitude > 1f)
@@ -261,27 +269,46 @@ Do("circle strafe", t => new Cmd(Dir(90), -t * 70), 6f, 1.5f);
 Do("run + look sweep", t => new Cmd(Dir(0), 45 * MathF.Sin(t * 4)), 6f, 1.5f);
 Do("turn on spot 90/s", t => new Cmd(Z, t * 90), 6f, 1f);
 
-Console.WriteLine("-- stairs (flight of 16 steps up +z from z = 0; onTread = nailed frames with the ball within 3 cm of the tread, inTread = frames more than 4 cm inside)");
-foreach (var (label, deg) in new[] { ("27", 27f), ("37", 37f), ("40", 40f) })
+Console.WriteLine("-- stairs (the maps' flights, capsule as high as in the game; planted = nailed frames on the flight with the ball within 3 cm of the tread, deepest = furthest a ball is inside a tread)");
+var flights = new (string name, float rise, float run)[] { ("cat", 3.02f, 4.5f), ("trenchE", 1.5f, 3.0f), ("trenchN", 1.5f, 4.5f), ("stairsA", 5.18f, 7.0f), ("house", 3.6f, 7.3f) };
+void Flight(string name, float rise, float run) { LR2Stairs.Present = true; LR2Stairs.Z0 = 0f; LR2Stairs.Rise = rise; LR2Stairs.Run = run; LR2Stairs.Steps = Math.Max(2, (int)MathF.Round(rise / 0.18f)); }
+foreach (var (label, rise, run) in flights)
     foreach (var (way, sprint) in new[] { ("up walk", false), ("down walk", false), ("up sprint", true), ("down sprint", true) })
     {
-        LR2Stairs.Present = true; LR2Stairs.Z0 = 0f; LR2Stairs.Rise = 2.88f; LR2Stairs.Steps = 16; LR2Stairs.Run = 2.88f / MathF.Tan(deg * MathF.PI / 180f);
+        Flight(label, rise, run);
         bool down = way.StartsWith("down");
-        float length = LR2Stairs.Run, pace = sprint ? 6.1f : 3.5f;
-        float lead = 1.6f;
-        float from = lead / pace + 0.15f, dur = (lead + length) / pace + 0.05f;
-        var r = Run($"stairs {label} {way}", t => new Cmd(Dir(0), down ? 180 : 0, sprint) { startZ = down ? length + lead : -lead }, dur, from);
+        float pace = sprint ? 6.1f : 3.5f, lead = 1.2f;
+        float from = lead / pace, dur = (lead + run) / pace + 0.05f;
+        var r = Run($"stairs {label} {way}", t => new Cmd(Dir(0), down ? 180 : 0, sprint) { startZ = down ? run + lead : -lead }, dur, from);
         all[r.name] = r;
-        Console.WriteLine($"{r.name,-22} plants/s {r.plants:0.00} onTread {(r.onTread < 0 ? "-" : (r.onTread * 100).ToString("0"))}% inTread {r.inTread} reach>5cm {r.reach * 100:0}% noNail {r.none * 100:0}% pelvis/fr {r.hipStep * 100:0.0}cm shift {r.shift * 100:0.0}cm joint/fr {r.joint:0.0}");
+        Console.WriteLine($"{r.name,-28} plants/s {r.plants:0.0} planted {(r.onTread < 0 ? "-" : (r.onTread * 100).ToString("0"))}% deepest {r.deep * 100:0.0}cm inTread {r.inTread} reach>5cm {r.reach * 100:0}% heel {r.heel * 100:0.0}cm noNail {r.none * 100:0}% pelvis/fr {r.hipStep * 100:0.0}cm down {r.low * 100:0.0}cm joint/fr {r.joint:0.0}");
         LR2Stairs.Present = false;
     }
+
+Console.WriteLine("-- on the flight: stopping half way, turning back, on a slant, across");
+foreach (var (title, script, dur, from) in new (string, Func<float, Cmd>, float, float)[]
+{
+    ("stop going up", t => new Cmd(t < 0.9f ? Dir(0) : Z, 0) { startZ = 0f }, 2.6f, 0.3f),
+    ("stop going down", t => new Cmd(t < 0.9f ? Dir(0) : Z, 180) { startZ = 4.5f }, 2.6f, 0.3f),
+    ("up then back", t => new Cmd(Dir(t < 0.8f ? 0 : 180), 0) { startZ = 0f }, 1.7f, 0.3f),
+    ("slant 30 up", t => new Cmd(Dir(30), -15) { startZ = 0f }, 1.3f, 0.2f),
+    ("backwards up", t => new Cmd(Dir(180), 180) { startZ = -0.6f }, 2.0f, 0.3f),
+    ("aim up", t => new Cmd(Dir(0), 0, false, false, true) { startZ = -0.6f }, 2.8f, 0.3f),
+    ("crouch down", t => new Cmd(Dir(0), 180, false, true) { startZ = 5.1f }, 2.8f, 0.3f),
+})
+{
+    Flight("cat", 3.02f, 4.5f);
+    var r = Run(title, script, dur, from);
+    Console.WriteLine($"{title,-18} planted {(r.onTread < 0 ? "-" : (r.onTread * 100).ToString("0"))}% deepest {r.deep * 100:0.0}cm heel {r.heel * 100:0.0}cm reach>5cm {r.reach * 100:0}% pelvis/fr {r.hipStep * 100:0.0}cm down {r.low * 100:0.0}cm joint/fr {r.joint:0.0}");
+    LR2Stairs.Present = false;
+}
 
 string stair = args.FirstOrDefault(a => a.StartsWith("stair="));
 if (stair != null)
 {
     var w = stair.Substring(6).Split(',');
-    float deg = float.Parse(w[0]); bool down = w[1] == "down", sprint = w[2] == "sprint";
-    LR2Stairs.Present = true; LR2Stairs.Z0 = 0f; LR2Stairs.Rise = 2.88f; LR2Stairs.Steps = 16; LR2Stairs.Run = 2.88f / MathF.Tan(deg * MathF.PI / 180f);
+    var fl = flights.First(x => x.name == w[0]); bool down = w[1] == "down", sprint = w[2] == "sprint";
+    Flight(fl.name, fl.rise, fl.run);
     float length = LR2Stairs.Run, lead = 1.6f, pace = sprint ? 6.1f : 3.5f;
     Run("stair", t => new Cmd(Dir(0), down ? 180 : 0, sprint) { startZ = down ? length + lead : -lead }, (lead + 1.8f) / pace, lead / pace, true);
     LR2Stairs.Present = false;
@@ -333,6 +360,6 @@ struct Cmd
 sealed class Result
 {
     public string name;
-    public float speed, match, plants, none, slide, reach, meanYaw, pelvis, yawStep, joint, hipStep, shift, share, upper, onTread, firstNail = -1f;
+    public float speed, match, plants, none, slide, reach, meanYaw, pelvis, yawStep, joint, hipStep, shift, share, upper, onTread, deep, low, heel, firstNail = -1f;
     public int inTread;
 }
