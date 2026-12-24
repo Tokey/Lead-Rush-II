@@ -90,7 +90,7 @@ namespace LR2.Weapons
 
     /// <summary>
     /// B354 follow-on (<c>-lr2NoReadyPose</c> for the small tuck above): the gun pulled in at a wall, as in Battlefield 6. It follows the
-    /// distance, and the muzzle stays out of the wall: down and to the left (low ready), up when he looks up or only something low is
+    /// distance, and the muzzle stays out of the wall: across the chest, up and to the left (the usual one), up when he looks up or only something low is
     /// ahead (high ready), turned away from a wall at the side, or a small dip before a soldier. Poses turn about the wrist on the
     /// grip, so the right hand stays where it is. The numbers were checked against recorded hip poses: hands within reach of the arms,
     /// the gun clear of the eye.
@@ -106,14 +106,15 @@ namespace LR2.Weapons
 
         // degrees: pitch (up is positive), yaw (to the right), cant (the top to the left). Metres: right, up, back.
         // Long guns take more pitch than these, up to the limits.
-        // 12-24, first film: 60 degrees down and 45 to the left took the gun out of the picture, he seemed to hold nothing. Now it lies
-        // across the chest, as in a sprint: the sight and both hands stay in view.
-        private const float LowPitchMost = 80f;
-        private static float LowPitch => Low(0, 26f);
-        private static float LowYaw => Low(1, 66f);
-        private static float LowCant => Low(2, 22f);
+        // 12-24, films: muzzle down (60 and 45 degrees to the left, then 26 and 66) took the gun out of the picture, he seemed to hold
+        // nothing. Now he carries it across the chest, muzzle up and to the left: sight, handguard and the left hand stay in view. The
+        // nearer the wall the further it turns across.
+        private const float LowYawMost = 86f;
+        private static float LowPitch => Low(0, 24f);
+        private static float LowYaw => Low(1, 70f);
+        private static float LowCant => Low(2, 0f);
         private const float HighPitch = 55f, HighPitchMost = 75f, HighYaw = 30f;
-        private static Vector3 LowShift => new Vector3(Low(3, -0.02f), Low(4, 0.01f), Low(5, -0.09f));
+        private static Vector3 LowShift => new Vector3(Low(3, 0.06f), Low(4, -0.04f), Low(5, 0.07f));
         private static readonly Vector3 HighShift = new Vector3(0.04f, 0.02f, -0.08f);
         private static readonly Vector3 SideShift = new Vector3(-0.04f, -0.05f, -0.05f), PersonShift = new Vector3(-0.03f, -0.02f, -0.10f);
         private static readonly Vector3 SideTurn = new Vector3(10f, 40f, 15f), PersonTurn = new Vector3(-15f, 10f, 8f);
@@ -123,7 +124,7 @@ namespace LR2.Weapons
         private const float SideOn = 0.75f, SideOff = 0.6f;                             // how much of the wall's normal points sideways
         private const float LeftOn = 0.40f, LeftOff = 0.28f;                            // a wall on the left: the low ready would swing the muzzle into it
 
-        // other numbers without a build: -lr2ReadyPose pitch,yaw,cant,right,up,ahead,1
+        // other numbers without a build: -lr2ReadyPose pitch,yaw,cant,right,up,ahead (up, left, top to the left)
         private static float[] s_low;
         private static float Low(int i, float built)
         {
@@ -182,12 +183,12 @@ namespace LR2.Weapons
                 if (pose == Pose.Low)
                 {
                     // crouched with a long gun the muzzle would go into the floor: up instead
-                    PoseOf(Pose.Low, normal, tip, wrist, out Vector3 t, out Vector3 s);
+                    PoseOf(Pose.Low, normal, tip, wrist, free, out Vector3 t, out Vector3 s);
                     Vector3 low = wrist + Quaternion.Euler(-t.x, t.y, 0f) * Quaternion.AngleAxis(t.z, Vector3.forward) * (tip - wrist) + s;
                     if (height + low.y < 0.03f) pose = Pose.High;
                 }
                 _pose = pose;
-                PoseOf(pose, normal, tip, wrist, out Vector3 turn, out Vector3 shift);
+                PoseOf(pose, normal, tip, wrist, free, out Vector3 turn, out Vector3 shift);
 
                 // a gun that has not begun to move takes the pose at once
                 if (_weight.x < 0.01f)
@@ -207,12 +208,12 @@ namespace LR2.Weapons
         }
 
         /// <summary>Degrees (pitch, yaw, cant) and metres (right, up, ahead) of a pose at its full.</summary>
-        private static void PoseOf(Pose pose, Vector3 normal, Vector3 tip, Vector3 wrist, out Vector3 turn, out Vector3 shift)
+        private static void PoseOf(Pose pose, Vector3 normal, Vector3 tip, Vector3 wrist, float free, out Vector3 turn, out Vector3 shift)
         {
             switch (pose)
             {
                 case Pose.High:
-                    turn = new Vector3(Pitch(tip, wrist, 0f, -HighYaw, HighShift.z, false), -HighYaw, 0f);
+                    turn = new Vector3(Pitch(tip, wrist, -HighYaw, HighShift.z), -HighYaw, 0f);
                     shift = HighShift;
                     break;
                 case Pose.Side:
@@ -224,23 +225,31 @@ namespace LR2.Weapons
                     shift = PersonShift;
                     break;
                 default:
-                    // (a seventh number: the pitch as it is given, up is positive)
-                    turn = new Vector3(Low(6, 0f) > 0f ? LowPitch : -Pitch(tip, wrist, LowCant, -LowYaw, LowShift.z, true), -LowYaw, LowCant);
+                    turn = new Vector3(LowPitch, -Across(tip, wrist, free), LowCant);
                     shift = LowShift;
                     break;
             }
         }
 
-        /// <summary>Degrees of pitch (without sign) that keep the muzzle behind the nearest wall, never less than the pose's own.</summary>
-        private static float Pitch(Vector3 tip, Vector3 wrist, float cant, float yaw, float back, bool down)
+        /// <summary>Degrees to the left that keep the muzzle of the low pose behind the wall, never less than the pose's own.</summary>
+        private static float Across(Vector3 tip, Vector3 wrist, float free)
         {
-            Vector3 p = Quaternion.AngleAxis(cant, Vector3.forward) * (tip - wrist);
+            Vector3 p = Quaternion.Euler(-LowPitch, 0f, 0f) * Quaternion.AngleAxis(LowCant, Vector3.forward) * (tip - wrist);
+            float room = Mathf.Max(Nearest, free - 0.05f) - wrist.z - LowShift.z;       // ahead of the wrist
+            float length = Mathf.Max(0.01f, Mathf.Sqrt(p.x * p.x + p.z * p.z));
+            float need = (Mathf.Acos(Mathf.Clamp(room / length, -1f, 1f)) + Mathf.Atan2(p.x, p.z)) * Mathf.Rad2Deg;
+            return Mathf.Clamp(need, LowYaw, LowYawMost);
+        }
+
+        /// <summary>Degrees of pitch up that keep the muzzle of the high pose behind the nearest wall, never less than the pose's own.</summary>
+        private static float Pitch(Vector3 tip, Vector3 wrist, float yaw, float back)
+        {
+            Vector3 p = tip - wrist;
             float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);
             float room = (Nearest - wrist.z - back + p.x * sin) / cos;          // what is left for the barrel after the yaw
             float length = Mathf.Max(0.01f, Mathf.Sqrt(p.y * p.y + p.z * p.z));
             float bore = Mathf.Atan2(p.y, p.z), bent = Mathf.Acos(Mathf.Clamp(room / length, -1f, 1f));
-            float need = (down ? bent + bore : bent - bore) * Mathf.Rad2Deg;
-            return down ? Mathf.Clamp(need, LowPitch, LowPitchMost) : Mathf.Clamp(need, HighPitch, HighPitchMost);
+            return Mathf.Clamp((bent - bore) * Mathf.Rad2Deg, HighPitch, HighPitchMost);
         }
 
         public void Clear() => this = default;
