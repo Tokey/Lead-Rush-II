@@ -15,7 +15,7 @@ Never shipped: logs, the build backup folders, launcher state, and the DLSS 5 mo
 NVIDIA's nvngx_dlssnr.dll): their licences do not allow handing them out, players add them themselves. Files named like an API key
 are left out wherever they lie.
 """
-import argparse, fnmatch, hashlib, json, os, re, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
+import argparse, fnmatch, hashlib, json, os, pathlib, re, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 
 REPO = "Tokey/Lead-Rush-II"
 TAG_PREFIX = "public-v"
@@ -147,7 +147,7 @@ def previous_manifest(local_dir=None, token=None):
         a = next((a for a in r["assets"] if a["name"] == "lr2-manifest.json"), None)
         if not a:
             continue
-        m = json.loads(urllib.request.urlopen(urllib.request.Request(a["browser_download_url"], headers=UA), timeout=120).read())
+        m = api("GET", a["browser_download_url"], None)   # no token; retried like every other call
         for f in m["files"]:
             for pc in f["pieces"]:
                 if pc["url"] in live:
@@ -206,7 +206,7 @@ def main():
             url = known.get(sha)
             if url is None:
                 if a.local:
-                    url = "file:///" + os.path.abspath(os.path.join(a.local, "pieces", sha + ".piece")).replace("\\", "/")
+                    url = pathlib.Path(os.path.abspath(os.path.join(a.local, "pieces", sha + ".piece"))).as_uri()   # escapes # and %
                 else:
                     url = f"https://github.com/{REPO}/releases/download/{tag}/{sha}.piece"
                 if not any(n[0] == sha for n in new_pieces):
@@ -270,7 +270,7 @@ def main():
                     time.sleep(1.0)   # stay well under GitHub's content-creation rate limit
                 return
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-                if attempt == 5:
+                if attempt == 5 or getattr(e, "code", 0) in (400, 401, 404):   # asking again does not change these
                     raise
                 print(f"  upload {name} failed ({e}), retry {attempt}")
                 time.sleep(min(10 * 2 ** attempt, 300))
