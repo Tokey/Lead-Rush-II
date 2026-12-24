@@ -206,6 +206,7 @@ Tools/NativePresent/out/
 !/Tools/nettest/nettest.csproj
 !/Tools/nettest_shots/nettest_shots.csproj
 !/Tools/nettest_session/nettest_session.csproj
+!/Tools/anim/legsim/legsim.csproj
 !/Tools/llmtest/llmtest.csproj
 
 # B323: the 8k sky photos with land (about 100 MB each, Poly Haven CC0); Tools/hdri/fetch_land.py downloads them

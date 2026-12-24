@@ -1,4 +1,5 @@
 using LR2.Core;
+using LR2.World;
 using UnityEngine;
 using D = LR2.Characters.LR2LegData;
 
@@ -14,9 +15,15 @@ namespace LR2.Characters
     /// way he runs while the chest stays on the target, and a soldier who stops or turns on the spot takes real steps to get his
     /// feet under him again.
     ///
-    /// The gun does not notice any of it. The base of the spine is put back exactly where Kinemation left it, so chest, head, eye,
-    /// arms, gun and the line of the shot are the same as without this. Only pelvis and legs move. Like the body springs it takes
-    /// its pose out of the skeleton again before Kinemation reads it (<see cref="PutBack"/>).
+    /// The gun does not notice any of it. The upper chest is put back exactly where Kinemation left it, so head, eye, arms, gun and
+    /// the line of the shot are the same as without this. Pelvis and legs move, and the two spine joints below the upper chest take
+    /// the twist between them. Like the body springs it takes its pose out of the skeleton again before Kinemation reads it
+    /// (<see cref="PutBack"/>).
+    ///
+    /// B354 follow-on (12-24, "people don't move like that"; <c>-lr2NoMoveFlow</c> is the way of before): the hips follow the way of
+    /// travel without modes, the beat of the steps fits the speed, the feet lag behind a push (lean), a cut or a reversal is taken
+    /// on a planted foot, a stop ends in a step to where the body comes to rest. On stairs (<c>-lr2NoStairs</c>) the feet go to the
+    /// treads.
     /// </summary>
     [DefaultExecutionOrder(125)]    // LateUpdate: after Kinemation and the camera rigs, before the body springs (130) and the visible mesh (550)
     [DisallowMultipleComponent]
@@ -30,6 +37,20 @@ namespace LR2.Characters
         private const float StepSeconds = 0.27f;
         private const float LiftHalf = 0.03f;               // seconds: how softly a foot pulled off its place comes up
         private const float Clearance = 0.028f;             // metres a foot that swings past keeps from the ground
+
+        // B354 follow-on: the hips (degrees; seconds to half)
+        private const float HipLead = 35f, HipLeadAimed = 20f, HipLeadRun = 45f, HipLeadHalf = 0.14f, HipLeadRate = 240f, MovingHipTurn = 50f;
+        // lean: metres the feet are set back for every m/s2 (0.9 m of body height over 17 m/s2 of gravity and grip, a share of 0.4)
+        private const float LeanPerAccel = 0.9f / 17f * 0.4f, LeanCap = 0.18f, LeanAccelCap = 20f, LeanSmooth = 0.08f, LeanReach = 0.10f;
+        private const float PelvisCap = 0.12f;              // the whole way of the pelvis from where the clip has it
+        // the planted foot of a cut or a reversal
+        private const float CutChange = 2.0f, CutSpeed = 1.5f, CutAngle = 100f, CutGap = 0.2f, CutStep = 0.065f, CutHold = 0.16f, CutAhead = 0.25f, CutReach = 0.48f;
+        private const float StopGap = 0.10f, StopSpeed = 1.5f, StopAhead = 0.12f, StopStep = 0.20f, StopReach = 0.6f;
+        private const float LongestStride = 1.3f, LongestSlowStride = 1.18f;
+        private const float RunDrop = 0.095f;                // over 4.5 m/s the pelvis may come down a little further
+        private const float StairSoft = 0.015f;              // seconds to half: a foot goes from tread to tread
+        private const float StairHighUp = 0.45f, StairHighDown = 0.28f;     // metres above the capsule a swinging foot may be
+        private const float DeepDrop = 0.14f;               // how far the pelvis may come down on a plant or a stair
 
         private sealed class Foot
         {
@@ -56,6 +77,10 @@ namespace LR2.Characters
             public float step = -1f, stepLift;
             public Vector3 stepFrom;
             public float stepYaw, stepPitch, stepKnee;
+            // toward the middle of the tread on a stair
+            public Vector3 tread, treadSpeed;
+            public bool settled;                            // the step of a stop: stays where it is unless it is far off
+            public bool leave;                              // no longer planted: what is left of the difference fades from where it is
         }
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
@@ -89,8 +114,27 @@ namespace LR2.Characters
         private readonly float[] _wanted = new float[D.Size], _scratch = new float[D.Size];
         private readonly float[] _row = new float[D.Columns];
 
-        private readonly Joint[] _held = new Joint[10];
+        private readonly Joint[] _held = new Joint[12];
         private int _heldCount;
+
+        // B354 follow-on
+        private readonly Transform[] _chain = new Transform[3];     // spine, chest, upper chest: as many as the rig has
+        private readonly Vector3[] _chainAt = new Vector3[3];
+        private readonly Quaternion[] _chainTurn = new Quaternion[3];
+        private int _chainCount;
+        private bool _flow, _stairs;
+        private float _hipLead, _hipLeadSpeed, _turnLimit;
+        private float _beat = 1f, _beatSpeed;
+        private Vector3 _speedBefore, _accel, _lean, _slow;
+        private Foot _planted;                                  // the foot of a cut, a reversal or a stop
+        private Vector3 _plantFrom, _plantTo;
+        private float _plantFromYaw, _plantYaw, _plantT, _plantSeconds, _plantHeld, _sinceCut;
+        private bool _stopping;                                 // the planted foot belongs to a stop
+        private float _keysUp;                                  // seconds without a move key, -1 when the stop has been taken care of
+        private Vector3 _leftSpeed, _leftAt;                    // speed and place when the keys were let go
+        private bool _onStair;
+        private Vector3 _stairLean, _stairLeanSpeed;
+        private float _riser;
 
         /// <summary>0 = the legs of the clip, 1 = these legs.</summary>
         public float Weight => _weight;
@@ -106,6 +150,15 @@ namespace LR2.Characters
         public float PlayingFrame => _frame;
         public int Jumps { get; private set; }
         public bool Standing => !_moving;
+        /// <summary>The spine joints below the upper chest share the twist of this frame; the visible mesh places them alike
+        /// (<see cref="GenericBoneMirror"/>): how far joint 0 (spine) and 1 (chest) moved and turned from where the clip had them.</summary>
+        public bool SpineShared { get; private set; }
+        public Vector3 SpineShift0 { get; private set; }
+        public Vector3 SpineShift1 { get; private set; }
+        public Quaternion SpineDelta0 { get; private set; } = Quaternion.identity;
+        public Quaternion SpineDelta1 { get; private set; } = Quaternion.identity;
+        /// <summary>Feet planted to cut, turn round or stop, since the start.</summary>
+        public int PlantSteps { get; private set; }
         public Vector3 Ball(int side) => _feet[side].ball;
         public bool Nailed(int side) => _feet[side].nailed;
         private static long s_ticks, s_frames;
@@ -139,6 +192,13 @@ namespace LR2.Characters
             l.foot = LR2Bones.Get(a, HumanBodyBones.LeftFoot); r.foot = LR2Bones.Get(a, HumanBodyBones.RightFoot);
             l.toes = LR2Bones.Get(a, HumanBodyBones.LeftToes); r.toes = LR2Bones.Get(a, HumanBodyBones.RightToes);
             if (_hips == null || _spine == null || _spine.parent != _hips) return false;
+            _chainCount = 1;
+            _chain[0] = _spine;
+            foreach (var bone in new[] { HumanBodyBones.Chest, HumanBodyBones.UpperChest })
+            {
+                var t = LR2Bones.Get(a, bone);
+                if (t != null && t != _chain[_chainCount - 1] && t.IsChildOf(_chain[_chainCount - 1])) _chain[_chainCount++] = t;
+            }
             foreach (var f in _feet)
             {
                 if (f.thigh == null || f.shin == null || f.foot == null || f.toes == null) return false;
@@ -229,11 +289,12 @@ namespace LR2.Characters
 
         private bool Wants =>
             _movement.Stance != SoldierStance.Prone && !_soldier.IsProning &&
-            (_movement.State != SoldierMoveState.InAir || _movement.StepsDown) && _movement.State != SoldierMoveState.Sliding && _movement.State != SoldierMoveState.Mantling;
+            (_movement.State != SoldierMoveState.InAir || _movement.StepsDown) && (_movement.State != SoldierMoveState.Sliding || _movement.SlideRising) && _movement.State != SoldierMoveState.Mantling;
 
         private void LateUpdate()
         {
             PelvisMoved = false;
+            SpineShared = false;
             if (!_ready) return;
             if (_soldier.IsDead) { _heldCount = 0; _weight = 0f; _fresh = true; return; }
             var data = LR2LegData.Get();
@@ -263,6 +324,12 @@ namespace LR2.Characters
             _run += (new Vector2(gone.x, gone.z).magnitude - _run) * soon;
 
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
+            _onStair = false;
+            if (_stairs && LR2Stairs.TryTread(at, out float under, out _, out _, out float riser, out _) && Mathf.Abs(under - at.y) < 0.5f)
+            {
+                _onStair = true;
+                _riser = riser;
+            }
             Steer(data, dt);
             if (_moving) Walk(data, at, dt);
             else StandStill(data, at, dt);
@@ -274,9 +341,22 @@ namespace LR2.Characters
         private void Begin(Vector3 at)
         {
             _fresh = false;
+            _flow = LR2Anim.MoveFlow;
+            _stairs = LR2Anim.Stairs;
+            _hipLead = _hipLeadSpeed = 0f;
+            _turnLimit = MaxHipTurn;
+            _beat = 1f; _beatSpeed = 0f;
+            _accel = _lean = Vector3.zero;
+            _planted = null;
+            _stopping = false;
+            _sinceCut = 10f;
+            _keysUp = -1f;
+            _onStair = false;
+            _stairLean = _stairLeanSpeed = Vector3.zero;
             _legYaw = _soldier.Yaw;
             _legYawSpeed = 0f;
             _speed = Vector3.ProjectOnPlane(_movement.Velocity, Vector3.up);
+            _speedBefore = _slow = _speed;
             _moving = _speed.magnitude > 0.45f;
             _stillFor = 0f;
             _rise = _run = 0f;
@@ -298,6 +378,9 @@ namespace LR2.Characters
                 f.haveGround = false;
                 f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
                 f.step = -1f;
+                f.tread = f.treadSpeed = Vector3.zero;
+                f.settled = false;
+                f.leave = false;
             }
         }
 
@@ -307,12 +390,22 @@ namespace LR2.Characters
         {
             Vector3 v = Vector3.ProjectOnPlane(_movement.Velocity, Vector3.up);
             _speed += (v - _speed) * (1f - Mathf.Exp(-dt / 0.035f));
+            if (_flow)
+            {
+                Push(dt);
+                Cuts(v, dt);
+                Stops(v, dt);
+            }
             float pace = _speed.magnitude, look = _soldier.Yaw;
-            int group = _movement.Stance == SoldierStance.Crouching || _soldier.IsCrouching ? 1 : 0;
+            // the end of a slide: still crouched for the capsule, but the body is already on its way up
+            bool comesUp = _movement.SlideRising && _movement.SlideStandsUp;
+            int group = !comesUp && (_movement.Stance == SoldierStance.Crouching || _soldier.IsCrouching) ? 1 : 0;
             if (group != _group) { _group = group; _sinceSearch = 1f; }
 
             bool was = _moving;
             _moving = pace > (_moving ? 0.28f : 0.45f);
+            // a reversal goes through a standstill that is none
+            if (_planted != null && !_stopping) _moving = true;
             _stillFor = _moving ? 0f : _stillFor + dt;
             if (_moving != was)
             {
@@ -326,11 +419,28 @@ namespace LR2.Characters
                 // Seen from the chest: ahead, aside or back. The hips turn toward the way as far as a waist allows and the legs do
                 // what is left. The borders are wide apart in both directions, so a direction between two of them does not flicker.
                 float way = Mathf.DeltaAngle(look, Mathf.Atan2(_speed.x, _speed.z) * Mathf.Rad2Deg), size = Mathf.Abs(way);
+                if (_flow)
+                {
+                    // no modes: the hips lead a little on a slant, not at all aside or straight back; running ahead they go where he runs
+                    float lead = (_movement.IsAimingSlowdown ? HipLeadAimed : HipLead) * Mathf.Sin(2f * way * Mathf.Deg2Rad);
+                    float run = Smooth01((pace - 4f) / 1.5f) * Smooth01((70f - size) / 20f);
+                    lead = Mathf.Lerp(lead, Mathf.Clamp(way * 0.9f, -HipLeadRun, HipLeadRun), run);
+                    // only the lead is slow: the legs follow a turn of the mouse as fast as before
+                    if (!was) { _hipLead = Mathf.Clamp(Mathf.DeltaAngle(look, _legYaw), -MaxHipTurn, MaxHipTurn); _hipLeadSpeed = 0f; }
+                    float before = _hipLead;
+                    Spring(ref _hipLead, ref _hipLeadSpeed, lead, HipLeadHalf, dt);
+                    _hipLead = before + Mathf.Clamp(_hipLead - before, -HipLeadRate * dt, HipLeadRate * dt);
+                    _hipLeadSpeed = Mathf.Clamp(_hipLeadSpeed, -HipLeadRate, HipLeadRate);
+                    target = look + _hipLead;
+                }
+                else
+                {
                 if (_mode == 0 && size > 74f || _mode == 2 && size < 106f || (_mode == 1 || _mode == -1) && (size < 62f || size > 118f) || !was)
                     _mode = size < 68f ? 0 : size > 112f ? 2 : way > 0f ? 1 : -1;
                 if (_mode == 1 && way < 0f || _mode == -1 && way > 0f) _mode = -_mode;
                 float turn = _mode == 0 ? way : _mode == 2 ? Mathf.DeltaAngle(180f, way) : way - 90f * _mode;
                 target = look + Mathf.Clamp(turn, -48f, 48f);
+                }
             }
             else
             {
@@ -349,7 +459,141 @@ namespace LR2.Characters
         private void Halt()
         {
             foreach (var f in _feet)
-                if (!f.nailed) BeginStep(f);
+                if (!f.nailed && f != _planted) BeginStep(f);
+        }
+
+        private static float Smooth01(float x)
+        {
+            x = Mathf.Clamp01(x);
+            return x * x * (3f - 2f * x);
+        }
+
+        // ------------------------------------------------------------------ pushing off, cutting, stopping (B354 follow-on)
+
+        /// <summary>The chest cannot lean (the gun is on it), so what is under it gives way: feet behind a push, pelvis half as far.</summary>
+        private void Push(float dt)
+        {
+            if (dt < 1e-4f) return;
+            Vector3 a = (_speed - _speedBefore) / dt;
+            _speedBefore = _speed;
+            _accel += (Vector3.ClampMagnitude(a, LeanAccelCap) - _accel) * (1f - Mathf.Exp(-dt / LeanSmooth));
+            _lean = Vector3.ClampMagnitude(_accel * -LeanPerAccel, LeanCap);
+        }
+
+        /// <summary>
+        /// A cut or a turn round: the speed changes against the way he was going. The outer foot, the one that is further toward the
+        /// old way, is set down and pushes.
+        /// </summary>
+        private void Cuts(Vector3 v, float dt)
+        {
+            _sinceCut += dt;
+            Vector3 change = v - _slow;
+            bool cut = _sinceCut >= CutGap && _weight > 0.5f && change.sqrMagnitude > CutChange * CutChange &&
+                       _slow.sqrMagnitude > CutSpeed * CutSpeed && Vector3.Dot(change, _slow) < Mathf.Cos(CutAngle * Mathf.Deg2Rad) * change.magnitude * _slow.magnitude;
+            _slow += (v - _slow) * (1f - Mathf.Exp(-dt / 0.10f));
+            if (!cut) return;
+            _sinceCut = 0f;
+            Vector3 old = -change.normalized;
+            Vector3 at = transform.position;
+            Foot foot = Vector3.Dot(_feet[0].ball - at, old) > Vector3.Dot(_feet[1].ball - at, old) ? _feet[0] : _feet[1];
+            Plant(foot, at + old * CutAhead + Beside(foot, old), CutStep);
+            _stopping = false;
+        }
+
+        /// <summary>The move keys are let go at speed: the leading foot goes to where the body will come to rest.</summary>
+        private void Stops(Vector3 v, float dt)
+        {
+            if (_movement.IsMoving)
+            {
+                _keysUp = 0f;
+                if (_stopping) Release(true);
+                return;
+            }
+            if (_keysUp < 0f) return;
+            // the short gap between two keys is no stop (SoldierMovement.MovesOn)
+            if (_keysUp <= 0f) { _leftSpeed = _speed; _leftAt = transform.position; }
+            _keysUp += dt;
+            if (_keysUp < StopGap) return;
+            _keysUp = -1f;
+            if (_leftSpeed.sqrMagnitude < StopSpeed * StopSpeed || _weight < 0.5f) return;
+            // standing still he slows down at 6.5 a second (SoldierMovement)
+            Vector3 dir = _leftSpeed.normalized, at = transform.position;
+            Vector3 rest = _leftAt + _leftSpeed / 6.5f;
+            rest.y = at.y;
+            Foot foot = Vector3.Dot(_feet[0].ball - at, dir) > Vector3.Dot(_feet[1].ball - at, dir) ? _feet[0] : _feet[1];
+            Vector3 spot = rest + dir * StopAhead + Beside(foot, dir);
+            spot = at + Vector3.ClampMagnitude(spot - at, StopReach);
+            Plant(foot, spot, StopStep);
+            _stopping = true;
+        }
+
+        /// <summary>The place of a foot beside the middle, across the way <paramref name="along"/>.</summary>
+        private Vector3 Beside(Foot f, Vector3 along)
+        {
+            Vector3 side = Quaternion.Euler(0f, _legYaw, 0f) * new Vector3(f == _feet[0] ? -0.115f : 0.135f, 0f, 0f);
+            return side - along * Vector3.Dot(side, along);
+        }
+
+        private void Plant(Foot f, Vector3 spot, float seconds)
+        {
+            if (_planted != null && _planted != f) Release(true);
+            foreach (var each in _feet) each.settled = false;
+            _planted = f;
+            _plantFrom = f.ball;
+            _plantTo = spot;
+            _plantFromYaw = f.yaw;
+            _plantYaw = _legYaw + Mathf.Clamp(Mathf.DeltaAngle(_legYaw, f.yaw), -30f, 40f);
+            _plantT = 0f;
+            _plantSeconds = seconds;
+            _plantHeld = 0f;
+            f.nailed = false;
+            f.catching = false;
+            f.step = -1f;
+        }
+
+        /// <summary>The planted foot goes back to the motion, from where it is.</summary>
+        private void Release(bool catching)
+        {
+            var f = _planted;
+            _planted = null;
+            _stopping = false;
+            if (f == null) return;
+            f.nailed = false;
+            f.catching = catching;
+            f.leave = true;
+        }
+
+        /// <summary>One frame of the planted foot: the quick step to its spot, then it stands there.</summary>
+        private void Planted(float ground, float dt)
+        {
+            var f = _planted;
+            if (_plantT < 1f)
+            {
+                _plantT = Mathf.Min(1f, _plantT + dt / _plantSeconds);
+                float e = _plantT * _plantT * (3f - 2f * _plantT);
+                f.ball = Vector3.Lerp(_plantFrom, _plantTo, e);
+                f.ball.y = Mathf.Lerp(_plantFrom.y, ground + f.ballHeight, e) + Mathf.Sin(Mathf.PI * _plantT) * (_stopping ? 0.05f : 0.045f);
+                f.yaw = _plantFromYaw + Mathf.DeltaAngle(_plantFromYaw, _plantYaw) * e;
+                if (_plantT < 1f) return;
+                Nail(f, new Vector3(f.ball.x, ground + f.ballHeight, f.ball.z), f.yaw);
+                f.ball = f.nail;
+                Plants++;
+                PlantSteps++;
+                return;
+            }
+            _plantHeld += dt;
+            f.ball = new Vector3(f.nail.x, Mathf.Lerp(f.ball.y, ground + f.ballHeight, 1f - Mathf.Exp(-dt / 0.03f)), f.nail.z);
+            f.yaw = f.nailYaw;
+        }
+
+        /// <summary>Is the planted foot done: held long enough, or left behind.</summary>
+        private bool LeftBehind(Vector3 at, float held, float reach)
+        {
+            var f = _planted;
+            if (_plantT < 1f) return false;
+            Vector3 gap = f.ball - at;
+            gap.y = 0f;
+            return _plantHeld >= held || gap.sqrMagnitude > reach * reach;
         }
 
         // ------------------------------------------------------------------ walking
@@ -372,7 +616,12 @@ namespace LR2.Characters
             int i = (int)_frame;
             Vector2 way = new Vector2(data.WayX[i], data.WayZ[i]);
             float own = Mathf.Max(0.35f, way.magnitude), ratio = pace / own;
-            float beat = Beat(ratio);
+            float beat = BeatOf(data, i, ratio, pace);
+            if (_flow)
+            {
+                Spring(ref _beat, ref _beatSpeed, beat, 0.05f, dt);
+                beat = _beat;
+            }
             Spring(ref _stride, ref _strideSpeed, Mathf.Clamp(ratio / beat, 0.55f, 1.6f), 0.07f, dt);
             float bend = way.magnitude > 0.3f ? Mathf.DeltaAngle(Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg, Mathf.Atan2(v.x, v.y) * Mathf.Rad2Deg) : 0f;
             Spring(ref _bend, ref _bendSpeed, Mathf.Clamp(bend, -40f, 40f), 0.07f, dt);
@@ -386,13 +635,36 @@ namespace LR2.Characters
             for (int s = 0; s < 2; s++)
             {
                 var f = _feet[s];
+                f.settled = false;                              // he goes: the foot of a stop is a foot like the other one again
                 Goal(s, ahead, turned, out Vector3 ball, out float yaw, out float pitch, out float knee, out bool stands);
                 Vector3 want = at + legs * ball;
-                float ground = Ground(f, want, at, dt);
+                float ground = Ground(f, OnStair(f, want, at, dt), at, dt);
                 want.y = ground + f.ballHeight + Mathf.Max(0f, ball.y);
+                Vector3 bare = want + f.tread;
+                want = bare + _lean;                                            // a foot that is free lags behind a push
                 float wantYaw = _legYaw + yaw;
 
                 Fade(f, dt);
+                if (f == _planted)
+                {
+                    Vector3 was = f.ball;
+                    Planted(ground, dt);
+                    f.pitch = Mathf.Lerp(f.pitch, 0f, 1f - Mathf.Exp(-dt / 0.04f));
+                    f.knee += Mathf.DeltaAngle(f.knee, knee) * (1f - Mathf.Exp(-dt / 0.06f));
+                    f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
+                    f.step = -1f;
+                    if (_plantT >= 1f) SlideMetres += new Vector2(f.ball.x - was.x, f.ball.z - was.z).magnitude;
+                    if (LeftBehind(at, _stopping ? float.MaxValue : CutHold, _stopping ? StopReach + 0.15f : CutReach))
+                    {
+                        Release(true);
+                    }
+                    continue;
+                }
+                if (f.leave)
+                {
+                    f.leave = false;
+                    Leave(f, want, wantYaw, pitch, knee);
+                }
                 if (f.step >= 0f)
                 {
                     // he starts in the middle of a step on the spot: the rest of it flows into the walk
@@ -401,7 +673,7 @@ namespace LR2.Characters
                 }
                 if (f.nailed)
                 {
-                    Vector3 gap = want - f.nail; gap.y = 0f;
+                    Vector3 gap = bare - f.nail; gap.y = 0f;
                     bool pulled = gap.sqrMagnitude > LetGo * LetGo || Mathf.Abs(Mathf.DeltaAngle(wantYaw, f.nailYaw)) > 40f;
                     if (!stands || pulled)
                     {
@@ -422,7 +694,7 @@ namespace LR2.Characters
                     // the captured people walked on a smooth floor in soft shoes and let a foot brush over it: in a crouch it went
                     // along the ground at 7 m/s. A foot that swings fast stays a little above it, one that comes down slowly does not.
                     float fast = dt > 0f ? new Vector2(f.ball.x - before.x, f.ball.z - before.z).magnitude / dt : 0f;
-                    Spring(ref f.clear, ref f.clearSpeed, stands ? 0f : Clearance * Mathf.Clamp01((fast - 0.6f) / 1.8f), 0.022f, dt);
+                    Spring(ref f.clear, ref f.clearSpeed, stands ? 0f : (_onStair ? _riser + 0.04f : Clearance) * Mathf.Clamp01((fast - 0.6f) / 1.8f), 0.022f, dt);
                     if (f.clear > 1e-4f)
                     {
                         float over = f.ball.y - ground - f.ballHeight, gap = over - f.clear, soft = 0.35f * f.clear;
@@ -438,8 +710,13 @@ namespace LR2.Characters
                     }
                     Spring(ref f.lift, ref f.liftSpeed, lift, LiftHalf, dt);
                     f.ball.y += f.lift;
-                    if (stands && !f.catching && f.ball.y < ground + f.ballHeight + 0.035f)
+                    // a foot left a step or two up does not swing at the height of the hip
+                    if (_onStair) f.ball.y = Mathf.Max(ground + f.ballHeight, Mathf.Min(f.ball.y, at.y + (_rise < -0.2f ? StairHighDown : StairHighUp)));
+                    // on a stair it is the tread under the foot that counts, not the ground that is still on its way there
+                    float floor = _onStair ? TreadUnder(f.ball, at.y, ground) : ground;
+                    if (stands && !f.catching && f.ball.y < floor + f.ballHeight + 0.035f && f.ball.y > floor - 0.1f)
                     {
+                        if (_onStair) { f.ball.y = floor + f.ballHeight; f.ground = floor; f.groundSpeed = 0f; }
                         f.nailed = true;
                         f.nail = f.ball;
                         f.nailYaw = f.yaw;
@@ -460,6 +737,17 @@ namespace LR2.Characters
 
         /// <summary>More of a higher speed is a quicker beat, the rest a longer stride.</summary>
         private static float Beat(float ratio) => Mathf.Clamp(Mathf.Pow(ratio, 0.62f), 0.72f, 1.5f);
+
+        /// <summary>At a walk and faster a person takes so many steps a second whatever the captured one did (2.4 at 2 m/s, 3.2 at 6).</summary>
+        private float BeatOf(LR2LegData data, int frame, float ratio, float pace)
+        {
+            if (!_flow || pace <= 1.5f) return Beat(ratio);
+            float own = data.Cadence[frame];
+            if (own <= 0f) return Beat(ratio);
+            float beat = Mathf.Clamp(Mathf.Clamp(1.8f + 0.3f * pace, 1.6f, 3.2f) / own, 0.7f, 1.4f);
+            // fewer steps are longer ones, and a slow captured step stretched that far is out of the reach of a leg
+            return Mathf.Max(beat, Mathf.Min(ratio / (pace < 3f ? LongestSlowStride : LongestStride), Beat(ratio)));
+        }
 
         /// <summary>What the motion wants of one foot, with the stride made as long as the speed needs it.</summary>
         private void Goal(int side, Vector3 ahead, Quaternion turned, out Vector3 ball, out float yaw, out float pitch, out float knee, out bool stands)
@@ -546,7 +834,9 @@ namespace LR2.Characters
             float pace = v.magnitude, own = Mathf.Max(0.35f, way.magnitude), ratio = pace / own;
             if (first)
             {
-                _stride = Mathf.Clamp(ratio / Beat(ratio), 0.55f, 1.6f);
+                _beat = BeatOf(data, frame, ratio, pace);
+                _beatSpeed = 0f;
+                _stride = Mathf.Clamp(ratio / _beat, 0.55f, 1.6f);
                 _bend = _strideSpeed = _bendSpeed = 0f;
             }
             Vector3 ahead = pace > 0.05f ? new Vector3(v.x, 0f, v.y) / pace : Vector3.forward;
@@ -557,6 +847,7 @@ namespace LR2.Characters
                 Goal(s, ahead, turned, out Vector3 ball, out float yaw, out float pitch, out float knee, out _);
                 Vector3 want = at + legs * ball;
                 want.y = (f.haveGround ? f.ground : at.y) + f.ballHeight + Mathf.Max(0f, ball.y);
+                want += f.tread + _lean;
                 Leave(f, want, _legYaw + yaw, pitch, knee);
             }
             HipsOf(data, out Vector3 move, out float turn, out _);
@@ -610,11 +901,21 @@ namespace LR2.Characters
                 var f = _feet[s];
                 Stance(s, out Vector3 spot, out float yaw, out float knee);
                 Vector3 want = at + legs * spot;
-                float ground = Ground(f, want, at, dt), wantYaw = _legYaw + yaw;
+                float ground = Ground(f, OnStair(f, want, at, dt), at, dt), wantYaw = _legYaw + yaw;
                 want.y = ground + f.ballHeight;
+                want += f.tread;
                 Fade(f, dt);
                 f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
-                if (f.step >= 0f)
+                f.leave = false;
+                if (f == _planted)
+                {
+                    Planted(ground, dt);
+                    f.pitch = Mathf.Lerp(f.pitch, 0f, 1f - Mathf.Exp(-dt / 0.06f));
+                    f.knee += Mathf.DeltaAngle(f.knee, knee) * (1f - Mathf.Exp(-dt / 0.08f));
+                    // standing now: it is a foot like the other one, only it is left in peace
+                    if (_plantT >= 1f) { _planted = null; _stopping = false; f.settled = true; }
+                }
+                else if (f.step >= 0f)
                 {
                     f.step = Mathf.Min(1f, f.step + dt / StepSeconds);
                     float t = f.step, e = t * t * (3f - 2f * t), arc = Mathf.Sin(Mathf.PI * t);
@@ -633,7 +934,7 @@ namespace LR2.Characters
                     f.pitch = Mathf.Lerp(f.pitch, 0f, ease);
                     f.knee += Mathf.DeltaAngle(f.knee, knee) * ease;
                     Vector3 gap = want - f.nail; gap.y = 0f;
-                    float bad = Mathf.Max(gap.magnitude / loose, Mathf.Abs(Mathf.DeltaAngle(f.yaw, wantYaw)) / looseYaw);
+                    float bad = Mathf.Max(gap.magnitude / (f.settled ? Mathf.Max(loose, 0.24f) : loose), Mathf.Abs(Mathf.DeltaAngle(f.yaw, wantYaw)) / (f.settled ? Mathf.Max(looseYaw, 40f) : looseYaw));
                     if (bad > most) { most = bad; worst = f; }
                 }
             }
@@ -658,6 +959,7 @@ namespace LR2.Characters
             float far = Vector3.Distance(Flat(_lastAt + Quaternion.Euler(0f, _legYaw, 0f) * spot), Flat(f.ball));
             far += Mathf.Abs(Mathf.DeltaAngle(f.yaw, _legYaw + yaw)) * 0.002f;
             f.nailed = false;
+            f.settled = false;
             f.step = 0f;
             f.stepFrom = f.ball;
             f.stepYaw = f.yaw;
@@ -718,16 +1020,26 @@ namespace LR2.Characters
             ClipHipsTurn = hipsTurn;
             _heldCount = 0;
             Hold(_hips); Hold(_spine);
+            int top = _flow ? _chainCount - 1 : 0;
+            for (int i = 1; i <= top; i++) Hold(_chain[i]);
+            for (int i = 0; i <= top; i++) _chain[i].GetPositionAndRotation(out _chainAt[i], out _chainTurn[i]);
             foreach (var f in _feet) { Hold(f.thigh); Hold(f.shin); Hold(f.foot); Hold(f.toes); }
 
             // the pelvis: turned with the legs, but never further from the chest than a waist goes
             float clipYaw = YawOf(hipsTurn * Quaternion.Inverse(_hipsRest));
-            float yaw = _soldier.Yaw + Mathf.Clamp(Mathf.DeltaAngle(_soldier.Yaw, _legYaw) + _hipYaw, -MaxHipTurn, MaxHipTurn);
+            // moving, less of a twist than standing: there the feet wait until the waist is far round
+            _turnLimit = Mathf.MoveTowards(_turnLimit, _flow && _moving ? MovingHipTurn : MaxHipTurn, 90f * dt);
+            float yaw = _soldier.Yaw + Mathf.Clamp(Mathf.DeltaAngle(_soldier.Yaw, _legYaw) + _hipYaw, -_turnLimit, _turnLimit);
             Quaternion legs = Quaternion.Euler(0f, _legYaw, 0f);
             Quaternion newTurn = Quaternion.AngleAxis(Mathf.DeltaAngle(clipYaw, yaw), Vector3.up) * hipsTurn;
             newTurn = Quaternion.AngleAxis(_hipRoll, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward) * newTurn;
             newTurn = Quaternion.Slerp(hipsTurn, newTurn, _weight);
-            Vector3 shift = legs * Vector3.ClampMagnitude(_hipMove, HipReach) * _weight;
+            Vector3 shift = legs * Vector3.ClampMagnitude(_hipMove, _lean.sqrMagnitude > 1e-4f ? LeanReach : HipReach);
+            if (_flow) shift += Vector3.ClampMagnitude(_lean * 0.5f, LeanCap * 0.5f);
+            Spring(ref _stairLean.x, ref _stairLeanSpeed.x, StairLean().x, 0.14f, dt);
+            Spring(ref _stairLean.z, ref _stairLeanSpeed.z, StairLean().z, 0.14f, dt);
+            shift = (shift + _stairLean) * _weight;
+            if (_flow) shift = Vector3.ClampMagnitude(shift, PelvisCap);
             _hips.SetPositionAndRotation(hipsAt + shift, newTurn);
 
             // where the ankles have to be, and how far the pelvis must come down for the legs to reach them
@@ -741,13 +1053,42 @@ namespace LR2.Characters
                 float flat = new Vector2(ankle.x - hip.x, ankle.z - hip.z).magnitude;
                 need = Mathf.Max(need, hip.y - ankle.y - Mathf.Sqrt(Mathf.Max(0f, reach * reach - flat * flat)));
             }
-            float down = Mathf.Clamp(need, 0f, 0.075f);
+            float down = Mathf.Clamp(need, 0f, _onStair || _planted != null ? DeepDrop : _flow && _speed.sqrMagnitude > 20f ? RunDrop : 0.075f);
             Spring(ref _drop, ref _dropSpeed, down, down > _drop ? 0.025f : 0.09f, dt);
-            if (_drop > 1e-4f) _hips.position += Vector3.down * (_drop * _weight);
+            Vector3 whole = shift + Vector3.down * (_drop * _weight);
+            if (_flow)
+            {
+                // the whole way stays within a hand's breadth: the legs have to reach, so the way aside gives in first
+                whole.y = Mathf.Max(whole.y, -PelvisCap);
+                float aside = Mathf.Sqrt(Mathf.Max(0f, PelvisCap * PelvisCap - whole.y * whole.y));
+                Vector3 flat = Vector3.ClampMagnitude(new Vector3(whole.x, 0f, whole.z), aside);
+                whole = new Vector3(flat.x, whole.y, flat.z);
+            }
+            _hips.position = hipsAt + whole;
 
             foreach (var f in _feet) Leg(f, legs);
-            _spine.SetPositionAndRotation(spineAt, spineTurn);                      // from here up nothing has moved
+            if (top == 0) _spine.SetPositionAndRotation(spineAt, spineTurn);       // from here up nothing has moved
+            else Share(top, newTurn * Quaternion.Inverse(hipsTurn), whole);
             PelvisMoved = true;
+        }
+
+        /// <summary>
+        /// The twist and the way of the pelvis are taken back over the joints of the spine, each a like part, and the upper chest is
+        /// put back where it was: head, eye, arms and gun hang on it.
+        /// </summary>
+        private void Share(int top, Quaternion twist, Vector3 way)
+        {
+            for (int i = 0; i < top; i++)
+            {
+                float share = (top - i) / (float)(top + 1);
+                Quaternion turn = Quaternion.Slerp(Quaternion.identity, twist, share);
+                _chain[i].SetPositionAndRotation(_chainAt[i] + way * share, turn * _chainTurn[i]);
+                if (i == 0) { SpineShift0 = way * share; SpineDelta0 = turn; }
+                else { SpineShift1 = way * share; SpineDelta1 = turn; }
+            }
+            if (top == 1) { SpineShift1 = Vector3.zero; SpineDelta1 = Quaternion.identity; }
+            _chain[top].SetPositionAndRotation(_chainAt[top], _chainTurn[top]);
+            SpineShared = true;
         }
 
         private static void FootTurn(Foot f, out Quaternion foot, out Quaternion flat)
@@ -800,6 +1141,7 @@ namespace LR2.Characters
         private float Ground(Foot f, Vector3 under, Vector3 at, float dt)
         {
             float root = at.y, g = root;
+            float soft = 0.035f;
             // up and down a stair the next step under a long stride is higher or lower by what he climbs on the way there
             float ahead = _run > 0.5f ? Vector3.Dot(under - at, _speed.normalized) * Mathf.Clamp(_rise / _run, -0.8f, 0.8f) : 0f;
             float up = Mathf.Max(0f, ahead), down = Mathf.Max(0f, -ahead);
@@ -807,10 +1149,44 @@ namespace LR2.Characters
             float most = Mathf.Max(0.42f, ahead + 0.34f), least = Mathf.Min(-0.32f, ahead - 0.32f);
             if (Physics.Raycast(new Vector3(under.x, root + 0.55f + up, under.z), Vector3.down, out var hit, 1.0f + up + down, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
                 && hit.normal.y > 0.6f && hit.point.y > root + least && hit.point.y < root + most) g = hit.point.y;
+            // a stair is drawn without colliders (soldiers walk on a ramp over it): its treads are known to LR2Stairs
+            if (_stairs && LR2Stairs.TryTread(new Vector3(under.x, root, under.z), out float tread, out _, out _, out _, out _) && Mathf.Abs(tread - root) < 0.45f)
+            {
+                g = tread;
+                soft = StairSoft;
+            }
             if (!f.haveGround) { f.haveGround = true; f.ground = g; f.groundSpeed = 0f; }
-            Spring(ref f.ground, ref f.groundSpeed, g, 0.035f, dt);
+            Spring(ref f.ground, ref f.groundSpeed, g, soft, dt);
             return f.ground;
         }
+
+        /// <summary>
+        /// Where the ground under a foot is asked for. On a stair a swinging foot is drawn toward the middle of the tread it goes to
+        /// (softly, and before it is set down), and a foot that stands asks where it stands. A foot in the air asks where it is, which
+        /// is not where the motion wants it while a change of motion fades.
+        /// </summary>
+        private Vector3 OnStair(Foot f, Vector3 want, Vector3 at, float dt)
+        {
+            if (!_stairs) return want;
+            if (f.nailed) return f.nail;
+            Vector3 toward = Vector3.zero;
+            if (_onStair && LR2Stairs.TryTread(new Vector3(want.x, at.y, want.z), out float top, out float off, out Vector3 dir, out _, out _) &&
+                Mathf.Abs(top - at.y) < 0.45f)
+                toward = dir * off;
+            Spring(ref f.tread.x, ref f.treadSpeed.x, toward.x, 0.03f, dt);
+            Spring(ref f.tread.z, ref f.treadSpeed.z, toward.z, 0.03f, dt);
+            return _onStair ? want + f.tread + new Vector3(f.off.x, 0f, f.off.z) : want + f.tread;
+        }
+
+        /// <summary>Going up the pelvis stays a little back under the chest, which reads as a lean; going down it goes ahead.</summary>
+        private Vector3 StairLean()
+        {
+            if (!_onStair || !_moving || Mathf.Abs(_rise) < 0.2f || _speed.sqrMagnitude < 0.1f) return Vector3.zero;
+            return _speed.normalized * (_rise > 0f ? -0.04f : 0.02f);
+        }
+
+        private static float TreadUnder(Vector3 p, float root, float ground) =>
+            LR2Stairs.TryTread(new Vector3(p.x, root, p.z), out float top, out _, out _, out _, out _) && Mathf.Abs(top - root) < 0.45f ? top : ground;
 
         private void Hold(Transform t)
         {

@@ -75,6 +75,8 @@ namespace LR2.Characters
         private LR2TriggerFinger _triggerFinger;
         private Transform _vNeck, _vHead, _vSpine;
         private Vector3 _vSpineAt;              // the spine's own place in the visible hips
+        private Transform _vSpine1, _vSpine2;   // chest and upper chest above it, when the legs share their twist over them
+        private Vector3 _vSpine1At, _vSpine2At;
         private int _hipsIndex = -1;
         private bool _headSought;
 
@@ -183,14 +185,41 @@ namespace LR2.Characters
             // B354: the captured legs turn and shift the pelvis alone. The visible spine starts where it would without that, so chest,
             // eye and hands stay together.
             var legs = _soldier != null ? _soldier.Legs : null;
+            if (_vSpine1 != null) _vSpine1.localPosition = _vSpine1At;
+            if (_vSpine2 != null) _vSpine2.localPosition = _vSpine2At;
             if (legs != null && legs.PelvisMoved)
             {
-                if (_vSpine == null) { _vSpine = GetVisualBone(HumanBodyBones.Spine); _vSpineAt = _vSpine != null ? _vSpine.localPosition : Vector3.zero; _hipsIndex = IndexOf(HumanBodyBones.Hips); }
+                if (_vSpine == null)
+                {
+                    _vSpine = GetVisualBone(HumanBodyBones.Spine);
+                    _vSpineAt = _vSpine != null ? _vSpine.localPosition : Vector3.zero;
+                    _hipsIndex = IndexOf(HumanBodyBones.Hips);
+                    var chest = GetVisualBone(HumanBodyBones.Chest);
+                    var upper = GetVisualBone(HumanBodyBones.UpperChest);
+                    if (chest != null && chest.parent == _vSpine) { _vSpine1 = chest; _vSpine1At = chest.localPosition; }
+                    if (_vSpine1 != null && upper != null && upper.parent == _vSpine1) { _vSpine2 = upper; _vSpine2At = upper.localPosition; }
+                }
                 if (_vSpine != null && _vSpine.parent == visualHips && _hipsIndex >= 0 && _hipsIndex < bindOffsets.Length)
                 {
                     Vector3 shift = _soldier.Body != null ? _soldier.Body.HipsShift : Vector3.zero;
                     Vector3 local = Vector3.Scale(_vSpineAt, visualHips.lossyScale);
-                    _vSpine.position = legs.ClipHips + shift + legs.ClipHipsTurn * bindOffsets[_hipsIndex] * local;
+                    Vector3 spine = legs.ClipHips + shift + legs.ClipHipsTurn * bindOffsets[_hipsIndex] * local;
+                    if (!legs.SpineShared || _vSpine1 == null) _vSpine.position = spine;
+                    else
+                    {
+                        // the joints below the upper chest share twist and way of the pelvis (LR2Legs.Share): each keeps its share of
+                        // the way and gives the rest up, and the topmost is where it would be without the legs
+                        Vector3 first = _vSpine1.position - _vSpine.position;
+                        Vector3 second = _vSpine2 != null ? _vSpine2.position - _vSpine1.position : Vector3.zero;
+                        Vector3 chest = spine + Quaternion.Inverse(legs.SpineDelta0) * first;
+                        _vSpine.position = spine + legs.SpineShift0;
+                        if (_vSpine2 == null) _vSpine1.position = chest;
+                        else
+                        {
+                            _vSpine1.position = chest + legs.SpineShift1;
+                            _vSpine2.position = chest + Quaternion.Inverse(legs.SpineDelta1) * second;
+                        }
+                    }
                 }
             }
             else if (_vSpine != null) _vSpine.localPosition = _vSpineAt;

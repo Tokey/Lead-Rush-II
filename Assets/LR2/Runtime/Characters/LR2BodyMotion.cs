@@ -67,7 +67,7 @@ namespace LR2.Characters
         {
             get
             {
-                if (s_enabled < 0) s_enabled = LR2RunFlags.HasFlag("-lr2NoBodyMotion") ? 0 : !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2BodyMotion") ? 1 : 0;
+                if (s_enabled < 0) s_enabled = LR2RunFlags.HasFlag("-lr2NoBodyMotion") ? 0 : !LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2BodyMotion") ? 1 : 0;
                 return s_enabled == 1;
             }
         }
@@ -272,6 +272,47 @@ namespace LR2.Characters
             _hipsMove.Push(new Vector3(0f, -0.0022f * v, 0f), HipsHz, HipsDamping);
             _torso.Push(new Vector3(0.16f * v, Range(-0.04f, 0.04f) * v, Range(-0.05f, 0.05f) * v), TorsoHz, TorsoDamping);
             _neckTurn.Push(new Vector3(0.20f * v, 0f, 0f), NeckHz, NeckDamping);
+        }
+
+        /// <summary>Share of a knock that the player's own body, gun and view get: the view then turns at most about 1.5 degrees.</summary>
+        private const float PlayerBump = 0.28f;
+
+        /// <summary>
+        /// The soldier runs into a wall, a thing or another soldier (LR2Contact). Head on, the hips are stopped and what is above them
+        /// carries on; a shoulder that catches something is turned back. The values are peak swings of the springs.
+        /// </summary>
+        /// <param name="point">where the two touch.</param>
+        /// <param name="dir">the level way the upper body carries on, in the world: a walker's own way, for the one who is walked into the walker's.</param>
+        /// <param name="vn">metres a second into the obstacle.</param>
+        /// <param name="side">-1 the left shoulder, 1 the right, 0 head on.</param>
+        /// <param name="shoved">he was walked into: the hips and the gun give way along <paramref name="dir"/> too, and are not stopped.</param>
+        public void Bump(Vector3 point, Vector3 dir, float vn, float side, bool shoved = false)
+        {
+            if (!Live) return;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-6f) return;
+            float k = Mathf.Clamp01((vn - 1f) / 5f), share = _soldier.IsLocalPlayer ? PlayerBump : 1f, up = Upright * share;
+            Vector3 d = Quaternion.Inverse(Quaternion.Euler(0f, _soldier.Yaw, 0f)) * dir.normalized;
+            float way = shoved ? 1f : -1f;
+            if (side == 0f)
+            {
+                Vector3 over = new Vector3(d.z, 0f, -d.x);        // nose down going ahead, tilt to the right going right
+                _wound.Push(over * ((2f + 6f * k) * up), WoundHz, WoundDamping);
+                _neckTurn.Push(over * ((2f + 4f * k) * up), NeckHz, NeckDamping);
+                _hipsMove.Push((d * (way * (0.01f + 0.03f * k)) + Vector3.down * (0.02f * k)) * share, HipsHz, HipsDamping);
+                _gunMove.Push(d * (way * (0.01f + 0.03f * k) * share), ArmHz, ArmDamping);
+                _gunTurn.Push(new Vector3(-4f * k * share, 0f, 0f), ArmHz, ArmDamping);
+            }
+            else
+            {
+                float ahead = d.z >= 0f ? 1f : -1f, turn = (4f + 6f * k) * Mathf.Sign(side);
+                // walking ahead, the shoulder that catches goes back: the right one by a turn to the right. One who is walked into
+                // has that shoulder pushed the walker's way, so from the front his goes back too
+                _wound.Push(new Vector3(ahead, -way * 0.85f * ahead * turn, 0.5f * turn) * up, WoundHz, WoundDamping);
+                _neckTurn.Push(new Vector3(2f * k * ahead * up, 0f, 0f), NeckHz, NeckDamping);
+                _hipsMove.Push(new Vector3(0f, 0f, way * ahead * 0.01f * k * share), HipsHz, HipsDamping);
+                _gunMove.Push(new Vector3(0f, 0f, way * ahead * 0.01f * share), ArmHz, ArmDamping);
+            }
         }
 
         /// <summary>A part clicks during a reload: 0 = the magazine comes out, 1 = it goes in, 2 = the bolt runs forward.</summary>

@@ -1,5 +1,6 @@
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
 using KINEMATION.Shared.KAnimationCore.Runtime.Rig;
+using LR2.Characters;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Animations;
@@ -30,10 +31,57 @@ namespace LR2.Weapons
         public float muzzle = 0.5f;
 
         public LR2WallTuck tuck;
-        /// <summary>Weight of the layer in this frame: 0 at full aim and in a sprint.</summary>
+        /// <summary>Weight of the layer in this frame: with the old tuck 0 at full aim and in a sprint.</summary>
         public float weight;
 
-        public void Step(float dt) => tuck.Step(hit, free, normal, muzzle, LR2GunAtWall.Amount, dt);
+        // ---- the ready pose (LR2Anim.ReadyPose)
+        public LR2WallReady ready;
+        /// <summary>The wrist on the grip in the axes of the gun, from the weapon bone (written by the job).</summary>
+        public Vector3 wrist = new Vector3(0f, -0.05f, -0.13f);
+        /// <summary>1 = the pose counts, 0 = he aims, fires or has his hands busy with something else.</summary>
+        public float Share => _share.x;
+        private LR2Glide _share;
+        private bool _fresh = true, _person, _lowOnly, _lowHit;
+        private Vector3 _tip, _normalWorld, _lowNormal, _lastAt;
+        private float _lowFree;
+        private int _frame;
+
+        private static readonly RaycastHit[] Hits = new RaycastHit[8];
+        private const float Aside = 0.06f;                       // the rays left and right of the bore: door edges and posts
+        private const float BelowBore = 0.55f;                   // the low ray, about waist high
+        private const float ShareOutTau = 0.02f, BusyTau = 0.05f, ShareInTau = 0.06f;
+
+        public void Step(float dt)
+        {
+            if (!LR2Anim.ReadyPose)
+            {
+                tuck.Step(hit, free, normal, muzzle, LR2GunAtWall.Amount, dt);
+                return;
+            }
+            var owner = gun != null ? gun.Owner : null;
+            if (owner == null) return;
+            Vector3 at = owner.transform.position;
+            // the dead, a respawn, a jump through the map, a gun that was away: nothing of the old place is left
+            if (owner.IsDead || Time.frameCount - _frame > 1 || (at - _lastAt).sqrMagnitude > 1f)
+            {
+                ready.Clear();
+                _fresh = true;
+            }
+            _frame = Time.frameCount;
+            _lastAt = at;
+
+            var move = owner.Movement;
+            bool busy = owner.IsDead || owner.IsProning || owner.IsQuickMelee || owner.IsStabbing || owner.IsThrowingGrenade || owner.IsSwitchingWeapon ||
+                        owner.IsEditingAttachments || owner.IsIntroInspecting || owner.IsSprinting ||
+                        (move != null && (move.State == SoldierMoveState.Sliding || move.State == SoldierMoveState.Mantling));
+            // aimed or fired at a wall the gun is back on the line of the round: the shot itself never waits for it
+            bool onLine = owner.IsAiming || gun.AdsEased > 0.5f || gun.FiringNow;
+            float goal = busy || onLine ? 0f : 1f;
+            if (_fresh) { _share = new LR2Glide(goal); _fresh = false; }
+            else _share.Step(goal, goal > 0f ? ShareInTau : busy ? BusyTau : ShareOutTau, dt, 0.001f);
+
+            ready.Step(hit, free, normal, _normalWorld.y, _person, _lowOnly, _tip, wrist, owner.Pitch, boneAt.y - at.y, LR2GunAtWall.Amount, dt);
+        }
 
         /// <summary>One ray along the bore as the gun would lie without the wall, so the tuck never moves its own probe.</summary>
         public void Probe()
@@ -44,6 +92,7 @@ namespace LR2.Weapons
             if (weight < 0.01f) return;
             Vector3 tip = gun.transform.InverseTransformPoint(gun.Muzzle.position);
             muzzle = Mathf.Max(0.1f, tip.z);
+            if (LR2Anim.ReadyPose) { ProbeReady(tip); return; }
             Vector3 from = boneAt + boneTurn * new Vector3(tip.x, tip.y, -LR2WallTuck.Behind);
             if (!Physics.Raycast(from, boneTurn * Vector3.forward, out var wall, LR2WallTuck.Behind + LR2WallTuck.Reach(muzzle),
                     LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return;
@@ -52,8 +101,79 @@ namespace LR2.Weapons
             normal = Quaternion.Inverse(boneTurn) * wall.normal;
         }
 
+        /// <summary>The bore and a ray on each side of it, and every third frame one lower down; the nearest wall or soldier counts.</summary>
+        private void ProbeReady(Vector3 tip)
+        {
+            var owner = gun.Owner;
+            if (owner == null) return;
+            _tip = tip;
+            _person = _lowOnly = false;
+            float reach = LR2WallReady.Reach(muzzle), best = float.MaxValue;
+            Vector3 from = boneAt + boneTurn * new Vector3(tip.x, tip.y, -LR2WallTuck.Behind);
+            Vector3 ahead = boneTurn * Vector3.forward, side = boneTurn * Vector3.right;
+            RaycastHit near = default;
+            for (int ray = -1; ray <= 1; ray++)
+                if (Nearest(owner.transform, from + side * (ray * Aside), ahead, LR2WallTuck.Behind + reach, LR2Layers.EnvironmentMask | LR2Layers.CharacterMask, out var found) &&
+                    found.distance < best)
+                {
+                    best = found.distance;
+                    near = found;
+                }
+
+            if ((Time.frameCount + gun.GetHashCode() & 0x7fffffff) % 3 == 0)
+            {
+                _lowHit = false;
+                Vector3 flat = new Vector3(ahead.x, 0f, ahead.z);
+                if (flat.sqrMagnitude > 0.04f)
+                {
+                    flat.Normalize();
+                    Vector3 low = boneAt - flat * LR2WallTuck.Behind;
+                    low.y = Mathf.Max(owner.transform.position.y + 0.35f, boneAt.y - BelowBore);
+                    // a stair or a ramp is no wall
+                    if (Nearest(owner.transform, low, flat, LR2WallTuck.Behind + reach, LR2Layers.EnvironmentMask, out var under) && Mathf.Abs(under.normal.y) < 0.5f)
+                    {
+                        _lowHit = true;
+                        _lowFree = under.distance - LR2WallTuck.Behind;
+                        _lowNormal = under.normal;
+                    }
+                }
+            }
+
+            if (best < float.MaxValue)
+            {
+                hit = true;
+                free = best - LR2WallTuck.Behind;
+                _normalWorld = near.normal;
+                _person = near.collider.gameObject.layer == LR2Layers.Character;
+            }
+            else if (_lowHit)
+            {
+                hit = _lowOnly = true;
+                free = _lowFree;
+                _normalWorld = _lowNormal;
+            }
+            if (hit) normal = Quaternion.Inverse(boneTurn) * _normalWorld;
+        }
+
+        private static bool Nearest(Transform own, Vector3 from, Vector3 along, float length, int mask, out RaycastHit nearest)
+        {
+            nearest = default;
+            float best = float.MaxValue;
+            int count = Physics.RaycastNonAlloc(from, along, Hits, length, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Hits[i].distance < best && !Hits[i].collider.transform.IsChildOf(own))
+                {
+                    best = Hits[i].distance;
+                    nearest = Hits[i];
+                }
+            return best < float.MaxValue;
+        }
+
         public void Clear()
         {
+            ready.Clear();
+            _fresh = true;
+            _lowHit = false;
             tuck.Clear();
             hit = placed = false;
             rotLocal = Quaternion.identity;
@@ -63,7 +183,7 @@ namespace LR2.Weapons
 
     /// <summary>
     /// The gun at a wall (see <see cref="LR2GunAtWall"/>). It takes the place of Kinemation's collision layer in the runtime profile,
-    /// with the same weights, but as the last layer before the arms are solved: the hands go with the gun.
+    /// with the same weights (the ready pose with none: the link decides), but as the last layer before the arms are solved: the hands go with the gun.
     /// </summary>
     public class LR2WallSettings : FPSAnimatorLayerSettings
     {
@@ -99,11 +219,12 @@ namespace LR2.Weapons
             link.placed = true;
             link.rotLocal = Quaternion.identity;
             link.posLocal = Vector3.zero;
+            // the hand on the grip stays where it is, the gun turns about its wrist
+            Vector3 wrist = _wristBound ? Quaternion.Inverse(rot) * (_wristHandle.GetPosition(stream) - at) : new Vector3(0f, -0.05f, -0.13f);
+            link.wrist = wrist;
 
             float w = _jobData.weight;
             if (_still || w <= 0f) return;
-            // the hand on the grip stays where it is, the gun turns about its wrist
-            Vector3 wrist = _wristBound ? Quaternion.Inverse(rot) * (_wristHandle.GetPosition(stream) - at) : new Vector3(0f, -0.05f, -0.13f);
             Quaternion turn = Quaternion.Slerp(Quaternion.identity, _turn, w);
             Vector3 move = wrist - turn * wrist + _shift * w;
             _weaponHandle.SetPosition(stream, at + rot * move);
@@ -171,12 +292,22 @@ namespace LR2.Weapons
             {
                 link.weight = weight;
                 link.Step(Time.deltaTime);
-                _still = link.tuck.Still;
-                Vector3 turn = link.tuck.Turn;
-                float swing = Mathf.Sqrt(turn.x * turn.x + turn.y * turn.y);
-                _turn = Quaternion.AngleAxis(turn.z, Vector3.forward);
-                if (swing > 1e-4f) _turn = Quaternion.AngleAxis(swing, new Vector3(-turn.x, turn.y, 0f)) * _turn;
-                _shift = link.tuck.Shift;
+                if (LR2Anim.ReadyPose)
+                {
+                    _still = link.ready.Still;
+                    _turn = link.ready.Turn;
+                    _shift = link.ready.Shift;
+                    weight *= link.Share;
+                }
+                else
+                {
+                    _still = link.tuck.Still;
+                    Vector3 turn = link.tuck.Turn;
+                    float swing = Mathf.Sqrt(turn.x * turn.x + turn.y * turn.y);
+                    _turn = Quaternion.AngleAxis(turn.z, Vector3.forward);
+                    if (swing > 1e-4f) _turn = Quaternion.AngleAxis(swing, new Vector3(-turn.x, turn.y, 0f)) * _turn;
+                    _shift = link.tuck.Shift;
+                }
             }
             _jobData.weight = weight;
             playable.SetJobData(this);

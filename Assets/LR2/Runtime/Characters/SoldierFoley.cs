@@ -2,6 +2,7 @@ using System.Collections;
 using LR2.Audio;
 using LR2.Combat;
 using LR2.Core;
+using LR2.FX;
 using LR2.Weapons;
 using UnityEngine;
 
@@ -37,6 +38,7 @@ namespace LR2.Characters
             _m.Jumped += OnJump;
             _m.Landed += OnLand;
             _m.MantleStarted += OnMantle;
+            _m.SlideEnded += OnSlideEnd;
             GameEvents.ShotFired += OnShot;
             _lastStance = _m.Stance;
         }
@@ -49,6 +51,7 @@ namespace LR2.Characters
                 _m.Jumped -= OnJump;
                 _m.Landed -= OnLand;
                 _m.MantleStarted -= OnMantle;
+                _m.SlideEnded -= OnSlideEnd;
             }
             GameEvents.ShotFired -= OnShot;
             if (_gun != null) _gun.ReloadStarted -= OnReload;
@@ -95,6 +98,34 @@ namespace LR2.Characters
         {
             Play(_lib.breathMantle, Head, 1f);
             Play(_lib.mantle, Chest, 1f);
+        }
+
+        /// <summary>Up out of the slide: the kit settles.</summary>
+        private void OnSlideEnd()
+        {
+            if (!LR2MoveRules.SmoothSlide || _s.IsDead) return;
+            Play(_lib.gearWalk, Chest, 0.45f);
+            Play(_lib.weaponRattle, Chest, 0.25f, 0.04f);
+        }
+
+        /// <summary>
+        /// The body knocks into something (LR2Contact): kit and cloth, and for a hard one the thing itself.
+        /// </summary>
+        /// <param name="k">0..1, how hard.</param>
+        /// <param name="struck">what was run into, for its surface; null for a soldier.</param>
+        public void Bump(float k, Vector3 point, Collider struck, bool hard)
+        {
+            if (_lib == null) return;
+            Play(k > 0.5f ? _lib.gearSprint : _lib.gearWalk, Chest, 0.35f + 0.5f * k);
+            Play(_lib.accent, Chest, 0.3f + 0.5f * k, 0.03f);
+            Play(_lib.clothWalk, Chest, 0.4f + 0.4f * k);
+            if (k > 0.3f) Play(_lib.weaponRattle, Chest, 0.5f * k, 0.05f);
+            if (!hard || struck == null) return;
+            var surfaces = SurfaceLibrary.Instance;
+            if (surfaces == null) return;
+            var fx = surfaces.Get(SurfaceDetector.Detect(struck));
+            var set = fx.footstepSound.IsValid ? fx.footstepSound : surfaces.fallback.footstepSound;
+            if (set.IsValid) LR2Audio.PlayAt(set, point, 0.5f + 0.5f * k);
         }
 
         private void OnShot(ShotEvent e)
