@@ -56,6 +56,16 @@ namespace LR2.Characters
         [SerializeField] private float playerLandingKick = 0.013f;
         [SerializeField] private float damageShake = 3.2f;
 
+        // B354 follow-on: the slide, the stairs and the kerbs (all under LR2MoveRules, so scripted runs keep the camera of before)
+        private const float SlideRoll = 3f;          // degrees toward the leading leg (the left one of the slide clip; above 0 leans left)
+        private const float SlideRollIn = 0.035f, SlideRollOut = 0.055f;    // LR2Glide: 95 % in 0.17 and 0.26 s
+        private const float StairBob = 1.6f, StairKickImpulse = 13.8f;      // the impulse gives the spring of the kick a peak of 0.4 deg
+        private const float KerbRise = 0.06f, KerbMax = 0.42f, KerbTau = 0.07f;
+        private LR2Glide _slideRoll, _kerb;
+        private float _stairs, _stairKick, _stairKickVel;
+        private Vector3 _feetWere;
+        private bool _wasGrounded;
+
         private SoldierController _soldier;
         private Health _health;
         private float _phase;
@@ -130,6 +140,10 @@ namespace LR2.Characters
             _impact = _impactVel = _kick = _kickVel = _shake = 0f;
             _bobSize = _bobSizeVel = _beatError = 0f;
             _stepped = false;
+            _slideRoll = default;
+            _stairs = _stairKick = _stairKickVel = 0f;
+            _kerb = default;
+            _wasGrounded = false;
             if (_soldier != null)
             {
                 _lastYaw = _soldier.Yaw;
@@ -146,6 +160,31 @@ namespace LR2.Characters
             _lastVel = _soldier.Movement.Velocity;
             _sway = _swayVel = Vector2.zero;
             _kick = _kickVel = _impact = _impactVel = _turnRoll = _accelTilt = _bobSize = _bobSizeVel = _beatError = 0f;
+            _slideRoll = default;
+            _stairKick = _stairKickVel = 0f;
+        }
+
+        /// <summary>A kerb or a crate under the feet lifts the soldier in one frame: the eye stays down and follows. What a slope
+        /// explains is not a kerb.</summary>
+        private void StepKerb(float dt)
+        {
+            Vector3 feet = _soldier.transform.position, moved = feet - _feetWere;
+            // a climb is not a kerb: the capsule is off then, and still says it stands
+            bool grounded = _soldier.Movement.IsGrounded && _soldier.Movement.State != SoldierMoveState.Mantling;
+            _feetWere = feet;
+            bool was = _wasGrounded;
+            _wasGrounded = grounded;
+            // from rest: an exponential let the eye go at full speed, 5 cm in the first frame after a high kerb
+            _kerb.Step(0f, KerbTau, dt, 0.001f);
+            if (moved.sqrMagnitude > 1f) { _kerb = default; return; }           // a teleport
+            if (!was || !grounded || moved.y <= KerbRise || !OnTheBeat || !LR2MoveRules.StairHold) return;
+            if (LR2.World.LR2Stairs.On(feet, out _)) return;
+            float slope = 0f;
+            if (Physics.Raycast(feet + Vector3.up * 0.3f, Vector3.down, out var hit, 0.7f, LR2Layers.GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)
+                && hit.normal.y > 0.3f)
+                slope = Mathf.Max(0f, -(hit.normal.x * moved.x + hit.normal.z * moved.z) / hit.normal.y);
+            float kerb = moved.y - slope;
+            if (kerb > KerbRise) _kerb.x = Mathf.Min(KerbMax, _kerb.x + kerb);
         }
 
         private void LateUpdate()
@@ -171,6 +210,9 @@ namespace LR2.Characters
                 k = intensity * LR2Settings.BodycamMotion * (1f - adsT);
                 if (_soldier.AimBlend >= FullAdsBlend) k = 0f;
             }
+            // at the hip only: an eye lowered without the gun would break the sight picture and move the shot while he aims
+            StepKerb(dt);
+            if (_kerb.x > 1e-4f) transform.position += Vector3.down * (_kerb.x * (1f - adsT));
             if (k <= MinStrength)
             {
                 if (LR2Anim.StateFlow) RestInTheSight();
@@ -179,17 +221,21 @@ namespace LR2.Characters
 
             var move = _soldier.Movement;
             bool stands = move.IsGrounded || move.StepsDown;       // 12-22: a step down does not interrupt the stride
-            float speed = stands ? move.Speed : 0f;
+            bool beat = OnTheBeat;
+            // a slide is not a walk: the bob dies away
+            bool slides = beat && LR2MoveRules.SmoothSlide && move.State == SoldierMoveState.Sliding;
+            float speed = stands && !slides ? move.Speed : 0f;
             bool sprinting = move.BodySprint;
+            bool onStairs = beat && stands && LR2MoveRules.StairHold && LR2.World.LR2Stairs.On(_soldier.transform.position, out _);
+            _stairs = Mathf.MoveTowards(_stairs, onStairs ? 1f : 0f, dt / 0.15f);
 
             // ---- stride bob: B50 cuts walk bob to ~1/3 for BF6/CoD tactility while keeping sprint energetic & ADS steady
             _phase += speed / Mathf.Max(0.5f, strideLength) * Mathf.PI * dt;
             float speed01 = Mathf.Clamp01(speed / 4f) * (sprinting ? sprintMultiplier : walkBobScale);
-            bool beat = OnTheBeat;
             if (beat)
             {
                 // the size went from 0.30 to 1.49 in the one frame a sprint began, and to nothing in the frame of a jump: 4 to 6 cm
-                float ease = !stands ? 0.08f : speed01 > _bobSize ? 0.12f : 0.18f;
+                float ease = !stands ? 0.08f : slides || speed01 > _bobSize ? 0.12f : 0.18f;
                 _bobSize = Mathf.SmoothDamp(_bobSize, speed01, ref _bobSizeVel, ease, Mathf.Infinity, dt);
                 speed01 = _bobSize;
                 float fix = _beatError * (1f - Mathf.Exp(-dt / 0.10f));
@@ -199,13 +245,15 @@ namespace LR2.Characters
             float s = Mathf.Sin(_phase);
             float c = Mathf.Cos(_phase * 2f);
             float down = (1f - c) * 0.5f;                         // 0 at mid-stride, 1 at each footfall
-            Vector3 bobPos = new Vector3(s * bobLateral, -down * bobVertical, 0f) * speed01;
+            float stairBob = Mathf.Lerp(1f, StairBob, _stairs);
+            Vector3 bobPos = new Vector3(s * bobLateral, -down * bobVertical * stairBob, 0f) * speed01;
             float bobR = s * bobRoll * speed01;
             float bobP = down * bobPitch * speed01;
             float bobY = s * bobYaw * speed01;
 
             int step = Mathf.FloorToInt(_phase / Mathf.PI);       // footfall
             if ((beat ? _stepped : step != _lastStep) && speed > 1f) _kickVel -= footfallKick * (sprinting ? 1.5f : 0.35f) * 10f;
+            if (_stepped && onStairs && speed > 1f) _stairKickVel += StairKickImpulse;    // nose down
             _lastStep = step;
             _stepped = false;
 
@@ -223,6 +271,9 @@ namespace LR2.Characters
             float h = dt / subSteps;
             for (int i = 0; i < subSteps; i++)
             {
+                _stairKickVel += (-_stairKick * 260f - _stairKickVel * 22f) * h;
+                _stairKick += _stairKickVel * h;
+
                 float kickAccel = -_kick * 260f - _kickVel * 22f;
                 _kickVel += kickAccel * h;
                 _kick += _kickVel * h;
@@ -236,6 +287,7 @@ namespace LR2.Characters
                 _impact += _impactVel * h;
             }
             if (!float.IsFinite(_kick) || !float.IsFinite(_kickVel)) { _kick = _kickVel = 0f; }
+            if (!float.IsFinite(_stairKick) || !float.IsFinite(_stairKickVel)) { _stairKick = _stairKickVel = 0f; }
             if (!float.IsFinite(_impact) || !float.IsFinite(_impactVel)) { _impact = _impactVel = 0f; }
             if (!float.IsFinite(_sway.x) || !float.IsFinite(_sway.y) || !float.IsFinite(_swayVel.x) || !float.IsFinite(_swayVel.y))
             {
@@ -267,15 +319,17 @@ namespace LR2.Characters
             float shx = (Mathf.PerlinNoise(t * 22f, _seed + 3f) - 0.5f) * damageShake * _shake;
             float shy = (Mathf.PerlinNoise(_seed + 7f, t * 24f) - 0.5f) * damageShake * _shake;
 
+            _slideRoll.Step(slides ? SlideRoll : 0f, slides ? SlideRollIn : SlideRollOut, dt, 0.002f);
+
             var cam = transform;
             Vector3 posOffset = (bobPos + new Vector3(0f, _impact + _kick * 0.01f, 0f)) * k;
             posOffset.z = Mathf.Max(0f, posOffset.z);
-            posOffset.y = Mathf.Clamp(posOffset.y, -0.06f, 0.06f);
+            posOffset.y = Mathf.Clamp(posOffset.y, -0.06f * stairBob, 0.06f * stairBob);
             cam.localPosition += posOffset;
             Vector3 euler = new Vector3(
-                Mathf.Clamp((bobP + _sway.y + breath + hy + shy + _kick + _accelTilt) * k, -10f, 10f),
+                Mathf.Clamp((bobP + _sway.y + breath + hy + shy + _kick + _stairKick + _accelTilt) * k, -10f, 10f),
                 Mathf.Clamp((bobY + _sway.x + hx + shx) * k, -10f, 10f),
-                Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f) * k, -12f, 12f));
+                Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f + _slideRoll.x) * k, -12f, 12f));
             cam.localRotation *= Quaternion.Euler(euler);
         }
     }

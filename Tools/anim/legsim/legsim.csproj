@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B354 follow-on: the legs of the game (LR2Legs, LR2LegData) run on a made-up skeleton outside Unity.
+       dotnet run -c Release __ (two dashes) [off] [trace] [noclips] -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0108</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LegsDir Condition="'$(LegsDir)'==''">../../../Assets/LR2/Runtime/Characters/</LegsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Stubs.cs" />
+    <Compile Include="$(LegsDir)LR2Legs.cs" />
+    <Compile Include="$(LegsDir)LR2LegData.cs" />
+  </ItemGroup>
+</Project>

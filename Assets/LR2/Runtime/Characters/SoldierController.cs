@@ -107,6 +107,8 @@ namespace LR2.Characters
         public LR2BodyMotion Body { get; private set; }
         /// <summary>B354: legs and hips from captured motion, null when they are switched off.</summary>
         public LR2Legs Legs { get; private set; }
+        /// <summary>Knocks against walls and soldiers, null when they are switched off.</summary>
+        public LR2Contact Contact { get; private set; }
         public FPSControllerSettings Settings => settings;
 
         public ISoldierInputSource InputSource { get; set; }
@@ -183,8 +185,12 @@ namespace LR2.Characters
         public float LastLeanInput { get; private set; }
         public bool LastFireInput { get; private set; }
 
-        /// <summary>False while sprinting or during the sprint-out / swap window.</summary>
-        public bool CanShootNow => !IsDead && !IsSprinting && Time.time >= _sprintOutUntil && !_switching && !_throwing && !_editingAttachments;
+        private readonly LR2WallGate _wallGate = new LR2WallGate();
+        /// <summary>The soldier leans on a wall with a gun in his hands: no shot and no sight. The knife is not held back.</summary>
+        public bool WallBlocked => _wallGate.Blocked && _melee == MeleePhase.None && ActiveItem is LR2Firearm;
+
+        /// <summary>False while sprinting or during the sprint-out / swap window, and against a wall.</summary>
+        public bool CanShootNow => !IsDead && !IsSprinting && Time.time >= _sprintOutUntil && !_switching && !_throwing && !_editingAttachments && !WallBlocked;
 
         private readonly List<LR2Item> _items = new List<LR2Item>();
         private CharacterController _controller;
@@ -295,6 +301,9 @@ namespace LR2.Characters
             Animator.StringToHash("InAir.Empty"), Animator.StringToHash("IK.Standing"), Animator.StringToHash("AdditiveIK.Empty")
         };
         private static readonly int SlideHash = Animator.StringToHash("Sliding");
+        private static readonly int StandingStateHash = Animator.StringToHash("Standing"), CrouchingStateHash = Animator.StringToHash("Crouching");
+        private static readonly int CrouchingBoolHash = Animator.StringToHash("Crouching");
+        private bool _wasSliding, _slideRose;
         private static readonly int ProneWeightHash = Animator.StringToHash("ProneWeight");
         private static readonly int InspectStartHash = Animator.StringToHash("AdditiveIK.InspectStart");
         private static readonly int InspectEndHash = Animator.StringToHash("AdditiveIK.InspectEnd");
@@ -410,6 +419,11 @@ namespace LR2.Characters
                 Legs = TryGetComponent(out LR2Legs legs) ? legs : gameObject.AddComponent<LR2Legs>();
                 Legs.Configure(this);
             }
+            if (LR2Anim.Bumps)
+            {
+                Contact = TryGetComponent(out LR2Contact contact) ? contact : gameObject.AddComponent<LR2Contact>();
+                Contact.Configure(this);
+            }
             // B136: LR2Bones also resolves the generic Kinemation robot (GetBoneTransform only works on humanoid avatars)
             if (eyeSocket == null)
             {
@@ -479,7 +493,9 @@ namespace LR2.Characters
             Movement.onSprintEnded = OnSprintEnded;
             Movement.onSlideStarted = () =>
             {
-                if (Animator != null) Animator.CrossFadeInFixedTime(SlideHash, 0.26f); // B233: 0.2 of the running clip was only 0.11 s, the gun swung 50 degrees in it
+                // B233: 0.2 of the running clip was only 0.11 s, the gun swung 50 degrees in it. The smooth slide is at its peak speed after
+                // 0.12 s, so there body and speed arrive together with 0.18 s.
+                if (Animator != null) Animator.CrossFadeInFixedTime(SlideHash, Movement.SmoothSliding ? 0.18f : 0.26f);
                 var s = LR2CommonSounds.Instance;
                 if (s != null) LR2Audio.PlayAt(s.slide, transform.position);
             };
@@ -665,6 +681,7 @@ namespace LR2.Characters
             UpdateActions();
             UpdateWeaponSwitch();
             if (LR2Anim.StateFlow) StepSprint(Time.deltaTime);
+            StepSlideRise();
             if (ActiveItem != null) ActiveItem.Tick(Time.deltaTime);
 
             UpdateBodyCurveGates();
@@ -963,6 +980,7 @@ namespace LR2.Characters
 
             UpdateGrenadeThrow();
             if (item == null) return;
+            _wallGate.Step(this);
 
             // B218: any player combat or swap input cancels countdown intro inspect immediately with zero delay.
             // B233: also while the return clip is still playing, and the pose is dropped (not played out for 3 s).
@@ -1033,7 +1051,7 @@ namespace LR2.Characters
             }
 
             // Aim (ADS); the knife and the torch have no sight picture (B136)
-            bool wantAim = _input.aim && !IsSprinting && !busySwitch && !IsReloading && item.SupportsAds;
+            bool wantAim = _input.aim && !IsSprinting && !busySwitch && !IsReloading && item.SupportsAds && !WallBlocked;
             if (wantAim && !_isAiming) SetAim(true);
             else if (!wantAim && _isAiming) SetAim(false);
 
@@ -1730,6 +1748,8 @@ namespace LR2.Characters
 
         private void ForceResetAimState()
         {
+            _wallGate.Clear();
+            _wasSliding = false;
             _isAiming = false;
             AimBlend = 0f;
             if (ActiveItem != null) ActiveItem.OnAimReleased();
@@ -1770,6 +1790,22 @@ namespace LR2.Characters
             if (!Animator.IsInTransition(0)) return false;
             int next = Animator.GetNextAnimatorStateInfo(0).fullPathHash;
             return Array.IndexOf(ProneMotionHashes, next) >= 0;
+        }
+
+        /// <summary>B354 follow-on: a smooth slide comes up while it still moves; one that ends early (a wall, a climb) comes up then
+        /// and does not play its clip to the end.</summary>
+        private void StepSlideRise()
+        {
+            bool sliding = Movement != null && Movement.SmoothSliding;
+            if (sliding && !_wasSliding) _slideRose = false;
+            bool rise = !_slideRose && (sliding ? Movement.SlideRising : _wasSliding);
+            _wasSliding = sliding;
+            if (!rise) return;
+            _slideRose = true;
+            if (Animator == null || !Animator.isActiveAndEnabled || IsProning) return;
+            bool stands = sliding ? Movement.SlideStandsUp : Movement.Stance == SoldierStance.Standing;
+            if (stands) Animator.SetBool(CrouchingBoolHash, false);
+            Animator.CrossFadeInFixedTime(stands ? StandingStateHash : CrouchingStateHash, 0.28f, 0);
         }
 
         /// <summary>D57: decide when the arms follow the body animation and hand Kinemation the gated curve values.</summary>

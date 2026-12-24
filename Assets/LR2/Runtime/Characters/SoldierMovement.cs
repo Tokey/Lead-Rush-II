@@ -70,6 +70,17 @@ namespace LR2.Characters
         public event Action Jumped;
         public event Action<float> Landed;
         public event Action SlideStarted;
+        /// <summary>Raised when a slide is over.</summary>
+        public event Action SlideEnded;
+        /// <summary>True in the last part of a slide, while the soldier is coming up: the legs may come in.</summary>
+        public bool SlideRising => SmoothSliding && Now - _slideStartedAt >= SlideSeconds - SlideRiseSeconds;
+        /// <summary>In a slide of the smooth kind (LR2MoveRules.SmoothSlide when it began).</summary>
+        public bool SmoothSliding => State == SoldierMoveState.Sliding && _slideSmooth;
+        /// <summary>A slide that ends now ends standing: the hold key is up and there is headroom.</summary>
+        public bool SlideStandsUp => !CrouchHeld && CanUnCrouch();
+        /// <summary>He was stopped by something he pushes against (LR2MoveRules.Blocked): the normal out of it and the speed into it,
+        /// once for each time he is stopped.</summary>
+        public event Action<Vector3, float> Bumped;
         public event Action MantleStarted;
         /// <summary>Raised on every footfall with the planar speed (foley, AI hearing).</summary>
         public event Action<float> Footstep;
@@ -133,6 +144,23 @@ namespace LR2.Characters
         /// <summary>The sprint as the body shows it: the state, and a step down in the middle of it.</summary>
         public bool BodySprint => State == SoldierMoveState.Sprinting ||
                                   (_stepDown && _ranOff && (_sprintRequested || DriveMode == Drive.External) && _inputDirection.y > 0.35f);
+
+        // B354 follow-on: the smooth slide. Even brake from the peak to the speed it keeps; all of it counted in movement steps, so
+        // the server and the predicting client get the same curve.
+        public const float SlideSeconds = 0.81f;           // the slide clip leaves by itself at this time
+        public const float SlideRiseSeconds = 0.18f;       // coming up starts so long before the end, still moving
+        private const float SlideExitSpeed = 2.8f, SlideTurnDegrees = 25f, SlideExitSeconds = 0.25f, SlideExitSmoothing = 6f;
+        private bool _slideSmooth;
+        private float _slideT, _slideFrom = -1f, _slideEntry, _slidePeak, _slideRamp, _slideBrake, _slideSpeed, _slideMoved;
+        private float _sprintSpeed, _slideExitUntil;
+
+        // B354 follow-on: a soldier who is stopped by something does not go on running on the spot (LR2MoveRules.Blocked)
+        private const float BlockedAfter = 0.08f, BlockedSprintAfter = 0.15f, BlockedSprintSpeed = 2f, BlockedSprintRecover = 2.4f;
+        private const float BlockedForgets = 0.05f, ObstacleGone = 0.15f;    // a step without a touch is not yet the end of it
+        private Vector3 _hitA, _hitB;                       // level normals of what the last move ran into
+        private int _hits;
+        private float _commanded, _movedSpeed, _blockedFor, _freeFor, _sprintStuck;
+        private bool _sprintBlocked, _blocked, _grounded;
 
         // Mantle
         private Vector3 _mantleStart, _mantleEnd;
@@ -204,7 +232,7 @@ namespace LR2.Characters
             else if (_ownClock)
             {
                 float d = Time.time - _ownTime;
-                _proneTransitionUntil += d; _lastSprintTime += d; _slideStartedAt += d; _lastStepAt += d; _airSince += d;
+                _proneTransitionUntil += d; _lastSprintTime += d; _slideStartedAt += d; _lastStepAt += d; _airSince += d; _slideExitUntil += d;
                 _stillSince = -1f;
                 _ownClock = false;
             }
@@ -290,6 +318,7 @@ namespace LR2.Characters
         /// collides with the world, so a correction cannot push the soldier into a wall.</summary>
         public void ShiftPosition(Vector3 delta)
         {
+            CorrectedFrame = Time.frameCount;
             if (State == SoldierMoveState.Mantling)
             {
                 _mantleStart += delta; _mantleEnd += delta;
@@ -303,6 +332,7 @@ namespace LR2.Characters
         /// <summary>Places the soldier exactly and keeps velocity, state and stance (a large correction from the server).</summary>
         public void PlaceKeepingState(Vector3 position, Vector3 velocity)
         {
+            CorrectedFrame = Time.frameCount;
             bool was = _controller != null && _controller.enabled;
             if (was) _controller.enabled = false;
             transform.position = position;
@@ -310,6 +340,9 @@ namespace LR2.Characters
             _velocity = velocity;
             if (State == SoldierMoveState.Mantling) { State = SoldierMoveState.Idle; if (_controller != null) _controller.enabled = DriveMode != Drive.External; }
         }
+
+        /// <summary>The last frame in which the server moved him: the jump of speed in it is no knock.</summary>
+        public int CorrectedFrame { get; private set; } = -1;
 
         /// <summary>The planar velocity the simulation holds (the input to the next step).</summary>
         public Vector3 SimVelocity => _velocity;
@@ -320,6 +353,7 @@ namespace LR2.Characters
         public void SetSprintRequested(bool sprint)
         {
             _sprintRequested = sprint;
+            if (!sprint) _sprintBlocked = false;
             if (State is SoldierMoveState.InAir or SoldierMoveState.Sliding or SoldierMoveState.Mantling) return;
 
             bool canSprint = sprint && CanSprint() && _inputDirection.y > 0.35f;
@@ -364,6 +398,7 @@ namespace LR2.Characters
             if (State == SoldierMoveState.Sprinting && CanSlide())
             {
                 _slideProgress = 0f;
+                _slideSmooth = false;
                 State = SoldierMoveState.Sliding;
                 return;
             }
@@ -452,6 +487,21 @@ namespace LR2.Characters
             if (!recentSprint) return false;
             if (_slideActionCondition != null && !_slideActionCondition.Invoke()) return false;
             _slideProgress = 0f;
+            _slideSmooth = false;
+            State = SoldierMoveState.Sliding;
+            return true;
+        }
+
+        /// <summary>A slide at this speed with no boost, without a sprint before it (out of a roll).</summary>
+        public bool RequestSlideFrom(float speed)
+        {
+            if (Now < _proneTransitionUntil) return false;
+            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) return false;
+            if (Stance == SoldierStance.Prone) return false;
+            if (_slideActionCondition != null && !_slideActionCondition.Invoke()) return false;
+            _slideFrom = speed;
+            _slideProgress = 0f;
+            _slideSmooth = false;
             State = SoldierMoveState.Sliding;
             return true;
         }
@@ -490,6 +540,10 @@ namespace LR2.Characters
             _proneTransitionUntil = 0f;
             CrouchHeld = _crouchFromHold = _standWhenClear = false; // B90
             _lastSprintTime = -10f;
+            _sprintSpeed = _slideExitUntil = _blockedFor = _freeFor = _sprintStuck = _slideSpeed = 0f;
+            _slideFrom = -1f;
+            _slideSmooth = _sprintBlocked = _blocked = _grounded = false;
+            _hits = 0;
             if (_initialized && Stance != SoldierStance.Standing)
             {
                 if (_animator != null) _animator.SetBool(ProningHash, false);
@@ -550,7 +604,7 @@ namespace LR2.Characters
         private bool CanSprint()
         {
             bool condition = _sprintActionCondition == null || _sprintActionCondition.Invoke();
-            return Stance == SoldierStance.Standing && condition && !IsAimingSlowdown;
+            return Stance == SoldierStance.Standing && condition && !IsAimingSlowdown && !_sprintBlocked;
         }
 
         private bool CanUnCrouch() => HasHeadroom(_originalHeight);
@@ -651,6 +705,13 @@ namespace LR2.Characters
             if (State == SoldierMoveState.Mantling) return;
             if (State == SoldierMoveState.Sliding && !Mathf.Approximately(_slideProgress, 1f)) return;
             if (State == SoldierMoveState.InAir) return;
+            // out of a slide straight back into the sprint: he is still crouched here, so CanSprint would say no
+            if (State == SoldierMoveState.Sliding && _slideSmooth && _sprintRequested && !_sprintBlocked && !IsAimingSlowdown
+                && _inputDirection.y > 0.35f && (_sprintActionCondition == null || _sprintActionCondition.Invoke()) && SlideStandsUp)
+            {
+                State = SoldierMoveState.Sprinting;
+                return;
+            }
 
             if (State == SoldierMoveState.Sprinting && _inputDirection.y > 0.35f && Mathf.Abs(_inputDirection.x) < 0.75f
                 && _sprintRequested && CanSprint())
@@ -672,8 +733,17 @@ namespace LR2.Characters
             if (_cachedState == SoldierMoveState.Sliding)
             {
                 onSlideEnded?.Invoke();
+                SlideEnded?.Invoke();
                 if (CrouchHeld) _crouchFromHold = true;          // B90: still holding X: stay crouched
                 else if (CanUnCrouch()) UnCrouch();
+                if (_slideSmooth)
+                {
+                    // the speed he has is kept: no new start of the gait, and a soft smoothing for a moment
+                    _slideExitUntil = Now + SlideExitSeconds;
+                    _gaitProgress = 10f;
+                    // the key may have gone down after the body had already started to come up
+                    if (Stance == SoldierStance.Crouching && _animator != null) _animator.SetBool(CrouchingHash, true);
+                }
             }
 
             switch (State)
@@ -687,7 +757,7 @@ namespace LR2.Characters
                 case SoldierMoveState.Mantling:
                     return;
                 case SoldierMoveState.Sprinting:
-                    _gaitProgress = 0f;
+                    _gaitProgress = _cachedState == SoldierMoveState.Sliding && _slideSmooth ? 10f : 0f;
                     _cachedGait = _desiredGait;
                     onSprintStarted?.Invoke();
                     _desiredGait = Gait(GaitKind.Sprint);
@@ -699,6 +769,9 @@ namespace LR2.Characters
                     _slideVector.y = 0f;
                     if (_slideVector.sqrMagnitude < 0.01f) _slideVector = transform.forward;
                     _slideProgress = 0f;
+                    _slideSmooth = LR2MoveRules.SmoothSlide;
+                    if (_slideSmooth) BeginSlide();
+                    else _slideFrom = -1f;             // or it would wait for a later slide
                     onSlideStarted?.Invoke();
                     SlideStarted?.Invoke();
                     Crouch();
@@ -733,13 +806,73 @@ namespace LR2.Characters
             return scale;
         }
 
+        /// <summary>Entry speed, peak and brake of a smooth slide. The peak goes by the speed of the last sprinting step: after a
+        /// double tap the first tap has already slowed him.</summary>
+        private void BeginSlide()
+        {
+            float entry = new Vector2(_velocity.x, _velocity.z).magnitude;
+            float sprint = Now - _lastSprintTime <= 0.5f ? Mathf.Max(_sprintSpeed, entry) : entry;
+            _slidePeak = Mathf.Clamp(sprint + 1.1f, 6f, 7.2f);
+            if (_slideFrom >= 0f) entry = _slidePeak = _slideFrom;
+            _slideFrom = -1f;
+            _slideEntry = _slideSpeed = _slideMoved = entry;
+            _slideRamp = Mathf.Clamp(0.12f * (_slidePeak - entry) / 1.1f, 0.12f, 0.20f);
+            _slideBrake = Mathf.Max(0f, _slidePeak - SlideExitSpeed) / (SlideSeconds - _slideRamp);
+            _slideT = 0f;
+        }
+
+        /// <summary>A ramp, a stair or a slope under the feet (not flat ground).</summary>
+        private bool SlopeBelow(out RaycastHit hit) =>
+            Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out hit, 0.7f, GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)
+            && hit.normal.y > 0.3f && hit.normal.y < 0.99f;
+
+        /// <summary>The push down of a soldier on the ground. On the way down a ramp it grows with the speed, or he would leave it
+        /// (LR2MoveRules.StairHold). <paramref name="down"/> is the normal's share along the way he goes: above 0 downhill.</summary>
+        private float DownPush(bool slope, float down, float speed) =>
+            LR2MoveRules.StairHold && slope && _grounded && speed > 0.1f && down > -0.05f ? -(2f + speed) : -2f;
+
+        private void UpdateSmoothSliding()
+        {
+            float dt = Dt, from = _slideSpeed, t = _slideT + dt;
+            Vector3 dir = _slideVector.normalized;
+            Vector3 look = transform.forward;
+            look.y = 0f;
+            if (look.sqrMagnitude > 0.01f) dir = Vector3.RotateTowards(dir, look.normalized, SlideTurnDegrees * Mathf.Deg2Rad * dt, 0f);
+            _slideVector = dir;
+
+            bool slope = SlopeBelow(out var hit);
+            float down = slope ? hit.normal.x * dir.x + hit.normal.z * dir.z : 0f;   // sine of the slope, downhill above 0
+            float speed;
+            if (t <= _slideRamp) speed = Mathf.Lerp(_slideEntry, _slidePeak, Mathf.SmoothStep(0f, 1f, t / _slideRamp));
+            else
+            {
+                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(3f, _slideBrake - 8.5f * down) : _slideBrake;
+                if (_slideT <= _slideRamp) from = _slidePeak;
+                speed = Mathf.Max(0f, from - brake * Mathf.Max(0f, Mathf.Min(t, SlideSeconds) - Mathf.Max(_slideT, _slideRamp)));
+            }
+            // it ends on time, when it has run out, or when he has hit something (then he keeps what he really had)
+            bool stopped = t > _slideRamp && _slideMoved < 1f;
+            bool over = t >= SlideSeconds - 1e-4f || stopped || t > _slideRamp && speed < 1f;
+            float mean = (_slideSpeed + speed) * 0.5f;                               // the same distance at every frame rate
+            _slideT = t;
+            _slideSpeed = speed;
+            _velocity = dir * (stopped ? _slideMoved : speed);
+            Vector3 desired = dir * mean;
+            desired.y = DownPush(slope, down, speed);
+            MoveVector = desired;
+            _slideProgress = over ? 1f : 0f;
+        }
+
         private void UpdateSliding()
         {
+            if (_slideSmooth) { UpdateSmoothSliding(); return; }
             float curve = movementSettings != null ? movementSettings.slideCurve.Evaluate(_slideProgress) : 1f - _slideProgress;
             float speed = curve * (movementSettings != null ? movementSettings.slideSpeed : 9f);
             _velocity = _slideVector.normalized * speed;
             Vector3 desired = _velocity;
-            desired.y = -2f;
+            RaycastHit hit = default;
+            bool slope = LR2MoveRules.StairHold && SlopeBelow(out hit);
+            desired.y = DownPush(slope, slope && speed > 0.01f ? (hit.normal.x * _velocity.x + hit.normal.z * _velocity.z) / speed : 0f, speed);
             MoveVector = desired;
             _slideProgress = Mathf.Clamp01(_slideProgress + Dt);
         }
@@ -752,11 +885,21 @@ namespace LR2.Characters
             float maxAccelTime = movementSettings != null ? movementSettings.accelerationCurve.keys[^1].time : 0.2f;
             _gaitProgress = Mathf.Min(_gaitProgress + Dt, Mathf.Max(maxAccelTime, 0.0001f));
             float t = movementSettings != null ? movementSettings.accelerationCurve.Evaluate(_gaitProgress) : 1f;
-            targetDirection *= Mathf.Lerp(_cachedGait.velocity, _desiredGait.velocity, t) * SpeedScale();
+            float pace = Mathf.Lerp(_cachedGait.velocity, _desiredGait.velocity, t) * SpeedScale();
+            targetDirection *= pace;
+            _commanded = pace * normInput.magnitude;
 
-            targetDirection = Vector3.Lerp(_velocity, targetDirection, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt));
+            float smoothing = _desiredGait.velocitySmoothing;
+            if (Now < _slideExitUntil) smoothing = Mathf.Min(smoothing, SlideExitSmoothing);
+            targetDirection = Vector3.Lerp(_velocity, targetDirection, KMath.ExpDecayAlpha(smoothing, Dt));
             _velocity = targetDirection;
             targetDirection.y = -2f;
+            if (LR2MoveRules.StairHold && _grounded)
+            {
+                float speed = new Vector2(_velocity.x, _velocity.z).magnitude;
+                if (speed > 0.1f && SlopeBelow(out var hit))
+                    targetDirection.y = DownPush(true, (hit.normal.x * _velocity.x + hit.normal.z * _velocity.z) / speed, speed);
+            }
             MoveVector = targetDirection;
         }
 
@@ -853,6 +996,8 @@ namespace LR2.Characters
             var animatorVelocity = Now < _proneTransitionUntil ? Vector2.zero : _inputDirection;
             bool flow = LR2Anim.StateFlow, inAir = State == SoldierMoveState.InAir && !_stepDown;
             animatorVelocity *= inAir || State == SoldierMoveState.Mantling ? 0f : 1f;
+            // against a wall the walk goes down with the speed: no walking on the spot
+            if (_blocked) animatorVelocity *= Mathf.Clamp01(Speed / Mathf.Max(0.5f, _commanded));
             _walkInput = Vector2.Lerp(_walkInput, animatorVelocity, KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt));
             AnimatorVelocity = flow ? WalkOn(animatorVelocity) : _walkInput;
 
@@ -989,7 +1134,10 @@ namespace LR2.Characters
         {
             Vector3 origin = transform.position + Vector3.up * 0.3f;
             SurfaceType surface = SurfaceType.Concrete;
-            if (Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore))
+            // on a stair the ramp he walks on says what the steps are made of
+            int mask = LR2Layers.GroundMask;
+            if (LR2MoveRules.StairHold && LR2.World.LR2Stairs.On(transform.position, out _)) mask |= 1 << LR2Layers.PlayerClip;
+            if (Physics.Raycast(origin, Vector3.down, out var hit, 1.2f, mask, QueryTriggerInteraction.Ignore))
                 surface = SurfaceDetector.Detect(hit.collider);
             var sc = GetComponent<SoldierController>();
             bool local = sc != null ? sc.IsHeardFirstPerson : (_combatant != null && _combatant.IsLocalPlayer);
@@ -1093,12 +1241,85 @@ namespace LR2.Characters
             else if (State == SoldierMoveState.Sliding) UpdateSliding();
             else UpdateGrounded();
 
-            if (_controller.enabled) _controller.Move(MoveVector * Dt);
+            if (_controller.enabled)
+            {
+                _hits = 0;
+                Vector3 before = transform.position;
+                _controller.Move(MoveVector * Dt);
+                _grounded = _controller.isGrounded;
+                if (Dt > 1e-4f)
+                {
+                    Vector3 moved = transform.position - before;
+                    _movedSpeed = new Vector2(moved.x, moved.z).magnitude / Dt;
+                    if (State == SoldierMoveState.Sliding) { _slideMoved = _movedSpeed; ClearBlocked(); }
+                    else if (State == SoldierMoveState.InAir) ClearBlocked();
+                    else StepBlocked();
+                }
+            }
+            if (State == SoldierMoveState.Sprinting) _sprintSpeed = Speed;
             UpdateAnimatorParams();
             UpdateFootsteps();
 
             if (_combatant != null) _combatant.Velocity = Velocity;
             _cachedState = State;
+        }
+
+        private void ClearBlocked()
+        {
+            _blockedFor = _sprintStuck = 0f;
+            _blocked = false;
+        }
+
+        /// <summary>After the move of a step on the ground: a soldier who gets less than half of the speed he asks for, and touches
+        /// something, loses the part of his velocity that goes into it (the part along it stays).</summary>
+        private void StepBlocked()
+        {
+            if (!LR2MoveRules.Blocked) { ClearBlocked(); _sprintBlocked = false; return; }
+            float dt = Dt;
+            if (_hits == 0)
+            {
+                _freeFor += dt;
+                if (_freeFor > BlockedForgets) ClearBlocked();
+                if (_freeFor >= ObstacleGone) _sprintBlocked = false;
+                return;
+            }
+            _freeFor = 0f;
+
+            if (State == SoldierMoveState.Sprinting && _movedSpeed < BlockedSprintSpeed)
+            {
+                _sprintStuck += dt;
+                // a latch and not StopSprint: with the key held the sprint would start again in the next step
+                if (_sprintStuck >= BlockedSprintAfter) _sprintBlocked = true;
+            }
+            else _sprintStuck = 0f;
+            if (_movedSpeed > BlockedSprintRecover) _sprintBlocked = false;
+
+            if (_commanded < 0.5f || _movedSpeed >= _commanded * 0.5f) { _blockedFor = 0f; _blocked = false; return; }
+            _blockedFor += dt;
+            if (_blockedFor < BlockedAfter) return;
+            float into = Mathf.Max(CutInto(_hitA), _hits > 1 ? CutInto(_hitB) : 0f);
+            if (!_blocked && into > 0f) Bumped?.Invoke(_hitA, into);
+            _blocked = true;
+        }
+
+        private float CutInto(Vector3 normal)
+        {
+            float into = -(_velocity.x * normal.x + _velocity.z * normal.z);
+            if (into <= 0f) return 0f;
+            _velocity += normal * into;
+            return into;
+        }
+
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            Vector3 n = hit.normal;
+            if (n.y > 0.5f) return;                          // the ground
+            n.y = 0f;
+            float length = n.magnitude;
+            if (length < 0.3f) return;                       // a ceiling
+            n /= length;
+            if (_hits == 0) { _hitA = n; _hits = 1; }
+            else if (Vector3.Dot(n, _hitA) < 0.9f) { _hitB = n; _hits = 2; }
         }
 
         private void LateUpdate()

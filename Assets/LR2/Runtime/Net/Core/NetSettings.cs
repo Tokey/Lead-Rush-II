@@ -241,6 +241,18 @@ namespace LR2.Net
         public bool friendlyFire = false;
         [NetOpt("Match", "Log every shot", "Write one line per shot with lag, rewind and both results.")]
         public bool logShots = true;
+        [NetOpt("Match", "Smooth slide", "A slide brakes evenly and keeps its speed at the end.")]
+        public bool smoothSlide = OwnSmoothSlide;
+        [NetOpt("Match", "Stopped by obstacles", "A soldier who runs into something slows down and stops sprinting.")]
+        public bool blockedSpeed = OwnBlockedSpeed;
+        [NetOpt("Match", "Hold to stairs and ramps", "Soldiers stay on the ground on the way down stairs and slopes.")]
+        public bool stairHold = OwnStairHold;
+        [NetOpt("Match", "No fire against a wall", "A soldier who leans on a wall he faces cannot fire or raise the sight.")]
+        public bool wallBlock = OwnWallBlock;
+
+        /// <summary>What the four movement rules above start with on the host's PC: its own run switches (LR2MoveRules sets these;
+        /// this file knows nothing of the game, so that console tests can build it).</summary>
+        public static bool OwnSmoothSlide = true, OwnBlockedSpeed = true, OwnStairHold = true, OwnWallBlock = true;
 
         // ================================================================ reflection table
         public sealed class Option

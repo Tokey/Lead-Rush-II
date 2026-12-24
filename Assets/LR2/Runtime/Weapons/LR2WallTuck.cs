@@ -87,4 +87,139 @@ namespace LR2.Weapons
             Still = true;
         }
     }
+
+    /// <summary>
+    /// B354 follow-on (<c>-lr2NoReadyPose</c> for the small tuck above): the gun pulled in at a wall, as in Battlefield 6. It follows the
+    /// distance, and the muzzle stays out of the wall: down and to the left (low ready), up when he looks up or only something low is
+    /// ahead (high ready), turned away from a wall at the side, or a small dip before a soldier. Poses turn about the wrist on the
+    /// grip, so the right hand stays where it is. The numbers were checked against recorded hip poses: hands within reach of the arms,
+    /// the gun clear of the eye.
+    /// </summary>
+    public struct LR2WallReady
+    {
+        public enum Pose { Low, High, Side, Person }
+
+        /// <summary>The gun begins to give way this far before its muzzle would touch, and has given way fully at <see cref="Full"/>.</summary>
+        public const float Early = 0.08f, Full = 0.12f;
+        // the wall can stand this close to the weapon bone when he leans on it: the muzzle of a full pose stays behind it
+        private const float Nearest = 0.02f;
+
+        // degrees: pitch (up is positive), yaw (to the right), cant (the top to the left). Metres: right, up, back.
+        // Long guns take more pitch than these, up to the limits.
+        private const float LowPitch = 60f, LowPitchMost = 80f, LowYaw = 45f, LowCant = 25f;
+        private const float HighPitch = 55f, HighPitchMost = 75f, HighYaw = 30f;
+        private static readonly Vector3 LowShift = new Vector3(-0.05f, -0.04f, -0.10f), HighShift = new Vector3(0.04f, 0.02f, -0.08f);
+        private static readonly Vector3 SideShift = new Vector3(-0.04f, -0.05f, -0.05f), PersonShift = new Vector3(-0.03f, -0.02f, -0.10f);
+        private static readonly Vector3 SideTurn = new Vector3(10f, 40f, 15f), PersonTurn = new Vector3(-15f, 10f, 8f);
+
+        private const float InTau = 0.055f, OutTau = 0.06f, PoseTau = 0.075f, Hold = 0.1f;   // faster turns the gun at over 600 deg/s
+        private const float LookUp = 15f, LookUpOver = 7f;                              // degrees above the horizon, with hysteresis
+        private const float SideOn = 0.75f, SideOff = 0.6f;                             // how much of the wall's normal points sideways
+
+        private LR2Glide _weight, _pitch, _yaw, _cant, _right, _up, _back;
+        private float _goal, _lost;
+        private Pose _pose;
+
+        /// <summary>0..1 (times the amount): how much of the pose is in the gun.</summary>
+        public float Weight => _weight.x;
+        public Pose Now => _pose;
+        public bool Still => _weight.x == 0f && _goal == 0f;
+        public Quaternion Turn => Quaternion.Euler(-_pitch.x * _weight.x, _yaw.x * _weight.x, 0f) * Quaternion.AngleAxis(_cant.x * _weight.x, Vector3.forward);
+        public Vector3 Shift => new Vector3(_right.x, _up.x, _back.x) * _weight.x;
+
+        /// <summary>How far ahead of the weapon bone the probes have to look.</summary>
+        public static float Reach(float muzzle) => muzzle + 0.10f;
+
+        /// <summary>0 with the wall out of reach, 1 from <see cref="Full"/> metres of room on.</summary>
+        public static float Near(float free, float muzzle) => Mathf.Clamp01((muzzle + Early - free) / Mathf.Max(0.05f, muzzle + Early - Full));
+
+        /// <param name="free">metres between the weapon bone and the wall along the bore</param>
+        /// <param name="normal">of the wall, in the axes of the gun</param>
+        /// <param name="upward">y of the same normal in the world: a floor lifts the gun</param>
+        /// <param name="person">the nearest thing is a soldier</param>
+        /// <param name="lowOnly">nothing before the gun, something lower down</param>
+        /// <param name="tip">the muzzle in the axes of the gun, from the weapon bone</param>
+        /// <param name="wrist">the wrist on the grip, the same way</param>
+        /// <param name="lookPitch">degrees, down is positive</param>
+        /// <param name="height">of the weapon bone above the soldier's feet</param>
+        public void Step(bool hit, float free, Vector3 normal, float upward, bool person, bool lowOnly, Vector3 tip, Vector3 wrist,
+            float lookPitch, float height, float amount, float dt)
+        {
+            if (hit)
+            {
+                _lost = 0f;
+                // a curve that gives way early: with a straight line the middle of the way left a long muzzle in the wall
+                _goal = Mathf.Sin(Near(free, Mathf.Max(0.1f, tip.z)) * Mathf.PI * 0.5f) * amount;
+
+                Pose pose;
+                if (person) pose = Pose.Person;
+                else if (lowOnly || upward > 0.7f || lookPitch < -(_pose == Pose.High ? LookUpOver : LookUp)) pose = Pose.High;
+                else if (Mathf.Abs(normal.x) > (_pose == Pose.Side ? SideOff : SideOn)) pose = Pose.Side;
+                else pose = Pose.Low;
+
+                if (pose == Pose.Low)
+                {
+                    // crouched with a long gun the muzzle would go into the floor: up instead
+                    PoseOf(Pose.Low, normal, tip, wrist, out Vector3 t, out Vector3 s);
+                    Vector3 low = wrist + Quaternion.Euler(-t.x, t.y, 0f) * Quaternion.AngleAxis(t.z, Vector3.forward) * (tip - wrist) + s;
+                    if (height + low.y < 0.03f) pose = Pose.High;
+                }
+                _pose = pose;
+                PoseOf(pose, normal, tip, wrist, out Vector3 turn, out Vector3 shift);
+
+                // a gun that has not begun to move takes the pose at once
+                if (_weight.x < 0.01f)
+                {
+                    _pitch = new LR2Glide(turn.x); _yaw = new LR2Glide(turn.y); _cant = new LR2Glide(turn.z);
+                    _right = new LR2Glide(shift.x); _up = new LR2Glide(shift.y); _back = new LR2Glide(shift.z);
+                }
+                else
+                {
+                    _pitch.Step(turn.x, PoseTau, dt); _yaw.Step(turn.y, PoseTau, dt); _cant.Step(turn.z, PoseTau, dt);
+                    _right.Step(shift.x, PoseTau, dt); _up.Step(shift.y, PoseTau, dt); _back.Step(shift.z, PoseTau, dt);
+                }
+            }
+            else if ((_lost += dt) > Hold) _goal = 0f;
+
+            _weight.Step(_goal, _goal > _weight.x ? InTau : OutTau, dt, 0.001f);
+        }
+
+        /// <summary>Degrees (pitch, yaw, cant) and metres (right, up, ahead) of a pose at its full.</summary>
+        private static void PoseOf(Pose pose, Vector3 normal, Vector3 tip, Vector3 wrist, out Vector3 turn, out Vector3 shift)
+        {
+            switch (pose)
+            {
+                case Pose.High:
+                    turn = new Vector3(Pitch(tip, wrist, 0f, -HighYaw, HighShift.z, false), -HighYaw, 0f);
+                    shift = HighShift;
+                    break;
+                case Pose.Side:
+                    turn = new Vector3(SideTurn.x, normal.x < 0f ? -SideTurn.y : SideTurn.y, SideTurn.z);
+                    shift = SideShift;
+                    break;
+                case Pose.Person:
+                    turn = PersonTurn;
+                    shift = PersonShift;
+                    break;
+                default:
+                    turn = new Vector3(-Pitch(tip, wrist, LowCant, -LowYaw, LowShift.z, true), -LowYaw, LowCant);
+                    shift = LowShift;
+                    break;
+            }
+        }
+
+        /// <summary>Degrees of pitch (without sign) that keep the muzzle behind the nearest wall, never less than the pose's own.</summary>
+        private static float Pitch(Vector3 tip, Vector3 wrist, float cant, float yaw, float back, bool down)
+        {
+            Vector3 p = Quaternion.AngleAxis(cant, Vector3.forward) * (tip - wrist);
+            float sin = Mathf.Sin(yaw * Mathf.Deg2Rad), cos = Mathf.Cos(yaw * Mathf.Deg2Rad);
+            float room = (Nearest - wrist.z - back + p.x * sin) / cos;          // what is left for the barrel after the yaw
+            float length = Mathf.Max(0.01f, Mathf.Sqrt(p.y * p.y + p.z * p.z));
+            float bore = Mathf.Atan2(p.y, p.z), bent = Mathf.Acos(Mathf.Clamp(room / length, -1f, 1f));
+            float need = (down ? bent + bore : bent - bore) * Mathf.Rad2Deg;
+            return down ? Mathf.Clamp(need, LowPitch, LowPitchMost) : Mathf.Clamp(need, HighPitch, HighPitchMost);
+        }
+
+        public void Clear() => this = default;
+    }
 }

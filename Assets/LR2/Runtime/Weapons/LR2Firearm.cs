@@ -393,6 +393,9 @@ namespace LR2.Weapons
         public SightPivotLink SightPivot => _sightPivotLink;
         /// <summary>What a wall does to this gun right now (null with the old layer). For checks.</summary>
         public LR2WallLink AtWall => _wallLink;
+        /// <summary>The trigger works or has just worked: the ready pose brings the gun back on the line.</summary>
+        internal bool FiringNow => (_triggerHeld && AmmoInMagazine > 0) || Time.time - Mathf.Max(_shownShotAt, Mathf.Max(_lastShotAt, _lastShotTime)) < 0.15f;
+        private float _shownShotAt = -10f;            // a shot that is only shown: another PC's soldier, a replay
         // The curve Kinemation's ADS layer applies to its linear aiming weight (see SetAdsCurve): which way it was built
         // and the point (weight, eased value) it starts from.
         private bool _adsCurveIn = true;
@@ -1445,7 +1448,8 @@ namespace LR2.Weapons
             _wallSettings.rigAsset = old.rigAsset;
             _wallSettings.weaponIkBone = old.weaponIkBone;
             _wallSettings.alpha = old.alpha;
-            _wallSettings.curveBlending = old.curveBlending;
+            // the ready pose takes none of the masks: LR2WallLink knows when the gun has to be on the line
+            if (!LR2Anim.ReadyPose) _wallSettings.curveBlending = old.curveBlending;
             _wallSettings.link = _wallLink;
             int ik = list.FindLastIndex(s => s is KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer.IkLayerSettings);
             list.Insert(ik < 0 ? list.Count : ik, _wallSettings);
@@ -2587,12 +2591,13 @@ namespace LR2.Weapons
             if (muzzleFlash != null)
             {
                 float flashAds = owner.IsLocalPlayer ? AdsEased : 0f; // B242: smaller flash and light in the sight
+                PlaceFlash();
                 if (!_suppressorFitted) muzzleFlash.Play(flashAds); // B136: a fitted suppressor hides the flash
                 else muzzleFlash.PlaySuppressed(flashAds);          // B242: v2 shows a small dim pop; the old look shows nothing
                 // 12-19 (user: BF6's muzzle flash lights the player orange): the shooter's own gun and hands, seen from their eyes
                 if (owner.IsViewedFirstPerson) LR2ShooterGlow.Shot(owner, Muzzle, transform, muzzleFlash.LastShare, AdsEased);
             }
-            LR2WallDust.Muzzle(Muzzle.position, Muzzle.forward, _suppressorFitted);     // B290
+            LR2WallDust.Muzzle(LR2Anim.ReadyPose ? SoundAt() : Muzzle.position, Muzzle.forward, _suppressorFitted);     // B290
             if (_gunParts != null) _gunParts.OnShot();
             TriggerShotAt = Time.time;
             if (shellEjector != null && definition != null && definition.audio != null)
@@ -2687,17 +2692,19 @@ namespace LR2.Weapons
 
         public void PlayReplayShotEffects(Vector3 endPoint, bool hasEndPoint, bool suppressed, bool aiming, bool firstPerson, bool tracer = true)
         {
+            _shownShotAt = Time.time;
             Vector3 mPos = Muzzle.position;
             Vector3 targetEnd = hasEndPoint ? endPoint : mPos + (Owner != null ? Owner.AimDirection : transform.forward) * 45f;
             if (tracer) TracerSystem.Spawn(mPos, targetEnd, Owner != null && Owner.Combatant != null ? Owner.Combatant.Team == TeamId.Alpha : (bool?)null, Muzzle,
                 BulletPath.For(definition, suppressed), firstPerson);
             if (muzzleFlash != null)
             {
+                PlaceFlash();
                 if (!suppressed) muzzleFlash.Play(aiming && firstPerson ? 1f : 0f);
                 else muzzleFlash.PlaySuppressed(aiming && firstPerson ? 1f : 0f);
                 if (firstPerson && Owner != null) LR2ShooterGlow.Shot(Owner, Muzzle, transform, muzzleFlash.LastShare, aiming ? 1f : 0f);
             }
-            LR2WallDust.Muzzle(mPos, Muzzle.forward, suppressed);
+            LR2WallDust.Muzzle(LR2Anim.ReadyPose ? SoundAt() : mPos, Muzzle.forward, suppressed);
             if (_gunParts != null) _gunParts.OnShot();
             TriggerShotAt = Time.time;
             if (shellEjector != null && definition != null && definition.audio != null)
@@ -2734,6 +2741,20 @@ namespace LR2.Weapons
             if (LR2GunAtWall.Enabled && Physics.Linecast(transform.position - ahead * LR2WallTuck.Behind, pos, out var wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 pos = wall.point - ahead * 0.05f;
             return pos;
+        }
+
+        private Vector3 _flashLocal;
+        private bool _flashKept;
+
+        /// <summary>A muzzle that is in a wall flashes on the near side of it, where the sound comes from.</summary>
+        private void PlaceFlash()
+        {
+            if (!LR2Anim.ReadyPose) return;
+            var flash = muzzleFlash.transform;
+            if (!_flashKept) { _flashLocal = flash.localPosition; _flashKept = true; }
+            flash.localPosition = _flashLocal;
+            Vector3 from = SoundAt();
+            if (from != Muzzle.position) flash.position = from;
         }
 
         private void PlayShotAudio()
