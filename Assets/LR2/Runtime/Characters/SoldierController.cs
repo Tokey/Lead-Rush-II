@@ -2084,7 +2084,8 @@ namespace LR2.Characters
             foreach (var r in gun.GetComponentsInChildren<Renderer>(false))
             {
                 // the laser of a dead soldier goes out with them (user 11-18), and no glow or smoke lies on the floor
-                if (!r.enabled || r.name == "LaserDot" || r.name == "LaserBeam" || r.name == "Barrel Heat Glow") continue;
+                // nor the live mesh of drops running on the gun (12-24): it is drawn anew for the gun in hand
+                if (!r.enabled || r.name == "LaserDot" || r.name == "LaserBeam" || r.name == "Barrel Heat Glow" || r.name == LR2.FX.GunBloodFX.RunoffName) continue;
                 Mesh mesh;
                 Vector3 scale = r.transform.lossyScale;
                 if (r is SkinnedMeshRenderer skin)

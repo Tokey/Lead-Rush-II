@@ -1685,6 +1685,25 @@ namespace LR2.World
                             Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_jolt: {fx.DescribeDrops()}"));
                         }
                     }
+                    // 12-24: the runoff as a film, from the hip in heavy rain, 1/30 s a picture, then one jolt. One gun a run:
+                    // -lr2Weapon mk18 and -lr2Weapon ak74
+                    if (fx != null && weather.ForceWeatherNow(WeatherKind.Thunderstorm))
+                    {
+                        weather.StormFx?.Quiet(90f);
+                        yield return Frames(Mathf.CeilToInt(9f / Step));
+                        string held = _player.ActiveItem != null ? _player.ActiveItem.name.Replace("(Clone)", "").Replace("LR2_", "") : "none";
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_film_{held}: rain {weather.EffectiveRain:0.00}, {fx.DescribeDrops()}"));
+                        for (int f = 0; f < 36; f++)
+                        {
+                            var joltCam = Camera.main;
+                            if (f == 24 && joltCam != null) fx.TestJolt(joltCam.transform.forward * 12f + joltCam.transform.right * 8f, 0.25f);
+                            _drawer.path = Path.Combine(_folder, $"drops_film_{held}_{f:00}.png");
+                            yield return null;
+                            while (_drawer.path != null) yield return null;
+                            yield return null;
+                        }
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_film_{held}_end: {fx.DescribeDrops()}"));
+                    }
                 }
             }
 

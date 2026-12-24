@@ -11,6 +11,7 @@ namespace LR2.FX
     /// Wet crimson 3D blood droplets welded tightly onto the held weapon's receiver/barrel (parented to ActiveItem,
     /// strictly forward of camera near plane) plus subtle peripheral lens specks on taking damage.
     /// </summary>
+    [DefaultExecutionOrder(910)]    // 12-24: the runoff is drawn (LateUpdate) once the gun is in its final pose
     public partial class GunBloodFX : MonoBehaviour
     {
         public static GunBloodFX Instance { get; private set; }
@@ -127,6 +128,7 @@ namespace LR2.FX
 
             ClearGunDroplets();
             ClearClothDrops();
+            DestroyRunoff();
             if (_clothBloodMat != null) Destroy(_clothBloodMat);
             if (_clothWetMat != null) Destroy(_clothWetMat);
             if (_screenCanvas != null) Destroy(_screenCanvas.gameObject);
@@ -194,14 +196,15 @@ namespace LR2.FX
         /// a drizzle; under a roof none come and those there run off or dry. Landed in batches twice a second (the gun's height map
         /// is measured once per batch).
         /// </summary>
-        private static bool GunDropsEnabled =>
+        private static bool GunDropsEnabled => s_dropsOn ??=        // asked every frame: a look through the command line is garbage
             (!LR2RunFlags.HasFlag("-lr2AimBench") && !LR2GraphicsCli.LegacyLighting)
             || LR2RunFlags.HasFlag("-lr2GunDrops")
             || LR2RunFlags.HasFlag("-lr2PairShots");
+        private static bool? s_dropsOn;
 
         private void RainOnGun()
         {
-            if (!GunDropsEnabled) { _waterDue = 0f; return; }
+            if (!GunDropsEnabled || RunoffOn) { _waterDue = 0f; return; }       // the runoff rains on the real surface itself
             var ws = LR2.World.WeatherSystem.Instance;
             bool open = ws != null && !ws.CameraIndoors && ws.EffectiveRain > 0.1f && _player != null && _player.IsAlive
                         && _soldier != null && _soldier.ActiveItem != null && !LR2.World.KillcamDirector.IsPlaying;
@@ -420,7 +423,7 @@ namespace LR2.FX
             }
         }
 
-        public int ActiveGunDropletCount => _gunDrops.Count;
+        public int ActiveGunDropletCount => _gunDrops.Count + RunoffCount();
         /// <summary>How near the eye a drop on the gun may sit (camera space z), as the placement uses it (q138: the receiver top the
         /// hip view shows is 7 to 20 cm away). The QA check reads it, so the two cannot drift apart.</summary>
         public static float NearLimit(Camera cam) => Mathf.Max(0.07f, (cam != null ? cam.nearClipPlane : 0.02f) * 2.5f);
@@ -742,6 +745,7 @@ namespace LR2.FX
         {
             int n = 0;
             if (cam == null) return 0;
+            n = RunoffVisible(cam);
             foreach (var d in _gunDrops)
             {
                 if (d.go == null || d.host == null) continue;
@@ -939,6 +943,8 @@ namespace LR2.FX
                 size *= water ? Mathf.Lerp(1f, nearK, 0.5f) : nearK;
                 // a bead of water that lands on another joins it, as on the lens
                 if (water && JoinWater(weaponRoot.TransformPoint(localPos), size)) continue;
+                // 12-24: a bead of blood runs and drips over the real surface (a smear stays where it hit)
+                if (bead && !water && RunoffBlood(weaponRoot, localPos, localNormal, size)) continue;
 
                 var go = new GameObject(water ? "[LR2_WaterBead]" : bead ? "[LR2_BloodBead]" : "[LR2_BloodSplat]");
                 go.layer = targetLayer;
@@ -1284,6 +1290,7 @@ namespace LR2.FX
 
         private void ClearGunDroplets()
         {
+            ClearRunoff();
             foreach (var d in _gunDrops)
                 if (d.go != null) Destroy(d.go);
             _gunDrops.Clear();
