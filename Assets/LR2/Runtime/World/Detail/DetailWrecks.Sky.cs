@@ -76,9 +76,11 @@ namespace LR2.World.Detail
                             // the floor slab stands a hand's width proud of the wall
                             if (k > 0 && (!gone || roll < 0.6f))
                             {
-                                float x1b = gone ? x0 + bay * (0.3f + rr.Next() * 0.7f) : x1;
-                                s.Quad(P(x0, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y + 0.14f, -0.22f), P(x0, y + 0.14f, -0.22f), n);
-                                s.Quad(P(x0, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, 0.9f), P(x0, y - 0.14f, 0.9f), Vector3.down);
+                                // a broken one hangs on the post that still stands, left or right
+                                float x0b = x0, x1b = x1, part = gone ? bay * (0.3f + rr.Next() * 0.7f) : bay;
+                                if (Column(i) >= k) x1b = x0 + part; else x0b = x1 - part;
+                                s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y + 0.14f, -0.22f), P(x0b, y + 0.14f, -0.22f), n);
+                                s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, 0.9f), P(x0b, y - 0.14f, 0.9f), Vector3.down);
                             }
                             // the post at the left of the bay
                             if (k < Column(i) && (style != 1 || i == 0 || gone))
@@ -115,9 +117,12 @@ namespace LR2.World.Detail
                         if (rt.Chance(0.35f))
                         {
                             // a slab of the floor above, fallen on one edge
-                            float drop = rt.Range(0.8f, 2.6f), keep = rt.Range(0.45f, 0.9f);
+                            float keep = rt.Range(0.45f, 0.9f);
                             var q = Quaternion.Euler(rt.Range(-30f, 30f), rt.Range(-15f, 15f), rt.Range(-35f, 35f));
-                            DetailKit.One(s, 0, new Vector3(x0 + bw * 0.5f, high * FloorH - drop * 0.6f, z0 + bd * 0.5f), new Vector3(bw * keep, 0.24f, bd * keep), q);
+                            var slab = new Vector3(bw * keep, 0.24f, bd * keep);
+                            // half of its height as it lies, so that its lowest edge is on the floor
+                            float rest = 0.5f * (Mathf.Abs((q * Vector3.right).y) * slab.x + Mathf.Abs((q * Vector3.up).y) * slab.y + Mathf.Abs((q * Vector3.forward).y) * slab.z);
+                            DetailKit.One(s, 0, new Vector3(x0 + bw * 0.5f, y + rest, z0 + bd * 0.5f), slab, q);
                         }
                     }
             }
