@@ -286,7 +286,7 @@ namespace LR2.World
         /// <summary>Only where the feet are of concrete: three grenades right at the feet on the side of the fall burst them.</summary>
         private void Heard(NoiseEvent e)
         {
-            if (_phase != Phase.Stands || e.type != NoiseType.Explosion || !Playing || !isActiveAndEnabled || TelemetryMatchReplayer.IsPlaying) return;
+            if (_phase != Phase.Stands || NetWorld.Shows || e.type != NoiseType.Explosion || !Playing || !isActiveAndEnabled || TelemetryMatchReplayer.IsPlaying) return;
             Vector3 p = Quaternion.Inverse(_frame) * (e.position - _foot);
             if (p.y > 2.5f || p.x < -0.4f || p.x > 3.6f || Mathf.Abs(p.z) > 3.4f || ++_blasts < 3) return;
             Begin(1, (int)(Mathf.Abs(e.position.x * 131f) + Mathf.Abs(e.position.z * 977f)) & 0xFFFF, e.source, replay: false, lightning: false);
@@ -325,6 +325,25 @@ namespace LR2.World
                 Bolt(seed, _site.letsGo, s_hits, LandsRound, _site.kind == LR2Fallout.Kind.Water && s_hits.Count > 0 ? s_hits[0] : 1e9f);
             }
             if (!_quiet) LR2LevoSounds.Groan(W(new Vector3(0f, _site.high * 0.4f, 0f)), 1f);
+            return true;
+        }
+
+        internal override bool NetBegin(int way, int seed, Combatant by, bool lightning, float ago)
+        {
+            bool late = ago > Late;
+            _quiet = late;
+            _ago = late ? ago : 0f;
+            try
+            {
+                if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
+                _began -= ago;
+                if (late)
+                {
+                    Run(ago);
+                    LR2LevoDanger.Clear();
+                }
+            }
+            finally { _quiet = false; _ago = 0f; }
             return true;
         }
 
@@ -668,6 +687,7 @@ namespace LR2.World
         /// <summary>Nobody stays inside a part that lies: to the nearest free floor beside it.</summary>
         private void Free()
         {
+            if (NetWorld.Shows) return;       // where a soldier stands is the server's word
             for (int i = Combatant.All.Count - 1; i >= 0; i--)
             {
                 var c = Combatant.All[i];

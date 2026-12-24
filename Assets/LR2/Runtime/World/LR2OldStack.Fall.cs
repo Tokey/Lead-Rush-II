@@ -89,6 +89,35 @@ namespace LR2.World
             return true;
         }
 
+        internal override bool NetBegin(int way, int seed, Combatant by, bool lightning, float ago)
+        {
+            bool late = ago > Late;
+            _quiet = late;
+            _ago = late ? ago : 0f;
+            try
+            {
+                if (_phase == Phase.Stands && !late) Press();
+                if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
+                _began -= ago;
+                if (late)
+                {
+                    Run(ago);
+                    LR2LevoDanger.Clear();
+                }
+            }
+            finally { _quiet = false; _ago = 0f; }
+            return true;
+        }
+
+        /// <summary>A client: the pressure as the server had it, for the row. The last cells can have come since the last look.</summary>
+        private void Press()
+        {
+            int gone = 0;
+            for (int i = 0; i < _walls.Length; i++)
+                if (_cells[i] != null || _walls[i].TryGetComponent(out _cells[i])) gone += _cells[i].CellsGone;
+            if (gone > 0) Measure(first: false);
+        }
+
         private static readonly List<float> s_hits = new List<float>(2);
         private int _torn;
         private Vector3 _topLay;
@@ -475,6 +504,7 @@ namespace LR2.World
         /// <summary>Nobody stays inside: who is still in a lying section goes to the nearest free floor beside it.</summary>
         private void Free()
         {
+            if (NetWorld.Shows) return;       // where a soldier stands is the server's word
             for (int i = Combatant.All.Count - 1; i >= 0; i--)
             {
                 var c = Combatant.All[i];

@@ -167,6 +167,7 @@ namespace LR2.Net
         // ================================================================ per frame
         private void ClientUpdate(double now)
         {
+            ClientWorld();
             var st = S;
             float dt = Time.unscaledDeltaTime;
             double rtt = _s.Rtt.Rtt;
@@ -618,6 +619,7 @@ namespace LR2.Net
                     return;
                 }
                 case NetMsg.Despawn: RemoveEnt(r.Byte()); return;
+                case NetMsg.World: ReadWorld(ref r); return;
                 case NetMsg.Order:
                 {
                     var e = Find(r.Byte());

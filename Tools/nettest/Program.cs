@@ -18,6 +18,7 @@ static class Program
     static int Main()
     {
         Buffers();
+        Cells();
         Settings();
         ConditionerDelay();
         ConditionerLoss();
@@ -56,6 +57,46 @@ static class Program
         Check("command round trip", r.Ok && d.seq == 77 && Near(d.dt, c.dt, 0.00002) && Near(d.moveX, -1, 0.01) && Near(d.moveY, 0.5, 0.01)
               && Near(d.yaw, 359.5, 0.01) && Near(d.pitch, -88, 0.01) && d.buttons == c.buttons && d.lean == -1 && d.weaponSlot == 2
               && d.attachmentSlot == -1 && Near(d.viewTime, 100.1234, 0.0001) && Near(d.aimOy, 1.6, 0.001) && Near(d.aimYaw, 12, 0.01), w.Length + " bytes");
+    }
+
+    // B329: the cells of a wall as runs
+    static void Cells()
+    {
+        var w = new NetWriter(4);
+        uint[] numbers = { 0, 1, 127, 128, 16383, 16384, 2097151, 2097152, 268435455, 268435456, uint.MaxValue };
+        foreach (uint n in numbers) w.Var(n);
+        var r = new NetReader(w.Data, 0, w.Length);
+        bool ok = true;
+        foreach (uint n in numbers) ok &= r.Var() == n;
+        ok &= r.Ok && r.Remaining == 0;
+        r = new NetReader(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x80, 0x01 }, 0, 6);
+        r.Var();
+        Check("numbers of 1 to 5 bytes", ok && !r.Ok, w.Length + " bytes for " + numbers.Length);
+
+        var rnd = new Random(5);
+        var got = new List<int>();
+        long bytes = 0, all = 0;
+        bool same = true, refused = true;
+        for (int turn = 0; turn < 1000; turn++)
+        {
+            int size = rnd.Next(1, 20000);
+            var set = new SortedSet<int>();
+            for (int b = rnd.Next(0, 40); b > 0; b--) for (int k = rnd.Next(size), end = Math.Min(size, k + rnd.Next(1, 60)); k < end; k++) set.Add(k);
+            if (turn % 7 == 0) { set.Add(0); set.Add(size - 1); }
+            var cells = new List<int>(set);
+            w.Reset(); NetCells.Write(w, cells); w.Byte(77);
+            bytes += w.Length - 1; all += cells.Count;
+            r = new NetReader(w.Data, 0, w.Length);
+            same &= NetCells.Read(ref r, got, size) && r.Byte() == 77 && r.Ok && r.Remaining == 0 && got.Count == cells.Count;
+            for (int i = 0; i < got.Count && same; i++) same = got[i] == cells[i];
+            if (cells.Count == 0) continue;
+            r = new NetReader(w.Data, 0, w.Length);
+            refused &= !NetCells.Read(ref r, got, cells[cells.Count - 1]) && !r.Ok && got.Count == 0;     // the wall ends one cell too early
+            r = new NetReader(w.Data, 0, w.Length - 2);
+            refused &= !NetCells.Read(ref r, got, size) && got.Count == 0;                                // cut off
+        }
+        Check("cells of a wall round trip", same, all + " cells in " + bytes + " bytes");
+        Check("cells past the wall or cut off are refused", refused);
     }
 
     static void Settings()

@@ -635,9 +635,10 @@ namespace LR2.World
         public static string GunplayJson() => Safe("gunplay", () =>
         {
             bool automated = LR2RunFlags.IsAutomatedRun;
-            // the launch's own switches: the game's properties also say "off" for the moment a kill cam or a replay plays
-            bool shotHoles = WallBreach.Enabled && !Flag("-lr2NoShotHoles") && LR2.Net.NetGame.Instance == null;
-            bool collapse = shotHoles && !Flag("-lr2NoCollapse") && (!automated || Flag("-lr2Collapse"));
+            // the launch's own switches: the game's properties also say "off" for the moment a kill cam or a replay plays.
+            // In a network match the walls break for everybody or for nobody (NetWorld), whichever PC spends the hits
+            bool shotHoles = LR2.Net.NetGame.Instance != null ? NetWorld.On : WallBreach.Enabled && !Flag("-lr2NoShotHoles");
+            bool collapse = shotHoles && !Flag("-lr2NoCollapse") && (NetWorld.On || !automated || Flag("-lr2Collapse"));
 
             var modes = new List<string>();
             foreach (var c in Combatant.All)
@@ -659,7 +660,7 @@ namespace LR2.World
                 .Put("LR2Firearm.ForceSuppressor", Flag("-lr2Suppressor"))
                 .Put("LR2Firearm.RecoilFit", !Flag("-lr2NoRecoilFit"))
                 .Put("LR2Firearm.HandShift", !Flag("-lr2NoHandShift") && (!automated || Flag("-lr2HandShift")))
-                .Put("LR2Lamp.Lamps", !Flag("-lr2NoLamps") && (!automated || Flag("-lr2Look")));
+                .Put("LR2Lamp.Lamps", NetWorld.On || !Flag("-lr2NoLamps") && (!automated || Flag("-lr2Look")));
             foreach (string s in Switches)
             {
                 int dot = s.IndexOf('.');

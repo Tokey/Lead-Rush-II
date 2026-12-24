@@ -48,7 +48,7 @@ namespace LR2.World
 
         private float _nextLook, _whole0, _woundAt = -1f;
         private int _goneSeen, _carryAll, _afterWound;
-        private bool _creaked;
+        private bool _creaked, _mapCame;
         private readonly List<Vector3> _carry = new List<Vector3>(200);
 
         public override Vector3 Foot => _foot;
@@ -224,6 +224,7 @@ namespace LR2.World
         {
             float before = _lookedAt;
             _lookedAt = Time.time;
+            _mapCame |= NetWorld.Shows && before <= NetWorld.StateAt;
             if (!Playing) return;
             LogStands(ShaftY + LR2StackShape.Height);
             int gone = 0;
@@ -232,7 +233,9 @@ namespace LR2.World
                 if (_cells[i] == null && !_walls[i].TryGetComponent(out _cells[i])) continue;
                 gone += _cells[i].CellsGone;
             }
-            if (gone == _goneSeen || !CellWall.CollapseOn) return;       // the flags last: they are read from the command line
+            bool old = _mapCame;        // a client who got the whole map since the last look: that wound may be old, so it makes no sound
+            _mapCame = false;
+            if (gone == _goneSeen || !(NetWorld.Shows || CellWall.CollapseOn)) return;       // the flags last: they are read from the command line
             _goneSeen = gone;
             Vector3 middle = Measure(first: false);
             float left = _carry.Count / (float)_carryAll;
@@ -244,10 +247,12 @@ namespace LR2.World
             {
                 if (Pressure < CreaksAt || _creaked) return;
                 _creaked = true;
+                if (old) return;
                 LR2StackSounds.Creak(_foot + Vector3.up * 2f);
                 Shed(ShaftY, 0.5f);
                 return;
             }
+            if (NetWorld.Shows) return;       // a client's chimney falls by the server's word (BigFall)
             Combatant by = null;
             foreach (var c in _cells) if (c != null && c.BlastBy != null) by = c.BlastBy;
             int seed = (gone * 7919 ^ Mathf.RoundToInt(middle.x * 1000f) * 31 ^ Mathf.RoundToInt(middle.z * 1000f)) & 0xFFFF;

@@ -19,16 +19,18 @@ namespace LR2.World
     /// along its blocks, with steel bars across concrete ones and rubble below. A breach is only cut where the map's invisible
     /// player wall (layer PlayerClip, with its ceiling) stands between the floor and the hole, so nobody can climb or jump through.</item>
     /// <item>Shots into one place of a wall (15 cm) open a hole after about 15 to 25 hits (more for thicker and harder walls); later
-    /// shots at its edge tear it up to 40 cm across, never wide enough to pass. Not in a network match (the server would have to
-    /// decide holes for every PC) and not in the killcam.</item>
+    /// shots at its edge tear it up to 40 cm across, never wide enough to pass. In a network match the server spends the hits and
+    /// the others show its holes (<see cref="NetWorld"/>). Not in the killcam.</item>
     /// </list>
     /// A wall that gets a hole is rebuilt as a grid of 5 cm cells (<see cref="CellWall"/>). Live play only; <c>-lr2Breach</c> in
     /// scripted runs, <c>-lr2NoBreach</c> off, <c>-lr2NoShotHoles</c> keeps the breaches but no shot holes.
     /// </summary>
     public static class WallBreach
     {
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoBreach") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Breach"));
-        public static bool ShotHolesOn => Enabled && !LR2RunFlags.HasFlag("-lr2NoShotHoles") && LR2.Net.NetGame.Instance == null && !KillcamDirector.IsPlaying && !TelemetryMatchReplayer.IsPlaying;
+        public static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoBreach") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Breach"));
+        /// <summary>Rounds that land here count. In a network match only on the server, and there also while its own player watches a killcam.</summary>
+        public static bool ShotHolesOn => LR2.Net.NetGame.Instance != null ? NetWorld.Decides
+            : Enabled && !LR2RunFlags.HasFlag("-lr2NoShotHoles") && !KillcamDirector.IsPlaying && !TelemetryMatchReplayer.IsPlaying;
         public static string Last { get; private set; } = "";
         public static int HolesOpened { get; internal set; }
 
@@ -60,7 +62,7 @@ namespace LR2.World
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
             try { BreachBoundary(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B324 wall breaches failed: " + e); }
-            if (CellWall.CollapseOn)
+            if (CellWall.CollapseOn || NetWorld.Shows)
             {
                 LR2BreakSounds.WarmCrumble();
                 CellWall.WarmRebar();
@@ -138,8 +140,10 @@ namespace LR2.World
         /// <paramref name="by"/> (who set it off, may be null) is only for the match log.</summary>
         public static void OnBlast(Vector3 at, float power, Combatant by = null)
         {
-            if (!CellWall.CollapseOn) return;
+            bool shows = NetWorld.Shows;
+            if (!shows && !CellWall.CollapseOn) return;
             LR2WallDust.Shaken(at, power);
+            if (shows) return;       // what it opens comes from the server
             int n = Physics.OverlapSphereNonAlloc(at, CellWall.BlastReach + 0.1f, s_blast, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
             s_blasted.Clear();
             // nothing else between the blast and a wall; settled for all of them before the first one opens
@@ -158,7 +162,7 @@ namespace LR2.World
                 bool made = false;
                 if (Owners.TryGetValue(col, out var owned)) wall = owned;
                 else if (col is BoxCollider box && box.attachedRigidbody == null && box.GetComponent<MeshRenderer>() != null
-                         && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform))
+                         && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform) && (!NetWorld.On || NetWorld.Names(box)))
                 {
                     long from = LR2.Core.LR2HitchLog.Begin;
                     wall = CellWall.Make(box, box.gameObject.scene);
@@ -166,7 +170,7 @@ namespace LR2.World
                     if (wall != null) { made = true; s_pending.Remove(box); }
                 }
                 long hit = LR2.Core.LR2HitchLog.Begin;
-                if (wall != null && s_blasted.Add(wall)) wall.OnBlast(at, power, by);
+                if (wall != null && (!NetWorld.On || wall.NetNamed) && s_blasted.Add(wall)) wall.OnBlast(at, power, by);
                 LR2.Core.LR2HitchLog.Took("wall blasted", hit);
                 hit = LR2.Core.LR2HitchLog.Begin;
                 if (made) wall.RebuildAll();     // once, with the hole in it
@@ -179,11 +183,15 @@ namespace LR2.World
         {
             if (col == null || !ShotHolesOn) return;
             if (surface == SurfaceType.Glass || surface == SurfaceType.Water || surface == SurfaceType.Fabric || surface == SurfaceType.Flesh) return;
-            if (Owners.TryGetValue(col, out var owned) && owned != null) { owned.OnBulletHit(point, normal, dir, surface, by); return; }
+            if (Owners.TryGetValue(col, out var owned) && owned != null)
+            {
+                if (!NetWorld.On || owned.NetNamed) owned.OnBulletHit(point, normal, dir, surface, by);
+                return;
+            }
 
             var box = col as BoxCollider;
             if (box == null || box.attachedRigidbody != null || box.GetComponent<MeshRenderer>() == null) return;
-            if (!CellWall.IsWallShape(box.transform, box, out bool lenZ)) return;
+            if (!CellWall.IsWallShape(box.transform, box, out bool lenZ) || NetWorld.On && !NetWorld.Names(box)) return;
             if (!s_pending.TryGetValue(box, out var hits))
             {
                 if (s_pending.Count > 256) s_pending.Clear();
@@ -479,6 +487,7 @@ namespace LR2.World
             mr.enabled = false;
             box.enabled = false;
             InitCollapse();
+            InitNet();
             if (Bricked) StartBricks();
         }
 
@@ -518,6 +527,7 @@ namespace LR2.World
             _solid[j * _nu + i] = false;
             if (_tryOut) return;      // only worked out ahead (WorkOutStanding)
             _emptied++;
+            if (NetWorld.On) NetNote(j * _nu + i);
             if (_dustOn) _dustCells.Add(j * _nu + i);
             if (GameEvents.WorldLogWanted || Bricked) NoteGone(j * _nu + i);
             if (_chunkSolid != null) _chunkSolid[_chunk[j * _nu + i]]--;
@@ -576,7 +586,7 @@ namespace LR2.World
             _gone.Add(k);
         }
 
-        internal void ForgetGone() => _gone?.Clear();
+        internal void ForgetGone() { _gone?.Clear(); NetForget(); }
 
         /// <summary>The match log is about to close: write the cells that still wait for their row.</summary>
         internal static void FlushAllCells()
@@ -588,6 +598,12 @@ namespace LR2.World
         private void FlushCells()
         {
             if (_gone == null || _gone.Count == 0) return;
+            if (NetWorld.RowsWait)
+            {
+                // a client that came in: its match log does not run yet. The rows wait, the bricks do not: rounds and feet meet them
+                if (Bricked && _lastRowGone != _emptied) BrickRowOut();
+                return;
+            }
             if (GameEvents.WorldLogWanted)
             {
                 _gone.Sort();
@@ -993,6 +1009,7 @@ namespace LR2.World
                 if (_jagged) FacetHit(p, hole.c, grow ? hole.r + 0.25f : MaxHoleRadius - FacetSize * 0.4f);
                 else Carve(p, 0.035f, hole.seed + 7, hole.c, grow ? hole.r + 0.12f : MaxHoleRadius);
                 Opened(PlaneToWorld(hole.c.x, hole.c.y, 0f), hole.r, point, normal, dir, false);
+                NetHoleAt(hole.c, hole.r, NetHoleKind.Wider);
                 if (grow) { _supportDue = true; _supportBy = null; }
                 return;
             }
@@ -1024,6 +1041,7 @@ namespace LR2.World
             BiggestHole = Mathf.Max(BiggestHole, _jagged ? Mathf.Max(hole.r, FacetSize * 0.5f) : hole.r);
             WallBreach.HolesOpened++;
             LogHole(PlaneToWorld(centre.x, centre.y, 0f), hole.r, "src=bullet");
+            NetHoleAt(centre, hole.r, NetHoleKind.Shots);
             Opened(PlaneToWorld(centre.x, centre.y, 0f), hole.r, point, normal, dir, true);
         }
 
@@ -1066,7 +1084,7 @@ namespace LR2.World
             if (_dustCells.Count > 0) FlushDust();
             LR2.Core.LR2HitchLog.Took("wall dust", from);
             from = LR2.Core.LR2HitchLog.Begin;
-            if (Building) CollapseLate();
+            if (Building) { if (NetWorld.Shows) ShowLate(); else CollapseLate(); }
             LR2.Core.LR2HitchLog.Took("wall support", from);
             if (Bricked) { BricksLate(); return; }
             // cells that had to wait for the 0.08 s spacing and have no rebuild coming

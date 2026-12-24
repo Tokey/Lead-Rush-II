@@ -30,7 +30,7 @@ namespace LR2.World
     /// </summary>
     public sealed partial class CellWall
     {
-        public static bool ChunksOn => CollapseOn && !LR2RunFlags.HasFlag("-lr2NoWallChunks");
+        public static bool ChunksOn => (CollapseOn || NetWorld.Shows) && !LR2RunFlags.HasFlag("-lr2NoWallChunks");
         public static int ChunksKnocked { get; private set; }
 
         private const int MaxFragments = 48, MaxPieces = 12;
@@ -288,7 +288,9 @@ namespace LR2.World
             Vector3 centre = PlaneToWorld(cu / cells.Count, cv / cells.Count, 0f);
             var piece = Bricked ? null : NewPiece();
             bool solidPiece = piece != null && AddFragment(piece, cells);
+            int net = NetMark();
             foreach (int q in cells) SetEmpty(q % _nu, q / _nu);
+            if (solidPiece) NetPiece(net);
             // the wall's collider takes the new shape before the piece gets its body, or the piece starts inside the wall and is thrown out
             RebuildDirty();
             // what is left of a chunk the holes ate is a crumb: it goes as dust
@@ -343,8 +345,39 @@ namespace LR2.World
             foreach (var kv in _groupShare)
                 if (kv.Value >= 0.45f * Mathf.Max(1, _chunkSolid[kv.Key])) _take.Add(kv.Key);
             if (_take.Count == 0) return false;
+            if (!Bricked) LayOut();
 
-            // fewer, bigger fragments for a big fall; the fragments leave in a handful of pieces
+            // the cells of the chunks that go: the group's own and what those chunks hold of the standing wall beside it
+            float past = _jagged ? 0.25f : 0f;
+            int reachI = Mathf.CeilToInt((4.1f * _sx + past) / _cu), reachJ = Mathf.CeilToInt((2.7f * _sy + past) / _cv);
+            int i0 = Mathf.Max(0, gi0 - reachI), i1 = Mathf.Min(_nu - 1, gi1 + reachI), j0 = Mathf.Max(0, gj0 - reachJ), j1 = Mathf.Min(_nv - 1, gj1 + reachJ);
+            // a wall of bricks makes no pieces of its own: its cells leave at once and break into bricks (FallInBricks)
+            var all = Bricked ? Borrow() : null;
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    int k = j * _nu + i;
+                    if (!_solid[k] || !_take.Contains(_chunk[k])) continue;
+                    if (all != null) all.Add(k); else Lay(i, j);
+                }
+            if (all != null)
+            {
+                bool any = all.Count > 0;
+                if (any) FallInBricks(all);
+                Return(all);
+                return any;
+            }
+            if (!LaidOut(clock)) return false;
+            NetSoon();
+            return true;
+        }
+
+        private int _layFragment, _layPiece, _layTotal, _layI0, _layI1, _layJ0, _layJ1;
+
+        /// <summary>How the chunks that go (<see cref="_take"/>) share out: fewer, bigger fragments for a big fall, which leave in a handful of
+        /// pieces. Then <see cref="Lay"/> for each of their cells, row by row, and <see cref="LaidOut"/>.</summary>
+        private void LayOut()
+        {
             int f = 0;
             while ((_take.Count >> (2 * f)) > MaxFragments && f < 3) f++;
             int oa = Collapses & 1, ob = (Collapses >> 1) & 1;
@@ -355,42 +388,36 @@ namespace LR2.World
                 foreach (int c in _take) _pieceKeys.Add(Key(c, p, oa, ob));
                 if (_pieceKeys.Count <= MaxPieces) break;
             }
-
-            // the cells of the chunks that go: the group's own and what those chunks hold of the standing wall beside it
-            float past = _jagged ? 0.25f : 0f;
-            int reachI = Mathf.CeilToInt((4.1f * _sx + past) / _cu), reachJ = Mathf.CeilToInt((2.7f * _sy + past) / _cv);
-            int i0 = Mathf.Max(0, gi0 - reachI), i1 = Mathf.Min(_nu - 1, gi1 + reachI), j0 = Mathf.Max(0, gj0 - reachJ), j1 = Mathf.Min(_nv - 1, gj1 + reachJ);
+            _layFragment = f;
+            _layPiece = p;
             foreach (var l in _fragCells.Values) Return(l);
             _fragCells.Clear();
-            int total = 0, fi0 = _nu, fi1 = -1, fj0 = _nv, fj1 = -1;
-            var all = Bricked ? Borrow() : null;
-            for (int j = j0; j <= j1; j++)
-                for (int i = i0; i <= i1; i++)
-                {
-                    int k = j * _nu + i;
-                    if (!_solid[k] || !_take.Contains(_chunk[k])) continue;
-                    if (all != null) { all.Add(k); total++; continue; }
-                    int key = Key(_chunk[k], f, oa, ob);
-                    if (!_fragCells.TryGetValue(key, out var list)) { list = Borrow(); _fragCells[key] = list; }
-                    list.Add(k);
-                    total++;
-                    if (i < fi0) fi0 = i;
-                    if (i > fi1) fi1 = i;
-                    if (j < fj0) fj0 = j;
-                    if (j > fj1) fj1 = j;
-                }
-            if (all != null)
-            {
-                if (total > 0) FallInBricks(all);
-                Return(all);
-                return total > 0;
-            }
-            if (total == 0) return false;
+            _layTotal = 0;
+            _layI0 = _nu; _layI1 = -1; _layJ0 = _nv; _layJ1 = -1;
+        }
 
+        private void Lay(int i, int j)
+        {
+            int k = j * _nu + i;
+            int key = Key(_chunk[k], _layFragment, Collapses & 1, (Collapses >> 1) & 1);
+            if (!_fragCells.TryGetValue(key, out var list)) { list = Borrow(); _fragCells[key] = list; }
+            list.Add(k);
+            _layTotal++;
+            if (i < _layI0) _layI0 = i;
+            if (i > _layI1) _layI1 = i;
+            if (j < _layJ0) _layJ0 = j;
+            if (j > _layJ1) _layJ1 = j;
+        }
+
+        /// <summary>The pieces wait for <see cref="PrepareFall"/>. False when there are none.</summary>
+        private bool LaidOut(System.Diagnostics.Stopwatch clock)
+        {
+            if (_layTotal == 0) return false;
+            int total = _layTotal, fi0 = _layI0, fi1 = _layI1, fj0 = _layJ0, fj1 = _layJ1;
             _pendingGroups.Clear();
             foreach (var kv in _fragCells)
             {
-                int pieceKey = Key(_chunk[kv.Value[0]], p, oa, ob);
+                int pieceKey = Key(_chunk[kv.Value[0]], _layPiece, Collapses & 1, (Collapses >> 1) & 1);
                 if (!_pendingGroups.TryGetValue(pieceKey, out var frags)) { frags = new List<List<int>>(4); _pendingGroups[pieceKey] = frags; }
                 frags.Add(kv.Value);
             }
@@ -433,6 +460,7 @@ namespace LR2.World
             if (_making == null && _pendingFall.Count == 0)
             {
                 if (!StandingReady()) { _fallFrames++; _fallMs += clock.Elapsed.TotalMilliseconds; return; }
+                if (NetWorld.Shows && !_netGo) { _netReady = true; return; }      // the server has not let it go yet
                 LetGo(clock);
                 return;
             }
@@ -454,7 +482,8 @@ namespace LR2.World
                     _making.go.SetActive(false);
                 }
                 var cells = _makingParts[_makingAt++];
-                AddFragment(_making, cells);
+                try { AddFragment(_making, cells); }
+                catch (System.Exception e) { Debug.LogException(e); }      // this part goes without a chunk, or the wall would hang there for good
                 _fallLeaves.AddRange(cells);
                 Return(cells);
                 if (_makingAt < _makingParts.Count) continue;
@@ -462,8 +491,11 @@ namespace LR2.World
                 else Destroy(_making.go);
                 _making = null;
             }
-            while (clock.Elapsed.TotalMilliseconds < PrepareFrameBudgetMs);
+            while (clock.Elapsed.TotalMilliseconds < PrepareBudgetMs);
         }
+
+        /// <summary>On a slow client the pieces take a like share of its longer frames, or its wall would come down long after the server's.</summary>
+        private static float PrepareBudgetMs => NetWorld.Shows ? Mathf.Clamp(Time.unscaledDeltaTime * 150f, PrepareFrameBudgetMs, 8f) : PrepareFrameBudgetMs;
 
         private void LetGo(System.Diagnostics.Stopwatch clock)
         {
@@ -473,14 +505,18 @@ namespace LR2.World
             _fallWaiting = false;
             bool newDust = LR2WallDust.Enabled;
             if (newDust) SeamPlaces(fi0, fi1, fj0, fj1);      // while the falling cells are still in the wall
+            if (NetWorld.Decides) NetFlush();
             foreach (int k in _fallLeaves) SetEmpty(k % _nu, k / _nu);
+            int net = NetMark();
             SwitchOffCover(centre, Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f);
             if (newDust) LR2WallDust.Seam(DustKind, side, _thick, area);
             for (int d = 0; d < 3 && !newDust; d++)
                 ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 3f), Mathf.Lerp(v0, v1, Hash01(d, Collapses, _chunkSeed)), 0f), side, Vector3.down, _surface, true, null, false);
             LR2BreakSounds.Crumble(centre, area, _surface);
             LR2.Audio.LR2ScorePlayer.NoteCollapse(centre, area);
-            RoughenEdge(fi0, fi1, fj0, fj1);
+            if (NetWorld.Shows) NetCrumble(_netEdge);
+            else RoughenEdge(fi0, fi1, fj0, fj1);
+            NetFell(_fallLeaves, net, side, false);
             Collapses++;
             LogCollapse(centre, area, u0, v0, u1, v1);
             double tCells = clock.Elapsed.TotalMilliseconds;
@@ -503,6 +539,7 @@ namespace LR2.World
             Debug.Log("[LR2] B329 wall piece falls: " + LastCollapse);
             _ready.Clear();
             _fallLeaves.Clear();
+            if (NetWorld.Shows) NetFallDone();
             // what the fall left without a hold (a tooth cut off, a bite under a column) is looked at next
             if (!_pendingStubs) { _supportDue = true; _nextSupport = Time.time + 0.12f; }
         }
@@ -538,9 +575,10 @@ namespace LR2.World
             }
             var keep = _solid;
             _solid = _only;
-            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true);
-            _solid = keep;
-            foreach (int k in cells) _only[k] = false;
+            Mesh mesh;
+            // the wall gets its cells back also when the mesh fails, or it would go on with those of the piece
+            try { mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true); }
+            finally { _solid = keep; foreach (int k in cells) _only[k] = false; }
             if (mesh.vertexCount == 0) { Destroy(mesh); return false; }
             mesh.name = "B329 chunk of " + name;
 
@@ -705,6 +743,14 @@ namespace LR2.World
 
         private void DestroyStubs()
         {
+            DropFall();
+            foreach (var (bar, _) in _stubs) if (bar != null) Destroy(bar);
+            _stubs.Clear();
+        }
+
+        /// <summary>What was being made ready to fall is thrown away.</summary>
+        private void DropFall()
+        {
             while (_pendingFall.Count > 0)
             {
                 var p = _pendingFall.Dequeue();
@@ -716,8 +762,6 @@ namespace LR2.World
             _fallLeaves.Clear();
             _fallWaiting = false;
             _pendingStubs = false;
-            foreach (var (bar, _) in _stubs) if (bar != null) Destroy(bar);
-            _stubs.Clear();
         }
     }
 

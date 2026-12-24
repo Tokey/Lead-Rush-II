@@ -10,14 +10,16 @@ namespace LR2.Net
     {
         public const byte Welcome = 1, LobbyState = 2, LobbyRequest = 3, LoadMatch = 4, Loaded = 5, Spawn = 6, Hit = 7, Respawn = 8,
                           MatchState = 9, Score = 10, Award = 11, ReturnToLobby = 12, Chat = 13, Blast = 14, Despawn = 15,
-                          LobbyEdit = 16, Notice = 17, Rating = 18, Study = 19, Feed = 20, LobbyAction = 21, Order = 22;
+                          LobbyEdit = 16, Notice = 17, Rating = 18, Study = 19, Feed = 20, LobbyAction = 21, Order = 22,
+                          World = 23, WorldAsk = 24;
         // Ping and Pong go both ways: a client times the server for its clock, and the server times each client for the rules
         public const byte Commands = 32, Snapshot = 33, Ping = 34, Pong = 35, Status = 36;
 
         /// <summary>3: the server measures the pings itself, commands carry the state of the gun, a hit names its shot.
         /// 4: the lobby names the log of the match, and the state of the match says when play began.
-        /// 5: the start of a match says whether the map has its blast site (LR2SiteGate); an older build does not know that part.</summary>
-        public const int Protocol = 5;
+        /// 5: the start of a match says whether the map has its blast site (LR2SiteGate); an older build does not know that part.
+        /// 6: the server breaks the walls, the things and the large thing of the map (World); Loaded names its match.</summary>
+        public const int Protocol = 6;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";
@@ -96,6 +98,11 @@ namespace LR2.Net
         public float countdownSeconds = 5f;
         public int maxHumans = 12;
         public bool inMatch;
+        /// <summary>B329: walls, props, drums, dumpsters and lamps break in this match, and the server alone says what does
+        /// (LR2.World.NetWorld). The server sets it when it starts a match.</summary>
+        public bool walls;
+        /// <summary>The map of this match has its large thing that comes down once (LR2.World.LR2Levolution); only with walls.</summary>
+        public bool bigThings;
         public string preset = "Modern shooter";
         public NetSettings settings = new NetSettings();
         public readonly List<NetPlayer> players = new List<NetPlayer>();
@@ -142,7 +149,7 @@ namespace LR2.Net
         {
             w.I32(version); w.String(serverName); w.String(logSession); w.U16((ushort)matchNo); w.Byte((byte)mapIndex); w.Byte(mode); w.U16((ushort)scoreLimit);
             w.F32(timeLimitSeconds); w.F32(respawnDelay); w.F32(countdownSeconds); w.Byte((byte)maxHumans);
-            w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0)));
+            w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0) | (walls ? 8 : 0) | (bigThings ? 16 : 0)));
             w.Byte((byte)round); w.Byte((byte)rounds);
             w.F32(roundSeconds);
             w.Byte(scrubSecrets ? (byte)2 : order);
@@ -161,6 +168,8 @@ namespace LR2.Net
             timeLimitSeconds = r.F32(); respawnDelay = r.F32(); countdownSeconds = r.F32(); maxHumans = r.Byte();
             byte f = r.Byte();
             inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0 && LR2.Core.LR2Edition.Research; // the public build has no Turing test
+            walls = (f & 8) != 0;
+            bigThings = (f & 16) != 0;
             round = r.Byte(); rounds = r.Byte();
             roundSeconds = r.F32(); order = r.Byte(); orderText = r.String(); breakSeconds = r.F32();
             byte sf = r.Byte();

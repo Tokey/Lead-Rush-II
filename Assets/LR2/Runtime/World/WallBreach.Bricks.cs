@@ -29,8 +29,10 @@ namespace LR2.World
         {
             get
             {
-                if (s_bricks < 0) s_bricks = !LR2RunFlags.HasFlag("-lr2NoBricks") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Bricks")) ? 1 : 0;
-                return s_bricks == 1 && JaggedOn;
+                if (s_bricks < 0) s_bricks = LR2RunFlags.HasFlag("-lr2NoBricks") ? 0 : !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Bricks") ? 1 : 2;
+                // 2: a scripted run without -lr2Bricks. Rounds and feet meet the bricks, so in a network match where walls break every
+                // PC has them, a server without a player like its players
+                return (s_bricks == 1 || s_bricks == 2 && NetWorld.On) && JaggedOn;
             }
         }
 
@@ -432,12 +434,16 @@ namespace LR2.World
             // it tips to the side the fire came from
             Vector3 side = -_through;
             SeamOf(cells, side, area);
+            if (NetWorld.Decides) NetFlush();
             foreach (int k in cells) SetEmpty(k % _nu, k / _nu);
+            int net = NetMark();
             SwitchOffCover(centre, Mathf.Max(u1 - u0, v1 - v0) * 0.5f + 1f);
             LR2BreakSounds.Crumble(centre, area, _surface);
             LR2.Audio.LR2ScorePlayer.NoteCollapse(centre, area);
             _fallNo = Collapses;
-            RoughenEdge(i0, i1, j0, j1);
+            // on a client the server names what the new edge loses (NetCrumble)
+            if (!NetWorld.Shows) RoughenEdge(i0, i1, j0, j1);
+            NetFell(cells, net, side, true);
             Collapses++;
             LogCollapse(centre, area, u0, v0, u1, v1);
             LastCollapse = System.FormattableString.Invariant($"{name}: {cells.Count} cells in bricks, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}");
@@ -504,11 +510,18 @@ namespace LR2.World
             }
             System.Array.Copy(cells, _solid, cells.Length);
             _emptied = empty;
-            _lastRow = cells;
-            _lastRowGone = empty;
             _replayAt = rows;
             LR2BrickFall.Settle(this);
-            if (empty == _wholeEmptied)
+            DrawBricksNow(cells, empty == _wholeEmptied);
+        }
+
+        /// <summary>The wall as these cells leave it, drawn and solid at once, without pieces.</summary>
+        private void DrawBricksNow(bool[] cells, bool whole)
+        {
+            int empty = _emptied;
+            _lastRow = cells;
+            _lastRowGone = empty;
+            if (whole)
             {
                 // whole again
                 _orig.enabled = true;
@@ -528,6 +541,16 @@ namespace LR2.World
             MakeBrickShape(j);
             PutBricks();
             SayRedrawn(true);
+        }
+
+        /// <summary>A client gets the wall as the server has it. The row of the match log that may follow finds nothing new, so no
+        /// brick flies for what broke before this PC came.</summary>
+        private void NetShowBricks()
+        {
+            StopBricks();
+            _looseCells.Clear();
+            _dustCells.Clear();
+            DrawBricksNow((bool[])_solid.Clone(), _emptied == 0);
         }
 
         /// <summary>The row <paramref name="cells"/> of the log happens now.</summary>

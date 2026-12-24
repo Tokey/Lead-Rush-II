@@ -585,13 +585,15 @@ namespace LR2.World
         // ------------------------------------------------------------------------------------------------ who is hit
 
         private static int s_hurt = -1;
-        /// <summary>Falling and thrown masonry hurts.</summary>
+        /// <summary>Falling and thrown masonry hurts. In a network match only on the server, where walls break by its word.</summary>
         public static bool DebrisHurts
         {
             get
             {
-                if (s_hurt < 0) s_hurt = !LR2RunFlags.HasFlag("-lr2NoDebrisDamage") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DebrisDamage")) ? 1 : 0;
-                return s_hurt == 1 && !TelemetryMatchReplayer.IsPlaying && LR2.Net.NetGame.Instance == null;
+                if (s_hurt < 0) s_hurt = LR2RunFlags.HasFlag("-lr2NoDebrisDamage") ? 0 : !LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2DebrisDamage") ? 1 : 2;
+                if (TelemetryMatchReplayer.IsPlaying) return false;
+                if (LR2.Net.NetGame.Instance != null) return s_hurt == 1 && NetWorld.Decides;
+                return s_hurt == 1;
             }
         }
 

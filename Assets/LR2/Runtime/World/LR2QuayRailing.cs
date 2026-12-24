@@ -17,7 +17,7 @@ namespace LR2.World
     /// </summary>
     public static class LR2QuayRailing
     {
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoRailing") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Railing"));
+        public static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoRailing") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Railing"));
         public static string Last { get; private set; } = "";
 
         private const float Height = 1.10f, Knee = 0.55f, MaxBay = 1.5f;

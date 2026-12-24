@@ -90,7 +90,7 @@ namespace UnityEngine.SceneManagement
 namespace LR2.Core
 {
     public static class LR2Edition { public static bool Research = true; }
-    public static class LR2RunFlags { public static bool IsAutomatedRun => true; public static string Text(string f, string d) => d; }
+    public static class LR2RunFlags { public static bool IsAutomatedRun => true; public static bool HasFlag(string f) => false; public static string Text(string f, string d) => d; public static float Number(string f, float d) => d; }
     public static class LR2Settings { public static string PlayerName => Sim.Pc.Current.callsign; }
     public static class LR2Session
     {
@@ -109,7 +109,7 @@ namespace LR2.AI
     public enum HumanBotSubtype { Research = 0, TokeyFit = 1, ProAggressive = 2 }
 }
 namespace LR2.UI { public static class LR2LoadingIntro { public static void BeginSceneTransition(string n) { } public static void SetTransitionProgress(float p, string n) { } } }
-namespace LR2.World { public static class MenuCinematic { public static void Release() { } } }
+namespace LR2.World { public static class MenuCinematic { public static void Release() { } } public static class NetWorld { public static bool Wanted => true; } public static class LR2Levolution { public static bool Wanted => true; } public static class LR2SiteGate { public static bool NetOpen { get; set; } public static bool OwnWish => false; } }
 
 namespace LR2.Net
 {

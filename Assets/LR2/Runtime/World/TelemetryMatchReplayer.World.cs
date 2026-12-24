@@ -311,6 +311,7 @@ namespace LR2.World
         {
             var kind = KindOf(type);
             if (kind == Kind.Blast) _blastsLogged = true;
+            if (kind == Kind.BigFall) t -= Number(extra, "ago");      // the log of a player who came in after it: the row stands where he joined
             if (kind == Kind.Air)
             {
                 _lightLogged = true;

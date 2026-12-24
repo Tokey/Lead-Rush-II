@@ -49,6 +49,7 @@ namespace LR2.Net
             public bool shotExtrapolated;
             public int claimVictim = -1;
             public double lastOrderAt;   // B322: squad orders from this player (at most two a second)
+            public double worldAskAt;    // B329: this player may ask for the whole map again
             public bool interacting;
             public float atdWanted;
             public uint recvSeq;
@@ -124,6 +125,8 @@ namespace LR2.Net
         public IReadOnlyList<Ent> Ents => _ents;
         /// <summary>This frame's time on the server's clock (on a client: the estimate of it).</summary>
         public double FrameTime { get; private set; }
+        /// <summary>The time of the server's clock now; 0 on a client that has not heard it yet.</summary>
+        internal double ServerClock => _server ? NetTime.Now : _clock.Started ? _clock.ArrivedNow(NetTime.Now) + _s.Rtt.Rtt * 0.5 : 0.0;
         public float MeasuredLossPercent { get; private set; }
         public Ent LocalEnt { get; private set; }
 
@@ -141,7 +144,10 @@ namespace LR2.Net
             go.AddComponent<NetGameLate>();
             g._s = s;
             g._server = s.Role == NetRole.Host;
+            g._matchNo = s.Lobby.matchNo;
             Instance = g;
+            // before the map loads: it breaks its outer walls and wears its cover by what this says
+            LR2.World.NetWorld.Set(!s.Lobby.walls ? LR2.World.NetWorld.Part.Off : g._server ? LR2.World.NetWorld.Part.Decides : LR2.World.NetWorld.Part.Shows, s.Lobby.bigThings);
             g._log = NetLog.Begin(s, g);
             NetConsole.Ensure();
             NetHud.Ensure();
@@ -210,6 +216,7 @@ namespace LR2.Net
             var g = Instance;
             if (g != null) g.CloseLog(why); // while the match still stands
             Instance = null;
+            LR2.World.NetWorld.Set(LR2.World.NetWorld.Part.Off);
             MatchManager.NetRole = MatchManager.NetMatchRole.Off;
             MatchManager.NetSpawnAll = null;
             MatchManager.NetQuit = null;
@@ -299,16 +306,14 @@ namespace LR2.Net
             _matchRunning = true;
             ResetClient();
             ResetServer();
+            ResetWorld(mm.gameObject.scene);
             _s.AttachGame(OnMessage);
             if (_server)
             {
                 foreach (var p in _s.Lobby.players) ServerSpawn(p);
             }
-            else
-            {
-                var w = _s.Begin(NetMsg.Loaded);
-                _s.SendToServer(w, true);
-            }
+            else if (LR2.World.NetWorld.Shows) _sayLoadedIn = MapSetUpFrames;
+            else SayLoaded();
             Debug.Log("[LR2] B320 net: match scene started as " + (_server ? "server" : "client") + ", " + _ents.Count + " soldiers.");
         }
 

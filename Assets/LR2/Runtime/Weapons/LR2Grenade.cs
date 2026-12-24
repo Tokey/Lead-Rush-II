@@ -111,7 +111,7 @@ namespace LR2.Weapons
         private static readonly System.Collections.Generic.HashSet<Rigidbody> s_pushed = new System.Collections.Generic.HashSet<Rigidbody>();
         private static readonly HashSet<LR2.World.DestructibleProp> s_props = new HashSet<LR2.World.DestructibleProp>();
         /// <summary>B220: grenades break props in live play and network matches; scripted runs only with -lr2GrenadeProps (bench maps unchanged).</summary>
-        private static bool HitsProps => !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2GrenadeProps");
+        private static bool HitsProps => LR2.World.NetWorld.On || !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2GrenadeProps");
         private Rigidbody _rb;
         private bool _clampLogged;
         private static AudioClip _megaBoomClip, _blastCrackClip;
