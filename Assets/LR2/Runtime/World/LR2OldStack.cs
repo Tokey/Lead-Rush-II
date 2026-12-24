@@ -248,6 +248,7 @@ namespace LR2.World
                 Shed(ShaftY, 0.5f);
                 return;
             }
+            if (NetWorld.Shows) return;       // a client's chimney falls by the server's word (BigFall)
             Combatant by = null;
             foreach (var c in _cells) if (c != null && c.BlastBy != null) by = c.BlastBy;
             int seed = (gone * 7919 ^ Mathf.RoundToInt(middle.x * 1000f) * 31 ^ Mathf.RoundToInt(middle.z * 1000f)) & 0xFFFF;

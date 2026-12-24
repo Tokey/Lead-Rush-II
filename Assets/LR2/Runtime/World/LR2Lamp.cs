@@ -245,7 +245,7 @@ namespace LR2.World
 
         public float ApplyDamage(ref DamageInfo info)
         {
-            if (_fallen) return 0f;
+            if (_fallen || NetWorld.Holds(this)) return 0f;      // B329: on a client of a network match the server says when it breaks (NetBreak)
             Vector3 dir = info.direction.sqrMagnitude > 1e-6f ? info.direction.normalized : Vector3.down;
             bool blast = info.type != DamageType.Bullet && info.amount > 25f;
             string by = info.type == DamageType.Bullet ? "by=bullet" : "by=blast";
@@ -269,6 +269,7 @@ namespace LR2.World
                 float d = Vector3.Distance(c, e.position);
                 if (d > 7f) continue;
                 Vector3 away = d > 0.05f ? (c - e.position) / d : Vector3.up;
+                if (NetWorld.Holds(l)) { l.Push(away, 30f); continue; }
                 if (!l._broken) l.Break(c, away, "by=blast", e.source);
                 if (d < 4f) l.Fall(away, Mathf.Lerp(6f, 2.5f, d / 4f), "by=blast", e.source);
                 else l.Push(away, 30f);
@@ -278,6 +279,7 @@ namespace LR2.World
         private static void OnMatchState(MatchStateEvent e)
         {
             if (e.current != MatchState.Countdown && e.current != MatchState.Warmup) return;
+            if (NetWorld.On) return;       // the map of a network match is always fresh, and this word can come after the server's first broken lamp
             for (int i = 0; i < All.Count; i++) if (All[i] != null) All[i].Restore();
         }
 
@@ -385,6 +387,7 @@ namespace LR2.World
         private void Break(Vector3 at, Vector3 dir, string by, Combatant actor)
         {
             LogLamp("LAMP_BREAK", by, actor);
+            if (NetWorld.Decides) NetWorld.Broken(this, false, dir, 0f, by, actor);
             _broken = true;
             enabled = true;
             _popUntil = Time.time + 0.07f;
@@ -418,6 +421,7 @@ namespace LR2.World
         {
             if (_fallen || body == null) return;
             LogLamp("LAMP_FALL", by, actor);
+            if (NetWorld.Decides) NetWorld.Broken(this, true, dir, speed, by, actor);
             _fallen = true;
             if (lamp != null) lamp.enabled = false;
             if (mounts != null) for (int i = 0; i < mounts.Length; i++) if (mounts[i] != null) mounts[i].enabled = false;
@@ -433,6 +437,24 @@ namespace LR2.World
             _rb.angularVelocity = new Vector3(Draw() - 0.5f, Draw() - 0.5f, Draw() - 0.5f) * 9f;
             if (!KillcamDirector.IsPlaying) Sparks(Centre());
             Show(0f);
+        }
+
+        /// <summary>B329: the server of a network match says that the glass broke or that the fixture fell.</summary>
+        internal void NetBreak(bool fell, Vector3 dir, float speed, string by, Combatant actor)
+        {
+            if (_block == null) return;      // switched off on this PC
+            if (fell) Fall(dir, speed, by, actor);
+            else if (!_broken) Break(Centre(), dir, by, actor);
+        }
+
+        /// <summary>It broke before this PC came into the match: dark, or gone, without a sound. Its row for the match log.</summary>
+        internal WorldLogEvent NetGone(bool fell, string by)
+        {
+            var row = new WorldLogEvent { type = fell ? "LAMP_FALL" : "LAMP_BREAK", position = Centre(), item = WallBreach.PathOf(transform, true), extra = by };
+            ShowBroken(fell);
+            if (fell) gameObject.SetActive(false);
+            else if (_block != null) Show(0f);
+            return row;
         }
 
         /// <summary>Whole again, at the start of a match.</summary>
@@ -588,7 +610,7 @@ namespace LR2.World
     {
         private void Awake()
         {
-            bool off = LR2RunFlags.HasFlag("-lr2NoLamps") || (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look"));
+            bool off = !NetWorld.On && (LR2RunFlags.HasFlag("-lr2NoLamps") || (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look")));
             if (!off) { _hum = !LR2RunFlags.HasFlag(NoHumFlag); _cables = true; _live = true; return; }
             for (int i = 0; i < transform.childCount; i++) transform.GetChild(i).gameObject.SetActive(false);
         }
@@ -663,7 +685,7 @@ namespace LR2.World
 
         private void Update()
         {
-            if (_live && Time.time >= _nextHoldCheck) { _nextHoldCheck = Time.time + 0.1f; CheckHolds(); }
+            if (_live && Time.time >= _nextHoldCheck && !NetWorld.Shows) { _nextHoldCheck = Time.time + 0.1f; CheckHolds(); }
             if (_live)
             {
                 float gain = Mathf.Lerp(1f, NightLamps, WeatherSystem.Night);

@@ -63,9 +63,8 @@ namespace LR2.World
                 int skin = _skinStep;
                 _solid = _standing;
                 _skinStep = _standSkin;
-                _standMesh[k] = BuildSegment(_segs[k].c0, _segs[k].c1);
-                _solid = keep;
-                _skinStep = skin;
+                try { _standMesh[k] = BuildSegment(_segs[k].c0, _segs[k].c1); }
+                finally { _solid = keep; _skinStep = skin; }
                 _standCook = JobHandle.CombineDependencies(_standCook, Cook(_standMesh[k], k));
                 JobHandle.ScheduleBatchedJobs();
                 return false;
@@ -89,6 +88,7 @@ namespace LR2.World
             RoughenFacets(Mathf.Max(0, _pendingFi0 - 4), Mathf.Min(_nu - 1, _pendingFi1 + 4), Mathf.Max(0, _pendingFj0 - 4), Mathf.Min(_nv - 1, _pendingFj1 + 4));
             _tryOut = false;
             _solid = keep;
+            if (_netGo) NetStandingEdge();
 
             System.Array.Clear(_standWanted, 0, _standWanted.Length);
             int more = 0;

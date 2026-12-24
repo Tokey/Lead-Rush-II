@@ -15,7 +15,7 @@ namespace LR2.World
     /// <para>Notice: 25 to 40 s before, a storm cell comes nearer: thunder from far off, then closer and closer, a gust, the clouds grow
     /// (<see cref="WeatherSystem.StormCell"/>: the light on the ground stays; no rain that the map would not have). Then the bolt, 2 s of creaking, the fall. The
     /// bolt hurts nobody. If the thing has fallen before, nothing of this happens.</para>
-    /// Not in a replay (the log has the bolt and the fall), not in network matches (<see cref="LR2Levolution.Enabled"/>), in automated runs
+    /// Not in a replay (the log has the bolt and the fall), in a network match by the server's word (<see cref="NetWorld"/>), in automated runs
     /// only with <c>-lr2LevoAt seconds</c>, which sets the moment of the strike by hand.
     /// </summary>
     internal sealed class LR2LevoStrike : MonoBehaviour
@@ -42,15 +42,23 @@ namespace LR2.World
         private static float Forced { get { if (float.IsNaN(s_forced)) s_forced = LR2RunFlags.HasFlag("-lr2LevoAt") ? Mathf.Max(1f, LR2RunFlags.Number("-lr2LevoAt", 30f)) : -1f; return s_forced; } }
         /// <summary>The draw is still to come: the row that says the thing stands waits for it.</summary>
         public static bool Pending { get; private set; }
-        public static bool Wanted => !LR2RunFlags.IsAutomatedRun || Forced > 0f;
+        public static bool Wanted => !LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || Forced > 0f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { Came = 0f; s_replayAt = float.NaN; Drawn = ""; Pending = false; Left = -1f; s_forced = float.NaN; }
 
-        private void Awake() => Pending = Wanted;
+        private static LR2LevoStrike s_instance;
+        private float _said;
+
+        private void Awake()
+        {
+            s_instance = this;
+            Pending = Wanted && !NetWorld.Shows;       // a client draws nothing
+        }
 
         private void OnDestroy()
         {
+            if (s_instance == this) s_instance = null;
             Pending = false;
             WeatherSystem.StormCell = 0f;
             WeatherSystem.Gust = 0f;
@@ -87,6 +95,7 @@ namespace LR2.World
 
         private void Update()
         {
+            if (NetWorld.Shows) { Follow(); return; }
             if (_phase == Phase.Done) { After(); return; }
             if (_phase == Phase.Waits)
             {
@@ -104,7 +113,7 @@ namespace LR2.World
                 Drawn = FormattableString.Invariant($"at={_share:0.000};notice={_notice:0};mark={_seed}");
             }
             var thing = Target();
-            if (thing == null) { _phase = Phase.Done; Stop(); return; }        // the players were faster
+            if (thing == null) { Stop(); _phase = Phase.Done; return; }        // the players were faster
             float elapsed = mm.ElapsedPlayingSeconds, limit = mm.Settings != null ? mm.Settings.timeLimitSeconds : 0f, lead = 0f, at = Forced;
             bool looks = _phase == Phase.Waits;
             if (!looks && Forced <= 0f && Time.time >= _nextLook && elapsed < _comesAt + 0.85f * (_strikesAt - _comesAt)) { _nextLook = Time.time + 1f; looks = true; }
@@ -130,6 +139,8 @@ namespace LR2.World
             }
             float all = Mathf.Max(0.1f, _strikesAt - _comesAt), k = Mathf.Clamp01((elapsed - _comesAt) / all);
             Left = _strikesAt - elapsed;
+            // the clients are told at the start and whenever the moment moves
+            if (NetWorld.Decides && (_step == 0 && _said == 0f || Mathf.Abs(_strikesAt - _said) > 0.5f)) { _said = _strikesAt; NetWorld.StormComes(_seed, Left); }
             Blows(k);
             if (_step < At.Length && k >= At[_step])
             {
@@ -162,7 +173,64 @@ namespace LR2.World
             if (Left < 0f && _phase != Phase.Comes) return;
             WeatherSystem.StormCell = WeatherSystem.Gust = 0f;
             Left = -1f;
-            if (_phase == Phase.Comes) _phase = Phase.Done;
+            if (_phase == Phase.Comes) { _phase = Phase.Done; NetWorld.StormStops(); }
+        }
+
+        // ------------------------------------------------------------------------------------------------ a client of a network match
+
+        private float _netCame, _netStrikes;
+
+        /// <summary>The storm as the server has it: it came <paramref name="since"/> seconds ago and strikes in <paramref name="left"/>.</summary>
+        internal static void NetComes(int seed, float since, float left)
+        {
+            var s = s_instance;
+            if (s == null || s._phase == Phase.Done) return;
+            s._netCame = Time.time - since;
+            s._netStrikes = Time.time + left;
+            s._seed = seed;
+            if (s._phase == Phase.Comes) return;
+            s._phase = Phase.Comes;
+            // who joins in the middle of the notice does not hear the thunder that is over
+            s._step = 0;
+            float k = since / Mathf.Max(0.1f, since + left);
+            while (s._step < At.Length && At[s._step] < k - 0.05f) s._step++;
+            Storm()?.Quiet(left + 15f);
+            Debug.Log(FormattableString.Invariant($"[LR2] Levolution: a storm cell comes, lightning in {left:0.0} s by the server's word"));
+        }
+
+        internal static void NetStops() { if (s_instance != null) s_instance.Stop(); }
+
+        /// <summary>The server's lightning hit <paramref name="since"/> seconds ago. The fall has an entry of its own.</summary>
+        internal static void NetBolt(float came, float since)
+        {
+            var s = s_instance;
+            Came = came;
+            if (s == null) return;
+            s._phase = Phase.Done;
+            Left = -1f;
+            var thing = Target();
+            if (thing == null || since >= 25f) { WeatherSystem.StormCell = WeatherSystem.Gust = 0f; return; }
+            if (since < 1f && WeatherSystem.Instance != null) WeatherSystem.Instance.StrikeThing(thing.Top);
+            s._boltAt = -1f;
+            s._by = Time.time - since;
+            s._thing = thing;
+        }
+
+        private void Follow()
+        {
+            if (_phase == Phase.Done) { After(); return; }
+            if (_phase != Phase.Comes) return;
+            var mm = MatchManager.Instance;
+            var thing = Target();
+            if (mm == null || thing == null || mm.State == MatchState.Ended) { Stop(); return; }
+            float k = Mathf.Clamp01((Time.time - _netCame) / Mathf.Max(0.1f, _netStrikes - _netCame));
+            Left = _netStrikes - Time.time;
+            Blows(k);
+            if (_step < At.Length && k >= At[_step])
+            {
+                Nearer(thing, _seed, _step++);
+                thing.GetReady(WayOf(thing));
+            }
         }
 
         private int WayOf(LR2BigThing thing) => _seed % Mathf.Max(1, thing.Ways);
@@ -190,6 +258,7 @@ namespace LR2.World
             _phase = Phase.Done;
             Left = -1f;
             Came = Mathf.Max(0.1f, _strikesAt - _comesAt);
+            NetWorld.Bolt(Came);
             bool seen = WeatherSystem.Instance != null && WeatherSystem.Instance.StrikeThing(thing.Top);
             _boltAt = Time.time + (seen ? LR2StormFx.Leader : 0f);
             _by = Time.time;

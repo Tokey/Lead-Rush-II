@@ -18,13 +18,15 @@ namespace LR2.World
     /// drums, rounds). Which way it goes and how it breaks up come from the wound and one number, both in the BIG_FALL row, so a replay of
     /// the match shows the same fall. A match log without a BIG_STANDS row is from before: its replay takes the chimney away.</para>
     /// Off with <c>-lr2NoLevolution</c>; automated runs only with <c>-lr2Levolution</c> (it falls only with <c>-lr2Breach -lr2Collapse</c> too).
-    /// Not in network matches: the server does not decide holes and falls yet; <see cref="Fall"/> takes what it would have to send (and the
-    /// moment of the bolt, for the notice before it).
+    /// In a network match where walls break (<see cref="NetWorld"/>) the server decides which fall and when, and every PC shows it at the
+    /// same time of the server's clock; only the server's copy kills, hurts and breaks. A network match where walls do not break has no such thing.
     /// </summary>
     public static class LR2Levolution
     {
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoLevolution") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Levolution"))
-                                      && LR2.Net.NetGame.Instance == null;
+        public static bool Enabled => LR2.Net.NetGame.Instance != null ? NetWorld.BigThings : Wanted;
+        /// <summary>What this PC would play with: its command line. A network match takes the server's.</summary>
+        public static bool Wanted => !LR2RunFlags.HasFlag("-lr2NoLevolution")
+                                     && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2Levolution"));
 
         /// <summary>Falls in this map, for checks.</summary>
         public static int Falls { get; internal set; }

@@ -77,6 +77,8 @@ namespace LR2.World
             if (_destroyed) return 0f;
             float incoming = info.type == DamageType.Explosion ? info.amount * 2.4f : info.amount;
             float applied = Mathf.Min(_hp, Mathf.Max(0f, incoming));
+            // B329: on a client of a network match hits only wear it; the server says when it breaks (NetBreak)
+            if (NetWorld.Holds(this)) applied = Mathf.Min(applied, Mathf.Max(0f, _hp - 1f));
             _hp -= applied;
 
             _joltDir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : -info.normal;
@@ -183,12 +185,8 @@ namespace LR2.World
             Material chunkMat = ResolvePrimaryMaterial();
 
             // for the match log: the cover is gone from here on, and a replay cannot tell which round did it
-            if (GameEvents.WorldLogWanted)
-                GameEvents.RaiseWorldLog(new WorldLogEvent
-                {
-                    type = "PROP_BREAK", actor = info.attacker, position = center, item = WallBreach.PathOf(transform, true),
-                    extra = info.type == DamageType.Explosion ? "by=blast" : "by=bullet"
-                });
+            if (GameEvents.WorldLogWanted) GameEvents.RaiseWorldLog(BreakRow(center, info.type == DamageType.Explosion, info.attacker));
+            if (NetWorld.Decides) NetWorld.Broken(this, info);
 
             ImpactSystem.ClearDecalsUnder(transform, b);
             ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, IsBag ? SurfaceType.Fabric : surface, true, null, false);
@@ -200,15 +198,46 @@ namespace LR2.World
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
             if (explosive) TriggerExplosion(center, info);
 
-            // Notify AI cover registry cleanly so bots vacate ruined cover.
+            LeaveCover(center);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Notify AI cover registry cleanly so bots vacate ruined cover.</summary>
+        private static void LeaveCover(Vector3 center)
+        {
             for (int i = CoverPoint.All.Count - 1; i >= 0; i--)
             {
                 var cp = CoverPoint.All[i];
                 if (cp != null && (cp.transform.position - center).sqrMagnitude < 4.5f)
                     cp.gameObject.SetActive(false);
             }
+        }
 
+        private WorldLogEvent BreakRow(Vector3 center, bool blast, Combatant by) => new WorldLogEvent
+        {
+            type = "PROP_BREAK", actor = by, position = center, item = WallBreach.PathOf(transform, true), extra = blast ? "by=blast" : "by=bullet"
+        };
+
+        /// <summary>B329: the server of a network match says that it broke.</summary>
+        internal void NetBreak(bool blast, Vector3 dir, Combatant by)
+        {
+            if (_destroyed) return;
+            Shatter(new DamageInfo { type = blast ? DamageType.Explosion : DamageType.Bullet, attacker = by, direction = dir, normal = -dir, point = transform.position });
+        }
+
+        /// <summary>It broke before this PC came into the match: it is gone, without pieces, sound or blast. Its row for the match log.</summary>
+        internal WorldLogEvent NetGone(bool blast)
+        {
+            Bounds b = ComputeWorldBounds();
+            var row = BreakRow(b.center, blast, null);
+            _destroyed = true;
+            _joltTimer = 0f;
+            LR2SandWear.Broke(transform);
+            LR2RainImpacts.Invalidate(b);
+            foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            LeaveCover(b.center);
             gameObject.SetActive(false);
+            return row;
         }
 
         private Bounds ComputeWorldBounds()

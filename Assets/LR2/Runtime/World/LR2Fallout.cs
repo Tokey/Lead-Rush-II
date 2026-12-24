@@ -98,7 +98,7 @@ namespace LR2.World
         {
             if (s_it == null) return;
             long from = LR2LevoClock.Begin;
-            s_it.Throw(b, since, hurts, by);
+            s_it.Throw(b, since, hurts && !NetWorld.Shows, by);      // a client's pieces fly, the server's hurt
             LR2LevoClock.Took("pieces thrown", from);
             if (s_it._front == null) return;
             from = LR2LevoClock.Begin;

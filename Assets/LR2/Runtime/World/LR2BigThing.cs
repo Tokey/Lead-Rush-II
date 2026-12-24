@@ -38,6 +38,10 @@ namespace LR2.World
         internal abstract bool Begin(int way, int seed, Combatant by, bool replay, bool lightning);
         /// <summary>As it was so many seconds after the row, at once and in silence; a null row: it stands.</summary>
         internal abstract void ReplaySet(string extra, float since);
+        /// <summary>A client: the server's fall began <paramref name="ago"/> seconds ago. It runs from there; who came much later gets
+        /// the wreck as it lies, without a sound.</summary>
+        internal abstract bool NetBegin(int way, int seed, Combatant by, bool lightning, float ago);
+        protected const float Late = 1.5f;
 
         protected Combatant _by;
         private bool _standsLogged;
@@ -61,9 +65,15 @@ namespace LR2.World
         protected void LogStands(float height)
         {
             if (_standsLogged || LR2LevoStrike.Pending || !GameEvents.WorldLogWanted || ExperimentTelemetryRecorder.Instance == null || ExperimentTelemetryRecorder.Instance.MatchNow < 0) return;
+            SayStands(height);
+        }
+
+        private void SayStands(float height)
+        {
+            if (_standsLogged || !GameEvents.WorldLogWanted) return;
             _standsLogged = true;
             string strike = LR2LevoStrike.Drawn;
-            GameEvents.RaiseWorldLog(new WorldLogEvent
+            NetWorld.Row(new WorldLogEvent
             {
                 type = "BIG_STANDS", position = Foot, size = height, item = WallBreach.PathOf(transform, true),
                 extra = "ways=" + Ways.ToString(CultureInfo.InvariantCulture) + (strike.Length > 0 ? ";" + strike : "")
@@ -72,8 +82,10 @@ namespace LR2.World
 
         protected void LogFall(int way, int seed, float height, float warn, float pressure, bool lightning)
         {
+            NetWorld.BigFell(way, seed, lightning, _by);
+            if (NetWorld.Shows) SayStands(height);      // a PC that came in after it stood has no such row yet
             if (GameEvents.WorldLogWanted)
-                GameEvents.RaiseWorldLog(new WorldLogEvent
+                NetWorld.Row(new WorldLogEvent
                 {
                     type = "BIG_FALL", actor = _by, position = Foot, size = height, item = WallBreach.PathOf(transform, true),
                     extra = System.FormattableString.Invariant($"way={way};seed={seed};yaw={AzimuthOf(way):0};warn={warn:0.0};press={Mathf.Min(pressure, 99f):0.00}") + (lightning ? ";by=lightning" : "")
@@ -111,14 +123,14 @@ namespace LR2.World
 
         protected void Kill(Combatant c, Vector3 push)
         {
-            if (c.Health == null || !Playing) return;          // the results are on the screen: nobody dies any more
+            if (c.Health == null || !Playing || NetWorld.Shows) return;          // the server's to decide; the results are on the screen: nobody dies any more
             Hurt(c, 1000f, push);
             if (c.IsAlive) c.Health.Kill(DamageType.Environment);      // his own side set it off, or nobody is known
         }
 
         protected void Hurt(Combatant c, float amount, Vector3 push)
         {
-            if (!Playing) return;
+            if (!Playing || NetWorld.Shows) return;
             var info = new DamageInfo
             {
                 amount = amount, type = DamageType.Environment, zone = HitZone.Generic, attacker = _by, source = gameObject, weaponName = Cause,

@@ -321,6 +321,16 @@ A bullet has the same `shooter_id` and `shot_seq` in the `NetShots` of the clien
 - **What the own bullets of a client hit.** The server decides it. The columns `hit_*` in `Recoil` are empty, `SHOT` has no `hit=` in `extra`, and the answer to each bullet is in `NetShots`. The events `HIT`, `DAMAGE_TAKEN`, `KILL` and `DEATH` of a client stand at the time at which the word of the server came, one round trip after the shot.
 - **A client without weapon prediction** (network setting `predictWeapon` off). The server fires its gun, so its shots have a row in `Events` and none in `Recoil`, and its `NetShots` is empty. The bullets are in the `NetShots` of the server.
 
+### Walls, props and lamps
+
+The server alone decides what breaks in a network match (`B329`, stage 2, since 2026-12-22), and each PC writes `WALL_CELLS`, `WALL_HOLE`, `WALL_COLLAPSE`, `PROP_BREAK`, `LAMP_BREAK` and `LAMP_FALL` when it shows the break. A row of a client therefore stands later than that of the server by the travel time. A part of a wall that falls can take up to 2 s more on a slow PC, which has to make its pieces first. The same cells leave the same walls in the log of every PC, so a replay of any of them breaks the same map.
+
+In a network match the server alone decides the large thing that falls (`LR2Levolution`). Every PC writes its own `BIG_STANDS` and `BIG_FALL` rows.
+
+A player who comes into a running match gets the map as it stands. Their log begins with one `WALL_CELLS` row for each wall that had lost cells in the match, with `actor_id` 0, and with the rows of the broken props and lamps. The holes and falls from before he came have no `WALL_HOLE` and no `WALL_COLLAPSE` row in it. If the large thing fell before they came, its `BIG_FALL` row stands at the time they joined, so a replay of their log shows the fall starting there.
+
+With `-lr2NoNetWalls` on the server the walls stay whole. Props and lamps then break on each PC by its own count of the hits, so these rows can differ between two PCs, as they did before 2026-12-22.
+
 ### NetShots
 
 The first four columns are those of every table. A row is one bullet, and a shotgun shell has one row per pellet.

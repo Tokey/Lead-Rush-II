@@ -140,8 +140,11 @@ namespace LR2.Net
             {
                 case NetMsg.Loaded:
                 {
+                    if (r.U16() != (ushort)_matchNo || !r.Ok) return; // said for a match that is over
                     if (from.loaded && _byId.ContainsKey(from.id)) return; // said before: nothing is sent twice
+                    ServerWorld(false);           // the others get what broke in this frame, he gets the map with it, before any soldier
                     _s.MarkLoaded(from);
+                    SendWorldState(from, false);
                     bool fresh = !_byId.ContainsKey(from.id);
                     if (fresh) ServerSpawn(from); // tells every loaded player, this one too
                     foreach (var e in _ents)
@@ -196,6 +199,7 @@ namespace LR2.Net
                     LR2.AI.SquadOrders.GiveHere(e.c, (LR2.AI.SquadCall)call);
                     return;
                 }
+                case NetMsg.WorldAsk: ServerWorldAsked(from, ref r); return;
             }
         }
 
@@ -339,6 +343,7 @@ namespace LR2.Net
             _rewind.Record(FrameTime);
             if (_scoreDirty || now >= _nextScore) { _scoreDirty = false; _nextScore = now + 2.0; SendScores(null); }
             if (_stateDirty || now >= _nextState) { _stateDirty = false; _nextState = now + 1.0; SendState(null); }
+            ServerWorld(true);
 
             double interval = 1.0 / Mathf.Clamp(S.snapshotHz, 5, 240);
             _snapAcc += Time.unscaledDeltaTime;

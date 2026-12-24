@@ -172,6 +172,10 @@ namespace LR2.Net
                 string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
                 string logs = LR2.World.ExperimentTelemetryRecorder.CliOutputRoot; // a scripted run that names the folder of its logs
                 logs = string.IsNullOrEmpty(logs) ? "" : " -lr2TelemetryOut \"" + logs.TrimEnd('\\') + "\"";
+                // B329: that program looks like a scripted run to itself, so it is told what this game would do
+                logs += LR2.World.NetWorld.Wanted ? " -lr2NetWalls" : " -lr2NoNetWalls";
+                if (LR2RunFlags.HasFlag("-lr2NetWallCheck") || LR2RunFlags.HasFlag("-lr2NetTest")) logs += " -lr2NetWallCheck";
+                if (LR2RunFlags.HasFlag("-lr2NetWallShots")) logs += " -lr2NetWallShots " + LR2RunFlags.Number("-lr2NetWallShots", 4f).ToString("0", CultureInfo.InvariantCulture);
                 var info = new System.Diagnostics.ProcessStartInfo(exe,
                     "-lr2Server -lr2ServerOwned -lr2BareMuzzle -lr2NetPort " + port.ToString(CultureInfo.InvariantCulture)
                     // a backslash before the closing quote would take the quote, and the flags after it, into the name

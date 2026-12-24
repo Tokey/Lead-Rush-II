@@ -89,6 +89,24 @@ namespace LR2.World
             return true;
         }
 
+        internal override bool NetBegin(int way, int seed, Combatant by, bool lightning, float ago)
+        {
+            bool late = ago > Late;
+            _quiet = late;
+            try
+            {
+                if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
+                _began -= ago;
+                if (late)
+                {
+                    Run(ago);
+                    LR2LevoDanger.Clear();
+                }
+            }
+            finally { _quiet = false; }
+            return true;
+        }
+
         private static readonly List<float> s_hits = new List<float>(2);
         private int _torn;
         private Vector3 _topLay;
@@ -475,6 +493,7 @@ namespace LR2.World
         /// <summary>Nobody stays inside: who is still in a lying section goes to the nearest free floor beside it.</summary>
         private void Free()
         {
+            if (NetWorld.Shows) return;       // where a soldier stands is the server's word
             for (int i = Combatant.All.Count - 1; i >= 0; i--)
             {
                 var c = Combatant.All[i];

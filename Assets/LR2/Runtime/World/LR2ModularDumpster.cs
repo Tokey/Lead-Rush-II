@@ -32,7 +32,7 @@ namespace LR2.World
     {
         public const string PrefabPath = "LR2/LR2_DumpsterModular";
         // Benches have it as well: a map measured there has to have the cover the player's map has.
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoModularDumpster");
+        public static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoModularDumpster");
 
         private LR2DumpsterPart[] _parts;
         private Collider _moveBlock;
@@ -202,11 +202,30 @@ namespace LR2.World
             foreach (var p in _parts) if (p != null && !p.Detached) p.Detach(info, true);
             if (_moveBlock != null) _moveBlock.enabled = false;
             LR2BreakSounds.Play(SurfaceType.Metal, b.center, b.size, true);
+            LeaveCover(b.center);
+        }
+
+        private static void LeaveCover(Vector3 centre)
+        {
             for (int i = CoverPoint.All.Count - 1; i >= 0; i--)
             {
                 var cp = CoverPoint.All[i];
-                if (cp != null && (cp.transform.position - b.center).sqrMagnitude < 9f) cp.gameObject.SetActive(false);
+                if (cp != null && (cp.transform.position - centre).sqrMagnitude < 9f) cp.gameObject.SetActive(false);
             }
+        }
+
+        /// <summary>B329: the server of a network match says that the rest came down.</summary>
+        internal void NetCollapse(in DamageInfo info) { if (!_collapsed) Collapse(info); }
+
+        /// <summary>It came down before this PC came into the match; its parts are taken away one by one.</summary>
+        internal void NetCollapsed()
+        {
+            if (_collapsed) return;
+            _collapsed = true;
+            if (_moveBlock != null) _moveBlock.enabled = false;
+            var b = new Bounds(transform.position, Vector3.zero);
+            foreach (var p in _parts) if (p != null && !p.Detached) { var r = p.GetComponent<Renderer>(); if (r != null) b.Encapsulate(r.bounds); }
+            LeaveCover(b.center);
         }
     }
 }

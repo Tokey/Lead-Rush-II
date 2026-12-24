@@ -21,7 +21,7 @@ namespace LR2.World
         private static Material s_roof, s_post;
         private static Mesh s_sheet;
 
-        private static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoShelters") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Shelters"));
+        private static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoShelters") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Shelters"));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Hook()

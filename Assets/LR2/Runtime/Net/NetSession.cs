@@ -1055,6 +1055,8 @@ namespace LR2.Net
             foreach (var p in Lobby.players) p.loaded = false;
             MatchSeed = (uint)(NextSeed() >> 32) | 1u;
             Lobby.inMatch = true;
+            Lobby.walls = LR2.World.NetWorld.Wanted;
+            Lobby.bigThings = Lobby.walls && LR2.World.LR2Levolution.Wanted;
             Lobby.matchNo++;
             Lobby.version++;
             LR2.World.LR2SiteGate.NetOpen = LR2.World.LR2SiteGate.OwnWish;      // the host decides for everybody

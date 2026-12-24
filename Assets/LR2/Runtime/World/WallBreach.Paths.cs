@@ -19,8 +19,9 @@ namespace LR2.World
         private const int MaxPaths = 4;
         private const float PathsWait = 1f;
 
-        public static bool PathsOn => CollapseOn && !LR2RunFlags.HasFlag("-lr2NoWallPaths")
-                                      && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2WallPaths"));
+        // In a network match the server works them out for its bots, and a client for a bot that plays on that PC.
+        public static bool PathsOn => (CollapseOn || NetWorld.Shows) && !LR2RunFlags.HasFlag("-lr2NoWallPaths")
+                                      && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2WallPaths"));
         /// <summary>Links made in this map, for the log and the checks.</summary>
         public static int PathsMade { get; private set; }
 

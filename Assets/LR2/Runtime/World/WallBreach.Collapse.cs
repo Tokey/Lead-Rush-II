@@ -20,13 +20,13 @@ namespace LR2.World
     /// piece is built from its own cells (the same ragged outline as the hole), drops and tips, and breaks into rubble where it lands.
     ///
     /// The rule follows the alternate-path idea of progressive-collapse design (a member over a lost support spans to the next one or
-    /// fails; UFC 4-023-03) and the support graph and island removal of NVIDIA Blast; no code of either. Single player only (as the
-    /// shot holes); off with <c>-lr2NoCollapse</c>; automated runs only with <c>-lr2Collapse</c> (and <c>-lr2Breach</c>).
+    /// fails; UFC 4-023-03) and the support graph and island removal of NVIDIA Blast; no code of either. In a network match the
+    /// server works it out for everybody; off with <c>-lr2NoCollapse</c>; automated runs only with <c>-lr2Collapse</c> (and <c>-lr2Breach</c>).
     /// </summary>
     public sealed partial class CellWall
     {
         public static bool CollapseOn => WallBreach.ShotHolesOn && !LR2RunFlags.HasFlag("-lr2NoCollapse")
-                                         && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Collapse"));
+                                         && (NetWorld.Decides || !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Collapse"));
         public static int Collapses { get; private set; }
         public static string LastCollapse { get; private set; } = "";
 
@@ -49,6 +49,7 @@ namespace LR2.World
         {
             Building = !UnderBoundary(transform);
             if (!Building) return;
+            if (NetWorld.Shows) { LR2BreakSounds.WarmCrumble(); return; }      // what holds is the server's business
             _footHeld = new bool[_nu];
             int held = 0;
             Quaternion rot = transform.rotation;
@@ -239,9 +240,10 @@ namespace LR2.World
             var keep = _solid;
             foreach (int k in cells) _only[k] = true;
             _solid = _only;
-            Mesh mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true);
-            _solid = keep;
-            foreach (int k in cells) _only[k] = false;
+            Mesh mesh;
+            try { mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true); }
+            finally { _solid = keep; foreach (int k in cells) _only[k] = false; }
+            if (NetWorld.Decides) NetFlush();
             foreach (int k in cells) SetEmpty(k % _nu, k / _nu);
             if (mesh.vertexCount == 0) { Destroy(mesh); return; }
             mesh.name = "B329 fallen piece of " + name;
@@ -292,6 +294,7 @@ namespace LR2.World
             else for (int d = 0; d < 4; d++)
                 ImpactSystem.SpawnBulletImpact(PlaneToWorld(Mathf.Lerp(u0, u1, (d + 0.5f) / 4f), v1, 0f), Vector3.up, Vector3.down, _surface, true, null, false);
             LR2BreakSounds.Crumble(centre, area, _surface);
+            NetFell(cells, NetMark(), side, true);
             Collapses++;
             LogCollapse(centre, area, u0, v0, u1, v1);
             LastCollapse = System.FormattableString.Invariant($"{name}: {cells.Count} cells, {u1 - u0:0.00} x {v1 - v0:0.00} m at {u0:0.00},{v0:0.00}, mass {rb.mass:0}");
@@ -338,6 +341,7 @@ namespace LR2.World
             WallBreach.HolesOpened++;
             Opened(onWall, r, onWall, _lastShotNormal, -_lastShotNormal, true);
             LogHole(onWall, r, "src=blast");
+            NetHoleAt(p, r, NetHoleKind.Blast);
             _supportDue = true;
         }
     }

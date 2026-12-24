@@ -45,6 +45,7 @@ namespace LR2.World
             bool blast = info.type == DamageType.Explosion;
             float k = blast ? 2.4f : (kind == Kind.Floor || kind == Kind.Rim ? 0.25f : 1f);
             float applied = Mathf.Min(_hp, Mathf.Max(0f, info.amount * k));
+            if (NetWorld.Holds(this)) applied = Mathf.Min(applied, Mathf.Max(0f, _hp - 1f));    // B329: the server says when it comes off
             _hp -= applied;
             if (_hp <= 0f)
             {
@@ -83,13 +84,8 @@ namespace LR2.World
             Vector3 center = b.center;
             Vector3 ownerCenter = owner != null ? owner.transform.position : center;
 
-            if (GameEvents.WorldLogWanted)   // before the part leaves its place in the hierarchy
-                GameEvents.RaiseWorldLog(new WorldLogEvent
-                {
-                    type = "PROP_BREAK", actor = info.attacker, position = center,
-                    item = (_home != null ? WallBreach.PathOf(_home, true) + "/" : "") + name + "#" + _homeIndex,
-                    extra = collapse ? "by=collapse" : info.type == DamageType.Explosion ? "by=blast" : "by=bullet"
-                });
+            if (GameEvents.WorldLogWanted) GameEvents.RaiseWorldLog(BreakRow(center, info.type == DamageType.Explosion, collapse, info.attacker));   // before the part leaves its place in the hierarchy
+            if (NetWorld.Decides) NetWorld.Broken(this, info, collapse);
 
             transform.SetParent(null, true);
             gameObject.layer = LR2Layers.Debris;
@@ -119,6 +115,33 @@ namespace LR2.World
             _settleAt = Time.time + 5f;
             _fadeAt = Time.time + (kind == Kind.Bag ? 14f : 30f);
             _scale0 = transform.localScale;
+        }
+
+        private WorldLogEvent BreakRow(Vector3 center, bool blast, bool collapse, Combatant by) => new WorldLogEvent
+        {
+            type = "PROP_BREAK", actor = by, position = center,
+            item = (_home != null ? WallBreach.PathOf(_home, true) + "/" : "") + name + "#" + _homeIndex,
+            extra = collapse ? "by=collapse" : blast ? "by=blast" : "by=bullet"
+        };
+
+        /// <summary>B329: the server of a network match says that it came off. A collapse takes every part that still hangs with it, as there.</summary>
+        internal void NetDetach(bool blast, bool collapse, Vector3 dir, Combatant by)
+        {
+            if (Detached) return;
+            var info = new DamageInfo { type = blast ? DamageType.Explosion : DamageType.Bullet, attacker = by, direction = dir, normal = -dir, point = transform.position };
+            if (collapse && owner != null) owner.NetCollapse(info);
+            Detach(info, collapse);
+        }
+
+        /// <summary>It came off before this PC came into the match: it is gone, without a sound. Its row for the match log.</summary>
+        internal WorldLogEvent NetGone(bool blast, bool collapse)
+        {
+            var rend = GetComponent<Renderer>();
+            var row = BreakRow(rend != null ? rend.bounds.center : transform.position, blast, collapse, null);
+            if (collapse && owner != null) owner.NetCollapsed();
+            Detached = true;
+            gameObject.SetActive(false);
+            return row;
         }
 
         private void Update()

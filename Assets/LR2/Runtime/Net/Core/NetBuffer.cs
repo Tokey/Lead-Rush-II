@@ -32,6 +32,12 @@ namespace LR2.Net
             Data[Length++] = (byte)v; Data[Length++] = (byte)(v >> 8); Data[Length++] = (byte)(v >> 16); Data[Length++] = (byte)(v >> 24);
         }
         public void I32(int v) => U32((uint)v);
+        /// <summary>A number that is mostly small: 7 bits to a byte, so 1 byte up to 127 and 2 up to 16383.</summary>
+        public void Var(uint v)
+        {
+            while (v >= 0x80) { Byte((byte)(v | 0x80)); v >>= 7; }
+            Byte((byte)v);
+        }
         public void F32(float v) => U32((uint)BitConverter.SingleToInt32Bits(v));
         public void F64(double v)
         {
@@ -133,6 +139,18 @@ namespace LR2.Net
             return v;
         }
         public int I32() => (int)U32();
+        public uint Var()
+        {
+            uint v = 0;
+            for (int shift = 0; shift < 35; shift += 7)
+            {
+                byte b = Byte();
+                v |= (uint)(b & 0x7F) << shift;
+                if ((b & 0x80) == 0) return v;
+            }
+            Ok = false; // no number is longer than 5 bytes
+            return 0;
+        }
         public float F32() => BitConverter.Int32BitsToSingle((int)U32());
         public double F64()
         {

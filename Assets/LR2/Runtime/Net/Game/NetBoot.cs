@@ -14,6 +14,10 @@
 //   -lr2NetBots n            host: n bots that run on the server
 //   -lr2NetMode n            host: 0 duel, 1 free-for-all, 2 team deathmatch
 //   -lr2NetTest seconds      play that long, write a report to Logs/LR2_NetTest, quit
+//   -lr2NetWalls             host of a scripted run: walls, props and lamps break, by the server's word (B329; always so in live play)
+//   -lr2NoNetWalls           host: walls stay whole, props and lamps break on each PC by itself, as before B329
+//   -lr2NetWallCheck         every 5 s a line about the broken walls in the log of every PC (-lr2NetTest writes them as well)
+//   -lr2NetWallShots [n]     host: brings n walls down (4), then breaks props and lamps
 //   -lr2TelemetryOut folder  the logs of the matches go to <folder>/Multiplayer and not to Data/Logs/Multiplayer
 using System;
 using System.Collections;
@@ -437,6 +441,7 @@ namespace LR2.Net
             {
                 // written when the match ends; this one is left in the middle, so its name gets "_unfinished" behind it
                 sb.AppendLine("log folder: " + (game.LogFolder ?? "none"));
+                sb.AppendLine("network walls: " + game.WorldNote);
                 sb.AppendLine("squad orders given here: " + OrdersGiven + "  heard: " + LR2.AI.SquadOrders.Heard + "  bots that took one: " + LR2.AI.SquadOrders.BotsOrdered);
                 if (game.IsServer)
                 {

@@ -48,7 +48,8 @@ namespace LR2.World
         /// <summary>A blow of something heavy against a building's wall, the same as a blast right at it. Makes the wall breakable first.</summary>
         internal static bool Strike(BoxCollider box, Vector3 at, float power, Combatant by)
         {
-            if (box == null || IsOuterWall(box.transform)) return false;
+            if (box == null || IsOuterWall(box.transform) || NetWorld.On && !NetWorld.Names(box)) return false;
+            if (NetWorld.Shows) power = 0f;       // a client makes the wall ready; what it loses comes from the server
             bool made = false;
             if (!box.TryGetComponent(out CellWall wall))
             {

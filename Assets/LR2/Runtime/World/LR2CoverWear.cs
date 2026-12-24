@@ -28,7 +28,7 @@ namespace LR2.World
         public static int LastWalls { get; private set; }
         public static int LastBoxes { get; private set; }
 
-        private static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoCoverWear")
+        private static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoCoverWear")
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2CoverWear"));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
