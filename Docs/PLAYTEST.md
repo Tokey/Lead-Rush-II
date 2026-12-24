@@ -9,7 +9,7 @@ Play folder build of 2026-12-23, 23:00 or newer.
 
 1. **Recoil.** Strong, but you can hold it. The FAL and the AK-74N no longer run away. Every shot is a little different. (B233, B251, B265, B308)
 2. **Reload and switching.** The tactical reload is one motion. Nothing jerks between sprint, aim, reload and hip. The gun is looked at once at the start of a match. (B218, B372)
-3. **Gun at a wall.** It comes back only a little. (B359)
+3. **Gun at a wall.** Changed in Alpha 1.10, see point 30.
 4. **Sights.** Iron sights are clear, the glare of the red dot and the holo looks real, the ACOG is not too dark at night, target sharp and gun soft. (B164, B166, B234, B246, B310, B314, B371)
 5. **Shots and hits.** Thin tracers, fine particles, rounds land where the mark is, also while strafing. (B171, B172, B237, B254, B387)
 6. **Gun surface.** Metal, wear, blood and water that run, glow after long fire, the flash lights up gun and hands. (B216, B242, B264, B269, B342)
@@ -54,6 +54,18 @@ Play folder build of 2026-12-23, 23:00 or newer.
 
 ## Alpha 1.10
 
+These need a build of Alpha 1.10. It is not released yet. All settings named here with `-lr2...` are start switches.
+
 27. **Smoke, dust and fire.** Shoot through a dust cloud or the smoke of a fire: a wide tunnel opens at once and closes from the rim within 3 s. Flames move smoothly, and smoke columns do not all lean the same way. (B395, B396)
-28. **MK18.** The barrel is longer, and after held fire the red is seen at the hip. Near a wall the gun comes up a little earlier. (B397)
+28. **MK18.** The barrel is longer, and after held fire the red is seen at the hip. (B397)
 29. **F = knife.** Press F in front of an enemy, standing, sprinting, in the middle of a burst and during a reload: one stab, then the gun comes back by itself, still hot. F next to an ammo box also fills up. Another key: SETTINGS, KEYBINDS, QUICK MELEE. (B401)
+30. **Gun at a wall.** Walk slowly up to a wall: the gun goes across your chest, muzzle up, and you still see it. It turns further the nearer you are. Leaning on the wall you cannot fire or aim. At something low it only comes up and back, and you can fire over it. Old: `-lr2NoReadyPose` (pose), `-lr2NoWallBlock` (firing). (B403)
+31. **Walking in all directions.** Strafe, walk back, turn round, start and stop: the legs and hips go the way you go and a stop ends in a step. Watch a bot do it. Old: `-lr2NoMoveFlow`. (B402)
+32. **Stairs.** Walk and sprint up and down: the feet stand on the steps, step sounds keep the pace, and a kerb jolts only once. Old: `-lr2NoStairs`. (B404)
+33. **Knocks.** Sprint into a wall, into a slanted wall, into another soldier, and clip a door frame with a shoulder: the body is knocked and you hear it. You do not run on the spot. Old: `-lr2NoBumps`. (B404)
+34. **Eye at a wall.** Sprint straight into a wall: you never see through it. Old: `-lr2NoEyeWall`. (B409)
+35. **Slide.** Sprint and press crouch (or double-tap X): no hop at the start, the view goes down and along smoothly, the gun stays in front, and you come up without the view ending in your own vest. Old: `-lr2NoSmoothSlide`. (B405)
+36. **Landings.** Jump off low and high places: the legs come up in the air. A low drop bends the knees. From about 2.4 m your left hand goes to the ground, you are slow for a moment and cannot fire. Old: `-lr2NoFalls`. (B406)
+37. **Roll.** Run off something 1.8 m high or more, looking the way you run, and press crouch just before you land: you roll and take no slow-down. SETTINGS, GAMEPLAY: ROLL VIEW (FULL, REDUCED, OFF) and AUTO ROLL. (B406)
+38. **Sight rails.** Look at the AK-74N, FAL, SVD and MK18 up close: the rails under the sights have slots, clamps and bolts and are not flat blocks. The red dot on the SVD and MK18 sits on a riser and nothing floats. Old: `-lr2NoRailMesh`. (B407)
+39. **Water on the gun.** Stand in heavy rain, or take a hit at close range: drops run along the gun, leave wet threads, hang on the lower edges and fall off. They should not cover the aiming line. Old: `-lr2NoGunRunoff`. (B408)

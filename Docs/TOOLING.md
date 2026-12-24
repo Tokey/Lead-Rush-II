@@ -158,6 +158,46 @@ Screenshots of each mode are in [Bot explainer, section 4d](LR2_Bot_Explainer.md
 | `-lr2NoCaptures`, `-lr2QuitOnDone` | HLI v3 bench switches (12-10): skip every screenshot burst (each full-window PNG, about 8 MB, stalls frames while the bots are measured) and quit when the bench ends. Used with `-lr2AimBench` by `Tools/run_hli3_iteration.ps1`. The editor batch build takes `-lr2BuildOut "<folder>/Lead Rush II.exe"` to build into the play folder or the bench copy |
 | `-lr2Mute` | Silent run (12-13, user: "when testing in bg no sound"): master volume 0 from startup (`LR2Settings.MuteForRun`). Any `-lr2AimBench` run and every batch-mode run are muted even without it; `Tools/run_hli3_iteration.ps1` passes it. Builds from 12.13.26.1 on |
 
+## Movement, landings, walls, rails and runoff (`B402` to `B409`, 12-24)
+
+The new body poses are on in live play and on a server that waits for its players. Automated runs keep the old body unless they pass `-lr2BodyAnim` (`LR2Anim`). `-lr2NoBodyAnim` turns all of it off. In a network match the host's rules count for the slide, the speed at a block, the hold on stairs, the wall rule and the landings (`LR2MoveRules`).
+
+| Switch | What it does |
+|---|---|
+| `-lr2NoMoveFlow`, `-lr2NoStairs`, `-lr2NoBumps` | Old way of one part: legs and hips in every direction; feet on the treads; knocks against walls, things and soldiers (with it, no running on the spot). |
+| `-lr2NoReadyPose`, `-lr2NoWallBlock` | `NoReadyPose`: the small wall tuck in place of the gun carried across the chest. `NoWallBlock`: a soldier who leans on a wall he faces may fire and aim again. |
+| `-lr2ReadyPose pitch,yaw,cant,right,up,ahead` | Other numbers for the usual wall pose without a build: degrees up, to the left, top to the left, then metres. Built: `24,70,0,0.06,-0.04,0.07`. Numbers left off the end keep the built value. |
+| `-lr2NoSmoothSlide` | The slide of before. |
+| `-lr2SlideIn s` | Seconds of the blend into the slide clip (default 0.24). Smooth slide only. |
+| `-lr2SlideFrom s` | Seconds into the slide clip where it starts (default 0.12). Smooth slide only. |
+| `-lr2SlideArms w` | How much of the slide clip the arms take in a smooth slide (default 0: the gun is held as in a walk). |
+| `-lr2SlideEye m` | Height of the eye in a smooth slide, metres over the feet (default 0.92). |
+| `-lr2SlideEyeTau s` | How softly the eye follows its way in a slide (default 0.075 s; larger is softer). |
+| `-lr2NoEyeWall` | The eye may go into a wall again. Without the switch it stops 15 cm short and the visible body gives way with it. |
+| `-lr2NoFalls` | No poses in the air, no graded landings, no roll. |
+| `-lr2NoRailMesh` | The sight rails are plain blocks again. In the editor rebuild it leaves the old blocks. |
+| `-lr2NoGunRunoff` | The water and blood beads of before, on the top of the gun. |
+| `-lr2KnifeLog` | With `-lr2PairParts state` and a knife case: logs `[LR2] KNIFE` (the way of the stab, wrist, shoulder, bend) and the place of hand and arm on the knife. |
+
+Film parts of the picture run (`-lr2PresentDrive <scene> -lr2PairShots -lr2PairParts <part>`). Reports are run with `py -3 Tools/anim/<name>.py`.
+
+| Part | What it films | Table and report |
+|---|---|---|
+| `legs` (`-lr2LegsEvery n`) | Starts, stops, side steps, turns, changes of direction. Run with and without `-lr2NoLegs` | `legs.tsv`, `legs_report.py new [old] [--max m/s] [--max-turn deg]` |
+| `flow` (`-lr2FlowFps n`, `-lr2FlowEvery n`) | One course through all movements, stairs and a door frame | `flow.tsv`, `flow_report.py flow.tsv` |
+| `slide` (with `-lr2BodyAnim`; `-lr2SlideEvery n`) | Slides out of a sprint and a double tap, down a ramp and into a wall | `slide.tsv`, `slide_report.py new/slide.tsv [old/slide.tsv]` (old: `-lr2NoSmoothSlide`) |
+| `stairs` (with `-lr2BodyAnim`; `-lr2StairsMax n`, `-lr2StairsEvery n`) | Walks and sprints up and down the map's flights, then onto a low crate | `stairs.tsv`, `stairs_report.py new/stairs.tsv [old/stairs.tsv]` (old: `-lr2NoStairs`) |
+| `bump` (with `-lr2BodyAnim -lr2BodyMotion`; `-lr2BumpEvery n`) | Walks and sprints into a wall, a crate, a post and a soldier | `bump.tsv`, `bump_report.py bump.tsv` |
+| `falls` (with `-lr2BodyAnim -lr2BodyMotion`; `-lr2FallEvery n`, `-lr2FallFps n`, default 60) | Platforms of 0.3 to 5.2 m, jumps, the roll and its ways out, from the eye and from the side | `falls.tsv`, `falls_info.txt`, `falls_report.py <folder>/falls.tsv` |
+| `-lr2FallCases a,b`, `-lr2FallViews side\|own` | With `falls`: only these cases (for example `t5_roll,t3_h520`); only one way of looking | - |
+| `wall` (with `-lr2GunAtWall`; see the wall rows below) | The gun at a wall | `wall.tsv`, `wall_report.py <wall.tsv> [--old <run with -lr2NoReadyPose>]` |
+| `state` (`-lr2StateCases a,b`, `-lr2StateGuns 0,2`, `-lr2StateEvery n`, `-lr2StateMovie`) | The player's gun, view and body through each change of state | `state.tsv`, `state_summary.tsv`, `state_report.py <new folder> <old folder>` (old: `-lr2NoStateFlow`) |
+| `gun` (with `-lr2BodyAnim -lr2BodyMotion`) | Starts, stops, sprints, jumps, reloads and rounds with the same inputs | `gun.tsv`, `rounds.tsv`, `gun_report.py <new folder> <old folder>` |
+| `melee` | The knife on F in six cases, from the side | Log lines, `melee_<case>.png` |
+| `drops` (`-lr2Weapon mk18` or `ak74`) | Beads on the gun in blood and rain, then 36 pictures `drops_film_<gun>_NN` in heavy rain | Log lines |
+
+`Tools/anim/state_log.py <match folder> [...]` measures the same changes of state in recorded matches. `Tools/anim/build_falls.py` builds the fall and roll data.
+
 ## Tuning ADS sway (Kinemation animator layers)
 
 - Since the rig change (`B136`, `2026-11-22`), soldiers run on Kinemation's OG `FPSGenericPlayer` Generic rig (`LR2ContentBuilder.Robot.cs`) with its native `AnimatorProfile` Generic weapon profiles (`LR2ScopeBuilder.UpgradePipScopesAndGrenades` upgrades PiP scope materials to `LR2/PipScope` and binds `AA_LR2_GrenadeThrow`).
