@@ -28,6 +28,9 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 
 **On `main`, not released yet (`2026-12-24`, Alpha 1.10):**
 - **Longer MK18 barrel.** The barrel is 14.5 cm longer, and the flash hider and suppressor moved forward with it. It glows orange and red after held fire, and it stays red to the muzzle, because at the hip only the front of the barrel shows.
+- **A more open MK18** (`B397`). The hand guard has long slots, so the hot barrel shows inside it, and the suppressor carries its brake at the front in the same worn steel.
+- **Wear from rough use** (`B398`). In the developer's words, "it should be due to rough use, not cheapness." The flaking paint is gone from all six guns. Hands, slings and knocks have rubbed the edges to dull metal unevenly, with dents, scratches and dirt in the corners.
+- **Fires feel the rain** (`B399`). Flames get lower and tear, steam rises, embers dim, and most small fires go out. They come back as it dries.
 - **Smoke, dust and ground fog react to bullets and blasts.** A round tears a ragged tunnel more than a metre wide that closes from the rim inward in under 3 s. A blast clears a space in clouds and ground fog. The killcam shows the same holes. Bots see through dust as they did before.
 - **Smoother flames, and smoke that wanders.** The flames now move between the pictures of their film, so they change in every frame at 60 fps. Each smoke column drifts with a wind that turns slowly, up to 47 degrees to each side, so smoke no longer leans one way everywhere.
 - **A quick knife on F** (`B401`). In the developer's words, "F to melee. Add it." The gun goes down, one stab, and the gun comes back, also out of a sprint and during a reload.

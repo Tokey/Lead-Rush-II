@@ -93,10 +93,10 @@ namespace LR2.EditorTools
                 foreach (var v in views)
                 {
                     float used = Render(v.eye, v.look, v.fov, Path.Combine(outDir, $"{id}_{v.name}.png"), ev);
-                    if (float.IsNaN(ev)) ev = used;
+                    if (float.IsNaN(ev)) ev = used; GC.Collect();   // each picture holds 100 MB of pixels
                 }
                 Debug.Log($"[LR2] gun shots {id}: {views.Length} pictures at exposure {ev:0.0} in {outDir}");
-                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(go); EditorUtility.UnloadUnusedAssetsImmediate();
             }
         }
 

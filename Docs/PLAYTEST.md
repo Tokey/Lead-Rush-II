@@ -3,7 +3,7 @@
 Everything here is built and tested by the machine. Only the owner's eyes, ears and hands can close it.
 One match on each map and five minutes in the menus are enough. Answer with the numbers that are wrong, for example "4 and 12, the rest is fine". Everything else is then closed on the [board](../AGENT_COORDINATION.md).
 
-Play folder build of 2026-12-23, 23:00 or newer.
+Play folder build of 2026-12-24, 18:00 or newer.
 
 ## The gun
 
