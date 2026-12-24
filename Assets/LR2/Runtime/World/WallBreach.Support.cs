@@ -12,6 +12,11 @@ namespace LR2.World
     {
         /// <summary>Cells gone so far; a new number means that something broke.</summary>
         internal int CellsGone => _emptied;
+        /// <summary>The same over all walls of the map.</summary>
+        internal static int GoneAnywhere => s_goneAnywhere;
+        /// <summary>There is wall at this place in the world.</summary>
+        internal bool StandsAt(Vector3 at) => SolidAt(at) != 0;
+        internal Combatant LastBy => _lastBy;
         /// <summary>Who set off the last blast that opened this wall (null: rounds, or not known).</summary>
         internal Combatant BlastBy => _supportBy;
 

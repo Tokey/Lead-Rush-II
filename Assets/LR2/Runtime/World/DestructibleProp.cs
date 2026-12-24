@@ -41,6 +41,24 @@ namespace LR2.World
 
         public bool CanBeDamaged => !_destroyed;
 
+        /// <summary>A plank roof (LR2ShelterRoofs): it lies on its walls, so a hit does not shake it, and its boards drop.</summary>
+        private bool _roof;
+
+        internal static DestructibleProp Roof(GameObject go, float health)
+        {
+            var p = go.AddComponent<DestructibleProp>();
+            p.maxHealth = p._hp = health;
+            p.surface = SurfaceType.Wood;
+            p._roof = true;
+            return p;
+        }
+
+        /// <summary>Nothing holds it any more.</summary>
+        internal void ComeDown(Combatant by)
+        {
+            if (!_destroyed) Shatter(new DamageInfo { type = DamageType.Bullet, attacker = by, direction = Vector3.down, normal = Vector3.up, point = transform.position });
+        }
+
         /// <summary>12-23: detail was hung on it (LR2Detail); it gets darker with the prop.</summary>
         internal void RefreshRenderers() => _renderers = GetComponentsInChildren<Renderer>(true);
 
@@ -82,7 +100,7 @@ namespace LR2.World
             _hp -= applied;
 
             _joltDir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : -info.normal;
-            _joltTimer = 0.09f;
+            _joltTimer = _roof ? 0f : 0.09f;
 
             if (_hp <= 0f) Shatter(info);
             else
@@ -369,6 +387,9 @@ namespace LR2.World
             float span = Mathf.Max(b.size.x, b.size.z);
             switch (surface)
             {
+                case SurfaceType.Wood when _roof:
+                    Boards(mat);
+                    return true;
                 case SurfaceType.Wood:
                     for (int i = 0; i < 6; i++)
                         Piece(b, 0.45f, mat, new Vector3(Mathf.Clamp(span * Random.Range(0.45f, 0.85f), 0.25f, 1.0f), Random.Range(0.018f, 0.03f), Random.Range(0.07f, 0.14f)),
@@ -402,6 +423,31 @@ namespace LR2.World
                     return true;
             }
             return false;
+        }
+
+        /// <summary>The boards of a roof: they lie side by side where they were, drop, and stay for a while.</summary>
+        private void Boards(Material mat)
+        {
+            Vector3 s = transform.lossyScale;
+            bool longX = s.x >= s.z;
+            float across = longX ? s.z : s.x, along = longX ? s.x : s.z;
+            int n = Mathf.Clamp(Mathf.RoundToInt(across / 0.19f), 8, 20);
+            var flat = new Bounds(transform.position, Vector3.zero);
+            for (int i = 0; i < n; i++)
+            {
+                // most boards break once, somewhere in their middle half
+                float cut = Random.value < 0.7f ? Random.Range(0.3f, 0.7f) : 1f, o = ((i + 0.5f) / n - 0.5f) * across, from = -0.5f;
+                foreach (float part in cut < 1f ? new[] { cut, 1f - cut } : new[] { 1f })
+                {
+                    float len = part * along, mid = (from + part * 0.5f) * along;
+                    from += part;
+                    flat.center = transform.position + transform.rotation * (longX ? new Vector3(mid, 0f, o) : new Vector3(o, 0f, mid));
+                    Vector3 size = new Vector3(len * 0.98f, Random.Range(0.022f, 0.034f), across / n * 0.94f);
+                    Piece(flat, 0f, mat, size, Vector3.down * Random.Range(0.2f, 1.4f) + Random.insideUnitSphere * 0.7f, 1.6f, 3f, 16f);
+                    var last = DebrisPool[_nextChunk].go.transform;
+                    last.rotation = transform.rotation * (longX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f)) * Quaternion.Euler(Random.Range(-4f, 4f), Random.Range(-3f, 3f), Random.Range(-4f, 4f));
+                }
+            }
         }
 
         private static bool IsDrum(string propName)

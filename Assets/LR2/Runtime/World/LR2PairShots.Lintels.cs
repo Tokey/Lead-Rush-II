@@ -64,5 +64,50 @@ namespace LR2.World
             }
             _drawer.pose = null;
         }
+
+        /// <summary><c>-lr2PairParts roof</c> (same flags): a shelter whose walls are blasted away until its plank roof comes down:
+        /// <c>roof_before</c>, <c>roof_walls</c> (the last blast) and four of the fall.</summary>
+        private IEnumerator RoofFilm(Vector3 outside, float outsideYaw)
+        {
+            Alone(null);
+            At(outside, outsideYaw);
+            var places = LR2ShelterRoofs.Places();
+            Debug.Log($"[LR2] PAIR SHOTS roof: {places.Count} on this map");
+            places.Sort((p, q) => (p.roof.transform.position - outside).sqrMagnitude.CompareTo((q.roof.transform.position - outside).sqrMagnitude));
+            foreach (var (roof, walls) in places)
+            {
+                Vector3 mid = roof.transform.position, eye = default;
+                bool seen = false;
+                for (int k = 0; k < 8 && !seen; k++)
+                {
+                    eye = mid + Quaternion.Euler(0f, 45f * k + 20f, 0f) * Vector3.forward * 6f + Vector3.down * 0.7f;
+                    seen = !Physics.Linecast(mid + (eye - mid).normalized * 2.6f, eye, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && !Physics.CheckSphere(eye, 0.3f, LR2Layers.EnvironmentMask);
+                }
+                if (!seen || walls.Count == 0) continue;
+                _drawer.pose = Toward(eye, mid + Vector3.down * 0.9f);
+                yield return Frames(50);
+                yield return Shot("roof_before", 0f);
+                int blasts = 0;
+                for (int round = 0; round < 3 && roof.CanBeDamaged; round++)
+                    for (int k = round; k < walls.Count && roof.CanBeDamaged; k += 4)
+                    {
+                        Vector3 inward = mid - walls[k];
+                        inward.y = 0f;
+                        WallBreach.OnBlast(walls[k] + Vector3.down * (0.5f + 0.6f * round) + inward.normalized * 0.4f, 1f);
+                        blasts++;
+                        for (float to = Time.time + 0.35f; Time.time < to;) yield return null;
+                    }
+                yield return Shot("roof_walls", 0f);
+                float start = Time.time;
+                foreach (float when in new[] { 0.25f, 0.6f, 1.2f, 3f })
+                {
+                    while (Time.time - start < when) yield return null;
+                    yield return Shot("roof_fall_" + Mathf.RoundToInt(when * 20f).ToString("00"), 0f);
+                }
+                Debug.Log($"[LR2] PAIR SHOTS roof: {roof.name} after {blasts} blasts, down {!roof.CanBeDamaged}");
+                break;
+            }
+            _drawer.pose = null;
+        }
     }
 }
