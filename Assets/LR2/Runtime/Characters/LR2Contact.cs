@@ -21,7 +21,9 @@ namespace LR2.Characters
         // the speed before is smoothed this long; a stop from a walk loses about 1.1 m/s against it, a wall all of it
         private const float BeforeSeconds = 0.05f;
         private const float Fall = 1.2f;                    // m/s lost along the way before
-        private const float CastRadius = 0.2f, CastReach = 0.28f;           // 0.48 m from the middle; the capsule touches at about 0.42
+        // the cast has to reach a slanted wall and the round body of a soldier too; what counts is how near the face is to the middle.
+        // The capsule touches a wall at about 0.42 m and stands 0.80 m from the middle of a soldier
+        private const float CastRadius = 0.2f, CastReach = 0.45f, TouchWall = 0.48f, TouchSoldier = 0.85f;
         private const float SideOffset = 0.30f, SideReach = 0.45f, ClearReach = 0.75f, SideSpeed = 2f;
         private const float Cooldown = 0.35f, Least = 1f, HardSpeed = 4.5f, LoudSpeed = 2.5f, LoudRadius = 4f;
 
@@ -51,7 +53,15 @@ namespace LR2.Characters
             _fresh = true;
         }
 
-        private void OnDisable() => _fresh = true;
+        private static readonly System.Collections.Generic.List<LR2Contact> All = new System.Collections.Generic.List<LR2Contact>();
+
+        private void OnEnable() => All.Add(this);
+
+        private void OnDisable()
+        {
+            All.Remove(this);
+            _fresh = true;
+        }
 
         /// <summary>Alive, on his feet, moved by the game (not a replay) and near enough to be worth the work.</summary>
         private bool Senses
@@ -100,13 +110,22 @@ namespace LR2.Characters
             if (was < Least || Time.time < _next) return;
             Vector3 way = before / was;
 
-            if (was - Vector3.Dot(now, way) > Fall && Ahead(way, CastReach, out RaycastHit hit))
+            bool stopped = was - Vector3.Dot(now, way) > Fall;
+            if (stopped && Met(at, way) is { } met)
             {
+                Vector3 to = Vector3.ProjectOnPlane(met.transform.position - at, Vector3.up).normalized;
+                float hard = Vector3.Dot(before, to);
+                if (hard >= Least) Knock(at + Vector3.up * 1.1f + to * 0.4f, way, hard, 0, null, met._soldier);
+                return;
+            }
+            if (stopped && Ahead(way, CastReach, out RaycastHit hit))
+            {
+                if (!Touches(way, hit)) return;
                 Vector3 normal = hit.distance > 0f ? hit.normal : -way;
                 Vector3 point = hit.distance > 0f ? hit.point : at + Vector3.up * 1.1f + way * CastRadius;
                 normal.y = 0f;
                 float into = normal.sqrMagnitude > 1e-4f ? Vector3.Dot(before, -normal.normalized) : 0f;
-                if (into >= Least) Knock(point, way, into, 0, hit.collider);
+                if (into >= Least) Knock(point, way, into, 0, hit.collider, hit.collider.TryGetComponent(out SoldierController him) ? him : null);
                 return;
             }
 
@@ -123,7 +142,34 @@ namespace LR2.Characters
             if (caught.collider.TryGetComponent(out SoldierController beside) && beside.Movement != null) closing -= Vector3.Dot(beside.Movement.Velocity, way);
             if (closing <= SideSpeed) return;
             int side = Vector3.Dot(caught.point - at, transform.right) >= 0f ? 1 : -1;
-            Knock(caught.point, way, 0.5f * closing, side, caught.collider);
+            Knock(caught.point, way, 0.5f * closing, side, caught.collider, beside);
+        }
+
+        private static bool Touches(Vector3 way, RaycastHit hit)
+        {
+            if (hit.distance <= 0f) return true;
+            Vector3 face = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
+            return CastRadius - hit.distance * Vector3.Dot(way, face) < TouchWall;
+        }
+
+        /// <summary>The soldier he has run into. Not asked of the physics: the cast never found one (12-24, no knock in all the films), and
+        /// the soldiers of other players in a network match have no capsule at all.</summary>
+        private LR2Contact Met(Vector3 at, Vector3 way)
+        {
+            LR2Contact met = null;
+            float best = TouchSoldier;
+            foreach (var other in All)
+            {
+                if (other == this || other._soldier == null || other._soldier.IsDead || other._soldier.IsProning) continue;
+                Vector3 to = other.transform.position - at;
+                if (Mathf.Abs(to.y) > 1.2f) continue;
+                to.y = 0f;
+                float far = to.magnitude;
+                if (far >= best || Vector3.Dot(to, way) < 0.7f * far) continue;
+                best = far;
+                met = other;
+            }
+            return met;
         }
 
         /// <summary>The nearest thing or soldier in front of the body, from the waist to the chest, so that a crate counts.</summary>
@@ -157,10 +203,9 @@ namespace LR2.Characters
             return best < float.MaxValue;
         }
 
-        private void Knock(Vector3 point, Vector3 way, float into, int side, Collider struck)
+        private void Knock(Vector3 point, Vector3 way, float into, int side, Collider struck, SoldierController other)
         {
             _next = Time.time + Cooldown;
-            struck.TryGetComponent(out SoldierController other);
             Take(point, way, into, side, other != null ? null : struck, false);
             LastSoldier = other != null;
             if (into > LoudSpeed && LR2MoveRules.Blocked) GameEvents.RaiseNoise(_soldier.Combatant, transform.position, LoudRadius, NoiseType.Footstep, "bump");

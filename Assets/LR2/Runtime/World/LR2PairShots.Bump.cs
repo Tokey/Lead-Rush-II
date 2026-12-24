@@ -197,7 +197,7 @@ namespace LR2.World
                     doing = "";
                     if (gun != null) gun.Fired -= Fired;
                     var contact = walker.Contact;
-                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS bump {who} {c.name}: {(contact != null ? contact.Count - counted : 0)} knocks, the last {(contact != null ? contact.LastSpeed : 0f):0.00} m/s side {(contact != null ? contact.LastSide : 0)}, the other one {(target.Contact != null ? target.Contact.Count - hisCount : 0)}, at rest {stage.Local(walker.transform.position).z:0.00} m ahead, {rounds} rounds up to {off:0.000} deg off the look"));
+                    Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS bump {who} {c.name}: {(contact != null ? contact.Count - counted : 0)} knocks, the last {(contact != null ? contact.LastSpeed : 0f):0.00} m/s side {(contact != null ? contact.LastSide : 0)}, the other one {(target.Contact != null ? target.Contact.Count - hisCount : 0)}, at rest {stage.Local(walker.transform.position).z:0.00} m ahead, {rounds} rounds up to {off:0.000} deg off the look; the physics finds the other one: {Physics.CheckSphere(target.transform.position + Vector3.up, 0.5f, LR2Layers.CharacterMask, QueryTriggerInteraction.Ignore)}"));
                     things.gameObject.SetActive(false);
                     UnityEngine.Object.Destroy(things.gameObject);
                 }
