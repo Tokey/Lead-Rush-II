@@ -48,6 +48,7 @@ namespace LR2.Weapons
 
         private static readonly RaycastHit[] Hits = new RaycastHit[8];
         private const float Aside = 0.06f;                       // the rays left and right of the bore: door edges and posts
+        private const float LookAhead = 0.13f;                   // seconds: about what the pose takes to come in
         private const float BelowBore = 0.55f;                   // the low ray, about waist high
         private const float ShareOutTau = 0.02f, BusyTau = 0.05f, ShareInTau = 0.06f;
 
@@ -72,7 +73,7 @@ namespace LR2.Weapons
 
             var move = owner.Movement;
             bool busy = owner.IsDead || owner.IsProning || owner.IsQuickMelee || owner.IsStabbing || owner.IsThrowingGrenade || owner.IsSwitchingWeapon ||
-                        owner.IsEditingAttachments || owner.IsIntroInspecting || owner.IsSprinting ||
+                        owner.IsEditingAttachments || owner.IsIntroInspecting || (owner.IsSprinting && !hit) ||      // a sprint into a wall: the gun comes in
                         (move != null && (move.State == SoldierMoveState.Sliding || move.State == SoldierMoveState.Mantling));
             // aimed or fired at a wall the gun is back on the line of the round: the shot itself never waits for it
             bool onLine = owner.IsAiming || gun.AdsEased > 0.5f || gun.FiringNow;
@@ -108,7 +109,9 @@ namespace LR2.Weapons
             if (owner == null) return;
             _tip = tip;
             _person = _lowOnly = false;
-            float reach = LR2WallReady.Reach(muzzle), best = float.MaxValue;
+            // at a run the wall comes closer while the arms still move: look as far ahead as he gets in that time
+            Vector3 pace = owner.Movement != null ? owner.Movement.Velocity : Vector3.zero;
+            float reach = LR2WallReady.Reach(muzzle) + LookAhead * pace.magnitude, best = float.MaxValue;
             Vector3 from = boneAt + boneTurn * new Vector3(tip.x, tip.y, -LR2WallTuck.Behind);
             Vector3 ahead = boneTurn * Vector3.forward, side = boneTurn * Vector3.right;
             RaycastHit near = default;
@@ -152,7 +155,11 @@ namespace LR2.Weapons
                 free = _lowFree;
                 _normalWorld = _lowNormal;
             }
-            if (hit) normal = Quaternion.Inverse(boneTurn) * _normalWorld;
+            if (hit)
+            {
+                free -= LookAhead * Mathf.Max(0f, -Vector3.Dot(pace, _normalWorld));
+                normal = Quaternion.Inverse(boneTurn) * _normalWorld;
+            }
         }
 
         private static bool Nearest(Transform own, Vector3 from, Vector3 along, float length, int mask, out RaycastHit nearest)

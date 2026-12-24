@@ -304,6 +304,8 @@ namespace LR2.Characters
         private static readonly int StandingStateHash = Animator.StringToHash("Standing"), CrouchingStateHash = Animator.StringToHash("Crouching");
         private static readonly int CrouchingBoolHash = Animator.StringToHash("Crouching");
         private bool _wasSliding, _slideRose;
+        private static float SlideIn => LR2RunFlags.Number("-lr2SlideIn", 0.24f);
+        private static float SlideFrom => LR2RunFlags.Number("-lr2SlideFrom", 0.12f);
         private static readonly int ProneWeightHash = Animator.StringToHash("ProneWeight");
         private static readonly int InspectStartHash = Animator.StringToHash("AdditiveIK.InspectStart");
         private static readonly int InspectEndHash = Animator.StringToHash("AdditiveIK.InspectEnd");
@@ -495,7 +497,13 @@ namespace LR2.Characters
             {
                 // B233: 0.2 of the running clip was only 0.11 s, the gun swung 50 degrees in it. The smooth slide is at its peak speed after
                 // 0.12 s, so there body and speed arrive together with 0.18 s.
-                if (Animator != null) Animator.CrossFadeInFixedTime(SlideHash, Movement.SmoothSliding ? 0.18f : 0.26f);
+                // Film 12-24: its first frames stand up straight, out of the forward lean of a sprint that was a hop of 17 cm before the
+                // drop. The smooth slide goes in where the clip already goes down.
+                if (Animator != null)
+                {
+                    if (Movement.SmoothSliding) Animator.CrossFadeInFixedTime(SlideHash, SlideIn, 0, SlideFrom);
+                    else Animator.CrossFadeInFixedTime(SlideHash, 0.26f);
+                }
                 var s = LR2CommonSounds.Instance;
                 if (s != null) LR2Audio.PlayAt(s.slide, transform.position);
             };
