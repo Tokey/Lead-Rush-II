@@ -23,6 +23,8 @@ namespace LR2.Characters
         private const float RiseSeconds = 0.30f;        // from the slide's place to the place of the next pose
         private const float LeaveSeconds = 0.22f;       // then what is left of the lag
         private const float NeckBack = 0.10f, NeckDown = 0.17f;     // of the eye
+        // coming up the hips rise faster than the eye did: it ended inside the vest. The eye leads the trunk up, and is never nearer to the neck than this
+        private const float RiseTau = 0.05f, OverHips = 0.55f, NeckLeastBack = 0.085f, NeckLeastDown = 0.13f;
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
 
@@ -119,11 +121,12 @@ namespace LR2.Characters
             if (_over >= RiseSeconds + LeaveSeconds) { Calm(); Remember(live, dt); return; }
 
             Vector3 hips = undo * (_hips.position - root);
-            Vector3 goal = new Vector3(Mathf.Clamp(hips.x, -0.15f, 0.15f), EyeHeight, Mathf.Clamp(hips.z + EyeAhead, -0.35f, 0.35f));
+            Vector3 goal = new Vector3(Mathf.Clamp(hips.x, -0.15f, 0.15f), Mathf.Max(EyeHeight, hips.y + OverHips), Mathf.Clamp(hips.z + EyeAhead, -0.35f, 0.35f));
             if (_over >= 0f) goal = Vector3.Lerp(goal, live, Mathf.SmoothStep(0f, 1f, _over / RiseSeconds));
-            _side.Step(goal.x, EyeTau, dt);
-            _up.Step(goal.y, EyeTau, dt);
-            _ahead.Step(goal.z, EyeTau, dt);
+            float tau = _over >= 0f ? Mathf.Lerp(EyeTau, RiseTau, _over / 0.1f) : EyeTau;
+            _side.Step(goal.x, tau, dt);
+            _up.Step(goal.y, tau, dt);
+            _ahead.Step(goal.z, tau, dt);
             Weight = 1f - Mathf.SmoothStep(0f, 1f, (_over - RiseSeconds) / LeaveSeconds);
             Vector3 eyeTo = Vector3.Lerp(live, new Vector3(_side.x, _up.x, _ahead.x), Weight);
             Vector3 eyeNow = root + frame * eyeTo;
@@ -143,6 +146,15 @@ namespace LR2.Characters
                 _spine[i].rotation = Quaternion.Slerp(Quaternion.identity, turn, Weight / (_spineCount - i)) * _spine[i].rotation;
             }
             _head.rotation = headTurn;
+            Vector3 neck = undo * (_neck.position - root);
+            float up = Mathf.Max(0f, neck.y + NeckLeastDown - eyeTo.y) * Weight, ahead = Mathf.Max(0f, neck.z + NeckLeastBack - eyeTo.z) * Weight;
+            if (up > 0f || ahead > 0f)
+            {
+                _up.x += up;
+                _ahead.x += ahead;
+                eyeTo += new Vector3(0f, up, ahead);
+                eyeNow = root + frame * eyeTo;
+            }
 
             // the gun in front of the eye: its way there without the corners, and in the sight exactly as it is
             float a = 1f - Mathf.Exp(-dt / GunTau), loose = Weight * (1f - Mathf.Clamp01(_soldier.AimEased));
