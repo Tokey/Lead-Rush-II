@@ -188,6 +188,8 @@ namespace LR2.World
                         Alone(near);
                         var there = near.GetComponent<SoldierController>();
                         there.InputSource = new Puppet();
+                        doing = "";
+                        yield return Frames(30);   // switched on and moved in one frame he did not stay there
                         there.Teleport(feet + ahead * new Vector3(0f, 0f, 0.8f), yaw + 180f);
                         stood = true;
                     }
@@ -208,6 +210,8 @@ namespace LR2.World
                         yield return null;
                     }
                     Tell();
+                    if (m.name == "soldier_ahead")
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wall: the other soldier stands {Vector3.Distance(near.transform.position, _player.transform.position):0.00} m away, contact {near.GetComponent<SoldierController>().Contact != null}, dead {near.GetComponent<SoldierController>().IsDead}"));
                     if (m.name == "open") bore = Vector3.Dot(gun.Muzzle.position - _player.transform.position, ahead * Vector3.right);
                 }
                 doing = "";

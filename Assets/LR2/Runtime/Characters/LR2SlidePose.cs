@@ -44,6 +44,9 @@ namespace LR2.Characters
         private float _over = -1f;                      // seconds since he began to come up, below 0 before
         private LR2Glide _side, _up, _ahead;            // the eye, from the feet, in the frame of the view's yaw
         private Vector3 _last, _lastWay;
+        private Vector3 _neckFrom;                      // the neck under the eye when the slide began
+        private float _in;
+        private const float NeckInSeconds = 0.20f;
         private Vector3 _gunAt1, _gunAt2;
         private Quaternion _gunTurn1, _gunTurn2;
 
@@ -123,6 +126,9 @@ namespace LR2.Characters
                 // from where the eye is and with the speed it has
                 Vector3 way = _haveLast ? _lastWay : Vector3.zero, from = _haveLast ? _last : live;
                 _active = true;
+                // the eye of a bot is not where his head is: put under it at once, the head jumped 22 cm (film, 12-24)
+                _neckFrom = undo * (_neck.position - eyeAt);
+                _in = 0f;
                 _side = new LR2Glide(from.x) { v = way.x };
                 _up = new LR2Glide(from.y) { v = way.y };
                 _ahead = new LR2Glide(from.z) { v = way.z };
@@ -153,7 +159,8 @@ namespace LR2.Characters
 
             // the trunk: the neck on the line from the hips to its place under the eye, a share from each joint; the head keeps its look
             Quaternion headTurn = _head.rotation;
-            Vector3 neckTo = eyeNow + frame * new Vector3(0f, -NeckDown, -NeckBack);
+            float led = Mathf.SmoothStep(0f, 1f, (_in += dt) / NeckInSeconds);
+            Vector3 neckTo = eyeNow + frame * Vector3.Lerp(_neckFrom, new Vector3(0f, -NeckDown, -NeckBack), led);
             for (int i = 0; i < _spineCount; i++)
             {
                 Vector3 pivot = _spine[i].position;
@@ -162,7 +169,7 @@ namespace LR2.Characters
             }
             _head.rotation = headTurn;
             Vector3 neck = undo * (_neck.position - root);
-            float up = Mathf.Max(0f, neck.y + NeckLeastDown - eyeTo.y) * Weight, ahead = Mathf.Max(0f, neck.z + NeckLeastBack - eyeTo.z) * Weight;
+            float up = Mathf.Max(0f, neck.y + NeckLeastDown - eyeTo.y) * Weight * led, ahead = Mathf.Max(0f, neck.z + NeckLeastBack - eyeTo.z) * Weight * led;
             if (up > 0f || ahead > 0f)
             {
                 _up.x += up;

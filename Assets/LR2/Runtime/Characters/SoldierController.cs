@@ -219,6 +219,8 @@ namespace LR2.Characters
         // sprint the gun first swung out by up to 40 degrees and only then came up, and the eye was pulled back 25 cm at full speed. 95 % of
         // the way are done after 0.24 s into a sprint, 0.21 s out of it, 0.18 s for a soldier who wants to fight; the gun is up sooner than before.
         private const float SprintOutTau = 0.045f, FightOutTau = 0.038f, StopTau = 0.065f;     // the walk goes on, he shoots or aims, he stands
+        private const float WallAheadSeconds = 0.24f;   // about what the run takes to leave the arms
+        private bool _wallInWay;
         private const float SprintArms = 0.22f;     // share of the gun's hold pose a sprint takes out of the arms; a slide or prone takes all
         private const float LeanTau = 0.060f;       // 95 % in 0.28 s (before 0.43 s, but at full speed in the first frame)
         private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide;
@@ -1866,7 +1868,7 @@ namespace LR2.Characters
             float rawProne = Animator != null ? Animator.GetFloat(ProneWeightHash) : 0f;
             bool proneMotion = IsProning || DriverInProneMotion();
             bool flow = LR2Anim.StateFlow, running = flow && Movement != null ? Movement.BodySprint : IsSprinting;
-            bool armsFollowBody = running || proneMotion || (Movement != null && Movement.State == SoldierMoveState.Sliding);
+            bool armsFollowBody = running && !_wallInWay || proneMotion || (Movement != null && Movement.State == SoldierMoveState.Sliding);
             float step = Time.deltaTime / CurveGateSeconds;
             if (flow)
             {
@@ -1935,7 +1937,25 @@ namespace LR2.Characters
             if (Movement == null) return;
             float leave = LeaveTau;
             Movement.SprintOutTau = leave;
-            _sprintGlide.Step(Movement.BodySprint ? 1f : 0f, Movement.BodySprint ? SoldierMovement.SprintInTau : leave, dt, 0.0005f);
+            _wallInWay = WallInWay();
+            bool run = Movement.BodySprint && !_wallInWay;
+            _sprintGlide.Step(run ? 1f : 0f, run ? SoldierMovement.SprintInTau : leave, dt, 0.0005f);
+        }
+
+        /// <summary>
+        /// He sprints at a wall and is about to reach it: arms and gun come out of the run now, the legs go on. Before (film, 12-24) the gun hung
+        /// low in the run until 0.17 s after the hit and was out of the picture for as long.
+        /// </summary>
+        private bool WallInWay()
+        {
+            if (!LR2Anim.ReadyPose || Movement.State != SoldierMoveState.Sprinting || ActiveItem is not LR2Firearm) return false;
+            Vector3 way = Movement.Velocity;
+            way.y = 0f;
+            float speed = way.magnitude, reach = 0.4f + Mathf.Max(speed, 2f) * WallAheadSeconds;
+            way = speed > 1.5f ? way / speed : Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;     // stopped by it already
+            if (_wallInWay) reach += 0.15f;
+            return Physics.Raycast(transform.position + Vector3.up * 1.25f, way, out var wall, reach, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) &&
+                   Vector3.Dot(wall.normal, way) < -0.7f;
         }
 
         /// <summary>Hands the weights of a sprint, a slide or a prone soldier to Kinemation.</summary>
@@ -1979,6 +1999,7 @@ namespace LR2.Characters
         private void ResetFlow()
         {
             _sprintGlide = _gateGlide = _leanGlide = default;
+            _wallInWay = false;
             _armsGlide = new LR2Glide(1f);
             _bodyArms = SprintArms;
             _armsInput.target = _lookInput.target = _stabInput.target = _leanInput.target = float.NaN;
