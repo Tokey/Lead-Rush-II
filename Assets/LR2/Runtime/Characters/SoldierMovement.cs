@@ -1096,7 +1096,8 @@ namespace LR2.Characters
                 if (legs.Plants != _plantsHeard)
                 {
                     _plantsHeard = legs.Plants;
-                    plantedByAnim = Now - _lastStepAt >= 0.20f && _strideAccum >= stride * 0.48f;
+                    // on a flight the feet take 4 to 7 steps a second: the sound and the noise keep nearer the stride
+                    plantedByAnim = Now - _lastStepAt >= 0.20f && _strideAccum >= stride * (legs.OnFlight ? 0.8f : 0.48f);
                 }
             }
             else if (Stance != SoldierStance.Prone && _leftFoot != null && _rightFoot != null && Now - _lastStepAt >= 0.20f)

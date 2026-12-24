@@ -48,6 +48,11 @@ namespace LR2.Characters
         private const float StopGap = 0.10f, StopSpeed = 1.5f, StopAhead = 0.12f, StopStep = 0.20f, StopReach = 0.6f;
         private const float LongestStride = 1.3f, LongestSlowStride = 1.18f;
         private const float RunDrop = 0.095f;                // over 4.5 m/s the pelvis may come down a little further
+        // the gait of a flight (StairWalk); metres along the flight
+        private const float UpLead = 0.45f, UpBehind = 0.08f;       // a foot lands so far ahead of the body, and may stay so far behind it
+        private const float DownLead = 0.05f, DownBehind = 0.45f;   // going down it lands under the body: a leg cannot reach down ahead
+        private const float WalkStepAlong = 0.58f, RunStepAlong = 0.85f, MostRisePerStep = 0.56f, RunOnStairs = 4.2f;
+        private const float SlantReach = 0.55f;              // a foot passed by and this far off (level) is lifted
         private const float StairSoft = 0.015f;              // seconds to half: a foot goes from tread to tread
         private const float StairHighUp = 0.45f, StairHighDown = 0.28f;     // metres above the capsule a swinging foot may be
         private const float DeepDrop = 0.14f;               // how far the pelvis may come down on a plant or a stair
@@ -81,6 +86,9 @@ namespace LR2.Characters
             public Vector3 tread, treadSpeed;
             public bool settled;                            // the step of a stop: stays where it is unless it is far off
             public bool leave;                              // no longer planted: what is left of the difference fades from where it is
+            // on a flight: where it swings from and to (along, across, height), and the body's way while it does
+            public float fromS, fromAcross, fromY, fromYaw, fromPitch, toS, fromR, toR, swung, land;
+            public float onS;                               // the tread a step on the spot goes to, chosen when it starts
         }
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
@@ -135,9 +143,17 @@ namespace LR2.Characters
         private bool _onStair;
         private Vector3 _stairLean, _stairLeanSpeed;
         private float _riser;
+        // the flight he walks: its foot, the way up it and to its right
+        private bool _gait;
+        private Vector3 _flightAt, _flightDir, _flightSide;
+        private Vector3 _gaitFlight;                            // foot of the flight the steps under way belong to
+        private float _flightRise, _flightRun, _travel;         // travel: +1 up, -1 down
+        private int _flightSteps;
 
         /// <summary>0 = the legs of the clip, 1 = these legs.</summary>
         public float Weight => _weight;
+        /// <summary>The feet go tread by tread, faster than on the flat: not every one of them is a footstep to be heard.</summary>
+        public bool OnFlight => _gait;
         /// <summary>The pelvis was moved in this frame; <see cref="ClipHips"/> and <see cref="ClipHipsTurn"/> are where the clip had it.</summary>
         public bool PelvisMoved { get; private set; }
         public Vector3 ClipHips { get; private set; }
@@ -331,7 +347,10 @@ namespace LR2.Characters
                 _riser = riser;
             }
             Steer(data, dt);
-            if (_moving) Walk(data, at, dt);
+            bool climbs = Climbs(at);
+            if (_gait && !climbs) LeaveStairs();
+            if (climbs) StairWalk(at, dt);
+            else if (_moving) Walk(data, at, dt);
             else StandStill(data, at, dt);
             Draw(at, dt);
             s_ticks += System.Diagnostics.Stopwatch.GetTimestamp() - began;
@@ -352,6 +371,7 @@ namespace LR2.Characters
             _sinceCut = 10f;
             _keysUp = -1f;
             _onStair = false;
+            _gait = false;
             _stairLean = _stairLeanSpeed = Vector3.zero;
             _legYaw = _soldier.Yaw;
             _legYawSpeed = 0f;
@@ -491,7 +511,8 @@ namespace LR2.Characters
             bool cut = _sinceCut >= CutGap && _weight > 0.5f && change.sqrMagnitude > CutChange * CutChange &&
                        _slow.sqrMagnitude > CutSpeed * CutSpeed && Vector3.Dot(change, _slow) < Mathf.Cos(CutAngle * Mathf.Deg2Rad) * change.magnitude * _slow.magnitude;
             _slow += (v - _slow) * (1f - Mathf.Exp(-dt / 0.10f));
-            if (!cut) return;
+            // on a flight the feet have their treads: a step set down where a flat floor would take it is out of reach there
+            if (!cut || FlightAt(transform.position)) return;
             _sinceCut = 0f;
             Vector3 old = -change.normalized;
             Vector3 at = transform.position;
@@ -515,7 +536,7 @@ namespace LR2.Characters
             _keysUp += dt;
             if (_keysUp < StopGap) return;
             _keysUp = -1f;
-            if (_leftSpeed.sqrMagnitude < StopSpeed * StopSpeed || _weight < 0.5f) return;
+            if (_leftSpeed.sqrMagnitude < StopSpeed * StopSpeed || _weight < 0.5f || FlightAt(transform.position)) return;
             // standing still he slows down at 6.5 a second (SoldierMovement)
             Vector3 dir = _leftSpeed.normalized, at = transform.position;
             Vector3 rest = _leftAt + _leftSpeed / 6.5f;
@@ -876,6 +897,217 @@ namespace LR2.Characters
             Spring(ref f.offKnee, ref f.offKneeSpeed, 0f, FlowHalf, dt);
         }
 
+        // ------------------------------------------------------------------ on a flight
+
+        /// <summary>The flight under him, if any.</summary>
+        private bool FlightAt(Vector3 at)
+        {
+            if (!_stairs || !LR2Stairs.TryFlight(at, out Vector3 bottom, out Vector3 dir, out float rise, out float run, out int steps)) return false;
+            _flightAt = bottom; _flightDir = dir; _flightSide = new Vector3(dir.z, 0f, -dir.x);
+            _flightRise = rise; _flightRun = run; _flightSteps = steps;
+            return true;
+        }
+
+        /// <summary>Is he going up or down a flight (not across it, not standing).</summary>
+        private bool Climbs(Vector3 at)
+        {
+            if (!_moving || _planted != null || !FlightAt(at)) return false;
+            float along = Vector3.Dot(_speed, _flightDir), size = Mathf.Abs(along);
+            // once on the stair step, a turn back slows him to nothing without taking him off it
+            if (_gait ? size < 0.5f * _speed.magnitude : size < 0.45f || size < 0.55f * _speed.magnitude) return false;
+            float travel = _gait && size < 0.4f ? _travel : Mathf.Sign(along);
+            // past the far end there is nothing left to climb
+            float s = AlongOf(at);
+            if (travel > 0f ? s > _flightRun + 0.25f : s < -0.25f) return false;
+            // StairWalk starts over, from the foot that stands: the other way, or the next flight (its metres are not these)
+            if (_gait && (travel != _travel || (_flightAt - _gaitFlight).sqrMagnitude > 0.01f)) _gait = false;
+            _gaitFlight = _flightAt;
+            _travel = travel;
+            _onStair = true;
+            _riser = _flightRise / _flightSteps;
+            return true;
+        }
+
+        /// <summary>Back to the captured motion, from where the feet are.</summary>
+        private void LeaveStairs()
+        {
+            _gait = false;
+            _frame = -1f;
+            _sinceSearch = 1f;
+            foreach (var f in _feet)
+            {
+                f.catching = false;
+                f.off = f.offSpeed = f.tread = f.treadSpeed = Vector3.zero;
+                if (!_moving && f.nailed)
+                {
+                    // he stands: a foot on its tread stays there
+                    f.haveGround = true;
+                    f.ground = f.nail.y - f.ballHeight;
+                    f.groundSpeed = 0f;
+                    continue;
+                }
+                f.leave = true;
+                f.nailed = f.haveGround = false;
+            }
+        }
+
+        /// <summary>Height of the drawn steps over the foot of the flight, at <paramref name="s"/> metres up it.</summary>
+        private float StepHeight(float s)
+        {
+            if (s < 0f) return 0f;
+            if (s >= _flightRun) return _flightRise;
+            return (Mathf.Min(_flightSteps - 1, (int)(s / (_flightRun / _flightSteps))) + 1) * (_flightRise / _flightSteps);
+        }
+
+        /// <summary>What a swinging boot has to stay over: every step's edge with room for toe and heel, sloping away so that the
+        /// foot rises before it gets there.</summary>
+        private float OverEdges(float s)
+        {
+            float tread = _flightRun / _flightSteps, riser = _flightRise / _flightSteps, most = StepHeight(s);
+            int here = Mathf.FloorToInt(s / tread);
+            for (int k = here - 2; k <= here + 2; k++)
+            {
+                if (k < 0 || k >= _flightSteps) continue;
+                float away = Mathf.Max(0f, Mathf.Max(k * tread - 0.07f - s, s - (k + 1) * tread - 0.05f));
+                most = Mathf.Max(most, (k + 1) * riser - away * 2.5f);
+            }
+            return most;
+        }
+
+        /// <summary>The place for the ball of a foot near <paramref name="s"/>: on a tread, so that toe and heel are on it.</summary>
+        private float OnATread(float s, float facing)
+        {
+            float tread = _flightRun / _flightSteps, part = facing > 0.3f ? 0.6f : facing < -0.3f ? 0.4f : 0.5f;
+            int k = Mathf.RoundToInt(s / tread - part);
+            if (k < 0) return Mathf.Min(s, -0.1f);
+            if (k >= _flightSteps) return Mathf.Max(s, _flightRun + 0.1f);
+            return (k + part) * tread;
+        }
+
+        private float AlongOf(Vector3 p) => (p.x - _flightAt.x) * _flightDir.x + (p.z - _flightAt.z) * _flightDir.z;
+        private float AcrossOf(Vector3 p) => (p.x - _flightAt.x) * _flightSide.x + (p.z - _flightAt.z) * _flightSide.z;
+
+        /// <summary>How far up one step goes: one, two or three treads, two at a time when he sprints and the step is low.</summary>
+        private float StepAlong()
+        {
+            float tread = _flightRun / _flightSteps, riser = _flightRise / _flightSteps;
+            float want = Mathf.Abs(Vector3.Dot(_speed, _flightDir)) > RunOnStairs ? RunStepAlong : WalkStepAlong;
+            int treads = Mathf.Clamp(Mathf.RoundToInt(want / tread), 1, 3);
+            if (treads > 1 && treads * riser > MostRisePerStep) treads--;
+            return treads * tread;
+        }
+
+        private void Lift(int side, float r)
+        {
+            var f = _feet[side];
+            var other = _feet[1 - side];
+            float step = StepAlong(), lead = _travel > 0f ? UpLead : DownLead;
+            float facing = Vector3.Dot(Quaternion.Euler(0f, _legYaw, 0f) * Vector3.forward, _flightDir);
+            // one step past the other foot; never behind the body, never out of its reach
+            float ahead = (other.nailed ? AlongOf(other.nail) : other.toS) * _travel;
+            float u = Mathf.Clamp(ahead + step, r + lead + 0.1f, r + lead + step + 0.15f);
+            float to = OnATread(u * _travel, facing);
+            if (to * _travel < ahead + 0.1f) to = OnATread(to + _travel * _flightRun / _flightSteps, facing);
+            f.fromS = AlongOf(f.ball);
+            f.fromAcross = AcrossOf(f.ball);
+            f.fromY = f.ball.y;
+            f.fromYaw = f.yaw;
+            f.fromPitch = f.pitch;
+            f.toS = to;
+            f.fromR = r;
+            f.toR = Mathf.Max(to * _travel - lead, r + 0.3f * step);
+            f.swung = 0f;
+            f.nailed = false;
+        }
+
+        /// <summary>
+        /// The captured motions were walked on a flat floor, so a flight has its own steps. They go by the way the body has come,
+        /// not by time: a foot swings from its tread over the edges to one further on while the body passes the other, and stands
+        /// there, nailed, until the body is so far past that the leg would not reach.
+        /// </summary>
+        private void StairWalk(Vector3 at, float dt)
+        {
+            float r = AlongOf(at) * _travel, along = Mathf.Abs(Vector3.Dot(_speed, _flightDir));
+            float behind = _travel > 0f ? UpBehind : DownBehind;
+            if (!_gait)
+            {
+                _gait = true;
+                // the foot that stands (or is nearest to its step) stays, the other one starts
+                float Over(Foot f) => f.ball.y - _flightAt.y - StepHeight(AlongOf(f.ball)) - f.ballHeight;
+                int stays = AlongOf(_feet[0].ball) * _travel > AlongOf(_feet[1].ball) * _travel ? 0 : 1;
+                if (Mathf.Abs(Over(_feet[stays])) > 0.06f && Mathf.Abs(Over(_feet[1 - stays])) < Mathf.Abs(Over(_feet[stays]))) stays = 1 - stays;
+                var first = _feet[stays];
+                foreach (var f in _feet)
+                {
+                    f.step = -1f;
+                    f.leave = false;
+                    f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
+                    f.off = f.offSpeed = f.tread = f.treadSpeed = Vector3.zero;
+                    f.land = 0f;
+                    f.toS = AlongOf(f.ball);
+                    f.nailed = false;
+                }
+                Nail(first, new Vector3(first.ball.x, _flightAt.y + StepHeight(AlongOf(first.ball)) + first.ballHeight, first.ball.z), first.yaw);
+                Lift(1 - stays, r);
+            }
+
+            _hipYaw = Mathf.Lerp(_hipYaw, 0f, 1f - Mathf.Exp(-dt / 0.12f));
+            float weightOn = _feet[0].nailed == _feet[1].nailed ? 0f : _feet[0].nailed ? -0.025f : 0.025f;
+            _hipMove = Vector3.Lerp(_hipMove, new Vector3(weightOn, 0f, 0f), 1f - Mathf.Exp(-dt / 0.10f));
+            _hipRoll = Mathf.Lerp(_hipRoll, 0f, 1f - Mathf.Exp(-dt / 0.10f));
+
+            for (int side = 0; side < 2; side++)
+            {
+                var f = _feet[side];
+                var other = _feet[1 - side];
+                float yaw = _legYaw + (side == 0 ? -4f : 10f);
+                if (f.nailed)
+                {
+                    float past = r - AlongOf(f.nail) * _travel;
+                    // going up on a slant the foot is left behind sideways too
+                    bool far = past > 0f && new Vector2(f.nail.x - at.x, f.nail.z - at.z).sqrMagnitude > SlantReach * SlantReach;
+                    if ((past > behind || far) && (other.nailed || other.swung > 0.4f)) Lift(side, r);
+                    else
+                    {
+                        f.ball = new Vector3(f.nail.x, Mathf.Lerp(f.ball.y, f.nail.y, 1f - Mathf.Exp(-dt / 0.02f)), f.nail.z);
+                        f.yaw = f.nailYaw;
+                        // the ball of the foot comes down first going down; the heel comes up before the foot leaves
+                        f.land *= Mathf.Exp(-dt / 0.035f);
+                        float heel = 38f * Smooth01((past - behind + 0.3f) / 0.3f);
+                        f.pitch = Mathf.Lerp(f.pitch, Mathf.Max(heel, f.land), 1f - Mathf.Exp(-dt / 0.03f));
+                        f.knee += Mathf.DeltaAngle(f.knee, side == 0 ? -3f : 9f) * (1f - Mathf.Exp(-dt / 0.08f));
+                        continue;
+                    }
+                }
+                // swinging: by the way of the body, and never hanging in the air when he slows down
+                float t = Mathf.Max((r - f.fromR) / Mathf.Max(0.05f, f.toR - f.fromR), f.swung + 1.5f * dt);
+                f.swung = t = Mathf.Min(1f, t);
+                float e = t * t * (3f - 2f * t), arc = Mathf.Sin(Mathf.PI * t);
+                float s = Mathf.Lerp(f.fromS, f.toS, e);
+                Vector3 right = Quaternion.Euler(0f, _legYaw, 0f) * Vector3.right;
+                float left = Mathf.Max(0f, f.toR - r) / Mathf.Max(1f, along);
+                float across = AcrossOf(at) + Vector3.Dot(_speed, _flightSide) * left + Vector3.Dot(right, _flightSide) * (side == 0 ? -0.1f : 0.115f);
+                // on a slant it lands to the side he goes to, so that he is over it half way through its time there
+                float slant = Vector3.Dot(_speed, _flightSide) / Mathf.Max(1f, along);
+                across += Mathf.Clamp(slant * 0.5f * (f.toS * _travel - f.toR + behind), -0.3f, 0.3f);
+                across = Mathf.Lerp(f.fromAcross, across, e);
+                float y = Mathf.Lerp(f.fromY, _flightAt.y + StepHeight(f.toS) + f.ballHeight, e) + arc * (_travel > 0f ? 0.06f : 0.04f);
+                float floor = StepHeight(s);
+                floor += (OverEdges(s) - floor) * Mathf.Min(1f, 3f * arc);
+                y = Mathf.Max(y, _flightAt.y + floor + f.ballHeight);
+                Vector3 p = _flightAt + _flightDir * s + _flightSide * across;
+                f.ball = new Vector3(p.x, y, p.z);
+                f.yaw = f.fromYaw + Mathf.DeltaAngle(f.fromYaw, yaw) * e;
+                f.land = _travel > 0f ? 0f : 18f;
+                f.pitch = Mathf.Lerp(f.fromPitch, f.land, e) + arc * (_travel > 0f ? 14f : 6f);
+                f.knee += Mathf.DeltaAngle(f.knee, side == 0 ? -3f : 9f) * (1f - Mathf.Exp(-dt / 0.08f));
+                if (t < 1f) continue;
+                Nail(f, f.ball, f.yaw);
+                Plants++;
+                if (other.nailed && AlongOf(other.nail) * _travel < f.toS * _travel) Lift(1 - side, r);
+            }
+        }
+
         // ------------------------------------------------------------------ on the spot
 
         /// <summary>
@@ -896,6 +1128,7 @@ namespace LR2.Characters
             float loose = settling ? 0.075f : 0.13f, looseYaw = settling ? 16f : 30f;
             Foot worst = null;
             float most = 1f;
+            bool flight = FlightAt(at) && AlongOf(at) > -0.25f && AlongOf(at) < _flightRun;
             for (int s = 0; s < 2; s++)
             {
                 var f = _feet[s];
@@ -904,6 +1137,17 @@ namespace LR2.Characters
                 float ground = Ground(f, OnStair(f, want, at, dt), at, dt), wantYaw = _legYaw + yaw;
                 want.y = ground + f.ballHeight;
                 want += f.tread;
+                if (flight)
+                {
+                    // the body stands higher than the steps under it: the feet go level with it or one up, where the legs reach
+                    float r = AlongOf(at), facing = Vector3.Dot(legs * Vector3.forward, _flightDir);
+                    float on = OnATread(Mathf.Clamp(AlongOf(want), r + 0.06f, r + 0.34f), facing);
+                    if (on < r - 0.02f && on >= 0f && on < _flightRun) on += _flightRun / _flightSteps;
+                    // a step under way keeps its tread: a turning man would have it jump by one in mid air
+                    if (f.step >= 0f) { if (float.IsNaN(f.onS)) f.onS = on; else on = f.onS; }
+                    Vector3 p = _flightAt + _flightDir * on + _flightSide * AcrossOf(want);
+                    want = new Vector3(p.x, _flightAt.y + StepHeight(on) + f.ballHeight, p.z);
+                }
                 Fade(f, dt);
                 f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
                 f.leave = false;
@@ -920,6 +1164,7 @@ namespace LR2.Characters
                     f.step = Mathf.Min(1f, f.step + dt / StepSeconds);
                     float t = f.step, e = t * t * (3f - 2f * t), arc = Mathf.Sin(Mathf.PI * t);
                     f.ball = Vector3.Lerp(f.stepFrom, want, e) + Vector3.up * (arc * f.stepLift);
+                    if (flight) f.ball.y = Mathf.Max(f.ball.y, _flightAt.y + OverEdges(AlongOf(f.ball)) * Mathf.Min(1f, 3f * arc) + StepHeight(AlongOf(f.ball)) * (1f - Mathf.Min(1f, 3f * arc)) + f.ballHeight);
                     f.yaw = f.stepYaw + Mathf.DeltaAngle(f.stepYaw, wantYaw) * e;
                     f.pitch = Mathf.Lerp(f.stepPitch, 0f, e) + Mathf.Sin(Mathf.PI * Mathf.Min(1f, t * 1.4f)) * f.stepLift * 260f;
                     f.knee = f.stepKnee + Mathf.DeltaAngle(f.stepKnee, knee) * e;
@@ -961,6 +1206,7 @@ namespace LR2.Characters
             f.nailed = false;
             f.settled = false;
             f.step = 0f;
+            f.onS = float.NaN;
             f.stepFrom = f.ball;
             f.stepYaw = f.yaw;
             f.stepPitch = f.pitch;
@@ -1047,6 +1293,8 @@ namespace LR2.Characters
             for (int s = 0; s < 2; s++)
             {
                 var f = _feet[s];
+                // on a flight a foot on its way does not pull the pelvis down until it is nearly there
+                if (_gait && !f.nailed && f.swung < 0.75f) continue;
                 FootTurn(f, out Quaternion foot, out _);
                 Vector3 ankle = f.ball - foot * f.ankleToBall, hip = f.thigh.position;
                 float reach = (f.thighLength + f.shinLength) * 0.968f;
@@ -1054,7 +1302,7 @@ namespace LR2.Characters
                 need = Mathf.Max(need, hip.y - ankle.y - Mathf.Sqrt(Mathf.Max(0f, reach * reach - flat * flat)));
             }
             float down = Mathf.Clamp(need, 0f, _onStair || _planted != null ? DeepDrop : _flow && _speed.sqrMagnitude > 20f ? RunDrop : 0.075f);
-            Spring(ref _drop, ref _dropSpeed, down, down > _drop ? 0.025f : 0.09f, dt);
+            Spring(ref _drop, ref _dropSpeed, down, down > _drop ? (_gait ? 0.04f : 0.025f) : (_gait ? 0.14f : 0.09f), dt);
             Vector3 whole = shift + Vector3.down * (_drop * _weight);
             if (_flow)
             {
