@@ -142,7 +142,7 @@ namespace LR2.FX
             l.shadows = shadow ? LightShadows.Soft : LightShadows.None;
             var hd = go.TryGetComponent<HDAdditionalLightData>(out var has) ? has : go.AddComponent<HDAdditionalLightData>();
             hd.fadeDistance = shadow ? 60f : 35f;
-            hd.shapeRadius = 0.18f;
+            l.shapeRadius = 0.18f;
             hd.affectsVolumetric = shadow;
             hd.volumetricDimmer = 0.3f;
             if (shadow)

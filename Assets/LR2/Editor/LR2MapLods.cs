@@ -198,7 +198,7 @@ namespace LR2.EditorTools
 
         private static bool IsLayer(MeshRenderer r) => r.name.StartsWith("RS_DirtDrifts", StringComparison.Ordinal) || r.name.StartsWith("RS_WarDebris", StringComparison.Ordinal);
 
-        private static bool Batched(Component c) => GameObjectUtility.AreStaticEditorFlagsSet(c.gameObject, StaticEditorFlags.BatchingStatic);
+        private static bool Batched(Component c) => GameObjectUtility.AnyStaticEditorFlagsSet(c.gameObject, StaticEditorFlags.BatchingStatic);
 
         private static bool IsSmallCaster(MeshRenderer r)
         {

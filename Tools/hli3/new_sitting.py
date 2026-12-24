@@ -48,6 +48,8 @@ WEIGHT = 2.0                                       # of this sitting in v3.2 (us
 MK18 = 0.9                                         # share of the time a segment or window must hold the MK18
 STANDIN = None
 BENCH = None
+PLAN = "1222"                                      # the recording plan accept_match.py checks (v34.py sets "1224" on its own copy)
+PLAN_DOC = "NEW_SITTING_PLAN_2026-12-22.md"
 
 
 # ---------------------------------------------------------------------------------------------------- which matches
@@ -63,7 +65,7 @@ def _folders():
 def cmd_take(a):
     rows = []
     for started, folder, meta in sorted(_folders(), key=lambda r: r[0]):
-        p = subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).with_name("accept_match.py")), str(folder), "--plan", "--json"],
+        p = subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).with_name("accept_match.py")), str(folder), "--plan" if PLAN == "1222" else "--plan" + PLAN, "--json"],
                            capture_output=True, text=True, encoding="utf-8")
         try:
             r = json.loads(p.stdout)
@@ -88,7 +90,7 @@ def cmd_take(a):
         if len(mine) >= 2:
             mine[1]["held_out"] = True
     LIST.write_text(json.dumps({"written": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "rule": "the second accepted match on each map, in the order "
-                                "of recording, is held out (NEW_SITTING_PLAN_2026-12-22.md)", "refused": refused, "admitted": admitted, "matches": rows}, indent=1) + "\n",
+                                f"of recording, is held out ({PLAN_DOC})", "refused": refused, "admitted": admitted, "matches": rows}, indent=1) + "\n",
                     encoding="utf-8", newline="\n")
     for i, r in enumerate(rows, 1):
         print(f"{i:2d} {r['map']:15s} {r['verdict']:6s} {'HELD OUT' if r['held_out'] else 'used' if r['accepted'] else 'left out':8s} {str(r['gun']):22s} "

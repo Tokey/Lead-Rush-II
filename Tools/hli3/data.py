@@ -190,7 +190,7 @@ _SCRIPTED_FLAGS = ("-batchmode", "-lr2aimbench", "-lr2menumedia", "-lr2killcamme
                    "-lr2posecheck", "-lr2replaycheck", "-lr2verify", "-lr2demoprobe", "-lr2deathtest", "-lr2gripcheck",
                    "-lr2aimtest", "-lr2adswallcheck", "-lr2adswalkcheck", "-lr2extrascheck", "-lr2flipguard",
                    "-lr2autoexit", "-lr2duration", "-lr2aimlabcheck", "-lr2presentdrive", "-lr2hudshots",
-                   "-lr2quickmatch", "-lr2netauto", "-lr2netbot", "-lr2server")
+                   "-lr2quickmatch", "-lr2netauto", "-lr2netbot", "-lr2server", "-lr2menuprobe", "-lr2exprun")
 
 
 def _scripted(meta: dict) -> str | None:

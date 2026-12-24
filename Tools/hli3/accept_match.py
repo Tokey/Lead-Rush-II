@@ -1,9 +1,13 @@
 """Acceptance checks for one recorded human match before it may enter the HLI v3 human reference.
 
-usage:  py -3 accept_match.py <match folder> [--plan] [--old] [--json] [--stats]
+usage:  py -3 accept_match.py <match folder> [--plan | --plan1224] [--old] [--json] [--stats]
           <match folder>  the folder that holds Meta_*.json, Ticks_*.csv, Summary_*.csv, Events_*.csv (...)
           --plan   also check the 12-22 recording plan: free for all, 300 s, one of the four maps;
                    notes the gun, and the opponents when they are not 2 TOKEY FIT + 1 HumanLike + 1 Dumb
+          --plan1224  (or --plan=1224) instead of --plan: the 12-24 recording plan: free for all, 360 s, score limit 100, one of the four
+                   maps; warns when the gun is not the MK18 for 90 % of the time, the muzzle was not bare, the plain world switch
+                   (rules.plainWorld) is off or missing, the big event, the dust simulation or ray tracing was on, and when the
+                   opponents are not 2 RESEARCH (HumanLike) + 2 TOKEY FIT (HumanFitted) on VETERAN
           --old    take a schema 5 folder (the old Experiments data); the schema 7 only checks are skipped
           --json   print the result as one JSON object
           --stats  print only the play numbers (used to build ranges_old.json from the old sessions)
@@ -23,6 +27,7 @@ import pandas as pd
 HERE = Path(__file__).parent
 PLAN_MAPS = ("LR2_Deadsector", "LR2_Foundry", "LR2_Saltworks", "LR2_TestRange")
 PLAN_SECONDS = 300.0
+PLANS = {"1222": {"seconds": PLAN_SECONDS}, "1224": {"seconds": 360.0, "score_limit": 100, "difficulty": 3}}
 REF_GATE_DEG = 53.34          # half width of the "enemy in view" gate in all old human matches and benches (aspect 2.39, FOV 90)
 REF_SENS = {"mouseSensitivity": 1, "adsSensitivityMult": 0.75, "fov": 90, "invertY": False}
 SCRIPT_FLAGS = ("-batchmode", "-lr2inputprobe", "-lr2aimbench", "-lr2menumedia", "-lr2killcammedia", "-lr2fxmedia", "-lr2fxshots",
@@ -30,7 +35,7 @@ SCRIPT_FLAGS = ("-batchmode", "-lr2inputprobe", "-lr2aimbench", "-lr2menumedia",
                 "-lr2posecheck", "-lr2replaycheck", "-lr2verify", "-lr2demoprobe", "-lr2deathtest", "-lr2gripcheck",
                 "-lr2aimtest", "-lr2adswallcheck", "-lr2adswalkcheck", "-lr2extrascheck", "-lr2flipguard",
                 "-lr2autoexit", "-lr2duration", "-lr2aimlabcheck", "-lr2presentdrive", "-lr2hudshots",
-                "-lr2quickmatch", "-lr2netauto", "-lr2netbot", "-lr2server")   # Tools/hli3/data.py _SCRIPTED_FLAGS + the input probe
+                "-lr2quickmatch", "-lr2netauto", "-lr2netbot", "-lr2server", "-lr2menuprobe", "-lr2exprun")   # Tools/hli3/data.py _SCRIPTED_FLAGS + the input probe
 MENU_BITS = 1 | 2 | 16 | 32 | 64 | 128 | 256 | 512      # order wheel, full map, scoreboard, pause, chat, attachments, cursor free, no focus
 NA = ["", "NaN", "nan", "-NaN"]
 
@@ -111,7 +116,65 @@ def gate_half_width(fov, aspect):
     return float(np.clip(math.degrees(math.atan(math.tan(v) * aspect)), 35.0, 75.0))
 
 
+def check_plan_1224(meta, st, ticks, F, W, OK):
+    """The parts of the 12-24 plan that the 12-22 plan does not have: score limit, gun, muzzle, plain world, opponents."""
+    P = PLANS["1224"]
+    rules = meta.get("rules") or {}
+    if rules.get("scoreLimit") != P["score_limit"]:
+        W(f"score limit {rules.get('scoreLimit')}, plan says {P['score_limit']}")
+    gun = f"{st['weapon_main']} for {100 * st['weapon_main_share']:.0f} % of the alive time, {st['optic_main']} for {100 * st['optic_main_share']:.0f} %"
+    mk18 = "mk18" in st["weapon_main"].lower() and st["weapon_main_share"] >= 0.9
+    st["gunplay_reference"] = bool(mk18)
+    if not mk18:
+        W(f"the gun is not the MK18 for 90 % of the time: {gun}")
+    else:
+        OK(f"one gun: {gun}")
+    if "holo" not in st["optic_main"].lower() or st["optic_main_share"] < 0.9:
+        W(f"the sight is not the holographic one for 90 % of the time: {gun}")
+    # muzzle: what the queue asked for, what the soldier started with, and what was on the MK18 while it was in the hands
+    asked = (rules.get("experimentMatch") or {}).get("playerMuzzle")
+    human = next((x for x in meta.get("actors") or [] if x.get("isHuman")), {})
+    share = 0.0
+    if "is_suppressed" in ticks:
+        a = ticks[(ticks["participant_id"] == st["human_id"]) & (ticks["alive"] == 1)]
+        a = a[a["weapon"].fillna("").astype(str).str.lower().str.contains("mk18")]
+        if len(a):
+            share = float((a["is_suppressed"] == 1).mean())
+    if asked not in (None, 0) or human.get("suppressed") or share > 0.02:
+        W(f"the muzzle was not bare (queue playerMuzzle {asked}, suppressed at the start {human.get('suppressed')}, "
+          f"suppressed for {100 * share:.0f} % of the MK18 time)")
+    else:
+        OK("bare muzzle")
+    plain = rules.get("plainWorld")
+    if plain is None:
+        W("rules.plainWorld is missing: the plain world switch of the queue cannot be checked")
+    elif plain is not True:
+        W(f"the plain world switch was off (rules.plainWorld {plain})")
+    else:
+        OK("plain world")
+    switches = (meta.get("gunplayFlags") or {}).get("switches") or {}
+    for k, name in (("LR2Levolution.Enabled", "the big event"), ("LR2DustSim.Enabled", "the dust simulation")):
+        if switches.get(k):
+            W(f"{name} was on (gunplayFlags.switches {k})")
+    if (meta.get("graphics") or {}).get("rayTracing"):
+        W("ray tracing was on (graphics.rayTracing)")
+    bots = [x for x in meta.get("actors") or [] if not x.get("isHuman")]
+    kinds = sorted(f"{x.get('archetype')}/{x.get('subtype')}" for x in bots)
+    st["opponents"] = sorted(str(x.get("subtype") or x.get("archetype")) for x in bots)
+    tiers = sorted({str(x.get("tier")) for x in bots})
+    want = sorted(["HumanLike/Research"] * 2 + ["HumanFitted/TokeyFit"] * 2)
+    if kinds != want:
+        W(f"opponents {kinds}: the plan has 2 RESEARCH (HumanLike) + 2 TOKEY FIT (HumanFitted); note it beside the match")
+    else:
+        OK("opponents 2 RESEARCH + 2 TOKEY FIT")
+    if tiers != [str(P["difficulty"])] or any(x.get("adaptive") for x in bots):
+        W(f"opponent difficulty {tiers}{' adaptive' if any(x.get('adaptive') for x in bots) else ''}, plan says VETERAN ({P['difficulty']})")
+
+
 def check(folder, plan=False, old=False):
+    """plan: False = no plan check, True or "1222" = the 12-22 plan, "1224" = the 12-24 plan."""
+    plan = "1224" if plan == "1224" else ("1222" if plan else False)
+    seconds = PLANS[plan]["seconds"] if plan else PLAN_SECONDS
     folder = Path(folder)
     out = {"folder": str(folder), "fail": [], "warn": [], "ok": [], "info": {}}
     F, W, OK = out["fail"].append, out["warn"].append, out["ok"].append
@@ -177,7 +240,7 @@ def check(folder, plan=False, old=False):
         F(f"{len(humans)} human actors in Summary (need exactly 1)")
         return out, None
     cols = ["match_time", "participant_id", "alive", "yaw", "pitch", "raw_look_dx", "raw_look_dy", "speed", "is_sprinting", "is_crouching",
-            "is_aiming", "is_firing", "weapon", "optic", "ui_overlay_mask", "frame_dt_ms", "fov_deg"]
+            "is_aiming", "is_firing", "weapon", "optic", "ui_overlay_mask", "frame_dt_ms", "fov_deg", "is_suppressed"]
     ticks = read(paths["Ticks"], cols)
     st = play_stats(meta, ticks, summary)
     out["stats"] = st
@@ -266,15 +329,18 @@ def check(folder, plan=False, old=False):
         st["mouse_reports_per_s"] = round(mrate, 0)
         if mrate < 50:
             W(f"only {mrate:.0f} mouse reports per second: the hand hardly moved or the Mouse file is thin")
-    # ---- 6 the plan of 12-22
+    # ---- 6 the recording plan
     if plan:
         if meta.get("scene") not in PLAN_MAPS:
             F(f"map {meta.get('scene')} is not one of the four")
         lim = (meta.get("rules") or {}).get("timeLimitSeconds")
-        if lim is not None and abs(float(lim) - PLAN_SECONDS) > 1:
-            F(f"time limit {lim} s, plan says {PLAN_SECONDS:.0f}")
-        if dur < PLAN_SECONDS - 15:
+        if lim is not None and abs(float(lim) - seconds) > 1:
+            F(f"time limit {lim} s, plan says {seconds:.0f}")
+        if dur < seconds - 15:
             W(f"ended after {dur:.0f} s (endReason {meta.get('endReason')!r}): a score-limit end cuts the last segment short")
+    if plan == "1224":
+        check_plan_1224(meta, st, ticks, F, W, OK)
+    if plan == "1222":
         # the player uses several guns (their words, 12-22 15:15): valid play, but only MK18 parts can join the gunplay reference
         gun = f"{st['weapon_main']} for {100 * st['weapon_main_share']:.0f} % of the alive time, {st['optic_main']} for {100 * st['optic_main_share']:.0f} %"
         mk18 = "mk18" in st["weapon_main"].lower() and st["weapon_main_share"] >= 0.9
@@ -319,7 +385,8 @@ def main():
     if not args:
         print(__doc__)
         sys.exit(2)
-    out, st = check(args[0], plan="--plan" in opts, old="--old" in opts)
+    plan = "1224" if opts & {"--plan1224", "--plan=1224"} else bool(opts & {"--plan", "--plan1222", "--plan=1222"})
+    out, st = check(args[0], plan=plan, old="--old" in opts)
     verdict = "REJECT" if out["fail"] else ("REVIEW" if out["warn"] else "ACCEPT")
     out["verdict"] = verdict
     if "--stats" in opts:

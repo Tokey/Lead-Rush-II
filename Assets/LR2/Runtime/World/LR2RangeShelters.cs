@@ -127,7 +127,7 @@ namespace LR2.World
             light.colorTemperature = 2900f;
             light.color = Color.white;
             light.range = 9f;
-            hd.lightUnit = UnityEngine.Rendering.LightUnit.Lumen;
+            light.lightUnit = UnityEngine.Rendering.LightUnit.Lumen;
             light.intensity = 1400f;
             var bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bulb.name = "Bulb";
