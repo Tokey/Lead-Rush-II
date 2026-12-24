@@ -123,7 +123,7 @@ namespace LR2.Weapons
         private const float SideOn = 0.75f, SideOff = 0.6f;                             // how much of the wall's normal points sideways
         private const float LeftOn = 0.40f, LeftOff = 0.28f;                            // a wall on the left: the low ready would swing the muzzle into it
 
-        // other numbers without a build: -lr2ReadyPose pitch,yaw,cant,right,up,ahead
+        // other numbers without a build: -lr2ReadyPose pitch,yaw,cant,right,up,ahead,1
         private static float[] s_low;
         private static float Low(int i, float built)
         {
@@ -224,7 +224,8 @@ namespace LR2.Weapons
                     shift = PersonShift;
                     break;
                 default:
-                    turn = new Vector3(-Pitch(tip, wrist, LowCant, -LowYaw, LowShift.z, true), -LowYaw, LowCant);
+                    // (a seventh number: the pitch as it is given, up is positive)
+                    turn = new Vector3(Low(6, 0f) > 0f ? LowPitch : -Pitch(tip, wrist, LowCant, -LowYaw, LowShift.z, true), -LowYaw, LowCant);
                     shift = LowShift;
                     break;
             }

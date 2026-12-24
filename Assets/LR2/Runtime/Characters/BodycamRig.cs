@@ -62,9 +62,6 @@ namespace LR2.Characters
         private const float StairBob = 1.6f, StairKickImpulse = 13.8f;      // the impulse gives the spring of the kick a peak of 0.4 deg
         private const float KerbRise = 0.06f, KerbMax = 0.42f, KerbTau = 0.07f;
         private LR2Glide _slideRoll, _kerb;
-        private const float SlideEyeTau = 0.035f, SlideEyeAfter = 0.35f;     // the eye goes down and up on a curve; how long after the slide it still does
-        private LR2Glide _slideEye;
-        private float _slideEyeLeft;
         private float _stairs, _stairKick, _stairKickVel;
         private Vector3 _feetWere;
         private bool _wasGrounded;
@@ -167,19 +164,6 @@ namespace LR2.Characters
             _stairKick = _stairKickVel = 0f;
         }
 
-        /// <summary>12-24 (user: "Need a smoother slide too"): the blends of the body start and end at full speed, 5 to 6 cm of eye height a
-        /// frame. The eye follows the head on a curve through the slide and a moment after it.</summary>
-        private void StepSlideEye(float dt, float share)
-        {
-            bool slides = OnTheBeat && _soldier.Movement.SmoothSliding;
-            _slideEyeLeft = slides ? SlideEyeAfter : Mathf.Max(0f, _slideEyeLeft - dt);
-            float height = transform.position.y - _soldier.transform.position.y;
-            if (_slideEyeLeft <= 0f || Mathf.Abs(height - _slideEye.x) > 0.6f) { _slideEye = new LR2Glide(height); return; }
-            _slideEye.Step(height, SlideEyeTau, dt);
-            // let go of the rest before the end
-            transform.position += Vector3.up * ((_slideEye.x - height) * share * Mathf.Clamp01(_slideEyeLeft / 0.15f));
-        }
-
         /// <summary>A kerb or a crate under the feet lifts the soldier in one frame: the eye stays down and follows. What a slope
         /// explains is not a kerb.</summary>
         private void StepKerb(float dt)
@@ -229,7 +213,6 @@ namespace LR2.Characters
             // at the hip only: an eye lowered without the gun would break the sight picture and move the shot while he aims
             StepKerb(dt);
             if (_kerb.x > 1e-4f) transform.position += Vector3.down * (_kerb.x * (1f - adsT));
-            StepSlideEye(dt, 1f - adsT);
             if (k <= MinStrength)
             {
                 if (LR2Anim.StateFlow) RestInTheSight();

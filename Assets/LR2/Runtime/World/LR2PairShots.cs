@@ -2557,11 +2557,18 @@ namespace LR2.World
             public Action each;
             /// <summary>B306: where the camera stands while it draws (a low view of the ground); null: where the player looks from.</summary>
             public Pose? pose;
+            private bool _fresh;
 
             private void LateUpdate()
             {
                 if (view == null) return;
                 if (Time.frameCount % 60 == 0) keep?.Invoke();
+                if (Time.frameCount % 30 == 0 || !_fresh)
+                {
+                    // 12-24: drawn from here a skinned mesh still has the pose of the frame before: the knife was a hand's width off the hand
+                    _fresh = true;
+                    foreach (var skin in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Exclude)) skin.forceMatrixRecalculationPerRender = true;
+                }
                 foreach (var c in Camera.allCameras)                 // the lens of a magnifying sight first
                     if (c != view && c.targetTexture != null && c.isActiveAndEnabled) c.Render();
                 Taking = path != null ? Path.GetFileNameWithoutExtension(path) : null;

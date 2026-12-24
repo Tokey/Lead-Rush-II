@@ -308,6 +308,8 @@ namespace LR2.Characters
         private static readonly int StandingStateHash = Animator.StringToHash("Standing"), CrouchingStateHash = Animator.StringToHash("Crouching");
         private static readonly int CrouchingBoolHash = Animator.StringToHash("Crouching");
         private bool _wasSliding, _slideRose;
+        private float _slideCap = 0.4f;
+        private static readonly float SmoothSlideArms = LR2RunFlags.Number("-lr2SlideArms", 0f);     // the clip throws the arms back: a smooth slide holds the gun as a walk does
         private static float SlideIn => LR2RunFlags.Number("-lr2SlideIn", 0.24f);
         private static float SlideFrom => LR2RunFlags.Number("-lr2SlideFrom", 0.12f);
         private static readonly int ProneWeightHash = Animator.StringToHash("ProneWeight");
@@ -429,6 +431,11 @@ namespace LR2.Characters
             {
                 Falls = TryGetComponent(out LR2Falls falls) ? falls : gameObject.AddComponent<LR2Falls>();
                 Falls.Configure(this, _weaponBone);
+            }
+            if (LR2Anim.SmoothSlide)
+            {
+                var slide = TryGetComponent(out LR2SlidePose had) ? had : gameObject.AddComponent<LR2SlidePose>();
+                slide.Configure(this, _weaponBone);
             }
             if (LR2Anim.Bumps)
             {
@@ -1865,7 +1872,8 @@ namespace LR2.Characters
             // 12-11: a slide lets its clip carry the arms only slideFullBodyCap of the way (eased, so sprint -> slide does not snap)
             bool sliding = Movement != null && Movement.State == SoldierMoveState.Sliding;
             _slideCapGate = Mathf.MoveTowards(_slideCapGate, sliding ? 1f : 0f, Time.deltaTime / 0.15f);
-            fullBody = Mathf.Min(fullBody, Mathf.Lerp(1f, slideFullBodyCap, _slideCapGate));
+            if (sliding) _slideCap = Movement.SmoothSliding ? SmoothSlideArms : slideFullBodyCap;
+            fullBody = Mathf.Min(fullBody, Mathf.Lerp(1f, _slideCap, _slideCapGate));
             // 11-27: prone, the crawl clip takes FullBodyWeight from 0 to 1 in about 7 frames, which swung the gun from the aim
             // line into the crawl carry (77 deg) at 10 deg and 5.5 cm per frame. Prone changes ease over ProneFullBodySeconds.
             bool slideEase = sliding || _slideCapGate > 0f;
@@ -1885,7 +1893,7 @@ namespace LR2.Characters
             else if (running || FullBodyWeightEffective < 0.01f) _bodyArms = Mathf.MoveTowards(_bodyArms, SprintArms, Time.deltaTime / 0.15f);
             FullBodyWeightEffective = proneMotion
                 ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / ProneFullBodySeconds)
-                : slideBlend < 1f ? Mathf.Lerp(_slideFromBody, Mathf.Min(Mathf.Clamp01(rawFullBody), slideFullBodyCap), slideBlend)
+                : slideBlend < 1f ? Mathf.Lerp(_slideFromBody, Mathf.Min(Mathf.Clamp01(rawFullBody), _slideCap), slideBlend)
                 : slideEase ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / SlideEaseSeconds) : fullBody;
             ProneWeightEffective = Mathf.Clamp01(rawProne) * _proneGate;
             if (_lr2Playables != null)
