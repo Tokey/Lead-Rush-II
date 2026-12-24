@@ -22,7 +22,8 @@ namespace LR2.World.Detail
                     bool label = t.name == "SM_Silo" && (t.parent == null || t.parent.name != "SM_Silo");
                     if (!label && (t.parent == null || t.parent.name != "Background" || !t.name.StartsWith("SM_MainBuilding", StringComparison.Ordinal))) continue;
                     var drawn = t.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).ToList();
-                    if (drawn.Count == 0 || !label && drawn.Min(r => r.bounds.min.y) < 1.5f) continue;
+                    // 6 has a bit on the ground and its roof 30 m above it, with nothing between them
+                    if (drawn.Count == 0 || !label && t.name != "SM_MainBuilding6" && drawn.Min(r => r.bounds.min.y) < 1.5f) continue;
                     names += " " + t.name;
                     foreach (var r in drawn) parts.Add(new Old { renderer = r, mode = r.shadowCastingMode, off = true });
                 }

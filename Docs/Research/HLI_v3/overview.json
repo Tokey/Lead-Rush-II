@@ -1,5 +1,5 @@
 {
- "written": "2026-12-23T21:43",
+ "written": "2026-12-23T22:20",
  "calibration": "v3.3",
  "target": 90,
  "player": {
@@ -104,14 +104,14 @@
  },
  "rival": {
   "arm": "g3",
-  "n": 6,
-  "hli": 89.5,
-  "sd": 1.1,
+  "n": 7,
+  "hli": 89.4,
+  "sd": 1.0,
   "lo": 88.0,
   "hi": 90.8,
-  "seg": 97.1,
+  "seg": 97.0,
   "auc": 0.718,
-  "p": 0.67
+  "p": 0.64
  },
  "others": 26,
  "single_top": 83.8,
@@ -135,8 +135,8 @@
  },
  "rounds": 11,
  "round": "round15",
- "round_time": "2026-12-23T21:43",
- "benches_of_rounds": 116,
+ "round_time": "2026-12-23T22:20",
+ "benches_of_rounds": 117,
  "arms": [
   {
    "arm": "b0",
@@ -442,12 +442,12 @@
    "arm": "g3",
    "what": "g1, reloads more often with a half empty magazine, longer sprays",
    "round": "round15",
-   "n": 6,
-   "hli": 89.5,
-   "sd": 1.1,
+   "n": 7,
+   "hli": 89.4,
+   "sd": 1.0,
    "lo": 88.0,
    "hi": 90.8,
-   "seg": 97.1,
+   "seg": 97.0,
    "auc": 0.718
   }
  ],
@@ -1267,6 +1267,11 @@
    "hli": 36.75,
    "seg": 85.4,
    "auc": 0.998
+  },
+  "w7g3/HumanFitted": {
+   "hli": 89.37,
+   "seg": 96.9,
+   "auc": 0.718
   }
  }
 }

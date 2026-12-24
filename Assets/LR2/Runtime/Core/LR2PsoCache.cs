@@ -153,6 +153,9 @@ namespace LR2.Core
         {
             if (s_warm == null || Done || !s_job.IsCompleted) return;
             s_job.Complete();
+            // the list already fits the level in use (Fits); without its name Unity warns of a mismatch at every step
+            string level = QualitySettings.names[QualitySettings.GetQualityLevel()];
+            if (s_warm.qualityLevelName != level) s_warm.qualityLevelName = level;
             s_job = s_warm.WarmUpProgressively(count, default);
         }
 

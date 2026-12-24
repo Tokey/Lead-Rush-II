@@ -125,7 +125,7 @@ namespace LR2.World
         }
 
         private static bool Wanted => !LR2RunFlags.HasFlag("-lr2NoRoofFall")
-                                      && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Collapse") || LR2RunFlags.ServesPeople);
+                                      && (NetWorld.Decides || !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Collapse") || LR2RunFlags.ServesPeople);
 
         private static bool Deciding => !NetWorld.Shows && CellWall.CollapseOn && Wanted;
 

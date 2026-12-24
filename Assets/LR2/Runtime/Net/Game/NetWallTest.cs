@@ -57,30 +57,34 @@ namespace LR2.Net
             Say("done");
         }
 
-        /// <summary>Blasts up one long side of a large roof until a panel of it comes down.</summary>
+        /// <summary>Blasts along the feet of both long sides of a large roof until a panel of it comes down.</summary>
         private static IEnumerator Roofs(int count)
         {
             var boxes = new List<BoxCollider>(LR2RoofPanels.Boxes);
             for (int n = 0; n < count && n < boxes.Count; n++)
             {
                 var box = boxes[n * boxes.Count / count];
-                Vector3 s = box.transform.lossyScale;
-                bool lenZ = s.z > s.x;
-                Vector3 along = lenZ ? box.transform.forward : box.transform.right, side = lenZ ? box.transform.right : box.transform.forward;
-                Vector3 edge = box.bounds.center + side * (Mathf.Min(s.x, s.z) * 0.5f + 0.2f);
+                var t = box.transform;
+                Vector3 mid = t.TransformPoint(box.center), size = Vector3.Scale(box.size, t.lossyScale);
+                bool longX = size.x >= size.z;
+                Vector3 along = longX ? t.right : t.forward, across = longX ? t.forward : t.right;
+                float half = (longX ? size.x : size.z) * 0.5f, deep = (longX ? size.z : size.x) * 0.5f;
                 int blasts = 0;
-                for (int row = 0; row < 7; row++)
-                    for (int k = 0; k < 6 && LR2RoofPanels.GoneOf(box) == 0UL; k++)
+                for (int pass = 0; pass < 6; pass++)
+                {
+                    Vector3 foot = mid + across * ((deep + 0.35f) * (pass % 2 == 0 ? 1f : -1f));
+                    float floor = Physics.Raycast(foot, Vector3.down, out var under, 30f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? under.point.y : 0f;
+                    for (float x = -half + 0.8f; x < half && blasts < 60 && LR2RoofPanels.GoneOf(box) == 0UL; x += 1.6f)
                     {
-                        Vector3 at = edge + along * (0.9f * k - Mathf.Max(s.x, s.z) * 0.25f);
-                        at.y = 0.8f + 1.1f * row;
-                        if (at.y > box.bounds.min.y) break;
+                        Vector3 at = foot + along * x;
+                        at.y = floor + 0.8f + 1.1f * (pass / 2);
                         WallBreach.OnBlast(at, 1f);
                         blasts++;
                         yield return new WaitForSecondsRealtime(0.25f);
                     }
-                yield return new WaitForSecondsRealtime(4f);
-                Say($"roof {n + 1} of {count}: {blasts} blasts, panels gone {LR2RoofPanels.GoneOf(box):x}, {WallBreach.PathOf(box.transform, true)}");
+                }
+                yield return new WaitForSecondsRealtime(3f);
+                Say($"roof {n + 1} of {count}: {blasts} blasts, panels gone {LR2RoofPanels.GoneOf(box):x}, {WallBreach.PathOf(t, true)}");
             }
         }
 

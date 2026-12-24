@@ -12,6 +12,14 @@ namespace LR2.World.Detail
     {
         private const float FloorH = 3.2f;
 
+        /// <summary>A concrete footing from street level down below the sea: the land ends before most of these places.</summary>
+        private static void Footing(DetailSink s, Vector3 at, float w, float d)
+        {
+            const float deep = 16f;
+            s.Mat(DetailMat.Concrete);
+            DetailKit.One(s, 0, at + new Vector3(0f, 0.05f - deep * 0.5f, 0f), new Vector3(w, deep, d), Quaternion.identity);
+        }
+
         /// <summary>One high rise. Middle of the foot at (x, z), turned by yaw, w by d metres, floors storeys.</summary>
         private static void Tower(DetailSink s, float x, float z, float w, float d, int floors, DetailMat mat, int seed, float yaw, float tilt = 0f)
         {
@@ -46,6 +54,8 @@ namespace LR2.World.Detail
             s.Uv(new Vector2(0.37f, 0.37f), default);      // a coarser picture, or the same stains stand in every window bay
             s.Group(100 + Quarter(x, z));
             {
+                Footing(s, Vector3.zero, w + 1.2f, d + 1.2f);
+                s.Mat(mat);
                 var rr = new DetailRng(seed, 40);
                 for (int f = 0; f < 4; f++)
                 {
@@ -83,8 +93,8 @@ namespace LR2.World.Detail
                                 s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y + 0.14f, -0.22f), P(x0b, y + 0.14f, -0.22f), n);
                                 s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, 0.9f), P(x0b, y - 0.14f, 0.9f), Vector3.down);
                             }
-                            // the post at the left of the bay
-                            if (k < Column(i) && (style != 1 || i == 0 || gone))
+                            // the post at the left of the bay; a house with bands of windows shows it only beside an open bay
+                            if (k < Column(i) && (style != 1 || i == 0 || gone || roll > 0.9f))
                             {
                                 float ph = k == Column(i) - 1 ? FloorH * (0.45f + 0.5f * rr.Next()) : FloorH;
                                 s.Quad(P(x0 - 0.22f, y, -0.06f), P(x0 + 0.22f, y, -0.06f), P(x0 + 0.22f, y + ph, -0.06f), P(x0 - 0.22f, y + ph, -0.06f), n);
@@ -180,6 +190,8 @@ namespace LR2.World.Detail
             s.Group(100 + Quarter(x, z));
             {
                 float h = 0.85f;
+                Footing(s, Vector3.zero, 4.6f, 4.6f);
+                s.Mat(DetailMat.Rust);
                 // the mast: the two faces one sees
                 foreach (var (n, along) in new[] { (Vector3.forward, Vector3.right), (Vector3.right, Vector3.forward), (Vector3.back, Vector3.right), (Vector3.left, Vector3.forward) })
                 {
@@ -245,7 +257,7 @@ namespace LR2.World.Detail
             s.Group(100 + Quarter(x, z));
             {
                 const int sides = 14;
-                s.Mat(DetailMat.Concrete);
+                Footing(s, Vector3.zero, radius * 3.6f, radius * 3.6f);
                 Turned(s, Vector3.zero, new[] { new Vector2(radius * 1.45f, 0f), new Vector2(radius * 1.4f, 3f), new Vector2(radius * 1.12f, 4f), new Vector2(radius, height * 0.5f), new Vector2(radius * 0.82f, height) }, sides, radius * 1.4f, seed);
                 // the dark inside at the mouth
                 s.Mat(DetailMat.DarkMetal);
@@ -278,6 +290,7 @@ namespace LR2.World.Detail
             int crushed = r.Int(0, count);
             {
                 const int sides = 12;
+                Footing(s, Vector3.zero, count * radius * 2.15f + 3f, radius * 2.4f);
                 for (int k = 0; k < count; k++)
                 {
                     float cx = (k - (count - 1) * 0.5f) * radius * 2.15f, h = height * (k == crushed ? 0.62f : 1f);
@@ -330,6 +343,8 @@ namespace LR2.World.Detail
                     for (int k = -1; k <= 1; k += 2)
                         Lattice(s, new Vector3(x0 - 0.7f, 0f, k * 2.4f), new Vector3(x0 - 0.35f, height, k * 0.7f), new Vector3(x0 + 0.7f, 0f, k * 2.4f), new Vector3(x0 + 0.35f, height, k * 0.7f), 2f, 0.16f, face);
                     DetailKit.One(s, 0, new Vector3(x0, height * 0.35f, 0f), new Vector3(0.3f, 0.3f, 3.6f), Quaternion.identity);
+                    Footing(s, new Vector3(x0, 0f, 0f), 2.6f, 6.2f);
+                    s.Mat(DetailMat.Rust);
                 }
                 Lattice(s, new Vector3(-span * 0.62f, height, 0.7f), new Vector3(span * 0.62f, height, 0.7f), new Vector3(-span * 0.62f, height + 1.8f, 0.7f), new Vector3(span * 0.62f, height + 1.8f, 0.7f), 2.1f, 0.18f, face);
                 Lattice(s, new Vector3(-span * 0.62f, height, -0.7f), new Vector3(span * 0.62f, height, -0.7f), new Vector3(-span * 0.62f, height + 1.8f, -0.7f), new Vector3(span * 0.62f, height + 1.8f, -0.7f), 2.1f, 0.18f, face);

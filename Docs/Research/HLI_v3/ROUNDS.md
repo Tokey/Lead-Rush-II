@@ -2,16 +2,16 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
-## round15 (2026-12-23 21:43)
+## round15 (2026-12-23 22:20)
 
-Does the bot come nearer to 90 when it reloads by how full the magazine is, sixth by sixth as the player does, and lets go of the trigger later? Six benches in the evening of 12-23 against the 21 of the bot in the game.
+Does the bot come nearer to 90 when it reloads by how full the magazine is, sixth by sixth as the player does, and lets go of the trigger later? Seven benches in the evening of 12-23 against the 21 of the bot in the game.
 
 | Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
 |---|---|---|---|---|---|---|---|---|---|
 | g1 | the bot in the game (recorded pieces of the player) | 21 | **87.98** | 1.44 | 89.32, 90.66, 89.17, 87.8, 87.05, 89.27, 88.52, 85.16, 88.47, 86.83, 87.96, 87.87, 87.67, 90.23, 85.74, 88.74, 86.8, 87.12, 89.57, 86.44, 87.13 | 84.07 | 96.3 | 0.74 |  |
-| g3 | g1, reloads more often with a half empty magazine, longer sprays | 6 | **88.28** | 1.14 | 86.24, 88.14, 89.55, 88.31, 89.15, 88.28 | 82.73 | 96.6 | 0.739 | 0.6699 |
+| g3 | g1, reloads more often with a half empty magazine, longer sprays | 7 | **88.41** | 1.1 | 86.24, 88.14, 89.55, 88.31, 89.15, 88.28, 89.21 | 82.9 | 96.5 | 0.735 | 0.4991 |
 
-No gain, so the bot stays as it is. On HLI v3.3 the six benches read 89.5 +- 1.1 against 89.3 for the 21 of g1. The set was cut from eight to six benches, because the machine was needed and nothing pointed to a gain. What is left between the bot and 90 lies within the spread of single benches; more recordings of the player are the next thing that can help.
+No gain, so the bot stays as it is. On HLI v3.3 the seven benches read 89.4 +- 1.0 against 89.3 for the 21 of g1. The set was planned with eight benches and stopped after seven, because the machine was needed and nothing pointed to a gain. What is left between the bot and 90 lies within the spread of single benches; more recordings of the player are the next thing that can help.
 
 ## round14 (2026-12-23 17:05)
 

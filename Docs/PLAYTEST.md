@@ -3,7 +3,7 @@
 Everything here is built and tested by the machine. Only the owner's eyes, ears and hands can close it.
 One match on each map and five minutes in the menus are enough. Answer with the numbers that are wrong, for example "4 and 12, the rest is fine". Everything else is then closed on the [board](../AGENT_COORDINATION.md).
 
-Play folder build of 2026-12-23 or newer.
+Play folder build of 2026-12-23, 23:00 or newer.
 
 ## The gun
 
@@ -31,7 +31,7 @@ Play folder build of 2026-12-23 or newer.
 13. **Weather and light.** Clear is bright and golden, a storm is really dark, rain looks and feels wet. (B238, B286, B306, B343, B345)
 14. **Lamps and sparks.** Flicker, short circuits, patterns of light, glow sticks and flares. (B304, B344, B346, B349, B351)
 15. **The big event** at 50 to 60 % of a match: storm, lightning, fall, fires, rubble. One on each map. (B363, B376)
-16. **Walls, bricks, rails, craters.** They break where they are hit, and look real when broken. (B324, B327, B377, B378)
+16. **Walls, bricks, rails, craters, roofs.** They break where they are hit, and look real when broken. New: shoot or blast away the wall beside a door and the piece over it comes down. Three or four grenades along the long side of a hall bring a part of its roof down. (B324, B327, B329, B377, B378)
 17. **Dust and ground fog.** They flow, fill rooms, and move away from people and shots. (B296, B301, B362, B383)
 18. **The burning crater** outside the old edge of each map. (B384)
 19. **Detail of the maps.** Nothing pops when you come nearer. New: wrecked cars, bus, tram and truck, chimneys, silos, and broken towers behind Deadsector. (B252, B253, B255, B315, B323, B325, B326, B335, B347, B381, B382)
@@ -43,11 +43,11 @@ Play folder build of 2026-12-23 or newer.
 
 ## Screen and menus
 
-22. **Frame rate.** Smooth at your settings with G-SYNC, frame generation, Reflex and frame warp. HDR is right. The look without DLSS 5 is good. (B259, B260, B261, B262, B283, B336, B337, B348, B386, B388)
-23. **Menus and HUD.** All texts readable, map with ammo and grenades, grenade warning, chat, order wheel on V, camera of the main menu, icon. (B196, B243, B266, B282, B299, B322, B331, B374, B375, B379, B380)
+22. **Frame rate.** Smooth at your settings with G-SYNC, frame generation, Reflex and frame warp. HDR is right. The look without DLSS 5 is good. (B259, B260, B261, B262, B283, B290, B333, B336, B337, B348, B386, B388)
+23. **Menus and HUD.** All texts readable, map with ammo and grenades, grenade warning, chat, order wheel on V, camera of the main menu, icon. The boot screen shows its bar at once, and the menu is there after a few seconds. (B196, B224, B243, B266, B282, B299, B319, B322, B331, B374, B375, B379, B380)
 
 ## Bots and studies
 
-24. **Bots.** Your score swings between 40 and 55 % in an adaptive match, Recruit is easy, the robots are as strong as the others, all of them throw grenades, the TOKEY FIT bot feels like you. (B356, B367, B385, B389)
+24. **Bots.** Your score swings between 40 and 55 % in an adaptive match, Recruit is easy, the robots are as strong as the others, all of them throw grenades, the TOKEY FIT bot feels like you, the bots of the language model act like different people. (B356, B357, B367, B385, B389)
 25. **Studies.** The queue of 12 matches with the MK18, the Turing test side by side with 2 minutes for each pair. (B365, B366, B373)
 26. **Two PCs.** A match with a second person. Walls, props and lamps break in the same places on both, the big event too, and a grenade goes off in the same place on both. (B320, B321, B329, B392)
