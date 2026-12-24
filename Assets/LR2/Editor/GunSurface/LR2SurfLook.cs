@@ -15,7 +15,9 @@ namespace LR2.EditorTools
     {
         public const byte PaintSteel = 0, BluedSteel = 1, Phosphate = 2, Anodized = 3, BareSteel = 4, Polymer = 5, PolymerMag = 6, Wood = 7,
             Bakelite = 8, Brass = 9, Copper = 10, Nickel = 11, Spring = 12, Rubber = 13, Window = 14, Follower = 15, PolymerTan = 16,
-            MarkWhite = 17, MarkRed = 18, MarkYellow = 19, Count = 20;
+            MarkWhite = 17, MarkRed = 18, MarkYellow = 19,
+            RailAlu = 20,   // the sight rails and the riser: hard anodizing as Anodized, with cutter lines and lands worn by mounts
+            Count = 21;
 
         /// <summary>Which table of contact places applies. 0: a part fixed to a gun, judged by its shape alone.</summary>
         public static byte GunId(string gun) => (byte)(gun == "AK12" ? 1 : gun == "AK74N" ? 2 : gun == "Mk18" ? 3 : gun == "FAL" ? 4 : gun == "SVD" ? 5 : gun == "Mk23" ? 6 : 0);
@@ -384,9 +386,9 @@ namespace LR2.EditorTools
             Vector3 col; float metal, smooth, height = nickH;
             switch (c.finish)
             {
-                case PaintSteel: case BluedSteel: case Phosphate: case Anodized:
+                case PaintSteel: case BluedSteel: case Phosphate: case Anodized: case RailAlu:
                 {
-                    Coat k = CoatOf(c.finish, c.gun);
+                    Coat k = CoatOf(c.finish == RailAlu ? Anodized : c.finish, c.gun);
                     float a = k.amount;
                     float s3 = Mathf.Max(bare * a, line * Sat(a * 1.1f));
                     float s2 = Mathf.Max(thinned * a, halo * (c.gun == 0 ? 0.90f : 0.62f) * a);
@@ -411,6 +413,13 @@ namespace LR2.EditorTools
                     }
                     // an optic is looked after: grey on its corners, bright only in short dashes
                     if (c.gun == 0 && c.finish == Anodized) s3 *= 0.30f + 0.70f * N.Smooth(0.05f, 0.35f, N.Fbm(p, 0.0060f, 2, tx, 114u));
+                    // mounts slide on and off a rail: the shoulders of its lands are rubbed to the aluminium, unevenly
+                    if (c.finish == RailAlu && c.sharp > 0f && c.n.y > 0.3f)
+                    {
+                        float used = N.Smooth(-0.30f, 0.35f, story + 0.6f * N.At(p, 0.0045f, tx, 120u) + 0.25f * N.At(p, 0.0012f, tx, 121u)) * c.sharp * reachable;
+                        s3 = Mathf.Max(s3, Sat(1.4f * (1f - c.edge / 0.00075f)) * used * 0.85f);
+                        s2 = Mathf.Max(s2, Sat(1f - c.edge / 0.0020f) * used * 0.8f);
+                    }
                     s2 = Mathf.Max(s2, s3); s1 = Mathf.Max(s1, s2);
 
                     // the coat: never one flat black, each patch of it has its own tone and gloss
@@ -446,7 +455,7 @@ namespace LR2.EditorTools
                     col *= 1f + (0.16f * s3 + 0.06f * s2) * brush;
                     smooth += (0.07f * s3 + 0.05f * Mathf.Max(s1, 0.3f)) * brush;
                     // heat near the muzzle: straw going to plum on steel, much less on aluminium
-                    float heat = N.Smooth(0.25f, 0.95f, c.heat + 0.12f * big) * (c.finish == Anodized ? 0.2f : 0.8f);
+                    float heat = N.Smooth(0.25f, 0.95f, c.heat + 0.12f * big) * (c.finish == Anodized || c.finish == RailAlu ? 0.2f : 0.8f);
                     if (heat > 0f)
                     {
                         Vector3 tint = Mix(V(1.45f, 1.15f, 0.82f), V(1.30f, 0.97f, 1.18f), Sat((c.heat - 0.6f) * 2.5f + mid * 0.4f));
@@ -456,6 +465,17 @@ namespace LR2.EditorTools
                     height += ((1f - s3) * k.thick + (1f - s2) * k.thick * 0.5f) * 0.45f;
                     height += (1f - 0.75f * s2) * (k.grain * N.At(p, k.grainLen, tx, 12u) + k.grain * 0.6f * N.At(p, k.grainLen * 2.3f, tx, 13u));
                     height -= family * 3e-6f + deep * 1.6e-5f + hair * 1.0e-6f;
+                    // fine machining lines under the anodizing: across the rail on what faces out, level on the slot walls
+                    if (c.finish == RailAlu)
+                    {
+                        float u = Mathf.Abs(c.n.z) > 0.7f ? p.y : p.z;
+                        const float pitch = 0.00055f;
+                        float cut = Mathf.Sin(u * (2f * Mathf.PI / pitch) + 1.6f * N.At(p, 0.0030f, tx, 122u)) * Sat(2.5f - 6f * tx / pitch);
+                        cut *= (0.6f + 0.4f * mid01) * (1f - s3);
+                        height += 2.2e-6f * cut;
+                        smooth += 0.050f * cut;
+                        col *= 1f + 0.09f * cut;
+                    }
                     break;
                 }
                 case BareSteel: case Spring: case Brass: case Copper: case Nickel:

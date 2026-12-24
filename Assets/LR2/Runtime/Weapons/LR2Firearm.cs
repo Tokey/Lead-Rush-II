@@ -439,6 +439,7 @@ namespace LR2.Weapons
         private void Awake()
         {
             EnsureAmmo();
+            FlattenRails();
             RaiseRedDot();
             // B125: a held gun must not be a physics or ray obstacle. The Mk18 import carried four MeshColliders (scope Reticle
             // and Plane) on the Default layer, which is in EnvironmentMask: the owner's and nearby bots' Kinemation wall-tuck
@@ -458,57 +459,88 @@ namespace LR2.Weapons
         /// <summary>
         /// User 12-18 06:35: "the rds is unusable almost on svd and mk, because the finger is shown". On those two the thumb of the
         /// hand on the handguard stood in the lower half of the red dot's window (pictures hud31s_svd, hud31s_mk18; the AK-12,
-        /// AK-74N and FAL were clear). The sight goes up on a riser, 16 mm on the SVD and 12 mm on the MK18, with a block under it;
-        /// its eye point is a child of the sight and goes up with it. Done once per gun (a copy of a raised gun is not raised again);
-        /// <c>-lr2NoRiser</c> leaves the sight where the builder put it.
+        /// AK-74N and FAL were clear). The sight goes up on a riser, 16 mm on the SVD and 12 mm on the MK18; its eye point is a
+        /// child of the sight and goes up with it. The riser is the machined block in the prefab (LR2RailRebuild, switched off
+        /// there), or the same made here for a prefab without one. Done once per gun (a copy of a raised gun is not raised
+        /// again); <c>-lr2NoRiser</c> leaves the sight where the builder put it.
         /// </summary>
         private void RaiseRedDot()
         {
             if (definition == null || LR2RunFlags.HasFlag("-lr2NoRiser")) return;
             if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Riser")) return;   // benches keep the old sight height; picture runs use -lr2Riser
-            float riser = definition.displayName == "SVD" ? 0.016f : definition.displayName == "MK18" ? 0.012f : 0f;
+            float riser = LR2RailGeo.RiserHeight(definition.displayName);
             if (riser <= 0f) return;
+            bool flat = LR2RunFlags.HasFlag("-lr2NoRailMesh");
             foreach (var t in GetComponentsInChildren<Transform>(true))
             {
                 if (t == null || t.name != "LR2_Scope_RedDot") continue;
-                if (t.Find("LR2_RedDotRiser") != null) return;
-                Material body = null;
-                Bounds b = default;
-                bool any = false;
-                foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
-                {
-                    string n = r.gameObject.name;
-                    if (n.Contains("Glass") || n.Contains("Lens") || n.Contains("Reticle") || n.Contains("Mirror") || n.Contains("Window")) continue;
-                    if (body == null) body = r.sharedMaterial;
-                    // the footprint in the space of the gun
-                    Bounds lb = r.localBounds;
-                    for (int c = 0; c < 8; c++)
-                    {
-                        Vector3 corner = lb.center + Vector3.Scale(lb.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1));
-                        Vector3 g = transform.InverseTransformPoint(r.transform.TransformPoint(corner));
-                        if (!any) { b = new Bounds(g, Vector3.zero); any = true; } else b.Encapsulate(g);
-                    }
-                }
+                Transform block = t.Find("LR2_RedDotRiser");
+                if (block != null && block.gameObject.activeSelf) return;
                 Vector3 baseLocal = transform.InverseTransformPoint(t.position);
                 t.position = transform.TransformPoint(baseLocal + Vector3.up * riser);
-                var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(block.GetComponent<Collider>());
-                block.name = "LR2_RedDotRiser";
-                block.layer = t.gameObject.layer;
-                block.transform.SetParent(t, false);
-                Vector3 footprint = any ? new Vector3(Mathf.Clamp(b.size.x * 0.8f, 0.018f, 0.03f), 0f, Mathf.Clamp(b.size.z * 0.7f, 0.025f, 0.05f)) : new Vector3(0.022f, 0f, 0.034f);
-                Vector3 centre = new Vector3(any ? b.center.x : baseLocal.x, baseLocal.y + riser * 0.5f - 0.001f, any ? b.center.z : baseLocal.z);
-                block.transform.position = transform.TransformPoint(centre);
-                block.transform.rotation = transform.rotation;
-                Vector3 world = transform.TransformVector(new Vector3(footprint.x, 0f, 0f)).magnitude * Vector3.right
-                    + transform.TransformVector(new Vector3(0f, riser + 0.002f, 0f)).magnitude * Vector3.up
-                    + transform.TransformVector(new Vector3(0f, 0f, footprint.z)).magnitude * Vector3.forward;
-                Vector3 ls = t.lossyScale;
-                block.transform.localScale = new Vector3(world.x / Mathf.Max(1e-5f, ls.x), world.y / Mathf.Max(1e-5f, ls.y), world.z / Mathf.Max(1e-5f, ls.z));
-                var mr = block.GetComponent<MeshRenderer>();
-                if (body != null) mr.sharedMaterial = body;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // the rail under the sight is its child in the prefab and stays on the cover
+                Transform rail = t.Find("LR2_ScopeRailBridge");
+                if (rail != null && !flat) rail.position -= transform.TransformVector(Vector3.up * riser);
+                if (block == null)
+                {
+                    Material body = null;
+                    foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        string n = r.gameObject.name;
+                        if (n.Contains("Glass") || n.Contains("Lens") || n.Contains("Reticle") || n.Contains("Mirror") || n.Contains("Window") || n == "LR2_ScopeRailBridge") continue;
+                        body = r.sharedMaterial;
+                        break;
+                    }
+                    var made = new GameObject("LR2_RedDotRiser", typeof(MeshFilter), typeof(MeshRenderer));
+                    block = made.transform;
+                    made.layer = t.gameObject.layer;
+                    block.SetParent(t, false);
+                    float top = baseLocal.y + LR2RailGeo.RedDotSink;   // the gun's rail under the sight
+                    block.SetPositionAndRotation(transform.TransformPoint(new Vector3(baseLocal.x, top, baseLocal.z)), transform.rotation);
+                    Vector3 ls = t.lossyScale;
+                    block.localScale = new Vector3(1f / Mathf.Max(1e-5f, ls.x), 1f / Mathf.Max(1e-5f, ls.y), 1f / Mathf.Max(1e-5f, ls.z));
+                    var mr = made.GetComponent<MeshRenderer>();
+                    if (body != null) mr.sharedMaterial = body;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    made.GetComponent<MeshFilter>().sharedMesh = RiserMesh(riser, flat);
+                }
+                else if (flat)
+                {
+                    block.GetComponent<MeshFilter>().sharedMesh = RiserMesh(riser, true);
+                }
+                block.gameObject.SetActive(true);
                 return;
+            }
+        }
+
+        // built once for all guns of a kind, so that taking one up costs nothing
+        private static readonly Dictionary<int, Mesh> s_riserMeshes = new Dictionary<int, Mesh>();
+        private static readonly Dictionary<Mesh, Mesh> s_flatRails = new Dictionary<Mesh, Mesh>();
+
+        private static Mesh RiserMesh(float height, bool flat)
+        {
+            int key = Mathf.RoundToInt(height * 1000f) * (flat ? -1 : 1);
+            if (s_riserMeshes.TryGetValue(key, out var mesh) && mesh != null) return mesh;
+            var shape = flat ? LR2RailGeo.BuildBox(new Vector3(-0.012f, -0.002f, -0.025f), new Vector3(0.012f, height, 0.025f)) : LR2RailGeo.BuildRiser(height);
+            return s_riserMeshes[key] = LR2RailGeo.ToMesh(shape, "LR2_RedDotRiser");
+        }
+
+        /// <summary>-lr2NoRailMesh: the sight rails are plain blocks again, to compare (the cover stays levelled under them).</summary>
+        private void FlattenRails()
+        {
+            if (!LR2RunFlags.HasFlag("-lr2NoRailMesh")) return;
+            foreach (var mf in GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.name != "LR2_ScopeRailBridge" || mf.sharedMesh == null) continue;
+                Mesh rail = mf.sharedMesh;
+                if (!s_flatRails.TryGetValue(rail, out var box) || box == null)
+                {
+                    Bounds b = rail.bounds;
+                    s_flatRails[rail] = box = LR2RailGeo.ToMesh(LR2RailGeo.BuildBox(new Vector3(-0.0105f, -LR2RailGeo.Height, b.min.z), new Vector3(0.0105f, 0f, b.max.z)), "LR2_FlatRail");
+                }
+                mf.sharedMesh = box;
+                // one piece now: a second material (the numbers' paint) would be drawn over the whole box
+                if (mf.TryGetComponent<MeshRenderer>(out var mr) && mr.sharedMaterials.Length > 1) mr.sharedMaterials = new[] { mr.sharedMaterials[0] };
             }
         }
 

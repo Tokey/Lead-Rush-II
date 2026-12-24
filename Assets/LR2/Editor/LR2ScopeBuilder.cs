@@ -67,7 +67,7 @@ namespace LR2.EditorTools
         private const float SvdRemoveHalfX = 0.022f;
         private const float SvdFrontZMin = 0.665f, SvdFrontZMax = 0.706f, SvdFrontYCut = 0.0240f;
         private const float SvdRearZMin = 0.090f, SvdRearZMax = 0.172f, SvdRearYCut = 0.0310f;   // over the sight base, so the handguard (top y 0.0358) counts as no part of the sight
-        private const float SvdRailBridgeZMin = -0.155f, SvdRailBridgeZMax = 0.080f, SvdRailBridgeY = 0.0275f;
+        private static readonly float SvdRailBridgeZMin = LR2RailGeo.SVD.z0, SvdRailBridgeZMax = LR2RailGeo.SVD.z1, SvdRailBridgeY = LR2RailGeo.SVD.top;
 
         private static readonly WeaponOpticMountSpec[] WeaponSpecs =
         {
@@ -121,7 +121,7 @@ namespace LR2.EditorTools
                 frontZMin = 0.430f, frontZMax = 0.515f, frontYCut = 0.0260f,
                 rearZMin = 0.020f, rearZMax = 0.170f, rearYCut = 0.0450f,
                 addTopRailBridge = true,
-                railBridgeZMin = -0.155f, railBridgeZMax = 0.095f, railBridgeY = 0.0450f
+                railBridgeZMin = LR2RailGeo.AK74N.z0, railBridgeZMax = LR2RailGeo.AK74N.z1, railBridgeY = LR2RailGeo.AK74N.top
             },
             new WeaponOpticMountSpec
             {
@@ -136,7 +136,7 @@ namespace LR2.EditorTools
                 frontZMin = 0.380f, frontZMax = 0.455f, frontYCut = 0.0335f,
                 rearZMin = -0.165f, rearZMax = -0.100f, rearYCut = 0.0336f,
                 addTopRailBridge = true,
-                railBridgeZMin = -0.105f, railBridgeZMax = 0.155f, railBridgeY = 0.0320f
+                railBridgeZMin = LR2RailGeo.FAL.z0, railBridgeZMax = LR2RailGeo.FAL.z1, railBridgeY = LR2RailGeo.FAL.top
             },
             new WeaponOpticMountSpec
             {
@@ -552,8 +552,9 @@ namespace LR2.EditorTools
                         }
                         inst.transform.rotation = Quaternion.identity;
 
-                        // If gun needs a top rail bridge (AK74N/FAL) and this is a Picatinny optic, attach a local rail bridge child
-                        if (topRailTf != null && !os.isDovetail1P29)
+                        // If gun needs a top rail bridge (AK74N/FAL/SVD), attach a local rail bridge child. The 1P29 too (12-24): the
+                        // cover under the rail is levelled by LR2RailRebuild and would show bare under it.
+                        if (topRailTf != null)
                         {
                             var railCopy = UnityEngine.Object.Instantiate(topRailTf.gameObject);
                             railCopy.name = "LR2_ScopeRailBridge";
@@ -671,6 +672,8 @@ namespace LR2.EditorTools
 
                     if (spec.id == "Mk18")
                         LR2Mk18BarrelBuilder.ApplyToPrefab(contents);
+                    // the machined rails in place of the blocks above, the cover opened under them, the red dot's riser
+                    LR2RailRebuild.Apply(contents, spec.id);
 
                     StripMissingScriptsRecursive(contents);
                     EditorUtility.SetDirty(primarySmr);

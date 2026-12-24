@@ -67,6 +67,9 @@ namespace LR2.EditorTools
             bool glows = lit && mat.HasProperty("_EmissiveColor") && mat.GetColor("_EmissiveColor").maxColorComponent > 0.01f;
             if (!lit || glows || mat.renderQueue >= 2500 || n.Contains("lens") || n.Contains("glass") || n.Contains("reticle") || n.Contains("sticker") || n == "sight")
                 return LR2SurfGeo.Keep;
+            // the sight rails and the riser (LR2RailRebuild)
+            if (n.Contains("railalu")) return L.RailAlu;
+            if (n.Contains("railmark")) return L.MarkWhite;
             byte coat = gun == "AK12" ? L.PaintSteel : gun == "Mk18" || gun == "part" ? L.Anodized : gun == "Mk23" || gun == "can" ? L.Phosphate : L.BluedSteel;
             if (n.Contains("wood")) return L.Wood;
             if (n.Contains("bakelite")) return L.Bakelite;

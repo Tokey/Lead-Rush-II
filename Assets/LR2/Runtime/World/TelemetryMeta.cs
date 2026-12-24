@@ -658,6 +658,7 @@ namespace LR2.World
                 .Put("LR2BrickFall.DebrisHurts", LR2BrickFall.DebrisHurts)
                 // these are decided inside methods; the same conditions as there
                 .Put("LR2Firearm.Riser", !Flag("-lr2NoRiser") && (!automated || Flag("-lr2Riser")))
+                .Put("LR2Firearm.RailMesh", !Flag("-lr2NoRailMesh"))
                 .Put("LR2Firearm.ForceSuppressor", Flag("-lr2Suppressor"))
                 .Put("LR2Firearm.RecoilFit", !Flag("-lr2NoRecoilFit"))
                 .Put("LR2Firearm.HandShift", !Flag("-lr2NoHandShift") && (!automated || Flag("-lr2HandShift")))
