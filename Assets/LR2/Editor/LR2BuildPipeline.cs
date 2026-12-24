@@ -260,7 +260,8 @@ namespace LR2.EditorTools
             if (outIdx >= 0 && outIdx + 1 < cli.Length && !string.IsNullOrWhiteSpace(cli[outIdx + 1])) outExe = cli[outIdx + 1];
             var scenes = Array.FindAll(EditorBuildSettings.scenes, s => s != null && s.enabled && File.Exists(s.path));
             var scenePaths = Array.ConvertAll(scenes, s => s.path);
-            Directory.CreateDirectory(Path.GetDirectoryName(outExe));
+            string outDir = Path.GetDirectoryName(outExe);
+            if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);   // empty when -lr2BuildOut is a bare file name
 
             var opts = new BuildPlayerOptions
             {

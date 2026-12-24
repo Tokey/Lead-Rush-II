@@ -69,7 +69,15 @@ namespace LR2.EditorTools
         private static Mesh InsideMesh(Mesh src)
         {
             if (InsideMade.TryGetValue(src, out var done) && done != null) return done;
-            var m = new Mesh { name = src.name + "_Inside", indexFormat = src.indexFormat };
+            EnsureFolder(InsideDir);
+            string path = $"{InsideDir}/{src.name}_Inside.asset";
+            // filled in place when it exists: the asset keeps its GUID, and maps not rebuilt in this run keep their link
+            var m = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            bool isNew = m == null;
+            if (isNew) m = new Mesh();
+            else m.Clear();
+            m.name = src.name + "_Inside";
+            m.indexFormat = src.indexFormat;
             m.SetVertices(src.vertices);
             var n = src.normals;
             for (int i = 0; i < n.Length; i++) n[i] = -n[i];
@@ -93,10 +101,8 @@ namespace LR2.EditorTools
                 m.SetTriangles(tri, s);
             }
             m.RecalculateBounds();
-            EnsureFolder(InsideDir);
-            string path = $"{InsideDir}/{m.name}.asset";
-            if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null) AssetDatabase.DeleteAsset(path);
-            AssetDatabase.CreateAsset(m, path);
+            if (isNew) AssetDatabase.CreateAsset(m, path);
+            else EditorUtility.SetDirty(m);
             InsideMade[src] = m;
             return m;
         }

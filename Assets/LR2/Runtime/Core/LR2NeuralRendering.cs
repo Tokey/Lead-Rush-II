@@ -55,7 +55,7 @@ namespace LR2.Core
         private static void TestBoot()
         {
             float at = LR2RunFlags.Number("-lr2NrToggleAt", -1f);
-            if (at < 0f || !Available) return;
+            if (!LR2Edition.Research || at < 0f || !Available) return;
             var go = new GameObject("[LR2 DLSS5 toggle test]") { hideFlags = HideFlags.DontSave };
             UnityEngine.Object.DontDestroyOnLoad(go);
             go.AddComponent<ToggleTest>().at = at;
