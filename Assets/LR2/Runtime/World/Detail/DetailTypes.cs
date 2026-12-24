@@ -215,6 +215,8 @@ namespace LR2.World.Detail
         /// <summary>Edge of the cells that merged detail is put in, and their levels.</summary>
         public const float CellSize = 5.5f;
         public static readonly DetailLod Cell = new DetailLod(3.9f, 9f, 18f, 36f, 72f);
+        /// <summary>Levels of a thing that is one mesh of its own (a wreck): they begin sooner, it is seen whole and mostly from far.</summary>
+        public static readonly DetailLod Whole = new DetailLod(3.9f, 6f, 10f, 19f, 45f);
         private static readonly DetailLod s_large = new DetailLod(3.6f, 9f, 18f, 36f, 72f), s_mid = new DetailLod(1.8f, 7f, 14f, 28f, 56f),
             s_small = new DetailLod(0.8f, 5f, 10f, 20f, 40f), s_tiny = new DetailLod(0.3f, 4f, 8f, 16f);
 

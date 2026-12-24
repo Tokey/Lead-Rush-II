@@ -18,6 +18,8 @@ namespace LR2.World.Detail
             public string Family;
             public bool Shadow, Indoor;
             public float EndsAt;
+            /// <summary>Not 0: all pieces of one number (and one shadow setting) are one mesh of their own, not cut into cells.</summary>
+            public int Group;
             /// <summary>Where it is held: rects on walls (x along, y up from the foot, in metres). Empty: it stays while its host stands.</summary>
             public readonly List<(DetailHost wall, Rect area)> Fixes = new List<(DetailHost, Rect)>(1);
             public readonly List<Part> Parts = new List<Part>(1);
@@ -91,6 +93,17 @@ namespace LR2.World.Detail
             Uv(new Vector2(1f, 1f), default);
             Now = 0;
             Mat(mat);
+        }
+
+        /// <summary>The piece goes into the mesh of this number (not 0) instead of the cell it lies in: things far off or large that would
+        /// else make many renderers.</summary>
+        public void Group(int number) => _piece.Group = number;
+
+        /// <summary>What was written at level 0 is shown at every level: for things so simple that there is nothing to leave out.</summary>
+        public void SameAllLevels()
+        {
+            foreach (var p in _piece.Parts)
+                for (int i = 1; i < p.Index.Length; i++) { p.Index[i].Clear(); p.Index[i].AddRange(p.Index[0]); }
         }
 
         /// <summary>From here on in another material, still the same piece.</summary>

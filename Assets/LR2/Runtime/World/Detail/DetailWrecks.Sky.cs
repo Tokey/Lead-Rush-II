@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LR2.World.Detail
+{
+    /// <summary>
+    /// The broken city and works far behind the walls: frames of high rise blocks with window rows, floors and torn tops, a tower
+    /// crane, chimneys, silos and a gantry. Few triangles, no shadows: they are 50 to 110 m away.
+    /// </summary>
+    internal sealed partial class DetailWrecks
+    {
+        private const float FloorH = 3.2f;
+
+        /// <summary>One high rise. Middle of the foot at (x, z), turned by yaw, w by d metres, floors storeys.</summary>
+        private static void Tower(DetailSink s, float x, float z, float w, float d, int floors, DetailMat mat, int seed, float yaw, float tilt = 0f)
+        {
+            var r = new DetailRng(seed, 12);
+            var world = At(x, -0.3f, z, yaw, tilt);
+            s.AtWorld(world);
+            // towards the middle of the map, in the space of the tower
+            var to = DetailSink.Inverse(world).MultiplyVector(new Vector3(-x, 0f, -z)).normalized;
+            int nx = Mathf.Max(3, Mathf.RoundToInt(w / 2.8f)), nz = Mathf.Max(3, Mathf.RoundToInt(d / 3f));
+            float bw = w / nx, bd = d / nz;
+            // how high each column of the frame still stands, and a bite out of one corner
+            var top = new int[nx + 1, nz + 1];
+            float lean = r.Range(-1f, 1f), corner = r.Chance(0.5f) ? 1f : -1f, bite = r.Range(0.2f, 0.55f);
+            // the front: 0 windows in a frame, 1 long bands of window, 2 tall fins
+            int style = seed % 3;
+            float notch = r.Chance(0.4f) ? r.Range(0.3f, 0.6f) * floors : 0f;
+            for (int i = 0; i <= nx; i++)
+                for (int k = 0; k <= nz; k++)
+                {
+                    float u = i / (float)nx - 0.5f, v = k / (float)nz - 0.5f;
+                    float cut = Mathf.Max(0f, u * corner + v * lean * 0.5f + 0.2f) * bite * floors * 1.6f;
+                    cut += notch * Mathf.Max(0f, 1f - Mathf.Abs(u + v * 0.6f) * 4f);
+                    float rough = Noise(new Vector3(i * 0.75f, k * 0.75f, 0.3f), seed) * 3.2f + Noise(new Vector3(i * 2.1f, k * 2.1f, 0.7f), seed + 1) * 1.3f;
+                    top[i, k] = Mathf.Clamp(Mathf.RoundToInt(floors - cut + rough - 1.5f), 2, floors);
+                }
+            // holes blown into the faces
+            var holes = new Vector4[3];
+            for (int h = 0; h < holes.Length; h++) holes[h] = new Vector4(r.Range(-0.45f, 0.45f) * w, r.Range(0.2f, 0.85f) * floors * FloorH, r.Range(-0.45f, 0.45f) * d, r.Range(2f, 5.5f));
+            bool Blown(Vector3 p) { foreach (var h in holes) if ((p - new Vector3(h.x, h.y, h.z)).sqrMagnitude < h.w * h.w) return true; return false; }
+
+            s.Begin(mat, false, 0f, false);
+            s.Group(100 + Quarter(x, z));
+            {
+                var rr = new DetailRng(seed, 40);
+                for (int f = 0; f < 4; f++)
+                {
+                    // the face: its outward side, the way along it, its bays
+                    Vector3 n = f == 0 ? Vector3.forward : f == 1 ? Vector3.back : f == 2 ? Vector3.right : Vector3.left;
+                    Vector3 along = f == 0 ? Vector3.right : f == 1 ? Vector3.left : f == 2 ? Vector3.back : Vector3.forward;
+                    int bays = f < 2 ? nx : nz;
+                    float bay = f < 2 ? bw : bd, half = (f < 2 ? w : d) * 0.5f, off = (f < 2 ? d : w) * 0.5f;
+                    Vector3 O = n * off - along * half;
+                    bool seen = Vector3.Dot(n, to) > 0.04f;
+                    int Column(int i) => f == 0 ? top[i, nz] : f == 1 ? top[nx - i, 0] : f == 2 ? top[nx, nz - i] : top[0, i];
+                    for (int i = 0; i < bays; i++)
+                    {
+                        int high = Mathf.Min(Column(i), Column(i + 1));
+                        float x0 = i * bay, x1 = x0 + bay;
+                        // the dark inside, set back from the frame
+                        s.Mat(DetailMat.DarkMetal);
+                        float back = seen ? 1.1f : 0.05f, hh = Mathf.Max(0, high - 1) * FloorH;
+                        if (hh > 0f) s.Quad(O + along * x0 - n * back, O + along * x1 - n * back, O + along * x1 - n * back + Vector3.up * hh, O + along * x0 - n * back + Vector3.up * hh, seen ? n : -n);
+                        if (!seen) continue;
+                        s.Mat(mat);
+                        int peak = Mathf.Max(Column(i), Column(i + 1));
+                        for (int k = 0; k < peak; k++)
+                        {
+                            float y = k * FloorH;
+                            Vector3 P(float a, float b, float depth = 0f) => O + along * a + Vector3.up * b - n * depth;
+                            bool gone = Blown(P((x0 + x1) * 0.5f, y + 1.6f)) || k >= high;
+                            float roll = rr.Next();
+                            // the floor slab stands a hand's width proud of the wall
+                            if (k > 0 && (!gone || roll < 0.6f))
+                            {
+                                float x1b = gone ? x0 + bay * (0.3f + rr.Next() * 0.7f) : x1;
+                                s.Quad(P(x0, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y + 0.14f, -0.22f), P(x0, y + 0.14f, -0.22f), n);
+                                s.Quad(P(x0, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, 0.9f), P(x0, y - 0.14f, 0.9f), Vector3.down);
+                            }
+                            // the post at the left of the bay
+                            if (k < Column(i) && (style != 1 || i == 0 || gone))
+                            {
+                                float ph = k == Column(i) - 1 ? FloorH * (0.45f + 0.5f * rr.Next()) : FloorH;
+                                s.Quad(P(x0 - 0.22f, y, -0.06f), P(x0 + 0.22f, y, -0.06f), P(x0 + 0.22f, y + ph, -0.06f), P(x0 - 0.22f, y + ph, -0.06f), n);
+                                var edge = Vector3.Dot(along, to) > 0f ? along : -along;
+                                float ex = edge == along ? 0.22f : -0.22f;
+                                s.Quad(P(x0 + ex, y, -0.06f), P(x0 + ex, y + ph, -0.06f), P(x0 + ex, y + ph, 0.4f), P(x0 + ex, y, 0.4f), edge);
+                                if (k == Column(i) - 1) Bars(s, mat, P(x0, y + ph, 0.1f), along, n, rr);
+                            }
+                            if (gone || roll > 0.9f) continue;
+                            // sill wall under the window and the head over it
+                            float sill = roll < 0.14f ? 0.4f : style == 1 ? 1.4f : style == 2 ? 0.7f : 1.15f;
+                            s.Quad(P(x0 + 0.22f, y + 0.14f), P(x1, y + 0.14f), P(x1, y + sill), P(x0 + 0.22f, y + sill - (roll < 0.14f ? 0.25f : 0f)), n);
+                            s.Quad(P(x0 + 0.22f, y + 2.6f), P(x1, y + 2.6f), P(x1, y + FloorH - 0.14f), P(x0 + 0.22f, y + FloorH - 0.14f), n);
+                            // the frame of the window, where it is still in
+                            if (roll > 0.45f && roll < 0.75f)
+                                s.Quad(P((x0 + x1) * 0.5f + 0.1f, y + sill, 0.15f), P((x0 + x1) * 0.5f + 0.17f, y + sill, 0.15f), P((x0 + x1) * 0.5f + 0.17f, y + 2.6f, 0.15f), P((x0 + x1) * 0.5f + 0.1f, y + 2.6f, 0.15f), n);
+                        }
+                        // the last post of the face
+                        if (i == bays - 1) { float ph = Column(bays) * FloorH; s.Quad(O + along * (x1 - 0.3f) + n * 0.06f, O + along * x1 + n * 0.06f, O + along * x1 + n * 0.06f + Vector3.up * ph, O + along * (x1 - 0.3f) + n * 0.06f + Vector3.up * ph, n); }
+                    }
+                }
+                // the top: torn floors and hanging slabs, bent bars over the posts
+                var rt = new DetailRng(seed, 50);
+                for (int i = 0; i < nx; i++)
+                    for (int k = 0; k < nz; k++)
+                    {
+                        int high = Mathf.Min(Mathf.Min(top[i, k], top[i + 1, k]), Mathf.Min(top[i, k + 1], top[i + 1, k + 1]));
+                        float x0 = -w * 0.5f + i * bw, z0 = -d * 0.5f + k * bd, y = (high - 1) * FloorH;
+                        s.Mat(mat);
+                        s.Quad(new Vector3(x0, y, z0), new Vector3(x0 + bw, y, z0), new Vector3(x0 + bw, y, z0 + bd), new Vector3(x0, y, z0 + bd), Vector3.down);
+                        if (rt.Chance(0.35f))
+                        {
+                            // a slab of the floor above, fallen on one edge
+                            float drop = rt.Range(0.8f, 2.6f), keep = rt.Range(0.45f, 0.9f);
+                            var q = Quaternion.Euler(rt.Range(-30f, 30f), rt.Range(-15f, 15f), rt.Range(-35f, 35f));
+                            DetailKit.One(s, 0, new Vector3(x0 + bw * 0.5f, high * FloorH - drop * 0.6f, z0 + bd * 0.5f), new Vector3(bw * keep, 0.24f, bd * keep), q);
+                        }
+                    }
+            }
+            s.SameAllLevels();
+            s.End();
+        }
+
+        /// <summary>Two bent steel bars out of the broken end of a post.</summary>
+        private static void Bars(DetailSink s, DetailMat back, Vector3 foot, Vector3 along, Vector3 face, DetailRng r)
+        {
+            s.Mat(DetailMat.Rust);
+            for (int b = -1; b <= 1; b += 2)
+            {
+                Vector3 at = foot + along * (b * 0.14f), up = (Vector3.up + along * r.Range(-0.7f, 0.7f)).normalized * r.Range(0.6f, 1.7f), across = along * 0.04f;
+                s.Quad(at - across, at + across, at + up + across * 0.5f, at + up - across * 0.5f, face);
+            }
+            s.Mat(back);
+        }
+
+        /// <summary>The four groups of the far things, so each half of the sky is one or two renderers.</summary>
+        private static int Quarter(float x, float z) => Mathf.Abs(x) > Mathf.Abs(z) ? x > 0f ? 0 : 1 : z > 0f ? 2 : 3;
+
+        // ------------------------------------------------------------------------------------------------ crane
+
+        /// <summary>A flat lattice between two chords: posts and diagonals, drawn facing face.</summary>
+        private static void Lattice(DetailSink s, Vector3 a0, Vector3 b0, Vector3 a1, Vector3 b1, float pitch, float bar, Vector3 face)
+        {
+            float len = (b0 - a0).magnitude;
+            int n = Mathf.Max(1, Mathf.RoundToInt(len / (pitch)));
+            void Line(Vector3 p, Vector3 q, float wide)
+            {
+                Vector3 across = Vector3.Cross(q - p, face).normalized * wide * 0.5f;
+                if (across.sqrMagnitude < 1e-8f) return;
+                s.Quad(p - across, q - across, q + across, p + across, face);
+            }
+            Line(a0, b0, bar * 1.7f);
+            Line(a1, b1, bar * 1.7f);
+            for (int i = 0; i < n; i++)
+            {
+                float t0 = i / (float)n, t1 = (i + 1f) / n;
+                Vector3 p0 = Vector3.Lerp(a0, b0, t0), p1 = Vector3.Lerp(a1, b1, t0), q0 = Vector3.Lerp(a0, b0, t1), q1 = Vector3.Lerp(a1, b1, t1);
+                if (i % 2 == 0) Line(p0, q1, bar); else Line(p1, q0, bar);
+                Line(p0, p1, bar);
+            }
+        }
+
+        /// <summary>A tower crane with its jib broken and hanging.</summary>
+        private static void Crane(DetailSink s, float x, float z, float height, float yaw, int seed)
+        {
+            var world = At(x, -0.3f, z, yaw, 0f, 1.5f);
+            s.AtWorld(world);
+            var to = DetailSink.Inverse(world).MultiplyVector(new Vector3(-x, 0f, -z)).normalized;
+            s.Begin(DetailMat.Rust, false, 0f, false);
+            s.Group(100 + Quarter(x, z));
+            {
+                float h = 0.85f;
+                // the mast: the two faces one sees
+                foreach (var (n, along) in new[] { (Vector3.forward, Vector3.right), (Vector3.right, Vector3.forward), (Vector3.back, Vector3.right), (Vector3.left, Vector3.forward) })
+                {
+                    if (Vector3.Dot(n, to) < -0.2f) continue;
+                    var o = n * h;
+                    Lattice(s, o - along * h, o - along * h + Vector3.up * height, o + along * h, o + along * h + Vector3.up * height, 2.2f, 0.16f, n);
+                }
+                // jib: the inner part level, the outer part bent down
+                Vector3 face = new Vector3(0f, 0f, to.z >= 0f ? 1f : -1f);
+                Vector3 root = new Vector3(0f, height, 0f), bend = root + new Vector3(19f, -0.6f, 0f), end = bend + new Vector3(8.5f, -11f, 1.5f);
+                Lattice(s, root, bend, root + Vector3.up * 1.5f, bend + Vector3.up * 1.2f, 1.9f, 0.13f, face);
+                Lattice(s, bend, end, bend + Vector3.up * 1.2f, end + new Vector3(0.9f, 0.7f, 0f), 1.9f, 0.13f, face);
+                Lattice(s, root + new Vector3(-10f, 0f, 0f), root, root + new Vector3(-10f, 1.3f, 0f), root + Vector3.up * 1.5f, 2f, 0.14f, face);
+                // apex, pendants, cab and counterweight
+                Vector3 apex = root + Vector3.up * 6.5f;
+                Lattice(s, root + Vector3.up * 1.4f + Vector3.left, apex, root + Vector3.up * 1.4f + Vector3.right, apex + Vector3.right * 0.3f, 1.6f, 0.13f, face);
+                void Rope(Vector3 p, Vector3 q) { var across = Vector3.Cross(q - p, face).normalized * 0.04f; s.Quad(p - across, q - across, q + across, p + across, face); }
+                Rope(apex, root + new Vector3(-9.5f, 1.3f, 0f));
+                Rope(apex, root + new Vector3(9f, 1.4f, 0f));
+                Rope(bend + new Vector3(-0.2f, 1.2f, 0f), bend + new Vector3(3f, -9f, 0.4f));
+                s.Mat(DetailMat.DarkMetal);
+                DetailKit.One(s, 0, root + new Vector3(0.6f, -0.95f, 1.15f), new Vector3(1.6f, 1.9f, 1.3f), Quaternion.identity);
+                s.Mat(DetailMat.Concrete);
+                DetailKit.One(s, 0, root + new Vector3(-8.6f, -0.2f, 0f), new Vector3(2.6f, 1.9f, 1.4f), Quaternion.identity);
+                s.Mat(DetailMat.Rust);
+                DetailKit.One(s, 0, bend + new Vector3(3f, -9.3f, 0.4f), new Vector3(0.6f, 0.8f, 0.4f), Quaternion.identity);
+            }
+            s.SameAllLevels();
+            s.End();
+        }
+
+        // ------------------------------------------------------------------------------------------------ works
+
+        /// <summary>A lathe of its own: (radius, height) up from the foot, the top ragged by tear metres.</summary>
+        private static void Turned(DetailSink s, Vector3 at, Vector2[] profile, int sides, float tear, int seed)
+        {
+            var r = new DetailRng(seed, 3);
+            var jag = new float[sides];
+            for (int i = 0; i < sides; i++) jag[i] = r.Range(-tear, tear * 0.4f);
+            Vector3 P(int i, int j)
+            {
+                float a = (i % sides) * Mathf.PI * 2f / sides;
+                float y = profile[j].y + (j == profile.Length - 1 ? jag[i % sides] : 0f);
+                return at + new Vector3(Mathf.Cos(a) * profile[j].x, y, Mathf.Sin(a) * profile[j].x);
+            }
+            for (int i = 0; i < sides; i++)
+                for (int j = 0; j + 1 < profile.Length; j++)
+                {
+                    float a0 = i * Mathf.PI * 2f / sides, a1 = (i + 1) * Mathf.PI * 2f / sides;
+                    Vector2 d = profile[j + 1] - profile[j];
+                    float len = Mathf.Max(1e-4f, d.magnitude), nr = d.y / len, ny = -d.x / len;
+                    Vector3 N(float a) => new Vector3(Mathf.Cos(a) * nr, ny, Mathf.Sin(a) * nr);
+                    Quad(s, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), N(a0), N(a1), N(a1), N(a0));
+                }
+        }
+
+        /// <summary>A brick or concrete chimney with steel bands, broken off at the top.</summary>
+        private static void Chimney(DetailSink s, float x, float z, float height, float radius, int seed)
+        {
+            s.AtWorld(At(x, -0.3f, z, 0f));
+            s.Begin(DetailMat.Concrete, false, 0f, false);
+            s.Group(100 + Quarter(x, z));
+            {
+                const int sides = 14;
+                s.Mat(DetailMat.Concrete);
+                Turned(s, Vector3.zero, new[] { new Vector2(radius * 1.45f, 0f), new Vector2(radius * 1.4f, 3f), new Vector2(radius * 1.12f, 4f), new Vector2(radius, height * 0.5f), new Vector2(radius * 0.82f, height) }, sides, radius * 1.4f, seed);
+                // the dark inside at the mouth
+                s.Mat(DetailMat.DarkMetal);
+                Turned(s, Vector3.zero, new[] { new Vector2(radius * 0.79f, height - radius * 1.2f), new Vector2(radius * 0.79f, height - radius * 3f) }, sides, 0f, seed);
+                s.Mat(DetailMat.Rust);
+                for (float y = height * 0.3f; y < height - radius * 2f; y += height * 0.17f)
+                {
+                    float rr = Mathf.Lerp(radius, radius * 0.82f, (y - height * 0.5f) / (height * 0.5f)) + 0.07f;
+                    Turned(s, Vector3.zero, new[] { new Vector2(rr, y), new Vector2(rr, y + 0.55f) }, sides, 0f, seed);
+                }
+                // ladder up the near side
+                Vector3 to = new Vector3(-x, 0f, -z).normalized, side = Vector3.Cross(Vector3.up, to);
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    Vector3 a = to * (radius * 1.22f) + side * (e * 0.3f) + Vector3.up * 4f, b = to * (radius * 0.9f) + side * (e * 0.3f) + Vector3.up * (height - radius * 2f);
+                    s.Quad(a - side * 0.06f, a + side * 0.06f, b + side * 0.06f, b - side * 0.06f, to);
+                }
+            }
+            s.SameAllLevels();
+            s.End();
+        }
+
+        /// <summary>A row of steel silos with cone roofs on legs; one is crushed.</summary>
+        private static void Silos(DetailSink s, float x, float z, float yaw, int count, float radius, float height, int seed)
+        {
+            s.AtWorld(At(x, -0.3f, z, yaw));
+            s.Begin(DetailMat.Sheet, false, 0f, false);
+            s.Group(100 + Quarter(x, z));
+            var r = new DetailRng(seed, 8);
+            int crushed = r.Int(0, count);
+            {
+                const int sides = 12;
+                for (int k = 0; k < count; k++)
+                {
+                    float cx = (k - (count - 1) * 0.5f) * radius * 2.15f, h = height * (k == crushed ? 0.62f : 1f);
+                    var at = new Vector3(cx, 0f, 0f);
+                    s.Mat(k % 2 == 0 ? DetailMat.Sheet : DetailMat.Paint);
+                    if (k == crushed)
+                        Turned(s, at, new[] { new Vector2(radius, 3.2f), new Vector2(radius, h * 0.55f), new Vector2(radius * 0.94f, h * 0.8f), new Vector2(radius, h) }, sides, radius * 0.8f, seed + k);
+                    else
+                        Turned(s, at, new[] { new Vector2(radius * 0.45f, 2.2f), new Vector2(radius, 3.2f), new Vector2(radius, h), new Vector2(radius * 0.95f, h + 0.1f), new Vector2(radius * 0.18f, h + radius * 0.55f), new Vector2(0.01f, h + radius * 0.55f) }, sides, 0f, seed + k);
+                    s.Mat(DetailMat.Rust);
+                    for (float y = 5.2f; y < h - 1f; y += 2.6f) Turned(s, at, new[] { new Vector2(radius + 0.06f, y), new Vector2(radius + 0.06f, y + 0.18f) }, sides, 0f, seed);
+                    s.Mat(DetailMat.DarkMetal);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = (i + 0.5f) * Mathf.PI * 0.5f;
+                        var p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius * 0.85f;
+                        DetailKit.One(s, 0, p + Vector3.up * 1.7f, new Vector3(0.35f, 3.4f, 0.35f), Quaternion.identity);
+                    }
+                }
+                // walkway over the roofs, broken at the crushed one
+                s.Mat(DetailMat.Rust);
+                for (int k = 0; k + 1 < count; k++)
+                {
+                    if (k == crushed || k + 1 == crushed) continue;
+                    float cx = (k + 0.5f - (count - 1) * 0.5f) * radius * 2.15f;
+                    Lattice(s, new Vector3(cx - radius * 1.1f, height + radius * 0.55f, 0f), new Vector3(cx + radius * 1.1f, height + radius * 0.55f, 0f), new Vector3(cx - radius * 1.1f, height + radius * 0.55f + 1.1f, 0f), new Vector3(cx + radius * 1.1f, height + radius * 0.55f + 1.1f, 0f), 1.2f, 0.11f, Vector3.forward);
+                }
+                // a feed pipe up the side
+                s.Mat(DetailMat.DarkMetal);
+                float px = -(count - 1) * 0.5f * radius * 2.15f - radius - 0.4f;
+                DetailKit.One(s, 0, new Vector3(px, height * 0.55f, 0f), new Vector3(0.5f, height * 1.1f, 0.5f), Quaternion.identity);
+            }
+            s.SameAllLevels();
+            s.End();
+        }
+
+        /// <summary>A portal gantry: two lattice legs, a girder with a trolley.</summary>
+        private static void Gantry(DetailSink s, float x, float z, float yaw, float span, float height, int seed)
+        {
+            var world = At(x, -0.3f, z, yaw);
+            s.AtWorld(world);
+            var to = DetailSink.Inverse(world).MultiplyVector(new Vector3(-x, 0f, -z)).normalized;
+            var face = new Vector3(0f, 0f, to.z >= 0f ? 1f : -1f);
+            s.Begin(DetailMat.Rust, false, 0f, false);
+            s.Group(100 + Quarter(x, z));
+            {
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    float x0 = e * span * 0.5f;
+                    for (int k = -1; k <= 1; k += 2)
+                        Lattice(s, new Vector3(x0 - 0.7f, 0f, k * 2.4f), new Vector3(x0 - 0.35f, height, k * 0.7f), new Vector3(x0 + 0.7f, 0f, k * 2.4f), new Vector3(x0 + 0.35f, height, k * 0.7f), 2f, 0.16f, face);
+                    DetailKit.One(s, 0, new Vector3(x0, height * 0.35f, 0f), new Vector3(0.3f, 0.3f, 3.6f), Quaternion.identity);
+                }
+                Lattice(s, new Vector3(-span * 0.62f, height, 0.7f), new Vector3(span * 0.62f, height, 0.7f), new Vector3(-span * 0.62f, height + 1.8f, 0.7f), new Vector3(span * 0.62f, height + 1.8f, 0.7f), 2.1f, 0.18f, face);
+                Lattice(s, new Vector3(-span * 0.62f, height, -0.7f), new Vector3(span * 0.62f, height, -0.7f), new Vector3(-span * 0.62f, height + 1.8f, -0.7f), new Vector3(span * 0.62f, height + 1.8f, -0.7f), 2.1f, 0.18f, face);
+                s.Mat(DetailMat.DarkMetal);
+                DetailKit.One(s, 0, new Vector3(span * 0.18f, height - 0.5f, 0f), new Vector3(2.2f, 1.1f, 2f), Quaternion.identity);
+                DetailKit.One(s, 0, new Vector3(span * 0.18f, height - 3.8f, 0f), new Vector3(0.08f, 5.6f, 0.08f), Quaternion.identity);
+                s.Mat(DetailMat.Rust);
+                DetailKit.One(s, 0, new Vector3(span * 0.18f, height - 6.9f, 0f), new Vector3(0.9f, 0.7f, 0.5f), Quaternion.Euler(0f, 0f, 12f));
+            }
+            s.SameAllLevels();
+            s.End();
+        }
+    }
+}

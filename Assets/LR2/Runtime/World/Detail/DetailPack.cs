@@ -105,6 +105,7 @@ namespace LR2.World.Detail
         {
             var all = new List<Group>();
             var cells = new Dictionary<(int, int, int, bool, bool), Group>();
+            var named = new Dictionary<(int, bool), Group>();
             foreach (var d in plan)
             {
                 // a breakable thing goes in one frame and jolts when it is hit: what is drawn on it is its child
@@ -118,6 +119,16 @@ namespace LR2.World.Detail
                         if (g == null)
                         {
                             g = new Group { Name = d.Family.Id, Family = d.Family.Id, Shadow = p.Shadow, Indoor = p.Indoor, Lod = d.Lod, Shown = d.Shown };
+                            all.Add(g);
+                        }
+                        g.Pieces.Add((p, d.Host));
+                        continue;
+                    }
+                    if (p.Group != 0)
+                    {
+                        if (!named.TryGetValue((p.Group, p.Shadow), out var g))
+                        {
+                            named[(p.Group, p.Shadow)] = g = new Group { Name = d.Family.Id + " " + p.Group, Shadow = p.Shadow, Indoor = p.Indoor, Lod = DetailLod.Whole, Origin = d.Host.World((p.Min + p.Max) * 0.5f) };
                             all.Add(g);
                         }
                         g.Pieces.Add((p, d.Host));
