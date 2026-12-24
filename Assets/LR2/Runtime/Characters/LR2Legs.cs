@@ -50,7 +50,7 @@ namespace LR2.Characters
         private const float RunDrop = 0.095f;                // over 4.5 m/s the pelvis may come down a little further
         // the gait of a flight (StairWalk); metres along the flight
         private const float UpLead = 0.45f, UpBehind = 0.08f;       // a foot lands so far ahead of the body, and may stay so far behind it
-        private const float DownLead = 0.12f, DownBehind = 0.34f;   // going down it lands under the body: a leg cannot reach down ahead (0.45 behind laid the shin flat)
+        private const float DownLead = 0.12f, DownBehind = 0.20f;   // going down it lands under the body: a leg cannot reach down ahead (0.34 behind still laid the shin flat, 76 degrees)
         private const float WalkStepAlong = 0.58f, RunStepAlong = 0.85f, MostRisePerStep = 0.56f, RunOnStairs = 4.2f;
         private const float SlantReach = 0.55f;              // a foot passed by and this far off (level) is lifted
         private const float StairSoft = 0.015f;              // seconds to half: a foot goes from tread to tread

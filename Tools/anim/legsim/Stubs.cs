@@ -7,7 +7,7 @@ namespace UnityEngine {
     public static Vector2 operator*(Vector2 a,float s)=>new(a.x*s,a.y*s);
     public static Vector2 Lerp(Vector2 a,Vector2 b,float t)=>a+(b-a)*Math.Clamp(t,0,1);
     public static Vector2 ClampMagnitude(Vector2 v,float m)=>v.magnitude>m?v*(m/v.magnitude):v; }
-  public struct Vector3 { public float x,y,z; public Vector3(float a,float b,float c){x=a;y=b;z=c;}
+  public struct Vector3 { public static bool operator ==(Vector3 a,Vector3 b)=>a.x==b.x&&a.y==b.y&&a.z==b.z; public static bool operator !=(Vector3 a,Vector3 b)=>!(a==b); public override bool Equals(object o)=>o is Vector3 v&&v==this; public override int GetHashCode()=>0; public float x,y,z; public Vector3(float a,float b,float c){x=a;y=b;z=c;}
     public float magnitude=>MathF.Sqrt(x*x+y*y+z*z); public float sqrMagnitude=>x*x+y*y+z*z;
     public Vector3 normalized { get { var m=magnitude; return m>1e-5f?this/m:zero; } }
     public static Vector3 zero=>default; public static Vector3 up=>new(0,1,0); public static Vector3 down=>new(0,-1,0); public static Vector3 forward=>new(0,0,1); public static Vector3 right=>new(1,0,0);
@@ -40,7 +40,7 @@ namespace UnityEngine {
       float wa=1-t,wb=t; if(d<0.9995f){var th=MathF.Acos(d); wa=MathF.Sin((1-t)*th)/MathF.Sin(th); wb=MathF.Sin(t*th)/MathF.Sin(th);} 
       var q=new Quaternion(a.x*wa+b.x*wb,a.y*wa+b.y*wb,a.z*wa+b.z*wb,a.w*wa+b.w*wb); var n=MathF.Sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w); return new(q.x/n,q.y/n,q.z/n,q.w/n);} }
   public struct Matrix4x4 { public Vector3 p; public Quaternion rotation; public Matrix4x4 inverse { get { var i=Quaternion.Inverse(rotation); return new Matrix4x4{p=-(i*p),rotation=i}; } } public Vector4 GetColumn(int c)=>new(){x=p.x,y=p.y,z=p.z}; }
-  public static class Mathf { public const float PI=MathF.PI, Rad2Deg=180f/MathF.PI, Deg2Rad=MathF.PI/180f;
+  public static class Mathf { public static float SmoothStep(float a,float b,float t){ t=Clamp01(t); return a+(b-a)*t*t*(3f-2f*t); } public const float PI=MathF.PI, Rad2Deg=180f/MathF.PI, Deg2Rad=MathF.PI/180f;
     public static float Min(float a,float b)=>MathF.Min(a,b); public static float Max(float a,float b)=>MathF.Max(a,b); public static int Min(int a,int b)=>Math.Min(a,b); public static int Max(int a,int b)=>Math.Max(a,b);
     public static float Abs(float a)=>MathF.Abs(a); public static int Abs(int a)=>Math.Abs(a); public static float Sqrt(float a)=>MathF.Sqrt(a); public static int FloorToInt(float a)=>(int)MathF.Floor(a); public static float Sin(float a)=>MathF.Sin(a); public static float Cos(float a)=>MathF.Cos(a);
     public static float Exp(float a)=>MathF.Exp(a); public static float Pow(float a,float b)=>MathF.Pow(a,b); public static float Atan2(float a,float b)=>MathF.Atan2(a,b); public static float Sign(float a)=>a>=0?1:-1;
@@ -104,8 +104,10 @@ namespace LR2.Characters {
   public enum SoldierMoveState { Idle, Walking, Sprinting, Sliding, InAir, Mantling, Rolling }
   public enum LandGrade { None, Soft, Heavy }
   public static class LR2FallCurves { public static float Length(LandGrade g, float drop) => 0f; }
-  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown, HeavyLanding; public float LandAge, LandHeight; public LandGrade LandGrade; public Vector3 Velocity; }
+  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SmoothSliding, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown, HeavyLanding; public float LandAge, LandHeight; public LandGrade LandGrade; public Vector3 Velocity; }
   public class SoldierController { public SoldierMovement Movement=new(); public Animator Animator=new(); public float Yaw; public bool IsDead,IsProning,IsCrouching; public List<SkinnedMeshRenderer> skins=new(); public T[] GetComponentsInChildren<T>(bool b)=>(T[])(object)skins.ToArray(); }
   public class LR2BodyRest:Component { public LR2Legs Legs; }
+  public class LR2SlidePose { public bool Active=>false; }
+  public static class RetargetProxy { public static void Solve(Transform a,Transform b,Transform c,Vector3 at,Quaternion turn,float w){} }
   public static class LR2Bones { public static Transform Get(Animator a,HumanBodyBones b)=>a.b.TryGetValue(b,out var t)?t:null; }
 }

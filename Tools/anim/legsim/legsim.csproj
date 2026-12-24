@@ -16,5 +16,6 @@
     <Compile Include="Stubs.cs" />
     <Compile Include="$(LegsDir)LR2Legs.cs" />
     <Compile Include="$(LegsDir)LR2LegData.cs" />
+    <Compile Include="../../../Assets/LR2/Runtime/Core/LR2Glide.cs" />
   </ItemGroup>
 </Project>

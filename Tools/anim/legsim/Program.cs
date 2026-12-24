@@ -162,6 +162,12 @@ Result Run(string name, Func<float, Cmd> script, float dur, float from, bool pri
                 if (onFlight && (bool)FF(s, "nailed")) { contactN++; if (MathF.Abs(h - 0.026f) < 0.03f) onTread++; }
                 if (onFlight && h - 0.026f < -0.04f) inTread++;
                 if (onFlight) r.deep = MathF.Max(r.deep, 0.026f - h);
+                if (LR2Stairs.Present && onFlight)
+                {
+                    var kneeAt = b[s == 0 ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg].position; var foot = b[s == 0 ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot].position;
+                    float lies = MathF.Acos(Math.Clamp((kneeAt.y - foot.y) / Vector3.Distance(kneeAt, foot), -1f, 1f)) * 180f / MathF.PI;
+                    if ((bool)FF(s, "nailed")) r.shin = MathF.Max(r.shin, lies); else r.shinAir = MathF.Max(r.shinAir, lies);
+                }
                 // the heel of a foot that stands: under the ankle, 10 cm below it
                 var ankle = b[s == 0 ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot].position;
                 if (LR2Stairs.Present && (bool)FF(s, "nailed") && ankle.z > LR2Stairs.Z0 && ankle.z < LR2Stairs.Z0 + LR2Stairs.Run &&
@@ -281,7 +287,7 @@ foreach (var (label, rise, run) in flights)
         float from = lead / pace, dur = (lead + run) / pace + 0.05f;
         var r = Run($"stairs {label} {way}", t => new Cmd(Dir(0), down ? 180 : 0, sprint) { startZ = down ? run + lead : -lead }, dur, from);
         all[r.name] = r;
-        Console.WriteLine($"{r.name,-28} plants/s {r.plants:0.0} planted {(r.onTread < 0 ? "-" : (r.onTread * 100).ToString("0"))}% deepest {r.deep * 100:0.0}cm inTread {r.inTread} reach>5cm {r.reach * 100:0}% heel {r.heel * 100:0.0}cm noNail {r.none * 100:0}% pelvis/fr {r.hipStep * 100:0.0}cm down {r.low * 100:0.0}cm joint/fr {r.joint:0.0}");
+        Console.WriteLine($"{r.name,-28} plants/s {r.plants:0.0} planted {(r.onTread < 0 ? "-" : (r.onTread * 100).ToString("0"))}% deepest {r.deep * 100:0.0}cm inTread {r.inTread} reach>5cm {r.reach * 100:0}% heel {r.heel * 100:0.0}cm noNail {r.none * 100:0}% pelvis/fr {r.hipStep * 100:0.0}cm down {r.low * 100:0.0}cm joint/fr {r.joint:0.0} shin stands {r.shin:0} air {r.shinAir:0} deg");
         LR2Stairs.Present = false;
     }
 
@@ -360,6 +366,6 @@ struct Cmd
 sealed class Result
 {
     public string name;
-    public float speed, match, plants, none, slide, reach, meanYaw, pelvis, yawStep, joint, hipStep, shift, share, upper, onTread, deep, low, heel, firstNail = -1f;
+    public float shin, shinAir, speed, match, plants, none, slide, reach, meanYaw, pelvis, yawStep, joint, hipStep, shift, share, upper, onTread, deep, low, heel, firstNail = -1f;
     public int inTread;
 }
