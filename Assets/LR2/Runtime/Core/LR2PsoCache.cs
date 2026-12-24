@@ -49,7 +49,21 @@ namespace LR2.Core
         }
         private static string ShippedPath => Path.Combine(Application.streamingAssetsPath, FileName);
 
-        // B319: the shipped states come from one recording run per map: LR2_PSO_<api>.graphicsstate and LR2_PSO_<api>_<map>.graphicsstate
+        // B319, 12-23: High Fidelity draws nearly everything with other shader variants than Balanced (longer shadow filters), and ray tracing with others
+        // again. So the states are recorded and shipped in three files, and only the one that fits the player's settings is built.
+        private static bool Fits(string file)
+        {
+            string n = Path.GetFileNameWithoutExtension(file);
+            if (!n.EndsWith("_medium") && !n.EndsWith("_high") && !n.EndsWith("_highrt")) return true;
+            int q = LR2GraphicsCli.QualityIndex;
+            if (q < 0) q = GraphicsPresetContract.ResolveQualityIndex((LR2GraphicsPreset)LR2Settings.GraphicsPreset);
+            if (q < 0 || q >= QualitySettings.names.Length) q = QualitySettings.GetQualityLevel();
+            bool high = QualitySettings.names[q].StartsWith("High", System.StringComparison.OrdinalIgnoreCase);
+            bool rays = high && LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && SystemInfo.supportsRayTracing;
+            return n.EndsWith(rays ? "_highrt" : high ? "_high" : "_medium");
+        }
+
+        // LR2_PSO_<api>.graphicsstate for all settings, LR2_PSO_<api>_<settings>.graphicsstate for some
         private static string[] ShippedPaths()
         {
             try
@@ -57,6 +71,7 @@ namespace LR2.Core
                 string dir = Application.streamingAssetsPath;
                 if (!Directory.Exists(dir)) return new[] { ShippedPath };
                 var found = Directory.GetFiles(dir, $"LR2_PSO_{SystemInfo.graphicsDeviceType}*.graphicsstate");
+                found = System.Array.FindAll(found, Fits);
                 System.Array.Sort(found, System.StringComparer.Ordinal);
                 return found;
             }

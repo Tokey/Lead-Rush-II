@@ -413,7 +413,7 @@ namespace LR2.World
             {
                 float d = Vector3.Distance(p, b.at);
                 if (d >= Reach) continue;
-                sum += b.side * b.power * 1.1f * Mathf.Exp(-0.7f * d) * (1f - d / Reach);     // a grenade: 0.14 m at 2 m
+                sum += b.side * b.power * 1.1f * Mathf.Exp(-0.5f * d) * (1f - d / Reach);     // a grenade: 0.20 m at 2 m (0.14 before 12-23)
             }
             sum = 0.62f * (float)System.Math.Tanh(sum / 0.62f) * up;
             return normal * sum + Vector3.down * (0.5f * sum * sum / Mathf.Max(0.3f, height));

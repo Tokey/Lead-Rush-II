@@ -17,9 +17,11 @@ namespace LR2.AI
     public partial class BotController : MonoBehaviour, ISoldierInputSource
     {
         private const int SkillTierCount = 5;
-        private static readonly float[] DumbFixedReactionSecByTier = { 0.68f, 0.46f, 0.34f, 0.24f, 0.22f };
-        private static readonly float[] DumbAimConeDegByTier = { 5.70f, 4.00f, 3.15f, 2.20f, 2.00f };   // 12-22: x 1.35 was a little too much against the player (12.9 hits per 100 rounds, K/D 0.86; the others 15.6 to 19.7 and 0.92 to 0.96), now x 1.19
-        private static readonly float[] DumbSlewDegPerSecByTier = { 110f, 165f, 210f, 265f, 295f };
+        // 12-23: Recruit and Regular were weaker than the RESEARCH bots of the same level (kills to deaths 0.34 and 0.81 against 2.05 and 1.21): at Recruit
+        // the error of his aim was often wider than the 4.2 deg at which he may fire, so he stood there without a shot (B367)
+        private static readonly float[] DumbFixedReactionSecByTier = { 0.54f, 0.43f, 0.34f, 0.24f, 0.22f };
+        private static readonly float[] DumbAimConeDegByTier = { 4.60f, 3.40f, 3.15f, 2.20f, 2.00f };   // 12-22: x 1.35 was a little too much against the player (12.9 hits per 100 rounds, K/D 0.86; the others 15.6 to 19.7 and 0.92 to 0.96), now x 1.19
+        private static readonly float[] DumbSlewDegPerSecByTier = { 140f, 175f, 210f, 265f, 295f };
         private static readonly float[] TrackingLateralNoiseMetersByTier = { 0.85f, 0.42f, 0.22f, 0.14f, 0.045f };
         private static readonly float[] TrackingVerticalNoiseMetersByTier = { 0.64f, 0.30f, 0.16f, 0.10f, 0.035f };
         private static readonly float[] TrackingYawNoiseFloorDegByTier = { 2.40f, 1.15f, 0.62f, 0.46f, 0.14f };
@@ -27,10 +29,10 @@ namespace LR2.AI
         private static readonly float[] TrackingYawNoiseErrorScaleByTier = { 0.34f, 0.22f, 0.14f, 0.09f, 0.045f };
         private static readonly float[] TrackingPitchNoiseErrorScaleByTier = { 0.22f, 0.15f, 0.09f, 0.06f, 0.03f };
         private static readonly float[] TrackingSpringFrequencyByTier = { 4.2f, 6.4f, 9.0f, 11.8f, 17.5f };
-        private static readonly int[] DumbBurstSizeByTier = { 3, 4, 5, 6, 7 };
+        private static readonly int[] DumbBurstSizeByTier = { 4, 4, 5, 6, 7 };
         private static readonly float[] FitCapsuleRadiusMetersByTier = { 0.72f, 0.48f, 0.36f, 0.28f, 0.16f };
-        private static readonly float[] DumbAimReadSecByTier = { 0.42f, 0.34f, 0.28f, 0.22f, 0.16f };
-        private static readonly float[] DumbBurstPauseSecByTier = { 0.48f, 0.31f, 0.24f, 0.19f, 0.16f };
+        private static readonly float[] DumbAimReadSecByTier = { 0.37f, 0.33f, 0.28f, 0.22f, 0.16f };
+        private static readonly float[] DumbBurstPauseSecByTier = { 0.36f, 0.30f, 0.24f, 0.19f, 0.16f };
         private static readonly float[] HumanReactMultByTier = { 2.35f, 1.42f, 1.10f, 1.00f, 0.44f };
         private static readonly float[] HumanHeadshotMultByTier = { 0.35f, 0.65f, 0.86f, 1.00f, 1.45f };
         private static readonly float[] HumanRecoilMultByTier = { 0.56f, 0.78f, 0.92f, 1.00f, 1.32f };

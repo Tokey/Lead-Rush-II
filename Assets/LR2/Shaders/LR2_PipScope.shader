@@ -105,14 +105,16 @@ Shader "LR2/PipScope"
             // With HDR output HDRP stores the scope's picture as it would send it to the display: PQ code of nits, Rec. 2020 colours.
             float3 ScopePicture(float3 c)
             {
-                if (_LR2HdrPicture.x <= 0.0) return c;
-                float3 p = pow(saturate(c), 1.0 / 78.84375);
-                float3 nits = 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
-                float3 rec709 = mul(float3x3(1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187), nits);
-                c = max(rec709, 0.0) / _LR2HdrPicture.x;
+                if (_LR2HdrPicture.x > 0.0)
+                {
+                    float3 p = pow(saturate(c), 1.0 / 78.84375);
+                    float3 nits = 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
+                    float3 rec709 = mul(float3x3(1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187), nits);
+                    c = max(rec709, 0.0) / _LR2HdrPicture.x;
+                }
                 // 12-22: this picture went through the tone curve in the lens camera and goes through it again with the scene, which
                 // left the dark nearly black in the lens. In the dark the first curve is taken back out, so the lens shows the place as
-                // the bare eye sees it. By day the lens stays as it was.
+                // the bare eye sees it. By day the lens stays as it was. 12-23: on a normal display too, it had the same fault (B370).
                 float3 before = c * (1.137 + 0.0450 / (c + 0.0139)) / max(_Brightness, 0.01);
                 return lerp(c, before, _LR2LensNight);
             }

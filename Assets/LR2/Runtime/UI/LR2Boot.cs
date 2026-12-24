@@ -11,7 +11,8 @@ namespace LR2.UI
     /// curtain (<see cref="LR2LoadingIntro"/>) within about a second of the click. Behind it the main menu loads and the recorded
     /// graphics states are built (<see cref="LR2PsoCache"/>), and the bar at the bottom shows both. Before, the first scene was
     /// the main menu itself, so nothing of the game was on screen until it had loaded.
-    /// <para>Scripted runs go straight to the main menu, as before, and their own drivers take it from there.</para>
+    /// <para>Scripted runs go straight to the main menu, as before, and their own drivers take it from there (with <c>-lr2PsoWarm</c> they pass this
+    /// screen, to measure it).</para>
     /// </summary>
     public class LR2Boot : MonoBehaviour
     {
@@ -29,7 +30,7 @@ namespace LR2.UI
         private static void Hook()
         {
             if (SceneManager.GetActiveScene().name != BootScene) return;
-            if (LR2RunFlags.IsAutomatedRun)
+            if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2PsoWarm"))
             {
                 SceneManager.LoadScene(LR2.Game.LR2Session.MenuScene);
                 return;

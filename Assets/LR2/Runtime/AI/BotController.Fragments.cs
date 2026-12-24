@@ -59,6 +59,14 @@ namespace LR2.AI
             _openAz = float.NaN; _openTime = -99f;
         }
 
+        /// <summary>The recordings are read and the search compiled while the menu loads, not at the first bot.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void FragmentsAhead()
+        {
+            var fit = HumanBehaviorProfileLoader.Current;
+            if (fit != null && fit.fragments > 0f && fit.fittedPlaystyle) LookLibrary.ReadAhead(HumanBehaviorProfileLoader.FragmentsPath);
+        }
+
         private bool FragmentsReady(HumanBehaviorProfile fit)
         {
             if (fit == null || fit.fragments <= 0f || !fit.fittedPlaystyle || Archetype != BotArchetype.HumanFitted) return false;

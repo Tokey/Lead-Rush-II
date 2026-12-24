@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 
 namespace LR2.AI
 {
@@ -37,32 +38,53 @@ namespace LR2.AI
 
         private static LookLibrary _walk, _fight;
         private static string _sharedPath;
+        private static System.Threading.Tasks.Task _ahead;
+
+        /// <summary>Reads the file on another thread and plays it there for a moment, so that the first seconds of a match have neither the reading (some ten
+        /// milliseconds) nor the compiling of the search (up to 9 ms in one frame). Once in a run of the game; <see cref="Shared"/> waits for it.</summary>
+        public static void ReadAhead(string path)
+        {
+            if (_ahead != null || _sharedPath != null || !File.Exists(path)) return;
+            _ahead = System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    Load(path);
+                    if (_walk != null) LookPlayer.Rehearse(_walk);
+                    if (_fight != null) LookPlayer.Rehearse(_fight);
+                }
+                catch (Exception) { _sharedPath = null; }              // then the first bot reads it, as before
+            });
+        }
 
         /// <summary>Both parts of the file, loaded once for all bots: the player's time without an enemy in view, and with one. False when the file is missing or cannot be
         /// read (then the old rules stay). File: "LR2FRAG1", length of the first part, the two parts.</summary>
         public static bool Shared(string path, out LookLibrary walk, out LookLibrary fight)
         {
-            if (_sharedPath != path)
-            {
-                _sharedPath = path;
-                _walk = _fight = null;
-                try
-                {
-                    byte[] b = File.Exists(path) ? File.ReadAllBytes(path) : null;
-                    if (b != null && b.Length > 200 && b[0] == 'L' && b[1] == 'R' && b[2] == '2' && b[3] == 'F' && b[7] == '1')
-                    {
-                        int n = BitConverter.ToInt32(b, 8);
-                        var one = new byte[n]; Array.Copy(b, 12, one, 0, n);
-                        var two = new byte[b.Length - 12 - n]; Array.Copy(b, 12 + n, two, 0, two.Length);
-                        _walk = Read(one);
-                        _fight = Read(two);
-                    }
-                }
-                catch (Exception) { _walk = _fight = null; }
-            }
+            _ahead?.Wait();
+            if (_sharedPath != path) Load(path);
             walk = _walk;
             fight = _fight;
             return walk != null && fight != null;
+        }
+
+        private static void Load(string path)
+        {
+            _sharedPath = path;
+            _walk = _fight = null;
+            try
+            {
+                byte[] b = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                if (b != null && b.Length > 200 && b[0] == 'L' && b[1] == 'R' && b[2] == '2' && b[3] == 'F' && b[7] == '1')
+                {
+                    int n = BitConverter.ToInt32(b, 8);
+                    var one = new byte[n]; Array.Copy(b, 12, one, 0, n);
+                    var two = new byte[b.Length - 12 - n]; Array.Copy(b, 12 + n, two, 0, two.Length);
+                    _walk = Read(one);
+                    _fight = Read(two);
+                }
+            }
+            catch (Exception) { _walk = _fight = null; }
         }
 
         public static float Squeeze(float rate) => rate >= 0f ? MathF.Log(1f + rate / 20f) : -MathF.Log(1f - rate / 20f);
@@ -453,6 +475,25 @@ namespace LR2.AI
             for (int i = 0; i < _used.Length; i++) _used[i] = -1e6f;
         }
 
+        /// <summary>A few seconds of play for nobody: every part of the search is compiled in full afterwards. Uses only its own numbers.</summary>
+        public static void Rehearse(LookLibrary lib)
+        {
+            var knobs = new LookKnobs { wSee = 1f, seeNear = 3f, wWall = 1f, wOpen = 1f, openWide = 40f, wAct = 0.1f, wNow = 3f, wLater = 3f, wFlip = 0.1f, wBack = 0.1f, wIdle = 0.1f, wFast = 0.1f, wCalm = 0.1f, wHome = 0.1f, wNear = 0.1f, wSights = 0.1f, oldCost = 0.1f, tries = 200, free = 100, keysHold = 0.1f, minPlay = 0.2f, ownPace = true };
+            var p = new LookPlayer(lib, knobs, 77u);
+            var now = new LookNow { way = new float[2 * LookLibrary.WayN], clear = new float[8], see = new float[16], open = true, openDeg = 30f, sinceSeen = 5f, sinceShot = 5f, sinceSpawn = 9f, velF = 4f, keyY = 1f };
+            for (int i = 0; i < 16; i++) { now.see[i] = 2f + i; if (i < 8) now.clear[i] = 0.5f + 0.3f * i; }
+            p.NewLife();
+            p.Begin(0f, 0f);
+            for (int i = 0; i < 400; i++)
+            {
+                float a = i * 0.05f;
+                for (int k = 0; k < LookLibrary.WayN; k++) { now.way[2 * k] = MathF.Sin(a) * LookLibrary.WayAt[k]; now.way[2 * k + 1] = MathF.Cos(a) * LookLibrary.WayAt[k]; }
+                now.sprint = (i / 50 & 1) != 0; now.sights = (i / 100 & 1) != 0; now.hold = i % 90 > 80;
+                p.blocked = i % 40 == 39;
+                p.Step(now, 0.02f, false, out _, out _);
+            }
+        }
+
         public bool Playing => _row >= 0;
         /// <summary>Keys and state of the recording at this moment (left and right changed over when the fragment is played mirrored).</summary>
         public int Mask
@@ -519,15 +560,22 @@ namespace LR2.AI
             _row = -1;
         }
 
-        /// <summary>How well the moment of a row fits, without the way.</summary>
-        private float Moment(int row)
+        /// <summary>How well the moment of a row fits, without the way. Above <paramref name="most"/> the rest is not added up: nothing in it is negative.</summary>
+        [MethodImpl(Full)]
+        private float Moment(int row, float most = float.MaxValue)
         {
-            float[] f = _l.f, w = _w, q = _q;
-            int o = row * LookLibrary.Dim;
+            var f = new ReadOnlySpan<float>(_l.f, row * LookLibrary.Dim, LookLibrary.Dim);
+            var w = new ReadOnlySpan<float>(_w, 0, LookLibrary.Dim);
+            var q = new ReadOnlySpan<float>(_q, 0, LookLibrary.Dim);
             float s = 0f;
-            for (int k = 2 * LookLibrary.Ahead; k < LookLibrary.Dim; k++) { float d = f[o + k] - q[k]; s += w[k] * d * d; }
+            int k = 2 * LookLibrary.Ahead;
+            for (; k < 15; k++) { float d = f[k] - q[k]; s += w[k] * d * d; }
+            if (s >= most) return s;
+            for (; k < LookLibrary.Dim; k++) { float d = f[k] - q[k]; s += w[k] * d * d; }
             return s;
         }
+        // compiled in full at the first call: the search runs seldom, and the quick first version of the compiler took 9 ms for it
+        private const MethodImplOptions Full = MethodImplOptions.AggressiveOptimization;
 
         /// <summary>Place on his way this many metres ahead, right and forward of the view.</summary>
         private void Way(float dist, out float r, out float f)
@@ -541,6 +589,7 @@ namespace LR2.AI
         }
 
         /// <summary>How far the way of a row leaves the bot's way, relative to its length.</summary>
+        [MethodImpl(Full)]
         private float OffWay(int row)
         {
             float s = 0f;
@@ -556,6 +605,7 @@ namespace LR2.AI
         }
 
         /// <summary>Metres the movement of a row leads into walls in the next 0.6 s. His planned way is free ground, so only what leaves it counts.</summary>
+        [MethodImpl(Full)]
         private float IntoWalls(int row)
         {
             float s = 0f;
@@ -579,6 +629,7 @@ namespace LR2.AI
         }
 
         /// <summary>How much a row looks at something near in the next 1.5 s: the free view from here in the direction it will have then, less the way made towards it.</summary>
+        [MethodImpl(Full)]
         private float IntoSight(int row)
         {
             float s = 0f;
@@ -598,6 +649,7 @@ namespace LR2.AI
         private static readonly float[] SeeW = { 1f, 1f, 0.7f, 0.4f };
 
         /// <summary>How far the view of a recording, from this sample on, stays away from the place where an enemy can appear (after .3, .6 and 1 s).</summary>
+        [MethodImpl(Full)]
         private float OffOpen(int from, int end)
         {
             float s = 0f, wide = MathF.Max(5f, _k.openWide);
@@ -622,6 +674,7 @@ namespace LR2.AI
 
         private int Now(int row) { int m = _l.mask[_l.rowAt[row]]; return ((m & 15) != 0 ? 1 : 0) + ((m & LookLibrary.Sprint) != 0 ? 2 : 0); }
 
+        [MethodImpl(Full)]
         private float OffAdvance(int row)
         {
             int a = row * LookLibrary.Ahead;
@@ -684,6 +737,7 @@ namespace LR2.AI
         }
 
         /// <summary>Best row of a random part of the pool; fit: with way and advance.</summary>
+        [MethodImpl(Full)]
         private float Best(int[] pool, int count, bool fit, out int bestRow, out float bestSign)
         {
             bestRow = -1; bestSign = 1f;
@@ -697,7 +751,7 @@ namespace LR2.AI
                 {
                     if (i >= pool.Length) i -= pool.Length;
                     int row = pool[i], run = _l.rowRun[row];
-                    float s = Moment(row);
+                    float s = Moment(row, best);
                     if (s >= best) continue;
                     if (run == own || _clock - _used[run] < _k.recentSec) s += _k.recentCost;
                     int m = _l.runMatch[run];
@@ -827,7 +881,7 @@ namespace LR2.AI
                 if (!tail) why[over ? (run < 0 ? 0 : wasBlocked ? 1 : 2) : wall > _k.wallBreak ? 3 : cont > _k.breakAt + more ? 4 : _since >= _k.minPlay && cont > _k.keepBelow + more ? 5 : 6]++;
                 if (!tail && (over || (_since >= _k.holdSec && (cont > _k.breakAt + more || wall > _k.wallBreak || (_since >= _k.minPlay && cont > _k.keepBelow + more))))) 
                 {
-                    if (over || Frame == 0 || _searchedIn != Frame) { _searchedIn = Frame; Search(n, cont, run < 0 || _pos + dt * LookLibrary.Hz >= _l.runEnd[run] - 1); }
+                    if (over || Frame == 0 || _searchedIn != Frame) { if (Frame != 0) _searchedIn = Frame; Search(n, cont, run < 0 || _pos + dt * LookLibrary.Hz >= _l.runEnd[run] - 1); }
                     else _tick = 1;
                 }
                 if (_row >= 0) Gains(n);
