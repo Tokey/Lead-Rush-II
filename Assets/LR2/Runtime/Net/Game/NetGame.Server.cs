@@ -344,6 +344,7 @@ namespace LR2.Net
             if (_scoreDirty || now >= _nextScore) { _scoreDirty = false; _nextScore = now + 2.0; SendScores(null); }
             if (_stateDirty || now >= _nextState) { _stateDirty = false; _nextState = now + 1.0; SendState(null); }
             ServerWorld(true);
+            ServerFlight(now);
 
             double interval = 1.0 / Mathf.Clamp(S.snapshotHz, 5, 240);
             _snapAcc += Time.unscaledDeltaTime;
@@ -730,11 +731,13 @@ namespace LR2.Net
             if (!_matchRunning) return;
             var e = Find(ev.thrower);
             if (e == null) return;
+            byte number = NumberGrenade(ev.thrower);
             var w = _s.Begin(NetMsg.Blast);
             w.Byte((byte)e.id);
             w.F32(ev.origin.x); w.F32(ev.origin.y); w.F32(ev.origin.z);
             w.F32(ev.velocity.x); w.F32(ev.velocity.y); w.F32(ev.velocity.z);
             w.Byte((byte)Mathf.Clamp(ev.grenadesRemaining, 0, 255));
+            w.Byte(number);
             _s.SendAll(w, true);
         }
 

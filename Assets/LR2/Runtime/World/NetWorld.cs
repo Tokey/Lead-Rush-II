@@ -57,6 +57,7 @@ namespace LR2.World
             public Kind kind;
             public Component on;         // the wall's box, the prop, the part, the lamp
             public CellWall wall;        // once it has holes
+            public Thing whole;          // a wall: the prop or dumpster part it is a side of
             public byte gone;            // Broke | Fell
         }
 
@@ -114,6 +115,14 @@ namespace LR2.World
                 foreach (var p in root.GetComponentsInChildren<LR2DumpsterPart>(true)) Add(p, Kind.DumpsterPart, names, same);
                 foreach (var l in root.GetComponentsInChildren<LR2Lamp>(true)) Add(l, Kind.Lamp, names, same);
             }
+            // a concrete block is a prop and a wall in one
+            foreach (var t in s_all)
+            {
+                if (t.kind != Kind.Wall) continue;
+                Component of = t.on.GetComponentInParent<DestructibleProp>(true);
+                if (of == null) of = t.on.GetComponentInParent<LR2DumpsterPart>(true);
+                if (of != null) s_of.TryGetValue(of, out t.whole);
+            }
             Debug.Log(System.FormattableString.Invariant($"[LR2] B329 net walls: {(Decides ? "the server decides" : "the server's word counts")}, {s_all.Count} things of this map can break, list {s_sum:x8}, {clock.Elapsed.TotalMilliseconds:0.0} ms"));
         }
 
@@ -161,6 +170,10 @@ namespace LR2.World
                 return h ^ (h >> 16);
             }
         }
+
+        /// <summary>A wall that went with its prop. A grenade opens a block and breaks it in the same frame, so its holes are said behind its
+        /// end: they count on no PC any more, and nothing waits for them.</summary>
+        private static bool WentWithProp(Thing t) => t.whole != null && t.whole.gone != 0;
 
         /// <summary>A wall that no other PC can name stays whole.</summary>
         internal static bool Names(BoxCollider box) => s_of.ContainsKey(box);
@@ -449,7 +462,7 @@ namespace LR2.World
             {
                 for (int i = 0; i < s_changed.Count; i++)
                 {
-                    if (s_changed[i] == null) continue;
+                    if (s_changed[i] == null || s_byId.TryGetValue(s_changed[i].NetNumber, out var t) && WentWithProp(t)) continue;
                     try { s_changed[i].NetFlush(); }
                     catch (System.Exception e) { Debug.LogException(e); }       // the check finds what is missing on the clients
                 }
@@ -470,7 +483,7 @@ namespace LR2.World
             for (int i = 0; i < s_all.Count; i++)
             {
                 var wall = s_all[i].wall;
-                if (wall == null || !(all ? wall.NetEmptied > 0 : wall.NetTouched)) continue;
+                if (wall == null || WentWithProp(s_all[i]) || !(all ? wall.NetEmptied > 0 : wall.NetTouched)) continue;
                 wall.NetWriteAs(Begin(WallAs, s_all[i].id));
                 PutTo(s_state);
             }
@@ -504,7 +517,7 @@ namespace LR2.World
             for (int i = 0; i < s_all.Count; i++)
             {
                 var wall = s_all[i].wall;
-                if (wall == null || wall.NetEmptied == 0) continue;
+                if (wall == null || wall.NetEmptied == 0 || WentWithProp(s_all[i])) continue;
                 c.walls++;
                 c.cells += (uint)wall.NetEmptied;
                 unchecked { c.hash += Mix(s_all[i].id, wall.NetHash()); }
@@ -548,7 +561,7 @@ namespace LR2.World
                 var wall = s_all[i].wall;
                 if (wall == null || !wall.NetNew) continue;
                 wall.NetNew = false;
-                if (wall.NetEmptied == 0) continue;
+                if (wall.NetEmptied == 0 || WentWithProp(s_all[i])) continue;
                 Debug.Log(System.FormattableString.Invariant($"[LR2] B329 net wall: match {match} check {number} id {s_all[i].id:x8} cells {wall.NetEmptied} hash {wall.NetHash():x8} {WallBreach.PathOf(wall.transform, true)}"));
             }
             Debug.Log(System.FormattableString.Invariant($"[LR2] B329 net walls check: match {match} check {number} messages {message} walls {c.walls} cells {c.cells} hash {c.hash:x8} things {s_goneCount} {s_goneSum:x8} ({who})"));
@@ -631,6 +644,7 @@ namespace LR2.World
                     continue;
                 }
                 s_byId.TryGetValue(id, out var t);
+                if (t != null && WentWithProp(t)) { shown++; continue; }
                 if (late || s_waiting.Contains(id) || (t != null && t.wall != null && t.wall.NetBusy))
                 {
                     if (!s_waiting.Contains(id)) s_waiting.Add(id);
@@ -660,7 +674,7 @@ namespace LR2.World
 
         private static bool AnyBusy()
         {
-            for (int i = 0; i < s_all.Count; i++) if (s_all[i].wall != null && s_all[i].wall.NetBusy) return true;
+            for (int i = 0; i < s_all.Count; i++) if (s_all[i].wall != null && s_all[i].wall.NetBusy && !WentWithProp(s_all[i])) return true;
             return false;
         }
 
@@ -790,7 +804,7 @@ namespace LR2.World
             }
             if (all)
                 for (int i = 0; i < s_all.Count; i++)
-                    if (s_all[i].wall != null && !named.Contains(s_all[i].id)) s_all[i].wall.NetWhole();
+                    if (s_all[i].wall != null && !named.Contains(s_all[i].id) && !WentWithProp(s_all[i])) s_all[i].wall.NetWhole();
             StateMs = (float)clock.Elapsed.TotalMilliseconds;
             Debug.Log(System.FormattableString.Invariant($"[LR2] B329 net walls: the map as it stands, {walls} walls and {things} things in {entries.Length} bytes, {StateMs:0.0} ms{(unknown > 0 ? ", " + unknown + " are not in this map" : "")}"));
         }

@@ -196,6 +196,7 @@ namespace LR2.Net
                 LR2Melee.NetAfterStrike = g.AfterStrike;
                 GameEvents.ShotFired += g.ServerShotFired;
                 GameEvents.GrenadeThrown += g.ServerGrenade;
+                LR2Grenade.NetExploding = g.ServerGrenadeBlast;
                 GameEvents.Killed += g.ServerKilled;
             }
             else
@@ -247,6 +248,7 @@ namespace LR2.Net
             LR2Firearm.NetShotFired = null;
             LR2Firearm.NetConcealEffects = false;
             SoldierController.NetGrenadesFromServer = false;
+            LR2Grenade.NetExploding = null;
             if (g == null) return;
             GameEvents.ShotFired -= g.ServerShotFired;
             GameEvents.GrenadeThrown -= g.ServerGrenade;

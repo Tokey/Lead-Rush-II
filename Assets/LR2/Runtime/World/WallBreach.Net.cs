@@ -26,6 +26,7 @@ namespace LR2.World
 
         internal void NetName(uint id) => _netId = id;
         internal bool NetNamed => _netId != 0;
+        internal uint NetNumber => _netId;
         internal int NetEmptied => _emptied;
         /// <summary>It lost cells in this match, not only while the map loaded.</summary>
         internal bool NetTouched { get; private set; }

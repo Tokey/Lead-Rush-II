@@ -11,14 +11,15 @@ namespace LR2.Net
         public const byte Welcome = 1, LobbyState = 2, LobbyRequest = 3, LoadMatch = 4, Loaded = 5, Spawn = 6, Hit = 7, Respawn = 8,
                           MatchState = 9, Score = 10, Award = 11, ReturnToLobby = 12, Chat = 13, Blast = 14, Despawn = 15,
                           LobbyEdit = 16, Notice = 17, Rating = 18, Study = 19, Feed = 20, LobbyAction = 21, Order = 22,
-                          World = 23, WorldAsk = 24;
+                          World = 23, WorldAsk = 24, GrenadeBlast = 25;
         // Ping and Pong go both ways: a client times the server for its clock, and the server times each client for the rules
-        public const byte Commands = 32, Snapshot = 33, Ping = 34, Pong = 35, Status = 36;
+        public const byte Commands = 32, Snapshot = 33, Ping = 34, Pong = 35, Status = 36, Flight = 37;
 
         /// <summary>3: the server measures the pings itself, commands carry the state of the gun, a hit names its shot.
         /// 4: the lobby names the log of the match, and the state of the match says when play began.
         /// 5: the start of a match says whether the map has its blast site (LR2SiteGate); an older build does not know that part.
-        /// 6: the server breaks the walls, the things and the large thing of the map (World); Loaded names its match.</summary>
+        /// 6: the server breaks the walls, the things and the large thing of the map (World); Loaded names its match; grenades have numbers, and
+        /// the server says where they are and where they go off (Flight, GrenadeBlast).</summary>
         public const int Protocol = 6;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;

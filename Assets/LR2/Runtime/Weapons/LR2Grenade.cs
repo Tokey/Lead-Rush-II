@@ -43,6 +43,7 @@ namespace LR2.Weapons
         private static void ResetStatics()
         {
             Active.Clear();
+            NetExploding = null;
             _megaBoomClip = null;
             _blastCrackClip = null;
             _debrisTier1Fine = null;
@@ -62,6 +63,32 @@ namespace LR2.Weapons
         private void OnDisable() => Active.Remove(this);
 
         private void OnDestroy() => Active.Remove(this);
+
+        // ---- network matches (NetGame.Grenades.cs)
+        /// <summary>The number the server gave it; 0 in single player.</summary>
+        internal byte NetNumber;
+        /// <summary>The server of a match: it is about to go off.</summary>
+        internal static System.Action<LR2Grenade> NetExploding;
+        internal Vector3 NetPosition => _rb != null ? _rb.position : transform.position;
+        internal Vector3 NetVelocity => _rb != null ? _rb.linearVelocity : Vector3.zero;
+        /// <summary>A client's grenade goes off by the server's word; by its own clock only this long after its time, when no word comes.</summary>
+        private const float NetWaits = 1.5f;
+
+        /// <summary>A client: the server's grenade is here and flies like this. A small gap closes within the next few words, a wide one at once.</summary>
+        internal void NetLead(Vector3 at, Vector3 velocity)
+        {
+            if (_exploded || _rb == null) return;
+            Vector3 off = at - _rb.position;
+            if (off.sqrMagnitude > 1f) { _rb.position = at; off = Vector3.zero; }
+            _rb.linearVelocity = velocity + off * 8f;
+        }
+
+        internal void NetExplode(Vector3 at)
+        {
+            if (_exploded) return;
+            transform.position = at;
+            Explode();
+        }
 
         private Combatant _thrower;
         private LR2GrenadeTrack _track;
@@ -385,7 +412,7 @@ namespace LR2.Weapons
         private void Update()
         {
             if (_exploded) return;
-            if (Time.time >= _explodeAt)
+            if (Time.time >= _explodeAt + (NetNumber != 0 && SoldierController.NetGrenadesFromServer ? NetWaits : 0f))
             {
                 Explode();
                 return;
@@ -461,6 +488,7 @@ namespace LR2.Weapons
         private void Explode()
         {
             _exploded = true;
+            NetExploding?.Invoke(this);
             Active.Remove(this);
             Vector3 pos = transform.position + Vector3.up * 0.12f;
             _track?.Blast(pos, transform);

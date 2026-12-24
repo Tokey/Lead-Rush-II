@@ -620,6 +620,8 @@ namespace LR2.Net
                 }
                 case NetMsg.Despawn: RemoveEnt(r.Byte()); return;
                 case NetMsg.World: ReadWorld(ref r); return;
+                case NetMsg.Flight: ReadFlight(ref r); return;
+                case NetMsg.GrenadeBlast: ReadGrenadeBlast(ref r); return;
                 case NetMsg.Order:
                 {
                     var e = Find(r.Byte());
@@ -709,8 +711,10 @@ namespace LR2.Net
                     var origin = new Vector3(r.F32(), r.F32(), r.F32());
                     var velocity = new Vector3(r.F32(), r.F32(), r.F32());
                     int left = r.Byte();
+                    byte number = r.Byte();
                     if (e == null || e.sc == null || !r.Ok) return;
-                    e.sc.NetThrowGrenade(origin, velocity);
+                    var thrown = e.sc.NetThrowGrenade(origin, velocity);
+                    if (thrown != null) thrown.NetNumber = number;
                     LR2.World.ExperimentTelemetryRecorder.NetGrenade(new GrenadeThrownEvent
                     {
                         thrower = e.c, origin = origin, velocity = velocity, yaw = e.sc.Yaw, pitch = e.sc.Pitch, grenadesRemaining = left
