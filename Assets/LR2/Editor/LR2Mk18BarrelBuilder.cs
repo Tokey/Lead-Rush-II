@@ -43,7 +43,7 @@ namespace LR2.EditorTools
             Debug.Log("[LR2Mk18BarrelBuilder] " + summary);
         }
 
-        public static string Apply()
+        public static string Apply(bool bake = true)
         {
             string summary;
             var contents = PrefabUtility.LoadPrefabContents(PrefabPath);
@@ -62,6 +62,7 @@ namespace LR2.EditorTools
                 PrefabUtility.UnloadPrefabContents(contents);
             }
             // the meshes on screen are the baked copies: without this the gun would wear its textures on the wrong coordinates
+            if (!bake) return summary + "; the gun surfaces still have to be baked";
             LR2GunSurface.BakeAll();
             return summary + "; gun surfaces baked";
         }

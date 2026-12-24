@@ -42,6 +42,24 @@ namespace LR2.EditorTools
             EditorApplication.Exit(code);
         }
 
+        /// <summary>The MK18's front end and the rails of all guns, without a bake between them. LR2GunSurface.BakeBatch has to follow.</summary>
+        public static void FrontEndAndRailsBatch()
+        {
+            int code = 0;
+            try
+            {
+                Debug.Log("[LR2Mk18BarrelBuilder] " + LR2Mk18BarrelBuilder.Apply(false));
+                Rebuild();
+                Debug.Log("[LR2] Batch: MK18 front end and sight rails done");
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[LR2] Batch: MK18 front end and sight rails FAILED: " + e);
+                code = 1;
+            }
+            EditorApplication.Exit(code);
+        }
+
         public static void Rebuild()
         {
             foreach (string id in Guns)
