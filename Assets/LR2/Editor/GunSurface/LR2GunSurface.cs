@@ -67,6 +67,9 @@ namespace LR2.EditorTools
             bool glows = lit && mat.HasProperty("_EmissiveColor") && mat.GetColor("_EmissiveColor").maxColorComponent > 0.01f;
             if (!lit || glows || mat.renderQueue >= 2500 || n.Contains("lens") || n.Contains("glass") || n.Contains("reticle") || n.Contains("sticker") || n == "sight")
                 return LR2SurfGeo.Keep;
+            // the sight rails and the riser (LR2RailRebuild)
+            if (n.Contains("railalu")) return L.RailAlu;
+            if (n.Contains("railmark")) return L.MarkWhite;
             byte coat = gun == "AK12" ? L.PaintSteel : gun == "Mk18" || gun == "part" ? L.Anodized : gun == "Mk23" || gun == "can" ? L.Phosphate : L.BluedSteel;
             if (n.Contains("wood")) return L.Wood;
             if (n.Contains("bakelite")) return L.Bakelite;
@@ -182,6 +185,8 @@ namespace LR2.EditorTools
             log.Append($" {size} px, {bake.texel * 1000f:0.000} mm per texel; " + bake.BuildEdges(soup) + ";");
             bake.BuildOcclusion(Mathf.Clamp(size / 4, 512, 2048), 48);
             var marks = Marks.From(group.variants[0]);
+            // the MK18's own barrel is a part of its own, but it is worn like the rest of that gun
+            marks.gun = id.Contains("LongBarrel") ? L.GunId("Mk18") : L.GunId(gun);
             if (marks.lever) log.Append($" selector arc at {marks.pivot:F3}, radius {marks.radius * 1000f:0} mm, side {marks.side:0};");
             if (marks.mag) log.Append($" magazine top at {marks.magTop * 1000f:0} mm;");
             var maps = Fill(bake, muzzle, port, 1f, marks);
@@ -213,7 +218,7 @@ namespace LR2.EditorTools
         }
 
         /// <summary>Raise when the layout or the look changes: every set is then baked again.</summary>
-        private const int Version = 3;
+        private const int Version = 4;
 
         /// <summary>
         /// What a set is made from, as one number: its triangles (however the vertices are split), their finishes, the size and
@@ -441,6 +446,7 @@ namespace LR2.EditorTools
         {
             public bool lever; public Vector3 pivot; public float radius, from, to, side;
             public bool mag; public float magTop;
+            public byte gun;          // whose places of contact apply (LR2SurfLook.GunId), 0 for a part
 
             public static Marks From(LR2SurfGeo.Variant v)
             {
@@ -522,11 +528,14 @@ namespace LR2.EditorTools
                     float u = (x + 0.5f) * inv, v = (y + 0.5f) * inv;
                     bake.At(t, u, v, out LR2SurfBake.Point q);
                     var c = new L.In { p = q.p, n = q.ns, finish = bake.tris[t].finish, texel = bake.texel, wear = wear };
-                    c.edge = bake.NearEdge(true, q.p, q.ng, out _, out c.sharp);
+                    c.edge = bake.NearEdge(q.p, q.ng, out c.sharp, out c.corner);
                     c.crease = bake.NearEdge(false, q.p, q.ng, out _, out _);
                     bake.Occlusion(u, v, out c.near, out c.far);
                     float dm = (q.p - muzzle).magnitude, dp = (q.p - port).magnitude;
                     c.soot = Mathf.Max(Mathf.Clamp01(1f - dm / 0.085f), 0.6f * Mathf.Clamp01(1f - dp / 0.04f));
+                    c.gun = marks.gun;
+                    bake.Contact(q.p, q.ng, out c.outer, out c.proud);
+                    c.heat = Mathf.Clamp01(1f - dm / 0.13f);
                     marks.At(q.p, q.ng, bake.tris[t].tag, out c.arc, out c.magRub);
                     L.Compose(c, out L.Out o);
                     maps.albedo[i * 3] = ToSrgb(o.r); maps.albedo[i * 3 + 1] = ToSrgb(o.g); maps.albedo[i * 3 + 2] = ToSrgb(o.b);
