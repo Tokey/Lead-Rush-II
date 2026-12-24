@@ -1163,6 +1163,7 @@ namespace LR2.World
             {
                 if (move == SoldierMoveState.Sliding) AddSoldierEvent("SLIDE_IN", tr, c, yaw, pitch, weapon, "");
                 else if (move == SoldierMoveState.Mantling) AddSoldierEvent("MANTLE", tr, c, yaw, pitch, weapon, "");
+                else if (move == SoldierMoveState.Rolling) AddSoldierEvent("ROLL", tr, c, yaw, pitch, weapon, "");
             }
             tr.prevMove = move;
             bool inspect = alive && (sc.IsEditingAttachments || sc.IsIntroInspecting);

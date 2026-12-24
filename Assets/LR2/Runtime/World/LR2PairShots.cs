@@ -1344,6 +1344,7 @@ namespace LR2.World
             // B354: one soldier walks through every kind of movement while a camera goes along
             if (_parts != null && Wanted("legs")) yield return LegsFilm(outside, outsideYaw);   // LR2PairShots.Legs.cs
             if (_parts != null && Wanted("fall")) yield return FallFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("falls")) yield return FallsFilm(outside, outsideYaw); // LR2PairShots.Falls.cs
             if (_parts != null && Wanted("litter")) yield return LitterFilm();
             if (_parts != null && Wanted("gun")) yield return GunFilm(outside, outsideYaw);
             if (_parts != null && Wanted("melee")) yield return MeleeFilm(outside, outsideYaw); // LR2PairShots.Melee.cs
@@ -1684,6 +1685,25 @@ namespace LR2.World
                             yield return Shot("drops_jolt", 0f);
                             Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_jolt: {fx.DescribeDrops()}"));
                         }
+                    }
+                    // 12-24: the runoff as a film, from the hip in heavy rain, 1/30 s a picture, then one jolt. One gun a run:
+                    // -lr2Weapon mk18 and -lr2Weapon ak74
+                    if (fx != null && weather.ForceWeatherNow(WeatherKind.Thunderstorm))
+                    {
+                        weather.StormFx?.Quiet(90f);
+                        yield return Frames(Mathf.CeilToInt(9f / Step));
+                        string held = _player.ActiveItem != null ? _player.ActiveItem.name.Replace("(Clone)", "").Replace("LR2_", "") : "none";
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_film_{held}: rain {weather.EffectiveRain:0.00}, {fx.DescribeDrops()}"));
+                        for (int f = 0; f < 36; f++)
+                        {
+                            var joltCam = Camera.main;
+                            if (f == 24 && joltCam != null) fx.TestJolt(joltCam.transform.forward * 12f + joltCam.transform.right * 8f, 0.25f);
+                            _drawer.path = Path.Combine(_folder, $"drops_film_{held}_{f:00}.png");
+                            yield return null;
+                            while (_drawer.path != null) yield return null;
+                            yield return null;
+                        }
+                        Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS drops_film_{held}_end: {fx.DescribeDrops()}"));
                     }
                 }
             }
@@ -2556,11 +2576,18 @@ namespace LR2.World
             public Action each;
             /// <summary>B306: where the camera stands while it draws (a low view of the ground); null: where the player looks from.</summary>
             public Pose? pose;
+            private bool _fresh;
 
             private void LateUpdate()
             {
                 if (view == null) return;
                 if (Time.frameCount % 60 == 0) keep?.Invoke();
+                if (Time.frameCount % 30 == 0 || !_fresh)
+                {
+                    // 12-24: drawn from here a skinned mesh still has the pose of the frame before: the knife was a hand's width off the hand
+                    _fresh = true;
+                    foreach (var skin in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Exclude)) skin.forceMatrixRecalculationPerRender = true;
+                }
                 foreach (var c in Camera.allCameras)                 // the lens of a magnifying sight first
                     if (c != view && c.targetTexture != null && c.isActiveAndEnabled) c.Render();
                 Taking = path != null ? Path.GetFileNameWithoutExtension(path) : null;

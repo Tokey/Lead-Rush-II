@@ -1277,7 +1277,22 @@ namespace LR2.AI
                 _debugSprintInput = false;
             }
             DebounceKeys(fitMove, ref input, now);
+            TryRollKey(ref input);
             _fragKeys = input.move;
+        }
+
+        private int _rollAsked = -1;
+
+        /// <summary>Coming down from a height that would be a heavy landing, a bot presses crouch for a roll, the better ones more often.
+        /// Once a fall; the choice is made from the fall's number, so the run of the other random numbers is as before.</summary>
+        private void TryRollKey(ref SoldierInput input)
+        {
+            var move = Soldier != null ? Soldier.Movement : null;
+            if (move == null || !LR2.Core.LR2MoveRules.Falls || move.State != SoldierMoveState.InAir || _rollAsked == move.LandCount) return;
+            if (!move.LandingAhead(out float seconds, out float drop) || drop < LR2FallCurves.HeavyFrom || seconds >= 0.2f) return;
+            _rollAsked = move.LandCount;
+            uint hash = (uint)(GetHashCode() * 486187739 + move.LandCount * 1610612741);
+            if (hash % 100u < (uint)Mathf.Clamp(20f + 18f * ContinuousTier, 0f, 90f)) input.crouch = true;
         }
 
         /// <summary>

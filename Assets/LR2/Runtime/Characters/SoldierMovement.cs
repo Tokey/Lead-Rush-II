@@ -69,6 +69,46 @@ namespace LR2.Characters
 
         public event Action Jumped;
         public event Action<float> Landed;
+        /// <summary>A landing from a height (LR2MoveRules.Falls): its grade and the metres he came down.</summary>
+        public event Action<LandGrade, float> LandedGraded;
+
+        // ---- falls (SPEC_FALLS): graded by the height, not the speed, so it is the same on server and client
+        private float _apexY, _groundY, _landedAt = -10f, _tookOffAt, _crouchAskedAt = -10f;
+        /// <summary>The grade of the last landing; None again as soon as he leaves the ground.</summary>
+        public LandGrade LandGrade { get; private set; }
+        /// <summary>Metres from the highest point of the last fall to where it ended.</summary>
+        public float LandHeight { get; private set; }
+        /// <summary>Landings so far (to tell a new one from the one before).</summary>
+        public int LandCount { get; private set; }
+        public float LandAge => Now - _landedAt;
+        /// <summary>Seconds since he left the ground, 0 on it.</summary>
+        public float AirSeconds => State == SoldierMoveState.InAir ? Now - _tookOffAt : 0f;
+        private bool HeavyNow => LandGrade == LandGrade.Heavy && LR2MoveRules.Falls;
+        /// <summary>In the pose of a heavy landing.</summary>
+        public bool HeavyLanding => HeavyNow && LandAge < LR2FallCurves.Length(LandGrade, LandHeight);
+        /// <summary>A heavy landing or a roll has his hands: no sprint, fire, reload, knife or grenade.</summary>
+        public bool GunBusy => State == SoldierMoveState.Rolling || HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight);
+        /// <summary>No sight: as <see cref="GunBusy"/>, but a roll gives it back before it is over.</summary>
+        public bool SightBusy => State == SoldierMoveState.Rolling ? _rollT < LR2FallCurves.RollSightAt : HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight);
+
+        // ---- the roll (SPEC_FALLS 6): its clock counts movement steps, so server and client have the same one
+        private bool _rolling;
+        private float _rollT, _rollSpeed;
+        private Vector3 _rollDir;
+        /// <summary>Seconds into the roll; keeps its last value after it.</summary>
+        public float RollAge => _rollT;
+        /// <summary>He goes into a roll (a running reload is over with it).</summary>
+        public event Action Rolled;
+        private bool _crouchKeyHeld;
+        private Vector3 _landWay;                   // velocity over the ground at the last touch-down
+        /// <summary>The crouch key: a press, or the moment the hold key goes down, asks for a roll at a landing. A key that was held
+        /// all the way down does not.</summary>
+        public void NoteCrouch(bool pressed, bool held)
+        {
+            if (pressed || held && !_crouchKeyHeld) _crouchAskedAt = Now;
+            _crouchKeyHeld = held;
+        }
+        public float CrouchAskedAgo => Now - _crouchAskedAt;
         public event Action SlideStarted;
         /// <summary>Raised when a slide is over.</summary>
         public event Action SlideEnded;
@@ -232,7 +272,7 @@ namespace LR2.Characters
             else if (_ownClock)
             {
                 float d = Time.time - _ownTime;
-                _proneTransitionUntil += d; _lastSprintTime += d; _slideStartedAt += d; _lastStepAt += d; _airSince += d; _slideExitUntil += d;
+                _proneTransitionUntil += d; _lastSprintTime += d; _landedAt += d; _tookOffAt += d; _crouchAskedAt += d; _slideStartedAt += d; _lastStepAt += d; _airSince += d; _slideExitUntil += d;
                 _stillSince = -1f;
                 _ownClock = false;
             }
@@ -269,6 +309,125 @@ namespace LR2.Characters
 
         private SoldierMoveState _extState;
         private SoldierStance _extStance;
+        private float _externalY;
+
+        private float Gravity => movementSettings != null ? movementSettings.gravity : 17f;
+
+        private void TakeOff(float from)
+        {
+            _apexY = from;
+            _tookOffAt = Now;
+            LandGrade = LandGrade.None;
+        }
+
+        private void GradeLanding(float drop)
+        {
+            LandHeight = drop;
+            LandGrade = LR2MoveRules.Falls ? LR2FallCurves.Grade(drop) : LandGrade.None;
+            _landedAt = Now;
+            LandCount++;
+        }
+
+        /// <summary>In the air and coming down: how long until the ground and how far he will have fallen there.</summary>
+        public bool LandingAhead(out float seconds, out float drop)
+        {
+            seconds = drop = 0f;
+            if (State != SoldierMoveState.InAir) return false;
+            Vector3 v = Velocity, feet = transform.position;
+            if (v.y > 0f) return false;
+            Vector3 way = v.sqrMagnitude > 1f ? v.normalized : Vector3.down;
+            if (!Physics.SphereCast(feet + Vector3.up * 0.45f, 0.2f, way, out var hit, 8.45f, GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)) return false;
+            drop = _apexY - hit.point.y;
+            float below = Mathf.Max(0f, feet.y - hit.point.y), down = -v.y;
+            seconds = (-down + Mathf.Sqrt(down * down + 2f * Gravity * below)) / Gravity;
+            return true;
+        }
+
+        /// <summary>A crouch at a touch-down from high enough, running the way he looks, is a roll.</summary>
+        private bool RollFits()
+        {
+            if (!LR2MoveRules.Falls || Stance == SoldierStance.Prone || LandHeight < LR2FallCurves.RollFrom || !LR2FallData.Ready) return false;
+            Vector3 way = _landWay, look = transform.forward;      // taken once: a heavy landing brakes him before a late key
+            look.y = 0f;
+            return way.magnitude >= LR2FallCurves.RollSpeed && Vector3.Angle(way, look) <= LR2FallCurves.RollAngle;
+        }
+
+        /// <summary>The crouch came just after the touch-down: still a roll.</summary>
+        private bool TryLateRoll()
+        {
+            if (_rolling || DriveMode == Drive.External || LandAge > LR2FallCurves.RollLate || Now < _proneTransitionUntil) return false;
+            if (State is not (SoldierMoveState.Idle or SoldierMoveState.Walking or SoldierMoveState.Sprinting) || !RollFits()) return false;
+            StartRoll(0f);
+            return true;
+        }
+
+        /// <summary>A client's own soldier: the server rolls and this one does not, a moment after his landing.</summary>
+        public void CatchUpRoll()
+        {
+            if (_rolling || DriveMode != Drive.Frame || LandAge >= 0.5f || !LR2MoveRules.Falls || Stance == SoldierStance.Prone) return;
+            if (State is not (SoldierMoveState.Idle or SoldierMoveState.Walking or SoldierMoveState.Sprinting)) return;
+            StartRoll(LandAge);
+        }
+
+        private void StartRoll(float age)
+        {
+            Vector3 way = _landWay;
+            LandGrade = LandGrade.None;            // the roll takes the landing: no slow-down, no other pose
+            float speed = way.magnitude;
+            _rollDir = speed > 0.1f ? way / speed : transform.forward;
+            _rollSpeed = Mathf.Min(speed, Gait(GaitKind.Sprint).velocity * SpeedScale());
+            _velocity = _rollDir * _rollSpeed;
+            _rollT = age;
+            _rolling = true;
+            _stepDown = false;
+            State = SoldierMoveState.Rolling;
+            SetCapsuleHeight(CrouchedHeight);      // the stance stays: the pose is the roll's, not the crouch of the Animator
+            LeaveAirPose();
+            Rolled?.Invoke();
+        }
+
+        /// <summary>The capsule back to what the stance says, however the roll ended.</summary>
+        private void EndRollShape()
+        {
+            if (!_rolling) return;
+            _rolling = false;
+            if (Stance != SoldierStance.Standing) return;
+            if (CanUnCrouch()) SetCapsuleHeight(_originalHeight);
+            else
+            {
+                Crouch();                           // under something low: up again as soon as there is room
+                _standWhenClear = true;
+            }
+        }
+
+        /// <summary>The end of its time: into a slide, a crouch, the run or the walk.</summary>
+        private void LeaveRoll()
+        {
+            bool held = CrouchHeld, ahead = _inputDirection.y > 0.35f;
+            State = IsMoving ? SoldierMoveState.Walking : SoldierMoveState.Idle;
+            EndRollShape();
+            _gaitProgress = 10f;
+            if (held)
+            {
+                _crouchFromHold = true;
+                if (ahead && _rollSpeed >= 5f && LR2MoveRules.SmoothSlide && RequestSlideFrom(_rollSpeed)) return;
+                if (Stance == SoldierStance.Standing) Crouch();
+                _desiredGait = _cachedGait = Gait(GaitKind.Crouch);
+            }
+            else if (Stance == SoldierStance.Standing) _desiredGait = _cachedGait = Gait(IsMoving ? GaitKind.Walk : GaitKind.Idle);
+        }
+
+        private void UpdateRoll()
+        {
+            _velocity = _rollDir * _rollSpeed;
+            bool slope = SlopeBelow(out var hit);
+            float down = slope ? hit.normal.x * _rollDir.x + hit.normal.z * _rollDir.z : 0f;
+            Vector3 desired = _velocity;
+            desired.y = DownPush(slope, down, _rollSpeed);
+            MoveVector = desired;
+            _commanded = _rollSpeed;
+            _rollT += Dt;
+        }
 
         private void ExternalUpdate()
         {
@@ -279,15 +438,42 @@ namespace LR2.Characters
                 else if (_extStance == SoldierStance.Crouching) Crouch();
                 else UnCrouch();
             }
+            float y = transform.position.y;
+            if (Mathf.Abs(y - _externalY) > 1.5f) _groundY = _apexY = y;      // placed somewhere else (a new life)
+            _externalY = y;
             if (_extState != State)
             {
+                if (_extState == SoldierMoveState.InAir) TakeOff(Mathf.Max(_groundY, y));
                 if (_extState == SoldierMoveState.InAir && !StepOff(_netVelocity.y)) Jumped?.Invoke();
                 if (_extState == SoldierMoveState.Mantling) { MantleStarted?.Invoke(); onJump?.Invoke(); }
-                bool landed = State == SoldierMoveState.Mantling || State == SoldierMoveState.InAir;
+                bool fell = State == SoldierMoveState.InAir, climbed = State == SoldierMoveState.Mantling;
                 State = _extState;
+                if (State == SoldierMoveState.Rolling)
+                {
+                    _rollT = 0f;
+                    _rolling = true;
+                    SetCapsuleHeight(CrouchedHeight);
+                }
+                else EndRollShape();
+                bool down = State != SoldierMoveState.InAir && State != SoldierMoveState.Mantling;
+                if (fell && down) GradeLanding(Mathf.Max(0f, _apexY - y));      // before the hooks of the state ask for the grade
+                if (State == SoldierMoveState.Rolling) { LandGrade = LandGrade.None; LeaveAirPose(); }
                 if (_cachedState != State) OnMovementStateChanged();
-                if (landed && State != SoldierMoveState.InAir && State != SoldierMoveState.Mantling) Landed?.Invoke(0f);
+                if (fell && down)
+                {
+                    // the body of another PC's soldier takes its landing too: the speed comes from the height he fell
+                    Landed?.Invoke(Mathf.Sqrt(2f * Gravity * LandHeight));
+                    if (LandGrade != LandGrade.None)
+                    {
+                        LeaveAirPose();
+                        LandedGraded?.Invoke(LandGrade, LandHeight);
+                    }
+                }
+                else if (climbed && down) Landed?.Invoke(0f);
             }
+            if (State == SoldierMoveState.Rolling) _rollT += Time.deltaTime;
+            if (State == SoldierMoveState.InAir) _apexY = Mathf.Max(_apexY, y);
+            else if (State != SoldierMoveState.Mantling) _groundY = y;
             if (_stepDown && State != SoldierMoveState.InAir) _stepDown = false;
             else if (_stepDown && (_netVelocity.y > 1f || Now - _airSince > StepDownSeconds))
             {
@@ -319,6 +505,7 @@ namespace LR2.Characters
         public void ShiftPosition(Vector3 delta)
         {
             CorrectedFrame = Time.frameCount;
+            _apexY += delta.y; _groundY += delta.y;
             if (State == SoldierMoveState.Mantling)
             {
                 _mantleStart += delta; _mantleEnd += delta;
@@ -335,6 +522,7 @@ namespace LR2.Characters
             CorrectedFrame = Time.frameCount;
             bool was = _controller != null && _controller.enabled;
             if (was) _controller.enabled = false;
+            _apexY += position.y - transform.position.y; _groundY += position.y - transform.position.y;
             transform.position = position;
             if (was) _controller.enabled = true;
             _velocity = velocity;
@@ -354,7 +542,7 @@ namespace LR2.Characters
         {
             _sprintRequested = sprint;
             if (!sprint) _sprintBlocked = false;
-            if (State is SoldierMoveState.InAir or SoldierMoveState.Sliding or SoldierMoveState.Mantling) return;
+            if (State is SoldierMoveState.InAir or SoldierMoveState.Sliding or SoldierMoveState.Mantling or SoldierMoveState.Rolling) return;
 
             bool canSprint = sprint && CanSprint() && _inputDirection.y > 0.35f;
             if (canSprint && State != SoldierMoveState.Sprinting) State = SoldierMoveState.Sprinting;
@@ -371,6 +559,13 @@ namespace LR2.Characters
         {
             if (Now < _proneTransitionUntil) return false;
             if (State is SoldierMoveState.Mantling or SoldierMoveState.Sliding) return false;
+            if (State == SoldierMoveState.Rolling)
+            {
+                if (_rollT < LR2FallCurves.RollJumpAt || !CanUnCrouch()) return false;
+                State = SoldierMoveState.Idle;
+                EndRollShape();
+            }
+            if (HeavyNow && LandAge < LR2FallCurves.JumpAfter) return false;
             if (Stance == SoldierStance.Prone)
             {
                 if (CanUnCrouch()) ExitProne(false);
@@ -387,6 +582,7 @@ namespace LR2.Characters
             State = SoldierMoveState.InAir;
             _stepDown = false;
             _velocity.y = movementSettings != null ? movementSettings.jumpHeight : 5.5f;
+            TakeOff(transform.position.y);
             Jumped?.Invoke();
             return true;
         }
@@ -395,6 +591,7 @@ namespace LR2.Characters
         public void RequestCrouchToggle()
         {
             if (Now < _proneTransitionUntil) return;
+            if (TryLateRoll()) return;
             if (State == SoldierMoveState.Sprinting && CanSlide())
             {
                 _slideProgress = 0f;
@@ -427,7 +624,7 @@ namespace LR2.Characters
         public void RequestProneToggle()
         {
             if (Now < _proneTransitionUntil) return;
-            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) return;
+            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding or SoldierMoveState.Rolling) return;
             if (_proneActionCondition != null && !_proneActionCondition.Invoke()) return;
 
             if (Stance == SoldierStance.Prone)
@@ -446,7 +643,8 @@ namespace LR2.Characters
             if (held)
             {
                 _standWhenClear = false;
-                if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) { _crouchFromHold = true; return; }
+                if (TryLateRoll()) { _crouchFromHold = true; return; }
+                if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding or SoldierMoveState.Rolling) { _crouchFromHold = true; return; }
                 if (Stance == SoldierStance.Prone)
                 {
                     if (Now >= _proneTransitionUntil && HasHeadroom(CrouchedHeight)) ExitProne(true);
@@ -481,7 +679,7 @@ namespace LR2.Characters
         public bool RequestSlide()
         {
             if (Now < _proneTransitionUntil) return false;
-            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) return false;
+            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding or SoldierMoveState.Rolling || GunBusy) return false;
             if (Stance == SoldierStance.Prone || _inputDirection.y <= 0.35f) return false;
             bool recentSprint = State == SoldierMoveState.Sprinting || Now - _lastSprintTime <= 0.45f;
             if (!recentSprint) return false;
@@ -496,7 +694,7 @@ namespace LR2.Characters
         public bool RequestSlideFrom(float speed)
         {
             if (Now < _proneTransitionUntil) return false;
-            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding) return false;
+            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Sliding or SoldierMoveState.Rolling) return false;
             if (Stance == SoldierStance.Prone) return false;
             if (_slideActionCondition != null && !_slideActionCondition.Invoke()) return false;
             _slideFrom = speed;
@@ -542,6 +740,15 @@ namespace LR2.Characters
             _lastSprintTime = -10f;
             _sprintSpeed = _slideExitUntil = _blockedFor = _freeFor = _sprintStuck = _slideSpeed = 0f;
             _slideFrom = -1f;
+            _lastFallSpeed = 0f;             // a death in the air must not come down on the next life
+            if (_rolling) { _rolling = false; SetCapsuleHeight(_originalHeight); }
+            _rollT = 0f;
+            _apexY = _groundY = _externalY = transform.position.y;
+            _landedAt = _crouchAskedAt = -10f;
+            _crouchKeyHeld = false;
+            _landWay = Vector3.zero;
+            LandGrade = LandGrade.None;
+            LandHeight = 0f;
             _slideSmooth = _sprintBlocked = _blocked = _grounded = false;
             _hits = 0;
             if (_initialized && Stance != SoldierStance.Standing)
@@ -604,7 +811,7 @@ namespace LR2.Characters
         private bool CanSprint()
         {
             bool condition = _sprintActionCondition == null || _sprintActionCondition.Invoke();
-            return Stance == SoldierStance.Standing && condition && !IsAimingSlowdown && !_sprintBlocked;
+            return Stance == SoldierStance.Standing && condition && !IsAimingSlowdown && !_sprintBlocked && !GunBusy;
         }
 
         private bool CanUnCrouch() => HasHeadroom(_originalHeight);
@@ -702,7 +909,7 @@ namespace LR2.Characters
 
         private void UpdateMovementState()
         {
-            if (State == SoldierMoveState.Mantling) return;
+            if (State is SoldierMoveState.Mantling or SoldierMoveState.Rolling) return;
             if (State == SoldierMoveState.Sliding && !Mathf.Approximately(_slideProgress, 1f)) return;
             if (State == SoldierMoveState.InAir) return;
             // out of a slide straight back into the sprint: he is still crouched here, so CanSprint would say no
@@ -755,9 +962,10 @@ namespace LR2.Characters
                     onJump?.Invoke();
                     return;
                 case SoldierMoveState.Mantling:
+                case SoldierMoveState.Rolling:
                     return;
                 case SoldierMoveState.Sprinting:
-                    _gaitProgress = _cachedState == SoldierMoveState.Sliding && _slideSmooth ? 10f : 0f;
+                    _gaitProgress = _cachedState == SoldierMoveState.Sliding && _slideSmooth || _cachedState == SoldierMoveState.Rolling ? 10f : 0f;
                     _cachedGait = _desiredGait;
                     onSprintStarted?.Invoke();
                     _desiredGait = Gait(GaitKind.Sprint);
@@ -803,6 +1011,7 @@ namespace LR2.Characters
             float scale = paceMultiplier * SpeedMultiplier;
             if (IsAimingSlowdown) scale *= adsSpeedMultiplier;
             if (_inputDirection.y < -0.1f) scale *= backwardsMultiplier;
+            if (HeavyNow) scale *= LR2FallCurves.HeavySpeed(LandAge);
             return scale;
         }
 
@@ -959,6 +1168,9 @@ namespace LR2.Characters
             _mantleEnd = target;
             _mantleT = 0f;
             _velocity = Vector3.zero;
+            _lastFallSpeed = 0f;             // a ledge caught in the air ends that fall
+            _airborneTime = 0f;
+            LandGrade = LandGrade.None;
             State = SoldierMoveState.Mantling;
             _stepDown = false;
             _controller.enabled = false;
@@ -984,6 +1196,7 @@ namespace LR2.Characters
             {
                 _controller.enabled = true;
                 State = SoldierMoveState.Idle;
+                _groundY = transform.position.y;
                 onLanded?.Invoke();
             }
         }
@@ -1012,7 +1225,8 @@ namespace LR2.Characters
             float t = KMath.ExpDecayAlpha(_desiredGait.velocitySmoothing, Dt);
             // Gently blend forward walking partway toward the upright sprint clip (natural ~4.75 m/s) for a full stride
             // without pulling the rifle down off-screen into sprint carry.
-            bool running = BodySprint;
+            // out of a roll with the sprint key held the run comes into the body while he is still rising
+            bool running = BodySprint || State == SoldierMoveState.Rolling && _rollT >= LR2FallCurves.RollSightAt && _sprintRequested && _inputDirection.y > 0.35f;
             float targetSprint = running ? 1f
                 : (Stance == SoldierStance.Standing && _inputDirection.y > 0.35f && planar > 1.8f
                     ? Mathf.Clamp01((planar - 1.8f) / 1.7f) * walkSprintBlendMax
@@ -1077,7 +1291,7 @@ namespace LR2.Characters
 
         private void UpdateFootsteps()
         {
-            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling) return;
+            if (State is SoldierMoveState.InAir or SoldierMoveState.Mantling or SoldierMoveState.Rolling) return;
             float planar = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
             float minSpeed = Stance == SoldierStance.Prone ? 0.25f : 0.55f;
             if (planar < minSpeed || State == SoldierMoveState.Sliding) return;
@@ -1096,7 +1310,8 @@ namespace LR2.Characters
                 if (legs.Plants != _plantsHeard)
                 {
                     _plantsHeard = legs.Plants;
-                    plantedByAnim = Now - _lastStepAt >= 0.20f && _strideAccum >= stride * 0.48f;
+                    // on a flight the feet take 4 to 7 steps a second: the sound and the noise keep nearer the stride
+                    plantedByAnim = Now - _lastStepAt >= 0.20f && _strideAccum >= stride * (legs.OnFlight ? 0.8f : 0.48f);
                 }
             }
             else if (Stance != SoldierStance.Prone && _leftFoot != null && _rightFoot != null && Now - _lastStepAt >= 0.20f)
@@ -1148,7 +1363,16 @@ namespace LR2.Characters
         {
             float impact = _lastFallSpeed;
             _lastFallSpeed = 0f;
+            _landWay = new Vector3(_velocity.x, 0f, _velocity.z);
+            GradeLanding(Mathf.Max(0f, _apexY - transform.position.y));
+            if (CrouchAskedAgo <= LR2FallCurves.RollEarly && Now >= _proneTransitionUntil && RollFits()) StartRoll(0f);
             Landed?.Invoke(impact);
+            if (LandGrade != LandGrade.None)
+            {
+                // the clip's own landing would put a second dip on top
+                LeaveAirPose();
+                LandedGraded?.Invoke(LandGrade, LandHeight);
+            }
             if (_airborneTime > 0.25f)
             {
                 PlayFootstep(Mathf.Clamp01(impact / 10f) + 0.4f);
@@ -1192,6 +1416,7 @@ namespace LR2.Characters
             _cachedState = State = SoldierMoveState.Idle;
             Stance = SoldierStance.Standing;
             _desiredGait = _cachedGait = Gait(GaitKind.Idle);
+            _apexY = _groundY = _externalY = transform.position.y;
             _initialized = true;
         }
 
@@ -1225,11 +1450,13 @@ namespace LR2.Characters
                 _desiredGait = IsMoving ? Gait(GaitKind.Walk) : Gait(GaitKind.Idle);
             }
 
+            if (_rolling && State != SoldierMoveState.Rolling) EndRollShape();        // over an edge
+            if (State == SoldierMoveState.Rolling && _rollT >= LR2FallCurves.RollSeconds - 1e-4f) LeaveRoll();
             UpdateMovementState();
             if (_cachedState != State) OnMovementStateChanged();
             if (State != SoldierMoveState.InAir) _stepDown = false;
 
-            bool moving = MovesOn();
+            bool moving = MovesOn() || State == SoldierMoveState.Rolling;      // no lurch of a stop in the middle of a roll
             if (_wasMoving != moving)
             {
                 if (moving) onStartMoving?.Invoke();
@@ -1238,6 +1465,7 @@ namespace LR2.Characters
             _wasMoving = moving;
 
             if (State == SoldierMoveState.InAir) UpdateInAir();
+            else if (State == SoldierMoveState.Rolling) UpdateRoll();
             else if (State == SoldierMoveState.Sliding) UpdateSliding();
             else UpdateGrounded();
 
@@ -1252,7 +1480,7 @@ namespace LR2.Characters
                     Vector3 moved = transform.position - before;
                     _movedSpeed = new Vector2(moved.x, moved.z).magnitude / Dt;
                     if (State == SoldierMoveState.Sliding) { _slideMoved = _movedSpeed; ClearBlocked(); }
-                    else if (State == SoldierMoveState.InAir) ClearBlocked();
+                    else if (State is SoldierMoveState.InAir or SoldierMoveState.Rolling) ClearBlocked();
                     else StepBlocked();
                 }
             }
@@ -1330,6 +1558,17 @@ namespace LR2.Characters
 
         private int _airLayer = -2;
 
+        private static readonly int EmptyHash = Animator.StringToHash("Empty");
+
+        private void LeaveAirPose()
+        {
+            if (_animator == null || !_animator.isActiveAndEnabled || _animator.runtimeAnimatorController == null) return;
+            if (_airLayer == -2) _airLayer = _animator.GetLayerIndex("InAir");
+            if (_airLayer < 0 || !_animator.HasState(_airLayer, EmptyHash)) return;
+            _animator.SetBool(InAirHash, false);
+            _animator.CrossFadeInFixedTime(EmptyHash, 0.08f, _airLayer);
+        }
+
         /// <summary>B354: walking off a ledge played the push-off of a jump. The soldier goes straight into the pose of the air.</summary>
         private void FallPose()
         {
@@ -1363,8 +1602,13 @@ namespace LR2.Characters
             bool grounded = _controller.isGrounded;
             if (!grounded) _airborneTime += Dt;
 
+            if (State == SoldierMoveState.InAir) _apexY = Mathf.Max(_apexY, transform.position.y);
+            else if (grounded) _groundY = transform.position.y;
+
             if (State != SoldierMoveState.InAir && !grounded && _airborneTime > 0.12f)
             {
+                // the fall began where he last stood, not where the 0.12 s have taken him
+                TakeOff(Mathf.Max(_groundY, transform.position.y));
                 bool step = StepOff(0f);
                 State = SoldierMoveState.InAir;
                 if (_velocity.y > 0f) _velocity.y = 0f;

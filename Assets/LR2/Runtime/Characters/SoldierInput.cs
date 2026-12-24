@@ -5,7 +5,7 @@ namespace LR2.Characters
 {
     public enum SoldierStance { Standing, Crouching, Prone }
 
-    public enum SoldierMoveState { Idle, Walking, Sprinting, InAir, Sliding, Mantling }
+    public enum SoldierMoveState { Idle, Walking, Sprinting, InAir, Sliding, Mantling, Rolling }
 
     /// <summary>
     /// One frame of "controller" input. Humans fill it from devices, bots from their brain. Because both drive the

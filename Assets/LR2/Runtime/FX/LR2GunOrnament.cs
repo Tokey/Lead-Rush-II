@@ -148,7 +148,7 @@ namespace LR2.FX
             Mesh baked = null;
             foreach (var r in frame.GetComponentsInChildren<Renderer>(false))
             {
-                if (!r.enabled || r.sharedMaterial == null || r.sharedMaterial.renderQueue >= 2900) continue;
+                if (!r.enabled || r.sharedMaterial == null || r.sharedMaterial.renderQueue >= 2900 || r.name == GunBloodFX.RunoffName) continue;
                 Mesh mesh;
                 Matrix4x4 m;
                 if (r is SkinnedMeshRenderer skin)

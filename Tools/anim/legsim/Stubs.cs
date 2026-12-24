@@ -42,7 +42,7 @@ namespace UnityEngine {
   public struct Matrix4x4 { public Vector3 p; public Quaternion rotation; public Matrix4x4 inverse { get { var i=Quaternion.Inverse(rotation); return new Matrix4x4{p=-(i*p),rotation=i}; } } public Vector4 GetColumn(int c)=>new(){x=p.x,y=p.y,z=p.z}; }
   public static class Mathf { public const float PI=MathF.PI, Rad2Deg=180f/MathF.PI, Deg2Rad=MathF.PI/180f;
     public static float Min(float a,float b)=>MathF.Min(a,b); public static float Max(float a,float b)=>MathF.Max(a,b); public static int Min(int a,int b)=>Math.Min(a,b); public static int Max(int a,int b)=>Math.Max(a,b);
-    public static float Abs(float a)=>MathF.Abs(a); public static int Abs(int a)=>Math.Abs(a); public static float Sqrt(float a)=>MathF.Sqrt(a); public static float Sin(float a)=>MathF.Sin(a); public static float Cos(float a)=>MathF.Cos(a);
+    public static float Abs(float a)=>MathF.Abs(a); public static int Abs(int a)=>Math.Abs(a); public static float Sqrt(float a)=>MathF.Sqrt(a); public static int FloorToInt(float a)=>(int)MathF.Floor(a); public static float Sin(float a)=>MathF.Sin(a); public static float Cos(float a)=>MathF.Cos(a);
     public static float Exp(float a)=>MathF.Exp(a); public static float Pow(float a,float b)=>MathF.Pow(a,b); public static float Atan2(float a,float b)=>MathF.Atan2(a,b); public static float Sign(float a)=>a>=0?1:-1;
     public static float Clamp(float v,float a,float b)=>v<a?a:v>b?b:v; public static int Clamp(int v,int a,int b)=>v<a?a:v>b?b:v; public static float Clamp01(float v)=>Clamp(v,0,1);
     public static float Lerp(float a,float b,float t)=>a+(b-a)*Clamp01(t);
@@ -83,6 +83,13 @@ namespace LR2.World {
   public static class LR2Stairs {
     public static bool Present; public static float Z0, Rise, Run; public static int Steps;
     public static float Line(float z)=>Present?Rise*Math.Clamp((z-Z0)/Run,0f,1f):0f;
+    /// <summary>Where the game's capsule is over this flight: above the line of the noses by the ramp's box and its own round foot
+    /// (measured in the film of 12-24: 18 cm on a 34 degree flight).</summary>
+    public static float Ride(float z){ if(!Present) return 0f; float slope=Rise/Run, c=MathF.Sqrt(1f+slope*slope);
+      return Math.Clamp((z-Z0)*slope+0.02f+0.05f*c+0.35f*(c-1f)+0.02f,0.02f,Rise+0.02f); }
+    public static bool TryFlight(Vector3 p,out Vector3 bottom,out Vector3 dir,out float rise,out float run,out int steps){
+      bottom=new Vector3(0,0,Z0); dir=Vector3.forward; rise=Rise; run=Run; steps=Steps; float s=p.z-Z0;
+      return Present&&s>-0.6f&&s<Run+0.6f&&MathF.Abs(p.y-Ride(p.z))<0.35f; }
     public static bool TryTread(Vector3 p,out float top,out float treadCentreS,out Vector3 dir,out float riser,out float tread){
       top=treadCentreS=riser=tread=0; dir=default; float s=p.z-Z0;
       if(!Present||s<0||s>Run||Math.Abs(p.y-Rise*s/Run)>=0.6f) return false;
@@ -94,8 +101,10 @@ namespace LR2.AI { public class BotController { public bool IsDistantOffscreenTh
 namespace LR2.Characters {
   using UnityEngine;
   public enum SoldierStance { Standing, Crouching, Prone }
-  public enum SoldierMoveState { Idle, Walking, Sprinting, Sliding, InAir, Mantling }
-  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown; public Vector3 Velocity; }
+  public enum SoldierMoveState { Idle, Walking, Sprinting, Sliding, InAir, Mantling, Rolling }
+  public enum LandGrade { None, Soft, Heavy }
+  public static class LR2FallCurves { public static float Length(LandGrade g, float drop) => 0f; }
+  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown, HeavyLanding; public float LandAge, LandHeight; public LandGrade LandGrade; public Vector3 Velocity; }
   public class SoldierController { public SoldierMovement Movement=new(); public Animator Animator=new(); public float Yaw; public bool IsDead,IsProning,IsCrouching; public List<SkinnedMeshRenderer> skins=new(); public T[] GetComponentsInChildren<T>(bool b)=>(T[])(object)skins.ToArray(); }
   public class LR2BodyRest:Component { public LR2Legs Legs; }
   public static class LR2Bones { public static Transform Get(Animator a,HumanBodyBones b)=>a.b.TryGetValue(b,out var t)?t:null; }

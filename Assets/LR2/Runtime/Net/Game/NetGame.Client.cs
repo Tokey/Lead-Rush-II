@@ -341,6 +341,8 @@ namespace LR2.Net
                 bool serverAlive = (_ownState.flags & FAlive) != 0;
                 if (serverAlive && e.c.IsAlive)
                 {
+                    // the server rolls and this PC did not: a command more or less at the touch-down
+                    if ((SoldierMoveState)((_ownState.flags >> StateShift) & 7) == SoldierMoveState.Rolling) e.mv.CatchUpRoll();
                     int i = (int)(_ownAck % HistSize);
                     if (_histOk[i] && _histSeq[i] == _ownAck)
                     {

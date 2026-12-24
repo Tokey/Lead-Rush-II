@@ -109,6 +109,10 @@ namespace LR2.Characters
         public LR2Legs Legs { get; private set; }
         /// <summary>Knocks against walls and soldiers, null when they are switched off.</summary>
         public LR2Contact Contact { get; private set; }
+        /// <summary>Poses in the air and landings (LR2Anim.Falls), or null.</summary>
+        public LR2Falls Falls { get; private set; }
+        /// <summary>The trigger is held on a gun that may fire.</summary>
+        public bool TriggerHeld => _firePressed;
         public FPSControllerSettings Settings => settings;
 
         public ISoldierInputSource InputSource { get; set; }
@@ -190,7 +194,7 @@ namespace LR2.Characters
         public bool WallBlocked => _wallGate.Blocked && _melee == MeleePhase.None && ActiveItem is LR2Firearm;
 
         /// <summary>False while sprinting or during the sprint-out / swap window, and against a wall.</summary>
-        public bool CanShootNow => !IsDead && !IsSprinting && Time.time >= _sprintOutUntil && !_switching && !_throwing && !_editingAttachments && !WallBlocked;
+        public bool CanShootNow => !IsDead && !IsSprinting && Time.time >= _sprintOutUntil && !_switching && !_throwing && !_editingAttachments && !WallBlocked && !(Movement != null && Movement.GunBusy);
 
         private readonly List<LR2Item> _items = new List<LR2Item>();
         private CharacterController _controller;
@@ -304,6 +308,10 @@ namespace LR2.Characters
         private static readonly int StandingStateHash = Animator.StringToHash("Standing"), CrouchingStateHash = Animator.StringToHash("Crouching");
         private static readonly int CrouchingBoolHash = Animator.StringToHash("Crouching");
         private bool _wasSliding, _slideRose;
+        private float _slideCap = 0.4f;
+        private static readonly float SmoothSlideArms = LR2RunFlags.Number("-lr2SlideArms", 0f);     // the clip throws the arms back: a smooth slide holds the gun as a walk does
+        private static float SlideIn => LR2RunFlags.Number("-lr2SlideIn", 0.24f);
+        private static float SlideFrom => LR2RunFlags.Number("-lr2SlideFrom", 0.12f);
         private static readonly int ProneWeightHash = Animator.StringToHash("ProneWeight");
         private static readonly int InspectStartHash = Animator.StringToHash("AdditiveIK.InspectStart");
         private static readonly int InspectEndHash = Animator.StringToHash("AdditiveIK.InspectEnd");
@@ -419,6 +427,16 @@ namespace LR2.Characters
                 Legs = TryGetComponent(out LR2Legs legs) ? legs : gameObject.AddComponent<LR2Legs>();
                 Legs.Configure(this);
             }
+            if (LR2Anim.Falls)
+            {
+                Falls = TryGetComponent(out LR2Falls falls) ? falls : gameObject.AddComponent<LR2Falls>();
+                Falls.Configure(this, _weaponBone);
+            }
+            if (LR2Anim.SmoothSlide)
+            {
+                var slide = TryGetComponent(out LR2SlidePose had) ? had : gameObject.AddComponent<LR2SlidePose>();
+                slide.Configure(this, _weaponBone);
+            }
             if (LR2Anim.Bumps)
             {
                 Contact = TryGetComponent(out LR2Contact contact) ? contact : gameObject.AddComponent<LR2Contact>();
@@ -483,7 +501,19 @@ namespace LR2.Characters
         {
             // 12-22: a small step down (SoldierMovement.StepsDown) is no jump; its landing is felt through Landed, by body, camera and gun
             Movement.onJump = () => { if (!Movement.StepsDown) PlayTransitionMotion(settings != null ? settings.jumpingMotion : null); };
-            Movement.onLanded = () => { if (!Movement.StepsDown) PlayTransitionMotion(settings != null ? settings.jumpingMotion : null); };
+            // a graded landing has its own pose (LR2Falls): the jump motion of the gun would be a second dip
+            Movement.onLanded = () => { if (!Movement.StepsDown && Movement.LandGrade == LandGrade.None && Movement.State != SoldierMoveState.Rolling) PlayTransitionMotion(settings != null ? settings.jumpingMotion : null); };
+            Movement.LandedGraded += (grade, drop) =>
+            {
+                // another PC's soldier shows the reload the network says
+                if (grade == LandGrade.Heavy && Movement.DriveMode != SoldierMovement.Drive.External && ActiveFirearm != null && ActiveFirearm.IsReloading)
+                    ActiveFirearm.InterruptReload();
+            };
+            Movement.Rolled += () =>
+            {
+                if (Movement.DriveMode != SoldierMovement.Drive.External && ActiveFirearm != null && ActiveFirearm.IsReloading)
+                    ActiveFirearm.InterruptReload();
+            };
             Movement.onCrouch = () => PlayTransitionMotion(settings != null ? settings.crouchingMotion : null);
             Movement.onUncrouch = () => PlayTransitionMotion(settings != null ? settings.crouchingMotion : null);
             Movement.onProneStarted = () => PlayTransitionMotion(settings != null ? settings.crouchingMotion : null);
@@ -495,7 +525,13 @@ namespace LR2.Characters
             {
                 // B233: 0.2 of the running clip was only 0.11 s, the gun swung 50 degrees in it. The smooth slide is at its peak speed after
                 // 0.12 s, so there body and speed arrive together with 0.18 s.
-                if (Animator != null) Animator.CrossFadeInFixedTime(SlideHash, Movement.SmoothSliding ? 0.18f : 0.26f);
+                // Film 12-24: its first frames stand up straight, out of the forward lean of a sprint that was a hop of 17 cm before the
+                // drop. The smooth slide goes in where the clip already goes down.
+                if (Animator != null)
+                {
+                    if (Movement.SmoothSliding) Animator.CrossFadeInFixedTime(SlideHash, SlideIn, 0, SlideFrom);
+                    else Animator.CrossFadeInFixedTime(SlideHash, 0.26f);
+                }
                 var s = LR2CommonSounds.Instance;
                 if (s != null) LR2Audio.PlayAt(s.slide, transform.position);
             };
@@ -959,6 +995,13 @@ namespace LR2.Characters
             if (sprintPressed && IsReloading && IsLocalPlayer) ActiveFirearm.InterruptReload();
             Movement.SetSprintRequested(_input.sprint && !_input.fire && !_input.aim && !busySwitch && !IsReloading && _melee == MeleePhase.None);
             if (_input.jump) Movement.RequestJump();
+            // "Auto roll": the game presses crouch for the player just before the ground (the press is in his command, so the server's
+            // rule is the same); in the air it does nothing else
+            if (IsLocalPlayer && !_input.crouch && LR2Settings.AutoRoll && Movement.DriveMode == SoldierMovement.Drive.Frame &&
+                Movement.LandingAhead(out float ti, out float drop) && ti < 0.25f && drop >= LR2FallCurves.RollFrom)
+                _input.crouch = true;
+            // (a server notes the key from each command, NetGame.Server)
+            if (Movement.DriveMode != SoldierMovement.Drive.Commands) Movement.NoteCrouch(_input.crouch, _input.crouchHold);
             if (_input.crouch) Movement.RequestCrouchToggle();
             if (_input.prone) Movement.RequestProneToggle();
             // B90: hold X to crouch, tap X twice to slide (the second press crouches again, then the slide takes over)
@@ -1051,7 +1094,7 @@ namespace LR2.Characters
             }
 
             // Aim (ADS); the knife and the torch have no sight picture (B136)
-            bool wantAim = _input.aim && !IsSprinting && !busySwitch && !IsReloading && item.SupportsAds && !WallBlocked;
+            bool wantAim = _input.aim && !IsSprinting && !busySwitch && !IsReloading && item.SupportsAds && !WallBlocked && !Movement.SightBusy;
             if (wantAim && !_isAiming) SetAim(true);
             else if (!wantAim && _isAiming) SetAim(false);
 
@@ -1256,7 +1299,7 @@ namespace LR2.Characters
         private void TryThrowGrenade()
         {
             var item = ActiveItem;
-            if (_throwing || _switching || IsDead || _grenadesLeft <= 0 || item == null || item.IsBusy) return;
+            if (_throwing || _switching || IsDead || _grenadesLeft <= 0 || item == null || item.IsBusy || Movement.GunBusy) return;
             if (IsSprinting) Movement.StopSprint();
             if (_isAiming) SetAim(false);
             ReleaseTrigger();
@@ -1354,7 +1397,7 @@ namespace LR2.Characters
         public bool RequestReload()
         {
             var item = ActiveItem;
-            if (item == null || _switching || IsDead || _throwing || _editingAttachments) return false;
+            if (item == null || _switching || IsDead || _throwing || _editingAttachments || Movement.GunBusy) return false;
             if (_isAiming) SetAim(false);
             return item.OnReload();
         }
@@ -1363,6 +1406,7 @@ namespace LR2.Characters
         private void BeginWeaponSwitch(int index)
         {
             if (index == _activeIndex || index < 0 || index >= _items.Count || _switching || _throwing) return;
+            if (Movement.State == SoldierMoveState.Rolling) return;          // the hands are busy until the roll is over
             if (Time.time - _lastSwitchTime < weaponSwapCooldown) return;
             StartSwitch(index, settings != null ? settings.equipDelay : 0.3f);
             var s = LR2CommonSounds.Instance;
@@ -1375,7 +1419,7 @@ namespace LR2.Characters
         /// </summary>
         private void TryQuickMelee()
         {
-            if (_melee != MeleePhase.None || _switching || _throwing || IsDead) return;
+            if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy) return;
             int slot = _items.FindIndex(i => i is LR2Melee);
             if (slot < 0) return;
             if (IsSprinting) Movement.StopSprint();
@@ -1828,7 +1872,8 @@ namespace LR2.Characters
             // 12-11: a slide lets its clip carry the arms only slideFullBodyCap of the way (eased, so sprint -> slide does not snap)
             bool sliding = Movement != null && Movement.State == SoldierMoveState.Sliding;
             _slideCapGate = Mathf.MoveTowards(_slideCapGate, sliding ? 1f : 0f, Time.deltaTime / 0.15f);
-            fullBody = Mathf.Min(fullBody, Mathf.Lerp(1f, slideFullBodyCap, _slideCapGate));
+            if (sliding) _slideCap = Movement.SmoothSliding ? SmoothSlideArms : slideFullBodyCap;
+            fullBody = Mathf.Min(fullBody, Mathf.Lerp(1f, _slideCap, _slideCapGate));
             // 11-27: prone, the crawl clip takes FullBodyWeight from 0 to 1 in about 7 frames, which swung the gun from the aim
             // line into the crawl carry (77 deg) at 10 deg and 5.5 cm per frame. Prone changes ease over ProneFullBodySeconds.
             bool slideEase = sliding || _slideCapGate > 0f;
@@ -1848,7 +1893,7 @@ namespace LR2.Characters
             else if (running || FullBodyWeightEffective < 0.01f) _bodyArms = Mathf.MoveTowards(_bodyArms, SprintArms, Time.deltaTime / 0.15f);
             FullBodyWeightEffective = proneMotion
                 ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / ProneFullBodySeconds)
-                : slideBlend < 1f ? Mathf.Lerp(_slideFromBody, Mathf.Min(Mathf.Clamp01(rawFullBody), slideFullBodyCap), slideBlend)
+                : slideBlend < 1f ? Mathf.Lerp(_slideFromBody, Mathf.Min(Mathf.Clamp01(rawFullBody), _slideCap), slideBlend)
                 : slideEase ? Mathf.MoveTowards(FullBodyWeightEffective, fullBody, Time.deltaTime / SlideEaseSeconds) : fullBody;
             ProneWeightEffective = Mathf.Clamp01(rawProne) * _proneGate;
             if (_lr2Playables != null)
@@ -2084,7 +2129,8 @@ namespace LR2.Characters
             foreach (var r in gun.GetComponentsInChildren<Renderer>(false))
             {
                 // the laser of a dead soldier goes out with them (user 11-18), and no glow or smoke lies on the floor
-                if (!r.enabled || r.name == "LaserDot" || r.name == "LaserBeam" || r.name == "Barrel Heat Glow") continue;
+                // nor the live mesh of drops running on the gun (12-24): it is drawn anew for the gun in hand
+                if (!r.enabled || r.name == "LaserDot" || r.name == "LaserBeam" || r.name == "Barrel Heat Glow" || r.name == LR2.FX.GunBloodFX.RunoffName) continue;
                 Mesh mesh;
                 Vector3 scale = r.transform.lossyScale;
                 if (r is SkinnedMeshRenderer skin)

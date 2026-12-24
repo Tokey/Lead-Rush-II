@@ -158,6 +158,8 @@ namespace LR2.World
                         });
                         if (item is LR2Melee blade && blade.Way != null && LR2RunFlags.HasFlag("-lr2KnifeLog"))
                             Debug.Log(FormattableString.Invariant($"[LR2] KNIFE {name} {(i - mark) * Step:0.000} way {blade.Way.place:0.000} keep {blade.Way.keep:0.00} wrist {blade.Way.wrist:0.000} shoulder {blade.Way.shoulder:0.000} bend {blade.Way.bend:0} stretch {blade.Way.stretch:0.00}"));
+                        if (item is LR2Melee && LR2RunFlags.HasFlag("-lr2KnifeLog"))
+                            Debug.Log(KnifeGrip(sc, drawn, g, name, (i - mark) * Step));
                         film.Take(i, (i + 1) / 120f, sc.CanShootNow && !ready, i == mark);
                         ready = sc.CanShootNow;
                     };
@@ -278,6 +280,27 @@ namespace LR2.World
                 float turn = (Between(b.rotation, c.rotation) - Between(a.rotation, b.rotation)).magnitude / Step;
                 if (turn > deg) { deg = turn; at = (i - mark) * Step; }
             }
+        }
+
+        /// <summary>For a check of the grip: where hand and arm are in the space of the knife, in centimetres, once for the driver and once as drawn.</summary>
+        private static string KnifeGrip(SoldierController sc, GenericBoneMirror drawn, Transform knife, string name, float t)
+        {
+            var rig = sc.GetComponentInChildren<KINEMATION.Shared.KAnimationCore.Runtime.Rig.KRigComponent>(true);
+            Transform Rig(string n) => rig != null ? rig.GetRigTransform(new KINEMATION.Shared.KAnimationCore.Runtime.Rig.KRigElement(-1, n)) : null;
+            Transform Seen(HumanBodyBones b) => drawn != null ? drawn.GetVisualBone(b) : null;
+            Transform Driver(HumanBodyBones b) => LR2Bones.Get(sc.Animator, b);
+            string On(Transform x)
+            {
+                if (x == null) return "-";
+                Vector3 p = Quaternion.Inverse(knife.rotation) * (x.position - knife.position) * 100f;
+                return FormattableString.Invariant($"{p.x:0.0},{p.y:0.0},{p.z:0.0}");
+            }
+            float Arm(Func<HumanBodyBones, Transform> of)
+            {
+                Transform a = of(HumanBodyBones.RightUpperArm), b = of(HumanBodyBones.RightLowerArm), c = of(HumanBodyBones.RightHand);
+                return a == null || b == null || c == null ? -1f : Vector3.Distance(a.position, c.position) / Mathf.Max(0.01f, Vector3.Distance(a.position, b.position) + Vector3.Distance(b.position, c.position));
+            }
+            return FormattableString.Invariant($"[LR2] GRIP {name} {t:0.000} bone {On(Rig(FPSANames.IkWeaponBone))} ik {On(Rig(FPSANames.IkRightHand))} driver {On(Driver(HumanBodyBones.RightHand))} seen {On(Seen(HumanBodyBones.RightHand))} knuckle {On(Seen(HumanBodyBones.RightMiddleProximal))} arm {Arm(Driver):0.000} {Arm(Seen):0.000} gap {(drawn != null ? drawn.HandErrorRight * 100f : -1f):0.0}");
         }
 
         private static string StateNumbers(List<StateRow> r, int mark)

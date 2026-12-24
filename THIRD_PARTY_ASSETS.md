@@ -80,6 +80,15 @@ of its assets under [CC0 1.0](https://polyhaven.com/license). Folder: `Assets/LR
 Changed from the originals: only the parts that the game needs, fewer triangles and four further levels made in Blender, new origins, the door shutter 15 % less deep; the 1k pictures
 (MD5-checked against the Poly Haven API) are packed as colour, normal and HDRP mask. `LR2Cc0Import.cs` makes the meshes and materials from them.
 
+### CMU motion capture (Included in Repo)
+
+| Files | Content | License |
+|---|---|---|
+| `Assets/LR2/Resources/LR2Falls.bytes` | CMU Graphics Lab Motion Capture Database, take 127_23 "Run Dive Over Roll Run" (BVH conversion: https://github.com/una-dinosauria/cmu-mocap): the landing roll | Free for use in research and commercial projects worldwide (CMU's terms as quoted by the conversion) |
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+Changed from the original: cut, retimed, mirrored, retargeted to the soldier's skeleton, head and legs tucked, put on the ground (`Tools/anim/build_falls.py`).
+
 ### CC BY 4.0 motion capture (Included in Repo)
 
 | Files | Content | License |

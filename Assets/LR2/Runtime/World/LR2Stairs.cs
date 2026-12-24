@@ -70,6 +70,25 @@ namespace LR2.World
             return true;
         }
 
+        /// <summary>The flight a soldier is walking: over its ramp, or so close to an end of it that his feet reach it. The capsule
+        /// rides above the line of the steps' noses (the ramp's box and its own round foot) and begins to climb before the first one.</summary>
+        public static bool TryFlight(Vector3 feet, out Vector3 bottom, out Vector3 dir, out float rise, out float run, out int steps)
+        {
+            Read();
+            bottom = dir = default; rise = run = 0f; steps = 0;
+            for (int i = 0; i < Flights.Count; i++)
+            {
+                var f = Flights[i];
+                Vector3 to = feet - f.bottom;
+                float s = to.x * f.dir.x + to.z * f.dir.z;
+                if (s < -0.6f || s > f.run + 0.6f || Mathf.Abs(to.x * f.side.x + to.z * f.side.z) > f.width * 0.5f) continue;
+                if (Mathf.Abs(to.y - Mathf.Clamp(s * f.rise / f.run + 0.17f, 0f, f.rise)) > 0.35f || !Stands(f)) continue;
+                bottom = f.bottom; dir = f.dir; rise = f.rise; run = f.run; steps = f.steps;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>The tread under (or over) a point on a flight.</summary>
         /// <param name="top">height of that tread's top</param>
         /// <param name="treadCentreS">metres from the point to the middle of the tread, along <paramref name="dir"/>: add <c>dir * treadCentreS</c></param>

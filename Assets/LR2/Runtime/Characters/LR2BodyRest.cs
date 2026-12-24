@@ -14,10 +14,16 @@ namespace LR2.Characters
         public LR2BodyMotion Body { get; set; }
         /// <summary>B354: the legs. They are posed before the body, so they are taken out after it.</summary>
         public LR2Legs Legs { get; set; }
+        /// <summary>Falls and landings, posed between the legs and the body.</summary>
+        public LR2Falls Falls { get; set; }
+        /// <summary>The upper body of a slide, posed after the falls.</summary>
+        public LR2SlidePose Slide { get; set; }
 
         private void Update()
         {
             if (Body != null) Body.PutBack();
+            if (Slide != null) Slide.PutBack();
+            if (Falls != null) Falls.PutBack();
             if (Legs != null) Legs.PutBack();
         }
     }

@@ -1,0 +1,198 @@
+using LR2.AI;
+using LR2.Core;
+using UnityEngine;
+
+namespace LR2.Characters
+{
+    /// <summary>
+    /// The upper body of a smooth slide (user 12-24: "Need a smoother slide too"). The clip throws the trunk back and the arms with it:
+    /// the head went 75 cm backwards and forwards again in 0.8 s, up to 9 cm a frame, and the gun stood on end at the get-up. Here
+    /// the eye has a way of its own: down over the hips, along, and up to where the next pose has the head, all on one curve
+    /// (<see cref="LR2Glide"/>). The trunk follows the eye, so the soldier sits up in the slide, and the gun keeps its place in front of
+    /// the eye. The legs and hips are the clip's. In the sight eye and gun move as one piece: the line of the shot stays.
+    /// Like the falls it takes its pose out of the skeleton again before Kinemation reads it (<see cref="PutBack"/>).
+    /// </summary>
+    [DefaultExecutionOrder(128)]    // LateUpdate: after the falls (127), before the contact (129), the body springs (130) and the visible mesh (550)
+    [DisallowMultipleComponent]
+    public sealed class LR2SlidePose : MonoBehaviour
+    {
+        private static readonly float EyeHeight = LR2RunFlags.Number("-lr2SlideEye", 0.92f);     // metres over the feet
+        private static readonly float EyeTau = LR2RunFlags.Number("-lr2SlideEyeTau", 0.075f);
+        private const float EyeAhead = 0.02f;           // metres in front of the hips
+        private const float GunTau = 0.045f;
+        private const float RiseSeconds = 0.30f;        // from the slide's place to the place of the next pose
+        private const float LeaveSeconds = 0.22f;       // then what is left of the lag
+        private const float NeckBack = 0.10f, NeckDown = 0.17f;     // of the eye
+        // coming up the hips rise faster than the eye did: it ended inside the vest. The eye leads the trunk up, and is never nearer to the neck than this
+        private const float RiseTau = 0.05f, OverHips = 0.55f, NeckLeastBack = 0.085f, NeckLeastDown = 0.13f;
+
+        private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
+
+        private SoldierController _soldier;
+        private SoldierMovement _movement;
+        private BotController _bot;
+        private Transform _hips, _neck, _head, _gun, _left, _right;
+        private readonly Transform[] _spine = new Transform[3];
+        private int _spineCount;
+        private bool _ready;
+        private readonly Joint[] _held = new Joint[8];
+        private int _heldCount;
+
+        private bool _active, _haveLast;
+        private float _over = -1f;                      // seconds since he began to come up, below 0 before
+        private LR2Glide _side, _up, _ahead;            // the eye, from the feet, in the frame of the view's yaw
+        private Vector3 _last, _lastWay;
+        private Vector3 _gunAt1, _gunAt2;
+        private Quaternion _gunTurn1, _gunTurn2;
+
+        /// <summary>How much of the pose is his own (0 in every other state).</summary>
+        public float Weight { get; private set; }
+
+        public void Configure(SoldierController soldier, Transform weaponBone)
+        {
+            _soldier = soldier;
+            _movement = soldier.Movement;
+            _gun = weaponBone;
+            _bot = GetComponent<BotController>();
+            var a = soldier.Animator;
+            _hips = LR2Bones.Get(a, HumanBodyBones.Hips);
+            _neck = LR2Bones.Get(a, HumanBodyBones.Neck);
+            _head = LR2Bones.Get(a, HumanBodyBones.Head);
+            _left = LR2Bones.Get(a, HumanBodyBones.LeftHand);
+            _right = LR2Bones.Get(a, HumanBodyBones.RightHand);
+            _spineCount = 0;
+            foreach (var bone in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
+            {
+                var t = LR2Bones.Get(a, bone);
+                if (t != null && (_spineCount == 0 || t != _spine[_spineCount - 1])) _spine[_spineCount++] = t;
+            }
+            _ready = _movement != null && _hips != null && _neck != null && _head != null && _left != null && _right != null && _spineCount > 0 && _gun != null &&
+                     soldier.ViewCamera != null && _gun.IsChildOf(_spine[0]) && _spine[0].IsChildOf(_hips);
+            if (!_ready) { enabled = false; return; }
+            if (!TryGetComponent(out LR2BodyRest rest)) rest = gameObject.AddComponent<LR2BodyRest>();
+            rest.Slide = this;
+        }
+
+        private void OnDisable()
+        {
+            PutBack();
+            Calm();
+        }
+
+        private void Calm()
+        {
+            _active = _haveLast = false;
+            _over = -1f;
+            Weight = 0f;
+        }
+
+        private void LateUpdate()
+        {
+            _heldCount = 0;                             // Kinemation has written the pose since
+            if (!_ready) return;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (dt <= 0f) return;
+            if (_soldier.IsDead || _soldier.IsProning || _soldier.ReplayPoseBypass || _soldier.ViewCamera == null || _movement.State == SoldierMoveState.Rolling ||
+                _bot != null && _bot.IsDistantOffscreenThrottled) { Calm(); return; }
+
+            Transform eye = _soldier.ViewCamera.transform;
+            eye.GetPositionAndRotation(out Vector3 eyeAt, out Quaternion look);
+            Quaternion frame = Quaternion.Euler(0f, _soldier.Yaw, 0f), undo = Quaternion.Inverse(frame);
+            Vector3 root = transform.position, live = undo * (eyeAt - root);
+            bool slides = _movement.SmoothSliding;
+            if (!_active && !slides) { Remember(live, dt); return; }
+
+            Quaternion back = Quaternion.Inverse(look);
+            _gun.GetPositionAndRotation(out Vector3 gunAt, out Quaternion gunTurn);
+            Vector3 gunLive = back * (gunAt - eyeAt);
+            Quaternion gunLiveTurn = back * gunTurn;
+            if (!_active)
+            {
+                // from where the eye is and with the speed it has
+                Vector3 way = _haveLast ? _lastWay : Vector3.zero, from = _haveLast ? _last : live;
+                _active = true;
+                _side = new LR2Glide(from.x) { v = way.x };
+                _up = new LR2Glide(from.y) { v = way.y };
+                _ahead = new LR2Glide(from.z) { v = way.z };
+                _gunAt1 = _gunAt2 = gunLive;
+                _gunTurn1 = _gunTurn2 = gunLiveTurn;
+            }
+            _over = slides && !_movement.SlideRising ? -1f : _over < 0f ? 0f : _over + dt;
+            if (_over >= RiseSeconds + LeaveSeconds) { Calm(); Remember(live, dt); return; }
+
+            Vector3 hips = undo * (_hips.position - root);
+            Vector3 goal = new Vector3(Mathf.Clamp(hips.x, -0.15f, 0.15f), Mathf.Max(EyeHeight, hips.y + OverHips), Mathf.Clamp(hips.z + EyeAhead, -0.35f, 0.35f));
+            if (_over >= 0f) goal = Vector3.Lerp(goal, live, Mathf.SmoothStep(0f, 1f, _over / RiseSeconds));
+            float tau = _over >= 0f ? Mathf.Lerp(EyeTau, RiseTau, _over / 0.1f) : EyeTau;
+            _side.Step(goal.x, tau, dt);
+            _up.Step(goal.y, tau, dt);
+            _ahead.Step(goal.z, tau, dt);
+            Weight = 1f - Mathf.SmoothStep(0f, 1f, (_over - RiseSeconds) / LeaveSeconds);
+            Vector3 eyeTo = Vector3.Lerp(live, new Vector3(_side.x, _up.x, _ahead.x), Weight);
+            Vector3 eyeNow = root + frame * eyeTo;
+
+            _left.GetPositionAndRotation(out Vector3 leftAt, out Quaternion leftTurn);
+            _right.GetPositionAndRotation(out Vector3 rightAt, out Quaternion rightTurn);
+            for (int i = 0; i < _spineCount; i++) Hold(_spine[i]);
+            Hold(_head); Hold(_gun); Hold(_left); Hold(_right);
+
+            // the trunk: the neck on the line from the hips to its place under the eye, a share from each joint; the head keeps its look
+            Quaternion headTurn = _head.rotation;
+            Vector3 neckTo = eyeNow + frame * new Vector3(0f, -NeckDown, -NeckBack);
+            for (int i = 0; i < _spineCount; i++)
+            {
+                Vector3 pivot = _spine[i].position;
+                Quaternion turn = Quaternion.FromToRotation(_neck.position - pivot, neckTo - pivot);
+                _spine[i].rotation = Quaternion.Slerp(Quaternion.identity, turn, Weight / (_spineCount - i)) * _spine[i].rotation;
+            }
+            _head.rotation = headTurn;
+            Vector3 neck = undo * (_neck.position - root);
+            float up = Mathf.Max(0f, neck.y + NeckLeastDown - eyeTo.y) * Weight, ahead = Mathf.Max(0f, neck.z + NeckLeastBack - eyeTo.z) * Weight;
+            if (up > 0f || ahead > 0f)
+            {
+                _up.x += up;
+                _ahead.x += ahead;
+                eyeTo += new Vector3(0f, up, ahead);
+                eyeNow = root + frame * eyeTo;
+            }
+
+            // the gun in front of the eye: its way there without the corners, and in the sight exactly as it is
+            float a = 1f - Mathf.Exp(-dt / GunTau), loose = Weight * (1f - Mathf.Clamp01(_soldier.AimEased));
+            _gunAt1 = Vector3.Lerp(_gunAt1, gunLive, a);
+            _gunAt2 = Vector3.Lerp(_gunAt2, _gunAt1, a);
+            _gunTurn1 = Quaternion.Slerp(_gunTurn1, gunLiveTurn, a);
+            _gunTurn2 = Quaternion.Slerp(_gunTurn2, _gunTurn1, a);
+            eye.position = eyeNow;
+            Vector3 gunNow = eyeNow + look * Vector3.Lerp(gunLive, _gunAt2, loose);
+            Quaternion gunNowTurn = look * Quaternion.Slerp(gunLiveTurn, _gunTurn2, loose);
+            Quaternion carried = gunNowTurn * Quaternion.Inverse(gunTurn);
+            _gun.SetPositionAndRotation(gunNow, gunNowTurn);
+            _left.SetPositionAndRotation(gunNow + carried * (leftAt - gunAt), carried * leftTurn);
+            _right.SetPositionAndRotation(gunNow + carried * (rightAt - gunAt), carried * rightTurn);
+            Remember(eyeTo, dt);
+        }
+
+        private void Remember(Vector3 at, float dt)
+        {
+            _lastWay = _haveLast ? Vector3.ClampMagnitude((at - _last) / dt, 3f) : Vector3.zero;
+            _last = at;
+            _haveLast = true;
+        }
+
+        private void Hold(Transform t)
+        {
+            t.GetLocalPositionAndRotation(out Vector3 p, out Quaternion r);
+            _held[_heldCount++] = new Joint { t = t, p = p, r = r };
+        }
+
+        /// <summary>Gives the joints back the pose they had, before Kinemation reads the skeleton (LR2BodyRest).</summary>
+        public void PutBack()
+        {
+            if (_heldCount == 0) return;
+            if (_soldier != null && !_soldier.IsDead)
+                for (int i = _heldCount - 1; i >= 0; i--)
+                    if (_held[i].t != null) _held[i].t.SetLocalPositionAndRotation(_held[i].p, _held[i].r);
+            _heldCount = 0;
+        }
+    }
+}

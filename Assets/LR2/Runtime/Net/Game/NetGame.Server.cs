@@ -330,6 +330,7 @@ namespace LR2.Net
                 var c = e.steps[i];
                 bool blocked = !controls || (c.flags & NetCommand.Blocked) != 0;
                 e.sc.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
+                mv.NoteCrouch(!blocked && c.Has(NetCommand.Crouch), !blocked && c.Has(NetCommand.CrouchHold));
                 mv.StepCommand(blocked ? Vector2.zero : new Vector2(c.moveX, c.moveY), !blocked && c.Has(NetCommand.Sprint), c.dt);
             }
             if (e.idle > 0f) mv.StepCommand(Vector2.zero, false, e.idle); // the player's commands are late: gravity still acts

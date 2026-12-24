@@ -248,7 +248,7 @@ namespace LR2.FX
 
         private void AddHotPart(Renderer r)
         {
-            if (r == null || !r.enabled || r.name == HotPartName) return;
+            if (r == null || !r.enabled || r.name == HotPartName || r.name == GunBloodFX.RunoffName) return;
             if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) return;
             var mat = r.sharedMaterial;
             if (mat == null || mat.renderQueue > 2500) return;       // glass, sight marks, flash: not metal

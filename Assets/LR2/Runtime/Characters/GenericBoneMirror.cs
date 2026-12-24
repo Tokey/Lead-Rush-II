@@ -159,7 +159,9 @@ namespace LR2.Characters
 
         private void LateUpdate()
         {
-            if (_bot != null && _bot.IsDistantOffscreenThrottled && (Time.frameCount + _throttleSlot) % 3 != 0) return;
+            // (a roll moves the hit boxes far: every frame)
+            if (_bot != null && _bot.IsDistantOffscreenThrottled && (Time.frameCount + _throttleSlot) % 3 != 0 &&
+                (_soldier == null || _soldier.Movement == null || _soldier.Movement.State != SoldierMoveState.Rolling)) return;
             if (visualRoot == null || driverHips == null || visualHips == null) return;
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
@@ -187,7 +189,8 @@ namespace LR2.Characters
             var legs = _soldier != null ? _soldier.Legs : null;
             if (_vSpine1 != null) _vSpine1.localPosition = _vSpine1At;
             if (_vSpine2 != null) _vSpine2.localPosition = _vSpine2At;
-            if (legs != null && legs.PelvisMoved)
+            // (in a roll the legs may still be fading out: their clip hips stand upright, the roll's do not)
+            if (legs != null && legs.PelvisMoved && (_soldier.Falls == null || !_soldier.Falls.Rolls))
             {
                 if (_vSpine == null)
                 {
@@ -202,6 +205,7 @@ namespace LR2.Characters
                 if (_vSpine != null && _vSpine.parent == visualHips && _hipsIndex >= 0 && _hipsIndex < bindOffsets.Length)
                 {
                     Vector3 shift = _soldier.Body != null ? _soldier.Body.HipsShift : Vector3.zero;
+                    if (_soldier.Falls != null) shift += _soldier.Falls.PelvisShift;     // a landing brings the whole body down
                     Vector3 local = Vector3.Scale(_vSpineAt, visualHips.lossyScale);
                     Vector3 spine = legs.ClipHips + shift + legs.ClipHipsTurn * bindOffsets[_hipsIndex] * local;
                     if (!legs.SpineShared || _vSpine1 == null) _vSpine.position = spine;
@@ -296,6 +300,7 @@ namespace LR2.Characters
             // moved the whole robot; the feet stay where the animation put them, so the legs take up the difference.
             Vector3 feetBack = _jumpDamper != null ? _jumpDamper.Shift : Vector3.zero;
             if (legs != null) feetBack *= 1f - legs.Weight;          // these legs are placed in the world, after the damper
+            if (_soldier != null && _soldier.Falls != null) feetBack *= 1f - _soldier.Falls.LegWeight;
             if (body != null) feetBack += body.HipsShift;
             if (dLFoot != null && vLThigh != null && vLShin != null && vLFoot != null)
                 RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position - feetBack, dLFoot.rotation * lFootBindOffset, 1f);

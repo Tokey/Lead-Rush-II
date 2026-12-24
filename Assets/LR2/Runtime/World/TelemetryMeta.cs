@@ -618,7 +618,7 @@ namespace LR2.World
             "LR2Firearm.StartBare", "LR2Firearm.SidearmStartsSuppressed", "LR2Firearm.GunPull", "LR2Firearm.s_linearReloadEnd",
             "LR2SightMarks.Enabled", "LR2ScopeView.Enabled", "LR2SightMirror.Enabled",
             "LR2Blast.Enabled", "LR2BlastScorch.Enabled", "LR2FireKit.Enabled", "LR2FireKit.SmallHeat", "LR2BreakSounds.Enabled", "LR2GunLightPickup.Enabled", "LR2LensStreak.Enabled",
-            "LR2ShooterGlow.Enabled", "LR2ShutterSkew.Enabled", "GunBloodFX.GunDropsEnabled", "GunBloodFX.ClothOn",
+            "LR2ShooterGlow.Enabled", "LR2ShutterSkew.Enabled", "GunBloodFX.GunDropsEnabled", "GunBloodFX.ClothOn", "GunBloodFX.RunoffOn",
             "LR2Bokeh.Enabled", "LR2ClothWind.Enabled", "LR2CoverWear.Enabled", "LR2FillLights.Enabled", "LR2LensRain.Enabled",
             "LR2Levolution.Enabled", "LR2LevoStrike.Wanted", "LR2LingerSmoke.Enabled", "LR2DustSim.Enabled",
             "LR2ModularDumpster.Enabled", "LR2NeuralLook.Enabled", "LR2Puddles.Enabled", "LR2QuayRailing.Enabled",
@@ -629,7 +629,7 @@ namespace LR2.World
             "LR2PsoCache.WarmEnabled", "LR2HitchLog.On", "LR2RayTracingController.RasterLookOff",
             "LR2RayTracingController.DxrActive", "LR2NeuralRendering.Enabled", "LR2NeuralRendering.Available",
             "LR2Anim.Legs", "LR2Anim.CameraBeat", "LR2Anim.GunWeight", "LR2GunAtWall.Enabled",
-            "LR2Anim.MoveFlow", "LR2Anim.ReadyPose", "LR2Anim.WallBlock", "LR2Anim.Bumps", "LR2Anim.Stairs", "LR2Anim.SmoothSlide"
+            "LR2Anim.MoveFlow", "LR2Anim.ReadyPose", "LR2Anim.WallBlock", "LR2Anim.Bumps", "LR2Anim.Stairs", "LR2Anim.SmoothSlide", "LR2Anim.Falls"
         };
 
         /// <summary>The switches that change how guns, bodies, walls, bullets and bots behave, and the picture around them.</summary>
