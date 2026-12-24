@@ -15,6 +15,7 @@ namespace LR2.Net
         private byte _nadeNo, _flightNo;
         private bool _flightSeen;
         private double _nextFlight;
+        private readonly bool[] _thrownHere = new bool[256];       // by number: this PC threw it and its blast has not come yet
         private int _blasts;
         private float _gapSum, _gapMax;
 
@@ -105,8 +106,11 @@ namespace LR2.Net
                 float gap = Vector3.Distance(g.transform.position, p);
                 _blasts++; _gapSum += gap; _gapMax = Mathf.Max(_gapMax, gap);
             }
-            // thrown before this PC came in
-            if (g == null && by != null && by.sc != null) g = by.sc.NetThrowGrenade(p, Vector3.zero);
+            // Thrown before this PC came in: shown all the same. One that was thrown here and is gone went off on its own clock (the message
+            // came more than 1.5 s late): no second blast.
+            bool had = _thrownHere[number];
+            _thrownHere[number] = false;
+            if (g == null && !had && by != null && by.sc != null) g = by.sc.NetThrowGrenade(p, Vector3.zero);
             if (g != null) g.NetExplode(p);
         }
     }

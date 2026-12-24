@@ -17,7 +17,8 @@ namespace LR2.World
         /// from 8 and one from 25, each with the detail and without it from the same place at the same moment
         /// (<c>detail_containers_Container_near</c>, <c>..._near_old</c>); four wide views (<c>detail_wide_0</c>); then a test that the levels
         /// really change with the distance. <c>-lr2PairKind a,b</c>: only names that hold one of these words. <c>-lr2PairEyes x:y:z:yaw:pitch,...</c>:
-        /// views from places of your own (<c>detail_eye_0</c>; pitch above 0 looks up).
+        /// views from places of your own (<c>detail_eye_0</c>; pitch above 0 looks up). <c>-lr2PairAsk x:y:z:yaw:pitch,...</c>: the log
+        /// names what is drawn along that line of sight, nearest first ("what is this thing in the sky?").
         /// </summary>
         private IEnumerator DetailFilm(Vector3 outside, float outsideYaw)
         {
@@ -58,6 +59,17 @@ namespace LR2.World
                 }
                 _drawer.pose = null;
             }
+            string ask = LR2PresenterProbe.Arg("-lr2PairAsk");
+            if (ask != null)
+                foreach (string e in ask.Split(','))
+                {
+                    var v = e.Split(':').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    var ray = new Ray(new Vector3(v[0], v[1], v[2]), Quaternion.Euler(-v[4], v[3], 0f) * Vector3.forward);
+                    var met = new List<(float at, Renderer r)>();
+                    foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>())
+                        if (r.isVisible && !(r is ParticleSystemRenderer) && r.bounds.IntersectRay(ray, out float at) && at > 0f) met.Add((at, r));
+                    Debug.Log($"[LR2] PAIR SHOTS ask {e}: " + string.Join(" | ", met.OrderBy(m => m.at).Take(14).Select(m => System.FormattableString.Invariant($"{m.at:0.0} m {WallBreach.PathOf(m.r.transform, true)} {m.r.bounds.size}"))));
+                }
 
             if (words == null || Array.IndexOf(words, "wide") >= 0)
             {

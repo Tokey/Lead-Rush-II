@@ -21,8 +21,9 @@ namespace LR2.World
         {
             public DestructibleProp prop;
             public Vector3 middle;
-            /// <summary>Places under it that carry; the wall is null for a post or anything else that stays.</summary>
-            public readonly List<(BoxCollider wall, Vector3 at)> on = new List<(BoxCollider, Vector3)>();
+            /// <summary>Places under it that carry; a post or a crate is no wall and carries until it is broken itself.</summary>
+            public readonly List<(Collider part, bool wall, Vector3 at)> on = new List<(Collider, bool, Vector3)>();
+            public int posts;
         }
 
         private readonly List<Roof> _roofs = new List<Roof>();
@@ -43,7 +44,7 @@ namespace LR2.World
             List<BoxCollider> found = null;
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var box in root.GetComponentsInChildren<BoxCollider>())
-                    if (box.name.StartsWith("Barricade_ShelterRoof", System.StringComparison.Ordinal) && !box.isTrigger && box.transform.up.y > 0.97f && !box.TryGetComponent(out DestructibleProp _))
+                    if (box.name.StartsWith("Barricade_ShelterRoof", System.StringComparison.Ordinal) && !box.isTrigger && box.transform.up.y > 0.97f)
                         (found ??= new List<BoxCollider>()).Add(box);
             if (found == null) return;
             var go = new GameObject("[LR2 Shelter roofs]");
@@ -74,13 +75,14 @@ namespace LR2.World
                     {
                         float a = (i + 0.5f) / n - 0.5f;
                         Vector3 at = t.TransformPoint(s.z > s.x ? new Vector3(0f, 0.5f, a) : new Vector3(a, 0.5f, 0f)) + Vector3.down * 0.08f;
-                        if (Under(box, at)) roof.on.Add((w, at));
+                        if (Under(box, at)) roof.on.Add((w, true, at));
                     }
                 }
                 foreach (var c in Physics.OverlapBox(new Vector3(roof.middle.x, under - 0.12f, roof.middle.z), Half(box), box.transform.rotation, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                    if (c != box && !(c is BoxCollider b && walls.Contains(b))) roof.on.Add((null, c.bounds.center));
+                    if (c != box && !(c is BoxCollider b && walls.Contains(b))) roof.on.Add((c, false, c.bounds.center));
                 // a roof that already hangs out over what carries it stays until it is shot
                 if (Carried(roof)) _roofs.Add(roof); else free++;
+                roof.posts = Posts(roof);
             }
             _seen = CellWall.GoneAnywhere;
             Debug.Log($"[LR2] B329 shelter roofs: {boxes.Count} can break, {_roofs.Count} come down with their walls" + (free > 0 ? $", {free} stand on nothing that breaks" : ""));
@@ -102,28 +104,42 @@ namespace LR2.World
         {
             if (Time.time < _next) return;
             _next = Time.time + LookEvery;
-            if (_seen == CellWall.GoneAnywhere || NetWorld.Shows || !CellWall.CollapseOn) return;
+            if (NetWorld.Shows || !CellWall.CollapseOn) return;
+            bool walls = _seen != CellWall.GoneAnywhere;
             _seen = CellWall.GoneAnywhere;
             for (int i = _roofs.Count - 1; i >= 0; i--)
             {
                 var r = _roofs[i];
+                int posts = Posts(r);
+                if (!walls && posts == r.posts) continue;
+                r.posts = posts;
                 if (r.prop != null && r.prop.CanBeDamaged && Carried(r)) continue;
                 _roofs.RemoveAt(i);
                 if (r.prop == null || !r.prop.CanBeDamaged) continue;
                 Combatant by = null;
-                foreach (var (wall, _) in r.on) if (wall != null && wall.TryGetComponent(out CellWall w) && w.LastBy != null) by = w.LastBy;
+                foreach (var (part, wall, _) in r.on) if (wall && part != null && part.TryGetComponent(out CellWall w) && w.LastBy != null) by = w.LastBy;
                 Debug.Log($"[LR2] B329 roof {r.prop.name} comes down, nothing holds it any more");
                 r.prop.ComeDown(by);
             }
         }
 
+        /// <summary>Posts and the like under it that still stand; a broken one has its collider off.</summary>
+        private static int Posts(Roof roof)
+        {
+            int n = 0;
+            foreach (var (part, wall, _) in roof.on) if (!wall && Stands(part)) n++;
+            return n;
+        }
+
+        private static bool Stands(Collider c) => c != null && c.enabled && c.gameObject.activeInHierarchy;
+
         /// <summary>What carries lies on all sides of the middle: seen from there, no gap of half a turn between two places.</summary>
         private static bool Carried(Roof roof)
         {
             s_angles.Clear();
-            foreach (var (wall, at) in roof.on)
+            foreach (var (part, wall, at) in roof.on)
             {
-                if (wall != null && wall.TryGetComponent(out CellWall w) && !w.StandsAt(at)) continue;
+                if (wall ? part == null || part.TryGetComponent(out CellWall w) && !w.StandsAt(at) : !Stands(part)) continue;
                 Vector3 d = at - roof.middle;
                 if (d.x * d.x + d.z * d.z < 0.01f) return true;
                 s_angles.Add(Mathf.Atan2(d.z, d.x));
@@ -142,7 +158,7 @@ namespace LR2.World
             var all = FindFirstObjectByType<LR2ShelterRoofs>();
             if (all != null)
                 foreach (var r in all._roofs)
-                    if (r.prop != null) list.Add((r.prop, r.on.FindAll(x => x.wall != null).ConvertAll(x => x.at)));
+                    if (r.prop != null) list.Add((r.prop, r.on.FindAll(x => x.wall).ConvertAll(x => x.at)));
             return list;
         }
 

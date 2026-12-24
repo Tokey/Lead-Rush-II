@@ -714,7 +714,7 @@ namespace LR2.Net
                     byte number = r.Byte();
                     if (e == null || e.sc == null || !r.Ok) return;
                     var thrown = e.sc.NetThrowGrenade(origin, velocity);
-                    if (thrown != null) thrown.NetNumber = number;
+                    if (thrown != null) { thrown.NetNumber = number; _thrownHere[number] = true; }
                     LR2.World.ExperimentTelemetryRecorder.NetGrenade(new GrenadeThrownEvent
                     {
                         thrower = e.c, origin = origin, velocity = velocity, yaw = e.sc.Yaw, pitch = e.sc.Pitch, grenadesRemaining = left

@@ -46,12 +46,16 @@ namespace LR2.World
 
         internal static DestructibleProp Roof(GameObject go, float health)
         {
-            var p = go.AddComponent<DestructibleProp>();
+            // the map builder made it a prop already
+            if (!go.TryGetComponent(out DestructibleProp p)) p = go.AddComponent<DestructibleProp>();
             p.maxHealth = p._hp = health;
             p.surface = SurfaceType.Wood;
             p._roof = true;
             return p;
         }
+
+        /// <summary>A replay that goes back puts a new part in the place of the broken one.</summary>
+        internal void CopyKind(DestructibleProp old) => _roof = old._roof;
 
         /// <summary>Nothing holds it any more.</summary>
         internal void ComeDown(Combatant by)

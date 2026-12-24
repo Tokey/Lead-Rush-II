@@ -693,6 +693,7 @@ namespace LR2.World
                 p.prop.blastRadius = old.blastRadius;
                 p.prop.blastDamage = p.blastDamage;
                 p.prop.explosionPrefab = old.explosionPrefab;
+                p.prop.CopyKind(old);
                 UnityEngine.Object.Destroy(old);
             }
             go.SetActive(true);
