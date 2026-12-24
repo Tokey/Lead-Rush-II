@@ -210,6 +210,7 @@ namespace LR2.EditorTools
             _gx = Mathf.CeilToInt(size.x / GridCell); _gy = Mathf.CeilToInt(size.y / GridCell); _gz = Mathf.CeilToInt(size.z / GridCell);
             Bin(outward, out _outStart, out _outList);
             Bin(inward, out _inStart, out _inList);
+            BuildContact(soup, lo, hi);
             return $"{outward.Length} outward and {inward.Length} inward sharp edges, {smooth} round ones left out";
         }
 
@@ -260,6 +261,33 @@ namespace LR2.EditorTools
             return (p - (a + ab * t)).magnitude;
         }
 
+        /// <summary>
+        /// As above for outward edges, and also the distance to the nearest edge that runs another way (Reach when there is
+        /// none). Both are short only where edges meet: a corner takes more knocks than the middle of an edge.
+        /// </summary>
+        public float NearEdge(in Vector3 p, in Vector3 ng, out float sharp, out float corner)
+        {
+            corner = Reach;
+            float best = NearEdge(true, p, ng, out _, out sharp);
+            if (best >= Reach) return best;
+            Vector3 q = (p - _gridLo) / GridCell;
+            int cell = ((int)q.z * _gy + (int)q.y) * _gx + (int)q.x;
+            Vector3 along = Vector3.zero;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = _outStart[cell]; i < _outStart[cell + 1]; i++)
+                {
+                    ref Edge e = ref outward[_outList[i]];
+                    float m1 = Vector3.Dot(ng, e.n1), m2 = Vector3.Dot(ng, e.n2);
+                    bool one = m1 >= m2;
+                    if ((one ? m1 : m2) < 0.8f) continue;
+                    if (Mathf.Abs(Vector3.Dot(p - e.a, one ? e.n1 : e.n2)) > 4e-4f) continue;
+                    float d = SegDist(p, e.a, e.b);
+                    if (pass == 0) { if (d <= best) along = LR2SurfNoise.Unit(e.b - e.a); }
+                    else if (d < corner && Mathf.Abs(Vector3.Dot(along, LR2SurfNoise.Unit(e.b - e.a))) < 0.8f) corner = d;
+                }
+            return best;
+        }
+
         /// <summary>Distance to the nearest sharp edge of the face the point lies on (Reach when there is none), and what lies across it.</summary>
         public float NearEdge(bool outwardEdges, in Vector3 p, in Vector3 ng, out Vector3 across, out float sharp)
         {
@@ -283,6 +311,110 @@ namespace LR2.EditorTools
                 if (d < best) { best = d; across = one ? e.n2 : e.n1; sharp = e.sharp; }
             }
             return best;
+        }
+
+        // ------------------------------------------------------------------ what sticks out
+
+        // Hands, slings, tables and walls touch what stands furthest out. For five directions (both sides, down, up, the
+        // muzzle) a coarse depth picture of the gun says how far out the surface reaches at each place, and on average around
+        // it over a few centimetres. Down to the rear is left out: the butt has its own places.
+        private const float Bin3 = 0.003f;
+        private static readonly int[] DirAxis = { 0, 0, 1, 1, 2 };
+        private static readonly float[] DirSign = { 1f, -1f, -1f, 1f, 1f };
+        private float[][] _outer, _around;
+        private int[] _cw, _ch;
+        private Vector3 _cLo;
+
+        private static float Axis(in Vector3 v, int a) => a == 0 ? v.x : a == 1 ? v.y : v.z;
+        private static void Plane(in Vector3 v, int a, out float u, out float w)
+        {
+            u = a == 2 ? v.x : v.z; w = a == 1 ? v.x : v.y;
+        }
+
+        private void BuildContact(LR2SurfGeo.Soup soup, Vector3 lo, Vector3 hi)
+        {
+            _cLo = lo - Vector3.one * Bin3;
+            _outer = new float[5][]; _around = new float[5][]; _cw = new int[5]; _ch = new int[5];
+            for (int d = 0; d < 5; d++)
+            {
+                int a = DirAxis[d]; float sg = DirSign[d];
+                Plane(hi - _cLo, a, out float su, out float sv);
+                int w = (int)(su / Bin3) + 3, h = (int)(sv / Bin3) + 3;
+                var far = new float[w * h];
+                for (int i = 0; i < far.Length; i++) far[i] = -1e9f;
+                for (int t = 0; t < soup.Tris; t++)
+                {
+                    Vector3 p0 = soup.p[3 * t], e1 = soup.p[3 * t + 1] - p0, e2 = soup.p[3 * t + 2] - p0;
+                    int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(e1.magnitude, Mathf.Max(e2.magnitude, (e2 - e1).magnitude)) / (Bin3 * 0.6f)), 1, 600);
+                    for (int i = 0; i <= steps; i++)
+                        for (int j = 0; j <= steps - i; j++)
+                        {
+                            Vector3 p = p0 + e1 * ((float)i / steps) + e2 * ((float)j / steps);
+                            Plane(p - _cLo, a, out float u, out float v);
+                            int x = Mathf.Clamp((int)(u / Bin3), 0, w - 1), y = Mathf.Clamp((int)(v / Bin3), 0, h - 1);
+                            float depth = Axis(p, a) * sg;
+                            if (depth > far[y * w + x]) far[y * w + x] = depth;
+                        }
+                }
+                // the furthest within a centimetre, and the mean over about 4 cm, both over places the gun covers
+                var outer = new float[w * h]; var around = new float[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float best = -1e9f, sum = 0f; int n = 0;
+                        for (int j = -7; j <= 7; j++)
+                            for (int i = -7; i <= 7; i++)
+                            {
+                                int xx = x + i, yy = y + j;
+                                if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                                float z = far[yy * w + xx];
+                                if (z < -1e8f) continue;
+                                sum += z; n++;
+                                if (i >= -2 && i <= 2 && j >= -2 && j <= 2 && z > best) best = z;
+                            }
+                        outer[y * w + x] = best; around[y * w + x] = n > 0 ? sum / n : -1e9f;
+                    }
+                _outer[d] = outer; _around[d] = around; _cw[d] = w; _ch[d] = h;
+            }
+        }
+
+        private static float Read(float[] m, int w, int h, float u, float v)
+        {
+            float fx = u / Bin3 - 0.5f, fy = v / Bin3 - 0.5f;
+            int x = Mathf.Clamp(Mathf.FloorToInt(fx), 0, w - 2), y = Mathf.Clamp(Mathf.FloorToInt(fy), 0, h - 2);
+            float ax = Mathf.Clamp01(fx - x), ay = Mathf.Clamp01(fy - y);
+            float sum = 0f, sw = 0f;
+            for (int j = 0; j <= 1; j++)
+                for (int i = 0; i <= 1; i++)
+                {
+                    float z = m[(y + j) * w + x + i];
+                    if (z < -1e8f) continue;
+                    float g = (i == 0 ? 1f - ax : ax) * (j == 0 ? 1f - ay : ay) + 1e-4f;
+                    sum += z * g; sw += g;
+                }
+            return sw > 0f ? sum / sw : -1e9f;
+        }
+
+        /// <summary>outer: 1 = nothing near reaches further out this way. proud: 1 = it also stands above its surroundings.</summary>
+        public void Contact(in Vector3 p, in Vector3 n, out float outer, out float proud)
+        {
+            outer = 0f; proud = 0f;
+            for (int d = 0; d < 5; d++)
+            {
+                int a = DirAxis[d]; float sg = DirSign[d];
+                float facing = Mathf.Clamp01((Axis(n, a) * sg - 0.15f) / 0.55f);
+                if (facing <= 0f) continue;
+                Plane(p - _cLo, a, out float u, out float v);
+                float depth = Axis(p, a) * sg;
+                float far = Read(_outer[d], _cw[d], _ch[d], u, v), mean = Read(_around[d], _cw[d], _ch[d], u, v);
+                if (far < -1e8f) continue;
+                float o = facing * Mathf.Clamp01(1f - (far - depth - 0.0015f) / 0.006f);
+                // the sides and the underside are touched more than the top, the muzzle end least
+                o *= d == 3 ? 0.8f : d == 4 ? 0.7f : 1f;
+                if (o > outer) outer = o;
+                float pr = o * Mathf.Clamp01((depth - mean - 0.001f) / 0.007f);
+                if (pr > proud) proud = pr;
+            }
         }
 
         // ------------------------------------------------------------------ closed-off surroundings
