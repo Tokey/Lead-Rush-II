@@ -280,7 +280,7 @@ namespace LR2.Net
             if (_s == null) return;
             var st = S;
             // the host's movement rules hold for every PC of the match
-            LR2.Core.LR2MoveRules.TakeMatch(st.smoothSlide, st.blockedSpeed, st.stairHold, st.wallBlock);
+            LR2.Core.LR2MoveRules.TakeMatch(st.smoothSlide, st.blockedSpeed, st.stairHold, st.wallBlock, st.falls);
             Health.NetFriendlyFire = st.friendlyFire;
             LR2Firearm.NetConcealEffects = st.concealGunEffects;
             LR2.World.KillcamDirector.NetDisabled = !st.killcam;

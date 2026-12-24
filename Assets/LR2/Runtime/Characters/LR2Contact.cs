@@ -62,7 +62,7 @@ namespace LR2.Characters
                 if (_bot != null && _bot.IsDistantOffscreenThrottled) return false;
                 if (KillcamDirector.IsPlaying || TelemetryMatchReplayer.IsPlaying) return false;
                 var movement = _soldier.Movement;
-                return movement != null && movement.State is not (SoldierMoveState.Sliding or SoldierMoveState.Mantling or SoldierMoveState.InAir);
+                return movement != null && movement.State is not (SoldierMoveState.Sliding or SoldierMoveState.Mantling or SoldierMoveState.InAir or SoldierMoveState.Rolling);
             }
         }
 

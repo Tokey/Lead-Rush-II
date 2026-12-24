@@ -79,7 +79,8 @@ namespace LR2.Characters
             _wasAir = air;
             if (air && !_skipThisAir) _activeUntil = Time.time + landingSeconds;
             // a change of stance, a slide or a mantle right after the landing is meant to move the view: let go
-            else if (low || state == SoldierMoveState.Sliding || state == SoldierMoveState.Mantling) _activeUntil = 0f;
+            // and so is a graded landing or a roll (LR2Falls)
+            else if (low || state is SoldierMoveState.Sliding or SoldierMoveState.Mantling or SoldierMoveState.Rolling || move.LandGrade != LandGrade.None) _activeUntil = 0f;
             bool active = Time.time < _activeUntil;
 
             _weight = Mathf.MoveTowards(_weight, active ? 1f : 0f, dt / (active ? 0.05f : Mathf.Max(0.02f, releaseSeconds)));

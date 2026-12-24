@@ -1344,6 +1344,7 @@ namespace LR2.World
             // B354: one soldier walks through every kind of movement while a camera goes along
             if (_parts != null && Wanted("legs")) yield return LegsFilm(outside, outsideYaw);   // LR2PairShots.Legs.cs
             if (_parts != null && Wanted("fall")) yield return FallFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("falls")) yield return FallsFilm(outside, outsideYaw); // LR2PairShots.Falls.cs
             if (_parts != null && Wanted("litter")) yield return LitterFilm();
             if (_parts != null && Wanted("gun")) yield return GunFilm(outside, outsideYaw);
             if (_parts != null && Wanted("melee")) yield return MeleeFilm(outside, outsideYaw); // LR2PairShots.Melee.cs

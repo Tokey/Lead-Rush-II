@@ -73,7 +73,7 @@ namespace LR2.Weapons
             var move = owner.Movement;
             bool busy = owner.IsDead || owner.IsProning || owner.IsQuickMelee || owner.IsStabbing || owner.IsThrowingGrenade || owner.IsSwitchingWeapon ||
                         owner.IsEditingAttachments || owner.IsIntroInspecting || owner.IsSprinting ||
-                        (move != null && (move.State == SoldierMoveState.Sliding || move.State == SoldierMoveState.Mantling));
+                        (move != null && (move.State == SoldierMoveState.Sliding || move.State == SoldierMoveState.Mantling || move.State == SoldierMoveState.Rolling));
             // aimed or fired at a wall the gun is back on the line of the round: the shot itself never waits for it
             bool onLine = owner.IsAiming || gun.AdsEased > 0.5f || gun.FiringNow;
             float goal = busy || onLine ? 0f : 1f;

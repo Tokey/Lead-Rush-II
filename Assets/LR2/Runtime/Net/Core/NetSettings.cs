@@ -249,10 +249,12 @@ namespace LR2.Net
         public bool stairHold = OwnStairHold;
         [NetOpt("Match", "No fire against a wall", "A soldier who leans on a wall he faces cannot fire or raise the sight.")]
         public bool wallBlock = OwnWallBlock;
+        [NetOpt("Match", "Hard landings", "A fall from high up is landed in the knees or on a hand, and the gun is down for a moment.")]
+        public bool falls = OwnFalls;
 
-        /// <summary>What the four movement rules above start with on the host's PC: its own run switches (LR2MoveRules sets these;
+        /// <summary>What the five movement rules above start with on the host's PC: its own run switches (LR2MoveRules sets these;
         /// this file knows nothing of the game, so that console tests can build it).</summary>
-        public static bool OwnSmoothSlide = true, OwnBlockedSpeed = true, OwnStairHold = true, OwnWallBlock = true;
+        public static bool OwnSmoothSlide = true, OwnBlockedSpeed = true, OwnStairHold = true, OwnWallBlock = true, OwnFalls = true;
 
         // ================================================================ reflection table
         public sealed class Option

@@ -143,6 +143,33 @@ namespace LR2.Core
             }
         }
 
+        private static int? _cachedRollView;
+        private static bool? _cachedAutoRoll;
+
+        /// <summary>How far the eye goes with a roll: 0 full (the default), 1 reduced, 2 off. It never turns over. A scripted run starts
+        /// from the default and never writes the player's choice.</summary>
+        public static int RollView
+        {
+            get => _cachedRollView ??= LR2RunFlags.IsAutomatedRun ? 0 : Mathf.Clamp(GetI("v25.RollView", 0), 0, 2);
+            set
+            {
+                int v = Mathf.Clamp(value, 0, 2);
+                _cachedRollView = v;
+                if (LR2RunFlags.IsAutomatedRun) Notify(); else SetI("v25.RollView", v);
+            }
+        }
+
+        /// <summary>Roll at every landing that allows one, without the crouch key.</summary>
+        public static bool AutoRoll
+        {
+            get => _cachedAutoRoll ??= !LR2RunFlags.IsAutomatedRun && GetB("v25.AutoRoll", false);
+            set
+            {
+                _cachedAutoRoll = value;
+                if (LR2RunFlags.IsAutomatedRun) Notify(); else SetB("v25.AutoRoll", value);
+            }
+        }
+
         /// <summary>What the bots write in the chat: 0 lobby (default: swear words with a star, insults), 1 clean (neither), 2 off.</summary>
         public static int ChatTone { get => Mathf.Clamp(GetI("v22.ChatTone", 0), 0, 2); set => SetI("v22.ChatTone", Mathf.Clamp(value, 0, 2)); }
 

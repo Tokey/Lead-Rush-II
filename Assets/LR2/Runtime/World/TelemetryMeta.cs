@@ -629,7 +629,7 @@ namespace LR2.World
             "LR2PsoCache.WarmEnabled", "LR2HitchLog.On", "LR2RayTracingController.RasterLookOff",
             "LR2RayTracingController.DxrActive", "LR2NeuralRendering.Enabled", "LR2NeuralRendering.Available",
             "LR2Anim.Legs", "LR2Anim.CameraBeat", "LR2Anim.GunWeight", "LR2GunAtWall.Enabled",
-            "LR2Anim.MoveFlow", "LR2Anim.ReadyPose", "LR2Anim.WallBlock", "LR2Anim.Bumps", "LR2Anim.Stairs", "LR2Anim.SmoothSlide"
+            "LR2Anim.MoveFlow", "LR2Anim.ReadyPose", "LR2Anim.WallBlock", "LR2Anim.Bumps", "LR2Anim.Stairs", "LR2Anim.SmoothSlide", "LR2Anim.Falls"
         };
 
         /// <summary>The switches that change how guns, bodies, walls, bullets and bots behave, and the picture around them.</summary>

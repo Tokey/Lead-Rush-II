@@ -224,7 +224,7 @@ namespace LR2.Characters
             bool beat = OnTheBeat;
             // a slide is not a walk: the bob dies away
             bool slides = beat && LR2MoveRules.SmoothSlide && move.State == SoldierMoveState.Sliding;
-            float speed = stands && !slides ? move.Speed : 0f;
+            float speed = stands && !slides && move.State != SoldierMoveState.Rolling ? move.Speed : 0f;
             bool sprinting = move.BodySprint;
             bool onStairs = beat && stands && LR2MoveRules.StairHold && LR2.World.LR2Stairs.On(_soldier.transform.position, out _);
             _stairs = Mathf.MoveTowards(_stairs, onStairs ? 1f : 0f, dt / 0.15f);
@@ -236,6 +236,7 @@ namespace LR2.Characters
             {
                 // the size went from 0.30 to 1.49 in the one frame a sprint began, and to nothing in the frame of a jump: 4 to 6 cm
                 float ease = !stands ? 0.08f : slides || speed01 > _bobSize ? 0.12f : 0.18f;
+                if (_soldier.Movement.HeavyLanding || move.State == SoldierMoveState.Rolling) speed01 = 0f;        // no beat of steps in a heavy landing or a roll
                 _bobSize = Mathf.SmoothDamp(_bobSize, speed01, ref _bobSizeVel, ease, Mathf.Infinity, dt);
                 speed01 = _bobSize;
                 float fix = _beatError * (1f - Mathf.Exp(-dt / 0.10f));

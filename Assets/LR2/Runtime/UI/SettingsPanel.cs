@@ -200,6 +200,7 @@ namespace LR2.UI
             if (toggleAim != null) toggleAim.isOn = LR2Settings.ToggleAim;
             if (toggleSprint != null) toggleSprint.isOn = LR2Settings.ToggleSprint;
             if (autoSprint != null) autoSprint.isOn = LR2Settings.AutoSprint;
+            if (_autoRoll != null) _autoRoll.isOn = LR2Settings.AutoRoll;
             if (bodycamLook != null) bodycamLook.isOn = LR2Settings.BodycamLook;
             if (motionBlur != null) motionBlur.isOn = LR2Settings.MotionBlur;
             if (filmGrain != null) filmGrain.isOn = LR2Settings.FilmGrain;
@@ -370,9 +371,51 @@ namespace LR2.UI
             HookStep(_chatTonePrev, _chatToneNext, () => LR2Settings.ChatTone, () => ChatToneLabels.Length, i => LR2Settings.ChatTone = i);
         }
 
+        private Button _rollPrev, _rollNext;
+        private TMP_Text _rollValue;
+        private Toggle _autoRoll;
+        private static readonly string[] RollViewLabels = { "FULL", "REDUCED", "OFF" };
+
+        /// <summary>ROLL VIEW and AUTO ROLL on the GAMEPLAY tab, under CHAT TONE, copied from the rows MINIMAP RANGE and CAPTURE TOWER.</summary>
+        private void AddRollRows()
+        {
+            if (minimapZoomValue == null || flagVisuals == null || _rollValue != null) return;
+            var zoomSlot = minimapZoomValue.transform.parent as RectTransform;
+            var root = zoomSlot != null ? zoomSlot.parent : null;
+            var right = root != null ? root.Find("Label_LLM CONTROL MODE") as RectTransform : null;
+            if (right == null) return;
+            float y = (LR2Edition.Research ? -640f : -372f) - 55f;
+            var view = CopyRow(root, "MINIMAP RANGE", zoomSlot, "ROLL VIEW", new Vector2(right.anchoredPosition.x, y));
+            if (view != null)
+            {
+                var buttons = view.GetComponentsInChildren<Button>(true);
+                if (buttons.Length == 2) { _rollPrev = buttons[0]; _rollNext = buttons[1]; }
+                var value = view.Find(minimapZoomValue.name);
+                if (value != null) _rollValue = value.GetComponent<TMP_Text>();
+                HookStep(_rollPrev, _rollNext, () => LR2Settings.RollView, () => RollViewLabels.Length, i => LR2Settings.RollView = i);
+            }
+            var auto = CopyRow(root, "CAPTURE TOWER", flagVisuals.transform.parent as RectTransform, "AUTO ROLL", new Vector2(right.anchoredPosition.x, y - 55f));
+            if (auto != null) _autoRoll = auto.GetComponentInChildren<Toggle>(true);
+        }
+
+        private static RectTransform CopyRow(Transform root, string like, RectTransform slot, string key, Vector2 at)
+        {
+            var label = root.Find("Label_" + like) as RectTransform;
+            if (label == null || slot == null || slot.parent != root) return null;
+            var newLabel = Instantiate(label, root);
+            var newSlot = Instantiate(slot, root);
+            newLabel.name = "Label_" + key;
+            newSlot.name = "Slot_" + key;
+            newLabel.anchoredPosition = at;
+            newSlot.anchoredPosition = new Vector2(at.x + slot.anchoredPosition.x - label.anchoredPosition.x, at.y);
+            if (newLabel.TryGetComponent<TMP_Text>(out var text)) text.text = key;
+            return newSlot;
+        }
+
         private void Awake()
         {
             AddChatRow();
+            AddRollRows();
             AddGSyncRow();
             Polish();
             Hook(sensitivity, v => LR2Settings.MouseSensitivity = v);
@@ -390,6 +433,7 @@ namespace LR2.UI
             Hook(toggleAim, v => LR2Settings.ToggleAim = v);
             Hook(toggleSprint, v => LR2Settings.ToggleSprint = v);
             Hook(autoSprint, v => LR2Settings.AutoSprint = v);
+            Hook(_autoRoll, v => LR2Settings.AutoRoll = v);
             Hook(bodycamLook, v => LR2Settings.BodycamLook = v);
             Hook(motionBlur, v => LR2Settings.MotionBlur = v);
             Hook(filmGrain, v => LR2Settings.FilmGrain = v);
@@ -731,6 +775,8 @@ namespace LR2.UI
                 hitmarkerStyleValue.text = HitmarkerStyleLabels[Mathf.Clamp(LR2Settings.HitmarkerStyle, 0, HitmarkerStyleLabels.Length - 1)];
             if (minimapZoomValue != null)
                 minimapZoomValue.text = MinimapZoomLabels[LR2Settings.MinimapZoom];
+            if (_rollValue != null)
+                _rollValue.text = RollViewLabels[LR2Settings.RollView];
             if (_chatToneValue != null)
                 _chatToneValue.text = ChatToneLabels[LR2Settings.ChatTone];
             if (botDifficultyValue != null)

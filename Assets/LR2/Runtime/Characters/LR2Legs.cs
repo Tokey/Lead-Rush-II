@@ -289,7 +289,10 @@ namespace LR2.Characters
 
         private bool Wants =>
             _movement.Stance != SoldierStance.Prone && !_soldier.IsProning &&
-            (_movement.State != SoldierMoveState.InAir || _movement.StepsDown) && (_movement.State != SoldierMoveState.Sliding || _movement.SlideRising) && _movement.State != SoldierMoveState.Mantling;
+            (_movement.State != SoldierMoveState.InAir || _movement.StepsDown) && (_movement.State != SoldierMoveState.Sliding || _movement.SlideRising) && _movement.State != SoldierMoveState.Mantling &&
+            _movement.State != SoldierMoveState.Rolling &&
+            // a heavy landing has the legs until it is well on the way up (LR2Falls)
+            !(_movement.HeavyLanding && _movement.LandAge < 0.6f * LR2FallCurves.Length(_movement.LandGrade, _movement.LandHeight));
 
         private void LateUpdate()
         {
