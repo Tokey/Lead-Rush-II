@@ -590,8 +590,9 @@ namespace LR2.Characters
             eye.SetPositionAndRotation(eyeNow, lookNow);
 
             // the gun goes with the view, then lags and dips on its own (hip only: in the sight the picture stays as it is)
-            float lag = Mathf.Clamp(-vy * 0.006f, -0.03f, 0.05f) * a * hip;
-            float dipped = (_gunDip + 4f * a + 8f * f01) * hip;
+            // (first film: 5 cm up and 12 degrees round the grip put the stock in front of the right eye, half the view was receiver)
+            float lag = Mathf.Clamp(-vy * 0.003f, -0.02f, 0.018f) * a * hip;
+            float dipped = (_gunDip + 2f * a + 2f * f01) * hip;
             Vector3 gunNow = eyeNow + view * (gunAt - eyeAt) + Vector3.up * (lag - _gunDown * hip);
             Quaternion gunNowTurn = Quaternion.AngleAxis(dipped, lookNow * Vector3.right) * view * gunTurn;
             float away = Mathf.Clamp01(_away);
