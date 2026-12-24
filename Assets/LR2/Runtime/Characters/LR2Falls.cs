@@ -181,6 +181,8 @@ namespace LR2.Characters
             _shownDrop = _shownBank = ViewPitch = 0f;
         }
 
+        private LR2Glide _low = new LR2Glide(1f);           // how far down a landing goes: half when he crouches
+
         private void ClearChannels()
         {
             _air = _long = _reach = _moving = _extraLean = _extraDrop = default;
@@ -413,6 +415,9 @@ namespace LR2.Characters
             }
             bool landing = grade != LandGrade.None && t < LR2FallCurves.Length(grade, drop) && state != SoldierMoveState.InAir &&
                            state != SoldierMoveState.Mantling && _movement.Stance != SoldierStance.Prone;
+            float lowTo = _soldier.IsCrouching ? 0.5f : 1f;
+            if (!landing || t < 0.02f) _low = new LR2Glide(lowTo);
+            else _low.Step(lowTo, 0.09f, dt);
             if (!landing)
             {
                 float fade = Mathf.Exp(-dt / Tau);
@@ -424,7 +429,8 @@ namespace LR2.Characters
             }
 
             if (_touched != _movement.LandCount) _hasHandSpot = false;      // a landing he was not posed for from its start
-            float low = _soldier.IsCrouching ? 0.5f : 1f;            // crouched he is half way down already
+            // crouched he is half way down already; one who crouches in the landing goes over to that softly (19 cm in a frame before)
+            float low = _low.x;
             float depth = LR2FallCurves.Depth(grade, drop) * low, dip = LR2FallCurves.Dip(grade, drop, t, LR2FallCurves.BottomAt(grade));
             bool heavy = grade == LandGrade.Heavy;
             _depth = depth * dip;
