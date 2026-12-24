@@ -34,8 +34,36 @@ namespace LR2.World
 
         private static float Hash(uint seed, uint k) => LR2BentBar.Hash(seed, k);
 
-        /// <summary>Adds one piece. <paramref name="origin"/> is taken off every point.</summary>
-        public void Add(LR2BentBar b, int piece, LR2BentBar[] all, Vector3 origin, float settle = 1f)
+        /// <summary>Adds one piece. <paramref name="origin"/> is taken off every point. <paramref name="tube"/>: a square bar is drawn as a
+        /// round tube of this radius, as the detail shows it while it is whole (LR2DetailBars); 0 draws it as it is. Look only: the numbers
+        /// of the bar, which the next rounds, the colliders and a replay use, are the old ones again afterwards.</summary>
+        public void Add(LR2BentBar b, int piece, LR2BentBar[] all, Vector3 origin, float settle = 1f, float tube = 0f)
+        {
+            if (tube <= 0f || b.round) { _from = Vector2.zero; Piece(b, piece, all, origin, settle); return; }
+            _from = new Vector2(b.HalfAcross(0), b.HalfAcross(1));
+            float hu = b.hu, hv = b.hv;
+            b.hu = b.hv = tube;
+            b.round = true;
+            try { Piece(b, piece, all, origin, settle); }
+            finally { b.hu = hu; b.hv = hv; b.round = false; }
+        }
+
+        private Vector2 _from;      // half sides of the square that is drawn round, or zero
+
+        /// <summary>A hole as it fits on the round tube: at the same share of its side, and never wider than that.</summary>
+        private LR2BentBar.Hole Fit(LR2BentBar b, in LR2BentBar.Hole hole, int f)
+        {
+            var h = hole;
+            if (_from.x <= 0f || !h.on) return h;
+            float half = b.HalfAcross(f), small = Mathf.Min(1f, half * 0.9f / Mathf.Max(1e-5f, h.bare));
+            h.radius *= small;
+            h.bare *= small;
+            float room = half * 0.96f - h.bare;
+            h.across = Mathf.Clamp(h.across * half / ((f & 1) == 0 ? _from.x : _from.y), -room, room);
+            return h;
+        }
+
+        private void Piece(LR2BentBar b, int piece, LR2BentBar[] all, Vector3 origin, float settle)
         {
             float lo = b.Low(piece), hi = b.High(piece);
             bool tornLo = piece > 0, tornHi = piece < b.cuts.Count;
@@ -195,7 +223,7 @@ namespace LR2.World
                     float across = Spread[j] * half, along = 0f, sink = 0f;
                     if (wound != null && wound.face[f].on && j >= 1 && j <= 7)
                     {
-                        ref var h = ref wound.face[f];
+                        var h = Fit(b, wound.face[f], f);
                         int x = j - 4, y = line.row - 4, level = Mathf.Max(Mathf.Abs(x), Mathf.Abs(y));      // 3 rim of the paint, 2 rim of the hole, 1 and 0 in it
                         float angle = Around(x, y, level);
                         uint tooth = (uint)Mathf.RoundToInt(angle * 24f / (2f * Mathf.PI)) % 24u;
@@ -219,8 +247,8 @@ namespace LR2.World
                         float away = s - w.s;
                         for (int g = 0; g < 4; g++)
                         {
-                            ref var h = ref w.face[g];
-                            if (!h.on) continue;
+                            if (!w.face[g].on) continue;
+                            var h = Fit(b, w.face[g], g);
                             Vector2 c = rest - b.OnFace(g, h.across);
                             float ds = away - h.ds, soft = h.exit ? 0.009f : 0.004f + h.radius * 2.4f, e = (c.sqrMagnitude + ds * ds) / (soft * soft);
                             if (e > 7f) continue;

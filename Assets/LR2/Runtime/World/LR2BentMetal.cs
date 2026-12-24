@@ -58,6 +58,7 @@ namespace LR2.World
             public int shown;
             public float settle = 1f;
             public bool waits;
+            public float tube;                  // radius of the round tube the detail draws for it, 0: none
         }
 
         private readonly LR2BentYard _yard = new LR2BentYard();
@@ -137,7 +138,7 @@ namespace LR2.World
                     var bar = OfBox(r.transform, !rail, fixedBar);
                     if (bar == null || r.GetComponentInParent<DestructibleProp>() != null) continue;
                     bars.Add(bar);
-                    views.Add(new View { source = r, material = r.sharedMaterial, collider = r.GetComponent<Collider>() });
+                    views.Add(new View { source = r, material = r.sharedMaterial, collider = r.GetComponent<Collider>(), tube = Detail.DetailRails.BarKindOf(n, out var kind) ? Detail.DetailRails.Radius(kind) : 0f });
                     if (fixedBar) fence++; else if (n[0] == 'S') stairs++; else if (rail) rails++; else posts++;
                 }
                 root.GetComponentsInChildren(false, s_boxes);
@@ -379,7 +380,7 @@ namespace LR2.World
             if (b.nodes.Count == 0) b.Trace(_yard.bars);
             Vector3 origin = b.Rest(b.length * 0.5f);
             s_mesh.Clear();
-            for (int p = 0; p <= b.cuts.Count; p++) if (!b.gone[p]) s_mesh.Add(b, p, _yard.bars, origin, Ease(v.settle));
+            for (int p = 0; p <= b.cuts.Count; p++) if (!b.gone[p]) s_mesh.Add(b, p, _yard.bars, origin, Ease(v.settle), Tube(v));
             if (v.go == null) v.go = Make(b.post ? "Bent post" : "Bent rail", v, transform, out v.mesh);
             v.go.transform.position = origin;
             Fill(v.mesh);
@@ -387,6 +388,9 @@ namespace LR2.World
             Original(v, false);
             Follow(b, v);
         }
+
+        /// <summary>Round while the detail draws the whole bars round, or the first bullet would turn a pipe into a box.</summary>
+        private static float Tube(View v) => Detail.LR2DetailBars.Round ? v.tube : 0f;
 
         private static float Ease(float t) => t >= 1f ? 1f : 1f - (1f - t) * (1f - t) * Mathf.Cos(t * 5.5f);
 
@@ -519,7 +523,7 @@ namespace LR2.World
             uint seed = LR2BentBar.Mix((uint)l.bar, (uint)Mathf.RoundToInt(l.lo * 1000f));
             Vector3 centre = b.Rest((l.lo + l.hi) * 0.5f);
             s_mesh.Clear();
-            s_mesh.Add(b, piece, _yard.bars, centre);
+            s_mesh.Add(b, piece, _yard.bars, centre, 1f, Tube(v));
             if (s_mesh.V.Count == 0) return;
             _pieces.RemoveAll(p => p == null);
             while (_pieces.Count >= MostPieces) { Destroy(_pieces[0].gameObject); _pieces.RemoveAt(0); }

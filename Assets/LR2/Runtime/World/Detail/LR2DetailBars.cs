@@ -14,7 +14,7 @@ namespace LR2.World.Detail
     /// </summary>
     public sealed class LR2DetailBars : MonoBehaviour
     {
-        /// <summary>Hit bars are drawn round too (look only, see LR2BentMesh).</summary>
+        /// <summary>Hit bars are drawn round too (look only, see LR2BentMesh.Add).</summary>
         public static bool Round { get; private set; }
 
         private sealed class Bar
