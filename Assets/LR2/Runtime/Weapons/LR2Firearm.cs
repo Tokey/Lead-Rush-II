@@ -2990,6 +2990,7 @@ namespace LR2.Weapons
             if (_runtimeProfile != null) Destroy(_runtimeProfile);
             if (_grenadeRuntime != null) Destroy(_grenadeRuntime);
             if (_cameraSettle != null) Destroy(_cameraSettle);
+            if (_playerRecoilData != null) Destroy(_playerRecoilData);
         }
 
         /// <summary>Early reflections delegated to LR2GunAudio (private audio PRNG, listener range cap).</summary>
