@@ -73,11 +73,16 @@ namespace LR2.World
                 ("t10_sprint", 3f, 3, false, 0.2f, 0, 1), ("t10_crouch", 3f, 3, false, 0.2f, 0, 2), ("t10_walk", 3f, 3, false, 0.2f, 0, 0),
             };
             int viewBefore = LR2Settings.RollView;
+            // -lr2FallCases t5_roll,t3_h520 : only these; -lr2FallViews side | own : only this way of looking
+            string onlyCases = LR2PresenterProbe.Arg("-lr2FallCases"), onlyView = LR2PresenterProbe.Arg("-lr2FallViews");
+            string[] chosen = string.IsNullOrEmpty(onlyCases) ? null : onlyCases.Split(',');
             foreach (bool fromSide in new[] { false, true })
             {
                 side = fromSide;
+                if (!string.IsNullOrEmpty(onlyView) && onlyView != (side ? "side" : "own")) continue;
                 foreach (var c in cases)
                 {
+                    if (chosen != null && Array.IndexOf(chosen, c.name) < 0) continue;
                     doing = "";
                     var things = stage.Group(c.name);
                     // the edge at z 0: he starts a metre and a half behind it
