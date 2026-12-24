@@ -1294,6 +1294,9 @@ namespace LR2.World
                     // shows, 7 to 20 cm from the eye, by design; the old 0.20 m failed those. 1 cm margin for the sway since the drop was placed.
                     if (cam != null && cam.transform.InverseTransformPoint(r.transform.position).z < GunBloodFX.NearLimit(cam) - 0.01f) nearLens++;
                 }
+                // 12-24: blood beads in the runoff are no objects of their own: on the surface by construction
+                onWeapon += fx.RunoffBloodBeads(cam, out int runoffNear);
+                nearLens += runoffNear;
                 Check(fx.ActiveGunDropletCount >= 3 && onWeapon >= 3 && detached == 0 && nearLens == 0 && underBarrel == 0 && floating == 0, "GunBlood.StuckToWeapon",
                     $"count={fx.ActiveGunDropletCount} onWeapon={onWeapon} detached={detached} nearLens={nearLens} underBarrel={underBarrel} floating={floating} unknown={unknown} inView={fx.CountVisibleDrops(cam)}");
                 if (cam != null && SceneManager.GetActiveScene().name.Contains("Saltworks"))

@@ -367,6 +367,12 @@ namespace LR2.FX
                         Vector3 v = cam.WorldToViewportPoint(d.go.transform.position);
                         at += System.FormattableString.Invariant($" ({v.x:0.00},{v.y:0.00} {d.size * 1000f:0.0}mm{(d.bead ? "" : " splat")})");
                     }
+            if (RunoffOn)
+            {
+                _sim.Count(out int rs, out int rr, out int rh, out int rf, out int rb);
+                gb += rb;
+                gw += rs + rr + rh + rf - rb;
+            }
             string arm = "";
             if (cam != null)
                 foreach (var d in _clothDrops)
@@ -377,7 +383,7 @@ namespace LR2.FX
                     }
             return $"gun drops {gw} water, {gb} blood; arm drops {cw} water, {cb} blood; arm points {_armSpots.Count}"
                 + (at.Length > 0 ? "; gun blood at" + at : "") + (arm.Length > 0 ? "; arm drops at" + arm : "")
-                + $"; [{GunDiag()}] [{ClothDiag()}]";
+                + $"; [{RunoffDiag()}] [{GunDiag()}] [{ClothDiag()}]";
         }
 
         /// <summary>Checks: blood as from a kill at arm's length, on the gun and the arms.</summary>
