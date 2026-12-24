@@ -211,7 +211,7 @@ namespace LR2.FX
             float to = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.8f, rain)), steam = Mathf.Min(1f, to * 1.3f);
             s.x = Mathf.MoveTowards(s.x, to, seconds / (to > s.x ? 23f : 45f));
             s.y = Mathf.MoveTowards(s.y, to, seconds / (to > s.y ? 16f : 20f));
-            s.z = Mathf.MoveTowards(s.z, steam, seconds / (steam > s.z ? 3f : 55f));
+            s.z = Mathf.MoveTowards(s.z, steam, seconds / (steam > s.z ? 3f : Mathf.Lerp(12f, 55f, s.x)));      // a short shower dries soon
             return s;
         }
 

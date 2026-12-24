@@ -161,7 +161,7 @@ namespace LR2.FX
         /// 0.17 stood here as if they were light, which made 0.19, 0.02: a dark red lamp).</summary>
         private static readonly Color Glow = new Color(1f, 0.665f, 0.397f);
         /// <summary>The same in hard rain: the flames are cooler, their light redder.</summary>
-        private static readonly Color WetGlow = new Color(1f, 0.53f, 0.27f);
+        private static readonly Color WetGlow = new Color(1f, 0.61f, 0.34f);
 
         /// <summary>Which fires have the open sky over them: asked at the start and every 3 s, for a roof can fall. What changes, changes slowly.</summary>
         private void Roofs()

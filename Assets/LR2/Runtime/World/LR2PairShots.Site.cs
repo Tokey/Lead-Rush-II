@@ -64,6 +64,7 @@ namespace LR2.World
                     yield return Frames(540);
                     weather.StormFx?.Quiet(900f);
                 }
+                LR2FireKit.Hold = when == "day" ? Vector3.zero : null;      // not what the weather before this one has left
                 foreach (float far in new[] { 20f, 8f, 3f })
                 {
                     float d = Mathf.Min(shape.Reach * 0.55f + far, free - 0.6f);

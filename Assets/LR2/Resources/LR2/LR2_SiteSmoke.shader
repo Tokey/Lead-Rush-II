@@ -114,7 +114,7 @@ Shader "LR2/SiteSmoke"
                 {
                     // the first drops on hot things: thick puffs (embers not yet cold), then less. Never a row: most puffs are nearly
                     // nothing and each leaves from its own spot
-                    float burst = saturate(_LR2FireWet.z - _LR2FireWet.x) * open;
+                    float burst = saturate(_LR2FireWet.z - _LR2FireWet.x) * open * saturate(_LR2FireTime.y * 2.5);
                     dense *= (steam * 0.75 + burst * 1.6) * (0.12 + 2.0 * smoothstep(0.3, 0.9, r1));
                     from.xz += (float2(r2, r3) - 0.5) * (2.2 * v.size.x);
                 }
@@ -136,6 +136,7 @@ Shader "LR2/SiteSmoke"
                 if (kind < 0.5) radius *= 1.0 + 0.18 * wet;
                 float thin = kind < 0.5 ? pow(saturate(v.size.x / radius * 1.9), 0.75) : saturate(v.size.x * 1.6 / radius);
                 dense *= thin * (column ? 1.0 : smoothstep(0.0, 0.12, u)) * (1.0 - smoothstep(0.45, 1.0, u));
+                if (kind > 1.5) dense /= 1.0 + 1.1 * dense;      // steam is never solid: a full card shows its torn holes as hard black specks
                 if (dense < 0.004) { o.positionCS = float4(2, 2, 2, 1); return o; }
 
                 float3 view = normalize(p), right = normalize(cross(float3(0, 1, 0), view) + float3(1e-4, 0, 0)), up = cross(view, right);
@@ -209,7 +210,7 @@ Shader "LR2/SiteSmoke"
                             + SfNoise2(float2(q.x * 2.4 + age * 0.3 + i.more.w * 3.0, born * 4.1)) * (0.26 + 0.34 * young)
                             + SfNoise2(float2(q.x * 5.5 - age * 0.5 + i.more.w * 5.0, born * 9.7)) * (0.04 + 0.36 * young)) + 0.16 * (SfNoise2(float2(q.x * 11.0 + age * 0.8 + i.more.w, born * 15.0)) - 0.25);      // the last: fine fuzz at the edges
                     // the edge is torn, holes open with age, the ends of the card run out into the neighbours
-                    float body = smoothstep(0.0, 0.40, 1.0 - abs(q.x) - 0.95 * (n - 0.22)), holes = lerp(1.0, smoothstep(0.24, 0.58, n), saturate(0.35 + 1.1 * i.way.w));
+                    float body = smoothstep(0.0, 0.40, 1.0 - abs(q.x) - 0.95 * (n - 0.22)), holes = lerp(1.0, smoothstep(0.24, 0.58, n), saturate(0.35 + 1.1 * i.way.w) * (i.book.w > 1.5 ? 0.55 : 1.0));
                     folds = 0.35 + 1.3 * n;
                     float end = 1.0 - q.y * q.y;
                     shape = body * holes * end * end * smoothstep(0.0, 0.45, age);

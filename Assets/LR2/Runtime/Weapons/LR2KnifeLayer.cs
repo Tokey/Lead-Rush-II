@@ -19,9 +19,11 @@ namespace LR2.Weapons
     {
         /// <summary><c>-lr2NoKnifeWay</c>: the knife stays where the animations of the pack hold it.</summary>
         public static readonly bool Enabled = !LR2RunFlags.HasFlag("-lr2NoKnifeWay");
-        public const float Contact = 0.154f;
+        public const float Contact = 0.154f, Seconds = 0.46f;
 
         public static readonly Vector3 HeldAt = new Vector3(0.135f, -0.135f, 0.32f), HeldBlade = new Vector3(-0.65f, 0.65f, 0.40f);
+        /// <summary>Degrees the hand turns on round the blade, after the wrist was made as straight as it goes.</summary>
+        public const float HeldRoll = 0f;
         /// <summary>Where the animations of the pack hold the knife at rest; what they add to it (steps, sway, raising, sprint) is kept.</summary>
         public static readonly Vector3 PackAt = new Vector3(0.131f, -0.130f, 0.221f);
         /// <summary>The elbow a relaxed arm would have: the wrist is kept as straight as the grip allows.</summary>
@@ -32,24 +34,30 @@ namespace LR2.Weapons
 
         /// <summary>Out of the lower right, drawn back beside the shoulder, through the middle, out to the lower left.</summary>
         private static readonly Way Stab = new Way(
-            0.000f, 0.270f, -0.270f, 0.220f, -0.30f, 0.60f, 0.74f,
-            0.070f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f,
-            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f,
-            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f,
-            0.300f, -0.045f, -0.170f, 0.330f, -0.50f, 0.35f, 0.79f,
-            0.430f, -0.020f, -0.300f, 0.280f, -0.50f, 0.35f, 0.79f);
+            0.000f, 0.270f, -0.270f, 0.220f, -0.30f, 0.60f, 0.74f, 0f,
+            0.070f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f, 0f,
+            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
+            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
+            0.300f, -0.045f, -0.170f, 0.330f, -0.50f, 0.35f, 0.79f, 0f,
+            0.430f, -0.020f, -0.300f, 0.280f, -0.50f, 0.35f, 0.79f, 0f);
         /// <summary>With the knife already in the hand the way begins and ends at the held place.</summary>
         private static readonly Way FromHeld = new Way(
-            0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f,
-            0.075f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f,
-            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f,
-            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f,
-            0.300f, 0.020f, -0.160f, 0.330f, -0.45f, 0.45f, 0.77f,
-            0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f);
+            0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f,
+            0.075f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f, 0f,
+            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
+            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
+            0.300f, 0.020f, -0.160f, 0.330f, -0.45f, 0.45f, 0.77f, 0f,
+            0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f);
 
-        public static void At(float t, bool drawn, out Vector3 place, out Vector3 blade) => (s_tried ?? (drawn ? Stab : FromHeld)).At(t, out place, out blade);
+        public static void At(float t, bool drawn, out Vector3 place, out Vector3 blade, out float roll) => (s_tried ?? (drawn ? Stab : FromHeld)).At(t, out place, out blade, out roll);
 
-        // for trying ways out without a build: -lr2KnifePoses <file>, seven numbers a line
+        public static void Held(out Vector3 place, out Vector3 blade, out float roll)
+        {
+            place = HeldAt; blade = HeldBlade; roll = HeldRoll;
+            s_tried?.At(100f, out place, out blade, out roll);
+        }
+
+        // for trying ways out without a build: -lr2KnifePoses <file>, eight numbers a line; the last line is also how it is held
         private static readonly Way s_tried = Try();
         private static Way Try()
         {
@@ -61,15 +69,15 @@ namespace LR2.Weapons
 
         private sealed class Way
         {
-            private readonly AnimationCurve[] _c = new AnimationCurve[6];
+            private readonly AnimationCurve[] _c = new AnimationCurve[7];
 
             public Way(params float[] numbers)
             {
-                int n = numbers.Length / 7;
-                for (int c = 0; c < 6; c++)
+                int n = numbers.Length / 8;
+                for (int c = 0; c < 7; c++)
                 {
-                    float V(int i) => numbers[i * 7 + 1 + c];
-                    float T(int i) => numbers[i * 7];
+                    float V(int i) => numbers[i * 8 + 1 + c];
+                    float T(int i) => numbers[i * 8];
                     var keys = new Keyframe[n];
                     for (int i = 0; i < n; i++)
                     {
@@ -86,10 +94,11 @@ namespace LR2.Weapons
                 }
             }
 
-            public void At(float t, out Vector3 place, out Vector3 blade)
+            public void At(float t, out Vector3 place, out Vector3 blade, out float roll)
             {
                 place = new Vector3(_c[0].Evaluate(t), _c[1].Evaluate(t), _c[2].Evaluate(t));
                 blade = new Vector3(_c[3].Evaluate(t), _c[4].Evaluate(t), _c[5].Evaluate(t)).normalized;
+                roll = _c[6].Evaluate(t);
             }
         }
     }
@@ -98,6 +107,7 @@ namespace LR2.Weapons
     public sealed class LR2KnifeLink
     {
         public Vector3 place, blade = Vector3.forward;
+        public float roll;
         /// <summary>How much of what the animations of the pack add to their held place is kept (1 at rest, 0 in a stab).</summary>
         public float keep = 1f;
         // ---- for checks
@@ -143,7 +153,7 @@ namespace LR2.Weapons
             // the blade is the up axis of the knife; round it the hand is turned until the wrist is as straight as this grip allows
             Vector3 lower = place - LR2KnifeWay.Elbow, hand = Vector3.ProjectOnPlane(handOn, Vector3.up), arm = Vector3.ProjectOnPlane(lower, link.blade);
             if (hand.sqrMagnitude < 1e-6f || arm.sqrMagnitude < 1e-6f) return;
-            Quaternion turn = Quaternion.LookRotation(arm, link.blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, Vector3.up));
+            Quaternion turn = Quaternion.AngleAxis(link.roll, link.blade) * Quaternion.LookRotation(arm, link.blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, Vector3.up));
 
             Vector3 to = ep + er * place;
             turn = er * turn;
