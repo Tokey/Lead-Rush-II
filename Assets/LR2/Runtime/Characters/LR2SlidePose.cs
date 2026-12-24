@@ -20,8 +20,8 @@ namespace LR2.Characters
         private static readonly float EyeTau = LR2RunFlags.Number("-lr2SlideEyeTau", 0.075f);
         private const float EyeAhead = 0.02f;           // metres in front of the hips
         private const float GunTau = 0.045f;
-        private const float RiseSeconds = 0.30f;        // from the slide's place to the place of the next pose
-        private const float LeaveSeconds = 0.22f;       // then what is left of the lag
+        private const float RiseSeconds = 0.36f;        // from the slide's place to the place of the next pose
+        private const float LeaveSeconds = 0.20f;       // then what is left of the lag
         private const float NeckBack = 0.10f, NeckDown = 0.17f;     // of the eye
         // coming up the hips rise faster than the eye did: it ended inside the vest. The eye leads the trunk up, and is never nearer to the neck than this
         private const float RiseTau = 0.05f, OverHips = 0.55f, NeckLeastBack = 0.085f, NeckLeastDown = 0.13f;
@@ -30,6 +30,8 @@ namespace LR2.Characters
 
         private SoldierController _soldier;
         private SoldierMovement _movement;
+        private LR2Legs _legs;
+        private bool _eyeOnHips;
         private BotController _bot;
         private Transform _hips, _neck, _head, _gun, _left, _right;
         private readonly Transform[] _spine = new Transform[3];
@@ -47,6 +49,9 @@ namespace LR2.Characters
 
         /// <summary>How much of the pose is his own (0 in every other state).</summary>
         public float Weight { get; private set; }
+
+        /// <summary>A slide or its get-up is posed here. The legs give the hips a softer way up then (<see cref="LR2Legs.HipsLate"/>).</summary>
+        public bool Active => _active;
 
         public void Configure(SoldierController soldier, Transform weaponBone)
         {
@@ -71,6 +76,9 @@ namespace LR2.Characters
             if (!_ready) { enabled = false; return; }
             if (!TryGetComponent(out LR2BodyRest rest)) rest = gameObject.AddComponent<LR2BodyRest>();
             rest.Slide = this;
+            _legs = GetComponent<LR2Legs>();
+            if (_legs != null) _legs.SlidePose = this;
+            _eyeOnHips = soldier.ViewCamera.transform.IsChildOf(_hips);
         }
 
         private void OnDisable()
@@ -98,12 +106,16 @@ namespace LR2.Characters
             Transform eye = _soldier.ViewCamera.transform;
             eye.GetPositionAndRotation(out Vector3 eyeAt, out Quaternion look);
             Quaternion frame = Quaternion.Euler(0f, _soldier.Yaw, 0f), undo = Quaternion.Inverse(frame);
+            // eye, gun and hands hang on the hips, which are late on their way up: their places are those without that
+            Vector3 late = _active && _legs != null ? _legs.HipsLate : Vector3.zero;
+            if (_eyeOnHips) eyeAt -= late;
             Vector3 root = transform.position, live = undo * (eyeAt - root);
             bool slides = _movement.SmoothSliding;
             if (!_active && !slides) { Remember(live, dt); return; }
 
             Quaternion back = Quaternion.Inverse(look);
             _gun.GetPositionAndRotation(out Vector3 gunAt, out Quaternion gunTurn);
+            gunAt -= late;
             Vector3 gunLive = back * (gunAt - eyeAt);
             Quaternion gunLiveTurn = back * gunTurn;
             if (!_active)
@@ -133,6 +145,8 @@ namespace LR2.Characters
 
             _left.GetPositionAndRotation(out Vector3 leftAt, out Quaternion leftTurn);
             _right.GetPositionAndRotation(out Vector3 rightAt, out Quaternion rightTurn);
+            leftAt -= late;
+            rightAt -= late;
             for (int i = 0; i < _spineCount; i++) Hold(_spine[i]);
             Hold(_head); Hold(_gun); Hold(_left); Hold(_right);
 

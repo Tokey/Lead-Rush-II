@@ -59,6 +59,7 @@ namespace LR2.Characters
 
         private sealed class Foot
         {
+            public Vector3 clipAnkle; public Quaternion clipFoot;
             public Transform thigh, shin, foot, toes;
             public float thighLength, shinLength;
             // resting pose, seen from a soldier who looks along +z
@@ -104,6 +105,14 @@ namespace LR2.Characters
         private bool _ready, _fresh = true;
 
         private float _weight;
+        private const float HipsUpTau = 0.08f;
+        private LR2SlidePose _slidePose;
+        /// <summary>The upper body of a slide; it says so itself when it is ready.</summary>
+        public LR2SlidePose SlidePose { set => _slidePose = value; }
+        private LR2Glide _hipsSide, _hipsUp, _hipsAhead;    // from the feet, in the frame of the view's yaw
+        private Vector3 _hipsClip, _hipsLate;
+        private float _comesUp = -1f, _hipsHold;            // seconds since he began to come up
+        private bool _hipsKnown;
         private Vector3 _lastAt;
         private Vector3 _speed;                             // planar, world, a little smoothed
         private float _rise, _run;                          // metres a second up and over the ground, a little smoothed
@@ -154,6 +163,9 @@ namespace LR2.Characters
         public float Weight => _weight;
         /// <summary>The feet go tread by tread, faster than on the flat: not every one of them is a footstep to be heard.</summary>
         public bool OnFlight => _gait;
+        /// <summary>Coming up from a slide: how far hips and all that hangs on them are behind the clip this frame (<see cref="StepHipsLate"/>).</summary>
+        public Vector3 HipsLate { get; private set; }
+
         /// <summary>The pelvis was moved in this frame; <see cref="ClipHips"/> and <see cref="ClipHipsTurn"/> are where the clip had it.</summary>
         public bool PelvisMoved { get; private set; }
         public Vector3 ClipHips { get; private set; }
@@ -314,14 +326,16 @@ namespace LR2.Characters
         {
             PelvisMoved = false;
             SpineShared = false;
+            HipsLate = Vector3.zero;
             if (!_ready) return;
             if (_soldier.IsDead) { _heldCount = 0; _weight = 0f; _fresh = true; return; }
             var data = LR2LegData.Get();
             if (data == null) return;
-            if (_bot != null && _bot.IsDistantOffscreenThrottled) { _weight = 0f; _fresh = true; return; }
+            if (_bot != null && _bot.IsDistantOffscreenThrottled) { _weight = 0f; _fresh = true; _hipsLate = Vector3.zero; return; }
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             bool wants = Wants;
+            StepHipsLate(wants, dt);
             if (_movement.Stance == SoldierStance.Prone) { _lying = true; _risingFor = 0f; }
             else if (_lying)
             {
@@ -358,6 +372,39 @@ namespace LR2.Characters
             Draw(at, dt);
             s_ticks += System.Diagnostics.Stopwatch.GetTimestamp() - began;
             s_frames++;
+        }
+
+        /// <summary>
+        /// Out of a smooth slide the clips throw the hips 40 cm forward and 40 up in 0.18 s, 10 cm a frame, and the trunk was left lying behind
+        /// them (12-24: the chest turned over by 120 degrees). The hips get a curve of their own up to the run; <see cref="LR2SlidePose"/>
+        /// brings the trunk along on it.
+        /// </summary>
+        private void StepHipsLate(bool wants, float dt)
+        {
+            _hipsLate = Vector3.zero;
+            if (_slidePose == null || !_slidePose.Active || dt < 1e-4f) { _comesUp = -1f; _hipsKnown = false; return; }
+            Quaternion frame = Quaternion.Euler(0f, _soldier.Yaw, 0f);
+            Vector3 clip = Quaternion.Inverse(frame) * (_hips.position - transform.position);
+            if (_movement.SmoothSliding && !_movement.SlideRising || !_hipsKnown)
+            {
+                Vector3 way = _hipsKnown ? Vector3.ClampMagnitude((clip - _hipsClip) / dt, 3f) : Vector3.zero;
+                _hipsSide = new LR2Glide(clip.x) { v = way.x };
+                _hipsUp = new LR2Glide(clip.y) { v = way.y };
+                _hipsAhead = new LR2Glide(clip.z) { v = way.z };
+                _hipsClip = clip;
+                _hipsKnown = true;
+                _comesUp = -1f;
+                _hipsHold = 1f;
+                return;
+            }
+            _hipsClip = clip;
+            _comesUp = _comesUp < 0f ? 0f : _comesUp + dt;
+            _hipsSide.Step(clip.x, HipsUpTau, dt);
+            _hipsUp.Step(clip.y, HipsUpTau, dt);
+            _hipsAhead.Step(clip.z, HipsUpTau, dt);
+            _hipsHold = Mathf.MoveTowards(_hipsHold, wants ? 1f : 0f, dt / 0.09f);
+            float own = _hipsHold * (1f - Mathf.SmoothStep(0f, 1f, (_comesUp - 0.28f) / 0.22f));
+            if (own > 0f) _hipsLate = frame * (new Vector3(_hipsSide.x, _hipsUp.x, _hipsAhead.x) - clip) * own;
         }
 
         private void Begin(Vector3 at)
@@ -1264,11 +1311,20 @@ namespace LR2.Characters
         private void Draw(Vector3 at, float dt)
         {
             _hips.GetPositionAndRotation(out Vector3 hipsAt, out Quaternion hipsTurn);
+            _heldCount = 0;
+            Hold(_hips); Hold(_spine);
+            bool late = _hipsLate != Vector3.zero;
+            if (late)
+            {
+                // the whole body with them; the feet stay for the part of the legs that is still the clip's
+                foreach (var f in _feet) f.foot.GetPositionAndRotation(out f.clipAnkle, out f.clipFoot);
+                hipsAt += _hipsLate;
+                _hips.position = hipsAt;
+                HipsLate = _hipsLate;
+            }
             _spine.GetPositionAndRotation(out Vector3 spineAt, out Quaternion spineTurn);
             ClipHips = hipsAt;
             ClipHipsTurn = hipsTurn;
-            _heldCount = 0;
-            Hold(_hips); Hold(_spine);
             int top = _flow ? _chainCount - 1 : 0;
             for (int i = 1; i <= top; i++) Hold(_chain[i]);
             for (int i = 0; i <= top; i++) _chain[i].GetPositionAndRotation(out _chainAt[i], out _chainTurn[i]);
@@ -1317,7 +1373,11 @@ namespace LR2.Characters
             }
             _hips.position = hipsAt + whole;
 
-            foreach (var f in _feet) Leg(f, legs);
+            foreach (var f in _feet)
+            {
+                if (late && _weight < 1f) RetargetProxy.Solve(f.thigh, f.shin, f.foot, f.clipAnkle, f.clipFoot, 1f);
+                Leg(f, legs);
+            }
             if (top == 0) _spine.SetPositionAndRotation(spineAt, spineTurn);       // from here up nothing has moved
             else Share(top, newTurn * Quaternion.Inverse(hipsTurn), whole);
             PelvisMoved = true;
