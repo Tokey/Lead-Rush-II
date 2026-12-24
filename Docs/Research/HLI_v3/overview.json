@@ -1,5 +1,5 @@
 {
- "written": "2026-12-23T18:35",
+ "written": "2026-12-23T21:43",
  "calibration": "v3.3",
  "target": 90,
  "player": {
@@ -30,7 +30,8 @@
    "v12g1_5",
    "v12g1_6",
    "v12g1_7",
-   "v12g1_8"
+   "v12g1_8",
+   "v10g1_1"
   ],
   "scores": [
    92.11,
@@ -52,11 +53,12 @@
    89.05,
    92.37,
    87.31,
-   87.5
+   87.5,
+   88.65
   ],
-  "n": 20,
+  "n": 21,
   "hli": 89.3,
-  "sd": 2.0,
+  "sd": 1.9,
   "lo": 85.2,
   "hi": 92.4,
   "seg": 96.9,
@@ -86,9 +88,9 @@
  "gap": 0.7,
  "detector_costs": 8,
  "versions": {
-  "v3": 80.5,
+  "v3": 80.4,
   "v31": 84.1,
-  "v32": 87.9,
+  "v32": 88.0,
   "v33": 89.3
  },
  "before": {
@@ -101,22 +103,22 @@
   "auc": 0.896
  },
  "rival": {
-  "arm": "g2",
-  "n": 4,
-  "hli": 89.4,
-  "sd": 0.7,
-  "lo": 88.7,
-  "hi": 90.1,
-  "seg": 97.2,
-  "auc": 0.722,
-  "p": 0.85
+  "arm": "g3",
+  "n": 6,
+  "hli": 89.5,
+  "sd": 1.1,
+  "lo": 88.0,
+  "hi": 90.8,
+  "seg": 97.1,
+  "auc": 0.718,
+  "p": 0.67
  },
- "others": 25,
+ "others": 26,
  "single_top": 83.8,
  "research": {
-  "n": 20,
-  "hli": 39.6,
-  "sd": 4.7,
+  "n": 21,
+  "hli": 39.5,
+  "sd": 4.6,
   "lo": 31.2,
   "hi": 45.7,
   "seg": 86.0,
@@ -131,10 +133,10 @@
   "seg": 65.8,
   "auc": 1.0
  },
- "rounds": 10,
- "round": "round14",
- "round_time": "2026-12-23T17:05",
- "benches_of_rounds": 109,
+ "rounds": 11,
+ "round": "round15",
+ "round_time": "2026-12-23T21:43",
+ "benches_of_rounds": 116,
  "arms": [
   {
    "arm": "b0",
@@ -415,10 +417,10 @@
   {
    "arm": "g1",
    "what": "f10 with repaired keys: at walls, at respawn, between two pieces",
-   "round": "round14",
-   "n": 20,
+   "round": "round15",
+   "n": 21,
    "hli": 89.3,
-   "sd": 2.0,
+   "sd": 1.9,
    "lo": 85.2,
    "hi": 92.4,
    "seg": 96.9,
@@ -435,6 +437,18 @@
    "hi": 90.1,
    "seg": 97.2,
    "auc": 0.722
+  },
+  {
+   "arm": "g3",
+   "what": "g1, reloads more often with a half empty magazine, longer sprays",
+   "round": "round15",
+   "n": 6,
+   "hli": 89.5,
+   "sd": 1.1,
+   "lo": 88.0,
+   "hi": 90.8,
+   "seg": 97.1,
+   "auc": 0.718
   }
  ],
  "ratings": {
@@ -1213,6 +1227,46 @@
    "hli": 42.77,
    "seg": 86.8,
    "auc": 0.996
+  },
+  "v10g1_1/HumanFitted": {
+   "hli": 88.65,
+   "seg": 95.8,
+   "auc": 0.714
+  },
+  "w1g3/HumanFitted": {
+   "hli": 90.3,
+   "seg": 97.1,
+   "auc": 0.7
+  },
+  "w2g3/HumanFitted": {
+   "hli": 88.5,
+   "seg": 97.3,
+   "auc": 0.741
+  },
+  "w3g3/HumanFitted": {
+   "hli": 90.76,
+   "seg": 96.9,
+   "auc": 0.687
+  },
+  "w4g3/HumanFitted": {
+   "hli": 89.76,
+   "seg": 97.2,
+   "auc": 0.715
+  },
+  "w5g3/HumanFitted": {
+   "hli": 89.48,
+   "seg": 97.3,
+   "auc": 0.723
+  },
+  "w6g3/HumanFitted": {
+   "hli": 87.96,
+   "seg": 96.6,
+   "auc": 0.741
+  },
+  "v10g1_1/HumanLike": {
+   "hli": 36.75,
+   "seg": 85.4,
+   "auc": 0.998
   }
  }
 }

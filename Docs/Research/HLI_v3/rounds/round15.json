@@ -1,0 +1,91 @@
+{
+ "name": "round15",
+ "time": "2026-12-23T21:43",
+ "asked": "Does the bot come nearer to 90 when it reloads by how full the magazine is, sixth by sixth as the player does, and lets go of the trigger later? Six benches in the evening of 12-23 against the 21 of the bot in the game.",
+ "decided": "No gain, so the bot stays as it is. On HLI v3.3 the six benches read 89.5 +- 1.1 against 89.3 for the 21 of g1. The set was cut from eight to six benches, because the machine was needed and nothing pointed to a gain. What is left between the bot and 90 lies within the spread of single benches; more recordings of the player are the next thing that can help.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "g1",
+   "what": "the bot in the game (recorded pieces of the player)",
+   "benches": [
+    "v10g1_1",
+    "v10g1_2",
+    "v10g1_3",
+    "v10g1_4",
+    "v10g1_5",
+    "v11g1_1",
+    "v11g1_2",
+    "v11g1_3",
+    "v11g1_4",
+    "v11g1_5",
+    "v11g1_6",
+    "v11g1_7",
+    "v11g1_8",
+    "v12g1_1",
+    "v12g1_2",
+    "v12g1_3",
+    "v12g1_4",
+    "v12g1_5",
+    "v12g1_6",
+    "v12g1_7",
+    "v12g1_8"
+   ],
+   "v32": [
+    89.32,
+    90.66,
+    89.17,
+    87.8,
+    87.05,
+    89.27,
+    88.52,
+    85.16,
+    88.47,
+    86.83,
+    87.96,
+    87.87,
+    87.67,
+    90.23,
+    85.74,
+    88.74,
+    86.8,
+    87.12,
+    89.57,
+    86.44,
+    87.13
+   ],
+   "v32_mean": 87.98,
+   "v32_sd": 1.44,
+   "v31_mean": 84.07,
+   "segments": 96.3,
+   "auc": 0.74,
+   "p_against_first": null
+  },
+  {
+   "arm": "g3",
+   "what": "g1, reloads more often with a half empty magazine, longer sprays",
+   "benches": [
+    "w1g3",
+    "w2g3",
+    "w3g3",
+    "w4g3",
+    "w5g3",
+    "w6g3"
+   ],
+   "v32": [
+    86.24,
+    88.14,
+    89.55,
+    88.31,
+    89.15,
+    88.28
+   ],
+   "v32_mean": 88.28,
+   "v32_sd": 1.14,
+   "v31_mean": 82.73,
+   "segments": 96.6,
+   "auc": 0.739,
+   "p_against_first": 0.6699
+  }
+ ]
+}
