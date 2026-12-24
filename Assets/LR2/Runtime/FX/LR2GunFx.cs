@@ -33,6 +33,7 @@ namespace LR2.FX
         private static readonly int RadiusId = Shader.PropertyToID("_Radius");
         private static readonly int ProfileId = Shader.PropertyToID("_Profile");
         private static readonly int TipDropId = Shader.PropertyToID("_TipDrop");
+        private static readonly int PeakId = Shader.PropertyToID("_Peak");
         private static readonly int BrightnessId = Shader.PropertyToID("_Brightness");
         private static readonly int AxisUpId = Shader.PropertyToID("_AxisUp");
         private static readonly int AxisSpaceId = Shader.PropertyToID("_AxisSpace");
@@ -44,9 +45,15 @@ namespace LR2.FX
         [SerializeField, Min(0.002f)] private float barrelGlowRadius = 0.0125f;
         [Tooltip("Bare barrel: length of the hot part behind the muzzle, metres. The handguard hides the rear part.")]
         [SerializeField, Min(0.02f)] private float barrelGlowLength = 0.15f;
-        [Tooltip("The same on a gun with the long barrel (the MK18: 19 cm of it show past the handguard). The hottest place is the "
-                 + "middle of this length, so it sits in the middle of what shows.")]
+        [Tooltip("Heat waves and smoke on a gun with the long barrel (the MK18: 19 cm of it show past the handguard). They stay "
+                 + "ahead of the hand and the face.")]
         [SerializeField, Min(0.02f)] private float longBarrelGlowLength = 0.21f;
+        [Tooltip("The glow on that gun: its handguard is open, so the hot metal shows through it.")]
+        [SerializeField, Min(0.02f)] private float openHandguardGlowLength = 0.40f;
+        [Tooltip("Where that glow is hottest, as a share of its length from the rear (0.345 = the front half of the handguard).")]
+        [SerializeField, Range(0.05f, 0.95f)] private float openHandguardGlowPeak = 0.345f;
+        [Tooltip("Its radius: the barrel glows, the gas block and the brake's thick body less, the handguard's walls not at all.")]
+        [SerializeField, Min(0.002f)] private float openHandguardGlowRadius = 0.0096f;
         [Tooltip("The glow starts after this many rounds of held fire in a row (user 12-15: \"make it come after 20 sustained fire\"). " +
                  "A gun with a small magazine uses 80 % of its magazine if that is less.")]
         [SerializeField, Range(1, 60)] private int glowAfterShots = 20;
@@ -90,7 +97,8 @@ namespace LR2.FX
         public const string LongBarrelName = "Mk18_LongBarrel";
 
         private LR2Firearm _gun;
-        private float _bareGlowLength;       // the hot length of this gun's bare barrel
+        private float _bareGlowLength;       // the hot length of this gun's bare barrel (heat waves, smoke)
+        private bool _openHandguard;         // the MK18: the barrel shows through the handguard, and glows there too
         private Transform _muzzle;
         private Transform _port;
         private Material _glowMat;
@@ -139,7 +147,8 @@ namespace LR2.FX
         private void Init(LR2Firearm gun, Transform muzzle, Transform port, LR2FxLibrary lib)
         {
             _gun = gun;
-            _bareGlowLength = gun.transform.Find(LongBarrelName) != null ? longBarrelGlowLength : barrelGlowLength;
+            _openHandguard = gun.transform.Find(LongBarrelName) != null;
+            _bareGlowLength = _openHandguard ? longBarrelGlowLength : barrelGlowLength;
             _muzzle = muzzle;
             _port = port != null ? port : muzzle;
             _lib = lib;
@@ -220,8 +229,9 @@ namespace LR2.FX
                 foreach (var r in suppressor) AddHotPart(r);
                 return;
             }
-            Vector3 mid = _muzzle.position - _muzzle.forward * (_bareGlowLength * 0.5f);
-            float reach = _bareGlowLength * 0.5f + barrelGlowRadius * 1.5f;
+            float hot = GlowLength(false);
+            Vector3 mid = _muzzle.position - _muzzle.forward * (hot * 0.5f);
+            float reach = hot * 0.5f + barrelGlowRadius * 1.5f;
             _gun.GetComponentsInChildren(false, Scratch);
             foreach (var r in Scratch)
                 if (r != null && r.bounds.SqrDistance(mid) <= reach * reach && !IsLaserDevice(r.transform)) AddHotPart(r);
@@ -347,6 +357,9 @@ namespace LR2.FX
             return suppressor ? Mathf.Clamp(_gun.SuppressorLength + _gun.SuppressorBack, 0.05f, 0.4f) : _bareGlowLength;
         }
 
+        /// <summary>Length the glow itself covers: longer than <see cref="HotLength"/> where the handguard is open.</summary>
+        private float GlowLength(bool suppressor) => !suppressor && _openHandguard ? openHandguardGlowLength : HotLength(suppressor);
+
         private void UpdateGlow(float dt)
         {
             if (_glowMat == null) return;
@@ -373,17 +386,19 @@ namespace LR2.FX
             float heat = Mathf.Lerp(glowStartLevel, 1f, _glow) * Mathf.Clamp01(_glow / 0.12f);
             // A suppressor's hot length is the suppressor itself, from its rear end on the barrel to its tip (in run b242_fx5
             // it was measured from the bare muzzle point: on the AK-12 only the front rim glowed).
-            float length = HotLength(_glowOnSuppressor);
+            float length = GlowLength(_glowOnSuppressor);
+            bool open = _openHandguard && !_glowOnSuppressor;
             Vector3 tip = _muzzle.position;
             Vector3 rear = tip - _muzzle.forward * length;
-            SetGlowLight(heat, Vector3.Lerp(rear, tip, 0.6f) + _muzzle.up * 0.035f);
+            // over the top of the gun, a little ahead of the hottest place; on the open handguard near its front end
+            SetGlowLight(heat, Vector3.Lerp(rear, tip, open ? 0.55f : 0.6f) + _muzzle.up * 0.035f);
             _mpb.SetFloat(HeatId, heat);
             _mpb.SetFloat(BrightnessId, glowBrightness);
             _mpb.SetFloat(ProfileId, _glowOnSuppressor ? 1f : 0f);
-            // at the hip only the front of the long barrel shows past the handguard: it stays red to the muzzle
-            _mpb.SetFloat(TipDropId, _bareGlowLength > barrelGlowLength ? 0.24f : 0.52f);
+            _mpb.SetFloat(TipDropId, open ? 0.6f : 0.52f);
+            _mpb.SetFloat(PeakId, open ? openHandguardGlowPeak : 0.5f);
             // a suppressor glows over its whole width; on a bare barrel only the metal close to the barrel line does
-            _mpb.SetFloat(RadiusId, _glowOnSuppressor ? 1f : barrelGlowRadius);
+            _mpb.SetFloat(RadiusId, _glowOnSuppressor ? 1f : open ? openHandguardGlowRadius : barrelGlowRadius);
             for (int i = 0; i < _hotParts.Count; i++)
             {
                 var part = _hotParts[i];

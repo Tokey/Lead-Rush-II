@@ -5,6 +5,8 @@
 // Round 2 (12-23): the column was a row of balls, because a round card of half a metre left the fire every 1.6 m. Now each card is a piece of the
 // way the smoke has gone: as long as the way to its neighbours, turned along it, and torn by one pattern that belongs to the moment the smoke left the
 // fire, so it runs on from card to card.
+// Rain (LR2FireKit.Soak): steam (kind 2) puffs off hot things at the first drops and goes on as uneven pale wisps; the black column turns
+// grey-white, thicker and lower. Under a roof hardly any of this.
 Shader "LR2/SiteSmoke"
 {
     Properties
@@ -51,6 +53,7 @@ Shader "LR2/SiteSmoke"
                 float4 corner : TEXCOORD0;  // x, y -1..1, slot, slots
                 float4 size : TEXCOORD1;    // radius at first in metres, life in seconds, speed at first in m/s, density
                 float4 more : TEXCOORD2;    // seed, kind: 0 the column, 1 clothes, 2 steam; bone; height of the source of light above it
+                float4 rain : TEXCOORD3;    // which fire of its object
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -61,7 +64,7 @@ Shader "LR2/SiteSmoke"
                 nointerpolation float3 sun : TEXCOORD2;
                 nointerpolation float4 fire : TEXCOORD3;    // direction to the fire in view space, light that arrives
                 nointerpolation float4 flash : TEXCOORD4;
-                float2 eye : TEXCOORD5;                     // depth, how much of it is seen past dust in front of it
+                float3 eye : TEXCOORD5;                     // depth, how much of it is seen past dust in front of it, how pale the rain makes it
                 nointerpolation float4 more : TEXCOORD6;    // mirror, radius, length of the card / its width, seed
                 nointerpolation float4 way : TEXCOORD7;     // when this smoke left the fire, seconds of the way in half a card, age, share of its life
                 float3 posWS : TEXCOORD8;
@@ -103,8 +106,20 @@ Shader "LR2/SiteSmoke"
 
                 float3 from = TransformObjectToWorld(v.at);
                 float dense = v.size.w * _Amount;
+                float open = SfOpen(v.rain.x), wet = SfWet(open), steam = _LR2FireWet.z * lerp(0.18, 1.0, open);
+                float4 size = v.size;
+                if (kind < 0.5) size.z *= 1.0 - 0.38 * wet;      // a beaten fire throws its smoke less high
                 if (kind > 0.5 && kind < 1.5) { float4 b = _LR2Bones[(int)v.more.z]; from = GetCameraRelativePositionWS(b.xyz) + v.at; dense *= b.w; }
-                if (kind > 1.5) dense *= saturate(_LR2FireTime.y * 1.6 - 0.1);
+                if (kind > 1.5)
+                {
+                    // the first drops on hot things: thick puffs (embers not yet cold), then less. Never a row: most puffs are nearly
+                    // nothing and each leaves from its own spot
+                    float burst = saturate(_LR2FireWet.z - _LR2FireWet.x) * open * saturate(_LR2FireTime.y * 2.5);
+                    dense *= (steam * 0.75 + burst * 1.6) * (0.12 + 2.0 * smoothstep(0.3, 0.9, r1));
+                    from.xz += (float2(r2, r3) - 0.5) * (2.2 * v.size.x);
+                }
+                if (kind < 0.5) dense *= 1.0 + 0.35 * steam;
+                else if (kind < 1.5) dense *= 1.0 + 0.6 * steam;
                 // fire breathes: some puffs are thick and black, some are nearly nothing
                 if (kind < 0.5) dense *= 0.80 + 0.35 * r4;
 
@@ -112,14 +127,16 @@ Shader "LR2/SiteSmoke"
                 // the column leaves the tip of the flame, and the flame leans (more.w: 0.45 of its height under the start)
                 if (kind < 0.5 && v.more.w < 0.0) from.xz += _LR2FireDrift[1].xz / max(length(_LR2FireDrift[1].xz), 1e-4) * (SfLean(_LR2FireTime.z, v.size.x * 2.0) * -1.6 * v.more.w);
                 float step = life / n * (column ? 1.5 * sqrt(max(part, 0.25 / n)) : 1.0), before = min(step * 0.5, age);
-                float3 p = Place(from, age, v.size, v.more.x, kind), next = Place(from, age + step * 0.5, v.size, v.more.x, kind), last = Place(from, age - before, v.size, v.more.x, kind);
+                float3 p = Place(from, age, size, v.more.x, kind), next = Place(from, age + step * 0.5, size, v.more.x, kind), last = Place(from, age - before, size, v.more.x, kind);
                 float3 gone = p - from;
                 float radius = v.size.x * (column ? 1.0 : 0.8 + 0.4 * r3) + (kind < 0.5 ? 0.18 : 0.22) * gone.y + length(gone.xz) * 0.045;
                 // bulges and necks that rise with the gas: the column breaks up in its own way
                 if (column) radius *= lerp(0.62, 1.0, saturate(age / 1.1)) * (0.78 + 0.44 * SfNoise1((_LR2FireTime.x - age) * 0.55 + v.more.x * 131.0));
 
+                if (kind < 0.5) radius *= 1.0 + 0.18 * wet;
                 float thin = kind < 0.5 ? pow(saturate(v.size.x / radius * 1.9), 0.75) : saturate(v.size.x * 1.6 / radius);
                 dense *= thin * (column ? 1.0 : smoothstep(0.0, 0.12, u)) * (1.0 - smoothstep(0.45, 1.0, u));
+                if (kind > 1.5) dense /= 1.0 + 1.1 * dense;      // steam is never solid: a full card shows its torn holes as hard black specks
                 if (dense < 0.004) { o.positionCS = float4(2, 2, 2, 1); return o; }
 
                 float3 view = normalize(p), right = normalize(cross(float3(0, 1, 0), view) + float3(1e-4, 0, 0)), up = cross(view, right);
@@ -138,7 +155,7 @@ Shader "LR2/SiteSmoke"
                 o.way = float4(_LR2FireTime.x - age, secs, age, u);
                 o.positionCS = TransformWorldToHClip(q);
                 o.posWS = GetAbsolutePositionWS(q);
-                o.eye = float2(EyeOf(q), LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), o.posWS));
+                o.eye = float3(EyeOf(q), LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), o.posWS), steam);
                 o.uv = v.corner.xy * 0.5 + 0.5;
                 // the cloud turns once over in its life; a mirrored card is lit from the mirrored side (Frag)
                 float picture = min(u * (kind < 0.5 ? 1.15 : 0.9) * 62.0 + r4 * 8.0, 62.9);
@@ -193,7 +210,7 @@ Shader "LR2/SiteSmoke"
                             + SfNoise2(float2(q.x * 2.4 + age * 0.3 + i.more.w * 3.0, born * 4.1)) * (0.26 + 0.34 * young)
                             + SfNoise2(float2(q.x * 5.5 - age * 0.5 + i.more.w * 5.0, born * 9.7)) * (0.04 + 0.36 * young)) + 0.16 * (SfNoise2(float2(q.x * 11.0 + age * 0.8 + i.more.w, born * 15.0)) - 0.25);      // the last: fine fuzz at the edges
                     // the edge is torn, holes open with age, the ends of the card run out into the neighbours
-                    float body = smoothstep(0.0, 0.40, 1.0 - abs(q.x) - 0.95 * (n - 0.22)), holes = lerp(1.0, smoothstep(0.24, 0.58, n), saturate(0.35 + 1.1 * i.way.w));
+                    float body = smoothstep(0.0, 0.40, 1.0 - abs(q.x) - 0.95 * (n - 0.22)), holes = lerp(1.0, smoothstep(0.24, 0.58, n), saturate(0.35 + 1.1 * i.way.w) * (i.book.w > 1.5 ? 0.55 : 1.0));
                     folds = 0.35 + 1.3 * n;
                     float end = 1.0 - q.y * q.y;
                     shape = body * holes * end * end * smoothstep(0.0, 0.45, age);
@@ -220,6 +237,9 @@ Shader "LR2/SiteSmoke"
                 light += float3(1.0, 0.42, 0.13) * (i.fire.w * (0.22 + 0.78 * From(i.fire.xyz, tex.rgb)));
                 if (i.flash.w > 0.0) light += _LR2FlashColor.rgb * (i.flash.w * (0.35 + 0.65 * From(i.flash.xyz, tex.rgb)));
                 float3 albedo = i.book.w < 0.5 ? lerp(float3(0.026, 0.024, 0.023), float3(0.075, 0.073, 0.071), saturate(i.more.y / 3.6)) : i.book.w < 1.5 ? float3(0.38, 0.38, 0.39) : float3(0.42, 0.43, 0.45);
+                // steam in the black smoke: grey-white while it rains
+                if (i.book.w < 0.5) albedo = lerp(albedo, float3(0.24, 0.245, 0.255), 0.9 * i.eye.z);
+                else if (i.book.w < 1.5) albedo = lerp(albedo, float3(0.46, 0.47, 0.49), i.eye.z);
                 float3 c = albedo * light * (GetCurrentExposureMultiplier() / 3.14159265);
                 return float4(c * (a * folds), a) * i.eye.y;
             }

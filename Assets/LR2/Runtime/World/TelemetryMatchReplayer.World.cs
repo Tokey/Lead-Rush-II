@@ -998,6 +998,7 @@ namespace LR2.World
             if (ws == null) return;
             Row now = null;
             float wet = 0f, runs = 0f, rain = 0f, at = 0f;
+            Vector3 fires = Vector3.zero;      // what the rain has done to the fires
             foreach (var r in _rows)
             {
                 if (r.t > t) break;
@@ -1005,11 +1006,13 @@ namespace LR2.World
                 if (r.kind != Kind.Air) continue;
                 wet = Wet(wet, rain, r.t - at);
                 runs = LR2RunOff.After(runs, rain, r.t - at);
+                fires = LR2.FX.LR2FireKit.After(fires, rain, r.t - at);
                 at = r.t;
                 rain = Number(r.extra, "rain");
             }
             wet = Wet(wet, rain, t - at);
             runs = LR2RunOff.After(runs, rain, t - at);
+            if (_rain.Count > 0) LR2.FX.LR2FireKit.SoakFrom(LR2.FX.LR2FireKit.After(fires, rain, t - at));
             int to = now != null ? Preset(ws, now.item) : -1;
             if (to < 0) return;           // a log without weather
             float took = Number(now.extra, "blend_s"), done = took > 0f ? Mathf.Clamp01((t - now.t) / took) : 1f;

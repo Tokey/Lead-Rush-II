@@ -42,6 +42,8 @@ namespace LR2.World
         private Material _shimmerMaterial;
         private AudioSource _crackle;
         private LR2FireShow _show;
+        /// <summary>For the picture run.</summary>
+        internal LR2FireShow Show => _show;
         private bool _small;       // the few points of LR2Burning instead of the own damage
 
         private void Reset()
@@ -68,9 +70,11 @@ namespace LR2.World
             Vector3 p = transform.position;
             int seed = Mathf.RoundToInt(p.x * 13f) * 7919 ^ Mathf.RoundToInt(p.z * 13f) * 104729;
             _show = new LR2FireShow(transform, seed);
-            _show.Tall(new Vector3(0f, -0.10f, 0f), 0.95f, 0.46f, 0.95f, false, 1);
+            _show.Tall(new Vector3(0f, -0.10f, 0f), 0.95f, 0.46f, 0.95f, false, 1, true);
             _show.Smoke.Stream(new Vector3(0f, 0.75f, 0f), 12, 0.17f, 6.5f, 1.8f, 0.45f, 0.37f, 0, 0, -0.5f);
-            _show.Smoke.Stream(Vector3.zero, 4, 0.16f, 1.8f, 1.1f, 0.3f, 0.71f, 2, 0, 0.1f);
+            // steam from the mouth and the hot wall of the drum, only in rain
+            _show.Smoke.Stream(Vector3.up * 0.55f, 6, 0.15f, 1.9f, 1.1f, 0.42f, 0.71f, 2, 0, 0.1f);
+            _show.Smoke.Stream(Vector3.up * 0.15f, 3, 0.22f, 1.4f, 0.55f, 0.3f, 0.23f, 2, 0, 0.1f);
             _show.Build(new Bounds(Vector3.up * 1.4f, new Vector3(5f, 5f, 5f)), new Bounds(Vector3.up * 6f, new Vector3(26f, 14f, 26f)), 120f, true);
             _show.Lamp(Vector3.up * 0.7f, 0.5f, Mathf.Max(22000f, lightIntensity / (4f * Mathf.PI)), Mathf.Max(9f, lightRange), true);      // the maps ask for 80 to 520 candela, which nobody saw beside their lamps
             _show.Sound(Vector3.up * 0.2f, 0.42f, 1.6f, 26f);

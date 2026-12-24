@@ -50,7 +50,10 @@ Shader "LR2/SiteEmbers"
                 float t = _LR2FireTime.x;
                 float place = SfNoise3(i.at * 2.6 + 11.0), breath = SfNoise3(float3(i.at.xz * 1.4 - _LR2FireWind.xz * t * 0.7, t * 0.45));
                 float air = 0.62 + 0.55 * breath * (0.6 + 0.12 * _LR2FireTime.z);
-                float hot = i.heat * (0.55 + 0.9 * place) * air * (1.0 - 0.5 * _LR2FireTime.y);
+                // rain on them: dimmer, and black spots that come and go where drops hiss
+                float open = SfOpen(0.0), wet = _LR2FireWet.y * open;
+                float hot = i.heat * (0.55 + 0.9 * place) * air * (1.0 - 0.45 * wet);
+                if (wet > 0.001) hot *= 1.0 - wet * 0.6 * smoothstep(0.55, 0.8, SfNoise3(float3(i.at.xz * 8.0, t * 5.0)));
                 clip(hot - 0.05);
                 // cracks: where two layers of noise cross their middle
                 float a = SfNoise3(i.at * 13.0), b = SfNoise3(i.at * 31.0 + 7.0), line_ = abs(a + 0.35 * b - 0.675);

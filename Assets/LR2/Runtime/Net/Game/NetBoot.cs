@@ -18,6 +18,7 @@
 //   -lr2NoNetWalls           host: walls stay whole, props and lamps break on each PC by itself, as before B329
 //   -lr2NetWallCheck         every 5 s a line about the broken walls in the log of every PC (-lr2NetTest writes them as well)
 //   -lr2NetWallShots [n]     host: brings n walls down (4), then breaks props and lamps
+//   -lr2NetKnife             the server brings soldiers together, the player of another PC presses F, all logs say who saw the stab
 //   -lr2TelemetryOut folder  the logs of the matches go to <folder>/Multiplayer and not to Data/Logs/Multiplayer
 using System;
 using System.Collections;
@@ -368,6 +369,7 @@ namespace LR2.Net
                 Fail("the match did not begin within 240 s");
                 yield break;
             }
+            if (LR2RunFlags.HasFlag("-lr2NetKnife")) StartCoroutine(NetKnifeTest.Run());
             float start = Time.realtimeSinceStartup;
             int frames = 0;
             float moved = 0f;

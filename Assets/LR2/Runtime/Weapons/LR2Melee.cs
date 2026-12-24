@@ -1,5 +1,7 @@
 // B136: Kinemation demo MeleeWeapon (2025) with LR2 damage. Serialized names match the demo component so the builder's
 // field copy carries the knife's animations (attack, equip, unequip) over.
+using KINEMATION.FPSAnimationFramework.Runtime.Core;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Playables;
 using LR2.Audio;
 using LR2.Characters;
@@ -36,12 +38,25 @@ namespace LR2.Weapons
         private FPSAnimationAsset _attackRuntime;
         private float _nextAttack, _hitAt = -1f, _busyUntil, _clipUntil;
         private const float QuickRecover = 0.20f;   // seconds after the contact until the quick knife goes away again
+        // the way of the knife through the view (LR2KnifeWay)
+        private LR2KnifeLink _way;
+        private FPSAnimatorProfile _wayProfile;
+        private LR2KnifeSettings _waySettings;
+        private float _stabAt = -1f, _awayAt = -1f, _awaySeconds, _wayBlend;
+        private bool _drawnToStab;
+        /// <summary>For checks: what the layer did in the last frame.</summary>
+        public LR2KnifeLink Way => _way;
 
         public override void OnEquip(SoldierController owner)
         {
             if (owner == null) return;
             base.OnEquip(owner);
             EnsureEntityAimPoint();
+            AddKnifeWay();
+            // F: no blending from the gun's pose. It is out of the picture by then, and blended bone by bone the knife flew ahead of the hand.
+            if (_wayProfile != null) _wayProfile.blendInTime = owner.IsQuickMelee ? 0f : _wayBlend;
+            _stabAt = _awayAt = -1f;
+            GuideKnife();
             _playables = owner.Playables;
             var controllerAnimator = owner.Animator;
             if (_playables != null && overrideController != null && controllerAnimator != null &&
@@ -58,8 +73,10 @@ namespace LR2.Weapons
         {
             _hitAt = -1f;
             // the stab clip is 1.1 s long: without this the arms went on stabbing with the next gun in the hands
-            if (_playables != null && Time.time < _clipUntil) _playables.StopAnimation(0.10f);
+            if (_playables != null && _way == null && Time.time < _clipUntil) _playables.StopAnimation(0.10f);
             _clipUntil = 0f;
+            _awayAt = Time.time;
+            _awaySeconds = Owner != null && Owner.IsQuickMelee ? SoldierController.MeleeSwapSeconds : 0.3f;
             if (unEquipClip != null && _playables != null) _playables.PlayAnimation(unEquipClip);
             else if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.LowerMotion(unEquipMotion));
         }
@@ -73,6 +90,8 @@ namespace LR2.Weapons
         public bool QuickStab()
         {
             if (!Attack()) return false;
+            _drawnToStab = true;
+            GuideKnife();
             _busyUntil = _nextAttack = _hitAt + QuickRecover;
             return true;
         }
@@ -88,12 +107,15 @@ namespace LR2.Weapons
                 bt.rateScale = attackRate;
                 _attackRuntime.blendTime = bt;
             }
-            if (_playables != null) _playables.PlayAnimation(_attackRuntime, 0f);
+            // on its own way through the view the knife needs no clip: the one of the pack pulls the hand off the handle
+            if (_playables != null && _way == null) _playables.PlayAnimation(_attackRuntime, 0f);
             float rate = Mathf.Max(0.1f, attackRate);
             _hitAt = Time.time + hitDelay / rate;
+            _stabAt = Time.time;
+            _drawnToStab = false;
             _nextAttack = Time.time + Mathf.Max(cooldown / rate, meleeAttackDelay);
             _busyUntil = _nextAttack;
-            _clipUntil = Time.time + (meleeAttackAnimation.clip != null ? meleeAttackAnimation.clip.length / rate : 1f);
+            _clipUntil = Time.time + (_way != null ? LR2KnifeWay.Seconds : meleeAttackAnimation.clip != null ? meleeAttackAnimation.clip.length / rate : 1f);
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, 0.8f, 0f, false, 1.35f); // blade swish
             // for the match log: a swing that misses leaves no other trace (a swing with no strike after it was cancelled)
@@ -104,6 +126,7 @@ namespace LR2.Weapons
 
         public override void Tick(float deltaTime)
         {
+            GuideKnife();
             if (_hitAt > 0f && Time.time >= _hitAt)
             {
                 _hitAt = -1f;
@@ -112,6 +135,47 @@ namespace LR2.Weapons
         }
 
         public override void CancelActions() { _hitAt = -1f; }
+
+        /// <summary>The knife's own copy of its animator profile, with <see cref="LR2KnifeJob"/> as the last layer before the arms are solved.</summary>
+        private void AddKnifeWay()
+        {
+            var entity = GetComponent<FPSAnimatorEntity>();
+            if (!LR2KnifeWay.Enabled || _way != null || entity == null || entity.animatorProfile == null || entity.animatorProfile.settings == null) return;
+            int arms = entity.animatorProfile.settings.FindLastIndex(l => l is IkLayerSettings);
+            if (arms < 0) return;
+            _way = new LR2KnifeLink();
+            _wayProfile = Instantiate(entity.animatorProfile);
+            _wayProfile.name = entity.animatorProfile.name + "_Runtime";
+            _wayBlend = _wayProfile.blendInTime;
+            _wayProfile.hideFlags = HideFlags.HideAndDontSave;
+            _waySettings = ScriptableObject.CreateInstance<LR2KnifeSettings>();
+            _waySettings.name = "KnifeWay_Runtime";
+            _waySettings.hideFlags = HideFlags.HideAndDontSave;
+            _waySettings.rigAsset = _wayProfile.settings[arms].rigAsset;
+            _waySettings.link = _way;
+            _wayProfile.settings.Insert(arms, _waySettings);
+            entity.animatorProfile = _wayProfile;
+        }
+
+        /// <summary>Where the knife has to be now. Runs before the animation graph.</summary>
+        private void GuideKnife()
+        {
+            if (_way == null) return;
+            const float Lets = 0.05f, Takes = 0.25f;        // seconds until a stab has the knife to itself, and until the pack's motion is back
+            float keep = 1f;
+            LR2KnifeWay.Held(out _way.place, out _way.blade, out _way.roll);
+            if (_stabAt >= 0f)
+            {
+                float t = Time.time - _stabAt;
+                LR2KnifeWay.At(t, _drawnToStab, out _way.place, out _way.blade, out _way.roll);
+                keep = Time.time > _clipUntil ? Mathf.SmoothStep(0f, 1f, (Time.time - _clipUntil) / Takes) : _drawnToStab ? 0f : 1f - Mathf.SmoothStep(0f, 1f, t / Lets);
+                if (_awayAt >= 0f) keep = 0f;
+                else if (keep >= 1f && t > Lets) _stabAt = -1f;
+            }
+            _way.keep = keep;
+            // put away out of a stab: the motion of the pack for it starts from the stab's clip, so the knife goes down on its own
+            if (_awayAt >= 0f) _way.place += LR2KnifeWay.Away * ((1f - keep) * Mathf.SmoothStep(0f, 1f, (Time.time - _awayAt) / _awaySeconds));
+        }
 
         // ------------------------------------------------------------------ B320: network hooks
         /// <summary>Server: before a strike is tested (time warp poses the hit boxes of the past here).</summary>
@@ -187,6 +251,8 @@ namespace LR2.Weapons
         private void OnDestroy()
         {
             if (_attackRuntime != null) Destroy(_attackRuntime);
+            if (_waySettings != null) Destroy(_waySettings);
+            if (_wayProfile != null) Destroy(_wayProfile);
         }
     }
 }

@@ -44,7 +44,8 @@ namespace LR2.FX
         public static Material Embers { get; private set; }
         internal static Texture2D LowPicture { get; private set; }
 
-        private static readonly int s_time = Shader.PropertyToID("_LR2FireTime"), s_drift = Shader.PropertyToID("_LR2FireDrift"), s_windId = Shader.PropertyToID("_LR2FireWind"), s_lean = Shader.PropertyToID("_LR2FireLean");
+        private static readonly int s_time = Shader.PropertyToID("_LR2FireTime"), s_drift = Shader.PropertyToID("_LR2FireDrift"), s_windId = Shader.PropertyToID("_LR2FireWind"), s_lean = Shader.PropertyToID("_LR2FireLean"),
+            s_wetId = Shader.PropertyToID("_LR2FireWet");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -55,6 +56,12 @@ namespace LR2.FX
             s_frame = -1;
             s_last = -1f;
             s_noise = null;
+            s_weather = null;
+            s_live = Vector3.zero;
+            s_liveAt = float.NaN;
+            s_kept = s_oldest = 0;
+            Hold = null;
+            Soak = Vector3.zero;
         }
 
         /// <summary>The materials, made once. False: a shader or a picture is missing, then the old fires stay.</summary>
@@ -112,13 +119,15 @@ namespace LR2.FX
         {
             if (s_frame == Time.frameCount) return;
             s_frame = Time.frameCount;
-            Now = Clock();
+            Now = Clock(out float live);
             var w = WeatherSystem.Instance;
             Vector3 way = w != null && w.windZone != null ? w.windZone.transform.forward : new Vector3(0.8f, 0f, 0.6f);
             way.y = 0f;
             way = way.sqrMagnitude > 1e-4f ? way.normalized : Vector3.right;
             float speed = 0.18f + 2.35f * WeatherSystem.Wind;
             Rain = w != null ? w.EffectiveRain : 0f;
+            Soaking(w, live);
+            Shader.SetGlobalVector(s_wetId, new Vector4(Soak.x, Soak.y, Soak.z, 0f));
             Vector2 now = WindAt(Now, way, speed);
             float dt = Now - s_last;
             bool jump = s_last < 0f || dt < -0.001f || dt > 0.6f;
@@ -181,13 +190,93 @@ namespace LR2.FX
             return new Vector2(way.x * cy - way.z * sy, way.x * sy + way.z * cy) * speed;
         }
 
-        private static float Clock()
+        // ---------------------------------------------------------------- rain on the fires (owner 12-24: "Make the fires change when it starts raining")
+        /// <summary>What the rain has done to the fires at the moment shown, each 0 to 1: x = flames beaten down, y = embers dimmed, z = steam.
+        /// It follows the rain slowly, so it is not the rain of this frame. A fire under a roof does not take it (the shaders and LR2FireShow).</summary>
+        public static Vector3 Soak { get; private set; }
+        /// <summary>For pictures: this state instead of the one the weather has made.</summary>
+        internal static Vector3? Hold;
+        private const int Kept = 160;
+        private const float KeepEvery = 0.5f;
+        private static readonly Vector4[] s_past = new Vector4[Kept];     // state x, y, z and its time
+        private static int s_kept, s_oldest;
+        private static WeatherSystem s_weather;
+        private static Vector3 s_live;
+        private static float s_liveAt = float.NaN;
+
+        /// <summary>The state after so many seconds more of this rain. Flames take about 20 s of hard rain to be beaten down and up to 45 s to come
+        /// back, embers are back sooner, steam comes with the first drops and stays longest.</summary>
+        internal static Vector3 After(Vector3 s, float rain, float seconds)
+        {
+            float to = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.8f, rain)), steam = Mathf.Min(1f, to * 1.3f);
+            s.x = Mathf.MoveTowards(s.x, to, seconds / (to > s.x ? 23f : 45f));
+            s.y = Mathf.MoveTowards(s.y, to, seconds / (to > s.y ? 16f : 20f));
+            s.z = Mathf.MoveTowards(s.z, steam, seconds / (steam > s.z ? 3f : Mathf.Lerp(12f, 55f, s.x)));      // a short shower dries soon
+            return s;
+        }
+
+        /// <summary>A replay has reckoned the state from the rain of its log (after a seek).</summary>
+        internal static void SoakFrom(Vector3 state)
+        {
+            s_weather = WeatherSystem.Instance;
+            s_live = state;
+            s_liveAt = float.NaN;
+            s_kept = s_oldest = 0;
+        }
+
+        /// <param name="live">The clock of the match also while the killcam shows an earlier moment.</param>
+        private static void Soaking(WeatherSystem w, float live)
+        {
+            if (w != s_weather)
+            {
+                // a new map, or somebody who joins: as if the rain of now had fallen for long
+                s_weather = w;
+                s_live = After(Vector3.zero, Rain, 1000f);
+                s_liveAt = float.NaN;
+                s_kept = s_oldest = 0;
+            }
+            if (float.IsNaN(s_liveAt)) s_liveAt = live;
+            float dt = live - s_liveAt;
+            if (dt < -1f)
+            {
+                // the clock was set back (the match begins, another one begins): what burns stays as wet as it was
+                s_liveAt = live;
+                s_kept = s_oldest = 0;
+            }
+            else if (dt > 0f)
+            {
+                s_live = After(s_live, Rain, Mathf.Min(dt, 120f));
+                s_liveAt = live;
+                if (s_kept == 0 || live - s_past[(s_oldest + s_kept - 1) % Kept].w >= KeepEvery)
+                {
+                    s_past[(s_oldest + s_kept) % Kept] = new Vector4(s_live.x, s_live.y, s_live.z, live);
+                    if (s_kept < Kept) s_kept++;
+                    else s_oldest = (s_oldest + 1) % Kept;
+                }
+            }
+            Vector3 shown = s_live;
+            // the killcam: what was then
+            if (Now < s_liveAt - 0.3f)
+                for (int i = s_kept - 1; i >= 0; i--)
+                {
+                    Vector4 p = s_past[(s_oldest + i) % Kept];
+                    shown = p;
+                    if (p.w <= Now) break;
+                }
+            Soak = Hold ?? shown;
+        }
+
+        /// <summary>No open sky over this place. A roof that has fallen is no roof any more, so it is asked again now and then.</summary>
+        internal static bool Roofed(Vector3 at) => Physics.Raycast(at, Vector3.up, 40f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+
+        private static float Clock(out float live)
         {
             var replay = TelemetryMatchReplayer.Instance;
-            if (TelemetryMatchReplayer.IsPlaying && replay != null) return replay.ClipStartT + replay.ClipElapsed;
+            if (TelemetryMatchReplayer.IsPlaying && replay != null) return live = replay.ClipStartT + replay.ClipElapsed;
             var log = ExperimentTelemetryRecorder.Instance;
             double now = log != null ? log.MatchNow : -1.0;
             float t = now >= 0.0 ? (float)now : Time.timeSinceLevelLoad;
+            live = t;
             if (KillcamDirector.IsPlaying && KillcamDirector.Instance.DebugSampleTime > 0f) t -= Mathf.Max(0f, Time.time - KillcamDirector.Instance.DebugSampleTime);
             return t;
         }
@@ -240,11 +329,11 @@ namespace LR2.FX
         internal sealed class Cards
         {
             private readonly List<Vector3> _at = new List<Vector3>();
-            private readonly List<Vector4> _a = new List<Vector4>(), _b = new List<Vector4>(), _c = new List<Vector4>();
+            private readonly List<Vector4> _a = new List<Vector4>(), _b = new List<Vector4>(), _c = new List<Vector4>(), _d = new List<Vector4>();
             private readonly List<int> _i = new List<int>();
             public int Count => _at.Count / 4;
 
-            private void Add(Vector3 at, bool fromFoot, float z, float w, Vector4 b, Vector4 c)
+            private void Add(Vector3 at, bool fromFoot, float z, float w, Vector4 b, Vector4 c, Vector4 d)
             {
                 int o = _at.Count;
                 for (int k = 0; k < 4; k++)
@@ -254,25 +343,55 @@ namespace LR2.FX
                     _a.Add(new Vector4(x, y, z, w));
                     _b.Add(b);
                     _c.Add(c);
+                    _d.Add(d);
                 }
                 _i.Add(o); _i.Add(o + 1); _i.Add(o + 3);
                 _i.Add(o); _i.Add(o + 3); _i.Add(o + 2);
             }
 
             /// <param name="kind">0 low flames in a row, 1 tall fire, 2 burning fuel, 3 clothes.</param>
-            public void Flame(Vector3 at, float seed, int kind, float wide, float high, float picture, float strength, Vector2 along, int bone = 0, float wind = 1f) =>
-                Add(at, true, seed, kind, new Vector4(wide, high, picture, strength), new Vector4(along.x, along.y, bone, wind));
+            /// <param name="fire">Which fire of its object it is (the roof over it, up to 15).</param>
+            /// <param name="goes">A low flame: the rain it goes out at (<see cref="Soak"/>.x).</param>
+            /// <param name="stays">A low flame of a fire that hurts: it never goes out, so the danger is seen.</param>
+            public void Flame(Vector3 at, float seed, int kind, float wide, float high, float picture, float strength, Vector2 along, int bone = 0, float wind = 1f, int fire = 0, float goes = 2f, bool stays = false) =>
+                Add(at, true, seed, kind, new Vector4(wide, high, picture, strength), new Vector4(along.x, along.y, bone, wind), new Vector4(fire, stays ? 1f : 0f, goes, 0f));
 
             /// <summary>A whole stream of smoke: <paramref name="puffs"/> cards, the oldest first.</summary>
             /// <param name="kind">0 the column of a fire, 1 clothes, 2 steam in the rain.</param>
-            public void Stream(Vector3 at, int puffs, float radius, float life, float speed, float dense, float seed, int kind, int bone = 0, float lamp = 0.6f)
+            public void Stream(Vector3 at, int puffs, float radius, float life, float speed, float dense, float seed, int kind, int bone = 0, float lamp = 0.6f, int fire = 0)
             {
-                for (int k = 0; k < puffs; k++) Add(at, false, k, puffs, new Vector4(radius, life, speed, dense), new Vector4(seed, kind, bone, lamp));
+                for (int k = 0; k < puffs; k++) Add(at, false, k, puffs, new Vector4(radius, life, speed, dense), new Vector4(seed, kind, bone, lamp), new Vector4(fire, 0f, 0f, 0f));
             }
 
             /// <param name="kind">0 embers that rise, 1 sparks of a pop, 2 of clothes.</param>
-            public void Spark(Vector3 at, float seed, int kind, float place, float life, float speed, float wide, int bone = 0, float strength = 1f) =>
-                Add(at, false, seed, kind, new Vector4(place, life, speed, wide), new Vector4(bone, strength, 0f, 0f));
+            public void Spark(Vector3 at, float seed, int kind, float place, float life, float speed, float wide, int bone = 0, float strength = 1f, int fire = 0) =>
+                Add(at, false, seed, kind, new Vector4(place, life, speed, wide), new Vector4(bone, strength, 0f, 0f), new Vector4(fire, 0f, 0f, 0f));
+
+            /// <summary>For the picture run: how high the flames stand now, as a share of dry (the sums of LR2_SiteFlames without its flicker).</summary>
+            internal void Heights(Vector4[] roof, float soak, out float tall, out float low, out int outs, out int lows)
+            {
+                float t = 0f, tAll = 0f, l = 0f, lAll = 0f;
+                outs = lows = 0;
+                for (int i = 0; i < _a.Count; i += 4)
+                {
+                    float kind = _a[i].w, high = _b[i].y * _b[i].w, x = soak * (1f - roof[(int)_d[i].x].x), wet = x * x * (3f - 2f * x);
+                    if (kind < 0.5f)
+                    {
+                        float alive = _d[i].y > 0.5f ? 1f : Mathf.Clamp01((_d[i].z - x) / 0.14f + 0.5f);
+                        lows++;
+                        if (alive < 0.05f) outs++;
+                        l += high * alive * (1f - 0.45f * wet);
+                        lAll += high;
+                    }
+                    else
+                    {
+                        t += high * (1f - (kind > 1.5f ? 0.46f : 0.52f) * wet);
+                        tAll += high;
+                    }
+                }
+                tall = tAll > 0f ? t / tAll : 1f;
+                low = lAll > 0f ? l / lAll : 1f;
+            }
 
             public Mesh Mesh(string name, Bounds bounds)
             {
@@ -281,6 +400,7 @@ namespace LR2.FX
                 m.SetUVs(0, _a);
                 m.SetUVs(1, _b);
                 m.SetUVs(2, _c);
+                m.SetUVs(3, _d);
                 m.SetTriangles(_i, 0, false);
                 m.bounds = bounds;
                 m.UploadMeshData(true);

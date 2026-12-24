@@ -72,6 +72,12 @@ namespace LR2.World
         private readonly List<UnityEngine.Object> _made = new List<UnityEngine.Object>();
         private readonly List<GameObject> _parts = new List<GameObject>();
         private LR2FireShow _show;
+        /// <summary>For the picture run.</summary>
+        internal LR2FireShow Show => _show;
+        private MeshRenderer _glow;
+        private MaterialPropertyBlock _glowBlock;
+        private readonly Vector4[] _glowRoof = new Vector4[LR2FireShow.MostFires];
+        private float _glowCover;
         private bool _hidden;
         private static readonly Material[] s_mats = new Material[(int)LR2SiteMat.Count];
 
@@ -146,6 +152,14 @@ namespace LR2.World
             }
             if (_show == null || _hidden) return;
             _show.Tick();
+            // the glow in the cracks is one mesh: it takes the rain by the share of the fires that stand in the open
+            if (_glow != null && Mathf.Abs(_show.Cover - _glowCover) > 0.01f)
+            {
+                _glowCover = _glowRoof[0].x = _show.Cover;
+                _glowBlock ??= new MaterialPropertyBlock();
+                _glowBlock.SetVectorArray(LR2FireShow.RoofId, _glowRoof);
+                _glow.SetPropertyBlock(_glowBlock);
+            }
             _show.OwnSmoke = SmokeElsewhere == null || !SmokeElsewhere(this);
         }
 
@@ -292,10 +306,12 @@ namespace LR2.World
             mesh.UploadMeshData(true);
             var r = Put("Embers", mesh, new[] { LR2FireKit.Embers }, false);
             r.receiveShadows = false;
+            _glow = r;
+            _glowCover = -1f;
         }
 
         // ------------------------------------------------------------------------------------------------ fire
-        private void Fire()
+        private void Fire()      // the number of a fire in _shape.Fires is its number in the show (both count in order)
         {
             if (!LR2FireKit.Ready()) return;
             _show = new LR2FireShow(transform, seed);
@@ -307,34 +323,38 @@ namespace LR2.World
                 {
                     case LR2BlastSiteShape.FireKind.Big:
                     case LR2BlastSiteShape.FireKind.Fuel:
-                        _show.Tall(f.position, f.height, f.width, f.strength, f.kind == LR2BlastSiteShape.FireKind.Fuel, f.seed & 0xffff);
+                        _show.Tall(f.position, f.height, f.width, f.strength, f.kind == LR2BlastSiteShape.FireKind.Fuel, f.seed & 0xffff, f.hurts > 0f);
                         if (first < 0 || f.height > _shape.Fires[first].height) { second = first; first = i; } else second = i;
                         break;
-                    case LR2BlastSiteShape.FireKind.Edge: _show.Row(f.position, f.height, f.width, f.turn, f.strength, f.seed & 0xffff); break;
-                    default: _show.Gap(f.position, f.height, f.width, f.strength, f.seed & 0xffff); break;
+                    case LR2BlastSiteShape.FireKind.Edge: _show.Row(f.position, f.height, f.width, f.turn, f.strength, f.seed & 0xffff, f.hurts > 0f); break;
+                    default: _show.Gap(f.position, f.height, f.width, f.strength, f.seed & 0xffff, f.hurts > 0f); break;
                 }
                 // thin grey smoke over everything that burns low; steam when it rains into the embers
                 if (f.height < 1f && f.kind == LR2BlastSiteShape.FireKind.Edge)
-                    _show.Smoke.Stream(f.position + Vector3.up * (f.height * 0.7f), 5, 0.20f, 3.4f, 1.0f, 0.30f, (f.seed & 1023) / 1024f, 0, 0, 0.1f);
-                // steam: a breath of it over the two large fires only (it was a row of pale balls over every flame)
+                    _show.Smoke.Stream(f.position + Vector3.up * (f.height * 0.7f), 5, 0.20f, 3.4f, 1.0f, 0.30f, (f.seed & 1023) / 1024f, 0, 0, 0.1f, i);
+                // steam when rain falls on what is hot (nothing is drawn when dry): uneven puffs, more of them over the large fires
                 if (f.height >= 1f)
-                    _show.Smoke.Stream(f.position + Vector3.up * 0.1f, 4, 0.26f, 2.4f, 1.2f, 0.12f, (f.seed & 511) / 512f, 2, 0, 0.1f);
+                {
+                    _show.Smoke.Stream(f.position + Vector3.up * 0.1f, 6, 0.24f, 2.4f, 1.2f, 0.34f, (f.seed & 511) / 512f, 2, 0, 0.1f, i);
+                    _show.Smoke.Stream(f.position + Vector3.up * (0.3f * f.height), 4, 0.18f, 1.7f, 0.9f, 0.34f, (f.seed & 255) / 256f, 2, 0, 0.1f, i);
+                }
+                else _show.Smoke.Stream(f.position + Vector3.up * 0.05f, 3, 0.13f, 1.9f, 0.7f, 0.36f, (f.seed & 127) / 128f, 2, 0, 0.1f, i);
             }
             if (first >= 0)
             {
                 var f = _shape.Fires[first];
                 // the black column: 18 cards, 11 seconds, about 20 m
-                _show.Smoke.Stream(f.position + Vector3.up * (f.height * 0.75f), 18, 0.52f * f.width, 11f, 2.75f, 0.92f, (f.seed & 1023) / 1024f, 0, 0, -0.45f * f.height);
+                _show.Smoke.Stream(f.position + Vector3.up * (f.height * 0.75f), 18, 0.52f * f.width, 11f, 2.75f, 0.92f, (f.seed & 1023) / 1024f, 0, 0, -0.45f * f.height, first);
                 _show.InTheDark = 0.7f;
-                _show.Lamp(Clear(f, 0.72f), f.width, Candela, 20f, true);
+                _show.Lamp(Clear(f, 0.72f), f.width, Candela, 20f, true, first);
                 _show.Sound(f.position + Vector3.up * 0.5f, 0.85f, 2.6f, 48f);
                 Shimmer(f.position + Vector3.up * (0.55f * f.height), new Vector2(1.5f * f.width + 0.5f, 1.35f * f.height), 0.22f);
             }
             if (second >= 0)
             {
                 var f = _shape.Fires[second];
-                _show.Smoke.Stream(f.position + Vector3.up * (f.height * 0.75f), 14, 0.50f * f.width, 7f, 2.3f, 0.80f, (f.seed & 1023) / 1024f, 0, 0, -0.45f * f.height);
-                _show.Lamp(Clear(f, 0.5f), f.width, 0.35f * Candela, 10f, false);
+                _show.Smoke.Stream(f.position + Vector3.up * (f.height * 0.75f), 14, 0.50f * f.width, 7f, 2.3f, 0.80f, (f.seed & 1023) / 1024f, 0, 0, -0.45f * f.height, second);
+                _show.Lamp(Clear(f, 0.5f), f.width, 0.35f * Candela, 10f, false, second);
                 Shimmer(f.position + Vector3.up * (0.5f * f.height), new Vector2(1.3f * f.width + 0.4f, 1.3f * f.height), 0.2f);
             }
             // the low fires of the other two corners: a small lamp each, without a shadow map
@@ -351,7 +371,7 @@ namespace LR2.World
                 }
                 if (best < 0) break;
                 var low = _shape.Fires[best];
-                _show.Lamp(Clear(low, 0.8f), low.height, 0.13f * Candela, 6f, false);
+                _show.Lamp(Clear(low, 0.8f), low.height, 0.13f * Candela, 6f, false, best);
             }
             float reach = _shape.Reach;
             _show.Build(new Bounds(Vector3.up * 2.5f, new Vector3(reach * 2f + 4f, 9f, reach * 2f + 4f)), new Bounds(Vector3.up * 13f, new Vector3(56f, 30f, 56f)), 180f, true);

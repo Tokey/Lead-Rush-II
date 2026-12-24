@@ -12,6 +12,7 @@ namespace LR2.World
     /// behind as it comes down), and a torn cable on the ground where it lands, which burns a little and goes on shorting. One small light
     /// each, no shadows, out after 20 to 40 s. How bright it is at a moment follows from the time and the seed alone, so a replay shows the
     /// same; flames and sparks are particles that simply go on from there. Made while the map loads, switched off until then.
+    /// <para>12-24: in rain (<see cref="LR2FireKit.Soak"/>) it burns lower, redder and ragged, throws fewer embers and steams.</para>
     /// </summary>
     internal sealed class LR2LevoFire : MonoBehaviour
     {
@@ -26,6 +27,8 @@ namespace LR2.World
         private ParticleSystem _flames, _sparks;
         private LineRenderer _bolt, _line;
         private readonly Vector3[] _pts = new Vector3[ArcPoints];
+        private float _wet, _ember, _steam, _roofNext, _steamNext;
+        private bool _roofed;
         private static AudioClip s_zap;
 
         /// <summary>Where it burns now.</summary>
@@ -173,6 +176,8 @@ namespace LR2.World
             _burns = Mathf.Lerp(22f, 38f, LR2ShellMesh.Rnd(seed, 1, 677));
             _flick = -1;
             _emit = 0f;
+            _roofNext = _steamNext = 0f;
+            _wet = _ember = _steam = 0f;
             transform.SetPositionAndRotation(at, Quaternion.identity);
             gameObject.SetActive(true);
             _flames.Clear();
@@ -215,11 +220,36 @@ namespace LR2.World
             float t = _of.Seconds - _from, k = Level(t);
             if (t > _burns + 2f) { Out(); return; }
             float noise = 0.62f + 0.38f * Mathf.PerlinNoise(t * 8f, _seed * 0.37f % 91f);
-            Set(_fire, (_cable ? 1500f : 3800f) * k * noise);
+            Rain();
+            Set(_fire, (_cable ? 1500f : 3800f) * k * noise * (1f - 0.45f * _wet));
             // a fresh strike glows white hot for a second
-            if (!_cable) _fire.color = Color.Lerp(new Color(1f, 0.46f, 0.16f), new Color(1f, 0.82f, 0.6f), Mathf.Exp(-t / 0.8f));
+            Color cool = Color.Lerp(new Color(1f, 0.46f, 0.16f), new Color(1f, 0.34f, 0.1f), _wet);
+            _fire.color = _cable ? cool : Color.Lerp(cool, new Color(1f, 0.82f, 0.6f), Mathf.Exp(-t / 0.8f));
             Burn(k);
+            Steam(k);
             if (_cable) Short(t, k);
+        }
+
+        private void Rain()
+        {
+            if (!LR2FireKit.Enabled) return;
+            LR2FireKit.Tick();
+            if (Time.unscaledTime >= _roofNext)
+            {
+                _roofNext = Time.unscaledTime + 1f;      // it may still be falling
+                _roofed = LR2FireKit.Roofed(transform.position + Vector3.up * 0.6f);
+            }
+            Vector3 soak = _roofed ? Vector3.zero : LR2FireKit.Soak;
+            _wet = soak.x * soak.x * (3f - 2f * soak.x);
+            _ember = soak.y;
+            _steam = soak.z;
+        }
+
+        private void Steam(float k)
+        {
+            if (_steam <= 0.05f || k <= 0f || Time.deltaTime <= 0f || Time.time < _steamNext) return;
+            _steamNext = Time.time + Rnd(0.15f, 0.6f);       // uneven, never a row
+            LR2LingerSmoke.Steam(transform.position + Vector3.up * 0.15f, _steam * (0.5f + 0.5f * k));
         }
 
         private static void Set(Light l, float candela)
@@ -238,7 +268,8 @@ namespace LR2.World
             while (_emit >= every)
             {
                 _emit -= every;
-                float s = _size * (0.45f + 0.55f * k);
+                if (_wet > 0f && Rnd(0f, 1f) < 0.4f * _wet) continue;      // ragged: gaps in the stream of tongues
+                float s = _size * (0.45f + 0.55f * k) * (1f - 0.45f * _wet);
                 var p = new ParticleSystem.EmitParams
                 {
                     position = transform.position + new Vector3(Rnd(-0.32f, 0.32f), 0f, Rnd(-0.32f, 0.32f)) * s,
@@ -246,7 +277,7 @@ namespace LR2.World
                     startLifetime = Rnd(0.32f, 0.6f), startColor = Color.white, startSize3D = new Vector3(Rnd(0.30f, 0.5f) * s, Rnd(0.6f, 1f) * s, 1f), rotation = Rnd(-8f, 8f)
                 };
                 _flames.Emit(p, 1);
-                if (Rnd(0f, 1f) < 0.22f * k) Ember(new Vector3(Rnd(-0.6f, 0.6f), Rnd(-0.2f, 0.9f), Rnd(-0.6f, 0.6f)), Rnd(0.9f, 1.9f));
+                if (Rnd(0f, 1f) < 0.22f * k * (1f - 0.8f * _ember)) Ember(new Vector3(Rnd(-0.6f, 0.6f), Rnd(-0.2f, 0.9f), Rnd(-0.6f, 0.6f)), Rnd(0.9f, 1.9f));
             }
         }
 
