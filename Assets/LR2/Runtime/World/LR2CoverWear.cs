@@ -218,6 +218,7 @@ namespace LR2.World
         private static void Stain(Transform parent, Material mat, Vector3 faceCentre, Vector3 n, float width, float height, float depth, float strength)
         {
             var go = new GameObject("Stain " + mat.name);
+            go.SetActive(false);   // a decal that wakes up without its material writes a warning
             go.transform.SetParent(parent, true);
             go.transform.SetPositionAndRotation(faceCentre + n * (depth * 0.5f), Quaternion.LookRotation(-n, Vector3.up));
             var dp = go.AddComponent<DecalProjector>();
@@ -227,6 +228,7 @@ namespace LR2.World
             dp.pivot = new Vector3(0f, 0f, depth * 0.5f);
             dp.fadeFactor = strength;
             dp.drawDistance = 70f;
+            go.SetActive(true);
         }
 
         /// <summary>A bullet hole as ImpactSystem places one (its shader leaves out faces that look another way, so it reaches deep),
@@ -234,6 +236,7 @@ namespace LR2.World
         private static void Hole(Transform parent, Material mat, Vector3 point, Vector3 n, float size, float roll)
         {
             var go = new GameObject("Old bullet hole");
+            go.SetActive(false);
             go.transform.SetParent(parent, true);
             go.transform.SetPositionAndRotation(point + n * 0.02f,
                 Quaternion.LookRotation(-n, Mathf.Abs(n.y) > 0.9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0f, 0f, roll));
@@ -246,6 +249,7 @@ namespace LR2.World
             dp.fadeScale = 0.9f;
             dp.startAngleFade = 55f;
             dp.endAngleFade = 82f;
+            go.SetActive(true);
         }
 
         /// <summary>Two to four boards that came off the top, lying at the foot on one side.</summary>

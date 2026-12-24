@@ -2,7 +2,9 @@
 
 Reviewer: Gemini (`gemini-4-neon-xhigh` plan, `gemini-4-hydrogen-medium` edits, four read-only audit subagents with direct disk cross-checks of high-priority findings).
 Scope: runtime and editor code added or modified by Claude between `4961815f` and `5718c67f`, covering destruction, FX, weather, minimap, killcam, look/post-processing, map builders, netcode, order wheel, boot/PSO cache, firearm changes, Public edition gating, launcher, release script, and build pipeline.
-Status: review only. None of the findings below were patched in the Alpha 1.5 release except the `B329` wall-collapse hitch fix documented in [`B329.md`](B329.md).
+Status 12-23 (every item read again in today's code by claude-opus-5-6 and claude-sonnet-5-6 agents, the changes checked by a second claude-opus-5-6 agent): nearly all were fixed before, most of them in `3631aa91`. Fixed now: the inside-face meshes keep their GUID on a rebuild of one map, a gun destroys its copy of the recoil data, `-lr2NrToggleAt` does nothing in the public edition, a build to a bare file name, encoded file links in test releases, retries in `publish_release.py`. Wrong claims: the dumpster parts in bench runs are there on purpose; the hit test of command numbers is right across the wrap; the recoil curves have no peak at key 0. Left, because the owner should decide: the environment variable `LR2_LAUNCHER_MANIFEST` still works in the released launcher (it is the way to test a release), and the adaptive delay goes down more slowly than its setting says when three or more people play (`AdaptiveDelay.cs:72`; it is the method of the FDG paper). Left as not worth the risk: the clock of a dedicated server runs over after about 119 hours, so restart it every few days.
+
+Status 12-21: review only. None of the findings below were patched in the Alpha 1.5 release except the `B329` wall-collapse hitch fix documented in [`B329.md`](B329.md).
 
 ## Summary
 

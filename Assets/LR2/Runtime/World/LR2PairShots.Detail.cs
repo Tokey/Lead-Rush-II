@@ -16,7 +16,8 @@ namespace LR2.World
         /// 12-23, <c>-lr2PairParts detail</c> (with <c>-lr2Detail</c>): for every family and every kind of thing it draws on: one picture from 2 m, one
         /// from 8 and one from 25, each with the detail and without it from the same place at the same moment
         /// (<c>detail_containers_Container_near</c>, <c>..._near_old</c>); four wide views (<c>detail_wide_0</c>); then a test that the levels
-        /// really change with the distance. <c>-lr2PairKind a,b</c>: only names that hold one of these words.
+        /// really change with the distance. <c>-lr2PairKind a,b</c>: only names that hold one of these words. <c>-lr2PairEyes x:y:z:yaw:pitch,...</c>:
+        /// views from places of your own (<c>detail_eye_0</c>; pitch above 0 looks up).
         /// </summary>
         private IEnumerator DetailFilm(Vector3 outside, float outsideYaw)
         {
@@ -44,6 +45,19 @@ namespace LR2.World
             }
             if (missing.Length > 0) Debug.Log("[LR2] PAIR SHOTS detail: no free view for" + missing);
             _drawer.pose = null;
+
+            string eyes = LR2PresenterProbe.Arg("-lr2PairEyes");
+            if (eyes != null)
+            {
+                int n = 0;
+                foreach (string e in eyes.Split(','))
+                {
+                    var v = e.Split(':').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    _drawer.pose = new Pose(new Vector3(v[0], v[1], v[2]), Quaternion.Euler(-v[4], v[3], 0f));
+                    yield return OnOff("detail_eye_" + n++);
+                }
+                _drawer.pose = null;
+            }
 
             if (words == null || Array.IndexOf(words, "wide") >= 0)
             {
