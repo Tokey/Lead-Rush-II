@@ -65,7 +65,7 @@ namespace LR2.World
                 // a door frame just right of the bore, a waist high wall, another soldier close ahead (no wall)
                 ("rest", 0f, 0f, 0f, default, false, false, 1f), ("door_edge", Touch, 0f, 0f, default, false, false, 1f),
                 ("rest", 0f, 0f, 0f, default, false, false, 1f), ("low_wall", Touch, 0f, 0f, default, false, false, 1f),
-                ("rest", 0f, 0f, 0f, default, false, false, 1f), ("soldier_ahead", 0f, 0f, 0f, default, false, false, 1f),
+                ("rest", 0f, 0f, 0f, default, false, false, 1f), ("soldier_ahead", 0f, 0f, 0f, default, false, false, 2f),
                 ("rest", 0f, 0f, 0f, default, false, false, 1f),
             };
             var table = new StringBuilder("who\tstep\tframe\tads\tdegrees\tright\tup\tahead\tqx\tqy\tqz\tqw\tin_wall\thands\tu\tblocked\tshare\trounds\n");
@@ -202,6 +202,15 @@ namespace LR2.World
                     for (int f = 0; f < n; f++, k++)
                     {
                         doing = m.name;
+                        if (m.name == "soldier_ahead" && f < n / 2)
+                        {
+                            Vector3 his = near.transform.position, spot = feet + ahead * new Vector3(0f, 0f, 0.8f);
+                            if ((his - spot).magnitude > 0.15f)
+                            {
+                                Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wall: frame {f}, the other soldier is {(his - spot).x:0.00}, {(his - spot).y:0.00}, {(his - spot).z:0.00} m off his spot, {near.GetComponent<SoldierController>().Movement.State}"));
+                                near.GetComponent<SoldierController>().Teleport(spot, yaw + 180f);
+                            }
+                        }
                         puppet.now.absoluteLook = true;
                         puppet.now.aimYaw = yaw; puppet.now.aimPitch = m.pitch;
                         puppet.now.move = m.move; puppet.now.sprint = m.name == "sprint_in"; puppet.now.aim = m.aim; puppet.now.fire = m.fire;

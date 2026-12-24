@@ -168,6 +168,19 @@ namespace LR2.Weapons
                 free -= LookAhead * Mathf.Max(0f, -Vector3.Dot(pace, _normalWorld));
                 normal = Quaternion.Inverse(boneTurn) * _normalWorld;
             }
+
+            // Sprinting at a wall the gun still points down to the left. It comes up and turns across in one move: with the turn begun only when
+            // the bore saw the wall, the muzzle came up straight into it (28 cm deep, film 12-24).
+            if (owner.SprintsAtWall(out Vector3 wallAt))
+            {
+                Vector3 to = wallAt - boneAt;
+                to.y = 0f;
+                float room = to.magnitude - LookAhead * pace.magnitude;
+                if (!hit || _lowOnly || room < free) free = room;
+                hit = true;
+                _lowOnly = _person = false;
+                normal = Vector3.back;
+            }
         }
 
         private static bool Nearest(Transform own, Vector3 from, Vector3 along, float length, int mask, out RaycastHit nearest)

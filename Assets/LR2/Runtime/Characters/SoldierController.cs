@@ -221,6 +221,7 @@ namespace LR2.Characters
         private const float SprintOutTau = 0.045f, FightOutTau = 0.038f, StopTau = 0.065f;     // the walk goes on, he shoots or aims, he stands
         private const float WallAheadSeconds = 0.24f;   // about what the run takes to leave the arms
         private bool _wallInWay;
+        private Vector3 _wallInWayAt;
         private const float SprintArms = 0.22f;     // share of the gun's hold pose a sprint takes out of the arms; a slide or prone takes all
         private const float LeanTau = 0.060f;       // 95 % in 0.28 s (before 0.43 s, but at full speed in the first frame)
         private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide;
@@ -1954,8 +1955,17 @@ namespace LR2.Characters
             float speed = way.magnitude, reach = 0.4f + Mathf.Max(speed, 2f) * WallAheadSeconds;
             way = speed > 1.5f ? way / speed : Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;     // stopped by it already
             if (_wallInWay) reach += 0.15f;
-            return Physics.Raycast(transform.position + Vector3.up * 1.25f, way, out var wall, reach, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) &&
-                   Vector3.Dot(wall.normal, way) < -0.7f;
+            if (!Physics.Raycast(transform.position + Vector3.up * 1.25f, way, out var wall, reach, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ||
+                Vector3.Dot(wall.normal, way) > -0.7f) return false;
+            _wallInWayAt = wall.point;
+            return true;
+        }
+
+        /// <summary>The wall he sprints at (see <see cref="WallInWay"/>): the gun, still low in the run, points past it and does not see it.</summary>
+        public bool SprintsAtWall(out Vector3 at)
+        {
+            at = _wallInWayAt;
+            return _wallInWay;
         }
 
         /// <summary>Hands the weights of a sprint, a slide or a prone soldier to Kinemation.</summary>
