@@ -99,7 +99,8 @@ namespace LR2.FX
             }
 
             /// <param name="volume">0 stops it.</param>
-            public void Tick(AudioClip clip, float volume, float pitch = 1f, bool walls = true)
+            /// <param name="cut">Nothing above this is heard (a fire in the rain).</param>
+            public void Tick(AudioClip clip, float volume, float pitch = 1f, bool walls = true, float cut = 22000f)
             {
                 if (clip == null || _source == null) return;
                 float far = _source.maxDistance * 1.05f;
@@ -125,7 +126,7 @@ namespace LR2.FX
                 float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f);
                 _wallNow = Mathf.Lerp(_wallNow, _wall, k);
                 _cutNow = Mathf.Lerp(_cutNow, _cut, k);
-                _low.cutoffFrequency = _cutNow;
+                _low.cutoffFrequency = Mathf.Min(_cutNow, cut);
                 _source.volume = Mathf.Clamp01(volume * _wallNow * LR2Audio.CategoryVolume(AudioCategory.Sfx));
                 _source.pitch = pitch;
                 if (!_source.isPlaying)

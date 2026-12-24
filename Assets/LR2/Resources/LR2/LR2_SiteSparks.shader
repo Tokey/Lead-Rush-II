@@ -37,6 +37,7 @@ Shader "LR2/SiteSparks"
                 float4 corner : TEXCOORD0;  // x, y -1..1, seed, kind: 0 ember that rises, 1 spark of a pop, 2 of clothes
                 float4 size : TEXCOORD1;    // width of the place it comes from, life, speed upwards, width of the ember (metres)
                 float4 more : TEXCOORD2;    // bone, strength
+                float4 rain : TEXCOORD3;    // which fire of its object
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -69,11 +70,13 @@ Shader "LR2/SiteSparks"
                 float kind = v.corner.w, seed = v.corner.z, life = v.size.y, age, id;
                 float3 from = TransformObjectToWorld(v.at);
                 float strong = v.more.y * _Amount;
+                float wet = _LR2FireWet.y * SfOpen(v.rain.x);      // rain: fewer and duller
                 if (kind > 0.5 && kind < 1.5)
                 {
                     age = _LR2Pop.w;
                     id = floor(_LR2FireTime.x - max(_LR2Pop.w, 0.0) + 0.5) + seed * 311.0;
                     from = TransformObjectToWorld(_LR2Pop.xyz);
+                    strong *= 1.0 - wet;
                     life *= 0.4 + 0.6 * SfHash2(float2(id, 9.0));
                     if (age < 0.0 || age > life) { o.positionCS = float4(2, 2, 2, 1); return o; }
                 }
@@ -84,7 +87,7 @@ Shader "LR2/SiteSparks"
                     age = frac(beat) * life;
                     if (kind > 1.5) { float4 b = _LR2Bones[(int)v.more.x]; from = GetCameraRelativePositionWS(b.xyz) + v.at; strong *= b.w; }
                     // they come in bursts
-                    if (SfHash2(float2(id, 7.0)) > (0.30 + 0.75 * SfNoise1((_LR2FireTime.x - age) * 0.8)) * (1.0 - 0.5 * _LR2FireTime.y)) strong = 0.0;
+                    if (SfHash2(float2(id, 7.0)) > (0.30 + 0.75 * SfNoise1((_LR2FireTime.x - age) * 0.8)) * (1.0 - 0.8 * wet)) strong = 0.0;
                 }
                 if (strong < 0.02) { o.positionCS = float4(2, 2, 2, 1); return o; }
                 float4 r = float4(SfHash2(float2(id, 1.0)), SfHash2(float2(id, 2.0)), SfHash2(float2(id, 3.0)), SfHash2(float2(id, 4.0)));
@@ -105,7 +108,7 @@ Shader "LR2/SiteSparks"
                 float front = LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(p));
                 o.uv = v.corner.xy;
                 // it glows up in moving air and goes out
-                float heat = (1.0 - u) * (0.75 + 0.45 * SfNoise1(_LR2FireTime.x * 6.0 + seed * 57.0));
+                float heat = (1.0 - u) * (0.75 + 0.45 * SfNoise1(_LR2FireTime.x * 6.0 + seed * 57.0)) * (1.0 - 0.3 * wet);
                 o.heat = float2(heat, strong * dim * front * saturate(u * 12.0) * (1.0 - smoothstep(0.55, 1.0, u)) * saturate((near - 0.12) / 0.2));
                 return o;
             }

@@ -13,6 +13,7 @@ namespace LR2.World
         /// 20 m, then close by: the tall flame, a row of low ones, embers in the cracks, the parts of the missile, the smoke against the sky; a
         /// film of 16 pictures of the tall flame (one each 1/12 s); then a barrel; last, what one sees who stands in it. A map without a site gets one
         /// on the open ground ahead (flat, floorDrop 0). Logs triangles per level, fires and how long the site took to appear.
+        /// <para>12-24: then the rain on the fires (<see cref="SiteRain"/>).</para>
         /// </summary>
         private IEnumerator SiteFilm(Vector3 outside, float outsideYaw)
         {
@@ -124,9 +125,53 @@ namespace LR2.World
                 LR2BurnFx.ForcedOut = false;
                 LR2BurnFx.Forced = -1f;
             }
+            yield return SiteRain(site, mid + best * Mathf.Min(shape.Reach * 0.55f + 8f, free - 0.6f), mid, best);
             _drawer.pose = null;
             if (own != null) Object.Destroy(own);
             At(outside, outsideYaw);
+        }
+
+        /// <summary>What hard rain does to the fires: the site, a barrel and (if the map has one) a fire under a roof, the same views at 0, 4, 10, 25
+        /// and 60 s of rain and 10, 30 and 60 s after it. The state of the fires is set for each moment (no waiting); the log has its numbers.</summary>
+        private IEnumerator SiteRain(LR2BlastSite site, Vector3 from, Vector3 mid, Vector3 best)
+        {
+            var weather = WeatherSystem.Instance;
+            if (weather == null || !LR2FireKit.Ready()) yield break;
+            var barrels = Object.FindObjectsByType<FireHazard>().OrderBy(f => (f.transform.position - mid).sqrMagnitude).ToArray();
+            var barrel = barrels.FirstOrDefault(f => f.Show == null || f.Show.Cover < 0.5f);
+            var roofed = barrels.FirstOrDefault(f => f.Show != null && f.Show.Cover > 0.5f);
+            Debug.Log($"[LR2] SITE RAIN: barrel {(barrel != null ? barrel.name : "none")}, fire under a roof {(roofed != null ? roofed.name : "none on this map")}");
+            float? dark = WeatherSystem.s_darkAt;
+            WeatherSystem.s_darkAt = 0f;
+            weather.ForceWeatherNow(WeatherKind.DuskClear);
+            weather.EndThunderRain();
+            WeatherSystem.s_rainAt = 0f;
+            yield return Frames(540);
+            Vector3 wetFull = LR2FireKit.After(Vector3.zero, 1f, 60f);
+            foreach (var (name, seconds, after) in new[] { ("rain_00", 0f, false), ("rain_04", 4f, false), ("rain_10", 10f, false), ("rain_25", 25f, false), ("rain_60", 60f, false), ("after_10", 10f, true), ("after_30", 30f, true), ("after_60", 60f, true) })
+            {
+                WeatherSystem.s_rainAt = after || seconds <= 0f ? 0f : 1f;
+                LR2FireKit.Hold = after ? LR2FireKit.After(wetFull, 0f, seconds) : LR2FireKit.After(Vector3.zero, 1f, seconds);
+                yield return Frames(150);
+                At(from, Mathf.Atan2(-best.x, -best.z) * Mathf.Rad2Deg);
+                _drawer.pose = Toward(from + Vector3.up * 1.65f, mid + Vector3.up * 0.9f);
+                yield return Shot($"site_{name}", 0.5f);
+                if (barrel != null)
+                {
+                    _drawer.pose = Beside(barrel.transform.position - Vector3.up * 0.4f, best, 2.6f, 5f);
+                    yield return Shot($"site_{name}_barrel", 0.5f);
+                }
+                if (roofed != null)
+                {
+                    _drawer.pose = Beside(roofed.transform.position - Vector3.up * 0.4f, best, 2.6f, 5f);
+                    yield return Shot($"site_{name}_roofed", 0.5f);
+                }
+                Vector3 soak = LR2FireKit.Soak;
+                Debug.Log(System.FormattableString.Invariant($"[LR2] SITE RAIN {name}: state flames {soak.x:0.00} embers {soak.y:0.00} steam {soak.z:0.00}; site: {(site.Show != null ? site.Show.RainReport() : "no fire shown")}{(barrel != null && barrel.Show != null ? "; barrel: " + barrel.Show.RainReport() : "")}{(roofed != null ? "; roofed: " + roofed.Show.RainReport() : "")}"));
+            }
+            LR2FireKit.Hold = null;
+            WeatherSystem.s_rainAt = null;
+            WeatherSystem.s_darkAt = dark;
         }
 
         /// <summary><c>-lr2SiteProbe</c>: the same still moment with one thing about the lamps of the site changed at a time (no shadow map, eight times the

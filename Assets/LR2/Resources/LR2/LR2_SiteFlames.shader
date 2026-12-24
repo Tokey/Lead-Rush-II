@@ -4,7 +4,9 @@
 // the core is pale yellow, the edges are orange and the last tips are red. Between two pictures the gas moves along (second book), so about 30
 // pictures a second look like a film. That holds only while _Moves fits the books: too long a way and every picture jumps ahead and back. The
 // numbers are the ones that bring one picture closest to the next (the shapes move slower than the gas the second book was made from). Leans
-// with the wind (30 degrees at most, then it shakes instead), gets a little lower in the rain, blue only at the foot where fuel burns.
+// with the wind (30 degrees at most, then it shakes instead), blue only at the foot where fuel burns.
+// Rain (LR2FireKit.Soak, only under the open sky): the low flames go out one after another, the tall ones stand at about half, flicker
+// harder, turn redder and break up.
 // Round 2: waves that rise through the picture, so no flame shows the same shape again.
 Shader "LR2/SiteFlames"
 {
@@ -58,6 +60,7 @@ Shader "LR2/SiteFlames"
                 float4 corner : TEXCOORD0;  // x -1..1, y 0..1, seed, kind: 0 low flames in a row, 1 tall fire, 2 burning fuel, 3 clothes
                 float4 size : TEXCOORD1;    // width and height of the card in metres, picture it starts with, strength
                 float4 more : TEXCOORD2;    // direction of the row (x, z), bone, how much of the wind it gets
+                float4 rain : TEXCOORD3;    // which fire of its object, 1 = never goes out, the rain it goes out at (low flames)
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -68,13 +71,15 @@ Shader "LR2/SiteFlames"
                 float front : TEXCOORD3;                    // how much of it is seen past dust in front of it
                 float3 eye : TEXCOORD2;                     // depth, depth over which it ends softly at things, seed
                 nointerpolation float3 wave : TEXCOORD4;    // how far the waves have risen, how strong they are, height / width of the card
+                nointerpolation float wet : TEXCOORD5;      // how far the rain has beaten this flame down
             };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
                 UNITY_SETUP_INSTANCE_ID(v);
-                float seed = v.corner.z, kind = v.corner.w, t = _LR2FireTime.x, rain = _LR2FireTime.y, much = _Amount * v.size.w;
+                float seed = v.corner.z, kind = v.corner.w, t = _LR2FireTime.x, much = _Amount * v.size.w;
+                float open = SfOpen(v.rain.x), soak = _LR2FireWet.x * open, wet = SfWet(open);
                 float3 foot = TransformObjectToWorld(v.at);
                 if (kind > 2.5) { float4 b = _LR2Bones[(int)v.more.z]; foot = GetCameraRelativePositionWS(b.xyz) + v.at; much *= b.w; }
 
@@ -85,11 +90,19 @@ Shader "LR2/SiteFlames"
                 if (_LR2Pop.w >= 0.0 && _LR2Pop.w < 0.7 && kind < 2.5)
                 {
                     float d = distance(v.at.xz, _LR2Pop.xz);
-                    s *= 1.0 + 0.9 * exp(-_LR2Pop.w * 6.0) * saturate(1.0 - d / 0.7);      // a jet of gas
+                    s *= 1.0 + 0.9 * exp(-_LR2Pop.w * 6.0) * saturate(1.0 - d / 0.7) * (1.0 - wet);      // a jet of gas
                 }
+                if (kind < 0.5)
+                {
+                    // each low flame goes out at its own time, and stutters before it does
+                    float alive = saturate((v.rain.z - soak - 0.22 * soak * (SfNoise1(t * 3.1 + seed * 173.0) - 0.5)) / 0.14 + 0.5);
+                    if (v.rain.y > 0.5) { alive = 1.0; s = max(s, 0.9 * wet); }    // of a fire that hurts: it stays to be seen
+                    s *= alive * (1.0 - 0.45 * wet);
+                }
+                else s *= 1.0 - (kind < 1.5 ? 0.52 : kind < 2.5 ? 0.46 : 0.55) * wet;
+                s *= 1.0 + wet * (0.75 * SfNoise1(t * 6.5 + seed * 313.0) - 0.42);      // it flickers harder
                 s *= much;
-                float wet = 1.0 - 0.22 * rain;
-                float wide = v.size.x * (0.80 + 0.20 * s) * (1.0 - 0.15 * rain), high = v.size.y * s * wet;
+                float wide = v.size.x * (0.80 + 0.20 * s) * (1.0 - 0.12 * wet), high = v.size.y * s;
                 if (s < 0.03) { o.positionCS = float4(2, 2, 2, 1); return o; }
 
                 float3 view = normalize(foot + float3(0, high * 0.4, 0));      // from the eye to it (camera relative)
@@ -113,12 +126,13 @@ Shader "LR2/SiteFlames"
                 p -= view * min(0.06, wide * 0.05);        // a little towards the eye, out of what burns
 
                 float picture = frac((t * 30.0 * (0.90 + 0.22 * frac(seed * 3.7)) * (kind < 0.5 || kind > 2.5 ? 1.15 : 1.0) + v.size.z) / 64.0) * 64.0;
-                o.book = float4(floor(picture), frac(picture), kind, saturate(s * 1.6) * (1.0 - 0.2 * rain));
+                o.book = float4(floor(picture), frac(picture), kind, saturate(s * 1.6) * (1.0 - 0.15 * wet));
+                o.wet = wet;
                 o.uv = float2(0.5 + 0.5 * x * mirror, y);
                 o.positionCS = TransformWorldToHClip(p);
                 o.front = LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(p));
                 o.eye = float3(EyeOf(p), kind > 0.5 && kind < 1.5 ? 0.24 : kind > 2.5 ? 0.04 : 0.14, seed * 31.0);
-                o.wave = float3(t * (2.3 + 2.1 / max(v.size.y, 0.4)) + seed * 57.0, (kind > 2.5 ? 0.45 : 0.65) + 0.18 * min(_LR2FireTime.z * v.more.w, 6.0), v.size.y / v.size.x);
+                o.wave = float3(t * (2.3 + 2.1 / max(v.size.y, 0.4)) + seed * 57.0, ((kind > 2.5 ? 0.45 : 0.65) + 0.18 * min(_LR2FireTime.z * v.more.w, 6.0)) * (1.0 + 1.1 * wet), v.size.y / v.size.x);
                 return o;
             }
 
@@ -159,9 +173,17 @@ Shader "LR2/SiteFlames"
                 float ragged = (0.6 * SfNoise1(at.x * 7.0 + i.eye.z) + 0.4 * SfNoise1(at.x * 19.0 + i.eye.z * 3.0)) * (tall ? 0.09 : 0.26);
                 float foot = smoothstep(0.0, 1.0, (at.y - ragged) * (tall ? 12.0 : 7.0) + 0.05);
                 float soft = saturate((SceneEye(i.positionCS.xy) - i.eye.x) / i.eye.y) * saturate((i.eye.x - 0.12) / 0.25) * i.book.w * foot;
+                if (tall) soft *= smoothstep(0.015, 0.10, min(at.x, 1.0 - at.x));     // some pictures of the tall fire reach the side of the card
+                // in the rain the flame is torn: holes that rise with the gas
+                [branch] if (i.wet > 0.001)
+                {
+                    float gap = SfNoise2(float2(at.x * 4.5 + i.eye.z * 7.0, (at.y - i.wave.x * 0.55) * 4.5 * i.wave.z));
+                    soft *= lerp(1.0, smoothstep(0.24, 0.62, gap), i.wet * smoothstep(0.06, 0.45, at.y));
+                }
                 // thick hot gas is pale yellow, thin edges and cooling tips are orange to red
                 light *= 0.72 + 0.4 * w.y + 0.56 * SfNoise2(float2(at.x * 15.0 + w.x * 5.0 + i.eye.z, (at.y - i.wave.x * 0.7) * 7.0 * i.wave.z));      // fine threads, sharper than the picture
-                float3 c = SfGlow(heat * 0.52 + light * 0.75 - 0.12) * (light * (1.5 + 2.1 * light) * (light / (light + 0.05)));
+                float3 c = SfGlow(heat * 0.52 + light * 0.75 - 0.12 - 0.4 * i.wet) * (light * (1.5 + 2.1 * light) * (light / (light + 0.05)));
+                c *= lerp(float3(1.0, 1.0, 1.0), float3(0.92, 0.72, 0.55), i.wet);      // cooler: red
                 // burning fuel is blue at the foot, before there is soot
                 if (i.book.z > 1.5 && i.book.z < 2.5)
                 {

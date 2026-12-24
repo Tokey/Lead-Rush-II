@@ -40,6 +40,7 @@ namespace LR2.World
             ("to_pistol", "- 0.4 | 1 1.5", 0f, 1.5f),
             ("to_rifle", "1 1.4 | 0 1.5", 0f, 1.5f),
             ("to_knife", "- 0.4 | 2 1.5", 0f, 1.5f),
+            ("knife_stab", "2 1.4 | f 1.2", 0f, 1.2f),
             ("lean", "- 0.4 | e 0.7 | - 0.6 | q 0.7 | - 0.6", 0f, 0.6f),
             ("sprint_slide", "WR 1.2 | WRL 1.2", 0f, 1.2f),
             ("crouch_turn", "cW 1.2 | cS 0.7 | cD 0.7 | cA 0.7", 0f, 0.5f),
@@ -78,6 +79,7 @@ namespace LR2.World
                 b.layer = LayerMask.NameToLayer("Default");
                 b.transform.SetPositionAndRotation(middle, turn);
                 b.transform.localScale = size;
+                Concrete(b);
                 return b;
             }
             var stages = new List<GameObject> { Block("[LR2 state stage]", outside - Vector3.up * 0.5f, new Vector3(80f, 1f, 80f)) };
@@ -154,6 +156,8 @@ namespace LR2.World
                             hand = new Pose(onGun * (hand.position - g.position), onGun * hand.rotation),
                             hips = Part(hips), chest = Part(chest), head = Part(head)
                         });
+                        if (item is LR2Melee blade && blade.Way != null && LR2RunFlags.HasFlag("-lr2KnifeLog"))
+                            Debug.Log(FormattableString.Invariant($"[LR2] KNIFE {name} {(i - mark) * Step:0.000} way {blade.Way.place:0.000} keep {blade.Way.keep:0.00} wrist {blade.Way.wrist:0.000} shoulder {blade.Way.shoulder:0.000} bend {blade.Way.bend:0} stretch {blade.Way.stretch:0.00}"));
                         film.Take(i, (i + 1) / 120f, sc.CanShootNow && !ready, i == mark);
                         ready = sc.CanShootNow;
                     };

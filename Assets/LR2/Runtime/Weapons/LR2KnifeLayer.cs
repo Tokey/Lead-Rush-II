@@ -1,0 +1,230 @@
+using System;
+using System.Globalization;
+using System.IO;
+using KINEMATION.FPSAnimationFramework.Runtime.Core;
+using KINEMATION.Shared.KAnimationCore.Runtime.Rig;
+using LR2.Core;
+using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+
+namespace LR2.Weapons
+{
+    /// <summary>
+    /// User 12-24 ("F to melee"): the stab of the pack happens below the picture; the player saw the blade for one frame. This is the way of the
+    /// knife in the space of the eye: how it is held, and how it is drawn back and driven through the middle of the view. Metres and seconds,
+    /// place of the handle (x right, y up, z ahead) and where the blade points. The contact is at <see cref="Contact"/>, where the strike is tested.
+    /// </summary>
+    public static class LR2KnifeWay
+    {
+        /// <summary><c>-lr2NoKnifeWay</c>: the knife stays where the animations of the pack hold it.</summary>
+        public static readonly bool Enabled = !LR2RunFlags.HasFlag("-lr2NoKnifeWay");
+        public const float Contact = 0.154f;
+
+        public static readonly Vector3 HeldAt = new Vector3(0.135f, -0.135f, 0.32f), HeldBlade = new Vector3(-0.65f, 0.65f, 0.40f);
+        /// <summary>Where the animations of the pack hold the knife at rest; what they add to it (steps, sway, raising, sprint) is kept.</summary>
+        public static readonly Vector3 PackAt = new Vector3(0.131f, -0.130f, 0.221f);
+        /// <summary>The elbow a relaxed arm would have: the wrist is kept as straight as the grip allows.</summary>
+        public static readonly Vector3 Elbow = new Vector3(0.27f, -0.30f, 0.06f);
+        /// <summary>The side the elbow bends to: right and down. Left to the pack it turned up in front of the eye.</summary>
+        public static readonly Vector3 ElbowSide = new Vector3(0.45f, -0.60f, 0.00f);
+        public static readonly Vector3 Away = new Vector3(0.03f, -0.26f, -0.04f);
+
+        /// <summary>Out of the lower right, drawn back beside the shoulder, through the middle, out to the lower left.</summary>
+        private static readonly Way Stab = new Way(
+            0.000f, 0.270f, -0.270f, 0.220f, -0.30f, 0.60f, 0.74f,
+            0.070f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f,
+            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f,
+            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f,
+            0.300f, -0.045f, -0.170f, 0.330f, -0.50f, 0.35f, 0.79f,
+            0.430f, -0.020f, -0.300f, 0.280f, -0.50f, 0.35f, 0.79f);
+        /// <summary>With the knife already in the hand the way begins and ends at the held place.</summary>
+        private static readonly Way FromHeld = new Way(
+            0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f,
+            0.075f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f,
+            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f,
+            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f,
+            0.300f, 0.020f, -0.160f, 0.330f, -0.45f, 0.45f, 0.77f,
+            0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f);
+
+        public static void At(float t, bool drawn, out Vector3 place, out Vector3 blade) => (s_tried ?? (drawn ? Stab : FromHeld)).At(t, out place, out blade);
+
+        // for trying ways out without a build: -lr2KnifePoses <file>, seven numbers a line
+        private static readonly Way s_tried = Try();
+        private static Way Try()
+        {
+            string file = LR2.World.LR2PresenterProbe.Arg("-lr2KnifePoses");
+            if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
+            var words = File.ReadAllText(file).Split(new[] { ' ', '\t', '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            return new Way(Array.ConvertAll(words, w => float.Parse(w, CultureInfo.InvariantCulture)));
+        }
+
+        private sealed class Way
+        {
+            private readonly AnimationCurve[] _c = new AnimationCurve[6];
+
+            public Way(params float[] numbers)
+            {
+                int n = numbers.Length / 7;
+                for (int c = 0; c < 6; c++)
+                {
+                    float V(int i) => numbers[i * 7 + 1 + c];
+                    float T(int i) => numbers[i * 7];
+                    var keys = new Keyframe[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        // no overshoot: a place where the way turns round is flat
+                        float slope = 0f;
+                        if (i > 0 && i < n - 1)
+                        {
+                            float a = (V(i) - V(i - 1)) / (T(i) - T(i - 1)), b = (V(i + 1) - V(i)) / (T(i + 1) - T(i));
+                            if (a * b > 0f) slope = 2f * a * b / (a + b);
+                        }
+                        keys[i] = new Keyframe(T(i), V(i), slope, slope);
+                    }
+                    _c[c] = new AnimationCurve(keys);
+                }
+            }
+
+            public void At(float t, out Vector3 place, out Vector3 blade)
+            {
+                place = new Vector3(_c[0].Evaluate(t), _c[1].Evaluate(t), _c[2].Evaluate(t));
+                blade = new Vector3(_c[3].Evaluate(t), _c[4].Evaluate(t), _c[5].Evaluate(t)).normalized;
+            }
+        }
+    }
+
+    /// <summary>What the knife and its layer share. Written by the knife before the animation graph runs.</summary>
+    public sealed class LR2KnifeLink
+    {
+        public Vector3 place, blade = Vector3.forward;
+        /// <summary>How much of what the animations of the pack add to their held place is kept (1 at rest, 0 in a stab).</summary>
+        public float keep = 1f;
+        // ---- for checks
+        public Vector3 wrist, shoulder;
+        public float bend, stretch;
+    }
+
+    public class LR2KnifeSettings : FPSAnimatorLayerSettings
+    {
+        [NonSerialized] public LR2KnifeLink link;
+
+        public override IAnimationLayerJob CreateAnimationJob()
+        {
+            return new LR2KnifeJob();
+        }
+    }
+
+    /// <summary>The last layer before the arms are solved: puts the knife where <see cref="LR2KnifeWay"/> wants it. The left hand stays where it is.</summary>
+    public struct LR2KnifeJob : IAnimationJob, IAnimationLayerJob
+    {
+        private JobRef<LR2KnifeSettings> _settingsRef;
+        private LR2KnifeSettings _settings { get => _settingsRef.Value; set => _settingsRef = JobRef<LR2KnifeSettings>.Of(value); }
+        private JobRef<LR2KnifeLink> _linkRef;
+        private LR2KnifeLink _link { get => _linkRef.Value; set => _linkRef = JobRef<LR2KnifeLink>.Of(value); }
+        private LayerJobData _jobData;
+        private TransformStreamHandle _knife, _eye, _right, _left, _shoulder, _elbow;
+        private Vector3 _alongHand;     // the way of the lower arm, in the space of the hand, when the wrist is straight
+        private float _arm;
+        private bool _bound;
+
+        public void ProcessAnimation(AnimationStream stream)
+        {
+            var link = _link;
+            float w = _jobData.weight;
+            if (!_bound || link == null || w <= 0f) return;
+            Vector3 kp = _knife.GetPosition(stream), ep = _eye.GetPosition(stream);
+            Quaternion kr = _knife.GetRotation(stream), er = _eye.GetRotation(stream), toKnife = Quaternion.Inverse(kr);
+            Vector3 lp = _left.GetPosition(stream);
+            Quaternion lr = _left.GetRotation(stream);
+            Vector3 wristOn = toKnife * (_right.GetPosition(stream) - kp), handOn = toKnife * _right.GetRotation(stream) * _alongHand;
+
+            Vector3 place = link.place + (Quaternion.Inverse(er) * (kp - ep) - LR2KnifeWay.PackAt) * link.keep;
+            // the blade is the up axis of the knife; round it the hand is turned until the wrist is as straight as this grip allows
+            Vector3 lower = place - LR2KnifeWay.Elbow, hand = Vector3.ProjectOnPlane(handOn, Vector3.up), arm = Vector3.ProjectOnPlane(lower, link.blade);
+            if (hand.sqrMagnitude < 1e-6f || arm.sqrMagnitude < 1e-6f) return;
+            Quaternion turn = Quaternion.LookRotation(arm, link.blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, Vector3.up));
+
+            Vector3 to = ep + er * place;
+            turn = er * turn;
+            // never farther than the arm reaches
+            Vector3 joint = _shoulder.GetPosition(stream), wrist = to + turn * wristOn, reach = wrist - joint;
+            float far = reach.magnitude, most = 0.97f * _arm;
+            if (far > most && far > 1e-4f) to -= reach * (1f - most / far);
+
+            _knife.SetPosition(stream, Vector3.Lerp(kp, to, w));
+            _knife.SetRotation(stream, Quaternion.Slerp(kr, turn, w));
+            _left.SetPosition(stream, lp);
+            _left.SetRotation(stream, lr);
+            _elbow.SetPosition(stream, Vector3.Lerp(_elbow.GetPosition(stream), ep + er * LR2KnifeWay.ElbowSide, w));
+
+            link.stretch = far / Mathf.Max(0.01f, _arm);
+            link.bend = Vector3.Angle(Quaternion.Inverse(er) * (turn * handOn), lower);
+            link.wrist = Quaternion.Inverse(er) * (wrist - ep);
+            link.shoulder = Quaternion.Inverse(er) * (joint - ep);
+        }
+
+        public void ProcessRootMotion(AnimationStream stream)
+        {
+        }
+
+        public void Initialize(LayerJobData jobData, FPSAnimatorLayerSettings settings)
+        {
+            _settings = (LR2KnifeSettings) settings;
+            _link = _settings.link;
+            _jobData = jobData;
+            _bound = false;
+            if (jobData.rigComponent == null || jobData.animator == null) return;
+            Transform Of(string name) => jobData.rigComponent.GetRigTransform(new KRigElement(-1, name));
+            Transform knife = Of(FPSANames.IkWeaponBone), eye = Of("Camera"), right = Of(FPSANames.IkRightHand), left = Of(FPSANames.IkLeftHand), side = Of(FPSANames.IkRightElbow);
+            Transform hand = LR2.Characters.LR2Bones.Get(jobData.animator, HumanBodyBones.RightHand);
+            if (knife == null || eye == null || right == null || left == null || side == null || hand == null || hand.parent == null || hand.parent.parent == null) return;
+            Transform elbow = hand.parent, shoulder = elbow.parent;
+            _arm = Vector3.Distance(shoulder.position, elbow.position) + Vector3.Distance(elbow.position, hand.position);
+            _alongHand = hand.localPosition.normalized;
+            _knife = jobData.animator.BindStreamTransform(knife);
+            _eye = jobData.animator.BindStreamTransform(eye);
+            _right = jobData.animator.BindStreamTransform(right);
+            _left = jobData.animator.BindStreamTransform(left);
+            _elbow = jobData.animator.BindStreamTransform(side);
+            _shoulder = jobData.animator.BindStreamTransform(shoulder);
+            _bound = true;
+        }
+
+        public AnimationScriptPlayable CreatePlayable(PlayableGraph graph)
+        {
+            return AnimationScriptPlayable.Create(graph, this);
+        }
+
+        public FPSAnimatorLayerSettings GetSettingAsset()
+        {
+            return _settings;
+        }
+
+        public void OnLayerLinked(FPSAnimatorLayerSettings newSettings)
+        {
+        }
+
+        public void UpdateEntity(FPSAnimatorEntity newEntity)
+        {
+        }
+
+        public void OnPreGameThreadUpdate()
+        {
+        }
+
+        public void UpdatePlayableJobData(AnimationScriptPlayable playable, float weight)
+        {
+            _jobData.weight = weight;
+            playable.SetJobData(this);
+        }
+
+        public void LateUpdate()
+        {
+        }
+
+        public void Destroy()
+        {
+        }
+    }
+}

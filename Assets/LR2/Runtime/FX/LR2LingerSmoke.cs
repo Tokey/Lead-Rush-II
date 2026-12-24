@@ -127,6 +127,16 @@ namespace LR2.FX
             LR2GroundHaze.AddSmoke(foot, 1.8f + 0.5f * k, 0.35f, new Color(0.22f, 0.21f, 0.20f), 25f);
         }
 
+        /// <summary>12-24: rain on something hot: one small pale wisp. The caller sends them at its own uneven times.</summary>
+        public static void Steam(Vector3 at, float share)
+        {
+            if (share < 0.05f || !Enabled || !Ready() || s_it._wisps.particleCount + s_it._veils.particleCount >= MaxNear) return;
+            Vector2 wind = LR2FireKit.WindNow;
+            Vector3 from = at + new Vector3(R(-0.2f, 0.2f), R(0f, 0.2f), R(-0.2f, 0.2f));
+            Send(s_it._wisps, from, new Vector3(wind.x * 0.18f + R(-0.15f, 0.15f), R(0.55f, 1.1f), wind.y * 0.18f + R(-0.15f, 0.15f)), R(1.6f, 2.8f), R(0.18f, 0.4f),
+                new Color(0.72f, 0.74f, 0.77f), 0.24f * share * R(0.35f, 1f));
+        }
+
         /// <summary>A grenade went off here.</summary>
         public static void Crater(Vector3 at)
         {
@@ -269,8 +279,11 @@ namespace LR2.FX
             float a = Next() * Mathf.PI * 2f, r = s.radius * Mathf.Sqrt(Next());
             Vector3 at = s.at + s.along * R(-1f, 1f) + new Vector3(Mathf.Cos(a) * r, R(0f, 0.15f), Mathf.Sin(a) * r);
             float alpha = s.colour.a * share * (s.dust ? 0.10f : 0.32f);
+            Color colour = s.colour;
+            // what still burns in the rain: its black smoke turns grey-white
+            if (!s.dust && !s.indoors && LR2FireKit.Enabled) colour = Color.Lerp(colour, new Color(0.5f, 0.51f, 0.53f, colour.a), 0.7f * LR2FireKit.Soak.z);
             float apart = s.indoors ? 0.08f : 0.18f;       // m/s to the sides: under a roof there are walls close by
-            Send(_wisps, at, new Vector3(wind.x * 0.18f + R(-apart, apart), rise, wind.y * 0.18f + R(-apart, apart)), life, s.size * R(0.8f, 1.25f), s.colour, alpha);
+            Send(_wisps, at, new Vector3(wind.x * 0.18f + R(-apart, apart), rise, wind.y * 0.18f + R(-apart, apart)), life, s.size * R(0.8f, 1.25f), colour, alpha);
         }
 
         private void Veil(in Source s, float share, Vector2 wind)

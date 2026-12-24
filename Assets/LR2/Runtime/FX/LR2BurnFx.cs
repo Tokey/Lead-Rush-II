@@ -36,7 +36,7 @@ namespace LR2.FX
         private Mesh _outside, _outsideSmoke, _outsideSparks, _ownSmoke, _ownSparks, _box;
         private CustomPassVolume _volume;
         private RenderTexture _copy;
-        private float _own, _flame, _warm;
+        private float _own, _flame, _warm, _damp;
         private LR2FireSounds.Loop _roar;
 
         /// <summary>One who smoulders, with the numbers of his bones for the shaders.</summary>
@@ -45,6 +45,8 @@ namespace LR2.FX
             public Combatant who;
             public Transform[] at;      // elbow and wrist left and right, chest, hips, knee and ankle left and right
             public readonly Vector4[] bones = new Vector4[Bones];
+            public readonly Vector4[] roof = new Vector4[LR2FireShow.MostFires];      // [0].x = 1: he stands under a roof
+            public float nextRoof;
             public readonly MaterialPropertyBlock cards = new MaterialPropertyBlock();
             public readonly MaterialPropertyBlock[] spots = { new MaterialPropertyBlock(), new MaterialPropertyBlock(), new MaterialPropertyBlock(), new MaterialPropertyBlock(), new MaterialPropertyBlock() };
         }
@@ -184,6 +186,7 @@ namespace LR2.FX
             var block = new MaterialPropertyBlock();
             Vector3 eye = LR2ParticleLightSync.ViewPosition;
             block.SetVectorArray(IdBones, new Vector4[Bones]);
+            block.SetVectorArray(LR2FireShow.RoofId, new Vector4[LR2FireShow.MostFires]);
             block.SetVector(IdPop, new Vector4(0f, -50f, 0f, -1f));
             block.SetMatrix(IdIn, Matrix4x4.Translate(-eye));
             block.SetMatrix(IdOut, Matrix4x4.TRS(eye, Quaternion.identity, Vector3.one * 0.01f));
@@ -233,9 +236,18 @@ namespace LR2.FX
             b.bones[6] = At(lh, heat);
             b.bones[7] = At(rh, heat);
             var where = new Bounds(hips, Vector3.one * 5f);
+            // rain: the flames on somebody in the open are smaller, under a roof as ever
+            if (Time.unscaledTime >= b.nextRoof)
+            {
+                b.nextRoof = Time.unscaledTime + 0.5f;
+                b.roof[0].x = LR2FireKit.Roofed(hips + Vector3.up * 1.1f) ? 1f : 0f;
+            }
+            float soak = LR2FireKit.Soak.x * (1f - b.roof[0].x), wet = soak * soak * (3f - 2f * soak);
+            if (own) _damp = wet;
+            b.cards.SetVectorArray(LR2FireShow.RoofId, b.roof);
             b.cards.SetVectorArray(IdBones, b.bones);
             b.cards.SetVector(IdPop, new Vector4(0f, -50f, 0f, -1f));
-            b.cards.SetVector(IdLamp, new Vector4(own ? 0f : 18f * flame, 0f, 0f, 0f));
+            b.cards.SetVector(IdLamp, new Vector4(own ? 0f : 18f * flame * (1f - 0.5f * wet), 0f, 0f, 0f));
             if (own && !two)
             {
                 Draw(LR2FireKit.Smoke, _ownSmoke, b.cards, where);
@@ -253,7 +265,8 @@ namespace LR2.FX
                 var again = b.spots[4];
                 for (int i = 0; i < Bones; i++) b.bones[i].w = heat;
                 again.SetVectorArray(IdBones, b.bones);
-                again.SetVector(IdLamp, new Vector4(18f * flame, 0f, 0f, 0f));
+                again.SetVectorArray(LR2FireShow.RoofId, b.roof);
+                again.SetVector(IdLamp, new Vector4(18f * flame * (1f - 0.5f * wet), 0f, 0f, 0f));
                 Draw(LR2FireKit.Smoke, _outsideSmoke, again, where);
             }
             if (!own && (LR2ParticleLightSync.ViewPosition - hips).sqrMagnitude > 20f * 20f) return;
@@ -280,6 +293,7 @@ namespace LR2.FX
             Vector3 y = along / length, x = Vector3.Cross(y, Mathf.Abs(Vector3.Dot(bone.forward, y)) < 0.85f ? bone.forward : bone.right).normalized;
             var frame = Matrix4x4.TRS((from + to) * 0.5f, Quaternion.LookRotation(Vector3.Cross(x, y), y), Vector3.one);
             var block = b.spots[k];
+            block.SetVectorArray(LR2FireShow.RoofId, b.roof);
             block.SetMatrix(IdIn, frame.inverse);
             block.SetMatrix(IdOut, frame * Matrix4x4.Scale(new Vector3(radius * 2f, length, radius * 2f)));
             block.SetVector(IdSpot, new Vector4(heat, seed, radius, length));
@@ -315,7 +329,7 @@ namespace LR2.FX
             cmd.SetGlobalTexture(IdCopy, _copy);
             cmd.SetGlobalTexture(IdLow, LR2FireKit.LowPicture);
             cmd.SetGlobalVector(IdSize, new Vector4(w, h, 1f / tw, 1f / th));
-            cmd.SetGlobalVector(IdBurn, new Vector4(dry ? 0f : _flame, 1f, Mathf.Repeat(LR2FireKit.Now, 1024f), 0f));
+            cmd.SetGlobalVector(IdBurn, new Vector4(dry ? 0f : _flame * (1f - 0.3f * _damp), 1f, Mathf.Repeat(LR2FireKit.Now, 1024f), 0f));
             CoreUtils.SetRenderTarget(cmd, from, ClearFlag.None);
             cmd.SetViewport(full);
             cmd.EnableScissorRect(some);

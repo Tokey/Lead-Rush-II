@@ -234,7 +234,7 @@ namespace LR2.Characters
         private enum MeleePhase { None, Draw, Stab, Return }
         private MeleePhase _melee;
         private int _meleeReturn;                       // the slot that comes back after the stab
-        private const float MeleeSwapSeconds = 0.13f;   // the gun goes down, and later the knife
+        internal const float MeleeSwapSeconds = 0.13f;   // the gun goes down, and later the knife
         private float _switchAt;
         private float _lastSwitchTime = -10f;
         private float _sprintOutUntil;

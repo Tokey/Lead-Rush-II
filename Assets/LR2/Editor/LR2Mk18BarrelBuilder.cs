@@ -11,14 +11,15 @@ using UnityEngine.Rendering;
 namespace LR2.EditorTools
 {
     /// <summary>
-    /// Extends the default bare barrel of <c>LR2_Mk18</c> by +145 mm (muzzle from 0.3724 m to 0.5174 m, between
-    /// AK-12 0.509 m and FAL 0.531 m) so sustained-fire overheat glow (<see cref="LR2.FX.LR2GunFx"/> / LR2/HeatGlow)
-    /// is clearly visible past the quad-rail handguard (ends at 0.324 m).
-    /// Idempotent: shifts the disconnected A2 flash-hider island to <see cref="TargetTipZ"/> on every body mesh the gun can
-    /// show, bridges the exposed span with a procedural turned-steel M4A1/SOCOM barrel (<c>Mk18_LongBarrel</c>), moves
-    /// <c>Supperssor_Mk18</c> to <see cref="TargetSuppressorZ"/>, updates SMR localBounds, and re-seats <c>Muzzle</c>.
-    /// The meshes on screen are the baked copies the firearm points to (Generated/GunSurface, see LR2GunSurface), not only the
-    /// two in Data: both kinds are extended. A new gun-surface bake afterwards puts the muzzle soot on the new tip.
+    /// The MK18's front end, made from <see cref="LR2Mk18FrontGeo"/>: a free-float handguard with long open slots, a turned
+    /// barrel with gas block and tube (the child <c>Mk18_LongBarrel</c>) and a muzzle brake whose tip is where the long
+    /// barrel's flash hider ended (0.5174 m). The old quad rail, barrel, gas parts and flash hider come off the two body
+    /// meshes in Data as whole pieces; the handguard and the brake go on in their place, in the submeshes that held the rail
+    /// and the barrel, so the gun-surface bake gives them the receiver's anodizing and the gun's phosphated steel, with soot
+    /// on the brake. Also moves <c>Supperssor_Mk18</c> over the brake, updates the renderer's bounds and re-seats
+    /// <c>Muzzle</c>. Runs on the original meshes, on the long-barrel ones and on its own result (the same files come out).
+    /// The firearm is pointed back at the Data meshes: a gun-surface bake must follow (<see cref="Apply"/> runs it, the
+    /// weapon build does it at its end), then LR2CarriedLods.BakeBatch and the HUD icons.
     /// </summary>
     public static class LR2Mk18BarrelBuilder
     {
@@ -29,33 +30,13 @@ namespace LR2.EditorTools
         public const string SteelMatPath = "Assets/LR2/Resources/LR2/FX/M_FX_SuppressorSteel.mat";
         public const string LongBarrelObjectName = LR2.FX.LR2GunFx.LongBarrelName;
 
-        private const float TargetTipZ = 0.5174f;          // 0.3724 + 0.145 m (19.3 cm exposed past handguard at 0.324 m)
-        private const float TargetSuppressorZ = 0.4768f;   // 0.3318 + 0.145 m
-        private const float BoreY = 0.0100f;
-        private const float MinIslandZ = 0.312f;
-        private const float MaxIslandRadius = 0.024f;
-        private const int RadialSegments = 28;
+        private const float TargetSuppressorZ = 0.4768f;   // 0.3318 + 0.145 m, over the brake as it was over the hider
+        private const int HandguardSubmesh = 2;            // the rail's: anodized in both finish lists
+        private const int SteelSubmesh = 3;                // the old barrel's: phosphate in both
+        private const int OldPieces = 14;                  // rail shells 4, clamp 1, screws 5, barrel, tube, block, hider
+        private const float Mark = 8f;                     // added to u of every vertex made here, so a second run finds them
 
-        // Turned-steel M4A1/SOCOM barrel profile (weapon-root z, radius in metres). All radii stay < barrelGlowRadius (0.0125 m).
-        private static readonly Vector2[] Profile =
-        {
-            new Vector2(0.316f, 0.0094f), // tucked 8 mm inside handguard / gas block
-            new Vector2(0.340f, 0.0094f),
-            new Vector2(0.344f, 0.0082f),
-            new Vector2(0.388f, 0.0082f), // long exposed barrel tube
-            new Vector2(0.391f, 0.0096f),
-            new Vector2(0.415f, 0.0096f), // M203 shoulder
-            new Vector2(0.418f, 0.0078f),
-            new Vector2(0.436f, 0.0078f), // M203 step cut
-            new Vector2(0.439f, 0.0093f),
-            new Vector2(0.462f, 0.0093f),
-            new Vector2(0.463f, 0.0102f),
-            new Vector2(0.466f, 0.0102f), // crush-washer collar
-            new Vector2(0.467f, 0.0080f),
-            new Vector2(0.472f, 0.0080f), // tenon tucked 6.5 mm into shifted A2 flash hider (starts at 0.4655 m)
-        };
-
-        [MenuItem("LR2/Weapons/Extend MK18 Default Barrel")]
+        [MenuItem("LR2/Weapons/Rebuild MK18 front end")]
         public static void RebuildMenu()
         {
             string summary = Apply();
@@ -64,22 +45,25 @@ namespace LR2.EditorTools
 
         public static string Apply()
         {
+            string summary;
             var contents = PrefabUtility.LoadPrefabContents(PrefabPath);
             if (contents == null)
                 throw new InvalidOperationException($"Failed to load prefab: {PrefabPath}");
             try
             {
-                string summary = ApplyToPrefab(contents);
+                summary = ApplyToPrefab(contents);
                 PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath, out bool saved);
                 if (!saved)
                     throw new InvalidOperationException($"Failed to save prefab: {PrefabPath}");
                 AssetDatabase.SaveAssets();
-                return summary;
             }
             finally
             {
                 PrefabUtility.UnloadPrefabContents(contents);
             }
+            // the meshes on screen are the baked copies: without this the gun would wear its textures on the wrong coordinates
+            LR2GunSurface.BakeAll();
+            return summary + "; gun surfaces baked";
         }
 
         internal static string ApplyToPrefab(GameObject root)
@@ -96,35 +80,32 @@ namespace LR2.EditorTools
             if (smr == null)
                 throw new InvalidOperationException("Active Mk18Mesh SkinnedMeshRenderer not found on LR2_Mk18.");
 
-            // What the game puts on that renderer: baked copies after a gun-surface bake, the Data meshes before one.
-            var shownScoped = so?.FindProperty("scopedNoIronsMesh").objectReferenceValue as Mesh;
-            var shownIron = so?.FindProperty("ironSightsMesh").objectReferenceValue as Mesh;
-            var paths = new List<string> { ScopedMeshPath, IronsMeshPath };
-            foreach (var shown in new[] { shownScoped, shownIron })
+            var handguard = LR2Mk18FrontGeo.Handguard();
+            var brake = LR2Mk18FrontGeo.Brake();
+            var notes = new List<string>
             {
-                if (shown == null) continue;
-                string path = AssetDatabase.GetAssetPath(shown);
-                // only mesh assets of the project's own can be rewritten; a model file of a pack stays as it is
-                if (!path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase))
-                    Debug.LogWarning($"[LR2Mk18BarrelBuilder] {shown.name} ({path}) is not a mesh asset: its flash hider stays short.");
-                else if (!paths.Contains(path)) paths.Add(path);
+                $"{ScopedMeshPath}: {RebuildBody(root.transform, smr, ScopedMeshPath, handguard, brake)}",
+                $"{IronsMeshPath}: {RebuildBody(root.transform, smr, IronsMeshPath, handguard, brake)}",
+            };
+            var scoped = AssetDatabase.LoadAssetAtPath<Mesh>(ScopedMeshPath);
+            var irons = AssetDatabase.LoadAssetAtPath<Mesh>(IronsMeshPath);
+            // back to the Data meshes: the bake reads what the prefab points to, and the old baked copies have the old shape
+            if (so != null)
+            {
+                so.Update();
+                var scopedField = so.FindProperty("scopedNoIronsMesh");
+                var ironField = so.FindProperty("ironSightsMesh");
+                if (scopedField.objectReferenceValue != null) scopedField.objectReferenceValue = scoped;
+                if (ironField.objectReferenceValue != null) ironField.objectReferenceValue = irons;
+                so.ApplyModifiedPropertiesWithoutUndo();
             }
-            var notes = new List<string>(paths.Count);
-            foreach (string path in paths)
-                notes.Add($"{path}: {ExtendMeshFlashHider(root.transform, smr, path)}");
-            // read again: the meshes were saved and imported anew
-            so?.Update();
-            shownScoped = so?.FindProperty("scopedNoIronsMesh").objectReferenceValue as Mesh;
-            shownIron = so?.FindProperty("ironSightsMesh").objectReferenceValue as Mesh;
+            smr.sharedMesh = scoped;
 
-            // Generate / refresh the procedural turned-steel barrel bridge mesh.
-            Mesh barrelMesh = BuildLongBarrelMesh();
-            barrelMesh.name = Path.GetFileNameWithoutExtension(LongBarrelMeshPath);
-            LR2ScopeBuilder.SaveOrReplaceMeshAsset(barrelMesh, LongBarrelMeshPath);
+            var barrel = BuildBarrelMesh(LR2Mk18FrontGeo.Barrel());
+            LR2ScopeBuilder.SaveOrReplaceMeshAsset(barrel, LongBarrelMeshPath);
             var savedBarrelMesh = AssetDatabase.LoadAssetAtPath<Mesh>(LongBarrelMeshPath);
             if (savedBarrelMesh == null)
                 throw new InvalidOperationException($"Failed to reload saved barrel mesh: {LongBarrelMeshPath}");
-
             var steelMat = AssetDatabase.LoadAssetAtPath<Material>(SteelMatPath);
             if (steelMat == null)
                 throw new InvalidOperationException($"Steel material not found: {SteelMatPath}");
@@ -146,21 +127,14 @@ namespace LR2.EditorTools
             if (mf == null) mf = barrelTf.gameObject.AddComponent<MeshFilter>();
             var mr = barrelTf.GetComponent<MeshRenderer>();
             if (mr == null) mr = barrelTf.gameObject.AddComponent<MeshRenderer>();
-            // A baked copy of this same shape stays on (with its surface material); anything else gets the plain steel mesh.
-            var worn = mf.sharedMesh;
-            bool baked = worn != null && AssetDatabase.GetAssetPath(worn).StartsWith(LR2GunSurface.OutDir + "/", StringComparison.Ordinal)
-                         && (worn.bounds.center - savedBarrelMesh.bounds.center).sqrMagnitude < 1e-8f
-                         && (worn.bounds.size - savedBarrelMesh.bounds.size).sqrMagnitude < 1e-8f;
-            if (!baked)
-            {
-                mf.sharedMesh = savedBarrelMesh;
-                mr.sharedMaterial = steelMat;
-            }
+            // plain steel by name, so the bake gives it the phosphate finish and then dresses it in its own set
+            mf.sharedMesh = savedBarrelMesh;
+            mr.sharedMaterial = steelMat;
             mr.renderingLayerMask = smr.renderingLayerMask;
             mr.shadowCastingMode = ShadowCastingMode.On;
             mr.receiveShadows = true;
 
-            // Shift suppressor mount point idempotently so attaching Supperssor_Mk18 seats over the moved flash hider.
+            // The suppressor mounts over the brake.
             Transform suppTf = root.GetComponentsInChildren<Transform>(true)
                 .FirstOrDefault(t => t != null && t.name == "Supperssor_Mk18");
             string suppNote = "Supperssor_Mk18 not found";
@@ -171,23 +145,16 @@ namespace LR2.EditorTools
                 suppNote = $"Supperssor_Mk18.z={suppTf.localPosition.z:F4}";
             }
 
-            // The renderer keeps the mesh the firearm shows with a sight (its materials are made for that one), and its bounds
-            // cover both variants, so culling never clips the extended muzzle.
-            var look = shownScoped != null ? shownScoped : AssetDatabase.LoadAssetAtPath<Mesh>(ScopedMeshPath);
-            if (look != null)
-            {
-                if (smr.sharedMesh == null || smr.sharedMesh.name == look.name)
-                    smr.sharedMesh = look;
-                var bounds = look.bounds;
-                if (shownIron != null) bounds.Encapsulate(shownIron.bounds);
-                // 4 mm of room on every side, in the units of the root bone (the body mesh is stored at a hundredth of its size)
-                var space = smr.rootBone != null ? smr.rootBone : smr.transform;
-                bounds.Expand(0.008f / Mathf.Max(1e-4f, Mathf.Abs(space.lossyScale.x)));
-                smr.localBounds = bounds;
-            }
+            // The renderer's bounds cover both variants, so culling never clips the muzzle.
+            var bounds = scoped.bounds;
+            bounds.Encapsulate(irons.bounds);
+            // 4 mm of room on every side, in the units of the root bone (the body mesh is stored at a hundredth of its size)
+            var space = smr.rootBone != null ? smr.rootBone : smr.transform;
+            bounds.Expand(0.008f / Mathf.Max(1e-4f, Mathf.Abs(space.lossyScale.x)));
+            smr.localBounds = bounds;
             EditorUtility.SetDirty(smr);
 
-            // Re-seat Muzzle on the extended flash hider tip.
+            // Re-seat Muzzle on the brake's crown.
             Transform muzzleTf = root.GetComponentsInChildren<Transform>(true)
                 .FirstOrDefault(t => t != null && t.name == "Muzzle");
             string muzzleNote = "Muzzle not found";
@@ -203,240 +170,146 @@ namespace LR2.EditorTools
             return summary;
         }
 
-        private static string ExtendMeshFlashHider(Transform weaponRoot, SkinnedMeshRenderer smr, string meshPath)
+        /// <summary>
+        /// Takes the old front end off one body mesh (and whatever this builder put on before) and puts the handguard and the
+        /// brake on. Everything else keeps its vertices, weights and order.
+        /// </summary>
+        private static string RebuildBody(Transform weaponRoot, SkinnedMeshRenderer smr, string meshPath, LR2Mk18FrontGeo.Part handguard, LR2Mk18FrontGeo.Part brake)
         {
             var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
             if (mesh == null)
                 throw new InvalidOperationException($"Mesh asset not found: {meshPath}");
+            if (mesh.subMeshCount <= SteelSubmesh)
+                throw new InvalidOperationException($"{meshPath}: {mesh.subMeshCount} submeshes, not the mesh this was made for.");
+            int root = Array.FindIndex(smr.bones, b => b != null && b.name == "Root");
+            if (root < 0)
+                throw new InvalidOperationException($"{meshPath}: the renderer has no bone named Root.");
 
             var skinMats = BuildSkinMatrices(weaponRoot, smr, mesh);
             var verts = mesh.vertices;
+            var normals = mesh.normals;
+            var tangents = mesh.tangents;
+            var uv = mesh.uv;
             var weights = mesh.boneWeights;
-            var wp = new Vector3[verts.Length];
-            float maxZ = float.NegativeInfinity;
+            if (normals.Length != verts.Length || tangents.Length != verts.Length || uv.Length != verts.Length || weights.Length != verts.Length)
+                throw new InvalidOperationException($"{meshPath}: a vertex channel is missing.");
+            var pos = new Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++) pos[i] = EvalSkinMat(skinMats, weights, i).MultiplyPoint3x4(verts[i]);
 
-            for (int i = 0; i < verts.Length; i++)
+            // the mesh's own triangles, without what an earlier run made
+            var subs = new List<int>[mesh.subMeshCount];
+            var all = new List<int>();
+            for (int s = 0; s < mesh.subMeshCount; s++)
             {
-                var m = EvalSkinMat(skinMats, weights, i);
-                wp[i] = m.MultiplyPoint3x4(verts[i]);
-                if (wp[i].z > maxZ) maxZ = wp[i].z;
-            }
-
-            float shiftZ = TargetTipZ - maxZ;
-            if (Mathf.Abs(shiftZ) < 0.002f)
-                return $"already extended (maxZ={maxZ:F4})";
-
-            // Weld coincident vertex positions (0.1 mm quantization) so split-normal seams on the flash hider stay connected.
-            var posGroups = new Dictionary<Vector3Int, List<int>>(verts.Length);
-            for (int i = 0; i < wp.Length; i++)
-            {
-                var key = new Vector3Int(
-                    Mathf.RoundToInt(wp[i].x * 10000f),
-                    Mathf.RoundToInt(wp[i].y * 10000f),
-                    Mathf.RoundToInt(wp[i].z * 10000f));
-                if (!posGroups.TryGetValue(key, out var list))
-                {
-                    list = new List<int>(2);
-                    posGroups[key] = list;
-                }
-                list.Add(i);
-            }
-
-            var adj = new List<int>[verts.Length];
-            for (int i = 0; i < adj.Length; i++) adj[i] = new List<int>(6);
-            void Link(int a, int b) { adj[a].Add(b); adj[b].Add(a); }
-
-            var inFull = new bool[verts.Length];   // drawn by the full mesh (level 0)
-            for (int sm = 0; sm < mesh.subMeshCount; sm++)
-            {
-                var tris = mesh.GetTriangles(sm, 0, true);
+                subs[s] = new List<int>();
+                var tris = mesh.GetTriangles(s);
                 for (int t = 0; t + 2 < tris.Length; t += 3)
                 {
-                    int a = tris[t], b = tris[t + 1], c = tris[t + 2];
-                    Link(a, b); Link(b, c); Link(c, a);
-                    inFull[a] = inFull[b] = inFull[c] = true;
+                    if (uv[tris[t]].x >= Mark - 0.5f && uv[tris[t + 1]].x >= Mark - 0.5f && uv[tris[t + 2]].x >= Mark - 0.5f) continue;
+                    for (int k = t; k < t + 3; k++) { subs[s].Add(tris[k]); all.Add(tris[k]); }
                 }
             }
-            foreach (var group in posGroups.Values)
-            {
-                if (group.Count <= 1) continue;
-                int rootIdx = group[0];
-                for (int g = 1; g < group.Count; g++) Link(rootIdx, group[g]);
-            }
+            var gone = LR2Mk18FrontGeo.OldFront(pos, all.ToArray(), out int pieces);
+            if (pieces != 0 && pieces != OldPieces)
+                throw new InvalidOperationException($"{meshPath}: found {pieces} pieces of the old front end, expected {OldPieces} or none. Aborting without modifying the mesh.");
+            bool already = false;
+            foreach (var q in uv) if (q.x >= Mark - 0.5f) { already = true; break; }
+            if (pieces == 0 && !already)
+                throw new InvalidOperationException($"{meshPath}: neither the old front end nor the new one is on this mesh.");
 
-            var visited = new bool[verts.Length];
-            var queue = new Queue<int>();
-            for (int i = 0; i < wp.Length; i++)
+            var p = new List<Vector3>(); var n = new List<Vector3>(); var tg = new List<Vector4>();
+            var u = new List<Vector2>(); var w = new List<BoneWeight>();
+            var map = new int[verts.Length];
+            var used = new bool[verts.Length];
+            int first = 0;
+            for (int s = 0; s < subs.Length; s++)
             {
-                if (wp[i].z > maxZ - 0.025f)
+                var kept = new List<int>(subs[s].Count);
+                for (int t = 0; t + 2 < subs[s].Count; t += 3)
                 {
-                    visited[i] = true;
-                    queue.Enqueue(i);
+                    if (gone[first + t / 3]) continue;
+                    for (int k = t; k < t + 3; k++) { kept.Add(subs[s][k]); used[subs[s][k]] = true; }
                 }
+                first += subs[s].Count / 3;
+                subs[s] = kept;
             }
-
-            var island = new List<int>(512);
-            while (queue.Count > 0)
+            for (int i = 0; i < verts.Length; i++)
             {
-                int cur = queue.Dequeue();
-                island.Add(cur);
+                if (!used[i]) continue;
+                map[i] = p.Count;
+                p.Add(verts[i]); n.Add(normals[i]); tg.Add(tangents[i]); u.Add(uv[i]); w.Add(weights[i]);
+            }
+            foreach (var list in subs)
+                for (int i = 0; i < list.Count; i++) list[i] = map[list[i]];
 
-                var neighbors = adj[cur];
-                for (int k = 0; k < neighbors.Count; k++)
+            // the new parts hang wholly on the root bone, as the parts they replace did
+            Matrix4x4 toGun = skinMats[root], toMesh = toGun.inverse, turnBack = toGun.transpose;
+            void Put(LR2Mk18FrontGeo.Part part, int sub)
+            {
+                int start = p.Count;
+                for (int i = 0; i < part.P.Count; i++)
                 {
-                    int nxt = neighbors[k];
-                    if (!visited[nxt])
-                    {
-                        visited[nxt] = true;
-                        queue.Enqueue(nxt);
-                    }
+                    Vector3 at = part.P[i];
+                    p.Add(toMesh.MultiplyPoint3x4(at));
+                    Vector3 nn = LR2Mk18FrontGeo.Unit(turnBack.MultiplyVector(part.N[i]));
+                    n.Add(nn);
+                    tg.Add(TangentFor(nn));
+                    u.Add(new Vector2(Mark + Mathf.Clamp01(at.z + 0.2f), Mathf.Clamp01(at.y + 0.5f)));
+                    w.Add(new BoneWeight { boneIndex0 = root, weight0 = 1f });
                 }
+                foreach (int i in part.T) subs[sub].Add(start + i);
             }
+            Put(handguard, HandguardSubmesh);
+            Put(brake, SteelSubmesh);
 
-            // A mesh with levels (LR2CarriedLods) has vertices that only its coarser levels draw; those on the flash hider move with
-            // it. A full-mesh vertex is never taken in this way, so a coarse triangle cannot spread the island over the gun.
-            for (bool grew = mesh.lodCount > 1; grew;)
+            var made = new Mesh
             {
-                grew = false;
-                for (int sm = 0; sm < mesh.subMeshCount; sm++)
-                    for (int lod = 1; lod < mesh.lodCount; lod++)
-                    {
-                        var tris = mesh.GetTriangles(sm, lod, true);
-                        for (int t = 0; t + 2 < tris.Length; t += 3)
-                        {
-                            if (!visited[tris[t]] && !visited[tris[t + 1]] && !visited[tris[t + 2]]) continue;
-                            for (int k = t; k < t + 3; k++)
-                            {
-                                int v = tris[k];
-                                if (visited[v] || inFull[v]) continue;
-                                visited[v] = true;
-                                island.Add(v);
-                                grew = true;
-                            }
-                        }
-                    }
-            }
-
-            float islandMinZ = float.PositiveInfinity;
-            float islandMaxR = 0f;
-            foreach (int i in island)
-            {
-                var p = wp[i];
-                if (p.z < islandMinZ) islandMinZ = p.z;
-                float r = Mathf.Sqrt(p.x * p.x + (p.y - BoreY) * (p.y - BoreY));
-                if (r > islandMaxR) islandMaxR = r;
-            }
-
-            if (island.Count == 0)
-                throw new InvalidOperationException($"{meshPath}: empty flash-hider island.");
-            if (islandMinZ < MinIslandZ || islandMaxR > MaxIslandRadius)
-            {
-                throw new InvalidOperationException(
-                    $"{meshPath}: flash-hider island safety check failed! count={island.Count}, minZ={islandMinZ:F4} (min {MinIslandZ:F4}), maxR={islandMaxR:F4} (max {MaxIslandRadius:F4}). Aborting without modifying mesh.");
-            }
-
-            var copy = UnityEngine.Object.Instantiate(mesh);
-            var deltaWorld = new Vector3(0f, 0f, shiftZ);
-            for (int k = 0; k < island.Count; k++)
-            {
-                int idx = island[k];
-                var m = EvalSkinMat(skinMats, weights, idx);
-                verts[idx] += m.inverse.MultiplyVector(deltaWorld);
-            }
-            copy.vertices = verts;
-            copy.RecalculateBounds();
-            copy.name = Path.GetFileNameWithoutExtension(meshPath);
-            int levels = mesh.lodCount;
-            LR2ScopeBuilder.SaveOrReplaceMeshAsset(copy, meshPath);
-            UnityEngine.Object.DestroyImmediate(copy);
-            int levelsNow = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath).lodCount;
-            if (levelsNow != levels)
-                Debug.LogWarning($"[LR2Mk18BarrelBuilder] {meshPath}: {levelsNow} levels after saving, {levels} before. Run LR2CarriedLods.BakeBatch.");
-
-            return $"shifted {island.Count} verts by +{shiftZ:F4}m ({islandMinZ:F4}..{maxZ:F4} -> {islandMinZ + shiftZ:F4}..{TargetTipZ:F4}, maxR={islandMaxR:F4})";
+                name = Path.GetFileNameWithoutExtension(meshPath),
+                indexFormat = p.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            made.SetVertices(p);
+            made.SetNormals(n);
+            made.SetTangents(tg);
+            made.SetUVs(0, u);
+            made.boneWeights = w.ToArray();
+            made.bindposes = mesh.bindposes;
+            made.subMeshCount = subs.Length;
+            for (int s = 0; s < subs.Length; s++) made.SetTriangles(subs[s], s, true);
+            made.RecalculateBounds();
+            made.RecalculateUVDistributionMetrics();
+            LR2ScopeBuilder.SaveOrReplaceMeshAsset(made, meshPath);
+            return $"{pieces} old pieces off, {handguard.T.Count / 3}+{brake.T.Count / 3} triangles on, {p.Count} vertices";
         }
 
-        private static Mesh BuildLongBarrelMesh()
+        /// <summary>A tangent for a mesh without a texture yet: along the barrel where it can be. Never zero (ray tracing).</summary>
+        private static Vector4 TangentFor(Vector3 n)
         {
-            var verts = new List<Vector3>(Profile.Length * (RadialSegments + 1) * 2 + 64);
-            var uvs = new List<Vector2>(verts.Capacity);
-            var tris = new List<int>(Profile.Length * RadialSegments * 6 + 128);
+            // any direction across the normal does; the bake writes its own
+            Vector3 along = Mathf.Abs(n.y) < 0.9f ? Vector3.up : Vector3.right;
+            Vector3 t = LR2Mk18FrontGeo.Unit(along - n * Vector3.Dot(n, along));
+            return new Vector4(t.x, t.y, t.z, 1f);
+        }
 
-            float zMin = Profile[0].x;
-            float zMax = Profile[Profile.Length - 1].x;
-            float zSpan = Mathf.Max(0.001f, zMax - zMin);
-
-            void AddRingPair(float z0, float r0, float z1, float r1)
+        private static Mesh BuildBarrelMesh(LR2Mk18FrontGeo.Part part)
+        {
+            var uvs = new Vector2[part.P.Count];
+            var tangents = new Vector4[part.P.Count];
+            for (int i = 0; i < uvs.Length; i++)
             {
-                int start = verts.Count;
-                float v0 = (z0 - zMin) / zSpan;
-                float v1 = (z1 - zMin) / zSpan;
-                for (int s = 0; s <= RadialSegments; s++)
-                {
-                    float u = s / (float)RadialSegments;
-                    float ang = u * Mathf.PI * 2f;
-                    float cx = Mathf.Cos(ang);
-                    float sy = Mathf.Sin(ang);
-                    verts.Add(new Vector3(cx * r0, BoreY + sy * r0, z0));
-                    uvs.Add(new Vector2(u, v0));
-                    verts.Add(new Vector3(cx * r1, BoreY + sy * r1, z1));
-                    uvs.Add(new Vector2(u, v1));
-                }
-                for (int s = 0; s < RadialSegments; s++)
-                {
-                    int a = start + s * 2;
-                    int b = a + 1;
-                    int c = a + 2;
-                    int d = a + 3;
-                    // Outward winding around +Z axis.
-                    tris.Add(a); tris.Add(c); tris.Add(b);
-                    tris.Add(b); tris.Add(c); tris.Add(d);
-                }
+                Vector3 p = part.P[i];
+                uvs[i] = new Vector2(Mathf.Atan2(p.y - LR2Mk18FrontGeo.BoreY, p.x) / (2f * Mathf.PI) + 0.5f, p.z / LR2Mk18FrontGeo.TipZ);
+                Vector3 n = part.N[i];
+                Vector3 along = Mathf.Abs(n.z) < 0.9f ? Vector3.forward : Vector3.right;
+                Vector3 t = LR2Mk18FrontGeo.Unit(along - n * Vector3.Dot(n, along));
+                tangents[i] = new Vector4(t.x, t.y, t.z, 1f);
             }
-
-            void AddCap(float z, float r, bool front)
-            {
-                int centerIdx = verts.Count;
-                verts.Add(new Vector3(0f, BoreY, z));
-                uvs.Add(new Vector2(0.5f, front ? 1f : 0f));
-                int ringStart = verts.Count;
-                for (int s = 0; s <= RadialSegments; s++)
-                {
-                    float u = s / (float)RadialSegments;
-                    float ang = u * Mathf.PI * 2f;
-                    verts.Add(new Vector3(Mathf.Cos(ang) * r, BoreY + Mathf.Sin(ang) * r, z));
-                    uvs.Add(new Vector2(u, front ? 1f : 0f));
-                }
-                for (int s = 0; s < RadialSegments; s++)
-                {
-                    int i0 = ringStart + s;
-                    int i1 = i0 + 1;
-                    // wound like the tube's sides: the front cap faces +Z, the rear one -Z
-                    if (front) { tris.Add(centerIdx); tris.Add(i0); tris.Add(i1); }
-                    else { tris.Add(centerIdx); tris.Add(i1); tris.Add(i0); }
-                }
-            }
-
-            // Build each segment with its own rings at sharp step shoulders (|dr| > 0.0005) so bevels catch crisp specular highlights.
-            AddCap(Profile[0].x, Profile[0].y, false);
-            for (int i = 0; i < Profile.Length - 1; i++)
-            {
-                var p0 = Profile[i];
-                var p1 = Profile[i + 1];
-                AddRingPair(p0.x, p0.y, p1.x, p1.y);
-            }
-            AddCap(Profile[Profile.Length - 1].x, Profile[Profile.Length - 1].y, true);
-
-            var mesh = new Mesh
-            {
-                name = Path.GetFileNameWithoutExtension(LongBarrelMeshPath),
-                vertices = verts.ToArray(),
-                uv = uvs.ToArray(),
-                triangles = tris.ToArray()
-            };
-            mesh.RecalculateNormals();
-            mesh.RecalculateTangents();
-            mesh.RecalculateBounds();
+            var mesh = new Mesh { name = Path.GetFileNameWithoutExtension(LongBarrelMeshPath) };
+            mesh.SetVertices(part.P);
+            mesh.SetNormals(part.N);
+            mesh.SetTangents(tangents);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(part.T, 0, true);
+            mesh.RecalculateUVDistributionMetrics();
             return mesh;
         }
 

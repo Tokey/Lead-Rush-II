@@ -8,6 +8,13 @@ float4 _LR2FireTime;        // x = match time in seconds (0 to 1024, then again)
 float4 _LR2FireDrift[16];   // how far the wind has carried what left k * 0.9 seconds ago (x, z), in metres
 float4 _LR2FireWind;        // steady direction in xz (the map's wind zone): for patterns that move with the time, which a turning one would fling about
 float4 _LR2FireLean;        // where the wind blows now, xz: what leans with it
+float4 _LR2FireWet;         // what the rain has done to the fires so far, each 0..1 (LR2FireKit.Soak): x = flames, y = embers, z = steam
+float4 _LR2FireRoof[16];    // per fire of one object (property block): x = 1 under a roof
+
+/// 1 = the open sky is over this fire, 0 = a roof.
+float SfOpen(float fire) { return 1.0 - _LR2FireRoof[(int)clamp(fire, 0.0, 15.0)].x; }
+/// How far the rain has beaten down a flame of this fire, eased at both ends.
+float SfWet(float open) { float x = saturate(_LR2FireWet.x * open); return x * x * (3.0 - 2.0 * x); }
 
 float SfHash1(float n) { return frac(sin(n * 127.1 + 11.7) * 43758.5453); }
 float SfHash2(float2 p) { p = frac(p * float2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.y); }

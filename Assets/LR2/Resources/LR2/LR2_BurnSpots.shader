@@ -60,7 +60,7 @@ Shader "LR2/BurnSpots"
                 // each spot has its own time: some are out while others still glow
                 float own = saturate(strong * 1.6 - who * 0.6), flick = 0.65 + 0.35 * SfNoise1(t * 3.0 + who * 60.0);
                 float ring = saturate(1.0 - abs(best - 0.75) * 2.6), core = saturate(1.0 - best * 1.1), burnt = 1.0 - smoothstep(0.8, 1.35, best);
-                float glow = (ring * 0.9 + core * 0.35 * strong) * own * flick * inside;
+                float glow = (ring * 0.9 + core * 0.35 * strong) * own * flick * inside * (1.0 - 0.45 * _LR2FireWet.y * SfOpen(0.0));
                 return float4(SfGlow(0.25 + 0.5 * own * ring) * (glow * 0.9 * FireGain()), burnt * inside * 0.75 * saturate(strong * 3.0)) * front;
             }
             ENDHLSL

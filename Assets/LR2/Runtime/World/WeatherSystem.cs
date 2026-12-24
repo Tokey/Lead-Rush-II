@@ -140,6 +140,11 @@ namespace LR2.World
         internal static float? s_darkAt;
         /// <summary>The rain of a match that is replayed, as its log has it (null: the rain of the weather and of its showers).</summary>
         internal static float? s_rainAt;
+        /// <summary><c>-lr2RainAt 1</c> pins the rain (0 to 1), <c>-lr2RainFrom 20</c> starts it so many seconds after the map has loaded (dry until
+        /// then): to watch what rain does, for one thing to the fires.</summary>
+        private static float? s_rainSet, s_rainFrom;
+        private static float RainSet => s_rainSet ??= LR2.Core.LR2RunFlags.Number("-lr2RainAt", -1f);
+        private static float RainFrom => s_rainFrom ??= LR2.Core.LR2RunFlags.Number("-lr2RainFrom", 0f);
         /// <summary><c>-lr2DarkAt 0.5</c> pins the place in the match the weather is drawn for (0 start, 1 end), for pictures.</summary>
         private static float DarkAt => s_darkAt ??= LR2.Core.LR2RunFlags.Number("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
@@ -536,7 +541,7 @@ namespace LR2.World
                 float fadeOut = Mathf.Clamp01((_thunderRainUntil - Time.time) / 5f);
                 thunderK = _thunderRainBoost * fadeIn * fadeOut;
             }
-            float effectiveRain = s_rainAt ?? Mathf.Clamp01(Mathf.Max(rainK, thunderK));
+            float effectiveRain = s_rainAt ?? (RainSet >= 0f ? Time.timeSinceLevelLoad >= RainFrom ? Mathf.Clamp01(RainSet) : 0f : Mathf.Clamp01(Mathf.Max(rainK, thunderK)));
             // B281: the light goes while the storm is still coming in: fully dim at 70 % of the way, before the rain is at its heaviest
             float stormShare = a.kind == WeatherKind.Thunderstorm && b.kind == WeatherKind.Thunderstorm ? 1f
                 : (a.kind == WeatherKind.Thunderstorm ? 1f - t : 0f) + (b.kind == WeatherKind.Thunderstorm ? t : 0f);

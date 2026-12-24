@@ -10,6 +10,13 @@ namespace LR2.World
 {
     internal sealed partial class LR2PairShots
     {
+        /// <summary>A bare cube of Unity has a material without a place in this pipeline: it, and all that is drawn over it, came out pink.</summary>
+        private static void Concrete(GameObject stage)
+        {
+            var stone = UnityEngine.Object.FindObjectsByType<MeshRenderer>().Select(m => m.sharedMaterial).FirstOrDefault(m => m != null && m.name.IndexOf("Concrete", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            if (stone != null) stage.GetComponent<MeshRenderer>().sharedMaterial = stone;
+        }
+
         /// <summary>
         /// User 12-24 ("F to melee"), <c>-lr2PairParts melee</c>: the player presses F in front of another soldier: standing, out of a sprint, in the
         /// middle of a burst, during a reload, out of reach, and with the knife already in hand. One line in the log for each: when the blade
@@ -30,6 +37,7 @@ namespace LR2.World
             stage.layer = LayerMask.NameToLayer("Default");
             stage.transform.localScale = new Vector3(80f, 1f, 80f);
             stage.transform.position = outside - Vector3.up * 0.5f;
+            Concrete(stage);
             Physics.SyncTransforms();
             outside += Vector3.up * 0.05f;
             var before = sc.InputSource;
