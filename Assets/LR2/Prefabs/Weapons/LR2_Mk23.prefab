@@ -371,6 +371,10 @@ MonoBehaviour:
   laserEmitter: {fileID: 5991700801698864595}
   weaponFxV2: 1
   heatUnlockShots: 16
+  NetMode: 0
+  NetAimOverride: 0
+  NetAimOrigin: {x: 0, y: 0, z: 0}
+  NetAimDirection: {x: 0, y: 0, z: 0}
 --- !u!1 &1405616974115477997
 GameObject:
   m_ObjectHideFlags: 0
