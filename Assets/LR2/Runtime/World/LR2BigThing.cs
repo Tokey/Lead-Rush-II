@@ -44,6 +44,8 @@ namespace LR2.World
         protected const float Late = 1.5f;
 
         protected Combatant _by;
+        /// <summary>While <see cref="NetBegin"/> shows a fall from before this PC came in: how long ago it began. Else 0.</summary>
+        protected float _ago;
         private bool _standsLogged;
         protected static readonly Collider[] s_under = new Collider[64];
         protected static readonly HashSet<CellWall> s_struck = new HashSet<CellWall>();
@@ -90,7 +92,7 @@ namespace LR2.World
                     type = "BIG_FALL", actor = _by, position = Foot, size = height, item = WallBreach.PathOf(transform, true),
                     extra = System.FormattableString.Invariant($"way={way};seed={seed};yaw={AzimuthOf(way):0};warn={warn:0.0};press={Mathf.Min(pressure, 99f):0.00}") + (lightning ? ";by=lightning" : "")
                         + (lightning && LR2LevoStrike.Came > 0f ? System.FormattableString.Invariant($";came={LR2LevoStrike.Came:0.00}") : "")
-                });
+                }, _ago);
             GameEvents.RaiseNoise(_by, Foot + Vector3.up * 2f, 40f, NoiseType.Impact, "stack");
             LR2Levolution.Falls++;
         }

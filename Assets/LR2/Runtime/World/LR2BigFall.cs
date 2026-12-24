@@ -332,6 +332,7 @@ namespace LR2.World
         {
             bool late = ago > Late;
             _quiet = late;
+            _ago = late ? ago : 0f;
             try
             {
                 if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
@@ -342,7 +343,7 @@ namespace LR2.World
                     LR2LevoDanger.Clear();
                 }
             }
-            finally { _quiet = false; }
+            finally { _quiet = false; _ago = 0f; }
             return true;
         }
 

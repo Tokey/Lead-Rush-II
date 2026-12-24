@@ -93,8 +93,10 @@ namespace LR2.World
         {
             bool late = ago > Late;
             _quiet = late;
+            _ago = late ? ago : 0f;
             try
             {
+                if (_phase == Phase.Stands && !late) Press();
                 if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
                 _began -= ago;
                 if (late)
@@ -103,8 +105,17 @@ namespace LR2.World
                     LR2LevoDanger.Clear();
                 }
             }
-            finally { _quiet = false; }
+            finally { _quiet = false; _ago = 0f; }
             return true;
+        }
+
+        /// <summary>A client: the pressure as the server had it, for the row. The last cells can have come since the last look.</summary>
+        private void Press()
+        {
+            int gone = 0;
+            for (int i = 0; i < _walls.Length; i++)
+                if (_cells[i] != null || _walls[i].TryGetComponent(out _cells[i])) gone += _cells[i].CellsGone;
+            if (gone > 0) Measure(first: false);
         }
 
         private static readonly List<float> s_hits = new List<float>(2);

@@ -85,7 +85,7 @@ namespace LR2.World
             s_out.Reset(); s_broken.Reset(); s_in.Reset(); s_kept.Reset();
             s_changed.Clear(); s_rows.Clear();
             s_check = 0; s_message = 0; s_sinceCheck = false; s_rowsWait = false; s_missing = 0;
-            FellAt = -100f;
+            FellAt = -100f; StateAt = -1f;
             Applied = 0; ChecksGood = ChecksBad = ChecksLeftOut = 0; StateMs = 0f; WorstMs = 0f;
             s_fall = default; s_comes = false; s_boltAt = -1.0;
         }
@@ -432,11 +432,15 @@ namespace LR2.World
         }
 
         /// <summary>A row of the match log. Before the log of this PC runs it waits and is one of its first ones.</summary>
-        internal static void Row(WorldLogEvent row)
+        /// <param name="ago">How many seconds before now it was, for a row that says so (<c>ago=</c>, only when it is above 0); below 0: it does not.</param>
+        internal static void Row(WorldLogEvent row, float ago = -1f)
         {
-            if (s_rowsWait) s_rows.Add(new LateRow { row = row, by = NumberOf(row.actor) });
-            else GameEvents.RaiseWorldLog(row);
+            if (s_rowsWait) { s_rows.Add(new LateRow { row = row, by = NumberOf(row.actor), ago = ago, at = Time.time }); return; }
+            if (ago > 0f) row.extra += Ago(ago);
+            GameEvents.RaiseWorldLog(row);
         }
+
+        private static string Ago(float seconds) => System.FormattableString.Invariant($";ago={seconds:0.0}");
 
         /// <summary>Everything that broke since the last call, as entries; empty when nothing did. The caller resets it.</summary>
         internal static NetWriter Collect()
@@ -471,12 +475,9 @@ namespace LR2.World
                 PutTo(s_state);
             }
             s_state.Bytes(s_broken.Data, 0, s_broken.Length);
-            // the large thing: fallen, or the storm that is on its way
-            if (s_fall.done)
-            {
-                if (s_boltAt >= 0.0 && NetTime.Now - s_boltAt < 25.0) WriteBolt(s_state);    // the storm has not gone yet
-                WriteFall(s_state);
-            }
+            // the large thing: hit and the storm has not gone yet (the fall follows the bolt by the time of its leader), fallen, or the storm on its way
+            if (s_boltAt >= 0.0 && NetTime.Now - s_boltAt < 25.0) WriteBolt(s_state);
+            if (s_fall.done) WriteFall(s_state);
             else if (s_comes) WriteComes(s_state);
             s_sinceCheck = true;        // who got it compares his map once, also when nothing breaks after it
             return s_state;
@@ -575,6 +576,8 @@ namespace LR2.World
         /// <summary>Entries shown in this match.</summary>
         internal static int Applied { get; private set; }
         internal static float StateMs { get; private set; }
+        /// <summary>A client: when the whole map came last (Time.time); what is gone since then may have been gone for long.</summary>
+        internal static float StateAt { get; private set; } = -1f;
         internal static float WorstMs { get; private set; }
         /// <summary>A frame's share. What a wall loses is small; a wall that gets its first hole takes a few ms by itself.</summary>
         private const double ShowBudgetMs = 4.0;
@@ -729,7 +732,7 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ the map as it stands
 
-        private struct LateRow { public WorldLogEvent row; public byte by; }
+        private struct LateRow { public WorldLogEvent row; public byte by; public float ago, at; }
 
         /// <summary>Rows for what broke before the match log of this PC began: they are its first ones.</summary>
         private static readonly List<LateRow> s_rows = new List<LateRow>();
@@ -745,6 +748,7 @@ namespace LR2.World
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             s_in.Reset();                // older than the state, so it is in it
+            StateAt = Time.time;
             if (GameEvents.WorldLogWanted && !ExperimentTelemetryRecorder.HoldsNetMatch) s_rowsWait = true;
             int walls = 0, things = 0, unknown = 0;
             var named = all ? new HashSet<uint>() : null;
@@ -816,7 +820,7 @@ namespace LR2.World
                     return false;
             }
             if (!GameEvents.WorldLogWanted) return true;
-            if (s_rowsWait) s_rows.Add(new LateRow { row = row, by = by });
+            if (s_rowsWait) s_rows.Add(new LateRow { row = row, by = by, ago = -1f });
             else { row.actor = Soldier(by); GameEvents.RaiseWorldLog(row); }
             return true;
         }
@@ -829,6 +833,7 @@ namespace LR2.World
             {
                 var row = s_rows[i].row;
                 row.actor = Soldier(s_rows[i].by);
+                if (s_rows[i].ago >= 0f) row.extra += Ago(s_rows[i].ago + Time.time - s_rows[i].at);      // it waited too
                 GameEvents.RaiseWorldLog(row);
             }
             s_rows.Clear();

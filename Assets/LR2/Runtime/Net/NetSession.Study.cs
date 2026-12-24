@@ -174,6 +174,10 @@ namespace LR2.Net
                 logs = string.IsNullOrEmpty(logs) ? "" : " -lr2TelemetryOut \"" + logs.TrimEnd('\\') + "\"";
                 // B329: that program looks like a scripted run to itself, so it is told what this game would do
                 logs += LR2.World.NetWorld.Wanted ? " -lr2NetWalls" : " -lr2NoNetWalls";
+                if (!LR2.World.LR2Levolution.Wanted) logs += " -lr2NoLevolution";
+                foreach (string flag in new[] { "-lr2NoBricks", "-lr2OldBreaks", "-lr2NoWallChunks", "-lr2NoWallPaths", "-lr2NoCollapse", "-lr2NoDebrisDamage" })
+                    if (LR2RunFlags.HasFlag(flag)) logs += " " + flag;
+                if (LR2RunFlags.HasFlag("-lr2LevoAt")) logs += " -lr2LevoAt " + LR2RunFlags.Number("-lr2LevoAt", 30f).ToString(CultureInfo.InvariantCulture);
                 if (LR2RunFlags.HasFlag("-lr2NetWallCheck") || LR2RunFlags.HasFlag("-lr2NetTest")) logs += " -lr2NetWallCheck";
                 if (LR2RunFlags.HasFlag("-lr2NetWallShots")) logs += " -lr2NetWallShots " + LR2RunFlags.Number("-lr2NetWallShots", 4f).ToString("0", CultureInfo.InvariantCulture);
                 var info = new System.Diagnostics.ProcessStartInfo(exe,

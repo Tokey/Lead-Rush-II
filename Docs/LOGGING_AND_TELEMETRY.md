@@ -327,7 +327,7 @@ The server alone decides what breaks in a network match (`B329`, stage 2, since 
 
 In a network match the server alone decides the large thing that falls (`LR2Levolution`). Every PC writes its own `BIG_STANDS` and `BIG_FALL` rows.
 
-A player who comes into a running match gets the map as it stands. Their log begins with one `WALL_CELLS` row for each wall that had lost cells in the match, with `actor_id` 0, and with the rows of the broken props and lamps. The holes and falls from before he came have no `WALL_HOLE` and no `WALL_COLLAPSE` row in it. If the large thing fell before they came, its `BIG_FALL` row stands at the time they joined, so a replay of their log shows the fall starting there.
+A player who comes into a running match gets the map as it stands. Their log begins with one `WALL_CELLS` row for each wall that had lost cells in the match, with `actor_id` 0, and with the rows of the broken props and lamps. The holes and falls from before he came have no `WALL_HOLE` and no `WALL_COLLAPSE` row in it. If the large thing fell before they came, its `BIG_FALL` row stands at the time they joined, and `ago` in its extra column says how many seconds before that row the fall began. The replay takes it off, so the wreck lies there from the start. `press` is not known in such a row and stays 1.
 
 With `-lr2NoNetWalls` on the server the walls stay whole. Props and lamps then break on each PC by its own count of the hits, so these rows can differ between two PCs, as they did before 2026-12-22.
 
