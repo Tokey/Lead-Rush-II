@@ -49,6 +49,7 @@ namespace LR2.Weapons
         private static readonly RaycastHit[] Hits = new RaycastHit[8];
         private const float Aside = 0.06f;                       // the rays left and right of the bore: door edges and posts
         private const float LookAhead = 0.13f;                   // seconds: about what the pose takes to come in
+        private const float SprintAhead = 0.26f;                 // the same from the low carry of a sprint
         private const float BelowBore = 0.55f;                   // the low ray, about waist high
         private const float ShareOutTau = 0.02f, BusyTau = 0.05f, ShareInTau = 0.06f;
 
@@ -78,7 +79,8 @@ namespace LR2.Weapons
             // aimed or fired at a wall the gun is back on the line of the round: the shot itself never waits for it
             bool onLine = owner.IsAiming || gun.AdsEased > 0.5f || gun.FiringNow;
             float goal = busy || onLine ? 0f : 1f;
-            if (_fresh) { _share = new LR2Glide(goal); _fresh = false; }
+            // no pose in the gun yet: the share is there at once, or two soft starts one on the other made it late (12-24)
+            if (_fresh || goal > 0f && ready.Weight < 0.01f) { _share = new LR2Glide(goal); _fresh = false; }
             else _share.Step(goal, goal > 0f ? ShareInTau : busy ? BusyTau : ShareOutTau, dt, 0.001f);
 
             ready.Step(hit, free, normal, _person, _lowOnly, _tip, wrist, LR2GunAtWall.Amount, dt);
@@ -175,7 +177,7 @@ namespace LR2.Weapons
             {
                 Vector3 to = wallAt - boneAt;
                 to.y = 0f;
-                float room = to.magnitude - LookAhead * pace.magnitude;
+                float room = to.magnitude - SprintAhead * pace.magnitude;
                 if (!hit || _lowOnly || room < free) free = room;
                 hit = true;
                 _lowOnly = _person = false;

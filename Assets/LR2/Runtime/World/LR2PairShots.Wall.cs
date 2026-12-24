@@ -155,11 +155,12 @@ namespace LR2.World
                 _drawer.each = Measure;
                 var near = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
                 float bore = 0.1f;                           // metres the barrel is right of the middle of the body
+                bool moved = false;                          // he left his place in the step before
                 bool stood = false;                          // the other soldier has been put on the stage
                 foreach (var m in steps)
                 {
                     bool moves = m.move != default;
-                    if (moves && m.body >= 0f)
+                    if (moves ? m.body >= 0f : moved)
                     {
                         doing = "";
                         puppet.now.move = default;
@@ -167,6 +168,7 @@ namespace LR2.World
                         At(feet, yaw);
                         yield return Frames(30);
                     }
+                    moved = moves;
                     Put(feet, m.body, m.angle);
                     posts.gameObject.SetActive(m.name == "past_posts");
                     posts.SetPositionAndRotation(feet + ahead * new Vector3(0f, 0f, 0.55f), ahead);

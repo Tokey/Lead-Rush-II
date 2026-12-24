@@ -219,7 +219,7 @@ namespace LR2.Characters
         // sprint the gun first swung out by up to 40 degrees and only then came up, and the eye was pulled back 25 cm at full speed. 95 % of
         // the way are done after 0.24 s into a sprint, 0.21 s out of it, 0.18 s for a soldier who wants to fight; the gun is up sooner than before.
         private const float SprintOutTau = 0.045f, FightOutTau = 0.038f, StopTau = 0.065f;     // the walk goes on, he shoots or aims, he stands
-        private const float WallAheadSeconds = 0.24f;   // about what the run takes to leave the arms
+        private const float WallAheadSeconds = 0.30f;   // about what the run takes to leave the arms
         private bool _wallInWay;
         private Vector3 _wallInWayAt;
         private const float SprintArms = 0.22f;     // share of the gun's hold pose a sprint takes out of the arms; a slide or prone takes all
