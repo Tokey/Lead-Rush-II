@@ -169,7 +169,7 @@ namespace LR2.Combat
 
         public float ApplyDamage(ref DamageInfo info)
         {
-            if (LR2.World.TelemetryMatchReplayer.IsPlaying) return 0f;
+            if (LR2.World.TelemetryMatchReplayer.IsPlaying || LR2.World.LR2FilmStage.Protects) return 0f;
             if (!IsAlive || info.amount <= 0f) return 0f;
             if (NetClient)
             {

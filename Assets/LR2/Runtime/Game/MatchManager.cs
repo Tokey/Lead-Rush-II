@@ -293,7 +293,7 @@ namespace LR2.Game
             LR2.World.SkyCloudMotion.Ensure();
             LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
             // a replay (Turing trial or Replay Studio) must not record its puppets as a new telemetry log
-            if (ReplayStudio.IsActive) { }
+            if (ReplayStudio.IsActive || LR2.World.LR2FilmStage.Active) { }     // neither a replay nor a directed film is a match
             else if (NetRole != NetMatchRole.Off)
                 LR2.World.ExperimentTelemetryRecorder.EnsureForNetMatch();
             else if (!TuringTestRunner.IsSessionActive)

@@ -1419,7 +1419,7 @@ namespace LR2.World
         private void OnGUI()
         {
             if (Application.isBatchMode || EffectiveRain < 0.25f || _dropletTex == null) return;
-            if (LR2LensRain.Active || LR2.Game.SideBySideView.Instance != null) return;     // B306: real drops on the lens replace these flat ones; two halves have no glass
+            if (LR2LensRain.Active || LR2LensRain.Hidden || LR2.Game.SideBySideView.Instance != null) return;     // B306: real drops on the lens replace these flat ones; two halves have no glass
             var cam = ActiveViewCamera();
             if (cam == null) return;
             // Subtle peripheral visor droplets only when outdoors under open rain

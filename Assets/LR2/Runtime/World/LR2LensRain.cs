@@ -24,6 +24,8 @@ namespace LR2.World
         private const int Max = 176;
 
         public static LR2LensRain Instance { get; private set; }
+        /// <summary>A filmed shot without drops on the lens.</summary>
+        public static bool Hidden;
         public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && SystemInfo.supportsComputeShaders &&
             (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2LensRain") || LR2RunFlags.HasFlag("-lr2Look"));
             // on by default since 12-19 (B306): the DLSS 5 add-on's in-game captures on Foundry showed the drops working
@@ -250,7 +252,7 @@ namespace LR2.World
         private void Draw(CustomPassContext ctx)
         {
             if (_count == 0 || _material == null || _buffer == null) return;
-            if (LR2.Game.SideBySideView.Instance != null) return;
+            if (LR2.Game.SideBySideView.Instance != null || Hidden) return;
             var cam = ctx.hdCamera.camera;
             if (cam == null || cam.cameraType != CameraType.Game || cam != Camera.main) return;   // picture runs draw the view into a texture
             int w = cam.pixelWidth, h = cam.pixelHeight;

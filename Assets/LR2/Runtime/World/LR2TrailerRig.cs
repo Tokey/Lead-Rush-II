@@ -1,16 +1,10 @@
 using System;
 using System.Collections;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Threading;
 using LR2.Core;
 using LR2.Game;
-using Unity.Collections;
 using UnityEngine;
-using UnityEngine.Rendering;
-using Debug = UnityEngine.Debug;
 
 namespace LR2.World
 {
@@ -50,10 +44,10 @@ namespace LR2.World
 
         private static bool _started;
         /// <summary>The overlays of a watched replay are left out of the picture.</summary>
-        public static bool NoOverlay { get; private set; }
+        public static bool NoOverlay { get; internal set; }
 
         /// <summary>A shot without the HUD: marks that float over an objective stay away too.</summary>
-        public static bool NoMarks { get; private set; }
+        public static bool NoMarks { get; internal set; }
 
         private Film _film;
         private Shot _shot;
@@ -62,7 +56,6 @@ namespace LR2.World
         private readonly List<Vector3> _way = new List<Vector3>(), _look = new List<Vector3>();
         private readonly List<float> _speed = new List<float>();
         private int _frame, _frames;
-        private RenderTexture _rt;
         private bool _hideHud;
 
         public static bool TryStartFromMenu(Func<TuringLogMatchInfo, bool> startViewer)
@@ -128,28 +121,9 @@ namespace LR2.World
             while (_rep.MatchTime < s.t && !_rep.Finished) { Overlays(); yield return null; }
 
             string path = Path.Combine(_film.outDir, s.name);
-            Process ff = null;
-            BlockingCollection<byte[]> queue = null;
-            Thread writer = null;
-            FileStream pcm = null;
+            var cap = new LR2FilmCapture("TRAILER");
             int w = Screen.width, h = Screen.height;
-            bool hdr = HDROutputSettings.main != null && HDROutputSettings.main.active;      // then the picture is PQ, 10 bits a colour
-            if (_rt == null || _rt.width != w || _rt.height != h)
-            {
-                if (_rt != null) _rt.Release();
-                _rt = hdr ? new RenderTexture(w, h, 0, UnityEngine.Experimental.Rendering.GraphicsFormat.A2B10G10R10_UNormPack32)
-                          : new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            }
-            if (!_film.stills)
-            {
-                ff = Process.Start(new ProcessStartInfo(_film.ffmpeg, $"-hide_banner -loglevel error -y -f rawvideo -pix_fmt {(hdr ? "x2bgr10le" : "rgba")} -s {w}x{h} -r {_film.fps} -i - -vf vflip,scale=out_color_matrix={(hdr ? "bt2020" : "bt709")}:out_range=tv {_film.codec} {(hdr ? "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc" : "-color_primaries bt709 -color_trc bt709 -colorspace bt709")} -color_range tv \"{path}.mp4\"")
-                    { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true });
-                queue = new BlockingCollection<byte[]>(12);
-                var q = queue; var pipe = ff.StandardInput.BaseStream;
-                writer = new Thread(() => { try { foreach (var d in q.GetConsumingEnumerable()) pipe.Write(d, 0, d.Length); pipe.Flush(); pipe.Close(); } catch (Exception e) { Debug.Log("[LR2] TRAILER pipe: " + e.Message); while (q.TryTake(out _, 2000)) { } } });
-                writer.Start();
-                if (_film.sound) { pcm = File.Create(path + ".f32"); AudioRenderer.Start(); }
-            }
+            if (!_film.stills) cap.Open(path, _film.ffmpeg, _film.codec, _film.fps, _film.sound);
             float began = Time.realtimeSinceStartup;
             for (int f = 0; f < _frames; f++)
             {
@@ -158,65 +132,23 @@ namespace LR2.World
                 if (_film.sound) AudioListener.volume = 1f;
                 Overlays();
                 yield return new WaitForEndOfFrame();
-                if (pcm != null)
-                {
-                    int n = AudioRenderer.GetSampleCountForCaptureFrame() * (AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : Channels());
-                    if (n > 0)
-                    {
-                        var buf = new NativeArray<float>(n, Allocator.Temp);
-                        if (AudioRenderer.Render(buf)) pcm.Write(buf.Reinterpret<byte>(4).ToArray(), 0, n * 4);
-                        buf.Dispose();
-                    }
-                }
+                cap.Sound();
                 if (_film.stills)
                 {
                     if (f == _frames / 10 || f == _frames / 2 || f == _frames * 9 / 10)
-                    {
-                        var tex = ScreenCapture.CaptureScreenshotAsTexture();
-                        File.WriteAllBytes($"{path}_{(f < _frames / 3 ? 1 : f < _frames * 2 / 3 ? 2 : 3)}.jpg", tex.EncodeToJPG(88));
-                        Destroy(tex);
-                    }
+                        LR2FilmCapture.Still($"{path}_{(f < _frames / 3 ? 1 : f < _frames * 2 / 3 ? 2 : 3)}.jpg");
                 }
-                else
-                {
-                    ScreenCapture.CaptureScreenshotIntoRenderTexture(_rt);
-                    var ask = hdr ? AsyncGPUReadback.Request(_rt, 0) : AsyncGPUReadback.Request(_rt, 0, TextureFormat.RGBA32);
-                    ask.WaitForCompletion();
-                    if (!ask.hasError) queue.Add(ask.GetData<byte>().ToArray());
-                }
+                else cap.Picture();
                 if (_rep.Finished) break;
                 yield return null;
                 // one rendered frame belongs to one filmed frame: the wait above ends in the next one
             }
-            if (pcm != null) { AudioRenderer.Stop(); pcm.Dispose(); AudioListener.volume = 0f; }
-            if (queue != null) { queue.CompleteAdding(); writer.Join(60000); ff.WaitForExit(120000); }
+            cap.Close();
             Time.timeScale = 1f;
-            Debug.Log($"[LR2] TRAILER {s.name}: {_frames} frames {w}x{h} in {Time.realtimeSinceStartup - began:F1} s, sound {AudioSettings.outputSampleRate} Hz x{Channels()}, {_planned}");
+            Debug.Log($"[LR2] TRAILER {s.name}: {_frames} frames {w}x{h} in {Time.realtimeSinceStartup - began:F1} s, sound {AudioSettings.outputSampleRate} Hz x{LR2FilmCapture.Channels()}, {_planned}");
         }
 
-        private static int Channels()
-        {
-            switch (AudioSettings.speakerMode)
-            {
-                case AudioSpeakerMode.Mono: return 1;
-                case AudioSpeakerMode.Quad: return 4;
-                case AudioSpeakerMode.Surround: return 5;
-                case AudioSpeakerMode.Mode5point1: return 6;
-                case AudioSpeakerMode.Mode7point1: return 8;
-                default: return 2;
-            }
-        }
-
-        private void Overlays()
-        {
-            foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
-                if (c.isRootCanvas && c.renderMode != RenderMode.WorldSpace)
-                {
-                    if (_hideHud && c.enabled) { c.enabled = false; _off.Add(c); }
-                }
-            if (!_hideHud) { foreach (var c in _off) if (c != null) c.enabled = true; _off.Clear(); }
-        }
-        private readonly List<Canvas> _off = new List<Canvas>();
+        private void Overlays() => LR2FilmCapture.HideCanvases(_hideHud);
 
         // ---------------------------------------------------------------------------------------------- the way of the camera
 

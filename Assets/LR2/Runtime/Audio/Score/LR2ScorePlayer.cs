@@ -79,7 +79,7 @@ namespace LR2.Audio
 
         /// <summary>For a person who plays with sound, unless the old loops are asked for.</summary>
         public static bool Wanted =>
-            !LR2RunFlags.HasFlag("-lr2OldMusic") && (LR2RunFlags.HasFlag("-lr2Score") || (!LR2Settings.MuteForRun && !LR2RunFlags.IsAutomatedRun));
+            !LR2RunFlags.HasFlag("-lr2OldMusic") && !LR2RunFlags.HasFlag("-lr2FilmStage") && (LR2RunFlags.HasFlag("-lr2Score") || (!LR2Settings.MuteForRun && !LR2RunFlags.IsAutomatedRun));
 
         private static string PackFolder => Path.Combine(Application.streamingAssetsPath, "LR2", "Score");
 

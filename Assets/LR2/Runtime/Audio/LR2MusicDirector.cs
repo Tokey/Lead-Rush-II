@@ -64,6 +64,7 @@ namespace LR2.Audio
         private LR2.Combat.Combatant _soldierLookedFor;
         private LR2ScorePlayer _score;
         private bool _armed;
+        private bool _filming;      // -lr2FilmStage: the film gets its own music in the edit, so none of the game's is recorded
 
         /// <summary>Current smoothed combat intensity 0..1.</summary>
         public float Intensity => _intensity;
@@ -177,6 +178,9 @@ namespace LR2.Audio
             tensionCeiling = Mathf.Clamp(tensionCeiling, 0.24f, 0.36f);
             combatCeiling = Mathf.Clamp(combatCeiling, 0.36f, 0.52f);
             overdriveCeiling = Mathf.Clamp(overdriveCeiling, 0.34f, 0.50f);
+
+            _filming = LR2.Core.LR2RunFlags.HasFlag("-lr2FilmStage");
+            if (_filming) return;
 
             // 12-22: the music is composed live (LR2ScorePlayer). This director then loads nothing and only waits in case the score fails
             _score = LR2ScorePlayer.TryStart();
@@ -701,6 +705,7 @@ namespace LR2.Audio
 
         private void Update()
         {
+            if (_filming) return;
             if (!_armed)
             {
                 if (_score != null && _score.Failed == null) return;
