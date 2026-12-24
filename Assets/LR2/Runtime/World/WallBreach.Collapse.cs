@@ -104,6 +104,7 @@ namespace LR2.World
 
         private void CollapseLate()
         {
+            LookAtLintels();
             // the flags last: this runs for every building wall in every frame
             if (HasPendingFall || _chunk == null && (_map != null || _earlyHits.Count > 0 || _supportDue) && ChunksOn)
             {
@@ -151,6 +152,13 @@ namespace LR2.World
                 if (_held[k]) { _dist[k] = 0; _queue[qt++] = k; }
                 else _dist[k] = Far;
             }
+            // a lintel hangs from the walls at its ends; its own end cells may fall with the rest
+            if (_ends != null)
+                for (int j = 0; j < _nv; j++)
+                {
+                    if (_ends[0]) Relax(j * _nu, 1, ref qt);
+                    if (_ends[1]) Relax(j * _nu + _nu - 1, 1, ref qt);
+                }
             while (qh < qt)
             {
                 int k = _queue[qh++], i = k % _nu, d1 = _dist[k] + 1;

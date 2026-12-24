@@ -62,6 +62,7 @@ namespace LR2.World
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
             try { BreachBoundary(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B324 wall breaches failed: " + e); }
+            CellWall.FindLintels(scene);
             if (CellWall.CollapseOn || NetWorld.Shows)
             {
                 LR2BreakSounds.WarmCrumble();
@@ -527,6 +528,7 @@ namespace LR2.World
             _solid[j * _nu + i] = false;
             if (_tryOut) return;      // only worked out ahead (WorkOutStanding)
             _emptied++;
+            s_goneAnywhere++;
             if (NetWorld.On) NetNote(j * _nu + i);
             if (_dustOn) _dustCells.Add(j * _nu + i);
             if (GameEvents.WorldLogWanted || Bricked) NoteGone(j * _nu + i);
