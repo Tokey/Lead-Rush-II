@@ -240,7 +240,9 @@ namespace LR2.Game
             }
         }
 
-        public static string CurrentMapScene => MapScenes[SelectedMapIndex];
+        /// <summary>A run that films on a map of its own choice (LR2FilmStage) without touching the saved map.</summary>
+        public static string SceneOverride;
+        public static string CurrentMapScene => SceneOverride ?? MapScenes[SelectedMapIndex];
 
         public static string PreviewResourcePath(int index)
         {

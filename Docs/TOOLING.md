@@ -234,6 +234,7 @@ The following command-line switches apply to one run only (never saved to Player
 | `-lr2NoPoses`, `-lr2PoseHz N` | do not record the pose log, or record it at N samples per second (0 = every rendered frame, at most 240; the default is 60) |
 | `-lr2ReplayCheck <logs folder>` | open WATCH MATCH on the first logged match with a pose log, screenshot eye and chase view every 3 s, log the replay path, quit (`<-lr2OutDir>/replaycheck`) |
 | `-lr2Trailer <shots.json>` | film shots of a logged match for a trailer (`World/LR2TrailerRig.cs`, research edition): the match is replayed in the picture of this build at a fixed step per frame, each shot becomes a video through ffmpeg (HDR10 with `-lr2Hdr 1`) and a sound file. Cameras: `eye` (first person with HUD), `orbit` (round one or two soldiers, picks an angle with free sight), `follow`, `point`, `path`; slow motion with `slowAt`, `slow`, `slowFor`. `"stills": true` takes three pictures per shot. Not a scripted run: every live effect is on. Add `-lr2Mute -lr2BotDebugHud 0 -popupwindow` |
+| `-lr2FilmStage <film.json>` | film staged shots on an empty map for a film: real soldiers driven by given inputs, events on cue, film cameras (`World/LR2FilmStage*.cs`, research edition; see "The film stage" below). With `-lr2FilmOnly a,b`, `-lr2FilmStills`, `-lr2FilmPreview`, `-lr2FilmSubframes N` |
 | `-lr2RtTest <words>` | with `-lr2ReplayCheck`: take parts of the scene out of ray tracing to find what breaks the ray traced light (`World/LR2RtTest.cs`). Meshes in ray tracing need normals and tangents as SNorm16 or floats: SNorm8 reads as zero and turns the picture black |
 | `-lr2ReplayNoPoses` | replay without the pose log (the old re-simulation), for comparison |
 | `-lr2NoPerfGovernor` | disable `LR2PerformanceGovernor` for this run (`B226`) |
@@ -584,3 +585,47 @@ py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<the same s
 | `[LR2] Chat: seed ...` in the player log | One line at the end of a match with the seed, the number of lines and the minutes. |
 
 What it is built on: [CHAT_BEHAVIOUR.md](Research/CHAT_BEHAVIOUR.md).
+
+## The film stage (`-lr2FilmStage`)
+
+Films shots that are written down rather than found in a logged match (that is `-lr2Trailer`). Code: `Runtime/World/LR2FilmStage.cs` (shot
+list, clock, launch), `.Cast.cs` (soldiers), `.Cues.cs` (events), `.Camera.cs`, `LR2FilmCapture.cs` (pictures and sound to ffmpeg, shared
+with the trailer rig), `Resources/LR2/LR2_FilmShutter.shader` (motion blur). It is not a scripted run, so every live effect is on. No
+match telemetry and no saved settings are written.
+
+In a film run the game's own music is off (the edit has its own), actors are hurt only by their `die` cue, the storm throws no bolts of
+its own (`weather.quiet`), and `events.json` gives for every cue the frame at which it is seen, not the frame it was started, with the
+sound's sample rate and channel count.
+
+```
+LeadRush2.exe -lr2FilmStage <film.json> -lr2FilmOnly <shot> -lr2BotDebugHud 0 -popupwindow
+    -lr2FilmStills        three pictures per shot (8/50/92 %, plus stillsAt and every "land" time), 1280x720, add -lr2Mute
+    -lr2FilmPreview       960x540 30 fps H.264 with sound, no motion blur
+    -lr2Hdr 1             final take in HDR10
+    -lr2FilmSubframes N   pictures per film frame (default 8 from the file)
+```
+
+Film only when no game is open and no other Unity run is going: the game and `hevc_nvenc` use the graphics card. Several shots in one
+launch reload the map between them; until that has been tried, use one launch per shot.
+
+**Out**, in `outDir`: `<shot>.mp4` (picture), `<shot>.f32` (sound), `<shot>.events.json` (the film frame of every event, and a list of
+problems such as a wall that did not break); in stills mode `<shot>_<frame>.jpg`. `takes` > 1 adds `_tN`. Exit code 2: bad file or no
+such shot; 3: the map never came up.
+
+**The file.** `{outDir, ffmpeg, codec, previewCodec, width, height, fps, subframes, sound, anchors, shots}`. A shot has `name, map, dur,
+preroll, handle, seed, takes, stillsAt, anchors, weather, speed, actors, events, camera, hide`. The data classes at the top of the four
+files are the reference. Unknown field names are silently dropped by Unity's JSON reader, so run the checker.
+
+* An anchor is a named place and heading on a map; the rest is written relative to it. For actors and camera keys y is height above the
+  ground; for look and event points it is height above the anchor.
+* Actors: side, gun, stance, `marks` (when to set off or arrive, gait walk/sprint/stop; marks sharing a time make one path) and `actions`
+  (fire, aim, reload, jump, vault, slide, melee, throw, die ...). They walk in straight lines, with no path finding, and cannot be hurt.
+* Events: weather, storm, bolt, thunder, fall, grenade, blast, wall, prop, fire. `land` is the time the effect should be seen; the stage
+  starts it early by its delay (a grenade 2.8 s, a slide 0.81 s ...).
+* `speed` keys give slow motion; times are film seconds.
+* Camera: `spline` (keys, rest at both ends), `attach` (rides with an actor) or `eyes` (first person); weight from a critically damped
+  lag, hand-held from filtered noise, `kicks` for hits.
+
+**Motion blur.** With k sub-frames a film frame is rendered k times over the first half of its time (180 degree shutter) and once more to
+close the step; the k pictures are added on the graphics card in linear light, then encoded. It costs k+1 renders per film frame (9 at the
+default 8), plus one float target of the frame size. If the shader is missing or unsupported the take has no blur.

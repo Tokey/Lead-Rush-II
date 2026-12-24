@@ -173,12 +173,15 @@ namespace LR2.Weapons
             if (material.HasProperty("_EmissiveColor")) material.SetColor("_EmissiveColor", color * 5f);
         }
 
+        /// <summary>A filmed run: no laser beams in the picture (the player's saved setting stays).</summary>
+        public static bool Hidden;
+
         private void LateUpdate()
         {
             var owner = _externalMuzzle == null && _firearm != null ? _firearm.Owner : null;
             bool active = _externalMuzzle != null ? (_externalMuzzle.gameObject.activeInHierarchy && LR2Settings.LaserEnabled)
                 : (_firearm != null && LR2Settings.LaserEnabled && _firearm.gameObject.activeInHierarchy && (owner == null || !owner.IsDead));
-            if (!active)
+            if (!active || Hidden)
             {
                 SetVisible(false);
                 return;

@@ -1,0 +1,270 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using LR2.AI;
+using LR2.Characters;
+using LR2.Combat;
+using LR2.Core;
+using LR2.Game;
+using LR2.Weapons;
+using UnityEngine;
+
+namespace LR2.World
+{
+    public partial class LR2FilmStage
+    {
+        [Serializable] public class Mark
+        {
+            public float t = Unset, arrive = Unset;         // when he sets off, or when he has to be there
+            public float[] pos;
+            public string anchor = "", gait = "walk", stance = "";
+            public float amount = 1f;                       // how hard the stick is pushed
+        }
+        [Serializable] public class Action
+        {
+            public float t = Unset, land = Unset, dur = -1f;
+            public string @do = "", at = "", cause = "bullet", from = "", zone = "chest", anchor = "", stance = "";
+            public float burst = -1f, gap = 0f, force = -1f, lean, yaw = Unset, pitch = Unset;
+            public float[] pos;                             // a point: looked or shot at, thrown to, moved to
+            public int slot, rounds = -1;
+        }
+        [Serializable] public class Actor
+        {
+            public string id = "", side = "tan", gun = "MK18", anchor = "", stance = "stand", lookAt = "";
+            public int sight = -1;
+            public float[] pos, look;
+            public float yaw;
+            public List<Mark> marks = new List<Mark>();
+            public List<Action> actions = new List<Action>();
+        }
+
+        private sealed class Puppet : ISoldierInputSource
+        {
+            public LR2FilmStage stage;
+            public Actor def;
+            public Combatant body;
+            public SoldierController sc;
+            public SoldierInput now = SoldierInput.Empty;
+            public Vector3 start;
+
+            public int mark;
+            public bool going;
+            public string stance = "stand", gait = "walk";
+            public float amount = 1f;
+            public Vector3 target;
+            public float markDue = Unset;
+
+            public float yaw, pitch, yawVel, pitchVel, lookYaw = Unset, lookPitch = Unset;
+            public string lookAt = "";
+            public Vector3? lookPoint;
+            public float stanceWait;
+
+            public float fireUntil = Unset, fireFrom, burst, gap, aimUntil = Unset, leanUntil = Unset, lean;
+            public Vector3? throwAt;
+            public int grenades = -1;
+
+            public void GetInput(SoldierController soldier, ref SoldierInput input)
+            {
+                input = now;
+                now.jump = now.crouch = now.reload = now.slide = now.prone = now.melee = now.grenade = false;
+                now.weaponSlot = -1;
+            }
+        }
+
+        private readonly List<Puppet> _cast = new List<Puppet>();
+        private readonly Dictionary<string, Puppet> _byId = new Dictionary<string, Puppet>();
+
+        private static readonly string[] Guns = { "MK18", "AK12", "AK74N", "FAL", "SVD" };
+
+        private Anchor AnchorOf(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            foreach (var a in _shot.anchors) if (a.id == id) return a;
+            foreach (var a in _film.anchors) if (a.id == id) return a;
+            Problem("no anchor named " + id);
+            return null;
+        }
+
+        private static Vector3 V(float[] a, Vector3 or) => a != null && a.Length >= 3 ? new Vector3(a[0], a[1], a[2]) : or;
+
+        /// <summary>A position of a film file: from the anchor (turned by its yaw); with <paramref name="ground"/> the height is above
+        /// the ground under it.</summary>
+        private Vector3 World(float[] pos, string anchor, bool ground)
+        {
+            Vector3 p = V(pos, Vector3.zero);
+            var a = AnchorOf(anchor);
+            float floor = 0f;
+            if (a != null)
+            {
+                Vector3 o = V(a.pos, Vector3.zero);
+                p = o + Quaternion.Euler(0f, a.yaw, 0f) * new Vector3(p.x, 0f, p.z) + Vector3.up * p.y;
+                floor = o.y;
+            }
+            if (!ground) return p;
+            float above = pos != null && pos.Length >= 3 ? pos[1] : 0f;
+            return Physics.Raycast(new Vector3(p.x, floor + 2.5f, p.z), Vector3.down, out var hit, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                ? new Vector3(p.x, hit.point.y + above, p.z)
+                : new Vector3(p.x, floor + above, p.z);
+        }
+
+        private float YawOf(float yaw, string anchor)
+        {
+            var a = AnchorOf(anchor);
+            return yaw + (a != null ? a.yaw : 0f);
+        }
+
+        private IEnumerator Cast(Shot s)
+        {
+            _cast.Clear();
+            _byId.Clear();
+            var match = MatchManager.Instance;
+            SoldierController.NetGrenadesFromServer = true;       // the stage makes every grenade itself (Release), where it is wanted
+            foreach (var def in s.actors)
+            {
+                Vector3 at = World(def.pos, def.anchor, true);
+                float yaw = YawOf(def.yaw, def.anchor);
+                int gun = Array.FindIndex(Guns, g => string.Equals(g, def.gun.Replace("-", ""), StringComparison.OrdinalIgnoreCase));
+                int slot = string.Equals(def.gun, "MK23", StringComparison.OrdinalIgnoreCase) ? 1 : string.Equals(def.gun, "KNIFE", StringComparison.OrdinalIgnoreCase) ? 2 : 0;
+                if (gun < 0 && slot == 0) Problem($"{def.id}: gun {def.gun} not known, MK18 given");
+                gun = Mathf.Max(0, gun);
+                var team = string.Equals(def.side, "green", StringComparison.OrdinalIgnoreCase) ? TeamId.Bravo : TeamId.Alpha;
+                var body = match.SpawnReplayParticipant(def.id, team, at + Vector3.up * 0.05f, yaw, gun, def.sight >= 0 ? def.sight : LR2Session.DefaultScopeForWeapon(gun));
+                if (body == null) { Problem("could not spawn " + def.id); continue; }
+                var p = new Puppet { stage = this, def = def, body = body, sc = body.GetComponent<SoldierController>(), start = at, yaw = yaw, stance = def.stance, lookAt = def.lookAt, target = at };
+                p.sc.ReplayPoseBypass = false;
+                p.sc.InputSource = p;
+                p.now.absoluteLook = p.now.snapLook = true;
+                p.now.aimYaw = yaw;
+                if (def.look != null && def.look.Length >= 3) p.lookPoint = World(def.look, def.anchor, false);
+                if (slot > 0) p.now.weaponSlot = slot;
+                _cast.Add(p);
+                _byId[def.id] = p;
+            }
+            for (int i = 0; i < 30; i++) yield return null;       // their Start, gun and first poses
+        }
+
+        /// <summary>Everybody to the start of the shot (at the start of the pre-roll).</summary>
+        private void Place()
+        {
+            foreach (var p in _cast)
+            {
+                p.sc.Teleport(p.start + Vector3.up * 0.02f, p.yaw);
+                p.sc.RefillAmmo();
+                p.pitch = p.yawVel = p.pitchVel = 0f;
+                p.mark = 0;
+                p.going = false;
+                p.stanceWait = 0f;
+                p.grenades = p.sc.GrenadesLeft;
+            }
+            Physics.SyncTransforms();
+        }
+
+        private static float EyeHeight(Combatant c)
+        {
+            var sc = c.GetComponent<SoldierController>();
+            return sc != null && sc.IsProning ? 0.35f : sc != null && sc.IsCrouching ? 1.05f : 1.55f;
+        }
+
+        private Vector3 ChestOf(Puppet p) => p.body.transform.position + Vector3.up * (EyeHeight(p.body) * 0.8f);
+
+        private static float SpeedOf(string gait, string stance) => stance == "prone" ? 1.35f : stance == "crouch" ? 2f : gait == "sprint" ? 6.1f : 3.5f;
+
+        /// <summary>One frame of one soldier: where he goes, where he looks, what his hands do. Called before the soldiers update.</summary>
+        private void Drive(Puppet p)
+        {
+            if (p.sc == null || p.sc.IsDead) return;
+            p.sc.Health.SetInvulnerable(10f);
+            float dt = Time.deltaTime;
+            var marks = p.def.marks;
+            // marks: at his time he heads for the next one (and drops the one before); marks with the same time are one path,
+            // walked through without stopping
+            bool Joined(int n) => n > 0 && n < marks.Count && marks[n].t > Unset && Mathf.Abs(marks[n].t - marks[n - 1].t) < 0.001f;
+            Vector3 way = p.target - p.body.transform.position;
+            way.y = 0f;
+            float left = way.magnitude;
+            if (p.going && (left < (Joined(p.mark) ? 0.6f : p.gait == "sprint" ? 0.45f : 0.2f) || p.gait == "stop"))
+            {
+                p.going = false;
+                if (p.markDue > Unset && Mathf.Abs(_t - p.markDue) > 0.3f) Problem($"{p.def.id}: mark {p.mark} reached at {_t:0.0}, wanted {p.markDue:0.0}");
+            }
+            if (p.mark < marks.Count && !(p.going && Joined(p.mark)))
+            {
+                var m = marks[p.mark];
+                Vector3 to = World(m.pos, m.anchor, true);
+                float setOff = m.t > Unset ? m.t : -_handle;
+                if (m.arrive > Unset)
+                {
+                    float far = Vector3.Distance(p.going ? p.target : p.body.transform.position, to);
+                    setOff = FilmAt(GameAt(m.arrive) - far / (SpeedOf(m.gait, m.stance.Length > 0 ? m.stance : p.stance) * Mathf.Max(0.1f, m.amount)) - 0.15f);
+                }
+                if (_t >= setOff || Joined(p.mark))
+                {
+                    p.target = to;
+                    p.gait = m.gait;
+                    p.amount = m.amount;
+                    if (m.stance.Length > 0) p.stance = m.stance;
+                    p.markDue = m.arrive;
+                    p.going = m.gait != "stop";
+                    p.mark++;
+                    way = p.target - p.body.transform.position;
+                    way.y = 0f;
+                    left = way.magnitude;
+                }
+            }
+            if (p.markDue > Unset && p.going && _t > p.markDue + 0.3f) Problem($"{p.def.id}: mark {p.mark} missed, {left:0.0} m short at {p.markDue + 0.3f:0.0}");
+
+            bool sprint = p.going && p.gait == "sprint" && p.fireUntil < _t && p.aimUntil < _t && p.stance == "stand";
+            // the look: a soldier, a point, given angles, else the way he goes
+            float wantYaw = p.yaw, wantPitch = 0f;
+            Vector3 eye = p.body.transform.position + Vector3.up * EyeHeight(p.body);
+            Vector3? point = p.lookPoint;
+            if (p.lookAt.Length > 0 && _byId.TryGetValue(p.lookAt, out var other)) point = ChestOf(other);
+            if (sprint || p.going && point == null && p.lookYaw <= Unset) { if (left > 0.3f) wantYaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg; }
+            else if (point.HasValue)
+            {
+                Vector3 d = point.Value - eye;
+                wantYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                wantPitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
+            }
+            else { if (p.lookYaw > Unset) wantYaw = p.lookYaw; if (p.lookPitch > Unset) wantPitch = p.lookPitch; }
+            if (dt > 0f)
+            {
+                p.yaw = Mathf.SmoothDampAngle(p.yaw, wantYaw, ref p.yawVel, 0.14f, 900f, dt);
+                p.pitch = Mathf.SmoothDampAngle(p.pitch, wantPitch, ref p.pitchVel, 0.14f, 900f, dt);
+            }
+            p.now.aimYaw = Mathf.Repeat(p.yaw, 360f);
+            p.now.aimPitch = p.pitch;
+
+            Vector2 stick = Vector2.zero;
+            if (p.going && left > 0.01f)
+            {
+                Vector3 local = Quaternion.Euler(0f, -p.yaw, 0f) * (way / left);
+                stick = new Vector2(local.x, local.z) * Mathf.Clamp01(p.amount);
+            }
+            p.now.move = stick;
+            p.now.sprint = sprint;
+
+            // stance keys are switches: pressed until the body is as wanted
+            p.stanceWait -= dt;
+            if (p.stanceWait <= 0f && p.sc.Movement.State != SoldierMoveState.Sliding)
+            {
+                bool wantProne = p.stance == "prone", wantCrouch = p.stance == "crouch";
+                if (p.sc.IsProning != wantProne) { p.now.prone = true; p.stanceWait = 0.6f; }
+                else if (!wantProne && p.sc.IsCrouching != wantCrouch) { p.now.crouch = true; p.stanceWait = 0.4f; }
+            }
+
+            bool firing = _t < p.fireUntil;
+            if (firing && p.gap > 0f) firing = Mathf.Repeat(GameAt(_t) - GameAt(p.fireFrom), p.burst + p.gap) < p.burst;
+            p.now.fire = firing;
+            p.now.aim = _t < p.aimUntil;
+            p.now.lean = _t < p.leanUntil ? p.lean : 0f;
+
+            var gun = p.sc.ActiveFirearm;
+            if (gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize / 4) gun.NetSetAmmo(gun.MagazineSize, gun.ReserveAmmo);
+
+            // the hand lets the grenade go: the stage throws it, to the wanted place when there is one
+            if (p.sc.GrenadesLeft < p.grenades) Release(p);
+            p.grenades = p.sc.GrenadesLeft;
+        }
+    }
+}

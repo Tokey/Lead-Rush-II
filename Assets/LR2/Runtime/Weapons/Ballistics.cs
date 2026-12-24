@@ -123,7 +123,7 @@ namespace LR2.Weapons
                     result.zone = hitbox.Zone;
                     float applied = hitbox.ApplyDamage(ref info);
                     bool head = hitbox.Zone == HitZone.Head;
-                    if (!LR2.World.KillcamDirector.IsPlaying)
+                    if (!LR2.World.KillcamDirector.IsPlaying && !(LR2.World.LR2FilmStage.Protects && applied <= 0f))     // a film's actor shows no spark for a stray round
                     {
                         if (spawnBlocked && applied <= 0f)
                             ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, SurfaceType.Metal, false);
